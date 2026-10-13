@@ -635,8 +635,17 @@ impl FontStack {
             }
             None => line(0..glyphs.len()),
         }
+        // A run ending in a line break has an empty last line, which
+        // fontdue does not open until a later character arrives
+        // (R-shell-text-1, `docs/results-review-26ff183.md`). It is a line
+        // all the same: the caret goes there, and the box holds it.
+        let open = if ends_in_break(layout) {
+            layout.lines().and_then(|l| l.last()).map_or(0.0, |l| l.max_new_line_size)
+        } else {
+            0.0
+        };
         // Ceiled: `layout` sizes the box from this.
-        Size { w: w.ceil(), h: h.max(layout.height()).ceil() }
+        Size { w: w.ceil(), h: (h.max(layout.height()) + open).ceil() }
     }
 
     /// The width the painter lays a run out in, given the rect it was
@@ -983,6 +992,7 @@ impl FontStack {
         };
 
         let mut end = (0.0f32, 0u16);
+        let mut last_line = 0u16;
         for (gi, g) in layout.glyphs().iter().enumerate() {
             let adv = faces.get(g.font_index).0.metrics_indexed(g.key.glyph_index, px).advance_width;
             let line = line_of(gi);
@@ -993,6 +1003,17 @@ impl FontStack {
                 caller.next();
             }
             end = (g.x + adv, line);
+            last_line = line;
+        }
+        // **After a trailing line break, the insertion point is at the
+        // start of the next line** — R-shell-text-1
+        // (`docs/results-review-26ff183.md`). fontdue opens that line only
+        // when a later character arrives, so this reported the point on
+        // the break's own line, past the break glyph's advance: Enter at
+        // the end of a field left the caret to the right of the last
+        // character. The `Complex` path already answered this way.
+        if ends_in_break(layout) {
+            end = (0.0, last_line + 1);
         }
         // The insertion point after the last character.
         if !sink.is_full() {
@@ -1501,17 +1522,20 @@ struct Pitched<'l> {
     /// `max(0, nls − pitch)`, `nls` the largest line's new-line size.
     deficit: f32,
     li: usize,
+    /// Whether the run ends in a line break, so its last line is empty
+    /// and not one of `lines` ([`ends_in_break`]).
+    open: bool,
 }
 
 impl<'l> Pitched<'l> {
     fn new(layout: &'l Layout, px: f32, line_height: u8) -> Self {
         let lines = layout.lines().map_or(&[][..], |l| l.as_slice());
         if line_height == 0 {
-            return Pitched { lines: &[], pitch: 0.0, deficit: 0.0, li: 0 };
+            return Pitched { lines: &[], pitch: 0.0, deficit: 0.0, li: 0, open: false };
         }
         let pitch = line_height as f32 / 16.0 * px;
         let nls = lines.iter().fold(0.0f32, |m, l| m.max(l.max_new_line_size));
-        Pitched { lines, pitch, deficit: (nls - pitch).max(0.0), li: 0 }
+        Pitched { lines, pitch, deficit: (nls - pitch).max(0.0), li: 0, open: ends_in_break(layout) }
     }
 
     /// How far glyph `gi` moves down. Glyphs must be asked in order. A
@@ -1527,10 +1551,22 @@ impl<'l> Pitched<'l> {
         self.li as f32 * self.pitch + (self.pitch - l.max_new_line_size) / 2.0 + self.deficit / 2.0 - top
     }
 
-    /// `n × pitch + max(0, nls − pitch)`: the box the lines' boxes fill.
+    /// `n × pitch + max(0, nls − pitch)`: the box the lines' boxes fill,
+    /// counting an empty last line after a trailing break.
     fn height(&self) -> f32 {
-        self.lines.len() as f32 * self.pitch + self.deficit
+        (self.lines.len() + self.open as usize) as f32 * self.pitch + self.deficit
     }
+}
+
+/// **Whether a laid-out run ends in a line break** — R-shell-text-1
+/// (`docs/results-review-26ff183.md`). The characters are Unicode's
+/// mandatory breaks (BK, CR, LF, NL), which are the ones fontdue breaks a
+/// line on, and the text crate's `line_separator` set.
+fn ends_in_break(layout: &Layout) -> bool {
+    layout
+        .glyphs()
+        .last()
+        .is_some_and(|g| matches!(g.parent, '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}'))
 }
 
 /// Reusable shaping state for [`FontStack::place_run_into`] — M50/T50.2.
