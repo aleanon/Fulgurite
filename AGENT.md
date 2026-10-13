@@ -937,8 +937,8 @@ found" section rather than silently replacing itself.
     - The phases close in six groups, each on its own `just ci-verify`.
     - The work includes reviewing the unread GPU internals (T91.34) and
       a second round over the critic's unread list (T91.58).
-    - Nine decisions are left to the owner (§4); each blocks only its
-      own task.
+    - The nine owner decisions (§4) were taken 2026-10-14, each as
+      recommended.
     - The appendix maps all 117 ids to a task and a status.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**

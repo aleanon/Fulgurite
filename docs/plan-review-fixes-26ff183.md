@@ -408,7 +408,7 @@ R-widgets-text-6).
 
 **T91.27 — focus loss mid-composition leaves the provisional text**
 (the open half of R-widgets-text-1).
-- **Decision D1 first.**
+- Decided by D1: commit.
 - Show: Preedit("abc"), click another field; "abc" stays in the first.
 - Fix: per D1, on `Event::Focus{gained:false}` in TextInput, TextArea
   and NumberInput.
@@ -445,7 +445,7 @@ R-widgets-text-6).
 
 **T91.30 — one rounding rule for every snapped path**
 (R-core-style-1, R-core-style-2).
-- **Decision D2 first.**
+- Decided by D2: half-up everywhere, goldens re-recorded.
 - Show:
   - `rect([0,10.5,40,11.5])` inks 2 rows, and `[0,11.5,40,12.5]` inks
     1.
@@ -498,7 +498,7 @@ R-widgets-text-6).
 ### Phase G — tasks, reload and panic recovery
 
 **T91.35 — subscriptions can occupy every worker** (R-core-data-3).
-- **Decision D3.**
+- Decided by D3: dedicated threads.
 - Show: two never-returning subscriptions on a 2-worker pool; a timer
   never fires, and `waitSettled` never settles.
 - Fix: per D3.
@@ -574,7 +574,7 @@ R-shell-session-5).
 
 **T91.42 — names that exist only in a row template are refused at build**
 (R-macros-4 / R-lss-2).
-- **Decision D4.**
+- Decided by D4: the const.
 - Show: `#cell { width: fill }` on `Repeat<Row>` is a build error saying
   "names no node".
 - Fix: per D4.
@@ -797,20 +797,20 @@ A ──▶ B ──▶ C ─┬▶ D        (D needs T91.3's oracle)
 
 The SHA column is filled when a close is green.
 
-## 4. Decisions for the owner
+## 4. Decisions — DECIDED 2026-10-14
 
-Each decision blocks only its own task. The rest of the plan proceeds.
+The owner took every recommendation. Each decision binds its own task.
 
-| id | task | question | recommendation |
+| id | task | question | decided |
 |---|---|---|---|
 | D1 | T91.27 | Focus loss mid-composition: commit the provisional text, or cancel it? | **Commit.** Windows and GTK commit on blur. The user saw the text and moved on. |
-| D2 | T91.30 | One rounding rule (half-up) re-records every golden. Accept? | **Yes, in one commit.** The alternative is a rect and a rounded rect that disagree at scale 1.0. |
-| D3 | T91.35 | Subscriptions: dedicated threads, or a larger pool? | **Dedicated threads.** A subscription never returns, so it should never hold a task worker. |
-| D4 | T91.42 | Row-template names in `include_lss!`: check them against a const of template names, or leave them to W1010 at run time? | **The const.** Build-time errors are `.lss`'s whole claim (M61, K1). |
-| D5 | T91.28 | The shaping mode decided per run or per widget? | **Per widget.** A document shaped one way and painted line by line another is the defect. |
-| D6 | T91.16 | `Drag` after release: an `Ended` phase `take()` accepts once, or document take-before-feed? | **`Ended`.** The rustdoc already promises it. |
+| D2 | T91.30 | One rounding rule (half-up), re-recording every golden? | **Yes, in one commit.** The alternative is a rect and a rounded rect that disagree at scale 1.0. |
+| D3 | T91.35 | Subscriptions: dedicated threads, or a larger pool? | **Dedicated threads.** A subscription never returns, so it never holds a task worker. |
+| D4 | T91.42 | Row-template names in `include_lss!`: a const of template names, or W1010 at run time? | **The const.** Build-time errors are `.lss`'s claim (M61, K1). |
+| D5 | T91.28 | The shaping mode: per run, or per widget? | **Per widget.** A document shaped one way and painted line by line another is the defect. |
+| D6 | T91.16 | `Drag` after release: an `Ended` phase, or document take-before-feed? | **`Ended`**, which `take()` accepts once. The rustdoc already promises it. |
 | D7 | T91.41 | Pacing for software presents: a display-interval deadline, or `pre_present_notify`? | **The deadline.** softbuffer has no vsync to lean on. |
-| D8 | T91.48 | `Labelled` a label press: map it to the control's centre, or narrow the doc? | **Narrow the doc**, unless a `Labelled<Slider>` is wanted. |
+| D8 | T91.48 | A `Labelled` label press: map it to the control's centre, or narrow the doc? | **Narrow the doc.** |
 | D9 | T91.57 | The form fixture's tab `Either` and About tab: build them, or delete the claim? | **Delete the claim.** |
 
 ## 5. What this plan does not do
@@ -843,12 +843,12 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-core-event-6 | S2 | T91.14 | open |
 | R-core-event-7 | S2 | T91.12 | open |
 | R-core-data-1 | S1 (raised, §6) | — | fixed `33b8051` |
-| R-core-data-3 | S2 | T91.35 | owner (D3) |
+| R-core-data-3 | S2 | T91.35 | open (D3 decided) |
 | R-core-data-4 | S2 | T91.23 | open |
 | R-core-data-5 | S2 | T91.36 | open |
 | R-macros-1 | S2 | T91.17 | open |
 | R-macros-3 | S2 | T91.17 | open |
-| R-macros-4 / R-lss-2 | S2 | T91.42 | owner (D4) |
+| R-macros-4 / R-lss-2 | S2 | T91.42 | open (D4 decided) |
 | R-macros-5 | S2 | T91.18 | open |
 | R-lss-1 | S2 | T91.4 | open |
 | R-lss-3 | S2 | T91.43 | open |
@@ -946,7 +946,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-reload-5 | S4 | T91.40 | open |
 | R-examples-8 | S4 | T91.57 | open |
 | R-docs-7 | S4 | T91.55 | open |
-| R-critic-1 | S2 (unverified) | T91.16 | owner (D6) |
+| R-critic-1 | S2 (unverified) | T91.16 | open (D6 decided) |
 
 Not findings, tracked here so nothing drops:
 
