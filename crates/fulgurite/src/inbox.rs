@@ -48,7 +48,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 /// Something that can rouse a sleeping frame loop — M28/T28.1.
 ///
@@ -72,6 +72,10 @@ pub struct Inbox<M> {
     rx: mpsc::Receiver<Item<M>>,
     tx: mpsc::SyncSender<Item<M>>,
     waker: Option<Arc<dyn Waker>>,
+    /// The first waker installed, shared with every [`Sender`] this inbox
+    /// mints — R-core-data-1 (`docs/results-review-26ff183.md`). A sender
+    /// minted before [`Inbox::set_waker`] reads it at send time.
+    late: LateWaker,
     refused: Arc<AtomicUsize>,
     /// Progress values replaced in their slot before any pump read them
     /// — M88/T88.1. Shared with every [`Sender`] for the reason `refused`
@@ -125,7 +129,10 @@ impl<M> Inbox<M> {
 /// produces a message delivered on the next unrelated mouse move.
 pub struct Sender<M> {
     tx: mpsc::SyncSender<Item<M>>,
+    /// The inbox's waker when this sender was minted, or `None` if none
+    /// was installed yet; then [`Sender::wake`] reads `late`.
     waker: Option<Arc<dyn Waker>>,
+    late: LateWaker,
     refused: Arc<AtomicUsize>,
     coalesced: Arc<AtomicUsize>,
     unmodelled: Arc<AtomicUsize>,
@@ -146,6 +153,10 @@ pub struct Sender<M> {
 /// What travels through the channel: the epoch, the job it came from (if
 /// any), and the message.
 type Item<M> = (u64, Option<Arc<JobTrack<M>>>, M);
+
+/// The waker slot an [`Inbox`] shares with its senders: written once, by
+/// the first [`Inbox::set_waker`], and read with one atomic load.
+type LateWaker = Arc<OnceLock<Arc<dyn Waker>>>;
 
 /// One spawned job's progress, shared by its sender and the host's
 /// ledger — M47/T47.3.
@@ -289,6 +300,7 @@ impl<M> Clone for Sender<M> {
         Sender {
             tx: self.tx.clone(),
             waker: self.waker.clone(),
+            late: self.late.clone(),
             refused: self.refused.clone(),
             coalesced: self.coalesced.clone(),
             unmodelled: self.unmodelled.clone(),
@@ -350,9 +362,7 @@ impl<M> Sender<M> {
         };
         match self.tx.try_send((self.epoch, self.track.clone(), m)) {
             Ok(()) => {
-                if let Some(w) = &self.waker {
-                    w.wake();
-                }
+                self.wake();
                 Ok(())
             }
             Err(mpsc::TrySendError::Full((_, _, m))) => {
@@ -406,9 +416,19 @@ impl<M> Sender<M> {
             self.coalesced.fetch_add(1, Ordering::Relaxed);
         }
         if !was_fresh {
-            if let Some(w) = &self.waker {
-                w.wake();
-            }
+            self.wake();
+        }
+    }
+
+    /// Ask the loop for a frame: through the waker this sender was minted
+    /// with, or, for a sender minted before any was installed, through the
+    /// inbox's shared slot — R-core-data-1
+    /// (`docs/results-review-26ff183.md`). A program's boot jobs are
+    /// spawned before the window installs its waker, so their senders are
+    /// the early kind, and an idle window never woke for their results.
+    fn wake(&self) {
+        if let Some(w) = self.waker.as_ref().or_else(|| self.late.get()) {
+            w.wake();
         }
     }
 
@@ -451,6 +471,7 @@ impl<M> Inbox<M> {
             rx,
             tx,
             waker: None,
+            late: Arc::new(OnceLock::new()),
             refused: Arc::new(AtomicUsize::new(0)),
             coalesced: Arc::new(AtomicUsize::new(0)),
             unmodelled: Arc::new(AtomicUsize::new(0)),
@@ -533,15 +554,23 @@ impl<M> Inbox<M> {
         self.unmodelled.load(Ordering::Relaxed)
     }
 
-    /// Route every later [`Sender::send`] through `waker` — M28/T28.1.
+    /// Route every [`Sender::send`] through `waker` — M28/T28.1.
     ///
-    /// The shell calls this once, after its event loop exists. Senders
-    /// handed out **before** this call keep the waker they were given,
-    /// which is `None`: a sender minted before the loop exists cannot
-    /// wake it, and pretending otherwise would be worse than saying so.
-    /// In practice the host sets this in its constructor, before any
-    /// application code can ask for a sender.
+    /// The shell calls this once, after its event loop exists.
+    ///
+    /// **Senders handed out before this call wake through it too** —
+    /// R-core-data-1 (`docs/results-review-26ff183.md`). They read the
+    /// inbox's shared slot, which the first call fills. This said such a
+    /// sender kept `None`, and that "in practice" none existed. A
+    /// program's boot jobs are such senders: the session installs its
+    /// spawner, which starts them, before the window calls this. A send
+    /// made before any waker existed wakes nothing, and loses nothing,
+    /// because the message waits in the queue.
+    ///
+    /// A later call replaces the waker for senders minted after it. The
+    /// shared slot keeps the first, which wakes the same window.
     pub fn set_waker(&mut self, waker: Arc<dyn Waker>) {
+        let _ = self.late.set(waker.clone());
         self.waker = Some(waker);
     }
 
@@ -558,6 +587,7 @@ impl<M> Inbox<M> {
         Sender {
             tx: self.tx.clone(),
             waker: self.waker.clone(),
+            late: self.late.clone(),
             refused: self.refused.clone(),
             coalesced: self.coalesced.clone(),
             unmodelled: self.unmodelled.clone(),

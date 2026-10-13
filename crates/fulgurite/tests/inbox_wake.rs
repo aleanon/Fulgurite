@@ -101,24 +101,42 @@ fn an_inbox_with_no_waker_still_delivers() {
     assert_eq!((n, sum), (2, 42), "both messages arrived without a loop to wake");
 }
 
-/// A sender minted **before** the waker was installed carries no waker,
-/// and the rustdoc says so rather than pretending otherwise.
+/// A sender minted **before** the waker was installed wakes the loop once
+/// the waker exists — R-core-data-1 (`docs/results-review-26ff183.md`).
 ///
-/// Asserted because it is a real ordering hazard: a host that hands out
-/// a sender in its constructor and installs the waker afterwards would
-/// silently produce exactly the late-frame symptom this task exists to
-/// remove, and nothing else would notice.
+/// This test used to assert the opposite, and its comment named the
+/// hazard: "a host that hands out a sender in its constructor and
+/// installs the waker afterwards would silently produce exactly the
+/// late-frame symptom this task exists to remove". A program's boot jobs
+/// are that host. `Local::from_host` installs the spawner, which starts
+/// the held boot jobs, before the window calls `set_waker`. So a boot
+/// job's result sat in an idle window's queue until the user moved the
+/// mouse.
+///
+/// What still holds: a send before any waker exists wakes nothing, and
+/// nothing is lost, because the message is in the queue for the next
+/// pump.
 #[test]
-fn a_sender_minted_before_the_waker_says_so() {
+fn a_sender_minted_before_the_waker_wakes_once_it_is_installed() {
     let mut inbox: Inbox<u32> = Inbox::new();
     let early = inbox.sender();
+    let worker = early.clone();
 
+    early.send(0).unwrap();
     let proxy = Arc::new(Counting::default());
     inbox.set_waker(proxy.clone());
+    assert_eq!(proxy.count(), 0, "setup: installing the waker woke something");
     let late = inbox.sender();
 
     early.send(1).unwrap();
-    assert_eq!(proxy.count(), 0, "the early sender cannot wake a loop that did not exist");
-    late.send(2).unwrap();
-    assert_eq!(proxy.count(), 1, "the late one can");
+    println!("early sender, after set_waker: {} wake(s) (want 1)", proxy.count());
+    assert_eq!(proxy.count(), 1, "a sender minted before set_waker did not wake the loop");
+    std::thread::spawn(move || worker.send(2).unwrap()).join().unwrap();
+    assert_eq!(proxy.count(), 2, "a clone of the early sender, on a worker, did not wake the loop");
+    late.send(3).unwrap();
+    assert_eq!(proxy.count(), 3, "a sender minted after set_waker did not wake the loop");
+
+    let mut got = Vec::new();
+    inbox.drain(&mut got, |g: &mut Vec<u32>, m| g.push(m));
+    assert_eq!(got, [0, 1, 2, 3], "the send from before the waker existed was lost");
 }
