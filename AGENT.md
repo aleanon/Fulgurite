@@ -927,6 +927,19 @@ found" section rather than silently replacing itself.
       intended.
   - **`just ci-verify` has not been run** for these commits, so the
     milestone is not closed.
+  - **The plan for everything else is `docs/plan-review-fixes-26ff183.md`**
+    (T91.0–T91.58, written 2026-10-14).
+    - **Every finding is shown red before it is fixed.** One that cannot
+      be shown is recorded as NOT REPRODUCED, never fixed on the reading.
+    - The tasks are in twelve phases. Phase A goes first, because the
+      others verify through its gates: fonts, buffer-age damage, and
+      whether the oracle is blind with the agent attached.
+    - The phases close in six groups, each on its own `just ci-verify`.
+    - The work includes reviewing the unread GPU internals (T91.34) and
+      a second round over the critic's unread list (T91.58).
+    - Nine decisions are left to the owner (§4); each blocks only its
+      own task.
+    - The appendix maps all 117 ids to a task and a status.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
