@@ -16,7 +16,7 @@
 //! Each case is driven through a `Host`. A panic is caught and reported
 //! by name, so the red is an assertion and not a crashed test binary.
 
-use fulgurite::event::{Key, Mods};
+use fulgurite::event::{Composition, Key, Mods};
 use fulgurite::style::{Length, Patch, Rule, Selector};
 use fulgurite::{App as DeriveApp, Event, StaticTree, Widget};
 use fulgurite_shell::Host;
@@ -103,4 +103,33 @@ fn typing_after_a_text_area_is_reset_under_a_selection_does_not_panic() {
     println!("area: typed 'x' after set_str(\"\"): panic {panic:?}, text {:?}", h.app.ui.area.as_str());
     assert_eq!(panic, None, "typing after TextArea::set_str panicked on the old selection");
     assert_eq!(h.app.ui.area.as_str(), "x", "the keystroke after set_str did not land");
+}
+
+/// Compose in `wid`, reset it with `set_str`, compose again.
+fn compose_across_a_reset(wid: &str, reset: fn(&mut App), read: fn(&App) -> String) {
+    let mut h = host();
+    focus(&mut h, wid);
+    let took = h.compose(Composition::Preedit("abc"));
+    println!("{wid}: Preedit(\"abc\"): took {took}, text {:?}", read(&h.app));
+    assert!(took && read(&h.app).contains("abc"), "setup: the preedit did not reach #{wid}");
+
+    reset(&mut h.app);
+    let panic = panics(|| {
+        h.compose(Composition::Preedit("x"));
+        h.compose(Composition::Commit("x"));
+        h.pump();
+    });
+    println!("{wid}: composed \"x\" after set_str(\"\"): panic {panic:?}, text {:?}", read(&h.app));
+    assert_eq!(panic, None, "composing after set_str panicked on the old composition range in #{wid}");
+    assert_eq!(read(&h.app), "x", "the composition after set_str did not land in #{wid}");
+}
+
+#[test]
+fn composing_after_a_text_input_is_reset_does_not_panic() {
+    compose_across_a_reset("input", |a| a.ui.input.set_str(""), |a| a.ui.input.as_str().to_owned());
+}
+
+#[test]
+fn composing_after_a_text_area_is_reset_does_not_panic() {
+    compose_across_a_reset("area", |a| a.ui.area.set_str(""), |a| a.ui.area.as_str().to_owned());
 }

@@ -155,14 +155,16 @@ impl<S: TextBuffer> TextArea<S> {
 
     /// Replace the text, with the caret at its end.
     ///
-    /// **Drops the selection's anchor**, which is a byte offset into the
-    /// old text (R-widgets-text-2, `docs/results-review-26ff183.md`). Kept,
-    /// it named a range past the new text's end, and the next keystroke
-    /// panicked removing it. `TextInput::set_str` already dropped it.
+    /// **Drops the selection's anchor and any composition in progress**,
+    /// which are byte ranges into the old text (R-widgets-text-2 and
+    /// R-widgets-text-1, `docs/results-review-26ff183.md`). Kept, either
+    /// named a range past the new text's end, and the next keystroke or
+    /// `Preedit` panicked removing it.
     pub fn set_str(&mut self, s: &str) {
         self.text.set_from_str(s);
         self.caret = self.text.as_ref().len();
         self.anchor = None;
+        self.preedit = None;
         self.shaped_key = None;
     }
 

@@ -230,10 +230,16 @@ impl<S: TextBuffer> TextInput<S> {
     }
 
     /// Replace the whole value and put the caret at the end.
+    ///
+    /// **Drops the selection and any composition in progress**: both are
+    /// byte ranges into the old value. A kept composition range made the
+    /// next `Preedit` remove bytes past the new value's end and panic
+    /// (R-widgets-text-1, `docs/results-review-26ff183.md`).
     pub fn set_str(&mut self, s: &str) {
         self.text.set_from_str(s);
         self.caret = self.text.as_ref().len();
         self.anchor = None;
+        self.preedit = None;
         self.invalidate();
     }
 
