@@ -940,6 +940,14 @@ found" section rather than silently replacing itself.
     - The nine owner decisions (§4) were taken 2026-10-14, each as
       recommended.
     - The appendix maps all 117 ids to a task and a status.
+    - **Revised 2026-10-14** after a five-lens review of the plan (49
+      findings; 5 blocking). Three of the blocking findings were vacuous
+      showing steps inside the plan itself:
+      - T91.1 hid fonts through fontconfig, which nothing reads;
+      - T91.3 used an injection the audit cannot mask;
+      - T91.33's hoist could not reach zero allocations.
+    - D2–D5 gained the mechanisms or limits they had left unstated, and
+      D10 was added. The plan's §6 records all of it.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

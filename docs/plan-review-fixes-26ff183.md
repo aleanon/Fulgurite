@@ -1,6 +1,11 @@
 # M91 — verifying and fixing what the 26ff183 review found
 
 > **Written 2026-10-14** on branch `review-26ff183` at `d888d79`.
+> **Revised the same day** after a five-lens review of this plan (49
+> findings; 5 blocking, 37 should, 7 nits, 1 refuted). §6 records what it
+> found and where each correction went. Three of the five blocking
+> findings were the vacuous shapes this plan exists to prevent, inside
+> its own showing steps.
 > **Not started**, except for the six findings already fixed (§0).
 >
 > **What this covers:** every finding in
@@ -98,6 +103,12 @@ wrong in either direction. In order:
    with what was tried and the quantities seen. Never weaken the showing
    until it fails, and never fix the code anyway.
 
+**Some showings need hardware or a platform this machine lacks**: a
+32-bit `usize`, a macOS face, Wayland's scale changes, a real input
+method. Such a finding's fix lands as `fixed-unshown`, with the reason
+and what was shown instead. That status is for missing hardware only,
+never for a showing that ran and stayed green.
+
 A NOT REPRODUCED finding goes in the closing doc's refuted table, beside
 the review's own. The verifiers refuted 1 vote in 291 (141 in the
 first pass, 150 in the second), and this number is set beside that
@@ -113,11 +124,18 @@ one.
   `threads` or `agent` says so, and its commit shows the command that
   ran it.
 - **Budgets are stops, not trade-offs:**
-  - K91a: `Style` 84 B and `NodeState` 88 B at most (index D4).
+  - K91a: no growth in `Style` (84 B) or `NodeState` (88 B) over the
+    merged `main`'s sizes. This is `docs/plan-iced-roadmap.md`'s D4,
+    not this plan's. Print the sizes beside the bound.
   - K91b: `firmware_interactive` +1,000 B per task (K4). Check with
     `just firmware-delta <parent>`.
   - K91c: any change to emitted layout code runs `just stack` (M85's
     lesson).
+  - K81a: Complex shaping stays within 1.5× of Basic on
+    `--bin textarea` (`docs/plan-shaped-paint.md`). It binds T91.28.
+  - K91d: T91.30's rounding costs no more than the 29.46 µs
+    ties-to-even figure plus its arm's spread. Its fallback is written
+    in the task.
 
   A fix that crosses a budget stops and goes to the owner.
 - **Goldens change in one place.** Only T91.30 may change rendered
@@ -135,9 +153,16 @@ one.
 
 ### 1.5 Closing
 
-The phases close in six groups. Each group closes on a green
+The phases close in seven groups. Each group closes on a green
 `just ci-verify <sha>` for the commit that closes it, and its row in §3
 cites that SHA (AGENT.md: a milestone is not done until then).
+
+**A green close lands on `main`**, through
+`git update-ref refs/heads/main <new> <old>`, after merging the current
+`main` in. **Group 4 (Phase H) lands before M62 starts**, and M62's §6
+re-check is then run again against it: T62.1 rewrites the
+`Patch.padding` shape that T91.44 touches, and M62's grammar extends
+the parser T91.4 fixes.
 
 ## 2. The tasks
 
@@ -154,67 +179,157 @@ These go first because later phases verify through them. A fix
 **T91.0 — the ledger, and re-running what is fixed.**
 - Show: re-run the six fixed findings' gates at the branch tip, with
   their features, and record them green.
-- Fix: add `scripts/check_review_ledger.py` to `just static`. It checks
-  that every finding id in `docs/results-review-26ff183.md` appears
-  exactly once in this plan's appendix, with a status from {open, fixed
-  `<sha>`, not reproduced, measured, decided against, owner}.
-- Gate: a planted self-test in `scripts/selftest/`, per M43, with both
-  directions: a missing id is refused, and the real ledger is accepted.
+- Fix: add `scripts/check_review_ledger.py` to `just static`.
+- **What it reads.** Only the appendix's first table, between the ledger
+  markers.
+- **What it checks.** Every finding id in
+  `docs/results-review-26ff183.md`, and in the follow-up findings
+  sections T91.34 and T91.58 add there, appears in exactly one row.
+- **Row grammar** (`status | note`; the note is free text):
+  - the status cell is one word from {`open`, `fixed`, `fixed-unshown`,
+    `not-reproduced`, `measured`, `decided-against`, `split`};
+  - `fixed` and `fixed-unshown` carry a SHA that must resolve
+    (`git cat-file -e`);
+  - `split` names its rows' halves, as R-widgets-text-1 does.
+- **Sequencing.** A fixing commit cannot cite its own SHA, so the
+  status is filled by the next ledger commit, and the checker accepts
+  `open` until then.
+- Gate: a planted self-test in `scripts/selftest/`, per M43. It plants
+  three refusals (an id missing, an id listed twice, a status outside the
+  set) and the accept direction (the real ledger). Each prints which
+  row it refused.
 
 **T91.1 — font-dependent tests stop passing without a font**
 (R-scripts-gates-1 / R-tests-vacuous-3).
-- Show: run the ~13 named tests with no system face (fontconfig pointed at an empty
-  config). They pass, which is the finding.
+- **How fonts are hidden.** `FontStack::system()` probes fixed paths
+  under `/usr/share/fonts` and never asks fontconfig, so fonts are
+  hidden the way `scripts/selftest/plants/build/fonts-hidden.sh` hides
+  them: `unshare -rm` with a tmpfs mounted over `/usr/share/fonts`.
+- Show:
+  - list the tests by name first, from a grep for `FontStack::system`
+    and its skip lines;
+  - run them in that mode, asserting in the same run that
+    `ls -A /usr/share/fonts` is empty;
+  - count the "no system font; skipping" lines and require that count
+    to equal the list. The tests pass, which is the finding.
 - Fix:
-  - Move each test to the committed pinned face
-    (`tests/fonts/pinned.rs`).
+  - Move each test to the pinned face. A test that shapes under
+    Complex uses `FontStack::from_static(pinned::bytes(), ..)`, because
+    `from_bytes` keeps Basic.
+  - **The pinned face is regular-only.** Tests that assert a bold face
+    (markdown_m69, `program.rs`, `agent_audit_face`, `scale_memo`) stay
+    on the system face behind a hard `FULGURITE_REQUIRE_FONTS` failure,
+    exported for nextest as well. Committing DejaVuSans-Bold under the
+    regular face's licence is the alternative, if the bold tests should
+    run everywhere.
   - Correct the justfile's claim that only `font_discovery` needs a
     font.
   - Make a bare `cargo test -p fulgurite-shell` print how many tests
-    `truetype` compiled out, so the silence of finding 2 in §0 becomes
-    a number.
-- Gate: the same no-face run; every test now runs and passes.
+    `truetype` compiled out.
+- Gate: the same masked run, with the skip count at 0 and each test's
+  `--list` count unchanged. Print both numbers.
 
 **T91.2 — damage tests that cannot see the union**
 (R-tests-vacuous-1, R-tests-vacuous-2).
-- Show:
-  - Delete the ring-union loop, then the trailing `dilate`. Both buffer
-    age > 1 tests stay green.
-  - Discard the "damage covers what moved" probe. It stays green.
-- Fix:
-  - Make the newer and older frames' changes spatially disjoint.
-  - Assert the age-3 damage differs from the newest frame's alone.
-  - Add a glass arm at age 3.
-  - Assert the moved label's rect is contained in the damage.
-- Gate: each injection above goes red; restored, green.
+- Show: delete the ring-union loop. Both buffer-age > 1 tests stay
+  green.
+- **The trailing `dilate` matters only when a merge makes a box that
+  newly crosses a glass source.** Disjoint changes never merge
+  (`Regions::push`), so the arm must be built to exercise it:
+  - a glass panel whose source lies between two changes;
+  - frame N damages a rect left of the source, and frame N+1 damages
+    one that overlaps it on the right;
+  - their merged box crosses the source, which neither touches alone;
+  - print each banked region and the merged one, as setup;
+  - compare an age-3 partial redraw with a full render, pixel by pixel,
+    as `an_aged_buffer_redrawn_from_its_union_matches_a_full_render`
+    does;
+  - with `dilate` deleted, require a nonzero differing-pixel count,
+    printed.
+- **R-tests-vacuous-2.** The test already discards its probe
+  (`let _ = v`), so "discard the probe" is not an injection. The
+  assertion is new: every pixel of the value label's `NodeState` rect is
+  covered by some rect in `damage().regions()`, not by `clip_to`'s
+  bounding box. The injection is in code: `Diffing::finish` drops its
+  last region. The new assertion fires by name.
+- Fix: the arms above, and the newer-against-older disjoint arm for the
+  union loop.
 
-**T91.3 — is the shadow oracle blind while the agent is attached?**
+**T91.3 — does a relayout hide a stale leaf cache from the oracle?**
 (R-agent-7, and the critic's second cross-cutting risk.)
+- **The risk, stated so it can be tested.** The audit (`natural()`,
+  M57/A3) re-lays out live **leaves**, writing geometry only into
+  scratch. What it can repair is a leaf's own cache: a text memo or
+  cached glyph positions. The shadow oracle's `shadow_check` also
+  re-lays out the live widgets after every frame it judges. So the risk
+  is **a stale leaf cache repaired by some relayout before the frame on
+  which it would first show**, and it is not specific to the agent.
+- **Container geometry cannot be masked this way.** Phase D's findings
+  (R-core-pass-4, R-macros-1, R-macros-3) are container geometry. Phase
+  D therefore verifies them by comparing `Boundaries` with `Everything`
+  directly, and does not wait on this task.
 - Show:
-  - Re-introduce a known missing-mark defect, such as R-core-event-2's
-    `consumed.push` removal.
-  - Run the shadow-oracle sweep twice: with the agent attached and
-    without it.
-  - The risk is real if only the unattached run diverges.
-- Fix, if real: the audit restores only what its probe disturbed
-  rather than re-running `layout` on every live leaf, or the sweep runs
-  unattached.
-- Measure: the audit's per-frame cost before and after, 8 runs a side.
-- Gate: the injection is caught by the sweep as CI runs it.
-- **Phase D depends on this.** Its Boundaries fixes are verified
-  through the oracle.
+  - **The injection.** An unmarked change whose visible consequence
+    lands on frame N+1, not frame N. For example, remove the mark
+    M41/T41.1 added for an IME compose, or set a Label's text through a
+    path that does not mark.
+  - **Three headless arms**, all `--features shadow-oracle`, built the
+    way `tests/shadow.rs` is: no relayout but the oracle's own; the
+    oracle plus the audit's `natural()`; and an `Agent` attached and
+    `frame_done` called per frame.
+  - **Positive control first.** The arm with the least relayout must
+    go red, with `Shadow::first` naming the node. If no arm goes red,
+    record "injection not exercised", never "risk not real", and pick
+    another injection.
+  - **Outcomes:** every arm diverges (no masking); only the
+    least-relayout arm diverges (masking is real, and the arms say by
+    which relayout).
+- Fix, if real:
+  - Prefer running the oracle leg with the audit disabled.
+  - If `shadow_check`'s own relayout masks, judge with
+    `FULGURITE_SHADOW_TALLY` from a pass that lays out into scratch
+    widgets as well as scratch states, and size the cost.
+  - **Not** "restore only what the probe disturbed": that reverses
+    M57/A3, re-opens `docs/widget-audit.md` X1, and would change the
+    contract T91.46's `probe` override is written against.
+- Gate: the injection, caught by the arm the sweep now runs.
+
+**T91.59 — the live gates later phases close through check their setup**
+(R-scripts-gates-3, R-scripts-gates-4). In Phase A, because group 2 and
+group 3 close through `widget-drive`'s scale-2 leg and `gpu-parity`.
+- Show:
+  - D6 run at scale 1 passes as the scale-2 leg.
+  - A software leg running on the GPU backend passes.
+  - drop20 with 0 drops passes.
+- Fix:
+  - `shot['scale'] == 2.0` in the scale-2 leg.
+  - A backend line checked per `gpu-parity` leg.
+  - `tried >= 4` for the drop legs.
+- Each injection goes red.
 
 ### Phase B — crashes and hostile input
 
 **T91.4 — `.lss` parser loops to OOM on `!` inside parentheses** (R-lss-1).
-- Show: parse `width: fixed(12px !important)` under a 2 s timeout and a
-  64 MiB allocation ceiling. Both are exceeded.
-- Fix: the argument loop stops on `Bang`, and any loop iteration that
-  does not advance `pos` bumps it.
+- **The 1,399 fuzz inputs are not in the repository**, and `REFUSED`
+  rows each pin an exact message and `line:col`.
+- Show: an **integration** test (not the in-crate module), so a
+  `#[global_allocator]` with a 64 MiB ceiling can be installed. It
+  parses `width: fixed(12px !important)` on a worker thread joined with
+  a 2 s deadline. The deadline or the ceiling fires, by name.
+- Fix: the argument loop stops on `Bang`, and any iteration that does
+  not advance `pos` bumps it.
 - Gate:
-  - The input, plus the fuzz run's 1,399, go into `REFUSED`, each
-    refused at a `line:col`.
-  - A bounded fuzz arm runs in `just test`.
+  - The canonical input goes into `REFUSED` with its `line:col`.
+  - Regenerate the corpus with a seeded mutator, minimise it to one
+    input per distinct cause (a token kind that does not advance), and
+    commit it.
+  - The integration test parses every corpus input under the ceiling
+    and the deadline, and asserts "terminates and returns an error",
+    not a `line:col`.
+  - A fuzz arm with a fixed seed and a printed iteration count, with a
+    floor.
+- Injection: remove the no-advance bump **and** the `Bang` stop, so one
+  cannot hide the other. The integration test goes red.
 
 **T91.5 — a 35-byte GIF allocates 17 GB** (R-shell-raster-3, `image`).
 - Show: a counting allocator records the largest request against the
@@ -229,15 +344,31 @@ These go first because later phases verify through them. A fix
 - Fix: `max(0).min(half)` on both backends.
 
 **T91.7 — `ui.regionHash` with x0 > x1 panics** (R-agent-4).
-- Show: through `TestApp`, which has no `catch_unwind`.
+- `TestApp` cannot send `ui.regionHash`; its `call` is private. And
+  `hostile.rs`'s `Bare` does not render, so the method answers "this
+  host does not render" before it reaches the slice.
+- Show:
+  - give `Bare` a `frame()` returning a small RGBA buffer;
+  - call `agent.dispatch_input(&mut h, ..)` with `rect: [10,0,0,10]`;
+  - the panic is caught and asserted by name.
 - Fix: reply -32602 with a sentence.
-- Gate: an arm in `hostile.rs`.
+- Gate: the reversed rect answers -32602, and a well-formed rect still
+  hashes a nonzero number of pixels (the accept direction).
 
 **T91.8 — `wire::decode` range sums overflow on 32-bit** (R-core-data-8).
-- Show: a crafted buffer under `--target i686-unknown-linux-gnu`, if
-  the toolchain declares it (`check_toolchain_targets.sh`). Otherwise,
-  a unit test on the arithmetic with `u32` sums.
-- Fix: `checked_add`.
+- A 64-bit host cannot overflow `at as usize + len as usize`, so a host
+  test of the real function is green before and after the fix. Testing
+  a copy of the arithmetic is not allowed.
+- Show, in this order of preference:
+  1. `cargo test -p fulgurite --target i686-unknown-linux-gnu` on a
+     crafted buffer that calls `wire::decode`, after declaring the
+     target in `rust-toolchain.toml` (`check_toolchain_targets.sh`
+     accepts it). This needs a 32-bit linker.
+  2. `cargo miri test` with that target. The justfile marks miri's
+     tooling as broken, so this may not run.
+- Fix: `checked_add`. The test asserts `None`, not a panic in `els_of`.
+- If neither route runs on this machine, the fix lands as
+  `fixed-unshown` with the reason, per §1.3.
 
 **T91.9 — IME and paste ordering, and the cross-cutting panic risk**
 (R-core-event-4, R-core-event-5, and the critic's first risk.)
@@ -245,13 +376,23 @@ These go first because later phases verify through them. A fix
   - `post(Text('a'))` then `Commit("b")` gives "ba".
   - `post(Tab)` then `Commit("c")` lands in the old field.
   - A field disabled after focusing accepts "XY".
-  - Then the critic's risk: a queued event replaces a field's text, an
-    out-of-order Preedit arrives, and the result must not be a panic.
-    Since `39f66fd` a `set_str` drops the range; the risk is a
-    *queued* edit that does not go through `set_str`.
-- Fix: drain the queue before `compose` and `paste_taken_with`, or queue
-  them in order with the events; and one `live_focus` check shared by
-  `compose`, `paste_taken_with` and `copy`.
+  - **The panic sequence, for TextInput and for TextArea:**
+    - `compose(Preedit("abc"))`, which applies at once;
+    - `post(Backspace)` three times, then pump;
+    - assert, as setup, that the text is "" and `preedit()` is still
+      `Some(0..3)`;
+    - then `compose(Preedit("x"))`.
+
+    `backspace`, `delete` and `insert` never touch `preedit`, so the
+    next step's `remove_range(stale)` panics. Catch it and assert by
+    name.
+- Fix:
+  - Drain the queue before `compose` and `paste_taken_with`, or queue
+    them in order with the events.
+  - One `live_focus` check shared by `compose`, `paste_taken_with` and
+    `copy`.
+  - **Any keyboard edit with a live preedit commits it first (D1)**, so
+    no edit can leave a range pointing past the text.
 - Gate: each sequence, through a `Host`.
 
 **Close group 1: Phases A and B.**
@@ -305,15 +446,33 @@ press spends the primary** (R-core-event-6, R-shell-host-3).
 
 **T91.16 — `Drag::take()` can never succeed after a release** (R-critic-1).
 - **Unverified; verify first.**
-- Show: feed `PointerUp`, then `take()`; the answer is None.
-- Fix: decision D6.
-- Gate: `a_release_ends_the_drag_but_does_not_drop` asserts `take()`
-  after the release.
+- Show:
+  - assert `payload().is_some()` before the release, as setup;
+  - feed `PointerUp`, then `take()`; the answer is None, asserted by
+    name.
+- Fix, per D6. `DragPhase::Ended` is a public enum addition, noted in
+  the commit.
+  - It is entered only from `Active`, on a release.
+  - `take()` accepts it once.
+  - The next `feed` of any event, a `press` or a `cancel` returns it to
+    `Idle`, which is "exactly that frame" in the existing test's words.
+  - `payload()` answers `Some` in `Ended`.
+  - `over()` stays move-only.
+  - A move after the release must not update `at` or ask for a
+    repaint.
+- Gate:
+  - `a_release_ends_the_drag_but_does_not_drop` now expects `Ended`,
+    then `Some(5)` from `take()`, then `Idle`.
+  - A new arm: an `Ended` nobody took is `Idle` after the next event.
+  - The click arm (Pending, then release, then `take()` is None) and
+    the second-`take()` arm already exist and stay.
 
 ### Phase D — layout and invalidation completeness
 
-Verified under **both** strategies, and through the oracle that T91.3
-leaves able to see.
+Verified under **both** strategies, by comparing `Boundaries` with
+`Everything` directly. These findings are container geometry, which no
+relayout of a leaf can hide (T91.3), so they do not wait on T91.3's
+answer.
 
 **T91.17 — derived visibility** (R-macros-1, R-macros-3, R-macros-2).
 - Show:
@@ -347,9 +506,16 @@ R-core-data-2).
 **T91.19 — the relayout boundary ignores `fill_span`** (R-core-pass-4).
 - Show: a FILL `ScrollView` whose viewport changes under loose limits.
   The footer's rect differs between `Boundaries` and `Everything`.
-- Fix: fold `fill_span` into the skip key.
-- Measure: `cascade_deep` and the frame arm, 8 runs a side, because
-  this is the derive's hot path.
+- Fix, **without per-node storage**.
+  - The scroller is the only `with_fill_span` publisher. It keeps the
+    span it published last, and when that span changes it lays its
+    content out under `Changed::ALL`.
+  - Folding the span into every node's skip key would store an
+    `Option<Size>` per `NodeState`, which crosses K91a (88 B, asserted
+    exactly in `tests/focus.rs`). That route goes to the owner.
+- Measure: `benches --bin invalidation` and the `grid` layout column, 8
+  runs a side (not `cascade_deep`, which is the style cascade), plus
+  `just stack` (K91c) and the `NodeState` size print.
 
 **T91.20 — grid and stack** (R-macros-6, R-macros-7).
 - Show:
@@ -377,12 +543,21 @@ R-core-data-2).
 clamped offset** (R-core-data-4).
 - Show: a 1,000-row DataGrid scrolled to the end and then made taller.
   A click selects a row 10 below the pointer.
-- Fix: `offset(viewport)` and `reachable_rows()` in `Repeat::hit` and
-  in DataGrid's PointerDown.
+- Fix:
+  - `Repeat::hit` uses `offset(viewport)` and `reachable_rows()`.
+  - DataGrid's PointerDown clamps through the public `max_scroll` and
+    `reachable_rows`. `offset` is private to core and does not need to
+    become public.
+  - `Node::scroll_offset` returns the clamped offset as well, or its
+    rustdoc says why it stays raw.
 
 **Close group 2: Phases C and D.**
 
 ### Phase E — text editing and shaping
+
+**Order inside the phase:** T91.28 before T91.25, because T91.28 moves
+where Basic clusters sit and T91.25 snaps pointer offsets from them. And
+T91.27 after T91.9, whose sequences it re-runs.
 
 **T91.24 — NumberInput swallows an empty Preedit** (R-widgets-text-3).
 - Show: cancel "1" in the IME; "5.001" stays.
@@ -409,25 +584,59 @@ R-widgets-text-6).
 **T91.27 — focus loss mid-composition leaves the provisional text**
 (the open half of R-widgets-text-1).
 - Decided by D1: commit.
-- Show: Preedit("abc"), click another field; "abc" stays in the first.
-- Fix: per D1, on `Event::Focus{gained:false}` in TextInput, TextArea
-  and NumberInput.
+- **The platform IME never sees a blur inside the window.** It is
+  enabled once (`set_ime_allowed(true)`) and never reset when focus
+  moves between nodes. So after the widget commits, the IME still holds
+  the composition, and its next `Commit` can deliver "abc" again into
+  the newly focused field.
+- Show:
+  - leg 1: `Preedit("abc")`, click another field; "abc" stays in the
+    first, uncommitted;
+  - leg 2, the duplicate: after the blur, deliver `Commit("abc")` as the
+    window routes it (to the new focus).
+- Fix:
+  - On `Event::Focus{gained:false}`, TextInput, TextArea and
+    NumberInput commit the preedit.
+  - **The window resets the platform IME on a focus move out of an
+    editable node** (`set_ime_allowed(false)` then `true`), so the IME
+    drops its composition.
+  - State, and assert, whether the blur-commit fires `on_change`; it
+    should, because it is an edit.
+- Gate:
+  - Leg 1: "abc" committed once.
+  - Leg 2: the old field holds "abc" exactly once, and the new field
+    holds only what was sent to it.
+  - **Re-run T91.9's ordering and panic sequences** with a live preedit
+    across the blur.
+- No real input method is confirmed on the reference machine. The
+  IME-reset half is recorded as NOT CHECKED against IBus or fcitx unless
+  one is available.
 
 **T91.28 — measure and paint shape differently**
 (R-shell-text-2, R-shell-text-4).
 - Show:
-  - Under Complex, the caret before "dog" is at 329.77 and the glyph is
-    painted at 355.
+  - Under Complex (`--features shaping`), the caret before "dog" is at
+    329.77 and the glyph is painted at 355.
   - Under Basic, the end caret lies past the measured box.
-- Fix:
-  - Decide the shaping mode once per run, and use it for both measure
-    and paint (D5).
+  - Show with a Latin-only TextArea and a mixed-script one in the same
+    window.
+- Fix, per D5 as amended (§4).
+  - **One rule per widget:** the widget measures its carets and wrap
+    line by line, with the same per-string `complex()` decision paint
+    makes for each line it paints.
+  - This needs no change to `Cmd::Text`, `Painter` or the wire, keeps
+    K81a's per-string response intact, and keeps `basic_placements.rs`
+    pinned.
   - Basic clusters take the pen, rebuilt as `extent_by` does, not the
     floored ink origin.
+- Measure: `--bin textarea` with a Latin document and a mixed one,
+  Complex against Basic at 1 KB and 100 KB, 8 runs a side. K81a's 1.5×
+  bound is a stop (§1.4).
 - Gate:
   - Painted-caret parity at both modes, measured from pixels as
     `ime_area.rs` does.
-  - `basic_placements.rs` stays byte-identical.
+  - `basic_placements.rs`, including its Complex-corpus constant, stays
+    byte-identical.
 
 **T91.29 — faces** (R-shell-text-3, R-shell-text-5, R-shell-text-6).
 - Show:
@@ -445,27 +654,59 @@ R-widgets-text-6).
 
 **T91.30 — one rounding rule for every snapped path**
 (R-core-style-1, R-core-style-2).
-- Decided by D2: half-up everywhere, goldens re-recorded.
+- Decided by D2 (as amended in §4): one rule, half-up, if half-up can be
+  had at `nearest`'s cost.
+- **Why this needs a measurement.** `nearest` is ties-to-even because
+  the floor-based half-up cost 2.6× on the 2,000-rect arm
+  (`docs/results-gpu.md` §2a; `docs/plan-physical-damage.md` T40.3).
 - Show:
   - `rect([0,10.5,40,11.5])` inks 2 rows, and `[0,11.5,40,12.5]` inks
     1.
   - A gradient fills outside its snapped border at `.5` edges.
-  - Inject either rounding into `pixel_snap.rs` and `fractional_ink.rs`;
-    both stay green, which is the gate finding.
+  - **The injection is in `display.rs`, not in the tests:** switch
+    `Scaled::rect` between `nearest` and a half-up form. `pixel_snap.rs`
+    and `fractional_ink.rs` stay green under both, which is the gate
+    finding.
+- Measure **first**, with the kill rule written before the build.
+  - K91d: the half-up `rect` on results-gpu §2a's isolated 2,000-rect
+    `Scaled(1.0)` arm costs no more than the 29.46 µs ties-to-even
+    figure plus that arm's spread, 8 runs a side.
+  - The candidate is `nearest` plus a tie fix-up, keeping the
+    add-and-subtract trick.
+  - **If K91d fires, the plan unifies on ties-to-even instead**: move
+    `rounded_rect`, `stroked_rect`, `text_spaced` and `gradient` onto
+    `nearest`. That also gives D2's one rule, at no cost.
 - Fix:
   - One function for `rect`, `rounded_rect`, `stroked_rect`,
     `text_spaced` and `gradient`.
-  - `nearest`'s rustdoc corrected.
-- Gate: `pixel_snap.rs` arms for `Painter::rect` at even and odd
-  half-pixel y, a rect and a rounded rect sharing an edge, and a
-  gradient.
-- **The one task allowed to re-record goldens** (§1.4).
+  - In the same commit, amend `nearest`'s rustdoc,
+    `docs/plan-physical-damage.md` T40.3 and `docs/results-gpu.md` §2a.
+  - **Rewrite `fractional_ink.rs`'s oracle** (`round_ties_even` at its
+    lines 41 and 111) to the chosen rule, saying why.
+  - Run `just firmware-delta`, since `Scaled` is core code.
+- Gate:
+  - New `pixel_snap.rs` arms: `Painter::rect` at even and odd half-pixel
+    y, a rect and a rounded rect sharing an edge, and a gradient.
+  - They go red, by name, when `rect` alone is reverted, with inked row
+    counts printed (2 against 1).
+- **What moves.** The four committed `.ppm` goldens are painted without
+  `Scaled` and should not move. The tests whose expectations move are
+  listed in the commit with before and after counts: at least
+  `fractional_ink.rs`, `parity.rs`'s fractional-scale hairline arms and
+  `pixel_snap.rs`. This is the one task allowed to move them (§1.4).
 
 **T91.31 — double-blended columns** (R-shell-raster-1, R-shell-raster-5).
-- Show: a translucent 21 px circle's centre column reads 63 against
-  neighbours at 127. A narrow stroked rect reads `[127,63,144,63,127]`.
+- Show, in a software unit test:
+  - a translucent 21 px circle's centre column reads 63 against
+    neighbours at 127;
+  - a narrow stroked rect reads `[127,63,144,63,127]`.
 - Fix: the second range starts at `max(right, min(x1, left))`.
-- Gate: `gpu_parity` arms at those sizes.
+- Gate:
+  - The unit test.
+  - Arms in `crates/fulgurite-wgpu/tests/parity.rs` at those sizes, with
+    a **region-local** bound printed beside the measured difference.
+    `gpu_parity.sh` runs one fixed binary, and its window-wide 1% bound
+    cannot see one column.
 
 **T91.32 — a ninth nested clip is dropped** (R-shell-raster-6).
 - Show: 9 nested clips; content paints outside the ninth.
@@ -473,64 +714,114 @@ R-widgets-text-6).
 - Gate: `clip_depth.rs`, whose comment calls dropping "conservative",
   asserts containment at depth 9 and 12.
 
-**T91.33 — banded frames allocate scratch per strip** (R-shell-raster-2,
-`threads`).
-- Show: `alloc_gate_threads.rs` with a Path in its scene; 128 extra
-  allocations per frame at 1080p.
-- Fix: hoist `PathScratch` and `GlassScratch` above the strip loop.
-- Gate: the extended scene, red then green.
+**T91.33 — banded frames allocate scratch per worker per frame**
+(R-shell-raster-2, `--features threads,raster-counters`).
+- **Hoisting is not enough.** The scratches are built inside the strip
+  loop, inside each spawned worker closure. Hoisting them above the loop
+  still builds one per worker per frame, and the gate asserts a worker
+  allocates exactly zero.
+- Show: `alloc_gate_threads.rs` with a Path and a glass panel added to
+  `scene()`.
+  - As setup, keep its `bands >= 2` assertion, and assert that the
+    path's strip is not the frame thread's.
+  - Print the strip count beside the allocation count.
+  - The 128 extra allocations per frame at 1080p are the red.
+- Fix: keep one `(GlassScratch, PathScratch)` per worker index on the
+  `Canvas`, across frames, and move it into the worker for the scope.
+- Gate: the extended scene. The frame is measured after warm-up, so the
+  first frame's growth is not counted, and `worker == 0` is kept
+  exactly.
 
 **T91.34 — review the unread GPU internals.**
-- About 2,000 of `fulgurite-wgpu`'s 2,629 lines were never read: collect,
-  glyphs, image_slot, submit, the glass splits, gradients, the path
-  mask, and its parity, alloc and shader tests.
-- Method: a focused review in the M38/M91 shape, run against T91.30's
-  rounding rule. Two questions lead:
-  - does the GPU snap hairlines and shared edges as the software does
-    after T91.30;
+- About 2,000 of `fulgurite-wgpu`'s 2,629 lines were never read:
+  collect, glyphs, image_slot, submit, the glass splits, gradients, the
+  path mask, and its parity, alloc and shader tests.
+- Method: a focused review in the M38/M91 shape, run after T91.30.
+  Every finding carries the showing §1.2 asks for. Two questions lead:
+  - does the GPU snap hairlines and shared edges as the software now
+    does?
   - can `gpu-parity`'s bound see a one-row disagreement? Inject one and
     print the measured difference beside the bound.
-- Findings join this plan as T91.6x, through the same protocol.
+- **Deliverable:** the findings themselves. They go in a new
+  "Follow-up: wgpu" section of `docs/results-review-26ff183.md`, with
+  ids `R-wgpu-n`, so the T91.0 checker holds them.
+- Their tasks are **T91.60–T91.69**, and they are fixed in **close
+  group 7**.
+- Group 3 closes on the review doc plus T91.30–T91.33, not on the
+  findings' fixes.
 - Needs an adapter. Without one, the arm exits 77 per M43.
 
-**Close group 3: Phases E and F.**
+**Close group 3: Phases E and F**, on T91.30–T91.33 plus T91.34's
+review document. T91.34's findings are fixed in group 7.
 
 ### Phase G — tasks, reload and panic recovery
 
 **T91.35 — subscriptions can occupy every worker** (R-core-data-3).
-- Decided by D3: dedicated threads.
-- Show: two never-returning subscriptions on a 2-worker pool; a timer
+- Decided by D3: dedicated threads, with the mechanism below.
+- Show: two never-returning subscriptions on a 2-worker pool. A timer
   never fires, and `waitSettled` never settles.
-- Fix: per D3.
+- Fix:
+  - `Job` gains `long: bool`. It is a field, not a provided trait
+    method, so no wrapper inherits a wrong default.
+  - Only `diff_subscriptions` sets it, and `Descriptor` (the three
+    `u64`s the reload boundary holds) does not change.
+  - `Threads` starts a named thread for a long job.
+  - `Immediate` and `Queued` run it as they run any job. A never-returning
+    body already hangs `Immediate`; the rustdoc says so.
+  - **Bound live subscription threads**, not declared ones.
+    `Subs::CAPACITY` counts declared subscriptions, so a stop-ignoring
+    body over repeated declare/undeclare cycles must not grow threads
+    past the bound.
+  - Correct the host's "one spawn path, not two" comment, and the
+    `docs/results-frame-cost.md` and `docs/results-tasks.md` rows that
+    say a pool worker was started by a subscription's first job.
+- Gate:
+  - The 2-worker timer test.
+  - The declare/undeclare bound test.
+  - An injection that routes a long job back through the pool, which
+    turns the timer test red.
+  - `--bin spawn`, 8 runs a side, so the task path is shown not to
+    regress.
+- `spawn` is `cfg(feature = "std")`, so there is no firmware cost.
 
 **T91.36 — inbox and timers** (R-core-data-5, R-core-data-6,
 R-core-data-7).
 - Show:
   - Spawn, cancel, then `reissuable()` lists the cancelled job.
-  - A stopped producer looping tightly stretches one drain past
-    `PER_FRAME` pops.
+  - A stopped producer looping tightly makes one drain pop more than
+    `PER_FRAME` messages. Count the pops and assert the cap.
   - `every` twice then `cancel` leaves one timer firing.
 - Fix:
   - Carry the epoch into `unsettled`.
   - Count every pop toward the cap.
   - Replace a duplicate (kind, key), and remove tasks-demo's
     workaround.
-- R-core-data-6 is perf. The drain arm is measured 8 runs a side.
+- Measure: `benches --bin crossover`'s drain rows, 8 runs a side, so the
+  counting change is shown not to cost the empty drain anything.
 
 **T91.37 — the panic screen's leftovers** (R-shell-host-1,
 R-shell-host-2 / R-winit-2, R-winit-1 / R-shell-session-4,
 R-shell-session-5).
-- Show, each through `panic-drive`'s headless half where it can be:
-  - a touch held across a panic, then R; later taps do nothing;
-  - Ctrl released under the screen, then R; "v" pastes;
-  - a scale change under the screen;
-  - two tray clicks under the screen replay after R;
+- **`panic-drive` has no headless half**: `scripts/panic_drive.sh` is
+  live throughout. And the modifier and scale swallowing sits in the
+  winit loop's `failed()` branch, which no headless host reaches. The
+  cases split two ways.
+- **Headless, on a `Host` or `Session`.** Fail it, then:
+  - a touch held across the panic, then retry: later taps do nothing;
+  - two tray Menu events and an A11y action posted while failed replay
+    after retry;
   - a request answer delivered while failed vanishes without a word.
+- **winit.** The first commit extracts the failed branch's filter into a
+  pure function (event → pass, retry, or swallow), with a unit test per
+  event kind in `crates/fulgurite-winit/tests`. ModifiersChanged and
+  ScaleFactorChanged are shown red there. Xephyr cannot raise a scale
+  change, so the scale leg is unit-only on this machine. The modifier
+  leg can also run live (an `xdotool keyup` under the screen), after
+  warning the owner.
 - Fix:
   - `recover_from_panic` resets `primary_touch`, `touch_spent` and
     `long_press`.
-  - ModifiersChanged and ScaleFactorChanged pass through, or both are
-    re-read on retry.
+  - ModifiersChanged and ScaleFactorChanged pass through the filter.
   - Menu and A11y events are refused while failed, and `retry` clears
     the queue.
   - Dropping answers is documented.
@@ -538,8 +829,8 @@ R-shell-session-5).
   failed). It is not re-fixed.
 
 **T91.38 — the agent's `input.paste` runs app code unguarded**
-(R-shell-session-1).
-- Show: an `input.paste` arm in `agent_panic.rs`; the process exits 101
+(R-shell-session-1, `--features live-agent,truetype`).
+- Show: an `input.paste` arm in `agent_panic.rs`. The process exits 101
   instead of showing the screen.
 - Fix: route through `run_guarded`.
 
@@ -561,35 +852,81 @@ R-shell-session-5).
   - Handle the sentinel.
 
 **T91.41 — presentation pacing** (R-winit-5, R-winit-6).
+- Decided by D7: a display-interval deadline for the software backend.
 - Show:
-  - A tick-driven animation on the software backend presents back to
-    back; count presents per second.
+  - **The quantity is presents per second of a tick-driven animation**
+    on the software backend: the showcase toast countdown, or an M86
+    transition. Print it beside a bound near the display rate. Before,
+    it is far above.
+  - `motion_present` has no tick-driven animation, so it is a
+    non-regression check here, not the evidence.
   - One extra present after a resize.
 - Fix:
-  - Treat software as unpaced, with a deadline (D7).
+  - `next_frame` takes "presented on a vsynced backend". Its rustdoc
+    ("A frame that presented is paced by its present") and the unit
+    assertion at `fulgurite-winit/src/lib.rs:3056` change in the same
+    commit.
   - Fix the `&&` short-circuit.
-- Measure: `motion_present`'s numbers before and after.
+- Gate:
+  - After the fix, at most about one present per display interval.
+  - An accept leg on the GPU backend, unchanged.
+  - CI's live tiers run software under Xephyr, so their drive timings
+    change; say so in the commit.
 
 ### Phase H — `.lss`
 
 **T91.42 — names that exist only in a row template are refused at build**
 (R-macros-4 / R-lss-2).
-- Decided by D4: the const.
-- Show: `#cell { width: fill }` on `Repeat<Row>` is a build error saying
-  "names no node".
-- Fix: per D4.
-- Gate: a `.stderr` pin for the refused direction, and a compiling
-  sheet for the accepted one. Remove the showcase's kind-selector
-  workaround.
+- Decided by D4 (as amended in §4): a const, for `Repeat` and `List`
+  only.
+- Show: `#cell { width: fill }` on `Repeat<Row>` is a build error
+  saying "names no node".
+- Fix:
+  - A **required** associated const on `Widget`, ARENA_NAMES, with no
+    default, as `SEEDS` and T27.1's `Painter::stroked_rect` are. The
+    compiler then names every impl, hand-written or derived, and a
+    wrapper cannot silently inherit an empty list.
+  - `Repeat<T>` and `List<W>` publish their template's names.
+    `include_lss!` checks against the union of `SUB_TABLE` and
+    ARENA_NAMES.
+  - **`Dyn` is type-erased.** Its rows' names cannot be known at compile
+    time, so they stay with W1010 at run time. That limit is written in
+    `docs/plan-lss.md` §2.3 and in `include_lss!`'s rustdoc, with a pin
+    for the Dyn case.
+- Gate:
+  - A `.stderr` pin for the refused direction, and a compiling sheet for
+    the accepted one, with a `Repeat` under a `ScrollView` and under a
+    `Popup`.
+  - An injection in which one wrapper (Labelled or ScrollView) forwards
+    an empty list. The accepted-sheet test fails.
+  - Remove the showcase's kind-selector workaround.
+  - K1 (zero firmware bytes, byte-identical) and K2 (warm-build time on
+    the showcase sheet) re-measured. M61 found the const-eval walk near
+    K2's bound once.
+- **Size:** about 78 `impl Widget` sites. The largest task in Phase H.
 
 **T91.43 — a saved `.lss` reaches neither an idle window nor a hot or
 second one** (R-lss-3, R-shell-session-3).
-- Show: save `app.lss`; nothing changes until the pointer moves. Then
-  `hot::boot` and `OpenProgram::session` skip `live_lss`.
+- Decided by D10: poll on a `WaitUntil` deadline.
+- Show:
+  - save `app.lss`; nothing changes until the pointer moves;
+  - `hot::boot` and `OpenProgram::session` skip `live_lss`.
 - Fix:
-  - Watch the file, or poll on a `WaitUntil` deadline.
-  - Liveness becomes part of building a session.
-- Gate: headless for the deadline; the live leg in `hot-window-drive`.
+  - While `live_lss` is on (dev builds only), the window sets a
+    `WaitUntil` deadline 250 ms ahead and checks the file's mtime.
+  - Liveness becomes part of building a session, so a hot or second
+    window has it too.
+- Measure: idle wakeups per second with `live_lss` on, from
+  `idle-count`, printed beside a bound of 4/s. With `live_lss` off, the
+  existing idle figures are unchanged.
+- Gate:
+  - Headless: the deadline is asked for, and a changed mtime restyles
+    the next frame.
+  - Live: `fixtures/hot-window` gains an `app.lss` through `style_lss`
+    (it has none today, so the leg could not show the defect). The leg
+    asserts with `ui.regionHash` that the colour changed with **no input
+    sent**. Its release build enables live reading through
+    `Program::live_lss`, as the counter-window does.
 
 **T91.44 — lowering** (R-lss-5, R-lss-6, R-lss-7).
 - Show:
@@ -603,14 +940,20 @@ second one** (R-lss-3, R-shell-session-3).
 - Gate: `.stderr` pins. R-lss-5's font-size half was not established
   and is not fixed.
 
-**T91.45 — `.lss` parity gates** (R-lss-4, R-scripts-gates-8).
+**T91.45 — `.lss` parity gates** (R-lss-4, R-scripts-gates-8). **The
+first task of Phase H**, because T91.42 and T91.44 change the lowering
+these gates check.
 - Show:
   - Swap `Danger` and `OnDanger` in the lowering; parity stays green.
   - Rename the env var K1 reads; it compares a sheet with itself.
 - Fix:
-  - A sheet using every enum variant and every role.
-  - A distinguishable marker in the lss build.
-- Gate: both injections go red.
+  - A sheet that uses every enum variant and every role.
+  - **K1's marker lives outside the compared bytes.** The embedded
+    fixture's `build.rs` emits `cargo:warning=lss-sheet` when it sees
+    `FULGURITE_SHEET=lss`, and `check_lss_parity.sh` reads it from
+    `--message-format=json`. A build without the marker is refused.
+    `.text` and `.rodata` do not change, so K1's byte-identity holds.
+- Gate: both injections go red by name.
 
 **Close group 4: Phases G and H.**
 
@@ -643,8 +986,8 @@ Toast share the second).
   - `Labelled<Slider>`: a label click sets the slider to its maximum.
 - Fix:
   - A `Focus{gained}` arm, as RangeSlider has.
-  - Map a label press to the control's centre, or correct the doc
-    (D8).
+  - Per D8, narrow `labelled.rs`'s rustdoc: `Labelled<Slider>` does not
+    map a label press, and a label press delivers label-relative x.
 
 **T91.49 — agent selectors and fill** (R-agent-1, R-agent-2, R-agent-3,
 R-agent-5).
@@ -677,21 +1020,15 @@ R-agent-5).
 
 ### Phase J — gate hygiene
 
-**T91.52 — live gates check their own setup** (R-scripts-gates-2, -3,
--4, -7).
+**T91.52 — live gates check their own setup** (R-scripts-gates-2, -7).
+R-scripts-gates-3 and -4 moved to T91.59, in Phase A.
 - Show, each by its own injection:
   - zero Buttons passes `ui_check`;
   - a read-back error passes "presented";
-  - D6 at scale 1 passes;
-  - a software leg on the GPU backend passes;
-  - drop20 with 0 drops passes;
   - idle-count's window phases assert nothing.
 - Fix:
-  - Floors.
+  - A floor on the Button count.
   - "Not checkable" exits 77.
-  - `shot['scale'] == 2.0`.
-  - A backend line per leg.
-  - `tried >= 4`.
   - Bounds for idle-count, or remove it from `live`.
 - Each injection goes red.
 
@@ -699,11 +1036,15 @@ R-agent-5).
 refuted R-scripts-gates-R1).
 - Show:
   - A crate leak in a non-closing commit passes K2.
-  - A reworded fixture line makes `just stack` read 0 lines and pass.
+  - A reworded fixture line makes `just stack`'s depth sweep read 0
+    lines and pass. The frame loop already requires 4.
   - Eight static checks have no planted self-test.
 - Fix:
-  - Compare against the milestone base.
-  - Require at least 4 lines.
+  - **K2's base is `git merge-base HEAD main`**, or an explicit
+    `ci-verify` argument recorded per close in §3. The
+    parentless-selftest-copy fallback is kept, and the plant puts the
+    leak in HEAD^, not HEAD.
+  - The sweep loop requires at least 4 lines.
   - Plants for the eight, or correct AGENT.md's claim.
   - The standing plant for `check_observe_inlining.sh` is optional
     (S4).
@@ -745,17 +1086,24 @@ R-core-style-4 / R-shell-host-4, R-core-data-9, R-widgets-text-7,
 R-reload-3, R-shell-host-5 / R-docs-8, R-examples-1, R-examples-6,
 R-examples-7, R-examples-8).
 - Each sentence is corrected against the code it describes.
-- R-core-style-4 first. Following that doc would re-introduce R1-F1.
+- R-core-style-4 first: following that doc would re-introduce R1-F1.
 - R-examples-1: measure a frame that changes, and correct
   `results-glass.md`.
-- R-examples-7: decision D9.
+- R-examples-7, per D9 (delete the claim). In the same commit:
+  - remove the form's unused `AboutTab`, its About button and the
+    no-op tab handlers;
+  - rewrite book `containers.md`:41-43 to point at T27.6's `Tabs`, and
+    check `input-widgets.md`:14;
+  - add an AMENDED note to `docs/plan-widgets.md` T11.4 if it claims
+    the form;
+  - run `scripts/check_book_includes.sh` and `just book`.
 
 **Close group 5: Phases I, J and K.**
 
 ### Phase L — what the review never read
 
-**T91.58 — a second review over the critic's unread list**, except
-wgpu, which is T91.34. The list:
+**T91.58 — a second review over the critic's unread list**, except wgpu,
+which is T91.34. The list:
 - core: `cx`, `observe`, `desc`, `i18n`, `menu`, `inline`, `font`,
   `reload`, and the non-impl half of `invalidate`;
 - widgets: toggle, slider, indicator, glass, vector, shader, image,
@@ -772,46 +1120,67 @@ Method:
 - **Every finding carries the showing §1.2 asks for**, so its
   verification is a test and not a vote. Two read-only passes drew 1
   refuting vote in 291, so a vote is not evidence.
-- New findings join as T91.6x and go through §1.
 
-**Close group 6: Phase L, and any T91.6x it produced.**
+**Stop rule:**
+- One finder per area, up to 10 findings each.
+- S0–S2 findings are fixed, as tasks **T91.70** onward, in close group
+  6.
+- S3/S4 findings are recorded, not fixed. They go in a "Follow-up:
+  round 2" section of the results doc with ids `R-l-n`, the T91.0
+  checker holds them as `open`, and they wait for a later milestone.
+
+**Close group 6: Phase L, and the S0–S2 tasks (T91.70 onward) it
+produced.**
+
+### Phase M — fixing what the GPU review found
+
+**T91.60–T91.69** are reserved for T91.34's findings (`R-wgpu-n`), one
+task per finding, through §1.
+
+**Close group 7: T91.60–T91.69.**
 
 ## 3. Order and closes
 
 ```
-A ──▶ B ──▶ C ─┬▶ D        (D needs T91.3's oracle)
-               ├▶ E
-               └▶ F ──▶ T91.34 (needs T91.30's rule)
-       G, H, I, J, K: after B, in any order
-       L: last; it may add tasks
+A (incl. T91.59) ──▶ B ──▶ C ─┬▶ D
+                              ├▶ E   (T91.28 before T91.25; T91.27 after T91.9)
+                              └▶ F ──▶ T91.34 (after T91.30) ──▶ M
+        G, H (T91.45 first), I, J, K: after B, in any order
+        L: last of the review phases; it may add T91.70 onward
 ```
 
 | group | phases | closes on | `just ci-verify` |
 |---|---|---|---|
 | 1 | A, B | T91.9 | — |
 | 2 | C, D | T91.23 | — |
-| 3 | E, F | T91.34 | — |
-| 4 | G, H | T91.45 | — |
+| 3 | E, F | T91.33, and T91.34's review document | — |
+| 4 | G, H | T91.44 | — |
 | 5 | I, J, K | T91.57 | — |
-| 6 | L | T91.58 and its T91.6x | — |
+| 6 | L | T91.58 and T91.70 onward | — |
+| 7 | M | T91.60–T91.69 | — |
 
-The SHA column is filled when a close is green.
+The SHA column is filled when a close is green. Each green close lands
+on `main` (§1.5).
 
 ## 4. Decisions — DECIDED 2026-10-14
 
 The owner took every recommendation. Each decision binds its own task.
+The plan review then found mechanisms or limits that four of them
+left unstated (D2, D3, D4, D5), and one decision that was missing
+(D10). The amendments are marked in their rows.
 
 | id | task | question | decided |
 |---|---|---|---|
 | D1 | T91.27 | Focus loss mid-composition: commit the provisional text, or cancel it? | **Commit.** Windows and GTK commit on blur. The user saw the text and moved on. |
-| D2 | T91.30 | One rounding rule (half-up), re-recording every golden? | **Yes, in one commit.** The alternative is a rect and a rounded rect that disagree at scale 1.0. |
-| D3 | T91.35 | Subscriptions: dedicated threads, or a larger pool? | **Dedicated threads.** A subscription never returns, so it never holds a task worker. |
-| D4 | T91.42 | Row-template names in `include_lss!`: a const of template names, or W1010 at run time? | **The const.** Build-time errors are `.lss`'s claim (M61, K1). |
-| D5 | T91.28 | The shaping mode: per run, or per widget? | **Per widget.** A document shaped one way and painted line by line another is the defect. |
+| D2 | T91.30 | One rounding rule (half-up), re-recording every golden? | **Yes, in one commit.** The alternative is a rect and a rounded rect that disagree at scale 1.0. **Amended after the plan review:** half-up was rejected once, on measurement (2.6×). It is taken only within K91d. If K91d fires, the one rule is ties-to-even, which meets D2's purpose at no cost. The four `.ppm` goldens probably do not move; the tests that do are listed in T91.30. |
+| D3 | T91.35 | Subscriptions: dedicated threads, or a larger pool? | **Dedicated threads.** A subscription never returns, so it never holds a task worker. **The mechanism** (from the plan review): a `long` field on `Job`, set by `diff_subscriptions`, with live threads bounded. |
+| D4 | T91.42 | Row-template names in `include_lss!`: a const of template names, or W1010 at run time? | **The const.** Build-time errors are `.lss`'s claim (M61, K1). **Amended after the plan review:** it covers `Repeat` and `List`, as a new required Widget::ARENA_NAMES const with no default. `Dyn` is type-erased, so its row names stay with W1010; no compile-time const can name them. |
+| D5 | T91.28 | The shaping mode: per run, or per widget? | **Per widget.** A document shaped one way and painted line by line another is the defect. **As built** (from the plan review): one rule per widget, in which the widget measures line by line with the same per-string decision paint makes. Carrying a widget-wide mode to paint would need a new `Cmd::Text` field or `Painter` method, and would re-open K81a (2.17×/3.63× against 1.5×). The owner may overrule this reading. |
 | D6 | T91.16 | `Drag` after release: an `Ended` phase, or document take-before-feed? | **`Ended`**, which `take()` accepts once. The rustdoc already promises it. |
 | D7 | T91.41 | Pacing for software presents: a display-interval deadline, or `pre_present_notify`? | **The deadline.** softbuffer has no vsync to lean on. |
 | D8 | T91.48 | A `Labelled` label press: map it to the control's centre, or narrow the doc? | **Narrow the doc.** |
-| D9 | T91.57 | The form fixture's tab `Either` and About tab: build them, or delete the claim? | **Delete the claim.** |
+| D9 | T91.57 | The form fixture's tab `Either` and About tab: build them, or delete the claim? | **Delete the claim**, and the two book chapters that repeat it, in the same commit. |
+| D10 | T91.43 | A saved `.lss` reaching an idle window: watch the file (`notify`, today only behind `hot`), or poll on a deadline? | **Poll, every 250 ms, only while `live_lss` is on**, which is dev builds only. No new dependency. The cost is bounded at 4 wakeups/s in `idle-count`. Added by the plan review and decided on the same terms as D1–D9; the owner may overrule it. |
 
 ## 5. What this plan does not do
 
@@ -820,7 +1189,90 @@ The owner took every recommendation. Each decision binds its own task.
 - **It does not batch fixes for speed.** The review's verification rate
   makes each red/green the only evidence a finding was real.
 - **It does not touch M62–M64.** Those `.lss` plans stay queued. Phase H
-  fixes defects in what M61 shipped, and M62 builds on the result.
+  fixes defects in what M61 shipped. It lands on `main` before M62
+  starts, and M62 builds on the result (§1.5).
+
+## 6. What the review of this plan found (2026-10-14)
+
+Five reviewers, one lens each: feasibility, the rigour of the showing
+steps, order and coverage, the decisions, and cost and risk. Each
+non-nit finding went to a skeptic told to refute it. **49 findings: 5
+blocking, 37 should, 7 nits, 1 refuted.** Corrections are made in place
+in the tasks named. This list is the record of what the first draft got
+wrong.
+
+**Blocking. The first draft's own showing steps were vacuous:**
+- **T91.1** hid fonts through fontconfig, which nothing in the shell
+  reads; `FontStack::system()` probes fixed paths. The "no face" run
+  would have found DejaVu, passed, and been read as the finding. Now
+  the run uses `unshare` and a tmpfs over `/usr/share/fonts`, with the
+  emptiness and the skip count asserted.
+- **T91.3** injected a container's missing mark. The audit repairs
+  only leaf caches, so both arms would diverge alike and the task would
+  have concluded "not real". The oracle's own `shadow_check` also
+  re-lays out the live widgets, so "unattached" never meant "no
+  relayout". Now:
+  - the risk is restated as a stale leaf cache;
+  - the injection shows on frame N+1;
+  - there are three headless arms and a positive control;
+  - "injection not exercised" is an allowed outcome;
+  - Phase D no longer waits on it.
+- **T91.33**'s hoist still built the scratches once per worker per
+  frame, so the zero-allocation gate would have stayed red, and the
+  likely next step was loosening it. Now the scratches live per worker
+  on the `Canvas`.
+- **T91.28** cited D5 ("per widget") while prescribing "per run", which
+  is the defect itself. It was found by four reviewers independently.
+  Now it uses one per-widget rule built without a paint channel, with
+  K81a as a stop.
+
+**Should. The decisions left their mechanisms unstated:**
+- **D2.** Half-up was rejected once, on a measurement (2.6×). Now there
+  is a kill rule, K91d, with a written fallback, and the oracles and
+  docs the change moves are listed.
+- **D3.** Nothing in `Job` told a subscription apart. Now there is a
+  `long` field, a bound on live threads, and an injection.
+- **D4.** `Dyn` cannot be named at compile time, and a defaulted const
+  would let a wrapper drop names silently (M26 finding 9's shape). Now
+  the const is required, and `Dyn` stays with W1010.
+- **D1.** The platform IME never sees a blur inside the window and can
+  re-deliver the committed text. Now the window resets the IME, with a
+  late-`Commit` leg.
+- **D7.** `motion_present` has no tick-driven animation, so it could
+  not see the change. Now the quantity is presents per second of one.
+- **D9.** Two book chapters repeat the deleted claim. They move in the
+  same commit.
+- **D10** was missing: T91.43 left "watch or poll" open.
+
+**Should. Steps that could not run or could not fail:**
+- T91.4: the 1,399 inputs are not committed, and the in-crate tests
+  have no allocation ceiling.
+- T91.7: `TestApp` cannot send the method, and `Bare` does not render.
+- T91.8: a 64-bit host cannot overflow the sum.
+- T91.9: no concrete sequence was named, and Backspace under a live
+  preedit is the reachable panic.
+- T91.37: there is no headless `panic-drive`, and Xephyr cannot raise a
+  scale change.
+- T91.43: the hot-window fixture has no `.lss`.
+- T91.45: a marker in the binary would break K1's byte identity.
+- T91.2: disjoint changes never exercise `dilate`, and `clip_to` is a
+  bounding box.
+- T91.16: the existing `Idle` assertion breaks under `Ended`.
+- T91.19: per-node storage crosses K91a.
+- T91.0: the checker's vocabulary rejected its own appendix.
+- T91.34 and T91.58: colliding `T91.6x` ids, and no close owned their
+  findings. Now they have reserved ranges, group 7, and a stop rule for
+  T91.58.
+
+**Order:**
+- T91.59 moves the scale-2 and backend checks into Phase A.
+- T91.45 goes first in Phase H.
+- T91.28 comes before T91.25, and T91.27 after T91.9.
+- Each green close lands on `main`, and Phase H lands before M62.
+
+**Refuted:** that T91.34 must come before T91.30. T91.30 is gated by
+software-only `pixel_snap` arms, and group 3 cannot close before
+T91.34's bound question is answered.
 
 ## Appendix — every finding, its task and its status
 
@@ -828,132 +1280,133 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 (T91.0) will hold it to them.
 
 <!-- ledger:start -->
-| finding | severity | task | status |
-|---|---|---|---|
-| R-core-pass-1 / R-core-event-1 | S1 | — | fixed `e999b32` |
-| R-core-event-2 | S1 | — | fixed `552212d` |
-| R-shell-text-1 | S1 | — | fixed `b1568f4` |
-| R-core-pass-2 / R-core-data-2 | S2 | T91.18 | open |
-| R-core-pass-3 | S2 | T91.11 | open |
-| R-core-pass-4 | S2 | T91.19 | open |
-| R-core-style-1 | S2 | T91.30 | open |
-| R-core-event-3 | S2 | T91.10 | open |
-| R-core-event-4 | S2 | T91.9 | open |
-| R-core-event-5 | S2 | T91.9 | open |
-| R-core-event-6 | S2 | T91.14 | open |
-| R-core-event-7 | S2 | T91.12 | open |
-| R-core-data-1 | S1 (raised, §6) | — | fixed `33b8051` |
-| R-core-data-3 | S2 | T91.35 | open (D3 decided) |
-| R-core-data-4 | S2 | T91.23 | open |
-| R-core-data-5 | S2 | T91.36 | open |
-| R-macros-1 | S2 | T91.17 | open |
-| R-macros-3 | S2 | T91.17 | open |
-| R-macros-4 / R-lss-2 | S2 | T91.42 | open (D4 decided) |
-| R-macros-5 | S2 | T91.18 | open |
-| R-lss-1 | S2 | T91.4 | open |
-| R-lss-3 | S2 | T91.43 | open |
-| R-shell-host-1 | S2 | T91.37 | open |
-| R-shell-host-2 / R-winit-2 | S2 | T91.37 | open |
-| R-winit-1 / R-shell-session-4 | S2 | T91.37 | open |
-| R-shell-raster-1 | S2 | T91.31 | open |
-| R-shell-raster-2 | S2 | T91.33 | open |
-| R-shell-raster-3 | S2 | T91.5 | open |
-| R-shell-text-2 | S2 | T91.28 | open |
-| R-shell-text-3 | S3 (lowered, §6) | T91.29 | open |
-| R-shell-session-1 | S2 | T91.38 | open |
-| R-shell-session-2 | S2 | T91.39 | open |
-| R-widgets-text-1 | S2 | T91.27 | fixed `39f66fd`; focus-loss half open, T91.27 |
-| R-widgets-text-2 | S1 (raised, §6) | — | fixed `17ff1aa` |
-| R-widgets-text-3 | S2 | T91.24 | open |
-| R-widgets-text-4 | S2 | T91.25 | open |
-| R-widgets-other-1 | S2 | T91.46 | open |
-| R-widgets-other-2 | S2 | T91.46 | open |
-| R-widgets-other-3 | S2 | T91.21 | open |
-| R-widgets-other-4 | S2 | T91.47 | open |
-| R-widgets-other-5 | S2 | T91.47 | open |
-| R-agent-1 | S2 | T91.49 | open |
-| R-agent-2 | S2 | T91.49 | open |
-| R-agent-3 | S2 | T91.49 | open |
-| R-winit-3 | S2 | T91.15 | open |
-| R-winit-4 | S2 | T91.15 | open |
-| R-scripts-gates-2 | S2 | T91.52 | open |
-| R-scripts-gates-3 | S2 | T91.52 | open |
-| R-scripts-gates-4 | S2 | T91.52 | open |
-| R-tests-vacuous-1 | S2 | T91.2 | open |
-| R-core-pass-5 | S3 | T91.57 | open |
-| R-core-style-2 | S3 | T91.30 | open |
-| R-core-style-3 | S3 | T91.22 | open |
-| R-core-style-4 / R-shell-host-4 | S3 | T91.57 | open |
-| R-core-event-8 | S3 | T91.13 | open |
-| R-core-data-6 | S3 | T91.36 | open |
-| R-core-data-7 | S3 | T91.36 | open |
-| R-core-data-8 | S3 | T91.8 | open |
-| R-macros-2 | S3 | T91.17 | open |
-| R-macros-6 | S3 | T91.20 | open |
-| R-macros-7 | S3 | T91.20 | open |
-| R-lss-4 | S3 | T91.45 | open |
-| R-lss-5 | S3 | T91.44 | open |
-| R-lss-6 | S3 | T91.44 | open |
-| R-lss-7 | S3 | T91.44 | open |
-| R-shell-host-3 | S3 | T91.14 | open |
-| R-shell-raster-4 | S3 | T91.6 | open |
-| R-shell-raster-5 | S3 | T91.31 | open |
-| R-shell-raster-6 | S3 | T91.32 | open |
-| R-shell-text-4 | S3 | T91.28 | open |
-| R-shell-text-5 | S3 | T91.29 | open |
-| R-shell-text-6 | S3 | T91.29 | open |
-| R-shell-session-3 | S3 | T91.43 | open |
-| R-widgets-text-5 | S3 | T91.26 | open |
-| R-widgets-text-6 | S3 | T91.26 | open |
-| R-widgets-text-7 | S3 | T91.57 | open |
-| R-widgets-other-6 | S3 | T91.48 | open |
-| R-widgets-other-7 | S3 | T91.48 | open |
-| R-agent-4 | S3 | T91.7 | open |
-| R-agent-5 | S3 | T91.49 | open |
-| R-agent-6 | S3 | T91.50 | open |
-| R-agent-7 | S3 | T91.3 | open |
-| R-agent-8 | S3 | T91.54 | open |
-| R-winit-5 | S3 | T91.41 | open |
-| R-reload-1 | S3 | T91.40 | open |
-| R-reload-2 | S3 | T91.40 | open |
-| R-reload-3 | S3 | T91.57 | open |
-| R-reload-4 | S3 | T91.40 | open |
-| R-examples-1 | S3 | T91.57 | open |
-| R-examples-2 | S3 | T91.51 | open |
-| R-examples-3 | S3 | T91.51 | open |
-| R-examples-4 | S3 | T91.54 | open |
-| R-examples-5 | S3 | T91.54 | open |
-| R-examples-6 | S3 | T91.57 | open |
-| R-examples-7 | S3 | T91.57 | open |
-| R-scripts-gates-1 / R-tests-vacuous-3 | S3 | T91.1 | open |
-| R-scripts-gates-5 | S3 | T91.53 | open |
-| R-scripts-gates-6 | S3 | T91.53 | open |
-| R-scripts-gates-7 | S3 | T91.52 | open |
-| R-scripts-gates-8 | S3 | T91.45 | open |
-| R-scripts-gates-9 | S3 | T91.53 | open |
-| R-tests-vacuous-2 | S3 | T91.2 | open |
-| R-docs-1 | S3 | T91.55 | open |
-| R-docs-2 | S3 | T91.55 | open |
-| R-docs-3 | S3 | T91.55 | open |
-| R-docs-4 | S3 | T91.56 | open |
-| R-docs-5 | S3 | T91.56 | open |
-| R-docs-6 | S3 | T91.55 | open |
-| R-core-pass-6 | S4 | T91.57 | open |
-| R-core-data-9 | S4 | T91.57 | open |
-| R-shell-host-5 / R-docs-8 | S4 | T91.57 | open |
-| R-shell-session-5 | S4 | T91.37 | open |
-| R-winit-6 | S4 | T91.41 | open |
-| R-reload-5 | S4 | T91.40 | open |
-| R-examples-8 | S4 | T91.57 | open |
-| R-docs-7 | S4 | T91.55 | open |
-| R-critic-1 | S2 (unverified) | T91.16 | open (D6 decided) |
+| finding | severity | task | status | note |
+|---|---|---|---|---|
+| R-core-pass-1 / R-core-event-1 | S1 | — | fixed | `e999b32` |
+| R-core-event-2 | S1 | — | fixed | `552212d` |
+| R-shell-text-1 | S1 | — | fixed | `b1568f4` |
+| R-core-pass-2 / R-core-data-2 | S2 | T91.18 | open |  |
+| R-core-pass-3 | S2 | T91.11 | open |  |
+| R-core-pass-4 | S2 | T91.19 | open |  |
+| R-core-style-1 | S2 | T91.30 | open |  |
+| R-core-event-3 | S2 | T91.10 | open |  |
+| R-core-event-4 | S2 | T91.9 | open |  |
+| R-core-event-5 | S2 | T91.9 | open |  |
+| R-core-event-6 | S2 | T91.14 | open |  |
+| R-core-event-7 | S2 | T91.12 | open |  |
+| R-core-data-1 | S1 (raised, §6) | — | fixed | `33b8051` |
+| R-core-data-3 | S2 | T91.35 | open | D3 decided |
+| R-core-data-4 | S2 | T91.23 | open |  |
+| R-core-data-5 | S2 | T91.36 | open |  |
+| R-macros-1 | S2 | T91.17 | open |  |
+| R-macros-3 | S2 | T91.17 | open |  |
+| R-macros-4 / R-lss-2 | S2 | T91.42 | open | D4 decided |
+| R-macros-5 | S2 | T91.18 | open |  |
+| R-lss-1 | S2 | T91.4 | open |  |
+| R-lss-3 | S2 | T91.43 | open |  |
+| R-shell-host-1 | S2 | T91.37 | open |  |
+| R-shell-host-2 / R-winit-2 | S2 | T91.37 | open |  |
+| R-winit-1 / R-shell-session-4 | S2 | T91.37 | open |  |
+| R-shell-raster-1 | S2 | T91.31 | open |  |
+| R-shell-raster-2 | S2 | T91.33 | open |  |
+| R-shell-raster-3 | S2 | T91.5 | open |  |
+| R-shell-text-2 | S2 | T91.28 | open |  |
+| R-shell-text-3 | S3 (lowered, §6) | T91.29 | open |  |
+| R-shell-session-1 | S2 | T91.38 | open |  |
+| R-shell-session-2 | S2 | T91.39 | open |  |
+| R-widgets-text-1 | S2 | T91.27 | split | panic half fixed `39f66fd`; focus-loss half open in T91.27 |
+| R-widgets-text-2 | S1 (raised, §6) | — | fixed | `17ff1aa` |
+| R-widgets-text-3 | S2 | T91.24 | open |  |
+| R-widgets-text-4 | S2 | T91.25 | open |  |
+| R-widgets-other-1 | S2 | T91.46 | open |  |
+| R-widgets-other-2 | S2 | T91.46 | open |  |
+| R-widgets-other-3 | S2 | T91.21 | open |  |
+| R-widgets-other-4 | S2 | T91.47 | open |  |
+| R-widgets-other-5 | S2 | T91.47 | open |  |
+| R-agent-1 | S2 | T91.49 | open |  |
+| R-agent-2 | S2 | T91.49 | open |  |
+| R-agent-3 | S2 | T91.49 | open |  |
+| R-winit-3 | S2 | T91.15 | open |  |
+| R-winit-4 | S2 | T91.15 | open |  |
+| R-scripts-gates-2 | S2 | T91.52 | open |  |
+| R-scripts-gates-3 | S2 | T91.59 | open |  |
+| R-scripts-gates-4 | S2 | T91.59 | open |  |
+| R-tests-vacuous-1 | S2 | T91.2 | open |  |
+| R-core-pass-5 | S3 | T91.57 | open |  |
+| R-core-style-2 | S3 | T91.30 | open |  |
+| R-core-style-3 | S3 | T91.22 | open |  |
+| R-core-style-4 / R-shell-host-4 | S3 | T91.57 | open |  |
+| R-core-event-8 | S3 | T91.13 | open |  |
+| R-core-data-6 | S3 | T91.36 | open |  |
+| R-core-data-7 | S3 | T91.36 | open |  |
+| R-core-data-8 | S3 | T91.8 | open |  |
+| R-macros-2 | S3 | T91.17 | open |  |
+| R-macros-6 | S3 | T91.20 | open |  |
+| R-macros-7 | S3 | T91.20 | open |  |
+| R-lss-4 | S3 | T91.45 | open |  |
+| R-lss-5 | S3 | T91.44 | open |  |
+| R-lss-6 | S3 | T91.44 | open |  |
+| R-lss-7 | S3 | T91.44 | open |  |
+| R-shell-host-3 | S3 | T91.14 | open |  |
+| R-shell-raster-4 | S3 | T91.6 | open |  |
+| R-shell-raster-5 | S3 | T91.31 | open |  |
+| R-shell-raster-6 | S3 | T91.32 | open |  |
+| R-shell-text-4 | S3 | T91.28 | open |  |
+| R-shell-text-5 | S3 | T91.29 | open |  |
+| R-shell-text-6 | S3 | T91.29 | open |  |
+| R-shell-session-3 | S3 | T91.43 | open |  |
+| R-widgets-text-5 | S3 | T91.26 | open |  |
+| R-widgets-text-6 | S3 | T91.26 | open |  |
+| R-widgets-text-7 | S3 | T91.57 | open |  |
+| R-widgets-other-6 | S3 | T91.48 | open |  |
+| R-widgets-other-7 | S3 | T91.48 | open |  |
+| R-agent-4 | S3 | T91.7 | open |  |
+| R-agent-5 | S3 | T91.49 | open |  |
+| R-agent-6 | S3 | T91.50 | open |  |
+| R-agent-7 | S3 | T91.3 | open |  |
+| R-agent-8 | S3 | T91.54 | open |  |
+| R-winit-5 | S3 | T91.41 | open |  |
+| R-reload-1 | S3 | T91.40 | open |  |
+| R-reload-2 | S3 | T91.40 | open |  |
+| R-reload-3 | S3 | T91.57 | open |  |
+| R-reload-4 | S3 | T91.40 | open |  |
+| R-examples-1 | S3 | T91.57 | open |  |
+| R-examples-2 | S3 | T91.51 | open |  |
+| R-examples-3 | S3 | T91.51 | open |  |
+| R-examples-4 | S3 | T91.54 | open |  |
+| R-examples-5 | S3 | T91.54 | open |  |
+| R-examples-6 | S3 | T91.57 | open |  |
+| R-examples-7 | S3 | T91.57 | open |  |
+| R-scripts-gates-1 / R-tests-vacuous-3 | S3 | T91.1 | open |  |
+| R-scripts-gates-5 | S3 | T91.53 | open |  |
+| R-scripts-gates-6 | S3 | T91.53 | open |  |
+| R-scripts-gates-7 | S3 | T91.52 | open |  |
+| R-scripts-gates-8 | S3 | T91.45 | open |  |
+| R-scripts-gates-9 | S3 | T91.53 | open |  |
+| R-tests-vacuous-2 | S3 | T91.2 | open |  |
+| R-docs-1 | S3 | T91.55 | open |  |
+| R-docs-2 | S3 | T91.55 | open |  |
+| R-docs-3 | S3 | T91.55 | open |  |
+| R-docs-4 | S3 | T91.56 | open |  |
+| R-docs-5 | S3 | T91.56 | open |  |
+| R-docs-6 | S3 | T91.55 | open |  |
+| R-core-pass-6 | S4 | T91.57 | open |  |
+| R-core-data-9 | S4 | T91.57 | open |  |
+| R-shell-host-5 / R-docs-8 | S4 | T91.57 | open |  |
+| R-shell-session-5 | S4 | T91.37 | open |  |
+| R-winit-6 | S4 | T91.41 | open |  |
+| R-reload-5 | S4 | T91.40 | open |  |
+| R-examples-8 | S4 | T91.57 | open |  |
+| R-docs-7 | S4 | T91.55 | open |  |
+| R-critic-1 | S2 (unverified) | T91.16 | open | D6 decided |
 
-Not findings, tracked here so nothing drops:
+Not findings, tracked here so nothing drops. `check_review_ledger.py`
+reads only the table above.
 
 | item | task | status |
 |---|---|---|
-| cross-cutting risk 1: IME ordering with a stale preedit | T91.9 | open, unverified |
-| cross-cutting risk 2: oracle blind with the agent attached | T91.3 | open, unverified |
+| cross-cutting risk 1: IME ordering with a stale preedit | T91.9 | open |
+| cross-cutting risk 2: a relayout hiding a stale leaf cache from the oracle | T91.3 | open |
 | fulgurite-wgpu internals, unread | T91.34 | open |
 | the critic's other unread surfaces | T91.58 | open |
 | R-scripts-gates-R1 (refuted): a standing plant for `check_observe_inlining.sh` | T91.53 | optional, S4 |
