@@ -917,6 +917,16 @@ found" section rather than silently replacing itself.
   - **Fixes** land one finding per commit, each with a test shown red
     first, and the commit names the finding's id. §5 groups the rest
     into ten candidate milestones; none is queued yet.
+  - **The second pass (§6) refuted nothing**: 0 of 150 votes. It raised
+    R-core-data-1 (boot jobs carry no waker) and R-widgets-text-2 to S1.
+  - **Fixed on branch `review-26ff183`, 2026-10-14 (§7):** all five S1s
+    and the IME panic, six commits, `e999b32`..`33b8051`.
+    - The first `set_str` test passed with the defect in place, because
+      Ctrl+A anchors at 0.
+    - R-core-data-1 reverses an M28 test that pinned the defect as
+      intended.
+  - **`just ci-verify` has not been run** for these commits, so the
+    milestone is not closed.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

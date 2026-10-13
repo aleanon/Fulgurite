@@ -668,3 +668,40 @@ test go red. Until a finding's fix lands with that evidence, treat it as
 
 **The fixing order** is the five S1s first, then the IME panic
 (R-widgets-text-1). Each fix's commit names its id.
+
+## 7. Fixed (2026-10-14)
+
+The S1s, plus the IME panic. Each one has its own commit and a test that
+was shown red first; the commit body records the red and green numbers.
+
+| finding | commit | gate | red before | green after |
+|---|---|---|---|---|
+| R-core-pass-1 / R-core-event-1 | `e999b32` | `fulgurite-shell/tests/overlay_dispatch.rs` | focus stayed on field a after clicking b; slider 0.5 → 0.94 on unpressed moves | focus moved to b and 'x' landed there; slider stays at 0.5, and a pressed drag still moves it (0.83) |
+| R-core-event-2 | `552212d` | `fulgurite-shell/tests/menu_bar.rs`, hover leg | Boundaries list 72 px against 42 by click | 42 / 42 under both strategies |
+| R-shell-text-1 | `b1568f4` | `fulgurite-shell/tests/trailing_newline_caret.rs` (`truetype`) | caret line 0, x 38.6 (padded left 8.0), height 31 → 31 | line 1, x 8.0, height 31 → 50 |
+| R-widgets-text-2 | `17ff1aa` | `fulgurite-shell/tests/set_str_resets_ranges.rs` | panic "range end index 11 out of range" | text "x" |
+| R-widgets-text-1 | `39f66fd` | the same file, two cases | panic "range end index 14 out of range", both widgets | text "x" in each |
+| R-core-data-1 | `33b8051` | `fulgurite/tests/inbox_wake.rs`, `fulgurite-shell/tests/boot_jobs_wake.rs` (`truetype`) | 0 wakes, in both tests | 1 wake |
+
+**What fixing them found:**
+- **The first R-widgets-text-2 test passed with the defect in place.**
+  Ctrl+A puts the anchor at 0, which `set_str("")` also sets the caret
+  to, so the stale selection was the empty 0..0. That is the "setup
+  silently did not happen" shape. The finding was right; that test could
+  not show it. The test now selects from the end and asserts the anchor.
+- **R-core-data-1 reverses an M28 test.** `inbox_wake.rs` pinned "an
+  early sender cannot wake" as intended. Its comment named this exact
+  hazard and called it hypothetical.
+- **R-core-event-2's gate was there and could not see it.** The hover
+  leg asserted `open_title()` only, which is right while the geometry is
+  wrong.
+- **`truetype` is off by default in `fulgurite-shell`**, so a plain
+  `cargo test -p fulgurite-shell` compiles every `truetype` test to
+  nothing. Two of the gates above need `--features truetype`. `just ci`
+  runs them; a bare package test does not.
+
+**Still open from these findings:** focus loss mid-composition leaves
+the provisional text in the value (the other half of R-widgets-text-1).
+It is not a panic, because the range still points into unchanged text,
+and whether a blur commits or cancels a composition is a behaviour
+decision.
