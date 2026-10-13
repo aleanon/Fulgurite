@@ -896,6 +896,28 @@ found" section rather than silently replacing itself.
     of typography, the widget states no widget models yet, `calc`,
     nested rules and `!important`.
 
+- **M91 — `docs/results-review-26ff183.md`**: a review of the whole
+  repository at `26ff183` (2026-10-12), done by 19 area reviewers, then
+  adversarial verifiers, then a completeness critic. The review built
+  nothing.
+  - **Counts:** 116 distinct findings, none S0. S1: 3, S2: 47, S3: 58,
+    S4: 8.
+  - **The three S1s:**
+    - an event consumed inside an open overlay skips `dispatch_at`, so a
+      `TextInput` in a `Modal` is never focused and a `Slider` in one
+      moves on hover;
+    - a consumed `Hover` is never recorded, so `Boundaries` keeps a
+      `MenuBar`'s stale popup;
+    - Basic shaping leaves the caret on the old line after a trailing
+      newline.
+  - **Two S2s are panics in ordinary editing:** `TextArea::set_str`
+    with a stale anchor, and a stale IME range.
+  - **Not confirmed by injection.** One refutation in 125 is low, so a
+    second pass gives every S2 three skeptics (§6).
+  - **Fixes** land one finding per commit, each with a test shown red
+    first, and the commit names the finding's id. §5 groups the rest
+    into ten candidate milestones; none is queued yet.
+
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
 `fulgurite_agent::harness::TestApp`) and T12.2 (golden images with a
