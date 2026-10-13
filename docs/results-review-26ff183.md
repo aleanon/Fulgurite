@@ -627,3 +627,44 @@ Each of these is a fact about the reviewer's reading, not about the code.
 10. **Doc currency sweep.**
     - Findings: R-docs-1 through -8, R-core-pass-5, -6, R-core-style-4, R-core-data-9, R-widgets-text-7, R-reload-3, R-examples-1, -6, -7, -8.
     - Add a static check that `docs/README.md` indexes every doc.
+
+## 6. Second pass over the S2s (2026-10-14)
+
+The first pass gave each S2–S4 finding one skeptic. This pass gave every
+finding whose first-pass rating was S2 (50 of them, before merging) three
+more skeptics. Each skeptic had a different lens:
+- **text:** does the quoted code exist and say what is claimed;
+- **reachability:** trace the scenario from a real entry point, and look
+  for a guard;
+- **consequence:** how bad is it, and is it already recorded as known.
+
+They read a frozen worktree at `26ff183`, so fixes landing on the branch
+could not change what they judged.
+
+| result | count |
+|---|---|
+| findings judged | 50 |
+| survived (at least 2 of 3 confirm) | **50** |
+| votes that refuted | **0 of 150** |
+| raised to S1 | 2: R-core-data-1, R-widgets-text-2 |
+| lowered to S3 | 1: R-shell-text-3 |
+
+**How far to trust it.** Unanimity across three lenses is consistent with
+findings that each arrived with quoted code and a scenario. It is also
+consistent with skeptics that agree too readily. This pass cannot tell
+those apart. Only an injection can: break the mechanism, then watch a
+test go red. Until a finding's fix lands with that evidence, treat it as
+**likely, not proven**.
+
+**The re-ratings:**
+- **R-core-data-1, S2 → S1.** Votes: S1, S2, S1. Every application whose
+  boot returns jobs is affected, and the window is idle until some other
+  input wakes it.
+- **R-widgets-text-2, S2 → S1.** Votes: S1, S2, S1. `set_str` is how an
+  application resets a field, so the panic is one keystroke after an
+  ordinary call.
+- **R-shell-text-3, S2 → S3.** Votes: S3, S2, S3. It needs a `.ttc`
+  fallback at a non-zero index, which no shipped configuration names.
+
+**The fixing order** is the five S1s first, then the IME panic
+(R-widgets-text-1). Each fix's commit names its id.
