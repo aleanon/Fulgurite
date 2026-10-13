@@ -241,6 +241,26 @@ These go first because later phases verify through them. A fix
     `truetype` compiled out.
 - Gate: the same masked run, with the skip count at 0 and each test's
   `--list` count unchanged. Print both numbers.
+- **Done 2026-10-14, `bfce90e`.** `scripts/fonts_masked.sh`, in
+  `just fonts`. Masked, the old tests printed 18 skip lines over 20
+  tests and passed 48 of 48; now the committed-face leg runs 22 of 22
+  with 0 skips, and 11 system-face tests fail by name on the
+  requirement. What building found:
+  - **The list was 20 tests, not 13**, and two of them skipped without a
+    line: `banded.rs` fell back to block glyphs, and
+    `a_basic_program_is_drawn_as_before` returned bare. A skip count
+    cannot see a silent fallback, so the system leg names its tests and
+    requires each to fail.
+  - **`markdown_bullet`'s x-height test cannot move to the committed
+    face.** On DejaVu the dot is 1.5 px off (bound 1.0), because
+    `BULLET_DROP` is a constant for Noto Sans, as `rich.rs` already
+    says. It joins the system-face tests behind the requirement; its
+    wrap test moved.
+  - **`test-fast` does not export the requirement.** The GitHub runner
+    has no CJK face, which `font_fallback` requires. `dev-shape`, which
+    `just ci` runs, does.
+  - The `truetype`-off count is a test that exists only in that build,
+    `tests/truetype_off.rs`: 110 tests in 46 files at `bfce90e`.
 
 **T91.2 — damage tests that cannot see the union**
 (R-tests-vacuous-1, R-tests-vacuous-2).
@@ -1390,7 +1410,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-examples-5 | S3 | T91.54 | open |  |
 | R-examples-6 | S3 | T91.57 | open |  |
 | R-examples-7 | S3 | T91.57 | open |  |
-| R-scripts-gates-1 / R-tests-vacuous-3 | S3 | T91.1 | open |  |
+| R-scripts-gates-1 / R-tests-vacuous-3 | S3 | T91.1 | fixed | `bfce90e`; 18 skip lines and 48 passes masked, now 0 skips and 11 named failures |
 | R-scripts-gates-5 | S3 | T91.53 | open |  |
 | R-scripts-gates-6 | S3 | T91.53 | open |  |
 | R-scripts-gates-7 | S3 | T91.52 | open |  |
