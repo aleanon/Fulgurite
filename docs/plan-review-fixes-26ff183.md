@@ -198,6 +198,19 @@ These go first because later phases verify through them. A fix
   three refusals (an id missing, an id listed twice, a status outside the
   set) and the accept direction (the real ledger). Each prints which
   row it refused.
+- **Done 2026-10-14, `fcf6cd8`.** The six fixed findings' gates are
+  green at `0edbaf1` (12 tests, `truetype` named). What building found:
+  - **The selftest copy cannot resolve the ledger's SHAs.** It is a
+    one-commit repository of its own, so the checker takes
+    `--repo DIR` and the plants pass `--repo ../../..`, the tree the
+    copy was made from.
+  - **"Finding ids" needed a definition.** The results doc mentions ids
+    in prose, the refuted table and the fixed table. Only a bold
+    `**<ids>:` line or a table row's first cell inside "Surviving
+    findings", "Critic's own finding" or a "Follow-up" section defines
+    one. That gives 125, the review's own count. A floor of 100 keeps a
+    renamed heading from turning the check into a check of nothing.
+  - A fourth plant, an unresolvable SHA, joins the three the task named.
 
 **T91.1 — font-dependent tests stop passing without a font**
 (R-scripts-gates-1 / R-tests-vacuous-3).
