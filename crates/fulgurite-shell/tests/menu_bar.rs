@@ -273,9 +273,27 @@ fn bar<I: Invalidation>(name: &str) {
     let (x2, y2) = title_at(&h, 2);
     h.post(Event::PointerMove { x: x2, y: y2 });
     h.pump();
+    h.pump();
     let open = h.app.ui.bar.open_title();
-    println!("[{name}] hover title 2 with title 0 open: open {open:?} (want Some(2))");
+    let hovered_h = h.states[list].size.h;
+    println!("[{name}] hover title 2 with title 0 open: open {open:?} (want Some(2)), list height {hovered_h}");
     assert_eq!(open, Some(2), "hovering another title did not switch menus");
+    // **The switched menu is laid out for its own rows** — R-core-event-2
+    // (`docs/results-review-26ff183.md`). A consumed `Hover` was never
+    // recorded in `Consumed`, so a split application under `Boundaries`
+    // never marked the bar, and View's one row hung in a panel sized for
+    // File's two. The bound is the height the same menu gets when it is
+    // opened by a click, which is laid out the ordinary way.
+    h.post(Event::Key { key: Key::Escape, down: true });
+    h.pump();
+    click(&mut h, x2, y2);
+    h.pump();
+    let clicked_h = h.states[list].size.h;
+    println!("[{name}] the same menu opened by a click: list height {clicked_h} (the hover switch gave {hovered_h})");
+    assert_eq!(h.app.ui.bar.open_title(), Some(2), "setup: a click on title 2 did not open its menu");
+    assert_eq!(hovered_h, clicked_h, "a menu switched to by hover keeps the previous menu's height");
+    h.post(Event::Key { key: Key::Escape, down: true });
+    h.pump();
 
     // And a release on a row chooses it, by id, through on_menu.
     let (x1, y1) = title_at(&h, 0);

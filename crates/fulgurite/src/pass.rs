@@ -1447,7 +1447,16 @@ fn dispatch_at<S: crate::event::App>(
         let hover = Event::Hover { x, y };
         let mut hctx = ctx;
         hctx.event = hover;
-        return state.tree_mut().node_mut(start).on_event(&hover, &hctx);
+        // A consumer is recorded, as on every other consuming path
+        // (R-core-event-2, `docs/results-review-26ff183.md`). Without the
+        // record, a split application under `Boundaries` never marks a
+        // widget whose layout follows its hover: a `MenuBar` switched to
+        // another menu by hover kept the old menu's height.
+        let took = state.tree_mut().node_mut(start).on_event(&hover, &hctx);
+        if took {
+            consumed.push(start);
+        }
+        return took;
     }
 
     // Pass 1 — C3: the widget itself, deepest first.
