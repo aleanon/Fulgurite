@@ -503,43 +503,22 @@ fn overlaid<S: crate::event::App, O: crate::overlay::OverlaySink>(
     // gesture ended and its capture did not: every later move went to a
     // node nobody was pressing (a combobox's caret followed the pointer
     // after a choice).
+    //
+    // **An overlay hit is dispatched, not delivered** — R-core-pass-1
+    // (`docs/results-review-26ff183.md`). It goes to `dispatch_at` as the
+    // preset hit, whose pass 1 asks the overlay's node first, exactly as
+    // before. This used to offer the hit to its node here and return when
+    // the node consumed it, skipping all of `dispatch_at`'s pointer
+    // bookkeeping: focus, capture, the press latch, `clicks`, hover
+    // tracking, and re-asking a move as `Event::Hover`. So a `TextInput`
+    // on a `Modal` was never focused by a click, and a `Slider` on one
+    // moved under a pointer nobody pressed. `tests/overlay_dispatch.rs`
+    // pins both. A disabled hit is refused there too, after the pointer
+    // state is tracked, as it is off an overlay.
     let captured = input.capture.is_some() && matches!(ev, Event::PointerMove { .. } | Event::PointerUp { .. });
     let mut on_overlay = None;
     if let Some(p) = ev.position().filter(|_| !captured) {
-        if !ov.is_empty() {
-            for k in (0..ov.len()).rev() {
-                if let Some(h) = overlay_hit(state.tree(), st, ov.entry(k), p.x, p.y) {
-                    let table = <S::Tree as crate::widget::Widget>::SUB_TABLE;
-                    if disabled_at(table, st, h.node as usize) {
-                        return false;
-                    }
-                    let cx = crate::event::EventCtx {
-                        event: *ev,
-                        node: h.node,
-                        target: h.node,
-                        target_is_control: <S::Tree as crate::widget::Widget>::SUB_TABLE.get(h.node as usize).is_some_and(|d| d.is_focusable()),
-                        row: h.inner.map(|x| x.row),
-                        inner: h.inner.map_or(0, |x| x.node),
-                        pos: p,
-                        local: h.local,
-                        button: ev.button(),
-                        clicks: input.clicks,
-                        mods: input.mods,
-                    };
-                    let n = h.node as usize;
-                    if state.tree_mut().node_mut(n).on_event(ev, &cx) {
-                        consumed.push(n);
-                        return true;
-                    }
-                    // Not consumed by the overlay's own widget: fall
-                    // through to activation, **on this hit**. The
-                    // ordinary walk cannot find it again — see
-                    // `dispatch_at`.
-                    on_overlay = Some(h);
-                    break;
-                }
-            }
-        }
+        on_overlay = (0..ov.len()).rev().find_map(|k| overlay_hit(state.tree(), st, ov.entry(k), p.x, p.y));
     }
 
     dispatch_at(state, style, st, input, ev, on_overlay, consumed)
