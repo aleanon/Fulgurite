@@ -5,21 +5,23 @@
 //! belief that it aligns within its box. It draws from the box's left
 //! edge, so the audit measured the initials 9.5–14 px left of centre, and
 //! a "J" poked out of the circle. Measured here as the audit measured
-//! it: rendered with the system face, the ink's box against the circle's.
+//! it: rendered with a real face, the ink's box against the circle's --
+//! the committed one (`tests/fonts/`), so a machine with no system face
+//! measures instead of skipping (M91/T91.1).
 #![cfg(feature = "truetype")]
 
 use fulgurite::display::{Color, DisplayList, Renderer};
 use fulgurite::{Constraints, LayoutCx, Node, NodeState, Point};
 use fulgurite_shell::software::Canvas;
-use fulgurite_shell::text::{FontMetrics, FontStack};
+use fulgurite_shell::text::FontMetrics;
 use fulgurite_widgets::Avatar;
+
+#[path = "fonts/pinned.rs"]
+mod pinned;
 
 #[test]
 fn the_initials_sit_on_the_circles_centre() {
-    let Some(font) = FontStack::system() else {
-        eprintln!("no system font; skipping");
-        return;
-    };
+    let font = fulgurite_shell::text::FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses");
     let mut fails = Vec::new();
     for name in ["K", "JD", "ÅB"] {
         let mut a = Avatar::new(name);

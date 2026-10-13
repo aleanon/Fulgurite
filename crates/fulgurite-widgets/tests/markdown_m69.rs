@@ -413,6 +413,7 @@ fn append_matches_full_parse() {
     // word" edit could not see a key that forgot the weight (found by that
     // injection, which stayed green under the pinned face).
     let Some(font) = FontStack::system() else {
+        assert!(std::env::var("FULGURITE_REQUIRE_FONTS").as_deref() != Ok("1"), "FULGURITE_REQUIRE_FONTS=1 but no system face");
         println!("append_matches_full_parse: no system face; skipped");
         return;
     };

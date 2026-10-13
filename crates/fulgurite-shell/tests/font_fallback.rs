@@ -89,6 +89,7 @@ fn cjk_and_hebrew_are_drawn_from_a_face_that_has_them() {
 #[test]
 fn latin_is_unchanged_by_the_fallback_faces() {
     let Some(font) = FontStack::system() else {
+        assert!(std::env::var("FULGURITE_REQUIRE_FONTS").as_deref() != Ok("1"), "FULGURITE_REQUIRE_FONTS=1 but no system face");
         println!("fonts: no system face -- latin hash skipped");
         return;
     };

@@ -1877,6 +1877,15 @@ fn stylesheet_with(c: Chrome) -> Vec<StyleRule> {
     rules
 }
 
+/// The committed test face (M43/T43.11), for the tests that need a real
+/// face and are not about the window's: a machine with no system face
+/// measures them instead of skipping (M91/T91.1). At the crate root because
+/// a `#[path]` inside an inline module resolves through a directory
+/// (`src/tests/`) that does not exist.
+#[cfg(test)]
+#[path = "../../../crates/fulgurite-shell/tests/fonts/pinned.rs"]
+mod pinned;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1965,10 +1974,7 @@ mod tests {
     #[test]
     fn the_label_demos_switch_sets_a_line_height() {
         use fulgurite_shell::text::{FontMetrics, FontStack};
-        let Some(font) = FontStack::system() else {
-            eprintln!("no system font; skipping");
-            return;
-        };
+        let font = FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses");
         let table = <<Show as fulgurite::event::App>::Tree as fulgurite::widget::Widget>::SUB_TABLE;
         let label = fulgurite::style::index_of_wid(table, "d_label_a").expect("#d_label_a");
         let entry = CATALOG.iter().position(|e| e.name == "Label").unwrap();
@@ -2010,10 +2016,7 @@ mod tests {
     #[test]
     fn the_label_demos_ellipsis_switch_cuts_to_one_line() {
         use fulgurite_shell::text::{FontMetrics, FontStack};
-        let Some(font) = FontStack::system() else {
-            eprintln!("no system font; skipping");
-            return;
-        };
+        let font = FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses");
         let table = <<Show as fulgurite::event::App>::Tree as fulgurite::widget::Widget>::SUB_TABLE;
         let label = fulgurite::style::index_of_wid(table, "d_label_a").expect("#d_label_a");
         let entry = CATALOG.iter().position(|e| e.name == "Label").unwrap();
@@ -2076,10 +2079,7 @@ mod tests {
         use fulgurite::retain::Damage;
         use fulgurite_shell::software::Canvas;
         use fulgurite_shell::text::{FontMetrics, FontStack};
-        let Some(font) = FontStack::system() else {
-            eprintln!("no system font; skipping");
-            return;
-        };
+        let font = FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses");
         let table = <<Show as fulgurite::event::App>::Tree as fulgurite::widget::Widget>::SUB_TABLE;
         let mut worst = Vec::new();
         for name in ["DatePicker", "FilePicker", "PickList"] {

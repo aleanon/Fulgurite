@@ -264,7 +264,11 @@ mod complex {
     /// renders exactly as a `Basic` stack does.
     #[test]
     fn a_basic_program_is_drawn_as_before() {
-        let Some(stack) = FontStack::system() else { return };
+        let Some(stack) = FontStack::system() else {
+            assert!(std::env::var("FULGURITE_REQUIRE_FONTS").as_deref() != Ok("1"), "FULGURITE_REQUIRE_FONTS=1 but no system face");
+            println!("no system face -- skipped");
+            return;
+        };
         let (mode, r, session_px, _) = through_session(Shaping::Basic);
         let (_, basic_px) = direct(&stack, Shaping::Basic);
         let d = differing(&band(&session_px, r), &band(&basic_px, r));

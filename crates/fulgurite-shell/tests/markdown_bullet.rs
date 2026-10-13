@@ -15,17 +15,19 @@ use fulgurite_shell::software::Canvas;
 use fulgurite_shell::text::{FontMetrics, FontStack};
 use fulgurite_widgets::Markdown;
 
+#[path = "fonts/pinned.rs"]
+mod pinned;
+
 const W: u32 = 220;
 const H: u32 = 140;
 
-/// Dark pixels as (x, y), laid out and rendered with the system face.
+/// Dark pixels as (x, y), laid out and rendered with `font`.
 ///
 /// **Not through a `Host`.** The first version of this test used one, and
 /// a headless host has no face: every glyph rendered as a solid box, and
 /// the "x-height" it measured was the box's. It passed the old dot and
 /// failed the right one, both for a reason that was not the one it named.
-fn ink(src: &str) -> Option<Vec<(u32, u32)>> {
-    let font = FontStack::system()?;
+fn ink(src: &str, font: FontStack) -> Vec<(u32, u32)> {
     let mut md = Markdown::new(src);
     let mut style = [<Markdown as Widget>::type_defaults(); 1];
     style[0].color = Color(0, 0, 0, 255);
@@ -49,7 +51,7 @@ fn ink(src: &str) -> Option<Vec<(u32, u32)>> {
             }
         }
     }
-    Some(out)
+    out
 }
 
 fn centre_y(px: &[(u32, u32)]) -> f32 {
@@ -60,10 +62,17 @@ fn centre_y(px: &[(u32, u32)]) -> f32 {
 #[test]
 fn a_bullet_is_centred_on_the_x_height() {
     // "- x": the dot, then an `x` — nothing but x-height ink.
-    let Some(px) = ink("- x") else {
-        eprintln!("no system font; skipping");
+    // **The system face, not the committed one.** `BULLET_DROP` is a
+    // constant for Noto Sans, and on DejaVu Sans -- the committed face --
+    // the dot sits 1.5 px off (its rustdoc, in `rich.rs`). So this one
+    // needs the machine's face, and fails rather than skips without one
+    // under the requirement `just fonts` and `dev-shape` set (M91/T91.1).
+    let Some(font) = FontStack::system() else {
+        assert!(std::env::var("FULGURITE_REQUIRE_FONTS").as_deref() != Ok("1"), "FULGURITE_REQUIRE_FONTS=1 but no system face");
+        println!("no system face -- skipped");
         return;
     };
+    let px = ink("- x", font);
     let dot: Vec<_> = px.iter().copied().filter(|p| p.0 < 10).collect();
     let x: Vec<_> = px.iter().copied().filter(|p| p.0 >= 12).collect();
     assert!(!dot.is_empty() && !x.is_empty(), "setup: dot {} px, x {} px", dot.len(), x.len());
@@ -79,10 +88,10 @@ fn a_bullet_is_centred_on_the_x_height() {
 
 #[test]
 fn a_wrapped_bullet_hangs_under_its_text() {
-    let Some(px) = ink("- one two three four five six seven eight nine ten eleven twelve thirteen") else {
-        eprintln!("no system font; skipping");
-        return;
-    };
+    // The committed face (`tests/fonts/`): a hang is a fact about any
+    // face, so no machine skips it (M91/T91.1).
+    let font = FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses");
+    let px = ink("- one two three four five six seven eight nine ten eleven twelve thirteen", font);
     // Group ink into lines by row gaps.
     let mut rows: Vec<u32> = px.iter().map(|p| p.1).collect();
     rows.sort();

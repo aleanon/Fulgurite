@@ -12,6 +12,10 @@ use fulgurite::{App as DeriveApp, Event, StaticTree, Widget};
 use fulgurite_shell::Host;
 use fulgurite_widgets::SearchField;
 
+#[cfg(feature = "truetype")]
+#[path = "fonts/pinned.rs"]
+mod pinned;
+
 #[derive(StaticTree, Default)]
 #[widget(column)]
 struct Ui {
@@ -187,10 +191,7 @@ fn a_measure_does_not_move_a_full_fields_view() {
     // **A real face.** The default measure produces no clusters, so a click
     // could not place the caret and the caret had no x to scroll to: the
     // first version of this test passed with its setup never happening.
-    let Some(font) = fulgurite_shell::text::FontStack::system() else {
-        eprintln!("no system font; skipping");
-        return;
-    };
+    let font = fulgurite_shell::text::FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses");
     let mut m = fulgurite_shell::text::FontMetrics::new(font);
     let q = "searchthe quick brown fox jumps over the lazy dog again";
     let mut app = App::default();
@@ -248,10 +249,7 @@ fn a_measure_does_not_move_a_full_fields_view() {
 #[cfg(feature = "truetype")]
 fn typing_into_a_full_field_never_wraps_its_run() {
     use fulgurite::TextMeasure;
-    let Some(font) = fulgurite_shell::text::FontStack::system() else {
-        eprintln!("no system font; skipping");
-        return;
-    };
+    let font = fulgurite_shell::text::FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses");
     let mut m = fulgurite_shell::text::FontMetrics::new(font);
     let mut app = App::default();
     app.ui.q = SearchField::new("");

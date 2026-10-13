@@ -19,6 +19,18 @@ use fulgurite::display::{Color, DisplayList, Stops};
 use fulgurite::Point;
 use fulgurite_shell::software::Canvas;
 
+#[cfg(feature = "truetype")]
+#[path = "fonts/pinned.rs"]
+mod pinned;
+
+/// The committed face, read once: `render` runs per case, and
+/// `pinned::bytes` reads and leaks the file on every call.
+#[cfg(feature = "truetype")]
+fn face() -> &'static [u8] {
+    static FACE: std::sync::OnceLock<&'static [u8]> = std::sync::OnceLock::new();
+    FACE.get_or_init(pinned::bytes)
+}
+
 const GROUND: Color = Color(250, 250, 250, 255);
 
 /// A scene using every command that writes pixels, laid out so ink
@@ -90,12 +102,15 @@ fn render(w: u32, h: u32, damage: Option<[f32; 4]>) -> Vec<u8> {
     // Real glyphs when the feature is on, block glyphs otherwise. Both
     // are worth banding: the block path is `fill`, the real one is the
     // per-glyph coverage blit, and they take different routes through
-    // a band boundary.
+    // a band boundary. The real glyphs are the committed face's: a
+    // fallback to blocks when the machine had no system face made the
+    // `truetype` build silently test the block path twice (M91/T91.1).
     #[cfg(feature = "truetype")]
-    let mut c = match fulgurite_shell::text::FontStack::system() {
-        Some(f) => Canvas::with_font(w, h, f),
-        None => Canvas::new(w, h),
-    };
+    let mut c = Canvas::with_font(
+        w,
+        h,
+        fulgurite_shell::text::FontStack::from_bytes(face(), None).expect("the pinned face parses"),
+    );
     #[cfg(not(feature = "truetype"))]
     let mut c = Canvas::new(w, h);
     c.clear(GROUND);
@@ -265,8 +280,6 @@ fn print_checksums_for_cross_build_comparison() {
 #[test]
 fn each_visible_run_is_shaped_once_per_frame() {
     use fulgurite_shell::text::{text_counters, FontStack};
-    #[path = "fonts/pinned.rs"]
-    mod pinned;
 
     let mut over = Vec::new();
     for (w, h) in [(1920u32, 1080u32), (3840, 2160)] {

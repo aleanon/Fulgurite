@@ -16,6 +16,10 @@ use fulgurite::widget::{Node, Widget};
 use fulgurite::{Constraints, LayoutCx, NodeState, Point, Size};
 use fulgurite_widgets::TextInput;
 
+#[cfg(feature = "truetype")]
+#[path = "fonts/pinned.rs"]
+mod pinned;
+
 const VIEW: Constraints = Constraints { min_w: 0.0, max_w: 300.0, min_h: 0.0, max_h: 60.0 };
 
 fn key(t: &mut TextInput, k: Key, mods: Mods) -> bool {
@@ -38,10 +42,7 @@ fn key(t: &mut TextInput, k: Key, mods: Mods) -> bool {
 #[test]
 fn the_end_caret_is_after_the_last_glyph() {
     use fulgurite_shell::text::{FontMetrics, FontStack};
-    let Some(font) = FontStack::system() else {
-        eprintln!("no system font; skipping");
-        return;
-    };
+    let font = FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses");
     let mut t: TextInput = TextInput::new("Hello");
     let mut style = [<TextInput as Widget>::type_defaults(); 1];
     style[0].color = Color(0, 0, 0, 255);

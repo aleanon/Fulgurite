@@ -10,6 +10,9 @@
 # would record the recording machine's fonts (golden.rs's module docs).
 # `--workspace` turns `truetype` on, so it runs alone in `dev-shape`.
 fulgurite-shell/golden: justfile
+# M91/T91.1: exists only with `truetype` OFF, to print how many tests the
+# feature compiled out of a bare `cargo test -p fulgurite-shell`.
+fulgurite-shell/truetype_off: justfile
 
 # `#![cfg(all(feature = "truetype", feature = "shaping"))]` since M81/T81.8:
 # the phase probe reaches the shipped raster through a `Complex` stack, and

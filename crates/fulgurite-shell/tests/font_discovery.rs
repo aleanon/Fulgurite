@@ -1,8 +1,10 @@
 //! `FontStack::system` finds a face on this machine (M43/T43.11).
 //!
-//! The one test that is ABOUT system discovery, and so the one that still
-//! needs a system face: every test that merely needs *a* face shapes the
-//! committed one (`tests/fonts/`). Without a system face it skips -- a
+//! The test that is ABOUT system discovery. Every test that merely needs
+//! *a* face shapes the committed one (`tests/fonts/`); this one and ten
+//! others need the system's (about its fallback faces, or a bold face or
+//! Noto's metrics the committed face lacks), and `scripts/fonts_masked.sh`
+//! names all eleven (M91/T91.1). Without a system face it skips -- a
 //! plain `cargo test` is a developer's run, not a gate -- unless
 //! FULGURITE_REQUIRE_FONTS=1, which `just fonts` (and so `just dev-shape`)
 //! sets: there, a missing face fails by name instead of passing silently.

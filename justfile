@@ -97,7 +97,8 @@ dev-shape:
     # 1,715 `cargo test --workspace` ran. `.config/nextest.toml` kills a
     # test that hangs.
     @command -v cargo-nextest >/dev/null || { echo "dev-shape: FAIL -- cargo-nextest is a prerequisite: cargo binstall cargo-nextest (or cargo install cargo-nextest --locked)" >&2; exit 1; }
-    cargo nextest run --workspace --exclude fulgurite-wgpu
+    # M91/T91.1: a system-face test fails here rather than skipping.
+    FULGURITE_REQUIRE_FONTS=$([ "${FULGURITE_ALLOW_SKIP:-}" = 1 ] && echo 0 || echo 1) cargo nextest run --workspace --exclude fulgurite-wgpu
     cargo test --doc --workspace --exclude fulgurite-wgpu
     # M34/T34.1: the shadow oracle is a feature, so its test needs it on.
     cargo test -p fulgurite-shell --features shadow-oracle --test shadow
@@ -110,7 +111,7 @@ dev-shape:
     # system text records the machine's fonts), and `--workspace` turns it
     # on, so above they compile to zero tests (golden.rs) or lose their
     # golden test (failure_screen.rs). Here the shell is built alone.
-    cargo test -p fulgurite-shell --test golden --test failure_screen
+    cargo test -p fulgurite-shell --test golden --test failure_screen --test truetype_off
     # M55/T55.4 (R12-F5): the window's strategy is a type the application
     # chooses; no feature in the graph changes `Pane<A>`'s. Built with
     # showcase's own `everything` feature on, which used to forward to the
@@ -233,15 +234,22 @@ test-crates *names:
 # The text tests against the committed face, and system font discovery
 # under a requirement (M43/T43.11, docs/plan-gate-hygiene.md §2.2) --
 # with the fallback faces (M45/T45.3), which are the system's too. The
-# shaping tests used to return early -- passing -- with no system face;
-# now only `font_discovery` needs one, and here it must find it unless
-# FULGURITE_ALLOW_SKIP=1. In `dev-shape`.
+# shaping tests used to return early -- passing -- with no system face.
+# Eleven tests still need one, not only `font_discovery`: the ones about
+# the system's faces, and the ones that need a bold face or Noto's
+# metrics, which the committed face lacks. They are named in
+# scripts/fonts_masked.sh, and under FULGURITE_REQUIRE_FONTS=1 (set here,
+# and for dev-shape's nextest run, unless FULGURITE_ALLOW_SKIP=1) they fail
+# rather than skip. `fonts_masked.sh` hides the machine's fonts and proves
+# both halves: the committed-face tests run with no skip, and the eleven
+# fail by name (M91/T91.1). In `dev-shape`.
 fonts:
     #!/usr/bin/env bash
     set -euo pipefail
     if [ "${FULGURITE_ALLOW_SKIP:-}" = 1 ]; then echo "fonts: FULGURITE_ALLOW_SKIP=1 -- discovery may skip"; else export FULGURITE_REQUIRE_FONTS=1; fi
     cargo test -q -p fulgurite-shell --features truetype --test shaping --test glyph_placement --test font_discovery --test font_fallback
     cargo test -q -p fulgurite-shell --features truetype --test font_discovery -- --nocapture | grep '^fonts:'
+    ./scripts/fonts_masked.sh
     cargo test -q -p fulgurite-text --test shaping
     cargo test -q -p embedded --test baked_face
     # M81/T81.1 (docs/plan-iced-roadmap.md §3.1): the shell's default-off
@@ -377,6 +385,9 @@ lint-fast:
 # Tier 1's tests: the default workspace under nextest, and its doctests.
 test-fast:
     @command -v cargo-nextest >/dev/null || { echo "test-fast: FAIL -- cargo-nextest is a prerequisite: cargo binstall cargo-nextest" >&2; exit 1; }
+    # Not under FULGURITE_REQUIRE_FONTS, unlike `dev-shape` (M91/T91.1):
+    # the runner installs Noto and DejaVu but no CJK face, which
+    # `font_fallback` requires. The local `just ci` holds the requirement.
     cargo nextest run --workspace --exclude fulgurite-wgpu
     cargo test --doc --workspace --exclude fulgurite-wgpu
 

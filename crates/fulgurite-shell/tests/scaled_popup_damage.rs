@@ -18,17 +18,16 @@
 use fulgurite::display::DisplayList;
 use fulgurite::Color;
 use fulgurite_shell::software::Canvas;
-use fulgurite_shell::text::FontStack;
+
+#[path = "fonts/pinned.rs"]
+mod pinned;
 
 const BG: Color = Color(240, 242, 246, 255);
 const INK: Color = Color(20, 20, 30, 255);
 
 #[test]
 fn a_fractional_damage_edge_through_text_repaints_like_a_full_frame() {
-    let Some(font) = FontStack::system() else {
-        eprintln!("no system font; skipping");
-        return;
-    };
+    let font = fulgurite_shell::text::FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses");
     let (w, h) = (200u32, 80u32);
     let mut list = DisplayList::new();
     list.rect([0.0, 0.0, w as f32, h as f32], BG);
