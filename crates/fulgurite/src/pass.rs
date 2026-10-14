@@ -408,11 +408,23 @@ fn overlaid<S: crate::event::App, O: crate::overlay::OverlaySink>(
     // back to where it was when the overlay opened (M44/T44.9). It used
     // to be cleared, so a keyboard user who closed a menu had to Tab
     // from the top of the window again.
+    //
+    // **Only a focus the overlay held or lost is returned** — M91/T91.11,
+    // R-core-pass-3, `settle_overlays`' rule. Tab passes through a
+    // passive overlay, so a user can tab on past a tooltip while it
+    // shows; Escape then closes the tip and must leave focus where the
+    // user put it, not hand it back to where the tip opened.
     if matches!(ev, Event::Key { key: Key::Escape, down: true }) && !ov.is_empty() {
         let at = ov.entry(ov.len() - 1);
         let top = at.node as usize;
         if overlay_dismiss(state.tree_mut(), at) {
-            input.focus = take_return(state, style, st, input, top as u32);
+            let table = <S::Tree as crate::widget::Widget>::SUB_TABLE;
+            let span = crate::style::subtree_range(table, top);
+            let lost = input.focus.is_none_or(|f| span.contains(&(f as usize)) || gone(table.len(), style, st, f as usize));
+            let back = take_return(state, style, st, input, top as u32);
+            if lost {
+                input.focus = back;
+            }
             consumed.push(top);
             tell_owner(state, at, ev, input);
             return true;

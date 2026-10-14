@@ -195,3 +195,47 @@ fn escape_from_a_modal_returns_focus_to_its_trigger() {
     println!("after Escape: focus {:?}, expected the trigger {}", h.input.focus, idx("trigger"));
     assert_eq!(h.input.focus, Some(idx("trigger")), "closing the modal did not return focus to its trigger");
 }
+
+/// **Escape that closes a tooltip leaves focus where the user put it** —
+/// M91/T91.11, R-core-pass-3 (`docs/results-review-26ff183.md`).
+///
+/// The tooltip opens while focus is on `first`, so `settle_overlays`
+/// records `first` as where focus returns. Tab passes through a passive
+/// overlay ([`tab_passes_through_an_open_tooltip`]), so the user tabs on
+/// to `trigger` with the tip still up. Escape closes the tip, and used to
+/// hand focus back to `first` unconditionally — the one dismissal path
+/// without `settle_overlays`' rule (restore only when focus was inside
+/// the overlay or is gone). That test tabbed through the tip and never
+/// closed it, so it could not see where focus went next.
+#[test]
+fn escape_closing_a_tooltip_keeps_a_focus_tabbed_past_it() {
+    let mut h = host();
+    h.input.focus = Some(idx("first"));
+    h.pump();
+    let b = h.states[tipped_button() as usize];
+    h.post(Event::PointerMove { x: b.pos.x + b.size.w / 2.0, y: b.pos.y + b.size.h / 2.0 });
+    h.pump();
+    h.tick(fulgurite::event::LINGER_MS + 100.0);
+    h.pump();
+    assert!(h.app.ui.tipped.is_open(), "setup: hovering did not open the tooltip");
+    assert_eq!(h.input.focus, Some(idx("first")), "setup: the tooltip opened over a focus other than first");
+
+    key(&mut h, Key::Tab);
+    key(&mut h, Key::Tab);
+    println!("setup: Tab x2 from first with the tip open: focus {:?}, trigger {}", h.input.focus, idx("trigger"));
+    assert_eq!(h.input.focus, Some(idx("trigger")), "setup: Tab x2 did not reach trigger");
+    assert!(h.app.ui.tipped.is_open(), "setup: tabbing closed the tooltip, so Escape has nothing to close");
+
+    key(&mut h, Key::Escape);
+    h.post(Event::Modifiers(fulgurite::Mods::NONE));
+    h.pump();
+    println!(
+        "after Escape: tooltip open {}, focus {:?} (want the trigger {}, not first {})",
+        h.app.ui.tipped.is_open(),
+        h.input.focus,
+        idx("trigger"),
+        idx("first")
+    );
+    assert!(!h.app.ui.tipped.is_open(), "setup: Escape did not close the tooltip");
+    assert_eq!(h.input.focus, Some(idx("trigger")), "Escape closing a tooltip moved focus back to where the tip opened");
+}
