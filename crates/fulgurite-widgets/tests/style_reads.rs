@@ -28,8 +28,10 @@
 //! transparent background hides `radius`, `shadow` and both dims; a
 //! shrink-wrapped container hides `align`. The base makes each field
 //! able to show, and the setup assertion below checks the probe rule
-//! landed at all: every kind must honour `visible`, so a kind whose
-//! measured set lacks it is a probe that never reached its node.
+//! landed at all, asserted on the cascade's answer rather than on the
+//! frame, because not every kind honours `visible` (an `Either`'s own
+//! node does not). A kind that declares it is held to hiding its whole
+//! subtree, not only its own slot (`hides_its_subtree`, M91/R-macros-2).
 
 use fulgurite::display::DisplayList;
 use fulgurite_widgets::ops::{Button, Fixed, Label, Spacer};
@@ -245,7 +247,90 @@ fn check_one<R: Widget + Node + Default>(setup: fn(&mut R)) -> Fields {
         "{}: the probe rule did not reach the node's style row",
         R::SEEDS[i].kind
     );
+    if R::SEEDS[i].reads.contains(Fields::VISIBLE) {
+        hides_its_subtree::<R>(setup);
+    }
     measured(setup)
+}
+
+/// **A kind that declares `visible` hides its whole subtree** — M91,
+/// R-macros-2.
+///
+/// `measured` counts a field as read when the frame or any node's
+/// geometry changes, and a kind that zeroes only its own slot changes
+/// its own geometry: the derived enum did exactly that, measured as
+/// reading `visible`, and went on laying out and painting its active
+/// variant (R-macros-1). So for the one field whose promise is about the
+/// subtree, the subtree is asserted: every node under the probe is 0x0,
+/// and nothing is inked. The rest of the probe's tree is a transparent
+/// column and an empty label, so any inked area is the probe's.
+fn hides_its_subtree<R: Widget + Node + Default>(setup: fn(&mut R)) {
+    let mut root = R::default();
+    setup(&mut root);
+    let mut styles = pass::default_styles(&root);
+    let rule = Rule::new(Selector::Id("probe"), BASE.visible(false));
+    fulgurite::style::cascade_deep(&mut root, &[rule], &mut styles);
+    let i = probe_index::<R>();
+    let mut st = vec![NodeState::default(); R::NODE_COUNT];
+    pass::layout(&mut root, &styles, &mut st, LIMITS);
+    let mut list = DisplayList::new();
+    list.set_fills(&PROBE_FILLS);
+    pass::paint(&root, &st, &mut list);
+    let kind = R::SEEDS[i].kind;
+    let range = fulgurite::style::subtree_range(R::SUB_TABLE, i);
+    let sized: Vec<usize> =
+        range.clone().filter(|&k| st[k].size.w > 0.0 || st[k].size.h > 0.0).collect();
+    let inked = inked_area(&list);
+    assert!(
+        sized.is_empty() && inked == 0.0,
+        "{kind}: `visible: false` did not hide its subtree: \
+         nodes {sized:?} of {range:?} keep a size, {inked} px² inked (bound 0)"
+    );
+}
+
+/// Every command's covered area inside the clip in force when it was
+/// recorded, a line's as its length times its width. Clipped, because an
+/// arena owner (`List`, `Dyn`) paints its rows under its own clip, and a
+/// hidden one's clip is empty: its rows are recorded and draw nothing.
+fn inked_area(list: &DisplayList) -> f32 {
+    use fulgurite::Cmd;
+    let mut clips: Vec<[f32; 4]> = vec![[f32::MIN, f32::MIN, f32::MAX, f32::MAX]];
+    let mut total = 0.0;
+    for c in &list.cmds {
+        let clip = *clips.last().expect("the window's own clip is never popped");
+        let area = |r: [f32; 4]| {
+            let (x0, y0) = (r[0].max(clip[0]), r[1].max(clip[1]));
+            let (x1, y1) = (r[2].min(clip[2]), r[3].min(clip[3]));
+            (x1 - x0).max(0.0) * (y1 - y0).max(0.0)
+        };
+        total += match c {
+            Cmd::PushClip { rect } => {
+                clips.push([rect[0].max(clip[0]), rect[1].max(clip[1]), rect[2].min(clip[2]), rect[3].min(clip[3])]);
+                0.0
+            }
+            Cmd::PopClip => {
+                clips.pop();
+                0.0
+            }
+            Cmd::Rect { rect, .. }
+            | Cmd::Text { rect, .. }
+            | Cmd::RoundedRect { rect, .. }
+            | Cmd::StrokedRect { rect, .. }
+            | Cmd::Shadow { rect, .. }
+            | Cmd::Gradient { rect, .. }
+            | Cmd::Image { rect, .. }
+            | Cmd::Glass { rect, .. }
+            | Cmd::Path { rect, .. } => area(*rect),
+            Cmd::Line { a, b, width, .. } => area([
+                a.x.min(b.x) - width / 2.0,
+                a.y.min(b.y) - width / 2.0,
+                a.x.max(b.x) + width / 2.0,
+                a.y.max(b.y) + width / 2.0,
+            ]),
+            _ => 0.0,
+        };
+    }
+    total
 }
 
 /// A derived enum, whose kind is its own ident like a struct's.
