@@ -733,6 +733,14 @@ impl<S: 'static, T: TextStorage, const ROW: bool> Node for Button<S, T, ROW> {
         record_painted(st, i, limits, resolve_self(limits, &style[i], content), &style[i])
     }
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
+        // **A zero-area button draws nothing** — M91, R-close-3. The label
+        // below is drawn at its *measured* size, not the box's, so a
+        // button styled `visible: false` (0x0, `ops::hide_subtree`'s
+        // contract: "a zero-area node paints nothing a renderer can see")
+        // still painted its label at its position.
+        if st[i].size.w <= 0.0 || st[i].size.h <= 0.0 {
+            return;
+        }
         let r = rect_of(&st[i]);
         fill(st, i, out);
         out.rounded_rect(r, st[i].bg, st[i].radius);

@@ -379,3 +379,43 @@ fn an_either_styled_hidden_still_draws_so_it_keeps_its_gap() {
     assert_eq!(c.pos.x, branch_end + 10.0, "the row closed the gap over an Either that still draws");
     assert_eq!(st[0].size.w, 80.0, "the row's width lost the Either's gap");
 }
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct WithButton {
+    #[widget_id("go")]
+    go: Button<(), &'static str>,
+    tail: Label,
+}
+
+/// **A hidden button draws nothing** — M91, R-close-3. Found by
+/// `style_reads.rs`'s subtree check (R-macros-2): `Button::paint` drew its
+/// measured label whatever its box, so a button styled hidden was 0x0 and
+/// still painted "GO" at its position, over whatever the column put there.
+#[test]
+fn a_hidden_button_does_not_draw_its_label() {
+    let make = || {
+        let mut w = WithButton::default();
+        w.go.label = "GO";
+        w.tail.set("TAIL");
+        w
+    };
+    let mut shown = make();
+    let (st, _) = laid(&mut shown, &[], VIEW);
+    let mut list = DisplayList::new();
+    pass::paint(&shown, &st, &mut list);
+    assert!(texts(&list).contains(&"GO".to_owned()), "setup: the shown button draws its label");
+
+    let mut hidden = make();
+    let (st, _) = laid(&mut hidden, &[hide("go")], VIEW);
+    let mut list = DisplayList::new();
+    pass::paint(&hidden, &st, &mut list);
+    println!("hidden button: size {:?}, texts {:?}", st[1].size, texts(&list));
+    assert_eq!(st[1].size, fulgurite::Size::default(), "setup: the button is hidden");
+    assert!(texts(&list).contains(&"TAIL".to_owned()), "setup: its sibling still draws");
+    assert!(
+        !texts(&list).contains(&"GO".to_owned()),
+        "a hidden button still draws its label: {:?}",
+        texts(&list)
+    );
+}

@@ -1578,6 +1578,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-critic-1 | S2 (unverified) | T91.16 | fixed | `2c39bc8`; verified red first (take() after release None); D6's `DragPhase::Ended`, a public enum addition |
 | R-close-1 | S2 | T91.80 | fixed | `8d1c5e7`; 2171 px stale, root 80x60 of 160x120 → 0 px; scale-2 leg green live |
 | R-close-2 | S2 | T91.81 | open | D11: clip |
+| R-close-3 | S2 | T91.17 | open | found building R-macros-2's gate |
 
 Not findings, tracked here so nothing drops. `check_review_ledger.py`
 reads only the table above.

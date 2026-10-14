@@ -728,3 +728,11 @@ ledger row, as it does the review's own.
 - Gate gap: none of the damage oracles gives a text widget less height than its text needs.
 - Fix (not decided): either clip a run to its rect when drawing it, which makes the rustdoc's claim true, or damage the run's real ink extent. The first changes what a constrained label shows, so it is a behaviour decision.
 - Status: recorded, not fixed. Shown red only by a modified copy of R-close-1's gate, which is not committed.
+
+**R-close-3: a `Button` styled hidden still paints its label**
+- Location: `crates/fulgurite-widgets/src/ops.rs`, `Button::paint`.
+- Claim: `ops::hide_subtree` relies on "a zero-area node paints nothing a renderer can see". `Button::paint` draws its label at the label's *measured* size, centred in the box with the offset clamped at zero, so a button styled `visible: false` is 0x0 and still draws its label at its position.
+- Failure: a column of a `Button` labelled "GO" and a `Label`; hiding the button by id leaves "GO" drawn at the top of the column, over the label that moved up into its place.
+- Found: while building T91.17's gate for R-macros-2, which holds every kind that declares `visible` to hiding its whole subtree (`style_reads.rs`, `hides_its_subtree`). It fired on `button` with 256 px² inked and nothing else.
+- Gate gap: `tests/visible.rs` hid only a `Label` as its leaf, and `style_reads.rs` counted `visible` as read from the button's own geometry.
+- Fix: `Button::paint` returns on a zero-area box. Gate: `a_hidden_button_does_not_draw_its_label` in `crates/fulgurite/tests/visible.rs`.
