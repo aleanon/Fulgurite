@@ -484,6 +484,19 @@ group 3 close through `widget-drive`'s scale-2 leg and `gpu-parity`.
 - Fix: `checked_add`. The test asserts `None`, not a panic in `els_of`.
 - If neither route runs on this machine, the fix lands as
   `fixed-unshown` with the reason, per §1.3.
+- **Done 2026-10-14, `842b95f`, shown on a real 32-bit build.**
+  Neither planned route ran: `gcc -m32` has no 32-bit crt here, and
+  miri fails on the core's build script ("outdated or invalid JSON",
+  with a fresh target dir too). **A third route did:**
+  `i686-unknown-linux-musl`, linked with rust-lld and the target's own
+  crt objects, needs no 32-bit C toolchain, and `rustup target add` took
+  seconds. What it found:
+  - **The text range was not safe in a debug build.** It panicked on
+    the overflowing add; only release reached the boundary check the
+    review credited. Release then refused the text and passed the path.
+  - The gate is `just wire32`, in `check-extra`, and it fails unless both
+    range checks print 32 bits. The target is declared in
+    `rust-toolchain.toml`.
 
 **T91.9 — IME and paste ordering, and the cross-cutting panic risk**
 (R-core-event-4, R-core-event-5, and the critic's first risk.)
@@ -1454,7 +1467,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-core-event-8 | S3 | T91.13 | open |  |
 | R-core-data-6 | S3 | T91.36 | open |  |
 | R-core-data-7 | S3 | T91.36 | open |  |
-| R-core-data-8 | S3 | T91.8 | open |  |
+| R-core-data-8 | S3 | T91.8 | fixed | `842b95f`, shown on i686 musl |
 | R-macros-2 | S3 | T91.17 | open |  |
 | R-macros-6 | S3 | T91.20 | open |  |
 | R-macros-7 | S3 | T91.20 | open |  |
