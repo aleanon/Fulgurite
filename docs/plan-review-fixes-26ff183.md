@@ -679,6 +679,10 @@ R-core-data-2).
 - Measure: `benches --bin invalidation` and the `grid` layout column, 8
   runs a side (not `cascade_deep`, which is the style cascade), plus
   `just stack` (K91c) and the `NodeState` size print.
+- **Built 2026-10-14** (`214fd15`), the storage-free way: a `published`
+  field on the scroller. Every measured delta is inside its arm's
+  spread, and neither bench lays out a `ScrollView`, so neither could
+  have moved (the commit has the figures).
 
 **T91.20 — grid and stack** (R-macros-6, R-macros-7).
 - Show:
@@ -1485,7 +1489,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-shell-text-1 | S1 | — | fixed | `b1568f4` |
 | R-core-pass-2 / R-core-data-2 | S2 | T91.18 | fixed | `1fcdd6f`; Save/Quit in a pumped island (0,0) → (1,1); the vacuous showcase test rebuilt in place |
 | R-core-pass-3 | S2 | T91.11 | fixed | `6c04829` |
-| R-core-pass-4 | S2 | T91.19 | open |  |
+| R-core-pass-4 | S2 | T91.19 | fixed | `214fd15`; footer y 196 (Boundaries) vs 180 (Everything) → 180 both; scroller-side, NodeState 88 B; invalidation and grid layout inside their spread, 8 a side |
 | R-core-style-1 | S2 | T91.30 | open |  |
 | R-core-event-3 | S2 | T91.10 | fixed | `7531073`; also stops accesskit advertising Focus on a disabled node |
 | R-core-event-4 | S2 | T91.9 | fixed | `df1f331` |
