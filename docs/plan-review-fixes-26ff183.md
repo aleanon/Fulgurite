@@ -1466,7 +1466,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-core-pass-3 | S2 | T91.11 | open |  |
 | R-core-pass-4 | S2 | T91.19 | open |  |
 | R-core-style-1 | S2 | T91.30 | open |  |
-| R-core-event-3 | S2 | T91.10 | open |  |
+| R-core-event-3 | S2 | T91.10 | fixed | `7531073`; also stops accesskit advertising Focus on a disabled node |
 | R-core-event-4 | S2 | T91.9 | fixed | `df1f331` |
 | R-core-event-5 | S2 | T91.9 | fixed | `c17f51c` |
 | R-core-event-6 | S2 | T91.14 | open |  |
