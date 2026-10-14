@@ -193,6 +193,23 @@ fn bold_with_no_selection_opens_a_pair() {
     let mut e = RichTextEditor::new("");
     assert!(e.bold(), "bold at an empty caret wrote nothing");
     assert_eq!(e.input.as_str(), "****");
+    // **And the caret is inside it** (M91/T91.26, R-widgets-text-6): a
+    // pair is opened to be typed into. The check above read only the
+    // inserted text, so a caret left after `****` passed it while what
+    // the person typed next came out plain.
+    println!("bold: caret {} in {:?} (want 2)", e.input.caret(), e.input.as_str());
+    assert_eq!(e.input.caret(), 2, "bold left the caret outside the pair it opened");
+    assert!(e.input.insert("x"));
+    assert_eq!(e.input.as_str(), "**x**", "typed text did not land inside the pair");
+    e.sync();
+    assert_eq!(e.preview.rich().spans()[0].weight, 700.0, "the typed text is not bold");
+
+    let mut c = RichTextEditor::new("a ");
+    c.input.move_end();
+    assert!(c.code(), "code at a caret wrote nothing");
+    println!("code: caret {} in {:?} (want 3)", c.input.caret(), c.input.as_str());
+    assert!(c.input.insert("y"));
+    assert_eq!(c.input.as_str(), "a `y`", "code left the caret outside the pair it opened");
 }
 
 #[test]

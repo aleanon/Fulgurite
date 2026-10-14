@@ -1789,7 +1789,8 @@ impl RichTextEditor {
         true
     }
 
-    /// Wrap the selection in `**`, or insert an empty pair at the caret.
+    /// Wrap the selection in `**`, or insert an empty pair at the caret
+    /// and put the caret between its halves.
     ///
     /// Returns whether anything was written. A command that reports
     /// success for having done nothing is the shape
@@ -1810,7 +1811,19 @@ impl RichTextEditor {
                 let wrapped = alloc::format!("{marker}{sel}{marker}");
                 self.input.insert(&wrapped)
             }
-            None => self.input.insert(&alloc::format!("{marker}{marker}")),
+            // **The caret goes inside the pair** (M91/T91.26,
+            // R-widgets-text-6): an empty pair is opened to be typed into,
+            // and a caret left after it made the next keystroke plain
+            // text. `insert` leaves the caret after what it took, and a
+            // marker is ASCII, so stepping back its byte length lands
+            // between the two halves.
+            None => {
+                let wrote = self.input.insert(&alloc::format!("{marker}{marker}"));
+                if wrote {
+                    self.input.caret -= marker.len();
+                }
+                wrote
+            }
         }
     }
 }
