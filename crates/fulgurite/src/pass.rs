@@ -957,12 +957,15 @@ fn dispatch_at<S: crate::event::App>(
     }
     // **An assistive technology's action** — M54/T54.4. Its target must
     // be on screen, as focus must (C5): a node in a hidden branch is not
-    // there to act on. `Focus` is dispatch's own and moves focus to a
+    // there to act on. Nor may it be disabled, or inside something that
+    // is (M57/A16): a screen reader's press is a press, and a "Submit"
+    // disabled during a request must not submit twice (M91/T91.10,
+    // R-core-event-3). `Focus` is dispatch's own and moves focus to a
     // focusable node as Tab would; every other action is delivered below,
     // from its target, the way a key is from the focused node.
     if let Event::Action { node, action } = *ev {
         let n = node as usize;
-        if n >= table.len() || gone(table.len(), style, st, n) {
+        if n >= table.len() || gone(table.len(), style, st, n) || disabled_at(table, st, n) {
             return false;
         }
         if action == crate::event::Action::Focus {

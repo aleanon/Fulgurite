@@ -5,7 +5,7 @@
 //! `Style::disabled` refuses hits, focus and activation — for the node and
 //! for anything inside it — and fades what it paints.
 
-use fulgurite::event::Key;
+use fulgurite::event::{Action, Key};
 use fulgurite::style::{Patch, Rule, Selector};
 use fulgurite::{App as DeriveApp, Event, EventCtx, StaticTree};
 use fulgurite_shell::Host;
@@ -62,6 +62,18 @@ fn a_disabled_button_is_not_pressed_not_focused_and_not_tabbed_to() {
     println!("click on the disabled button: handled={handled}, presses={}, focus={:?}", h.app.off, h.input.focus);
     assert!(!handled && h.app.off == 0, "the disabled button was pressed");
     assert_eq!(h.input.focus, None, "the press focused the disabled button");
+    // An assistive technology's action takes the same refusal (M91/T91.10,
+    // R-core-event-3): `input.invokeAction` or a screen reader pressing a
+    // "Submit" disabled during a request must not submit twice.
+    let off = fulgurite::style::index_of_wid(<Ui as fulgurite::Widget>::SUB_TABLE, "off").unwrap() as u32;
+    h.post(Event::Action { node: off, action: Action::Default });
+    let handled = h.pump();
+    println!("Action::Default on the disabled button: handled={handled}, presses={} (want 0)", h.app.off);
+    assert!(!handled && h.app.off == 0, "Action::Default pressed the disabled button");
+    h.post(Event::Action { node: off, action: Action::Focus });
+    let handled = h.pump();
+    println!("Action::Focus on the disabled button: handled={handled}, focus={:?} (want None)", h.input.focus);
+    assert_eq!(h.input.focus, None, "Action::Focus focused the disabled button");
     h.post(Event::Key { key: Key::Tab, down: true });
     h.pump();
     let on = fulgurite::style::index_of_wid(<Ui as fulgurite::Widget>::SUB_TABLE, "on").unwrap() as u32;
@@ -76,6 +88,37 @@ fn the_same_button_enabled_is_pressed() {
     let c = centre(&h, "off");
     assert!(click(&mut h, c), "the enabled button was not pressed");
     assert_eq!(h.app.off, 1);
+    let off = fulgurite::style::index_of_wid(<Ui as fulgurite::Widget>::SUB_TABLE, "off").unwrap() as u32;
+    h.post(Event::Action { node: off, action: Action::Default });
+    assert!(h.pump(), "Action::Default on the enabled button was not handled");
+    assert_eq!(h.app.off, 2, "Action::Default did not press the enabled button");
+    h.input.focus = None;
+    h.post(Event::Action { node: off, action: Action::Focus });
+    h.pump();
+    assert_eq!(h.input.focus, Some(off), "Action::Focus did not focus the enabled button");
+}
+
+/// **A disabled button does not advertise Focus** — M91/T91.10. A screen
+/// reader offers what a node lists, and dispatch refuses `Focus` on a
+/// disabled node, so listing it is a promise the framework breaks. Both
+/// directions in one test: the enabled button lists it, so the refusal is
+/// the flag and not a tree that never published the action. Runs under
+/// `a11y`, which the workspace's dev-shape unifies on through the
+/// showcase.
+#[cfg(feature = "a11y")]
+#[test]
+fn a_disabled_button_does_not_advertise_focus() {
+    use fulgurite::observe::accesskit::{Action as Ak, NodeId};
+    let off = fulgurite::style::index_of_wid(<Ui as fulgurite::Widget>::SUB_TABLE, "off").unwrap();
+    for disabled in [false, true] {
+        let h = host(disabled);
+        let tree = h.accessibility_tree("disabled");
+        // A node's id is its table index plus one (AccessKit reserves 0).
+        let (_, n) = tree.nodes.iter().find(|(id, _)| *id == NodeId(off as u64 + 1)).expect("the button is in the tree");
+        println!("disabled={disabled}: is_disabled={}, focus advertised={}", n.is_disabled(), n.supports_action(Ak::Focus));
+        assert_eq!(n.is_disabled(), disabled, "setup: the button's disabled flag is not what the sheet set");
+        assert_eq!(n.supports_action(Ak::Focus), !disabled, "Focus advertised on a disabled={disabled} button");
+    }
 }
 
 // --- a field disabled or hidden after it was focused ---------------------

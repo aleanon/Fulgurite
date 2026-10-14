@@ -121,8 +121,13 @@ pub fn emit_node(
     // **Focus is dispatch's, so it is published here** (M54/T54.4): every
     // focusable node takes `Event::Action { action: Focus }` through the
     // same path Tab uses, whatever widget it is.
-    // Only on screen: dispatch refuses a node that is not (C5).
-    if d.is_focusable() && st[i].size.w > 0.0 && st[i].size.h > 0.0 {
+    // Only on screen and enabled: dispatch refuses a node that is not
+    // (C5), or that is disabled or inside a disabled node (M91/T91.10).
+    if d.is_focusable()
+        && st[i].size.w > 0.0
+        && st[i].size.h > 0.0
+        && !crate::pass::disabled_at(table, st, i)
+    {
         n.add_action(accesskit::Action::Focus);
     }
     // M57/A16: a disabled control is announced as one — the one place
