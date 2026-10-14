@@ -1470,7 +1470,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-core-event-4 | S2 | T91.9 | fixed | `df1f331` |
 | R-core-event-5 | S2 | T91.9 | fixed | `c17f51c` |
 | R-core-event-6 | S2 | T91.14 | open |  |
-| R-core-event-7 | S2 | T91.12 | open |  |
+| R-core-event-7 | S2 | T91.12 | fixed | `a1d342d`; the "later dividers" are PaneGrid's |
 | R-core-data-1 | S1 (raised, §6) | — | fixed | `33b8051` |
 | R-core-data-3 | S2 | T91.35 | open | D3 decided |
 | R-core-data-4 | S2 | T91.23 | open |  |
