@@ -1513,7 +1513,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-core-style-2 | S3 | T91.30 | open |  |
 | R-core-style-3 | S3 | T91.22 | open |  |
 | R-core-style-4 / R-shell-host-4 | S3 | T91.57 | open |  |
-| R-core-event-8 | S3 | T91.13 | open |  |
+| R-core-event-8 | S3 | T91.13 | fixed | `763a8de` |
 | R-core-data-6 | S3 | T91.36 | open |  |
 | R-core-data-7 | S3 | T91.36 | open |  |
 | R-core-data-8 | S3 | T91.8 | fixed | `842b95f`, shown on i686 musl |
