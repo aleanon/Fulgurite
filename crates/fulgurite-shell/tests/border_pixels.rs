@@ -192,7 +192,6 @@ fn row(cmds: impl FnOnce(&mut DisplayList), y: u32, xs: core::ops::Range<u32>) -
 
 #[test]
 fn an_odd_translucent_circle_blends_its_centre_column_once() {
-    use fulgurite::display::Painter;
     // 21 px across, radius 10.5: the left corner band ends at column 11
     // and the right one starts at 10.
     let got = row(|l| l.rounded_rect([0.0, 0.0, 21.0, 21.0], HALF, 10.5), 10, 7..14);
@@ -205,7 +204,6 @@ fn an_odd_translucent_circle_blends_its_centre_column_once() {
 
 #[test]
 fn a_border_wider_than_half_its_box_blends_each_column_once() {
-    use fulgurite::display::Painter;
     // A border thicker than half the box is clamped to fill it
     // (`stroke_rounded_within`). No column may be darker than one blend
     // of full coverage; at an even width the row is the filled box's.
