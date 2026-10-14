@@ -1543,8 +1543,8 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-core-data-7 | S3 | T91.36 | open |  |
 | R-core-data-8 | S3 | T91.8 | fixed | `842b95f`, shown on i686 musl |
 | R-macros-2 | S3 | T91.17 | fixed | `8b9b4d1`; vacuous: R-macros-1's defect left it green; now `Stage` fires (640 px² inked) |
-| R-macros-6 | S3 | T91.20 | open |  |
-| R-macros-7 | S3 | T91.20 | open |  |
+| R-macros-6 | S3 | T91.20 | fixed | `bb2a1e1`; style_reads "Layers: declares unread [spacing]" and W1010 [] → per-axis mask; stack, wrap and grid now probed |
+| R-macros-7 | S3 | T91.20 | fixed | `f57ae5d`; 0/50/50 at spacing 8 ended at 116 of 108 → 108 |
 | R-lss-4 | S3 | T91.45 | open |  |
 | R-lss-5 | S3 | T91.44 | open |  |
 | R-lss-6 | S3 | T91.44 | open |  |
