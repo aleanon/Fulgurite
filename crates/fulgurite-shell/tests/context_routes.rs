@@ -279,6 +279,44 @@ fn touch<I: Invalidation>(strategy: &str) {
     assert_eq!(h2.app.count.clicks, 1, "[{strategy}] setup: the drifted touch did not tap the button");
 }
 
+/// **A second finger's long press does not spend the primary** —
+/// M91/T91.14, R-shell-host-3 (`docs/results-review-26ff183.md`). The
+/// primary drifts past the slop over the button (so it is a tap, as
+/// [`touch`]'s accept case shows, and `LongPress` lets it go); a second
+/// finger then goes down on the probe and is held 500 ms, which
+/// `LongPress` tracks because nothing else is. Its request lands on the
+/// probe. The primary's lift must still be a tap: the hold that fired was
+/// not its own. [`touch`] only ever used one finger.
+fn second_finger<I: Invalidation>(strategy: &str) {
+    let mut h = host::<I>();
+    let (bx, by) = at(&h, "button", 0.3, 0.5);
+    hold(&mut h, bx, by, &[], 11.0);
+    let (px, py) = at(&h, "probe", 0.5, 0.5);
+    h.post(Event::Touch { id: 2, x: px, y: py, phase: TouchPhase::Begin });
+    h.pump();
+    for dt in [499.0, 1.0] {
+        h.tick(dt);
+        h.pump();
+    }
+    let asked = h.app.ui.probe.requests.clone();
+    h.post(Event::Touch { id: 2, x: px, y: py, phase: TouchPhase::End });
+    h.pump();
+    lift(&mut h, bx + 11.0, by);
+    println!(
+        "[{strategy}] primary drifted over #button, a second finger held 500 ms on #probe: requests {asked:?} \
+         (want one at ({px}, {py})); the primary's lift: clicks {} (want 1, a tap)",
+        h.app.count.clicks
+    );
+    assert_eq!(asked, vec![(px, py)], "[{strategy}] setup: the second finger's hold did not fire on the probe");
+    assert_eq!(h.app.count.clicks, 1, "[{strategy}] a second finger's long press spent the primary touch: its lift was a cancel");
+}
+
+#[test]
+fn a_second_fingers_long_press_does_not_spend_the_primary() {
+    second_finger::<Everything>("Everything");
+    second_finger::<Boundaries<256>>("Boundaries");
+}
+
 /// **A touch held still for 500 ms asks for a context menu at its point,
 /// and its lift is a cancel**; a hold that drifts past the slop is a tap.
 // ANCHOR: held_touch

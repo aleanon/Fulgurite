@@ -2201,7 +2201,8 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             // winit translation, so an embedded touch panel that feeds
             // `Event::Touch` into a `Host` gets the same behaviour.
             // The long press sees every touch (M90/T90.3); it tracks the
-            // first finger down, which is the primary.
+            // first finger down while it tracks none, which is the
+            // primary unless the primary drifted first (M91/T91.14).
             if matches!(ev, Event::Touch { .. }) {
                 self.long_press.feed(&ev);
             }
@@ -2864,8 +2865,13 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         // context request at the touch point, from what is under it, and
         // the touch is spent whether or not anything took it: a long hold
         // is not a tap, so its lift must not activate what it is over.
+        // **Only the primary is spent** (M91/T91.14, R-shell-host-3): a
+        // second finger's hold, tracked once the primary drifted, used to
+        // turn the primary's lift into a cancel.
         if let Some(p) = self.long_press.tick(dt_ms) {
-            self.touch_spent = self.primary_touch.is_some();
+            if self.primary_touch.is_some() && self.long_press.touch() == self.primary_touch {
+                self.touch_spent = true;
+            }
             let mut consumed = pass::Consumed::default();
             if pass::request_context_at(&mut self.app, &self.states, &self.input, &self.overlays, p, &mut consumed) {
                 let table = <A::Tree as Widget>::SUB_TABLE;

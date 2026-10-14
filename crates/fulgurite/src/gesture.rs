@@ -198,6 +198,14 @@ impl LongPress {
         }
     }
 
+    /// Which touch this press is tracking, by id: the first finger down
+    /// while none was tracked. Not always a host's primary touch — a
+    /// primary that drifted past the slop is let go, and a second finger
+    /// down after that is tracked instead (M91/T91.14).
+    pub fn touch(&self) -> Option<u32> {
+        self.down.map(|(id, _)| id)
+    }
+
     /// How long until this press completes, in ms: `None` with no touch
     /// down or once it has fired — M90/T90.3. A host folds it into its
     /// next deadline, or a hold on an idle window would never be checked
