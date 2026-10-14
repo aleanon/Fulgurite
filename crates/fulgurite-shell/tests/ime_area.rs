@@ -225,3 +225,189 @@ fn the_ime_area_is_the_painted_caret() {
     println!("worst |d| {worst:.2} physical px over {} cases (bound 1.00)", 2 * CASES.len());
     assert!(off.is_empty(), "the IME area is not the painted caret: {off:?}");
 }
+
+// ---- M91/T91.28: the caret sits on the painted glyphs -----------------
+
+/// A paragraph with a right-to-left word, so the document needs the
+/// shaper, then a Latin-only line that does not.
+const MIXED_DOC: &str = "\u{5e9}\u{5dc}\u{5d5}\u{5dd} abc\nthe quick brown fox jumps over the lazy dog";
+
+#[derive(StaticTree, Default)]
+#[widget(column)]
+struct AreaUi {
+    #[widget_id("area")]
+    area: TextArea<String>,
+}
+
+#[derive(DeriveApp, Default)]
+struct AreaPage {
+    #[tree]
+    ui: AreaUi,
+}
+
+/// What one render of `MIXED_DOC`'s second line says, in physical px.
+struct LineInk {
+    /// `Host::caret_rect`'s left edge with the caret before `dog`, and at
+    /// the line's end.
+    before_dog: f32,
+    end: f32,
+    /// The painted ink of `dog`: its first column, and the line's last.
+    dog_left: f32,
+    ink_right: f32,
+    /// The box the area measured the line in, logical, and the end
+    /// caret's own x in that frame.
+    lines: u16,
+}
+
+fn line_ink(font: &FontStack, scale: f32) -> LineInk {
+    const AW: f32 = 480.0;
+    let mut app = AreaPage::default();
+    app.ui.area = TextArea::new(MIXED_DOC);
+    // The caret is painted in the background colour, so the render holds
+    // only glyphs; `caret_rect` says where it is.
+    app.ui.area.caret_color = Some(Color(255, 255, 255, 255));
+    let (pw, ph) = ((AW * scale) as u32, (120.0 * scale) as u32);
+    let mut h: Host<AreaPage> = Host::new(app, pw, ph);
+    h.set_scale(scale);
+    h.set_stylesheet(&[Rule::new(
+        Selector::Id("area"),
+        Patch::new()
+            .font_size(16.0)
+            .color(Color(0, 0, 0, 255))
+            .background(Color(255, 255, 255, 255))
+            .width(fulgurite::style::Length::FILL)
+            .height(fulgurite::style::Length::Fixed(100.0)),
+    )]);
+    let mut m = FontMetrics::with_scale(font.clone(), scale);
+    h.pump_with(&mut m);
+    let i = fulgurite::style::index_of_wid(<AreaUi as fulgurite::Widget>::SUB_TABLE, "area").expect("the area's id");
+    let s = h.states[i];
+    // Line 2, then End: the caret after `dog`.
+    h.click(s.pos.x + s.pad.0 + 4.0, s.pos.y + s.pad.1 + 1.5 * 19.0);
+    h.pump_with(&mut m);
+    h.post(Event::Key { key: Key::End, down: true });
+    h.post(Event::Key { key: Key::End, down: false });
+    h.pump_with(&mut m);
+    assert_eq!(h.input.focus.map(|f| f as usize), Some(i), "setup: the press did not focus the area");
+    assert_eq!(h.app.ui.area.caret(), MIXED_DOC.len(), "setup: End did not reach the line's end");
+    let lines = h.app.ui.area.caret_line();
+    let end = h.caret_rect().expect("a caret rect")[0];
+    for _ in 0.."dog".len() {
+        h.post(Event::Key { key: Key::Left, down: true });
+        h.post(Event::Key { key: Key::Left, down: false });
+    }
+    h.pump_with(&mut m);
+    assert_eq!(h.app.ui.area.caret(), MIXED_DOC.len() - 3, "setup: the caret is not before `dog`");
+    let before_dog = h.caret_rect().expect("a caret rect")[0];
+
+    let mut canvas = Canvas::with_font(pw, ph, font.clone());
+    canvas.clear(Color(255, 255, 255, 255));
+    h.render(&mut canvas);
+    // Line 2's band: the caret rect's rows.
+    let r = h.caret_rect().expect("a caret rect");
+    let (y0, y1) = (r[1].floor() as u32, (r[3].ceil() as u32).min(ph));
+    let dark = |x: u32| (y0..y1).any(|y| {
+        let p = ((y * pw + x) * 4) as usize;
+        let px = &canvas.pixels[p..p + 3];
+        (px[0] as u32 + px[1] as u32 + px[2] as u32) < 3 * 230
+    });
+    // Inside the padded box only: the border and the window's edge are
+    // not the line's ink.
+    let s = h.states[i];
+    let (bx0, bx1) = (((s.pos.x + s.pad.0) * scale) as u32, ((s.pos.x + s.size.w - s.pad.2) * scale) as u32);
+    let cols: Vec<bool> = (0..pw).map(|x| (bx0..bx1).contains(&x) && dark(x)).collect();
+    let ink_right = cols.iter().rposition(|&d| d).expect("line 2 painted no ink") as f32 + 1.0;
+    // `dog`'s first column: walking left from the last ink, the first
+    // blank run at least a space wide (a letter gap is one or two).
+    let space = (4.0 * scale) as usize;
+    let mut x = ink_right as usize - 1;
+    let mut blank = 0;
+    while x > 0 && blank < space {
+        x -= 1;
+        blank = if cols[x] { 0 } else { blank + 1 };
+    }
+    let dog_left = (x + blank + 1) as f32;
+    LineInk { before_dog, end, dog_left, ink_right, lines }
+}
+
+fn caret_on_glyphs(font: &FontStack, mode: &str) -> Vec<String> {
+    let mut off = Vec::new();
+    for scale in [1.0f32, 2.0] {
+        let l = line_ink(font, scale);
+        let d_dog = l.before_dog - l.dog_left;
+        let d_end = l.end - l.ink_right;
+        println!(
+            "{mode} scale {scale}: caret before `dog` {:.2}, its ink from {:.2}: d {d_dog:.2}; \
+             end caret {:.2}, the line's ink to {:.2}: d {d_end:.2} (bounds: -{b:.2}..=0 and -{b:.2}..={b:.2} physical px); line {}",
+            l.before_dog, l.dog_left, l.end, l.ink_right, l.lines, b = 2.0 * scale
+        );
+        assert_eq!(l.lines, 1, "setup: {mode} at {scale}: the Latin line is not line 2");
+        if !(-2.0 * scale..=0.0).contains(&d_dog) {
+            off.push(format!("{mode} at {scale}: before `dog` {d_dog:.2} px"));
+        }
+        if d_end.abs() > 2.0 * scale {
+            off.push(format!("{mode} at {scale}: end {d_end:.2} px"));
+        }
+    }
+    off
+}
+
+/// **The caret sits on the painted glyphs** — M91/T91.28
+/// (R-shell-text-2, R-shell-text-4). `the_ime_area_is_the_painted_caret`
+/// holds the reported caret to the painted *caret*, which both come from
+/// one cluster, so it could not see a cluster that disagrees with the
+/// *glyphs* — and it ran Basic only, on a `from_bytes` stack that never
+/// reaches the shaper. Here the reference is the glyphs' ink: before
+/// `dog`, the caret is at most a bearing left of the `d`'s first column;
+/// at the line's end, within a bearing of the last ink column.
+#[test]
+fn the_caret_sits_on_the_painted_glyphs_basic() {
+    let font = FontStack::from_static(pinned::bytes(), None).expect("the pinned face parses");
+    let off = caret_on_glyphs(&font, "Basic");
+    assert!(off.is_empty(), "the caret is not on the painted glyphs: {off:?}");
+}
+
+/// **Every Basic caret is a pen position inside the measured box** —
+/// M91/T91.28 (R-shell-text-4). `shape_into` reported a cluster at
+/// fontdue's glyph `x`, which is the *ink* origin (the pen plus the left
+/// bearing, floored), and the end at that plus the unrounded advance,
+/// while the box is the pen rebuilt by `ceil(advance)` (`extent_by`). So
+/// a caret could sit a bearing inside a glyph, the first `j`'s caret left
+/// of the box, and the end caret past the box's right edge. The caret is
+/// the pen: 0 before the first glyph, the box's pen width after the last.
+#[test]
+fn every_basic_caret_is_a_pen_inside_its_box() {
+    use fulgurite::cx::{Cluster, GlyphSink};
+    use fulgurite::TextMeasure;
+    struct Clusters(Vec<Cluster>);
+    impl GlyphSink for Clusters {
+        fn cluster(&mut self, c: Cluster) {
+            self.0.push(c);
+        }
+    }
+    let font = FontStack::from_static(pinned::bytes(), None).expect("the pinned face parses");
+    let corpus = ["Wall", "jjj", "fff", "x y", "AVAVAV", "the quick brown fox jumps over the lazy dog", "quay j\nWall"];
+    let mut off = Vec::new();
+    let mut cases = 0;
+    for scale in [1.0f32, 1.25, 2.0] {
+        let mut m = FontMetrics::with_scale(font.clone(), scale);
+        for t in corpus {
+            let mut c = Clusters(Vec::new());
+            let size = m.shape(t, 16.0, 400.0, f32::INFINITY, &mut c);
+            assert_eq!(c.0.len(), t.chars().count() + 1, "setup: {t:?} reported {} clusters", c.0.len());
+            let lo = c.0.iter().map(|c| c.x).fold(f32::INFINITY, f32::min);
+            let hi = c.0.iter().map(|c| c.x).fold(f32::NEG_INFINITY, f32::max);
+            let first = c.0[0].x;
+            println!(
+                "{t:?} at {scale}: carets {lo:.2}..={hi:.2}, first {first:.2}, box w {:.2} (bound: 0 ..= w, first 0)",
+                size.w
+            );
+            cases += 1;
+            if lo < 0.0 || hi > size.w || first != 0.0 {
+                off.push(format!("{t:?} at {scale}: {lo:.2}..={hi:.2} in w {:.2}, first {first:.2}", size.w));
+            }
+        }
+    }
+    println!("{} of {cases} cases off", off.len());
+    assert!(off.is_empty(), "a Basic caret is outside its measured box or not at the pen: {off:?}");
+}

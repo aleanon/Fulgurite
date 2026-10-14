@@ -993,18 +993,34 @@ impl FontStack {
             }
         };
 
+        // **A cluster is at the pen, not at the ink** — M91/T91.28,
+        // R-shell-text-4 (`docs/results-review-26ff183.md`). fontdue's
+        // glyph `x` is the ink origin, the pen plus the left bearing,
+        // floored, and the end was that plus the unrounded advance; the
+        // box is the pen rebuilt by `ceil(advance)` (`extent_by`). So a
+        // caret sat a bearing inside its glyph, before a leading `j` it
+        // sat left of the box, and the end caret passed the box's right
+        // edge ("Wall": 36.45 in a 36 px box). The pen is rebuilt here
+        // the same way: from each line's start, by `ceil(advance)`,
+        // nothing for a control character.
         let mut end = (0.0f32, 0u16);
         let mut last_line = 0u16;
+        let mut pen = 0.0f32;
         for (gi, g) in layout.glyphs().iter().enumerate() {
-            let adv = faces.get(g.font_index).0.metrics_indexed(g.key.glyph_index, px).advance_width;
             let line = line_of(gi);
+            if line != last_line {
+                pen = 0.0;
+            }
             if !sink.is_full() {
                 let byte = if step { caller.next().unwrap_or(text.len()) } else { g.byte_offset };
-                sink.cluster(Cluster { byte: byte as u32, x: g.x, line, rtl: false });
+                sink.cluster(Cluster { byte: byte as u32, x: pen, line, rtl: false });
             } else if step {
                 caller.next();
             }
-            end = (g.x + adv, line);
+            if !g.char_data.is_control() {
+                pen += faces.get(g.font_index).0.metrics_indexed(g.key.glyph_index, px).advance_width.ceil();
+            }
+            end = (pen, line);
             last_line = line;
         }
         // **After a trailing line break, the insertion point is at the
