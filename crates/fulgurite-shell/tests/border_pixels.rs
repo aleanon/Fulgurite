@@ -163,3 +163,42 @@ fn no_stroke_command_leaves_the_fill_alone() {
     assert!(!is_ink(&c, 32, 17), "something drew a border nobody asked for");
     assert!(is_fill(&c, 32, 17), "the fill itself is missing, so this test proves nothing");
 }
+
+// ---------------------------------------------------------------------
+// **A translucent shape blends each pixel once** — M91/T91.31
+// (R-shell-raster-1, R-shell-raster-5;
+// `docs/plan-review-fixes-26ff183.md`).
+//
+// `fill_rounded_within` and `stroke_rounded_within` split a row into a
+// left range and a right range. When the two met in the middle (an odd
+// circle, a box narrower than its border's two widths) they overlapped,
+// and the overlapping column was blended twice. Every test above paints
+// **opaque** ink, where blending twice is invisible: the second blend of
+// an opaque colour writes the colour it already wrote. So these paint at
+// half alpha on white, where one blend of full coverage is 127 and a
+// second makes it 63.
+
+const HALF: Color = Color(0, 0, 0, 128);
+const WHITE: Color = Color(255, 255, 255, 255);
+
+fn row(cmds: impl FnOnce(&mut DisplayList), y: u32, xs: core::ops::Range<u32>) -> Vec<u8> {
+    let mut list = DisplayList::new();
+    cmds(&mut list);
+    let mut c = Canvas::new(W, H);
+    c.clear(WHITE);
+    <Canvas as fulgurite::Renderer>::render(&mut c, &list, W, H);
+    xs.map(|x| c.pixels[((y * W + x) * 4) as usize]).collect()
+}
+
+#[test]
+fn an_odd_translucent_circle_blends_its_centre_column_once() {
+    use fulgurite::display::Painter;
+    // 21 px across, radius 10.5: the left corner band ends at column 11
+    // and the right one starts at 10.
+    let got = row(|l| l.rounded_rect([0.0, 0.0, 21.0, 21.0], HALF, 10.5), 10, 7..14);
+    let darkest = *got.iter().min().unwrap();
+    println!("a 21 px circle at half alpha, row 10, columns 7..14: {got:?}; darkest {darkest} (one blend of full coverage is 127, bound >= 127)");
+    assert_eq!(got[2], got[4], "setup: the circle's row is not symmetric about its centre column");
+    assert!(got[2] < 255, "setup: the circle did not ink row 10");
+    assert!(darkest >= 127, "a pixel of a 21 px circle was blended twice: {darkest} under one blend's 127, row {got:?}");
+}

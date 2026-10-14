@@ -1489,3 +1489,57 @@ fn a_new_font_takes_its_own_cap_shift() {
     println!("after set_font(Noto): {d} pixels differ from a Gpu that had Noto from the start (bound 0)");
     assert_eq!(d, 0, "set_font kept the old face's cap shift");
 }
+
+/// **A translucent shape blends each pixel once, on both backends** —
+/// M91/T91.31 (R-shell-raster-1, R-shell-raster-5).
+///
+/// The software rasteriser split a corner row into a left and a right
+/// range that overlapped when they met — an odd circle's centre column,
+/// a box narrower than its border's two widths — and blended that column
+/// twice; the GPU's one SDF per pixel cannot. `gpu_parity.sh`'s
+/// window-wide 1% bound and [`frame`]'s regions are far wider than one
+/// column, so each shape here is held to its **own** box, the narrowest
+/// region that contains the disagreement, with the count printed beside
+/// a bound of zero over 8 levels (both edges are on whole pixels, so
+/// there is no ramp to forgive).
+#[test]
+fn translucent_shapes_blend_once_on_both_backends() {
+    const HALF: Color = Color(0, 0, 0, 128);
+    let cases: [(&str, [f32; 4], Option<f32>); 1] = [
+        // (name, box, Some(border) or None for a circle)
+        ("21 px circle", [20.0, 20.0, 41.0, 41.0], None),
+    ];
+    let mut l = DisplayList::new();
+    for (_, b, border) in cases {
+        match border {
+            None => l.rounded_rect(b, HALF, (b[2] - b[0]) / 2.0),
+            Some(bw) => l.stroked_rect(b, HALF, 0.0, bw),
+        }
+    }
+    let Some(mut g) = gpu() else { return };
+    let mut c = canvas();
+    c.clear(PAGE);
+    c.render(&l, W, H);
+    g.clear(PAGE);
+    g.render(&l, W, H);
+    let gp = g.read_rgba();
+    let mut worst = 0;
+    for (name, b, border) in cases {
+        // A circle's disagreement is its centre column, so the region is
+        // that column (its rim ramps differently on the two backends by
+        // design); a narrow stroke's is the whole box.
+        let r = match border {
+            None => {
+                let cx = ((b[0] + b[2]) / 2.0) as u32;
+                [cx, b[1] as u32 + 3, cx + 1, b[3] as u32 - 3]
+            }
+            Some(_) => [b[0] as u32, b[1] as u32, b[2] as u32, b[3] as u32],
+        };
+        let i = ((r[1] + 4) * W + r[0]) as usize * 4;
+        let (over, d) = region_over(&c.pixels, &gp, W, r, 8);
+        println!("{name}: region {r:?}, {over} px over 8 (bound 0), worst {d}; software {} gpu {} at its first column", c.pixels[i], gp[i]);
+        assert!(c.pixels[i] < 250 && gp[i] < 250, "setup: {name} inked nothing at {r:?}");
+        worst = worst.max(over);
+    }
+    assert_eq!(worst, 0, "a translucent shape differs between the backends inside its own box");
+}

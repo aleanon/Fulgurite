@@ -353,8 +353,12 @@ impl Surface<'_> {
             let py = y as f32 + 0.5;
             let dy = (r[1] + rad - py).max(py - (r[3] - rad)).max(0.0);
             // Straight middle of a corner row, then the two corners.
+            // The right corner starts no earlier than the left one ends:
+            // an odd width (a 21 px circle, `left` 11 and `right` 10) puts
+            // a column in both, and a translucent shape blended it twice
+            // (M91/T91.31, R-shell-raster-1; `border_pixels.rs`).
             self.span(y, x0.max(left), x1.min(right), c);
-            for x in (x0..x1.min(left)).chain(x0.max(right)..x1) {
+            for x in (x0..x1.min(left)).chain(x0.max(right).max(x1.min(left))..x1) {
                 let px = x as f32 + 0.5;
                 let dx = (r[0] + rad - px).max(px - (r[2] - rad)).max(0.0);
                 let cov = (rad + 0.5 - (dx * dx + dy * dy).sqrt()).clamp(0.0, 1.0);
