@@ -631,6 +631,23 @@ answer.
   - Assertions on rects and on the absence of paint commands.
   - `style_reads` gets an enum fixture that tells "hides its subtree"
     from "zeroes its own slot" (R-macros-2).
+- **Built 2026-10-14** (`ff36368`, `424339e`, `72d3eeb`, `8b9b4d1`).
+  What building found:
+  - **The gap check cannot read `style[at].visible` alone.** An
+    `Either`'s own node ignores `visible` by design, so a row that
+    trusted the style closed the gap over a branch still drawn there.
+    `ops::takes_space` reads the child kind's root seed instead, which
+    `style_reads` holds to the kind's real behaviour.
+  - **R-macros-2's gate found a defect on its first run** (R-close-3):
+    a hidden `Button` painted its label, because it centres the label's
+    measured box and clamps the offset at zero.
+  - Hiding an enum now stamps the active variant's constraints, which is
+    T26.1's shape; `enum_relayout.rs` pins hide-then-show under both
+    strategies.
+  - Budgets: `firmware_interactive` +612 B (R-macros-3) and +20 B
+    (R-close-3), under K4's 1,000 each; `just stack`'s cold frame
+    1216 → 1264 B, under the model's 1328 B, with the per-level slope
+    unchanged.
 
 **T91.18 — hits nobody should take** (R-macros-5, R-core-pass-2 /
 R-core-data-2).
@@ -1475,8 +1492,8 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-core-data-3 | S2 | T91.35 | open | D3 decided |
 | R-core-data-4 | S2 | T91.23 | open |  |
 | R-core-data-5 | S2 | T91.36 | open |  |
-| R-macros-1 | S2 | T91.17 | open |  |
-| R-macros-3 | S2 | T91.17 | open |  |
+| R-macros-1 | S2 | T91.17 | fixed | `ff36368`; hidden enum drew ["WORDS","GO"], button 44x34 and a Tab stop → none, 0x0; hide-then-show equal under Boundaries and Everything |
+| R-macros-3 | S2 | T91.17 | fixed | `424339e`; Fill share 398 → 800 of 800, gap 20 → 10 in a row and a wrap, grid cell (0,30) → (30,0); `ops::takes_space` reads the seed so an `Either` keeps its gap; firmware_interactive +612 B, stack cold +48 B |
 | R-macros-4 / R-lss-2 | S2 | T91.42 | open | D4 decided |
 | R-macros-5 | S2 | T91.18 | open |  |
 | R-lss-1 | S2 | T91.4 | fixed | `5e77444` |
@@ -1517,7 +1534,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-core-data-6 | S3 | T91.36 | open |  |
 | R-core-data-7 | S3 | T91.36 | open |  |
 | R-core-data-8 | S3 | T91.8 | fixed | `842b95f`, shown on i686 musl |
-| R-macros-2 | S3 | T91.17 | open |  |
+| R-macros-2 | S3 | T91.17 | fixed | `8b9b4d1`; vacuous: R-macros-1's defect left it green; now `Stage` fires (640 px² inked) |
 | R-macros-6 | S3 | T91.20 | open |  |
 | R-macros-7 | S3 | T91.20 | open |  |
 | R-lss-4 | S3 | T91.45 | open |  |
@@ -1578,7 +1595,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-critic-1 | S2 (unverified) | T91.16 | fixed | `2c39bc8`; verified red first (take() after release None); D6's `DragPhase::Ended`, a public enum addition |
 | R-close-1 | S2 | T91.80 | fixed | `8d1c5e7`; 2171 px stale, root 80x60 of 160x120 → 0 px; scale-2 leg green live |
 | R-close-2 | S2 | T91.81 | open | D11: clip |
-| R-close-3 | S2 | T91.17 | open | found building R-macros-2's gate |
+| R-close-3 | S2 | T91.17 | fixed | `72d3eeb`; found building R-macros-2's gate; hidden button drew "GO" (256 px²) → nothing |
 
 Not findings, tracked here so nothing drops. `check_review_ledger.py`
 reads only the table above.
