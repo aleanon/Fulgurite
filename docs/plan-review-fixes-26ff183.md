@@ -1522,7 +1522,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-widgets-text-4 | S2 | T91.25 | open |  |
 | R-widgets-other-1 | S2 | T91.46 | open |  |
 | R-widgets-other-2 | S2 | T91.46 | open |  |
-| R-widgets-other-3 | S2 | T91.21 | open |  |
+| R-widgets-other-3 | S2 | T91.21 | fixed | `9af59a1`; a Fixed(200) section's slider ended at 386 → 186 |
 | R-widgets-other-4 | S2 | T91.47 | open |  |
 | R-widgets-other-5 | S2 | T91.47 | open |  |
 | R-agent-1 | S2 | T91.49 | open |  |
