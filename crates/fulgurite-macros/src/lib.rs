@@ -1873,7 +1873,11 @@ fn expand_enum(
                     1 #(+ <#var_ty as ::fulgurite::widget::Widget>::NODE_COUNT)*];
                 s[0] = ::fulgurite::style::Seed::new(
                     <#name as ::fulgurite::widget::Widget>::KIND,
-                    <#name as ::fulgurite::widget::Widget>::type_defaults, ::fulgurite::style::Fields::of(&[::fulgurite::style::Fields::WIDTH, ::fulgurite::style::Fields::HEIGHT, ::fulgurite::style::Fields::CURSOR, ::fulgurite::style::Fields::VISIBLE]));
+                    <#name as ::fulgurite::widget::Widget>::type_defaults,
+                    // No `CURSOR`: an enum is never hit itself, only its
+                    // active variant is (M91, R-macros-5), so the host
+                    // never reads the enum's cursor.
+                    ::fulgurite::style::Fields::of(&[::fulgurite::style::Fields::WIDTH, ::fulgurite::style::Fields::HEIGHT, ::fulgurite::style::Fields::VISIBLE]));
                 let mut at: usize = 1;
                 #(
                     ::fulgurite::widget::splice_seeds(
@@ -2019,16 +2023,18 @@ fn expand_enum(
                     if !::fulgurite::hit::contains(&st[i], x, y) {
                         return ::core::option::Option::None;
                     }
-                    let inner = match self {
+                    // **The active variant's answer, and nothing of the
+                    // enum's own** — M91, R-macros-5. An enum paints
+                    // nothing of itself and defaults to FILL width, so
+                    // claiming every point in its box (as this did) let a
+                    // toast layer in a `stack` swallow every click beside
+                    // the toast. The struct derive declines a hit where it
+                    // painted nothing for the same reason.
+                    match self {
                         #( #name::#var_ident(w) => {
                             w.hit(st, i + STARTS[#var_no], x, y)
                         } ),*
-                    };
-                    inner.or(::core::option::Option::Some(::fulgurite::Hit {
-                        node: i as u32,
-                        inner: ::core::option::Option::None,
-                        local: ::fulgurite::Point { x: x - st[i].pos.x, y: y - st[i].pos.y },
-                    }))
+                    }
                 }
 
                 /// The match the byte-offset path could not express: the

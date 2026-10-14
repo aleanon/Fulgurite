@@ -214,3 +214,71 @@ fn a_stack_can_hold_a_measured_child() {
     assert_eq!(st[1].pos, st[2].pos, "both children share the stack's origin");
     assert!(st[2].size.w > 0.0, "the label measured something");
 }
+
+// ---- M91/T91.18, R-macros-5: a transparent enum layer ------------------
+
+#[derive(StaticTree, Default)]
+#[widget(row, spacing = 0.0)]
+struct ToastRow {
+    toast: Fixed,
+}
+
+/// A derived enum paints nothing of its own, and defaults to FILL width
+/// like every container.
+#[derive(StaticTree)]
+#[allow(dead_code)] // `Quiet` is never built: the shown toast is the point.
+enum Toasts {
+    One(ToastRow),
+    Quiet(Fixed),
+}
+
+impl Default for Toasts {
+    fn default() -> Self {
+        Toasts::One(ToastRow::default())
+    }
+}
+
+#[derive(StaticTree, Default)]
+#[widget(stack)]
+struct Layered {
+    content: Fixed,
+    #[widget_id("toasts")]
+    toasts: Toasts,
+}
+
+/// **A transparent enum layer passes a click to what is beneath it.** The
+/// struct derive declines a hit where it painted nothing (the
+/// `examples/glass` bug); the enum derive answered `Some(itself)` for
+/// every point in its box, so a toast layer over the content swallowed
+/// every click beside the toast.
+#[test]
+fn a_transparent_enum_layer_passes_clicks_to_the_content_beneath() {
+    let mut ui = Layered::default();
+    ui.content.w = 200.0;
+    ui.content.h = 100.0;
+    if let Toasts::One(r) = &mut ui.toasts {
+        r.toast.w = 40.0;
+        r.toast.h = 20.0;
+    }
+    let sty = pass::default_styles(&ui);
+    let mut st = [NodeState::default(); Layered::NODE_COUNT];
+    pass::layout(&mut ui, &sty, &mut st, VIEW);
+    let toasts = fulgurite::style::index_of_wid(<Layered as Widget>::SUB_TABLE, "toasts").expect("the toasts id");
+    let layer = rect(&st, toasts);
+    let (x, y) = (150.0, 10.0);
+    // Setup: the point is inside the enum's box, outside the toast, and on
+    // the content.
+    assert!(
+        x >= layer[0] && x < layer[2] && y >= layer[1] && y < layer[3],
+        "setup: ({x}, {y}) is outside the enum layer {layer:?}"
+    );
+    let toast = rect(&st, toasts + 2);
+    assert!(x >= toast[2], "setup: ({x}, {y}) is on the toast {toast:?}");
+    assert!(
+        pass::hit_test(&ui, &st, 10.0, 10.0).is_some_and(|h| h.node as usize == toasts + 2),
+        "setup: a click on the toast itself does not land on it"
+    );
+    let h = pass::hit_test(&ui, &st, x, y);
+    println!("click beside the toast at ({x}, {y}): hit {:?} (enum {toasts}, content 1, layer {layer:?})", h.map(|h| h.node));
+    assert_eq!(h.map(|h| h.node), Some(1), "the transparent enum layer swallowed the click meant for the content");
+}
