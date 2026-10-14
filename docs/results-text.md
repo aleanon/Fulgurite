@@ -1012,4 +1012,7 @@ multi-face fallback path (`Faces::Many`), since the system face has no
 Hebrew. And a `TextArea` given a `Fixed` width narrower than its offer
 shapes at the offer (`limits.max_w`), not at its own width, so paint wraps a
 line the measure did not; `ime_area.rs` sizes the window rather than the
-area for that reason.
+area for that reason. *(Fixed by M91/T91.82, R-close-4: a 200 px area in a
+400 px offer kept `LATIN` on one line with its end caret at x 393; it wraps
+to three lines now, end caret at 41, under both strategies --
+`ime_area.rs`, `a_fixed_width_area_wraps_at_its_own_width`.)*

@@ -268,9 +268,10 @@ struct LineInk {
 /// padding included), focus the one `wid` names, put its caret at its
 /// end and then before `dog`.
 ///
-/// The window's width and not the area's: a `Fixed` width narrower than
-/// the offer is not the width a `TextArea` shapes at (see this task's
-/// ledger note), and this test is about the shaping mode, not that.
+/// The window's width and not the area's: until M91/T91.82 a `Fixed`
+/// width narrower than the offer was not the width a `TextArea` shaped
+/// at (R-close-4, held by `a_fixed_width_area_wraps_at_its_own_width`
+/// below), and this test is about the shaping mode, not that.
 fn line_ink(font: &FontStack, scale: f32, wid: &str, aw: f32) -> LineInk {
     let mut app = AreaPage::default();
     app.ui.latin = TextArea::new(LATIN);
@@ -465,4 +466,97 @@ fn every_basic_caret_is_a_pen_inside_its_box() {
     }
     println!("{} of {cases} cases off", off.len());
     assert!(off.is_empty(), "a Basic caret is outside its measured box or not at the pen: {off:?}");
+}
+
+/// **A `TextArea` shapes at its own width, not its offer** — M91/T91.82
+/// (R-close-4). `line_ink` above sizes the *window* rather than the area
+/// to stay clear of this: a `Fixed` width narrower than the offer was not
+/// the width the area shaped at, so the paragraph was wrapped (or not)
+/// at the offer and painted, cut at its own box, at the fixed width.
+///
+/// `LATIN` in a 400 px window, the area `Fixed(200)`: it fits on one line
+/// at the offer and wraps at 200. The quantities are the end caret's
+/// right edge against the area's box, and the painted rows of ink against
+/// the lines the clusters say the text has, under both strategies.
+fn fixed_width_area<I: fulgurite::invalidate::Invalidation>(font: &FontStack) -> (f32, f32, u16, usize, f32) {
+    let mut app = AreaPage::default();
+    app.ui.latin = TextArea::new(LATIN);
+    app.ui.latin.caret_color = Some(Color(255, 255, 255, 255));
+    let (pw, ph) = (400u32, 220u32);
+    let mut h: Host<AreaPage, fulgurite::Incremental, I> = Host::new(app, pw, ph);
+    let ink = Patch::new()
+        .font_size(16.0)
+        .color(Color(0, 0, 0, 255))
+        .background(Color(255, 255, 255, 255))
+        .width(fulgurite::style::Length::Fixed(200.0))
+        .height(fulgurite::style::Length::Fixed(90.0));
+    h.set_stylesheet(&[Rule::new(Selector::Id("latin"), ink)]);
+    let mut m = FontMetrics::new(font.clone());
+    h.pump_with(&mut m);
+    let i = fulgurite::style::index_of_wid(<AreaUi as fulgurite::Widget>::SUB_TABLE, "latin").expect("the area's id");
+    let s = h.states[i];
+    assert_eq!(s.size.w, 200.0, "setup: the area is not 200 px wide");
+    h.click(s.pos.x + s.pad.0 + 4.0, s.pos.y + s.pad.1 + 4.0);
+    h.pump_with(&mut m);
+    assert_eq!(h.input.focus.map(|f| f as usize), Some(i), "setup: the press did not focus the area");
+    for _ in 0..4 {
+        h.post(Event::Key { key: Key::Down, down: true });
+        h.post(Event::Key { key: Key::Down, down: false });
+        h.post(Event::Key { key: Key::End, down: true });
+        h.post(Event::Key { key: Key::End, down: false });
+        h.pump_with(&mut m);
+    }
+    assert_eq!(h.app.ui.latin.caret(), LATIN.len(), "setup: the caret did not reach the text's end");
+    let r = h.caret_rect().expect("a caret rect");
+    let line = h.app.ui.latin.caret_line();
+    let mut canvas = Canvas::with_font(pw, ph, font.clone());
+    canvas.clear(Color(255, 255, 255, 255));
+    h.render(&mut canvas);
+    // Rows of ink inside the padded box, grouped into lines by the blank
+    // rows between them.
+    let (bx0, bx1) = ((s.pos.x + s.pad.0) as u32, (s.pos.x + s.size.w - s.pad.2) as u32);
+    let (by0, by1) = ((s.pos.y + s.pad.1) as u32, (s.pos.y + s.size.h - s.pad.3) as u32);
+    let inked = |y: u32| {
+        (bx0..bx1).any(|x| {
+            let p = ((y * pw + x) * 4) as usize;
+            let px = &canvas.pixels[p..p + 3];
+            (px[0] as u32 + px[1] as u32 + px[2] as u32) < 3 * 200
+        })
+    };
+    let mut painted = 0;
+    let mut was = false;
+    for y in by0..by1 {
+        let now = inked(y);
+        if now && !was {
+            painted += 1;
+        }
+        was = now;
+    }
+    (r[2], s.pos.x + s.size.w, line, painted, s.size.w)
+}
+
+#[test]
+fn a_fixed_width_area_wraps_at_its_own_width() {
+    let font = FontStack::from_static(pinned::bytes(), None).expect("the pinned face parses");
+    let mut off = Vec::new();
+    for (name, (caret_right, box_right, line, painted, w)) in [
+        ("Boundaries", fixed_width_area::<fulgurite::invalidate::Boundaries<256>>(&font)),
+        ("Everything", fixed_width_area::<fulgurite::invalidate::Everything>(&font)),
+    ] {
+        println!(
+            "{name}: a {w} px area in a 400 px offer: end caret's right edge {caret_right:.1} against the box's {box_right:.1}; \
+             the clusters' last line {line}, painted lines {painted} (want {})",
+            line + 1
+        );
+        if caret_right > box_right {
+            off.push(format!("{name}: the end caret is at {caret_right:.1}, past the box's right edge {box_right:.1}"));
+        }
+        if painted != line as usize + 1 {
+            off.push(format!("{name}: {painted} painted line(s) against the clusters' {}", line + 1));
+        }
+        if line == 0 {
+            off.push(format!("{name}: `LATIN` did not wrap in a {w} px area"));
+        }
+    }
+    assert!(off.is_empty(), "a Fixed-width TextArea is not shaped at its width: {off:?}");
 }

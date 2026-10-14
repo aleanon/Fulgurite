@@ -121,6 +121,23 @@ pub struct TextArea<S: TextBuffer = fulgurite::text::DefaultTextStorage> {
     pub selection_color: Option<fulgurite::display::Color>,
 }
 
+/// The width a `TextArea` shapes its paragraph at: its **own** resolved
+/// width, less its padding — M91/T91.82 (R-close-4).
+///
+/// It was `limits.max_w`, the width it was *offered*. A `Fixed` width
+/// below the offer then wrapped the paragraph at the offer while paint
+/// drew it at the fixed width, cut at the box: a 200 px area in a 400 px
+/// offer kept `LATIN` on one line and put the end caret at x 393
+/// (`crates/fulgurite-shell/tests/ime_area.rs`,
+/// `a_fixed_width_area_wraps_at_its_own_width`). Resolving with the offer
+/// as the content width gives the same answer as before for `Shrink` and
+/// `Fill` (the offer, clamped), and the fixed width for `Fixed`; an
+/// unbounded offer stays unbounded, as it was.
+fn own_inner_w(limits: Constraints, me: &Style) -> f32 {
+    let own = resolve_self(limits, me, Size { w: limits.max_w, h: 0.0 }).w;
+    (own - me.padding.horizontal()).max(0.0)
+}
+
 impl<S: TextBuffer> Default for TextArea<S> {
     fn default() -> Self {
         TextArea {
@@ -805,13 +822,14 @@ impl<S: TextBuffer> Node for TextArea<S> {
             return fulgurite::ops::hide_subtree(st, i, limits, 1);
         }
         let px = me.font_size;
-        let inner_w = (limits.max_w - me.padding.horizontal()).max(0.0);
+        let inner_w = own_inner_w(limits, &me);
         let key = (
             fulgurite::text::MeasureKey::new(cx, Constraints { min_w: 0.0, max_w: inner_w, min_h: 0.0, max_h: 0.0 }, &me),
             self.text.as_ref().len() as u32,
         );
         // Shaped against the *box*, unlike `TextInput` — wrapping is the
-        // whole difference.
+        // whole difference. The box's own width, not the offer's
+        // (`own_inner_w`).
         if self.shaped_key != Some(key) {
             self.clusters.clear();
             let run =
@@ -894,7 +912,7 @@ impl<S: TextBuffer> Node for TextArea<S> {
             return fulgurite::ops::hide_subtree(st, i, limits, 1);
         }
         let px = me.font_size;
-        let inner_w = (limits.max_w - me.padding.horizontal()).max(0.0);
+        let inner_w = own_inner_w(limits, &me);
         let key = (
             fulgurite::text::MeasureKey::new(cx, Constraints { min_w: 0.0, max_w: inner_w, min_h: 0.0, max_h: 0.0 }, &me),
             self.text.as_ref().len() as u32,
