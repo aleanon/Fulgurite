@@ -127,7 +127,38 @@ def check_manifest(entries) -> list[str]:
     return bad
 
 
+def scale_refusal(got, want):
+    """M91/T91.59 (R-scripts-gates-3): the scale the window reports, against
+    the one its leg declares (`FULGURITE_DRIVE_SCALE`, set by
+    scripts/widget_drive.sh on the scale-2 leg). A scale-2 leg whose window
+    came up at 1 -- Wayland ignores WINIT_X11_SCALE_FACTOR -- runs D6's
+    full-repaint check at 1 and compares nothing new. None when they agree,
+    or when the leg declares no scale: the other legs take the display's,
+    which the launcher does not pin."""
+    if want is None:
+        return None
+    if got is None:
+        return f"the window reported no scale (want {want})"
+    if float(got) != want:
+        return f"the window is at scale {got}, and this leg declares {want}"
+    return None
+
+
+def selftest_scale() -> int:
+    """Both directions of `scale_refusal`, on synthetic answers (`just
+    static`, no window)."""
+    fail = 0
+    for got, want, ok in [(2.0, 2.0, True), (1.0, None, True), (1.0, 2.0, False), (2.0, 1.0, False), (None, 2.0, False)]:
+        r = scale_refusal(got, want)
+        print(f"widget-drive selftest: scale {got} against {want} -> {'ok' if r is None else 'refused: ' + r} (want {'ok' if ok else 'refused'})")
+        fail += (r is None) != ok
+    print("widget-drive selftest: " + ("ok" if not fail else "FAIL"))
+    return 1 if fail else 0
+
+
 def main() -> int:
+    if sys.argv[1:2] == ["--selftest-scale"]:
+        return selftest_scale()
     if sys.argv[1:2] == ["--manifest-only"]:
         bad = check_manifest(inventories())
         for b in bad:
@@ -186,8 +217,14 @@ def main() -> int:
     # Which scale this pass really runs at: a scale-2 pass whose window
     # came up at 1 would compare nothing new and still say "Scale2".
     shot = c.rpc("ui.screenshot")
+    want_scale = float(os.environ["FULGURITE_DRIVE_SCALE"]) if os.environ.get("FULGURITE_DRIVE_SCALE") else None
     print(f"widget-drive [{strategy}]: window {shot['width']}x{shot['height']} px at scale {shot.get('scale')}"
+          f" (leg declares {want_scale})"
           f"{', full-repaint check on' if os.environ.get('FULGURITE_DRIVE_FULLCHECK') == '1' else ''}")
+    refused = scale_refusal(shot.get("scale"), want_scale)
+    if refused:
+        print(f"  FAIL setup [{strategy}]: {refused}", file=sys.stderr)
+        return 1
 
     # M57/D5: first, on the fresh window, the agent must not change what
     # is drawn. A filtered run compares the entries it names (M81/T81.6):

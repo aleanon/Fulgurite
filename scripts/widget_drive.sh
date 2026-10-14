@@ -78,8 +78,11 @@ run_one Boundaries+oracle  agent,shadow-oracle  shadow-oracle
 # M57/D6: a scale-2 leg, where fractional logical edges land on physical
 # pixels, and every action's damaged frame is compared with a full
 # repaint of the same state. A `Boundaries` process, so the leg is named
-# for the strategy it must report, as the oracle's is.
-WINIT_X11_SCALE_FACTOR=2 FULGURITE_DRIVE_FULLCHECK=1 \
+# for the strategy it must report, as the oracle's is. FULGURITE_DRIVE_SCALE
+# is the scale the leg declares, and run.py refuses a window at any other
+# (M91/T91.59): a display that ignores WINIT_X11_SCALE_FACTOR (Wayland)
+# ran this leg at 1 and reported it green.
+WINIT_X11_SCALE_FACTOR=2 FULGURITE_DRIVE_FULLCHECK=1 FULGURITE_DRIVE_SCALE=2 \
 run_one Boundaries+scale2  agent                ""
 # M81/T81.6: the catalogue laid out `Shaping::Complex` (the showcase's
 # `shaping` feature), under both strategies -- every entry's Latin through
