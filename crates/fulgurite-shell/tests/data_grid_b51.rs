@@ -36,7 +36,7 @@ fn host() -> Host<App> {
     h
 }
 
-fn grid(h: &Host<App>) -> fulgurite::NodeState {
+fn grid<I: fulgurite::invalidate::Invalidation>(h: &Host<App, fulgurite::Incremental, I>) -> fulgurite::NodeState {
     h.states[fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, "g").unwrap()]
 }
 
@@ -107,7 +107,7 @@ fn a_thumb_beside_the_rows_and_the_header_over_its_column() {
     assert!((size_end + w - col_end).abs() < 0.5, "an End header does not end with its column");
 }
 
-fn click(h: &mut Host<App>, x: f32, y: f32) {
+fn click<I: fulgurite::invalidate::Invalidation>(h: &mut Host<App, fulgurite::Incremental, I>, x: f32, y: f32) {
     h.post(Event::PointerDown { x, y, button: fulgurite::PointerButton::Left, clicks: 1 });
     h.pump();
     h.post(Event::PointerUp { x, y, button: fulgurite::PointerButton::Left });
@@ -122,7 +122,7 @@ fn key(h: &mut Host<App>, k: fulgurite::event::Key, mods: fulgurite::event::Mods
     h.input.mods = fulgurite::event::Mods::NONE;
 }
 
-fn rows(h: &Host<App>) -> fulgurite::NodeState {
+fn rows<I: fulgurite::invalidate::Invalidation>(h: &Host<App, fulgurite::Incremental, I>) -> fulgurite::NodeState {
     h.states[fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, "g").unwrap() + 1]
 }
 
@@ -279,4 +279,82 @@ fn a_press_on_the_track_jumps_the_thumb_to_it() {
     println!("thumb {}..{} -> {}..{} after a press at y {y}; scroll {}", t[1], t[3], t2[1], t2[3], h.app.ui.g.rows.scroll);
     assert!(h.app.ui.g.rows.scroll > 0.0, "a press on the track scrolled nothing");
     assert!((centre - y).abs() < 12.0 || t2[3] >= body.pos.y + body.size.h - 3.0, "the thumb did not move to the press: centred at {centre}, pressed at {y}");
+}
+
+/// **A press selects the row drawn under it after the grid grows** — M91,
+/// R-core-data-4.
+///
+/// `Repeat` clamps its offset at use (`offset(viewport)`, T27.10) and
+/// never writes the clamp back, so a list scrolled to the end and then
+/// made taller keeps a raw `scroll` past what it can show. `place` and
+/// `paint` used the clamped offset; `Repeat::hit`'s row band and
+/// `DataGrid`'s press used the raw one, so a click chose a row as many
+/// rows below the pointer as the window grew by. Every test above stays
+/// at the size it was built at, where the two offsets are equal.
+#[test]
+fn a_press_after_the_grid_grows_selects_the_row_drawn_under_it() {
+    grows::<fulgurite::invalidate::Boundaries<256>>("Boundaries");
+    grows::<fulgurite::invalidate::Everything>("Everything");
+}
+
+fn grows<I: fulgurite::invalidate::Invalidation>(strategy: &str) {
+    println!("-- {strategy}");
+    let mut app = App::default();
+    app.ui.g = DataGrid::new(&["Name", "Size"], 1000, 24.0, bind);
+    let mut h: Host<App, fulgurite::Incremental, I> = Host::new(app, 400, 300);
+    h.pump();
+    // To the end, by a wheel, which clamps against the viewport it sees.
+    let r = rows(&h);
+    h.post(Event::Scroll { x: r.pos.x + 60.0, y: r.pos.y + 40.0, dy: -1.0e7 });
+    h.pump();
+    let short = rows(&h).size.h;
+    let at_end = h.app.ui.g.rows.scroll;
+    assert_eq!(at_end, h.app.ui.g.rows.max_scroll(short), "setup: the wheel did not reach the end");
+    // Taller by exactly ten rows, as a sheet that sizes the grid says.
+    let tall = fulgurite::style::Rule::new(
+        fulgurite::style::Selector::Id("g"),
+        fulgurite::style::Patch::new().height(fulgurite::style::Length::Fixed(grid(&h).size.h + 240.0)),
+    );
+    h.resize(400, 600);
+    h.set_stylesheet(&[tall]);
+    h.pump();
+    let r = rows(&h);
+    let gained = r.size.h - short;
+    assert_eq!(gained, 240.0, "setup: the body did not grow by ten rows");
+    assert!(
+        h.app.ui.g.rows.scroll > h.app.ui.g.rows.max_scroll(r.size.h),
+        "setup: the raw offset is not past the taller grid's end, so both offsets agree"
+    );
+    // The row drawn at the pointer, read from the display list.
+    let (each, gutter_x) = (h.app.ui.g.column_width(grid(&h).size.w), r.pos.x);
+    let (x, y) = (gutter_x + each * 0.5, r.pos.y + 24.0 * 5.5);
+    let drawn: Option<usize> = h.list.cmds.iter().find_map(|c| match c {
+        Cmd::Text { rect, text, .. } if rect[0] <= x && x < rect[2].max(rect[0] + 200.0) && rect[1] <= y && y < rect[3] => {
+            h.list.str_of(*text).strip_prefix("row ").and_then(|n| n.parse().ok())
+        }
+        _ => None,
+    });
+    click(&mut h, x, y);
+    let picked = h.app.ui.g.take_selected();
+    println!(
+        "1000 rows, at the end, then 240 px taller: raw scroll {}, clamped {}; row drawn at ({x}, {y}) {drawn:?}, selected {picked:?}, active {:?}",
+        h.app.ui.g.rows.scroll,
+        h.app.ui.g.rows.max_scroll(r.size.h),
+        h.app.ui.g.active()
+    );
+    assert!(drawn.is_some(), "setup: no row is drawn at ({x}, {y})");
+    // What a parent asking "is it at the top?" reads: the offset as drawn.
+    let asked = fulgurite::Node::scroll_offset(&h.app.ui.g.rows);
+    assert_eq!(asked, Some(h.app.ui.g.rows.max_scroll(r.size.h)), "scroll_offset answered the raw offset, not the drawn one");
+    assert_eq!(picked, drawn, "the press selected a row other than the one drawn under it");
+    assert_eq!(h.app.ui.g.active().map(|a| a.0), drawn, "the active cell is not the row drawn under the press");
+
+    // The grid's own half: the column is its arithmetic, from the same
+    // offset. On the last row drawn, the raw offset put the press past the
+    // last row, so the grid declined it and the column never moved.
+    let (x, y) = (gutter_x + each * 1.5, r.pos.y + r.size.h - 12.0);
+    click(&mut h, x, y);
+    let active = h.app.ui.g.active();
+    println!("press on the last row drawn, column 1, at ({x}, {y}): active {active:?} (want (999, 1))");
+    assert_eq!(active, Some((999, 1)), "a press on the last row drawn did not make its cell active");
 }

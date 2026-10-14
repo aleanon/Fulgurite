@@ -520,8 +520,13 @@ pub const MAX_ADDRESSABLE_EXTENT: f32 = 16_777_216.0;
 impl<T: Widget + Default + 'static> Node for Repeat<T> {
     crate::node_count!();
     /// How far the rows are scrolled — M57/B40 (`Node::scroll_offset`).
+    ///
+    /// The offset as drawn, clamped to the last placed viewport, not the
+    /// raw `scroll` (M91, R-core-data-4): a list grown past a stored
+    /// offset is at its end, and a raw answer told a pull-to-refresh it
+    /// was not at the top of a list that fits.
     fn scroll_offset(&self) -> Option<f32> {
-        Some(self.scroll)
+        Some(self.offset(self.viewport))
     }
 
     fn kind_name(&self) -> &'static str {
@@ -857,10 +862,15 @@ impl<T: Widget + Default + 'static> Node for Repeat<T> {
         // hover or selection on, a point in a row's band is that row, even
         // where its cells (labels) decline a hit.
         if self.hover_rows || self.select_rows {
-            let along = y - st[i].pos.y + self.scroll;
+            // The offset `place` and `paint` use, clamped to this box, and
+            // the rows they can reach — M91, R-core-data-4. The raw
+            // `scroll` is kept past the end when the list grows (it is
+            // clamped at use, never written back), so the row band chose a
+            // row as many rows below the pointer as the list grew by.
+            let along = y - st[i].pos.y + self.offset(st[i].size.h);
             if along >= 0.0 && self.item_extent > 0.0 {
                 let row = (along / self.item_extent) as usize;
-                if row < self.count {
+                if row < self.reachable_rows() {
                     return Some(Hit {
                         node: i as u32,
                         inner: Some(Inner { row: row as u64, node: 0 }),

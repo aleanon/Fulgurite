@@ -1477,8 +1477,14 @@ impl<R: Widget + Default + Node + 'static> Node for DataGrid<R> {
                 if ext <= 0.0 {
                     return false;
                 }
-                let row = ((cx.local.y - Self::HEADER + self.rows.scroll) / ext) as usize;
-                if row >= self.rows.count {
+                // The offset the rows were drawn at, clamped to the body,
+                // and the rows they can reach — M91, R-core-data-4: the raw
+                // `scroll` outlives a grid that grew, and chose a row ten
+                // below the pointer after the body gained ten rows.
+                let (rows, body) = (&self.rows, self.rows.viewport());
+                let offset = fulgurite::num::clamp(rows.scroll, 0.0, rows.max_scroll(body));
+                let row = ((cx.local.y - Self::HEADER + offset) / ext) as usize;
+                if row >= rows.reachable_rows() {
                     return false;
                 }
                 // The rows recorded this row on the way up; the column is
