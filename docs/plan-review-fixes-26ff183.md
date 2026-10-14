@@ -1546,7 +1546,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-widgets-text-1 | S2 | T91.27 | split | panic half fixed `39f66fd`; focus-loss half open in T91.27 |
 | R-widgets-text-2 | S1 (raised, §6) | — | fixed | `17ff1aa` |
 | R-widgets-text-3 | S2 | T91.24 | fixed | `7e2a8dd`; red "0.001" kept after an empty preedit, green "0.00" |
-| R-widgets-text-4 | S2 | T91.25 | open |  |
+| R-widgets-text-4 | S2 | T91.25 | fixed | `ba92a92`; red 0 of 16 presses kept the grapheme whole (Selectable 0 of 4), green 16 of 16 (4 of 4) |
 | R-widgets-other-1 | S2 | T91.46 | open |  |
 | R-widgets-other-2 | S2 | T91.46 | open |  |
 | R-widgets-other-3 | S2 | T91.21 | fixed | `9af59a1`; a Fixed(200) section's slider ended at 386 → 186 |
