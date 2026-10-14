@@ -1469,7 +1469,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-core-event-3 | S2 | T91.10 | fixed | `7531073`; also stops accesskit advertising Focus on a disabled node |
 | R-core-event-4 | S2 | T91.9 | fixed | `df1f331` |
 | R-core-event-5 | S2 | T91.9 | fixed | `c17f51c` |
-| R-core-event-6 | S2 | T91.14 | open |  |
+| R-core-event-6 | S2 | T91.14 | fixed | `31919c7` |
 | R-core-event-7 | S2 | T91.12 | fixed | `a1d342d`; the "later dividers" are PaneGrid's |
 | R-core-data-1 | S1 (raised, §6) | — | fixed | `33b8051` |
 | R-core-data-3 | S2 | T91.35 | open | D3 decided |
@@ -1524,7 +1524,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-lss-5 | S3 | T91.44 | open |  |
 | R-lss-6 | S3 | T91.44 | open |  |
 | R-lss-7 | S3 | T91.44 | open |  |
-| R-shell-host-3 | S3 | T91.14 | open |  |
+| R-shell-host-3 | S3 | T91.14 | fixed | `0377df2`; adds `LongPress::touch()` |
 | R-shell-raster-4 | S3 | T91.6 | fixed | `aef9fe2` |
 | R-shell-raster-5 | S3 | T91.31 | open |  |
 | R-shell-raster-6 | S3 | T91.32 | open |  |
