@@ -1503,8 +1503,8 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-agent-1 | S2 | T91.49 | open |  |
 | R-agent-2 | S2 | T91.49 | open |  |
 | R-agent-3 | S2 | T91.49 | open |  |
-| R-winit-3 | S2 | T91.15 | open |  |
-| R-winit-4 | S2 | T91.15 | open |  |
+| R-winit-3 | S2 | T91.15 | fixed | `164a24f` |
+| R-winit-4 | S2 | T91.15 | fixed | `7ee177c`; shown by read count (3 -> 0), not timed |
 | R-scripts-gates-2 | S2 | T91.52 | open |  |
 | R-scripts-gates-3 | S2 | T91.59 | fixed | `56da895`; scale-1 window green as the scale-2 leg, now refused by name |
 | R-scripts-gates-4 | S2 | T91.59 | fixed | `0630bd3`; a software leg on the GPU and 0 drops were unread, now refused |
