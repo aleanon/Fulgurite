@@ -443,6 +443,15 @@ group 3 close through `widget-drive`'s scale-2 leg and `gpu-parity`.
 - Show: through `wire::decode` or raw `cmds`, on both backends. The GPU
   arm needs an adapter, or exits 77 per M43.
 - Fix: `max(0).min(half)` on both backends.
+- **Done 2026-10-14, `aef9fe2`.** Software in `clip_test.rs`'s
+  `an_inverted_rect_draws_nothing` (now every command with a rect, 10),
+  GPU in `parity.rs`. What building found:
+  - **The GPU culls a shadow whose reach is clipped away**, so a small
+    spread never reaches the clamp: the first GPU run was green. The test
+    asserts the reach is a real rect (spread 60).
+  - **The order is `min(half).max(0)`**, not the plan's
+    `max(0).min(half)`, which gives a negative radius for an inverted
+    rect. Both backends then ink 0 px, as every other command does.
 
 **T91.7 — `ui.regionHash` with x0 > x1 panics** (R-agent-4).
 - `TestApp` cannot send `ui.regionHash`; its `call` is private. And
@@ -1449,7 +1458,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-lss-6 | S3 | T91.44 | open |  |
 | R-lss-7 | S3 | T91.44 | open |  |
 | R-shell-host-3 | S3 | T91.14 | open |  |
-| R-shell-raster-4 | S3 | T91.6 | open |  |
+| R-shell-raster-4 | S3 | T91.6 | fixed | `aef9fe2` |
 | R-shell-raster-5 | S3 | T91.31 | open |  |
 | R-shell-raster-6 | S3 | T91.32 | open |  |
 | R-shell-text-4 | S3 | T91.28 | open |  |
