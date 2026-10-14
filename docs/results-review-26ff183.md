@@ -757,3 +757,159 @@ ledger row, as it does the review's own.
 - Failure: a 3 px box with a 1.5 px (or wider) border at half alpha on white inks `[127, 192, 127]` against the filled box's `[127, 127, 127]`. The GPU agrees (`parity.rs`, `translucent_shapes_blend_once_on_both_backends`: 0 px over 8 levels in that box).
 - Found: by T91.31, building R-shell-raster-5's arm, whose first oracle (stroke equals filled box) failed at the odd width after the double blend was fixed.
 - Status: open, T91.84. S4: only a box narrower than twice its border shows it.
+
+## Follow-up: wgpu (T91.34, 2026-10-15)
+
+The critic's largest unread surface (§3): `fulgurite-wgpu`'s `collect`,
+`glyphs`, `path_mask`, `image_slot`, `submit` and the glass splits, the
+region path, the shaders (`shader.wgsl`, `prelude.wgsl`, `blit.wgsl`),
+`custom.rs`, `atlas.rs`, and the crate's parity, glass, alloc and shader
+tests, with `scripts/gpu_parity.sh`. Three readers took one slice each
+and confirmed what they could on the reference GPU (RTX 4070, Vulkan),
+with probes outside the repository or injections in scratch worktrees.
+The findings whose showing says "re-run" were then shown again by the
+reviewer of record, by re-running the probe or by an injection in the
+working tree (all reverted); the rest carry the reader's own
+measurement. Findings that could not be shown are not filed (end of
+this section). **These are not fixed here**: their tasks
+are T91.60–T91.68, close group 7 (`docs/plan-review-fixes-26ff183.md`,
+Phase M).
+
+### The two lead questions
+
+**Does the GPU snap hairlines and shared edges as the software now
+does?** For every command `Scaled` snaps, **yes**: both backends receive
+the same whole-pixel geometry after T91.30, and draw it alike. A new
+`parity.rs` arm, `every_snapped_path_agrees_across_backends_at_fractional_scales`
+(rounded and stroked hairlines, a rect and a rounded rect sharing a
+`.5` edge, a square gradient inside a 1 px border), reads **0 px over 8
+levels at 1.0, 1.25 and 1.5** (bound 2, worst 1). Injection: `Scaled`'s
+`rounded_rect` left unsnapped turns it red at 813 / 1,044 / 1,239 px.
+**For what `Scaled` does not snap, no**: a clip scope, a line, and a
+text run's far edges reach the GPU fractional, and the two backends
+round them differently (R-wgpu-1).
+
+**Can `gpu-parity`'s bound see a one-row disagreement?** **No.** Run
+live with every `RoundedRect` drawn one row lower on the GPU
+(`collect`), `scripts/gpu_parity.sh` passed: `minimal` 320×160 read
+**198 px (0.387%) over 8 against its 1% bound (512 px)**; the showcase's
+PaintBox 1,705 px (0.200%) and VectorText 1,576 px (0.185%) against
+8,512 px each. The same injection fails `parity.rs`'s
+`every_region_is_within_its_own_bound` headlessly. R-wgpu-4.
+
+### Findings
+
+**R-wgpu-1: the GPU clips at pixel centres where the software canvas covers `floor..ceil`, so a fractional clip, line or text-run edge differs by a whole row or column**
+- Location: `crates/fulgurite-wgpu/src/shader.wgsl`, the fragment's `p.x < in.clip.x || p.x > in.clip.z …` discard; `crates/fulgurite-wgpu/src/lib.rs` `collect`, which passes `clipped(*rect, clip)` unsnapped as every quad's clip. The software canvas iterates `floor(x0)..ceil(x1)` in `fill`, `blit_glyph`, `stroke_line` and `glass_within`.
+- Claim: a quad's clip is tested at pixel centres, so a pixel less than half inside a fractional clip edge is discarded on the GPU and drawn whole by the software canvas. Since the clip is also the quad's own rect, the one-pixel skirt "so an antialiased edge has somewhere to ramp" is always discarded for rects and lines. `snap_out`'s rustdoc ("both backends follow one convention: `floor(x0)..ceil(x1)`") is false outside damage regions, and `parity.rs`'s `tolerance_is_bounded_at_fractional_edges` ("the GPU ramps it") holds only at the `.4`/`.6` edges it uses.
+- Failure: `push_clip([0, 10.75, 64, 20.25])` then a full black rect: rows 10 and 20 are black on the software canvas and white on the GPU (255 levels). A 1 px line at x 10.3: column 9 reads 205 on the software canvas, 255 on the GPU. `Scaled::push_clip` and `Scaled::line` do not snap, and since R-close-2 a text run's rect is a clip with a fractional far edge, so every scroll viewport, line and text cut at 1.25 or 1.5 can show it.
+- Showing: a `parity.rs` arm painting that clip and that line on both backends, asserting rows 10 and 20 and column 9 agree (they differ by 255 and 50). Shown by the reviewer's probe, re-run: `clip y=10: sw [0,0,0] gpu [255,255,255]`, `y=20` likewise; `line x=9: sw 205, gpu 255`.
+- Severity: S2.
+
+**R-wgpu-2: when a frame gives up on the image or glyph atlas, every damage region after the one that overflowed is neither cleared nor drawn**
+- Location: `lib.rs` `draw_regions_into`: `outcome = self.collect(…); if outcome.is_err() { break; }`, then the give-up attempt submits only the regions collected so far.
+- Claim: the rustdoc says a frame that does not fit is "drawn with what fitted". The regions after the overflowing one get nothing, and their damage is consumed, so a window keeps their stale pixels.
+- Failure: two 600×600 images (they cannot fit the 1024² image atlas, which never grows) in region 1 and a rect turning from blue to red in region 2: after `draw_regions(l, [[0,0,50,50], [90,90,160,160]], page)` the rect's pixel (120,120) is still blue; with the regions swapped it is red. `atlas_stats`: `give_ups` 1, `resets` 1.
+- Showing: that frame pair as a test; assert (120,120) is red. Re-run: `region2 px(120,120) [0, 0, 255, 255] (expected red)`, swapped `[255, 0, 0, 255]`.
+- Severity: S2.
+
+**R-wgpu-3: overlapping damage regions make a partial redraw with a glass panel differ from a full one, on both backends**
+- Location: `crates/fulgurite/src/retain.rs` `Regions::push`, which merges a rect into an overlapping region without rescanning the regions it already passed; the GPU's rustdoc in `draw_regions` and `draw_regions_into` ("disjoint by construction"); `crates/fulgurite-winit/src/surface.rs`'s "written the same value twice".
+- Claim: a grown region can overlap one already in the set and is drawn after it. A glass panel's blur in the later region reads a source that, outside that region, already holds the earlier region's finished pixels, panel included: the panel is blurred over itself. `Damage::regions` itself says regions may overlap, so the region path's "disjoint" claim is the false one.
+- Failure: `Damage::rect([20,0,180,160]) ∪ rect([0,100,15,320]) ∪ rect([10,170,200,200])` on a 200×400 viewport gives `[[20,0,180,160], [0,100,200,320]]`. Stripes under `glass([60,40,140,120], 12, FROSTED)`, unchanged between frames, then a partial redraw over those regions: GPU 1,538 px differ from the full redraw (worst 26), software 1,546 (worst 22); in the reverse order, 0 on both.
+- Showing: that damage and scene in `damage_oracle.rs` (software) and `parity.rs` (GPU), comparing partial with full. Re-run: `gpu [R, A] partial vs full: (1538, 26)`, `[A, R]: (0, 0)`, `sw [R, A]: (1546, 22)`.
+- Severity: S2.
+
+**R-wgpu-4: the live `gpu-parity` gate's 1% window bound cannot see a one-row disagreement, and on the showcase legs it exceeds all the ink the legs exist to check**
+- Location: `scripts/gpu_parity.sh`, both comparisons (`frac > 0.01`).
+- Claim: `minimal` is 320×160, so 1% is 512 px, while its measured baseline is 0 (`docs/results-gpu.md`); PaintBox and VectorText are 1120×760, so 1% is 8,512 px, more than PaintBox's 6,134 px and VectorText's 1,528 px of drawing ink. A GPU that draws a shape one row off, or a path in the wrong place, stays green; only a missing path-mask log line is caught.
+- Failure: with every `RoundedRect` one row lower on the GPU, the gate passed live: 198 px (0.387%), 1,705 px (0.200%), 1,576 px (0.185%) over 8. `parity.rs` caught the same injection headlessly.
+- Showing: that injection and run (the lead question above).
+- Severity: S2 (vacuous gate).
+
+**R-wgpu-5: `glass_parity.rs`'s B1 bound (10% of the panel) sits over a measured 0, so the GPU's specular, Fresnel, inner shadow and saturation are ungated**
+- Location: `crates/fulgurite-wgpu/tests/glass_parity.rs`, B1; the terms in `shader.wgsl`'s glass branch.
+- Claim: B1 measures 0 of 24,000 panel px over 8 (worst 3) and is bounded at 2,400. B2 compares dispersion on against off, so it cancels every other term. No other GPU test probes the material away from the panel's centre.
+- Failure: `if (m.p0.z > 0.0)` → `if (false)` (no specular or Fresnel): B1 1,016 px (4.2%), worst 204, green. The reader also measured no inner shadow at 9.2% and no saturation at 0.8% B1 (B2 2.8 and 5.8 against 8), all green.
+- Showing: the specular injection, re-run: `B1: 1016 of 24000 panel px over 8 (4.2%, bound 10%), worst 204`, `test result: ok`.
+- Severity: S2 (vacuous gate).
+
+**R-wgpu-6: above a blur of 4, the GPU's frosted glass is blurred less than the software canvas's**
+- Location: `lib.rs`'s glass path, which blurs at full resolution with box windows scaled by `k`, against the software canvas's downsample by `k`, box, and upsample.
+- Claim: the rustdoc says the GPU "delivers the same sigma". A window of `2hk + 1` taps has a variance below `k²` times that of a `2h + 1` window plus the resampling, so the GPU's effective sigma is 0.856 of the canvas's at `Material::FROSTED` (σ 12, k 5), 0.842 at σ 20, 0.930 at `LIQUID` on a 2x display (k 2).
+- Failure: a flat FROSTED panel over a black/white edge: 10–90% edge width 33 px on the canvas, 28 on the GPU; 11.9% of the panel's pixels over 8, which would fail B1's own 10%. `glass_parity.rs` renders only LIQUID at k 1.
+- Showing: a FROSTED case in `glass_parity.rs` (by the reader, on the reference GPU: 11.9% over 8).
+- Severity: S2.
+
+**R-wgpu-7: an image wider or taller than 1,024 px is never drawn on the GPU, and is drawn by the software canvas**
+- Location: `lib.rs` `image_slot`, which returns `Ok(None)` for an image larger than the image atlas; `IMAGE_ATLAS` is fixed at 1024 and never grows, unlike the glyph atlas.
+- Claim: the rustdoc calls this "refused, not scaled", but the backends disagree on ordinary input: any photo of 1,025 px or more, common at 2x, is blank under the GPU.
+- Failure: one 1100×60 image at [10,10,1110,70]: pixel (500,40) is `[0,0,200]` on the canvas and the page `[255,255,255]` on the GPU.
+- Showing: that frame on both backends (re-run in a probe of the reviewer of record).
+- Severity: S3.
+
+**R-wgpu-8: a target larger than the device's texture limit panics rather than failing**
+- Location: `lib.rs` `make_target`, called from `Gpu::on` and `Gpu::resize` with no check against `max_texture_dimension_2d`.
+- Failure: `Gpu::headless(40000, 4)` panics in `create_texture` ("Dimension X value 40000 exceeds the limit of 32768") instead of returning `None`; a resize past the limit does the same in a live window. A window spanning several monitors on an adapter limited to 8,192 or 16,384 is the realistic case. The software canvas has no such limit.
+- Showing: that call under `catch_unwind` (re-run: `headless(40000,4): Err("panicked")`).
+- Severity: S3.
+
+**R-wgpu-9: a frame that cannot fit the image atlas re-rasterises and re-uploads everything on every frame, and its message cites the wrong limit**
+- Location: `lib.rs` `draw_regions_into`'s retry: attempt 0 overflows, attempt 1 resets the glyph atlas and the images and overflows again.
+- Claim: `AtlasStats`'s rustdoc says an idle frame adds no uploads. A set that never fits adds a reset and every image's upload each frame (2 uploads, 2.88 MB, in R-wgpu-2's frame, every frame). The give-up line names the device's texture limit (32,768), which bounds the glyph atlas, not the image atlas that overflowed.
+- Showing: R-wgpu-2's frame drawn twice; `atlas_stats().resets` and `image_uploads` grow on the second.
+- Severity: S3 (perf).
+
+**R-wgpu-10: a stroked rect with a NaN width or radius fills its box on the GPU and draws nothing on the software canvas**
+- Location: `lib.rs` `collect`, `Cmd::StrokedRect`: `width.min(half_w)` is `half_w` for a NaN width (`f32::min` returns the non-NaN operand); the radius likewise. `software::stroke_rounded_within` returns early on either. `DisplayList::stroked_rect` refuses only `width <= 0.0`, which NaN passes.
+- Failure: `stroked_rect([10,10,50,50], black, 4.0, NaN)` records one command; its centre is white on the canvas and black on the GPU.
+- Showing: that list on both backends (re-run: `nan stroke centre: sw [255,255,255] gpu [0,0,0]`).
+- Severity: S3.
+
+**R-wgpu-11: the GPU's glass blur clamps at the window edge where the software canvas renormalises, and the shader's comment says the opposite**
+- Location: `shader.wgsl`, the blur's tap loop: "normalised by the number of contributing taps", but `n` counts every tap and `tap()` clamps to the edge; `software.rs`'s `box_rows`/`box_cols` divide by the samples that exist.
+- Failure: a flat LIQUID panel at x 0 over a 3 px black strip: canvas `[107,123,138,151,…]`, GPU `[70,91,115,142,…]`, 37 levels, 4 columns over 8. A panel flush with the window (a sidebar, an app bar) is the ordinary case; no gate puts one there.
+- Showing: that panel in `glass_parity.rs` (by the reader, on the reference GPU).
+- Severity: S3.
+
+**R-wgpu-12: no test reads a custom shader's `in.local` or the frame uniform's layout**
+- Location: `crates/fulgurite-wgpu/src/prelude.wgsl`; the `FulguriteFrame` mirror in `custom.rs`; `tests/shader.rs`.
+- Claim: every test shader returns a constant colour, so the mapping from the quad to `in.local`, and the order of the frame uniform's fields, are never observed.
+- Failure: with `out.local = vec2(0.5)` (no mapping at all), `cargo test -p fulgurite-wgpu --features shader --test shader --test parity --test alloc` passed 2, 21 and 7 tests (by the reader, in a scratch worktree).
+- Showing: that injection, and a gradient shader returning `vec4(in.local, 0, 1)` with its corners asserted as the fix's gate.
+- Severity: S3 (vacuous gate).
+
+**R-wgpu-13: the path-mask atlas key leaves out the tile's size, so a path whose far ink edge crosses a pixel reuses a mask one pixel too small, stretched**
+- Location: `lib.rs` `path_mask`: `MaskKey::Path { hash, paint, frac, tile }` without `tw`/`th`, which depend on `ceil(ink[2]) - ix`; a fill's key also ignores the stroke width that grows the rect.
+- Failure: a square path (10.9,10.9)–(20,20), then the same with its far corner at 20.001: `path_masks` stays 1 (a hit), and at (20,15) the canvas is white and the GPU black. Reachable through a raw or `wire::decode`d `Cmd::Path`, or a fill with a stroke width under 1/256 px.
+- Showing: that frame pair (re-run: `path masks 1 -> 1`, `path x=20 row15: sw [255,…] gpu [0,…]`).
+- Severity: S4.
+
+**R-wgpu-14: a raw `Cmd::Line` with a NaN or zero width draws a hairline on the GPU and nothing on the canvas**
+- Location: `lib.rs` `collect`, `Cmd::Line`: `hw = (width / 2.0).max(0.5)` before the cull. `DisplayList::line` refuses `width <= 0`, so only a raw or decoded list reaches it.
+- Failure: a 190 px horizontal line with width NaN, and with width 0: 0 px inked on the canvas, 191 on the GPU, each.
+- Showing: those two raw commands on both backends (re-run in a probe of the reviewer of record).
+- Severity: S4.
+
+**R-wgpu-15: a failed GPU readback is an empty buffer, and `parity.rs`'s `compare` scores an empty buffer as identical**
+- Location: `lib.rs` `read_rgba`, which ignores the `map_async` result and can return an empty `Vec`; `tests/parity.rs`'s `compare`, which zips the two buffers.
+- Failure: with `read_rgba` returning `Vec::new()`, `hairlines_through_scaled_agree_at_fractional_scales` and `every_snapped_path_agrees_across_backends_at_fractional_scales` stay green (as do `the_frame_uses_every_command`, `the_gpu_half_ran` and `an_inverted_rect_panics_neither_backend`, which do not compare pixels).
+- Showing: that injection, run (`FULGURITE_REQUIRE_GPU=1 cargo test -p fulgurite-wgpu`): the two comparing tests listed pass.
+- Severity: S3 (vacuous gate).
+
+**R-wgpu-16: `parity.rs`'s shadow region is bounded at 110 px over a baseline of 54 that is one known float tie**
+- Location: `tests/parity.rs`, `BASE_DISCRETE`'s shadow entry and `bound`'s `2b + 2`.
+- Claim: the baseline is a tie at `d == -1`, where the two backends' thresholds (`d >= -1` and `d < -1`) round one row differently, so a shadow defect adding 50 px or fewer stays green. The reader's real injections (`cov = t`: 1,622 px) were all caught, so this bounds the gate's resolution, not its existence.
+- Showing: move the shadow off the tie row and the baseline reads 0, which makes the bound 2 (by the reader; not re-run).
+- Severity: S4.
+
+### Not filed
+
+Each was reported by a reader and could not be shown, or has no
+reachable trigger: the GPU backend not marking the frame after a resize
+as age 0 (correct today because `Host::resize` damages everything); a
+surface that offers only sRGB formats double-encoding the blit (no
+machine here offers one); `present` never reconfiguring a `Suboptimal`
+swapchain; `Gpu::draw(list, None, Some((c, r)))` clipping the whole list
+to `r` (no caller passes a smaller `r`); and a 1-LSB summation-order
+difference between a path tile and the canvas's row, not quantified.

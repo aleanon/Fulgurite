@@ -997,6 +997,17 @@ R-widgets-text-6).
 - Group 3 closes on the review doc plus T91.30–T91.33, not on the
   findings' fixes.
 - Needs an adapter. Without one, the arm exits 77 per M43.
+- **Done 2026-10-15.** Three readers, one slice each, then the reviewer
+  of record re-ran what could be re-run. **Sixteen findings**
+  (R-wgpu-1..16: 6 S2, 6 S3, 4 S4), four of them vacuous gates. The lead
+  questions: snapped paths agree on both backends (a new `parity.rs`
+  arm, 0 px over 8 at 1.0/1.25/1.5, red at 813–1,239 px with an
+  unsnapped rounded rect), but clips, lines and text-run edges do not,
+  since `Scaled` leaves them fractional and the two backends round them
+  differently (R-wgpu-1); and `gpu-parity` cannot see a one-row
+  disagreement: run live with every rounded rect one row low on the GPU
+  it passed at 198 px against 512 (R-wgpu-4). The findings are in the
+  results doc's "Follow-up: wgpu" and their tasks in Phase M.
 
 **Close group 3: Phases E and F**, on T91.30–T91.33 plus T91.34's
 review document. T91.34's findings are fixed in group 7.
@@ -1381,8 +1392,67 @@ produced.**
 
 ### Phase M — fixing what the GPU review found
 
-**T91.60–T91.69** are reserved for T91.34's findings (`R-wgpu-n`), one
-task per finding, through §1.
+**T91.60–T91.69** are reserved for T91.34's findings (`R-wgpu-n`),
+through §1. **T91.34 found sixteen**, more than the ten ids reserved, so
+related findings share a task, as T91.31's two do; T91.69 is unused.
+Each finding's claim, failure and showing are in the results doc's
+"Follow-up: wgpu".
+
+**T91.60 — R-wgpu-1: the GPU clips at pixel centres.** Show: a
+`parity.rs` arm with `push_clip([0, 10.75, 64, 20.25])` over a full rect
+and a 1 px line at x 10.3, asserting rows 10 and 20 and column 9 agree
+(255 and 50 levels apart now). Fix: one convention for a fractional
+clip edge on both backends (snap clips and lines in `Scaled`, or cover
+`floor..ceil` in the shader), and correct `snap_out`'s and
+`tolerance_is_bounded_at_fractional_edges`'s claims.
+
+**T91.61 — R-wgpu-2, R-wgpu-9: the atlas give-up path.** Show: two
+600×600 images in one region and a changed rect in a later one; the
+rect stays stale. Fix: a give-up keeps collecting the remaining regions;
+an image set that cannot fit stops resetting every frame, and the
+message names the image atlas's size. Gate: the frame pair, and
+`atlas_stats` steady over a second frame.
+
+**T91.62 — R-wgpu-3: overlapping damage regions and glass.** Show: the
+results doc's damage (`[[20,0,180,160], [0,100,200,320]]`) and frosted
+panel, partial against full, on both backends (1,538 and 1,546 px).
+Fix: `Regions::push` rescans after a merge so regions are disjoint (or
+the region order puts a glass source last); correct the "disjoint" and
+"same value twice" comments. Gate: `damage_oracle.rs` and `parity.rs`.
+
+**T91.63 — R-wgpu-4: the live gate's bound.** Show: the one-row
+`RoundedRect` injection, live, green at 198 px against 512. Fix:
+region bounds from a measured baseline, as `parity.rs` has since M51,
+for `minimal` and both showcase legs. Gate: the same injection red.
+
+**T91.64 — R-wgpu-5, R-wgpu-12, R-wgpu-15, R-wgpu-16: GPU test gaps.**
+Show each by its injection (specular off: B1 4.2% green; `in.local`
+constant: shader tests green; empty readback: two comparing parity tests
+green; the shadow tie). Fix: B1 from a measured baseline or per-term
+regions; a shader test that reads `in.local` and the frame uniform;
+`compare` asserts equal lengths (and `read_rgba` fails loudly); the
+shadow off its tie row.
+
+**T91.65 — R-wgpu-6, R-wgpu-11: the GPU's glass blur.** Show: a FROSTED
+case (11.9% over 8) and a panel flush with the window's edge (37
+levels) in `glass_parity.rs`. Fix: the GPU's sigma matched at k > 1, and
+one edge rule on both backends, with the shader's comment corrected.
+
+**T91.66 — R-wgpu-7: images larger than the image atlas.** Show: an
+1100×60 image, page on the GPU. Fix: a growing image atlas or a
+dedicated texture for large images; or, if the owner decides the refusal
+stands, the software canvas refuses too and the rustdoc says so.
+
+**T91.67 — R-wgpu-8: a target past the texture limit.** Show:
+`Gpu::headless(40000, 4)` panics. Fix: `headless` answers `None` and a
+resize clamps (or the window falls back), checked against
+`max_texture_dimension_2d`.
+
+**T91.68 — R-wgpu-10, R-wgpu-13, R-wgpu-14: non-finite input and the
+path-mask key.** Show: a NaN-width stroke fills on the GPU; a 20.001
+path edge reuses a 10-texel mask; NaN and zero-width raw lines draw 191
+px. Fix: the GPU mirrors the canvas's guards, and the path key carries
+the tile's size.
 
 **Close group 7: T91.60–T91.69.**
 
@@ -1741,6 +1811,22 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-close-4 | S2 | T91.82 | fixed | `7b0feb9`; a Fixed(200) area in a 400 px offer: end caret 393 past the box's 200, one line → 41, three lines painted and measured; both strategies |
 | R-close-5 | S2 | T91.83 | open | profiled 2026-10-15: 59.5× at 100 KB (350.11 ms against 5.88), all 30 samples in fontdue's `finalize` per `append`; a deferred-finalize prototype reads 1.0×, but needs a fontdue change -- owner decision |
 | R-close-6 | S4 | T91.84 | open | found by T91.31; both backends agree |
+| R-wgpu-1 | S2 | T91.60 | open | found by T91.34 |
+| R-wgpu-2 | S2 | T91.61 | open | found by T91.34 |
+| R-wgpu-3 | S2 | T91.62 | open | found by T91.34 |
+| R-wgpu-4 | S2 | T91.63 | open | found by T91.34 |
+| R-wgpu-5 | S2 | T91.64 | open | found by T91.34 |
+| R-wgpu-6 | S2 | T91.65 | open | found by T91.34 |
+| R-wgpu-7 | S3 | T91.66 | open | found by T91.34 |
+| R-wgpu-8 | S3 | T91.67 | open | found by T91.34 |
+| R-wgpu-9 | S3 | T91.61 | open | found by T91.34 |
+| R-wgpu-10 | S3 | T91.68 | open | found by T91.34 |
+| R-wgpu-11 | S3 | T91.65 | open | found by T91.34 |
+| R-wgpu-12 | S3 | T91.64 | open | found by T91.34 |
+| R-wgpu-13 | S4 | T91.68 | open | found by T91.34 |
+| R-wgpu-14 | S4 | T91.68 | open | found by T91.34 |
+| R-wgpu-15 | S3 | T91.64 | open | found by T91.34 |
+| R-wgpu-16 | S4 | T91.64 | open | found by T91.34 |
 
 Not findings, tracked here so nothing drops. `check_review_ledger.py`
 reads only the table above.
@@ -1749,7 +1835,7 @@ reads only the table above.
 |---|---|---|
 | cross-cutting risk 1: IME ordering with a stale preedit | T91.9 | real, fixed `7cc3e05` (Backspace under a live preedit panicked) |
 | cross-cutting risk 2: a relayout hiding a stale leaf cache from the oracle | T91.3 | real, `bcc4b03`; the oracle's own relayout masks; not fixed |
-| fulgurite-wgpu internals, unread | T91.34 | open |
+| fulgurite-wgpu internals, unread | T91.34 | reviewed 2026-10-15: sixteen findings, R-wgpu-1..16, tasks T91.60–T91.68 |
 | the critic's other unread surfaces | T91.58 | open |
 | R-scripts-gates-R1 (refuted): a standing plant for `check_observe_inlining.sh` | T91.53 | optional, S4 |
 <!-- ledger:end -->
