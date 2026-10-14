@@ -481,6 +481,13 @@ clipped by the eight above it instead. That is the conservative
 direction: too much clipping draws less, never more, and drawing
 outside a clip is the bug a renderer must not have. The pops that match
 refused pushes are counted and declined, so the balance survives.
+**Corrected by M91/T91.32 (R-shell-raster-6):** ignoring a ninth scope
+is *not* the conservative direction. A scope smaller than the ones
+above it, ignored, lets its content draw outside it: nine nested
+scopes inked 2,116 px where the innermost allowed 1,936. Scopes past the
+eighth are now intersected into one extra slot, so the fill is exactly
+the innermost scope at depth 9 (1,936 px) and 12 (1,444 px)
+(`crates/fulgurite-shell/tests/clip_depth.rs`).
 
 **The limit was off by one first**, and the test found it: slot 0 is the
 band, so the original eight-slot array left room for seven list scopes

@@ -1487,8 +1487,8 @@ impl Surface<'_> {
                     // renderer must not trust) would otherwise let a
                     // later command paint outside this strip's rows.
                     // `ClipStack::pop` keeps the floor itself — slot 0
-                    // is the band, never popped — and also declines the
-                    // pops that match pushes it refused for depth.
+                    // is the band, never popped — and closes a scope
+                    // folded past the eighth before a slotted one.
                     clip.pop();
                 }
                 // **A shader bracket is a clip here** (M83/T83.3,
@@ -2572,20 +2572,14 @@ fn fill_px(dst: &mut [u8], p: [u8; 4]) {
 }
 
 /// Slots in the raster clip stack: the damage band, plus eight scopes
-/// from the list.
+/// from the list. One more slot past them holds every deeper scope,
+/// intersected ([`ClipStack::push`]).
 ///
-/// **Eight list scopes, and what happens at a ninth is stated rather
-/// than undefined.** Slot 0 is the band and is never one of the
-/// eight — an off-by-one the first version of this had, and the test
-/// below found by reporting a 48×48 fill where a 20×20 scope was
-/// supposed to be in force.
-/// A `Repeat` inside a `Popup` inside a `Card` is three; the deepest
-/// tree in this repository reaches four. A ninth `PushClip` is
-/// *ignored* — the scope it would have opened is not entered, so the
-/// content it would have bounded is clipped by the eight above it
-/// instead. That is the conservative direction: too much clipping
-/// draws less, never more, and drawing outside a clip is the bug a
-/// renderer must not have (`tests/paint_containment.rs`).
+/// Slot 0 is the band and is never one of the eight — an off-by-one the
+/// first version of this had, and `tests/clip_depth.rs` found by
+/// reporting a 48×48 fill where a 20×20 scope was supposed to be in
+/// force. A `Repeat` inside a `Popup` inside a `Card` is three; the
+/// deepest tree in this repository reaches four.
 const MAX_CLIPS: usize = 9;
 
 /// The raster path's clip stack.
@@ -2593,61 +2587,81 @@ const MAX_CLIPS: usize = 9;
 /// A fixed array, because this is per-frame and the frame path
 /// allocates nothing — the same shape `InputQueue` and `Overlays` use,
 /// and for the same reason (M26/T26.13).
+///
+/// **A scope past the eighth is intersected, not ignored** (M91/T91.32,
+/// R-shell-raster-6). Until then a ninth `PushClip` was ignored, which
+/// this comment called the conservative direction; it is the opposite,
+/// since content the ninth scope bounded then drew outside it. Now every
+/// scope beyond the eighth is intersected into one extra slot, so nothing
+/// is ever drawn outside a scope in force at any depth. What a fixed
+/// array cannot do is take one deep scope back out of that intersection:
+/// a sibling drawn after an inner deep scope closes, while an outer deep
+/// scope is still open, is clipped by both until every deep scope has
+/// closed. That is the conservative direction for real — it draws less,
+/// never more.
 struct ClipStack {
-    stack: [[f32; 4]; MAX_CLIPS],
-    /// Scopes actually entered. Never below 1: slot 0 is the damage
-    /// band, which is not part of the list's own balance.
+    /// Slots `0..n`, then, while `deep > 0`, the intersection of the
+    /// deep scopes at index `n` (which is then `MAX_CLIPS`).
+    stack: [[f32; 4]; MAX_CLIPS + 1],
+    /// Slotted scopes. Never below 1: slot 0 is the damage band, which is
+    /// not part of the list's own balance.
     n: usize,
-    /// Pushes refused for depth, so `pop` can decline the matching
-    /// number and keep the stack balanced. Without this a ninth push
-    /// followed by its pop would pop a scope it never opened.
-    refused: usize,
+    /// Scopes open past the slots, all folded into `stack[MAX_CLIPS]`, so
+    /// `pop` closes them before it closes a slotted one and the stack
+    /// stays balanced.
+    deep: usize,
 }
 
 impl ClipStack {
     fn new(outer: [f32; 4]) -> ClipStack {
-        let mut stack = [[0.0; 4]; MAX_CLIPS];
+        let mut stack = [[0.0; 4]; MAX_CLIPS + 1];
         stack[0] = outer;
-        ClipStack { stack, n: 1, refused: 0 }
+        ClipStack { stack, n: 1, deep: 0 }
     }
 
     fn push(&mut self, rect: [f32; 4]) {
         if self.n < MAX_CLIPS {
             self.stack[self.n] = rect;
             self.n += 1;
+        } else if self.deep == 0 {
+            self.stack[MAX_CLIPS] = rect;
+            self.deep = 1;
         } else {
-            self.refused += 1;
+            let d = self.stack[MAX_CLIPS];
+            self.stack[MAX_CLIPS] = [d[0].max(rect[0]), d[1].max(rect[1]), d[2].min(rect[2]), d[3].min(rect[3])];
+            self.deep += 1;
         }
     }
 
-    /// Answers whether a scope was actually left, so the caller's floor
-    /// check reads the same as it did with a `Vec`.
+    /// Closes the innermost scope: a deep one first, then a slotted one,
+    /// and never the damage band.
     fn pop(&mut self) {
-        if self.refused > 0 {
-            self.refused -= 1;
+        if self.deep > 0 {
+            self.deep -= 1;
         } else if self.n > 1 {
             self.n -= 1;
         }
     }
 
     fn as_slice(&self) -> &[[f32; 4]] {
-        &self.stack[..self.n]
+        &self.stack[..self.n + usize::from(self.deep > 0)]
     }
 
     /// This stack with `rect` as one more scope, by value — a text run's
     /// own rect (M91, R-close-2). Never refused for depth: the extra slot
     /// is the copy's, so a run nine clips deep is still held to its rect.
     fn with(&self, rect: [f32; 4]) -> RunClip {
-        let mut stack = [[0.0; 4]; MAX_CLIPS + 1];
-        stack[..self.n].copy_from_slice(self.as_slice());
-        stack[self.n] = rect;
-        RunClip { stack, n: self.n + 1 }
+        let mut stack = [[0.0; 4]; MAX_CLIPS + 2];
+        let s = self.as_slice();
+        stack[..s.len()].copy_from_slice(s);
+        stack[s.len()] = rect;
+        RunClip { stack, n: s.len() + 1 }
     }
 }
 
 /// [`ClipStack::with`]'s answer: the stack and one run's rect.
 struct RunClip {
-    stack: [[f32; 4]; MAX_CLIPS + 1],
+    stack: [[f32; 4]; MAX_CLIPS + 2],
     n: usize,
 }
 

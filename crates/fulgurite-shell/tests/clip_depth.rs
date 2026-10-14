@@ -6,10 +6,15 @@
 //! and which no test could see until `alloc_gate.rs` was extended to
 //! cover a raster frame.
 //!
-//! **A ninth `PushClip` is ignored**, so the content it would have
-//! bounded is clipped by the eight above it instead. That is the
-//! conservative direction — too much clipping draws *less*, never more,
-//! and drawing outside a clip is the bug a renderer must not have.
+//! **A ninth `PushClip` is not ignored** (M91/T91.32, R-shell-raster-6).
+//! Until then it was, and this file called that the conservative
+//! direction; it is the opposite, since the content it would have
+//! bounded then drew outside it. Past the eighth list scope the stack
+//! keeps one more slot, the intersection of every scope still open
+//! beyond it, so content is never drawn outside a scope in force. The
+//! price is the conservative direction, for real this time: a sibling
+//! drawn after an inner deep scope closes, while an outer deep scope is
+//! still open, is clipped by both until the outer one closes too.
 
 use fulgurite::display::{Color, DisplayList};
 use fulgurite_shell::software::Canvas;
@@ -22,58 +27,51 @@ fn ink(c: &Canvas) -> usize {
     c.pixels.chunks_exact(4).filter(|p| p[0] != 255 || p[1] != 255 || p[2] != 255).count()
 }
 
-/// Nine nested scopes, each smaller than the last, then a fill. The
-/// pixels must be inside the *innermost* scope the stack kept — never
-/// outside the eighth.
-#[test]
-fn a_ninth_clip_scope_never_widens_what_is_drawn() {
-    let mut deep = DisplayList::new();
-    for k in 0..10u32 {
+/// `depth` nested scopes, each one pixel smaller on every side than the
+/// last, then a fill of the whole canvas. Returns the inked count and
+/// the innermost scope's area.
+fn nested(depth: u32) -> (usize, usize) {
+    let mut list = DisplayList::new();
+    for k in 0..depth {
         let v = k as f32;
-        deep.push_clip([v, v, 60.0 - v, 60.0 - v]);
+        list.push_clip([v, v, 60.0 - v, 60.0 - v]);
     }
-    deep.rect([0.0, 0.0, 64.0, 64.0], Color(0, 0, 0, 255));
-    for _ in 0..10 {
-        deep.pop_clip();
+    list.rect([0.0, 0.0, 64.0, 64.0], Color(0, 0, 0, 255));
+    for _ in 0..depth {
+        list.pop_clip();
     }
-    let mut a = Canvas::new(W, H);
-    a.render(&deep, W, H);
-
-    // The same list with only nine scopes: the tenth is the one the
-    // stack refuses, so the two must agree.
-    let mut eight = DisplayList::new();
-    for k in 0..9u32 {
-        let v = k as f32;
-        eight.push_clip([v, v, 60.0 - v, 60.0 - v]);
-    }
-    eight.rect([0.0, 0.0, 64.0, 64.0], Color(0, 0, 0, 255));
-    for _ in 0..9 {
-        eight.pop_clip();
-    }
-    let mut b = Canvas::new(W, H);
-    b.render(&eight, W, H);
-
-    println!("ten scopes ink {} px, nine ink {} px", ink(&a), ink(&b));
-    assert_eq!(
-        ink(&a),
-        ink(&b),
-        "a ninth list scope changed what was drawn; it must be ignored, \
-         which leaves the eight above it in force"
-    );
-    // And it really did clip: the last kept scope is 52x52 = 2704 px,
-    // well under the canvas.
-    assert!(ink(&a) > 0, "nothing was drawn at all — the fixture clipped everything away");
-    assert!(
-        ink(&a) <= 52 * 52,
-        "{} px inked, more than the last kept scope's 2704 — the stack is \
-         not clipping at depth",
-        ink(&a)
-    );
+    let mut c = Canvas::new(W, H);
+    c.render(&list, W, H);
+    let side = (60 - 2 * (depth - 1)) as usize;
+    (ink(&c), side * side)
 }
 
-/// **Balance survives the refusal.** A ninth push and its matching pop
-/// must leave the eighth scope in force, not pop it — otherwise the
-/// command after the pop paints wider than the list asked.
+/// **Every scope in force bounds what is drawn, at any depth** —
+/// M91/T91.32 (R-shell-raster-6).
+///
+/// Until then this test asserted that ten scopes inked what nine did:
+/// a ninth list scope was *ignored*, which its comment called the
+/// conservative direction. It is the opposite. Ignoring a scope that is
+/// smaller than the ones above it draws **outside** it, and drawing
+/// outside a clip is the bug a renderer must not have. The test pinned
+/// the defect as intended. Now the fill must be exactly the innermost
+/// scope, at the eighth list scope (the last the stack holds in a slot)
+/// and past it.
+#[test]
+fn a_fill_nine_and_twelve_scopes_deep_stays_inside_the_innermost() {
+    for depth in [8, 9, 12] {
+        let (inked, inner) = nested(depth);
+        println!("{depth} nested scopes: {inked} px inked, innermost scope {inner} px (bound: equal)");
+        assert!(inked > 0, "setup: nothing was drawn at depth {depth}");
+        assert_eq!(inked, inner, "{depth} scopes deep the fill inked {inked} px, not the innermost scope's {inner}: a scope in force was dropped");
+    }
+}
+
+/// **Balance survives depth.** A ninth push and its matching pop must
+/// leave the eighth scope in force, not pop it — otherwise the command
+/// after the pop paints wider than the list asked. (Until M91/T91.32 the
+/// ninth push was refused and its pop declined; now it is folded into the
+/// deep slot and its pop closes that slot. The name keeps the history.)
 #[test]
 fn the_pop_that_matches_a_refused_push_pops_nothing() {
     let mut list = DisplayList::new();
@@ -83,7 +81,7 @@ fn the_pop_that_matches_a_refused_push_pops_nothing() {
         list.push_clip([v, v, 60.0 - v, 60.0 - v]);
     }
     list.push_clip([10.0, 10.0, 30.0, 30.0]);
-    // A ninth, refused, and popped again.
+    // A ninth, past the slots, and popped again.
     list.push_clip([0.0, 0.0, 64.0, 64.0]);
     list.pop_clip();
     // This must still be bounded by the 20x20 scope.
