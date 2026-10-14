@@ -133,3 +133,55 @@ fn composing_after_a_text_input_is_reset_does_not_panic() {
 fn composing_after_a_text_area_is_reset_does_not_panic() {
     compose_across_a_reset("area", |a| a.ui.area.set_str(""), |a| a.ui.area.as_str().to_owned());
 }
+
+/// **A keyboard edit under a live composition does not leave its range
+/// past the text** — M91/T91.9, the review's first cross-cutting risk
+/// (R-core-event-4 with R-widgets-text-1).
+///
+/// `backspace`, `delete` and `insert` never touched `preedit`. So with a
+/// composition live, Backspace three times removed the provisional "abc"
+/// and left the range 11..14 behind in an 11-byte text; the next
+/// composition step removed it first and panicked. `ime.rs`'s
+/// `typing_over_a_composition_replaces_it` claimed this case and
+/// committed before it typed, so it never edited under a live one.
+///
+/// A keyboard edit with a live composition now commits it first (D1's
+/// rule: the user saw the text). Setup asserted: the composition landed,
+/// and the three Backspaces landed (the text is back to "hello world").
+fn backspace_under_a_composition(wid: &str, read: fn(&App) -> String, pre: fn(&App) -> Option<core::ops::Range<usize>>) {
+    let mut h = host();
+    focus(&mut h, wid);
+    h.post(Event::Key { key: Key::End, down: true });
+    h.pump();
+    assert!(h.compose(Composition::Preedit("abc")), "setup: the preedit did not reach #{wid}");
+    println!("{wid}: Preedit(\"abc\"): text {:?}, preedit {:?}", read(&h.app), pre(&h.app));
+    assert_eq!(read(&h.app), "hello worldabc", "setup: the preedit is not at the end of #{wid}");
+    for _ in 0..3 {
+        h.post(Event::Key { key: Key::Backspace, down: true });
+        h.post(Event::Key { key: Key::Backspace, down: false });
+    }
+    h.pump();
+    let (text, range) = (read(&h.app), pre(&h.app));
+    println!("{wid}: Backspace x3: text {text:?}, preedit {range:?} (a range must lie inside {} bytes)", text.len());
+    assert_eq!(text, "hello world", "setup: the Backspaces did not land in #{wid}");
+    let panic = panics(|| {
+        h.compose(Composition::Preedit("x"));
+        h.pump();
+    });
+    println!("{wid}: then Preedit(\"x\"): panic {panic:?}, text {:?}", read(&h.app));
+    assert_eq!(panic, None, "composing after Backspace under a live composition panicked in #{wid}");
+    assert_eq!(read(&h.app), "hello worldx", "the next composition did not land in #{wid}");
+    if let Some(r) = pre(&h.app) {
+        assert!(r.end <= read(&h.app).len(), "#{wid}: the composition range {r:?} is past the text");
+    }
+}
+
+#[test]
+fn backspace_under_a_live_composition_in_a_text_input_does_not_panic() {
+    backspace_under_a_composition("input", |a| a.ui.input.as_str().to_owned(), |a| a.ui.input.preedit());
+}
+
+#[test]
+fn backspace_under_a_live_composition_in_a_text_area_does_not_panic() {
+    backspace_under_a_composition("area", |a| a.ui.area.as_str().to_owned(), |a| a.ui.area.preedit());
+}

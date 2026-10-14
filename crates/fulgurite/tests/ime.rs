@@ -103,6 +103,17 @@ fn typing_over_a_composition_replaces_it() {
     assert!(f.insert("!"));
     assert_eq!(f.as_str(), "ab你!");
     assert_eq!(f.preedit(), None);
+
+    // **And under a live one** (M91/T91.9): the case above commits before
+    // it types, so it never edited with a range live. An edit commits the
+    // composition first, so no range is left past the text.
+    let mut g: TextInput = TextInput::new("ab");
+    g.compose(Preedit("ni"));
+    assert_eq!(g.preedit(), Some(2..4), "setup: the composition is live");
+    assert!(g.backspace() && g.backspace());
+    assert_eq!((g.as_str(), g.preedit()), ("ab", None), "Backspace under a live composition left its range");
+    g.compose(Preedit("x"));
+    assert_eq!((g.as_str(), g.preedit()), ("abx", Some(2..3)));
 }
 
 #[test]

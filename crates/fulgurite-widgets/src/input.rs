@@ -282,6 +282,7 @@ impl<S: TextBuffer> TextInput<S> {
     /// which is the behaviour a user expects and the one a field without
     /// it gets subtly wrong.
     pub fn delete_selection(&mut self) -> bool {
+        self.commit_preedit();
         let Some(r) = self.selection() else {
             self.anchor = None;
             return false;
@@ -296,6 +297,20 @@ impl<S: TextBuffer> TextInput<S> {
     /// The provisional range, if a composition is in progress.
     pub fn preedit(&self) -> Option<core::ops::Range<usize>> {
         self.preedit.clone()
+    }
+
+    /// **Commit a composition in progress**: keep its provisional text as
+    /// typed text and drop the range. Returns whether one was live.
+    ///
+    /// Every keyboard edit -- [`Self::insert`], [`Self::backspace`],
+    /// [`Self::delete`], [`Self::delete_selection`] -- calls this first
+    /// (M91/T91.9, `docs/plan-review-fixes-26ff183.md` D1: the user saw the
+    /// text). Without it an edit moved the text under a live range:
+    /// Backspace three times after `Preedit("abc")` left 11..14 in an
+    /// 11-byte text, and the next composition step panicked removing it.
+    /// Focus loss commits the same way (T91.27).
+    pub fn commit_preedit(&mut self) -> bool {
+        self.preedit.take().is_some()
     }
 
     /// Apply one composition step (M14/T14.8).
@@ -388,6 +403,7 @@ impl<S: TextBuffer> TextInput<S> {
         if s.is_empty() {
             return false;
         }
+        self.commit_preedit();
         // Typing over a selection replaces it.
         self.delete_selection();
         // The caret advances only if the storage took the text. A
@@ -404,6 +420,7 @@ impl<S: TextBuffer> TextInput<S> {
     /// Delete the character before the caret. Returns whether anything
     /// was removed.
     pub fn backspace(&mut self) -> bool {
+        self.commit_preedit();
         if self.delete_selection() {
             return true;
         }
@@ -416,6 +433,7 @@ impl<S: TextBuffer> TextInput<S> {
 
     /// Delete the character after the caret.
     pub fn delete(&mut self) -> bool {
+        self.commit_preedit();
         if self.delete_selection() {
             return true;
         }
