@@ -145,6 +145,28 @@ fn logical_conversion_is_applied_to_positions() {
     };
     window_event(&moved, &mut c, &mut ClickCounter::default(), Mods::NONE, |x, y| (x / 2.0, y / 2.0));
     assert_eq!((c.x, c.y), (50.0, 25.0));
+
+    // **And to a trackpad's pixel delta** — M91/T91.15, R-winit-3. winit's
+    // `PixelDelta` is physical, `Event::Scroll::dy` is logical; at scale 2
+    // the delta passed through scrolled twice as far as the fingers moved.
+    // The wheel test above uses the identity, so it could not see this.
+    let px = WindowEvent::MouseWheel {
+        device_id: unsafe_device_id(),
+        delta: MouseScrollDelta::PixelDelta((0.0, 7.0).into()),
+        phase: winit::event::TouchPhase::Moved,
+    };
+    let t = window_event(&px, &mut c, &mut ClickCounter::default(), Mods::NONE, |x, y| (x / 2.0, y / 2.0));
+    let got = t.iter().collect::<Vec<_>>();
+    println!("PixelDelta 7.0 physical at scale 2: {got:?} (want dy 3.5)");
+    assert_eq!(got, vec![Event::Scroll { x: 50.0, y: 25.0, dy: 3.5 }], "a pixel delta was not converted to logical");
+    // A line delta is in lines, not pixels: no scale applies.
+    let lines = WindowEvent::MouseWheel {
+        device_id: unsafe_device_id(),
+        delta: MouseScrollDelta::LineDelta(0.0, 2.0),
+        phase: winit::event::TouchPhase::Moved,
+    };
+    let t = window_event(&lines, &mut c, &mut ClickCounter::default(), Mods::NONE, |x, y| (x / 2.0, y / 2.0));
+    assert_eq!(t.iter().collect::<Vec<_>>(), vec![Event::Scroll { x: 50.0, y: 25.0, dy: 2.0 * LINE_SCROLL }]);
 }
 
 /// winit 0.30 has no public `DeviceId` constructor; every test event

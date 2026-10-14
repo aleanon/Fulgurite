@@ -102,7 +102,9 @@ impl Translated {
 /// `to_logical` converts winit's physical coordinates to the logical
 /// ones everything above the renderer speaks (M10b) — it is
 /// `Host::to_logical`, taken as a closure so this function does not need
-/// the host's type parameter.
+/// the host's type parameter. It converts positions and a trackpad's
+/// `PixelDelta` alike; it must be a scale, with no offset, for the delta
+/// to come out right.
 ///
 /// `held` is the modifier state as of the last `ModifiersChanged`. It is
 /// needed here, not just by the host, because it decides whether a
@@ -152,7 +154,10 @@ pub fn window_event(
         WindowEvent::MouseWheel { delta, .. } => {
             let dy = match delta {
                 MouseScrollDelta::LineDelta(_, y) => y * LINE_SCROLL,
-                MouseScrollDelta::PixelDelta(p) => p.y as f32,
+                // Physical, as every position winit reports is; `dy` is
+                // logical (M91/T91.15, R-winit-3). The conversion is a
+                // scale, so converting the delta as a point is exact.
+                MouseScrollDelta::PixelDelta(p) => to_logical(0.0, p.y as f32).1,
             };
             Translated::one(Event::Scroll { x: cursor.x, y: cursor.y, dy })
         }
