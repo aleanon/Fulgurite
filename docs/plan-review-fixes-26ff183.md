@@ -522,6 +522,20 @@ group 3 close through `widget-drive`'s scale-2 leg and `gpu-parity`.
   - **Any keyboard edit with a live preedit commits it first (D1)**, so
     no edit can leave a range pointing past the text.
 - Gate: each sequence, through a `Host`.
+- **Done 2026-10-14.** R-core-event-4 `df1f331` (`tests/ime_order.rs`),
+  R-core-event-5 `c17f51c` (`tests/disabled.rs`), risk 1 `7cc3e05`
+  (`tests/set_str_resets_ranges.rs`, `ime.rs`). What building found:
+  - **Draining means the pump's head, not a copy of it.** The pump's
+    input loop is `Host::intake` now, and `Host::intake_now` runs it
+    outside a pump with the marks a pump would make. `compose` answers
+    `true` when the drain handled something, so a window redraws.
+  - **Hidden fails as disabled does**: a field styled invisible after
+    focus took "XY" too. `Host::live_focus` is dispatch's own test.
+  - **Risk 1 is real, and needs no reordering to reach**: Backspace x3
+    after `Preedit("abc")` left 11..14 in 11 bytes, and the next step
+    panicked. `commit_preedit()` is public on both widgets, so T91.27's
+    commit-on-blur calls the same thing.
+  - `copy` is `&self` and is not reordered; it only reads.
 
 **Close group 1: Phases A and B.**
 
@@ -1418,8 +1432,8 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-core-pass-4 | S2 | T91.19 | open |  |
 | R-core-style-1 | S2 | T91.30 | open |  |
 | R-core-event-3 | S2 | T91.10 | open |  |
-| R-core-event-4 | S2 | T91.9 | open |  |
-| R-core-event-5 | S2 | T91.9 | open |  |
+| R-core-event-4 | S2 | T91.9 | fixed | `df1f331` |
+| R-core-event-5 | S2 | T91.9 | fixed | `c17f51c` |
 | R-core-event-6 | S2 | T91.14 | open |  |
 | R-core-event-7 | S2 | T91.12 | open |  |
 | R-core-data-1 | S1 (raised, §6) | — | fixed | `33b8051` |
@@ -1533,7 +1547,7 @@ reads only the table above.
 
 | item | task | status |
 |---|---|---|
-| cross-cutting risk 1: IME ordering with a stale preedit | T91.9 | open |
+| cross-cutting risk 1: IME ordering with a stale preedit | T91.9 | real, fixed `7cc3e05` (Backspace under a live preedit panicked) |
 | cross-cutting risk 2: a relayout hiding a stale leaf cache from the oracle | T91.3 | real, `bcc4b03`; the oracle's own relayout masks; not fixed |
 | fulgurite-wgpu internals, unread | T91.34 | open |
 | the critic's other unread surfaces | T91.58 | open |
