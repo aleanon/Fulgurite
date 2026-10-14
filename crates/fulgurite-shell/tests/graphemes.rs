@@ -225,3 +225,93 @@ fn a_single_codepoint_still_deletes_as_one() {
         assert_eq!(h.app.value(), "x");
     }
 }
+
+/// **A click lands on a grapheme boundary** — M91/T91.25,
+/// R-widgets-text-4. Every case above moves the caret by key, which
+/// steps by grapheme; a press placed it at the nearest *cluster*, and a
+/// measurer reports one per character, so a click in the middle of a
+/// flag put the caret between its two halves and the next keystroke
+/// split it (a combining accent moved onto the typed letter). The press
+/// goes on the cluster boundary in the middle of each grapheme, asserted
+/// to be one; a letter typed there must leave the grapheme whole, on
+/// one side of it or the other. Returns (cases, right).
+fn click_mid<A: Edit>() -> (usize, usize) {
+    let mut right = 0;
+    let mut cases = 0;
+    for (name, g) in CLUSTERS {
+        let mut h = focused::<A>();
+        type_str(&mut h, &format!("x{g}y"));
+        let s = h.states[A::EDITABLE];
+        // `Chars` puts character k at k half-ems; the middle one of `g`
+        // is character 1 + mid of the value.
+        let mid = g.chars().count() / 2;
+        let byte = 1 + g.char_indices().nth(mid).map(|(b, _)| b).unwrap();
+        assert!(mid >= 1, "setup: {name} has a middle");
+        let adv = s.font_size * 0.5;
+        h.click(s.pos.x + s.pad.0 + (1 + mid) as f32 * adv, s.pos.y + s.pad.1 + 2.0);
+        h.pump_with(&mut Chars);
+        assert_eq!(h.input.focus, Some(A::EDITABLE as u32), "setup: {}: the press moved focus", A::NAME);
+        h.post(Event::Text { ch: 'z' });
+        h.pump_with(&mut Chars);
+        let v = h.app.value().to_owned();
+        let ok = v == format!("xz{g}y") || v == format!("x{g}zy");
+        println!(
+            "{} press mid-{name} (cluster at byte {byte}, x {:.1}), typed z: {v:?} {}",
+            A::NAME,
+            (1 + mid) as f32 * adv,
+            if ok { "ok" } else { "WRONG: split" }
+        );
+        right += ok as usize;
+        cases += 1;
+    }
+    (cases, right)
+}
+
+#[test]
+fn a_press_lands_on_a_grapheme_boundary_in_every_text_widget() {
+    let mut total = (0, 0);
+    // Not the `Combobox`: typing opens its list, an overlay, and a press
+    // then only dismisses it (`home` above says the same), so the caret
+    // never moves. Its field is a `TextInput`, which is here.
+    for (c, r) in [click_mid::<InputApp>(), click_mid::<AreaApp>(), click_mid::<SearchApp>(), click_mid::<EditorApp>()] {
+        total.0 += c;
+        total.1 += r;
+    }
+    println!("whole graphemes after a press {} / {} (bound {})", total.1, total.0, total.0);
+    assert_eq!(total.1, total.0, "{} of {} presses split a grapheme", total.0 - total.1, total.0);
+}
+
+lone!(SelUi, SelApp, fulgurite_widgets::Selectable<String>);
+
+/// **A drag in a `Selectable` ends on a grapheme boundary** — the same
+/// finding: its press and drag took the nearest cluster too, so a copy
+/// could take half a flag. A press at the text's start and a drag to the
+/// cluster boundary in the middle of each grapheme; the selection must be
+/// `x` or `x` and the whole grapheme.
+#[test]
+fn a_drag_in_a_selectable_ends_on_a_grapheme_boundary() {
+    let mut wrong = Vec::new();
+    for (name, g) in CLUSTERS {
+        let mut app = SelApp::default();
+        app.ui.w = fulgurite_widgets::Selectable::new(format!("x{g}y"));
+        let mut h: Host<SelApp> = Host::new(app, 500, 400);
+        h.pump_with(&mut Chars);
+        let s = h.states[1];
+        let adv = s.font_size * 0.5;
+        let mid = g.chars().count() / 2;
+        let (x0, y) = (s.pos.x + s.pad.0 + 0.5, s.pos.y + s.pad.1 + 2.0);
+        h.post(Event::down(x0, y));
+        h.post(Event::PointerMove { x: x0 + (1 + mid) as f32 * adv, y });
+        h.post(Event::up(x0 + (1 + mid) as f32 * adv, y));
+        h.pump_with(&mut Chars);
+        let sel = h.app.ui.w.selected_str().map(str::to_owned);
+        assert!(sel.is_some(), "setup: the drag over {name} selected nothing");
+        let sel = sel.unwrap();
+        let ok = sel == "x" || sel == format!("x{g}");
+        println!("Selectable drag to mid-{name}: selected {sel:?} {}", if ok { "ok" } else { "WRONG: split" });
+        if !ok {
+            wrong.push(name);
+        }
+    }
+    assert!(wrong.is_empty(), "a drag ended inside {wrong:?}");
+}

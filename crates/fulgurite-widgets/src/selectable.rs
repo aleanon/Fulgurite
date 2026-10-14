@@ -143,7 +143,8 @@ impl<S: TextStorage> Selectable<S> {
     /// then the nearest cluster boundary on that row — a leading edge, a
     /// direction change's trailing edge, or the row's end (so a press past
     /// a line's last character lands after it, at the left of a
-    /// right-to-left one: M81/T81.5).
+    /// right-to-left one: M81/T81.5) — that is a grapheme boundary
+    /// (M91/T91.25).
     fn offset_at(&self, x: f32, y: f32) -> usize {
         let cl = &self.clusters;
         let Some(last) = cl.last() else { return 0 };
@@ -153,12 +154,16 @@ impl<S: TextStorage> Selectable<S> {
         let line = (line.min(max_line as u32)) as u16;
         let len = self.label.shown().0.len();
         let mut best = (f32::INFINITY, len);
+        let text = self.label.shown().0;
         for (k, c) in cl.iter().enumerate() {
             if c.line != line {
                 continue;
             }
+            // Only a grapheme boundary (M91/T91.25, R-widgets-text-4): a
+            // cluster per character put a press inside a flag, and a copy
+            // took half of it. Asked only of a cluster that would win.
             let d = (c.x - x).abs();
-            if d < best.0 {
+            if d < best.0 && crate::edit::is_boundary(text, c.byte as usize) {
                 best = (d, c.byte as usize);
             }
             // The row's end: after its last character, which is where the

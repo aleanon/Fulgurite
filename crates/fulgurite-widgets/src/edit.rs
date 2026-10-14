@@ -59,6 +59,26 @@ pub(crate) fn floor_boundary(s: &str, at: usize) -> usize {
     at
 }
 
+/// Whether `at` is a grapheme boundary in `s` — M91/T91.25,
+/// R-widgets-text-4: where a press may put the caret. A shaper reports a
+/// cluster per character, so the nearest cluster to a click can sit
+/// inside a flag, between a letter and its accent, or inside a ZWJ
+/// family, and the next keystroke split it. The text's two ends are
+/// boundaries; by `char` in the leaf tier, the module's rule.
+pub(crate) fn is_boundary(s: &str, at: usize) -> bool {
+    if at > s.len() || !s.is_char_boundary(at) {
+        return false;
+    }
+    #[cfg(feature = "alloc")]
+    {
+        let mut c = unicode_segmentation::GraphemeCursor::new(at, s.len(), true);
+        if let Ok(b) = c.is_boundary(s, 0) {
+            return b;
+        }
+    }
+    true
+}
+
 /// The boundary after `at` in `s`, if any.
 pub(crate) fn next_boundary(s: &str, at: usize) -> Option<usize> {
     if at >= s.len() {

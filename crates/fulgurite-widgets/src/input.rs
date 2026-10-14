@@ -577,7 +577,9 @@ impl<S: TextBuffer> TextInput<S> {
 
     /// Byte offset nearest an x within the run — a click's landing spot:
     /// **the nearest leading edge** (M81/T81.5), a direction change's
-    /// trailing edge and the text's end included, each a cluster.
+    /// trailing edge and the text's end included, each a cluster — and
+    /// each on a grapheme boundary (M91/T91.25), as the field's caret
+    /// always is.
     ///
     /// **The text's end wins a tie** (M81/T81.6). In a right-to-left
     /// paragraph whose last run is left to right (`שלום world 123`) the
@@ -599,9 +601,15 @@ impl<S: TextBuffer> TextInput<S> {
             Some(c) if c.byte as usize == len => (f32::INFINITY, len),
             _ => ((self.shaped_size.0 - x).abs(), len),
         };
+        // **Only a grapheme boundary is a candidate** (M91/T91.25,
+        // R-widgets-text-4): a cluster per character put a press in the
+        // middle of a flag or between a letter and its accent. Asked only
+        // of a cluster that would win, so a drag over a long value pays
+        // for the few that do.
+        let text = self.text.as_ref();
         for c in cl {
             let d = (c.x - x).abs();
-            if d < best.0 || (d == best.0 && c.byte as usize == len) {
+            if (d < best.0 || (d == best.0 && c.byte as usize == len)) && crate::edit::is_boundary(text, c.byte as usize) {
                 best = (d, c.byte as usize);
             }
         }
