@@ -287,6 +287,19 @@ These go first because later phases verify through them. A fix
   last region. The new assertion fires by name.
 - Fix: the arms above, and the newer-against-older disjoint arm for the
   union loop.
+- **Done 2026-10-14**, `6081f88` and `843bd5c`. What building found:
+  - **"Drops its last region" was not an injection the old test
+    missed.** The frame has one region, so dropping it empties the set,
+    and the old `clip_to(..).unwrap_or_else(panic)` fired, on a message
+    about something else. The injection used replaces the last region
+    with a 1 px rect at the origin: the old test stayed green, and the
+    new assertion names 578 of 578 label pixels.
+  - **The glass arm needs the merged box to cut through the panel, not
+    only its source.** A box that holds the whole panel and stops inside
+    the source redraws the panel from raw backdrop beyond it, which is
+    still correct. The stale pixels come from the panel's own previous
+    output outside the box, so the arm asserts the box ends inside the
+    panel.
 
 **T91.3 — does a relayout hide a stale leaf cache from the oracle?**
 (R-agent-7, and the critic's second cross-cutting risk.)
@@ -1364,7 +1377,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-scripts-gates-2 | S2 | T91.52 | open |  |
 | R-scripts-gates-3 | S2 | T91.59 | open |  |
 | R-scripts-gates-4 | S2 | T91.59 | open |  |
-| R-tests-vacuous-1 | S2 | T91.2 | open |  |
+| R-tests-vacuous-1 | S2 | T91.2 | fixed | `843bd5c`; union deleted: 0 red, now 1600 px; dilate deleted: 0 red, now 753 px |
 | R-core-pass-5 | S3 | T91.57 | open |  |
 | R-core-style-2 | S3 | T91.30 | open |  |
 | R-core-style-3 | S3 | T91.22 | open |  |
@@ -1416,7 +1429,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-scripts-gates-7 | S3 | T91.52 | open |  |
 | R-scripts-gates-8 | S3 | T91.45 | open |  |
 | R-scripts-gates-9 | S3 | T91.53 | open |  |
-| R-tests-vacuous-2 | S3 | T91.2 | open |  |
+| R-tests-vacuous-2 | S3 | T91.2 | fixed | `6081f88`; 578 of 578 label px uncovered, by name |
 | R-docs-1 | S3 | T91.55 | open |  |
 | R-docs-2 | S3 | T91.55 | open |  |
 | R-docs-3 | S3 | T91.55 | open |  |
