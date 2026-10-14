@@ -1570,8 +1570,8 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-shell-text-5 | S3 | T91.29 | open |  |
 | R-shell-text-6 | S3 | T91.29 | open |  |
 | R-shell-session-3 | S3 | T91.43 | open |  |
-| R-widgets-text-5 | S3 | T91.26 | open |  |
-| R-widgets-text-6 | S3 | T91.26 | open |  |
+| R-widgets-text-5 | S3 | T91.26 | fixed | `4779cc4` (+ `310d75a`, comment); injection (insert path not committing) left the old test green, red on the rebuilt one: preedit Some(2..4) after typing |
+| R-widgets-text-6 | S3 | T91.26 | fixed | `aca66b9`; red caret 4 in "****", green 2 |
 | R-widgets-text-7 | S3 | T91.57 | open |  |
 | R-widgets-other-6 | S3 | T91.48 | open |  |
 | R-widgets-other-7 | S3 | T91.48 | open |  |
