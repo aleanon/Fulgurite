@@ -946,7 +946,9 @@ impl<R: Retention> Painter for Recording<'_, R> {
     /// after the first inside a rect that need not change, so a run whose
     /// only change is its `line_height` must still be damage. The run's
     /// ink stays inside `rect` at any pitch (the placer's rule,
-    /// `FontStack::place_run_into`), so damaging the rect is enough.
+    /// `FontStack::place_run_into`) when the rect is as tall as the text,
+    /// and the renderers clip it to `rect` when it is not ([`crate::display::Cmd::Text`],
+    /// M91/R-close-2), so damaging the rect is enough.
     /// `text_weighted` and `text` reach this through their provided
     /// forwards; there is no second text body here.
     fn text_spaced(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, color: Color) {

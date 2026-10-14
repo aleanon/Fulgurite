@@ -726,8 +726,9 @@ ledger row, as it does the review's own.
 - Claim: `text_spaced`'s rustdoc says a run's ink stays inside its rect at any pitch. That holds when the box is as tall as the text. A wrapping `Label` given less height (a `height: Fixed` rule, or limits tighter than its text) draws its later lines below its box, and retention damages only the box. When the text changes, the old lines below the box are never cleared.
 - Failure: at scale 1, a 160x120 window with a `Label` fixed at 20 px whose long body wraps over several lines. Changing the body to "short" leaves 2,119 px stale over [0, 46, 150, 120], the lines below the label's box. This was found by running R-close-1's gate with the scale at 1 and the label's height fixed. In the showcase it is what made R-close-1 visible: the squeezed Label demo's body overflowed its card.
 - Gate gap: none of the damage oracles gives a text widget less height than its text needs.
-- Fix (not decided): either clip a run to its rect when drawing it, which makes the rustdoc's claim true, or damage the run's real ink extent. The first changes what a constrained label shows, so it is a behaviour decision.
-- Status: recorded, not fixed. Shown red only by a modified copy of R-close-1's gate, which is not committed.
+- Fix (decided D11, clip): both renderers draw a text run clipped to its rect, so a label sized shorter than its text shows the lines that fit. The rustdoc's claim is true by construction now, and the runs' cull is on the bare rect.
+- Gates: `text_in_a_box_shorter_than_it_leaves_nothing_stale` (`fulgurite-winit`, R-close-1's gate at scale 1 with the body fixed at 20 px; red 2,119 px over [0, 46, 150, 120], green 0); `a_text_run_is_cut_at_its_own_rect` (`clip_test.rs`, block glyphs); `a_text_run_is_cut_at_its_rect_on_both_backends` (`fulgurite-wgpu`'s `parity.rs`, both backends with the system face).
+- What moved: no golden and no test expectation. Three showcase entries' renders lose ink that was outside a run's rect: Avatar 5 px (a "J"'s left overhang), BarChart 6 px and LineChart 6 px (a "J" descender below the chart's own box).
 
 **R-close-3: a `Button` styled hidden still paints its label**
 - Location: `crates/fulgurite-widgets/src/ops.rs`, `Button::paint`.

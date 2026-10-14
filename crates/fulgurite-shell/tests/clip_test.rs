@@ -559,3 +559,30 @@ fn an_inverted_rect_draws_nothing() {
     assert!(ran >= 9, "setup: only {ran} commands carried a rect");
     assert!(wrong.is_empty(), "an inverted rect drew or panicked: {wrong:?}");
 }
+
+/// **A text run paints inside its own rect** — M91, R-close-2 (D11).
+///
+/// A label given less height than its text drew its later lines below its
+/// box, where `Recording` damages nothing, so changing the text left them
+/// on screen. The block-glyph path shows it without a face: a 16 px run in
+/// an 8 px rect drew its blocks 14 px down. The truetype blit, on both
+/// backends, is `fulgurite-wgpu`'s `a_text_run_is_cut_at_its_rect_on_both_backends`,
+/// and the window's sequence is `fulgurite-winit`'s
+/// `text_in_a_box_shorter_than_it_leaves_nothing_stale`.
+#[test]
+fn a_text_run_is_cut_at_its_own_rect() {
+    let rect = [10.0, 10.0, 60.0, 18.0];
+    let run = fulgurite::Cmd::Text {
+        rect,
+        text: (0, 4),
+        size: 16.0,
+        weight: 400.0,
+        line_height: 0,
+        color: fulgurite::Color(10, 10, 10, 255),
+    };
+    let c = render_cmds(&[run], 64, 64);
+    let (outside, inside) = ink_split(&c, &render_cmds(&[], 64, 64), rect);
+    println!("a 16 px run in an 8 px rect: {inside} px inked inside, {outside} px outside (bound 0)");
+    assert!(inside > 0, "setup: the run drew nothing inside its rect");
+    assert_eq!(outside, 0, "a text run drew {outside} px outside its own rect");
+}

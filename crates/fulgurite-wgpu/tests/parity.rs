@@ -1402,3 +1402,49 @@ fn an_inverted_rect_panics_neither_backend() {
     }
     assert!(wrong.is_empty(), "an inverted rect drew or panicked: {wrong:?}");
 }
+
+/// **A text run is cut at its rect, on both backends** — M91, R-close-2
+/// (D11). A wrapping run given a rect one line tall drew its later lines
+/// below it, where `Recording` damages nothing; both backends now hold the
+/// run's glyphs to its rect. The same list through each, with the same
+/// face, so a backend that forgot the clip is the one that inks below.
+#[test]
+fn a_text_run_is_cut_at_its_rect_on_both_backends() {
+    let Some(mut g) = gpu() else { return };
+    let rect = [20.0, 20.0, 140.0, 40.0];
+    let mut list = DisplayList::new();
+    list.text_weighted(
+        rect,
+        "a run long enough to wrap over several lines in a rect one line tall",
+        16.0,
+        400.0,
+        Color(20, 20, 20, 255),
+    );
+    let outside = |px: &[u8], w: u32| {
+        let (mut out, mut ins) = (0usize, 0usize);
+        for (i, p) in px.chunks_exact(4).enumerate() {
+            if p[0] == PAGE.0 && p[1] == PAGE.1 && p[2] == PAGE.2 {
+                continue;
+            }
+            let (x, y) = ((i as u32 % w) as f32 + 0.5, (i as u32 / w) as f32 + 0.5);
+            if x >= rect[0] && x < rect[2] && y >= rect[1] && y < rect[3] {
+                ins += 1;
+            } else {
+                out += 1;
+            }
+        }
+        (out, ins)
+    };
+    g.clear(PAGE);
+    g.render(&list, W, H);
+    let (g_out, g_in) = outside(&g.read_rgba(), W);
+    let mut c = canvas();
+    c.clear(PAGE);
+    <Canvas as fulgurite::Renderer>::render(&mut c, &list, W, H);
+    let (c_out, c_in) = outside(&c.pixels, W);
+    println!(
+        "a wrapping run in a 20 px rect: GPU {g_in} px inside, {g_out} outside; software {c_in} inside, {c_out} outside (bound 0)"
+    );
+    assert!(g_in > 0 && c_in > 0, "setup: a backend drew nothing inside the rect");
+    assert_eq!((g_out, c_out), (0, 0), "a text run inked outside its rect (GPU, software)");
+}

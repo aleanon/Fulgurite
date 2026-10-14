@@ -164,9 +164,9 @@ impl TextState {
                 #[cfg(fulgurite_shader)]
                 Cmd::ShaderEnd => clip.pop(),
                 Cmd::Text { rect, text, size, weight, line_height, .. } => {
-                    let pad = *size;
-                    let reach = [rect[0] - pad, rect[1] - pad, rect[2] + pad, rect[3] + pad];
-                    if clipped(reach, clip.as_slice()).is_none() {
+                    // Culled on the bare rect, as the raster loop culls it:
+                    // a run is drawn clipped to its rect (M91, R-close-2).
+                    if clipped(*rect, clip.as_slice()).is_none() {
                         continue;
                     }
                     font.place_run_into(
@@ -184,9 +184,10 @@ impl TextState {
                         // GPU decide them.
                         let pen = crate::text::pen_of(rect[0] + p.x, p);
                         let gy = (rect[1] + p.y).round();
-                        // Only a glyph that meets the clip is rasterised
-                        // (R8-F3's out-of-clip half, T50.2).
-                        if clipped([pen.x, gy, pen.x + pen.w as f32, gy + p.h as f32], clip.as_slice()).is_some() {
+                        // Only a glyph that meets the clip, and its run's
+                        // own rect (R-close-2), is rasterised (R8-F3's
+                        // out-of-clip half, T50.2).
+                        if clipped([pen.x, gy, pen.x + pen.w as f32, gy + p.h as f32], clip.with(*rect).as_slice()).is_some() {
                             self.cache.fill(font, pen.id);
                         }
                         self.placed.push(*p);
@@ -1380,10 +1381,11 @@ impl Surface<'_> {
                     // frame before this check and 0.16 ms after
                     // (`docs/results-competitive.md`).
                     //
-                    // Padded by `size`: a glyph may overhang its run's rect
-                    // (an italic tail, a wide bearing), and culling on the
-                    // bare rect would clip those at the boundary. One em is
-                    // more than any face overhangs and costs nothing.
+                    // On the bare rect: the run is drawn clipped to it
+                    // (below, M91/R-close-2), so a run whose rect misses
+                    // the clip draws nothing. It was padded by one em while
+                    // a glyph's overhang (an italic tail, a wide bearing)
+                    // was drawn outside the rect.
                     //
                     // **Per run, so it bounds nothing about a long run**: a
                     // run that meets the damage is shaped and rasterised
@@ -1392,15 +1394,20 @@ impl Surface<'_> {
                     // `TextArea` one per visible line since M45/T45.11,
                     // `RichText` one per word — so that this cull has
                     // something to cull.
-                    let pad = *size;
-                    let reach = [rect[0] - pad, rect[1] - pad, rect[2] + pad, rect[3] + pad];
-                    if clipped(reach, clip.as_slice()).is_none() {
+                    if clipped(*rect, clip.as_slice()).is_none() {
                         continue;
                     }
                     let s = list.str_of(*text);
+                    // **A run paints inside its own rect** (M91, R-close-2,
+                    // D11): the rect is one more clip, for this run only. A
+                    // label given less height than its text drew its later
+                    // lines below its box, where `Recording` damages
+                    // nothing, so changing the text left them on screen.
+                    let run = clip.with(*rect);
+                    let clip = run.as_slice();
                     #[cfg(feature = "truetype")]
                     if let Some(font) = font {
-                        self.draw_run(font, _index as u32, &mut cursor, rect, *color, clip.as_slice());
+                        self.draw_run(font, _index as u32, &mut cursor, rect, *color, clip);
                         continue;
                     }
                     let _ = weight;
@@ -1415,7 +1422,7 @@ impl Surface<'_> {
                         }
                         // One block per glyph, inset so runs stay legible.
                         let g = [x + 0.5, rect[1] + 2.0, x + advance - 0.5, rect[1] + size - 2.0];
-                        if let Some(r) = clipped(g, clip.as_slice()) {
+                        if let Some(r) = clipped(g, clip) {
                             self.fill(r, *color);
                         }
                     }
@@ -2615,6 +2622,28 @@ impl ClipStack {
         }
     }
 
+    fn as_slice(&self) -> &[[f32; 4]] {
+        &self.stack[..self.n]
+    }
+
+    /// This stack with `rect` as one more scope, by value — a text run's
+    /// own rect (M91, R-close-2). Never refused for depth: the extra slot
+    /// is the copy's, so a run nine clips deep is still held to its rect.
+    fn with(&self, rect: [f32; 4]) -> RunClip {
+        let mut stack = [[0.0; 4]; MAX_CLIPS + 1];
+        stack[..self.n].copy_from_slice(self.as_slice());
+        stack[self.n] = rect;
+        RunClip { stack, n: self.n + 1 }
+    }
+}
+
+/// [`ClipStack::with`]'s answer: the stack and one run's rect.
+struct RunClip {
+    stack: [[f32; 4]; MAX_CLIPS + 1],
+    n: usize,
+}
+
+impl RunClip {
     fn as_slice(&self) -> &[[f32; 4]] {
         &self.stack[..self.n]
     }

@@ -1645,14 +1645,21 @@ impl Gpu {
                     // Cull the run before shaping it — the check that
                     // took a 3000-row frame from 7.3 ms to 0.16 ms on
                     // the software path (`docs/results-competitive.md`).
-                    // Padded by one em, because a glyph may overhang its
-                    // run's box.
-                    let pad = *size;
-                    let reach = [rect[0] - pad, rect[1] - pad, rect[2] + pad, rect[3] + pad];
-                    if clipped(reach, clip).is_none() {
+                    // On the bare rect: the run is drawn clipped to it
+                    // (below, M91/R-close-2), so a rect that misses the
+                    // clip draws nothing. It was padded by one em while a
+                    // glyph's overhang was drawn outside the rect.
+                    if clipped(*rect, clip).is_none() {
                         continue;
                     }
                     let s = list.str_of(*text);
+                    // **A run paints inside its own rect** (M91, R-close-2,
+                    // D11), as the software canvas does: a label given less
+                    // height than its text drew its later lines below its
+                    // box, where `Recording` damages nothing, so changing
+                    // the text left them on screen. The rect is a clip
+                    // scope for the run's glyphs and nothing else.
+                    clip.push(*rect);
                     match &font {
                         Some(f) => {
                             if self
@@ -1664,6 +1671,7 @@ impl Gpu {
                         }
                         None => blocks(rect, s, *size, *color, clip, out),
                     }
+                    clip.pop();
                 }
                 Cmd::Image { rect, id, tint, frame } => {
                     let Some(r) = clipped(*rect, clip) else { continue };

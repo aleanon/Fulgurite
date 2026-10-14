@@ -723,8 +723,10 @@ impl FontStack {
     ///   line's bottom land on the box's edges, and the box is
     ///   `n × pitch + d` tall, the ink kept by the max
     ///   `FontStack::extent_by` already takes. At or above the face's
-    ///   spacing `d` is 0 and the box is exactly `n × pitch`. Nothing clips a run and `Recording`
-    ///   damages its rect, so ink outside it would be left stale.
+    ///   spacing `d` is 0 and the box is exactly `n × pitch`. `Recording`
+    ///   damages a run's rect, so ink outside it would be left stale; the
+    ///   renderers also clip a run to its rect since M91/R-close-2, for a
+    ///   rect shorter than the text placed here.
     ///
     /// **Under `Shaping::Complex`** (M81/T81.3) a run that
     /// [`needs_shaping`] is laid out by `fulgurite-text`'s `Shaper`

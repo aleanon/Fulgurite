@@ -167,6 +167,12 @@ pub enum Cmd {
     /// `FontStack::place_run_into`'s rustdoc (`fulgurite-shell`):
     /// CSS's and iced's half-leading, with a pitch below the face's
     /// spacing keeping its ink inside `rect`.
+    ///
+    /// **A renderer draws the run clipped to `rect`** (M91, R-close-2,
+    /// owner decision D11), on both backends: a label given less height
+    /// than its text shows the lines that fit and no more. The ink outside
+    /// the rect was never damaged (`Recording` damages the rect), so it
+    /// was left on screen when the text changed.
     Text { rect: Rect, text: (u32, u32), size: f32, weight: f32, line_height: u8, color: Color },
     /// A filled rect with rounded corners. `radius` of 0 is a plain
     /// rect; a renderer that cannot round may treat it as one.

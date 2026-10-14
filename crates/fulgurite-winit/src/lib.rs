@@ -3036,26 +3036,19 @@ mod tests {
         }
     }
 
-    /// **R-close-1: a window opened at a scale lays out at its surface,
-    /// and a frame it damages equals a full repaint**
-    /// (`docs/results-review-26ff183.md` §8).
+    /// The window's own sequence, minus the window, shared by the R-close-1
+    /// and R-close-2 gates below: a session built from the program (whose
+    /// `Host` starts at the program's *logical* size), `set_scale` as
+    /// `open_window` does, a backend built at the surface's physical size
+    /// as `resumed` does, then each redraw's [`fit_to_surface`], `frame`
+    /// and `present`. A demo switch follows: a long, wrapping body becomes
+    /// a short one, and the damaged frame is compared with a fresh canvas
+    /// the same list is fully rendered into.
     ///
-    /// The window's own sequence, minus the window: a session built from
-    /// the program (whose `Host` starts at the program's *logical* size),
-    /// `set_scale` as `open_window` does, a backend built at the surface's
-    /// physical size as `resumed` does, then each redraw's
-    /// [`fit_to_surface`], `frame` and `present`. A demo switch follows:
-    /// a long, wrapping body becomes a short one, and the damaged frame is
-    /// compared with a fresh canvas the same list is fully rendered into.
-    ///
-    /// Until R-close-1 the session was told the surface's size only when
-    /// the backend's `resize` said it changed, and a backend built at that
-    /// size never says so: the host laid out at half the window at scale
-    /// 2, its list culled to the top-left quarter, and the overflowing
-    /// body's ink below it was never redrawn. Every other scale test builds
-    /// its `Host` at the physical size directly, so none could see it.
-    #[test]
-    fn a_window_opened_at_a_scale_lays_out_at_its_surface() {
+    /// `body_h` fixes the body's height by a sheet rule, shorter than its
+    /// text (R-close-2). Answers the root's laid-out logical size, the
+    /// pixels that differ from the full repaint, and their physical box.
+    fn switch_against_a_full_repaint(k: f32, body_h: Option<f32>) -> (fulgurite::Size, usize, [u32; 4]) {
         use fulgurite::{App as DeriveApp, StaticTree};
         use fulgurite_shell::session::{Crashing, Local, Offscreen};
         use fulgurite_shell::software::Canvas;
@@ -3085,13 +3078,18 @@ mod tests {
             a
         }
 
-        const K: f32 = 2.0;
         let (w, h) = (160u32, 120u32);
-        let (pw, ph) = ((w as f32 * K) as u32, (h as f32 * K) as u32);
+        let (pw, ph) = ((w as f32 * k) as u32, (h as f32 * k) as u32);
         let program = application(boot).size(w, h);
         let page = program.page;
         let mut s: Local<Demo, Crashing> = Local::from_program(program, Crashing);
-        s.set_scale(K);
+        s.set_scale(k);
+        if let Some(bh) = body_h {
+            s.host.set_stylesheet(&[fulgurite::style::Rule::new(
+                fulgurite::style::Selector::Id("body"),
+                fulgurite::style::Patch::new().height(fulgurite::style::Length::Fixed(bh)),
+            )]);
+        }
         let mut backend = OffBackend(Offscreen::new(pw, ph));
         let redraw = |s: &mut Local<Demo, Crashing>, b: &mut OffBackend| {
             fit_to_surface(b, s, pw, ph);
@@ -3105,12 +3103,25 @@ mod tests {
         // surface's logical size.
         let root = s.host.states[0].size;
         println!(
-            "root laid out {}x{} logical; surface {pw}x{ph} at scale {K} is {}x{} logical",
+            "root laid out {}x{} logical; surface {pw}x{ph} at scale {k} is {}x{} logical",
             root.w,
             root.h,
-            pw as f32 / K,
-            ph as f32 / K
+            pw as f32 / k,
+            ph as f32 / k
         );
+        if let Some(bh) = body_h {
+            let body = fulgurite::style::index_of_wid(<Ui as fulgurite::Widget>::SUB_TABLE, "body").expect("#body");
+            let full = fulgurite::TextMeasure::measure_weighted(
+                &mut fulgurite_shell::text::FontMetrics::new(FontStack::system().expect("setup: a system face")),
+                LONG,
+                16.0,
+                400.0,
+                s.host.states[body].size.w,
+            );
+            println!("#body is {} px tall; its text needs {} px", s.host.states[body].size.h, full.h);
+            assert_eq!(s.host.states[body].size.h, bh, "setup: the sheet did not fix #body's height");
+            assert!(full.h > bh * 2.0, "setup: the body's text fits its box, so nothing can overflow");
+        }
 
         // The switch: the body becomes short, its node marked as a
         // handler's write would be.
@@ -3140,14 +3151,45 @@ mod tests {
             }
         }
         println!("damaged frame vs full repaint: {n} px differ (bound 0), physical box {bbox:?}");
+        (root, n, bbox)
+    }
+
+    /// **R-close-1: a window opened at a scale lays out at its surface,
+    /// and a frame it damages equals a full repaint**
+    /// (`docs/results-review-26ff183.md` §8).
+    ///
+    /// Until R-close-1 the session was told the surface's size only when
+    /// the backend's `resize` said it changed, and a backend built at that
+    /// size never says so: the host laid out at half the window at scale
+    /// 2, its list culled to the top-left quarter, and the overflowing
+    /// body's ink below it was never redrawn. Every other scale test builds
+    /// its `Host` at the physical size directly, so none could see it.
+    #[test]
+    fn a_window_opened_at_a_scale_lays_out_at_its_surface() {
+        const K: f32 = 2.0;
+        let (root, n, bbox) = switch_against_a_full_repaint(K, None);
         assert_eq!(n, 0, "the damaged frame differs from a full repaint by {n} px over {bbox:?}");
         assert_eq!(
             (root.w, root.h),
-            (pw as f32 / K, ph as f32 / K),
-            "the session laid out at {}x{}, not at its {pw}x{ph} surface's logical size",
+            (160.0, 120.0),
+            "the session laid out at {}x{}, not at its surface's logical size",
             root.w,
             root.h
         );
+    }
+
+    /// **R-close-2: text in a box shorter than it leaves nothing stale**
+    /// (`docs/results-review-26ff183.md` §8, D11).
+    ///
+    /// R-close-1's gate at scale 1, with the body fixed at 20 px: its
+    /// wrapped lines ran past its box, retention damages only the box, so
+    /// changing the text left the old lines below it on screen. A run is
+    /// clipped to its rect now, which is what `Recording::text_spaced`'s
+    /// damage assumes.
+    #[test]
+    fn text_in_a_box_shorter_than_it_leaves_nothing_stale() {
+        let (_, n, bbox) = switch_against_a_full_repaint(1.0, Some(20.0));
+        assert_eq!(n, 0, "the damaged frame differs from a full repaint by {n} px over {bbox:?}");
     }
 
     /// M91/T91.59: `FULGURITE_SCALE` takes a finite scale above zero and
