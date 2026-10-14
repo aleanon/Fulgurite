@@ -1536,7 +1536,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-tests-vacuous-1 | S2 | T91.2 | fixed | `843bd5c`; union deleted: 0 red, now 1600 px; dilate deleted: 0 red, now 753 px |
 | R-core-pass-5 | S3 | T91.57 | open |  |
 | R-core-style-2 | S3 | T91.30 | open |  |
-| R-core-style-3 | S3 | T91.22 | open |  |
+| R-core-style-3 | S3 | T91.22 | fixed | `bae1182`; spacing -50 cascaded as written, no W1012, child at y -30 → repaired to 0, W1012 [spacing]; firmware_interactive +100 B |
 | R-core-style-4 / R-shell-host-4 | S3 | T91.57 | open |  |
 | R-core-event-8 | S3 | T91.13 | fixed | `763a8de` |
 | R-core-data-6 | S3 | T91.36 | open |  |
