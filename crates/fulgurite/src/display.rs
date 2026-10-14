@@ -1794,8 +1794,10 @@ pub trait Renderer {
 /// type has to know.
 ///
 /// A plain rect's edges land on device pixels ([`Painter::rect`] on
-/// this type, M40/T40.3); every other shape keeps its exact scaled
-/// geometry.
+/// this type, M40/T40.3), and so do a rounded or stroked rect's, a
+/// gradient's and a text run's origin, **by one rounding rule**: each
+/// edge to its nearest device pixel, ties to even (M91/T91.30). Lines,
+/// shadows, images and glass keep their exact scaled geometry.
 ///
 /// Text is scaled too — `size` is in logical pixels and reaches the
 /// rasteriser in physical ones. Whether the *metrics* were measured at
@@ -1809,11 +1811,12 @@ pub struct Scaled<'a> {
 
 impl<'a> Scaled<'a> {
     /// Wrap `inner`, multiplying by `scale`. At a `scale` of 1.0 every
-    /// method forwards its input unchanged **except `rect`**, which
-    /// snaps a fractional edge to a whole pixel at every scale
-    /// (M40/T40.3) — so this is no longer a pure forwarding wrapper at
-    /// 1.0, and costs one multiply per coordinate plus, for a plain
-    /// rect, four roundings.
+    /// method forwards its input unchanged **except the snapped ones**
+    /// (`rect`, `rounded_rect`, `stroked_rect`, `gradient` and a text
+    /// run's origin), which move a fractional edge to a whole pixel at
+    /// every scale (M40/T40.3, M57/A15, M91/T91.30) — so this is not a
+    /// pure forwarding wrapper at 1.0, and costs one multiply per
+    /// coordinate plus, for a snapped shape, one rounding per edge.
     pub fn new(inner: &'a mut dyn Painter, scale: f32) -> Self {
         Scaled { inner, scale: if scale.is_finite() && scale > 0.0 { scale } else { 1.0 } }
     }
@@ -1824,7 +1827,7 @@ impl<'a> Scaled<'a> {
     }
 
     /// [`Scaled::r`], with every edge **on the device pixel grid** —
-    /// M57/A15 (`docs/plan-widget-fixes.md`).
+    /// M57/A15 (`docs/plan-widget-fixes.md`), M40/T40.3 for plain rects.
     ///
     /// Layout centres things, and centring lands on halves: a divider at
     /// y 428.5–429.5 was rasterised as two full rows, because the
@@ -1832,26 +1835,26 @@ impl<'a> Scaled<'a> {
     /// (`docs/widget-audit.md` X10) — so a 1 px hairline drew 2 px wide
     /// and a bordered button's edge smeared. Rounding the edges here,
     /// where logical becomes physical, is the one place every fill and
-    /// border passes, at any scale. An edge pair that would round to
-    /// nothing keeps its physical extent instead, so a hairline narrower
-    /// than a pixel is never erased.
+    /// border passes, at any scale.
+    ///
+    /// **One function for every snapped path** — `rect`, `rounded_rect`,
+    /// `stroked_rect` and `gradient` call it, and a text run's origin
+    /// rounds by the same [`nearest`] (M91/T91.30). Until then a rounded
+    /// rect rounded half-up and, where its edges met, kept its exact
+    /// sub-pixel extent, while a plain rect rounded ties to even and kept
+    /// one whole pixel: one geometry inked different rows on the two
+    /// paths, and a rect and a rounded rect sharing a `.5` edge left a gap
+    /// row between them (R-core-style-1). An empty or non-finite rect is
+    /// returned unsnapped, so snapping never turns nothing into a pixel.
     #[inline]
     fn snapped(&self, r: Rect) -> Rect {
         let p = self.r(r);
-        let (x0, x1) = snap_pair(p[0], p[2]);
-        let (y0, y1) = snap_pair(p[1], p[3]);
+        if !(p[0] < p[2] && p[1] < p[3] && p.iter().all(|v| v.is_finite())) {
+            return p;
+        }
+        let (x0, x1) = snap_axis(p[0], p[2]);
+        let (y0, y1) = snap_axis(p[1], p[3]);
         [x0, y0, x1, y1]
-    }
-}
-
-/// Round an edge pair to whole pixels, unless that would leave nothing.
-#[inline]
-fn snap_pair(a: f32, b: f32) -> (f32, f32) {
-    let (ra, rb) = (crate::num::round(a), crate::num::round(b));
-    if rb > ra || b <= a {
-        (ra, rb)
-    } else {
-        (a, b)
     }
 }
 
@@ -1868,7 +1871,24 @@ fn snap_pair(a: f32, b: f32) -> (f32, f32) {
 /// and nothing else: the rule is one function of one value, so two rects
 /// that share an edge still agree on it.
 ///
-/// For finite `x` only — [`Scaled`]'s `rect` checks first. Valid for
+/// **It is the one rule for every snapped path** — `rect`,
+/// `rounded_rect`, `stroked_rect`, `gradient` and a text run's origin
+/// (M91/T91.30, R-core-style-1/-2). Until then the rounded, stroked and
+/// text paths rounded half-up (`crate::num::round`), so a plain rect and
+/// a rounded rect sharing a `.5` edge left a gap row between them, and a
+/// gradient was not snapped at all. Half-up everywhere was measured
+/// first and refused by its kill rule, K91d: the same 2 000-rect arm
+/// costs 29.55 → 34.18 µs with a tie fix-up on this function, and 29.54
+/// → 29.75 µs with a 2⁻¹⁰ bias, both outside the 29.46 µs figure plus
+/// the arm's spread (`docs/results-gpu.md` §2a). **The price, at every
+/// scale including 1.0**: a 1 px hairline whose edges sit on halves inks
+/// one row or two depending on the parity of the pixel below it (10.5
+/// takes rows 10 and 11; 11.5 takes row 12), for a rounded rect as for
+/// a plain one — which undoes M57/A15's "one row at 428.5" for even
+/// floors.
+///
+/// For finite `x` only — `Scaled::snapped` checks first (a text
+/// origin may pass a non-finite value, which comes back non-finite). Valid for
 /// |x| < 2²²; anything larger has no fraction to round and is returned
 /// as it is. Rust never reassociates float arithmetic, so the
 /// two operations cannot be folded away.
@@ -1913,23 +1933,21 @@ impl Painter for Scaled<'_> {
     /// too, through `Scaled::snapped` (M57/A15): a bordered button's
     /// edge and a focus ring smeared across two rows at a fractional
     /// layout edge, and the SDF the backends share agrees on a snapped
-    /// rect as well as on an exact one. A text run's origin goes to the
-    /// grid and its size is kept. Lines, gradients, images and glass keep
-    /// their exact geometry. An empty or
+    /// rect as well as on an exact one. A gradient is snapped the same
+    /// way, since it is a background drawn beside a snapped border
+    /// (M91/T91.30). A text run's origin goes to the grid and its size
+    /// is kept. **All of them round by [`nearest`]**, so a rect and a
+    /// rounded rect sharing a `.5` edge still share it
+    /// (`crates/fulgurite-shell/tests/pixel_snap.rs`). Lines, shadows,
+    /// images and glass keep their exact geometry. An empty or
     /// non-finite rect is forwarded unsnapped, so snapping can never
     /// turn nothing into a pixel. Applies at 1.0 too, where a fractional
     /// *layout* edge over-inked by the same mechanism
     /// (`crates/fulgurite-shell/tests/fractional_ink.rs`;
     /// the kill rule and its cost are `docs/results-gpu.md` §2a).
     fn rect(&mut self, rect: Rect, color: Color) {
-        let r = self.r(rect);
-        if !(r[0] < r[2] && r[1] < r[3] && r.iter().all(|v| v.is_finite())) {
-            self.inner.rect(r, color);
-            return;
-        }
-        let (x0, x1) = snap_axis(r[0], r[2]);
-        let (y0, y1) = snap_axis(r[1], r[3]);
-        self.inner.rect([x0, y0, x1, y1], color);
+        let r = self.snapped(rect);
+        self.inner.rect(r, color);
     }
     /// The one text body: `text` and `text_weighted` arrive here through
     /// their provided forwards (M80/T80.1), so every run is rounded by it.
@@ -1938,7 +1956,7 @@ impl Painter for Scaled<'_> {
         // The run's *origin* on the grid, its size kept: a glyph run
         // starting on a half pixel is rasterised soft (M57/A15).
         let r = self.r(rect);
-        let (dx, dy) = (crate::num::round(r[0]) - r[0], crate::num::round(r[1]) - r[1]);
+        let (dx, dy) = (nearest(r[0]) - r[0], nearest(r[1]) - r[1]);
         let r = [r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy];
         let size = size * self.scale;
         self.inner.text_spaced(r, s, size, weight, line_height, color);
@@ -1965,7 +1983,10 @@ impl Painter for Scaled<'_> {
         self.inner.line(p(a), p(b), width * k, color);
     }
     fn gradient(&mut self, rect: Rect, stops: Stops, shape: GradShape, corner: f32) {
-        let r = self.r(rect);
+        // Snapped like the border and background beside it (M91/T91.30,
+        // R-core-style-2): a square gradient filled `floor..ceil` at full
+        // alpha, one row outside its snapped border at a `.5` edge.
+        let r = self.snapped(rect);
         // The shape is not scaled: it is relative to the rect (an angle,
         // or fractions of it). Only the corner is a length (M82/T82.2).
         self.inner.gradient(r, stops, shape, corner * self.scale);

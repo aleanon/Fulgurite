@@ -36,7 +36,14 @@ const X1: f32 = 103.0;
 const YS: [f32; 6] = [10.0, 13.0, 17.0, 22.0, 28.0, 35.0];
 
 /// One device pixel per edge, the rule under test: nearest, ties to
-/// even (`Scaled::rect`'s rounding), and at least one pixel.
+/// even, and at least one pixel. Since M91/T91.30 this is the rule for
+/// **every** snapped path in `Scaled` (`rect`, `rounded_rect`,
+/// `stroked_rect`, `gradient`, a text origin), not `rect`'s alone. D2
+/// asked for half-up everywhere, and this oracle was to move to it; the
+/// kill rule K91d refused half-up on cost (29.55 → 34.18 µs on the
+/// 2 000-rect arm, `docs/results-gpu.md` §2a), so the rule, and this
+/// restatement of it, stay ties to even. `pixel_snap.rs` holds the other
+/// paths to it.
 fn snapped(a: f32, b: f32, s: f32) -> (i64, i64) {
     let (p, q) = ((a * s).round_ties_even() as i64, (b * s).round_ties_even() as i64);
     (p, q.max(p + 1))

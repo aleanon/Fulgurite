@@ -442,6 +442,13 @@ readable beside what it turned into.
   tie rule only changes which of two equally near pixels a `.5` edge
   takes. It is still one function of one value, so shared edges stay
   shared. The gate states the same rule (`round_ties_even`).
+  **Amended by M91/T91.30 (2026-10-15):** "only the pixel choice
+  changes" held for plain rects alone. M57/A15 then snapped rounded and
+  stroked rects and text origins half-up, so at a `.5` edge a rect and a
+  rounded rect disagreed by a row (R-core-style-1), and gradients were
+  not snapped (R-core-style-2). Every snapped path now goes through one
+  function, ties to even. Half-up for all of them was measured first and
+  refused by K91d (`docs/results-gpu.md` §2a, "One rule").
 - **The kill rule's showcase arm cannot see a per-rect cost.** Showcase
   paints 0 of 15 (`Button`) and 1 of 32 (`DataGrid`) commands as plain
   rects, so its paint time is blind to what the snap costs. The rule was

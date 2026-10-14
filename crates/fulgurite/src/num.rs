@@ -79,11 +79,17 @@ pub fn fract_euclid(x: f32) -> f32 {
 
 /// `x` rounded to the nearest integer, halves up (toward +∞) — M57/A15.
 ///
-/// For snapping geometry to the pixel grid, where "halves up" is what
-/// keeps a 1 px edge pair at 428.5–429.5 exactly one pixel (429–430)
-/// rather than splitting its halves in opposite directions. Built on
-/// [`floor`] for the reason every function here is: `f32::round` is not
-/// in `core`. Non-finite input is returned unchanged.
+/// Built on [`floor`] for the reason every function here is:
+/// `f32::round` is not in `core`. Non-finite input is returned
+/// unchanged.
+///
+/// **Not the pixel-grid rule.** M57/A15 wrote it to snap rounded and
+/// stroked rects in `Scaled`, where `rect` already rounded ties to even,
+/// and two rules at one grid left a gap row between a rect and a rounded
+/// rect sharing a `.5` edge (R-core-style-1). Every snapped path in
+/// `Scaled` now rounds ties to even (M91/T91.30; half-up everywhere was
+/// refused by its cost, `docs/results-gpu.md` §2a). What stays here is
+/// widgets rounding *logical* values: a count, a step, a grid line.
 pub fn round(x: f32) -> f32 {
     if !x.is_finite() {
         return x;

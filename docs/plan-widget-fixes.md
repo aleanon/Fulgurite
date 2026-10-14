@@ -441,6 +441,14 @@ depends on are in; the dependencies are named in each B entry.
     scale 2.
   - Injection: remove the snap.
   - Record the golden-image churn in the commit.
+- **Amended by M91/T91.30 (2026-10-15).** A15 snapped rounded and
+  stroked rects half-up while `Scaled::rect` (M40/T40.3) rounded ties to
+  even, and a rect and a rounded rect sharing a `.5` edge left a gap row
+  (R-core-style-1). Every snapped path now rounds ties to even, because
+  half-up everywhere crossed its kill rule (K91d, `docs/results-gpu.md`
+  §2a). So the gate's "exactly one row at scale 1" holds at odd floors
+  only: a divider at 10.5 inks rows 10 and 11, at 11.5 row 12, both
+  whole (`crates/fulgurite-shell/tests/pixel_snap.rs`).
 
 ### A16. No disabled state (X12)
 

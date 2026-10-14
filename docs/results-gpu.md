@@ -296,6 +296,51 @@ isolated arm does: **+3.8 ns a rect** at 1.0 (21.84 → 29.46 µs for
 and cost 20.2 → 52.2 µs on the same arm (2.6×), branch-free or not, so
 it was replaced before it shipped.
 
+#### One rule for every snapped path — M91/T91.30, 2026-10-15
+
+**The finding** (R-core-style-1/-2, `docs/results-review-26ff183.md`):
+`rect` rounded ties to even, while `rounded_rect`, `stroked_rect` and a
+text run's origin (snapped by M57/A15) rounded half-up, and a gradient
+was not snapped. At scale 1.0 a 1 px rect at y 10.5 inked rows 10–11 and
+a rounded rect of the same geometry row 11; a rect and a rounded rect
+sharing edge 10.5 left gap row 10; a square gradient over 10.5–20.5
+inked 11 rows against its rect's 10.
+
+**The kill rule, K91d** (written before the build,
+`docs/plan-review-fixes-26ff183.md`): half-up `rect` on the isolated
+2 000-rect `Scaled(1.0)` arm above may cost no more than 29.46 µs plus
+that arm's spread, eight runs a side. Release, `snap_cost::measure_the_snap`,
+arms alternated twice under `scripts/bench_lock.sh`, load 0.98–1.13 (quiet):
+
+| arm | median (µs) | spread (µs) |
+|---|---:|---:|
+| ties to even (as shipped), two sessions | 29.557, 29.545 | 29.542–29.564 |
+| half-up: `nearest` plus a tie fix-up (`r - x == -0.5`) | 34.189, 34.179 | 34.134–34.204 |
+| ties to even, a second pair of sessions | 29.538, 29.538 | 29.527–29.556 |
+| half-up within 2⁻¹⁰: `nearest(x + 2⁻¹⁰)` | 29.755, 29.749 | 29.729–29.780 |
+
+**K91d fires on both candidates**: +4.6 µs (+15.7%) for the exact one,
++0.21 µs (+0.7%) for the biased one, each wholly outside the
+ties-to-even spread. So, as the plan's fallback writes, **the one rule is
+ties to even**: `rect`, `rounded_rect`, `stroked_rect` and `gradient`
+go through one function (`Scaled::snapped`), and a text origin rounds by
+the same `nearest`. The collapse rule is one too: an edge pair that
+rounds together keeps one whole pixel on every path (a rounded rect used
+to keep its exact sub-pixel extent there).
+
+After, same arm, alternated twice: ties to even before **29.552 /
+29.544**, one function after **29.521 / 29.535** (spreads 29.539–29.555
+and 29.429–29.596): unchanged. Firmware `+0` B on all four profiles
+(`just firmware-delta`).
+
+**The price** is the one ties to even always had, now on every path: a
+hairline whose edges sit on halves inks one row or two by the parity of
+the pixel below it, at every scale including 1.0. M57/A15's centred
+divider at 10.5 inks rows 10 and 11 again (it inked one row half-up);
+at 11.5 it inks row 12. Every row it inks is whole, so it never smears.
+No golden moved; the one expectation that moved is `pixel_snap.rs`'s
+divider arm (1 row → 2 at 10.5, scale 1).
+
 ## 3. Damage on the GPU path
 
 T15.12's second gate: *"`damage_oracle`'s partial-redraw property holds
