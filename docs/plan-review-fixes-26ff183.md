@@ -934,6 +934,12 @@ R-widgets-text-6).
     `gpu_parity.sh` runs one fixed binary, and its window-wide 1% bound
     cannot see one column.
 
+- **Built 2026-10-15** (`30ae996`, `2ebce72`). The parity arm's regions
+  are the circle's centre column (its rim ramps differently by design)
+  and each narrow box, with 0 px over 8 levels as the bound. Building it
+  found R-close-6 (T91.84): an odd-width box whose border is clamped to
+  fill it keeps its middle column at half coverage, on both backends.
+
 **T91.32 — a ninth nested clip is dropped** (R-shell-raster-6).
 - Show: 9 nested clips; content paints outside the ninth.
 - Fix: intersect into the top slot.
@@ -1427,6 +1433,17 @@ path per keystroke.** Found by Phase E's bench. Group 3. Category: perf.
 - Gate: the bench arm's figure in `docs/results-text.md`, and the
   allocation gate unchanged.
 
+**T91.84 — R-close-6: a border clamped to fill an odd-width box leaves
+its middle column at half coverage.** Found by T91.31. Severity S4.
+- Show: `border_pixels.rs`'s
+  `a_border_wider_than_half_its_box_blends_each_column_once` prints a
+  3 px box with a 1.5 px border at half alpha as `[127, 192, 127]`
+  against the filled box's `[127, 127, 127]`. Both backends agree.
+- Fix: when the clamped border fills the box, draw the filled box (or
+  give a zero-area inner rect zero coverage in `sd_round_box`'s caller
+  on both backends).
+- Gate: that arm, holding odd widths to the filled box too.
+
 ## 3. Order and closes
 
 ```
@@ -1597,7 +1614,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-shell-host-1 | S2 | T91.37 | open |  |
 | R-shell-host-2 / R-winit-2 | S2 | T91.37 | open |  |
 | R-winit-1 / R-shell-session-4 | S2 | T91.37 | open |  |
-| R-shell-raster-1 | S2 | T91.31 | open |  |
+| R-shell-raster-1 | S2 | T91.31 | fixed | `30ae996`; 21 px circle at half alpha, centre column 63 against 127 → 127; GPU centre column 15 px over 8 → 0 |
 | R-shell-raster-2 | S2 | T91.33 | open |  |
 | R-shell-raster-3 | S2 | T91.5 | fixed | `e66a995` |
 | R-shell-text-2 | S2 | T91.28 | fixed | `06152e6`; red caret 27.73 px left of `dog` under Complex, green 2.00 (a bearing); K81a on Latin 1.04x, holds |
@@ -1639,7 +1656,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-lss-7 | S3 | T91.44 | open |  |
 | R-shell-host-3 | S3 | T91.14 | fixed | `0377df2`; adds `LongPress::touch()` |
 | R-shell-raster-4 | S3 | T91.6 | fixed | `aef9fe2` |
-| R-shell-raster-5 | S3 | T91.31 | open |  |
+| R-shell-raster-5 | S3 | T91.31 | fixed | `2ebce72`; 2 px box with a 1 px border [63, 63] against the filled box's [127, 127] → equal; GPU regions 108 and 76 px over 8 → 0 |
 | R-shell-raster-6 | S3 | T91.32 | open |  |
 | R-shell-text-4 | S3 | T91.28 | fixed | `9ecf611`; red 10 of 21 carets outside the box or off the pen, green 0 |
 | R-shell-text-5 | S3 | T91.29 | fixed | `1f10e47`; red 503 GPU pixels after `set_font` (RTX 4070) and an outline 3 px low after `set_stack`, green 0 and equal |
@@ -1694,6 +1711,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-close-3 | S2 | T91.17 | fixed | `72d3eeb`; found building R-macros-2's gate; hidden button drew "GO" (256 px²) → nothing |
 | R-close-4 | S2 | T91.82 | open | found by Phase E (T91.28) |
 | R-close-5 | S2 | T91.83 | open | found by Phase E's bench; perf |
+| R-close-6 | S4 | T91.84 | open | found by T91.31; both backends agree |
 
 Not findings, tracked here so nothing drops. `check_review_ledger.py`
 reads only the table above.

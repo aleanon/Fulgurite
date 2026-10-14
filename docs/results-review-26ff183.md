@@ -750,3 +750,10 @@ ledger row, as it does the review's own.
 - Claim: a document whose characters need a fallback face (Hebrew, which the system face lacks) goes through `Faces::Many` under `Shaping::Basic`. A keystroke there costs about 350 ms at 100 KB, against about 6 ms for a Latin document of the same size (`docs/results-text.md` M91/T91.28). That is two orders of magnitude, on the default shaping mode.
 - Found: by Phase E (T91.28)'s `--doc mixed` bench arm.
 - Status: open, T91.83. Category: perf.
+
+**R-close-6: a border clamped to fill an odd-width box leaves its middle column at half coverage**
+- Location: `crates/fulgurite-shell/src/software.rs`, `stroke_rounded_within`, and the GPU's stroke in `crates/fulgurite-wgpu/src/shader.wgsl`; both subtract the inner rect's SDF coverage.
+- Claim: a border at least half the box's width is clamped so it fills the box ("a border thicker than half the box is a filled box"). The clamped inner rect then has zero width. At an odd width its centre line passes through the middle column's pixel centres, where the SDF reads coverage 0.5, so that column is drawn at half the border's coverage.
+- Failure: a 3 px box with a 1.5 px (or wider) border at half alpha on white inks `[127, 192, 127]` against the filled box's `[127, 127, 127]`. The GPU agrees (`parity.rs`, `translucent_shapes_blend_once_on_both_backends`: 0 px over 8 levels in that box).
+- Found: by T91.31, building R-shell-raster-5's arm, whose first oracle (stroke equals filled box) failed at the odd width after the double blend was fixed.
+- Status: open, T91.84. S4: only a box narrower than twice its border shows it.
