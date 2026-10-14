@@ -432,6 +432,12 @@ group 3 close through `widget-drive`'s scale-2 leg and `gpu-parity`.
 - Fix: `too_large(w, h, 1)` before the canvas allocation, as
   `decode_png` does.
 - Gate: the counting-allocator test, run with `--features image`.
+- **Done 2026-10-14, `e66a995`**, in `tests/image_decode.rs` (the
+  decoders' gate, which had never reached `TooLarge`). Largest request
+  17,179,344,900 B before, 8,192 B after, against 268,435,456. What
+  building found: **the review's 35 bytes need a frame.** A header-only
+  GIF is refused by `read_info` before the canvas, so the test encodes a
+  1 x 1 frame on the huge screen (49 bytes) and asserts the answer.
 
 **T91.6 — an inverted shadow rect panics in `f32::clamp`** (R-shell-raster-4).
 - Show: through `wire::decode` or raw `cmds`, on both backends. The GPU
@@ -1404,7 +1410,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-winit-1 / R-shell-session-4 | S2 | T91.37 | open |  |
 | R-shell-raster-1 | S2 | T91.31 | open |  |
 | R-shell-raster-2 | S2 | T91.33 | open |  |
-| R-shell-raster-3 | S2 | T91.5 | open |  |
+| R-shell-raster-3 | S2 | T91.5 | fixed | `e66a995` |
 | R-shell-text-2 | S2 | T91.28 | open |  |
 | R-shell-text-3 | S3 (lowered, §6) | T91.29 | open |  |
 | R-shell-session-1 | S2 | T91.38 | open |  |
