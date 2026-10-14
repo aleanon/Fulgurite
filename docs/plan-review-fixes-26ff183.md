@@ -809,6 +809,20 @@ R-widgets-text-6).
     `ime_area.rs` does.
   - `basic_placements.rs`, including its Complex-corpus constant, stays
     byte-identical.
+- **What building it found** (2026-10-15):
+  - The widget cannot see the paint decision, so it asks the measurer:
+    `TextMeasure::lines_differ`, provided `false`. That is a measurer
+    method, not a paint channel, so D5's "no change to `Cmd`, `Painter`
+    or the wire" holds.
+  - Shaping every painted line again cost +46% / +69% on a mixed
+    document. Only lines the measurer lays out by another rule are
+    shaped again, which is +7% / +12%.
+  - K81a is defined on Latin, and holds at 1.01x / 1.04x. A mixed
+    document was already 1.76x at 1 KB before this task, and is 1.89x
+    after (`docs/results-text.md` M91/T91.28).
+  - Found and not fixed: a `TextArea` with a `Fixed` width narrower than
+    its offer shapes at the offer. And `Basic`'s multi-face path costs
+    350 ms a keystroke on the 100 KB mixed document.
 
 **T91.29 — faces** (R-shell-text-3, R-shell-text-5, R-shell-text-6).
 - Show:
@@ -1525,7 +1539,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-shell-raster-1 | S2 | T91.31 | open |  |
 | R-shell-raster-2 | S2 | T91.33 | open |  |
 | R-shell-raster-3 | S2 | T91.5 | fixed | `e66a995` |
-| R-shell-text-2 | S2 | T91.28 | open |  |
+| R-shell-text-2 | S2 | T91.28 | fixed | `06152e6`; red caret 27.73 px left of `dog` under Complex, green 2.00 (a bearing); K81a on Latin 1.04x, holds |
 | R-shell-text-3 | S3 (lowered, §6) | T91.29 | open |  |
 | R-shell-session-1 | S2 | T91.38 | open |  |
 | R-shell-session-2 | S2 | T91.39 | open |  |
@@ -1566,7 +1580,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-shell-raster-4 | S3 | T91.6 | fixed | `aef9fe2` |
 | R-shell-raster-5 | S3 | T91.31 | open |  |
 | R-shell-raster-6 | S3 | T91.32 | open |  |
-| R-shell-text-4 | S3 | T91.28 | open |  |
+| R-shell-text-4 | S3 | T91.28 | fixed | `9ecf611`; red 10 of 21 carets outside the box or off the pen, green 0 |
 | R-shell-text-5 | S3 | T91.29 | open |  |
 | R-shell-text-6 | S3 | T91.29 | open |  |
 | R-shell-session-3 | S3 | T91.43 | open |  |
