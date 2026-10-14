@@ -1531,7 +1531,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-shell-session-2 | S2 | T91.39 | open |  |
 | R-widgets-text-1 | S2 | T91.27 | split | panic half fixed `39f66fd`; focus-loss half open in T91.27 |
 | R-widgets-text-2 | S1 (raised, §6) | — | fixed | `17ff1aa` |
-| R-widgets-text-3 | S2 | T91.24 | open |  |
+| R-widgets-text-3 | S2 | T91.24 | fixed | `7e2a8dd`; red "0.001" kept after an empty preedit, green "0.00" |
 | R-widgets-text-4 | S2 | T91.25 | open |  |
 | R-widgets-other-1 | S2 | T91.46 | open |  |
 | R-widgets-other-2 | S2 | T91.46 | open |  |
