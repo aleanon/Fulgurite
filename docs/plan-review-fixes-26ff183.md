@@ -379,6 +379,17 @@ group 3 close through `widget-drive`'s scale-2 leg and `gpu-parity`.
   - A backend line checked per `gpu-parity` leg.
   - `tried >= 4` for the drop legs.
 - Each injection goes red.
+- **Done 2026-10-14**, `0630bd3` and `56da895`. What building found:
+  - **Only the scale-2 leg can declare a scale.** The launcher does not
+    pin the display's scale for the other legs, so asserting 1 there
+    would fail on a HiDPI monitor for a reason that is not the leg's.
+    The refusal applies where `FULGURITE_DRIVE_SCALE` is set.
+  - **The checks have their own selftests in `just static`**
+    (`run.py --selftest-scale`, `gpu_parity.sh --selftest`) and three
+    plants, so the gates can be shown red without opening a window.
+  - The backend lines were checked against real windows (one GPU, one
+    software, one software with the variable misspelt, which logged the
+    GPU and was refused). The full `gpu_parity.sh` was not run.
 
 ### Phase B — crashes and hostile input
 
@@ -1402,8 +1413,8 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-winit-3 | S2 | T91.15 | open |  |
 | R-winit-4 | S2 | T91.15 | open |  |
 | R-scripts-gates-2 | S2 | T91.52 | open |  |
-| R-scripts-gates-3 | S2 | T91.59 | open |  |
-| R-scripts-gates-4 | S2 | T91.59 | open |  |
+| R-scripts-gates-3 | S2 | T91.59 | fixed | `56da895`; scale-1 window green as the scale-2 leg, now refused by name |
+| R-scripts-gates-4 | S2 | T91.59 | fixed | `0630bd3`; a software leg on the GPU and 0 drops were unread, now refused |
 | R-tests-vacuous-1 | S2 | T91.2 | fixed | `843bd5c`; union deleted: 0 red, now 1600 px; dilate deleted: 0 red, now 753 px |
 | R-core-pass-5 | S3 | T91.57 | open |  |
 | R-core-style-2 | S3 | T91.30 | open |  |
