@@ -176,6 +176,35 @@ pub use windows::WindowSlot;
 pub use surface::{canvas, sync_size, Surface};
 pub use translate::{Cursor, Translated};
 
+/// **A forced display scale** — `FULGURITE_SCALE=k`, for the live drives
+/// (M91/T91.59, `docs/plan-review-fixes-26ff183.md`).
+///
+/// The scale-2 leg of `widget_drive.sh` (M57/D6) asked winit for scale 2
+/// with `WINIT_X11_SCALE_FACTOR=2`, and **under Xephyr winit ignores it**:
+/// the window came up at 1.0, so every CI run's "scale 2" pass ran at
+/// scale 1 and compared nothing it claimed to. Wayland ignores that
+/// variable too. This one is the window's own, so it holds on any server:
+/// the session lays out at `k`, the window is opened at the program's
+/// logical size times `k` in physical pixels, and a `ScaleFactorChanged`
+/// keeps `k`. `None` when unset, unparsable, or not a finite value above
+/// zero, and then the monitor's scale applies as before.
+fn forced_scale() -> Option<f32> {
+    static FORCED: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
+    *FORCED.get_or_init(|| parse_scale(std::env::var("FULGURITE_SCALE").ok().as_deref()))
+}
+
+/// [`forced_scale`]'s parse, apart so a test can ask it.
+fn parse_scale(v: Option<&str>) -> Option<f32> {
+    let k: f32 = v?.trim().parse().ok()?;
+    (k.is_finite() && k > 0.0).then_some(k)
+}
+
+/// The scale a window lays out at: [`forced_scale`] if set, else the
+/// monitor's.
+fn scale_of(window: &Window) -> f32 {
+    forced_scale().unwrap_or(window.scale_factor() as f32)
+}
+
 /// The backend half of `resumed`: make a backend and hand it the images —
 /// extracted verbatim by M47/T47.0 so a unit test can drive it with a
 /// fake backend (R15-F6) — and the program's shaders (M83/T83.4).
@@ -1411,7 +1440,7 @@ impl Win {
             .map(|s| {
                 let geometry = s.window.as_ref().map(|w| {
                     let size = w.inner_size();
-                    (w.scale_factor() as f32, size.width.max(1), size.height.max(1))
+                    (scale_of(w), size.width.max(1), size.height.max(1))
                 });
                 (s.waker.clone(), geometry)
             })
@@ -2344,9 +2373,16 @@ impl Win {
     /// a window program's `WindowSpec` for the others (M89/T89.3).
     fn open_window(&mut self, event_loop: &ActiveEventLoop, i: usize) {
         let (width, height, _, backend) = self.slots[i].spec;
-        let mut attrs = Window::default_attributes()
-            .with_title(self.title_now(i))
-            .with_inner_size(winit::dpi::LogicalSize::new(width as f64, height as f64));
+        let mut attrs = Window::default_attributes().with_title(self.title_now(i));
+        // Under a forced scale the size is asked for in physical pixels,
+        // so the logical size the program asked for is what it gets.
+        attrs = match forced_scale() {
+            Some(k) => attrs.with_inner_size(winit::dpi::PhysicalSize::new(
+                (width as f64 * k as f64).round(),
+                (height as f64 * k as f64).round(),
+            )),
+            None => attrs.with_inner_size(winit::dpi::LogicalSize::new(width as f64, height as f64)),
+        };
         // **Where a window opens, and whether it takes focus** — for the
         // live drives, which open a window per pass on a desktop someone
         // may be reading. `FULGURITE_WINDOW_POS=x,y` asks for that position in
@@ -2378,7 +2414,7 @@ impl Win {
 
         // Before the first frame: layout is logical, the surface is
         // physical, and this is the only thing that relates them (M10b).
-        slot.session.set_scale(window.scale_factor() as f32);
+        slot.session.set_scale(scale_of(&window));
 
         let prefer = Prefer::from_env(backend);
         // **The target, built once from the window** (M83/T83.1): its raw
@@ -2449,9 +2485,10 @@ impl Win {
             WindowEvent::CloseRequested => self.close_window(i),
 
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                // A window can be dragged between monitors.
+                // A window can be dragged between monitors. A forced scale
+                // (`FULGURITE_SCALE`) holds whatever the monitor says.
                 let slot = &mut self.slots[i];
-                slot.session.set_scale(scale_factor as f32);
+                slot.session.set_scale(forced_scale().unwrap_or(scale_factor as f32));
                 slot.ask_redraw();
             }
 
@@ -2938,6 +2975,27 @@ pub mod hot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// M91/T91.59: `FULGURITE_SCALE` takes a finite scale above zero and
+    /// refuses everything else, which leaves the monitor's scale in force.
+    #[test]
+    fn a_forced_scale_parses_only_a_positive_finite_number() {
+        let cases = [
+            (Some("2"), Some(2.0)),
+            (Some(" 1.5 "), Some(1.5)),
+            (None, None),
+            (Some(""), None),
+            (Some("0"), None),
+            (Some("-2"), None),
+            (Some("inf"), None),
+            (Some("NaN"), None),
+            (Some("two"), None),
+        ];
+        for (v, want) in cases {
+            println!("FULGURITE_SCALE={v:?} -> {:?} (want {want:?})", parse_scale(v));
+            assert_eq!(parse_scale(v), want, "FULGURITE_SCALE={v:?}");
+        }
+    }
 
     /// M51/T51.1: the GPU backend's atlas give-up count survives the
     /// window's hand-off to the session, which is what `app.perf` reports.

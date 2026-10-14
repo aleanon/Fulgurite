@@ -80,9 +80,12 @@ run_one Boundaries+oracle  agent,shadow-oracle  shadow-oracle
 # repaint of the same state. A `Boundaries` process, so the leg is named
 # for the strategy it must report, as the oracle's is. FULGURITE_DRIVE_SCALE
 # is the scale the leg declares, and run.py refuses a window at any other
-# (M91/T91.59): a display that ignores WINIT_X11_SCALE_FACTOR (Wayland)
-# ran this leg at 1 and reported it green.
-WINIT_X11_SCALE_FACTOR=2 FULGURITE_DRIVE_FULLCHECK=1 FULGURITE_DRIVE_SCALE=2 \
+# (M91/T91.59). **The scale is forced with FULGURITE_SCALE**, the window's
+# own: under CI's Xephyr winit ignores WINIT_X11_SCALE_FACTOR, so every CI
+# run of this leg before that check ran at scale 1 and reported green
+# (Wayland ignores it too). WINIT_X11_SCALE_FACTOR stays for a build
+# older than the forced scale.
+FULGURITE_SCALE=2 WINIT_X11_SCALE_FACTOR=2 FULGURITE_DRIVE_FULLCHECK=1 FULGURITE_DRIVE_SCALE=2 \
 run_one Boundaries+scale2  agent                ""
 # M81/T81.6: the catalogue laid out `Shaping::Complex` (the showcase's
 # `shaping` feature), under both strategies -- every entry's Latin through
