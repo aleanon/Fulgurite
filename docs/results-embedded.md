@@ -45,7 +45,7 @@ that produces real sections.
 
 | | Threshold | Measured | |
 |---|---:|---:|---|
-| `.text` | ≤ 80 KB | **31,306 B** (30.6 KB) | **pass**, at 38.2% of budget; re-measured at the T85.1 stack fix (2026-10-06; the four-binary table below, +168 B), against the 80 KB ceiling since M80/T80.0 |
+| `.text` | ≤ 80 KB | **31,898 B** (31.2 KB) | **pass**, at 38.9% of budget; re-measured at M91's group 2 close (2026-10-14, `146de8f`; "M91, against the reviewed commit" below, +592 B), against the 80 KB ceiling since M80/T80.0 |
 | `.bss` + `.data` | zero framework symbols | **1 symbol, 4 B, exempted** | **pass** — the fixture's own `SINK` (`scripts/bss.allow`) |
 | `.data` | 0 B | **0 B** in all four binaries | **pass**; asserted by `scripts/check_bss.sh` since M52/T52.3 — the interactive and bind-only builds had 4 B, one binding's cache (F-NEW-1) |
 | `.rodata` | — | 13,348 B | of which the baked face is most; 9,010 B at T13.7; re-measured at `fix(T15.0)` after M85/T85.7, +4 B (`Painter::in_arena`'s vtable slot) |
@@ -1171,6 +1171,30 @@ M80a's column is T80.0–T80.3, as K80b bounds it.
 | `firmware_interactive` | **64,168** | **78.3%** | **17,752** | 21,890 | 61,922 | **+52** | **+802** | **+296** | **+116** | **1,150 of 1,536** | +0 | **−240** | +0 | **+844** | **−708** | **+16** | **+16** | **+288** | **+68** | **+8** | **+436** | **−4** | **+8** | **+60** | **+180** | **−4** | **+12** |
 | `firmware_bind` | 34,678 | 42.3% | 47,242 | 13,952 | 32,008 | +56 | +678 | +248 | +56 | — | +0 | −220 | +0 | +860 | +0 | +16 | +16 | +220 | +68 | +8 | +436 | +0 | +8 | +36 | +184 | +0 | +0 |
 | `firmware_cascade` | 33,398 | 40.8% | 48,522 | 14,136 | 30,644 | +56 | +730 | +236 | +60 | — | +0 | −220 | +0 | +860 | +0 | +16 | +16 | +220 | +68 | +8 | +484 | +0 | +8 | +44 | +168 | +0 | +0 |
+
+**M91, against the reviewed commit** (`docs/plan-review-fixes-26ff183.md`,
+2026-10-14). Printed by `just firmware-delta 26ff183` at `146de8f`, the
+close of M91's group 2. Each task stayed inside K4's 1,000 B on
+`firmware_interactive` when it landed. Together they moved the paint-only
+headline by 1.89%, past `check_text.sh`'s 1% tolerance, and the group 2
+CI run (`ci 146de8f`) refused the stale headline, as that check exists
+to do.
+
+| binary | `.text` at `26ff183` | `.text` at `146de8f` | Δ | `.rodata` Δ | of 81,920 | headroom |
+|---|---:|---:|---:|---:|---:|---:|
+| `firmware` | 31,306 | **31,898** | +592 | +0 | 38.9% | 50,022 |
+| `firmware_interactive` | 64,168 | **64,988** | +820 | +0 | 79.3% | 16,932 |
+| `firmware_bind` | 34,674 | **35,310** | +636 | +0 | 43.1% | 46,610 |
+| `firmware_cascade` | 33,398 | **34,090** | +692 | +0 | 41.6% | 47,830 |
+
+The largest single costs on `firmware_interactive`, from the tasks' own
+`just firmware-delta HEAD~1`:
+- R-macros-3: +612. A derived row, column or flow asks each child's
+  seed whether it takes space.
+- T91.10, R-core-event-3: +236. The disabled guard on `Event::Action`.
+- R-core-style-3: +100. Spacing repair.
+- T91.9's preedit commit: +28. R-close-3: +20.
+- T91.13, R-core-event-8: −212. A press goes through `track_hover`.
 
 **T82.3's cost, from a symbol diff of the two builds** (attributions, not
 a partition): `ops::fill` **+312** in all four — the index check, the
