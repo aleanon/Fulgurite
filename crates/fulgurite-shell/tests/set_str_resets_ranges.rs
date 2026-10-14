@@ -141,9 +141,10 @@ fn composing_after_a_text_area_is_reset_does_not_panic() {
 /// `backspace`, `delete` and `insert` never touched `preedit`. So with a
 /// composition live, Backspace three times removed the provisional "abc"
 /// and left the range 11..14 behind in an 11-byte text; the next
-/// composition step removed it first and panicked. `ime.rs`'s
-/// `typing_over_a_composition_replaces_it` (now `_commits_it`) claimed this case and
-/// committed before it typed, so it never edited under a live one.
+/// composition step removed it first and panicked. `ime.rs`'s test of
+/// typing over a composition claimed this case and committed before it
+/// typed, so it never edited under a live one (until T91.26 rebuilt it as
+/// `typing_over_a_composition_commits_it`).
 ///
 /// A keyboard edit with a live composition now commits it first (D1's
 /// rule: the user saw the text). Setup asserted: the composition landed,
