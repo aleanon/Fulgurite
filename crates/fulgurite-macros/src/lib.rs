@@ -527,7 +527,12 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
         Axis::Row | Axis::Column => quote! {
                     let axis = #axis_expr;
                     let inner = inner_limits(limits, me.padding);
-                    let gaps = spaced(#n, me.spacing);
+                    // **Gaps between visible children only** — M91,
+                    // R-macros-3. A hidden child takes no space, so it
+                    // takes no gap either; counting every field doubled
+                    // the gap where the middle of three was hidden.
+                    let shown = 0usize #( + ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[#child_at]) as usize )*;
+                    let gaps = spaced(shown, me.spacing);
                     // What `Fill` divides up. Normally the inner
                     // maximum; inside a scroll region that maximum is
                     // unbounded, and dividing infinity among portions
@@ -550,9 +555,14 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                         {
                             let cs = style[at];
                             let l = axis.main_len(&cs);
-                            if l.is_fill() {
+                            // A hidden child takes no Fill or Flexible
+                            // portion (R-macros-3): it is laid out here,
+                            // where its own `layout` zeroes its subtree,
+                            // and scan 2 passes it by.
+                            let shown = ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]);
+                            if shown && l.is_fill() {
                                 portions += l.portion() as u32;
-                            } else if l.is_flexible() {
+                            } else if shown && l.is_flexible() {
                                 flex_portions += l.flex_portion() as u32;
                             } else {
                                 let avail = (axis.main_of(inner) - used).max(0.0);
@@ -621,7 +631,7 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                         let mut at = i + 1;
                     #(
                         {
-                            if round.takes(&style[at]) {
+                            if ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]) && round.takes(&style[at]) {
                                 #mut_calls
                                 #opaque_stmt
                                 let s = d.layout(cx, round.limits(&style[at]), style, st, at);
@@ -713,23 +723,29 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     #mut_calls
                     #opaque_stmt
                     let s = d.layout(cx, loose, style, st, at);
-                    if #flow_grid {
-                        let c = #flow_col;
-                        if s.w > col_w[c] { col_w[c] = s.w; }
+                    // A hidden child is laid out (its own `layout` zeroes
+                    // it) and then left out of the flow: no gap, no line
+                    // slot, no grid column (M91, R-macros-3). `place`
+                    // skips it the same way, or the two would disagree.
+                    if ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]) {
+                        if #flow_grid {
+                            let c = #flow_col;
+                            if s.w > col_w[c] { col_w[c] = s.w; }
+                        }
+                        if #flow_break {
+                            // Close the line: its width is what was placed
+                            // minus the trailing gap, and the next line
+                            // starts `spacing` below it.
+                            cw = cw.max(cur - me.spacing);
+                            ch += line_h + me.spacing;
+                            cur = 0.0;
+                            line_h = 0.0;
+                            in_line = 0;
+                        }
+                        cur += s.w + me.spacing;
+                        in_line += 1;
+                        if s.h > line_h { line_h = s.h; }
                     }
-                    if #flow_break {
-                        // Close the line: its width is what was placed
-                        // minus the trailing gap, and the next line
-                        // starts `spacing` below it.
-                        cw = cw.max(cur - me.spacing);
-                        ch += line_h + me.spacing;
-                        cur = 0.0;
-                        line_h = 0.0;
-                        in_line = 0;
-                    }
-                    cur += s.w + me.spacing;
-                    in_line += 1;
-                    if s.h > line_h { line_h = s.h; }
                     at += <#field_ty as ::fulgurite::widget::Widget>::NODE_COUNT;
                 }
             )*
@@ -796,7 +812,10 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                             };
                             #mut_calls
                             d.place(p, style, st, at);
-                            main += axis.main(size) + me.spacing;
+                            // No gap after a hidden child (R-macros-3).
+                            if ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]) {
+                                main += axis.main(size) + me.spacing;
+                            }
                             at += <#field_ty as ::fulgurite::widget::Widget>::NODE_COUNT;
                         }
                     )*
@@ -867,18 +886,21 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                 #(
                     {
                         let s = st[at].size;
-                        if #flow_break {
-                            line_w[line] = cur - me.spacing;
-                            line += 1;
-                            cur = 0.0;
-                            in_line = 0;
+                        // Left out of the flow, as `layout` left it out.
+                        if ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]) {
+                            if #flow_break {
+                                line_w[line] = cur - me.spacing;
+                                line += 1;
+                                cur = 0.0;
+                                in_line = 0;
+                            }
+                            if #flow_grid {
+                                let c = #flow_col;
+                                if s.w > col_w[c] { col_w[c] = s.w; }
+                            }
+                            cur += s.w + me.spacing;
+                            in_line += 1;
                         }
-                        if #flow_grid {
-                            let c = #flow_col;
-                            if s.w > col_w[c] { col_w[c] = s.w; }
-                        }
-                        cur += s.w + me.spacing;
-                        in_line += 1;
                         at += <#field_ty as ::fulgurite::widget::Widget>::NODE_COUNT;
                     }
                 )*
@@ -897,7 +919,11 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
             #(
                 {
                     let s = st[at].size;
-                    if #flow_break {
+                    // A hidden child is placed where the next visible one
+                    // would go and takes none of the line (R-macros-3);
+                    // its own `place` collapses its subtree there.
+                    let shown = ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]);
+                    if shown && #flow_break {
                         line_y += line_h + me.spacing;
                         cur = 0.0;
                         line_h = 0.0;
@@ -923,9 +949,11 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                         st,
                         at,
                     );
-                    cur += s.w + me.spacing;
-                    in_line += 1;
-                    if s.h > line_h { line_h = s.h; }
+                    if shown {
+                        cur += s.w + me.spacing;
+                        in_line += 1;
+                        if s.h > line_h { line_h = s.h; }
+                    }
                     at += <#field_ty as ::fulgurite::widget::Widget>::NODE_COUNT;
                 }
             )*

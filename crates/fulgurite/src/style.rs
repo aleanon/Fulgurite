@@ -339,11 +339,14 @@ pub struct Style {
     /// Whether this node and everything under it participates in the
     /// frame.
     ///
-    /// `false` means: the subtree resolves to zero size, is not
-    /// cross-stretched by its parent, records no drawing commands, and
-    /// fails every hit test. All four are enforced —
-    /// `crates/fulgurite/tests/visible.rs` asserts each clause of
-    /// this sentence for a hidden container *and* a hidden leaf.
+    /// `false` means: the subtree resolves to zero size, takes no gap,
+    /// Fill or Flexible share, line slot or grid column in a derived row,
+    /// column or flow, is not cross-stretched by its parent, records no
+    /// drawing commands, and fails every hit test. All five are enforced
+    /// — `crates/fulgurite/tests/visible.rs` asserts each clause of this
+    /// sentence for a hidden container, a hidden leaf and a hidden derived
+    /// enum. The gap and the share were taken until M91 (R-macros-3), and
+    /// a derived enum hid only its own slot (R-macros-1).
     ///
     /// Until 2026-09-02 none of them were. No leaf read this field at
     /// all, and the derive zeroed only the container's own slot, so

@@ -150,6 +150,24 @@ pub const fn spaced(n: usize, spacing: f32) -> f32 {
     }
 }
 
+/// Whether a child styled `cs` takes space in a derived row, column or
+/// flow: a gap, a Fill or Flexible portion, a line or grid slot — M91,
+/// R-macros-3.
+///
+/// False only for a child styled `visible: false` **whose kind honours
+/// it**, read from its root's [`crate::style::Seed::reads`], which
+/// `style_reads.rs` holds equal to what the kind's output does. An
+/// `Either` is the kind that does not: hiding its own node changes nothing
+/// (`Style::visible`'s rustdoc), so it keeps its gap and its share, or a
+/// container would close the gap over a branch still drawn there. `seeds`
+/// is a `const` slice, so the check folds to `cs.visible` or to `true`.
+#[inline(always)]
+#[doc(hidden)]
+pub fn takes_space(seeds: &[crate::style::Seed], cs: &Style) -> bool {
+    cs.visible
+        || !matches!(seeds.first(), Some(s) if s.reads.contains(crate::style::Fields::VISIBLE))
+}
+
 /// A container's own axis: which of width/height is the main one.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Axis {
@@ -345,6 +363,8 @@ impl Round {
 #[inline(never)]
 #[doc(hidden)]
 pub fn round_takes(cs: &Style, axis: Axis, fills: bool) -> bool {
+    // A hidden child divides nothing: scan 1 laid it out (its own `layout`
+    // zeroed it) and counted no portion for it (M91, R-macros-3).
     matches!(
         (fills, axis.main_len(cs)),
         (true, Length::FillPortion(_)) | (false, Length::Flexible(_))

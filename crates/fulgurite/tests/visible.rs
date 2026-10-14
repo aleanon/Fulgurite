@@ -161,6 +161,7 @@ fn a_hidden_leaf_takes_zero_space_and_does_not_draw() {
 // out, painted and kept as a Tab stop; and a row, a column and a flow
 // counted a hidden child in their gaps and their Fill portions.
 
+use fulgurite::style::Length;
 use fulgurite_widgets::ops::Button;
 
 #[derive(StaticTree, Default)]
@@ -264,4 +265,117 @@ fn a_hidden_enum_hides_its_active_variant() {
         None,
         "a hidden enum's active variant is still a Tab stop"
     );
+}
+
+#[derive(StaticTree, Default)]
+#[widget(row, spacing = 4.0)]
+struct Panels {
+    #[widget_id("left")]
+    left: Fixed,
+    #[widget_id("right")]
+    right: Fixed,
+}
+
+#[test]
+fn a_hidden_fill_child_leaves_its_whole_share_to_the_visible_one() {
+    let wide = Constraints { min_w: 800.0, max_w: 800.0, min_h: 0.0, max_h: 100.0 };
+    let fill = |id| Rule::new(Selector::Id(id), Patch::new().width(Length::FILL));
+    let sheet = [fill("left"), fill("right")];
+    let (st, _) = laid(&mut Panels::default(), &sheet, wide);
+    assert_eq!((st[1].size.w, st[2].size.w), (398.0, 398.0), "setup: two panels share 800 less one gap");
+
+    let hidden = [fill("left"), fill("right"), hide("right")];
+    let (st, _) = laid(&mut Panels::default(), &hidden, wide);
+    println!("one of two FILL panels hidden: the visible one is {} px of 800 (want 800)", st[1].size.w);
+    assert_eq!(st[2].size, fulgurite::Size::default(), "setup: the right panel is hidden");
+    assert_eq!(st[1].size.w, 800.0, "the hidden panel kept its Fill portion and its gap");
+}
+
+#[derive(StaticTree, Default)]
+#[widget(row, spacing = 10.0)]
+struct Three {
+    a: Fixed,
+    #[widget_id("mid")]
+    b: Fixed,
+    c: Fixed,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(wrap, spacing = 10.0)]
+struct ThreeWrapped {
+    a: Fixed,
+    #[widget_id("mid")]
+    b: Fixed,
+    c: Fixed,
+}
+
+/// `kind` shrink-wraps the container, so its width is what its layout
+/// counted: two 20 px children and one gap.
+fn three_gap<W: Widget + fulgurite::Node>(mut w: W, name: &str, kind: &'static str) {
+    let shrink = Rule::new(Selector::Kind(kind), Patch::new().width(Length::Shrink));
+    let (st, _) = laid(&mut w, &[shrink, hide("mid")], VIEW);
+    assert_eq!(st[2].size, fulgurite::Size::default(), "{name} setup: the middle child is hidden");
+    let gap = st[3].pos.x - (st[1].pos.x + st[1].size.w);
+    println!("{name}: middle of three hidden -> gap {gap} (want 10), width {} (want 50)", st[0].size.w);
+    assert_eq!(gap, 10.0, "{name}: hiding the middle child doubled the gap");
+    assert_eq!(st[0].size.w, 50.0, "{name}: the container still counts the hidden child's gap");
+}
+
+fn cell() -> Fixed {
+    Fixed { w: 20.0, h: 20.0 }
+}
+
+#[test]
+fn hiding_the_middle_of_three_in_a_row_does_not_double_the_gap() {
+    three_gap(Three { a: cell(), b: cell(), c: cell() }, "row", "Three");
+}
+
+#[test]
+fn hiding_the_middle_of_three_in_a_wrap_does_not_double_the_gap() {
+    three_gap(ThreeWrapped { a: cell(), b: cell(), c: cell() }, "wrap", "ThreeWrapped");
+}
+
+#[derive(StaticTree, Default)]
+#[widget(grid, columns = 2, spacing = 10.0)]
+struct GridOfThree {
+    a: Fixed,
+    #[widget_id("mid")]
+    b: Fixed,
+    c: Fixed,
+}
+
+/// A grid leaves a hidden cell out of its columns: the cell after it
+/// takes its place, as CSS's `display: none` does in a grid.
+#[test]
+fn a_grid_gives_a_hidden_cells_column_to_the_next_cell() {
+    let (st, _) = laid(&mut GridOfThree { a: cell(), b: cell(), c: cell() }, &[hide("mid")], VIEW);
+    assert_eq!(st[2].size, fulgurite::Size::default(), "setup: the middle cell is hidden");
+    println!("grid, middle of three hidden: c at {:?} (want x 30, y 0)", st[3].pos);
+    assert_eq!((st[3].pos.x, st[3].pos.y), (30.0, 0.0), "the hidden cell kept its grid column");
+}
+
+#[derive(StaticTree, Default)]
+#[widget(row, spacing = 10.0)]
+struct ThreeWithEither {
+    a: Fixed,
+    #[widget_id("mid")]
+    b: fulgurite::Either<Fixed, Fixed>,
+    c: Fixed,
+}
+
+/// **The kind that does not honour `visible` keeps its gap.** An
+/// `Either`'s own node ignores it (`Style::visible`'s rustdoc), so its
+/// branch is still drawn; a row that closed the gap anyway would draw the
+/// next child over it. `ops::takes_space` reads the kind's seed for this.
+#[test]
+fn an_either_styled_hidden_still_draws_so_it_keeps_its_gap() {
+    let mut w = ThreeWithEither { a: cell(), b: fulgurite::Either::new(cell(), cell()), c: cell() };
+    let shrink = Rule::new(Selector::Kind("ThreeWithEither"), Patch::new().width(Length::Shrink));
+    let (st, _) = laid(&mut w, &[shrink, hide("mid")], VIEW);
+    assert_eq!(st[3].size.w, 20.0, "setup: the Either's branch is still laid out");
+    let branch_end = st[3].pos.x + st[3].size.w;
+    let c = st[st.len() - 1];
+    println!("either styled hidden: branch ends at {branch_end}, next child at {} (want {})", c.pos.x, branch_end + 10.0);
+    assert_eq!(c.pos.x, branch_end + 10.0, "the row closed the gap over an Either that still draws");
+    assert_eq!(st[0].size.w, 80.0, "the row's width lost the Either's gap");
 }
