@@ -1505,9 +1505,11 @@ fn a_new_font_takes_its_own_cap_shift() {
 #[test]
 fn translucent_shapes_blend_once_on_both_backends() {
     const HALF: Color = Color(0, 0, 0, 128);
-    let cases: [(&str, [f32; 4], Option<f32>); 1] = [
+    let cases: [(&str, [f32; 4], Option<f32>); 3] = [
         // (name, box, Some(border) or None for a circle)
         ("21 px circle", [20.0, 20.0, 41.0, 41.0], None),
+        ("3 px box, 1.5 px border", [60.0, 20.0, 63.0, 60.0], Some(1.5)),
+        ("2 px box, 1 px border", [80.0, 20.0, 82.0, 60.0], Some(1.0)),
     ];
     let mut l = DisplayList::new();
     for (_, b, border) in cases {

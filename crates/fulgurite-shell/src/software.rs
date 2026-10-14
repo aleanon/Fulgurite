@@ -425,8 +425,12 @@ impl Surface<'_> {
 
         for y in y0..y1 {
             let py = y as f32 + 0.5;
+            // The right edge's range starts no earlier than the left's
+            // ends: a box narrower than its border's two widths puts a
+            // column in both, and a translucent border blended it twice
+            // (M91/T91.31, R-shell-raster-5; `border_pixels.rs`).
             let scan: &mut dyn Iterator<Item = i64> = if y >= mid_top && y < mid_bot {
-                &mut (x0..x1.min(left_end)).chain(x0.max(right_start)..x1)
+                &mut (x0..x1.min(left_end)).chain(x0.max(right_start).max(x1.min(left_end))..x1)
             } else {
                 &mut (x0..x1)
             };
