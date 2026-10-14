@@ -844,6 +844,18 @@ R-widgets-text-6).
   - Give each system candidate an index.
 - R-shell-text-6 needs a macOS face to show red. On Linux it is shown
   with the candidate table, and the commit says so.
+- **What building it found** (2026-10-15):
+  - `FaceSource::bytes` answers (bytes, index), and the shaper keeps a
+    parsed face only for the same bytes *and* index: two slots of one
+    `.ttc` share a buffer.
+  - R-shell-text-5 was real on both paths the finding named.
+    `FontMetrics::set_stack` mattered only under `vector-text`, because
+    `outline` is the one measurer path that reads the cap-shift table.
+  - `FontStack::from_collection_files` is new and public. A collection's
+    regular and bold need an index each, and `from_files` could not
+    carry one.
+  - Helvetica's bold being face 1 is Apple's order. It is not checked
+    here.
 
 ### Phase F — raster fidelity and GPU parity
 
@@ -1549,7 +1561,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-shell-raster-2 | S2 | T91.33 | open |  |
 | R-shell-raster-3 | S2 | T91.5 | fixed | `e66a995` |
 | R-shell-text-2 | S2 | T91.28 | fixed | `06152e6`; red caret 27.73 px left of `dog` under Complex, green 2.00 (a bearing); K81a on Latin 1.04x, holds |
-| R-shell-text-3 | S3 (lowered, §6) | T91.29 | open |  |
+| R-shell-text-3 | S3 (lowered, §6) | T91.29 | fixed | `17a2719`; red `直` shaped as face 0's glyph 27873 from a fallback at index 2, green 27874 |
 | R-shell-session-1 | S2 | T91.38 | open |  |
 | R-shell-session-2 | S2 | T91.39 | open |  |
 | R-widgets-text-1 | S2 | T91.27 | fixed | panic half `39f66fd`; focus-loss half `49d9229` (red: range Some(11..14) kept after blur; green None). The window's IME reset is NOT CHECKED against IBus or fcitx |
@@ -1590,8 +1602,8 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-shell-raster-5 | S3 | T91.31 | open |  |
 | R-shell-raster-6 | S3 | T91.32 | open |  |
 | R-shell-text-4 | S3 | T91.28 | fixed | `9ecf611`; red 10 of 21 carets outside the box or off the pen, green 0 |
-| R-shell-text-5 | S3 | T91.29 | open |  |
-| R-shell-text-6 | S3 | T91.29 | open |  |
+| R-shell-text-5 | S3 | T91.29 | fixed | `1f10e47`; red 503 GPU pixels after `set_font` (RTX 4070) and an outline 3 px low after `set_stack`, green 0 and equal |
+| R-shell-text-6 | S3 | T91.29 | fixed-unshown | `14f53ee`; no macOS face here. Shown on the candidate table (Helvetica regular = bold, red; (…, 0)/(…, 1), green), and the index mechanism on Noto Sans CJK |
 | R-shell-session-3 | S3 | T91.43 | open |  |
 | R-widgets-text-5 | S3 | T91.26 | fixed | `4779cc4` (+ `310d75a`, comment); injection (insert path not committing) left the old test green, red on the rebuilt one: preedit Some(2..4) after typing |
 | R-widgets-text-6 | S3 | T91.26 | fixed | `aca66b9`; red caret 4 in "****", green 2 |
