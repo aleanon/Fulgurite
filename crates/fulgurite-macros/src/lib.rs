@@ -934,9 +934,14 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     #opaque_stmt
                     // A grid cell sits at its column's edge; a wrapped
                     // item after the one before it, its line aligned.
+                    // An empty column takes no gap (M91, R-macros-7):
+                    // `grid_w` and `layout` count gaps only between
+                    // non-empty columns, so `place` must too, or a
+                    // 0/50/50 grid put its last column past its own box.
                     let x = if #flow_grid {
                         let c = #flow_col;
-                        line_off(grid_w) + col_w[..c].iter().map(|w| w + me.spacing).sum::<f32>()
+                        line_off(grid_w)
+                            + col_w[..c].iter().filter(|w| **w > 0.0).map(|w| w + me.spacing).sum::<f32>()
                     } else {
                         line_off(line_w[line]) + cur
                     };

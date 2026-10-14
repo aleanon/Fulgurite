@@ -228,3 +228,35 @@ fn a_centred_wrap_centres_its_lines() {
     println!("line starts at {} in a {} px box", st[1].pos.x, st[0].size.w);
     assert_eq!(st[1].pos.x, 55.0, "a 90 px centred line in 200 px starts at 55");
 }
+
+// ---- M91/T91.20, R-macros-7: an empty column takes no gap -------------
+
+#[derive(StaticTree, Default)]
+#[widget(grid, columns = 3, spacing = 8.0)]
+struct Spaced3 {
+    a: Fixed,
+    b: Fixed,
+    c: Fixed,
+}
+
+/// **`place` must skip the gap after an empty column, as `layout` does.**
+/// `layout` sizes a grid from its non-empty columns and their gaps; `place`
+/// added a gap after every column, so 0/50/50 at spacing 8 put the last
+/// column's end at 116 in a grid 108 wide, outside its own box.
+#[test]
+fn a_grid_with_an_empty_column_places_its_cells_inside_its_box() {
+    let mut g = Spaced3 { a: cell(0.0, 10.0), b: cell(50.0, 10.0), c: cell(50.0, 10.0) };
+    let mut styles = fulgurite::pass::default_styles(&g);
+    styles[0].width = fulgurite::Length::Shrink;
+    let mut st = vec![NodeState::default(); <Spaced3 as Widget>::NODE_COUNT];
+    let view = Constraints { min_w: 0.0, max_w: 400.0, min_h: 0.0, max_h: 400.0 };
+    let mut m = fulgurite::cx::BlockMetrics;
+    let mut cx = fulgurite::LayoutCx::new(&mut m);
+    Node::layout(&mut g, &mut cx, view, &styles, &mut st, 0);
+    Node::place(&mut g, Point::default(), &styles, &mut st, 0);
+    let end = st[3].pos.x + st[3].size.w;
+    println!("0/50/50 at spacing 8: grid {} wide, last column ends at {end}, cells at {:?}", st[0].size.w, [st[1].pos.x, st[2].pos.x, st[3].pos.x]);
+    assert_eq!(st[0].size.w, 108.0, "setup: the grid is two 50 px columns and one gap wide");
+    assert!(end <= st[0].size.w, "the last column ends at {end}, past the grid's {} px", st[0].size.w);
+    assert_eq!((st[2].pos.x, st[3].pos.x), (0.0, 58.0), "the non-empty columns are not where layout counted them");
+}
