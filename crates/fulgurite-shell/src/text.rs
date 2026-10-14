@@ -79,6 +79,10 @@ pub struct FontStack {
     /// it is first read (`Slot`). Shared by every clone.
     #[cfg(feature = "vector-text")]
     kept: std::sync::Arc<[u8]>,
+    /// The regular face's index in its collection (0 for a single face)
+    /// — M91/T91.29, R-shell-text-6: what its outlines are read at.
+    #[cfg(feature = "vector-text")]
+    kept_index: u32,
 }
 
 /// How a [`FontStack`] lays a run out — M81/T81.3
@@ -120,7 +124,9 @@ pub enum Shaping {
 #[derive(Clone, Copy)]
 #[cfg_attr(not(feature = "shaping"), allow(dead_code))]
 enum Origin {
-    File(&'static str),
+    /// A face file and the face's index in it (0 for a single face; a
+    /// `.ttc` holds several — M91/T91.29).
+    File(&'static str, u32),
     Static(&'static [u8]),
     Unknown,
 }
@@ -173,6 +179,9 @@ fn intern_face(path: &'static str, index: u32) -> Option<&'static [u8]> {
 /// The bold face: its bytes until something needs it, then the face.
 struct Bold {
     bytes: std::sync::Mutex<Option<Vec<u8>>>,
+    /// The face's index in its collection — M91/T91.29: a `.ttc`'s bold
+    /// is not its face 0.
+    index: u32,
     /// Under `vector-text` (M82/T82.7) the bytes are kept here instead, for
     /// as long as the stack lives: the face's outlines are read from them
     /// ([`FontStack::outline`]), and `bytes` stays empty.
@@ -183,13 +192,18 @@ struct Bold {
 
 impl Bold {
     #[cfg(not(feature = "vector-text"))]
-    fn new(bytes: Option<&[u8]>) -> Self {
-        Bold { bytes: std::sync::Mutex::new(bytes.map(<[u8]>::to_vec)), face: std::sync::OnceLock::new() }
+    fn new(bytes: Option<&[u8]>, index: u32) -> Self {
+        Bold { bytes: std::sync::Mutex::new(bytes.map(<[u8]>::to_vec)), index, face: std::sync::OnceLock::new() }
     }
 
     #[cfg(feature = "vector-text")]
-    fn new(bytes: Option<&[u8]>) -> Self {
-        Bold { bytes: std::sync::Mutex::new(None), kept: bytes.map(std::sync::Arc::from), face: std::sync::OnceLock::new() }
+    fn new(bytes: Option<&[u8]>, index: u32) -> Self {
+        Bold {
+            bytes: std::sync::Mutex::new(None),
+            index,
+            kept: bytes.map(std::sync::Arc::from),
+            face: std::sync::OnceLock::new(),
+        }
     }
 
     /// The face, parsed on first call; `None` when there were no bytes or
@@ -198,12 +212,13 @@ impl Bold {
     fn get(&self) -> Option<&Font> {
         self.face
             .get_or_init(|| {
+                let settings = fontdue::FontSettings { collection_index: self.index, ..fontdue::FontSettings::default() };
                 #[cfg(feature = "vector-text")]
                 if let Some(b) = &self.kept {
-                    return Font::from_bytes(&**b, fontdue::FontSettings::default()).ok();
+                    return Font::from_bytes(&**b, settings).ok();
                 }
                 let bytes = self.bytes.lock().unwrap_or_else(|e| e.into_inner()).take()?;
-                Font::from_bytes(bytes, fontdue::FontSettings::default()).ok()
+                Font::from_bytes(bytes, settings).ok()
             })
             .as_ref()
     }
@@ -256,19 +271,30 @@ impl Slot {
     }
 }
 
-/// Where to look for a sans-serif face, in order: (regular, bold).
-const CANDIDATES: &[(&str, &str)] = &[
+/// A face file and the face's index in it.
+type FaceFile = (&'static str, u32);
+
+/// Where to look for a sans-serif face, in order: (regular, bold), each
+/// a (path, collection index).
+///
+/// **The index is the face's** (M91/T91.29, R-shell-text-6): macOS's
+/// Helvetica is one `.ttc`, and naming it twice without one made face 0
+/// both the regular and the bold, so bold rendered regular. Its bold is
+/// face 1 (Helvetica, Helvetica Bold, then the obliques and the lights);
+/// that order is Apple's and is not checked on this machine, which has no
+/// Helvetica.
+const CANDIDATES: &[(FaceFile, FaceFile)] = &[
     (
-        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
-        "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+        ("/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", 0),
+        ("/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf", 0),
     ),
     (
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 0),
+        ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 0),
     ),
-    ("/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf"),
-    ("/System/Library/Fonts/Helvetica.ttc", "/System/Library/Fonts/Helvetica.ttc"),
-    ("C:\\Windows\\Fonts\\segoeui.ttf", "C:\\Windows\\Fonts\\segoeuib.ttf"),
+    (("/usr/share/fonts/TTF/DejaVuSans.ttf", 0), ("/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", 0)),
+    (("/System/Library/Fonts/Helvetica.ttc", 0), ("/System/Library/Fonts/Helvetica.ttc", 1)),
+    (("C:\\Windows\\Fonts\\segoeui.ttf", 0), ("C:\\Windows\\Fonts\\segoeuib.ttf", 0)),
 ];
 
 /// The fallback faces [`FontStack::system`] attaches, tried in this order
@@ -365,30 +391,46 @@ impl FontStack {
     /// process, the first time a run needs them (M81/T81.3); under `Basic`
     /// they are never kept.
     pub fn from_files(regular: &'static str, bold: Option<&'static str>) -> Option<Self> {
-        let r = std::fs::read(regular).ok()?;
-        let b = bold.and_then(|p| std::fs::read(p).ok());
+        Self::from_collection_files((regular, 0), bold.map(|b| (b, 0)))
+    }
+
+    /// [`FontStack::from_files`] with each face's **index in its file** —
+    /// M91/T91.29, R-shell-text-6: a collection (`.ttc`) holds several
+    /// faces, and a regular and a bold may be two of one file's. Each is
+    /// parsed, rasterised, shaped and outlined at its own index.
+    pub fn from_collection_files(regular: (&'static str, u32), bold: Option<(&'static str, u32)>) -> Option<Self> {
+        let r = std::fs::read(regular.0).ok()?;
+        let b = bold.and_then(|(p, _)| std::fs::read(p).ok());
         let bo = match (bold, &b) {
-            (Some(p), Some(_)) => Origin::File(p),
+            (Some((p, i)), Some(_)) => Origin::File(p, i),
             _ => Origin::Unknown,
         };
-        Self::build(&r, b.as_deref(), Origin::File(regular), bo)
+        Self::build(&r, b.as_deref(), Origin::File(regular.0, regular.1), bo)
     }
 
     fn build(regular: &[u8], bold: Option<&[u8]>, r: Origin, b: Origin) -> Option<Self> {
+        let index = |o: Origin| match o {
+            Origin::File(_, i) => i,
+            _ => 0,
+        };
+        let (ri, bi) = (index(r), index(b));
         let load = |b: &[u8]| {
-            Font::from_bytes(b, fontdue::FontSettings::default()).ok().map(std::sync::Arc::new)
+            let settings = fontdue::FontSettings { collection_index: ri, ..fontdue::FontSettings::default() };
+            Font::from_bytes(b, settings).ok().map(std::sync::Arc::new)
         };
         #[cfg(not(feature = "shaping"))]
         let _ = (r, b);
         Some(FontStack {
             regular: load(regular)?,
-            bold: std::sync::Arc::new(Bold::new(bold)),
+            bold: std::sync::Arc::new(Bold::new(bold, bi)),
             fallback: std::sync::Arc::new([]),
             shaping: Shaping::Basic,
             #[cfg(feature = "shaping")]
             sources: std::sync::Arc::new(Sources::new(r, b, 0)),
             #[cfg(feature = "vector-text")]
             kept: std::sync::Arc::from(regular),
+            #[cfg(feature = "vector-text")]
+            kept_index: ri,
         })
     }
 
@@ -455,7 +497,7 @@ impl FontStack {
     pub fn system() -> Option<Self> {
         CANDIDATES
             .iter()
-            .find_map(|&(r, b)| Self::from_files(r, Some(b)))
+            .find_map(|&(r, b)| Self::from_collection_files(r, Some(b)))
             .map(|s| s.with_fallbacks(FALLBACKS))
     }
 
@@ -1181,8 +1223,8 @@ impl FontStack {
     /// holds.
     fn face_bytes(&self, face: u8) -> Option<(&[u8], u32)> {
         match face {
-            REGULAR => Some((&self.kept, 0)),
-            BOLD => self.bold.kept.as_deref().map(|b| (b, 0)),
+            REGULAR => Some((&self.kept, self.kept_index)),
+            BOLD => self.bold.kept.as_deref().map(|b| (b, self.bold.index)),
             k => {
                 let slot = self.fallback.get(k as usize - 2)?;
                 slot.kept.get().map(|b| (&**b, slot.index))
@@ -1392,7 +1434,7 @@ impl fulgurite_text::FaceSource for FontStack {
                 }
             };
             match origin {
-                Origin::File(p) => intern_face(p, 0).map(|b| (b, 0)),
+                Origin::File(p, i) => intern_face(p, i).map(|b| (b, i)),
                 Origin::Static(b) => Some((b, 0)),
                 Origin::Unknown => None,
             }
@@ -2105,5 +2147,28 @@ impl TextMeasure for FontMetrics {
             .horizontal_line_metrics(size * k)
             .map(|m| m.new_line_size / k)
             .unwrap_or(size * 1.2)
+    }
+}
+
+#[cfg(test)]
+mod candidate_tests {
+    /// **No candidate pair uses one face as both regular and bold** —
+    /// M91/T91.29, R-shell-text-6. macOS's Helvetica is one `.ttc` with
+    /// the regular face at index 0 and the bold at another, and the table
+    /// named the file twice with no index, so both were face 0 and bold
+    /// rendered regular on a Mac without Noto or DejaVu. Shown here on the
+    /// table itself, because this machine has no Helvetica: each pair is
+    /// printed as (path, index), and a pair whose two are the same face is
+    /// the finding.
+    #[test]
+    fn no_candidate_is_its_own_bold() {
+        let mut same = Vec::new();
+        for c in super::CANDIDATES {
+            println!("candidate: regular {:?}, bold {:?}", c.0, c.1);
+            if c.0 == c.1 {
+                same.push(c.0);
+            }
+        }
+        assert!(same.is_empty(), "a candidate's bold is its regular face: {same:?}");
     }
 }

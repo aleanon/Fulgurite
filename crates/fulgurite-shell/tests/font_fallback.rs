@@ -185,3 +185,45 @@ fn a_collection_fallback_is_shaped_at_its_own_index() {
     println!("`直` shaped from fallback face (collection index 2): glyph {got:?} (face 0 has {in0}, face 2 has {in2}; want {in2}); placed {ids:?}");
     assert_eq!(got, Some(in2), "the shaper took `直`'s glyph from collection index 0");
 }
+
+/// **A bold face at a collection index is that face** — M91/T91.29,
+/// R-shell-text-6's mechanism, on a collection this machine has (macOS's
+/// Helvetica is not here). `FontStack::from_collection_files` with
+/// Noto Sans CJK's face 0 as the regular and its face 2 as the "bold": a
+/// weight-700 `直` must be face 2's glyph under `Basic` (fontdue) and
+/// under `Complex` (the shaper), and the regular's must be face 0's.
+#[test]
+fn a_bold_at_a_collection_index_is_that_face() {
+    const TTC: &str = "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc";
+    if !std::path::Path::new(TTC).exists() {
+        assert!(std::env::var("FULGURITE_REQUIRE_FONTS").as_deref() != Ok("1"), "FULGURITE_REQUIRE_FONTS=1 but no {TTC}");
+        println!("fonts: collection bold skipped -- no {TTC}");
+        return;
+    }
+    let bytes = std::fs::read(TTC).expect("the collection reads");
+    let id_in = |k: u32| {
+        fontdue::Font::from_bytes(&bytes[..], fontdue::FontSettings { collection_index: k, ..Default::default() })
+            .expect("the face parses")
+            .lookup_glyph_index('\u{76f4}')
+    };
+    let (in0, in2) = (id_in(0), id_in(2));
+    assert_ne!(in0, in2, "setup: `直` is the same glyph in faces 0 and 2");
+    let stack = FontStack::from_collection_files((TTC, 0), Some((TTC, 2))).expect("the collection loads");
+    let glyph = |s: &FontStack, text: &str, w: f32| {
+        let (placed, _) = s.place_run(text, 24.0, w, f32::INFINITY);
+        placed.iter().map(|p| p.id.index()).find(|&i| i == in0 || i == in2)
+    };
+    let (reg, bold) = (glyph(&stack, "\u{76f4}", 400.0), glyph(&stack, "\u{76f4}", 700.0));
+    println!("Basic: regular {reg:?} (want {in0}), bold {bold:?} (want {in2})");
+    assert_eq!((reg, bold), (Some(in0), Some(in2)), "Basic: a face was not drawn at its own index");
+    #[cfg(feature = "shaping")]
+    {
+        let complex = stack.with_shaping(fulgurite_shell::text::Shaping::Complex);
+        // A combining mark makes the run need the shaper (asserted).
+        let before = fulgurite_shell::text::text_counters().complex;
+        let (reg, bold) = (glyph(&complex, "\u{76f4}\u{301}", 400.0), glyph(&complex, "\u{76f4}\u{301}", 700.0));
+        assert!(fulgurite_shell::text::text_counters().complex >= before + 2, "setup: the runs did not go through the shaper");
+        println!("Complex: regular {reg:?} (want {in0}), bold {bold:?} (want {in2})");
+        assert_eq!((reg, bold), (Some(in0), Some(in2)), "Complex: a face was shaped at another index");
+    }
+}
