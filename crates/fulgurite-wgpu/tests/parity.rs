@@ -1448,3 +1448,44 @@ fn a_text_run_is_cut_at_its_rect_on_both_backends() {
     assert!(g_in > 0 && c_in > 0, "setup: a backend drew nothing inside the rect");
     assert_eq!((g_out, c_out), (0, 0), "a text run inked outside its rect (GPU, software)");
 }
+
+/// **A new font stack takes its own cap shift** — M91/T91.29,
+/// R-shell-text-5. `Gpu::set_font` reset the glyph atlas and kept its
+/// `ShapeScratch`, whose cap-shift table is keyed by (face id, size): the
+/// new stack's regular face is id 0 too, so every run kept the old face's
+/// vertical shift. The reference is a fresh `Gpu` given the second stack
+/// from the start; the first draws with the pinned DejaVu, then switches
+/// to Noto Sans (a face whose capitals sit elsewhere, asserted by the
+/// fresh frames differing). Differing pixels printed beside the bound 0.
+#[test]
+fn a_new_font_takes_its_own_cap_shift() {
+    use fulgurite_shell::text::FontStack;
+    const NOTO: &str = "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf";
+    let Some(noto) = FontStack::from_files(NOTO, None) else {
+        assert!(std::env::var("FULGURITE_REQUIRE_FONTS").as_deref() != Ok("1"), "FULGURITE_REQUIRE_FONTS=1 but no {NOTO}");
+        eprintln!("fonts: cap shift skipped -- no {NOTO}");
+        return;
+    };
+    let pinned: &'static [u8] = include_bytes!("../../fulgurite-shell/tests/fonts/DejaVuSans.ttf");
+    let dejavu = FontStack::from_static(pinned, None).expect("the pinned face parses");
+    let mut l = DisplayList::new();
+    l.text([10.0, 20.0, 230.0, 70.0], "HEH", 32.0, Color(0, 0, 0, 255));
+    let draw = |g: &mut Gpu| {
+        g.clear(PAGE);
+        g.render(&l, W, H);
+        g.read_rgba()
+    };
+    let Some(mut fresh) = gpu() else { return };
+    fresh.set_font(dejavu.clone());
+    let first = draw(&mut fresh);
+    let Some(mut reference) = gpu() else { return };
+    reference.set_font(noto.clone());
+    let want = draw(&mut reference);
+    let differ = |a: &[u8], b: &[u8]| a.chunks(4).zip(b.chunks(4)).filter(|(p, q)| p != q).count();
+    assert!(differ(&first, &want) > 0, "setup: DejaVu and Noto drew the same pixels");
+    fresh.set_font(noto);
+    let got = draw(&mut fresh);
+    let d = differ(&got, &want);
+    println!("after set_font(Noto): {d} pixels differ from a Gpu that had Noto from the start (bound 0)");
+    assert_eq!(d, 0, "set_font kept the old face's cap shift");
+}

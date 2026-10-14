@@ -1068,6 +1068,12 @@ impl Gpu {
         // Glyph identities are per face, and nothing in the atlas is
         // valid for a face it was not rasterised from.
         self.glyph_atlas.reset();
+        // **Nor in the text scratch** (M91/T91.29, R-shell-text-5): its
+        // cap-shift table is keyed by face id and size, and the new
+        // stack's regular face is id 0 too, so every run kept the old
+        // face's vertical shift. The software canvas's `set_font` drops
+        // its scratch the same way.
+        self.frame.shape = fulgurite_shell::text::ShapeScratch::new();
     }
 
     /// Where `Cmd::Image` is resolved to pixels.

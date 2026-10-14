@@ -2010,9 +2010,15 @@ impl FontMetrics {
     /// Measure with a different font stack from now on. A new
     /// [`TextMeasure::generation`], so every text memo measured with the
     /// old one re-measures (M45/T45.2).
+    ///
+    /// **And a new scratch** (M91/T91.29, R-shell-text-5): its cap-shift
+    /// table is keyed by face id and size, the new stack's regular face is
+    /// id 0 as well, and `outline` placed the new face's glyphs at the old
+    /// face's height.
     pub fn set_stack(&mut self, stack: FontStack) {
         self.stack = stack;
         self.generation = next_generation();
+        self.scratch = ShapeScratch::new();
     }
 
     /// Update the scale factor in place — a window can move between

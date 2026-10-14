@@ -345,3 +345,33 @@ mod widget {
         assert!(node[2] - node[0] > node[3] - node[1], "the fallback's box is the run's own, not turned");
     }
 }
+
+/// **`FontMetrics::set_stack` drops the old stack's cap shift** —
+/// M91/T91.29, R-shell-text-5. `outline` places glyphs with the cap shift
+/// its scratch caches by (face id, size), and `set_stack` kept the
+/// scratch: the new stack's regular face is id 0 as well, so its outline
+/// sat at the old face's height. The reference is a measurer built on the
+/// new stack. The quantity is the outline box's top, beside the
+/// reference's; the two stacks' own tops differ (asserted).
+#[test]
+fn a_new_stack_outlines_at_its_own_cap_shift() {
+    const NOTO: &str = "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf";
+    let Some(noto) = FontStack::from_files(NOTO, None) else {
+        assert!(std::env::var("FULGURITE_REQUIRE_FONTS").as_deref() != Ok("1"), "FULGURITE_REQUIRE_FONTS=1 but no {NOTO}");
+        println!("fonts: cap shift skipped -- no {NOTO}");
+        return;
+    };
+    let top = |m: &mut FontMetrics| {
+        let mut sink = PerGlyph::default();
+        assert!(m.outline("HEH", PX, 400.0, &mut sink), "setup: no outline");
+        path_bounds(&sink.all(), &AFFINE_IDENTITY).expect("setup: an empty outline")[1]
+    };
+    let mut m = metrics();
+    let old = top(&mut m);
+    let want = top(&mut FontMetrics::new(noto.clone()));
+    assert!((old - want).abs() > 0.5, "setup: the two faces' capitals start at the same height ({old} vs {want})");
+    m.set_stack(noto);
+    let got = top(&mut m);
+    println!("outline top: DejaVu {old:.2}; after set_stack(Noto) {got:.2}; a fresh Noto measurer {want:.2} (bound: equal)");
+    assert_eq!(got, want, "set_stack kept the old face's cap shift");
+}
