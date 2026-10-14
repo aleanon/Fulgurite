@@ -1299,9 +1299,20 @@ Fixed in `8d1c5e7`: the session is told every redraw and at
 (`fulgurite-winit`), the window's own sequence into an offscreen canvas.
 
 **T91.81 — R-close-2: text drawn past a box shorter than it is never
-damaged.** Found while building T91.80's gate. Not fixed: whether a run
-is clipped to its rect, or damaged by its real ink, is a behaviour
-decision for the owner. It waits for that decision.
+damaged.** Found while building T91.80's gate.
+- Decided by D11: **clip**. A text run paints inside its own rect, which
+  makes true the claim `Recording::text_spaced`'s rustdoc already makes
+  ("a run's ink stays inside its rect").
+- Show: T91.80's gate copied at scale 1, a 160×120 window with the label
+  fixed at 20 px. 2,119 px stay stale over [0, 46, 150, 120] after the
+  text changes.
+- Fix: the text run is clipped to its rect, on both backends and through
+  every `Painter` wrapper.
+- Gate: that copy committed and green, and a render showing a
+  constrained label cut at its box.
+- What changes for users: a label sized shorter than its text shows only
+  the lines that fit. List every golden and test whose expectations move,
+  with before and after counts.
 
 ## 3. Order and closes
 
@@ -1344,6 +1355,8 @@ left unstated (D2, D3, D4, D5), and one decision that was missing
 | D7 | T91.41 | Pacing for software presents: a display-interval deadline, or `pre_present_notify`? | **The deadline.** softbuffer has no vsync to lean on. |
 | D8 | T91.48 | A `Labelled` label press: map it to the control's centre, or narrow the doc? | **Narrow the doc.** |
 | D9 | T91.57 | The form fixture's tab `Either` and About tab: build them, or delete the claim? | **Delete the claim**, and the two book chapters that repeat it, in the same commit. |
+| D11 | T91.81 | R-close-2, text drawn past a box shorter than it: clip the run to its rect, or damage its real ink? | **Clip.** Decided by the owner 2026-10-14. Ink outside a node's box is the underlying defect, and clipping makes the retention layer's existing claim true. |
+| D12 | T91.3 | R-agent-7, a relayout between frames hides a stale leaf cache whose first visible frame is a later one: build oracle snapshots of the widgets, or document the limit? | **Document the limit.** Decided by the owner 2026-10-14. Widgets are not `Clone`, so snapshots would be a design change. The limit is stated in `shadow_check`'s and the audit's rustdoc, and `tests/shadow_masking.rs` pins it. |
 | D10 | T91.43 | A saved `.lss` reaching an idle window: watch the file (`notify`, today only behind `hot`), or poll on a deadline? | **Poll, every 250 ms, only while `live_lss` is on**, which is dev builds only. No new dependency. The cost is bounded at 4 wakeups/s in `idle-count`. Added by the plan review and decided on the same terms as D1–D9; the owner may overrule it. |
 
 ## 5. What this plan does not do
@@ -1527,7 +1540,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-agent-4 | S3 | T91.7 | fixed | `1896cf7` |
 | R-agent-5 | S3 | T91.49 | open |  |
 | R-agent-6 | S3 | T91.50 | open |  |
-| R-agent-7 | S3 | T91.3 | open | shown real in `bcc4b03` (stale on screen without the oracle; unnamed in all three arms); fix needs scratch widgets, to the owner |
+| R-agent-7 | S3 | T91.3 | decided-against | D12: a documented limit; shown real in `bcc4b03`, stated in `shadow_check`'s and the audit's rustdoc, pinned by `tests/shadow_masking.rs` |
 | R-agent-8 | S3 | T91.54 | open |  |
 | R-winit-5 | S3 | T91.41 | open |  |
 | R-reload-1 | S3 | T91.40 | open |  |
@@ -1564,7 +1577,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-docs-7 | S4 | T91.55 | open |  |
 | R-critic-1 | S2 (unverified) | T91.16 | open | D6 decided |
 | R-close-1 | S2 | T91.80 | fixed | `8d1c5e7`; 2171 px stale, root 80x60 of 160x120 → 0 px; scale-2 leg green live |
-| R-close-2 | S2 | T91.81 | open | not decided: clip a run, or damage its ink |
+| R-close-2 | S2 | T91.81 | open | D11: clip |
 
 Not findings, tracked here so nothing drops. `check_review_ledger.py`
 reads only the table above.
