@@ -464,6 +464,11 @@ group 3 close through `widget-drive`'s scale-2 leg and `gpu-parity`.
 - Fix: reply -32602 with a sentence.
 - Gate: the reversed rect answers -32602, and a well-formed rect still
   hashes a nonzero number of pixels (the accept direction).
+- **Done 2026-10-14, `1896cf7`.** Red: `[10,0,0,10]` panicked ("slice
+  index starts at 40 but ends at 0"); green: -32602. What building
+  found: **y0 > y1 never panicked, it answered 0 pixels**, a success for
+  a request that meant nothing. Both orders are refused now; an empty
+  rect (`[5,5,5,5]`) still answers 0 pixels.
 
 **T91.8 — `wire::decode` range sums overflow on 32-bit** (R-core-data-8).
 - A 64-bit host cannot overflow `at as usize + len as usize`, so a host
@@ -1470,7 +1475,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-widgets-text-7 | S3 | T91.57 | open |  |
 | R-widgets-other-6 | S3 | T91.48 | open |  |
 | R-widgets-other-7 | S3 | T91.48 | open |  |
-| R-agent-4 | S3 | T91.7 | open |  |
+| R-agent-4 | S3 | T91.7 | fixed | `1896cf7` |
 | R-agent-5 | S3 | T91.49 | open |  |
 | R-agent-6 | S3 | T91.50 | open |  |
 | R-agent-7 | S3 | T91.3 | open | shown real in `bcc4b03` (stale on screen without the oracle; unnamed in all three arms); fix needs scratch widgets, to the owner |
