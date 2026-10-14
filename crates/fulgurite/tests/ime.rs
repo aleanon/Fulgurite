@@ -94,19 +94,28 @@ fn a_partial_fit_is_refused_whole_and_leaves_no_range() {
 }
 
 #[test]
-fn typing_over_a_composition_replaces_it() {
-    // A composition and a selection can both be live; an ordinary edit
-    // must not leave a stale provisional range behind it.
+fn typing_over_a_composition_commits_it() {
+    // An ordinary edit must not leave a stale provisional range behind
+    // it. **Typed over a live composition** (M91/T91.26,
+    // R-widgets-text-5): this case used to `Commit` before it typed, so
+    // the range was already gone and deleting the edit's own commit step
+    // left it green. The edit commits what was provisional (D1: the user
+    // saw it) and then types after it.
     let mut f: TextInput = TextInput::new("ab");
     f.compose(Preedit("ni"));
-    f.compose(Commit("你"));
+    assert_eq!(f.preedit(), Some(2..4), "setup: the composition is live");
     assert!(f.insert("!"));
-    assert_eq!(f.as_str(), "ab你!");
-    assert_eq!(f.preedit(), None);
+    assert_eq!(
+        (f.as_str(), f.preedit()),
+        ("abni!", None),
+        "typing over a live composition left its range"
+    );
+    // The next composition starts at the caret, not inside the old range.
+    f.compose(Preedit("x"));
+    assert_eq!((f.as_str(), f.preedit()), ("abni!x", Some(5..6)));
 
-    // **And under a live one** (M91/T91.9): the case above commits before
-    // it types, so it never edited with a range live. An edit commits the
-    // composition first, so no range is left past the text.
+    // **And Backspace under a live one** (M91/T91.9). An edit commits
+    // the composition first, so no range is left past the text.
     let mut g: TextInput = TextInput::new("ab");
     g.compose(Preedit("ni"));
     assert_eq!(g.preedit(), Some(2..4), "setup: the composition is live");
