@@ -1435,6 +1435,10 @@ offer.** Found by Phase E. Group 3.
   `ime_area.rs` does. They disagree.
 - Fix: shape at the area's own resolved inner width.
 - Gate: that test, under both strategies.
+- **Built 2026-10-15** (`7b0feb9`). The showing's first oracle, painted
+  lines against the clusters' lines, agreed with the defect (one and
+  one: paint cut the single line at the box), so the arm also bounds the
+  end caret by the box and asserts the paragraph wrapped.
 
 **T91.83 — R-close-5: Basic's multi-face fallback is ~60× the one-face
 path per keystroke.** Found by Phase E's bench. Group 3. Category: perf.
@@ -1724,7 +1728,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-close-1 | S2 | T91.80 | fixed | `8d1c5e7`; 2171 px stale, root 80x60 of 160x120 → 0 px; scale-2 leg green live |
 | R-close-2 | S2 | T91.81 | fixed | `b77afeb`; D11 clip; 2,119 px stale → 0; both backends shown red alone (2,131 px outside); no golden or test moved; 3 showcase renders lose 5–6 px of out-of-rect ink |
 | R-close-3 | S2 | T91.17 | fixed | `72d3eeb`; found building R-macros-2's gate; hidden button drew "GO" (256 px²) → nothing |
-| R-close-4 | S2 | T91.82 | open | found by Phase E (T91.28) |
+| R-close-4 | S2 | T91.82 | fixed | `7b0feb9`; a Fixed(200) area in a 400 px offer: end caret 393 past the box's 200, one line → 41, three lines painted and measured; both strategies |
 | R-close-5 | S2 | T91.83 | open | found by Phase E's bench; perf |
 | R-close-6 | S4 | T91.84 | open | found by T91.31; both backends agree |
 
