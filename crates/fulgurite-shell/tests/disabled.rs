@@ -77,3 +77,99 @@ fn the_same_button_enabled_is_pressed() {
     assert!(click(&mut h, c), "the enabled button was not pressed");
     assert_eq!(h.app.off, 1);
 }
+
+// --- a field disabled or hidden after it was focused ---------------------
+
+/// **A field disabled or hidden after it was focused takes no
+/// composition, no paste and gives no copy** — M91/T91.9, R-core-event-5.
+///
+/// Dispatch drops a focus that has gone or been disabled (C5, M57/A16),
+/// but `Host::compose`, `Host::paste_taken_with` and `Host::copy` reach
+/// the focused node directly, and checked only that its index was inside
+/// the table. A window's IME and Ctrl+V reach them with no dispatch in
+/// between, so a field disabled while it held focus still took "XY".
+mod field {
+    use fulgurite::event::Composition::Commit;
+    use fulgurite::style::{Patch, Rule, Selector};
+    use fulgurite::{App as DeriveApp, StaticTree, Widget};
+    use fulgurite_shell::Host;
+    use fulgurite_widgets::prelude::*;
+
+    #[derive(StaticTree, Default)]
+    #[widget(column, spacing = 8.0)]
+    struct Ui {
+        #[widget_id("field")]
+        field: TextInput<String>,
+    }
+
+    #[derive(DeriveApp, Default)]
+    struct App {
+        #[tree]
+        ui: Ui,
+    }
+
+    /// The field, focused by a click (asserted), with all of "hello"
+    /// selected (asserted), then restyled by `patch` and pumped.
+    fn focused_then(patch: Option<Patch>) -> Host<App> {
+        let mut app = App::default();
+        app.ui.field = TextInput::new("hello");
+        let mut h = Host::new(app, 240, 80);
+        h.pump();
+        h.pump();
+        let i = fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, "field").unwrap();
+        let s = h.states[i];
+        h.click(s.pos.x + s.size.w / 2.0, s.pos.y + s.size.h / 2.0);
+        h.pump();
+        assert_eq!(h.input.focus, Some(i as u32), "setup: the click did not focus the field");
+        assert!(h.app.ui.field.select_all(), "setup: nothing to select");
+        assert_eq!(h.copy(), Some("hello"), "setup: the selection is not what copy sends");
+        if let Some(p) = patch {
+            h.set_stylesheet(&[Rule::new(Selector::Id("field"), p)]);
+            h.pump();
+            let st = h.states[i];
+            println!("restyled: disabled {} visible {} size {:?}", st.disabled, h.styles[i].visible, st.size);
+        }
+        h
+    }
+
+    /// What reached the field: (compose took, paste kept, copy, text).
+    fn reach(h: &mut Host<App>) -> (bool, usize, Option<String>, String) {
+        let copied = h.copy().map(str::to_string);
+        let took = h.compose(Commit("X"));
+        let kept = h.paste("Y");
+        (took, kept, copied, h.app.ui.field.as_str().to_string())
+    }
+
+    fn refused(name: &str, patch: Patch) {
+        let mut h = focused_then(Some(patch));
+        let (took, kept, copied, text) = reach(&mut h);
+        println!(
+            "{name}: compose took {took} (want false), paste kept {kept} (want 0), copy {copied:?} (want None), \
+             text {text:?} (want \"hello\")"
+        );
+        assert!(!took, "{name}: a composition reached the field");
+        assert_eq!(kept, 0, "{name}: a paste reached the field");
+        assert_eq!(copied, None, "{name}: copy read the field's selection");
+        assert_eq!(text, "hello", "{name}: the field's text changed");
+    }
+
+    #[test]
+    fn a_field_disabled_after_focus_takes_no_composition_paste_or_copy() {
+        refused("disabled", Patch::new().disabled(true));
+    }
+
+    #[test]
+    fn a_field_hidden_after_focus_takes_no_composition_paste_or_copy() {
+        refused("hidden", Patch::new().visible(false));
+    }
+
+    /// The accept direction: the same field, left alone, takes all three.
+    #[test]
+    fn the_same_field_enabled_takes_them() {
+        let mut h = focused_then(None);
+        let (took, kept, copied, text) = reach(&mut h);
+        println!("enabled: compose took {took}, paste kept {kept}, copy {copied:?}, text {text:?} (want \"XY\")");
+        assert!(took && kept == 1 && copied.as_deref() == Some("hello"));
+        assert_eq!(text, "XY", "the commit replaced the selection and the paste followed it");
+    }
+}

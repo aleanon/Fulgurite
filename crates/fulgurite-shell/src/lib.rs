@@ -2939,8 +2939,9 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// Route one composition step to the focused node — T14.8.
     ///
     /// Returns whether anything changed, so a host knows whether to
-    /// redraw. `false` when nothing is focused or the focused thing does
-    /// not edit text, which are the same answer from a caller's side.
+    /// redraw. `false` when nothing is focused, the focused node is
+    /// disabled or gone (`Host::live_focus`, M91/T91.9), or it does not
+    /// edit text, which are the same answer from a caller's side.
     ///
     /// **A change marks the focused node's subtree** — M41/T41.1
     /// (`docs/plan-boundaries-repair.md` §1.1, R1-F2). The window routes
@@ -2965,11 +2966,8 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         // Input queued before this step goes first (M91/T91.9,
         // R-core-event-4): `intake_now`.
         let drained = self.intake_now();
-        let Some(i) = self.input.focus.map(|f| f as usize) else { return drained };
+        let Some(i) = self.live_focus() else { return drained };
         let table = <A::Tree as fulgurite::Widget>::SUB_TABLE;
-        if i >= table.len() {
-            return drained;
-        }
         let changed = self.app.tree_mut().node_mut(i).compose(c);
         if changed {
             mark_node(&mut self.invalidation, table, Some(i as u32));
@@ -3025,17 +3023,35 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// clipboard (`docs/plan-desktop.md` T14.5).
     ///
     /// Borrowed, so this allocates nothing. `None` when nothing is
-    /// focused, or the focused thing has no selection: there is nothing
+    /// focused, the focused node is disabled or gone (M91/T91.9), or it
+    /// has no selection: there is nothing
     /// to copy either way, and a caller does not need to tell them
     /// apart.
     ///
     /// The *clipboard* is the windowing layer's business. A clipboard is
     /// a platform, and neither this crate nor the core has one.
     pub fn copy(&self) -> Option<&str> {
+        let i = self.live_focus()?;
+        self.app.tree().node(i).selection()
+    }
+
+    /// The focused node, if it can still take input — M91/T91.9
+    /// (R-core-event-5). Inside the table, not [`pass::gone`] (styled
+    /// away or laid out with no area) and not [`pass::disabled_at`]:
+    /// dispatch's own test (C5, M57/A16), which drops such a focus on the
+    /// next event. [`Host::compose`], [`Host::paste_taken_with`] and
+    /// [`Host::copy`] reach the focused node with no dispatch in between
+    /// -- a window's IME and Ctrl+V -- and checked only the table bound,
+    /// so a field disabled while it held focus still took "XY".
+    fn live_focus(&self) -> Option<usize> {
         let i = self.input.focus? as usize;
         let table = <A::Tree as fulgurite::Widget>::SUB_TABLE;
-        (i < table.len()).then_some(())?;
-        self.app.tree().node(i).selection()
+        let live = i < table.len()
+            && i < self.states.len()
+            && i < self.styles.len()
+            && !pass::gone(table.len(), &self.styles, &self.states, i)
+            && !pass::disabled_at(table, &self.states, i);
+        live.then_some(i)
     }
 
     /// The focused node's caret, in **physical** pixels (`[x0, y0, x1,
@@ -3069,8 +3085,9 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// gets the string as typing instead, one event per character with
     /// each line ending (`\r\n`, `\r`, `\n`) as `Key::Enter` and other
     /// control characters dropped, dispatched straight away rather than
-    /// queued; the count is then the events a node took. Nothing focused
-    /// keeps nothing, and answers 0.
+    /// queued; the count is then the events a node took. Nothing focused,
+    /// or a focus that is disabled or gone (M91/T91.9), keeps nothing, and
+    /// answers 0.
     ///
     /// **One pump, whatever the length.** This used to post one
     /// `Event::Text` per character and pump every 64 of them, each pump
@@ -3111,7 +3128,8 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
 
     /// [`Host::paste_with`], answering **whether the focused node took the
     /// paste** — M90/T90.5 (`docs/plan-desktop-integration.md`, X3).
-    /// `None` when nothing took it: no focus, or a focused node whose own
+    /// `None` when nothing took it: no live focus (none, or disabled or
+    /// gone since it was focused, M91/T91.9), or a focused node whose own
     /// [`Node::paste`] answered `None` and which consumed none of the
     /// characters typed in its place — a `Button`, a `MenuBar` title. Then
     /// the window lets Ctrl+V go on as a key, so an Edit menu's Paste
@@ -3126,7 +3144,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         // below.
         self.intake_now();
         let table = <A::Tree as fulgurite::Widget>::SUB_TABLE;
-        let focus = self.input.focus.map(|f| f as usize).filter(|&i| i < table.len());
+        let focus = self.live_focus();
         let hooked = focus.and_then(|i| self.app.tree_mut().node_mut(i).paste(text).map(|n| (i, n)));
         let kept = match hooked {
             Some((i, n)) => {
