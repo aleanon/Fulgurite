@@ -3056,23 +3056,71 @@ mod tests {
     /// genuinely unknown, and this is what it now costs to use.
     #[test]
     fn a_dyn_island_routes_a_handler() {
-        use fulgurite::event::{Handlers, NodeSel};
-        let mut b = Button::<Store, String>::default();
-        b.label = "live".into();
-        b.on_click = |s: &mut Store, _: &EventCtx| s.presses += 1;
-        let direct: Option<fn(&mut Store, &EventCtx)> =
-            Handlers::<Store>::handler(&b, NodeSel { i: 0, inner: None });
-        let island: fulgurite::Dyn<Store> = fulgurite::Dyn::new(b);
-        let through: Option<fn(&mut Store, &EventCtx)> =
-            Handlers::<Store>::handler(&island, NodeSel { i: 0, inner: None });
-        println!("direct {:?}, through a Dyn {:?}", direct.is_some(), through.is_some());
-        assert!(direct.is_some(), "a wired button reports no handler at all");
-        assert!(through.is_some(), "a Dyn island still swallows its content's handlers");
+        // **Rebuilt for M91, R-core-pass-2 / R-core-data-2.** The first
+        // version boxed a single `Button` and asked `handler` with
+        // `NodeSel { i: 0, inner: None }` -- a shape the pass never
+        // produces for an island: `Dyn::hit` reports the content's node
+        // as `inner: Some((0, k))`, and the pass hands that on unchanged.
+        // A lone leaf ignores the selector, so it passed; a derived
+        // container answers `None` for its own index 0, so no handler
+        // inside a multi-node island ever ran. This drives the real
+        // path: a two-button island, a press and release through `pump`.
+        use fulgurite::prelude::*;
 
-        // And it is the *same* handler, not merely some handler.
-        let mut s = Store::default();
-        (through.unwrap())(&mut s, &press_at(0.0, 0.0));
-        assert_eq!(s.presses, 1, "the routed handler is not the button's");
+        #[derive(StaticTree, Default)]
+        #[widget(row, spacing = 8.0)]
+        struct Toolbar {
+            save: Button<Island, &'static str>,
+            quit: Button<Island, &'static str>,
+        }
+
+        #[derive(StaticTree, Default)]
+        #[widget(column, spacing = 0.0)]
+        struct IslandUi {
+            #[widget_id("island")]
+            island: fulgurite::Dyn<Island>,
+        }
+
+        #[derive(fulgurite::App, Default)]
+        struct Island {
+            #[tree]
+            ui: IslandUi,
+            saved: u32,
+            quit: u32,
+        }
+
+        let mut bar = Toolbar::default();
+        bar.save.label = "Save";
+        bar.save.on_click = |s: &mut Island, _: &EventCtx| s.saved += 1;
+        bar.quit.label = "Quit";
+        bar.quit.on_click = |s: &mut Island, _: &EventCtx| s.quit += 1;
+        let mut app = Island::default();
+        app.ui.island = fulgurite::Dyn::new(bar);
+        let mut h: fulgurite_shell::Host<Island> = fulgurite_shell::Host::new(app, 300, 100);
+        h.pump();
+
+        // Toolbar is the island's node 0; Save is 1, Quit 2.
+        let island = fulgurite::style::index_of_wid(<IslandUi as fulgurite::widget::Widget>::SUB_TABLE, "island")
+            .expect("the island id exists");
+        let click = |h: &mut fulgurite_shell::Host<Island>, node: usize| {
+            let s = h.app.ui.island.inner_state(node);
+            let (x, y) = (s.pos.x + s.size.w / 2.0, s.pos.y + s.size.h / 2.0);
+            let hit = fulgurite::pass::hit_test(&h.app.ui, &h.states, x, y).expect("a hit inside the island");
+            assert_eq!(
+                (hit.node as usize, hit.inner.map(|n| n.node as usize)),
+                (island, Some(node)),
+                "setup: the press at ({x}, {y}) did not land on island node {node}"
+            );
+            h.post(Event::down(x, y));
+            h.post(Event::up(x, y));
+            h.pump();
+            (h.app.saved, h.app.quit)
+        };
+        let after_save = click(&mut h, 1);
+        let after_quit = click(&mut h, 2);
+        println!("through a Dyn island: after Save (saved, quit) = {after_save:?}, after Quit {after_quit:?}");
+        assert_eq!(after_save, (1, 0), "a click on Save inside a Dyn island ran nothing");
+        assert_eq!(after_quit, (1, 1), "a click on Quit inside a Dyn island ran the wrong handler");
     }
 
     /// Drive a click on one button, then another, reading back what each

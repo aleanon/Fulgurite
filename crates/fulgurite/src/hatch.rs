@@ -1147,20 +1147,24 @@ impl<S> Node for Dyn<S> {
     }
 }
 
-/// An island's content cannot carry typed handlers: its type is erased,
-/// so it cannot prove `Handlers<S>` for the app's state. Islands are
-/// display content; interactive plugin content needs a message channel
-/// (`docs/events-decision.md`'s async seam), which is the honest place
-/// for it.
-#[cfg(feature = "alloc")]
 /// **Routes into the island** — M23.
 ///
 /// This returned `None` unconditionally until the supertrait above
 /// existed, and the comment explaining why was correct about the cause
 /// and wrong about it being unavoidable: nothing can be forwarded to a
 /// `Box<dyn Node>`, so the island boxes a `dyn NodeFor<S>` instead.
+///
+/// **The selector is unwrapped, as `List`'s and `Repeat`'s are** — M91,
+/// R-core-pass-2. [`Dyn`]'s `hit` reports the content's node as `inner:
+/// Some((0, k))`, and the pass hands that on with `i` naming the island.
+/// This forwarded it unchanged, so the content was asked about its own
+/// index 0 — its root — and a derived container answers `None` there: no
+/// handler inside a multi-node island ran. A lone leaf ignores the
+/// selector, which is why a one-button island worked.
+#[cfg(feature = "alloc")]
 impl<S> crate::event::Handlers<S> for Dyn<S> {
     fn handler(&self, sel: crate::event::NodeSel) -> Option<fn(&mut S, &crate::event::EventCtx)> {
-        self.inner.handler_for(sel)
+        let (_, node) = sel.inner?;
+        self.inner.handler_for(crate::event::NodeSel { i: node as usize, inner: None })
     }
 }
