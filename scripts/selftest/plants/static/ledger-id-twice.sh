@@ -3,7 +3,8 @@
 CHECK='python3 scripts/check_review_ledger.py --repo ../../..'
 EXPECT='line [0-9]+ \(R-agent-7\): R-agent-7 is listed twice \(also line [0-9]+\)'
 plant() {
-    replace docs/plan-review-fixes-26ff183.md \
-        '| R-agent-8 | S3 | T91.54 | open |  |' \
-        $'| R-agent-8 | S3 | T91.54 | open |  |\n| R-agent-7 | S3 | T91.3 | fixed | `33b8051` |'
+    # After R-agent-8's row, whatever its status: anchored on the id.
+    sub docs/plan-review-fixes-26ff183.md \
+        '^(\| R-agent-8 \|.*)$' \
+        '\1\n| R-agent-7 | S3 | T91.3 | fixed | `33b8051` |'
 }

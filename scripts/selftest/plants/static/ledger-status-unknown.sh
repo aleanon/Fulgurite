@@ -3,7 +3,10 @@
 CHECK='python3 scripts/check_review_ledger.py --repo ../../..'
 EXPECT='line [0-9]+ \(R-core-pass-3\): status `done` is not one of'
 plant() {
-    replace docs/plan-review-fixes-26ff183.md \
-        '| R-core-pass-3 | S2 | T91.11 | open |  |' \
-        '| R-core-pass-3 | S2 | T91.11 | done |  |'
+    # Anchored on the id, not the row's text: the row's status moves as
+    # the ledger fills, and an exact-text anchor stopped applying the day
+    # T91.11 fixed this finding (ci 146de8f: "edit did not apply").
+    sub docs/plan-review-fixes-26ff183.md \
+        '^(\| R-core-pass-3 \|[^|]*\|[^|]*\| )[a-z-]+( \|)' \
+        '\1done\2'
 }

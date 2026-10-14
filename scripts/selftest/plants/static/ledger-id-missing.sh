@@ -5,5 +5,6 @@
 CHECK='python3 scripts/check_review_ledger.py --repo ../../..'
 EXPECT='R-lss-6 \(defined at docs/results-review-26ff183\.md:[0-9]+\) is in no ledger row'
 plant() {
-    drop_lines docs/plan-review-fixes-26ff183.md '| R-lss-6 | S3 | T91.44 | open |  |'
+    # The id's cell alone: the rest of the row changes as the ledger fills.
+    drop_lines docs/plan-review-fixes-26ff183.md '| R-lss-6 |'
 }
