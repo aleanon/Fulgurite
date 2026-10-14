@@ -207,10 +207,12 @@ mod paste_precedence {
         application(boot).size(400, 200).menu(&SECTIONS, |_: &Ran| MenuMask::ALL).on_menu(on_menu)
     }
 
-    /// A clipboard that is not the desktop's.
-    struct Fake(Option<String>);
+    /// A clipboard that is not the desktop's, counting its reads: on X11
+    /// a read is a synchronous selection round trip.
+    struct Fake(Option<String>, u32);
     impl ClipText for Fake {
         fn read(&mut self) -> Option<String> {
+            self.1 += 1;
             self.0.clone()
         }
         fn write(&mut self, text: &str) {
@@ -247,7 +249,7 @@ mod paste_precedence {
     fn ctrl_v_on_a_button_reaches_the_paste_accelerator_and_a_field_keeps_it() {
         let mut s: Local<App, Crashing> = Local::from_program(program(), Crashing);
         s.host.pump();
-        let mut clip = Fake(Some("x".into()));
+        let mut clip = Fake(Some("x".into()), 0);
 
         // ANCHOR: x3_gate
         focus(&mut s, "btn");
@@ -266,5 +268,36 @@ mod paste_precedence {
         assert!(consumed, "a field's paste was not consumed");
         assert_eq!(text, "x", "the field did not take the paste");
         assert_eq!(ids, 1, "a field's paste also ran the menu");
+    }
+
+    /// **A plain "v" never reads the clipboard** — M91/T91.15, R-winit-4
+    /// (`docs/results-review-26ff183.md`). `clipboard_shortcut` fetched by
+    /// key first and checked the modifiers afterwards, so every "v" typed
+    /// into a field was a synchronous selection round trip on X11, and a
+    /// busy or hung clipboard owner stalled typing. Shown by the read
+    /// count, not timed. The test above only ever held Ctrl.
+    #[test]
+    fn a_plain_v_or_an_unfocused_ctrl_v_does_not_read_the_clipboard() {
+        let mut s: Local<App, Crashing> = Local::from_program(program(), Crashing);
+        s.host.pump();
+        let mut clip = Fake(Some("x".into()), 0);
+        focus(&mut s, "field");
+        for _ in 0..3 {
+            let consumed = clipboard_shortcut(&mut s, Some(Key::Char('v')), Mods::NONE, Os::Other, &mut clip);
+            assert!(!consumed, "a plain v was consumed as a shortcut");
+        }
+        let plain = clip.1;
+        s.host.input.focus = None;
+        clipboard_shortcut(&mut s, Some(Key::Char('v')), Mods::CTRL, Os::Other, &mut clip);
+        let unfocused = clip.1 - plain;
+        println!("clipboard reads: 3 plain v into a focused field {plain} (want 0); Ctrl+V with nothing focused {unfocused} (want 0)");
+        assert_eq!(plain, 0, "a plain v read the clipboard");
+        assert_eq!(unfocused, 0, "Ctrl+V with nothing focused read the clipboard");
+        // Accept: Ctrl+V into the focused field reads it, once.
+        focus(&mut s, "field");
+        let consumed = ctrl_v(&mut s, &mut clip);
+        let reads = clip.1 - plain - unfocused;
+        println!("Ctrl+V into the field: consumed {consumed}, reads {reads} (want 1), text {:?}", s.host.app.ui.field.as_str());
+        assert!(consumed && reads == 1, "Ctrl+V into a focused field did not read the clipboard once");
     }
 }

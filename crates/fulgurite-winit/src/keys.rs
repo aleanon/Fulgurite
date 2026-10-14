@@ -25,6 +25,14 @@ pub enum Os {
 impl Os {
     /// The platform this build targets.
     pub const CURRENT: Os = if cfg!(target_os = "macos") { Os::MacOs } else { Os::Other };
+
+    /// The clipboard shortcuts' modifier: Cmd on macOS, Ctrl elsewhere.
+    pub fn shortcut(self) -> Mods {
+        match self {
+            Os::MacOs => Mods::META,
+            Os::Other => Mods::CTRL,
+        }
+    }
 }
 
 /// What a clipboard shortcut does, when it is one.
@@ -72,11 +80,7 @@ pub struct Shortcut {
 /// [`Clip::Swallow`] is no longer an answer this gives; it stays for a
 /// caller that wants to consume a key without acting.
 pub fn clipboard_decision(s: Shortcut) -> Option<Clip> {
-    let shortcut = match s.os {
-        Os::MacOs => Mods::META,
-        Os::Other => Mods::CTRL,
-    };
-    if !s.mods.has(shortcut) || !s.focused {
+    if !s.mods.has(s.os.shortcut()) || !s.focused {
         return None;
     }
     match s.key? {
@@ -121,6 +125,14 @@ impl ClipText for crate::Clipboard {
 /// the clipboard was swallowed, so an Edit menu's Paste accelerator never
 /// fired, and no agent input passes through here to have seen it.
 pub fn clipboard_shortcut(session: &mut dyn Session, key: Option<Key>, mods: Mods, os: Os, clip: &mut dyn ClipText) -> bool {
+    // **The modifier and the focus first** (M91/T91.15, R-winit-4): they
+    // are free, and the clipboard is not. A read is a synchronous
+    // selection round trip on X11, and this ran it for every plain "v"
+    // typed, so a busy or hung clipboard owner stalled typing.
+    // `clipboard_decision` answers `None` for either anyway.
+    if !mods.has(os.shortcut()) || !session.has_focus() {
+        return false;
+    }
     // Only what the decision needs is read: the selection for c/x, the
     // clipboard for v.
     let copied = match key {
