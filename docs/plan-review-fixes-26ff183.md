@@ -717,6 +717,11 @@ clamped offset** (R-core-data-4).
     become public.
   - `Node::scroll_offset` returns the clamped offset as well, or its
     rustdoc says why it stays raw.
+- **Built 2026-10-14** (`eef44c2`). The finding's "made taller" is a
+  sheet that sizes the grid in the gate, since a resized window left the
+  grid at its own fixed height. Each half was shown on its own: the
+  grid's half only shows on the last rows, where the raw row passed the
+  end and the grid declined the press.
 
 **Close group 2: Phases C and D.**
 
@@ -1498,7 +1503,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-core-event-7 | S2 | T91.12 | fixed | `a1d342d`; the "later dividers" are PaneGrid's |
 | R-core-data-1 | S1 (raised, §6) | — | fixed | `33b8051` |
 | R-core-data-3 | S2 | T91.35 | open | D3 decided |
-| R-core-data-4 | S2 | T91.23 | open |  |
+| R-core-data-4 | S2 | T91.23 | fixed | `eef44c2`; grown grid selected 998 under drawn 988 → 988; DataGrid's own half (999,0) → (999,1); scroll_offset clamped; both strategies |
 | R-core-data-5 | S2 | T91.36 | open |  |
 | R-macros-1 | S2 | T91.17 | fixed | `ff36368`; hidden enum drew ["WORDS","GO"], button 44x34 and a Tab stop → none, 0x0; hide-then-show equal under Boundaries and Everything |
 | R-macros-3 | S2 | T91.17 | fixed | `424339e`; Fill share 398 → 800 of 800, gap 20 → 10 in a row and a wrap, grid cell (0,30) → (30,0); `ops::takes_space` reads the seed so an `Either` keeps its gap; firmware_interactive +612 B, stack cold +48 B |
