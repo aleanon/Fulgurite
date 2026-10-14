@@ -945,6 +945,15 @@ R-widgets-text-6).
 - Fix: intersect into the top slot.
 - Gate: `clip_depth.rs`, whose comment calls dropping "conservative",
   asserts containment at depth 9 and 12.
+- **Built 2026-10-15** (`dc0da41`). Not "into the top slot": the top
+  slot is a real list scope and could not be restored when the deep
+  scopes close, so one extra slot holds the intersection of every scope
+  past the eighth. A sibling drawn between two deep scopes' closes is
+  over-clipped until the outer one closes; the rustdoc says so.
+  `alloc_gate_threads.rs` fails without `--nocapture` (41 allocations a
+  frame against 25: libtest's output capture is inherited by each
+  spawned worker). `just threads` passes `--nocapture`, so this is the
+  recipe's known condition, not a regression; run it that way.
 
 **T91.33 — banded frames allocate scratch per worker per frame**
 (R-shell-raster-2, `--features threads,raster-counters`).
@@ -1657,7 +1666,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-shell-host-3 | S3 | T91.14 | fixed | `0377df2`; adds `LongPress::touch()` |
 | R-shell-raster-4 | S3 | T91.6 | fixed | `aef9fe2` |
 | R-shell-raster-5 | S3 | T91.31 | fixed | `2ebce72`; 2 px box with a 1 px border [63, 63] against the filled box's [127, 127] → equal; GPU regions 108 and 76 px over 8 → 0 |
-| R-shell-raster-6 | S3 | T91.32 | open |  |
+| R-shell-raster-6 | S3 | T91.32 | fixed | `dc0da41`; 9 nested scopes inked 2116 px against the innermost's 1936 → 1936; 12 deep → 1444 of 1444 |
 | R-shell-text-4 | S3 | T91.28 | fixed | `9ecf611`; red 10 of 21 carets outside the box or off the pen, green 0 |
 | R-shell-text-5 | S3 | T91.29 | fixed | `1f10e47`; red 503 GPU pixels after `set_font` (RTX 4070) and an outline 3 px low after `set_stack`, green 0 and equal |
 | R-shell-text-6 | S3 | T91.29 | fixed-unshown | `14f53ee`; no macOS face here. Shown on the candidate table (Helvetica regular = bold, red; (…, 0)/(…, 1), green), and the index mechanism on Noto Sans CJK |
