@@ -95,6 +95,10 @@ const REFUSED: &[(&str, &str, &str, u32, u32)] = &[
     ("theme", "@theme dark { ink: #ffffff; }", "`@theme` is not in v1", 1, 1),
     ("unknown at-rule", "@import \"x.lss\";", "unknown at-rule `@import`", 1, 1),
     ("important", "#t { color: #ffffff !important; }", "`!important` is not in v1", 1, 21),
+    // M91/T91.4, R-lss-1: inside a function's parentheses this looped the
+    // parser until memory ran out. `tests/hostile.rs` runs it, and the
+    // fuzz corpus, under an allocation ceiling and a deadline.
+    ("important in a function", "#t { width: fixed(12px !important); }", "`!important` is not in v1", 1, 24),
     ("bad hex", "#t { color: #12345; }", "invalid colour `#12345`", 1, 13),
     ("bad unit", "#t { font-size: 12em; }", "unknown unit in `12em`", 1, 17),
     ("comma value", "#t { padding: 1px, 2px; }", "`,` in the value of `padding`", 1, 18),

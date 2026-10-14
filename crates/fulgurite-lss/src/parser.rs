@@ -629,13 +629,28 @@ impl Parser {
                     self.bump();
                     let mut args = Vec::new();
                     let mut ok = true;
-                    while !self.at(&Tk::RParen) && !self.eof() && !self.at(&Tk::Semi) && !self.at(&Tk::RBrace) {
+                    // The loop stops wherever `value()` does, `!` included:
+                    // `value()` stops on `!` without consuming it, and a loop
+                    // that did not would ask it again forever, pushing an
+                    // error each time until memory ran out (M91/T91.4,
+                    // R-lss-1). The `!` is then refused by `declaration`.
+                    while !matches!(self.cur(), Tk::RParen | Tk::Semi | Tk::RBrace | Tk::Bang | Tk::Eof) {
+                        let before = self.pos;
                         match self.value(&format!("`{name}(..)`")) {
                             Some(v) => args.push(v),
                             None => ok = false,
                         }
                         if self.at(&Tk::Comma) {
                             self.bump();
+                        }
+                        // Whatever else `value()` may stop on, every turn
+                        // advances: the same guard the rule and sheet loops
+                        // carry.
+                        if self.pos == before {
+                            let (s, found) = (self.span(), describe(self.cur()));
+                            self.err(s, format!("unexpected {found} in the arguments of `{name}(`"));
+                            self.bump();
+                            ok = false;
                         }
                     }
                     if self.at(&Tk::RParen) {
