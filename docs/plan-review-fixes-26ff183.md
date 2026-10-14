@@ -972,6 +972,12 @@ R-widgets-text-6).
 - Gate: the extended scene. The frame is measured after warm-up, so the
   first frame's growth is not counted, and `worker == 0` is kept
   exactly.
+- **Built 2026-10-15** (`f2ba44e`). The red was 224 a frame on this
+  scene (32 strips), not the review's 128. **No glass panel**: a list
+  with one never bands, so the `bands >= 2` setup refuses it. The gate
+  needs `--nocapture` (as `just threads` runs it): under libtest's
+  capture each spawned worker inherits it, and the frame thread reads 41
+  against 25.
 
 **T91.34 — review the unread GPU internals.**
 - About 2,000 of `fulgurite-wgpu`'s 2,629 lines were never read:
@@ -1624,7 +1630,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-shell-host-2 / R-winit-2 | S2 | T91.37 | open |  |
 | R-winit-1 / R-shell-session-4 | S2 | T91.37 | open |  |
 | R-shell-raster-1 | S2 | T91.31 | fixed | `30ae996`; 21 px circle at half alpha, centre column 63 against 127 → 127; GPU centre column 15 px over 8 → 0 |
-| R-shell-raster-2 | S2 | T91.33 | open |  |
+| R-shell-raster-2 | S2 | T91.33 | fixed | `f2ba44e`; worker code 224.00 allocations a frame (8 workers, 32 strips, full-height path) → 0.00; frame thread 25 of 25 |
 | R-shell-raster-3 | S2 | T91.5 | fixed | `e66a995` |
 | R-shell-text-2 | S2 | T91.28 | fixed | `06152e6`; red caret 27.73 px left of `dog` under Complex, green 2.00 (a bearing); K81a on Latin 1.04x, holds |
 | R-shell-text-3 | S3 (lowered, §6) | T91.29 | fixed | `17a2719`; red `直` shaped as face 0's glyph 27873 from a fallback at index 2, green 27874 |
