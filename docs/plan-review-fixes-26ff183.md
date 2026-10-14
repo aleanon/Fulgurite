@@ -1463,7 +1463,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-core-event-2 | S1 | — | fixed | `552212d` |
 | R-shell-text-1 | S1 | — | fixed | `b1568f4` |
 | R-core-pass-2 / R-core-data-2 | S2 | T91.18 | open |  |
-| R-core-pass-3 | S2 | T91.11 | open |  |
+| R-core-pass-3 | S2 | T91.11 | fixed | `6c04829` |
 | R-core-pass-4 | S2 | T91.19 | open |  |
 | R-core-style-1 | S2 | T91.30 | open |  |
 | R-core-event-3 | S2 | T91.10 | fixed | `7531073`; also stops accesskit advertising Focus on a disabled node |
