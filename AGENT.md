@@ -951,7 +951,7 @@ found" section rather than silently replacing itself.
   - **Group 1 (Phases A and B) CLOSED: `just ci-verify 624eb5d` green**
     (31 steps, 0 failed, 0 skipped), landed on `main` 2026-10-14.
     - **Closing it found that M57/D6's scale-2 leg had never run at
-      scale 2 in CI**, because winit ignores `WINIT_X11_SCALE_FACTOR`
+      scale 2 in CI**, because winit ignores WINIT_X11_SCALE_FACTOR
       under Xephyr. That is R-scripts-gates-3 on Xephyr; the window's
       own `FULGURITE_SCALE` now forces it.
     - **Running at scale 2 for the first time, the leg found R-close-1:**
