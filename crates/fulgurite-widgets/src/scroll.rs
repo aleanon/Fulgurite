@@ -86,6 +86,19 @@ pub struct ScrollView<W: Widget> {
     /// Where along the thumb a bar drag took hold, while one is in
     /// progress (M44/T44.10).
     grab: Option<f32>,
+    /// The viewport this scroller last published as its content's `Fill`
+    /// span — M91, R-core-pass-4.
+    ///
+    /// `Fill` inside divides the span, not the content's limits, and a
+    /// derived container's relayout boundary keys on the limits alone. A
+    /// scroller offered a loose height hands its content the same limits
+    /// whatever its viewport, so a clean content subtree kept the old
+    /// viewport's Fill shares. When the span changes, the content is laid
+    /// out under [`fulgurite::invalidate::Changed::ALL`]. Kept here, on
+    /// the one widget that publishes a span, rather than as a skip key on
+    /// every `NodeState`, which would grow it past its 88 B
+    /// (`docs/plan-review-fixes-26ff183.md` T91.19, K91a).
+    published: Size,
 }
 
 impl<W: Widget + Default> Default for ScrollView<W> {
@@ -105,6 +118,8 @@ impl<W: Widget> ScrollView<W> {
             thumb: None,
             box_size: Size { w: 0.0, h: 0.0 },
             grab: None,
+            // No viewport is negative, so the first layout publishes.
+            published: Size { w: -1.0, h: -1.0 },
         }
     }
 
@@ -316,8 +331,19 @@ impl<W: Widget> Node for ScrollView<W> {
             Axis::Column => Constraints { max_h: f32::INFINITY, ..inner },
             Axis::Row => Constraints { max_w: f32::INFINITY, ..inner },
         };
+        // A new span re-divides every Fill inside, and nothing in the
+        // content's limits says so (R-core-pass-4): lay it out whole.
+        let spanned = viewport != self.published;
+        self.published = viewport;
         let content = cx.with_fill_span(viewport, |cx| {
-            self.content.layout(cx, loosened, style, st, i + Self::AT)
+            if spanned {
+                let kept = core::mem::replace(&mut cx.changed, fulgurite::invalidate::Changed::ALL);
+                let size = self.content.layout(cx, loosened, style, st, i + Self::AT);
+                cx.changed = kept;
+                size
+            } else {
+                self.content.layout(cx, loosened, style, st, i + Self::AT)
+            }
         });
 
         let size = outer;

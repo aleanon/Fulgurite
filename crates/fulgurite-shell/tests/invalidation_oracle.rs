@@ -443,3 +443,91 @@ fn changed_constraints_defeat_the_skip_even_when_nothing_is_marked() {
     host.pump();
     assert_eq!(size_of(&host, "card"), wide);
 }
+
+// ---- M91/T91.19, R-core-pass-4: a scroller's viewport is a skip key -----
+//
+// Fill inside a scroller divides the scroller's *viewport*, published
+// through `LayoutCx::with_fill_span`, not the content's limits. The
+// derive's relayout boundary keys on the limits alone, and a scroller
+// offered a loose height hands its content byte-identical limits when the
+// viewport changes, so a clean content subtree kept the Fill shares of
+// the old viewport. The session above has no scroller, so it never
+// published a span.
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Scrollee {
+    items: fulgurite_widgets::ops::Fixed,
+    gap: Spacer,
+    #[widget_id("footer")]
+    footer: fulgurite_widgets::ops::Fixed,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(row, spacing = 0.0)]
+struct Body {
+    scroll: fulgurite_widgets::ScrollView<Scrollee>,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Framed {
+    #[widget_id("banner")]
+    banner: fulgurite_widgets::ops::Fixed,
+    #[widget_id("body")]
+    body: Body,
+}
+
+#[derive(DeriveApp, Default)]
+struct Scrolled {
+    #[tree]
+    ui: Framed,
+}
+
+fn scrolled_sheet() -> Vec<Rule> {
+    vec![
+        Rule::new(Selector::Id("body"), Patch::new().height(Length::FILL)),
+        Rule::new(Selector::Kind("spacer"), Patch::new().height(Length::FILL)),
+    ]
+}
+
+/// Lay the scroller out, then make a banner appear above it: the body
+/// row, and so the scroller's viewport, gets 40 px shorter.
+fn banner_session<I: Invalidation>() -> (fulgurite::Size, NodeState, NodeState) {
+    let mut h: Host<Scrolled, fulgurite::Incremental, I> = Host::new(Scrolled::default(), 200, 200);
+    h.app.ui.body.scroll.content.items = fulgurite_widgets::ops::Fixed { w: 50.0, h: 30.0 };
+    h.app.ui.body.scroll.content.footer = fulgurite_widgets::ops::Fixed { w: 50.0, h: 20.0 };
+    h.set_stylesheet(&scrolled_sheet());
+    h.pump();
+    h.pump();
+    let footer = fulgurite::style::index_of_wid(<Framed as fulgurite::widget::Widget>::SUB_TABLE, "footer")
+        .expect("the footer id");
+    let before = h.states[footer];
+    h.app.ui.banner = fulgurite_widgets::ops::Fixed { w: 200.0, h: 40.0 };
+    assert!(h.invalidate("banner"), "setup: the banner id exists");
+    h.pump();
+    let scroll = fulgurite::style::index_of_wid(<Framed as fulgurite::widget::Widget>::SUB_TABLE, "body")
+        .expect("the body id")
+        + 1;
+    (h.states[scroll].size, before, h.states[footer])
+}
+
+#[test]
+fn a_scrollers_fill_content_follows_its_viewport_under_both_strategies() {
+    let (view_e, before_e, after_e) = banner_session::<Everything>();
+    let (view_b, before_b, after_b) = banner_session::<Boundaries<64>>();
+    println!(
+        "viewport {view_e:?} (Everything) / {view_b:?} (Boundaries); footer before y {} / {}, after y {} (Everything) / {} (Boundaries)",
+        before_e.pos.y, before_b.pos.y, after_e.pos.y, after_b.pos.y
+    );
+    // Setup: the footer sat at the bottom of a 200 px viewport, and the
+    // banner took 40 px from it.
+    assert_eq!(before_e.pos.y + before_e.size.h, 200.0, "setup: the footer ends at the viewport's bottom");
+    assert_eq!(view_e.h, 160.0, "setup: the banner did not shrink the scroller's viewport");
+    assert_eq!(after_e.pos.y + after_e.size.h, 200.0, "setup: under Everything the footer follows the viewport");
+    assert_eq!(
+        (after_b.pos, after_b.size),
+        (after_e.pos, after_e.size),
+        "the footer kept the old viewport's Fill share under Boundaries"
+    );
+}
