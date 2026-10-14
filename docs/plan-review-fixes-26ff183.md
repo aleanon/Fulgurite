@@ -661,6 +661,10 @@ R-core-data-2).
 - Gate: rebuild `a_dyn_island_routes_a_handler`, which queries a
   `NodeSel` shape the pass never produces, as a two-button island
   driven through `hit_test` and a pump.
+- **Built 2026-10-14** (`1fcdd6f`, `5db8840`). Once the enum stopped
+  claiming hits, `style_reads` measured its `cursor` as unread, so the
+  enum's seed no longer declares it and W1010 now reports a cursor rule
+  on an enum.
 
 **T91.19 — the relayout boundary ignores `fill_span`** (R-core-pass-4).
 - Show: a FILL `ScrollView` whose viewport changes under loose limits.
@@ -1479,7 +1483,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-core-pass-1 / R-core-event-1 | S1 | — | fixed | `e999b32` |
 | R-core-event-2 | S1 | — | fixed | `552212d` |
 | R-shell-text-1 | S1 | — | fixed | `b1568f4` |
-| R-core-pass-2 / R-core-data-2 | S2 | T91.18 | open |  |
+| R-core-pass-2 / R-core-data-2 | S2 | T91.18 | fixed | `1fcdd6f`; Save/Quit in a pumped island (0,0) → (1,1); the vacuous showcase test rebuilt in place |
 | R-core-pass-3 | S2 | T91.11 | fixed | `6c04829` |
 | R-core-pass-4 | S2 | T91.19 | open |  |
 | R-core-style-1 | S2 | T91.30 | open |  |
@@ -1495,7 +1499,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-macros-1 | S2 | T91.17 | fixed | `ff36368`; hidden enum drew ["WORDS","GO"], button 44x34 and a Tab stop → none, 0x0; hide-then-show equal under Boundaries and Everything |
 | R-macros-3 | S2 | T91.17 | fixed | `424339e`; Fill share 398 → 800 of 800, gap 20 → 10 in a row and a wrap, grid cell (0,30) → (30,0); `ops::takes_space` reads the seed so an `Either` keeps its gap; firmware_interactive +612 B, stack cold +48 B |
 | R-macros-4 / R-lss-2 | S2 | T91.42 | open | D4 decided |
-| R-macros-5 | S2 | T91.18 | open |  |
+| R-macros-5 | S2 | T91.18 | fixed | `5db8840`; click beside a toast hit the enum (2) → the content (1); `CURSOR` left the enum's seed, which `style_reads` then required |
 | R-lss-1 | S2 | T91.4 | fixed | `5e77444` |
 | R-lss-3 | S2 | T91.43 | open |  |
 | R-shell-host-1 | S2 | T91.37 | open |  |
