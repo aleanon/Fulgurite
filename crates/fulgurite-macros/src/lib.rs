@@ -1899,6 +1899,21 @@ fn expand_enum(
                     i: usize,
                 ) -> ::fulgurite::Size {
                     let me = style[i];
+                    // **A hidden enum hides its whole span**, the active
+                    // variant included, as the struct derive does — M91,
+                    // R-macros-1. This read nothing of `me.visible`, so
+                    // only the enum's own slot collapsed (`resolve_self`
+                    // zeroes a hidden node) while the active variant was
+                    // laid out at full size, painted, and kept as a Tab
+                    // stop. Restyling it visible again marks the whole
+                    // subtree (`Host::restyle_subtree`, or a full sheet's
+                    // `mark_all`), so the stamp below cannot be returned
+                    // by the variant's own relayout boundary.
+                    if !me.visible {
+                        return ::fulgurite::ops::hide_subtree(
+                            st, i, limits, <Self as ::fulgurite::widget::Widget>::NODE_COUNT,
+                        );
+                    }
                     // Inactive variants are hidden, not stale: their
                     // slots would otherwise keep the geometry from
                     // whenever they were last active, which paint, the

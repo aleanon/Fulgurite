@@ -160,3 +160,31 @@ fn the_same_session_under_everything_is_unaffected() {
     h.pump();
     assert_eq!((h.states[pane].size.w, h.states[pane].size.h), (PANE_W, PANE_H));
 }
+
+/// M91, R-macros-1: a hidden enum now stamps its **whole** span, the
+/// active variant included, so showing it again is T26.1's shape a second
+/// time — the variant's clean-skip could hand back the hide's zero. It
+/// does not, because restyling marks the subtree it rewrote; this is the
+/// session that says so, under `Boundaries` and against `Everything`.
+fn hide_then_show<I: fulgurite::invalidate::Invalidation>() -> (fulgurite::Size, fulgurite::Size) {
+    let mut h: Host<Screen, fulgurite::Incremental, I> = settled();
+    let pane = pane_index();
+    let mut hidden = sheet();
+    hidden.push(Rule::new(Selector::Id("stage"), Patch::new().visible(false)));
+    assert!(h.restyle_subtree(&hidden, "stage"), "setup: the stage id exists");
+    h.pump();
+    let gone = h.states[pane].size;
+    assert!(h.restyle_subtree(&sheet(), "stage"), "setup: the stage id exists");
+    h.pump();
+    (gone, h.states[pane].size)
+}
+
+#[test]
+fn a_hidden_enum_shown_again_lays_its_variant_out_under_both_strategies() {
+    let b = hide_then_show::<Boundaries<16>>();
+    let e = hide_then_show::<fulgurite::invalidate::Everything>();
+    println!("hidden then shown: Boundaries {b:?}, Everything {e:?}");
+    assert_eq!(b.0, fulgurite::Size::default(), "setup: hiding the enum zeroed its active variant");
+    assert_eq!((b.1.w, b.1.h), (PANE_W, PANE_H), "shown again, the variant kept the hide's zero");
+    assert_eq!(b, e, "Boundaries and Everything disagree about a hidden-then-shown enum");
+}

@@ -152,3 +152,116 @@ fn a_hidden_leaf_takes_zero_space_and_does_not_draw() {
     );
     assert!(texts(&hidden.list).contains(&"SECRET".to_owned()), "siblings are unaffected");
 }
+
+// ---- M91/T91.17: a derived enum, and a hidden child's share ----------
+//
+// R-macros-1, R-macros-3 (`docs/results-review-26ff183.md`). Everything
+// above hides a *struct*. The enum derive never read its own `visible`,
+// so only the enum's slot collapsed while its active variant was laid
+// out, painted and kept as a Tab stop; and a row, a column and a flow
+// counted a hidden child in their gaps and their Fill portions.
+
+use fulgurite_widgets::ops::Button;
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Words {
+    text: Label,
+    go: Button<(), &'static str>,
+}
+
+#[derive(StaticTree)]
+#[allow(dead_code)] // `Block` is never built: the active variant is the point.
+enum Stage {
+    Words(Words),
+    Block(Fixed),
+}
+
+impl Default for Stage {
+    fn default() -> Self {
+        Stage::Words(Words::default())
+    }
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct EnumUi {
+    #[widget_id("stage")]
+    stage: Stage,
+    tail: Label,
+}
+
+fn styled<W: Widget + fulgurite::Node>(w: &mut W, sheet: &[Rule]) -> Vec<Style> {
+    let mut styles: Vec<Style> = pass::default_styles(w);
+    fulgurite::style::cascade(<W as Widget>::SUB_TABLE, <W as Widget>::SEEDS, sheet, &mut styles);
+    styles
+}
+
+fn laid<W: Widget + fulgurite::Node>(w: &mut W, sheet: &[Rule], view: Constraints) -> (Vec<NodeState>, Vec<Style>) {
+    let styles = styled(w, sheet);
+    let mut st = vec![NodeState::default(); W::NODE_COUNT];
+    pass::layout(w, &styles, &mut st, view);
+    (st, styles)
+}
+
+fn hide(id: &'static str) -> Rule {
+    Rule::new(Selector::Id(id), Patch::new().visible(false))
+}
+
+#[test]
+fn a_hidden_enum_hides_its_active_variant() {
+    let make = || {
+        let mut ui = EnumUi::default();
+        if let Stage::Words(w) = &mut ui.stage {
+            w.text.set("WORDS");
+            w.go.label = "GO";
+        }
+        ui
+    };
+    let table = <EnumUi as Widget>::SUB_TABLE;
+    let stage = fulgurite::style::index_of_wid(table, "stage").expect("the stage id exists");
+    // `Words` is the enum's first variant, so its root is the enum's next
+    // slot, its label the one after and its button the one after that.
+    let button = stage + 3;
+    assert!(table[button].is_focusable(), "setup: slot {button} is the variant's button");
+
+    // Setup: shown, the variant draws its text and its button is a Tab stop.
+    let mut shown = make();
+    let (st, styles) = laid(&mut shown, &[], VIEW);
+    let mut list = DisplayList::new();
+    pass::paint(&shown, &st, &mut list);
+    assert!(texts(&list).contains(&"WORDS".to_owned()), "setup: the shown variant draws");
+    assert_eq!(
+        pass::next_focusable_in(table, &st, &styles, None, 0..table.len()),
+        Some(button as u32),
+        "setup: the shown variant's button is a Tab stop"
+    );
+
+    let mut hidden = make();
+    let (st, styles) = laid(&mut hidden, &[hide("stage")], VIEW);
+    let mut list = DisplayList::new();
+    pass::paint(&hidden, &st, &mut list);
+    println!(
+        "hidden enum: own size {:?}, variant root {:?}, button {:?}, texts {:?}",
+        st[stage].size,
+        st[stage + 1].size,
+        st[button].size,
+        texts(&list)
+    );
+    assert_eq!(st[stage].size, fulgurite::Size::default(), "setup: the enum's own slot is hidden");
+    assert!(
+        !texts(&list).contains(&"WORDS".to_owned()),
+        "a hidden enum's active variant still draws its text: {:?}",
+        texts(&list)
+    );
+    assert_eq!(
+        st[button].size,
+        fulgurite::Size::default(),
+        "a hidden enum's active variant still has geometry"
+    );
+    assert_eq!(
+        pass::next_focusable_in(table, &st, &styles, None, 0..table.len()),
+        None,
+        "a hidden enum's active variant is still a Tab stop"
+    );
+}
