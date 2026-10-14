@@ -1545,3 +1545,46 @@ fn translucent_shapes_blend_once_on_both_backends() {
     }
     assert_eq!(worst, 0, "a translucent shape differs between the backends inside its own box");
 }
+
+/// **Every snapped path agrees across the backends at a fractional
+/// scale** — M91/T91.34's first lead question: does the GPU snap
+/// hairlines and shared edges as the software now does (T91.30)?
+///
+/// `Scaled` snaps before either backend sees the list, so the question
+/// is whether each backend draws a whole-pixel edge the same way for
+/// every snapped command, not only for `rect`
+/// (`hairlines_through_scaled_agree_at_fractional_scales`). Rounded and
+/// stroked hairlines, a rect and a rounded rect sharing a `.5` edge, and
+/// a square gradient inside a 1 px border, at 1.0, 1.25 and 1.5.
+#[test]
+fn every_snapped_path_agrees_across_backends_at_fractional_scales() {
+    let Some(mut g) = gpu() else { return };
+    let mut worst_over = 0usize;
+    for scale in [1.0f32, 1.25, 1.5] {
+        let mut l = DisplayList::new();
+        {
+            let mut s = fulgurite::Scaled::new(&mut l, scale);
+            let p: &mut dyn fulgurite::Painter = &mut s;
+            for (k, y) in [10.5f32, 13.5, 17.25, 22.75, 28.5, 35.5].into_iter().enumerate() {
+                let x = 3.0 + k as f32 * 0.5;
+                p.rounded_rect([x, y, 60.0 + x, y + 1.0], Color(40, 40, 40, 255), 0.0);
+                p.stroked_rect([70.0 + x, y - 0.5, 130.0 + x, y + 3.0], Color(40, 40, 40, 255), 0.0, 1.0);
+            }
+            // A rect and a rounded rect sharing a half-pixel edge.
+            p.rect([3.0, 60.0, 90.0, 70.5], Color(200, 60, 60, 160));
+            p.rounded_rect([3.0, 70.5, 90.0, 80.0], Color(40, 90, 200, 160), 0.0);
+            // A gradient inside a 1 px border on half-pixel edges.
+            p.gradient([100.5, 60.5, 150.5, 90.5], Stops::two(Color(250, 30, 30, 255), Color(30, 30, 250, 255)), GradShape::Linear { angle: 0.0 }, 0.0);
+            p.stroked_rect([100.5, 60.5, 150.5, 90.5], Color(0, 0, 0, 255), 0.0, 1.0);
+        }
+        let mut c = canvas();
+        c.clear(PAGE);
+        c.render(&l, W, H);
+        g.clear(PAGE);
+        g.render(&l, W, H);
+        let (worst, over) = compare(&c.pixels, &g.read_rgba(), 8);
+        println!("every snapped path at {scale}: {over} px over 8 (bound {HAIRLINE_BOUND}), worst {worst}; {} commands", l.cmds.len());
+        worst_over = worst_over.max(over);
+    }
+    assert!(worst_over <= HAIRLINE_BOUND, "snapped paths differ on {worst_over} px between the backends (bound {HAIRLINE_BOUND})");
+}
