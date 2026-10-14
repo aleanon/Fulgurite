@@ -1365,7 +1365,7 @@ A (incl. T91.59) ──▶ B ──▶ C ─┬▶ D
 | group | phases | closes on | `just ci-verify` |
 |---|---|---|---|
 | 1 | A, B | T91.9, plus R-close-1 (T91.80) and D11/D12 | **`624eb5d` green**: 31 steps, 0 failed, 0 skipped, 2026-10-14. Two earlier runs were red: `7842061` on the scale-2 leg (R-scripts-gates-3 under Xephyr, then R-close-1 behind it), and `c5b079d` on two timing legs that ten standalone runs, four of them loaded, could not reproduce. |
-| 2 | C, D | T91.23 | — |
+| 2 | C, D | T91.23, plus T91.81 (D11 clip) | **`7aef4c8` green**: 31 steps, 0 failed, 0 skipped, 2026-10-15. The first run, `146de8f`, failed on the firmware headline (its 1% tolerance, after +592 B over the group) and on a ledger plant anchored on a row's text; both fixed in `8736350`/`7aef4c8`. |
 | 3 | E, F | T91.33, and T91.34's review document | — |
 | 4 | G, H | T91.44 | — |
 | 5 | I, J, K | T91.57 | — |

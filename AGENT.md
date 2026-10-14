@@ -960,6 +960,15 @@ found" section rather than silently replacing itself.
       manager's resize had hidden it on the desktop.
     - R-close-2 (text past a short box) is decided as D11, clip, for
       group 2. R-agent-7 is a documented limit (D12).
+  - **Group 2 (Phases C and D, and T91.81) CLOSED: `just ci-verify
+    7aef4c8` green** (31 steps, 0 failed, 0 skipped), landed on `main`
+    2026-10-15. 40 findings fixed in all, and R-close-3 (a hidden
+    `Button` painted its label) was found and fixed on the way.
+    - Two gates were found vacuous: R-macros-2's `style_reads`, and
+      the `Dyn` routing test, which queried a selector the pass never
+      produces.
+    - The clip moved no golden. It changes 3 of 65 showcase renders by
+      5-6 px of ink that lay outside its box.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
