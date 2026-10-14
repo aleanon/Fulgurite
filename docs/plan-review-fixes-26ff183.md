@@ -783,6 +783,15 @@ R-widgets-text-6).
 - No real input method is confirmed on the reference machine. The
   IME-reset half is recorded as NOT CHECKED against IBus or fcitx unless
   one is available.
+- **What building it found** (2026-10-15, `49d9229`):
+  - The blur-commit does **not** fire a change, and that is right: the
+    provisional text is already in the value, so no byte changes, and
+    neither a composition step nor a `Focus` delivery runs a handler.
+    The test asserts the value is unchanged by the blur.
+  - The field does not consume the blur, so a `Combobox` whose part the
+    field is still closes its list.
+  - The window needed the focused node: `Session::focus` is new.
+  - IME reset: NOT CHECKED, as above.
 
 **T91.28 — measure and paint shape differently**
 (R-shell-text-2, R-shell-text-4).
@@ -1543,7 +1552,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-shell-text-3 | S3 (lowered, §6) | T91.29 | open |  |
 | R-shell-session-1 | S2 | T91.38 | open |  |
 | R-shell-session-2 | S2 | T91.39 | open |  |
-| R-widgets-text-1 | S2 | T91.27 | split | panic half fixed `39f66fd`; focus-loss half open in T91.27 |
+| R-widgets-text-1 | S2 | T91.27 | fixed | panic half `39f66fd`; focus-loss half `49d9229` (red: range Some(11..14) kept after blur; green None). The window's IME reset is NOT CHECKED against IBus or fcitx |
 | R-widgets-text-2 | S1 (raised, §6) | — | fixed | `17ff1aa` |
 | R-widgets-text-3 | S2 | T91.24 | fixed | `7e2a8dd`; red "0.001" kept after an empty preedit, green "0.00" |
 | R-widgets-text-4 | S2 | T91.25 | fixed | `ba92a92`; red 0 of 16 presses kept the grapheme whole (Selectable 0 of 4), green 16 of 16 (4 of 4) |
