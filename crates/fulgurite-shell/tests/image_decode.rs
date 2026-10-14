@@ -4,11 +4,24 @@
 //! Every input here is encoded by the test with the decoders' own crates
 //! (`png`'s and `gif`'s encoders), so the expected pixels are the ones
 //! written, not ones read back from a decode.
+//!
+//! **The size limit is held by the largest request, not by the answer**
+//! (M91/T91.5, R-shell-raster-3): this binary's allocator records the
+//! largest single request a decode makes on its own thread. A 14-byte GIF
+//! naming a 65535 x 65535 screen asked for its 17 GB canvas before the
+//! limit was checked; a request over [`MAX_DECODED_BYTES`] is refused by
+//! freezing the decoding thread inside the allocator (an allocator may
+//! not unwind, and null aborts the process), so the test names it and
+//! the binary survives.
 
+use std::alloc::{GlobalAlloc, Layout, System};
 use std::borrow::Cow;
+use std::cell::Cell;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+use std::time::{Duration, Instant};
 
 use fulgurite::display::{ImageId, ImageSource};
-use fulgurite_shell::image::{decode_gif, decode_png, ImageError, ImageStore};
+use fulgurite_shell::image::{decode_gif, decode_png, ImageError, ImageStore, MAX_DECODED_BYTES};
 
 /// A 7 × 5 RGBA pattern in which every channel of every pixel differs,
 /// alpha included, so a dropped or reordered channel shows.
@@ -214,4 +227,102 @@ fn a_store_holds_what_it_was_given_and_answers_the_frame_asked_for() {
     // A stream's counter is not an index: one frame answers at any count.
     assert_eq!(s.image(ImageId(6), 9), Some((1, 1, &[5u8, 6, 7, 8][..])), "a stream did not answer its latest at frame 9");
     assert_eq!(s.len(), 2);
+}
+
+// --- the largest request a decode makes ---------------------------------
+
+/// The largest single request on an armed thread, and whether one went
+/// over [`MAX_DECODED_BYTES`].
+static LARGEST: AtomicUsize = AtomicUsize::new(0);
+static REFUSED: AtomicBool = AtomicBool::new(false);
+
+thread_local! {
+    static ARMED: Cell<bool> = const { Cell::new(false) };
+}
+
+fn record(size: usize) {
+    if ARMED.try_with(Cell::get).unwrap_or(false) {
+        LARGEST.fetch_max(size, SeqCst);
+        if size > MAX_DECODED_BYTES {
+            REFUSED.store(true, SeqCst);
+            // `sleep` is a bare nanosleep: it allocates nothing.
+            loop {
+                std::thread::sleep(Duration::from_secs(3600));
+            }
+        }
+    }
+}
+
+struct Largest;
+unsafe impl GlobalAlloc for Largest {
+    unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+        record(l.size());
+        unsafe { System.alloc(l) }
+    }
+    unsafe fn alloc_zeroed(&self, l: Layout) -> *mut u8 {
+        record(l.size());
+        unsafe { System.alloc_zeroed(l) }
+    }
+    unsafe fn realloc(&self, p: *mut u8, l: Layout, new: usize) -> *mut u8 {
+        record(new);
+        unsafe { System.realloc(p, l, new) }
+    }
+    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+        unsafe { System.dealloc(p, l) }
+    }
+}
+#[global_allocator]
+static A: Largest = Largest;
+
+/// A 65535 x 65535 logical screen holding one 1 x 1 frame: a few dozen
+/// bytes, encoded with `gif`'s own encoder like every input here.
+fn huge_screen_gif() -> Vec<u8> {
+    let mut out = Vec::new();
+    {
+        let mut enc = gif::Encoder::new(&mut out, u16::MAX, u16::MAX, &[]).unwrap();
+        let f = gif::Frame {
+            width: 1,
+            height: 1,
+            palette: Some(vec![0, 0, 0, 255, 255, 255]),
+            buffer: Cow::Owned(vec![1]),
+            ..gif::Frame::default()
+        };
+        enc.write_frame(&f).unwrap();
+    }
+    out
+}
+
+#[test]
+fn a_huge_screen_is_refused_before_its_canvas_is_allocated() {
+    let bytes = huge_screen_gif();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let input = bytes.clone();
+    std::thread::spawn(move || {
+        ARMED.with(|a| a.set(true));
+        let r = decode_gif(&input);
+        ARMED.with(|a| a.set(false));
+        let _ = tx.send(r);
+    });
+    let t = Instant::now();
+    let r = loop {
+        if let Ok(r) = rx.try_recv() {
+            break Some(r);
+        }
+        if REFUSED.load(SeqCst) || t.elapsed() > Duration::from_secs(10) {
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    };
+    let largest = LARGEST.load(SeqCst);
+    println!(
+        "gif: {} bytes, a 65535x65535 screen of one 1x1 frame; largest request {largest} B (bound {MAX_DECODED_BYTES}); answer {r:?}",
+        bytes.len()
+    );
+    assert!(
+        !REFUSED.load(SeqCst),
+        "the decoder asked for {largest} B, over the {MAX_DECODED_BYTES} B limit, before refusing"
+    );
+    let r = r.expect("the decode neither answered nor crossed the limit in 10 s");
+    assert_eq!(r.err(), Some(ImageError::TooLarge { w: 65535, h: 65535, frames: 1 }), "the answer");
+    assert!(largest <= MAX_DECODED_BYTES, "largest request {largest} B over the limit");
 }

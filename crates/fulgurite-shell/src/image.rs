@@ -352,6 +352,13 @@ mod decode {
         if w == 0 || h == 0 {
             return Err(ImageError::Malformed(format!("a {w}x{h} logical screen")));
         }
+        // The canvas is one frame's worth, and is asked for before any
+        // frame is read: check it first, as `decode_png` does. A few
+        // dozen bytes naming a 65535 x 65535 screen asked for 17 GB here
+        // (M91/T91.5, R-shell-raster-3).
+        if too_large(w, h, 1) {
+            return Err(ImageError::TooLarge { w, h, frames: 1 });
+        }
         let mut canvas = vec![0u8; w as usize * h as usize * 4];
         let mut frames = Vec::new();
         let mut delays_ms = Vec::new();
