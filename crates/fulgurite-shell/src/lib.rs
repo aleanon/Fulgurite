@@ -2150,6 +2150,132 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         self.arenas_dirty = true;
     }
 
+    /// **Input, in the order it arrived** — the head of every pump, and
+    /// what [`Host::compose`] and [`Host::paste_taken_with`] run first
+    /// (M91/T91.9, R-core-event-4).
+    ///
+    /// Settles overlay focus, then dispatches every queued event. Marks
+    /// nothing: the pump marks after its drains, and
+    /// [`Host::intake_now`] marks for a caller outside one.
+    fn intake(&mut self, handled: &mut bool, consumed: &mut pass::Consumed) {
+        // **Focus back from an overlay that closed without input** —
+        // M44/T44.9. A `Veil` is closed by its application, after the
+        // Escape that asked; the frame that dropped it from the overlay
+        // list asked for this one (below, after paint), and here the
+        // focus it opened over comes back — inside `before`/`after`, so
+        // T25.0's marks redraw both nodes.
+        pass::settle_overlays(&self.app, &self.styles, &mut self.states, &mut self.input, &self.overlays);
+        // And **into** one the last paint opened (M57/A12): a menu's list
+        // and a picker's pad take focus when they appear, which the
+        // record above does not do; closing hands it back either way.
+        self.settle_overlay_focus();
+        while let Some(ev) = self.queue.pop() {
+            // **A native menu activation is the application's** —
+            // M90/T90.4: addressed to the menu hook, not to a node.
+            if let Event::Menu { id } = ev {
+                *handled |= self.menu_hook(id);
+                continue;
+            }
+            let took_before = consumed.nodes().len();
+            let took = self.dispatch_now(&ev, consumed);
+            // A drawn menu's choice, from the node that consumed it — asked
+            // only with a hook installed (K90b: the test is here, at the
+            // call, so a program with no menus never makes the call).
+            if took && self.on_menu.is_some() {
+                *handled |= self.take_menus(consumed);
+            }
+            // **A key press nothing took is the application's** —
+            // M60/T60.1 (`docs/plan-tally-slim.md` §2.1). Here, in the one
+            // pump the window, `host()` and the agent share, so there is no
+            // second path for it to drift on. What the hook changed is
+            // marked as any handled event is, by `mark_handled` below.
+            // **Then the menu's accelerators** — M90/T90.5: a key nobody
+            // took is offered to them before the key hook, and only with a
+            // menu installed (K90b: the test is here, at the call).
+            *handled |= took || (self.menu.is_some() && self.accelerator(&ev)) || self.key_hook(&ev);
+            // **The primary touch drives the pointer** — M44/T44.4
+            // (`docs/plan-input-semantics.md` §2.4). The raw `Touch` went
+            // first, so a recogniser in `fulgurite::gesture` still sees
+            // every finger; then the first finger down, until it lifts,
+            // is also a mouse. Here in the intake rather than in the
+            // winit translation, so an embedded touch panel that feeds
+            // `Event::Touch` into a `Host` gets the same behaviour.
+            // The long press sees every touch (M90/T90.3); it tracks the
+            // first finger down, which is the primary.
+            if matches!(ev, Event::Touch { .. }) {
+                self.long_press.feed(&ev);
+            }
+            for synth in promote_touch(&mut self.primary_touch, &mut self.touch_spent, &ev).into_iter().flatten() {
+                let took = self.dispatch_now(&synth, consumed);
+                *handled |= took;
+                if took && self.on_menu.is_some() {
+                    *handled |= self.take_menus(consumed);
+                }
+            }
+            // A move restarts the wait for hover intent on whatever the
+            // pointer is over now; nothing under it, nothing to wait for.
+            if matches!(ev, Event::PointerMove { .. }) {
+                self.linger = self.input.hovered.map(|n| (n, fulgurite::event::LINGER_MS));
+            }
+            // A wheel someone took: its gesture ends when no other comes
+            // for `SCROLL_END_MS` (M57/B40).
+            if matches!(ev, Event::Scroll { .. }) {
+                if let Some(&n) = consumed.nodes().get(took_before..).and_then(|t| t.last()) {
+                    self.scroll_end = Some((n, fulgurite::event::SCROLL_END_MS));
+                }
+            }
+        }
+    }
+
+    /// [`Host::intake`] outside a pump, with the marks a pump would make
+    /// for what it dispatched — M91/T91.9 (R-core-event-4).
+    ///
+    /// `post` queues, and a composition step or a paste is applied at
+    /// once, so input still queued from the same turn would land *after*
+    /// a commit or a paste that came after it: `post(Text('a'))` then
+    /// `Commit("b")` gave "ba", and a queued Tab let the commit land in
+    /// the field it was leaving. Draining first applies them in the order
+    /// they arrived. Answers whether anything was handled; an empty queue
+    /// does nothing.
+    fn intake_now(&mut self) -> bool {
+        if self.queue.is_empty() {
+            return false;
+        }
+        let before = PointerFocus::of(&self.input);
+        let (mut handled, mut consumed) = (false, pass::Consumed::default());
+        self.intake(&mut handled, &mut consumed);
+        if handled {
+            self.mark_handled(&consumed);
+        }
+        self.mark_pointer_focus(before);
+        handled
+    }
+
+    /// Mark the nodes whose pointer or focus bits moved since `before`,
+    /// old node and new (M25/T25.0's marks), and answer the state now.
+    /// The pump calls it after dispatch, and [`Host::intake_now`] after
+    /// its own.
+    fn mark_pointer_focus(&mut self, before: PointerFocus) -> PointerFocus {
+        let after = PointerFocus::of(&self.input);
+        if after != before {
+            let table = <A::Tree as Widget>::SUB_TABLE;
+            let inv = &mut self.invalidation;
+            if after.hovered != before.hovered {
+                mark_node(inv, table, before.hovered);
+                mark_node(inv, table, after.hovered);
+            }
+            if after.pressed != before.pressed {
+                mark_node(inv, table, before.pressed);
+                mark_node(inv, table, after.pressed);
+            }
+            if after.focus != before.focus || after.focus_visible != before.focus_visible {
+                mark_node(inv, table, before.focus);
+                mark_node(inv, table, after.focus);
+            }
+        }
+        after
+    }
+
     /// One frame: drain input, lay out, paint. Returns whether any event
     /// was consumed, which a real shell uses to decide whether to
     /// redraw.
@@ -2170,73 +2296,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         let mut handled = false;
         let mut consumed = pass::Consumed::default();
         let before = PointerFocus::of(&self.input);
-        // **Focus back from an overlay that closed without input** —
-        // M44/T44.9. A `Veil` is closed by its application, after the
-        // Escape that asked; the frame that dropped it from the overlay
-        // list asked for this one (below, after paint), and here the
-        // focus it opened over comes back — inside `before`/`after`, so
-        // T25.0's marks redraw both nodes.
-        pass::settle_overlays(&self.app, &self.styles, &mut self.states, &mut self.input, &self.overlays);
-        // And **into** one the last paint opened (M57/A12): a menu's list
-        // and a picker's pad take focus when they appear, which the
-        // record above does not do; closing hands it back either way.
-        self.settle_overlay_focus();
-        while let Some(ev) = self.queue.pop() {
-            // **A native menu activation is the application's** —
-            // M90/T90.4: addressed to the menu hook, not to a node.
-            if let Event::Menu { id } = ev {
-                handled |= self.menu_hook(id);
-                continue;
-            }
-            let took_before = consumed.nodes().len();
-            let took = self.dispatch_now(&ev, &mut consumed);
-            // A drawn menu's choice, from the node that consumed it — asked
-            // only with a hook installed (K90b: the test is here, at the
-            // call, so a program with no menus never makes the call).
-            if took && self.on_menu.is_some() {
-                handled |= self.take_menus(&consumed);
-            }
-            // **A key press nothing took is the application's** —
-            // M60/T60.1 (`docs/plan-tally-slim.md` §2.1). Here, in the one
-            // pump the window, `host()` and the agent share, so there is no
-            // second path for it to drift on. What the hook changed is
-            // marked as any handled event is, by `mark_handled` below.
-            // **Then the menu's accelerators** — M90/T90.5: a key nobody
-            // took is offered to them before the key hook, and only with a
-            // menu installed (K90b: the test is here, at the call).
-            handled |= took || (self.menu.is_some() && self.accelerator(&ev)) || self.key_hook(&ev);
-            // **The primary touch drives the pointer** — M44/T44.4
-            // (`docs/plan-input-semantics.md` §2.4). The raw `Touch` went
-            // first, so a recogniser in `fulgurite::gesture` still sees
-            // every finger; then the first finger down, until it lifts,
-            // is also a mouse. Here in the intake rather than in the
-            // winit translation, so an embedded touch panel that feeds
-            // `Event::Touch` into a `Host` gets the same behaviour.
-            // The long press sees every touch (M90/T90.3); it tracks the
-            // first finger down, which is the primary.
-            if matches!(ev, Event::Touch { .. }) {
-                self.long_press.feed(&ev);
-            }
-            for synth in promote_touch(&mut self.primary_touch, &mut self.touch_spent, &ev).into_iter().flatten() {
-                let took = self.dispatch_now(&synth, &mut consumed);
-                handled |= took;
-                if took && self.on_menu.is_some() {
-                    handled |= self.take_menus(&consumed);
-                }
-            }
-            // A move restarts the wait for hover intent on whatever the
-            // pointer is over now; nothing under it, nothing to wait for.
-            if matches!(ev, Event::PointerMove { .. }) {
-                self.linger = self.input.hovered.map(|n| (n, fulgurite::event::LINGER_MS));
-            }
-            // A wheel someone took: its gesture ends when no other comes
-            // for `SCROLL_END_MS` (M57/B40).
-            if matches!(ev, Event::Scroll { .. }) {
-                if let Some(&n) = consumed.nodes().get(took_before..).and_then(|t| t.last()) {
-                    self.scroll_end = Some((n, fulgurite::event::SCROLL_END_MS));
-                }
-            }
-        }
+        self.intake(&mut handled, &mut consumed);
 
         // **Visibility the last `place` found** — M85/T85.3. Offered to
         // each node as `Event::Visibility` (it records it and consumes),
@@ -2328,23 +2388,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         // Marked precisely, old node and new, because unlike a handler
         // the blast radius here *is* known: a pointer-state bit changes
         // what exactly one node paints.
-        let after = PointerFocus::of(&self.input);
-        if after != before {
-            let table = <A::Tree as Widget>::SUB_TABLE;
-            let inv = &mut self.invalidation;
-            if after.hovered != before.hovered {
-                mark_node(inv, table, before.hovered);
-                mark_node(inv, table, after.hovered);
-            }
-            if after.pressed != before.pressed {
-                mark_node(inv, table, before.pressed);
-                mark_node(inv, table, after.pressed);
-            }
-            if after.focus != before.focus || after.focus_visible != before.focus_visible {
-                mark_node(inv, table, before.focus);
-                mark_node(inv, table, after.focus);
-            }
-        }
+        let after = self.mark_pointer_focus(before);
 
         // Derived presentation is refreshed here, between input and
         // layout: a handler has just changed state, and layout is about
@@ -2908,20 +2952,30 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// precise mark the pointer-state block uses, plus the arena flag the
     /// consumed path sets. `false` marks nothing.
     ///
+    /// **Input queued before it is applied first** — M91/T91.9
+    /// (R-core-event-4). The step is applied at once and `post` queues, so
+    /// without that drain a commit landed ahead of typing queued
+    /// before it ("ba" for `a` then `b`), and after a queued Tab in the
+    /// field the Tab was leaving. The answer is also `true` when that
+    /// drain handled something.
+    ///
     /// Not an `Event`: a composition step carries a string, and `Event`
     /// is `Copy` and 16 bytes. Same reason `paste` is a method.
     pub fn compose(&mut self, c: fulgurite::event::Composition<'_>) -> bool {
-        let Some(i) = self.input.focus.map(|f| f as usize) else { return false };
+        // Input queued before this step goes first (M91/T91.9,
+        // R-core-event-4): `intake_now`.
+        let drained = self.intake_now();
+        let Some(i) = self.input.focus.map(|f| f as usize) else { return drained };
         let table = <A::Tree as fulgurite::Widget>::SUB_TABLE;
         if i >= table.len() {
-            return false;
+            return drained;
         }
         let changed = self.app.tree_mut().node_mut(i).compose(c);
         if changed {
             mark_node(&mut self.invalidation, table, Some(i as u32));
             self.arenas_dirty = true;
         }
-        changed
+        changed || drained
     }
 
     /// The pointer shape for whatever the pointer is currently over —
@@ -3063,7 +3117,14 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// the window lets Ctrl+V go on as a key, so an Edit menu's Paste
     /// accelerator can answer it. `Some(kept)` otherwise, `Some(0)` for a
     /// node that took the paste and kept nothing. Pumps either way.
+    ///
+    /// Input queued before the paste is dispatched first, in order, as
+    /// [`Host::compose`] does (M91/T91.9, R-core-event-4).
     pub fn paste_taken_with(&mut self, text: &str, metrics: &mut dyn TextMeasure) -> Option<usize> {
+        // Input queued before the paste goes first (M91/T91.9,
+        // R-core-event-4): `intake_now`. Its marks are paid by the pump
+        // below.
+        self.intake_now();
         let table = <A::Tree as fulgurite::Widget>::SUB_TABLE;
         let focus = self.input.focus.map(|f| f as usize).filter(|&i| i < table.len());
         let hooked = focus.and_then(|i| self.app.tree_mut().node_mut(i).paste(text).map(|n| (i, n)));
