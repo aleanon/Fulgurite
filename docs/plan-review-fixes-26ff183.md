@@ -383,7 +383,7 @@ group 3 close through `widget-drive`'s scale-2 leg and `gpu-parity`.
   - **Only the scale-2 leg can declare a scale.** The launcher does not
     pin the display's scale for the other legs, so asserting 1 there
     would fail on a HiDPI monitor for a reason that is not the leg's.
-    The refusal applies where `FULGURITE_DRIVE_SCALE` is set.
+    The refusal applies only to a leg that declares a scale.
   - **The checks have their own selftests in `just static`**
     (`run.py --selftest-scale`, `gpu_parity.sh --selftest`) and three
     plants, so the gates can be shown red without opening a window.
