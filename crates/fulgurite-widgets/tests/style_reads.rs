@@ -354,6 +354,31 @@ struct Pair {
     b: Label<String>,
 }
 
+/// The other three derived modes (M91, R-macros-6): one seed mask was
+/// emitted for every container, and nothing here measured a stack, a
+/// wrap or a grid, so a stack declared `spacing` it never reads.
+#[derive(StaticTree, Default)]
+#[widget(stack)]
+struct Layers {
+    a: Label<String>,
+    b: Label<String>,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(wrap, spacing = 2.0)]
+struct Flowed {
+    a: Label<String>,
+    b: Label<String>,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(grid, columns = 2, spacing = 2.0)]
+struct Celled {
+    a: Label<String>,
+    b: Label<String>,
+    c: Label<String>,
+}
+
 fn label(text: &str) -> Label<String> {
     let mut l = Label::<String>::default();
     l.set(text.to_owned());
@@ -418,6 +443,9 @@ kinds! {
     PDyn: Dyn<()> = [|r| r.w = Dyn::new(label("dyn"))];
     PPair: Pair = [|r| { r.w.a.set("a".to_owned()); r.w.b.set("b".to_owned()); }];
     PStage: Stage = [|_| {}, |r| r.w = Stage::Block(Fixed { w: 20.0, h: 10.0 })];
+    PLayers: Layers = [|r| { r.w.a.set("a".to_owned()); r.w.b.set("bb".to_owned()); }];
+    PFlowed: Flowed = [|r| { r.w.a.set("a".to_owned()); r.w.b.set("b".to_owned()); }];
+    PCelled: Celled = [|r| { r.w.a.set("a".to_owned()); r.w.b.set("b".to_owned()); r.w.c.set("c".to_owned()); }];
     PDivider: Divider = [|_| {}];
     PBadge: Badge<String> = [|r| r.w.set("new".to_owned())];
     PChip: Chip<String> = [|r| r.w.set("tag".to_owned())];

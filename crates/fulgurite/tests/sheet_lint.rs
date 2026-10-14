@@ -226,3 +226,44 @@ fn a_transition_on_a_button_is_quiet_and_on_a_fixed_is_reported() {
         "a transition on a `Fixed` is a no-op the lint must name"
     );
 }
+
+/// M91, R-macros-6: a stack offers every child the same box and never
+/// reads `spacing`. One seed mask served every derived mode, so a spacing
+/// rule on a stack drew no W1010; a row's twin rule is quiet.
+#[derive(StaticTree, Default)]
+#[widget(stack)]
+struct Layers {
+    under: Fixed,
+    over: Fixed,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(row, spacing = 0.0)]
+struct Strip {
+    a: Fixed,
+    b: Fixed,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Modes {
+    layers: Layers,
+    strip: Strip,
+}
+
+#[test]
+fn a_spacing_rule_on_a_stack_is_reported_and_on_a_row_is_not() {
+    let mut ui = Modes::default();
+    let sheet = [
+        Rule::new(Selector::Kind("Layers"), Patch::new().spacing(12.0)),
+        Rule::new(Selector::Kind("Strip"), Patch::new().spacing(12.0)),
+    ];
+    let mut found = Vec::new();
+    lint_sheet_deep(&mut ui, &sheet, &mut |f| found.push(f));
+    println!("{found:?}");
+    assert_eq!(
+        found,
+        vec![SheetFinding { rule: 0, issue: SheetIssue::Unread(Fields::SPACING) }],
+        "a stack's spacing is a no-op and a row's is not"
+    );
+}

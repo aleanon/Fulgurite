@@ -995,6 +995,15 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
         },
     };
 
+    // **The seed mask is per axis** — M91, R-macros-6. A stack offers
+    // every child the same box and never reads `spacing`, so declaring it
+    // kept W1010 silent on a `spacing` rule that does nothing there.
+    // `style_reads.rs` measures all five modes and holds each mask to it.
+    let spacing_read = match axis {
+        Axis::Stack => quote! {},
+        Axis::Row | Axis::Column | Axis::Flow(_) => quote! { ::fulgurite::style::Fields::SPACING, },
+    };
+
     let __out = quote! {
         const _: () = {
             // No `use` block: it would shadow a user type of the same
@@ -1093,7 +1102,7 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     1 #(+ <#field_ty as ::fulgurite::widget::Widget>::NODE_COUNT)*];
                 s[0] = ::fulgurite::style::Seed::new(
                     <#name as ::fulgurite::widget::Widget>::KIND,
-                    <#name as ::fulgurite::widget::Widget>::type_defaults, ::fulgurite::style::Fields::of(&[::fulgurite::style::Fields::WIDTH, ::fulgurite::style::Fields::HEIGHT, ::fulgurite::style::Fields::PADDING, ::fulgurite::style::Fields::SPACING, ::fulgurite::style::Fields::ALIGN, ::fulgurite::style::Fields::CURSOR, ::fulgurite::style::Fields::VISIBLE, ::fulgurite::style::Fields::BACKGROUND, ::fulgurite::style::Fields::BORDER, ::fulgurite::style::Fields::BACKGROUND_FILL, ::fulgurite::style::Fields::RADIUS, ::fulgurite::style::Fields::SHADOW, ::fulgurite::style::Fields::PRESSED_DIM, ::fulgurite::style::Fields::HOVER_DIM, ::fulgurite::style::Fields::TRANSITION]));
+                    <#name as ::fulgurite::widget::Widget>::type_defaults, ::fulgurite::style::Fields::of(&[::fulgurite::style::Fields::WIDTH, ::fulgurite::style::Fields::HEIGHT, ::fulgurite::style::Fields::PADDING, #spacing_read ::fulgurite::style::Fields::ALIGN, ::fulgurite::style::Fields::CURSOR, ::fulgurite::style::Fields::VISIBLE, ::fulgurite::style::Fields::BACKGROUND, ::fulgurite::style::Fields::BORDER, ::fulgurite::style::Fields::BACKGROUND_FILL, ::fulgurite::style::Fields::RADIUS, ::fulgurite::style::Fields::SHADOW, ::fulgurite::style::Fields::PRESSED_DIM, ::fulgurite::style::Fields::HOVER_DIM, ::fulgurite::style::Fields::TRANSITION]));
                 let mut at: usize = 1;
                 #(
                     ::fulgurite::widget::splice_seeds(
