@@ -196,6 +196,9 @@ mod input_limits {
         styles: Vec<fulgurite::Style>,
         queue: InputQueue,
         frame: u64,
+        /// A 16 x 16 RGBA frame, so the methods that read pixels
+        /// (`ui.regionHash`) get past "this host does not render".
+        pixels: Vec<u8>,
     }
 
     impl AgentHost for Bare {
@@ -210,6 +213,9 @@ mod input_limits {
             self.frame += 1;
             (self.frame, false)
         }
+        fn frame(&mut self) -> Option<(u32, u32, &[u8])> {
+            Some((16, 16, &self.pixels))
+        }
     }
 
     fn bare() -> Bare {
@@ -221,7 +227,53 @@ mod input_limits {
             styles,
             queue: InputQueue::default(),
             frame: 0,
+            pixels: (0..16 * 16 * 4).map(|i| i as u8).collect(),
         }
+    }
+
+    /// **A reversed `ui.regionHash` rect is refused, not a panic** —
+    /// M91/T91.7, R-agent-4.
+    ///
+    /// The method sliced each row `[x0 .. x1]` as given, so x0 > x1
+    /// panicked on the slice. The window's `catch_unwind` survived it; a
+    /// `TestApp` or any host without one did not. Nothing here sent the
+    /// method before: `TestApp::call` is private, and `Bare` answered
+    /// "this host does not render" before the slice, so `Bare` renders a
+    /// 16 x 16 frame now. Each row prints `rect -> answer`; the last two
+    /// are the accept direction, and a well-formed rect hashes pixels.
+    #[test]
+    fn a_reversed_region_hash_rect_is_refused() {
+        let agent = Agent::new();
+        let mut h = bare();
+        let ask = |h: &mut Bare, rect: Value| {
+            let req = json!({ "jsonrpc": "2.0", "id": 1, "method": "ui.regionHash",
+                              "params": { "rect": rect } });
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| agent.dispatch_input(h, &req)))
+        };
+        let mut wrong = Vec::new();
+        for rect in [json!([10, 0, 0, 10]), json!([0, 10, 10, 0]), json!([10, 10, 0, 0])] {
+            match ask(&mut h, rect.clone()) {
+                Err(e) => {
+                    let msg = e.downcast_ref::<String>().cloned().unwrap_or_default();
+                    println!("{rect} -> PANICKED: {msg}");
+                    wrong.push(format!("{rect}: panicked: {msg}"));
+                }
+                Ok(resp) => {
+                    println!("{rect} -> {resp}");
+                    if resp["error"]["code"] != -32602 {
+                        wrong.push(format!("{rect}: not -32602: {resp}"));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "a reversed rect was not refused: {wrong:?}");
+
+        let ok = ask(&mut h, json!([0, 0, 10, 10])).expect("a well-formed rect panicked");
+        println!("[0,0,10,10] -> {ok}");
+        assert_eq!(ok["result"]["pixels"], 100, "the accept direction: a 10 x 10 rect hashes 100 pixels: {ok}");
+        let empty = ask(&mut h, json!([5, 5, 5, 5])).expect("an empty rect panicked");
+        println!("[5,5,5,5] -> {empty}");
+        assert_eq!(empty["result"]["pixels"], 0, "an empty rect is an answer of 0 pixels: {empty}");
     }
 
     #[test]

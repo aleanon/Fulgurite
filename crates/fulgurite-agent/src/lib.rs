@@ -1069,7 +1069,9 @@ impl Agent {
             // action's consequence *shows* without decoding a PNG of the
             // whole window twice per action. `[x0, y0, x1, y1]` in
             // logical px, scaled here; `pixels` is how many were hashed,
-            // so an empty or off-screen rect is visible as 0.
+            // so an empty or off-screen rect is visible as 0. A reversed
+            // rect (x0 > x1 or y0 > y1) is refused: x0 > x1 sliced a row
+            // backwards and panicked (M91/T91.7, R-agent-4).
             "ui.regionHash" => {
                 let rect = params.get("rect").and_then(Value::as_array).ok_or((
                     INVALID_PARAMS,
@@ -1077,6 +1079,19 @@ impl Agent {
                     Value::Null,
                 ))?;
                 let v = |k: usize| rect.get(k).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                if v(0) > v(2) || v(1) > v(3) {
+                    return Err((
+                        INVALID_PARAMS,
+                        format!(
+                            "`rect` [{}, {}, {}, {}] is reversed: it is [x0, y0, x1, y1] with x0 <= x1 and y0 <= y1",
+                            v(0),
+                            v(1),
+                            v(2),
+                            v(3)
+                        ),
+                        json!({ "rect": rect }),
+                    ));
+                }
                 // The scale first: `frame` borrows the host mutably
                 // (M88/T88.2) for as long as `rgba` lives.
                 let sc = host.scale();
