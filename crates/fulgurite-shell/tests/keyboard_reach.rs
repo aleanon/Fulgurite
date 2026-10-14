@@ -196,3 +196,102 @@ fn a_collapsed_range_reopens_to_the_left() {
     println!("collapsed at 0.75, pressed at 30%: {:.2}..{:.2}", r.low(), r.high());
     assert!(r.low() < 0.5 && r.high() == 0.75, "the low handle did not come left");
 }
+
+// ---- M91/T91.12: the same stops inside a modal ---------------------------
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 12.0)]
+struct Stops {
+    #[widget_id("mrange")]
+    range: fulgurite_widgets::RangeSlider,
+    #[widget_id("grid")]
+    grid: fulgurite_widgets::PaneGrid<Label, Label, Label, Label>,
+    #[widget_id("done")]
+    done: Button<ModalApp>,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 12.0)]
+struct ModalUi {
+    #[widget_id("outside")]
+    outside: Button<ModalApp>,
+    #[widget_id("dialog")]
+    dialog: Modal<Stops>,
+}
+
+#[derive(DeriveApp, Default)]
+struct ModalApp {
+    #[tree]
+    ui: ModalUi,
+}
+
+/// **Tab inside a modal reaches the focused widget first** — M91/T91.12,
+/// R-core-event-7 (`docs/results-review-26ff183.md`).
+///
+/// The modal's Tab trap moved focus and returned, so M57/B25's offer —
+/// the focused widget takes Tab first — never ran inside a modal: a range
+/// slider's high handle and a pane grid's two horizontal dividers were
+/// unreachable by keyboard there. [`tab_walks_a_range_sliders_two_handles_then_leaves`]
+/// put the slider in the window and nothing put one in a modal. Here the
+/// walk is the window's, inside a `Modal`: range low, range high, the
+/// grid's three dividers, the button, and then the trap wraps — focus
+/// never leaves the dialog.
+#[test]
+fn tab_inside_a_modal_walks_each_widgets_own_stops() {
+    let mut app = ModalApp::default();
+    app.ui.outside.label = "Outside";
+    app.ui.dialog = Modal::new(Stops::default());
+    app.ui.dialog.panel.range = fulgurite_widgets::RangeSlider::new(0.25, 0.75);
+    app.ui.dialog.panel.done.label = "Done";
+    let mut h: Host<ModalApp> = Host::new(app, 500, 500);
+    use fulgurite::style::{Length, Patch, Rule, Selector};
+    h.set_stylesheet(&[
+        Rule::new(Selector::Id("mrange"), Patch::new().width(Length::Fixed(300.0))),
+        Rule::new(Selector::Id("grid"), Patch::new().width(Length::Fixed(300.0)).height(Length::Fixed(160.0))),
+    ]);
+    h.pump();
+    let t = <ModalUi as Widget>::SUB_TABLE;
+    let at = |w: &str| fulgurite::style::index_of_wid(t, w).unwrap() as u32;
+    let (range, grid, done) = (at("mrange"), at("grid"), at("done"));
+    h.app.ui.dialog.open();
+    h.invalidate_all();
+    h.pump();
+    h.pump();
+    assert_eq!(h.open_overlays(), 1, "setup: the modal is not an open overlay");
+    let tab = |h: &mut Host<ModalApp>| {
+        h.post(Event::Key { key: Key::Tab, down: true });
+        h.post(Event::Key { key: Key::Tab, down: false });
+        h.pump();
+        h.input.focus
+    };
+    let key1 = |h: &mut Host<ModalApp>, k: Key| {
+        h.post(Event::Key { key: k, down: true });
+        h.post(Event::Key { key: k, down: false });
+        h.pump();
+    };
+    // Opening focused the dialog's first focusable: the range's low handle.
+    println!("setup: focus on open {:?}, range {range}", h.input.focus);
+    assert_eq!(h.input.focus, Some(range), "setup: opening the modal did not focus the range slider");
+
+    let f = tab(&mut h);
+    key1(&mut h, Key::Right);
+    let r = &h.app.ui.dialog.panel.range;
+    println!("Tab, Right in the modal: focus {f:?} (want {range}), range {:.2}..{:.2} (want high > 0.75)", r.low(), r.high());
+    assert_eq!(f, Some(range), "the second Tab left the range slider inside a modal");
+    assert!(r.high() > 0.75 && r.low() == 0.25, "Right after Tab did not move the high handle inside a modal");
+
+    assert_eq!(tab(&mut h), Some(grid), "setup: the third Tab did not reach the pane grid");
+    let before = h.app.ui.dialog.panel.grid.horizontal(1);
+    let f1 = tab(&mut h);
+    let f2 = tab(&mut h);
+    key1(&mut h, Key::Down);
+    let after = h.app.ui.dialog.panel.grid.horizontal(1);
+    println!("pane grid: Tab, Tab -> {f1:?}, {f2:?} (want {grid} twice); right column's divider {before:.2} -> {after:.2}");
+    assert_eq!((f1, f2), (Some(grid), Some(grid)), "Tab left the pane grid before its third divider inside a modal");
+    assert!(after > before, "Down after two Tabs did not move the right column's divider inside a modal");
+
+    assert_eq!(tab(&mut h), Some(done), "Tab past the grid's last divider did not reach the button");
+    let wrapped = tab(&mut h);
+    println!("Tab past the last stop: {wrapped:?} (want {range}: the trap wraps inside the dialog)");
+    assert_eq!(wrapped, Some(range), "Tab escaped the modal");
+}

@@ -446,7 +446,8 @@ fn overlaid<S: crate::event::App, O: crate::overlay::OverlaySink>(
     // - a **modal** (`Node::is_modal`) traps Tab: a modal that lets Tab
     //   walk out to the window behind it is one a keyboard user cannot
     //   use. The trap never sets focus to `None`: a modal with nothing
-    //   focusable keeps focus where it is.
+    //   focusable keeps focus where it is. The focused widget is offered
+    //   the Tab first, as outside an overlay (M57/B25, M91/T91.12).
     // - a **menu** (not modal, not passive) is dismissed through the path
     //   Escape takes — `tell_owner` runs, so a controlled `Select` clears
     //   its `open` — focus returns to where it was, and Tab moves on from
@@ -465,6 +466,24 @@ fn overlaid<S: crate::event::App, O: crate::overlay::OverlaySink>(
         let (modal, consumes) =
             overlay_node(state.tree(), st, at).map_or((false, false), |(n, _, _)| (n.is_modal(), n.dismissal_consumes_press()));
         if modal {
+            // **The focused widget first** — M91/T91.12, R-core-event-7:
+            // M57/B25's offer, which `dispatch_at` makes outside an
+            // overlay, made here too. A range slider's high handle and a
+            // pane grid's later dividers are stops inside one node; the
+            // trap used to move focus before the widget was asked, so in
+            // a modal they were unreachable by Tab. Only a focus inside
+            // the modal, on screen and enabled, is asked.
+            if let Some(f) = input.focus.filter(|&f| {
+                let f = f as usize;
+                span.contains(&f) && !gone(table.len(), style, st, f) && !disabled_at(table, st, f)
+            }) {
+                let cx = crate::event::EventCtx::for_event_with(f, *ev, input.mods);
+                if state.tree_mut().node_mut(f as usize).on_event(ev, &cx) {
+                    consumed.push(f as usize);
+                    input.focus_visible = true;
+                    return true;
+                }
+            }
             let to = if back {
                 prev_focusable_in(table, st, style, input.focus, span)
             } else {

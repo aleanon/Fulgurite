@@ -309,7 +309,10 @@ So `Popup` gains a `modal` field beside `passive`, `false` by default,
 and answers `is_modal` from it. `Veil` answers `true`. Tab then does
 one of three things with the topmost overlay:
 
-- **modal:** trapped, as today;
+- **modal:** trapped, as today; the focused widget inside it is offered
+  the Tab first, as M57/B25 does outside an overlay (added by M91/T91.12,
+  R-core-event-7: a range slider's high handle was unreachable in a
+  modal);
 - **non-modal, not passive** (a menu): Tab dismisses it through the same
   path Escape takes, so `tell_owner` runs and M33's controlled `Select`
   clears its `open`, and then Tab moves on from where focus was;
