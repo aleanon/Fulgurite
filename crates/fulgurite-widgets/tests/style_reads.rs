@@ -303,15 +303,19 @@ fn inked_area(list: &DisplayList) -> f32 {
             let (x1, y1) = (r[2].min(clip[2]), r[3].min(clip[3]));
             (x1 - x0).max(0.0) * (y1 - y0).max(0.0)
         };
+        // The clip scopes first and apart: in the match below, a `_` arm
+        // is unreachable without the core's `shader` feature (every
+        // variant named) and required with it, which clippy's `-D
+        // warnings` refuses one way or the other.
+        if let Cmd::PushClip { rect } = c {
+            clips.push([rect[0].max(clip[0]), rect[1].max(clip[1]), rect[2].min(clip[2]), rect[3].min(clip[3])]);
+            continue;
+        }
+        if let Cmd::PopClip = c {
+            clips.pop();
+            continue;
+        }
         total += match c {
-            Cmd::PushClip { rect } => {
-                clips.push([rect[0].max(clip[0]), rect[1].max(clip[1]), rect[2].min(clip[2]), rect[3].min(clip[3])]);
-                0.0
-            }
-            Cmd::PopClip => {
-                clips.pop();
-                0.0
-            }
             Cmd::Rect { rect, .. }
             | Cmd::Text { rect, .. }
             | Cmd::RoundedRect { rect, .. }
