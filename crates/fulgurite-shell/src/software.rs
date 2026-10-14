@@ -44,6 +44,15 @@ pub struct Canvas {
     /// The path rasteriser's buffers, kept across frames like `glass`'s
     /// (M82/T82.5, [`PathScratch`]).
     paths: PathScratch,
+    /// One `(glass, paths)` scratch pair **per band worker**, kept across
+    /// frames like the two above (M91/T91.33, R-shell-raster-2). A worker
+    /// takes its pair by index for the scope of a banded frame and keeps
+    /// it for every strip it draws. Until then each *strip* built its own
+    /// pair, so a path in a 32-strip frame allocated 224 times a frame
+    /// on the workers (`tests/alloc_gate_threads.rs`). Grows to the
+    /// worker count on the first banded frame and never shrinks.
+    #[cfg(feature = "threads")]
+    bands: Vec<(GlassScratch, PathScratch)>,
     /// A real face, when one is available. Without it, text falls back
     /// to one filled block per glyph — enough to prove the pipeline,
     /// which is what the headless oracle needs, and not enough to read.
@@ -1513,6 +1522,8 @@ impl Canvas {
             pixels: vec![255; (width * height * 4) as usize],
             glass: GlassScratch::default(),
             paths: PathScratch::default(),
+            #[cfg(feature = "threads")]
+            bands: Vec::new(),
             #[cfg(feature = "truetype")]
             font: None,
             #[cfg(feature = "truetype")]
@@ -1758,6 +1769,28 @@ impl Canvas {
         }
     }
 
+    /// How many strips a banded render of `damage` queues for its
+    /// [`Canvas::bands_for`] workers (`strip_rows_for`), and 1 when it
+    /// does not band. For `tests/alloc_gate_threads.rs`, which prints it
+    /// beside the allocation count it bounds (M91/T91.33): a per-strip
+    /// allocation scales with this, a per-worker one with `bands_for`.
+    pub fn strips_for(&self, damage: Option<[f32; 4]>) -> usize {
+        #[cfg(feature = "threads")]
+        {
+            let workers = self.bands_for(damage);
+            if workers < 2 {
+                return 1;
+            }
+            let (_, _, rows) = self.band_rows(damage);
+            rows.div_ceil(strip_rows_for(rows, workers))
+        }
+        #[cfg(not(feature = "threads"))]
+        {
+            let _ = damage;
+            1
+        }
+    }
+
     pub fn render_within(&mut self, list: &DisplayList, damage: [f32; 4]) {
         self.render_impl(list, Some(damage), None);
     }
@@ -1944,6 +1977,9 @@ impl Canvas {
         }
         let strip_rows = strip_rows_for(rows, workers);
         let width = self.width;
+        if self.bands.len() < workers {
+            self.bands.resize_with(workers, Default::default);
+        }
         #[cfg(feature = "truetype")]
         let text = &self.text;
         let slice = &mut self.pixels[y_lo * stride..y_hi * stride];
@@ -1972,7 +2008,7 @@ impl Canvas {
         let queue = std::sync::Mutex::new(slice.chunks_mut(strip_rows * stride).enumerate());
 
         std::thread::scope(|sc| {
-            for _ in 0..workers {
+            for (scratch, paths) in self.bands.iter_mut().take(workers) {
                 let queue = &queue;
                 sc.spawn(move || {
                     #[cfg(feature = "raster-counters")]
@@ -1984,20 +2020,21 @@ impl Canvas {
                         let Some((k, chunk)) = next else { break };
                         let y0 = (y_lo + k * strip_rows) as i64;
                         let nrows = (chunk.len() / stride) as i64;
-                        // **One scratch per worker, not per glass command.**
+                        // **One scratch per worker, kept across frames.**
                         // A `Canvas`'s own buffers cannot be shared across
-                        // threads, so a banded frame builds one set per band
-                        // — bounded by the worker count, where it used to be
-                        // three `Vec`s per panel per band (M26/T26.13).
-                        let mut scratch = GlassScratch::default();
-                        let mut paths = PathScratch::default();
+                        // threads, so each worker borrows its own pair
+                        // from `Canvas::bands` for the scope, and reuses it
+                        // for every strip it takes (M91/T91.33). It was
+                        // built here, per strip, which the comment called
+                        // "one per band" -- a path allocated in every strip
+                        // it crossed.
                         let mut band = Surface {
                             px: chunk,
                             width,
                             y0,
                             rows: nrows,
-                            glass: &mut scratch,
-                            paths: &mut paths,
+                            glass: &mut *scratch,
+                            paths: &mut *paths,
                             #[cfg(feature = "truetype")]
                             text,
                         };

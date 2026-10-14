@@ -270,6 +270,19 @@ in a `BTreeMap`, whose node splits land on a spawned thread now and then
 (a 544 B leaf and a 640 B internal node, by backtrace); it is printed, not
 bounded, because it is `std`'s and not every frame.
 
+**Corrected by M91/T91.33 (R-shell-raster-2).** "A worker's own code
+allocates nothing" held only for what the gate's scene drew: rects and
+text. Each *strip* built a fresh `GlassScratch` and `PathScratch`, so a
+path allocated in every strip it crossed. With a full-height path added
+to the scene (8 workers, 32 strips, 1080p): **worker code 224.00 a
+frame** against a bound of 0. The scratch pairs now live on the `Canvas`,
+one per worker, across frames; the same scene reads **0.00**, and the
+frame thread 25.00 (bound exactly 25), on block glyphs and on the pinned
+face. A glass panel cannot be added: a list with one never bands. The
+gate must run with `--nocapture`, as `just threads` does: libtest's
+output capture is inherited by each spawned worker, which reads 41 a
+frame on the frame thread instead of 25.
+
 ## A resize — bounded, not zero — M50/T50.6 (2026-09-27)
 
 A resize is not the steady state: the pixel buffer has to change size.

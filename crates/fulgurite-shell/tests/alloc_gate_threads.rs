@@ -16,7 +16,10 @@
 //! proves.
 //!
 //! `required-features = ["threads"]`; `just threads` runs it with
-//! `truetype` as well, so the bands draw real glyphs.
+//! `truetype` as well, so the bands draw real glyphs, and with
+//! `--nocapture`, which it needs: under libtest's output capture each
+//! spawned worker inherits the capture and the frame thread reads 41
+//! allocations a frame against the budget's 25.
 //!
 //! **The bound is an exact budget, not zero — a recorded decision**
 //! (M50/T50.4; `docs/results-allocation.md`, "The threaded rasteriser's
@@ -43,7 +46,8 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 
-use fulgurite::display::{Color, DisplayList};
+use fulgurite::display::{Color, DisplayList, PathEl, PathPaint, AFFINE_IDENTITY};
+use fulgurite::Point;
 use fulgurite::Renderer;
 use fulgurite_shell::software::Canvas;
 
@@ -85,7 +89,11 @@ unsafe impl GlobalAlloc for Counting {
 static A: Counting = Counting;
 
 /// A 1080p list: rows of cards with a label each, so every band draws
-/// rects and text.
+/// rects and text, and a path the full height of the frame, so every
+/// strip rasterises one (M91/T91.33, R-shell-raster-2: until then the
+/// scene had no path, and each strip's fresh `PathScratch` allocating
+/// was invisible). No glass panel: a list with one never bands
+/// (`Canvas::bands_for_list`), so it could not be measured here.
 fn scene(w: u32, h: u32) -> DisplayList {
     let mut l = DisplayList::new();
     l.rect([0.0, 0.0, w as f32, h as f32], Color(245, 245, 250, 255));
@@ -97,8 +105,22 @@ fn scene(w: u32, h: u32) -> DisplayList {
         y += 26.0;
         k += 1;
     }
+    let p = |x: f32, y: f32| Point { x, y };
+    let (x0, x1, y0, y1) = (w as f32 - 220.0, w as f32 - 40.0, 10.0, h as f32 - 10.0);
+    let els = [
+        PathEl::Move(p(x0, y0)),
+        PathEl::Line(p(x1, y0 + 40.0)),
+        PathEl::Quad(p(x1 + 30.0, h as f32 / 2.0), p(x1, y1 - 40.0)),
+        PathEl::Line(p(x0, y1)),
+        PathEl::Close,
+    ];
+    l.path(&els, AFFINE_IDENTITY, PathPaint { fill: Color(120, 40, 160, 160), stroke: Color(20, 20, 20, 255), width: 3.0 });
     l
 }
+
+/// The path's column, so the setup can assert it was drawn top to
+/// bottom, in every strip.
+const PATH_PROBE_X: u32 = 1920 - 130;
 
 fn canvas(w: u32, h: u32) -> Canvas {
     #[cfg(feature = "truetype")]
@@ -125,11 +147,23 @@ fn a_banded_frame_allocates_only_its_spawns_on_any_thread() {
     let list = scene(w, h);
     let mut c = canvas(w, h);
     let bands = c.bands_for_list(&list, None);
+    let strips = c.strips_for(None);
     assert!(bands >= 2, "setup: a {w}x{h} full redraw bands into {bands}, so this would measure one thread");
 
     for _ in 0..5 {
         c.render(&list, w, h);
     }
+    // Setup: the path inked rows across the whole frame, so every strip
+    // the workers take rasterised part of it. The frame thread draws no
+    // strip at all (every strip goes to a spawned worker), so a path
+    // allocation can only be counted as a worker's.
+    let inked = (0..h).filter(|&y| {
+        let i = ((y * w + PATH_PROBE_X) * 4) as usize;
+        c.pixels[i..i + 3] != [245, 245, 250]
+    });
+    let (first, last, n) = inked.fold((u32::MAX, 0, 0), |(f, l, n), y| (f.min(y), l.max(y), n + 1));
+    println!("setup: the path inks {n} rows at x {PATH_PROBE_X}, {first}..={last} of {h}; {bands} workers");
+    assert!(first < 60 && last > h - 60, "setup: the path does not span the frame ({first}..={last})");
     const N: usize = 20;
     let mine0 = MINE.with(Cell::get);
     ARMED.store(true, Relaxed);
@@ -142,7 +176,7 @@ fn a_banded_frame_allocates_only_its_spawns_on_any_thread() {
     let worker = WORKER.load(Relaxed);
     let bound = PER_WORKER * bands + PER_SCOPE;
     println!(
-        "bands={bands}, allocs/frame process-wide {:.2}, frees/frame {:.2}; frame-thread {:.2} (bound exactly {bound}), \
+        "bands={bands} (workers), strips={strips}, allocs/frame process-wide {:.2}, frees/frame {:.2}; frame-thread {:.2} (bound exactly {bound}), \
          worker code {:.2} (bound 0), std thread start {:.2} (printed); {N} frames of {w}x{h}",
         a as f64 / N as f64,
         f as f64 / N as f64,
