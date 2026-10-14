@@ -1343,6 +1343,14 @@ damaged.** Found while building T91.80's gate.
 - What changes for users: a label sized shorter than its text shows only
   the lines that fit. List every golden and test whose expectations move,
   with before and after counts.
+- **Built 2026-10-14** (`b77afeb`). No golden and no test expectation
+  moved. Of 65 showcase `--shot` renders, three differ, and only by ink
+  that was outside a run's rect: Avatar 5 px (a "J"'s left overhang),
+  BarChart and LineChart 6 px each (a "J" descender past the chart's own
+  bottom edge, whose label foot is too short; the chart's foot is the
+  thing to fix if that matters). The runs' cull is on the bare rect now,
+  since the one-em pad existed for overhang drawn outside it. The SVG
+  backend is not clipped; it writes one approximate `<text>` line.
 
 ## 3. Order and closes
 
@@ -1607,7 +1615,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-docs-7 | S4 | T91.55 | open |  |
 | R-critic-1 | S2 (unverified) | T91.16 | fixed | `2c39bc8`; verified red first (take() after release None); D6's `DragPhase::Ended`, a public enum addition |
 | R-close-1 | S2 | T91.80 | fixed | `8d1c5e7`; 2171 px stale, root 80x60 of 160x120 → 0 px; scale-2 leg green live |
-| R-close-2 | S2 | T91.81 | open | D11: clip |
+| R-close-2 | S2 | T91.81 | fixed | `b77afeb`; D11 clip; 2,119 px stale → 0; both backends shown red alone (2,131 px outside); no golden or test moved; 3 showcase renders lose 5–6 px of out-of-rect ink |
 | R-close-3 | S2 | T91.17 | fixed | `72d3eeb`; found building R-macros-2's gate; hidden button drew "GO" (256 px²) → nothing |
 
 Not findings, tracked here so nothing drops. `check_review_ledger.py`
