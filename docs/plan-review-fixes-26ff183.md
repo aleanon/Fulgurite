@@ -1387,6 +1387,27 @@ damaged.** Found while building T91.80's gate.
   since the one-em pad existed for overhang drawn outside it. The SVG
   backend is not clipped; it writes one approximate `<text>` line.
 
+**T91.82 — R-close-4: a `TextArea` with a `Fixed` width shapes at its
+offer.** Found by Phase E. Group 3.
+- Show: a `TextArea` styled `Fixed(200)` inside a 400 px offer, with a
+  paragraph that wraps differently at 200 and at 400. Compare the
+  painted lines with the measured clusters' lines, from pixels as
+  `ime_area.rs` does. They disagree.
+- Fix: shape at the area's own resolved inner width.
+- Gate: that test, under both strategies.
+
+**T91.83 — R-close-5: Basic's multi-face fallback is ~60× the one-face
+path per keystroke.** Found by Phase E's bench. Group 3. Category: perf.
+- Measure first: `--bin textarea --doc mixed` against `--doc latin` at
+  1 KB and 100 KB under Basic, 8 runs a side, under the bench lock.
+  Print the ratio beside the bound.
+- Kill rule, written before the build: build only if a profile names
+  where the time goes, and a fix brings the mixed document within 3× of
+  the Latin one at 100 KB. Otherwise close as measured, with the
+  profile.
+- Gate: the bench arm's figure in `docs/results-text.md`, and the
+  allocation gate unchanged.
+
 ## 3. Order and closes
 
 ```
@@ -1652,6 +1673,8 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-close-1 | S2 | T91.80 | fixed | `8d1c5e7`; 2171 px stale, root 80x60 of 160x120 → 0 px; scale-2 leg green live |
 | R-close-2 | S2 | T91.81 | fixed | `b77afeb`; D11 clip; 2,119 px stale → 0; both backends shown red alone (2,131 px outside); no golden or test moved; 3 showcase renders lose 5–6 px of out-of-rect ink |
 | R-close-3 | S2 | T91.17 | fixed | `72d3eeb`; found building R-macros-2's gate; hidden button drew "GO" (256 px²) → nothing |
+| R-close-4 | S2 | T91.82 | open | found by Phase E (T91.28) |
+| R-close-5 | S2 | T91.83 | open | found by Phase E's bench; perf |
 
 Not findings, tracked here so nothing drops. `check_review_ledger.py`
 reads only the table above.

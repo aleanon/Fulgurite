@@ -737,3 +737,16 @@ ledger row, as it does the review's own.
 - Found: while building T91.17's gate for R-macros-2, which holds every kind that declares `visible` to hiding its whole subtree (`style_reads.rs`, `hides_its_subtree`). It fired on `button` with 256 px² inked and nothing else.
 - Gate gap: `tests/visible.rs` hid only a `Label` as its leaf, and `style_reads.rs` counted `visible` as read from the button's own geometry.
 - Fix: `Button::paint` returns on a zero-area box. Gate: `a_hidden_button_does_not_draw_its_label` in `crates/fulgurite/tests/visible.rs`.
+
+
+**R-close-4: a `TextArea` given a `Fixed` width narrower than its offer shapes at the offer**
+- Location: `crates/fulgurite-widgets/src/textarea.rs`, `TextArea::layout`.
+- Claim: the area shapes against `limits.max_w`, the width it was offered, not its own resolved width. A `Fixed` width below the offer means paint wraps a line that the measure did not, so carets, wrapping and height come from a layout that is not the one drawn.
+- Found: by Phase E (T91.28), building the per-line measure. `ime_area.rs` sizes the window rather than the area to stay clear of it (`docs/results-text.md` M91/T91.28).
+- Status: open, T91.82.
+
+**R-close-5: Basic's multi-face fallback costs about 350 ms per keystroke on a 100 KB mixed document**
+- Location: `crates/fulgurite-shell/src/text.rs`, the `Faces::Many` path.
+- Claim: a document whose characters need a fallback face (Hebrew, which the system face lacks) goes through `Faces::Many` under `Shaping::Basic`. A keystroke there costs about 350 ms at 100 KB, against about 6 ms for a Latin document of the same size (`docs/results-text.md` M91/T91.28). That is two orders of magnitude, on the default shaping mode.
+- Found: by Phase E (T91.28)'s `--doc mixed` bench arm.
+- Status: open, T91.83. Category: perf.
