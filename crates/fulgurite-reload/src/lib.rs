@@ -834,6 +834,9 @@ pub mod hot {
         fn has_focus(&self) -> bool {
             self.s().has_focus()
         }
+        fn focus(&self) -> Option<u32> {
+            self.s().focus()
+        }
         fn paste(&mut self, text: &str) -> Option<usize> {
             self.m().paste(text)
         }

@@ -203,6 +203,13 @@ pub trait Session: FrameSource {
     /// Whether any node has focus — the clipboard shortcuts route a key
     /// on when nothing does (M45/T45.9).
     fn has_focus(&self) -> bool;
+    /// The focused node's index, if any — M91/T91.27. The window compares
+    /// it across frames and resets the platform's input method when focus
+    /// moves away from a node that had a caret: a field commits its
+    /// composition on blur (D1), and the input method, which never saw a
+    /// blur inside the window, would otherwise keep composing and could
+    /// deliver the same text again into the next field.
+    fn focus(&self) -> Option<u32>;
     /// Paste into the focused node as one edit; the characters it kept
     /// (`Host::paste_with`, M45/T45.7). **`None` when the focused node did
     /// not take the paste** (`Host::paste_taken_with`, M90/T90.5, X3): its
@@ -917,6 +924,10 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Session for Local<A, P
 
     fn has_focus(&self) -> bool {
         self.host.input.focus.is_some()
+    }
+
+    fn focus(&self) -> Option<u32> {
+        self.host.input.focus
     }
 
     fn paste(&mut self, text: &str) -> Option<usize> {

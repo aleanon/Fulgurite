@@ -923,6 +923,19 @@ impl<S: TextBuffer> Node for TextInput<S> {
     /// scroller's chaining relies on (C4).
     fn on_event(&mut self, ev: &Event, cx: &EventCtx) -> bool {
         let changed = match ev {
+            // **Focus leaving commits a composition** — M91/T91.27, D1
+            // (`docs/plan-review-fixes-26ff183.md`): the user saw the
+            // text, as Windows and GTK keep it on blur. It stayed
+            // provisional, underlined in a field nobody was typing in, and
+            // the next composition anywhere replaced it. The text is
+            // already in the value, so no byte changes and nothing is
+            // reported; **not consumed**, so a composite whose part this
+            // is (a combobox closing its list) still hears the blur. The
+            // host marks the node focus left, so the underline goes.
+            Event::Focus { gained: false } if cx.target == cx.node => {
+                self.commit_preedit();
+                false
+            }
             Event::Text { .. } | Event::Key { key: Key::Backspace | Key::Delete, down: true } if self.read_only => false,
             Event::Text { ch } if !ch.is_control() => {
                 let mut buf = [0u8; 4];

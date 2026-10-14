@@ -138,6 +138,10 @@ pub struct WindowSlot {
     /// The IME cursor area last passed to this window's
     /// `set_ime_cursor_area`, physical pixels (M80/T80.5) — `app.imeArea`.
     pub(crate) ime_area: Option<[f32; 4]>,
+    /// The focused node when the IME area was last placed — M91/T91.27:
+    /// a move away from a node that had a caret resets the platform's
+    /// input method (`WindowSlot::place_ime`).
+    pub(crate) ime_focus: Option<u32>,
     /// Whether this window's last frame drew the reload bar (M37).
     #[cfg(feature = "hot")]
     pub(crate) bar_shown: bool,
@@ -182,6 +186,7 @@ impl WindowSlot {
             presents: (0, 0),
             input_at: None,
             ime_area: None,
+            ime_focus: None,
             #[cfg(feature = "hot")]
             bar_shown: false,
             #[cfg(feature = "a11y")]

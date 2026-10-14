@@ -1645,12 +1645,29 @@ impl WindowSlot {
     /// no call that clears an area, and the platform keeps the last one
     /// until a field takes focus again. A caret that panicked raised M36's
     /// screen inside the session; this asks for the frame that draws it.
+    ///
+    /// **Focus leaving a node with a caret resets the input method** —
+    /// M91/T91.27 (D1). The field commits its composition on blur, but the
+    /// platform's input method is enabled once for the window and never
+    /// sees focus move between nodes, so it kept composing, and its next
+    /// `Commit` could deliver the same text again into the field focus
+    /// moved to. Disabling and enabling it drops its composition. Not
+    /// checked against a real input method (IBus, fcitx) on the reference
+    /// machine (`docs/plan-review-fixes-26ff183.md` T91.27).
     fn place_ime(&mut self, window: &Window) {
         let area = self.session.caret_rect();
         if self.session.failed() {
             self.ime_area = None;
             self.ask_redraw();
             return;
+        }
+        let focus = self.session.focus();
+        if focus != self.ime_focus {
+            if self.ime_area.is_some() {
+                window.set_ime_allowed(false);
+                window.set_ime_allowed(true);
+            }
+            self.ime_focus = focus;
         }
         if area != self.ime_area {
             if let Some(r) = area {

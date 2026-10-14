@@ -30,6 +30,8 @@ struct Ui {
     input: TextInput<String>,
     #[widget_id("area")]
     area: TextArea<String>,
+    #[widget_id("number")]
+    number: NumberInput,
 }
 
 #[derive(DeriveApp, Default)]
@@ -42,10 +44,16 @@ fn host() -> Host<App> {
     let mut app = App::default();
     app.ui.input = TextInput::new("hello world");
     app.ui.area = TextArea::new("hello world");
-    let mut h = Host::new(app, 320, 240);
+    app.ui.number = NumberInput::new(5.0, 0.0, 100_000.0, 1.0);
+    // Whole numbers, so composed digits survive the blur's own commit
+    // (which writes the value back at `decimals` places).
+    app.ui.number.decimals = 0;
+    app.ui.number.set_value(5.0);
+    let mut h = Host::new(app, 320, 300);
     h.set_stylesheet(&[
         Rule::new(Selector::Id("input"), Patch::new().width(Length::Fixed(240.0))),
         Rule::new(Selector::Id("area"), Patch::new().width(Length::Fixed(240.0))),
+        Rule::new(Selector::Id("number"), Patch::new().width(Length::Fixed(240.0))),
     ]);
     h.pump();
     h.pump();
@@ -185,4 +193,114 @@ fn backspace_under_a_live_composition_in_a_text_input_does_not_panic() {
 #[test]
 fn backspace_under_a_live_composition_in_a_text_area_does_not_panic() {
     backspace_under_a_composition("area", |a| a.ui.area.as_str().to_owned(), |a| a.ui.area.preedit());
+}
+
+/// One field's value and live composition, by id.
+fn read(a: &App, wid: &str) -> (String, Option<core::ops::Range<usize>>) {
+    match wid {
+        "input" => (a.ui.input.as_str().to_owned(), a.ui.input.preedit()),
+        "area" => (a.ui.area.as_str().to_owned(), a.ui.area.preedit()),
+        _ => (a.ui.number.as_str().to_owned(), None),
+    }
+}
+
+/// **Focus leaving a field commits its composition** — M91/T91.27, the
+/// focus-loss half of R-widgets-text-1 (D1: commit). The composition
+/// stayed provisional after a press elsewhere: underlined in a field
+/// nobody was typing in, and replaced by the next composition step that
+/// came back to it. Then, as the window routes it, a late `Commit` of the
+/// same text arrives — the platform's input method never saw the blur —
+/// and goes to the field focus moved to.
+///
+/// Per field (`input`, `area`, and `number`, which forwards to its
+/// field): End, `Preedit`, a press on another field. Setup asserted: the
+/// preedit landed, the press moved focus. Then: the old field holds the
+/// provisional text **once**, as typed text (no range); the new one holds
+/// only what is sent to it; and composing in the old field again, after
+/// focusing it, appends rather than replacing (and does not panic).
+fn blur_mid_composition(wid: &str, other: &str, pre: &str) {
+    let mut h = host();
+    focus(&mut h, wid);
+    h.post(Event::Key { key: Key::End, down: true });
+    h.pump();
+    let (before, _) = read(&h.app, wid);
+    assert!(h.compose(Composition::Preedit(pre)), "setup: the preedit did not reach #{wid}");
+    h.pump();
+    let (composing, range) = read(&h.app, wid);
+    assert_eq!(composing, format!("{before}{pre}"), "setup: the preedit is not at the end of #{wid}");
+    if wid != "number" {
+        assert!(range.is_some(), "setup: #{wid} has no live composition");
+    }
+    let (other_before, _) = read(&h.app, other);
+    focus(&mut h, other);
+    let (after, range) = read(&h.app, wid);
+    println!(
+        "#{wid}: Preedit({pre:?}) then a press on #{other}: {after:?}, composition {range:?} \
+         (want {composing:?}, None; the blur changes no byte)"
+    );
+    assert_eq!(range, None, "#{wid}: the composition stayed provisional after focus left");
+    assert_eq!(after, composing, "#{wid}: the blur changed the value");
+    // Leg 2: the late commit, routed to the new focus.
+    h.compose(Composition::Commit(pre));
+    h.pump();
+    let (old, _) = read(&h.app, wid);
+    let (new, _) = read(&h.app, other);
+    println!("then Commit({pre:?}) to #{other}: #{wid} {old:?}, #{other} {new:?} (want {after:?}; {other_before:?} + what it was sent)");
+    assert_eq!(old, after, "#{wid}: a late commit reached the field focus had left");
+    assert_eq!(old.matches(pre).count(), after.matches(pre).count(), "#{wid}: the composed text is there twice");
+    if other != "number" {
+        assert_eq!(new, format!("{other_before}{pre}"), "#{other}: took other than what it was sent");
+    }
+    // T91.9's sequence, across the blur: back to the old field, compose.
+    focus(&mut h, wid);
+    h.post(Event::Key { key: Key::End, down: true });
+    h.pump();
+    let (back, _) = read(&h.app, wid);
+    let panic = panics(|| {
+        h.compose(Composition::Preedit("7"));
+        h.pump();
+    });
+    let (last, _) = read(&h.app, wid);
+    println!("back in #{wid}, Preedit(\"7\"): panic {panic:?}, {back:?} -> {last:?} (want the 7 appended)");
+    assert_eq!(panic, None, "#{wid}: composing after the blur panicked");
+    assert_eq!(last, format!("{back}7"), "#{wid}: the next composition replaced the committed text");
+}
+
+#[test]
+fn focus_leaving_a_text_input_commits_its_composition() {
+    blur_mid_composition("input", "area", "abc");
+}
+
+#[test]
+fn focus_leaving_a_text_area_commits_its_composition() {
+    blur_mid_composition("area", "input", "abc");
+}
+
+#[test]
+fn focus_leaving_a_number_input_commits_its_composition() {
+    blur_mid_composition("number", "input", "123");
+}
+
+/// **T91.9's ordering, with a composition live across the blur**: a Tab
+/// queued before a commit is applied first (`Host::intake_now`), so the
+/// blur commits the old field's composition and the commit lands in the
+/// field Tab moved to.
+#[test]
+fn a_queued_tab_then_a_commit_with_a_composition_live() {
+    let mut h = host();
+    focus(&mut h, "input");
+    h.post(Event::Key { key: Key::End, down: true });
+    h.pump();
+    assert!(h.compose(Composition::Preedit("ab")), "setup: the preedit did not land");
+    h.post(Event::Key { key: Key::Tab, down: true });
+    h.post(Event::Key { key: Key::Tab, down: false });
+    h.compose(Composition::Commit("c"));
+    h.pump();
+    let area = fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, "area").unwrap();
+    assert_eq!(h.input.focus.map(|f| f as usize), Some(area), "setup: Tab did not move focus to #area");
+    let (input, range) = read(&h.app, "input");
+    let (area_text, _) = read(&h.app, "area");
+    println!("Preedit(ab), Tab, Commit(c): #input {input:?} {range:?}, #area {area_text:?}");
+    assert_eq!((input.as_str(), range), ("hello worldab", None), "#input: the blur did not commit its composition");
+    assert!(area_text.ends_with('c') && !area_text.contains("ab"), "#area took other than the commit: {area_text:?}");
 }

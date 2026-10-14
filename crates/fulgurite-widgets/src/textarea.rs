@@ -975,6 +975,12 @@ impl<S: TextBuffer> Node for TextArea<S> {
 
     fn on_event(&mut self, ev: &Event, cx: &EventCtx) -> bool {
         match ev {
+            // Focus leaving commits a composition, unconsumed — M91/T91.27,
+            // `TextInput`'s rule and its reasons.
+            Event::Focus { gained: false } if cx.target == cx.node => {
+                self.commit_preedit();
+                false
+            }
             // A newline is the one key a single-line field must refuse
             // and this one must accept. Typed, it arrives as Enter; pasted,
             // it arrives whole through `Node::paste` (M45/T45.7) — never as
