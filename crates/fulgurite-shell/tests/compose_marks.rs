@@ -272,3 +272,37 @@ fn a_number_field_takes_composed_digits_and_refuses_letters() {
     assert!(digits && after.contains("12"), "a composed number was refused");
     assert!(!letters && last == after, "composed letters reached a number field");
 }
+
+/// **R-widgets-text-3: an emptied composition leaves the number field**
+/// — M91/T91.24. An input method cancels a composition by sending an
+/// empty `Preedit` (winit's `Ime::Preedit("", None)`), not a `Cancel`.
+/// `NumberInput::compose` filtered the empty string to no digits and
+/// refused it before forwarding, so the provisional "1" stayed in the
+/// value and a blur committed it. The test above never sent a preedit,
+/// so it could not see the refusal of an empty one.
+#[test]
+fn an_emptied_composition_leaves_the_number_field() {
+    let mut h: Host<NumberApp> = Host::new(NumberApp::default(), W, 60);
+    h.pump();
+    h.post(Event::Key { key: Key::Tab, down: true });
+    h.pump();
+    assert_eq!(h.input.focus, Some(1), "setup: Tab did not focus the number field");
+    let before = h.app.ui.number.as_str().to_owned();
+    assert!(h.compose(Preedit("1")), "setup: the preedit was refused");
+    h.pump();
+    let composing = h.app.ui.number.as_str().to_owned();
+    assert_eq!(composing.len(), before.len() + 1, "setup: the preedit did not land: {composing:?}");
+    let took = h.compose(Preedit(""));
+    h.pump();
+    let after = h.app.ui.number.as_str().to_owned();
+    println!("preedit \"1\": {before:?} -> {composing:?}; empty preedit: accepted {took} -> {after:?} (want {before:?})");
+    assert!(took && after == before, "an emptied composition stayed in the number field");
+    // And a preedit of letters is an emptied preedit too: it replaces
+    // what was provisional with nothing.
+    assert!(h.compose(Preedit("2")));
+    let letters = h.compose(Preedit("ab"));
+    h.pump();
+    let last = h.app.ui.number.as_str().to_owned();
+    println!("preedit \"2\" then \"ab\": accepted {letters} -> {last:?} (want {before:?})");
+    assert!(letters && last == before, "a preedit of letters kept the previous provisional digit");
+}

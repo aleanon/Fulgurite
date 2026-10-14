@@ -343,8 +343,12 @@ impl Node for NumberInput {
     /// refused every composition, digits included, so an input method
     /// could not enter a number at all. A composed string goes through
     /// the number rule `on_event` applies to a keystroke; what survives is
-    /// forwarded, and a string with nothing left is refused — so a commit
-    /// of letters changes nothing and says so.
+    /// forwarded **even when nothing is left** (M91/T91.24,
+    /// R-widgets-text-3): an input method cancels by sending an empty
+    /// preedit, and the field must drop what was provisional. Refusing it
+    /// here kept a cancelled "1" in the value for the blur to commit. The
+    /// field answers whether anything changed, so a commit of letters with
+    /// nothing composing still changes nothing and says so.
     fn compose(&mut self, c: fulgurite::event::Composition<'_>) -> bool {
         use fulgurite::event::Composition;
         let t = match c {
@@ -352,9 +356,6 @@ impl Node for NumberInput {
             Composition::Preedit(t) | Composition::Commit(t) => t,
         };
         let digits: alloc::string::String = t.chars().filter(|c| is_number_char(*c)).collect();
-        if digits.is_empty() {
-            return false;
-        }
         match c {
             Composition::Preedit(_) => self.field.compose(Composition::Preedit(&digits)),
             _ => self.field.compose(Composition::Commit(&digits)),
