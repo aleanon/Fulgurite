@@ -361,3 +361,168 @@ fn an_aged_buffer_redrawn_from_its_union_matches_a_full_render() {
     back.render_within(&host.list, d);
     assert_eq!(oracle.pixels, back.pixels, "a 2-frame-old buffer needs 2 frames of damage");
 }
+
+// ---------------------------------------------------------------------
+// Buffer age > 1, where it can fail (M91/T91.2, R-tests-vacuous-1).
+//
+// `take_damage_for_age(n > 1)` is what the default software window asks
+// for. Both tests above changed the same label every frame, so the newest
+// frame's damage covered every older frame's, and deleting the ring union
+// -- or the dilation after it -- left them green. The arms below drive a
+// retention directly with display lists whose changes are placed so that
+// each mechanism is the only thing standing between an aged buffer and a
+// stale pixel, and they assert that placement before they compare.
+// ---------------------------------------------------------------------
+
+use fulgurite::display::{DisplayList, Material, Painter, Rect, Renderer};
+use fulgurite::retain::{Incremental, Recording, Retention};
+
+const AW: u32 = 320;
+const PANEL: Material = Material { blur: 6.0, tint: Color(255, 255, 255, 40), ..Material::FROSTED };
+const AH: u32 = 160;
+
+/// Static stripes, then `bars` (rect, colour) on top, then an optional
+/// frosted panel over the stripes.
+fn scene(ret: &mut Incremental, bars: &[(Rect, Color)], glass: Option<Rect>) -> DisplayList {
+    let mut l = DisplayList::new();
+    {
+        let mut p = Recording::new(&mut l, ret);
+        let p: &mut dyn Painter = &mut p;
+        for k in 0..16 {
+            let x = k as f32 * 20.0;
+            p.rect([x, 0.0, x + 10.0, AH as f32], Color(40 + 12 * k as u8, 60, 120, 255));
+        }
+        for &(r, c) in bars {
+            p.rect(r, c);
+        }
+        if let Some(g) = glass {
+            p.glass(g, 8.0, PANEL);
+        }
+    }
+    l
+}
+
+fn differing(a: &Canvas, b: &Canvas) -> usize {
+    a.pixels.chunks_exact(4).zip(b.pixels.chunks_exact(4)).filter(|(x, y)| x != y).count()
+}
+
+fn regions_of(d: Damage) -> Vec<Rect> {
+    d.regions([0.0, 0.0, AW as f32, AH as f32]).collect()
+}
+
+/// Runs frames 0..=n of `frames(k)`, presenting each, with `back` drawn
+/// at frame 0 only; at the last present asks for `age = n`, redraws
+/// `back` over those regions and returns (each frame's age-1 damage, the
+/// aged damage, px differing from a full render of the last frame).
+fn aged(frames: &dyn Fn(usize) -> (Vec<(Rect, Color)>, Option<Rect>), n: usize) -> (Vec<Damage>, Damage, usize) {
+    let mut ret = Incremental::default();
+    let (bars, g) = frames(0);
+    let l = scene(&mut ret, &bars, g);
+    let _ = ret.finish();
+    let _ = ret.take_damage_for_age(1);
+    let mut back = Canvas::new(AW, AH);
+    back.clear(BG);
+    back.render(&l, AW, AH);
+    let (mut each, mut aged) = (Vec::new(), Damage::None);
+    let mut last = l;
+    for k in 1..=n {
+        let (bars, g) = frames(k);
+        last = scene(&mut ret, &bars, g);
+        each.push(ret.finish());
+        if k < n {
+            let _ = ret.take_damage_for_age(1);
+        } else {
+            aged = ret.take_damage_for_age(n as u8);
+        }
+    }
+    let mut full = Canvas::new(AW, AH);
+    full.clear(BG);
+    full.render(&last, AW, AH);
+    for r in regions_of(aged) {
+        back.clear_within(r, BG);
+        back.render_within(&last, r);
+    }
+    (each, aged, differing(&full, &back))
+}
+
+/// Three frames, three disjoint changes: the newest frame's damage holds
+/// none of the older two, so an age-3 buffer is right only if the ring's
+/// entries are unioned in. With the union loop deleted, the two older bars
+/// stay at frame 0's colour.
+#[test]
+fn an_age_3_buffer_needs_the_older_frames_disjoint_damage() {
+    let bars = [[10.0, 10.0, 50.0, 30.0], [140.0, 70.0, 180.0, 90.0], [270.0, 120.0, 310.0, 140.0]];
+    let frames = |k: usize| {
+        let v = bars
+            .iter()
+            .enumerate()
+            .map(|(i, &r)| (r, if k > i { Color(230, 200, 40, 255) } else { Color(200, 40, 40, 255) }))
+            .collect();
+        (v, None)
+    };
+    let (each, aged, diff) = aged(&frames, 3);
+    for (k, d) in each.iter().enumerate() {
+        println!("frame {}: {:?}", k + 1, regions_of(*d));
+    }
+    println!("age 3: {:?}; {diff} px differ from a full render (bound 0)", regions_of(aged));
+    // Setup: each frame changed one bar, and no frame's damage touches another's.
+    for (k, d) in each.iter().enumerate() {
+        assert!(matches!(d, Damage::Regions(_)), "setup: frame {} reported {d:?}", k + 1);
+        for (j, e) in each.iter().enumerate() {
+            if j != k {
+                for r in regions_of(*e) {
+                    assert!(!d.intersects(r), "setup: frames {} and {} overlap, so the newest covers the older", k + 1, j + 1);
+                }
+            }
+        }
+    }
+    assert_ne!(aged, each[2], "age 3 is the newest frame's damage alone: the ring was not unioned");
+    assert_eq!(diff, 0, "an age-3 buffer redrawn over its damage differs from a full render by {diff} px");
+}
+
+/// The dilation after the union (`take_damage_for_age`'s trailing
+/// `dilate`). It matters only when merging two banked regions makes a box
+/// that newly crosses a backdrop-reading panel's source: each frame alone
+/// missed the panel, so each was closed without it, but their merged box
+/// cuts through it, and a partial redraw of that box re-blurs the panel
+/// from pixels outside the box that already hold its previous output.
+/// Frame 1 changes a bar left of the panel's source; frame 2 one
+/// overlapping that bar and running above the source. Neither touches the
+/// source; their merged box cuts through the panel itself.
+#[test]
+fn an_aged_union_that_newly_crosses_a_glass_source_is_dilated() {
+    let glass = [170.0, 70.0, 230.0, 158.0];
+    let src = fulgurite::display::glass_source(glass, &PANEL);
+    let left = [10.0, 20.0, src[0] - 5.0, 150.0];
+    let above = [left[2] - 20.0, 5.0, 315.0, src[1] - 3.0];
+    println!("panel {glass:?}, its source {src:?}; left bar {left:?}, top bar {above:?}");
+    let frames = |k: usize| {
+        let c = |on: bool| if on { Color(230, 200, 40, 255) } else { Color(200, 40, 40, 255) };
+        (vec![(left, c(k >= 1)), (above, c(k >= 2))], Some(glass))
+    };
+    let (each, aged, diff) = aged(&frames, 3);
+    for (k, d) in each.iter().enumerate() {
+        println!("frame {}: {:?}", k + 1, regions_of(*d));
+    }
+    println!("age 3: {:?}; {diff} px differ from a full render (bound 0)", regions_of(aged));
+    // Setup: frames 1 and 2 each changed, frame 3 nothing; neither change
+    // reached the panel's source (`dilate` would have grown it to hold
+    // the panel), and their merged box crosses the panel without holding it.
+    assert!(matches!(each[0], Damage::Regions(_)) && matches!(each[1], Damage::Regions(_)), "setup: {each:?}");
+    assert_eq!(each[2], Damage::None, "setup: frame 3 changes nothing");
+    for d in &each[..2] {
+        assert!(!d.intersects(src), "setup: a single frame's damage {:?} touches the source", regions_of(*d));
+    }
+    let merged = Damage::rect(left).union(Damage::rect(above));
+    let b = merged.clip_to([0.0, 0.0, AW as f32, AH as f32]).unwrap();
+    println!("merged box {b:?}");
+    assert!(
+        merged.intersects(glass) && b[3] < glass[3],
+        "setup: the merged box {b:?} must cut through the panel {glass:?}, not contain it"
+    );
+    let a = aged
+        .clip_to([0.0, 0.0, AW as f32, AH as f32])
+        .unwrap_or_else(|| panic!("the age-3 damage is {aged:?}: the older frames were not unioned in"));
+    assert!(a[3] >= glass[3].min(AH as f32), "the age-3 damage {a:?} cuts through the panel {glass:?}: the union was not dilated");
+    assert_eq!(diff, 0, "an age-3 buffer over a glass panel differs from a full render by {diff} px");
+}

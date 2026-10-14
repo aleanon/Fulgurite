@@ -694,7 +694,11 @@ impl Diffing {
         // written, but their *union* need not be: merging two regions
         // that each missed a panel can produce one that clips it. The
         // panel would then be correct at buffer age 1 and stale at 3,
-        // which is the worst shape a bug can have.
+        // which is the worst shape a bug can have. Both this and the
+        // union above are gated at age 3 by `damage_oracle.rs` in the
+        // shell (`an_aged_union_that_newly_crosses_a_glass_source_is_dilated`,
+        // `an_age_3_buffer_needs_the_older_frames_disjoint_damage`,
+        // M91/T91.2); before those, deleting either stayed green.
         self.dilate(d)
     }
 
