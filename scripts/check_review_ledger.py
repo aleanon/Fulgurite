@@ -14,8 +14,9 @@ WHAT IT READS
     id, or merged ids as `A / B`.
   * The results doc: the ids a finding is DEFINED under, in the sections
     that define findings -- `## 2. Surviving findings`, `### Critic's own
-    finding`, and any section whose heading starts `Follow-up` (T91.34's
-    `R-wgpu-n`, T91.58's `R-l-n`). A definition is a bold line opening
+    finding`, any section whose heading starts `Follow-up` (T91.34's
+    `R-wgpu-n`, T91.58's `R-l-n`), and `## 8. Found while closing`
+    (`R-close-n`: defects found while closing a group, T91.80 onward). A definition is a bold line opening
     `**<ids>:` or a table row whose first cell is `<ids>`. Ids merely
     mentioned in prose, the refuted table (§4) and the fixed table (§7)
     define nothing.
@@ -73,11 +74,10 @@ def defined_ids(path):
             level = len(h.group(1))
             title = re.sub(r"^[0-9.]+\s*", "", h.group(2).strip())
             if level <= 2:
-                section = (title.startswith("Surviving findings")
-                           or title.startswith("Follow-up"))
+                section = title.startswith(("Surviving findings", "Follow-up", "Found while closing"))
                 live = section
             elif level == 3:
-                live = section or title.startswith(("Critic's own finding", "Follow-up"))
+                live = section or title.startswith(("Critic's own finding", "Follow-up", "Found while closing"))
             continue
         if not live:
             continue

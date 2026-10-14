@@ -1281,6 +1281,27 @@ task per finding, through §1.
 
 **Close group 7: T91.60–T91.69.**
 
+### Found while closing
+
+Defects no finding named, found while closing a group. Each is defined in
+the results doc's §8 and goes through §1 like any other.
+
+**T91.80 — R-close-1: a window opened at a scale lays out at its
+surface.** Found closing group 1: once `9905cfd` made the scale-2 leg
+really run at 2 under Xephyr, its first action failed the full-repaint
+check (1,913 px of the previous demo left on screen). The window told the
+session the surface's size only when the backend said the size changed,
+and a backend built at that size never does, so the host laid out at the
+program's logical size read as physical pixels: half the window at scale 2.
+The fix tells the session every redraw and at `open_window`. Gate:
+`a_window_opened_at_a_scale_lays_out_at_its_surface`
+(`fulgurite-winit`), the window's own sequence into an offscreen canvas.
+
+**T91.81 — R-close-2: text drawn past a box shorter than it is never
+damaged.** Found while building T91.80's gate. Not fixed: whether a run
+is clipped to its rect, or damaged by its real ink, is a behaviour
+decision for the owner. It waits for that decision.
+
 ## 3. Order and closes
 
 ```
@@ -1541,6 +1562,8 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-examples-8 | S4 | T91.57 | open |  |
 | R-docs-7 | S4 | T91.55 | open |  |
 | R-critic-1 | S2 (unverified) | T91.16 | open | D6 decided |
+| R-close-1 | S2 | T91.80 | open |  |
+| R-close-2 | S2 | T91.81 | open | not decided: clip a run, or damage its ink |
 
 Not findings, tracked here so nothing drops. `check_review_ledger.py`
 reads only the table above.

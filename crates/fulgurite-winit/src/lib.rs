@@ -205,6 +205,26 @@ fn scale_of(window: &Window) -> f32 {
     forced_scale().unwrap_or(window.scale_factor() as f32)
 }
 
+/// **The surface's size, to the backend and to the session — each told
+/// on its own** (M91, R-close-1, `docs/results-review-26ff183.md` §8).
+///
+/// The session was told only when the backend's `resize` answered that
+/// the size changed. A backend is built at the window's `inner_size`, so
+/// on the first frame it answers `false`, and the session kept the size
+/// its `Host` was built with: the program's *logical* size, read as
+/// physical pixels. At scale 1 the two agree. At scale 2, with no window
+/// manager resizing the window afterwards (Xephyr, and any server that
+/// maps a window at the size it asked for), the host laid out at half the
+/// window, its list culled to the top-left quarter, and a demo switch
+/// left the old demo's ink below that edge on screen. `Host::resize` is
+/// a compare when nothing changed, so asking it every frame costs that
+/// compare. The window's frame sequence runs through here, which is what
+/// `a_window_opened_at_a_scale_lays_out_at_its_surface` drives.
+fn fit_to_surface(backend: &mut dyn Backend, session: &mut dyn Session, w: u32, h: u32) {
+    backend.resize(w, h);
+    session.resize(w, h);
+}
+
 /// The backend half of `resumed`: make a backend and hand it the images —
 /// extracted verbatim by M47/T47.0 so a unit test can drive it with a
 /// fake backend (R15-F6) — and the program's shaders (M83/T83.4).
@@ -882,9 +902,7 @@ impl Win {
         let own = core::mem::take(&mut slot.own_redraw) && !core::mem::take(&mut slot.must_present);
         let size = window.inner_size();
         let (w, h) = (size.width.max(1), size.height.max(1));
-        if backend.resize(w, h) {
-            slot.session.resize(w, h);
-        }
+        fit_to_surface(&mut **backend, &mut *slot.session, w, h);
         // **A retry since the last frame** (M36, by R or by `app.retry`):
         // the store the screen did not draw may have been left mid-write,
         // and a backend that cached its pixels by `(id, frame)` must ask
@@ -2414,7 +2432,15 @@ impl Win {
 
         // Before the first frame: layout is logical, the surface is
         // physical, and this is the only thing that relates them (M10b).
+        // **And the surface's size** (R-close-1): the session's host was
+        // built at the program's logical size, which is the surface's
+        // only at scale 1; an agent request served before the first
+        // redraw would otherwise lay out at that size.
         slot.session.set_scale(scale_of(&window));
+        {
+            let size = window.inner_size();
+            slot.session.resize(size.width.max(1), size.height.max(1));
+        }
 
         let prefer = Prefer::from_env(backend);
         // **The target, built once from the window** (M83/T83.1): its raw
@@ -2975,6 +3001,154 @@ pub mod hot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A backend over a headless canvas: what `Software` does, minus the
+    /// window. It is built at the surface's size, as `resumed` builds a
+    /// real one from `window.inner_size()`, so its `resize` answers
+    /// `false` until the surface changes.
+    struct OffBackend(fulgurite_shell::session::Offscreen);
+    impl Backend for OffBackend {
+        fn resize(&mut self, w: u32, h: u32) -> bool {
+            crate::surface::sync_size(&mut self.0.canvas, None, w, h)
+        }
+        fn present(&mut self, s: &mut dyn fulgurite_shell::session::FrameSource, p: Color, _t: Instant) -> Frame {
+            use fulgurite_shell::session::Screen;
+            self.0.present(s, p);
+            Frame::default()
+        }
+        fn set_images(&mut self, _images: Box<dyn fulgurite::ImageSource>) {}
+        fn take_images(&mut self) -> Option<Box<dyn fulgurite::ImageSource>> {
+            None
+        }
+        fn invalidate_images(&mut self) {}
+        fn set_font(&mut self, _font: FontStack) {}
+        fn set_shaders(&mut self, _table: ShaderTable<'_>) -> usize {
+            0
+        }
+        fn fetch_rgba(&mut self) -> Option<(u32, u32, Vec<u8>)> {
+            None
+        }
+        fn frame_rgba(&mut self) -> Option<(u32, u32, &[u8])> {
+            Some((self.0.canvas.width, self.0.canvas.height, &self.0.canvas.pixels))
+        }
+        fn name(&self) -> &str {
+            "offscreen"
+        }
+    }
+
+    /// **R-close-1: a window opened at a scale lays out at its surface,
+    /// and a frame it damages equals a full repaint**
+    /// (`docs/results-review-26ff183.md` §8).
+    ///
+    /// The window's own sequence, minus the window: a session built from
+    /// the program (whose `Host` starts at the program's *logical* size),
+    /// `set_scale` as `open_window` does, a backend built at the surface's
+    /// physical size as `resumed` does, then each redraw's
+    /// [`fit_to_surface`], `frame` and `present`. A demo switch follows:
+    /// a long, wrapping body becomes a short one, and the damaged frame is
+    /// compared with a fresh canvas the same list is fully rendered into.
+    ///
+    /// Until R-close-1 the session was told the surface's size only when
+    /// the backend's `resize` said it changed, and a backend built at that
+    /// size never says so: the host laid out at half the window at scale
+    /// 2, its list culled to the top-left quarter, and the overflowing
+    /// body's ink below it was never redrawn. Every other scale test builds
+    /// its `Host` at the physical size directly, so none could see it.
+    #[test]
+    fn a_window_opened_at_a_scale_lays_out_at_its_surface() {
+        use fulgurite::{App as DeriveApp, StaticTree};
+        use fulgurite_shell::session::{Crashing, Local, Offscreen};
+        use fulgurite_shell::software::Canvas;
+        use fulgurite_widgets::ops::Label;
+
+        #[derive(StaticTree, Default)]
+        #[widget(column, spacing = 4.0)]
+        struct Ui {
+            #[widget_id("head")]
+            head: Label<String>,
+            #[widget_id("body")]
+            body: Label<String>,
+        }
+        #[derive(DeriveApp, Default)]
+        struct Demo {
+            #[tree]
+            ui: Ui,
+        }
+        const LONG: &str = "a long body that wraps over many lines and runs past the \
+                            bottom of a window laid out at half its size, as the \
+                            showcase's Label demo did, so its last lines are drawn \
+                            where nothing will damage them again";
+        fn boot() -> Demo {
+            let mut a = Demo::default();
+            a.ui.head.set("Label".to_owned());
+            a.ui.body.set(LONG.to_owned());
+            a
+        }
+
+        const K: f32 = 2.0;
+        let (w, h) = (160u32, 120u32);
+        let (pw, ph) = ((w as f32 * K) as u32, (h as f32 * K) as u32);
+        let program = application(boot).size(w, h);
+        let page = program.page;
+        let mut s: Local<Demo, Crashing> = Local::from_program(program, Crashing);
+        s.set_scale(K);
+        let mut backend = OffBackend(Offscreen::new(pw, ph));
+        let redraw = |s: &mut Local<Demo, Crashing>, b: &mut OffBackend| {
+            fit_to_surface(b, s, pw, ph);
+            s.frame(16.0, pw, ph);
+            b.present(s, page, Instant::now());
+        };
+        redraw(&mut s, &mut backend);
+        redraw(&mut s, &mut backend);
+
+        // The quantity first: the root's laid-out size against the
+        // surface's logical size.
+        let root = s.host.states[0].size;
+        println!(
+            "root laid out {}x{} logical; surface {pw}x{ph} at scale {K} is {}x{} logical",
+            root.w,
+            root.h,
+            pw as f32 / K,
+            ph as f32 / K
+        );
+
+        // The switch: the body becomes short, its node marked as a
+        // handler's write would be.
+        let before = backend.0.canvas.pixels.clone();
+        s.host.app.ui.body.set("short".to_owned());
+        assert!(s.host.invalidate("body"), "setup: #body was not marked");
+        redraw(&mut s, &mut backend);
+        let switched = before.chunks_exact(4).zip(backend.0.canvas.pixels.chunks_exact(4)).filter(|(a, b)| a != b).count();
+        println!("the switch repainted {switched} px");
+        assert!(switched > 0, "setup: the switch changed no pixel, so there is nothing to compare");
+
+        // The same face `Offscreen::new` draws with, so only staleness
+        // can differ.
+        let mut full = match FontStack::system() {
+            Some(f) => Canvas::with_font(pw, ph, f),
+            None => Canvas::new(pw, ph),
+        };
+        full.clear(page);
+        s.host.render(&mut full);
+        let damaged = &backend.0.canvas.pixels;
+        let (mut n, mut bbox) = (0usize, [u32::MAX, u32::MAX, 0, 0]);
+        for (i, (a, b)) in damaged.chunks_exact(4).zip(full.pixels.chunks_exact(4)).enumerate() {
+            if a != b {
+                let (x, y) = (i as u32 % pw, i as u32 / pw);
+                n += 1;
+                bbox = [bbox[0].min(x), bbox[1].min(y), bbox[2].max(x + 1), bbox[3].max(y + 1)];
+            }
+        }
+        println!("damaged frame vs full repaint: {n} px differ (bound 0), physical box {bbox:?}");
+        assert_eq!(n, 0, "the damaged frame differs from a full repaint by {n} px over {bbox:?}");
+        assert_eq!(
+            (root.w, root.h),
+            (pw as f32 / K, ph as f32 / K),
+            "the session laid out at {}x{}, not at its {pw}x{ph} surface's logical size",
+            root.w,
+            root.h
+        );
+    }
 
     /// M91/T91.59: `FULGURITE_SCALE` takes a finite scale above zero and
     /// refuses everything else, which leaves the monitor's scale in force.

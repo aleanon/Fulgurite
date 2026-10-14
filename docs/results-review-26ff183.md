@@ -705,3 +705,26 @@ the provisional text in the value (the other half of R-widgets-text-1).
 It is not a panic, because the range still points into unchanged text,
 and whether a blur commits or cancels a composition is a behaviour
 decision.
+
+## 8. Found while closing
+
+Defects the review did not name, found while closing M91's groups. They
+are defined here so `scripts/check_review_ledger.py` holds each to a
+ledger row, as it does the review's own.
+
+**R-close-1: a window opened at a scale other than 1 lays out at the program's logical size read as physical pixels, and a demo switch leaves stale ink**
+- Location: `crates/fulgurite-winit/src/lib.rs`, `Win::redraw` (now `fit_to_surface`) and `Win::open_window`.
+- Claim: the session was told the surface's size only when the backend's `resize` answered that it changed. A backend is built at the window's `inner_size`, so on the first frame it answers `false`, and the session's `Host` kept the size `Program::host` built it with: the program's logical size, which `Host` reads as physical. At scale 1 the two agree. At scale 2 the host laid out at half the window (560x380 logical in a 2240x1520 surface), and its list declared that quarter as its bounds.
+- Failure: closing group 1, M57/D6's scale-2 leg (`FULGURITE_DRIVE_LEGS=Boundaries+scale2 widget_drive.sh Switch`, under Xephyr with `FULGURITE_SCALE=2` since `9905cfd`) failed on its first action: the damaged frame differed from a full repaint over physical (627, 760, 945, 816), 1,913 px, max channel delta 217. The Label demo's body, squeezed into a 380-high window, drew lines past its box; switching to Switch never redrew them, because that ink is outside the rect retention damages (R-close-2). A window manager that resizes the window after mapping it hides the defect, because the first `Resized` makes the backend answer `true`. That is why T91.59's run on the desktop (scale 2, resized to 1920x1048) was green.
+- Backends: the size is the window's and the session's, not the renderer's. `GpuBackend::resize` also answers `false` at the size it was built at, so the GPU window lays out at the same wrong size. Only the software leg was run.
+- Gate gap: every scale test (`tests/damage_scale.rs`, `tests/scaled_damage.rs`, `tests/gpu_regions.rs`) builds its `Host` at the physical size directly, so host and surface agree by construction. The window's sequence (a session from the program, `set_scale`, a backend at the surface's size) ran only live, and the live leg ran at scale 1 under Xephyr until `9905cfd` (R-scripts-gates-3).
+- Fix: `fit_to_surface` tells the backend and the session each on its own, every redraw (`Host::resize` is a compare when nothing changed), and `open_window` tells the session the surface's size beside `set_scale`, so an agent request served before the first redraw lays out right too.
+- Gate: `a_window_opened_at_a_scale_lays_out_at_its_surface` in `crates/fulgurite-winit/src/lib.rs`. It drives the window's sequence through `fit_to_surface` into an offscreen canvas at scale 2, switches a long wrapping body to a short one, and compares the damaged frame with a full render. Red: "the damaged frame differs from a full repaint by 2171 px over [0, 120, 147, 218]", and the root laid out at 80x60 against 160x120. Green: 0 px, 160x120. Live: the scale-2 leg is green for Switch, Label, Select and DataGrid.
+
+**R-close-2: text drawn past a box shorter than it is never damaged, so changing it leaves the overflow stale**
+- Location: `crates/fulgurite/src/retain.rs`, `Recording::text_spaced`, which damages the run's `rect`; and the renderers, which draw a run's later lines past that rect.
+- Claim: `text_spaced`'s rustdoc says a run's ink stays inside its rect at any pitch. That holds when the box is as tall as the text. A wrapping `Label` given less height (a `height: Fixed` rule, or limits tighter than its text) draws its later lines below its box, and retention damages only the box. When the text changes, the old lines below the box are never cleared.
+- Failure: at scale 1, a 160x120 window with a `Label` fixed at 20 px whose long body wraps over several lines. Changing the body to "short" leaves 2,119 px stale over [0, 46, 150, 120], the lines below the label's box. This was found by running R-close-1's gate with the scale at 1 and the label's height fixed. In the showcase it is what made R-close-1 visible: the squeezed Label demo's body overflowed its card.
+- Gate gap: none of the damage oracles gives a text widget less height than its text needs.
+- Fix (not decided): either clip a run to its rect when drawing it, which makes the rustdoc's claim true, or damage the run's real ink extent. The first changes what a constrained label shows, so it is a behaviour decision.
+- Status: recorded, not fixed. Shown red only by a modified copy of R-close-1's gate, which is not committed.
