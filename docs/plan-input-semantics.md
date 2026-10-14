@@ -361,6 +361,12 @@ overflow. **Recommended**, as the re-triage said, with the agent's
 `input.type` and `input.fill` chunking against `CAP` and pumping
 between chunks, as `Host::paste` does, and reporting what arrived.
 
+**Amended by M91/T91.14** (R-core-event-6): a touch's `Move` merges into
+the same finger's trailing `Move`, and the eviction takes the newest
+pointer *or touch* move. Built for `PointerMove` alone, a queue full of
+touch moves refused the `End`, the host never cleared its primary touch,
+and every later `Begin` was ignored.
+
 ## 3. Tasks
 
 ### T44.0 — the gates first

@@ -142,3 +142,72 @@ fn a_single_move_lands_where_it_was_posted() {
     println!("one move to 60% under capture: value {}; a press there: {direct}", h.app.ui.slider.value());
     assert!((h.app.ui.slider.value() - direct).abs() < 1e-4, "the move landed at {}, a press there gives {direct}", h.app.ui.slider.value());
 }
+
+// ---- M91/T91.14: a touch's End behind a full queue ----------------------
+
+/// [`gesture`] by touch: a primary `Begin` at 10%, `moves` touch moves
+/// (each followed by a modifier change when `interleave`) and an `End`
+/// without pumping, pump once; then a **second** `Begin` at 90%, which
+/// must drive the pointer again. Returns the capture after the End, the
+/// capture and value after the second Begin, and the dropped count.
+fn touch_gesture(moves: usize, interleave: bool) -> (Option<u32>, Option<u32>, f32, f32, u32) {
+    use fulgurite::event::TouchPhase;
+    let (mut h, x0, w, y) = host();
+    let si = fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, "slider").unwrap() as u32;
+    h.post(Event::Touch { id: 7, x: x0 + w * 0.1, y, phase: TouchPhase::Begin });
+    h.pump();
+    assert_eq!(h.input.capture, Some(si), "setup: the touch did not capture the slider");
+    for k in 0..moves {
+        let f = 0.1 + 0.3 * (k as f32 / moves.max(1) as f32);
+        h.post(Event::Touch { id: 7, x: x0 + w * f, y, phase: TouchPhase::Move });
+        if interleave {
+            h.post(Event::Modifiers(fulgurite::Mods::NONE));
+        }
+    }
+    h.post(Event::Touch { id: 7, x: x0 + w * 0.4, y, phase: TouchPhase::End });
+    h.pump();
+    let after_end = h.input.capture;
+    let released_at = h.app.ui.slider.value();
+    // A new finger: if the End was refused, the old one is still the
+    // primary and this Begin drives nothing.
+    h.post(Event::Touch { id: 8, x: x0 + w * 0.9, y, phase: TouchPhase::Begin });
+    h.pump();
+    let second = h.input.capture;
+    let value = h.app.ui.slider.value();
+    h.post(Event::Touch { id: 8, x: x0 + w * 0.9, y, phase: TouchPhase::End });
+    h.pump();
+    (after_end, second, released_at, value, h.dropped_inputs())
+}
+
+fn touch_case(name: &str, moves: usize, interleave: bool) -> u32 {
+    let si = fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, "slider").unwrap() as u32;
+    let (after_end, second, at_release, value, dropped) = touch_gesture(moves, interleave);
+    println!(
+        "{name} into CAP {CAP}: dropped {dropped}; capture after End {after_end:?} (want None); a second finger's \
+         Begin captures {second:?} (want Some({si})), value {at_release} -> {value}"
+    );
+    assert_eq!(after_end, None, "{name}: the touch's End was refused and the capture is stranded");
+    assert_eq!(second, Some(si), "{name}: a later Begin was ignored: touch-as-pointer is dead");
+    assert!(value > at_release, "{name}: the second finger's press did not move the slider");
+    dropped
+}
+
+/// **A touch `End` behind 64 touch moves still ends the touch** —
+/// M91/T91.14, R-core-event-6 (`docs/results-review-26ff183.md`).
+/// `push_merged` merged and evicted only `PointerMove`, so a full queue
+/// of `Touch{Move}` refused the `End`, `primary_touch` was never cleared,
+/// and every later `Begin` was ignored until restart. The pointer arms
+/// above never posted a touch.
+#[test]
+fn a_touch_end_behind_sixty_four_touch_moves_still_ends_it() {
+    let dropped = touch_case("64 touch moves + End", 64, false);
+    assert_eq!(dropped, 0, "a run of one finger's moves lost events instead of merging");
+}
+
+/// The eviction half: moves that cannot merge fill the queue, and the
+/// End must evict the newest touch move to get in.
+#[test]
+fn a_touch_end_behind_a_full_queue_of_unmergeable_touch_moves_still_ends_it() {
+    let dropped = touch_case("100 x (touch move, modifiers) + End", 100, true);
+    assert!(dropped > 0, "setup: the queue never filled, so this exercised no eviction");
+}

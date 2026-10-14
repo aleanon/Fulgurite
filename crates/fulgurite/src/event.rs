@@ -830,26 +830,36 @@ impl<const CAP: usize> InputQueue<CAP> {
     /// Two rules, both about which event is worth a slot:
     ///
     /// - a `PointerMove` **replaces** a `PointerMove` at the back of the
-    ///   queue rather than taking a slot of its own. Only the latest
+    ///   queue rather than taking a slot of its own, and a touch's `Move`
+    ///   replaces the same finger's `Move` (M91/T91.14). Only the latest
     ///   position of an unbroken run of moves matters, and unmerged moves
     ///   are what filled the queue: a window posts every `CursorMoved`.
     /// - when the queue is full, an event that **ends** something — a
     ///   `PointerUp`, a `PointerCancel`, a key release, a touch's `End`
-    ///   or `Cancel` — evicts the newest queued move instead of being
-    ///   refused. Refusing it would strand the capture: the drag would
+    ///   or `Cancel` — evicts the newest queued pointer or touch move
+    ///   instead of being refused. Refusing it would strand the capture: the drag would
     ///   go on with no button held.
     ///
     /// A bigger queue would only move the cliff, and the embedded budget
     /// pays for every slot. Returns whether `ev` is now queued; an
     /// eviction counts the evicted move as dropped.
     pub fn push_merged(&mut self, ev: Event) -> bool {
-        if let Event::PointerMove { .. } = ev {
-            if self.len > 0 {
-                let last = (self.head + self.len - 1) % CAP;
-                if let Event::PointerMove { .. } = self.q[last] {
-                    self.q[last] = ev;
-                    return true;
-                }
+        if self.len > 0 {
+            let last = (self.head + self.len - 1) % CAP;
+            let merges = match (ev, self.q[last]) {
+                (Event::PointerMove { .. }, Event::PointerMove { .. }) => true,
+                // One finger's moves, as a pointer's (M91/T91.14,
+                // R-core-event-6). Only the same finger's: two fingers'
+                // alternating moves are two positions, and each matters.
+                (
+                    Event::Touch { id: a, phase: TouchPhase::Move, .. },
+                    Event::Touch { id: b, phase: TouchPhase::Move, .. },
+                ) => a == b,
+                _ => false,
+            };
+            if merges {
+                self.q[last] = ev;
+                return true;
             }
         }
         if self.len == CAP && ends_a_gesture(&ev) && self.evict_newest_move() {
@@ -858,12 +868,18 @@ impl<const CAP: usize> InputQueue<CAP> {
         self.push(ev)
     }
 
-    /// Remove the newest queued `PointerMove`, keeping the order of the
-    /// rest. `false` when there is none.
+    /// Remove the newest queued move — a `PointerMove` or a touch's
+    /// `Move` — keeping the order of the rest. `false` when there is none.
+    /// A touch move counts since M91/T91.14: a queue full of them refused
+    /// a touch's `End`, so the host never cleared its primary touch and
+    /// ignored every later `Begin`.
     fn evict_newest_move(&mut self) -> bool {
-        let Some(k) = (0..self.len)
-            .rev()
-            .find(|&k| matches!(self.q[(self.head + k) % CAP], Event::PointerMove { .. }))
+        let Some(k) = (0..self.len).rev().find(|&k| {
+            matches!(
+                self.q[(self.head + k) % CAP],
+                Event::PointerMove { .. } | Event::Touch { phase: TouchPhase::Move, .. }
+            )
+        })
         else {
             return false;
         };
