@@ -23,6 +23,73 @@
 # still alive, and the log is per worktree (`target/live/gpu-parity-*.log`).
 set -euo pipefail
 cd "$(cd "$(dirname "$0")/.." && pwd)"
+
+# ---- leg checks (M91/T91.59, R-scripts-gates-4) -------------------------
+# Every leg names the backend it ran on, from the window's own log line
+# (`fulgurite: gpu (...)` or `fulgurite: software (softbuffer)`). A
+# software leg whose FULGURITE_BACKEND was ignored ran on the GPU, and a
+# comparison of the GPU with itself agrees. `selftest_leg_checks` below
+# runs these functions on synthetic logs, both directions.
+LIVE_LOGS=${LIVE_LOGS:-target/live}
+# require_backend LEG gpu|software
+require_backend() {
+    local log="$LIVE_LOGS/gpu-parity-$1.log" line
+    line=$(grep -m1 -E '^fulgurite: (gpu \(|software \()' "$log" 2>/dev/null || true)
+    echo "gpu-parity: leg $1 ran on: ${line#fulgurite: } (expected $2)"
+    case "$2:$line" in
+        "gpu:fulgurite: gpu ("*|"software:fulgurite: software (softbuffer)") ;;
+        *) echo "gpu-parity: leg $1 did not run on the $2 backend (${line:-no backend line in $log})" >&2; return 1 ;;
+    esac
+}
+# drops_in_bounds TRIED: the window attempted at least the first frame and
+# its 3 retries (a lower bound, or a switch that dropped nothing passes),
+# and stopped by 8.
+drops_in_bounds() {
+    echo "gpu-parity: 20 drops armed: the window attempted $1 presents in 3 s idle (bounds 4..8: 1 + 3 retries + exposes)"
+    if [ "$1" -lt 4 ]; then
+        echo "gpu-parity: only $1 dropped presents logged -- the drop switch did not fire, so nothing was tested" >&2
+        return 1
+    fi
+    if [ "$1" -gt 8 ]; then
+        echo "gpu-parity: a surface that never came back kept the window retrying ($1 presents)" >&2
+        return 1
+    fi
+}
+# Both directions on synthetic logs: what each check accepts, and what it
+# refuses by name. `./scripts/gpu_parity.sh --selftest` (in `just static`;
+# no display, no build).
+selftest_leg_checks() {
+    local d fail=0
+    d=$(mktemp -d)
+    LIVE_LOGS=$d
+    printf 'fulgurite: gpu (llvmpipe (LLVM 19, 256 bits)), shared context (1 surface), surface Bgra8UnormSrgb\n' > "$d/gpu-parity-a.log"
+    printf 'fulgurite: software (softbuffer)\n' > "$d/gpu-parity-b.log"
+    : > "$d/gpu-parity-c.log"
+    expect() { # WANT(ok|refused) CMD...
+        local want=$1; shift
+        if "$@" >/dev/null 2>"$d/err"; then got=ok; else got=refused; fi
+        echo "gpu-parity selftest: $* -> $got (want $want)${got:+ }$(head -c 120 "$d/err")"
+        [ "$got" = "$want" ] || fail=1
+    }
+    expect ok      require_backend a gpu
+    expect ok      require_backend b software
+    expect refused require_backend a software   # a software leg that ran on the GPU
+    expect refused require_backend b gpu
+    expect refused require_backend c software   # no backend line at all
+    expect refused drops_in_bounds 0            # the drop switch dropped nothing
+    expect refused drops_in_bounds 3
+    expect ok      drops_in_bounds 4
+    expect ok      drops_in_bounds 8
+    expect refused drops_in_bounds 9
+    rm -rf "$d"
+    [ "$fail" -eq 0 ] && echo "gpu-parity selftest: ok" || { echo "gpu-parity selftest: FAIL" >&2; return 1; }
+}
+if [ "${1:-}" = --selftest ]; then
+    selftest_leg_checks
+    exit $?
+fi
+# ---- end leg checks ------------------------------------------------------
+
 . scripts/drive_window.sh  # live windows on the monitor the user is not reading
 LAUNCH="python3 scripts/live/launch.py --script gpu-parity"
 $LAUNCH --display-only || exit $?
@@ -47,6 +114,8 @@ if ! grep -q '^fulgurite: gpu' target/live/gpu-parity-gpu.log; then
     exit 77
 fi
 grab software "$tmp/cpu.xwd" "FULGURITE_BACKEND=software"
+require_backend gpu gpu
+require_backend software software
 
 python3 - "$tmp/gpu.xwd" "$tmp/cpu.xwd" <<'PY'
 import struct, sys
@@ -114,6 +183,8 @@ sgrab() {
 }
 sgrab "$leg-gpu" "$tmp/pb-gpu.xwd"
 sgrab "$leg-software" "$tmp/pb-cpu.xwd" "FULGURITE_BACKEND=software"
+require_backend "$leg-gpu" gpu
+require_backend "$leg-software" software
 k82d=$(grep -m1 '^fulgurite: path masks' "target/live/gpu-parity-$leg-gpu.log" || true)
 if [ -z "$k82d" ]; then
     echo "gpu-parity: the $name window (entry $entry) logged no path-mask line -- the GPU drew no path" >&2
@@ -169,6 +240,7 @@ for n in 0 2 ${FULGURITE_GPU_DROP_MORE:-}; do
     $LAUNCH --no-agent --settle 3 --leg "drop$n" --exe target/debug/minimal \
         --env FULGURITE_GPU_DROP_FIRST=$n \
         -- bash -c "xwd -name minimal -out '$tmp/drop.xwd' 2>/dev/null || true"
+    require_backend "drop$n" gpu
     python3 - "$tmp/drop.xwd" "$tmp/gpu.xwd" "$n" <<'PY'
 import struct, sys
 
@@ -203,12 +275,9 @@ done
 echo "== dropped the first 20 presents: the window stops asking =="
 $LAUNCH --no-agent --settle 3 --leg drop20 --exe target/debug/minimal \
     --env FULGURITE_GPU_DROP_FIRST=20 -- true
-tried=$(grep -c "FULGURITE_GPU_DROP_FIRST: present dropped" target/live/gpu-parity-drop20.log || true)
-echo "gpu-parity: 20 drops armed: the window attempted $tried presents in 3 s idle (bound 8: 1 + 3 retries + exposes)"
-if [ "$tried" -gt 8 ]; then
-    echo "gpu-parity: a surface that never came back kept the window retrying ($tried presents)" >&2
-    exit 1
-fi
+require_backend drop20 gpu
+tried=$(grep -c "FULGURITE_GPU_DROP_FIRST: present dropped" "$LIVE_LOGS/gpu-parity-drop20.log" || true)
+drops_in_bounds "$tried"
 
 # ---- M51/T51.1 (R9-F1): an atlas give-up reaches app.perf --------------
 # The glyph atlas grows to the device's limit, so no real screen gives up
@@ -223,6 +292,7 @@ for cap in 64 none; do
     envs=(); [ "$cap" = none ] || envs=(--env "FULGURITE_GPU_ATLAS_MAX=$cap")
     $LAUNCH --leg "atlas-$cap" --exe target/debug/showcase "${envs[@]}" \
         -- bash -c 'sleep 1; python3 scripts/agent_client.py call app.perf > "$1"' _ "$tmp/perf-$cap.json"
+    require_backend "atlas-$cap" gpu
     python3 - "$tmp/perf-$cap.json" "target/live/gpu-parity-atlas-$cap.log" "$cap" <<'PY'
 import json, sys
 perf = json.load(open(sys.argv[1]))
