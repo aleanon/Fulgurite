@@ -414,6 +414,17 @@ group 3 close through `widget-drive`'s scale-2 leg and `gpu-parity`.
     floor.
 - Injection: remove the no-advance bump **and** the `Bang` stop, so one
   cannot hide the other. The integration test goes red.
+- **Done 2026-10-14, `5e77444`.** What building found:
+  - **A ceiling the test can observe is a frozen thread, not a refused
+    allocation.** An allocator may not unwind, and returning null aborts
+    the process. The worker that crosses the ceiling sleeps inside the
+    allocator, holding at most the ceiling, and the test names it.
+  - **One cause, one input.** The seeded mutator found 17 of 100,000
+    inputs looping, and all 17 minimised to a stall on `Bang`
+    (`{h:d(!`). The corpus files are `.input`, not `.lss`, because
+    `check_lss_coverage.sh` holds every `.lss` to both lowerings.
+  - The bump alone terminates the corpus (the `Bang` stop removed, the
+    test stays green), so either half is enough; both removed, it goes red.
 
 **T91.5 — a 35-byte GIF allocates 17 GB** (R-shell-raster-3, `image`).
 - Show: a counting allocator records the largest request against the
@@ -1386,7 +1397,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-macros-3 | S2 | T91.17 | open |  |
 | R-macros-4 / R-lss-2 | S2 | T91.42 | open | D4 decided |
 | R-macros-5 | S2 | T91.18 | open |  |
-| R-lss-1 | S2 | T91.4 | open |  |
+| R-lss-1 | S2 | T91.4 | fixed | `5e77444` |
 | R-lss-3 | S2 | T91.43 | open |  |
 | R-shell-host-1 | S2 | T91.37 | open |  |
 | R-shell-host-2 / R-winit-2 | S2 | T91.37 | open |  |
