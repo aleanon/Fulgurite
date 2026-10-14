@@ -960,3 +960,56 @@ the same pens (`docs/plan-shaped-paint.md`, "What building found", T81.8).
 | K81d — no honest phase | absolute ≤ 0.217 px, relative ± 0.05 against the reference, coverage 1% | **0.156 / 0.018 / 0.0009** (T81.7, test-local); **0.155 / 0.019 / 0.0027** through the shipped raster (T81.8) | holds; no `ab_glyph`, no deferral |
 | K81b — phases thrash the glyph cache | resets 0; misses per edit ≤ 3× new (glyph, phase) keys | **0** resets; **2 misses over 2 keys** in twenty edits, worst edit 1 over 1 | holds; phases ship on |
 | K4 — firmware per task | 1,000 B on `firmware_interactive` | T81.7 +0, T81.8 **+0** | holds |
+
+## M91/T91.28 — a `TextArea` measures each line as paint lays it out (2026-10-15)
+
+`docs/plan-review-fixes-26ff183.md` T91.28, R-shell-text-2 and
+R-shell-text-4. `FontStack::shape_into`'s `Basic` clusters are at the pen
+(`extent_by`'s rule) rather than at fontdue's floored ink origin, and a
+`TextArea` whose measurer says the document and its lines may lay out
+differently (`TextMeasure::lines_differ`: under `Complex`, a document that
+needs the shaper) shapes again, alone, each painted line the measurer would
+lay out by another rule — under `Complex`, the Latin lines, by fontdue. A
+line the shaper takes keeps the document's clusters. No change to `Cmd`,
+`Painter` or the wire (D5 as amended).
+
+### The gates
+
+| gate | quantity | before | after | bound |
+|---|---|---|---|---|
+| `ime_area.rs` `every_basic_caret_is_a_pen_inside_its_box` (7 strings × scales 1, 1.25, 2) | carets outside `0..=w`, or the first not at 0 | **10 of 21**: "Wall" at 1 end 36.45 in a 36 px box; "jjj" first −1.00 | **0 of 21** | 0 |
+| `ime_area.rs` `the_caret_sits_on_the_painted_glyphs_complex` (Latin area and mixed area in one window, 480 px; mixed at 380 px, where the Latin line fits the shaper's width and not fontdue's) | caret before `dog` − `dog`'s first ink column; end caret − the row's last ink column; the end caret's line | mixed 480: **−27.73 / −25.63** px (scale 1), −25.47 / −22.27 (scale 2); mixed 380: caret on line 1, painted on two rows (+12.27, +48.53) | −2.00 / +2.00 (scale 1), −3.00 / +3.00 (scale 2), line 2 at 380 | −2s..=0 / ±2s; the line |
+| — `Basic` (accept direction) | the same | −2.00 / +2.00 | unchanged | the same |
+| `basic_placements.rs` | `BASIC_CHECKSUM` | 0x866444d1064ccda8 | **unchanged** | equal |
+
+### K81a — `Complex` on Latin, and a mixed document beside it
+
+`--bin textarea` gains `--doc mixed`: the Latin words with a Hebrew word in
+each repetition, one paragraph, so about four lines in five need the shaper.
+`just bench-lock` around each invocation, before (`9ecf611` plus the bench
+flag) and after interleaved, eight a side, all 64 quiet; "keystroke + layout
++ paint" medians of eight, ms:
+
+| document | size | basic before / after | complex before / after | ratio after | bound |
+|---|---|---|---|---:|---|
+| Latin | 1 KB | 0.166 / 0.166 | 0.167 / 0.168 | **1.01×** | 1.5× — holds |
+| Latin | 100 KB | 5.965 / 5.969 | 6.058 (6.025..6.111) / 6.194 (6.137..6.452) | **1.04×** | 1.5× — holds |
+| mixed | 1 KB | 0.193 / 0.192 | 0.340 / 0.363 | 1.89× (1.76× before) | not K81a's document |
+| mixed | 100 KB | 353.5 / 356.9 | 24.04 / 26.92 | 0.08× | not K81a's document |
+
+K81a is defined on the Latin document (above, "K81a — `Complex` on
+Latin"), and holds. On Latin `Complex` costs **+2.2%** at 100 KB, the
+`lines_differ` scan of the document; no line is shaped again. The mixed
+document's 1 KB ratio was over 1.5× before this task — shaping Hebrew at all
+costs that — and the task adds **+7%** (1 KB) and **+12%** (100 KB) to it, the
+Latin lines laid out again by fontdue. The first build shaped *every* line
+again and cost 0.495 ms and 40.44 ms (+46%, +69%); keeping a shaped line's
+document clusters is what took it down.
+
+**Found, not this task's**: the mixed document under `Basic` costs
+**350 ms** a keystroke at 100 KB against 6 ms for the Latin one — the
+multi-face fallback path (`Faces::Many`), since the system face has no
+Hebrew. And a `TextArea` given a `Fixed` width narrower than its offer
+shapes at the offer (`limits.max_w`), not at its own width, so paint wraps a
+line the measure did not; `ime_area.rs` sizes the window rather than the
+area for that reason.

@@ -90,6 +90,13 @@ pub struct TextArea<S: TextBuffer = fulgurite::text::DefaultTextStorage> {
     /// one dimension over from `TextInput`'s horizontal one).
     scroll: f32,
     clusters: S::Clusters,
+    /// Where `layout` rebuilds `clusters` line by line, when the measurer
+    /// says the document and its lines may lay out differently
+    /// (M91/T91.28, [`TextMeasure::lines_differ`]); swapped in, so neither
+    /// buffer is reallocated once warm.
+    ///
+    /// [`TextMeasure::lines_differ`]: fulgurite::TextMeasure::lines_differ
+    relined: S::Clusters,
     /// What `clusters` was shaped from: the text's length beside the
     /// [`MeasureKey`](fulgurite::text::MeasureKey) every text memo
     /// builds (M45/T45.2), with the *inner* width as its limit — a text
@@ -123,6 +130,7 @@ impl<S: TextBuffer> Default for TextArea<S> {
             preedit: None,
             scroll: 0.0,
             clusters: S::Clusters::default(),
+            relined: S::Clusters::default(),
             shaped_key: None,
             shaped_h: 0.0,
             line_h: 0.0,
@@ -569,6 +577,90 @@ impl<S: TextBuffer> TextArea<S> {
         }
     }
 
+    /// Rebuild `clusters` from each painted line shaped alone — the
+    /// string, the width and the measurer `paint_lines` hands paint, so a
+    /// line's carets are where its glyphs are drawn (M91/T91.28). A line
+    /// the measurer would itself lay out by the document's rule
+    /// (`fulgurite::TextMeasure::lines_differ` says yes of it too) keeps the
+    /// document's clusters, so only the lines whose rule differs are
+    /// shaped again — under `Complex`, the Latin lines, by fontdue. Returns
+    /// how many lines the document gained: a line that fit the width as
+    /// part of the document may wrap alone, and is then painted as the
+    /// lines it wrapped into.
+    ///
+    /// A soft-wrapped line's own end is left out, as the document's shape
+    /// leaves it: that offset is the next line's first.
+    fn reline(&mut self, cx: &mut LayoutCx, px: f32, weight: f32, inner_w: f32) -> u32 {
+        struct Shifted<'a, B> {
+            out: &'a mut B,
+            byte: u32,
+            line: u16,
+            /// A soft wrap's own end, dropped.
+            skip_end: Option<u32>,
+            last: Option<Cluster>,
+            lines: u16,
+        }
+        impl<B: fulgurite::cx::GlyphSink> fulgurite::cx::GlyphSink for Shifted<'_, B> {
+            fn cluster(&mut self, c: Cluster) {
+                self.lines = self.lines.max(c.line + 1);
+                if self.skip_end == Some(c.byte) {
+                    return;
+                }
+                let c = Cluster { byte: c.byte + self.byte, line: c.line + self.line, ..c };
+                self.last = Some(c);
+                self.out.cluster(c);
+            }
+            fn is_full(&self) -> bool {
+                self.out.is_full()
+            }
+        }
+        let text = self.text.as_ref();
+        let cl = self.clusters.as_slice();
+        self.relined.clear();
+        let mut extra = 0u32;
+        let mut k = 0;
+        while k < cl.len() {
+            let line = cl[k].line;
+            let start = cl[k].byte as usize;
+            let next = k + cl[k..].partition_point(|c| c.line == line);
+            let end = cl.get(next).map_or(text.len(), |c| c.byte as usize);
+            let whole = text.get(start..end.max(start)).unwrap_or("");
+            let run = whole.trim_end_matches(['\n', '\r']);
+            // A line paint lays out by the document's own rule keeps the
+            // document's clusters: the decision is the same, and shaping
+            // it again would double the shaper's cost on a mixed document
+            // for nothing (K81a, `docs/results-text.md` M91/T91.28).
+            if cx.text.lines_differ(run) {
+                for c in &cl[k..next] {
+                    fulgurite::cx::GlyphSink::cluster(&mut self.relined, Cluster { line: (c.line as u32 + extra) as u16, ..*c });
+                }
+                k = next;
+                continue;
+            }
+            let soft = next < cl.len() && run.len() == whole.len();
+            let mut sink = Shifted {
+                out: &mut self.relined,
+                byte: start as u32,
+                line: (line as u32 + extra) as u16,
+                skip_end: soft.then_some(run.len() as u32),
+                last: None,
+                lines: 0,
+            };
+            cx.text.shape(run, px, weight, inner_w, &mut sink);
+            // A `\r\n`'s second byte is a caret offset too; it sits
+            // where the line ends, as the first does.
+            if let Some(last) = sink.last {
+                for (j, _) in whole[run.len()..].char_indices().skip(1) {
+                    fulgurite::cx::GlyphSink::cluster(sink.out, Cluster { byte: (start + run.len() + j) as u32, ..last });
+                }
+            }
+            extra += (sink.lines.max(1) - 1) as u32;
+            k = next;
+        }
+        core::mem::swap(&mut self.clusters, &mut self.relined);
+        extra
+    }
+
     /// Byte offset nearest a point in the run — where a click lands.
     /// The selection as rects, `f(x0, x1, line)`.
     ///
@@ -722,6 +814,19 @@ impl<S: TextBuffer> Node for TextArea<S> {
                 cx.text.shape(self.text.as_ref(), px, me.font_weight, inner_w, &mut self.clusters);
             self.line_h = cx.text.line_height(px);
             self.shaped_h = run.h;
+            // **Measured as painted, line by line** — M91/T91.28,
+            // R-shell-text-2 (D5). Paint emits one run per line
+            // (`paint_lines`), and a measurer that decides per string may
+            // lay a line out alone other than it laid the document out:
+            // under `Shaping::Complex` a document with one Hebrew word went
+            // through the shaper, and its Latin lines were painted by
+            // fontdue, so the caret before "dog" sat 25 px left of the
+            // glyph. When the measurer says so, each painted line is
+            // shaped again alone, and its clusters are the line's.
+            if cx.text.lines_differ(self.text.as_ref()) {
+                let more = self.reline(cx, px, me.font_weight, inner_w);
+                self.shaped_h += more as f32 * self.line_h;
+            }
             // **At a line height, the pitch is the row** — M80/T80.2. The
             // caret, the selection, a click and `paint_lines` all place a
             // line at its index times `line_h`, so making `line_h` the

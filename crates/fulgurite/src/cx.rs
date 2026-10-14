@@ -264,6 +264,9 @@ pub trait TextMeasure {
     /// about 5 ms at 100 KB with `FontMetrics` since M45/T45.10 removed two
     /// quadratics from it (`docs/results-text.md` T45.10) — and is what a
     /// paragraph cache would bound, if a document size ever needs one.
+    /// Under a measurer whose [`lines_differ`](Self::lines_differ) says
+    /// yes, the lines laid out by another rule are shaped again, alone
+    /// (M91/T91.28, `docs/results-text.md`).
     ///
     /// The default measures and reports nothing, so a stand-in stays
     /// usable: a caller that gets no clusters falls back to the run's
@@ -284,6 +287,30 @@ pub trait TextMeasure {
     /// wrapped run's line spacing both come from here.
     fn line_height(&mut self, size: f32) -> f32 {
         size * 1.2
+    }
+
+    /// Whether `text`, laid out whole, may place one of its lines other
+    /// than that line laid out alone would — M91/T91.28, R-shell-text-2
+    /// (`docs/plan-review-fixes-26ff183.md` D5).
+    ///
+    /// A measurer that decides how to lay a string out **per string**
+    /// answers yes for a string whose decision a substring of it might
+    /// not share: `fulgurite-shell`'s `FontMetrics` under
+    /// `Shaping::Complex` shapes a document with one Hebrew word through
+    /// the shaper, and a Latin-only line of it through fontdue, so the
+    /// document's carets and the line's glyphs came from two layouts (a
+    /// caret 25 px left of the glyph it stood before). A widget that
+    /// paints a measured text **line by line**, as `TextArea` does, asks
+    /// this, and on a yes measures each painted line as paint lays it out.
+    ///
+    /// **The default answers `false`**: one rule for every string, which
+    /// is what every stand-in has. **A wrapper must forward this**, like
+    /// [`generation`](Self::generation): the provided `false` is right for
+    /// a leaf and wrong for a wrapper, which would bring the two layouts
+    /// back. None of the measurers in this workspace wraps another.
+    fn lines_differ(&mut self, text: &str) -> bool {
+        let _ = text;
+        false
     }
 
     /// Which measurer is answering, and in which state — M45/T45.2.

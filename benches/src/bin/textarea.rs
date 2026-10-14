@@ -16,6 +16,12 @@
 //! the benches `shaping` feature. K81a weighs `[complex]` against
 //! `[basic]` at 1.5×; the setup line prints the runs the shaper laid out
 //! (> 0 under `complex`).
+//!
+//! **`--doc mixed`** (M91/T91.28): the same words with a Hebrew word in
+//! each repetition, so the document needs the shaper while most of its
+//! wrapped lines do not — the case where a `TextArea` measures each
+//! painted line by the decision paint makes for it. `latin` (the default)
+//! is the document K81a was first measured on.
 
 use std::time::Instant;
 
@@ -39,8 +45,12 @@ struct App {
     ui: Ui,
 }
 
-fn text(bytes: usize) -> String {
-    let words = "lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor ";
+fn text(bytes: usize, mixed: bool) -> String {
+    let words = if mixed {
+        "lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor \u{5e9}\u{5dc}\u{5d5}\u{5dd} "
+    } else {
+        "lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor "
+    };
     let mut s = String::with_capacity(bytes + words.len());
     while s.len() < bytes {
         s.push_str(words);
@@ -60,11 +70,17 @@ fn main() {
         Some("complex") => (Shaping::Complex, "complex"),
         other => panic!("--shaping takes basic or complex (complex needs the `shaping` feature), not {other:?}"),
     });
+    let mixed = match args.iter().position(|a| a == "--doc").map(|i| args.get(i + 1).map(String::as_str)) {
+        None | Some(Some("latin")) => false,
+        Some(Some("mixed")) => true,
+        Some(other) => panic!("--doc takes latin or mixed, not {other:?}"),
+    };
+    println!("document: {}", if mixed { "mixed" } else { "latin" });
     let sizes: Vec<usize> = args.iter().filter_map(|a| a.parse().ok()).collect();
     let sizes = if sizes.is_empty() { vec![1, 100, 1024] } else { sizes };
     for &kb in &sizes {
         let mut a = App::default();
-        a.ui.area.set_str(&text(kb * 1024));
+        a.ui.area.set_str(&text(kb * 1024, mixed));
         let mut m = FontMetrics::new(font.clone());
         let mut h: Host<App> = Host::new(a, 480, 400);
         h.pump_with(&mut m);
@@ -85,7 +101,7 @@ fn main() {
     if let Some((shaping, name)) = mode {
         let font = font.with_shaping(shaping);
         for &kb in &sizes {
-            paint_row(&font, name, kb);
+            paint_row(&font, name, kb, mixed);
         }
     }
 }
@@ -93,9 +109,9 @@ fn main() {
 /// One "keystroke + layout + paint \[mode\]" row (M81/T81.3): the keystroke
 /// arm above, then the frame rendered into a truetype canvas over the
 /// same stack, timed together.
-fn paint_row(font: &FontStack, name: &str, kb: usize) {
+fn paint_row(font: &FontStack, name: &str, kb: usize, mixed: bool) {
     let mut a = App::default();
-    a.ui.area.set_str(&text(kb * 1024));
+    a.ui.area.set_str(&text(kb * 1024, mixed));
     let mut m = FontMetrics::new(font.clone());
     let mut h: Host<App> = Host::new(a, 480, 400);
     let mut canvas = Canvas::with_font(480, 400, font.clone());

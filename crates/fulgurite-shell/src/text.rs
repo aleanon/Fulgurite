@@ -2071,6 +2071,22 @@ impl TextMeasure for FontMetrics {
         self.stack.outline_into(&mut self.scratch, text, size * k, weight, &mut logical)
     }
 
+    /// Under `Shaping::Complex`, a string the shaper takes may hold a line
+    /// fontdue would take alone (M91/T91.28): the stack's own per-string
+    /// decision, `complex`. `Basic` and a stack without the shaper answer
+    /// `false` without reading the text.
+    fn lines_differ(&mut self, text: &str) -> bool {
+        #[cfg(feature = "shaping")]
+        {
+            self.stack.complex(text)
+        }
+        #[cfg(not(feature = "shaping"))]
+        {
+            let _ = text;
+            false
+        }
+    }
+
     fn line_height(&mut self, size: f32) -> f32 {
         let k = self.scale;
         self.stack
