@@ -50,3 +50,41 @@ fn a_trees_highlight_clears_when_the_pointer_leaves() {
     println!("commands: before {}, hovered {}, after leaving {}", before.0, hovered.0, after.0);
     assert_eq!(after, before, "the highlight stayed after the pointer left the tree");
 }
+
+/// **A press elsewhere, with no move first, clears it too** — M91/T91.13,
+/// R-core-event-8 (`docs/results-review-26ff183.md`). The agent's
+/// `input.click` posts a down and an up and no move, and a touch tap
+/// arrives the same way. The press moved `hovered` off the tree without
+/// `Event::Leave`, so the row stayed lit. The test above only ever moved.
+#[test]
+fn a_trees_highlight_clears_when_a_press_lands_elsewhere() {
+    let mut app = App::default();
+    app.ui.tree = Tree::new(&ROWS);
+    let mut h: Host<App> = Host::new(app, 300, 300);
+    h.set_stylesheet(&[fulgurite::style::Rule::new(
+        fulgurite::style::Selector::Id("tree"),
+        fulgurite::style::Patch::new().width(fulgurite::style::Length::Fixed(200.0)),
+    )]);
+    h.pump();
+    let before = (h.list.len(), h.list.hash_from(0));
+    let i = fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, "tree").unwrap();
+    let s = h.states[i];
+    h.post(Event::PointerMove { x: s.pos.x + 20.0, y: s.pos.y + 12.0 });
+    h.pump();
+    let hovered = (h.list.len(), h.list.hash_from(0));
+    assert_ne!(hovered, before, "setup: hovering a row painted nothing different");
+    assert_eq!(h.input.hovered, Some(i as u32), "setup: the move did not hover the tree");
+    // A click off the tree, with no move to it: down, up.
+    let (x, y) = (s.pos.x + 20.0, 295.0);
+    h.post(Event::PointerDown { x, y, button: fulgurite::PointerButton::Left, clicks: 1 });
+    h.pump();
+    h.post(Event::PointerUp { x, y, button: fulgurite::PointerButton::Left });
+    h.pump();
+    let after = (h.list.len(), h.list.hash_from(0));
+    println!(
+        "commands: before {}, hovered {}, after a press elsewhere {}; hovered now {:?} (tree is {i})",
+        before.0, hovered.0, after.0, h.input.hovered
+    );
+    assert_ne!(h.input.hovered, Some(i as u32), "setup: the press did not move hover off the tree");
+    assert_eq!(after, before, "the highlight stayed after a press elsewhere moved hover off the tree");
+}

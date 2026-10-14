@@ -1337,11 +1337,19 @@ fn dispatch_at<S: crate::event::App>(
                     track_hover(state, st, hover, hit, p, consumed);
                 }
                 Event::PointerDown { .. } => {
-                    let was = input.hovered;
-                    input.hovered = hit.map(|h| h.node);
-                    input.hover_inner = hit.and_then(|h| h.inner);
-                    input.pointer = Some(p);
-                    input.state_writes.add(set_hovered(st, was, input.hovered));
+                    // Through `track_hover`, as a move is — M91/T91.13,
+                    // R-core-event-8. A press with no move before it (the
+                    // agent's `input.click`, a touch tap) moved `hovered`
+                    // without telling the node it left, so a tree's row
+                    // stayed lit.
+                    let hover = Hover {
+                        hovered: &mut input.hovered,
+                        inner: &mut input.hover_inner,
+                        pointer: &mut input.pointer,
+                        writes: &mut input.state_writes,
+                        mods,
+                    };
+                    track_hover(state, st, hover, hit, p, consumed);
                     // A press with one still held (a second pointer)
                     // lets the first go, so no bit is left behind.
                     release_press(st, &mut input.pressed, &mut input.state_writes);
