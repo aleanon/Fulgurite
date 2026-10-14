@@ -1451,6 +1451,16 @@ path per keystroke.** Found by Phase E's bench. Group 3. Category: perf.
   profile.
 - Gate: the bench arm's figure in `docs/results-text.md`, and the
   allocation gate unchanged.
+- **Measured 2026-10-15; stopped for the owner.** 59.5× at 100 KB
+  (350.11 ms against 5.88), 1.5× at 1 KB, eight runs a side
+  (`docs/results-text.md` M91/T91.83). The profile names fontdue's
+  `Layout::append`, which re-runs `finalize` over every glyph so far on
+  each of the multi-face path's ~2,400 appends. A prototype that defers
+  `finalize` to the last append measured 5.73 ms (1.0×), so a fix meets
+  the rule, **but only through a change to fontdue** (a patched fork
+  with `unsafe` in it, or upstream). That is a dependency decision, and
+  the task waits on it. A chunked layout that restarts at a wrapped
+  line's start is the route without one.
 
 **T91.84 — R-close-6: a border clamped to fill an odd-width box leaves
 its middle column at half coverage.** Found by T91.31. Severity S4.
@@ -1729,7 +1739,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-close-2 | S2 | T91.81 | fixed | `b77afeb`; D11 clip; 2,119 px stale → 0; both backends shown red alone (2,131 px outside); no golden or test moved; 3 showcase renders lose 5–6 px of out-of-rect ink |
 | R-close-3 | S2 | T91.17 | fixed | `72d3eeb`; found building R-macros-2's gate; hidden button drew "GO" (256 px²) → nothing |
 | R-close-4 | S2 | T91.82 | fixed | `7b0feb9`; a Fixed(200) area in a 400 px offer: end caret 393 past the box's 200, one line → 41, three lines painted and measured; both strategies |
-| R-close-5 | S2 | T91.83 | open | found by Phase E's bench; perf |
+| R-close-5 | S2 | T91.83 | open | profiled 2026-10-15: 59.5× at 100 KB (350.11 ms against 5.88), all 30 samples in fontdue's `finalize` per `append`; a deferred-finalize prototype reads 1.0×, but needs a fontdue change -- owner decision |
 | R-close-6 | S4 | T91.84 | open | found by T91.31; both backends agree |
 
 Not findings, tracked here so nothing drops. `check_review_ledger.py`

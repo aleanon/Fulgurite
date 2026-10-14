@@ -1016,3 +1016,51 @@ area for that reason. *(Fixed by M91/T91.82, R-close-4: a 200 px area in a
 400 px offer kept `LATIN` on one line with its end caret at x 393; it wraps
 to three lines now, end caret at 41, under both strategies --
 `ime_area.rs`, `a_fixed_width_area_wraps_at_its_own_width`.)*
+
+## M91/T91.83 — Basic's multi-face fallback, profiled (2026-10-15)
+
+**R-close-5** (`docs/results-review-26ff183.md` §8). Release,
+`benches --bin textarea --doc latin|mixed 1 100` (keystroke + layout,
+`Shaping::Basic`, the system face), eight runs a side under
+`scripts/bench_lock.sh`, quiet (load1 5.33 before, 3.63 after; bound 8).
+Each figure is the median of eight runs' medians of 21 keystrokes:
+
+| document | 1 KB (ms, spread) | 100 KB (ms, spread) |
+|---|---:|---:|
+| latin | 0.063 (0.062–0.098) | 5.880 (5.796–6.119) |
+| mixed | 0.092 (0.092–0.130) | **350.111** (347.693–371.789) |
+| ratio mixed / latin | 1.5× | **59.5×** (bound 3×) |
+
+**The shape is quadratic**: latin grows 93× from 1 to 100 KB, mixed
+3,800×.
+
+**The profile names it.** `perf` is not available on the reference
+machine (`perf_event_paranoid` 4), so 30 stack samples were taken under
+`gdb` from a `line-tables-only` release build of the mixed 100 KB arm.
+All 30 are in fontdue 0.9.4's `Layout::finalize`, called from
+`Layout::append` (`layout.rs:523`), called from `FontStack::run`'s
+`Faces::Many` arm (`crates/fulgurite-shell/src/text.rs`). The innermost
+frames: 13 in `Vec::push` of a glyph position, 12 on `finalize`'s copy
+loop (`layout.rs:547`–`554`), the rest `memcpy` and indexing. fontdue
+re-emits **every glyph laid out so far** on every `append`, and the
+multi-face path appends once per face segment. A 100 KB document with a
+Hebrew word in each 86-byte repetition is about 2,400 segments, so a
+keystroke copies on the order of 2,400 × 100,000 glyph positions.
+
+**The kill rule** (written before the build): build only if a profile
+names where the time goes **and** a fix brings mixed within 3× of latin
+at 100 KB. The first half holds. For the second, a prototype in a
+scratch worktree patched a copy of fontdue so `append` can defer
+`finalize` and the `Many` arm finalizes once after its last segment:
+mixed 100 KB **5.727 ms** against latin **5.801 ms** (1.0×, one run
+each, unlocked). So a fix exists, at the ceiling the rule asks for.
+
+**Not built: it needs a change to fontdue**, which has no API to append
+without finalizing. Shipping it means a `[patch.crates-io]` fork of a
+dependency that contains `unsafe` (`finalize` calls `set_len`) into a
+workspace whose crates forbid it (`scripts/check_no_unsafe.sh`), or an
+upstream change. Either is a dependency decision, which goes to the
+owner (§1.4 of the plan). The other route, laying a paragraph out in
+chunks that restart at a wrapped line's start, keeps fontdue as it is
+but changes every consumer of the one `Layout` (`shape_into`, `extent`,
+paint), and is a design of its own. T91.83 stays open on that decision.
