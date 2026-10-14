@@ -901,6 +901,25 @@ R-widgets-text-6).
   listed in the commit with before and after counts: at least
   `fractional_ink.rs`, `parity.rs`'s fractional-scale hairline arms and
   `pixel_snap.rs`. This is the one task allowed to move them (§1.4).
+- **Built 2026-10-15 (`0b4211d`). K91d fired**, measured before the
+  build: half-up as `nearest` plus a tie fix-up cost 29.55 → 34.18 µs on
+  the arm, and a second candidate, `nearest(x + 2⁻¹⁰)`, 29.54 → 29.75 µs;
+  both outside the ties-to-even spread (`docs/results-gpu.md` §2a). The
+  fallback shipped: ties to even on every path. Building it found three
+  things the plan did not say:
+  - **The collapse rule had to be unified too.** A rounded rect whose
+    edges rounded together kept its exact sub-pixel extent, a rect one
+    whole pixel; under ties to even a 1 px rounded rect at 11.5 collapses
+    and inked two soft rows where the rect inked one. `Scaled::snapped`
+    is now the one function, and `snap_pair` is gone.
+  - **The fallback is not "at no cost"** (D2's amendment): M57/A15's
+    centred divider at 10.5 inks two whole rows at scale 1 again (it
+    inked one, half-up); at 11.5 it inks one. That is `pixel_snap.rs`'s
+    one moved expectation. No golden moved, and `fractional_ink.rs` and
+    `parity.rs` did not move.
+  - **`fractional_ink.rs` was not green under the injection**: its
+    oracle restates the `rect` rule, so switching `rect` alone to half-up
+    turned it red. What no gate did was hold two paths to one rule.
 
 **T91.31 — double-blended columns** (R-shell-raster-1, R-shell-raster-5).
 - Show, in a software unit test:
@@ -1559,7 +1578,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-core-pass-2 / R-core-data-2 | S2 | T91.18 | fixed | `1fcdd6f`; Save/Quit in a pumped island (0,0) → (1,1); the vacuous showcase test rebuilt in place |
 | R-core-pass-3 | S2 | T91.11 | fixed | `6c04829` |
 | R-core-pass-4 | S2 | T91.19 | fixed | `214fd15`; footer y 196 (Boundaries) vs 180 (Everything) → 180 both; scroller-side, NodeState 88 B; invalidation and grid layout inside their spread, 8 a side |
-| R-core-style-1 | S2 | T91.30 | open |  |
+| R-core-style-1 | S2 | T91.30 | fixed | `0b4211d`; **K91d fired** (half-up 34.18 µs, biased half-up 29.75, against 29.55 ties-even), so ties to even everywhere; rect [10,11] vs rounded [11] at 10.5 → [10,11] both; gap row 10 → none |
 | R-core-event-3 | S2 | T91.10 | fixed | `7531073`; also stops accesskit advertising Focus on a disabled node |
 | R-core-event-4 | S2 | T91.9 | fixed | `df1f331` |
 | R-core-event-5 | S2 | T91.9 | fixed | `c17f51c` |
@@ -1604,7 +1623,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-scripts-gates-4 | S2 | T91.59 | fixed | `0630bd3`; a software leg on the GPU and 0 drops were unread, now refused |
 | R-tests-vacuous-1 | S2 | T91.2 | fixed | `843bd5c`; union deleted: 0 red, now 1600 px; dilate deleted: 0 red, now 753 px |
 | R-core-pass-5 | S3 | T91.57 | open |  |
-| R-core-style-2 | S3 | T91.30 | open |  |
+| R-core-style-2 | S3 | T91.30 | fixed | `0b4211d`; square gradient over 10.5–20.5 inked 11 rows against its rect's 10 → 10 |
 | R-core-style-3 | S3 | T91.22 | fixed | `bae1182`; spacing -50 cascaded as written, no W1012, child at y -30 → repaired to 0, W1012 [spacing]; firmware_interactive +100 B |
 | R-core-style-4 / R-shell-host-4 | S3 | T91.57 | open |  |
 | R-core-event-8 | S3 | T91.13 | fixed | `763a8de` |
