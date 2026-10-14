@@ -1534,6 +1534,8 @@ path per keystroke.** Found by Phase E's bench. Group 3. Category: perf.
 
 **T91.84 — R-close-6: a border clamped to fill an odd-width box leaves
 its middle column at half coverage.** Found by T91.31. Severity S4.
+Fixed in **close group 7**, with the GPU review's findings, because it is
+raster code on both backends.
 - Show: `border_pixels.rs`'s
   `a_border_wider_than_half_its_box_blends_each_column_once` prints a
   3 px box with a 1.5 px border at half alpha as `[127, 192, 127]`
@@ -1561,7 +1563,7 @@ A (incl. T91.59) ──▶ B ──▶ C ─┬▶ D
 | 4 | G, H | T91.44 | — |
 | 5 | I, J, K | T91.57 | — |
 | 6 | L | T91.58 and T91.70 onward | — |
-| 7 | M | T91.60–T91.69 | — |
+| 7 | M | T91.60–T91.68, plus T91.84 (R-close-6) | — |
 
 The SHA column is filled when a close is green. Each green close lands
 on `main` (§1.5).
