@@ -1326,7 +1326,7 @@ A (incl. T91.59) ──▶ B ──▶ C ─┬▶ D
 
 | group | phases | closes on | `just ci-verify` |
 |---|---|---|---|
-| 1 | A, B | T91.9 | — |
+| 1 | A, B | T91.9, plus R-close-1 (T91.80) and D11/D12 | **`624eb5d` green**: 31 steps, 0 failed, 0 skipped, 2026-10-14. Two earlier runs were red: `7842061` on the scale-2 leg (R-scripts-gates-3 under Xephyr, then R-close-1 behind it), and `c5b079d` on two timing legs that ten standalone runs, four of them loaded, could not reproduce. |
 | 2 | C, D | T91.23 | — |
 | 3 | E, F | T91.33, and T91.34's review document | — |
 | 4 | G, H | T91.44 | — |

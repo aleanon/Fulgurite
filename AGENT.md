@@ -948,6 +948,18 @@ found" section rather than silently replacing itself.
       - T91.33's hoist could not reach zero allocations.
     - D2–D5 gained the mechanisms or limits they had left unstated, and
       D10 was added. The plan's §6 records all of it.
+  - **Group 1 (Phases A and B) CLOSED: `just ci-verify 624eb5d` green**
+    (31 steps, 0 failed, 0 skipped), landed on `main` 2026-10-14.
+    - **Closing it found that M57/D6's scale-2 leg had never run at
+      scale 2 in CI**, because winit ignores `WINIT_X11_SCALE_FACTOR`
+      under Xephyr. That is R-scripts-gates-3 on Xephyr; the window's
+      own `FULGURITE_SCALE` now forces it.
+    - **Running at scale 2 for the first time, the leg found R-close-1:**
+      every window opened at a scale other than 1 laid out at the
+      program's logical size until something resized it. A window
+      manager's resize had hidden it on the desktop.
+    - R-close-2 (text past a short box) is decided as D11, clip, for
+      group 2. R-agent-7 is a documented limit (D12).
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
