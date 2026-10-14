@@ -339,6 +339,33 @@ These go first because later phases verify through them. A fix
     M57/A3, re-opens `docs/widget-audit.md` X1, and would change the
     contract T91.46's `probe` override is written against.
 - Gate: the injection, caught by the arm the sweep now runs.
+- **Investigated 2026-10-14, `bcc4b03`: masking is real, and the fix is
+  not built.** `tests/shadow_masking.rs`, with a probe leaf whose
+  cache is written unmarked on frame N and first drawn on N+1.
+  - **Ground truth, no oracle:** frame N+1 paints the stale offset
+    (Boundaries 0, Everything 20; lists differ). The injection is
+    exercised.
+  - **Positive control, every arm:** the same write, visible on N, is
+    named on N at the leaf (`(2, 3, "paint")`).
+  - **The deferred write, every arm** (the oracle alone; the oracle and
+    `Agent::frame_done`; a `Local` session with the agent attached): the
+    leaf holds 20 entering N+1, and nothing is named. It is 20 already
+    after pump N: **`shadow_check`'s own relayout repairs it on the
+    write's frame.** The audit is not needed for the masking.
+  - **The audit alone, no oracle:** 20 entering N+1, and the bounded
+    frame equals the whole-tree frame. R-agent-7 holds as stated.
+  - **Why no fix:** the preferred option, the oracle leg with the audit
+    off, is shown useless by the oracle-alone arm. The alternative, a
+    pass laid out into scratch widgets, needs a snapshot of every
+    widget, and widgets are not `Clone`. That is a design change for the
+    owner. M57/A3 is untouched.
+  - The file stands as the record: it asserts the positive controls and
+    the ground truth, and pins the masking as measured, so a change to
+    it fails and points here.
+  - **Phase D is unaffected in method** (it compares `Boundaries` with
+    `Everything` directly), but any `shadow-oracle` sweep is blind to
+    defects of this shape, which is worth knowing when reading its
+    silence.
 
 **T91.59 — the live gates later phases close through check their setup**
 (R-scripts-gates-3, R-scripts-gates-4). In Phase A, because group 2 and
@@ -1409,7 +1436,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-agent-4 | S3 | T91.7 | open |  |
 | R-agent-5 | S3 | T91.49 | open |  |
 | R-agent-6 | S3 | T91.50 | open |  |
-| R-agent-7 | S3 | T91.3 | open |  |
+| R-agent-7 | S3 | T91.3 | open | shown real in `bcc4b03` (stale on screen without the oracle; unnamed in all three arms); fix needs scratch widgets, to the owner |
 | R-agent-8 | S3 | T91.54 | open |  |
 | R-winit-5 | S3 | T91.41 | open |  |
 | R-reload-1 | S3 | T91.40 | open |  |
@@ -1452,7 +1479,7 @@ reads only the table above.
 | item | task | status |
 |---|---|---|
 | cross-cutting risk 1: IME ordering with a stale preedit | T91.9 | open |
-| cross-cutting risk 2: a relayout hiding a stale leaf cache from the oracle | T91.3 | open |
+| cross-cutting risk 2: a relayout hiding a stale leaf cache from the oracle | T91.3 | real, `bcc4b03`; the oracle's own relayout masks; not fixed |
 | fulgurite-wgpu internals, unread | T91.34 | open |
 | the critic's other unread surfaces | T91.58 | open |
 | R-scripts-gates-R1 (refuted): a standing plant for `check_observe_inlining.sh` | T91.53 | optional, S4 |
