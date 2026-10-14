@@ -181,6 +181,12 @@ fn a_frame_that_changes_nothing_reports_no_damage() {
     assert_eq!(host.damage(), Damage::None, "and settles again");
 }
 
+/// **Covers**, asserted (M91/T91.2, R-tests-vacuous-2): every pixel of the
+/// value label's box lies in some region of `damage().regions()` -- the
+/// set a renderer replays, not `clip_to`'s bounding box, which would cover
+/// the label whenever any region on either side of it did. The first
+/// version discarded its probe (`let _ = v`) and asserted only that the
+/// box was inside the frame.
 #[test]
 fn the_damage_rect_is_smaller_than_the_frame_but_covers_what_moved() {
     let mut host: Host<Counter> = Host::new(app(), W, H);
@@ -189,16 +195,40 @@ fn the_damage_rect_is_smaller_than_the_frame_but_covers_what_moved() {
     host.app.count = 7;
     host.pump();
 
+    let vp = [0.0, 0.0, W as f32, H as f32];
+    let regions: Vec<_> = host.damage().regions(vp).collect();
+    let table = <<Counter as fulgurite::event::App>::Tree as fulgurite::Widget>::SUB_TABLE;
+    let s = host.states[fulgurite::style::index_of_wid(table, "value").expect("no `#value` node")];
+    let label = [s.pos.x, s.pos.y, s.pos.x + s.size.w, s.pos.y + s.size.h];
+    assert!(s.size.w >= 1.0 && s.size.h >= 1.0, "setup: the value label has no box: {label:?}");
+    let (mut pixels, mut uncovered) = (0usize, Vec::new());
+    for y in label[1] as i32..label[3].ceil() as i32 {
+        for x in label[0] as i32..label[2].ceil() as i32 {
+            let (cx, cy) = (x as f32 + 0.5, y as f32 + 0.5);
+            pixels += 1;
+            if !regions.iter().any(|r| r[0] <= cx && cx <= r[2] && r[1] <= cy && cy <= r[3]) {
+                uncovered.push((x, y));
+            }
+        }
+    }
+    println!(
+        "value label {label:?}: {pixels} px, {} not in any of {} region(s) {regions:?} (bound 0)",
+        uncovered.len(),
+        regions.len()
+    );
+    assert!(
+        uncovered.is_empty(),
+        "the value label changed and {} of its {pixels} px are in no damage region, first {:?}",
+        uncovered.len(),
+        uncovered.first()
+    );
+
     let r = host
         .damage()
-        .clip_to([0.0, 0.0, W as f32, H as f32])
+        .clip_to(vp)
         .unwrap_or_else(|| panic!("expected a region, got {:?}", host.damage()));
     let area = (r[2] - r[0]) * (r[3] - r[1]);
     assert!(area < (W * H) as f32 * 0.5, "damage {r:?} is most of the frame; nothing was saved");
-
-    // It must cover the value label, which is what changed.
-    let v = host.probe(r[0] + 1.0, r[1] + 1.0);
-    let _ = v;
     assert!(r[0] >= 0.0 && r[1] >= 0.0 && r[2] <= W as f32 && r[3] <= H as f32, "within the frame");
 }
 
