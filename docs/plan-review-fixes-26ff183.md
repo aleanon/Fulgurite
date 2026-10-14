@@ -1293,7 +1293,8 @@ check (1,913 px of the previous demo left on screen). The window told the
 session the surface's size only when the backend said the size changed,
 and a backend built at that size never does, so the host laid out at the
 program's logical size read as physical pixels: half the window at scale 2.
-The fix tells the session every redraw and at `open_window`. Gate:
+Fixed in `8d1c5e7`: the session is told every redraw and at
+`open_window`. Gate:
 `a_window_opened_at_a_scale_lays_out_at_its_surface`
 (`fulgurite-winit`), the window's own sequence into an offscreen canvas.
 
@@ -1562,7 +1563,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-examples-8 | S4 | T91.57 | open |  |
 | R-docs-7 | S4 | T91.55 | open |  |
 | R-critic-1 | S2 (unverified) | T91.16 | open | D6 decided |
-| R-close-1 | S2 | T91.80 | open |  |
+| R-close-1 | S2 | T91.80 | fixed | `8d1c5e7`; 2171 px stale, root 80x60 of 160x120 → 0 px; scale-2 leg green live |
 | R-close-2 | S2 | T91.81 | open | not decided: clip a run, or damage its ink |
 
 Not findings, tracked here so nothing drops. `check_review_ledger.py`
