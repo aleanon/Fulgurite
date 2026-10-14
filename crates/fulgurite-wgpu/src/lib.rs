@@ -1580,8 +1580,13 @@ impl Gpu {
                     let reach =
                         [rect[0] - spread, rect[1] - spread, rect[2] + spread, rect[3] + spread];
                     if let Some(r) = clipped(reach, clip) {
-                        let rad = radius
-                            .clamp(0.0, (rect[2] - rect[0]).min(rect[3] - rect[1]) / 2.0);
+                        // Not `f32::clamp`: an inverted `rect` (x0 > x1,
+                        // from a raw `cmds` list or `wire::decode`) makes
+                        // the bound negative and `clamp` panics on
+                        // `min > max` -- the software canvas's rule
+                        // (M91/T91.6, R-shell-raster-4).
+                        let rad =
+                            radius.min((rect[2] - rect[0]).min(rect[3] - rect[1]) / 2.0).max(0.0);
                         out.push(Quad {
                             rect: reach,
                             clip: r,

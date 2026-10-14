@@ -478,18 +478,84 @@ fn a_huge_rect_terminates_and_covers_the_surface() {
     assert_eq!(ink_of(&[Cmd::Rect { rect: huge, color: Color::BLACK }]), 1.0);
 }
 
+/// `rect` with its corners swapped, x0 > x1 and y0 > y1: what a raw
+/// `cmds` list or `wire::decode` can hand a renderer, which
+/// `DisplayList`'s builders never do.
+fn inverted(c: fulgurite::Cmd) -> Option<fulgurite::Cmd> {
+    use fulgurite::Cmd;
+    let flip = |r: [f32; 4]| [r[2], r[3], r[0], r[1]];
+    Some(match c {
+        Cmd::Rect { rect, color } => Cmd::Rect { rect: flip(rect), color },
+        Cmd::RoundedRect { rect, color, radius } => Cmd::RoundedRect { rect: flip(rect), color, radius },
+        Cmd::StrokedRect { rect, color, radius, width } => {
+            Cmd::StrokedRect { rect: flip(rect), color, radius, width }
+        }
+        Cmd::Shadow { rect, color, radius, spread } => Cmd::Shadow { rect: flip(rect), color, radius, spread },
+        Cmd::Text { rect, text, size, weight, line_height, color } => {
+            Cmd::Text { rect: flip(rect), text, size, weight, line_height, color }
+        }
+        Cmd::Gradient { rect, stops, kind, geom, corner } => {
+            Cmd::Gradient { rect: flip(rect), stops, kind, geom, corner }
+        }
+        Cmd::Image { rect, id, tint, frame } => Cmd::Image { rect: flip(rect), id, tint, frame },
+        Cmd::Glass { rect, radius, material } => Cmd::Glass { rect: flip(rect), radius, material },
+        Cmd::Path { rect, els, fill, stroke, width } => Cmd::Path { rect: flip(rect), els, fill, stroke, width },
+        _ => return None,
+    })
+}
+
+/// **An inverted rect draws nothing, for every command that has one, and
+/// panics none of them** (M91/T91.6, R-shell-raster-4).
+///
+/// This held `Rect` alone until M91. A `Shadow`'s corner radius was
+/// clamped to `0..=` half the shorter side with `f32::clamp`; an inverted
+/// rect makes that side negative, and `clamp` panicked on `min > max`.
+/// `DisplayList`'s builders never emit one, but a raw `cmds` list or
+/// `wire::decode` can. Each command is rendered under `catch_unwind`, and
+/// its ink printed beside the bound.
 #[test]
 fn an_inverted_rect_draws_nothing() {
     use fulgurite::display::Color;
     use fulgurite::Cmd;
-    let inverted = [30.0, 30.0, 10.0, 10.0];
-    assert_eq!(ink_of(&[Cmd::Rect { rect: inverted, color: Color::BLACK }]), 0.0);
+    let inverted_rect = [30.0, 30.0, 10.0, 10.0];
+    assert_eq!(ink_of(&[Cmd::Rect { rect: inverted_rect, color: Color::BLACK }]), 0.0);
     assert_eq!(
         ink_of(&[
             Cmd::PushClip { rect: [0.0, 0.0, 64.0, 64.0] },
-            Cmd::Rect { rect: inverted, color: Color::BLACK },
+            Cmd::Rect { rect: inverted_rect, color: Color::BLACK },
             Cmd::PopClip,
         ]),
         0.0
     );
+
+    let mut wrong = Vec::new();
+    let mut ran = 0;
+    for (name, cmd, _, backdrop) in every_command() {
+        let Some(bad) = inverted(cmd) else { continue };
+        let under = if backdrop { stripes() } else { Vec::new() };
+        let base = render_cmds(&under, PW, PH);
+        let list = [&under[..], &[bad]].concat();
+        ran += 1;
+        match std::panic::catch_unwind(|| render_cmds(&list, PW, PH)) {
+            Ok(c) => {
+                let (out, inside) = ink_split(&c, &base, [0.0; 4]);
+                println!("{name:>13}: inverted, {} px inked (bound 0)", out + inside);
+                if out + inside != 0 {
+                    wrong.push(format!("{name}: inked {} px", out + inside));
+                }
+            }
+            Err(e) => {
+                let msg = e
+                    .downcast_ref::<String>()
+                    .cloned()
+                    .or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string()))
+                    .unwrap_or_default();
+                println!("{name:>13}: inverted, PANICKED: {msg}");
+                wrong.push(format!("{name}: panicked: {msg}"));
+            }
+        }
+    }
+    println!("{ran} commands with a rect tried (setup: at least 9)");
+    assert!(ran >= 9, "setup: only {ran} commands carried a rect");
+    assert!(wrong.is_empty(), "an inverted rect drew or panicked: {wrong:?}");
 }

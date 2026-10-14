@@ -984,7 +984,11 @@ impl Surface<'_> {
         if !shape.iter().all(|v| v.is_finite()) || !bounds.iter().all(|v| v.is_finite()) {
             return;
         }
-        let rad = radius.clamp(0.0, (shape[2] - shape[0]).min(shape[3] - shape[1]) / 2.0);
+        // Not `f32::clamp`: an inverted `shape` (x0 > x1, which a raw
+        // `cmds` list or `wire::decode` can carry) makes the upper bound
+        // negative, and `clamp` panics on `min > max` (M91/T91.6,
+        // R-shell-raster-4). The radius is never negative.
+        let rad = radius.min((shape[2] - shape[0]).min(shape[3] - shape[1]) / 2.0).max(0.0);
         let (cx, cy) = ((shape[0] + shape[2]) / 2.0, (shape[1] + shape[3]) / 2.0);
         let (hx, hy) = ((shape[2] - shape[0]) / 2.0 - rad, (shape[3] - shape[1]) / 2.0 - rad);
         let (w, h) = (self.width as i64, self.y_hi());

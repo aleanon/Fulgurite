@@ -1321,3 +1321,84 @@ fn readback_cost() {
     );
     assert!(median <= 100.0, "K88c fired: a {RW}x{RH} readback costs {median:.2} ms (bound 100)");
 }
+
+/// **An inverted rect panics neither backend and draws nothing on
+/// either** — M91/T91.6, R-shell-raster-4.
+///
+/// A `Shadow`'s corner radius was clamped with `f32::clamp` to `0..=`
+/// half the shorter side, on both backends; an inverted rect (x0 > x1,
+/// which a raw `cmds` list or `wire::decode` can carry and `DisplayList`'s
+/// builders never emit) makes that bound negative, and `clamp` panicked.
+/// The review said the GPU drew nothing; it panicked too. Each command is
+/// pushed raw, rendered under `catch_unwind` on each backend, and its ink
+/// over the page printed beside the bound. The software half is
+/// `fulgurite-shell/tests/clip_test.rs`'s `an_inverted_rect_draws_nothing`.
+#[test]
+fn an_inverted_rect_panics_neither_backend() {
+    const SPREAD: f32 = 60.0;
+    let flip = |r: [f32; 4]| [r[2], r[3], r[0], r[1]];
+    let r = flip([40.0, 30.0, 140.0, 90.0]);
+    let ink = Color(200, 30, 30, 255);
+    let cmds = [
+        ("Rect", Cmd::Rect { rect: r, color: ink }),
+        ("RoundedRect", Cmd::RoundedRect { rect: r, color: ink, radius: 12.0 }),
+        ("StrokedRect", Cmd::StrokedRect { rect: r, color: ink, radius: 6.0, width: 8.0 }),
+        // A spread over half the inverted width, so the GPU's reach
+        // (`rect` grown by `spread`) is a real rect and the quad is built:
+        // at 20 the reach is inverted too, is clipped away first, and the
+        // clamp is never reached (asserted below).
+        ("Shadow", Cmd::Shadow { rect: r, color: Color(0, 0, 0, 80), radius: 8.0, spread: SPREAD }),
+        (
+            "Gradient",
+            Cmd::Gradient {
+                rect: r,
+                stops: Stops::two(ink, Color(30, 30, 200, 255)),
+                kind: GradKind::Linear,
+                geom: [0.0; 3],
+                corner: 12.0,
+            },
+        ),
+        ("Image", Cmd::Image { rect: r, id: ImageId(1), tint: Color(255, 255, 255, 255), frame: 0 }),
+    ];
+    let reach = [r[0] - SPREAD, r[1] - SPREAD, r[2] + SPREAD, r[3] + SPREAD];
+    println!("setup: the inverted shadow's reach {reach:?} (want x0 < x1 and y0 < y1)");
+    assert!(reach[0] < reach[2] && reach[1] < reach[3], "setup: the reach is inverted, so no quad reaches the clamp");
+    let Some(mut g) = gpu() else { return };
+    let page = |px: &[u8]| px.chunks_exact(4).filter(|p| p[..3] != [PAGE.0, PAGE.1, PAGE.2]).count();
+    let msg = |e: Box<dyn std::any::Any + Send>| {
+        e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default()
+    };
+    let mut wrong = Vec::new();
+    for (name, cmd) in cmds {
+        let mut l = DisplayList::new();
+        l.cmds.push(cmd);
+        let cpu = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let mut c = canvas();
+            c.clear(PAGE);
+            c.render(&l, W, H);
+            page(&c.pixels)
+        }));
+        let gp = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            g.clear(PAGE);
+            g.render(&l, W, H);
+            page(&g.read_rgba())
+        }));
+        let show = |r: &Result<usize, Box<dyn std::any::Any + Send>>| match r {
+            Ok(n) => format!("{n} px inked"),
+            Err(_) => "PANICKED".to_string(),
+        };
+        println!("{name:>12}: inverted -- cpu {}, gpu {} (bound 0 each)", show(&cpu), show(&gp));
+        for (side, r) in [("cpu", cpu), ("gpu", gp)] {
+            match r {
+                Ok(0) => {}
+                Ok(n) => wrong.push(format!("{name}/{side}: inked {n} px")),
+                Err(e) => wrong.push(format!("{name}/{side}: panicked: {}", msg(e))),
+            }
+        }
+        if wrong.iter().any(|w| w.contains("gpu: panicked")) {
+            // A panic mid-frame may leave the device half-way; start over.
+            g = gpu().expect("the adapter was there a moment ago");
+        }
+    }
+    assert!(wrong.is_empty(), "an inverted rect drew or panicked: {wrong:?}");
+}
