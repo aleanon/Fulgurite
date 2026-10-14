@@ -636,6 +636,13 @@ impl Auditor {
         // the next widget. Laying the leaf out again under the limits the
         // frame gave it restores any cache that is a function of its
         // limits, with no per-widget code.
+        //
+        // **It also repairs what the frame left stale** (R-agent-7, shown
+        // in M91/T91.3): a leaf cache an unmarked write left behind is
+        // re-laid here, so a bounded frame after it paints correctly and
+        // an agent-attached drive cannot see the missing mark on screen.
+        // `fulgurite-shell`'s `tests/shadow_masking.rs`,
+        // `the_audit_alone_repairs_the_stale_cache`.
         root.node_mut(i).layout(&mut cx, real, styles, scratch, i);
         Natural { intrinsic: a == b, size: a }
     }

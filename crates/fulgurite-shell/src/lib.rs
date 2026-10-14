@@ -618,7 +618,12 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// from what it wrote. A defect is one report on its first frame, not
     /// pixels that persist — which is why a drive judging `Boundaries`
     /// keeps a leg without this feature (`plan-boundaries-repair.md` §0
-    /// rule 2).
+    /// rule 2). **And a defect whose first visible frame is a later one is
+    /// never reported** (M91/T91.3): a leaf cache left stale by an unmarked
+    /// write that draws nothing yet is repaired by this relayout on the
+    /// write's own frame, so the frame that would show it is correct.
+    /// Measured on a probe leaf in `tests/shadow_masking.rs`: on screen
+    /// without the oracle, unnamed with it, in every arm.
     ///
     /// One host, not two: a second host would run every handler and
     /// spawn every task twice. It reports rather than panics, because a

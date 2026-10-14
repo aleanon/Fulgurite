@@ -102,6 +102,10 @@ dev-shape:
     cargo test --doc --workspace --exclude fulgurite-wgpu
     # M34/T34.1: the shadow oracle is a feature, so its test needs it on.
     cargo test -p fulgurite-shell --features shadow-oracle --test shadow
+    # M91/T91.3: what a relayout between frames hides from the oracle, in
+    # three arms, and the ground truth without it.
+    cargo test -p fulgurite-shell --features shadow-oracle,live-agent,truetype --test shadow_masking
+    cargo test -p fulgurite-shell --features live-agent --test shadow_masking
     # M54/T54.1: the screen-reader tree without the agent -- NodeDesc stays
     # 48 B, and the widgets still publish roles, under `a11y` alone.
     cargo test -p fulgurite-widgets --features a11y --test a11y_roles --test desc_size
