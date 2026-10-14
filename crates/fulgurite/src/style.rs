@@ -970,7 +970,7 @@ impl Selector {
 ///
 /// **A length that cannot be laid out is repaired, and reported** — a
 /// non-finite value becomes its field's type default, and a
-/// non-finite or negative padding edge becomes 0 ([`Patch::needs_repair`], M55/T55.5). The agent
+/// non-finite or negative padding edge or spacing becomes 0 ([`Patch::needs_repair`], M55/T55.5). The agent
 /// reports each such field as `W1012`.
 ///
 /// `PartialEq` since M61/T61.2: the `.lss` parity gates compare a sheet
@@ -1332,7 +1332,8 @@ pub struct Repair {
 }
 
 impl Repair {
-    /// The value as written: non-finite, or a negative padding edge.
+    /// The value as written: non-finite, or a negative padding edge or
+    /// spacing.
     pub fn value(&self) -> f32 {
         f32::from_bits(self.bits)
     }
@@ -1345,7 +1346,7 @@ impl Patch {
     /// When any rule of a sheet answers yes, the cascade repairs each
     /// node's style after its rules apply: a non-finite length becomes
     /// its field's type default (`Style::default()`'s), and a non-finite
-    /// or negative padding edge becomes 0. The cascade is the one place
+    /// or negative padding edge or spacing becomes 0. The cascade is the one place
     /// author lengths enter, so it is the choke point, and a clean sheet
     /// pays one scan of its rules per cascade and nothing per node.
     /// Nothing is repaired silently: [`Patch::repairs`] is the same test,
@@ -1369,7 +1370,10 @@ impl Patch {
             || self.padding.is_some_and(|e| {
                 !(ok_edge(e.left) && ok_edge(e.right) && ok_edge(e.top) && ok_edge(e.bottom))
             })
-            || val(self.spacing)
+            // Negative too, as a padding edge (M91, R-core-style-3): a
+            // gap below zero places each child back over the one before
+            // it, and the last outside its parent.
+            || matches!(self.spacing, Some(x) if !ok_edge(x))
             || val(self.radius)
             || val(self.font_size)
             || val(self.font_weight)
@@ -1397,8 +1401,10 @@ impl Patch {
                 bad("padding", v);
             }
         }
+        if let Some(v) = self.spacing.filter(|v| !ok_edge(*v)) {
+            bad("spacing", v);
+        }
         for (field, v) in [
-            ("spacing", self.spacing),
             ("radius", self.radius),
             ("font_size", self.font_size),
             ("font_weight", self.font_weight),
@@ -1619,8 +1625,8 @@ fn cascade_range(
 
 /// The cascade's repair of one node's style, after its rules applied —
 /// M55/T55.5. A non-finite length takes its field's type default
-/// (`Style::default()`'s), and a non-finite or negative padding edge
-/// becomes 0. Runs only for a sheet with a rule that
+/// (`Style::default()`'s), and a non-finite or negative padding edge or
+/// spacing becomes 0 (spacing since M91, R-core-style-3). Runs only for a sheet with a rule that
 /// [`Patch::needs_repair`]. Cold and out of line: it is a development
 /// error's path, and the firmware pays for its code, not for its calls
 /// (`docs/results-embedded.md`, M55/T55.5).
@@ -1640,8 +1646,10 @@ fn repair_style(s: &mut Style) {
             *e = 0.0;
         }
     }
+    if !ok_edge(s.spacing) {
+        s.spacing = 0.0;
+    }
     for (v, d) in [
-        (&mut s.spacing, d.spacing),
         (&mut s.radius, d.radius),
         (&mut s.font_size, d.font_size),
         (&mut s.font_weight, d.font_weight),

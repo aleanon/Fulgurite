@@ -267,3 +267,45 @@ fn a_spacing_rule_on_a_stack_is_reported_and_on_a_row_is_not() {
         "a stack's spacing is a no-op and a row's is not"
     );
 }
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Stacked {
+    a: Fixed,
+    b: Fixed,
+}
+
+/// M91, R-core-style-3: a negative spacing is repaired to 0, as a negative
+/// padding edge is, so no child is placed outside its parent. The cascade
+/// checked spacing for finiteness only.
+#[test]
+fn a_negative_spacing_is_repaired_so_no_child_leaves_its_parent() {
+    let mut ui = Stacked { a: Fixed { w: 40.0, h: 20.0 }, b: Fixed { w: 40.0, h: 20.0 } };
+    let sheet = [Rule::new(Selector::Kind("Stacked"), Patch::new().spacing(-50.0))];
+    let mut found = Vec::new();
+    lint_sheet_deep(&mut ui, &sheet, &mut |f| found.push(f));
+    let mut styles = fulgurite::pass::default_styles(&ui);
+    fulgurite::style::cascade(
+        <Stacked as fulgurite::Widget>::SUB_TABLE,
+        <Stacked as fulgurite::Widget>::SEEDS,
+        &sheet,
+        &mut styles,
+    );
+    let mut st = [fulgurite::NodeState::default(); 3];
+    let view = fulgurite::Constraints { min_w: 0.0, max_w: 200.0, min_h: 0.0, max_h: 200.0 };
+    fulgurite::pass::layout(&mut ui, &styles, &mut st, view);
+    let (parent, b) = (st[0], st[2]);
+    println!(
+        "spacing -50: cascaded {}, findings {found:?}, b at y {} in a parent [{}, {}]",
+        styles[0].spacing,
+        b.pos.y,
+        parent.pos.y,
+        parent.pos.y + parent.size.h
+    );
+    assert!(
+        found.iter().any(|f| matches!(f.issue, SheetIssue::Repaired(r) if r.field == "spacing")),
+        "a negative spacing was not reported as repaired: {found:?}"
+    );
+    assert_eq!(styles[0].spacing, 0.0, "a negative spacing reached the node's style");
+    assert!(b.pos.y >= parent.pos.y, "the second child is placed above its parent");
+}

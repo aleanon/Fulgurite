@@ -668,6 +668,16 @@ fn a_repaired_length_is_w1012_one_per_field_and_legal_values_are_quiet() {
     }
     assert_eq!(fields, ["padding", "spacing", "radius", "font_size"], "one W1012 per poisoned field");
 
+    // M91, R-core-style-3: a negative spacing is repaired and reported as
+    // a negative padding edge is. Only finiteness was checked, so
+    // `spacing: -50` placed each child 50 px back over the one before it,
+    // the last outside its parent, with no W1012.
+    let negative = [Rule::new(Selector::Kind("App"), Patch::new().spacing(-50.0))];
+    let found = w1012_of(&negative);
+    let fields: Vec<&str> = found.iter().map(|x| x["detail"]["field"].as_str().unwrap_or("?")).collect();
+    println!("spacing -50: W1012 findings: {fields:?} (expected [\"spacing\"])");
+    assert_eq!(fields, ["spacing"], "a negative spacing was applied as written, unreported");
+
     for p in [0.0f32, 8.0] {
         let legal = [Rule::new(
             Selector::Kind("App"),
