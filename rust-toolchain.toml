@@ -7,5 +7,7 @@ components = ["rustfmt", "clippy"]
 # refuses a `--target` the justfile or a script uses that is not listed.
 # `just mobile-check` (M54/T54.0) type-checks for Android; `cargo check`
 # links nothing, so no NDK is needed, only the target's std.
-targets = ["thumbv7em-none-eabihf", "aarch64-linux-android"]
+# `just wire32` (M91/T91.8) runs the core's wire tests on a 32-bit `usize`;
+# the musl target links with rust-lld, so no 32-bit C toolchain is needed.
+targets = ["thumbv7em-none-eabihf", "aarch64-linux-android", "i686-unknown-linux-musl"]
 profile = "minimal"

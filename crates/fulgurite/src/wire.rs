@@ -366,11 +366,18 @@ pub fn decode_into(bytes: &[u8], list: &mut DisplayList) -> Option<()> {
     if !r.0.is_empty() {
         return None;
     }
+    // Every range's end is a `checked_add`: on a 32-bit target `usize` is
+    // `u32`, and `at + len` of two `u32`s overflowed -- a panic in a debug
+    // build, and in release a wrap to a small end that passed the check and
+    // reached the slice (M91/T91.8, R-core-data-8). The ends are also the
+    // `u32` sums `str_of`, `els_of` and `uniforms_of` compute, so a range
+    // that passes here cannot overflow there either.
+    let end = |at: u32, len: u32| at.checked_add(len).map(|e| e as usize);
     // A text range must name text that is there, on a character boundary:
     // `DisplayList::str_of` slices with it.
     for c in &list.cmds {
         if let Cmd::Text { text: (at, len), .. } = *c {
-            let (a, b) = (at as usize, at as usize + len as usize);
+            let (a, b) = (at as usize, end(at, len)?);
             if b > list.text.len() || !list.text.is_char_boundary(a) || !list.text.is_char_boundary(b) {
                 return None;
             }
@@ -378,7 +385,7 @@ pub fn decode_into(bytes: &[u8], list: &mut DisplayList) -> Option<()> {
         // And a path's range must name elements that are there:
         // `DisplayList::els_of` slices with it.
         if let Cmd::Path { els: (at, len), .. } = *c {
-            if at as usize + len as usize > list.paths.len() {
+            if end(at, len)? > list.paths.len() {
                 return None;
             }
         }
@@ -386,7 +393,7 @@ pub fn decode_into(bytes: &[u8], list: &mut DisplayList) -> Option<()> {
         // `DisplayList::uniforms_of` slices with it (M83/T83.3).
         #[cfg(feature = "shader")]
         if let Cmd::Shader { uniforms: (at, len), .. } = *c {
-            if at as usize + len as usize > list.uniforms.len() {
+            if end(at, len)? > list.uniforms.len() {
                 return None;
             }
         }
@@ -743,5 +750,45 @@ mod tests {
         assert_eq!(u32::from_le_bytes(s[at..at + 4].try_into().unwrap()), 2);
         s[at] = 9;
         assert!(decode(&s).is_none(), "a text range past the text decoded");
+
+        // **A range whose sum overflows `usize`** (M91/T91.8,
+        // R-core-data-8). `at as usize + len as usize` cannot overflow on
+        // a 64-bit host, so this half is green there before and after the
+        // fix; it is shown under `cargo +nightly miri test -p fulgurite
+        // --lib --target i686-unknown-linux-gnu`, where `usize` is 32 bits
+        // and the unchecked sum panicked (debug) or wrapped past the check
+        // into `els_of`'s slice (release). Each range is `(u32::MAX, 2)`,
+        // which wraps to 1 on 32 bits, inside a one-element store.
+        let overflow = |name: &str, s: &mut Vec<u8>, at: usize| {
+            s[at..at + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+            s[at + 4..at + 8].copy_from_slice(&2u32.to_le_bytes());
+            let got = std::panic::catch_unwind(|| decode(s).is_none());
+            println!("{name}: range (u32::MAX, 2), usize {} bits -> {got:?} (want Ok(true))", usize::BITS);
+            assert!(matches!(got, Ok(true)), "{name}: a range whose sum overflows was not refused: {got:?}");
+        };
+        // The text range: `small`'s `at` field, before the length.
+        let mut t = Vec::new();
+        let mut one = DisplayList::new();
+        one.text_weighted([0.0, 0.0, 40.0, 12.0], "a", 10.0, 400.0, Color::BLACK);
+        encode(&one, &mut t);
+        assert!(decode(&t).is_some(), "setup: the one-character text decodes");
+        overflow("text", &mut t, 1 + 1 + 4 + 1 + 16);
+        // The path range: one `Path` over one element.
+        let mut p = DisplayList::new();
+        p.paths.push(PathEl::Close);
+        p.cmds.push(Cmd::Path {
+            rect: [0.0, 0.0, 10.0, 10.0],
+            els: (0, 1),
+            fill: Color::BLACK,
+            stroke: Color::BLACK,
+            width: 1.0,
+        });
+        let mut pb = Vec::new();
+        encode(&p, &mut pb);
+        assert!(decode(&pb).is_some(), "setup: the one-element path decodes");
+        // version, bounds flag, count(4), tag, rect(16) -> els at 1+1+4+1+16.
+        let els = 1 + 1 + 4 + 1 + 16;
+        assert_eq!(pb[els..els + 8], [0, 0, 0, 0, 1, 0, 0, 0], "setup: the path's range is where it is written");
+        overflow("path", &mut pb, els);
     }
 }

@@ -446,7 +446,7 @@ bench-lock +cmd:
 # decision CI gets to make.
 
 # Release-shape rustdoc, binsize, and the exhaustive f32 check.
-check-extra: floats thumb stack gpu simd threads book agent-symbols clipboard-image-symbols tray-symbols release-window-shape
+check-extra: floats thumb wire32 stack gpu simd threads book agent-symbols clipboard-image-symbols tray-symbols release-window-shape
     # Release-shape rustdoc: `--workspace` hides broken links that point at
     # items which only exist behind `observe`/`reload`.
     RUSTDOCFLAGS="-D warnings" cargo doc -p fulgurite --no-deps
@@ -657,6 +657,26 @@ thumb:
     # docs/results-embedded.md stated on 2026-09-05 went unchecked until
     # 2026-09-10, by which point the doc was 9.4% below reality; under
     # `check` alone, a merge left its headline 1.14% stale in 2026-09.
+
+# M91/T91.8 (R-core-data-8): `wire::decode`'s range checks on a 32-bit
+# `usize`, where `at + len` can overflow -- which a 64-bit host cannot
+# show, so the core's wire tests run on i686, debug and release. The musl
+# target links with rust-lld and its own crt objects, so no 32-bit C
+# toolchain is needed. Each build must report its two range checks at
+# 32 bits, or the leg tested a 64-bit build and proved nothing.
+wire32:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export CARGO_TARGET_I686_UNKNOWN_LINUX_MUSL_LINKER=rust-lld
+    export CARGO_TARGET_I686_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-C linker-flavor=ld.lld"
+    for m in debug release; do
+        flag=""; [ "$m" = release ] && flag=--release
+        out=$(cargo test -q $flag -p fulgurite --lib --target i686-unknown-linux-musl wire:: -- --nocapture 2>&1) \
+            || { echo "$out"; echo "wire32: the $m build failed" >&2; exit 1; }
+        echo "$out" | grep -E "usize|test result" | sed "s/^/$m: /"
+        n=$(echo "$out" | grep -c "usize 32 bits" || true)
+        [ "$n" -eq 2 ] || { echo "wire32: $m: $n of 2 range checks ran on a 32-bit usize" >&2; exit 1; }
+    done
 
 # The embedded stack, MEASURED (M52/T52.6, R11-F3): fixtures/embedded's
 # `fwq` runs under qemu (mps2-an386), paints the stack, and reports what a
