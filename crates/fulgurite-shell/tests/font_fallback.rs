@@ -143,3 +143,45 @@ fn a_run_split_across_faces_reports_the_callers_offsets() {
     assert_eq!(bytes, want, "a cluster's byte is not the caller's offset");
     assert!(xs.windows(2).all(|w| w[1] > w[0]), "x does not rise across the faces: {xs:?}");
 }
+
+/// **A fallback face at a collection index is shaped from that face** —
+/// M91/T91.29, R-shell-text-3. The shaper parsed every face at
+/// collection index 0 (`Face::from_slice(bytes, 0)`; `FaceSource` could
+/// not pass an index), while fontdue rasterises the slot's own index. So
+/// under `Complex` a `.ttc` fallback at index 2 was shaped with face 0's
+/// cmap, and its glyph ids were drawn from face 2. Noto Sans CJK's
+/// collection maps `直` to a different glyph per region: 27873 in face 0
+/// (JP), 27874 in face 2 (SC). The run has a Hebrew letter, so it needs
+/// the shaper (asserted); the pinned face has no `直`, so it is the
+/// fallback's (asserted).
+#[cfg(feature = "shaping")]
+#[test]
+fn a_collection_fallback_is_shaped_at_its_own_index() {
+    const TTC: &str = "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc";
+    if !std::path::Path::new(TTC).exists() {
+        assert!(std::env::var("FULGURITE_REQUIRE_FONTS").as_deref() != Ok("1"), "FULGURITE_REQUIRE_FONTS=1 but no {TTC}");
+        println!("fonts: collection index skipped -- no {TTC}");
+        return;
+    }
+    let bytes = std::fs::read(TTC).expect("the collection reads");
+    let id_in = |k: u32| {
+        let f = fontdue::Font::from_bytes(&bytes[..], fontdue::FontSettings { collection_index: k, ..Default::default() })
+            .expect("the face parses");
+        f.lookup_glyph_index('\u{76f4}')
+    };
+    let (in0, in2) = (id_in(0), id_in(2));
+    assert_ne!(in0, in2, "setup: `直` is the same glyph in faces 0 and 2, so this cannot tell them apart");
+    let pinned = include_bytes!("fonts/DejaVuSans.ttf");
+    let font = FontStack::from_static(pinned, None)
+        .expect("the pinned face parses")
+        .with_fallbacks(&[(TTC, 2)])
+        .with_shaping(fulgurite_shell::text::Shaping::Complex);
+    assert_eq!(font.face_of('\u{76f4}', 400.0), Some(1), "setup: `直` is not the fallback's");
+    let before = fulgurite_shell::text::text_counters().complex;
+    let (placed, _) = font.place_run("\u{5e9}\u{76f4}", 24.0, 400.0, f32::INFINITY);
+    assert!(fulgurite_shell::text::text_counters().complex > before, "setup: the run did not go through the shaper");
+    let ids: Vec<(u8, u16)> = placed.iter().map(|p| (p.id.key().face, p.id.index())).collect();
+    let got = ids.iter().find(|(f, _)| *f == 2).map(|&(_, i)| i);
+    println!("`直` shaped from fallback face (collection index 2): glyph {got:?} (face 0 has {in0}, face 2 has {in2}; want {in2}); placed {ids:?}");
+    assert_eq!(got, Some(in2), "the shaper took `直`'s glyph from collection index 0");
+}

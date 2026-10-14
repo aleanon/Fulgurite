@@ -33,8 +33,8 @@ impl FaceSource for One {
     fn face_for(&self, ch: char, _weight: f32) -> (u8, char) {
         (0, ch)
     }
-    fn bytes(&self, face: u8) -> Option<&'static [u8]> {
-        (face == 0).then_some(self.0)
+    fn bytes(&self, face: u8) -> Option<(&'static [u8], u32)> {
+        (face == 0).then_some((self.0, 0))
     }
 }
 
@@ -232,8 +232,8 @@ impl FaceSource for Three {
             (0, ch)
         }
     }
-    fn bytes(&self, face: u8) -> Option<&'static [u8]> {
-        (face <= 2).then_some(self.0)
+    fn bytes(&self, face: u8) -> Option<(&'static [u8], u32)> {
+        (face <= 2).then_some((self.0, 0))
     }
 }
 
@@ -297,8 +297,8 @@ fn a_substitute_keeps_its_source_byte() {
         fn face_for(&self, ch: char, _w: f32) -> (u8, char) {
             (0, if ch == '\u{2212}' { '-' } else { ch })
         }
-        fn bytes(&self, face: u8) -> Option<&'static [u8]> {
-            (face == 0).then_some(self.0)
+        fn bytes(&self, face: u8) -> Option<(&'static [u8], u32)> {
+            (face == 0).then_some((self.0, 0))
         }
     }
     let text = "a\u{2212}b";

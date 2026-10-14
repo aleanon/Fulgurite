@@ -138,8 +138,12 @@ struct Sources {
     regular: Origin,
     bold: Origin,
     /// Per face id (0 regular, 1 bold, 2 + k fallback `k`).
-    bytes: Box<[std::sync::OnceLock<Option<&'static [u8]>>]>,
+    bytes: Box<[std::sync::OnceLock<Option<FaceBytes>>]>,
 }
+
+/// A face's bytes and its collection index (M91/T91.29).
+#[cfg(feature = "shaping")]
+type FaceBytes = (&'static [u8], u32);
 
 #[cfg(feature = "shaping")]
 impl Sources {
@@ -1374,8 +1378,9 @@ impl fulgurite_text::FaceSource for FontStack {
     }
 
     /// The face's bytes, read on first use and kept for the process
-    /// (`Sources`, `intern_face`).
-    fn bytes(&self, face: u8) -> Option<&'static [u8]> {
+    /// (`Sources`, `intern_face`), and its collection index — a fallback
+    /// slot's own (M91/T91.29), which fontdue already drew it at.
+    fn bytes(&self, face: u8) -> Option<(&'static [u8], u32)> {
         let slot = self.sources.bytes.get(face as usize)?;
         *slot.get_or_init(|| {
             let origin = match face {
@@ -1383,12 +1388,12 @@ impl fulgurite_text::FaceSource for FontStack {
                 BOLD => self.sources.bold,
                 k => {
                     let s = self.fallback.get(k as usize - 2)?;
-                    return intern_face(s.path, s.index);
+                    return intern_face(s.path, s.index).map(|b| (b, s.index));
                 }
             };
             match origin {
-                Origin::File(p) => intern_face(p, 0),
-                Origin::Static(b) => Some(b),
+                Origin::File(p) => intern_face(p, 0).map(|b| (b, 0)),
+                Origin::Static(b) => Some((b, 0)),
                 Origin::Unknown => None,
             }
         })

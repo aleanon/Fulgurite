@@ -78,12 +78,17 @@ pub trait FaceSource {
     /// indexes the caller's string.
     fn face_for(&self, ch: char, weight: f32) -> (u8, char);
 
-    /// That face's bytes, loading it on first use as the stack's own
-    /// fallback slots do. `'static` because a parsed `rustybuzz::Face`
-    /// borrows them for as long as the [`Shaper`] keeps it. `None` for a
-    /// face that cannot be had; the shaper then draws that character
-    /// with face 0.
-    fn bytes(&self, face: u8) -> Option<&'static [u8]>;
+    /// That face's bytes and **its index in a collection** (0 for a
+    /// single face), loading it on first use as the stack's own fallback
+    /// slots do. `'static` because a parsed `rustybuzz::Face` borrows them
+    /// for as long as the [`Shaper`] keeps it. `None` for a face that
+    /// cannot be had; the shaper then draws that character with face 0.
+    ///
+    /// The index is part of the answer (M91/T91.29, R-shell-text-3): the
+    /// shaper parsed every face at index 0, while the rasteriser draws the
+    /// stack's slot at its own index, so a `.ttc` fallback at index 2 was
+    /// shaped with face 0's glyph ids and drawn from face 2's outlines.
+    fn bytes(&self, face: u8) -> Option<(&'static [u8], u32)>;
 }
 
 /// One shaped glyph: what a rasteriser draws and where.
@@ -242,7 +247,7 @@ struct LineAt {
 /// narrower than it keeps the joined forms it had whole.
 #[derive(Default)]
 pub struct Shaper {
-    faces: Vec<Option<(&'static [u8], rustybuzz::Face<'static>)>>,
+    faces: Vec<Option<(&'static [u8], u32, rustybuzz::Face<'static>)>>,
     plans: Vec<(u8, Direction, Script, ShapePlan)>,
     buffer: Option<UnicodeBuffer>,
     logical: Vec<Logical>,
@@ -278,16 +283,18 @@ impl Shaper {
     /// Whether face `id` is parsed and current, parsing it (again, if
     /// its bytes moved) from `src`.
     fn ensure_face<S: FaceSource + ?Sized>(&mut self, src: &S, id: u8) -> bool {
-        let Some(bytes) = src.bytes(id) else { return false };
+        let Some((bytes, index)) = src.bytes(id) else { return false };
         let i = id as usize;
         if self.faces.len() <= i {
             self.faces.resize_with(i + 1, || None);
         }
-        if matches!(&self.faces[i], Some((b, _)) if core::ptr::eq(*b, bytes)) {
+        // The same bytes at another index are another face: two slots of
+        // one `.ttc` share a buffer.
+        if matches!(&self.faces[i], Some((b, k, _)) if core::ptr::eq(*b, bytes) && *k == index) {
             return true;
         }
         self.plans.retain(|p| p.0 != id);
-        self.faces[i] = rustybuzz::Face::from_slice(bytes, 0).map(|f| (bytes, f));
+        self.faces[i] = rustybuzz::Face::from_slice(bytes, index).map(|f| (bytes, index, f));
         self.faces[i].is_some()
     }
 
@@ -469,7 +476,7 @@ impl Shaper {
         buf.guess_segment_properties();
         let (script, direction) = (buf.script(), buf.direction());
 
-        let Some(Some((_, hb))) = self.faces.get(face as usize) else {
+        let Some(Some((_, _, hb))) = self.faces.get(face as usize) else {
             // No face at all, not even face 0: every character still
             // gets a cluster, with no glyph and no width.
             for (off, ch) in text[start..end].char_indices() {
@@ -673,8 +680,8 @@ impl FaceSource for OneFace {
         (0, ch)
     }
 
-    fn bytes(&self, face: u8) -> Option<&'static [u8]> {
-        (face == 0).then_some(self.0)
+    fn bytes(&self, face: u8) -> Option<(&'static [u8], u32)> {
+        (face == 0).then_some((self.0, 0))
     }
 }
 
