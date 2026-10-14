@@ -47,11 +47,60 @@ fn a_release_ends_the_drag_but_does_not_drop() {
     // The drop is the caller's decision -- only it knows what is under
     // the pointer -- so a release ends the gesture and leaves the
     // choice open for exactly that frame.
+    //
+    // **And the choice can be taken** (M91/T91.16, R-critic-1): this test
+    // asserted `Idle` after the release and never called `take()`, so it
+    // could not see that a release left nothing to take. A reorder list
+    // that fed the release and then asked `take()` never dropped.
     let mut d: Drag<u32> = Drag::default();
     d.press(p(0.0, 0.0), 5);
     d.feed(&Event::PointerMove { x: 40.0, y: 0.0 });
+    assert_eq!(d.payload(), Some(&5), "setup: the drag is not in flight before the release");
     assert!(d.feed(&Event::up(40.0, 0.0)), "the release is worth a repaint");
+    println!("after the release: phase {:?}, payload {:?}", d.phase(), d.payload());
+    assert_eq!(d.phase(), DragPhase::Ended, "a released drag is Ended until the caller decides");
+    assert_eq!(d.payload(), Some(&5), "an Ended drag still shows what it carries");
+    let taken = d.take();
+    println!("take() after the release: {taken:?} (want Some(5)); phase now {:?}", d.phase());
+    assert_eq!(taken, Some(5), "take() after a release found nothing to drop");
     assert_eq!(d.phase(), DragPhase::Idle);
+}
+
+/// **An `Ended` nobody took lasts exactly that frame** (M91/T91.16, D6):
+/// the next event of any kind makes it `Idle` and drops the payload, and
+/// a move after the release neither moves `at` nor asks for a repaint.
+/// A `press` or a `cancel` ends it too.
+#[test]
+fn an_ended_drag_nobody_took_is_idle_after_the_next_event() {
+    let ended = || {
+        let mut d: Drag<u32> = Drag::default();
+        d.press(p(0.0, 0.0), 5);
+        d.feed(&Event::PointerMove { x: 40.0, y: 0.0 });
+        d.feed(&Event::up(40.0, 0.0));
+        assert_eq!(d.phase(), DragPhase::Ended, "setup: the release did not leave the drag Ended");
+        d
+    };
+    let mut d = ended();
+    let repaint = d.feed(&Event::PointerMove { x: 90.0, y: 30.0 });
+    println!("a move after an untaken release: repaint {repaint} (want false), at {:?} (want (40, 0)), phase {:?}", d.at(), d.phase());
+    assert!(!repaint, "a move after the release asked for a repaint");
+    assert_eq!(d.at(), p(40.0, 0.0), "a move after the release moved the drag");
+    assert_eq!(d.phase(), DragPhase::Idle);
+    assert_eq!(d.payload(), None, "the untaken payload outlived its frame");
+    assert_eq!(d.take(), None, "the untaken payload could still be dropped");
+
+    let mut d = ended();
+    d.feed(&Event::Text { ch: 'a' });
+    assert_eq!((d.phase(), d.take()), (DragPhase::Idle, None), "a non-pointer event did not end the frame");
+
+    let mut d = ended();
+    assert!(d.cancel(), "cancelling an Ended drag is a change");
+    assert_eq!((d.phase(), d.take()), (DragPhase::Idle, None));
+
+    let mut d = ended();
+    d.press(p(1.0, 1.0), 9);
+    assert_eq!(d.phase(), DragPhase::Pending, "a new press starts a new gesture");
+    assert_eq!(d.take(), None, "a new press left the old payload droppable");
 }
 
 #[test]

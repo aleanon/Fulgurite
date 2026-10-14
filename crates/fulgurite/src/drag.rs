@@ -39,6 +39,14 @@ pub enum DragPhase {
     Pending,
     /// In flight.
     Active,
+    /// Released while in flight, and not yet dropped — M91/T91.16
+    /// (`docs/plan-review-fixes-26ff183.md` D6). The drop is the caller's
+    /// decision, made from [`Drag::take`] after it fed the release, so the
+    /// payload is kept for exactly that frame: the next [`Drag::feed`] of
+    /// any event, a [`Drag::press`] or a [`Drag::cancel`] makes it `Idle`.
+    /// Entered only from `Active`: a click that never became a drag
+    /// releases to `Idle`, with nothing to drop.
+    Ended,
 }
 
 /// A drag in progress, carrying `T`.
@@ -92,8 +100,17 @@ impl<T> Drag<T> {
     ///
     /// A release **ends** the drag without dropping — the *drop* is the
     /// caller's decision, made from [`take`](Self::take), because only
-    /// the caller knows what is under the pointer.
+    /// the caller knows what is under the pointer. A release of an
+    /// `Active` drag leaves it [`DragPhase::Ended`], which `take` accepts;
+    /// any event fed after that, taken or not, makes it `Idle` and is
+    /// otherwise ignored — a move after the release neither moves
+    /// [`at`](Self::at) nor asks for a repaint.
     pub fn feed(&mut self, ev: &Event) -> bool {
+        if self.phase == DragPhase::Ended {
+            self.phase = DragPhase::Idle;
+            self.payload = None;
+            return false;
+        }
         match ev {
             Event::PointerMove { x, y } if self.phase != DragPhase::Idle => {
                 self.at = Point { x: *x, y: *y };
@@ -109,24 +126,27 @@ impl<T> Drag<T> {
             }
             Event::PointerUp { .. } => {
                 let was = self.phase == DragPhase::Active;
-                self.phase = DragPhase::Idle;
+                self.phase = if was { DragPhase::Ended } else { DragPhase::Idle };
                 was
             }
             _ => false,
         }
     }
 
-    /// The payload, if a drag is actually in flight.
+    /// The payload, if a drag is actually in flight, or was released and
+    /// has not been dropped yet ([`DragPhase::Ended`]).
     ///
     /// `None` while merely `Pending`, so a caller cannot drop something
     /// the user only clicked on.
     pub fn payload(&self) -> Option<&T> {
-        (self.phase == DragPhase::Active).then_some(self.payload.as_ref()).flatten()
+        matches!(self.phase, DragPhase::Active | DragPhase::Ended).then_some(self.payload.as_ref()).flatten()
     }
 
-    /// Take the payload and reset. What a drop handler calls.
+    /// Take the payload and reset. What a drop handler calls: while the
+    /// drag is in flight, or on the frame its release was fed
+    /// ([`DragPhase::Ended`]). Once only.
     pub fn take(&mut self) -> Option<T> {
-        if self.phase != DragPhase::Active {
+        if !matches!(self.phase, DragPhase::Active | DragPhase::Ended) {
             return None;
         }
         self.phase = DragPhase::Idle;
