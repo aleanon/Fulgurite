@@ -342,18 +342,28 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
         }
         case KIND_BLUR: {
             // One box pass — `software::box_rows` / `box_cols`,
-            // normalised by the number of *contributing* taps so a box
-            // hanging off the capture does not darken the rim.
+            // normalised by the number of taps **inside the capture**
+            // (`in.uv`), so a box hanging off it averages what exists
+            // rather than repeating the edge pixel. Until M91/T91.65
+            // (R-wgpu-11) `n` counted every tap and `tap` clamped, so a
+            // panel flush with the window weighted its edge column up to
+            // `l + 1` times and read 30 levels darker than the canvas,
+            // while this comment said it normalised. The capture is
+            // whole pixels and every tap is a pixel centre, so the test
+            // is exact.
             let dir = in.params.xy;
             let l = i32(in.params.z);
             let r = i32(in.params.w);
             var acc = vec3(0.0);
             var n = 0.0;
             for (var i = -l; i <= r; i = i + 1) {
-                acc = acc + tap(p + dir * f32(i), in.uv);
-                n = n + 1.0;
+                let q = p + dir * f32(i);
+                if (q.x > in.uv.x && q.x < in.uv.z && q.y > in.uv.y && q.y < in.uv.w) {
+                    acc = acc + tap(q, in.uv);
+                    n = n + 1.0;
+                }
             }
-            return vec4(acc / n, 1.0);
+            return vec4(acc / max(n, 1.0), 1.0);
         }
         case KIND_GLASS: {
             let m = mats[u32(in.params.w)];

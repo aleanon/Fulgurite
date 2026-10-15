@@ -354,3 +354,66 @@ fn a_blur_above_4_agrees_on_both_backends() {
 /// (2026-10-15, M91/T91.65; worst delta 6).
 const FROSTED_BASE: usize = 0;
 const FROSTED_B: usize = 2 * FROSTED_BASE + 2;
+
+/// **A panel flush with the window's edge** (M91/T91.65, R-wgpu-11).
+///
+/// A box pass that hangs off its capture is normalised by the samples
+/// that exist on the canvas (`software::box_rows`), and until T91.65 the
+/// GPU clamped instead, repeating the edge pixel into every missing tap,
+/// while its comment said it normalised. Away from the window's edge the
+/// capture is dilated past every tap, so no other case here can see it;
+/// a sidebar or an app bar flush with the window is the ordinary case.
+/// A dark 3 px strip at the window's left edge under panels at x 0 and
+/// at y 0, `LIQUID` without its rim (so the bevel does not dominate the
+/// edge) and `FROSTED`, each held to `2 × b + 2` px over [`SOFT`]
+/// ([`FLUSH_BASE`]); the first four columns are printed on both.
+#[test]
+fn a_panel_flush_with_the_window_edge_agrees_on_both_backends() {
+    let Some(mut g) = gpu() else { return };
+    let mut bad = Vec::new();
+    for (name, rect, m) in [
+        ("LIQUID, no rim, at x 0", [0.0, 60.0, 120.0, 180.0], Material { rim: 0.0, ..Material::LIQUID }),
+        ("FROSTED at x 0", [0.0, 60.0, 120.0, 180.0], Material::FROSTED),
+        ("LIQUID, no rim, at y 0", [60.0, 0.0, 260.0, 90.0], Material { rim: 0.0, ..Material::LIQUID }),
+    ] {
+        let mut l = DisplayList::new();
+        l.rect([0.0, 0.0, W as f32, H as f32], Color(230, 230, 230, 255));
+        l.rect([0.0, 0.0, 3.0, H as f32], Color(0, 0, 0, 255));
+        l.rect([0.0, 0.0, W as f32, 3.0], Color(0, 0, 0, 255));
+        l.glass(rect, 0.0, m);
+        let mut c = Canvas::new(W, H);
+        c.clear(PAGE);
+        Renderer::render(&mut c, &l, W, H);
+        g.clear(PAGE);
+        g.render(&l, W, H);
+        let px = g.read_rgba();
+        let (mut over, mut worst) = (0usize, 0u8);
+        for y in rect[1] as usize..rect[3] as usize {
+            for x in rect[0] as usize..rect[2] as usize {
+                let i = (y * W as usize + x) * 4;
+                let d = (0..3).map(|j| px[i + j].abs_diff(c.pixels[i + j])).max().unwrap();
+                worst = worst.max(d);
+                over += (d > SOFT) as usize;
+            }
+        }
+        let (mx, my) = (((rect[0] + rect[2]) / 2.0) as usize, ((rect[1] + rect[3]) / 2.0) as usize);
+        let edge = |p: &[u8]| -> Vec<u8> {
+            (0..4).map(|i| if rect[0] == 0.0 { at(p, i, my)[1] as u8 } else { at(p, mx, i)[1] as u8 }).collect()
+        };
+        println!(
+            "{name}: first four px from the edge canvas {:?}, gpu {:?}; {over} panel px over {SOFT} \
+             (bound {FLUSH_B}, baseline {FLUSH_BASE}), worst {worst}",
+            edge(&c.pixels),
+            edge(&px)
+        );
+        if over > FLUSH_B {
+            bad.push((name, over, worst));
+        }
+    }
+    assert!(bad.is_empty(), "a panel flush with the window's edge disagrees (name, px over {SOFT}, worst): {bad:?}");
+}
+
+/// [`a_panel_flush_with_the_window_edge_agrees_on_both_backends`]'s
+/// measured baseline.
+const FLUSH_BASE: usize = 0;
+const FLUSH_B: usize = 2 * FLUSH_BASE + 2;

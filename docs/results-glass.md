@@ -640,6 +640,26 @@ GPU with itself. `LIQUID` (k 1) draws as before, so §0h's figures stand;
 the GPU's cost at `FROSTED` was not re-measured (its windows widened
 from 21 to 25 taps).
 
+### At the window's edge the GPU clamped — M91/T91.65
+
+**R-wgpu-11.** A box pass that hangs off its capture is normalised by the
+samples that exist on the canvas (`box_rows`, `box_cols`); the GPU's
+pass counted every tap and clamped the read to the capture, repeating
+the edge pixel, while its comment said it normalised. Away from the
+window the capture is dilated past every tap, so only a panel flush with
+the window's edge can see it, and no gate put one there.
+`a_panel_flush_with_the_window_edge_agrees_on_both_backends` puts three
+there over a dark 3 px strip:
+
+| panel | first four px from the edge, canvas | GPU before | px over 8 before | GPU after | px over 8 after |
+|---|---|---|---:|---|---:|
+| `LIQUID` without its rim, at x 0 | 95, 108, 119, 130 | 65, 82, 101, 124 | 360, worst 30 | 95, 109, 121, 131 | **0**, worst 2 |
+| `FROSTED` at x 0 | 209, 209, 209, 210 | 156, 158, 161, 164 | 2,280, worst 53 | 210, 210, 211, 212 | **0**, worst 3 |
+| `LIQUID` without its rim, at y 0 | 95, 108, 119, 130 | 65, 82, 102, 124 | 600, worst 30 | 95, 109, 121, 132 | **0**, worst 2 |
+
+RTX 4070; llvmpipe reads the same within a level (worst 3). The GPU now
+counts only the taps inside the capture, one edge rule on both backends.
+
 ## 1. Cost against σ — flat, and that is the downsample working
 
 | requested σ | k | box width | delivered σ | error | panel |
