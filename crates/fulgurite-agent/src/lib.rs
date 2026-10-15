@@ -420,6 +420,34 @@ fn feed(host: &mut dyn AgentHost, events: impl IntoIterator<Item = Event>) -> (u
     (frame, handled | h)
 }
 
+/// A fill's text as the keys a keyboard would send — M91/T91.87
+/// (R-close-9). A line ending (`\r\n`, `\r` or `\n`) is one Enter,
+/// pressed and released, as `Host::paste_with` types a paste; everything
+/// else is an `Event::Text`. A text area takes a line break only as
+/// Enter, so typing `'\n'` as text dropped every break a fill carried.
+fn fill_events(text: &str) -> impl Iterator<Item = Event> + '_ {
+    let mut chars = text.chars().peekable();
+    core::iter::from_fn(move || {
+        let ch = chars.next()?;
+        Some(match ch {
+            '\r' | '\n' => {
+                if ch == '\r' && chars.peek() == Some(&'\n') {
+                    chars.next();
+                }
+                (Event::Key { key: Key::Enter, down: true }, Some(Event::Key { key: Key::Enter, down: false }))
+            }
+            ch => (Event::Text { ch }, None),
+        })
+    })
+    .flat_map(|(a, b)| core::iter::once(a).chain(b))
+}
+
+/// The value a fill of `text` leaves in a multi-line field: every line
+/// ending is one `\n`, because each was typed as one Enter.
+fn fill_value(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
 /// How many inputs the host lost between two readings of its drop
 /// count, or `None` from a host that cannot say.
 fn lost(before: Option<u32>, after: Option<u32>) -> Option<u32> {
@@ -1124,8 +1152,9 @@ impl Agent {
             // queue's back, so a session using it would not replay,
             // which is the property the whole input surface exists for
             // (`docs/plan-agent-parity.md`). This does the same job with
-            // real events — focus, Ctrl+A, one Backspace, then the text
-            // — so the recording is still a
+            // real events — focus, Ctrl+A, one Backspace, then the text,
+            // a line ending as Enter (`fill_events`, M91/T91.87) — so the
+            // recording is still a
             // test. Measured before it existed: 23 RPCs to replace a
             // 20-character value, and the agent had to read the old
             // value first to know how many backspaces to send.
@@ -1199,7 +1228,7 @@ impl Agent {
                     ]
                     .into_iter()
                     .chain((existing > 0).then_some(Event::Key { key: Key::Backspace, down: true }))
-                    .chain(text.chars().map(|ch| Event::Text { ch })),
+                    .chain(fill_events(text)),
                 )
                 .0;
                 let dropped = lost(before, host.dropped_inputs());
@@ -1233,7 +1262,7 @@ impl Agent {
                         .and_then(|e| e.node.value().map(|v| v.to_string()))
                         .unwrap_or_default()
                 };
-                if got != text {
+                if got != fill_value(text) {
                     return Err((
                         INVALID_PARAMS,
                         "that control did not accept the text — it is not an editable field, \

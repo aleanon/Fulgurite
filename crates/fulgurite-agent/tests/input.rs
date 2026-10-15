@@ -713,6 +713,14 @@ fn the_harness_fill_fills_the_field_its_selector_names() {
 /// and sent one Backspace per character, so over "one\ntwo\nthree" it
 /// deleted the wrong text and then blamed the control. Every fill test
 /// above used a single-line `TextInput`, where End is the document's end.
+///
+/// **And a fill writes one** — M91/T91.87, R-close-9. The seven lines
+/// used to be set through the model, because `input.fill` typed a line
+/// break as `Event::Text`, which a text area does not take (a window
+/// sends Enter): the fill could not write the value this test starts
+/// from. It goes through `TestApp::fill` now, with all three line
+/// endings, and a single-line fill into the `TextInput` beside it is the
+/// accept direction.
 #[test]
 fn fill_replaces_a_multi_line_value() {
     let mut h = FormHost::new();
@@ -720,12 +728,19 @@ fn fill_replaces_a_multi_line_value() {
     // Seven lines, so the area is as tall as its text and the click at
     // its centre lands on a middle line, not past the last one.
     let old = "one\ntwo\nthree\nfour\nfive\nsix\nseven";
-    // Set through the model: `input.fill` types a newline as a `Text`
-    // event, which a text area does not take (a window sends Enter), so a
-    // fill cannot write this value in the first place.
-    h.app.ui.area.set_str(old);
+    let typed = "one\ntwo\r\nthree\rfour\nfive\nsix\nseven";
+    {
+        let mut app = fulgurite_agent::harness::TestApp::new(&mut h);
+        let r = app.fill("#area", typed);
+        println!("TestApp::fill #area {typed:?} -> {:?}", r.as_ref().map(|_| ()).map_err(|e| e.to_string()));
+        assert!(r.is_ok(), "a multi-line fill was refused: {:?}", r.err().map(|e| e.to_string()));
+        let r = app.fill("#name", "hello");
+        assert!(r.is_ok(), "the accept direction: a single-line fill was refused: {:?}", r.err().map(|e| e.to_string()));
+    }
+    println!("area {:?} (lines {}), name {:?}", h.app.ui.area.as_str(), h.app.ui.area.as_str().lines().count(), h.app.ui.name.as_str());
+    assert_eq!(h.app.ui.area.as_str(), old, "the fill lost the value's line breaks");
+    assert_eq!(h.app.ui.name.as_str(), "hello", "a single-line fill changed");
     h.layout();
-    assert_eq!(h.app.ui.area.as_str(), old, "setup: the area does not hold seven lines");
     let a = h.states[3];
     println!("area box y {}..{} for seven lines", a.pos.y, a.pos.y + a.size.h);
     let r = fcall(&mut h, &agent, "input.fill", json!({ "selector": "#area", "text": "new" }));

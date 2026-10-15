@@ -184,7 +184,9 @@ Repeater instances are not selectable; reach them via `ui.probe`.
 There is no selection and no select-all (a routing fact — see
 `docs/text-and-scrolling-decisions.md` B-cluster), so clearing a field by
 hand is one `Backspace` per character: 23 RPCs for a 20-character value.
-`input.fill` is one. It refuses rather than typing when the target is not
+`input.fill` is one, and a line ending in its `text` is typed as Enter,
+so it writes a multi-line value into a text area (M91/T91.87). It
+refuses rather than typing when the target is not
 where a click would land, because a fill that misses sends a run of
 backspaces to whatever *does* hold focus — destructive and silent. When
 it refuses, `input.scrollIntoView` is usually the answer: a control
