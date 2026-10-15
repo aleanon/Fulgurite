@@ -406,12 +406,27 @@ mod tests {
         assert!(h.quit_requested(), "Escape did not ask to quit");
     }
 
-    /// The accept direction of the check below: it can see a loop when
-    /// one is there.
+    /// What a tally that ran its own loop would name.
     const LOOP_MARKERS: [&str; 3] = ["ApplicationHandler", "EventLoop", "run_app"];
 
+    /// The markers in `text`. This file names them to look for them, so
+    /// its test module is cut off first: everything from the module's
+    /// `#[cfg(test)]` on is not the tally's code.
+    fn loop_markers(text: &str) -> Vec<&'static str> {
+        let code = text.split("#[cfg(test)]\nmod tests {").next().unwrap_or(text);
+        LOOP_MARKERS.into_iter().filter(|m| code.contains(m)).collect()
+    }
+
+    /// **`app.rs` is scanned too, minus its test module** (M91/T91.54,
+    /// R-examples-4). Until then this skipped `app.rs` whole -- the file
+    /// the tally's program lives in -- so a loop planted there stayed
+    /// green, and nothing showed the check could see a loop at all.
     #[test]
     fn the_example_runs_no_event_loop_of_its_own() {
+        // The accept direction: a loop is seen when one is there, and the
+        // cut keeps the code above the test module.
+        let planted = "fn main() { EventLoop::new().run_app(&mut app); }\n#[cfg(test)]\nmod tests {}";
+        assert_eq!(loop_markers(planted), ["EventLoop", "run_app"], "the scan cannot see a planted loop");
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut found = Vec::new();
         let mut files = 0;
@@ -420,11 +435,13 @@ mod tests {
             if p.extension().is_some_and(|x| x == "rs") {
                 files += 1;
                 let text = std::fs::read_to_string(&p).expect("readable");
-                for m in LOOP_MARKERS {
-                    // This file names the markers to look for them.
-                    if text.contains(m) && !p.ends_with("app.rs") {
-                        found.push(format!("{}: {m}", p.display()));
-                    }
+                if p.ends_with("app.rs") {
+                    let code = text.split("#[cfg(test)]\nmod tests {").next().unwrap_or(&text);
+                    println!("app.rs: {} of {} bytes scanned (its test module cut)", code.len(), text.len());
+                    assert!(code.len() < text.len() && code.contains("fn program"), "setup: the cut missed app.rs's test module");
+                }
+                for m in loop_markers(&text) {
+                    found.push(format!("{}: {m}", p.display()));
                 }
             }
         }
