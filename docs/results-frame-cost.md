@@ -251,26 +251,34 @@ R-lss-3, decided by D10 (`docs/plan-review-fixes-26ff183.md`): a window
 whose sheet is read live (`Program::live_lss`, debug and `reload` builds)
 checked the file's modification time only inside a pump, and an idle
 window pumps only when something wakes it, so a save showed at the next
-pointer motion. The live key now asks for a wake every
-`LSS_POLL_MS` (250 ms), which the window turns into a `WaitUntil`; a poll
-that finds the file unchanged runs the idle pump and presents nothing.
+pointer motion. The live key now asks to be **polled** every
+`LSS_POLL_MS` (250 ms): the window wakes on a `WaitUntil` of its own
+(`WindowSlot::poll_at`), asks `Session::poll` (the modification time
+against the one last read, no frame), and asks for a frame only when the
+file changed.
 
 `just idle-count`'s `lss-still` leg, `fixtures/hot-window` built `agent`
 in the dev profile (live by `debug_assertions`), on Xephyr `:73`, 60 s
-with no traffic:
+with no traffic. The leg exits 1 above its bounds:
 
 | phase, 60 s | frames | loop-thread wakes | process context switches | threads alive / created |
 |---|---:|---:|---:|---|
-| live `.lss`, still (240 periods of 250 ms) | **239** (3.98/s; bound 241, 4/s and the fencepost) | 487 (8.12/s) | 489 | 4 / 0 |
+| live `.lss`, still — **the poll as first built** (a deadline, so a frame each) | 239 | 487 (8.12/s) | 489 | 4 / 0 |
+| live `.lss`, still — **the poll** (240 periods of 250 ms) | **0** (bound 2) | **243** (bound 243: 241 polls with the fencepost, and the two reads') | 245 | 4 / 0 |
 | tasks-demo still, no `.lss` (the control) | **0** | 2 | 4 | 4 / 0 |
 | tasks-demo, a 120 ms timer (500 periods) | 1000 | 2037 | 2543 | 5 / 0 |
 
-- **One poll is one frame, and each costs the loop thread two context
-  switches**: the deadline's wake and the redraw it asks for, as a
-  timer's frame does (2,037 for 1,000 frames). D10's bound of 4 wakeups
-  a second holds on deadline wakes, 3.98; read on the `loop-thread wakes`
-  column it is 8.12. Recorded, not hidden: one switch a poll would need
-  a deadline that checks the file without asking for a frame.
+- **The first build held D10 on frames and not on wakes.** It folded the
+  poll into the host's deadline, and a passed deadline is a frame: each
+  poll cost the deadline's wake and the redraw it asked for, 8.12 loop
+  wakes a second against D10's 4. **The poll is a wake of its own now**,
+  one a period, and a still window draws nothing.
+- **Under the injection** (the poll asks for a frame whatever the file
+  says), the leg reads 482 wakes and 239 frames and fails by name ("D10
+  FIRED").
+- **A save still lands within a poll**: `hot_window_drive.sh`'s `lss`
+  leg reads `#value`'s hash once, 2 s after an edit with no input sent,
+  and it changed; with the poll never asking for a frame it did not.
 - **Without a live sheet nothing changed**: the control's still phase is
   0 frames, as before, and a release window without `reload` never makes
   its sheet live, so it never polls.

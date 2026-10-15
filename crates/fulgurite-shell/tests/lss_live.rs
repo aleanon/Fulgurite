@@ -75,21 +75,33 @@ fn a_live_sheet_follows_its_file_and_falls_back_to_the_compiled_one() {
     h.pump();
     // **An idle window must still see a save** (M91/T91.43, R-lss-3): the
     // mtime is checked in the pump, and an idle window pumps only when
-    // something wakes it. So a live host asks for a wake — the window's
-    // `WaitUntil` — every `LSS_POLL_MS`, and no later.
-    let poll = h.next_deadline_ms();
-    println!("live host's deadline: {poll:?} ms (bound: Some, <= {} ms)", fulgurite_shell::program::LSS_POLL_MS);
+    // something wakes it. So a live host asks to be polled every
+    // `LSS_POLL_MS` -- and a poll is not a deadline (D10): a deadline is a
+    // frame, and a poll on a still window must cost one wake and none.
+    let poll = h.poll_ms();
+    let deadline = h.next_deadline_ms();
+    println!(
+        "live host's poll: {poll:?} ms (bound: Some, <= {} ms); its deadline {deadline:?} (want None)",
+        fulgurite_shell::program::LSS_POLL_MS
+    );
     assert!(
         poll.is_some_and(|d| d <= fulgurite_shell::program::LSS_POLL_MS),
-        "a live sheet asked for no wake, so an idle window never re-reads its file"
+        "a live sheet asked for no poll, so an idle window never re-reads its file"
     );
+    assert_eq!(deadline, None, "the poll is a deadline, so every poll on a still window draws a frame");
+    assert!(!h.sheet_stale(), "nothing was saved and the poll says the sheet changed");
     let first = title(&h);
     println!("read at build: {first:?} (want #102030)");
     assert_eq!(first, Color(0x10, 0x20, 0x30, 0xff), "the live program drew the compiled sheet, not the file");
 
-    // Saved: the next pump draws it. Nothing else changed.
+    // Saved: the poll sees it without a frame, and asking twice does not
+    // consume it -- the pump it leads to is where the sheet is re-read.
     write(path, "#title { color: #405060ff; }", 2);
+    let (stale, again) = (h.sheet_stale(), h.sheet_stale());
+    println!("after a save, before any pump: stale {stale}, asked again {again} (want true, true)");
+    assert!(stale && again, "the poll did not see the save, or consumed it");
     h.pump();
+    assert!(!h.sheet_stale(), "the pump re-read the sheet and the poll still says it changed");
     let saved = title(&h);
     println!("after a save: {saved:?} (want #405060)");
     assert_eq!(saved, Color(0x40, 0x50, 0x60, 0xff), "the file changed and the frame kept the old sheet");
@@ -116,6 +128,7 @@ fn without_live_lss_the_file_is_never_read() {
     assert_eq!(title(&h), COMPILED_INK);
     // And it asks for no wake: polling is the live sheet's cost, and only
     // its (M91/T91.43).
-    println!("not live: deadline {:?} (want None)", h.next_deadline_ms());
-    assert_eq!(h.next_deadline_ms(), None, "a sheet that is not live polls its file");
+    println!("not live: poll {:?}, deadline {:?} (want None, None)", h.poll_ms(), h.next_deadline_ms());
+    assert_eq!(h.poll_ms(), None, "a sheet that is not live polls its file");
+    assert_eq!(h.next_deadline_ms(), None);
 }

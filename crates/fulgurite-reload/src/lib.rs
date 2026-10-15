@@ -1094,6 +1094,12 @@ pub mod hot {
         fn next_deadline_ms(&mut self) -> Option<f32> {
             self.m().next_deadline_ms()
         }
+        fn poll_ms(&mut self) -> Option<f32> {
+            self.m().poll_ms()
+        }
+        fn poll(&mut self) -> bool {
+            self.m().poll()
+        }
         fn more_deferred(&self) -> bool {
             self.s().more_deferred()
         }

@@ -775,6 +775,16 @@ fn agent_address(program: Option<String>) -> Option<String> {
 /// the loop down on a period above about 1.8e22 ms. A deadline no
 /// `Instant` can hold waits without one, which is what a timer that far
 /// away means in practice.
+/// When to poll a session next: `from` plus `ms` (M91/T91.43), or `None`
+/// for no poll or one no `Instant` can hold — [`control_flow_for`]'s
+/// arithmetic, for a [`WindowSlot`]'s `poll_at`.
+fn poll_instant(from: Instant, ms: Option<f32>) -> Option<Instant> {
+    match control_flow_for(from, ms) {
+        ControlFlow::WaitUntil(t) => Some(t),
+        _ => None,
+    }
+}
+
 fn control_flow_for(from: Instant, ms: Option<f32>) -> ControlFlow {
     ms.and_then(|ms| std::time::Duration::try_from_secs_f32(ms.max(0.0) / 1000.0).ok())
         .and_then(|d| from.checked_add(d))
@@ -1006,6 +1016,12 @@ impl Win {
                 wait
             }
         };
+        // **The poll, apart from the deadline** (M91/T91.43, D10): a live
+        // `.lss` is checked every `Session::poll_ms` from this frame's
+        // start, and `new_events` asks for a frame only when the check
+        // says the file changed. None while a panic is shown (the session
+        // answers None).
+        slot.poll_at = poll_instant(start, slot.session.poll_ms());
         // What the error bar says, if it is up. The bar's frame itself is
         // built at the present below: it borrows the session for the
         // present, to forward the session's images (M84/T84.6), and the
@@ -1683,11 +1699,16 @@ impl Win {
     /// M89/T89.1): `WaitUntil` the earliest instant, or `Wait` when no
     /// slot has one.
     fn soonest_wait(&self) -> ControlFlow {
-        self.slots.iter().fold(ControlFlow::Wait, |acc, s| match (acc, s.wait) {
+        let min = |acc: ControlFlow, w: ControlFlow| match (acc, w) {
             (ControlFlow::WaitUntil(a), ControlFlow::WaitUntil(b)) => ControlFlow::WaitUntil(a.min(b)),
             (ControlFlow::WaitUntil(a), _) => ControlFlow::WaitUntil(a),
             (_, ControlFlow::WaitUntil(b)) => ControlFlow::WaitUntil(b),
             _ => ControlFlow::Wait,
+        };
+        // Each slot's deadline, and its poll (M91/T91.43).
+        self.slots.iter().fold(ControlFlow::Wait, |acc, s| {
+            let acc = min(acc, s.wait);
+            s.poll_at.map_or(acc, |t| min(acc, ControlFlow::WaitUntil(t)))
         })
     }
 }
@@ -1900,6 +1921,27 @@ impl ApplicationHandler<UserEvent> for Win {
                 ControlFlow::WaitUntil(t) => (resumed && Some(t) == soonest) || now >= t,
                 ControlFlow::Wait | ControlFlow::Poll => false,
             };
+            // **A poll that came due** (M91/T91.43, D10): ask the session
+            // whether its live `.lss` changed -- a modification time, no
+            // frame -- and ask for a frame only if it did. Otherwise re-arm
+            // from now, so a still window wakes once a poll and draws
+            // nothing. A frame re-arms the poll from its own start.
+            let poll_due = slot.poll_at.is_some_and(|t| (resumed && Some(t) == soonest) || now >= t);
+            if poll_due && due {
+                // The deadline's frame is coming and re-arms the poll; a
+                // past instant left armed would spin the loop wherever the
+                // platform holds that frame back, as `wait`'s would.
+                slot.poll_at = None;
+            } else if poll_due {
+                if slot.session.poll() {
+                    slot.poll_at = None;
+                    if slot.key != windows::WINDOWLESS {
+                        slot.ask_redraw();
+                    }
+                } else {
+                    slot.poll_at = poll_instant(now, slot.session.poll_ms());
+                }
+            }
             if due {
                 // Consumed: the frame this asks for fixes the next instant.
                 // A past `WaitUntil` left armed would spin the loop wherever

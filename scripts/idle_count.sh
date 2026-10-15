@@ -6,7 +6,7 @@
 # no window, idle with no deadline and with its 120 ms one.
 # M91/T91.43 adds the live-.lss leg (D10): fixtures/hot-window in the dev
 # profile, whose app.lss is read live and polled every 250 ms -- at most 4
-# frames a second, and no more than that on a window doing nothing.
+# loop-thread wakes a second and no frames, on a window doing nothing.
 # Needs a display; skips with exit 77 without one (M43 §2).
 set -euo pipefail
 cd "$(cd "$(dirname "$0")/.." && pwd)"

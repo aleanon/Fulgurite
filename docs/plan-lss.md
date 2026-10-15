@@ -207,9 +207,10 @@ a release build without `reload` links none of it (K3).
 
 **AMENDED by M91/T91.43 (R-lss-3, D10).** "When it changes" needed a
 wake: the mtime was checked only in a pump, and an idle window pumps only
-when something wakes it. A live sheet's key now asks for one every 250 ms
-(`SheetKey::poll_ms`), and the cost is recorded in
-`docs/results-frame-cost.md`.
+when something wakes it. A live sheet's key now asks to be polled every
+250 ms (`SheetKey::poll_ms`): a wake that checks the modification time
+(`SheetKey::stale`) and draws only when the file changed. The cost is
+recorded in `docs/results-frame-cost.md`.
 
 ## 3. Tasks
 

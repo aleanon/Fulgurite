@@ -132,21 +132,26 @@ if leg == "daemon-timer":
     sys.exit(0)
 if leg == "lss-still":
     # M91/T91.43 (D10): a window whose `.lss` is read live polls the file
-    # every LSS_POLL_MS (250 ms) on a `WaitUntil`, and an idle poll is
-    # one deadline frame that presents nothing -- so at most one frame a
-    # period, and the fencepost: 4 a second. The window is
-    # fixtures/hot-window built `agent` in the dev profile (live by
-    # `debug_assertions`, no `hot` watcher).
+    # every LSS_POLL_MS (250 ms). A poll is ONE wake of the loop thread: the
+    # session checks the file's modification time and the window asks for
+    # a frame only when it changed. So with nothing saved: about 0 frames,
+    # and at most one loop-thread wake a period (4 a second) and the
+    # fencepost, plus the two reads' own. The window is fixtures/hot-window
+    # built `agent` in the dev profile (live by `debug_assertions`, no
+    # `hot` watcher).
     r = phase("lss still", 250, settle=20.0)
     el = r["periods"] * 0.25
-    bound = r["periods"] + 1
-    print(f"idle-count [lss still]: frames {r['frames']} for {r['periods']} periods of 250 ms "
-          f"= {r['frames'] / el:.2f}/s (bound {bound} = 4/s and the fencepost); "
-          f"loop-thread wakes {r['loop']} = {r['loop'] / el:.2f}/s")
-    if r["frames"] > bound:
-        sys.exit("idle-count: a live .lss window drew more than one frame a poll period")
-    if r["frames"] < r["periods"] // 2:
-        sys.exit("idle-count: a live .lss window drew under half a frame a poll period -- is it live, "
+    wake_bound = r["periods"] + 1 + 2
+    print(f"idle-count [lss still]: loop-thread wakes {r['loop']} = {r['loop'] / el:.2f}/s for {r['periods']} "
+          f"periods of 250 ms (bound {wake_bound}: 4/s, the fencepost and the two reads'); "
+          f"frames {r['frames']} (bound 2: a still window draws nothing for a poll)")
+    if r["loop"] > wake_bound:
+        sys.exit("idle-count: D10 FIRED -- a live .lss window woke its loop more than once a poll period: "
+                 "a poll is asking for a frame, or something else wakes it")
+    if r["frames"] > 2:
+        sys.exit("idle-count: a live .lss window drew frames with nothing saved: the poll asks for a frame")
+    if r["loop"] < r["periods"] // 2:
+        sys.exit("idle-count: a live .lss window woke under half a time a poll period -- is it live, "
                  "and is the poll's deadline reaching the loop?")
     sys.exit(0)
 if leg is not None:

@@ -2920,6 +2920,24 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         ticked || fired > 0 || ended
     }
 
+    /// **How often the window should poll this host**, in ms — a live
+    /// `.lss`'s key, M91/T91.43 (R-lss-3, D10). Not a deadline: a deadline
+    /// is a frame, and a poll is a wake that asks [`Host::sheet_stale`] and
+    /// draws only when it answers `true`, so a still window with a live
+    /// sheet costs one loop-thread wake a poll and no frame
+    /// (`docs/results-frame-cost.md`, the live `.lss` section). `None`
+    /// without a live sheet.
+    pub fn poll_ms(&self) -> Option<f32> {
+        self.sheet_key.as_ref().and_then(|k| k.poll_ms())
+    }
+
+    /// Whether the next pump would re-read the sheet — the poll's
+    /// question, asked without recording an answer, so the frame it asks
+    /// for still sees the change (`SheetKey::stale`).
+    pub fn sheet_stale(&self) -> bool {
+        self.sheet_key.as_ref().is_some_and(|k| k.stale())
+    }
+
     /// How long until this host's soonest timer is due, in milliseconds
     /// — M28/T28.11.
     ///
@@ -2967,10 +2985,6 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             // handler's write is drawn in.
             (!self.view_pending.is_empty()).then_some(0.0),
             wake.filter(|w| w.is_finite()).map(|w| w.max(0.0)),
-            // A live `.lss` is polled (M91/T91.43, R-lss-3): its key
-            // reads a file, which changes with nothing in the process to
-            // wake the window.
-            self.sheet_key.as_ref().and_then(|k| k.poll_ms()),
         ]
         .into_iter()
         .flatten()

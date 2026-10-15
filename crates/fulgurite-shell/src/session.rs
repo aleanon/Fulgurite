@@ -262,6 +262,15 @@ pub trait Session: FrameSource {
     /// deadline, the application's `App::wake_in_ms` among them, asked
     /// guarded (M84/T84.3). `None` waits for input.
     fn next_deadline_ms(&mut self) -> Option<f32>;
+    /// **How often to poll this session on an idle window**, in ms, or
+    /// `None` — M91/T91.43 (D10): `Host::poll_ms`, a live `.lss`. Not a
+    /// deadline: at the instant the window asks [`Session::poll`], and
+    /// draws a frame only when it answers `true`.
+    fn poll_ms(&mut self) -> Option<f32>;
+    /// Whether what the poll watches changed, so the window should draw:
+    /// `Host::sheet_stale`. Asked without a frame, and without recording
+    /// the answer, so the frame it asks for still sees the change.
+    fn poll(&mut self) -> bool;
     fn more_deferred(&self) -> bool;
     /// Wake the window's loop from a worker (M28/T28.1).
     fn set_waker(&mut self, waker: Arc<dyn fulgurite::inbox::Waker>);
@@ -1103,6 +1112,19 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Session for Local<A, P
 
     fn next_deadline_ms(&mut self) -> Option<f32> {
         self.deadline()
+    }
+
+    /// None while a panic is shown: the screen runs no application code,
+    /// and a sheet re-read under it would draw nothing new.
+    fn poll_ms(&mut self) -> Option<f32> {
+        if self.failed() {
+            return None;
+        }
+        self.host.poll_ms()
+    }
+
+    fn poll(&mut self) -> bool {
+        !self.failed() && self.host.sheet_stale()
     }
 
     fn more_deferred(&self) -> bool {

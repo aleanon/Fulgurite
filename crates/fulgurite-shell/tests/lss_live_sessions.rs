@@ -93,17 +93,23 @@ fn pixel(s: &mut dyn Session, screen: &mut Offscreen) -> [u8; 4] {
 fn follows_its_file(what: &str, path: &'static str, mut s: Box<dyn Session>) {
     let mut screen = Offscreen::new(80, 80);
     let first = pixel(s.as_mut(), &mut screen);
-    let poll = s.next_deadline_ms();
-    println!("{what}: first frame {first:?} (want [16, 32, 48, 255]), deadline {poll:?} ms");
+    let poll = s.poll_ms();
+    println!("{what}: first frame {first:?} (want [16, 32, 48, 255]), poll every {poll:?} ms");
     assert_eq!(first, [0x10, 0x20, 0x30, 0xff], "{what}: the session drew the compiled sheet, not the file");
+    assert!(!s.poll(), "{what}: nothing saved, and the poll asks for a frame");
     write(path, "405060", 2);
+    // What the window asks at the poll's instant, with no frame (D10).
+    let polled = s.poll();
+    println!("{what}: the poll after a save, no frame: {polled} (want true)");
+    assert!(polled, "{what}: the poll did not see the save, so an idle window would never draw it");
     let saved = pixel(s.as_mut(), &mut screen);
     println!("{what}: after a save {saved:?} (want [64, 80, 96, 255])");
     assert_eq!(saved, [0x40, 0x50, 0x60, 0xff], "{what}: the file changed and the session kept the old sheet");
     assert!(
         poll.is_some_and(|d| d <= fulgurite_shell::program::LSS_POLL_MS),
-        "{what}: a live session asked for no wake, so an idle window never re-reads its file"
+        "{what}: a live session asked for no poll, so an idle window never re-reads its file"
     );
+    assert!(!s.poll(), "{what}: the frame re-read the sheet and the poll still says it changed");
 }
 
 #[test]
@@ -127,9 +133,10 @@ fn a_second_windows_session_without_a_reader_is_not_live() {
     let mut s = entry.session(false, None);
     let mut screen = Offscreen::new(80, 80);
     let first = pixel(s.as_mut(), &mut screen);
-    println!("not live: {first:?} (want the compiled [1, 1, 1, 255]), deadline {:?} (want None)", s.next_deadline_ms());
+    println!("not live: {first:?} (want the compiled [1, 1, 1, 255]), poll {:?} (want None)", s.poll_ms());
     assert_eq!(first, [1, 1, 1, 255]);
-    assert_eq!(s.next_deadline_ms(), None);
+    assert_eq!(s.poll_ms(), None);
+    assert!(!s.poll());
 }
 
 #[cfg(feature = "reload")]

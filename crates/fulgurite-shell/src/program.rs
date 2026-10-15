@@ -103,25 +103,36 @@ impl<A: App> Copy for ProgramMenu<A> {}
 pub trait SheetKey<A> {
     fn changed(&mut self, app: &A) -> bool;
 
-    /// **How soon this key wants asking again on an idle window**, in ms
-    /// — M91/T91.43 (R-lss-3). A key that reads only the state changes
-    /// only when the state does, which wakes the window anyway: `None`. A
-    /// key that reads a file changes when nothing in the process does, so
-    /// it asks for a wake ([`LSS_POLL_MS`]), which [`Host::next_deadline_ms`]
-    /// folds in and the window turns into a `WaitUntil`.
+    /// **How often this key wants polling on an idle window**, in ms —
+    /// M91/T91.43 (R-lss-3). A key that reads only the state changes only
+    /// when the state does, which wakes the window anyway: `None`. A key
+    /// that reads a file changes when nothing in the process does, so it
+    /// asks to be polled ([`LSS_POLL_MS`]): [`Host::poll_ms`] answers it,
+    /// and the window wakes for it on a `WaitUntil` of its own.
     ///
     /// **Required, not provided**: the one key that wraps another
     /// (`MtimeKey`) must answer for both, and an inherited `None` would be
     /// the provided-method trap `Deferring` fell into.
     ///
-    /// [`Host::next_deadline_ms`]: crate::Host::next_deadline_ms
+    /// [`Host::poll_ms`]: crate::Host::poll_ms
     fn poll_ms(&self) -> Option<f32>;
+
+    /// **Whether [`SheetKey::changed`] would answer `true`**, without
+    /// recording anything — what a poll asks (M91/T91.43, D10). The poll
+    /// must not consume the change: the frame it asks for is where the
+    /// sheet is re-read, and that pump's `changed` has to see it. Only the
+    /// file is asked; a key over the state answers `false`, because a
+    /// change of state comes with its own frame.
+    ///
+    /// **Required**, for `poll_ms`'s reason.
+    fn stale(&self) -> bool;
 }
 
 /// **How often a live `.lss` is checked on an idle window**, in ms —
 /// M91/T91.43 (`docs/plan-review-fixes-26ff183.md` D10): a save shows
-/// within a quarter of a second, at a cost bounded by 4 wakeups a second
-/// (`docs/results-frame-cost.md`, the T91.43 section). Live sheets are
+/// within a quarter of a second, at a cost bounded by 4 loop-thread
+/// wakes a second and no frame (`docs/results-frame-cost.md`, the live
+/// `.lss` section). Live sheets are
 /// read only in debug and `reload` windows, so a release window without
 /// `reload` never polls.
 pub const LSS_POLL_MS: f32 = 250.0;
@@ -142,6 +153,10 @@ impl<A, K: PartialEq + Copy> SheetKey<A> for Keyed<A, K> {
 
     fn poll_ms(&self) -> Option<f32> {
         None
+    }
+
+    fn stale(&self) -> bool {
+        false
     }
 }
 
@@ -188,6 +203,12 @@ impl<A> SheetKey<A> for MtimeKey<A> {
     fn poll_ms(&self) -> Option<f32> {
         let inner = self.inner.as_ref().and_then(|k| k.poll_ms());
         Some(inner.map_or(LSS_POLL_MS, |i| i.min(LSS_POLL_MS)))
+    }
+
+    /// The file's modification time, against the one last recorded —
+    /// `fs::metadata`, never the reader (K3).
+    fn stale(&self) -> bool {
+        self.inner.as_ref().is_some_and(|k| k.stale()) || self.last != Some(crate::lss::modified(self.path))
     }
 }
 
@@ -672,9 +693,11 @@ impl<A: App, I: Invalidation> Program<A, I> {
     /// compiled sheet unless the test calls this.
     ///
     /// **An idle window sees a save too** (M91/T91.43, R-lss-3): the key
-    /// asks for a wake every [`LSS_POLL_MS`] ([`SheetKey::poll_ms`]), so
-    /// the window's `WaitUntil` brings a pump that checks the file — a
-    /// pump that finds nothing changed presents nothing.
+    /// asks to be polled every [`LSS_POLL_MS`] ([`SheetKey::poll_ms`]).
+    /// The window wakes for the poll, asks [`SheetKey::stale`] — the
+    /// file's modification time, no frame — and asks for a frame only
+    /// when it changed, so a still window costs one wake a poll and draws
+    /// nothing (`docs/results-frame-cost.md`, the live `.lss` section).
     pub fn live_lss(self) -> Self
     where
         A: 'static,

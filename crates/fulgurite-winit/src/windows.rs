@@ -118,6 +118,12 @@ pub struct WindowSlot {
     /// What this window waits on (`control_flow_for`, M47/T47.1); the
     /// loop waits on the soonest of every slot's.
     pub(crate) wait: ControlFlow,
+    /// When to poll this window's session next (`Session::poll_ms`,
+    /// M91/T91.43, D10): a live `.lss`. **Not part of `wait`**, because a
+    /// passed `wait` asks for a frame and a passed poll asks only
+    /// `Session::poll`, then a frame if that answers `true` — one wake a
+    /// poll on a still window, not two.
+    pub(crate) poll_at: Option<Instant>,
     /// Dropped presents in a row (`present_retry`, M47/T47.4).
     pub(crate) present_drops: u32,
     /// The pending redraw was this window's own request (M53/T53.4,
@@ -182,6 +188,7 @@ impl WindowSlot {
             title_shown: String::new(),
             last_frame: None,
             wait: ControlFlow::Wait,
+            poll_at: None,
             present_drops: 0,
             own_redraw: false,
             must_present: false,
