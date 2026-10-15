@@ -338,3 +338,88 @@ fn a_panel_over_a_shader_blurs_the_shader() {
     assert!(dist(truth, over_page) > BOUND, "the panel over the shader looks like the panel over the page -- the scene shows nothing");
     assert!(dist(got, truth) <= BOUND, "the GPU panel did not blur the shader beneath it");
 }
+
+/// **What a shader reads** (M91/T91.64, R-wgpu-12). Every other test here
+/// returns a constant colour, so the prelude's mapping from the bracket
+/// to `in.local`, and the order of `FulguriteFrame`'s fields against its
+/// Rust mirror, were never observed: `out.local = vec2(0.5)` in
+/// `prelude.wgsl`, or `scale` written before `viewport` in `custom.rs`,
+/// left every GPU test green.
+///
+/// Two shaders on a target that is not square (so `viewport`'s two
+/// fields cannot stand in for each other), at a bracket whose four edges
+/// differ:
+/// - `local` returns `vec4(in.local, 0, 1)`, and its corners and centre
+///   are held to the pixel-centre values within 2 levels;
+/// - `frame` returns one field group per quadrant of the bracket:
+///   `rect.xyz / 255` top left, `(rect.w / 255, scale / 2.55, 0)` top
+///   right, `viewport / 1000` bottom left.
+#[test]
+fn a_shader_reads_its_local_coordinate_and_the_frame_uniform() {
+    let Some(mut g) = gpu() else { return };
+    const LOCAL: &str = "
+@fragment fn fs_main(in: FulguriteVarying) -> @location(0) vec4<f32> { return vec4(in.local, 0.0, 1.0); }
+";
+    const FRAME: &str = "
+@fragment fn fs_main(in: FulguriteVarying) -> @location(0) vec4<f32> {
+    let r = lumen.rect / 255.0;
+    if (in.local.y < 0.5) {
+        if (in.local.x < 0.5) { return vec4(r.x, r.y, r.z, 1.0); }
+        return vec4(r.w, lumen.scale / 2.55, 0.0, 1.0);
+    }
+    return vec4(lumen.viewport / 1000.0, 0.0, 1.0);
+}
+";
+    let table = [ShaderDesc::new("local", LOCAL, 0), ShaderDesc::new("frame", FRAME, 0)];
+    compiled(&mut g, &table);
+    let (w, h) = (320u32, 240u32);
+    let rect = [20.0, 40.0, 120.0, 220.0];
+    let at = |px: &[u8], x: u32, y: u32| {
+        let i = ((y * w + x) * 4) as usize;
+        [px[i] as i32, px[i + 1] as i32, px[i + 2] as i32]
+    };
+    let level = |v: f32| (v * 255.0).round() as i32;
+    let near = |got: [i32; 3], want: [i32; 3]| (0..3).all(|k| (got[k] - want[k]).abs() <= 2);
+
+    // `local`: (x + 0.5 - x0) / (x1 - x0) at a pixel's centre.
+    let mut l = DisplayList::new();
+    l.shader(rect, ShaderId(0), &[]);
+    l.rect(rect, FALLBACK);
+    l.shader_end();
+    g.clear(PAGE);
+    g.render(&l, w, h);
+    let px = g.read_rgba();
+    let mut bad = Vec::new();
+    for (x, y) in [(20, 40), (119, 40), (20, 219), (119, 219), (70, 130)] {
+        let want = [level((x as f32 + 0.5 - rect[0]) / 100.0), level((y as f32 + 0.5 - rect[1]) / 180.0), 0];
+        let got = at(&px, x, y);
+        println!("local at ({x}, {y}): {got:?}, want {want:?} (within 2)");
+        if !near(got, want) {
+            bad.push((x, y, got, want));
+        }
+    }
+    assert!(bad.is_empty(), "in.local is not the fragment's place across the bracket: {bad:?}");
+
+    // `frame`: each quadrant's centre.
+    let mut l = DisplayList::new();
+    l.shader(rect, ShaderId(1), &[]);
+    l.rect(rect, FALLBACK);
+    l.shader_end();
+    g.clear(PAGE);
+    g.render(&l, w, h);
+    let px = g.read_rgba();
+    let quads = [
+        ("rect.xyz", (45, 80), [20, 40, 120]),
+        ("rect.w, scale", (95, 80), [220, 100, 0]),
+        ("viewport", (45, 180), [level(w as f32 / 1000.0), level(h as f32 / 1000.0), 0]),
+    ];
+    let mut bad = Vec::new();
+    for (name, (x, y), want) in quads {
+        let got = at(&px, x, y);
+        println!("frame {name} at ({x}, {y}): {got:?}, want {want:?} (within 2)");
+        if !near(got, want) {
+            bad.push((name, got, want));
+        }
+    }
+    assert!(bad.is_empty(), "the frame uniform's fields are not where the prelude reads them: {bad:?}");
+}
