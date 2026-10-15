@@ -1100,6 +1100,20 @@ R-shell-session-5).
   - Dropping answers is documented.
 - The agent part of R-winit-1 was refuted (`input.*` is refused while
   failed). It is not re-fixed.
+- **Built 2026-10-15** (`06e5fb5`, `48e19dc`, `0048a23`, `dc46684`,
+  `ae6a602`). The touch leg extends `tests/touch_as_pointer.rs`; the
+  Menu, A11y and answer legs are a new `tests/panic_queue.rs` on the
+  `Local` a window holds. **The digest is the testable half**: a winit
+  `KeyEvent` and a `ScaleFactorChanged` cannot be built outside winit,
+  so `panic_screen::seen` digests an event and `while_failed` decides
+  from the digest. **Refusing the posts and clearing the queue overlap**:
+  with the session refusing, the clear was not exercised, and an
+  injection removing it stayed green until the test also posted to the
+  `Host` directly. Since the queue is cleared, the passed-through
+  modifier change lives in the window's slot, and R re-posts it as
+  `Event::Modifiers`. Not changed: `a11y_tree` still publishes the
+  application's tree under the screen. The live modifier leg was not
+  run.
 
 **T91.38 — the agent's `input.paste` runs app code unguarded**
 (R-shell-session-1, `--features live-agent,truetype`).
@@ -1727,9 +1741,9 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-macros-5 | S2 | T91.18 | fixed | `5db8840`; click beside a toast hit the enum (2) → the content (1); `CURSOR` left the enum's seed, which `style_reads` then required |
 | R-lss-1 | S2 | T91.4 | fixed | `5e77444` |
 | R-lss-3 | S2 | T91.43 | open |  |
-| R-shell-host-1 | S2 | T91.37 | open |  |
-| R-shell-host-2 / R-winit-2 | S2 | T91.37 | open |  |
-| R-winit-1 / R-shell-session-4 | S2 | T91.37 | open |  |
+| R-shell-host-1 | S2 | T91.37 | fixed | `06e5fb5`; a tap after a panic with a finger down clicked 0 → 1, long-press deadline Some(500.0) → None |
+| R-shell-host-2 / R-winit-2 | S2 | T91.37 | fixed | `0048a23`; the filter extracted in `48e19dc` (`panic_screen::while_failed`); ModifiersChanged and ScaleFactorChanged Swallow → Pass, unit-only (the live xdotool leg was not run; Xephyr cannot change scale) |
+| R-winit-1 / R-shell-session-4 | S2 | T91.37 | fixed | `dc46684`; after R the menu hook ran [7, 7] → [], a screen reader's action 1 → 0; `Host::retry` empties the queue |
 | R-shell-raster-1 | S2 | T91.31 | fixed | `30ae996`; 21 px circle at half alpha, centre column 63 against 127 → 127; GPU centre column 15 px over 8 → 0 |
 | R-shell-raster-2 | S2 | T91.33 | fixed | `f2ba44e`; worker code 224.00 allocations a frame (8 workers, 32 strips, full-height path) → 0.00; frame thread 25 of 25 |
 | R-shell-raster-3 | S2 | T91.5 | fixed | `e66a995` |
@@ -1816,7 +1830,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-core-pass-6 | S4 | T91.57 | open |  |
 | R-core-data-9 | S4 | T91.57 | open |  |
 | R-shell-host-5 / R-docs-8 | S4 | T91.57 | open |  |
-| R-shell-session-5 | S4 | T91.37 | open |  |
+| R-shell-session-5 | S4 | T91.37 | fixed | `ae6a602`; documented, as planned; pinned: an answer under the screen is counted 0 (1 when well) and not back after R |
 | R-winit-6 | S4 | T91.41 | open |  |
 | R-reload-5 | S4 | T91.40 | open |  |
 | R-examples-8 | S4 | T91.57 | open |  |
