@@ -1605,6 +1605,31 @@ raster code on both backends.
   on both backends).
 - Gate: that arm, holding odd widths to the filled box too.
 
+**T91.85 — R-close-7: the GPU backend's present is assumed paced.**
+Found by the coordinator checking Phase G (T91.41). Group 4.
+- Show: `scripts/present_rate.sh`'s GPU leg, built with `gpu` so the
+  leg can run on one, and a fallback to software that skips (77) rather
+  than passing. On Xephyr `:73` it fails at 106.4 presents a second
+  against its 75.0 bound: FIFO waits for vblanks the server never sends.
+- Fix: pacing does not rest on what a backend claims about its present.
+  The display-interval deadline applies on every backend; on a truly
+  vsynced swapchain it is redundant and harmless. `Backend::paced` goes
+  or says what it now means.
+- Gate: `present_rate.sh` green on both legs on Xephyr, rates printed;
+  the software leg within its bound; `motion_present` green. The GPU leg
+  once on the real desktop, if that can be done without disturbing the
+  owner.
+
+**T91.86 — R-close-8: the panic screen publishes the application's
+accessibility tree.** The half of R-winit-1 that T91.37 left. Group 4.
+- Show: `panic_queue.rs`, with `a11y`: under the screen,
+  `Session::a11y_tree` names the application's buttons.
+- Fix: a failed session publishes the screen's own tree (the title, the
+  message, the location, the retry hint) and the window sends it on the
+  frame that shows the screen.
+- Gate: that test, with an accept direction: after R the application's
+  tree is back.
+
 ## 3. Order and closes
 
 ```
@@ -1620,7 +1645,7 @@ A (incl. T91.59) ──▶ B ──▶ C ─┬▶ D
 | 1 | A, B | T91.9, plus R-close-1 (T91.80) and D11/D12 | **`624eb5d` green**: 31 steps, 0 failed, 0 skipped, 2026-10-14. Two earlier runs were red: `7842061` on the scale-2 leg (R-scripts-gates-3 under Xephyr, then R-close-1 behind it), and `c5b079d` on two timing legs that ten standalone runs, four of them loaded, could not reproduce. |
 | 2 | C, D | T91.23, plus T91.81 (D11 clip) | **`7aef4c8` green**: 31 steps, 0 failed, 0 skipped, 2026-10-15. The first run, `146de8f`, failed on the firmware headline (its 1% tolerance, after +592 B over the group) and on a ledger plant anchored on a row's text; both fixed in `8736350`/`7aef4c8`. |
 | 3 | E, F | T91.33, T91.34's review document (R-wgpu-1..16), and T91.82 | **`48aed78` green**: 31 steps, 0 failed, 0 skipped, 2026-10-15. The first run, `e6416f3`, failed on a public rustdoc link to a private item (T91.30) and on two system-font tests missing from `fonts_masked.sh`'s list (T91.29). K91d fired: ties to even everywhere (T91.30). T91.83 (R-close-5) is measured and waits on a dependency decision. |
-| 4 | G, H | T91.44 | — |
+| 4 | G, H | T91.44, plus T91.85 (R-close-7) and T91.86 (R-close-8) | — |
 | 5 | I, J, K | T91.57 | — |
 | 6 | L | T91.58 and T91.70 onward | — |
 | 7 | M | T91.60–T91.68, plus T91.84 (R-close-6) | — |
@@ -1774,7 +1799,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-lss-3 | S2 | T91.43 | open |  |
 | R-shell-host-1 | S2 | T91.37 | fixed | `06e5fb5`; a tap after a panic with a finger down clicked 0 → 1, long-press deadline Some(500.0) → None |
 | R-shell-host-2 / R-winit-2 | S2 | T91.37 | fixed | `0048a23`; the filter extracted in `48e19dc` (`panic_screen::while_failed`); ModifiersChanged and ScaleFactorChanged Swallow → Pass, unit-only (the live xdotool leg was not run; Xephyr cannot change scale) |
-| R-winit-1 / R-shell-session-4 | S2 | T91.37 | fixed | `dc46684`; after R the menu hook ran [7, 7] → [], a screen reader's action 1 → 0; `Host::retry` empties the queue |
+| R-winit-1 / R-shell-session-4 | S2 | T91.37 | fixed | `dc46684`; the replay half only: after R the menu hook ran [7, 7] → [], a screen reader's action 1 → 0; `Host::retry` empties the queue. The claim's other half, the application's a11y tree published under the screen, is R-close-8 (T91.86) |
 | R-shell-raster-1 | S2 | T91.31 | fixed | `30ae996`; 21 px circle at half alpha, centre column 63 against 127 → 127; GPU centre column 15 px over 8 → 0 |
 | R-shell-raster-2 | S2 | T91.33 | fixed | `f2ba44e`; worker code 224.00 allocations a frame (8 workers, 32 strips, full-height path) → 0.00; frame thread 25 of 25 |
 | R-shell-raster-3 | S2 | T91.5 | fixed | `e66a995` |
@@ -1873,6 +1898,8 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-close-4 | S2 | T91.82 | fixed | `7b0feb9`; a Fixed(200) area in a 400 px offer: end caret 393 past the box's 200, one line → 41, three lines painted and measured; both strategies |
 | R-close-5 | S2 | T91.83 | open | profiled 2026-10-15: 59.5× at 100 KB (350.11 ms against 5.88), all 30 samples in fontdue's `finalize` per `append`; a deferred-finalize prototype reads 1.0×, but needs a fontdue change -- owner decision |
 | R-close-6 | S4 | T91.84 | open | found by T91.31; both backends agree |
+| R-close-7 | S3 | T91.85 | open | found checking Phase G: the GPU leg of `present_rate.sh` never ran on a GPU and exited 0 on its fallback |
+| R-close-8 | S3 | T91.86 | open | found checking Phase G: the half of R-winit-1 that T91.37 left |
 | R-wgpu-1 | S2 | T91.60 | open | found by T91.34 |
 | R-wgpu-2 | S2 | T91.61 | open | found by T91.34 |
 | R-wgpu-3 | S2 | T91.62 | open | found by T91.34 |

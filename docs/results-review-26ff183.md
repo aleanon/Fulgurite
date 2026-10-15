@@ -758,6 +758,21 @@ ledger row, as it does the review's own.
 - Found: by T91.31, building R-shell-raster-5's arm, whose first oracle (stroke equals filled box) failed at the odd width after the double blend was fixed.
 - Status: open, T91.84. S4: only a box narrower than twice its border shows it.
 
+**R-close-7: the GPU backend's present is assumed to wait for the display, and on a server that delivers no vblank it does not**
+- Location: `crates/fulgurite-winit/src/gpu.rs`, `GpuBackend::paced` (true); `crates/fulgurite-winit/src/lib.rs`, `next_frame`, which asked for the next frame at once after a present on a backend that said it was paced; `scripts/present_rate.sh` and `scripts/present_rate.py`, the gate's GPU leg.
+- Claim: T91.41 (R-winit-5, D7) made a presented animating frame wait one display interval on the software backend, and left the GPU backend asking at once, on the reasoning that a swapchain with `wgpu::PresentMode::AutoVsync` waits in its present. FIFO waits only when the display server delivers vblanks, and Xephyr does not, so on it the GPU backend presents as fast as it renders, which is R-winit-5 again on the other backend.
+- Gate gap: T91.41's GPU accept leg never ran on a GPU. `present_rate.sh` built the showcase with `--features agent` only, so the window could not make a GPU backend and the leg fell back to software; `present_rate.py` then printed NOT MEASURED and **exited 0**, against its own script's header, which says 77. The "accept leg" read as a pass.
+- Failure: with the build line at `--features agent,gpu` and the fallback exiting 77, `DISPLAY=:73 scripts/present_rate.sh` (its own private Xephyr) runs the GPU leg on the RTX 4070 and fails: "backend 'gpu (NVIDIA GeForce RTX 4070 (Vulkan, DiscreteGpu))', paced True: 213 presents … in 2.00 s -- 106.4 presents per second (bound 75.0 = 1.25 x the display rate 60.0)".
+- Found: by the coordinator, checking Phase G's report, 2026-10-15.
+- Status: T91.85.
+
+**R-close-8: under the panic screen the window still publishes the application's accessibility tree**
+- Location: `crates/fulgurite-shell/src/session.rs`, `Local::tree_for_platform` (`Session::a11y_tree`); `crates/fulgurite-winit/src/lib.rs`, the redraw's `failed()` return, which skipped the adapter's update.
+- Claim: part of R-winit-1's claim ("`a11y_tree` keeps publishing the application's tree under the panic screen. This breaks M36 §2.2."). T91.37 fixed that finding's replay and left this half, as "outside the plan's fix list", while the ledger row said the finding was fixed. A screen reader under the screen is told the application's controls, which are not on screen and cannot be reached, and is never told that anything failed.
+- Failure: `panic_queue.rs` with `a11y`: a session failed by a panicking click publishes `[(Button, "boom"), (Button, "count"), (Window, "fulgurite")]`.
+- Found: by the coordinator, checking Phase G's report, 2026-10-15.
+- Status: T91.86.
+
 ## Follow-up: wgpu (T91.34, 2026-10-15)
 
 The critic's largest unread surface (§3): `fulgurite-wgpu`'s `collect`,
