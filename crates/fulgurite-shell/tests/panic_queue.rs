@@ -143,3 +143,58 @@ fn an_answer_under_the_panic_screen_is_dropped() {
     assert_eq!(counted_failed, 0, "an answer under the panic screen reached the application");
     assert_eq!(s.host.unmodelled_answers(), 0, "a dropped answer came back after the retry");
 }
+
+/// Every label and value a published tree carries, with the node's role.
+#[cfg(feature = "a11y")]
+fn texts(s: &Local<Fx, Recovering>) -> Vec<(fulgurite::observe::accesskit::Role, String)> {
+    let tree = s.a11y_tree().expect("an a11y build answers a tree").update;
+    assert!(
+        tree.nodes.iter().any(|(id, _)| *id == tree.focus),
+        "the tree's focus {:?} names no node in it",
+        tree.focus
+    );
+    tree.nodes
+        .iter()
+        .flat_map(|(_, n)| [n.label(), n.value()].into_iter().flatten().map(|t| (n.role(), t.to_string())))
+        .collect()
+}
+
+/// **M91/T91.86 (R-close-8): under the panic screen the window publishes
+/// the screen's tree, not the application's.** M36 §2.2 puts the
+/// application out of reach while the screen is up: its input is
+/// swallowed and its frame is replaced by the report. A screen reader
+/// read the other half of R-winit-1's claim: `Session::a11y_tree` still
+/// built the application's tree from the frame last laid out, so it
+/// announced controls that were not on screen and could not be reached,
+/// and never said that anything had failed. T91.37 fixed the replay and
+/// left this.
+///
+/// The well session's tree names `#count` (setup); the failed one's must
+/// name neither button and must carry the report's message and the retry
+/// hint, as the screen draws them; after R the application's comes back.
+#[cfg(feature = "a11y")]
+#[test]
+fn the_panic_screen_publishes_its_own_tree() {
+    let has = |t: &[(fulgurite::observe::accesskit::Role, String)], s: &str| t.iter().any(|(_, x)| x.contains(s));
+    let mut well = Local::from_program(application(boot).size(W, H).on_menu(on_menu), Recovering);
+    well.frame(16.0, W, H);
+    let before = texts(&well);
+    assert!(has(&before, "count"), "setup: a well session's tree does not name #count: {before:?}");
+
+    let mut s = failed();
+    let under = texts(&s);
+    println!("under the panic screen the tree publishes {} texts: {under:?}", under.len());
+    assert!(
+        !has(&under, "count") && !has(&under, "boom"),
+        "the application's tree is published under the panic screen: {under:?}"
+    );
+    assert!(has(&under, "on purpose (M91/T91.37)"), "the panic's message is not in the published tree: {under:?}");
+    assert!(has(&under, "Press R to retry"), "the retry hint is not in the published tree: {under:?}");
+
+    // Accept direction: after R the application's tree is back.
+    assert!(s.retry(), "setup: the retry was refused");
+    s.frame(16.0, W, H);
+    let after = texts(&s);
+    println!("after R: {after:?}");
+    assert!(has(&after, "count") && !has(&after, "Press R to retry"), "after R the application's tree did not come back: {after:?}");
+}

@@ -306,7 +306,10 @@ pub trait Session: FrameSource {
     /// **The accessibility tree of the frame last drawn** — M54/T54.2
     /// (`docs/plan-a11y-platform.md` §2.2): what the window's platform
     /// adapter sends on `InitialTreeRequested` and after every frame, in
-    /// physical pixels. `None` from a build without `a11y`.
+    /// physical pixels. `None` from a build without `a11y`. **While
+    /// M36's screen is up, the screen's tree** — its title, message,
+    /// location and retry hint as labels, and none of the application's
+    /// nodes (M91/T91.86, `recover::failure_tree`).
     ///
     /// **Unconditional, with an opaque type**, so the vtable is the same
     /// shape in every build and a wrapper (the hot session) forwards it
@@ -885,9 +888,17 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Local<A, P, I> {
 /// The accessibility half of [`Session`] for a [`Local`] — M54/T54.2,
 /// one body per build so neither has a dead branch.
 impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Local<A, P, I> {
+    /// Under M36's screen, the screen's own tree
+    /// ([`crate::recover::failure_tree`], M91/T91.86): the application's
+    /// controls are not on screen and cannot be reached, so a screen
+    /// reader is told what the pixels say instead.
     #[cfg(feature = "a11y")]
     fn tree_for_platform(&self) -> Option<A11yTree> {
         let title = Session::title(self);
+        #[cfg(panic = "unwind")]
+        if let Some(r) = self.host.failure().filter(|_| P::ON) {
+            return Some(A11yTree { update: crate::recover::failure_tree(r, &title) });
+        }
         self.caught(None, |h| Some(A11yTree { update: h.accessibility_tree(&title) }))
     }
 

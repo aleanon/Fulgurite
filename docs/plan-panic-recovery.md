@@ -157,7 +157,12 @@ and prints the measured quantity beside its bound.*
   handler, a tray entry chosen or a screen reader's action, is refused
   by a failed session (`Session::post`, `Session::a11y_action`), and
   `Host::retry` empties the queue: both were queued and ran on the
-  first frame after R.)*
+  first frame after R.)* *(Amended 2026-10-15, M91/T91.86: while the
+  screen is up a screen reader is told the screen, not the application.
+  `Session::a11y_tree` answers `recover::failure_tree`, a window holding
+  the screen's lines as labels, and the window sends it on the frame that
+  shows the screen. Until then the application's tree from the last good
+  frame was published: controls not on screen and not reachable.)*
 - **The application's state is kept as it is.** It may be partly
   mutated, and there is no last-good copy. hot_ice made the same call,
   for the same reason: a snapshot costs every frame, to protect against

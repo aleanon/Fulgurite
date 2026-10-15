@@ -1063,6 +1063,16 @@ impl Win {
         }
         if slot.session.failed() {
             slot.ime_area = None;
+            // **The screen reader is told the panic screen** (M91/T91.86,
+            // R-close-8): `Session::a11y_tree` answers the screen's own
+            // tree while it is up, and this is the frame that put it on
+            // screen. Without it the adapter kept the application's tree
+            // from the last good frame until the platform asked again.
+            #[cfg(feature = "a11y")]
+            if let Some(a) = slot.a11y.as_mut() {
+                let session = &slot.session;
+                a.update(|| a11y::tree_of(&**session));
+            }
             return;
         }
         // **The application's platform requests** — M88/T88.3, the

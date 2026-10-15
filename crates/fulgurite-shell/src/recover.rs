@@ -230,40 +230,87 @@ pub fn failure_frame(
     // **Every line wraps, the title too.** The first version wrapped
     // only the message, and at 260 px the 22 px title ran 288 px wide —
     // the viewport assertion found it.
-    for l in wrap("The application panicked", avail, TITLE_PX, measure) {
-        line(&mut out, &mut y, &l, TITLE_PX, 700.0, TITLE);
+    for (text, kind) in lines(r) {
+        // A gap before each group: the message, the location, the hint.
+        if matches!(kind, Line::Message | Line::Location | Line::Hint) {
+            y += BODY_PX * 0.6;
+        }
+        let (px, weight, color) = match kind {
+            Line::Title => (TITLE_PX, 700.0, TITLE),
+            Line::Message | Line::Location | Line::Detail => (BODY_PX, 400.0, BODY),
+            Line::Note | Line::Hint => (BODY_PX, 400.0, DIM),
+        };
+        for l in wrap(&text, avail, px, measure) {
+            line(&mut out, &mut y, &l, px, weight, color);
+        }
     }
-    y += BODY_PX * 0.6;
-    for l in wrap(&r.message, avail, BODY_PX, measure) {
-        line(&mut out, &mut y, &l, BODY_PX, 400.0, BODY);
-    }
-    y += BODY_PX * 0.6;
+    out
+}
+
+/// One line of the screen, by what it says.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Line {
+    Title,
+    Message,
+    Location,
+    /// The application frame, under the location with no gap.
+    Detail,
+    /// The hook-replaced note, under the location with no gap.
+    Note,
+    Hint,
+}
+
+/// **What the screen says, unwrapped** — one list for both the pixels
+/// (`failure_frame`) and the screen reader (`failure_tree`), so the
+/// two cannot say different things (M91/T91.86).
+fn lines(r: &PanicReport) -> Vec<(String, Line)> {
+    let mut v = vec![("The application panicked".to_string(), Line::Title), (r.message.clone(), Line::Message)];
     let at = match (&r.location, r.note) {
         (Some((f, l, c)), _) => format!("at {f}:{l}:{c}"),
         (None, Some(note)) => note.to_string(),
         (None, None) => "location unavailable".to_string(),
     };
-    for l in wrap(&at, avail, BODY_PX, measure) {
-        line(&mut out, &mut y, &l, BODY_PX, 400.0, BODY);
-    }
+    v.push((at, Line::Location));
     if let Some((f, n)) = &r.app_frame {
         let same = r.location.as_ref().is_some_and(|(lf, ll, _)| lf == f && ll == n);
         if !same {
-            for l in wrap(&format!("in your code: {f}:{n}"), avail, BODY_PX, measure) {
-                line(&mut out, &mut y, &l, BODY_PX, 400.0, BODY);
-            }
+            v.push((format!("in your code: {f}:{n}"), Line::Detail));
         }
     }
     if let (Some(note), Some(_)) = (r.note, &r.location) {
-        for l in wrap(note, avail, BODY_PX, measure) {
-            line(&mut out, &mut y, &l, BODY_PX, 400.0, DIM);
-        }
+        v.push((note.to_string(), Line::Note));
     }
-    y += BODY_PX * 0.6;
-    for l in wrap("Press R to retry", avail, BODY_PX, measure) {
-        line(&mut out, &mut y, &l, BODY_PX, 400.0, DIM);
+    v.push(("Press R to retry".to_string(), Line::Hint));
+    v
+}
+
+/// **The panic screen, as a screen reader is told it** — M91/T91.86
+/// (R-close-8, `docs/plan-panic-recovery.md` §2.2).
+///
+/// Until T91.86 a failed session kept publishing the application's tree
+/// from the frame last laid out: controls that were not on screen and
+/// could not be reached, and no word that anything had failed. This is
+/// the screen's own: a `Window` node named `title`, holding one `Label`
+/// per line [`failure_frame`] draws (the title, the message, the
+/// location, the retry hint), in that order, focus on the window. Ids
+/// sit just above [`fulgurite::observe::WINDOW_NODE`], outside the
+/// table's and the synthesised instances' id spaces.
+#[cfg(feature = "a11y")]
+pub fn failure_tree(r: &PanicReport, title: &str) -> fulgurite::observe::accesskit::TreeUpdate {
+    use fulgurite::observe::accesskit::{Node, NodeId, Role, TreeId, TreeInfo, TreeUpdate};
+    use fulgurite::observe::WINDOW_NODE;
+    let mut window = Node::new(Role::Window);
+    window.set_label(title);
+    let mut nodes = Vec::new();
+    for (k, (text, _)) in lines(r).into_iter().enumerate() {
+        let id = NodeId(WINDOW_NODE.0 + 1 + k as u64);
+        let mut n = Node::new(Role::Label);
+        n.set_value(text);
+        window.push_child(id);
+        nodes.push((id, n));
     }
-    out
+    nodes.push((WINDOW_NODE, window));
+    TreeUpdate { nodes, tree: Some(TreeInfo::new(WINDOW_NODE)), tree_id: TreeId::ROOT, focus: WINDOW_NODE }
 }
 
 /// Greedy word wrap to `avail` px; a word wider than a line is broken by
