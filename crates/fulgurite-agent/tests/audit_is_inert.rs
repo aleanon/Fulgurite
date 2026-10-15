@@ -396,13 +396,26 @@ mod bounded {
         tabs: Tabs,
         bottom: BottomNav,
         rail: NavigationRail,
-        options: OptionList,
+        // M91 (R-widgets-other-1): in a box shorter than its rows and
+        // scrolled, as a `Popup` holds a long chooser's list. An empty
+        // list, which this sweep had, has no scroll to reset.
+        #[widget_id("cap")]
+        cap: Capped,
         colours: ColorPicker,
         days: DatePicker,
         picklist: PickList,
         appbar: AppBar<String>,
         paint: PaintBox,
         bars: BarChart,
+    }
+
+    /// A column shorter than its list, so the list's height comes from
+    /// its limits — the case a probe's 1e6 px box changes.
+    #[derive(StaticTree, Default)]
+    #[widget(column)]
+    struct Capped {
+        #[widget_id("options")]
+        options: OptionList,
     }
 
     #[derive(DeriveApp, Default)]
@@ -434,11 +447,12 @@ mod bounded {
         app.ui.rail = NavigationRail::new(&["Mail", "Chat"]);
         app.ui.rich = RichText::new(PARAGRAPH);
         app.ui.markdown = Markdown::new(PARAGRAPH);
+        app.ui.cap.options = OptionList::new(&["one", "two", "three", "four", "five", "six", "seven", "eight"]);
         let mut h: Host<Sweep, Incremental, Everything> = Host::new(app, 200, 1400);
-        h.set_stylesheet(&[Rule::new(
-            Selector::Id("area"),
-            Patch::new().width(Length::FILL).height(Length::Fixed(40.0)),
-        )]);
+        h.set_stylesheet(&[
+            Rule::new(Selector::Id("area"), Patch::new().width(Length::FILL).height(Length::Fixed(40.0))),
+            Rule::new(Selector::Id("cap"), Patch::new().height(Length::Fixed(60.0))),
+        ]);
         h.pump_with(&mut Blocks);
         // The two widgets whose probe the named case covers, scrolled —
         // a field at rest has no scroll for a probe to reset.
@@ -460,6 +474,13 @@ mod bounded {
             }
         }
         h.pump_with(&mut Blocks);
+        // The list scrolled: a wheel over it, asserted to have landed.
+        let (x, y) = centre(&h, "options");
+        h.post(Event::Scroll { x, y, dy: -40.0 });
+        let scrolled = h.pump_with(&mut Blocks);
+        let o = h.states[fulgurite::style::index_of_wid(<Kinds as Widget>::SUB_TABLE, "options").unwrap()];
+        println!("option list box {:?}, wheel handled {scrolled}", o.size);
+        assert!(scrolled && o.size.h <= 60.0, "setup: the option list did not scroll inside its 60 px box");
 
         const A: fulgurite::Constraints = fulgurite::Constraints { min_w: 0.0, max_w: 1.0e6, min_h: 0.0, max_h: 1.0e6 };
         const B: fulgurite::Constraints = fulgurite::Constraints { min_w: 0.0, max_w: 2.0e6, min_h: 0.0, max_h: 2.0e6 };

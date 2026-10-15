@@ -342,6 +342,30 @@ impl Node for OptionList {
         fulgurite::ops::record_painted(st, i, limits, s, &me)
     }
 
+    /// `layout` with the scroll kept — M91 (R-widgets-other-1),
+    /// `Repeat`'s shape (T27.10). `layout` clamps `scroll` against the
+    /// box it is handed, and the audit probes at 1e6 px, where every row
+    /// fits: the clamp pinned the scroll to zero after every agent frame,
+    /// so in an agent build a long list never scrolled past one notch.
+    /// The audit's re-layout under the real limits (M57/A3) restores the
+    /// box, but not a scroll the probe already clamped, so the clamp is
+    /// what this keeps; `height` and `content_h` go with it, since the
+    /// wheel's clamp reads them.
+    #[cfg(feature = "observe")]
+    fn probe(
+        &mut self,
+        cx: &mut LayoutCx,
+        limits: Constraints,
+        style: &[Style],
+        st: &mut [NodeState],
+        i: usize,
+    ) -> Size {
+        let kept = (self.scroll, self.height, self.content_h);
+        let size = self.layout(cx, limits, style, st, i);
+        (self.scroll, self.height, self.content_h) = kept;
+        size
+    }
+
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
         let s = &st[i];
         let r = fulgurite::ops::rect_of(s);
