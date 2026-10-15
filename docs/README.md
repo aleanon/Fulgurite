@@ -1,9 +1,17 @@
 # The documents, and which of them to trust
 
-*Index, 2026-09-02. Twenty-four files use six different conventions for
-"this is out of date" — token markers, bold DONE lines, strikethrough,
-italic parentheticals, header blockquotes, and prose headings. You cannot
-grep for what to distrust, which is what this table is for.*
+*Index, 2026-09-02; regenerated 2026-10-15 (M91/T91.56, R-docs-5), when
+it listed 57 of 130 documents and called four finished milestones open.
+`scripts/check_docs_index.sh` (in `just static`) now refuses a
+`docs/*.md` this index does not link. Twenty-four files use six different
+conventions for "this is out of date" — token markers, bold DONE lines,
+strikethrough, italic parentheticals, header blockquotes, and prose
+headings. You cannot grep for what to distrust, which is what this table
+is for.*
+
+**Where the work queue is.** `AGENT.md`'s work queue, which says which
+plan is current and what each milestone measured. A plan's state below
+is copied from it; when the two disagree, `AGENT.md` is right.
 
 **Class** — `live` a decision still in force · `open` a question not yet
 answered · `queue` a work plan · `historical` a step that shipped and was
@@ -16,8 +24,8 @@ tree today.
 | file | answers | class | reproducible |
 |---|---|---|---|
 | [`00-handoff-static-tree.md`](00-handoff-static-tree.md) | why the whole design is shaped this way | **live** (the spec) | n/a |
-| [`plan-architecture-v2.md`](plan-architecture-v2.md) | what is built and what is next (M0–M12) | **queue** | n/a |
-| [`plan-review-fixes.md`](plan-review-fixes.md) | the F0–F7 fix pass from the 2026-09-02 review | **queue** | n/a |
+| [`plan-architecture-v2.md`](plan-architecture-v2.md) | M0–M12, the architecture as built | **done**, kept for its reasoning; the queue is `AGENT.md` | n/a |
+| [`plan-review-fixes.md`](plan-review-fixes.md) | the F0–F7 fix pass from the 2026-09-02 review | **done**, kept for its reasoning | n/a |
 | [`text-and-scrolling-decisions.md`](text-and-scrolling-decisions.md) | how scrolling and text input will work | **live**, all 23 answered (2026-09-04) | n/a |
 | [`layout-and-storage-decisions.md`](layout-and-storage-decisions.md) | the `Length` model, text storage, the style array | **live** (most-cited from code) | n/a |
 | [`events-decision.md`](events-decision.md) | why handlers are `fn` pointers, not `Msg` | **live** | n/a |
@@ -26,10 +34,10 @@ tree today.
 | [`plan-lumen-parity.md`](plan-lumen-parity.md) | how far this is from Lumen | **superseded 2026-09-04** as a plan; kept as a map. Its counts are dated 2026-09-01 and stale by 2.5× | n/a |
 | [`plan-embedded.md`](plan-embedded.md) | M13 — no_std, and proving "zero allocation". Reviewed and corrected 2026-09-04; its errors are marked inline | **done** 2026-09-05, T13.0–T13.9 | yes — `just firmware-size`, `just thumb` |
 | [`plan-desktop.md`](plan-desktop.md) | M14 — the desktop gaps M13 made visible: windowing crate, modifiers, clipboard, selection, cursors, IME | **done** 2026-09-05, T14.0–T14.8 | vocabulary size gated at 16 B |
-| [`plan-widgets.md`](plan-widgets.md) | M11 — the widget vocabulary, with each item's real blocker | **queue**, T11.1–T11.4 done; T11.5 (overlays) deliberately not started | n/a |
-| [`plan-harness.md`](plan-harness.md) | M12 — locators, goldens, session replay | **queue**, T12.3–T12.4 done | n/a |
-| [`plan-agent-parity.md`](plan-agent-parity.md) | the agent surface, P0–P7 | **queue**, P0–P7 done | n/a |
-| [`plan-events.md`](plan-events.md) | the event system, E0–E5 | **queue**, E0–E4 done | n/a |
+| [`plan-widgets.md`](plan-widgets.md) | M11 — the widget vocabulary, with each item's real blocker | **done**: T11.1–T11.4 2026-09-04, T11.6 2026-09-10, T11.5's dropdown 2026-09-14; its tooltip and modal shipped in M27 (T27.4, T27.7) | n/a |
+| [`plan-harness.md`](plan-harness.md) | M12 — locators, goldens, session replay | **done** 2026-09-20, T12.1–T12.4 | [results-harness.md](results-harness.md) |
+| [`plan-agent-parity.md`](plan-agent-parity.md) | the agent surface, P0–P7 | **done**, P0–P7 | n/a |
+| [`plan-events.md`](plan-events.md) | the event system, E0–E5 | **done**, E0–E4; E5 is a "later, explicitly" list | n/a |
 | [`verification-notes.md`](verification-notes.md) | what could be formally verified, and the `unsafe` audit | **live** | n/a |
 | [`results-embedded.md`](results-embedded.md) | the embedded footprint, and the 26.5 KB `f32::clamp` finding | **live** — measured 2026-09-05, thresholds recorded first | yes — `just firmware-size` |
 | [`plan-capabilities.md`](plan-capabilities.md) | M15 — the thirteen capabilities all six others have, and the gating policy for each | **done** 2026-09-07, T15.0–T15.12 (T15.12 deferred and un-deferred the same day; built 2026-09-07) | sizes and crate counts asserted per task |
@@ -38,8 +46,8 @@ tree today.
 | [`mobile-decision.md`](mobile-decision.md) | what "mobile" means for this project today (nothing), and what it would take | **live**, deferred 2026-09-08 on a stated condition | n/a |
 | [`plan-book.md`](plan-book.md) | M20 — the book's twenty-nine chapters, what each teaches, which example it includes from, and the three it cuts | **done** 2026-09-10, T20.0–T20.13 | five gates in `just static` + `just book` |
 | [`plan-application.md`](plan-application.md) | M31 — `Application::build`/`style`: one construction path, and the stylesheet a hot reload used to keep | **done** 2026-09-23, T31.0–T31.3 (T31.1 scoped down and T31.3 rewritten by building them) | n/a |
-| [`plan-damage-precision.md`](plan-damage-precision.md) | M29 — what one changed value should cost: the fixture big enough to measure it, and whether a narrower mark is worth building. §6 is the review that overturned its premise, its mechanism and one of its gates | **queue**, T29.0–T29.1 done 2026-09-21; T29.2–T29.5 open | n/a |
-| [`results-damage-precision.md`](results-damage-precision.md) | M29's thresholds, the **seven** ways its fixture could not say what it said, and the probe that did not close the finding — 31% of a frame, but zero on any frame a click produces | **live**, measured 2026-09-21 | yes — `just grid` |
+| [`plan-damage-precision.md`](plan-damage-precision.md) | M29 — what one changed value should cost: the fixture big enough to measure it, and whether a narrower mark is worth building. §6 is the review that overturned its premise, its mechanism and one of its gates | **done** 2026-09-24, T29.0–T29.6 | n/a |
+| [`results-damage-precision.md`](results-damage-precision.md) | M29's thresholds, the **seven** ways its fixture could not say what it said, the probe, and what a narrowed binding (T29.3) and a split application's click (T29.6) bought | **live**, measured 2026-09-21 to 2026-09-27 | yes — `just grid` |
 | [`plan-tasks.md`](plan-tasks.md) | M28 — deferred work: iced's `Task` and `Subscription` shapes, with chains as data because in-flight code references are forbidden | **done** 2026-09-20, all thirteen tasks | [results-tasks.md](results-tasks.md) |
 | [`results-tasks.md`](results-tasks.md) | M28's thresholds, written before anything is built | **live** | yes — the arms are named in its threshold table |
 | [`plan-frame-and-types.md`](plan-frame-and-types.md) | M26 — the defects the 2026-09-16 review found under the frame path, the optimizations it confirmed, and what the type system should catch instead of a runtime lint | **done** 2026-09-19, all four phases (Phase D promoted four findings without building them) | n/a |
@@ -71,6 +79,96 @@ tree today.
 | [`step3-repeaters.md`](step3-repeaters.md) | virtualized lists | **live** substance, drifted mechanism | n/a |
 | [`step4-hot-reload.md`](step4-hot-reload.md) | the swap sequence and what survives | **live** | n/a |
 | [`step5-observability.md`](step5-observability.md) | the AccessKit tree and provenance | **live** doctrine | n/a |
+
+## Plans since M19, in milestone order
+
+The table above was written on 2026-09-02 and kept its columns. These
+were added on 2026-10-15 to make the index whole; each plan's state is
+`AGENT.md`'s.
+
+| file | answers | state |
+|---|---|---|
+| [`plan-glass.md`](plan-glass.md) | `Glass<W>`: a backdrop filter as a widget | **done** 2026-09-10, T19.0–T19.6 (two decided against on measurement) |
+| [`plan-liquid.md`](plan-liquid.md) | the complete liquid material | **done** 2026-09-12, T22.0–T22.6 |
+| [`plan-widgets-gallery.md`](plan-widgets-gallery.md) | the widget set, and the showcase that lists it | **superseded** by M27; its groupings kept as M27's tranches |
+| [`plan-select.md`](plan-select.md) | the cascade's seed, and the `Select` it unblocks | **done** 2026-09-19, T24.0–T24.4 |
+| [`plan-widget-parity.md`](plan-widget-parity.md) | the remaining widget set, each one driven and then attacked | **done** 2026-09-19, T27.0–T27.12 |
+| [`plan-program.md`](plan-program.md) | `application(boot)`: one description of a program, used everywhere | **done** 2026-09-24, T32.0–T32.2 |
+| [`plan-state-split.md`](plan-state-split.md) | state apart from the tree, so a handler cannot write a widget | **done** 2026-09-24, T33.0–T33.4 |
+| [`plan-boundaries-default.md`](plan-boundaries-default.md) | `Boundaries` by default, once the evidence says it is safe | **done** 2026-09-24, T34.0–T34.2; its evidence re-gathered by M41/T41.7 |
+| [`plan-observe-cost.md`](plan-observe-cost.md) | `observe` should cost nothing until something observes | **done** 2026-09-24, T35.0–T35.2 |
+| [`plan-panic-recovery.md`](plan-panic-recovery.md) | a panic shows where it happened, and the window survives it | **done** 2026-09-24, T36.0–T36.5 |
+| [`plan-window-reload.md`](plan-window-reload.md) | hot reload inside a window, modelled on `hot_ice` | **done** 2026-09-24, T37.0–T37.5 |
+| [`plan-deep-review.md`](plan-deep-review.md) | A deep review of the four goals, with every finding refuted before it is kept | **done** 2026-09-24 (a review; built nothing) |
+| [`plan-agent-transport.md`](plan-agent-transport.md) | the agent endpoint answers only what speaks its protocol | **done** 2026-09-27 (M39) |
+| [`plan-m38-fixes.md`](plan-m38-fixes.md) | fixing what M38 found | **done** 2026-09-27, the M39–M55 index; T49.12 waits |
+| [`plan-physical-damage.md`](plan-physical-damage.md) | Damage in the space the surface draws in | **done** 2026-09-27 (M40) |
+| [`plan-boundaries-repair.md`](plan-boundaries-repair.md) | `Boundaries`, completed after the flip | **done** 2026-09-27 (M41); one divergence open in its §6 |
+| [`plan-drive-identity.md`](plan-drive-identity.md) | the drive harness knows which process it drove | **done** 2026-09-27 (M42) |
+| [`plan-gate-hygiene.md`](plan-gate-hygiene.md) | gates that run, refuse what they claim to, and say when they did not run | **done** 2026-09-27 (M43) |
+| [`plan-input-semantics.md`](plan-input-semantics.md) | input semantics and keyboard reach | **done** 2026-09-27 (M44) |
+| [`plan-text-correctness.md`](plan-text-correctness.md) | text that measures, paints and edits as one thing | **done** 2026-09-27 (M45) |
+| [`plan-hash-identity.md`](plan-hash-identity.md) | what a hash, an id and a table count claim to identify | **done** 2026-09-27 (M46) |
+| [`plan-timers-wake.md`](plan-timers-wake.md) | a timer fires on an idle window, and the loop around it keeps count | **done** 2026-09-27 (M47) |
+| [`plan-agent-truth.md`](plan-agent-truth.md) | the agent says what is true, and costs nothing when unused | **done** 2026-09-27 (M48) |
+| [`plan-reload-hardening.md`](plan-reload-hardening.md) | a live swap keeps what the user did, and refuses what it cannot read | **done** 2026-09-27 (M49) except T49.12, which waits for M56's showcase |
+| [`plan-raster-allocation.md`](plan-raster-allocation.md) | the software rasteriser allocates what its gate says it does not | **done** 2026-09-27 (M50) |
+| [`plan-gpu-fidelity.md`](plan-gpu-fidelity.md) | the GPU path: what its parity gate can see, and what it costs | **done** 2026-09-27 (M51) |
+| [`plan-embedded-footprint.md`](plan-embedded-footprint.md) | the footprint gates price a firmware that does nothing, and a window that cannot recover | **done** 2026-09-27 (M52) |
+| [`plan-frame-cost.md`](plan-frame-cost.md) | what a frame costs, measured whole, and a still frame that costs nothing | **done** 2026-09-27 (M53) |
+| [`plan-a11y-platform.md`](plan-a11y-platform.md) | a screen reader can see a turnkey application, and the platform claims say what was built | **done** 2026-09-27 (M54) |
+| [`plan-derive-dx.md`](plan-derive-dx.md) | the derive refuses what it ignores, the lints see clips, and the docs count what exists | **done** 2026-09-27 (M55) |
+| [`plan-showcase-design.md`](plan-showcase-design.md) | the widget showcase, redesigned | **done** 2026-09-25, T56.0–T56.5 |
+| [`plan-widget-fixes.md`](plan-widget-fixes.md) | fix what the widget audit found | **done** 2026-09-27, every A, B, C and D item |
+| [`plan-tally-slim.md`](plan-tally-slim.md) | the tally on the framework: two hooks, and no event loop of its own | **done** 2026-09-28, T60.0–T60.5 |
+| [`plan-lss.md`](plan-lss.md) | `.lss` stylesheets, parsed at compile time | **done** 2026-09-28, T61.0–T61.7 |
+| [`plan-lss-selectors.md`](plan-lss-selectors.md) | `.lss` catches up: cheap syntax, and selectors the cascade can match | **queue**, not started; re-checked 2026-10-12 (its §6) |
+| [`plan-style-capabilities.md`](plan-style-capabilities.md) | style capabilities the framework does not have yet | **queue**, after M62; re-checked 2026-10-12 (its §7) |
+| [`plan-iced-roadmap.md`](plan-iced-roadmap.md) | what iced's roadmap to 1.0 has that this framework does not | **done**, the M80–M90 index |
+| [`plan-text-fit.md`](plan-text-fit.md) | text that fits: line height, ellipsis, read-only selection, IME placement | **done** (M80) |
+| [`plan-shaped-paint.md`](plan-shaped-paint.md) | shaped paint: RTL drawn, the measurer chosen, subpixel pens (includes D1 moves a and c) | **done** (M81) |
+| [`plan-paint-vocabulary.md`](plan-paint-vocabulary.md) | the paint vocabulary: radial and style gradients, paths, vector text | **done** (M82) |
+| [`plan-gpu-extension.md`](plan-gpu-extension.md) | a GPU you can extend: custom shaders, custom backends (includes D1 move b; shader feature per D3) | **done** (M83) |
+| [`plan-images-in-motion.md`](plan-images-in-motion.md) | images in motion: decoding, animated images, video | **done** (M84); `fulgurite-video` deferred on K84b |
+| [`plan-layout-input.md`](plan-layout-input.md) | layout and input: `Flexible`, `pin`, `pop`, culling, capture | **done** (M85); container culling decided against on K85c |
+| [`plan-transitions.md`](plan-transitions.md) | widgets that move: built-in transitions for hover, press and focus | **stopped** at T86.1 on K86b; T86.2–T86.4 not built |
+| [`plan-markdown.md`](plan-markdown.md) | Markdown you can style, link and illustrate | **done** (M87) |
+| [`plan-platform-requests.md`](plan-platform-requests.md) | the runtime missing pieces: Sipper, screenshot requests, rich clipboard (defines S1) | **done** (M88) |
+| [`plan-windows.md`](plan-windows.md) | more than one window, and none at all (uses S1 and D1 move d) | **done** (M89); closed with K89b fired |
+| [`plan-desktop-integration.md`](plan-desktop-integration.md) | desktop integration: context menus, the menu bar (D2), the tray | **done** (M90) |
+| [`plan-review-fixes-26ff183.md`](plan-review-fixes-26ff183.md) | verifying and fixing what the 26ff183 review found | **queue**, in progress (M91); its appendix is the per-finding ledger |
+
+## Results, reviews and audits added since
+
+Whether each one's numbers can be re-run from this tree was **not
+re-audited** when these rows were added; each document names the bench
+arm or recipe that produced its figures.
+
+| file | answers | class |
+|---|---|---|
+| [`results-a11y-platform.md`](results-a11y-platform.md) | accessibility and platform (M54) | **live** results |
+| [`results-agent-transport.md`](results-agent-transport.md) | what the agent endpoint answers | **live** results |
+| [`results-capture-cost.md`](results-capture-cost.md) | what routing pointer moves costs | **live** results |
+| [`results-ci-time.md`](results-ci-time.md) | CI time (2026-10-08) | **live** results |
+| [`results-deep-review.md`](results-deep-review.md) | a deep review of the four goals | **live**, a review; its fixes were M39–M55 |
+| [`results-derive-dx.md`](results-derive-dx.md) | the derive, the lints and the docs | **live** results |
+| [`results-desktop-integration.md`](results-desktop-integration.md) | desktop integration | **live** results |
+| [`results-drive-identity.md`](results-drive-identity.md) | which process the live evidence drove | **live** results |
+| [`results-glass.md`](results-glass.md) | What a glass panel costs, and what blur it delivers | **live** results |
+| [`results-images.md`](results-images.md) | Images in motion: decoding, animated images, video | **live** results |
+| [`results-layout-input.md`](results-layout-input.md) | Layout and input: `Flexible`, `pin`, `pop`, culling, capture | **live** results |
+| [`results-lss.md`](results-lss.md) | `.lss` stylesheets, parsed at compile time (M61) | **live** results |
+| [`results-markdown.md`](results-markdown.md) | Markdown: a store that grows, a parse that walks once | **live** results |
+| [`results-paint-sink.md`](results-paint-sink.md) | what the `Painter` sink costs | **live** results |
+| [`results-paint-vocabulary.md`](results-paint-vocabulary.md) | The paint vocabulary: gradients, paths, vector text | **live** results |
+| [`results-review-26ff183.md`](results-review-26ff183.md) | Multi-agent review of fulgurite at 26ff183 | **live**, a review; its fixes are M91 |
+| [`results-shader.md`](results-shader.md) | A GPU you can extend: the backend seam and custom shaders | **live** results |
+| [`results-text.md`](results-text.md) | Text: what the measurer, the painter and the editors agree on | **live** results |
+| [`results-transitions.md`](results-transitions.md) | Transitions: hover, press and focus that move | **live** results |
+| [`results-vello.md`](results-vello.md) | Our software rasteriser against Vello's | **live** results |
+| [`results-widget-crate.md`](results-widget-crate.md) | one crate owns the widgets | **live** results |
+| [`results-windows.md`](results-windows.md) | more than one window, and none at all | **live** results |
+| [`widget-audit.md`](widget-audit.md) | Widget audit — 2026-09-25 | **live**, an audit; its fixes were M57, tracked in its own columns |
 
 ## Two things a new reader should know
 

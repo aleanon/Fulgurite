@@ -34,6 +34,7 @@ static:
     ./scripts/check_doc_identifiers.sh  # backticked names in comments must exist in code
     ./scripts/check_derive_attrs.sh     # every derive helper attribute must have a user
     ./scripts/check_doc_paths.sh        # cited docs/*.md and bench binaries must exist
+    ./scripts/check_docs_index.sh       # M91/T91.56: docs/README.md indexes every docs/*.md, and links none that is gone
     ./scripts/check_book_includes.sh    # book includes, anchors and links must all resolve
     ./scripts/check_attr_table.sh       # the attribute table in lib.rs and the book must agree
     ./scripts/check_derive_errors.sh    # M55: every derive error sentence is pinned by a .stderr
