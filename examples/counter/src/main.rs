@@ -4,8 +4,10 @@
 //!
 //! It runs headless and writes a PPM, and its assertions live in `main`
 //! — so `cargo test` alone does *not* execute them. `just fixtures` runs
-//! it, and `.github/workflows/ci.yml` runs `just fixtures`; that is what
-//! makes the claim true. Until 2026-09-02 nothing ran it at all.
+//! it, and so does the local `just ci` (`scripts/ci.sh` runs the `check`
+//! recipe's closure, which includes `fixtures`); that is what makes the
+//! claim true. `.github/workflows/ci.yml` does **not** run it: its gate
+//! is `just ci-fast`. Until 2026-09-02 nothing ran it at all.
 //!
 //! A winit front end adds exactly one thing: window events into
 //! `Host::post` and `Canvas::pixels` blitted to the surface.
