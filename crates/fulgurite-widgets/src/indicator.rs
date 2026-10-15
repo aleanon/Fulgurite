@@ -268,9 +268,10 @@ pub const SHIMMER_PERIOD: f32 = 480.0;
 /// A placeholder block for content that has not arrived.
 ///
 /// The shimmer is a `phase` the application advances, like [`Spinner`]'s.
-/// At `phase == 0` the band sits on the window's left edge, so a block
-/// away from it is flat — what a host that animates nothing gets, and
-/// still the right picture.
+/// At `phase == 0` a band is centred on the window's left edge and on
+/// every `SHIMMER_PERIOD` after it — what a host that animates nothing
+/// gets, a still band, and still the right picture. Every copy that
+/// crosses the block is drawn, however wide the block (M91, R-l-13).
 #[derive(Default)]
 pub struct Skeleton {
     /// Where the highlight is in its sweep, `0.0..=1.0` of
@@ -376,7 +377,10 @@ impl Node for Skeleton {
         // that line up show one band passing down them.
         let t = fulgurite::num::fract_euclid(self.phase);
         let c = t * SHIMMER_PERIOD;
-        // The copy of the band nearest this block, and the one after it.
+        // The copy of the band at or left of this block's start, and every
+        // copy after it that still meets the block. It was a fixed three,
+        // which covers about 1020 px: a full-width row on a desktop window
+        // lost its band on the right (M91, R-l-13).
         let k = fulgurite::num::floor((r[0] - c) / SHIMMER_PERIOD);
         let clear = Color(s.fg.0, s.fg.1, s.fg.2, 0);
         let stops = fulgurite::display::Stops {
@@ -386,15 +390,20 @@ impl Node for Skeleton {
             len: 3,
         };
         out.push_clip(r);
-        for n in 0..3 {
-            let x = c + (k + n as f32) * SHIMMER_PERIOD - SHIMMER_BAND / 2.0;
-            if x < r[2] && x + SHIMMER_BAND > r[0] {
+        // How many copies start left of the block's end. A count, not a
+        // `loop` until `x >= r[2]`: a NaN edge casts to 0 copies here, and
+        // would never end that loop.
+        let first = c + k * SHIMMER_PERIOD - SHIMMER_BAND / 2.0;
+        let copies = fulgurite::num::ceil((r[2] - first) / SHIMMER_PERIOD) as usize;
+        for n in 0..copies {
+            let x = first + n as f32 * SHIMMER_PERIOD;
+            if x + SHIMMER_BAND > r[0] {
                 out.gradient(
-                [x, r[1], x + SHIMMER_BAND, r[3]],
-                stops,
-                fulgurite::display::GradShape::Linear { angle: 0.0 },
-                0.0,
-            );
+                    [x, r[1], x + SHIMMER_BAND, r[3]],
+                    stops,
+                    fulgurite::display::GradShape::Linear { angle: 0.0 },
+                    0.0,
+                );
             }
         }
         out.pop_clip();
