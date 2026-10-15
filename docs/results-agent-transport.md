@@ -100,6 +100,8 @@ event-loop gate:
 | a second client, while a first connects and sends nothing | answered < 1000 ms | unanswered at 1000 ms (event-loop gate) | answered in 0 ms |
 | heap growth, one line with no newline | < 2048 KiB | 32 MiB sent, **grew 32832 KiB**, connection held (event-loop gate) | 8 MiB sent, closed at the cap, grew 1207 KiB (display-free); event-loop gate grew 1089 KiB |
 | a 17th concurrent connection | one `-32000` line | queued behind the first | `-32000` "too many agent connections"; the other 16 all answer; a slot comes back when one closes |
+| a refused connection drip-fed a byte per 50 ms (M91, R-agent-6) | closed < 1000 ms | open 3006 ms, the whole drip (`refuse` bounded each read at 250 ms, not the total) | closed in 350 ms (`REFUSE_FOR` = 250 ms, in all) |
+| refusal threads at once, 48 drip-fed refused connections (M91, R-agent-6) | ≤ `MAX_REFUSALS` = 16 | 49 (a thread per refusal, unbounded) | 16; past it a connection is dropped unanswered |
 
 The growth after is the 1 MiB line buffer, which is the cap doing its
 job, plus kilobytes from the tests running beside it.

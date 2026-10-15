@@ -461,3 +461,61 @@ fn a_bind_on_a_free_port_serves() {
     panic!("five free ports were all taken before the child could bind one");
 }
 
+
+// ---- R-agent-6: refusals are bounded in time and in number (M91) -----
+
+/// Fill a server's sixteen slots, so every further connection is refused.
+fn full_server() -> (SocketAddr, Vec<TcpStream>) {
+    let (addr, _) = server();
+    let held: Vec<TcpStream> = (0..transport::MAX_CONNECTIONS).map(|_| TcpStream::connect(addr).unwrap()).collect();
+    std::thread::sleep(Duration::from_millis(100));
+    (addr, held)
+}
+
+/// One byte every 50 ms on each of `clients` until a write fails or
+/// `for_` passes: the drip that kept a refusal reading, since each read
+/// waited 250 ms afresh and the budget was 64 KiB. Answers how long each
+/// one stayed open, and the most refusal threads alive at once.
+fn drip(clients: &mut [TcpStream], for_: Duration) -> (Vec<Duration>, usize) {
+    let t = Instant::now();
+    let mut open: Vec<Option<Duration>> = vec![None; clients.len()];
+    let mut peak = 0;
+    while t.elapsed() < for_ && open.iter().any(Option::is_none) {
+        for (k, c) in clients.iter_mut().enumerate() {
+            if open[k].is_none() && c.write_all(b" ").is_err() {
+                open[k] = Some(t.elapsed());
+            }
+        }
+        peak = peak.max(transport::refusing());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    (open.into_iter().map(|o| o.unwrap_or(t.elapsed())).collect(), peak)
+}
+
+/// **A refusal ends on a wall-clock deadline** — M91, R-agent-6.
+/// `refuse` drains what the peer is still sending before it drops the
+/// socket, so the reply is not lost to a reset; it bounded each *read* at
+/// 250 ms and the total at 64 KiB, so a client sending a byte every 50 ms
+/// held a refusal thread for an hour. `a_seventeenth_connection_...`
+/// sent one request and read, which ends the drain at once.
+#[test]
+fn a_dripping_client_does_not_hold_a_refusal() {
+    let (addr, _held) = full_server();
+    let mut c = [TcpStream::connect(addr).unwrap()];
+    let (open, _) = drip(&mut c, Duration::from_secs(3));
+    println!("a refused connection dripping a byte per 50 ms stayed open {} ms / bound 1000 ms", open[0].as_millis());
+    assert!(open[0] < Duration::from_secs(1), "a dripping client held its refusal for {} ms", open[0].as_millis());
+}
+
+/// **Refusal threads are capped** — M91, R-agent-6. Every connection
+/// past the sixteenth spawned a thread to refuse it, with no bound, so
+/// drip-feeding clients could pin as many threads as they could open
+/// connections.
+#[test]
+fn refusal_threads_are_capped() {
+    let (addr, _held) = full_server();
+    let mut clients: Vec<TcpStream> = (0..48).map(|_| TcpStream::connect(addr).unwrap()).collect();
+    let (_, peak) = drip(&mut clients, Duration::from_millis(1500));
+    println!("48 dripping refused connections: at most {peak} refusal threads at once / bound {}", transport::MAX_REFUSALS);
+    assert!(peak <= transport::MAX_REFUSALS, "{peak} refusal threads at once");
+}

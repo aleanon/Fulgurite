@@ -683,6 +683,11 @@ Recorded as found, rather than folded into the sections above.
   Every refusal now half-closes and reads what the peer is still
   sending, for at most 250 ms and 64 KiB, before the socket drops; the
   over-limit one does it off the accept thread. 8 runs of 8 green after.
+  *(Corrected 2026-10-15, M91 R-agent-6: the 250 ms bounded each read,
+  not the drain, so a drip-feeding peer held a refusal thread for hours,
+  and the over-limit threads had no cap. The drain now ends on a
+  wall-clock deadline and at most `MAX_REFUSALS` refuse at once;
+  `docs/results-agent-transport.md` §3.)*
 - **T39.5, the marker.** §2.5 says `Live::pump` "marks the call as
   application code". It is a payload wrapper rather than a flag: the
   pump catches whatever escapes it and resumes the unwind with the

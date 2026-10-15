@@ -138,6 +138,24 @@ pub const MAX_CONNECTIONS: usize = 16;
 /// `input.type` at its character cap, a few tens of KiB even escaped.
 pub const MAX_LINE: usize = 1 << 20;
 
+/// Most threads refusing an over-limit connection at once, across every
+/// server in the process (M91, R-agent-6). Past it, a connection is
+/// closed without a reply. Each refusal ends within [`REFUSE_FOR`], so
+/// this bounds the threads a flood of connections can pin.
+pub const MAX_REFUSALS: usize = 16;
+
+/// How long a refusal may drain what its peer still sends, in all
+/// (M91, R-agent-6): a wall-clock deadline, not a per-read timeout.
+pub const REFUSE_FOR: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// Refusal threads alive now, across every server in the process — for
+/// a test of their bound (M91, R-agent-6).
+pub fn refusing() -> usize {
+    REFUSING.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+static REFUSING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 /// Serve an already-bound listener: **a thread per connection**, up to
 /// [`MAX_CONNECTIONS`] at once (M39/T39.3).
 ///
@@ -159,10 +177,22 @@ pub fn serve(listener: TcpListener, handler: impl Handler) {
     for mut stream in listener.incoming().flatten() {
         if live.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
             live.fetch_sub(1, Ordering::SeqCst);
-            // Off the accept thread, because closing cleanly waits.
-            let _ = std::thread::Builder::new().spawn(move || {
+            // Off the accept thread, because closing cleanly waits —
+            // and **capped** (M91, R-agent-6): a thread per refusal had no
+            // bound, so clients that opened connections and drip-fed them
+            // pinned as many threads as they could open. Past the cap the
+            // connection is dropped unanswered.
+            if REFUSING.fetch_add(1, Ordering::SeqCst) >= MAX_REFUSALS {
+                REFUSING.fetch_sub(1, Ordering::SeqCst);
+                continue;
+            }
+            let spawned = std::thread::Builder::new().spawn(move || {
                 refuse(&mut stream, refusal(-32000, "too many agent connections"));
+                REFUSING.fetch_sub(1, Ordering::SeqCst);
             });
+            if spawned.is_err() {
+                REFUSING.fetch_sub(1, Ordering::SeqCst);
+            }
             continue;
         }
         let slot = Slot(live.clone());
@@ -236,16 +266,24 @@ const HTTP_REFUSAL: &str = "this is a JSON-RPC line protocol, not HTTP: send one
 /// read — the refusal with it. The 17th-connection gate saw exactly that:
 /// the client had sent its request, the server closed at once, and the
 /// client read an error instead of `-32000`. So: send the reply, half
-/// close, and read what the peer is still sending, for at most 250 ms and
-/// 64 KiB, before the socket drops.
+/// close, and read what the peer is still sending, for at most
+/// [`REFUSE_FOR`] **in all** and 64 KiB, before the socket drops.
+///
+/// In all, since M91 (R-agent-6): the bound was 250 ms *per read*, so a
+/// peer sending a byte every 200 ms kept a refusal reading until its
+/// 64 KiB ran out — about an hour and a half.
 fn refuse(out: &mut TcpStream, reply: Value) {
     use std::net::Shutdown;
     let _ = send_line(out, &reply);
     let _ = out.shutdown(Shutdown::Write);
-    let _ = out.set_read_timeout(Some(std::time::Duration::from_millis(250)));
+    let until = std::time::Instant::now() + REFUSE_FOR;
     let mut sink = [0u8; 4096];
     let mut left = 64 << 10;
     while left > 0 {
+        let rest = until.saturating_duration_since(std::time::Instant::now());
+        if rest.is_zero() || out.set_read_timeout(Some(rest)).is_err() {
+            break;
+        }
         match out.read(&mut sink) {
             Ok(0) | Err(_) => break,
             Ok(n) => left -= n.min(left),
