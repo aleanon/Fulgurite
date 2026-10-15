@@ -125,11 +125,18 @@ const TREE_ROWS: [fulgurite_widgets::Branch; 7] = [
 
 /// One grid row. A plain `fn`, so it cannot capture — which is the whole
 /// reason a grid does not own its data.
-fn grid_row(r: &mut GridRow, i: usize) {
-    r.name.l.set(format!("file-{i:03}.rs"));
-    r.kind.l.set(["Source", "Test", "Bench", "Example"][i % 4].to_string());
-    r.size.l.set(format!("{} KB", 1 + i % 97));
-    r.lines.l.set(format!("{}", 40 + (i * 37) % 900));
+///
+/// **Through `format_into`, not `set(format!(..))`** (M91,
+/// R-examples-3): a bind runs for every row on every frame the grid is
+/// laid out, and `format!` allocates before `set` can compare, so this
+/// cost four Strings a row a frame — the pattern `Repeat::bind`'s rustdoc
+/// forbids. `grid_bind_allocs` in `main.rs` holds it at zero.
+pub(crate) fn grid_row(r: &mut GridRow, i: usize) {
+    use fulgurite::bind::{format_into, set_if_changed};
+    format_into(&mut r.name.l, format_args!("file-{i:03}.rs"));
+    set_if_changed(&mut r.kind.l, ["Source", "Test", "Bench", "Example"][i % 4]);
+    format_into(&mut r.size.l, format_args!("{} KB", 1 + i % 97));
+    format_into(&mut r.lines.l, format_args!("{}", 40 + (i * 37) % 900));
 }
 
 /// What M27/T27.12's rich text says.

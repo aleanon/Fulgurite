@@ -4007,3 +4007,48 @@ mod shaping_shot {
         assert_eq!(la, 0, "a Latin frame moved under Complex, which must lay out plain Latin as Basic does");
     }
 }
+
+/// **The DataGrid's row bind allocates nothing in the steady state** —
+/// M91, R-examples-3. `Repeat::bind`'s rustdoc says a bind is steady-state
+/// code and names `format_into`; the showcase's `grid_row` wrote each
+/// cell with `set(format!(..))`, four Strings per row per frame, the
+/// pattern that rustdoc forbids. `crates/fulgurite-shell/tests/
+/// alloc_gate.rs` gates the framework's repeater, never this bind, so a
+/// counting allocator lives here, for this binary's tests only. It counts
+/// per thread, so the tests running beside it do not move it.
+#[cfg(test)]
+mod grid_bind_allocs {
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::cell::Cell;
+
+    thread_local!(static ALLOCS: Cell<usize> = const { Cell::new(0) });
+
+    struct Counting;
+    unsafe impl GlobalAlloc for Counting {
+        unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+            let _ = ALLOCS.try_with(|c| c.set(c.get() + 1));
+            unsafe { System.alloc(l) }
+        }
+        unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+            unsafe { System.dealloc(p, l) }
+        }
+    }
+    #[global_allocator]
+    static A: Counting = Counting;
+
+    #[test]
+    fn rebinding_a_grid_row_allocates_nothing() {
+        let mut r = super::stage::GridRow::default();
+        // The first bind fills the cells, which may allocate.
+        super::catalog::grid_row(&mut r, 7);
+        assert_eq!(r.name.l.as_str(), "file-007.rs", "setup: the bind did not write row 7's name");
+        const FRAMES: usize = 10;
+        let before = ALLOCS.with(Cell::get);
+        for _ in 0..FRAMES {
+            super::catalog::grid_row(&mut r, 7);
+        }
+        let n = ALLOCS.with(Cell::get) - before;
+        println!("{FRAMES} re-binds of one grid row: {n} allocations ({} a bind) / bound 0", n as f32 / FRAMES as f32);
+        assert_eq!(n, 0, "the grid's row bind allocates on a frame that changes nothing");
+    }
+}
