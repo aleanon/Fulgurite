@@ -1120,6 +1120,9 @@ R-shell-session-5).
 - Show: an `input.paste` arm in `agent_panic.rs`. The process exits 101
   instead of showing the screen.
 - Fix: route through `run_guarded`.
+- **Built 2026-10-15** (`0a2ae31`). The screen is drawn by one helper
+  shared with the pump (`Live::show_failure`); the `AppPanic` marker
+  stays around the guarded call, so `Crashing` still unwinds.
 
 **T91.39 — `source_root` is None at a workspace root** (R-shell-session-2).
 - Show: a fixture crate whose `main.rs` is `src/main.rs`, relative.
@@ -1749,7 +1752,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-shell-raster-3 | S2 | T91.5 | fixed | `e66a995` |
 | R-shell-text-2 | S2 | T91.28 | fixed | `06152e6`; red caret 27.73 px left of `dog` under Complex, green 2.00 (a bearing); K81a on Latin 1.04x, holds |
 | R-shell-text-3 | S3 (lowered, §6) | T91.29 | fixed | `17a2719`; red `直` shaped as face 0's glyph 27873 from a fallback at index 2, green 27874 |
-| R-shell-session-1 | S2 | T91.38 | open |  |
+| R-shell-session-1 | S2 | T91.38 | fixed | `0a2ae31`; `input.paste` under `Recovering` with a panicking layout unwound out of the session → answered, `app.failure` set; `Crashing` still unwinds |
 | R-shell-session-2 | S2 | T91.39 | open |  |
 | R-widgets-text-1 | S2 | T91.27 | fixed | panic half `39f66fd`; focus-loss half `49d9229` (red: range Some(11..14) kept after blur; green None). The window's IME reset is NOT CHECKED against IBus or fcitx |
 | R-widgets-text-2 | S1 (raised, §6) | — | fixed | `17ff1aa` |
