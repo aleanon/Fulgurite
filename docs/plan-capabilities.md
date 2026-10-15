@@ -686,6 +686,12 @@ is a sorted `&'static [(&str, &str)]` — the shape `BakedFace` uses, and
 for the same reason: on an embedded target it lives in flash and costs
 no RAM. `mirror_styles` is a **post-cascade pass**, run once when the
 locale changes rather than per frame, so a laid-out frame pays nothing.
+*(Corrected 2026-10-15, M91 R-l-5: the gate's "mirrors a row's layout"
+was never met. `align` is cross-axis, vertical in a row, and the swap
+moved a row's children from top to bottom while leaving their order. It
+now mirrors only a horizontal `align`, by `Seed::align_vertical`, which
+the derive sets for `row` and `stack`; reversing a row's order is
+layout's and is not built.)*
 
 **Mirroring is a swap, not a rewrite, and that is `Align::Start`/`End`
 paying off.** The layout model's alignment has been *logical* since M2;

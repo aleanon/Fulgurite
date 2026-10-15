@@ -468,6 +468,16 @@ pub struct Seed {
     /// white on a dark page (`docs/widget-audit.md` X6). A rule still
     /// overrides a role, literal or role, because rules apply after.
     pub roles: SeedRoles,
+    /// Whether this kind's `align` is **vertical** — M91, R-l-5.
+    ///
+    /// `Style::align` is cross-axis alignment, and a row's cross axis is
+    /// vertical (a stack's is both). A right-to-left locale mirrors what
+    /// is horizontal, so [`crate::i18n::mirror_styles`] leaves such a
+    /// kind's `align` alone; it swapped every one, and a top-aligned
+    /// toolbar came out bottom-aligned. Set by the derive for `row` and
+    /// `stack` ([`Seed::align_vertical`]); `false` otherwise. Fits in the
+    /// padding after `roles`, so a seed is no larger.
+    pub align_vertical: bool,
 }
 
 /// The colours of a [`Seed`] that are palette roles — M57/A8.
@@ -548,7 +558,14 @@ impl Seed {
     /// and the four that did not are `Seed::WIDGET` and three test
     /// fixtures.
     pub const fn new(kind: &'static str, defaults: fn() -> Style, reads: Fields) -> Seed {
-        Seed { kind, defaults, reads, roles: SeedRoles::NONE }
+        Seed { kind, defaults, reads, roles: SeedRoles::NONE, align_vertical: false }
+    }
+
+    /// This seed with a vertical `align` — M91, R-l-5. See
+    /// [`Seed::align_vertical`](field@Seed::align_vertical).
+    pub const fn align_vertical(mut self) -> Seed {
+        self.align_vertical = true;
+        self
     }
 
     /// This seed with `roles` for its colours — M57/A8. See
@@ -574,7 +591,7 @@ impl Seed {
     /// wrapper's table carries, and a test fixture that is not about
     /// styling.
     pub const fn unlinted(kind: &'static str, defaults: fn() -> Style) -> Seed {
-        Seed { kind, defaults, reads: Fields::ALL, roles: SeedRoles::NONE }
+        Seed { kind, defaults, reads: Fields::ALL, roles: SeedRoles::NONE, align_vertical: false }
     }
 
 

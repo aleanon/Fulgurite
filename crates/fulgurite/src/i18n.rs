@@ -123,12 +123,29 @@ pub fn mirror_edges(e: crate::style::Edges, dir: Direction) -> crate::style::Edg
 /// mirroring needs no plumbing through `LayoutCx` and costs a laid-out
 /// frame nothing. A locale changes about as often as a stylesheet does,
 /// and this is the same shape as re-cascading for one.
-pub fn mirror_styles(styles: &mut [crate::style::Style], dir: Direction) {
+///
+/// `seeds` is the tree's `Widget::SEEDS`, one per style. **Only a
+/// horizontal `align` is mirrored** (M91, R-l-5): a column's, a wrap's
+/// line alignment and a leaf's. A row's and a stack's `align` is
+/// vertical ([`Seed::align_vertical`](crate::style::Seed::align_vertical))
+/// and stays, where it used to flip and move a row's children from top
+/// to bottom. Horizontal padding is mirrored everywhere.
+///
+/// **What it does not do:** reverse a row's main-axis order, which is
+/// what right to left changes for a row and is layout's to do; mirror a
+/// stack's horizontal alignment, which shares one field with its
+/// vertical; or survive a re-cascade. No host calls it, and
+/// `set_stylesheet`, `set_palette` and `style_by` each re-cascade from
+/// the seeds, so a caller applies it again after each.
+pub fn mirror_styles(seeds: &[crate::style::Seed], styles: &mut [crate::style::Style], dir: Direction) {
     if !dir.is_rtl() {
         return;
     }
-    for s in styles.iter_mut() {
-        s.align = mirror_align(s.align, dir);
+    debug_assert_eq!(seeds.len(), styles.len(), "one seed per style");
+    for (s, seed) in styles.iter_mut().zip(seeds) {
+        if !seed.align_vertical {
+            s.align = mirror_align(s.align, dir);
+        }
         s.padding = mirror_edges(s.padding, dir);
     }
 }

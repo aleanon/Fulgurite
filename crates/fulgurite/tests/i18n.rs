@@ -74,6 +74,9 @@ fn mirroring_swaps_horizontal_padding_only() {
     assert_eq!(mirror_edges(e, Direction::LeftToRight), e);
 }
 
+/// Two seeds whose `align` is horizontal, as a column's and a leaf's are.
+const SEEDS2: [fulgurite::style::Seed; 2] = [fulgurite::style::Seed::WIDGET; 2];
+
 #[test]
 fn mirroring_a_style_array_is_a_post_cascade_pass() {
     // Once after the cascade, not per frame -- a locale changes about
@@ -82,14 +85,14 @@ fn mirroring_a_style_array_is_a_post_cascade_pass() {
         Style { align: Align::Start, padding: Edges { left: 8.0, right: 2.0, top: 0.0, bottom: 0.0 }, ..Style::default() },
         Style { align: Align::Center, ..Style::default() },
     ];
-    mirror_styles(&mut styles, Direction::RightToLeft);
+    mirror_styles(&SEEDS2, &mut styles, Direction::RightToLeft);
     assert_eq!(styles[0].align, Align::End);
     assert_eq!((styles[0].padding.left, styles[0].padding.right), (2.0, 8.0));
     assert_eq!(styles[1].align, Align::Center, "symmetric alignment is untouched");
 
     // And it is a no-op left-to-right, so a host may call it always.
     let before = styles.clone();
-    mirror_styles(&mut styles, Direction::LeftToRight);
+    mirror_styles(&SEEDS2, &mut styles, Direction::LeftToRight);
     assert_eq!(styles, before);
 }
 
@@ -100,4 +103,64 @@ fn a_catalogue_costs_no_ram() {
     fn assert_copy<T: Copy>() {}
     assert_copy::<Catalogue>();
     assert_copy::<Direction>();
+}
+
+// ---- the cross axis: M91, R-l-5 ---------------------------------------
+
+use fulgurite::{pass, Constraints, LayoutCx, NodeState, StaticTree, Widget};
+use fulgurite_widgets::ops::Fixed;
+
+#[derive(StaticTree, Default)]
+#[widget(row, spacing = 0.0)]
+struct Toolbar {
+    icon: Fixed,
+    label: Fixed,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Stackish {
+    narrow: Fixed,
+    wide: Fixed,
+}
+
+const VIEW: Constraints = Constraints { min_w: 0.0, max_w: 200.0, min_h: 0.0, max_h: 200.0 };
+
+/// Lay `ui` out after the cascade, mirrored right to left.
+fn mirrored<W: Widget + fulgurite::widget::Node>(ui: &mut W) -> Vec<NodeState> {
+    let mut styles = pass::default_styles(ui);
+    mirror_styles(W::SEEDS, &mut styles, Direction::RightToLeft);
+    let mut st = vec![NodeState::default(); W::NODE_COUNT];
+    let mut m = fulgurite::BlockMetrics;
+    let mut cx = LayoutCx::new(&mut m);
+    pass::layout_with(ui, &mut cx, &styles, &mut st, VIEW);
+    st
+}
+
+/// **A row's alignment is vertical, and RTL does not flip it** (M91,
+/// R-l-5). `Style::align` is cross-axis alignment, and a row's cross axis
+/// is vertical: `mirror_styles` swapped Start and End on every style, so
+/// a top-aligned toolbar came out bottom-aligned in Arabic. The test
+/// above mirrors a bare `Style` array, which has no axis to get wrong.
+#[test]
+fn mirroring_leaves_a_rows_vertical_alignment_alone() {
+    let mut ui = Toolbar { icon: Fixed { w: 16.0, h: 10.0 }, label: Fixed { w: 40.0, h: 40.0 } };
+    let st = mirrored(&mut ui);
+    // The setup: the row is as tall as its tallest child, so a 10 px
+    // child has 30 px to move in.
+    assert_eq!(st[0].size.h, 40.0, "setup: the row is not 40 px tall");
+    println!("RTL row: the 10 px child at y {} (want 0, top-aligned as in LTR)", st[1].pos.y);
+    assert_eq!(st[1].pos.y, 0.0, "a right-to-left locale moved a row's child down");
+}
+
+/// And a column's alignment is horizontal, so RTL does flip it: the
+/// mirroring that is right still happens.
+#[test]
+fn mirroring_still_flips_a_columns_horizontal_alignment() {
+    let mut ui = Stackish { narrow: Fixed { w: 10.0, h: 10.0 }, wide: Fixed { w: 40.0, h: 10.0 } };
+    let st = mirrored(&mut ui);
+    let w = st[0].size.w;
+    assert!(w > 10.0, "setup: the column leaves its 10 px child no room to move ({w} px)");
+    println!("RTL column {w} px wide: the 10 px child at x {} (want {}, end-aligned)", st[1].pos.x, w - 10.0);
+    assert_eq!(st[1].pos.x, w - 10.0, "a right-to-left locale did not mirror a column's child");
 }
