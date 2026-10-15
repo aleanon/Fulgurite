@@ -384,6 +384,23 @@ pub struct Program<A: App, I: Invalidation = DefaultInval> {
     strategy: core::marker::PhantomData<fn() -> I>,
 }
 
+/// The application's crate directory from the caller's file, as the
+/// compiler spelled it (`fixtures/x/src/main.rs`): everything before
+/// `/src/`.
+///
+/// **A leading `src/` is the root `.`** (M91/T91.39, R-shell-session-2):
+/// the compiler spells a file relative to the workspace root, so a
+/// package that is its own workspace root (`cargo new myapp`) is spelled
+/// `src/main.rs`. Until T91.39 that answered `None`, which turned hot
+/// reload off ("cannot find the application's crate") and lost the panic
+/// report's application frame.
+fn source_root_of(file: &'static str) -> Option<&'static str> {
+    if file.starts_with("src/") {
+        return Some(".");
+    }
+    file.find("/src/").map(|i| &file[..i])
+}
+
 /// Start describing a program from the function that builds it.
 ///
 /// ```ignore
@@ -398,10 +415,7 @@ where
     F: Fn() -> C + 'static,
     C: IntoBoot<A>,
 {
-    // The caller's file, as the compiler spelled it (`fixtures/x/src/
-    // main.rs`): the crate's directory is everything before `/src/`.
-    let file = std::panic::Location::caller().file();
-    let source_root = file.find("/src/").map(|i| &file[..i]);
+    let source_root = source_root_of(std::panic::Location::caller().file());
     Program {
         source_root,
         boot: Rc::new(move || boot().into_boot()),
@@ -961,8 +975,9 @@ impl<A: App, I: Invalidation> Program<A, I> {
     }
 
     /// The application's source directory as the compiler spelled it
-    /// (`examples/x`, relative to where cargo ran) — M36 finds panic
-    /// frames under it, and M37's window rebuilds the crate there.
+    /// (`examples/x`, relative to where cargo ran; `.` for a package at
+    /// its own workspace root, M91/T91.39) — M36 finds panic frames under
+    /// it, and M37's window rebuilds the crate there.
     pub fn source_root(&self) -> Option<&'static str> {
         self.source_root
     }
@@ -1121,3 +1136,30 @@ impl<A: WindowApp + 'static, I: Invalidation + 'static> OpenProgram for Program<
 /// window `n` (from 1) runs, or `None`. Set with [`Program::windows`].
 #[cfg(feature = "truetype")]
 pub type WindowTable = fn(u16) -> Option<Box<dyn OpenProgram>>;
+
+#[cfg(test)]
+mod tests {
+    use super::source_root_of;
+
+    /// **M91/T91.39 (R-shell-session-2).** The compiler spells the caller's
+    /// file relative to where cargo ran rustc: the workspace root. A
+    /// package that *is* its workspace's root (`cargo new myapp`) is spelled
+    /// `src/main.rs`, with no `/src/` in it. Every program in this
+    /// repository lives in a subdirectory, so nothing tested that case.
+    #[test]
+    fn source_root_of_every_spelling() {
+        let cases = [
+            ("fixtures/panic-app/src/main.rs", Some("fixtures/panic-app")),
+            ("examples/showcase/src/bin/x.rs", Some("examples/showcase")),
+            ("/home/me/app/src/main.rs", Some("/home/me/app")),
+            ("src/main.rs", Some(".")),
+            ("src/bin/tool.rs", Some(".")),
+            ("build.rs", None),
+        ];
+        for (file, want) in cases {
+            let got = source_root_of(file);
+            println!("{file:?} -> {got:?} (want {want:?})");
+            assert_eq!(got, want, "the source root of {file:?}");
+        }
+    }
+}

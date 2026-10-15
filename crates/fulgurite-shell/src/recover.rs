@@ -118,7 +118,7 @@ pub(crate) fn report(payload: &(dyn std::any::Any + Send), root: Option<&str>) -
     let app_frame = root.and_then(|r| app_frame(&c.backtrace, r));
     // Only worth saying when the location is *not* already the
     // application's — then the missing frame is the one a person needs.
-    let in_app = |f: &str| root.is_some_and(|r| f.starts_with(r));
+    let in_app = |f: &str| root.is_some_and(|r| spelled_under(f, r));
     let note = match (&app_frame, &c.location) {
         (None, Some((f, _, _))) if root.is_some() && !in_app(f) => {
             Some("no application frame in the backtrace — built without debug info?")
@@ -135,9 +135,21 @@ pub(crate) fn report(payload: &(dyn std::any::Any + Send), root: Option<&str>) -
 /// test. The first version matched the raw path and found nothing from a
 /// test, so a relative path is resolved against the current directory
 /// before `<root>/src/` is looked for in it.
+///
+/// **The root `.`** — a package at its own workspace root (M91/T91.39) —
+/// is the current directory: `<cwd>/src/` is looked for, since a bare
+/// `/src/` would match every crate's sources, and the frame is reported
+/// as the compiler spells it, `src/…`.
 fn app_frame(backtrace: &str, root: &str) -> Option<(String, u32)> {
-    let needle = format!("{}/src/", root.trim_end_matches('/'));
     let cwd = std::env::current_dir().ok();
+    let (needle, skip) = if root == "." {
+        let base = cwd.as_ref()?.to_string_lossy().trim_end_matches('/').to_string();
+        // Report from `src/`, past the directory and its slash.
+        let skip = base.len() + 1;
+        (format!("{base}/src/"), skip)
+    } else {
+        (format!("{}/src/", root.trim_end_matches('/')), 0)
+    };
     for line in backtrace.lines() {
         let Some(raw) = line.trim().strip_prefix("at ") else { continue };
         let resolved;
@@ -149,7 +161,7 @@ fn app_frame(backtrace: &str, root: &str) -> Option<(String, u32)> {
             resolved.as_str()
         };
         let Some(k) = at.find(&needle) else { continue };
-        let rel = &at[k..];
+        let rel = &at[k + skip..];
         let mut parts = rel.rsplitn(3, ':');
         let _col = parts.next();
         let line_no = parts.next().and_then(|n| n.parse().ok());
@@ -159,6 +171,16 @@ fn app_frame(backtrace: &str, root: &str) -> Option<(String, u32)> {
         }
     }
     None
+}
+
+/// Whether `file`, as the compiler spells it, lies under the source
+/// root `root` — `src/…` for the root `.` (M91/T91.39).
+fn spelled_under(file: &str, root: &str) -> bool {
+    if root == "." {
+        file.starts_with("src/")
+    } else {
+        file.starts_with(root)
+    }
 }
 
 // ---- the screen — M36/T36.2 -----------------------------------------
@@ -275,4 +297,31 @@ pub fn wrap(text: &str, avail: f32, px: f32, m: &mut dyn TextMeasure) -> Vec<Str
         lines.push(cur);
     }
     lines
+}
+
+#[cfg(test)]
+mod root_tests {
+    use super::{app_frame, spelled_under};
+
+    /// **M91/T91.39**: the root `.` finds the application's frame under
+    /// the current directory, and only there — a framework frame beside
+    /// it, also under some `/src/`, is not the application's.
+    #[test]
+    fn the_root_dot_is_the_current_directory() {
+        let cwd = std::env::current_dir().expect("a current directory");
+        let cwd = cwd.to_string_lossy();
+        let trace = format!(
+            "   3: fulgurite::pass::layout\n             at {cwd}/crates/fulgurite/src/pass.rs:10:5\n\
+             \x20  4: myapp::main\n             at {cwd}/src/main.rs:12:9\n"
+        );
+        let got = app_frame(&trace, ".");
+        println!("root \".\": app frame {got:?} (want Some((\"src/main.rs\", 12)))");
+        assert_eq!(got, Some(("src/main.rs".to_string(), 12)));
+        assert!(spelled_under("src/main.rs", "."), "src/main.rs is the root package's");
+        assert!(!spelled_under("crates/fulgurite/src/pass.rs", "."), "a member's file is not");
+        // Accept: a named root is unchanged.
+        let named = app_frame(&trace, "crates/fulgurite");
+        assert_eq!(named, Some(("crates/fulgurite/src/pass.rs".to_string(), 10)));
+        assert!(spelled_under("fixtures/panic-app/src/main.rs", "fixtures/panic-app"));
+    }
 }
