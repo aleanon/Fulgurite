@@ -1678,7 +1678,10 @@ case in `damage_regions.rs` exercises.
 **T91.63 — R-wgpu-4: the live gate's bound.** Show: the one-row
 `RoundedRect` injection, live, green at 198 px against 512. Fix:
 region bounds from a measured baseline, as `parity.rs` has since M51,
-for `minimal` and both showcase legs. Gate: the same injection red.
+for `minimal` and both showcase legs. Gate: the same injection red. **Done 2026-10-15 (`36f3149`)**: the
+measured baselines are 0 on all three legs, so the total alone now
+catches the injection; the row and column counts are what keep a future
+non-zero baseline from hiding a one-row shift.
 
 **T91.64 — R-wgpu-5, R-wgpu-12, R-wgpu-15, R-wgpu-16: GPU test gaps.**
 Show each by its injection (specular off: B1 4.2% green; `in.local`
@@ -2133,7 +2136,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-wgpu-1 | S2 | T91.60 | fixed | `76f03a6`; the GPU side was wrong (floor..ceil is the canvas's module rule): the shader rounds the clip outward; clip rows 10/20, line column 79, text row 109: 64/64/46/90 px over 8 → 0 on RTX and llvmpipe; the line region's RTX baseline 4 → 0, bound 10 → 2 |
 | R-wgpu-2 | S2 | T91.61 | fixed | `30ca9b0`; every region is built on a give-up; the later region's rect [30,60,220] → [220,30,30] |
 | R-wgpu-3 | S2 | T91.62 | fixed | `af97b8c`; `Regions::push` rescans after a merge and settles a full set; overlapping pairs (three, LCG) 1, 2 → 0; partial vs full 1,544 px (software), 1,395 (GPU) → 0, 0; firmware +0; Select drive green on all six legs |
-| R-wgpu-4 | S2 | T91.63 | open | found by T91.34 |
+| R-wgpu-4 | S2 | T91.63 | fixed | `36f3149`; live on :73, the one-row `RoundedRect` injection: old gate green at 198 / 1,704 / 1,576 px under 1%; `gpu_compare.py` (total, per row, per column, `2b+2` over baselines of 0) red on all three, clean 0 / 0 / 0 green |
 | R-wgpu-5 | S2 | T91.64 | open | found by T91.34 |
 | R-wgpu-6 | S2 | T91.65 | open | found by T91.34 |
 | R-wgpu-7 | S3 | T91.66 | open | found by T91.34 |
