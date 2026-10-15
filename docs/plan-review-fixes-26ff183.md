@@ -1670,7 +1670,10 @@ results doc's damage (`[[20,0,180,160], [0,100,200,320]]`) and frosted
 panel, partial against full, on both backends (1,538 and 1,546 px).
 Fix: `Regions::push` rescans after a merge so regions are disjoint (or
 the region order puts a glass source last); correct the "disjoint" and
-"same value twice" comments. Gate: `damage_oracle.rs` and `parity.rs`.
+"same value twice" comments. Gate: `damage_oracle.rs` and `parity.rs`. **Done 2026-10-15
+(`af97b8c`)**, by rescanning; the full-set path needed a settle of its own
+(its two merges never looked at their neighbours), which only the LCG
+case in `damage_regions.rs` exercises.
 
 **T91.63 — R-wgpu-4: the live gate's bound.** Show: the one-row
 `RoundedRect` injection, live, green at 198 px against 512. Fix:
@@ -2129,7 +2132,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-close-9 | S3 | T91.87 | fixed | `42e2899`; found by Phase I (T91.49). `TestApp::fill` of seven lines (all three endings) into a `TextArea`: refused, got "onetwothree…" → the seven lines; a single-line fill unchanged |
 | R-wgpu-1 | S2 | T91.60 | fixed | `76f03a6`; the GPU side was wrong (floor..ceil is the canvas's module rule): the shader rounds the clip outward; clip rows 10/20, line column 79, text row 109: 64/64/46/90 px over 8 → 0 on RTX and llvmpipe; the line region's RTX baseline 4 → 0, bound 10 → 2 |
 | R-wgpu-2 | S2 | T91.61 | fixed | `30ca9b0`; every region is built on a give-up; the later region's rect [30,60,220] → [220,30,30] |
-| R-wgpu-3 | S2 | T91.62 | open | found by T91.34 |
+| R-wgpu-3 | S2 | T91.62 | fixed | `af97b8c`; `Regions::push` rescans after a merge and settles a full set; overlapping pairs (three, LCG) 1, 2 → 0; partial vs full 1,544 px (software), 1,395 (GPU) → 0, 0; firmware +0; Select drive green on all six legs |
 | R-wgpu-4 | S2 | T91.63 | open | found by T91.34 |
 | R-wgpu-5 | S2 | T91.64 | open | found by T91.34 |
 | R-wgpu-6 | S2 | T91.65 | open | found by T91.34 |
