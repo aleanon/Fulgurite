@@ -1352,6 +1352,16 @@ Toast share the second).
   - A `probe` override that saves and restores `scroll`.
   - The resolved padding, kept from layout, in all three widgets.
 - Gate: the audit sweep gets a non-empty OptionList.
+- **Built 2026-10-15** (`f801aa1`, `2bf5d75`). The sweep needed more
+  than a non-empty list: a `Shrink` list in a tall column is as tall as
+  its rows, so a probe's 1e6 px box changes nothing about its clamp. The
+  sweep holds it in a 60 px column and scrolls it by a wheel, asserting
+  both. The probe keeps `scroll`, `height` and `content_h`; the audit's
+  re-layout (M57/A3) restores the box, not a scroll already clamped, so
+  the override is the contract's "layout decides something a probe must
+  not" case and M57/A3 is unchanged. The padding showings each needed a
+  styled padding: the default agrees with the literal (list) or differs
+  by too little for the press the old test made (chip, toast).
 
 **T91.47 — picker keyboards** (R-widgets-other-4, R-widgets-other-5).
 - Show:
@@ -1894,8 +1904,8 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-widgets-text-2 | S1 (raised, §6) | — | fixed | `17ff1aa` |
 | R-widgets-text-3 | S2 | T91.24 | fixed | `7e2a8dd`; red "0.001" kept after an empty preedit, green "0.00" |
 | R-widgets-text-4 | S2 | T91.25 | fixed | `ba92a92`; red 0 of 16 presses kept the grapheme whole (Selectable 0 of 4), green 16 of 16 (4 of 4) |
-| R-widgets-other-1 | S2 | T91.46 | open |  |
-| R-widgets-other-2 | S2 | T91.46 | open |  |
+| R-widgets-other-1 | S2 | T91.46 | fixed | `2bf5d75`; the sweep's OptionList scrolled in a 60 px column: paint moved under a probe [optionlist] → [] |
+| R-widgets-other-2 | S2 | T91.46 | fixed | `f801aa1`; padding-top 12: a release in painted row 0 chose 1 → 0; Chip padding-right 24: × press (clicks, removes) (1, 0) → (0, 1); Toast padding-right 40: × press left it shown → closed |
 | R-widgets-other-3 | S2 | T91.21 | fixed | `9af59a1`; a Fixed(200) section's slider ended at 386 → 186 |
 | R-widgets-other-4 | S2 | T91.47 | open |  |
 | R-widgets-other-5 | S2 | T91.47 | open |  |
