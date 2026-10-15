@@ -292,7 +292,13 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
             let inner = vec4<f32>(in.rect.x + w, in.rect.y + w, in.rect.z - w, in.rect.w - w);
             let ri = max(in.params.x - w, 0.0);
             let co = clamp(0.5 - sd_round_box(p, in.rect, in.params.x), 0.0, 1.0);
-            let ci = clamp(0.5 - sd_round_box(p, inner, ri), 0.0, 1.0);
+            // A zero-area inner rect (a border clamped to fill its box)
+            // covers nothing: at an odd width its centre line runs through
+            // pixel centres, where it read 0.5 (M91/T91.84, R-close-6).
+            var ci = 0.0;
+            if (inner.z > inner.x && inner.w > inner.y) {
+                ci = clamp(0.5 - sd_round_box(p, inner, ri), 0.0, 1.0);
+            }
             cov = clamp(co - ci, 0.0, 1.0);
         }
         case KIND_SHADOW: {

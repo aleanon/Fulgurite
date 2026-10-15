@@ -1727,6 +1727,38 @@ fn translucent_shapes_blend_once_on_both_backends() {
         worst = worst.max(over);
     }
     assert_eq!(worst, 0, "a translucent shape differs between the backends inside its own box");
+
+    // **A border that fills its box is the filled box, on the GPU too**
+    // (M91/T91.84, R-close-6). The two backends agreed above, and agreed
+    // on the wrong thing: a 3 px box's clamped inner rect has zero width
+    // and both read half coverage on its centre line, so the middle
+    // column was 192 where the filled box is 127. Each narrow stroke
+    // against its own filled box, on the GPU.
+    let mut fills = DisplayList::new();
+    for (_, b, border) in cases {
+        if border.is_some() {
+            fills.rect(b, HALF);
+        }
+    }
+    g.clear(PAGE);
+    g.render(&fills, W, H);
+    let filled = g.read_rgba();
+    let mut bad = Vec::new();
+    for (name, b, border) in cases {
+        if border.is_none() {
+            continue;
+        }
+        let r = [b[0] as u32, b[1] as u32, b[2] as u32, b[3] as u32];
+        let (over, d) = region_over(&gp, &filled, W, r, 0);
+        let y = (r[1] + 10) * W;
+        let row: Vec<u8> = (r[0]..r[2]).map(|x| gp[((y + x) * 4) as usize]).collect();
+        let want: Vec<u8> = (r[0]..r[2]).map(|x| filled[((y + x) * 4) as usize]).collect();
+        println!("{name} on the GPU: stroke row {row:?}, filled box {want:?}; {over} px differ (bound 0), worst {d}");
+        if over > 0 {
+            bad.push((name, over, d));
+        }
+    }
+    assert!(bad.is_empty(), "a border that fills its box is not the filled box on the GPU: {bad:?}");
 }
 
 /// **Every snapped path agrees across the backends at a fractional

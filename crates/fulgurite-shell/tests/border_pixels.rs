@@ -206,15 +206,15 @@ fn an_odd_translucent_circle_blends_its_centre_column_once() {
 fn a_border_wider_than_half_its_box_blends_each_column_once() {
     // A border thicker than half the box is clamped to fill it
     // (`stroke_rounded_within`). No column may be darker than one blend
-    // of full coverage; at an even width the row is the filled box's.
+    // of full coverage, and the row is the filled box's, at every width.
     //
-    // At an odd width it is not quite: the clamped inner rect has zero
-    // width and its centre line passes through the middle column's pixel
-    // centres, where the SDF reads half coverage, so that column is 192
-    // where the filled box is 127 -- on both backends alike (R-close-6,
-    // `docs/results-review-26ff183.md` §8). That is not a double blend,
-    // and this arm does not hold the odd width to the filled box.
-    for (w, bw) in [(2.0, 1.0), (3.0, 1.5), (4.0, 2.0)] {
+    // Until M91/T91.84 (R-close-6) the odd width was not held to the
+    // filled box: the clamped inner rect has zero width, its centre line
+    // passes through the middle column's pixel centres, and the SDF read
+    // half coverage there, so that column was 192 where the filled box is
+    // 127 -- on both backends alike. A zero-area inner rect now covers
+    // nothing.
+    for (w, bw) in [(2.0, 1.0), (3.0, 1.5), (4.0, 2.0), (5.0, 2.5), (3.0, 4.0)] {
         let b = [10.0, 10.0, 10.0 + w, 30.0];
         let stroke = row(|l| l.stroked_rect(b, HALF, 0.0, bw), 20, 8..18);
         let fill = row(|l| l.rect(b, HALF), 20, 8..18);
@@ -222,8 +222,6 @@ fn a_border_wider_than_half_its_box_blends_each_column_once() {
         println!("a {w} px box, border {bw}, half alpha, row 20: stroke {stroke:?}, filled box {fill:?}; darkest {darkest} (bound >= 127)");
         assert!(fill.contains(&127), "setup: the filled box did not ink row 20");
         assert!(darkest >= 127, "a {w} px box with a {bw} px border blended a column twice: {darkest} under one blend's 127");
-        if w % 2.0 == 0.0 {
-            assert_eq!(stroke, fill, "a {w} px box with a {bw} px border is not its filled box");
-        }
+        assert_eq!(stroke, fill, "a {w} px box with a {bw} px border is not its filled box");
     }
 }

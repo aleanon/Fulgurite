@@ -422,6 +422,13 @@ impl Surface<'_> {
         let rad_o = radius.min(half_w).min(half_h).max(0.0);
         let rad_i = (rad_o - bw).max(0.0);
         let inner = [r[0] + bw, r[1] + bw, r[2] - bw, r[3] - bw];
+        // **A zero-area inner rect covers nothing** (M91/T91.84,
+        // R-close-6). Clamped to fill an odd-width box, the inner rect has
+        // zero width and its centre line runs through the middle column's
+        // pixel centres, where `rr_cov` reads 0.5: that column drew at half
+        // the border's coverage. `shader.wgsl`'s `KIND_STROKE` has the
+        // same rule.
+        let hollow = inner[2] > inner[0] && inner[3] > inner[1];
 
         let (w, h) = (self.width as i64, self.y_hi());
         let (x0, y0) = ((bounds[0].floor() as i64).max(0), (bounds[1].floor() as i64).max(self.y0));
@@ -445,7 +452,7 @@ impl Surface<'_> {
             };
             for x in scan {
                 let px = x as f32 + 0.5;
-                let cov = rr_cov(px, py, r, rad_o) - rr_cov(px, py, inner, rad_i);
+                let cov = rr_cov(px, py, r, rad_o) - if hollow { rr_cov(px, py, inner, rad_i) } else { 0.0 };
                 if cov > 0.0 {
                     self.blend_cov(x, y, c, (cov.min(1.0) * 255.0) as u8);
                 }
