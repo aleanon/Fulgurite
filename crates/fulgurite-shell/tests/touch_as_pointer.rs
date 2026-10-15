@@ -205,3 +205,40 @@ fn a_platform_cursor_move_for_the_touch_is_not_a_second_press() {
     println!("touch tap with the platform's cursor moves interleaved: clicks {} (expected 1)", h.app.clicks);
     assert_eq!(h.app.clicks, 1, "the platform's cursor move turned one tap into {} clicks", h.app.clicks);
 }
+
+/// **M91/T91.37 (R-shell-host-1): a panic does not leave the primary
+/// touch latched.** `recover_from_panic` released the pointer's capture,
+/// press and hover, but not `primary_touch`, `touch_spent` or the long
+/// press, and the panic screen swallows the finger's `End`. So after R,
+/// every later finger was a "second finger" and clicked nothing, and the
+/// held touch's long press still came due and asked for a context menu.
+/// `scripts/panic_drive.sh` is M36's gate and drives the mouse only.
+///
+/// Setup asserted: the first finger pressed the button, the guarded
+/// entry failed, and its `End` is never posted (the screen swallowed it).
+#[cfg(panic = "unwind")]
+#[test]
+fn a_touch_held_across_a_panic_does_not_outlive_the_retry() {
+    let mut h = host();
+    let (x, y) = point(&h, "button");
+    let button = fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, "button").unwrap() as u32;
+    touch(&mut h, 1, x, y, TouchPhase::Begin);
+    h.pump();
+    assert_eq!(h.input.pressed, Some(button), "setup: the first finger did not press the button");
+    let failed = h.guard(|_| -> () { panic!("a handler panicked on purpose (M91/T91.37)") });
+    assert!(failed.is_none() && h.failure().is_some(), "setup: the guarded entry did not fail");
+    // The window swallows input while the screen is up: finger 1's End
+    // never arrives. Then R.
+    h.retry();
+    let deadline = h.next_deadline_ms();
+    touch(&mut h, 2, x, y, TouchPhase::Begin);
+    touch(&mut h, 2, x, y, TouchPhase::End);
+    h.pump();
+    println!(
+        "after a panic with finger 1 down and R: next deadline {deadline:?} (want None: no long \
+         press pending), a tap by finger 2 clicked {} (want 1)",
+        h.app.clicks
+    );
+    assert_eq!(h.app.clicks, 1, "a tap after the retry clicked nothing: the held touch is still primary");
+    assert_eq!(deadline, None, "the held touch's long press survived the panic: {deadline:?} ms to a context menu");
+}

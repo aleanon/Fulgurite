@@ -824,9 +824,10 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// may be partial, so everything is marked. Pointer state that
     /// dispatch latched before the panic — capture, the pressed and
     /// hovered node — is released, or a retried frame keeps a hover shade
-    /// nothing will clear. Events queued behind the one that panicked
-    /// were produced against a frame that never finished, and are
-    /// dropped. Focus is kept.
+    /// nothing will clear; so is the primary touch and its long press
+    /// (M91/T91.37), whose lift the screen swallows. Events queued
+    /// behind the one that panicked were produced against a frame that
+    /// never finished, and are dropped. Focus is kept.
     #[cfg(panic = "unwind")]
     fn recover_from_panic(&mut self) {
         self.list.clear();
@@ -842,6 +843,13 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         self.input.swallow_release = false;
         // T44.2's latch goes with the press it identified.
         self.input.press = None;
+        // **And the touch that drove the pointer** (M91/T91.37,
+        // R-shell-host-1): the screen swallows its `End`, so a latched
+        // primary made every later finger a second one, and its long
+        // press still came due after the retry.
+        self.primary_touch = None;
+        self.touch_spent = false;
+        self.long_press = Default::default();
         for n in self.states.iter_mut() {
             n.pressed = false;
             n.hovered = false;
