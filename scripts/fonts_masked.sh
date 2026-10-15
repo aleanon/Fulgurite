@@ -61,6 +61,10 @@ SYSTEM_TESTS=(
     ui_lint_shapes_with_the_sessions_stack
     a_bullet_is_centred_on_the_x_height
     append_matches_full_parse
+    # M91/T91.29: a collection's face at its own index, from the system's
+    # Noto Sans CJK .ttc. No committed face is a collection.
+    a_bold_at_a_collection_index_is_that_face
+    a_collection_fallback_is_shaped_at_its_own_index
 )
 
 fail=0

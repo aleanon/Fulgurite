@@ -1936,7 +1936,7 @@ impl Painter for Scaled<'_> {
     /// rect as well as on an exact one. A gradient is snapped the same
     /// way, since it is a background drawn beside a snapped border
     /// (M91/T91.30). A text run's origin goes to the grid and its size
-    /// is kept. **All of them round by [`nearest`]**, so a rect and a
+    /// is kept. **All of them round by `nearest`**, so a rect and a
     /// rounded rect sharing a `.5` edge still share it
     /// (`crates/fulgurite-shell/tests/pixel_snap.rs`). Lines, shadows,
     /// images and glass keep their exact geometry. An empty or
