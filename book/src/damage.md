@@ -69,14 +69,16 @@ above three is either an unusual compositor or a bug.
 
 ## Where invalidation is conservative, and why
 
-[What a frame does](./frame.md) covers the loop: a handler that ran marks
-the whole tree, and a binding that wrote marks the whole tree. Both are
-deliberately blunt, because a handler is `fn(&mut App, &EventCtx)` and
-may touch anything — narrowing to the clicked node would narrow to where
-the *event* landed rather than where the *change* did.
+[What a frame does](./frame.md) covers the loop: a binding that wrote
+marks its own node, and a handler that ran marks the whole tree unless
+the application is split by a `#[state]` field (M29/T29.3, T29.6). The
+whole-tree mark is deliberately blunt where it remains: an unsplit
+handler may touch anything, and narrowing to the clicked node would
+narrow to where the *event* landed rather than where the *change* did.
 
-The precision that does exist is at the write: bindings compare before
-they write, so a frame in which nothing changed is *known* to be still.
+Precision is also at the write: bindings compare before they write, so a
+frame in which nothing changed is *known* to be still, and a pump with
+nothing marked returns before layout (M53/T53.3).
 
 And at the pointer. A hover, a press, a release or focus becoming
 visible runs no handler, yet changes what exactly one node paints — so

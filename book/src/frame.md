@@ -6,9 +6,9 @@ separate places.
 
 ```text
 1. drain the input queue      every event through `pass::dispatch`
-2. if a handler ran           mark the tree invalid
+2. if a handler ran           mark the tree invalid, unless the state is split
    if pointer or focus moved  mark the nodes it moved between
-3. run the bindings           `App::update` — the derive's work
+3. run the bindings           each marks the node it wrote — the derive's work
 4. layout, then place         constraints down, sizes up, parent positions child
 5. paint                      into a display list, through Scaled and Recording
 6. close the frame            retention reports what changed
@@ -63,19 +63,27 @@ This is also where a wrapper rule that has already cost this project a
 shipped defect applies — *Writing your own widget*, later in the book,
 is where that rule is stated.
 
-## Invalidation is conservative here, on purpose
+## Where invalidation is conservative, and where it is not
 
-Steps 2 and 3 both mark the whole tree invalid, and the reason is in the
-handler's signature. A handler is `fn(&mut App, &EventCtx)`, so it may
-touch any field of the application. Narrowing the mark to the node that
-was *clicked* would narrow it to where the event landed rather than to
-where the change did — and those are different nodes the moment a button
-edits a label somewhere else, which is the ordinary case.
+**A binding marks its own node** (M29/T29.3). The derive finds each
+`#[bind]` target's node by address once and caches it per site, so a
+binding that wrote marks that one node. A `with =` hook, an
+`after_update` hook that reports a change, and a target outside the table
+cannot say where they wrote, and mark the whole tree instead.
 
-So it degrades to a whole-tree walk rather than to a wrong frame. The
-precise entry point is `#[bind]`, which knows statically which tree field
-it writes; narrowing beyond that is open work
-(`docs/plan-invalidation.md` T16.7).
+**A handler marks the whole tree unless the application is split.** A
+handler receives the application's state. Without a `#[state]` field that
+state is the whole application, tree included, so the handler may have
+written any node, and narrowing the mark to the node that was *clicked*
+would narrow it to where the event landed rather than to where the change
+did. With a `#[state]` field the tree is out of the handler's reach by
+type, so the click marks only the nodes that consumed the event, and the
+bindings that run next say what else changed (M29/T29.6). On the grid fixture that puts a click's
+frame on the narrowed figure instead of the whole-tree one
+(`docs/results-damage-precision.md` T29.6).
+
+So an unsplit application degrades to a whole-tree walk rather than to a
+wrong frame, and a split one does not have to.
 
 **Step 2's second line is precise, and it is the one that was missing.**
 A hover, a press, a release, or focus becoming visible runs no handler at
@@ -85,10 +93,12 @@ exactly the node the pointer or focus left and the one it reached. Before
 M25/T25.0 nothing marked it, and a host that skips clean subtrees painted
 a hovered button in its resting colour (`docs/plan-appearance.md` T25.0).
 
-There is one piece of precision already: `format_into` compares before it
-writes, so a frame in which no binding changed anything is *known* to be
-still. An idle window, an animation between ticks and a repeat key that
-changed nothing all land there and cost nothing.
+And a frame with nothing to do does nothing: `format_into` compares
+before it writes, so a frame in which no binding changed anything is
+*known* to be still, and a pump with nothing marked, handled, applied or
+owed returns before layout (M53/T53.3,
+`docs/results-damage-precision.md`). An idle window, an animation between
+ticks and a repeat key that changed nothing all land there.
 
 ## Nothing here allocates
 
