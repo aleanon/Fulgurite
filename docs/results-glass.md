@@ -480,7 +480,8 @@ what the material is for. `just glasswall-bench`, re-measured
 |---|---:|
 | software | **153 ms** a frame — seven frames a second |
 | GPU | **2.1 ms** a frame |
-| damage on a frame where nothing changed | `All` |
+| damage on a frame where nothing changed | ~~`All`~~ `None` since M53/T53.3 (see below) |
+| damage on a frame where one icon's press advanced | **`All`**, 100.0% of 1290 × 2796 (2026-10-15) |
 
 The wallpaper is a **picture** and that is load-bearing rather than
 decorative: the first version of the scene laid it out as a grid of flat
@@ -500,12 +501,24 @@ the GPU**. It is the only divergence between the two backends this
 milestone found that neither the headless parity gate nor a software
 test could see, because both halves of each pair agree with themselves.
 
-The damage row is not a defect being demonstrated. `MAX_DEPS` is 4, and
-`retain.rs` states the reasoning: a glass panel serialises the
+The damage rows are not a defect being demonstrated. `MAX_DEPS` is 4,
+and `retain.rs` states the reasoning: a glass panel serialises the
 rasteriser, so "a frame with more than a handful is a design problem
-rather than a case to optimise". Twenty-six is well past it, every frame
-is a full redraw, and **2.2 ms is that worst case** — no incremental
-path is being credited here.
+rather than a case to optimise". Twenty-six is well past it, every
+frame that changes is a full redraw, and **2.2 ms is that worst case** —
+no incremental path is being credited here.
+
+*Corrected 2026-10-15 (M91/T91.57, R-examples-1).* The row said a
+settled frame damages `All`. Since M53/T53.3 a pump with nothing marked
+returns before paint, so a settled frame never reaches the bound and
+`just glasswall-bench` printed `None` for it — true, and no longer the
+quantity the row was there to show. The bench now also measures a frame
+that changes: the first icon pressed and its deformation ticked 30 ms,
+which changes one panel and reports `All` over the whole target. With
+the press removed the same frame reports `None` (0.0%), so the `All` is
+the press's. The software frame read 143–146 ms in passing, against the
+table's 153 ms of 2026-09-13; that row was not re-measured eight runs a
+side, and the GPU was not re-run.
 
 **The dependency cap's escape** (M51/T51.3, 2026-09-25). That full
 redraw is `dilate`'s `Damage::All` escape, and until T51.3 no test

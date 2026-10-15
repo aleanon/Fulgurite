@@ -535,8 +535,9 @@ struct Diffing {
 /// a table missing a panel and its pixels differ
 /// (`docs/results-glass.md` §0h, "The dependency cap's escape"). Growing
 /// the table is not done: `examples/glasswall` has 26 panels, so every
-/// one of its frames takes the escape, and that is a cost bound as well
-/// as a correctness one (`docs/plan-gpu-fidelity.md` §4).
+/// one of its frames that changes anything takes the escape (a settled
+/// frame is skipped before paint, M53/T53.3), and that is a cost bound
+/// as well as a correctness one (`docs/plan-gpu-fidelity.md` §4).
 pub const MAX_DEPS: usize = 4;
 
 impl Diffing {

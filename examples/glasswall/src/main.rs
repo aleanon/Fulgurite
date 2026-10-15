@@ -53,8 +53,11 @@
 //!
 //! # It is past what *damage* is for too, and that is the honest part
 //!
-//! `MAX_DEPS` is 4: a frame with more backdrop filters than that reports
-//! `Damage::All` and redraws everything, every frame. `retain.rs` states
+//! `MAX_DEPS` is 4: a frame that changes anything, with more backdrop
+//! filters than that, reports `Damage::All` and redraws everything. A
+//! frame where nothing changed is skipped before paint (M53/T53.3) and
+//! reports `None`, so the cliff is every frame that moves, not every
+//! frame. `retain.rs` states
 //! the reasoning — a glass panel serialises the rasteriser, so "a frame
 //! with more than a handful is a design problem rather than a case to
 //! optimise". A home screen full of glass icons is exactly that design
@@ -651,22 +654,49 @@ fn shot(path: &str, w: u32, h: u32) {
 /// What this scene costs, and what its damage degrades to.
 fn bench(w: u32, h: u32) {
     use fulgurite::display::Cmd;
+    use fulgurite::event::Event;
     use fulgurite_shell::software::Canvas;
     use fulgurite_shell::text::FontStack;
 
     let mut host = host(w, h);
     let panels = host.list.cmds.iter().filter(|c| matches!(c, Cmd::Glass { .. })).count();
-    // A settled frame: nothing changed since the last pump, so anything
-    // other than `Damage::None` is the dependency bound talking.
+    // A settled frame: nothing changed since the last pump. **It reports
+    // `None`**, because a pump with nothing marked returns before paint
+    // (M53/T53.3) and so never reaches the dependency bound. This used
+    // to read `All` here, which was the bound talking before that skip
+    // existed (M91, R-examples-1).
     let _ = host.take_damage_for_age(1);
     host.pump();
     println!("scene:  {panels} glass commands, {} commands total", host.list.cmds.len());
+    println!("damage: {:?} on a frame where nothing changed", host.damage());
+    // **A frame that changes**, which is the one the bound speaks to: one
+    // icon pressed and its press deformation advanced a step. It changes
+    // one panel; past `MAX_DEPS` the whole frame is redrawn.
+    let want = ICON * k(w, h);
+    let is_icon = |s: &fulgurite::NodeState| (s.size.w - want).abs() < 0.5 && (s.size.h - want).abs() < 0.5;
+    let at = host.states.iter().find(|s| is_icon(s)).map(|s| (s.pos.x + s.size.w / 2.0, s.pos.y + s.size.h / 2.0));
+    let Some((x, y)) = at else {
+        println!("damage: no icon found at {want:.0} px, so no changing frame was measured");
+        return;
+    };
+    host.post(Event::down(x, y));
+    host.pump();
+    let _ = host.take_damage_for_age(1);
+    let animating = host.tick(30.0);
+    host.pump();
+    let changed = host.damage();
+    let area = match changed {
+        fulgurite::Damage::All => (w * h) as f32,
+        fulgurite::Damage::None => 0.0,
+        fulgurite::Damage::Regions(r) => r.as_slice().iter().map(|r| (r[2] - r[0]) * (r[3] - r[1])).sum(),
+    };
     println!(
-        "damage: {:?} on a frame where nothing changed\n        \
-         (MAX_DEPS is {}; past it every frame is a full redraw)",
-        host.damage(),
+        "damage: {changed:?} on a frame where one icon's press advanced (animating {animating}),\n        \
+         {:.1}% of the {w}x{h} target (MAX_DEPS is {}; past it a changing frame is a full redraw)",
+        area * 100.0 / (w * h) as f32,
         fulgurite::retain::MAX_DEPS,
     );
+    host.post(Event::up(x, y));
 
     let mut canvas = match FontStack::system() {
         Some(f) => Canvas::with_font(w, h, f),
