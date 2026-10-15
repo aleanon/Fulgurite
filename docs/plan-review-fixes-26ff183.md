@@ -1714,6 +1714,12 @@ canvas's (renormalise); no golden or parity baseline moved.
 1100×60 image, page on the GPU. Fix: a growing image atlas or a
 dedicated texture for large images; or, if the owner decides the refusal
 stands, the software canvas refuses too and the rustdoc says so.
+**Done 2026-10-15** (`ddf845d`): a growing image atlas, but it grows for
+**one image larger than it, not for a set**, so T91.61's give-up gates
+(two 600² images that cannot fit together) keep their meaning. The first
+image sizes the atlas when it is made; the limit is the device's
+`max_texture_dimension_2d`, past which the GPU still refuses (and the
+canvas, which has no limit, still draws).
 
 **T91.67 — R-wgpu-8: a target past the texture limit.** Show:
 `Gpu::headless(40000, 4)` panics. Fix: `headless` answers `None` and a
@@ -2153,7 +2159,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-wgpu-4 | S2 | T91.63 | fixed | `36f3149`; live on :73, the one-row `RoundedRect` injection: old gate green at 198 / 1,704 / 1,576 px under 1%; `gpu_compare.py` (total, per row, per column, `2b+2` over baselines of 0) red on all three, clean 0 / 0 / 0 green |
 | R-wgpu-5 | S2 | T91.64 | fixed | `fd9d164`; B1 10% (2,400 px) over a measured 0 → `2b+2` = 2 px; specular+Fresnel off 1,016, Fresnel 676, highlight 355, inner shadow 2,201, saturation 180 px: green → red, RTX and llvmpipe |
 | R-wgpu-6 | S2 | T91.65 | fixed | `f6a9da1`; GPU side wrong (canvas edge 33 px vs documented 31.4, GPU 28); FROSTED 1,080 px over 8 and 24 of 56 sigmas (4.5–32) red, worst 25 → 0 px at every case, worst 6, RTX and llvmpipe; `full_res_windows` |
-| R-wgpu-7 | S3 | T91.66 | open | found by T91.34 |
+| R-wgpu-7 | S3 | T91.66 | fixed | `ddf845d`; 1100×60 and 300×2100: GPU the page at 4 of 5 probes → all equal to the canvas, RTX and llvmpipe; atlas 2048² then 4096²; past the device's limit (32,769 / 16,385) still refused, no panic |
 | R-wgpu-8 | S3 | T91.67 | open | found by T91.34 |
 | R-wgpu-9 | S3 | T91.61 | fixed | `9a66098`; the same give-up frame again: resets +1, uploads +1 (1.44 MB; the review's 2 / 2.88 MB) → +0, +0; a changed set still resets once and draws; the line names the image atlas's 1024² |
 | R-wgpu-10 | S3 | T91.68 | open | found by T91.34 |
