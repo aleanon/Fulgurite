@@ -1933,7 +1933,7 @@ A (incl. T91.59) ──▶ B ──▶ C ─┬▶ D
 | 4 | G, H | T91.44, plus T91.85 (R-close-7) and T91.86 (R-close-8) | **`f08a4df` green**: 31 steps, 0 failed, 0 skipped, 2026-10-15. The first run, `1eaf902`, failed only `book`: T91.43 moved the hot-window fixture onto app.lss, and the chapter that includes it named three consts outside its anchor. Phase H is on `main` before M62 starts (§1.5). |
 | 5 | I, J, K | T91.57, plus T91.87 (R-close-9) | **`322245b` green** on its first run: 31 steps, 0 failed, 0 skipped, 2026-10-15. The firmware headline was re-measured before the run (R-core-pass-6 shrank every firmware 204-320 B). |
 | 6 | L | T91.58 and T91.70 onward | — |
-| 7 | M | T91.60–T91.68, plus T91.84 (R-close-6) | — |
+| 7 | M | T91.60–T91.68, plus T91.84 (R-close-6) | **`3bb8bc5` green** on its first run: 31 steps, 0 failed, 0 skipped, 2026-10-15. All sixteen R-wgpu findings and R-close-6 fixed, each red then green on the RTX 4070 and under lavapipe. |
 
 The SHA column is filled when a close is green. Each green close lands
 on `main` (§1.5).

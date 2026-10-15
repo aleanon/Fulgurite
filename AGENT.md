@@ -1010,6 +1010,21 @@ found" section rather than silently replacing itself.
     - **The static selftest tier takes about 63 s**, past
       plan-gate-hygiene §5's 30 s budget. It was already 53 s before
       Phase J.
+  - **Group 7 (Phase M, the GPU review's findings) CLOSED: `just
+    ci-verify 3bb8bc5` green** on its first run, landed on `main`
+    2026-10-15.
+    - All sixteen R-wgpu findings and R-close-6 are fixed, on the RTX
+      4070 and under lavapipe.
+    - `gpu-parity` now holds every window to a per-row and per-column
+      baseline. The one-row injection its old 1% bound passed now fails
+      all three legs.
+    - The GPU's frosted blur was 0.86 of its documented sigma, and now
+      matches the canvas. Glass parity now gates specular, Fresnel,
+      inner shadow and saturation, where its old bound sat over a
+      measured 0.
+  - **Round 2 (T91.58) recorded 53 findings, none refuted** (14 S2, 30
+    S3, 9 S4) as R-l-1..53. The S2s are group 6's T91.70-T91.73. The
+    S3/S4s (T91.74) wait for a later milestone.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
