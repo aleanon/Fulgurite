@@ -743,7 +743,8 @@ pub struct PaneGrid<A: Widget, B: Widget, C: Widget, D: Widget> {
     grabbed: u8,
     /// Which divider the keyboard moves — M57/B48. Tab walks 0 → 1 → 2
     /// and then lets focus go, as `RangeSlider`'s two handles do (B25);
-    /// Left/Right move the vertical one, Up/Down a horizontal one.
+    /// Left/Right move the vertical one, Up/Down a horizontal one. Reset
+    /// when focus arrives: 0 by Tab, 2 by Shift+Tab.
     kbd: u8,
     /// Where on the grabbed divider the press landed, from its centre.
     grab: f32,
@@ -1117,6 +1118,15 @@ where
             Event::PointerMove { .. } => {
                 self.drag(cx);
                 true
+            }
+            // Arriving by Tab starts at the first divider, by Shift+Tab
+            // at the last, so the next Tab has a stop left to take —
+            // `RangeSlider`'s rule (M57/B25). Without it a grid left
+            // forward from its third divider was re-entered there, and one
+            // Tab skipped the other two (M91, R-widgets-other-6).
+            Event::Focus { gained: true } if cx.target == cx.node => {
+                self.kbd = if cx.mods.has(fulgurite::event::Mods::SHIFT) { 2 } else { 0 };
+                false
             }
             // **Each divider along its own axis** — M57/B48: only the
             // vertical one had keys. Tab walks the dividers, then lets

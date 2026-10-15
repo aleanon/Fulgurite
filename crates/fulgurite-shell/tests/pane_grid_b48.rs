@@ -89,3 +89,74 @@ fn a_pane_stops_at_min_px() {
     println!("top-left pane after 40 Lefts: {tl} px (min_px 48)");
     assert!((tl - 48.0).abs() < 0.5, "the pane is not held at min_px");
 }
+
+// ---- M91, R-widgets-other-6: re-entry by Tab --------------------------
+
+#[derive(StaticTree, Default)]
+#[widget(column)]
+struct Around {
+    #[widget_id("before")]
+    before: fulgurite_widgets::Slider,
+    #[widget_id("g")]
+    g: PaneGrid<Spacer, Spacer, Spacer, Spacer>,
+    #[widget_id("after")]
+    after: fulgurite_widgets::Slider,
+}
+
+#[derive(DeriveApp, Default)]
+struct AroundApp {
+    #[tree]
+    ui: Around,
+}
+
+fn around(wid: &str) -> u32 {
+    fulgurite::style::index_of_wid(<Around as Widget>::SUB_TABLE, wid).unwrap() as u32
+}
+
+fn key2(h: &mut Host<AroundApp>, k: Key, mods: Mods) -> bool {
+    h.post(Event::Modifiers(mods));
+    h.post(Event::Key { key: k, down: true });
+    h.post(Event::Key { key: k, down: false });
+    h.post(Event::Modifiers(Mods::NONE));
+    h.pump()
+}
+
+/// **Arriving by Tab starts at the first divider, by Shift+Tab at the
+/// last** — M91, R-widgets-other-6, `RangeSlider`'s rule (M57/B25).
+/// The keyboard's divider was never reset when focus arrived, so a grid
+/// left forward from its third divider and entered forward again started
+/// there: Left and Right did nothing, and one Tab left it, skipping two
+/// dividers. `tab_walks_the_dividers_and_each_moves_on_its_own_axis` set
+/// focus by hand once and never re-entered.
+#[test]
+fn a_grid_entered_by_tab_starts_at_its_first_divider() {
+    let mut h: Host<AroundApp> = Host::new(AroundApp::default(), 1000, 800);
+    h.pump();
+    let (before, g, after) = (around("before"), around("g"), around("after"));
+    h.input.focus = Some(before);
+    key2(&mut h, Key::Tab, Mods::NONE);
+    assert_eq!(h.input.focus, Some(g), "setup: Tab from the slider did not reach the grid");
+    // Walk out forward: two stops inside, then the third Tab leaves.
+    key2(&mut h, Key::Tab, Mods::NONE);
+    key2(&mut h, Key::Tab, Mods::NONE);
+    key2(&mut h, Key::Tab, Mods::NONE);
+    assert_eq!(h.input.focus, Some(after), "setup: the grid did not let focus go after its third divider");
+    // And in again, forward.
+    h.input.focus = Some(before);
+    key2(&mut h, Key::Tab, Mods::NONE);
+    assert_eq!(h.input.focus, Some(g), "setup: Tab did not re-enter the grid");
+    let v0 = h.app.ui.g.vertical();
+    let moved = key2(&mut h, Key::Right, Mods::NONE);
+    let v1 = h.app.ui.g.vertical();
+    println!("re-entered forward: Right handled {moved}, vertical {v0} -> {v1} (want +0.05)");
+    assert!((v1 - v0 - 0.05).abs() < 1e-4, "a forward re-entry did not start at the vertical divider");
+    // Backward entry starts at the last divider: Up moves the right column's.
+    h.input.focus = Some(after);
+    key2(&mut h, Key::Tab, Mods::SHIFT);
+    assert_eq!(h.input.focus, Some(g), "setup: Shift+Tab from the far slider did not reach the grid");
+    let r0 = h.app.ui.g.horizontal(1);
+    key2(&mut h, Key::Up, Mods::NONE);
+    let r1 = h.app.ui.g.horizontal(1);
+    println!("entered backward: right column {r0} -> {r1} (want -0.05)");
+    assert!((r1 - r0 + 0.05).abs() < 1e-4, "a backward entry did not start at the last divider");
+}
