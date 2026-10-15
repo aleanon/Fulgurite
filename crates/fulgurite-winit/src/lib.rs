@@ -293,6 +293,23 @@ pub fn present_needed(own: bool, forced: bool, damage: fulgurite::retain::Damage
     !own || forced || damage != fulgurite::retain::Damage::None
 }
 
+/// **Whose redraw this is** — the slot's two flags, taken at the start of
+/// its frame (M53/T53.4). `own_redraw`: the window asked for it itself.
+/// `must_present`: something forced a present (a resize, a dropped
+/// present's retry). Answers whether the frame is the window's own and
+/// unforced, the `own` [`present_needed`] reads.
+///
+/// **Both are taken on every redraw** (M91/T91.41, R-winit-6). It was
+/// `take(own) && !take(must)`, whose `&&` skipped the second take on a
+/// platform redraw, so the `must_present` a resize set survived the
+/// frame that presented for it and forced one extra present on the
+/// window's next own frame.
+pub fn take_own(own_redraw: &mut bool, must_present: &mut bool) -> bool {
+    let own = core::mem::take(own_redraw);
+    let forced = core::mem::take(must_present);
+    own && !forced
+}
+
 /// **When an animating window draws next** — the M56 merge, and
 /// M91/T91.41 (R-winit-5, D7).
 ///
@@ -920,7 +937,7 @@ impl Win {
         // Whose frame this is, taken now: a request made during the
         // frame is for the next one. **The slot's own flag, cleared on
         // the slot's frame** (M89/T89.1).
-        let own = core::mem::take(&mut slot.own_redraw) && !core::mem::take(&mut slot.must_present);
+        let own = take_own(&mut slot.own_redraw, &mut slot.must_present);
         let size = window.inner_size();
         let (w, h) = (size.width.max(1), size.height.max(1));
         fit_to_surface(&mut **backend, &mut *slot.session, w, h);
@@ -3366,6 +3383,23 @@ mod tests {
         for (own, forced, damage, want) in cases {
             println!("own {own}, forced {forced}, damage {damage:?} -> present {want}");
             assert_eq!(present_needed(own, forced, damage), want, "own {own} forced {forced} {damage:?}");
+        }
+    }
+
+    /// **Every redraw takes both flags** (M91/T91.41, R-winit-6). A
+    /// platform redraw (`own_redraw` false) after a resize (`must_present`
+    /// true) presents, as it must; the flag it presented for must be
+    /// spent with it, or the window's next own frame is forced to present
+    /// too, whatever its damage says.
+    #[test]
+    fn a_redraw_spends_the_forced_present() {
+        for (own0, must0) in [(false, false), (false, true), (true, false), (true, true)] {
+            let (mut own, mut must) = (own0, must0);
+            let got = take_own(&mut own, &mut must);
+            println!("own_redraw {own0}, must_present {must0}: own frame {got}; flags after ({own}, {must}) (want (false, false))");
+            assert_eq!(got, own0 && !must0, "own {own0} must {must0}");
+            assert!(!own, "own_redraw survived its frame");
+            assert!(!must, "must_present survived the frame it forced (own_redraw {own0}): one extra present");
         }
     }
 
