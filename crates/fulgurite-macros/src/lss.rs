@@ -26,7 +26,9 @@
 //! said; the plan's "What building found" records why.
 //!
 //! A mistake in the file is a `compile_error!` carrying
-//! `file:line:col: message`, spanned to the path literal — one per error
+//! `file:line:col: message` -- `file` resolved from the invoking source
+//! and shown relative to where the build runs (M91/T91.44) -- spanned to
+//! the path literal — one per error
 //! the parser and the lowering found, not only the first.
 
 use proc_macro2::{Literal, Span, TokenStream as Ts2};
@@ -90,16 +92,21 @@ pub(crate) fn expand(input: Ts2, invoker: Option<std::path::PathBuf>) -> Ts2 {
             return errors_in_place(vec![(span, msg)]);
         }
     };
+    // **Errors name the file by where it is** (M91/T91.44, R-lss-7): the
+    // path as written is relative to the invoking `.rs`, and
+    // `../app.lss:12:5` resolves nowhere from where the build runs, which
+    // is where an editor and a terminal resolve a `file:line:col` from.
+    let shown = shown_path(&path);
     let sheet = match fulgurite_lss::compile(&src) {
         Ok(s) => s,
-        Err(errors) => return errors_in_place(errors.iter().map(|e| (span, e.at(&written))).collect()),
+        Err(errors) => return errors_in_place(errors.iter().map(|e| (span, e.at(&shown))).collect()),
     };
     let block = args.sheet.as_ref().map(|i| i.to_string());
     let rules = match sheet.select(block.as_deref()) {
         Ok(r) => r,
         Err(msg) => {
             let at = args.sheet.as_ref().map_or(span, |i| i.span());
-            return errors_in_place(vec![(at, format!("include_lss!: {written}: {msg}"))]);
+            return errors_in_place(vec![(at, format!("include_lss!: {shown}: {msg}"))]);
         }
     };
     // The tracking line wants an absolute path: `include_bytes!` resolves
@@ -108,13 +115,33 @@ pub(crate) fn expand(input: Ts2, invoker: Option<std::path::PathBuf>) -> Ts2 {
     let absolute = std::fs::canonicalize(&path).unwrap_or(path);
     let absolute = absolute.to_string_lossy().into_owned();
     let rules: Vec<Ts2> = rules.iter().map(|r| rule(r)).collect();
-    let checks = tree_checks(&args.tree, &sheet, &written, span);
+    let checks = tree_checks(&args.tree, &sheet, &shown, span);
     quote! {{
         const _: &[u8] = ::core::include_bytes!(#absolute);
         #(#checks)*
         const __FULGURITE_LSS: &[::fulgurite::style::Rule] = &[#(#rules),*];
         __FULGURITE_LSS
     }}
+}
+
+/// `path` as an error should print it: `..` and `.` folded away, and
+/// relative to the directory the build runs in when it lies under it — the
+/// convention rustc's own `--> file:line:col` follows. Lexical, not
+/// `canonicalize`: a symlinked checkout keeps the path its user knows.
+fn shown_path(path: &std::path::Path) -> String {
+    use std::path::Component;
+    let mut out = std::path::PathBuf::new();
+    for c in path.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir if out.file_name().is_some() => {
+                out.pop();
+            }
+            other => out.push(other),
+        }
+    }
+    let rel = std::env::current_dir().ok().and_then(|cwd| out.strip_prefix(cwd).ok().map(|p| p.to_path_buf()));
+    rel.unwrap_or(out).display().to_string()
 }
 
 /// **Ids and classes are checked against the tree type** (T61.4,

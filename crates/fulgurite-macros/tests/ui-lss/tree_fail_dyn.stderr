@@ -1,4 +1,4 @@
-error[E0080]: evaluation panicked: tree_fail_dyn.lss:4:1: `#inner` names no node -- there is no `#[widget_id("inner")]` in `Ui` or in a row template it holds; a `Dyn`'s content is not known at build time (docs/plan-lss.md §2.3)
+error[E0080]: evaluation panicked: $DIR/tests/ui-lss/tree_fail_dyn.lss:4:1: `#inner` names no node -- there is no `#[widget_id("inner")]` in `Ui` or in a row template it holds; a `Dyn`'s content is not known at build time (docs/plan-lss.md §2.3)
   --> tests/ui-lss/tree_fail_dyn.rs:24:52
    |
 24 | const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "tree_fail_dyn.lss");

@@ -234,8 +234,11 @@ fn load_refuses_every_sheet_the_macro_refuses_with_the_same_message() {
         }
         let stderr = std::fs::read_to_string(lss_path.with_extension("stderr")).expect("a pinned .stderr");
         // Only the cases whose error is in the file itself: the macro's
-        // own (`no @sheet`) are about the invocation, not the sheet.
-        if !stderr.starts_with(&format!("error: {name}:")) {
+        // own (`no @sheet`) are about the invocation, not the sheet. The
+        // macro names the file by its resolved path (M91/T91.44, R-lss-7),
+        // which trybuild writes as `$DIR/tests/ui-lss/<name>`.
+        let first = stderr.lines().next().unwrap_or("");
+        if !first.starts_with("error: ") || first.contains("include_lss!:") || !first.contains(&format!("/{name}:")) {
             continue;
         }
         checked += 1;
@@ -244,7 +247,7 @@ fn load_refuses_every_sheet_the_macro_refuses_with_the_same_message() {
             Err(e) => {
                 for m in &e.messages {
                     let tail = m.rsplit_once(&format!("{name}:")).map_or(m.as_str(), |(_, t)| t);
-                    let pinned = format!("error: {name}:{tail}");
+                    let pinned = format!("/{name}:{tail}");
                     if !stderr.contains(&pinned) {
                         wrong.push(format!("{name}: load says {m:?}, which the .stderr does not"));
                     }
