@@ -1182,6 +1182,14 @@ R-shell-session-5).
   - An accept leg on the GPU backend, unchanged.
   - CI's live tiers run software under Xephyr, so their drive timings
     change; say so in the commit.
+- **Built 2026-10-15** (`a4ae21d`, `f7d0ec1`). Whether a present waits is
+  `Backend::paced`, a required trait method, since nothing else knew
+  which backend a window has. The gate is a new live script, `just
+  present-rate`, in `scripts/live.sh`'s list. **The GPU accept leg could
+  not be measured here**: on Xephyr the window falls back to software,
+  and the leg says NOT MEASURED. Xephyr reports no refresh rate, so the
+  window paces by 60 Hz. The `&&` fix needed the two flags extracted as
+  `take_own`, a pure function, to be shown at all.
 
 ### Phase H — `.lss`
 
@@ -1825,7 +1833,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-agent-6 | S3 | T91.50 | open |  |
 | R-agent-7 | S3 | T91.3 | decided-against | D12: a documented limit; shown real in `bcc4b03`, stated in `shadow_check`'s and the audit's rustdoc, pinned by `tests/shadow_masking.rs` |
 | R-agent-8 | S3 | T91.54 | open |  |
-| R-winit-5 | S3 | T91.41 | open |  |
+| R-winit-5 | S3 | T91.41 | fixed | `a4ae21d`; Spinner on software, Xephyr :73: 93.9 → 59.5 presents a second (bound 75.0); `just present-rate`; GPU accept leg NOT MEASURED (no adapter on Xephyr) |
 | R-reload-1 | S3 | T91.40 | fixed | `e0391f5`; a swap refused by a second session's boot started the new build's step 0 1 time → 0; `Session::start_carried` (vtable appended; ABI stamp and `miri-reload` pass) |
 | R-reload-2 | S3 | T91.40 | fixed | `8d02d4f`; the seam's types read from `session.rs`: undeclared, `A11yTree`'s accesskit field fails by name; 24 types classified, 1 third-party path declared; the claim corrected in `build.rs` and `docs/step4-hot-reload.md` |
 | R-reload-3 | S3 | T91.57 | open |  |
@@ -1854,7 +1862,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-core-data-9 | S4 | T91.57 | open |  |
 | R-shell-host-5 / R-docs-8 | S4 | T91.57 | open |  |
 | R-shell-session-5 | S4 | T91.37 | fixed | `ae6a602`; documented, as planned; pinned: an answer under the screen is counted 0 (1 when well) and not back after R |
-| R-winit-6 | S4 | T91.41 | open |  |
+| R-winit-6 | S4 | T91.41 | fixed | `f7d0ec1`; `take_own`: a platform redraw after a resize left `must_present` true → spent |
 | R-reload-5 | S4 | T91.40 | fixed | `c56e5ae`; a null tree's save: capacity-overflow panic in the loader → refused by the sentinel |
 | R-examples-8 | S4 | T91.57 | open |  |
 | R-docs-7 | S4 | T91.55 | open |  |
