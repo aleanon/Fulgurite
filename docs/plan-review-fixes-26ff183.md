@@ -1664,6 +1664,13 @@ linear gradient endpoints.
 
 **T91.73 — scripts** (R-l-6, R-l-7). Two static checks that
 match too loosely to fail.
+**Done 2026-10-15**, `8b5e958` and `4596961`, each with a new plant in
+`scripts/selftest/plants/static/` that stayed green before its fix.
+Both checks now read code, not text: lss-coverage resolves both paths
+and needs a code-level `lss::load(` in the file that holds the
+`include_lss!`, which also moved each sheet's credit to the one file
+that really compares it; derive-attrs counts only `#[a]` and
+`cfg_attr(.., a)`, the second needed by two `#[bind]` uses.
 
 **T91.74 — recorded, not fixed** (39 S3/S4 findings). Held open for a
 later milestone, per the stop rule.
@@ -2208,8 +2215,8 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-l-3 | S2 | T91.70 | fixed | `e34a4d2`; kept struct's `BTreeMap` saved {"a": 1}: restored {} with no line → {"a": 1}; a saved key a `deny_unknown_fields` struct refuses is dropped and named |
 | R-l-4 | S2 | T91.70 | fixed | `4f69a6b`; full `TextInput<InlineText<6>>` select-all tint 40 px → 48 (six 8 px advances); `TextInput` takes a missing end edge from the run's width; firmware +12 B |
 | R-l-5 | S2 | T91.70 | fixed | `4db406f`; RTL row's 10 px child y 30 → 0, a column's still mirrors (x 190 of 200); `Seed::align_vertical` from the derive, .rodata +0; row order reversal and a Host re-apply hook not built |
-| R-l-6 | S2 | T91.73 | open | round 2 (scripts) |
-| R-l-7 | S2 | T91.73 | open | round 2 (scripts) |
+| R-l-6 | S2 | T91.73 | fixed | `8b5e958`; plant `lss-load-dropped-beside-reload` (hot-window's two `lss::load(` lines dropped): stayed green, credited to program.rs's prose and counter-window → red by name, 7 of 8 compared; coverage keyed on resolved paths and a code-level call |
+| R-l-7 | S2 | T91.73 | fixed | `4596961`; plant `derive-attr-bare-ident` (`attributes(reload, value)`): `value 27 uses`, green → red by name; attribute syntax and `cfg_attr` only (app 289 → 29, tree 421 → 256 real uses) |
 | R-l-8 | S2 | T91.72 | open | round 2 (shell) |
 | R-l-9 | S2 | T91.72 | open | round 2 (shell) |
 | R-l-10 | S2 | T91.71 | open | round 2 (widgets) |
