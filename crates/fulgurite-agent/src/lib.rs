@@ -1122,8 +1122,8 @@ impl Agent {
             // queue's back, so a session using it would not replay,
             // which is the property the whole input surface exists for
             // (`docs/plan-agent-parity.md`). This does the same job with
-            // real events — focus, End, one Backspace per existing
-            // character, then the text — so the recording is still a
+            // real events — focus, Ctrl+A, one Backspace, then the text
+            // — so the recording is still a
             // test. Measured before it existed: 23 RPCs to replace a
             // 20-character value, and the agent had to read the old
             // value first to know how many backspaces to send.
@@ -1176,12 +1176,28 @@ impl Agent {
                 // together can exceed the host's queue, and a fill that
                 // lost its tail used to blame the control for it.
                 let before = host.dropped_inputs();
+                // **Select everything, then one Backspace** (M91,
+                // R-agent-3). It pressed End and one Backspace per
+                // character, and End is the end of the *line*: over a
+                // multi-line value the click's line lost its head and the
+                // lines above it, the tail survived, and the read-back
+                // then blamed the control. Ctrl+A is what both text
+                // widgets take as select-all, whatever line the click
+                // landed on.
+                use fulgurite::event::Mods;
                 let frame = feed(
                     host,
-                    [Event::down(x, y), Event::up(x, y), Event::Key { key: Key::End, down: true }]
-                        .into_iter()
-                        .chain((0..existing).map(|_| Event::Key { key: Key::Backspace, down: true }))
-                        .chain(text.chars().map(|ch| Event::Text { ch })),
+                    [
+                        Event::down(x, y),
+                        Event::up(x, y),
+                        Event::Modifiers(Mods::CTRL),
+                        Event::Key { key: Key::Char('a'), down: true },
+                        Event::Key { key: Key::Char('a'), down: false },
+                        Event::Modifiers(Mods::NONE),
+                    ]
+                    .into_iter()
+                    .chain((existing > 0).then_some(Event::Key { key: Key::Backspace, down: true }))
+                    .chain(text.chars().map(|ch| Event::Text { ch })),
                 )
                 .0;
                 let dropped = lost(before, host.dropped_inputs());

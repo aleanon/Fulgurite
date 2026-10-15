@@ -326,9 +326,12 @@ is a point the hit test correctly rejects.
 Both are closed by verbs that go **through the queue**, so a session
 still replays:
 
-- **`input.fill { selector, text }`** — focus, `End`, clear, type. It
+- **`input.fill { selector, text }`** — focus, select all (Ctrl+A),
+  clear, type. It pressed `End` and one Backspace per character until
+  M91 (R-agent-3), and `End` is the end of the line: a multi-line value
+  kept its tail. It
   refuses rather than typing when the target is not where a click would
-  land, because a fill that misses sends a run of backspaces to whatever
+  land, because a fill that misses sends its clearing keys to whatever
   *does* hold focus: destructive and silent. It then verifies by
   **reading the value back**, not by asking whether the node looks
   editable — a `Label` is not, a `Button` is focusable and is not

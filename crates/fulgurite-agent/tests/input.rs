@@ -226,6 +226,10 @@ struct Form {
     name: fulgurite_widgets::input::TextInput,
     #[widget_id("submit")]
     submit: Button<FormApp>,
+    /// M91 (R-agent-3): a multi-line field, last so the indices above
+    /// stay where the tests that name them expect.
+    #[widget_id("area")]
+    area: fulgurite_widgets::TextArea,
 }
 
 #[derive(Default)]
@@ -281,8 +285,52 @@ impl FormHost {
         h.layout();
         h
     }
+    /// With clusters (M91, R-agent-3): a text area places a click's
+    /// caret from them, and the block stand-in reports none, so under it
+    /// every click in an area put the caret at the end and a fill that
+    /// pressed End from a middle line could not be seen to go wrong.
     fn layout(&mut self) {
-        pass::layout(&mut self.app.ui, &self.styles, &mut self.states, VIEW);
+        let mut m = Clustered;
+        let mut cx = fulgurite::LayoutCx::new(&mut m);
+        pass::layout_with(&mut self.app.ui, &mut cx, &self.styles, &mut self.states, VIEW);
+    }
+}
+
+/// `BlockMetrics`' advance and wrap, with a cluster per byte, as
+/// `audit_is_inert.rs`'s `Blocks` is.
+struct Clustered;
+
+impl fulgurite::TextMeasure for Clustered {
+    fn measure(&mut self, text: &str, size: f32, max_w: f32) -> fulgurite::Size {
+        fulgurite::BlockMetrics.measure(text, size, max_w)
+    }
+
+    fn shape(
+        &mut self,
+        text: &str,
+        size: f32,
+        weight: f32,
+        max_w: f32,
+        sink: &mut dyn fulgurite::cx::GlyphSink,
+    ) -> fulgurite::Size {
+        let adv = size * 0.5;
+        let per_line = if max_w.is_finite() && max_w > 0.0 { (max_w / adv).floor().max(1.0) as usize } else { usize::MAX };
+        // Lines break at `\n` and wrap at `per_line` columns.
+        let (mut line, mut col) = (0u16, 0usize);
+        for (b, ch) in text.char_indices().chain(core::iter::once((text.len(), ' '))) {
+            if col >= per_line {
+                line += 1;
+                col = 0;
+            }
+            sink.cluster(fulgurite::cx::Cluster { byte: b as u32, x: col as f32 * adv, line, rtl: false });
+            if ch == '\n' && b < text.len() {
+                line += 1;
+                col = 0;
+            } else {
+                col += 1;
+            }
+        }
+        self.measure_weighted(text, size, weight, max_w)
     }
 }
 
@@ -375,6 +423,10 @@ fn tab_moves_focus_between_the_field_and_the_button() {
     fcall(&mut h, &agent, "input.key", json!({ "key": "Tab" }));
     let second = h.input.focus.expect("and moved on");
     assert_ne!(first, second, "Tab visits both focusables");
+    // The form's third focusable, the text area (M91, R-agent-3).
+    fcall(&mut h, &agent, "input.key", json!({ "key": "Tab" }));
+    let third = h.input.focus.expect("and on again");
+    assert!(third != first && third != second, "Tab visits all three focusables");
     fcall(&mut h, &agent, "input.key", json!({ "key": "Tab" }));
     assert_eq!(h.input.focus, Some(first), "and wraps");
 }
@@ -654,6 +706,32 @@ fn the_harness_fill_fills_the_field_its_selector_names() {
     }
     println!("fill #name \"hello\" into an unfocused field -> {:?}", h.app.ui.name.as_str());
     assert_eq!(h.app.ui.name.as_str(), "hello", "the harness's fill did not reach the field its selector names");
+}
+
+/// **A fill replaces a multi-line value** — M91, R-agent-3. It clicked
+/// the centre, pressed End — the end of the *line*, not the document —
+/// and sent one Backspace per character, so over "one\ntwo\nthree" it
+/// deleted the wrong text and then blamed the control. Every fill test
+/// above used a single-line `TextInput`, where End is the document's end.
+#[test]
+fn fill_replaces_a_multi_line_value() {
+    let mut h = FormHost::new();
+    let agent = Agent::new();
+    // Seven lines, so the area is as tall as its text and the click at
+    // its centre lands on a middle line, not past the last one.
+    let old = "one\ntwo\nthree\nfour\nfive\nsix\nseven";
+    // Set through the model: `input.fill` types a newline as a `Text`
+    // event, which a text area does not take (a window sends Enter), so a
+    // fill cannot write this value in the first place.
+    h.app.ui.area.set_str(old);
+    h.layout();
+    assert_eq!(h.app.ui.area.as_str(), old, "setup: the area does not hold seven lines");
+    let a = h.states[3];
+    println!("area box y {}..{} for seven lines", a.pos.y, a.pos.y + a.size.h);
+    let r = fcall(&mut h, &agent, "input.fill", json!({ "selector": "#area", "text": "new" }));
+    println!("fill {old:?} with \"new\": area {:?}, reply {r}", h.app.ui.area.as_str());
+    assert!(r.get("error").is_none(), "the fill reported an error: {r}");
+    assert_eq!(h.app.ui.area.as_str(), "new", "the fill did not replace the whole multi-line value");
 }
 
 // ---- R3-F2: typing more than the queue holds (M44/T44.5) ------------
