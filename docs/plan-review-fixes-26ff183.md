@@ -1659,7 +1659,11 @@ frame's line region's 4 px RTX baseline was this defect (now 0).
 rect stays stale. Fix: a give-up keeps collecting the remaining regions;
 an image set that cannot fit stops resetting every frame, and the
 message names the image atlas's size. Gate: the frame pair, and
-`atlas_stats` steady over a second frame.
+`atlas_stats` steady over a second frame. **Done 2026-10-15**
+(`30ca9b0`, `9a66098`, `tests/image_frames.rs`): a give-up is skipped
+straight to only when the last frame gave up on images and this build
+sampled every resident slot, so a changed set still gets its reset (the
+test checks both directions).
 
 **T91.62 — R-wgpu-3: overlapping damage regions and glass.** Show: the
 results doc's damage (`[[20,0,180,160], [0,100,200,320]]`) and frosted
@@ -2124,14 +2128,14 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-close-8 | S3 | T91.86 | fixed | `b4be3af`; under the panic screen the tree published [boom, count] → the screen's four lines, none of the application's; after R the application's is back. The window's adapter update on the failed frame is not shown (needs a live assistive technology) |
 | R-close-9 | S3 | T91.87 | fixed | `42e2899`; found by Phase I (T91.49). `TestApp::fill` of seven lines (all three endings) into a `TextArea`: refused, got "onetwothree…" → the seven lines; a single-line fill unchanged |
 | R-wgpu-1 | S2 | T91.60 | fixed | `76f03a6`; the GPU side was wrong (floor..ceil is the canvas's module rule): the shader rounds the clip outward; clip rows 10/20, line column 79, text row 109: 64/64/46/90 px over 8 → 0 on RTX and llvmpipe; the line region's RTX baseline 4 → 0, bound 10 → 2 |
-| R-wgpu-2 | S2 | T91.61 | open | found by T91.34 |
+| R-wgpu-2 | S2 | T91.61 | fixed | `30ca9b0`; every region is built on a give-up; the later region's rect [30,60,220] → [220,30,30] |
 | R-wgpu-3 | S2 | T91.62 | open | found by T91.34 |
 | R-wgpu-4 | S2 | T91.63 | open | found by T91.34 |
 | R-wgpu-5 | S2 | T91.64 | open | found by T91.34 |
 | R-wgpu-6 | S2 | T91.65 | open | found by T91.34 |
 | R-wgpu-7 | S3 | T91.66 | open | found by T91.34 |
 | R-wgpu-8 | S3 | T91.67 | open | found by T91.34 |
-| R-wgpu-9 | S3 | T91.61 | open | found by T91.34 |
+| R-wgpu-9 | S3 | T91.61 | fixed | `9a66098`; the same give-up frame again: resets +1, uploads +1 (1.44 MB; the review's 2 / 2.88 MB) → +0, +0; a changed set still resets once and draws; the line names the image atlas's 1024² |
 | R-wgpu-10 | S3 | T91.68 | open | found by T91.34 |
 | R-wgpu-11 | S3 | T91.65 | open | found by T91.34 |
 | R-wgpu-12 | S3 | T91.64 | open | found by T91.34 |
