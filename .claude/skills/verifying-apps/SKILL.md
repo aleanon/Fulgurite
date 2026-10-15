@@ -181,11 +181,13 @@ ambiguity carries the candidates — read the error before retrying.
 Repeater instances are not selectable; reach them via `ui.probe`.
 
 **`input.type` inserts at the caret; `input.fill` replaces a value.**
-There is no selection and no select-all (a routing fact — see
-`docs/text-and-scrolling-decisions.md` B-cluster), so clearing a field by
-hand is one `Backspace` per character: 23 RPCs for a 20-character value.
-`input.fill` is one, and a line ending in its `text` is typed as Enter,
-so it writes a multi-line value into a text area (M91/T91.87). It
+Text fields have a selection and take Ctrl+A as select-all, and
+`input.fill` uses exactly that: it clicks the field, sends Ctrl+A, one
+`Backspace`, then the text, all as real events, so the session still
+replays (M91, R-agent-3). Clearing by hand with `input.key` is the same
+three steps (`input.key` takes `mods: ["ctrl"]`); without them it is one `Backspace` per character. A line
+ending in `input.fill`'s `text` is typed as Enter, so it writes a
+multi-line value into a text area (M91/T91.87). It
 refuses rather than typing when the target is not
 where a click would land, because a fill that misses sends a run of
 backspaces to whatever *does* hold focus — destructive and silent. When
