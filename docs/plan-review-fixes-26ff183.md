@@ -1041,6 +1041,14 @@ review document. T91.34's findings are fixed in group 7.
   - `--bin spawn`, 8 runs a side, so the task path is shown not to
     regress.
 - `spawn` is `cfg(feature = "std")`, so there is no firmware cost.
+- **Built 2026-10-15** (`cc72adf`). The bound is
+  `Threads::MAX_LONG` = 2 × `Subs::CAPACITY` (32): every declarable
+  subscription runs, with room for as many stopped bodies finishing their
+  last iteration. Past it a subscription is refused as
+  `Failure::NotStarted`. No `docs/results-tasks.md` row credited a
+  subscription with starting a worker; the one that did is in
+  `docs/results-frame-cost.md`'s Idle section, corrected in place but
+  not re-measured.
 
 **T91.36 — inbox and timers** (R-core-data-5, R-core-data-6,
 R-core-data-7).
@@ -1703,7 +1711,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-core-event-6 | S2 | T91.14 | fixed | `31919c7` |
 | R-core-event-7 | S2 | T91.12 | fixed | `a1d342d`; the "later dividers" are PaneGrid's |
 | R-core-data-1 | S1 (raised, §6) | — | fixed | `33b8051` |
-| R-core-data-3 | S2 | T91.35 | open | D3 decided |
+| R-core-data-3 | S2 | T91.35 | fixed | `cc72adf`; a 20 ms timer beside two endless subscriptions on a 2-worker pool landed 0 times in 400 ms, 20 in flight → 19, 0; live long threads 32 of 32 over 40 stop-ignoring cycles, 8 refused; `--bin spawn` inside the parent's spread |
 | R-core-data-4 | S2 | T91.23 | fixed | `eef44c2`; grown grid selected 998 under drawn 988 → 988; DataGrid's own half (999,0) → (999,1); scroll_offset clamped; both strategies |
 | R-core-data-5 | S2 | T91.36 | open |  |
 | R-macros-1 | S2 | T91.17 | fixed | `ff36368`; hidden enum drew ["WORDS","GO"], button 44x34 and a Tab stop → none, 0x0; hide-then-show equal under Boundaries and Everything |
