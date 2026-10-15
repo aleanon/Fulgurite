@@ -1644,3 +1644,51 @@ fn every_snapped_path_agrees_across_backends_at_fractional_scales() {
     }
     assert!(worst_over <= HAIRLINE_BOUND, "snapped paths differ on {worst_over} px between the backends (bound {HAIRLINE_BOUND})");
 }
+
+/// **Overlapping damage regions over a glass panel, on the GPU**
+/// (M91/T91.62, R-wgpu-3) — `fulgurite-shell/tests/damage_oracle.rs`'s
+/// `overlapping_damage_over_a_glass_panel_redraws_like_a_full_frame`,
+/// on this backend. The regions come from `Damage::union`, the mechanism
+/// at fault: `Regions::push` grew a region over one it had already
+/// passed, so the region path's "disjoint by construction" was false, and
+/// the later region re-blurred the panel from the earlier region's
+/// finished pixels. `a_partial_redraw_is_bit_identical_to_a_full_one`
+/// draws one region, which cannot overlap anything.
+#[test]
+fn overlapping_damage_over_a_glass_panel_redraws_like_a_full_frame() {
+    use fulgurite::display::{Material, Painter};
+    use fulgurite::retain::Damage;
+    const OW: u32 = 200;
+    const OH: u32 = 400;
+    let panel = [60.0, 40.0, 140.0, 120.0];
+    let Some(mut g) = gpu_sized(OW, OH) else { return };
+    let mut l = DisplayList::new();
+    {
+        let p: &mut dyn Painter = &mut l;
+        for k in 0..10 {
+            let x = k as f32 * 20.0;
+            p.rect([x, 0.0, x + 10.0, OH as f32], Color(40 + 20 * k as u8, 60, 120, 255));
+        }
+        p.glass(panel, 12.0, Material::FROSTED);
+    }
+    let d = Damage::rect([20.0, 0.0, 180.0, 160.0])
+        .union(Damage::rect([0.0, 100.0, 15.0, 320.0]))
+        .union(Damage::rect([10.0, 170.0, 200.0, 200.0]));
+    let regions: Vec<[f32; 4]> = d.regions([0.0, 0.0, OW as f32, OH as f32]).collect();
+    let src = fulgurite::display::glass_source(panel, &Material::FROSTED);
+    println!("regions {regions:?}; the panel {panel:?} reads {src:?}");
+    // Setup: the damage holds the panel's whole source.
+    let inside = |x: f32, y: f32| regions.iter().any(|r| x >= r[0] && x < r[2] && y >= r[1] && y < r[3]);
+    let held = (src[1].max(0.0) as u32..src[3].min(OH as f32) as u32)
+        .all(|y| (src[0].max(0.0) as u32..src[2].min(OW as f32) as u32).all(|x| inside(x as f32 + 0.5, y as f32 + 0.5)));
+    assert!(held, "setup: the damage {regions:?} does not hold the panel's source {src:?}");
+    g.clear(PAGE);
+    g.render(&l, OW, OH);
+    let full = g.read_rgba();
+    assert!(full.len() == (OW * OH * 4) as usize, "setup: the readback is {} bytes", full.len());
+    g.draw_regions(&l, &regions, Some(PAGE));
+    let partial = g.read_rgba();
+    let (worst, over) = compare(&full, &partial, 0);
+    println!("gpu partial vs full over {} region(s): {over} px differ (bound 0), worst {worst}", regions.len());
+    assert_eq!(over, 0, "a partial redraw over these regions differs from a full one by {over} px, worst {worst}");
+}

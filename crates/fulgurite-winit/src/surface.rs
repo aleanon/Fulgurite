@@ -145,9 +145,10 @@ impl Surface {
         // **Every region, not their bounding box** — M18. A box union of
         // two changes in opposite corners is the whole window, which is
         // how a scrollbar plus a toolbar used to cost a full repaint.
-        // Regions may overlap; clearing and replaying each independently
-        // writes an overlapped pixel twice with the same value, so the
-        // only cost of an overlap is the second write.
+        // Regions are disjoint (`Regions::push`, M91/T91.62): an
+        // overlapped pixel is *not* written the same value twice when a
+        // glass panel's blur in the later region reads the earlier one's
+        // finished pixels, which is why this said so wrongly (R-wgpu-3).
         let t = Instant::now();
         let mut damaged_px = 0u64;
         let mut rendered = false;

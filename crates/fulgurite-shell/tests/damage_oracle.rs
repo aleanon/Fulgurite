@@ -526,3 +526,67 @@ fn an_aged_union_that_newly_crosses_a_glass_source_is_dilated() {
     assert!(a[3] >= glass[3].min(AH as f32), "the age-3 damage {a:?} cuts through the panel {glass:?}: the union was not dilated");
     assert_eq!(diff, 0, "an age-3 buffer over a glass panel differs from a full render by {diff} px");
 }
+
+/// R-wgpu-3's damage and panel, shared with `fulgurite-wgpu`'s
+/// `parity.rs`: a 200 × 400 viewport, vertical stripes, and a
+/// `FROSTED` panel the stripes are blurred under.
+const OVER_W: u32 = 200;
+const OVER_H: u32 = 400;
+const OVER_PANEL: Rect = [60.0, 40.0, 140.0, 120.0];
+
+fn over_scene() -> DisplayList {
+    let mut l = DisplayList::new();
+    {
+        let p: &mut dyn Painter = &mut l;
+        for k in 0..10 {
+            let x = k as f32 * 20.0;
+            p.rect([x, 0.0, x + 10.0, OVER_H as f32], Color(40 + 20 * k as u8, 60, 120, 255));
+        }
+        p.glass(OVER_PANEL, 12.0, Material::FROSTED);
+    }
+    l
+}
+
+/// **Overlapping damage regions over a glass panel** (M91/T91.62,
+/// R-wgpu-3). `Damage::union` of `[20,0,180,160]`, `[0,100,15,320]` and
+/// `[10,170,200,200]`: the third push grew the second region until it
+/// overlapped the first, which the push had already passed, so the set
+/// read `[[20,0,180,160], [0,100,200,320]]`. The first holds the panel's
+/// source; the second, drawn after it, cuts through the panel and
+/// re-blurs it from pixels outside itself that already hold the first
+/// region's finished panel. Nothing had drawn a partial frame over
+/// overlapping regions and a backdrop reader: the oracle's own regions
+/// come from retention, which had never produced an overlapping pair
+/// over a panel.
+#[test]
+fn overlapping_damage_over_a_glass_panel_redraws_like_a_full_frame() {
+    let view = [0.0, 0.0, OVER_W as f32, OVER_H as f32];
+    let d = Damage::rect([20.0, 0.0, 180.0, 160.0])
+        .union(Damage::rect([0.0, 100.0, 15.0, 320.0]))
+        .union(Damage::rect([10.0, 170.0, 200.0, 200.0]));
+    let regions: Vec<Rect> = d.regions(view).collect();
+    let src = fulgurite::display::glass_source(OVER_PANEL, &Material::FROSTED);
+    println!("regions {regions:?}; the panel {OVER_PANEL:?} reads {src:?}");
+    // Setup: the damage holds the panel's whole source, so a partial
+    // redraw over it owes a full one exactly.
+    let inside = |x: f32, y: f32| regions.iter().any(|r| x >= r[0] && x < r[2] && y >= r[1] && y < r[3]);
+    let held = (src[1].max(0.0) as u32..src[3].min(OVER_H as f32) as u32)
+        .all(|y| (src[0].max(0.0) as u32..src[2].min(OVER_W as f32) as u32).all(|x| inside(x as f32 + 0.5, y as f32 + 0.5)));
+    assert!(held, "setup: the damage {regions:?} does not hold the panel's source {src:?}");
+    let l = over_scene();
+    let mut full = Canvas::new(OVER_W, OVER_H);
+    full.clear(BG);
+    full.render(&l, OVER_W, OVER_H);
+    // The buffer holds the same frame already; redrawing its damage must
+    // change nothing.
+    let mut back = Canvas::new(OVER_W, OVER_H);
+    back.clear(BG);
+    back.render(&l, OVER_W, OVER_H);
+    for r in &regions {
+        back.clear_within(*r, BG);
+        back.render_within(&l, *r);
+    }
+    let diff = differing(&full, &back);
+    println!("software partial vs full over {} region(s): {diff} px differ (bound 0)", regions.len());
+    assert_eq!(diff, 0, "a partial redraw over these regions differs from a full render by {diff} px");
+}

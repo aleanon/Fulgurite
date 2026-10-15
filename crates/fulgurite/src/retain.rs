@@ -95,11 +95,16 @@ use crate::display::{fold, hash_bytes, Color, Painter, Rect};
 /// How many regions damage keeps apart before it starts merging them.
 ///
 /// **Four, and the number is a cost ceiling rather than a correctness
-/// one.** Overlapping regions are *correct* — each is cleared and
-/// replayed independently, so a pixel in two of them is drawn twice and
-/// lands on the same value — so merging can never make a frame wrong,
-/// only slower. What it protects is the other direction: a frame with a
-/// hundred separate changes should not become a hundred render calls.
+/// one.** Merging can never make a frame wrong, only slower. What it
+/// protects is the other direction: a frame with a hundred separate
+/// changes should not become a hundred render calls.
+///
+/// **The set is kept disjoint** ([`Regions::push`], M91/T91.62). This
+/// said overlapping regions were correct, each cleared and replayed
+/// independently so a pixel in two lands on the same value. That holds
+/// for every command but a backdrop reader: a later region that cuts a
+/// glass panel re-blurs it from pixels outside itself, which an earlier
+/// region already left holding the finished panel (R-wgpu-3).
 ///
 /// A frame's damage is normally one region, or two once something reads
 /// the backdrop beneath it (`docs/plan-glass.md` §5). Four leaves room
@@ -187,12 +192,15 @@ impl Regions {
         Some(it.fold(first, merge))
     }
 
-    /// Add a region, keeping the set within [`MAX_REGIONS`].
+    /// Add a region, keeping the set within [`MAX_REGIONS`] and
+    /// **pairwise disjoint** (M91/T91.62, R-wgpu-3).
     ///
     /// Absorbed if an existing region already contains it; absorbing in
-    /// turn if it contains one. Overlapping regions are merged, because
-    /// keeping them apart would render their intersection twice for no
-    /// benefit. When the set is full, `r` is first merged into the
+    /// turn if it contains one. Overlapping regions are merged, and a
+    /// merged box is checked against every region again, so no two
+    /// regions share a pixel. That is what a backdrop reader relies on:
+    /// its source, pushed by the dilation, lies inside one region and no
+    /// other region cuts the panel. When the set is full, `r` is first merged into the
     /// **last** slot, and then the two regions whose merge adds the least
     /// area are merged — so a full set loses precision twice per push
     /// (five disjoint squares end as three regions, not four), and never
@@ -207,8 +215,15 @@ impl Regions {
             return;
         }
         let mut r = r;
-        // Absorb everything this rect already covers or touches, so the
-        // set stays roughly disjoint without a separate pass.
+        // Absorb everything this rect overlaps or covers. **After a merge
+        // the scan starts again** (M91/T91.62, R-wgpu-3): the grown rect
+        // can overlap a region the scan had already passed, and it went on
+        // from where it was, so the set could hold an overlapping pair. A
+        // backdrop reader's source is then inside one region and cut by a
+        // later one, which re-blurs the panel from the earlier region's
+        // finished pixels (1,544 px on the software canvas, 1,395 on the
+        // GPU, against a full redraw). Each restart removes a region, so
+        // the scan runs at most `MAX_REGIONS` times.
         let mut k = 0;
         while k < self.len as usize {
             let e = self.rects[k];
@@ -218,6 +233,7 @@ impl Regions {
             if contains(r, e) || overlaps(e, r) {
                 r = merge(e, r);
                 self.remove(k);
+                k = 0;
                 continue;
             }
             k += 1;
@@ -243,6 +259,14 @@ impl Regions {
         }
         self.rects[best.0] = merge(self.rects[best.0], self.rects[best.1]);
         self.remove(best.1);
+        // Both merges grew a box without looking at its neighbours, so
+        // settle the set again: pushed into fewer than `MAX_REGIONS`, each
+        // rect takes the absorbing path above and never this one.
+        let (rects, len) = (self.rects, self.len as usize);
+        self.len = 0;
+        for r in &rects[..len] {
+            self.push(*r);
+        }
     }
 
     fn remove(&mut self, k: usize) {
@@ -309,10 +333,13 @@ impl Damage {
     /// Each region to redraw, clipped to the viewport, in no particular
     /// order.
     ///
-    /// Regions may overlap. That is deliberate and it is safe: a caller
-    /// clears and replays each one independently, so a pixel covered
-    /// twice is written the same value twice. Merging exists to bound
-    /// the *work*, never to make the output correct.
+    /// **Regions are pairwise disjoint** ([`Regions::push`], M91/T91.62).
+    /// This said they may overlap, safely, because a pixel covered twice
+    /// is written the same value twice; a glass panel cut by a later
+    /// region is not, since its blur reads the earlier region's finished
+    /// pixels (R-wgpu-3). Two regions may still share a fractional
+    /// *edge*: a renderer rounding each outward covers that pixel twice,
+    /// clearing it first each time. Merging exists to bound the *work*.
     pub fn regions(self, viewport: Rect) -> RegionIter {
         let g = match self {
             Damage::None => Regions::default(),

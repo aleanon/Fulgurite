@@ -1205,8 +1205,11 @@ impl Gpu {
     /// alone** (M83/T83.5, `custom.rs`): rect ∩ open clips ∩ this region,
     /// in whole pixels, one pass per bracket per region. Regions are **disjoint by
     /// construction** — `retain::Regions` merges overlapping ones as
-    /// they are added — so nothing is drawn twice and a translucent
-    /// command cannot be blended into the same pixel from two regions.
+    /// they are added, and checks a merged one against every region again
+    /// (M91/T91.62; until then a merge could grow over a region already
+    /// passed, R-wgpu-3) — so nothing is drawn twice, a translucent
+    /// command cannot be blended into the same pixel from two regions,
+    /// and a glass panel's source lies in one region only.
     ///
     /// The page clear follows the same rule: one opaque quad per
     /// region, at the head of that region's instances, exactly as the

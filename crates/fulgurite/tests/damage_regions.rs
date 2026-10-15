@@ -163,9 +163,14 @@ fn covered(set: &[[f32; 4]], r: [f32; 4]) -> bool {
 /// rect pushed so far that the set no longer covers. After every push and
 /// not only at the end, because later merges grow boxes that can cover a
 /// dropped rect again by accident — 64 random rects end as one box.
-fn uncovered(rects: &[[f32; 4]]) -> (usize, Vec<[f32; 4]>) {
+///
+/// And the most pairs of regions that overlapped after any push
+/// (M91/T91.62, R-wgpu-3): the set is disjoint, which is what lets a
+/// backdrop reader's dilated source sit inside one region and no other.
+fn uncovered(rects: &[[f32; 4]]) -> (usize, Vec<[f32; 4]>, usize) {
     let mut g = Regions::default();
     let mut lost = Vec::new();
+    let mut overlapping = 0;
     for (k, r) in rects.iter().enumerate() {
         g.push(*r);
         for p in &rects[..=k] {
@@ -173,8 +178,17 @@ fn uncovered(rects: &[[f32; 4]]) -> (usize, Vec<[f32; 4]>) {
                 lost.push(*p);
             }
         }
+        let set = g.as_slice();
+        let pairs = (0..set.len())
+            .flat_map(|i| (i + 1..set.len()).map(move |j| (i, j)))
+            .filter(|&(i, j)| {
+                let (a, b) = (set[i], set[j]);
+                a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
+            })
+            .count();
+        overlapping = overlapping.max(pairs);
     }
-    (g.len(), lost)
+    (g.len(), lost, overlapping)
 }
 
 /// M40/T40.0, R18-F5: **a pushed rect is never dropped.** Merging may
@@ -196,9 +210,19 @@ fn every_pushed_rect_stays_covered() {
         [600.0, 400.0, 610.0, 410.0],
         [800.0, 400.0, 810.0, 410.0],
     ];
-    let (n, lost) = uncovered(&five);
-    println!("five squares: pushed {}, regions {n}, uncovered {} (must be 0): {lost:?}", five.len(), lost.len());
+    let (n, lost, five_over) = uncovered(&five);
+    println!(
+        "five squares: pushed {}, regions {n}, uncovered {} (must be 0): {lost:?}; overlapping pairs {five_over} (must be 0)",
+        five.len(),
+        lost.len()
+    );
     let five_lost = lost;
+
+    // R-wgpu-3's three: the third grows the second until it overlaps the
+    // first, which the push had already passed.
+    let three = [[20.0, 0.0, 180.0, 160.0], [0.0, 100.0, 15.0, 320.0], [10.0, 170.0, 200.0, 200.0]];
+    let (n, three_lost, three_over) = uncovered(&three);
+    println!("R-wgpu-3's three: regions {n}, uncovered {}, overlapping pairs {three_over} (must be 0)", three_lost.len());
 
     // A fixed LCG, so the sequence is the same on every run.
     let mut s: u64 = 0x2545_f491_4f6c_dd1d;
@@ -213,8 +237,19 @@ fn every_pushed_rect_stays_covered() {
             [x, y, x + w, y + h]
         })
         .collect();
-    let (n, lost) = uncovered(&rects);
-    println!("LCG: pushed {}, regions {n}, uncovered {} (must be 0)", rects.len(), lost.len());
+    let (n, lost, lcg_over) = uncovered(&rects);
+    println!(
+        "LCG: pushed {}, regions {n}, uncovered {} (must be 0), overlapping pairs {lcg_over} (must be 0)",
+        rects.len(),
+        lost.len()
+    );
     assert!(five_lost.is_empty(), "five squares: a pushed rect was dropped: {five_lost:?}");
     assert!(lost.is_empty(), "LCG: a pushed rect was dropped: {lost:?}");
+    assert!(three_lost.is_empty(), "R-wgpu-3's three: a pushed rect was dropped: {three_lost:?}");
+    assert_eq!(
+        (five_over, three_over, lcg_over),
+        (0, 0, 0),
+        "regions overlapped after a push (five squares, R-wgpu-3's three, LCG): a merge grew a region \
+         over one the push had already passed"
+    );
 }
