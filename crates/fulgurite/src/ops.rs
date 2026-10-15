@@ -19,8 +19,6 @@
 use crate::desc::{Constraints, NodeState, Size};
 use crate::style::{Align, Length, Style};
 
-/// A node's absolute box, for emitting commands.
-#[inline]
 /// Zero a whole subtree's geometry and return the zero size.
 ///
 /// What `Style::visible = false` means, for every widget that honours
@@ -135,6 +133,8 @@ pub fn fill(st: &[NodeState], i: usize, out: &mut dyn crate::Painter) {
     out.gradient(rect_of(s), stops, f.shape, s.radius);
 }
 
+/// A node's absolute box, for emitting commands.
+#[inline]
 pub fn rect_of(st: &NodeState) -> crate::display::Rect {
     [st.pos.x, st.pos.y, st.pos.x + st.size.w, st.pos.y + st.size.h]
 }
