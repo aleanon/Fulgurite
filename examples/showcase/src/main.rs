@@ -339,6 +339,9 @@ pub struct Store {
     range: (f32, f32),
     /// Veil dismissal requests, apart from the panel's presses (M57/C6).
     dismissals: u32,
+    /// The veils' Confirm presses, apart from every other button's
+    /// `presses` (M91, R-examples-2).
+    confirmed: u32,
     /// The accordion's open section, if any (M57/C7).
     section: Option<usize>,
     /// Refreshes the pull-to-refresh demo has fired (M57/B40).
@@ -3322,6 +3325,34 @@ mod tests {
         println!("after Confirm: {after_go:?}; after the scrim: {after_scrim:?}");
         assert_eq!(after_go, "dismissals: 0 · confirmed: 1", "a confirm was counted as something else");
         assert_eq!(after_scrim, "dismissals: 1 · confirmed: 1", "the scrim press was not counted as a dismissal");
+    }
+
+    /// **A press on another demo is not a confirm** — M91, R-examples-2.
+    /// "confirmed" read the store's `presses`, which every `btn` bumps and
+    /// `choose` never resets, so the Button demo's presses arrived on the
+    /// Modal as confirms. The test above opened on the Modal with nothing
+    /// pressed before it, where the two counters agree.
+    #[test]
+    fn another_demos_presses_are_not_confirms() {
+        let button = CATALOG.iter().position(|e| e.name == "Button").unwrap();
+        let modal = CATALOG.iter().position(|e| e.name == "Modal").unwrap();
+        let mut h = host(button, false);
+        let table = <<Show as fulgurite::event::App>::Tree as fulgurite::widget::Widget>::SUB_TABLE;
+        let b = h.states[fulgurite::style::index_of_wid(table, "d_button_a").unwrap()];
+        for _ in 0..3 {
+            h.post(Event::down(b.pos.x + b.size.w / 2.0, b.pos.y + b.size.h / 2.0));
+            h.post(Event::up(b.pos.x + b.size.w / 2.0, b.pos.y + b.size.h / 2.0));
+            h.pump();
+        }
+        h.pump();
+        let pressed = h.app.ui.main.header.heading.readout.as_str().to_string();
+        assert_eq!(pressed, "presses: 3", "setup: the Button demo's presses did not land");
+        choose(&mut h.app.store, modal);
+        h.pump();
+        h.pump();
+        let shown = h.app.ui.main.header.heading.readout.as_str().to_string();
+        println!("after three presses on the Button demo, then the Modal: {pressed:?} -> {shown:?} (want confirmed: 0)");
+        assert_eq!(shown, "dismissals: 0 · confirmed: 0", "the Modal counted another demo's presses as confirms");
     }
 
     /// **A search field is one pill, not a box inside a box** — M57/C5.

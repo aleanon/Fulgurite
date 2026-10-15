@@ -89,8 +89,18 @@ macro_rules! body_for {
     ($ty:ident, $title:expr) => {{
         let mut l = Label::<String>::default();
         l.set($title.into());
-        $ty { title: l, go: btn("Confirm") }
+        $ty { title: l, go: confirm_btn() }
     }};
+}
+
+/// A veil's Confirm, on its own counter (M91, R-examples-2): `btn`'s
+/// `presses` is every button's, so the Button demo's presses read as
+/// confirms on the veils.
+fn confirm_btn() -> Button<Store, String> {
+    let mut b = Button::<Store, String>::default();
+    b.label = "Confirm".into();
+    b.on_click = |s: &mut Store, _: &EventCtx| s.confirmed += 1;
+    b
 }
 
 /// Open a veil, because a shut one is absent and a demo of nothing is
@@ -845,15 +855,15 @@ pub static CATALOG: &[Entry] = &[
     entry!("Overlay", "Modal", "A centred panel over a dimmed window.",
         false,
         |s| on(s, Demo::Modal(DModal { a: veil(Modal::new(body_for!(ModalBody, "Delete this file?"))) })),
-        |s| format!("dismissals: {} · confirmed: {}", s.store.dismissals, s.store.presses)),
+        |s| format!("dismissals: {} · confirmed: {}", s.store.dismissals, s.store.confirmed)),
     entry!("Overlay", "Sheet", "The same panel, across the bottom.",
         false,
         |s| on(s, Demo::Sheet(DSheet { a: veil(Sheet::new(body_for!(SheetBody, "Share with"))) })),
-        |s| format!("dismissals: {} · confirmed: {}", s.store.dismissals, s.store.presses)),
+        |s| format!("dismissals: {} · confirmed: {}", s.store.dismissals, s.store.confirmed)),
     entry!("Overlay", "Drawer", "And down the side.",
         false,
         |s| on(s, Demo::Drawer(DDrawer { a: veil(Drawer::new(body_for!(DrawerBody, "Navigate"))) })),
-        |s| format!("dismissals: {} · confirmed: {}", s.store.dismissals, s.store.presses)),
+        |s| format!("dismissals: {} · confirmed: {}", s.store.dismissals, s.store.confirmed)),
     entry!("Layout", "Wrap", "Six chips that reflow onto a second line.",
         false,
         |s| on(s, Demo::Wrap(DWrap {
