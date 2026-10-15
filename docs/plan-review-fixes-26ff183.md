@@ -1832,6 +1832,9 @@ raster code on both backends.
   give a zero-area inner rect zero coverage in `sd_round_box`'s caller
   on both backends).
 - Gate: that arm, holding odd widths to the filled box too.
+- **Done 2026-10-15** (`7be8970`): a zero-area inner rect covers nothing, on
+  both backends. The parity arm gained a GPU-against-its-own-filled-box
+  check, because the backends agreeing was the reason no gate saw it.
 
 **T91.85 — R-close-7: the GPU backend's present is assumed paced.**
 Found by the coordinator checking Phase G (T91.41). Group 4.
@@ -2159,7 +2162,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-close-3 | S2 | T91.17 | fixed | `72d3eeb`; found building R-macros-2's gate; hidden button drew "GO" (256 px²) → nothing |
 | R-close-4 | S2 | T91.82 | fixed | `7b0feb9`; a Fixed(200) area in a 400 px offer: end caret 393 past the box's 200, one line → 41, three lines painted and measured; both strategies |
 | R-close-5 | S2 | T91.83 | open | profiled 2026-10-15: 59.5× at 100 KB (350.11 ms against 5.88), all 30 samples in fontdue's `finalize` per `append`; a deferred-finalize prototype reads 1.0×, but needs a fontdue change -- owner decision |
-| R-close-6 | S4 | T91.84 | open | found by T91.31; both backends agree |
+| R-close-6 | S4 | T91.84 | fixed | `7be8970`; 3 px box, 1.5 px border, half alpha: software [127,192,127], GPU [125,187,125] (38 px) against the filled box → equal on both |
 | R-close-7 | S3 | T91.85 | fixed | `4aaa6d0`; Spinner on the GPU (RTX 4070) under Xephyr: 110.7 → 59.5 presents a second (bound 75.0), software 60.0; every backend on the deadline, `Backend::paced` removed; the leg builds with `gpu` and a fallback skips (77). The real desktop not measured (monitors in DPMS Off: 1.0 a second either way) |
 | R-close-8 | S3 | T91.86 | fixed | `b4be3af`; under the panic screen the tree published [boom, count] → the screen's four lines, none of the application's; after R the application's is back. The window's adapter update on the failed frame is not shown (needs a live assistive technology) |
 | R-close-9 | S3 | T91.87 | fixed | `42e2899`; found by Phase I (T91.49). `TestApp::fill` of seven lines (all three endings) into a `TextArea`: refused, got "onetwothree…" → the seven lines; a single-line fill unchanged |
