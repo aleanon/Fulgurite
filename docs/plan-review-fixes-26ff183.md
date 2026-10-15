@@ -1494,6 +1494,21 @@ refuted R-scripts-gates-R1).
   - Plants for the eight, or correct AGENT.md's claim.
   - The standing plant for `check_observe_inlining.sh` is optional
     (S4).
+- **Built 2026-10-15** (`1c676bf`, `e0a93f0`, `fe5d117`, `ec19d92`).
+  What building found:
+  - **The leak plant needs a `main`.** The selftest copy is a
+    one-branch repository with no `main`, so the plant puts `main` at
+    the copy's base, and `run.sh`'s reset now deletes every branch but
+    the current one, so a planted `main` cannot reach the next baseline.
+  - **Plants, and a correspondence check.** All eight got a one-line
+    plant, and `scripts/check_static_plants.sh` (in `just static`, with
+    its own plant) reads the recipe against the plants, so the claim
+    cannot drift again. AGENT.md's sentence names it. The two python
+    selftests judge canned replies both ways and are listed as such.
+  - The static tier is 51 plants and about 63 s now, over
+    `docs/plan-gate-hygiene.md` §5's 30 s budget, which it already
+    exceeded at 41 plants (53 s).
+  - R1's plant is in the build tier: 31 s.
 
 **T91.54 — tests that prove nothing** (R-examples-4, R-examples-5,
 R-agent-8).
@@ -2026,11 +2041,11 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-examples-6 | S3 | T91.57 | open |  |
 | R-examples-7 | S3 | T91.57 | open |  |
 | R-scripts-gates-1 / R-tests-vacuous-3 | S3 | T91.1 | fixed | `bfce90e`; 18 skip lines and 48 passes masked, now 0 skips and 11 named failures |
-| R-scripts-gates-5 | S3 | T91.53 | open |  |
-| R-scripts-gates-6 | S3 | T91.53 | open |  |
+| R-scripts-gates-5 | S3 | T91.53 | fixed | `1c676bf`; a leak committed in HEAD^ (plant `default-crates-leak-in-parent`): delta 0, green → "moved by 4 against" the merge base |
+| R-scripts-gates-6 | S3 | T91.53 | fixed | `e0a93f0`; fwq's sweep line reworded: 0 sweep lines read, rc 0 → "read 0 sweep lines, expected 4", rc 1 |
 | R-scripts-gates-7 | S3 | T91.52 | fixed | `6e5d737`; a 50 ms stray wake (301 wakes / 15 s), an untoggled timer and a `--still` daemon (0 frames / 125 periods) all passed → each exits 1 |
 | R-scripts-gates-8 | S3 | T91.45 | fixed | `3aba922`; renamed variable: exit 0 comparing a binary with itself before, exit 1 "linked sheet 'hand', not 'lss'" after; the marker is cargo's `build-script-executed` cfgs, not a `cargo:warning` (see T91.45) |
-| R-scripts-gates-9 | S3 | T91.53 | open |  |
+| R-scripts-gates-9 | S3 | T91.53 | fixed | `fe5d117`; `check_static_plants.sh` named the review's eight unplanted checks → 27 planted, 2 self-tests, 0 with neither |
 | R-tests-vacuous-2 | S3 | T91.2 | fixed | `6081f88`; 578 of 578 label px uncovered, by name |
 | R-docs-1 | S3 | T91.55 | open |  |
 | R-docs-2 | S3 | T91.55 | open |  |
@@ -2082,5 +2097,5 @@ reads only the table above.
 | cross-cutting risk 2: a relayout hiding a stale leaf cache from the oracle | T91.3 | real, `bcc4b03`; the oracle's own relayout masks; not fixed |
 | fulgurite-wgpu internals, unread | T91.34 | reviewed 2026-10-15: sixteen findings, R-wgpu-1..16, tasks T91.60–T91.68 |
 | the critic's other unread surfaces | T91.58 | open |
-| R-scripts-gates-R1 (refuted): a standing plant for `check_observe_inlining.sh` | T91.53 | optional, S4 |
+| R-scripts-gates-R1 (refuted): a standing plant for `check_observe_inlining.sh` | T91.53 | optional, S4; **built** `ec19d92` (`#[inline(never)]` on Label's layout, red by name) |
 <!-- ledger:end -->
