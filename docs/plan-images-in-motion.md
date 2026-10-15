@@ -829,6 +829,10 @@ task and is recorded with its number in `docs/results-images.md`):
   header). When no manifest differs the two graphs are equal by
   construction and nothing is extracted. Injection: `default = ["simd"]`
   in the shell's manifest moved the count by 2 and failed by name.
+  *(Amended 2026-10-15, M91/T91.53, R-scripts-gates-5: `HEAD^` on a
+  clean tree let a leak committed one commit before the tip read Δ 0.
+  The default base is now `git merge-base HEAD main`, with this rule
+  kept for `main` itself and the parentless selftest copy.)*
 - **T84.0(d)'s injection trips a second gate first.** Adding an `Image`
   to the leaf fixture's tree fails the build on `assert!(UI == 1216)`
   (`fixtures/embedded/src/lib.rs`) before the comparator can run, so the

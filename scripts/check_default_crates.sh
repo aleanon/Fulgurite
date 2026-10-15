@@ -18,15 +18,22 @@
 # scripts/check_ci_claims.sh refuses, and would go stale on every honest
 # lock update; the parent commit's count is the bound.
 #
-# BASE defaults to the commit this work would sit on: HEAD while the work
-# tree's manifests or lock differ from it, else HEAD^ -- so a clean tree
-# (CI, a pre-push run) checks the last commit against its parent rather
-# than comparing HEAD with itself. When no `Cargo.toml` and no
-# `Cargo.lock` differs between BASE and the work tree, the two graphs are
-# the same by construction (cargo tree reads the manifests and the lock
-# and nothing else) and BASE is not extracted; otherwise BASE is
-# extracted with `git archive` into target/default-crates/ and counted
-# there.
+# BASE defaults to **`git merge-base HEAD main`** -- every commit since the
+# work left `main`, so a leak committed anywhere in a milestone is
+# compared with a tree that lacks it (M91/T91.53, R-scripts-gates-5).
+# Until then a clean tree compared HEAD with HEAD^ only, and a leak one
+# commit before the tip read delta 0 against a parent that already had
+# it; `scripts/selftest/plants/static/default-crates-leak-in-parent.sh`
+# is that case. An explicit BASE (a milestone's recorded base) wins.
+#
+# Where the merge base is HEAD itself -- on `main`, or a commit `main`
+# already contains -- or there is no `main`, the old rule stands: HEAD
+# while the work tree's manifests or lock differ from it, else HEAD^. When
+# no `Cargo.toml` and no `Cargo.lock` differs between BASE and the work
+# tree, the two graphs are the same by construction (cargo tree reads the
+# manifests and the lock and nothing else) and BASE is not extracted;
+# otherwise BASE is extracted with `git archive` into
+# target/default-crates/ and counted there.
 #
 # No compile: `cargo tree --locked --offline` only, so this runs in
 # `just static`. A `cargo tree` that itself fails is reported as that,
@@ -38,8 +45,13 @@ export LC_ALL=C
 
 MANIFESTS=(':(glob)**/Cargo.toml' 'Cargo.toml' 'Cargo.lock')
 
+why=
 if [ $# -ge 1 ]; then
     BASE=$1
+    why="given"
+elif mb=$(git merge-base HEAD main 2>/dev/null) && [ "$mb" != "$(git rev-parse HEAD)" ]; then
+    BASE=$mb
+    why="the merge base with main"
 elif git diff --quiet HEAD -- "${MANIFESTS[@]}" && git rev-parse --verify -q 'HEAD^' >/dev/null; then
     BASE=HEAD^
 else
@@ -100,7 +112,7 @@ fi
 
 delta=$((now - base))
 short=$(git rev-parse --short "$SHA")
-echo "check_default_crates: fulgurite-winit default build, $now crates (K2's command); $base at $short ($how); delta $delta, bound 0"
+echo "check_default_crates: fulgurite-winit default build, $now crates (K2's command); $base at $short (${why:+$why; }$how); delta $delta, bound 0"
 if [ "$delta" -ne 0 ]; then
     echo "check_default_crates: the default window's crate count moved by $delta against $short -- a default-off feature leaked into the default set, or a default dependency was added (K2: bound 0)" >&2
     exit 1

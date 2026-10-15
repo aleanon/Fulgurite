@@ -90,6 +90,10 @@ BASE_SHA=$(git rev-parse HEAD)
 reset_copy() {
     git reset -q --hard "$BASE_SHA"
     git clean -fdq          # not -x: the copy's target/ is ignored and kept
+    # A plant may make branches (default-crates-leak-in-parent puts `main`
+    # at the base); none may outlive it, or the next baseline would read it.
+    git for-each-ref --format='%(refname:short)' refs/heads \
+        | grep -vxF "$(git branch --show-current)" | xargs -r git branch -q -D
 }
 
 # --- collect plants -----------------------------------------------------------
