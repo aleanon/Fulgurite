@@ -31,7 +31,9 @@ ROLES = {
     "NumberInput": "SpinButton",
     "RangeSlider": "Slider",
     "SearchField": "TextInput",
-    "Wrap": "Label",
+    # M91/R-l-14: the Wrap demo is six Chips, read off the first, and a
+    # Chip is a Button since then. Grid's cells are Badges, still Labels.
+    "Wrap": "Button",
     "Grid": "Label",
     # M85/T85.1: a `Fixed` bar, layout rather than content, so hidden
     # from a reader (M57/D7); its role is the generic one it is built with.

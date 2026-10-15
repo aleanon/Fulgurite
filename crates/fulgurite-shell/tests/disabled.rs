@@ -122,7 +122,12 @@ fn a_disabled_button_does_not_advertise_focus() {
 }
 
 // --- a control inside a disabled container: M91, R-l-2 -------------------
+// Only the `a11y` and `live-agent` tests below use this fixture, so it is
+// compiled with them: a build with neither (`just simd`, `just threads`) ran
+// it as dead code under -D warnings.
 
+
+#[cfg(any(feature = "a11y", feature = "live-agent"))]
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 0.0)]
 struct Inner {
@@ -130,6 +135,7 @@ struct Inner {
     b: Button<Boxed>,
 }
 
+#[cfg(any(feature = "a11y", feature = "live-agent"))]
 #[derive(StaticTree, Default)]
 #[widget(row, spacing = 20.0)]
 struct BoxUi {
@@ -137,6 +143,7 @@ struct BoxUi {
     boxed: Inner,
 }
 
+#[cfg(any(feature = "a11y", feature = "live-agent"))]
 #[derive(DeriveApp, Default)]
 struct Boxed {
     #[tree]
@@ -144,6 +151,7 @@ struct Boxed {
     presses: u32,
 }
 
+#[cfg(any(feature = "a11y", feature = "live-agent"))]
 fn boxed_host(disabled: bool) -> Host<Boxed> {
     let mut app = Boxed::default();
     app.ui.boxed.b.label = "Inside";
