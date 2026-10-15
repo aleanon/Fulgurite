@@ -5,10 +5,17 @@
 //! dlopen, which miri cannot run, so the crate's `unsafe` was reached
 //! by nothing that checks for undefined behaviour. Exporting the shims
 //! into this test binary and calling them as ordinary `extern "C"`
-//! functions reaches the same code with no dynamic loader:
-//! `just miri-reload` runs this module under miri, and `cargo test`
-//! runs it in a debug build, whose standard library checks
-//! `slice::from_raw_parts`'s preconditions.
+//! functions reaches the same code with no dynamic loader. `cargo test
+//! -p fulgurite-reload` runs it in a debug build, whose standard library
+//! checks `slice::from_raw_parts`'s preconditions.
+//!
+//! **Nothing runs this module under miri.** `just miri-reload` runs
+//! `fixtures/miri-reload`, which includes `raw.rs` and `panic.rs` by path
+//! and exercises each pointer call shape a shim makes (M49/T49.3); the
+//! macro-generated shims themselves, which only this module calls, are
+//! not reached by it. `cargo +nightly miri test -p fulgurite-reload
+//! --lib` would reach them, and no recipe or CI step runs it
+//! (`docs/plan-reload-hardening.md` T49.3).
 //!
 //! **What is counted.** Each call goes through [`call`], which records
 //! the shim's name; the round trip asserts the set it reached against
