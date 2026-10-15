@@ -1631,6 +1631,26 @@ Method:
   round 2" section of the results doc with ids `R-l-n`, the T91.0
   checker holds them as `open`, and they wait for a later milestone.
 
+**Round 2's findings** (T91.58, `docs/results-review-26ff183.md`
+"Follow-up: round 2"). 53 findings, none refuted. Under the stop rule:
+
+**T91.70 — core** (R-l-1, R-l-2, R-l-3, R-l-4, R-l-5). Arena ids nesting, inherited
+`disabled` in the a11y/agent tree, `restore_keep`'s map merge,
+`InlineClusters` capacity, and RTL vertical alignment.
+
+**T91.71 — widgets** (R-l-10, R-l-11, R-l-12, R-l-13, R-l-14). A hidden VectorText, the
+chart tooltip's clamp panic, `Fit::Cover` overflow, the skeleton shimmer
+past ~1020 px, and Chip's role.
+
+**T91.72 — shell, SVG** (R-l-8, R-l-9). Sibling clip ids, and
+linear gradient endpoints.
+
+**T91.73 — scripts** (R-l-6, R-l-7). Two static checks that
+match too loosely to fail.
+
+**T91.74 — recorded, not fixed** (39 S3/S4 findings). Held open for a
+later milestone, per the stop rule.
+
 **Close group 6: Phase L, and the S0–S2 tasks (T91.70 onward) it
 produced.**
 
@@ -2166,6 +2186,59 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-close-7 | S3 | T91.85 | fixed | `4aaa6d0`; Spinner on the GPU (RTX 4070) under Xephyr: 110.7 → 59.5 presents a second (bound 75.0), software 60.0; every backend on the deadline, `Backend::paced` removed; the leg builds with `gpu` and a fallback skips (77). The real desktop not measured (monitors in DPMS Off: 1.0 a second either way) |
 | R-close-8 | S3 | T91.86 | fixed | `b4be3af`; under the panic screen the tree published [boom, count] → the screen's four lines, none of the application's; after R the application's is back. The window's adapter update on the failed frame is not shown (needs a live assistive technology) |
 | R-close-9 | S3 | T91.87 | fixed | `42e2899`; found by Phase I (T91.49). `TestApp::fill` of seven lines (all three endings) into a `TextArea`: refused, got "onetwothree…" → the seven lines; a single-line fill unchanged |
+| R-l-1 | S2 | T91.70 | open | round 2 (core) |
+| R-l-2 | S2 | T91.70 | open | round 2 (core) |
+| R-l-3 | S2 | T91.70 | open | round 2 (core) |
+| R-l-4 | S2 | T91.70 | open | round 2 (core) |
+| R-l-5 | S2 | T91.70 | open | round 2 (core) |
+| R-l-6 | S2 | T91.73 | open | round 2 (scripts) |
+| R-l-7 | S2 | T91.73 | open | round 2 (scripts) |
+| R-l-8 | S2 | T91.72 | open | round 2 (shell) |
+| R-l-9 | S2 | T91.72 | open | round 2 (shell) |
+| R-l-10 | S2 | T91.71 | open | round 2 (widgets) |
+| R-l-11 | S2 | T91.71 | open | round 2 (widgets) |
+| R-l-12 | S2 | T91.71 | open | round 2 (widgets) |
+| R-l-13 | S2 | T91.71 | open | round 2 (widgets) |
+| R-l-14 | S2 | T91.71 | open | round 2 (widgets) |
+| R-l-15 | S3 | T91.74 | open | round 2 (agent-winit) |
+| R-l-16 | S3 | T91.74 | open | round 2 (agent-winit) |
+| R-l-17 | S3 | T91.74 | open | round 2 (agent-winit) |
+| R-l-18 | S3 | T91.74 | open | round 2 (benches-fixtures) |
+| R-l-19 | S3 | T91.74 | open | round 2 (benches-fixtures) |
+| R-l-20 | S3 | T91.74 | open | round 2 (benches-fixtures) |
+| R-l-21 | S3 | T91.74 | open | round 2 (benches-fixtures) |
+| R-l-22 | S3 | T91.74 | open | round 2 (benches-fixtures) |
+| R-l-23 | S3 | T91.74 | open | round 2 (book) |
+| R-l-24 | S3 | T91.74 | open | round 2 (book) |
+| R-l-25 | S3 | T91.74 | open | round 2 (book) |
+| R-l-26 | S3 | T91.74 | open | round 2 (book) |
+| R-l-27 | S3 | T91.74 | open | round 2 (book) |
+| R-l-28 | S3 | T91.74 | open | round 2 (book) |
+| R-l-29 | S3 | T91.74 | open | round 2 (core) |
+| R-l-30 | S3 | T91.74 | open | round 2 (core) |
+| R-l-31 | S3 | T91.74 | open | round 2 (core) |
+| R-l-32 | S3 | T91.74 | open | round 2 (scripts) |
+| R-l-33 | S3 | T91.74 | open | round 2 (scripts) |
+| R-l-34 | S3 | T91.74 | open | round 2 (scripts) |
+| R-l-35 | S3 | T91.74 | open | round 2 (scripts) |
+| R-l-36 | S3 | T91.74 | open | round 2 (shell) |
+| R-l-37 | S3 | T91.74 | open | round 2 (shell) |
+| R-l-38 | S3 | T91.74 | open | round 2 (shell) |
+| R-l-39 | S3 | T91.74 | open | round 2 (shell) |
+| R-l-40 | S3 | T91.74 | open | round 2 (shell) |
+| R-l-41 | S3 | T91.74 | open | round 2 (widgets) |
+| R-l-42 | S3 | T91.74 | open | round 2 (widgets) |
+| R-l-43 | S3 | T91.74 | open | round 2 (widgets) |
+| R-l-44 | S3 | T91.74 | open | round 2 (widgets) |
+| R-l-45 | S4 | T91.74 | open | round 2 (agent-winit) |
+| R-l-46 | S4 | T91.74 | open | round 2 (agent-winit) |
+| R-l-47 | S4 | T91.74 | open | round 2 (benches-fixtures) |
+| R-l-48 | S4 | T91.74 | open | round 2 (benches-fixtures) |
+| R-l-49 | S4 | T91.74 | open | round 2 (benches-fixtures) |
+| R-l-50 | S4 | T91.74 | open | round 2 (book) |
+| R-l-51 | S4 | T91.74 | open | round 2 (book) |
+| R-l-52 | S4 | T91.74 | open | round 2 (core) |
+| R-l-53 | S4 | T91.74 | open | round 2 (widgets) |
 | R-wgpu-1 | S2 | T91.60 | fixed | `76f03a6`; the GPU side was wrong (floor..ceil is the canvas's module rule): the shader rounds the clip outward; clip rows 10/20, line column 79, text row 109: 64/64/46/90 px over 8 → 0 on RTX and llvmpipe; the line region's RTX baseline 4 → 0, bound 10 → 2 |
 | R-wgpu-2 | S2 | T91.61 | fixed | `30ca9b0`; every region is built on a give-up; the later region's rect [30,60,220] → [220,30,30] |
 | R-wgpu-3 | S2 | T91.62 | fixed | `af97b8c`; `Regions::push` rescans after a merge and settles a full set; overlapping pairs (three, LCG) 1, 2 → 0; partial vs full 1,544 px (software), 1,395 (GPU) → 0, 0; firmware +0; Select drive green on all six legs |

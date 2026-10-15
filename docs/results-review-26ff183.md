@@ -936,3 +936,397 @@ machine here offers one); `present` never reconfiguring a `Suboptimal`
 swapchain; `Gpu::draw(list, None, Some((c, r)))` clipping the whole list
 to `r` (no caller passes a smaller `r`); and a 1-LSB summation-order
 difference between a path tile and the canvas's row, not quantified.
+
+## Follow-up: round 2 (T91.58, 2026-10-15)
+
+A second review of the surfaces the first one never read (§3's critic list,
+except wgpu, which is "Follow-up: wgpu"). Seven area finders, read-only at
+`3bb8bc5`, each required to name the showing that makes its finding fail. A
+skeptic checked each S0–S2 finding. **53 findings, none refuted: 14 S2, 30 S3,
+9 S4.** As in both earlier passes, a unanimous read is not evidence; each S2's
+fix shows it red first (plan §1). Under T91.58's stop rule the S2s are fixed in
+group 6 (T91.70–T91.73), and the S3/S4s are recorded here for a later milestone
+(T91.74). The full text, with each finding's evidence and its skeptic's reason, is
+in the session's workflow journal; what follows is the record.
+
+**R-l-1: instance_id collapses nested synthetic ids, so arenas inside arenas publish duplicate AccessKit NodeIds**
+- Area: core. Location: `crates/fulgurite/src/observe.rs:412`. Severity S2. Task T91.70.
+- Claim: `instance_id(container_node, row, t)` shifts `container_node << 44` without masking. When the container is inside another arena, `container_node` is already a synthetic id with bit 63 set. The shift then discards everything except its low 20 bits (the outer row's low 8 bits and the template index). The outer container's node and the high bits of the outer row are lost, so inner instances in different outer containers, or in outer rows that differ by 256, get the same id.
+- Failure: `Ui { a: Repeat<Outer>, b: Repeat<Outer> }` with one row each, where `Outer` holds `inner: Repeat<Inner>`. Inner row 0 of `a` and inner row 0 of `b` both get id `1<<63 \| (2 << 44) \| 0 \| t`, because `instance_id(2,0,2)` and `instance_id(4,0,2)` agree in their low 20 bits. The TreeUpdate a platform adapter sends then holds two nodes with one NodeId. A screen-reader action or an agent `ui.resolve` reaches whichever comes last, and row r and row r+256 of one list also collide.
+- Showing: Unit test: `assert_ne!(instance_id(instance_id(2,0,2),0,0), instance_id(instance_id(4,0,2),0,0))` fails, because both equal `(1<<63)\|(2<<44)`. Tree-level test in crates/fulgurite-widgets/tests: build the two-repeater `Ui` above with count 1 at every level, lay it out, call `observe::snapshot`, collect `nodes.iter().map(\|(id,_)\| id)` into a HashSet and assert its length equals `nodes.len()`. It fails by the number of inner nodes.
+- Fix: Fold the parent id instead of shifting it, for example by hashing (container_id, row, template) into 62 bits with bit 63 set. Or pass the outer row and node through as a path and assert uniqueness in snapshot under debug_assertions.
+- Skeptic: not refuted, S2.
+
+**R-l-2: A control inside a disabled container is published as enabled to screen readers and the agent**
+- Area: core. Location: `crates/fulgurite/src/observe.rs:135`. Severity S2. Task T91.70.
+- Claim: `emit_node` withholds `Focus` using `disabled_at`, which walks ancestors, but calls `set_disabled()` only from the node's own `st[i].disabled`. `Style::disabled` means "this node and everything under it refuses input", and `record_painted` copies only the node's own style. So a Button under a `#form { disabled: true }` container is announced as enabled and still lists its Click action, while dispatch refuses it.
+- Failure: A form disabled during a request (`#form { disabled: true }`): the screen reader reads every button in it as available and offers Click. Invoking it does nothing. The agent's `ui.getTree` reports no `disabled` on the buttons, so a drive asserting "Submit is disabled" by the field cannot pass for the inherited case.
+- Showing: Add a case to fulgurite-shell/tests/disabled.rs (under `a11y`): a Ui with `#[widget_id("box")] box: Inner` where `Inner` holds `#[widget_id("off")] off: Button`, and the stylesheet `#box { disabled: true }`. Find the button's node in `h.accessibility_tree(..)` and `assert!(n.is_disabled())`. It fails (false), while `n.supports_action(Focus)` is already false, which shows the two flags disagree.
+- Fix: Use `disabled_at(table, st, i)` for `set_disabled` too, computed once and shared with the Focus check. Do the same in the agent's JSON.
+- Skeptic: not refuted, S2.
+
+**R-l-3: restore_keep's field-by-field merge drops saved map entries, and its log says the rest was kept**
+- Area: core. Location: `crates/fulgurite/src/reload.rs:169`. Severity S2. Task T91.70.
+- Claim: When a kept struct no longer reads whole (it gained a field), `merge` lays saved keys over the fresh value's serialization by iterating only the fresh object's keys. A `HashMap<String,_>` or `BTreeMap` field serializes as an Object, so it recurses into it and keeps only keys the fresh build's map already had. Every saved entry the boot-built map lacks is dropped without a log line, and the log then claims "the rest of the struct was kept". A `Vec<Item>` whose `Item` gained a field is replaced whole by the saved array and fails to read back, so the whole struct falls back.
+- Failure: Kept `struct State { notes: BTreeMap<String, String> }` holding {"todo": "x"}. The developer adds `extra: u32` and saves the file. The swap's plain read fails on the missing `extra`. The merge recurses into `notes` (fresh is `{}` from boot) and copies nothing. The window comes back with `notes` empty, and the bar reads "State.extra: missing from saved state; the rest of the struct was kept". The developer's in-session data is lost under a log line that says it was kept.
+- Showing: In crates/fulgurite-shell/tests/reload_schema.rs (beside `a_struct_that_gained_a_field_keeps_the_fields_it_had`), add `notes: BTreeMap<String,u32>` to SettingsV1/SettingsV2. Save V1 with `notes = {"a": 1}` and restore into a V2 whose default has an empty map. `assert_eq!(v2.settings.notes.get("a"), Some(&1))` fails: the map is empty and `take_log()` has no line naming `notes`.
+- Fix: When both sides are objects, also copy saved keys absent from fresh (a map's entries). If that makes the read-back fail, fall back to replacing that sub-object whole and log it. Log every saved key that was dropped.
+- Skeptic: not refuted, S2.
+
+**R-l-4: InlineClusters<N> cannot hold the end cluster of a full InlineText<N>, so the last character is never tinted**
+- Area: core. Location: `crates/fulgurite/src/inline.rs:98`. Severity S2. Task T91.70.
+- Claim: The doc claims "N clusters can never be too few for N bytes of text", but every measurer also reports the trailing insertion point (byte == len), and a pair at each direction change. N ASCII bytes therefore need N+1 clusters. When the field is full, the end cluster is dropped (`is_full` stops BakedFace at font.rs:198, and `cluster` ignores pushes past N). `caret::spans` then has no next cluster for the last character and is passed `ends = &[]` by TextInput, so the trailing edge is `c.x` and the span has zero width.
+- Failure: On the no-alloc build, `TextInput<InlineText<64>>` is the default type. Type 64 ASCII characters and press Ctrl+A: the selection tint covers characters 0..63 and stops at the last character's leading edge. A composition underline ending at the text's end misses its last glyph the same way. The caret at the end falls back to `shaped_size.0`, which is the ceil'd width rather than the pen position.
+- Showing: Test in crates/fulgurite/tests/inline.rs: shape "abcd" with `BakedFace` (or the per-byte measurer in tests/selection.rs) into `InlineClusters::<4>` and `assert_eq!(c.as_slice().last().unwrap().byte, 4)`. It fails: the last byte is 3. End to end: `TextInput<InlineText<4>>::new("abcd")`, `select_all()`, paint into a recording painter, and assert the tint rect's right edge equals the run width. It fails, ending at the advance of "abc".
+- Fix: Pair `InlineText<N>` with `InlineClusters<{N + 1}>` (or 2N+1 to cover direction pairs), or pass `ends` (the run width) from TextInput so a missing trailing cluster still has an edge. Correct the doc claim.
+- Skeptic: not refuted, S2.
+
+**R-l-5: mirror_styles flips the vertical alignment of every row in a right-to-left locale**
+- Area: core. Location: `crates/fulgurite/src/i18n.rs:131`. Severity S2. Task T91.70.
+- Claim: `Style::align` is cross-axis alignment (style.rs:118 "Cross-axis alignment of a container's children"). In a row the cross axis is vertical. `mirror_styles` swaps Start and End on every style regardless of the container's axis, so in RTL a row whose children were top-aligned becomes bottom-aligned. A column, whose cross axis is horizontal, is the only case it gets right. It also does not reverse a row's main-axis order, which is what RTL actually changes for a row. No host calls it, and any re-cascade (`set_stylesheet`, `set_palette`, `style_by`) silently undoes a manual call.
+- Failure: Toolbar `#[widget(row)]` with an icon (16 px) and a label (24 px), align Start. After `mirror_styles(&mut styles, RightToLeft)` and layout, the icon sits 8 px lower, at the row's bottom, and its horizontal order is unchanged. The RTL application gets a vertically shifted UI rather than a mirrored one.
+- Showing: Test in crates/fulgurite/tests/i18n.rs: a derived `#[widget(row)]` Ui with two `Fixed` children of heights 10 and 40 and default align. Cascade, call `mirror_styles(&mut styles, RightToLeft)`, run `pass::layout_with`, and assert the 10 px child's `pos.y` is unchanged (0). It fails with 30.
+- Fix: Mirror only alignment on a horizontal cross axis (columns), and reverse main-axis order for rows. That needs the axis, from the table or a seed, which `Style` does not carry. Until then, document the function as columns-only, and give the Host a hook so a re-cascade re-applies it.
+- Skeptic: not refuted, S2.
+
+**R-l-6: lss-coverage counts a sheet as read both ways when any file with that basename contains `reload(` -- including doc comments**
+- Area: scripts. Location: `scripts/check_lss_coverage.sh:32`. Severity S2. Task T91.73.
+- Claim: The gate keys coverage on the sheet's basename and treats the substring `load(` anywhere in a file as 'calls lss::load'. `#[reload(keep)]` contains `load(`, so a file that only mentions `app.lss` twice in rustdoc covers every `app.lss` in the repository.
+- Failure: Delete the only real both-ways comparison of a sheet, for example hot-window's `lss::load(SHEET_PATH, ..)` assertions or counter-window's `app_lss_is_the_hand_written_sheet_both_ways`. The gate still prints `both ways in ...` for that sheet and exits 0. So `include_lss!` and `lss::load` can drift apart on a shipped sheet while the T61.5 claim (every .lss read both ways) stays green.
+- Showing: Static plant for scripts/selftest/run.sh: `drop_lines fixtures/hot-window/src/lib.rs 'fulgurite_shell::lss::load('`, with CHECK='./scripts/check_lss_coverage.sh' and EXPECT='fixtures/hot-window/app.lss: NOT compared'. At HEAD it reports 'stayed green -- expected red', and the output names hot-window/src/lib.rs (via `#[reload(keep)]`) and crates/fulgurite-shell/src/program.rs as the comparison.
+- Fix: Key coverage on the resolved path, not the basename. Require a code-level `lss::load(` call (comments and literals blanked with scripts/lib/rustsrc.py), and require it in the same file as the `include_lss!` of that path. Add a static plant that drops a load line from a file that also holds `#[reload(`.
+- Skeptic: not refuted, S2.
+
+**R-l-7: derive-attrs counts any `name =` / `name(` in test code as a use of helper attribute `name`**
+- Area: scripts. Location: `scripts/lib/derive_attrs.py:56`. Severity S2. Task T91.73.
+- Claim: USE's second alternative, `(?:^\|[\s,(]){a}\s*[=(]`, matches ordinary code such as `let app = ..`, `state(..)` or `value = ..`. A helper attribute with a common name therefore always has users, whether or not anything writes `#[name]`.
+- Failure: If every `#[app(..)]` or `#[state]` were removed from tests, examples and fixtures, check_derive_attrs.sh would still print `app 259 uses` / `state 8 uses` and pass. That is the 'feature with zero coverage the compiler will never complain about' the script header says it refuses.
+- Showing: Static plant: `replace crates/fulgurite-macros/src/lib.rs 'attributes(reload))]' 'attributes(reload, value))]'`, CHECK='./scripts/check_derive_attrs.sh', EXPECT='helper attribute `value` is declared but used by no'. At HEAD it stays green and prints `derive-attrs: value 27 uses`, although no `#[value]` exists anywhere.
+- Fix: Count only attribute syntax: `#\[\s*{a}\b` (and, if wanted, the attribute inside `cfg_attr(..., {a}...)`) on code with comments blanked. Drop the bare-identifier alternative.
+- Skeptic: not refuted, S2.
+
+**R-l-8: SVG clipPath ids reuse the nesting depth, so sibling clips share one id and the later group is clipped to the earlier rect**
+- Area: shell. Location: `crates/fulgurite-shell/src/svg.rs:122`. Severity S2. Task T91.72.
+- Claim: open_clip names each <clipPath> `c{self.clips}`, where `self.clips` is the current open depth. close_clip decrements it, so the next PushClip at the same depth writes a second `<clipPath id="c0">` and a second `url(#c0)`. Duplicate ids are invalid XML ids, and every SVG renderer resolves `url(#c0)` to the first definition, so every clip after the first at a given depth uses the first clip's rect. Shader brackets (svg.rs:349) open through the same function, so they collide too.
+- Failure: Any real frame has sibling clips, for example two scroll views or two cards that clip their content. Exporting push_clip([0,0,10,10]); rect; pop_clip; push_clip([50,50,100,100]); rect([50,50,100,100], RED); pop_clip writes two `<clipPath id="c0">`. The second group references the first clipPath, so the red rect at 50..100 is clipped to [0,0,10,10] and disappears from the exported document. The software canvas draws it.
+- Showing: New test in tests/svg.rs, `sibling_clips_get_distinct_ids`: render the list above and collect every `<clipPath id="…"` value. Assert they are pairwise distinct. At HEAD it collects ["c0", "c0"] and fails. The existing `clips_open_and_close_as_groups` stays green because it opens only one clip.
+- Fix: Use a monotonically increasing clip-id counter, as `grads` does, separate from the depth used for closing groups.
+- Skeptic: not refuted, S2.
+
+**R-l-9: SVG linear gradients put their endpoints on the inscribed unit diameter, not the canvas's corner-to-corner span, so diagonal gradients come out compressed and skewed**
+- Area: shell. Location: `crates/fulgurite-shell/src/svg.rs:86`. Severity S2. Task T91.72.
+- Claim: The canvas and GPU compute t from GradAxis: centre plus a unit direction, with span = \|w·ux\| + \|h·uy\|, so t=0 and t=1 fall on the box's extreme corners. The SVG writer emits x1/y1/x2/y2 = 0.5 ∓ (cos,sin)/2 in objectBoundingBox units. That has two effects. (a) The vector is only 1 bbox unit long, against a span that is up to √2 longer on the diagonal, so the stops are compressed toward the centre. (b) For a non-square rect, bbox units skew the isolines. Only angles of 0 and 90° agree. The radial branch was fixed for (b) in M82/T82.2 by switching to userSpaceOnUse; the linear branch was not.
+- Failure: A red→blue gradient at angle π/4 over [0,0,100,100]: at (25,25) the canvas has t=0.25, the SVG has t≈0.147 (x1 sits at user (14.6,14.6), where the canvas's t is 0.146). The exported document shows visibly different colours across the whole diagonal band. On a 200x100 rect the isolines also have slope −2 instead of −1.
+- Showing: New test in tests/svg.rs: render a gradient over [0,0,100,100] with GradShape::Linear { angle: FRAC_PI_4 }. Parse x1/y1 and map them to user space (bbox × 100 at HEAD). Assert `GradAxis::new(rect, Linear, [FRAC_PI_4,0,0]).t(x1, y1)` is within 0.01 of 0.0. At HEAD it is 0.146 and the test fails. An angle-0 version stays green, which is why the existing angle-0 tests never saw it.
+- Fix: Write linear gradients in userSpaceOnUse, with x1,y1 = c − u·span/2 and x2,y2 = c + u·span/2 from GradAxis, as the radial branch does.
+- Skeptic: not refuted, S2.
+
+**R-l-10: A hidden VectorText keeps painting its glyph outline**
+- Area: widgets. Location: `crates/fulgurite-widgets/src/vector.rs:271`. Severity S2. Task T91.71.
+- Claim: `layout` returns early through `hide_subtree` when `!me.visible`, but it leaves `self.memo` (the outline) and `st[i].fg` from the last visible frame. `paint` never checks visibility or its own area. Derived containers paint every child unconditionally (fulgurite-macros/src/lib.rs:1334-1339). So a VectorText hidden after it has been shown still emits `Cmd::Path`, centred on its zero-size box.
+- Failure: With the shell's `vector-text` measurer, an app shows `VectorText::new("turned", 30.0)` and then hides it with `Patch::new().visible(false)`. The node lays out 0x0, but the turned word is still drawn, in its last colour, at the node's position, over whatever sits there. style_reads.rs `hides_its_subtree` cannot see this: it hides the widget on its first layout, when the memo is still None, and it lays out with a measurer that has no outlines.
+- Showing: Add a test under fulgurite-shell with `required-features = ["vector-text"]`. Build a Host with `#[widget_id("vt")] vt: VectorText` set to ("turned", 30.0) and pump; assert `h.app.ui.vt.is_vector()`. Then call `h.set_stylesheet(&[Rule::new(Selector::Id("vt"), Patch::new().visible(false))])` and pump again. Assert that `h.list.cmds` has no `Cmd::Path`. At HEAD it has one, with the run's bounds.
+- Fix: In `paint`, return when `rect_of(s)` has no area (as Badge, Chip and Avatar do), or clear `self.memo` in the hidden branch of `layout`.
+- Skeptic: not refuted, S2.
+
+**R-l-11: Chart hover tooltip panics (f32::clamp min > max) on a chart narrower than its value pill**
+- Area: widgets. Location: `crates/fulgurite-widgets/src/chart.rs:548`. Severity S2. Task T91.71.
+- Claim: `paint_tip` centres the pill with `f32::clamp(s.pos.x, s.pos.x + s.size.w - w)`. When the pill (`tip_w + 12`) is wider than the chart, min is greater than max, and core's `f32::clamp` asserts and panics. That is reachable from an ordinary hover on any narrow bar or line chart, such as a sparkline in a table cell.
+- Failure: A LineChart styled `width: 30px` with data [12.0, 30.0]. The pointer moves over it and `hot` becomes Some(k). Layout measures "12.00" (two decimals, because step is 0 without axes) at 11 px, about 30 px, so w is about 42. paint then calls `clamp(pos.x, pos.x - 12)` and panics with "min > max, or either was NaN". A release build without reload aborts the frame loop; debug builds show the M36 panic screen.
+- Showing: Copy chart_axes.rs's `host()` and add `h.set_stylesheet(&[Rule::new(Selector::Id("line"), Patch::new().width(Length::Fixed(30.0)))])`, then pump. Post `Event::PointerMove` at the line chart's centre and pump. At HEAD this panics at chart.rs:548 with "min > max". After a fix, `h.app.ui.line.hot()` should be Some and the pump should not panic.
+- Fix: Use `fulgurite::num::clamp` (which does not assert), or clamp `max` to at least `min`.
+- Skeptic: not refuted, S2.
+
+**R-l-12: Image with Fit::Cover is not cropped: it paints outside its own box**
+- Area: widgets. Location: `crates/fulgurite-widgets/src/image.rs:161`. Severity S2. Task T91.71.
+- Claim: `Fit::Cover` is documented as "Smallest size that covers the box, aspect kept. Cropped." But `placed()` returns a rect larger than the box, and `paint` emits `out.image(...)` with no `push_clip`. Nothing crops the image, so it draws over its siblings, outside the node rect that damage and hit testing use. Avatar, in the same crate, clips its own content (trim.rs:621-623); Image does not.
+- Failure: A 200x100 thumbnail with `fit = Fit::Cover` in a 100x100 grid cell is drawn 200x100, centred, so it covers 50 px of each neighbouring cell. An animated image (`frame` moving) damages only its 100x100 node rect, so the overflow on the neighbours is left stale.
+- Showing: In fulgurite/tests/image.rs, run the Cover setup (a 200x100 source in a 100x100 box) and paint into a DisplayList. Assert that the `Cmd::Image` lies inside a `Cmd::PushClip` whose rect is within the node's rect [0,0,100,100]. At HEAD no PushClip is emitted, so the assertion fails. Alternatively, render it on the software Canvas beside a sibling and read a pixel at x=120: it has the image's colour.
+- Fix: Wrap the image in `out.push_clip(r)` / `out.pop_clip()` when the placed rect exceeds `r`.
+- Skeptic: not refuted, S2.
+
+**R-l-13: Skeleton shimmer is missing on blocks wider than about 1020 px: only three band copies are drawn**
+- Area: widgets. Location: `crates/fulgurite-widgets/src/indicator.rs:389`. Severity S2. Task T91.71.
+- Claim: The band repeats every `SHIMMER_PERIOD` (480 px) in window coordinates, but `paint` emits at most three copies, starting from the copy at or left of `r[0]`. Copies beyond `r[0] + ~1020` are never drawn, so a full-width skeleton on a desktop window loses its shimmer on the right part of the block for part of every cycle.
+- Failure: Take a Skeleton at x=0, 1920 px wide, with phase 0.9. Then c=432 and k=-1, so band centres are drawn at -48, 432 and 912. The bands centred at 1392 and 1872, which intersect the block, are not drawn, so the right half of the row shows no highlight while the left half does.
+- Showing: Build a Host 1920x40 whose tree is one `Skeleton` styled `width: 1920px`, with `phase = 0.9`, and pump. Count the `Cmd::Gradient` entries in `h.list` whose rect intersects [1332, 1452]. Expected 1, actual 0. The total number of gradient commands is 3, where the 5 copies that intersect the block are expected.
+- Fix: Loop while `x < r[2]` instead of a fixed `0..3`.
+- Skeptic: not refuted, S2.
+
+**R-l-14: Chip is a focusable, clickable control but publishes Role::Label with no Click action and no selected state**
+- Area: widgets. Location: `crates/fulgurite-widgets/src/trim.rs:440`. Severity S2. Task T91.71.
+- Claim: Since M57/B2, Chip is "a control, where Badge is a label": it is FOCUSABLE, has `on_click`/`on_remove` and a controlled `selected`. Its `observe` still sets `Role::Label` and the text value only. It adds no `Action::Click`, unlike Button (ops.rs:799-801) and Toggle (toggle.rs:308), and publishes no toggled/selected state. Assistive technology therefore cannot activate a chip and is never told that a filter chip is selected. a11y_roles.rs:142 pins `row("Chip", "Chip", Role::Label, false)`, so the role table encodes the defect.
+- Failure: With a screen reader, a Chip filter ("Open issues", selected, with on_click toggling it) is announced as static text. Orca/NVDA offer no activate action, and the selected state is never spoken, so a keyboard-free AT user cannot use the filter at all.
+- Showing: In crates/fulgurite-widgets/tests/a11y_roles.rs, build the catalogue's Chip with `on_click: Some(..)` and `selected: true`, call `snapshot`, and assert `n.supports_action(Action::Click)` and `n.toggled().is_some()` (or `is_selected`). Both are false at HEAD.
+- Fix: Publish Role::Button (or a toggle-button role when `selected` is meaningful), add Action::Click, and set the selected/toggled state.
+- Skeptic: not refuted, S2.
+
+**R-l-15: The failure trace is never written at a failure: nothing outside its own test calls it, and it cannot collect two of the facts its doc lists**
+- Area: agent-winit. Location: `crates/fulgurite-agent/src/trace.rs:3`. Severity S3. Task T91.74.
+- Claim: The module says it writes the frame's facts out at the moment of failure, including `app.perf` and `ui.screenshot`. Nothing does that. `Trace` has no caller outside `tests/trace.rs`, and `TestApp`'s failures (harness.rs:104 `fn fail`) never call `ui.explain`. `collect` dispatches through a `TreeRef` only, so the host-backed `ui.screenshot` cannot be gathered, and `app.perf` is never asked. Plan T12.4's gate ('a deliberately failing test writes a trace containing the failing selector's ui.explain output') is shown only on an in-memory string.
+- Failure: `TestApp::click("#save")` on a button covered by an overlay with no handler returns `Failure { why: "the input reached no handler (`handled` was false)" }`. The failure carries no explain answer and no file is written, which is exactly the 'I clicked #save and nothing happened' case T12.4 was built for. A reader has to re-run the test, the outcome the module says it removes.
+- Showing: Add a test in crates/fulgurite-agent/tests/harness.rs: a fixture with `#save` covered by a handler-less `Fixed` sibling, `let e = app.click("#save").unwrap_err();` then `assert!(e.why.contains("does NOT reach"), "{}", e.why)`. It fails today because `fail()` never consults `ui.explain`. Also: `grep -rn 'trace::Trace' crates/*/src` returns nothing.
+- Fix: Have `TestApp::fail` attach `Trace::collect(.., Some(selector)).summary()`, optionally writing `to_jsonl` under target/, and drop app.perf and ui.screenshot from the doc. Otherwise give Trace an `AgentHost` so it can actually take a screenshot.
+
+**R-l-16: `encode_rgba` panics on a zero width and writes an undecodable PNG on a zero height**
+- Area: agent-winit. Location: `crates/fulgurite-agent/src/png.rs:41`. Severity S3. Task T91.74.
+- Claim: `rgba.chunks_exact(stride)` with `stride = width*4 = 0` panics with 'chunk size must be non-zero'. With height 0, `raw` is empty, so `raw.chunks(65535)` yields no stored block. The zlib stream then has a header and an adler but no final deflate block, and IHDR declares a zero dimension the PNG spec forbids. `ui.screenshot` passes any host's `frame()` size straight in, and the public `Offscreen::new(w, h)` and custom `AgentHost` impls do not clamp, unlike the window (`size.width.max(1)` at winit lib.rs:971).
+- Failure: A headless drive on `Offscreen::new(0, 240)` (or any host whose `frame()` reports width 0) sends `ui.screenshot`. The agent thread panics inside `encode_rgba`, which takes down a `TestApp` that has no catch_unwind. With height 0 the client gets `image_base64` that Python's zlib or `png::Decoder` rejects as truncated, instead of an error saying there is nothing to capture.
+- Showing: A unit test in png.rs: `#[test] #[should_panic] fn zero_width() { encode_rgba(0, 1, &[]); }` panics today (the intended assertion is 'returns Err/refuses'). And `png::Decoder::new(Cursor::new(encode_rgba(1, 0, &[]))).read_info()` returns an error. Through the agent: `ui.screenshot` on a `Live` over `Offscreen::new(0, 10)` panics.
+- Fix: Refuse `w == 0 \|\| h == 0` in `ui.screenshot` with INVALID_PARAMS, and debug-assert `rgba.len() == w*h*4` in `encode_rgba`.
+
+**R-l-17: The pointer keeps the application's last cursor shape over M36's panic screen**
+- Area: agent-winit. Location: `crates/fulgurite-winit/src/lib.rs:1096`. Severity S3. Task T91.74.
+- Claim: `cursor::apply` runs only after the `if slot.session.failed() { ... return; }` early exit. So the frame that raises the panic screen, and every frame while it is up, never updates the window's cursor. Even if it ran, `Session::cursor` (session.rs:1109) forwards to `host.cursor()`, which reads the dead application's hovered node. If the pointer was over a TextInput or a SplitPane divider when the panic hit, the screen shows an I-beam or resize cursor over a surface with no controls, and input is swallowed.
+- Failure: Hover a TextInput (the cursor becomes Text), then trigger a panic, for example with one of `just panic-drive`'s sites. The panic screen comes up and the pointer stays an I-beam until the user presses R, because nothing calls `set_cursor` on the failed path.
+- Showing: In scripts/panic_drive.py, after the hover-then-panic step, read the X cursor with python-xlib's XFixes GetCursorImage (cursor name `xterm`/`text` versus `left_ptr`) and assert it is the default. It fails today. A headless half: a unit test that `Live::cursor()` is `Cursor::Default` after `failed()` becomes true, which also fails today.
+- Fix: On the failed path, call `cursor::apply(&window, Cursor::Default, &mut slot.cursor_shown)`, or make `Session::cursor` answer Default while `failed()`.
+
+**R-l-18: `just grid`'s two frame-correctness gates both compare narrowed frames, so neither can see a layout skip**
+- Area: benches-fixtures. Location: `benches/src/bin/grid.rs:864`. Severity S3 (found S2). Task T91.74.
+- Claim: The byte-identity gate exists to stop the probe 'report[ing] a saving that is really a frame which did less' (grid.rs:849-852). It compares arm_a ('bound') with arm_b ('narrowed'), and both are Boundaries frames marked at #formula. The full frame the saving is measured against (arm_forced, the `mark_all` row) is never compared. The split-twin gate (grid.rs:897-908) does compare a mark_all frame (an unsplit click) with a narrowed one (the split click). But that edit is one click, from "= 0" to "= 1". The file's own `edit_value` doc says this face's digits share one advance, so a stale box is the same size. The byte gate's comment names this exact trap, which it fixed for itself by moving to 1_234_567. So a framework defect that skips the edited label's layout leaves every assertion in `fn main` green.
+- Failure: A Boundaries regression can stop the root and `top` from being re-laid out when only #formula is marked. Both narrowed arms then draw "= 1234567" in the stale "= 0" box. The two arms hash equal, and the split twin's "= 1" also fits the old box. `just grid` exits 0 and publishes a `bound`/`narrowed` frame time for a frame that did less work than the `mark_all` control it is compared with. That frame time is the T29.3/T29.6 figure in docs/results-damage-precision.md.
+- Showing: Injection: crates/fulgurite/src/invalidate.rs:111. Change `!self.ranges.iter().any(\|&(rs, re)\| rs < e && s < re)` to `!self.ranges.iter().any(\|&(rs, re)\| rs <= s && s < re)`, so a range is dirty only when its start is marked. A root or `top` that only contains #formula then reads clean. Run `just grid`. Expected: 'frame hash: mark_all X, narrowed X' and 'split twin: unsplit Y, split Y' print equal, and the binary exits 0. `cargo test -p fulgurite-shell --test bind_marks` (an Everything-vs-Boundaries oracle at width-changing values) is expected to go red under the same injection. That shows the defect is real and grid's gates cannot see it.
+- Fix: Hash arm_forced at the same value and assert it equals fa and fb. Drive the split-twin comparison to a value whose width differs from the screen's, for example click until cell = 10, or seed cell = 9 first. Print the formula box width beside each hash.
+- Skeptic: not refuted, S3.
+
+**R-l-19: The bench oracle's labels are all empty, so the dyn arm's text measure is never compared with the framework's**
+- Area: benches-fixtures. Location: `benches/tests/equivalence.rs:75`. Severity S3. Task T91.74.
+- Claim: equivalence.rs says 'same shapes, same math, so every node's size and position must agree exactly'. Every DLabel is built with `text: ""` (lib.rs:401), and every static `Label` in Ten/Card defaults to empty. So the label width path never computes anything but 0: the dyn arm's `8.0 * len` against BlockMetrics' `size * 0.5 * len`, plus wrapping, which the dyn arm does not implement at all. The two tests that claim node-for-node equivalence cannot fail on the text half of the layout model.
+- Failure: The dyn control's label measure can drift from the framework's, for example a different advance or the missing wrap, and both oracle tests stay green. The crossover and fusion benches then rest on an equivalence claim that was only ever checked for zero-width text.
+- Showing: Injection: benches/src/lib.rs:287, `8.0 *` -> `9.0 *`, or delete the `* self.text.len() as f32` factor. `cargo test -p benches --test equivalence` stays green: both `static_matches_dyn_node_for_node` and `assembled_matches_dyn_node_for_node` pass, because every label has len 0.
+- Fix: Give the shapes non-empty, varied label text on both sides, including one that wraps at the root's width or a documented non-wrapping width. Assert that at least one label's width is non-zero before comparing.
+
+**R-l-20: `--bin bindings` still names Badge/Chip rows '(no memo)', but both widgets now have a memo, so the rows time a hit**
+- Area: benches-fixtures. Location: `benches/src/bin/bindings.rs:224`. Severity S3. Task T91.74.
+- Claim: The arm says these widgets 'carry no `Measured`, so their unchanged row *is* a miss' and labels both rows '(no memo)'. Since M26/T26.8, Badge and Chip each hold a `FoldedText` memo. The rows now measure a memo hit and still publish under a name that says they price the missing memo, which is the quantity M26/T26.8's 55x was judged on.
+- Failure: A reader re-running the bench to price 'no memo' gets a number within a few ns of `short, memo warm (hit)`. The printed guidance ('the gap is what M26/T26.8 removes') describes a gap that no longer exists, so the row cannot measure what it names.
+- Showing: Run `cargo run --release -p benches --bin bindings`. The 'Badge layout, unchanged (no memo)' and 'Chip layout, unchanged (no memo)' medians land beside 'short, memo warm (hit)', not near the '~410 ns' trim.rs:310 cites for a reshape. `grep -n FoldedText crates/fulgurite-widgets/src/trim.rs` shows both fields.
+- Fix: Rename the rows to 'memo hit (since T26.8)'. Either add a miss arm that alternates the text, as the Label miss arm does, or delete the stale 'no memo' comment and the println.
+
+**R-l-21: `--bin textarea` (K81a's arm) never asserts the keystroke landed**
+- Area: benches-fixtures. Location: `benches/src/bin/textarea.rs:87`. Severity S3. Task T91.74.
+- Claim: Both timed loops post Tab to focus the TextArea, then post Text 'x' and time the pump. Nothing checks that the area took focus or that its text grew by n bytes, so a focus or dispatch change that drops the keystroke turns the rows into still-frame timings. K81a (docs/plan-shaped-paint.md) and T45.10 are judged on these rows. Its sibling `--bin markdown` asserts its setup ('setup: the appends did not land'); this one does not.
+- Failure: The rows publish a fast keystroke time if the Tab no longer focuses the area (focus order, an overlay rule, a changed Tab semantics) or the Text event is not consumed. That would pass K81a's 1.5x comparison trivially, with both sides idle.
+- Showing: Injection: delete textarea.rs:87 (`h.post(Event::Key { key: Key::Tab, ... })`) and :119. Run `cargo run --release -p benches --bin textarea -- 1 100`. It prints rows and exits 0, now timing frames in which no character was typed; no line fails or says so.
+- Fix: After the loop, assert the area's text length is the document length + n, and print it beside the timing. Assert `pump`'s handled flag, or the focus, after the Tab.
+
+**R-l-22: miri-smoke says its scrolled click 'resolves to a different row' and checks nothing that it ran**
+- Area: benches-fixtures. Location: `fixtures/miri-smoke/src/main.rs:126`. Severity S3. Task T91.74.
+- Claim: The module doc claims a smoke run of 'hit testing, dispatch, a scrolled repeater'. The step comment says a click 'resolves to a different row'. Nothing asserts that any dispatch landed: `clicks`, `rows` and `hits` are only printed. The binary runs in `just release-shape` and `just smoke` as the whole-core exercise. If the repeater's hit or dispatch path stops being reached, for example the instance press lands outside the button or the row handler is never resolved, the run is still exit 0. The run is crash-only, but its claim that these paths run is not checked.
+- Failure: A regression that makes repeater rows unclickable (the class M56 found: 'a scrolled Repeat asked the wrong row for its handler') leaves `rows=[]` in the output and the gate green.
+- Showing: Injection: in fixtures/miri-smoke/src/main.rs `bind`, replace `r.pick.on_click = on_pick;` with `r.pick.on_click = \|_, _\| {};`. `cargo run -p miri-smoke` still exits 0 and prints `rows=[]`, and `just release-shape` stays green.
+- Fix: Assert `!app.rows.is_empty()` and that the scrolled click's row is greater than or equal to the first row after the scroll (5). Assert `app.clicks >= 1 + 7` (save plus inbox), and `hits > 0`.
+
+**R-l-23: overlays.md says Select owns opening via on_event; since M33/T33.3 the application opens it through the trigger's on_click**
+- Area: book. Location: `book/src/overlays.md:115`. Severity S3. Task T91.74.
+- Claim: The chapter teaches that Select 'owns **opening**: a press on the trigger is consumed in `Node::on_event` ... It cannot be an `on_click`'. It also says closing needs no application code ('here it is what happens when you write no code for it'). At HEAD the opposite holds. Select is controlled: opening is the trigger's `on_click`, which the application writes, and dismissal needs the application's `on_dismiss` to clear its `open`, or the next binding reopens the menu.
+- Failure: An author builds a Select from this chapter and leaves the trigger's `on_click` at its default, because the book says the widget opens itself. Clicking the trigger then does nothing. An author who does wire `open` and writes no `on_dismiss`, because the book says closing needs no code, gets a menu that reopens on the next bound frame after Escape or a press outside.
+- Showing: In crates/fulgurite/tests/select.rs, delete the fixture line `app.ui.sel.trigger.on_click = \|s: &mut App, _: &EventCtx\| s.open = true;` (about line 98) and run `a_press_on_the_trigger_opens_it`. It goes red with "the trigger did not open the menu". The widget does not open itself, contrary to overlays.md:115.
+- Fix: Rewrite the 'Select<S>: the dropdown' section to the M33 controlled shape: the trigger's on_click sets `open`, a row's on_click records the choice, `on_dismiss` clears `open`, and the value-form `#[bind(.., open)]`. Correct the struct sketch, and fix the stale comment in tests/select.rs:209-211.
+
+**R-l-24: overlays.md says Incremental answers an overlay opening with whole-frame damage; T26.11 made it align the two streams**
+- Area: book. Location: `book/src/overlays.md:37`. Severity S3. Task T91.74.
+- Claim: The chapter says that opening an overlay changes the stream's length, 'which `Incremental` already answers with whole-frame damage. Correct, and already built.' Since M26/T26.11, Incremental keeps the previous frame and damages only the common-prefix/suffix middle. The same chapter later says a context menu's opening 'damages the list's ink and nothing else', which contradicts the earlier sentence.
+- Failure: A reader takes from the book that opening a popup costs a full repaint. They then either avoid overlays for performance reasons, or treat a full-window damage report on popup open as expected. That would hide a regression of T26.11, which AGENT.md records as a 37.5x damage reduction.
+- Showing: crates/fulgurite/tests/retain_align.rs::a_frame_that_grows_damages_only_what_appeared passes at HEAD: an Incremental frame that grows reports less than the viewport. The book's sentence predicts Damage::All, so the shipped test contradicts the chapter. Inject `lengths_align` -> `false` in Incremental's finish path and the same test goes red, which shows the book describes the injected behaviour, not the shipped one.
+- Fix: Replace the sentence with the T26.11 behaviour: Incremental aligns prefix and suffix and damages the middle, and only `Streaming<N>` answers a length change with Damage::All. Cite docs/results-* for the ratio rather than restating it.
+
+**R-l-25: layout.md's 'A Fixed child does not shrink to fit ... nothing clamps it and nothing warns' is false at HEAD**
+- Area: book. Location: `book/src/layout.md:244`. Severity S3. Task T91.74.
+- Claim: The first of the chapter's 'Two traps' says a child given more pixels than its parent 'takes them and overflows; nothing clamps it and nothing warns'. Every leaf resolves its box through `resolve_self`, which clamps a `Fixed` length to the limits it was offered. The agent's W1003 (since M55/T55.6) and W1004 warn about a child that escapes its parent or collides with a sibling. The anecdote the trap rests on, a container laying its children out across its offer, was a defect that M56 fixed (`within_own_size`).
+- Failure: A reader designs around a non-existent overflow, for example by hand-clamping Fixed sizes. Worse, they rely on the claimed absence of a warning and ignore W1003 when it fires. The trap the chapter teaches is not the one the framework has.
+- Showing: Add a ```rust snippet (or test) to the chapter: `#[widget(column)] struct Ui { a: Fixed }` with `ui.a = Fixed { w: 400.0, h: 20.0 }`, laid out under `Constraints { max_w: 300.0, .. }`. Assert `st[1].size.w == 400.0`, which is what the book claims. It fails, because `st[1].size.w` is 300.0. Separately, crates/fulgurite-agent/tests/lint.rs::w1003_fires_on_escape_without_clip passes at HEAD and contradicts 'nothing warns'.
+- Fix: Replace the trap with what holds now: a Fixed length is clamped to its offer. Keep the T16.7 story as history and attribute it to the container-across-offer defect M56 fixed. Point at W1003/W1004 as the warning.
+
+**R-l-26: layout.md teaches 'three container modes' and 'three lengths', but the derive accepts wrap and grid and Length has four cases**
+- Area: book. Location: `book/src/layout.md:3`. Severity S3. Task T91.74.
+- Claim: The chapter opens with 'three container modes, three lengths'. Its mode table lists only row/column/stack, under the sentence '`#[widget(...)]` on a `StaticTree` struct picks one'. The derive has accepted `wrap` and `grid` (with `columns = n`) since M27/T27.8, and attributes.md documents them. The intro's 'three lengths' contradicts the chapter's own '## Four lengths' heading, written when M85 added `Flexible`.
+- Failure: A reader of the layout chapter, the one place the book teaches container modes, never learns that wrap or grid exist. They hand-build a flow layout out of rows. The chapter also contradicts itself on the number of lengths.
+- Showing: Add a ```rust block to layout.md using `#[derive(StaticTree, Default)] #[widget(grid, columns = 2)] struct G { a: Fixed, b: Fixed, c: Fixed }`, and assert that `c` starts a second line (`st[3].pos.y > 0.0`). It compiles and passes under `just book`, which shows a fourth and fifth mode the chapter says do not exist. Mechanically, `grep -c 'wrap\\|grid' book/src/layout.md` returns 0 while macros/src/lib.rs:289-291 accepts both.
+- Fix: Say five modes (row, column, stack, wrap, grid), add them to the table with a pointer to attributes.md and M27/T27.8, and fix 'three lengths' to four.
+
+**R-l-27: agent.md's selector table omits `%k` and `~=`, and claims `~text` is the only term that reaches a repeater row**
+- Area: book. Location: `book/src/agent.md:204`. Severity S3. Task T91.74.
+- Claim: The selector table lists `#id`, kind, `~text`, `@file:line`, a table index and `#a > #b`. It then says '`~text` is the one term that reaches inside a virtualized list. Every other term is matched against the const `NodeDesc`'. The parser also accepts `%k` (row k of a repeater, M24/T24.4, the per-row addressing AGENT.md lists as done) and `~=text` (exact text, M27/T27.12). `%k` reaches arena rows without matching text. The agent's own rustdoc on `TextContains` repeats the stale claim.
+- Failure: An agent or drive author following the book addresses a repeater row by its text, or by arithmetic over a resolved box. Those are the two fragile shapes `%k` was built to replace (lib.rs:2551-2558). Two rows with prefix-sharing names (`RichText`/`RichTextEditor`) cannot be told apart, because the book never mentions `~=`.
+- Showing: crates/fulgurite-agent/tests/rows.rs::a_row_index_is_scoped_to_the_repeater_that_owns_it resolves `#left > %0` and `#right > %2` to rows (lines 438-441), and an_exact_text_selector_picks_one_of_two_prefixed_rows uses `~=`. Both pass at HEAD, so a documented-surface check over the book's selector table misses two live terms. `grep -c '%k\\|~=' book/src/agent.md` returns 0.
+- Fix: Add `%k` (with `#owner > %k`) and `~=text` rows to the table, rewrite the 'one term' paragraph to name `%k` as the index route and `~text` as the text route, and fix TextContains' rustdoc in the same commit.
+
+**R-l-28: text.md names the widgets that read line_height and overflow, omits Selectable, and says the lint would report it**
+- Area: book. Location: `book/src/text.md:47`. Severity S3. Task T91.74.
+- Claim: The chapter says '`Label`, `TextArea` and `RichText` read it [line_height]; the sheet lint reports a rule that sets it on anything else', and that '`Label` and `AppBar` read' overflow. Selectable (M80/T80.4) declares both fields in its seed and honours line_height in layout, so W1010 does not report such a rule, contrary to the chapter.
+- Failure: A reader expects a `line-height` rule on a Selectable to be reported as having no effect, and drops it. The rule in fact changes the Selectable's pitch. The book's list of what reads the field is the documented basis for W1010's verdict.
+- Showing: Build a tree with a Selectable and a sheet rule `Selector::Kind("selectable")` with `Patch::new().line_height(1.5)`, then run `ui.lint` (as crates/fulgurite-agent/tests/lint.rs does for W1010). No W1010 is reported, and the Selectable's laid-out height changes against the same tree without the rule. Both contradict text.md:47-48.
+- Fix: Add Selectable to both reader lists, or say that the lint derives the reader set from each widget's Seed mask rather than listing widgets in prose.
+
+**R-l-29: InlineText's derived PartialEq compares stale bytes past len**
+- Area: core. Location: `crates/fulgurite/src/inline.rs:27`. Severity S3. Task T91.74.
+- Claim: `#[derive(PartialEq, Eq)]` on `InlineText { buf: [u8; N], len }` compares the whole buffer. `clear`, `remove_range` and `set_from_str` leave old bytes past `len`, so two values with equal `as_str()` compare unequal.
+- Failure: `InlineText::<8>::new("abcdef")` followed by `remove_range(3..6)` is `!=` `InlineText::<8>::new("abc")`, and a cleared buffer is `!=` `InlineText::default()`. Code that compares storage values (an application's change detection, a test's expected value) sees a change where there is none. The `String`-backed build compares by content.
+- Showing: `let mut a = InlineText::<8>::new("abcdef"); a.remove_range(3..6); assert_eq!(a, InlineText::<8>::new("abc"));` fails in crates/fulgurite/tests/inline.rs.
+- Fix: Implement PartialEq/Eq (and Hash, if added) by `as_str()`, or zero the tail on every shrink.
+
+**R-l-30: BakedFace ignores newlines: a multi-line text measures and caret-maps as one line**
+- Area: core. Location: `crates/fulgurite/src/font.rs:153`. Severity S3. Task T91.74.
+- Claim: `BakedFace::shape` breaks lines only on overflow at spaces. A '\n' is looked up as a glyph, gets advance 0 and stays on the same line. The doc calls this "the minimum a text box needs to be usable", and the desktop measurer does break on '\n'.
+- Failure: On the embedded profile, a Label or text field holding "Line 1\nLine 2" measures one line tall and paints "Line 1Line 2" run together. Its clusters all report line 0, so a caret after the newline sits on the first line.
+- Showing: `BakedFace` (any test face, e.g. fixtures/embedded's) `.measure("a\nb", px, 0.0).h` equals one `line_height` rather than two. `assert!(h >= 2.0 * lh)` fails. Shaping into a `Vec<Cluster>` and asserting the cluster for 'b' has `line == 1` also fails.
+- Fix: Treat '\n' as a hard break: record its cluster, set widest, x = 0, line += 1.
+
+**R-l-31: invalidate.rs module doc still says every handler marks everything and that narrowing is OPEN**
+- Area: core. Location: `crates/fulgurite/src/invalidate.rs:46`. Severity S3. Task T91.74.
+- Claim: The module's "What is not answered here" section says that a handler that ran marks everything, "is what App's callers use", and that this is "Recorded as OPEN in docs/plan-invalidation.md T16.7". M29/T29.6 and M33 shipped narrowing for split applications. The host now marks all only when `!A::STATE_IS_SPLIT`, and bindings mark their own node through an address cache rather than "at zero runtime cost".
+- Failure: A reader (or the book, which cites module docs) concludes that handled events always cost a full-tree frame and that the design question is open, though it was settled and measured in docs/results-damage-precision.md T29.6.
+- Showing: crates/fulgurite-shell/tests/conservative_marks.rs `a_handled_event_narrows_only_for_a_split_application` passes, asserting that a split application's handled click leaves `Marks { all: false, .. }`. That contradicts the module doc's claim that a handler that ran marks everything.
+- Fix: Rewrite the section to point to M29/T29.6 and M33: split applications narrow, and unsplit ones mark everything.
+
+**R-l-32: Book orphan-anchor check is a substring match, so an anchor whose name prefixes an included one is never reported**
+- Area: scripts. Location: `scripts/check_book_includes.sh:136`. Severity S3. Task T91.74.
+- Claim: The reverse direction looks up `$abs<TAB>$name` with `grep -qF`, a substring search over lines `abs<TAB>included_name`. An orphan `// ANCHOR: recording` in a file whose `recording_image` anchor is included is treated as included. This is the prefix defect the forward direction's comment (lines ~78-84) says was fixed.
+- Failure: An anchor added ahead of its chapter, or left behind when a chapter stops including it, goes unreported whenever an included anchor in the same file starts with its name. AGENT.md's rule 'anchors only WITH the chapter that consumes them' is then unenforced for that file.
+- Showing: Static plant: `append crates/fulgurite/src/retain.rs '// ANCHOR: recording'` and `append crates/fulgurite/src/retain.rs '// ANCHOR_END: recording'`, with CHECK='./scripts/check_book_includes.sh' and EXPECT='ANCHOR: recording` is included by no chapter'. At HEAD it stays green. With `grep -qxF` it goes red by name.
+- Fix: Use `grep -qxF` (whole-line match) on `$abs $name`.
+
+**R-l-33: firmware-delta's cached base reads the work tree's binaries when CARGO_TARGET_DIR is absolute**
+- Area: scripts. Location: `scripts/firmware_delta.sh:79`. Severity S3. Task T91.74.
+- Claim: The base worktree records cargo's artifact paths in .fwd-paths once and reuses them on every later run. With an absolute CARGO_TARGET_DIR, or a `[build] target-dir` in ~/.cargo/config.toml, the base and work builds write the same paths. Each work build therefore overwrites the 'base' binaries, and the next run's base is the previous work tree.
+- Failure: `export CARGO_TARGET_DIR=$PWD/target/shared; just firmware-delta HEAD~1` on a task that grew firmware_interactive by 2 KB: the first run FAILs correctly. A second run (cache hit) prints `.text N -> N (+0)` and exits 0, so K4's per-task cap passes for a task over it.
+- Showing: With an absolute CARGO_TARGET_DIR exported: plant `static PAD: [u8; 2048]` used by firmware_interactive's main in the work tree, then run `./scripts/firmware_delta.sh HEAD` twice. Run 1 prints 'FAIL: firmware_interactive grew 2048 B' and exits 1. Run 2 prints '(+0) bound 1000' and exits 0.
+- Fix: Copy the base binaries into `$WT/.fwd-bin/` (or record their sizes in `.fwd-sizes`) at build time and read those. Or force `CARGO_TARGET_DIR=$PWD/target` inside the base subshell.
+
+**R-l-34: windows-rss runs in `just live` but never fails: K89b prints FIRES with exit 0, and window 2's first present is not asserted**
+- Area: scripts. Location: `scripts/windows_rss.sh:82`. Severity S3. Task T91.74.
+- Claim: The only bound windows-rss checks, K89b's GPU share < 50%, is printed and never acted on. The second window's first present is polled for 4 s and never asserted. The script is in scripts/live.sh's aggregate, so `just live` and `just ci` report it as 'pass' even when the shared-context claim it measures is broken.
+- Failure: Revert T89.10's context sharing so each window makes its own wgpu device. windows-rss prints 'GPU share 17.5 / 17.5 MB = 100% (bound < 50%: FIRES)' and exits 0, and `just live` reports `windows-rss: pass`. If window 2 never presents within 4 s, its RSS is read before its surface exists and the share reads low, with no complaint.
+- Showing: Inject in the GPU backend: make each window create its own device instead of the shared context (undo `5f025ad`'s sharing). Then run `scripts/live.sh windows-rss`: the log ends in 'FIRES' and the aggregate line reads 'windows-rss: pass'.
+- Fix: Exit non-zero when share_ratio >= 0.5. After the poll, fail when window 2's presents is still 0.
+
+**R-l-35: windows-drive's no-agent daemon leg passes if the daemon exits 0 at once**
+- Area: scripts. Location: `scripts/windows_drive.sh:131`. Severity S3. Task T91.74.
+- Claim: The `phase5-noagent` leg claims the daemon 'still runs to its own Request::Quit' with no endpoint. It asserts only exit status 0 within 10 s: no minimum run time, no tick count, no Request::Quit line in the log. The agent legs check `(e) the daemon ended at about tick N, before its Quit at tick 40` (windows_drive.py:871), but this leg has no drive at all.
+- Failure: A regression where a windowless program with no agent endpoint returns from the event loop at once, for example `event_loop.exit()` when there are no windows and no agent, exits 0 in milliseconds. The leg passes, though the daemon never ticked, never opened its panel and never reached tick 40.
+- Showing: Inject in fulgurite-winit's run loop: when the session is windowless and FULGURITE_AGENT_ADDR is unset, call `event_loop.exit()` in the first `about_to_wait`. Run `scripts/windows_drive.sh`: the agent legs still pass (they set the endpoint), and `phase5-noagent` reports 'app exit status: 0 (expected 0)' and passes.
+- Fix: Assert a floor on run time (QUIT_AT x PERIOD, about 4.8 s, less a margin), or have the daemon print its tick at Request::Quit and grep the log for tick 40.
+
+**R-l-36: SVG StrokedRect whose width reaches the box's smaller side emits a zero-size rect and draws nothing, where both rasterisers draw the filled box**
+- Area: shell. Location: `crates/fulgurite-shell/src/svg.rs:204`. Severity S3. Task T91.74.
+- Claim: The writer insets the path by width/2 and sets the size to `(side - width).max(0.0)`. When width >= the smaller side, that side is 0, and SVG disables rendering of a rect with zero width or height. Since R-close-6 (7be8970a), the canvas and GPU clamp such a border to fill the box. A Style border_width (ops.rs:99) at or above a small control's height reaches this.
+- Failure: stroked_rect([0,0,10,10], RED, 0.0, 10.0) is a filled red square on the canvas. The SVG writes `width="0.00" height="0.00"` and shows nothing.
+- Showing: New test in tests/svg.rs: render stroked_rect([0,0,10,10], RED, 0.0, 10.0) and assert the emitted element has non-zero width and height (or is a filled rect). At HEAD the output contains `width="0.00" height="0.00"` and the test fails.
+- Fix: Clamp width to half the smaller side, as the rasterisers do, and emit a filled rect when the clamped border fills the box.
+
+**R-l-37: Contrast counts a run whose centre is clipped as 'never seen', so a partly visible run is never measured**
+- Area: shell. Location: `crates/fulgurite-shell/src/contrast.rs:294`. Severity S3. Task T91.74.
+- Claim: A run is put in `clipped` and skipped whenever its centre is outside the clip in force. The module doc (:39) and the field doc (:109) say such a run is never seen. That is false for a run that straddles the clip edge, such as a label half scrolled out of a ScrollView, or a run in a box shorter than its text. The visible half is never measured, so a failing pair there passes the per-demo contrast gate.
+- Failure: push_clip([0,0,100,30]); rect([0,0,100,100], BLACK); text([0,20,50,50], "hi", 12, BLACK). Rows 20..30 show black on black (1:1). The report gives measured=0, clipped=1, and no failure.
+- Showing: New unit test in contrast.rs with the list above: assert `r.measured.len() == 1` and `r.min().unwrap().ratio < 4.5`. At HEAD measured is empty and clipped is 1, so the test fails.
+- Fix: Sample the visible part of the run's rect (for example, the centre of rect ∩ clip) instead of the rect's centre, or document the limitation accurately.
+
+**R-l-38: Golden diff misreports a dimension change with equal pixel count as 0 differing pixels, and writes a malformed diff PPM on any size change**
+- Area: shell. Location: `crates/fulgurite-shell/src/golden.rs:194`. Severity S3. Task T91.74.
+- Claim: diff_stats treats only a body-length change as a size change. A 20x10 reference against a 10x20 frame has equal-length bodies, so it is compared pixel by pixel using the reference's width. A uniform frame reports `0 of 200 pixels differ, inside [0,0,0,0]` even though the verdict is Differs, because the headers differ. diff_image always writes the reference's header. When the frame is larger, it then appends more pixels than that header declares; when smaller, fewer. The '.diff.ppm' that the module calls 'the part that makes a golden usable' is then not a valid PPM. The doc comment at :191-193 says a size change is a total difference.
+- Failure: A layout change transposes a recorded canvas, or grows it. The test fails with "0 of 200 pixels differ", or the diff artifact will not open in a viewer.
+- Showing: New test in tests/golden.rs: record a 20x10 all-white canvas, then compare a 10x20 all-white canvas. Assert `Differs { differing, .. }` has differing == 200. At HEAD it is 0. For the artifact, compare a 20x20 canvas against a 20x10 reference, and assert the diff file's length equals its header's 3·w·h plus the header length. At HEAD it is 600 bytes longer.
+- Fix: Compare the parsed dimensions first. On a mismatch, report a total difference and write the diff with the larger frame's header (or no diff).
+
+**R-l-39: decode_gif refuses frames over the gif crate's default 50 MB limit as Malformed, below its own documented 256 MiB ceiling**
+- Area: shell. Location: `crates/fulgurite-shell/src/image.rs:348`. Severity S3. Task T91.74.
+- Claim: MAX_DECODED_BYTES documents 256 MiB as the point past which a decode answers TooLarge. decode_gif builds DecodeOptions::new() without set_memory_limit, so gif 0.14.2 caps each frame's RGBA buffer at 50,000,000 bytes (reader/mod.rs:125). A well-formed GIF with a frame over ~3536x3536 is therefore refused as `Malformed("memory limit reached")` before too_large is consulted.
+- Failure: A valid 3700x3700 single-frame GIF (54.8 MB RGBA, under 256 MiB) answers ImageError::Malformed instead of decoding. The error also blames the file instead of a size limit.
+- Showing: Test behind `image`: encode a 3700x3700 one-frame GIF with the gif crate's Encoder, then call decode_gif. Assert Ok with w == 3700. At HEAD it returns Err(Malformed(..)) and the test fails.
+- Fix: Set `opts.set_memory_limit(MemoryLimit::Bytes(MAX_DECODED_BYTES))` so the two limits agree, and map DecodingError::MemoryLimit to TooLarge.
+
+**R-l-40: The SVG writer does not clip a text run to its rect, against Cmd::Text's renderer contract**
+- Area: shell. Location: `crates/fulgurite-shell/src/svg.rs:229`. Severity S3. Task T91.74.
+- Claim: Since R-close-2 (decision D11), Cmd::Text states that a renderer draws the run clipped to `rect`, and the canvas and GPU both do. The SVG Renderer emits a bare <text> at rect[0], rect[1]+0.8·size with no clip. Ink past the rect, such as a long label in a narrow box or descenders below a short box, appears in the export and not on screen. The module doc claims the writer handles the whole command vocabulary.
+- Failure: text([0,0,20,16], "a long label", 12, RED) shows the full string in the export, where both rasterisers cut it at x=20.
+- Showing: New test in tests/svg.rs: render one text run and assert the <text> element is inside a `<g clip-path=` whose clipPath rect equals the run's rect. At HEAD there is no clip-path and the test fails.
+- Fix: Wrap each <text> in a group clipped to its rect, through open_clip and close_clip, once clip ids are unique.
+
+**R-l-41: sin_cos_deg turns a tiny negative angle into 90 degrees**
+- Area: widgets. Location: `crates/fulgurite-widgets/src/vector.rs:102`. Severity S3. Task T91.74.
+- Claim: `d - floor(d/360)*360` rounds to exactly 360.0 in f32 for any d in about (-1.5e-5, 0). Then `q = floor(360/90).rem_euclid(4) = 0` and `r = (360 - 0).clamp(0, 90) = 90`, which takes the `r == 90.0` arm and returns (1, 0), a quarter turn. `fract_euclid` in core guards exactly this rounding (num.rs:71-74, `if f >= 1.0 { 0.0 }`); `sin_cos_deg` does not.
+- Failure: A VectorText whose bound angle settles at -1e-6 from an animation, or from an atan-derived value, is drawn rotated 90 degrees. Its layout box swaps width and height (`turned`), so the surrounding layout jumps too.
+- Showing: Add a unit test: `let (s, c) = fulgurite_widgets::vector::sin_cos_deg(-1e-6); assert!(s.abs() < 1e-4 && (c - 1.0).abs() < 1e-4, "{s} {c}");`. At HEAD it returns (1.0, 0.0).
+- Fix: After reducing `d`, map `d >= 360.0` to 0.0, as `fract_euclid` does.
+
+**R-l-42: Axis and tooltip labels collapse to "0.00" for small-scale data**
+- Area: widgets. Location: `crates/fulgurite-widgets/src/chart.rs:583`. Severity S3. Task T91.74.
+- Claim: `fmt_num` caps decimals at 2, but `nice_scale` produces steps down to any power of ten. For data whose maximum is under about 0.02, every y tick label reads the same. The tooltip, which formats at `step / 10`, rounds every value under 0.005 to "0.00".
+- Failure: A BarChart with axes over error rates [0.001, 0.004, 0.002] draws five y labels that all read "0.00", and hovering a bar shows "0.00". The scale carries no information.
+- Showing: Add a unit test: `let (step, ticks) = nice_scale(0.004); let labels: Vec<String> = (0..=ticks).map(\|t\| { let mut b = [0u8; 16]; fmt_num(step * t as f32, step, &mut b).to_string() }).collect();` and assert the labels are pairwise distinct. At HEAD all are "0.00".
+
+**R-l-43: ScrollView::overflow() disagrees with the range scroll is clamped to when the scroller has padding**
+- Area: widgets. Location: `crates/fulgurite-widgets/src/scroll.rs:209`. Severity S3. Task T91.74.
+- Claim: `overflow()` is documented as "the range `scroll` is clamped to", but it subtracts the outer size (`st[i].size`, padding included). `layout` clamps against the inner viewport (`outer - padding`). With padding p on the main axis, `overflow()` is p too small.
+- Failure: An app that implements "scroll to bottom" as `sv.scroll = sv.overflow(&st, i)` on a scroller with `padding: 10` stops 20 px short of the end. An "at end?" check of `scroll >= overflow()` is true 20 px early.
+- Showing: Copy fulgurite/tests/scroll_view.rs's setup (viewport 100, content 240) and give the scroller `Patch::new().padding(Edges::all(10.0))`. Set `scroll = 1e9`, lay out, and assert `s.scroll == s.overflow(&st, 0)`. At HEAD it reads 160 against 140.
+
+**R-l-44: Picker restore takes an out-of-range swatch or file index without logging, against the reload rule**
+- Area: widgets. Location: `crates/fulgurite-widgets/src/reload.rs:457`. Severity S3. Task T91.74.
+- Claim: The module's rule 1 is that "Every restore that cannot use a saved value keeps the fresh one and logs it", and Strip, Chooser and Pagination check their range through `took`. Picker writes `color` and `file` straight from the JSON with only `.max(0)`. A build with fewer swatches or files keeps an index no cell matches, and nothing is logged.
+- Failure: v1 has a FilePicker with 8 files and the user picks file 7. The edited v2 lists 3 files. After the swap the trigger reads "", no cell is lit, and `take_log()` is empty, so the swap silently dropped the value.
+- Showing: With the `reload` feature: build a FilePicker, call `set_files` with three names, then `restore` it from `json!({"open":false,"color":0,"year":2026,"month":1,"day":1,"hour":0,"minute":0,"file":7})`. Assert that `fulgurite::reload::take_log()` is non-empty and that `file < file_count()`. At HEAD the log is empty and file is 7.
+
+**R-l-45: No test pins the `Cursor` to `CursorIcon` mapping; swapping two arms stays green**
+- Area: agent-winit. Location: `crates/fulgurite-winit/src/cursor.rs:26`. Severity S4. Task T91.74.
+- Claim: `icon()` claims that every variant maps to the right platform cursor ('Total, deliberately'). No test in the workspace calls `cursor::icon` or `cursor::apply`. The only call site is lib.rs:1144, which needs a live window. A transposed arm compiles, because the match is still total, and nothing turns red.
+- Failure: Swap `Cursor::ColResize => CursorIcon::RowResize` and `Cursor::RowResize => CursorIcon::ColResize`. A SplitPane or PaneGrid divider then shows the perpendicular resize arrow, and `cargo test -p fulgurite-winit` and every drive stay green.
+- Showing: Apply the ColResize/RowResize swap and run `cargo test -p fulgurite-winit`. It passes, which is the vacuity. The new test, `assert_eq!(icon(Cursor::ColResize), CursorIcon::ColResize)` for all eight variants, goes red under the swap.
+- Fix: Add a table test that asserts `icon(c)` for each of the eight variants.
+
+**R-l-46: A trace records a method's error under the key "result", so the JSONL cannot tell a failed method from an answer**
+- Area: agent-winit. Location: `crates/fulgurite-agent/src/trace.rs:90`. Severity S4. Task T91.74.
+- Claim: `ask` keeps an error 'as the error', per its doc. It stores the `error` object in the same slot as a result, and `to_jsonl` writes every entry as `{"method": m, "result": value}`. A Lumen-format reader, which the doc says 'reads ours', sees a successful result whose body happens to be `{code, message}`.
+- Failure: `collect(.., Some("#nope"))` writes `{"method":"ui.explain","result":{"code":-32602,"message":"no node matches..."}}`. Tooling that filters on an `error` key reports the explain as having succeeded.
+- Showing: In tests/trace.rs `the_jsonl_carries_every_method_including_the_ones_that_errored`, add `assert!(jsonl.lines().any(\|l\| l.contains("\"error\"")))`. It fails today.
+- Fix: Keep a flag per entry and emit `"error"` for failed methods.
+
+**R-l-47: grid.rs cites `fulgurite-shell/src/lib.rs:694` for the handled `mark_all`; that line is now the shadow oracle's `differs` closure**
+- Area: benches-fixtures. Location: `benches/src/bin/grid.rs:584`. Severity S4. Task T91.74.
+- Claim: Arm C's doc points readers to `mark_all()` at `fulgurite-shell/src/lib.rs:694`. The handled-event marking now lives in `Host::mark_handled` (lib.rs:2157-2177), and since M29/T29.6 it narrows for split applications. The same doc block also says arms are 'reported as (layout µs, paint µs, raster µs)', but they return `()` and report through `Samples`.
+- Failure: A reader following the citation lands in unrelated oracle code and misses that the split path narrows.
+- Showing: `sed -n 694p crates/fulgurite-shell/src/lib.rs` prints the `differs` closure, not a `mark_all` call. `grep -n 'fn mark_handled' crates/fulgurite-shell/src/lib.rs` gives 2157.
+- Fix: Cite `Host::mark_handled` by name, not by line, and correct the return-shape sentence.
+
+**R-l-48: binsize's manifest describes two binaries; the crate has one**
+- Area: benches-fixtures. Location: `fixtures/binsize/Cargo.toml:8`. Severity S4. Task T91.74.
+- Claim: The manifest says 'Code-size comparison: two binaries doing the same work over the same 90-node shape, one per path'. Only `src/bin/binsize.rs` exists, and `check-extra` prints its size with no comparison and no bound.
+- Failure: A reader expects a comparison arm that was removed. The printed size has nothing to compare against and cannot fail.
+- Showing: `ls fixtures/binsize/src/bin` prints one file. `grep -n binsize justfile` shows no bound applied.
+- Fix: Reword it as a single-binary size record, and say it is unbounded.
+
+**R-l-49: invalidation and cascade benches call Ten10 'ten columns of ten'; it is ten 90-node Blocks**
+- Area: benches-fixtures. Location: `benches/src/bin/invalidation.rs:86`. Severity S4. Task T91.74.
+- Claim: Both benches describe the fixture as 'ten columns of ten'. Ten10 is ten `Block`s of 90 nodes each, 901 nodes. The marked subtree is a 90-node Block, which the 'a tenth of the tree' clause gets right and the shape description does not.
+- Failure: Readers scaling the per-node figures from the comment get 100 nodes, not 901.
+- Showing: `cargo run --release -p benches --bin invalidation` prints 'layout of 901 nodes' and '(nodes 1..91)' for the marked range, which contradicts 'ten columns of ten'.
+- Fix: Say 'ten 90-node Blocks (901 nodes); one Block is a tenth'.
+
+**R-l-50: text.md says the desktop storage profile is `Cow<'static, str>`, but the alloc default is `String`**
+- Area: book. Location: `book/src/text.md:19`. Severity S4. Task T91.74.
+- Claim: The storage list presents `Cow<'static, str>` as the desktop choice. The framework's default text storage under `alloc` is `String`, and under no-alloc it is `InlineText<64>`. Cow is only one type that satisfies `AsRef<str> + Default`.
+- Failure: A reader assumes the desktop `Label` stores a borrowed literal for free. In fact a default `Label` holds an owned `String`, so `set("...")` allocates.
+- Showing: In a ```rust book block built with alloc: `assert_eq!(core::any::type_name::<fulgurite::text::DefaultTextStorage>(), "alloc::string::String")`. It passes, which contradicts the chapter's naming of Cow as the desktop profile.
+- Fix: Name `String` (alloc default) and `InlineText<N>` (no_std default), and mention Cow as an option the blanket impl allows.
+
+**R-l-51: overlays.md's Popup sketch lists three anchors; `Anchor` has five**
+- Area: book. Location: `book/src/overlays.md:65`. Severity S4. Task T91.74.
+- Claim: The `Popup<W>` sketch gives `anchor: Anchor, // Below \| Above \| Over`. The enum also has `WindowBottom` (M57/B34, toasts) and `At { x, y }` (M90/T90.4). The chapter itself uses `At` later. The sketch also omits `passive` and `modal`, which the Tab section depends on.
+- Failure: A reader of the sketch does not know that a toast anchor exists and assumes a context menu needs a custom anchor. The chapter contradicts itself between line 65 and line 210.
+- Showing: `grep -c WindowBottom book/src/overlays.md` returns 0. Matching every variant of `fulgurite_widgets::popup::Anchor` against only the book's three names fails to compile with a non-exhaustive-match error naming `WindowBottom` and `At`.
+- Fix: List all five variants in the sketch (or include popup.rs's struct by anchor) and add `passive`/`modal`.
+
+**R-l-52: The `symbols` module's doc comment is attached to `build_fields`**
+- Area: core. Location: `crates/fulgurite/src/reload.rs:251`. Severity S4. Task T91.74.
+- Claim: Lines 251-258 ("The symbol names a reloadable app exports and a loader looks up ...") were meant for `pub mod symbols` but sit directly above `build_fields`'s own doc, so rustdoc joins them. `build_fields` opens by describing symbol names, and `symbols` has no module doc. Lines 22-23 also repeat `#[cfg(feature = "alloc")]`.
+- Failure: Rustdoc for `fulgurite::reload::build_fields` starts with a paragraph about symbol names, and `fulgurite::reload::symbols` is undocumented.
+- Showing: `cargo doc -p fulgurite --features reload` (or reading the source): the summary line for `build_fields` on the module index is "The symbol names a reloadable app exports and a loader looks up."
+- Fix: Move lines 251-258 above `pub mod symbols` and delete the duplicate cfg.
+
+**R-l-53: "No observe, on purpose" comments sit above an observe impl (Divider, Skeleton)**
+- Area: widgets. Location: `crates/fulgurite-widgets/src/indicator.rs:403`. Severity S4. Task T91.74.
+- Claim: Both widgets now implement `observe` (M57/D7: `set_hidden`, plus busy and GenericContainer for Skeleton). A stale comment in the same impl block still says they have none on purpose and are "allowed by name in the agent's coverage walk" as a GenericContainer. They publish `hidden`, which that claim does not describe.
+- Failure: A reader who trusts the comment deletes the `observe` impl as dead or contradictory. The leaves then publish as visible nameless containers again, which is the defect the M57/D7 sweep flagged.
+- Showing: `grep -n -A22 'No `observe`, on purpose' crates/fulgurite-widgets/src/trim.rs` shows the comment followed, in the same `impl Node for Divider`, by `fn observe` at trim.rs:104. Emitting either node in a11y_roles.rs's `snapshot` returns `is_hidden() == true`, which contradicts the comment's "stays GenericContainer" with nothing published.
