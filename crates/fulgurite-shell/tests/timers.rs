@@ -424,3 +424,33 @@ fn an_hour_returns_and_a_stall_that_fits_delivers_everything() {
     assert_eq!(h.app.fired.len(), 30, "a stall that fits the outbox delivers every firing");
     assert_eq!(counted, 0, "and counts nothing");
 }
+
+/// **M91/T91.36 (R-core-data-7): declaring a timer twice is one timer.**
+/// `every` appended a second `(kind, key)` and `cancel` removed one, so
+/// "start" clicked twice then "stop" left a timer firing; tasks-demo
+/// cancelled before every `every` to work around it.
+/// `the_host_publishes_its_earliest_deadline` above cancels, but never a
+/// timer declared twice.
+///
+/// Setup asserted: both declarations were accepted. The second one's
+/// period wins (it replaces, it does not add), which the accept half
+/// reads from the next deadline.
+#[test]
+fn every_twice_then_cancel_leaves_no_timer() {
+    let mut t = Timers::new();
+    assert!(t.every(TICK, 1, 50.0), "setup: the first declaration was accepted");
+    assert!(t.every(TICK, 1, 30.0), "setup: the second declaration was accepted");
+    let held = t.len();
+    let next = t.earliest();
+    t.cancel(TICK, 1);
+    let mut out = Outbox::new();
+    let fired = t.advance(1000.0, &mut out).fired();
+    println!(
+        "every twice: {held} timers held (want 1), next due {next:?} (want 30.0); after one \
+         cancel, {} held, {fired} firings in 1 s (want 0)",
+        t.len()
+    );
+    assert_eq!(fired, 0, "a timer declared twice still fired {fired} times after its cancel");
+    assert_eq!(held, 1, "the same (kind, key) twice is one timer, not {held}");
+    assert_eq!(next, Some(30.0), "the second declaration's period replaces the first's");
+}

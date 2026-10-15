@@ -1461,3 +1461,10 @@ under `just bench-lock`, quiet** (load1 3.14 / 2.48 on 32 cores):
 
 The empty drain is unchanged to the hundredth of a nanosecond; every
 other median is inside its parent's range.
+
+**R-core-data-7, in the same task:** `Timers::every` on a `(kind, key)`
+already running now replaces it (period and next firing; its coalesced
+count is kept) instead of appending a twin one `cancel` did not stop.
+`tests/timers.rs` `every_twice_then_cancel_leaves_no_timer`: before, 2
+timers held and **33** firings in 1 s after the cancel; after, 1 held and
+0. tasks-demo's cancel-before-`every` in `on_shot_timer` is removed.

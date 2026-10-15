@@ -936,12 +936,29 @@ impl Timers {
     /// deadline above about 1.8e22 ms is no `Duration` and no `Instant`
     /// (R7-F10; `fulgurite-winit` waits without a deadline then, since
     /// M47/T47.1).
+    ///
+    /// **A `(kind, key)` already running is replaced, not added**
+    /// (M91/T91.36, R-core-data-7): its period becomes `period_ms` and
+    /// its next firing is a whole new period away; its coalesced count
+    /// is kept. Until T91.36 a second `every` appended a twin that one
+    /// [`Timers::cancel`] did not stop, so "start" twice then "stop" left
+    /// a timer firing. A replace is taken at capacity, since it adds
+    /// nothing.
     pub fn every(&mut self, kind: u64, key: u64, period_ms: f32) -> bool {
-        if !period_ms.is_finite() || period_ms <= 0.0 || self.len == Timers::CAPACITY {
+        if !period_ms.is_finite() || period_ms <= 0.0 {
             self.refused += 1;
             return false;
         }
         let p = to_us(period_ms).max(1);
+        if let Some(t) = self.t[..self.len].iter_mut().find(|t| (t.0, t.1) == (kind, key)) {
+            t.2 = p;
+            t.3 = p;
+            return true;
+        }
+        if self.len == Timers::CAPACITY {
+            self.refused += 1;
+            return false;
+        }
         self.t[self.len] = (kind, key, p, p, 0);
         self.len += 1;
         true

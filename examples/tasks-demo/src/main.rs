@@ -670,7 +670,7 @@ fn on_shot(s: &mut Tasks, _: &fulgurite::EventCtx) {
 /// window answers from its redraw, with no agent call in flight.
 fn on_shot_timer(s: &mut Tasks, _: &fulgurite::EventCtx) {
     s.shot_ticks = 0;
-    s.timers.cancel(KIND_SHOT, 1);
+    // Replaces a timer already armed by an earlier click (M91/T91.36).
     s.timers.every(KIND_SHOT, 1, 500.0);
 }
 
