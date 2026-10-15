@@ -1808,53 +1808,81 @@ impl Agent {
         // W1011 (M27/T27.3): two nodes with the same author id. Static —
         // it reads the const table and nothing else — so it is computed
         // here rather than by the per-frame auditor.
-        // **Scoped, since M27/T27.0's third landing.** A duplicate is
-        // only *unaddressable* when a descendant step cannot separate
-        // the two — that is, when they share the nearest enclosing node
-        // that has an id of its own. Two `#chooser-trigger`s under
-        // `#a` and `#b` are both reachable as `#a > #chooser-trigger`
-        // and `#b > #chooser-trigger`, and reporting them would be the
-        // lint crying wolf at the pattern the step exists to support.
         //
-        // Two under the *same* owner still cannot be told apart, and
-        // that is what this now reports.
-        let scope_of = |mut k: usize| -> usize {
-            loop {
-                let p = tree.table[k].parent;
-                if p == fulgurite::desc::NO_PARENT {
-                    return usize::MAX;
+        // **Asked of the resolver, since M91 (R-agent-5).** A duplicate
+        // is only *unaddressable* when no selector can separate it, and
+        // the most specific id selector a node has is the chain of its
+        // id-bearing ancestors: `#a > #b > #x`. That chain is resolved,
+        // and a node whose chain is ambiguous is reported. Two
+        // `#chooser-trigger`s under `#a` and `#b` resolve one each
+        // (M27/T27.0's third landing: the lint must not cry wolf at the
+        // pattern the descendant step exists to support). Before this
+        // the lint scoped an id to its nearest owner with an id, which
+        // `>` does not: `#a > #x` matches at any depth, so an `#x` under
+        // `#a` beside another under `#a > #b` was silent and had no
+        // selector at all.
+        //
+        // One finding per set of nodes that cannot be told apart, on the
+        // last of them, naming the first.
+        let ix = Index::build(tree);
+        // The chain of a node's id-bearing ancestors, outermost first.
+        let chain_of = |i: usize| -> String {
+            let mut chain = vec![tree.table[i].wid];
+            let mut k = i;
+            while tree.table[k].parent != fulgurite::desc::NO_PARENT {
+                k = tree.table[k].parent as usize;
+                if !tree.table[k].wid.is_empty() {
+                    chain.push(tree.table[k].wid);
                 }
-                if !tree.table[p as usize].wid.is_empty() {
-                    return p as usize;
-                }
-                k = p as usize;
             }
+            chain.iter().rev().map(|w| format!("#{w}")).collect::<Vec<_>>().join(" > ")
         };
-        let mut seen: Vec<(&str, usize, usize)> = Vec::new();
+        let ambiguous = |sel: &str| match resolve_one(&ix, sel) {
+            Err((AMBIGUOUS, _, data)) => {
+                let mut with: Vec<u64> = data["candidates"]
+                    .as_array()
+                    .map(|c| c.iter().filter_map(|e| e["index"].as_u64()).collect())
+                    .unwrap_or_default();
+                with.sort_unstable();
+                Some(with)
+            }
+            _ => None,
+        };
+        let mut reported: Vec<Vec<u64>> = Vec::new();
         for (i, d) in tree.table.iter().enumerate() {
-            if d.wid.is_empty() {
+            // An id on one node only resolves to it: the resolver is asked
+            // only about ids the table holds twice, which kept a lint of
+            // the showcase about five times cheaper than asking of every
+            // id (M91, R-agent-5's commit has the figures).
+            if d.wid.is_empty() || tree.table.iter().filter(|e| e.wid == d.wid).nth(1).is_none() {
                 continue;
             }
-            let scope = scope_of(i);
-            match seen.iter().find(|(w, s, _)| *w == d.wid && *s == scope) {
-                Some(&(_, _, first)) => {
-                    let mut o = self.node_ident(tree, i as u32);
-                    o.insert("code".into(), audit::codes::DUPLICATE_ID.into());
-                    o.insert(
-                        "message".into(),
-                        format!(
-                            "author id `{}` is on node {i} and node {first}, both inside \
-                             the same owner — neither is addressable: `#{}` resolves to \
-                             neither, and not even `#owner > #{}` can tell them apart",
-                            d.wid, d.wid, d.wid
-                        )
-                        .into(),
-                    );
-                    o.insert("detail".into(), json!({ "wid": d.wid, "first": first }));
-                    findings.push(Value::Object(o));
-                }
-                None => seen.push((d.wid, scope, i)),
+            let selector = chain_of(i);
+            let Some(with) = ambiguous(&selector) else { continue };
+            if reported.contains(&with) {
+                continue;
             }
+            // Report on the set's last ambiguous member, as the lint
+            // always has: a later one that is ambiguous too will.
+            if with.iter().any(|&j| j as usize > i && ambiguous(&chain_of(j as usize)).is_some()) {
+                continue;
+            }
+            let first = with.iter().copied().find(|&j| j as usize != i).unwrap_or(i as u64);
+            reported.push(with);
+            let mut o = self.node_ident(tree, i as u32);
+            o.insert("code".into(), audit::codes::DUPLICATE_ID.into());
+            o.insert(
+                "message".into(),
+                format!(
+                    "author id `{}` is on node {i} and node {first}, and no selector tells them \
+                     apart: its most specific one, `{selector}`, matches both — neither \
+                     `#{}` nor any `#owner > #{}` addresses node {i}",
+                    d.wid, d.wid, d.wid
+                )
+                .into(),
+            );
+            o.insert("detail".into(), json!({ "wid": d.wid, "first": first, "selector": selector }));
+            findings.push(Value::Object(o));
         }
         json!({ "frame": self.frame, "findings": findings })
     }

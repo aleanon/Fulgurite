@@ -218,6 +218,13 @@ pub mod codes {
     ///
     /// Static: it depends on the const table alone, so it is computed
     /// beside the sheet lint rather than per frame by the auditor.
+    ///
+    /// **Judged by the resolver** (M91, R-agent-5): a node is reported
+    /// when its most specific id selector — the chain of its id-bearing
+    /// ancestors, `#a > #b > #x` — is ambiguous. Copies under different
+    /// owners are not reported, since a descendant step separates them;
+    /// a copy nested under its twin's owner is, since `#a > #x` matches
+    /// at any depth.
     pub const DUPLICATE_ID: &str = "W1011";
     /// A stylesheet length the cascade repaired instead of applying —
     /// M55/T55.5 (R16-F5, R16-F6).

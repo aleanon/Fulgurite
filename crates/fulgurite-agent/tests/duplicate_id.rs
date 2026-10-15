@@ -168,3 +168,58 @@ fn two_copies_under_one_owner_are_still_reported() {
         "two `#cell`s share the owner `#only` and neither is addressable: {f:?}"
     );
 }
+
+/// **Nested copies are a duplicate too** — M91, R-agent-5. The lint
+/// scoped an id to its nearest owner with an id, but `#a > #x` matches at
+/// any depth: an `#x` directly under `#a` and another under `#a`'s child
+/// `#b` have different nearest owners, so the lint was silent, while
+/// `#a > #x` matches both and the outer one has no selector at all. The
+/// lint now asks the resolver: a node whose most specific id chain is
+/// ambiguous is reported.
+#[test]
+fn a_copy_nested_under_its_twin_is_reported() {
+    #[derive(StaticTree, Default)]
+    #[widget(column, spacing = 0.0)]
+    struct Inner {
+        #[widget_id("x")]
+        x: Label,
+    }
+
+    #[derive(StaticTree, Default)]
+    #[widget(column, spacing = 0.0)]
+    struct Outer {
+        #[widget_id("x")]
+        x: Label,
+        #[widget_id("b")]
+        b: Inner,
+    }
+
+    #[derive(StaticTree, Default)]
+    #[widget(column, spacing = 0.0)]
+    struct Nest {
+        #[widget_id("a")]
+        a: Outer,
+    }
+
+    // The consequence, asserted: the outer `#x` has no selector.
+    let mut app = Nest::default();
+    let styles = pass::default_styles(&app);
+    let mut states = vec![NodeState::default(); Nest::NODE_COUNT];
+    pass::layout(&mut app, &styles, &mut states, VIEW);
+    let tree = TreeRef::of_root(&app, &styles, &states);
+    let agent = Agent::new();
+    let ask = |sel: &str| {
+        agent.dispatch(&tree, &json!({ "jsonrpc": "2.0", "id": 1, "method": "ui.resolve", "params": { "selector": sel } }))
+    };
+    let outer = ask("#a > #x");
+    println!("`#a > #x` -> {}", outer["error"]["message"]);
+    assert_eq!(outer["error"]["code"], -32002, "setup: `#a > #x` is not ambiguous: {outer}");
+    assert!(ask("#a > #b > #x").get("result").is_some(), "setup: the nested `#x` is not addressable");
+
+    let f = findings::<Nest>();
+    let d = dupes(&f);
+    println!("W1011 findings on a nested duplicate: {} (want 1): {d:?}", d.len());
+    assert_eq!(d.len(), 1, "a nested duplicate id drew {} W1011 findings, not one", d.len());
+    let outer_x = fulgurite::style::index_of_wid(<Nest as Widget>::SUB_TABLE, "x").unwrap();
+    assert_eq!(d[0]["index"].as_u64(), Some(outer_x as u64), "the finding is not on the outer `#x`, the unaddressable one");
+}
