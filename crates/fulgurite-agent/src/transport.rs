@@ -271,7 +271,7 @@ const HTTP_REFUSAL: &str = "this is a JSON-RPC line protocol, not HTTP: send one
 ///
 /// In all, since M91 (R-agent-6): the bound was 250 ms *per read*, so a
 /// peer sending a byte every 200 ms kept a refusal reading until its
-/// 64 KiB ran out — about an hour and a half.
+/// 64 KiB ran out — 65,536 one-byte reads, about three and a half hours.
 fn refuse(out: &mut TcpStream, reply: Value) {
     use std::net::Shutdown;
     let _ = send_line(out, &reply);
