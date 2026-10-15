@@ -1637,6 +1637,23 @@ Method:
 **T91.70 — core** (R-l-1, R-l-2, R-l-3, R-l-4, R-l-5). Arena ids nesting, inherited
 `disabled` in the a11y/agent tree, `restore_keep`'s map merge,
 `InlineClusters` capacity, and RTL vertical alignment.
+**Done 2026-10-15**, five commits `b1766c0`..`4db406f`. What building
+found:
+- **R-l-2's Focus half was wrong in the finding.** Focus was advertised
+  under a disabled container too: the derive's static walk hands each
+  field its own table, so `disabled_at` in `emit_node` cannot see an
+  enclosing struct's container. The fix is a pass over the finished tree
+  (`observe::emit_root`), which also covers arena rows.
+- **R-l-1 changes only nested ids.** A top-level instance id is
+  unchanged, so no pinned id moved; a nested one sets bit 62
+  (`observe::INSTANCE_NESTED`), and the agent's `%k` refuses it.
+- **R-l-4's fix is the run's width, not `N + 1` clusters**, which needs a
+  const expression stable Rust lacks; a mixed-direction full buffer still
+  loses more than its end, and the doc says so.
+- **R-l-5 needed the axis, which nothing at run time carried.** `Seed`
+  gained `align_vertical` (in padding, .rodata +0); `mirror_styles` takes
+  the seeds. Reversing a row's order and a Host hook that re-applies the
+  mirror after a re-cascade are not built.
 
 **T91.71 — widgets** (R-l-10, R-l-11, R-l-12, R-l-13, R-l-14). A hidden VectorText, the
 chart tooltip's clamp panic, `Fit::Cover` overflow, the skeleton shimmer
@@ -2186,11 +2203,11 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-close-7 | S3 | T91.85 | fixed | `4aaa6d0`; Spinner on the GPU (RTX 4070) under Xephyr: 110.7 → 59.5 presents a second (bound 75.0), software 60.0; every backend on the deadline, `Backend::paced` removed; the leg builds with `gpu` and a fallback skips (77). The real desktop not measured (monitors in DPMS Off: 1.0 a second either way) |
 | R-close-8 | S3 | T91.86 | fixed | `b4be3af`; under the panic screen the tree published [boom, count] → the screen's four lines, none of the application's; after R the application's is back. The window's adapter update on the failed frame is not shown (needs a live assistive technology) |
 | R-close-9 | S3 | T91.87 | fixed | `42e2899`; found by Phase I (T91.49). `TestApp::fill` of seven lines (all three endings) into a `TextArea`: refused, got "onetwothree…" → the seven lines; a single-line fill unchanged |
-| R-l-1 | S2 | T91.70 | open | round 2 (core) |
-| R-l-2 | S2 | T91.70 | open | round 2 (core) |
-| R-l-3 | S2 | T91.70 | open | round 2 (core) |
-| R-l-4 | S2 | T91.70 | open | round 2 (core) |
-| R-l-5 | S2 | T91.70 | open | round 2 (core) |
+| R-l-1 | S2 | T91.70 | fixed | `b1766c0`; two sibling repeaters' inner leaves: one id 0x8000200000000000, 8 distinct ids for 9 nodes → 9 for 9; a nested id sets bit 62, keeps the outermost container and mixes the path into the row field; top-level ids unchanged |
+| R-l-2 | S2 | T91.70 | fixed | `776fcfd`; button under `#box { disabled }`: is_disabled false **and Focus advertised** (the static walk's sub-table hides the container, so the finding's "Focus already withheld" was wrong) → disabled, no Focus; agent `ui.resolve` disabled and `getAppliedStyles` state.disabled false → true |
+| R-l-3 | S2 | T91.70 | fixed | `e34a4d2`; kept struct's `BTreeMap` saved {"a": 1}: restored {} with no line → {"a": 1}; a saved key a `deny_unknown_fields` struct refuses is dropped and named |
+| R-l-4 | S2 | T91.70 | fixed | `4f69a6b`; full `TextInput<InlineText<6>>` select-all tint 40 px → 48 (six 8 px advances); `TextInput` takes a missing end edge from the run's width; firmware +12 B |
+| R-l-5 | S2 | T91.70 | fixed | `4db406f`; RTL row's 10 px child y 30 → 0, a column's still mirrors (x 190 of 200); `Seed::align_vertical` from the derive, .rodata +0; row order reversal and a Host re-apply hook not built |
 | R-l-6 | S2 | T91.73 | open | round 2 (scripts) |
 | R-l-7 | S2 | T91.73 | open | round 2 (scripts) |
 | R-l-8 | S2 | T91.72 | open | round 2 (shell) |
