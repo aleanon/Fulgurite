@@ -90,6 +90,37 @@ fn cover_fills_the_box_and_overflows_the_other_axis() {
     let (w, h) = (r[2] - r[0], r[3] - r[1]);
     assert!(w >= 99.99 && h >= 99.99, "covers the box: {w}x{h}");
     assert!((w / h - 2.0).abs() < 0.01, "and still keeps the aspect");
+
+    // **And is cropped to its own box** — M91, R-l-12. `Cover` is
+    // documented as "cropped", and the overflow above was drawn: 50 px
+    // over each neighbour, outside the rect damage and hit testing use.
+    // The clip in force at the image command, intersected over every
+    // open scope, must lie inside the node's box.
+    let node = [st[1].pos.x, st[1].pos.y, st[1].pos.x + st[1].size.w, st[1].pos.y + st[1].size.h];
+    let mut clips: Vec<[f32; 4]> = vec![[f32::MIN, f32::MIN, f32::MAX, f32::MAX]];
+    let mut at_image = None;
+    for c in &list.cmds {
+        match c {
+            Cmd::PushClip { rect } => {
+                let o = *clips.last().unwrap();
+                clips.push([rect[0].max(o[0]), rect[1].max(o[1]), rect[2].min(o[2]), rect[3].min(o[3])]);
+            }
+            Cmd::PopClip => {
+                clips.pop();
+            }
+            Cmd::Image { .. } => at_image = Some(*clips.last().unwrap()),
+            _ => {}
+        }
+    }
+    let clip = at_image.expect("setup: an image command");
+    let drawn = [r[0].max(clip[0]), r[1].max(clip[1]), r[2].min(clip[2]), r[3].min(clip[3])];
+    println!("node {node:?}; image {r:?}; clip at the image {clip:?}; drawn {drawn:?}");
+    assert_eq!(node, [0.0, 0.0, 100.0, 100.0], "setup: the node is the 100x100 box");
+    assert!(
+        drawn[0] >= node[0] - 0.01 && drawn[1] >= node[1] - 0.01 && drawn[2] <= node[2] + 0.01 && drawn[3] <= node[3] + 0.01,
+        "a Cover image draws outside its own box: {drawn:?} against {node:?}"
+    );
+    assert_eq!(clips.len(), 1, "the clip scopes are balanced");
 }
 
 #[test]

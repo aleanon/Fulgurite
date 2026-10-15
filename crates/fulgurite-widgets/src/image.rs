@@ -33,7 +33,8 @@ pub enum Fit {
     /// Largest size that fits inside the box, aspect kept. Letterboxed.
     #[default]
     Contain,
-    /// Smallest size that covers the box, aspect kept. Cropped.
+    /// Smallest size that covers the box, aspect kept. Cropped to the
+    /// node's box, by a clip scope around the image (M91, R-l-12).
     Cover,
 }
 
@@ -158,7 +159,21 @@ impl Node for Image {
             out.rounded_rect(r, st[i].bg, st[i].radius);
             fulgurite::ops::border(st, i, out);
         }
-        out.image(self.placed(r), self.id, self.tint, self.frame);
+        // **`Cover` is cropped to the node's own box** — M91, R-l-12. The
+        // placed rect is larger than the box on one axis, and drawn
+        // unclipped it covered the neighbours, outside the rect damage and
+        // hit testing use, so an animated image left its overflow stale.
+        // A clip scope only when the placed rect leaves the box: every
+        // other fit draws inside it, and costs no scope.
+        let at = self.placed(r);
+        let overflows = at[0] < r[0] || at[1] < r[1] || at[2] > r[2] || at[3] > r[3];
+        if overflows {
+            out.push_clip(r);
+        }
+        out.image(at, self.id, self.tint, self.frame);
+        if overflows {
+            out.pop_clip();
+        }
     }
 
     fn hit(&self, st: &[NodeState], i: usize, x: f32, y: f32) -> Option<Hit> {
