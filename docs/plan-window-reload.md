@@ -149,7 +149,12 @@ hot_ice spawns `cargo watch`, which is an external install. Here, a
 window shows. On completion, the output's CRC is checked, the file is
 copied to `lib<app>-hot-<N>.so`, and the swap is scheduled for the next
 frame boundary. Builds are coalesced: a save during a build queues
-exactly one more.
+exactly one more. *(Amended 2026-10-15, M91/T91.40, R-reload-4: nothing
+deleted a copy, so `target/reload` grew by one library per swap. The
+`Reloader` now unlinks a copy once it is neither the running build nor
+the one before it, and at once when it is refused or superseded before
+it swapped. The library stays mapped, which Linux and macOS allow;
+Windows refuses, and there the copy stays.)*
 
 ### 2.7 Which side of the seam a setting is on
 

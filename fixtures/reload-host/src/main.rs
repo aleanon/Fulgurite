@@ -121,6 +121,12 @@ fn main() {
     // build must leave the running library in place — its `output` names
     // v2's library, as a stale file from an earlier build would — and
     // the next good build must swap.
+    // Copies an earlier run left: removed, because this run's copies take
+    // the same names (`-hot-1` onward), so a stale one would read as made
+    // here, or a new one as old.
+    for c in copies_in(&args[1]) {
+        std::fs::remove_file(&c).expect("an earlier run's copy");
+    }
     let mut r = Reloader::new();
     let mut cur: Box<dyn Session> = Box::new(v1.boot(0, None).expect("v1 boots"));
     cur.frame(0.0, W, H);
@@ -262,6 +268,19 @@ fn main() {
     assert!(after.contains("clicks: 2"), "the swap lost the count: `{after}`");
     println!("  ok: the swap reported the shape change; #value moved {before} -> {after_i}");
 
+    // ---- M91/T91.40 (R-reload-4): the copies a swap leaves behind ----
+    //
+    // Every accepted build is copied to a path of its own (the loader
+    // caches by path), and nothing deleted them: `target/reload/` grew by
+    // one cdylib per swap for as long as a window ran. This Reloader took
+    // five copies above -- v2, v3, v-panic (refused), v-grow, v4 -- and
+    // the running build and the one before it are all that need to stay.
+    let made = copies_in(&args[1]);
+    println!("copies left beside the builds after 5 copied (4 swapped, 1 refused): {} (bound 2) {made:?}", made.len());
+    assert_eq!(r.reloads, 4, "setup: the Reloader did not swap four times");
+    assert!(made.len() <= 2, "{} copies of swapped and refused builds are left on disk, bound 2: {made:?}", made.len());
+    println!("  ok: only the running build and the one before it are kept on disk");
+
     refused_swap_reissues_nothing(&args[6], &args[7]);
     chain_across_a_swap(&args[6], &args[7]);
     sipper_across_a_swap(&args[6], &args[7]);
@@ -269,6 +288,18 @@ fn main() {
     answer_then_swap(&args[6], &args[7]);
 
     println!("\nWINDOW RELOAD (headless): PASS");
+}
+
+/// The `-hot-N` copies a `Reloader` wrote beside the library at `p`.
+fn copies_in(p: &str) -> Vec<std::path::PathBuf> {
+    let dir = Path::new(p).parent().expect("a library in a directory");
+    let mut out: Vec<_> = std::fs::read_dir(dir)
+        .expect("the builds' directory")
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("-hot-")))
+        .collect();
+    out.sort();
+    out
 }
 
 /// The descriptors a session's saved bytes carry as in flight — the

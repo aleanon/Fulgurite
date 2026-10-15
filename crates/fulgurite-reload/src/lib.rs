@@ -784,6 +784,25 @@ pub mod hot {
         pub reissued: fulgurite_shell::Reissued,
         /// A build is running.
         pub building: bool,
+        /// The copies the last two successful swaps put in, oldest first —
+        /// M91/T91.40 (R-reload-4). Every other copy is unlinked when it
+        /// stops being one of these (see [`Reloader::outcome`]).
+        kept: Vec<PathBuf>,
+    }
+
+    /// **Unlink a copy this `Reloader` wrote** — M91/T91.40 (R-reload-4).
+    ///
+    /// Every accepted build is copied to a path of its own and every
+    /// library stays loaded (§2.5), and until T91.40 nothing deleted a
+    /// copy, so `target/reload/` grew by one cdylib per swap for as long
+    /// as a window ran. **Unlinking a mapped library is safe on Linux**
+    /// and on macOS: the mapping holds the inode, and the name is never
+    /// reused, because copy numbers are process-wide (`COPIES`). Windows
+    /// refuses to delete a loaded DLL; there the removal fails and the
+    /// copy stays, which is the behaviour before T91.40 and costs only
+    /// disk. A failure is therefore ignored.
+    fn unlink(copy: &Path) {
+        let _ = std::fs::remove_file(copy);
     }
 
     /// The copy number, **process-wide** — M88/T88.1. It was a field of
@@ -836,7 +855,9 @@ pub mod hot {
                         // the ordinary case of fixing a typo back to the
                         // source that last built.
                         self.error = None;
-                        self.pending = None;
+                        if let Some((old, _)) = self.pending.take() {
+                            unlink(&old);
+                        }
                         return;
                     }
                     let n = COPIES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
@@ -853,7 +874,11 @@ pub mod hot {
                         self.error = Some(format!("{}: {e}", copy.display()));
                         return;
                     }
-                    self.pending = Some((copy, h));
+                    // A copy that was waiting and never swapped in is
+                    // superseded, and never opened: unlinked (T91.40).
+                    if let Some((old, _)) = self.pending.replace((copy, h)) {
+                        unlink(&old);
+                    }
                 }
                 Outcome::Failed { log, .. } => {
                     self.error = Some(log);
@@ -913,6 +938,9 @@ pub mod hot {
                 Ok(b) => b,
                 Err(e) => {
                     self.error = Some(format!("{}: {e}", path.display()));
+                    // Refused: it will never be opened again, since the
+                    // next build is a new copy (T91.40).
+                    unlink(&path);
                     return false;
                 }
             };
@@ -930,6 +958,8 @@ pub mod hot {
                         } else {
                             format!("the new build panicked while booting window program {index}: {report}")
                         });
+                        // Refused, and mapped: unlinked (T91.40).
+                        unlink(&path);
                         return false;
                     }
                 }
@@ -955,6 +985,12 @@ pub mod hot {
             }
             self.hash = Some(h);
             self.build = Some(build);
+            // **Keep the running copy and the one before it** (T91.40):
+            // copy N-2 is unlinked.
+            self.kept.push(path);
+            while self.kept.len() > 2 {
+                unlink(&self.kept.remove(0));
+            }
             self.reloads += 1;
             self.error = None;
             self.warning = (!logs.is_empty()).then(|| logs.join("\n"));
