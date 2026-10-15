@@ -1465,6 +1465,18 @@ R-scripts-gates-3 and -4 moved to T91.59, in Phase A.
   - "Not checkable" exits 77.
   - Bounds for idle-count, or remove it from `live`.
 - Each injection goes red.
+- **Built 2026-10-15** (`8681d69`, `6e5d737`), on :73. What building
+  found:
+  - **A third vacuous shape in `presented`.** A misspelt source
+    (`"surfacex"`) is read by the endpoint as the canvas, so the check
+    compared the canvas with itself and passed. The reply names the
+    source it read, and `ui_check` now refuses a reply for another one.
+  - The floor is judged once, before the checks, so a single check run
+    by hand (`ui_check.py centring`) has it too. `ui_check.py selftest`
+    (in `just static`) judges six canned endpoints both ways.
+  - idle-count's bounds: still 0 frames and 2 + one a 30 s wakes; the
+    timer one to two frames a period; the daemon timer a floor of half
+    a period's frame. It stays in `live`.
 
 **T91.53 — static gates** (R-scripts-gates-5, -6, -9; optionally the
 refuted R-scripts-gates-R1).
@@ -1964,7 +1976,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-agent-3 | S2 | T91.49 | fixed | `a4e5990`; seven lines filled with "new" → "new\nfour\n…" and "not an editable field" → "new"; needed a clustered measurer to show |
 | R-winit-3 | S2 | T91.15 | fixed | `164a24f` |
 | R-winit-4 | S2 | T91.15 | fixed | `7ee177c`; shown by read count (3 -> 0), not timed |
-| R-scripts-gates-2 | S2 | T91.52 | open |  |
+| R-scripts-gates-2 | S2 | T91.52 | fixed | `8681d69`; 0 Buttons (role injected away) and a -32601 read-back both passed `live-gate` → "0 Button nodes, floor 5" rc 1 and "NOT CHECKED" rc 77 |
 | R-scripts-gates-3 | S2 | T91.59 | fixed | `56da895`; scale-1 window green as the scale-2 leg, now refused by name |
 | R-scripts-gates-4 | S2 | T91.59 | fixed | `0630bd3`; a software leg on the GPU and 0 drops were unread, now refused |
 | R-tests-vacuous-1 | S2 | T91.2 | fixed | `843bd5c`; union deleted: 0 red, now 1600 px; dilate deleted: 0 red, now 753 px |
@@ -2016,7 +2028,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-scripts-gates-1 / R-tests-vacuous-3 | S3 | T91.1 | fixed | `bfce90e`; 18 skip lines and 48 passes masked, now 0 skips and 11 named failures |
 | R-scripts-gates-5 | S3 | T91.53 | open |  |
 | R-scripts-gates-6 | S3 | T91.53 | open |  |
-| R-scripts-gates-7 | S3 | T91.52 | open |  |
+| R-scripts-gates-7 | S3 | T91.52 | fixed | `6e5d737`; a 50 ms stray wake (301 wakes / 15 s), an untoggled timer and a `--still` daemon (0 frames / 125 periods) all passed → each exits 1 |
 | R-scripts-gates-8 | S3 | T91.45 | fixed | `3aba922`; renamed variable: exit 0 comparing a binary with itself before, exit 1 "linked sheet 'hand', not 'lss'" after; the marker is cargo's `build-script-executed` cfgs, not a `cargo:warning` (see T91.45) |
 | R-scripts-gates-9 | S3 | T91.53 | open |  |
 | R-tests-vacuous-2 | S3 | T91.2 | fixed | `6081f88`; 578 of 578 label px uncovered, by name |
