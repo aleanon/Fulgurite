@@ -1521,6 +1521,16 @@ R-agent-8).
   - Scan `app.rs` minus its test module, with an accept direction.
   - Map child ids to rows.
   - A changing leg, or narrow the "zero" claim to idle frames.
+- **Built 2026-10-15** (`532747a`, `acd88cb`, `49ac207`). What building
+  found:
+  - **R-agent-8 is fixed in the framework, not narrowed.** The changing
+    leg read 1.00 allocation a call, so the journal keeps every frame's
+    changes in one ring whose capacity stays; the "zero" claim now holds
+    idle or changing.
+  - **R-examples-5's showing is the filter inverted**: `Repeat::observe`
+    announcing exactly the overrun row and none on screen passed, 1 < 6.
+  - R-examples-4's accept direction is a planted text the scan must
+    answer, and a blind scanner fails it.
 
 ### Phase K — doc currency
 
@@ -2027,7 +2037,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-agent-5 | S3 | T91.49 | fixed | `31d42a6`; a nested duplicate drew 0 → 1 W1011; `ui.lint` on the showcase 0.2 → 2.1 ms |
 | R-agent-6 | S3 | T91.50 | fixed | `f8669e1`; a drip-fed refused connection open 3006 → 350 ms (bound 1000); 48 drip-fed refusals pinned 49 → 16 threads (`MAX_REFUSALS`) |
 | R-agent-7 | S3 | T91.3 | decided-against | D12: a documented limit; shown real in `bcc4b03`, stated in `shadow_check`'s and the audit's rustdoc, pinned by `tests/shadow_masking.rs` |
-| R-agent-8 | S3 | T91.54 | open |  |
+| R-agent-8 | S3 | T91.54 | fixed | `49ac207`; a changing leg (one label flipped a frame): 1.00 → 0.00 allocs/`frame_done`, the journal's changes in one ring |
 | R-winit-5 | S3 | T91.41 | fixed | `a4ae21d`; Spinner on software, Xephyr :73: 93.9 → 59.5 presents a second (bound 75.0); `just present-rate`. Its GPU accept leg was never run on a GPU (built without `gpu`, and its fallback exited 0); run, it failed at 110.7: R-close-7 (T91.85) |
 | R-reload-1 | S3 | T91.40 | fixed | `e0391f5`; a swap refused by a second session's boot started the new build's step 0 1 time → 0; `Session::start_carried` (vtable appended; ABI stamp and `miri-reload` pass) |
 | R-reload-2 | S3 | T91.40 | fixed | `8d02d4f`; the seam's types read from `session.rs`: undeclared, `A11yTree`'s accesskit field fails by name; 24 types classified, 1 third-party path declared; the claim corrected in `build.rs` and `docs/step4-hot-reload.md` |
@@ -2036,8 +2046,8 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-examples-1 | S3 | T91.57 | open |  |
 | R-examples-2 | S3 | T91.51 | fixed | `0a63ed9`; three Button-demo presses then the Modal read "confirmed: 3" → "confirmed: 0" |
 | R-examples-3 | S3 | T91.51 | fixed | `0694bca`; ten re-binds of one grid row: 40 → 0 allocations, a counting allocator in the showcase's own tests |
-| R-examples-4 | S3 | T91.54 | open |  |
-| R-examples-5 | S3 | T91.54 | open |  |
+| R-examples-4 | S3 | T91.54 | fixed | `532747a`; a loop planted in app.rs: "markers found: []", ok → FAILED naming app.rs: EventLoop, run_app |
+| R-examples-5 | S3 | T91.54 | fixed | `acd88cb`; `Repeat::observe`'s filter inverted (announces only the overrun row): ok → FAILED, announced [row 5] vs on screen [rows 0-4] |
 | R-examples-6 | S3 | T91.57 | open |  |
 | R-examples-7 | S3 | T91.57 | open |  |
 | R-scripts-gates-1 / R-tests-vacuous-3 | S3 | T91.1 | fixed | `bfce90e`; 18 skip lines and 48 passes masked, now 0 skips and 11 named failures |
