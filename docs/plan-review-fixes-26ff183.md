@@ -1809,6 +1809,13 @@ breaks.** Found by Phase I. Group 5.
   as `Host::paste_with` already does when it types a paste as keys.
 - Gate: that test, plus a single-line fill into a `TextInput`
   unchanged (the accept direction).
+- **Built 2026-10-15** (`42e2899`). The test that should have caught it
+  was R-agent-3's `fill_replaces_a_multi_line_value`, which set its
+  starting value through the model and said why in a comment; it now
+  writes that value with `TestApp::fill`. The read-back compares with
+  the line endings normalised to `\n`. `input.type` still types a line
+  break as `Event::Text`: one JSON character is one event there by its
+  own rustdoc, and no finding names it.
 
 ## 3. Order and closes
 
@@ -2080,7 +2087,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-close-6 | S4 | T91.84 | open | found by T91.31; both backends agree |
 | R-close-7 | S3 | T91.85 | fixed | `4aaa6d0`; Spinner on the GPU (RTX 4070) under Xephyr: 110.7 → 59.5 presents a second (bound 75.0), software 60.0; every backend on the deadline, `Backend::paced` removed; the leg builds with `gpu` and a fallback skips (77). The real desktop not measured (monitors in DPMS Off: 1.0 a second either way) |
 | R-close-8 | S3 | T91.86 | fixed | `b4be3af`; under the panic screen the tree published [boom, count] → the screen's four lines, none of the application's; after R the application's is back. The window's adapter update on the failed frame is not shown (needs a live assistive technology) |
-| R-close-9 | S3 | T91.87 | open | found by Phase I (T91.49) |
+| R-close-9 | S3 | T91.87 | fixed | `42e2899`; found by Phase I (T91.49). `TestApp::fill` of seven lines (all three endings) into a `TextArea`: refused, got "onetwothree…" → the seven lines; a single-line fill unchanged |
 | R-wgpu-1 | S2 | T91.60 | open | found by T91.34 |
 | R-wgpu-2 | S2 | T91.61 | open | found by T91.34 |
 | R-wgpu-3 | S2 | T91.62 | open | found by T91.34 |
