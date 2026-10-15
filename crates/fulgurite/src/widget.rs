@@ -541,40 +541,6 @@ pub trait Node {
         false
     }
 
-    /// Measure under `limits` **without disturbing any memo, or anything
-    /// paint reads**.
-    ///
-    /// The ambient audit probes every leaf twice per frame, at 1e6 and
-    /// 2e6 px, to decide whether it is sized by its own content. Doing
-    /// that through `layout` left each `Label`'s measurement cache keyed
-    /// on the probe's constraints rather than the frame's, so the memo
-    /// missed on every subsequent frame — measured: 0 text measurements
-    /// per idle frame without the agent attached, 400 of 400 with it
-    /// (`docs/plan-review-fixes.md` F2.1).
-    ///
-    /// **A widget whose `layout` writes state that paint reads must
-    /// override this** — M41/T41.4, R1-F5. `TextInput` and `TextArea`
-    /// computed their scroll offset in `layout` from the limits they were
-    /// given, so the probe's 1e6 px box reset a scrolled field to zero;
-    /// under `Everything` the next layout put it back, and under the
-    /// `Boundaries` default an unrelated hover left the field unmarked
-    /// and paint drew the probe's scroll. M41/T41.7 found five more with
-    /// the live shadow oracle in the showcase: `Pagination` and `Strip`
-    /// cache each label's measured width for paint to centre by,
-    /// `RichText` places its words against the offered width, and
-    /// `NumberInput` and `Markdown` are **wrappers**, for which this
-    /// provided body lays the inner widget out instead of probing it —
-    /// the rule that a provided method is wrong for a wrapper.
-    /// `audit_is_inert.rs`'s sweep probes the leaf kinds the widget
-    /// crate ships, seeded with content, **with a measurer unlike the
-    /// layout's** (probing with the same one wrote back the value that
-    /// was already there), and compares each leaf's paint before and
-    /// after.
-    ///
-    /// The default *is* `layout`, which is right for a widget whose
-    /// layout writes only its `NodeState` row. `Label`, `Repeat`,
-    /// `TextInput`, `TextArea`, `Pagination`, `Strip`, `RichText`,
-    /// `Markdown` and `NumberInput` override it.
     /// Whether this node's content is **deliberately absent** right now —
     /// a closed popup.
     ///
@@ -604,6 +570,19 @@ pub trait Node {
     /// that did). Override it only where layout itself would decide
     /// something a probe must not, as `Repeat` does with its scroll
     /// clamp (T27.10).
+    ///
+    /// **Why the rule exists.** The audit probes every leaf twice per
+    /// frame, at 1e6 and 2e6 px. Through `layout`, that left a `Label`'s
+    /// memo keyed on the probe's constraints, so it missed on every later
+    /// frame (`docs/plan-review-fixes.md` F2.1); a scrolled `TextInput`
+    /// reset to zero under the probe's box and `Boundaries` painted it
+    /// (M41/T41.4, R1-F5); M41/T41.7 found the class in five more widgets.
+    /// A **wrapper** must forward this to the widget it wraps: the
+    /// provided body lays the inner widget out instead of probing it,
+    /// which is the rule that a provided method is wrong for a wrapper.
+    /// `audit_is_inert.rs`'s sweep probes every leaf kind the widget
+    /// crate ships, with a measurer unlike the layout's, and compares
+    /// each leaf's paint before and after.
     #[cfg(feature = "observe")]
     fn probe(
         &mut self,
