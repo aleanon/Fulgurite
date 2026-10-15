@@ -1272,8 +1272,8 @@ pub trait Painter {
     /// A border: an inset stroked rounded rect (M27/T27.1).
     ///
     /// **Required, deliberately, and this is the one design note worth
-    /// reading before adding another method here.** Six of this trait's
-    /// methods are provided, and a provided body acts on the *wrapper*
+    /// reading before adding another method here.** Eleven of this
+    /// trait's methods are provided, and a provided body acts on the *wrapper*
     /// rather than forwarding — which is how `Deferring` silently dropped
     /// every `Line` and `Image` under an overlay pass for a year. A
     /// border has no lossy fallback that is worth that risk, so this one

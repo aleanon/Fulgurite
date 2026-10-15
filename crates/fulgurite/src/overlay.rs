@@ -220,7 +220,9 @@ impl<const N: usize> OverlaySink for Overlays<N> {
 /// sink and forwards everything else.
 ///
 /// The wrapper shape `Scaled` and `Recording` already use, and it
-/// composes with them: `paint → Deferring(Recording(Scaled(sink)))`.
+/// composes with them, outermost: `paint → Deferring(Scaled(Recording(sink)))`.
+/// `Recording` sits inside `Scaled` so that damage is physical
+/// (M40/T40.1, R1-F1; [`crate::retain::Recording`]).
 pub struct Deferring<'a, O: OverlaySink> {
     inner: &'a mut dyn crate::display::Painter,
     sink: &'a mut O,

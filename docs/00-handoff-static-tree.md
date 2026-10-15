@@ -84,6 +84,10 @@ physical, because `Recording` sits inside `Scaled`
 even), independently, keeping at least one pixel per axis — so a hairline
 is crisp, shared edges stay shared, and the two backends agree at every
 scale (`docs/results-gpu.md` §2a). Other shapes keep exact geometry.
+*AMENDED 2026-10-15 (M91/T91.57, R-core-style-4): no longer true. Rounded
+and stroked rects (M57/A15), gradients and a text run's origin
+(M91/T91.30) are snapped by the same rule; lines, shadows, images and
+glass keep exact geometry (`Scaled`'s rustdoc).*
 
 The four properties that produce the performance, in rough order of importance:
 

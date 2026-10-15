@@ -2692,14 +2692,13 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             // left the physical one stale (R1-F1, M40/T40.1;
             // `tests/damage_scale.rs` is the gate).
             //
-            // At a scale of 1.0 `Scaled` is a forwarding wrapper, and
-            // under `Rebuild` `Recording` forwards to an empty
-            // `observe` the optimizer removes.
-            // **Retention inside `Scaled`, so it sees physical pixels** —
-            // M40/T40.1, and M57/A2 found and fixed the same line
-            // independently (R1-F1; `tests/scaled_damage.rs`): outside, it
-            // banked logical rects against a physical surface, and at
-            // scale 2 a change repainted a region half its size.
+            // M57/A2 found and fixed the same line independently
+            // (`tests/scaled_damage.rs`). At a scale of 1.0 `Scaled` is
+            // *not* a pure forwarding wrapper: it still snaps rects,
+            // rounded and stroked rects, gradients and a text run's
+            // origin to the device grid (`Scaled::new`). Under `Rebuild`,
+            // `Recording` forwards to an empty `observe` the optimizer
+            // removes.
             let mut rec = fulgurite::Recording::new(&mut self.list, &mut self.retain);
             let mut out = fulgurite::Scaled::new(&mut rec, self.scale);
             self.passes.paints += 1;

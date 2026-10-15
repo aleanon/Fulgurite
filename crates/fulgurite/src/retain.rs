@@ -893,11 +893,18 @@ impl<const N: usize> Retention for Streaming<N> {
 /// A [`Painter`] that hands every command to a [`Retention`] on its way
 /// through — M13/T13.8.
 ///
-/// The same shape as [`crate::Scaled`], and it composes with it:
+/// The same shape as [`crate::Scaled`], and it composes with it,
+/// **inside** it:
 ///
 /// ```text
-/// paint → Recording(Scaled(sink))
+/// paint → Scaled(Recording(sink))
 /// ```
+///
+/// The other order, `Recording(Scaled(sink))`, is R1-F1: retention
+/// banked each command before it was scaled, so its damage was logical
+/// against a physical surface, and at any scale but 1.0 a partial frame
+/// left the physical rect stale (the module docs, "Which space damage is
+/// in"; `crates/fulgurite-shell/tests/damage_scale.rs`).
 ///
 /// Retention sees content hashes and inked rects, never commands, which
 /// is what lets a host compute damage without keeping a display list.

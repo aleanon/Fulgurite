@@ -54,10 +54,13 @@ DisplayList  ←  Recording  ←  Scaled  ←  tree.paint()
 
 `Scaled` converts logical geometry to physical on the way in. `Recording`
 lets retention observe every command as it passes, so that closing the
-frame yields the damage without a second walk. At a scale of 1.0 `Scaled`
-is a forwarding wrapper, and under `Rebuild` retention forwards to an
-empty observer the optimizer deletes — so the two wrappers cost nothing
-when they are not doing anything.
+frame yields the damage without a second walk. `Recording` sits *inside*
+`Scaled` so that it sees physical pixels; the other order damaged a
+logical rect on a physical surface and left stale pixels at every scale
+but 1.0 (`docs/plan-physical-damage.md`). Under `Rebuild` retention
+forwards to an empty observer the optimizer deletes. `Scaled` is not free
+at a scale of 1.0: it still puts the edges of rects, gradients and a text
+run's origin on the device grid, one rounding per edge.
 
 This is also where a wrapper rule that has already cost this project a
 shipped defect applies — *Writing your own widget*, later in the book,

@@ -446,10 +446,10 @@ pub struct Seed {
     ///
     /// What the sheet lint ([`lint_sheet_deep`]) compares a rule against:
     /// a rule setting a field that no node it matches reads is a rule
-    /// that compiles and changes nothing. [`Fields::ALL`] from
-    /// [`Seed::new`], which never produces a finding — so a kind that has
-    /// not declared its reads is not linted rather than wrongly linted,
-    /// and `crates/fulgurite-widgets/tests/style_reads.rs` measures
+    /// that compiles and changes nothing. [`Seed::new`] requires the mask
+    /// (M26/T26.15); [`Fields::ALL`] comes only from [`Seed::unlinted`],
+    /// which never produces a finding and is the lint's off switch,
+    /// spelled. `crates/fulgurite-widgets/tests/style_reads.rs` measures
     /// every declared mask against what the kind's output actually does.
     pub reads: Fields,
     /// Which of this kind's colours are **palette roles** rather than
