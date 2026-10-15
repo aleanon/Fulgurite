@@ -1558,6 +1558,13 @@ commit, never here.
   AGENT.md.
 - Regenerate `docs/README.md`, and add a static check that it indexes
   every `docs/*.md`, with a plant.
+- **Built 2026-10-15** (`ce38259`, `f89dd37`). The README had more
+  drift than the finding named: its sample imported `Label` and `Button`
+  from core (M30 moved them), and its status still read "Milestones
+  M0–M9 are complete". The index's new rows say their reproducibility
+  was not re-audited, rather than claim it. The plant's path is built
+  from parts: `check_doc_paths.sh` reads scripts and refused the literal
+  name of a document that does not exist.
 
 **T91.57 — rustdoc and example docs** (R-core-pass-5, R-core-pass-6,
 R-core-style-4 / R-shell-host-4, R-core-data-9, R-widgets-text-7,
@@ -2074,8 +2081,8 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-docs-1 | S3 | T91.55 | fixed | `fc35f0b`; frame.md and damage.md said both steps mark the whole tree → a binding marks its node (T29.3), a split application's click marks its consumers (T29.6), an idle pump returns (T53.3) |
 | R-docs-2 | S3 | T91.55 | fixed | `d2cfabc`; "PLANNED, not built" → AMENDED (built by M16, default since M34); the per-axis clause OPEN → DEFERRED on T16.9's own condition |
 | R-docs-3 | S3 | T91.55 | fixed | `22ac2cf`; spec §7 AMENDED (no `fresh()`, no `Saved`; `save` returns a `Value`), and the five sites (inbox, spawn, `Button`, `PaintBox`, book events.md) |
-| R-docs-4 | S3 | T91.56 | open |  |
-| R-docs-5 | S3 | T91.56 | open |  |
+| R-docs-4 | S3 | T91.56 | fixed | `ce38259`; `--headless` (an opening count to counter-window, so a window) removed; 5 → 10 crates; the queue → AGENT.md; the sample compiled in a scratch crate |
+| R-docs-5 | S3 | T91.56 | fixed | `f89dd37`; 56 of 129 linked (73 unindexed) → 129 of 129; `check_docs_index.sh` in `just static`, red on the old index, plant `docs-index-missing` red by name |
 | R-docs-6 | S3 | T91.55 | fixed | `af0f8c0`; 2.50 ms named as `threads`+`simd`, the default 19.73 ms beside it |
 | R-core-pass-6 | S4 | T91.57 | open |  |
 | R-core-data-9 | S4 | T91.57 | open |  |
