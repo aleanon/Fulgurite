@@ -14,7 +14,8 @@
 //! # How "one of N" works in a static tree
 //!
 //! The tree's topology is its type, so a stage that can hold any of
-//! fifty-two demos cannot simply *become* each of them. It is an enum
+//! the catalogue's demos (`stage::DEMOS`, asserted against `CATALOG`)
+//! cannot simply *become* each of them. It is an enum
 //! (`stage::Demo`, M24/T24.3): one-of-N by construction, its active
 //! variant laid out in place in the parent's table, and the `Dyn` hatch
 //! this example once used left for content whose shape is genuinely
@@ -314,8 +315,8 @@ pub struct Store {
     /// Which of the `Select` demo's options is chosen.
     pick: usize,
     /// Scroll the sidebar so the selected row is in view, once its
-    /// viewport is known — a window opened on the fifty-second entry
-    /// should show it highlighted, not the top of the list.
+    /// viewport is known — a window opened on an entry far down the
+    /// list should show it highlighted, not the top of the list.
     reveal: bool,
     /// The live demo's own state. One store rather than one per demo,
     /// because a showcase only ever has one demo alive.
@@ -1176,7 +1177,11 @@ fn main() {
         return;
     }
     if args.first().map(String::as_str) == Some("--press") {
-        let entry: usize = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(6);
+        // With no entry, the Button demo, found by name: a fixed index
+        // went stale as the catalogue grew, and 6 came to mean Divider,
+        // which has no control to hold down (M91, R-examples-8).
+        let button = || CATALOG.iter().position(|e| e.name == "Button").expect("the catalogue has a Button");
+        let entry: usize = args.get(1).and_then(|s| s.parse().ok()).unwrap_or_else(button);
         let which: usize = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(0);
         let path = args.get(3).cloned().unwrap_or_else(|| "press.ppm".into());
         press_shot(&path, entry, which);
@@ -1794,7 +1799,7 @@ fn stylesheet_with(c: Chrome) -> Vec<StyleRule> {
         // it is the whole column — which squeezed the label then under
         // it to zero height and `W1001` said so, on the first drive. A
         // pane grid in an application fills a window; in a catalogue of
-        // fifty-four demos it gets a pane's worth.
+        // demos it gets a pane's worth.
         StyleRule::new(Selector::Id("d_panegrid_a"), Patch::new().height(Length::Fixed(260.0))),
         StyleRule::new(Selector::Id("d_tabs_a"), Patch::new().width(Length::Fixed(420.0))),
         StyleRule::new(Selector::Id("d_bottomnav_a"), Patch::new().width(Length::Fixed(420.0))),

@@ -21,8 +21,9 @@
 //! So the fixture **asserts itself**: it exits `0` on success, non-zero
 //! with a message on failure, and prints the elapsed time beside its
 //! bound either way. `scripts/wake_gate.sh` runs it and skips with exit
-//! 0 where there is no display, exactly as `scripts/agent_drive.sh` and
-//! `scripts/live_gate.sh` do.
+//! 77 where there is no display, as every live script does since M43
+//! (`docs/plan-gate-hygiene.md` §2): a skip that exited 0 read as a
+//! pass.
 //!
 //! # What it proves, and the injection it was shown to fail under
 //!
