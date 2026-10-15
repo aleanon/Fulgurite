@@ -1431,6 +1431,12 @@ R-agent-5).
   wall-clock bound.
 - Fix: a deadline per connection, and a cap on refusal threads.
 - The "holds a slot" part was refuted and is not fixed.
+- **Built 2026-10-15** (`f8669e1`). The drain ends at `REFUSE_FOR`
+  in all, and at most `MAX_REFUSALS` threads refuse at once; past it a
+  connection is dropped unanswered. Both showings are loopback on port 0
+  through `transport.rs`'s `server()`, with the drip on the test's own
+  thread. A process-wide count (`transport::refusing`) is what makes the
+  cap testable.
 
 **T91.51 — showcase** (R-examples-2, R-examples-3).
 - Show:
@@ -1978,7 +1984,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-widgets-other-7 | S3 | T91.48 | fixed | `4823697`; D8, doc only: a label press on a `Labelled<Slider>` (0.25) set it to 1; the rustdoc says such a control is not one to label |
 | R-agent-4 | S3 | T91.7 | fixed | `1896cf7` |
 | R-agent-5 | S3 | T91.49 | fixed | `31d42a6`; a nested duplicate drew 0 → 1 W1011; `ui.lint` on the showcase 0.2 → 2.1 ms |
-| R-agent-6 | S3 | T91.50 | open |  |
+| R-agent-6 | S3 | T91.50 | fixed | `f8669e1`; a drip-fed refused connection open 3006 → 350 ms (bound 1000); 48 drip-fed refusals pinned 49 → 16 threads (`MAX_REFUSALS`) |
 | R-agent-7 | S3 | T91.3 | decided-against | D12: a documented limit; shown real in `bcc4b03`, stated in `shadow_check`'s and the audit's rustdoc, pinned by `tests/shadow_masking.rs` |
 | R-agent-8 | S3 | T91.54 | open |  |
 | R-winit-5 | S3 | T91.41 | fixed | `a4ae21d`; Spinner on software, Xephyr :73: 93.9 → 59.5 presents a second (bound 75.0); `just present-rate`. Its GPU accept leg was never run on a GPU (built without `gpu`, and its fallback exited 0); run, it failed at 110.7: R-close-7 (T91.85) |
