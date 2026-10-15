@@ -775,6 +775,12 @@ ledger row, as it does the review's own.
 - Fix (`b4be3af`, T91.86): `recover::failure_tree`, a window holding the screen's lines as labels (the same list `failure_frame` draws), is what a failed session's `a11y_tree` answers; the window sends it on the frame that shows the screen. That last half is not shown, since it needs a live assistive technology.
 - Gate: `the_panic_screen_publishes_its_own_tree` in `crates/fulgurite-shell/tests/panic_queue.rs` (`--features truetype,a11y`): red `[(Button, "boom"), (Button, "count"), (Window, "fulgurite")]`; green the title, the message, the location and "Press R to retry", none of the application's; after R the application's tree again.
 
+
+**R-close-9: the agent's `input.fill` cannot write a multi-line value**
+- Location: `crates/fulgurite-agent/src/lib.rs`, `input.fill`.
+- Claim: fill types its text as `Event::Text` per character, a newline included. A `TextArea` takes a line break as `Key::Enter`, not as `Event::Text('\n')`. So a fill of "a\nb" into a `TextArea` loses the break.
+- Found: by Phase I (T91.49), fixing R-agent-3.
+- Status: open, T91.87, group 5.
 ## Follow-up: wgpu (T91.34, 2026-10-15)
 
 The critic's largest unread surface (§3): `fulgurite-wgpu`'s `collect`,
