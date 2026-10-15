@@ -280,6 +280,15 @@ worked around it with a bare `~text`, safe only while the text happens
 to be unique in the window. That is a property of a fixture, not of a
 widget. `entry_is_inside` answers for both kinds of entry now.
 
+**Amended 2026-10-15 (M91, R-agent-1):** `%k` names a row's **root**,
+template node 0, and not every node of the row. It matched them all, so
+a multi-node template (a `DataGrid` row of cells) was always ambiguous:
+the showcase's `#grid > %3` answered -32002. A cell is reached through
+its row, `#grid > %3 > ~name`: a row's root is a descendant step's owner
+for the rest of its instance. `crates/fulgurite-agent/tests/rows.rs`
+holds a two-cell template beside the single-node `Button` rows that
+could not tell the two readings apart.
+
 Five injections (DT–DW). **One left every test green**: "every row is
 inside every owner" cannot be wrong in a tree with *one* repeater, and
 the fixture had one. A second repeater is the smallest thing that makes

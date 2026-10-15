@@ -452,3 +452,65 @@ fn a_row_index_is_scoped_to_the_repeater_that_owns_it() {
         "a bare `%0` with two repeaters in the tree should be ambiguous: {bare}"
     );
 }
+
+// ---- multi-node rows: M91, R-agent-1 ---------------------------------
+
+/// A row of two cells, as `DataGrid`'s rows are: a template with a root
+/// and two children. Every fixture above used a single-node `Button` row,
+/// where a row's nodes and its root are the same set, so `%k` matching
+/// every node of the row could not be told from matching its root.
+#[derive(StaticTree, Default)]
+#[widget(row, spacing = 4.0)]
+struct Cells {
+    name: fulgurite_widgets::ops::Label<String>,
+    size: fulgurite_widgets::ops::Label<String>,
+}
+
+const FILES: [(&str, &str); 3] = [("alpha.rs", "1 KB"), ("beta.rs", "2 KB"), ("gamma.rs", "3 KB")];
+
+fn bind_cells(r: &mut Cells, i: usize) {
+    r.name.set(FILES[i].0.to_string());
+    r.size.set(FILES[i].1.to_string());
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Sheet {
+    #[widget_id("sheet")]
+    sheet: Repeat<Cells>,
+}
+
+fn sheet_resolve(sel: &str) -> Value {
+    let mut ui = Sheet::default();
+    ui.sheet = Repeat::new(FILES.len(), ROW_H, bind_cells);
+    let styles = pass::default_styles(&ui);
+    let mut states = vec![NodeState::default(); Sheet::NODE_COUNT];
+    pass::layout(&mut ui, &styles, &mut states, VIEW);
+    let a = Agent::new();
+    let tree = TreeRef::of_root(&ui, &styles, &states);
+    a.dispatch(&tree, &json!({"jsonrpc":"2.0","id":1,"method":"ui.resolve","params":{"selector":sel}}))
+}
+
+/// **`#owner > %k` names the row, not one of its cells** (M91,
+/// R-agent-1). `%k` matched every node of row *k* — the root and each
+/// cell — so with a multi-node template it was always ambiguous: the
+/// showcase's `#grid > %3` answered -32002, "matched 3 nodes".
+#[test]
+fn a_row_index_names_a_multi_node_rows_root() {
+    for (k, (name, _)) in FILES.iter().enumerate() {
+        let r = sheet_resolve(&format!("#sheet > %{k}"));
+        // The template node is the id's low twelve bits
+        // (`fulgurite::observe::instance_id`): 0 is the row's root.
+        let node = r["result"]["id"].as_u64().map(|id| id & 0xFFF);
+        println!("`#sheet > %{k}`: error {:?}, template node {node:?} (want Some(0), the row's root)", r["error"]["message"]);
+        assert!(r.get("result").is_some(), "`#sheet > %{k}` did not name one node: {r}");
+        assert_eq!(node, Some(0), "`#sheet > %{k}` named a cell, not the row: {r}");
+        // The row's own cells are reachable through it.
+        let cell = sheet_resolve(&format!("#sheet > %{k} > ~={name}"));
+        assert!(cell.get("result").is_some(), "`#sheet > %{k} > ~={name}` did not reach the row's cell: {cell}");
+        // And not another row's.
+        let other = FILES[(k + 1) % FILES.len()].0;
+        let miss = sheet_resolve(&format!("#sheet > %{k} > ~={other}"));
+        assert!(miss.get("error").is_some(), "`#sheet > %{k} > ~={other}` reached another row's cell: {miss}");
+    }
+}

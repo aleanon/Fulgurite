@@ -2486,6 +2486,9 @@ enum Term<'s> {
     /// Written with the owner: `#menu > %3` is the fourth row of
     /// `#menu`, and `%3` alone is every repeater's fourth row at once —
     /// which `ui.resolve` reports as ambiguous rather than guessing.
+    ///
+    /// It names the row's **root**, not its cells (M91, R-agent-1); a
+    /// cell is reached through its row, `#grid > %3 > ~name`.
     Row(u64),
     Src { file: &'s str, line: Option<u32> },
     TableIndex(usize),
@@ -2539,7 +2542,12 @@ fn matches(tree: &TreeRef, e: &Entry, term: &Term) -> bool {
                 || e.node.label().is_some_and(|v| v.trim() == *t)
         }
         Term::TableIndex(i) => e.idx == Some(*i),
-        Term::Row(k) => instance_of(e.id).is_some_and(|(_, row)| row == *k),
+        // The row's **root** only: template node 0 (`instance_id`'s low
+        // twelve bits). Every node of the row matched until M91
+        // (R-agent-1), so a multi-node template — a grid row of cells —
+        // was always ambiguous. A cell is reached through its row:
+        // `#grid > %3 > ~name`.
+        Term::Row(k) => instance_of(e.id).is_some_and(|(_, row)| row == *k) && e.id & 0xFFF == 0,
         Term::Wid(_) | Term::Kind(_) | Term::Src { .. } => {
             let Some(i) = e.idx else { return false };
             let d = &tree.table[i];
@@ -2734,23 +2742,28 @@ fn resolve_one<'e>(ix: &'e Index<'_>, selector: &str) -> Result<&'e Entry, (i64,
         }
         let outer = resolve_one(ix, head.trim())
             .map_err(|(c, m, d)| (c, format!("in `{selector}`: {m}"), d))?;
-        let Some(oi) = outer.idx else {
-            return Err((
-                INVALID_PARAMS,
-                format!("`{}` names virtualized content, which has no subtree to \
-                         search; address the row itself with `~text`", head.trim()),
-                Value::Null,
-            ));
-        };
-        let inner = Index {
-            tree: ix.tree,
-            entries: ix
+        let entries = match (outer.idx, instance_of(outer.id)) {
+            (Some(oi), _) => ix.entries.iter().filter(|e| entry_is_inside(ix.tree, oi, e)).cloned().collect(),
+            // **A row's root owns the rest of its row** (M91, R-agent-1):
+            // `#grid > %3 > ~name` is row 3's cell. `%k` names the root
+            // alone, so this step is how a cell is reached; the nodes of
+            // one instance share its container and row.
+            (None, Some(row)) if outer.id & 0xFFF == 0 => ix
                 .entries
                 .iter()
-                .filter(|e| entry_is_inside(ix.tree, oi, e))
+                .filter(|e| e.id != outer.id && instance_of(e.id) == Some(row))
                 .cloned()
                 .collect(),
+            _ => {
+                return Err((
+                    INVALID_PARAMS,
+                    format!("`{}` names virtualized content that is not a row, which has \
+                             no subtree to search; address the row with `%k`", head.trim()),
+                    Value::Null,
+                ));
+            }
         };
+        let inner = Index { tree: ix.tree, entries };
         // Resolved against the subtree, so the error names the whole
         // selector **as a prefix** — not by `m.replace(tail, selector)`,
         // which put the selector in place of every occurrence of the tail

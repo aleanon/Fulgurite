@@ -294,9 +294,14 @@ GRID = ("DataGrid", "#d_datagrid_a", [
         visible=True,
         name="a press on a row selects it",
         needs="a grid with rows on screen and nothing selected yet",
+        # **By `%k`, not by arithmetic** (M91, R-agent-1): `#grid > %1`
+        # was always ambiguous over a row of cells, so this pressed at
+        # `box top + 28 + ROW_H * 1.5` -- the shape `%k` exists to retire.
+        # Scrolled to the top, so row 1 is materialized.
+        setup=lambda c: c.c.rpc("input.scroll", x=(c.box()[0] + c.box()[2]) / 2,
+                                y=(c.box()[1] + c.box()[3]) / 2, dy=4000.0),
         do=lambda c: (c.__dict__.__setitem__("_r0", c.readout()),
-                      c.c.rpc("input.click", x=(c.box()[0] + c.box()[2]) / 2,
-                              y=c.box()[1] + 28 + ROW_H * 1.5))[0],
+                      c.c.rpc("input.click", selector=f"{c.sel} > %1"))[0],
         expect=lambda c: (
             c.readout() != c._r0 and c.readout().startswith("selected: file-"),
             f"readout {c._r0!r} -> {c.readout()!r}",
