@@ -245,32 +245,48 @@ cost. On `:47` the same binary drew none.
   job starts the worker. The thread counts here are as measured before
   that change and were not re-run.)*
 
-### A tick-driven animation on the software backend (M91/T91.41, 2026-10-15)
+### A tick-driven animation, on either backend (M91/T91.41 and T91.85, 2026-10-15)
 
 R-winit-5, decided by D7 (`docs/plan-review-fixes-26ff183.md`). A frame
 that presented asked for the next one at once, on the reasoning that a
-present is paced by the display. A GPU swapchain's is (`AutoVsync`);
-softbuffer's is not, so a tick-driven animation on the software backend
-presented as fast as it could render. Since T91.41 `Backend::paced` says
-which, and a frame presented on an unpaced backend waits one display
-interval from its start, as an unpresented moving frame already did.
+present is paced by the display. softbuffer's is not, so a tick-driven
+animation on the software backend presented as fast as it could render.
+T91.41 had each backend say whether its present waits (a required method
+on `Backend`), and paced only the ones that said no. **A GPU swapchain's
+FIFO waits only for the vblanks the display server delivers**, and
+Xephyr delivers none, so the GPU backend did the same there (R-close-7,
+T91.85). Since T91.85 every presented animating frame waits one display
+interval from its start, on every backend, as an unpresented moving frame
+already did, and the method is gone.
 
 `just present-rate` (`scripts/present_rate.sh`): `examples/showcase` on
-its Spinner entry, release with `agent`, on Xephyr `:73` (whose monitor
-reports no refresh rate, so the window paces by 60 Hz's 16.667 ms).
-`app.presents`, two reads 2 s apart:
+its Spinner entry, release with `agent,gpu`, on a private Xephyr started
+from `:73` (whose monitor reports no refresh rate, so the window paces by
+60 Hz's 16.667 ms). `app.presents`, two reads 2 s apart:
 
-| software backend | presents a second | skipped a second | bound |
+| | presents a second | skipped a second | bound |
 |---|---:|---:|---|
-| before | **93.9** | 46.5 | 75.0 (1.25 × 60) |
-| after | **59.5**, 60.0 | 0 | 75.0 |
-| the call site passing every present as paced (injection) | 92.5 | 47.0 | 75.0 |
+| software, before T91.41 | **93.9** | 46.5 | 75.0 (1.25 × 60) |
+| software, after T91.41 | **59.5**, 60.0 | 0 | 75.0 |
+| GPU (RTX 4070, Vulkan), after T91.41 | **110.7** (106.4 at the coordinator's run) | 0 | 75.0 |
+| software, after T91.85 | **60.0** | 0 | 75.0 |
+| GPU, after T91.85 | **59.5** | 0 | 75.0 |
+| injection: a presented animating frame asks at once (T91.85) | 94.4 software, 109.1 GPU | 48.5, 0 | 75.0 |
 
-The GPU leg is the accept leg; on Xephyr the window falls back to
-software (no adapter), so it printed NOT MEASURED there. `just
-motion-present`'s Boundaries leg, the non-regression check, is
-unchanged: 0 presents for 200 motions, 1 for the button's edge, the
-expose case equal.
+Until T91.85 the GPU leg never ran on a GPU: the build line had no `gpu`
+feature, so the window fell back to software, and the leg's NOT MEASURED
+exited 0. It builds with `gpu` now, and a fallback skips (77), which
+fails unless `FULGURITE_ALLOW_SKIP=1`; shown with the old build line:
+exit 77. `just motion-present`, the non-regression check, is unchanged:
+0 presents for 200 motions, 1 for the button's edge, the expose case
+equal.
+
+**The real desktop was not measured.** One GPU leg on `:0` (the window on
+the secondary monitor, through `scripts/drive_window.sh`) read **1.0**
+presents a second, with the fix and with the injection alike, because
+the monitors were in DPMS Off: FIFO then waits on vblanks that do not
+come, about a second a present, and the leg's setup check (at least half
+the display rate) refused the run.
 
 ### A pointer moving over nothing (M53/T53.4, 2026-09-27)
 

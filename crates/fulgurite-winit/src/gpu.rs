@@ -291,11 +291,5 @@ impl Backend for GpuBackend {
     fn name(&self) -> &str {
         &self.name
     }
-
-    /// **Yes**: the swapchain presents with `AutoVsync`, so a present
-    /// waits for the display (M91/T91.41).
-    fn paced(&self) -> bool {
-        true
-    }
 }
 

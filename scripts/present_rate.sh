@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # M91/T91.41's gate (R-winit-5, D7): a tick-driven animation presents about
 # once per display interval. examples/showcase on its Spinner entry, once on
-# the software backend (the defect: softbuffer is not vsynced) and once on
-# the GPU's (the accept leg: a swapchain already waits in its present).
+# the software backend (R-winit-5: softbuffer is not vsynced) and once on
+# the GPU's (R-close-7, M91/T91.85: a swapchain's FIFO waits only for
+# vblanks the server sends, and Xephyr sends none).
 # scripts/present_rate.py prints, per leg,
 #
 #   presents per second R (bound B = 1.25 x the display rate D)
 #
 # Needs a display; skips with exit 77 without one (M43 §2). The GPU leg
-# skips with 77 when the window falls back to software (no adapter), which
-# is the leg's own check. Launched through scripts/live/launch.py
+# skips with 77 when the window falls back to software (no adapter), and a
+# skip fails unless FULGURITE_ALLOW_SKIP=1. Launched through scripts/live/launch.py
 # (M42/T42.2). On a private Xephyr display when Xephyr exists, as
 # scripts/motion_present.sh is, so nothing lands on the user's screen.
 set -euo pipefail
@@ -34,7 +35,11 @@ if command -v Xephyr >/dev/null; then
     echo "present-rate: on a private Xephyr display :$n"
 fi
 
-cargo build --release -q -p showcase --features agent
+# `gpu` too: without it the binary cannot make a GPU backend, and the gpu
+# leg falls back to software whatever the display offers (M91/T91.41, the
+# first build line here). The software leg forces software by
+# FULGURITE_BACKEND, so one binary serves both.
+cargo build --release -q -p showcase --features agent,gpu
 # The Spinner entry, by name, from the binary (as the drives do, M83b).
 entry=$(target/release/showcase --entries | awk -F'\t' '$1 == "Spinner" { print NR - 1; exit }')
 [ -n "$entry" ] || { echo "present-rate: the showcase has no Spinner entry"; exit 1; }

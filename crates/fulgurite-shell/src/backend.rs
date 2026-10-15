@@ -153,19 +153,6 @@ pub trait Backend {
     /// Render the frame `src` just built, and present it.
     fn present(&mut self, src: &mut dyn FrameSource, page: Color, frame_start: Instant) -> Frame;
 
-    /// **Whether [`Backend::present`] waits for the display** — M91/T91.41
-    /// (R-winit-5, `docs/plan-review-fixes-26ff183.md` D7). A GPU
-    /// swapchain presents with `AutoVsync`, so an animating window is paced
-    /// by its present: at most one a display interval. softbuffer is not
-    /// vsynced and returns at once, so the window paces a presented
-    /// animating frame itself, with a display-interval deadline
-    /// (`fulgurite_winit::next_frame`). Until T91.41 nothing did, and a
-    /// tick-driven animation on the software backend presented as fast as
-    /// it could render.
-    ///
-    /// **Required**: a forwarding wrapper answers its inner backend's.
-    fn paced(&self) -> bool;
-
     /// The presented window read back from the display server, when
     /// that is possible here.
     ///

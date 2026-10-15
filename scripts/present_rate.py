@@ -10,9 +10,12 @@ without drawing a frame), two reads `SPAN` seconds apart:
 
 softbuffer is not vsynced, so before T91.41 a presented animating frame
 asked for the next one at once and the software backend presented as
-fast as it could render. A GPU swapchain waits in its present, which is
-the accept leg: the same bound, a rate that was already near the display
-rate.
+fast as it could render. T91.41 left the GPU backend asking at once, on
+the reasoning that a swapchain waits in its present; its FIFO waits only
+for vblanks the display server delivers, and Xephyr delivers none, so the
+GPU leg read 110.7 presents a second there until T91.85 (R-close-7) put
+every backend on the same display-interval deadline. Both legs hold the
+same bound.
 
 Usage: present_rate.py PORT LEG
 """
@@ -46,17 +49,20 @@ el = time.monotonic() - t0
 presented = b["presents"] - a["presents"]
 skipped = b["skipped"] - a["skipped"]
 rate = presented / el
-# The GPU leg is the accept leg on a backend whose present waits for the
-# display. Without an adapter the window falls back to software, which the
-# software leg already measures: say so, and measure nothing here.
-if leg == "gpu" and b.get("paced") is not True:
-    print(f"present-rate [gpu]: NOT MEASURED -- the window fell back to {b.get('backend')!r} (no adapter on "
-          f"this display); the software leg is the gate")
-    sys.exit(0)
+# The GPU leg measures the GPU backend. A window that fell back to
+# software (no adapter, or a build without `gpu`) measured nothing this leg
+# claims, so it is a SKIP (77, M43 §2), which fails unless
+# FULGURITE_ALLOW_SKIP=1. It exited 0 here once, and its build line had no
+# `gpu` feature, so the leg never ran on a GPU and read as a pass
+# (M91/T91.41, found at the coordinator's check of Phase G).
+if leg == "gpu" and not str(b.get("backend") or "").startswith("gpu"):
+    print(f"present-rate [gpu]: NOT MEASURED -- the window fell back to {b.get('backend')!r}; "
+          f"skipped (77)")
+    sys.exit(77)
 interval_ms = b.get("interval_ms") or 1000.0 / 60.0
 display = 1000.0 / interval_ms
 bound = 1.25 * display
-print(f"present-rate [{leg}]: backend {b.get('backend', '?')!r}, paced {b.get('paced', '?')}: "
+print(f"present-rate [{leg}]: backend {b.get('backend', '?')!r}: "
       f"{presented} presents and {skipped} skipped in {el:.2f} s -- presents per second {rate:.1f} "
       f"(bound {bound:.1f} = 1.25 x the display rate {display:.1f})")
 # The setup: the spinner must be animating, or a low rate proves nothing.

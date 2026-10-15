@@ -313,31 +313,37 @@ pub fn take_own(own_redraw: &mut bool, must_present: &mut bool) -> bool {
 /// **When an animating window draws next** — the M56 merge, and
 /// M91/T91.41 (R-winit-5, D7).
 ///
-/// **A frame presented on a vsynced backend** (`paced_present`: it
-/// presented, and [`Backend::paced`]) is paced by its present, and asks
-/// for the next at once. **Every other moving frame waits one display
-/// `interval` from its start**, folded into `wait` so an earlier timer
-/// still wins:
+/// **Every moving frame waits one display `interval` from its start**,
+/// presented or not and on every backend, folded into `wait` so an
+/// earlier timer still wins. Only a deferred backlog asks at once.
 ///
-/// - one that presented nothing ([`present_needed`], M53/T53.4) costs
-///   almost nothing, so asking at once spins the loop at the CPU's rate
-///   for as long as the application says it is moving without changing a
-///   pixel — a toast's countdown (M57/B34) is exactly that, and one drive
-///   action spanned 6,000 frames and outran the agent's journal;
-/// - one that presented on the software backend was not paced at all:
-///   softbuffer is not vsynced, so a tick-driven animation presented as
-///   fast as it could render (`scripts/present_rate.sh`: 93.9 presents a
-///   second against a 60 Hz display before T91.41, `docs/results-frame-cost.md`).
+/// - A frame that presented nothing ([`present_needed`], M53/T53.4)
+///   costs almost nothing, so asking at once spins the loop at the CPU's
+///   rate for as long as the application says it is moving without
+///   changing a pixel — a toast's countdown (M57/B34) is exactly that,
+///   and one drive action spanned 6,000 frames and outran the agent's
+///   journal.
+/// - A frame that presented is not paced by its present on any backend
+///   the window can rely on. softbuffer is not vsynced (R-winit-5: 93.9
+///   presents a second against a 60 Hz display before T91.41), and a GPU
+///   swapchain's FIFO waits only for vblanks the display server delivers:
+///   Xephyr delivers none, and the GPU backend presented 110.7 a second
+///   there (R-close-7, M91/T91.85; both in `docs/results-frame-cost.md`,
+///   measured by `scripts/present_rate.sh`). T91.41 trusted each
+///   backend's word on whether its present waits, a required method on
+///   [`Backend`] that T91.85 removed; the deadline needs no such word,
+///   and on a swapchain that does wait it is already met when the
+///   present returns.
 ///
 /// Answers the control flow to wait on, and whether to ask for a frame
 /// now. Nothing moving and nothing deferred leaves `wait` alone.
-pub fn next_frame(moving: bool, deferred: bool, paced_present: bool, start: Instant, interval: std::time::Duration, wait: ControlFlow) -> (ControlFlow, bool) {
+pub fn next_frame(moving: bool, deferred: bool, start: Instant, interval: std::time::Duration, wait: ControlFlow) -> (ControlFlow, bool) {
     if !(moving || deferred) {
         return (wait, false);
     }
     // A deferred backlog is drained a capped amount per frame (M28/T28.2)
     // and is not display-bound: it asks at once, as before.
-    if paced_present || deferred {
+    if deferred {
         return (wait, true);
     }
     let at = start + interval;
@@ -1027,9 +1033,6 @@ impl Win {
         #[cfg(not(feature = "hot"))]
         let overlay = false;
         let skipped = !present_needed(own, slot.session.failed() || overlay, slot.session.damage());
-        // Whether a present here waits for the display (M91/T91.41),
-        // read while the backend is in hand.
-        let paced = backend.paced();
         let presented = if skipped {
             slot.presents.1 += 1;
             // The pump's own figures still stand (under `Everything` it
@@ -1151,13 +1154,15 @@ impl Win {
         // the skipped pump (T53.3) and presents nothing
         // (`present_needed`), 0 presents for 200 motions in that file's
         // Idle section, where it was one per motion.
-        // And an animating frame that presented nothing waits a display
-        // interval rather than asking at once ([`next_frame`]).
-        // Since M91/T91.41 a frame presented on an unpaced backend (the
-        // software one) waits too.
+        // And an animating frame waits a display interval rather than
+        // asking at once ([`next_frame`]): one that presented nothing
+        // since the M56 merge, one presented on the software backend
+        // since M91/T91.41, and one presented on any backend since
+        // T91.85, because a GPU swapchain's FIFO is not paced on a server
+        // that sends no vblank.
         let interval = display_interval(&window);
         slot.interval = interval;
-        let (wait, now) = next_frame(animating, slot.session.more_deferred(), !skipped && paced, start, interval, slot.wait);
+        let (wait, now) = next_frame(animating, slot.session.more_deferred(), start, interval, slot.wait);
         slot.wait = wait;
         if now {
             slot.ask_redraw();
@@ -1308,7 +1313,7 @@ impl Win {
         let Some(i) = self.slot_keyed(windows::WINDOWLESS) else { return };
         let slot = &mut self.slots[i];
         let (wait, now) =
-            next_frame(animating, slot.session.more_deferred(), false, start, std::time::Duration::from_micros(16_667), slot.wait);
+            next_frame(animating, slot.session.more_deferred(), start, std::time::Duration::from_micros(16_667), slot.wait);
         slot.wait = wait;
         if now {
             self.windowless_due = true;
@@ -2190,17 +2195,15 @@ impl Win {
             // `app.presents` is the window's too (M53/T53.4): frames
             // presented, and redraws that presented nothing because nothing
             // changed. Answered without a frame, so asking does not move it.
-            // Since M91/T91.41 it also names the backend, whether its
-            // present waits for the display, and the interval the window
-            // paces by, so `scripts/present_rate.sh` can say what it measured.
+            // Since M91/T91.41 it also names the backend and the interval
+            // the window paces by, so `scripts/present_rate.sh` can say
+            // what it measured.
             "app.presents" => {
                 let s = &self.slots[i];
-                let backend = s.backend.as_ref().map(|b| (b.name().to_string(), b.paced()));
                 send(result(serde_json::json!({
                     "presents": s.presents.0,
                     "skipped": s.presents.1,
-                    "backend": backend.as_ref().map(|b| b.0.clone()),
-                    "paced": backend.as_ref().map(|b| b.1),
+                    "backend": s.backend.as_ref().map(|b| b.name().to_string()),
                     "interval_ms": s.interval.as_secs_f64() * 1000.0,
                 })));
                 return;
@@ -3122,9 +3125,6 @@ mod tests {
         fn name(&self) -> &str {
             "offscreen"
         }
-        fn paced(&self) -> bool {
-            false
-        }
     }
 
     /// The window's own sequence, minus the window, shared by the R-close-1
@@ -3413,41 +3413,35 @@ mod tests {
         }
     }
 
-    /// **An animating frame that presented nothing waits** (the M56
-    /// merge, [`next_frame`]): a frame presented on a vsynced backend and
-    /// a deferred backlog ask at once, a still window asks for nothing,
-    /// and an unpresented moving frame waits one interval from its start
-    /// — or for an earlier timer, which must still win. **So does one
-    /// presented on an unpaced backend** (M91/T91.41, R-winit-5): until
-    /// T91.41 this test asserted that any presented frame asks at once,
-    /// which is the defect on the software backend.
+    /// **A moving frame waits an interval** (the M56 merge, [`next_frame`]):
+    /// a deferred backlog asks at once, a still window asks for nothing,
+    /// and a moving frame waits one interval from its start — or for an
+    /// earlier timer, which must still win. Presented or not: until
+    /// M91/T91.41 this test asserted that any presented frame asks at
+    /// once (R-winit-5, the software backend), and until T91.85 that one
+    /// presented on a "vsynced" backend does (R-close-7: a swapchain on
+    /// a server with no vblank is not paced). `next_frame` no longer
+    /// takes whether the frame presented at all.
     #[test]
-    fn a_moving_frame_that_presented_nothing_waits_an_interval() {
+    fn a_moving_frame_waits_an_interval() {
         use std::time::Duration;
         let start = Instant::now();
         let iv = Duration::from_micros(16_667);
-        let (flow, now) = next_frame(true, false, false, start, iv, ControlFlow::Wait);
+        let (flow, now) = next_frame(true, false, start, iv, ControlFlow::Wait);
         let waited = match flow {
             ControlFlow::WaitUntil(t) => t.duration_since(start).as_secs_f64() * 1000.0,
-            other => panic!("an unpresented moving frame gave {other:?}, not WaitUntil"),
+            other => panic!("a moving frame gave {other:?}, not WaitUntil"),
         };
-        println!("unpresented, moving: redraw now {now}, waits {waited:.3} ms (want 16.667)");
-        assert!(!now, "an unpresented moving frame asked for the next one at once: the loop spins");
+        println!("moving: redraw now {now}, waits {waited:.3} ms (want 16.667)");
+        assert!(!now, "a moving frame asked for the next one at once: the loop spins, or presents as fast as it renders");
         assert!((waited - 16.667).abs() < 0.01, "waited {waited:.3} ms, not one interval");
 
         let early = start + Duration::from_millis(5);
-        assert_eq!(next_frame(true, false, false, start, iv, ControlFlow::WaitUntil(early)).0,
+        assert_eq!(next_frame(true, false, start, iv, ControlFlow::WaitUntil(early)).0,
                    ControlFlow::WaitUntil(early), "an earlier timer lost to the pacing");
-        assert_eq!(next_frame(true, false, true, start, iv, ControlFlow::Wait), (ControlFlow::Wait, true),
-                   "a moving frame presented on a vsynced backend must ask at once");
-        // Presented on an unpaced backend: `paced_present` is false, so it
-        // waits the interval as an unpresented one does.
-        let (flow, now) = next_frame(true, false, false, start, iv, ControlFlow::Wait);
-        assert!(!now && flow == ControlFlow::WaitUntil(start + iv),
-                "a moving frame presented on an unpaced backend asked at once: the loop presents as fast as it renders");
-        assert_eq!(next_frame(false, true, false, start, iv, ControlFlow::Wait), (ControlFlow::Wait, true),
+        assert_eq!(next_frame(false, true, start, iv, ControlFlow::Wait), (ControlFlow::Wait, true),
                    "a deferred backlog must ask at once");
-        assert_eq!(next_frame(false, false, false, start, iv, ControlFlow::Wait), (ControlFlow::Wait, false),
+        assert_eq!(next_frame(false, false, start, iv, ControlFlow::Wait), (ControlFlow::Wait, false),
                    "a still window asked for a frame");
     }
 
@@ -3518,9 +3512,6 @@ mod tests {
         }
         fn name(&self) -> &str {
             "fake"
-        }
-        fn paced(&self) -> bool {
-            false
         }
     }
 
@@ -3630,9 +3621,6 @@ mod tests {
             }
             fn name(&self) -> &str {
                 "drawn"
-            }
-            fn paced(&self) -> bool {
-                false
             }
         }
 
