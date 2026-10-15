@@ -1225,6 +1225,26 @@ R-shell-session-5).
     the showcase sheet) re-measured. M61 found the const-eval walk near
     K2's bound once.
 - **Size:** about 78 `impl Widget` sites. The largest task in Phase H.
+- **What building found (2026-10-15):**
+  - **83 sites, not 78**: 56 in `fulgurite-widgets`, 6 in the core
+    (`Repeat`, `List`, `Dyn`, `Option`, `Either`, `Vacant`), the derive's
+    struct and enum, and 19 hand-written leaves in tests, examples and
+    fixtures. The fix commit's body says 78; this count is the right one.
+  - **An arena inside a row template is not styled at run time**
+    (`cascade_arenas` does not descend into a template), so `Repeat<T>`
+    publishes `T`'s table and not `T::ARENA_NAMES`. Accepting such a name
+    would have accepted a rule that styles nothing; it is refused and
+    pinned (`tree_fail_nested_arena`).
+  - **The type is a tree, not a list.** A `const` built from generic
+    children cannot flatten their slices into one, so `ArenaNames` holds
+    a template and the children's answers, and `contains` walks it.
+  - **K2's margin shrank to 30 ms** (`docs/results-lss.md`): naming
+    `ARENA_NAMES` in an assertion evaluates every widget type's, once per
+    crate, and the lazy `||` does not avoid it.
+  - **The showcase's workaround was a template-root problem, not only a
+    check problem.** A root carries no name of its own (an attribute
+    lives on a parent's field), so the sidebar's rows became
+    `Repeat<NavItem>` with a classed `row` field. Shots byte-identical.
 
 **T91.43 — a saved `.lss` reaches neither an idle window nor a hot or
 second one** (R-lss-3, R-shell-session-3).
@@ -1828,7 +1848,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-core-data-5 | S2 | T91.36 | fixed | `453fcd6`; spawn, cancel, then `reissuable()` listed [20, 21] → [21]; `Ledger::unsettled` takes the inbox epoch |
 | R-macros-1 | S2 | T91.17 | fixed | `ff36368`; hidden enum drew ["WORDS","GO"], button 44x34 and a Tab stop → none, 0x0; hide-then-show equal under Boundaries and Everything |
 | R-macros-3 | S2 | T91.17 | fixed | `424339e`; Fill share 398 → 800 of 800, gap 20 → 10 in a row and a wrap, grid cell (0,30) → (30,0); `ops::takes_space` reads the seed so an `Either` keeps its gap; firmware_interactive +612 B, stack cold +48 B |
-| R-macros-4 / R-lss-2 | S2 | T91.42 | open | D4 decided |
+| R-macros-4 / R-lss-2 | S2 | T91.42 | fixed | `654b278`; D4 decided. 5 of 6 template names refused before ("`#cell` names no node"), accepted after; a ScrollView forwarding `NONE` refuses `#scell` again; K1 identical, K2 showcase +37 → +70 ms of 100 |
 | R-macros-5 | S2 | T91.18 | fixed | `5db8840`; click beside a toast hit the enum (2) → the content (1); `CURSOR` left the enum's seed, which `style_reads` then required |
 | R-lss-1 | S2 | T91.4 | fixed | `5e77444` |
 | R-lss-3 | S2 | T91.43 | open |  |
