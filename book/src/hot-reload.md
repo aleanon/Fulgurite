@@ -141,6 +141,11 @@ carries across. The application needs three things.
 # const MENU: [fulgurite::menu::MenuSection; 1] = [fulgurite::menu::MenuSection { title: "Tools", entries: &TOOLS }];
 # fn menu_enabled(_: &Tally) -> fulgurite::menu::MenuMask { fulgurite::menu::MenuMask::ALL }
 # fn on_menu(_: &mut Tally, _id: u32) -> fulgurite_shell::program::KeyOutcome { fulgurite_shell::program::KeyOutcome::Handled }
+# // The fixture's sheet is `include_lss!(Ui, "../app.lss")`, a path the
+# // book's copy of this code cannot resolve, so these stand in for it.
+# const SHEET: &[Rule] = &[];
+# const SHEET_PATH: &str = "app.lss";
+# const SHEET_BLOCK: Option<&str> = None;
 # fn main() { let p = program(); assert_eq!(p.width, 320); }
 {{#include ../../fixtures/hot-window/src/lib.rs:program}}
 ```
