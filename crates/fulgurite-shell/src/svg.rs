@@ -75,7 +75,9 @@ impl Svg {
 
     /// A `<linearGradient>` or, since M82/T82.2, a `<radialGradient>`.
     ///
-    /// A radial is written in **user space** (`cx`, `cy`, `r` in px, from
+    /// Both are written in **user space** from [`GradAxis`]. A linear
+    /// one's endpoints are the canvas's t = 0 and t = 1, on the box's
+    /// extreme corners along the axis (M91/R-l-9). A radial is written in **user space** (`cx`, `cy`, `r` in px, from
     /// [`GradAxis`], the canvas's own formula): in object-bounding-box
     /// units SVG scales `r` by the box's normalised diagonal, so a
     /// non-square rect would draw an ellipse where the canvas draws a
@@ -85,15 +87,21 @@ impl Svg {
         self.grads += 1;
         let close = match kind {
             GradKind::Linear => {
-                // A unit vector along the gradient, which is how SVG
-                // expresses direction — the canvas expresses the same
-                // thing as an angle.
-                let (dx, dy) = (geom[0].cos(), geom[0].sin());
-                let (x1, y1) = (0.5 - dx / 2.0, 0.5 - dy / 2.0);
-                let (x2, y2) = (0.5 + dx / 2.0, 0.5 + dy / 2.0);
+                // The canvas's own axis: from the rect's centre along
+                // the unit direction, `span` long, so t = 0 and t = 1
+                // fall on the box's extreme corners. Written in user
+                // space, as the radial is: in bounding-box units the
+                // vector was the inscribed unit diameter, which
+                // compressed a diagonal toward the centre (t = 0.146 at
+                // the start on a square at 45°) and skewed the isolines
+                // of a non-square box (M91/R-l-9).
+                let [ux, uy, span, _] = GradAxis::new(rect, kind, geom).uv();
+                let (cx, cy) = ((rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0);
+                let (hx, hy) = (ux * span / 2.0, uy * span / 2.0);
+                let (x1, y1, x2, y2) = (cx - hx, cy - hy, cx + hx, cy + hy);
                 let _ = write!(
                     self.defs,
-                    r#"<linearGradient id="{id}" x1="{x1:.3}" y1="{y1:.3}" x2="{x2:.3}" y2="{y2:.3}">"#
+                    r#"<linearGradient id="{id}" gradientUnits="userSpaceOnUse" x1="{x1:.2}" y1="{y1:.2}" x2="{x2:.2}" y2="{y2:.2}">"#
                 );
                 "</linearGradient>"
             }

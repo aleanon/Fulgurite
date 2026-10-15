@@ -302,3 +302,49 @@ fn sibling_clips_get_distinct_ids() {
         "the second clip's definition is not its own rect"
     );
 }
+
+/// M91/R-l-9: **a linear gradient's endpoints are the canvas's.** The
+/// canvas puts t = 0 and t = 1 on the box's extreme corners along the
+/// axis (`GradAxis`); the writer put them on the inscribed unit
+/// diameter in bounding-box units, which compresses a diagonal and skews
+/// a non-square box. Every earlier linear test used angle 0, where the
+/// two agree. Each endpoint is mapped back through the canvas's own
+/// `GradAxis::t` and must land on 0 and 1.
+#[test]
+fn a_linear_gradient_spans_the_canvas_axis() {
+    use fulgurite::display::GradAxis;
+    use std::f32::consts::FRAC_PI_4;
+    for (rect, angle) in [
+        ([0.0f32, 0.0, 100.0, 100.0], FRAC_PI_4),
+        ([10.0, 20.0, 210.0, 120.0], FRAC_PI_4),
+        ([10.0, 20.0, 210.0, 120.0], 2.0),
+        ([0.0, 0.0, 100.0, 40.0], 0.0),
+    ] {
+        let out = render(|l| l.gradient(rect, Stops::two(RED, Color(0, 0, 255, 255)), GradShape::Linear { angle }, 0.0));
+        let lin = out.find("<linearGradient").map(|i| &out[i..i + out[i..].find('>').unwrap() + 1]).expect("setup: a <linearGradient>");
+        let num = |a: &str| attr_values(lin, a)[0].parse::<f32>().unwrap();
+        let user = attr_values(lin, "gradientUnits").first() == Some(&"userSpaceOnUse");
+        // In objectBoundingBox units (the default) a coordinate is a
+        // fraction of the box; map it to user space to compare.
+        let map = |x: f32, y: f32| {
+            if user {
+                (x, y)
+            } else {
+                (rect[0] + x * (rect[2] - rect[0]), rect[1] + y * (rect[3] - rect[1]))
+            }
+        };
+        let (x1, y1) = map(num("x1"), num("y1"));
+        let (x2, y2) = map(num("x2"), num("y2"));
+        let axis = GradAxis::new(rect, GradKind::Linear, [angle, 0.0, 0.0]);
+        let (t1, t2) = (axis.t(x1, y1), axis.t(x2, y2));
+        println!("rect {rect:?} angle {angle}: {lin}\n  canvas t at start {t1:.4} (want 0), at end {t2:.4} (want 1), bound 0.01");
+        assert!(t1.abs() < 0.01, "the SVG start point is at canvas t = {t1}, not 0");
+        assert!((t2 - 1.0).abs() < 0.01, "the SVG end point is at canvas t = {t2}, not 1");
+        // The direction: in user space the vector must be parallel to
+        // the canvas's axis, or a non-square box skews the isolines.
+        let (dx, dy) = (x2 - x1, y2 - y1);
+        let cross = dx * angle.sin() - dy * angle.cos();
+        println!("  direction cross product {cross:.4} (want 0), bound 0.05");
+        assert!(cross.abs() < 0.05, "the SVG gradient vector is not along the canvas's axis (cross {cross})");
+    }
+}
