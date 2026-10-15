@@ -203,3 +203,34 @@ fn a_stopped_subscription_is_not_carried_across_a_swap() {
     assert_eq!(h.app.landed, vec![14], "the stopped job's late result was applied");
     assert_eq!(h.stopped_dropped(), 1);
 }
+
+/// **M91/T91.36 (R-core-data-5): a cancelled job is not carried across a
+/// swap.** `Inbox::cancel` bumps the epoch, and the drain drops anything
+/// a job spawned before it sends — but the ledger could not see the
+/// epoch, so `reissuable` listed the cancelled job and the new build ran
+/// it again and applied its result: the cancel undone by the swap
+/// (tasks-demo: cancel a slow job, then hot-swap).
+/// `a_swap_carries_what_is_in_flight_and_nothing_that_landed` above never
+/// cancelled anything.
+///
+/// Setup asserted: the job is listed in flight at the save, and the
+/// cancel moved the epoch. Accept direction in the same test: a job
+/// spawned after the cancel is carried.
+#[test]
+fn a_cancelled_job_is_not_carried_across_a_swap() {
+    let mut h = host();
+    spawn(&mut h, ECHO, 20); // `Queued` holds it: not started
+    let before = h.inbox.epoch();
+    h.inbox.cancel();
+    spawn(&mut h, ECHO, 21); // after the cancel, at the new epoch
+    let listed: Vec<u64> = h.ledger().descriptors().map(|d| d.payload).collect();
+    let carried: Vec<u64> = h.reissuable().iter().map(|d| d.payload).collect();
+    println!(
+        "epoch {before} -> {}; listed {listed:?}; re-issued at the save {carried:?} (want [21])",
+        h.inbox.epoch()
+    );
+    assert_ne!(h.inbox.epoch(), before, "setup: the cancel did not move the epoch");
+    assert!(listed.contains(&20), "setup: the cancelled job is not listed, so this cannot test it");
+    assert!(!carried.contains(&20), "a cancelled job was re-issued: {carried:?}");
+    assert_eq!(carried, vec![21], "a job spawned after the cancel is still carried");
+}

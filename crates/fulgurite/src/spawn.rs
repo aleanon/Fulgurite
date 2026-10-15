@@ -546,8 +546,17 @@ impl<M> Ledger<M> {
     /// dropped at the drain and the application asked for it to end, so
     /// re-issuing it to a new build would restart a stream the
     /// application had stopped.
-    pub fn unsettled(&self) -> impl Iterator<Item = Descriptor> + '_ {
-        self.entries.iter().filter(|(_, t)| !t.settled() && !t.is_stopped()).map(|(d, _)| *d)
+    ///
+    /// **Nor is a cancelled one** (M91/T91.36, R-core-data-5): `epoch` is
+    /// the inbox's current epoch, and a job spawned at another was
+    /// cancelled by [`Inbox::cancel`](crate::inbox::Inbox::cancel). Its
+    /// results are dropped at the drain as stale; re-issued, the new
+    /// build would run it again and apply them, undoing the cancel.
+    pub fn unsettled(&self, epoch: u64) -> impl Iterator<Item = Descriptor> + '_ {
+        self.entries
+            .iter()
+            .filter(move |(_, t)| !t.settled() && !t.is_stopped() && t.epoch() == epoch)
+            .map(|(d, _)| *d)
     }
 
     /// Tell every listed job described by `desc` to stop

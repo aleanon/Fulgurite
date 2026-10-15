@@ -740,7 +740,8 @@ answer and M49's re-issue across a swap read.
 **DECIDED 2026-09-27 (M49/T49.10, `docs/results-tasks.md` T49.10):** a
 window's hot swap **re-issues the work in flight** to the new build. The
 old session saves the ledger's unsettled descriptors, less running
-subscriptions (`Host::reissuable`), beside its kept state. The new build's
+subscriptions and jobs a cancel has made stale (`Host::reissuable`;
+the second since M91/T91.36), beside its kept state. The new build's
 boot spawns each one through its own `App::job_for` after the restore
 (`Host::reissue`). Delivery across a swap is at least once: the old
 worker cannot be stopped, so a job with a side effect may perform it

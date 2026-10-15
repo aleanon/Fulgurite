@@ -231,7 +231,9 @@ rather than described (`docs/results-tasks.md` T49.10).
 not stopped, because a thread cannot be. It finishes into an inbox that
 nobody drains, and its job runs again under the new build, so a job with
 a side effect may perform it twice. A running subscription is not
-re-issued: the new build starts whatever its application declares.
+re-issued: the new build starts whatever its application declares. Nor
+is a job spawned before the application's last cancel, whose results
+the drain would have dropped anyway (M91/T91.36).
 
 `just hot-demo` shows the same shape on a fixture's own loader, which
 holds the descriptor itself. No framework code is on that path.

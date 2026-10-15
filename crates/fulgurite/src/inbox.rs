@@ -251,6 +251,15 @@ impl<M> JobTrack<M> {
         self.stop.load(Ordering::Acquire)
     }
 
+    /// The inbox epoch this job was spawned at (M28/T28.8). A job whose
+    /// epoch is not the inbox's current one was cancelled: everything it
+    /// sends is dropped at the drain, and a reload does not carry it
+    /// ([`Ledger::unsettled`](crate::spawn::Ledger::unsettled),
+    /// M91/T91.36).
+    pub fn epoch(&self) -> u64 {
+        self.epoch
+    }
+
     /// Whether the job has finished and its every result has been
     /// drained. Read on the frame's thread.
     ///

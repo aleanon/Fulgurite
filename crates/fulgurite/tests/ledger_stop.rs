@@ -28,7 +28,7 @@ fn a_stopped_job_with_an_undrained_result_is_listed_but_not_unsettled() {
 
     let told = ledger.stop(stopped_d);
     let listed: Vec<u64> = ledger.descriptors().map(|d| d.payload).collect();
-    let carried: Vec<u64> = ledger.unsettled().map(|d| d.payload).collect();
+    let carried: Vec<u64> = ledger.unsettled(inbox.epoch()).map(|d| d.payload).collect();
     println!("told {told}; listed {listed:?} (want [8, 14]); unsettled {carried:?} (want [14])");
     assert_eq!(told, 1, "setup: the job was told to stop");
     assert_eq!(listed, vec![8, 14], "setup: the stopped job is listed, its result undrained");

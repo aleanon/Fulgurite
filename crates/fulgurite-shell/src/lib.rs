@@ -1782,7 +1782,10 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// run the stream twice. A **stopped** subscription's job, still
     /// unsettled, is left out too (M84/T84.7, by
     /// [`Ledger::unsettled`](fulgurite::spawn::Ledger::unsettled)): the
-    /// application ended it, and re-issuing it would restart it.
+    /// application ended it, and re-issuing it would restart it. So is a
+    /// job spawned before the application's last cancel (M91/T91.36):
+    /// its results are dropped as stale here, and re-issued they would
+    /// be applied by the new build.
     ///
     /// **Delivery is at least once** across the swap: the old build's
     /// worker is not stopped (a thread cannot be), so a job that was
@@ -1791,7 +1794,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// perform it twice. `book/src/events.md` says so beside the chains.
     pub fn reissuable(&self) -> Vec<fulgurite::spawn::Descriptor> {
         let running = &self.running;
-        self.ledger.unsettled().filter(|d| !is_subscription_job(running, d)).collect()
+        self.ledger.unsettled(self.inbox.epoch()).filter(|d| !is_subscription_job(running, d)).collect()
     }
 
     /// Spawn what an old build had in flight, through **this** build's
