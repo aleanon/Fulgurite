@@ -1,6 +1,12 @@
 //! The M8/M9 widget set through the real rasteriser — a `ScrollView`
-//! driven by real wheel events, a `TextInput`, the toggles, a slider and
-//! a tab strip, rendered and asserted.
+//! driven by real wheel events, a `TextInput`, the toggles and a slider,
+//! rendered and asserted.
+//!
+//! It also carried a "tab strip" until M91/T91.57 (R-examples-7): two
+//! buttons with no-op handlers and an About tab type that nothing placed, so
+//! the `Either` its docs described never existed. The claim was deleted
+//! rather than built (`docs/plan-review-fixes-26ff183.md` D9); tabs are
+//! `fulgurite_widgets::nav::Tabs` (M27/T27.6).
 //!
 //! `cargo run -p form -- target/form.ppm`; `just fixtures` runs it. It
 //! was `examples/counter-window --form` from M14 to M60/T60.4
@@ -58,32 +64,6 @@ struct SliderRow {
     vol: fulgurite_widgets::slider::Slider,
 }
 
-/// The second tab's content — deliberately different, so switching is
-/// visible and `ui.lastChange` has something to report.
-#[derive(fulgurite::StaticTree, Default)]
-#[widget(column, spacing = 6.0)]
-struct AboutTab {
-    #[widget_id("about")]
-    about: Label,
-}
-
-/// A tab strip — T11.4, and it needed **no new widget type**.
-///
-/// Tabs are a *composition*: two buttons and an `Either`, wired by the
-/// application's handlers. That is what "topology in the type" is for,
-/// and T8.0 is what made it worth doing — branch nodes are ordinary
-/// table nodes now, so a tab's content is addressable by selector,
-/// styleable by `#id`, and visible to the audit. None of that was true
-/// before 2026-09-04.
-#[derive(fulgurite::StaticTree, Default)]
-#[widget(row, spacing = 6.0)]
-struct TabStrip {
-    #[widget_id("tab_settings")]
-    settings: fulgurite_widgets::ops::Button<Form, String>,
-    #[widget_id("tab_about")]
-    about: fulgurite_widgets::ops::Button<Form, String>,
-}
-
 /// The growing settings panel — M11's gate behind every task gate.
 ///
 /// Each widget the milestone adds lands here as well as in its own
@@ -95,7 +75,6 @@ struct TabStrip {
 #[derive(fulgurite::StaticTree, Default)]
 #[widget(column, spacing = 10.0)]
 struct FormBody {
-    tabs: TabStrip,
     #[widget_id("name")]
     name: fulgurite_widgets::input::TextInput,
     check_row: CheckRow,
@@ -159,8 +138,6 @@ fn form(path: &str) {
         b.switch_row.switch.on_toggle = |f: &mut Form, _| f.dark = !f.dark;
         b.slider_row.label.set("volume");
         b.slider_row.vol.set_value(0.65);
-        b.tabs.settings.label = "Settings".into();
-        b.tabs.about.label = "About".into();
         for (i, l) in [&mut b.r1, &mut b.r2, &mut b.r3, &mut b.r4, &mut b.r5].into_iter().enumerate()
         {
             l.set(match i {
@@ -181,10 +158,6 @@ fn form(path: &str) {
         Rule::new(Selector::Kind("checkbox"), Patch::new().background(SURFACE).color(ACCENT)),
         Rule::new(Selector::Kind("switch"), Patch::new().background(SURFACE).color(ACCENT)),
         Rule::new(Selector::Kind("slider"), Patch::new().background(SURFACE).color(ACCENT)),
-        Rule::new(
-            Selector::Kind("button"),
-            Patch::new().background(SURFACE).color(INK).radius(6.0).padding(Edges::all(6.0)),
-        ),
         Rule::new(Selector::Id("name"), Patch::new().color(INK)),
     ]);
     // M25/T25.2: every rule in the form's sheet does something.
@@ -211,13 +184,6 @@ fn form(path: &str) {
         }
     };
     pump(&mut host, &mut metrics);
-
-    // Tabs are a composition, not a widget: two buttons and an
-    // `Either`, wired here (T11.4).
-    host.app.ui.scroll.content.tabs.settings.on_click =
-        |_f: &mut Form, _: &fulgurite::EventCtx| {};
-    host.app.ui.scroll.content.tabs.about.on_click =
-        |_f: &mut Form, _: &fulgurite::EventCtx| {};
 
     // The panel's controls answer to the app's state through bindings.
     host.app.notify = true;

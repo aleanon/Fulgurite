@@ -197,6 +197,13 @@ tabs). T8.0 put branch nodes on the table, so a tab's content is
 addressable by selector, styleable by `#id`, and visible to the audit —
 none of which was true before 2026-09-04.
 
+*AMENDED 2026-10-15 (M91/T91.57, R-examples-7, decision D9): the panel
+never had the `Either`. Its "tab strip" was two buttons with no-op
+handlers, and the About tab's content type was defined and never
+placed, so nothing switched. The claim and the dead parts were deleted
+from `examples/form` rather than built; tabs shipped as a widget,
+`Tabs`, in M27/T27.6.*
+
 **Gate — MET** by the panel: a tab strip sits above the controls, its
 buttons are ordinary focusable nodes, and the three properties this task
 would have had to prove were already true and already tested elsewhere —

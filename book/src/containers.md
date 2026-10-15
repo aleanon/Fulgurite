@@ -39,9 +39,11 @@ Its table is built in const evaluation with a compile-time assertion:
 Either<A, B> exceeds MAX_EITHER_NODES; raise it or split the branches
 ```
 
-A tab strip is `Either` plus two buttons and application handlers —
-`examples/form/src/main.rs` builds one that way, and needed no
-new widget type to do it.
+Tabs are a widget, not an `Either` you wire yourself:
+`fulgurite_widgets::Tabs` (M27/T27.6) is one node that owns its
+selection, which the application reads with `selected()` and shows the
+matching content for — with an `Either` for two panes, or an enum for
+more. `examples/showcase` has one on its Tabs demo.
 
 ### `List<W>` — a `Vec` of one widget type
 
