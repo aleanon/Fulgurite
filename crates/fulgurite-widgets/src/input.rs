@@ -623,12 +623,19 @@ impl<S: TextBuffer> TextInput<S> {
     /// [`crate::caret::spans`]: each selected cluster from its leading to
     /// its trailing edge, contiguous ones joined. With no clusters (the
     /// stand-in), the one span between the range's ends.
+    ///
+    /// **The run's width is the line's end** (M91, R-l-4): a full
+    /// `InlineText<N>` shapes into `InlineClusters<N>`, which holds every
+    /// character's leading edge but not the end the measurer reports
+    /// after them, so the last character had no trailing edge and its
+    /// tint was zero wide. `ends` answers for a cluster with nothing
+    /// after it, which only a cut-short buffer has.
     fn spans(&self, range: core::ops::Range<usize>, mut f: impl FnMut(f32, f32)) {
         let cl = self.clusters.as_slice();
         if cl.is_empty() {
             return f(self.x_of(range.start), self.x_of(range.end));
         }
-        crate::caret::spans(cl, range, &[], &mut |a, b, _| f(a, b));
+        crate::caret::spans(cl, range, &[self.shaped_size.0], &mut |a, b, _| f(a, b));
     }
 }
 

@@ -86,16 +86,25 @@ fn clusters_fill_and_report_full() {
     assert!(!c.is_full());
 }
 
+/// What `InlineText<N>`'s `N` clusters hold, shaped rather than sized
+/// (M91, R-l-4). This test used to assert `size_of > 0` under a comment
+/// saying `N` could never be too few, which no capacity could fail: a
+/// per-character measurer reports `N` leading edges and then the end,
+/// `N + 1` in all, and the end is the one dropped. `TextInput` paints a
+/// full field's last character from the run's width instead
+/// (`selection.rs`, `a_full_fixed_capacity_field_tints_its_last_character`).
 #[test]
-fn cluster_capacity_can_never_be_too_small() {
-    // The associated type pairs InlineText<N> with InlineClusters<N>.
-    // That is sound because every cluster boundary is a char boundary
-    // and the shortest char is one byte, so N bytes of text yield at
-    // most N clusters.
-    fn clusters_of<S: TextBuffer>() -> usize {
-        core::mem::size_of::<S::Clusters>()
+fn n_clusters_hold_every_leading_edge_but_not_the_end() {
+    let mut c = <InlineText<4> as TextBuffer>::Clusters::default();
+    for (i, b) in (0u32..=4).enumerate() {
+        if c.is_full() {
+            break;
+        }
+        c.cluster(Cluster { byte: b, x: i as f32 * 8.0, line: 0, rtl: false });
     }
-    assert!(clusters_of::<InlineText<8>>() > 0);
+    let bytes: Vec<u32> = c.as_slice().iter().map(|c| c.byte).collect();
+    println!("InlineClusters for InlineText<4> \"abcd\": bytes {bytes:?} (the end, 4, dropped)");
+    assert_eq!(bytes, [0, 1, 2, 3], "every character's leading edge must fit");
 }
 
 /// The bug the embedded fixture found on its first run, and the reason

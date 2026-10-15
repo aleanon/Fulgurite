@@ -549,7 +549,11 @@ was worth having, and the gate proved it by failing.**
 chars) and `InlineClusters<N>`, paired through `TextBuffer::Clusters`.
 One cluster per byte is the worst case — every cluster boundary is a
 `char` boundary and the shortest `char` is one byte — so `N` clusters
-can never be too few for `N` bytes.
+can never be too few for `N` bytes. *(Corrected 2026-10-15, M91 R-l-4:
+they hold every leading edge, not the end of the text a measurer
+reports after them, so a full field's last character went untinted;
+`TextInput` takes that edge from the run's width,
+`crates/fulgurite/src/inline.rs`.)*
 
 **The gate found a live defect on its first run.**
 `TextBuffer::insert_str` returned `()`, which is sound only while every

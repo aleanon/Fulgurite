@@ -95,9 +95,16 @@ impl<const N: usize> AsRef<str> for InlineText<N> {
 }
 
 impl<const N: usize> TextBuffer for InlineText<N> {
-    /// One cluster per byte is the worst case — every cluster boundary
-    /// is a `char` boundary, and the shortest `char` is one byte — so
-    /// `N` clusters can never be too few for `N` bytes of text.
+    /// `N` clusters: one per byte holds every character's **leading
+    /// edge**, since every cluster boundary is a `char` boundary and the
+    /// shortest `char` is one byte. It does **not** hold everything a
+    /// measurer reports: the end of the text is one more cluster, and a
+    /// direction change two at one offset, so a full buffer loses its
+    /// end (and a mixed-direction one more). Until M91 (R-l-4) this said
+    /// `N` could never be too few, and a full field's last character was
+    /// never tinted; `TextInput` now takes a missing trailing edge from
+    /// the run's width. `N + 1` would need a const expression stable
+    /// Rust does not have.
     type Clusters = InlineClusters<N>;
 
     /// Replace the contents, **truncating** at a `char` boundary if `s`

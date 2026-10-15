@@ -264,6 +264,49 @@ fn selection_survives_a_fixed_capacity_storage() {
     assert_eq!(fld.as_str(), "Z", "typing over a selection replaces it here too");
 }
 
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct FullUi {
+    field: TextInput<InlineText<6>>,
+}
+
+/// **A full fixed-capacity field tints its last character** (M91,
+/// R-l-4). `InlineText<N>` pairs with `InlineClusters<N>`, and a measurer
+/// reports N leading edges *and* the end, so a full field's end cluster
+/// was dropped: `caret::spans` found no trailing edge for the last
+/// character, and its tint was zero wide. The test above stores six bytes
+/// in sixteen, where the end fits, and never paints.
+#[test]
+fn a_full_fixed_capacity_field_tints_its_last_character() {
+    const TINT: fulgurite::Color = fulgurite::Color(1, 2, 3, 255);
+    let mut ui = FullUi::default();
+    ui.field.set_str("abcdef");
+    ui.field.selection_color = Some(TINT);
+    let styles = pass::default_styles(&ui);
+    let mut st = [NodeState::default(); FullUi::NODE_COUNT];
+    let mut m = Monospace;
+    let mut cx = LayoutCx::new(&mut m);
+    pass::layout_with(&mut ui, &mut cx, &styles, &mut st, VIEW);
+    // The setup: the buffer is full, and the field shaped a cluster per
+    // character, so the selection has geometry to tint.
+    assert_eq!(ui.field.as_str().len(), 6, "setup: the field is not full");
+    assert!(ui.field.select_all(), "setup: nothing to select");
+    let mut list = fulgurite::DisplayList::new();
+    pass::paint(&ui, &st, &mut list);
+    let tint: Vec<[f32; 4]> = list
+        .cmds
+        .iter()
+        .filter_map(|c| match c {
+            fulgurite::Cmd::Rect { rect, color } if *color == TINT => Some(*rect),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tint.len(), 1, "one span of tint: {tint:?}");
+    let w = tint[0][2] - tint[0][0];
+    println!("tint over a full InlineText<6>: {w} px wide (want {}, six advances)", 6.0 * ADVANCE);
+    assert_eq!(w, 6.0 * ADVANCE, "the last character of a full field is not tinted");
+}
+
 // ---- TextArea shares the model ---------------------------------------
 
 /// The same anchor model in the multi-line widget, so the two cannot
