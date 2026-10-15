@@ -1276,12 +1276,16 @@ second one** (R-lss-3, R-shell-session-3).
     table (K3). The window hands a `fn` pointer (`lss::Reader`) or
     `None`, and hot-window, which has a table, links 0 reader symbols in
     release.
-  - **One poll costs two loop-thread context switches**: the deadline's
-    wake and the redraw it asks for. 3.98 polls a second against D10's
-    4, and 8.12 switches on idle-count's `loop-thread wakes` column
-    (`docs/results-frame-cost.md`). Recorded for the owner rather than
-    re-read as a pass; one switch a poll would need a deadline that
-    checks the file without a frame.
+  - **The first build fired D10 on the quantity idle-count measures.**
+    It folded the poll into the host's deadline, and a deadline is a
+    frame: 3.98 polls a second, but 8.12 loop-thread wakes against the
+    bound of 4, two a poll. The poll is now separate from the deadline
+    (`Session::poll_ms`, `Session::poll`, `WindowSlot::poll_at`): it
+    checks the modification time without a frame and asks for one only
+    when the file changed. 243 wakes in 60 s against a bound of 243, 0
+    frames; the `lss-still` leg asserts on wakes, and under an injection
+    that makes the poll ask for a frame it reads 482 and fails
+    (`docs/results-frame-cost.md`).
   - **The live leg needed a read that does not pump.** Every agent
     request asks for a frame, so the leg reads `ui.regionHash` once
     after 2 s of silence, and asserts no swap or build happened, so the
@@ -1752,7 +1756,7 @@ left unstated (D2, D3, D4, D5), and one decision that was missing
 | D9 | T91.57 | The form fixture's tab `Either` and About tab: build them, or delete the claim? | **Delete the claim**, and the two book chapters that repeat it, in the same commit. |
 | D11 | T91.81 | R-close-2, text drawn past a box shorter than it: clip the run to its rect, or damage its real ink? | **Clip.** Decided by the owner 2026-10-14. Ink outside a node's box is the underlying defect, and clipping makes the retention layer's existing claim true. |
 | D12 | T91.3 | R-agent-7, a relayout between frames hides a stale leaf cache whose first visible frame is a later one: build oracle snapshots of the widgets, or document the limit? | **Document the limit.** Decided by the owner 2026-10-14. Widgets are not `Clone`, so snapshots would be a design change. The limit is stated in `shadow_check`'s and the audit's rustdoc, and `tests/shadow_masking.rs` pins it. |
-| D10 | T91.43 | A saved `.lss` reaching an idle window: watch the file (`notify`, today only behind `hot`), or poll on a deadline? | **Poll, every 250 ms, only while `live_lss` is on**, which is dev builds only. No new dependency. The cost is bounded at 4 wakeups/s in `idle-count`. Added by the plan review and decided on the same terms as D1–D9; the owner may overrule it. |
+| D10 | T91.43 | A saved `.lss` reaching an idle window: watch the file (`notify`, today only behind `hot`), or poll on a deadline? | **Poll, every 250 ms, only while `live_lss` is on**, which is dev builds only. No new dependency. The cost is bounded at 4 wakeups/s in `idle-count`. Added by the plan review and decided on the same terms as D1–D9; the owner may overrule it. **Held on loop-thread wakes since 2026-10-15** (T91.43): a poll checks the file without a frame, 243 wakes and 0 frames in 60 s. |
 
 ## 5. What this plan does not do
 
@@ -1875,7 +1879,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-macros-4 / R-lss-2 | S2 | T91.42 | fixed | `654b278`; D4 decided. 5 of 6 template names refused before ("`#cell` names no node"), accepted after; a ScrollView forwarding `NONE` refuses `#scell` again; K1 identical, K2 showcase +37 → +70 ms of 100 |
 | R-macros-5 | S2 | T91.18 | fixed | `5db8840`; click beside a toast hit the enum (2) → the content (1); `CURSOR` left the enum's seed, which `style_reads` then required |
 | R-lss-1 | S2 | T91.4 | fixed | `5e77444` |
-| R-lss-3 | S2 | T91.43 | fixed | `77f713e`; a live host's deadline None → Some(250 ms); live leg on :73: `#value`'s hash unchanged 2 s after an edit with the poll removed, changed with it; idle-count 3.98 polls/s (bound 4), 8.12 loop-thread switches/s (two a poll, recorded) |
+| R-lss-3 | S2 | T91.43 | fixed | `77f713e`, with the poll made frameless in `7f99e30`; a live host asked for no wake before; live leg on :73: `#value`'s hash unchanged 2 s after an edit with the poll disabled, changed with it; idle-count 243 loop-thread wakes / 60 s (bound 243), 0 frames; 487 and 239 while the poll was a deadline |
 | R-shell-host-1 | S2 | T91.37 | fixed | `06e5fb5`; a tap after a panic with a finger down clicked 0 → 1, long-press deadline Some(500.0) → None |
 | R-shell-host-2 / R-winit-2 | S2 | T91.37 | fixed | `0048a23`; the filter extracted in `48e19dc` (`panic_screen::while_failed`); ModifiersChanged and ScaleFactorChanged Swallow → Pass, unit-only (the live xdotool leg was not run; Xephyr cannot change scale) |
 | R-winit-1 / R-shell-session-4 | S2 | T91.37 | fixed | `dc46684`; the replay half only: after R the menu hook ran [7, 7] → [], a screen reader's action 1 → 0; `Host::retry` empties the queue. The claim's other half, the application's a11y tree published under the screen, is R-close-8 (T91.86) |
