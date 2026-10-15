@@ -826,6 +826,14 @@ it, so the step compares against the real frame instead.
   texel past the limit. The software canvas has no limit, so past it the
   two still disagree, on purpose. A *set* that does not fit together
   still resets once and gives up (§4).
+- **A target past the device's texture limit is refused or clamped, not
+  a panic** (M91/T91.67, R-wgpu-8). `Gpu::headless(40000, 4)` and a
+  resize past `max_texture_dimension_2d` panicked in `create_texture`. A
+  new renderer past the limit is now `None` (a window keeps the software
+  canvas), and a resize clamps each side to it, drawing nothing beyond;
+  `parity.rs`'s `a_target_past_the_texture_limit_is_refused_or_clamped`
+  checks both, and that a target *at* the limit is made and draws, on the
+  RTX (32,768) and on llvmpipe (16,384).
 - **No text-only or shadow-only sweep.** The scene is mixed on purpose;
   attributing the 20× to a stage has not been done.
 - **The crossover** is §5b's: 3–5% of the surface. This bullet said it

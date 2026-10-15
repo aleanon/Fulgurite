@@ -858,6 +858,9 @@ impl Gpu {
     /// **Any adapter, a CPU rasteriser included** (M51/T51.2): parity on
     /// a machine whose only adapter is llvmpipe is still parity, because
     /// the atlas, the quads and the damage logic are CPU-side code.
+    ///
+    /// `None` with no adapter, and for a size past the device's texture
+    /// limit (M91/T91.67): see [`Gpu::max_texture_side`].
     pub fn headless(width: u32, height: u32) -> Option<Gpu> {
         Self::build(width, height, None, true)
     }
@@ -900,7 +903,7 @@ impl Gpu {
             None => None,
         };
         let ctx = Rc::new(GpuContext::open(instance, surface.as_ref(), accept_cpu)?);
-        Some(Self::on(ctx, surface, width, height))
+        Self::on(ctx, surface, width, height)
     }
 
     /// **A surface on a context that already exists** — M89b/T89.10. What a
@@ -936,7 +939,7 @@ impl Gpu {
             drop(surface);
             return Self::for_window(window, width, height, accept_cpu);
         }
-        Some(Self::on(ctx.clone(), Some(surface), width, height))
+        Self::on(ctx.clone(), Some(surface), width, height)
     }
 
     /// The context this surface draws with — for a window layer that
@@ -954,8 +957,22 @@ impl Gpu {
     /// One surface's state on `ctx`: its configuration (from **its own**
     /// capabilities), the blit pipeline for its format (the context's cache),
     /// and everything per window.
-    fn on(ctx: Rc<GpuContext>, surface: Option<wgpu::Surface<'static>>, width: u32, height: u32) -> Gpu {
+    ///
+    /// **`None` past the device's texture limit** (M91/T91.67, R-wgpu-8):
+    /// the target is a texture of the window's size, and wgpu panicked in
+    /// `create_texture` past `max_texture_dimension_2d`. The limit is read
+    /// from the device, with one line on stderr naming it; a window then
+    /// keeps the software canvas, which has none.
+    fn on(ctx: Rc<GpuContext>, surface: Option<wgpu::Surface<'static>>, width: u32, height: u32) -> Option<Gpu> {
         let (width, height) = (width.max(1), height.max(1));
+        let limit = ctx.device.limits().max_texture_dimension_2d;
+        if width > limit || height > limit {
+            eprintln!(
+                "fulgurite: not using {}: a {width}x{height} target is past its texture limit of {limit}",
+                ctx.adapter_name
+            );
+            return None;
+        }
         let device = ctx.device.clone();
         // `get_default_config` and then override the format: a
         // configuration built by hand goes stale every time wgpu adds a
@@ -1016,7 +1033,7 @@ impl Gpu {
         let src_binds =
             make_src_binds(&device, &ctx.src_layout, &target_view, [&placeholder, &placeholder], &ctx.linear);
 
-        Gpu {
+        Some(Gpu {
             device,
             queue: ctx.queue.clone(),
             adapter_name: ctx.adapter_name.clone(),
@@ -1063,7 +1080,7 @@ impl Gpu {
             #[cfg(feature = "shader")]
             shaders: custom::Shaders::default(),
             ctx,
-        }
+        })
     }
 
     /// Which device this ended up on — for a startup line, and for a
@@ -1076,10 +1093,12 @@ impl Gpu {
         self.size
     }
 
-    /// The largest texture side this renderer will make, in texels: the
-    /// device's `max_texture_dimension_2d` (in a debug build, lowered by
-    /// `FULGURITE_GPU_ATLAS_MAX`). An atlas grows to it, and an image with
-    /// a longer side is refused (M91/T91.66).
+    /// The largest atlas side this renderer will make, in texels: the
+    /// device's `max_texture_dimension_2d`, read from its limits (in a
+    /// debug build, lowered by `FULGURITE_GPU_ATLAS_MAX`). An atlas grows
+    /// to it, and an image with a longer side is refused (M91/T91.66). The
+    /// target is held to the device's own limit, uncapped: a renderer
+    /// past it is not made, and a resize past it clamps (M91/T91.67).
     pub fn max_texture_side(&self) -> u32 {
         self.max_atlas
     }
@@ -1164,10 +1183,25 @@ impl Gpu {
     /// The target's contents do not survive, which is correct: every
     /// laid-out position changed, so `Host::resize` has already reset
     /// retention and the next frame is a full redraw anyway.
+    ///
+    /// **Clamped to the device's texture limit** (M91/T91.67, R-wgpu-8),
+    /// each side to `max_texture_dimension_2d`, with one line on stderr:
+    /// wgpu panicked past it. What lies beyond the limit is not drawn, and
+    /// [`Gpu::size`] answers the clamped size. A window that large on an
+    /// adapter limited to 8,192 or 16,384 px is a window spanning several
+    /// monitors; a new renderer that large is refused instead
+    /// ([`Gpu::headless`], [`Gpu::for_window`]).
     pub fn resize(&mut self, width: u32, height: u32) {
-        let (width, height) = (width.max(1), height.max(1));
+        let limit = self.device.limits().max_texture_dimension_2d;
+        let past = width > limit || height > limit;
+        let (width, height) = (width.clamp(1, limit), height.clamp(1, limit));
         if self.size == (width, height) {
             return;
+        }
+        if past {
+            eprintln!(
+                "fulgurite: the GPU target is clamped to {width}x{height}, the device's texture limit of {limit}"
+            );
         }
         self.size = (width, height);
         let (t, v) = make_target(&self.device, width, height);

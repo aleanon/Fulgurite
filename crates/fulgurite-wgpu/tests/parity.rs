@@ -1711,3 +1711,45 @@ fn overlapping_damage_over_a_glass_panel_redraws_like_a_full_frame() {
     println!("gpu partial vs full over {} region(s): {over} px differ (bound 0), worst {worst}", regions.len());
     assert_eq!(over, 0, "a partial redraw over these regions differs from a full one by {over} px, worst {worst}");
 }
+
+/// **A target past the device's texture limit is refused or clamped,
+/// never a panic** (M91/T91.67, R-wgpu-8). `make_target` made the target
+/// at whatever size it was asked, from `Gpu::on` and from `Gpu::resize`,
+/// and wgpu panicked in `create_texture` past `max_texture_dimension_2d`
+/// (32,768 on the RTX 4070, 16,384 on llvmpipe). A window spanning
+/// several monitors on an adapter limited to 8,192 or 16,384 is the
+/// realistic case; the software canvas has no limit.
+///
+/// The limit is the adapter's own (`Gpu::max_texture_side`, read from the
+/// device's limits), never a constant. Both directions: one texel past it
+/// a new renderer is `None` and a resize clamps to it; at it, a renderer
+/// is made and draws.
+#[test]
+fn a_target_past_the_texture_limit_is_refused_or_clamped() {
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+    let Some(mut g) = gpu() else { return };
+    let lim = g.max_texture_side();
+    let over = catch_unwind(|| Gpu::headless(lim + 1, 4).map(|g| g.size()));
+    println!("headless({}, 4) past the limit {lim}: {:?} (want Ok(None))", lim + 1, over.as_ref().map_err(|_| "panicked"));
+    assert!(matches!(over, Ok(None)), "a headless target past the device's limit panicked or was made");
+
+    let at = catch_unwind(|| Gpu::headless(lim, 4).map(|g| g.size()));
+    println!("headless({lim}, 4) at the limit: {:?} (want Ok(Some(({lim}, 4))))", at.as_ref().map_err(|_| "panicked"));
+    assert!(matches!(at, Ok(Some((w, 4))) if w == lim), "a target at the device's limit was refused");
+
+    let resized = catch_unwind(AssertUnwindSafe(|| {
+        g.resize(lim + 1, 6);
+        let mut l = DisplayList::new();
+        l.rect([0.0, 0.0, 8.0, 6.0], Color(200, 60, 60, 255));
+        g.draw(&l, None, Some((PAGE, [0.0, 0.0, (lim + 1) as f32, 6.0])));
+        (g.size(), g.read_rgba().get(..4).map(|p| p.to_vec()))
+    }));
+    println!(
+        "resize({}, 6) past the limit: {:?} (want size ({lim}, 6) and the rect's [200, 60, 60, 255] at the origin)",
+        lim + 1,
+        resized.as_ref().map_err(|_| "panicked")
+    );
+    let Ok((size, first)) = resized else { panic!("a resize past the device's limit panicked") };
+    assert_eq!(size, (lim, 6), "a resize past the device's limit was not clamped to it");
+    assert_eq!(first.as_deref(), Some(&[200u8, 60, 60, 255][..]), "the clamped target does not draw");
+}
