@@ -969,6 +969,17 @@ found" section rather than silently replacing itself.
       produces.
     - The clip moved no golden. It changes 3 of 65 showcase renders by
       5-6 px of ink that lay outside its box.
+  - **Group 3 (Phases E and F) CLOSED: `just ci-verify 48aed78` green**
+    (31 steps, 0 failed, 0 skipped), landed on `main` 2026-10-15.
+    - **K91d fired.** Half-up cost 34.18 µs against 29.55, so every
+      snapped path rounds ties to even (T91.30). The cost the plan did
+      not foresee: M57/A15's divider at 10.5 inks two rows again.
+    - **The GPU review (T91.34) filed R-wgpu-1..16** for group 7. Among
+      them, `gpu-parity` passes a one-row disagreement that the headless
+      `parity.rs` catches.
+    - **R-close-5** (Basic's multi-face path, 59.5x Latin at 100 KB) is
+      profiled to fontdue's `Layout::finalize`. Its fix waits on a
+      dependency decision.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
