@@ -1864,7 +1864,7 @@ A (incl. T91.59) ──▶ B ──▶ C ─┬▶ D
 | 2 | C, D | T91.23, plus T91.81 (D11 clip) | **`7aef4c8` green**: 31 steps, 0 failed, 0 skipped, 2026-10-15. The first run, `146de8f`, failed on the firmware headline (its 1% tolerance, after +592 B over the group) and on a ledger plant anchored on a row's text; both fixed in `8736350`/`7aef4c8`. |
 | 3 | E, F | T91.33, T91.34's review document (R-wgpu-1..16), and T91.82 | **`48aed78` green**: 31 steps, 0 failed, 0 skipped, 2026-10-15. The first run, `e6416f3`, failed on a public rustdoc link to a private item (T91.30) and on two system-font tests missing from `fonts_masked.sh`'s list (T91.29). K91d fired: ties to even everywhere (T91.30). T91.83 (R-close-5) is measured and waits on a dependency decision. |
 | 4 | G, H | T91.44, plus T91.85 (R-close-7) and T91.86 (R-close-8) | **`f08a4df` green**: 31 steps, 0 failed, 0 skipped, 2026-10-15. The first run, `1eaf902`, failed only `book`: T91.43 moved the hot-window fixture onto app.lss, and the chapter that includes it named three consts outside its anchor. Phase H is on `main` before M62 starts (§1.5). |
-| 5 | I, J, K | T91.57 | — |
+| 5 | I, J, K | T91.57, plus T91.87 (R-close-9) | **`322245b` green** on its first run: 31 steps, 0 failed, 0 skipped, 2026-10-15. The firmware headline was re-measured before the run (R-core-pass-6 shrank every firmware 204-320 B). |
 | 6 | L | T91.58 and T91.70 onward | — |
 | 7 | M | T91.60–T91.68, plus T91.84 (R-close-6) | — |
 

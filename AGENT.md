@@ -997,6 +997,19 @@ found" section rather than silently replacing itself.
       wakes in 60 s, 0 frames.
     - **M62 should re-measure K2.** `include_lss!`'s tree checks now
       also read row templates, which leaves 30 ms of K2's 100 ms.
+  - **Group 5 (Phases I, J and K) CLOSED: `just ci-verify 322245b`
+    green** on its first run (31 steps, 0 failed, 0 skipped), landed on
+    `main` 2026-10-15. 122 findings are fixed, and 18 are open: the
+    sixteen R-wgpu findings, R-close-5 and R-close-6.
+    - **Every static check now has a planted self-test**, and
+      `check_static_plants.sh` holds that. `docs/README.md` indexes all
+      129 docs, and `check_docs_index.sh` holds that.
+    - **Two behaviour bugs were hiding behind stale docs:** the
+      showcase's `--press` default pressed a Divider, and a stray
+      `#[inline]` on `hide_subtree` cost every firmware 204-320 B.
+    - **The static selftest tier takes about 63 s**, past
+      plan-gate-hygiene §5's 30 s budget. It was already 53 s before
+      Phase J.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
