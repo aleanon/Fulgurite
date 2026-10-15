@@ -1701,6 +1701,14 @@ empty answer as "not checkable".
 case (11.9% over 8) and a panel flush with the window's edge (37
 levels) in `glass_parity.rs`. Fix: the GPU's sigma matched at k > 1, and
 one edge rule on both backends, with the shader's comment corrected.
+**Done 2026-10-15** (`f6a9da1`, `eedee0b`). The canvas is the side that
+matches the documented sigma (FROSTED's edge 33 px against a Gaussian's
+31.4 at σ 12.25; the GPU's 28), so the GPU moved, to
+`software::full_res_windows`. Building it found that matching the
+variance is not enough: a search free to choose any three widths left 29
+of 56 sigmas red with shapes like `[(2,2), (2,2), (12,12)]`; widths
+within two taps of one another made all 56 green. The edge rule is the
+canvas's (renormalise); no golden or parity baseline moved.
 
 **T91.66 — R-wgpu-7: images larger than the image atlas.** Show: an
 1100×60 image, page on the GPU. Fix: a growing image atlas or a
@@ -2144,12 +2152,12 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-wgpu-3 | S2 | T91.62 | fixed | `af97b8c`; `Regions::push` rescans after a merge and settles a full set; overlapping pairs (three, LCG) 1, 2 → 0; partial vs full 1,544 px (software), 1,395 (GPU) → 0, 0; firmware +0; Select drive green on all six legs |
 | R-wgpu-4 | S2 | T91.63 | fixed | `36f3149`; live on :73, the one-row `RoundedRect` injection: old gate green at 198 / 1,704 / 1,576 px under 1%; `gpu_compare.py` (total, per row, per column, `2b+2` over baselines of 0) red on all three, clean 0 / 0 / 0 green |
 | R-wgpu-5 | S2 | T91.64 | fixed | `fd9d164`; B1 10% (2,400 px) over a measured 0 → `2b+2` = 2 px; specular+Fresnel off 1,016, Fresnel 676, highlight 355, inner shadow 2,201, saturation 180 px: green → red, RTX and llvmpipe |
-| R-wgpu-6 | S2 | T91.65 | open | found by T91.34 |
+| R-wgpu-6 | S2 | T91.65 | fixed | `f6a9da1`; GPU side wrong (canvas edge 33 px vs documented 31.4, GPU 28); FROSTED 1,080 px over 8 and 24 of 56 sigmas (4.5–32) red, worst 25 → 0 px at every case, worst 6, RTX and llvmpipe; `full_res_windows` |
 | R-wgpu-7 | S3 | T91.66 | open | found by T91.34 |
 | R-wgpu-8 | S3 | T91.67 | open | found by T91.34 |
 | R-wgpu-9 | S3 | T91.61 | fixed | `9a66098`; the same give-up frame again: resets +1, uploads +1 (1.44 MB; the review's 2 / 2.88 MB) → +0, +0; a changed set still resets once and draws; the line names the image atlas's 1024² |
 | R-wgpu-10 | S3 | T91.68 | open | found by T91.34 |
-| R-wgpu-11 | S3 | T91.65 | open | found by T91.34 |
+| R-wgpu-11 | S3 | T91.65 | fixed | `eedee0b`; panels flush with the window: 360 / 2,280 / 600 px over 8, worst 30 / 53 / 30 → 0, worst 2 / 3 / 2; the GPU renormalises as the canvas does |
 | R-wgpu-12 | S3 | T91.64 | fixed | `cd11676`; constant `in.local` and `scale` before `viewport`: 32/32 green → red (corners [127,127]; [0,20]); `in.local`, rect, scale, viewport read back exact on RTX and llvmpipe |
 | R-wgpu-13 | S4 | T91.68 | open | found by T91.34 |
 | R-wgpu-14 | S4 | T91.68 | open | found by T91.34 |
