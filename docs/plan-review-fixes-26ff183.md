@@ -1298,6 +1298,12 @@ second one** (R-lss-3, R-shell-session-3).
   - Print the resolved path.
 - Gate: `.stderr` pins. R-lss-5's font-size half was not established
   and is not fixed.
+- **What building found (2026-10-15):** no pin could see R-lss-7, because
+  every case's sheet sat beside its `.rs`, where the written and the
+  resolved path are one string; `fail_path_resolved` reaches its sheet
+  through `../`. The resolved path made the shell's refusal parity
+  (`tests/lss_parity.rs`) stop matching its cases, which keyed on
+  `error: <name>:`, so it keys on the path's tail now.
 
 **T91.45 — `.lss` parity gates** (R-lss-4, R-scripts-gates-8). **The
 first task of Phase H**, because T91.42 and T91.44 change the lowering
@@ -1910,9 +1916,9 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-macros-6 | S3 | T91.20 | fixed | `bb2a1e1`; style_reads "Layers: declares unread [spacing]" and W1010 [] → per-axis mask; stack, wrap and grid now probed |
 | R-macros-7 | S3 | T91.20 | fixed | `f57ae5d`; 0/50/50 at spacing 8 ended at 116 of 108 → 108 |
 | R-lss-4 | S3 | T91.45 | fixed | `b39f510`; `lss_every_variant.lss` sets 62 of 62 values (15 roles, 8 cursors, 4 aligns, 3 overflows, 4 length forms, both bools, every setter); Danger/OnDanger swapped in `lss::role`: green before, rules 13 and 14 differ after |
-| R-lss-5 | S3 | T91.44 | open |  |
-| R-lss-6 | S3 | T91.44 | open |  |
-| R-lss-7 | S3 | T91.44 | open |  |
+| R-lss-5 | S3 | T91.44 | fixed | `220530f`; `padding: -4px 8px` compiled before, refused at 1:19 after; the negative font-size half was not established and is untouched |
+| R-lss-6 | S3 | T91.44 | fixed | `b5698af`; a second block's `$gap` compiled (last wins) before, refused "defined twice (first at 1:11)" after |
+| R-lss-7 | S3 | T91.44 | fixed | `f6745f6`; `../ui-lss/x.lss:1:17` before, `$DIR/tests/ui-lss/x.lss:1:17` after; the tally prints `examples/counter-window/app.lss:85:10` |
 | R-shell-host-3 | S3 | T91.14 | fixed | `0377df2`; adds `LongPress::touch()` |
 | R-shell-raster-4 | S3 | T91.6 | fixed | `aef9fe2` |
 | R-shell-raster-5 | S3 | T91.31 | fixed | `2ebce72`; 2 px box with a 1 px border [63, 63] against the filled box's [127, 127] → equal; GPU regions 108 and 76 px over 8 → 0 |
