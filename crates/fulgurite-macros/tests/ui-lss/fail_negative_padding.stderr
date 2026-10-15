@@ -1,0 +1,5 @@
+error: fail_negative_padding.lss:1:19: `padding` takes one to four lengths in px, none negative, in CSS order: `4px`, `4px 8px`, `4px 8px 2px 1px`, not `-4px 8px`
+  --> tests/ui-lss/fail_negative_padding.rs:13:52
+   |
+13 | const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "fail_negative_padding.lss");
+   |                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^

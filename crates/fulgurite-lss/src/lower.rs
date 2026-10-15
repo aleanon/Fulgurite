@@ -178,7 +178,7 @@ pub enum Takes {
     /// `Length`: `12px`, `fixed(12px)`, `fill`, `fill(2)`, `flexible`,
     /// `flexible(2)`, `shrink`.
     Length,
-    /// `Edges`: one to four px lengths, in CSS order.
+    /// `Edges`: one to four px lengths, none negative, in CSS order.
     Edges,
     /// An `f32` in px: `12px`.
     Px,
@@ -207,7 +207,9 @@ impl Takes {
     fn describe(self) -> &'static str {
         match self {
             Takes::Length => "a length: `12px`, `fixed(12px)`, `fill`, `fill(2)`, `flexible`, `flexible(2)` or `shrink`",
-            Takes::Edges => "one to four lengths in px, in CSS order: `4px`, `4px 8px`, `4px 8px 2px 1px`",
+            Takes::Edges => {
+                "one to four lengths in px, none negative, in CSS order: `4px`, `4px 8px`, `4px 8px 2px 1px`"
+            }
             Takes::Px => "a length in px, like `12px`",
             Takes::Number => "a bare number, like `600` or `0.5`",
             Takes::Byte => "a whole number of px from 0 to 255, like `2px`",
@@ -575,7 +577,10 @@ fn typed(takes: Takes, v: &Value) -> Option<Val> {
                 Value::List(items) => items.iter().collect(),
                 one => vec![one],
             };
-            let e: Vec<f32> = items.iter().map(|i| px(i)).collect::<Option<_>>()?;
+            // **None negative** (M91/T91.44, R-lss-5): the core defines a
+            // negative edge as invalid (`style::ok_edge`) and repairs it at
+            // run time, so a sheet that wrote one would not do what it says.
+            let e: Vec<f32> = items.iter().map(|i| px(i).filter(|x| *x >= 0.0)).collect::<Option<_>>()?;
             let (top, right, bottom, left) = match e.as_slice() {
                 [a] => (*a, *a, *a, *a),
                 [v, h] => (*v, *h, *v, *h),

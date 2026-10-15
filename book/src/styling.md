@@ -287,7 +287,7 @@ What v1 accepts:
   rule.
 * **Declarations**, one per `Patch` setter: `width`, `height` (`12px`,
   `fixed(12px)`, `fill`, `fill(2)`, `flexible`, `flexible(n)`, `shrink`),
-  `padding` (one to four lengths, in CSS order), `spacing`, `align`,
+  `padding` (one to four lengths, none negative, in CSS order), `spacing`, `align`,
   `visible`, `disabled`, `cursor`,
   `focus-ring`, `color`, `background`, `border-width`, `border-color`,
   `border-radius`, `font-size`, `font-weight`, `box-shadow`, `hover-dim`,

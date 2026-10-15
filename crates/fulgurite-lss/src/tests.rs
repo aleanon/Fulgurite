@@ -306,6 +306,10 @@ const REFUSED_LOWERING: &[(&str, &str, &str, u32, u32)] = &[
     ("ms without unit", "#t { transition-duration: 150; }", "`transition-duration` takes a duration in ms", 1, 27),
     ("ms fraction", "#t { transition-duration: 150.5ms; }", "`transition-duration` takes a duration in ms", 1, 27),
     ("five edges", "#t { padding: 1px 2px 3px 4px 5px; }", "`padding` takes one to four lengths", 1, 15),
+    // M91/T91.44, R-lss-5: the core repairs a negative edge at run time
+    // (`style::ok_edge`), so the sheet is refused rather than not meaning
+    // what it says. One negative among four is enough.
+    ("negative edge", "#t { padding: 4px -1px; }", "`padding` takes one to four lengths in px, none negative", 1, 15),
     ("align", "#t { align: middle; }", "`align` takes `start`, `center`, `end` or `fill`", 1, 13),
     ("cursor", "#t { cursor: hand; }", "`cursor` takes `default`", 1, 14),
     ("bool", "#t { visible: yes; }", "`visible` takes `true` or `false`", 1, 15),
