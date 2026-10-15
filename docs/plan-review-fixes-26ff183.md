@@ -1446,6 +1446,11 @@ R-agent-5).
 - Fix:
   - A separate counter.
   - `format_into`.
+- **Built 2026-10-15** (`0a63ed9`, `0694bca`). The allocation count is
+  in the showcase's own test binary (`grid_bind_allocs`), since
+  `alloc_gate.rs` cannot name a binary's bind; it counts per thread, so
+  the tests beside it do not move it. DataGrid and Modal drives green on
+  both legs on :73.
 
 ### Phase J — gate hygiene
 
@@ -1993,8 +1998,8 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-reload-3 | S3 | T91.57 | open |  |
 | R-reload-4 | S3 | T91.40 | fixed | `6207eea`; copies left after 5 (4 swapped, 1 refused): 5 → 2 |
 | R-examples-1 | S3 | T91.57 | open |  |
-| R-examples-2 | S3 | T91.51 | open |  |
-| R-examples-3 | S3 | T91.51 | open |  |
+| R-examples-2 | S3 | T91.51 | fixed | `0a63ed9`; three Button-demo presses then the Modal read "confirmed: 3" → "confirmed: 0" |
+| R-examples-3 | S3 | T91.51 | fixed | `0694bca`; ten re-binds of one grid row: 40 → 0 allocations, a counting allocator in the showcase's own tests |
 | R-examples-4 | S3 | T91.54 | open |  |
 | R-examples-5 | S3 | T91.54 | open |  |
 | R-examples-6 | S3 | T91.57 | open |  |
