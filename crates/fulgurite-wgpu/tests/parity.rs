@@ -151,8 +151,12 @@ const REGIONS: [Region; NREG] = [
 ///
 /// The shader region's 0 on both classes was measured at M83/T83.5
 /// (`docs/results-shader.md`): a whole-pixel scissor over a solid fill.
+///
+/// The line's 0 on the RTX was 4 until M91/T91.60 (R-wgpu-1): the shader
+/// tested a line's own box at pixel centres and discarded the skirt the
+/// canvas ramps into, so those 4 px were the defect, not a tolerance.
 const BASE_DISCRETE: [usize; NREG] = [
-    0, 0, 0, 0, 54, 4, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 54, 0, 0, 0, 0, 0, 0,
     #[cfg(feature = "shader")]
     0,
 ];
@@ -582,6 +586,58 @@ fn tolerance_is_bounded_at_fractional_edges() {
     // the software arm being *more* covered, not less.
     assert_eq!(at(&c.pixels, 10, 30), 0, "software fills the boundary pixel whole");
     assert!(at(&gp, 10, 30) > 0, "the GPU ramps it");
+
+    // **What has no ramp to differ by: a clip, a line's own box, and a
+    // text run's rect** (M91/T91.60, R-wgpu-1). A shape's *coverage* may
+    // ramp; which pixels a command may touch at all is the module rule of
+    // `fulgurite_shell::software` -- `floor(x0)..ceil(x1)` of its clipped
+    // rect -- and `Scaled` snaps none of these three, so at 1.25 or 1.5
+    // they reach both backends fractional as a rule. Until T91.60 the GPU
+    // tested the clip at pixel *centres*: a row less than half inside a
+    // clip scope was dropped (255 levels), a line's one-pixel antialiased
+    // skirt was discarded by the line's own box (50 levels), and a glyph
+    // row under a text run's fractional far edge was cut.
+    //
+    // The edges here are `.75` and `.25` and `.3`, not `.4`/`.6`: at a
+    // centre-test the first two lose a whole row and the third a column,
+    // which is the case the check above cannot see.
+    let mut l = DisplayList::new();
+    l.push_clip([0.0, 10.75, 64.0, 20.25]);
+    l.rect([0.0, 0.0, 64.0, 40.0], Color(0, 0, 0, 255));
+    l.pop_clip();
+    l.line(Point { x: 80.3, y: 10.0 }, Point { x: 80.3, y: 60.0 }, 1.0, Color(0, 0, 0, 255));
+    // Glyphs taller than the rect, so its far edge cuts their ink.
+    l.text([10.0, 100.0, 230.0, 109.4], "HHHHHHHHHHHHHHHHHHHH", 18.0, Color(0, 0, 0, 255));
+    let mut c = canvas();
+    c.clear(PAGE);
+    c.render(&l, W, H);
+    g.clear(PAGE);
+    g.render(&l, W, H);
+    let gp = g.read_rgba();
+    // Each path's edge row or column, over 8 levels, and the worst delta.
+    let row = |y: u32, x0: u32, x1: u32| region_over(&c.pixels, &gp, W, [x0, y, x1, y + 1], 8);
+    let col = |x: u32, y0: u32, y1: u32| region_over(&c.pixels, &gp, W, [x, y0, x + 1, y1], 8);
+    let (clip_top, clip_bot) = (row(10, 0, 64), row(20, 0, 64));
+    let line = col(79, 12, 58);
+    let text = row(109, 10, 230);
+    // The setup landed: each edge pixel is inked on the side that obeys
+    // the module rule, so a pair of blank rows cannot agree vacuously.
+    let ink = |y: u32, x0: u32, x1: u32| (x0..x1).filter(|&x| at(&c.pixels, x, y) < 128).count();
+    assert_eq!(ink(10, 0, 64), 64, "the software canvas inks clip row 10 (floor of 10.75)");
+    assert_eq!(ink(20, 0, 64), 64, "the software canvas inks clip row 20 (ceil of 20.25 is 21)");
+    assert!(at(&c.pixels, 79, 30) < 230, "the line's skirt column 79 carries ramp on the canvas: {}", at(&c.pixels, 79, 30));
+    let text_ink = ink(109, 10, 230);
+    assert!(text_ink >= 20, "the run's glyphs reach its far edge row 109: {text_ink} px inked");
+    println!(
+        "fractional clip/line/text edges, px over 8 (bound 0): clip row 10 {clip_top:?}, clip row 20 \
+         {clip_bot:?}, line column 79 {line:?} (canvas {} gpu {}), text row 109 {text:?} ({text_ink} px inked)",
+        at(&c.pixels, 79, 30),
+        at(&gp, 79, 30)
+    );
+    assert_eq!(clip_top.0, 0, "a clip's fractional top edge: row 10 differs on {} px, worst {}", clip_top.0, clip_top.1);
+    assert_eq!(clip_bot.0, 0, "a clip's fractional bottom edge: row 20 differs on {} px, worst {}", clip_bot.0, clip_bot.1);
+    assert_eq!(line.0, 0, "a line's antialiased skirt: column 79 differs on {} px, worst {}", line.0, line.1);
+    assert_eq!(text.0, 0, "a text run's fractional far edge: row 109 differs on {} px, worst {}", text.0, text.1);
 }
 
 

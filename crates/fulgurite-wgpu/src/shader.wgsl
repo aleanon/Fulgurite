@@ -258,7 +258,19 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
     // damage boundary is either wholly redrawn or wholly left alone, and
     // a half-covered boundary pixel would blend new ink onto old and
     // differ from the full render. `tests/damage.rs`.
-    if (p.x < in.clip.x || p.x > in.clip.z || p.y < in.clip.y || p.y > in.clip.w) {
+    //
+    // **Against the clip rounded outward**, `floor(x0)..ceil(x1)`: the
+    // rule every software command follows (`fulgurite_shell::software`'s
+    // module docs) and the one `snap_out` gives a damage region. A clip
+    // scope, a line's own box and a text run's rect reach this shader
+    // fractional, since `Scaled` snaps none of them; tested at pixel
+    // centres, a row less than half inside was dropped, and the
+    // one-pixel skirt below was always discarded for a line, whose clip
+    // is its own box (M91/T91.60, R-wgpu-1). A pixel centre is never on
+    // a whole-pixel edge, so the test cannot tie.
+    let clo = floor(in.clip.xy);
+    let chi = ceil(in.clip.zw);
+    if (p.x < clo.x || p.x > chi.x || p.y < clo.y || p.y > chi.y) {
         discard;
     }
 

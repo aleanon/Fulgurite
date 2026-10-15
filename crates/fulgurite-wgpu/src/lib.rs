@@ -242,7 +242,9 @@ fn clipped(rect: Rect, stack: &[Rect]) -> Option<Rect> {
 /// Round a region outward to whole pixels.
 ///
 /// Both backends follow one convention: a region covers
-/// `floor(x0)..ceil(x1)`. The software canvas does so in every command
+/// `floor(x0)..ceil(x1)`. So does every clip a quad carries, which the
+/// shader rounds outward the same way before its hard test (M91/T91.60,
+/// R-wgpu-1; until then it tested a fractional clip at pixel centres). The software canvas does so in every command
 /// and in its clear (its module docs; the glyph blit was the one
 /// exception, fixed in M40/T40.2), so its partial redraw is exact too.
 /// Snapping here is what makes a partial redraw on this backend

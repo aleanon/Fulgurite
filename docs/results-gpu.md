@@ -188,15 +188,25 @@ names the file that does (glass: `tests/glass_parity.rs`).
 | clip scope | 0 | 0 | 2 |
 | text | 0 | 0 | 2 |
 | shadow | **54** | 0 | 110 |
-| line | 4 | 0 | 10 |
+| line | 0 (4 until M91/T91.60) | 0 | 2 (10 until T91.60) |
 | gradient | 0 | 0 | 2 |
 | translucent rect | 0 | 0 | 2 |
 | image (16×16 card at 2×) | 0 | 0 | 2 |
 | border | 0 | 0 | 2 |
 | path, filled and stroked (M82/T82.6) | 0 | 0 | 2 |
 | page, outside every box | 0 | 0 | 0 |
-| whole frame, for the record | 58 (0.13%) | 0 | — |
+| whole frame, for the record | 54 (0.12%; 58 until T91.60) | 0 | — |
 | hairlines through `Scaled`, 1.25 and 1.5 (M40's arm) | 0, 0 | 0, 0 | 2 |
+
+**The line's 4 px on the RTX were a defect** (M91/T91.60, R-wgpu-1):
+the shader tested every quad's clip at pixel centres, and a line's clip
+is its own box, so the antialiased skirt the canvas ramps into was
+discarded. The shader now tests the clip rounded outward,
+`floor(x0)..ceil(x1)`, the software canvas's module rule; the line reads
+0 on both adapters (2026-10-15) and its bound is 2.
+`tolerance_is_bounded_at_fractional_edges` holds a `.75`/`.25` clip
+scope, a line at x 10.3 and a text run's `.4` far edge to 0 px over 8:
+before the fix 64, 64, 46 and 90 px, worst 250, 250, 50 and 250.
 
 Injections, each red by region name on both adapters:
 

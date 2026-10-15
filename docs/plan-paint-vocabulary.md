@@ -1154,7 +1154,8 @@ crosses.*
   rasterised one at a time (`rasterize_path` with the tile's origin), so a
   path wider than the window costs one tile's buffer, not the whole mask.
 - T82.6: **a tile's hard clip is the clipped ink snapped out to whole
-  pixels**, not the fractional ink: the shader clips at pixel centres,
+  pixels**, not the fractional ink: the shader clips at pixel centres
+  (until M91/T91.60, which rounds every clip outward in the shader),
   and a pixel the ink's edge only grazes holds coverage the software
   canvas blends (it writes from the floor to the ceiling of the clipped
   ink).
