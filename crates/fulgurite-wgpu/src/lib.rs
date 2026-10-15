@@ -415,7 +415,9 @@ struct FrameScratch {
 /// empty one, and builds the frame again. A **give-up** is a frame that
 /// did not fit even so — the glyph atlas at the device's texture limit,
 /// or an image set larger than the image atlas — and was submitted with
-/// what fitted: glyphs or images missing. Before M51 the give-up branch
+/// what fitted: glyphs or images missing, and every damage region built
+/// (M91/T91.61; until then the regions after the one that overflowed
+/// were left out). Before M51 the give-up branch
 /// counted nothing and logged nothing, and three documents said it never
 /// happened. It now logs once per renderer, and this counts every one.
 ///
@@ -1331,9 +1333,16 @@ impl Gpu {
                         _pad: [0; 3],
                     });
                 }
-                outcome = self.collect(list, Some(r), fr, app);
-                if outcome.is_err() {
-                    break;
+                // **Every region is built, overflow or not** (M91/T91.61,
+                // R-wgpu-2). A give-up submits this build, and a region
+                // left out of it was neither cleared nor drawn while its
+                // damage was consumed, so the window kept its stale
+                // pixels. A glyph overflow outranks an image one, as
+                // inside `collect`: only the glyph atlas can grow.
+                if let Err(o) = self.collect(list, Some(r), fr, app) {
+                    if outcome != Err(Overflow::Glyph) {
+                        outcome = Err(o);
+                    }
                 }
             }
             let overflow = match outcome {

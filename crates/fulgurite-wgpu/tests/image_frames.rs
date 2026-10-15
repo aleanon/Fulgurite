@@ -268,3 +268,69 @@ fn a_frame_of_another_size_draws_at_its_size() {
         assert!(s.resets <= 1, "a size change reset the atlas {} times", s.resets);
     }
 }
+
+/// Two 600 × 600 images: the first fits the 1024² image atlas and the
+/// second cannot fit beside or below it, so any frame drawing both gives
+/// up on the image atlas (M91/T91.61, R-wgpu-2 and R-wgpu-9).
+struct TwoLarge {
+    a: Vec<u8>,
+    b: Vec<u8>,
+}
+
+impl TwoLarge {
+    fn new() -> Self {
+        TwoLarge { a: fill(600, GREEN), b: fill(600, AMBER) }
+    }
+}
+
+impl ImageSource for TwoLarge {
+    fn image(&self, id: ImageId, _frame: u32) -> Option<(u32, u32, &[u8])> {
+        match id.0 {
+            1 => Some((600, 600, &self.a[..])),
+            2 => Some((600, 600, &self.b[..])),
+            _ => None,
+        }
+    }
+}
+
+/// Both images in the first region, and a rect in the second.
+fn two_large(rect: Color) -> DisplayList {
+    let mut l = DisplayList::new();
+    l.image([0.0, 0.0, 25.0, 50.0], ImageId(1), WHITE, 0);
+    l.image([25.0, 0.0, 50.0, 50.0], ImageId(2), WHITE, 0);
+    l.rect([90.0, 90.0, 160.0, 160.0], rect);
+    l
+}
+
+/// **A give-up draws every region, not only those before the overflow**
+/// (M91/T91.61, R-wgpu-2). The frame is built once per damage region;
+/// until T91.61 the build stopped at the first region that overflowed an
+/// atlas, and the give-up submitted what had been built, so a later
+/// region was neither cleared nor drawn while its damage was consumed.
+/// No test had drawn a frame that gives up across more than one region:
+/// the glyph give-up gates in `parity.rs` all draw full damage.
+#[test]
+fn a_frame_that_gives_up_still_draws_its_later_regions() {
+    const W: u32 = 200;
+    let Some(mut g) = gpu(W, W) else { return };
+    g.set_images(Box::new(TwoLarge::new()));
+    let full = [0.0, 0.0, W as f32, W as f32];
+    let blue = Color(BLUE[0], BLUE[1], BLUE[2], 255);
+    let red = Color(RED[0], RED[1], RED[2], 255);
+    g.draw(&two_large(blue), None, Some((PAGE, full)));
+    let before = px(&g.read_rgba(), W, 120, 120);
+    assert_eq!(before, BLUE, "setup: the first frame does not show the blue rect");
+    let s0 = g.atlas_stats();
+    assert!(s0.give_ups >= 1, "setup: the two images fit, so nothing gives up: {s0:?}");
+
+    // The rect turns red; the images' region comes first.
+    g.draw_regions(&two_large(red), &[[0.0, 0.0, 50.0, 50.0], [90.0, 90.0, 160.0, 160.0]], Some(PAGE));
+    let after = px(&g.read_rgba(), W, 120, 120);
+    let s1 = g.atlas_stats();
+    println!(
+        "give-up frame, regions [images, rect]: rect centre {after:?} (want {RED:?}); give_ups {} -> {}",
+        s0.give_ups, s1.give_ups
+    );
+    assert!(s1.give_ups > s0.give_ups, "setup: the regions frame did not give up: {s1:?}");
+    assert_eq!(after, RED, "the region after the one that overflowed was neither cleared nor drawn");
+}
