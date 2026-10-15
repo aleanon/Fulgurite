@@ -1408,6 +1408,23 @@ R-agent-5).
   - Fill selects everything and deletes.
   - Lint on resolution ambiguity.
 - Gate: `rows.rs` with multi-node rows.
+- **Built 2026-10-15** (`88b557e`, `cf35798`, `a4e5990`, `31d42a6`).
+  What building found:
+  - **`%k` matching only the root removes `%3 ~text`**, which narrowed
+    to a cell by matching every node of the row. A row's root is now a
+    descendant step's owner for the rest of its instance:
+    `#grid > %3 > ~name`. No drive used `%k` before; the DataGrid drive's
+    row press used box arithmetic and now uses `%1`.
+  - **R-agent-3 could not show under the block stand-in**: with no
+    clusters, every click in a text area put the caret at the end, so the
+    first version of the test was green on the defect. `FormHost` lays
+    out with a clustered measurer.
+  - **`input.fill` cannot write a multi-line value**: it types `\n` as
+    `Event::Text`, which a text area does not take. Not fixed; no finding
+    names it, and the test sets the value through the model.
+  - **W1011 through the resolver costs** 0.2 → 2.1 ms a lint on the
+    showcase, asking only about ids the table holds twice (10.8 ms when
+    every id was asked).
 
 **T91.50 — refusal threads are unbounded** (R-agent-6).
 - Show: a drip-feeding loopback client holds a refusal thread past any
@@ -1922,9 +1939,9 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-widgets-other-3 | S2 | T91.21 | fixed | `9af59a1`; a Fixed(200) section's slider ended at 386 → 186 |
 | R-widgets-other-4 | S2 | T91.47 | fixed | `4d0be42`; PageDown's shown month (2026, 9) → (2026, 10); 19 Sep + Down x2 → 19 Sep (blank lit) → 3 Oct; drive action added, DatePicker green both legs on :73 and red under its injection |
 | R-widgets-other-5 | S2 | T91.47 | fixed | `3f44548`; Down x11 of twelve files chose h.rs → l.rs; a 16-option list's lit last row drawn None → inside its 150 px panel |
-| R-agent-1 | S2 | T91.49 | open |  |
-| R-agent-2 | S2 | T91.49 | open |  |
-| R-agent-3 | S2 | T91.49 | open |  |
+| R-agent-1 | S2 | T91.49 | fixed | `88b557e`; `#sheet > %0` over a two-cell row matched 3 nodes → the root; the DataGrid drive clicks `#d_datagrid_a > %1` (green both legs on :73; 15 matches under the injection) |
+| R-agent-2 | S2 | T91.49 | fixed | `cf35798`; `fill("#nosuch")` Ok → Err(-32001); an unfocused field "" → "hello" |
+| R-agent-3 | S2 | T91.49 | fixed | `a4e5990`; seven lines filled with "new" → "new\nfour\n…" and "not an editable field" → "new"; needed a clustered measurer to show |
 | R-winit-3 | S2 | T91.15 | fixed | `164a24f` |
 | R-winit-4 | S2 | T91.15 | fixed | `7ee177c`; shown by read count (3 -> 0), not timed |
 | R-scripts-gates-2 | S2 | T91.52 | open |  |
@@ -1960,7 +1977,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-widgets-other-6 | S3 | T91.48 | fixed | `3f06fd4`; a forward Tab re-entry then Right: vertical 0.5 → 0.5 before, 0.5 → 0.55 after; backward entry starts at the last divider |
 | R-widgets-other-7 | S3 | T91.48 | fixed | `4823697`; D8, doc only: a label press on a `Labelled<Slider>` (0.25) set it to 1; the rustdoc says such a control is not one to label |
 | R-agent-4 | S3 | T91.7 | fixed | `1896cf7` |
-| R-agent-5 | S3 | T91.49 | open |  |
+| R-agent-5 | S3 | T91.49 | fixed | `31d42a6`; a nested duplicate drew 0 → 1 W1011; `ui.lint` on the showcase 0.2 → 2.1 ms |
 | R-agent-6 | S3 | T91.50 | open |  |
 | R-agent-7 | S3 | T91.3 | decided-against | D12: a documented limit; shown real in `bcc4b03`, stated in `shadow_check`'s and the audit's rustdoc, pinned by `tests/shadow_masking.rs` |
 | R-agent-8 | S3 | T91.54 | open |  |
