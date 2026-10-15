@@ -1269,6 +1269,24 @@ second one** (R-lss-3, R-shell-session-3).
     sent**. Its release build enables live reading through
     `Program::live_lss`, as the counter-window does.
 
+- **What building found (2026-10-15):**
+  - **A flag could not carry liveness to a second window.** Its session
+    is built behind `OpenProgram`'s vtable, so a `bool` would have
+    compiled the `.lss` reader into every release window with a window
+    table (K3). The window hands a `fn` pointer (`lss::Reader`) or
+    `None`, and hot-window, which has a table, links 0 reader symbols in
+    release.
+  - **One poll costs two loop-thread context switches**: the deadline's
+    wake and the redraw it asks for. 3.98 polls a second against D10's
+    4, and 8.12 switches on idle-count's `loop-thread wakes` column
+    (`docs/results-frame-cost.md`). Recorded for the owner rather than
+    re-read as a pass; one switch a poll would need a deadline that
+    checks the file without a frame.
+  - **The live leg needed a read that does not pump.** Every agent
+    request asks for a frame, so the leg reads `ui.regionHash` once
+    after 2 s of silence, and asserts no swap or build happened, so the
+    new colour cannot be a new boot's.
+
 **T91.44 — lowering** (R-lss-5, R-lss-6, R-lss-7).
 - Show:
   - Negative padding compiles.
@@ -1851,7 +1869,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-macros-4 / R-lss-2 | S2 | T91.42 | fixed | `654b278`; D4 decided. 5 of 6 template names refused before ("`#cell` names no node"), accepted after; a ScrollView forwarding `NONE` refuses `#scell` again; K1 identical, K2 showcase +37 → +70 ms of 100 |
 | R-macros-5 | S2 | T91.18 | fixed | `5db8840`; click beside a toast hit the enum (2) → the content (1); `CURSOR` left the enum's seed, which `style_reads` then required |
 | R-lss-1 | S2 | T91.4 | fixed | `5e77444` |
-| R-lss-3 | S2 | T91.43 | open |  |
+| R-lss-3 | S2 | T91.43 | fixed | `77f713e`; a live host's deadline None → Some(250 ms); live leg on :73: `#value`'s hash unchanged 2 s after an edit with the poll removed, changed with it; idle-count 3.98 polls/s (bound 4), 8.12 loop-thread switches/s (two a poll, recorded) |
 | R-shell-host-1 | S2 | T91.37 | fixed | `06e5fb5`; a tap after a panic with a finger down clicked 0 → 1, long-press deadline Some(500.0) → None |
 | R-shell-host-2 / R-winit-2 | S2 | T91.37 | fixed | `0048a23`; the filter extracted in `48e19dc` (`panic_screen::while_failed`); ModifiersChanged and ScaleFactorChanged Swallow → Pass, unit-only (the live xdotool leg was not run; Xephyr cannot change scale) |
 | R-winit-1 / R-shell-session-4 | S2 | T91.37 | fixed | `dc46684`; the replay half only: after R the menu hook ran [7, 7] → [], a screen reader's action 1 → 0; `Host::retry` empties the queue. The claim's other half, the application's a11y tree published under the screen, is R-close-8 (T91.86) |
@@ -1902,7 +1920,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-shell-text-4 | S3 | T91.28 | fixed | `9ecf611`; red 10 of 21 carets outside the box or off the pen, green 0 |
 | R-shell-text-5 | S3 | T91.29 | fixed | `1f10e47`; red 503 GPU pixels after `set_font` (RTX 4070) and an outline 3 px low after `set_stack`, green 0 and equal |
 | R-shell-text-6 | S3 | T91.29 | fixed-unshown | `14f53ee`; no macOS face here. Shown on the candidate table (Helvetica regular = bold, red; (…, 0)/(…, 1), green), and the index mechanism on Noto Sans CJK |
-| R-shell-session-3 | S3 | T91.43 | open |  |
+| R-shell-session-3 | S3 | T91.43 | fixed | `0af58f0`; second-window and hot-library sessions drew the compiled sheet ([1,1,1]) before, the file and its save after; K3 0 symbols in a release window with a window table |
 | R-widgets-text-5 | S3 | T91.26 | fixed | `4779cc4` (+ `310d75a`, comment); injection (insert path not committing) left the old test green, red on the rebuilt one: preedit Some(2..4) after typing |
 | R-widgets-text-6 | S3 | T91.26 | fixed | `aca66b9`; red caret 4 in "****", green 2 |
 | R-widgets-text-7 | S3 | T91.57 | open |  |
