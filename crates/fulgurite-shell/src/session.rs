@@ -290,9 +290,10 @@ pub trait Session: FrameSource {
     /// line per field that fell back to its boot value, naming it and why
     /// (M37/T37.3, `docs/plan-window-reload.md` §2.4). Drained.
     fn take_restore_log(&mut self) -> String;
-    /// What the boot did with the previous build's work in flight —
-    /// M49/T49.10 (`Host::reissue`). All zeros for a session that was not
-    /// booted from a swap.
+    /// What [`Session::start_carried`] did with the previous build's work
+    /// in flight — M49/T49.10 (`Host::reissue`). All zeros for a session
+    /// that was not booted from a swap, or whose carried work has not
+    /// been started.
     fn reissued(&self) -> crate::Reissued;
     /// The surface holds pixels this session did not draw — a window's
     /// own overlay, now gone: repaint all of it, in every buffer
@@ -432,6 +433,24 @@ pub trait Session: FrameSource {
     /// changed-since-last-asked compare is outside the guard, in the
     /// session. **Required**: `Hot` forwards it or does not compile.
     fn menu_state(&mut self) -> Option<fulgurite::menu::MenuMask>;
+    /// **Start the work in flight a swap carried** — M91/T91.40
+    /// (R-reload-1). `hot::boot` restores the saved state and keeps the
+    /// descriptors the previous build had in flight; this spawns them
+    /// through this build's `App::job_for` (`Host::reissue`) and records
+    /// what it did for [`Session::reissued`]. Once; a second call starts
+    /// nothing.
+    ///
+    /// **A loader calls it only for a session it keeps**:
+    /// `Reloader::swap_all` boots every session first and calls this only
+    /// once every boot has succeeded. Until T91.40 the boot re-issued as it
+    /// booted, so a swap refused by a later session's boot had already
+    /// started the earlier ones' jobs, in sessions nobody kept.
+    ///
+    /// **Guarded**: `job_for` is application code. Appended last, so no
+    /// earlier slot of the vtable moved; the ABI stamp's source hash
+    /// covers it either way. **Required**: `Hot` forwards it or does not
+    /// compile.
+    fn start_carried(&mut self);
 }
 
 /// An accessibility tree crossing the session seam — M54/T54.2. Holds
@@ -593,14 +612,17 @@ pub mod hot {
     }
 
     /// **The library side**: boot `program`, graft `saved` onto it, and
-    /// re-issue the work the previous build had in flight. Recovery is
+    /// keep the work the previous build had in flight. Recovery is
     /// always on — a hot library's panic must be caught in the library
     /// (M36/T36.4) — and the session can save, for the next swap.
     ///
     /// **Work in flight is re-issued to this build** (M49/T49.10, R4-F3):
     /// each descriptor [`save`] carried is spawned through *this* build's
     /// `App::job_for`, after the restore, so a chain started under the old
-    /// build completes under the new one's step function. The old build's
+    /// build completes under the new one's step function. **Not here**
+    /// since M91/T91.40: the boot keeps them, and the loader starts them
+    /// with [`Session::start_carried`] once every session of the swap has
+    /// booted, so a refused swap starts nothing. The old build's
     /// inbox is dropped with its session; what was sitting in it runs
     /// again here. Delivery across a swap is therefore **at least once**
     /// ([`Host::reissuable`](crate::Host::reissuable)).
@@ -635,10 +657,11 @@ pub mod hot {
             }
         };
         s.note_restore(fulgurite::reload::take_log().join("\n"));
-        // After the restore, so a job's result is applied to the kept
+        // **Kept, not started** (M91/T91.40): the loader starts them with
+        // `Session::start_carried` once the swap is known to go ahead —
+        // after the restore, so a job's result is applied to the kept
         // state and not overwritten by it.
-        let r = s.host.reissue(&in_flight);
-        s.note_reissue(r);
+        s.carry(in_flight);
         Box::new(s)
     }
 
@@ -679,6 +702,9 @@ pub struct Local<A: App, P: RecoverPolicy, I: Invalidation = DefaultInval> {
     /// The tray mask [`Session::menu_state`] last answered — M90/T90.6.
     /// `None` until it is first asked, so the first answer is `Some`.
     menu_shown: Option<fulgurite::menu::MenuMask>,
+    /// The previous build's work in flight, restored with the state and
+    /// not yet started — [`Session::start_carried`] (M91/T91.40).
+    carried: Vec<fulgurite::spawn::Descriptor>,
     #[cfg(feature = "live-agent")]
     agent: fulgurite_agent::Agent,
 }
@@ -738,6 +764,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Local<A, P, I> {
             animating: false,
             unjournaled_px: None,
             menu_shown: None,
+            carried: Vec::new(),
             #[cfg(feature = "live-agent")]
             agent,
         }
@@ -753,6 +780,12 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Local<A, P, I> {
     /// [`Session::take_restore_log`].
     pub fn note_restore(&mut self, log: String) {
         self.restore_log = log;
+    }
+
+    /// Keep the previous build's work in flight for
+    /// [`Session::start_carried`] (M91/T91.40).
+    pub fn carry(&mut self, in_flight: Vec<fulgurite::spawn::Descriptor>) {
+        self.carried = in_flight;
     }
 
     /// Record what re-issuing the previous build's work did, for
@@ -1239,6 +1272,15 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Session for Local<A, P
 
     fn tray_model(&self) -> Option<crate::tray::TrayModel> {
         self.caught(None, |h| h.tray_model())
+    }
+
+    fn start_carried(&mut self) {
+        let carried = std::mem::take(&mut self.carried);
+        if carried.is_empty() {
+            return;
+        }
+        let r = self.guarded(|h, _| h.reissue(&carried)).unwrap_or_default();
+        self.note_reissue(r);
     }
 
     fn menu_state(&mut self) -> Option<fulgurite::menu::MenuMask> {

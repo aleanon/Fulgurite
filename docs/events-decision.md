@@ -96,8 +96,10 @@ itself and calls the library's `hot_step`. No `fulgurite::spawn` or
 `inbox` code is on the path, so it shows the rule and not the framework
 keeping it. The framework's window swap carried no work in flight until
 T49.10. Now the old session saves its host's ledger beside the kept state
-(`hot::save`), and the new build's `hot::boot` re-issues each descriptor
-through its own `App::job_for`. `just window-reload-demo` runs the same
+(`hot::save`), and the new build re-issues each descriptor through its
+own `App::job_for` (since M91/T91.40 `hot::boot` keeps them and
+`Session::start_carried` spawns them once every session of the swap has
+booted). `just window-reload-demo` runs the same
 two injections on that path. With the re-issue dropped, the chain never
 completes (`chain -`). With the continuation held as the old build's fn
 pointer, it answers with v1's value (`chain 50` against `chain 1040`).

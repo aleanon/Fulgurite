@@ -719,7 +719,9 @@ pub mod hot {
         /// `(program index, session)`, the windowless session and every
         /// window's — from it with that session's saved state, **before any
         /// is replaced**. One refusal, a stamp or a boot that panicked,
-        /// leaves them all on the build they run (rule 2); otherwise
+        /// leaves them all on the build they run (rule 2) **and starts
+        /// nothing** (M91/T91.40); otherwise each new session's carried
+        /// work in flight is started (`Session::start_carried`),
         /// `adopt(i, new)` sets each up (its own waker, scale and size) and
         /// every one is replaced. Whether they changed.
         ///
@@ -758,8 +760,14 @@ pub mod hot {
                     }
                 }
             }
+            // **Every boot succeeded: only now is the work in flight
+            // started** (M91/T91.40, R-reload-1). Each boot kept its
+            // session's carried descriptors; started at the boot, a swap
+            // refused by a later session ran the earlier ones' jobs into
+            // sessions nobody kept.
             let mut logs = Vec::new();
             for (i, (mut s, (_, current))) in next.into_iter().zip(sessions.iter_mut()).enumerate() {
+                s.start_carried();
                 adopt(i, &mut *s);
                 if i == 0 {
                     self.shape_changed = Some(s.shape()) != shape;
@@ -940,6 +948,9 @@ pub mod hot {
         }
         fn menu_state(&mut self) -> Option<fulgurite::menu::MenuMask> {
             self.m().menu_state()
+        }
+        fn start_carried(&mut self) {
+            self.m().start_carried()
         }
     }
 }

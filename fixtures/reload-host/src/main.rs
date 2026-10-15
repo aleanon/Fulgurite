@@ -262,6 +262,7 @@ fn main() {
     assert!(after.contains("clicks: 2"), "the swap lost the count: `{after}`");
     println!("  ok: the swap reported the shape change; #value moved {before} -> {after_i}");
 
+    refused_swap_reissues_nothing(&args[6], &args[7]);
     chain_across_a_swap(&args[6], &args[7]);
     sipper_across_a_swap(&args[6], &args[7]);
     request_across_a_swap(&args[6], &args[7]);
@@ -371,6 +372,61 @@ fn chain_across_a_swap(v1_path: &str, v2_path: &str) {
     assert!(left.is_empty(), "the completed chain left work listed after the swap: {left:?}");
     assert_eq!(after, direct, "the swapped chain's frame differs from v2 run with no swap");
     println!("  ok: a chain in flight at the swap completed under v2's step function");
+}
+
+/// Call a fixture-only `extern "C" fn() -> usize` in the library at `p`.
+fn count(p: &std::path::Path, name: &[u8]) -> usize {
+    // SAFETY: the fixture's own `extern "C" fn() -> usize`; the library is
+    // already loaded, so this only finds it again, and it is never
+    // unloaded, as every build here.
+    let lib = unsafe { libloading::Library::new(p) }.expect("load");
+    let f: libloading::Symbol<extern "C" fn() -> usize> = unsafe { lib.get(name) }.expect("the fixture exports it");
+    let n = f();
+    std::mem::forget(lib);
+    n
+}
+
+/// **M91/T91.40 (R-reload-1): a refused swap starts nothing.**
+///
+/// `swap_all` boots every session from the new build before replacing
+/// any, so one refusal leaves them all on the build they run (rule 2).
+/// But each boot re-issued its session's work in flight as it booted:
+/// the primary's chain step was already running in the new build when a
+/// later window's boot failed, and the refused swap ran it anyway, into
+/// a session nobody kept. Here the second session asks for window
+/// program 9, which `chain-app` has no entry for, so its boot fails.
+/// The quantity is how many times the new build's step 0 started, read
+/// from the copy the swap opened.
+fn refused_swap_reissues_nothing(v1_path: &str, v2_path: &str) {
+    let v1 = open(v1_path);
+    let mut r = Reloader::new();
+    let mut first: Box<dyn Session> = Box::new(v1.boot(0, None).expect("chain v1 boots"));
+    first.frame(0.0, W, H);
+    first.post(Event::down(CHAIN_AT.0, CHAIN_AT.1));
+    first.post(Event::up(CHAIN_AT.0, CHAIN_AT.1));
+    first.frame(16.0, W, H);
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    first.frame(16.0, W, H);
+    let before = in_flight_of(&*first);
+    assert_eq!(before, vec![[9, 0, 4]], "setup: v1's step 0 is not in flight at the swap");
+    let mut second: Box<dyn Session> = Box::new(v1.boot(0, None).expect("chain v1 boots"));
+
+    r.outcome(Outcome::Built(std::path::PathBuf::from(v2_path)));
+    let copy = r.pending().expect("setup: the build was not queued").to_path_buf();
+    let swapped = r.swap_all(&mut [(0, &mut first), (9, &mut second)], |_, s| {
+        s.frame(0.0, W, H);
+    });
+    // A re-issued step 0 runs on the new build's worker: give it time.
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    let ran = count(&copy, b"chain_app_step0_runs");
+    let err = r.error.clone().unwrap_or_default();
+    println!("refused swap: swapped {swapped}, error `{err}`; the new build's step 0 started {ran} times (want 0)");
+    assert!(!swapped, "setup: a swap with an unknown window program went ahead");
+    assert!(err.contains("window program 9"), "setup: the refusal is not the second boot's: `{err}`");
+    assert_eq!(ran, 0, "a refused swap ran the work it re-issued: the new build's step 0 started {ran} times");
+    // The running session still holds its chain.
+    assert_eq!(in_flight_of(&*first), vec![[9, 0, 4]], "the refused swap lost the running session's work");
+    println!("  ok: a refused swap re-issued nothing");
 }
 
 /// Frame until `pred` holds for the window's text, or `ms` pass.

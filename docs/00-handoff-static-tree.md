@@ -742,8 +742,10 @@ window's hot swap **re-issues the work in flight** to the new build. The
 old session saves the ledger's unsettled descriptors, less running
 subscriptions and jobs a cancel has made stale (`Host::reissuable`;
 the second since M91/T91.36), beside its kept state. The new build's
-boot spawns each one through its own `App::job_for` after the restore
-(`Host::reissue`). Delivery across a swap is at least once: the old
+boot keeps them, and once every session of the swap has booted the
+loader starts them through the new build's own `App::job_for`
+(`Session::start_carried`, `Host::reissue`; deferred since M91/T91.40, so
+a refused swap starts nothing). Delivery across a swap is at least once: the old
 worker cannot be stopped, so a job with a side effect may perform it
 twice. Until then a chain in flight at a window swap was dropped silently,
 and the docs credited M28/T28.7 with carrying it.

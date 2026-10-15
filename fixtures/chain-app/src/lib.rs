@@ -36,7 +36,7 @@
 //! loaded build's bare prefix (`v1:` or `v2:`). The three buttons share
 //! the top 60 px, a third each: `#start`, `#sip`, `#ask`.
 
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use fulgurite::event::{App, EventCtx};
 use fulgurite::inbox::Sender;
@@ -134,7 +134,13 @@ static RELEASED: AtomicBool = AtomicBool::new(false);
 /// on it after reporting 5.
 static SIP_RELEASED: AtomicBool = AtomicBool::new(false);
 
+/// How many times **this** library's step 0 has started — M91/T91.40.
+/// `reload-host` reads it from a refused swap's new build: a re-issue
+/// that ran before the swap was known to go ahead shows here.
+static STEP0_RUNS: AtomicUsize = AtomicUsize::new(0);
+
 fn step0(d: Descriptor, tx: &Sender<Msg>) {
+    STEP0_RUNS.fetch_add(1, Ordering::SeqCst);
     #[cfg(not(feature = "v2"))]
     {
         // Bounded, so a gate that never releases does not hang a worker
@@ -302,4 +308,10 @@ pub extern "C" fn chain_app_release() {
 #[no_mangle]
 pub extern "C" fn chain_app_release_sip() {
     SIP_RELEASED.store(true, Ordering::Release);
+}
+
+/// How many times this build's step 0 has started (M91/T91.40).
+#[no_mangle]
+pub extern "C" fn chain_app_step0_runs() -> usize {
+    STEP0_RUNS.load(Ordering::SeqCst)
 }

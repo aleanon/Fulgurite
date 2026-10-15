@@ -1054,6 +1054,11 @@ The old session saves its host's work in flight beside the kept state:
 `hot::save`, under `hot::RESERVED`, as `[kind, step, payload]` integers.
 The new build's `hot::boot` re-issues each entry through its own
 `App::job_for` after the restore (`Host::reissuable`, `Host::reissue`).
+*(Since M91/T91.40 the boot keeps the entries and `Reloader::swap_all`
+starts them with `Session::start_carried` once every boot has succeeded:
+a swap refused by a later window's boot had already run the earlier
+sessions' jobs. `reload-host`'s `refused_swap_reissues_nothing`: the new
+build's step 0 started 1 time on a refused swap before, 0 after.)*
 The ledger it reads is M47/T47.3's, above.
 
 ### The gate, in `just window-reload-demo`
