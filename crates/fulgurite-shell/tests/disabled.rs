@@ -121,6 +121,99 @@ fn a_disabled_button_does_not_advertise_focus() {
     }
 }
 
+// --- a control inside a disabled container: M91, R-l-2 -------------------
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Inner {
+    #[widget_id("inner")]
+    b: Button<Boxed>,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(row, spacing = 20.0)]
+struct BoxUi {
+    #[widget_id("box")]
+    boxed: Inner,
+}
+
+#[derive(DeriveApp, Default)]
+struct Boxed {
+    #[tree]
+    ui: BoxUi,
+    presses: u32,
+}
+
+fn boxed_host(disabled: bool) -> Host<Boxed> {
+    let mut app = Boxed::default();
+    app.ui.boxed.b.label = "Inside";
+    app.ui.boxed.b.on_click = |s: &mut Boxed, _: &EventCtx| s.presses += 1;
+    let mut h = Host::new(app, 300, 100);
+    h.set_stylesheet(&[Rule::new(Selector::Id("box"), Patch::new().disabled(disabled))]);
+    h.pump();
+    h
+}
+
+/// **A control inside a disabled container is announced as disabled**
+/// (M91, R-l-2). `Style::disabled` means the node *and everything under
+/// it*, and dispatch walks the ancestors (`pass::disabled_at`), but
+/// `emit_node` set the AccessKit flag from the node's own state alone:
+/// the button inside `#box { disabled: true }` was read out as enabled
+/// while its Focus was already withheld, two flags on one node
+/// disagreeing. The test above disabled the button itself, where the
+/// node's own flag and the walk agree, so it could not see this.
+#[cfg(feature = "a11y")]
+#[test]
+fn a_button_inside_a_disabled_container_is_announced_disabled() {
+    use fulgurite::observe::accesskit::{Action as Ak, NodeId};
+    let at = fulgurite::style::index_of_wid(<BoxUi as fulgurite::Widget>::SUB_TABLE, "inner").unwrap();
+    for disabled in [false, true] {
+        let mut h = boxed_host(disabled);
+        // The setup: the press lands when enabled, not when disabled, so
+        // the container's flag reached dispatch.
+        let s = h.states[at];
+        let (x, y) = (s.pos.x + s.size.w / 2.0, s.pos.y + s.size.h / 2.0);
+        h.post(Event::PointerDown { x, y, button: fulgurite::PointerButton::Left, clicks: 1 });
+        h.pump();
+        h.post(Event::PointerUp { x, y, button: fulgurite::PointerButton::Left });
+        h.pump();
+        assert_eq!(h.app.presses, u32::from(!disabled), "setup: dispatch did not see the container's disabled={disabled}");
+        assert!(!h.states[at].disabled, "setup: the button's own flag is set, so this is the case above");
+        let tree = h.accessibility_tree("boxed");
+        let (_, n) = tree.nodes.iter().find(|(id, _)| *id == NodeId(at as u64 + 1)).expect("the button is in the tree");
+        println!(
+            "container disabled={disabled}: is_disabled={} (want {disabled}), focus advertised={}",
+            n.is_disabled(),
+            n.supports_action(Ak::Focus)
+        );
+        assert_eq!(n.supports_action(Ak::Focus), !disabled, "Focus advertised under a disabled={disabled} container");
+        assert_eq!(n.is_disabled(), disabled, "a button under a disabled={disabled} container announced is_disabled={}", n.is_disabled());
+    }
+}
+
+/// The agent says the same (M91, R-l-2): `ui.getTree` serialises the
+/// AccessKit node, and `ui.getAppliedStyles`'s `state.disabled` is the
+/// effective flag, not the node's own.
+#[cfg(feature = "live-agent")]
+#[test]
+fn the_agent_reports_an_inherited_disabled() {
+    use serde_json::json;
+    for disabled in [false, true] {
+        let h = boxed_host(disabled);
+        let agent = fulgurite_agent::Agent::new();
+        let tree = fulgurite_agent::TreeRef::of_root(&h.app.ui, &h.styles, &h.states);
+        let call = |m: &str, p: serde_json::Value| agent.dispatch(&tree, &json!({"jsonrpc":"2.0","id":1,"method":m,"params":p}));
+        let r = call("ui.resolve", json!({"selector": "#inner"}));
+        let on_tree = r["result"]["disabled"].as_bool().unwrap_or(false);
+        let st = call("ui.getAppliedStyles", json!({"selector": "#inner"}));
+        let state = st["result"]["state"]["disabled"].as_bool();
+        println!("container disabled={disabled}: resolve disabled={on_tree}, state.disabled={state:?} (want {disabled})");
+        assert!(r.get("result").is_some(), "setup: `#inner` did not resolve: {r}");
+        assert_eq!(on_tree, disabled, "the agent's tree says disabled={on_tree} under a disabled={disabled} container");
+        assert_eq!(state, Some(disabled), "getAppliedStyles' state.disabled under a disabled={disabled} container");
+    }
+}
+
 // --- a field disabled or hidden after it was focused ---------------------
 
 /// **A field disabled or hidden after it was focused takes no

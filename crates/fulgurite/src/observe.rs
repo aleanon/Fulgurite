@@ -89,7 +89,44 @@ pub fn emit_root(
     id_of: &dyn Fn(usize) -> u64,
     out: &mut Vec<(NodeId, AkNode)>,
 ) {
+    let from = out.len();
     root.observe_walk(table, st, id_of, out);
+    inherit_disabled(&mut out[from..]);
+}
+
+/// **A disabled node's subtree is disabled** (M91, R-l-2), applied to a
+/// whole emitted tree: every descendant is marked disabled and loses
+/// `Focus`, as dispatch refuses it (`pass::disabled_at`).
+///
+/// A pass over the finished tree, not a flag in [`emit_node`], because
+/// the static walks hand each field its *own* table and state slice: a
+/// button in a derived struct under a disabled container cannot see the
+/// container from inside `emit_node`, and neither can a repeater's row.
+/// Until M91 such a button was announced enabled, with `Focus`, while a
+/// press on it did nothing. Free when nothing is disabled: one scan.
+fn inherit_disabled(nodes: &mut [(NodeId, AkNode)]) {
+    if !nodes.iter().any(|(_, n)| n.is_disabled()) {
+        return;
+    }
+    let mut by_id: Vec<(u64, usize)> = nodes.iter().enumerate().map(|(k, (id, _))| (id.0, k)).collect();
+    by_id.sort_unstable();
+    let mut stack: Vec<usize> =
+        nodes.iter().enumerate().filter(|(_, (_, n))| n.is_disabled()).map(|(k, _)| k).collect();
+    let mut kids: Vec<NodeId> = Vec::new();
+    while let Some(k) = stack.pop() {
+        kids.clear();
+        kids.extend_from_slice(nodes[k].1.children());
+        for c in &kids {
+            let Ok(p) = by_id.binary_search_by_key(&c.0, |e| e.0) else { continue };
+            let j = by_id[p].1;
+            let n = &mut nodes[j].1;
+            n.remove_action(accesskit::Action::Focus);
+            if !n.is_disabled() {
+                n.set_disabled();
+                stack.push(j);
+            }
+        }
+    }
 }
 
 /// One node's entry: bounds, the hidden flag, its table children, then
@@ -123,16 +160,16 @@ pub fn emit_node(
     // same path Tab uses, whatever widget it is.
     // Only on screen and enabled: dispatch refuses a node that is not
     // (C5), or that is disabled or inside a disabled node (M91/T91.10).
-    if d.is_focusable()
-        && st[i].size.w > 0.0
-        && st[i].size.h > 0.0
-        && !crate::pass::disabled_at(table, st, i)
-    {
+    // One answer for both flags (M91, R-l-2): the walk up `table`, which
+    // is as far as this node can see; [`emit_root`] carries a disabled
+    // ancestor the rest of the way down.
+    let disabled = crate::pass::disabled_at(table, st, i);
+    if d.is_focusable() && st[i].size.w > 0.0 && st[i].size.h > 0.0 && !disabled {
         n.add_action(accesskit::Action::Focus);
     }
     // M57/A16: a disabled control is announced as one — the one place
     // every node passes, so no widget can forget it.
-    if st[i].disabled {
+    if disabled {
         n.set_disabled();
     }
     if d.child_count > 0 {
@@ -186,6 +223,7 @@ pub fn snapshot_focused<W: Widget>(
 ) -> TreeUpdate {
     let mut nodes = Vec::with_capacity(W::SUB_TABLE.len());
     emit_subtree(tree, st, &|i| (i + 1) as u64, &mut nodes);
+    inherit_disabled(&mut nodes);
     let focus = match focus {
         Some(i) if (i as usize) < W::SUB_TABLE.len() => NodeId(i as u64 + 1),
         _ => NodeId(1),

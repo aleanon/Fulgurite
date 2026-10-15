@@ -1696,7 +1696,10 @@ impl Agent {
                 "pressed": st.pressed,
                 "hovered": st.hovered,
                 "focused": st.focused,
-                "disabled": st.disabled,
+                // Effective, as dispatch decides it: the node's or an
+                // ancestor's (M91, R-l-2). The sheet's own value for this
+                // node is the top-level `disabled` above.
+                "disabled": fulgurite::pass::disabled_at(tree.table, tree.states, i),
                 "painted_background": color(st.bg),
                 // M86/T86.1: the running transition's level, `0` when
                 // settled (`NodeState::pointer_mix`).
