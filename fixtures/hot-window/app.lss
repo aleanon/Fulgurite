@@ -1,0 +1,19 @@
+/* fixtures/hot-window's sheet -- M91/T91.43 (R-lss-3, R-shell-session-3).
+
+   The program reads it through `Program::style_lss_by`, so a `reload`
+   window reads this file live and polls it while idle. `scripts/
+   hot_window_lss.py` edits the line marked `EDIT lss` in the drive's COPY
+   (never this file) and reads `#value`'s pixels with no input sent: once
+   from the static application, once after a swap from the hot library's
+   session. The rules before it are the ones the program's closure set. */
+#inc { width: fill; }
+#hebrew { font-size: 20px; }
+#star { width: fill; height: 48px; }
+#pic { width: fill; height: 32px; }
+#value { background: #e8efffff; } /* EDIT lss */
+
+/* With the `shader` feature `#swatch` is a `ShaderView` with a box of its
+   own; without it, an empty spacer that keeps its default size. */
+@sheet shader {
+    #swatch { width: fill; height: 40px; }
+}

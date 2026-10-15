@@ -46,9 +46,13 @@
 #   windows-everything  the same under `Everything` (the fixture's feature).
 #   daemon      M89/T89.7: examples/daemon built `hot`, `--still`, no window:
 #               the build's arrival swaps it (`app.reloads` on window 0).
+#   lss         M91/T91.43: after the first swap, the copy's `app.lss` is
+#               edited and the idle window, sent nothing, must redraw
+#               `#value` from it -- the hot library's session reads its
+#               sheet live and polls it (scripts/hot_window_lss.py).
 # The GPU legs skip with exit 77 without `xwd` or an adapter -- and a skip
 # is not a pass (M43): `just live` refuses it unless FULGURITE_ALLOW_SKIP=1.
-# `HOT_WINDOW_LEGS` picks legs (default "hot static everything gpu
+# `HOT_WINDOW_LEGS` picks legs (default "lss hot static everything gpu
 # gpu-everything"); `--gpu` runs the two GPU legs alone;
 # `HOT_WINDOW_SHAPING_ONLY=1` runs step 9 alone in the hot leg too.
 set -euo pipefail
@@ -58,7 +62,7 @@ LAUNCH="python3 scripts/live/launch.py --script hot-window-drive"
 $LAUNCH --display-only || exit $?
 ROOT="$(pwd)"
 WS="$ROOT/target/hot-live/ws"
-LEGS="${HOT_WINDOW_LEGS:-hot static everything gpu gpu-everything windows windows-everything daemon}"
+LEGS="${HOT_WINDOW_LEGS:-lss hot static everything gpu gpu-everything windows windows-everything daemon}"
 [ "${1:-}" = --gpu ] && LEGS="gpu gpu-everything"
 FEATURES="hot agent shaping"
 # The live hashes are compared with headless renders at scale 1.
@@ -101,6 +105,14 @@ build_hot() { # [FEATURES]
     cp "$WS/target/release/hot-window" "$WS/hash-hot"
 }
 SAVED="$WS/post-swap.hash"
+
+if [[ " $LEGS " == *" lss "* ]]; then
+    fresh_copy
+    build_hot
+    $LAUNCH --leg lss --exe "$WS/target/release/hot-window" --env "FULGURITE_HOT_FEATURES=$FEATURES" "${SCALE[@]}" \
+        --expect-strategy Boundaries --expect-features reload,shaping \
+        -- python3 scripts/hot_window_lss.py {port} "$WS/app/app.lss"
+fi
 
 if [[ " $LEGS " == *" hot "* ]]; then
     fresh_copy

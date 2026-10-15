@@ -245,6 +245,36 @@ cost. On `:47` the same binary drew none.
   job starts the worker. The thread counts here are as measured before
   that change and were not re-run.)*
 
+### A live `.lss`, polled (M91/T91.43, 2026-10-15)
+
+R-lss-3, decided by D10 (`docs/plan-review-fixes-26ff183.md`): a window
+whose sheet is read live (`Program::live_lss`, debug and `reload` builds)
+checked the file's modification time only inside a pump, and an idle
+window pumps only when something wakes it, so a save showed at the next
+pointer motion. The live key now asks for a wake every
+`LSS_POLL_MS` (250 ms), which the window turns into a `WaitUntil`; a poll
+that finds the file unchanged runs the idle pump and presents nothing.
+
+`just idle-count`'s `lss-still` leg, `fixtures/hot-window` built `agent`
+in the dev profile (live by `debug_assertions`), on Xephyr `:73`, 60 s
+with no traffic:
+
+| phase, 60 s | frames | loop-thread wakes | process context switches | threads alive / created |
+|---|---:|---:|---:|---|
+| live `.lss`, still (240 periods of 250 ms) | **239** (3.98/s; bound 241, 4/s and the fencepost) | 487 (8.12/s) | 489 | 4 / 0 |
+| tasks-demo still, no `.lss` (the control) | **0** | 2 | 4 | 4 / 0 |
+| tasks-demo, a 120 ms timer (500 periods) | 1000 | 2037 | 2543 | 5 / 0 |
+
+- **One poll is one frame, and each costs the loop thread two context
+  switches**: the deadline's wake and the redraw it asks for, as a
+  timer's frame does (2,037 for 1,000 frames). D10's bound of 4 wakeups
+  a second holds on deadline wakes, 3.98; read on the `loop-thread wakes`
+  column it is 8.12. Recorded, not hidden: one switch a poll would need
+  a deadline that checks the file without asking for a frame.
+- **Without a live sheet nothing changed**: the control's still phase is
+  0 frames, as before, and a release window without `reload` never makes
+  its sheet live, so it never polls.
+
 ### A tick-driven animation, on either backend (M91/T91.41 and T91.85, 2026-10-15)
 
 R-winit-5, decided by D7 (`docs/plan-review-fixes-26ff183.md`). A frame

@@ -637,6 +637,19 @@ pub use fulgurite_shell::session::Crashing as Policy;
 /// carry the policy's type, so it takes this and instantiates both.
 const CATCHES_PANICS: bool = cfg!(all(panic = "unwind", any(debug_assertions, feature = "reload")));
 
+/// **The `.lss` reader a second window's session is made live with** —
+/// M91/T91.43 (R-shell-session-3): the primary's program goes live in
+/// `run_program` under this same `cfg`, and a window opened from the
+/// program's table must follow its file as the primary does. `None` in a
+/// release build without `reload`, where nothing names the reader, so it
+/// is not linked (kill rule K3, `fulgurite_shell::lss::Reader` says why it
+/// is a pointer and not a flag).
+#[cfg(any(debug_assertions, feature = "reload"))]
+const LIVE_LSS: Option<fulgurite_shell::lss::Reader> = Some(fulgurite_shell::lss::read);
+/// See the `debug_assertions`/`reload` definition.
+#[cfg(not(any(debug_assertions, feature = "reload")))]
+const LIVE_LSS: Option<fulgurite_shell::lss::Reader> = None;
+
 /// Open a window on an already-built application, with no stylesheet.
 ///
 /// The lower-level door, kept for an application that is not described
@@ -1475,7 +1488,7 @@ impl Win {
                 None => return Some((entry?.hot(None), spec?)),
             }
         }
-        Some((entry?.session(CATCHES_PANICS), spec?))
+        Some((entry?.session(CATCHES_PANICS, LIVE_LSS), spec?))
     }
 
     /// **The swap step: every session from the new build, or none** —

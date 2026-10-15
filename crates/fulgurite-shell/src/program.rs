@@ -192,9 +192,11 @@ impl<A> SheetKey<A> for MtimeKey<A> {
 }
 
 /// The sheet at `path`, or — when it cannot be read or does not lower —
-/// the one this build compiled in, with the errors on stderr.
-fn read_lss(path: &str, block: Option<&str>, compiled: &'static [Rule]) -> Vec<Rule> {
-    match crate::lss::load(path, block) {
+/// the one this build compiled in, with the errors on stderr. `read` is
+/// the reader the window handed over ([`crate::lss::Reader`]), so nothing
+/// here names it.
+fn read_lss(read: crate::lss::Reader, path: &str, block: Option<&str>, compiled: &'static [Rule]) -> Vec<Rule> {
+    match read(path, block) {
         Ok(rules) => rules,
         Err(e) => {
             eprintln!("fulgurite: {e}\n  (drawing with the sheet this build compiled in)");
@@ -673,12 +675,23 @@ impl<A: App, I: Invalidation> Program<A, I> {
     /// asks for a wake every [`LSS_POLL_MS`] ([`SheetKey::poll_ms`]), so
     /// the window's `WaitUntil` brings a pump that checks the file — a
     /// pump that finds nothing changed presents nothing.
-    pub fn live_lss(mut self) -> Self
+    pub fn live_lss(self) -> Self
+    where
+        A: 'static,
+    {
+        self.live_lss_with(crate::lss::read)
+    }
+
+    /// [`Program::live_lss`] with the reader passed in — M91/T91.43. What
+    /// `OpenProgram::session` (with `truetype`) calls when the window hands it one, so a
+    /// release window that hands `None` names no reader
+    /// ([`crate::lss::Reader`] says why).
+    pub fn live_lss_with(mut self, read: crate::lss::Reader) -> Self
     where
         A: 'static,
     {
         if let Some(LssSource { path, block, compiled }) = self.lss.take() {
-            self.sheet = Some(Rc::new(move |a: &A| read_lss(path, block(a), compiled(a))));
+            self.sheet = Some(Rc::new(move |a: &A| read_lss(read, path, block(a), compiled(a))));
             let inner = self.sheet_key.take();
             self.sheet_key = Some(Rc::new(move || {
                 Box::new(MtimeKey { inner: inner.as_ref().map(|m| m()), path, last: None }) as Box<dyn SheetKey<A>>
@@ -1100,7 +1113,10 @@ pub struct WindowSpec {
 /// - [`session`](Self::session) boots the program into a session the
 ///   window drives. `recover` is the window's panic policy
 ///   (`fulgurite-winit`'s `Policy`), as a value, because the trait
-///   object cannot carry its type parameter.
+///   object cannot carry its type parameter. `lss` is the window's
+///   [`crate::lss::Reader`] when it reads `.lss` sheets live, so a second
+///   window follows its file as the first does (M91/T91.43); `None`
+///   leaves the compiled sheet and names no reader.
 ///
 /// **Cost, recorded rather than hidden**: `session(recover)` instantiates
 /// both `Local<_, Recovering>` and `Local<_, Crashing>` for each entry, so
@@ -1118,7 +1134,7 @@ pub struct WindowSpec {
 #[cfg(feature = "truetype")]
 pub trait OpenProgram {
     fn spec(&mut self) -> WindowSpec;
-    fn session(self: Box<Self>, recover: bool) -> Box<dyn crate::session::Session>;
+    fn session(self: Box<Self>, recover: bool, lss: Option<crate::lss::Reader>) -> Box<dyn crate::session::Session>;
     #[cfg(feature = "reload")]
     fn hot(self: Box<Self>, saved: Option<&[u8]>) -> Box<dyn crate::session::Session>;
 }
@@ -1154,12 +1170,18 @@ impl<A: WindowApp + 'static, I: Invalidation + 'static> OpenProgram for Program<
         }
     }
 
-    fn session(self: Box<Self>, recover: bool) -> Box<dyn crate::session::Session> {
+    fn session(self: Box<Self>, recover: bool, lss: Option<crate::lss::Reader>) -> Box<dyn crate::session::Session> {
         use crate::session::{Crashing, Local, Recovering};
+        // M91/T91.43 (R-shell-session-3): live as the primary window's
+        // program is, when the window says so.
+        let program = match lss {
+            Some(read) => (*self).live_lss_with(read),
+            None => *self,
+        };
         if recover {
-            Box::new(Local::from_program(*self, Recovering))
+            Box::new(Local::from_program(program, Recovering))
         } else {
-            Box::new(Local::from_program(*self, Crashing))
+            Box::new(Local::from_program(program, Crashing))
         }
     }
 

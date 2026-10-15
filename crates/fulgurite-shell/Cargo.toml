@@ -207,6 +207,13 @@ required-features = ["shadow-oracle"]
 name = "window_programs"
 required-features = ["truetype"]
 
+# M91/T91.43: a second window's and a hot library's session read their
+# `.lss` live. `OpenProgram` is `truetype`'s; the hot case also wants
+# `reload`.
+[[test]]
+name = "lss_live_sessions"
+required-features = ["truetype"]
+
 # M39/T39.0: drives `Session::agent`, which exists with the agent built in
 # and a session at all (`truetype`).
 [[test]]

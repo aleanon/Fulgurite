@@ -365,6 +365,19 @@ pub fn windows(index: u16) -> Option<Box<dyn fulgurite_shell::program::OpenProgr
     }
 }
 
+/// The sheet this build compiles in: `app.lss`'s rules, then its
+/// `@sheet shader` block with the `shader` feature (M91/T91.43).
+#[cfg(not(feature = "shader"))]
+const SHEET: &[Rule] = fulgurite::include_lss!(Ui, "../app.lss");
+/// …with `#swatch`'s box, which only the `ShaderView` needs.
+#[cfg(feature = "shader")]
+const SHEET: &[Rule] = fulgurite::include_lss!(Ui, "../app.lss", shader);
+/// The block a live read selects, the same one [`SHEET`] was built from.
+const SHEET_BLOCK: Option<&str> = if cfg!(feature = "shader") { Some("shader") } else { None };
+/// Where a live window reads the sheet: this crate's — in the drive, the
+/// copy's — `app.lss`.
+pub const SHEET_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/app.lss");
+
 // ANCHOR: program
 /// The strategy the window runs: the drive's `Everything` leg edits this
 /// line before it builds (M81/T81.4), so both strategies see a swap that
@@ -387,18 +400,8 @@ pub fn program() -> Program<Counter, Strategy> {
             .windows(windows)
             .menu(&MENU, menu_enabled)
             .on_menu(on_menu)
-            .style(|_: &Counter| {
-                #[allow(unused_mut)]
-                let mut rules = vec![
-                    Rule::new(Selector::Id("inc"), Patch::new().width(Length::FILL)),
-                    Rule::new(Selector::Id("hebrew"), Patch::new().font_size(20.0)),
-                    Rule::new(Selector::Id("star"), Patch::new().width(Length::FILL).height(Length::Fixed(48.0))),
-                    Rule::new(Selector::Id("pic"), Patch::new().width(Length::FILL).height(Length::Fixed(32.0))),
-                ];
-                #[cfg(feature = "shader")]
-                rules.push(Rule::new(Selector::Id("swatch"), Patch::new().width(Length::FILL).height(Length::Fixed(40.0))));
-                rules
-            })
+            // M91/T91.43: `app.lss`, read live in a `reload` build.
+            .style_lss_by(|_: &Counter| (), |()| SHEET, SHEET_PATH, |()| SHEET_BLOCK)
             .shaping(Shaping::Basic), // EDIT shaping
     )
 }
@@ -417,3 +420,30 @@ fn with_shaders(p: Program<Counter, Strategy>) -> Program<Counter, Strategy> {
 #[cfg(feature = "hot")]
 fulgurite_reload::export_program!(program);
 // ANCHOR_END: program
+
+/// `app.lss` read both ways agrees with itself (`scripts/check_lss_coverage.sh`),
+/// and is the closure's rules it replaced (M91/T91.43).
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sheet_is_the_rules_it_replaced_and_reads_the_same_live() {
+        let base = fulgurite::include_lss!(Ui, "../app.lss");
+        let shader = fulgurite::include_lss!(Ui, "../app.lss", shader);
+        let read = fulgurite_shell::lss::load(SHEET_PATH, None).expect("app.lss lowers");
+        let read_shader = fulgurite_shell::lss::load(SHEET_PATH, Some("shader")).expect("app.lss lowers");
+        assert_eq!(read, base, "include_lss! and lss::load disagree on app.lss");
+        assert_eq!(read_shader, shader, "include_lss! and lss::load disagree on app.lss's shader block");
+        let by_hand = [
+            Rule::new(Selector::Id("inc"), Patch::new().width(Length::FILL)),
+            Rule::new(Selector::Id("hebrew"), Patch::new().font_size(20.0)),
+            Rule::new(Selector::Id("star"), Patch::new().width(Length::FILL).height(Length::Fixed(48.0))),
+            Rule::new(Selector::Id("pic"), Patch::new().width(Length::FILL).height(Length::Fixed(32.0))),
+            Rule::new(Selector::Id("value"), Patch::new().background(fulgurite::Color(0xe8, 0xef, 0xff, 0xff))),
+        ];
+        println!("app.lss: {} rules, {} with the shader block", base.len(), shader.len());
+        assert_eq!(base, &by_hand[..]);
+        assert_eq!(shader.len(), by_hand.len() + 1);
+    }
+}

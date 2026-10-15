@@ -13,7 +13,7 @@ own frame), wakes of the event-loop thread (its voluntary and involuntary
 context switches from /proc), context switches of the whole process, and
 threads alive / threads created (distinct task ids seen). Counts, not
 clocks: none of these moves with machine load the way a microsecond does.
-Usage: idle_count.py PORT SECONDS [daemon-still|daemon-timer]
+Usage: idle_count.py PORT SECONDS [daemon-still|daemon-timer|lss-still]
 
 **The daemon leg** (M89/T89.6, K89d in docs/plan-windows.md) runs one
 phase against `examples/daemon`, which has no window: `daemon-still`
@@ -130,8 +130,27 @@ if leg == "daemon-timer":
     if r["frames"] > bound:
         sys.exit("idle-count: K89d FIRED -- the daemon ran more than one windowless frame a period")
     sys.exit(0)
+if leg == "lss-still":
+    # M91/T91.43 (D10): a window whose `.lss` is read live polls the file
+    # every LSS_POLL_MS (250 ms) on a `WaitUntil`, and an idle poll is
+    # one deadline frame that presents nothing -- so at most one frame a
+    # period, and the fencepost: 4 a second. The window is
+    # fixtures/hot-window built `agent` in the dev profile (live by
+    # `debug_assertions`, no `hot` watcher).
+    r = phase("lss still", 250, settle=20.0)
+    el = r["periods"] * 0.25
+    bound = r["periods"] + 1
+    print(f"idle-count [lss still]: frames {r['frames']} for {r['periods']} periods of 250 ms "
+          f"= {r['frames'] / el:.2f}/s (bound {bound} = 4/s and the fencepost); "
+          f"loop-thread wakes {r['loop']} = {r['loop'] / el:.2f}/s")
+    if r["frames"] > bound:
+        sys.exit("idle-count: a live .lss window drew more than one frame a poll period")
+    if r["frames"] < r["periods"] // 2:
+        sys.exit("idle-count: a live .lss window drew under half a frame a poll period -- is it live, "
+                 "and is the poll's deadline reaching the loop?")
+    sys.exit(0)
 if leg is not None:
-    sys.exit(f"idle-count: no leg {leg!r}; have daemon-still, daemon-timer")
+    sys.exit(f"idle-count: no leg {leg!r}; have daemon-still, daemon-timer, lss-still")
 
 
 # A fresh window is not idle: the window manager maps, places and exposes

@@ -64,6 +64,23 @@ pub fn load(path: impl AsRef<Path>, block: Option<&str>) -> Result<Vec<Rule>, Ls
     load_str(&name, &src, block)
 }
 
+/// **What a window hands a session to make it live** — M91/T91.43
+/// (R-shell-session-3): [`read`], as a `fn` pointer.
+///
+/// A pointer and not a flag, because the reader must stay unlinked in a
+/// release window without `reload` (kill rule K3,
+/// `scripts/check_lss_release.sh`). A second window's session is built
+/// behind `OpenProgram`'s vtable, so a `bool` there would compile the
+/// reader into every such build whatever it said; a `None` names nothing.
+/// The window passes `Some(read)` in the builds where it reads the
+/// primary's file live, and `None` otherwise.
+pub type Reader = fn(&str, Option<&str>) -> Result<Vec<Rule>, LssError>;
+
+/// [`load`] with a `&str` path: the [`Reader`] a live session calls.
+pub fn read(path: &str, block: Option<&str>) -> Result<Vec<Rule>, LssError> {
+    load(path, block)
+}
+
 /// [`load`], from text already in hand. `file` is only for the messages.
 pub fn load_str(file: &str, src: &str, block: Option<&str>) -> Result<Vec<Rule>, LssError> {
     let sheet = fulgurite_lss::compile(src)

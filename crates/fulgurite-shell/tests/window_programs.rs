@@ -69,7 +69,7 @@ fn the_table_boots_the_entry_it_names_and_no_other() {
     let p = list();
     let mut one = p.window_program(1).expect("entry 1 is the detail");
     let spec = one.spec();
-    let session = one.session(false);
+    let session = one.session(false, None);
     let title = session.title();
     let nine = p.window_program(9).is_some();
     let zero = p.window_program(0).is_some();
@@ -84,5 +84,5 @@ fn the_table_boots_the_entry_it_names_and_no_other() {
     assert!(!nine, "an index the table has no entry for answered a program");
     assert!(!zero, "0 is the program itself, never a table entry");
     // Both recovery policies boot (the cost recorded in docs/results-windows.md).
-    assert_eq!(p.window_program(1).unwrap().session(true).title(), "detail");
+    assert_eq!(p.window_program(1).unwrap().session(true, None).title(), "detail");
 }

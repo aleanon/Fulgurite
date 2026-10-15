@@ -640,6 +640,11 @@ pub mod hot {
         program: Program<A, I>,
         saved: Option<&[u8]>,
     ) -> Box<dyn Session> {
+        // **Live, always** (M91/T91.43, R-shell-session-3): a hot library
+        // runs only in a `reload` build, which is a build whose window
+        // reads `.lss` live (`Program::live_lss`), so its sessions do too.
+        // A no-op for a program without a `.lss`.
+        let program = program.live_lss();
         let mut s = Local::from_program(program, Recovering).with_saver(save::<A, I>);
         let Some(bytes) = saved else { return Box::new(s) };
         // **Per field** (§2.4): the derive restores each kept field on its
