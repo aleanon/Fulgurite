@@ -1,0 +1,5 @@
+error: fail_token_two_blocks.lss:2:11: token `$gap` is defined twice (first at 1:11)
+  --> tests/ui-lss/fail_token_two_blocks.rs:13:52
+   |
+13 | const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "fail_token_two_blocks.lss");
+   |                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^

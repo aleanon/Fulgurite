@@ -404,6 +404,14 @@ impl<'a> Lower<'a> {
             self.err(b.span, format!("token `${}`: a token's value cannot name another token", b.name));
             return;
         }
+        // **Across blocks too** (M91/T91.44, R-lss-6): the parser refuses a
+        // name defined twice in one `@tokens` block, and a second block
+        // used to overwrite the first in silence.
+        if let Some(first) = self.tokens.get(b.name.as_str()) {
+            let (line, col) = (first.span.line, first.span.col);
+            self.err(b.span, format!("token `${}` is defined twice (first at {line}:{col})", b.name));
+            return;
+        }
         self.tokens.insert(&b.name, b);
     }
 
