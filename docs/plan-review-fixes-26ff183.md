@@ -1146,6 +1146,20 @@ R-shell-session-5).
   - Unlink copy N-2. The library is mapped, so unlinking is safe on
     Linux; say what other platforms need.
   - Handle the sentinel.
+- **Built 2026-10-15** (`e0391f5`, `8d02d4f`, `6207eea`, `c56e5ae`).
+  **Deferring the re-issue needed a `Session` method**: the boot cannot
+  know whether the swap goes ahead, and `swap_all` reads only `reissued`
+  and the restore log from a new session. `start_carried` is appended
+  last, so no earlier slot moves; the stamp hashes the source anyway.
+  **The crossing list cannot be derived by reflection**, so it is
+  derived from the seam's source text: `A11yTree`'s field reads as the
+  core's (`fulgurite::observe::accesskit::TreeUpdate`, a re-export), and
+  the gate finds the external crate as a path segment. **The copy gate
+  was vacuous on its first run**: copy numbers restart in every
+  process, so this run's copies took an earlier run's names, and a
+  set-difference counted 0. Refused and superseded copies are unlinked
+  at once, as well as copy N-2. The sentinel's fixture is a null tree,
+  which answers the same `usize::MAX` as a panicking save.
 
 **T91.41 — presentation pacing** (R-winit-5, R-winit-6).
 - Decided by D7: a display-interval deadline for the software backend.
@@ -1812,10 +1826,10 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-agent-7 | S3 | T91.3 | decided-against | D12: a documented limit; shown real in `bcc4b03`, stated in `shadow_check`'s and the audit's rustdoc, pinned by `tests/shadow_masking.rs` |
 | R-agent-8 | S3 | T91.54 | open |  |
 | R-winit-5 | S3 | T91.41 | open |  |
-| R-reload-1 | S3 | T91.40 | open |  |
-| R-reload-2 | S3 | T91.40 | open |  |
+| R-reload-1 | S3 | T91.40 | fixed | `e0391f5`; a swap refused by a second session's boot started the new build's step 0 1 time → 0; `Session::start_carried` (vtable appended; ABI stamp and `miri-reload` pass) |
+| R-reload-2 | S3 | T91.40 | fixed | `8d02d4f`; the seam's types read from `session.rs`: undeclared, `A11yTree`'s accesskit field fails by name; 24 types classified, 1 third-party path declared; the claim corrected in `build.rs` and `docs/step4-hot-reload.md` |
 | R-reload-3 | S3 | T91.57 | open |  |
-| R-reload-4 | S3 | T91.40 | open |  |
+| R-reload-4 | S3 | T91.40 | fixed | `6207eea`; copies left after 5 (4 swapped, 1 refused): 5 → 2 |
 | R-examples-1 | S3 | T91.57 | open |  |
 | R-examples-2 | S3 | T91.51 | open |  |
 | R-examples-3 | S3 | T91.51 | open |  |
@@ -1841,7 +1855,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-shell-host-5 / R-docs-8 | S4 | T91.57 | open |  |
 | R-shell-session-5 | S4 | T91.37 | fixed | `ae6a602`; documented, as planned; pinned: an answer under the screen is counted 0 (1 when well) and not back after R |
 | R-winit-6 | S4 | T91.41 | open |  |
-| R-reload-5 | S4 | T91.40 | open |  |
+| R-reload-5 | S4 | T91.40 | fixed | `c56e5ae`; a null tree's save: capacity-overflow panic in the loader → refused by the sentinel |
 | R-examples-8 | S4 | T91.57 | open |  |
 | R-docs-7 | S4 | T91.55 | open |  |
 | R-critic-1 | S2 (unverified) | T91.16 | fixed | `2c39bc8`; verified red first (take() after release None); D6's `DragPhase::Ended`, a public enum addition |
