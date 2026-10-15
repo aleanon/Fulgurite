@@ -1661,6 +1661,11 @@ past ~1020 px, and Chip's role.
 
 **T91.72 — shell, SVG** (R-l-8, R-l-9). Sibling clip ids, and
 linear gradient endpoints.
+**Done 2026-10-15**, `af3f2f0` and `65feb99`. No SVG rasteriser is
+installed, so both showings read the SVG text: the clip ids, and each
+linear endpoint mapped back through the canvas's own `GradAxis::t`.
+Linear gradients are now written in user space, as radials have been
+since M82/T82.2. No golden holds SVG output.
 
 **T91.73 — scripts** (R-l-6, R-l-7). Two static checks that
 match too loosely to fail.
@@ -2217,8 +2222,8 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-l-5 | S2 | T91.70 | fixed | `4db406f`; RTL row's 10 px child y 30 → 0, a column's still mirrors (x 190 of 200); `Seed::align_vertical` from the derive, .rodata +0; row order reversal and a Host re-apply hook not built |
 | R-l-6 | S2 | T91.73 | fixed | `8b5e958`; plant `lss-load-dropped-beside-reload` (hot-window's two `lss::load(` lines dropped): stayed green, credited to program.rs's prose and counter-window → red by name, 7 of 8 compared; coverage keyed on resolved paths and a code-level call |
 | R-l-7 | S2 | T91.73 | fixed | `4596961`; plant `derive-attr-bare-ident` (`attributes(reload, value)`): `value 27 uses`, green → red by name; attribute syntax and `cfg_attr` only (app 289 → 29, tree 421 → 256 real uses) |
-| R-l-8 | S2 | T91.72 | open | round 2 (shell) |
-| R-l-9 | S2 | T91.72 | open | round 2 (shell) |
+| R-l-8 | S2 | T91.72 | fixed | `af3f2f0`; two sibling clips and a nested pair wrote ids [c0, c0, c0, c1] → [c0, c1, c2, c3]; a counter apart from the depth |
+| R-l-9 | S2 | T91.72 | fixed | `65feb99`; 45° square's start at canvas t 0.146 → 0.000 (bound 0.01), end 0.854 → 1.000; userSpaceOnUse from `GradAxis`; a 200x100 box's vector on the axis (cross ≤ 0.005) |
 | R-l-10 | S2 | T91.71 | open | round 2 (widgets) |
 | R-l-11 | S2 | T91.71 | open | round 2 (widgets) |
 | R-l-12 | S2 | T91.71 | open | round 2 (widgets) |
