@@ -647,9 +647,10 @@ pub(crate) const CARET_W: f32 = 1.0;
 ///
 /// **A default, not the only answer**, since M25/T25.10: a field that
 /// wants a different highlight sets its `selection_color`. It is not a
-/// `Style` field because paint only has `NodeState`, which is 76 B and
-/// asserted at that size by `fixtures/embedded` — four bytes times every
-/// node of every tree for a colour one widget uses. A field on the widget
+/// `Style` field because paint only has `NodeState`, whose size
+/// `fixtures/embedded` asserts (88 B since M86/T86.1; 76 when this was
+/// decided) — four bytes times every node of every tree for a colour one
+/// widget uses. A field on the widget
 /// costs bytes only where a text field is.
 ///
 /// The derivation works in both light and dark themes because it tints

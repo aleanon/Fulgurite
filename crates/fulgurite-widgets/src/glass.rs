@@ -8,7 +8,9 @@
 //!
 //! Two reasons, and the second decides it (`docs/plan-glass.md` §1.1).
 //!
-//! `Style` is 72 B with no spare, and a glass parameter set is +20 —
+//! `Style` was 72 B with no spare when this was decided (it is 84 B
+//! now, asserted in `crates/fulgurite/tests/cursor.rs`, and still has
+//! none), and a glass parameter set is +20 —
 //! paid by every node of every tree, including the embedded profiles
 //! that take the `Painter` fallback and cannot render a blur at all. A
 //! widget's fields cost nothing where the widget is not used.

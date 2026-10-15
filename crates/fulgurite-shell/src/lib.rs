@@ -3035,8 +3035,9 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     ///
     /// Read from the *resolved style*, not from `NodeState`: `Style` had
     /// room for a `Cursor` in its tail padding and `NodeState` did not,
-    /// and `NodeState` is asserted at 76 B by `fixtures/embedded`
-    /// against the RAM budget in `docs/results-embedded.md`. The host
+    /// and `fixtures/embedded` asserts `NodeState`'s size (88 B since
+    /// M86/T86.1; 76 when this was written) against the RAM budget in
+    /// `docs/results-embedded.md`. The host
     /// has both arrays, so nothing needed to grow.
     ///
     /// The node the last pointer move **hit** wins, which is the deepest

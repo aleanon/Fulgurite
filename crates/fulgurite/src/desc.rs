@@ -325,9 +325,11 @@ pub struct NodeState {
     ///
     /// Here as well as in `Style` because `paint` has no `&[Style]` —
     /// the same reason `fg`, `bg` and `radius` are resolved here (C6).
-    /// A `u8`, so it lands in the padding beside the three flags and
-    /// `NodeState` stays 76 bytes; `fixtures/embedded` asserts that
-    /// against the RAM budget in `docs/results-embedded.md`.
+    /// A `u8`, so it landed in the padding beside the three flags and
+    /// `NodeState` stayed 76 bytes at T15.6. `fixtures/embedded` asserts
+    /// the struct's size against the RAM budget in
+    /// `docs/results-embedded.md`; it has grown since (the fixture's
+    /// comment says by what), and is 88 B since M86/T86.1.
     pub focus_ring: u8,
     /// The resolved border, carried here for the same reason `bg` and
     /// `radius` are: `paint` has no `&[Style]` and must not re-cascade

@@ -636,9 +636,9 @@ pub struct InputState {
     /// `:focus-visible`) and so does this.
     ///
     /// Here rather than in `NodeState` because it is **not per node** —
-    /// there is one focus. As a `NodeState` field it would have taken
-    /// that struct from 76 bytes to 80, times every node of every tree,
-    /// to say something about exactly one of them.
+    /// there is one focus. As a `NodeState` field it would have grown
+    /// that struct by four bytes (from the 76 it was then), times every
+    /// node of every tree, to say something about exactly one of them.
     pub focus_visible: bool,
     /// The node the pointer is over, as `dispatch` last hit-tested it —
     /// M25/T25.0.

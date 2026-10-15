@@ -29,12 +29,13 @@
 //!
 //! # Why subtree *ranges*, not a bit per node
 //!
-//! [`crate::NodeState`] is exactly full at 76 bytes — 72 of payload,
-//! then `pressed`, `hovered`, `focused` and `focus_ring` filling the
-//! last four — and `fixtures/embedded` asserts that against the RAM
-//! budget in `docs/results-embedded.md`. A dirty bit would cost 4 bytes
-//! on every node of every tree, including trees that never invalidate
-//! anything.
+//! [`crate::NodeState`] was exactly full at 76 bytes when this was
+//! decided — 72 of payload, then `pressed`, `hovered`, `focused` and
+//! `focus_ring` filling the last four — and `fixtures/embedded` asserts
+//! its size against the RAM budget in `docs/results-embedded.md` (88 B
+//! since M86/T86.1, which grew it by four for the same reason). A dirty
+//! bit would cost 4 bytes on every node of every tree, including trees
+//! that never invalidate anything.
 //!
 //! It is also unnecessary. The table is DFS pre-order, so **a subtree is
 //! a contiguous index range** ([`crate::style::subtree_range`]) — the

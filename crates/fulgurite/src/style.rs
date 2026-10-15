@@ -285,14 +285,15 @@ pub struct Style {
     /// Read by `Label`, `TextArea` and `RichText` (their seeds declare
     /// [`Fields::LINE_HEIGHT`]); a rule setting it on anything else is a
     /// `W1010` finding. Free: one of the two spare bytes in `Style`'s
-    /// tail, so `Style` stays 80 B (`tests/cursor.rs`).
+    /// tail, so `Style` stayed 80 B at M80 (84 B since M82; the size is
+    /// asserted in `tests/cursor.rs`).
     pub line_height: u8,
     /// What a text that does not fit does — M80/T80.3: wrap (the
     /// default), or one line cut with or without an ellipsis
     /// ([`TextOverflow`]). Read by `Label` and `AppBar`, which make the cut
     /// in layout, so paint needs no copy of it in `NodeState`. The last of
-    /// `Style`'s two spare tail bytes: `Style` stays 80 B
-    /// (`tests/cursor.rs`), and the next field grows it (M82).
+    /// `Style`'s two spare tail bytes: `Style` stayed 80 B at M80, and the
+    /// next field grew it, to 84 B in M82 (`tests/cursor.rs`).
     pub overflow: TextOverflow,
     /// A gradient behind this node, **by index** — M82/T82.3
     /// (`docs/plan-paint-vocabulary.md`). `0` is none, the default, so a
@@ -368,7 +369,8 @@ pub struct Style {
     /// reads as unavailable, and the agent publishes it as disabled. No
     /// widget had any way to say this (`docs/widget-audit.md` X12). Free:
     /// it takes a byte of the padding `border_width`'s slot already had,
-    /// and `Style` stays 80 bytes (`tests/focus.rs`).
+    /// and `Style` stayed 80 bytes at M57 (84 since M82; `tests/focus.rs`
+    /// and `tests/cursor.rs` assert the current size).
     pub disabled: bool,
 }
 
