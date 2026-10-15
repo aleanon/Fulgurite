@@ -254,6 +254,14 @@ impl<S: TextStorage> Node for VectorText<S> {
 
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
         let s = &st[i];
+        // **A zero-area node draws nothing** — M91, R-l-10, Button's
+        // R-close-3 again. A hidden layout keeps the outline memo, and the
+        // run is drawn centred on the box whatever its size, so a node
+        // styled `visible: false` after it was shown went on painting its
+        // last run at its position (`ops::hide_subtree`'s contract).
+        if s.size.w <= 0.0 || s.size.h <= 0.0 {
+            return;
+        }
         let r = rect_of(s);
         fill(st, i, out);
         out.rounded_rect(r, s.bg, s.radius);

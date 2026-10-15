@@ -344,6 +344,39 @@ mod widget {
         assert_eq!((texts, paths), (1, 0), "the fallback is one axis-aligned run and no path");
         assert!(node[2] - node[0] > node[3] - node[1], "the fallback's box is the run's own, not turned");
     }
+
+    /// **A VectorText hidden after it was shown paints nothing** — M91,
+    /// R-l-10. Hidden layout returned through `hide_subtree` and kept the
+    /// outline memo, and `paint` never looked at its box, so the turned
+    /// run went on being drawn at the 0x0 node's position in its last
+    /// colour. `style_reads.rs`'s `hides_its_subtree` could not see it: it
+    /// hides on the first layout, before any memo, with `BlockMetrics`,
+    /// which has no outlines. Shown first (a `Path` is drawn, asserted),
+    /// then hidden on the same widget and state.
+    #[test]
+    fn a_hidden_vector_text_paints_nothing() {
+        let mut m = metrics();
+        let mut w = VectorText::new("turned", 30.0);
+        let mut st = [NodeState::default()];
+        let run = |w: &mut VectorText, st: &mut [NodeState; 1], m: &mut FontMetrics, visible: bool| {
+            let styles = [Style { visible, ..style() }];
+            let mut cx = LayoutCx::new(m);
+            Node::layout(w, &mut cx, VIEW, &styles, st, 0);
+            Node::place(w, Point { x: 10.0, y: 20.0 }, &styles, st, 0);
+            let mut list = DisplayList::new();
+            Node::paint(w, &st[..], 0, &mut list);
+            list
+        };
+        let shown = run(&mut w, &mut st, &mut m, true);
+        assert!(w.is_vector(), "setup: the measurer had outlines");
+        assert!(ink(&shown).is_some(), "setup: the shown run paints a Path");
+        let hidden = run(&mut w, &mut st, &mut m, false);
+        let size = st[0].size;
+        let drawn: Vec<&Cmd> = hidden.cmds.iter().filter(|c| matches!(c, Cmd::Path { .. } | Cmd::Text { .. })).collect();
+        println!("hidden: size {size:?}, {} Path/Text commands (bound 0): {drawn:?}", drawn.len());
+        assert_eq!(size, Size::default(), "setup: the hidden node is 0x0");
+        assert!(drawn.is_empty(), "a hidden VectorText still paints its run: {drawn:?}");
+    }
 }
 
 /// **`FontMetrics::set_stack` drops the old stack's cap shift** —
