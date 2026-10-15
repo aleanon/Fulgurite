@@ -1283,7 +1283,7 @@ these gates check.
     build and a cached one alike. That cfg is what selects
     `include_lss!` in the fixture, so the gate reads the mechanism, not a
     proxy beside it. `scripts/lib/firmware.sh` exports it as
-    `FIRMWARE_SHEET`, and both sides are checked: the hand side refuses
+    FIRMWARE_SHEET, and both sides are checked: the hand side refuses
     a leaked `FULGURITE_SHEET=lss` too.
   - **Coverage is asserted on effective values.** A setter called twice
     in one rule is overwritten in the `Patch`, so the every-variant

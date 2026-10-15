@@ -15,7 +15,7 @@
 //! (`scripts/check_lss_parity.sh`), so the two builds must differ in the
 //! sheet and in nothing else. **That script reads the cfg back** from
 //! cargo's `build-script-executed` record (`scripts/lib/firmware.sh`'s
-//! `FIRMWARE_SHEET`) and refuses a side that did not link the sheet it
+//! FIRMWARE_SHEET variable) and refuses a side that did not link the sheet it
 //! claims to (M91/T91.45): a marker outside the bytes it compares.
 fn main() {
     println!("cargo:rustc-check-cfg=cfg(fulgurite_lss_sheet)");
