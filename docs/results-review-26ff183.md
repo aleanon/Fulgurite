@@ -764,14 +764,16 @@ ledger row, as it does the review's own.
 - Gate gap: T91.41's GPU accept leg never ran on a GPU. `present_rate.sh` built the showcase with `--features agent` only, so the window could not make a GPU backend and the leg fell back to software; `present_rate.py` then printed NOT MEASURED and **exited 0**, against its own script's header, which says 77. The "accept leg" read as a pass.
 - Failure: with the build line at `--features agent,gpu` and the fallback exiting 77, `DISPLAY=:73 scripts/present_rate.sh` (its own private Xephyr) runs the GPU leg on the RTX 4070 and fails: "backend 'gpu (NVIDIA GeForce RTX 4070 (Vulkan, DiscreteGpu))', paced True: 213 presents … in 2.00 s -- 106.4 presents per second (bound 75.0 = 1.25 x the display rate 60.0)".
 - Found: by the coordinator, checking Phase G's report, 2026-10-15.
-- Status: T91.85.
+- Fix (`4aaa6d0`, T91.85): `next_frame` waits one display interval from the frame's start for every moving frame on every backend; only a deferred backlog asks at once. The backend's claim about its present is removed. The gate builds with `gpu`, and a fallback skips with 77.
+- Gate: `scripts/present_rate.sh` on Xephyr: GPU 110.7 → 59.5 presents a second, software 60.0, bound 75.0; the injection (ask at once after a present) reads 94.4 and 109.1. The real desktop was not measured: its monitors were in DPMS Off, where FIFO waits about a second per present (`docs/results-frame-cost.md`).
 
 **R-close-8: under the panic screen the window still publishes the application's accessibility tree**
 - Location: `crates/fulgurite-shell/src/session.rs`, `Local::tree_for_platform` (`Session::a11y_tree`); `crates/fulgurite-winit/src/lib.rs`, the redraw's `failed()` return, which skipped the adapter's update.
 - Claim: part of R-winit-1's claim ("`a11y_tree` keeps publishing the application's tree under the panic screen. This breaks M36 §2.2."). T91.37 fixed that finding's replay and left this half, as "outside the plan's fix list", while the ledger row said the finding was fixed. A screen reader under the screen is told the application's controls, which are not on screen and cannot be reached, and is never told that anything failed.
 - Failure: `panic_queue.rs` with `a11y`: a session failed by a panicking click publishes `[(Button, "boom"), (Button, "count"), (Window, "fulgurite")]`.
 - Found: by the coordinator, checking Phase G's report, 2026-10-15.
-- Status: T91.86.
+- Fix (`b4be3af`, T91.86): `recover::failure_tree`, a window holding the screen's lines as labels (the same list `failure_frame` draws), is what a failed session's `a11y_tree` answers; the window sends it on the frame that shows the screen. That last half is not shown, since it needs a live assistive technology.
+- Gate: `the_panic_screen_publishes_its_own_tree` in `crates/fulgurite-shell/tests/panic_queue.rs` (`--features truetype,a11y`): red `[(Button, "boom"), (Button, "count"), (Window, "fulgurite")]`; green the title, the message, the location and "Press R to retry", none of the application's; after R the application's tree again.
 
 ## Follow-up: wgpu (T91.34, 2026-10-15)
 

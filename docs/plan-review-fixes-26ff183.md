@@ -1189,7 +1189,10 @@ R-shell-session-5).
   not be measured here**: on Xephyr the window falls back to software,
   and the leg says NOT MEASURED. Xephyr reports no refresh rate, so the
   window paces by 60 Hz. The `&&` fix needed the two flags extracted as
-  `take_own`, a pure function, to be shown at all.
+  `take_own`, a pure function, to be shown at all. *(Overturned by
+  T91.85, R-close-7: the GPU leg was never run on a GPU, and run, it
+  failed. The deadline applies on every backend now, and the method is
+  gone.)*
 
 ### Phase H — `.lss`
 
@@ -1619,6 +1622,17 @@ Found by the coordinator checking Phase G (T91.41). Group 4.
   the software leg within its bound; `motion_present` green. The GPU leg
   once on the real desktop, if that can be done without disturbing the
   owner.
+- **Built 2026-10-15** (`4aaa6d0`). The deadline on every backend, and
+  `Backend::paced` removed: nothing else read it, and what it claimed
+  was a property of the display server, not of the backend. On Xephyr
+  the GPU leg went 110.7 → 59.5 presents a second, software stays at
+  60.0, `motion_present` green; the injection (ask at once after a
+  present) is red on both legs. **The real desktop could not be
+  measured**: the one leg run there read 1.0 a second with and without
+  the fix, because the monitors were in DPMS Off and FIFO waited about a
+  second per present for a vblank; its setup check refused the run.
+  That is worth knowing on its own: on a sleeping monitor a GPU window's
+  loop blocks in its present (`app.quit` took 1.1 s there).
 
 **T91.86 — R-close-8: the panic screen publishes the application's
 accessibility tree.** The half of R-winit-1 that T91.37 left. Group 4.
@@ -1629,6 +1643,13 @@ accessibility tree.** The half of R-winit-1 that T91.37 left. Group 4.
   frame that shows the screen.
 - Gate: that test, with an accept direction: after R the application's
   tree is back.
+- **Built 2026-10-15** (`b4be3af`). `recover::failure_tree`, and the
+  screen's lines come from one list for the pixels and the tree, so the
+  two cannot drift. The window's half, an adapter update on the failed
+  frame, is not shown: `update_if_active` builds nothing without an
+  assistive technology attached, and no headless test can make an
+  adapter. Features: `fulgurite-shell/a11y` (with `truetype`, which
+  `panic_queue` requires); the window's half is `fulgurite-winit/a11y`.
 
 ## 3. Order and closes
 
@@ -1858,7 +1879,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-agent-6 | S3 | T91.50 | open |  |
 | R-agent-7 | S3 | T91.3 | decided-against | D12: a documented limit; shown real in `bcc4b03`, stated in `shadow_check`'s and the audit's rustdoc, pinned by `tests/shadow_masking.rs` |
 | R-agent-8 | S3 | T91.54 | open |  |
-| R-winit-5 | S3 | T91.41 | fixed | `a4ae21d`; Spinner on software, Xephyr :73: 93.9 → 59.5 presents a second (bound 75.0); `just present-rate`; GPU accept leg NOT MEASURED (no adapter on Xephyr) |
+| R-winit-5 | S3 | T91.41 | fixed | `a4ae21d`; Spinner on software, Xephyr :73: 93.9 → 59.5 presents a second (bound 75.0); `just present-rate`. Its GPU accept leg was never run on a GPU (built without `gpu`, and its fallback exited 0); run, it failed at 110.7: R-close-7 (T91.85) |
 | R-reload-1 | S3 | T91.40 | fixed | `e0391f5`; a swap refused by a second session's boot started the new build's step 0 1 time → 0; `Session::start_carried` (vtable appended; ABI stamp and `miri-reload` pass) |
 | R-reload-2 | S3 | T91.40 | fixed | `8d02d4f`; the seam's types read from `session.rs`: undeclared, `A11yTree`'s accesskit field fails by name; 24 types classified, 1 third-party path declared; the claim corrected in `build.rs` and `docs/step4-hot-reload.md` |
 | R-reload-3 | S3 | T91.57 | open |  |
@@ -1898,8 +1919,8 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-close-4 | S2 | T91.82 | fixed | `7b0feb9`; a Fixed(200) area in a 400 px offer: end caret 393 past the box's 200, one line → 41, three lines painted and measured; both strategies |
 | R-close-5 | S2 | T91.83 | open | profiled 2026-10-15: 59.5× at 100 KB (350.11 ms against 5.88), all 30 samples in fontdue's `finalize` per `append`; a deferred-finalize prototype reads 1.0×, but needs a fontdue change -- owner decision |
 | R-close-6 | S4 | T91.84 | open | found by T91.31; both backends agree |
-| R-close-7 | S3 | T91.85 | open | found checking Phase G: the GPU leg of `present_rate.sh` never ran on a GPU and exited 0 on its fallback |
-| R-close-8 | S3 | T91.86 | open | found checking Phase G: the half of R-winit-1 that T91.37 left |
+| R-close-7 | S3 | T91.85 | fixed | `4aaa6d0`; Spinner on the GPU (RTX 4070) under Xephyr: 110.7 → 59.5 presents a second (bound 75.0), software 60.0; every backend on the deadline, `Backend::paced` removed; the leg builds with `gpu` and a fallback skips (77). The real desktop not measured (monitors in DPMS Off: 1.0 a second either way) |
+| R-close-8 | S3 | T91.86 | fixed | `b4be3af`; under the panic screen the tree published [boom, count] → the screen's four lines, none of the application's; after R the application's is back. The window's adapter update on the failed frame is not shown (needs a live assistive technology) |
 | R-wgpu-1 | S2 | T91.60 | open | found by T91.34 |
 | R-wgpu-2 | S2 | T91.61 | open | found by T91.34 |
 | R-wgpu-3 | S2 | T91.62 | open | found by T91.34 |
