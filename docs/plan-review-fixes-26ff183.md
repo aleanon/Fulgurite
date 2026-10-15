@@ -1725,6 +1725,10 @@ canvas, which has no limit, still draws).
 `Gpu::headless(40000, 4)` panics. Fix: `headless` answers `None` and a
 resize clamps (or the window falls back), checked against
 `max_texture_dimension_2d`.
+**Done 2026-10-15** (`782df21`): `Gpu::on` answers `None` past the
+device's limit, read from its limits, and `resize` clamps; the window's
+constructors were already `Option`, so a window that large keeps the
+software canvas with no change in `fulgurite-winit`.
 
 **T91.68 — R-wgpu-10, R-wgpu-13, R-wgpu-14: non-finite input and the
 path-mask key.** Show: a NaN-width stroke fills on the GPU; a 20.001
@@ -2160,7 +2164,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-wgpu-5 | S2 | T91.64 | fixed | `fd9d164`; B1 10% (2,400 px) over a measured 0 → `2b+2` = 2 px; specular+Fresnel off 1,016, Fresnel 676, highlight 355, inner shadow 2,201, saturation 180 px: green → red, RTX and llvmpipe |
 | R-wgpu-6 | S2 | T91.65 | fixed | `f6a9da1`; GPU side wrong (canvas edge 33 px vs documented 31.4, GPU 28); FROSTED 1,080 px over 8 and 24 of 56 sigmas (4.5–32) red, worst 25 → 0 px at every case, worst 6, RTX and llvmpipe; `full_res_windows` |
 | R-wgpu-7 | S3 | T91.66 | fixed | `ddf845d`; 1100×60 and 300×2100: GPU the page at 4 of 5 probes → all equal to the canvas, RTX and llvmpipe; atlas 2048² then 4096²; past the device's limit (32,769 / 16,385) still refused, no panic |
-| R-wgpu-8 | S3 | T91.67 | open | found by T91.34 |
+| R-wgpu-8 | S3 | T91.67 | fixed | `782df21`; headless(limit+1) and resize(limit+1): panicked → `None` and a clamp that draws; at the limit made; RTX (32,768) and llvmpipe (16,384) |
 | R-wgpu-9 | S3 | T91.61 | fixed | `9a66098`; the same give-up frame again: resets +1, uploads +1 (1.44 MB; the review's 2 / 2.88 MB) → +0, +0; a changed set still resets once and draws; the line names the image atlas's 1024² |
 | R-wgpu-10 | S3 | T91.68 | open | found by T91.34 |
 | R-wgpu-11 | S3 | T91.65 | fixed | `eedee0b`; panels flush with the window: 360 / 2,280 / 600 px over 8, worst 30 / 53 / 30 → 0, worst 2 / 3 / 2; the GPU renormalises as the canvas does |
