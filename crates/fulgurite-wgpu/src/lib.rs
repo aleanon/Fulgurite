@@ -122,8 +122,13 @@ pub const PATH_TILE: u32 = 256;
 pub enum MaskKey {
     /// One glyph bitmap, as since T15.12.
     Glyph(GlyphId),
-    /// One tile of one paint of one path.
-    Path { hash: u64, paint: MaskPaint, frac: [u8; 2], tile: [u16; 2] },
+    /// One tile of one paint of one path: which tile, and its size in
+    /// texels. **The size is part of the key** (M91/T91.68, R-wgpu-13):
+    /// it is `ceil` of the command's ink rect less its floor, and the ink
+    /// rect is the command's own field, so the same elements under a rect
+    /// whose far edge crosses a pixel hashed the same and sampled a mask
+    /// one texel too small, stretched.
+    Path { hash: u64, paint: MaskPaint, frac: [u8; 2], tile: [u16; 2], size: [u16; 2] },
 }
 
 /// Which of a path's two coverages a [`MaskKey::Path`] holds.
@@ -2029,7 +2034,7 @@ impl Gpu {
                 if r[2] <= r[0] || r[3] <= r[1] {
                     continue;
                 }
-                let key = MaskKey::Path { hash, paint, frac, tile: [tx as u16, ty as u16] };
+                let key = MaskKey::Path { hash, paint, frac, tile: [tx as u16, ty as u16], size: [tw as u16, th as u16] };
                 let uv = match self.glyph_atlas.get(&key) {
                     Some(slot) => slot.uv(self.glyph_atlas.size()),
                     None => {

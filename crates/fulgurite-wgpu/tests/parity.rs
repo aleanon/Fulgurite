@@ -1317,6 +1317,48 @@ fn path_masks_are_cached_and_survive_a_whole_pixel_scroll() {
     assert_eq!(idle, 0, "an idle frame rasterised a mask");
     assert_eq!(changed, 1, "a changed path must rasterise exactly one mask");
     assert_eq!(moved, 0, "an integer scroll rasterised a mask: the key is not origin-relative");
+
+    // **The key carries the tile's size** (M91/T91.68, R-wgpu-13). The
+    // tile is `ceil(ink[2]) - floor(ink[0])` wide, and a command's ink
+    // rect is its own field: the same elements under a rect whose far
+    // edge crosses a pixel (a raw or decoded list, or a stroke width under
+    // 1/256 px) hashed the same and sampled the 10-texel mask stretched
+    // over an 11 px quad. A square (10.9, 10.9)-(20, 20), then the same
+    // elements under a rect ending at 20.001.
+    let square = || {
+        use fulgurite::display::{PathEl, AFFINE_IDENTITY};
+        let p = |x: f32, y: f32| Point { x, y };
+        let els = [PathEl::Move(p(10.9, 10.9)), PathEl::Line(p(20.0, 10.9)), PathEl::Line(p(20.0, 20.0)), PathEl::Line(p(10.9, 20.0)), PathEl::Close];
+        let mut l = DisplayList::new();
+        l.path(&els, AFFINE_IDENTITY, PathPaint { fill: Color(0, 0, 0, 255), stroke: Color(0, 0, 0, 0), width: 0.0 });
+        l
+    };
+    let mut grazing = square();
+    let mut edges = None;
+    for c in &mut grazing.cmds {
+        if let Cmd::Path { rect, .. } = c {
+            edges = Some(*rect);
+            rect[2] = 20.001;
+            rect[3] = 20.001;
+        }
+    }
+    println!("setup: the square's ink rect {edges:?}, then its far edges at 20.001");
+    assert!(matches!(edges, Some(r) if r[2] == 20.0 && r[3] == 20.0), "setup: the square's ink rect does not end at 20");
+    let (_, _) = frame(&mut g, &square());
+    let (grazed, gp) = frame(&mut g, &grazing);
+    let mut c = canvas();
+    c.clear(PAGE);
+    c.render(&grazing, W, H);
+    let (over, worst) = region_over(&c.pixels, &gp, W, [8, 8, 24, 24], 8);
+    let col = |px: &[u8]| px[((15 * W + 20) * 4) as usize];
+    println!(
+        "the same square under a rect ending at 20.001: masks rasterised {grazed} (want 1); \
+         column 20 at row 15: canvas {}, gpu {}; {over} px over 8 in its box (bound 0), worst {worst}",
+        col(&c.pixels),
+        col(&gp)
+    );
+    assert_eq!(grazed, 1, "a tile of another size reused a cached mask");
+    assert_eq!(over, 0, "the GPU stretched a mask over a tile of another size");
 }
 
 /// **A wide path is drawn in tiles** — M82/T82.6. A 2,000 × 100 px filled
