@@ -48,22 +48,39 @@ fn observe_announces_only_rows_that_are_actually_on_screen() {
     let mut extra: Vec<(accesskit::NodeId, accesskit::Node)> = Vec::new();
     ui.list.observe(&st, 1, 1, &mut root, &mut extra);
 
-    let announced = root.children().len();
-    assert!(
-        announced < materialized,
-        "announced {announced} of {materialized} materialized rows — the overrun must be excluded"
-    );
-
-    // Every announced row overlaps the list's own rect.
+    // **The announced set, row by row** (M91/T91.54, R-examples-5). This
+    // used to check only `announced < materialized`, and its loop below
+    // re-derived "not overlapping means outside" from the rects without
+    // reading what was announced -- so a filter announcing exactly the
+    // rows it must exclude passed. Each announced child id is mapped back
+    // to its row, and the set must be the rows whose rect meets the list's.
+    let announced: Vec<u64> = root.children().iter().map(|c| c.0).collect();
     let list_rect = fulgurite::ops::rect_of(&st[1]);
+    let first = ui.list.first_row();
+    let mut expect = Vec::new();
+    let mut outside = 0;
     for k in 0..materialized {
         let r = fulgurite::ops::rect_of(&ui.list.row_state(k));
-        let on_screen = fulgurite::hit::rects_overlap(list_rect, r);
-        if !on_screen {
+        if fulgurite::hit::rects_overlap(list_rect, r) {
+            expect.push(fulgurite::observe::instance_id(1, (first + k) as u64, 0));
+        } else {
             assert!(
                 r[3] <= list_rect[1] || r[1] >= list_rect[3],
                 "an excluded row must be wholly outside the viewport, got {r:?}"
             );
+            outside += 1;
         }
     }
+    println!(
+        "rows {first}..{}: materialized {materialized}, on screen {}, outside {outside}; announced {} (ids {announced:x?})",
+        first + materialized,
+        expect.len(),
+        announced.len()
+    );
+    assert!(outside >= 1, "setup: the window must overrun its viewport for this to test anything");
+    assert!(!expect.is_empty(), "setup: no row is on screen");
+    assert_eq!(
+        announced, expect,
+        "announced rows are not the on-screen rows: the overrun must be excluded and every visible row announced"
+    );
 }
