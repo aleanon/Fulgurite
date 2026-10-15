@@ -340,6 +340,9 @@ impl<const KIND: u8> Pad<KIND> {
                 return done;
             }
         }
+        if KIND == FILE {
+            return self.file_key(key);
+        }
         let cols = self.cols().max(1);
         let from = self.hot.unwrap_or_else(|| (0..n).find(|&k| self.is_selected(k)).unwrap_or(0));
         let to = match key {
@@ -406,6 +409,35 @@ impl<const KIND: u8> Pad<KIND> {
         };
         self.hot = Some(self.cell_of(day as u8));
         Some(true)
+    }
+
+    /// A file list's step, through the whole list rather than the
+    /// window on show — M91 (R-widgets-other-5). `cells()` is the
+    /// window, and `first` moved only with the wheel, so Down stopped at
+    /// the eighth file and the rest could not be reached without a
+    /// pointer. The window follows the lit file; Home and End are the
+    /// list's ends.
+    fn file_key(&mut self, key: Key) -> bool {
+        let n = self.cells();
+        let last = self.file_count.saturating_sub(1);
+        let from = self.hot.map_or(self.file, |k| k + self.first).min(last);
+        let to = match key {
+            Key::Down | Key::Right => (from + 1).min(last),
+            Key::Up | Key::Left => from.saturating_sub(1),
+            Key::Home => 0,
+            Key::End => last,
+            _ => return false,
+        };
+        // The first key lights the selection itself, as in a grid.
+        let to = if self.hot.is_none() { from } else { to };
+        let was = (self.hot, self.first);
+        if to < self.first {
+            self.first = to;
+        } else if to >= self.first + n {
+            self.first = to + 1 - n;
+        }
+        self.hot = Some(to - self.first);
+        (self.hot, self.first) != was
     }
 
     /// The cell holding `day` of the month on show.

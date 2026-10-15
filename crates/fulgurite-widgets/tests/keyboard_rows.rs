@@ -28,6 +28,8 @@ struct Ui {
     cb: Combobox,
     #[widget_id("mn")]
     mn: Menu,
+    #[widget_id("long")]
+    long: PickList,
 }
 
 #[derive(fulgurite::App, Default)]
@@ -54,6 +56,7 @@ impl F {
         app.ui.pl = PickList::new(&OPTS);
         app.ui.cb = Combobox::new(&OPTS);
         app.ui.mn = Menu::new(&OPTS);
+        app.ui.long = PickList::new(&LONG);
         let sty = pass::default_styles(&app.ui);
         let mut f = F { app, sty, st: vec![NodeState::default(); Ui::NODE_COUNT], input: InputState::default(), ov: Overlays::default() };
         f.frame();
@@ -129,6 +132,51 @@ fn a_filtered_combobox_walks_the_visible_rows() {
     assert_eq!(f.app.ui.cb.selected(), Some(3), "the second visible row of 'ap' is apricot, index 3");
 }
 
+/// `MAX_OPTIONS` of them: a longer list is truncated.
+const LONG: [&str; 16] = [
+    "Opt 00", "Opt 01", "Opt 02", "Opt 03", "Opt 04", "Opt 05", "Opt 06", "Opt 07", "Opt 08", "Opt 09",
+    "Opt 10", "Opt 11", "Opt 12", "Opt 13", "Opt 14", "Opt 15",
+];
+
+/// **The keyboard's row stays in view** — M91, R-widgets-other-5.
+/// `move_highlight` never scrolled, so Down walked the highlight off the
+/// bottom of a list taller than its box and the user chose a row they
+/// could not see. Read from the painted frame: a row scrolled out of the
+/// panel is not drawn at all.
+#[test]
+fn a_long_list_scrolls_with_its_keyboard_row() {
+    let mut f = F::new();
+    // A box shorter than its rows, as a `Popup` near the window's edge
+    // gives one.
+    f.sty[(wid("long") + 3) as usize].height = fulgurite::style::Length::Fixed(150.0);
+    let trigger = wid("long") + 1;
+    f.click(trigger);
+    assert!(f.app.ui.long.is_open(), "setup: the click did not open the long list");
+    for _ in 0..16 {
+        f.key(Key::Down);
+    }
+    let lit = f.app.ui.long.list.content.highlight();
+    assert_eq!(lit, Some(15), "setup: Down x16 did not light the last option");
+    let mut list = DisplayList::new();
+    let mut ov = Overlays::<8>::default();
+    pass::paint_overlaid(&f.app.ui, &f.st, &mut list, &mut ov);
+    let name = LONG[15];
+    let drawn = list.cmds.iter().find_map(|c| match c {
+        fulgurite::Cmd::Text { rect, text, .. } if list.str_of(*text) == name => Some(*rect),
+        _ => None,
+    });
+    let panel = f.st[(wid("long") + 3) as usize];
+    let (top, bottom) = (panel.pos.y, panel.pos.y + panel.size.h);
+    println!(
+        "long list: panel y {top}..{bottom} ({} px for {} rows); lit {name:?} drawn at {drawn:?} (bound: inside the panel)",
+        panel.size.h,
+        LONG.len()
+    );
+    assert!(panel.size.h > 0.0 && panel.size.h < 30.0 * LONG.len() as f32, "setup: the list fits its box, so it cannot scroll");
+    let r = drawn.expect("the keyboard's row is not drawn: it left the view");
+    assert!(r[1] >= top - 0.5 && r[1] < bottom, "the keyboard's row is drawn outside the panel");
+}
+
 /// A menu has no trigger: its list takes focus when it opens, and the
 /// keys land on the list itself.
 #[test]
@@ -156,7 +204,7 @@ fn an_open_menu_takes_focus_and_the_keyboard_chooses() {
 
 use fulgurite::event::EventCtx;
 use fulgurite_widgets::ops::Button;
-use fulgurite_widgets::{Branch, ColorPicker, DataGrid, DatePicker, Tree};
+use fulgurite_widgets::{Branch, ColorPicker, DataGrid, DatePicker, FilePicker, Tree};
 
 const TREE: [Branch; 5] = [
     Branch::new("src", 0),
@@ -183,6 +231,8 @@ struct OtherUi {
     tree: Tree,
     #[widget_id("grid")]
     grid: DataGrid<Button<Other>>,
+    #[widget_id("files")]
+    files: FilePicker,
 }
 
 #[derive(fulgurite::App, Default)]
@@ -209,6 +259,7 @@ impl G {
         let mut app = Other::default();
         app.ui.tree = Tree::new(&TREE);
         app.ui.grid = DataGrid::new(&["Name"], 40, 24.0, grid_row);
+        app.ui.files = FilePicker::new().with_files(&FILES);
         let sheet = [fulgurite::style::Rule::new(
             fulgurite::style::Selector::Id("grid"),
             fulgurite::style::Patch::new().height(fulgurite::style::Length::Fixed(128.0)),
@@ -309,6 +360,37 @@ fn a_date_picker_pages_and_crosses_months_from_the_keyboard() {
     let back = { let c = g.app.ui.date.cells(); (c.year, c.month, c.day) };
     println!("date: 3 Oct + Left x3, Enter -> {back:?} (expected (2026, 9, 30))");
     assert_eq!(back, (2026, 9, 30), "an arrow before the month's first day did not cross into the one before");
+}
+
+const FILES: [&str; 12] = [
+    "a.rs", "b.rs", "c.rs", "d.rs", "e.rs", "f.rs", "g.rs", "h.rs", "i.rs", "j.rs", "k.rs", "l.rs",
+];
+
+/// **The keyboard reaches every file** — M91, R-widgets-other-5. A file
+/// list shows eight rows, `first` moved only with the wheel, and Down
+/// stopped at the eighth: a twelve-file list's last four could not be
+/// chosen without a pointer.
+#[test]
+fn a_file_picker_walks_past_its_window_from_the_keyboard() {
+    let mut g = G::new();
+    g.input.focus = Some(owid("files") + 1);
+    assert_eq!(g.app.ui.files.cells().file_count(), 12, "setup: the picker does not hold twelve files");
+    g.key(Key::Down); // closed: Down opens
+    assert!(g.app.ui.files.is_open(), "setup: Down did not open the picker");
+    g.key(Key::Down); // lights the current file, a.rs
+    for _ in 0..11 {
+        g.key(Key::Down);
+    }
+    g.key(Key::Enter);
+    println!("files: Down x11 from a.rs, Enter -> {:?} (expected \"l.rs\")", g.app.ui.files.text());
+    assert_eq!(g.app.ui.files.text(), "l.rs", "the keyboard stopped inside the list's first window");
+    // And back to the top: Home from the bottom of the list.
+    g.key(Key::Down);
+    g.key(Key::Down);
+    g.key(Key::Home);
+    g.key(Key::Enter);
+    println!("files: Home from l.rs, Enter -> {:?} (expected \"a.rs\")", g.app.ui.files.text());
+    assert_eq!(g.app.ui.files.text(), "a.rs", "Home did not reach the list's first file");
 }
 
 /// A tree: Down walks the visible rows, Left folds a parent, and the

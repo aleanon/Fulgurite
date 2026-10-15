@@ -176,6 +176,7 @@ impl OptionList {
     /// Put the keyboard's row on option `i`, if it is shown.
     pub fn set_highlight(&mut self, i: Option<usize>) {
         self.highlight = i.filter(|&k| k < self.count && self.shown[k]);
+        self.reveal();
     }
 
     /// Move the keyboard's row by `d` among the shown options, stopping at
@@ -193,7 +194,31 @@ impl OptionList {
         };
         let was = self.highlight;
         self.highlight = Some(shown[next]);
+        self.reveal();
         was != self.highlight
+    }
+
+    /// Scroll the keyboard's row into view — M91 (R-widgets-other-5).
+    /// The highlight moved and the scroll did not, so Down walked it off
+    /// the bottom of a list taller than its box and Enter chose a row
+    /// nobody could see. From the last layout's box; a list never laid
+    /// out has nothing to scroll.
+    fn reveal(&mut self) {
+        let Some(h) = self.highlight else { return };
+        if self.height <= 0.0 {
+            return;
+        }
+        let Some(k) = (0..self.shown_count).find(|&k| self.nth_shown(k) == Some(h)) else { return };
+        // The padding the rows sit inside: what `content_h` holds beyond
+        // the rows themselves.
+        let rows_h = self.shown_count as f32 * ROW_H;
+        let pad_bottom = (self.content_h - rows_h - self.pad_top).max(0.0);
+        let (top, bottom) = (self.pad_top + k as f32 * ROW_H, self.pad_top + (k + 1) as f32 * ROW_H);
+        // Clear of the padding at either end, as a scroll of zero is.
+        let lo = bottom + pad_bottom - self.height;
+        let hi = top - self.pad_top;
+        let max = (self.content_h - self.height).max(0.0);
+        self.scroll = self.scroll.max(lo).min(hi).clamp(0.0, max);
     }
 
     /// Choose the keyboard's row, as a press on it would.
@@ -239,6 +264,7 @@ impl OptionList {
                 match self.nth_shown(at) {
                     Some(i) if self.highlight != Some(i) => {
                         self.highlight = Some(i);
+                        self.reveal();
                         true
                     }
                     _ => false,
