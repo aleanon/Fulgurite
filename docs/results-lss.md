@@ -9,7 +9,7 @@ the book.
 | | Rule | Measured | Verdict |
 |---|---|---|---|
 | **K1** | the firmwares' `.text` and `.rodata`, byte for byte, with the sheet authored by `include_lss!` against the hand-written one | **0 bytes** apart in all four firmwares | **holds** |
-| **K2** | `include_lss!` adds under 100 ms to a warm incremental build of the invoking crate, 8 runs a side under `just bench-lock` | tally **+9 ms**, showcase **+44 ms** (was +94 ms before the one-pass tree check) | **holds** |
+| **K2** | `include_lss!` adds under 100 ms to a warm incremental build of the invoking crate, 8 runs a side under `just bench-lock` | tally **+9 ms**, showcase **+44 ms** (was +94 ms before the one-pass tree check); **+25 / +70 ms** since M91/T91.42's row-template names (below) | **holds** |
 | **K3** | a release build without `reload` links no `fulgurite_lss` symbol | **0** symbols; **63** with `reload` | **holds** |
 
 ## K1 — zero bytes
@@ -83,6 +83,35 @@ Every per-name message is kept. A first attempt at K2 that removed the
 rules along with the macro read +104 ms for the showcase, which is why
 the arms are cut from the expansion: that number charged the macro for
 compiling rules a hand-written sheet compiles too.
+
+### Re-measured for M91/T91.42 — row-template names (2026-10-15)
+
+T91.42 (`docs/plan-review-fixes-26ff183.md`, R-macros-4) made every tree
+check also ask `Widget::ARENA_NAMES`, so a name only a `Repeat`'s or a
+`List`'s row template carries is accepted. Both sides measured in one
+session, the parent `cd4109a` in a worktree and `654b278` in place, same
+script, 8 runs a side (load 2.4–3.3, bench-lock "quiet"):
+
+| crate | at `cd4109a` adds | at `654b278` adds | of which checks, before → after |
+|---|---:|---:|---:|
+| tally (30 checks) | +22 ms | +25 ms | −10 → +22 ms |
+| showcase (57 → 58 checks) | +37 ms | **+70 ms** | +45 → +73 ms |
+
+**K2 holds**, at +70 ms of 100. The showcase's rise, about 30 ms, is
+T91.42's: referencing `<Screen as Widget>::ARENA_NAMES` makes rustc
+evaluate that const, and with it the `ARENA_NAMES` of every widget type
+in the tree, once per crate — whether or not a name needs it, because a
+`const` body evaluates the consts it names before it runs. The tally's
+change is inside its arms' spreads. The margin is now 30 ms; a grammar
+that adds checks (M62) re-measures here. The absolute times are higher
+than M61's table because the showcase has grown since (57 checks, not
+42).
+
+**K1 holds**: the four firmwares are byte-identical between the two
+authorings at `654b278` (`firmware_interactive` `.text` 64,740 B both
+sides), and `just firmware-delta cd4109a` reads −4 B of `.text` on three
+firmwares and +0 B of `.rodata` everywhere: `ARENA_NAMES` is a `const`
+only `include_lss!`'s assertions read, so nothing of it links.
 
 ## K3 — nothing in a release window
 
