@@ -164,6 +164,7 @@ pub mod surface;
 pub mod windows;
 pub mod translate;
 pub mod keys;
+pub mod panic_screen;
 
 pub use backend::{Backend, BackendFactory, BackendTarget, Frame, Prefer, ShaderTable, Software, WindowHandles};
 #[cfg(feature = "shader")]
@@ -2503,22 +2504,19 @@ impl Win {
         // **While a panic is shown** (M36 §2.2): close, resize and redraw
         // as ever; **R retries**; everything else is swallowed, so nothing
         // piles up in the queue to replay into the application on retry.
+        // The decision is `panic_screen::while_failed`, tested per event
+        // kind without a window (M91/T91.37).
         if self.slots[i].session.failed() {
-            match event {
-                WindowEvent::CloseRequested => self.close_window(i),
-                WindowEvent::Resized(_) | WindowEvent::RedrawRequested => self.redraw(event_loop, i),
-                WindowEvent::KeyboardInput { event, .. }
-                    if event.state == winit::event::ElementState::Pressed
-                        && matches!(
-                            translate::key_of(&event.logical_key),
-                            Some(fulgurite::Key::Char('r' | 'R'))
-                        ) =>
-                {
+            use panic_screen::WhileFailed;
+            match panic_screen::while_failed(panic_screen::seen(&event)) {
+                WhileFailed::Close => self.close_window(i),
+                WhileFailed::Redraw => self.redraw(event_loop, i),
+                WhileFailed::Retry => {
                     let slot = &mut self.slots[i];
                     slot.session.retry();
                     slot.ask_redraw();
                 }
-                _ => {}
+                WhileFailed::Swallow => {}
             }
             return;
         }
