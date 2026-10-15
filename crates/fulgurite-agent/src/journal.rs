@@ -19,7 +19,9 @@
 //! the trap is real, and this file fell into a version of it):
 //! recording a frame paints each *drawing* node once and folds each
 //! container's signature from its children, over three buffers retained
-//! across frames. **Zero allocations in steady state**; the numbers are
+//! across frames, and every frame's changes in one ring (M91/T91.54: a
+//! list per changed frame was one allocation each). **Zero allocations
+//! in steady state**, idle or changing; the numbers are
 //! in `docs/results-agent-cost.md`. No AccessKit snapshot is built here;
 //! that happens only when a query arrives. Dev-surface budget, per §9.
 //!
@@ -99,7 +101,11 @@ struct FrameRecord {
     /// tree): indices before this frame are not comparable to indices
     /// after it, and the baseline was re-seeded.
     reset: bool,
-    changes: Vec<Change>,
+    /// How many of [`Journal::changes`] are this frame's: the records'
+    /// counts, in order, partition that ring. A `Vec<Change>` per record
+    /// was one allocation per changed frame, which the allocation gate's
+    /// idle legs never built (M91/T91.54, R-agent-8).
+    len: u32,
 }
 
 /// What a `since` query found.
@@ -121,6 +127,12 @@ pub(crate) struct Journal {
     /// Whether each node drew anything in the baseline frame.
     paints: Vec<bool>,
     records: VecDeque<FrameRecord>,
+    /// Every recorded frame's changes, oldest first, one ring for all of
+    /// them: a frame's are appended, and the oldest record's are dropped
+    /// from the front when it leaves. Its capacity grows to the most the
+    /// ring has held and stays, so a changing frame allocates nothing in
+    /// steady state (M91/T91.54).
+    changes: VecDeque<Change>,
     seeded: bool,
     /// This frame's measurement, retained across frames. Three
     /// collections were allocated and dropped per call before
@@ -328,7 +340,7 @@ impl Journal {
         // state — but a structural reset is flagged so the agent knows why.
         if !self.seeded || fp != self.fingerprint {
             let reset = self.seeded;
-            self.push(FrameRecord { frame, reset, changes: Vec::new() });
+            self.push(FrameRecord { frame, reset, len: 0 });
             self.fingerprint = fp;
             core::mem::swap(&mut self.geom, &mut geom);
             core::mem::swap(&mut self.sums, &mut sums);
@@ -340,12 +352,13 @@ impl Journal {
             return reset;
         }
 
-        let mut changes = Vec::new();
+        let mut len = 0u32;
         for i in 0..geom.len() {
             let moved = geom[i] != self.geom[i];
             let repainted = sums[i] != self.sums[i];
             if moved || repainted {
-                changes.push(Change {
+                len += 1;
+                self.changes.push_back(Change {
                     idx: i as u32,
                     old: self.geom[i],
                     new: geom[i],
@@ -357,7 +370,7 @@ impl Journal {
                 });
             }
         }
-        self.push(FrameRecord { frame, reset: false, changes });
+        self.push(FrameRecord { frame, reset: false, len });
         core::mem::swap(&mut self.geom, &mut geom);
         core::mem::swap(&mut self.sums, &mut sums);
         core::mem::swap(&mut self.paints, &mut paints);
@@ -376,7 +389,9 @@ impl Journal {
         }
         self.records.push_back(rec);
         while self.records.len() > DEFAULT_CAPACITY {
-            self.records.pop_front();
+            if let Some(old) = self.records.pop_front() {
+                self.changes.drain(..old.len as usize);
+            }
         }
     }
 
@@ -396,9 +411,15 @@ impl Journal {
         let mut acc: std::collections::HashMap<u32, Coalesced> = std::collections::HashMap::new();
         let mut reset = false;
 
-        for rec in self.records.iter().filter(|r| r.frame > since) {
+        let mut at = 0;
+        for rec in &self.records {
+            let span = at..at + rec.len as usize;
+            at = span.end;
+            if rec.frame <= since {
+                continue;
+            }
             reset |= rec.reset;
-            for c in &rec.changes {
+            for c in self.changes.range(span) {
                 match acc.get_mut(&c.idx) {
                     Some(prev) => {
                         prev.new = c.new;

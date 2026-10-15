@@ -96,7 +96,7 @@ the next thing to attack here, and it is worth roughly the remaining
 gap.
 
 **Threshold for a regression:** zero allocations per `frame_done` in
-steady state, either viewport. That is an integer, it is
+steady state, either viewport, idle or changing (M91/T91.54). That is an integer, it is
 machine-independent, and `benches --bin agent` prints it. The µs figures
 are not portable and should not be gated on.
 
@@ -111,6 +111,14 @@ counted over 100 calls after 300 warm ones (past the journal's
 256-frame ring, so the counted frames are its steady state). The mask
 and the table's subtree sizes are scratch on `Agent`, the sizes computed
 once per table.
+
+**Both legs were idle frames** (M91/T91.54, R-agent-8): the tree never
+changed between calls, so the journal never built a change list, and it
+allocated one `Vec<Change>` per frame that had a change. A third leg
+flips one label every frame and read `allocs/frame_done 1.00 / bound 0
+(... 1 nodes changed in the last)`. The journal now keeps every frame's
+changes in one ring whose capacity stays; that leg reads `0.00`, so the
+threshold above holds for a frame that changes too.
 
 ## No endpoint, no journal — M48/T48.12
 

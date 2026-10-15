@@ -630,7 +630,9 @@ impl Agent {
     /// **Zero allocations in steady state** either way — claimed since
     /// 2026-09-02, false by 4.04 per call until M48/T48.8 moved the
     /// liveness mask onto `Agent`, and asserted since by
-    /// `tests/alloc_frame_done.rs`. A dev surface, not a release path.
+    /// `tests/alloc_frame_done.rs` -- on idle frames only, until M91/T91.54
+    /// gave it a changing leg and the journal one ring for every frame's
+    /// changes. A dev surface, not a release path.
     pub fn frame_done(&mut self, tree: &mut TreeMut, timing: FrameTiming) {
         self.frame += 1;
         if self.perf.len() < PERF_RING {
