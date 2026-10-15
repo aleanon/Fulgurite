@@ -58,6 +58,7 @@ static:
     python3 scripts/drive/run.py --selftest-scale # M91/T91.59: widget-drive's scale-2 leg refuses a window at another scale
     ./scripts/gpu_parity.sh --selftest  # M91/T91.59: gpu-parity's legs name their backend; drop20 has a floor
     python3 scripts/check_review_ledger.py # M91/T91.0: every 26ff183 review finding is in exactly one ledger row, with a status the rules know
+    ./scripts/check_static_plants.sh    # M91/T91.53: every check above has a planted self-test, or is a self-test of canned input
 
 # Default features == the shipped shape. This is the ONLY build that compiles
 # what docs/verification-notes.md scopes its argument to; `--workspace` cannot

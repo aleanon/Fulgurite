@@ -1254,8 +1254,10 @@ separate pass the rule exists to prevent. If a commit is big enough that
 the docs feel like a second task, that is the signal to split the commit,
 not to defer the docs.
 
-The checks in `just static` (the recipe is the list; since M43 each has a
-planted-violation self-test in `scripts/selftest/`) mechanise the part a
+The checks in `just static` (the recipe is the list; each has a
+planted-violation self-test in `scripts/selftest/`, or is itself a
+self-test of canned input, and `scripts/check_static_plants.sh` holds the
+recipe to that — eight had no plant until M91/T91.53) mechanise the part a
 human reliably misses:
 a backticked identifier in a comment must exist in the code, a declared
 derive attribute must have a user, a cited `docs/*.md` or bench binary
