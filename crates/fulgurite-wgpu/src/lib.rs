@@ -149,9 +149,19 @@ const LIGHT_XY: f32 = 0.784_599_3;
 /// device's limit, and [`Gpu::atlas_stats`] counts what it did
 /// (`docs/results-gpu.md` §4).
 pub const GLYPH_ATLAS: u32 = 1024;
-/// Image atlas edge. **Allocated on the first image command**, so an
-/// application with no images pays nothing for the capability. The blur
-/// scratch follows the same rule since M51/T51.5 ([`Gpu::scratch_bytes`]).
+/// The image atlas's **smallest** edge. **Allocated on the first image
+/// command**, so an application with no images pays nothing for the
+/// capability. The blur scratch follows the same rule since M51/T51.5
+/// ([`Gpu::scratch_bytes`]).
+///
+/// **It grows to fit one image, not a set** (M91/T91.66, R-wgpu-7): an
+/// image with a side over the atlas's edge makes the atlas the next power
+/// of two that holds it, up to the device's `max_texture_dimension_2d`.
+/// Until T91.66 such an image was refused, so any photo over 1,024 px
+/// drew the page on the GPU and the photo on the software canvas. A *set*
+/// of images that does not fit together still resets and then gives up
+/// (`AtlasStats`), and an image past the device's limit is still refused:
+/// the software canvas, which has no limit, draws it.
 const IMAGE_ATLAS: u32 = 1024;
 
 /// The target texture's format, and the readback's.
@@ -385,7 +395,7 @@ pub struct Gpu {
     /// What the atlases have had to do since this renderer was made — M51
     /// (R9-F1). See [`AtlasStats`].
     atlas_stats: AtlasStats,
-    /// The largest glyph atlas this device can hold:
+    /// The largest atlas, glyph or image, this device can hold:
     /// `max_texture_dimension_2d` of its limits.
     max_atlas: u32,
     /// The frame's instance lists and shaping scratch, kept across
@@ -422,9 +432,11 @@ struct FrameScratch {
 ///
 /// A **reset** empties both atlases so the frame can be built again. A
 /// **growth** doubles the glyph atlas when a frame's glyphs do not fit an
-/// empty one, and builds the frame again. A **give-up** is a frame that
-/// did not fit even so — the glyph atlas at the device's texture limit,
-/// or an image set larger than the image atlas — and was submitted with
+/// empty one, or (since M91/T91.66) makes the image atlas large enough
+/// for one image larger than it, and builds the frame again. A **give-up**
+/// is a frame that did not fit even so — the glyph atlas at the device's
+/// texture limit, or an image set that does not fit the image atlas
+/// together — and was submitted with
 /// what fitted: glyphs or images missing, and every damage region built
 /// (M91/T91.61; until then the regions after the one that overflowed
 /// were left out). Before M51 the give-up branch
@@ -441,6 +453,11 @@ pub struct AtlasStats {
     /// The glyph atlas's edge, in texels, now. It never shrinks within a
     /// renderer's life.
     pub glyph_size: u32,
+    /// The image atlas's edge, in texels, now: 0 until the first image,
+    /// then 1,024 or the next power of two that holds
+    /// the largest image drawn so far, at most the device's limit. It
+    /// never shrinks within a renderer's life (M91/T91.66).
+    pub image_size: u32,
     /// Path-mask tiles rasterised since this renderer was made — one per
     /// miss, so an idle frame adds 0 and a changed path adds one per tile
     /// per paint (M82/T82.6).
@@ -573,6 +590,8 @@ pub fn adapters() -> Vec<(String, wgpu::DeviceType)> {
 enum Overflow {
     Glyph,
     Image,
+    /// One image needs an image atlas of at least this edge (M91/T91.66).
+    ImageSide(u32),
 }
 
 /// **One wgpu device, shared by every window's surface** — M89b/T89.10
@@ -753,7 +772,8 @@ impl GpuContext {
         let mut max_atlas = device.limits().max_texture_dimension_2d;
         // **A fault switch, debug builds only** — M51/T51.1, like
         // `FULGURITE_GPU_DROP_FIRST`. `FULGURITE_GPU_ATLAS_MAX=n` caps the glyph
-        // atlas at `n` texels, so a live gate can make an ordinary window
+        // atlas at `n` texels (and the image atlas, since M91/T91.66, which
+        // grows to the same limit), so a live gate can make an ordinary window
         // give up and see the count reach `app.perf`. With growth to the
         // device limit, nothing on a real screen gets there.
         #[cfg(debug_assertions)]
@@ -1054,6 +1074,14 @@ impl Gpu {
 
     pub fn size(&self) -> (u32, u32) {
         self.size
+    }
+
+    /// The largest texture side this renderer will make, in texels: the
+    /// device's `max_texture_dimension_2d` (in a debug build, lowered by
+    /// `FULGURITE_GPU_ATLAS_MAX`). An atlas grows to it, and an image with
+    /// a longer side is refused (M91/T91.66).
+    pub fn max_texture_side(&self) -> u32 {
+        self.max_atlas
     }
 
     /// The atlases' resets, growths and give-ups so far, and the glyph
@@ -1357,9 +1385,17 @@ impl Gpu {
                 // left out of it was neither cleared nor drawn while its
                 // damage was consumed, so the window kept its stale
                 // pixels. A glyph overflow outranks an image one, as
-                // inside `collect`: only the glyph atlas can grow.
+                // inside `collect`, and one image too large for the image
+                // atlas outranks a set that does not fit: each is what
+                // growing an atlas answers.
                 if let Err(o) = self.collect(list, Some(r), fr, app) {
-                    if outcome != Err(Overflow::Glyph) {
+                    let rank = |o: &Result<(), Overflow>| match o {
+                        Err(Overflow::Glyph) => 3,
+                        Err(Overflow::ImageSide(_)) => 2,
+                        Err(Overflow::Image) => 1,
+                        Ok(()) => 0,
+                    };
+                    if rank(&Err(o)) > rank(&outcome) {
                         outcome = Err(o);
                     }
                 }
@@ -1373,6 +1409,14 @@ impl Gpu {
                 Err(o) => o,
             };
             attempt += 1;
+            // One image larger than the image atlas: no reset can help,
+            // and growing to hold it always can (`image_slot` refused it
+            // already if the device cannot hold it). M91/T91.66.
+            if let Overflow::ImageSide(side) = overflow {
+                self.make_image_atlas(image_edge(side, self.max_atlas));
+                self.atlas_stats.growths += 1;
+                continue;
+            }
             // **A set that already gave up, and that this build sampled
             // every resident slot of** (M91/T91.61, R-wgpu-9): a reset
             // could free nothing this frame does not need, so it would
@@ -1402,8 +1446,9 @@ impl Gpu {
             self.image_gave_up = overflow == Overflow::Image;
             if self.atlas_stats.give_ups == 1 {
                 // The limit each atlas has: the glyph atlas grows to the
-                // device's, and the image atlas is fixed (M91/T91.61,
-                // R-wgpu-9: the image line named the device's).
+                // device's, and the image atlas to its largest image's
+                // (M91/T91.61, R-wgpu-9: the image line named the
+                // device's; M91/T91.66: the image atlas grows).
                 if overflow == Overflow::Glyph {
                     eprintln!(
                         "fulgurite: a frame did not fit the glyph atlas at {}² texels (the device's \
@@ -1413,7 +1458,7 @@ impl Gpu {
                     );
                 } else {
                     eprintln!(
-                        "fulgurite: a frame's images did not fit the image atlas, fixed at {}² \
+                        "fulgurite: a frame's images did not fit the image atlas together, at {}² \
                          texels; drawn with what fitted. Counted in Gpu::atlas_stats.",
                         self.image_atlas.size(),
                     );
@@ -1438,6 +1483,17 @@ impl Gpu {
         self.atlas_stats.growths += 1;
         self.atlas_stats.glyph_size = next;
         true
+    }
+
+    /// A new, empty image atlas of edge `edge`: the texture is replaced,
+    /// every slot forgotten, and the bind group rebuilt before the next
+    /// draw (M91/T91.66).
+    fn make_image_atlas(&mut self, edge: u32) {
+        self.image_tex = make_atlas_texture(&self.device, edge, wgpu::TextureFormat::Rgba8Unorm);
+        self.reset_images();
+        self.image_atlas = Atlas::new(edge);
+        self.atlas_stats.image_size = edge;
+        self.bind_dirty = true;
     }
 
     /// Walk the list into instances, in paint order.
@@ -1982,13 +2038,22 @@ impl Gpu {
         if iw == 0 || ih == 0 || px.len() < iw as usize * ih as usize * 4 {
             return Ok(None);
         }
+        let side = iw.max(ih);
+        if side > self.max_atlas {
+            // Past the device's limit: refused, not scaled -- silently
+            // resampling someone's asset is a worse surprise than a
+            // missing one, and `ImageSource` already says a missing image
+            // draws nothing (`IMAGE_ATLAS`).
+            return Ok(None);
+        }
         if self.image_atlas.size() == 1 {
             // First image: allocate the atlas now rather than at
             // startup, so an application with none pays nothing.
-            self.image_tex =
-                make_atlas_texture(&self.device, IMAGE_ATLAS, wgpu::TextureFormat::Rgba8Unorm);
-            self.image_atlas = Atlas::new(IMAGE_ATLAS);
-            self.bind_dirty = true;
+            self.make_image_atlas(image_edge(side, self.max_atlas));
+        } else if side > self.image_atlas.size() {
+            // One image larger than the atlas: grow it (M91/T91.66) and
+            // build the frame again.
+            return Err(Overflow::ImageSide(side));
         }
         // A size change orphans the old slot's space, which a reset would
         // reclaim (M91/T91.61, R-wgpu-9).
@@ -2000,17 +2065,7 @@ impl Gpu {
             Some(s) if s.w == iw && s.h == ih => s,
             _ => match self.image_atlas.insert(key, iw, ih) {
                 Some(s) => s,
-                // An image too large for the atlas is refused, not scaled:
-                // silently resampling someone's asset is a worse surprise
-                // than a missing one, and `ImageSource` already says a
-                // missing image draws nothing.
-                None => {
-                    return if iw > self.image_atlas.size() || ih > self.image_atlas.size() {
-                        Ok(None)
-                    } else {
-                        Err(Overflow::Image)
-                    };
-                }
+                None => return Err(Overflow::Image),
             },
         };
         write_texture(&self.queue, &self.image_tex, slot, px, 4);
@@ -2471,6 +2526,13 @@ fn make_mat_buffer(device: &wgpu::Device, cap: usize) -> wgpu::Buffer {
         usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     })
+}
+
+/// The image atlas's edge for an image whose larger side is `side`:
+/// [`IMAGE_ATLAS`], or the next power of two that holds it, at most
+/// `max` (M91/T91.66).
+fn image_edge(side: u32, max: u32) -> u32 {
+    IMAGE_ATLAS.max(side.next_power_of_two()).min(max)
 }
 
 /// The two ping-ponged scratch targets the blur passes write.

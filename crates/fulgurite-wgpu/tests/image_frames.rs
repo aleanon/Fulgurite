@@ -269,7 +269,8 @@ fn a_frame_of_another_size_draws_at_its_size() {
     }
 }
 
-/// Two 600 × 600 images: the first fits the 1024² image atlas and the
+/// Two 600 × 600 images: the first fits the 1024² image atlas (which grows
+/// only for one image larger than it, M91/T91.66) and the
 /// second cannot fit beside or below it, so any frame drawing both gives
 /// up on the image atlas (M91/T91.61, R-wgpu-2 and R-wgpu-9).
 struct TwoLarge {
@@ -384,4 +385,100 @@ fn an_image_set_that_cannot_fit_is_steady_over_a_second_frame() {
     );
     assert_eq!(third, AMBER, "a changed set that fits an empty atlas was not drawn: the give-up skipped a reset that helps");
     assert_eq!((s3.resets - s2.resets, s3.give_ups - s2.give_ups), (1, 0), "a changed set should reset once and not give up");
+}
+
+/// One flat image per id, of the given size and colour.
+struct Flat(Vec<(u32, u32, u32, Vec<u8>)>);
+
+impl Flat {
+    fn new(images: &[(u32, u32, u32, [u8; 4])]) -> Self {
+        Flat(images.iter().map(|&(id, w, h, c)| (id, w, h, c.iter().copied().cycle().take((w * h * 4) as usize).collect())).collect())
+    }
+}
+
+impl ImageSource for Flat {
+    fn image(&self, id: ImageId, _frame: u32) -> Option<(u32, u32, &[u8])> {
+        self.0.iter().find(|e| e.0 == id.0).map(|e| (e.1, e.2, &e.3[..]))
+    }
+}
+
+/// **An image larger than the image atlas is drawn on both backends**
+/// (M91/T91.66, R-wgpu-7). The image atlas starts at 1024² and, until
+/// T91.66, never grew, so `image_slot` refused any image with a side over
+/// 1,024 px: the GPU drew the page where the software canvas drew the
+/// photo. No test held an image larger than 600 px. Here a 1100 × 60
+/// strip, then a 300 × 2100 one beside a small image the atlas already
+/// holds, each drawn 1:1 and compared with the canvas, with the atlas's
+/// edge printed.
+#[test]
+fn an_image_larger_than_the_atlas_is_drawn_on_both_backends() {
+    const W: u32 = 1200;
+    const H: u32 = 400;
+    let Some(mut g) = gpu(W, H) else { return };
+    let navy = [0, 0, 200, 255];
+    let src = || Flat::new(&[(1, 1100, 60, navy), (2, 300, 2100, GREEN), (3, 40, 40, RED)]);
+    g.set_images(Box::new(src()));
+    let full = [0.0, 0.0, W as f32, H as f32];
+    let mut bad = Vec::new();
+    for (name, list, probes) in [
+        ("1100 x 60", vec![(1u32, [10.0, 10.0, 1110.0, 70.0])], vec![(500u32, 40u32), (1100, 40)]),
+        (
+            "300 x 2100 beside a 40 x 40",
+            vec![(3, [10.0, 100.0, 50.0, 140.0]), (2, [100.0, 100.0, 400.0, 2200.0])],
+            vec![(30, 120), (250, 300), (399, 399)],
+        ),
+    ] {
+        let mut l = DisplayList::new();
+        for (id, r) in &list {
+            l.image(*r, ImageId(*id), WHITE, 0);
+        }
+        let mut c = Canvas::new(W, H);
+        c.images = Some(Box::new(src()));
+        c.clear(PAGE);
+        Renderer::render(&mut c, &l, W, H);
+        g.draw(&l, None, Some((PAGE, full)));
+        let img = g.read_rgba();
+        let s = g.atlas_stats();
+        for &(x, y) in &probes {
+            let (sw, gp) = (px(&c.pixels, W, x, y), px(&img, W, x, y));
+            println!("{name}: ({x}, {y}) canvas {sw:?}, gpu {gp:?}; image atlas {}², give_ups {}", s.image_size, s.give_ups);
+            assert_ne!(sw[..3], [PAGE.0, PAGE.1, PAGE.2], "setup: the canvas did not draw {name} at ({x}, {y})");
+            if sw != gp {
+                bad.push((name, x, y, sw, gp));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "an image larger than the image atlas is not drawn on the GPU: {bad:?}");
+    let s = g.atlas_stats();
+    // The first image sizes the atlas when it is made (2048², no growth);
+    // the 2100 px one grows it once.
+    println!("growths {} (want 1: 2048 -> 4096), image atlas {}² (want 4096²)", s.growths, s.image_size);
+    assert_eq!((s.growths, s.image_size), (1, 4096), "the image atlas did not grow as drawn: {s:?}");
+
+    // **Past the device's limit the GPU refuses, and says nothing worse**:
+    // a strip one texel longer than the largest texture this device makes
+    // is drawn by the canvas (asserted) and is the page on the GPU, with
+    // no panic, no growth and no give-up.
+    let side = g.max_texture_side() + 1;
+    g.set_images(Box::new(Flat::new(&[(4, side, 1, navy)])));
+    let mut l = DisplayList::new();
+    l.image([10.0, 200.0, 1110.0, 201.0], ImageId(4), WHITE, 0);
+    let mut c = Canvas::new(W, H);
+    c.images = Some(Box::new(Flat::new(&[(4, side, 1, navy)])));
+    c.clear(PAGE);
+    Renderer::render(&mut c, &l, W, H);
+    assert_eq!(px(&c.pixels, W, 500, 200), navy, "setup: the canvas did not draw the long strip");
+    g.draw(&l, None, Some((PAGE, full)));
+    let after = g.atlas_stats();
+    let gp = px(&g.read_rgba(), W, 500, 200);
+    println!(
+        "a {side} x 1 image (device limit {}): gpu {gp:?} (the page); growths {} -> {}, give_ups {} -> {}",
+        side - 1,
+        s.growths,
+        after.growths,
+        s.give_ups,
+        after.give_ups
+    );
+    assert_eq!(gp[..3], [PAGE.0, PAGE.1, PAGE.2], "an image past the device's limit was drawn on the GPU");
+    assert_eq!((after.growths, after.give_ups), (s.growths, s.give_ups), "an image past the device's limit grew or gave up");
 }

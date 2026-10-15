@@ -472,7 +472,8 @@ already exceptional.
 >
 > **A give-up builds every damage region, and an image set that cannot
 > fit stops resetting** (M91/T91.61, R-wgpu-2, R-wgpu-9, 2026-10-15).
-> Two 600² images (the image atlas is fixed at 1024²) in one region and
+> Two 600² images (the image atlas is 1024², and since T91.66 grows only
+> for one image larger than it) in one region and
 > a rect in a later one: until T91.61 the build stopped at the
 > overflowing region, so the rect's region was neither cleared nor drawn
 > (its centre stayed blue, wanted red); and the same frame drawn again
@@ -811,9 +812,20 @@ it, so the step compares against the real frame instead.
 - **No MSAA.** Coverage is analytic and single-sampled, which is what
   makes the software comparison meaningful. A backend that wanted 4× MSAA
   would be a better renderer and a worse oracle.
-- **Images larger than the 1024² atlas are refused, not scaled.**
-  Silently resampling someone's asset is a worse surprise than a missing
-  one, and `ImageSource` already says a missing image draws nothing.
+- **Images larger than the device's texture limit are refused, not
+  scaled.** Silently resampling someone's asset is a worse surprise than
+  a missing one, and `ImageSource` already says a missing image draws
+  nothing. Until M91/T91.66 (R-wgpu-7) the limit was the image atlas's
+  fixed 1024², so an 1100 × 60 strip drew the page on the GPU and the
+  strip on the canvas. The image atlas now grows to the next power of
+  two that holds its largest image (1100 → 2048², 2100 → 4096²; 16 MB
+  and 64 MB), up to `max_texture_dimension_2d` (32,768 on the RTX 4070,
+  16,384 on llvmpipe), and `image_frames.rs`'s
+  `an_image_larger_than_the_atlas_is_drawn_on_both_backends` holds both
+  backends equal at five probes and the GPU to the page one
+  texel past the limit. The software canvas has no limit, so past it the
+  two still disagree, on purpose. A *set* that does not fit together
+  still resets once and gives up (§4).
 - **No text-only or shadow-only sweep.** The scene is mixed on purpose;
   attributing the 20× to a stage has not been done.
 - **The crossover** is §5b's: 3–5% of the surface. This bullet said it
