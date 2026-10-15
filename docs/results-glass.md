@@ -558,10 +558,20 @@ admit the blur's disagreement and refuse a missing fringe. Measured:
 
 | | B1, whole panel | B2, rim band |
 |---|---:|---:|
-| bound, stated first | ≤ 10% over 8 levels | ≤ 8 levels |
+| bound, stated first | ≤ 10% over 8 levels (2 px since M91/T91.64) | ≤ 8 levels |
 | both backends as shipped | **0** of 24 000 (worst delta 3) | **0.5** |
 | shader's dispersion deleted | 1.5% — **green** | **18.2** — fires |
 | shader's adaptive tint deleted | 97.4% — fires | 0.2 — green |
+
+**B1 was vacuous for everything away from the rim band** (M91/T91.64,
+R-wgpu-5): a 10% bound over a measured 0 let the shader lose its
+specular and Fresnel (1,016 px, 4.2%), Fresnel alone (676), the
+highlight alone (355), its inner shadow (2,201, 9.2%) or its saturation
+(180, 0.8%), each green. B1 is now `2 × b + 2` px over 8 levels, where
+`b` is the panel's measured baseline: 0 on the RTX 4070 (worst delta 3)
+and on llvmpipe (worst 4), so the bound is 2 and all five are red by
+name on both adapters (2026-10-15). The dispersion row's 1.5% (about
+360 px) is over the new B1 too, as recorded and not re-run.
 
 Each bound catches exactly what the other cannot. The agreement is far
 closer than the bounds allow because at the liquid preset the CPU's

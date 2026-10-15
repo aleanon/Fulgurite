@@ -18,18 +18,26 @@
 //!
 //! # The bounds, stated before the measurement
 //!
-//! **B1, the whole panel: at most 10% of its pixels may differ by more
-//! than 8 levels.** Loose on purpose. The GPU blurs at full resolution
-//! where the CPU downsamples, and each of the six box passes lands in an
-//! `Rgba8Unorm` attachment where the CPU carries `u16` intermediates, so
-//! a few levels of rounding accumulate across a panel-sized area.
+//! **B1, the whole panel: at most `2 × b + 2` of its pixels may differ
+//! by more than 8 levels**, where `b` is the panel's measured baseline on
+//! the adapter classes this machine has ([`B1_BASE`]) -- `tests/parity.rs`'s
+//! rule for a region since M51. Until M91/T91.64 (R-wgpu-5) B1 was 10%
+//! of the panel, 2,400 px, stated before the measurement on the theory
+//! that the GPU's full-resolution blur and `Rgba8Unorm` passes would
+//! accumulate a few levels across the panel. Measured, they accumulate
+//! none: 0 px over 8 (worst 3 on the RTX 4070, 4 on llvmpipe). So the
+//! 10% gated nothing the material does away from the rim band. With
+//! specular and Fresnel removed from the shader B1 read 1,016 px (4.2%,
+//! worst 204), with Fresnel alone 676, with the specular highlight alone
+//! 355, with the inner shadow 2,201 (9.2%) and with saturation 180
+//! (0.8%): all green. Each is now red, by name, against a bound of 2.
 //!
 //! **B2, the rim band: the two backends' colour fringe may differ by at
 //! most 8 levels on average.** A shader that skipped dispersion must not
 //! sit under this. That is the whole point of a second bound: B1 absorbs
 //! a missing fringe without noticing, because the rim band is a small
 //! fraction of the panel — measured, deleting dispersion from the shader
-//! moves B1 to 1.2% against its 10%, comfortably green.
+//! moved B1 to 1.2% against what was then a 10% bound, comfortably green.
 //!
 //! **What the fringe is measured *as* took two attempts, and the first
 //! was of the wrong quantity.** Blue-minus-red across the rim band is
@@ -50,9 +58,15 @@ const H: u32 = 240;
 const PAGE: Color = Color(250, 250, 250, 255);
 const PANEL: [f32; 4] = [60.0, 60.0, 260.0, 180.0];
 
-/// At most this fraction of the panel's pixels may differ by more than
-/// [`SOFT`] levels.
-const B1: f32 = 0.10;
+/// The panel's measured baseline, pixels over [`SOFT`]: 0 on the RTX
+/// 4070 (Vulkan, `DiscreteGpu`) and on llvmpipe (Vulkan, `Cpu`),
+/// 2026-10-15 (M91/T91.64). The larger of the two classes; a third class
+/// with a larger baseline raises it here, with its measurement.
+const B1_BASE: usize = 0;
+/// At most this many of the panel's pixels may differ by more than
+/// [`SOFT`] levels: twice the baseline plus two, `tests/parity.rs`'s
+/// `bound`.
+const B1: usize = 2 * B1_BASE + 2;
 const SOFT: u8 = 8;
 /// Mean absolute difference between the backends' fringes, in levels.
 const B2: f32 = 8.0;
@@ -204,8 +218,8 @@ fn the_backdrop_filter_agrees_on_both_backends() {
         }
     }
     let frac = over as f32 / n as f32;
-    println!("B1: {over} of {n} panel px over {SOFT} ({:.1}%, bound {:.0}%), worst {worst}",
-        frac * 100.0, B1 * 100.0);
+    println!("B1: {over} of {n} panel px over {SOFT} ({:.1}%; bound {B1} px, baseline {B1_BASE}), worst {worst}",
+        frac * 100.0);
 
     // B2: the two backends' dispersion contributions, pixel by pixel.
     //
@@ -220,7 +234,7 @@ fn the_backdrop_filter_agrees_on_both_backends() {
         mean_abs(&gpu_c.iter().zip(cpu_c.iter()).map(|(a, b)| a - b).collect::<Vec<_>>());
     println!("B2: gpu fringe {:.1}, gap from cpu {gap:.1} (bound {B2})", mean_abs(&gpu_c));
 
-    assert!(frac <= B1, "the panel disagrees on {:.1}% of its pixels", frac * 100.0);
+    assert!(over <= B1, "B1: the panel disagrees on {over} px over {SOFT} ({:.1}%), bound {B1}", frac * 100.0);
     assert!(gap <= B2, "the fringes differ by {gap:.1} levels");
 }
 
