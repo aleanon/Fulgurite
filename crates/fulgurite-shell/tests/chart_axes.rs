@@ -106,3 +106,39 @@ fn a_line_joins_round_and_stays_inside() {
     assert!(top >= s.pos.y && left >= s.pos.x, "a dot is cut by the box");
     assert_eq!(dots.len(), 4, "not one round join per point");
 }
+
+/// **A chart narrower than its value pill hovers without panicking** —
+/// M91, R-l-11. `paint_tip` kept the pill inside the box with
+/// `f32::clamp(pos.x, pos.x + w_box - w_pill)`, and a pill wider than the
+/// box makes min > max, which core's `clamp` asserts: a sparkline in a
+/// table cell aborted the frame on an ordinary hover. The hover above
+/// used a 400 px chart, where the pill always fits.
+#[test]
+fn a_chart_narrower_than_its_pill_hovers() {
+    use fulgurite::style::{Length, Patch, Rule, Selector};
+    let mut h = host();
+    h.set_stylesheet(&[Rule::new(Selector::Id("line"), Patch::new().width(Length::Fixed(30.0)))]);
+    h.pump();
+    let i = fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, "line").unwrap();
+    let s = h.states[i];
+    println!("line chart box {:?}+{:?} (setup: 30 px wide)", s.pos, s.size);
+    assert_eq!(s.size.w, 30.0, "setup: the line chart is not 30 px wide");
+    h.post(Event::PointerMove { x: s.pos.x + s.size.w / 2.0, y: s.pos.y + s.size.h / 2.0 });
+    h.pump();
+    let hot = h.app.ui.line.hot();
+    // The pill: the rounded rect, as round as it is half tall, that the
+    // tip draws in the line chart's rows behind the value's text.
+    let pill = h.list.cmds.iter().find_map(|c| match c {
+        Cmd::RoundedRect { rect, radius, .. }
+            if rect[1] >= s.pos.y && rect[3] <= s.pos.y + s.size.h && (rect[3] - rect[1] - 2.0 * radius).abs() < 0.01
+                && rect[2] - rect[0] > 10.0 =>
+        {
+            Some(*rect)
+        }
+        _ => None,
+    });
+    println!("hot {hot:?}; pill {pill:?} against the box {:.1}..{:.1}", s.pos.x, s.pos.x + s.size.w);
+    assert!(hot.is_some(), "setup: the hover did not land on the line chart");
+    let pill = pill.expect("the hovered value's pill is not drawn");
+    assert!(pill[0] >= s.pos.x - 0.01, "the pill starts left of its chart: {pill:?}");
+}

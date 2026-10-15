@@ -545,7 +545,11 @@ impl<const KIND: u8> Chart<KIND> {
         let label = fmt_num(v, if self.step > 0.0 { self.step / 10.0 } else { 0.01 }, &mut buf);
         let (w, h) = (self.tip_w + 12.0, s.font_size + 8.0);
         let top = (y - h - 6.0).max(s.pos.y);
-        let left = (x - w / 2.0).clamp(s.pos.x, s.pos.x + s.size.w - w);
+        // Inside the box where it fits, and from the box's left edge where
+        // it does not. `f32::clamp` asserts min <= max, and a pill wider
+        // than the chart (a sparkline in a table cell) made min > max and
+        // panicked on an ordinary hover (M91, R-l-11).
+        let left = (x - w / 2.0).min(s.pos.x + s.size.w - w).max(s.pos.x);
         let pill = s.border_color;
         // Black or white, whichever reads on the pill: its colour is the
         // palette's muted text, light on a dark page and dark on a light.
