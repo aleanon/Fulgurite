@@ -169,7 +169,7 @@ fn run(spawn: Spawn, body: JobFn<u64>, n: u64) -> Run {
     };
     h.set_spawner(s);
     let (refused0, coalesced0) = (h.inbox.refused(), h.inbox.coalesced());
-    assert!(h.spawn(Job { desc: Descriptor { kind: 1, step: 0, payload: n }, job: body, on_fail: None }));
+    assert!(h.spawn(Job { desc: Descriptor { kind: 1, step: 0, payload: n }, job: body, on_fail: None, long: false }));
     // Setup landed: listed before the first pump, under every spawner —
     // queued, finished with its slot full, or still running. Asserted
     // after the claims, by the caller: a ledger that drops the job with
@@ -322,7 +322,7 @@ fn an_unsplit_application_sees_its_progress_under_boundaries() {
     h.set_spawner(Box::new(Immediate));
     let coalesced0 = h.inbox.coalesced();
     let mut pumps = 0;
-    assert!(h.spawn(Job { desc: Descriptor::new(1, 0), job: three, on_fail: None }));
+    assert!(h.spawn(Job { desc: Descriptor::new(1, 0), job: three, on_fail: None, long: false }));
     loop {
         h.pump();
         pumps += 1;
@@ -370,7 +370,7 @@ fn no_drain_run(sippers: bool) -> u32 {
     let t0 = Instant::now();
     if sippers {
         for slot in 0..2u64 {
-            assert!(h.spawn(Job { desc: Descriptor::new(9, slot), job: timed_sip, on_fail: None }));
+            assert!(h.spawn(Job { desc: Descriptor::new(9, slot), job: timed_sip, on_fail: None, long: false }));
         }
     }
     // Nothing drains: the panic screen, or a swap in progress.

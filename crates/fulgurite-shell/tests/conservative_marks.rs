@@ -227,7 +227,8 @@ fn an_applied_message_marks_everything() {
     assert!(h.spawn(fulgurite::spawn::Job {
         desc: Descriptor::new(1, 9),
         job: echo,
-        on_fail: None
+        on_fail: None,
+        long: false,
     }));
     h.pump();
     assert_eq!(h.app.got, 9, "setup: the message did not land");

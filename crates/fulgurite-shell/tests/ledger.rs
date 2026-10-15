@@ -64,7 +64,7 @@ fn slow(d: Descriptor, tx: &fulgurite::inbox::Sender<u64>) {
 }
 
 fn job(f: fulgurite::spawn::JobFn<u64>, payload: u64) -> Job<u64> {
-    Job { desc: Descriptor { kind: 1, step: 0, payload }, job: f, on_fail: None }
+    Job { desc: Descriptor { kind: 1, step: 0, payload }, job: f, on_fail: None, long: false }
 }
 
 fn host() -> Host<Work, Rebuild> {

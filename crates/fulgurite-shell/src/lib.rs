@@ -1636,9 +1636,11 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         }
 
         // Started: declared and not already running. A subscription is
-        // spawned exactly like any other job — `docs/events-decision.md`
+        // spawned through `Host::spawn` like any other job, and its
+        // results come back through the inbox — `docs/events-decision.md`
         // is absolute that the inbox is the only way deferred work
-        // re-enters the app, and this plan adds no second path.
+        // re-enters the app. Only where it runs differs: it is `long`
+        // (M91/T91.35).
         for d in &declared {
             if self.running.contains(d) {
                 continue;
@@ -1648,10 +1650,16 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             let desc = fulgurite::spawn::Descriptor { kind: d.0, step: 0, payload: d.1 };
             match A::job_for(desc) {
                 Some(job) => {
+                    // **`long`**: a subscription's body may run until it
+                    // is stopped, so `Threads` gives it a thread of its
+                    // own rather than a worker it would hold for ever
+                    // (M91/T91.35, R-core-data-3). The one place it is
+                    // set.
                     self.spawn(fulgurite::spawn::Job {
                         desc,
                         job,
                         on_fail: Some(A::failed),
+                        long: true,
                     });
                 }
                 None => self.unknown_kind += 1,
@@ -1694,6 +1702,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
                         desc: *d,
                         job,
                         on_fail: Some(A::failed),
+                        long: false,
                     });
                 }
                 // **An unrecognised `(kind, step)` is dropped and
@@ -1809,7 +1818,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             }
             match A::job_for(*d) {
                 Some(job) => {
-                    if self.spawn(fulgurite::spawn::Job { desc: *d, job, on_fail: Some(A::failed) }) {
+                    if self.spawn(fulgurite::spawn::Job { desc: *d, job, on_fail: Some(A::failed), long: false }) {
                         out.spawned += 1;
                     } else {
                         out.refused += 1;
@@ -2343,8 +2352,11 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         // **Subscriptions, diffed** — M28/T28.10.
         //
         // Before the outbox drain, so a subscription that starts this
-        // frame is spawned by the same drain that handles a handler's
-        // request — one spawn path, not two.
+        // frame is spawned on the same frame as a handler's request.
+        // Both go through `Host::spawn` and the one ledger, but a
+        // subscription's job is marked `long` and `Threads` runs it on a
+        // thread of its own, not a pool worker (M91/T91.35): one spawn
+        // path, two places a job can run.
         self.diff_subscriptions();
 
         // **The outbox, drained after dispatch** — M28/T28.4.

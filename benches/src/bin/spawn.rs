@@ -82,7 +82,7 @@ fn arm(label: &str, spawner: Box<dyn Spawner<u64>>) {
     let mut h: Host<Work, Rebuild> = Host::new(Work::default(), 100, 50);
     h.set_spawner(spawner);
     h.pump();
-    const JOB: Job<u64> = Job { desc: Descriptor { kind: 1, step: 0, payload: 1 }, job: noop, on_fail: None };
+    const JOB: Job<u64> = Job { desc: Descriptor { kind: 1, step: 0, payload: 1 }, job: noop, on_fail: None, long: false };
     bench(label, 20_000, || {
         let want = h.app.landed + 1;
         h.spawn(JOB);

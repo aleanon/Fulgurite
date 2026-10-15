@@ -19,7 +19,7 @@
 use fulgurite::event::App;
 use fulgurite::prelude::*;
 use fulgurite_widgets::prelude::*;
-use fulgurite::spawn::{Descriptor, Immediate, JobFn, Outbox, Subs, Threads};
+use fulgurite::spawn::{Descriptor, Immediate, JobFn, Outbox, Subs, Threads, Timers};
 use fulgurite::Rebuild;
 use fulgurite_shell::Host;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -41,6 +41,8 @@ struct Work {
     outbox: Outbox,
     subs: Subs,
     landed: Vec<u64>,
+    /// M91/T91.35: a timer beside two subscriptions that never return.
+    timers: Timers,
     /// T84.5: the application un-declares its subscriptions once the
     /// first message has landed.
     stop_after_first: bool,
@@ -82,6 +84,58 @@ fn ticker(d: Descriptor, tx: &fulgurite::inbox::Sender<u64>) {
     }
 }
 
+/// M91/T91.35's subscription: a stream that never returns until it is
+/// stopped, like `video_job` or `GifFeed`. It sends nothing; what it
+/// holds is the thread it runs on.
+const HOLD: u64 = 7;
+/// M91/T91.35's misbehaving subscription: it never asks
+/// `Sender::is_stopped`, so stopping it does not end it. It runs until
+/// [`STUBBORN_RELEASE`] is set.
+const STUBBORN: u64 = 8;
+/// M91/T91.35's timer, beside the two `HOLD`s.
+const TICK: u64 = 9;
+/// A `TICK` result, told apart from every other message by this offset.
+const TICK_MARK: u64 = 9_000;
+
+/// `HOLD` bodies running right now.
+static HOLDING: AtomicUsize = AtomicUsize::new(0);
+/// `STUBBORN` bodies running right now, the most ever at once, and how
+/// many ever started.
+static STUBBORN_LIVE: AtomicUsize = AtomicUsize::new(0);
+static STUBBORN_PEAK: AtomicUsize = AtomicUsize::new(0);
+static STUBBORN_STARTED: AtomicUsize = AtomicUsize::new(0);
+static STUBBORN_RELEASE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn hold(_d: Descriptor, tx: &fulgurite::inbox::Sender<u64>) {
+    HOLDING.fetch_add(1, Ordering::SeqCst);
+    // A ceiling, so a worker nobody stops still ends: 10 s.
+    for _ in 0..5_000 {
+        if tx.is_stopped() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    HOLDING.fetch_sub(1, Ordering::SeqCst);
+}
+
+fn stubborn(_d: Descriptor, _tx: &fulgurite::inbox::Sender<u64>) {
+    STUBBORN_STARTED.fetch_add(1, Ordering::SeqCst);
+    let now = STUBBORN_LIVE.fetch_add(1, Ordering::SeqCst) + 1;
+    STUBBORN_PEAK.fetch_max(now, Ordering::SeqCst);
+    // Never asks `is_stopped`. A 30 s ceiling so a failed run still ends.
+    for _ in 0..15_000 {
+        if STUBBORN_RELEASE.load(Ordering::SeqCst) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    STUBBORN_LIVE.fetch_sub(1, Ordering::SeqCst);
+}
+
+fn tick(d: Descriptor, tx: &fulgurite::inbox::Sender<u64>) {
+    let _ = tx.send(TICK_MARK + d.payload);
+}
+
 impl App for Work {
     // M33: this app keeps handlers on the whole of itself.
     type State = Self;
@@ -113,10 +167,16 @@ impl App for Work {
     fn subscriptions(&mut self) -> Option<&mut Subs> {
         Some(&mut self.subs)
     }
+    fn timers(&mut self) -> Option<&mut Timers> {
+        Some(&mut self.timers)
+    }
     fn job_for(d: Descriptor) -> Option<JobFn<u64>> {
         match d.kind {
             KIND => Some(stream),
             TICKER => Some(ticker),
+            HOLD => Some(hold),
+            STUBBORN => Some(stubborn),
+            TICK => Some(tick),
             _ => None,
         }
     }
@@ -379,4 +439,151 @@ fn a_rekeyed_subscription_delivers_only_the_new_key() {
     assert_eq!(old_after, 0, "the old key's messages were applied after the change");
     assert!(new_after > 0, "the new key delivered nothing after the change");
     assert!(old_ticks_after <= 1, "the old key's job ran on: {old_ticks_after} iterations");
+}
+
+/// **M91/T91.35 (R-core-data-3): two subscriptions that never return
+/// must not hold a two-worker pool.**
+///
+/// `video_job` and `GifFeed` are subscriptions whose bodies run until
+/// stopped. Until T91.35 each one took a `Threads` worker for as long as
+/// it ran, and the pool caps at 2..=4 workers, so on a two-core machine
+/// two looping clips took every worker: a timer's job waited in the
+/// channel for ever, its result never landed, and `ui.waitSettled`
+/// (`Host::in_flight_unsubscribed`) never reached zero.
+/// `ledger.rs`'s `a_slow_job_does_not_hold_a_quick_one_back` is the
+/// pool's own check, and it could not see this: its one slow job
+/// returns, and it never fills every worker.
+///
+/// Setup asserted: both `HOLD` bodies are running before the timer is
+/// set, and the pool is the two-worker one the finding names.
+#[test]
+fn two_endless_subscriptions_leave_a_timer_room_on_a_two_worker_pool() {
+    use std::time::{Duration, Instant};
+    let pool = Threads::with_cap(2);
+    assert_eq!(pool.cap(), 2, "setup: a two-worker pool");
+    let mut h: Host<Work, Rebuild> = Host::new(Work::default(), 100, 50);
+    h.set_spawner(Box::new(pool));
+    h.pump();
+    h.app.subs.declare(HOLD, 1);
+    h.app.subs.declare(HOLD, 2);
+    h.pump();
+    let begun = Instant::now();
+    while HOLDING.load(Ordering::SeqCst) < 2 {
+        assert!(begun.elapsed() < Duration::from_secs(2), "setup: both subscriptions never started");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(h.subscriptions_running(), 2, "setup: two subscriptions running");
+
+    // A 20 ms timer for 400 ms of real time: about twenty firings.
+    assert!(h.app.timers.every(TICK, 1, 20.0), "setup: the timer was accepted");
+    let mut last = Instant::now();
+    let run = Instant::now();
+    while run.elapsed() < Duration::from_millis(400) {
+        std::thread::sleep(Duration::from_millis(5));
+        let dt = last.elapsed().as_secs_f32() * 1e3;
+        last = Instant::now();
+        h.tick(dt);
+        h.pump();
+    }
+    let fired = h.app.landed.iter().filter(|m| **m >= TICK_MARK).count();
+
+    // Then stop the timer: what is in flight must settle.
+    h.app.timers.cancel(TICK, 1);
+    let settling = Instant::now();
+    let mut unsettled = h.in_flight_unsubscribed();
+    while unsettled > 0 && settling.elapsed() < Duration::from_millis(500) {
+        std::thread::sleep(Duration::from_millis(2));
+        h.pump();
+        unsettled = h.in_flight_unsubscribed();
+    }
+    println!(
+        "two endless subscriptions on a 2-worker pool, holding {}: a 20 ms timer landed {fired} \
+         times in 400 ms (bound >= 5); in flight less subscriptions after 500 ms: {unsettled} (want 0)",
+        HOLDING.load(Ordering::SeqCst)
+    );
+
+    // Stop both, so their bodies return and the threads end.
+    h.app.subs.clear();
+    h.pump();
+
+    assert!(
+        fired >= 5,
+        "a timer landed {fired} times in 400 ms beside two endless subscriptions: \
+         the subscriptions hold every worker (R-core-data-3)"
+    );
+    assert_eq!(unsettled, 0, "waitSettled never settles: {unsettled} jobs still in flight");
+}
+
+/// **M91/T91.35: live subscription threads are bounded, not declared
+/// ones.** A subscription now runs on a thread of its own, and `Subs`
+/// bounds only what is declared at once (`Subs::CAPACITY`). A body that
+/// never asks `Sender::is_stopped` keeps its thread after its
+/// subscription is stopped, so declaring and un-declaring one over and
+/// over would add a thread a cycle. The bound is on live threads
+/// (`Threads::MAX_LONG`); past it a subscription is refused and the
+/// refusal counted (`Host::unmodelled_failures`, since this application
+/// models no failure).
+///
+/// Accept direction, in the same test: once the stubborn bodies end,
+/// their threads are given back and a new subscription starts.
+#[test]
+fn a_stop_ignoring_subscription_cannot_grow_threads_past_the_bound() {
+    use std::time::{Duration, Instant};
+    const CYCLES: usize = Threads::MAX_LONG + 8;
+    let mut h: Host<Work, Rebuild> = Host::new(Work::default(), 100, 50);
+    h.set_spawner(Box::new(Threads::new()));
+    h.pump();
+    for k in 0..CYCLES as u64 {
+        h.app.subs.declare(STUBBORN, k);
+        h.pump();
+        h.app.subs.clear();
+        h.pump();
+    }
+    // Let every thread that was started reach its body.
+    let begun = Instant::now();
+    while STUBBORN_STARTED.load(Ordering::SeqCst) < Threads::MAX_LONG.min(CYCLES)
+        && begun.elapsed() < Duration::from_secs(2)
+    {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    std::thread::sleep(Duration::from_millis(50));
+    let (started_subs, stopped_subs) = h.subscription_counts();
+    let started = STUBBORN_STARTED.load(Ordering::SeqCst);
+    let peak = STUBBORN_PEAK.load(Ordering::SeqCst);
+    let refused = h.unmodelled_failures();
+    println!(
+        "{CYCLES} declare/undeclare cycles of a stop-ignoring subscription (started {started_subs}, \
+         stopped {stopped_subs}): bodies started {started}, most alive at once {peak} \
+         (bound {}), refused {refused} (want {})",
+        Threads::MAX_LONG,
+        CYCLES - Threads::MAX_LONG
+    );
+    assert_eq!((started_subs, stopped_subs), (CYCLES, CYCLES), "setup: every cycle started and stopped one");
+    assert!(
+        peak <= Threads::MAX_LONG,
+        "{peak} stop-ignoring subscription threads alive at once, past the bound of {}",
+        Threads::MAX_LONG
+    );
+    assert_eq!(refused, CYCLES - Threads::MAX_LONG, "every refusal past the bound is counted");
+
+    // Accept: release them, and a new subscription gets a thread.
+    STUBBORN_RELEASE.store(true, Ordering::SeqCst);
+    let begun = Instant::now();
+    while STUBBORN_LIVE.load(Ordering::SeqCst) > 0 && begun.elapsed() < Duration::from_secs(2) {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(STUBBORN_LIVE.load(Ordering::SeqCst), 0, "setup: the released bodies ended");
+    std::thread::sleep(Duration::from_millis(20)); // the slots are given back after the body
+    let before = STUBBORN_STARTED.load(Ordering::SeqCst);
+    h.app.subs.declare(STUBBORN, 999);
+    h.pump();
+    let begun = Instant::now();
+    while STUBBORN_STARTED.load(Ordering::SeqCst) == before && begun.elapsed() < Duration::from_secs(2) {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let after = STUBBORN_STARTED.load(Ordering::SeqCst) - before;
+    println!("after the release: a new subscription started {after} body (want 1)");
+    assert_eq!(after, 1, "a freed bound must let a new subscription start");
+    h.app.subs.clear();
+    h.pump();
 }

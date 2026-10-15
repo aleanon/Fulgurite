@@ -82,7 +82,7 @@ fn host() -> Host<Work, Rebuild> {
 fn spawn(h: &mut Host<Work, Rebuild>, kind: u64, payload: u64) {
     let d = Descriptor::new(kind, payload);
     let job = Work::job_for(d).expect("the table has it");
-    assert!(h.spawn(fulgurite::spawn::Job { desc: d, job, on_fail: None }), "setup: the spawn was refused");
+    assert!(h.spawn(fulgurite::spawn::Job { desc: d, job, on_fail: None, long: false }), "setup: the spawn was refused");
 }
 
 /// **In flight is the ledger's definition, less subscriptions**, as of the

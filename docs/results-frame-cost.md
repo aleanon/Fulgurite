@@ -237,9 +237,13 @@ cost. On `:47` the same binary drew none.
   exactly. Folding the two needs a timer that applies without a job, which
   `docs/plan-tasks.md` §2.4's one-path rule does not want.
 - **No thread per firing** (M47/T47.3): the timer phase created no thread
-  in 500 firings; the one pool worker (4 → 5 alive) was started by the
-  subscription's first job before the phase began. Before T47.3 each
-  firing was a `std::thread` (R7-F5).
+  in 500 firings. Before T47.3 each firing was a `std::thread` (R7-F5).
+  *(Corrected 2026-10-15, M91/T91.35: this row said the one new thread
+  (4 → 5 alive) was a pool worker started by the subscription's first
+  job. Since T91.35 a subscription's job never takes a pool worker; it
+  runs on a `fulgurite-sub-N` thread of its own, and the timer's first
+  job starts the worker. The thread counts here are as measured before
+  that change and were not re-run.)*
 
 ### A pointer moving over nothing (M53/T53.4, 2026-09-27)
 

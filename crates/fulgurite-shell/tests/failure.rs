@@ -185,6 +185,7 @@ fn a_spawn_that_never_started_delivers_a_failure_too() {
         desc: Descriptor { kind: KIND, step: STEP_BOOM, payload: 1 },
         job: boom,
         on_fail: Some(Work::failed),
+        long: false,
     });
     assert!(!ok, "setup: the spawn was refused");
     h.pump();

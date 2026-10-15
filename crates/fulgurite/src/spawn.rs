@@ -95,8 +95,9 @@ pub enum Failure {
     /// The job body panicked. It was caught at the spawner, so the
     /// process lives and the chain is told.
     Panicked,
-    /// The job never started — the OS refused a thread, or no spawner
-    /// was installed.
+    /// The job never started — the OS refused a thread, no spawner was
+    /// installed, or [`Threads`] already runs [`Threads::MAX_LONG`] long
+    /// jobs (M91/T91.35).
     NotStarted,
 }
 
@@ -121,6 +122,21 @@ pub struct Job<M: 'static> {
     /// by `Host::spawn` from `App::failed`, out of the same currently
     /// loaded build as `job`.
     pub on_fail: Option<FailFn<M>>,
+    /// **A job that may never return** — a subscription's stream
+    /// (M91/T91.35, R-core-data-3). [`Threads`] runs it on a thread of
+    /// its own instead of a pool worker, because a body that runs until
+    /// it is stopped would otherwise hold that worker for as long as it
+    /// runs: two looping clips on a two-worker pool left no worker for a
+    /// timer's job, which then never landed.
+    ///
+    /// **Only the host's subscription diff sets it** (`Host`'s
+    /// `diff_subscriptions`); every other job is `false`. A field rather
+    /// than a provided method on [`Spawner`], so no wrapper can inherit
+    /// a default that answers wrongly. It is not part of the
+    /// [`Descriptor`], which is what a reload carries across a swap, and
+    /// a re-issued job is never a subscription's
+    /// (`Host::reissuable` leaves those out).
+    pub long: bool,
 }
 
 impl<M: 'static> Clone for Job<M> {
@@ -137,9 +153,14 @@ impl<M: 'static> Copy for Job<M> {}
 ///
 /// | spawner | for |
 /// |---|---|
-/// | [`Threads`] | the default: a small pool of long-lived workers, no dependency (a thread per job until M47/T47.3) |
+/// | [`Threads`] | the default: a small pool of long-lived workers, no dependency (a thread per job until M47/T47.3), and a thread of its own for each [long](Job::long) job |
 /// | [`Immediate`] | runs the job synchronously at spawn — tests that do not care when |
 /// | [`Queued`] | records the job and runs nothing until asked. The only one that can assert "*not* the frame that spawned it" without a sleep |
+///
+/// [`Immediate`] and [`Queued`] run a [long](Job::long) job as they run
+/// any other, on the thread that asks: a body that never returns hangs
+/// that thread, which is the same answer either gives for any job that
+/// never returns.
 ///
 /// A real async runtime would be a fourth, opt-in behind a feature, if
 /// anything ever needs one. `docs/plan-tasks.md` §0.3's crate budget
@@ -191,6 +212,18 @@ pub trait Spawner<M: 'static>: Send {
 /// `docs/results-tasks.md` T47.3 has the spawn-to-apply figure the kill
 /// rule judged it on.
 ///
+/// **A [long](Job::long) job — a subscription — gets a thread of its
+/// own** (M91/T91.35, R-core-data-3), named `fulgurite-sub-N`, and never
+/// a worker. A subscription's body runs until it is stopped, so on the
+/// pool it held a worker for its whole life: two looping clips on a
+/// two-worker pool and no timer, task or chain step ran again
+/// (`tests/subscriptions.rs`, 0 timer firings in 400 ms). **Live** long
+/// threads are bounded at [`Threads::MAX_LONG`], not declared ones: a
+/// body that never asks `Sender::is_stopped` keeps its thread after its
+/// subscription is stopped, and a declare/undeclare cycle would
+/// otherwise add a thread per cycle. A long job past the bound is not
+/// started and reported as [`Failure::NotStarted`].
+///
 /// **What it does not track**: whether a job is in flight. That is the
 /// host's ledger (`Host::in_flight`), built on the sender the host hands
 /// every job ([`crate::inbox::Inbox::tracked_sender`]), so it holds under
@@ -207,6 +240,12 @@ pub struct Threads {
     waiting: std::sync::Arc<core::sync::atomic::AtomicUsize>,
     started: usize,
     cap: usize,
+    /// [Long](Job::long) jobs' threads alive right now: incremented
+    /// before the thread starts, decremented when its body ends (a drop
+    /// guard, so a panic counts too).
+    long_live: std::sync::Arc<core::sync::atomic::AtomicUsize>,
+    /// Long jobs' threads ever started.
+    long_started: usize,
 }
 
 /// One job as a worker sees it: its body, its sender and its failure
@@ -222,6 +261,14 @@ impl Default for Threads {
 impl Threads {
     /// The most workers any pool starts, whatever the machine.
     pub const MAX_WORKERS: usize = 4;
+
+    /// The most [long](Job::long) jobs' threads alive at once — twice
+    /// [`Subs::CAPACITY`], so every subscription an application can
+    /// declare runs, with room for as many stopped bodies still finishing
+    /// their last iteration. Past it a long job is refused
+    /// ([`Failure::NotStarted`]); only bodies that ignore
+    /// `Sender::is_stopped` can fill it (M91/T91.35).
+    pub const MAX_LONG: usize = 2 * Subs::CAPACITY;
 
     /// A pool sized from the machine's parallelism, between 2 and
     /// [`Threads::MAX_WORKERS`]. Starts no thread until the first job.
@@ -240,6 +287,69 @@ impl Threads {
             waiting: Default::default(),
             started: 0,
             cap: cap.max(1),
+            long_live: Default::default(),
+            long_started: 0,
+        }
+    }
+
+    /// [Long](Job::long) jobs' threads alive right now — at most
+    /// [`Threads::MAX_LONG`].
+    pub fn long_live(&self) -> usize {
+        self.long_live.load(core::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Long jobs' threads ever started.
+    pub fn long_started(&self) -> usize {
+        self.long_started
+    }
+
+    /// Run a [long](Job::long) job on a thread of its own — M91/T91.35.
+    fn spawn_long<M: Send + 'static>(&mut self, job: Job<M>, tx: Sender<M>) {
+        use core::sync::atomic::Ordering::SeqCst;
+        // Reserve a slot before the thread exists, so two spawns cannot
+        // both see room for one. Refused past the bound: the job never
+        // started, and the application is told so.
+        if self.long_live.fetch_add(1, SeqCst) >= Threads::MAX_LONG {
+            self.long_live.fetch_sub(1, SeqCst);
+            report(&job, &tx, Failure::NotStarted);
+            return;
+        }
+        /// Gives the slot back when the body ends, however it ends.
+        struct Slot(std::sync::Arc<core::sync::atomic::AtomicUsize>);
+        impl Drop for Slot {
+            fn drop(&mut self) {
+                self.0.fetch_sub(1, core::sync::atomic::Ordering::SeqCst);
+            }
+        }
+        let slot = Slot(self.long_live.clone());
+        // The sender and the job go into the thread through a shared
+        // cell, so a refused thread hands them back for the report.
+        let cell = std::sync::Arc::new(std::sync::Mutex::new(Some((job, tx))));
+        let theirs = cell.clone();
+        let spawned = std::thread::Builder::new()
+            .name(format!("fulgurite-sub-{}", self.long_started))
+            .spawn(move || {
+                let _slot = slot;
+                let taken = theirs.lock().ok().and_then(|mut g| g.take());
+                if let Some((job, tx)) = taken {
+                    // Caught, as on a worker (M28/T28.9).
+                    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        (job.job)(job.desc, &tx)
+                    }));
+                    if out.is_err() {
+                        report(&job, &tx, Failure::Panicked);
+                    }
+                }
+            });
+        match spawned {
+            Ok(_) => self.long_started += 1,
+            // The OS refused the thread; its closure, and the slot with
+            // it, were dropped. The job is still in the cell.
+            Err(_) => {
+                if let Some((job, tx)) = cell.lock().ok().and_then(|mut g| g.take()) {
+                    report(&job, &tx, Failure::NotStarted);
+                }
+            }
         }
     }
 
@@ -291,6 +401,12 @@ impl Threads {
 impl<M: Send + 'static> Spawner<M> for Threads {
     fn spawn(&mut self, job: Job<M>, tx: Sender<M>) {
         use core::sync::atomic::Ordering::SeqCst;
+        // **A job that may never return never takes a worker**
+        // (M91/T91.35): it would hold it for as long as it runs.
+        if job.long {
+            self.spawn_long(job, tx);
+            return;
+        }
         // **A worker when none is free**, up to the cap. `waiting` counts
         // jobs already queued ahead of this one, so a burst of N starts
         // up to N workers rather than piling onto the one that happened

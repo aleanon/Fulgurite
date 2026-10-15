@@ -96,7 +96,7 @@ fn wait_for(what: impl Fn() -> bool) -> bool {
 
 #[test]
 fn a_boot_jobs_result_wakes_the_window() {
-    const JOB: Job<u64> = Job { desc: Descriptor { kind: 7, step: 0, payload: 500 }, job: load, on_fail: None };
+    const JOB: Job<u64> = Job { desc: Descriptor { kind: 7, step: 0, payload: 500 }, job: load, on_fail: None, long: false };
     let program = application(|| (Loaded::default(), vec![JOB]));
     let mut session = Local::from_program(program, Crashing);
     assert!(wait_for(|| STARTED.load(Ordering::SeqCst)), "setup: the boot's job never started");

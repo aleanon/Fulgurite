@@ -1388,3 +1388,45 @@ Injections, each red by name and restored green:
 | an unsupported image read asked of the clipboard anyway | software leg: `#read-image 'Refused(Empty)'` — `want Refused(Unsupported) for both` |
 | `Payload::from` swaps an image clip's width and height | `an image clip must keep its width, height and bytes` |
 | an unused binding in `set_image`'s feature-gated body | the new `just gpu` line `clippy --features clipboard-image` fails (`unused variable: unused_probe`); the default winit clippy stays green |
+
+## M91/T91.35 — a subscription runs on a thread of its own
+
+`docs/plan-review-fixes-26ff183.md` T91.35, R-core-data-3, decided by its
+D3. A subscription's body runs until it is stopped, and until T91.35 it
+ran on a `Threads` pool worker, which it held for its whole life. The
+pool caps at 2..=4 workers, so two looping clips on a two-core machine
+left no worker for anything else. Now `Job::long` (set only by the
+host's subscription diff) sends the job to a `fulgurite-sub-N` thread of
+its own; `Immediate` and `Queued` run it as they run any job. Live long
+threads are bounded at `Threads::MAX_LONG` (2 × `Subs::CAPACITY` = 32);
+past it a subscription is refused as `Failure::NotStarted`.
+`Descriptor`, what a reload carries, is unchanged.
+
+| `tests/subscriptions.rs` | before | after | bound |
+|---|---:|---:|---|
+| `two_endless_subscriptions_leave_a_timer_room_on_a_two_worker_pool`: a 20 ms timer's firings landed in 400 ms beside two endless subscriptions on `with_cap(2)` | **0** | 19 | ≥ 5 |
+| the same: in flight less subscriptions 500 ms after the timer is cancelled (`ui.waitSettled`'s quantity) | **20** | 0 | 0 |
+| `a_stop_ignoring_subscription_cannot_grow_threads_past_the_bound`: 40 declare/undeclare cycles of a body that ignores `is_stopped`; most alive at once / refused | — | 32 / 8 | ≤ 32 / 8 |
+| the same, accept: after the bodies are released, a new subscription starts | — | 1 | 1 |
+
+`ledger.rs`'s `a_slow_job_does_not_hold_a_quick_one_back` was the pool's
+own check and could not see this: its one slow job returns, and it never
+fills every worker.
+
+Injections, each red by name and restored green:
+
+| injection | fires as |
+|---|---|
+| a long job routed back through the pool (`if job.long && false`) | `a timer landed 0 times in 400 ms beside two endless subscriptions: the subscriptions hold every worker (R-core-data-3)`; the bound test also fails (`refused 0 (want 8)`, 4 bodies on the pool) |
+| the live bound removed (`>= usize::MAX`) | `40 stop-ignoring subscription threads alive at once, past the bound of 32` |
+
+**`benches --bin spawn -- pool`, eight runs a side, alternated, under
+`just bench-lock`, quiet** (load1 1.78 on 32 cores). A one-shot job is
+not long, so the path is the pool's; the added work is one `bool` test.
+
+| arm | medians (ns) | median | range |
+|---|---|---:|---|
+| parent (`9eace99`) | 1808.94 1959.87 1998.00 2041.20 2125.00 2448.16 2569.75 3324.52 | **2083.1** | 1808.94–3324.52 |
+| T91.35 | 2006.88 2135.98 2160.38 2209.38 2255.24 2407.55 2831.74 3071.30 | **2232.3** | 2006.88–3071.30 |
+
+Inside the parent's spread: no regression the arm can resolve.

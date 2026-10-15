@@ -116,7 +116,7 @@ fn double(d: Descriptor, tx: &fulgurite::inbox::Sender<u64>) {
 #[test]
 fn a_boots_jobs_start_when_a_spawner_is_installed() {
     const JOB: Job<u64> =
-        Job { desc: Descriptor { kind: 1, step: 0, payload: 21 }, job: double, on_fail: None };
+        Job { desc: Descriptor { kind: 1, step: 0, payload: 21 }, job: double, on_fail: None, long: false };
     let p: Program<Sheet1> = application(|| (Sheet1::default(), vec![JOB]));
     let mut host: Host<Sheet1> = p.host();
     assert_eq!(host.held_jobs(), 1, "the boot's job must be held, not refused");
