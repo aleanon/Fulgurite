@@ -1734,7 +1734,13 @@ software canvas with no change in `fulgurite-winit`.
 path-mask key.** Show: a NaN-width stroke fills on the GPU; a 20.001
 path edge reuses a 10-texel mask; NaN and zero-width raw lines draw 191
 px. Fix: the GPU mirrors the canvas's guards, and the path key carries
-the tile's size.
+the tile's size. **Done 2026-10-15** (`83e2e76`, `6572e42`, `a6166b8`).
+Building R-wgpu-14's showing found the canvas disagreed with itself: a
+zero-width horizontal line drew nothing (no box) and a zero-width
+diagonal one a hairline (404 px), so both backends now take
+`DisplayList::line`'s rule (NaN or <= 0 draws nothing), the canvas
+included. An infinite stroke width draws nothing on either (the canvas's
+existing guard).
 
 **Close group 7: T91.60–T91.69.**
 
@@ -2166,11 +2172,11 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-wgpu-7 | S3 | T91.66 | fixed | `ddf845d`; 1100×60 and 300×2100: GPU the page at 4 of 5 probes → all equal to the canvas, RTX and llvmpipe; atlas 2048² then 4096²; past the device's limit (32,769 / 16,385) still refused, no panic |
 | R-wgpu-8 | S3 | T91.67 | fixed | `782df21`; headless(limit+1) and resize(limit+1): panicked → `None` and a clamp that draws; at the limit made; RTX (32,768) and llvmpipe (16,384) |
 | R-wgpu-9 | S3 | T91.61 | fixed | `9a66098`; the same give-up frame again: resets +1, uploads +1 (1.44 MB; the review's 2 / 2.88 MB) → +0, +0; a changed set still resets once and draws; the line names the image atlas's 1024² |
-| R-wgpu-10 | S3 | T91.68 | open | found by T91.34 |
+| R-wgpu-10 | S3 | T91.68 | fixed | `83e2e76`; NaN width / NaN radius / inf width: gpu 5,980 / 1,200 / 5,980 px, cpu 0 → 0 / 0, RTX and llvmpipe |
 | R-wgpu-11 | S3 | T91.65 | fixed | `eedee0b`; panels flush with the window: 360 / 2,280 / 600 px over 8, worst 30 / 53 / 30 → 0, worst 2 / 3 / 2; the GPU renormalises as the canvas does |
 | R-wgpu-12 | S3 | T91.64 | fixed | `cd11676`; constant `in.local` and `scale` before `viewport`: 32/32 green → red (corners [127,127]; [0,20]); `in.local`, rect, scale, viewport read back exact on RTX and llvmpipe |
-| R-wgpu-13 | S4 | T91.68 | open | found by T91.34 |
-| R-wgpu-14 | S4 | T91.68 | open | found by T91.34 |
+| R-wgpu-13 | S4 | T91.68 | fixed | `a6166b8`; rect ending at 20.001: masks 0 (a stale hit), column 20 gpu 0 vs canvas 250, 21 px over 8 → 1 mask, 0 px |
+| R-wgpu-14 | S4 | T91.68 | fixed | `6572e42`; NaN / 0 horizontal: gpu 384 px, cpu 0; 0 and −2 diagonal: 404 on both → 0 on both (the canvas changed too) |
 | R-wgpu-15 | S3 | T91.64 | fixed | `8657827`; empty readback: the two comparing tests green → "not the same size: 172800 and 0 bytes"; `read_rgba` reports a failed map |
 | R-wgpu-16 | S4 | T91.64 | fixed | `0c57e1a`; shadow box ends at 109.75: baseline 54 → 0 on both, bound 110 → 2; `d < -2` injection 22 px green → 74 px red |
 
