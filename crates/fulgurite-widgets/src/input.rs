@@ -16,9 +16,12 @@
 //!   added for it.
 //! - **Caret-into-view happens in `layout`** (B5), after shaping, which
 //!   is the first moment the caret's x is known.
-//! - **No IME** (B6) and **no multi-line** (B7) in this cut, and the
-//!   fields are not reserved for them either — an unused field is a
-//!   claim this does not yet earn. Both are named here instead.
+//! - **No IME** (B6) and **no multi-line** (B7) in the M9 cut, and no
+//!   field was reserved for either — an unused field is a claim a type
+//!   does not yet earn. Both came later as their own work: composition
+//!   (preedit) is this widget's since M14/T14.8 (`TextInput::compose`),
+//!   and multi-line is a separate widget, `TextArea`. This field stays
+//!   single-line.
 //! - **The application reads the value directly**, `field.as_str()`
 //!   (B8).
 //!

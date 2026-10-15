@@ -24,11 +24,14 @@
 //! right for a leaf and wrong for a wrapper. `compose` and `paste` go
 //! through the number rule on the way.
 //!
-//! **Commit on blur is read in `layout`, not from an event**, because
-//! there is no blur event — focus lives in `NodeState`, and `layout` is
-//! the one method holding both `&mut self` and the state array. That is
-//! `Tooltip`'s hover trick and `Glass`'s press trick, for the third
-//! time.
+//! **Commit on blur is read in `layout`, not from an event.** It was
+//! written when there was no blur event: focus lives in `NodeState`, and
+//! `layout` is the one method holding both `&mut self` and the state
+//! array (`Tooltip`'s hover trick and `Glass`'s press trick, for the
+//! third time). A blur event exists since M57/A7,
+//! `Event::Focus { gained: false }`, and the inner `TextInput` answers
+//! it; this check was not moved onto it, so it still reads the focus bit
+//! as `layout` sees it change.
 
 use fulgurite::desc::{Constraints, NodeDesc, NodeState, Point, Size, NO_PARENT};
 use fulgurite::display::{Color, Painter};
@@ -265,8 +268,9 @@ impl Node for NumberInput {
         st: &mut [NodeState],
         i: usize,
     ) -> Size {
-        // **Blur commits.** There is no blur event; focus is state, and
-        // this is the one method that can see it change.
+        // **Blur commits**, read from the focus bit rather than from
+        // `Event::Focus { gained: false }` (M57/A7), which postdates
+        // this; the module docs say why it stays here.
         let focused = st[i].focused;
         if self.was_focused && !focused {
             self.commit();
