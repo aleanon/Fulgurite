@@ -2459,7 +2459,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
                 },
             );
         }
-        let applied = self.inbox.drain_at_most(
+        let drained = self.inbox.drain_at_most(
             fulgurite::inbox::Inbox::<A::Msg>::PER_FRAME,
             &mut (&mut self.app, &mut applied_changed),
             |(app, changed), m| {
@@ -2481,8 +2481,9 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         }
         // A full drain may have left more behind; ask for another frame
         // rather than raising the cap, which is what keeps a burst from
-        // becoming one long frame.
-        self.more_deferred = applied == fulgurite::inbox::Inbox::<A::Msg>::PER_FRAME;
+        // becoming one long frame. Full is by what was taken, dropped
+        // results included (M91/T91.36).
+        self.more_deferred = drained.popped == fulgurite::inbox::Inbox::<A::Msg>::PER_FRAME;
         // What landed leaves the ledger (M47/T47.3). An empty ledger — every
         // application that spawns nothing — is a length check.
         if !self.ledger.is_empty() {

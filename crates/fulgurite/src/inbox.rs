@@ -633,15 +633,22 @@ impl<M> Inbox<M> {
     ///
     /// The cap is what keeps a burst from becoming one long frame. It
     /// was "until empty", which is unbounded work inside `pump`.
+    ///
+    /// **The cap counts every message taken, applied or dropped**
+    /// (M91/T91.36, R-core-data-6). A stale or stopped result costs the
+    /// pop all the same, and a stopped producer looping tightly once made
+    /// one drain empty the whole queue.
     pub fn drain<S>(&self, state: &mut S, apply: fn(&mut S, M)) -> usize {
-        self.drain_at_most(Self::PER_FRAME, state, apply)
+        self.drain_at_most(Self::PER_FRAME, state, apply).applied
     }
 
     /// [`Inbox::drain`] with the cap named, for the tests that need to
-    /// see the boundary from both sides.
-    pub fn drain_at_most<S>(&self, cap: usize, state: &mut S, apply: fn(&mut S, M)) -> usize {
+    /// see the boundary from both sides — and the host, which asks for
+    /// another frame when [`Drained::popped`] reaches the cap.
+    pub fn drain_at_most<S>(&self, cap: usize, state: &mut S, apply: fn(&mut S, M)) -> Drained {
         let mut n = 0;
-        while n < cap {
+        let mut popped = 0;
+        while popped < cap {
             match self.rx.try_recv() {
                 Ok((e, track, m)) => {
                     // **Cancellation, at the drain** — M28/T28.8. A
@@ -666,11 +673,12 @@ impl<M> Inbox<M> {
                     if let Some(t) = track {
                         t.consumed.fetch_add(1, Ordering::Relaxed);
                     }
+                    popped += 1;
                 }
                 Err(_) => break,
             }
         }
-        n
+        Drained { applied: n, popped }
     }
 
     /// Apply every fresh progress slot among `ledger`'s jobs — M88/T88.1.
@@ -722,6 +730,17 @@ impl<M> Inbox<M> {
             self.refused.fetch_add(1, Ordering::Relaxed);
         }
     }
+}
+
+/// What one [`Inbox::drain_at_most`] did — M91/T91.36.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct Drained {
+    /// Messages applied.
+    pub applied: usize,
+    /// Messages taken off the queue: applied, or dropped as stale or
+    /// stopped. This is what the cap bounds, so `popped == cap` means
+    /// more may be waiting.
+    pub popped: usize,
 }
 
 /// Why a [`Sender::send`] did not queue — M28/T28.2.

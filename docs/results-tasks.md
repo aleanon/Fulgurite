@@ -1430,3 +1430,34 @@ not long, so the path is the pool's; the added work is one `bool` test.
 | T91.35 | 2006.88 2135.98 2160.38 2209.38 2255.24 2407.55 2831.74 3071.30 | **2232.3** | 2006.88–3071.30 |
 
 Inside the parent's spread: no regression the arm can resolve.
+
+## M91/T91.36 — the drain's cap counts what it drops
+
+`docs/plan-review-fixes-26ff183.md` T91.36, R-core-data-6. A stale or
+stopped result is dropped at the drain, and until T91.36 a drop did not
+count toward `Inbox::PER_FRAME`, so one drain behind a stopped producer
+emptied the whole queue. `Inbox::drain_at_most` now bounds what it
+*takes* and answers `Drained { applied, popped }`; the host asks for
+another frame when `popped` reaches the cap.
+
+| `tests/deferred.rs` `one_drain_takes_at_most_per_frame_even_when_it_drops_them` | before | after | bound |
+|---|---:|---:|---|
+| one pump over 256 queued (128 stale, 128 from a stopped job): popped | **256** | 64 | ≤ 64 |
+| the host says more is waiting | false | true | true |
+
+Injection: the loop bounded by what was applied again (`while n < cap`):
+`one drain popped 256 messages, past PER_FRAME = 64: drops do not count
+toward the cap`.
+
+**`benches --bin crossover`'s drain rows, eight runs a side, alternated,
+under `just bench-lock`, quiet** (load1 3.14 / 2.48 on 32 cores):
+
+| row | parent `453fcd6` median (range), ns | T91.36 median (range), ns |
+|---|---|---|
+| drain, empty queue | **4.55** (4.55–4.55) | **4.55** (4.55–4.55) |
+| post+drain, 1 result | 17.96 (17.81–18.06) | 18.04 (17.97–18.42) |
+| post+drain, 8 results | 122.69 (122.17–123.96) | 122.69 (122.06–123.69) |
+| post+drain, 64 results | 955.02 (949.80–961.34) | 959.44 (956.18–963.81) |
+
+The empty drain is unchanged to the hundredth of a nanosecond; every
+other median is inside its parent's range.

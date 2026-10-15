@@ -205,3 +205,67 @@ fn a_backlog_is_spread_over_frames_and_the_host_says_so() {
         &h.app.log[..8.min(h.app.log.len())]
     );
 }
+
+/// **M91/T91.36 (R-core-data-6): the cap counts every message a drain
+/// takes, not only the ones it applies.** A stopped job's results and a
+/// cancelled job's (stale) results are dropped at the drain, and until
+/// T91.36 a drop did not count toward `PER_FRAME`: a stopped producer
+/// looping tightly kept one drain popping until the queue was empty, the
+/// "one long frame" the cap exists to prevent.
+/// `a_backlog_is_spread_over_frames_and_the_host_says_so` above sends
+/// only results that apply, so it could not see it.
+///
+/// Setup asserted: the queue holds four frames' worth from a stopped job
+/// and as much again of stale results, and every one is dropped, not
+/// applied. Accept direction: the rest is taken on later frames, and the
+/// host says more is waiting while any is left.
+#[test]
+fn one_drain_takes_at_most_per_frame_even_when_it_drops_them() {
+    use fulgurite::inbox::Inbox;
+
+    let mut h = settled();
+    let per = Inbox::<u32>::PER_FRAME;
+    let stale_tx = h.sender();
+    for i in 0..(2 * per) {
+        stale_tx.send(i as u32).expect("setup: within capacity");
+    }
+    h.inbox.cancel(); // what `stale_tx` sent is stale now
+    // Minted after the cancel, so its results are dropped as stopped,
+    // not as stale.
+    let (tx, track) = h.inbox.tracked_sender();
+    for i in 0..(2 * per) {
+        tx.send(i as u32).expect("setup: within capacity");
+    }
+    track.stop();
+    let popped = |h: &Marked| h.inbox.stale() + h.inbox.stopped_dropped() + h.app.log.len();
+
+    let before = popped(&h);
+    h.pump();
+    let first = popped(&h) - before;
+    let more = h.more_deferred();
+    println!(
+        "one pump over {} queued ({} stale, {} from a stopped job): popped {first} (bound \
+         PER_FRAME = {per}), applied {}, more waiting {more}",
+        4 * per,
+        2 * per,
+        2 * per,
+        h.app.log.len()
+    );
+    assert_eq!(h.app.log.len(), 0, "setup: a dropped result was applied");
+    assert!(
+        first <= per,
+        "one drain popped {first} messages, past PER_FRAME = {per}: drops do not count toward the cap"
+    );
+    assert!(more, "the host must ask for another frame while dropped results are still queued");
+
+    let mut frames = 1;
+    while h.more_deferred() && frames < 10 {
+        h.pump();
+        frames += 1;
+    }
+    let total = popped(&h) - before;
+    println!("all {total} popped over {frames} frames (want {} over 4 or 5)", 4 * per);
+    assert_eq!(total, 4 * per, "every queued result was taken");
+    assert_eq!(h.inbox.stale(), 2 * per);
+    assert_eq!(h.inbox.stopped_dropped(), 2 * per);
+}
