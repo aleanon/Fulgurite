@@ -1658,6 +1658,20 @@ found:
 **T91.71 — widgets** (R-l-10, R-l-11, R-l-12, R-l-13, R-l-14). A hidden VectorText, the
 chart tooltip's clamp panic, `Fit::Cover` overflow, the skeleton shimmer
 past ~1020 px, and Chip's role.
+**Done 2026-10-15**, five fixes `f97ab50`..`6ac8a0a`. What building
+found:
+- **R-l-10 could not be shown in `style_reads.rs`.** Laying the probe
+  out shown and then hidden stays green there: `BlockMetrics` has no
+  outlines, and the fallback's text in a 0x0 rect inks nothing. The
+  showing is in the shell's `vector_text.rs`, on the pinned face.
+- **R-l-11's pill still overhangs a chart narrower than it** (10 px on
+  a 30 px chart), as a tooltip; the fix removes the panic only.
+- **R-l-12's crop is a display-list clip in the widget**, not a
+  renderer clip as R-close-2's: an image command's rect is the placed
+  one, so no renderer knows the box. glasswall, the one program using
+  `Cover`, renders byte-identical.
+- **R-l-14 changed the live role table**: `scripts/drive/roles.py`
+  says `Button` for Chip. The live Chip drive was not run.
 
 **T91.72 — shell, SVG** (R-l-8, R-l-9). Sibling clip ids, and
 linear gradient endpoints.
@@ -2224,11 +2238,11 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-l-7 | S2 | T91.73 | fixed | `4596961`; plant `derive-attr-bare-ident` (`attributes(reload, value)`): `value 27 uses`, green → red by name; attribute syntax and `cfg_attr` only (app 289 → 29, tree 421 → 256 real uses) |
 | R-l-8 | S2 | T91.72 | fixed | `af3f2f0`; two sibling clips and a nested pair wrote ids [c0, c0, c0, c1] → [c0, c1, c2, c3]; a counter apart from the depth |
 | R-l-9 | S2 | T91.72 | fixed | `65feb99`; 45° square's start at canvas t 0.146 → 0.000 (bound 0.01), end 0.854 → 1.000; userSpaceOnUse from `GradAxis`; a 200x100 box's vector on the axis (cross ≤ 0.005) |
-| R-l-10 | S2 | T91.71 | open | round 2 (widgets) |
-| R-l-11 | S2 | T91.71 | open | round 2 (widgets) |
-| R-l-12 | S2 | T91.71 | open | round 2 (widgets) |
-| R-l-13 | S2 | T91.71 | open | round 2 (widgets) |
-| R-l-14 | S2 | T91.71 | open | round 2 (widgets) |
+| R-l-10 | S2 | T91.71 | fixed | `f97ab50`; shown then hidden on the pinned face: 1 `Path` (124 elements) at the 0x0 node → 0; `paint` returns on a zero-area box, as Button since R-close-3 |
+| R-l-11 | S2 | T91.71 | fixed | `40c4264`; 30 px line chart hovered: core `clamp` panic (min 0.0, max -9.5) → pill at [0, 225, 40, 244], from the box's left; it overhangs the right by 10 px |
+| R-l-12 | S2 | T91.71 | fixed | `20edeb1`; 200x100 in a 100x100 box drew [-50, 0, 150, 100] unclipped → clip [0, 0, 100, 100]; glasswall `--shot` byte-identical |
+| R-l-13 | S2 | T91.71 | fixed | `1981145`; 1920 px block at phase 0.9: bands [-48, 432, 912] → [-48, 432, 912, 1392, 1872], over [1332, 1452] 0 → 1 |
+| R-l-14 | S2 | T91.71 | fixed | `6ac8a0a`; clickable selected chip: Label, no Click, toggled None → Button named "tag", Click handled by `on_click`, toggled True; roles.py says Button |
 | R-l-15 | S3 | T91.74 | open | round 2 (agent-winit) |
 | R-l-16 | S3 | T91.74 | open | round 2 (agent-winit) |
 | R-l-17 | S3 | T91.74 | open | round 2 (agent-winit) |
