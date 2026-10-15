@@ -139,7 +139,9 @@ const ROWS: &[Row] = &[
     row("VectorText", "VectorText", Role::Label, false),
     row("Divider", "Divider", Role::GenericContainer, false),
     row("Badge", "Badge", Role::Label, false),
-    row("Chip", "Chip", Role::Label, false),
+    // M91/R-l-14: a focusable control, named by its text (a static tag
+    // is a `Badge`).
+    row("Chip", "Chip", Role::Button, true),
     row("Labelled", "Labelled", Role::Label, false),
     row("Avatar", "Avatar", Role::Image, false),
     row("Icon", "Icon", Role::Image, false),
@@ -478,4 +480,64 @@ fn a_markdown_publishes_its_images() {
     println!("image bounds {b:?}, placed {:?}", [s.pos.x + r[0], s.pos.y + r[1], s.pos.x + r[2], s.pos.y + r[3]]);
     assert!(((b.x1 - b.x0) - 120.0).abs() < 0.01 && ((b.y1 - b.y0) - 80.0).abs() < 0.01, "the bounds are not the image's box");
     assert!(!value.contains("sales") && value.contains("missing picture"), "the value says the drawn image's alt, or drops the unresolved one's words: {value:?}");
+}
+
+/// **A clickable chip is a button a reader can press, and says whether it
+/// is selected** — M91, R-l-14. Since M57/B2 a chip is focusable, runs
+/// `on_click` on Enter, Space or a click, and carries a controlled
+/// `selected`; it still published `Label` with a value and no action, so
+/// a screen reader announced a filter as static text, offered nothing to
+/// activate, and never said it was selected. The role table's `Chip` row
+/// pinned `Label`; the catalogue's chip has no handler, so the action
+/// check above had nothing of the chip's to dispatch.
+///
+/// Built with `on_click` (which flips `selected`) and `selected: true`:
+/// the node must be a `Button` named by its text, publish `Click`, and
+/// report `toggled`; then `Click` dispatched as `Action::Default` must
+/// come back handled and run the handler.
+#[test]
+fn a_clickable_chip_is_a_button_with_its_selected_state() {
+    use fulgurite::observe::accesskit::Action as Ak;
+    fn flip(app: &mut catalogue::CatApp, _: &fulgurite::EventCtx) {
+        app.ui.chip.selected = !app.ui.chip.selected;
+    }
+    let make = || {
+        let mut ui = build();
+        ui.chip.on_click = Some(flip);
+        ui.chip.selected = true;
+        ui
+    };
+    let nodes = snapshot(&mut make());
+    let n = &nodes["Chip"];
+    println!(
+        "Chip (on_click, selected): role={:?} label={:?} value={:?} Click={} toggled={:?}",
+        n.role(),
+        n.label(),
+        n.value(),
+        n.supports_action(Ak::Click),
+        n.toggled()
+    );
+    assert_eq!(n.role(), Role::Button, "a clickable chip is not published as a button");
+    assert_eq!(n.label(), Some("tag"), "a chip's text is not its name");
+    assert!(n.supports_action(Ak::Click), "a clickable chip publishes no Click");
+    assert_eq!(n.toggled(), Some(Toggled::True), "a selected chip does not say it is selected");
+
+    // The published Click is handled, and runs `on_click`.
+    let table = <Ui as Widget>::SUB_TABLE;
+    let i = fulgurite::style::index_of_wid(table, "Chip").unwrap();
+    let mut app = catalogue::CatApp { ui: make() };
+    let styles = pass::default_styles(&app.ui);
+    let mut st = vec![fulgurite::NodeState::default(); <Ui as Widget>::NODE_COUNT];
+    pass::layout(&mut app.ui, &styles, &mut st, Constraints { min_w: 0.0, max_w: 800.0, min_h: 0.0, max_h: 20000.0 });
+    let mut input = fulgurite::event::InputState::default();
+    let ev = fulgurite::Event::Action { node: i as u32, action: fulgurite::Action::Default };
+    let handled = pass::dispatch(&mut app, &styles, &mut st, &mut input, &ev);
+    println!("Action::Default on the chip: handled {handled}, selected after {}", app.ui.chip.selected);
+    assert!(handled && !app.ui.chip.selected, "the chip's Click was not handled by on_click");
+
+    // Unselected, it still reports its state, as false.
+    let mut ui = make();
+    ui.chip.selected = false;
+    let nodes = snapshot(&mut ui);
+    assert_eq!(nodes["Chip"].toggled(), Some(Toggled::False), "an unselected clickable chip reports no state");
 }

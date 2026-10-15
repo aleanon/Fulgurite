@@ -483,7 +483,7 @@ depends on are in; the dependencies are named in each B entry.
 
     | Widget | Role and value |
     |---|---|
-    | Badge, Chip, Avatar | `Label`, with the text as value |
+    | Badge, Chip, Avatar | `Label`, with the text as value (Chip: `Button` named by its text, `Click`, `toggled` since M91/R-l-14) |
     | Icon | `Image`, with the symbol name |
     | Toast | `Status` (a live region) |
     | Charts | `Figure`, value summarised: "10 bars, max 10" |

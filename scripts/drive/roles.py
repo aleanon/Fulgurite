@@ -12,8 +12,9 @@ is a gesture wrapper around content that has its own role.
 """
 
 ROLES = {
-    # A tag that reads as its text; pressable since M57/B2.
-    "Chip": "Label",
+    # Pressable since M57/B2, and published as one since M91/R-l-14: a
+    # button named by its text, with its selected state as `toggled`.
+    "Chip": "Button",
     "PickList": "ComboBox",
     "Combobox": "ComboBox",
     # A menu, not a combo box, since M57/B23: it runs a command and has

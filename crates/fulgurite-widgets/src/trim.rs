@@ -427,6 +427,14 @@ impl<T: TextStorage, S: 'static> Node for Chip<T, S> {
     /// What a screen reader and the agent are told — M57/A17
     /// (`docs/plan-widget-fixes.md`). This published nothing at all
     /// (`GenericContainer`, no value) until M57.
+    ///
+    /// **A button, named by its text** — M91, R-l-14. A chip is a
+    /// focusable control (a static tag is a [`Badge`]), and it published
+    /// `Label` with a value and no action, so a reader announced a filter
+    /// as text it could not press. With `on_click` it publishes `Click`,
+    /// which the pass's activation routes to `on_click` as Enter does;
+    /// with `on_click` or `selected` it reports `toggled`, a toggle
+    /// button's pressed state, so a filter chip says whether it is on.
     #[cfg(feature = "a11y")]
     fn observe(
         &self,
@@ -437,8 +445,14 @@ impl<T: TextStorage, S: 'static> Node for Chip<T, S> {
         _extra: &mut alloc::vec::Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         use fulgurite::observe::accesskit as ak;
-        node.set_role(ak::Role::Label);
-        node.set_value(self.text.as_ref());
+        node.set_role(ak::Role::Button);
+        node.set_label(self.text.as_ref());
+        if self.on_click.is_some() {
+            node.add_action(ak::Action::Click);
+        }
+        if self.on_click.is_some() || self.selected {
+            node.set_toggled(if self.selected { ak::Toggled::True } else { ak::Toggled::False });
+        }
     }
 
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
