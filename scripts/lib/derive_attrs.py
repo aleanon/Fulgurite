@@ -53,7 +53,14 @@ def declared(root="."):
     return out
 
 
-USE = r"#\[{a}\b|(?:^|[\s,(]){a}\s*[=(]"
+# A use is attribute syntax and nothing else: `#[a ..]`, or `a` as the
+# attribute a `cfg_attr(cond, a(..))` expands to. Until M91 (R-l-7) a
+# second alternative, `(?:^|[\s,(]){a}\s*[=(]`, counted any `a =` or
+# `a(` in code -- `let app = ..`, `state(..)`, `value = ..` -- so a
+# helper attribute with a common name always had users; a declared
+# `#[value]` that nothing wrote read `value 27 uses` (plant
+# `derive-attr-bare-ident`).
+USE = r"#\s*\[\s*{a}\b|\bcfg_attr\s*\([^\]]*?[,\s]{a}\s*[(=,)\]]"
 
 
 def uses(attrs, files):
