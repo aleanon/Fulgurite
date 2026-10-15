@@ -1023,7 +1023,9 @@ impl<T: Widget + Default + 'static> Node for Repeat<T> {
                 continue;
             }
             let row = (self.first + k) as u64;
-            // Row-stable synthetic ids: `1<<63 | node<<44 | row<<12 | template`.
+            // Row-stable synthetic ids: `1<<63 | node<<44 | row<<12 | template`
+            // (`observe::instance_id`, which also covers a repeater nested in
+            // another arena's row).
             let id_of = |t: usize| crate::observe::instance_id(id, row, t);
             crate::observe::emit_subtree(&self.window[self.slot(k)], self.slice(k), &id_of, extra);
             node.push_child(accesskit::NodeId(id_of(0)));

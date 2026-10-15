@@ -513,3 +513,96 @@ fn a_row_index_names_a_multi_node_rows_root() {
         assert!(miss.get("error").is_some(), "`#sheet > %{k} > ~={other}` reached another row's cell: {miss}");
     }
 }
+
+// ---- arenas inside arenas: M91, R-l-1 --------------------------------
+
+/// An outer row that holds a repeater of its own: the nesting `instance_id`
+/// is asked to encode twice, once for the outer row and once for the inner.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Outer {
+    inner: Repeat<fulgurite_widgets::ops::Label<String>>,
+}
+
+fn leaf_a(l: &mut fulgurite_widgets::ops::Label<String>, i: usize) {
+    l.set(format!("ay-{i}"));
+}
+
+fn leaf_b(l: &mut fulgurite_widgets::ops::Label<String>, i: usize) {
+    l.set(format!("bee-{i}"));
+}
+
+fn outer_a(o: &mut Outer, _: usize) {
+    o.inner = Repeat::new(1, 10.0, leaf_a);
+}
+
+fn outer_b(o: &mut Outer, _: usize) {
+    o.inner = Repeat::new(1, 10.0, leaf_b);
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Nested {
+    #[widget_id("a")]
+    a: Repeat<Outer>,
+    #[widget_id("b")]
+    b: Repeat<Outer>,
+}
+
+/// **Every node in a snapshot has its own id** (M91, R-l-1).
+///
+/// `instance_id(container, row, t)` shifted the container left by 44
+/// without masking, and an inner repeater's container *is* a synthetic
+/// id: the shift kept its low 20 bits and dropped the outer container.
+/// So the leaf of `#a`'s row 0 and the leaf of `#b`'s row 0 got one id,
+/// and a platform adapter was handed two nodes under it. Every fixture
+/// above put one repeater at the root, where the container is a table
+/// index and the shift loses nothing.
+#[test]
+fn nested_arenas_publish_one_id_per_node() {
+    // The unit fact first, with the quantity beside it.
+    let (ia, ib) = (
+        fulgurite::observe::instance_id(fulgurite::observe::instance_id(2, 0, 2), 0, 0),
+        fulgurite::observe::instance_id(fulgurite::observe::instance_id(4, 0, 2), 0, 0),
+    );
+    println!("inner leaf ids: under #a {ia:#x}, under #b {ib:#x}");
+    assert_ne!(ia, ib, "two outer containers' inner rows share an id");
+    // Rows 256 apart in one outer list.
+    let (r0, r256) = (
+        fulgurite::observe::instance_id(fulgurite::observe::instance_id(2, 0, 2), 0, 0),
+        fulgurite::observe::instance_id(fulgurite::observe::instance_id(2, 256, 2), 0, 0),
+    );
+    println!("inner leaf ids: outer row 0 {r0:#x}, outer row 256 {r256:#x}");
+    assert_ne!(r0, r256, "outer rows 256 apart share an inner id");
+
+    let mut ui = Nested {
+        a: Repeat::new(1, 20.0, outer_a),
+        b: Repeat::new(1, 20.0, outer_b),
+    };
+    let styles = pass::default_styles(&ui);
+    let mut states = vec![NodeState::default(); Nested::NODE_COUNT];
+    pass::layout(&mut ui, &styles, &mut states, VIEW);
+    pass::layout(&mut ui, &styles, &mut states, VIEW);
+
+    let update = fulgurite::observe::snapshot(&ui, &states);
+    let ids: std::collections::HashSet<u64> = update.nodes.iter().map(|(id, _)| id.0).collect();
+    let leaves: Vec<u64> = update
+        .nodes
+        .iter()
+        .filter(|(_, n)| n.value().is_some_and(|v| v.starts_with("ay-") || v.starts_with("bee-")))
+        .map(|(id, _)| id.0)
+        .collect();
+    println!("nodes {}, distinct ids {}, inner leaves {leaves:x?}", update.nodes.len(), ids.len());
+    // The setup: both outer rows materialized and each built its inner leaf.
+    assert_eq!(leaves.len(), 2, "both inner leaves should be in the snapshot");
+    assert_eq!(ids.len(), update.nodes.len(), "a snapshot published two nodes under one id");
+
+    // And the agent reaches each leaf through its own outer container.
+    let a = Agent::new();
+    let tree = TreeRef::of_root(&ui, &styles, &states);
+    for (sel, want) in [("#a > ~=ay-0", "ay-0"), ("#b > ~=bee-0", "bee-0")] {
+        let r = a.dispatch(&tree, &json!({"jsonrpc":"2.0","id":1,"method":"ui.resolve","params":{"selector":sel}}));
+        println!("`{sel}`: {r}");
+        assert_eq!(r["result"]["value"].as_str(), Some(want), "`{sel}` did not reach its leaf: {r}");
+    }
+}

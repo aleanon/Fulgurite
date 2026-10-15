@@ -2622,7 +2622,14 @@ fn matches(tree: &TreeRef, e: &Entry, term: &Term) -> bool {
         // (R-agent-1), so a multi-node template — a grid row of cells —
         // was always ambiguous. A cell is reached through its row:
         // `#grid > %3 > ~name`.
-        Term::Row(k) => instance_of(e.id).is_some_and(|(_, row)| row == *k) && e.id & 0xFFF == 0,
+        //
+        // Never a nested instance (M91, R-l-1): its row field is a mix of
+        // the path to it, not a row, so `%k` cannot name it.
+        Term::Row(k) => {
+            instance_of(e.id).is_some_and(|(_, row)| row == *k)
+                && e.id & 0xFFF == 0
+                && e.id & fulgurite::observe::INSTANCE_NESTED == 0
+        }
         Term::Wid(_) | Term::Kind(_) | Term::Src { .. } => {
             let Some(i) = e.idx else { return false };
             let d = &tree.table[i];
@@ -2738,7 +2745,11 @@ fn scrolling_ancestors(tree: &TreeRef, i: usize) -> Vec<usize> {
 /// names, or `None` for an ordinary table node.
 ///
 /// The layout is that function's, read back: bit 63 marks an instance,
-/// bits 44..=62 the container's main-table index, bits 12..=43 the row.
+/// bit 62 a nested one, bits 44..=61 the container's main-table index,
+/// bits 12..=43 the row. For a nested instance the container is the
+/// *outermost* table container and the row is a mix of the path to it
+/// (M91, R-l-1), so the container answers "inside" and the row means
+/// nothing.
 /// Kept next to the only two things that need it so the pair cannot
 /// drift apart the way the four copies of the *encoder* did
 /// (`docs/plan-review-fixes.md` F4.4).
@@ -2749,7 +2760,7 @@ fn instance_of(id: u64) -> Option<(usize, u64)> {
     // would mean no container at all, which cannot happen but is not
     // worth a panic to prove.
     (id >> 63 == 1).then(|| {
-        let container = ((id >> 44) & 0x7_FFFF) as usize;
+        let container = ((id >> 44) & 0x3_FFFF) as usize;
         (container.saturating_sub(1), (id >> 12) & 0xFFFF_FFFF)
     })
 }

@@ -196,8 +196,8 @@ pub fn snapshot_focused<W: Widget>(
 /// The platform window's own node in [`platform_tree`] — M54/T54.2.
 ///
 /// Outside both id spaces: a main-table node is `index + 1` (below 2³²)
-/// and a synthesised instance sets bit 63 ([`instance_id`]), so bit 62
-/// alone names nothing else.
+/// and a synthesised instance sets bit 63 ([`instance_id`]; a nested one
+/// sets 62 beside it), so bit 62 alone names nothing else.
 pub const WINDOW_NODE: NodeId = NodeId(1 << 62);
 
 /// **The tree a platform adapter sends** — M54/T54.2
@@ -401,6 +401,20 @@ pub fn state_json(n: &AkNode, o: &mut serde_json::Map<String, serde_json::Value>
 /// chose to expose — a repeater's row, a list's item index, an
 /// `Either`'s side.
 ///
+/// **An arena inside an arena** (M91, R-l-1): when `container_node` is
+/// itself a synthetic id — a repeater inside a repeater's row — the
+/// result is `1<<63 | 1<<62 | outer<<44 | path<<12 | template`. `outer`
+/// is the outermost *table* container, carried down unchanged, and
+/// `path` is a 32-bit mix of the parent's row and template with this
+/// row, so it is stable across scrolls and swaps like any other row id.
+/// Bit 62 ([`INSTANCE_NESTED`]) says the row field is that mix and not a
+/// row. Until M91 the parent id was shifted by 44 unmasked, which kept
+/// its low 20 bits and dropped the outer container: the first inner leaf
+/// of two sibling repeaters got one id, and so did outer rows 256 apart.
+/// A 32-bit mix can still collide, at about `n² / 2³³` for `n` nested
+/// instances in one outer container; no pair of the main-table space,
+/// the top-level instance space and the nested space can.
+///
 /// **Defined once, here.** Three containers had written this bit layout
 /// out by hand and `fulgurite-agent` had a fourth copy, under a
 /// comment citing a function that no longer existed. Nothing checked the
@@ -410,5 +424,26 @@ pub fn state_json(n: &AkNode, o: &mut serde_json::Map<String, serde_json::Value>
 /// (`docs/plan-review-fixes.md` F4.4).
 #[inline]
 pub fn instance_id(container_node: u64, row: u64, template_node: usize) -> u64 {
-    (1u64 << 63) | (container_node << 44) | (row << 12) | template_node as u64
+    const SYNTH: u64 = 1 << 63;
+    if container_node & SYNTH == 0 {
+        // A table container: 18 bits, so bit 62 stays the nested flag.
+        debug_assert!(container_node < 1 << 18, "a table of {container_node} nodes overflows instance_id");
+        return SYNTH | (container_node << 44) | (row << 12) | template_node as u64;
+    }
+    let outer = container_node & (0x3_FFFF << 44);
+    // splitmix64's finaliser over the parent's row-and-template bits and
+    // this row: deterministic, `no_std`, and every input bit reaches the
+    // 32 that are kept.
+    let mut x = (container_node & ((1 << 44) - 1)) ^ row.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    x ^= x >> 30;
+    x = x.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x ^= x >> 27;
+    x = x.wrapping_mul(0x94D0_49BB_1331_11EB);
+    x ^= x >> 31;
+    SYNTH | INSTANCE_NESTED | outer | ((x & 0xFFFF_FFFF) << 12) | template_node as u64
 }
+
+/// Bit 62 of an [`instance_id`]: the instance is inside another arena,
+/// so its row field is a mix of the path to it, not a row (M91, R-l-1).
+/// Alone, without bit 63, the bit is [`WINDOW_NODE`].
+pub const INSTANCE_NESTED: u64 = 1 << 62;

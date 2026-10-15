@@ -97,8 +97,11 @@ Repeater instances get synthetic ids keyed by **row**, not window slot:
 `1<<63 | repeater_idx<<44 | row<<12 | template_node`. Scrolling by five
 rows keeps the five still-visible rows' ids identical (tested) — an agent
 watching "row 7" keeps watching row 7. Documented limits: repeater table
-index < 2^19, template < 2^12 nodes, rows < 2^32, one nesting level of
-synthetic ids.
+index < 2^18, template < 2^12 nodes, rows < 2^32. An arena inside an
+arena (M91, R-l-1) sets bit 62 as well, keeps the outermost table
+container, and mixes the path to it into 32 bits in place of the row
+(`observe::instance_id`); until then the second level shifted the parent
+id unmasked, and sibling repeaters' inner rows shared ids.
 
 ## Deferred, deliberately
 
