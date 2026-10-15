@@ -319,6 +319,7 @@ fn baseline_for(adapter: &str) -> (&'static str, Option<&'static [usize; NREG]>)
 /// Pixels over `soft` inside `r` (`[x0, y0, x1, y1)`, whole pixels,
 /// clamped to the frame), and the worst channel delta there.
 fn region_over(a: &[u8], b: &[u8], w: u32, r: [u32; 4], soft: u8) -> (usize, u8) {
+    same_frame(a, b);
     let h = (a.len() / 4) as u32 / w;
     let mut over = 0;
     let mut worst = 0u8;
@@ -335,9 +336,24 @@ fn region_over(a: &[u8], b: &[u8], w: u32, r: [u32; 4], soft: u8) -> (usize, u8)
     (over, worst)
 }
 
+/// **Two buffers of one frame, or a failure by name** (M91/T91.64,
+/// R-wgpu-15). `compare` zipped its buffers, so a readback that came back
+/// empty (`Gpu::read_rgba`'s answer to a failed map) scored as identical
+/// to any canvas, and two comparing tests stayed green with the GPU's
+/// pixels gone.
+fn same_frame(a: &[u8], b: &[u8]) {
+    assert!(
+        !a.is_empty() && a.len() == b.len() && a.len().is_multiple_of(4),
+        "the two frames are not the same size: {} and {} bytes (an empty one is a failed readback)",
+        a.len(),
+        b.len()
+    );
+}
+
 /// Per-pixel comparison over the whole frame: the worst channel
 /// difference, and how many pixels differ by more than `soft`.
 fn compare(a: &[u8], b: &[u8], soft: u8) -> (u8, usize) {
+    same_frame(a, b);
     let mut worst = 0u8;
     let mut over = 0usize;
     for (pa, pb) in a.chunks_exact(4).zip(b.chunks_exact(4)) {

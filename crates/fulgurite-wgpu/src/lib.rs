@@ -2282,6 +2282,13 @@ impl Gpu {
     /// [`software::Canvas::pixels`], so a test can subtract one from the
     /// other.
     ///
+    /// **A failed readback is an empty vector, never a short one**, and
+    /// says why on stderr (M91/T91.64, R-wgpu-15). A caller must check the
+    /// length against [`Gpu::size`]: `fulgurite-winit`'s `frame_rgba`
+    /// answers "not checkable", and `tests/parity.rs`'s `compare` refuses
+    /// a buffer of the wrong length, which it used to score as identical
+    /// because it zipped the two.
+    ///
     /// [`software::Canvas::pixels`]: fulgurite_shell::software::Canvas::pixels
     pub fn read_rgba(&mut self) -> Vec<u8> {
         let (w, h) = self.size;
@@ -2321,14 +2328,37 @@ impl Gpu {
         self.queue.submit([enc.finish()]);
 
         let slice = staging.slice(..);
-        slice.map_async(wgpu::MapMode::Read, |_| {});
+        let (tx, rx) = std::sync::mpsc::channel();
+        slice.map_async(wgpu::MapMode::Read, move |r| {
+            let _ = tx.send(r);
+        });
         // Blocking is the point: a readback is a test and a screenshot,
         // never a frame.
-        let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+        if let Err(e) = self.device.poll(wgpu::PollType::wait_indefinitely()) {
+            eprintln!("fulgurite: readback: the device did not finish ({e}); answering no pixels");
+            return Vec::new();
+        }
+        match rx.try_recv() {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => {
+                eprintln!("fulgurite: readback: the map failed ({e}); answering no pixels");
+                return Vec::new();
+            }
+            Err(_) => {
+                eprintln!("fulgurite: readback: the map never completed; answering no pixels");
+                return Vec::new();
+            }
+        }
         let mut out = Vec::with_capacity(unpadded * h as usize);
-        if let Ok(data) = slice.get_mapped_range() {
-            for row in 0..h as usize {
-                out.extend_from_slice(&data[row * padded..row * padded + unpadded]);
+        match slice.get_mapped_range() {
+            Ok(data) => {
+                for row in 0..h as usize {
+                    out.extend_from_slice(&data[row * padded..row * padded + unpadded]);
+                }
+            }
+            Err(e) => {
+                eprintln!("fulgurite: readback: the mapped range is unavailable ({e}); answering no pixels");
+                return Vec::new();
             }
         }
         staging.unmap();
