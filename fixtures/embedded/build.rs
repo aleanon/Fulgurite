@@ -13,7 +13,10 @@
 //! out in: two builds that differed only by an unused feature had 780
 //! `.text` bytes apart. Kill rule K1 compares bytes
 //! (`scripts/check_lss_parity.sh`), so the two builds must differ in the
-//! sheet and in nothing else.
+//! sheet and in nothing else. **That script reads the cfg back** from
+//! cargo's `build-script-executed` record (`scripts/lib/firmware.sh`'s
+//! `FIRMWARE_SHEET`) and refuses a side that did not link the sheet it
+//! claims to (M91/T91.45): a marker outside the bytes it compares.
 fn main() {
     println!("cargo:rustc-check-cfg=cfg(fulgurite_lss_sheet)");
     println!("cargo:rerun-if-env-changed=FULGURITE_SHEET");

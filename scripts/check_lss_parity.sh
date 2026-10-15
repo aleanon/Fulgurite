@@ -11,9 +11,12 @@
 # Bytes, not sizes: a sheet lowered to different rules of the same size
 # (a colour swapped) keeps every size and changes `.rodata`.
 #
-# Precondition, checked before the comparison is read: the firmwares that
-# cascade must link `cascade_range` -- the code the sheet feeds. Without
-# it both sides could agree about a binary in which no sheet is used.
+# Preconditions, checked before the comparison is read. Each side linked
+# the sheet it claims to: cargo's `build-script-executed` record carries
+# `cfg(fulgurite_lss_sheet)` for the lss side and not for the other
+# (M91/T91.45). And the firmwares that cascade must link
+# `cascade_range` -- the code the sheet feeds. Without it both sides could
+# agree about a binary in which no sheet is used.
 #
 # The `lss` side builds in its own target directory, so neither build
 # relinks the other's (the default side is scripts/lib/firmware.sh's,
@@ -24,30 +27,37 @@ export LC_ALL=C
 
 # shellcheck source=lib/firmware.sh
 source scripts/lib/firmware.sh
+
+# Which sheet each side linked, from cargo's own report of the build
+# (FIRMWARE_SHEET, scripts/lib/firmware.sh) -- M91/T91.45,
+# R-scripts-gates-8. Before it, nothing said the lss side had used the
+# lss sheet: with the variable renamed, both builds linked the
+# hand-written `SHEET`, the comparison was a binary against itself, and
+# K1 passed. The report lives outside the compared bytes, so asking it
+# leaves `.text` and `.rodata` as they were.
+# Unset, not empty: build.rs reruns when the variable changes, and the
+# hand side's target directory is shared with check_text.sh and check_bss.sh.
+unset FULGURITE_SHEET
 firmware_build || exit 1
+[ "$FIRMWARE_SHEET" = hand ] || {
+    echo "lss-parity: the hand-written side linked sheet '$FIRMWARE_SHEET', not 'hand' -- the comparison would not be of two sheets" >&2
+    exit 1
+}
 declare -A HAND
 for name in $FIRMWARE_BINS; do HAND[$name]=$(firmware_path "$name"); done
 
 LSS_DIR="${CARGO_TARGET_DIR:-target}/lss-parity"
-bins=""; for b in $FIRMWARE_BINS; do bins="$bins --bin $b"; done
-# shellcheck disable=SC2086
-json=$(FULGURITE_SHEET=lss CARGO_TARGET_DIR="$LSS_DIR" cargo build --release -q -p embedded $bins \
-    --features firmware --target "$FIRMWARE_TARGET" --message-format=json) || {
+FULGURITE_SHEET=lss CARGO_TARGET_DIR="$LSS_DIR" firmware_build || {
     echo "lss-parity: the include_lss! firmware build failed" >&2
     exit 1
 }
+[ "$FIRMWARE_SHEET" = lss ] || {
+    echo "lss-parity: the include_lss! side linked sheet '$FIRMWARE_SHEET', not 'lss' -- cargo reports no cfg(fulgurite_lss_sheet), so K1 would compare a sheet with itself" >&2
+    exit 1
+}
+echo "lss-parity: sheets linked, as cargo reports them: hand side 'hand', lss side '$FIRMWARE_SHEET'"
 declare -A LSS
-while read -r name path; do LSS[$name]=$path; done < <(printf '%s\n' "$json" | python3 -c '
-import json, sys
-for line in sys.stdin:
-    try:
-        m = json.loads(line)
-    except ValueError:
-        continue
-    t = m.get("target", {})
-    if m.get("reason") == "compiler-artifact" and "bin" in t.get("kind", []) and m.get("executable"):
-        print(t["name"], m["executable"])
-')
+for name in $FIRMWARE_BINS; do LSS[$name]=$(firmware_path "$name"); done
 
 # section BIN NAME -> "<size> <sha256>" of that section's bytes. ELF32
 # little-endian, as the thumb target links; host binutils' objcopy does

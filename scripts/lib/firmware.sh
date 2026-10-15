@@ -7,6 +7,7 @@
 #   # FIRMWARE          the paint-only binary (`firmware`)
 #   # FIRMWARE_BINS     every gated binary's name, paint-only first
 #   # firmware_path N   the linked binary for name N
+#   # FIRMWARE_SHEET    `lss` or `hand`: which `SHEET` the build linked
 #
 # WHY THE PATH COMES FROM CARGO. Both scripts used to read a hard-coded
 # `target/thumbv7em-none-eabihf/release/firmware`. With CARGO_TARGET_DIR
@@ -22,6 +23,14 @@
 # with every gate green. The other three link what a device does
 # (fixtures/embedded/src/bin/, and docs/results-embedded.md for what each
 # costs). One cargo call builds all four.
+#
+# WHICH SHEET (M91/T91.45, R-scripts-gates-8). The fixture's build.rs
+# sets `cfg(fulgurite_lss_sheet)` when FULGURITE_SHEET=lss, and that cfg
+# is what makes `SHEET` an `include_lss!`. Cargo reports the cfgs a build
+# script set in its `build-script-executed` record, fresh build or cached,
+# so FIRMWARE_SHEET is read from there: from cargo's account of the build
+# and not from the binary, whose `.text` and `.rodata` K1 compares and a
+# marker would change. No record for the fixture is an error, not `hand`.
 
 FIRMWARE_TARGET=thumbv7em-none-eabihf
 FIRMWARE_BINS="firmware firmware_interactive firmware_bind firmware_cascade"
@@ -39,6 +48,7 @@ firmware_build() {
 import json, sys
 want = sys.argv[1].split()
 exe = {}
+sheet = None
 for line in sys.stdin:
     try:
         m = json.loads(line)
@@ -48,18 +58,25 @@ for line in sys.stdin:
     if m.get("reason") == "compiler-artifact" and t.get("name") in want \
             and "bin" in t.get("kind", []) and m.get("executable"):
         exe[t["name"]] = m["executable"]
+    if m.get("reason") == "build-script-executed" and "/fixtures/embedded#" in m.get("package_id", ""):
+        sheet = "lss" if "fulgurite_lss_sheet" in m.get("cfgs", []) else "hand"
 missing = [w for w in want if w not in exe]
 if missing:
     sys.exit("firmware: cargo reported no executable for " + ", ".join(missing))
+if sheet is None:
+    sys.exit("firmware: cargo reported no build-script record for the embedded fixture, so which SHEET it linked is unknown")
+print("@sheet", sheet)
 for w in want:
     print(w, exe[w])
 ' "$FIRMWARE_BINS") || return 1
+    FIRMWARE_SHEET=$(printf '%s\n' "$FIRMWARE_PATHS" | awk '$1 == "@sheet" {print $2}')
+    FIRMWARE_PATHS=$(printf '%s\n' "$FIRMWARE_PATHS" | awk '$1 != "@sheet"')
     local name path
     while read -r name path; do
         [ -f "$path" ] || { echo "firmware: cargo reported $path, which does not exist" >&2; return 1; }
     done <<<"$FIRMWARE_PATHS"
     FIRMWARE=$(firmware_path firmware)
-    export FIRMWARE FIRMWARE_PATHS FIRMWARE_BINS
+    export FIRMWARE FIRMWARE_PATHS FIRMWARE_BINS FIRMWARE_SHEET
 }
 
 # The linked binary for one name, from the last firmware_build.
