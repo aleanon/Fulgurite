@@ -16,6 +16,7 @@ not compile.
 
 ```rust
 use fulgurite::prelude::*;
+use fulgurite_widgets::prelude::*;
 
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 12.0)]
@@ -26,25 +27,32 @@ struct Ui {
     value: Label<String>,
     gap: Spacer,
     #[widget_id("inc")]
-    inc: Button<Counter>,
+    inc: Button<Tally>,
 }
 
-#[derive(DeriveApp, Default)]
+#[derive(DeriveApp)]
 struct Counter {
     #[tree]
     ui: Ui,
-    #[bind(ui.value, "count: {}")]
+    #[state]
+    #[bind(ui.value, count, "count: {}")]
+    tally: Tally,
+}
+
+#[derive(Default)]
+struct Tally {
     count: i64,
 }
 
-fn on_inc(c: &mut Counter, _: &EventCtx) {
-    c.count += 1;
+fn on_inc(t: &mut Tally, _: &EventCtx) {
+    t.count += 1;
 }
 ```
 
 `#[bind]` is the whole update step: the frame loop refreshes the label
 from `count` between input and layout, so a handler cannot leave a stale
-value on screen.
+value on screen. `#[state]` is what a handler receives, and the tree is
+not in it, so a handler cannot write a widget at all.
 
 `examples/counter` is this program, complete — it renders to a PPM and
 drives its own buttons through the agent protocol, so it doubles as a
@@ -68,11 +76,16 @@ just hot-demo      # swap a dylib under a running app and check state survived
 
 | crate | what it is |
 |---|---|
-| `fulgurite` | the core: widget traits, layout, style, text, events, the §6 escape hatches |
-| `fulgurite-macros` | `StaticTree`, `Reloadable`, `App` |
-| `fulgurite-shell` | the frame loop (`Host`) and a software renderer, headlessly testable |
+| `fulgurite` | the core: widget traits, layout, style, events, the static-tree containers the derive builds (`Either`, `List`, `Dyn`, `Repeat`) |
+| `fulgurite-macros` | the derives: `StaticTree`, `App`, `Reloadable`, and `include_lss!` |
+| `fulgurite-widgets` | every widget an application places, from `Label` and `Button` to `DataGrid` |
+| `fulgurite-shell` | the frame loop (`Host`), the program description, and the software renderer, headlessly testable |
+| `fulgurite-text` | complex-script text: bidi, shaping and line breaking (behind the shell's `shaping` feature) |
+| `fulgurite-lss` | `.lss` stylesheets, parsed at compile time into the same `const` rules a person writes by hand |
+| `fulgurite-winit` | the window: `run` in one call, and the levels below it |
+| `fulgurite-wgpu` | a GPU renderer, a separate crate so nothing pays for wgpu unless it names it |
 | `fulgurite-agent` | a JSON-RPC surface an agent drives the app through — the same input queue a user's mouse uses |
-| `fulgurite-reload` | the `extern "C"` shims for hot reload; separate because the core contains no `unsafe` |
+| `fulgurite-reload` | the `extern "C"` shims for hot reload; separate because it is the one crate allowed `unsafe` |
 
 ## Where to read next
 
@@ -84,34 +97,30 @@ just hot-demo      # swap a dylib under a running app and check state survived
 - **Why any of it is shaped this way** — `docs/00-handoff-static-tree.md`,
   the design record. Sections carry DECIDED / SUPERSEDED / REFINED
   markers.
-- **What is next** — `docs/plan-architecture-v2.md` is the work queue;
-  `docs/README.md` indexes every document with its status and whether its
-  numbers are still reproducible.
+- **What is next** — the work queue is in `AGENT.md`, which names the
+  current plan and every milestone's state; `docs/README.md` indexes
+  every document in `docs/`.
 
 ## Status
 
-`just tally` opens a window. `examples/counter-window` is the only crate
-with an OS dependency, and it is two functions long — window events into
-`Host::post`, `Canvas::pixels` blitted to the surface — because the shell
-was built to stop exactly there. The same tree, layout, paint and
-renderer run headlessly under `--headless`, which is how the example is
-checked in CI. The window also serves the agent protocol, so an agent
-can click it, read the tree and take a screenshot from a shell:
-`.claude/skills/verifying-apps` is the ladder.
+`just tally` opens a window. The window is `fulgurite-winit`'s:
+`examples/counter-window` describes a program and calls `Program::run`,
+which owns the event loop, the agent endpoint, the accessibility adapter
+and IME (`docs/plan-tally-slim.md`). The same tree, layout, paint and
+renderer run headlessly: `just tally-frame` writes one frame through
+`FULGURITE_SHOT`, and `just tally-drive` drives the program through the
+agent protocol without a window. The window also serves the agent
+protocol, so an agent can click it, read the tree and take a screenshot
+from a shell: `.claude/skills/verifying-apps` is the ladder.
 
-Text is real (`fontdue`, behind the shell's `truetype` feature); the
-default is still a deterministic stand-in so tests can assert on
-geometry. Lumen's `lumen-text` and `lumen-render` were measured and
-declined — 74 and 84 transitive crates against this project's 6, and
-both hard-depend on `lumen-core`, the reactive architecture this is an
-alternative to (`docs/text-render-adoption-decision.md`). The seam they
-would have plugged into is what was adopted instead.
+Text is real (`fontdue`, behind the shell's `truetype` feature, and
+`rustybuzz` shaping behind `shaping`); the default is still a
+deterministic stand-in so tests can assert on geometry. Lumen's
+`lumen-text` and `lumen-render` were measured and declined — 74 and 84
+transitive crates against this project's 6, and both hard-depend on
+`lumen-core`, the reactive architecture this is an alternative to
+(`docs/text-render-adoption-decision.md`). The seam they would have
+plugged into is what was adopted instead.
 
-**Milestones M0–M9 are complete** (2026-09-04). Since M7 the frame is
-incremental — a click redraws ~4% of the window, 0.15 ms p95 against
-2.3 ms before (`docs/results-frame-cost.md`) — every event routes, a
-widget can edit itself (`Node::on_event`), controls respond while held,
-and there is a scroll region and a text field. An agent can click,
-type, screenshot, and ask `ui.explain` why a click did not land.
-`docs/plan-architecture-v2.md` records what is deliberately *not* built
-and why, beside each decision.
+Which milestones are done, and what each measured, is `AGENT.md`'s work
+queue; the figures themselves live in the `docs/results-*.md` it cites.
