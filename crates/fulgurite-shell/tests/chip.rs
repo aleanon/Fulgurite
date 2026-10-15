@@ -106,3 +106,33 @@ fn a_selected_chip_is_drawn_selected() {
     println!("outlines: {before} unselected, {} selected", strokes(&h));
     assert_eq!((before, strokes(&h)), (0, 1), "selection is not drawn");
 }
+
+/// **The × is where it is drawn, whatever the padding** — M91,
+/// R-widgets-other-2. `on_event` placed the × with a literal 8 px for the
+/// right padding while `paint` drew it inside the styled one, so a chip
+/// styled `padding-right: 24px` ran `on_click` for a press on its ×.
+/// `a_click_on_the_body_selects_and_on_the_x_removes` could not see it:
+/// it ran on the default 12 px, where the two disagree by too little.
+#[test]
+fn the_x_follows_a_styled_right_padding() {
+    use fulgurite::style::{Edges, Patch, Rule, Selector};
+    let mut h = host();
+    let pad = Edges { left: 12.0, right: 24.0, top: 5.0, bottom: 5.0 };
+    h.set_stylesheet(&[Rule::new(Selector::Id("chip"), Patch::new().padding(pad))]);
+    h.pump();
+    let s = h.states[node("chip")];
+    assert_eq!(s.pad.2, 24.0, "setup: the styled padding did not resolve");
+    // The ×'s drawn centre, as `Chip::paint` computes it.
+    let x = s.pos.x + s.size.w - s.pad.2 - Chip::<&'static str, App>::REMOVE_W / 2.0 + 2.0;
+    let y = s.pos.y + s.size.h / 2.0;
+    let handled = press(&mut h, x, y, x);
+    println!(
+        "padding-right {}: × drawn at x {x} (chip right edge {}); clicks {}, removes {} (want 0, 1)",
+        s.pad.2,
+        s.pos.x + s.size.w,
+        h.app.clicks,
+        h.app.removes
+    );
+    assert!(handled, "setup: the press on the chip was not handled");
+    assert_eq!((h.app.clicks, h.app.removes), (0, 1), "a press on the drawn × ran on_click");
+}

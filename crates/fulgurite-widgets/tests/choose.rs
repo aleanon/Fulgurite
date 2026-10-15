@@ -69,6 +69,33 @@ fn a_choice_is_taken_once() {
     assert_eq!(l.take_picked(), None, "the same choice was served twice");
 }
 
+/// **A row is chosen where it is painted, whatever the padding** — M91,
+/// R-widgets-other-2. `on_event` took a literal 6 px off the pointer's y
+/// for the top padding while `paint` offset the rows by the styled one,
+/// so with `padding-top: 12px` a release near a row's foot chose the
+/// next. Every test above ran on the default 6 px, where the two agree —
+/// M27/T27.11 #14 fixed this same split in `Tree`.
+#[test]
+fn a_release_chooses_the_row_painted_under_it_with_a_styled_padding() {
+    let mut l = OptionList::new(&OPTS);
+    let mut styles = fulgurite::pass::default_styles(&l);
+    styles[0].padding.top = 12.0;
+    let mut st = vec![NodeState::default(); 1];
+    let mut m = fulgurite::cx::BlockMetrics;
+    {
+        let mut cx = fulgurite::LayoutCx::new(&mut m);
+        Node::layout(&mut l, &mut cx, VIEW, &styles, &mut st, 0);
+    }
+    Node::place(&mut l, Point { x: 0.0, y: 0.0 }, &styles, &mut st, 0);
+    assert_eq!(st[0].pad.1, 12.0, "setup: the styled padding did not resolve");
+    // Row 0 is painted over [pad, pad + 30): 3 px above its foot.
+    let y = st[0].pad.1 + 30.0 - 3.0;
+    release_at(&mut l, y);
+    let got = l.take_picked();
+    println!("padding-top {}: release at y {y}, inside painted row 0; chose {got:?} (want Some(0))", st[0].pad.1);
+    assert_eq!(got, Some(0), "a release chose a row other than the one painted under it");
+}
+
 /// The filter is ASCII-case-insensitive, and it says so rather than
 /// pretending to be Unicode-correct.
 #[test]

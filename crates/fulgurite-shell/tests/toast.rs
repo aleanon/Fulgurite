@@ -113,3 +113,36 @@ fn a_press_elsewhere_leaves_a_window_toast_up() {
     println!("popup open after a press at ({x}, {y}): {}", h.app.ui.pop.open);
     assert!(h.app.ui.pop.open, "a press elsewhere dismissed the toast's popup");
 }
+
+/// **The × is where it is drawn, whatever the padding** — M91,
+/// R-widgets-other-2. `on_event` placed the × zone with a literal 12 px
+/// while `paint` drew the × inside the styled right padding, so a toast
+/// styled `padding-right: 40px` ignored a press on its ×.
+/// `the_x_closes_it_and_a_toast_without_one_takes_no_press` pressed 6 px
+/// from the edge on the default padding, which both answers include.
+#[test]
+fn the_x_follows_a_styled_right_padding() {
+    use fulgurite::style::{Edges, Length, Patch, Rule, Selector};
+    let mut h = host(true);
+    let pad = Edges { left: 16.0, right: 40.0, top: 10.0, bottom: 10.0 };
+    h.set_stylesheet(&[
+        Rule::new(Selector::Kind("Slot"), Patch::new().width(Length::Shrink)),
+        Rule::new(Selector::Id("toast"), Patch::new().padding(pad)),
+    ]);
+    h.pump();
+    let s = toast(&h);
+    assert_eq!(s.pad.2, 40.0, "setup: the styled padding did not resolve");
+    // The ×'s drawn centre, as `Toast::paint` computes it.
+    let (x, y) = (s.pos.x + s.size.w - s.pad.2 - Toast::<&'static str>::CLOSE_W / 2.0 + 2.0, s.pos.y + s.size.h / 2.0);
+    h.post(Event::PointerDown { x, y, button: fulgurite::PointerButton::Left, clicks: 1 });
+    let down = h.pump();
+    h.post(Event::PointerUp { x, y, button: fulgurite::PointerButton::Left });
+    h.pump();
+    println!(
+        "padding-right {}: × drawn at x {x} (toast right edge {}); press handled {down}, shown after {}",
+        s.pad.2,
+        s.pos.x + s.size.w,
+        h.app.ui.pop.content.t.is_shown()
+    );
+    assert!(!h.app.ui.pop.content.t.is_shown(), "a press on the drawn × did not close the toast");
+}

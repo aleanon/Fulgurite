@@ -670,6 +670,11 @@ pub struct Toast<S: TextStorage = &'static str> {
     /// A press began on the ×.
     on_close: bool,
     width: f32,
+    /// Its resolved right padding, kept from `layout`, because the × is
+    /// drawn inside it. A literal 12 px stood here until M91
+    /// (R-widgets-other-2): a toast styled `padding-right: 40px` ignored
+    /// a press on its ×.
+    pad_right: f32,
 }
 
 impl<S: TextStorage + Default> Default for Toast<S> {
@@ -683,7 +688,7 @@ impl<S: TextStorage> Toast<S> {
     pub const CLOSE_W: f32 = 20.0;
 
     pub fn new(text: S) -> Self {
-        Toast { text, closable: false, hidden: false, remaining: None, on_close: false, width: 0.0 }
+        Toast { text, closable: false, hidden: false, remaining: None, on_close: false, width: 0.0, pad_right: 0.0 }
     }
 
     /// Show it — for `ms` milliseconds, or until hidden when `None`.
@@ -723,7 +728,8 @@ impl<S: TextStorage> Toast<S> {
     }
 
     fn on_x(&self, x: f32) -> bool {
-        self.closable && x >= self.width - self.extra() - 12.0
+        // The × column as `paint` draws it: inside the right padding.
+        self.closable && x >= self.width - self.pad_right - self.extra()
     }
 }
 
@@ -795,6 +801,7 @@ impl<S: TextStorage> Node for Toast<S> {
         let content = Size { w: t.w + me.padding.horizontal() + self.extra(), h: t.h + me.padding.vertical() };
         let s = fulgurite::ops::resolve_self(limits, &me, content);
         self.width = s.w;
+        self.pad_right = me.padding.right;
         fulgurite::ops::record_painted(st, i, limits, s, &me)
     }
 

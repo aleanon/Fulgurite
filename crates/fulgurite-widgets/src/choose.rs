@@ -69,6 +69,11 @@ pub struct OptionList {
     scroll: f32,
     /// The rows' full height, padding included, for the scroll clamp.
     content_h: f32,
+    /// The resolved top padding, kept from `layout`: `paint` offsets the
+    /// rows by it, so `on_event` has to turn a y into a row by it too. A
+    /// literal 6 px stood here until M91 (R-widgets-other-2), and with
+    /// `padding-top: 12px` a release near a row's foot chose the next.
+    pad_top: f32,
 }
 
 impl Default for OptionList {
@@ -85,6 +90,7 @@ impl Default for OptionList {
             current: None,
             scroll: 0.0,
             content_h: 0.0,
+            pad_top: 0.0,
         }
     }
 }
@@ -331,6 +337,7 @@ impl Node for OptionList {
         let s = fulgurite::ops::resolve_self(limits, &me, content);
         self.height = s.h;
         self.content_h = content.h;
+        self.pad_top = me.padding.top;
         self.scroll = self.scroll.clamp(0.0, (self.content_h - self.height).max(0.0));
         fulgurite::ops::record_painted(st, i, limits, s, &me)
     }
@@ -423,14 +430,14 @@ impl Node for OptionList {
             Event::Leave => self.hot.take().is_some(),
             Event::Hover { .. } => {
                 let was = self.hot;
-                self.hot = self.row_at(cx.local.y - 6.0);
+                self.hot = self.row_at(cx.local.y - self.pad_top);
                 was != self.hot
             }
             // **On the *up*, not the down.** A press-and-drag that
             // leaves the list must not choose — every menu in every
             // toolkit commits on release, and choosing on the press also
             // closes the list under the finger that is still down.
-            Event::PointerUp { .. } => match self.row_at(cx.local.y - 6.0) {
+            Event::PointerUp { .. } => match self.row_at(cx.local.y - self.pad_top) {
                 Some(idx) => {
                     self.picked = Some(idx);
                     true

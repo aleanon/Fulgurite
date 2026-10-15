@@ -298,6 +298,11 @@ pub struct Chip<T: TextStorage = &'static str, S: 'static = ()> {
     on_x: bool,
     /// Its own width, for which part a press is on.
     width: f32,
+    /// Its resolved right padding, kept from `layout`: the × is drawn
+    /// inside it, so the press zone has to be measured from it too. A
+    /// literal 8 px stood here until M91 (R-widgets-other-2), and a chip
+    /// styled `padding-right: 24px` ran `on_click` for a press on its ×.
+    pad_right: f32,
     /// The text's measured box, keyed on a fold of its bytes.
     ///
     /// **It had none** until M26/T26.8: this widget shaped on every
@@ -331,6 +336,7 @@ impl<T: TextStorage, S: 'static> Chip<T, S> {
             on_remove: None,
             on_x: false,
             width: 0.0,
+            pad_right: 0.0,
             measured: fulgurite::text::FoldedText::new(),
         }
     }
@@ -414,6 +420,7 @@ impl<T: TextStorage, S: 'static> Node for Chip<T, S> {
         let content = Size { w: m.w + me.padding.horizontal() + self.extra(), h: m.h + me.padding.vertical() };
         let size = resolve_self(limits, &me, content);
         self.width = size.w;
+        self.pad_right = me.padding.right;
         record_painted(st, i, limits, size, &me)
     }
 
@@ -471,7 +478,8 @@ impl<T: TextStorage, S: 'static> Node for Chip<T, S> {
         // Which part the gesture is on, for the handler pass 2 asks for.
         // A press and its release must both be on the × — a press that
         // slides off it and lets go on the body is a click, not a remove.
-        let over = self.removable && cx.local.x >= self.width - self.extra() - 8.0;
+        // The × column as `paint` draws it: inside the right padding.
+        let over = self.removable && cx.local.x >= self.width - self.pad_right - self.extra();
         match ev {
             Event::PointerDown { .. } => self.on_x = over,
             Event::PointerUp { .. } => self.on_x &= over,
