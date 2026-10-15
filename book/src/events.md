@@ -179,10 +179,11 @@ shape of that seam is decided by one rule:
 > **No code reference may be held by in-flight work.**
 > — `docs/events-decision.md`, rule 3
 
-`fresh()` rebuilds the widget tree on a hot reload, but it cannot reach
-into a pending future and swap the pointer that future captured. Work in
-flight would complete into the *old* library's logic — safe, because the
-old library is never unloaded, and still last week's code.
+A hot reload rebuilds the widget tree through the new build's boot, but
+it cannot reach into a pending future and swap the pointer that future
+captured. Work in flight would complete into the *old* library's logic —
+safe, because the old library is never unloaded, and still last week's
+code.
 
 So everything at this seam is **data**.
 

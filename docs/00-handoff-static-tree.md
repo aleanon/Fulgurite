@@ -587,6 +587,18 @@ This is strictly better than `#[serde(skip)]`: `Saved` **cannot** contain a
 vtable or function pointer, because the type does not have those fields. The
 use-after-free stops being a discipline and becomes structurally impossible.
 
+**AMENDED 2026-10-15 (M91/T91.55, R-docs-3): the trait above is the
+design, not the code.** There is no `fresh()` and no `Saved` mirror
+type. M49/T49.4 removed `fresh()`, because it was a second construction
+path beside the program's boot that nothing checked against it (R5-F10,
+`docs/plan-reload-hardening.md` T49.4): an application is built by its
+program's boot, always, and a swap re-runs the *new* build's boot and
+grafts the kept values onto what it built. `Reloadable` is `save`, which
+returns the keep-half as a pointer-free `serde_json` `Value`, and
+`restore`, which grafts it (`crates/fulgurite/src/reload.rs`). The
+guarantee this paragraph argues for still holds: only `#[reload(keep)]`
+fields are saved, so no vtable or function pointer is.
+
 ### Container impls — saved data drives arity
 
 ```rust
@@ -604,7 +616,9 @@ impl<W: Reloadable> Reloadable for Vec<W> {
 ```
 
 `App::fresh()` gives a zero-row list; the restore gives back all 47. This rule
-applies everywhere collections appear.
+applies everywhere collections appear. *(AMENDED, R-docs-3: the code's
+`Vec`, `Option` and `Repeat` impls build each row with `Default`, which is
+all a row's `fresh()` ever was, and the application comes from the boot.)*
 
 ### Events must be data, not closures
 
@@ -621,7 +635,7 @@ struct Button { on_click: Msg }
 
 This is not merely a workaround for unserializable closures. A closure that
 captured meaningful state — `move |s| s.items.remove(idx)` — gets whatever `idx`
-the new `fresh()` hands it, which for a dynamically built list is wrong.
+the new build hands it, which for a dynamically built list is wrong.
 `Msg::Remove(idx)` survives because `idx` is data in the `keep` half. **Elm-style
 message dispatch is the precondition for hot reload here.**
 
@@ -707,9 +721,11 @@ event *payloads* must be data, never captures — but the static tree removes
 the reason handlers capture (identity is positional; repeater rows re-bind
 from data every frame and arrive as dispatch arguments), so tree-internal
 handlers are plain `fn` pointer fields (capture-proof by type, re-supplied
-by `fresh()`), already validated live by `Repeat.bind` in the Step 4 demo.
-`Msg`-shaped data survives at exactly one seam: work in flight across a
-frame/thread/reload boundary, which `fresh()` cannot reach into.
+by the new build's boot), already validated live by `Repeat.bind` in the
+Step 4 demo. `Msg`-shaped data survives at exactly one seam: work in flight
+across a frame/thread/reload boundary, which rebuilding the tree cannot
+reach into. *(This said `fresh()` for the rebuild until M49/T49.4 removed
+it; AMENDED, R-docs-3.)*
 Implementation plan: `docs/plan-events.md`.
 
 **MADE CONCRETE 2026-09-20** (M28/T28.4, `docs/plan-tasks.md` §2.5, and
@@ -824,7 +840,8 @@ dylib:
 1. `save()` **while the old lib is still loaded** → pointer-free bytes
 2. Drop the entire old tree (old `Drop` impls run), still loaded
 3. Unload (or don't — see below)
-4. Load new lib, `App::fresh()`, then `restore(bytes)`
+4. Load new lib, run its boot, then `restore(bytes)` *(it said
+   `App::fresh()` until M49/T49.4; AMENDED, R-docs-3)*
 
 The classic bug is keeping the old tree alive across the swap as a safety net,
 which guarantees destructors run against unmapped code.
@@ -1423,7 +1440,7 @@ remains** — which is why §10 Step 1 is the kill criterion.
 2. **Reload sequence for enum/`Either` migration** — when the saved value names
    a variant the new code no longer has, or `Either` saved `A` and the new code
    defaults to `B`. Rule: take the saved variant when it still exists, fall back
-   to `fresh()` when it does not, **and log it** — silent fallback is
+   to the value the new build constructed when it does not, **and log it** — silent fallback is
    indistinguishable from a bug in the new code.
    **RESOLVED 2026-08-30:** implemented as per-field fallback-with-log for
    *every* keep field (missing/type-changed/unknown-variant alike), not an

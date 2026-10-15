@@ -16,9 +16,9 @@
 //!
 //! Not a boxed closure. An `fn` parameter refuses a capturing closure at
 //! the call site, by type — the same guarantee the handler fields
-//! already have, for the same reason: `fresh()` rebuilds the tree but
-//! cannot reach into work already in flight and swap the pointer it
-//! captured (`docs/events-decision.md` rule 3).
+//! already have, for the same reason: a swap rebuilds the tree through
+//! the new build's boot but cannot reach into work already in flight
+//! and swap the pointer it captured (`docs/events-decision.md` rule 3).
 //!
 //! The pointer is read out of the loaded build *at the moment of spawn*
 //! and is gone by the time the result comes back. What crosses the frame

@@ -1,9 +1,9 @@
 //! Deferred work re-enters the app as data — plan E3, extended by
 //! M28/T28.1.
 //!
-//! `fresh()` rebuilds the widget tree, but it cannot reach into a pending
-//! future, a timer, or a queued task and swap the code pointer that task
-//! captured. So the one rule at this seam
+//! A hot swap rebuilds the widget tree through the new build's boot, but
+//! it cannot reach into a pending future, a timer, or a queued task and
+//! swap the code pointer that task captured. So the one rule at this seam
 //! (`docs/events-decision.md`): **work in flight may not hold a code
 //! reference.** It sends a *value*; whatever code is loaded when the
 //! value arrives interprets it.

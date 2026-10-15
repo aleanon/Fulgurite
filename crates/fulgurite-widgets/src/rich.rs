@@ -1989,7 +1989,7 @@ impl<S> fulgurite::event::Handlers<S> for RichTextEditor {
 /// **A plain `fn` pointer, not a closure** — the rule the whole
 /// architecture turns on (`docs/events-decision.md`): a `Box<dyn FnMut>`
 /// is a pointer into the old dylib after a reload, and a callback that
-/// captured its data would get whatever `fresh()` handed it. A `fn` that
+/// captured its data would get whatever the new build's boot handed it. A `fn` that
 /// takes the painter and the rect can be re-supplied by name, and
 /// everything it needs to draw arrives as an argument.
 ///

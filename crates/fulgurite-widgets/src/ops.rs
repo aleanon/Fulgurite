@@ -598,7 +598,8 @@ impl Node for Spacer {
 }
 
 /// A clickable leaf. `on_click` is a plain `fn` pointer, never a closure:
-/// it cannot capture, so `fresh()` re-supplies it across a hot reload
+/// it cannot capture, so the new build's boot re-supplies it across a hot
+/// reload
 /// (`docs/events-decision.md`). Payload a closure would have captured
 /// arrives in [`EventCtx`] — notably `ctx.row` inside a repeater.
 pub struct Button<S: 'static, T: TextStorage = &'static str, const ROW: bool = false> {
