@@ -1493,30 +1493,55 @@ fn inked_on_either(g: &mut Gpu, what: &str, cmds: impl IntoIterator<Item = (&'st
 /// `collect` clamped `width.min(half_w)`, and `f32::min` returns the
 /// operand that is a number, so a NaN width became half the box and the
 /// border filled it. `DisplayList::stroked_rect` refuses only
-/// `width <= 0`, which NaN passes, so the builder reaches it too. The
-/// setup asserts the finite twin inks on both, so the zeros below are the
-/// guard and not an empty frame.
+/// `width <= 0`, which NaN passes, so the builder reaches it too.
+///
+/// **And a line whose width is not positive** (R-wgpu-14):
+/// `DisplayList::line` refuses it, but a raw or `wire::decode`d list does
+/// not, and the GPU drew a hairline (`(width / 2).max(0.5)` before its
+/// cull) where the canvas drew nothing for a horizontal line -- and a
+/// hairline for a diagonal one, whose zero-width box still has area. Both
+/// now follow the builder's rule.
+///
+/// The setup asserts each finite twin inks on both, so the zeros below
+/// are the guard and not an empty frame.
 #[test]
-fn a_non_finite_stroke_draws_nothing_on_either_backend() {
+fn a_non_finite_or_empty_stroke_draws_nothing_on_either_backend() {
     let r = [40.0, 30.0, 140.0, 90.0];
     let ink = Color(20, 20, 20, 255);
+    let line = |a: (f32, f32), b: (f32, f32), width: f32| Cmd::Line {
+        a: Point { x: a.0, y: a.1 },
+        b: Point { x: b.0, y: b.1 },
+        width,
+        color: ink,
+    };
     let Some(mut g) = gpu() else { return };
-    let twin = inked_on_either(&mut g, "finite twin", [("StrokedRect", Cmd::StrokedRect { rect: r, color: ink, radius: 6.0, width: 4.0 })]);
-    assert_eq!(twin.len(), 2, "setup: the finite stroke did not ink on both backends: {twin:?}");
+    let twin = inked_on_either(
+        &mut g,
+        "finite twin",
+        [
+            ("StrokedRect", Cmd::StrokedRect { rect: r, color: ink, radius: 6.0, width: 4.0 }),
+            ("Line", line((20.0, 100.0), (210.0, 100.0), 1.0)),
+        ],
+    );
+    assert_eq!(twin.len(), 4, "setup: a finite stroke did not ink on both backends: {twin:?}");
     let mut l = DisplayList::new();
     l.stroked_rect(r, ink, 4.0, f32::NAN);
     println!("setup: the builder records a NaN-width stroke: {} command(s)", l.cmds.len());
     assert_eq!(l.cmds.len(), 1, "setup: the builder refused NaN, so only a raw list reaches it");
     let wrong = inked_on_either(
         &mut g,
-        "non-finite",
+        "non-finite or empty",
         [
             ("width NaN", Cmd::StrokedRect { rect: r, color: ink, radius: 6.0, width: f32::NAN }),
             ("radius NaN", Cmd::StrokedRect { rect: r, color: ink, radius: f32::NAN, width: 4.0 }),
             ("width inf", Cmd::StrokedRect { rect: r, color: ink, radius: 6.0, width: f32::INFINITY }),
+            ("line NaN", line((20.0, 100.0), (210.0, 100.0), f32::NAN)),
+            ("line 0", line((20.0, 100.0), (210.0, 100.0), 0.0)),
+            ("line 0, diag", line((20.0, 100.0), (210.0, 160.0), 0.0)),
+            ("line -2", line((20.0, 100.0), (210.0, 160.0), -2.0)),
         ],
     );
-    assert!(wrong.is_empty(), "a non-finite stroke drew or panicked: {wrong:?}");
+    assert!(wrong.is_empty(), "a non-finite or empty stroke drew or panicked: {wrong:?}");
 }
 
 /// **A text run is cut at its rect, on both backends** — M91, R-close-2

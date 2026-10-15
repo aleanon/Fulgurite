@@ -1758,6 +1758,13 @@ impl Gpu {
                     }
                 }
                 Cmd::Line { a, b, width, color } => {
+                    // **`DisplayList::line`'s rule, for a raw list too**
+                    // (M91/T91.68, R-wgpu-14): a width that is not
+                    // positive -- NaN, zero, negative -- draws nothing.
+                    // The `max(0.5)` below made it a hairline.
+                    if width.is_nan() || *width <= 0.0 {
+                        continue;
+                    }
                     let hw = (width / 2.0).max(0.5);
                     let bounds = [
                         a.x.min(b.x) - hw,

@@ -1445,6 +1445,15 @@ impl Surface<'_> {
                     }
                 }
                 Cmd::Line { a, b, width, color } => {
+                    // **`DisplayList::line`'s rule, for a raw list too**
+                    // (M91/T91.68, R-wgpu-14): a width that is not
+                    // positive -- NaN, zero, negative -- draws nothing.
+                    // Until then a zero-width horizontal line had no box
+                    // and drew nothing, and a diagonal one, whose box has
+                    // area, drew `stroke_line`'s half-pixel hairline.
+                    if width.is_nan() || *width <= 0.0 {
+                        continue;
+                    }
                     let w = width / 2.0;
                     let bounds =
                         [a.x.min(b.x) - w, a.y.min(b.y) - w, a.x.max(b.x) + w, a.y.max(b.y) + w];
