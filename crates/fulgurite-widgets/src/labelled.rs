@@ -16,7 +16,16 @@
 //! hit directly — its hover shade, its press shade, the release rule that
 //! a click must begin and end on it (M57/A9) — with no second path to keep
 //! in step. The control's type is unchanged, so a `Toggle` keeps its own
-//! `on` and handler, and a `Labelled<Slider>` would work the same way.
+//! `on` and handler.
+//!
+//! **For a control that reads where it was pressed, a label press is a
+//! press past its edge.** The hit carries the point in the *control's*
+//! coordinates, and the label sits after the control, so its local x is
+//! beyond the control's width. A toggle does not read the point; a
+//! `Slider` does, and a `Labelled<Slider>` set to 0.25 goes to 1.0 when
+//! its label is pressed (M91, R-widgets-other-7). Labelling such a
+//! control is not supported: the press is not mapped to the control's
+//! centre (D8, `docs/plan-review-fixes-26ff183.md` §4).
 //!
 //! The label's text is `Role::Text` through the seed, at the kind's font
 //! size, and it takes no events of its own.
@@ -193,7 +202,10 @@ impl<W: Widget> Node for Labelled<W> {
 
     /// **A point on the label is a point on the control.** See the module
     /// docs: every consequence of a press follows from answering with the
-    /// control's node, so nothing else here handles events.
+    /// control's node, so nothing else here handles events. The local
+    /// point is the label's, in the control's coordinates, so it lies
+    /// past the control's right edge; a control that reads it (a slider)
+    /// is not one to label this way.
     fn hit(&self, st: &[NodeState], i: usize, x: f32, y: f32) -> Option<fulgurite::Hit> {
         if !fulgurite::hit::contains(&st[i], x, y) {
             return None;
