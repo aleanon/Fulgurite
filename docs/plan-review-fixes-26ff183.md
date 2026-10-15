@@ -1582,6 +1582,23 @@ R-examples-7, R-examples-8).
   - add an AMENDED note to `docs/plan-widgets.md` T11.4 if it claims
     the form;
   - run `scripts/check_book_includes.sh` and `just book`.
+- **Built 2026-10-15** (`ba725bf`..`1a00d2b`). Every finding was still
+  true at HEAD, in whole or in part:
+  - R-core-style-4's `Scaled` sentences in display.rs were already fixed
+    by T91.30 (`0b4211d`); the other sites were not, and the book's
+    frame chapter and the spec's M40 marker carried the same claims.
+  - R-core-pass-5's "`Label` has no `probe` override" is not true; the
+    orphaned paragraph and its contradiction with `probe`'s rule are.
+  - R-core-pass-6 was a codegen change as well as a doc one:
+    `hide_subtree` lost the `#[inline]` meant for `rect_of`, and every
+    firmware shrank (−204 to −320 B); `just stack` stays green.
+    `docs/results-embedded.md`'s headline is dated to the group 2 close
+    and is left for this group's re-measure.
+  - R-shell-host-5's stale sizes were in seven places, not three.
+  - R-examples-8's `--press` default was a behaviour defect, not only
+    drift: it pressed a Divider, which has no control.
+  - Not a finding: `.claude/skills/verifying-apps/SKILL.md` said text
+    fields have no select-all, stale since R-agent-3 (`74d10ff`).
 
 **Close group 5: Phases I, J and K.**
 
@@ -2026,10 +2043,10 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-scripts-gates-3 | S2 | T91.59 | fixed | `56da895`; scale-1 window green as the scale-2 leg, now refused by name |
 | R-scripts-gates-4 | S2 | T91.59 | fixed | `0630bd3`; a software leg on the GPU and 0 drops were unread, now refused |
 | R-tests-vacuous-1 | S2 | T91.2 | fixed | `843bd5c`; union deleted: 0 red, now 1600 px; dilate deleted: 0 red, now 753 px |
-| R-core-pass-5 | S3 | T91.57 | open |  |
+| R-core-pass-5 | S3 | T91.57 | fixed | `a16429b`; 34 lines of `probe`'s old doc removed from `content_absent`, merged into `probe`'s as its reason. Not as written: `Label` does override `probe`, at 26ff183 and at HEAD |
 | R-core-style-2 | S3 | T91.30 | fixed | `0b4211d`; square gradient over 10.5–20.5 inked 11 rows against its rect's 10 → 10 |
 | R-core-style-3 | S3 | T91.22 | fixed | `bae1182`; spacing -50 cascaded as written, no W1012, child at y -30 → repaired to 0, W1012 [spacing]; firmware_interactive +100 B |
-| R-core-style-4 / R-shell-host-4 | S3 | T91.57 | open |  |
+| R-core-style-4 / R-shell-host-4 | S3 | T91.57 | fixed | `ba725bf`; `Recording(Scaled(sink))` → `Scaled(Recording(sink))` (retain, overlay), six → eleven provided, `Seed::reads`, "forwarding wrapper at 1.0" (shell, book), spec AMENDED; `Scaled`'s own docs were already fixed by `0b4211d` |
 | R-core-event-8 | S3 | T91.13 | fixed | `763a8de` |
 | R-core-data-6 | S3 | T91.36 | fixed | `9f1aa41`; one pump over 128 stale + 128 stopped popped 256 → 64 (bound `PER_FRAME`), more-deferred false → true; crossover drain rows inside the parent's range |
 | R-core-data-7 | S3 | T91.36 | fixed | `e52c095`; `every` twice then `cancel`: 33 firings in 1 s → 0; tasks-demo's workaround removed |
@@ -2051,7 +2068,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-shell-session-3 | S3 | T91.43 | fixed | `0af58f0`; second-window and hot-library sessions drew the compiled sheet ([1,1,1]) before, the file and its save after; K3 0 symbols in a release window with a window table |
 | R-widgets-text-5 | S3 | T91.26 | fixed | `4779cc4` (+ `310d75a`, comment); injection (insert path not committing) left the old test green, red on the rebuilt one: preedit Some(2..4) after typing |
 | R-widgets-text-6 | S3 | T91.26 | fixed | `aca66b9`; red caret 4 in "****", green 2 |
-| R-widgets-text-7 | S3 | T91.57 | open |  |
+| R-widgets-text-7 | S3 | T91.57 | fixed | `bac656d`; "No IME" placed in the M9 cut; "no blur event" corrected (`Event::Focus { gained: false }` since M57/A7); the commit still reads the focus bit, unchanged |
 | R-widgets-other-6 | S3 | T91.48 | fixed | `3f06fd4`; a forward Tab re-entry then Right: vertical 0.5 → 0.5 before, 0.5 → 0.55 after; backward entry starts at the last divider |
 | R-widgets-other-7 | S3 | T91.48 | fixed | `4823697`; D8, doc only: a label press on a `Labelled<Slider>` (0.25) set it to 1; the rustdoc says such a control is not one to label |
 | R-agent-4 | S3 | T91.7 | fixed | `1896cf7` |
@@ -2062,15 +2079,15 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-winit-5 | S3 | T91.41 | fixed | `a4ae21d`; Spinner on software, Xephyr :73: 93.9 → 59.5 presents a second (bound 75.0); `just present-rate`. Its GPU accept leg was never run on a GPU (built without `gpu`, and its fallback exited 0); run, it failed at 110.7: R-close-7 (T91.85) |
 | R-reload-1 | S3 | T91.40 | fixed | `e0391f5`; a swap refused by a second session's boot started the new build's step 0 1 time → 0; `Session::start_carried` (vtable appended; ABI stamp and `miri-reload` pass) |
 | R-reload-2 | S3 | T91.40 | fixed | `8d02d4f`; the seam's types read from `session.rs`: undeclared, `A11yTree`'s accesskit field fails by name; 24 types classified, 1 third-party path declared; the claim corrected in `build.rs` and `docs/step4-hot-reload.md` |
-| R-reload-3 | S3 | T91.57 | open |  |
+| R-reload-3 | S3 | T91.57 | fixed | `14e9dea`; the module says `just miri-reload` runs `fixtures/miri-reload` (raw.rs, panic.rs) and nothing runs it under miri |
 | R-reload-4 | S3 | T91.40 | fixed | `6207eea`; copies left after 5 (4 swapped, 1 refused): 5 → 2 |
-| R-examples-1 | S3 | T91.57 | open |  |
+| R-examples-1 | S3 | T91.57 | fixed | `cab4e20`; settled frame `None` (doc said `All`); a frame with one icon pressed: `All`, 100.0% of 1290×2796, and `None` with the press removed; results-glass.md row corrected |
 | R-examples-2 | S3 | T91.51 | fixed | `0a63ed9`; three Button-demo presses then the Modal read "confirmed: 3" → "confirmed: 0" |
 | R-examples-3 | S3 | T91.51 | fixed | `0694bca`; ten re-binds of one grid row: 40 → 0 allocations, a counting allocator in the showcase's own tests |
 | R-examples-4 | S3 | T91.54 | fixed | `532747a`; a loop planted in app.rs: "markers found: []", ok → FAILED naming app.rs: EventLoop, run_app |
 | R-examples-5 | S3 | T91.54 | fixed | `acd88cb`; `Repeat::observe`'s filter inverted (announces only the overrun row): ok → FAILED, announced [row 5] vs on screen [rows 0-4] |
-| R-examples-6 | S3 | T91.57 | open |  |
-| R-examples-7 | S3 | T91.57 | open |  |
+| R-examples-6 | S3 | T91.57 | fixed | `7495659`; ci.yml runs no `just fixtures`; the local `just ci` does (via `check` → `test`) |
+| R-examples-7 | S3 | T91.57 | fixed | `1a00d2b`; D9: claim, About type, buttons and no-op handlers deleted; nodes 21 → 18, every assertion holds; book containers.md → `Tabs`; plan-widgets T11.4 AMENDED |
 | R-scripts-gates-1 / R-tests-vacuous-3 | S3 | T91.1 | fixed | `bfce90e`; 18 skip lines and 48 passes masked, now 0 skips and 11 named failures |
 | R-scripts-gates-5 | S3 | T91.53 | fixed | `1c676bf`; a leak committed in HEAD^ (plant `default-crates-leak-in-parent`): delta 0, green → "moved by 4 against" the merge base |
 | R-scripts-gates-6 | S3 | T91.53 | fixed | `e0a93f0`; fwq's sweep line reworded: 0 sweep lines read, rc 0 → "read 0 sweep lines, expected 4", rc 1 |
@@ -2084,13 +2101,13 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-docs-4 | S3 | T91.56 | fixed | `ce38259`; `--headless` (an opening count to counter-window, so a window) removed; 5 → 10 crates; the queue → AGENT.md; the sample compiled in a scratch crate |
 | R-docs-5 | S3 | T91.56 | fixed | `f89dd37`; 56 of 129 linked (73 unindexed) → 129 of 129; `check_docs_index.sh` in `just static`, red on the old index, plant `docs-index-missing` red by name |
 | R-docs-6 | S3 | T91.55 | fixed | `af0f8c0`; 2.50 ms named as `threads`+`simd`, the default 19.73 ms beside it |
-| R-core-pass-6 | S4 | T91.57 | open |  |
-| R-core-data-9 | S4 | T91.57 | open |  |
-| R-shell-host-5 / R-docs-8 | S4 | T91.57 | open |  |
+| R-core-pass-6 | S4 | T91.57 | fixed | `f492243`; doc line and `#[inline]` moved to `rect_of`; `hide_subtree` no longer inline: firmware_interactive .text −312 B, `just stack` green |
+| R-core-data-9 | S4 | T91.57 | fixed | `6c3f975` |
+| R-shell-host-5 / R-docs-8 | S4 | T91.57 | fixed | `a8209cc`; the three named sites and four more (desc, invalidate, event, input) put in their time beside the asserted 88 B / 84 B |
 | R-shell-session-5 | S4 | T91.37 | fixed | `ae6a602`; documented, as planned; pinned: an answer under the screen is counted 0 (1 when well) and not back after R |
 | R-winit-6 | S4 | T91.41 | fixed | `f7d0ec1`; `take_own`: a platform redraw after a resize left `must_present` true → spent |
 | R-reload-5 | S4 | T91.40 | fixed | `c56e5ae`; a null tree's save: capacity-overflow panic in the loader → refused by the sentinel |
-| R-examples-8 | S4 | T91.57 | open |  |
+| R-examples-8 | S4 | T91.57 | fixed | `bfb8577`; counts → `stage::DEMOS` (65); `--press` default Divider (pressed=false) → Button by name (pressed=true); wake-gate exit 0 → 77 |
 | R-docs-7 | S4 | T91.55 | fixed | `e819434`; 183 µs placed at T26.18, T26.17 #10's 4.04× cited |
 | R-critic-1 | S2 (unverified) | T91.16 | fixed | `2c39bc8`; verified red first (take() after release None); D6's `DragPhase::Ended`, a public enum addition |
 | R-close-1 | S2 | T91.80 | fixed | `8d1c5e7`; 2171 px stale, root 80x60 of 160x120 → 0 px; scale-2 leg green live |
