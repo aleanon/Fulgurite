@@ -38,7 +38,9 @@ something is the way it is, the citation is the answer — follow it.
 ## Is it fast
 
 Yes, and the numbers live elsewhere. A 4K full redraw on the software
-rasteriser is 2.50 ms against a 16 ms budget (`docs/results-threading.md`);
+rasteriser is 2.50 ms against a 16 ms budget with `fulgurite-shell`'s
+opt-in `threads` and `simd` features, and 19.73 ms on one thread, which is
+the default (`docs/results-threading.md`, "Where it ends up");
 a steady-state frame performs zero heap allocations, gated by a counting
 allocator in the test suite (`docs/results-allocation.md`).
 
