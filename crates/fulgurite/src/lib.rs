@@ -212,9 +212,10 @@ pub mod repeat;
 pub mod style;
 pub mod text;
 pub mod widget;
-// A display list as build-independent bytes: the hot-reload boundary
-// (M37/T37.0). Needs a `Vec`, and a `no_std` build that never names it
-// links none of it.
+// A display list as build-independent bytes (M37/T37.0). Measured as the
+// hot-reload boundary and **not** used for it: the window's boundary is
+// borrowed pointers behind an ABI stamp (`wire`'s module docs). Needs a
+// `Vec`, and a `no_std` build that never names it links none of it.
 #[cfg(feature = "alloc")]
 pub mod wire;
 
