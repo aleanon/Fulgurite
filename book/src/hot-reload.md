@@ -31,7 +31,9 @@ both, a kept `Option` came back `None`, with no line.
 A kept struct restores **field by field** too. Add a field to the
 `#[reload(keep)]` struct that holds your state, and the fields it already
 had keep their values; the new one gets its boot value, and the log names
-it (`Counter.tally.step: missing from saved state`).
+it (`Counter.tally.step: missing from saved state`). A map inside it
+keeps its saved entries, and a saved key the new struct refuses is
+dropped and named rather than resetting the rest.
 
 ## `#[reload(...)]` on each field
 

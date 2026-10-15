@@ -150,29 +150,62 @@ pub fn restore_keep<T: serde::Serialize + serde::de::DeserializeOwned>(
     // Only after a plain read failed, so an enum that changed variant, or
     // anything else that reads as a whole, is never merged into the fresh
     // variant's shape.
-    if let (Ok(Value::Object(mut fresh)), Value::Object(saved)) = (to_value(&*slot), v) {
-        let mut missing = Vec::new();
-        merge(&mut fresh, saved, field, &mut missing);
-        if let Ok(x) = from_value(Value::Object(fresh)) {
-            *slot = x;
-            for path in missing {
-                log_fallback(ty, &path, "missing from saved state; the rest of the struct was kept");
+    //
+    // **A saved key the fresh value lacks is copied too** (M91, R-l-3): a
+    // map inside the struct serializes as an object whose keys are its
+    // entries, and the boot value's map rarely has the saved ones. The
+    // first version walked only the fresh object's keys, so every saved
+    // entry was dropped without a line under one that said the rest was
+    // kept. If carrying the extra keys makes the read fail, they are
+    // dropped, and each is named.
+    if let (Ok(Value::Object(fresh)), Value::Object(saved)) = (to_value(&*slot), v) {
+        for carry in [true, false] {
+            let mut merged = fresh.clone();
+            let (mut missing, mut extra) = (Vec::new(), Vec::new());
+            merge(&mut merged, saved, field, carry, &mut missing, &mut extra);
+            if let Ok(x) = from_value(Value::Object(merged)) {
+                *slot = x;
+                for path in missing {
+                    log_fallback(ty, &path, "missing from saved state; the rest of the struct was kept");
+                }
+                if !carry {
+                    for path in extra {
+                        log_fallback(ty, &path, "saved, but does not read back in this build; dropped");
+                    }
+                }
+                return;
             }
-            return;
         }
     }
     log_fallback(ty, field, &format!("incompatible saved value: {plain}"));
 }
 
 /// Lay `saved`'s keys over `fresh`, recursing where both are objects;
-/// record the path of every key `fresh` has and `saved` does not.
-fn merge(fresh: &mut Map<String, Value>, saved: &Map<String, Value>, path: &str, missing: &mut Vec<String>) {
+/// record the path of every key `fresh` has and `saved` does not in
+/// `missing`, and of every key `saved` has and `fresh` does not in
+/// `extra` — copied over when `carry`, left out otherwise.
+fn merge(
+    fresh: &mut Map<String, Value>,
+    saved: &Map<String, Value>,
+    path: &str,
+    carry: bool,
+    missing: &mut Vec<String>,
+    extra: &mut Vec<String>,
+) {
     for (k, f) in fresh.iter_mut() {
         let here = format!("{path}.{k}");
         match (f, saved.get(k)) {
-            (Value::Object(fo), Some(Value::Object(so))) => merge(fo, so, &here, missing),
+            (Value::Object(fo), Some(Value::Object(so))) => merge(fo, so, &here, carry, missing, extra),
             (f, Some(s)) => *f = s.clone(),
             (_, None) => missing.push(here),
+        }
+    }
+    for (k, s) in saved {
+        if !fresh.contains_key(k) {
+            extra.push(format!("{path}.{k}"));
+            if carry {
+                fresh.insert(k.clone(), s.clone());
+            }
         }
     }
 }

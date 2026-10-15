@@ -66,7 +66,11 @@ whole: `Settings {a, b} → {a, b, c}` came back all defaults, and the
 taught pattern keeps all state in one such struct. When a plain read
 fails, `restore_keep` lays the saved object over the fresh value's own
 serialization, key by key and recursively through objects, reads the
-result, and logs each key the saved state lacked. Only after a plain read
+result, and logs each key the saved state lacked. Saved keys the fresh
+value lacks are carried over too, since a map's entries are keys (M91,
+R-l-3: a kept `BTreeMap` inside the struct came back empty under a line
+saying the rest was kept); if carrying them fails the read, they are
+dropped and each is named. Only after a plain read
 fails, so an enum that changed variant is never merged into the fresh
 variant's shape. `just window-reload-demo`'s `v-grow.so` adds a field to
 the kept `Tally` in a live swap: the count survives and the warning names

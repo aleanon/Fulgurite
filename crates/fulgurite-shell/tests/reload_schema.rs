@@ -9,7 +9,7 @@
 //! the kept struct that gained a field must keep the fields it had. The
 //! table prints change, before, after and the lines each row logged.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use fulgurite::reload::{take_log, Reloadable};
 use serde::{Deserialize, Serialize};
@@ -18,13 +18,33 @@ use serde::{Deserialize, Serialize};
 pub struct SettingsV1 {
     pub a: u32,
     pub b: String,
+    /// A map inside the kept struct (M91, R-l-3): its entries are keys,
+    /// and the boot value's map has none of them.
+    pub notes: BTreeMap<String, u32>,
 }
 
 #[derive(Serialize, Deserialize, Default, Debug, Clone, PartialEq)]
 pub struct SettingsV2 {
     pub a: u32,
     pub b: String,
+    pub notes: BTreeMap<String, u32>,
     pub c: bool,
+}
+
+/// A struct that refuses keys it does not know, and swapped one field for
+/// another: the saved key it lost must be dropped *and named* (M91, R-l-3).
+#[derive(Serialize, Deserialize, Default, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct StrictV1 {
+    pub x: u32,
+    pub gone: u32,
+}
+
+#[derive(Serialize, Deserialize, Default, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct StrictV2 {
+    pub x: u32,
+    pub new: u32,
 }
 
 /// Keys that are not strings: serde_json cannot save this map at all.
@@ -39,6 +59,8 @@ pub struct V1 {
     #[reload(keep)]
     pub settings: SettingsV1,
     #[reload(keep)]
+    pub strict: StrictV1,
+    #[reload(keep)]
     pub n: u32,
 }
 
@@ -51,6 +73,8 @@ pub struct V2 {
     #[reload(keep)]
     pub settings: SettingsV2,
     #[reload(keep)]
+    pub strict: StrictV2,
+    #[reload(keep)]
     pub n: u64,
 }
 
@@ -61,6 +85,7 @@ impl Default for V2 {
             ratio: Some(1.5),
             cells: Some(HashMap::from([((0, 0), 1)])),
             settings: SettingsV2::default(),
+            strict: StrictV2::default(),
             n: 0,
         }
     }
@@ -72,7 +97,8 @@ fn swap() -> (V2, Vec<String>) {
     let v1 = V1 {
         ratio: Some(f32::NAN),
         cells: Some(HashMap::from([((3, 4), 9)])),
-        settings: SettingsV1 { a: 7, b: "kept?".into() },
+        settings: SettingsV1 { a: 7, b: "kept?".into(), notes: BTreeMap::from([("a".into(), 1)]) },
+        strict: StrictV1 { x: 5, gone: 6 },
         n: 7,
     };
     let saved = v1.save();
@@ -129,6 +155,24 @@ fn a_struct_that_gained_a_field_keeps_the_fields_it_had() {
     let named: Vec<&String> = log.iter().filter(|l| l.contains("V2.settings")).collect();
     println!("{:<34} {:>22} {:>34} {:>6}", "Settings {a,b} -> {a,b,c}", "a 7, b \"kept?\"", format!("{s:?}"), named.len());
     assert!(s.a == 7 && s.b == "kept?" && !s.c, "a field added reset the fields that were kept: {s:?}");
+    // M91, R-l-3: the merge walked only the *fresh* object's keys, so a
+    // map's saved entries, absent from the boot value's empty map, were
+    // dropped without a line while the log said the rest was kept.
+    println!("notes: saved {{\"a\": 1}}, restored {:?} (want {{\"a\": 1}})", s.notes);
+    assert_eq!(s.notes.get("a"), Some(&1), "the kept struct's map lost its saved entries: {s:?}");
     assert_eq!(named.len(), 1, "exactly one line for `settings`: {named:?}");
     assert!(named[0].contains("settings.c") || named[0].contains("`c`"), "the line must name `c`: {}", named[0]);
+}
+
+/// M91, R-l-3, the other direction: a saved key this build's struct
+/// refuses is dropped so the rest still reads, and the drop is named —
+/// carrying it would have failed the read and reset `x` as well.
+#[test]
+fn a_saved_key_the_new_build_refuses_is_dropped_and_named() {
+    let (v2, log) = swap();
+    let named: Vec<&String> = log.iter().filter(|l| l.contains("V2.strict")).collect();
+    println!("strict: {:?}, lines {named:?}", v2.strict);
+    assert_eq!(v2.strict.x, 5, "the kept field was reset: {:?}", v2.strict);
+    assert!(named.iter().any(|l| l.contains("strict.gone") && l.contains("dropped")), "the dropped key is not named: {named:?}");
+    assert!(named.iter().any(|l| l.contains("strict.new") && l.contains("missing")), "the missing key is not named: {named:?}");
 }
