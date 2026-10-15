@@ -326,6 +326,180 @@ pub mod abi {
             assert!(paths.len() >= 6, "the list of crossing types is shorter than the stamp's: {}", paths.len());
         }
 
+        /// The types the session seam names, read from the source of its
+        /// three traits (`Session`, `FrameSource`, `Screen`) and of the
+        /// structs `session.rs` defines for it (M91/T91.40, R-reload-2).
+        /// Each entry is a textual path as written, from a `fn` line or a
+        /// field line; doc comments and attributes are skipped.
+        #[cfg(feature = "window")]
+        fn seam_paths(src: &str) -> Vec<(String, String)> {
+            const BLOCKS: [&str; 5] = [
+                "pub trait Session: FrameSource {",
+                "pub trait FrameSource {",
+                "pub trait Screen {",
+                "pub struct A11yTree {",
+                "pub struct FrameTimes {",
+            ];
+            let mut out = Vec::new();
+            for head in BLOCKS {
+                let start = src.find(head).unwrap_or_else(|| panic!("session.rs has no `{head}`"));
+                let body = &src[start + head.len()..];
+                let body = &body[..body.find("\n}").expect("a closing brace")];
+                for line in body.lines().map(str::trim) {
+                    if line.starts_with("//") || line.starts_with("#[") || line.is_empty() {
+                        continue;
+                    }
+                    let tokens = line.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == ':'));
+                    for t in tokens.map(|t| t.trim_matches(':')).filter(|t| !t.is_empty()) {
+                        out.push((head.to_string(), t.to_string()));
+                    }
+                }
+            }
+            out
+        }
+
+        /// The external crates a hashed crate's manifest names under
+        /// `[dependencies]` — those `build.rs` hashes by locked version.
+        #[cfg(feature = "window")]
+        fn direct_external(manifest: &str) -> Vec<String> {
+            let mut out = Vec::new();
+            let mut on = false;
+            for line in manifest.lines().map(str::trim) {
+                if line.starts_with('[') {
+                    on = line == "[dependencies]";
+                    continue;
+                }
+                let Some((name, rest)) = line.split_once('=') else { continue };
+                if on && !rest.contains("path =") && !name.trim().is_empty() && !name.starts_with('#') {
+                    out.push(name.trim().replace('-', "_"));
+                }
+            }
+            out
+        }
+
+        /// **M91/T91.40 (R-reload-2): every type the session seam names is
+        /// classified, from the seam's own source.**
+        /// `every_crossing_type_is_defined_in_a_hashed_crate` checks a
+        /// hand-kept list of seven outer paths, so a type the seam gained
+        /// was unchecked until someone listed it, and it could not see
+        /// inside one: `A11yTree` is defined in the shell (hashed) and
+        /// holds accesskit's `TreeUpdate`, a third-party type, which the
+        /// stamp's "no crossing type holds a third-party type" denied.
+        ///
+        /// Three checks, each printed: every capitalised type a signature
+        /// or a seam struct's field names has an entry below; each entry's
+        /// defining path (`core::any::type_name`) is a hashed crate's or
+        /// the standard library's; and every path that goes through an
+        /// external crate a hashed crate depends on is declared, with that
+        /// crate a direct dependency, whose locked version the stamp
+        /// hashes (`build.rs`).
+        #[cfg(feature = "window")]
+        #[test]
+        fn every_type_the_session_seam_names_is_classified() {
+            use core::any::type_name;
+            const SESSION: &str = include_str!("../../fulgurite-shell/src/session.rs");
+            let mut external = direct_external(include_str!("../../fulgurite/Cargo.toml"));
+            external.extend(direct_external(include_str!("../../fulgurite-shell/Cargo.toml")));
+            let seam: &[(&str, &str)] = &[
+                ("A11yTree", type_name::<fulgurite_shell::session::A11yTree>()),
+                ("Action", type_name::<fulgurite::Action>()),
+                ("Answer", type_name::<fulgurite::request::Answer<'static>>()),
+                ("Arc", "alloc::sync::Arc"),
+                ("Color", type_name::<fulgurite::Color>()),
+                ("Composition", type_name::<fulgurite::event::Composition<'static>>()),
+                ("Cursor", type_name::<fulgurite::style::Cursor>()),
+                ("Damage", type_name::<fulgurite::retain::Damage>()),
+                ("DisplayList", type_name::<fulgurite::DisplayList>()),
+                ("Event", type_name::<fulgurite::Event>()),
+                ("FrameSource", type_name::<dyn fulgurite_shell::session::FrameSource>()),
+                ("FrameTimes", type_name::<fulgurite_shell::session::FrameTimes>()),
+                ("ImageSource", type_name::<dyn fulgurite::ImageSource>()),
+                ("MenuMask", type_name::<fulgurite::menu::MenuMask>()),
+                ("Option", "core::option::Option"),
+                ("Outgoing", type_name::<fulgurite_shell::request::Outgoing>()),
+                ("Reissued", type_name::<fulgurite_shell::Reissued>()),
+                ("Screen", type_name::<dyn fulgurite_shell::session::Screen>()),
+                ("ShaderTable", type_name::<fulgurite_shell::shader::ShaderTable<'static>>()),
+                ("Shaping", type_name::<fulgurite_shell::text::Shaping>()),
+                ("String", "alloc::string::String"),
+                ("TrayModel", type_name::<fulgurite_shell::tray::TrayModel>()),
+                ("Vec", "alloc::vec::Vec"),
+                ("Waker", type_name::<dyn fulgurite::inbox::Waker>()),
+            ];
+            // A path through an external crate, declared: (path as written,
+            // the crate, why it is sound).
+            let third_party: &[(&str, &str, &str)] = &[(
+                "fulgurite::observe::accesskit::TreeUpdate",
+                "accesskit",
+                "A11yTree's field under `a11y`; the core's direct dependency, so its locked version is in the \
+                 stamp's lock hash, and `a11y` is in the stamp's feature fields",
+            )];
+            let hashed = ["fulgurite::", "fulgurite_shell::", "dyn fulgurite::", "dyn fulgurite_shell::"];
+            let std = ["core::", "alloc::", "std::"];
+            let mut failures = Vec::new();
+            let paths = seam_paths(SESSION);
+            let mut names: Vec<&str> = Vec::new();
+            for (block, path) in &paths {
+                let segs: Vec<&str> = path.split("::").collect();
+                let last = *segs.last().unwrap();
+                let declared = third_party.iter().any(|(p, _, _)| p == path);
+                if last.chars().next().is_some_and(|c| c.is_ascii_uppercase()) && last != "Self" && !declared {
+                    names.push(last);
+                    if !seam.iter().any(|(n, _)| *n == last) {
+                        failures.push(format!("`{path}` in `{block}` has no entry: classify it"));
+                    }
+                }
+                if let Some(c) = segs.iter().find(|s| external.iter().any(|e| e == *s)) {
+                    match third_party.iter().find(|(p, _, _)| p == path) {
+                        Some((_, krate, why)) => println!("  third-party `{path}` ({krate}): {why}"),
+                        None => failures.push(format!(
+                            "`{path}` in `{block}` holds the external crate `{c}`, which no entry declares"
+                        )),
+                    }
+                }
+            }
+            for (n, p) in seam {
+                let ok = hashed.iter().chain(std.iter()).any(|h| p.starts_with(h));
+                println!("  {n}: {p} ({})", if ok { "hashed or std" } else { "NOT HASHED" });
+                if !ok {
+                    failures.push(format!("`{n}` is defined at `{p}`, in a crate the stamp does not hash"));
+                }
+            }
+            for (_, krate, _) in third_party {
+                if !external.iter().any(|e| e == krate) {
+                    failures.push(format!("`{krate}` is not a direct dependency of a hashed crate"));
+                }
+            }
+            names.sort_unstable();
+            names.dedup();
+            println!(
+                "the seam names {} types in {} paths; {} entries, {} declared third-party paths; external direct \
+                 dependencies {external:?}",
+                names.len(),
+                paths.len(),
+                seam.len(),
+                third_party.len()
+            );
+            assert!(names.len() >= 20, "setup: the parser found only {} seam types: {names:?}", names.len());
+            assert!(failures.is_empty(), "the session seam is not classified:\n{}", failures.join("\n"));
+        }
+
+        /// The gate above sees a method added to the seam: a signature
+        /// naming a type it has no entry for, and one going through an
+        /// external crate, are both reported. Run on the parser alone,
+        /// over a copy of the trait with one line added.
+        #[cfg(feature = "window")]
+        #[test]
+        fn the_seam_parser_sees_a_method_added() {
+            let src = include_str!("../../fulgurite-shell/src/session.rs").replace(
+                "pub trait Screen {",
+                "pub trait Screen {\n    fn probe(&self) -> serde_json::Value;\n    fn other(&self) -> Gizmo;",
+            );
+            let found: Vec<String> = seam_paths(&src).into_iter().map(|(_, p)| p).collect();
+            println!("added: serde_json::Value {}, Gizmo {}", found.iter().any(|p| p == "serde_json::Value"), found.iter().any(|p| p == "Gizmo"));
+            assert!(found.iter().any(|p| p == "serde_json::Value") && found.iter().any(|p| p == "Gizmo"));
+        }
+
         #[test]
         fn a_source_edit_names_the_crate_and_says_to_restart() {
             let here = stamp(&[]);

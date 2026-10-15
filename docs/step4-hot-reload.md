@@ -333,7 +333,15 @@ What it deliberately does not cover, and why:
   Two wider forms were built and both refused an unchanged copy of the
   workspace: a lockfile lists a member's dev-dependencies, and resolves
   a registry crate's optional dependencies only where a member turns
-  them on. No crossing type holds a third-party type today.
+  them on. *(Corrected 2026-10-15, M91/T91.40, R-reload-2: this said no
+  crossing type holds a third-party type. `A11yTree` holds accesskit's
+  `TreeUpdate` under `a11y`. accesskit is the core's direct dependency,
+  so its own locked version is hashed, and `a11y` is a stamp field; a
+  bump under accesskit is not seen. The crossing list was seven outer
+  paths kept by hand. Now `fulgurite-reload`'s
+  `every_type_the_session_seam_names_is_classified` reads the seam's
+  three traits and its structs from `session.rs`, and refuses a type it
+  has no entry for, or an external crate's path nobody declared.)*
 - **`fulgurite-macros` is not hashed.** A derive's output lands in
   the application's own types, which live in the library alone.
 

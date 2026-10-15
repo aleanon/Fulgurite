@@ -121,8 +121,13 @@ fn quoted(line: &str) -> Option<String> {
 /// and it resolves a registry crate's optional dependencies only where
 /// some member turns them on — so the same source, in a workspace with
 /// other members, locks a different transitive graph. A transitive bump
-/// is therefore not seen; no crossing type holds a third-party type
-/// today (`docs/step4-hot-reload.md`, the stamp).
+/// is therefore not seen. **One crossing type holds a third-party type**:
+/// `A11yTree` holds accesskit's `TreeUpdate` under `a11y`, and accesskit
+/// is the core's direct dependency, so its own version is hashed here; a
+/// bump of a crate accesskit depends on is not (M91/T91.40, R-reload-2,
+/// corrected the claim that none did; `docs/step4-hot-reload.md`, the
+/// stamp). The reload crate's `every_type_the_session_seam_names_is_classified`
+/// keeps that list from the seam's own source.
 fn direct_lock_hash(text: &str, direct: &[String]) -> String {
     let mut lines: Vec<String> = Vec::new();
     for block in text.split("[[package]]").skip(1) {
