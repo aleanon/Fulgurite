@@ -637,6 +637,25 @@ fn fill_reports_a_control_that_did_not_accept_the_text() {
     assert_eq!(r["error"]["data"]["wanted"], "xyz");
 }
 
+/// **`TestApp::fill` fills what its selector names** — M91, R-agent-2.
+/// It sent `input.type`, which reads only `text` and types into whatever
+/// holds focus: an unknown selector answered Ok, and a field nothing had
+/// focused stayed empty. No caller exercised it.
+#[test]
+fn the_harness_fill_fills_the_field_its_selector_names() {
+    let mut h = FormHost::new();
+    {
+        let mut app = fulgurite_agent::harness::TestApp::new(&mut h);
+        let miss = app.fill("#nosuch", "x");
+        println!("fill #nosuch -> {:?}", miss.as_ref().map_err(|e| e.to_string()));
+        assert!(miss.is_err(), "a fill into a selector that names nothing answered Ok");
+        let hit = app.fill("#name", "hello");
+        assert!(hit.is_ok(), "a fill into #name failed: {:?}", hit.err().map(|e| e.to_string()));
+    }
+    println!("fill #name \"hello\" into an unfocused field -> {:?}", h.app.ui.name.as_str());
+    assert_eq!(h.app.ui.name.as_str(), "hello", "the harness's fill did not reach the field its selector names");
+}
+
 // ---- R3-F2: typing more than the queue holds (M44/T44.5) ------------
 
 /// **`input.type` delivers every character and says how many arrived.**

@@ -129,9 +129,16 @@ impl<'h, H: AgentHost> TestApp<'h, H> {
         Ok(())
     }
 
-    /// Type `text` into whatever `selector` names.
+    /// Replace the value of whatever `selector` names with `text`.
+    ///
+    /// Through `input.fill`, which resolves the selector, clicks the
+    /// control, replaces its value and reads it back — so a selector that
+    /// names nothing, or a control that did not take the text, is an
+    /// error. It sent `input.type` until M91 (R-agent-2), which reads only
+    /// `text` and types into whatever holds focus: an unknown selector
+    /// answered Ok and an unfocused field stayed empty.
     pub fn fill(&mut self, selector: &str, text: &str) -> Expect {
-        self.call("input.type", json!({ "selector": selector, "text": text }))?;
+        self.call("input.fill", json!({ "selector": selector, "text": text }))?;
         self.steps.push(format!("fill {selector} {text:?}"));
         Ok(())
     }
