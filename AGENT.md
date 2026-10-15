@@ -980,6 +980,23 @@ found" section rather than silently replacing itself.
     - **R-close-5** (Basic's multi-face path, 59.5x Latin at 100 KB) is
       profiled to fontdue's `Layout::finalize`. Its fix waits on a
       dependency decision.
+  - **Group 4 (Phases G and H) CLOSED: `just ci-verify f08a4df` green**
+    (31 steps, 0 failed, 0 skipped), landed on `main` 2026-10-15.
+    Phase H's `.lss` work is on `main` before M62 starts, as the plan
+    requires.
+    - **The coordinator's check of Phase G found two more:**
+      - **R-close-7:** the GPU leg of `present-rate` had never run on a
+        GPU (its build line lacked `gpu`) and exited 0 on the fallback.
+        Run for real under Xephyr, it read 106 presents per second, so
+        D7's deadline now applies on every backend and
+        `Backend::paced` is gone.
+      - **R-close-8:** the panic screen published the application's
+        accessibility tree.
+    - **D10 now holds on loop wakes, not frames.** A live `.lss` poll is
+      a wake that asks for a frame only when the file changed: 243
+      wakes in 60 s, 0 frames.
+    - **M62 should re-measure K2.** `include_lss!`'s tree checks now
+      also read row templates, which leaves 30 ms of K2's 100 ms.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
