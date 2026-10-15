@@ -221,3 +221,51 @@ fn an_application_panic_under_recover_on_is_m36s() {
     println!("Recovering: click answered, app.failure says {m:?}");
     assert!(m.contains("layout panicked"), "{failure}");
 }
+
+/// **M91/T91.38 (R-shell-session-1): `input.paste` is guarded like every
+/// other `Live` entry.** `Live::paste` wrapped whatever escaped as
+/// `AppPanic`, which `Session::agent` re-raises under every policy, and
+/// never went through `run_guarded`. So under `Recovering` — a debug or
+/// hot window — an application panic in a paste's pump ended the process
+/// (101) instead of raising M36's screen, and a hot window unwound
+/// across the cdylib boundary. `an_application_panic_under_recover_on_is_m36s`
+/// above drives `input.click`, whose pump is guarded; nothing drove a
+/// paste.
+///
+/// Setup asserted: the bomb is armed in `layout` and the paste's own
+/// pump lays it out (everything invalidated first).
+#[test]
+fn a_paste_panic_under_recover_on_is_m36s() {
+    let mut s = session(Recovering);
+    s.host.app.ui.bomb.arm.set(IN_LAYOUT);
+    s.host.invalidate_all();
+    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        ask(&mut s, "input.paste", r#"{"text":"x"}"#)
+    }));
+    let reply = match out {
+        Ok(reply) => reply,
+        Err(p) => {
+            let m = p
+                .downcast_ref::<&str>()
+                .map(|s| s.to_string())
+                .or_else(|| p.downcast_ref::<String>().cloned())
+                .unwrap_or_default();
+            panic!("Recovering: the application's panic in input.paste unwound out of the session: {m:?}");
+        }
+    };
+    let failure = ask(&mut s, "app.failure", "{}");
+    let m = failure["result"]["failure"]["message"].as_str().unwrap_or("");
+    println!("Recovering: input.paste answered {reply}; app.failure says {m:?}");
+    assert!(reply.get("result").is_some(), "{reply}");
+    assert!(m.contains("layout panicked"), "the paste's panic was not recorded: {failure}");
+
+    // And under `Crashing` it still unwinds (M36 rule 3).
+    let mut s = session(Crashing);
+    s.host.app.ui.bomb.arm.set(IN_LAYOUT);
+    s.host.invalidate_all();
+    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        ask(&mut s, "input.paste", r#"{"text":"x"}"#)
+    }));
+    println!("Crashing: input.paste unwound: {}", out.is_err());
+    assert!(out.is_err(), "Crashing: the application's panic in a paste was swallowed into a reply");
+}

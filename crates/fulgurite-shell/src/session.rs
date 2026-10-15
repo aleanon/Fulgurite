@@ -1367,6 +1367,30 @@ impl<A: App, P: RecoverPolicy, I: Invalidation> Live<'_, A, P, I> {
             handled
         })
         .unwrap_or(false);
+        self.show_failure();
+        self.present_counted();
+        (self.host.frame_number(), handled)
+    }
+
+    /// A paste and its present — what the agent's `paste` runs, guarded as
+    /// [`Live::pump_app`] is (M91/T91.38, R-shell-session-1). It ran bare
+    /// until T91.38, so under `Recovering` a panic in the paste's pump
+    /// ended a debug window and unwound across a hot library's boundary.
+    fn paste_app(&mut self, text: &str) -> (u64, usize) {
+        let metrics = &mut *self.metrics;
+        let kept = run_guarded::<A, P, I, _>(self.host, |h| match metrics.as_mut() {
+            Some(m) => h.paste_with(text, m),
+            None => h.paste(text),
+        })
+        .unwrap_or(0);
+        self.show_failure();
+        self.present_counted();
+        (self.host.frame_number(), kept)
+    }
+
+    /// Put M36's screen in the host's list if the last guarded entry
+    /// failed, sized to the screen's last frame.
+    fn show_failure(&mut self) {
         #[cfg(panic = "unwind")]
         if let Some(r) = self.host.failure().cloned().filter(|_| P::ON) {
             let (w, h) = self.screen.frame_rgba().map_or((1, 1), |(w, h, _)| (w, h));
@@ -1376,8 +1400,6 @@ impl<A: App, P: RecoverPolicy, I: Invalidation> Live<'_, A, P, I> {
             };
             self.host.show(list);
         }
-        self.present_counted();
-        (self.host.frame_number(), handled)
     }
 }
 
@@ -1395,24 +1417,19 @@ impl<A: App, P: RecoverPolicy, I: Invalidation> fulgurite_agent::AgentHost for L
         self.host.post(ev);
     }
 
-    /// Application code, marked as `pump` marks it: a paste runs the
-    /// focused widget's editing code.
+    /// Application code, guarded and marked as `pump` is: a paste runs
+    /// the focused widget's editing code and pumps. Under `Recovering`
+    /// the guard (`run_guarded`) catches a panic and M36's screen goes up
+    /// (M91/T91.38); under `Crashing` it escapes, marked `AppPanic`, and
+    /// `Session::agent` re-raises it.
     fn paste(&mut self, text: &str) -> Option<(u64, usize)> {
-        let go = || {
-            let kept = match self.metrics.as_mut() {
-                Some(m) => self.host.paste_with(text, m),
-                None => self.host.paste(text),
-            };
-            self.present_counted();
-            (self.host.frame_number(), kept)
-        };
         #[cfg(panic = "unwind")]
-        return Some(match std::panic::catch_unwind(std::panic::AssertUnwindSafe(go)) {
+        return Some(match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.paste_app(text))) {
             Ok(v) => v,
             Err(p) => std::panic::resume_unwind(Box::new(AppPanic(p))),
         });
         #[cfg(not(panic = "unwind"))]
-        Some(go())
+        Some(self.paste_app(text))
     }
 
     fn dropped_inputs(&self) -> Option<u32> {
