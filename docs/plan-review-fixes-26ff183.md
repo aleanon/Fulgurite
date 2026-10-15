@@ -1127,6 +1127,12 @@ R-shell-session-5).
 **T91.39 — `source_root` is None at a workspace root** (R-shell-session-2).
 - Show: a fixture crate whose `main.rs` is `src/main.rs`, relative.
 - Fix: treat a leading `src/` as root `.`.
+- **Built 2026-10-15** (`5bfa917`). The fixture is a scratch crate, run
+  once red and once green, not committed: a crate with its own
+  `[workspace]` builds the shell again in its own target. The gate is
+  `program::source_root_of`, a pure function with a table of spellings.
+  **The root `.` needed the panic report too**: `app_frame` looked for
+  `./src/` in absolute paths, so it now looks for `<cwd>/src/`.
 
 **T91.40 — reload** (R-reload-1, R-reload-2, R-reload-4, R-reload-5).
 - Show:
@@ -1753,7 +1759,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-shell-text-2 | S2 | T91.28 | fixed | `06152e6`; red caret 27.73 px left of `dog` under Complex, green 2.00 (a bearing); K81a on Latin 1.04x, holds |
 | R-shell-text-3 | S3 (lowered, §6) | T91.29 | fixed | `17a2719`; red `直` shaped as face 0's glyph 27873 from a fallback at index 2, green 27874 |
 | R-shell-session-1 | S2 | T91.38 | fixed | `0a2ae31`; `input.paste` under `Recovering` with a panicking layout unwound out of the session → answered, `app.failure` set; `Crashing` still unwinds |
-| R-shell-session-2 | S2 | T91.39 | open |  |
+| R-shell-session-2 | S2 | T91.39 | fixed | `5bfa917`; a scratch crate at its own workspace root: `source_root` None → Some("."); the panic report's app frame found under `<cwd>/src/` |
 | R-widgets-text-1 | S2 | T91.27 | fixed | panic half `39f66fd`; focus-loss half `49d9229` (red: range Some(11..14) kept after blur; green None). The window's IME reset is NOT CHECKED against IBus or fcitx |
 | R-widgets-text-2 | S1 (raised, §6) | — | fixed | `17ff1aa` |
 | R-widgets-text-3 | S2 | T91.24 | fixed | `7e2a8dd`; red "0.001" kept after an empty preedit, green "0.00" |
