@@ -41,6 +41,11 @@ pub struct Svg {
     out: String,
     /// How many clip scopes are open, so they can be closed.
     clips: usize,
+    /// The next `<clipPath>` id, counted up and never down. It is not
+    /// the depth: two sibling clips open at the same depth, and an id
+    /// taken from the depth wrote both as `c0`, so the second group
+    /// resolved `url(#c0)` to the first's rect (M91/R-l-8).
+    clip_ids: usize,
     /// Gradient definitions, which SVG requires up front.
     defs: String,
     grads: usize,
@@ -54,7 +59,7 @@ impl Default for Svg {
 
 impl Svg {
     pub fn new() -> Self {
-        Svg { out: String::new(), clips: 0, defs: String::new(), grads: 0 }
+        Svg { out: String::new(), clips: 0, clip_ids: 0, defs: String::new(), grads: 0 }
     }
 
     /// The finished document.
@@ -119,7 +124,8 @@ impl Svg {
     /// Open a `<g>` clipped to `rect`, for a `PushClip` and for a shader
     /// bracket (M83/T83.3), which draw their contents the same way here.
     fn open_clip(&mut self, body: &mut String, rect: Rect) {
-        let id = format!("c{}", self.clips);
+        let id = format!("c{}", self.clip_ids);
+        self.clip_ids += 1;
         let _ = write!(
             self.defs,
             r#"<clipPath id="{id}"><rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}"/></clipPath>"#,
@@ -163,6 +169,7 @@ impl Renderer for Svg {
         let mut body = String::new();
         self.defs.clear();
         self.clips = 0;
+        self.clip_ids = 0;
 
         for c in &list.cmds {
             match c {

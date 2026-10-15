@@ -243,3 +243,62 @@ fn a_radial_rounded_gradient_writes_radial_gradient_and_rx() {
     assert!(!out.contains("<linearGradient"), "a radial also wrote a linear gradient");
     assert!(out.contains(r#"rx="6.00""#), "the gradient's corner was not written as rx");
 }
+
+/// Every value of `attr="…"` in `out`, in document order.
+fn attr_values<'a>(out: &'a str, attr: &str) -> Vec<&'a str> {
+    let key = format!("{attr}=\"");
+    out.match_indices(&key)
+        .map(|(i, m)| {
+            let rest = &out[i + m.len()..];
+            &rest[..rest.find('"').unwrap()]
+        })
+        .collect()
+}
+
+/// M91/R-l-8: **sibling clips get distinct ids.** The id was the open
+/// depth, so the second clip at depth 0 wrote a second `id="c0"`, and
+/// every renderer resolves `url(#c0)` to the first definition: the red
+/// rect at 50..100 was clipped to [0,0,10,10] and vanished from the
+/// export. `clips_open_and_close_as_groups` opens one clip, so it could
+/// not see this.
+#[test]
+fn sibling_clips_get_distinct_ids() {
+    let out = render(|l| {
+        l.push_clip([0.0, 0.0, 10.0, 10.0]);
+        l.rect([0.0, 0.0, 10.0, 10.0], RED);
+        l.pop_clip();
+        l.push_clip([50.0, 50.0, 100.0, 100.0]);
+        l.rect([50.0, 50.0, 100.0, 100.0], RED);
+        l.pop_clip();
+        // A nested pair, so the depth and the id are visibly different
+        // things: depth 1 under the third depth-0 clip.
+        l.push_clip([0.0, 0.0, 40.0, 40.0]);
+        l.push_clip([0.0, 0.0, 20.0, 20.0]);
+        l.rect([0.0, 0.0, 20.0, 20.0], RED);
+        l.pop_clip();
+        l.pop_clip();
+    });
+    let defs: Vec<&str> = out
+        .match_indices("<clipPath id=\"")
+        .map(|(i, m)| {
+            let rest = &out[i + m.len()..];
+            &rest[..rest.find('"').unwrap()]
+        })
+        .collect();
+    let uses: Vec<&str> = attr_values(&out, "clip-path");
+    println!("clipPath ids: {defs:?}; clip-path uses: {uses:?}");
+    assert_eq!(defs.len(), 4, "setup: four clips must be written");
+    let mut sorted = defs.clone();
+    sorted.sort();
+    sorted.dedup();
+    assert_eq!(sorted.len(), defs.len(), "two <clipPath> elements share an id: {defs:?}");
+    // Each group references its own definition, in order.
+    let want: Vec<String> = defs.iter().map(|d| format!("url(#{d})")).collect();
+    assert_eq!(uses, want, "a group does not reference the clipPath written for it");
+    // The second group's definition is the 50..100 rect, not the first's.
+    let second = &out[out.find(&format!("<clipPath id=\"{}\"", defs[1])).unwrap()..];
+    assert!(
+        second.starts_with(&format!(r#"<clipPath id="{}"><rect x="50.00" y="50.00" width="50.00" height="50.00"/>"#, defs[1])),
+        "the second clip's definition is not its own rect"
+    );
+}
