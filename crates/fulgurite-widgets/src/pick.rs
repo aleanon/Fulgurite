@@ -321,6 +321,12 @@ impl<const KIND: u8> Pad<KIND> {
     /// the ends; the first key starts from the current selection. Enter
     /// and Space choose the lit cell, exactly as releasing over it does.
     /// Returns whether it did anything.
+    ///
+    /// A month also pages from the keyboard — M91 (R-widgets-other-4):
+    /// PageUp and PageDown show the month before and after, and an arrow
+    /// that would leave the lit day's month crosses into the next one.
+    /// `shift_month` was reached only by the header's arrows, so a week
+    /// past the 26th lit a blank cell and Enter on it chose nothing.
     pub fn key(&mut self, key: Key) -> bool {
         let n = self.cells();
         if n == 0 {
@@ -328,6 +334,11 @@ impl<const KIND: u8> Pad<KIND> {
         }
         if matches!(key, Key::Enter | Key::Space) {
             return self.hot.is_some_and(|k| self.choose(k));
+        }
+        if KIND == DATE {
+            if let Some(done) = self.date_key(key) {
+                return done;
+            }
         }
         let cols = self.cols().max(1);
         let from = self.hot.unwrap_or_else(|| (0..n).find(|&k| self.is_selected(k)).unwrap_or(0));
@@ -347,6 +358,60 @@ impl<const KIND: u8> Pad<KIND> {
         let moved = self.hot != Some(to);
         self.hot = Some(to);
         moved
+    }
+
+    /// A month grid's keys that leave the month on show, or `None` for
+    /// one the grid's own step answers. PageUp and PageDown keep the lit
+    /// day's number, clamped to the new month's length; an arrow moves
+    /// by days from the lit day and lands on the same date in the
+    /// neighbouring month.
+    fn date_key(&mut self, key: Key) -> Option<bool> {
+        let lit = self.hot.and_then(|k| self.day_at(k));
+        let page = match key {
+            Key::PageUp => -1,
+            Key::PageDown => 1,
+            _ => 0,
+        };
+        if page != 0 {
+            // Nothing lit yet: the chosen day's number, as the first
+            // arrow lights the selection.
+            let day = lit.unwrap_or(self.day);
+            self.shift_month(page);
+            let (y, m) = self.shown_month();
+            self.hot = Some(self.cell_of(day.min(days_in_month(y, m))));
+            return Some(true);
+        }
+        let step = match key {
+            Key::Left => -1,
+            Key::Right => 1,
+            Key::Up => -7,
+            Key::Down => 7,
+            _ => return None,
+        };
+        // Only from a lit day: the first key, and a blank lit by Home or
+        // End, take the grid's own step.
+        let day = lit? as i32 + step;
+        let (y, m) = self.shown_month();
+        let dim = days_in_month(y, m) as i32;
+        if (1..=dim).contains(&day) {
+            return None;
+        }
+        let day = if day < 1 {
+            self.shift_month(-1);
+            let (y, m) = self.shown_month();
+            days_in_month(y, m) as i32 + day
+        } else {
+            self.shift_month(1);
+            day - dim
+        };
+        self.hot = Some(self.cell_of(day as u8));
+        Some(true)
+    }
+
+    /// The cell holding `day` of the month on show.
+    fn cell_of(&self, day: u8) -> usize {
+        let (y, m) = self.shown_month();
+        weekday_of(y, m, 1) as usize + day as usize - 1
     }
 
     /// Which cell a local point is in, or `None` outside the grid.
@@ -1018,7 +1083,7 @@ impl<const KIND: u8> Node for Picker<KIND> {
             // Enter or Space chooses the lit one. With nothing lit, Enter
             // still opens and closes, as a click does.
             Event::Key {
-                key: k @ (Key::Left | Key::Right | Key::Up | Key::Down | Key::Home | Key::End),
+                key: k @ (Key::Left | Key::Right | Key::Up | Key::Down | Key::Home | Key::End | Key::PageUp | Key::PageDown),
                 down: true,
             } if self.pad.open => self.pad.content.key(*k),
             Event::Key { key: k @ (Key::Enter | Key::Space), down: true }

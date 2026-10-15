@@ -270,6 +270,47 @@ fn a_date_picker_moves_by_weeks() {
     assert_eq!(g.app.ui.date.cells().day, day0 + 7, "Down did not move by a week");
 }
 
+/// **The keyboard changes the month** — M91, R-widgets-other-4.
+/// `shift_month` was reached only by the header's arrows, so PageDown did
+/// nothing and an arrow stopped at the grid's edge: a week past the 26th
+/// of September lit a blank cell, and Enter on it chose nothing.
+/// `a_date_picker_moves_by_weeks` moved inside one month, which could
+/// not tell.
+#[test]
+fn a_date_picker_pages_and_crosses_months_from_the_keyboard() {
+    let mut g = G::new();
+    g.input.focus = Some(owid("date") + 1);
+    let start = { let c = g.app.ui.date.cells(); (c.year, c.month, c.day) };
+    assert_eq!(start, (2026, 9, 19), "setup: the picker does not start on 2026-09-19");
+    g.key(Key::Down); // closed: Down opens
+    assert!(g.app.ui.date.is_open(), "setup: Down did not open the picker");
+    g.key(Key::Down); // lights the current day
+    let paged = g.key(Key::PageDown);
+    let shown = g.app.ui.date.cells().shown_month();
+    println!("date: PageDown handled {paged}; shown month {shown:?} (expected (2026, 10))");
+    assert_eq!(shown, (2026, 10), "PageDown did not show the next month");
+    g.key(Key::PageUp);
+    assert_eq!(g.app.ui.date.cells().shown_month(), (2026, 9), "PageUp did not show the month before");
+    // From the 19th: two weeks on is the 3rd of October, past the grid's
+    // last September day.
+    g.key(Key::Down);
+    g.key(Key::Down);
+    g.key(Key::Enter);
+    let got = { let c = g.app.ui.date.cells(); (c.year, c.month, c.day) };
+    println!("date: 19 Sep + Down x2, Enter -> {got:?} (expected (2026, 10, 3)), open {}", g.app.ui.date.is_open());
+    assert_eq!(got, (2026, 10, 3), "an arrow past the month's last day did not cross into the next");
+    // And back: Left from the 1st is the last day of the month before.
+    g.key(Key::Down); // reopen
+    g.key(Key::Down); // light the 3rd
+    g.key(Key::Left);
+    g.key(Key::Left);
+    g.key(Key::Left);
+    g.key(Key::Enter);
+    let back = { let c = g.app.ui.date.cells(); (c.year, c.month, c.day) };
+    println!("date: 3 Oct + Left x3, Enter -> {back:?} (expected (2026, 9, 30))");
+    assert_eq!(back, (2026, 9, 30), "an arrow before the month's first day did not cross into the one before");
+}
+
 /// A tree: Down walks the visible rows, Left folds a parent, and the
 /// rows under it drop out of the walk.
 #[test]

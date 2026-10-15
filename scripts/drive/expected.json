@@ -28,8 +28,8 @@
  ],
  "counts": {
   "entries": 55,
-  "actions": 184,
-  "landed_checked": 143,
+  "actions": 185,
+  "landed_checked": 144,
   "isolated": 77
  },
  "entries": {
@@ -170,7 +170,8 @@
    "a cell sets the value and closes the popup",
    "a press outside closes it and changes nothing",
    "the arrows page the month and leave the chosen date",
-   "a day picked after paging commits the paged month"
+   "a day picked after paging commits the paged month",
+   "the keyboard pages the month and chooses a day in it"
   ],
   "TimePicker": [
    "a press opens the popup",

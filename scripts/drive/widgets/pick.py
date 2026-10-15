@@ -145,6 +145,26 @@ DATE = ("DatePicker", "#d_datepicker_a", _shared(
         expects_lint=("W1001",),
         injection="commit the day in the chosen month rather than the shown one",
     ),
+    # M91 (R-widgets-other-4): only the header's arrows reached
+    # shift_month, so the keyboard could not leave the month on show.
+    Action(
+        visible=True,
+        name="the keyboard pages the month and chooses a day in it",
+        needs="a closed date picker, its trigger focused",
+        # Escape, then a click to focus the trigger and open the pad; the
+        # first Down lights the chosen day, PageDown shows the next month
+        # with the same day lit, and Enter commits it.
+        prep=lambda c: (c.key("Escape"), c.click())[0],
+        do=lambda c: (c.__dict__.__setitem__("_v0", c.value()),
+                      c.key("Down"), c.key("PageDown"), c.key("Enter"))[0],
+        expect=lambda c: (
+            c.value()[5:7] != c._v0[5:7] and not _is_open(c),
+            f"{c._v0} -> {c.value()} after Down PageDown Enter "
+            f"(wanted the next month), open={_is_open(c)}",
+        ),
+        expects_lint=("W1001",),
+        injection="make Pad::key ignore PageDown",
+    ),
 ])
 
 # M57/B18: the clock's commit is the *minute*. The shared action pressed
