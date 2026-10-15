@@ -2967,6 +2967,10 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             // handler's write is drawn in.
             (!self.view_pending.is_empty()).then_some(0.0),
             wake.filter(|w| w.is_finite()).map(|w| w.max(0.0)),
+            // A live `.lss` is polled (M91/T91.43, R-lss-3): its key
+            // reads a file, which changes with nothing in the process to
+            // wake the window.
+            self.sheet_key.as_ref().and_then(|k| k.poll_ms()),
         ]
         .into_iter()
         .flatten()

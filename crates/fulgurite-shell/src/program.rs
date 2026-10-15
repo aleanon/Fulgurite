@@ -102,7 +102,29 @@ impl<A: App> Copy for ProgramMenu<A> {}
 /// `true`, and records the value.
 pub trait SheetKey<A> {
     fn changed(&mut self, app: &A) -> bool;
+
+    /// **How soon this key wants asking again on an idle window**, in ms
+    /// — M91/T91.43 (R-lss-3). A key that reads only the state changes
+    /// only when the state does, which wakes the window anyway: `None`. A
+    /// key that reads a file changes when nothing in the process does, so
+    /// it asks for a wake ([`LSS_POLL_MS`]), which [`Host::next_deadline_ms`]
+    /// folds in and the window turns into a `WaitUntil`.
+    ///
+    /// **Required, not provided**: the one key that wraps another
+    /// (`MtimeKey`) must answer for both, and an inherited `None` would be
+    /// the provided-method trap `Deferring` fell into.
+    ///
+    /// [`Host::next_deadline_ms`]: crate::Host::next_deadline_ms
+    fn poll_ms(&self) -> Option<f32>;
 }
+
+/// **How often a live `.lss` is checked on an idle window**, in ms —
+/// M91/T91.43 (`docs/plan-review-fixes-26ff183.md` D10): a save shows
+/// within a quarter of a second, at a cost bounded by 4 wakeups a second
+/// (`docs/results-frame-cost.md`, the T91.43 section). Live sheets are
+/// read only in debug and `reload` windows, so a release window without
+/// `reload` never polls.
+pub const LSS_POLL_MS: f32 = 250.0;
 
 /// [`SheetKey`] over a key function and the value it last returned.
 struct Keyed<A, K> {
@@ -116,6 +138,10 @@ impl<A, K: PartialEq + Copy> SheetKey<A> for Keyed<A, K> {
         let changed = self.last != Some(k);
         self.last = Some(k);
         changed
+    }
+
+    fn poll_ms(&self) -> Option<f32> {
+        None
     }
 }
 
@@ -156,6 +182,12 @@ impl<A> SheetKey<A> for MtimeKey<A> {
         let file = self.last != Some(now);
         self.last = Some(now);
         inner || file
+    }
+
+    /// The file is polled; a key it wraps may want asking sooner.
+    fn poll_ms(&self) -> Option<f32> {
+        let inner = self.inner.as_ref().and_then(|k| k.poll_ms());
+        Some(inner.map_or(LSS_POLL_MS, |i| i.min(LSS_POLL_MS)))
     }
 }
 
@@ -636,6 +668,11 @@ impl<A: App, I: Invalidation> Program<A, I> {
     /// every debug build. `recover`'s module note records the same trap,
     /// met first by M36. A headless host a test builds stays on the
     /// compiled sheet unless the test calls this.
+    ///
+    /// **An idle window sees a save too** (M91/T91.43, R-lss-3): the key
+    /// asks for a wake every [`LSS_POLL_MS`] ([`SheetKey::poll_ms`]), so
+    /// the window's `WaitUntil` brings a pump that checks the file — a
+    /// pump that finds nothing changed presents nothing.
     pub fn live_lss(mut self) -> Self
     where
         A: 'static,

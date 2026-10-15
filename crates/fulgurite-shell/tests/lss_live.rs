@@ -73,6 +73,16 @@ fn a_live_sheet_follows_its_file_and_falls_back_to_the_compiled_one() {
     write(path, "#title { color: #102030ff; }", 0);
     let mut h: Host<Page> = application(Page::default).style_lss(COMPILED, path).live_lss().host();
     h.pump();
+    // **An idle window must still see a save** (M91/T91.43, R-lss-3): the
+    // mtime is checked in the pump, and an idle window pumps only when
+    // something wakes it. So a live host asks for a wake — the window's
+    // `WaitUntil` — every `LSS_POLL_MS`, and no later.
+    let poll = h.next_deadline_ms();
+    println!("live host's deadline: {poll:?} ms (bound: Some, <= {} ms)", fulgurite_shell::program::LSS_POLL_MS);
+    assert!(
+        poll.is_some_and(|d| d <= fulgurite_shell::program::LSS_POLL_MS),
+        "a live sheet asked for no wake, so an idle window never re-reads its file"
+    );
     let first = title(&h);
     println!("read at build: {first:?} (want #102030)");
     assert_eq!(first, Color(0x10, 0x20, 0x30, 0xff), "the live program drew the compiled sheet, not the file");
@@ -104,4 +114,8 @@ fn without_live_lss_the_file_is_never_read() {
     h.pump();
     println!("not live: {:?} (want the compiled {COMPILED_INK:?})", title(&h));
     assert_eq!(title(&h), COMPILED_INK);
+    // And it asks for no wake: polling is the live sheet's cost, and only
+    // its (M91/T91.43).
+    println!("not live: deadline {:?} (want None)", h.next_deadline_ms());
+    assert_eq!(h.next_deadline_ms(), None, "a sheet that is not live polls its file");
 }

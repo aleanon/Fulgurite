@@ -205,6 +205,12 @@ may leak them (bounded by edits made in a session), which is recorded,
 not hidden. It is behind `debug_assertions` or the `reload` feature, so
 a release build without `reload` links none of it (K3).
 
+**AMENDED by M91/T91.43 (R-lss-3, D10).** "When it changes" needed a
+wake: the mtime was checked only in a pump, and an idle window pumps only
+when something wakes it. A live sheet's key now asks for one every 250 ms
+(`SheetKey::poll_ms`), and the cost is recorded in
+`docs/results-frame-cost.md`.
+
 ## 3. Tasks
 
 ### T61.0 — the gates first

@@ -340,7 +340,9 @@ compiles, and the `W1010` lint names it when the sheet is applied.
 `Program::style_lss_by` take the compiled sheet *and* the file's path; a
 debug build (or one with `fulgurite-winit/reload`) reads the file
 instead, and again whenever it is saved, so a colour change needs no
-rebuild. A file that does not lower draws with the compiled sheet and
+rebuild. An idle window checks the file four times a second, so a save
+shows without moving the pointer (`docs/results-frame-cost.md`, the
+live `.lss` section). A file that does not lower draws with the compiled sheet and
 prints why. A release window without `reload` links none of the reader
 (`docs/results-lss.md`, K3), and an edited `.lss` rebuilds the crate that
 includes it.
