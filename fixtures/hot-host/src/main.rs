@@ -137,14 +137,22 @@ impl<'l> App<'l> {
         String::from_utf8_lossy(&buf[..n]).into_owned()
     }
 
-    fn save(&self) -> Vec<u8> {
+    /// The keep half, or `None` when the library refused: `hot_save`
+    /// answers `usize::MAX` for a null tree or a panic in `save()`
+    /// (M49/T49.2), and no buffer is that large. Until M91/T91.40 this
+    /// allocated it (R-reload-5); a loader keeps the old build running
+    /// instead, and `hot_take_panic` says why.
+    fn save(&self) -> Option<Vec<u8>> {
         unsafe {
             let f = self.syms.save;
             let need = f(self.ptr, core::ptr::null_mut(), 0);
+            if need == usize::MAX {
+                return None;
+            }
             let mut buf = vec![0u8; need]; // HOST-owned, never crosses allocators
             let wrote = f(self.ptr, buf.as_mut_ptr(), buf.len());
             assert_eq!(wrote, need);
-            buf
+            Some(buf)
         }
     }
 
@@ -258,8 +266,23 @@ fn main() {
     let pending: (u64, u64, u64) = (CHAIN_KIND, 1, out0);
     println!("chain: v1 ran step 0 -> {out0}; pending descriptor {pending:?} held across the swap");
 
+    // ---- M91/T91.40 (R-reload-5): `hot_save`'s sentinel ---------------
+    //
+    // `hot_save` answers `usize::MAX` for a null tree and for a panic in
+    // `save()` (M49/T49.2). This loader took it for a size and allocated
+    // it. A null tree is the one that can be made here without a broken
+    // build: the same answer, the same path.
+    let null = App { lib: v1, syms: Syms::resolve(v1), ptr: core::ptr::null_mut() };
+    let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| null.save()));
+    match &refused {
+        Ok(None) => println!("a null tree's save: refused by the sentinel, nothing allocated"),
+        Ok(Some(b)) => panic!("a null tree's save answered {} bytes", b.len()),
+        Err(_) => panic!("a null tree's save panicked the loader: the usize::MAX sentinel was taken for a size"),
+    }
+    println!("  ok: hot_save's sentinel is a refusal, not a size");
+
     // ---- the §7 sequence ----
-    let bytes = app.save(); // 1. save while old lib loaded (host-owned buffer)
+    let bytes = app.save().expect("v1's save"); // 1. save while old lib loaded (host-owned buffer)
     println!("saved {} bytes of keep-state (JSON)", bytes.len());
     // 2 and 3 wait until v2 is booted (M49/T49.1): a v2 that cannot be
     // loaded, lacks a symbol or panics while booting leaves v1 running,
@@ -405,7 +428,7 @@ fn main() {
 
     // ---- M36/T36.4: a build whose frame panics, then the fix ---------
     if let (Some(v3_path), Some(v4_path)) = (v3_path, v4_path) {
-        let bytes = app2.save();
+        let bytes = app2.save().expect("v2's save");
         let v3: &'static Library = Box::leak(Box::new(unsafe { Library::new(&v3_path) }.unwrap()));
         let app3 = App::new(v3);
         app3.restore(&bytes);
@@ -432,7 +455,7 @@ fn main() {
         let still = app3.buffered(b"hot_report");
         expect(&still, "counter=3", "v3 survived its own panic");
 
-        let bytes = app3.save();
+        let bytes = app3.save().expect("v3's save");
         let v4: &'static Library = Box::leak(Box::new(unsafe { Library::new(&v4_path) }.unwrap()));
         let app4 = App::new(v4);
         app4.restore(&bytes);
