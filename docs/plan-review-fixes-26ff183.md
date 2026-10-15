@@ -1372,6 +1372,14 @@ Toast share the second).
   - PageUp/PageDown, and arrows past the edge, call `shift_month`.
   - Scroll with the lit item.
 - Gate: single-widget drives, after warning the owner.
+- **Built 2026-10-15** (`4d0be42`, `3f44548`). A file list's keys step
+  through the whole list and the window follows (`Pad::file_key`); a
+  month's arrows cross into the neighbouring month on the same date;
+  `OptionList::reveal` scrolls after every keyboard move. The DatePicker
+  drive gained an action (PageDown then Enter), shown red under its
+  injection on the Boundaries leg. The showcase's file list has seven
+  files, so no live drive can exhibit the FilePicker half; the headless
+  arm holds twelve.
 
 **T91.48 — PaneGrid and Labelled** (R-widgets-other-6, R-widgets-other-7).
 - Show:
@@ -1907,8 +1915,8 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-widgets-other-1 | S2 | T91.46 | fixed | `2bf5d75`; the sweep's OptionList scrolled in a 60 px column: paint moved under a probe [optionlist] → [] |
 | R-widgets-other-2 | S2 | T91.46 | fixed | `f801aa1`; padding-top 12: a release in painted row 0 chose 1 → 0; Chip padding-right 24: × press (clicks, removes) (1, 0) → (0, 1); Toast padding-right 40: × press left it shown → closed |
 | R-widgets-other-3 | S2 | T91.21 | fixed | `9af59a1`; a Fixed(200) section's slider ended at 386 → 186 |
-| R-widgets-other-4 | S2 | T91.47 | open |  |
-| R-widgets-other-5 | S2 | T91.47 | open |  |
+| R-widgets-other-4 | S2 | T91.47 | fixed | `4d0be42`; PageDown's shown month (2026, 9) → (2026, 10); 19 Sep + Down x2 → 19 Sep (blank lit) → 3 Oct; drive action added, DatePicker green both legs on :73 and red under its injection |
+| R-widgets-other-5 | S2 | T91.47 | fixed | `3f44548`; Down x11 of twelve files chose h.rs → l.rs; a 16-option list's lit last row drawn None → inside its 150 px panel |
 | R-agent-1 | S2 | T91.49 | open |  |
 | R-agent-2 | S2 | T91.49 | open |  |
 | R-agent-3 | S2 | T91.49 | open |  |
