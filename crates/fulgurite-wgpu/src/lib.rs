@@ -502,8 +502,8 @@ enum Split {
         /// Instance index of the glass quad itself.
         glass: u32,
         /// Instance indices of its blur passes, in order. Six of them:
-        /// three box passes each way, at the widths SVG specifies and
-        /// `software::box_windows` computes.
+        /// three box passes each way, at the full-resolution widths
+        /// `software::full_res_windows` computes (M91/T91.65).
         blur: [u32; 6],
     },
     /// A custom shader's pass (`custom.rs`), drawn after the instances
@@ -1549,17 +1549,19 @@ impl Gpu {
                         continue;
                     }
 
-                    // The blur, at the widths `software::box_windows`
-                    // computes for the same sigma. The CPU also
-                    // downsamples by `k` and blurs the small image; this
-                    // blurs at full resolution with the windows scaled
-                    // by `k`, which delivers the same sigma and is
-                    // identical when `k` is 1 — which it is at the
-                    // liquid preset, and so at the parity scene.
+                    // The blur. The CPU downsamples by `k` and blurs the
+                    // small image; this blurs at full resolution with
+                    // `software::full_res_windows`, the windows whose
+                    // total variance is the canvas's whole pipeline's
+                    // (M91/T91.65, R-wgpu-6). At `k == 1`, the liquid
+                    // preset's, they are `software::box_windows`, the
+                    // same arithmetic. Until T91.65 they were the canvas's
+                    // windows scaled by `k`, which is narrower: 0.86 of
+                    // the canvas's sigma at `Material::FROSTED`.
                     let mut blur = [0u32; 6];
                     if m.blur > 0.0 {
                         let (k, d, _) = fulgurite_shell::software::blur_plan(m.blur);
-                        let win = fulgurite_shell::software::box_windows(d);
+                        let win = fulgurite_shell::software::full_res_windows(k, d);
                         for (i, slot) in blur.iter_mut().enumerate() {
                             let (l, rgt) = win[i / 2];
                             let dir = if i % 2 == 0 { [1.0, 0.0] } else { [0.0, 1.0] };
@@ -1571,8 +1573,8 @@ impl Gpu {
                                 params: [
                                     dir[0],
                                     dir[1],
-                                    (l * k) as f32,
-                                    (rgt * k) as f32,
+                                    l as f32,
+                                    rgt as f32,
                                 ],
                                 uv: src,
                                 kind: KIND_BLUR,

@@ -2282,6 +2282,61 @@ pub fn box_windows(d: i64) -> [(usize, usize); 3] {
     }
 }
 
+/// The three `(left, right)` windows that deliver **at full resolution**
+/// what this canvas's blur delivers through a downsample by `k` —
+/// M91/T91.65 (R-wgpu-6). The GPU backend blurs at full resolution and
+/// asks for these.
+///
+/// At `k == 1` they are [`box_windows`]`(d)`, the same arithmetic. Above
+/// it the canvas's pipeline is three boxes of `box_windows(d)` in
+/// downsampled pixels (each k² times the variance at full size), plus
+/// the `k`-pixel block average of the capture (`(k² − 1)/12`) and the
+/// bilinear read back (a tent of half-width `k`, `k²/6`). Scaling each
+/// window by `k` instead, as the GPU did until T91.65, gives a box of
+/// `2hk + 1` taps, whose variance is below k² times a `2h + 1` box's
+/// and leaves out both resampling terms: 0.86 of this canvas's sigma at
+/// `Material::FROSTED`. So the windows are searched for that total
+/// variance: a pair of one width (symmetric when odd, the asymmetric
+/// pair of [`box_windows`] when even, so their half-pixel shifts cancel)
+/// and an odd third within two taps of it, the closest such sum.
+/// `fulgurite-wgpu`'s `tests/glass_parity.rs` holds the result to this
+/// canvas at every sigma from 4.5 to 32 by halves.
+pub fn full_res_windows(k: usize, d: i64) -> [(usize, usize); 3] {
+    let win = box_windows(d);
+    if k <= 1 {
+        return win;
+    }
+    let var = |n: usize| ((n * n) as f32 - 1.0) / 12.0;
+    let kk = (k * k) as f32;
+    let target = kk * win.iter().map(|&(l, r)| var(l + r + 1)).sum::<f32>() + (kk - 1.0) / 12.0 + kk / 6.0;
+    // No single pass can exceed the whole variance.
+    let max = ((12.0 * target + 1.0).sqrt() as usize) + 2;
+    let mut best = (f32::INFINITY, win);
+    for p in 1..=max {
+        for q in (1..=max).step_by(2) {
+            // **Near-equal widths, not just the right variance.** One wide
+            // box and two narrow ones have the variance and the wrong
+            // shape: unconstrained, the search picked
+            // `[(2, 2), (2, 2), (12, 12)]` at σ 7, and the GPU's panel
+            // disagreed with the canvas on 960 px over 8 levels (29 of
+            // `glass_parity.rs`'s 56 sigmas red).
+            if p.abs_diff(q) > 2 {
+                continue;
+            }
+            let err = (2.0 * var(p) + var(q) - target).abs();
+            if err < best.0 {
+                let pair = if p % 2 == 1 {
+                    [((p - 1) / 2, (p - 1) / 2); 2]
+                } else {
+                    [(p / 2, p / 2 - 1), (p / 2 - 1, p / 2)]
+                };
+                best = (err, [pair[0], pair[1], ((q - 1) / 2, (q - 1) / 2)]);
+            }
+        }
+    }
+    best.1
+}
+
 /// Downsample factor, box width, and the sigma actually **delivered**.
 ///
 /// Public so `benches --bin glass-cost` can print requested against delivered

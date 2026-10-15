@@ -601,6 +601,45 @@ on; the first band ran 61..67, so half of it was dead columns pulling the
 mean under the floor. The same mistake T22.0's Fresnel test made, for the
 same reason: it is a two-to-four pixel effect.
 
+### Above a blur of 4 the GPU blurred less — M91/T91.65
+
+**R-wgpu-6.** The GPU blurs at full resolution, and until T91.65 it took
+the canvas's three windows and scaled each by `k`. A box of `2hk + 1`
+taps has less variance than k² times a `2h + 1` box, and the canvas's
+pipeline also carries its `k`-pixel block average and its bilinear read
+back (`(k² − 1)/12` and `k²/6`), so the GPU's sigma was about 0.86 of the
+canvas's at `FROSTED`. The parity gate above renders only `LIQUID`, where
+`k` is 1 and the two are one arithmetic, so nothing saw it.
+
+**The canvas is the side that matches the documented sigma.** §1's
+"delivered σ" is `k × box_sigma(d)`, 12.25 at `FROSTED`; a Gaussian's
+10–90% edge is 2.563σ, 31.4 px. Measured over a hard black/white edge
+(`glass_parity.rs`, `a_blur_above_4_agrees_on_both_backends`): the canvas
+33 px, the GPU 28. So the GPU moved: `software::full_res_windows` finds
+three full-resolution windows whose total variance is the canvas
+pipeline's, a pair of one width and an odd third within two taps of it.
+
+| | GPU edge, `FROSTED` | panel px over 8, `FROSTED` | cases red, σ 4.5–32 by halves | worst delta, all cases |
+|---|---:|---:|---:|---:|
+| windows scaled by `k` (before) | 28 px (canvas 33) | 1,080 (4.5%), worst 11 | 24 of 56, and `FROSTED` | 25 |
+| `full_res_windows`, unconstrained widths | 32 px | 0 | 29 of 56; σ 7 picks `[(2,2), (2,2), (12,12)]`: 960 px | 13 |
+| `full_res_windows` (shipped) | 32 px | **0** | **0** | 6 |
+
+The bound is `2 × 0 + 2` px, the baseline measured on the RTX 4070 and
+on llvmpipe (2026-10-15). **Matching the variance was not enough on its
+own**: a search free to pick any three widths found sums like one box of
+25 taps and two of five, the right variance and the wrong shape, red at
+29 sigmas of 56. Holding the widths within
+two taps of one another is what made every case green;
+`glass_blur.rs`'s `the_full_resolution_windows_match_the_pipeline_and_stay_box_like`
+holds that shape (worst sigma error 3.2%, bound 4%).
+
+No golden or parity baseline moved: the only GPU frame with a blur above
+4 in a gate is `parity.rs`'s overlapping-damage case, which compares the
+GPU with itself. `LIQUID` (k 1) draws as before, so §0h's figures stand;
+the GPU's cost at `FROSTED` was not re-measured (its windows widened
+from 21 to 25 taps).
+
 ## 1. Cost against σ — flat, and that is the downsample working
 
 | requested σ | k | box width | delivered σ | error | panel |

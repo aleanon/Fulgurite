@@ -236,3 +236,41 @@ fn sliding_the_panel_by_one_pixel_does_not_change_the_blur() {
     assert!(checked > 5000, "not enough sampled: {checked}");
     assert_eq!(differ, 0, "the downsample grid moved with the panel instead of the surface");
 }
+
+/// **The GPU's full-resolution windows** (M91/T91.65, R-wgpu-6):
+/// `software::full_res_windows` is this canvas's arithmetic at `k == 1`,
+/// never moves the image (the windows' left and right reaches sum to the
+/// same), keeps its three widths within two taps of one another, and
+/// delivers within 4% of the canvas pipeline's sigma, at every sigma from
+/// 1 to 32 by halves. `fulgurite-wgpu`'s `glass_parity.rs` holds the
+/// pixels; this holds the shape. Injection: drop the near-equal widths
+/// rule, and σ 4.5 picks `[(2, 2), (2, 2), (7, 7)]` (σ 7 picks
+/// `[(2, 2), (2, 2), (12, 12)]`), red here by name.
+#[test]
+fn the_full_resolution_windows_match_the_pipeline_and_stay_box_like() {
+    use fulgurite_shell::software::{box_windows, full_res_windows};
+    let var = |n: usize| ((n * n) as f64 - 1.0) / 12.0;
+    let mut worst = 0.0f64;
+    let mut sigma = 1.0f32;
+    while sigma <= 32.0 {
+        let (k, d, _) = blur_plan(sigma);
+        let w = full_res_windows(k, d);
+        if k == 1 {
+            assert_eq!(w, box_windows(d), "σ {sigma}: at k 1 the windows are the canvas's own");
+        }
+        let widths = w.map(|(l, r)| l + r + 1);
+        let shift: i64 = w.iter().map(|&(l, r)| r as i64 - l as i64).sum();
+        let spread = widths.iter().max().unwrap() - widths.iter().min().unwrap();
+        let kk = (k * k) as f64;
+        let resample = if k > 1 { (kk - 1.0) / 12.0 + kk / 6.0 } else { 0.0 };
+        let target = kk * box_windows(d).iter().map(|&(l, r)| var(l + r + 1)).sum::<f64>() + resample;
+        let got: f64 = widths.iter().map(|&n| var(n)).sum();
+        let err = if target > 0.0 { (got.sqrt() - target.sqrt()).abs() / target.sqrt() } else { 0.0 };
+        worst = worst.max(err);
+        assert_eq!(shift, 0, "σ {sigma}: the windows {w:?} move the image");
+        assert!(spread <= 2, "σ {sigma}: the windows {w:?} are not box-like (widths {widths:?})");
+        assert!(err <= 0.04, "σ {sigma}: variance {got:.1} against the pipeline's {target:.1} (sigma {:.1}% off)", err * 100.0);
+        sigma += 0.5;
+    }
+    println!("full-resolution windows: worst sigma error {:.2}% (bound 4%)", worst * 100.0);
+}

@@ -268,3 +268,89 @@ fn the_blur_scratch_is_made_on_the_first_glass_command() {
     assert_eq!((built, resized), (0, 0), "a frame with no glass paid for the blur scratch");
     assert_eq!((first, again), (want, want), "the scratch is not two surface-sized targets");
 }
+
+/// The panel over a hard black/white edge, on both backends: `(canvas,
+/// gpu)` pixels, for [`a_blur_above_4_agrees_on_both_backends`].
+fn edge_scene(g: &mut Gpu, m: Material) -> (Vec<u8>, Vec<u8>) {
+    let mut l = DisplayList::new();
+    l.rect([0.0, 0.0, 160.0, H as f32], Color(0, 0, 0, 255));
+    l.rect([160.0, 0.0, W as f32, H as f32], Color(255, 255, 255, 255));
+    l.glass(PANEL, 0.0, m);
+    let mut c = Canvas::new(W, H);
+    c.clear(PAGE);
+    Renderer::render(&mut c, &l, W, H);
+    g.clear(PAGE);
+    g.render(&l, W, H);
+    (c.pixels, g.read_rgba())
+}
+
+/// The 10–90% width of the edge along the panel's middle row, in px:
+/// how far apart the first columns reaching 10% and 90% of the way from
+/// the row's darkest to its lightest green value are.
+fn edge_width(px: &[u8]) -> usize {
+    let y = ((PANEL[1] + PANEL[3]) / 2.0) as usize;
+    let row: Vec<f32> = (PANEL[0] as usize..PANEL[2] as usize).map(|x| at(px, x, y)[1]).collect();
+    let (lo, hi) = row.iter().fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(*v), b.max(*v)));
+    let first = |f: f32| row.iter().position(|v| *v >= lo + (hi - lo) * f).unwrap_or(row.len());
+    first(0.9) - first(0.1)
+}
+
+/// **A blur above 4 agrees on both backends** (M91/T91.65, R-wgpu-6).
+///
+/// The software canvas downsamples by `k` above a sigma of about 4
+/// (`software::blur_plan`), blurs the small image and samples it back
+/// bilinearly; until T91.65 the GPU blurred at full resolution with each
+/// box window scaled by `k`, which is narrower than the canvas's whole
+/// pipeline, so its sigma was about 0.86 of the canvas's at `FROSTED`.
+/// [`the_backdrop_filter_agrees_on_both_backends`] renders only `LIQUID`,
+/// where `k` is 1 and the two are the same arithmetic. Here: `FROSTED`
+/// (σ 12, `k` 5), then every sigma from 4.5 to 32 by halves (every `k`
+/// from 2 to 8), each a flat panel over a hard black/white edge, held to
+/// the whole panel's pixels over [`SOFT`] (`2 × b + 2`, [`FROSTED_BASE`])
+/// with the edge's 10–90% width printed on both backends.
+#[test]
+fn a_blur_above_4_agrees_on_both_backends() {
+    let Some(mut gpu) = gpu() else { return };
+    let mut cases = vec![("FROSTED".to_string(), Material::FROSTED)];
+    let mut s = 4.5f32;
+    while s <= 32.0 {
+        cases.push((format!("σ {s}"), Material { blur: s, ..Material::FROSTED }));
+        s += 0.5;
+    }
+    let (mut bad, mut worst_all, mut ks) = (Vec::new(), 0u8, [false; 9]);
+    for (name, m) in cases {
+        let (k, d, delivered) = fulgurite_shell::software::blur_plan(m.blur);
+        ks[k] = true;
+        let (c, g) = edge_scene(&mut gpu, m);
+        let (mut over, mut n, mut worst) = (0usize, 0usize, 0u8);
+        for y in PANEL[1] as usize..PANEL[3] as usize {
+            for x in PANEL[0] as usize..PANEL[2] as usize {
+                let i = (y * W as usize + x) * 4;
+                let dd = (0..3).map(|j| g[i + j].abs_diff(c[i + j])).max().unwrap();
+                worst = worst.max(dd);
+                over += (dd > SOFT) as usize;
+                n += 1;
+            }
+        }
+        worst_all = worst_all.max(worst);
+        let (cw, gw) = (edge_width(&c), edge_width(&g));
+        println!(
+            "{name}: k {k}, d {d}, delivered σ {delivered:.2}; edge 10-90% canvas {cw} px, gpu {gw} px; \
+             {over} of {n} panel px over {SOFT} ({:.1}%; bound {FROSTED_B} px, baseline {FROSTED_BASE}), worst {worst}",
+            over as f32 * 100.0 / n as f32
+        );
+        assert!(cw > 10, "{name}: the canvas's edge is {cw} px wide; the blur did not happen");
+        if over > FROSTED_B {
+            bad.push((name, over, worst));
+        }
+    }
+    println!("every case: worst delta {worst_all}; k seen {:?}", (1..9).filter(|k| ks[*k]).collect::<Vec<_>>());
+    assert!((2..=8).all(|k| ks[k]), "the sweep did not reach every downsample factor from 2 to 8");
+    assert!(bad.is_empty(), "a blur above 4 disagrees across the backends (name, px over {SOFT}, worst): {bad:?}");
+}
+
+/// The [`a_blur_above_4_agrees_on_both_backends`] panels' measured
+/// baseline: 0 px over 8 at every case, on the RTX 4070 and on llvmpipe
+/// (2026-10-15, M91/T91.65; worst delta 6).
+const FROSTED_BASE: usize = 0;
+const FROSTED_B: usize = 2 * FROSTED_BASE + 2;
