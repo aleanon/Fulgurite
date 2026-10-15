@@ -15,7 +15,14 @@ from `app.perf`. Stdlib + Pillow (screenshot decoding only).
     ui_check.py press              # a control changes while held (C6)
     ui_check.py latency [selector] # click -> presented <= 100 ms; frame <= 16 ms
     ui_check.py lint               # the agent's own ambient audit is empty
-    ui_check.py selftest           # the perf judge on canned replies (no window)
+    ui_check.py selftest           # the judges on canned replies (no window)
+
+    --min-buttons N   the window must publish at least N Buttons (default 1)
+
+Exit status: 1 on any failure; **77** when nothing failed but a check
+could not be made (the surface read-back), which `scripts/live.sh` counts
+as a skip and refuses unless FULGURITE_ALLOW_SKIP=1 (M91/T91.52,
+R-scripts-gates-2); 0 only when every check ran and passed.
 
 Budgets and the rules behind them: .claude/skills/verifying-apps/SKILL.md.
 """
@@ -77,7 +84,32 @@ def scale(c: AgentClient) -> float:
 
 def screenshot(c: AgentClient, source: str = "canvas") -> Image.Image:
     r = c.rpc("ui.screenshot", **({"source": source} if source != "canvas" else {}))
+    # The reply names the source it read. An endpoint that ignored the
+    # request would hand back the canvas for "surface", and `presented`
+    # would compare the canvas with itself (M91/T91.52).
+    if r.get("source", "canvas") != source:
+        raise RuntimeError(f"ui.screenshot: asked for {source!r}, the reply read {r.get('source')!r}")
     return Image.open(io.BytesIO(base64.b64decode(r["image_base64"]))).convert("RGB")
+
+
+# Checks that could not be made this run (M91/T91.52, R-scripts-gates-2).
+# `presented` used to print "not checkable" and return no failure, so a
+# read-back error -- any error, a misspelt method included -- passed.
+NOT_CHECKABLE: list[str] = []
+
+
+def button_floor(c: AgentClient, floor: int) -> list[str]:
+    """The window publishes at least `floor` Buttons.
+
+    Five checks loop over the Buttons, and a loop over none passes: a
+    build whose widgets publish themselves as `GenericContainer` (M30's
+    missing `fulgurite-widgets/observe`) would have no centring, edges,
+    target or press failure to report (M91/T91.52, R-scripts-gates-2).
+    """
+    n = len(nodes(c, "Button"))
+    tag = "ok " if n >= floor else "FAIL"
+    print(f"  {tag} buttons  {n} Button nodes published (floor {floor})")
+    return [] if n >= floor else [f"{n} Button nodes, floor {floor}: the Button checks would skip what is not published"]
 
 
 def nodes(c: AgentClient, role: str | None = None) -> list[dict]:
@@ -319,7 +351,8 @@ def check_presented(c: AgentClient) -> list[str]:
     try:
         surface = screenshot(c, "surface")
     except RuntimeError as e:
-        print(f"  --  presented  not checkable on this platform ({e})")
+        print(f"  --  presented  NOT CHECKABLE ({e})")
+        NOT_CHECKABLE.append(f"presented: {e}")
         return []
 
     if canvas.size != surface.size:
@@ -408,11 +441,37 @@ CHECKS = {
 }
 
 
+class _Canned:
+    """A stand-in endpoint for the selftest: a tree and two screenshots."""
+
+    def __init__(self, buttons: int, surface: str):
+        im = Image.new("RGB", (8, 8), (20, 20, 20))
+        buf = io.BytesIO()
+        im.save(buf, "PNG")
+        self.png = base64.b64encode(buf.getvalue()).decode()
+        self.buttons = buttons
+        self.surface = surface  # "ok", "error" or "ignored"
+
+    def tree(self):
+        return {"nodes": [{"id": i, "role": "Button", "wid": f"b{i}", "bounds": [0, 0, 30, 30]}
+                          for i in range(self.buttons)]}
+
+    def rpc(self, method, **params):
+        src = params.get("source", "canvas")
+        if src == "surface" and self.surface == "error":
+            raise RuntimeError("ui.screenshot: no read-back on this backend")
+        if src == "surface" and self.surface == "ignored":
+            src = "canvas"
+        return {"image_base64": self.png, "scale": 1.0, "source": src}
+
+
 def selftest() -> int:
-    """The judge against canned replies: both ways, no window.
+    """The judges against canned replies: both ways, no window.
 
     An all-zero window (what every turnkey window sent before T48.3) and
     an all-`null` one must print NOT MEASURED; a measured one must not.
+    A window with no Buttons under the floor fails, and with them passes;
+    a surface read-back error exits 77 and a readable one 0 (T91.52).
     """
     stage = lambda p50, mx, n: {"p50": p50, "p95": mx, "max": mx, "n": n}  # noqa: E731
     cases = [
@@ -427,22 +486,29 @@ def selftest() -> int:
         print(f"  {'ok ' if got == want else 'FAIL'} {name}: "
               f"{'NOT MEASURED -- ' + why if got else 'measured'} (expected {'NOT MEASURED' if want else 'measured'})")
         bad += got != want
+    runs = [
+        ("no Buttons, floor 1", _Canned(0, "ok"), ["targets"], 1, 1),
+        ("5 Buttons, floor 5", _Canned(5, "ok"), ["targets"], 5, 0),
+        ("4 Buttons, floor 5", _Canned(4, "ok"), ["targets"], 5, 1),
+        ("surface read-back error", _Canned(1, "error"), ["presented"], 1, 77),
+        ("surface request ignored", _Canned(1, "ignored"), ["presented"], 1, 77),
+        ("surface read back", _Canned(1, "ok"), ["presented"], 1, 0),
+    ]
+    for name, c, names, floor, want in runs:
+        print(f"  [{name}]")
+        got = run(c, names, floor)
+        print(f"  {'ok ' if got == want else 'FAIL'} {name}: exit {got} (expected {want})")
+        bad += got != want
     return 1 if bad else 0
 
 
-def main(argv: list[str]) -> int:
-    if argv and argv[0] == "selftest":
-        return selftest()
-    if not argv or argv[0] not in CHECKS and argv[0] != "all":
-        print(__doc__)
-        return 2
-    c = AgentClient()
-    names = list(CHECKS) if argv[0] == "all" else [argv[0]]
-    fails = []
+def run(c, names: list[str], min_buttons: int, latency_selector: str | None = None) -> int:
+    NOT_CHECKABLE.clear()
+    fails = button_floor(c, min_buttons)
     for name in names:
         print(f"{name}:")
-        if name == "latency" and len(argv) > 1:
-            fails += check_latency(c, argv[1])
+        if name == "latency" and latency_selector:
+            fails += check_latency(c, latency_selector)
         else:
             fails += CHECKS[name](c)
     if fails:
@@ -450,8 +516,29 @@ def main(argv: list[str]) -> int:
         for f in fails:
             print(f"  - {f}")
         return 1
+    if NOT_CHECKABLE:
+        print(f"\nNOT CHECKED -- {len(NOT_CHECKABLE)} check(s) could not be made; a skip is not a pass (77):")
+        for f in NOT_CHECKABLE:
+            print(f"  - {f}")
+        return 77
     print("\nall checks passed")
     return 0
+
+
+def main(argv: list[str]) -> int:
+    if argv and argv[0] == "selftest":
+        return selftest()
+    min_buttons = 1
+    if "--min-buttons" in argv:
+        i = argv.index("--min-buttons")
+        min_buttons = int(argv[i + 1])
+        del argv[i:i + 2]
+    if not argv or argv[0] not in CHECKS and argv[0] != "all":
+        print(__doc__)
+        return 2
+    c = AgentClient()
+    names = list(CHECKS) if argv[0] == "all" else [argv[0]]
+    return run(c, names, min_buttons, argv[1] if argv[0] == "latency" and len(argv) > 1 else None)
 
 
 if __name__ == "__main__":

@@ -41,4 +41,8 @@ echo "live-gate: an ordinary click moves the tally: #value $before -> $after"
 [ "$before" != "$after" ] || { echo "live-gate: the accept click did not land" >&2; exit 1; }
 # Warm the clocks: the first frames after launch run ~4x slower.
 for _ in $(seq 20); do python3 scripts/agent_client.py click '#inc' >/dev/null; done
-python3 scripts/ui_check.py all
+# The tally publishes five Buttons (#inc, #dec, #inc10, #dec10, #reset). Fewer means
+# the Button checks below judge fewer controls -- none, for a build whose
+# widgets publish no role (M30) -- and pass (M91/T91.52). A read-back
+# that cannot be made exits 77, which `just live` counts as a skip.
+python3 scripts/ui_check.py all --min-buttons 5

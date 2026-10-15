@@ -89,7 +89,10 @@ all of them: on 2026-09-04 another window's pixels were on screen while
 display server, and `ui_check.py presented` compares the two. **Run it
 after any change to presenting, damage or the blit** — and note that
 read-back exists on X11 and Web only, so elsewhere it says "not
-checkable", which is not a pass.
+checkable", which is not a pass: the run exits 77 (M91/T91.52). The
+Button checks also need Buttons to check: `--min-buttons N` (default 1)
+fails a window that publishes fewer, and `just live-gate` passes the
+tally's 5.
 
 **Methods that exist** (`crates/fulgurite-agent/src/lib.rs`, and
 `crates/fulgurite-winit/src/lib.rs`'s `answer_agent`; this list is
