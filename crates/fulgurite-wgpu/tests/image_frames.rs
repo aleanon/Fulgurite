@@ -334,3 +334,54 @@ fn a_frame_that_gives_up_still_draws_its_later_regions() {
     assert!(s1.give_ups > s0.give_ups, "setup: the regions frame did not give up: {s1:?}");
     assert_eq!(after, RED, "the region after the one that overflowed was neither cleared nor drawn");
 }
+
+/// **An image set that cannot fit gives up without resetting every
+/// frame** (M91/T91.61, R-wgpu-9). `AtlasStats` says an idle frame adds no
+/// uploads. Until T91.61 a set that never fits reset the image atlas and
+/// re-uploaded every image on every frame, only to overflow again: the
+/// same frame drawn twice added a reset and two uploads (2.88 MB) the
+/// second time. No test drew a give-up frame twice.
+#[test]
+fn an_image_set_that_cannot_fit_is_steady_over_a_second_frame() {
+    const W: u32 = 200;
+    let Some(mut g) = gpu(W, W) else { return };
+    g.set_images(Box::new(TwoLarge::new()));
+    let full = [0.0, 0.0, W as f32, W as f32];
+    let red = Color(RED[0], RED[1], RED[2], 255);
+    let l = two_large(red);
+    g.draw(&l, None, Some((PAGE, full)));
+    let s1 = g.atlas_stats();
+    let first = g.read_rgba();
+    assert!(s1.give_ups >= 1, "setup: the two images fit, so nothing gives up: {s1:?}");
+    assert_eq!(px(&first, W, 12, 25), GREEN, "setup: the first image, which fits, is not drawn");
+    g.draw(&l, None, Some((PAGE, full)));
+    let s2 = g.atlas_stats();
+    let second = g.read_rgba();
+    let (resets, uploads, bytes) =
+        (s2.resets - s1.resets, s2.image_uploads - s1.image_uploads, s2.image_upload_bytes - s1.image_upload_bytes);
+    println!(
+        "the same give-up frame again: resets +{resets} (bound 0), image_uploads +{uploads} (bound 0), \
+         {bytes} B uploaded, give_ups {} -> {}",
+        s1.give_ups, s2.give_ups
+    );
+    assert!(s2.give_ups > s1.give_ups, "setup: the second frame did not give up: {s2:?}");
+    assert_eq!(second, first, "the second frame drew something other than the first");
+    assert_eq!(resets, 0, "a set that cannot fit reset the image atlas again on an unchanged frame");
+    assert_eq!(uploads, 0, "a set that cannot fit re-uploaded {uploads} images ({bytes} B) on an unchanged frame");
+
+    // The other direction: a *changed* set that a reset would fit still
+    // gets its reset. The second image alone fits an empty atlas, and not
+    // beside the first, which the atlas holds and this frame does not use.
+    let mut only = DisplayList::new();
+    only.image([25.0, 0.0, 50.0, 50.0], ImageId(2), WHITE, 0);
+    g.draw(&only, None, Some((PAGE, full)));
+    let s3 = g.atlas_stats();
+    let third = px(&g.read_rgba(), W, 37, 25);
+    println!(
+        "a changed set that fits after a reset: image 2 at {third:?} (want {AMBER:?}); resets +{}, give_ups +{}",
+        s3.resets - s2.resets,
+        s3.give_ups - s2.give_ups
+    );
+    assert_eq!(third, AMBER, "a changed set that fits an empty atlas was not drawn: the give-up skipped a reset that helps");
+    assert_eq!((s3.resets - s2.resets, s3.give_ups - s2.give_ups), (1, 0), "a changed set should reset once and not give up");
+}

@@ -62,7 +62,7 @@ pub use custom::ShaderStats;
 pub use wgpu;
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use fulgurite::display::{Cmd, Color, DisplayList, ImageId, ImageSource, Renderer, Stops};
@@ -352,6 +352,16 @@ pub struct Gpu {
     /// command at another frame takes [`ImageSlot::Alt`] instead. Cleared
     /// at the head of every build of the frame.
     image_drawn: HashMap<ImageKey, u32>,
+    /// Every image-atlas entry **this build of the frame sampled**, hit
+    /// or inserted (M91/T91.61, R-wgpu-9). Cleared with `image_drawn`;
+    /// its capacity is kept, so a warm frame allocates nothing for it.
+    image_used: HashSet<ImageSlot>,
+    /// The last frame gave up on the image atlas, and nothing has orphaned
+    /// space in it since (M91/T91.61, R-wgpu-9). With every resident entry
+    /// sampled by this build ([`Gpu::image_used`]), a reset would pack the
+    /// same set again and overflow again, so the frame gives up at once
+    /// instead of re-uploading every image each frame.
+    image_gave_up: bool,
     /// Rebuild [`Gpu::bind`] before the next draw — a texture or the
     /// gradient buffer was reallocated and the old group names a
     /// resource that no longer exists.
@@ -444,7 +454,8 @@ pub struct AtlasStats {
     /// new frame of it (written **in place** when the size is unchanged),
     /// or a re-insert after a reset. An idle frame adds 0, and an image
     /// animating through N frame changes adds N, not N plus a reset's
-    /// worth (`docs/results-images.md` T84.2, K84d).
+    /// worth (`docs/results-images.md` T84.2, K84d). An unchanged frame
+    /// whose image set gave up adds 0 too (M91/T91.61, R-wgpu-9).
     pub image_uploads: u64,
     /// Bytes those uploads carried, `w × h × 4` each.
     pub image_upload_bytes: u64,
@@ -1019,6 +1030,8 @@ impl Gpu {
             image_atlas: Atlas::new(1),
             image_frames: HashMap::new(),
             image_drawn: HashMap::new(),
+            image_used: HashSet::new(),
+            image_gave_up: false,
             bind_dirty: false,
             font: None,
             images: None,
@@ -1114,6 +1127,8 @@ impl Gpu {
         self.image_atlas.reset();
         self.image_frames.clear();
         self.image_drawn.clear();
+        self.image_used.clear();
+        self.image_gave_up = false;
     }
 
     /// Match the target and the swapchain to a new window size.
@@ -1308,6 +1323,7 @@ impl Gpu {
             fr.slots.clear();
             // Nothing of this build samples an image slot yet (P1).
             self.image_drawn.clear();
+            self.image_used.clear();
             // **Once per region.** A quad carries its own clip, so a
             // region is expressed by building the frame's quads again
             // with that region's clip — no scissor, and no second pass.
@@ -1347,13 +1363,24 @@ impl Gpu {
             }
             let overflow = match outcome {
                 Ok(()) => {
+                    self.image_gave_up = false;
                     self.submit(fr);
                     return;
                 }
                 Err(o) => o,
             };
             attempt += 1;
-            if attempt == 1 {
+            // **A set that already gave up, and that this build sampled
+            // every resident slot of** (M91/T91.61, R-wgpu-9): a reset
+            // could free nothing this frame does not need, so it would
+            // re-upload every image only to overflow again, every frame.
+            // Give up at once. A changed set leaves a slot unsampled, and
+            // a size change orphans space and clears the flag, so either
+            // still gets its reset.
+            let futile = overflow == Overflow::Image
+                && self.image_gave_up
+                && self.image_atlas.len() == self.image_used.len();
+            if attempt == 1 && !futile {
                 // The atlas may only be full of glyphs earlier frames
                 // needed: empty it before concluding anything.
                 self.atlas_stats.resets += 1;
@@ -1369,14 +1396,25 @@ impl Gpu {
             // missing its last glyphs is worse than one that is whole,
             // and far better than a black window — and say so.
             self.atlas_stats.give_ups += 1;
+            self.image_gave_up = overflow == Overflow::Image;
             if self.atlas_stats.give_ups == 1 {
-                eprintln!(
-                    "fulgurite: a frame did not fit the {} atlas at {}² texels (the device's \
-                     limit is {}); drawn with what fitted. Counted in Gpu::atlas_stats.",
-                    if overflow == Overflow::Glyph { "glyph" } else { "image" },
-                    if overflow == Overflow::Glyph { self.glyph_atlas.size() } else { self.image_atlas.size() },
-                    self.max_atlas,
-                );
+                // The limit each atlas has: the glyph atlas grows to the
+                // device's, and the image atlas is fixed (M91/T91.61,
+                // R-wgpu-9: the image line named the device's).
+                if overflow == Overflow::Glyph {
+                    eprintln!(
+                        "fulgurite: a frame did not fit the glyph atlas at {}² texels (the device's \
+                         limit is {}); drawn with what fitted. Counted in Gpu::atlas_stats.",
+                        self.glyph_atlas.size(),
+                        self.max_atlas,
+                    );
+                } else {
+                    eprintln!(
+                        "fulgurite: a frame's images did not fit the image atlas, fixed at {}² \
+                         texels; drawn with what fitted. Counted in Gpu::atlas_stats.",
+                        self.image_atlas.size(),
+                    );
+                }
             }
             self.submit(fr);
             return;
@@ -1933,6 +1971,7 @@ impl Gpu {
             if key == ImageSlot::Current(id) {
                 self.image_drawn.insert(id, frame);
             }
+            self.image_used.insert(key);
             return Ok(Some(slot.uv(self.image_atlas.size())));
         }
         if iw == 0 || ih == 0 || px.len() < iw as usize * ih as usize * 4 {
@@ -1945,6 +1984,11 @@ impl Gpu {
                 make_atlas_texture(&self.device, IMAGE_ATLAS, wgpu::TextureFormat::Rgba8Unorm);
             self.image_atlas = Atlas::new(IMAGE_ATLAS);
             self.bind_dirty = true;
+        }
+        // A size change orphans the old slot's space, which a reset would
+        // reclaim (M91/T91.61, R-wgpu-9).
+        if held.is_some_and(|s| s.w != iw || s.h != ih) {
+            self.image_gave_up = false;
         }
         let slot = match held {
             // A new frame of the same size: in place (K84d).
@@ -1971,6 +2015,7 @@ impl Gpu {
             self.image_frames.insert(id, frame);
             self.image_drawn.insert(id, frame);
         }
+        self.image_used.insert(key);
         Ok(Some(slot.uv(self.image_atlas.size())))
     }
 

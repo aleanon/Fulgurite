@@ -434,6 +434,20 @@ already exceptional.
 > up" assertion, which is the old inverse check (an atlas of 64 left
 > parity green) now red.
 >
+> **A give-up builds every damage region, and an image set that cannot
+> fit stops resetting** (M91/T91.61, R-wgpu-2, R-wgpu-9, 2026-10-15).
+> Two 600² images (the image atlas is fixed at 1024²) in one region and
+> a rect in a later one: until T91.61 the build stopped at the
+> overflowing region, so the rect's region was neither cleared nor drawn
+> (its centre stayed blue, wanted red); and the same frame drawn again
+> reset the image atlas and re-uploaded 1.44 MB to overflow again, every
+> frame. Now every region is built, and a frame whose image set gave up
+> last frame and sampled every resident slot this build gives up at once:
+> resets +0, uploads +0 on the second frame; a changed set that fits an
+> empty atlas still resets once and draws (`tests/image_frames.rs`). The
+> image give-up line names the image atlas's fixed edge, not the
+> device's limit.
+>
 > **`app.perf` reports it** as `atlas_give_ups` (the newest frame's
 > running count; `null` from the software canvas), since M48/T48.3 made
 > `app.perf` carry measured frames at all. `just gpu-parity`'s live leg
