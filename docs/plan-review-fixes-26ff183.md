@@ -1648,7 +1648,11 @@ and a 1 px line at x 10.3, asserting rows 10 and 20 and column 9 agree
 (255 and 50 levels apart now). Fix: one convention for a fractional
 clip edge on both backends (snap clips and lines in `Scaled`, or cover
 `floor..ceil` in the shader), and correct `snap_out`'s and
-`tolerance_is_bounded_at_fractional_edges`'s claims.
+`tolerance_is_bounded_at_fractional_edges`'s claims. **Done 2026-10-15 (`76f03a6`):
+the shader covers `floor..ceil`** -- the canvas's module rule is the
+documented one, and snapping in `Scaled` could not have reached a line,
+whose clip is its own box. No core change. Building it found the parity
+frame's line region's 4 px RTX baseline was this defect (now 0).
 
 **T91.61 — R-wgpu-2, R-wgpu-9: the atlas give-up path.** Show: two
 600×600 images in one region and a changed rect in a later one; the
@@ -2119,7 +2123,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-close-7 | S3 | T91.85 | fixed | `4aaa6d0`; Spinner on the GPU (RTX 4070) under Xephyr: 110.7 → 59.5 presents a second (bound 75.0), software 60.0; every backend on the deadline, `Backend::paced` removed; the leg builds with `gpu` and a fallback skips (77). The real desktop not measured (monitors in DPMS Off: 1.0 a second either way) |
 | R-close-8 | S3 | T91.86 | fixed | `b4be3af`; under the panic screen the tree published [boom, count] → the screen's four lines, none of the application's; after R the application's is back. The window's adapter update on the failed frame is not shown (needs a live assistive technology) |
 | R-close-9 | S3 | T91.87 | fixed | `42e2899`; found by Phase I (T91.49). `TestApp::fill` of seven lines (all three endings) into a `TextArea`: refused, got "onetwothree…" → the seven lines; a single-line fill unchanged |
-| R-wgpu-1 | S2 | T91.60 | open | found by T91.34 |
+| R-wgpu-1 | S2 | T91.60 | fixed | `76f03a6`; the GPU side was wrong (floor..ceil is the canvas's module rule): the shader rounds the clip outward; clip rows 10/20, line column 79, text row 109: 64/64/46/90 px over 8 → 0 on RTX and llvmpipe; the line region's RTX baseline 4 → 0, bound 10 → 2 |
 | R-wgpu-2 | S2 | T91.61 | open | found by T91.34 |
 | R-wgpu-3 | S2 | T91.62 | open | found by T91.34 |
 | R-wgpu-4 | S2 | T91.63 | open | found by T91.34 |
