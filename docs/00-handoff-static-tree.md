@@ -92,23 +92,30 @@ The four properties that produce the performance, in rough order of importance:
    provably cannot change (fixed size, or tight constraints from its parent).
    A text change deep in a list costs O(depth-to-boundary), not O(tree).
 
-   **PLANNED 2026-09-04, not built** — `docs/plan-architecture-v2.md` M8b/M8c.
-   The table carries the parents, the `RIGID` bits and contiguous subtree
-   ranges the property needs; no pass consumes them yet, and every frame
-   lays out, paints and rasterises the whole tree. **DECIDED there:** retention
-   is a type parameter on `Host` (`Rebuild` | `Incremental`), never a cargo
+   *PLANNED 2026-09-04 (`docs/plan-architecture-v2.md` M8b/M8c); built
+   2026-09-08 by M16, AMENDED 2026-10-15 (M91/T91.55, R-docs-2):* this
+   said "not built" and that every frame walks the whole tree, which has
+   been false since `docs/plan-invalidation.md` T16.7–T16.9. The boundary
+   is the subtree range, not the `RIGID` bit: under `Boundaries` a subtree
+   nothing marked, re-measured under its previous constraints, keeps its
+   size and is skipped, and `Boundaries<256>` is the default since M34
+   (the DECIDED marker in §"Implication for prioritization" below).
+   **DECIDED in M8b:** retention is a type parameter on `Host` (`Rebuild` | `Incremental`), never a cargo
    feature, because `Rebuild` is the oracle the incremental path is tested
    against, and rigidity is per axis — a card fixed in width and shrink in height should
    bubble height changes only.
 
-   **That last clause is OPEN, not DECIDED, and said DECIDED until
-   2026-09-08.** It named two constants, `RIGID_W` and `RIGID_H`, which
-   have never existed: `desc.rs` has a single `RIGID` bit and always has.
+   **That last clause is DEFERRED** (M91/T91.55, R-docs-2): T16.9 built
+   the boundary without it and recorded per-axis rigidity as a narrowing
+   worth doing "when something measures a tree where that distinction
+   pays; nothing here does yet" (`docs/plan-invalidation.md` T16.9). It
+   was OPEN from 2026-09-08 until then, and said DECIDED before that.
+   It named two constants, `RIGID_W` and `RIGID_H`, which have never
+   existed: `desc.rs` has a single `RIGID` bit and always has.
    The doc-identifier gate reads `.rs` comments and did not read markdown,
    so the spec asserted an API it did not have, in a DECIDED marker, for
    four days. `docs/plan-invalidation.md` T16.6 extended the gate to
-   markdown; T16.9 either implements per-axis rigidity — where it earns
-   its place, in a layout pass that can skip — or deletes the claim.
+   markdown, and T16.9 deferred the clause rather than implement it.
 
 2. **Layout is single-pass.** Constraints flow down, sizes flow back up, parent
    positions the child. No node reads its own final position during layout.
