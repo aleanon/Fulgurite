@@ -1275,6 +1275,20 @@ these gates check.
     `--message-format=json`. A build without the marker is refused.
     `.text` and `.rodata` do not change, so K1's byte-identity holds.
 - Gate: both injections go red by name.
+- **What building found (2026-10-15):**
+  - **A `cargo:warning` is not in `--message-format=json`.** It goes to
+    stderr as plain text, and `-q`, which the firmware builds pass, drops
+    it. The marker is instead the `cfgs` list of cargo's
+    `build-script-executed` record, which the JSON carries for a fresh
+    build and a cached one alike. That cfg is what selects
+    `include_lss!` in the fixture, so the gate reads the mechanism, not a
+    proxy beside it. `scripts/lib/firmware.sh` exports it as
+    `FIRMWARE_SHEET`, and both sides are checked: the hand side refuses
+    a leaked `FULGURITE_SHEET=lss` too.
+  - **Coverage is asserted on effective values.** A setter called twice
+    in one rule is overwritten in the `Patch`, so the every-variant
+    sheet gives each value its own rule, and its test counts only the
+    last call of each method per rule.
 
 **Close group 4: Phases G and H.**
 
@@ -1857,7 +1871,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-macros-2 | S3 | T91.17 | fixed | `8b9b4d1`; vacuous: R-macros-1's defect left it green; now `Stage` fires (640 px² inked) |
 | R-macros-6 | S3 | T91.20 | fixed | `bb2a1e1`; style_reads "Layers: declares unread [spacing]" and W1010 [] → per-axis mask; stack, wrap and grid now probed |
 | R-macros-7 | S3 | T91.20 | fixed | `f57ae5d`; 0/50/50 at spacing 8 ended at 116 of 108 → 108 |
-| R-lss-4 | S3 | T91.45 | open |  |
+| R-lss-4 | S3 | T91.45 | fixed | `b39f510`; `lss_every_variant.lss` sets 62 of 62 values (15 roles, 8 cursors, 4 aligns, 3 overflows, 4 length forms, both bools, every setter); Danger/OnDanger swapped in `lss::role`: green before, rules 13 and 14 differ after |
 | R-lss-5 | S3 | T91.44 | open |  |
 | R-lss-6 | S3 | T91.44 | open |  |
 | R-lss-7 | S3 | T91.44 | open |  |
@@ -1895,7 +1909,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-scripts-gates-5 | S3 | T91.53 | open |  |
 | R-scripts-gates-6 | S3 | T91.53 | open |  |
 | R-scripts-gates-7 | S3 | T91.52 | open |  |
-| R-scripts-gates-8 | S3 | T91.45 | open |  |
+| R-scripts-gates-8 | S3 | T91.45 | fixed | `3aba922`; renamed variable: exit 0 comparing a binary with itself before, exit 1 "linked sheet 'hand', not 'lss'" after; the marker is cargo's `build-script-executed` cfgs, not a `cargo:warning` (see T91.45) |
 | R-scripts-gates-9 | S3 | T91.53 | open |  |
 | R-tests-vacuous-2 | S3 | T91.2 | fixed | `6081f88`; 578 of 578 label px uncovered, by name |
 | R-docs-1 | S3 | T91.55 | open |  |
