@@ -192,7 +192,8 @@ fn the_every_variant_sheet_sets_every_variant_the_lowering_maps() {
         wanted += 1;
         want(format!("text-overflow {}", o.keyword()), seen.iter().any(|(_, v)| *v == Val::TextOverflow(*o)));
     }
-    let forms: [(&str, fn(&Length) -> bool); 4] = [
+    type Is = fn(&Length) -> bool;
+    let forms: [(&str, Is); 4] = [
         ("fixed", |l| matches!(l, Length::Fixed(_))),
         ("shrink", |l| matches!(l, Length::Shrink)),
         ("fill(n)", |l| matches!(l, Length::FillPortion(_))),
