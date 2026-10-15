@@ -19,7 +19,8 @@
 #   3. every `stack:` line <= 4,096 B, in RELEASE -- the budget is a
 #      release budget; the dev profile's figures are printed as a record;
 #   4. the model `stack_bytes(depth)` bounds every release FRAME it is
-#      printed beside (the four-depth sweep and the device's frames), so
+#      printed beside (the four-depth sweep and the device's frames; at
+#      least four lines of each, or the parse read nothing), so
 #      the constant cannot drift into a claim again without this saying so.
 #
 # Needs qemu-system-arm: without it this exits 77 (scripts/probe.sh), which
@@ -74,10 +75,16 @@ while IFS='|' read -r call used model; do
 done < <(printf '%s\n' "$out" | sed -nE 's/^stack: (.+) ([0-9]+) B \/ [0-9]+ \(model ([0-9]+)\)$/\1|\2|\3/p')
 [ "$n" -ge 4 ] || fail "read $n stack lines from fwq, expected 4 (cold, warm, typed, bound)"
 
+# The sweep reads its lines the same way, so it has the same floor
+# (M91/T91.53, R-scripts-gates-6): a reworded line in fwq.rs read 0
+# sweep lines, judged nothing, and passed.
+m=0
 while read -r depth used model; do
+    m=$((m + 1))
     echo "stack: sweep depth $depth frame $used B (model $model)"
     [ "$used" -le "$model" ] || fail "depth-$depth frame used $used B, above the model stack_bytes($depth) = $model B -- a frame outgrew the model"
 done < <(printf '%s\n' "$out" | sed -nE 's/^sweep: depth ([0-9]+) cold frame ([0-9]+) B \(model ([0-9]+)\)$/\1 \2 \3/p')
+[ "$m" -ge 4 ] || fail "read $m sweep lines from fwq, expected 4 (depths 3 to 6)"
 
 # The dev profile, recorded: not the budget's profile (§2.6).
 if dev=$(firmware_build_one fwq); then
