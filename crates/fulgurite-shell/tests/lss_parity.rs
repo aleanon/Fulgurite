@@ -5,7 +5,10 @@
 //! `lss::load` turns the same sheet into values at run time. They share
 //! the parser and the lowering (`fulgurite_lss`) and nothing after
 //! it, so a setter or a value mapped differently on one side is exactly
-//! what this can see — named by rule and selector.
+//! what this can see — named by rule and selector. **Only for a value
+//! some sheet sets**: both sides map each enum by hand, and an arm no sheet
+//! reaches is compared by nothing. `lss_every_variant.lss` sets every one,
+//! and a test below asserts that it does (M91/T91.45, R-lss-4).
 //!
 //! Every `.lss` in the repository is compared by some test, and
 //! `scripts/check_lss_coverage.sh` refuses one that is not. The sheets
@@ -54,7 +57,12 @@ fn same(what: &str, compiled: &[Rule], read: &[Rule]) -> Vec<String> {
 fn include_lss_and_load_agree_on_every_sheet_here() {
     // Each sheet's path is on a line of its own, beside the `include_lss!`
     // of it: `scripts/check_lss_coverage.sh` reads this file for both.
-    let cases: [(&str, &[Rule], Option<&str>); 4] = [
+    let cases: [(&str, &[Rule], Option<&str>); 5] = [
+        (
+            "crates/fulgurite-shell/tests/lss_every_variant.lss",
+            include_lss!(Ui, "lss_every_variant.lss"),
+            None,
+        ),
         (
             "fixtures/embedded/src/sheet.lss",
             include_lss!(Ui, "../../../fixtures/embedded/src/sheet.lss"),
@@ -83,6 +91,79 @@ fn include_lss_and_load_agree_on_every_sheet_here() {
         differ.extend(same(&format!("{path} {block:?}"), compiled, &read));
     }
     assert!(differ.is_empty(), "{}", differ.join("\n"));
+}
+
+/// **The sheet that makes the comparison above see every arm** — M91/T91.45
+/// (R-lss-4). Both lowerings map each enum by hand, so a comparison sees
+/// an arm only when some sheet sets that value. This asserts, of
+/// `lss_every_variant.lss`, that every `Role`, `Align`, `Cursor`,
+/// `TextOverflow` and `Length` form, both `bool`s, every property's setter
+/// and every role setter is the **effective** value of some rule: a setter
+/// called again later in the same rule is overwritten in the `Patch`, and
+/// what is overwritten is not compared. A variant added to the lowering's
+/// mirror fails this until the sheet sets it.
+#[test]
+fn the_every_variant_sheet_sets_every_variant_the_lowering_maps() {
+    use fulgurite_lss::lower::{self, Length, Val, PROPERTIES};
+    let path = root("crates/fulgurite-shell/tests/lss_every_variant.lss");
+    let sheet = fulgurite_lss::compile(&std::fs::read_to_string(&path).expect("the sheet"))
+        .unwrap_or_else(|e| panic!("{path}: {e:?}"));
+    // The effective setters: per rule, the last call of each method.
+    let mut seen: Vec<(&str, Val)> = Vec::new();
+    for r in sheet.all_rules() {
+        let mut last: Vec<(&str, Val)> = Vec::new();
+        for s in &r.setters {
+            last.retain(|(m, _)| *m != s.method);
+            last.push((s.method, s.value));
+        }
+        seen.extend(last);
+    }
+    let mut missing: Vec<String> = Vec::new();
+    let mut want = |what: String, hit: bool| {
+        if !hit {
+            missing.push(what);
+        }
+    };
+    let mut wanted = 0;
+    for r in lower::Role::ALL {
+        wanted += 1;
+        want(format!("role ${}", r.keyword()), seen.iter().any(|(_, v)| *v == Val::Role(*r)));
+    }
+    for a in lower::Align::ALL {
+        wanted += 1;
+        want(format!("align {}", a.keyword()), seen.iter().any(|(_, v)| *v == Val::Align(*a)));
+    }
+    for c in lower::Cursor::ALL {
+        wanted += 1;
+        want(format!("cursor {}", c.keyword()), seen.iter().any(|(_, v)| *v == Val::Cursor(*c)));
+    }
+    for o in lower::TextOverflow::ALL {
+        wanted += 1;
+        want(format!("text-overflow {}", o.keyword()), seen.iter().any(|(_, v)| *v == Val::TextOverflow(*o)));
+    }
+    let forms: [(&str, fn(&Length) -> bool); 4] = [
+        ("fixed", |l| matches!(l, Length::Fixed(_))),
+        ("shrink", |l| matches!(l, Length::Shrink)),
+        ("fill(n)", |l| matches!(l, Length::FillPortion(_))),
+        ("flexible(n)", |l| matches!(l, Length::Flexible(_))),
+    ];
+    for (name, is) in forms {
+        wanted += 1;
+        want(format!("length {name}"), seen.iter().any(|(_, v)| matches!(v, Val::Length(l) if is(l))));
+    }
+    for b in [true, false] {
+        wanted += 1;
+        want(format!("bool {b}"), seen.iter().any(|(_, v)| *v == Val::Bool(b)));
+    }
+    for p in PROPERTIES {
+        for m in std::iter::once(p.setter).chain(p.role_setter) {
+            wanted += 1;
+            want(format!("setter {m} ({})", p.name), seen.iter().any(|(s, _)| *s == m));
+        }
+    }
+    println!("every-variant sheet: {} effective setters; {} of {wanted} wanted values set", seen.len(), wanted - missing.len());
+    assert!(wanted >= 60, "setup: only {wanted} values wanted -- the mirrors or the table read empty");
+    assert!(missing.is_empty(), "the every-variant sheet does not set: {}", missing.join(", "));
 }
 
 /// The refusing direction: every `.lss` the macro refuses, `load` refuses

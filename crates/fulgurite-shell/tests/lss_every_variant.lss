@@ -1,0 +1,66 @@
+/* M91/T91.45 (R-lss-4): **every variant the lowering maps, once each, in a
+ * rule of its own.** `tests/lss_parity.rs` reads this sheet both ways and
+ * asserts, before comparing, that every `Role`, `Align`, `Cursor`,
+ * `TextOverflow` and `Length` form, every property and every role setter is
+ * the *effective* value of some rule -- a setter overwritten later in the
+ * same rule is not compared, so each value has its rule.
+ *
+ * The parity sheets before this one used one cursor, one align, one overflow
+ * and 8 of 15 roles, so swapping `Danger` and `OnDanger` in one lowering
+ * stayed green. */
+@tokens {
+    wide: 120px;
+}
+
+#title { color: $page; }
+#badge { background: $surface; }
+.note { border-color: $control; }
+#title { color: $text; }
+#badge { background: $muted; }
+.note { border-color: $accent; }
+#title { color: $on-accent; }
+#badge { background: $focus; }
+.note { border-color: $raised; }
+#title { color: $border; }
+#badge { background: $track; }
+.note { border-color: $placeholder; }
+#title { color: $scrim; }
+#badge { background: $danger; }
+.note { border-color: $on-danger; }
+#title { cursor: default; }
+#badge { cursor: text; }
+.note { cursor: pointer; }
+#title { cursor: grab; }
+#badge { cursor: grabbing; }
+.note { cursor: col-resize; }
+#title { cursor: row-resize; }
+#badge { cursor: not-allowed; }
+.note { align: start; }
+#title { align: center; }
+#badge { align: end; }
+.note { align: fill; }
+#title { text-overflow: wrap; }
+#badge { text-overflow: clip; }
+.note { text-overflow: ellipsis; }
+#title { width: 12px; }
+#badge { width: fixed(40px); }
+.note { width: fill; }
+#title { width: fill(3); }
+#badge { width: flexible; }
+.note { width: flexible(2); }
+#title { width: shrink; }
+#badge { width: $wide; }
+.note { height: shrink; }
+#title { height: fill(2); }
+#badge { padding: 4px; }
+.note { padding: 4px 8px; }
+#title { padding: 1px 2px 3px; }
+#badge { padding: 1px 2px 3px 4px; }
+.note { visible: true; }
+#title { visible: false; }
+#badge { disabled: true; }
+.note { disabled: false; }
+#title { spacing: 6px; focus-ring: 2px; border-width: 1px; border-radius: 8px; font-size: 15px; }
+#badge { font-weight: 600; box-shadow: 12px; pressed-dim: 0.15; hover-dim: 0.07; line-height: 1.5; }
+.note { background-fill: 1; transition-duration: 150ms; }
+#title { color: #f1f5fb; background: #16202cff; border-color: #33445580; }
