@@ -249,6 +249,36 @@ rasterisers and every golden that holds one, so it is reported to the
 index rather than folded into a parity task
 (`docs/plan-gpu-fidelity.md` T51.1, "What building found").
 
+### 2c. Live, by row — M91/T91.63, 2026-10-15
+
+**`just gpu-parity`'s bound could not see a shape a row off** (R-wgpu-4).
+Each window comparison was held to 1% of the window over 8 levels: 512 px
+on `minimal`'s 320×160, whose baseline is 0, and 8,512 px on the
+showcase's 1120×760, more than all the ink PaintBox (6,134 px) and
+VectorText (1,528 px) draw. With every `RoundedRect` drawn one row low on
+the GPU (in `collect`), the gate passed live on the RTX under Xephyr: 198,
+1,704 and 1,576 px over 8. `tests/parity.rs` caught the same injection
+headlessly (`rounded rect: 168 px over 8 (bound 2)`).
+
+Now `scripts/live/gpu_compare.py` counts pixels over 8 in total, per row
+and per column, and bounds each at `2 × b + 2` over the leg's measured
+baseline `b`, the rule `tests/parity.rs` has used since M51 (§2b). A
+failing comparison is reported at the end, so every leg prints.
+
+| leg | baseline: total / worst row / worst column (RTX 4070, Xephyr :73, two runs) | bound | the injection |
+|---|---|---|---|
+| `minimal`, 320×160 | 0 / 0 / 0 (worst delta 1) | 2 / 2 / 2 | 198 px; row 34: 83 px — red |
+| PaintBox, 1120×760 | 0 / 0 / 0 (worst delta 3) | 2 / 2 / 2 | 1,704 px; row 728: 783 px — red |
+| VectorText, 1120×760 | 0 / 0 / 0 (worst delta 3) | 2 / 2 / 2 | 1,576 px; row 728: 783 px — red |
+
+With every baseline 0 the total alone would have caught this injection;
+the per-row and per-column counts are what stay sensitive once a leg has
+a baseline of its own, which a total of hundreds would hide a one-row
+shift of a 100 px shape inside. `gpu_compare.py --selftest` (run by
+`gpu_parity.sh --selftest`, in `just static`) checks both directions on
+synthetic windows: identical and two stray pixels pass; a one-row shift,
+a one-column shift and three strays in one row are refused.
+
 ### 2a. At a fractional display scale — M40/T40.3, 2026-09-25
 
 **The 0.2% bound above was measured on whole-pixel edges, and nothing
@@ -476,7 +506,7 @@ already exceptional.
 > | the whole scene (the circle's stroke over its translucent fill) | worst **1**, 0 px over 1 | worst **2**, 31 px over 1 | 2 (one per blend) |
 > | masks rasterised: first frame / idle / changed path / moved 1 px | 1 / 0 / 1 / 0 | 1 / 0 / 1 / 0 | – / 0 / 1 / 0 |
 > | a 2,000 × 100 px path: tiles, resets, growths | 8, 0, 0 | 8, 0, 0 | –, 0, 0 |
-> | live, `just gpu-parity`'s PaintBox leg (1120×760) | worst **3**, 0 px over 8 | — | 1% over 8 |
+> | live, `just gpu-parity`'s PaintBox leg (1120×760) | worst **3**, 0 px over 8 | — | 1% over 8 (2 px, and 2 per row and column, since M91/T91.63, §2c) |
 > | K82d, PaintBox's first GPU frame | **15,580** texels in 2 tiles, **1.49%** of 1024² | — | 25% |
 >
 > The injections and their red numbers are in
@@ -694,7 +724,8 @@ The live check that the two are interchangeable is `just gpu-parity`: it
 builds `examples/minimal` once, runs *that one binary* twice — plain and
 `FULGURITE_BACKEND=software` — and reads the window back off the X server
 both times. Measured 2026-09-07 at 320×160: **worst channel delta 1, no
-pixel over 8.** It skips rather than fails without a display, an adapter
+pixel over 8.** Since M91/T91.63 each window is held to its measured
+baseline by row and by column, not to 1% of it (§2c). It skips rather than fails without a display, an adapter
 or `xwd`.
 
 It exists because "rendered" and "shown" are different claims and this

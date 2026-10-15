@@ -60,6 +60,8 @@ drops_in_bounds() {
 # no display, no build).
 selftest_leg_checks() {
     local d fail=0
+    # The window comparison's own two directions (M91/T91.63).
+    python3 scripts/live/gpu_compare.py --selftest || fail=1
     d=$(mktemp -d)
     LIVE_LOGS=$d
     printf 'fulgurite: gpu (llvmpipe (LLVM 19, 256 bits)), shared context (1 surface), surface Bgra8UnormSrgb\n' > "$d/gpu-parity-a.log"
@@ -117,44 +119,11 @@ grab software "$tmp/cpu.xwd" "FULGURITE_BACKEND=software"
 require_backend gpu gpu
 require_backend software software
 
-python3 - "$tmp/gpu.xwd" "$tmp/cpu.xwd" <<'PY'
-import struct, sys
-
-def load(path):
-    d = open(path, 'rb').read()
-    h = struct.unpack('>25I', d[:100])
-    hdr, w, ht, bpp, bpl, ncolors = h[0], h[4], h[5], h[11], h[12], h[19]
-    px = d[hdr + ncolors * 12:]
-    return w, ht, [
-        (px[y * bpl + x * (bpp // 8) + 2], px[y * bpl + x * (bpp // 8) + 1],
-         px[y * bpl + x * (bpp // 8)])
-        for y in range(ht) for x in range(w)
-    ]
-
-w, h, a = load(sys.argv[1])
-_, _, b = load(sys.argv[2])
-if len(a) != len(b):
-    sys.exit("gpu-parity: the two windows are different sizes")
-
-worst = 0
-over = 0
-for pa, pb in zip(a, b):
-    d = max(abs(x - y) for x, y in zip(pa, pb))
-    worst = max(worst, d)
-    over += d > 8
-
-frac = over / len(a)
-print(f"gpu-parity: {w}x{h}, worst channel delta {worst}, "
-      f"{over} px ({frac * 100:.3f}%) over 8")
-
-# The live tolerance is much tighter than the headless one, and on purpose:
-# `examples/minimal` is rects, rounded rects and text at whole-pixel
-# positions, so there is no fractional edge for the two rasterisers to
-# disagree about. Anything over 1% here is a real difference, not
-# antialiasing.
-if frac > 0.01:
-    sys.exit(f"gpu-parity: the two backends disagree on {frac * 100:.2f}% of the window")
-PY
+# By row and by column against the leg's measured baseline, not 1% of the
+# window (M91/T91.63, R-wgpu-4): `scripts/live/gpu_compare.py`.
+# A failed comparison is reported at the end, so every leg's numbers print.
+compare_failed=0
+python3 scripts/live/gpu_compare.py minimal "$tmp/gpu.xwd" "$tmp/cpu.xwd" || compare_failed=1
 
 # ---- M82/T82.6: paths, through the whole stack -------------------------
 # The showcase opened on its PaintBox entry (a filled star and a stroked
@@ -162,8 +131,9 @@ PY
 # X server and compared as above. The GPU draws a path as R8 masks in the
 # glyph atlas, rasterised by the software canvas's own `rasterize_path`, so
 # the headless gate (`tests/parity.rs`, `paths_agree_across_backends`) holds
-# them to one blend's rounding; this leg holds the presented window to the
-# minimal leg's 1% over 8 and prints the worst channel delta. The GPU
+# them to one blend's rounding; this leg holds the presented window to its
+# own measured baseline, by row and by column (M91/T91.63; until then 1% of
+# the window, 8,512 px, more than all of PaintBox's ink). The GPU
 # window logs K82d's number once -- path-mask texels as a share of the glyph
 # atlas's starting size (bound 25%) -- and the leg requires the line: a
 # window that drew no path mask has no number to give.
@@ -191,34 +161,12 @@ if [ -z "$k82d" ]; then
     exit 1
 fi
 echo "gpu-parity: $name (entry $entry): ${k82d#fulgurite: }"
-python3 - "$tmp/pb-gpu.xwd" "$tmp/pb-cpu.xwd" "$k82d" "$name" <<'PY'
-import re, struct, sys
-
-name = sys.argv[4]
-
-def load(path):
-    d = open(path, 'rb').read()
-    h = struct.unpack('>25I', d[:100])
-    hdr, w, ht, bpp, bpl, ncolors = h[0], h[4], h[5], h[11], h[12], h[19]
-    px, step = d[hdr + ncolors * 12:], bpp // 8
-    return w, ht, [tuple(px[y * bpl + x * step:y * bpl + x * step + 3]) for y in range(ht) for x in range(w)]
-
-w, h, a = load(sys.argv[1])
-_, _, b = load(sys.argv[2])
-if len(a) != len(b):
-    sys.exit(f"gpu-parity: the two {name} windows are different sizes")
-worst, over = 0, 0
-for pa, pb in zip(a, b):
-    d = max(abs(x - y) for x, y in zip(pa, pb))
-    worst = max(worst, d)
-    over += d > 8
-print(f"gpu-parity: {name} {w}x{h}, worst channel delta {worst}, {over} px ({over / len(a) * 100:.3f}%) over 8 (bound 1%)")
-if over / len(a) > 0.01:
-    sys.exit(f"gpu-parity: the backends disagree on {over / len(a) * 100:.2f}% of the {name} window")
-share = float(re.search(r'([0-9.]+)% of the glyph atlas', sys.argv[3]).group(1))
-if share > 25.0:
-    sys.exit(f"gpu-parity: K82d fires: path masks take {share}% of the glyph atlas's start (bound 25%)")
-PY
+python3 scripts/live/gpu_compare.py "$leg" "$tmp/pb-gpu.xwd" "$tmp/pb-cpu.xwd" || compare_failed=1
+share=$(echo "$k82d" | sed -nE 's/.* ([0-9.]+)% of the glyph atlas.*/\1/p')
+if [ -z "$share" ] || awk -v s="$share" 'BEGIN { exit !(s + 0 > 25) }'; then
+    echo "gpu-parity: K82d fires or is unreadable: path masks take ${share:-?}% of the glyph atlas's start (bound 25%)" >&2
+    exit 1
+fi
 done
 
 # ---- M47/T47.0 (R7-F7): a dropped present on an IDLE window ------------
@@ -311,3 +259,8 @@ elif n < 1 or logged != 1:
     sys.exit(f"gpu-parity: a 64² atlas gave up but app.perf reports {n} and the log {logged}")
 PY
 done
+
+if [ "$compare_failed" -ne 0 ]; then
+    echo "gpu-parity: FAIL -- the backends disagree beyond a leg's baseline (the gpu_compare lines above)" >&2
+    exit 1
+fi
