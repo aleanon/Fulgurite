@@ -781,6 +781,9 @@ mod counting {
         fn present(&mut self, src: &mut dyn FrameSource, page: Color, start: std::time::Instant) -> Frame {
             self.inner.present(src, page, start)
         }
+        fn paced(&self) -> bool {
+            self.inner.paced()
+        }
         fn fetch_rgba(&mut self) -> Option<(u32, u32, Vec<u8>)> {
             self.inner.fetch_rgba()
         }

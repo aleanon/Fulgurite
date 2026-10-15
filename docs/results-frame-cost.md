@@ -245,6 +245,33 @@ cost. On `:47` the same binary drew none.
   job starts the worker. The thread counts here are as measured before
   that change and were not re-run.)*
 
+### A tick-driven animation on the software backend (M91/T91.41, 2026-10-15)
+
+R-winit-5, decided by D7 (`docs/plan-review-fixes-26ff183.md`). A frame
+that presented asked for the next one at once, on the reasoning that a
+present is paced by the display. A GPU swapchain's is (`AutoVsync`);
+softbuffer's is not, so a tick-driven animation on the software backend
+presented as fast as it could render. Since T91.41 `Backend::paced` says
+which, and a frame presented on an unpaced backend waits one display
+interval from its start, as an unpresented moving frame already did.
+
+`just present-rate` (`scripts/present_rate.sh`): `examples/showcase` on
+its Spinner entry, release with `agent`, on Xephyr `:73` (whose monitor
+reports no refresh rate, so the window paces by 60 Hz's 16.667 ms).
+`app.presents`, two reads 2 s apart:
+
+| software backend | presents a second | skipped a second | bound |
+|---|---:|---:|---|
+| before | **93.9** | 46.5 | 75.0 (1.25 × 60) |
+| after | **59.5**, 60.0 | 0 | 75.0 |
+| the call site passing every present as paced (injection) | 92.5 | 47.0 | 75.0 |
+
+The GPU leg is the accept leg; on Xephyr the window falls back to
+software (no adapter), so it printed NOT MEASURED there. `just
+motion-present`'s Boundaries leg, the non-regression check, is
+unchanged: 0 presents for 200 motions, 1 for the button's edge, the
+expose case equal.
+
 ### A pointer moving over nothing (M53/T53.4, 2026-09-27)
 
 R7-F6: every `CursorMoved` asked for a redraw, the redraw ran a whole

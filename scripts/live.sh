@@ -35,6 +35,9 @@ ALL=(
     "panic-drive|./scripts/panic_drive.sh"
     "windows-drive|./scripts/windows_drive.sh"
     "motion-present|./scripts/motion_present.sh"
+    # M91/T91.41: a tick-driven animation presents about once a display
+    # interval on the software backend.
+    "present-rate|./scripts/present_rate.sh"
     "agent-drive|./scripts/agent_drive.sh"
     "widget-drive|./scripts/widget_drive.sh"
     "hot-window-drive|./scripts/hot_window_drive.sh"

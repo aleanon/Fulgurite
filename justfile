@@ -896,6 +896,13 @@ gpu-parity:
 # the showcase present at most 2 frames, under both strategies; crossing a
 # button's edge presents exactly one, and an expose still repaints. Needs a
 # display and python3-xlib.
+# M91/T91.41 (R-winit-5, D7): the showcase's Spinner presents about once
+# per display interval on the software backend -- softbuffer is not vsynced,
+# and a presented animating frame asked for the next at once. A GPU leg is
+# the accept leg where an adapter exists.
+present-rate:
+    ./scripts/present_rate.sh
+
 motion-present:
     ./scripts/motion_present.sh
 

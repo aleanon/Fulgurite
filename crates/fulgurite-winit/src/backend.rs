@@ -95,6 +95,11 @@ impl Backend for Software {
         self.surface.present(src, &mut self.canvas, page, frame_start)
     }
 
+    /// **No**: softbuffer's present returns at once (M91/T91.41).
+    fn paced(&self) -> bool {
+        false
+    }
+
     fn fetch_rgba(&mut self) -> Option<(u32, u32, Vec<u8>)> {
         self.surface.fetch_rgba(self.canvas.width, self.canvas.height)
     }

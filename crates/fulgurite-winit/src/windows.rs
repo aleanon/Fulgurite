@@ -133,6 +133,9 @@ pub struct WindowSlot {
     /// Frames presented, and redraws that presented nothing —
     /// `app.presents` (M53/T53.4).
     pub(crate) presents: (u64, u64),
+    /// The display interval this window last paced by — `app.presents`'
+    /// `interval_ms` (M91/T91.41).
+    pub(crate) interval: std::time::Duration,
     /// When the oldest input not yet on screen arrived (M60/T60.3).
     pub(crate) input_at: Option<Instant>,
     /// The IME cursor area last passed to this window's
@@ -184,6 +187,7 @@ impl WindowSlot {
             must_present: false,
             was_failed: false,
             presents: (0, 0),
+            interval: std::time::Duration::from_micros(16_667),
             input_at: None,
             ime_area: None,
             ime_focus: None,
