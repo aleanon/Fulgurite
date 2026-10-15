@@ -481,8 +481,7 @@ struct Sheet {
 }
 
 fn sheet_resolve(sel: &str) -> Value {
-    let mut ui = Sheet::default();
-    ui.sheet = Repeat::new(FILES.len(), ROW_H, bind_cells);
+    let mut ui = Sheet { sheet: Repeat::new(FILES.len(), ROW_H, bind_cells) };
     let styles = pass::default_styles(&ui);
     let mut states = vec![NodeState::default(); Sheet::NODE_COUNT];
     pass::layout(&mut ui, &styles, &mut states, VIEW);
