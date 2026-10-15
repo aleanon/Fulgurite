@@ -1064,6 +1064,13 @@ R-core-data-7).
     workaround.
 - Measure: `benches --bin crossover`'s drain rows, 8 runs a side, so the
   counting change is shown not to cost the empty drain anything.
+- **Built 2026-10-15** (`453fcd6`, `9f1aa41`, `e52c095`). The cap's
+  showing needed a stopped job's sender minted *after* the cancel:
+  minted before it, its results are dropped as stale, since the drain
+  checks the epoch first. `drain_at_most` now answers `Drained
+  { applied, popped }`, and the host's "more waiting" reads `popped`, so
+  a frame that only dropped asks for the next. A duplicate timer is
+  replaced, not refused: its period is the second call's.
 
 **T91.37 — the panic screen's leftovers** (R-shell-host-1,
 R-shell-host-2 / R-winit-2, R-winit-1 / R-shell-session-4,
@@ -1713,7 +1720,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-core-data-1 | S1 (raised, §6) | — | fixed | `33b8051` |
 | R-core-data-3 | S2 | T91.35 | fixed | `cc72adf`; a 20 ms timer beside two endless subscriptions on a 2-worker pool landed 0 times in 400 ms, 20 in flight → 19, 0; live long threads 32 of 32 over 40 stop-ignoring cycles, 8 refused; `--bin spawn` inside the parent's spread |
 | R-core-data-4 | S2 | T91.23 | fixed | `eef44c2`; grown grid selected 998 under drawn 988 → 988; DataGrid's own half (999,0) → (999,1); scroll_offset clamped; both strategies |
-| R-core-data-5 | S2 | T91.36 | open |  |
+| R-core-data-5 | S2 | T91.36 | fixed | `453fcd6`; spawn, cancel, then `reissuable()` listed [20, 21] → [21]; `Ledger::unsettled` takes the inbox epoch |
 | R-macros-1 | S2 | T91.17 | fixed | `ff36368`; hidden enum drew ["WORDS","GO"], button 44x34 and a Tab stop → none, 0x0; hide-then-show equal under Boundaries and Everything |
 | R-macros-3 | S2 | T91.17 | fixed | `424339e`; Fill share 398 → 800 of 800, gap 20 → 10 in a row and a wrap, grid cell (0,30) → (30,0); `ops::takes_space` reads the seed so an `Either` keeps its gap; firmware_interactive +612 B, stack cold +48 B |
 | R-macros-4 / R-lss-2 | S2 | T91.42 | open | D4 decided |
@@ -1753,8 +1760,8 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-core-style-3 | S3 | T91.22 | fixed | `bae1182`; spacing -50 cascaded as written, no W1012, child at y -30 → repaired to 0, W1012 [spacing]; firmware_interactive +100 B |
 | R-core-style-4 / R-shell-host-4 | S3 | T91.57 | open |  |
 | R-core-event-8 | S3 | T91.13 | fixed | `763a8de` |
-| R-core-data-6 | S3 | T91.36 | open |  |
-| R-core-data-7 | S3 | T91.36 | open |  |
+| R-core-data-6 | S3 | T91.36 | fixed | `9f1aa41`; one pump over 128 stale + 128 stopped popped 256 → 64 (bound `PER_FRAME`), more-deferred false → true; crossover drain rows inside the parent's range |
+| R-core-data-7 | S3 | T91.36 | fixed | `e52c095`; `every` twice then `cancel`: 33 firings in 1 s → 0; tasks-demo's workaround removed |
 | R-core-data-8 | S3 | T91.8 | fixed | `842b95f`, shown on i686 musl |
 | R-macros-2 | S3 | T91.17 | fixed | `8b9b4d1`; vacuous: R-macros-1's defect left it green; now `Stage` fires (640 px² inked) |
 | R-macros-6 | S3 | T91.20 | fixed | `bb2a1e1`; style_reads "Layers: declares unread [spacing]" and W1010 [] → per-axis mask; stack, wrap and grid now probed |
