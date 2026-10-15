@@ -144,11 +144,14 @@ for one changes nothing. `Host::sheet_findings` returns them by rule
 index, and the agent's `ui.lint` reports each as `W1010`.
 
 **Behind a feature since M26/T26.18, and it used to be unconditional.**
-The walk is O(rules × nodes) and re-walks every arena once per rule —
-183 µs on a 27-rule sheet over 901 nodes, against the 66 µs the cascade
-costs over the same sheet (`docs/results-frame-and-types.md` T26.0) —
-and its only consumer is the agent. A build with no agent was paying it
-on every sheet swap for findings nothing could read. Turn it on with
+The walk is O(rules × nodes), and its only consumer is the agent. It
+cost 183 µs on a 27-rule sheet over 901 nodes when the feature gate was
+decided, against the 66 µs the cascade costs over the same sheet
+(`docs/results-frame-and-types.md` T26.0); asking for arenas once rather
+than once per rule then made it 4.04× cheaper
+(`docs/results-frame-and-types.md` T26.17, finding 10). A build with no
+agent was paying it on every sheet swap for findings nothing could read.
+Turn it on with
 `fulgurite-shell`'s `agent` feature, which `fulgurite-winit`'s
 `agent` feature already implies.
 
