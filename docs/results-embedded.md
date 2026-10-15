@@ -45,7 +45,7 @@ that produces real sections.
 
 | | Threshold | Measured | |
 |---|---:|---:|---|
-| `.text` | ≤ 80 KB | **31,898 B** (31.2 KB) | **pass**, at 38.9% of budget; re-measured at M91's group 2 close (2026-10-14, `146de8f`; "M91, against the reviewed commit" below, +592 B), against the 80 KB ceiling since M80/T80.0 |
+| `.text` | ≤ 80 KB | **31,694 B** (31.0 KB) | **pass**, at 38.7% of budget; re-measured at M91's group 5 close (2026-10-15, "M91, against the reviewed commit" below, +388 B over `26ff183`), against the 80 KB ceiling since M80/T80.0 |
 | `.bss` + `.data` | zero framework symbols | **1 symbol, 4 B, exempted** | **pass** — the fixture's own `SINK` (`scripts/bss.allow`) |
 | `.data` | 0 B | **0 B** in all four binaries | **pass**; asserted by `scripts/check_bss.sh` since M52/T52.3 — the interactive and bind-only builds had 4 B, one binding's cache (F-NEW-1) |
 | `.rodata` | — | 13,348 B | of which the baked face is most; 9,010 B at T13.7; re-measured at `fix(T15.0)` after M85/T85.7, +4 B (`Painter::in_arena`'s vtable slot) |
@@ -1186,6 +1186,17 @@ to do.
 | `firmware_interactive` | 64,168 | **64,988** | +820 | +0 | 79.3% | 16,932 |
 | `firmware_bind` | 34,674 | **35,310** | +636 | +0 | 43.1% | 46,610 |
 | `firmware_cascade` | 33,398 | **34,090** | +692 | +0 | 41.6% | 47,830 |
+
+**At M91's group 5 close** (2026-10-15, `bc67d76`), after
+R-core-pass-6 moved a stray `#[inline]` off `hide_subtree` (−204 to
+−320 B), `just firmware-delta 26ff183` reads:
+
+| binary | `.text` at `26ff183` | `.text` now | Δ | `.rodata` Δ |
+|---|---:|---:|---:|---:|
+| `firmware` | 31,306 | **31,694** | +388 | +4 |
+| `firmware_interactive` | 64,168 | **64,428** | +260 | +4 |
+| `firmware_bind` | 34,674 | **34,994** | +320 | +4 |
+| `firmware_cascade` | 33,398 | **33,886** | +488 | +4 |
 
 The largest single costs on `firmware_interactive`, from the tasks' own
 `just firmware-delta HEAD~1`:
