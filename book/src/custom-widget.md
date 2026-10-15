@@ -106,12 +106,13 @@ Zero for everything in the table. `Repeat` owns one, `Either` owns two,
 cascade, the audit — need this to reach content the table does not
 describe.
 
-## And the three type-level items
+## And the four type-level items
 
 ```text
 const KIND: &'static str;
 fn type_defaults() -> Style;
 const SEEDS: &'static [Seed];
+const ARENA_NAMES: ArenaNames;
 ```
 
 These are on `Widget`, not `Node`, because none of them may depend on an
@@ -155,6 +156,14 @@ A container splices its children's, which `#[derive(StaticTree)]` does
 for you. There is deliberately **no default** for `SEEDS` either: one
 that is right for a leaf is silently wrong for a container, so the
 compiler asks every implementation instead.
+
+`ARENA_NAMES` is what lets `include_lss!` accept a name that only a
+`Repeat`'s or a `List`'s row template carries. A leaf answers
+`ArenaNames::NONE`; a widget that splices children answers
+`ArenaNames::union(&[..])` of **every** child it splices. It has no
+default either, and for the wrapper rule's reason: a default of `NONE`
+would be right for a leaf and would silently drop every row name beneath
+a wrapper that inherited it.
 
 `leaf_common!` already forwards `Node::kind_name` and `Node::defaults`
 to these, so a leaf that uses it writes nothing further.

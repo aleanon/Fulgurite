@@ -1,0 +1,7 @@
+error[E0046]: not all trait items implemented, missing: `ARENA_NAMES`
+  --> tests/ui/fail_widget_without_arena_names.rs:13:1
+   |
+13 | impl Widget for Leaf {
+   | ^^^^^^^^^^^^^^^^^^^^ missing `ARENA_NAMES` in implementation
+   |
+   = help: implement the missing item: `const ARENA_NAMES: ArenaNames = /* value */;`

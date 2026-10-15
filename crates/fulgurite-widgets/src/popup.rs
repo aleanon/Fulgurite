@@ -136,6 +136,10 @@ impl<W: Widget> Widget for Popup<W> {
     const SUB_TABLE: &'static [NodeDesc] = PopupTable::<W>::SLICE;
 
     const KIND: &'static str = "popup";
+    /// Every spliced child's, so a row template's names reach
+    /// `include_lss!` through this widget (M91/T91.42).
+    const ARENA_NAMES: fulgurite::widget::ArenaNames =
+        fulgurite::widget::ArenaNames::union(&[<W as Widget>::ARENA_NAMES]);
 
     const SEEDS: &'static [Seed] = PopupTable::<W>::SEED_SLICE;
 }

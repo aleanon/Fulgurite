@@ -108,6 +108,10 @@ impl<W: Widget> CardTable<W> {
 }
 
 impl<W: Widget> Widget for Card<W> {
+    /// Every spliced child's, so a row template's names reach
+    /// `include_lss!` through this widget (M91/T91.42).
+    const ARENA_NAMES: fulgurite::widget::ArenaNames =
+        fulgurite::widget::ArenaNames::union(&[<W as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = 1 + W::NODE_COUNT;
     const DEPTH: usize = 1 + W::DEPTH;
     /// A card is as rigid as what is on it — `Glass`'s answer, for the
@@ -328,6 +332,10 @@ impl<W: Widget> PinTable<W> {
 }
 
 impl<W: Widget> Widget for Pin<W> {
+    /// Every spliced child's, so a row template's names reach
+    /// `include_lss!` through this widget (M91/T91.42).
+    const ARENA_NAMES: fulgurite::widget::ArenaNames =
+        fulgurite::widget::ArenaNames::union(&[<W as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = 1 + W::NODE_COUNT;
     const DEPTH: usize = 1 + W::DEPTH;
     /// As rigid as its content, `Card`'s answer: a `Shrink` pin is its
@@ -526,6 +534,10 @@ impl<S: 'static, W: Widget> PopTable<S, W> {
 }
 
 impl<S: 'static, W: Widget> Widget for Pop<S, W> {
+    /// Every spliced child's, so a row template's names reach
+    /// `include_lss!` through this widget (M91/T91.42).
+    const ARENA_NAMES: fulgurite::widget::ArenaNames =
+        fulgurite::widget::ArenaNames::union(&[<W as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = 1 + W::NODE_COUNT;
     const DEPTH: usize = 1 + W::DEPTH;
     /// Its box is its content's, so it is as rigid as its content.
@@ -716,6 +728,7 @@ impl<S: TextStorage> Toast<S> {
 }
 
 impl<S: TextStorage> Widget for Toast<S> {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     const IS_RIGID: bool = false;
@@ -972,6 +985,10 @@ impl<W: Widget, S: TextStorage> TooltipTable<W, S> {
 }
 
 impl<W: Widget, S: TextStorage> Widget for Tooltip<W, S> {
+    /// Every spliced child's, so a row template's names reach
+    /// `include_lss!` through this widget (M91/T91.42).
+    const ARENA_NAMES: fulgurite::widget::ArenaNames =
+        fulgurite::widget::ArenaNames::union(&[<W as Widget>::ARENA_NAMES, <crate::popup::Popup<Toast<S>> as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = TooltipTable::<W, S>::N;
     const DEPTH: usize =
         1 + max_of(W::DEPTH, <crate::popup::Popup<Toast<S>> as Widget>::DEPTH);

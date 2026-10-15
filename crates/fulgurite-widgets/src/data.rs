@@ -220,6 +220,7 @@ impl Pagination {
 }
 
 impl Widget for Pagination {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     const IS_RIGID: bool = false;
@@ -718,6 +719,7 @@ impl Tree {
 }
 
 impl Widget for Tree {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     const IS_RIGID: bool = false;
@@ -1198,6 +1200,10 @@ impl<R: Widget + Default + 'static> GridTable<R> {
 }
 
 impl<R: Widget + Default + 'static> Widget for DataGrid<R> {
+    /// Every spliced child's, so a row template's names reach
+    /// `include_lss!` through this widget (M91/T91.42).
+    const ARENA_NAMES: fulgurite::widget::ArenaNames =
+        fulgurite::widget::ArenaNames::union(&[<fulgurite::repeat::Repeat<R> as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = 2;
     const DEPTH: usize = 1 + <fulgurite::repeat::Repeat<R> as Widget>::DEPTH;
     const IS_RIGID: bool = false;

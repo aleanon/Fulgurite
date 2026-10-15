@@ -60,6 +60,7 @@ pub struct Bomb {
 }
 
 impl Widget for Bomb {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     const IS_RIGID: bool = false;
@@ -114,6 +115,7 @@ pub struct Fuse {
 }
 
 impl Widget for Fuse {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     const IS_RIGID: bool = false;

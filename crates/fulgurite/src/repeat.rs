@@ -487,6 +487,12 @@ impl<T: Widget + Default + 'static> Widget for Repeat<T> {
 
     const KIND: &'static str = "repeat";
 
+    /// The template's own names: its rows are styled from `T::SUB_TABLE`
+    /// by the arena cascade. Not `T::ARENA_NAMES` — see
+    /// [`Widget::ARENA_NAMES`] for why a nested arena's names are not
+    /// reached.
+    const ARENA_NAMES: crate::widget::ArenaNames = crate::widget::ArenaNames::template(T::SUB_TABLE);
+
     /// **One seed, for the repeater's own node.** Its rows are off-table
     /// and styled by `cascade_arenas` from the template — see
     /// [`crate::hatch::List`], which has the same shape and the same

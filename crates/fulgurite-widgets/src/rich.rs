@@ -440,6 +440,7 @@ fn image_h(natural: Size, w: f32) -> f32 {
 const UNTINTED: Color = Color(255, 255, 255, 255);
 
 impl Widget for RichText {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     const IS_RIGID: bool = false;
@@ -1513,6 +1514,7 @@ const MD_SEEDS: [Seed; 1] = [Seed::new(
 ])).with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Text))];
 
 impl<S: 'static, const LINKS: bool> Widget for Markdown<S, LINKS> {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     const IS_RIGID: bool = false;
@@ -1853,6 +1855,7 @@ impl EditorTable {
 }
 
 impl Widget for RichTextEditor {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = MAX_EDITOR_NODES;
     const DEPTH: usize = 2;
     const IS_RIGID: bool = false;
@@ -2021,6 +2024,7 @@ impl PaintBox {
 }
 
 impl Widget for PaintBox {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     const IS_RIGID: bool = false;

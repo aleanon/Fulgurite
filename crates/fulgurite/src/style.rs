@@ -1978,6 +1978,12 @@ pub const fn names_contain(list: &[&str], name: &str) -> bool {
 }
 
 /// `a == b` for `&str`, in a `const` context.
+#[doc(hidden)]
+pub const fn str_eq(a: &str, b: &str) -> bool {
+    bytes_eq(a, b)
+}
+
+/// `a == b` for `&str`, in a `const` context.
 const fn bytes_eq(a: &str, b: &str) -> bool {
     let (a, b) = (a.as_bytes(), b.as_bytes());
     if a.len() != b.len() {

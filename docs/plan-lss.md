@@ -173,6 +173,29 @@ An `#id` or `.class` that matches nothing is then a build error, and
 `W1010` stays as the check for kinds and for sheets built any other
 way.
 
+**Row templates count — AMENDED by M91/T91.42 (R-macros-4 / R-lss-2,
+`docs/plan-review-fixes-26ff183.md` D4).** A `Repeat`'s or a `List`'s
+rows are not in `SUB_TABLE`: they live in an arena, styled at run time
+from their template's table (`style::cascade_arenas_marked`). The check
+as first built read `SUB_TABLE` only, so `#cell { width: fill }` on a
+`Repeat<Row>` was a build error for a rule the cascade applies. Every
+`Widget` now carries a **required** `ARENA_NAMES` (no default, as
+`SEEDS` has none): `Repeat<T>` and `List<W>` publish their template's
+table, every container and wrapper the union of what it splices, a leaf
+`NONE`. The check is `names_contain(table) || ARENA_NAMES.contains(..)`,
+the second half walked only for a name the table lacks.
+
+Two limits, each pinned by a refusal (`tests/ui-lss/tree_fail_dyn.rs`,
+`tree_fail_nested_arena.rs`):
+
+- **`Dyn`'s content is type-erased**, so its names cannot be known at
+  compile time. A name only a `Dyn`'s rows carry is refused; a kind
+  selector reaches them, and `W1010` reports one that matches nothing.
+- **An arena inside a row template is not reached** by the run-time
+  cascade (it does not descend into a template's own arenas), so
+  `Repeat<T>` publishes `T`'s table and not `T::ARENA_NAMES`, and a name
+  there is refused rather than accepted and styled by nothing.
+
 ### 2.4 Run-time reading only in debug and `reload` builds
 
 `fulgurite_lss::load(path)` parses at run time with the same parser

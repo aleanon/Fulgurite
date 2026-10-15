@@ -47,6 +47,7 @@ impl ProgressBar {
 }
 
 impl Widget for ProgressBar {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     const IS_RIGID: bool = true;
@@ -156,6 +157,7 @@ impl Spinner {
 }
 
 impl Widget for Spinner {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     const IS_RIGID: bool = true;
@@ -284,6 +286,7 @@ impl Skeleton {
 }
 
 impl Widget for Skeleton {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     const IS_RIGID: bool = true;

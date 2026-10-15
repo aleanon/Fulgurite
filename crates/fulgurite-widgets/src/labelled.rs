@@ -105,6 +105,10 @@ impl<W: Widget> Widget for Labelled<W> {
     const IS_RIGID: bool = false;
     const SUB_TABLE: &'static [NodeDesc] = LabelledTable::<W>::SLICE;
     const KIND: &'static str = "labelled";
+    /// Every spliced child's, so a row template's names reach
+    /// `include_lss!` through this widget (M91/T91.42).
+    const ARENA_NAMES: fulgurite::widget::ArenaNames =
+        fulgurite::widget::ArenaNames::union(&[<W as Widget>::ARENA_NAMES]);
     const SEEDS: &'static [Seed] = LabelledTable::<W>::SEED_SLICE;
 
     fn type_defaults() -> Style {

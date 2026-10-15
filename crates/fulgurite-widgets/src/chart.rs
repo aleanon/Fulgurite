@@ -219,6 +219,7 @@ impl<const KIND: u8> Chart<KIND> {
 }
 
 impl<const KIND: u8> Widget for Chart<KIND> {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     /// Its box is its style's; the data changes what is *drawn* in it,

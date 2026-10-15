@@ -859,7 +859,10 @@ simple selector per rule, a declaration per `Patch` setter, `@tokens`,
 palette roles as `$tokens`, and `@sheet` blocks for a `style_by` key;
 everything else in Lumen's grammar is a named compile error. Ids and
 classes are asserted against the tree type; kinds are not (no `const`
-kind on `Widget`) and stay `W1010`'s. The same parser reads the file at
+kind on `Widget`) and stay `W1010`'s. **AMENDED 2026-10-15 (M91/T91.42):**
+the tree type includes its `Repeat` and `List` row templates, through
+the required `Widget::ARENA_NAMES`; a `Dyn`'s content, type-erased, is
+refused and left to `W1010` (`docs/plan-lss.md` §2.3). The same parser reads the file at
 run time in debug and `reload` windows (`Program::live_lss`, called by
 the window crate because the shell is built without debug assertions),
 and a release window without `reload` links none of it (K3). A cascade

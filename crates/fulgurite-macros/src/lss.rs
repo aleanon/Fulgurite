@@ -17,7 +17,9 @@
 //!   (`scripts/lss_tracking.sh`). A `const _`, never a `static`: the bytes
 //!   are only an input, and must not be linked.
 //! - one `const` assertion per `#id` and `.class` the file names, that the
-//!   tree has it (T61.4, `docs/plan-lss.md` §2.3).
+//!   tree or one of its `Repeat`/`List` row templates has it (T61.4 and
+//!   M91/T91.42, `docs/plan-lss.md` §2.3). A name only a `Dyn`'s content
+//!   carries is refused: its type is erased, so the build cannot know it.
 //!
 //! **The path is relative to the invoking source file**, as
 //! `include_bytes!`'s is — not to `CARGO_MANIFEST_DIR`, which §2.2 first
@@ -118,7 +120,12 @@ pub(crate) fn expand(input: Ts2, invoker: Option<std::path::PathBuf>) -> Ts2 {
 /// **Ids and classes are checked against the tree type** (T61.4,
 /// `docs/plan-lss.md` §2.3): one `const` assertion per distinct `#id` and
 /// `.class` in the whole file — every block, not only the one selected —
-/// that some node of `Tree` carries it. "Some node", not `wid_index!`'s
+/// that some node of `Tree` carries it, **or some row template does**:
+/// a `Repeat`'s or a `List`'s rows are off the table and styled from their
+/// template, and `Widget::ARENA_NAMES` publishes those templates' names
+/// (M91/T91.42, R-macros-4). A `Dyn`'s content is type-erased, so its
+/// names cannot be known here and are refused; a kind selector reaches
+/// them, and `W1010` reports one that matches nothing at run time. "Some node", not `wid_index!`'s
 /// "exactly one": styling several nodes with one id is allowed; only
 /// addressing them is not.
 ///
@@ -153,19 +160,29 @@ fn tree_checks(tree: &Type, sheet: &fulgurite_lss::Sheet, written: &str, span: S
         let msg = if is_id {
             format!(
                 "{at}: `#{name}` names no node -- there is no `#[widget_id(\"{name}\")]` in `{tree_name}` \
+                 or in a row template it holds; a `Dyn`'s content is not known at build time \
                  (docs/plan-lss.md §2.3)"
             )
         } else {
             format!(
                 "{at}: `.{name}` names no node -- there is no `#[widget_class(\"{name}\")]` in \
-                 `{tree_name}` (docs/plan-lss.md §2.3)"
+                 `{tree_name}` or in a row template it holds; a `Dyn`'s content is not known at build \
+                 time (docs/plan-lss.md §2.3)"
             )
         }
         .replace('{', "{{")
         .replace('}', "}}");
         let list = if is_id { quote!(__FULGURITE_LSS_IDS) } else { quote!(__FULGURITE_LSS_CLASSES) };
+        // The main table first; the row templates (`Widget::ARENA_NAMES`,
+        // M91/T91.42) only for a name it lacks -- `||` is lazy in `const`
+        // evaluation too, so a sheet naming only table nodes walks nothing
+        // more than it did (K2).
         out.push(quote_spanned! {span=>
-            const _: () = ::core::assert!(::fulgurite::style::names_contain(&#list, #name), #msg);
+            const _: () = ::core::assert!(
+                ::fulgurite::style::names_contain(&#list, #name)
+                    || <#tree as ::fulgurite::widget::Widget>::ARENA_NAMES.contains(#name, #is_id),
+                #msg
+            );
         });
     }
     if out.is_empty() {

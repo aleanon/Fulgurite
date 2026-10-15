@@ -51,6 +51,7 @@ pub struct Area {
 }
 
 impl Widget for Area {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     const IS_RIGID: bool = true;

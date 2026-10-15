@@ -107,6 +107,7 @@ impl<S, const SHAPE: u8> Default for Toggle<S, SHAPE> {
 }
 
 impl<S: 'static, const SHAPE: u8> Widget for Toggle<S, SHAPE> {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     /// Its size comes from its style, never from content.

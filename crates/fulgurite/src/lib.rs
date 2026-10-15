@@ -276,6 +276,13 @@ pub use fulgurite_macros::{App, Reloadable, StaticTree};
 /// refuses — a compound selector, a combinator, a `:state`, `@media` —
 /// each with its own message. The grammar is the book's styling chapter's
 /// (`book/src/styling.md`).
+///
+/// **Every `#id` and `.class` must name a node of `Tree`, or of a row
+/// template it holds**: a `Repeat`'s or a `List`'s rows are styled from
+/// their template, whose names [`Widget::ARENA_NAMES`] publishes
+/// (M91/T91.42). **A `Dyn`'s content is the exception**: its type is
+/// erased, so a name only it carries is refused at build time — reach it
+/// by kind, which `W1010` checks at run time (`docs/plan-lss.md` §2.3).
 pub use fulgurite_macros::include_lss;
 
 /// **What `#[derive(Reloadable)]` expands through** — M49/T49.9, R5-F8.

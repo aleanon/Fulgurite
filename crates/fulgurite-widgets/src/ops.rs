@@ -340,6 +340,7 @@ impl<S: TextStorage> Label<S> {
 }
 
 impl<S: TextStorage> Widget for Label<S> {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     const IS_RIGID: bool = false;
@@ -473,6 +474,7 @@ impl Default for Fixed {
 }
 
 impl Widget for Fixed {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     const IS_RIGID: bool = true;
@@ -529,6 +531,7 @@ impl Node for Fixed {
 pub struct Spacer;
 
 impl Widget for Spacer {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     const IS_RIGID: bool = false;
@@ -633,6 +636,7 @@ impl<S, T: TextStorage, const ROW: bool> Default for Button<S, T, ROW> {
 impl<S: 'static, T: TextStorage, const ROW: bool> Button<S, T, ROW> {}
 
 impl<S: 'static, T: TextStorage, const ROW: bool> Widget for Button<S, T, ROW> {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     const IS_RIGID: bool = false;

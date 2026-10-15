@@ -731,6 +731,38 @@ pub trait Widget: Node {
     /// exists to end. Requiring it makes the compiler name every site.
     const SEEDS: &'static [Seed];
 
+    /// **The names a stylesheet can reach in this subtree's arenas** —
+    /// M91/T91.42 (R-macros-4 / R-lss-2, `docs/plan-lss.md` §2.3).
+    ///
+    /// A `Repeat`'s or a `List`'s rows are not in [`Self::SUB_TABLE`]: they
+    /// live in an arena, styled from their template by the arena cascade
+    /// (`style::cascade_arenas_marked`). So an `#id` or `.class` that only
+    /// a row template carries is styled at run time, and `include_lss!`,
+    /// which checks names against `SUB_TABLE`, refused it. It checks
+    /// against this as well now ([`ArenaNames::contains`]).
+    ///
+    /// - A leaf, or a widget that holds no other widget:
+    ///   [`ArenaNames::NONE`].
+    /// - A widget that splices children into its table: the union of
+    ///   every spliced type's `ARENA_NAMES`, as
+    ///   [`ArenaNames::union`] — **all of them**. A wrapper that answers
+    ///   `NONE` makes every row name beneath it a build error.
+    /// - `Repeat<T>` and `List<W>`: their template's own table, as
+    ///   [`ArenaNames::template`]. Not the template's own arenas: the
+    ///   arena cascade does not descend into an arena's template, so a
+    ///   name there is styled by nothing, and the build says so.
+    /// - `Dyn`: `NONE`. Its content's type is erased, so its names cannot
+    ///   be known at compile time; a sheet reaches a `Dyn`'s rows by kind,
+    ///   and `W1010` reports a rule that matches nothing at run time.
+    ///
+    /// **No default**, as [`Self::SEEDS`] has none and for the same
+    /// reason: a default of `NONE` would be right for a leaf and silently
+    /// wrong for a wrapper, which would inherit it and drop every name
+    /// below it — the provided-method trap `Deferring` fell into. So the
+    /// compiler names every impl. It is a `const`, read only by
+    /// `include_lss!`'s `const` assertions, so it links nothing.
+    const ARENA_NAMES: ArenaNames;
+
     /// **Which node of this subtree holds address `target`** — the
     /// static half of [`crate::bind::node_of`], M52/T52.5
     /// (`docs/plan-embedded-footprint.md` §2.3, F-NEW-2). A local index,
@@ -763,6 +795,73 @@ pub trait Widget: Node {
             return Some(0);
         }
         Some(crate::bind::deepest_child(self, Self::SUB_TABLE, target, Self::KIND).unwrap_or(0))
+    }
+}
+
+/// **The row templates a subtree's arenas are styled from** — the type of
+/// [`Widget::ARENA_NAMES`], M91/T91.42.
+///
+/// A tree, not a flat list, because a parent's answer is the union of its
+/// children's and a `const` built from generic children cannot flatten
+/// slices of unknown length into one. Walked by [`Self::contains`] in
+/// `const` evaluation, and only for a name the main table lacks.
+#[derive(Clone, Copy, Debug)]
+pub struct ArenaNames {
+    /// One row template's table — its ids and classes — or empty.
+    pub template: &'static [NodeDesc],
+    /// Further subtrees' answers.
+    pub inner: &'static [ArenaNames],
+}
+
+impl ArenaNames {
+    /// No arena anywhere below: a leaf's answer.
+    pub const NONE: ArenaNames = ArenaNames { template: &[], inner: &[] };
+
+    /// The answer of a `Repeat` or a `List` whose rows are built from a
+    /// template whose table is `table`.
+    pub const fn template(table: &'static [NodeDesc]) -> ArenaNames {
+        ArenaNames { template: table, inner: &[] }
+    }
+
+    /// The answer of a widget whose table splices the children whose
+    /// answers are `children` — every one of them.
+    pub const fn union(children: &'static [ArenaNames]) -> ArenaNames {
+        ArenaNames { template: &[], inner: children }
+    }
+
+    /// Whether some template below carries `name`, as an author id when
+    /// `id` and as a style class otherwise. An empty `name` is never
+    /// carried. `const`, for `include_lss!`'s assertions.
+    pub const fn contains(&self, name: &str, id: bool) -> bool {
+        if name.is_empty() {
+            return false;
+        }
+        let mut i = 0;
+        while i < self.template.len() {
+            let d = &self.template[i];
+            if id {
+                if crate::style::str_eq(d.wid, name) {
+                    return true;
+                }
+            } else {
+                let mut j = 0;
+                while j < d.classes.len() {
+                    if crate::style::str_eq(d.classes[j], name) {
+                        return true;
+                    }
+                    j += 1;
+                }
+            }
+            i += 1;
+        }
+        let mut k = 0;
+        while k < self.inner.len() {
+            if self.inner[k].contains(name, id) {
+                return true;
+            }
+            k += 1;
+        }
+        false
     }
 }
 

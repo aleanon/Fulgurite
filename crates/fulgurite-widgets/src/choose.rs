@@ -273,6 +273,7 @@ fn contains_fold(hay: &str, needle: &str) -> bool {
 }
 
 impl Widget for OptionList {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     const IS_RIGID: bool = false;
@@ -700,6 +701,10 @@ impl<const KIND: u8> ChooserTable<KIND> {
 }
 
 impl<const KIND: u8> Widget for Chooser<KIND> {
+    /// Every spliced child's, so a row template's names reach
+    /// `include_lss!` through this widget (M91/T91.42).
+    const ARENA_NAMES: fulgurite::widget::ArenaNames =
+        fulgurite::widget::ArenaNames::union(&[<Popup<OptionList> as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = ChooserTable::<KIND>::N;
     const DEPTH: usize = 1 + <Popup<OptionList> as Widget>::DEPTH;
     const IS_RIGID: bool = false;

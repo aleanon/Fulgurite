@@ -1,0 +1,9 @@
+/* M91/T91.42 (R-macros-4 / R-lss-2): names that exist only in a row
+   template, reached through a `Repeat`, a `List`, and a `Repeat` under a
+   `ScrollView` and under a `Popup` -- each must be accepted. */
+#cell { width: fill; }
+.cell-note { color: $muted; }
+#item { height: 24px; }
+#scell { width: fill; }
+#pcell { width: fill; }
+#title { font-size: 18px; }

@@ -258,6 +258,7 @@ fn accel_label(key: Key, mods: Mods) -> String {
 }
 
 impl Widget for CommandList {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     const IS_RIGID: bool = false;
@@ -525,6 +526,10 @@ impl<W: Widget> ContextMenuTable<W> {
 }
 
 impl<W: Widget> Widget for ContextMenu<W> {
+    /// Every spliced child's, so a row template's names reach
+    /// `include_lss!` through this widget (M91/T91.42).
+    const ARENA_NAMES: fulgurite::widget::ArenaNames =
+        fulgurite::widget::ArenaNames::union(&[<W as Widget>::ARENA_NAMES, <Popup<CommandList> as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = ContextMenuTable::<W>::N;
     const DEPTH: usize = 1 + {
         let (a, b) = (W::DEPTH, <Popup<CommandList> as Widget>::DEPTH);
@@ -833,6 +838,10 @@ impl MenuBar {
 }
 
 impl Widget for MenuBar {
+    /// Every spliced child's, so a row template's names reach
+    /// `include_lss!` through this widget (M91/T91.42).
+    const ARENA_NAMES: fulgurite::widget::ArenaNames =
+        fulgurite::widget::ArenaNames::union(&[<Popup<CommandList> as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = 1 + <Popup<CommandList> as Widget>::NODE_COUNT;
     const DEPTH: usize = 1 + <Popup<CommandList> as Widget>::DEPTH;
     const IS_RIGID: bool = false;

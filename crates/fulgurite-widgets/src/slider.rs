@@ -138,6 +138,7 @@ fn clamp01(v: f32) -> f32 {
 }
 
 impl Widget for Slider {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     const IS_RIGID: bool = true;

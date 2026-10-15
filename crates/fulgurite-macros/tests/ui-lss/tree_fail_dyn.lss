@@ -1,0 +1,4 @@
+/* `#inner` exists only inside a `Dyn`'s content, whose type is erased:
+   the build cannot know it (docs/plan-lss.md §2.3). A kind selector
+   reaches it, and W1010 reports one that matches nothing. */
+#inner { width: fill; }

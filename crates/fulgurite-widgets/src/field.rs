@@ -200,6 +200,7 @@ fn is_number_char(ch: char) -> bool {
 }
 
 impl Widget for NumberInput {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     const IS_RIGID: bool = false;
@@ -542,6 +543,7 @@ impl RangeSlider {
 }
 
 impl Widget for RangeSlider {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     const IS_RIGID: bool = false;
@@ -852,6 +854,7 @@ impl SearchFieldTable {
 }
 
 impl Widget for SearchField {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = SearchFieldTable::N;
     const DEPTH: usize = 2;
     const IS_RIGID: bool = false;

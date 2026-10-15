@@ -259,6 +259,10 @@ impl<S: 'static> Widget for Select<S> {
     const SUB_TABLE: &'static [NodeDesc] = SelectTable::<S>::SLICE;
 
     const KIND: &'static str = "select";
+    /// Every spliced child's, so a row template's names reach
+    /// `include_lss!` through this widget (M91/T91.42).
+    const ARENA_NAMES: fulgurite::widget::ArenaNames =
+        fulgurite::widget::ArenaNames::union(&[<Trigger<S> as Widget>::ARENA_NAMES, <SelectMenu<S> as Widget>::ARENA_NAMES]);
 
     const SEEDS: &'static [Seed] = SelectTable::<S>::SEED_SLICE;
 }

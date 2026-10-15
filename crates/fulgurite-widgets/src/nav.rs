@@ -185,6 +185,7 @@ impl<const KIND: u8> Strip<KIND> {
 }
 
 impl<const KIND: u8> Widget for Strip<KIND> {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     const IS_RIGID: bool = false;
@@ -599,6 +600,10 @@ fn appbar_defaults() -> Style {
 }
 
 impl<S: fulgurite::text::TextStorage, L: Widget, A: Widget> Widget for AppBar<S, L, A> {
+    /// Every spliced child's, so a row template's names reach
+    /// `include_lss!` through this widget (M91/T91.42).
+    const ARENA_NAMES: fulgurite::widget::ArenaNames =
+        fulgurite::widget::ArenaNames::union(&[<L as Widget>::ARENA_NAMES, <A as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = AppBarTable::<L, A>::N;
     const DEPTH: usize = 1 + if L::DEPTH > A::DEPTH { L::DEPTH } else { A::DEPTH };
     /// **Rigid.** An app bar's height is its style's, never its title's
@@ -897,6 +902,10 @@ impl<W: Widget> PullTable<W> {
 }
 
 impl<W: Widget> Widget for PullToRefresh<W> {
+    /// Every spliced child's, so a row template's names reach
+    /// `include_lss!` through this widget (M91/T91.42).
+    const ARENA_NAMES: fulgurite::widget::ArenaNames =
+        fulgurite::widget::ArenaNames::union(&[<W as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = 1 + W::NODE_COUNT;
     const DEPTH: usize = 1 + W::DEPTH;
     const IS_RIGID: bool = W::IS_RIGID;

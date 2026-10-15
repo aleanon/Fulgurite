@@ -33,6 +33,52 @@ struct Ui {
     note: Label,
 }
 
+/// The row templates `pass_arena_names.lss` names (M91/T91.42): ids that
+/// exist only in a `Repeat`'s, a `List`'s, and a `Repeat`'s under a
+/// `ScrollView` and under a `Popup`.
+mod rows {
+    use fulgurite::prelude::{List, Repeat};
+    use fulgurite::StaticTree;
+    use fulgurite_widgets::ops::Label;
+    use fulgurite_widgets::{Popup, ScrollView};
+
+    #[derive(StaticTree, Default)]
+    #[widget(row, spacing = 0.0)]
+    pub struct Row {
+        #[widget_id("cell")]
+        #[widget_class("cell-note")]
+        cell: Label,
+    }
+    #[derive(StaticTree, Default)]
+    #[widget(row, spacing = 0.0)]
+    pub struct Item {
+        #[widget_id("item")]
+        item: Label,
+    }
+    #[derive(StaticTree, Default)]
+    #[widget(row, spacing = 0.0)]
+    pub struct SRow {
+        #[widget_id("scell")]
+        cell: Label,
+    }
+    #[derive(StaticTree, Default)]
+    #[widget(row, spacing = 0.0)]
+    pub struct PRow {
+        #[widget_id("pcell")]
+        cell: Label,
+    }
+    #[derive(StaticTree, Default)]
+    #[widget(column, spacing = 0.0)]
+    pub struct Rows {
+        #[widget_id("title")]
+        title: Label,
+        rows: Repeat<Row>,
+        items: List<Item>,
+        scrolled: ScrollView<Repeat<SRow>>,
+        popped: Popup<Repeat<PRow>>,
+    }
+}
+
 fn root(rel: &str) -> String {
     format!("{}/../../{rel}", env!("CARGO_MANIFEST_DIR"))
 }
@@ -57,7 +103,12 @@ fn same(what: &str, compiled: &[Rule], read: &[Rule]) -> Vec<String> {
 fn include_lss_and_load_agree_on_every_sheet_here() {
     // Each sheet's path is on a line of its own, beside the `include_lss!`
     // of it: `scripts/check_lss_coverage.sh` reads this file for both.
-    let cases: [(&str, &[Rule], Option<&str>); 5] = [
+    let cases: [(&str, &[Rule], Option<&str>); 6] = [
+        (
+            "crates/fulgurite-macros/tests/ui-lss/pass_arena_names.lss",
+            include_lss!(rows::Rows, "../../fulgurite-macros/tests/ui-lss/pass_arena_names.lss"),
+            None,
+        ),
         (
             "crates/fulgurite-shell/tests/lss_every_variant.lss",
             include_lss!(Ui, "lss_every_variant.lss"),

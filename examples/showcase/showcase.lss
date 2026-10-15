@@ -20,7 +20,7 @@ Screen { width: fill; height: fill; background: $page; }
 #brand { padding: 0px 20px 2px 20px; color: $text; font-size: 16px; font-weight: 700; }
 #brand_sub { padding: 0px 20px 16px 20px; color: $muted; font-size: 12px; font-weight: 600; }
 #nav { width: fill; height: fill; }
-navrow { width: fill; height: 32px; color: $text; background: $surface; border-color: $accent; border-radius: 8px; font-size: 14px; }
+.navrow { width: fill; height: 32px; color: $text; background: $surface; border-color: $accent; border-radius: 8px; font-size: 14px; }
 #rule { width: 1px; height: fill; background: #e1e6eeff; }
 #main { width: fill; height: fill; padding: 28px 32px 32px 32px; }
 #header { width: fill; }

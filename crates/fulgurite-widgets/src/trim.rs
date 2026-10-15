@@ -35,6 +35,7 @@ const LEAF: &[NodeDesc] = &[NodeDesc::new(0, NO_PARENT, 0, 0, 0)];
 pub struct Divider;
 
 impl Widget for Divider {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     /// Its size is its style's. Nothing about a divider comes from
@@ -152,6 +153,7 @@ impl<S: TextStorage> Badge<S> {
 }
 
 impl<S: TextStorage> Widget for Badge<S> {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     /// **False**, and that is the interesting one. A badge's width comes
@@ -343,6 +345,7 @@ impl<T: TextStorage, S: 'static> Chip<T, S> {
 }
 
 impl<T: TextStorage, S: 'static> Widget for Chip<T, S> {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     const IS_RIGID: bool = false;
@@ -528,6 +531,7 @@ impl<S: TextStorage> Avatar<S> {
 }
 
 impl<S: TextStorage> Widget for Avatar<S> {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     /// Rigid: an avatar is a fixed circle whatever is in it.
@@ -679,6 +683,7 @@ impl Icon {
 }
 
 impl Widget for Icon {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     const IS_RIGID: bool = true;

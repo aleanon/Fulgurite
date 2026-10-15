@@ -1064,6 +1064,12 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
 
                 const KIND: &'static str = #name_str;
 
+                // M91/T91.42: every field's arena names, so a sheet can
+                // name a row template's ids through this struct.
+                const ARENA_NAMES: ::fulgurite::widget::ArenaNames = ::fulgurite::widget::ArenaNames::union(
+                    &[#(<#field_ty as ::fulgurite::widget::Widget>::ARENA_NAMES),*],
+                );
+
                 // **The static bind walk** — M52/T52.5. Each field's own
                 // walk, on its concrete type: no `&dyn Node`, so a bound
                 // tree links no vtable for `bind::node_of`'s sake.
@@ -1824,6 +1830,12 @@ fn expand_enum(
                 const SUB_TABLE: &'static [::fulgurite::desc::NodeDesc] = &TABLE;
 
                 const KIND: &'static str = #name_str;
+
+                // M91/T91.42: every variant's arena names, active or not,
+                // as `SEEDS` covers every variant.
+                const ARENA_NAMES: ::fulgurite::widget::ArenaNames = ::fulgurite::widget::ArenaNames::union(
+                    &[#(<#var_ty as ::fulgurite::widget::Widget>::ARENA_NAMES),*],
+                );
 
                 // **The static bind walk** — M52/T52.5: the active
                 // variant's own walk, offset to where its indices start.

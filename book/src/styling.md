@@ -325,6 +325,13 @@ with its own message, not ignored**: a sheet that silently dropped a rule
 would be worse than no sheet. Hover and press are the `hover-dim` and
 `pressed-dim` declarations, because that is what the cascade applies.
 
+**Names in a row template count.** A `Repeat`'s or a `List`'s rows are
+styled from their template, so `#cell` on a field of `Repeat<Row>`'s
+`Row` is accepted: every widget publishes the names of the row templates
+beneath it (`Widget::ARENA_NAMES`, required on every implementation).
+**A `Dyn`'s content is not**, because its type is erased at compile time:
+a name only it carries is a build error, and a kind selector reaches it.
+
 **Kinds are not checked at compile time.** A node's kind is a run-time
 method, not a table entry, so `Label { .. }` — the wrong case, as above —
 compiles, and the `W1010` lint names it when the sheet is applied.

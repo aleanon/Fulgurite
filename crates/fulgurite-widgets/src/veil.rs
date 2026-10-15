@@ -214,6 +214,10 @@ impl<W: Widget, const KIND: u8> VeilTable<W, KIND> {
 }
 
 impl<W: Widget, const KIND: u8> Widget for Veil<W, KIND> {
+    /// Every spliced child's, so a row template's names reach
+    /// `include_lss!` through this widget (M91/T91.42).
+    const ARENA_NAMES: fulgurite::widget::ArenaNames =
+        fulgurite::widget::ArenaNames::union(&[<W as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = 1 + W::NODE_COUNT;
     const DEPTH: usize = 1 + W::DEPTH;
     /// **Rigid**: a veil is the window, whatever is on it. Its panel

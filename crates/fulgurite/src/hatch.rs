@@ -54,6 +54,7 @@ impl<W: Widget + Default> Widget for Option<W> {
     /// subtree and stop matching when it was filled: state-dependent,
     /// which [`crate::style::Seed`] forbids for exactly this reason.
     const KIND: &'static str = W::KIND;
+    const ARENA_NAMES: crate::widget::ArenaNames = W::ARENA_NAMES;
 
     fn type_defaults() -> Style {
         W::type_defaults()
@@ -304,6 +305,8 @@ impl<A: Widget, B: Widget> Widget for Either<A, B> {
     const SUB_TABLE: &'static [NodeDesc] = EitherTable::<A, B>::SLICE;
 
     const KIND: &'static str = "either";
+    const ARENA_NAMES: crate::widget::ArenaNames =
+        crate::widget::ArenaNames::union(&[A::ARENA_NAMES, B::ARENA_NAMES]);
 
     const SEEDS: &'static [Seed] = EitherTable::<A, B>::SEED_SLICE;
 
@@ -539,6 +542,10 @@ impl<W: Widget> Widget for List<W> {
         &[NodeDesc::new(0, NO_PARENT, 0, 0, NodeDesc::CONTAINER)];
 
     const KIND: &'static str = "list";
+
+    /// The template's own names, as `Repeat`'s — see
+    /// [`Widget::ARENA_NAMES`].
+    const ARENA_NAMES: crate::widget::ArenaNames = crate::widget::ArenaNames::template(W::SUB_TABLE);
 
     /// **One seed, for the list's own node.** Its rows are off-table —
     /// they live in an arena the main cascade cannot reach — and are
@@ -932,6 +939,7 @@ impl Widget for Vacant {
     const IS_RIGID: bool = true;
     const SUB_TABLE: &'static [NodeDesc] = &[NodeDesc::new(0, NO_PARENT, 0, 0, 0)];
     const KIND: &'static str = "vacant";
+    const ARENA_NAMES: crate::widget::ArenaNames = crate::widget::ArenaNames::NONE;
     const SEEDS: &'static [crate::style::Seed] = &[crate::style::Seed::new(
         Self::KIND,
         Self::type_defaults,
@@ -1002,6 +1010,13 @@ impl<S> Widget for Dyn<S> {
         &[NodeDesc::new(0, NO_PARENT, 0, 0, NodeDesc::CONTAINER)];
 
     const KIND: &'static str = "dyn";
+
+    /// **None, and it cannot be otherwise**: the content's type is
+    /// erased, so its names are not known at compile time and
+    /// `include_lss!` refuses an `#id` or `.class` only a `Dyn`'s content
+    /// carries. A sheet reaches it by kind, and `W1010` reports at run
+    /// time a rule that matches nothing (`docs/plan-lss.md` §2.3).
+    const ARENA_NAMES: crate::widget::ArenaNames = crate::widget::ArenaNames::NONE;
 
     /// **One seed, and the island's content gets none.** Type erasure is
     /// the point: the content's kinds are not knowable to this type, so

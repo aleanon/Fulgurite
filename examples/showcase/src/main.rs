@@ -175,7 +175,22 @@ pub struct Sidebar {
     #[widget_id("brand_sub")]
     sub: Label,
     #[widget_id("nav")]
-    nav: Repeat<NavRow<Store>>,
+    nav: Repeat<NavItem>,
+}
+
+/// **One sidebar row, wrapped so the sheet can name it.** A row
+/// template's root carries no id or class of its own -- an attribute lives
+/// on a parent's field -- so a bare `Repeat<NavRow>` could be styled only
+/// by kind. The class on this field is a name in the repeater's row
+/// template, which `include_lss!` accepts since M91/T91.42
+/// (`Widget::ARENA_NAMES`); before it, `showcase.lss` had to say `navrow`.
+/// A `column` so the row is `FILL` across and `Shrink` along, as the bare
+/// row was.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+pub struct NavItem {
+    #[widget_class("navrow")]
+    row: NavRow<Store>,
 }
 
 /// The page title and, at the far end of its line, the live readout as a
@@ -721,7 +736,8 @@ fn rebuild(s: &mut Show) {
 /// defect M29/T29.5 found in a fixture's bind. The heading rows are
 /// computed from `CATALOG`'s order, which `each_group_appears_once` keeps
 /// honest.
-fn bind_nav(r: &mut NavRow<Store>, i: usize) {
+fn bind_nav(item: &mut NavItem, i: usize) {
+    let r = &mut item.row;
     match catalog::nav_item(i) {
         catalog::NavItem::Heading(g) => {
             r.label = g;
@@ -1447,12 +1463,13 @@ fn stylesheet_with(c: Chrome) -> Vec<StyleRule> {
                 .padding(Edges { left: 20.0, right: 20.0, top: 0.0, bottom: 16.0 }),
         ),
         StyleRule::new(Selector::Id("nav"), Patch::new().width(Length::FILL).height(Length::FILL)),
-        // **Every sidebar row, by kind** — a `Repeat`'s rows are arena
-        // nodes, which a kind reaches and an id cannot. The accent is the
-        // border colour: `NavRow` paints its selected tint and bar from
-        // it and never strokes the border (`nav.rs`).
+        // **Every sidebar row, by class** — a `Repeat`'s rows are arena
+        // nodes, styled from the row template, where `NavItem` puts the
+        // class (M91/T91.42). The accent is the border colour: `NavRow`
+        // paints its selected tint and bar from it and never strokes the
+        // border (`nav.rs`).
         StyleRule::new(
-            Selector::Kind("navrow"),
+            Selector::Class("navrow"),
             Patch::new()
                 .width(Length::FILL)
                 .height(Length::Fixed(NAV_ROW_H))
@@ -3593,7 +3610,7 @@ mod tests {
                     let title = &h.app.ui.main.header.heading.title;
                     assert_eq!(title.as_str(), name, "the header did not follow row {r}");
                     let s = &h.app.ui.side.nav;
-                    let row = s.instance(r - s.first_row());
+                    let row = &s.instance(r - s.first_row()).row;
                     assert!(
                         row.selected && row.label == name,
                         "row {r} was clicked for {name:?} and now reads {:?}, selected: {}",
@@ -3615,8 +3632,9 @@ mod tests {
         let r = (0..catalog::nav_len())
             .find(|&r| catalog::nav_item(r) == catalog::NavItem::Entry(target))
             .expect("entry 15 has no sidebar row");
-        let mut row = NavRow::<Store>::default();
-        bind_nav(&mut row, r);
+        let mut item = NavItem::default();
+        bind_nav(&mut item, r);
+        let row = &item.row;
         assert_eq!(row.label, CATALOG[target].name, "the row is not labelled with its entry");
         let mut cx = press_at(0.0, 0.0);
         cx.row = Some(r as u64);

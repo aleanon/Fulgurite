@@ -154,6 +154,10 @@ impl<A: Widget, B: Widget, const V: bool> SplitTable<A, B, V> {
 }
 
 impl<A: Widget, B: Widget, const V: bool> Widget for SplitPane<A, B, V> {
+    /// Every spliced child's, so a row template's names reach
+    /// `include_lss!` through this widget (M91/T91.42).
+    const ARENA_NAMES: fulgurite::widget::ArenaNames =
+        fulgurite::widget::ArenaNames::union(&[<A as Widget>::ARENA_NAMES, <B as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = SplitTable::<A, B, V>::N;
     const DEPTH: usize = 1 + if A::DEPTH > B::DEPTH { A::DEPTH } else { B::DEPTH };
     /// **Rigid.** A split pane's size is its own; moving the divider
@@ -476,6 +480,10 @@ fn collapsible_defaults() -> Style {
 }
 
 impl<W: Widget, S: TextStorage> Widget for Collapsible<W, S> {
+    /// Every spliced child's, so a row template's names reach
+    /// `include_lss!` through this widget (M91/T91.42).
+    const ARENA_NAMES: fulgurite::widget::ArenaNames =
+        fulgurite::widget::ArenaNames::union(&[<W as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = 1 + W::NODE_COUNT;
     const DEPTH: usize = 1 + W::DEPTH;
     /// **Not rigid**: opening one changes its height, and the column
@@ -915,6 +923,10 @@ impl<A: Widget, B: Widget, C: Widget, D: Widget> PaneTable<A, B, C, D> {
 }
 
 impl<A: Widget, B: Widget, C: Widget, D: Widget> Widget for PaneGrid<A, B, C, D> {
+    /// Every spliced child's, so a row template's names reach
+    /// `include_lss!` through this widget (M91/T91.42).
+    const ARENA_NAMES: fulgurite::widget::ArenaNames =
+        fulgurite::widget::ArenaNames::union(&[<A as Widget>::ARENA_NAMES, <B as Widget>::ARENA_NAMES, <C as Widget>::ARENA_NAMES, <D as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = PaneTable::<A, B, C, D>::N;
     const DEPTH: usize = 1 + max4(A::DEPTH, B::DEPTH, C::DEPTH, D::DEPTH);
     const IS_RIGID: bool = true;
