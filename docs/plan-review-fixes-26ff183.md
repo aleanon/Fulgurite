@@ -1545,6 +1545,13 @@ commit, never here.
   sites.
 - The 4K figure: name its features.
 - The sheet lint's cost: cite T26.17.
+- **Built 2026-10-15** (`fc35f0b`..`e819434`). Every finding was still
+  true at HEAD. Two things beyond the findings: the book's frame and
+  damage chapters also gave a handler's type as `fn(&mut App, &EventCtx)`,
+  which M33 changed to the state, and the spec carried `fresh()` in four
+  more places than its line 574 (the container rule, the swap sequence,
+  the REFINED events paragraph, the enum-migration fallback). Each got an
+  AMENDED note rather than a silent rewrite.
 
 **T91.56 — the two READMEs** (R-docs-4, R-docs-5).
 - Remove `--headless`, list all ten crates, and point the work queue at
@@ -2064,12 +2071,12 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-scripts-gates-8 | S3 | T91.45 | fixed | `3aba922`; renamed variable: exit 0 comparing a binary with itself before, exit 1 "linked sheet 'hand', not 'lss'" after; the marker is cargo's `build-script-executed` cfgs, not a `cargo:warning` (see T91.45) |
 | R-scripts-gates-9 | S3 | T91.53 | fixed | `fe5d117`; `check_static_plants.sh` named the review's eight unplanted checks → 27 planted, 2 self-tests, 0 with neither |
 | R-tests-vacuous-2 | S3 | T91.2 | fixed | `6081f88`; 578 of 578 label px uncovered, by name |
-| R-docs-1 | S3 | T91.55 | open |  |
-| R-docs-2 | S3 | T91.55 | open |  |
-| R-docs-3 | S3 | T91.55 | open |  |
+| R-docs-1 | S3 | T91.55 | fixed | `fc35f0b`; frame.md and damage.md said both steps mark the whole tree → a binding marks its node (T29.3), a split application's click marks its consumers (T29.6), an idle pump returns (T53.3) |
+| R-docs-2 | S3 | T91.55 | fixed | `d2cfabc`; "PLANNED, not built" → AMENDED (built by M16, default since M34); the per-axis clause OPEN → DEFERRED on T16.9's own condition |
+| R-docs-3 | S3 | T91.55 | fixed | `22ac2cf`; spec §7 AMENDED (no `fresh()`, no `Saved`; `save` returns a `Value`), and the five sites (inbox, spawn, `Button`, `PaintBox`, book events.md) |
 | R-docs-4 | S3 | T91.56 | open |  |
 | R-docs-5 | S3 | T91.56 | open |  |
-| R-docs-6 | S3 | T91.55 | open |  |
+| R-docs-6 | S3 | T91.55 | fixed | `af0f8c0`; 2.50 ms named as `threads`+`simd`, the default 19.73 ms beside it |
 | R-core-pass-6 | S4 | T91.57 | open |  |
 | R-core-data-9 | S4 | T91.57 | open |  |
 | R-shell-host-5 / R-docs-8 | S4 | T91.57 | open |  |
@@ -2077,7 +2084,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-winit-6 | S4 | T91.41 | fixed | `f7d0ec1`; `take_own`: a platform redraw after a resize left `must_present` true → spent |
 | R-reload-5 | S4 | T91.40 | fixed | `c56e5ae`; a null tree's save: capacity-overflow panic in the loader → refused by the sentinel |
 | R-examples-8 | S4 | T91.57 | open |  |
-| R-docs-7 | S4 | T91.55 | open |  |
+| R-docs-7 | S4 | T91.55 | fixed | `e819434`; 183 µs placed at T26.18, T26.17 #10's 4.04× cited |
 | R-critic-1 | S2 (unverified) | T91.16 | fixed | `2c39bc8`; verified red first (take() after release None); D6's `DragPhase::Ended`, a public enum addition |
 | R-close-1 | S2 | T91.80 | fixed | `8d1c5e7`; 2171 px stale, root 80x60 of 160x120 → 0 px; scale-2 leg green live |
 | R-close-2 | S2 | T91.81 | fixed | `b77afeb`; D11 clip; 2,119 px stale → 0; both backends shown red alone (2,131 px outside); no golden or test moved; 3 showcase renders lose 5–6 px of out-of-rect ink |
