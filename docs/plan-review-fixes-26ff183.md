@@ -1689,7 +1689,13 @@ constant: shader tests green; empty readback: two comparing parity tests
 green; the shadow tie). Fix: B1 from a measured baseline or per-term
 regions; a shader test that reads `in.local` and the frame uniform;
 `compare` asserts equal lengths (and `read_rgba` fails loudly); the
-shadow off its tie row.
+shadow off its tie row. **Done 2026-10-15** (`fd9d164`, `cd11676`,
+`8657827`, `0c57e1a`). Building it found the shadow's tie was hiding a
+defect on its own: discarding at `d < -2` read 22 px, *below* the 54 px
+baseline, because the injection happened to keep the tie row as the
+canvas does. `read_rgba` now reads its map's result and says on stderr
+why it answers no pixels; the window's `frame_rgba` already treated an
+empty answer as "not checkable".
 
 **T91.65 — R-wgpu-6, R-wgpu-11: the GPU's glass blur.** Show: a FROSTED
 case (11.9% over 8) and a panel flush with the window's edge (37
@@ -2137,18 +2143,18 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-wgpu-2 | S2 | T91.61 | fixed | `30ca9b0`; every region is built on a give-up; the later region's rect [30,60,220] → [220,30,30] |
 | R-wgpu-3 | S2 | T91.62 | fixed | `af97b8c`; `Regions::push` rescans after a merge and settles a full set; overlapping pairs (three, LCG) 1, 2 → 0; partial vs full 1,544 px (software), 1,395 (GPU) → 0, 0; firmware +0; Select drive green on all six legs |
 | R-wgpu-4 | S2 | T91.63 | fixed | `36f3149`; live on :73, the one-row `RoundedRect` injection: old gate green at 198 / 1,704 / 1,576 px under 1%; `gpu_compare.py` (total, per row, per column, `2b+2` over baselines of 0) red on all three, clean 0 / 0 / 0 green |
-| R-wgpu-5 | S2 | T91.64 | open | found by T91.34 |
+| R-wgpu-5 | S2 | T91.64 | fixed | `fd9d164`; B1 10% (2,400 px) over a measured 0 → `2b+2` = 2 px; specular+Fresnel off 1,016, Fresnel 676, highlight 355, inner shadow 2,201, saturation 180 px: green → red, RTX and llvmpipe |
 | R-wgpu-6 | S2 | T91.65 | open | found by T91.34 |
 | R-wgpu-7 | S3 | T91.66 | open | found by T91.34 |
 | R-wgpu-8 | S3 | T91.67 | open | found by T91.34 |
 | R-wgpu-9 | S3 | T91.61 | fixed | `9a66098`; the same give-up frame again: resets +1, uploads +1 (1.44 MB; the review's 2 / 2.88 MB) → +0, +0; a changed set still resets once and draws; the line names the image atlas's 1024² |
 | R-wgpu-10 | S3 | T91.68 | open | found by T91.34 |
 | R-wgpu-11 | S3 | T91.65 | open | found by T91.34 |
-| R-wgpu-12 | S3 | T91.64 | open | found by T91.34 |
+| R-wgpu-12 | S3 | T91.64 | fixed | `cd11676`; constant `in.local` and `scale` before `viewport`: 32/32 green → red (corners [127,127]; [0,20]); `in.local`, rect, scale, viewport read back exact on RTX and llvmpipe |
 | R-wgpu-13 | S4 | T91.68 | open | found by T91.34 |
 | R-wgpu-14 | S4 | T91.68 | open | found by T91.34 |
-| R-wgpu-15 | S3 | T91.64 | open | found by T91.34 |
-| R-wgpu-16 | S4 | T91.64 | open | found by T91.34 |
+| R-wgpu-15 | S3 | T91.64 | fixed | `8657827`; empty readback: the two comparing tests green → "not the same size: 172800 and 0 bytes"; `read_rgba` reports a failed map |
+| R-wgpu-16 | S4 | T91.64 | fixed | `0c57e1a`; shadow box ends at 109.75: baseline 54 → 0 on both, bound 110 → 2; `d < -2` injection 22 px green → 74 px red |
 
 Not findings, tracked here so nothing drops. `check_review_ledger.py`
 reads only the table above.
