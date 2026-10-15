@@ -2517,9 +2517,20 @@ impl Win {
                     slot.ask_redraw();
                 }
                 WhileFailed::Swallow => {}
+                // The window's own state — modifiers, scale — is kept
+                // current under the screen (M91/T91.37): handled below
+                // as ever, and neither queues anything for the
+                // application.
+                WhileFailed::Pass => return self.window_event_unfailed(event_loop, i, event),
             }
             return;
         }
+        self.window_event_unfailed(event_loop, i, event)
+    }
+
+    /// A window event for a window that is not showing M36's screen —
+    /// or one the screen passes through ([`panic_screen::WhileFailed::Pass`]).
+    fn window_event_unfailed(&mut self, event_loop: &ActiveEventLoop, i: usize, event: WindowEvent) {
         match event {
             // **Closes this window** (M89/T89.3): the process ends only
             // when it is the primary ([`Win::close_window`]).

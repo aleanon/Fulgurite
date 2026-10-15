@@ -147,7 +147,13 @@ and prints the measured quantity beside its bound.*
 - **Input is swallowed while the screen is up**, all of it except the
   retry key, close and resize, which are intercepted before
   `translate`/`post`. Nothing piles up in the 64-slot queue to replay
-  on retry.
+  on retry. *(Amended 2026-10-15, M91/T91.37: a modifier change and a
+  scale change pass through, because they are the window's state and
+  nothing re-reads either on retry. Swallowed, a Ctrl released under
+  the screen stayed held after R. The decision is
+  `fulgurite_winit::panic_screen::while_failed`, tested per event kind.
+  Recovery also releases the primary touch and its long press, whose
+  lift the screen swallows.)*
 - **The application's state is kept as it is.** It may be partly
   mutated, and there is no last-good copy. hot_ice made the same call,
   for the same reason: a snapshot costs every frame, to protect against
