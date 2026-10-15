@@ -32,6 +32,9 @@
 //!   times and serves a stale outline.
 //! - **Fallback**: with `BlockMetrics`, exactly one `Cmd::Text` and no
 //!   `Path`. Injection: the fallback removed; nothing is painted.
+//! - **Hidden** (M91, R-l-10): shown, then styled `visible: false` on the
+//!   same widget, it paints no `Path` and no `Text`. Red before the fix:
+//!   the kept outline was drawn at the 0x0 node.
 #![cfg(feature = "vector-text")]
 
 use fulgurite::cx::{BlockMetrics, PathSink, TextMeasure};
