@@ -387,6 +387,13 @@ pub trait Session: FrameSource {
     /// **Guarded**: `answered` and `apply` are application code. Borrowed
     /// for the call: the pixels or the text are copied by whoever keeps
     /// them.
+    ///
+    /// **Dropped while a panic is shown** (M36's policy, stated by
+    /// M91/T91.37, R-shell-session-5): a failed guard runs no application
+    /// code, so an answer to a request taken before the panic is neither
+    /// applied nor counted in `Host::unmodelled_answers`, and does not
+    /// come back after the retry. An application that needs it asks
+    /// again. `tests/panic_queue.rs` pins it.
     fn answer(&mut self, tag: u64, a: fulgurite::request::Answer<'_>);
     /// **The program's tray, as owned data** — M90/T90.6
     /// (`docs/plan-desktop-integration.md`, "Model and state cross by
@@ -1225,6 +1232,8 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Session for Local<A, P
     fn answer(&mut self, tag: u64, a: fulgurite::request::Answer<'_>) {
         // Guarded (M36): `App::answered` and `App::apply` run here, the
         // entry `frame` uses, so a panic in either raises the screen.
+        // While the screen is up the guard runs nothing and the answer
+        // is dropped, as the trait says (M91/T91.37).
         let _ = self.guarded(|h, _| h.answer(tag, a));
     }
 

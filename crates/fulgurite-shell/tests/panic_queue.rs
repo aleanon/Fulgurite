@@ -109,3 +109,37 @@ fn tray_and_screen_reader_input_is_not_replayed_after_a_retry() {
     assert_eq!(s.host.app.menus, vec![8], "a recovered session's tray entry did not run");
     assert_eq!(s.host.app.clicks, 1, "a recovered session's screen-reader action did not run");
 }
+
+/// **M91/T91.37 (R-shell-session-5): an answer delivered while the
+/// screen is up is dropped, and the drop is the documented policy.**
+/// `Session::answer` runs `App::answered` and `App::apply` under the
+/// frame's guard, and a failed guard runs nothing, so a request taken
+/// before the panic and answered under the screen (a screenshot, a
+/// clipboard read) is gone. Its rustdoc said "applied inside this call"
+/// and nothing about a failed session; it says so now. This pins the
+/// drop: an answer the application does not model is *counted* when the
+/// session is well (`Host::unmodelled_answers`), and under the screen
+/// it is not even counted, because no application code ran to decline
+/// it. After the retry the application has to ask again.
+#[test]
+fn an_answer_under_the_panic_screen_is_dropped() {
+    let mut well = Local::from_program(application(boot).size(W, H).on_menu(on_menu), Recovering);
+    well.frame(16.0, W, H);
+    well.answer(5, fulgurite::request::Answer::Written);
+    let counted_well = well.host.unmodelled_answers();
+
+    let mut s = failed();
+    s.answer(5, fulgurite::request::Answer::Written);
+    let counted_failed = s.host.unmodelled_answers();
+    assert!(s.retry(), "setup: the retry was refused");
+    s.frame(16.0, W, H);
+    println!(
+        "an unmodelled answer: counted {counted_well} on a well session (want 1, setup), \
+         {counted_failed} under the panic screen (want 0: dropped before the application is asked), \
+         {} after the retry",
+        s.host.unmodelled_answers()
+    );
+    assert_eq!(counted_well, 1, "setup: a well session did not reach App::answered");
+    assert_eq!(counted_failed, 0, "an answer under the panic screen reached the application");
+    assert_eq!(s.host.unmodelled_answers(), 0, "a dropped answer came back after the retry");
+}
