@@ -6,7 +6,14 @@
 > found and where each correction went. Three of the five blocking
 > findings were the vacuous shapes this plan exists to prevent, inside
 > its own showing steps.
-> **Not started**, except for the six findings already fixed (§0).
+> **DONE 2026-10-15**: all seven close groups green, the last at
+> `just ci-verify 976c407`. 153 findings fixed, each shown red first; 1
+> fixed-unshown (R-shell-text-6, no macOS face here); 1 decided-against
+> (R-agent-7, D12, a documented limit). **Open: 40** -- R-close-5 (the
+> fontdue change, the owner's decision) and round 2's 39 S3/S4
+> findings (T91.74), recorded for a later milestone by T91.58's stop
+> rule. Building it found 9 defects no finding named (R-close-1..9) and
+> sixteen in the unread GPU code (R-wgpu-1..16), all fixed.
 >
 > **What this covers:** every finding in
 > `docs/results-review-26ff183.md`, which is 116 distinct findings plus
@@ -1975,7 +1982,7 @@ A (incl. T91.59) ──▶ B ──▶ C ─┬▶ D
 | 3 | E, F | T91.33, T91.34's review document (R-wgpu-1..16), and T91.82 | **`48aed78` green**: 31 steps, 0 failed, 0 skipped, 2026-10-15. The first run, `e6416f3`, failed on a public rustdoc link to a private item (T91.30) and on two system-font tests missing from `fonts_masked.sh`'s list (T91.29). K91d fired: ties to even everywhere (T91.30). T91.83 (R-close-5) is measured and waits on a dependency decision. |
 | 4 | G, H | T91.44, plus T91.85 (R-close-7) and T91.86 (R-close-8) | **`f08a4df` green**: 31 steps, 0 failed, 0 skipped, 2026-10-15. The first run, `1eaf902`, failed only `book`: T91.43 moved the hot-window fixture onto app.lss, and the chapter that includes it named three consts outside its anchor. Phase H is on `main` before M62 starts (§1.5). |
 | 5 | I, J, K | T91.57, plus T91.87 (R-close-9) | **`322245b` green** on its first run: 31 steps, 0 failed, 0 skipped, 2026-10-15. The firmware headline was re-measured before the run (R-core-pass-6 shrank every firmware 204-320 B). |
-| 6 | L | T91.58 and T91.70 onward | — |
+| 6 | L | T91.58's review, and T91.70–T91.73 | **`976c407` green**: 31 steps, 0 failed, 0 skipped, 2026-10-15. Round 2 found 53 (14 S2 fixed here, 39 S3/S4 recorded as T91.74). The first two runs failed on dead test code and a role column (`2274b76`), then one intermittent live step each (`idle-count` at 4 wakes, read 1-2 standalone; the stranger plant, 3 of 3 standalone), and the stranger plant now says why it fails. |
 | 7 | M | T91.60–T91.68, plus T91.84 (R-close-6) | **`3bb8bc5` green** on its first run: 31 steps, 0 failed, 0 skipped, 2026-10-15. All sixteen R-wgpu findings and R-close-6 fixed, each red then green on the RTX 4070 and under lavapipe. |
 
 The SHA column is filled when a close is green. Each green close lands

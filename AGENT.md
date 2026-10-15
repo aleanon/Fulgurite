@@ -1025,6 +1025,21 @@ found" section rather than silently replacing itself.
   - **Round 2 (T91.58) recorded 53 findings, none refuted** (14 S2, 30
     S3, 9 S4) as R-l-1..53. The S2s are group 6's T91.70-T91.73. The
     S3/S4s (T91.74) wait for a later milestone.
+  - **M91 DONE 2026-10-15: `just ci-verify 976c407` green**, on `main`.
+    All seven groups are closed.
+    - **Fixed:** 153 findings, each shown red before its fix.
+    - **Fixed but unshown:** 1, which needs a macOS face.
+    - **A documented limit:** 1 (R-agent-7, D12).
+    - **Open:** 40. R-close-5 (Basic's multi-face path, about 60x
+      Latin at 100 KB, profiled to fontdue's `Layout::finalize`) waits
+      on a dependency decision. 39 S3/S4 findings from round 2 (T91.74)
+      wait for a later milestone.
+    - **The lesson the closes kept teaching:** a phase's own runs missed
+      what `just ci` refused nine times. The misses were a gate that
+      never ran on Xephyr, a stale headline, a brittle plant, a private
+      rustdoc link, an unlisted system-font test, a book include, dead
+      code under one feature set, a role column, and two intermittent
+      live legs. The phase brief grew a check for each.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
