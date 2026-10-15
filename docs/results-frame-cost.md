@@ -229,6 +229,13 @@ cost. On `:47` the same binary drew none.
 | still (nothing scheduled) | **0** | 3 | 9 | 4 / 0 |
 | a 120 ms timer (500 periods) | **1000** | 2413 | 2916 | 5 / **0** |
 
+- **Both rows are bounds since M91/T91.52** (R-scripts-gates-7): until
+  then `scripts/idle_count.py` printed them and asserted nothing, so a
+  window waking every 50 ms (301 loop-thread wakes in 15 s, injected)
+  or a timer that never started (0 frames in 125 periods) left `just
+  live` green. Still: 0 frames and at most 2 + one a 30 s loop-thread
+  wakes; the timer: between one and two frames a period, plus the
+  fencepost. The daemon's timer leg gained the same floor.
 - **Still is zero frames.** `about_to_wait` arms `Wait` when no deadline
   is pending (M47/T47.1), and nothing else asks.
 - **A timer costs two frames a period**, not one: the deadline's frame

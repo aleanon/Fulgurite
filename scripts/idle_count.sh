@@ -7,7 +7,8 @@
 # M91/T91.43 adds the live-.lss leg (D10): fixtures/hot-window in the dev
 # profile, whose app.lss is read live and polled every 250 ms -- at most 4
 # loop-thread wakes a second and no frames, on a window doing nothing.
-# Needs a display; skips with exit 77 without one (M43 §2).
+# Every phase is judged (M91/T91.52): the window's still and timer phases
+# have bounds, and every timer leg a floor. Needs a display; skips with exit 77 without one (M43 §2).
 set -euo pipefail
 cd "$(cd "$(dirname "$0")/.." && pwd)"
 LAUNCH="python3 scripts/live/launch.py --script idle-count"

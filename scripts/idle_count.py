@@ -8,6 +8,10 @@ polled window is never idle):
   still -- nothing scheduled;
   timer -- the 120 ms subscription on (T47.1 makes its deadline a frame).
 
+Both window phases are judged (M91/T91.52): still draws 0 frames and
+wakes its loop for little but the two reads; the timer draws between
+one and two frames a period. Exit 1 when either fires.
+
 Per phase: frames drawn (the agent's frame counter, less the first read's
 own frame), wakes of the event-loop thread (its voluntary and involuntary
 context switches from /proc), context switches of the whole process, and
@@ -126,9 +130,15 @@ if leg == "daemon-timer":
     # `Timers` firing's deadline frame plus its wake -- would read 2N.
     bound = r["periods"] + 1
     print(f"idle-count [daemon timer]: K89d -- frames {r['frames']} for {r['periods']} periods "
-          f"(bound {bound}: one windowless frame a period, and the fencepost)")
+          f"(bounds {r['periods'] // 2}..{bound}: one windowless frame a period, and the fencepost; "
+          f"under half is a timer that is not running)")
     if r["frames"] > bound:
         sys.exit("idle-count: K89d FIRED -- the daemon ran more than one windowless frame a period")
+    # And a floor (M91/T91.52, R-scripts-gates-7): a daemon whose timer
+    # never ran drew 0 frames, which the bound above accepts.
+    if r["frames"] < r["periods"] // 2:
+        sys.exit(f"idle-count: the daemon's 120 ms timer drew {r['frames']} frames in {r['periods']} "
+                 f"periods, floor {r['periods'] // 2}: it is not running")
     sys.exit(0)
 if leg == "lss-still":
     # M91/T91.43 (D10): a window whose `.lss` is read live polls the file
@@ -162,7 +172,35 @@ if leg is not None:
 # it, and on a shared display other windows opening do the same -- the
 # first seconds drew hundreds of frames in a probe. So the still phase
 # waits 20 s before its first read.
-phase("still", settle=20.0)
+#
+# **Both phases are judged** (M91/T91.52, R-scripts-gates-7). Until then
+# they printed their counts and asserted nothing, so a window that woke
+# for nothing, or a timer that never ran, left `just live` green. Bounds
+# from docs/results-frame-cost.md, "Idle", on a display with no window
+# manager (Xephyr); on a shared desktop window-system events draw real
+# frames, and the still phase fails there and says so.
+r = phase("still", settle=20.0)
+still_wakes = 2 + int(-(-secs // 30))
+print(f"idle-count [still]: frames {r['frames']} (bound 0), loop-thread wakes {r['loop']} "
+      f"(bound {still_wakes}: the two reads' own and one a 30 s)")
+bad = []
+if r["frames"] > 0:
+    bad.append(f"a still window drew {r['frames']} frames: something asks for a frame with nothing "
+               "scheduled (on a shared desktop, window-system events do: run it on a private display)")
+if r["loop"] > still_wakes:
+    bad.append(f"a still window woke its loop {r['loop']} times, bound {still_wakes}: it is not "
+               "waiting on `Wait` with nothing due")
 call("input.click", {"selector": "#toggle-sub"})
-phase("timer", 120)
+r = phase("timer", 120)
+lo, hi = r["periods"], 2 * (r["periods"] + 1)
+print(f"idle-count [timer]: frames {r['frames']} for {r['periods']} periods "
+      f"(bounds {lo}..{hi}: at least one a period, at most two and the fencepost)")
+if r["frames"] < lo:
+    bad.append(f"the 120 ms timer drew {r['frames']} frames in {r['periods']} periods, floor {lo}: "
+               "it is not running -- did the toggle land, and does its deadline reach the loop?")
+if r["frames"] > hi:
+    bad.append(f"the 120 ms timer drew {r['frames']} frames in {r['periods']} periods, bound {hi}: "
+               "more than a deadline frame and its result's frame each period")
 call("input.click", {"selector": "#toggle-sub"})
+if bad:
+    sys.exit("idle-count: " + "\nidle-count: ".join(bad))
