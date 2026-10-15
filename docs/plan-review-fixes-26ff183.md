@@ -1389,6 +1389,11 @@ Toast share the second).
   - A `Focus{gained}` arm, as RangeSlider has.
   - Per D8, narrow `labelled.rs`'s rustdoc: `Labelled<Slider>` does not
     map a label press, and a label press delivers label-relative x.
+- **Built 2026-10-15** (`3f06fd4`, `4823697`). The PaneGrid showing
+  needed a re-entry by Tab between two focusable neighbours; the old test
+  set focus by hand once. The Labelled showing was a scratch host test
+  (slider at 0.25 → 1 on a label press), not committed, since D8 keeps
+  the behaviour and only the claim moved.
 
 **T91.49 — agent selectors and fill** (R-agent-1, R-agent-2, R-agent-3,
 R-agent-5).
@@ -1952,8 +1957,8 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-widgets-text-5 | S3 | T91.26 | fixed | `4779cc4` (+ `310d75a`, comment); injection (insert path not committing) left the old test green, red on the rebuilt one: preedit Some(2..4) after typing |
 | R-widgets-text-6 | S3 | T91.26 | fixed | `aca66b9`; red caret 4 in "****", green 2 |
 | R-widgets-text-7 | S3 | T91.57 | open |  |
-| R-widgets-other-6 | S3 | T91.48 | open |  |
-| R-widgets-other-7 | S3 | T91.48 | open |  |
+| R-widgets-other-6 | S3 | T91.48 | fixed | `3f06fd4`; a forward Tab re-entry then Right: vertical 0.5 → 0.5 before, 0.5 → 0.55 after; backward entry starts at the last divider |
+| R-widgets-other-7 | S3 | T91.48 | fixed | `4823697`; D8, doc only: a label press on a `Labelled<Slider>` (0.25) set it to 1; the rustdoc says such a control is not one to label |
 | R-agent-4 | S3 | T91.7 | fixed | `1896cf7` |
 | R-agent-5 | S3 | T91.49 | open |  |
 | R-agent-6 | S3 | T91.50 | open |  |
