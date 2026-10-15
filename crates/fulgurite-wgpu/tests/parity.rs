@@ -137,17 +137,17 @@ const REGIONS: [Region; NREG] = [
 /// 2026-09-27 on this machine: the RTX 4070 (Vulkan, `DiscreteGpu`) and
 /// llvmpipe through lavapipe (Vulkan, `Cpu`), `docs/results-gpu.md` §2.
 ///
-/// **The shadow's 54 is one row, and it is a tie, not a gradient.** The
-/// shadow's box is dropped 3.5 px (`DisplayList::shadow`), so the row
-/// one pixel inside its bottom edge sits at a signed distance of exactly
-/// −1, which is the threshold both backends skip "interior" pixels at
-/// (`d >= -1` in software, `d < -1` discards in `shader.wgsl`). Which side
-/// of it a GPU lands on is float noise that depends on where the quad is:
-/// at this frame's position the RTX drops the row and llvmpipe keeps it,
-/// and at the pre-M51 frame's position it was the other way round (which
-/// is llvmpipe's 56-px whole-frame baseline in the review). The row it
-/// decides is below the card, so it shows; `docs/results-gpu.md` §2 has
-/// the rest.
+/// **The shadow's 0 was 54 until M91/T91.64 (R-wgpu-16), and the 54 was
+/// a tie, not a gradient.** `DisplayList::shadow` drops the box 3.5 px,
+/// so with a whole-pixel bottom edge the row one pixel inside it sat at a
+/// signed distance of exactly −1, the threshold both backends skip
+/// "interior" pixels at (`d >= -1` in software, `d < -1` discards in
+/// `shader.wgsl`). Which side a GPU landed on was float noise: the RTX
+/// dropped the row and llvmpipe kept it. A bound of `2 × 54 + 2` let a
+/// shadow defect of 56 px through, and one did: discarding at `d < -2`
+/// read 22 px, *under* the baseline. The frame's shadow box now ends at
+/// 109.75 (the card's at 110), so no row sits on the tie, and the region
+/// reads 0 on both classes.
 ///
 /// The shader region's 0 on both classes was measured at M83/T83.5
 /// (`docs/results-shader.md`): a whole-pixel scissor over a solid fill.
@@ -156,7 +156,7 @@ const REGIONS: [Region; NREG] = [
 /// tested a line's own box at pixel centres and discarded the skirt the
 /// canvas ramps into, so those 4 px were the defect, not a tolerance.
 const BASE_DISCRETE: [usize; NREG] = [
-    0, 0, 0, 0, 54, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     #[cfg(feature = "shader")]
     0,
 ];
@@ -210,7 +210,10 @@ fn frame() -> DisplayList {
         l.shader_end();
     }
     l.text([10.0, 60.0, 140.0, 78.0], "parity", 14.0, Color(0, 0, 0, 255));
-    l.shadow([160.0, 70.0, 230.0, 110.0], 8.0, 10.0);
+    // A quarter-pixel short of the card at the bottom, so the dropped
+    // box's interior threshold (d = -1) falls on no pixel centre
+    // (M91/T91.64, R-wgpu-16; `BASE_DISCRETE` says why).
+    l.shadow([160.0, 70.0, 230.0, 109.75], 8.0, 10.0);
     l.rounded_rect([160.0, 70.0, 230.0, 110.0], Color(30, 38, 54, 255), 8.0);
     l.line(Point { x: 12.0, y: 90.0 }, Point { x: 70.0, y: 130.0 }, 3.0, Color(20, 160, 90, 255));
     l.gradient([80.0, 88.0, 140.0, 128.0], Stops::two(Color(255, 200, 0, 255), Color(200, 0, 120, 255)), GradShape::Linear { angle: 0.0 }, 0.0);

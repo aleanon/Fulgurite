@@ -187,7 +187,7 @@ names the file that does (glass: `tests/glass_parity.rs`).
 | rounded rect | 0 | 0 | 2 |
 | clip scope | 0 | 0 | 2 |
 | text | 0 | 0 | 2 |
-| shadow | **54** | 0 | 110 |
+| shadow | 0 (54 until M91/T91.64, a tie) | 0 | 2 (110 until T91.64) |
 | line | 0 (4 until M91/T91.60) | 0 | 2 (10 until T91.60) |
 | gradient | 0 | 0 | 2 |
 | translucent rect | 0 | 0 | 2 |
@@ -195,7 +195,7 @@ names the file that does (glass: `tests/glass_parity.rs`).
 | border | 0 | 0 | 2 |
 | path, filled and stroked (M82/T82.6) | 0 | 0 | 2 |
 | page, outside every box | 0 | 0 | 0 |
-| whole frame, for the record | 54 (0.12%; 58 until T91.60) | 0 | — |
+| whole frame, for the record | 0 (54 until T91.64; 58 until T91.60) | 0 | — |
 | hairlines through `Scaled`, 1.25 and 1.5 (M40's arm) | 0, 0 | 0, 0 | 2 |
 
 **The line's 4 px on the RTX were a defect** (M91/T91.60, R-wgpu-1):
@@ -223,7 +223,7 @@ inside each on both adapters, and every interior pixel inked. The
 software twin asserts every pixel of four placements equals the texel it
 names, blended as `Canvas` documents: 0 of 4,608 differ.
 
-**The shadow's 54 px are one row, and they are a tie.**
+**The shadow's 54 px were one row, and they were a tie** (until M91/T91.64).
 `DisplayList::shadow` drops the box by `0.35 × spread` (3.5 px at a
 spread of 10), so with whole-pixel card edges the row one pixel inside
 the dropped box's bottom edge lands at a signed distance of exactly −1 —
@@ -233,8 +233,14 @@ Which side a GPU lands on is float noise that depends on where the quad
 is: here the RTX drops the row and llvmpipe keeps it; at the pre-M51
 frame's shadow position it was the reverse, which is the 56 px of
 llvmpipe's whole-frame baseline in the review (`docs/results-deep-review.md`
-R9-F7). The bound therefore follows the larger baseline, as
-`docs/plan-gpu-fidelity.md` §2.2 says it must.
+R9-F7). The bound therefore followed the larger baseline, as
+`docs/plan-gpu-fidelity.md` §2.2 says it must -- **and a bound of 110
+over a tie could not see a shadow defect of 56 px** (M91/T91.64,
+R-wgpu-16): the shader discarding at `d < -2` instead of `d < -1` read
+22 px, under the baseline, green. The frame's shadow box now ends a
+quarter pixel short of the card (109.75), so no pixel centre sits on the
+tie: the region reads 0 on both adapters (2026-10-15), its bound is 2,
+and the same injection reads 74 px against 2, red on both.
 
 **The tie exposed a defect it is not part of, on both backends.** The
 skip exists because "whatever cast the shadow paints over" its
