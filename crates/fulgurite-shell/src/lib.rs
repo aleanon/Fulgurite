@@ -812,9 +812,16 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// Clear the failure, so the next guarded entry runs again — M36.
     /// The host was reset when the panic was caught; the application's
     /// own state is as the panic left it (plan §2.2: no rollback).
+    ///
+    /// **The input queue is emptied too** (M91/T91.37, R-winit-1 /
+    /// R-shell-session-4): anything posted while the screen was up was
+    /// aimed at a frame the user never saw, and replayed on the first
+    /// frame after R it would run against state the panic may have
+    /// half-mutated (a tray's "Delete all", chosen twice).
     #[cfg(panic = "unwind")]
     pub fn retry(&mut self) {
         self.failure = None;
+        while self.queue.pop().is_some() {}
     }
 
     /// Restore what a mid-frame panic can leave inconsistent — M36 §2.2.

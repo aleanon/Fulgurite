@@ -196,7 +196,8 @@ impl Screen for Offscreen {
 /// **Its shape is part of the ABI stamp** ([`abi_fields`]): a method
 /// added here moves every slot of the vtable after it.
 pub trait Session: FrameSource {
-    /// Queue an input event.
+    /// Queue an input event. **Refused while a panic is shown**
+    /// (M91/T91.37): it would replay into the application on retry.
     fn post(&mut self, ev: Event);
     /// The focused field's selected text.
     fn copy(&self) -> Option<String>;
@@ -252,8 +253,8 @@ pub trait Session: FrameSource {
     fn frame(&mut self, dt_ms: f32, width: u32, height: u32) -> bool;
     /// Whether a panic is being shown (M36).
     fn failed(&self) -> bool;
-    /// Clear a shown panic so the next frame runs again. Whether this
-    /// build can recover at all.
+    /// Clear a shown panic so the next frame runs again, and empty the
+    /// input queue (M91/T91.37). Whether this build can recover at all.
     fn retry(&mut self) -> bool;
     fn title(&self) -> String;
     fn cursor(&self) -> Cursor;
@@ -316,7 +317,7 @@ pub trait Session: FrameSource {
     /// `Host::action`; a repeater row's synthesised node understands only
     /// `Default`, as a click at its centre, because a row holds no state
     /// of its own to step (`docs/plan-a11y-platform.md` §2.4). Whether
-    /// anything was queued.
+    /// anything was queued; never while a panic is shown (M91/T91.37).
     fn a11y_action(&mut self, target: u64, action: fulgurite::Action) -> bool;
     /// **The tree's shape**, hashed — M49/T49.11 (R4-F7): the node count
     /// and every table entry's links, flags and author id. A node's
@@ -915,6 +916,13 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> FrameSource for Local<
 
 impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Session for Local<A, P, I> {
     fn post(&mut self, ev: Event) {
+        // **Refused while M36's screen is up** (M91/T91.37, R-winit-1 /
+        // R-shell-session-4). The window swallows its own input before
+        // it gets here, but a tray entry chosen arrives from outside the
+        // window's event handler, and was queued and replayed on retry.
+        if self.failed() {
+            return;
+        }
         self.host.post(ev);
     }
 
@@ -1180,6 +1188,10 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Session for Local<A, P
     }
 
     fn a11y_action(&mut self, target: u64, action: fulgurite::Action) -> bool {
+        // Refused while M36's screen is up, as `post` is (M91/T91.37).
+        if self.failed() {
+            return false;
+        }
         let table = <A::Tree as fulgurite::widget::Widget>::SUB_TABLE.len();
         if target >= 1 && (target as usize) <= table {
             self.host.action((target - 1) as u32, action);

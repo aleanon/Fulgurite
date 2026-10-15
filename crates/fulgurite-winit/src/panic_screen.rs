@@ -6,9 +6,10 @@
 //! loop's failed branch lets only a few events through: a close closes,
 //! a resize or a redraw draws the screen again, and **R** retries. **A
 //! modifier or scale change passes** to the ordinary handler (M91/T91.37):
-//! it is the window's state, and nothing re-reads it on retry. The
-//! modifier change reaches the host as `Event::Modifiers`, which the
-//! retried frame applies; it runs no handler. Everything else is
+//! it is the window's state. The modifier change updates the modifiers
+//! the window holds (a failed session refuses the post, and its retry
+//! empties the queue), and R hands the host those as
+//! `Event::Modifiers`, which runs no handler. Everything else is
 //! swallowed, so no input piles up in the queue to replay into the
 //! application on retry.
 //!

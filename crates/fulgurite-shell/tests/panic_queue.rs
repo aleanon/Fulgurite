@@ -1,0 +1,111 @@
+//! **What a failed session takes, and what it gives back on retry** —
+//! M91/T91.37 (R-winit-1 / R-shell-session-4, R-shell-session-5).
+//!
+//! M36 §2.2 swallows input while the panic screen is up, so nothing
+//! piles up in the queue to replay into the application on retry. The
+//! window's failed branch did that for its own events, but two producers
+//! post into the session from outside it: a tray entry chosen
+//! (`UserEvent::Menu` → `Session::post(Event::Menu)`) and a screen
+//! reader's action (`Session::a11y_action`). Neither checked `failed()`,
+//! and `Host::retry` cleared only the failure, so both ran on the first
+//! frame after R, against state the panic may have half-mutated.
+//! `scripts/panic_drive.sh`, M36's gate, is live and drives neither.
+//!
+//! Headless, on the `Local` a window holds: the session fails by a
+//! button whose handler panics, and every setup step is asserted.
+
+use fulgurite::event::EventCtx;
+use fulgurite::prelude::*;
+use fulgurite::Event;
+use fulgurite_shell::program::{application, KeyOutcome};
+use fulgurite_shell::session::{Local, Recovering, Session};
+use fulgurite_widgets::prelude::*;
+
+const W: u32 = 240;
+const H: u32 = 160;
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 8.0)]
+struct Ui {
+    #[widget_id("boom")]
+    boom: Button<Fx>,
+    #[widget_id("count")]
+    count: Button<Fx>,
+}
+
+#[derive(DeriveApp, Default)]
+struct Fx {
+    #[tree]
+    ui: Ui,
+    /// Menu ids the hook ran with.
+    menus: Vec<u32>,
+    /// Activations of `#count`.
+    clicks: u32,
+}
+
+fn boot() -> Fx {
+    let mut f = Fx::default();
+    f.ui.boom.label = "boom";
+    f.ui.boom.on_click = |_: &mut Fx, _: &EventCtx| panic!("a handler panicked on purpose (M91/T91.37)");
+    f.ui.count.label = "count";
+    f.ui.count.on_click = |f: &mut Fx, _: &EventCtx| f.clicks += 1;
+    f
+}
+
+fn on_menu(f: &mut Fx, id: u32) -> KeyOutcome {
+    f.menus.push(id);
+    KeyOutcome::Handled
+}
+
+fn index(wid: &str) -> usize {
+    fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, wid).expect(wid)
+}
+
+/// A session with the panic screen up.
+fn failed() -> Local<Fx, Recovering> {
+    let mut s = Local::from_program(application(boot).size(W, H).on_menu(on_menu), Recovering);
+    s.frame(16.0, W, H);
+    let st = s.host.states[index("boom")];
+    assert!(st.size.w > 0.0, "setup: #boom has no area");
+    let (x, y) = (st.pos.x + st.size.w / 2.0, st.pos.y + st.size.h / 2.0);
+    s.post(Event::down(x, y));
+    s.post(Event::up(x, y));
+    s.frame(16.0, W, H);
+    assert!(s.failed(), "setup: the click on #boom did not fail the session");
+    s
+}
+
+#[test]
+fn tray_and_screen_reader_input_is_not_replayed_after_a_retry() {
+    let mut s = failed();
+    // Twice "Delete all" in the tray, and a screen reader activating
+    // #count, all while the screen is up.
+    s.post(Event::Menu { id: 7 });
+    s.post(Event::Menu { id: 7 });
+    let took = s.a11y_action(index("count") as u64 + 1, fulgurite::Action::Default);
+    // And one posted to the host itself, past the session's refusal, as
+    // a caller holding a `Host` (a headless one, `Host::guard`'s) can:
+    // `Host::retry` must not replay it either.
+    s.host.post(Event::Menu { id: 9 });
+    // R.
+    assert!(s.retry(), "setup: the retry was refused");
+    assert!(!s.failed(), "setup: the retry left the session failed");
+    s.frame(16.0, W, H);
+    s.frame(16.0, W, H);
+    println!(
+        "after R: the menu hook ran {:?} (want [], of [7, 7, 9] posted), #count activated {} times (want 0); \
+         a11y_action answered {took} while failed (want false)",
+        s.host.app.menus, s.host.app.clicks
+    );
+    assert!(s.host.app.menus.is_empty(), "tray entries chosen under the panic screen ran after R: {:?}", s.host.app.menus);
+    assert_eq!(s.host.app.clicks, 0, "a screen reader's action under the panic screen ran after R");
+    assert!(!took, "a failed session accepted a screen reader's action");
+
+    // Accept direction: the same three after the retry all land.
+    s.post(Event::Menu { id: 8 });
+    let took = s.a11y_action(index("count") as u64 + 1, fulgurite::Action::Default);
+    s.frame(16.0, W, H);
+    println!("recovered: menu {:?} (want [8]), clicks {} (want 1), took {took}", s.host.app.menus, s.host.app.clicks);
+    assert_eq!(s.host.app.menus, vec![8], "a recovered session's tray entry did not run");
+    assert_eq!(s.host.app.clicks, 1, "a recovered session's screen-reader action did not run");
+}

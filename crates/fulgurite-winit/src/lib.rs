@@ -2514,6 +2514,11 @@ impl Win {
                 WhileFailed::Retry => {
                     let slot = &mut self.slots[i];
                     slot.session.retry();
+                    // The retry emptied the queue, and a failed session
+                    // refused every post: hand the host the modifiers
+                    // held now, which the screen kept current
+                    // (M91/T91.37).
+                    slot.session.post(fulgurite::Event::Modifiers(slot.mods));
                     slot.ask_redraw();
                 }
                 WhileFailed::Swallow => {}

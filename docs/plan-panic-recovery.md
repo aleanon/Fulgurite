@@ -153,7 +153,11 @@ and prints the measured quantity beside its bound.*
   the screen stayed held after R. The decision is
   `fulgurite_winit::panic_screen::while_failed`, tested per event kind.
   Recovery also releases the primary touch and its long press, whose
-  lift the screen swallows.)*
+  lift the screen swallows. And input from outside the window's event
+  handler, a tray entry chosen or a screen reader's action, is refused
+  by a failed session (`Session::post`, `Session::a11y_action`), and
+  `Host::retry` empties the queue: both were queued and ran on the
+  first frame after R.)*
 - **The application's state is kept as it is.** It may be partly
   mutated, and there is no last-good copy. hot_ice made the same call,
   for the same reason: a snapshot costs every frame, to protect against
