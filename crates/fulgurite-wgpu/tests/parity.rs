@@ -1439,6 +1439,15 @@ fn an_inverted_rect_panics_neither_backend() {
     println!("setup: the inverted shadow's reach {reach:?} (want x0 < x1 and y0 < y1)");
     assert!(reach[0] < reach[2] && reach[1] < reach[3], "setup: the reach is inverted, so no quad reaches the clamp");
     let Some(mut g) = gpu() else { return };
+    let wrong = inked_on_either(&mut g, "inverted", cmds);
+    assert!(wrong.is_empty(), "an inverted rect drew or panicked: {wrong:?}");
+}
+
+/// Each raw command alone on both backends, under `catch_unwind`: what
+/// either inked over the page or why it panicked, printed per command
+/// beside its bound of 0 -- `an_inverted_rect_panics_neither_backend`'s
+/// loop, shared with the non-finite arm since M91/T91.68.
+fn inked_on_either(g: &mut Gpu, what: &str, cmds: impl IntoIterator<Item = (&'static str, Cmd)>) -> Vec<String> {
     let page = |px: &[u8]| px.chunks_exact(4).filter(|p| p[..3] != [PAGE.0, PAGE.1, PAGE.2]).count();
     let msg = |e: Box<dyn std::any::Any + Send>| {
         e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default()
@@ -1462,7 +1471,7 @@ fn an_inverted_rect_panics_neither_backend() {
             Ok(n) => format!("{n} px inked"),
             Err(_) => "PANICKED".to_string(),
         };
-        println!("{name:>12}: inverted -- cpu {}, gpu {} (bound 0 each)", show(&cpu), show(&gp));
+        println!("{name:>12}: {what} -- cpu {}, gpu {} (bound 0 each)", show(&cpu), show(&gp));
         for (side, r) in [("cpu", cpu), ("gpu", gp)] {
             match r {
                 Ok(0) => {}
@@ -1472,10 +1481,42 @@ fn an_inverted_rect_panics_neither_backend() {
         }
         if wrong.iter().any(|w| w.contains("gpu: panicked")) {
             // A panic mid-frame may leave the device half-way; start over.
-            g = gpu().expect("the adapter was there a moment ago");
+            *g = gpu().expect("the adapter was there a moment ago");
         }
     }
-    assert!(wrong.is_empty(), "an inverted rect drew or panicked: {wrong:?}");
+    wrong
+}
+
+/// **A stroke whose width or radius is not a number draws nothing on
+/// either backend** (M91/T91.68, R-wgpu-10). The software canvas's
+/// `stroke_rounded_within` returns on any non-finite input; the GPU's
+/// `collect` clamped `width.min(half_w)`, and `f32::min` returns the
+/// operand that is a number, so a NaN width became half the box and the
+/// border filled it. `DisplayList::stroked_rect` refuses only
+/// `width <= 0`, which NaN passes, so the builder reaches it too. The
+/// setup asserts the finite twin inks on both, so the zeros below are the
+/// guard and not an empty frame.
+#[test]
+fn a_non_finite_stroke_draws_nothing_on_either_backend() {
+    let r = [40.0, 30.0, 140.0, 90.0];
+    let ink = Color(20, 20, 20, 255);
+    let Some(mut g) = gpu() else { return };
+    let twin = inked_on_either(&mut g, "finite twin", [("StrokedRect", Cmd::StrokedRect { rect: r, color: ink, radius: 6.0, width: 4.0 })]);
+    assert_eq!(twin.len(), 2, "setup: the finite stroke did not ink on both backends: {twin:?}");
+    let mut l = DisplayList::new();
+    l.stroked_rect(r, ink, 4.0, f32::NAN);
+    println!("setup: the builder records a NaN-width stroke: {} command(s)", l.cmds.len());
+    assert_eq!(l.cmds.len(), 1, "setup: the builder refused NaN, so only a raw list reaches it");
+    let wrong = inked_on_either(
+        &mut g,
+        "non-finite",
+        [
+            ("width NaN", Cmd::StrokedRect { rect: r, color: ink, radius: 6.0, width: f32::NAN }),
+            ("radius NaN", Cmd::StrokedRect { rect: r, color: ink, radius: f32::NAN, width: 4.0 }),
+            ("width inf", Cmd::StrokedRect { rect: r, color: ink, radius: 6.0, width: f32::INFINITY }),
+        ],
+    );
+    assert!(wrong.is_empty(), "a non-finite stroke drew or panicked: {wrong:?}");
 }
 
 /// **A text run is cut at its rect, on both backends** — M91, R-close-2

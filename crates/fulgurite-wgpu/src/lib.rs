@@ -1597,6 +1597,15 @@ impl Gpu {
                     }
                 }
                 Cmd::StrokedRect { rect, color, radius, width } => {
+                    // **The canvas's guard, mirrored** (M91/T91.68,
+                    // R-wgpu-10): `stroke_rounded_within` draws nothing for
+                    // a non-finite or non-positive width or a non-finite
+                    // radius. Without it `f32::min` below returns its
+                    // operand that is a number, so a NaN width became half
+                    // the box and the border filled it.
+                    if !width.is_finite() || *width <= 0.0 || !radius.is_finite() {
+                        continue;
+                    }
                     if let Some(r) = clipped(*rect, clip) {
                         let half_w = (rect[2] - rect[0]) / 2.0;
                         let half_h = (rect[3] - rect[1]) / 2.0;
