@@ -56,6 +56,29 @@ fn remove_range_shifts_the_tail() {
     assert!(t.is_empty());
 }
 
+/// M91 (R-l-29): equality is by content. The derived `PartialEq`
+/// compared all `N` bytes, and a shrink leaves the old bytes past
+/// `len`, so two buffers showing the same text compared unequal.
+#[test]
+fn equal_text_is_equal_whatever_the_buffer_held_before() {
+    let mut a = InlineText::<8>::new("abcdef");
+    a.remove_range(3..6);
+    assert_eq!(a.as_str(), "abc", "setup: the shrink landed");
+    assert_eq!(a, InlineText::<8>::new("abc"), "after remove_range");
+
+    let mut b = InlineText::<8>::new("abcdef");
+    b.set_from_str("abc");
+    assert_eq!(b, InlineText::<8>::new("abc"), "after a shorter set_from_str");
+
+    let mut c = InlineText::<8>::new("abcdef");
+    c.clear();
+    assert_eq!(c, InlineText::<8>::default(), "after clear");
+
+    // And it still tells different text apart, at equal and unequal length.
+    assert_ne!(InlineText::<8>::new("abc"), InlineText::<8>::new("abd"));
+    assert_ne!(InlineText::<8>::new("abc"), InlineText::<8>::new("abcd"));
+}
+
 #[test]
 fn multibyte_insert_and_remove_keep_utf8() {
     let mut t: InlineText<16> = InlineText::new("aé");

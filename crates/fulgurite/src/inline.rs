@@ -24,11 +24,25 @@ use crate::text::{ClusterBuf, TextBuffer};
 /// holds 64 ASCII characters or 16 four-byte ones. The type keeps the
 /// bytes valid UTF-8 at every point, and every method that could break
 /// that refuses instead.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+///
+/// Equality is by **content**, as a `String`'s is: two buffers are equal
+/// when they hold the same text. It is written by hand because a derive
+/// compares all `N` bytes, and a shrink (`clear`, `remove_range`, a
+/// shorter `set_from_str`) leaves the old bytes past `len` (M91,
+/// R-l-29).
+#[derive(Clone, Copy, Debug)]
 pub struct InlineText<const N: usize> {
     buf: [u8; N],
     len: usize,
 }
+
+impl<const N: usize> PartialEq for InlineText<N> {
+    fn eq(&self, other: &Self) -> bool {
+        self.buf[..self.len] == other.buf[..other.len]
+    }
+}
+
+impl<const N: usize> Eq for InlineText<N> {}
 
 impl<const N: usize> Default for InlineText<N> {
     fn default() -> Self {
