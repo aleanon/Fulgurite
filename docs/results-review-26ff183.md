@@ -1081,6 +1081,7 @@ in the session's workflow journal; what follows is the record.
 - Failure: Hover a TextInput (the cursor becomes Text), then trigger a panic, for example with one of `just panic-drive`'s sites. The panic screen comes up and the pointer stays an I-beam until the user presses R, because nothing calls `set_cursor` on the failed path.
 - Showing: In scripts/panic_drive.py, after the hover-then-panic step, read the X cursor with python-xlib's XFixes GetCursorImage (cursor name `xterm`/`text` versus `left_ptr`) and assert it is the default. It fails today. A headless half: a unit test that `Live::cursor()` is `Cursor::Default` after `failed()` becomes true, which also fails today.
 - Fix: On the failed path, call `cursor::apply(&window, Cursor::Default, &mut slot.cursor_shown)`, or make `Session::cursor` answer Default while `failed()`.
+- Corrected 2026-11-13, at the fix: the window's half is as written and was shown live. The session's half is wrong: `Host::recover_from_panic` releases the hover, so `Session::cursor` already answers `Default` while failed, and the headless test named above passes on the unfixed code. It is kept as a gate (it goes red with the hover's release removed).
 
 **R-l-18: `just grid`'s two frame-correctness gates both compare narrowed frames, so neither can see a layout skip**
 - Area: benches-fixtures. Location: `benches/src/bin/grid.rs:864`. Severity S3 (found S2). Task T91.74.

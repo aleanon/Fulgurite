@@ -1095,6 +1095,13 @@ impl Win {
         }
         if slot.session.failed() {
             slot.ime_area = None;
+            // **The default arrow over the panic screen** (M91/R-l-17).
+            // This branch returns before the frame's own `cursor::apply`
+            // below, so the pointer kept the shape of whatever control it
+            // sat on when the panic hit: an I-beam or a resize arrow over
+            // a screen with no controls. Not asked of the session: the
+            // screen is the window's, and its cursor is too.
+            cursor::apply(&window, fulgurite::style::Cursor::Default, &mut slot.cursor_shown);
             // **The screen reader is told the panic screen** (M91/T91.86,
             // R-close-8): `Session::a11y_tree` answers the screen's own
             // tree while it is up, and this is the frame that put it on

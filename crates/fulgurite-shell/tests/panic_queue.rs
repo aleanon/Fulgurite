@@ -198,3 +198,40 @@ fn the_panic_screen_publishes_its_own_tree() {
     println!("after R: {after:?}");
     assert!(has(&after, "count") && !has(&after, "Press R to retry"), "after R the application's tree did not come back: {after:?}");
 }
+
+/// **M91/R-l-17: a failed session's cursor is the default arrow.** The
+/// panic screen has no controls and swallows input, so the shape of the
+/// control the pointer sat on when the panic hit must not outlive it.
+/// The session's half already held, by `Host::recover_from_panic`
+/// releasing the hover, and nothing pinned it; the defect was the
+/// window's, whose failed branch returned before its frame's
+/// `cursor::apply` and so never asked (shown live, on a private display;
+/// the commit has the reading). The window now sets the default itself
+/// while the screen is up, and this holds the session to the same answer.
+#[test]
+fn the_cursor_over_the_panic_screen_is_the_default() {
+    use fulgurite::style::Cursor;
+    let mut s = Local::from_program(application(boot).size(W, H).on_menu(on_menu), Recovering);
+    s.frame(16.0, W, H);
+    let st = s.host.states[index("boom")];
+    let (x, y) = (st.pos.x + st.size.w / 2.0, st.pos.y + st.size.h / 2.0);
+    s.post(Event::PointerMove { x, y });
+    s.frame(16.0, W, H);
+    let before = Session::cursor(&s);
+    assert_eq!(before, Cursor::Pointer, "setup: hovering #boom must show the pointing hand");
+    s.post(Event::down(x, y));
+    s.post(Event::up(x, y));
+    s.frame(16.0, W, H);
+    assert!(s.failed(), "setup: the click on #boom did not fail the session");
+    let over_screen = Session::cursor(&s);
+    println!("cursor: {before:?} over #boom, {over_screen:?} over the panic screen (want Default)");
+    assert_eq!(over_screen, Cursor::Default, "the panic screen kept the dead application's cursor");
+
+    // Accept direction: recovered, the same spot is the button's again.
+    assert!(s.retry(), "setup: the retry was refused");
+    s.post(Event::PointerMove { x, y });
+    s.frame(16.0, W, H);
+    let after = Session::cursor(&s);
+    println!("cursor after the retry and a move: {after:?} (want Pointer)");
+    assert_eq!(after, Cursor::Pointer, "a recovered session lost the button's cursor");
+}
