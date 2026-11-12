@@ -1062,6 +1062,17 @@ impl Agent {
                 // only way to see the blit and the present, which every
                 // other method is downstream of.
                 let surface = params.get("source").and_then(Value::as_str) == Some("surface");
+                // **A frame with no pixels is refused, not encoded**
+                // (M91/R-l-16): a host may report a zero dimension (the
+                // window clamps to 1; a headless one need not), and the
+                // encoder answers `None` for it.
+                let no_picture = |w: u32, h: u32, len: usize| {
+                    (
+                        INVALID_PARAMS,
+                        format!("the frame is {w} x {h} in {len} bytes — nothing to screenshot"),
+                        Value::Null,
+                    )
+                };
                 let (w, h, png) = if surface {
                     let (w, h, rgba) = host.presented().ok_or((
                         INVALID_PARAMS,
@@ -1070,14 +1081,14 @@ impl Agent {
                             .into(),
                         Value::Null,
                     ))?;
-                    (w, h, png::encode_rgba(w, h, &rgba))
+                    (w, h, png::encode_rgba(w, h, &rgba).ok_or_else(|| no_picture(w, h, rgba.len()))?)
                 } else {
                     let (w, h, rgba) = host.frame().ok_or((
                         INVALID_PARAMS,
                         "this host does not render — nothing to screenshot".into(),
                         Value::Null,
                     ))?;
-                    (w, h, png::encode_rgba(w, h, rgba))
+                    (w, h, png::encode_rgba(w, h, rgba).ok_or_else(|| no_picture(w, h, rgba.len()))?)
                 };
                 Ok(json!({
                     "width": w,

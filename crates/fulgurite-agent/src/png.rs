@@ -34,9 +34,18 @@ fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
 }
 
 /// Encode RGBA8 pixels as a PNG.
-pub fn encode_rgba(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
+///
+/// `None` when there is no picture to encode (M91/R-l-16): a zero
+/// width or height, which the PNG specification forbids in an IHDR, or
+/// an `rgba` that is not `width × height × 4` bytes. It used to split
+/// rows with a chunk size of `width × 4`, which panics at zero, and with
+/// a zero height wrote a zlib stream holding no deflate block.
+pub fn encode_rgba(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u8>> {
     // Filter byte 0 per scanline, then the raw bytes.
     let stride = width as usize * 4;
+    if width == 0 || height == 0 || stride.checked_mul(height as usize) != Some(rgba.len()) {
+        return None;
+    }
     let mut raw = Vec::with_capacity((stride + 1) * height as usize);
     for row in rgba.chunks_exact(stride) {
         raw.push(0);
@@ -63,7 +72,7 @@ pub fn encode_rgba(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
     chunk(&mut out, b"IHDR", &ihdr);
     chunk(&mut out, b"IDAT", &z);
     chunk(&mut out, b"IEND", &[]);
-    out
+    Some(out)
 }
 
 /// Standard base64, no dependency.
@@ -80,4 +89,34 @@ pub fn base64(data: &[u8]) -> String {
         out.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// M91/R-l-16: no pixels, no PNG; and the pixels handed over must be
+    /// the picture's.
+    #[test]
+    fn a_frame_with_no_pixels_or_the_wrong_number_is_not_encoded() {
+        for (w, h, len) in [(0u32, 1u32, 0usize), (1, 0, 0), (0, 0, 0), (2, 2, 15), (2, 2, 20)] {
+            let r = std::panic::catch_unwind(|| encode_rgba(w, h, &vec![7; len]));
+            println!("{w}x{h} with {len} bytes -> {:?}", r.as_ref().map(|o| o.as_ref().map(Vec::len)).map_err(|_| "PANICKED"));
+            assert!(matches!(r, Ok(None)), "{w}x{h} with {len} bytes was encoded, or panicked");
+        }
+    }
+
+    /// The accepting direction: a 2 × 2 frame is a PNG whose IHDR says
+    /// 2 × 2 and whose one stored block is final and holds both rows.
+    #[test]
+    fn a_frame_is_encoded_with_its_size_and_one_final_block() {
+        let png = encode_rgba(2, 2, &[9; 16]).expect("a 2 x 2 frame of 16 bytes encodes");
+        assert_eq!(&png[..8], &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+        assert_eq!(&png[12..16], b"IHDR");
+        assert_eq!((&png[16..20], &png[20..24]), (&2u32.to_be_bytes()[..], &2u32.to_be_bytes()[..]));
+        let idat = png.windows(4).position(|w| w == b"IDAT").expect("an IDAT chunk") + 4;
+        // zlib header, then a final stored block of 2 rows × (1 + 8) bytes.
+        println!("IDAT starts {:02x?}", &png[idat..idat + 7]);
+        assert_eq!(&png[idat..idat + 7], &[0x78, 0x01, 1, 18, 0, !18u8, 0xFF]);
+    }
 }

@@ -199,6 +199,9 @@ mod input_limits {
         /// A 16 x 16 RGBA frame, so the methods that read pixels
         /// (`ui.regionHash`) get past "this host does not render".
         pixels: Vec<u8>,
+        /// What `frame` reports as its size: 16 x 16, or a zero
+        /// dimension for the M91/R-l-16 test.
+        size: (u32, u32),
     }
 
     impl AgentHost for Bare {
@@ -214,7 +217,12 @@ mod input_limits {
             (self.frame, false)
         }
         fn frame(&mut self) -> Option<(u32, u32, &[u8])> {
-            Some((16, 16, &self.pixels))
+            let (w, h) = self.size;
+            Some((w, h, &self.pixels[..(w * h * 4) as usize]))
+        }
+        fn presented(&mut self) -> Option<(u32, u32, Vec<u8>)> {
+            let (w, h) = self.size;
+            Some((w, h, self.pixels[..(w * h * 4) as usize].to_vec()))
         }
     }
 
@@ -228,7 +236,57 @@ mod input_limits {
             queue: InputQueue::default(),
             frame: 0,
             pixels: (0..16 * 16 * 4).map(|i| i as u8).collect(),
+            size: (16, 16),
         }
+    }
+
+    /// **A frame with a zero dimension is refused by `ui.screenshot`, not
+    /// a panic and not an image nothing opens** — M91/R-l-16.
+    ///
+    /// `encode_rgba` split the pixels with `chunks_exact(width * 4)`,
+    /// which panics on a chunk size of 0; with height 0 it wrote a zlib
+    /// stream with no deflate block under an IHDR the PNG specification
+    /// forbids. The window clamps its size to 1; a headless host or a
+    /// custom `AgentHost` does not, and a `TestApp` has no `catch_unwind`.
+    /// Each row prints `size, source -> answer`; the last two are the
+    /// accept direction.
+    #[test]
+    fn a_zero_sized_frame_is_refused_by_ui_screenshot() {
+        let agent = Agent::new();
+        let mut wrong = Vec::new();
+        for (w, h) in [(0u32, 10u32), (10, 0), (0, 0), (16, 16)] {
+            for source in ["canvas", "surface"] {
+                let mut host = bare();
+                host.size = (w, h);
+                let req = json!({ "jsonrpc": "2.0", "id": 1, "method": "ui.screenshot",
+                                  "params": { "source": source } });
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| agent.dispatch_input(&mut host, &req)));
+                let good = w > 0 && h > 0;
+                match r {
+                    Err(e) => {
+                        let msg = e.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| e.downcast_ref::<String>().cloned()).unwrap_or_default();
+                        println!("{w}x{h}, {source} -> PANICKED: {msg}");
+                        wrong.push(format!("{w}x{h} {source}: panicked: {msg}"));
+                    }
+                    Ok(r) if good => {
+                        let b64 = r["result"]["image_base64"].as_str().unwrap_or("");
+                        println!("{w}x{h}, {source} -> a {} x {} image, {} base64 chars", r["result"]["width"], r["result"]["height"], b64.len());
+                        // The PNG signature, in base64.
+                        if !b64.starts_with("iVBORw0KGgo") || r["result"]["width"] != 16 {
+                            wrong.push(format!("{w}x{h} {source}: a real frame was not answered with its PNG: {r}"));
+                        }
+                    }
+                    Ok(r) => {
+                        println!("{w}x{h}, {source} -> {}", if r.get("error").is_some() { r["error"]["message"].to_string() } else { format!("a result of {} base64 chars", r["result"]["image_base64"].as_str().map_or(0, str::len)) });
+                        if r.get("error").is_none() || r["error"]["code"] != -32602 {
+                            wrong.push(format!("{w}x{h} {source}: answered an image for a frame with no pixels"));
+                        }
+                    }
+                }
+            }
+        }
+        println!("{} of 8 answers wrong (bound 0)", wrong.len());
+        assert!(wrong.is_empty(), "ui.screenshot on a zero-sized frame: {wrong:#?}");
     }
 
     /// **A reversed `ui.regionHash` rect is refused, not a panic** —
