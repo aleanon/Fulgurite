@@ -4,6 +4,8 @@
 //!
 //! `cargo run --release -p benches --bin textarea -- 1 100 1024` prints,
 //! per size in KB, the median and minimum of the keystrokes it times.
+//! Every row asserts that its keystrokes landed — the area's text grew by
+//! one byte each — and prints the count (`typed`, below).
 //! The whole document is reshaped per edit — linear, and what §5's kill
 //! rule weighs against a 16.7 ms frame; the two quadratics T45.10 removed
 //! are what made it superlinear.
@@ -81,6 +83,7 @@ fn main() {
     for &kb in &sizes {
         let mut a = App::default();
         a.ui.area.set_str(&text(kb * 1024, mixed));
+        let doc = a.ui.area.as_str().len();
         let mut m = FontMetrics::new(font.clone());
         let mut h: Host<App> = Host::new(a, 480, 400);
         h.pump_with(&mut m);
@@ -96,7 +99,12 @@ fn main() {
             })
             .collect();
         t.sort_by(f64::total_cmp);
-        println!("keystroke + layout, {kb} KB: median {:.3} ms  min {:.3} ms  ({n} keystrokes)", t[n / 2], t[0]);
+        let typed = typed(&h, doc, n);
+        println!(
+            "keystroke + layout, {kb} KB: median {:.3} ms  min {:.3} ms  ({n} keystrokes; setup: {typed} of {n} landed)",
+            t[n / 2],
+            t[0]
+        );
     }
     if let Some((shaping, name)) = mode {
         let font = font.with_shaping(shaping);
@@ -106,12 +114,33 @@ fn main() {
     }
 }
 
+/// How many of the `n` keystrokes a row timed reached the area: its text
+/// must have grown from `doc` bytes by exactly `n` — M91, R-l-21.
+///
+/// **Asserted, and printed beside the timing.** Until this, a Tab that no
+/// longer focused the area, or a `Text` nothing consumed, left every row a
+/// still-frame timing with nothing to say so, and K81a's 1.5× compares two
+/// such rows. `--bin markdown` asserts its appends the same way.
+fn typed(h: &Host<App>, doc: usize, n: usize) -> usize {
+    let len = h.app.ui.area.as_str().len();
+    assert_eq!(
+        len,
+        doc + n,
+        "setup: the area holds {len} bytes after {n} keystrokes into {doc} (want {}) -- the keystrokes did not land, \
+         so the row would time a frame in which nothing was typed",
+        doc + n
+    );
+    assert!(h.app.ui.area.as_str().contains('x'), "setup: no typed 'x' in the area");
+    len - doc
+}
+
 /// One "keystroke + layout + paint \[mode\]" row (M81/T81.3): the keystroke
 /// arm above, then the frame rendered into a truetype canvas over the
 /// same stack, timed together.
 fn paint_row(font: &FontStack, name: &str, kb: usize, mixed: bool) {
     let mut a = App::default();
     a.ui.area.set_str(&text(kb * 1024, mixed));
+    let doc = a.ui.area.as_str().len();
     let mut m = FontMetrics::new(font.clone());
     let mut h: Host<App> = Host::new(a, 480, 400);
     let mut canvas = Canvas::with_font(480, 400, font.clone());
@@ -133,9 +162,10 @@ fn paint_row(font: &FontStack, name: &str, kb: usize, mixed: bool) {
         .collect();
     let after = text_counters();
     t.sort_by(f64::total_cmp);
+    let typed = typed(&h, doc, n);
     println!(
         "keystroke + layout + paint [{name}], {kb} KB: median {:.3} ms  min {:.3} ms  ({n} keystrokes; \
-         setup: {} runs through the shaper, {} painted)",
+         setup: {typed} of {n} landed, {} runs through the shaper, {} painted)",
         t[n / 2],
         t[0],
         after.complex - before.complex,
