@@ -848,21 +848,45 @@ fn main() {
 
     // ---- the byte-identity gate --------------------------------------
     //
-    // The two arms must produce the *same frame*. Without this the probe
+    // The arms must produce the *same frame*. Without this the probe
     // could report a saving that is really a frame which did less.
     // **A value whose formatted width differs from the one on screen.**
     // The first version compared at 7 against an initial "= 0" — the same
     // character count, so a stale box is the same size and the frames
     // agree however wrong the mark was. The injection that marks the
     // wrong subtree passed against it, which is how that was found.
+    //
+    // **And the control is in it** (M91, R-l-18). Until then this compared
+    // `bound` with `narrowed` — two frames marked at #formula alone — and
+    // printed the first as "mark_all". A `Boundaries` that skipped the
+    // edited label's ancestors left both equally stale and the hashes
+    // equal. `arm_forced` is the frame the saving is measured against, so
+    // it is the one the narrowed frames must equal.
+    let mut hf = host(m);
     let mut ha = host(m);
     let mut hb = host(m);
+    let formula_w = |h: &Bounded| {
+        h.states[fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, "formula")
+            .expect("#formula must be on the table")]
+        .size
+        .w
+    };
+    let w0 = formula_w(&hf);
+    arm_forced(&mut hf, 1_234_567, m);
     arm_a(&mut ha, 1_234_567, m);
     arm_b(&mut hb, 1_234_567, m);
-    let (fa, fb) = (ha.list.hash_from(0), hb.list.hash_from(0));
-    println!("frame hash: mark_all {fa:#x}, narrowed {fb:#x}");
-    assert_eq!(fa, fb, "the two arms do not draw the same frame; the probe would be meaningless");
-    assert_eq!(ha.list.len(), hb.list.len(), "command counts differ");
+    let (ff, fa, fb) = (hf.list.hash_from(0), ha.list.hash_from(0), hb.list.hash_from(0));
+    let (wf, wa, wb) = (formula_w(&hf), formula_w(&ha), formula_w(&hb));
+    println!(
+        "frame hash: mark_all {ff:#x} (#formula {wf} px wide), bound {fa:#x} ({wa} px), narrowed {fb:#x} ({wb} px); \
+         #formula was {w0} px before the edit"
+    );
+    assert!(wf != w0, "setup: the edit left #formula {w0} px wide, so a stale box is the right box");
+    assert_eq!(ff, fa, "the bound arm does not draw the mark_all frame; the probe would be meaningless");
+    assert_eq!(ff, fb, "the narrowed arm does not draw the mark_all frame; the probe would be meaningless");
+    assert_eq!((wf, wf), (wa, wb), "#formula's box differs between the mark_all frame and a narrowed one");
+    assert_eq!(hf.list.len(), ha.list.len(), "command counts differ (mark_all, bound)");
+    assert_eq!(hf.list.len(), hb.list.len(), "command counts differ (mark_all, narrowed)");
 
     // ---- arm C's setup, asserted before it is measured ----------------
     //
@@ -893,19 +917,41 @@ fn main() {
 
     // ---- M33/T33.4: the split twin draws the same frame ---------------
     //
-    // A fresh host of each, one click on #bump each: the split one's
+    // A fresh host of each, ten clicks on #bump each: the split one's
     // handler writes `cell.value` and the binding renders it, so the
     // frames must agree byte for byte. Printed side by side.
+    //
+    // **Ten clicks, not one** (M91, R-l-18): the unsplit click is a
+    // `mark_all` frame and the split click a narrowed one, and "= 1" is as
+    // wide as the "= 0" on screen, so one click could not see a narrowed
+    // frame that kept a stale box. "= 10" is wider, and that is asserted.
     {
+        const CLICKS: i64 = 10;
         let mut u = host(m);
         let mut t = host_split(m);
-        arm_c(&mut u, bump_at, m);
-        t.click(bump_at.0, bump_at.1);
-        t.pump_with(m);
-        assert_eq!(t.app.cell.value, 1, "the click did not reach the split twin's handler");
+        let split_w = |t: &BoundedSplit| {
+            t.states[fulgurite::style::index_of_wid(<split::Ui as Widget>::SUB_TABLE, "formula")
+                .expect("the split twin's #formula must be on the table")]
+            .size
+            .w
+        };
+        let w0 = split_w(&t);
+        for _ in 0..CLICKS {
+            arm_c(&mut u, bump_at, m);
+            t.click(bump_at.0, bump_at.1);
+            t.pump_with(m);
+        }
+        assert_eq!(u.app.cell, CLICKS, "the clicks did not all reach the unsplit grid's handler");
+        assert_eq!(t.app.cell.value, CLICKS, "the clicks did not all reach the split twin's handler");
         let (hu, ht) = (u.list.hash_from(0), t.list.hash_from(0));
-        println!("split twin: unsplit {hu:#x}, split {ht:#x}, formula {:?}", t.app.ui.top.formula.as_str());
+        let (wu, wt) = (formula_w(&u), split_w(&t));
+        println!(
+            "split twin: unsplit {hu:#x} (#formula {wu} px wide), split {ht:#x} ({wt} px, was {w0} px), formula {:?}",
+            t.app.ui.top.formula.as_str()
+        );
+        assert!(wt != w0, "setup: {CLICKS} clicks left the split twin's #formula {w0} px wide");
         assert_eq!(hu, ht, "the split twin does not draw the unsplit grid's frame");
+        assert_eq!(wu, wt, "the split twin's #formula box differs from the unsplit grid's");
     }
 
     // ---- T29.1: the probe --------------------------------------------
