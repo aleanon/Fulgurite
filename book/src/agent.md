@@ -190,9 +190,11 @@ Space-separated terms, all of which must match:
 | `#save` | author id, from `#[widget_id("save")]` |
 | `label` | widget kind name |
 | `~text` | the text it **shows** contains "text" — a value or a label |
+| `~=text` | the text it shows **is** "text", trimmed — a value or a label |
+| `%3` | row 3 of a repeater, counted from 0 — written with its owner, `#menu > %3` |
 | `@app.rs:42` | source provenance — file suffix, optional line |
 | `7` | table index |
-| `#a > #b` | the `#b` **inside** `#a` |
+| `#a > #b` | the `#b` **inside** `#a` — any terms on either side of the step |
 
 `#a > #b` is a **descendant step**, and it exists because a part id
 lives on a *type's* table: a composite used twice carries every id inside
@@ -201,13 +203,33 @@ part only has to be unique within its owner, and the owner is named by
 the `#[widget_id]` the application gave its own field. `W1011` reports
 only what a step cannot separate — two copies under the *same* owner.
 
-`~text` is the one term that reaches inside a virtualized list. Every
-other term is matched against the const `NodeDesc`, and a repeater's rows
-are not on the const table — N materialized rows share the template's
-single entry, so they share its id, its classes and its kind. `~text`
-matches the node the widget *published* instead, which each row has of
-its own. It is how a menu row is clicked by name rather than by
-multiplying a row height (`docs/plan-widget-parity.md` T27.0).
+Three terms reach inside a virtualized list, and the others cannot.
+`#id`, a kind name, `@file:line` and a table index are matched against
+the const `NodeDesc`, and a repeater's rows are not on the const table —
+N materialized rows share the template's single entry, so they share its
+id, its classes and its kind.
+
+`%k` is the route by **index**: row *k* of the repeater named by the
+step before it. It names the row's root, so a cell of a multi-node row
+is reached through its row — `#grid > %3 > ~name`. A bare `%3` is every
+repeater's fourth row at once, and `ui.resolve` reports that as
+ambiguous rather than picking one. Two repeaters is the smallest tree
+where the owner matters, and it is the agent's own test:
+
+```text
+{{#include ../../crates/fulgurite-agent/tests/rows.rs:row_index}}
+```
+
+`~text` and `~=text` are the route by **text**. They match the node the
+widget *published* instead of the table, which each row has of its own;
+it is how a menu row is clicked by name rather than by multiplying a
+row height (`docs/plan-widget-parity.md` T27.0). `~text` is *contains*,
+which is what a person reaching for a selector means, and it stops being
+enough the moment one name is a prefix of another: `~RichText` matches
+the row that says `RichTextEditor` as well. `~=RichText` matches only the
+row whose whole text that is. Text is safe exactly while it is unique in
+the window; an index is safe while the data's order is what you think it
+is. Neither is a reason to compute a row's position from a resolved box.
 
 `@app.rs:42` is the one worth dwelling on. `NodeDesc` carries a `SrcLoc`
 in `observe` builds, so a report is not "a button has zero hit area" but

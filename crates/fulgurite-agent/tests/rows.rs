@@ -427,6 +427,7 @@ fn a_row_index_is_scoped_to_the_repeater_that_owns_it() {
     let a = Agent::new();
     let tree = TreeRef::of_root(&app.ui, &styles, &states);
 
+    // ANCHOR: row_index
     let name = |sel: &str| -> String {
         let r = a.dispatch(
             &tree,
@@ -439,6 +440,7 @@ fn a_row_index_is_scoped_to_the_repeater_that_owns_it() {
     assert_eq!(name("#right > %0"), "red", "`#right > %0` named the wrong row");
     assert_eq!(name("#left > %2"), "three");
     assert_eq!(name("#right > %2"), "blue");
+    // ANCHOR_END: row_index
 
     // And a bare `%0` is now ambiguous — two repeaters have one — which
     // the agent must *report* rather than pick one and be believed.

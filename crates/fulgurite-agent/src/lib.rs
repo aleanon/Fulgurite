@@ -2531,9 +2531,11 @@ enum Term<'s> {
     Kind(&'s str),
     /// `~text` — the text this node *shows* contains `text`.
     ///
-    /// **The one term that reaches a repeater row** (M27/T27.0), because
+    /// **Reaches a repeater row by what it shows** (M27/T27.0), because
     /// it matches the AccessKit node rather than the const table, and a
-    /// row has no table entry of its own. It read `value()` alone until
+    /// row has no table entry of its own. It was the only term that
+    /// could until `Row` (`%k`) named a row by index and `TextIs` (`~=`)
+    /// by its whole text. It read `value()` alone until
     /// 2026-09-18, and `Button` publishes `set_label` — so `~Switch`
     /// missed a menu row by one field while matching the `Label` beside
     /// it. Both are "the text the user sees"; one term for both is the

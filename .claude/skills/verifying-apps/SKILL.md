@@ -175,10 +175,13 @@ positional: that reports the cascade's answer *and* the painted
 background, so a darker button in a screenshot resolves to "pressed"
 rather than to a guess about the stylesheet.
 
-**Selectors:** `#id`, a kind name (`label`, `button`), `~text`,
-`@file.rs:42`, or a table index. Not-found replies carry nearest misses;
-ambiguity carries the candidates — read the error before retrying.
-Repeater instances are not selectable; reach them via `ui.probe`.
+**Selectors:** `#id`, a kind name (`label`, `button`), `~text`
+(contains), `~=text` (exact), `@file.rs:42`, a table index, `%k` (row k
+of a repeater, written with its owner: `#menu > %3`), and `#a > #b` (the
+`#b` inside `#a`). Not-found replies carry nearest misses; ambiguity
+carries the candidates — read the error before retrying. A repeater's
+rows are reached by `%k` or by their text, never by a kind or an id:
+they share the template's single table entry.
 
 **`input.type` inserts at the caret; `input.fill` replaces a value.**
 Text fields have a selection and take Ctrl+A as select-all, and

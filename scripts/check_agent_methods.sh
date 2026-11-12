@@ -33,6 +33,39 @@ report() { # label, documented set
 echo "agent-methods: code $(echo "$code" | wc -l) methods, skill $(echo "$skill_set" | grep -c . || true), book $(echo "$book_set" | grep -c . || true)"
 report skill "$skill_set"
 report book "$book_set"
+
+# THE SELECTOR TABLE TOO (M91, R-l-27). The book's `| term | matches |`
+# table listed six terms while `parse_selector` took eight: `%k` (M24)
+# and `~=text` (M27) were never added, and nothing compared them. Every
+# sigil the parser strips -- each `raw.strip_prefix(..)` in
+# `parse_selector` -- must open a term in the table's first column. The
+# longest sigil wins, so `~text` does not stand in for `~=text`.
+python3 - "$book" <<'PY' || fail=1
+import re, sys
+src = open("crates/fulgurite-agent/src/lib.rs", encoding="utf-8").read()
+body = src[src.index("fn parse_selector("):]
+body = body[:body.index("\nfn ", 1)]
+sigils = sorted(set(re.findall(r"""raw\.strip_prefix\(['"]([^'"]+)['"]\)""", body)), key=len, reverse=True)
+terms, inside = [], False
+for line in open(sys.argv[1], encoding="utf-8"):
+    if re.match(r"^\|\s*term\s*\|\s*matches\s*\|", line):
+        inside = True
+        continue
+    if inside and not line.startswith("|"):
+        break
+    if inside:
+        terms += re.findall(r"`([^`]+)`", line.split("|")[1])
+def sigil_of(term):
+    return next((s for s in sigils if term.startswith(s)), None)
+have = {sigil_of(w) for t in terms for w in t.split()}
+missing = [s for s in sorted(sigils) if s not in have]
+print(f"agent-methods: selector sigils: parser {len(sigils)} ({' '.join(sorted(sigils))}), "
+      f"book table terms {len(terms)}, missing: [{', '.join(missing)}]")
+if len(sigils) < 4:
+    print(f"agent-methods: only {len(sigils)} sigils extracted -- the extractor lost parse_selector", file=sys.stderr)
+    sys.exit(1)
+sys.exit(1 if missing else 0)
+PY
 if [ "$fail" -ne 0 ]; then
     echo "agent-methods: the documented surface is not the built one -- fix the skill or the book (or the code)" >&2
     exit 1
