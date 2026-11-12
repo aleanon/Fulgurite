@@ -67,24 +67,76 @@ item paints inline, clipped.
 
 ## `Popup<W>`
 
-The widget half:
+The widget half, as `crates/fulgurite-widgets/src/popup.rs` declares it:
 
 ```text
-Popup<W: Widget> {
-    content: W,
-    open: bool,
-    anchor: Anchor,   // Below | Above | Over
-}
+{{#include ../../crates/fulgurite-widgets/src/popup.rs:popup}}
 ```
 
 It is **out of flow**: it measures its content but reports **zero size**
 for itself, so opening one does not move its siblings. That is the whole
-point of a dropdown.
+point of a dropdown, and it is short enough to assert:
 
-`Anchor::Below` is a dropdown, `Above` is a menu that opens upward, and
-`Over` is a modal's backdrop child. `measured` is kept from `layout` so
-`place` can position without re-measuring — the same pattern
-`ScrollView` uses for its overflow and `Slider` for its track width.
+```rust
+# extern crate fulgurite;
+# extern crate fulgurite_widgets;
+use fulgurite::prelude::*;
+use fulgurite_widgets::prelude::*;
+use fulgurite::pass;
+use fulgurite_widgets::popup::{Anchor, Popup};
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Ui {
+    above: Fixed,
+    menu: Popup<Fixed>,
+    below: Fixed,
+}
+
+fn below_y(open: bool) -> f32 {
+    let mut ui = Ui::default();
+    ui.above = Fixed { w: 80.0, h: 20.0 };
+    ui.below = Fixed { w: 80.0, h: 20.0 };
+    ui.menu.content = Fixed { w: 120.0, h: 90.0 };
+    ui.menu.open = open;
+    // The default: below its parent, left edges aligned.
+    assert_eq!(ui.menu.anchor, Anchor::Below);
+
+    let sty = pass::default_styles(&ui);
+    let mut st = [NodeState::default(); Ui::NODE_COUNT];
+    let view = Constraints { min_w: 0.0, max_w: 300.0, min_h: 0.0, max_h: 200.0 };
+    pass::layout(&mut ui, &sty, &mut st, view);
+
+    // 0 = Ui, 1 = above, 2 = menu, 3 = its content, 4 = below.
+    assert_eq!((st[2].size.w, st[2].size.h), (0.0, 0.0), "a popup takes no room");
+    if open {
+        // The setup happened: the content was measured, 90 px tall.
+        assert_eq!(st[3].size.h, 90.0);
+    }
+    st[4].pos.y
+}
+
+fn main() {
+    // Open or closed, the sibling after it sits right under the first.
+    assert_eq!(below_y(false), 20.0);
+    assert_eq!(below_y(true), 20.0);
+}
+```
+
+Where the open content goes is the `anchor`, and the enum is the whole
+list:
+
+```text
+{{#include ../../crates/fulgurite-widgets/src/popup.rs:anchor}}
+```
+
+`Below`, `Above` and `Over` are relative to the popup's parent;
+`WindowBottom` and `At` ignore where the parent is. `measured` is kept
+from `layout` so `place` can position without re-measuring — the same
+pattern `ScrollView` uses for its overflow and `Slider` for its track
+width. `passive` and `modal` are what the keyboard asks an overlay
+about, in [Tab, Escape, and where focus goes](#tab-escape-and-where-focus-goes)
+below.
 
 ## What it costs when nothing uses it
 

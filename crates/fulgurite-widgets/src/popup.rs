@@ -27,6 +27,7 @@ use fulgurite::hit::Hit;
 use fulgurite::style::{Seed, Style};
 use fulgurite::widget::{Node, Widget};
 
+// ANCHOR: anchor
 /// Where a popup puts itself relative to its anchor.
 ///
 /// The anchor is the popup's **parent**, whose rect is already resolved
@@ -55,7 +56,9 @@ pub enum Anchor {
     /// `==`.
     At { x: i32, y: i32 },
 }
+// ANCHOR_END: anchor
 
+// ANCHOR: popup
 /// A subtree painted in the overlay phase.
 pub struct Popup<W: Widget> {
     pub content: W,
@@ -88,6 +91,7 @@ pub struct Popup<W: Widget> {
     /// The window, as the last layout saw it (`LayoutCx::viewport`).
     viewport: Size,
 }
+// ANCHOR_END: popup
 
 impl<W: Widget + Default> Default for Popup<W> {
     fn default() -> Self {
