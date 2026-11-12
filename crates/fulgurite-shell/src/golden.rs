@@ -60,7 +60,9 @@ pub enum Verdict {
     Updated { path: PathBuf, differing: usize },
     /// Different, with artifacts written beside the reference.
     Differs {
-        /// How many pixels differ, of how many.
+        /// How many pixels differ, of how many. A frame whose size is
+        /// not the reference's differs in every pixel of the larger of
+        /// the two, and its `region` is the box holding both.
         differing: usize,
         total: usize,
         /// The bounding box of the difference, `[x0, y0, x1, y1]` —
@@ -154,7 +156,9 @@ pub fn compare(dir: &Path, name: &str, canvas: &Canvas) -> std::io::Result<Verdi
             (Some(want), false) if want == got => Ok(Verdict::Match),
             (Some(want), false) => {
                 let (differing, region) = diff_stats(&want, &got);
-                let total = (canvas.width * canvas.height) as usize;
+                // Of the larger of the two frames, so a shrunk frame does
+                // not read "200 of 100 pixels differ".
+                let total = ((canvas.width * canvas.height) as usize).max(differing);
                 let actual = dir.join(format!("{name}.actual.ppm"));
                 let diff = dir.join(format!("{name}.diff.ppm"));
                 std::fs::write(&actual, &got)?;
@@ -190,11 +194,16 @@ fn diff_stats(want: &[u8], got: &[u8]) -> (usize, [u32; 4]) {
     let (a, b) = (body(want), body(got));
     // A size change is a total difference: comparing the overlap would
     // report a small number for a frame that is entirely the wrong
-    // shape.
-    if a.len() != b.len() {
-        return (a.len().max(b.len()) / 3, [0, 0, 0, 0]);
+    // shape. **The dimensions are compared, not the body lengths**
+    // (M91/R-l-38): a 20×10 reference and a 10×20 frame have bodies of
+    // one length, and compared pixel by pixel two uniform frames of
+    // different shapes reported 0 differing pixels under a `Differs`
+    // verdict. The region is the box that holds both frames.
+    let ((wa, ha), (wb, hb)) = (dims_of(want), dims_of(got));
+    if (wa, ha) != (wb, hb) || a.len() != b.len() {
+        return (a.len().max(b.len()) / 3, [0, 0, wa.max(wb), ha.max(hb)]);
     }
-    let w = width_of(want).max(1);
+    let w = wa.max(1);
     let (mut n, mut x0, mut y0, mut x1, mut y1) = (0usize, u32::MAX, u32::MAX, 0u32, 0u32);
     for (i, (pa, pb)) in a.chunks_exact(3).zip(b.chunks_exact(3)).enumerate() {
         if pa != pb {
@@ -214,13 +223,12 @@ fn diff_stats(want: &[u8], got: &[u8]) -> (usize, [u32; 4]) {
 }
 
 #[cfg(not(feature = "truetype"))]
-fn width_of(ppm: &[u8]) -> u32 {
+/// `(width, height)` from a P6 header's second line, `(1, 1)` when it
+/// does not parse.
+fn dims_of(ppm: &[u8]) -> (u32, u32) {
     let text = String::from_utf8_lossy(&ppm[..ppm.len().min(64)]);
-    text.lines()
-        .nth(1)
-        .and_then(|l| l.split_whitespace().next())
-        .and_then(|w| w.parse().ok())
-        .unwrap_or(1)
+    let mut it = text.lines().nth(1).unwrap_or("").split_whitespace().map(|v| v.parse().unwrap_or(1));
+    (it.next().unwrap_or(1), it.next().unwrap_or(1))
 }
 
 #[cfg(not(feature = "truetype"))]
@@ -230,8 +238,23 @@ fn width_of(ppm: &[u8]) -> u32 {
 /// pixels differ" is a number, not a diagnosis; the picture says *where*
 /// — and the dimmed base is what makes "where" mean something, because
 /// red on black tells you nothing about which control moved.
+///
+/// A frame whose size differs from the reference's is written all red at
+/// the frame's size.
 fn diff_image(want: &[u8], got: &[u8]) -> Vec<u8> {
     let (a, b) = (body(want), body(got));
+    // **A frame of another size has no reference pixel to dim**
+    // (M91/R-l-38): the diff is the frame's own header and every pixel
+    // marked, the same size as the `.actual.ppm` beside it. Writing the
+    // reference's header over the frame's pixel count declared one size
+    // and carried another, which no viewer opens.
+    if dims_of(want) != dims_of(got) || a.len() != b.len() {
+        let mut out = got[..got.len() - b.len()].to_vec();
+        for _ in b.chunks_exact(3) {
+            out.extend_from_slice(&[255, 0, 0]);
+        }
+        return out;
+    }
     let header_end = want.len() - a.len();
     let mut out = want[..header_end].to_vec();
     for (pa, pb) in a.chunks_exact(3).zip(b.chunks_exact(3)) {
@@ -240,10 +263,6 @@ fn diff_image(want: &[u8], got: &[u8]) -> Vec<u8> {
         } else {
             out.extend_from_slice(&[255, 0, 0]);
         }
-    }
-    // A size mismatch leaves the tail unpaired; mark it all.
-    for _ in a.chunks_exact(3).len()..b.chunks_exact(3).len() {
-        out.extend_from_slice(&[255, 0, 0]);
     }
     out
 }

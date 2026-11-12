@@ -173,3 +173,63 @@ fn a_three_stop_gradient_keeps_its_golden() {
     let _ = std::fs::remove_file(d.join("gradient3.actual.ppm"));
     let _ = std::fs::remove_file(d.join("gradient3.diff.ppm"));
 }
+
+/// A `w` × `h` canvas, all white.
+fn white(w: u32, h: u32) -> Canvas {
+    let mut c = Canvas::new(w, h);
+    let mut list = DisplayList::new();
+    list.rect([0.0, 0.0, w as f32, h as f32], Color(255, 255, 255, 255));
+    c.render(&list, w, h);
+    c
+}
+
+/// `(header length, width, height)` of a P6 PPM as `Canvas::to_ppm`
+/// writes it.
+fn ppm_header(bytes: &[u8]) -> (usize, usize, usize) {
+    let mut nl = bytes.iter().enumerate().filter(|(_, b)| **b == b'\n').map(|(i, _)| i);
+    let (a, b, c) = (nl.next().unwrap(), nl.next().unwrap(), nl.next().unwrap());
+    let dims = std::str::from_utf8(&bytes[a + 1..b]).unwrap();
+    let mut it = dims.split_whitespace().map(|v| v.parse::<usize>().unwrap());
+    (c + 1, it.next().unwrap(), it.next().unwrap())
+}
+
+/// M91/R-l-38: **a size change is a total difference whatever the pixel
+/// count, and the diff written for it is a PPM a viewer opens.**
+/// `diff_stats` took only a body-*length* change as a size change, so a
+/// 20×10 reference against a 10×20 frame, 200 pixels each, was compared
+/// pixel by pixel and two uniform frames reported "0 of 200 pixels
+/// differ" under a `Differs` verdict. `diff_image` wrote the reference's
+/// header and then the frame's pixel count, so a grown or shrunk frame's
+/// diff declared one size and carried another.
+#[test]
+fn a_size_change_is_a_total_difference_and_its_diff_is_a_valid_ppm() {
+    let d = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("golden-size-change");
+    let _ = std::fs::remove_dir_all(&d);
+
+    // Transposed: equal pixel counts, different shapes.
+    let v = compare(&d, "t", &white(20, 10)).expect("io");
+    assert!(matches!(v, Verdict::Recorded(_)), "setup: the 20x10 reference must be recorded, got {v}");
+    let v = compare(&d, "t", &white(10, 20)).expect("io");
+    let Verdict::Differs { differing, total, .. } = v else { panic!("a transposed frame must differ, got: {v}") };
+    println!("transposed 20x10 -> 10x20: {differing} of {total} differ (want 200)");
+    assert_eq!(differing, 200, "a frame of another shape reported {differing} differing pixels, not all 200");
+
+    // Grown, then shrunk: the diff's length is what its header declares.
+    for (name, w, h) in [("grown", 20, 20), ("shrunk", 20, 5)] {
+        let v = compare(&d, name, &white(20, 10)).expect("io");
+        assert!(matches!(v, Verdict::Recorded(_)), "setup: the reference must be recorded, got {v}");
+        let v = compare(&d, name, &white(w, h)).expect("io");
+        let Verdict::Differs { differing, ref diff, .. } = v else { panic!("a resized frame must differ, got: {v}") };
+        let bytes = std::fs::read(diff).expect("the diff image was written");
+        let (header, dw, dh) = ppm_header(&bytes);
+        let declared = header + 3 * dw * dh;
+        println!("{name} 20x10 -> {w}x{h}: {differing} differ; diff header {dw}x{dh} declares {declared} B, file is {} B", bytes.len());
+        assert_eq!(bytes.len(), declared, "{name}: the diff PPM is not the size its header declares");
+        assert_eq!(differing, 200.max((w * h) as usize), "{name}: a size change is a total difference");
+    }
+
+    // The accepting direction: the same size still matches.
+    let v = compare(&d, "t", &white(20, 10)).expect("io");
+    assert!(v.is_match(), "an unchanged frame must still match, got: {v}");
+    let _ = std::fs::remove_dir_all(&d);
+}
