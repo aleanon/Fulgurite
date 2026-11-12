@@ -241,15 +241,78 @@ asserts each of those separately.
 
 ## Two traps
 
-**A `Fixed` child does not shrink to fit.** If you give a child more
-pixels than its parent has, it takes them and overflows; nothing clamps
-it and nothing warns. This is not hypothetical — a `Fixed(220)` card in a
-300 px window put a button at x = 256, outside its own parent, and every
-synthetic click in an invalidation test therefore landed on the root
-instead of the button. The test compared two frames in which nothing had
-happened and passed (`AGENT.md`, M16/T16.7). If you are driving an
-application in a test, **assert that the action landed** — a changed
-count, a `handled` flag — and not only that two results match.
+**A child that does not fit is cut down, not let out.** Every node
+resolves its own box under the limits it was handed and clamps to them —
+a `Fixed` length included — and a container lays its children out inside
+*its own* box, not inside what it was offered. So a child given more
+pixels than its parent has does not overflow. It gets what is left, and
+the next one may get nothing:
+
+```rust
+# extern crate fulgurite;
+# extern crate fulgurite_widgets;
+use fulgurite::prelude::*;
+use fulgurite_widgets::prelude::*;
+use fulgurite::pass;
+use fulgurite::style::Length;
+
+#[derive(StaticTree, Default)]
+#[widget(row, spacing = 0.0)]
+struct Card {
+    first: Fixed,
+    second: Fixed,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Ui {
+    card: Card,
+}
+
+fn main() {
+    let mut ui = Ui::default();
+    ui.card.first = Fixed { w: 250.0, h: 20.0 };
+    ui.card.second = Fixed { w: 250.0, h: 20.0 };
+
+    let mut sty = pass::default_styles(&ui);
+    // 0 = Ui, 1 = Card, 2 = first, 3 = second.
+    sty[1].width = Length::Fixed(100.0);
+    let mut st = [NodeState::default(); Ui::NODE_COUNT];
+    let view = Constraints { min_w: 0.0, max_w: 300.0, min_h: 0.0, max_h: 100.0 };
+    pass::layout(&mut ui, &sty, &mut st, view);
+
+    // The window offered 300; the card is the 100 it asked for.
+    assert_eq!(st[1].size.w, 100.0);
+    // 250 px of child in 100 px of card: clamped to the card.
+    assert_eq!(st[2].size.w, 100.0, "the first child is cut to its parent");
+    // Nothing is left for the second, and it does not leave the card.
+    assert_eq!(st[3].size.w, 0.0, "the second child has no width at all");
+    assert!(st[3].pos.x + st[3].size.w <= st[1].pos.x + st[1].size.w);
+}
+```
+
+The second child is the trap: it is in the tree, it has a handler, and
+it has **no area**, so nothing can click it and nothing draws it. The
+agent's `ui.lint` is what says so ([The agent protocol](agent.md)):
+`W1001` names content laid out with zero area and `W1005` content given
+less room than it needs, and `W1003` and `W1004` name the overflow this
+section used to describe — a child outside its parent with nothing
+clipping it, and two children of a row or column that collide — should
+a hand-written container ever produce one.
+
+It did happen once, and what it cost is worth keeping. A `Fixed(220)`
+card in a 300 px window put a button at x = 256, outside its own parent,
+and every synthetic click in an invalidation test therefore landed on
+the root instead of the button. The test compared two frames in which
+nothing had happened and passed (`AGENT.md`, M16/T16.7). A container
+laying its children out across its offer instead of its own box is a
+defect, fixed in M56 for derived containers and in M57 for the
+hand-written ones (`fulgurite::ops::within_own_size`, held by
+`crates/fulgurite/tests/fixed_container.rs` and
+`crates/fulgurite-shell/tests/wrapper_own_size.rs`). The lesson
+outlived the defect: if you are driving an application in a test,
+**assert that the action landed** — a changed count, a `handled` flag —
+and not only that two results match.
 
 **`visible = false` is not "skip the paint".** A hidden node resolves to
 zero size, is not cross-stretched by its parent, records no drawing
