@@ -1030,10 +1030,11 @@ found" section rather than silently replacing itself.
     - **Fixed:** 153 findings, each shown red before its fix.
     - **Fixed but unshown:** 1, which needs a macOS face.
     - **A documented limit:** 1 (R-agent-7, D12).
-    - **Open:** 40. R-close-5 (Basic's multi-face path, about 60x
-      Latin at 100 KB, profiled to fontdue's `Layout::finalize`) waits
-      on a dependency decision. 39 S3/S4 findings from round 2 (T91.74)
-      wait for a later milestone.
+    - **Measured:** 1. R-close-5 (Basic's multi-face path, about 60x
+      Latin at 100 KB, profiled to fontdue's `Layout::finalize`) is
+      accepted as measured by the owner, 2026-11-12.
+    - **Open:** 39 S3/S4 findings from round 2 (T91.74), started
+      2026-11-12.
     - **The lesson the closes kept teaching:** a phase's own runs missed
       what `just ci` refused nine times. The misses were a gate that
       never ran on Xephyr, a stale headline, a brittle plant, a private

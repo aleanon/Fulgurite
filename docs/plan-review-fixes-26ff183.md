@@ -9,10 +9,10 @@
 > **DONE 2026-10-15**: all seven close groups green, the last at
 > `just ci-verify 976c407`. 153 findings fixed, each shown red first; 1
 > fixed-unshown (R-shell-text-6, no macOS face here); 1 decided-against
-> (R-agent-7, D12, a documented limit). **Open: 40** -- R-close-5 (the
-> fontdue change, the owner's decision) and round 2's 39 S3/S4
-> findings (T91.74), recorded for a later milestone by T91.58's stop
-> rule. Building it found 9 defects no finding named (R-close-1..9) and
+> (R-agent-7, D12, a documented limit); 1 measured (R-close-5, the
+> fontdue slowdown, accepted as measured by the owner 2026-11-12).
+> **Open: 39** -- round 2's S3/S4 findings (T91.74), which T91.58's
+> stop rule recorded for later and the owner started on 2026-11-12. Building it found 9 defects no finding named (R-close-1..9) and
 > sixteen in the unread GPU code (R-wgpu-1..16), all fixed.
 >
 > **What this covers:** every finding in
@@ -1889,6 +1889,11 @@ path per keystroke.** Found by Phase E's bench. Group 3. Category: perf.
   with `unsafe` in it, or upstream). That is a dependency decision, and
   the task waits on it. A chunked layout that restarts at a wrapped
   line's start is the route without one.
+- **Decided 2026-11-12: accepted as measured, for now.** The owner
+  takes the slowdown rather than a patched fontdue. The task closes
+  under its own kill rule's second branch ("close as measured, with the
+  profile"). It reopens if fontdue ships a deferred `finalize`, or if a
+  chunked layout is wanted for large mixed-script documents.
 
 **T91.84 — R-close-6: a border clamped to fill an odd-width box leaves
 its middle column at half coverage.** Found by T91.31. Severity S4.
@@ -2231,7 +2236,7 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-close-2 | S2 | T91.81 | fixed | `b77afeb`; D11 clip; 2,119 px stale → 0; both backends shown red alone (2,131 px outside); no golden or test moved; 3 showcase renders lose 5–6 px of out-of-rect ink |
 | R-close-3 | S2 | T91.17 | fixed | `72d3eeb`; found building R-macros-2's gate; hidden button drew "GO" (256 px²) → nothing |
 | R-close-4 | S2 | T91.82 | fixed | `7b0feb9`; a Fixed(200) area in a 400 px offer: end caret 393 past the box's 200, one line → 41, three lines painted and measured; both strategies |
-| R-close-5 | S2 | T91.83 | open | profiled 2026-10-15: 59.5× at 100 KB (350.11 ms against 5.88), all 30 samples in fontdue's `finalize` per `append`; a deferred-finalize prototype reads 1.0×, but needs a fontdue change -- owner decision |
+| R-close-5 | S2 | T91.83 | measured | accepted as measured by the owner, 2026-11-12; profiled 2026-10-15: 59.5× at 100 KB (350.11 ms against 5.88), all 30 samples in fontdue's `finalize` per `append`; a deferred-finalize prototype reads 1.0×, but needs a fontdue change -- owner decision |
 | R-close-6 | S4 | T91.84 | fixed | `7be8970`; 3 px box, 1.5 px border, half alpha: software [127,192,127], GPU [125,187,125] (38 px) against the filled box → equal on both |
 | R-close-7 | S3 | T91.85 | fixed | `4aaa6d0`; Spinner on the GPU (RTX 4070) under Xephyr: 110.7 → 59.5 presents a second (bound 75.0), software 60.0; every backend on the deadline, `Backend::paced` removed; the leg builds with `gpu` and a fallback skips (77). The real desktop not measured (monitors in DPMS Off: 1.0 a second either way) |
 | R-close-8 | S3 | T91.86 | fixed | `b4be3af`; under the panic screen the tree published [boom, count] → the screen's four lines, none of the application's; after R the application's is back. The window's adapter update on the failed frame is not shown (needs a live assistive technology) |
