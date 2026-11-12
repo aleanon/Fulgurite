@@ -6,6 +6,11 @@
 //! testing, dispatch, a scrolled repeater, runtime assembly, and the
 //! inbox. It stays because `cargo miri run -p miri-smoke` remains the
 //! cheapest whole-core check if the tooling is ever fixed.
+//!
+//! **Each of those paths asserts that it ran** (M91, R-l-22). The run used
+//! to print `hits`, `clicks` and `rows` and check none of them, so a
+//! repeater whose rows had stopped being clickable printed `rows=[]` and
+//! exited 0.
 
 use fulgurite::assemble::Assembled;
 use fulgurite::inbox::Inbox;
@@ -112,6 +117,9 @@ fn main() {
         }
     }
 
+    assert!(!sum.is_empty(), "paint emitted no commands");
+    assert!(hits > 0, "no node's centre hit anything ({hits} of {} nodes)", Ui::NODE_COUNT);
+
     // dispatch over every node's centre.
     let mut input = fulgurite::event::InputState::default();
     let targets: Vec<(f32, f32)> = (0..Ui::NODE_COUNT)
@@ -123,15 +131,35 @@ fn main() {
         }
     }
 
+    assert_eq!(app.clicks, 1, "the press on #save's centre ran on_save {} times (want 1)", app.clicks);
+    let unscrolled = app.rows.len();
+
     // scrolled repeater: window re-materializes and a click resolves to
-    // a different row.
+    // a different row -- the first one of the scrolled window, which at
+    // 60 px of 12 px rows is row 5 and not row 0.
     app.ui.list.scroll = 60.0;
     pass::layout(&mut app.ui, &sty, &mut st, VIEW);
+    let first = app.ui.list.first_row();
+    assert_eq!(first, 5, "the scrolled repeater's window starts at row {first} (want 5)");
     let inst = app.ui.list.instance_state(0, 3);
     let (bx, by) = (inst.pos.x + inst.size.w / 2.0, inst.pos.y + inst.size.h / 2.0);
     for ev in [Event::down(bx, by), Event::up(bx, by)] {
         pass::dispatch(&mut app, &sty, &mut st, &mut input, &ev);
     }
+
+    assert_eq!(
+        app.rows.len(),
+        unscrolled + 1,
+        "the press on the scrolled window's first `pick` reached on_pick {} times (want 1); rows {:?}",
+        app.rows.len() - unscrolled,
+        app.rows
+    );
+    assert_eq!(
+        app.rows.last().copied(),
+        Some(first as u64),
+        "the scrolled click resolved to row {:?}, not the window's first row {first}",
+        app.rows.last()
+    );
 
     // runtime assembly (§8's concat-at-startup path).
     let mut asm = Assembled::<Row>::new(8);
@@ -146,6 +174,8 @@ fn main() {
         a.clicks += m;
     }
     inbox.drain(&mut app, apply);
+    assert_eq!(app.clicks, 1 + 7, "the inbox's 7 did not reach the application: clicks {}", app.clicks);
+    assert!(!asum.is_empty(), "the assembled rows painted no commands");
 
     println!(
         "ok: cmds={} hits={hits} clicks={} rows={:?} asm-cmds={} depth={}",
