@@ -136,6 +136,49 @@ if not said:
     print(f"attr-table: Cmd variants: {variants}, gaps.md states no count")
 PY
 
+# THE LAYOUT CHAPTER'S TWO LISTS (M91, R-l-26). book/src/layout.md is
+# where the book TEACHES container modes and lengths, and it said "three
+# container modes" with a three-row table for as long as the reference
+# table above had `wrap` and `grid`: the keys check reads attributes.md
+# and never looked there. So: every mode the derive lowers -- each
+# `is_ident("..")` arm that answers `Some(Axis::..)` -- has a row in the
+# chapter's `| mode | children |` table, and every variant of
+# `enum Length` opens an item of its list of lengths.
+python3 - <<'PY' || status=1
+import re, sys
+sys.path.insert(0, "scripts/lib")
+import rustsrc
+src = open("crates/fulgurite-macros/src/lib.rs", encoding="utf-8").read()
+code, _ = rustsrc.split(src, keep_literals=True)
+modes = sorted(set(re.findall(r'is_ident\("(\w+)"\)\s*\{\s*Some\(Axis::', code)))
+style = open("crates/fulgurite/src/style.rs", encoding="utf-8").read()
+body = style[style.index("pub enum Length {"):]
+body = re.sub(r"//[^\n]*", "", body[body.index("{") + 1:body.index("\n}")])
+lengths = re.findall(r"^\s*([A-Z]\w*)", body, re.M)
+book = open("book/src/layout.md", encoding="utf-8").read()
+rows, inside = [], False
+for line in book.splitlines():
+    if re.match(r"^\|\s*mode\s*\|\s*children\s*\|", line):
+        inside = True
+        continue
+    if inside and not line.startswith("|"):
+        break
+    if inside:
+        rows.append(line.split("|")[1])
+taught = set(re.findall(r"`(\w+)`", " ".join(rows)))
+items = set(re.findall(r"^\* `([A-Z]\w*)", book, re.M))
+miss = [f"{m} (mode)" for m in modes if m not in taught] + [f"{l} (length)" for l in lengths if l not in items]
+extra = [f"{m} (mode)" for m in sorted(taught) if m not in modes]
+print(f"attr-table: layout.md: derive modes {len(modes)}, in its mode table {len(taught)}; "
+      f"Length variants {len(lengths)}, in its list {sum(l in items for l in lengths)}; "
+      f"missing: {', '.join(miss) or '(none)'}; not a mode: {', '.join(extra) or '(none)'}",
+      file=sys.stderr if miss or extra else sys.stdout)
+if len(modes) < 3 or len(lengths) < 3:
+    print(f"attr-table: extracted {len(modes)} modes and {len(lengths)} lengths -- the extractor lost the code", file=sys.stderr)
+    sys.exit(1)
+sys.exit(1 if miss or extra else 0)
+PY
+
 n() { grep -c . "$1" || true; }
 if [ "$status" -ne 0 ]; then
     echo "attribute tables disagree with the derives: declared $(n "$tmp/decl"), rustdoc $(n "$tmp/rust"), book $(n "$tmp/book")" >&2

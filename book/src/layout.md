@@ -1,12 +1,13 @@
 # Layout
 
-Layout here is deliberately small. There are three container modes, three
-lengths, one alignment axis, and no constraint solver. A container places
+Layout here is deliberately small. There is a short table of container
+modes, a shorter list of lengths, one alignment axis, and no constraint
+solver. A container places
 its children and that is the whole model — which means you can predict a
 frame by reading the struct, and it means some things CSS gives you for
 free have to be built out of the pieces.
 
-## Three container modes
+## Container modes
 
 `#[widget(...)]` on a `StaticTree` struct picks one:
 
@@ -15,6 +16,8 @@ free have to be built out of the pieces.
 | `row` | left to right, main axis is width |
 | `column` | top to bottom, main axis is height |
 | `stack` | **share the container's rect** |
+| `wrap` | left to right, onto a new line when the width runs out |
+| `grid` | a wrap that breaks every `columns = n` children instead |
 
 `row` and `column` are `Axis::Row` and `Axis::Column`. `stack` is *not* a
 third `Axis` variant, and the reason is worth internalising: every method
@@ -22,9 +25,66 @@ on `Axis` presupposes that one of width and height is the main one, and
 a stack has no main axis at all. Its children do not divide the box, they
 each get all of it.
 
-## Four lengths
+`wrap` and `grid` came later (M27/T27.8) and are **one lowering, not
+two**: a grid is a wrap whose break is a count rather than a width, and
+it puts every cell at its column's x where a wrap packs each line. Most
+of this chapter is about rows and columns, because dividing a main axis
+is where the rules are; a flow divides nothing, so a `Flexible` child in
+one resolves as `Shrink`. The two in one frame:
 
-`Length` has exactly four cases:
+```rust
+# extern crate fulgurite;
+# extern crate fulgurite_widgets;
+use fulgurite::prelude::*;
+use fulgurite_widgets::prelude::*;
+use fulgurite::pass;
+
+#[derive(StaticTree, Default)]
+#[widget(grid, columns = 2, spacing = 0.0)]
+struct Grid {
+    a: Fixed,
+    b: Fixed,
+    c: Fixed,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(wrap, spacing = 0.0)]
+struct Wrap {
+    a: Fixed,
+    b: Fixed,
+    c: Fixed,
+}
+
+const CELL: Fixed = Fixed { w: 40.0, h: 20.0 };
+
+/// Where the third child lands, in a container `max_w` wide.
+fn third<W: Widget + Node>(ui: &mut W, max_w: f32) -> (f32, f32) {
+    let sty = pass::default_styles(ui);
+    let mut st = vec![NodeState::default(); W::NODE_COUNT];
+    let view = Constraints { min_w: 0.0, max_w, min_h: 0.0, max_h: 100.0 };
+    pass::layout(ui, &sty, &mut st, view);
+    // 0 = the container, 1..=3 = a, b, c. The setup happened: b is
+    // beside a, so a second line is not everything stacking at x = 0.
+    assert_eq!((st[2].pos.x, st[2].pos.y), (40.0, 0.0));
+    (st[3].pos.x, st[3].pos.y)
+}
+
+fn main() {
+    let mut grid = Grid { a: CELL, b: CELL, c: CELL };
+    let mut wrap = Wrap { a: CELL, b: CELL, c: CELL };
+    // A grid breaks after two, however much room there is.
+    assert_eq!(third(&mut grid, 300.0), (0.0, 20.0));
+    // A wrap breaks when the width runs out, and not before.
+    assert_eq!(third(&mut wrap, 300.0), (80.0, 0.0));
+    assert_eq!(third(&mut wrap, 100.0), (0.0, 20.0));
+}
+```
+
+[The attribute reference](attributes.md) has the keys each mode accepts.
+
+## Lengths
+
+`Length`'s cases, all of them:
 
 * `Fixed(px)` — exactly this many pixels.
 * `Shrink` — the node's own content size. The default for a leaf.
@@ -34,7 +94,7 @@ each get all of it.
   left, in this ratio. It is the next section's subject.
 
 A container is different from a leaf: **containers default to `FILL`
-width and `Shrink` height**, whether they are a row, a column or a stack.
+width and `Shrink` height**, whichever mode they are.
 That default is why a column laid out in a window is as wide as the
 window without being told to be.
 
