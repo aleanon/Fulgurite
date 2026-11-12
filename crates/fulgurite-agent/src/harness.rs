@@ -47,12 +47,24 @@ pub struct Failure {
     /// What happened, in the protocol's own words — including the
     /// nearest candidates for a miss and every candidate for an
     /// ambiguity.
+    ///
+    /// When the failed step named a selector, `ui.explain`'s answer for
+    /// it follows (M91/R-l-15): whether a click reaches the node, and
+    /// what is in the way.
     pub why: String,
+    /// The trace file this failure was appended to, after
+    /// [`TestApp::trace_to`]. `None` without it, or when the file could
+    /// not be written (`why` then says so).
+    pub trace: Option<std::path::PathBuf>,
 }
 
 impl core::fmt::Display for Failure {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "{}: {}", self.what, self.why)
+        write!(f, "{}: {}", self.what, self.why)?;
+        match &self.trace {
+            Some(p) => write!(f, "\n  trace: {}", p.display()),
+            None => Ok(()),
+        }
     }
 }
 
@@ -71,13 +83,38 @@ pub struct TestApp<'h, H: AgentHost> {
     /// its ninth assertion is much easier to read with the first eight
     /// listed.
     steps: Vec<String>,
+    /// Where a failure's trace goes, and the test's name
+    /// ([`TestApp::trace_to`]).
+    trace: Option<(std::path::PathBuf, String)>,
 }
 
 impl<'h, H: AgentHost> TestApp<'h, H> {
     /// Drive `host`. It should already have been pumped once, so the
     /// first selector has a laid-out tree to resolve against.
     pub fn new(host: &'h mut H) -> Self {
-        TestApp { host, agent: Agent::new(), steps: Vec::new() }
+        TestApp { host, agent: Agent::new(), steps: Vec::new(), trace: None }
+    }
+
+    /// Write a trace for every failure from here on: the standard set of
+    /// [`Trace::collect_host`](crate::trace::Trace::collect_host),
+    /// appended to `<dir>/<test>.trace.jsonl` at the moment a step fails
+    /// (plan M12/T12.4; M91/R-l-15).
+    ///
+    /// A trace left by an earlier run of the same test is removed here,
+    /// so the file is this run's or absent: **a passing run writes
+    /// nothing.** A character of `test` outside `[A-Za-z0-9._-]` becomes
+    /// `_` in the file name.
+    pub fn trace_to(mut self, dir: impl Into<std::path::PathBuf>, test: &str) -> Self {
+        let dir = dir.into();
+        let _ = std::fs::remove_file(Self::trace_path(&dir, test));
+        self.trace = Some((dir, test.to_owned()));
+        self
+    }
+
+    fn trace_path(dir: &std::path::Path, test: &str) -> std::path::PathBuf {
+        let name: String =
+            test.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') { c } else { '_' }).collect();
+        dir.join(format!("{name}.trace.jsonl"))
     }
 
     /// The steps taken so far, oldest first.
@@ -93,21 +130,57 @@ impl<'h, H: AgentHost> TestApp<'h, H> {
             // miss carries `nearest`; an ambiguity carries every
             // candidate. Flattening either to "not found" is what makes
             // a selector typo cost an afternoon.
+            let selector = params.get("selector").and_then(Value::as_str).map(str::to_owned);
             return Err(self.fail(
                 format!("{method} {params}"),
                 serde_json::to_string(e).unwrap_or_else(|_| "<unprintable>".into()),
+                selector.as_deref(),
             ));
         }
         Ok(r.get("result").cloned().unwrap_or(Value::Null))
     }
 
-    fn fail(&self, what: String, why: String) -> Failure {
+    /// Build the failure, **and write down what the frame knows about
+    /// it now** (M91/R-l-15): with a `selector`, `ui.explain`'s answer
+    /// goes into the text; after [`TestApp::trace_to`], the whole set
+    /// goes to the trace file. Neither sends input nor pumps.
+    fn fail(&mut self, what: String, why: String, selector: Option<&str>) -> Failure {
         let trail = if self.steps.is_empty() {
             String::new()
         } else {
             format!("\n  after: {}", self.steps.join(" -> "))
         };
-        Failure { what, why: format!("{why}{trail}") }
+        let (test, dir) = match &self.trace {
+            Some((dir, test)) => (test.clone(), Some(dir.clone())),
+            None => (String::new(), None),
+        };
+        let mut t = crate::trace::Trace::new(&test, &format!("{what}: {why}"));
+        match (&dir, selector) {
+            (Some(_), _) => {
+                t.collect_host(&self.agent, self.host, selector);
+            }
+            (None, Some(sel)) => {
+                t.ask_host(&self.agent, self.host, "ui.explain", json!({ "selector": sel }));
+            }
+            (None, None) => {}
+        }
+        let detail = t.detail();
+        let detail = if detail.is_empty() { detail } else { format!("\n{}", detail.trim_end()) };
+        let (trace, unwritten) = match dir {
+            None => (None, String::new()),
+            Some(dir) => {
+                use std::io::Write;
+                let path = Self::trace_path(&dir, &test);
+                let wrote = std::fs::create_dir_all(&dir)
+                    .and_then(|()| std::fs::OpenOptions::new().create(true).append(true).open(&path))
+                    .and_then(|mut f| f.write_all(t.to_jsonl().as_bytes()));
+                match wrote {
+                    Ok(()) => (Some(path), String::new()),
+                    Err(e) => (None, format!("\n  trace not written to {}: {e}", path.display())),
+                }
+            }
+        };
+        Failure { what, why: format!("{why}{detail}{trail}{unwritten}"), trace }
     }
 
     /// Click the centre of whatever `selector` names.
@@ -123,6 +196,7 @@ impl<'h, H: AgentHost> TestApp<'h, H> {
             return Err(self.fail(
                 format!("click {selector}"),
                 "the input reached no handler (`handled` was false)".into(),
+                Some(selector),
             ));
         }
         self.steps.push(format!("click {selector}"));
@@ -165,6 +239,7 @@ impl<'h, H: AgentHost> TestApp<'h, H> {
         Err(self.fail(
             format!("text of {selector}"),
             format!("that node shows no text; it resolved to {r}"),
+            Some(selector),
         ))
     }
 
@@ -175,6 +250,7 @@ impl<'h, H: AgentHost> TestApp<'h, H> {
             return Err(self.fail(
                 format!("expect_text {selector}"),
                 format!("wanted {want:?}, found {got:?}"),
+                Some(selector),
             ));
         }
         self.steps.push(format!("expect_text {selector} == {want:?}"));
@@ -189,6 +265,7 @@ impl<'h, H: AgentHost> TestApp<'h, H> {
             return Err(self.fail(
                 format!("bounds of {selector}"),
                 format!("no bounds in {r}"),
+                Some(selector),
             ));
         }
         let mut out = [0.0f32; 4];
@@ -213,6 +290,7 @@ impl<'h, H: AgentHost> TestApp<'h, H> {
             return Err(self.fail(
                 format!("expect_visible {selector}"),
                 format!("it has no area: {w} x {h}"),
+                Some(selector),
             ));
         }
         if b[0] < 0.0 || b[1] < 0.0 || b[2] > viewport.0 || b[3] > viewport.1 {
@@ -222,6 +300,7 @@ impl<'h, H: AgentHost> TestApp<'h, H> {
                     "{b:?} is outside the {} x {} viewport",
                     viewport.0, viewport.1
                 ),
+                Some(selector),
             ));
         }
         self.steps.push(format!("expect_visible {selector}"));
@@ -241,6 +320,8 @@ impl<'h, H: AgentHost> TestApp<'h, H> {
             return Err(self.fail(
                 format!("expect_absent {selector}"),
                 format!("it resolved to {}", r.get("result").cloned().unwrap_or(Value::Null)),
+                // Nothing to explain: the node is there, which is the failure.
+                None,
             ));
         }
         self.steps.push(format!("expect_absent {selector}"));

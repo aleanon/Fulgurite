@@ -100,7 +100,12 @@ pub fn drive() {
 ///
 /// * a failure carries the protocol's own words, including the nearest
 ///   candidates for a missed selector;
-/// * a failure lists the steps that preceded it.
+/// * a failure lists the steps that preceded it;
+/// * a failure that names a selector carries `ui.explain`'s answer, and
+///   the frame's facts (the tree, the lint, the damage, a screenshot)
+///   are written to `target/fulgurite-traces/counter-window-drive2.trace.jsonl`
+///   at the moment it fails (M12/T12.4, wired in M91/R-l-15). A run
+///   that passes leaves no file.
 ///
 /// The harness drives the session's own `Live` (`Local::live`) — the
 /// adapter `Session::agent` uses, so there is one.
@@ -140,7 +145,7 @@ pub fn drive_harness() {
 
     let (mut s, mut screen) = session();
     let mut live = s.live(&mut screen);
-    let mut app = TestApp::new(&mut live);
+    let mut app = TestApp::new(&mut live).trace_to("target/fulgurite-traces", "counter-window-drive2");
     match script(&mut app, W as f32, H as f32) {
         Ok(()) => println!("drive2: {} harness steps, all assertions passed", app.steps().len()),
         Err(e) => panic!("drive2: {e}"),

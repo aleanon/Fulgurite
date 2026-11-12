@@ -1,10 +1,30 @@
 //! What to write down when a test fails — plan M12/T12.4.
 //!
 //! Every fact here is already an agent method: `ui.getTree`,
-//! `ui.lastChange`, `ui.lastDamage`, `app.perf`, `ui.lint`,
+//! `ui.lastChange`, `ui.lastDamage`, `ui.lint`, `app.diagnostics`,
 //! `ui.screenshot`. What was missing is writing them out **at the
 //! moment of failure**, instead of leaving the reader to re-run and
 //! re-query — by which time the frame is gone.
+//!
+//! # Who writes one
+//!
+//! [`TestApp`](crate::harness::TestApp), on every failed step
+//! (M91/R-l-15; until then nothing outside this module's own test called
+//! it, so no failure ever produced one):
+//!
+//! - a failure that names a selector carries `ui.explain`'s answer in
+//!   its own text, always;
+//! - after [`TestApp::trace_to`](crate::harness::TestApp::trace_to), the
+//!   whole set is appended to `<dir>/<test>.trace.jsonl` as well, and
+//!   the failure names the file.
+//!
+//! [`Trace::collect`] reads a [`TreeRef`](crate::TreeRef), so it holds
+//! what a tree can answer. [`Trace::collect_host`] reads an
+//! [`AgentHost`](crate::AgentHost) and adds the one fact only a host
+//! has, `ui.screenshot` (an error entry from a host that does not
+//! render). **`app.perf` is not collected**: it answers from the timings
+//! an [`Agent`](crate::Agent) was handed frame by frame, and the agent a
+//! harness holds was handed none.
 //!
 //! # The one addition over Lumen's trace
 //!
@@ -83,6 +103,47 @@ impl Trace {
         self.ask(agent, tree, "ui.getTree", json!({}))
     }
 
+    /// [`Trace::ask`] through a host: `dispatch_input`'s path, so the
+    /// host-backed methods answer too.
+    pub fn ask_host(
+        &mut self,
+        agent: &crate::Agent,
+        host: &mut dyn crate::AgentHost,
+        method: &str,
+        params: Value,
+    ) -> &mut Self {
+        let resp = agent.dispatch_input(
+            host,
+            &json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params }),
+        );
+        let value = match resp.get("error") {
+            Some(e) => Err(e.clone()),
+            None => Ok(resp.get("result").cloned().unwrap_or(Value::Null)),
+        };
+        self.entries.push((method.to_owned(), value));
+        self
+    }
+
+    /// [`Trace::collect`]'s set, asked of a host, and then the frame's
+    /// `ui.screenshot`. The picture is last because it is the longest
+    /// line by far; a host that does not render leaves an error entry.
+    /// Nothing here sends input or pumps.
+    pub fn collect_host(
+        &mut self,
+        agent: &crate::Agent,
+        host: &mut dyn crate::AgentHost,
+        selector: Option<&str>,
+    ) -> &mut Self {
+        if let Some(sel) = selector {
+            self.ask_host(agent, host, "ui.explain", json!({ "selector": sel }));
+            self.ask_host(agent, host, "ui.getAppliedStyles", json!({ "selector": sel }));
+        }
+        for m in ["ui.lint", "ui.lastChange", "ui.lastDamage", "app.diagnostics", "ui.getTree", "ui.screenshot"] {
+            self.ask_host(agent, host, m, json!({}));
+        }
+        self
+    }
+
     /// Newline-delimited JSON — Lumen's format, so its tooling reads
     /// ours. A method that answered is `{"method", "result"}`; one that
     /// failed is `{"method", "error"}` with the protocol's own error
@@ -106,7 +167,14 @@ impl Trace {
     /// A short human summary — the part a reader sees first, and often
     /// all they need.
     pub fn summary(&self) -> String {
-        let mut out = format!("{}: {}\n", self.test, self.message);
+        format!("{}: {}\n{}", self.test, self.message, self.detail())
+    }
+
+    /// [`Trace::summary`] without its first line: what `ui.explain` and
+    /// `ui.lint` said, indented, or nothing. What a
+    /// [`Failure`](crate::harness::Failure) appends to its own text.
+    pub fn detail(&self) -> String {
+        let mut out = String::new();
         for (method, value) in &self.entries {
             // A failed method has nothing to summarise; the JSONL keeps it.
             let Ok(value) = value else { continue };

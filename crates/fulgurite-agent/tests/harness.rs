@@ -1,0 +1,185 @@
+//! M12/T12.4 through the harness: **a failing expectation carries the
+//! answer, and writes the trace** (M91/R-l-15).
+//!
+//! `tests/trace.rs` builds a `Trace` by hand and reads it back from
+//! memory, which is all the module had: nothing called it at a failure.
+//! Here the failure is a real one, raised by `TestApp`, on the case
+//! T12.4 was written for: "I clicked `#save` and nothing happened".
+
+use fulgurite::event::{Event, EventCtx, InputQueue};
+use fulgurite::{pass, Constraints, NodeState, StaticTree, Style, Widget};
+use fulgurite_agent::harness::TestApp;
+use fulgurite_agent::{AgentHost, TreeRef};
+use fulgurite_widgets::ops::{Button, Fixed, Label};
+
+/// `#save`, and a box with no handler laid over it.
+#[derive(StaticTree, Default)]
+#[widget(stack)]
+struct Layered {
+    #[widget_id("save")]
+    save: Button<App>,
+    #[widget_id("cover")]
+    cover: Fixed,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Ui {
+    #[widget_id("head")]
+    head: Label,
+    panel: Layered,
+}
+
+#[derive(Default)]
+struct App {
+    ui: Ui,
+    saves: u32,
+}
+
+impl fulgurite::event::App for App {
+    type State = Self;
+    fn state_mut(&mut self) -> &mut Self::State {
+        self
+    }
+    type Msg = fulgurite::event::Never;
+    fn apply(_: &mut Self, m: Self::Msg) -> bool {
+        match m {}
+    }
+    type Tree = Ui;
+    fn tree(&self) -> &Ui {
+        &self.ui
+    }
+    fn tree_mut(&mut self) -> &mut Ui {
+        &mut self.ui
+    }
+}
+
+const VIEW: Constraints = Constraints { min_w: 0.0, max_w: 200.0, min_h: 0.0, max_h: 200.0 };
+
+struct Host {
+    app: App,
+    states: [NodeState; Ui::NODE_COUNT],
+    styles: Vec<Style>,
+    input: fulgurite::event::InputState,
+    queue: InputQueue,
+    frame: u64,
+}
+
+impl Host {
+    /// `covered`: whether the box over `#save` has any size.
+    fn new(covered: bool) -> Self {
+        let mut app = App::default();
+        app.ui.head.set("title");
+        app.ui.panel.save.label = "save";
+        app.ui.panel.save.on_click = |a: &mut App, _: &EventCtx| a.saves += 1;
+        app.ui.panel.cover = if covered { Fixed { w: 200.0, h: 120.0 } } else { Fixed { w: 0.0, h: 0.0 } };
+        let styles = pass::default_styles(&app.ui);
+        let mut h = Host {
+            app,
+            states: [NodeState::default(); Ui::NODE_COUNT],
+            styles,
+            input: Default::default(),
+            queue: InputQueue::new(),
+            frame: 0,
+        };
+        pass::layout(&mut h.app.ui, &h.styles, &mut h.states, VIEW);
+        h
+    }
+}
+
+impl AgentHost for Host {
+    fn tree(&self) -> TreeRef<'_> {
+        TreeRef::of_root(&self.app.ui, &self.styles, &self.states)
+    }
+    fn enqueue(&mut self, ev: Event) {
+        self.queue.push(ev);
+    }
+    fn pump(&mut self) -> (u64, bool) {
+        let mut handled = false;
+        while let Some(ev) = self.queue.pop() {
+            handled |= pass::dispatch(&mut self.app, &self.styles, &mut self.states, &mut self.input, &ev);
+        }
+        pass::layout(&mut self.app.ui, &self.styles, &mut self.states, VIEW);
+        self.frame += 1;
+        (self.frame, handled)
+    }
+}
+
+/// **The failure says why the click did not land.** The harness answered
+/// "the input reached no handler" and nothing else, so the reader had to
+/// re-run and ask `ui.explain` by hand, which is the outcome
+/// `trace.rs`'s module doc says it removes.
+#[test]
+fn a_click_that_does_not_land_says_what_is_in_the_way() {
+    // The accepting direction first: uncovered, the same click lands.
+    let mut h = Host::new(false);
+    let r = TestApp::new(&mut h).click("#save");
+    println!("uncovered: {:?}, saves {}", r.as_ref().map_err(|e| e.to_string()), h.app.saves);
+    assert!(r.is_ok() && h.app.saves == 1, "setup: an uncovered #save must take the click");
+
+    let mut h = Host::new(true);
+    let e = TestApp::new(&mut h).click("#save").expect_err("setup: a covered #save must not take the click");
+    println!("covered: {e}");
+    assert_eq!(h.app.saves, 0, "setup: the handler ran");
+    assert!(e.why.contains("handled"), "setup: the failure is the unhandled click: {}", e.why);
+    assert!(e.why.contains("does NOT reach"), "the failure does not carry ui.explain's answer: {}", e.why);
+    assert!(e.why.contains("#cover"), "the failure does not name what is in the way: {}", e.why);
+}
+
+/// **T12.4's gate, on a real failure**: a deliberately failing step
+/// writes a trace holding the failing selector's `ui.explain` answer, and
+/// the reason is legible from the file alone. Until M91/R-l-15 the gate
+/// was shown on a `Trace` assembled by the test itself.
+#[test]
+fn a_failing_step_writes_its_trace_and_a_passing_run_writes_none() {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("harness-traces");
+    let _ = std::fs::remove_dir_all(&dir);
+    let file = dir.join("covered_save__a_b.trace.jsonl");
+
+    let mut h = Host::new(true);
+    let mut app = TestApp::new(&mut h).trace_to(&dir, "covered save: a/b");
+    // A passing step writes nothing.
+    app.expect_text("#head", "title").expect("setup: the head reads `title`");
+    println!("after a passing step: trace exists = {}", file.exists());
+    assert!(!file.exists(), "a passing step wrote a trace");
+
+    let e = app.click("#save").expect_err("setup: a covered #save must not take the click");
+    println!("failure: {e}");
+    assert_eq!(e.trace.as_deref(), Some(file.as_path()), "the failure does not name its trace");
+    let text = std::fs::read_to_string(&file).expect("the failing step wrote no trace file");
+    let lines: Vec<serde_json::Value> = text.lines().map(|l| serde_json::from_str(l).expect("a JSON line")).collect();
+    let methods: Vec<&str> = lines.iter().filter_map(|l| l["method"].as_str()).collect();
+    println!("trace: {} B, {} lines, methods {methods:?}", text.len(), lines.len());
+    assert!(lines.len() > 1, "the failing step wrote a trace of {} lines: no header and entries", lines.len());
+    assert_eq!(lines[0]["test"], "covered save: a/b");
+    assert!(lines[0]["failure"].as_str().unwrap().contains("click #save"), "the header does not say what failed: {}", lines[0]);
+    // Legible from the file alone: the explain answer, with its reason.
+    let explain = lines.iter().find(|l| l["method"] == "ui.explain").expect("no ui.explain line in the trace");
+    assert_eq!(explain["result"]["reachable"], false, "{explain}");
+    let reasons = explain["result"]["reasons"].to_string();
+    assert!(reasons.contains("#cover"), "the trace does not name what is in the way: {reasons}");
+    for m in ["ui.getAppliedStyles", "ui.lint", "ui.lastChange", "ui.lastDamage", "app.diagnostics", "ui.getTree", "ui.screenshot"] {
+        assert!(methods.contains(&m), "the trace has no {m} line: {methods:?}");
+    }
+    // This host does not render, and the trace says so instead of
+    // leaving the picture out.
+    let shot = lines.iter().find(|l| l["method"] == "ui.screenshot").unwrap();
+    assert!(shot.get("error").is_some() && shot.get("result").is_none(), "{shot}");
+
+    // A second failure is appended, not written over the first.
+    let e2 = app.expect_text("#head", "nope").expect_err("setup: the head does not read `nope`");
+    let text2 = std::fs::read_to_string(&file).unwrap();
+    let headers = text2.lines().filter(|l| l.contains("\"failure\"")).count();
+    println!("after a second failure ({}): {} B, {headers} headers", e2.what, text2.len());
+    assert_eq!(headers, 2, "the second failure was not appended");
+    assert!(text2.starts_with(&text), "the first failure's lines were rewritten");
+    drop(app);
+
+    // A later run of the same test that passes leaves no file behind.
+    let mut h = Host::new(false);
+    let mut app = TestApp::new(&mut h).trace_to(&dir, "covered save: a/b");
+    app.click("#save").expect("setup: uncovered, the click lands");
+    println!("after a passing run: trace exists = {}", file.exists());
+    assert!(!file.exists(), "a passing run left the earlier run's trace in place");
+    let _ = std::fs::remove_dir_all(&dir);
+}

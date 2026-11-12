@@ -218,6 +218,17 @@ real hit test.
 failing selector's `ui.explain` output, and the reason is legible from
 the file alone without re-running.
 
+*(Corrected 2026-11-13, M91/R-l-15: as landed, that gate was shown on a
+`Trace` the test assembled itself. Nothing called it at a failure, so no
+failing test wrote a file. `TestApp` is the writer now: a failed step
+that names a selector carries `ui.explain`'s answer in its own text, and
+after `TestApp::trace_to(dir, test)` the frame's facts are appended to
+`<dir>/<test>.trace.jsonl`. `crates/fulgurite-agent/tests/harness.rs`
+holds the gate on a real failure, and `counter-window --drive2` is the
+first caller. Two things in the list above changed: `app.perf` is not
+collected, because the harness's own agent is handed no frame timings,
+and a failed method is written under `"error"` (R-l-46).)*
+
 ## The open question, answered — **DECIDED 2026-09-04**
 
 It said to decide "when M11 is underway and the panel is real, not now."
