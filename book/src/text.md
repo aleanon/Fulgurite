@@ -12,12 +12,46 @@ when to invalidate.** Mutation goes through the widget, so the widget can
 mark its measurement stale. A getter cannot observe that application
 state changed, and would have to re-measure every frame.
 
-Storage is generic so each profile can choose:
+Storage is generic — anything that is `AsRef<str> + Default` — so each
+profile can choose:
 
-* `&'static str` — no allocator at all.
-* An inline buffer — `no_std` with a bounded maximum.
-* `Cow<'static, str>` — desktop, so a literal costs nothing and an owned
-  string is available when needed.
+* `&'static str` — no allocator at all. It is what a `Label` holds when
+  you write no parameter.
+* `InlineText<N>` — an inline buffer: `no_std`, with a bounded maximum.
+* `String` — owned and growable, where there is an allocator.
+* `Cow<'static, str>` — a literal costs nothing and an owned string is
+  there when a value is computed. Nothing defaults to it; you write
+  `Label<Cow<'static, str>>`.
+
+A widget that is *edited* cannot hold a `&'static str`, so `TextInput`
+and `TextArea` default to `DefaultTextStorage` instead: `String` where
+there is an allocator, `InlineText<64>` where there is not.
+
+```rust
+# extern crate fulgurite;
+# extern crate fulgurite_widgets;
+use std::any::TypeId;
+use std::borrow::Cow;
+use fulgurite::text::DefaultTextStorage;
+use fulgurite_widgets::prelude::*;
+
+fn same<A: 'static, B: 'static>() -> bool {
+    TypeId::of::<A>() == TypeId::of::<B>()
+}
+
+fn main() {
+    // This book builds with an allocator, so the editable default is `String`.
+    assert!(same::<DefaultTextStorage, String>());
+    assert!(same::<TextInput, TextInput<String>>());
+    assert!(same::<TextArea, TextArea<String>>());
+    // A bare `Label` borrows a literal.
+    assert!(same::<Label, Label<&'static str>>());
+    // `Cow` is yours to ask for.
+    let mut title: Label<Cow<'static, str>> = Label::default();
+    title.text.set(Cow::Borrowed("a literal"));
+    assert!(matches!(*title.text, Cow::Borrowed(_)));
+}
+```
 
 ## Measurement: a trait, so the stack is swappable
 

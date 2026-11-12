@@ -1311,6 +1311,7 @@ in the session's workflow journal; what follows is the record.
 - Failure: A reader assumes the desktop `Label` stores a borrowed literal for free. In fact a default `Label` holds an owned `String`, so `set("...")` allocates.
 - Showing: In a ```rust book block built with alloc: `assert_eq!(core::any::type_name::<fulgurite::text::DefaultTextStorage>(), "alloc::string::String")`. It passes, which contradicts the chapter's naming of Cow as the desktop profile.
 - Fix: Name `String` (alloc default) and `InlineText<N>` (no_std default), and mention Cow as an option the blanket impl allows.
+- Note (2026-11-13, at the fix): the claim holds, and the Failure sentence is wrong in one detail. A bare `Label` is `Label<&'static str>` (`crates/fulgurite-widgets/src/ops.rs`), not an owned `String`. `DefaultTextStorage` is the default of `TextInput` and `TextArea` only. The chapter says both.
 
 **R-l-51: overlays.md's Popup sketch lists three anchors; `Anchor` has five**
 - Area: book. Location: `book/src/overlays.md:65`. Severity S4. Task T91.74.
