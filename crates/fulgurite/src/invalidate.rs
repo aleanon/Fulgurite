@@ -43,15 +43,30 @@
 //! changed" is therefore two `u32`s, and a set of them is a small array
 //! with no allocator behind it.
 //!
-//! # What is *not* answered here
+//! # How a mutation reaches the set
 //!
-//! How a leaf mutation reaches the set. `#[bind]` knows which tree field
-//! it writes and can mark at zero runtime cost; a handler taking
-//! `&mut App` can touch anything and cannot be narrowed by its dispatch
-//! target without being wrong. The conservative answer — a handler that
-//! ran marks everything — is what [`crate::event::App`]'s callers use,
-//! and it degrades to today's behaviour rather than to a wrong frame.
-//! Recorded as OPEN in `docs/plan-invalidation.md` T16.7.
+//! Not from here: this module holds the set, and the host fills it. The
+//! question was left open when the set was built
+//! (`docs/plan-invalidation.md` T16.7) and settled by M33 and M29
+//! (`docs/results-damage-precision.md` T29.6 owns the figures). There
+//! are two answers, chosen by [`crate::event::App::STATE_IS_SPLIT`]:
+//!
+//! - **A split application narrows.** Its handlers receive a state type
+//!   that excludes the tree, so a handled event can have changed only
+//!   the nodes that consumed it, which the host marks, and what the
+//!   bindings then wrote. A `#[bind]` marks the node it writes: found by
+//!   address ([`crate::bind::node_of`]) and cached per binding site
+//!   ([`crate::bind::BindSite`]), so the walk runs once per build — a
+//!   cached lookup per write, not nothing.
+//! - **An unsplit application marks everything.** A handler taking the
+//!   whole application can touch any widget and cannot be narrowed by
+//!   its dispatch target without being wrong, so a handler that ran
+//!   marks the whole tree. That is the conservative answer, and it
+//!   degrades to [`Everything`]'s cost rather than to a wrong frame. A
+//!   hand-written [`crate::event::App`] is unsplit unless it says
+//!   otherwise.
+//!
+//! `fulgurite-shell`'s `tests/conservative_marks.rs` pins both.
 //!
 //! # Pointer and focus state is marked by the host
 //!
