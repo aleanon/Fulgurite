@@ -2,7 +2,7 @@
 //! against the naive dyn tree as an oracle — same shapes, same math, so
 //! every node's size and position must agree exactly.
 
-use benches::{d_assembled, d_ten, Block, Card, Ten};
+use benches::{d_assembled, d_card_of, d_ten, d_ten_of, Block, Card, Ten};
 use fulgurite::assemble::Assembled;
 use fulgurite::{pass, Constraints, NodeState, Point, Size, Widget, NO_PARENT};
 
@@ -145,4 +145,99 @@ fn paint_is_deterministic_and_value_sensitive() {
         !e.cmds.iter().any(|cmd| matches!(cmd, fulgurite::Cmd::Text { .. })),
         "an empty label records no text run"
     );
+}
+
+// ---- the text half (M91, R-l-19) -------------------------------------------
+//
+// Every label above is empty: `d_label` builds `text: ""` and a default
+// `Label` holds none. So the two tests that claim node-for-node agreement
+// compared the dyn arm's label measure with the framework's at zero width
+// only, and an advance of 9 px a byte in place of 8 left both green. These
+// two give the labels text on both sides.
+//
+// **Nothing here wraps**, because the dyn arm cannot: each test asserts its
+// labels end inside the root's width, so the comparison is of two
+// single-line measures and not of a wrap one side does not implement.
+
+/// Lay a prepared tree out; (size, pos) per node in table order.
+fn run_static_of<W: Widget>(mut w: W) -> Vec<(Size, Point)> {
+    let mut st = vec![NodeState::default(); W::NODE_COUNT];
+    let sty = pass::default_styles(&w);
+    pass::layout(&mut w, &sty, &mut st, ROOT_C);
+    st.iter().map(|s| (s.size, s.pos)).collect()
+}
+
+/// Compare node for node, after asserting the setup: the labels at
+/// `labels` (table indices) have `widths` distinct non-zero widths on the
+/// dyn side's own arithmetic, and all end inside the root.
+fn agree(got: &[(Size, Point)], want: &[(Size, Point)], labels: &[(usize, &str)]) {
+    assert_eq!(got.len(), want.len(), "same node count");
+    let mut widths: Vec<f32> = Vec::new();
+    for &(i, text) in labels {
+        let (size, pos) = got[i];
+        println!("label {i} {text:?}: static {} px wide at x {}, dyn {} px at x {}", size.w, pos.x, want[i].0.w, want[i].1.x);
+        assert!(
+            pos.x + size.w <= ROOT_C.max_w,
+            "setup: label {i} ends at {} past the root's {} px, and the dyn arm does not wrap",
+            pos.x + size.w,
+            ROOT_C.max_w
+        );
+        if !text.is_empty() {
+            assert!(size.w > 0.0, "setup: label {i} {text:?} measured 0 px wide, so nothing is compared");
+            if !widths.contains(&size.w) {
+                widths.push(size.w);
+            }
+        }
+    }
+    assert!(widths.len() >= 3, "setup: only {} distinct label widths (bound >= 3): {widths:?}", widths.len());
+    for (i, (a, b)) in got.iter().zip(want.iter()).enumerate() {
+        assert_eq!(a, b, "node {i} disagrees: static {a:?} vs dyn {b:?}");
+    }
+}
+
+const TEN_TEXT: [&str; 4] = ["a", "status", "", "twelve bytes"];
+
+#[test]
+fn static_matches_dyn_with_text_in_the_labels() {
+    let mut w = Ten::default();
+    w.l1.set(TEN_TEXT[0]);
+    w.l2.set(TEN_TEXT[1]);
+    w.l3.set(TEN_TEXT[2]);
+    w.l4.set(TEN_TEXT[3]);
+    let got = run_static_of(w);
+    let mut d = d_ten_of(TEN_TEXT);
+    d.layout(ROOT_C);
+    d.place(Point::default());
+    let mut want = Vec::new();
+    d.collect(&mut want);
+    // Ten's labels: l1, l2, l3, l4 at table indices 1, 4, 6, 9.
+    agree(&got, &want, &[(1, TEN_TEXT[0]), (4, TEN_TEXT[1]), (6, TEN_TEXT[2]), (9, TEN_TEXT[3])]);
+}
+
+const CARD_TITLE: &str = "Quarterly";
+const CARD_ROWS: [[&str; 2]; 4] = [["report.pdf", "12 KB"], ["notes", "3"], ["", "empty name"], ["x", ""]];
+
+#[test]
+fn a_card_matches_dyn_with_text_in_the_labels() {
+    // A column of rows: the title's width decides nothing the rows do not,
+    // so the rows carry the widths and the title the column's cross.
+    let mut w = Card::default();
+    w.title.set(CARD_TITLE);
+    for (item, t) in [&mut w.r1, &mut w.r2, &mut w.r3, &mut w.r4].into_iter().zip(CARD_ROWS) {
+        item.name.set(t[0]);
+        item.size.set(t[1]);
+    }
+    let got = run_static_of(w);
+    let mut d = d_card_of(CARD_TITLE, CARD_ROWS);
+    d.layout(ROOT_C);
+    d.place(Point::default());
+    let mut want = Vec::new();
+    d.collect(&mut want);
+    // Card: title at 1; item k at 2 + 5k, its name at +2 and size at +4.
+    let mut labels = vec![(1, CARD_TITLE)];
+    for (k, t) in CARD_ROWS.iter().enumerate() {
+        labels.push((2 + 5 * k + 2, t[0]));
+        labels.push((2 + 5 * k + 4, t[1]));
+    }
+    agree(&got, &want, &labels);
 }

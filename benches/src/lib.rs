@@ -398,7 +398,18 @@ impl DynWidget for DSpacer {
 // ---- dyn shape builders (mirror the static shapes exactly) -----------------
 
 pub fn d_label() -> Box<dyn DynWidget> {
-    Box::new(DLabel { text: "", size: Size::default(), pos: Point::default() })
+    d_label_of("")
+}
+
+/// A label that says something. The benches' shapes are all empty labels
+/// (`d_label`), which is what they time; the oracle in
+/// `tests/equivalence.rs` needs text, or the width half of this arm's
+/// label measure is only ever compared at zero (M91, R-l-19).
+///
+/// **This arm does not wrap.** A text passed here must fit the width its
+/// container offers, which the oracle asserts.
+pub fn d_label_of(text: &'static str) -> Box<dyn DynWidget> {
+    Box::new(DLabel { text, size: Size::default(), pos: Point::default() })
 }
 
 pub fn d_fixed() -> Box<dyn DynWidget> {
@@ -410,10 +421,15 @@ pub fn d_spacer() -> Box<dyn DynWidget> {
 }
 
 pub fn d_ten() -> Box<dyn DynWidget> {
+    d_ten_of([""; 4])
+}
+
+/// `d_ten` with its four labels' texts, in field order (`l1`..`l4`).
+pub fn d_ten_of(t: [&'static str; 4]) -> Box<dyn DynWidget> {
     Box::new(DBox {
         children: vec![
-            d_label(), d_fixed(), d_spacer(), d_label(), d_fixed(),
-            d_label(), d_fixed(), d_spacer(), d_label(),
+            d_label_of(t[0]), d_fixed(), d_spacer(), d_label_of(t[1]), d_fixed(),
+            d_label_of(t[2]), d_fixed(), d_spacer(), d_label_of(t[3]),
         ],
         spacing: 2.0,
         horizontal: true,
@@ -423,8 +439,13 @@ pub fn d_ten() -> Box<dyn DynWidget> {
 }
 
 pub fn d_item() -> Box<dyn DynWidget> {
+    d_item_of([""; 2])
+}
+
+/// `d_item` with its labels' texts: `name`, then `size`.
+pub fn d_item_of(t: [&'static str; 2]) -> Box<dyn DynWidget> {
     Box::new(DBox {
-        children: vec![d_fixed(), d_label(), d_spacer(), d_label()],
+        children: vec![d_fixed(), d_label_of(t[0]), d_spacer(), d_label_of(t[1])],
         spacing: 4.0,
         horizontal: true,
         size: Size::default(),
@@ -433,8 +454,19 @@ pub fn d_item() -> Box<dyn DynWidget> {
 }
 
 pub fn d_card() -> Box<dyn DynWidget> {
+    d_card_of("", [[""; 2]; 4])
+}
+
+/// `d_card` with its title and each row's two labels.
+pub fn d_card_of(title: &'static str, rows: [[&'static str; 2]; 4]) -> Box<dyn DynWidget> {
     Box::new(DBox {
-        children: vec![d_label(), d_item(), d_item(), d_item(), d_item()],
+        children: vec![
+            d_label_of(title),
+            d_item_of(rows[0]),
+            d_item_of(rows[1]),
+            d_item_of(rows[2]),
+            d_item_of(rows[3]),
+        ],
         spacing: 2.0,
         horizontal: false,
         size: Size::default(),
