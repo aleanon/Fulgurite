@@ -210,6 +210,29 @@ impl Renderer for Svg {
                     // full width instead would put half the border
                     // outside the node, which is the difference between
                     // a border and a focus ring.
+                    //
+                    // **A border that fills its box is written as a
+                    // filled rect** (M91/R-l-36). Both rasterisers clamp
+                    // the border to half the box's smaller side and
+                    // fill (`stroke_rounded_within` in `software.rs`, R-close-6). Sized
+                    // `side - width`, the path here reached zero at a
+                    // width equal to the smaller side, and SVG does not
+                    // render a rect with a zero side at all.
+                    let (bw_max, bh_max) = ((rect[2] - rect[0]) / 2.0, (rect[3] - rect[1]) / 2.0);
+                    let bw = width.min(bw_max).min(bh_max);
+                    if bw > 0.0 && (bw >= bw_max || bw >= bh_max) {
+                        let _ = write!(
+                            body,
+                            r#"<rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="{:.2}" fill="{}"/>"#,
+                            rect[0],
+                            rect[1],
+                            rect[2] - rect[0],
+                            rect[3] - rect[1],
+                            radius.min(bw_max).min(bh_max).max(0.0),
+                            Self::colour(*color)
+                        );
+                        continue;
+                    }
                     let h = width / 2.0;
                     let _ = write!(
                         body,

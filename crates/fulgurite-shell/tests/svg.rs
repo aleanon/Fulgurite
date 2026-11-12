@@ -348,3 +348,38 @@ fn a_linear_gradient_spans_the_canvas_axis() {
         assert!(cross.abs() < 0.05, "the SVG gradient vector is not along the canvas's axis (cross {cross})");
     }
 }
+
+/// The first element named `tag` in `out`, up to its closing `>`.
+fn element<'a>(out: &'a str, tag: &str) -> Option<&'a str> {
+    let body = &out[out.find("</defs>")?..];
+    let i = body.find(&format!("<{tag} "))?;
+    Some(&body[i..i + body[i..].find('>')? + 1])
+}
+
+/// M91/R-l-36: **a border as wide as its box is a filled box, as both
+/// rasterisers draw it.** The writer inset the path by half the width
+/// and sized it `side - width`, so a width reaching the smaller side
+/// wrote `width="0.00" height="0.00"`, and SVG does not render a rect
+/// with a zero side at all. `software.rs` and `shader.wgsl` clamp the
+/// border to half the smaller side and fill (R-close-6). The vocabulary
+/// test's sample is a 2 px border on a 10 px box, far from the clamp.
+#[test]
+fn a_border_as_wide_as_its_box_is_a_filled_rect() {
+    for (rect, width) in [([0.0f32, 0.0, 10.0, 10.0], 10.0f32), ([0.0, 0.0, 30.0, 10.0], 5.0), ([0.0, 0.0, 30.0, 10.0], 255.0)] {
+        let out = render(|l| l.stroked_rect(rect, RED, 0.0, width));
+        let el = element(&out, "rect").expect("setup: the border must write a <rect>");
+        let num = |a: &str| attr_values(el, a)[0].parse::<f32>().unwrap();
+        let (w, h) = (num("width"), num("height"));
+        println!("rect {rect:?} border {width}: {el}\n  written width {w} height {h} (want {} x {}, both > 0)", rect[2] - rect[0], rect[3] - rect[1]);
+        assert!(w > 0.0 && h > 0.0, "a border filling its box wrote a zero-size rect, which SVG does not render: {el}");
+        assert_eq!((w, h), (rect[2] - rect[0], rect[3] - rect[1]), "a border filling its box is not the whole box");
+        assert!(el.contains(r#"fill="rgba(255,0,0,1.000)""#), "the filled box is not filled with the border's colour: {el}");
+        assert!(!el.contains("stroke-width"), "a filled box still carries a stroke, which would paint outside it: {el}");
+    }
+    // The other direction: a border that leaves a hole is still a stroke,
+    // inset by half its width.
+    let out = render(|l| l.stroked_rect([0.0, 0.0, 30.0, 10.0], RED, 0.0, 2.0));
+    let el = element(&out, "rect").unwrap();
+    println!("hollow: {el}");
+    assert_eq!(el, r#"<rect x="1.00" y="1.00" width="28.00" height="8.00" rx="0.00" fill="none" stroke="rgba(255,0,0,1.000)" stroke-width="2.00"/>"#);
+}
