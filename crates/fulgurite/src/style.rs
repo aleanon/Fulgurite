@@ -168,9 +168,9 @@ pub enum Cursor {
 /// cut is logical (byte order); its visual side for right-to-left text is
 /// M81's.
 ///
-/// Read by `Label` (default `Wrap`) and `AppBar` (default `Ellipsis`; a
-/// bar is one line, so it reads `Wrap` as `Ellipsis`), whose seeds declare
-/// [`Fields::OVERFLOW`]. `.lss` spells it `text-overflow: ellipsis`.
+/// Read by `Label` and `Selectable` (default `Wrap`) and `AppBar`
+/// (default `Ellipsis`; a bar is one line, so it reads `Wrap` as
+/// `Ellipsis`), whose seeds declare [`Fields::OVERFLOW`]. `.lss` spells it `text-overflow: ellipsis`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u8)]
 pub enum TextOverflow {
@@ -282,9 +282,9 @@ pub struct Style {
     /// forwards the byte untouched and the renderer multiplies by the
     /// physical size. Set through [`Patch::line_height`], which takes the
     /// ratio as an `f32` and is rounded to sixteenths by the cascade.
-    /// Read by `Label`, `TextArea` and `RichText` (their seeds declare
-    /// [`Fields::LINE_HEIGHT`]); a rule setting it on anything else is a
-    /// `W1010` finding. Free: one of the two spare bytes in `Style`'s
+    /// Read by `Label`, `Selectable`, `TextArea` and `RichText` (their
+    /// seeds declare [`Fields::LINE_HEIGHT`]); a rule setting it on a kind
+    /// whose seed does not is a `W1010` finding. Free: one of the two spare bytes in `Style`'s
     /// tail, so `Style` stayed 80 B at M80 (84 B since M82; the size is
     /// asserted in `tests/cursor.rs`).
     pub line_height: u8,

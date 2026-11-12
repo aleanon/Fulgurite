@@ -44,10 +44,53 @@ spacing, which is what every tree had before the field existed. The rule is
 CSS's and iced's: *n* lines are `n × pitch` tall, a single line included, and
 each line's glyphs sit at half-leading inside its pitch. Below the face's own
 spacing the box grows by the difference rather than let ascenders leave it,
-because nothing clips a run. `Label`, `TextArea` and `RichText` read it; the
-sheet lint reports a rule that sets it on anything else. The showcase's
-`Label` demo restyles its paragraph from a switch, by making the program's
-sheet a function of the switch:
+because nothing clips a run. A widget reads it when its seed says so
+(`Seed::reads`, the mask the sheet lint compares a rule against), and the lint
+reports a rule that sets it on a kind whose seed does not: `Label`,
+`Selectable`, `TextArea` and `RichText` declare it today, and a `Fixed` does
+not.
+
+```rust
+# extern crate fulgurite;
+# extern crate fulgurite_widgets;
+use fulgurite::prelude::*;
+use fulgurite_widgets::prelude::*;
+use fulgurite::style::{lint_sheet_deep, Fields, Patch, Rule, Selector, SheetIssue};
+use fulgurite::Widget;
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Ui {
+    note: Selectable,
+    bar: Fixed,
+}
+
+fn main() {
+    let sheet = [
+        Rule::new(Selector::Kind("selectable"), Patch::new().line_height(1.5)),
+        Rule::new(Selector::Kind("fixed"), Patch::new().line_height(1.5)),
+    ];
+    let mut found = Vec::new();
+    lint_sheet_deep(&mut Ui::default(), &sheet, &mut |f| found.push((f.rule, f.issue)));
+    // Rule 1 changes nothing and is named; rule 0 is a rule that works.
+    assert_eq!(found, [(1, SheetIssue::Unread(Fields::LINE_HEIGHT))]);
+
+    // The widgets this chapter names, asked of their own seeds.
+    let reads = |seeds: &[fulgurite::style::Seed], f: Fields| seeds[0].reads.contains(f);
+    assert!(reads(<Label as Widget>::SEEDS, Fields::LINE_HEIGHT));
+    assert!(reads(<Selectable as Widget>::SEEDS, Fields::LINE_HEIGHT));
+    assert!(reads(<TextArea as Widget>::SEEDS, Fields::LINE_HEIGHT));
+    assert!(reads(<RichText as Widget>::SEEDS, Fields::LINE_HEIGHT));
+    // And the next section's field.
+    assert!(reads(<Label as Widget>::SEEDS, Fields::OVERFLOW));
+    assert!(reads(<Selectable as Widget>::SEEDS, Fields::OVERFLOW));
+    assert!(reads(<AppBar as Widget>::SEEDS, Fields::OVERFLOW));
+    assert!(!reads(<TextArea as Widget>::SEEDS, Fields::OVERFLOW));
+}
+```
+
+The showcase's `Label` demo restyles its paragraph from a switch, by making
+the program's sheet a function of the switch:
 
 ```text
 {{#include ../../examples/showcase/src/main.rs:line_height}}
@@ -65,8 +108,9 @@ paints only that. The prefix ends on a grapheme boundary, so a ZWJ family, a
 flag or a skin tone is kept whole or dropped whole, and a hard line break ends
 the visible line. `Clip` is the same cut with no mark, not a run clipped
 mid-glyph: a run that reached past its node would also be damaged past it.
-`Label` and `AppBar` read it (a bar is one line, so it reads `Wrap` as
-`Ellipsis`); the screen reader still gets the whole text. Without an
+`Label`, `Selectable` and `AppBar` declare it in their seeds (a bar is one
+line, so it reads `Wrap` as `Ellipsis`), which the snippet above asserts; the
+screen reader still gets the whole text. Without an
 allocator a `Label` reads every mode as `Wrap`, because the cut did not fit the
 firmware's budget. The same demo's second switch:
 
