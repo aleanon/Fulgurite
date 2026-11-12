@@ -263,6 +263,8 @@ mod decode {
         /// Well-formed, in a form this decoder does not turn into RGBA8.
         Unsupported(&'static str),
         /// The decoded frames would exceed [`MAX_DECODED_BYTES`].
+        /// Or, with `frames: 1` and a size that is not the screen's, one
+        /// GIF frame's own buffer would.
         TooLarge { w: u32, h: u32, frames: usize },
     }
 
@@ -343,10 +345,22 @@ mod decode {
     /// leaves it, `Background` clears the frame's rect to transparent,
     /// `Previous` restores the canvas as it was before the frame. A frame
     /// partly outside the screen is clipped to it.
+    ///
+    /// One frame's own buffer is held to [`MAX_DECODED_BYTES`] too, and a
+    /// frame over it answers [`ImageError::TooLarge`] with that frame's
+    /// size (M91/R-l-39).
     pub fn decode_gif(bytes: &[u8]) -> Result<DecodedImage, ImageError> {
         let mal = |e: gif::DecodingError| ImageError::Malformed(e.to_string());
         let mut opts = gif::DecodeOptions::new();
         opts.set_color_output(gif::ColorOutput::RGBA);
+        // **One limit, ours** (M91/R-l-39). `gif` caps each frame's
+        // buffer on its own, at 50 MB unless told otherwise, so a
+        // well-formed 3700 x 3700 frame was refused as `Malformed` far
+        // under `MAX_DECODED_BYTES`.
+        opts.set_memory_limit(match core::num::NonZeroU64::new(MAX_DECODED_BYTES as u64) {
+            Some(n) => gif::MemoryLimit::Bytes(n),
+            None => gif::MemoryLimit::Unlimited,
+        });
         let mut dec = opts.read_info(bytes).map_err(mal)?;
         let (w, h) = (dec.width() as u32, dec.height() as u32);
         if w == 0 || h == 0 {
@@ -362,8 +376,21 @@ mod decode {
         let mut canvas = vec![0u8; w as usize * h as usize * 4];
         let mut frames = Vec::new();
         let mut delays_ms = Vec::new();
-        // ANCHOR: composite
-        while let Some(f) = dec.read_next_frame().map_err(mal)? {
+        loop {
+            let f = match dec.read_next_frame() {
+                Ok(Some(f)) => f,
+                Ok(None) => break,
+                // The decoder's refusal of a frame's buffer is a size
+                // limit, not a broken file, and it names the frame's own
+                // size (`gif` 0.14 answers `OutOfMemory` for a buffer
+                // over its limit, and `MemoryLimit` for the LZW one).
+                Err(gif::DecodingError::OutOfMemory | gif::DecodingError::MemoryLimit) => {
+                    let (fw, fh) = dec.current_frame_info().map_or((w, h), |f| (f.width as u32, f.height as u32));
+                    return Err(ImageError::TooLarge { w: fw, h: fh, frames: 1 });
+                }
+                Err(e) => return Err(mal(e)),
+            };
+            // ANCHOR: composite
             if too_large(w, h, frames.len() + 1) {
                 return Err(ImageError::TooLarge { w, h, frames: frames.len() + 1 });
             }
@@ -400,8 +427,8 @@ mod decode {
                 gif::DisposalMethod::Previous => canvas = saved.unwrap_or(canvas),
                 gif::DisposalMethod::Keep | gif::DisposalMethod::Any => {}
             }
+            // ANCHOR_END: composite
         }
-        // ANCHOR_END: composite
         if frames.is_empty() {
             return Err(ImageError::Malformed("a GIF with no frames".into()));
         }

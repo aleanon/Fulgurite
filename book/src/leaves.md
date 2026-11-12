@@ -77,7 +77,7 @@ without the feature — holds them by id and is what a renderer asks. A
 GIF frame may cover only part of the picture and say what happens to it
 afterwards, so the decoder composites each frame over what the previous
 one left before handing it out, and every frame it returns is a whole
-picture:
+picture. For each frame `f` the decoder reads:
 
 ```text
 {{#include ../../crates/fulgurite-shell/src/image.rs:composite}}

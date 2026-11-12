@@ -326,3 +326,64 @@ fn a_huge_screen_is_refused_before_its_canvas_is_allocated() {
     assert_eq!(r.err(), Some(ImageError::TooLarge { w: 65535, h: 65535, frames: 1 }), "the answer");
     assert!(largest <= MAX_DECODED_BYTES, "largest request {largest} B over the limit");
 }
+
+/// M91/R-l-39: **the decoder's own limit is the one that refuses, and it
+/// says "too large".** `decode_gif` left `gif`'s per-frame memory limit
+/// at its default of 50,000,000 bytes, a fifth of [`MAX_DECODED_BYTES`],
+/// so a well-formed 3700 × 3700 frame (54.76 MB of RGBA) was refused as
+/// `Malformed("Memory limit reached")`: under the documented ceiling, and
+/// blaming the file.
+#[test]
+fn a_frame_between_the_gif_crates_default_limit_and_ours_decodes() {
+    const SIDE: u16 = 3700;
+    let rgba = SIDE as usize * SIDE as usize * 4;
+    assert!(rgba > 50_000_000 && rgba < MAX_DECODED_BYTES, "setup: {rgba} B must sit between gif's default limit and ours");
+    let mut bytes = Vec::new();
+    {
+        let mut enc = gif::Encoder::new(&mut bytes, SIDE, SIDE, &PALETTE).unwrap();
+        let f = gif::Frame {
+            width: SIDE,
+            height: SIDE,
+            buffer: Cow::Owned(vec![1; SIDE as usize * SIDE as usize]),
+            ..gif::Frame::default()
+        };
+        enc.write_frame(&f).unwrap();
+    }
+    let r = decode_gif(&bytes);
+    println!(
+        "gif: {SIDE}x{SIDE}, one frame, {rgba} B of RGBA (gif's default limit 50000000, ours {MAX_DECODED_BYTES}); answer {:?}",
+        r.as_ref().map(|d| (d.w, d.h, d.frames.len())).map_err(|e| e.to_string())
+    );
+    let d = r.expect("a well-formed frame under MAX_DECODED_BYTES must decode");
+    assert_eq!((d.w, d.h, d.frames.len()), (SIDE as u32, SIDE as u32, 1));
+    assert_eq!(d.frames[0].len(), rgba);
+    assert_eq!(d.frames[0][rgba - 4..], [40, 160, 60, 255], "the last pixel is the palette's green");
+}
+
+/// The other side of R-l-39: a frame the decoder's limit *does* refuse
+/// answers [`ImageError::TooLarge`] with the frame's own size, not
+/// `Malformed`. The screen is 8 × 8, so the canvas check passes and the
+/// refusal is the frame buffer's; the frame's data is a pre-encoded stub,
+/// since the limit is consulted before any of it is read.
+#[test]
+fn a_frame_over_the_limit_is_too_large_not_malformed() {
+    let mut bytes = Vec::new();
+    {
+        let mut enc = gif::Encoder::new(&mut bytes, SCREEN, SCREEN, &PALETTE).unwrap();
+        let f = gif::Frame {
+            width: u16::MAX,
+            height: u16::MAX,
+            // LZW minimum code size 2, then clear and end codes.
+            buffer: Cow::Owned(vec![2, 0x4c, 0x01]),
+            ..gif::Frame::default()
+        };
+        enc.write_lzw_pre_encoded_frame(&f).unwrap();
+    }
+    let r = decode_gif(&bytes);
+    println!("gif: an 8x8 screen with one 65535x65535 frame, {} bytes; answer {:?}", bytes.len(), r.as_ref().map(|d| (d.w, d.h)));
+    assert_eq!(
+        r.err(),
+        Some(ImageError::TooLarge { w: 65535, h: 65535, frames: 1 }),
+        "a frame over the limit must answer TooLarge with the frame's size"
+    );
+}
