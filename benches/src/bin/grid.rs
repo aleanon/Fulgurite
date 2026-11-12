@@ -566,11 +566,13 @@ fn med(v: &mut [f64]) -> f64 {
     v[v.len() / 2]
 }
 
-/// One frame of each arm, reported as (layout µs, paint µs, raster µs).
+/// One frame of each arm. An arm returns nothing: `measure` reads each
+/// frame's stages into `Samples`, which is what prints.
 ///
-/// **Arm A** is what `#[bind]` forces today: the bound value changes, so
-/// `App::update` writes the label, returns `true`, and the host marks
-/// everything.
+/// **Arm A** is what `#[bind]` does: the bound value changes, so
+/// `App::update` writes the label and marks that label's node (since
+/// M29/T29.3; before it the host marked everything, which `arm_forced`
+/// now stands in for).
 ///
 /// **Arm B** is the scaffold M29/T29.1 measures against: the same frame
 /// content, reached by writing the label directly and marking only its
@@ -580,11 +582,13 @@ fn med(v: &mut [f64]) -> f64 {
 ///
 /// **Arm C is the frame an application actually produces**, and it is
 /// the one the first version of this probe did not have. A click is
-/// dispatched, a handler consumes it, and `pump_with` answers that with
-/// `mark_all()` at `fulgurite-shell/src/lib.rs:694` — *before* it
-/// asks `App::update` anything. So whatever the binding reports, the
+/// dispatched, a handler consumes it, and `pump_with` answers that in
+/// `Host::mark_handled` — *before* it asks `App::update` anything. For
+/// an unsplit application, which this grid is, that is `mark_all()`: its
+/// handler may write any widget. So whatever the binding reports, the
 /// tree is already fully marked, and the saving B measures is
-/// unreachable. A and B differ in what they mark; C differs in **who
+/// unreachable. (A split application's handled event marks only the nodes
+/// that consumed it, since M29/T29.6; the split twin below is that.) A and B differ in what they mark; C differs in **who
 /// caused the change**, which is the variable that decides whether any
 /// of this milestone is reachable at all.
 fn arm_a(h: &mut Bounded, v: i64, m: &mut dyn TextMeasure) {
