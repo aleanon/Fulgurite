@@ -135,10 +135,13 @@ impl Node for Divider {
         fulgurite::ops::border(st, 0, out);
     }
 
-    // **No `observe`, on purpose** (M48/T48.6): a divider is decoration and
-    // has nothing to announce, so it stays `GenericContainer`, and the
-    // coverage walk in `fulgurite-agent/tests/tree_fields.rs` allows it
-    // by name with this reason.
+    // **No role and no value, on purpose** (M48/T48.6): a divider is
+    // decoration and has nothing to announce, so it stays
+    // `GenericContainer`, and the coverage walk in
+    // `fulgurite-agent/tests/tree_fields.rs` allows it by name with this
+    // reason. It does have an `observe`, below, and that is not dead
+    // code: it publishes the node as hidden (M57/D7). This comment said
+    // "no `observe`" above that impl until M91 (R-l-53).
     fulgurite::leaf_common!(Divider, 0, nohit);
 
     /// **Hidden from a reader on purpose** — M57/D7. It is layout, not

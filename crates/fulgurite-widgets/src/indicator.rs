@@ -409,9 +409,11 @@ impl Node for Skeleton {
         out.pop_clip();
     }
 
-    // **No `observe`, on purpose** (M48/T48.6): a loading placeholder is
-    // decoration; the busy state belongs to what replaces it. It stays
-    // `GenericContainer`, allowed by name in the agent's coverage walk.
+    // **No name and no value, on purpose** (M48/T48.6): a loading
+    // placeholder is decoration, so it stays `GenericContainer`, allowed
+    // by name in the agent's coverage walk. Its `observe`, above, is what
+    // marks it busy and hides it from a reader (M57/A17, D7); this
+    // comment said it had none until M91 (R-l-53).
     fulgurite::leaf_common!(Skeleton, 0, nohit);
 }
 
