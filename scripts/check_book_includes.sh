@@ -133,7 +133,12 @@ while IFS= read -r line; do
     f=${line%%:*}
     name=$(echo "${line#*:}" | sed -E 's/.*ANCHOR:[[:space:]]*//; s/[[:space:]]*$//')
     abs="$(cd "$(dirname "$f")" && pwd)/$(basename "$f")"
-    if ! grep -qF "$abs	$name" "$seen" 2>/dev/null; then
+    # WHOLE-LINE (-x), and it has to be: `$seen` holds one line per include,
+    # `file<TAB>name`. Without -x this was a substring match, so an orphan
+    # `// ANCHOR: recording` passed because `recording_image` in the same
+    # file is included -- the prefix defect the forward direction above had
+    # already fixed for itself (M91, R-l-32; plant: anchor-orphan-prefix).
+    if ! grep -qxF "$abs	$name" "$seen" 2>/dev/null; then
         echo "$f: \`// ANCHOR: $name\` is included by no chapter" >&2
         orphans=$((orphans + 1))
         status=1
