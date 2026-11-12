@@ -3,8 +3,8 @@
 //!
 //! For each text command in a [`DisplayList`], the ground it sits on is
 //! the topmost opaque fill painted **before** it whose rectangle holds
-//! the run's centre, respecting the clips in force when that fill was
-//! painted; with none, the page. The WCAG ratio of the text colour
+//! the centre of the run's visible part, respecting the clips in force when
+//! that fill was painted; with none, the page. The WCAG ratio of the text colour
 //! against that ground is the run's contrast.
 //!
 //! Hand-written (text role, ground role) pairs are the "bound computed
@@ -36,7 +36,9 @@
 //!
 //! **What it cannot measure it counts, never skips.** A run whose ground
 //! is translucent, an image or glass is `unmeasured`, with the reason; a
-//! run whose centre is clipped away is `clipped` (nobody sees it). A
+//! run with no part inside the clip in force is `clipped` (nobody sees
+//! it); one that straddles the clip's edge is measured at the centre of
+//! the part that shows (M91/R-l-37). A
 //! caller prints both beside the measured count, so "no text found"
 //! cannot pass.
 
@@ -106,7 +108,8 @@ pub struct Report {
     pub measured: Vec<Run>,
     /// `(index, text, why)` for a run whose ground could not be named.
     pub unmeasured: Vec<(usize, String, &'static str)>,
-    /// Runs whose centre lies outside the clip in force: never seen.
+    /// Runs wholly outside the clip in force: never seen. A run that
+    /// straddles the clip's edge is measured on its visible part.
     pub clipped: usize,
     /// Every path whose ground could be named, measured as non-text ink
     /// (M82/T82.5; the module's doc).
@@ -290,12 +293,21 @@ pub fn text_contrast(list: &DisplayList, page: Color) -> Report {
         if s.trim().is_empty() || color.3 == 0 {
             continue;
         }
-        let (x, y) = ((rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0);
-        if !visible(k, x, y) {
+        // **The part of the run that shows** (M91/R-l-37): its rect cut
+        // by the clip in force. Sampling the run's own centre made a run
+        // that straddles the clip's edge "never seen", so a label half
+        // scrolled out of view was never checked, and would have read the
+        // ground under its hidden half if it had been.
+        let vis = match at[k] {
+            Some(c) => [rect[0].max(c[0]), rect[1].max(c[1]), rect[2].min(c[2]), rect[3].min(c[3])],
+            None => *rect,
+        };
+        if vis[2] <= vis[0] || vis[3] <= vis[1] {
             report.clipped += 1;
             continue;
         }
-        let ground = ground_under(k, x, y, rect[0], rect[2]);
+        let (x, y) = ((vis[0] + vis[2]) / 2.0, (vis[1] + vis[3]) / 2.0);
+        let ground = ground_under(k, x, y, vis[0], vis[2]);
         match ground {
             Ground::Opaque(g) => {
                 let fg = over(*color, g);
@@ -354,5 +366,48 @@ mod tests {
         l.text([40.0, 40.0, 60.0, 60.0], "hi", 12.0, Color(255, 255, 255, 255));
         let r = text_contrast(&l, Color(255, 255, 255, 255));
         assert_eq!((r.measured.len(), r.unmeasured.len()), (0, 1));
+    }
+
+    /// M91/R-l-37: **a run that straddles the clip's edge is measured on
+    /// the part that shows.** The walk sampled the run's own centre, and
+    /// a centre outside the clip made the run `clipped` ("never seen"),
+    /// so a label half scrolled out of a `ScrollView` was never checked.
+    /// Rows 20..30 of this run show black on black.
+    #[test]
+    fn a_run_straddling_the_clip_is_measured_on_its_visible_part() {
+        let black = Color(0, 0, 0, 255);
+        let mut l = DisplayList::new();
+        l.push_clip([0.0, 0.0, 100.0, 30.0]);
+        l.rect([0.0, 0.0, 100.0, 100.0], black);
+        l.text([0.0, 20.0, 50.0, 50.0], "hi", 12.0, black);
+        // Wholly outside the clip: this one nobody sees.
+        l.text([0.0, 40.0, 50.0, 60.0], "gone", 12.0, black);
+        l.pop_clip();
+        let r = text_contrast(&l, Color(255, 255, 255, 255));
+        println!("measured {} clipped {} min {:?}", r.measured.len(), r.clipped, r.min().map(|m| m.ratio));
+        assert_eq!(r.measured.len(), 1, "the run with rows 20..30 inside the clip was not measured");
+        assert_eq!(r.measured[0].text, "hi");
+        let m = r.min().unwrap().ratio;
+        println!("ratio {m:.2} (bound 4.5; black on black is 1.00)");
+        assert!(m < 4.5, "black on black passed: {m}");
+        assert_eq!(r.clipped, 1, "the run wholly outside the clip is the only one never seen");
+    }
+
+    /// The ground is read where the run shows, not under its hidden
+    /// centre: the run's centre (y = 35) is over white, its visible rows
+    /// (20..30) over black.
+    #[test]
+    fn a_straddling_runs_ground_is_the_one_under_its_visible_part() {
+        let (black, white) = (Color(0, 0, 0, 255), Color(255, 255, 255, 255));
+        let mut l = DisplayList::new();
+        l.rect([0.0, 30.0, 100.0, 100.0], white);
+        l.push_clip([0.0, 0.0, 100.0, 30.0]);
+        l.rect([0.0, 0.0, 100.0, 30.0], black);
+        l.text([0.0, 20.0, 50.0, 50.0], "hi", 12.0, white);
+        l.pop_clip();
+        let r = text_contrast(&l, white);
+        println!("measured {} clipped {}", r.measured.len(), r.clipped);
+        assert_eq!(r.measured.len(), 1, "setup: the run must be measured");
+        assert_eq!(r.measured[0].ground, black, "the ground was read under the run's clipped centre");
     }
 }
