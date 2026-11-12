@@ -96,10 +96,17 @@ impl<S: TextStorage> VectorText<S> {
 /// `std`-free (the widget is in the `alloc` tier, whose `core` has no
 /// trigonometry). The remainder within a quarter turn goes through a
 /// Taylor series to the 13th power, under 1e-9 at a quarter turn.
+/// **Continuous through zero**: an angle a hair under 0° answers as 0°,
+/// not as the quarter turn its reduction once rounded to.
 pub fn sin_cos_deg(deg: f32) -> (f32, f32) {
     let d = if deg.is_finite() { deg } else { 0.0 };
     let turns = fulgurite::num::floor(d / 360.0);
     let d = d - turns * 360.0;
+    // A negative angle within about 1.5e-5 of zero rounds to exactly one
+    // turn here, which the lines below would read as quadrant 0 with a
+    // remainder clamped to 90: a quarter turn (M91, R-l-41).
+    // `fulgurite::num::fract_euclid` guards the same rounding.
+    let d = if d >= 360.0 { 0.0 } else { d };
     let q = (fulgurite::num::floor(d / 90.0) as i32).rem_euclid(4);
     let r = (d - q as f32 * 90.0).clamp(0.0, 90.0);
     let (s, c) = if r == 0.0 {
