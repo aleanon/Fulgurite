@@ -68,6 +68,7 @@ fn chrome() -> Vec<Rect> {
     vec![[0.0, 0.0, 400.0, 20.0], [0.0, 280.0, 400.0, 300.0]]
 }
 
+// ANCHOR: popup_opens
 /// **A popup opens: the damage is the popup, not the window.**
 #[test]
 fn a_frame_that_grows_damages_only_what_appeared() {
@@ -94,6 +95,7 @@ fn a_frame_that_grows_damages_only_what_appeared() {
          (viewport {VIEW_AREA})"
     );
 }
+// ANCHOR_END: popup_opens
 
 /// And closing it again.
 #[test]

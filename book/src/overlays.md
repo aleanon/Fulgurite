@@ -34,8 +34,19 @@ ordinary walk, then repaints deferred subtrees *outside every clip
 scope*. The command stream is phase 1 followed by phase 2, both in table
 order — so it stays deterministic, and retention still holds.
 
-Opening an overlay changes the stream's *length*, which `Incremental`
-already answers with whole-frame damage. Correct, and already built.
+Opening an overlay changes the stream's *length*, and what that costs
+depends on the retention strategy. `Incremental` — the desktop's — keeps
+the previous frame whole, matches the longest common prefix and suffix of
+the two streams by hash, and damages only the commands between them: the
+popup's own ink, and the same again when it closes. `Streaming<N>`, the
+fixed array for a host without an allocator, has one buffer and nothing
+to align against, so it answers a length change with `Damage::All`. Until
+M26/T26.11 both did (`docs/results-frame-and-types.md`, "T26.11", has
+what the change saved). The test that holds the first half:
+
+```text
+{{#include ../../crates/fulgurite/tests/retain_align.rs:popup_opens}}
+```
 
 A popup defers *its own index*, and inside an arena — a `List` item, a
 `Repeat` row, a `Dyn` island — that index is the item's, not the table's.
