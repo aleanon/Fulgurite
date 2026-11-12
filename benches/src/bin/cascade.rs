@@ -39,8 +39,9 @@ fn main() {
     });
 
     // What a class toggle costs when it is scoped to the subtree it
-    // actually changes (M8c, T8c.4). The fixture is ten columns of ten;
-    // one of them is a tenth of the tree.
+    // actually changes (M8c, T8c.4). The fixture is `Ten10`: ten
+    // 90-node `Block`s under a root, 901 nodes; one `Block` is a tenth
+    // of the tree.
     let table = <Ten10 as Widget>::SUB_TABLE;
     let root = table
         .iter()

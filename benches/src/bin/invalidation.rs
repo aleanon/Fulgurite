@@ -83,9 +83,10 @@ fn main() {
     });
     println!("{:<34}{full:9.2} us", "Everything (the oracle)");
 
-    // One subtree marked. The fixture is ten columns of ten, so a
-    // marked column is a tenth of the tree — the same subtree
-    // `benches --bin cascade` scopes its restyle to.
+    // One subtree marked. The fixture is `Ten10`: ten 90-node `Block`s
+    // under a root, 901 nodes. So a marked `Block` is a tenth of the
+    // tree — the same subtree `benches --bin cascade` scopes its restyle
+    // to.
     let root = table
         .iter()
         .position(|d| d.parent == 0 && d.child_count > 0)
