@@ -43,7 +43,7 @@ fn every_widget_is_visible_with_no_stylesheet() {
     let put = |name: &'static str, l: DisplayList, slot: &mut (&'static str, usize)| {
         *slot = (name, ink(&l));
     };
-    put("divider", painted(&mut Divider, box_), &mut counts[0]);
+    put("divider", painted(&mut Divider::default(), box_), &mut counts[0]);
     n += 1;
     put("badge", painted(&mut Badge::new("9"), box_), &mut counts[1]);
     n += 1;
@@ -340,7 +340,7 @@ fn every_seed_agrees_with_its_live_node() {
         }};
     }
     let mut n = 0;
-    n += agrees!(Divider, Divider);
+    n += agrees!(Divider, Divider::default());
     n += agrees!(Badge<String>, Badge::default());
     n += agrees!(Chip<String>, Chip::default());
     n += agrees!(Avatar<String>, Avatar::default());

@@ -619,7 +619,7 @@ pub static CATALOG: &[Entry] = &[
         none),
     entry!("Text", "Divider", "A hairline; its thickness is its style's.",
         false,
-        |s| on(s, Demo::Divider(DDivider { a: Divider })),
+        |s| on(s, Demo::Divider(DDivider { a: Divider::default() })),
         none),
     entry!("Text", "RichText", "Words that wrap, and a span is a word.",
         false,

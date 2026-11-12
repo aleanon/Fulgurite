@@ -292,7 +292,7 @@ impl Default for Everyone {
             card: Card::new(Label::new("card body")),
             toast: Toast::new("saved"),
             tooltip: Tooltip::new(Label::new("hover me"), "a hint"),
-            divider: Divider,
+            divider: Divider::default(),
             skeleton: Skeleton::new(0.0),
             icon: Icon::default(),
             slider: Slider::default(),

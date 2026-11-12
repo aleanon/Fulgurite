@@ -974,6 +974,9 @@ found" section rather than silently replacing itself.
     - **K91d fired.** Half-up cost 34.18 µs against 29.55, so every
       snapped path rounds ties to even (T91.30). The cost the plan did
       not foresee: M57/A15's divider at 10.5 inks two rows again.
+      Fixed 2026-11-12 for `Divider` alone, which now inks its own
+      thickness at any position (`pixel_snap.rs`); a plain rect keeps
+      the parity.
     - **The GPU review (T91.34) filed R-wgpu-1..16** for group 7. Among
       them, `gpu-parity` passes a one-row disagreement that the headless
       `parity.rs` catches.

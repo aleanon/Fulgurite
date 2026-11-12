@@ -387,6 +387,17 @@ at 11.5 it inks row 12. Every row it inks is whole, so it never smears.
 No golden moved; the one expectation that moved is `pixel_snap.rs`'s
 divider arm (1 row → 2 at 10.5, scale 1).
 
+**Since 2026-11-12 a `Divider` does not pay it.** The owner decided a
+divider inks its own thickness, so the widget snaps its thin axis as
+origin and extent before `Scaled` sees it
+(`fulgurite::display::snap_extent`): 1 row at 10.5 and at 11.5 at scale
+1, and `max(1, nearest(thickness · scale))` rows at 1.25, 1.5 and 2
+(`pixel_snap.rs`). `Scaled`'s snapped paths are unchanged, so the arm
+above was not re-measured, and a plain or rounded rect drawn by anything
+else keeps the parity. Firmware `+0` B on all four profiles: none links
+a `Divider`. One showcase render of 65 moved, the Divider entry: its
+rule at 428.5 inks row 428 where it inked 428 and 429.
+
 ## 3. Damage on the GPU path
 
 T15.12's second gate: *"`damage_oracle`'s partial-redraw property holds

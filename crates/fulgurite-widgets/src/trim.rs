@@ -26,13 +26,45 @@ const LEAF: &[NodeDesc] = &[NodeDesc::new(0, NO_PARENT, 0, 0, 0)];
 ///
 /// **Its thickness is `Style::height`, not a field**, so a stylesheet
 /// sets it and a theme can set it once for every rule in an
-/// application. The default is 1 logical pixel, which lands on exactly
-/// `scale` device rows: its edges are snapped to the pixel grid where
-/// logical becomes physical (M57/A15). This said the renderer antialiased
-/// it, and a divider centred on a half pixel drew two full rows
-/// (`docs/widget-audit.md`, Divider).
-#[derive(Default)]
-pub struct Divider;
+/// application. The default is 1 logical pixel.
+///
+/// **It inks its own thickness wherever layout puts it**: a divider `t`
+/// logical px thick inks exactly `max(1, nearest(t · scale))` whole device
+/// rows, at any scale and any position (decided 2026-11-12;
+/// `crates/fulgurite-shell/tests/pixel_snap.rs`). Every other shape's
+/// edges are snapped independently where logical becomes physical, ties
+/// to even, so a 1 px rect centred on a half pixel inks one row or two by
+/// parity (M91/T91.30, `fulgurite::Scaled`); a rule that is sometimes
+/// twice as thick as its neighbour is the one place that shows. So
+/// `paint` snaps the thin axis itself, as origin and extent
+/// (`fulgurite::display::snap_extent`): the top edge takes the row the
+/// shared-edge rule gives it, so it never newly overlaps the sibling
+/// above, and the bottom is the thickness below that. The background,
+/// the fill and the border all draw that one rect.
+///
+/// **Only the thin axis**, the shorter of the box's two (the height when
+/// they are equal), so a stylesheet that turns it into a vertical rule
+/// gets the same in columns. The long axis keeps `Scaled`'s edge rule:
+/// origin-and-extent there could end the rule one device pixel short of,
+/// or over, a sibling that starts where its box ends. The same pixel can
+/// open under the thin axis's far edge (a row of page between the rule
+/// and a sibling flush below it, never an overlap above); a hairline's
+/// neighbours are usually spacing, and a constant thickness was judged
+/// worth it.
+///
+/// `paint` is not told the scale, so `layout` keeps it from its context.
+pub struct Divider {
+    /// The display scale `layout` last ran at; `paint` needs it to find
+    /// the device grid. A scale change marks the whole tree
+    /// (`Host::set_scale`), so it cannot go stale.
+    scale: f32,
+}
+
+impl Default for Divider {
+    fn default() -> Self {
+        Divider { scale: 1.0 }
+    }
+}
 
 impl Widget for Divider {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
@@ -69,7 +101,7 @@ impl Widget for Divider {
 impl Node for Divider {
     fn layout(
         &mut self,
-        _cx: &mut LayoutCx,
+        cx: &mut LayoutCx,
         limits: Constraints,
         style: &[Style],
         st: &mut [NodeState],
@@ -77,17 +109,30 @@ impl Node for Divider {
     ) -> Size {
         let me = style[i];
         let size = resolve_self(limits, &me, Size { w: 0.0, h: 1.0 });
+        self.scale = cx.scale();
         record_painted(st, i, limits, size, &me)
     }
 
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
-        let s = &st[i];
-        let r = rect_of(s);
-        if r[2] > r[0] && r[3] > r[1] {
-            fulgurite::ops::fill(st, i, out);
-            out.rounded_rect(r, s.bg, s.radius);
-            fulgurite::ops::border(st, i, out);
+        if st[i].size.w <= 0.0 || st[i].size.h <= 0.0 {
+            return;
         }
+        // The thin axis as origin and extent on the device grid (the
+        // type's rustdoc); a copy of the state, so the fill and the
+        // border read the same rect the background draws.
+        let mut one = [st[i]];
+        let s = &mut one[0];
+        if s.size.h <= s.size.w {
+            let (a, b) = fulgurite::display::snap_extent(s.pos.y, s.size.h, self.scale);
+            (s.pos.y, s.size.h) = (a, b - a);
+        } else {
+            let (a, b) = fulgurite::display::snap_extent(s.pos.x, s.size.w, self.scale);
+            (s.pos.x, s.size.w) = (a, b - a);
+        }
+        let (st, s) = (&one[..], &one[0]);
+        fulgurite::ops::fill(st, 0, out);
+        out.rounded_rect(rect_of(s), s.bg, s.radius);
+        fulgurite::ops::border(st, 0, out);
     }
 
     // **No `observe`, on purpose** (M48/T48.6): a divider is decoration and

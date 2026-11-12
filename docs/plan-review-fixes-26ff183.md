@@ -924,6 +924,13 @@ R-widgets-text-6).
     inked one, half-up); at 11.5 it inks one. That is `pixel_snap.rs`'s
     one moved expectation. No golden moved, and `fractional_ink.rs` and
     `parity.rs` did not move.
+    **Decided 2026-11-12: dividers snap to whole pixels.** `Divider`
+    alone paints its thin axis as origin and extent
+    (`fulgurite::display::snap_extent`), so a 1 px divider inks
+    `max(1, nearest(scale))` rows at any position; `nearest`, `snap_axis`
+    and `Scaled::snapped` are untouched, so K91d's arm cannot move. The
+    commit is `fix(M91, T91.30): a divider inks its own thickness at any
+    position`; `pixel_snap.rs` holds it at scales 1, 1.25, 1.5 and 2.
   - **`fractional_ink.rs` was not green under the injection**: its
     oracle restates the `rect` rule, so switching `rect` alone to half-up
     turned it red. What no gate did was hold two paths to one rule.

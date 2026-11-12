@@ -1885,7 +1885,10 @@ impl<'a> Scaled<'a> {
 /// one row or two depending on the parity of the pixel below it (10.5
 /// takes rows 10 and 11; 11.5 takes row 12), for a rounded rect as for
 /// a plain one — which undoes M57/A15's "one row at 428.5" for even
-/// floors.
+/// floors. A `Divider` no longer pays it (decided 2026-11-12): it hands
+/// this wrapper edges already on the grid, through [`snap_extent`], so it
+/// inks its own thickness at any position. A plain or rounded rect drawn
+/// by anything else still does.
 ///
 /// For finite `x` only — `Scaled::snapped` checks first (a text
 /// origin may pass a non-finite value, which comes back non-finite). Valid for
@@ -1909,6 +1912,42 @@ fn nearest(x: f32) -> f32 {
 fn snap_axis(a: f32, b: f32) -> (f32, f32) {
     let (p, q) = (nearest(a), nearest(b));
     (p, q.max(p + 1.0))
+}
+
+/// One axis as **origin and extent**, on the device grid at `scale`, in
+/// logical units: the origin to its nearest device pixel (ties to even,
+/// the rule [`Scaled`] snaps every edge by), then
+/// `max(1, nearest(extent · scale))` device pixels from there.
+///
+/// For a shape that must keep its own thickness wherever layout puts it,
+/// which is a hairline: `Scaled` snaps the two *edges* of a rect
+/// independently so that neighbours sharing an edge still share it, and
+/// the price is that a 1 px rule whose edges sit on halves inks one row
+/// or two by parity (M91/T91.30). A widget that calls this for its thin
+/// axis and paints the answer gets the same first pixel `Scaled` would
+/// have given its leading edge, so it never newly overlaps what is before
+/// it, and always the same count. Its trailing edge may then differ by
+/// one device pixel from a neighbour that starts at the unsnapped one, so
+/// **it is wrong for an axis a sibling abuts at the far end**: a long
+/// axis keeps its edges.
+///
+/// The answer is logical because a widget paints in logical units and
+/// `Scaled` multiplies afterwards; the product lands within a few ulps
+/// of the whole pixel chosen here, never near a tie, so `Scaled`'s own
+/// rounding returns exactly it. A painter with no `Scaled` in front of it
+/// (the firmware's) is at scale 1.0 and gets whole pixels directly.
+///
+/// `scale` is the one layout ran at ([`crate::LayoutCx::scale`]); a
+/// non-finite or non-positive one is read as 1.0. A non-finite or empty
+/// span is returned as it came.
+pub fn snap_extent(origin: f32, extent: f32, scale: f32) -> (f32, f32) {
+    let k = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+    if !(origin.is_finite() && extent.is_finite() && extent > 0.0) {
+        return (origin, origin + extent);
+    }
+    let a = nearest(origin * k);
+    let n = nearest(extent * k).max(1.0);
+    (a / k, (a + n) / k)
 }
 
 impl Painter for Scaled<'_> {

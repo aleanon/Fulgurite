@@ -11,10 +11,17 @@
 //! which kept a hairline on halves to one row wherever it sat; a plain
 //! rect rounded ties to even, and the two rules left a gap row where
 //! they met. Half-up everywhere was refused on cost (K91d,
-//! `docs/results-gpu.md` §2a), so a hairline whose edges sit on halves
-//! inks one row or two by the parity of the pixel below it, as a plain
-//! rect has since M40/T40.3. It never smears: every row it inks is
-//! whole.
+//! `docs/results-gpu.md` §2a), so a plain or rounded rect 1 px thick whose
+//! edges sit on halves inks one row or two by the parity of the pixel
+//! below it, as a plain rect has since M40/T40.3. It never smears: every
+//! row it inks is whole.
+//!
+//! **A `Divider` is the exception, since 2026-11-12** (the owner's
+//! decision on that price): it snaps its thin axis itself, as origin and
+//! extent, so it inks `max(1, nearest(thickness * scale))` rows wherever
+//! layout puts it. The first three arms hold that at scales 1, 1.25, 1.5
+//! and 2; the shared-edge arms after them hold that `Scaled`'s own rule
+//! did not move.
 
 use fulgurite::style::{Length, Patch, Rule, Selector};
 use fulgurite::{App as DeriveApp, Color, StaticTree};
@@ -26,7 +33,7 @@ use fulgurite_widgets::Divider;
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 0.0)]
 struct Ui {
-    /// 10.5 px tall, so the divider under it starts on a half pixel.
+    /// A fractional height, so the divider under it starts off the grid.
     gap: Fixed,
     #[widget_id("rule")]
     rule: Divider,
@@ -38,12 +45,36 @@ struct App {
     ui: Ui,
 }
 
+/// The same, turned: a vertical rule to the right of a fractional gap.
+#[derive(StaticTree, Default)]
+#[widget(row, spacing = 0.0)]
+struct UiV {
+    gap: Fixed,
+    #[widget_id("rule")]
+    rule: Divider,
+}
+
+#[derive(DeriveApp, Default)]
+struct AppV {
+    #[tree]
+    ui: UiV,
+}
+
 const PAGE: Color = Color(255, 255, 255, 255);
 const INK: Color = Color(0, 0, 0, 255);
 
-/// Rows at column 20 that the divider inked, at `scale`, with the gap
-/// above it `gap` px tall.
-fn inked_rows(scale: f32, gap: f32) -> (usize, f32) {
+/// The rows of `c` that column `x` inked. Every one must be whole: a soft
+/// row would be the smear X10 was.
+fn column_rows(c: &Canvas, w: u32, h: u32, x: u32, what: &str) -> Vec<u32> {
+    let at = |y: u32| c.pixels[((y * w + x) * 4) as usize];
+    let soft = (0..h).filter(|&y| (1..250).contains(&at(y))).count();
+    assert_eq!(soft, 0, "{what}: the divider inked {soft} partial row(s)");
+    (0..h).filter(|&y| at(y) < 250).collect()
+}
+
+/// A host at `scale` whose divider is `thick` logical px and sits under a
+/// gap `gap` px tall.
+fn host_with(scale: f32, gap: f32, thick: f32) -> (Host<App>, u32, u32) {
     let mut app = App::default();
     app.ui.gap = Fixed { w: 10.0, h: gap };
     let (w, h) = ((60.0 * scale) as u32, (40.0 * scale) as u32);
@@ -51,37 +82,112 @@ fn inked_rows(scale: f32, gap: f32) -> (usize, f32) {
     host.set_scale(scale);
     host.set_stylesheet(&[Rule::new(
         Selector::Id("rule"),
-        Patch::new().width(Length::Fixed(40.0)).background(INK),
+        Patch::new().width(Length::Fixed(40.0)).height(Length::Fixed(thick)).background(INK),
     )]);
+    (host, w, h)
+}
+
+/// Device rows at logical column 20 that the divider inked, and its
+/// logical y.
+fn inked_rows(scale: f32, gap: f32, thick: f32) -> (Vec<u32>, f32) {
+    let (mut host, w, h) = host_with(scale, gap, thick);
     host.pump();
     let i = fulgurite::style::index_of_wid(<Ui as fulgurite::Widget>::SUB_TABLE, "rule").unwrap();
     let y = host.states[i].pos.y;
     let mut c = Canvas::new(w, h);
     c.clear(PAGE);
     host.render(&mut c);
-    let x = (20.0 * scale) as u32;
-    let rows = (0..h).filter(|&y| c.pixels[((y * w + x) * 4) as usize] < 250).count();
-    // Every inked row is whole: a soft row would be the smear X10 was.
-    let soft = (0..h).filter(|&y| (1..250).contains(&c.pixels[((y * w + x) * 4) as usize])).count();
-    assert_eq!(soft, 0, "scale {scale}, gap {gap}: the divider inked {soft} partial row(s)");
-    (rows, y)
+    (column_rows(&c, w, h, (20.0 * scale) as u32, &format!("scale {scale}, gap {gap}")), y)
 }
 
+/// **A divider inks its own thickness wherever layout puts it** — the
+/// owner's decision of 2026-11-12 on M91/T91.30's fallback. `rows` is
+/// `max(1, nearest(thickness * scale))` at every position, and the first
+/// row is the one the shared-edge rule gives its top (nearest, ties to
+/// even), so it never newly overlaps the sibling above.
 #[test]
-fn a_hairline_on_a_half_pixel_inks_its_snapped_whole_rows() {
-    // The rows `Scaled`'s one rule gives a 1 px edge pair at `y`: each
-    // edge ties to even, and at least one row.
-    let want = |scale: f32, y: f32| {
-        let (p, q) = ((y * scale).round_ties_even(), ((y + 1.0) * scale).round_ties_even());
-        (q.max(p + 1.0) - p) as usize
-    };
-    for (scale, gap) in [(1.0, 10.5), (1.0, 11.5), (2.0, 10.5), (2.0, 11.5)] {
-        let (rows, y) = inked_rows(scale, gap);
-        let want = want(scale, y);
-        println!("scale {scale}: divider at logical y {y}, {rows} row(s) inked (want {want})");
-        assert!(y.fract() != 0.0, "setup: the divider is not on a half pixel (y {y})");
-        assert_eq!(rows, want, "scale {scale}: a 1 px divider at y {y} inked {rows} rows");
+fn a_divider_inks_its_own_thickness_at_any_position() {
+    for scale in [1.0_f32, 1.25, 1.5, 2.0] {
+        for thick in [1.0_f32, 2.0] {
+            let want = (thick * scale).round_ties_even().max(1.0) as usize;
+            for gap in [10.5_f32, 11.5, 10.25, 10.4, 10.75] {
+                let (rows, y) = inked_rows(scale, gap, thick);
+                let top = (y * scale).round_ties_even() as u32;
+                println!(
+                    "scale {scale}, {thick} px divider at logical y {y} (device {}): inked {} row(s) {rows:?}, want {want} from row {top}",
+                    y * scale,
+                    rows.len()
+                );
+                assert!(y.fract() != 0.0, "setup: the divider is not off the grid (y {y})");
+                assert_eq!(
+                    rows.len(),
+                    want,
+                    "scale {scale}: a {thick} px divider at y {y} inked {} rows {rows:?}, its thickness is {want}",
+                    rows.len()
+                );
+                assert_eq!(rows[0], top, "scale {scale}: a {thick} px divider at y {y} starts on row {}, its top edge snaps to {top}", rows[0]);
+            }
+        }
     }
+}
+
+/// The thin axis is whichever was styled thin: a vertical rule inks its
+/// own thickness in columns.
+#[test]
+fn a_vertical_divider_inks_its_own_thickness_in_columns() {
+    for scale in [1.0_f32, 1.25, 1.5, 2.0] {
+        let want = scale.round_ties_even().max(1.0) as usize;
+        for gap in [10.5_f32, 11.5, 10.25] {
+            let mut app = AppV::default();
+            app.ui.gap = Fixed { w: gap, h: 10.0 };
+            let (w, h) = ((60.0 * scale) as u32, (40.0 * scale) as u32);
+            let mut host: Host<AppV> = Host::new(app, w, h);
+            host.set_scale(scale);
+            host.set_stylesheet(&[Rule::new(
+                Selector::Id("rule"),
+                Patch::new().width(Length::Fixed(1.0)).height(Length::Fixed(20.0)).background(INK),
+            )]);
+            host.pump();
+            let i = fulgurite::style::index_of_wid(<UiV as fulgurite::Widget>::SUB_TABLE, "rule").unwrap();
+            let (x, size) = (host.states[i].pos.x, host.states[i].size);
+            let mut c = Canvas::new(w, h);
+            c.clear(PAGE);
+            host.render(&mut c);
+            // Read along the device row at logical y 10, through the rule.
+            let row = (10.0 * scale) as u32;
+            let px = |x: u32| c.pixels[((row * w + x) * 4) as usize];
+            let cols: Vec<u32> = (0..w).filter(|&x| px(x) < 250).collect();
+            let soft = (0..w).filter(|&x| (1..250).contains(&px(x))).count();
+            println!("scale {scale}: vertical rule {}x{} at logical x {x}: inked {} column(s) {cols:?}, want {want}", size.w, size.h, cols.len());
+            assert!(x.fract() != 0.0 && size.w == 1.0 && size.h == 20.0, "setup: a 1x20 rule off the grid (x {x}, {size:?})");
+            assert_eq!(soft, 0, "scale {scale}, x {x}: {soft} partial column(s)");
+            assert_eq!(cols.len(), want, "scale {scale}: a 1 px vertical divider at x {x} inked {} columns {cols:?}", cols.len());
+            assert_eq!(cols[0], (x * scale).round_ties_even() as u32, "scale {scale}: its left edge");
+        }
+    }
+}
+
+/// The divider learns the scale at layout, so a scale that *changes* must
+/// reach it: one row at 1.0, then two at 2.0 on the same host.
+#[test]
+fn a_divider_follows_a_scale_change() {
+    let (mut host, _, _) = host_with(1.0, 11.5, 1.0);
+    host.pump();
+    let render = |host: &mut Host<App>, scale: f32| {
+        let (w, h) = ((60.0 * scale) as u32, (40.0 * scale) as u32);
+        let mut c = Canvas::new(w, h);
+        c.clear(PAGE);
+        host.render(&mut c);
+        column_rows(&c, w, h, (20.0 * scale) as u32, &format!("scale {scale}"))
+    };
+    let before = render(&mut host, 1.0);
+    host.resize(120, 80);
+    host.set_scale(2.0);
+    host.pump();
+    let after = render(&mut host, 2.0);
+    println!("11.5 at 1.0 inks {before:?}; the same host at 2.0 inks {after:?} (want [23, 24])");
+    assert_eq!(before, vec![12], "setup: one row at scale 1.0");
+    assert_eq!(after, vec![23, 24], "a divider laid out at 1.0 and repainted at 2.0 inks {after:?}");
 }
 
 // ---------------------------------------------------------------------
@@ -90,8 +196,8 @@ fn a_hairline_on_a_half_pixel_inks_its_snapped_whole_rows() {
 //
 // `Scaled::rect` rounded a `.5` edge ties-to-even while `rounded_rect`,
 // `stroked_rect` and a text run's origin rounded it half-up, and a
-// gradient was not snapped at all. The arm above drives only `Divider`,
-// a rounded rect, so nothing held the paths to one rule: a plain rect
+// gradient was not snapped at all. The arms above drive only `Divider`,
+// so nothing held the paths to one rule: a plain rect
 // and a rounded rect with the same geometry inked different rows, and
 // two that shared a `.5` edge left a gap row between them. These arms
 // paint through `Scaled` at 1.0 with the painter itself, so the rule is
