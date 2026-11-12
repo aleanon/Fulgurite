@@ -175,3 +175,54 @@ fn every_widget_keeps_its_users_state_or_says_it_did_not() {
     assert_eq!(v2.count, 3, "the #[state] value must survive");
     assert!(lost.is_empty(), "lost with no log line: {lost:?}");
 }
+
+/// M91 (R-l-44): a picker's saved swatch or file index that this build
+/// has no cell for is refused and logged, like `Strip`'s, `Chooser`'s and
+/// `Pagination`'s. It was written straight from the JSON: v1 lists eight
+/// files and the user picks the last, v2 lists three, and after the swap
+/// the trigger read "", no cell was lit and the log was empty.
+#[test]
+fn a_picker_refuses_an_index_this_build_has_no_cell_for_and_says_so() {
+    use fulgurite_widgets::pick::SWATCHES;
+    use fulgurite_widgets::{ColorPicker, FilePicker};
+    const V1: [&str; 8] = ["a.rs", "b.rs", "c.rs", "d.rs", "e.rs", "f.rs", "g.rs", "h.rs"];
+
+    let mut v1 = FilePicker::new().with_files(&V1);
+    v1.pad.content.file = 7;
+    assert_eq!(v1.text(), "h.rs", "setup: v1 picked its last file");
+    let saved = v1.save();
+
+    // The edited build lists three files.
+    let mut v2 = FilePicker::new().with_files(&V1[..3]);
+    let _ = take_log();
+    v2.restore(&saved);
+    let log = take_log();
+    let (file, count) = (v2.pad.content.file, v2.pad.content.file_count());
+    println!("file: saved 7, restored {file} of {count} files, trigger {:?}, log {log:?}", v2.text());
+    assert!(file < count, "the restored file index {file} names none of this build's {count} files");
+    assert_eq!(log.iter().filter(|l| l.contains("Picker") && l.contains("file")).count(), 1, "{log:?}");
+
+    // A swatch past the palette, the same way.
+    let mut c = ColorPicker::new();
+    let fresh = c.pad.content.color;
+    let mut saved = c.save();
+    saved["color"] = fulgurite::reload::json!(SWATCHES.len());
+    let _ = take_log();
+    c.restore(&saved);
+    let log = take_log();
+    println!("color: saved {}, restored {} of {} swatches, log {log:?}", SWATCHES.len(), c.pad.content.color, SWATCHES.len());
+    assert_eq!(c.pad.content.color, fresh, "an out-of-range swatch keeps the fresh one");
+    assert_eq!(log.iter().filter(|l| l.contains("Picker") && l.contains("color")).count(), 1, "{log:?}");
+
+    // The other direction: an index this build does have is taken, and
+    // nothing is logged.
+    let mut v1 = FilePicker::new().with_files(&V1);
+    v1.pad.content.file = 2;
+    let saved = v1.save();
+    let mut v2 = FilePicker::new().with_files(&V1[..3]);
+    let _ = take_log();
+    v2.restore(&saved);
+    let log = take_log();
+    assert_eq!((v2.pad.content.file, v2.text().as_str()), (2, "c.rs"));
+    assert!(log.is_empty(), "an in-range restore logged: {log:?}");
+}

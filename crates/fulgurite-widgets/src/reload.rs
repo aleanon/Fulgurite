@@ -430,7 +430,10 @@ impl Reloadable for crate::data::Pagination {
 }
 
 /// What was picked — the swatch, the date, the time, the file — and
-/// whether the pad is open. The file names are code.
+/// whether the pad is open. The file names are code, so a saved file
+/// index is checked against the names **this** build lists, and a swatch
+/// against its palette: one out of range keeps the fresh value and is
+/// logged, as `Strip`'s, `Chooser`'s and `Pagination`'s are.
 impl<const KIND: u8> Reloadable for crate::pick::Picker<KIND> {
     fn save(&self) -> Value {
         let p = &self.pad.content;
@@ -448,13 +451,27 @@ impl<const KIND: u8> Reloadable for crate::pick::Picker<KIND> {
         let int = |key: &str| saved.get(key).and_then(Value::as_i64);
         match (int("color"), int("year"), int("month"), int("day"), int("hour"), int("minute"), int("file")) {
             (Some(c), Some(y), Some(mo), Some(d), Some(h), Some(mi), Some(f)) => {
-                p.color = c.max(0) as usize;
+                // An index this build has no cell for keeps the fresh
+                // one and says so (M91, R-l-44): a build with fewer
+                // files kept an index no cell matched, the trigger read
+                // "", and nothing was logged.
+                let color_ok = (0..crate::pick::SWATCHES.len() as i64).contains(&c);
+                if color_ok {
+                    p.color = c as usize;
+                }
+                took(color_ok, "Picker", "color");
                 p.year = y as i32;
                 p.month = mo.clamp(1, 12) as u8;
                 p.day = d.clamp(1, 31) as u8;
                 p.hour = h.clamp(0, 23) as u8;
                 p.minute = mi.clamp(0, 59) as u8;
-                p.file = f.max(0) as usize;
+                // 0 is every kind's resting value, a `FilePicker` with
+                // no names included.
+                let file_ok = f == 0 || (0..p.file_count() as i64).contains(&f);
+                if file_ok {
+                    p.file = f as usize;
+                }
+                took(file_ok, "Picker", "file");
             }
             _ => log_fallback("Picker", "value", "a field is missing or not an integer"),
         }
