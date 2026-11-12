@@ -71,6 +71,20 @@ fn the_jsonl_carries_every_method_including_the_ones_that_errored() {
     // `#nope` resolves to nothing, and the error is recorded rather than
     // dropped.
     assert!(joined.contains("nearest") || joined.contains("code"), "the error is kept: {joined}");
+    // **And kept as an error** (M91/R-l-46). Every line was written as
+    // `{"method", "result"}`, so the failed explain read as an answer
+    // whose body happened to be `{code, message}`, and tooling that
+    // filters on an `error` key reported it as having succeeded.
+    let parsed: Vec<serde_json::Value> = lines[1..].iter().map(|l| serde_json::from_str(l).unwrap()).collect();
+    let keys = |m: &str| {
+        let e = parsed.iter().find(|e| e["method"] == m).unwrap_or_else(|| panic!("setup: no {m} line"));
+        (e.get("result").is_some(), e.get("error").is_some())
+    };
+    println!("(result, error) keys: ui.explain {:?}, ui.lint {:?}", keys("ui.explain"), keys("ui.lint"));
+    assert_eq!(keys("ui.explain"), (false, true), "a method that failed is not written under `error` alone");
+    assert_eq!(keys("ui.lint"), (true, false), "a method that answered is not written under `result` alone");
+    let code = parsed.iter().find(|e| e["method"] == "ui.explain").unwrap()["error"]["code"].as_i64();
+    assert_eq!(code, Some(-32602), "the error object is the protocol's own");
 }
 
 #[test]

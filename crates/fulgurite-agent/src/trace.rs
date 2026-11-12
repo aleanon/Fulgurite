@@ -27,7 +27,9 @@ use serde_json::{json, Value};
 pub struct Trace {
     pub test: String,
     pub message: String,
-    entries: Vec<(String, Value)>,
+    /// Each method asked, with its answer: `Ok` for a `result`, `Err`
+    /// for the protocol's `error` object.
+    entries: Vec<(String, Result<Value, Value>)>,
 }
 
 impl Trace {
@@ -39,7 +41,8 @@ impl Trace {
     ///
     /// Errors are kept too, and as the error: a method that failed is
     /// itself a fact about the frame, and swallowing it would leave a
-    /// gap exactly where the reader is looking.
+    /// gap exactly where the reader is looking. [`Trace::to_jsonl`]
+    /// writes one under `"error"`, never `"result"` (M91/R-l-46).
     pub fn ask(
         &mut self,
         agent: &crate::Agent,
@@ -51,10 +54,10 @@ impl Trace {
             tree,
             &json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params }),
         );
-        let value = resp
-            .get("result")
-            .cloned()
-            .unwrap_or_else(|| resp.get("error").cloned().unwrap_or(Value::Null));
+        let value = match resp.get("error") {
+            Some(e) => Err(e.clone()),
+            None => Ok(resp.get("result").cloned().unwrap_or(Value::Null)),
+        };
         self.entries.push((method.to_owned(), value));
         self
     }
@@ -81,13 +84,20 @@ impl Trace {
     }
 
     /// Newline-delimited JSON — Lumen's format, so its tooling reads
-    /// ours.
+    /// ours. A method that answered is `{"method", "result"}`; one that
+    /// failed is `{"method", "error"}` with the protocol's own error
+    /// object, so a reader filtering on `error` finds it (M91/R-l-46:
+    /// both were written under `result`).
     pub fn to_jsonl(&self) -> String {
         let mut out = String::new();
         out.push_str(&json!({ "test": self.test, "failure": self.message }).to_string());
         out.push('\n');
         for (method, value) in &self.entries {
-            out.push_str(&json!({ "method": method, "result": value }).to_string());
+            let line = match value {
+                Ok(v) => json!({ "method": method, "result": v }),
+                Err(e) => json!({ "method": method, "error": e }),
+            };
+            out.push_str(&line.to_string());
             out.push('\n');
         }
         out
@@ -98,6 +108,8 @@ impl Trace {
     pub fn summary(&self) -> String {
         let mut out = format!("{}: {}\n", self.test, self.message);
         for (method, value) in &self.entries {
+            // A failed method has nothing to summarise; the JSONL keeps it.
+            let Ok(value) = value else { continue };
             if method == "ui.explain" {
                 if let Some(s) = value.get("summary").and_then(Value::as_str) {
                     out.push_str(&format!("  explain: {s}\n"));
