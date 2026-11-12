@@ -11,8 +11,9 @@
 > fixed-unshown (R-shell-text-6, no macOS face here); 1 decided-against
 > (R-agent-7, D12, a documented limit); 1 measured (R-close-5, the
 > fontdue slowdown, accepted as measured by the owner 2026-11-12).
-> **Open: 39** -- round 2's S3/S4 findings (T91.74), which T91.58's
-> stop rule recorded for later and the owner started on 2026-11-12. Building it found 9 defects no finding named (R-close-1..9) and
+> **Open: 0.** Round 2's 39 S3/S4 findings (T91.74), which T91.58's
+> stop rule had recorded for later, were fixed 2026-11-12 on the owner's
+> word, each shown red first (192 fixed in all). Building it found 9 defects no finding named (R-close-1..9) and
 > sixteen in the unread GPU code (R-wgpu-1..16), all fixed.
 >
 > **What this covers:** every finding in
@@ -1705,8 +1706,27 @@ and needs a code-level `lss::load(` in the file that holds the
 that really compares it; derive-attrs counts only `#[a]` and
 `cfg_attr(.., a)`, the second needed by two `#[bind]` uses.
 
-**T91.74 — recorded, not fixed** (39 S3/S4 findings). Held open for a
-later milestone, per the stop rule.
+**T91.74 — round 2's 39 S3/S4 findings.** Recorded, not fixed, under
+the stop rule, until the owner asked for them on 2026-11-12.
+- **Fixed 2026-11-12, all 39, one commit each** (the appendix has each
+  SHA), by four area agents working in one checkout. Each was shown red
+  first; a wrong comment's red is the code that contradicts it.
+- **Five findings were wrong in a detail** and are corrected in their
+  entries in `docs/results-review-26ff183.md`: R-l-17 (the session
+  already released the hover; only the window's failed branch kept the
+  cursor), R-l-18 (the split-twin gate was not vacuous), R-l-33 (the
+  first run was wrong as well as the cached one), R-l-39 and R-l-46
+  (an error name and an error code), and R-l-50 (a bare `Label` holds
+  `&'static str`).
+- **What it cost:** R-l-30, a newline in the baked face, is +68 B of
+  `.text` on each firmware (`docs/results-embedded.md`). Nothing else
+  moved a budget.
+- **Two book lists are now held to the code** by existing checks:
+  `layout.md`'s modes and lengths (`check_attr_table.sh`) and
+  `agent.md`'s selector terms (`check_agent_methods.sh`).
+- **Not gated:** R-l-17's window-side line was shown live three times
+  with a one-off script that warps the pointer, so it has no standing
+  gate. R-l-22 was shown natively, not under miri.
 
 **Close group 6: Phase L, and the S0–S2 tasks (T91.70 onward) it
 produced.**
@@ -2262,45 +2282,45 @@ Generated from the results doc's ids. `scripts/check_review_ledger.py`
 | R-l-12 | S2 | T91.71 | fixed | `20edeb1`; 200x100 in a 100x100 box drew [-50, 0, 150, 100] unclipped → clip [0, 0, 100, 100]; glasswall `--shot` byte-identical |
 | R-l-13 | S2 | T91.71 | fixed | `1981145`; 1920 px block at phase 0.9: bands [-48, 432, 912] → [-48, 432, 912, 1392, 1872], over [1332, 1452] 0 → 1 |
 | R-l-14 | S2 | T91.71 | fixed | `6ac8a0a`; clickable selected chip: Label, no Click, toggled None → Button named "tag", Click handled by `on_click`, toggled True; roles.py says Button |
-| R-l-15 | S3 | T91.74 | open | round 2 (agent-winit) |
-| R-l-16 | S3 | T91.74 | open | round 2 (agent-winit) |
-| R-l-17 | S3 | T91.74 | open | round 2 (agent-winit) |
-| R-l-18 | S3 | T91.74 | open | round 2 (benches-fixtures) |
-| R-l-19 | S3 | T91.74 | open | round 2 (benches-fixtures) |
-| R-l-20 | S3 | T91.74 | open | round 2 (benches-fixtures) |
-| R-l-21 | S3 | T91.74 | open | round 2 (benches-fixtures) |
-| R-l-22 | S3 | T91.74 | open | round 2 (benches-fixtures) |
-| R-l-23 | S3 | T91.74 | open | round 2 (book) |
-| R-l-24 | S3 | T91.74 | open | round 2 (book) |
-| R-l-25 | S3 | T91.74 | open | round 2 (book) |
-| R-l-26 | S3 | T91.74 | open | round 2 (book) |
-| R-l-27 | S3 | T91.74 | open | round 2 (book) |
-| R-l-28 | S3 | T91.74 | open | round 2 (book) |
-| R-l-29 | S3 | T91.74 | open | round 2 (core) |
-| R-l-30 | S3 | T91.74 | open | round 2 (core) |
-| R-l-31 | S3 | T91.74 | open | round 2 (core) |
-| R-l-32 | S3 | T91.74 | open | round 2 (scripts) |
-| R-l-33 | S3 | T91.74 | open | round 2 (scripts) |
-| R-l-34 | S3 | T91.74 | open | round 2 (scripts) |
-| R-l-35 | S3 | T91.74 | open | round 2 (scripts) |
-| R-l-36 | S3 | T91.74 | open | round 2 (shell) |
-| R-l-37 | S3 | T91.74 | open | round 2 (shell) |
-| R-l-38 | S3 | T91.74 | open | round 2 (shell) |
-| R-l-39 | S3 | T91.74 | open | round 2 (shell) |
-| R-l-40 | S3 | T91.74 | open | round 2 (shell) |
-| R-l-41 | S3 | T91.74 | open | round 2 (widgets) |
-| R-l-42 | S3 | T91.74 | open | round 2 (widgets) |
-| R-l-43 | S3 | T91.74 | open | round 2 (widgets) |
-| R-l-44 | S3 | T91.74 | open | round 2 (widgets) |
-| R-l-45 | S4 | T91.74 | open | round 2 (agent-winit) |
-| R-l-46 | S4 | T91.74 | open | round 2 (agent-winit) |
-| R-l-47 | S4 | T91.74 | open | round 2 (benches-fixtures) |
-| R-l-48 | S4 | T91.74 | open | round 2 (benches-fixtures) |
-| R-l-49 | S4 | T91.74 | open | round 2 (benches-fixtures) |
-| R-l-50 | S4 | T91.74 | open | round 2 (book) |
-| R-l-51 | S4 | T91.74 | open | round 2 (book) |
-| R-l-52 | S4 | T91.74 | open | round 2 (core) |
-| R-l-53 | S4 | T91.74 | open | round 2 (widgets) |
+| R-l-15 | S3 | T91.74 | fixed | `479c6f68`; round 2 (agent-winit), 2026-11-12 |
+| R-l-16 | S3 | T91.74 | fixed | `e8cb3707`; round 2 (agent-winit), 2026-11-12 |
+| R-l-17 | S3 | T91.74 | fixed | `7c18c470`; session half not reproduced (already released), kept as a gate; round 2 (agent-winit), 2026-11-12 |
+| R-l-18 | S3 | T91.74 | fixed | `59b00976`; only the byte gate was vacuous; round 2 (benches-fixtures), 2026-11-12 |
+| R-l-19 | S3 | T91.74 | fixed | `0fc5763a`; round 2 (benches-fixtures), 2026-11-12 |
+| R-l-20 | S3 | T91.74 | fixed | `e405532a`; round 2 (benches-fixtures), 2026-11-12 |
+| R-l-21 | S3 | T91.74 | fixed | `fd0230ee`; round 2 (benches-fixtures), 2026-11-12 |
+| R-l-22 | S3 | T91.74 | fixed | `3dcc98ad`; shown natively, miri run broken here; round 2 (benches-fixtures), 2026-11-12 |
+| R-l-23 | S3 | T91.74 | fixed | `8af0aa49`; round 2 (book), 2026-11-12 |
+| R-l-24 | S3 | T91.74 | fixed | `25ecd2cc`; round 2 (book), 2026-11-12 |
+| R-l-25 | S3 | T91.74 | fixed | `1c7d211d`; round 2 (book), 2026-11-12 |
+| R-l-26 | S3 | T91.74 | fixed | `3139f912`; check_attr_table holds both lists; round 2 (book), 2026-11-12 |
+| R-l-27 | S3 | T91.74 | fixed | `556eaf55`; check_agent_methods holds the table; round 2 (book), 2026-11-12 |
+| R-l-28 | S3 | T91.74 | fixed | `bfe0fb59`; round 2 (book), 2026-11-12 |
+| R-l-29 | S3 | T91.74 | fixed | `622daffc`; round 2 (core), 2026-11-12 |
+| R-l-30 | S3 | T91.74 | fixed | `401262f8`; +68 B .text per firmware; round 2 (core), 2026-11-12 |
+| R-l-31 | S3 | T91.74 | fixed | `c60ff785`; round 2 (core), 2026-11-12 |
+| R-l-32 | S3 | T91.74 | fixed | `17e47ef2`; round 2 (scripts), 2026-11-12 |
+| R-l-33 | S3 | T91.74 | fixed | `ec3ea68a`; the first run was wrong too; round 2 (scripts), 2026-11-12 |
+| R-l-34 | S3 | T91.74 | fixed | `f0994406`; fails on the GPU share only; round 2 (scripts), 2026-11-12 |
+| R-l-35 | S3 | T91.74 | fixed | `6b758a22`; round 2 (scripts), 2026-11-12 |
+| R-l-36 | S3 | T91.74 | fixed | `e0cca608`; round 2 (shell), 2026-11-12 |
+| R-l-37 | S3 | T91.74 | fixed | `081ea562`; round 2 (shell), 2026-11-12 |
+| R-l-38 | S3 | T91.74 | fixed | `e56ad850`; round 2 (shell), 2026-11-12 |
+| R-l-39 | S3 | T91.74 | fixed | `39779d46`; round 2 (shell), 2026-11-12 |
+| R-l-40 | S3 | T91.74 | fixed | `b22826ec`; round 2 (shell), 2026-11-12 |
+| R-l-41 | S3 | T91.74 | fixed | `f34beb05`; round 2 (widgets), 2026-11-12 |
+| R-l-42 | S3 | T91.74 | fixed | `314bff7c`; round 2 (widgets), 2026-11-12 |
+| R-l-43 | S3 | T91.74 | fixed | `48ab7bea`; round 2 (widgets), 2026-11-12 |
+| R-l-44 | S3 | T91.74 | fixed | `7f2d15e1`; round 2 (widgets), 2026-11-12 |
+| R-l-45 | S4 | T91.74 | fixed | `fb8ffdbc`; round 2 (agent-winit), 2026-11-12 |
+| R-l-46 | S4 | T91.74 | fixed | `62bd0a7a`, test corrected in 40f2d577; round 2 (agent-winit), 2026-11-12 |
+| R-l-47 | S4 | T91.74 | fixed | `f9de2e55`; round 2 (benches-fixtures), 2026-11-12 |
+| R-l-48 | S4 | T91.74 | fixed | `c9e75718`; round 2 (benches-fixtures), 2026-11-12 |
+| R-l-49 | S4 | T91.74 | fixed | `c899f49b`; round 2 (benches-fixtures), 2026-11-12 |
+| R-l-50 | S4 | T91.74 | fixed | `6754c910`; round 2 (book), 2026-11-12 |
+| R-l-51 | S4 | T91.74 | fixed | `082cd818`; round 2 (book), 2026-11-12 |
+| R-l-52 | S4 | T91.74 | fixed | `64660755`; round 2 (core), 2026-11-12 |
+| R-l-53 | S4 | T91.74 | fixed | `f9727341`; round 2 (widgets), 2026-11-12 |
 | R-wgpu-1 | S2 | T91.60 | fixed | `76f03a6`; the GPU side was wrong (floor..ceil is the canvas's module rule): the shader rounds the clip outward; clip rows 10/20, line column 79, text row 109: 64/64/46/90 px over 8 → 0 on RTX and llvmpipe; the line region's RTX baseline 4 → 0, bound 10 → 2 |
 | R-wgpu-2 | S2 | T91.61 | fixed | `30ca9b0`; every region is built on a give-up; the later region's rect [30,60,220] → [220,30,30] |
 | R-wgpu-3 | S2 | T91.62 | fixed | `af97b8c`; `Regions::push` rescans after a merge and settles a full set; overlapping pairs (three, LCG) 1, 2 → 0; partial vs full 1,544 px (software), 1,395 (GPU) → 0, 0; firmware +0; Select drive green on all six legs |
