@@ -383,3 +383,28 @@ fn a_border_as_wide_as_its_box_is_a_filled_rect() {
     println!("hollow: {el}");
     assert_eq!(el, r#"<rect x="1.00" y="1.00" width="28.00" height="8.00" rx="0.00" fill="none" stroke="rgba(255,0,0,1.000)" stroke-width="2.00"/>"#);
 }
+
+/// M91/R-l-40: **a text run is clipped to its rect**, which is
+/// `Cmd::Text`'s contract for a renderer since D11 (R-close-2): the
+/// canvas and the GPU cut ink at the rect's edges, and the export showed
+/// a long label in a narrow box whole. The `<text>` must sit in a group
+/// whose `clipPath` is the run's own rect, and the group must close
+/// before the next command.
+#[test]
+fn a_text_run_is_clipped_to_its_rect() {
+    let out = render(|l| {
+        l.text([5.0, 4.0, 25.0, 20.0], "a long label", 12.0, RED);
+        l.rect([0.0, 30.0, 10.0, 40.0], RED);
+    });
+    let body = &out[out.find("</defs>").unwrap()..];
+    let uses = attr_values(body, "clip-path");
+    println!("clip-path uses: {uses:?}\ndocument: {out}");
+    assert_eq!(uses.len(), 1, "the text run is not inside a clipped group");
+    let id = uses[0].trim_start_matches("url(#").trim_end_matches(')');
+    let def = format!(r#"<clipPath id="{id}"><rect x="5.00" y="4.00" width="20.00" height="16.00"/></clipPath>"#);
+    assert!(out.contains(&def), "the group's clipPath is not the run's rect; want {def}");
+    // The text is inside the group and the rect after it is not.
+    let (g, t, end, r) = (body.find("<g clip-path").unwrap(), body.find("<text").unwrap(), body.find("</g>").unwrap(), body.find("<rect").unwrap());
+    println!("offsets: group {g} < text {t} < close {end} < next rect {r}");
+    assert!(g < t && t < end && end < r, "the clip group does not wrap the text alone");
+}

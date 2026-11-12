@@ -129,8 +129,9 @@ impl Svg {
         id
     }
 
-    /// Open a `<g>` clipped to `rect`, for a `PushClip` and for a shader
-    /// bracket (M83/T83.3), which draw their contents the same way here.
+    /// Open a `<g>` clipped to `rect`, for a `PushClip`, for a shader
+    /// bracket (M83/T83.3), which draw their contents the same way here,
+    /// and around each text run (M91/R-l-40).
     fn open_clip(&mut self, body: &mut String, rect: Rect) {
         let id = format!("c{}", self.clip_ids);
         self.clip_ids += 1;
@@ -264,7 +265,14 @@ impl Renderer for Svg {
                 }
                 // `line_height` is named and ignored: an SVG `<text>` is
                 // one line, so there is no second line to pitch (M80/T80.1).
+                //
+                // **Clipped to its rect** (M91/R-l-40): `Cmd::Text`'s
+                // contract since D11 is that a renderer draws the run
+                // clipped to `rect`, and both rasterisers do. A bare
+                // `<text>` showed a long label in a narrow box whole in
+                // the export, where the screen cuts it.
                 Cmd::Text { rect, text, size, weight, line_height: _, color } => {
+                    self.open_clip(&mut body, *rect);
                     let _ = write!(
                         body,
                         r#"<text x="{:.2}" y="{:.2}" font-size="{size:.2}" font-weight="{weight:.0}" fill="{}" xml:space="preserve">{}</text>"#,
@@ -276,6 +284,7 @@ impl Renderer for Svg {
                         Self::colour(*color),
                         Self::escape(list.str_of(*text))
                     );
+                    self.close_clip(&mut body);
                 }
                 Cmd::Line { a, b, width: w, color } => {
                     let _ = write!(
