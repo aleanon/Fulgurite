@@ -1206,6 +1206,10 @@ The largest single costs on `firmware_interactive`, from the tasks' own
 - R-core-style-3: +100. Spacing repair.
 - T91.9's preedit commit: +28. R-close-3: +20.
 - T91.13, R-core-event-8: −212. A press goes through `track_hover`.
+- R-l-30 (T91.74, 2026-11-12): **+68** on each of the four, `.rodata`
+  +0, from `just firmware-delta 622daffc`. `BakedFace::shape` starts a
+  new line at a `'\n'`. After it the paint-only `firmware` links 31,770 B,
+  0.24% off the headline above.
 
 **T82.3's cost, from a symbol diff of the two builds** (attributions, not
 a partition): `ops::fill` **+312** in all four — the index check, the

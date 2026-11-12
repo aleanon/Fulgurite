@@ -99,3 +99,47 @@ fn an_unbreakable_word_breaks_at_a_glyph() {
     assert_eq!(cl.len(), text.len() + 1, "every byte and the end have a cluster");
     assert!(s.w <= 40.0, "a hard-broken line is at most the limit, got {}", s.w);
 }
+
+/// M91 (R-l-30): a `'\n'` is a hard break. Until then it was looked up as
+/// a glyph the face lacks, advanced 0 and stayed on the line, so
+/// `"a\nb"` measured one line tall and every cluster reported line 0.
+/// The contract is the desktop measurer's: the newline's own cluster
+/// ends the line it breaks, the next character starts the next line at
+/// x 0, and a trailing newline leaves the end caret on an empty line.
+#[test]
+fn a_newline_is_a_hard_break() {
+    let mut face = FACE;
+    let lh = face.line_height(SIZE);
+    let a = face.measure("a", SIZE, 0.0).w;
+
+    // Unwrapped (`max_w` 0), which is how a `Label` measures.
+    let (s, cl) = shape("a\nb", 0.0);
+    let line_of = |cl: &[Cluster], byte: u32| cl.iter().find(|c| c.byte == byte).map(|c| (c.line, c.x));
+    println!("\"a\\nb\": h {} (line height {lh}, must be >= {}), clusters {:?}", s.h, 2.0 * lh, cl.iter().map(|c| (c.byte, c.line, c.x)).collect::<Vec<_>>());
+    assert_eq!(cl.len(), 4, "setup: three bytes and the end each have a cluster");
+    assert!(s.h >= 2.0 * lh, "two lines measure {} against a line height of {lh}", s.h);
+    assert_eq!(line_of(&cl, 1).map(|c| c.0), Some(0), "the newline ends line 0");
+    assert_eq!(line_of(&cl, 2), Some((1, 0.0)), "'b' starts line 1 at x 0");
+    assert_eq!(line_of(&cl, 3).map(|c| c.0), Some(1), "the end is on line 1");
+    assert_eq!(s.w, a.max(face.measure("b", SIZE, 0.0).w), "as wide as its widest line, not the two run together");
+
+    // A trailing newline: the caret after it sits on a new, empty line.
+    let (s, cl) = shape("a\n", 0.0);
+    println!("\"a\\n\": h {}, end cluster {:?}", s.h, line_of(&cl, 2));
+    assert_eq!(line_of(&cl, 2), Some((1, 0.0)), "the caret after a trailing newline");
+    assert!(s.h >= 2.0 * lh);
+
+    // Under a wrap, the look-ahead that measures a word stops at the
+    // newline: "bbb" fits beside "aaa" in 80 px and must not be pushed
+    // down by the "cccc" on the line after it.
+    let fits = face.measure("aaa bbb", SIZE, 0.0).w;
+    let run_on = face.measure("aaa bbbcccc", SIZE, 0.0).w;
+    assert!(fits <= 80.0 && run_on > 80.0, "setup: {fits} fits 80 and {run_on} does not");
+    let (s, cl) = shape("aaa bbb\ncccc", 80.0);
+    let lines = cl.iter().map(|c| c.line).max().unwrap_or(0) + 1;
+    println!("\"aaa bbb\\ncccc\" at 80: {lines} lines (must be 2), 'b' at {:?}, 'c' at {:?}", line_of(&cl, 4), line_of(&cl, 8));
+    assert_eq!(lines, 2);
+    assert_eq!(line_of(&cl, 4).map(|c| c.0), Some(0), "\"bbb\" stays beside \"aaa\"");
+    assert_eq!(line_of(&cl, 8), Some((1, 0.0)), "\"cccc\" starts line 1");
+    assert!(s.w <= 80.0);
+}

@@ -113,8 +113,12 @@ impl TextMeasure for BakedFace {
 
     /// Measure and report clusters, wrapping at `max_w`.
     ///
-    /// Wraps at the last space that fits, and hard-breaks a word with no
-    /// break in it — the minimum a text box needs to be usable. **True
+    /// Wraps at the last space that fits, hard-breaks a word with no
+    /// break in it, and starts a new line at every `'\n'` (M91, R-l-30:
+    /// until then a newline was a glyph the face lacks, so two lines
+    /// measured as one and ran together) — the minimum a text box needs
+    /// to be usable. Only `'\n'` breaks; a `'\r'` is a character the face
+    /// lacks, with no advance. **True
     /// since M45/T45.12** (R10-F10): until then an overflow rewound only
     /// the widest-line counter, so the word's glyphs already placed
     /// stayed on the old line and the break landed mid-word, with the
@@ -151,6 +155,22 @@ impl TextMeasure for BakedFace {
 
         let mut chars = text.char_indices();
         while let Some((byte, ch)) = chars.next() {
+            if ch == '\n' {
+                // A hard break (M91, R-l-30). Its own cluster ends the
+                // line it breaks, and whatever follows -- the next
+                // character or the end of the text -- starts the next
+                // line at x 0, as the desktop measurer has it. The line
+                // it ends keeps its trailing spaces, like the last one.
+                if !sink.is_full() {
+                    sink.cluster(Cluster { byte: byte as u32, x, line, rtl: false });
+                }
+                widest = widest.max(x);
+                x = 0.0;
+                ink = 0.0;
+                line += 1;
+                prev_space = true;
+                continue;
+            }
             let adv = self.advance(ch, size);
             if wrap && ch != ' ' && x > 0.0 {
                 // A word that would overflow moves whole to a new line —
@@ -166,7 +186,7 @@ impl TextMeasure for BakedFace {
                     // neither, and cost 4.5 KB of `.text` when tried.
                     let mut ww = adv;
                     for (_, c) in chars.clone() {
-                        if c == ' ' {
+                        if c == ' ' || c == '\n' {
                             break;
                         }
                         ww += self.advance(c, size);
