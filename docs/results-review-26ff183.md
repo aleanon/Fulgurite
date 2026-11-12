@@ -1239,6 +1239,7 @@ in the session's workflow journal; what follows is the record.
 - Failure: A valid 3700x3700 single-frame GIF (54.8 MB RGBA, under 256 MiB) answers ImageError::Malformed instead of decoding. The error also blames the file instead of a size limit.
 - Showing: Test behind `image`: encode a 3700x3700 one-frame GIF with the gif crate's Encoder, then call decode_gif. Assert Ok with w == 3700. At HEAD it returns Err(Malformed(..)) and the test fails.
 - Fix: Set `opts.set_memory_limit(MemoryLimit::Bytes(MAX_DECODED_BYTES))` so the two limits agree, and map DecodingError::MemoryLimit to TooLarge.
+- Corrected 2026-11-13, at the fix: gif 0.14.2 answers a frame buffer over its limit as `DecodingError::OutOfMemory` ("Out of Memory"), not `MemoryLimit`, which it keeps for the LZW path. The refusal at the unfixed code read `Malformed("Out of Memory")`, and the fix maps both to TooLarge.
 
 **R-l-40: The SVG writer does not clip a text run to its rect, against Cmd::Text's renderer contract**
 - Area: shell. Location: `crates/fulgurite-shell/src/svg.rs:229`. Severity S3. Task T91.74.
@@ -1285,6 +1286,7 @@ in the session's workflow journal; what follows is the record.
 - Failure: `collect(.., Some("#nope"))` writes `{"method":"ui.explain","result":{"code":-32602,"message":"no node matches..."}}`. Tooling that filters on an `error` key reports the explain as having succeeded.
 - Showing: In tests/trace.rs `the_jsonl_carries_every_method_including_the_ones_that_errored`, add `assert!(jsonl.lines().any(\|l\| l.contains("\"error\"")))`. It fails today.
 - Fix: Keep a flag per entry and emit `"error"` for failed methods.
+- Corrected 2026-11-13, at the fix: a selector that matches nothing answers NOT_FOUND, so the line is `{"code":-32001,"message":"selector `#nope` matched nothing"}`, not -32602.
 
 **R-l-47: grid.rs cites `fulgurite-shell/src/lib.rs:694` for the handled `mark_all`; that line is now the shadow oracle's `differs` closure**
 - Area: benches-fixtures. Location: `benches/src/bin/grid.rs:584`. Severity S4. Task T91.74.
