@@ -343,6 +343,12 @@ left is the fold, which is the price of not having a dirty bit.
 2,459 ns** for a short run, and this is the same trade taken in two more
 widgets.
 
+The two rows are printed as `Badge layout, unchanged (memo hit)` and
+`Chip layout, unchanged (memo hit)` since M91 (R-l-20). They kept T26.0's
+`(no memo)` name after this task gave both widgets a memo, so they named
+a miss while timing a hit. The miss has its own rows now, `Badge layout,
+text changed (miss)` and the `Chip` one, with the text alternating.
+
 **One helper, because it was a convention.** `Button` open-coded a
 fold-keyed memo, `Label` had `Measured` and a `Dirty` bit, and `Badge`
 and `Chip` had nothing. `fulgurite::text::FoldedText` is now the one

@@ -28,7 +28,8 @@ fn measure(l: &mut Label<String>, style: &[Style], st: &mut [NodeState]) -> u64 
 }
 
 /// Any leaf's layout against a **real** face — `measure_real` below, for
-/// the two text widgets that carry no memo at all (M26/T26.0).
+/// `Badge` and `Chip`, which carried no memo at all when M26/T26.0 added
+/// their rows and have held a `FoldedText` since M26/T26.8.
 ///
 /// Real rather than the stand-in for the reason `docs/bindings-decision.md`
 /// gives: under `BlockMetrics` a measurement is `char_count × advance`, so
@@ -200,13 +201,19 @@ fn main() {
                 measure_real(&mut c, &mut real, &style, &mut st, wrapped)
             });
 
-            // ---- Badge and Chip: no memo at all — M26/T26.0 -----------
+            // ---- Badge and Chip: hit and miss — M26/T26.0, T26.8 ------
             //
             // Here, inside the real-face arm, and not beside the
-            // stand-in rows above: these two carry no `Measured`, so
-            // their unchanged row *is* a miss, and only a real face can
-            // show that. M26/T26.8's baseline — after it, these must fall
-            // to the hit cost printed above.
+            // stand-in rows above: only a real face can show what a
+            // reshape costs. When T26.0 added the two `unchanged` rows
+            // these widgets carried no memo, so an unchanged layout *was*
+            // a miss, and that was T26.8's baseline
+            // (`docs/results-frame-and-types.md`, T26.8). Both hold a
+            // `FoldedText` now, so `unchanged` times a hit and says so,
+            // and the miss is its own row with the text alternating, as
+            // the label's is above (M91, R-l-20: the rows were still
+            // named "(no memo)" and the line under them still promised a
+            // gap that T26.8 had closed).
             let mut badge: fulgurite_widgets::Badge<String> =
                 fulgurite_widgets::Badge::default();
             badge.set(short.into());
@@ -221,14 +228,31 @@ fn main() {
                 measure_node(&mut badge, &mut real, &bstyle, &mut st, LIMITS);
                 measure_node(&mut chip, &mut real, &cstyle, &mut st, LIMITS);
             }
-            bench("Badge layout, unchanged (no memo)", 20_000, || {
+            bench("Badge layout, unchanged (memo hit)", 20_000, || {
                 measure_node(&mut badge, &mut real, &bstyle, &mut st, LIMITS)
             });
-            bench("Chip layout, unchanged (no memo)", 20_000, || {
+            bench("Chip layout, unchanged (memo hit)", 20_000, || {
                 measure_node(&mut chip, &mut real, &cstyle, &mut st, LIMITS)
             });
+            // `&'static str` storage, so `set` costs a pointer and the
+            // row is the reshape and not a `String`'s allocation.
+            let mut badge_miss: fulgurite_widgets::Badge<&'static str> =
+                fulgurite_widgets::Badge::default();
+            let mut chip_miss: fulgurite_widgets::Chip<&'static str> =
+                fulgurite_widgets::Chip::default();
+            let mut f = false;
+            bench("Badge layout, text changed (miss)", 20_000, || {
+                f = !f;
+                badge_miss.set(if f { "count: 41" } else { "count: 42" });
+                measure_node(&mut badge_miss, &mut real, &bstyle, &mut st, LIMITS)
+            });
+            bench("Chip layout, text changed (miss)", 20_000, || {
+                f = !f;
+                chip_miss.set(if f { "count: 41" } else { "count: 42" });
+                measure_node(&mut chip_miss, &mut real, &cstyle, &mut st, LIMITS)
+            });
             println!(
-                "   against `short, memo warm (hit)` above: the gap is what M26/T26.8 removes"
+                "   the hit rows sit beside `short, memo warm (hit)` above since M26/T26.8; the miss rows are what it removed"
             );
 
             // ---- the text widgets' still frame — M26/T26.7 ------------
