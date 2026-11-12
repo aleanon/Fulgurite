@@ -408,7 +408,10 @@ on `:0`, the RTX 4070.
 → 104.1 MB (+74.4), shared GPU 195.0 → 270.5 MB (+75.4); raw launches,
 kB (one → two): GPU 199,744 → 276,944, 199,724 → 276,984, 199,604 →
 276,796; software 30,456 → 106,640, 30,400 → 106,636, 30,384 → 106,596.
-The script prints both ratios beside their bound.
+The script prints both ratios beside their bound. Since M91 (R-l-34) it
+also **fails** when the judged one, the GPU share, reaches 50%; before
+that it printed "FIRES" and exited 0. The raw ratio stays printed and not
+judged.
 
 **The other T89.10 gates, red and green:**
 

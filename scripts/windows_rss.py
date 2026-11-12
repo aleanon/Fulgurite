@@ -7,10 +7,17 @@ with one window, then 4 s after a click on `#row2` opened the second --
 4 s in), applied once per window. Prints one machine-readable line,
 `rss: <leg> <kB with one window> <kB with two>`, which the shell script
 takes the median of over three launches.
+
+The second window must have **presented** before its 4 s are counted
+(M91, R-l-34): the poll for its first present used to time out in
+silence, and a window with no surface yet reads a low `VmRSS`, which is
+a low GPU share and a K89b that "holds". A fourth argument shortens the
+4 s, for `windows_rss.sh --selftest`'s stub agent only.
 """
 import json, os, socket, sys, time
 
 port, pid, leg = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
+SETTLE = float(sys.argv[4]) if len(sys.argv) > 4 else 4.0
 s = socket.create_connection(("127.0.0.1", port), timeout=60)
 f = s.makefile("rwb")
 n = [0]
@@ -42,7 +49,7 @@ def age_s():
     return up - start / os.sysconf("SC_CLK_TCK")
 
 
-time.sleep(max(0.0, 4.0 - age_s()))
+time.sleep(max(0.0, SETTLE - age_s()))
 keys = [w["key"] for w in call("app.windows")["result"]["windows"]]
 if keys != [1]:
     sys.exit(f"windows-rss[{leg}]: setup: app.windows {keys} before the click (want [1])")
@@ -53,9 +60,17 @@ t = time.time()
 if opened != [2]:
     sys.exit(f"windows-rss[{leg}]: setup: the click on #row2 opened {opened!r} (want [2])")
 # The second window's first present, then the rest of its 4 s.
-while call("app.presents", window=2)["result"]["presents"] < 1 and time.time() - t < 4.0:
+presents = 0
+while True:
+    presents = call("app.presents", window=2)["result"]["presents"]
+    if presents >= 1 or time.time() - t >= SETTLE:
+        break
     time.sleep(0.05)
-time.sleep(max(0.0, 4.0 - (time.time() - t)))
+if presents < 1:
+    sys.exit(f"windows-rss[{leg}]: setup: window 2 presented {presents} frames in {time.time() - t:.1f} s "
+             f"(bound >= 1) -- its VmRSS would be read before its surface exists")
+print(f"  ..  {leg}: window 2 first presented {time.time() - t:.2f} s after the click ({presents} presents, bound >= 1)")
+time.sleep(max(0.0, SETTLE - (time.time() - t)))
 keys = [w["key"] for w in call("app.windows")["result"]["windows"]]
 if keys != [1, 2]:
     sys.exit(f"windows-rss[{leg}]: setup: app.windows {keys} after the click (want [1, 2])")
