@@ -83,8 +83,11 @@ fn the_jsonl_carries_every_method_including_the_ones_that_errored() {
     println!("(result, error) keys: ui.explain {:?}, ui.lint {:?}", keys("ui.explain"), keys("ui.lint"));
     assert_eq!(keys("ui.explain"), (false, true), "a method that failed is not written under `error` alone");
     assert_eq!(keys("ui.lint"), (true, false), "a method that answered is not written under `result` alone");
-    let code = parsed.iter().find(|e| e["method"] == "ui.explain").unwrap()["error"]["code"].as_i64();
-    assert_eq!(code, Some(-32602), "the error object is the protocol's own");
+    // The protocol's own object: its "no node matches" code, and a message.
+    let err = &parsed.iter().find(|e| e["method"] == "ui.explain").unwrap()["error"];
+    println!("ui.explain error: {err}");
+    assert_eq!(err["code"].as_i64(), Some(-32001), "the error object is not the protocol's own");
+    assert!(err["message"].as_str().is_some_and(|m| !m.is_empty()), "the error carries no message");
 }
 
 #[test]
