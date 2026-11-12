@@ -20,7 +20,6 @@
 // `std` feature is off (M13/T13.1), and absent entirely without the
 // `alloc` feature (T13.4).
 #[cfg(feature = "alloc")]
-#[cfg(feature = "alloc")]
 use alloc::string::String;
 #[cfg(feature = "alloc")]
 use alloc::vec::Vec;
@@ -281,14 +280,6 @@ impl<W: Reloadable + Default> Reloadable for Option<W> {
 // The hot-reload ABI, declared once
 // ---------------------------------------------------------------------
 
-/// The symbol names a reloadable app exports and a loader looks up.
-///
-/// Both sides referenced these as byte-string literals — twelve of them
-/// in `fixtures/hot-app` and twelve more in `fixtures/hot-host`, with
-/// nothing checking they agreed. A rename is a runtime `unwrap` on a
-/// `None`, at load time, in a dylib swap. Naming them once makes the
-/// handshake a compile-time fact on the loader side and a single edit on
-/// the app side (`docs/plan-review-fixes.md` F6.7).
 /// **This build of the core, as `name=value` fields** — the core's part
 /// of a hot library's ABI stamp (M37/T37.0, `docs/plan-window-reload.md`
 /// §2.3).
@@ -358,6 +349,14 @@ pub fn crossing_types() -> [Crossing; 6] {
     ]
 }
 
+/// The symbol names a reloadable app exports and a loader looks up.
+///
+/// Both sides referenced these as byte-string literals — twelve of them
+/// in `fixtures/hot-app` and twelve more in `fixtures/hot-host`, with
+/// nothing checking they agreed. A rename is a runtime `unwrap` on a
+/// `None`, at load time, in a dylib swap. Naming them once makes the
+/// handshake a compile-time fact on the loader side and a single edit on
+/// the app side (`docs/plan-review-fixes.md` F6.7).
 pub mod symbols {
     /// `fn() -> *mut c_void` — the application, built by this build's
     /// boot function (M49/T49.4: `export_reloadable_app!` takes it).
