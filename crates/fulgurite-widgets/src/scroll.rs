@@ -205,10 +205,19 @@ impl<W: Widget> ScrollView<W> {
     }
 
     /// How far the content exceeds the viewport, from the last layout —
-    /// the range `scroll` is clamped to.
+    /// the range `scroll` is clamped to, so `scroll = overflow(..)` is
+    /// the end and `scroll >= overflow(..)` is "at the end".
+    ///
+    /// **The viewport is the box inside the padding.** This answers with
+    /// the figure layout clamped against, which it keeps. Until M91
+    /// (R-l-43) it was recomputed from the state array as content minus
+    /// the scroller's *outer* box, which is short by the padding on the
+    /// main axis; a state array has no padding in it, which is why the
+    /// two arguments are no longer read. They stay so that a caller
+    /// holding last frame's states keeps compiling.
     pub fn overflow(&self, st: &[NodeState], i: usize) -> f32 {
-        let (viewport, content) = (st[i].size, st[i + Self::AT].size);
-        (self.axis.main(content) - self.axis.main(viewport)).max(0.0)
+        let _ = (st, i);
+        self.measured_overflow
     }
 }
 

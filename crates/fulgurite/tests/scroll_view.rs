@@ -96,6 +96,24 @@ fn the_offset_is_clamped_to_the_overflow_after_measuring() {
     assert_eq!(s.scroll, 0.0, "NaN is reset, not propagated");
 }
 
+/// M91 (R-l-43): `overflow()` is the range `scroll` is clamped to, with
+/// padding too. It subtracted the scroller's outer box, padding included,
+/// while layout clamps against the viewport inside the padding — so a
+/// "scroll to the end" written as `scroll = overflow()` stopped short by
+/// the padding on the main axis.
+#[test]
+fn overflow_is_the_clamp_range_when_the_scroller_has_padding() {
+    use fulgurite::style::Edges;
+    let sheet = [Rule::new(Selector::Kind("scrollview"), Patch::new().padding(Edges::all(10.0)))];
+    let mut s = tall();
+    s.scroll = 1e9;
+    let st = laid(&mut s, &sheet);
+    println!("padded: outer {}, content {}, scroll clamped to {}, overflow() {}", st[0].size.h, st[1].size.h, s.scroll, s.overflow(&st, 0));
+    assert_eq!(st[0].size.h, 100.0, "setup: the scroller is still 100 tall");
+    assert_eq!(s.scroll, 160.0, "setup: the padding landed -- 240 of content in an 80 px viewport");
+    assert_eq!(s.overflow(&st, 0), s.scroll, "overflow() against the offset layout clamped to");
+}
+
 #[test]
 fn content_that_does_not_overflow_cannot_be_scrolled() {
     let mut s = ScrollView::new(Tall::default());
