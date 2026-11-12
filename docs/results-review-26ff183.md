@@ -1195,6 +1195,7 @@ in the session's workflow journal; what follows is the record.
 - Failure: `export CARGO_TARGET_DIR=$PWD/target/shared; just firmware-delta HEAD~1` on a task that grew firmware_interactive by 2 KB: the first run FAILs correctly. A second run (cache hit) prints `.text N -> N (+0)` and exits 0, so K4's per-task cap passes for a task over it.
 - Showing: With an absolute CARGO_TARGET_DIR exported: plant `static PAD: [u8; 2048]` used by firmware_interactive's main in the work tree, then run `./scripts/firmware_delta.sh HEAD` twice. Run 1 prints 'FAIL: firmware_interactive grew 2048 B' and exits 1. Run 2 prints '(+0) bound 1000' and exits 0.
 - Fix: Copy the base binaries into `$WT/.fwd-bin/` (or record their sizes in `.fwd-sizes`) at build time and read those. Or force `CARGO_TARGET_DIR=$PWD/target` inside the base subshell.
+- Corrected on fixing (2026-11-12): worse than written. Run 1 does not fail correctly either. Cargo keys a path package by its place in the workspace, so the base worktree and the work tree share one fingerprint in a shared target dir, and the work build that follows a base build is "fresh" and never rebuilt: a planted 2,048 B table read +0 on the first run as well. Recording sizes would not have fixed that, so the fix is the second option, the base's own forced target dir.
 
 **R-l-34: windows-rss runs in `just live` but never fails: K89b prints FIRES with exit 0, and window 2's first present is not asserted**
 - Area: scripts. Location: `scripts/windows_rss.sh:82`. Severity S3. Task T91.74.

@@ -64,16 +64,46 @@ sections() {
 
 # The base side, built once per commit and kept: a worktree at BASE with
 # its own target dir, so the work tree's incremental build is untouched.
+#
+# ITS OWN TARGET DIR IS FORCED (M91, R-l-33). The base build used to
+# inherit the caller's CARGO_TARGET_DIR. With that absolute (or a
+# `[build] target-dir` in a config file) both sides wrote the same paths,
+# and two things went wrong at once:
+#   - `.fwd-paths` recorded the shared paths, so every later run read the
+#     work tree's last build as "base" and printed +0;
+#   - cargo keys a path package by its place in the workspace, so the two
+#     checkouts shared one fingerprint, and the work build after a base
+#     build was "fresh" and not rebuilt at all.
+# So the base builds under `$WT/target`, whatever the environment says
+# (the variable outranks a config file), and a cache whose recorded paths
+# are not inside the base worktree is not a cache: it is rebuilt.
 WT=target/firmware-delta/$SHA
+WT_ABS=$PWD/$WT
+base_paths_inside() {
+    [ -s "$WT/.fwd-paths" ] || return 1
+    local name path
+    while read -r name path; do
+        case $path in "$WT_ABS"/target/*) ;; *) return 1 ;; esac
+    done < "$WT/.fwd-paths"
+}
+if [ -f "$WT/.fwd-built" ] && ! base_paths_inside; then
+    echo "firmware-delta: the cached base at ${SHA:0:12} recorded binaries outside its own worktree; rebuilding it" >&2
+    rm -f "$WT/.fwd-built"
+fi
 if [ ! -f "$WT/.fwd-built" ]; then
     if [ ! -d "$WT" ]; then
         mkdir -p target/firmware-delta
         git worktree add -q --detach "$WT" "$SHA" || {
             echo "firmware-delta: cannot create a worktree at $SHA" >&2; exit 1; }
     fi
-    (cd "$WT" && source scripts/lib/firmware.sh && firmware_build \
+    (cd "$WT" && export CARGO_TARGET_DIR="$WT_ABS/target" \
+        && source scripts/lib/firmware.sh && firmware_build \
         && printf '%s\n' "$FIRMWARE_PATHS" > .fwd-paths) || {
         echo "firmware-delta: the firmware does not build at $SHA" >&2; exit 1; }
+    base_paths_inside || {
+        echo "firmware-delta: the base build at ${SHA:0:12} put its binaries outside $WT/target:" >&2
+        sed 's/^/    /' "$WT/.fwd-paths" >&2
+        exit 1; }
     touch "$WT/.fwd-built"
 fi
 FIRMWARE_PATHS=$(cat "$WT/.fwd-paths")
@@ -81,6 +111,13 @@ FIRMWARE_PATHS=$(cat "$WT/.fwd-paths")
 base=$(sections)
 
 firmware_build || exit 1
+# The work side must not be the base side's files (R-l-33): were they the
+# same path, the delta would be a binary against itself.
+while read -r _ wpath; do
+    case $wpath in "$WT_ABS"/*)
+        echo "firmware-delta: the work tree built into the base worktree ($wpath)" >&2; exit 1 ;;
+    esac
+done <<<"$FIRMWARE_PATHS"
 work=$(sections)
 
 rc=0
