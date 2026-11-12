@@ -5,8 +5,12 @@ edition.workspace = true
 license.workspace = true
 publish = false
 
-# Code-size comparison: two binaries doing the same work over the same
-# 90-node shape, one per path. No dev-dependencies, no features.
+# Code-size record: one binary, `binsize`, laying out and painting a
+# 90-node shape, so `nm` can attribute the framework's bytes. It was a
+# comparison of two binaries, one per path; the other path is gone and so
+# is its binary. `just check-extra` builds this one and prints its size.
+# Nothing bounds the figure: it is a record, and it cannot fail.
+# No dev-dependencies, no features.
 [dependencies]
 fulgurite-widgets = { path = "../../crates/fulgurite-widgets" }
 fulgurite = { path = "../../crates/fulgurite" }
