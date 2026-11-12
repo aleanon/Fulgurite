@@ -20,6 +20,30 @@ fn a_nice_scale_and_its_labels() {
     let f = |v: f32, s: f32| fmt_num(v, s, &mut [0u8; 16]).to_string();
     assert_eq!((f(30.0, 10.0), f(2.5, 0.5), f(0.05, 0.01), f(0.0, 1.0), f(-3.0, 1.0)),
         ("30".into(), "2.5".into(), "0.05".into(), "0".into(), "-3".into()));
+
+    // M91 (R-l-42): a scale under 0.01 still tells its ticks apart. The
+    // decimals stopped at two, so every label of a 0.001 step read
+    // "0.00", and so did the hover readout, which formats at a tenth of
+    // the step.
+    for max in [0.004f32, 0.0004, 0.03, 0.000_07] {
+        let (step, ticks) = nice_scale(max);
+        let labels: Vec<String> = (0..=ticks).map(|t| f(step * t as f32, step)).collect();
+        let mut distinct = labels.clone();
+        distinct.sort();
+        distinct.dedup();
+        println!("max {max}: step {step} x {ticks}, labels {labels:?} ({} distinct of {})", distinct.len(), labels.len());
+        assert!(ticks >= 2, "setup: a scale with one tick has nothing to tell apart");
+        assert_eq!(distinct.len(), labels.len(), "tick labels repeat for max {max}: {labels:?}");
+    }
+    // The readout of three bars on a 0.001 scale, at a tenth of the step.
+    let (step, _) = nice_scale(0.004);
+    let tips = [f(0.001, step / 10.0), f(0.004, step / 10.0), f(0.0025, step / 10.0)];
+    println!("readouts at step {step}: {tips:?}");
+    assert_eq!(tips, ["0.0010", "0.0040", "0.0025"]);
+    // And nothing the buffer cannot hold: a large value on a fine step,
+    // and a step finer than a label can show.
+    assert_eq!(f(1234.5, 0.001), "1234.500");
+    assert_eq!(f(0.0, 1e-20), "0.000000000");
 }
 
 #[derive(StaticTree, Default)]

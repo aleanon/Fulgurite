@@ -560,6 +560,9 @@ impl<const KIND: u8> Chart<KIND> {
     }
 }
 
+/// The most decimals [`fmt_num`] writes, however fine the step.
+const MAX_DECIMALS: usize = 9;
+
 /// A tick step of 1, 2 or 5 times a power of ten that splits `max` into
 /// at most five ticks, and how many. No `libm`: the powers are found by
 /// multiplying, which is exact enough for a label.
@@ -580,12 +583,24 @@ pub fn nice_scale(max: f32) -> (f32, usize) {
     (step, ticks.max(1))
 }
 
-/// `v` as text, with as many decimals as `step` needs (0, 1 or 2), into
-/// `buf`. No `format!`: this runs in `paint` on a crate that has no
-/// allocator in its smallest profile.
+/// `v` as text, with as many decimals as `step` needs, into `buf`. No
+/// `format!`: this runs in `paint` on a crate that has no allocator in
+/// its smallest profile.
+///
+/// **As many as `step` needs is the position of its first digit**: none
+/// for a step of 1 or more, one for 0.5, three for 0.002, and at most
+/// nine (`MAX_DECIMALS`), which is what the buffer and an `f32` can carry.
+/// Until M91 (R-l-42) it stopped at two, while [`nice_scale`] steps down
+/// to any power of ten, so every tick of a scale under about 0.02 read
+/// "0.00".
 pub fn fmt_num(v: f32, step: f32, buf: &mut [u8; 16]) -> &str {
-    let decimals = if step >= 1.0 { 0 } else if step >= 0.1 { 1 } else { 2 };
-    let scale = [1.0, 10.0, 100.0][decimals];
+    // The tolerance is for a step `nice_scale` reached by dividing:
+    // 0.0019999999 is a step of 0.002.
+    let (mut decimals, mut scale) = (0usize, 1.0f32);
+    while decimals < MAX_DECIMALS && step * scale < 0.999 {
+        decimals += 1;
+        scale *= 10.0;
+    }
     let neg = v < 0.0;
     let mut n = fulgurite::num::round(v.abs() * scale) as u64;
     let mut i = buf.len();
