@@ -67,6 +67,12 @@ launcher's own, 77 for no display, 0 otherwise.
 Without an agent (`--no-agent`: `gpu_parity`, `wake_gate`) steps 2, 4
 and 5 are skipped; `--settle S` waits S seconds, checking the child is
 alive, instead of waiting for a port.
+
+`--min-run S` (M91, R-l-35) is for an app that is expected to exit by
+itself after doing something that takes time: it must have run at least S
+seconds from launch to exit, and the time is printed beside the floor.
+Exit status 0 alone cannot tell "ran to its own end" from "returned at
+once", which is what a windowless program does when its loop exits early.
 """
 from __future__ import annotations
 
@@ -79,6 +85,7 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -343,6 +350,9 @@ def main() -> int:
                          "Default: quit with an agent, kill without (M48/T48.13)")
     ap.add_argument("--expect-exit",
                     help="the app must exit by itself after the drive: an integer, or `nonzero`")
+    ap.add_argument("--min-run", type=float, default=None,
+                    help="with --stop wait or --expect-exit: the app must have run at least this "
+                         "many seconds before it exited by itself")
     ap.add_argument("--expect-panics", default="0",
                     help="how many `panicked at` lines the log must hold -- the panics this leg "
                          "provokes on purpose. Exact, so one more is still a failure; `N-M` for a "
@@ -350,6 +360,8 @@ def main() -> int:
                          "for a panicking boot is booted again when the watcher builds it again)")
     ap.add_argument("drive", nargs=argparse.REMAINDER)
     a = ap.parse_args()
+    if a.min_run is not None and not (a.stop == "wait" or a.expect_exit):
+        ap.error("--min-run needs --stop wait or --expect-exit: only an app that exits by itself has a run time")
     if a.stop is None:
         # Every window with an endpoint quits over `app.quit` and must exit
         # 0 within 2 s (M48/T48.13, §2.5 of plan-drive-identity.md).
@@ -397,6 +409,22 @@ def main() -> int:
     logf = open(log, "wb")
     child = subprocess.Popen([a.exe, *a.arg], env=env, stdout=logf, stderr=subprocess.STDOUT,
                              stdin=subprocess.DEVNULL, start_new_session=True)
+    # When the child really exited, for --min-run: noted by a waiter thread
+    # at the exit itself. The launcher's own steps take seconds (the
+    # placement check alone waits up to 3 for a window), so "now, when the
+    # launcher got round to looking" credits an app that returned at once
+    # with a run of 3 s.
+    launched_at = time.monotonic()
+    exited_at = []
+
+    def note_exit():
+        child.wait()
+        exited_at.append(time.monotonic())
+
+    # Only for a leg that asks: every other leg waits on the child as before.
+    waiter = threading.Thread(target=note_exit, daemon=True)
+    if a.min_run is not None:
+        waiter.start()
     say(tag, f"launched {a.exe} as pid {child.pid}"
              + (f" on 127.0.0.1:{port}" if port else "") + f", log {log.relative_to(ROOT)}")
 
@@ -548,6 +576,13 @@ def main() -> int:
                 verdict.append("the app was expected to exit and was still running after "
                                f"{a.timeout if a.stop == 'wait' else 10:.0f} s")
             code = child.returncode
+            if a.min_run is not None and code is not None:
+                waiter.join(timeout=2)
+                ran = (exited_at[0] if exited_at else time.monotonic()) - launched_at
+                say(tag, f"ran {ran:.2f} s before exiting by itself (floor {a.min_run:.2f} s)")
+                if ran < a.min_run:
+                    verdict.append(f"the app exited after {ran:.2f} s, under its {a.min_run:.2f} s floor -- "
+                                   "it did not run to its own end")
             if quit_at is not None and code is not None:
                 ms = (time.time() - quit_at) * 1000
                 still = answering(port)

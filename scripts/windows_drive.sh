@@ -127,8 +127,22 @@ done
 # ...and with no endpoint at all it still runs to its own Quit: nothing but
 # the window crate asks for its first frame, and a daemon nobody drives
 # never ticked until that was found (T89.6, What building found).
+#
+# "Runs to its own Quit" is a run time, not an exit status (M91, R-l-35).
+# This leg has no drive, so exit 0 within 10 s was all it asserted, and a
+# daemon whose loop returned at once passed it. Its Quit is at tick
+# QUIT_AT of PERIOD_MS each (examples/daemon/src/lib.rs, read here so the
+# floor follows them): the process must have lived nine tenths of that.
 echo "== phase 5: daemon, no agent, runs to its own Request::Quit =="
+period_ms=$(sed -nE 's/^pub const PERIOD_MS: f64 = ([0-9.]+);.*/\1/p' examples/daemon/src/lib.rs)
+quit_at=$(sed -nE 's/^pub const QUIT_AT: u64 = ([0-9]+);.*/\1/p' examples/daemon/src/lib.rs)
+floor=$(LC_ALL=C awk -v p="$period_ms" -v q="$quit_at" 'BEGIN { printf "%.2f", p * q * 0.9 / 1000 }')
+echo "  ..  setup: Request::Quit at tick ${quit_at:-?} x ${period_ms:-?} ms; floor $floor s (nine tenths)"
+LC_ALL=C awk -v f="$floor" 'BEGIN { exit !(f >= 1.0) }' || {
+    echo "windows-drive: FAIL -- setup: the daemon's quit time read as $floor s (QUIT_AT '$quit_at', PERIOD_MS '$period_ms'), so the floor bounds nothing"
+    exit 1
+}
 $LAUNCH --leg "phase5-noagent" --exe target/release/daemon --no-agent \
-    --stop wait --timeout 10 --expect-exit 0
+    --stop wait --timeout 10 --expect-exit 0 --min-run "$floor"
 
 echo "windows-drive: phase 1 passed under both strategies (app.windows [1], \"window\": 7 refused, \"window\": 1 clicks, app.quit exits 0); phase 2 passed under both (open, route, shape, one port, panic, close); phase 3 passed under both (posts: the clicked row, an idle target, a closed target); phase 4 passed under both (a screenshot and an IME area answered by their own window); phase 5 passed under both (a daemon: ticks unobserved, opens and closes its panel, ignores a windowless Quit key, ends on Request::Quit, with or without an endpoint)"
