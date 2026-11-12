@@ -164,8 +164,10 @@ was not wired up.
 
 ```text
 Select<S> {
-    trigger: Button<S, String>,
-    menu:    Popup<Repeat<Button<S, String>>>,
+    trigger:    Button<S, String>,
+    menu:       Popup<Repeat<Button<S, String>>>,
+    on_dismiss: fn(&mut S, &EventCtx),
+    current:    Option<usize>,
 }
 ```
 
@@ -175,17 +177,57 @@ about the tree's shape. One `bind` configures a recycled row's label and
 its `on_click`, and one handler serves every row because `EventCtx::row`
 says which was hit.
 
-It owns **opening**: a press on the trigger is consumed in
-`Node::on_event`, the hook a widget has for its own state. It cannot be
-an `on_click` — that is `fn(&mut S, ..)`, and from `&mut S` a widget is
-reachable only as `&mut dyn Node`.
+It is **controlled**: whether the menu is open is the *application's*
+state, as a `Toggle`'s flag is, and the widget never flips it (since
+M33/T33.3; until then a press on the trigger was consumed in the
+widget's own `Node::on_event`, and the application closed the menu by
+reaching into the tree, which a handler that cannot reach the tree
+cannot do). So an application writes four things, and
+`crates/fulgurite/tests/select.rs` is the smallest one that has them all.
+The state:
 
-It does not own **closing**, and that is the interesting half. A press
-outside every open overlay is dismissed and consumed by
-`dispatch_overlaid` before any widget sees it, so pressing the trigger
-while the menu is open closes it and does *not* reopen it. That is what
-every desktop toolkit does, and here it is what happens when you write
-no code for it.
+```text
+{{#include ../../crates/fulgurite/tests/select.rs:state}}
+```
+
+The binding that carries it into the popup — written by hand here, and
+what `#[bind(ui.sel.menu.open, open)]` generates:
+
+```text
+{{#include ../../crates/fulgurite/tests/select.rs:bind_open}}
+```
+
+A row, whose `on_click` records the choice and closes the menu:
+
+```text
+{{#include ../../crates/fulgurite/tests/select.rs:row}}
+```
+
+And the two handlers on the widget itself. **Opening** is the trigger's
+`on_click` — the trigger is a `Button` — and **dismissal** is
+`on_dismiss`:
+
+```text
+{{#include ../../crates/fulgurite/tests/select.rs:wire}}
+```
+
+Neither is optional, and the same file shows what each omission does.
+Leave the trigger's `on_click` at its default and a click on it opens
+nothing: the widget does not open itself. Leave `on_dismiss` at its
+default and the menu comes back. Escape and a press outside every open
+overlay are handled by `dispatch_overlaid` before any widget sees them:
+it closes the popup, then asks the popup's owner for its `on_dismiss`
+and runs it. Without that call the application's state still says
+"open", and the next binding writes it back.
+
+What you do *not* write is the classic dropdown bug's fix. Pressing the
+trigger while the menu is open is a press outside the overlay, so it is
+dismissed and consumed, and its release is swallowed with it — the
+trigger's `on_click` never runs, and the menu closes and does *not*
+reopen. That is what every desktop toolkit does.
+
+`current` is controlled the same way: the application writes the chosen
+index, and the reopened menu marks that row.
 
 ### Reaching inside a composite
 

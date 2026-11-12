@@ -31,6 +31,7 @@ struct Ui {
     sel: Select<App>,
 }
 
+// ANCHOR: state
 #[derive(Default)]
 struct App {
     ui: Ui,
@@ -41,6 +42,7 @@ struct App {
     open: bool,
     dismissed: u32,
 }
+// ANCHOR_END: state
 
 impl fulgurite::event::App for App {
     // M33: this app keeps handlers on the whole of itself.
@@ -62,11 +64,14 @@ impl fulgurite::event::App for App {
     fn tree_mut(&mut self) -> &mut Ui {
         &mut self.ui
     }
+    // ANCHOR: bind_open
     fn update(&mut self) -> bool {
         fulgurite::bind::BindValue::bind_value(&mut self.ui.sel.menu.open, &self.open)
     }
+    // ANCHOR_END: bind_open
 }
 
+// ANCHOR: row
 fn bind(r: &mut Row<App>, i: usize) {
     r.label = format!("option {i}");
     r.on_click = |s: &mut App, cx: &EventCtx| {
@@ -74,6 +79,7 @@ fn bind(r: &mut Row<App>, i: usize) {
         s.open = false;
     };
 }
+// ANCHOR_END: row
 
 fn sheet() -> Vec<Rule> {
     vec![
@@ -94,12 +100,14 @@ struct Fx {
 impl Fx {
     fn new(count: usize) -> Fx {
         let mut app = App::default();
+        // ANCHOR: wire
         app.ui.sel = Select::new(count, ROW_H, bind);
         app.ui.sel.trigger.on_click = |s: &mut App, _: &EventCtx| s.open = true;
         app.ui.sel.on_dismiss = |s: &mut App, _: &EventCtx| {
             s.open = false;
             s.dismissed += 1;
         };
+        // ANCHOR_END: wire
         let mut styles = vec![Style::default(); Ui::NODE_COUNT];
         cascade_deep(&mut app.ui, &sheet(), &mut styles);
         let mut f = Fx {
@@ -207,9 +215,10 @@ fn a_press_on_the_trigger_opens_it() {
 }
 
 /// **The classic dropdown bug.** A press outside every overlay is
-/// dismissed and consumed by the pass, so the trigger must never see it
-/// — and `Select::on_event` writes `open = true` rather than `!open` so
-/// that even if it did, it could not reopen what was just closed.
+/// dismissed and consumed by the pass, and so is its release
+/// (`InputState::swallow_release`), so the trigger's `on_click` — which
+/// is what opens a controlled `Select` since M33/T33.3 — never runs and
+/// cannot reopen what was just closed.
 #[test]
 fn pressing_the_trigger_again_closes_it_and_leaves_it_closed() {
     let mut f = Fx::new(18);
