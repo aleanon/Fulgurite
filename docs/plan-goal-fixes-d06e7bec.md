@@ -2,9 +2,10 @@
 
 > **Status: written 2026-11-16. Not started. Not yet reviewed.** The
 > plan for what `docs/results-review-d06e7bec.md` found: 146 findings
-> against the owner's goals, no S0 or S1, 23 S2. §4's twelve decisions
-> are the owner's and are **open**; each carries a recommendation, and
-> the tasks that wait on one say so. Earlier plans in this repository
+> against the owner's goals, no S0 or S1, 23 S2. Of §4's twelve
+> decisions the owner took five on 2026-11-16 (D1, D3, D4, D5, D6);
+> seven are **open**, each with a recommendation, and the tasks that
+> wait on one say so. Earlier plans in this repository
 > were each revised after a multi-lens review of the plan itself, and
 > each review found vacuous showing steps. This one has not had that
 > review yet.
@@ -63,9 +64,11 @@ stack` for emitted layout code. The frame arm and K91d's rect arm
 (`docs/results-gpu.md` §2a) must not move outside their spread for any
 task that touches the paint or layout path.
 
-**API breaks are batched.** Several fixes change a public signature.
-Under D4 they land together in close group 8, so a consumer meets one
-break.
+**API breaks cost nothing here (D4, decided).** A fix that changes a
+public signature lands with its task, in its own phase, and is taken
+even for a slight improvement. No break is deferred or batched, and no
+compatibility alias is kept. The book and every example move in the
+same commit, as doc currency already requires.
 
 ## 2. The tasks
 
@@ -220,8 +223,8 @@ R-g-api-7, R-g-widgets-8, R-g-trait-8).
   - Show: a fixture crate outside the workspace's feature set with one
     hand-written `Node`, built with and without the core's `observe`.
     Red today on one of the two.
-- `#[non_exhaustive]` on the enums a consumer matches (R-g-trait-8) is
-  an API break and waits for D4 and close group 8.
+- `#[non_exhaustive]` on the enums a consumer matches (R-g-trait-8)
+  lands here (D4).
 
 **T92.24 — the platforms nothing builds** (R-g-feat-7, R-g-deps-5,
 R-g-desk-12, R-g-mob-7).
@@ -238,7 +241,8 @@ R-g-desk-12, R-g-mob-7).
 
 **T92.25 — the small ones** (R-g-feat-8, R-g-feat-10, R-g-feat-14,
 R-g-feat-5, R-g-deps-6, R-g-api-14, R-g-trait-13).
-- Feature names that do not say what they gate (D8).
+- Feature names that do not say what they gate (D8). Under D4 a rename
+  needs no alias.
 - Test hooks driven by environment variables in every release window
   (R-g-api-14): behind a feature, with `just live` enabling it.
 - The dev-profile overrides that make a debug build usable reach no
@@ -411,7 +415,7 @@ R-g-mob-12, R-g-desk-9, R-g-robust-3).
   application. M89's resume leg is the starting point.
 - The software present path panics on any surface error and `run`
   cannot return one. It reports a dropped frame as the GPU path does,
-  and `run` returns a `Result` (an API break: D4).
+  and `run` returns a `Result`.
 - Show: a surface stub that fails once. Red today: a panic.
 
 **T92.55 — the backend on a phone** (R-g-mob-6, R-g-mob-10, R-g-gpu-1).
@@ -545,7 +549,7 @@ ruling).
 
 **Close group 7: Phase G.**
 
-### Phase H — the consumer's API, and the one break
+### Phase H — the consumer's API
 
 **T92.90 — a row bind reaches application state** (R-g-api-1). The S2 in
 the API. A repeater's bind is `fn(&mut T, usize)`, so the showcase
@@ -567,12 +571,12 @@ Hand-written wrappers pad their const tables to 256 entries, about
 
 **T92.92 — options that are data** (R-g-api-4, R-g-widgets-4). Option
 widgets take `&'static str` only and truncate silently at small caps. A
-truncation becomes a lint (`W10xx`) at once; owned options follow D4.
+truncation becomes a lint (`W10xx`), and options become owned data.
 
 **T92.93 — signatures that cannot grow** (R-g-trait-11, R-g-trait-12,
 R-g-api-2). `Event::Scroll` carries only `dy`; `Renderer` cannot express
 damage or resources; the derive refuses generic structs. All three are
-breaks or need one.
+breaks, which D4 allows.
 
 **T92.94 — the documents an extender needs** (R-g-api-11, R-g-api-12,
 R-g-trait-9, R-g-raster-13). The custom-widget chapter cannot be
@@ -599,7 +603,7 @@ sources. Whether to publish at all is D10; these are worth doing either
 way. R-g-deps-10 reopens a recorded decision (`rfd`'s `gtk3`) on changed
 facts, which is D12.
 
-**Close group 8: Phase H, with every API break batched under D4.**
+**Close group 8: Phase H.**
 
 ## 3. Order and closes
 
@@ -616,7 +620,7 @@ machine (T92.0 says why), and its row here records the SHA.
 | 5 | E (mobile) | 1, 2, 3; T92.66 for T92.55 | not started |
 | 6 | F (speed) | 0, 1 | not started |
 | 7 | G (GPU) | T92.22 | not started |
-| 8 | H (API) | D4 | not started |
+| 8 | H (API) | — | not started |
 
 Groups 1, 2, 3 and 6 are independent of each other after group 0 and can
 run in either order. The recommended order is 0, 1, 2, 3, 4, 5, 6, 7, 8:
@@ -629,35 +633,38 @@ review's verdict table (results §2) against the code. If "partly met"
 has not moved for the goals those groups serve, the plan's premise is
 wrong and it is revised before group 4.
 
-## 4. Decisions — OPEN, the owner's
+## 4. Decisions — five DECIDED 2026-11-16, seven OPEN
 
-Each has a recommendation. Tasks that wait on one say so.
+The open ones each have a recommendation. Tasks that wait on one say
+so.
 
 - **D1 — may this plan add a crate?** The iced roadmap's D1 was "no new
   crate". The driver (T92.30) and a device canvas (T92.41) each have a
-  natural home in one. *Recommended: the driver in the core behind no
-  feature if the kill rule holds; one new crate for the device canvas.*
+  natural home in one. **DECIDED: yes, add crates where needed.** The
+  plan's default stays the driver in the core if its kill rule holds,
+  and a crate for the device canvas.
 - **D2 — a bundled fallback face behind a feature** (T92.10), so a
   window never draws blocks. It costs binary size and needs a licence
   that allows redistribution. *Recommended: yes, off by default.*
 - **D3 — Android showing.** If no emulator runs on this machine, either
   the owner provides a device or image, or mobile findings close as
-  `fixed-unshown`. *Recommended: try the emulator in T92.50 and decide
-  then.*
+  `fixed-unshown`. **DECIDED: try the emulator when T92.50 starts.**
 - **D4 — API breaks.** Several fixes change public signatures
   (`run` returning a `Result`, `Event::Scroll`, the repeater bind,
-  `#[non_exhaustive]`). *Recommended: allowed, batched in group 8, with
-  a migration note in the book.*
+  `#[non_exhaustive]`). **DECIDED: breaks are of no consequence. Make a
+  breaking change even where it offers only a slight improvement.** So
+  nothing is batched, and where a task chose a weaker fix to avoid a
+  break, it takes the stronger one (§1).
 - **D5 — the comparison harness** (T92.1): vendored into this repository
   or kept beside it, and which embedded framework is the comparison.
-  *Recommended: in the repository, outside the default workspace
-  members; LVGL as the embedded arm.*
+  **DECIDED as recommended: in the repository, outside the default
+  workspace members; LVGL as the embedded arm.**
 - **D6 — is the web a target?** No manifest names it and no doc decides
-  against it. *Recommended: record it as out of scope for M92.*
+  against it. **DECIDED as recommended: out of scope for M92.**
 - **D7 — defaults after T92.20.** *Recommended: unchanged (X11 and
   Wayland both on), so no consumer's build changes without asking.*
 - **D8 — feature renames** (`truetype`, `agent` in the shell).
-  *Recommended: add clear names as aliases, keep the old ones.*
+  *Recommended, changed by D4: rename them outright, with no alias.*
 - **D9 — ship profiles in the workspace** (T92.2) and name one as the
   recommended release profile. *Recommended: yes, both.*
 - **D10 — is publishing a goal?** T92.97's hygiene is worth doing either

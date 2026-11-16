@@ -1079,9 +1079,12 @@ found" section rather than silently replacing itself.
     built before its fix; every optimisation's kill rule is written in
     the plan; a reach finding is shown on its target or closes as
     `fixed-unshown`; a new seam ships with a second implementation.
-  - **Twelve owner decisions are open (§4)**, each with a
-    recommendation: a new crate, a bundled font, Android showing, API
-    breaks, the comparison harness, and others.
+  - **Five owner decisions were taken 2026-11-16 (§4):** crates may be
+    added (D1); Android is tried on an emulator at T92.50 (D3); **API
+    breaks are of no consequence, and are made even for a slight
+    improvement** (D4); the comparison harness moves into the
+    repository with LVGL as its embedded arm (D5); the web is out of
+    scope (D6). Seven are open, each with a recommendation.
   - **Its stop rule:** after groups 0 to 3 the review's verdict table is
     re-run, and the plan is revised if the verdicts have not moved.
 
