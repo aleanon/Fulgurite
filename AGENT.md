@@ -1068,6 +1068,23 @@ found" section rather than silently replacing itself.
   - No reviewer could run anything, so each finding names its showing
     and is not a defect until that goes red.
 
+- **M92 — `docs/plan-goal-fixes-d06e7bec.md`** (T92.0–T92.97): the plan
+  for that review, built around its root causes rather than its 146
+  findings one by one. **Written 2026-11-16. Not started, and not yet
+  reviewed.**
+  - **Order:** measure first (Phase 0), then fonts, features a consumer
+    can turn, one portable frame loop, embedded pixels, mobile, speed,
+    the GPU, and the consumer's API. Nine close groups.
+  - **Four rules beyond M91's protocol (§1):** a cost finding's arm is
+    built before its fix; every optimisation's kill rule is written in
+    the plan; a reach finding is shown on its target or closes as
+    `fixed-unshown`; a new seam ships with a second implementation.
+  - **Twelve owner decisions are open (§4)**, each with a
+    recommendation: a new crate, a bundled font, Android showing, API
+    breaks, the comparison harness, and others.
+  - **Its stop rule:** after groups 0 to 3 the review's verdict table is
+    re-run, and the plan is revised if the verdicts have not moved.
+
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
 `fulgurite_agent::harness::TestApp`) and T12.2 (golden images with a
