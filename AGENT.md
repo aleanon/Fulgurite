@@ -1036,14 +1036,37 @@ found" section rather than silently replacing itself.
     - **Measured:** 1. R-close-5 (Basic's multi-face path, about 60x
       Latin at 100 KB, profiled to fontdue's `Layout::finalize`) is
       accepted as measured by the owner, 2026-11-12.
-    - **Open:** 39 S3/S4 findings from round 2 (T91.74), started
-      2026-11-12.
+    - **Round 2's 39 S3/S4 findings (T91.74) were fixed 2026-11-12**
+      on the owner's word, one commit each: **`just ci-verify d06e7bec`
+      green** (31 steps, 0 failed, 0 skipped). 192 fixed in all, and
+      nothing is open.
+      - Two earlier runs at that commit failed `idle-count` at 64 wakes
+        against 63, taken beside a review's agents. Three standalone
+        runs read 62. The leg counts involuntary context switches, so
+        its bound moves with load, and it has no slack.
     - **The lesson the closes kept teaching:** a phase's own runs missed
       what `just ci` refused nine times. The misses were a gate that
       never ran on Xephyr, a stale headline, a brittle plant, a private
       rustdoc link, an unlisted system-font test, a book include, dead
       code under one feature set, a role column, and two intermittent
       live legs. The phase brief grew a check for each.
+
+- **`docs/results-review-d06e7bec.md`** (2026-11-13): a review of the
+  whole repository **against the goals** (speed, resource efficiency,
+  embedded, mobile and desktop reach, modularity through traits and
+  feature flags). Fourteen area reviewers, a skeptic each, and a critic.
+  It built nothing, and nothing in it is queued.
+  - **Counts:** 146 findings stand, none S0 or S1. S2: 23, S3: 97,
+    S4: 26. 30 more were set aside as refuted or already decided.
+  - **Verdicts (§2):** speed, resources, embedded and both kinds of
+    modularity are partly met; desktop is met on Linux/X11 only; mobile
+    is not met.
+  - **§3's themes are where a milestone should start.** The largest:
+    the frame loop lives only in the std shell; fonts have no seam and
+    are parsed more than once; nothing below std produces pixels;
+    dependency features are not passed through.
+  - No reviewer could run anything, so each finding names its showing
+    and is not a defect until that goes red.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

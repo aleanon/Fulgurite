@@ -162,6 +162,7 @@ arm or recipe that produced its figures.
 | [`results-paint-sink.md`](results-paint-sink.md) | what the `Painter` sink costs | **live** results |
 | [`results-paint-vocabulary.md`](results-paint-vocabulary.md) | The paint vocabulary: gradients, paths, vector text | **live** results |
 | [`results-review-26ff183.md`](results-review-26ff183.md) | Multi-agent review of fulgurite at 26ff183 | **live**, a review; its fixes are M91 |
+| [`results-review-d06e7bec.md`](results-review-d06e7bec.md) | Multi-agent review against the goals (speed, resources, embedded/mobile/desktop, modularity) at d06e7bec | **live**, a review; nothing in it is fixed or queued |
 | [`results-shader.md`](results-shader.md) | A GPU you can extend: the backend seam and custom shaders | **live** results |
 | [`results-text.md`](results-text.md) | Text: what the measurer, the painter and the editors agree on | **live** results |
 | [`results-transitions.md`](results-transitions.md) | Transitions: hover, press and focus that move | **live** results |

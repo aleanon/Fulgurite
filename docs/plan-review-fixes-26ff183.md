@@ -1724,6 +1724,12 @@ the stop rule, until the owner asked for them on 2026-11-12.
 - **Two book lists are now held to the code** by existing checks:
   `layout.md`'s modes and lengths (`check_attr_table.sh`) and
   `agent.md`'s selector terms (`check_agent_methods.sh`).
+- **Closed: `just ci-verify d06e7bec` green** (31 steps, 0 failed, 0
+  skipped), 2026-11-16, on its third run. The first two failed
+  `idle-count`'s live-`.lss` leg at 64 wakes against 63 while a review's
+  agents were running; three standalone runs read 62, and the quiet run
+  63. The leg counts involuntary context switches, so it moves with
+  load.
 - **Not gated:** R-l-17's window-side line was shown live three times
   with a one-off script that warps the pointer, so it has no standing
   gate. R-l-22 was shown natively, not under miri.
