@@ -1083,8 +1083,9 @@ found" section rather than silently replacing itself.
     added (D1); Android is tried on an emulator at T92.50 (D3); **API
     breaks are of no consequence, and are made even for a slight
     improvement** (D4); the comparison harness moves into the
-    repository with LVGL as its embedded arm (D5); the web is out of
-    scope (D6). Seven are open, each with a recommendation.
+    repository with LVGL as its embedded arm (D5); a bundled fallback
+    face ships behind a feature that is off by default (D2). Seven are
+    open, each with a recommendation.
   - **Its stop rule:** after groups 0 to 3 the review's verdict table is
     re-run, and the plan is revised if the verdicts have not moved.
 

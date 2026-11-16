@@ -3,7 +3,7 @@
 > **Status: written 2026-11-16. Not started. Not yet reviewed.** The
 > plan for what `docs/results-review-d06e7bec.md` found: 146 findings
 > against the owner's goals, no S0 or S1, 23 S2. Of §4's twelve
-> decisions the owner took five on 2026-11-16 (D1, D3, D4, D5, D6);
+> decisions the owner took five on 2026-11-16 (D1, D2, D3, D4, D5);
 > seven are **open**, each with a recommendation, and the tasks that
 > wait on one say so. Earlier plans in this repository
 > were each revised after a multi-lens review of the plan itself, and
@@ -128,7 +128,9 @@ R-g-text-1, R-g-mob-3).
   every window take theirs from it. `FontStack::system()` stays the
   default.
 - The candidate list gains Android and iOS paths and an environment
-  override. Whether a bundled fallback face ships behind a feature is D2.
+  override. A bundled fallback face ships behind a feature that is off
+  by default (D2, decided); its licence must allow redistribution, and
+  its size is recorded in `docs/results-embedded.md`'s desktop table.
 - Show: a headless `Program` host given a stack built from the pinned
   test face measures and paints with it (a width that differs from the
   system face's, asserted against the pinned face's own advance). Red
@@ -645,7 +647,8 @@ so.
   and a crate for the device canvas.
 - **D2 — a bundled fallback face behind a feature** (T92.10), so a
   window never draws blocks. It costs binary size and needs a licence
-  that allows redistribution. *Recommended: yes, off by default.*
+  that allows redistribution. **DECIDED as recommended: yes, behind a
+  feature that is off by default.**
 - **D3 — Android showing.** If no emulator runs on this machine, either
   the owner provides a device or image, or mobile findings close as
   `fixed-unshown`. **DECIDED: try the emulator when T92.50 starts.**
@@ -660,7 +663,7 @@ so.
   **DECIDED as recommended: in the repository, outside the default
   workspace members; LVGL as the embedded arm.**
 - **D6 — is the web a target?** No manifest names it and no doc decides
-  against it. **DECIDED as recommended: out of scope for M92.**
+  against it. *Recommended: record it as out of scope for M92.*
 - **D7 — defaults after T92.20.** *Recommended: unchanged (X11 and
   Wayland both on), so no consumer's build changes without asking.*
 - **D8 — feature renames** (`truetype`, `agent` in the shell).
