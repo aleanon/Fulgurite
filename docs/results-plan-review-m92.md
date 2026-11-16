@@ -16,8 +16,9 @@ ran anything.
 - **The reviewers were told D6 was decided and D2 open.** The owner's
   fifth answer was to D2, so a finding that leans on either is read
   with that in mind.
-- **The plan is not yet revised.** This document is the input to that
-  revision; the plan's §6 summarises the blocking findings.
+- **The plan was revised on 2026-11-16.** This document was the input
+  to that revision, and the plan's §6 records each finding's
+  disposition.
 
 Ids are `P-<lens>-<n>`: `pa`, `pc`, `pf` are the three premise lenses
 (Phases 0 to B, C to E, F to H), then `show`, `kill`, `struct`, `goal`.

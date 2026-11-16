@@ -1068,28 +1068,42 @@ found" section rather than silently replacing itself.
   - No reviewer could run anything, so each finding names its showing
     and is not a defect until that goes red.
 
-- **M92 — `docs/plan-goal-fixes-d06e7bec.md`** (T92.0–T92.97): the plan
+- **M92 — `docs/plan-goal-fixes-d06e7bec.md`** (T92.0–T92.101): the plan
   for that review, built around its root causes rather than its 146
-  findings one by one. **Written 2026-11-16. Not started. Reviewed the
-  same day and not yet revised**: 93 findings, none refuted, 14
-  blocking (`docs/results-plan-review-m92.md`; the plan's §6 lists the
-  blocking ones). No blocking task may start as written.
-  - **Order:** measure first (Phase 0), then fonts, features a consumer
-    can turn, one portable frame loop, embedded pixels, mobile, speed,
-    the GPU, and the consumer's API. Nine close groups.
-  - **Four rules beyond M91's protocol (§1):** a cost finding's arm is
-    built before its fix; every optimisation's kill rule is written in
-    the plan; a reach finding is shown on its target or closes as
-    `fixed-unshown`; a new seam ships with a second implementation.
+  findings one by one. **Written, reviewed and revised 2026-11-16. Not
+  started.** The review's 93 findings (14 blocking,
+  `docs/results-plan-review-m92.md`) are each applied or applied in
+  part, and the plan's §6 records what each one changed.
+  - **Order:** measure and design first (Phase 0: the comparison, the
+    shipping profile, platform probes, one design record for the
+    seams, and five consumer builds measured as a baseline), then
+    fonts, features a consumer can turn, one portable frame loop,
+    embedded pixels, mobile, speed, the GPU, the consumer's API, and a
+    last phase that measures the five consumers again. Thirteen close
+    groups, none depending on a later one.
+  - **Five rules beyond M91's protocol (§1):** a cost finding's arm is
+    built before its fix; every optimisation has a kill rule, with a
+    default where a task writes none; a reach finding is shown on its
+    target or closes as `fixed-unshown`; a new seam ships with a second
+    implementation; a break that later seams are written against lands
+    before them.
+  - **The three oversized tasks are split**, each into a design, a
+    prototype with a kill rule and an adoption, and every dependent
+    task says what it does if the kill fires.
   - **Five owner decisions were taken 2026-11-16 (§4):** crates may be
     added (D1); Android is tried on an emulator at T92.50 (D3); **API
     breaks are of no consequence, and are made even for a slight
     improvement** (D4); the comparison harness moves into the
     repository with LVGL as its embedded arm (D5); a bundled fallback
-    face ships behind a feature that is off by default (D2). Seven are
-    open, each with a recommendation.
-  - **Its stop rule:** after groups 0 to 3 the review's verdict table is
-    re-run, and the plan is revised if the verdicts have not moved.
+    face ships behind a feature that is off by default (D2). Thirteen
+    are open, each with a recommendation; six of them (D13 to D18)
+    were added by the plan's review.
+  - **Its stop rule:** after group 3, three gates are read (font
+    sharing and the fallback's heap; an X11-only build with no Wayland
+    crate and a build with no softbuffer; a consumer's font reaching a
+    `Program` window, and the driver adopted by at least one host). Any
+    one missed, the plan is revised before group 4. The last task
+    judges all seven goals from recorded figures.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
