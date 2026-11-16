@@ -1070,8 +1070,10 @@ found" section rather than silently replacing itself.
 
 - **M92 — `docs/plan-goal-fixes-d06e7bec.md`** (T92.0–T92.97): the plan
   for that review, built around its root causes rather than its 146
-  findings one by one. **Written 2026-11-16. Not started, and not yet
-  reviewed.**
+  findings one by one. **Written 2026-11-16. Not started. Reviewed the
+  same day and not yet revised**: 93 findings, none refuted, 14
+  blocking (`docs/results-plan-review-m92.md`; the plan's §6 lists the
+  blocking ones). No blocking task may start as written.
   - **Order:** measure first (Phase 0), then fonts, features a consumer
     can turn, one portable frame loop, embedded pixels, mobile, speed,
     the GPU, and the consumer's API. Nine close groups.

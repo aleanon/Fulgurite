@@ -137,7 +137,8 @@ were added on 2026-10-15 to make the index whole; each plan's state is
 | [`plan-windows.md`](plan-windows.md) | more than one window, and none at all (uses S1 and D1 move d) | **done** (M89); closed with K89b fired |
 | [`plan-desktop-integration.md`](plan-desktop-integration.md) | desktop integration: context menus, the menu bar (D2), the tray | **done** (M90) |
 | [`plan-review-fixes-26ff183.md`](plan-review-fixes-26ff183.md) | verifying and fixing what the 26ff183 review found | **done** (M91, closed 2026-11-16, nothing open); its appendix is the per-finding ledger |
-| [`plan-goal-fixes-d06e7bec.md`](plan-goal-fixes-d06e7bec.md) | M92: the plan for the goal review's 146 findings, by root cause | **queued**; not started, twelve owner decisions open |
+| [`plan-goal-fixes-d06e7bec.md`](plan-goal-fixes-d06e7bec.md) | M92: the plan for the goal review's 146 findings, by root cause | **queued**; not started; reviewed and not yet revised (14 blocking findings); seven owner decisions open |
+| [`results-plan-review-m92.md`](results-plan-review-m92.md) | Seven-lens review of the M92 plan: 93 findings, 14 blocking | **live**, input to the plan's revision |
 
 ## Results, reviews and audits added since
 

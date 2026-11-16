@@ -1,14 +1,12 @@
 # M92 — closing the gap to the goals (T92.0–T92.97)
 
-> **Status: written 2026-11-16. Not started. Not yet reviewed.** The
+> **Status: written 2026-11-16. Not started. Reviewed 2026-11-16 and
+> NOT YET REVISED: 14 blocking findings stand (§6).** The
 > plan for what `docs/results-review-d06e7bec.md` found: 146 findings
 > against the owner's goals, no S0 or S1, 23 S2. Of §4's twelve
 > decisions the owner took five on 2026-11-16 (D1, D2, D3, D4, D5);
 > seven are **open**, each with a recommendation, and the tasks that
-> wait on one say so. Earlier plans in this repository
-> were each revised after a multi-lens review of the plan itself, and
-> each review found vacuous showing steps. This one has not had that
-> review yet.
+> wait on one say so.
 
 ## 0. Where it stands
 
@@ -699,8 +697,49 @@ so.
 
 ## 6. What the review of this plan found
 
-Not yet reviewed. When it is, this section keeps the findings, as every
-earlier plan's does.
+**Reviewed 2026-11-16, not yet revised.** Seven lenses, a skeptic
+each: 93 findings, none refuted (14 blocking, 67 should-fix, 12 nits).
+`docs/results-plan-review-m92.md` has every finding with its evidence
+and its proposed revision. The tasks above still read as first written,
+so **none of the blocking ones may be started as it stands.**
+
+The blocking findings, which repeat across lenses and come to nine
+distinct tasks:
+
+- **P-goal-3, T92.1:** The LVGL arm is scheduled before the framework can draw a pixel, and this machine has no C toolchain for the target.
+- **P-kill-4, T92.43:** The kill compares RAM with a "cost" of unstated unit; read as RAM against RAM it always fires.
+- **P-pa-1, T92.23:** The D7 gate cannot be run on the default feature set: it is an agent drive.
+- **P-pa-2, T92.13:** The close condition is measured where the duplicate is zero by construction.
+- **P-pc-1, T92.31:** Timers/Outbox/Subs are not std-gated 'only by module placement', and a subscription cannot tick below std.
+- **P-pc-4, T92.43:** The kill rule compares RAM with an undefined 'cost', and the caret-blink measurement is 100% by Streaming's own design.
+- **P-pc-5, T92.52:** The headless Show tests an answer the session already gives, and the live leg cannot observe anything.
+- **P-pf-1, T92.60:** The proposed skip condition is unsound: three layouts change under a maximum the cached size never reached.
+- **P-pf-3, T92.64:** The kill rule's byte-identity is held by goldens and a parity test that contain none of the arm's scenes.
+- **P-pf-5, T92.67:** An unmapped X11 window never receives Occluded, so the Show stays red after a correct fix.
+- **P-show-1, T92.11:** The arm cannot see the font heap, and the kill rule compares two different sets of faces.
+- **P-show-2, T92.52:** The headless showing is green today; the defect is in a call nothing observes.
+- **P-show-3, T92.67:** The unmapped-window leg cannot run here and would stay red after a correct fix.
+- **P-show-4, T92.23:** The D7 gate cannot run without the agent and never looks at the navigation.
+
+What the should-fix findings say about the plan's shape:
+
+- **Order.** Group 5 depends on T92.66, which is in group 6, and
+  T92.31 is ordered after the task that needs it.
+- **Size.** T92.14, T92.30 and T92.41 are each a milestone written as
+  one task, with other groups resting on their outcome and no fallback
+  if their kill rule fires.
+- **The stop rule cannot fire.** It re-runs a judgment, and groups 0 to
+  3 cannot move several of the verdicts it reads.
+- **No acceptance measurement per goal.** Nothing at the end measures a
+  minimal consumer build for each archetype against a ceiling.
+- **Sixteen tasks have no showing**, and about a dozen cost tasks have
+  no kill rule, against §1's own rules.
+- **D4 is not carried through.** Several tasks still choose the
+  compatibility-preserving fix, and D7's reason for keeping defaults is
+  the one D4 removed.
+- **The appendix does not parse** under `check_review_ledger.py`, and
+  thirteen ids are mapped to a task whose text never says what is done
+  about them.
 
 ## Appendix — every finding, its task and its status
 
