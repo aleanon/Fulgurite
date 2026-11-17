@@ -626,6 +626,14 @@ bake-font font="/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf" px="16":
 profile-sizes *profiles:
     ./scripts/profile_sizes.sh {{ profiles }}
 
+# The desktop rows of docs/results-consumers.md (M92/T92.5): crate count,
+# `.text`, idle RSS, input latency and clean build time of
+# `examples/minimal`, default and `--features gpu`. A record. `rss` and
+# `latency` open windows on DISPLAY; the two timings wait for a quiet
+# machine. `just consumers count size` runs a subset.
+consumers *what:
+    ./scripts/consumer_builds.sh {{ what }}
+
 # Section sizes of a linked Cortex-M4F firmware (docs/results-embedded.md).
 firmware-size:
     #!/usr/bin/env bash

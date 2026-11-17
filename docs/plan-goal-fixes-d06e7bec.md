@@ -398,6 +398,22 @@ each figure citing the doc that owns it:
 - Show: the table, with each quantity beside its ceiling or the words
   "no baseline". No new fixture unless an archetype has no artifact.
 - T92.100 re-measures it. The stop rule (§3) reads it.
+- **Built 2026-11-18** at `aaa8fb8e`: `docs/results-consumers.md`, and
+  `just consumers` for the desktop rows. No new fixture.
+  - The MCU row holds its three thresholds. The default desktop's
+    ceilings are 2,916,422 B of `.text`, 28,127 kB idle and 0.860 ms.
+  - The X11-only row equals the default on all three quantities, since
+    no feature drops anything. The nearest GPU-only build is 2.39 times
+    the default's `.text` and has 36 more crates.
+  - **The GPU row's idle RSS was not measured**: the reference GPU's
+    driver was not loaded. T92.100 owes it.
+  - **One ceiling as stated here cannot be met.** A GPU-only build's
+    RSS cannot come "strictly under the default desktop's figure",
+    because an opened context costs about 174 MB
+    (`docs/results-gpu.md` §5). T92.22 should judge that one quantity
+    against the gpu build before the feature.
+  - The task names no ceiling for crate count or build time. The count's
+    ceiling is the count (99). The build time has none.
 
 **Close group 0: Phase 0.**
 

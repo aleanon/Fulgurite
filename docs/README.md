@@ -153,6 +153,7 @@ arm or recipe that produced its figures.
 | [`results-agent-transport.md`](results-agent-transport.md) | what the agent endpoint answers | **live** results |
 | [`results-capture-cost.md`](results-capture-cost.md) | what routing pointer moves costs | **live** results |
 | [`results-ci-time.md`](results-ci-time.md) | CI time (2026-10-08) | **live** results |
+| [`results-consumers.md`](results-consumers.md) | the five consumer builds (MCU, Android, X11 kiosk, GPU-only, default desktop), each quantity beside its ceiling (M92/T92.5) | **live**, measured 2026-11-18; `just consumers` |
 | [`results-deep-review.md`](results-deep-review.md) | a deep review of the four goals | **live**, a review; its fixes were M39–M55 |
 | [`results-derive-dx.md`](results-derive-dx.md) | the derive, the lints and the docs | **live** results |
 | [`results-desktop-integration.md`](results-desktop-integration.md) | desktop integration | **live** results |
