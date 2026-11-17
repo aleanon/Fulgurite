@@ -90,14 +90,16 @@ def sample():
             total += switches(t)
         except OSError:
             pass
+    # Each quantity is read between two clock reads (M92/T92.0): the
+    # interval a difference of two samples covers is known from these, not
+    # from the sleep between the samples.
+    f0 = now()
     frame = call("app.diagnostics")["frame"]
-    # The loop thread's counters, with the time just before and just after
-    # the read (M92/T92.0): the counted interval is known from these two,
-    # not from the sleep between the samples.
+    f1 = now()
     c0 = now()
     vol, invol = switches2(pid)
     c1 = now()
-    return {"frame": frame, "loop": vol + invol, "vol": vol, "invol": invol,
+    return {"frame": frame, "f0": f0, "f1": f1, "loop": vol + invol, "vol": vol, "invol": invol,
             "c0": c0, "c1": c1, "proc": total, "tids": set(tids)}
 
 
@@ -117,19 +119,32 @@ def phase(name, periods_of=None, settle=1.0):
     loop = b["loop"] - a["loop"]
     proc = b["proc"] - a["proc"]
     created = len(seen - a["tids"])
-    due = f", {int(el * 1000 // periods_of)} periods of {periods_of} ms" if periods_of else ""
+    # **Periods come from the reads' own timestamps, not from `el`**
+    # (M92/T92.0 (b)). The second sample lists the tasks, reads every
+    # thread's status and makes an RPC before it reads the loop thread's
+    # counter, all after `el` was taken; a poll or a deadline that landed
+    # there was counted with no period to answer for it, which is one over
+    # a bound with no slack. The span runs from just before the first read
+    # to just after the second, so nothing counted lies outside it. Frames
+    # and wakes are read at different moments, so each has its own.
+    span = b["c1"] - a["c0"]
+    fspan = b["f1"] - a["f0"]
+    periods = int(span * 1000 // periods_of) if periods_of else 0
+    fperiods = int(fspan * 1000 // periods_of) if periods_of else 0
+    due = f", {periods} periods of {periods_of} ms" if periods_of else ""
     print(f"idle-count [{name}]: {el:.1f} s{due}: frames {frames}, loop-thread wakes {loop}, "
           f"process context switches {proc}, threads alive {len(b['tids'])}, created {created}")
     # M92/T92.0 (a): the two counters apart, and when each was read. The
     # sum above is what the bounds judge; a run one over its bound says
     # here whether the extra switch was the scheduler's (involuntary) or
     # fell in the gap between the sleep's end and the second read.
-    span = b["c1"] - a["c0"]
     print(f"idle-count [{name}]: loop-thread switches voluntary {b['vol'] - a['vol']}, involuntary "
           f"{b['invol'] - a['invol']}; counters read at +{a['c0']:.3f} s and +{b['c1']:.3f} s "
           f"(span {span:.3f} s; the sleep measured {el:.3f} s, so {1000 * (span - el):.0f} ms "
-          f"of counted time is outside it); load {os.getloadavg()[0]:.2f}")
-    return {"frames": frames, "loop": loop, "periods": int(el * 1000 // periods_of) if periods_of else 0}
+          f"of counted time is outside it); frames read over {fspan:.3f} s; "
+          f"load {os.getloadavg()[0]:.2f}")
+    return {"frames": frames, "loop": loop, "vol": b["vol"] - a["vol"],
+            "invol": b["invol"] - a["invol"], "periods": periods, "fperiods": fperiods}
 
 
 def shared_desktop():
@@ -161,17 +176,17 @@ if leg == "daemon-timer":
     # An interval of N.x periods holds up to N + 1 deadlines (the
     # fencepost): one frame a period is that bound. Two a period -- a
     # `Timers` firing's deadline frame plus its wake -- would read 2N.
-    bound = r["periods"] + 1
-    print(f"idle-count [daemon timer]: K89d -- frames {r['frames']} for {r['periods']} periods "
-          f"(bounds {r['periods'] // 2}..{bound}: one windowless frame a period, and the fencepost; "
+    bound = r["fperiods"] + 1
+    print(f"idle-count [daemon timer]: K89d -- frames {r['frames']} for {r['fperiods']} periods "
+          f"(bounds {r['fperiods'] // 2}..{bound}: one windowless frame a period, and the fencepost; "
           f"under half is a timer that is not running)")
     if r["frames"] > bound:
         sys.exit("idle-count: K89d FIRED -- the daemon ran more than one windowless frame a period")
     # And a floor (M91/T91.52, R-scripts-gates-7): a daemon whose timer
     # never ran drew 0 frames, which the bound above accepts.
-    if r["frames"] < r["periods"] // 2:
-        sys.exit(f"idle-count: the daemon's 120 ms timer drew {r['frames']} frames in {r['periods']} "
-                 f"periods, floor {r['periods'] // 2}: it is not running")
+    if r["frames"] < r["fperiods"] // 2:
+        sys.exit(f"idle-count: the daemon's 120 ms timer drew {r['frames']} frames in {r['fperiods']} "
+                 f"periods, floor {r['fperiods'] // 2}: it is not running")
     sys.exit(0)
 if leg == "lss-still":
     # M91/T91.43 (D10): a window whose `.lss` is read live polls the file
@@ -225,14 +240,14 @@ if r["loop"] > still_wakes:
                "waiting on `Wait` with nothing due")
 call("input.click", {"selector": "#toggle-sub"})
 r = phase("timer", 120)
-lo, hi = r["periods"], 2 * (r["periods"] + 1)
-print(f"idle-count [timer]: frames {r['frames']} for {r['periods']} periods "
+lo, hi = r["fperiods"], 2 * (r["fperiods"] + 1)
+print(f"idle-count [timer]: frames {r['frames']} for {r['fperiods']} periods "
       f"(bounds {lo}..{hi}: at least one a period, at most two and the fencepost)")
 if r["frames"] < lo:
-    bad.append(f"the 120 ms timer drew {r['frames']} frames in {r['periods']} periods, floor {lo}: "
+    bad.append(f"the 120 ms timer drew {r['frames']} frames in {r['fperiods']} periods, floor {lo}: "
                "it is not running -- did the toggle land, and does its deadline reach the loop?")
 if r["frames"] > hi:
-    bad.append(f"the 120 ms timer drew {r['frames']} frames in {r['periods']} periods, bound {hi}: "
+    bad.append(f"the 120 ms timer drew {r['frames']} frames in {r['fperiods']} periods, bound {hi}: "
                "more than a deadline frame and its result's frame each period")
 call("input.click", {"selector": "#toggle-sub"})
 if bad:
