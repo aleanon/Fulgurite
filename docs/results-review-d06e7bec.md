@@ -1284,3 +1284,15 @@ Refuted, or already recorded as decided, measured or fixed. Kept so the next rev
 - **R-g-text-5** (text-stack): A keystroke re-shapes the whole TextArea document; the kill rule that declined a paragraph cache was judged on a desktop i9 at 60 Hz. *already-known-or-decided*: The code is as described (textarea.rs:827-837 keys on MeasureKey plus length and re-shapes the whole text). But this is a measured decision: docs/plan-text-correctness.md:940-963 sets the kill rule (paragraph cache only if a 100 KB keystroke exceeds 16.7 ms on the bench) and docs/results-text.md:306-315 records 5.4 ms and 'no paragraph cache'. The finding says itself that it reopens that rule. The mobile slowdown is an unmeasured estimate, and R-close-5 is already recorded as open on a dependency decision (results-review-26ff183.md:748).
 - **R-g-widgets-11** (widgets-crate): Every text memo stores a 36-byte key. *already-known-or-decided*: The facts hold (text.rs:142-149 nine u32s; Measured is Option<(MeasureKey, Size)>, FoldedText adds a u64), but the key's size is a recorded and budgeted cost: text.rs:139-140 says "Four bytes on every memo-holding widget, 32 -> 36; the embedded Ui re-budget attributes them (docs/results-embedded.md M80/T80.2)", and docs/plan-iced-roadmap.md:324 records the same. Scale and generation were added to the key as defect fixes (plan-frame-and-types.md:834, finding 12), on the stated ground that an exact key cannot miss a field silently; docs/plan-deep-review.md:499 notes the key has already missed fields twice. Folding it to a hash trades that exactness for bytes and is an optimisation proposal, not a defect.
 - **R-g-widgets-14** (widgets-crate): No feature selects a widget family; the crate is all-or-tier. *already-known-or-decided*: The feature list is as stated (Cargo.toml:18-66: std, alloc, a11y, observe, reload, shader) and alloc pulls unicode-segmentation. But one crate with tier features is M30's recorded decision, argued in Cargo.toml:20-30 and docs/results-widget-crate.md: the gate is cfg(feature) plus the linker, and a tree that does not name a widget does not link it (27,024 B against 27,036 B). The finding concedes link size and offers no measurement for compile time, so what remains is an unmeasured build-time and API-surface preference.
+
+## 7. Found while closing
+
+Defects the review did not name, found while building or closing M92's
+tasks (`docs/plan-goal-fixes-d06e7bec.md`). Ids are `R-g-close-<n>`,
+numbered in the order they are filed. Each is defined here as a bold
+line opening with its id and a colon, the form §4 uses, so
+`scripts/check_review_ledger.py` holds it to a row of the plan's
+appendix as it does the review's own findings. An entry states the
+location, the claim, how it was shown and the task that owns it.
+
+None is filed yet.
