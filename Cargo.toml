@@ -74,6 +74,49 @@ opt-level = "s"
 [profile.release-small.package.ksni]
 opt-level = "s"
 
+# M92/T92.2 (D9): **the two profiles a consumer ships.** Cargo reads
+# profiles from the top-level workspace only, so a library cannot ship
+# them: an application copies one into ITS OWN top-level Cargo.toml, which
+# is why `book/src/embedded.md` includes the lines between the anchors
+# below instead of retyping them. They are in this workspace so the
+# figures the book cites are of the profile it shows:
+# `scripts/profile_sizes.sh` builds the four firmwares,
+# `fixtures/binsize` and `examples/minimal` under `release`, `size` and
+# `speed`, and docs/results-embedded.md ("The profile a consumer ships")
+# owns the three columns. `[profile.release]` is deliberately still
+# absent: every earlier recorded size was measured on Cargo's default
+# release (opt-level 3, no LTO, 16 codegen units), and it stays a column.
+#
+# `panic = "abort"` leaves no unwinding tables and no landing pads. The
+# panic screen (docs/plan-panic-recovery.md) catches an unwind, and it is
+# compiled only into debug builds and `reload` builds, so neither profile
+# takes that from a shipped window. What it does take is a background
+# job's failure result: under `abort` a panicking job ends the process
+# and `App::failed` is never asked (book/src/events.md, "Failure is a
+# result too"), so an application relying on it drops the `panic` line,
+# as does a `reload` build that wants its panic screen. `strip` changes
+# the file, not the code: the scripts here pass
+# `--config profile.<name>.strip=false` because their gates count symbols.
+# ANCHOR: ship_profiles
+# Smallest code: a device's flash, or a download.
+[profile.size]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Fastest code: what a desktop application ships.
+[profile.speed]
+inherits = "release"
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+# ANCHOR_END: ship_profiles
+
 # The software rasteriser and the glyph rasteriser run optimised even in
 # dev builds. Unoptimised, a frame of the tally was 190 ms (clearing the
 # canvas alone was 3.4 ms); at opt-level 3 it was still 2 ms, because

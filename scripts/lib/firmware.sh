@@ -32,14 +32,34 @@
 # and not from the binary, whose `.text` and `.rodata` K1 compares and a
 # marker would change. No record for the fixture is an error, not `hand`.
 
+# WHICH PROFILE (M92/T92.2, R-g-emb-9). FULGURITE_FIRMWARE_PROFILE names
+# a Cargo profile: the root manifest's `size` or `speed`, or `release`.
+# Unset (or `release`) is `cargo build --release`, which is what every
+# gate and every headline in docs/results-embedded.md was set on, so no
+# number moves until a caller sets it. A named profile is built with its
+# `strip` off, because the gates that source this count symbols and
+# `strip` changes the file, never `.text`. `firmware_profile_args` prints
+# the cargo arguments; scripts/check_stack.sh uses it for `fwq` too.
+# FIRMWARE_PROFILE is the name the last firmware_build used.
+firmware_profile_args() {
+    local p=${FULGURITE_FIRMWARE_PROFILE:-release}
+    case $p in
+        release) printf '%s\n' "--release" ;;
+        *[!a-z0-9-]*) echo "firmware: FULGURITE_FIRMWARE_PROFILE='$p' is not a profile name" >&2; return 1 ;;
+        *) printf '%s\n' "--profile $p --config profile.$p.strip=false" ;;
+    esac
+}
+
 FIRMWARE_TARGET=thumbv7em-none-eabihf
 FIRMWARE_BINS="firmware firmware_interactive firmware_bind firmware_cascade"
 
 firmware_build() {
-    local json bins="" b
+    local json bins="" b prof
     for b in $FIRMWARE_BINS; do bins="$bins --bin $b"; done
+    prof=$(firmware_profile_args) || return 1
+    FIRMWARE_PROFILE=${FULGURITE_FIRMWARE_PROFILE:-release}
     # shellcheck disable=SC2086
-    json=$(cargo build --release -q -p embedded $bins --features firmware \
+    json=$(cargo build $prof -q -p embedded $bins --features firmware \
         --target "$FIRMWARE_TARGET" --message-format=json) || {
         echo "firmware: cargo build failed" >&2
         return 1
@@ -76,7 +96,7 @@ for w in want:
         [ -f "$path" ] || { echo "firmware: cargo reported $path, which does not exist" >&2; return 1; }
     done <<<"$FIRMWARE_PATHS"
     FIRMWARE=$(firmware_path firmware)
-    export FIRMWARE FIRMWARE_PATHS FIRMWARE_BINS FIRMWARE_SHEET
+    export FIRMWARE FIRMWARE_PATHS FIRMWARE_BINS FIRMWARE_SHEET FIRMWARE_PROFILE
 }
 
 # The linked binary for one name, from the last firmware_build.

@@ -51,7 +51,7 @@ that produces real sections.
 | `.rodata` | — | 13,348 B | of which the baked face is most; 9,010 B at T13.7; re-measured at `fix(T15.0)` after M85/T85.7, +4 B (`Painter::in_arena`'s vtable slot) |
 | Total (`size -A`) | ≤ 512 KB flash | **44,167 B** (43.1 KB) | 8.4% of the part; re-measured at M82/T82.7 (44,155 B at T82.5) |
 | RAM, 100 nodes | ≤ 24 KB | **16.8 KB** state + style | **pass**; measured at M86/T86.1 (2026-10-06), below — `Style` 84 B, `NodeState` 88 B |
-| Stack, release | ≤ 4 KB | **1,216 B** a cold frame (model 1,328) | **pass**, measured under qemu by `just stack` since M52/T52.6; re-measured at the T85.1 stack fix (2026-10-06; 1,408 B before it, over the model, below); dev 6,996 B at M52, recorded not gated — below |
+| Stack, release | ≤ 4 KB | **1,296 B** a cold frame (model 1,328) | **pass**, measured under qemu by `just stack` since M52/T52.6; re-measured 2026-11-17 (M92/T92.2, "The profile a consumer ships" below; it read 1,216 B at the T85.1 stack fix, 2026-10-06, and 1,408 B before that fix, over the model); dev 6,996 B at M52, recorded not gated — below |
 | `f64` in the frame path | zero | **0 soft-f64 symbols**, and 0 float-formatting | in all four binaries, counted by `scripts/check_text.sh` (M52/T52.2); the only `f64` is `observe`'s accesskit call, which needs `std` |
 | Fixture builds and runs | yes | **yes** | links for the target; runs on the host with an aborting allocator |
 
@@ -350,6 +350,204 @@ and cuts at a `char` boundary (255 bytes when the 256th is inside an
 `é`). It is a test, not part of the fixture's library, so the firmware
 above does not change. Until then no gate ran core's `no_std` bind branch
 at all (R12-F2).
+
+## The profile a consumer ships — M92/T92.2 (2026-11-17)
+
+**Every figure above this section, the 80 KB ceiling, K4 and the stack
+row are on Cargo's default release profile**: opt-level 3, no LTO, 16
+codegen units. No device ships that, and the review said so three times
+(R-g-mem-5, R-g-emb-9, R-g-deps-2, `docs/results-review-d06e7bec.md`).
+The root manifest now carries two profiles a consumer can copy, `size`
+(opt-level "z", fat LTO, one codegen unit, `panic = "abort"`) and `speed`
+(the same at opt-level 3), and `just profile-sizes`
+(`scripts/profile_sizes.sh`) builds everything under all three. Measured
+2026-11-17 at `11becefa`, each binary really built and linked under the
+profile named.
+
+**The gates still judge the `release` column**, through M92's group 0.
+`scripts/lib/firmware.sh` reads `FULGURITE_FIRMWARE_PROFILE`; unset, it
+builds `--release` and no headline moves. D15
+(`docs/plan-goal-fixes-d06e7bec.md` §4) moves them to the `size` column
+at the start of group 1; "The proposed size-profile budget" below is
+what they move to.
+
+### The four firmwares
+
+`.text`, in bytes, `thumbv7em-none-eabihf`:
+
+| binary | `release` (gated today) | `size` | `speed` |
+|---|---:|---:|---:|
+| `firmware` | 31,770 | **17,092** (−46.2%) | 29,500 (−7.1%) |
+| `firmware_interactive` | 64,504 | **36,992** (−42.7%) | 60,154 (−6.7%) |
+| `firmware_bind` | 35,070 | **19,676** (−43.9%) | 33,832 (−3.5%) |
+| `firmware_cascade` | 33,962 | **19,058** (−43.9%) | 30,958 (−8.8%) |
+
+`.rodata`, in bytes:
+
+| binary | `release` | `size` | `speed` |
+|---|---:|---:|---:|
+| `firmware` | 13,336 | 12,200 | 12,132 |
+| `firmware_interactive` | 21,862 | 16,980 | 16,916 |
+| `firmware_bind` | 13,936 | 12,880 | 12,808 |
+| `firmware_cascade` | 14,124 | 13,016 | 12,944 |
+
+The `release` column is this commit's build, 76 B above the headline
+table's 31,694 B and the M91 table's 64,428 B, inside the gate's 1%.
+M38's one earlier reading of this lever (`docs/results-deep-review.md`,
+R11's "Profile matrix": 12,848 B, −52%, for the paint-only firmware) was
+of a smaller firmware; the saving today is 46%.
+
+**opt-level "s" was measured and not chosen**: with the same LTO, codegen
+unit and panic settings it gives 20,490 / 43,650 / 23,338 / 22,390 B for
+the four, which is 6.7 KB more than "z" on `firmware_interactive` (−32.3%
+against `release`, where "z" is −42.7%). What "z" costs in speed on the
+device is not measured: no firmware arm times a frame (T92.49's embedded
+arm is the first that could).
+
+### The stack, under each
+
+`just stack` with `FULGURITE_FIRMWARE_PROFILE` set, `fwq` under qemu,
+`Device`'s tree at depth 3, bytes. The calibration read 2,032 B for the
+2,000 B local under all three:
+
+| call | `release` (gated today) | `size` | `speed` | model |
+|---|---:|---:|---:|---:|
+| cold frame | 1,296 | 1,224 | 1,072 | 1,328 |
+| warm frame | 1,160 | 1,072 | 936 | 1,328 |
+| typed character | 564 | 420 | 372 | — |
+| bound update | 544 | 536 | 512 | — |
+| sweep, depth 6, cold frame | 2,072 | 1,984 | 1,600 | 2,144 |
+
+Every figure is under the model and under 4 KB in all three, so the
+model `stack_bytes` and the 4 KB budget hold on the `size` profile as
+they stand. R-g-emb-9 expected the stack to move "in an unknown
+direction"; it falls under both LTO profiles.
+
+**The `release` cold frame is 1,296 B, not the 1,216 B the headline row
+carried since the T85.1 fix** (2026-10-06). `just stack` holds a frame
+to the model (1,328 B) and to 4 KB, not to the headline, so 80 B of
+drift across M87 to M91 passed in silence and 32 B are left under the
+model. The headline row is corrected in this commit; which task spent
+the 80 B was not bisected.
+
+### What T92.40's symbols are worth under LTO
+
+T92.40 (R-g-emb-3) removes panic formatting that `firmware_interactive`
+links through a `str` slice's panic path. Its three symbols and
+`Formatter::pad`, by `nm`, in bytes (symbol count in brackets):
+
+| symbol | `release` | `size` | `speed` |
+|---|---:|---:|---:|
+| `core::str::slice_error_fail` (and its `_rt`) | 1,114 (2) | 52 (2) | 132 (2) |
+| `core::unicode::printable::is_printable` | 720 (1) | 0 (0) | 0 (0) |
+| `char::escape_debug_ext` | 490 (1) | 0 (0) | 0 (0) |
+| `core::fmt::Formatter::pad` | 470 (1) | 0 (0) | 0 (0) |
+| the four together | 2,794 | 52 | 132 |
+| every `core::` and panic code symbol | 9,644 (38) | 3,244 (34) | 5,106 (22) |
+
+**With LTO and `panic = "abort"` the formatting is already gone.** The
+fixture's panic handler ignores its `PanicInfo`, so once the linker sees
+the whole program the message is never formatted and what remains of
+`slice_error_fail` is two stubs. A missing symbol can be an inlined
+function (this document's own M46 lesson), so the count alone does not
+show it. `.rodata` does: `firmware_interactive` loses 4,882 B of it
+under `size`, which is where `is_printable`'s tables live, and the
+other three binaries lose about 1.1 KB each. So T92.40 is worth about
+2.8 KB of `.text` on the `release` column and at most 52 B on the `size`
+column. Its bound-0 class would be red on `slice_error_fail` under
+either profile.
+
+### The desktop: `fixtures/binsize` and `examples/minimal`
+
+Each built alone (`-p`), x86-64 Linux, bytes. "File" is the binary after
+`strip`:
+
+| binary | | `release` | `size` | `speed` |
+|---|---|---:|---:|---:|
+| `fixtures/binsize` | `.text` | 299,344 | 253,756 (−15.2%) | 280,492 (−6.3%) |
+| | file | 441,032 | 357,680 (−18.9%) | 384,064 (−12.9%) |
+| `examples/minimal` | `.text` | 2,859,238 | 1,715,174 (−40.0%) | 2,445,910 (−14.5%) |
+| | file | 4,219,240 | 2,495,608 (−40.9%) | 3,147,720 (−25.4%) |
+
+The `speed` profile is `benches-competitive/Cargo.toml`'s
+`[profile.release]` line for line (opt-level 3, LTO, one codegen unit,
+stripped, abort), so the size column of `docs/results-competitive.md`
+is a `speed`-profile figure and the two documents no longer measure the
+desktop under different rules without saying so. That document's own
+figure is re-measured by T92.1, not here.
+
+**The desktop size is gated now** (R-g-mem-11).
+`scripts/check_minimal_size.sh`, in `just release-window-shape`, builds
+`examples/minimal` in release, alone, and holds its `.text` to 2% of
+this row, either way:
+
+| | headline |
+|---|---:|
+| `examples/minimal` `.text` | **2,859,238 B** |
+
+The row was 2,811,158 B at M82/T82.7 and 2,828,326 B at M89
+(`docs/results-paint-vocabulary.md`, `docs/results-windows.md`), each
+printed by a step that judged something else. Shown red by its plant
+(`scripts/selftest/plants/build/minimal-size-a11y.sh`): with
+`fulgurite-winit/a11y` in minimal's manifest `.text` is 5,772,950 B,
++2,913,712 B (+101.91%), and the gate fails by name. When it fires it
+prints the code symbols by crate. At this commit, the ten largest, by
+the first crate each demangled name mentions (coarse: a
+`core::ptr::drop_in_place<winit::…>` counts for `core`):
+
+| crate | bytes of code symbols |
+|---|---:|
+| `core` | 457,555 |
+| `alloc` | 368,893 |
+| `smallvec` | 358,284 |
+| `winit` | 344,005 |
+| `std` | 254,799 |
+| `wayland_client` | 189,150 |
+| `tiny_skia` | 166,758 |
+| `fulgurite_shell` | 112,968 |
+| `ttf_parser` | 112,022 |
+| `x11rb_protocol` | 106,601 |
+
+The framework's own three crates (`fulgurite`, `fulgurite_shell`,
+`fulgurite_winit`) are 227,001 B of the 2.86 MB by that count.
+
+### The proposed size-profile budget (D15)
+
+Not in force. The coordinator switches the gates at the start of group
+1; until then `scripts/check_text.sh`, K4 and `just stack` judge the
+`release` column and this section changes nothing.
+
+- **The ceiling: 46 KB (47,104 B).** The 80 KB ceiling is 81,920 B over
+  a `firmware_interactive` of 64,504 B, a ratio of 1.2700. The same
+  headroom over the `size` figure is 36,992 × 81,920 / 64,504 =
+  46,980 B, which is 45.88 KB, rounded up to a whole kilobyte. That
+  leaves 10,112 B over `firmware_interactive` on the `size` profile
+  (78.5% of budget, where today's is 78.7% of 80 KB), and is 9.0% of
+  the part's flash.
+- **K4: 550 B a task on `firmware_interactive`.** 1,000 B scaled by the
+  size ratio, 36,992 / 64,504 = 0.5735, is 573 B, rounded to the nearest
+  50 B.
+- **The stack: unchanged**, 4 KB and the model, both of which the
+  `size` column passes above with more room than `release`.
+- **The headline rows** become the `size` column's: 17,092 B for the
+  paint-only `.text` that `scripts/check_text.sh` holds to 1%. The
+  `release` column stays in the table as a row no gate reads.
+- **The fixed bounds inside `scripts/check_text.sh`** (the cascade
+  delta's 3,072 B, the binding's own 1,024 B) were set on `release` and
+  need re-measuring at the switch: under `size` the cascade delta is
+  1,966 B (19,058 − 17,092) against 2,192 B on `release`.
+- **The symbol preconditions cannot move as they are.**
+  `FULGURITE_FIRMWARE_PROFILE=size scripts/check_text.sh` fails today on
+  more than the headline: LTO inlines what the preconditions look for,
+  so `firmware_interactive` and `firmware_cascade` report 0
+  `cascade_range` symbols and the bind firmware reports 0 B of binding
+  symbols, each of which the script reads as "this binary prices
+  nothing". The code is there (the binaries differ by the bytes above);
+  the names are not. The switch needs those checks in a form LTO cannot
+  erase, or kept on a `release` build beside the `size` one. The
+  bound-0 classes (float formatting, soft `f64`, task symbols) read 0
+  under `size`, where a 0 can also mean inlined, so they keep their
+  meaning only on the `release` build as well.
 
 ## The first measurement — 2026-09-05 (history)
 

@@ -487,6 +487,9 @@ release-window-shape:
     ./scripts/release_window_shape.sh
     # M61/T61.6, kill rule K3: nor any `.lss` reader (docs/plan-lss.md §5).
     ./scripts/check_lss_release.sh
+    # M92/T92.2 (R-g-mem-11): the same binary's `.text`, within 2% of the
+    # headline row in docs/results-embedded.md.
+    ./scripts/check_minimal_size.sh
 
 # The GPU backend (T15.12), which `test` excludes for compile time.
 # Its own tests are the backend-parity gate: the same display list
@@ -616,6 +619,12 @@ bake-font font="/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf" px="16":
 # `cargo check` proves none of this: it type-checks and stops, with no
 # codegen, no link and no .text. The numbers in docs/results-embedded.md
 # come from here.
+
+# The four firmwares, fixtures/binsize and examples/minimal under the
+# `release`, `size` and `speed` profiles (M92/T92.2): the rows of
+# docs/results-embedded.md, "The profile a consumer ships". A record.
+profile-sizes *profiles:
+    ./scripts/profile_sizes.sh {{ profiles }}
 
 # Section sizes of a linked Cortex-M4F firmware (docs/results-embedded.md).
 firmware-size:

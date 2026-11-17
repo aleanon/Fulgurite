@@ -61,6 +61,38 @@ That is the general shape of every `no_std` claim here — a build in CI
 rather than a promise in a comment. `docs/results-embedded.md` measures
 the footprint, and `just firmware-size` reproduces it.
 
+## The profile you ship
+
+Cargo's default release profile optimises for speed, without link-time
+optimisation, across sixteen codegen units. A device ships none of that,
+and a library cannot change it for you: Cargo reads profiles from the
+top-level workspace only, so these lines go in *your* application's
+`Cargo.toml`. They are included here from this repository's own
+manifest, where the measurements build with them:
+
+```toml
+{{#include ../../Cargo.toml:ship_profiles}}
+```
+
+Build with `cargo build --profile size`, or copy the keys into your own
+`[profile.release]`. On the interactive firmware the `size` profile
+links 42.7% less `.text` than the default release, and the stack a
+frame uses falls with it; `docs/results-embedded.md` ("The profile a
+consumer ships") has every binary under all three profiles, the desktop
+window included. The gates that hold the firmware to its ceiling still
+judge the default release column, which that section also says.
+
+`panic = "abort"` is part of both. Besides the unwinding tables, it is
+what lets the linker drop a panic message's formatting when your panic
+handler ignores its argument. The panic screen of
+[Hot reload](./hot-reload.md) catches an unwind, and is compiled only
+into debug and `reload` builds, so a shipped window does not lose it.
+What a desktop application does lose is the failure result of
+[Failure is a result too](./events.md#failure-is-a-result-too): under
+`abort` a background job that panics ends the process and no failure
+message is delivered. An application that relies on that message drops
+the `panic` line and keeps the rest.
+
 ## What the device cannot do
 
 `docs/plan-embedded.md` T13.0 states the target's limits up front rather

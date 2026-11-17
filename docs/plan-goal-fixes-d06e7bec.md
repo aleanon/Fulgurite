@@ -251,6 +251,47 @@ codegen units.
 - Depends: the measurement waits on nothing. Committing the profiles to
   the workspace and naming one in the book is D9. Which profile the
   ceiling, K4 and `just stack` judge on is D15.
+- **Built 2026-11-17.** `docs/results-embedded.md` ("The profile a
+  consumer ships") owns every figure; what the later tasks need:
+  - The profiles are `size` (opt-level "z") and `speed` in the root
+    manifest. `FULGURITE_FIRMWARE_PROFILE` selects one in
+    `scripts/lib/firmware.sh` and `scripts/check_stack.sh`; unset, both
+    build `--release`. `just profile-sizes` prints all three columns.
+  - `firmware_interactive` `.text`: 64,504 B on `release`, 36,992 B on
+    `size` (−42.7%), 60,154 B on `speed`. The stack falls under both
+    LTO profiles and stays under the model.
+  - **T92.40 is worth about 2.8 KB on `release` and at most 52 B on
+    `size`.** With LTO and `panic = "abort"` the fixture's panic
+    handler, which ignores its argument, lets the linker drop the
+    formatting: `is_printable`, `escape_debug_ext` and `Formatter::pad`
+    are 0 symbols, `.rodata` loses 4.9 KB with them, and
+    `slice_error_fail` is two stubs of 52 B. T92.40's bound-0 class is
+    still red on that one symbol under `size`.
+  - **D15's proposed budget, not yet in force** (the coordinator
+    switches at the start of group 1). Ceiling: 81,920 / 64,504 =
+    1.2700 headroom today, × 36,992 = 46,980 B, rounded up to a whole
+    kilobyte: **46 KB (47,104 B)**. K4: 1,000 × 36,992 / 64,504 = 573,
+    rounded to 50: **550 B**. The stack budget and model are unchanged.
+    `scripts/check_text.sh`'s fixed bounds (cascade delta, binding's
+    own bytes) and its headline row need re-measuring at the switch.
+  - **The switch is not one variable.** Under `size`,
+    `scripts/check_text.sh` fails its own preconditions: LTO inlines
+    `cascade_range`, `update_marked` and the binding symbols, so three
+    binaries read as pricing nothing, and a bound-0 symbol class can
+    read 0 because the function was inlined. The symbol checks need a
+    form LTO cannot erase, or a `release` build kept beside the `size`
+    one for them. T92.40's bound-0 class has the same problem.
+  - The desktop gate is `scripts/check_minimal_size.sh`, in
+    `just release-window-shape`. Its plant (`a11y` on minimal) is red at
+    +2,913,712 B (+101.91%), not the +4.12 MiB the task quoted: that
+    figure was the showcase's whole file with `a11y`, and this is
+    minimal's `.text`.
+  - **The stack headline was stale**: `release` reads 1,296 B a cold
+    frame, not 1,216 B, with 32 B left under the model. Nothing holds
+    the headline to the measurement. Corrected in the results doc; the
+    cause was not bisected.
+  - `panic = "abort"` ends the process when a background job panics, so
+    `App::failed` is never asked. The book says so beside the snippet.
 
 **T92.3 — platform probes** (new; feeds T92.24, T92.45, T92.67).
 Probes that decide the shape of later phases, run once, by hand.

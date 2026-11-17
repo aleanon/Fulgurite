@@ -42,7 +42,13 @@ run() {  # run BIN -> qemu's output; exit status is qemu's
         -semihosting-config enable=on,target=native -kernel "$1" </dev/null 2>&1
 }
 
-rel=$(firmware_build_one fwq --release) || exit 1
+# The release leg honours FULGURITE_FIRMWARE_PROFILE (M92/T92.2,
+# scripts/lib/firmware.sh): unset is `--release`, the profile the budget
+# and the model were set on.
+prof=$(firmware_profile_args) || exit 1
+# shellcheck disable=SC2086
+rel=$(firmware_build_one fwq $prof) || exit 1
+echo "stack: profile ${FULGURITE_FIRMWARE_PROFILE:-release}"
 out=$(run "$rel"); qrc=$?
 printf '%s\n' "$out" | sed 's/^/  release| /'
 
