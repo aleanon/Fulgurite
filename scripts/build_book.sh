@@ -18,6 +18,16 @@
 set -euo pipefail
 cd "$(cd "$(dirname "$0")/.." && pwd)"
 
+# `mdbook test` runs rustdoc from a temporary directory, outside this
+# repository, so rustup gives it the machine's default toolchain and not
+# rust-toolchain.toml's. The rlibs in target/book were built by the
+# pinned one, and a newer default refuses every snippet with E0514
+# (M92/T92.2 found it when the machine's stable moved). Pin it here.
+if [ -z "${RUSTUP_TOOLCHAIN:-}" ]; then
+    RUSTUP_TOOLCHAIN=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+    export RUSTUP_TOOLCHAIN
+fi
+
 if ! command -v mdbook >/dev/null; then
     echo "mdbook not installed: cargo binstall mdbook   (or cargo install mdbook)" >&2
     exit 1
