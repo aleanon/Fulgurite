@@ -27,8 +27,9 @@ consumer".
   root causes (results §3), and one task usually closes several ids.
 - **`main` is at `68036dd3`.** M91 is closed with nothing open.
 
-**What this machine has and lacks** (read 2026-11-16; a task that needs
-one of these says so):
+**What this machine has and lacks** (read 2026-11-16, and probed again
+by T92.3 on 2026-11-17, whose entries are R-g-close-1 to 12 in the
+results doc; a task that needs one of these says so):
 
 - Has: the `thumbv7em-none-eabihf`, `aarch64-linux-android` and
   `i686-unknown-linux-musl` targets declared in `rust-toolchain.toml`;
@@ -39,10 +40,22 @@ one of these says so):
   android-34 x86_64 image and two AVDs; `/dev/kvm`; cargo-apk and
   cargo-ndk; python-xlib, wmctrl, xprop, taskset, chrt, ibus;
   cargo-deny and mdbook.
-- Lacks: a C toolchain for thumb (no arm-none-eabi-gcc, no newlib); a
-  Wayland compositor (no weston, cage or sway); xdotool; cargo-hack; any
-  Windows or Apple target, linker or runner. adb and the emulator are
-  not on PATH, and the two Android SDK variables are unset.
+- Has since 2026-11-17, installed but not declared in
+  `rust-toolchain.toml`: the `thumbv6m-none-eabi`,
+  `riscv32imc-unknown-none-elf`, `x86_64-pc-windows-msvc`,
+  `x86_64-pc-windows-gnu`, `aarch64-apple-darwin` and
+  `aarch64-apple-ios` targets. They type-check; none of them links a
+  window or runs.
+- Has, found by T92.3: a C toolchain for thumb (arm-none-eabi-gcc
+  13.2.1 with newlib, so D16 is met); weston 13 with its headless back
+  end (D17 is met; sway, cage and labwc are absent); lavapipe; OpenJDK
+  21; `/dev/kvm`, usable by this user.
+- Lacks: xdotool; cargo-hack; Xvfb; `qemu-system-riscv32` and a RISC-V
+  C toolchain; any Windows or Apple linker or runner (no MinGW, no
+  Wine). adb and the emulator are not on PATH, and the Android SDK and
+  NDK variables are unset.
+- On 2026-11-17 `xrandr` listed one monitor, so a live leg had no
+  secondary monitor to open on.
 
 ## 1. The protocol every task follows
 
@@ -253,6 +266,17 @@ Probes that decide the shape of later phases, run once, by hand.
   target that does not install is named as such. Nothing is fixed here.
 - The Android emulator is not probed here: D3 says to try it when
   T92.50 starts. §0 records what is installed.
+- **Run 2026-11-17, at `93d514ec`.** Twelve entries, R-g-close-1 to 12.
+  - Clean: both embedded targets (checked and linked, both tiers);
+    Windows and macOS on all 21 configurations; Xephyr's
+    VisibilityNotify, so T92.67 keeps its live leg.
+  - Two first errors. `dialogs` on iOS fails inside `rfd`, which has no
+    iOS back end (R-g-close-5, for T92.24's allow list). The window
+    crate's `agent` and `a11y` do not compile together on any target,
+    so T92.24 cannot use `--all-features` as a row until T92.20 has
+    fixed R-g-feat-9 (R-g-close-6).
+  - Beyond the three listed probes it read what D16, D17 and D3 depend
+    on: R-g-close-8 to 12.
 
 **T92.4 — the seams, designed once** (new; no code). Fonts, the frame
 loop and pixels interlock, and D4 makes breaking them cheapest now. One
