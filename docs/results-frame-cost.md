@@ -215,8 +215,12 @@ launches `examples/tasks-demo` (release, `Boundaries`) and makes **one
 read before and one after** 60 s with no RPC traffic — a read asks for a
 frame, so a polled window is never idle (`docs/plan-timers-wake.md`
 rule 1). Frames are the agent's frame counter less the first read's own
-frame; wakes are the event-loop thread's context switches from `/proc`;
-threads are the process's task list, sampled every 50 ms.
+frame; wakes are the event-loop thread's **voluntary** context switches
+from `/proc`; threads are the process's task list, sampled every 50 ms.
+*(Changed 2026-11-17, M92/T92.0: until then a wake was the sum of the
+voluntary and involuntary counters, and every wake figure in this
+section dated before that is such a sum. "What a wake is", below, has
+the reason and the measurements.)*
 
 **Run on a private nested X server** (`Xephyr :47`). On the shared `:0`
 display, with other windows opening and the pointer moving, the still
@@ -289,6 +293,69 @@ with no traffic. The leg exits 1 above its bounds:
 - **Without a live sheet nothing changed**: the control's still phase is
   0 frames, as before, and a release window without `reload` never makes
   its sheet live, so it never polls.
+
+### What a wake is, and which interval it is counted over (M92/T92.0, 2026-11-17)
+
+M91's close read the `lss-still` leg at 64 wakes against a bound of 63
+in two CI runs taken beside a review's agents, and at 62 in three
+standalone runs. The bound is `periods + 1 + 2` (the fencepost and the
+two reads' own) and has no slack. `scripts/idle_count.py` summed the loop
+thread's voluntary and involuntary context switches and had never
+printed them apart, so the cause was not known. Each leg now prints both
+counters, the time of each counter read, and the 1-minute load.
+
+All runs below are the `lss-still` leg alone, 15 s (60 periods, bound
+63), `fixtures/hot-window` built `agent` in the dev profile, on a private
+Xephyr `:74`, while three other agents built in the same checkout. The
+load is the 1-minute figure at the second read.
+
+| run | voluntary | involuntary | sum | periods, bound | load | sum against bound (the old rule) | voluntary against bound (the rule now) |
+|---|---:|---:|---:|---|---:|---|---|
+| as it stood, counters printed | 61 | 4 | 65 | 60, 63 | 23.9 | **over** (the leg fired) | within |
+| 0.6 s injected before the counter read, periods from the sleep | 64 | 0 | 64 | 60, 63 | 13.4 | **over** (the leg fired) | **over** |
+| the same injection, periods from the counter reads | 64 | 3 | 67 | 62, 65 | 12.6 | over (the leg fired) | within |
+| window and one busy loop pinned to core 5, three tries | 62, 63, 62 | 0, 0, 0 | 62, 63, 62 | 60, 63 | 9.9, 6.3, 10.1 | within | within |
+| pinned with the busy loop and eight tasks waking every 0.5 ms | 61 | 1 | 62 | 60, 63 | 11.8 | within | within |
+| the same, on the script as it is now, two runs | 63, 61 | 1, 1 | 64, 62 | 60, 63 | 5.7, 3.4 | **over** on the first | within (both passed) |
+| unpinned, as it is now | 62 | 1 | 63 | 60, 63 | 2.0 | within | within (passed) |
+| the poll at 100 ms instead of 250 (injected, 10 Hz) | 153 | 3 | 156 | 60, 63 | 3.4 | over | **over** (the leg fired, 153 against 63) |
+
+- **Both candidates were real, and each has its own fix.**
+  - *The gap.* `periods` came from the sleep's own elapsed time, and the
+    second sample then listed the tasks, read every thread's status and
+    made an RPC before it read the loop thread's counter. A poll landing
+    there was counted with no period to answer for it. Rows 2 and 3 are
+    that, made certain by a 0.6 s delay: 64 voluntary switches are one
+    over 63, and inside 65 once `periods` is the span between the two
+    counter reads. The frame bounds use the span between the two frame
+    reads for the same reason. Unforced, the gap measured 0 to 4 ms of a
+    250 ms period.
+  - *The scheduler.* An involuntary switch is the kernel taking the core
+    from a thread that was running. It is not a wake, and it is what
+    moved with load: 4 on the first row, with the voluntary count (61)
+    inside the bound. A wake is a voluntary switch now, and the
+    involuntary count is printed beside it and not judged.
+- **The 64 against 63 is reproduced exactly on row 6's first run**: 63
+  voluntary and 1 involuntary. 63 is the bound itself, 61 polls with the
+  fencepost and the two reads'.
+- **The plan's own setup for the second candidate did not produce it.**
+  It asked for one involuntary switch with the window and a busy loop
+  pinned to one core, in three tries. All three read 0: a thread that
+  wakes for microseconds four times a second is not preempted by one
+  busy loop. Ambient build load produced them (rows 1 and 3), and so did
+  the pinned core once eight frequently waking tasks shared it (rows 5
+  and 6). The voluntary rule was shipped on those runs, and that is a
+  different setup from the one the plan named.
+- **The voluntary count is not constant.** It read 61, 62 and 63 across
+  these runs with nothing changed: whether the fencepost poll and each
+  read's own block fall inside the span. 63 is reachable on a correct
+  window, and 64 voluntary would be a real extra wake.
+- **The gate still fires on a real one**: with the poll's period changed
+  to 100 ms in a scratch worktree, the leg reads 153 against 63 and
+  exits 1 with "D10 FIRED".
+- Only the `lss-still` leg was run. The window's still and timer phases
+  and the two daemon legs take the same two changes and were not re-run
+  here.
 
 ### A tick-driven animation, on either backend (M91/T91.41 and T91.85, 2026-10-15)
 

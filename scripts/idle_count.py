@@ -13,10 +13,19 @@ wakes its loop for little but the two reads; the timer draws between
 one and two frames a period. Exit 1 when either fires.
 
 Per phase: frames drawn (the agent's frame counter, less the first read's
-own frame), wakes of the event-loop thread (its voluntary and involuntary
-context switches from /proc), context switches of the whole process, and
-threads alive / threads created (distinct task ids seen). Counts, not
-clocks: none of these moves with machine load the way a microsecond does.
+own frame), wakes of the event-loop thread (its **voluntary** context
+switches from /proc: each is the thread blocking again after a wake),
+context switches of the whole process, and threads alive / threads created
+(distinct task ids seen). Counts, not clocks: none of these moves with
+machine load the way a microsecond does.
+
+**Involuntary switches are printed and not counted** (M92/T92.0). Until
+then a wake was the sum of both counters, and an involuntary switch is the
+scheduler taking the core from a running thread: it counts how busy the
+machine is. Beside other builds the live-.lss leg read 65 against 63 with
+61 voluntary and 4 involuntary (docs/results-frame-cost.md, "Idle"). Every
+leg prints both, and the time of each counter read, so a run sitting on
+its bound shows which of the two it was.
 Usage: idle_count.py PORT SECONDS [daemon-still|daemon-timer|lss-still]
 
 **The daemon leg** (M89/T89.6, K89d in docs/plan-windows.md) runs one
@@ -99,7 +108,7 @@ def sample():
     c0 = now()
     vol, invol = switches2(pid)
     c1 = now()
-    return {"frame": frame, "f0": f0, "f1": f1, "loop": vol + invol, "vol": vol, "invol": invol,
+    return {"frame": frame, "f0": f0, "f1": f1, "vol": vol, "invol": invol,
             "c0": c0, "c1": c1, "proc": total, "tids": set(tids)}
 
 
@@ -116,7 +125,8 @@ def phase(name, periods_of=None, settle=1.0):
     el = time.time() - t0
     b = sample()
     frames = b["frame"] - a["frame"] - 1  # the first read's own frame
-    loop = b["loop"] - a["loop"]
+    vol, invol = b["vol"] - a["vol"], b["invol"] - a["invol"]
+    loop = vol  # a wake is a voluntary switch; the module doc says why
     proc = b["proc"] - a["proc"]
     created = len(seen - a["tids"])
     # **Periods come from the reads' own timestamps, not from `el`**
@@ -135,16 +145,15 @@ def phase(name, periods_of=None, settle=1.0):
     print(f"idle-count [{name}]: {el:.1f} s{due}: frames {frames}, loop-thread wakes {loop}, "
           f"process context switches {proc}, threads alive {len(b['tids'])}, created {created}")
     # M92/T92.0 (a): the two counters apart, and when each was read. The
-    # sum above is what the bounds judge; a run one over its bound says
-    # here whether the extra switch was the scheduler's (involuntary) or
-    # fell in the gap between the sleep's end and the second read.
-    print(f"idle-count [{name}]: loop-thread switches voluntary {b['vol'] - a['vol']}, involuntary "
-          f"{b['invol'] - a['invol']}; counters read at +{a['c0']:.3f} s and +{b['c1']:.3f} s "
+    # voluntary count is what the bounds judge; a run on or over its bound
+    # says here what the scheduler added and how much counted time lay
+    # outside the sleep.
+    print(f"idle-count [{name}]: loop-thread switches voluntary {vol} (judged), involuntary "
+          f"{invol} (not counted); counters read at +{a['c0']:.3f} s and +{b['c1']:.3f} s "
           f"(span {span:.3f} s; the sleep measured {el:.3f} s, so {1000 * (span - el):.0f} ms "
           f"of counted time is outside it); frames read over {fspan:.3f} s; "
           f"load {os.getloadavg()[0]:.2f}")
-    return {"frames": frames, "loop": loop, "vol": b["vol"] - a["vol"],
-            "invol": b["invol"] - a["invol"], "periods": periods, "fperiods": fperiods}
+    return {"frames": frames, "loop": loop, "invol": invol, "periods": periods, "fperiods": fperiods}
 
 
 def shared_desktop():

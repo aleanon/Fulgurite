@@ -191,6 +191,25 @@ showings live in the results doc and are not repeated.
   - Gate: the injected 10 Hz wake still fires. Every leg prints its
     quantity beside its bound, so a quiet run sitting on the bound is
     visible.
+- **Built 2026-11-17.** The ledger half went as written, and the
+  appendix needed no change. This pair has five plants, not four: the
+  fifth files an id under "Found while closing" with no row, since that
+  section starts empty. The `idle-count` half found **both candidates
+  real**, and `docs/results-frame-cost.md` ("What a wake is") has every
+  run.
+  - (a) On the first run with the counters apart, beside three building
+    agents, the leg fired on the scheduler's switches alone.
+  - (b) went red and green as written, on the voluntary count.
+  - (c) **The setup named above did not produce an involuntary switch**
+    in three tries. A setup that mirrors the real condition did: ambient
+    build load, and a pinned core shared with eight frequently waking
+    tasks. Voluntary-only counting shipped on those runs. That departs
+    from "recorded as not produced and (b) is the fix", because (a) had
+    already measured the involuntary switches firing the leg.
+  - The gate fires on a poll changed to 10 Hz. Only the `lss-still` leg
+    was run; the other three legs take the same changes unrun.
+  - A close still wants a quiet machine for its timing rows. This leg no
+    longer needs one.
 
 **T92.1 — the comparison with other frameworks, desktop half**
 (R-g-critic-1).
