@@ -59,10 +59,27 @@ def call(method, params=None):
     return r["result"]
 
 
-def switches(tid):
+def switches2(tid):
+    """(voluntary, involuntary) context switches of one thread. A voluntary
+    switch is the thread blocking, so each one is a wake that ended; an
+    involuntary one is the scheduler taking the core from a thread that was
+    running, which says how busy the machine is and nothing about the loop."""
     st = open(f"/proc/{pid}/task/{tid}/status").read()
-    return sum(int(l.split()[1]) for l in st.splitlines()
-               if l.startswith(("voluntary_ctxt_switches", "nonvoluntary_ctxt_switches")))
+    v = {l.split(":")[0]: int(l.split()[1]) for l in st.splitlines()
+         if l.startswith(("voluntary_ctxt_switches", "nonvoluntary_ctxt_switches"))}
+    return v["voluntary_ctxt_switches"], v["nonvoluntary_ctxt_switches"]
+
+
+def switches(tid):
+    return sum(switches2(tid))
+
+
+T0 = time.monotonic()
+
+
+def now():
+    """Seconds since this script started, on the monotonic clock."""
+    return time.monotonic() - T0
 
 
 def sample():
@@ -73,8 +90,15 @@ def sample():
             total += switches(t)
         except OSError:
             pass
-    return {"frame": call("app.diagnostics")["frame"], "loop": switches(pid),
-            "proc": total, "tids": set(tids)}
+    frame = call("app.diagnostics")["frame"]
+    # The loop thread's counters, with the time just before and just after
+    # the read (M92/T92.0): the counted interval is known from these two,
+    # not from the sleep between the samples.
+    c0 = now()
+    vol, invol = switches2(pid)
+    c1 = now()
+    return {"frame": frame, "loop": vol + invol, "vol": vol, "invol": invol,
+            "c0": c0, "c1": c1, "proc": total, "tids": set(tids)}
 
 
 def phase(name, periods_of=None, settle=1.0):
@@ -96,6 +120,15 @@ def phase(name, periods_of=None, settle=1.0):
     due = f", {int(el * 1000 // periods_of)} periods of {periods_of} ms" if periods_of else ""
     print(f"idle-count [{name}]: {el:.1f} s{due}: frames {frames}, loop-thread wakes {loop}, "
           f"process context switches {proc}, threads alive {len(b['tids'])}, created {created}")
+    # M92/T92.0 (a): the two counters apart, and when each was read. The
+    # sum above is what the bounds judge; a run one over its bound says
+    # here whether the extra switch was the scheduler's (involuntary) or
+    # fell in the gap between the sleep's end and the second read.
+    span = b["c1"] - a["c0"]
+    print(f"idle-count [{name}]: loop-thread switches voluntary {b['vol'] - a['vol']}, involuntary "
+          f"{b['invol'] - a['invol']}; counters read at +{a['c0']:.3f} s and +{b['c1']:.3f} s "
+          f"(span {span:.3f} s; the sleep measured {el:.3f} s, so {1000 * (span - el):.0f} ms "
+          f"of counted time is outside it); load {os.getloadavg()[0]:.2f}")
     return {"frames": frames, "loop": loop, "periods": int(el * 1000 // periods_of) if periods_of else 0}
 
 
