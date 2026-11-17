@@ -134,6 +134,14 @@ shadow-oracle = []
 # scripts/check_no_unsafe.sh has held zero `unsafe` across every
 # crates/*/src since M0. `wide` is a safe wrapper, `no_std`-clean, and
 # keeps that gate absolute rather than growing an exception.
+#
+# **Which lanes you get is your build's target CPU, not this feature**
+# (M92/T92.2). `wide` picks by `cfg(target_feature)` at compile time and
+# does not dispatch at run time. A default x86-64 build gets SSE2: the
+# eight-lane blit is two 128-bit halves, and every ratio in
+# `docs/results-simd.md` is of that build. For 256-bit lanes, build with
+# `RUSTFLAGS="-C target-cpu=x86-64-v3"`; that doc's "Which lanes a
+# default build gets" has both, measured.
 simd = ["dep:wide"]
 # Band-parallel rasterisation (M17/T17.4). Default-OFF and **desktop
 # only** -- `no_std` has no threads, which is why this is a feature and

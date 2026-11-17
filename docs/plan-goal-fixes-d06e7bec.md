@@ -311,6 +311,14 @@ codegen units.
     cause was not bisected.
   - `panic = "abort"` ends the process when a background job panics, so
     `App::failed` is never asked. The book says so beside the snippet.
+  - **R-g-deps-3, measured 2026-11-18** (`docs/results-simd.md`,
+    "Which lanes a default build gets"): a default `simd` build names 0
+    `ymm` registers in the blit and 25 `xmm`; built for x86-64-v3 it
+    names 4 and 0. The blit arm at 1080p reads 0.521 ms scalar, 0.234
+    SSE2, 0.218 AVX2, and the two `simd` spreads overlap there; at 4K
+    AVX2 is 6.4% ahead. The doc's ratios are SSE2 ratios. No runtime
+    dispatch was built (it needs `unsafe`); the feature's manifest
+    comment now says which lanes a default build gets.
 
 **T92.3 — platform probes** (new; feeds T92.24, T92.45, T92.67).
 Probes that decide the shape of later phases, run once, by hand.

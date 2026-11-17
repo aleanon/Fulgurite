@@ -252,6 +252,69 @@ pre-M17 CPU column and are corrected against these.
   command. It is the only thing left worth attacking in this file, and
   the remaining lever is the blend inside it — see above for why that is
   blocked on deinterleaving rather than on effort.
-- **Nothing was measured on a machine without AVX.** `wide` falls back
-  to narrower lanes or scalar; every ratio here is an AVX2 number on one
-  CPU.
+- **Nothing was measured on a machine without AVX**, and nothing above
+  was shown to use it either. This line read "every ratio here is an
+  AVX2 number on one CPU" until M92/T92.2 counted the registers: the
+  recipes above build SSE2 lanes. The next section has the count and
+  the arm under both.
+
+## Which lanes a default build gets — M92/T92.2 (2026-11-18)
+
+`wide` chooses its implementation by `cfg(target_feature)` when it is
+compiled. It has no runtime dispatch, and nothing in this repository
+sets `-C target-cpu` or `-C target-feature`: no `.cargo/config.toml`,
+no rustc flags in the justfile's `simd` or `profile-simd` recipes. The
+x86-64 baseline is SSE2, so **a default build with `simd` gets `u32x8`
+as two SSE2 halves**, on this machine and on every consumer's
+(R-g-deps-3, `docs/results-review-d06e7bec.md`).
+
+Counted in `Canvas::blit_0rgb` of `benches --bin stores`, release, by
+`objdump -d`: instructions naming a register of each width.
+
+| build | `ymm` | `xmm` | the loop |
+|---|---:|---:|---|
+| scalar, default target | **0** | 0 | byte gather |
+| `simd`, default target | **0** | 25 | two SSE2 halves: `pand`, `pslld`, `psrld`, `por`, each twice |
+| scalar, `-C target-cpu=x86-64-v3` | 8 | 17 | LLVM vectorises the gather itself |
+| `simd`, `-C target-cpu=x86-64-v3` | **4** | 0 | one `vpshufb` on a 256-bit register: LLVM folds the masks and shifts into a byte shuffle |
+
+The whole default binary names no `ymm` register at all; the two
+`x86-64-v3` binaries name them on 74 and 70 lines.
+
+The blit arm (`benches --bin stores`, `blit_0rgb`, min of 300 inside
+each run), eight interleaved runs a side under `just bench-lock`, load
+average 0.98 before and 1.17 after, milliseconds as min / median / max
+of the eight:
+
+| build | 1080p | 4K |
+|---|---:|---:|
+| scalar, default target | 0.520 / 0.521 / 0.522 | 2.720 / 2.734 / 2.740 |
+| `simd`, default target (SSE2) | 0.223 / **0.234** / 0.269 | 2.098 / **2.103** / 2.116 |
+| scalar, `x86-64-v3` | 0.263 / 0.265 / 0.302 | 2.095 / 2.105 / 2.109 |
+| `simd`, `x86-64-v3` (AVX2) | 0.218 / **0.218** / 0.232 | 1.948 / **1.968** / 2.009 |
+| `copy_from_slice`, the floor | 0.138 | 0.516 |
+
+What that says:
+
+- **T17.2's 2.3× is an SSE2 ratio.** The default `simd` build is 2.23×
+  the scalar one at 1080p here (0.521 / 0.234), and its 0.234 ms is the
+  0.246 ms recorded above. Whether the 2026-09-09 runs had flags of
+  their own cannot be known from the repository; what its recipes build
+  reproduces them.
+- **AVX2 adds little to this loop.** At 1080p the two `simd` spreads
+  overlap (0.218–0.232 against 0.223–0.269), so the arm does not
+  separate them. At 4K they do: 1.968 against 2.103 ms, 6.4%, where the
+  loop is bound by memory and both are 3.8× to 4.1× the copy floor.
+- **`x86-64-v3` alone, without the feature, gets most of it**: the
+  scalar gather vectorises to 0.265 ms at 1080p, 1.97× the default
+  scalar build, and ties the SSE2 `simd` build at 4K.
+- `simd_shadow` and `wide_stores` pass under `x86-64-v3` (3 and 6
+  tests), so the AVX2 build is byte-identical to the scalar path too.
+
+So the feature's recipe is unchanged, and a consumer who wants the
+256-bit lanes builds with `RUSTFLAGS="-C target-cpu=x86-64-v3"` (or
+their own CPU's level), which then also binds every other crate in the
+build to that level. Runtime dispatch was not built: it needs
+`#[target_feature]` functions, which are `unsafe` to call, and
+`scripts/check_no_unsafe.sh` holds this crate at zero. No NEON row
+exists: aarch64 was not measured.

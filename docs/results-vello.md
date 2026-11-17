@@ -159,10 +159,11 @@ proud of:
   are 13% of Vello's frame *with* its cache; ours pays the raster again
   every frame. The GPU backend has an atlas and does not
   (`docs/results-gpu.md`), so the software canvas is the odd one out.
-- **One SIMD level, chosen at compile time.** Every number in
-  `docs/results-simd.md` is an AVX2 number, and a binary built with
-  `simd` on a machine without AVX2 falls back to whatever `wide` picks.
-  Vello dispatches at runtime.
+- **One SIMD level, chosen at compile time.** A default build with
+  `simd` gets SSE2 lanes, since nothing sets a target CPU, and the
+  numbers in `docs/results-simd.md` are SSE2 numbers ("Which lanes a
+  default build gets" there; this line called them AVX2 numbers until
+  M92/T92.2 counted). Vello dispatches at runtime.
 
 ## 5. What we do that Vello does not
 
