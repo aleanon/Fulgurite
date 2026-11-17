@@ -1042,8 +1042,9 @@ found" section rather than silently replacing itself.
       nothing is open.
       - Two earlier runs at that commit failed `idle-count` at 64 wakes
         against 63, taken beside a review's agents. Three standalone
-        runs read 62. The leg counts involuntary context switches, so
-        its bound moves with load, and it has no slack.
+        runs read 62. The leg counted involuntary context switches, so
+        its bound moved with load. M92/T92.0 fixed it: a wake is a
+        voluntary switch, and the scheduler's are printed, not judged.
     - **The lesson the closes kept teaching:** a phase's own runs missed
       what `just ci` refused nine times. The misses were a gate that
       never ran on Xephyr, a stale headline, a brittle plant, a private

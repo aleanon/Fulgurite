@@ -412,8 +412,11 @@ R-g-text-1, R-g-mob-3).
   its size is recorded in `docs/results-embedded.md`'s desktop table.
 - Hot reload: the program lives in the library and the renderer in the
   loader (`session::abi_fields`: no `FontStack` crosses the seam
-  today). The source crosses as T92.4 decides, through a required
-  `Session` method, and the ABI stamp covers whatever crosses.
+  today). The source crosses as T92.4 decided, through two required
+  `Session` methods: the source out as owned data, and one shared fonts
+  object in. So a hot session has one stack and `FontStack` is not a
+  stamped type. No concrete `FontStack` goes on `Session` or `Backend`,
+  or T92.16 rewrites both.
 - Show 1: a headless `Program` host given a stack built from the pinned
   test face measures and paints with it. It runs inside
   `scripts/fonts_masked.sh`'s pinned leg, so the alternative is block
@@ -704,8 +707,9 @@ driver's "next deadline" needs it.
 - Fix: move `Descriptor`, `Outbox`, `Subs`, `Timers` and `Advanced` to
   an ungated module; un-gate the `timers` hook; build the path T92.4
   designs from a fired `Descriptor` to the application without the
-  inbox. Check that the millisecond conversion builds without std, and
-  rewrite it if not. `Subs` moves as data. Nothing below std starts a
+  inbox. Rewrite the millisecond conversion and `earliest` without
+  `f64`: T92.4's probe found `round` absent below std (E0599 on
+  thumbv7em), and the firmware gate holds soft-`f64` at zero. `Subs` moves as data. Nothing below std starts a
   subscription: that is D11.
 - Show 2: the fixture library's host test, on a fake clock: over 3,000
   simulated ms one 120 ms timer runs its handler 25 times, printed
@@ -727,7 +731,10 @@ Fixed capacities chosen as module constants, with silent truncation.
   constructor argument with no defaulted alias (D4); a refused push or
   a truncation is counted and readable by the host, never silent.
 - Built here: `Outbox`, `Subs` and `Timers` take their capacity as a
-  const generic, and the worker cap (`MAX_WORKERS`) is settable from
+  const generic, and the `App` hooks hand out a capacity-erased view
+  over the table, so the trait names no capacity (`App::outbox` and
+  `App::timers` return the concrete types today). The worker cap
+  (`MAX_WORKERS`) is settable from
   `Program`. A refused push stays counted and the agent publishes it.
 - Show: a firmware with a one-slot timer table has a lower `just stack`
   peak than one with eight, by the printed amount; `just
@@ -771,7 +778,9 @@ kill rule.
     overlay settle skipped.
   - On the device the claim is weaker and said so: the firmware on the
     driver folds the same session to a checksum, and `fwq` under qemu
-    reports it equal to the host's fold.
+    reports it equal to the fold of the fixture's own `no_std` build
+    run on the host (the core's square root is not bit-exact with
+    std's, so a std host's fold is not the comparison).
 - Fallback: if the kill fires, the firmware keeps its hand-assembled
   loop and R-g-emb-5 closes as `decided-against` with the number.
   T92.43 then uses `pass::` directly, T92.45 says the loop is
@@ -874,13 +883,17 @@ and its vectorised rows are tied to the RGBA byte order.
   and 4K) and `just profile`'s full and damaged frames, eight runs a
   side, recorded in `docs/results-wide-stores.md`, which today holds
   single figures with no spread.
-- Kill, for the generic form: any of those rows' medians above the
-  parent's maximum. Then the device canvas is the separate small
-  renderer sharing the SDF and blend functions, and the desktop canvas
-  is left alone.
+- T92.4 chose the separate small renderer up front, so the generic
+  form is not prototyped. Kill, for sharing the scalar kernels with the
+  desktop canvas: any of those rows' medians above the parent's
+  maximum. Then the kernels are transcribed, not shared, and the parity
+  test holds them equal.
 - Gate: a parity test between the device canvas and the desktop canvas
   on the commands they share, the measured difference printed beside
-  its bound. Rule 4: the device canvas is `Renderer`'s second home.
+  its bound. Rule 4: the device canvas is the driver's second sink,
+  beside the list; it implements `Renderer` only under its own alloc
+  feature, since `Renderer` names `DisplayList`, which the leaf tier
+  lacks (`docs/seams-decision.md`, decision 6).
 - R-g-raster-12: T92.4's answer is built or documented: an opaque
   destination as a stated limit of the software backend, or a
   premultiplied target mode.
@@ -1463,8 +1476,10 @@ R-g-gpu-13). Ceiling first; rule 2's default kill on each.
 - Two submissions a frame, and the 96 B instance: profile first.
 
 **T92.26 — a window without fontdue** (R-g-gpu-11).
-- Fix: the window crate's `truetype` dependency on the shell becomes a
-  feature, on by default, so a custom backend built on T92.16's seam
+- Fix: the shell's `truetype` is split by T92.16 into its session half
+  and its fontdue half (it also gates the session and backend modules
+  today); the window crate's use of the fontdue half becomes a feature,
+  on by default, so a custom backend built on T92.16's seam
   links no fontdue. The shipped `Gpu` backend still needs it.
 - Show: a fixture backend that paints text from a baked face, in a
   graph where `cargo tree` lists no fontdue. Red today.
@@ -1662,7 +1677,7 @@ lands on `main` by compare-and-swap, as in M91.
 | 1 | A: T92.10 to T92.16 | 0 | not started |
 | 2 | B: T92.20 to T92.25 | 0; D7 for T92.20's default | not started |
 | 3 | C: T92.31, T92.36, T92.30, T92.34, T92.35, T92.32, T92.33 | 0; D13 for T92.33 | not started |
-| 4 | D: T92.40, T92.46, T92.41, T92.47, T92.48, T92.42 to T92.45, T92.49 | 0, 3; D16 for T92.49 | not started |
+| 4 | D: T92.40, T92.46, T92.41, T92.47, T92.48, T92.42 to T92.45, T92.49 | 0, 1, 3; D16 for T92.49 | not started |
 | 5 | E: T92.50 to T92.54, T92.66, T92.55, T92.56 | 1, 2, 3, 4 | not started |
 | 6 | F: T92.60 to T92.63 | 3; D14 for T92.62 (c) | not started |
 | 7 | F: T92.64, T92.65, T92.67, T92.68 | 3, 4 | not started |
@@ -1957,7 +1972,7 @@ skeptic said.
 Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 `measured`, `decided-against`, `split`. A fixed row carries its commit.
 `scripts/check_review_ledger.py` holds this table to the results doc
-once T92.0 has taught it this pair.
+(pair `m92`, since T92.0).
 
 <!-- ledger:start -->
 | finding | severity | task | status | note |
