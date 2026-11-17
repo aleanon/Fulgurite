@@ -59,7 +59,8 @@ static:
     python3 scripts/drive/run.py --selftest-scale # M91/T91.59: widget-drive's scale-2 leg refuses a window at another scale
     ./scripts/gpu_parity.sh --selftest  # M91/T91.59: gpu-parity's legs name their backend; drop20 has a floor
     ./scripts/windows_rss.sh --selftest # M91, R-l-34: windows-rss fails when K89b fires on the GPU share, and when window 2 never presented
-    python3 scripts/check_review_ledger.py # M91/T91.0: every 26ff183 review finding is in exactly one ledger row, with a status the rules know
+    python3 scripts/check_review_ledger.py m91 # M91/T91.0: every 26ff183 review finding is in exactly one ledger row, with a status the rules know
+    python3 scripts/check_review_ledger.py m92 # M92/T92.0: the same for the d06e7bec goal review and its plan; the pairs are a table in the script
     ./scripts/check_static_plants.sh    # M91/T91.53: every check above has a planted self-test, or is a self-test of canned input
 
 # Default features == the shipped shape. This is the ONLY build that compiles

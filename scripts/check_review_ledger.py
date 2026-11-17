@@ -1,11 +1,21 @@
 #!/usr/bin/env python3
-"""M91/T91.0: the review ledger names every finding exactly once.
+"""M91/T91.0, M92/T92.0: a review's ledger names every finding exactly once.
 
-`docs/plan-review-fixes-26ff183.md` ends with a ledger: one row per finding
-of `docs/results-review-26ff183.md`, its task, and its status. A finding
-that falls out of the ledger is a finding nobody fixes, and a ledger that
-says `fixed` against a commit that does not exist is a claim nobody can
-check. This script holds the two documents to each other.
+A fix plan ends with a ledger: one row per finding of the review's results
+doc, its task, and its status. A finding that falls out of the ledger is a
+finding nobody fixes, and a ledger that says `fixed` against a commit that
+does not exist is a claim nobody can check. This script holds one plan and
+one results doc to each other.
+
+    check_review_ledger.py <pair> [--repo DIR]
+
+WHICH DOCUMENTS
+  PAIRS, below, is the table of reviews: for each name its plan, its results
+  doc, the headings its findings are defined under, and the fewest ids the
+  results doc may define. The pair's name is required, and `just static`
+  runs the script once per pair. A new review is a new entry in PAIRS, a
+  line in `just static`, and plants of its own under
+  `scripts/selftest/plants/static/`.
 
 WHAT IT READS
   * The plan: only the FIRST table between `<!-- ledger:start -->` and
@@ -13,13 +23,17 @@ WHAT IT READS
     `finding | severity | task | status | note`. A finding cell holds one
     id, or merged ids as `A / B`.
   * The results doc: the ids a finding is DEFINED under, in the sections
-    that define findings -- `## 2. Surviving findings`, `### Critic's own
-    finding`, any section whose heading starts `Follow-up` (T91.34's
-    `R-wgpu-n`, T91.58's `R-l-n`), and `## 8. Found while closing`
-    (`R-close-n`: defects found while closing a group, T91.80 onward). A definition is a bold line opening
-    `**<ids>:` or a table row whose first cell is `<ids>`. Ids merely
-    mentioned in prose, the refuted table (§4) and the fixed table (§7)
-    define nothing.
+    that define findings. A `##` heading whose title (its number dropped)
+    starts with one of the pair's `sections` opens such a section, down to
+    the next `##`. Outside one, a `###` heading whose title starts with one
+    of the pair's `sections` or `subsections` opens one, down to the next
+    heading of either level. A definition is a bold line opening `**<ids>:`
+    or a table row whose first cell is `<ids>`. Ids merely mentioned in
+    prose, or listed under any other heading (M91's refuted and fixed
+    tables, M92's "Set aside by the verifiers"), define nothing.
+  * The floor: a results doc that defines fewer ids than the pair's `floor`
+    is refused, with the count. A parser that finds a handful has stopped
+    reading, and would pass every ledger.
 
 WHAT IT CHECKS
   1. Every defined id appears in exactly one ledger row.
@@ -48,8 +62,32 @@ import re
 import subprocess
 import sys
 
-PLAN = "docs/plan-review-fixes-26ff183.md"
-RESULTS = "docs/results-review-26ff183.md"
+# One entry per review. `sections` are heading prefixes read at `##` and at
+# `###`; `subsections` are read at `###` only. `floor` is the fewest ids the
+# results doc may define: the review's own count when the pair was added, so
+# ids filed later ("Found while closing") only raise the count above it.
+PAIRS = {
+    # M91: the review at 26ff183. `## 2. Surviving findings`, `### Critic's
+    # own finding`, the `Follow-up` sections (T91.34's `R-wgpu-n`, T91.58's
+    # `R-l-n`), and `## 8. Found while closing` (`R-close-n`, T91.80 onward).
+    "m91": {
+        "plan": "docs/plan-review-fixes-26ff183.md",
+        "results": "docs/results-review-26ff183.md",
+        "sections": ("Surviving findings", "Follow-up", "Found while closing"),
+        "subsections": ("Critic's own finding",),
+        "floor": 100,
+    },
+    # M92: the goal review at d06e7bec. `## 4. Findings by area` (146 with
+    # the three of `## 5. The critic`), and `## 7. Found while closing`
+    # (`R-g-close-n`).
+    "m92": {
+        "plan": "docs/plan-goal-fixes-d06e7bec.md",
+        "results": "docs/results-review-d06e7bec.md",
+        "sections": ("Findings by area", "The critic", "Found while closing"),
+        "subsections": (),
+        "floor": 146,
+    },
+}
 STATUSES = {
     "open", "fixed", "fixed-unshown", "not-reproduced",
     "measured", "decided-against", "split",
@@ -63,7 +101,7 @@ def split_ids(cell):
     return [p.strip() for p in cell.split("/")]
 
 
-def defined_ids(path):
+def defined_ids(path, sections, subsections):
     """Ids defined in the findings sections, with the line defining each."""
     out = {}
     live = False      # the current heading defines findings
@@ -74,10 +112,10 @@ def defined_ids(path):
             level = len(h.group(1))
             title = re.sub(r"^[0-9.]+\s*", "", h.group(2).strip())
             if level <= 2:
-                section = title.startswith(("Surviving findings", "Follow-up", "Found while closing"))
+                section = title.startswith(sections)
                 live = section
             elif level == 3:
-                live = section or title.startswith(("Critic's own finding", "Follow-up", "Found while closing"))
+                live = section or title.startswith(sections + subsections)
             continue
         if not live:
             continue
@@ -131,15 +169,20 @@ def resolves(repo, sha):
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("pair", choices=sorted(PAIRS),
+                    help="which review's plan and results doc to hold to each other")
     ap.add_argument("--repo", default=".")
     a = ap.parse_args()
+    pair = PAIRS[a.pair]
+    PLAN, RESULTS = pair["plan"], pair["results"]
+    tag = f"check_review_ledger {a.pair}"
 
-    defined = defined_ids(RESULTS)
-    if len(defined) < 100:
-        # The results doc defines 125 ids; a parser that finds a handful has
-        # stopped reading, and would pass every ledger.
-        sys.exit(f"check_review_ledger: {RESULTS}: only {len(defined)} finding ids defined "
-                 "(bound >= 100) -- the section parser has lost the findings")
+    defined = defined_ids(RESULTS, pair["sections"], pair["subsections"])
+    if len(defined) < pair["floor"]:
+        sys.exit(f"{tag}: {RESULTS}: only {len(defined)} finding ids defined "
+                 f"(bound >= {pair['floor']}) under headings starting "
+                 f"{list(pair['sections'] + pair['subsections'])} -- the section parser "
+                 "has lost the findings")
     rows = ledger_rows(PLAN)
 
     errs = []
@@ -198,12 +241,12 @@ def main():
     summary = ", ".join(f"{k} {v}" for k, v in sorted(counts.items()))
     if errs:
         for e in errs:
-            print(f"check_review_ledger: {e}")
-        print(f"check_review_ledger: FAIL -- {len(errs)} problem(s); "
-              f"{len(defined)} ids defined, {len(rows)} rows")
+            print(f"{tag}: {PLAN}: {e}")
+        print(f"{tag}: FAIL -- {len(errs)} problem(s); {len(defined)} ids defined in "
+              f"{RESULTS} (floor {pair['floor']}), {len(rows)} rows in {PLAN}")
         return 1
-    print(f"check_review_ledger: ok -- {len(defined)} ids defined, each in exactly one of "
-          f"{len(rows)} rows ({summary})")
+    print(f"{tag}: ok -- {len(defined)} ids defined in {RESULTS} (floor {pair['floor']}), "
+          f"each in exactly one of {len(rows)} rows of {PLAN} ({summary})")
     return 0
 
 
