@@ -2089,4 +2089,16 @@ once T92.0 has taught it this pair.
 | R-g-critic-1 | S2 | T92.1 | open | the critic's own, unverified; embedded half is T92.49; re-run by T92.100 |
 | R-g-critic-2 | S3 | T92.31 | open | the critic's own, unverified; capacities are T92.36 |
 | R-g-critic-3 | S3 | T92.33 | open | the critic's own, unverified; waits on D13 |
+| R-g-close-1 | S4 | T92.45 | measured | `3b470a9a`; T92.3 probe, clean: thumbv6m builds and links; +2,630 B without an FPU |
+| R-g-close-2 | S4 | T92.45 | measured | `3b470a9a`; T92.3 probe, clean: riscv32imc builds and links; not runnable here |
+| R-g-close-3 | S4 | T92.24 | measured | `3b470a9a`; T92.3 probe, clean: Windows type-checks, 21 of 21 |
+| R-g-close-4 | S4 | T92.24 | measured | `3b470a9a`; T92.3 probe, clean: macOS type-checks, 21 of 21 |
+| R-g-close-5 | S3 | T92.24 | open | T92.3 probe: dialogs fails on iOS inside rfd |
+| R-g-close-6 | S3 | T92.20 | open | T92.3 probe: agent with a11y does not compile; R-g-feat-9's consequence |
+| R-g-close-7 | S4 | T92.67 | measured | `3b470a9a`; T92.3 probe, clean: Xephyr delivers VisibilityNotify |
+| R-g-close-8 | S4 | T92.49 | measured | `3b470a9a`; T92.3 probe, clean: thumb C toolchain installed, D16 met |
+| R-g-close-9 | S4 | T92.24 | measured | `3b470a9a`; T92.3 probe, clean: weston headless installed, D17 met |
+| R-g-close-10 | S4 | T92.49 | measured | `3b470a9a`; T92.3 probe, clean: fwq runs under qemu |
+| R-g-close-11 | S4 | T92.50 | measured | `3b470a9a`; T92.3 probe, clean: KVM usable, SDK complete, not on PATH |
+| R-g-close-12 | S4 | T92.24 | measured | `3b470a9a`; T92.3 probe, clean: mdbook and lavapipe present |
 <!-- ledger:end -->
