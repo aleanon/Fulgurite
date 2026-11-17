@@ -5,9 +5,8 @@
 > against the owner's goals, no S0 or S1, 23 S2. A seven-lens review of
 > the first draft (`docs/results-plan-review-m92.md`: 93 findings, 14
 > blocking) is applied here, and §6 records what each finding changed.
-> Of §4's eighteen decisions the owner took five on 2026-11-16 (D1 to
-> D5). Thirteen are **open**, each with a recommendation, and the tasks
-> that wait on one say so.
+> All eighteen of §4's decisions are taken: D1 to D5 on 2026-11-16, and
+> D6 to D18 on 2026-11-17, each as recommended.
 
 ## 0. Where it stands
 
@@ -111,9 +110,10 @@ on `firmware_interactive` (`just firmware-delta <parent>`), `just stack`
 for emitted layout code, and the zero-statics rule of
 `scripts/check_bss.sh`. K91d's rect arm (`docs/results-gpu.md` §2a) and
 the frame arm bind any task that touches the paint or layout path. The
-firmware gates judge on the profile they were set on until D15 is
-taken; until then every K4 reading prints the size-profile delta beside
-it (T92.2).
+firmware gates judge on the profile they were set on through group 0.
+From group 1 on they judge on the size profile, with its ceiling and K4
+set from T92.2's figures and the opt-3 column kept as a non-gating row
+(D15, decided).
 
 **API breaks cost nothing here (D4, decided).** A fix that changes a
 public signature lands with its task and is taken even for a slight
@@ -859,8 +859,7 @@ damage only after drawing.
 - Measure: flash, with the rasteriser's share printed by crate; static
   RAM and peak stack; pixels sent to the panel for one label change and
   for a caret toggle. It runs on the host and in `fwq` under qemu.
-- Kill, in the units measured (provisional: the owner may change them
-  before the build):
+- Kill, in the units measured (confirmed by the owner 2026-11-17):
   - the tree, `Streaming<N>` (N sized to the busiest frame) and the
     line buffer together exceed the 24 KB RAM row, or the stack exceeds
     the 4 KB row, of `docs/results-embedded.md`, each printed;
@@ -1618,10 +1617,12 @@ before group 4.
 Speed, embedded, mobile and desktop are not judged at that point: their
 causes are in groups 4 to 9. T92.101 judges all seven at the end.
 
-## 4. Decisions — five DECIDED 2026-11-16, thirteen OPEN
+## 4. Decisions — all DECIDED
 
-The open ones each have a recommendation. Tasks that wait on one say
-so. D13 to D18 were added by the plan's review.
+D1 to D5 were taken 2026-11-16. D6 to D18 were taken 2026-11-17, each
+as recommended. D13 to D18 were added by the plan's review. Two leave
+something for later: D8's names are chosen in T92.25, and D16 and D17
+are packages the owner installs, which T92.3's probes check for.
 
 - **D1 — may this plan add a crate?** **DECIDED: yes, add crates where
   needed.** So the device canvas (T92.41) is a crate, and the driver
@@ -1638,54 +1639,54 @@ so. D13 to D18 were added by the plan's review.
   repository, outside the default workspace members; LVGL as the
   embedded arm.**
 - **D6 — is the web a target?** No manifest names it and no doc decides
-  against it. *Recommended: record it as out of scope for M92.*
+  against it. **DECIDED 2026-11-17, as recommended: record it as out of scope for M92.**
 - **D7 — the default windowing set after T92.20.** D4 removed the old
   reason for leaving it alone, so it is argued on the goals: today's
   default links both display stacks, an Adwaita decoration stack with a
-  second rasteriser, and KMS. *Recommended: X11 and Wayland with their
+  second rasteriser, and KMS. **DECIDED 2026-11-17, as recommended: X11 and Wayland with their
   dlopen forms stay on; KMS leaves the default; the decoration stack's
   place is decided on T92.20's measured size, since a Wayland window
-  may have no title bar without it.*
+  may have no title bar without it.**
 - **D8 — feature renames** (`truetype`, `agent` in the shell; T92.25).
   D4 settles how: outright, no alias. Only the names are open.
-  *Recommended: the names say what they gate, chosen in the task.*
+  **DECIDED 2026-11-17, as recommended: the names say what they gate, chosen in the task.**
 - **D9 — recommend a release profile** (T92.2). A library cannot ship
   one, so it reaches a consumer as a book snippet included by anchor.
-  *Recommended: yes, a size profile and a speed profile, both in the
-  workspace and in the book.*
+  **DECIDED 2026-11-17, as recommended: yes, a size profile and a speed profile, both in the
+  workspace and in the book.**
 - **D10 — is publishing a goal?** T92.97's hygiene is worth doing
-  either way. *Recommended: not in M92.*
+  either way. **DECIDED 2026-11-17, as recommended: not in M92.**
 - **D11 — a `Future` seam for background work** (T92.31), which is
-  also what a subscription below std would need. *Recommended: not
-  built; recorded with what it would need.*
+  also what a subscription below std would need. **DECIDED 2026-11-17, as recommended: not
+  built; recorded with what it would need.**
 - **D12 — reopen `rfd`'s `gtk3` choice** on the reviewer's changed
-  facts (R-g-deps-10, plausible). *Recommended: measure once in T92.97,
-  decide on the number.*
+  facts (R-g-deps-10, plausible). **DECIDED 2026-11-17, as recommended: measure once in T92.97,
+  decide on the number.**
 - **D13 — direction and translation** (T92.33): wire them through
   `Program` with a showcase entry and a drive, which is a milestone, or
-  withdraw the claim. *Recommended: withdraw it in M92 and queue the
-  wiring as its own milestone.*
+  withdraw the claim. **DECIDED 2026-11-17, as recommended: withdraw it in M92 and queue the
+  wiring as its own milestone.**
 - **D14 — reopen `Slider::on_change` and decision B8** (T92.62 (c)).
-  M57 recorded the first as not built, with reasons. *Recommended: arm
+  M57 recorded the first as not built, with reasons. **DECIDED 2026-11-17, as recommended: arm
   first; reopen only if the slider-drag frame is outside the arm's
-  spread against a field written through `#[bind]`.*
+  spread against a field written through `#[bind]`.**
 - **D15 — which profile the firmware gates judge on** (T92.2): the
   80 KB ceiling, K4 and `just stack`. Today's is one no consumer ships
   (results §3 theme 7), but every earlier record is on it.
-  *Recommended: the size profile from group 1 onward, its ceiling and
+  **DECIDED 2026-11-17, as recommended: the size profile from group 1 onward, its ceiling and
   K4 set from T92.2's figures, the opt-3 column kept as a non-gating
-  row.*
+  row.**
 - **D16 — a C toolchain for thumb** (T92.49). LVGL is C, and this
-  machine has none for the target. *Recommended: the owner installs the
+  machine has none for the target. **DECIDED 2026-11-17, as recommended: the owner installs the
   distribution's arm-none-eabi gcc and newlib packages; otherwise the
-  embedded comparison closes `fixed-unshown`.*
+  embedded comparison closes `fixed-unshown`.**
 - **D17 — a headless Wayland compositor** (T92.20, T92.24). None is
   installed, so the Wayland-only build is compiled and never run.
-  *Recommended: install one, for one live leg.*
+  **DECIDED 2026-11-17, as recommended: install one, for one live leg.**
 - **D18 — a review round over what nobody read** (the derive
   generator, the agent crate; §5). M91 had two such rounds.
-  *Recommended: one round after M92, by T91.58's method; in M92 only
-  T92.23's read of the two a11y files.*
+  **DECIDED 2026-11-17, as recommended: one round after M92, by T91.58's method; in M92 only
+  T92.23's read of the two a11y files.**
 
 ## 5. What this plan does not do
 
@@ -1833,7 +1834,7 @@ should-fix, N nit.
 | P-show-14 | S | T92.10, T92.44, T92.68, T92.90, T92.49 | applied | Five edits: the masked leg; `print`; a session-level arm; an asserted re-bind; no host-simulator substitute |
 | P-show-15 | S | all | applied | Every task has a Show or says docs only; the stop rule is gates |
 | P-show-5 | S | T92.66, T92.54 | applied | The seam is extracted first, and the test calls what the window calls |
-| P-show-6 | S | T92.43 | applied | Bounds marked provisional for the owner; the 25% and 2,048 B figures are not taken |
+| P-show-6 | S | T92.43 | applied | Bounds marked provisional, then confirmed by the owner 2026-11-17; the 25% and 2,048 B figures are not taken |
 | P-show-7 | S | T92.0 | applied | (a) and (b) close it; (c) is recorded only if its setup holds |
 | P-show-8 | S | T92.30 | applied | A separate std package, so the fixture's own tests stay `no_std` |
 | P-show-9 | S | T92.31 | applied | The gate is named in the task; the timer firmware has a floor |

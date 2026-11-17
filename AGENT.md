@@ -1095,9 +1095,15 @@ found" section rather than silently replacing itself.
     breaks are of no consequence, and are made even for a slight
     improvement** (D4); the comparison harness moves into the
     repository with LVGL as its embedded arm (D5); a bundled fallback
-    face ships behind a feature that is off by default (D2). Thirteen
-    are open, each with a recommendation; six of them (D13 to D18)
-    were added by the plan's review.
+    face ships behind a feature that is off by default (D2).
+  - **The other thirteen (D6 to D18) were taken 2026-11-17, each as
+    recommended.** The ones that change what is built: the firmware
+    gates judge on the size profile from group 1 on (D15); KMS leaves
+    the default window back ends (D7); direction and translation are
+    withdrawn as a claim and queued as their own milestone (D13); the
+    web, publishing and a `Future` seam are out of scope (D6, D10,
+    D11). The owner installs a thumb C toolchain and a headless Wayland
+    compositor (D16, D17), which T92.3's probes check for.
   - **Its stop rule:** after group 3, three gates are read (font
     sharing and the fallback's heap; an X11-only build with no Wayland
     crate and a build with no softbuffer; a consumer's font reaching a
