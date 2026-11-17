@@ -1,0 +1,102 @@
+# The foreign arms of the comparison in docs/results-competitive.md, built
+# from this repository alone -- M92/T92.1 (R-g-critic-1), owner decision D5
+# (docs/plan-goal-fixes-d06e7bec.md §4): the harness is in the repository,
+# the competitors are not.
+#
+# Its OWN workspace, as `benches-competitive` is, and for the same reason
+# one level further: iced, masonry, vello and egui must not enter the
+# fulgurite arms' lock file or feature graph, let alone the framework's.
+#
+# PROVENANCE. Every source file under `foreign/` was written for the
+# Lumen project (https://github.com/aleanon/Lumen, `benches-competitive/`)
+# by this repository's owner, and is copied from that checkout at commit
+# `63f9e43`:
+#
+# - The three files under `benches/` are the foreign halves of the files
+#   of the same names, with the Lumen arms removed and that checkout's
+#   uncommitted `BENCH_SIZES` override kept. Each file's header says so.
+# - `src/lib.rs` is the harness's own honesty tests, unchanged.
+# - `gtk/`, `qt/`, `qt-app/`, `bench5/` and `measure.sh` are from its
+#   `harnesses/`, unchanged.
+# - `apps/` is the iced, Xilem and Slint members of `harnesses/apps`.
+#   `apps/slint-frame` is the one exception: it was written here, for
+#   this comparison, and has no counterpart in Lumen.
+#
+# LICENCES, checked 2026-11-18 before copying:
+#
+#   - The harness sources: Lumen's workspace declares `MIT OR Apache-2.0`,
+#     which is this repository's own licence, and they have one author.
+#   - The toolkits are NOT vendored. The Rust ones are pinned by version
+#     and checksum in `Cargo.lock` and `apps/Cargo.lock` (crates.io), and
+#     GTK 4 and Qt 6 are the system's packages, found by pkg-config and
+#     CMake. Linking a harness against them distributes nothing.
+#     iced, egui, criterion: MIT (egui and criterion also Apache-2.0).
+#     masonry, xilem: Apache-2.0. vello: Apache-2.0 OR MIT.
+#     slint: GPL-3.0-only, or its royalty-free or commercial licence. The
+#     two Slint harnesses are source that names it as a dependency, and
+#     no binary of either leaves the machine that measured it.
+#     GTK 4: LGPL-2.1-or-later. Qt 6 Widgets: LGPL-3.0 or GPL or commercial.
+#
+# The two lock files started as Lumen's, so the versions are the ones the
+# 2026-09-22 measurement used; cargo dropped the Lumen-only packages.
+[workspace]
+
+[package]
+name = "fulgurite-foreign-benches"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+# `egui` core only -- deliberately NOT `eframe`, which would drag in winit/wgpu
+# and measure a windowing stack rather than the framework's build+layout cost.
+egui = { version = "0.29", default-features = false, features = ["default_fonts"] }
+
+# iced, driven at the widget layer rather than through `iced::application`,
+# which would pull winit+wgpu and measure a windowing stack.
+#
+# `iced_tiny_skia` is the renderer deliberately: its `text::Renderer` has a
+# REAL `Paragraph` backed by cosmic-text, so iced shapes text for real.
+# The obvious alternative -- iced_core's built-in null renderer, `impl Renderer
+# for ()` -- sets `type Paragraph = ()`, making text shaping a NO-OP.
+iced_core = "0.14"
+iced_widget = "0.14"
+iced_tiny_skia = "0.14"
+# Pulled in transitively by iced_widget; it refuses to build in release mode
+# without a backend feature, and `tiny-skia` is the one that keeps this a
+# CPU-only, windowless measurement.
+iced_renderer = { version = "0.14", default-features = false, features = ["tiny-skia"] }
+
+# masonry is Xilem's widget/layout layer, and the cargo feature turned on
+# below ships the TestHarness Xilem itself uses. `render()` builds a vello `Scene` and only
+# then rasterizes on the GPU -- and honours SKIP_RENDER_TESTS to stop after the
+# scene, which is the matched stopping point.
+masonry = { version = "0.4", features = ["testing"] }
+vello = "0.6"
+
+[dev-dependencies]
+criterion = "0.5"
+
+[[bench]]
+name = "vs_egui"
+harness = false
+
+[[bench]]
+name = "vs_iced"
+harness = false
+
+[[bench]]
+name = "vs_toolkits"
+harness = false
+
+# Lumen's harness profile, line for line, so the foreign arms are compiled
+# as they were for every earlier run of this comparison.
+[profile.release]
+lto = "thin"
+codegen-units = 1
+debug = true
+
+[profile.bench]
+lto = "thin"
+codegen-units = 1

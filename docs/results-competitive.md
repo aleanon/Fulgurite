@@ -1,7 +1,15 @@
 # fulgurite against Qt, GTK, iced, Xilem, Slint and Lumen
 
-**Measured 2026-09-05.** Every number here was run on this machine on
-this day. Nothing is estimated, and no number comes from a single run.
+**First measured 2026-09-05.** Every number here was run on this machine
+on the day its section names. Nothing is estimated, and no number comes
+from a single run.
+
+> **The current measurement is §8**, written by `just compare` with the
+> commit and the date it measured. §1 to §7 are earlier runs, kept for
+> what each one found, and their figures describe the builds of their
+> dates. Since M92/T92.1 every non-Lumen arm builds from this
+> repository (`benches-competitive/foreign/`); only the Lumen arms need
+> a Lumen checkout, and they skip by name without one.
 
 > **Read §6 first if you read nothing else.** The benchmark's most
 > valuable output was not a ranking. It found **two real defects in this
@@ -732,12 +740,77 @@ and it was found only because the foreign arms held still while ours
 appeared to move. A benchmark whose control arms are all in the same
 repository as the thing being measured cannot do that.
 
+## 8. The current measurement
+
+This section is the one to quote. Everything between the two markers
+below is written by `just compare` (`benches-competitive/compare.sh`),
+which builds every arm at the commit checked out, measures them, and
+replaces the block with that commit's figures, its SHA and the date.
+The ratios in it are computed from the same run and are not typed.
+T92.100 re-runs it at M92's close (`docs/plan-goal-fixes-d06e7bec.md`).
+
+### What changed since §7, in the harness
+
+- **The headline row is `Host::pump_with`** under the host's default
+  invalidation strategy, which the arm prints. Every earlier ratio in
+  this document divides by a loop the arm assembles from the passes
+  (layout, then paint into a display list). No application runs that
+  loop. An application runs the host's pump, which also drains input,
+  runs the bindings, owes the arena cascade, consults the invalidation
+  strategy and diffs the frame for damage. The hand-assembled row is
+  still printed beside it, and it is the one §1 to §7 describe.
+- **The pump row's application binds every row.** Its `update` compares
+  each row's text with the model and writes on a difference, as a
+  generated binding does, so the step is O(N) on a frame where one row
+  changed. It is hand-written, so the host cannot know where it wrote
+  and marks the whole tree. An application whose one changing label is a
+  `#[bind]` marks one node instead (`docs/results-damage-precision.md`);
+  that arm is `just grid`, and it is not this table.
+- **The foreign harnesses are in this repository**, under
+  `benches-competitive/foreign/`, copied from the Lumen checkout this
+  document used to read them from. `foreign/Cargo.toml` records where
+  each file came from and the licence check. The toolkits are not
+  vendored: the Rust ones are pinned by the two lock files there, at the
+  versions the 2026-09-22 run used, and GTK and Qt are the system's.
+- **The Lumen arms skip by name** when there is no Lumen checkout. Lumen
+  itself cannot be vendored. `just compare-smoke` runs every arm once
+  with the Lumen paths pointing at an empty directory, and
+  `just check-extra` runs that, so the harness cannot rot unseen.
+- **Slint has a frame arm** (`foreign/apps/slint-frame`), written for
+  this run. Slint's public headless path rasterises: one call on its
+  minimal software window re-evaluates, lays out and draws the dirty
+  region with Slint's software renderer. There is no stop between
+  layout and pixels. So its row is in a table of its own, beside the
+  fulgurite and Qt rows that also rasterise what changed, and it is not
+  in the matched table. Nobody who knows Slint's internals has reviewed
+  the harness.
+- **GTK's window opens on the display it is given.** The runner used to
+  default to `:0`. It now refuses to pick one.
+- **Idle RSS is recorded only where this machine can give it.** GTK,
+  Slint, iced, Xilem and Lumen render through GL or wgpu, so their
+  resident size is the GPU driver's as much as their own. The recipe
+  measures them only when the reference GPU's driver is loaded.
+
+### How stale §7 was
+
+§7 was measured at `cb00b43e` on 2026-09-22. By `git rev-list --count
+cb00b43e..d06e7bec` the reviewed commit was 838 commits later (the
+review's "611" does not reproduce by this count or by the 549 of them
+that touch `crates/`), and the commit this task started at, `aaa8fb8e`,
+was 858.
+
+<!-- compare:begin -->
+*Not yet measured with this harness: `just compare` writes this block.*
+<!-- compare:end -->
+
 ## What is not measured here, and why
 
-- **Slint has no frame arm.** It has a size and RSS arm and appears in
-  those tables; nobody has written a headless frame harness for it, and
-  a number invented for this report would not be comparable with the
-  rest.
+- **Slint's row is not a matched row.** Its frame arm, added by
+  M92/T92.1, stops after rasterising the damage because Slint has no
+  earlier public stopping point. §8 says where it sits.
+- **No embedded and no mobile arm.** Every arm here is an x86-64
+  desktop arm. The embedded arm is M92/T92.49's, after the firmware
+  draws pixels.
 - **Xilem's view layer.** `masonry` is its widget/layout half and the
   part with a headless driver. A full Xilem frame also diffs a view
   tree, so its row understates it — stated because it is the asymmetry

@@ -1,8 +1,8 @@
 //! Frame cost: an N-row list where **one row's text changes** each frame.
 //!
 //! The same workload, iteration count and reporting shape as
-//! `/mnt/Utvikling-linux/Lumen/benches-competitive/harnesses/qt/frame.cpp` and
-//! `.../gtk/frame.c`: N rows in a flat column at 400 px wide, row 0's text
+//! `benches-competitive/foreign/qt/frame.cpp` and `foreign/gtk/frame.c`
+//! (vendored from Lumen's harness, M92/T92.1): N rows in a flat column at 400 px wide, row 0's text
 //! replaced each iteration, **min of 200 iterations after 20 warm-ups**, and
 //! the stages reported separately rather than as one number.
 //!

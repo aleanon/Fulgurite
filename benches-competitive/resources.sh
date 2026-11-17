@@ -9,7 +9,7 @@
 #
 # ## The methods, one per metric
 #
-# 1. **Idle RSS** — delegated *verbatim* to the sibling harness's
+# 1. **Idle RSS** — delegated *verbatim* to the vendored harness's
 #    `measure.sh rss`: median of 3 launches, `VmRSS` from
 #    `/proc/<pid>/status` 4 s after launch. It is not reimplemented here.
 #    Reimplementing it is how two tables stop being comparable, and this
@@ -83,12 +83,25 @@ export LC_ALL=C   # printf %f is locale-sensitive; a comma decimal breaks it
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 
-# The sibling harness that defines the size and idle-RSS methods. Called,
-# not copied: a second implementation is a second method.
-MEASURE_SH="${LUMEN_MEASURE_SH:-/mnt/Utvikling-linux/Lumen/benches-competitive/harnesses/measure.sh}"
+# The harness that defines the size and idle-RSS methods. Called, not
+# copied: a second implementation is a second method. Since M92/T92.1 it
+# is the vendored `foreign/measure.sh` (Lumen's, unchanged; provenance in
+# foreign/Cargo.toml), as are the Qt, GTK, iced, Xilem and Slint
+# harnesses, so every non-Lumen row builds from this repository alone.
+FOREIGN="$HERE/foreign"
+MEASURE_SH="$FOREIGN/measure.sh"
+FOREIGN_APPS="$FOREIGN/apps"
+# The `lumen-*` rows are Lumen itself and are read from its checkout,
+# which is never written: they build `--locked` into build/ here. With no
+# checkout at LUMEN_ROOT each of those rows prints n/a with a named skip.
 LUMEN_ROOT="${LUMEN_ROOT:-/mnt/Utvikling-linux/Lumen}"
 LUMEN_HARNESS="$LUMEN_ROOT/benches-competitive/harnesses"
 LUMEN_APPS="$LUMEN_HARNESS/apps"
+LUMEN_T="$HERE/build/lumen-apps-target"      # lumen app rows
+LUMEN_RT="$HERE/build/lumen-root-target"     # lumen-obs rows (its root workspace)
+LUMEN_BT="$HERE/build/lumen-target"          # its benches-competitive workspace
+LUMEN_SKIP=""
+[ -f "$LUMEN_ROOT/Cargo.toml" ] || LUMEN_SKIP="SKIP: no Lumen checkout at $LUMEN_ROOT (Lumen itself is not vendored; set LUMEN_ROOT to run this row)"
 
 OUT="$HERE/out/resources-$(date +%Y%m%d-%H%M%S)"
 ONLY=""
@@ -158,8 +171,9 @@ ID="-"
 
 CW="--manifest-path $HERE/Cargo.toml --release"        # benches-competitive ws
 CR="--manifest-path $REPO/Cargo.toml --release"        # the framework ws
-CA="--manifest-path $LUMEN_APPS/Cargo.toml --release"  # sibling apps ws
-CL="--manifest-path $LUMEN_ROOT/Cargo.toml --release"  # sibling root ws
+CF="--locked --manifest-path $FOREIGN_APPS/Cargo.toml --release"  # vendored foreign apps ws
+CA="--locked --manifest-path $LUMEN_APPS/Cargo.toml --release"   # Lumen's apps ws
+CL="--locked --manifest-path $LUMEN_ROOT/Cargo.toml --release"   # Lumen's root ws
 
 arm_table() {
 cat <<TABLE
@@ -173,25 +187,25 @@ fulgurite-frame-observe|frame|fulgurite|cargo build $CW -p fulgurite-frame --fea
 fulgurite-raster-gpu|bin|fulgurite|cargo build $CW -p raster-scaling|$HERE/target/release/raster-scaling|-|-|
 fulgurite-rebuild|none|fulgurite|||-|-|Retention is a TYPE PARAMETER, not a feature — deliberately, so both modes stay available in one binary (crates/fulgurite-shell/src/lib.rs, \`Host<A, R: Retention = Incremental>\`). No build flag can therefore separate them on the size axis at all, and an RSS row needs a binary that runs exactly ONE mode: \`run()\` takes \`Host<A>\` so every windowed arm is Incremental, arms/frame constructs \`Incremental\` directly, and arms/stages runs \`Rebuild\` and \`Incremental\` in the same process. docs/results-competitive.md §5's \`Rebuild\` row is the \`+render (full)\` timing of the Incremental arm, not a separate build.
 fulgurite-embedded|firmware|fulgurite|cargo build $CR -p embedded --bin firmware --features firmware --target thumbv7em-none-eabihf|$REPO/target/thumbv7em-none-eabihf/release/firmware|-|-|
-iced|app|competitor|cargo build $CA -p iced-app|$LUMEN_APPS/target/release/iced-app|-|-|
-xilem|app|competitor|cargo build $CA -p xilem-app|$LUMEN_APPS/target/release/xilem-app|-|-|
-slint|app|competitor|cargo build $CA -p slint-app|$LUMEN_APPS/target/release/slint-app|-|-|
-lumen|app|competitor|cargo build $CA -p lumen-counter-app|$LUMEN_APPS/target/release/lumen-counter-app|-|-|
-lumen-lean|app|competitor|cargo build $CA -p lumen-lean-app|$LUMEN_APPS/target/release/lumen-lean-app|-|-|
-lumen-noa11y|app|competitor|cargo build $CA -p lumen-noa11y-app|$LUMEN_APPS/target/release/lumen-noa11y-app|-|-|
-lumen-nodict|app|competitor|cargo build $CA -p lumen-nodict-app|$LUMEN_APPS/target/release/lumen-nodict-app|-|-|
-lumen-stubtext|app|competitor|cargo build $CA -p lumen-stubtext-app|$LUMEN_APPS/target/release/lumen-stubtext-app|LUMEN_STUBTEXT_WINDOW=1|-|
-lumen-defaulttext|bin|competitor|cargo build $CA -p lumen-defaulttext-app|$LUMEN_APPS/target/release/lumen-defaulttext-app|-|-|
-lumen-obs|app|competitor|cargo build $CL -p lumen-obs-app|$LUMEN_ROOT/target/release/lumen-obs-app|-|-|
-lumen-obs-dev|app|competitor|cargo build $CL -p lumen-obs-app --features obs|$LUMEN_ROOT/target/release/lumen-obs-app|-|-|
-qt-app|app|competitor|cmake -S $LUMEN_HARNESS/qt-app -B $OUT/build/qt-app -DCMAKE_BUILD_TYPE=Release && cmake --build $OUT/build/qt-app|$OUT/build/qt-app/qt_app|-|-|
-gtk-app|app|competitor|cc -O2 -o $OUT/build/gtk-app $LUMEN_HARNESS/gtk/app.c \$(pkg-config --cflags --libs gtk4)|$OUT/build/gtk-app|-|-|
-qt-frame|frame|competitor|cmake -S $LUMEN_HARNESS/qt -B $OUT/build/qt -DCMAKE_BUILD_TYPE=Release && cmake --build $OUT/build/qt|$OUT/build/qt/qt_frame|QT_QPA_PLATFORM=offscreen|$ROWS $ITERS|
-gtk-frame|frame|competitor|cc -O2 -o $OUT/build/gtk-frame $LUMEN_HARNESS/gtk/frame.c \$(pkg-config --cflags --libs gtk4)|$OUT/build/gtk-frame|-|$ROWS $ITERS|
-lumen-frame|frame|competitor|cargo build --manifest-path $LUMEN_ROOT/benches-competitive/Cargo.toml --release --bin probe_bench5|$LUMEN_ROOT/benches-competitive/target/release/probe_bench5|-|$ROWS $ITERS point patch|
-iced-frame|none|competitor|||-|-|No standalone frame-workload binary. iced's 3000-row number in docs/results-competitive.md §1 comes from a criterion bench in the sibling checkout, and criterion's own harness allocates and resizes inside the measurement window, so a peak-RSS figure taken from it would be criterion's as much as iced's.
+iced|app|competitor|cargo build $CF -p iced-app|$FOREIGN_APPS/target/release/iced-app|-|-|
+xilem|app|competitor|cargo build $CF -p xilem-app|$FOREIGN_APPS/target/release/xilem-app|-|-|
+slint|app|competitor|cargo build $CF -p slint-app|$FOREIGN_APPS/target/release/slint-app|-|-|
+lumen|app|competitor|CARGO_TARGET_DIR=$LUMEN_T cargo build $CA -p lumen-counter-app|$LUMEN_T/release/lumen-counter-app|-|-|$LUMEN_SKIP
+lumen-lean|app|competitor|CARGO_TARGET_DIR=$LUMEN_T cargo build $CA -p lumen-lean-app|$LUMEN_T/release/lumen-lean-app|-|-|$LUMEN_SKIP
+lumen-noa11y|app|competitor|CARGO_TARGET_DIR=$LUMEN_T cargo build $CA -p lumen-noa11y-app|$LUMEN_T/release/lumen-noa11y-app|-|-|$LUMEN_SKIP
+lumen-nodict|app|competitor|CARGO_TARGET_DIR=$LUMEN_T cargo build $CA -p lumen-nodict-app|$LUMEN_T/release/lumen-nodict-app|-|-|$LUMEN_SKIP
+lumen-stubtext|app|competitor|CARGO_TARGET_DIR=$LUMEN_T cargo build $CA -p lumen-stubtext-app|$LUMEN_T/release/lumen-stubtext-app|LUMEN_STUBTEXT_WINDOW=1|-|$LUMEN_SKIP
+lumen-defaulttext|bin|competitor|CARGO_TARGET_DIR=$LUMEN_T cargo build $CA -p lumen-defaulttext-app|$LUMEN_T/release/lumen-defaulttext-app|-|-|$LUMEN_SKIP
+lumen-obs|app|competitor|CARGO_TARGET_DIR=$LUMEN_RT cargo build $CL -p lumen-obs-app|$LUMEN_RT/release/lumen-obs-app|-|-|$LUMEN_SKIP
+lumen-obs-dev|app|competitor|CARGO_TARGET_DIR=$LUMEN_RT cargo build $CL -p lumen-obs-app --features obs|$LUMEN_RT/release/lumen-obs-app|-|-|$LUMEN_SKIP
+qt-app|app|competitor|cmake -S $FOREIGN/qt-app -B $OUT/build/qt-app -DCMAKE_BUILD_TYPE=Release && cmake --build $OUT/build/qt-app|$OUT/build/qt-app/qt_app|-|-|
+gtk-app|app|competitor|cc -O2 -o $OUT/build/gtk-app $FOREIGN/gtk/app.c \$(pkg-config --cflags --libs gtk4)|$OUT/build/gtk-app|-|-|
+qt-frame|frame|competitor|cmake -S $FOREIGN/qt -B $OUT/build/qt -DCMAKE_BUILD_TYPE=Release && cmake --build $OUT/build/qt|$OUT/build/qt/qt_frame|QT_QPA_PLATFORM=offscreen|$ROWS $ITERS|
+gtk-frame|frame|competitor|cc -O2 -o $OUT/build/gtk-frame $FOREIGN/gtk/frame.c \$(pkg-config --cflags --libs gtk4)|$OUT/build/gtk-frame|-|$ROWS $ITERS|
+lumen-frame|frame|competitor|CARGO_TARGET_DIR=$LUMEN_BT cargo build --locked --manifest-path $LUMEN_ROOT/benches-competitive/Cargo.toml --release --bin probe_bench5|$LUMEN_BT/release/probe_bench5|-|$ROWS $ITERS point patch|$LUMEN_SKIP
+iced-frame|none|competitor|||-|-|No standalone frame-workload binary. iced's 3000-row number in docs/results-competitive.md §1 comes from a criterion bench in the vendored harness (foreign/), and criterion's own harness allocates and resizes inside the measurement window, so a peak-RSS figure taken from it would be criterion's as much as iced's.
 xilem-frame|none|competitor|||-|-|Same as iced-frame: masonry is driven through \`masonry_testing::TestHarness\` under criterion, which docs/results-competitive.md §1 already flags as an upper bound rather than a like-for-like.
-slint-frame|none|competitor|||-|-|No frame-workload arm exists for Slint in either checkout — it appears in the idle-RSS and size tables only.
+slint-frame|frame|competitor|cargo build $CF -p slint-frame|$FOREIGN_APPS/target/release/slint-frame|-|$ROWS $ITERS|
 TABLE
 }
 

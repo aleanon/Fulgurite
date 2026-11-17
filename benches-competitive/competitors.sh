@@ -14,6 +14,26 @@
 #   ./competitors.sh size <arm>                 distributable size (measure.sh)
 #   ./competitors.sh rss  <arm>                 idle RSS       (measure.sh)
 #   ./competitors.sh plan <n> <workload>        print the commands, run nothing
+#   ./competitors.sh smoke                      build and run every arm once (below)
+#
+# WHERE THE ARMS COME FROM (M92/T92.1, R-g-critic-1). Until then every
+# competitor was read out of a Lumen checkout beside this repository, so
+# the comparison could not be run from a clone of this one. Now:
+#
+#   - `foreign/` holds the harness sources for GTK, Qt, iced, masonry,
+#     egui, Xilem and Slint (provenance and licences: foreign/Cargo.toml).
+#     The toolkits themselves are pinned by its lock files or are the
+#     system's packages. These arms need nothing outside this repository.
+#   - The Lumen arms (`lumen`, `lumen-memoized`, `lumen-semantics`,
+#     `lumen-app`) are Lumen itself and cannot be vendored. They are read
+#     from $SIB. With no Lumen checkout there, `build` records them
+#     SKIPPED-no-lumen, and `run`, `size` and `rss` print
+#     `SKIP <arm>: no Lumen checkout ...` and exit 77.
+#
+# `smoke` is the harness's own gate (`just compare-smoke`, in
+# `check-extra`): it builds every arm, runs each frame arm once at N=100
+# and sizes each app, and fails unless every non-Lumen arm printed a
+# number. A Lumen arm that skipped by name is the one allowed skip.
 #
 # Output of `run` is TSV, one row per number, so a sweep is `for n in ...`:
 #
@@ -53,7 +73,15 @@ export LC_ALL=C
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 BUILD=$HERE/build
+# The vendored foreign harnesses, and the Lumen checkout the Lumen arms
+# alone still need (its `benches-competitive/`).
+FOREIGN=$HERE/foreign
 SIB=${SIB:-/mnt/Utvikling-linux/Lumen/benches-competitive}
+# **The Lumen checkout is read, never written.** Its arms build `--locked`
+# into target directories under build/, so neither its lock files nor its
+# own target/ change because a comparison ran here.
+LUMEN_TARGET=$BUILD/lumen-target
+LUMEN_APPS_TARGET=$BUILD/lumen-apps-target
 STATUS=$BUILD/status.tsv
 # Criterion sample count. 20 is what `docs/results-competitive.md` §1 used
 # ("Criterion, 20 samples"); changing it changes comparability, not just noise.
@@ -61,6 +89,9 @@ SAMPLES=${SAMPLES:-20}
 # Iteration count for the C/C++/fulgurite arms: min of 200 after 20
 # warm-ups, the shape every harness in `harnesses/` was written to.
 ITERS=${ITERS:-200}
+# Extra criterion arguments. Empty for a measurement; `smoke` shortens the
+# warm-up and the measurement, since it checks that a number comes out.
+CRIT_ARGS=${CRIT_ARGS:-}
 
 # arm -> artifact that must exist before `run` will touch it.
 declare -A ARTIFACT=(
@@ -70,22 +101,23 @@ declare -A ARTIFACT=(
   [qt]="$BUILD/qt-frame/qt_frame"
   [gtk-bench5]="$BUILD/gtk_bench5"
   [qt-bench5]="$BUILD/qt-bench5/bench5_qt"
-  [iced]="$SIB/target/release/deps/.vs_iced.stamp"
-  [lumen]="$SIB/target/release/deps/.vs_iced.stamp"
-  [lumen-memoized]="$SIB/target/release/deps/.vs_iced.stamp"
-  [masonry]="$SIB/target/release/deps/.vs_toolkits.stamp"
-  [lumen-semantics]="$SIB/target/release/deps/.vs_toolkits.stamp"
-  [egui]="$SIB/target/release/deps/.vs_egui.stamp"
-  [masonry-raw]="$SIB/target/release/masonry-raw-probe"
+  [iced]="$FOREIGN/target/release/deps/.vs_iced.stamp"
+  [masonry]="$FOREIGN/target/release/deps/.vs_toolkits.stamp"
+  [egui]="$FOREIGN/target/release/deps/.vs_egui.stamp"
+  [masonry-raw]="$FOREIGN/target/release/masonry-raw-probe"
+  [slint]="$FOREIGN/apps/target/release/slint-frame"
+  [lumen]="$LUMEN_TARGET/release/deps/.vs_iced.stamp"
+  [lumen-memoized]="$LUMEN_TARGET/release/deps/.vs_iced.stamp"
+  [lumen-semantics]="$LUMEN_TARGET/release/deps/.vs_toolkits.stamp"
   # size/RSS-only arms
   [fulgurite-app]="$BUILD/fulgurite-app"
   [fulgurite-lean]="$BUILD/fulgurite-lean"
   [gtk-app]="$BUILD/gtk_app"
   [qt-app]="$BUILD/qt-app/qt_app"
-  [iced-app]="$SIB/harnesses/apps/target/release/iced-app"
-  [xilem-app]="$SIB/harnesses/apps/target/release/xilem-app"
-  [slint-app]="$SIB/harnesses/apps/target/release/slint-app"
-  [lumen-app]="$SIB/harnesses/apps/target/release/lumen-counter-app"
+  [iced-app]="$FOREIGN/apps/target/release/iced-app"
+  [xilem-app]="$FOREIGN/apps/target/release/xilem-app"
+  [slint-app]="$FOREIGN/apps/target/release/slint-app"
+  [lumen-app]="$LUMEN_APPS_TARGET/release/lumen-counter-app"
 )
 
 # arm -> which workloads it can actually run.
@@ -103,12 +135,25 @@ declare -A WORKLOADS=(
   [lumen-semantics]="point"
   [egui]="point"
   [masonry-raw]="point"               # diagnostic: prints no time
+  [slint]="point churn"               # rasterises the damage: its own table
 )
 
-FRAME_ARMS="fulgurite fulgurite-observe gtk qt gtk-bench5 qt-bench5 iced lumen lumen-memoized masonry lumen-semantics egui masonry-raw"
+FRAME_ARMS="fulgurite fulgurite-observe gtk qt gtk-bench5 qt-bench5 iced lumen lumen-memoized masonry lumen-semantics egui masonry-raw slint"
 SIZE_ARMS="fulgurite-app fulgurite-lean gtk-app qt-app iced-app xilem-app slint-app lumen-app"
 
+LUMEN_ARMS="lumen lumen-memoized lumen-semantics lumen-app"
+
 die() { echo "competitors.sh: $*" >&2; exit 2; }
+
+is_lumen() { case " $LUMEN_ARMS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+# A Lumen checkout is its harness manifest. An empty or missing directory
+# is "no Lumen", which is the configuration a clone of this repository has.
+have_lumen() { [ -f "$SIB/Cargo.toml" ]; }
+# The one allowed skip, by name, with M43's skip status.
+skip_lumen() {
+  echo "SKIP $1: no Lumen checkout at $SIB (the Lumen arms are Lumen itself and are not vendored; set SIB=<Lumen>/benches-competitive to run them)" >&2
+  exit 77
+}
 
 # --- build ----------------------------------------------------------------
 
@@ -139,19 +184,28 @@ build_size_arms() {
 build_c_arms() {
   local ok=0 cflags
   cflags=$(pkg-config --cflags --libs gtk4) || { record gtk FAILED-no-gtk4; return 1; }
-  # harnesses/gtk has no CMakeLists.txt or Makefile despite frame.c's header
+  # foreign/gtk has no CMakeLists.txt or Makefile despite frame.c's header
   # comment claiming one; compiled directly instead.
-  gcc -O2 -o "$BUILD/gtk_frame"  "$SIB/harnesses/gtk/frame.c"    $cflags && record gtk ok        || { record gtk FAILED; ok=1; }
-  gcc -O2 -o "$BUILD/gtk_app"    "$SIB/harnesses/gtk/app.c"      $cflags && record gtk-app ok    || { record gtk-app FAILED; ok=1; }
-  gcc -O2 -g -o "$BUILD/gtk_bench5" "$SIB/harnesses/bench5/gtk.c" $cflags && record gtk-bench5 ok || { record gtk-bench5 FAILED; ok=1; }
-  cmake_arm qt        "$SIB/harnesses/qt"      "$BUILD/qt-frame"  Release        || ok=1
-  cmake_arm qt-app    "$SIB/harnesses/qt-app"  "$BUILD/qt-app"    Release        || ok=1
-  cmake_arm qt-bench5 "$SIB/harnesses/bench5"  "$BUILD/qt-bench5" RelWithDebInfo || ok=1
+  gcc -O2 -o "$BUILD/gtk_frame"  "$FOREIGN/gtk/frame.c"    $cflags && record gtk ok        || { record gtk FAILED; ok=1; }
+  gcc -O2 -o "$BUILD/gtk_app"    "$FOREIGN/gtk/app.c"      $cflags && record gtk-app ok    || { record gtk-app FAILED; ok=1; }
+  gcc -O2 -g -o "$BUILD/gtk_bench5" "$FOREIGN/bench5/gtk.c" $cflags && record gtk-bench5 ok || { record gtk-bench5 FAILED; ok=1; }
+  cmake_arm qt        "$FOREIGN/qt"      "$BUILD/qt-frame"  Release        || ok=1
+  cmake_arm qt-app    "$FOREIGN/qt-app"  "$BUILD/qt-app"    Release        || ok=1
+  cmake_arm qt-bench5 "$FOREIGN/bench5"  "$BUILD/qt-bench5" RelWithDebInfo || ok=1
   return $ok
 }
 
 cmake_arm() {
   local arm=$1 src=$2 out=$3 type=$4
+  # A cache configured for another source or build directory refuses to
+  # reconfigure. build/ outlives a moved checkout and a moved harness, and
+  # did: every Qt arm failed here after the sources were vendored.
+  if [ -f "$out/CMakeCache.txt" ] && ! grep -qxF "CMAKE_HOME_DIRECTORY:INTERNAL=$src" "$out/CMakeCache.txt"; then
+    rm -rf "$out"
+  fi
+  if [ -f "$out/CMakeCache.txt" ] && ! grep -qxF "CMAKE_CACHEFILE_DIR:INTERNAL=$out" "$out/CMakeCache.txt"; then
+    rm -rf "$out"
+  fi
   if cmake -S "$src" -B "$out" -DCMAKE_BUILD_TYPE="$type" >"$out.log" 2>&1 \
      && cmake --build "$out" -j"$(nproc)" >>"$out.log" 2>&1; then
     record "$arm" ok
@@ -160,22 +214,45 @@ cmake_arm() {
   fi
 }
 
-build_sibling_benches() {
+# stamp TARGET-DIR BENCH ARM: criterion bench binaries are hash-named;
+# stamp the ones that built so `run` has something stable to require.
+stamp() {
+  if ls "$1"/release/deps/${2}-* >/dev/null 2>&1; then
+    touch "$1/release/deps/.${2}.stamp"; record "$3" ok
+  else record "$3" FAILED; return 1; fi
+}
+
+# iced, masonry and egui, from the vendored harness. `--locked`: its lock
+# is the pin, and a build that rewrites it has measured other versions.
+build_foreign_benches() {
   local ok=0
-  ( cd "$SIB" && cargo build --release -q --benches ) || { record iced FAILED; return 1; }
-  # Criterion bench binaries are hash-named; stamp the ones that built so
-  # `run` has something stable to require.
-  for b in vs_iced vs_toolkits vs_egui; do
-    if ls "$SIB"/target/release/deps/${b}-* >/dev/null 2>&1; then
-      touch "$SIB/target/release/deps/.${b}.stamp"; record "$b" ok
-    else record "$b" FAILED; ok=1; fi
-  done
+  ( cd "$FOREIGN" && cargo build --locked --release -q --benches ) \
+    || { record iced FAILED; record masonry FAILED; record egui FAILED; return 1; }
+  stamp "$FOREIGN/target" vs_iced iced        || ok=1
+  stamp "$FOREIGN/target" vs_toolkits masonry || ok=1
+  stamp "$FOREIGN/target" vs_egui egui        || ok=1
   # Diagnostic probe: masonry driven through the PUBLIC RenderRoot rather than
-  # masonry_testing::TestHarness. Shares the sibling target dir so it reuses
+  # masonry_testing::TestHarness. Shares the foreign target dir so it reuses
   # the already-compiled masonry/vello.
-  if ( cd "$HERE/probes/masonry-raw" && CARGO_TARGET_DIR="$SIB/target" cargo build --release -q ); then
+  if ( cd "$HERE/probes/masonry-raw" && CARGO_TARGET_DIR="$FOREIGN/target" cargo build --locked --release -q ); then
     record masonry-raw ok
   else record masonry-raw FAILED; ok=1; fi
+  return $ok
+}
+
+# The Lumen arms: Lumen's own bench binaries, from its checkout. Skipped
+# by name, and not failed, when there is no checkout.
+build_lumen_benches() {
+  local ok=0
+  if ! have_lumen; then
+    for a in lumen lumen-memoized lumen-semantics; do record "$a" SKIPPED-no-lumen; done
+    echo "SKIP lumen lumen-memoized lumen-semantics: no Lumen checkout at $SIB" >&2
+    return 0
+  fi
+  ( cd "$SIB" && CARGO_TARGET_DIR="$LUMEN_TARGET" cargo build --locked --release -q --benches ) \
+    || { record lumen FAILED; return 1; }
+  stamp "$LUMEN_TARGET" vs_iced lumen               || ok=1
+  stamp "$LUMEN_TARGET" vs_toolkits lumen-semantics || ok=1
   return $ok
 }
 
@@ -195,11 +272,29 @@ build_sibling_benches() {
 # This is the trap fulgurite's own justfile documents at length. The
 # benchmark walked into it anyway, which is why the warning lives in the code
 # that would repeat it rather than only in a commit message.
-build_sibling_apps() {
+build_foreign_apps() {
   local ok=0 pkg
-  for pkg in iced-app xilem-app slint-app lumen-counter-app \
-             lumen-lean-app lumen-noa11y-app lumen-nodict-app; do
-    if ( cd "$SIB/harnesses/apps" && cargo build --release -q -p "$pkg" ); then
+  # `slint-frame` is the Slint FRAME arm (`run slint`), a member of the
+  # apps workspace so it shares the compiled slint with `slint-app`.
+  for pkg in iced-app xilem-app slint-app slint-frame; do
+    if ( cd "$FOREIGN/apps" && cargo build --locked --release -q -p "$pkg" ); then
+      record "${pkg/slint-frame/slint}" ok
+    else
+      record "${pkg/slint-frame/slint}" FAILED; ok=1
+    fi
+  done
+  return $ok
+}
+
+build_lumen_apps() {
+  local ok=0 pkg
+  if ! have_lumen; then
+    record lumen-app SKIPPED-no-lumen
+    echo "SKIP lumen-app: no Lumen checkout at $SIB" >&2
+    return 0
+  fi
+  for pkg in lumen-counter-app lumen-lean-app lumen-noa11y-app lumen-nodict-app; do
+    if ( cd "$SIB/harnesses/apps" && CARGO_TARGET_DIR="$LUMEN_APPS_TARGET" cargo build --locked --release -q -p "$pkg" ); then
       record "app:$pkg" ok
     else
       record "app:$pkg" FAILED; ok=1
@@ -215,16 +310,20 @@ cmd_build() {
     build_fulgurite || rc=1
     build_size_arms    || rc=1
     build_c_arms       || rc=1
-    build_sibling_benches || rc=1
-    build_sibling_apps || rc=1
+    build_foreign_benches || rc=1
+    build_foreign_apps    || rc=1
+    build_lumen_benches   || rc=1
+    build_lumen_apps      || rc=1
   else
     for a in "${arms[@]}"; do
       case $a in
         fulgurite|fulgurite-observe) build_fulgurite || rc=1 ;;
         fulgurite-app|fulgurite-lean) build_size_arms || rc=1 ;;
         gtk|qt|gtk-app|qt-app|gtk-bench5|qt-bench5) build_c_arms || rc=1 ;;
-        iced|lumen|lumen-memoized|masonry|lumen-semantics|egui|masonry-raw) build_sibling_benches || rc=1 ;;
-        iced-app|xilem-app|slint-app|lumen-app) build_sibling_apps || rc=1 ;;
+        iced|masonry|egui|masonry-raw) build_foreign_benches || rc=1 ;;
+        lumen|lumen-memoized|lumen-semantics) build_lumen_benches || rc=1 ;;
+        iced-app|xilem-app|slint-app|slint) build_foreign_apps || rc=1 ;;
+        lumen-app) build_lumen_apps || rc=1 ;;
         *) die "unknown arm: $a" ;;
       esac
     done
@@ -237,7 +336,8 @@ cmd_list() {
   printf '%-22s %-10s %s\n' ARM BUILT ARTIFACT
   for a in $FRAME_ARMS $SIZE_ARMS; do
     local p=${ARTIFACT[$a]:-}
-    if [ -n "$p" ] && [ -e "$p" ]; then printf '%-22s %-10s %s\n' "$a" yes "$p"
+    if is_lumen "$a" && ! have_lumen; then printf '%-22s %-10s %s\n' "$a" SKIP "no Lumen checkout at $SIB"
+    elif [ -n "$p" ] && [ -e "$p" ]; then printf '%-22s %-10s %s\n' "$a" yes "$p"
     else printf '%-22s %-10s %s\n' "$a" NO "${p:-<none>}"; fi
   done
 }
@@ -249,6 +349,7 @@ require_built() {
   local a=$1
   local p=${ARTIFACT[$a]:-}
   [ -n "$p" ] || die "unknown arm: $a"
+  if is_lumen "$a" && ! have_lumen; then skip_lumen "$a"; fi
   [ -e "$p" ] || die "arm '$a' is not built ($p is missing). Run: $0 build $a
                      Refusing to run: a sweep that silently drops an arm is worse than one that stops."
 }
@@ -269,7 +370,7 @@ row() { printf '%s\t%s\t%s\t%s\t%s\tus\n' "$1" "$2" "$3" "$4" "$5"; }
 # Criterion prints "  time:   [lo mid hi]" under the bench id. Keep the MEDIAN
 # (mid), which is what criterion reports as the point estimate.
 crit() {
-  local arm=$1 workload=$2 n=$3 bench=$4 filter=$5
+  local dir=$1 arm=$2 workload=$3 n=$4 bench=$5 filter=$6
   # THE knob on this side of the comparison. The sibling harness's Cargo.toml
   # sets `default = ["observability"]`, which turns on `lumen-widgets/
   # dev-observability` — a per-frame ambient audit plus per-node ink collection
@@ -282,14 +383,18 @@ crit() {
   # matching fulgurite's own arm, whose `observe` feature is default-OFF.
   # (The sibling's own BENCH5 table, harnesses/bench5/results-2026-08-30.tsv,
   # is where the size of that difference is already written down.)
-  local feat=()
-  [ "${LUMEN_OBS:-on}" = off ] && feat=(--no-default-features)
+  # The vendored foreign harness has no such feature and takes no flag.
+  local feat=(--locked) target=$FOREIGN/target
+  if [ "$dir" = "$SIB" ]; then
+    target=$LUMEN_TARGET
+    [ "${LUMEN_OBS:-on}" = off ] && feat+=(--no-default-features)
+  fi
   # stderr is kept, not discarded (T16.3). The sibling's `sizes()` helper
   # *panics* on a malformed BENCH_SIZES, and `2>/dev/null` turned that into an
   # empty run with a zero exit. A benchmark that refused to start now says so.
   local log; log=$(mktemp)
-  ( cd "$SIB" && SKIP_RENDER_TESTS=1 BENCH_SIZES=$n BENCH_CHURN_SIZES=$n \
-      cargo bench -q "${feat[@]}" --bench "$bench" -- --noplot --sample-size "$SAMPLES" "$filter" ) \
+  ( cd "$dir" && CARGO_TARGET_DIR=$target SKIP_RENDER_TESTS=1 BENCH_SIZES=$n BENCH_CHURN_SIZES=$n \
+      cargo bench -q "${feat[@]}" --bench "$bench" -- --noplot --sample-size "$SAMPLES" $CRIT_ARGS "$filter" ) \
       >"$log" 2>&1
   local rc=$?
   if [ $rc -ne 0 ]; then
@@ -301,6 +406,14 @@ crit() {
   rc=$?
   rm -f "$log"
   return $rc
+}
+
+# GTK realizes a window, so its arms need a display. This used to default
+# to `:0`, which opened the window on whoever was sitting at the machine.
+need_display() {
+  [ -n "${DISPLAY:-}" ] && return 0
+  echo "SKIP $1: no DISPLAY (GTK realizes a window to be measured at all)" >&2
+  exit 77
 }
 
 cmd_run() {
@@ -329,7 +442,8 @@ cmd_run() {
           }
         }' ;;
     gtk)
-      DISPLAY=${DISPLAY:-:0} "$BUILD/gtk_frame" "$n" "$ITERS" \
+      need_display gtk
+      "$BUILD/gtk_frame" "$n" "$ITERS" \
       | awk -v n="$n" '{ sub(/[ \t]*\([0-9]+ rows\)[ \t]*$/,"");
           if (match($0,/[0-9.]+ us$/)) { v=substr($0,RSTART); sub(/ us$/,"",v);
             m=substr($0,1,RSTART-1); sub(/^gtk\//,"",m); gsub(/[ \t]+$/,"",m);
@@ -339,31 +453,39 @@ cmd_run() {
       | awk -v n="$n" '{ if (match($0,/[0-9.]+ us$/)) { v=substr($0,RSTART); sub(/ us$/,"",v);
             m=substr($0,1,RSTART-1); sub(/^qt\//,"",m); gsub(/[ \t]+$/,"",m);
             printf "qt\tpoint\t%s\t%s\t%s\tus\n", n, m, v } }' ;;
+    slint)
+      # No display: a headless platform over Slint's software renderer.
+      "${ARTIFACT[slint]}" "$n" "$ITERS" "$workload" 2>/dev/null \
+      | awk -v n="$n" -v wl="$workload" '{ sub(/[ \t]*\([0-9]+ rows\)[ \t]*$/,"");
+          if (match($0,/[0-9.]+ us$/)) { v=substr($0,RSTART); sub(/ us$/,"",v);
+            m=substr($0,1,RSTART-1); sub(/^slint\//,"",m); gsub(/[ \t]+$/,"",m); sub(/^ALL rows: /,"",m);
+            printf "slint\t%s\t%s\t%s\t%s\tus\n", wl, n, m, v } }' ;;
     gtk-bench5)
-      DISPLAY=${DISPLAY:-:0} "$BUILD/gtk_bench5" "$n" "$ITERS" "$workload" \
+      need_display gtk-bench5
+      "$BUILD/gtk_bench5" "$n" "$ITERS" "$workload" \
       | awk -F'\t' -v arm=gtk-bench5 -v n="$n" -v wl="$workload" -f "$HERE/bench5.awk" ;;
     qt-bench5)
       "$BUILD/qt-bench5/bench5_qt" "$n" "$ITERS" "$workload" 2>/dev/null \
       | awk -F'\t' -v arm=qt-bench5 -v n="$n" -v wl="$workload" -f "$HERE/bench5.awk" ;;
-    iced)            crit iced           "$workload" "$n" vs_iced     "$([ "$workload" = churn ] && echo churn_frame || echo build_frame)/iced/${n}_rows" ;;
-    lumen)           crit lumen          "$workload" "$n" vs_iced     "$([ "$workload" = churn ] && echo churn_frame || echo build_frame)/lumen/${n}_rows" ;;
-    lumen-memoized)  crit lumen-memoized point       "$n" vs_iced     "build_frame/lumen_memoized/${n}_rows" ;;
-    masonry)         crit masonry        point       "$n" vs_toolkits "frame/masonry/${n}_rows" ;;
-    lumen-semantics) crit lumen+semantics point      "$n" vs_toolkits 'frame/lumen\+semantics/'"${n}_rows" ;;
-    egui)            crit egui           point       "$n" vs_egui     "build_frame/egui/${n}_rows" ;;
+    iced)            crit "$FOREIGN" iced           "$workload" "$n" vs_iced     "$([ "$workload" = churn ] && echo churn_frame || echo build_frame)/iced/${n}_rows" ;;
+    lumen)           crit "$SIB"     lumen          "$workload" "$n" vs_iced     "$([ "$workload" = churn ] && echo churn_frame || echo build_frame)/lumen/${n}_rows" ;;
+    lumen-memoized)  crit "$SIB"     lumen-memoized point       "$n" vs_iced     "build_frame/lumen_memoized/${n}_rows" ;;
+    masonry)         crit "$FOREIGN" masonry        point       "$n" vs_toolkits "frame/masonry/${n}_rows" ;;
+    lumen-semantics) crit "$SIB"     lumen+semantics point      "$n" vs_toolkits 'frame/lumen\+semantics/'"${n}_rows" ;;
+    egui)            crit "$FOREIGN" egui           point       "$n" vs_egui     "build_frame/egui/${n}_rows" ;;
     masonry-raw)
       # Diagnostic only: proves masonry runs headlessly WITHOUT TestHarness and
       # that its AccessKit pass is an opt-in (`WindowEvent::EnableAccessTree`).
       # Prints counts, never a time.
-      "$SIB/target/release/masonry-raw-probe" "$n" a11y
-      "$SIB/target/release/masonry-raw-probe" "$n" no-a11y ;;
+      "$FOREIGN/target/release/masonry-raw-probe" "$n" a11y
+      "$FOREIGN/target/release/masonry-raw-probe" "$n" no-a11y ;;
   esac
 }
 
 # --- size / RSS -----------------------------------------------------------
 
-cmd_size() { local a=${1:?arm}; require_built "$a"; printf '%s\tsize\t%s\n' "$a" "$("$SIB/harnesses/measure.sh" size "${ARTIFACT[$a]}")"; }
-cmd_rss()  { local a=${1:?arm}; require_built "$a"; printf '%s\trss\t%s\n'  "$a" "$("$SIB/harnesses/measure.sh" rss  "${ARTIFACT[$a]}")"; }
+cmd_size() { local a=${1:?arm}; require_built "$a"; printf '%s\tsize\t%s\n' "$a" "$("$FOREIGN/measure.sh" size "${ARTIFACT[$a]}")"; }
+cmd_rss()  { local a=${1:?arm}; require_built "$a"; printf '%s\trss\t%s\n'  "$a" "$("$FOREIGN/measure.sh" rss  "${ARTIFACT[$a]}")"; }
 
 # --- plan (prints, runs nothing) ------------------------------------------
 
@@ -373,6 +495,62 @@ cmd_plan() {
   for a in $FRAME_ARMS; do
     case " ${WORKLOADS[$a]:-} " in *" $wl "*) echo "$0 run $a $n $wl" ;; *) echo "# $a: no '$wl' workload" ;; esac
   done
+}
+
+# --- smoke: the harness's own gate ------------------------------------------
+#
+# Builds every arm, runs each frame arm once at a small N and sizes each
+# app. It proves each arm still builds and prints a number; it says nothing
+# about what the number is. One line per arm, then a count.
+#
+# Exit 0: every non-Lumen arm ran, and each Lumen arm ran or skipped by
+# name. Exit 1: an arm failed. Exit 77: a non-Lumen arm skipped (no
+# DISPLAY for GTK), which is a skip the caller must allow, not a pass.
+cmd_smoke() {
+  local n=${SMOKE_N:-100} ran=0 skipped=0 failed=0 other_skip=0 a wl out rc
+  export SAMPLES=10 ITERS=20 CRIT_ARGS="--warm-up-time 0.2 --measurement-time 0.5"
+  # Per-arm status is judged below, arm by arm, so the build's own status
+  # is not. Its log is kept; only the named skips are shown.
+  cmd_build >/dev/null 2>"$BUILD/smoke-build.log" || true
+  grep '^SKIP' "$BUILD/smoke-build.log" || true
+  # An arm whose build failed is failed, whatever is lying in build/ from
+  # an earlier run: a stale artifact would run and print a number.
+  local unbuilt; unbuilt=" $(awk -F'\t' '$2 ~ /^FAILED/ { printf "%s ", $1 }' "$STATUS")"
+  note() { printf 'smoke: %-18s %-7s %s\n' "$1" "$2" "$3"; }
+  judge() { # ARM RC FIRST-LINE WANT-REGEX
+    local arm=$1 rc=$2 line=$3 want=$4
+    if [[ "$unbuilt" == *" $arm "* ]]; then
+      failed=$((failed + 1)); note "$arm" FAILED "did not build (see $BUILD/smoke-build.log); an older artifact is not trusted"
+    elif [ "$rc" -eq 77 ]; then
+      if is_lumen "$arm"; then skipped=$((skipped + 1)); note "$arm" SKIP "no Lumen checkout (allowed)"
+      else other_skip=$((other_skip + 1)); note "$arm" SKIP "$line"; fi
+    elif [ "$rc" -eq 0 ] && grep -qE "$want" <<<"$line"; then
+      ran=$((ran + 1)); note "$arm" ran "$line"
+    else
+      failed=$((failed + 1)); note "$arm" FAILED "exit $rc: ${line:-<no output>}"
+    fi
+  }
+  for a in $FRAME_ARMS; do
+    wl=${WORKLOADS[$a]%% *}
+    out=$("$0" run "$a" "$n" "$wl" 2>&1); rc=$?
+    if [ "$a" = masonry-raw ]; then
+      # Prints counts and no time, by design.
+      judge "$a" "$rc" "$(head -n1 <<<"$out")" '[0-9]'
+    else
+      # A row is `arm wl n metric value us`. The arm ran if some row's
+      # value is a positive number: an idle floor may honestly round to 0.0.
+      local pos=$'\t0*[1-9][0-9]*\\.[0-9]+\tus$|\t0\\.0*[1-9][0-9]*\tus$'
+      judge "$a" "$rc" "$(grep -m1 -E "$pos" <<<"$out" || head -n1 <<<"$out")" "$pos"
+    fi
+  done
+  for a in $SIZE_ARMS; do
+    out=$("$0" size "$a" 2>&1); rc=$?
+    judge "$a" "$rc" "$(head -n1 <<<"$out")" $'\tsize\t[0-9.]+ MB exe'
+  done
+  echo "smoke: $ran arms ran, $skipped Lumen arms skipped by name, $other_skip other skips, $failed failed (SIB=$SIB)"
+  [ "$failed" -eq 0 ] || return 1
+  [ "$other_skip" -eq 0 ] || return 77
+  [ "$ran" -gt 0 ] || { echo "smoke: nothing ran" >&2; return 1; }
 }
 
 usage() { sed -n '2,40p' "${BASH_SOURCE[0]}"; }
@@ -386,8 +564,9 @@ main() {
     size)  cmd_size "$@" ;;
     rss)   cmd_rss "$@" ;;
     plan)  cmd_plan "$@" ;;
+    smoke) cmd_smoke ;;
     ""|-h|--help|help) usage ;;
-    *) die "unknown command: $c (try: list build run size rss plan)" ;;
+    *) die "unknown command: $c (try: list build run size rss plan smoke)" ;;
   esac
 }
 

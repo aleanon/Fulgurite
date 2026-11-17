@@ -1,0 +1,17 @@
+# Whole-app harnesses for the size + idle-RSS axis: the same content as the
+# Qt and GTK ones -- a window with a label and a button, shown, then idle.
+# Vendored from Lumen's `harnesses/apps` without its Lumen members
+# (M92/T92.1; provenance and licences in `../Cargo.toml`).
+#
+# Build ONE PACKAGE PER cargo invocation (`competitors.sh` does): one
+# build of the workspace unifies features across the members.
+[workspace]
+resolver = "2"
+members = ["iced-app", "xilem-app", "slint-app", "slint-frame"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

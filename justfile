@@ -450,7 +450,7 @@ bench-lock +cmd:
 # decision CI gets to make.
 
 # Release-shape rustdoc, binsize, and the exhaustive f32 check.
-check-extra: floats thumb wire32 stack gpu simd threads book agent-symbols clipboard-image-symbols tray-symbols release-window-shape
+check-extra: floats thumb wire32 stack gpu simd threads book agent-symbols clipboard-image-symbols tray-symbols release-window-shape compare-smoke
     # Release-shape rustdoc: `--workspace` hides broken links that point at
     # items which only exist behind `observe`/`reload`.
     RUSTDOCFLAGS="-D warnings" cargo doc -p fulgurite --no-deps
@@ -961,6 +961,38 @@ shader-drive:
 # lock went stale at M30 and every recipe that built there rewrote the
 # committed file, `just test` included. `check_locks.sh` in `static` now
 # refuses a stale lock, and these refuse to write one.
+
+# The comparison with other frameworks, measured at the commit checked
+# out and written into docs/results-competitive.md §8 with its SHA and the
+# date (M92/T92.1, R-g-critic-1; benches-competitive/compare.sh has the
+# method). Under the bench lock; it waits for a quiet machine. Needs
+# DISPLAY, and takes about an hour. `just compare measure` measures and
+# writes nothing; `just compare write` re-renders the last measurement.
+compare *args:
+    ./scripts/bench_lock.sh ./benches-competitive/compare.sh {{ args }}
+
+# The comparison harness's own gate (M92/T92.1), in `check-extra`: every
+# arm is built and run once at N=100 with BOTH Lumen paths pointing at an
+# empty directory, which is what a clone of this repository alone has.
+# Every non-Lumen arm must print a number; each Lumen arm must skip by
+# name; and the resource report must list the same split. Until this
+# existed a machine without the Lumen checkout got FAILED rows, and no
+# step would have said so. Needs DISPLAY (GTK realizes a window): 77
+# without one. The first run compiles iced, masonry, vello, egui, Xilem
+# and Slint.
+compare-smoke:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+    mkdir "$tmp/empty"
+    SIB="$tmp/empty" ./benches-competitive/competitors.sh smoke || exit $?
+    # resources.sh reads the same two things: the method script, now
+    # vendored, and LUMEN_ROOT. Its arm table is printed, not run.
+    out=$(LUMEN_ROOT="$tmp/empty" ./benches-competitive/resources.sh --out "$tmp/out" --list) || exit 1
+    lumen=$(grep -c '^lumen' <<<"$out"); skipped=$(grep -c '^lumen.*SKIP: no Lumen checkout' <<<"$out")
+    stray=$(grep -v '^lumen' <<<"$out" | grep -c -e 'SKIP: no Lumen' -e '/Lumen/')
+    echo "compare-smoke: resources.sh --list: $skipped of $lumen lumen rows skip by name; $stray other rows mention Lumen (bound 0)"
+    [ "$lumen" -gt 0 ] && [ "$skipped" -eq "$lumen" ] && [ "$stray" -eq 0 ]
 
 # Both backends over a resolution sweep — the table in docs/results-gpu.md.
 # `--bin` is required: the package gained a second binary (`bands`,

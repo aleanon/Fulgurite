@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Both workspaces' Cargo.lock files match their manifests (M43/T43.12).
+# Every workspace's Cargo.lock matches its manifests (M43/T43.12).
 #
 # `benches-competitive/Cargo.lock` did not match its manifests from M30 to
 # M43 (R17-F12): `cargo metadata --locked` there exited 101, and `--locked`
@@ -25,7 +25,9 @@ cd "$(cd "$(dirname "$0")/.." && pwd)"
 
 status=0
 out=""
-for ws in . benches-competitive; do
+# The two under `foreign/` since M92/T92.1: they are the pin on every
+# competitor's version, and `competitors.sh` builds them `--locked`.
+for ws in . benches-competitive benches-competitive/foreign benches-competitive/foreign/apps; do
     if err=$(cargo metadata --locked --offline --format-version 1 --manifest-path "$ws/Cargo.toml" 2>&1 >/dev/null); then
         out="$out${out:+ ; }lock ok: $ws"
     elif err=$(cargo metadata --locked --format-version 1 --manifest-path "$ws/Cargo.toml" 2>&1 >/dev/null); then

@@ -1,0 +1,23 @@
+// The frame workload of benches-competitive, in Slint: N rows of text in a
+// column 400 px wide, of which row 0 carries a counter (`point`) or every
+// row carries it (`churn`). Written for fulgurite's comparison (M92/T92.1);
+// it has no counterpart in Lumen's harness.
+export component Frame inherits Window {
+    in property <int> n: 3000;
+    in property <int> bump: 0;
+    in property <bool> churn: false;
+    // The column's natural height, read back by the harness to prove that
+    // every row was laid out and has height.
+    out property <length> content-height: col.preferred-height;
+    width: 400px;
+    height: 800px;
+    background: white;
+    col := VerticalLayout {
+        alignment: start;
+        spacing: 0px;
+        for i in root.n: Text {
+            color: black;
+            text: i == 0 ? "counter: " + root.bump : (root.churn ? "row " + i + " v" + root.bump : "row " + i);
+        }
+    }
+}
