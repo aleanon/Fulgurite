@@ -1295,4 +1295,82 @@ line opening with its id and a colon, the form §4 uses, so
 appendix as it does the review's own findings. An entry states the
 location, the claim, how it was shown and the task that owns it.
 
-None is filed yet.
+### T92.3's platform probes (2026-11-17)
+
+Twelve entries, one per probe, run once by hand at `93d514ec` on the
+reference machine. Every cross-target build used `CARGO_TARGET_DIR=target/probe`.
+"Clean" means the command exited 0 with no warning. Nothing was fixed.
+The six targets below all installed with `rustup target add`; none of
+them is declared in `rust-toolchain.toml`, which is T92.24's to change.
+
+**R-g-close-1: `thumbv6m-none-eabi` builds and links clean; no FPU costs the interactive firmware 2,630 B**
+- Severity S4 (probe, clean). Goal: embedded. Location: `fixtures/embedded/Cargo.toml`. Task: T92.45.
+- Claim: The core, the widgets crate and the four firmwares need neither an FPU nor atomic compare-and-swap to compile or link. The book may say a Cortex-M0 class part builds. It may not say one runs: nothing here ran on one.
+- Showing: `cargo check --target thumbv6m-none-eabi` for `-p fulgurite --no-default-features`, the same with `--features alloc`, `-p fulgurite-widgets --no-default-features` with and without `alloc`, `-p embedded --lib`, and the four firmware bins with `--features firmware`: all clean. `cargo build --release` of the four bins links clean at the leaf tier and with `--features firmware,alloc-tier`. Leaf-tier `.text` against `thumbv7em-none-eabihf` built in the same session: `firmware` 34,574 B against 31,770; `firmware_interactive` 67,134 against 64,504 (82.0% of the 81,920 B ceiling); `firmware_bind` 38,314 against 35,070; `firmware_cascade` 37,094 against 33,962. `.rodata` and `.bss` are identical on the two. At the `alloc` tier, which is a record and not gated, `firmware_interactive` is 79,950 B against 77,056 (97.6% of the ceiling). The first reading of these sizes was wrong and is recorded because it is the "setup silently did not happen" shape: the `alloc-tier` build had overwritten the leaf binaries in the same target directory, and the tell was `unicode_segmentation` symbols in a leaf firmware.
+- Fix: None. T92.45 states the FPU is not required to build, with these figures as the cost of doing without one.
+
+**R-g-close-2: `riscv32imc-unknown-none-elf` builds and links clean; it cannot be run here**
+- Severity S4 (probe, clean). Goal: embedded. Location: `fixtures/embedded/Cargo.toml`. Task: T92.45.
+- Claim: A second architecture compiles and links with no change. Its `alloc`-tier interactive firmware is over the 80 KB ceiling, which is set and gated on `thumbv7em-none-eabihf` at the leaf tier only.
+- Showing: The same eight commands as R-g-close-1 with `--target riscv32imc-unknown-none-elf`: all clean. Leaf-tier `.text`: `firmware` 39,832 B; `firmware_interactive` 74,300 (90.7% of 81,920); `firmware_bind` 44,284; `firmware_cascade` 41,996. `alloc`-tier `firmware_interactive`: 88,092 B, 107.5% of the ceiling. `qemu-system-riscv32` is not installed, and `fwq`'s linker script is the mps2-an386's, so nothing ran.
+- Fix: None. T92.45 says which target the ceiling is a claim about.
+
+**R-g-close-3: `fulgurite-winit` type-checks for Windows on every feature taken alone**
+- Severity S4 (probe, clean). Goal: desktop. Location: `crates/fulgurite-winit/Cargo.toml`. Task: T92.24.
+- Claim: The window crate's Windows `cfg` arms compile, and no dependency's build script needs a Windows toolchain for a check.
+- Showing: `cargo check --target x86_64-pc-windows-msvc` for `-p fulgurite`, `-p fulgurite-widgets`, `-p fulgurite-shell`, `-p fulgurite-winit --no-default-features`, `-p fulgurite-winit`, and `-p fulgurite-winit --features F` for each of `agent`, `reload`, `hot`, `a11y`, `dialogs`, `gpu`, `tray`, `tray-no-tracing`, `shaping`, `vector-text`, `shader`, `clipboard-image`, `simd`, `threads`, `shadow-oracle`, `dnd`: 21 of 21 clean. `x86_64-pc-windows-gnu`: the default features and `gpu,agent,hot` are clean. `cargo tree` lists x11rb 0 times. `--all-features` fails, on R-g-close-6 and not on a platform arm. Nothing was linked or run: there is no MSVC or MinGW linker and no Wine here.
+- Fix: None. T92.24's Windows row starts clean, so its planted `compile_error!` is the only red it needs.
+
+**R-g-close-4: `fulgurite-winit` type-checks for `aarch64-apple-darwin` on every feature taken alone**
+- Severity S4 (probe, clean). Goal: desktop. Location: `crates/fulgurite-winit/Cargo.toml`. Task: T92.24.
+- Claim: The macOS `cfg` arms compile, and no dependency's build script needs an Apple SDK for a check.
+- Showing: The same 21 commands as R-g-close-3 with `--target aarch64-apple-darwin`: 21 of 21 clean. `cargo tree` lists x11rb 0 times. `--all-features` fails on R-g-close-6. Nothing was linked or run.
+- Fix: None.
+
+**R-g-close-5: on `aarch64-apple-ios` only `dialogs` fails, inside `rfd`**
+- Severity S3 (shown). Goal: mobile. Location: `crates/fulgurite-winit/Cargo.toml:208`. Task: T92.24.
+- Claim: Twenty of the 21 configurations type-check for iOS. `dialogs` does not, and the failure is in the dependency's own source, not in a build script and not in this repository's `cfg` arms: `rfd` 0.15.4 has no iOS back end. It is the failure `docs/mobile-decision.md` already records for Android.
+- Showing: `cargo check -p fulgurite-winit --features dialogs --target aarch64-apple-ios` exits 101 with 13 errors, the first being `error[E0277]: the trait bound 'FileDialog: AsyncFilePickerDialogImpl' is not satisfied` at `rfd-0.15.4/src/file_dialog.rs:241:52`. The other 20 commands of R-g-close-3 are clean for this target. `cargo tree --target aarch64-apple-ios -p fulgurite-winit -i x11rb` lists x11rb once, under `arboard` (R-g-mob-7 says twice; the type-check passes either way).
+- Fix: T92.24 lists `dialogs` for iOS as a named, allowed failure beside Android's, or `dialogs` is refused on mobile targets with a `compile_error!` that says so.
+
+**R-g-close-6: `fulgurite-winit --features agent,a11y` does not compile on any target, so `--all-features` cannot be a row**
+- Severity S3 (shown). Goal: modularity. Location: `crates/fulgurite-winit/Cargo.toml:121`. Task: T92.20.
+- Claim: Two of the window crate's own features cannot be turned on together unless the consumer also names `fulgurite-widgets/observe`. `a11y` brings the widgets crate in, `agent` turns the core's `observe` on, and the widgets crate's guard refuses. This is the consequence of the omission R-g-feat-9 names, seen from a build. It also means no `--all-features` or each-feature-pair leg of this crate can pass, on the host or anywhere else.
+- Showing: `cargo check -p fulgurite-winit --features agent,a11y` on the host exits 101: `error[E0080]: evaluation panicked: fulgurite has 'observe' on and fulgurite-widgets does not` at `crates/fulgurite-widgets/src/lib.rs:73:15`. `--all-features` gives the same first error on the host, on `x86_64-pc-windows-msvc` and on `aarch64-apple-darwin`. `--features agent` alone and `--features a11y` alone are clean on all of them.
+- Fix: R-g-feat-9's: the window crate's `agent` forwards `fulgurite-widgets?/observe`. Show: the command above goes clean.
+
+**R-g-close-7: Xephyr delivers VisibilityNotify to a fully covered window**
+- Severity S4 (probe, clean). Goal: desktop. Location: `scripts/present_rate.sh`. Task: T92.67.
+- Claim: T92.67's covered-window leg can be shown live on the private Xephyr display. An override-redirect window over the whole of a mapped window produces a VisibilityNotify whose state is fully obscured, which winit 0.30.13 turns into `WindowEvent::Occluded(true)` (`event_processor.rs:871`). An unmapped window receives nothing, as R-g-desk-6 says.
+- Showing: A python-xlib 0.33 client on a private Xephyr (X.Org 21.1.11, no window manager, no compositor) selected the visibility-change mask on a 300x200 window and read one event per step: mapped, unobscured; an override-redirect window over one corner, partially obscured; removed, unobscured; over all of it with a 10 px margin, fully obscured; removed, unobscured; over exactly its rectangle, fully obscured; destroyed, unobscured; the window itself unmapped, 0 events.
+- Fix: None. T92.67 keeps its live leg. Under a compositing manager the X server does not report obscuring, so the leg must stay on the private display.
+
+**R-g-close-8: a C toolchain for thumb is installed, so D16 is met**
+- Severity S4 (probe, clean). Goal: embedded. Location: `docs/plan-goal-fixes-d06e7bec.md`. Task: T92.49.
+- Claim: The plan's "lacks a C toolchain for thumb" is no longer true. T92.49 can build LVGL for the device and need not close `fixed-unshown` for want of a compiler.
+- Showing: `arm-none-eabi-gcc` 13.2.1 (`gcc-arm-none-eabi` 15:13.2.rel1-2), `binutils-arm-none-eabi` 2.42 and `libnewlib-arm-none-eabi` 4.4.0 are installed. A C file calling `memset`, `malloc` and `sqrtf` links with `--specs=nano.specs --specs=nosys.specs` for `-mcpu=cortex-m4 -mfloat-abi=hard -mfpu=fpv4-sp-d16` and for `-mcpu=cortex-m0`. There is no RISC-V C toolchain.
+- Fix: None.
+
+**R-g-close-9: weston 13 is installed with a headless back end, and a window starts on it; D17 is met**
+- Severity S4 (probe, clean). Goal: desktop. Location: `docs/plan-goal-fixes-d06e7bec.md`. Task: T92.24.
+- Claim: The plan's "lacks a Wayland compositor" is no longer true. T92.24's Wayland leg and T92.20's Wayland-only build have a compositor to run on.
+- Showing: `weston --backend=headless --socket=<name>` (13.0.0) starts and creates its socket. A release `examples/minimal` run with the X11 display variable unset and the Wayland one naming that socket prints `fulgurite: software (softbuffer)` and is still alive when its 6 s timeout kills it. The same binary with the Wayland variable naming no socket panics with `WaylandError(Connection(NoCompositor))`, so the first run was on Wayland. Not shown: that a frame was presented. sway, cage and labwc are absent. Xvfb is absent too.
+- Fix: None. T92.24's leg still has to assert a present.
+
+**R-g-close-10: `fwq` runs under qemu-system-arm; no other board was tried**
+- Severity S4 (probe, clean). Goal: embedded. Location: `scripts/check_stack.sh`. Task: T92.49.
+- Claim: The fixture T92.43 and T92.49 run on works today.
+- Showing: `./scripts/check_stack.sh` exits 0 on QEMU 8.2.2, `-M mps2-an386`: calibration 2,032 B for a 2,000 B local, cold frame 1,296 B of 4,096, and `landed: typed true`. qemu lists a Cortex-M0 board (`microbit`), which `fwq`'s linker script does not fit, so R-g-close-1's target was not run.
+- Fix: None.
+
+**R-g-close-11: KVM is usable and the Android SDK is complete, but nothing puts it on a path**
+- Severity S4 (probe, clean). Goal: mobile. Location: `scripts/mobile_check.sh`. Task: T92.50.
+- Claim: T92.50 can try the emulator (D3). Its scripts must name the SDK's tools by full path or set the variables themselves.
+- Showing: `/dev/kvm` is `root:kvm` 0660, the user is in `kvm`, the KVM API-version ioctl answers 12, and `emulator -accel-check` says "KVM (version 12) is installed and usable". Under `~/Android/Sdk`: emulator 36.6.11, adb 1.0.41 (platform-tools 37.0.0), build-tools 34.0.0, `platforms/android-34`, NDK 26.3.11579264, and one system image, `android-34/google_apis/x86_64`. `emulator -list-avds` lists `guix_calc` and `lumen34`. OpenJDK 21 is on the path. `adb` and `emulator` are not, and the three Android SDK and NDK environment variables are unset. No emulator was started.
+- Fix: None here.
+
+**R-g-close-12: mdbook and lavapipe are present**
+- Severity S4 (probe, clean). Goal: speed. Location: `justfile`. Task: T92.24.
+- Claim: `just book` and the GPU legs' software adapter do not skip on this machine.
+- Showing: `mdbook --version` answers v0.5.4. `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json vulkaninfo --summary` lists `llvmpipe (LLVM 20.1.2, 256 bits)`, Mesa 25.2.8, API 1.4.318.
+- Fix: None.
