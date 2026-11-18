@@ -20,6 +20,58 @@ set -euo pipefail
 . "$(dirname "$0")/drive_window.sh"  # live windows on the monitor the user is not reading
 cd "$(dirname "$0")/.."
 
+# **One display server** (M92/T92.20): `live_gate.sh --windowing x11` and
+# `--windowing wayland` build the tally with that back end and no other
+# (`--no-default-features --features <it>`), prove the binary is that
+# build by the libraries it links, and run the same checks.
+#
+# - `x11` runs on DISPLAY, with WAYLAND_DISPLAY unset.
+# - `wayland` runs with DISPLAY unset, on a compositor **this script
+#   starts and stops**: a headless weston on a socket of its own. Without
+#   `weston` it exits 77. No other compositor is used, so the leg never
+#   draws on a desktop.
+if [ "${1:-}" = --windowing ]; then
+    w=${2:?live-gate: --windowing x11|wayland}
+    case $w in x11|wayland) ;; *) echo "live-gate: unknown windowing set '$w' (x11, wayland)" >&2; exit 2 ;; esac
+    LAUNCH="python3 scripts/live/launch.py --script live-gate-$w"
+    if [ "$w" = wayland ]; then
+        command -v weston >/dev/null || { echo "live-gate-wayland: skip -- no \`weston\` to run a headless compositor"; exit 77; }
+    else
+        env -u WAYLAND_DISPLAY $LAUNCH --display-only || exit $?
+        [ -n "${DISPLAY:-}" ] || { echo "live-gate-x11: skip -- no DISPLAY"; exit 77; }
+    fi
+    exe=$(cargo build -q -p counter-window --no-default-features --features "$w" --message-format=json \
+        | python3 -c 'import json, sys
+exe = [m["executable"] for m in map(json.loads, sys.stdin) if m.get("reason") == "compiler-artifact" and m.get("executable")]
+print(exe[-1])')
+    mkdir -p target/live && cp "$exe" "target/live/counter-window-$w" && exe="target/live/counter-window-$w"
+    # The setup, asserted: the back end asked for is linked or loadable
+    # code in this binary, and the other one is absent from it.
+    n_x11=$(nm -C "$exe" | grep -cE 'winit::platform_impl::(platform|linux)::x11::' || true)
+    n_wl=$(nm -C "$exe" | grep -cE 'winit::platform_impl::(platform|linux)::wayland::' || true)
+    echo "live-gate-$w: $exe: $n_x11 winit X11 symbols, $n_wl winit Wayland symbols"
+    if [ "$w" = x11 ]; then
+        [ "$n_x11" -gt 0 ] && [ "$n_wl" -eq 0 ] || { echo "live-gate-x11: FAIL -- want X11 symbols > 0 and Wayland symbols = 0" >&2; exit 1; }
+        exec env -u WAYLAND_DISPLAY $LAUNCH --exe "$exe" --stop quit \
+            --expect-strategy Boundaries --expect-features "" -- "$0" --drive
+    fi
+    [ "$n_wl" -gt 0 ] && [ "$n_x11" -eq 0 ] || { echo "live-gate-wayland: FAIL -- want Wayland symbols > 0 and X11 symbols = 0" >&2; exit 1; }
+    sock="fulgurite-live-gate-$$"
+    log=target/live/live-gate-wayland-weston.log
+    env -u DISPLAY -u WAYLAND_DISPLAY weston --backend=headless --socket="$sock" --width=1024 --height=768 >"$log" 2>&1 &
+    weston_pid=$!
+    trap 'kill "$weston_pid" 2>/dev/null; wait "$weston_pid" 2>/dev/null || true' EXIT
+    for _ in $(seq 50); do [ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/$sock" ] && break; sleep 0.1; done
+    [ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/$sock" ] || { echo "live-gate-wayland: FAIL -- weston did not open $sock (see $log)" >&2; exit 1; }
+    echo "live-gate-wayland: headless weston pid $weston_pid on socket $sock"
+    # `presented` reads the window back, which softbuffer implements on X11
+    # and not on Wayland: the agent answers "cannot read its window back".
+    # Every other check runs.
+    env -u DISPLAY WAYLAND_DISPLAY="$sock" LIVE_GATE_WITHOUT=presented $LAUNCH --exe "$exe" --stop quit \
+        --expect-strategy Boundaries --expect-features "" -- "$0" --drive
+    exit $?
+fi
+
 if [ "${1:-}" != --drive ]; then
     LAUNCH="python3 scripts/live/launch.py --script live-gate"
     $LAUNCH --display-only || exit $?
@@ -45,4 +97,7 @@ for _ in $(seq 20); do python3 scripts/agent_client.py click '#inc' >/dev/null; 
 # the Button checks below judge fewer controls -- none, for a build whose
 # widgets publish no role (M30) -- and pass (M91/T91.52). A read-back
 # that cannot be made exits 77, which `just live` counts as a skip.
-python3 scripts/ui_check.py all --min-buttons 5
+# LIVE_GATE_WITHOUT names a check a leg cannot make (the Wayland leg's
+# `presented`, set where that leg launches, with the reason).
+# shellcheck disable=SC2086
+python3 scripts/ui_check.py all --min-buttons 5 ${LIVE_GATE_WITHOUT:+--without $LIVE_GATE_WITHOUT}

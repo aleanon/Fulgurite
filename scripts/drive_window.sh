@@ -21,7 +21,7 @@ if [ -z "${FULGURITE_WINDOW_POS+set}" ] && command -v xrandr >/dev/null 2>&1; th
         NR > 1 && $2 !~ /\*/ {
             n = split($3, g, "+")
             if (n >= 3) { print g[n-1] + 40 "," g[n] + 40; exit }
-        }')
+        }') || true  # no X server (a Wayland-only leg): `xrandr` fails, and under the caller's `set -e -o pipefail` that would end it here
     if [ -n "$_fulgurite_pos" ]; then
         export FULGURITE_WINDOW_POS="$_fulgurite_pos"
     fi

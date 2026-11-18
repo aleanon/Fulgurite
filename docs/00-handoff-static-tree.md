@@ -976,6 +976,18 @@ the fields it reads exist either way, so a widget crate compiles the same
 with or without it, and turning it on only makes `ops::shaded` blend a level
 the firmware never writes (`docs/results-transitions.md`, K86a).
 
+**Nor this: the window's platform back ends — DECIDED 2026-11-19
+(M92/T92.20).** Which display server a window links is a choice only
+the final application can make, and each one is additive: `x11` beside
+`wayland` is a binary that runs on both. The windowing crate takes
+winit, softbuffer and accesskit_winit without their default features and forwards the back ends; its default
+is the clipboard, X11 and Wayland, and the Adwaita decoration stack and
+KMS are opt-in (`docs/results-consumers.md`, "The windowing sets", has
+the measurement the default was decided on). A widget crate never names
+one of these, because none of them changes a type a widget sees.
+`scripts/check_backend_sets.sh` holds an X11-only graph to no Wayland
+crate.
+
 ### DECIDED: one representation, sliding const-ness
 
 Do not build a "small mode" and a "large mode". The `NODE_TABLE` format is

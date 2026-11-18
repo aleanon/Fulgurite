@@ -776,8 +776,14 @@ Each built alone (`-p`), x86-64 Linux, bytes. "File" is the binary after
 |---|---|---:|---:|---:|
 | `fixtures/binsize` | `.text` | 299,344 | 253,756 (−15.2%) | 280,492 (−6.3%) |
 | | file | 441,032 | 357,680 (−18.9%) | 384,064 (−12.9%) |
-| `examples/minimal` | `.text` | 2,859,238 | 1,715,174 (−40.0%) | 2,445,910 (−14.5%) |
-| | file | 4,219,240 | 2,495,608 (−40.9%) | 3,147,720 (−25.4%) |
+| `examples/minimal` | `.text` | 2,482,742 | 1,415,398 (−43.0%) | 2,092,326 (−15.7%) |
+| | file | 3,732,648 | 2,092,640 (−43.9%) | 2,712,712 (−27.3%) |
+
+The `examples/minimal` rows were re-measured on 2026-11-19, when
+M92/T92.20 took the Adwaita decoration stack and KMS out of the window
+crate's default set (`docs/results-consumers.md`, "The windowing sets",
+has what each cost). Before it they read 2,859,238 / 1,715,174 /
+2,445,910 B of `.text` and 4,219,240 / 2,495,608 / 3,147,720 B stripped.
 
 **The bundled face** (M92/T92.10, D2: the shell's `bundled-font`
 feature, off by default, forwarded by the window crate). `examples/minimal`
@@ -809,33 +815,42 @@ this row, either way:
 
 | | headline |
 |---|---:|
-| `examples/minimal` `.text` | **2,859,238 B** |
+| `examples/minimal` `.text` | **2,482,742 B** |
 
 The row was 2,811,158 B at M82/T82.7 and 2,828,326 B at M89
 (`docs/results-paint-vocabulary.md`, `docs/results-windows.md`), each
-printed by a step that judged something else. Shown red by its plant
+printed by a step that judged something else, and 2,859,238 B when the
+gate was written. **It moved by −376,496 B (−13.17%) at M92/T92.20**, and
+the gate fired on it as it should: the default windowing set lost the
+Adwaita decoration stack and softbuffer's KMS presenter (decision D7).
+The same binary with both back on is 2,887,366 B at that commit, so the
+change is the features and nothing else. Shown red by its plant
 (`scripts/selftest/plants/build/minimal-size-a11y.sh`): with
 `fulgurite-winit/a11y` in minimal's manifest `.text` is 5,772,950 B,
-+2,913,712 B (+101.91%), and the gate fails by name. When it fires it
++2,913,712 B (+101.91%) against the headline of its day, and the gate
+fails by name. When it fires it
 prints the code symbols by crate. At this commit, the ten largest, by
 the first crate each demangled name mentions (coarse: a
 `core::ptr::drop_in_place<winit::…>` counts for `core`):
 
 | crate | bytes of code symbols |
 |---|---:|
-| `core` | 457,555 |
-| `alloc` | 368,893 |
-| `smallvec` | 358,284 |
-| `winit` | 344,005 |
-| `std` | 254,799 |
-| `wayland_client` | 189,150 |
-| `tiny_skia` | 166,758 |
-| `fulgurite_shell` | 112,968 |
-| `ttf_parser` | 112,022 |
+| `core` | 429,390 |
+| `alloc` | 347,637 |
+| `winit` | 347,029 |
+| `smallvec` | 330,044 |
+| `std` | 237,445 |
+| `wayland_client` | 186,578 |
+| `fulgurite_shell` | 126,074 |
 | `x11rb_protocol` | 106,601 |
+| `x11_dl` | 85,396 |
+| `x11rb` | 79,241 |
 
 The framework's own three crates (`fulgurite`, `fulgurite_shell`,
-`fulgurite_winit`) are 227,001 B of the 2.86 MB by that count.
+`fulgurite_winit`) are 253,379 B of the 2.48 MB by that count. (Taken at
+M92/T92.20. Before it `tiny_skia`, the decoration stack's rasteriser,
+was seventh at 166,758 B and `ttf_parser` ninth at 112,022 B; neither is
+in the ten now.)
 
 ### The proposed size-profile budget (D15) — taken, 2026-11-18
 

@@ -38,6 +38,10 @@ command (`cargo tree -p fulgurite-winit -e normal --prefix none
 `dialogs` **+10**. The window crate's manifest cites these; its
 earlier "11", "79" and "62" counted the whole workspace graph.
 
+**Since M92/T92.20 (2026-11-19) the default is 80 crates**, because the
+decoration stack and KMS left it, and `a11y` is 152 (**+72**).
+`docs/results-consumers.md` ("The windowing sets") owns those counts.
+
 ### Idle redraw — condition 1
 
 `scripts/a11y_cost.py` (`just a11y-cost`): the showcase with

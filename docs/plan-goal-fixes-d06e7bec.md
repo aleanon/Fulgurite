@@ -750,6 +750,30 @@ and `softbuffer` are taken with default features.
   not run, unless D17 installs a compositor.
 - Depends: the default set is D7. The task's last commit, which sets
   the default, waits on it.
+- **Built 2026-11-19.** `docs/results-consumers.md` ("The windowing
+  sets") owns every figure.
+  - The features are `x11`, `x11-dlopen`, `wayland`, `wayland-dlopen`,
+    `wayland-csd-adwaita` and `kms`. The three rows went from 12
+    Wayland, 4 decoration and 4 DRM crates in the narrowest build that
+    existed to 0 of each, and row 3 lists no x11rb.
+  - **D7's open half is decided on the measurement: the decoration
+    stack leaves the default.** It is 383,360 B of `.text` (13.3% of the
+    old default) and 9 crates. The cost is a Wayland window with no
+    title bar where the compositor draws none.
+  - The stop rule's gate is `scripts/check_backend_sets.sh`, in `just
+    static`, with four plants. `just backends` (`check-extra`) builds,
+    lints and links each set. `just live` runs the tally built for X11
+    only under Xephyr and built for Wayland only on a headless weston
+    the leg starts itself, so the Wayland set is run, not only compiled.
+  - **Three things the task did not foresee.** A Linux build with no
+    back end fails inside softbuffer with E0392, so the window crate
+    gained a build script that names the features. K2's gate read a
+    removal as a leak, so it bounds added crate names now. And
+    `scripts/drive_window.sh` ended any drive that had no X server.
+  - R-g-close-6: `agent` turns the widgets' `observe` on, and
+    `--all-features` builds.
+  - **The clean build times were not measured**: the machine was never
+    quiet. `just consumers build` takes them, and they are owed.
 
 **T92.21 — GPU back ends likewise** (R-g-gpu-6, R-g-feat-11). `wgpu` is
 taken with default features, so every back end is compiled in.

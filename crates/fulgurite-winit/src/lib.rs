@@ -45,6 +45,15 @@
 //! whose only adapter is a CPU rasteriser (Mesa's llvmpipe) counts as one
 //! with no driver under `Prefer::Auto`, since M51/T51.2. See [`Prefer`]
 //! and `docs/results-gpu.md` §6.
+//!
+//! # What is linked is the manifest's choice
+//!
+//! Which display server a window can open on is a set of cargo features
+//! of this crate (M92/T92.20): `x11` and `wayland` with their `-dlopen`
+//! forms, `wayland-csd-adwaita` and `kms`. The default is the clipboard,
+//! X11 and Wayland. A Linux build with neither display
+//! server is refused by the build script, by name. The manifest documents
+//! each feature, and `docs/results-consumers.md` has what each set costs.
 #![forbid(unsafe_code)]
 
 use std::sync::Arc;

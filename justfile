@@ -54,8 +54,9 @@ static:
     ./scripts/check_on_event_tests.sh   # M57/D2: a direct on_event test goes through the pass or says why not
     ./scripts/check_fill_paint.sh       # M82/T82.3: every border site paints the node's fill first, and declares the bit
     ./scripts/check_shell_headless.sh   # M83/T83.0: the shell names no winit, softbuffer or wgpu (D1 b's premise)
-    ./scripts/check_default_crates.sh   # M84/T84.0(c): K2 -- the default window's crate count against the merge base with main (M91/T91.53), bound 0
+    ./scripts/check_default_crates.sh   # M84/T84.0(c): K2 -- the default window's crates against the merge base with main (M91/T91.53): none added, the count not grown
     ./scripts/check_tray_cost.sh        # M90/T90.7: K90c's crate clause -- tray under a11y's +71, exactly ksni's four over a11y, no tokio
+    ./scripts/check_backend_sets.sh     # M92/T92.20: an X11-only build lists no Wayland crate (bound 0); each family's pattern shown matching elsewhere
     python3 scripts/drive/run.py --selftest-scale # M91/T91.59: widget-drive's scale-2 leg refuses a window at another scale
     ./scripts/gpu_parity.sh --selftest  # M91/T91.59: gpu-parity's legs name their backend; drop20 has a floor
     ./scripts/windows_rss.sh --selftest # M91, R-l-34: windows-rss fails when K89b fires on the GPU share, and when window 2 never presented
@@ -489,7 +490,7 @@ bench-lock +cmd:
 # decision CI gets to make.
 
 # Release-shape rustdoc, binsize, and the exhaustive f32 check.
-check-extra: floats thumb wire32 stack gpu simd threads book agent-symbols clipboard-image-symbols tray-symbols release-window-shape compare-smoke
+check-extra: floats thumb wire32 stack gpu simd threads book agent-symbols clipboard-image-symbols tray-symbols release-window-shape backends compare-smoke
     # Release-shape rustdoc: `--workspace` hides broken links that point at
     # items which only exist behind `observe`/`reload`.
     RUSTDOCFLAGS="-D warnings" cargo doc -p fulgurite --no-deps
@@ -529,6 +530,14 @@ release-window-shape:
     # M92/T92.2 (R-g-mem-11): the same binary's `.text`, within 2% of the
     # headline row in docs/results-embedded.md.
     ./scripts/check_minimal_size.sh
+
+# M92/T92.20: each single back-end set of the window crate (X11 only,
+# Wayland only) lints, passes its tests and links, and a build with no
+# back end is refused by name.
+# The crate graphs are `scripts/check_backend_sets.sh` in `static`; a
+# window on each set is `just live`'s live-gate-x11 and live-gate-wayland.
+backends:
+    ./scripts/check_backend_builds.sh
 
 # The GPU backend (T15.12), which `test` excludes for compile time.
 # Its own tests are the backend-parity gate: the same display list

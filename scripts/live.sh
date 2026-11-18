@@ -30,6 +30,10 @@ cd "$(cd "$(dirname "$0")/.." && pwd)"
 # every live script that exists.
 ALL=(
     "live-gate|./scripts/live_gate.sh"
+    # M92/T92.20: the tally built for ONE display server and run on it.
+    # The Wayland leg starts and stops a headless weston of its own.
+    "live-gate-x11|./scripts/live_gate.sh --windowing x11"
+    "live-gate-wayland|./scripts/live_gate.sh --windowing wayland"
     "wake-gate|./scripts/wake_gate.sh"
     "tasks-drive|./scripts/tasks_drive.sh"
     "panic-drive|./scripts/panic_drive.sh"

@@ -16,6 +16,7 @@ from `app.perf`. Stdlib + Pillow (screenshot decoding only).
     ui_check.py latency [selector] # click -> presented <= 100 ms; frame <= 16 ms
     ui_check.py lint               # the agent's own ambient audit is empty
     ui_check.py selftest           # the judges on canned replies (no window)
+    ui_check.py all --without presented   # every check but one, which is named in the output
 
     --min-buttons N   the window must publish at least N Buttons (default 1)
 
@@ -533,11 +534,25 @@ def main(argv: list[str]) -> int:
         i = argv.index("--min-buttons")
         min_buttons = int(argv[i + 1])
         del argv[i:i + 2]
+    # `all --without presented`: every check but the named one, said on a
+    # line of its own so a dropped check is in the output (M92/T92.20: a
+    # Wayland window cannot be read back, which `presented` needs).
+    without = []
+    while "--without" in argv:
+        i = argv.index("--without")
+        if argv[i + 1] not in CHECKS:
+            print(f"ui_check: --without {argv[i + 1]}: no such check ({', '.join(CHECKS)})")
+            return 2
+        without.append(argv[i + 1])
+        del argv[i:i + 2]
     if not argv or argv[0] not in CHECKS and argv[0] != "all":
         print(__doc__)
         return 2
     c = AgentClient()
     names = list(CHECKS) if argv[0] == "all" else [argv[0]]
+    for w in without:
+        print(f"NOT RUN, by request: {w}")
+    names = [n for n in names if n not in without]
     return run(c, names, min_buttons, argv[1] if argv[0] == "latency" and len(argv) > 1 else None)
 
 

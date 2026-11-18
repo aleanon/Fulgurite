@@ -11,4 +11,6 @@ publish = false
 [dependencies]
 fulgurite-widgets = { path = "../../../crates/fulgurite-widgets" }
 fulgurite = { path = "../../../crates/fulgurite" }
-fulgurite-winit = { path = "../../../crates/fulgurite-winit", default-features = false }
+# The window crate's default set without `clipboard` (M92/T92.20: with no
+# default features a Linux build must name its display servers).
+fulgurite-winit = { path = "../../../crates/fulgurite-winit", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }

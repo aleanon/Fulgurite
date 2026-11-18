@@ -54,7 +54,7 @@ shadow-oracle = ["fulgurite-shell/shadow-oracle"]
 # `clipboard`) it costs **+7 crates** (96 -> 103, 2026-10-04): the text crate,
 # rustybuzz and five unicode tables; ttf-parser is already in the graph.
 # **+8** (96 -> 104) since M81/T81.2 added `unicode-linebreak`; unchanged
-# by T81.3. A release window links 310 shaper symbols with it, 0 without.
+# by T81.3, and by M92/T92.20's smaller default (80 -> 88). A release window links 310 shaper symbols with it, 0 without.
 shaping = ["fulgurite-shell/shaping"]
 # A face compiled into the window (M92/T92.10, D2): forwards the shell's
 # default-off `bundled-font`. A program whose fonts are the system's then
@@ -67,8 +67,8 @@ bundled-font = ["fulgurite-shell/bundled-font"]
 # `TextMeasure::outline` from ttf-parser, so `VectorText` draws a rotated
 # run as a path instead of its axis-aligned fallback. Default-OFF: a stack
 # keeps its faces' bytes under it. By K2's method (above, at `clipboard`)
-# it costs **0 crates** (96 -> 96, 2026-10-06: ttf-parser is already
-# fontdue's, with the same features); a release window links 0 outline
+# it costs **0 crates** (96 -> 96, 2026-10-06, and 80 -> 80 since
+# M92/T92.20: ttf-parser is already fontdue's, with the same features); a release window links 0 outline
 # symbols without it and 10 with it (`just release-window-shape`);
 # the stripped showcase's delta is in docs/results-paint-vocabulary.md
 # T82.7.
@@ -84,7 +84,11 @@ shader = ["fulgurite-shell/shader", "fulgurite-wgpu?/shader"]
 # crate, 2026-10-04, K2's method: `cargo tree -p fulgurite-winit -e
 # normal --prefix none`, `(*)` markers stripped, deduplicated --
 # docs/plan-iced-roadmap.md K2; the 2026-09-05 "11" counted the whole
-# workspace graph, 207 -> 218). A text field without copy and paste is not a working text
+# workspace graph, 207 -> 218). **The default is 80 crates since
+# M92/T92.20** (75 without the clipboard): every "96 ->" in this file was
+# counted over the default set of its date, and
+# docs/results-consumers.md ("The windowing sets") has each feature's
+# count over today's. A text field without copy and paste is not a working text
 # field. An application that wants neither this nor `a11y` writes
 # `default-features = false`.
 #
@@ -118,17 +122,55 @@ shader = ["fulgurite-shell/shader", "fulgurite-wgpu?/shader"]
 # `features = ["a11y"]` here, which `examples/showcase` does -- and
 # `Program::accessible(false)` turns the adapter off at run time.
 a11y = ["dep:accesskit_winit", "fulgurite-shell/a11y", "dep:fulgurite-widgets", "fulgurite-widgets/a11y"]
-default = ["clipboard"]
+# **The default set** (M92/T92.20, decision D7 of
+# docs/plan-goal-fixes-d06e7bec.md): the clipboard, and both Linux display
+# servers with their run-time-loaded forms. **KMS is not in it**, and
+# neither is the Adwaita decoration stack: docs/results-consumers.md
+# ("The windowing sets") has what each costs. An application that knows
+# its display server writes `default-features = false` and names what it
+# runs on.
+default = ["clipboard", "x11", "x11-dlopen", "wayland", "wayland-dlopen"]
+# **Windowing back ends** (M92/T92.20). winit and softbuffer are taken
+# with `default-features = false`, and these forward their back ends, so a
+# consumer's manifest decides what is linked. They matter on Linux and the
+# BSDs only: Windows, macOS, iOS and Android have one back end each, which
+# no feature selects. **A Linux build needs at least one of `x11` and
+# `wayland`**: with neither, winit refuses to compile and says so.
+#
+# `x11`: a window on an X server (winit's X11 back end and softbuffer's).
+x11 = ["winit/x11", "softbuffer/x11"]
+# The presenter loads libX11 and libxcb when the window opens instead of
+# linking them, so a binary built with both display servers starts on a
+# machine that has only one.
+x11-dlopen = ["x11", "softbuffer/x11-dlopen"]
+# `wayland`: a window on a Wayland compositor. **It draws no title bar of
+# its own**: where the compositor draws none either (GNOME's does not),
+# the window has no frame unless `wayland-csd-adwaita` is on.
+wayland = ["winit/wayland", "softbuffer/wayland"]
+# libwayland loaded when the window opens instead of linked (see
+# `x11-dlopen`).
+wayland-dlopen = ["wayland", "winit/wayland-dlopen", "softbuffer/wayland-dlopen"]
+# Client-side decorations in the Adwaita style, for a compositor that
+# draws none. **Default-OFF**: it links a second rasteriser and a second
+# font stack (tiny-skia, ab_glyph) beside the framework's own.
+wayland-csd-adwaita = ["wayland", "winit/wayland-csd-adwaita"]
+# softbuffer's DRM/KMS presenter. **Default-OFF, and no window of this
+# crate reaches it**: winit has no KMS back end, so it serves only a
+# consumer who drives softbuffer on a bare display themselves.
+kms = ["softbuffer/kms"]
 # The agent endpoint: a JSON-RPC socket that drives the *running* window
 # (M23/T23.1c). Default-OFF and a feature rather than always-on, because
 # `fulgurite-agent` builds `fulgurite` with `observe`, which takes
 # `NodeDesc` from 48 B to 72 B in every binary that links it — the
 # condition `docs/step5-observability.md`'s zero-release-cost claim
 # depends on. An application opts in; a release build does not.
-# **An application building this must also enable
-# `fulgurite-widgets/observe`**, or the widgets crate refuses to compile
-# (M48/T48.9): without it every widget reported `GenericContainer`.
-agent = ["dep:fulgurite-agent", "dep:serde_json", "fulgurite-shell/live-agent"]
+# **An application that depends on `fulgurite-widgets` itself must also
+# enable `fulgurite-widgets/observe`**, or the widgets crate refuses to
+# compile (M48/T48.9): without it every widget reported
+# `GenericContainer`. Where this crate is what brings the widgets in
+# (`a11y`), `agent` turns their `observe` on, so the two features build
+# together (M92/T92.20, R-g-close-6).
+agent = ["dep:fulgurite-agent", "dep:serde_json", "fulgurite-shell/live-agent", "fulgurite-widgets?/observe"]
 clipboard = ["dep:arboard"]
 # **Images on the clipboard** (M88/T88.5, docs/plan-platform-requests.md):
 # `Clipboard::set_image`/`get_image`, so an application's
@@ -204,8 +246,12 @@ tray-no-tracing = ["tray", "dep:tracing", "tracing/release_max_level_off"]
 [dependencies]
 fulgurite = { path = "../fulgurite" }
 fulgurite-shell = { path = "../fulgurite-shell", features = ["truetype"] }
-winit = "0.30"
-softbuffer = "0.4"
+# Both without their default features (M92/T92.20): the back ends are this
+# crate's `x11`, `wayland`, `kms` and their relatives above. `rwh_06` is
+# not a choice: it is the window-handle trait softbuffer and wgpu take, and
+# the crate does not build without it.
+winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
+softbuffer = { version = "0.4", default-features = false }
 # The platform's file pickers (T15.11). `gtk3` rather than
 # `xdg-portal`, measured 2026-09-07 over the whole workspace graph: gtk3
 # 79 crates (218 -> 297) and xdg-portal 273 (218 -> 491); +10 for gtk3
@@ -221,7 +267,10 @@ fulgurite-agent = { path = "../fulgurite-agent", optional = true }
 # M54/T54.2: the platform accessibility adapter, behind `a11y`. On Linux it
 # brings accesskit_unix and a D-Bus stack (the count is in the `a11y`
 # feature's comment above).
-accesskit_winit = { version = "0.34", optional = true }
+# **Without its default features** (M92/T92.20): they turn `winit/x11` and
+# `winit/wayland` back on, which would put both display servers into an
+# X11-only `a11y` build. What is named is the rest of that default set.
+accesskit_winit = { version = "0.34", optional = true, default-features = false, features = ["accesskit_unix", "async-io", "rwh_06"] }
 # Only so `a11y` can turn on the widgets' own `a11y`: the core's `a11y`
 # without the widgets' does not compile (the seam, M54/T54.1), and an
 # application should not have to name both.

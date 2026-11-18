@@ -10,6 +10,19 @@
 # bounded at 0. Without the `sed` step a `(*)` repeat counts twice, which
 # is not K2's count.
 #
+# **Two clauses since M92/T92.20**, because that task took sixteen crates
+# OUT of the default set (both decoration rasterisers and KMS), and a
+# count that must not move reads a removal as a leak:
+#
+# 1. the count does not GROW (delta bound: at most 0);
+# 2. no crate NAME is in the work tree's default graph that BASE's lacks
+#    (bound 0), whatever the count did. A removal beside a leak nets to a
+#    smaller count, which clause 1 alone would pass; and before this a
+#    swap of one crate for another read "delta 0". Names, not versions: a
+#    lock update is not a leak.
+#
+# A removal is printed, and passes.
+#
 # Why a comparison and not a number: a default-off feature (M84's `image`
 # first, whose decoder links 0 symbols on or off, so K2's `nm` half
 # cannot see it -- the index's recorded exception) leaks into the default
@@ -67,7 +80,7 @@ fi
 SHA=$(git rev-parse --verify -q "$BASE^{commit}") || {
     echo "check_default_crates: '$BASE' is not a commit" >&2; exit 2; }
 
-# count DIR -- K2's count for the winit crate's default build in DIR.
+# count DIR -- K2's crate list for the winit crate's default build in DIR.
 # Only cargo's STDOUT is counted: stderr carries cargo's progress lines,
 # and "Blocking waiting for file lock on package cache" appears there
 # whenever another cargo process holds the lock (a CI run beside this
@@ -92,28 +105,39 @@ count() {
         echo "check_default_crates: cargo tree printed no crates in $2 -- not a pass" >&2
         return 1
     fi
-    printf '%s\n' "$out" | sed 's/ (\*)$//' | sort -u | wc -l
+    printf '%s\n' "$out" | sed 's/ (\*)$//' | sort -u
 }
+names() { sed -E 's/ v[0-9].*$//' | sort -u; }
 
-now=$(count . "the work tree") || exit 1
+now_list=$(count . "the work tree") || exit 1
 
 if git diff --quiet "$SHA" -- "${MANIFESTS[@]}"; then
-    base=$now
+    base_list=$now_list
     how="manifests and lock identical to it"
 else
     dir=target/default-crates/$SHA
     rm -rf "$dir" && mkdir -p "$dir"
     git archive "$SHA" | tar -x -C "$dir" || {
         echo "check_default_crates: cannot extract $SHA" >&2; rm -rf "$dir"; exit 1; }
-    base=$(count "$dir" "$SHA") || { rm -rf "$dir"; exit 1; }
+    base_list=$(count "$dir" "$SHA") || { rm -rf "$dir"; exit 1; }
     rm -rf "$dir"
     how="counted at it"
 fi
 
+now=$(wc -l <<<"$now_list"); base=$(wc -l <<<"$base_list")
 delta=$((now - base))
+added=$(comm -13 <(names <<<"$base_list") <(names <<<"$now_list") | paste -sd' ')
+removed=$(comm -23 <(names <<<"$base_list") <(names <<<"$now_list") | paste -sd' ')
+n_added=$(wc -w <<<"$added"); n_removed=$(wc -w <<<"$removed")
 short=$(git rev-parse --short "$SHA")
-echo "check_default_crates: fulgurite-winit default build, $now crates (K2's command); $base at $short (${why:+$why; }$how); delta $delta, bound 0"
-if [ "$delta" -ne 0 ]; then
+echo "check_default_crates: fulgurite-winit default build, $now crates (K2's command); $base at $short (${why:+$why; }$how); delta $delta, bound at most 0; $n_added crate names added, bound 0; $n_removed removed${removed:+ ($removed)}"
+fail=0
+if [ "$delta" -gt 0 ]; then
     echo "check_default_crates: the default window's crate count moved by $delta against $short -- a default-off feature leaked into the default set, or a default dependency was added (K2: bound 0)" >&2
-    exit 1
+    fail=1
 fi
+if [ "$n_added" -ne 0 ]; then
+    echo "check_default_crates: the default window's graph names $n_added crates $short lacks: [$added] -- a default-off feature leaked into the default set, or a default dependency was added (K2: bound 0), whatever was removed beside it" >&2
+    fail=1
+fi
+exit "$fail"

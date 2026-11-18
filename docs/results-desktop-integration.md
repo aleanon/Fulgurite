@@ -136,6 +136,12 @@ The manifest's `dialogs` comment already gives +10 by this method
 (`crates/fulgurite-winit/Cargo.toml`); its 79 (218 → 297) is the
 whole-workspace graph. K90c bounds `tray` at `a11y`'s +71.
 
+**Since M92/T92.20 (2026-11-19) the default is 80 crates**, `a11y` 152
+(+72) and `tray` 136 (+56); the bound is computed from `a11y`'s own
+count, so it moved with them. `docs/results-consumers.md` ("The
+windowing sets") owns those counts, and every count below this line is
+over the default of its date.
+
 ## T90.2 — secondary buttons stop acting, and `Event::ContextRequest` (2026-10-06, on `baa18ce`)
 
 A `Right` or `Middle` press or release stops in dispatch before pass 1

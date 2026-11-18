@@ -64,9 +64,9 @@ figure here. It is a record and not a gate.
 | Android app | nothing | package size | **does not start** | no baseline | — |
 | | | first frame | **does not start** | no baseline | — |
 | | | resident memory | **does not start** | no baseline | — |
-| X11-only kiosk | `examples/minimal`, default (**no feature drops it**) | `.text` | 2,859,238 B | under 2,859,238 B | **no** (equal) |
-| | | crate count | 99 | under 99 | **no** (equal) |
-| | | idle RSS | 27,576 kB (26.9 MB) | under 27,576 kB | **no** (equal) |
+| X11-only kiosk | `examples/minimal --no-default-features --features x11` (since T92.20, 2026-11-19) | `.text` | 1,506,038 B | under 2,859,238 B | **yes** (−47.3%) |
+| | | crate count | 57 | under 99 | **yes** (−42) |
+| | | idle RSS | 16,256 kB (15.9 MB) | under 27,576 kB | **yes** |
 | GPU-only desktop | `examples/minimal --features gpu` (**no feature drops it**) | `.text` | 6,825,126 B | under 2,859,238 B | **no** (2.39×) |
 | | | crate count | 135 | under 99 | **no** (+36) |
 | | | idle RSS, GPU in use | **not measured** | under 27,576 kB | — |
@@ -105,17 +105,26 @@ ceilings are written when T92.50 first measures.
 
 ### X11-only kiosk
 
-**No feature drops it.** The window crate takes winit and softbuffer
-with their default features and forwards none (R-g-feat-2, R-g-deps-1),
-so a consumer who will only ever run on X11 cannot say so. The nearest
-build is the default desktop itself, which is why all three figures
-equal the default's and none is under it.
+**At the baseline no feature dropped it.** The window crate took winit
+and softbuffer with their default features and forwarded none
+(R-g-feat-2, R-g-deps-1), so the nearest build was the default desktop
+itself and all three figures equalled the default's: 2,859,238 B, 99
+crates, 27,576 kB. What a kiosk carried and did not use, counted in that
+graph: 12 Wayland and client-toolkit crates, 4 DRM crates and 2
+`tiny-skia` crates, beside the 5 X11 crates it needs.
 
-What a kiosk carries and does not use, counted in the default graph by
-`just consumers`: 12 Wayland and client-toolkit crates, 4 DRM crates and
-2 `tiny-skia` crates (the client-side decoration stack's rasteriser),
-beside the 5 X11 crates it needs. T92.20 adds the features; this row is
-rebuilt with them then.
+**T92.20 added the features, and the row above is that build**,
+measured 2026-11-19: `--no-default-features --features x11`, which is
+one display server and no clipboard. Its graph lists 0 Wayland crates
+(the bound the plan's stop rule reads; `scripts/check_backend_sets.sh`
+holds it in `just static`), 0 DRM and 0 `tiny-skia`. All three
+quantities are under the baseline's default, and under the default of
+its own commit too ("The windowing sets", below).
+
+The idle RSS is not comparable with the baseline's 27,576 kB as a saving
+of this task: the default build itself idles at 17,268 kB at this
+commit, after Phase A's font work. The comparison that belongs to
+T92.20 is 16,256 kB against that 17,268 kB.
 
 ### GPU-only desktop
 
@@ -157,6 +166,89 @@ ceiling here is that gate's upper edge.
 The latency is 0.86 ms at worst over 40 clicks. The first click of a
 launch was the slowest in six of the eight launches.
 
+## The windowing sets (T92.20)
+
+**Measured 2026-11-19**, by `just consumers count size rss`, on the
+commit that added the features. `examples/minimal` again, built alone,
+Cargo's default release profile. This section owns these figures.
+
+The window crate takes winit, softbuffer and accesskit_winit without
+their default features and forwards the back ends. **The default set changed with it** (decision D7
+of `docs/plan-goal-fixes-d06e7bec.md`): the clipboard, X11 and Wayland
+with their run-time-loaded forms. The Adwaita decoration stack and
+softbuffer's KMS presenter left it.
+
+| build of `examples/minimal` | `.text` | crates | idle RSS |
+|---|---:|---:|---:|
+| the default set before T92.20, at this commit (`--features fulgurite-winit/wayland-csd-adwaita,fulgurite-winit/kms`) | 2,887,366 B | 99 | 17,564 kB |
+| **default** | **2,482,742 B** | **83** | **17,268 kB** |
+| `--no-default-features --features x11` | 1,506,038 B | 57 | 16,256 kB |
+| `--no-default-features --features wayland` | 1,664,550 B | 69 | not measured |
+| `--no-default-features --features x11,wayland` | 2,293,526 B | 78 | not measured |
+
+- **What left the default.** Over today's default, `wayland-csd-adwaita`
+  costs **+383,360 B** of `.text` and 9 crates (tiny-skia, ab_glyph and
+  their relatives: a second rasteriser and a second font stack), and
+  `kms` **+21,392 B** and 7 crates. Together they are 404,624 B, 14.0%
+  of the old default, and 16 crates.
+- **Why the decoration stack is out** (D7 left it to this measurement).
+  It is 13.3% of the old default's `.text`, for code that runs only on a
+  Wayland compositor that draws no title bar. It is one feature to put
+  back. **The cost of leaving it out is real**: on such a compositor
+  (GNOME's is one) a default window has no title bar and no frame to
+  drag or resize by. An application meant for it names
+  `wayland-csd-adwaita`.
+- **One display server.** X11 only is 39.3% under today's default and
+  47.8% under the old one. Wayland only is 33.0% under today's.
+- **RSS on a Wayland compositor is not measured.** The record's launcher
+  reads the backend line on an X display; the Wayland-only build is run
+  by `just live`'s `live-gate-wayland` leg, on a headless weston, which
+  is a check and not a measurement.
+- **Clean build time** for these sets: see below.
+
+**Two leaks are named, and gated as they are**
+(`scripts/check_backend_sets.sh`, rows 7 and 8):
+
+- `clipboard` puts x11rb (2 crates) into a Wayland-only build. arboard
+  is built without its Wayland back end, so on a Wayland-only session
+  it finds no clipboard at all (`book/src/platform.md`).
+- `gpu` puts wayland-sys into an X11-only build, through wgpu-hal.
+  T92.21 is the task that lets a consumer leave it out.
+
+**Each feature's crates, over today's default of 80** (K2's method on
+`fulgurite-winit` itself, which reads three under the same count on
+`examples/minimal`). The earlier figures in the documents that own each
+feature were taken over the old default of 96:
+
+| feature | crates | over the default |
+|---|---:|---:|
+| default without `clipboard` | 75 | −5 |
+| `a11y` | 152 | +72 |
+| `tray` | 136 | +56 |
+| `a11y,tray` | 156 | +4 over `a11y` |
+| `shaping` | 88 | +8 |
+| `clipboard-image` | 92 | +12 |
+| `dialogs` | 90 | +10 |
+| `agent` | 90 | +10 |
+| `wayland-csd-adwaita` | 89 | +9 |
+| `kms` | 87 | +7 |
+
+`a11y` and `tray` each read one more than before (+71 and +55). The one
+is `syn` 3.0.4, a build-time crate the old default's graph already held
+and that is theirs alone now. By name, `tray` adds the same 54 crates
+over either default.
+
+### Clean build time, by windowing set
+
+**Not measured.** The task asks for the clean build time of the X11-only,
+the Wayland-only and the two-server set. A timing needs a quiet machine,
+and on 2026-11-19 the one-minute load stayed between 6 and 26 while
+other work was building, so no figure was taken rather than a loaded one
+recorded. `just consumers build` takes all four (the default beside the
+three), three clean builds each, waiting for a load under 1.0 and
+printing the load beside each figure; the baseline's 10.2 s for the old
+default is the figure they are read against. It is owed.
+
 ## The ceilings, and where they come from
 
 Set in the commit that recorded the baseline, as T92.5 states.
@@ -169,15 +261,18 @@ Set in the commit that recorded the baseline, as T92.5 states.
 - **Clean build time: no baseline is set as a ceiling.** The task names
   none, and the figure is this machine's as much as the code's.
 - **The two trimmed desktops**: strictly under the default desktop's
-  figure at the same commit, on every quantity. Today that is under
-  2,859,238 B, under 99 crates and under 27,576 kB.
+  figure at the same commit, on every quantity. At the baseline that was
+  under 2,859,238 B, under 99 crates and under 27,576 kB. At T92.20's
+  commit the default is 2,482,742 B, 83 crates and 17,268 kB, and the
+  X11-only kiosk is under all three.
 - **The MCU row**: the thresholds `docs/results-embedded.md` states.
 - **Android**: no baseline. Written when T92.50 first measures.
 
 ## What this does not show
 
 - Nothing here ran on a device, a phone, a Wayland compositor that
-  paces presents, Windows or macOS.
+  paces presents, Windows or macOS. (Since T92.20 a Wayland-only build
+  is run on a headless weston by `just live`; nothing is measured there.)
 - The latency is taken on a build with the agent compiled in, which is
   not the binary whose `.text` and RSS are in the same row.
 - The idle RSS is under Xephyr. `docs/results-gpu.md` §5 read 25.6 MB

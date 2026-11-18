@@ -8,12 +8,25 @@ publish = false
 [dependencies]
 fulgurite-widgets = { path = "../../crates/fulgurite-widgets" }
 fulgurite = { path = "../../crates/fulgurite" }
-fulgurite-winit = { path = "../../crates/fulgurite-winit" }
+# Without the window crate's default features, so this application can be
+# built for one display server (M92/T92.20): `default` below turns them
+# back on, and `cargo build -p minimal --no-default-features --features
+# x11` is the X11-only kiosk docs/results-consumers.md measures.
+# ANCHOR: dependency
+fulgurite-winit = { path = "../../crates/fulgurite-winit", default-features = false }
+# ANCHOR_END: dependency
 
 # Passed straight through, so the same 24-line application can be built
 # both ways and the difference measured rather than asserted
 # (docs/results-gpu.md). `cargo run -p minimal --features gpu`, and
 # `FULGURITE_BACKEND=software` to make it fall back on purpose.
 [features]
-default = []
+# ANCHOR: backends
+default = ["desktop"]
+# What the window crate gives by default: the clipboard, X11 and Wayland.
+desktop = ["fulgurite-winit/default"]
+# One display server each, and nothing else.
+x11 = ["fulgurite-winit/x11"]
+wayland = ["fulgurite-winit/wayland"]
 gpu = ["fulgurite-winit/gpu"]
+# ANCHOR_END: backends
