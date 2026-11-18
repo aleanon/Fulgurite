@@ -1138,3 +1138,66 @@ maps and never unmaps (`docs/step4-hot-reload.md`), not fonts.
 `just windows-rss` is re-read in `docs/results-windows.md` (T89.9's
 table): the software canvas's second window fell from +74.5 MB to
 +29.4 MB.
+
+## M92/T92.12 — a fallback question does not parse a face (2026-11-18)
+
+`docs/plan-goal-fixes-d06e7bec.md` T92.12 (R-g-mem-2, R-g-text-2). A
+character the primary faces lack is asked of each fallback face in list
+order, and asking a face meant reading its file and running fontdue's
+whole parse, kept for the life of the stack.
+
+**The arm** is `mod coverage` in
+`crates/fulgurite-shell/tests/font_heap.rs`, under that file's live-bytes
+counting allocator and the process's parse counter (`text::faces_parsed`).
+Two labels, laid out once with `FontStack::place_run` at 16 px:
+
+- **pinned:** the committed face as primary and three fallback slots over
+  the same file, and a label of U+4E2D, U+3042 and U+10FFFD, none of which
+  it maps. Every slot is asked and none answers.
+- **system:** the system's stack, and a label of U+4E2D (a CJK
+  character), U+1F600 (an emoji) and U+10FFFD (private use, in no face).
+  On the reference machine DejaVu Sans draws the emoji (fallback 0) and
+  Droid Sans Fallback the CJK character (fallback 6); the third is
+  substituted after every face has been asked.
+
+And per installed face, **one question against that face's full parse**:
+a fresh stack whose only fallback is that face, asked for U+10FFFD; the
+parse is `std::fs::read` and fontdue's `Font::from_bytes`, as a slot runs
+it. Heap is counted, so it does not move with load. Each time is the
+least of eight runs, with the 1-minute load printed beside it.
+
+### The baseline, where a question is a parse
+
+| | fallback faces parsed | live heap kept | time |
+|---|---:|---:|---:|
+| pinned label, 3 slots | **3** | 57,035,064 B (100.00% of three parses) | 113.7 ms |
+| system label, 10 installed faces | **10** (2 draw it) | 478,820,276 B | 1.83 s |
+
+The system label's 479 MB is ten parsed faces, of which Noto Sans CJK is
+313 MB and Droid Sans Fallback 108 MB. Load 2.9 to 4.0 while these were
+read; a question's time is a parse's time here, so the ratio does not
+depend on it.
+
+| face | file | full parse, heap | full parse, time | one question, peak heap | of the parse | one question, time | of the parse |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| DejaVuSans.ttf | 759,720 B | 19,011,480 B | 37.6 ms | 19,803,616 B | 104.17% | 38.1 ms | 101.45% |
+| NotoSansHebrew-Regular.ttf | 26,892 B | 227,480 B | 0.37 ms | 258,280 B | 113.54% | 0.40 ms | 107.62% |
+| NotoSansArabic-Regular.ttf | 244,072 B | 9,136,560 B | 8.8 ms | 9,403,192 B | 102.92% | 9.1 ms | 103.53% |
+| NotoSansDevanagari-Regular.ttf | 229,336 B | 3,719,552 B | 3.9 ms | 3,963,256 B | 106.55% | 4.0 ms | 102.26% |
+| NotoSansThai-Regular.ttf | 37,744 B | 342,928 B | 0.40 ms | 383,616 B | 111.86% | 0.45 ms | 113.08% |
+| DroidSansFallbackFull.ttf | 4,033,420 B | 108,296,992 B | 157.1 ms | 112,532,016 B | 103.91% | 155.8 ms | 99.17% |
+| NotoSansCJK-Regular.ttc | 19,484,784 B | 313,261,784 B | 1,374.6 ms | 333,143,912 B | 106.35% | 1,403.8 ms | 102.12% |
+| NotoSansSymbols-Regular.ttf | 258,148 B | 5,692,224 B | 7.0 ms | 5,961,352 B | 104.73% | 6.9 ms | 98.78% |
+| NotoSansSymbols2-Regular.ttf | 656,852 B | 11,772,352 B | 20.2 ms | 12,450,616 B | 105.76% | 20.3 ms | 100.50% |
+| NotoSansMath-Regular.ttf | 590,896 B | 7,355,880 B | 15.1 ms | 7,961,144 B | 108.23% | 15.8 ms | 104.33% |
+
+A question's peak is over 100% of the parse because the file's bytes are
+live beside the parsed face until the parse returns.
+
+**The kill rule**, written before the fix: a coverage read's heap or its
+time over 10% of that face's full parse, per face, or a need for
+`unsafe`. The gate's heap bounds, set from this baseline: one question
+keeps at most 1% of that face's full parse, where it kept 100%; and the
+system label's questions keep at most 1 MiB between them above the faces
+that draw it, where they kept 351 MB (478.8 MB less DejaVu Sans's and
+Droid Sans Fallback's parses).
