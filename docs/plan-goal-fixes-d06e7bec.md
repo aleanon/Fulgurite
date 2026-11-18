@@ -2443,7 +2443,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-mem-1 | S2 | T92.11 | fixed | `15999616`; second window parsed 2-3 faces and 100% of the font heap, now 0 and 0%; hot: each face parsed once over 6 swaps |
 | R-g-mem-2 | S2 | T92.12 | fixed | `06b5b559`; a system label parsed 10 fallback faces and 479 MB, now the 2 that draw it and 128 MB |
 | R-g-mem-3 | S2 | T92.10 | fixed | `ae56faae`; a program names its faces; no entry point before, pinned face measured and inked after |
-| R-g-mem-4 | S3 | T92.20 | open | memory-footprint |
+| R-g-mem-4 | S3 | T92.20 | fixed | `a1b38205`; the narrowest build listed 12 Wayland crates of 91; an X11-only build lists 0 of 54 |
 | R-g-mem-5 | S3 | T92.2 | fixed | `e2f4f28f`; the minimal window is sized per profile and gated |
 | R-g-mem-7 | S3 | T92.47 | open | memory-footprint |
 | R-g-mem-9 | S3 | T92.71 | open | memory-footprint |
@@ -2471,7 +2471,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-desk-1 | S2 | T92.66 | open | desktop-shell-winit |
 | R-g-desk-2 | S2 | T92.11 | fixed | `15999616`; second window parsed 2-3 faces and 100% of the font heap, now 0 and 0%; hot: each face parsed once over 6 swaps |
 | R-g-desk-4 | S2 | T92.52 | open | desktop-shell-winit |
-| R-g-desk-5 | S3 | T92.20 | open | desktop-shell-winit |
+| R-g-desk-5 | S3 | T92.20 | fixed | `a1b38205`; the narrowest build listed 12 Wayland crates of 91; an X11-only build lists 0 of 54 |
 | R-g-desk-6 | S2 | T92.67 | open | desktop-shell-winit |
 | R-g-desk-7 | S3 | T92.67 | open | plausible; desktop-shell-winit |
 | R-g-desk-9 | S3 | T92.54 | open | desktop-shell-winit |
@@ -2495,21 +2495,21 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-gpu-3 | S3 | T92.81 | open | gpu-backend |
 | R-g-gpu-4 | S3 | T92.82 | open | gpu-backend |
 | R-g-gpu-5 | S3 | T92.81 | open | gpu-backend |
-| R-g-gpu-6 | S3 | T92.21 | open | gpu-backend |
+| R-g-gpu-6 | S3 | T92.21 | fixed | `5b117774`; the default graph listed GLES, EGL and the web features; a Vulkan-only build lists 0 of each in 67 crates |
 | R-g-gpu-8 | S3 | T92.82 | open | gpu-backend |
 | R-g-gpu-9 | S3 | T92.82 | open | gpu-backend |
 | R-g-gpu-10 | S4 | T92.82 | open | gpu-backend |
 | R-g-gpu-11 | S4 | T92.26 | open | gpu-backend; softbuffer half in T92.22 |
 | R-g-gpu-12 | S4 | T92.81 | open | plausible; gpu-backend |
 | R-g-gpu-13 | S4 | T92.82 | open | gpu-backend |
-| R-g-feat-2 | S3 | T92.20 | open | feature-flags |
+| R-g-feat-2 | S3 | T92.20 | fixed | `a1b38205`; the narrowest build listed 12 Wayland crates of 91; an X11-only build lists 0 of 54 |
 | R-g-feat-4 | S3 | T92.23 | open | feature-flags |
 | R-g-feat-5 | S3 | T92.25 | open | feature-flags |
 | R-g-feat-7 | S3 | T92.24 | open | feature-flags |
 | R-g-feat-8 | S4 | T92.25 | open | feature-flags |
 | R-g-feat-9 | S3 | T92.23 | open | feature-flags |
 | R-g-feat-10 | S4 | T92.41 | open | feature-flags; decided there with the device renderer |
-| R-g-feat-11 | S3 | T92.21 | open | feature-flags |
+| R-g-feat-11 | S3 | T92.21 | fixed | `5b117774`; one GPU back end is nameable; 43 GPU tests pass on a Vulkan-only build under lavapipe |
 | R-g-feat-14 | S4 | T92.25 | open | plausible; feature-flags |
 | R-g-trait-1 | S2 | T92.91 | open | trait-architecture |
 | R-g-trait-2 | S2 | T92.10 | fixed | `ae56faae`; the session is lent its fonts through two required methods; second implementation in the test |
@@ -2518,7 +2518,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-trait-7 | S3 | T92.32 | fixed | `ce76de0d`; a program carries its spawner and its retention; 3 spawns for 3 jobs, 0 with the install dropped |
 | R-g-trait-8 | S3 | T92.23 | open | trait-architecture |
 | R-g-trait-9 | S3 | T92.94 | open | trait-architecture |
-| R-g-trait-10 | S3 | T92.20 | open | trait-architecture |
+| R-g-trait-10 | S3 | T92.20 | fixed | `a1b38205`, `5b117774`; windowing and GPU back ends are features; a Vulkan-only build lists 0 GLES and 0 web features |
 | R-g-trait-11 | S3 | T92.93 | open | trait-architecture |
 | R-g-trait-12 | S3 | T92.46 | open | trait-architecture; half (b) closes as documented there |
 | R-g-trait-13 | S4 | T92.25 | open | trait-architecture |
@@ -2528,7 +2528,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-api-4 | S3 | T92.92 | open | public-api-consumer |
 | R-g-api-7 | S2 | T92.23 | open | public-api-consumer |
 | R-g-api-8 | S3 | T92.32 | fixed | `ce76de0d`; a palette keyed on state: 288 px in the dark accent on the click frame, 0 with the key not asked |
-| R-g-api-10 | S3 | T92.20 | open | public-api-consumer |
+| R-g-api-10 | S3 | T92.20 | split | windowing half fixed at `a1b38205`; softbuffer half open, T92.22; text feature half open, T92.25 |
 | R-g-api-11 | S3 | T92.99 | open | public-api-consumer |
 | R-g-api-12 | S3 | T92.94 | open | public-api-consumer |
 | R-g-api-13 | S4 | T92.97 | open | public-api-consumer |
@@ -2565,7 +2565,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-robust-8 | S4 | T92.96 | open | robustness-safety |
 | R-g-robust-9 | S4 | T92.96 | open | robustness-safety |
 | R-g-robust-10 | S4 | T92.96 | open | robustness-safety |
-| R-g-deps-1 | S2 | T92.20 | open | deps-build |
+| R-g-deps-1 | S2 | T92.20 | fixed | `a1b38205`; the narrowest build listed 12 Wayland crates of 91; an X11-only build lists 0 of 54 |
 | R-g-deps-2 | S3 | T92.2 | fixed | `e2f4f28f`; profiles in the root manifest, `just profile-sizes` |
 | R-g-deps-3 | S3 | T92.2 | fixed | `7ba41c55`; `simd` on a default build is SSE2, counted and re-measured |
 | R-g-deps-4 | S3 | T92.97 | open | deps-build |
@@ -2584,7 +2584,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-3 | S4 | T92.24 | measured | `3b470a9a`; T92.3 probe, clean: Windows type-checks, 21 of 21 |
 | R-g-close-4 | S4 | T92.24 | measured | `3b470a9a`; T92.3 probe, clean: macOS type-checks, 21 of 21 |
 | R-g-close-5 | S3 | T92.24 | open | T92.3 probe: dialogs fails on iOS inside rfd |
-| R-g-close-6 | S3 | T92.20 | open | T92.3 probe: agent with a11y does not compile; R-g-feat-9's consequence |
+| R-g-close-6 | S3 | T92.20 | fixed | `a1b38205`; agent with a11y exited 101; it builds, and so does every feature at once |
 | R-g-close-7 | S4 | T92.67 | measured | `3b470a9a`; T92.3 probe, clean: Xephyr delivers VisibilityNotify |
 | R-g-close-8 | S4 | T92.49 | measured | `3b470a9a`; T92.3 probe, clean: thumb C toolchain installed, D16 met |
 | R-g-close-9 | S4 | T92.24 | measured | `3b470a9a`; T92.3 probe, clean: weston headless installed, D17 met |
