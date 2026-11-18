@@ -123,6 +123,7 @@ __ln_                # the derive's local-name prefix (M55/T55.1); since the loc
                      # built with `syn::Ident::new("__ln_..", mixed_site)` the prefix
                      # lives only in string literals, which the check blanks
 Inval                # the strategy alias M55/T55.4 replaced with a type parameter; the plans that record its history cite it
+Ret                  # the retention alias M92/T92.32 replaced with a type parameter; plan-window-reload.md records where it moved
 WinApp  # counter-window's own ApplicationHandler, deleted by M60 (docs/plan-tally-slim.md); docs/plan-desktop.md's M14 history names it
 
 

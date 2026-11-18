@@ -132,22 +132,21 @@ pub trait Spawner<M: 'static>: Send {
 
     /// Run whatever this spawner is holding, and say how many.
     ///
-    /// Only [`Queued`] holds anything; the default answers zero, which
-    /// is the truth for a spawner that has already started everything it
-    /// was given. It is on the trait rather than on `Queued` because a
-    /// spawner lives behind `dyn` at the shell — a test that had to
-    /// downcast to reach it would be testing the box, and a harness
-    /// driving a queued spawner generically is the shape a deterministic
-    /// test needs.
+    /// Only [`Queued`] holds anything; a spawner that has already
+    /// started everything it was given answers zero. It is on the trait
+    /// rather than on `Queued` because a spawner lives behind `dyn` at
+    /// the shell — a test that had to downcast to reach it would be
+    /// testing the box, and a harness driving a queued spawner
+    /// generically is the shape a deterministic test needs.
     ///
-    /// **Provided, and right for every implementor**, which is the case
-    /// `AGENT.md` warns is rare: the warning is about a provided method
-    /// on a *wrapper*, where forwarding is always the right answer and
-    /// the default acts on the wrapper instead. Nothing here wraps
-    /// anything.
-    fn run_pending(&mut self) -> usize {
-        0
-    }
+    /// **Required** since M92/T92.32. It was provided, answering zero,
+    /// on the reasoning that nothing wraps a spawner. A program's own
+    /// spawner (`Program::spawner` in the shell) is a wrapper as often
+    /// as not, one that counts or traces and hands the job to
+    /// [`Threads`] or [`Queued`], and under the provided body a wrapper
+    /// around `Queued` held its jobs forever while answering that it
+    /// held none.
+    fn run_pending(&mut self) -> usize;
 }
 
 /// A small pool of long-lived workers — the default, and no dependency.
@@ -409,6 +408,11 @@ impl<M: Send + 'static> Spawner<M> for Threads {
         // long as `self` can be called.
         let _ = self.queue.send(task);
     }
+
+    /// A pool starts every job as it is given: it holds nothing.
+    fn run_pending(&mut self) -> usize {
+        0
+    }
 }
 
 /// Every job a host has spawned and not yet seen land — M47/T47.3.
@@ -584,6 +588,11 @@ impl<M: Send + 'static> Spawner<M> for Immediate {
         if out.is_err() {
             report(&job, &tx, Failure::Panicked);
         }
+    }
+
+    /// Run at spawn, so nothing is held.
+    fn run_pending(&mut self) -> usize {
+        0
     }
 }
 

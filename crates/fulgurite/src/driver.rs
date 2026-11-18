@@ -83,7 +83,11 @@ pub struct Parts<'a, A: App> {
     /// dispatch takes it as an argument, and a host reads it between
     /// frames (where focus is, what the cursor is over).
     pub input: &'a mut InputState,
-    pub palette: &'a Palette,
+    /// The palette roles resolve against. Lent mutably since M92/T92.32:
+    /// [`Hooks::after_update`] may replace it (a palette keyed on
+    /// state), and the rest of the frame is cascaded, laid out and
+    /// painted under the new one.
+    pub palette: &'a mut Palette,
     /// The surface, in **physical** pixels.
     pub size: (u32, u32),
     /// Physical pixels per logical pixel.
@@ -110,7 +114,7 @@ pub struct Cx<'a, A: App, I: Invalidation> {
     pub states: &'a mut [NodeState],
     pub input: &'a mut InputState,
     pub invalidation: &'a mut I,
-    pub palette: &'a Palette,
+    pub palette: &'a mut Palette,
     pub size: (u32, u32),
     pub scale: f32,
 }
@@ -378,7 +382,7 @@ macro_rules! cx {
             states: &mut *$p.states,
             input: &mut *$p.input,
             invalidation: &mut $inv,
-            palette: $p.palette,
+            palette: &mut *$p.palette,
             size: $p.size,
             scale: $p.scale,
         }
@@ -738,7 +742,7 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, const Q: usize> Driver<R, I,
         // on this frame. `App::now` first (M92/T92.31).
         let now_changed = {
             let (styles, states, input, inv) = (&mut *p.styles, &mut *p.states, &mut *p.input, &mut self.invalidation);
-            let (palette, size, scale) = (p.palette, p.size, p.scale);
+            let (palette, size, scale) = (&mut *p.palette, p.size, p.scale);
             crate::deferred::drain(p.app, |app, d| {
                 h.spawn(&mut Cx { app, styles, states, input, invalidation: inv, palette, size, scale }, d)
             })
@@ -927,7 +931,7 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, const Q: usize> Driver<R, I,
             styles: &mut *p.styles,
             states: &mut *p.states,
             input: &mut *p.input,
-            palette: p.palette,
+            palette: &mut *p.palette,
             size: p.size,
             scale: p.scale,
         };

@@ -714,11 +714,11 @@ pub fn device_session_on_driver(
     let mut input = fulgurite::event::InputState::default();
     let mut hooks: Quiet<Checksum> = Quiet::default();
     let mut face: BakedFace = face::FACE;
-    let palette = fulgurite::style::Palette::LIGHT;
+    let mut palette = fulgurite::style::Palette::LIGHT;
     fulgurite::style::cascade_deep_with(&mut dev.ui, SHEET, &palette, sty);
     macro_rules! parts {
         () => {
-            Parts { app: &mut *dev, styles: &mut *sty, states: &mut *st, input: &mut input, palette: &palette, size: SURFACE, scale: 1.0 }
+            Parts { app: &mut *dev, styles: &mut *sty, states: &mut *st, input: &mut input, palette: &mut palette, size: SURFACE, scale: 1.0 }
         };
     }
     drv.frame(parts!(), &mut hooks, 0.0, &mut face, out);
@@ -1177,7 +1177,7 @@ pub fn deck_session(
     let mut input = fulgurite::event::InputState::default();
     let mut hooks: Quiet<Checksum> = Quiet::default();
     let mut face: BakedFace = face::FACE;
-    let palette = fulgurite::style::Palette::LIGHT;
+    let mut palette = fulgurite::style::Palette::LIGHT;
     fulgurite::style::cascade_deep_with(&mut deck.ui, SHEET, &palette, sty);
     let mut run = DeckRun::default();
     let mut last = 0u64;
@@ -1199,7 +1199,7 @@ pub fn deck_session(
                     styles: &mut *sty,
                     states: &mut *st,
                     input: &mut input,
-                    palette: &palette,
+                    palette: &mut palette,
                     size: SURFACE,
                     scale: 1.0,
                 },
@@ -1231,7 +1231,7 @@ pub fn deck_session(
                 styles: &mut *sty,
                 states: &mut *st,
                 input: &mut input,
-                palette: &palette,
+                palette: &mut palette,
                 size: SURFACE,
                 scale: 1.0,
             },

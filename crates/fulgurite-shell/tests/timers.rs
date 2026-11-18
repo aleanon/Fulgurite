@@ -84,6 +84,10 @@ impl Spawner<u64> for Counting {
         self.spawns.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         (job.job)(job.desc, &tx);
     }
+    // Run at spawn, so nothing is held.
+    fn run_pending(&mut self) -> usize {
+        0
+    }
 }
 
 /// **The deterministic half.** Forty frames of a 25 ms tick is exactly

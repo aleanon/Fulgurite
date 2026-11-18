@@ -217,6 +217,13 @@ job `fn` that `App::job_for` returns **from the currently loaded build**.
 That is the moment the code pointer is read, and it is gone again before
 the result comes back.
 
+Where a job then runs is the program's choice. A window starts a small
+thread pool, sized by `Program::workers` or for the machine. An
+application that already has an executor, or a test that wants to say
+when work runs, gives the program its own with `Program::spawner`: the
+function is handed the pool's caps and returns the `Spawner` every host
+built from that program installs instead.
+
 **A descriptor the application can answer without a job, it answers at
 the drain.** `App::now` is asked first, for every descriptor: return
 `Some(message)` and it is applied on the spot, before the bindings run,

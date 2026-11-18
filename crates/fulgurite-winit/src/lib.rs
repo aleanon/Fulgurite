@@ -502,9 +502,10 @@ impl Default for Config {
 /// M34/T34.2) otherwise. A [`WindowSlot`] holds its session as a
 /// strategy-free `Box<dyn Session>` (M89/T89.1, `tests/inval_param.rs`). `Everything` remains **a diagnostic**: if a stale frame goes
 /// away under it, you have found an invalidation defect.
-pub use fulgurite_shell::session::{DefaultInval, Ret};
+pub use fulgurite_shell::session::{DefaultInval, DefaultRetain};
 use fulgurite_shell::session::{Local, Session};
 use fulgurite::invalidate::Invalidation;
+use fulgurite::retain::Retention;
 
 /// Whether this window catches panics in application code — M36
 /// (`docs/plan-panic-recovery.md` rule 3, as amended by M52/T52.7): a
@@ -551,7 +552,7 @@ const LIVE_LSS: Option<fulgurite_shell::lss::Reader> = None;
 /// one window while the headless host was styled by something else is
 /// the two-path defect `docs/plan-program.md` removed.
 pub fn run<A: App + 'static>(app: A, config: Config) {
-    let mut host: Host<A, Ret, DefaultInval> = Host::new(app, config.width, config.height);
+    let mut host: Host<A, DefaultRetain, DefaultInval> = Host::new(app, config.width, config.height);
     host.set_palette(config.palette);
     let session = Local::from_host(host, config.title, config.page, Policy);
     start(Box::new(session), config, None);
@@ -2778,7 +2779,7 @@ pub trait Run {
 }
 
 #[cfg(not(feature = "hot"))]
-impl<A: App + 'static, I: Invalidation + 'static> Run for Program<A, I> {
+impl<A: App + 'static, I: Invalidation + 'static, R: Retention + 'static> Run for Program<A, I, R> {
     fn run(self) {
         run_program(self, |p| Box::new(Local::from_program(p, Policy)), None);
     }
@@ -2788,7 +2789,9 @@ impl<A: App + 'static, I: Invalidation + 'static> Run for Program<A, I> {
 /// application runs at once and its kept state carries into the first
 /// hot build when it lands (`docs/plan-window-reload.md` §2.1).
 #[cfg(feature = "hot")]
-impl<A: App + fulgurite::reload::Reloadable + 'static, I: Invalidation + 'static> Run for Program<A, I> {
+impl<A: App + fulgurite::reload::Reloadable + 'static, I: Invalidation + 'static, R: Retention + 'static> Run
+    for Program<A, I, R>
+{
     fn run(self) {
         let dir = self.source_root().and_then(hot::locate);
         if dir.is_none() {
@@ -2798,7 +2801,7 @@ impl<A: App + fulgurite::reload::Reloadable + 'static, I: Invalidation + 'static
             self,
             |p| {
                 Box::new(
-                    Local::from_program(p, Policy).with_saver(fulgurite_reload::hot::save::<A, I>),
+                    Local::from_program(p, Policy).with_saver(fulgurite_reload::hot::save::<A, I, R>),
                 )
             },
             dir,
@@ -2806,9 +2809,9 @@ impl<A: App + fulgurite::reload::Reloadable + 'static, I: Invalidation + 'static
     }
 }
 
-fn run_program<A: App + 'static, I: Invalidation + 'static>(
-    program: Program<A, I>,
-    session: impl FnOnce(Program<A, I>) -> Box<dyn Session>,
+fn run_program<A: App + 'static, I: Invalidation + 'static, R: Retention + 'static>(
+    program: Program<A, I, R>,
+    session: impl FnOnce(Program<A, I, R>) -> Box<dyn Session>,
     hot: Option<std::path::PathBuf>,
 ) {
     // M61/T61.5: a `.lss` sheet is read from its file, and re-read when it
@@ -2827,7 +2830,7 @@ fn run_program<A: App + 'static, I: Invalidation + 'static>(
     // an example's frame before and after its migration.
     if let Ok(path) = std::env::var("FULGURITE_SHOT") {
         let (w, h, page) = (program.width, program.height, program.page);
-        return shot(program.host::<Ret, I>(), w, h, page, &program.font_source(), &path);
+        return shot(program.host::<R, I>(), w, h, page, &program.font_source(), &path);
     }
     // **The same `host()` a `--shot` calls** — `Local::from_program` boots
     // through it — so the window and every headless frame are built by
@@ -2863,8 +2866,8 @@ fn run_program<A: App + 'static, I: Invalidation + 'static>(
 /// M81/T81.4, M92/T92.10), as the window's own stack is, so a shot of a
 /// program that ships a face, or of a `Complex` one, is the frame its
 /// window draws.
-fn shot<A: App, I: Invalidation>(
-    mut host: Host<A, Ret, I>,
+fn shot<A: App, I: Invalidation, R: Retention>(
+    mut host: Host<A, R, I>,
     w: u32,
     h: u32,
     page: Color,
@@ -3567,7 +3570,7 @@ mod tests {
         }
 
         let ask = |backend: &mut dyn Backend| {
-            let host: Host<Ask, Ret> = Host::new(Ask::default(), 40, 40);
+            let host: Host<Ask, DefaultRetain> = Host::new(Ask::default(), 40, 40);
             let mut s = Local::from_host(host, "ask", Color(255, 255, 255, 255), Policy);
             for r in [
                 Request::Screenshot { tag: 1 },

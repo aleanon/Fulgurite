@@ -39,7 +39,7 @@ use fulgurite::display::Color;
 use fulgurite::event::App;
 use fulgurite::invalidate::Invalidation;
 use fulgurite::retain::Retention;
-use fulgurite::spawn::Job;
+use fulgurite::spawn::{Job, Spawner};
 use fulgurite::style::{Palette, Rule};
 use fulgurite::{Key, Mods};
 
@@ -352,6 +352,50 @@ impl Prefer {
 /// M26/T26.5 fixed it wrapping its length at exactly that count.
 pub type DefaultInval = fulgurite::Boundaries<256>;
 
+/// The retention a program's **window** runs when the program does not
+/// say — the default of [`Program`]'s `R`, and of the shell's `Local` and
+/// `Live` sessions: `Incremental`, which keeps last frame's commands and
+/// answers the damage a window presents. [`Program::retention`] chooses
+/// another (M92/T92.32). An alias in the session module under a
+/// shorter name until then, when nothing above [`Host`] could choose.
+pub type DefaultRetain = fulgurite::retain::Incremental;
+
+/// What makes a program's spawner — [`Program::spawner`], M92/T92.32.
+/// Called once per host built from the program, with the caps the host
+/// would give its own pool ([`Host::workers`]).
+pub type SpawnerMaker<A> = Rc<dyn Fn(crate::Workers) -> Box<dyn Spawner<<A as App>::Msg>>>;
+
+/// A palette key, type-erased: the palette for the state, if the key's
+/// value changed since it was last asked — [`Program::palette_by`],
+/// M92/T92.32. The first call answers `Some`, and records the value.
+///
+/// One method, so there is nothing for a wrapper to leave unforwarded.
+pub trait PaletteKey<A> {
+    fn changed(&mut self, app: &A) -> Option<Palette>;
+}
+
+/// [`PaletteKey`] over a key function and the value it last returned.
+struct KeyedPalette<A, K> {
+    key: fn(&A) -> K,
+    palette: fn(K) -> Palette,
+    last: Option<K>,
+}
+
+impl<A, K: PartialEq + Copy> PaletteKey<A> for KeyedPalette<A, K> {
+    fn changed(&mut self, app: &A) -> Option<Palette> {
+        let k = (self.key)(app);
+        if self.last == Some(k) {
+            return None;
+        }
+        self.last = Some(k);
+        Some((self.palette)(k))
+    }
+}
+
+/// What makes a host's [`PaletteKey`]: one per host, each with its own
+/// record of the last value.
+type PaletteKeyMaker<A> = Rc<dyn Fn() -> Box<dyn PaletteKey<A>>>;
+
 /// A boot function, erased: the application and the jobs to start.
 ///
 /// Shared, because the host keeps it (M49/T49.4): `Host::reload` (behind `reload`)
@@ -368,13 +412,25 @@ pub type Boot<A> = Rc<dyn Fn() -> (A, Vec<Job<<A as App>::Msg>>)>;
 /// chooses in its own code, never a feature, so nothing else in the build
 /// graph can change it. [`Program::host`] stays generic over its own
 /// strategy, so a headless frame or a test may pick either.
-pub struct Program<A: App, I: Invalidation = DefaultInval> {
+///
+/// `R` is the retention the window runs (M92/T92.32, R-g-trait-7):
+/// [`DefaultRetain`] unless [`Program::retention`] chose another. A type
+/// parameter for the reason `I` is one, and because `Host` is generic
+/// over it: until T92.32 the seam stopped at `Host`, and every session a
+/// program booted was built over `Incremental`.
+pub struct Program<A: App, I: Invalidation = DefaultInval, R: Retention = DefaultRetain> {
     boot: Boot<A>,
     title: Box<dyn Title<A>>,
     sheet: Option<Rc<dyn Sheet<A>>>,
     /// The key [`Program::style_by`] re-asks the sheet on, when it was
     /// used; `None` for a sheet that changes only on `adopt`.
     sheet_key: Option<SheetKeyMaker<A>>,
+    /// [`Program::palette_by`]'s key — M92/T92.32. `None` for a palette
+    /// that changes only when a host is told ([`Host::set_palette`]).
+    palette_key: Option<PaletteKeyMaker<A>>,
+    /// [`Program::spawner`]'s maker — M92/T92.32. `None`: the session
+    /// installs the thread pool.
+    spawner: Option<SpawnerMaker<A>>,
     /// [`Program::on_key`]'s hook.
     on_key: Option<KeyHook<A>>,
     /// [`Program::on_menu`]'s hook.
@@ -446,7 +502,7 @@ pub struct Program<A: App, I: Invalidation = DefaultInval> {
     /// The application's source directory, from `application`'s caller —
     /// M36: a panic report's application frame is found under it.
     source_root: Option<&'static str>,
-    strategy: core::marker::PhantomData<fn() -> I>,
+    strategy: core::marker::PhantomData<fn() -> (I, R)>,
 }
 
 /// The application's crate directory from the caller's file, as the
@@ -487,6 +543,8 @@ where
         title: Box::new("fulgurite"),
         sheet: None,
         sheet_key: None,
+        palette_key: None,
+        spawner: None,
         on_key: None,
         on_menu: None,
         menu: None,
@@ -557,7 +615,7 @@ where
     p
 }
 
-impl<A: App, I: Invalidation> Program<A, I> {
+impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     /// Run the window under the strategy `J` instead — M55/T55.4.
     ///
     /// `application(boot).invalidation::<Everything>()` is the
@@ -565,12 +623,36 @@ impl<A: App, I: Invalidation> Program<A, I> {
     /// frame goes away under it, an invalidation defect has been found.
     /// An application that builds both keeps its own feature and makes
     /// this call under it, which changes only its own code.
-    pub fn invalidation<J: Invalidation>(self) -> Program<A, J> {
+    pub fn invalidation<J: Invalidation>(self) -> Program<A, J, R> {
+        self.retyped()
+    }
+
+    /// Run the window on the retention `S` instead — M92/T92.32
+    /// (R-g-trait-7).
+    ///
+    /// `Incremental` ([`DefaultRetain`]) keeps last frame's commands and
+    /// answers a damage region, which is what lets a window present only
+    /// what changed. `application(boot).retention::<Rebuild>()` keeps
+    /// nothing and repaints every frame whole: less memory, and the
+    /// diagnostic for a damage defect, as `Everything` is for an
+    /// invalidation one. A retention of the application's own (one that
+    /// records, or folds the stream for a test) goes here too; the type
+    /// is the program's, so the session, the window and a hot library's
+    /// boot are all built over it and none can substitute another.
+    pub fn retention<S: Retention>(self) -> Program<A, I, S> {
+        self.retyped()
+    }
+
+    /// The same description under other type parameters. Every field is
+    /// named, so a setting this forgot is a compile error.
+    fn retyped<J: Invalidation, S: Retention>(self) -> Program<A, J, S> {
         Program {
             boot: self.boot,
             title: self.title,
             sheet: self.sheet,
             sheet_key: self.sheet_key,
+            palette_key: self.palette_key,
+            spawner: self.spawner,
             on_key: self.on_key,
             on_menu: self.on_menu,
             menu: self.menu,
@@ -871,8 +953,82 @@ impl<A: App, I: Invalidation> Program<A, I> {
         self
     }
 
+    /// The palette a stylesheet's roles and every widget's look resolve
+    /// against, as a constant. Clears [`Program::palette_by`]'s key.
     pub fn palette(mut self, palette: Palette) -> Self {
         self.palette = palette;
+        self.palette_key = None;
+        self
+    }
+
+    /// **A palette that is a function of a key of the state** —
+    /// M92/T92.32 (R-g-api-8), as [`Program::style_by`] is for the sheet.
+    ///
+    /// `palette(key(app))` is the program's palette: every host this
+    /// program builds asks the key at boot, after an `adopt`, `restore`
+    /// or `reload`, and **in every pump after `App::update`**, before the
+    /// sheet's key and before layout. So a handler that flips
+    /// `state.dark` re-themes the frame its click lands in: every
+    /// role-named colour in the sheet, every widget default and every
+    /// role-named fill stop follows, and nothing outside the application
+    /// had to call [`Host::set_palette`].
+    ///
+    /// ```
+    /// # use fulgurite::style::Palette;
+    /// # struct State { dark: bool }
+    /// fn dark(s: &State) -> bool { s.dark }
+    /// fn theme(dark: bool) -> Palette { if dark { Palette::DARK } else { Palette::LIGHT } }
+    /// // application(boot).palette_by(dark, theme)
+    /// # assert_eq!(theme(dark(&State { dark: true })), Palette::DARK);
+    /// ```
+    ///
+    /// - `key` should be cheap and coarse, as a sheet's: it is asked every
+    ///   pump. A change re-cascades the sheet and marks the whole tree,
+    ///   which is one cascade on an event a user makes.
+    /// - **The key wins when it changes, and only then.** A palette set
+    ///   from outside (`Host::set_palette`, the agent's `app.setPalette`)
+    ///   stands until the key's value next changes.
+    /// - **The page is not the palette's.** [`Program::page`] is a
+    ///   constant the window reads once, so a dark theme keeps the page
+    ///   the program named; the tree's own root background is what a
+    ///   theme should paint.
+    pub fn palette_by<K: PartialEq + Copy + 'static>(mut self, key: fn(&A) -> K, palette: fn(K) -> Palette) -> Self
+    where
+        A: 'static,
+    {
+        self.palette_key = Some(Rc::new(move || Box::new(KeyedPalette { key, palette, last: None })));
+        self
+    }
+
+    /// **Where this program's deferred work runs** — M92/T92.32
+    /// (R-g-trait-7): the [`Spawner`] every host built from this program
+    /// installs, in place of the thread pool.
+    ///
+    /// `make` is called once per host — the window's, each
+    /// [`Program::host`], a hot library's after a swap — with the caps
+    /// that host would have given its own pool ([`Program::workers`], or
+    /// the machine's). A program that already runs an executor hands its
+    /// jobs to it here; a test hands them to
+    /// [`Queued`](fulgurite::spawn::Queued) and decides when they run.
+    ///
+    /// ```
+    /// use fulgurite::spawn::{Spawner, Threads};
+    /// # fn make(w: fulgurite_shell::Workers) -> Box<dyn Spawner<u32>> {
+    /// // application(boot).spawner(|w| Box::new(Threads::new(w.pool, w.long)))
+    /// Box::new(Threads::new(w.pool, w.long))
+    /// # }
+    /// # let _ = make(fulgurite_shell::Workers { pool: 1, long: 0 });
+    /// ```
+    ///
+    /// Until T92.32 the seam stopped at [`Host::set_spawner`]: a session
+    /// booted from a program installed the pool unconditionally, and a
+    /// headless host installed nothing and held its boot's jobs. With
+    /// this set, a headless host runs them through the program's spawner
+    /// too. A boxed trait object and not a type parameter: the host
+    /// already holds its spawner erased, so a parameter would name a type
+    /// nothing downstream could use.
+    pub fn spawner(mut self, make: impl Fn(crate::Workers) -> Box<dyn Spawner<A::Msg>> + 'static) -> Self {
+        self.spawner = Some(Rc::new(make));
         self
     }
 
@@ -993,9 +1149,11 @@ impl<A: App, I: Invalidation> Program<A, I> {
     /// forty feeds could not have forty threads. No thread starts until
     /// a job needs one, whatever the caps.
     ///
-    /// The window's own spawner reads this. A headless
-    /// [`Program::host`] installs none, and its test installs whichever
-    /// it wants (`Host::set_spawner`; `Host::pool` builds this one).
+    /// The window's own spawner reads this, and a spawner of the
+    /// program's own is handed it ([`Program::spawner`]). Without one, a
+    /// headless [`Program::host`] installs none, and its test installs
+    /// whichever it wants (`Host::set_spawner`; `Host::pool` builds this
+    /// one).
     pub fn workers(mut self, pool: usize, long: usize) -> Self {
         self.workers = Some(crate::Workers { pool, long });
         self
@@ -1147,13 +1305,23 @@ impl<A: App, I: Invalidation> Program<A, I> {
     /// keeps its source so [`Host::adopt`] can re-ask it, and keeps the
     /// boot so `Host::reload` can rebuild through it (M49/T49.4). Jobs the boot
     /// returned are held until a spawner is installed
-    /// ([`Host::set_spawner`]), because a headless host has none and the
-    /// window installs its own after this returns.
-    pub fn host<R: Retention, J: Invalidation>(&self) -> Host<A, R, J> {
+    /// ([`Host::set_spawner`]): at the end of this function when the
+    /// program has one of its own ([`Program::spawner`], M92/T92.32), and
+    /// otherwise by whoever drives the host, because a headless host has
+    /// none and a session installs the pool after this returns.
+    ///
+    /// **Generic over its own retention and strategy**, whatever the
+    /// program's are: those are what the *window* runs, and a headless
+    /// frame or a test may pick either.
+    pub fn host<S: Retention, J: Invalidation>(&self) -> Host<A, S, J> {
         let (app, jobs) = (self.boot)();
         let mut host = Host::new(app, self.width, self.height);
         host.set_boot(Rc::clone(&self.boot));
         host.set_palette(self.palette);
+        // Before the sheet, which is cascaded under the palette in force.
+        if let Some(make) = &self.palette_key {
+            host.set_palette_key(make());
+        }
         host.set_fills(self.fills);
         if let Some(workers) = self.workers {
             host.set_workers(workers);
@@ -1183,6 +1351,11 @@ impl<A: App, I: Invalidation> Program<A, I> {
         }
         for job in jobs {
             host.hold_until_spawner(job);
+        }
+        // Last, so the boot's jobs are the first thing it is given.
+        if let Some(make) = &self.spawner {
+            let workers = host.workers();
+            host.set_spawner(make(workers));
         }
         host
     }
@@ -1262,7 +1435,7 @@ pub trait WindowApp: App {}
 impl<T: App> WindowApp for T {}
 
 #[cfg(feature = "truetype")]
-impl<A: WindowApp + 'static, I: Invalidation + 'static> OpenProgram for Program<A, I> {
+impl<A: WindowApp + 'static, I: Invalidation + 'static, R: Retention + 'static> OpenProgram for Program<A, I, R> {
     fn spec(&mut self) -> WindowSpec {
         WindowSpec {
             width: self.width,

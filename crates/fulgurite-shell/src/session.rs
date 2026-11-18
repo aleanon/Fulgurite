@@ -34,15 +34,12 @@ use crate::text::FontStack;
 use fulgurite::cx::TextMeasure;
 use crate::Host;
 use fulgurite::invalidate::Invalidation;
+use fulgurite::retain::Retention;
 
-/// The retention a window's host uses (moved here from the window crate
-/// by M37, so a hot library, which links no window system, builds the
-/// same `Host` type).
-pub type Ret = fulgurite::retain::Incremental;
-
-/// The strategy a session runs when its program does not choose one
-/// (M55/T55.4) — defined beside [`Program`], which carries the choice.
-pub use crate::program::DefaultInval;
+/// The strategy and the retention a session runs when its program does
+/// not choose one (M55/T55.4, M92/T92.32) — defined beside [`Program`],
+/// which carries both choices.
+pub use crate::program::{DefaultInval, DefaultRetain};
 
 /// What a renderer reads from a frame: the list, how much of it is
 /// stale for a surface of a given age, what it cost to build, and the
@@ -577,9 +574,9 @@ impl RecoverPolicy for Crashing {
 }
 
 /// Run `f` on `host`, guarded when `P` recovers (M36).
-fn run_guarded<A: App, P: RecoverPolicy, I: Invalidation, T>(
-    host: &mut Host<A, Ret, I>,
-    f: impl FnOnce(&mut Host<A, Ret, I>) -> T,
+fn run_guarded<A: App, P: RecoverPolicy, I: Invalidation, R: Retention, T>(
+    host: &mut Host<A, R, I>,
+    f: impl FnOnce(&mut Host<A, R, I>) -> T,
 ) -> Option<T> {
     #[cfg(panic = "unwind")]
     if P::ON {
@@ -597,7 +594,7 @@ fn run_guarded<A: App, P: RecoverPolicy, I: Invalidation, T>(
 /// flight ([`Host::reissuable`]), and the second is not the
 /// application's. `hot::save` (behind `reload`; re-exported as `fulgurite_reload::hot::save`)
 /// is the one a window uses.
-pub type Saver<A, I = DefaultInval> = fn(&Host<A, Ret, I>) -> Vec<u8>;
+pub type Saver<A, I = DefaultInval, R = DefaultRetain> = fn(&Host<A, R, I>) -> Vec<u8>;
 
 /// **A window's hot library, its library side** — moved here from
 /// `fulgurite_reload::hot` by M89/T89.7 (`docs/plan-windows.md`, hot
@@ -612,7 +609,8 @@ pub mod hot {
     use fulgurite::deferred::Descriptor;
 
     use crate::program::Program;
-    use crate::session::{Local, Recovering, Ret, Session};
+    use crate::session::{Local, Recovering, Session};
+    use fulgurite::retain::Retention;
     use crate::Host;
 
     /// The key a session's saved bytes reserve for the framework — M49/T49.10.
@@ -634,7 +632,7 @@ pub mod hot {
     /// (`docs/events-decision.md` rule 3).
     ///
     /// [`Host::reissuable`]: crate::Host::reissuable
-    pub fn save<A: App + Reloadable, I: Invalidation>(h: &Host<A, Ret, I>) -> Vec<u8> {
+    pub fn save<A: App + Reloadable, I: Invalidation, R: Retention>(h: &Host<A, R, I>) -> Vec<u8> {
         use fulgurite::reload::{json, Value};
         let in_flight: Vec<Value> = h.reissuable().iter().map(|d| json!([d.kind, d.step, d.payload])).collect();
         fulgurite::reload::to_vec(&json!({
@@ -687,8 +685,8 @@ pub mod hot {
     /// loader never sees it. Until then only `Boundaries<256>` could be
     /// exported, and `just hot-window-drive` could not run its `Everything`
     /// leg.
-    pub fn boot<A: App + Reloadable + 'static, I: Invalidation + 'static>(
-        program: Program<A, I>,
+    pub fn boot<A: App + Reloadable + 'static, I: Invalidation + 'static, R: Retention + 'static>(
+        program: Program<A, I, R>,
         saved: Option<&[u8]>,
     ) -> Box<dyn Session> {
         // **Live, always** (M91/T91.43, R-shell-session-3): a hot library
@@ -696,7 +694,7 @@ pub mod hot {
         // reads `.lss` live (`Program::live_lss`), so its sessions do too.
         // A no-op for a program without a `.lss`.
         let program = program.live_lss();
-        let mut s = Local::from_program(program, Recovering).with_saver(save::<A, I>);
+        let mut s = Local::from_program(program, Recovering).with_saver(save::<A, I, R>);
         let Some(bytes) = saved else { return Box::new(s) };
         // **Per field** (§2.4): the derive restores each kept field on its
         // own, and one whose type changed keeps its boot value and is
@@ -733,9 +731,13 @@ pub mod hot {
 ///
 /// `I` is the invalidation strategy (M55/T55.4), after M52's `P`:
 /// [`DefaultInval`] unless the program chose one.
-pub struct Local<A: App, P: RecoverPolicy, I: Invalidation = DefaultInval> {
-    pub host: Host<A, Ret, I>,
-    program: Option<Program<A, I>>,
+///
+/// `R` is the retention (M92/T92.32): [`DefaultRetain`] unless the
+/// program chose one ([`Program::retention`]). The session was written
+/// over `Incremental` alone until then.
+pub struct Local<A: App, P: RecoverPolicy, I: Invalidation = DefaultInval, R: Retention = DefaultRetain> {
+    pub host: Host<A, R, I>,
+    program: Option<Program<A, I, R>>,
     title: &'static str,
     page: Color,
     /// The stack this session was lent ([`Session::set_fonts`]); `None`
@@ -749,7 +751,7 @@ pub struct Local<A: App, P: RecoverPolicy, I: Invalidation = DefaultInval> {
     source: FontSource,
     /// The policy, as a type only: every guarded arm reads `P::ON`.
     recover: core::marker::PhantomData<P>,
-    saver: Option<Saver<A, I>>,
+    saver: Option<Saver<A, I, R>>,
     restore_log: String,
     reissued: crate::Reissued,
     /// What the last [`Session::frame`] said: whether anything is still
@@ -771,9 +773,11 @@ pub struct Local<A: App, P: RecoverPolicy, I: Invalidation = DefaultInval> {
     agent: fulgurite_agent::Agent,
 }
 
-impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Local<A, P, I> {
+impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Local<A, P, I, R> {
     /// A session over a described program: boots it through
-    /// [`Program::host`] and installs the thread spawner.
+    /// [`Program::host`], over the program's retention and strategy, and
+    /// installs the thread pool unless the program brought a spawner
+    /// ([`Program::spawner`], M92/T92.32).
     ///
     /// **With no stack** (M92/T92.10, `docs/seams-decision.md` §4): it
     /// measures with the block stand-in until whoever drives it lends the
@@ -781,7 +785,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Local<A, P, I> {
     /// [`Offscreen::for_session`] and [`crate::fonts::lend`] for a
     /// headless drive. Until T92.10 this built `FontStack::system()`
     /// itself, and the window built another.
-    pub fn from_program(program: Program<A, I>, recover: P) -> Self {
+    pub fn from_program(program: Program<A, I, R>, recover: P) -> Self {
         let host = program.host();
         let page = program.page;
         let mut s = Local::unlent(host, "", page, program.font_source(), recover);
@@ -792,18 +796,25 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Local<A, P, I> {
     /// A session over an already-built host, whose source is the system's
     /// faces laid out `Shaping::Basic`. With no stack until it is lent
     /// one, as [`Local::from_program`] is.
-    pub fn from_host(host: Host<A, Ret, I>, title: &'static str, page: Color, policy: P) -> Self {
+    pub fn from_host(host: Host<A, R, I>, title: &'static str, page: Color, policy: P) -> Self {
         Local::unlent(host, title, page, FontSource::system(), policy)
     }
 
-    fn unlent(mut host: Host<A, Ret, I>, title: &'static str, page: Color, source: FontSource, _policy: P) -> Self {
+    fn unlent(mut host: Host<A, R, I>, title: &'static str, page: Color, source: FontSource, _policy: P) -> Self {
         // **Deferred work, wired up** — M28/T28.12. The waker comes from
         // the window, which owns the loop ([`Session::set_waker`]).
         // The pool is the host's to size (M92/T92.36): `Program::workers`
         // when the program said, the machine and the application's own
         // subscription capacity when it did not.
-        let pool = host.pool();
-        host.set_spawner(Box::new(pool));
+        //
+        // **Unless the program installed its own** (M92/T92.32):
+        // `Program::host` has already handed the boot's jobs to it, and
+        // installing the pool over it here is what made the seam stop at
+        // `Host`.
+        if !host.has_spawner() {
+            let pool = host.pool();
+            host.set_spawner(Box::new(pool));
+        }
         Local {
             host,
             program: None,
@@ -826,7 +837,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Local<A, P, I> {
     }
 
     /// Let [`Session::save`] answer — a hot library sets this.
-    pub fn with_saver(mut self, saver: Saver<A, I>) -> Self {
+    pub fn with_saver(mut self, saver: Saver<A, I, R>) -> Self {
         self.saver = Some(saver);
         self
     }
@@ -850,22 +861,22 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Local<A, P, I> {
     }
 
     /// The program this session was booted from.
-    pub fn program(&self) -> Option<&Program<A, I>> {
+    pub fn program(&self) -> Option<&Program<A, I, R>> {
         self.program.as_ref()
     }
 
     /// Run `f` guarded when recovery is on (M36).
     fn guarded<T>(
         &mut self,
-        f: impl FnOnce(&mut Host<A, Ret, I>, &mut Option<Box<dyn TextMeasure>>) -> T,
+        f: impl FnOnce(&mut Host<A, R, I>, &mut Option<Box<dyn TextMeasure>>) -> T,
     ) -> Option<T> {
         let metrics = &mut self.metrics;
-        run_guarded::<A, P, I, T>(&mut self.host, |h| f(h, metrics))
+        run_guarded::<A, P, I, R, T>(&mut self.host, |h| f(h, metrics))
     }
 
     /// A `&self` call into application code — the title, the selection —
     /// caught when recovery is on, answering `fallback` if it panicked.
-    fn caught<T>(&self, fallback: T, f: impl FnOnce(&Host<A, Ret, I>) -> T) -> T {
+    fn caught<T>(&self, fallback: T, f: impl FnOnce(&Host<A, R, I>) -> T) -> T {
         #[cfg(panic = "unwind")]
         if P::ON {
             return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&self.host))).unwrap_or(fallback);
@@ -911,7 +922,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Local<A, P, I> {
         self.host.next_deadline_with(wake)
     }
 
-    fn pump_now(h: &mut Host<A, Ret, I>, m: &mut Option<Box<dyn TextMeasure>>) -> bool {
+    fn pump_now(h: &mut Host<A, R, I>, m: &mut Option<Box<dyn TextMeasure>>) -> bool {
         match m.as_mut() {
             Some(m) => h.pump_with(&mut **m),
             None => h.pump(),
@@ -920,14 +931,14 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Local<A, P, I> {
 }
 
 #[cfg(feature = "live-agent")]
-impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Local<A, P, I> {
+impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Local<A, P, I, R> {
     /// **The agent's view of this session**, over `screen` — the [`Live`]
     /// that [`Session::agent`] drives, for a caller that drives it some
     /// other way: `fulgurite_agent::harness::TestApp` above all
     /// (M60/T60.4). So a harness session and an agent request go through
     /// one adapter, and `examples/counter-window --drive2` needs none of
     /// its own.
-    pub fn live<'a>(&'a mut self, screen: &'a mut dyn Screen) -> Live<'a, A, P, I> {
+    pub fn live<'a>(&'a mut self, screen: &'a mut dyn Screen) -> Live<'a, A, P, I, R> {
         Live {
             host: &mut self.host,
             metrics: &mut self.metrics,
@@ -943,7 +954,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Local<A, P, I> {
 
 /// The accessibility half of [`Session`] for a [`Local`] — M54/T54.2,
 /// one body per build so neither has a dead branch.
-impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Local<A, P, I> {
+impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Local<A, P, I, R> {
     /// Under M36's screen, the screen's own tree
     /// ([`crate::recover::failure_tree`], M91/T91.86): the application's
     /// controls are not on screen and cannot be reached, so a screen
@@ -986,7 +997,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Local<A, P, I> {
     }
 }
 
-impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> FrameSource for Local<A, P, I> {
+impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> FrameSource for Local<A, P, I, R> {
     fn list(&self) -> &DisplayList {
         &self.host.list
     }
@@ -1021,7 +1032,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> FrameSource for Local<
     }
 }
 
-impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Session for Local<A, P, I> {
+impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session for Local<A, P, I, R> {
     fn post(&mut self, ev: Event) {
         // **Refused while M36's screen is up** (M91/T91.37, R-winit-1 /
         // R-shell-session-4). The window swallows its own input before
@@ -1263,7 +1274,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Session for Local<A, P
         {
             let agent = &mut self.agent;
             let metrics = &mut self.metrics;
-            let _ = run_guarded::<A, P, I, _>(&mut self.host, |h| {
+            let _ = run_guarded::<A, P, I, R, _>(&mut self.host, |h| {
                 let timing = fulgurite_agent::FrameTiming {
                     layout_ns: t.layout_ns,
                     paint_ns: t.paint_ns,
@@ -1480,8 +1491,8 @@ fn agent_panicked(req: &serde_json::Value, payload: &(dyn std::any::Any + Send))
 /// window's renderer for pixels. Moved here from the window crate by
 /// M37, because the tree now lives wherever the session does.
 #[cfg(feature = "live-agent")]
-pub struct Live<'a, A: App, P: RecoverPolicy, I: Invalidation = DefaultInval> {
-    pub host: &'a mut Host<A, Ret, I>,
+pub struct Live<'a, A: App, P: RecoverPolicy, I: Invalidation = DefaultInval, R: Retention = DefaultRetain> {
+    pub host: &'a mut Host<A, R, I>,
     pub metrics: &'a mut Option<Box<dyn TextMeasure>>,
     /// The stack the session was lent, for `app.process`'s `fonts`
     /// (M92/T92.10); `None` is the block stand-in.
@@ -1503,7 +1514,7 @@ pub struct Live<'a, A: App, P: RecoverPolicy, I: Invalidation = DefaultInval> {
 const FRAME_MS: f32 = 1000.0 / 60.0;
 
 #[cfg(feature = "live-agent")]
-impl<A: App, P: RecoverPolicy, I: Invalidation> Live<'_, A, P, I> {
+impl<A: App, P: RecoverPolicy, I: Invalidation, R: Retention> Live<'_, A, P, I, R> {
     /// Present the host's frame, adding what it damaged to the next
     /// journal frame's `damaged_px` (M48/T48.4). **Every present inside a
     /// request goes through here**: M45's paste presented on its own and
@@ -1519,7 +1530,7 @@ impl<A: App, P: RecoverPolicy, I: Invalidation> Live<'_, A, P, I> {
     /// application code there (M39/T39.5).
     fn pump_app(&mut self) -> (u64, bool) {
         let metrics = &mut *self.metrics;
-        let handled = run_guarded::<A, P, I, _>(self.host, |h| {
+        let handled = run_guarded::<A, P, I, R, _>(self.host, |h| {
             let handled = match metrics.as_mut() {
                 Some(m) => h.pump_with(&mut **m),
                 None => h.pump(),
@@ -1541,7 +1552,7 @@ impl<A: App, P: RecoverPolicy, I: Invalidation> Live<'_, A, P, I> {
     /// ended a debug window and unwound across a hot library's boundary.
     fn paste_app(&mut self, text: &str) -> (u64, usize) {
         let metrics = &mut *self.metrics;
-        let kept = run_guarded::<A, P, I, _>(self.host, |h| match metrics.as_mut() {
+        let kept = run_guarded::<A, P, I, R, _>(self.host, |h| match metrics.as_mut() {
             Some(m) => h.paste_with(text, &mut **m),
             None => h.paste(text),
         })
@@ -1567,7 +1578,7 @@ impl<A: App, P: RecoverPolicy, I: Invalidation> Live<'_, A, P, I> {
 }
 
 #[cfg(feature = "live-agent")]
-impl<A: App, P: RecoverPolicy, I: Invalidation> fulgurite_agent::AgentHost for Live<'_, A, P, I> {
+impl<A: App, P: RecoverPolicy, I: Invalidation, R: Retention> fulgurite_agent::AgentHost for Live<'_, A, P, I, R> {
     fn tree(&self) -> fulgurite_agent::TreeRef<'_> {
         fulgurite_agent::TreeRef::of_root(self.host.app.tree(), &self.host.styles, &self.host.states)
             .with_sheet(self.host.stylesheet(), self.host.sheet_findings())
@@ -1612,7 +1623,7 @@ impl<A: App, P: RecoverPolicy, I: Invalidation> fulgurite_agent::AgentHost for L
     /// The window's own route (`Session::compose`): `Host::compose`,
     /// guarded, with the session's measurer untouched — M48/T48.13.
     fn compose(&mut self, c: fulgurite::event::Composition<'_>) -> Option<bool> {
-        Some(run_guarded::<A, P, I, _>(self.host, |h| h.compose(c)).unwrap_or(true))
+        Some(run_guarded::<A, P, I, R, _>(self.host, |h| h.compose(c)).unwrap_or(true))
     }
 
     /// **Application code**, marked as such (M39/T39.5): anything that
@@ -1636,7 +1647,7 @@ impl<A: App, P: RecoverPolicy, I: Invalidation> fulgurite_agent::AgentHost for L
     fn settled(&mut self) -> Option<serde_json::Value> {
         // The application's wake asked guarded, as `Local::next_deadline_ms`
         // asks it (M84/T84.3): it is application code.
-        let wake = run_guarded::<A, P, I, _>(self.host, |h| h.app.wake_in_ms()).flatten();
+        let wake = run_guarded::<A, P, I, R, _>(self.host, |h| h.app.wake_in_ms()).flatten();
         let deadline = self.host.next_deadline_with(wake);
         let more = self.host.more_deferred();
         // M47/T47.3's ledger: a job is listed from spawn until its body
@@ -1723,7 +1734,7 @@ impl<A: App, P: RecoverPolicy, I: Invalidation> fulgurite_agent::AgentHost for L
 
     /// Guarded: delivering `Event::Linger` runs the widget's `on_event`.
     fn rest(&mut self) -> Option<bool> {
-        Some(run_guarded::<A, P, I, _>(self.host, |h| h.rest_now()).unwrap_or(false))
+        Some(run_guarded::<A, P, I, R, _>(self.host, |h| h.rest_now()).unwrap_or(false))
     }
 
     /// Measured on the frame's own display list (M54/T54.5): each text

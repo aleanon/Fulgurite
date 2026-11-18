@@ -300,7 +300,7 @@ fn driver_frame() -> usize {
     let mut drv = embedded::DeviceDriver::default();
     let mut hooks: embedded::Quiet<Checksum> = Default::default();
     let mut face = embedded::face::FACE;
-    let palette = fulgurite::style::Palette::LIGHT;
+    let mut palette = fulgurite::style::Palette::LIGHT;
     pass::default_styles_into(&dev.ui, &mut sty);
     let used = measure(&mut || {
         drv.frame(
@@ -309,7 +309,7 @@ fn driver_frame() -> usize {
                 styles: &mut sty,
                 states: &mut st,
                 input: &mut input,
-                palette: &palette,
+                palette: &mut palette,
                 size: embedded::SURFACE,
                 scale: 1.0,
             },

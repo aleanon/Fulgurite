@@ -104,7 +104,7 @@ impl Headless {
                 styles: &mut self.styles,
                 states: &mut self.states,
                 input: &mut self.input,
-                palette: &self.palette,
+                palette: &mut self.palette,
                 size: SURFACE,
                 scale: 1.0,
             },

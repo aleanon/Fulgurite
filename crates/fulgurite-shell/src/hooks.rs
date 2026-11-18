@@ -40,6 +40,16 @@ pub(crate) struct HostHooks<'a, A: App> {
     pub sheet_findings: &'a mut Vec<fulgurite::style::SheetFinding>,
     pub sheet_source: &'a Option<std::rc::Rc<dyn program::Sheet<A>>>,
     pub sheet_key: &'a mut Option<Box<dyn program::SheetKey<A>>>,
+    pub palette_key: &'a mut Option<Box<dyn program::PaletteKey<A>>>,
+    /// The fill table as written, for [`Hooks::placed`] to resolve again
+    /// when `refill` is set.
+    pub fill_table: &'a [fulgurite::style::Fill],
+    /// The palette changed in this pump's after-update hook, so the
+    /// frame list's resolved fills are the old palette's. The list is
+    /// not in hand there; `placed` is the next point that has it, and it
+    /// runs before paint on every frame that is not skipped, which a
+    /// change of palette never is.
+    pub refill: bool,
     pub on_key: Option<program::KeyHook<A>>,
     pub on_menu: Option<program::MenuHook<A>>,
     pub menu: Option<program::ProgramMenu<A>>,
@@ -497,7 +507,24 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
     /// scoped cascade saves too little to be worth the promise
     /// `restyle_subtree` needs from every caller (a new sheet may
     /// differ only inside the subtree).
+    ///
+    /// **A palette keyed on state, first** — M92/T92.32 (R-g-api-8). At
+    /// the same point for the same reason, and before the sheet's key,
+    /// so that a pump in which both change cascades once. A new
+    /// palette replaces the one the host lent (`Cx::palette`), so the
+    /// rest of this frame is cascaded, laid out and painted under it;
+    /// then the kept sheet is cascaded again and everything marked, as
+    /// [`crate::Host::set_palette`] does, unless the sheet's own key
+    /// changed in the same pump, whose cascade does both.
     fn after_update(&mut self, cx: &mut Cx<'_, A, I>) {
+        let mut recascade = false;
+        if let Some(palette) = self.palette_key.as_mut().and_then(|k| k.changed(cx.app)) {
+            if palette != *cx.palette {
+                *cx.palette = palette;
+                recascade = true;
+                self.refill = true;
+            }
+        }
         if let Some(key) = self.sheet_key.as_mut() {
             if key.changed(cx.app) {
                 if let Some(source) = self.sheet_source.clone() {
@@ -512,8 +539,13 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
                         self.sheet_findings,
                         &sheet,
                     );
+                    recascade = false;
                 }
             }
+        }
+        if recascade {
+            fulgurite::style::cascade_deep_with(cx.app.tree_mut(), self.sheet, cx.palette, cx.styles);
+            cx.invalidation.mark_all();
         }
     }
 
@@ -537,6 +569,13 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
             }
         }
         list.clear();
+        // A palette that changed in this pump (M92/T92.32): the fill
+        // table's role-named stops resolve against the new one, as
+        // `Host::set_palette` resolves them between frames.
+        if core::mem::take(&mut self.refill) {
+            list.fills.clear();
+            list.fills.extend(self.fill_table.iter().map(|f| f.resolve(cx.palette)));
+        }
         // Tell paint where the frame is going, so a container can cull
         // children that cannot be seen (T16.12). **Physical** units —
         // the surface's — and a container still culls in its own logical

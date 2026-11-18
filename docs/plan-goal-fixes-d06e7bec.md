@@ -1182,6 +1182,43 @@ switch cannot be reached from application code in a `Program` window.
   for N jobs (red today: no method). A handler flips a flag, and a
   palette-role label's colour changes on the next frame (red today: no
   route short of calling the host from outside the application).
+- **Built 2026-11-18.**
+  - **The spawner** is `Program::spawner(make)`: a maker called once per
+    host with the caps that host would give its own pool. A boxed
+    object, as `Host` already holds it; a type parameter would name a
+    type nothing downstream can use. The Show reads 3 spawns for 3 jobs
+    on a headless host and on a session; with the install dropped it
+    reads 0, and with the session installing its pool regardless, 0 of
+    3 results land.
+  - **The retention is the type-level one**: `Program<A, I, R>`, with
+    `Program::retention::<R>()` beside `invalidation`, and `Local`,
+    `Live`, the saver and the hot boot generic over it. The session
+    module's fixed alias is gone; the default is `DefaultRetain`. A session over a retention
+    of the test's own ends its frames on it.
+  - **`Spawner::run_pending` is required**, which is where D4's
+    stronger form applied. It was provided on the reasoning that
+    nothing wraps a spawner, and a program's spawner usually does: the
+    test's counting wrapper around the queue ran 0 of 3 jobs under the
+    provided body.
+  - **The palette** is `Program::palette_by(key, palette)`, asked in
+    the driver's after-update hook before the sheet's key, at boot and
+    for an adopted application. The frame the click lands in is drawn
+    under the new palette (288 px of the label in the dark accent, 0
+    left light), and Boundaries agrees with Everything.
+  - **What it needed in the core:** `driver::Parts` lends the palette
+    mutably, so a hook can replace it mid-frame as it can the sheet.
+  - **Two of my own checks could not fail at first.** With the mark
+    after the palette's cascade deleted, the test stayed green: its
+    label is bound to the state the click changes, so it was marked
+    anyway. A tree with a subtree the click does not touch reads 480 px
+    stale. And asking the sheet's key before the palette's is not a
+    fault at all (the palette's cascade runs second and repairs it), so
+    the test's claim to catch it was removed.
+  - **Not built: the page.** `Program::page` is a constant the window
+    reads once into its slot, so a theme switch leaves the clear colour
+    as it was (R-g-api-8's last sentence). Filed as a candidate; a
+    theme paints its own root background meanwhile. The OS theme change
+    is not mapped to an event either.
 
 **T92.33 — direction and translation reach a host, or leave the claim**
 (R-g-critic-3). `Direction`, `Catalogue` and `mirror_styles` are called

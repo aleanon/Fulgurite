@@ -126,11 +126,11 @@ fn replay_paints_the_last_frame_unobserved() {
     let mut input = fulgurite::event::InputState::default();
     let mut hooks: Quiet<Checksum> = Quiet::default();
     let mut face = embedded::face::FACE;
-    let palette = fulgurite::style::Palette::LIGHT;
+    let mut palette = fulgurite::style::Palette::LIGHT;
     fulgurite::style::cascade_deep_with(&mut deck.ui, SHEET, &palette, &mut sty);
     macro_rules! parts {
         () => {
-            Parts { app: &mut deck, styles: &mut sty, states: &mut st, input: &mut input, palette: &palette, size: SURFACE, scale: 1.0 }
+            Parts { app: &mut deck, styles: &mut sty, states: &mut st, input: &mut input, palette: &mut palette, size: SURFACE, scale: 1.0 }
         };
     }
     // Steps 0 to 5: the last one opens the popup.

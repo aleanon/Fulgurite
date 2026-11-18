@@ -75,7 +75,7 @@ impl Screen for Blind {
 /// strategy is a type and not a feature, and it is what shows the report
 /// reads the type — a constant would answer one of the two wrongly.
 fn reports_its_process<I: fulgurite::invalidate::Invalidation>() {
-    let mut host: Host<Fx, _, I> = Host::new(Fx::default(), 100, 40);
+    let mut host: Host<Fx, fulgurite::retain::Incremental, I> = Host::new(Fx::default(), 100, 40);
     host.pump();
     let mut s = Local::from_host(host, "process-info", Color(255, 255, 255, 255), Crashing);
     fulgurite_shell::fonts::lend(&mut s);

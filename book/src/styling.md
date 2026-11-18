@@ -211,6 +211,14 @@ laid out again; a rule that named a value keeps its value. The lint
 counts a role as the field it sets, so a `background_role` on a kind
 that paints no background is reported like a `background` would be.
 
+An application switches theme from its own state with
+`Program::palette_by(key, palette)`: the palette is `palette(key(app))`,
+asked at boot and in every frame after the handlers and bindings have
+run, so a handler that flips a `dark` flag re-themes the frame its click
+lands in. It is the palette's counterpart of `Program::style_by`, below.
+The page colour is not part of it: `Program::page` is a constant, so a
+theme paints its own background on the tree's root.
+
 `examples/showcase` is written this way: `FULGURITE_PALETTE=dark just
 showcase` starts it dark, and its `every_role_rule_follows_the_palette`
 test checks every field a role decides against both palettes;

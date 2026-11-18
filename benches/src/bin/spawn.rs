@@ -77,6 +77,10 @@ impl Spawner<u64> for PerJob {
         });
         drop(fallback);
     }
+    // Started at spawn: nothing is held.
+    fn run_pending(&mut self) -> usize {
+        0
+    }
 }
 
 fn arm(label: &str, spawner: Box<dyn Spawner<u64>>) {

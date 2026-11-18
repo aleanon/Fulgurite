@@ -334,3 +334,237 @@ fn a_click_that_flips_the_key_is_drawn_in_the_new_sheet_on_its_own_frame() {
     assert_eq!(b.app.count.n, 10);
     assert_eq!(pixels_of(&b, &fb, "value", NEG), 0, "the value kept the negative sheet after the count went positive");
 }
+
+// ---- a palette keyed on state: M92/T92.32 (R-g-api-8) ---------------------
+
+use fulgurite::display::{GradShape, Stops};
+use fulgurite::style::{Fill, Palette, Role};
+
+/// The value takes the accent role, so its colour is the palette's.
+const ROLED: &[Rule] = &[Rule::new(Selector::Id("value"), Patch::new().color_role(Role::Accent))];
+
+/// One fill whose second stop is a role: the table follows the palette
+/// too, and nothing in the tree has to use it for that to be read.
+const FILLS: [Fill; 1] = [Fill::new(Stops::two(PAGE, PAGE), GradShape::Linear { angle: 0.0 }).role(1, Role::Accent)];
+
+/// Dark while the count is negative: `flip` takes twenty, so one click
+/// is a change of theme the application made by itself.
+fn themed() -> Program<Keys> {
+    application(boot)
+        .size(W, H)
+        .on_key(keys)
+        .style(ROLED)
+        .fills(&FILLS)
+        .palette_by(|k: &Keys| k.count.n < 0, |dark| if dark { Palette::DARK } else { Palette::LIGHT })
+}
+
+/// **A handler flips a flag and the palette follows, on the frame the
+/// click lands** — the task's Show. Until T92.32 a program's palette was
+/// a constant, and the only route to a theme switch in a running window
+/// was `Host::set_palette` called from outside the application.
+///
+/// Shown red by removing the palette's key from the after-update hook:
+/// "#value in the dark accent: 0 px on the click's frame (bound > 0)",
+/// with the click landed and the count at -20.
+#[test]
+fn a_handler_that_flips_the_key_re_themes_its_own_frame() {
+    let (light, dark) = (Palette::LIGHT.accent, Palette::DARK.accent);
+    assert_ne!(light, dark, "setup: the palettes differ in the role the label takes");
+    let mut b: Host<Keys, Incremental, Boundaries<256>> = themed().host();
+    let mut e: Host<Keys, Incremental, Everything> = themed().host();
+    b.pump();
+    e.pump();
+    let first = frame(&b);
+    let (light_before, dark_before) = (pixels_of(&b, &first, "value", light), pixels_of(&b, &first, "value", dark));
+    assert!(light_before > 0, "setup: the value is not drawn in the light accent to begin with");
+    assert_eq!(dark_before, 0, "setup: the value is already in the dark accent");
+    assert_eq!(b.fills()[0].stops.color[1], light, "setup: the fill's role stop is not the light accent");
+
+    let (x, y) = centre(&b, "flip");
+    b.click(x, y);
+    e.click(x, y);
+    let handled = b.pump();
+    e.pump();
+    let (fb, fe) = (frame(&b), frame(&e));
+    let (dark_after, light_after) = (pixels_of(&b, &fb, "value", dark), pixels_of(&b, &fb, "value", light));
+    let stale = differing(&fb, &fe);
+    println!(
+        "flip: handled {handled}, count {} (want -20); #value in the dark accent: {dark_after} px on the click's frame \
+         (bound > 0), {light_after} px still light (want 0); Boundaries vs Everything {stale} px (bound 0)",
+        b.app.count.n
+    );
+    assert!(handled && b.app.count.n == -20, "setup: the click did not reach its handler");
+    assert!(dark_after > 0, "the flag flipped and the value was not drawn under the new palette on that frame");
+    assert_eq!(light_after, 0, "part of the value kept the old palette");
+    assert_eq!(stale, 0, "Boundaries drew the re-themed frame differently from Everything");
+    assert_eq!(*b.palette(), Palette::DARK, "the host's own palette is not the one the frame was drawn under");
+    assert_eq!(b.fills()[0].stops.color[1], dark, "the fill table's role stop kept the old palette");
+
+    // And back: three Ups cross zero, through the key hook this time.
+    b.input.focus = None;
+    for _ in 0..3 {
+        key(&mut b, Key::Up);
+    }
+    b.pump();
+    let fb = frame(&b);
+    println!("three Ups: count {} (want 10); #value in the dark accent {} px (want 0)", b.app.count.n, pixels_of(&b, &fb, "value", dark));
+    assert_eq!(pixels_of(&b, &fb, "value", dark), 0, "the value kept the dark palette after the count went positive");
+    assert_eq!(*b.palette(), Palette::LIGHT);
+}
+
+/// **The key is asked at boot and again for an adopted application**, so
+/// a host starts under the palette its state names. And a palette set
+/// from outside stands until the key next changes.
+#[test]
+fn the_palette_key_is_asked_at_boot_and_on_adopt() {
+    fn negative() -> Keys {
+        let mut k = boot();
+        k.count.n = -5;
+        k
+    }
+    let p = application(negative).size(W, H).style(ROLED).palette_by(|k: &Keys| k.count.n < 0, |d| if d { Palette::DARK } else { Palette::LIGHT });
+    let mut h: Host<Keys, Incremental, Boundaries<256>> = p.host();
+    println!("booted negative: dark {}", *h.palette() == Palette::DARK);
+    assert_eq!(*h.palette(), Palette::DARK, "the key was not asked at boot");
+    h.pump();
+    assert!(pixels_of(&h, &frame(&h), "value", Palette::DARK.accent) > 0, "the first frame was not drawn under the boot state's palette");
+
+    h.adopt(boot());
+    println!("adopted a positive application: light {}", *h.palette() == Palette::LIGHT);
+    assert_eq!(*h.palette(), Palette::LIGHT, "the key was not asked of the adopted application");
+
+    // From outside: it stands while the key's value does.
+    h.set_palette(Palette::DARK);
+    h.pump();
+    h.pump();
+    assert_eq!(*h.palette(), Palette::DARK, "a palette set from outside was overridden with the key unchanged");
+}
+
+/// **Both keys in one pump**: the click changes the sheet's key and the
+/// palette's. The new sheet is cascaded once, under the new palette, so
+/// a role only the negative sheet names is drawn in the dark palette's
+/// colour on that frame.
+///
+/// Shown red by cascading the keyed sheet under the palette the pump
+/// started with: "0 px in the dark accent, 288 px in the light accent".
+/// Asking the two keys in the other order is **not** a fault this can
+/// see, and is not one: the palette's own cascade then runs second and
+/// repairs it, at the price of cascading twice.
+#[test]
+fn a_sheet_and_a_palette_keyed_on_one_change_agree_on_its_frame() {
+    fn by_sign(sign: i64) -> Vec<Rule> {
+        vec![Rule::new(Selector::Id("value"), Patch::new().color_role(if sign < 0 { Role::Accent } else { Role::Muted }))]
+    }
+    let p = || {
+        application(boot)
+            .size(W, H)
+            .style_by(|k: &Keys| k.count.n.signum(), by_sign)
+            .palette_by(|k: &Keys| k.count.n < 0, |dark| if dark { Palette::DARK } else { Palette::LIGHT })
+    };
+    let mut b: Host<Keys, Incremental, Boundaries<256>> = p().host();
+    let mut e: Host<Keys, Incremental, Everything> = p().host();
+    b.pump();
+    e.pump();
+    assert!(pixels_of(&b, &frame(&b), "value", Palette::LIGHT.muted) > 0, "setup: the value starts in the light muted role");
+    let (x, y) = centre(&b, "flip");
+    b.click(x, y);
+    e.click(x, y);
+    let handled = b.pump();
+    e.pump();
+    let (fb, fe) = (frame(&b), frame(&e));
+    let (dark, light) = (pixels_of(&b, &fb, "value", Palette::DARK.accent), pixels_of(&b, &fb, "value", Palette::LIGHT.accent));
+    println!(
+        "both keys: handled {handled}; #value {dark} px in the dark accent (bound > 0), {light} px in the light accent (want 0); \
+         Boundaries vs Everything {} px (bound 0)",
+        differing(&fb, &fe)
+    );
+    assert!(handled && b.app.count.n == -20, "setup: the click did not reach its handler");
+    assert!(dark > 0, "the new sheet was not drawn under the new palette: {dark} px in the dark accent");
+    assert_eq!(light, 0, "the new sheet resolved against the old palette");
+    assert_eq!(differing(&fb, &fe), 0);
+}
+
+// A tree with a subtree the click does not touch, for the mark.
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Aside {
+    #[widget_id("aside")]
+    aside: Label,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 8.0)]
+struct TwoParts {
+    side: Aside,
+    #[widget_id("theme")]
+    theme: Button<bool>,
+}
+
+#[derive(DeriveApp, Default)]
+struct Parted {
+    #[tree]
+    ui: TwoParts,
+    #[state]
+    dark: bool,
+}
+
+/// **A subtree the click never touched is re-themed too.** The handler
+/// writes one flag and no binding reads it, so under `Boundaries` only
+/// the pressed button is marked; `#aside` sits in a container that is
+/// clean and would be skipped before a widget saw the new style. A
+/// change of palette marks everything, as `Host::set_palette` does.
+///
+/// Shown red by cascading without the mark: "#aside 0 px in the dark
+/// accent; Boundaries vs Everything 480 px (bound 0)". The test above
+/// cannot see that fault: its label is bound to the state the click
+/// changes, so it is marked whatever the palette does.
+#[test]
+fn a_palette_change_reaches_a_subtree_the_click_did_not_mark() {
+    const SHEET: &[Rule] = &[Rule::new(Selector::Id("aside"), Patch::new().color_role(Role::Accent))];
+    fn boot() -> Parted {
+        let mut p = Parted::default();
+        p.ui.side.aside = Label::new("aside");
+        p.ui.theme.label = "theme";
+        p.ui.theme.on_click = |dark: &mut bool, _: &EventCtx| *dark = !*dark;
+        p
+    }
+    let p = || application(boot).size(W, H).style(SHEET).palette_by(|p: &Parted| p.dark, |d| if d { Palette::DARK } else { Palette::LIGHT });
+    let at = |h: &Host<Parted, Incremental, Boundaries<256>>, px: &[u8], c: Color| {
+        let i = fulgurite::style::index_of_wid(<TwoParts as Widget>::SUB_TABLE, "aside").expect("#aside");
+        let s = &h.states[i];
+        let mut n = 0;
+        for y in s.pos.y as u32..(s.pos.y + s.size.h) as u32 {
+            for x in s.pos.x as u32..(s.pos.x + s.size.w) as u32 {
+                let k = ((y * W + x) * 4) as usize;
+                n += (px[k..k + 3] == [c.0, c.1, c.2]) as usize;
+            }
+        }
+        n
+    };
+    let mut b: Host<Parted, Incremental, Boundaries<256>> = p().host();
+    let mut e: Host<Parted, Incremental, Everything> = p().host();
+    for _ in 0..2 {
+        b.pump();
+        e.pump();
+    }
+    assert!(b.changed().can_skip(), "setup: a still frame leaves nothing marked");
+    assert!(at(&b, &frame(&b), Palette::LIGHT.accent) > 0, "setup: #aside is drawn in the light accent");
+    let i = fulgurite::style::index_of_wid(<TwoParts as Widget>::SUB_TABLE, "theme").expect("#theme");
+    let s = &b.states[i];
+    let (x, y) = (s.pos.x + s.size.w / 2.0, s.pos.y + s.size.h / 2.0);
+    b.click(x, y);
+    e.click(x, y);
+    let handled = b.pump();
+    e.pump();
+    let (fb, fe) = (frame(&b), frame(&e));
+    let dark = at(&b, &fb, Palette::DARK.accent);
+    let stale = differing(&fb, &fe);
+    println!(
+        "theme: handled {handled}, dark {}; #aside {dark} px in the dark accent (bound > 0); Boundaries vs Everything {stale} px (bound 0)",
+        b.app.dark
+    );
+    assert!(handled && b.app.dark, "setup: the click did not reach its handler");
+    assert!(dark > 0, "a subtree the click did not mark kept the old palette");
+    assert_eq!(stale, 0, "Boundaries drew the re-themed frame differently from Everything");
+}

@@ -278,3 +278,150 @@ mod complex {
         assert_eq!(d, 0);
     }
 }
+
+// ---- the seams reach the program: M92/T92.32 (R-g-trait-7) ----------------
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+
+use fulgurite::spawn::{Queued, Spawner};
+
+/// A spawner of the application's own: it counts, and hands the job to
+/// the queue it wraps. **A wrapper**, which is what a program's spawner
+/// usually is, so it is also the second implementation of the seam
+/// outside the crate that defines it (plan §1 rule 4).
+struct Counted {
+    spawns: Arc<AtomicUsize>,
+    inner: Queued<u64>,
+}
+
+impl Spawner<u64> for Counted {
+    fn spawn(&mut self, job: Job<u64>, tx: fulgurite::inbox::Sender<u64>) {
+        self.spawns.fetch_add(1, Ordering::SeqCst);
+        self.inner.spawn(job, tx);
+    }
+    // Required since T92.32. Under the provided body this wrapper held
+    // its jobs forever: "0 of 3 results landed".
+    fn run_pending(&mut self) -> usize {
+        Spawner::run_pending(&mut self.inner)
+    }
+}
+
+const JOBS: usize = 3;
+
+fn job(payload: u64) -> Job<u64> {
+    Job { desc: Descriptor { kind: 1, step: 0, payload }, job: double, on_fail: None, long: false }
+}
+
+/// A program whose boot returns [`JOBS`] jobs and whose spawner counts.
+fn counted(spawns: &Arc<AtomicUsize>, made_with: &Arc<AtomicUsize>) -> Program<Sheet1> {
+    let (spawns, made_with) = (Arc::clone(spawns), Arc::clone(made_with));
+    application(|| (Sheet1::default(), (1..=JOBS as u64).map(job).collect::<Vec<_>>())).workers(1, 0).spawner(move |w| {
+        made_with.store(w.pool * 10 + w.long, Ordering::SeqCst);
+        Box::new(Counted { spawns: Arc::clone(&spawns), inner: Queued::default() })
+    })
+}
+
+/// **A headless `Program` host with a counting spawner sees N spawns for
+/// N jobs** — the task's Show. Until T92.32 `Program` had no method to
+/// take one: the seam stopped at `Host::set_spawner`, a headless host
+/// held its boot's jobs, and a session installed the thread pool.
+///
+/// Shown red by dropping the install from `Program::host`: "0 spawns
+/// for 3 jobs (bound 3)", with all three still held.
+#[test]
+fn a_programs_spawner_sees_every_job_of_a_headless_host() {
+    let (spawns, made_with) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(usize::MAX)));
+    let mut host: Host<Sheet1> = counted(&spawns, &made_with).host();
+    let seen = spawns.load(Ordering::SeqCst);
+    println!(
+        "headless host: {seen} spawns for {JOBS} jobs (bound {JOBS}); {} still held (want 0); the maker was handed caps {} (want 10: pool 1, long 0)",
+        host.held_jobs(),
+        made_with.load(Ordering::SeqCst)
+    );
+    assert_eq!(seen, JOBS, "{seen} spawns for {JOBS} jobs (bound {JOBS})");
+    assert_eq!(host.held_jobs(), 0, "the boot's jobs were not handed to the program's spawner");
+    assert_eq!(made_with.load(Ordering::SeqCst), 10, "the maker was not handed `Program::workers`' caps");
+    assert!(host.has_spawner());
+
+    // Queued, so nothing has run: the program decides when.
+    host.pump();
+    assert!(host.app.landed.is_empty(), "setup: a queued job ran before it was asked to");
+    let ran = host.run_pending_jobs();
+    host.pump();
+    println!("run_pending ran {ran} (want {JOBS}); {} of {JOBS} results landed: {:?}", host.app.landed.len(), host.app.landed);
+    assert_eq!(ran, JOBS, "the wrapper did not forward `run_pending` to the queue it wraps");
+    assert_eq!(host.app.landed, vec![2, 4, 6], "{} of {JOBS} results landed", host.app.landed.len());
+}
+
+/// A retention of the test's own, so "the session runs on the program's
+/// retention" is a count and not a type the compiler was told: it
+/// forwards everything to `Incremental` and counts the frames it ended.
+/// The second implementation of that seam above `Host`.
+#[cfg(feature = "truetype")]
+mod on_a_session {
+    use super::*;
+    use fulgurite::display::Rect;
+    use fulgurite::retain::{Damage, Incremental, Retention};
+    use fulgurite_shell::session::{Crashing, Local, Session};
+
+    static FINISHED: AtomicUsize = AtomicUsize::new(0);
+
+    #[derive(Default)]
+    struct Tallied(Incremental);
+
+    impl Retention for Tallied {
+        fn observe(&mut self, hash: u64, ink: Rect) {
+            self.0.observe(hash, ink)
+        }
+        fn observe_dep(&mut self, src: Rect) {
+            self.0.observe_dep(src)
+        }
+        fn finish(&mut self) -> Damage {
+            FINISHED.fetch_add(1, Ordering::SeqCst);
+            self.0.finish()
+        }
+        fn take_damage_for_age(&mut self, age: u8) -> Damage {
+            self.0.take_damage_for_age(age)
+        }
+        fn reset(&mut self) {
+            self.0.reset()
+        }
+        fn still(&mut self) -> Damage {
+            self.0.still()
+        }
+    }
+
+    /// **A session booted from a program runs on the program's spawner
+    /// and the program's retention.** `Local` was written over
+    /// `Incremental` and installed the pool unconditionally
+    /// (R-g-trait-7).
+    ///
+    /// Shown red by having the session install the pool whatever the
+    /// host holds: the three jobs went to the program's queue, which the
+    /// pool then replaced, so "0 of 3 results landed". The retention
+    /// cannot be shown red by an injection: a `Local` over another one
+    /// is a different type and does not compile, which is the point of
+    /// carrying it as a parameter. Before T92.32 the red was that
+    /// `Program::retention` did not exist.
+    #[test]
+    fn a_session_runs_on_the_programs_spawner_and_retention() {
+        let (spawns, made_with) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+        let program = counted(&spawns, &made_with).style(sheet).retention::<Tallied>();
+        let mut s = Local::from_program(program, Crashing);
+        assert_eq!(spawns.load(Ordering::SeqCst), JOBS, "setup: the boot's jobs reached the program's spawner");
+
+        let before = FINISHED.load(Ordering::SeqCst);
+        s.frame(0.0, 200, 100);
+        let ran = s.host.run_pending_jobs();
+        s.frame(0.0, 200, 100);
+        let finished = FINISHED.load(Ordering::SeqCst) - before;
+        println!(
+            "session: run_pending ran {ran} (want {JOBS}); {} of {JOBS} results landed; the program's retention ended {finished} frames (bound >= 2)",
+            s.host.app.landed.len()
+        );
+        assert_eq!(ran, JOBS, "the session replaced the program's spawner: its queue is gone");
+        assert_eq!(s.host.app.landed, vec![2, 4, 6], "{} of {JOBS} results landed", s.host.app.landed.len());
+        assert!(finished >= 2, "the session's frames did not end on the program's retention ({finished} of 2)");
+    }
+}

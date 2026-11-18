@@ -204,7 +204,7 @@ macro_rules! parts {
             styles: &mut $s.styles,
             states: &mut $s.states,
             input: &mut $s.input,
-            palette: &$s.palette,
+            palette: &mut $s.palette,
             size: $s.size,
             scale: $s.scale,
         }
@@ -234,6 +234,9 @@ macro_rules! hooks {
             sheet_findings: &mut $s.sheet_findings,
             sheet_source: &$s.sheet_source,
             sheet_key: &mut $s.sheet_key,
+            palette_key: &mut $s.palette_key,
+            fill_table: &$s.fill_table,
+            refill: false,
             on_key: $s.on_key,
             on_menu: $s.on_menu,
             menu: $s.menu,
@@ -432,6 +435,10 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     /// The key [`program::Program::style_by`] re-asks the sheet source
     /// on — M60/T60.2. `None` for a sheet that changes only on `adopt`.
     sheet_key: Option<Box<dyn program::SheetKey<A>>>,
+    /// The key [`program::Program::palette_by`] re-asks the palette on —
+    /// M92/T92.32. `None` for a palette only [`Host::set_palette`]
+    /// changes.
+    palette_key: Option<Box<dyn program::PaletteKey<A>>>,
     /// [`program::Program::on_key`]'s hook — M60/T60.1.
     on_key: Option<program::KeyHook<A>>,
     /// [`program::Program::on_menu`]'s hook — M90/T90.4. `None` means no
@@ -492,6 +499,23 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     pub fn set_sheet_key(&mut self, mut key: Box<dyn program::SheetKey<A>>) {
         let _ = key.changed(&self.app);
         self.sheet_key = Some(key);
+    }
+
+    /// Re-ask the palette whenever `key` changes — M92/T92.32, installed
+    /// by [`program::Program::palette_by`]. Asked once here, and the
+    /// palette it answers is set, so a host starts under the palette its
+    /// boot state names and a change is measured from that value.
+    ///
+    /// After this, every pump asks the key after `App::update` and
+    /// before layout (the after-update hook, `hooks.rs`), and
+    /// [`Host::adopt`], `restore` and `reload` ask it for the application
+    /// they install. [`Host::set_palette`] still works, and stands until
+    /// the key's value next changes.
+    pub fn set_palette_key(&mut self, mut key: Box<dyn program::PaletteKey<A>>) {
+        if let Some(palette) = key.changed(&self.app) {
+            self.set_palette(palette);
+        }
+        self.palette_key = Some(key);
     }
 
     /// The hook for a key press no widget consumed — M60/T60.1,
@@ -749,6 +773,12 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// drawn over last frame's layout — `tests/reload_oracle.rs`'s
     /// sourceless arms, which print the pixels a missing mark differs by.
     fn reasked(&mut self) {
+        // The palette's key first (M92/T92.32): the sheet below is
+        // cascaded under the palette in force, and the application just
+        // installed may name another.
+        if let Some(palette) = self.palette_key.as_mut().and_then(|k| k.changed(&self.app)) {
+            self.set_palette(palette);
+        }
         if let Some(source) = self.sheet_source.clone() {
             let sheet = source.sheet(&self.app);
             self.set_stylesheet(&sheet);
@@ -866,6 +896,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             sheet_source: None,
             boot: None,
             sheet_key: None,
+            palette_key: None,
             on_key: None,
             on_menu: None,
             tray: None,
@@ -1325,6 +1356,13 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         }
     }
 
+    /// Whether a spawner is installed — M92/T92.32. A session asks
+    /// before installing the thread pool, so a spawner the program chose
+    /// ([`program::Program::spawner`]) is not replaced by it.
+    pub fn has_spawner(&self) -> bool {
+        self.spawner.is_some()
+    }
+
     /// Start one job. Its result comes back through the inbox and is
     /// applied by a later [`Host::pump`].
     ///
@@ -1517,9 +1555,18 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// and `fulgurite::spawn::Threads` holds no number of its own. It
     /// starts no thread until the first job.
     pub fn pool(&mut self) -> fulgurite::spawn::Threads {
-        let subscriptions = self.app.subscriptions().map_or(0, |s| s.capacity());
-        let w = self.workers.unwrap_or_else(|| Workers::for_machine(subscriptions));
+        let w = self.workers();
         fulgurite::spawn::Threads::new(w.pool, w.long)
+    }
+
+    /// The caps this host's deferred work runs under: what
+    /// [`Host::set_workers`] gave, or else [`Workers::for_machine`] with
+    /// this application's own subscription capacity. [`Host::pool`] is
+    /// built at them, and a program's own spawner is handed them
+    /// ([`program::Program::spawner`], M92/T92.32).
+    pub fn workers(&mut self) -> Workers {
+        let subscriptions = self.app.subscriptions().map_or(0, |s| s.capacity());
+        self.workers.unwrap_or_else(|| Workers::for_machine(subscriptions))
     }
 
     /// Job failures no application message reported — M47/T47.0, R7-F9.

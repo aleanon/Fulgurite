@@ -880,6 +880,18 @@ the frame that lands the change is drawn with its sheet, on every path.
 The whole sheet is re-applied: scoping saved 2% at the tally's size
 (`docs/results-cascade-cost.md`, M60/T60.2).
 
+**DECIDED 2026-11-18 (M92/T92.32): a program carries its palette's key,
+its spawner and its retention.** `Program::palette_by(key, palette)` is
+asked at the same point as a keyed sheet and before it, so a handler
+re-themes its own frame with no call from outside the application.
+`Program::spawner(make)` installs the program's own `Spawner` in every
+host built from it, in place of the thread pool, and
+`Program::retention::<R>()` makes the retention a type parameter of
+`Program`, `Local` and `Live` beside the strategy. Until then both
+seams stopped at `Host`. `Spawner::run_pending` is required, because a
+program's spawner is usually a wrapper. **Open:** the page colour is
+still a constant the window reads once.
+
 **DECIDED 2026-09-28 (M61): a stylesheet may be a `.lss` file, parsed at
 compile time.** `include_lss!(Tree, "app.lss" [, block])` runs
 `fulgurite-lss` (Lumen's lexer and parser, trimmed) while the crate
