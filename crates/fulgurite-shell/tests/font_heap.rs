@@ -31,6 +31,12 @@
 //! pinned arm over the committed face, where nothing covers the label, and
 //! a system arm, where one face does; and, per face, what answering the
 //! coverage question costs against that face's full parse.
+//!
+//! **Face bytes are held once** — M92/T92.13 (R-g-text-8, R-g-close-18;
+//! `docs/results-text.md`, "face bytes held once"). `mod held`: how many
+//! copies of a face's bytes a stack holds above the application's own
+//! buffer, per origin (a file, a shared buffer, static bytes), in whichever
+//! of `shaping` and `vector-text` the binary was built with.
 #![cfg(feature = "truetype")]
 
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -383,6 +389,245 @@ mod coverage {
         println!("font-coverage [system]: worst question: {:.2}% of its face's parse heap, {:.2}% of its time (kill > 10%); load {}", worst.0, worst.1, load());
         assert!(!HELD || bad.is_empty(), "{}", bad.join("; "));
     }
+}
+
+/// M92/T92.13: how many copies of a face's bytes a stack holds.
+///
+/// (`docs/plan-goal-fixes-d06e7bec.md` T92.13; R-g-text-8, R-g-close-18;
+/// `docs/results-text.md`, "face bytes held once".) fontdue keeps no bytes
+/// once it has parsed a face. The shaper borrows them for the process
+/// (`shaping`), and outlines are read from them (`vector-text`), so under
+/// those features somebody holds them: the question is how many times.
+///
+/// Each row builds a stack over the committed face from one origin — its
+/// file, a buffer the application shares (`FaceRef::Bytes`), or the
+/// application's `'static` bytes — draws one frame, and counts the live
+/// heap **above the application's own buffer, the parsed face and the
+/// frame**: face bytes the framework holds, printed in bytes and in file
+/// sizes. The frame's share is a control: the same frame over a stack that
+/// can keep nothing more (`reference`).
+mod held {
+    use super::*;
+    use fulgurite_shell::fonts::{FaceRef, FontSource};
+    use std::sync::Arc;
+
+    /// A copy of the committed face under a path of this test's own.
+    ///  interns a face file's bytes by path for the process, and
+    /// K81c's test above reads the committed path: a shared path would
+    /// make each test's first read depend on which ran first.
+    fn face_file(name: &str, bytes: &[u8]) -> String {
+        let dir = std::env::temp_dir().join(format!("fulgurite-font-bytes-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a temp dir");
+        let path = dir.join(name);
+        std::fs::write(&path, bytes).expect("the face copy");
+        path.to_str().expect("a utf-8 temp path").to_owned()
+    }
+    /// Slack on a count of file sizes: the shaper's own parse and plans
+    /// (K81c's 64 KiB), a path, a table entry.
+    const SLACK: usize = 64 << 10;
+
+    /// A frame of Latin and Hebrew at `weight`, so a `Complex` stack
+    /// shapes; the canvas is kept, as a window keeps its own.
+    fn draw(stack: &FontStack, weight: f32) -> Canvas {
+        let mut c = Canvas::with_font(200, 40, stack.clone());
+        let mut l = DisplayList::new();
+        l.text_weighted([4.0, 4.0, 196.0, 36.0], "Regular \u{5e9}\u{5dc}\u{5d5}\u{5dd} 0123", 16.0, weight, Color(0, 0, 0, 255));
+        c.render(&l, 200, 40);
+        c
+    }
+
+    /// The live heap `build`'s stack and one frame at each of `weights`
+    /// add, both kept until this returns.
+    fn resident(weights: &[f32], build: impl FnOnce() -> FontStack) -> usize {
+        let base = LIVE.load(Relaxed);
+        let stack = build();
+        let canvases: Vec<Canvas> = weights.iter().map(|&w| draw(&stack, w)).collect();
+        let held = LIVE.load(Relaxed) - base;
+        drop((stack, canvases));
+        held
+    }
+
+    /// One fontdue parse of the committed face: the heap a parsed face is.
+    fn parsed_face(bytes: &[u8]) -> usize {
+        let base = LIVE.load(Relaxed);
+        let f = fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default()).unwrap();
+        let heap = LIVE.load(Relaxed) - base;
+        drop(f);
+        heap
+    }
+
+    /// What the frames cost that is not a face or its bytes: the same
+    /// frames over a `Basic` stack built from **borrowed** bytes, less its
+    /// parsed faces and less the copies a stack that borrowed must keep.
+    /// Those are known and held by the tests above: under `vector-text`
+    /// one per face, for outlines
+    /// (`vector_text_keeps_one_copy_of_each_face`); otherwise the bold
+    /// face's, until its first bold run
+    /// (`the_bold_face_is_parsed_on_its_first_bold_run`).
+    fn frame_cost(bytes: &'static [u8], weights: &[f32], bold: bool, face: usize) -> usize {
+        let held = resident(weights, || FontStack::from_bytes(bytes, bold.then_some(bytes)).expect("parses"));
+        let bold_parsed = bold && weights.iter().any(|w| *w >= 600.0);
+        let copies = if cfg!(feature = "vector-text") { 1 + bold as usize } else { (bold && !bold_parsed) as usize };
+        held - (1 + bold_parsed as usize) * face - copies * bytes.len()
+    }
+
+    struct Row {
+        what: &'static str,
+        /// Face bytes held, above the application's buffer.
+        held: isize,
+        /// File sizes the framework needs to hold for this origin.
+        need: usize,
+    }
+
+    /// **Regular face only, after a shaped frame.** Under `shaping` and
+    /// `vector-text` the file's bytes are needed once (the shaper borrows
+    /// them, outlines are read from them); a shared buffer or a `'static`
+    /// one serves both with no copy.
+    #[test]
+    fn a_face_is_held_once() {
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let bytes = pinned::bytes();
+        let file = bytes.len();
+        let face = parsed_face(bytes);
+        let frame = frame_cost(bytes, &[400.0], false, face);
+        let path = face_file("held-once.ttf", bytes);
+        let path = path.as_str();
+        let keeps = cfg!(any(feature = "shaping", feature = "vector-text"));
+        let mode = |s: FontStack| {
+            #[cfg(feature = "shaping")]
+            let s = s.with_shaping(fulgurite_shell::text::Shaping::Complex);
+            s
+        };
+        let above = |held: usize| held as isize - face as isize - frame as isize;
+
+        let mut rows = Vec::new();
+        // The file: read, parsed, and kept by whoever needs it.
+        let held = resident(&[400.0], || mode(FontStack::from_files(path, None).expect("parses")));
+        rows.push(Row { what: "a file", held: above(held), need: keeps as usize });
+        // A second stack over the same file adds nothing.
+        let first = mode(FontStack::from_files(path, None).expect("parses"));
+        let c = draw(&first, 400.0);
+        let held = resident(&[400.0], || mode(FontStack::from_files(path, None).expect("parses")));
+        rows.push(Row { what: "a file, a second stack over it", held: above(held), need: 0 });
+        drop((first, c));
+        // A buffer the application shares: its `Arc` is the one copy.
+        let shared: Arc<[u8]> = Arc::from(bytes);
+        let source = FontSource::listed(FaceRef::Bytes { bytes: shared.clone(), index: 0 }, None);
+        let held = resident(&[400.0], || mode(FontStack::from_source(&source).expect("parses")));
+        rows.push(Row { what: "a shared buffer", held: above(held), need: 0 });
+        // The application's static bytes.
+        let held = resident(&[400.0], || mode(FontStack::from_static(bytes, None).expect("parses")));
+        rows.push(Row { what: "static bytes", held: above(held), need: 0 });
+        drop((shared, source));
+        std::fs::remove_file(path).ok();
+
+        report("regular", file, &rows);
+    }
+
+    /// **A stack with a bold face, before and after its first bold run.**
+    /// In the default build the unparsed bold face's bytes are the only
+    /// bytes a stack holds, until the first bold run (M50/T50.7): a copy
+    /// for a file, and no copy at all for a buffer the application already
+    /// holds.
+    #[test]
+    fn an_unparsed_bold_face_is_held_once() {
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let bytes = pinned::bytes();
+        let file = bytes.len();
+        let face = parsed_face(bytes);
+        let outlines = cfg!(feature = "vector-text") as usize;
+        let above = |held: usize, faces: usize, frame: usize| held as isize - (faces * face) as isize - frame as isize;
+        let regular = frame_cost(bytes, &[400.0], true, face);
+        let both = frame_cost(bytes, &[400.0, 700.0], true, face);
+        // Two files, as a regular and a bold face are.
+        let (r, b) = (face_file("bold-regular.ttf", bytes), face_file("bold-bold.ttf", bytes));
+        let (r, b) = (r.as_str(), b.as_str());
+
+        let mut rows = Vec::new();
+        // Basic throughout: this is the default build's row, and the bold
+        // face's bytes are a `Basic` matter.
+        // Under `vector-text` both faces' bytes are kept for outlines,
+        // parsed or not; otherwise only the unparsed bold's.
+        let held = resident(&[400.0], || FontStack::from_files(r, Some(b)).expect("parses"));
+        rows.push(Row { what: "files, bold unparsed", held: above(held, 1, regular), need: 1 + outlines });
+        let held = resident(&[400.0, 700.0], || FontStack::from_files(r, Some(b)).expect("parses"));
+        rows.push(Row { what: "files, after a bold run", held: above(held, 2, both), need: 2 * outlines });
+        let shared: Arc<[u8]> = Arc::from(bytes);
+        let face_ref = FaceRef::Bytes { bytes: shared.clone(), index: 0 };
+        let source = FontSource::listed(face_ref.clone(), Some(face_ref));
+        let held = resident(&[400.0], || FontStack::from_source(&source).expect("parses"));
+        rows.push(Row { what: "a shared buffer, bold unparsed", held: above(held, 1, regular), need: 0 });
+        let held = resident(&[400.0], || FontStack::from_static(bytes, Some(bytes)).expect("parses"));
+        rows.push(Row { what: "static bytes, bold unparsed", held: above(held, 1, regular), need: 0 });
+        drop((shared, source));
+        std::fs::remove_file(r).ok();
+        std::fs::remove_file(b).ok();
+
+        report("with bold", file, &rows);
+    }
+
+    /// **R-g-close-18: a static face named in a source is copied once per
+    /// process, not once per source.** A program states its source in
+    /// boot, and a second window, a second session and every hot swap
+    /// state it again.
+    #[test]
+    fn a_static_face_is_not_copied_per_source() {
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let bytes = pinned::bytes();
+        let file = bytes.len();
+        let base = LIVE.load(Relaxed);
+        let sources: Vec<FontSource> = (0..4).map(|_| FontSource::listed(FaceRef::bytes(bytes), None)).collect();
+        let held = LIVE.load(Relaxed) - base;
+        println!(
+            "font-bytes [static, 4 sources]: {held} B = {:.2} file sizes (bound 1 + 64 KiB; one per source is 4.00)",
+            held as f64 / file as f64
+        );
+        assert!(sources.windows(2).all(|w| w[0] == w[1]), "setup: the four sources are not equal");
+        assert!(held >= file / 2, "setup: the sources hold no bytes at all ({held} B)");
+        assert!(!HELD || held <= file + SLACK, "four sources over one static face hold {held} B, over one copy ({file} B) + 64 KiB");
+        drop(sources);
+        // And nothing is left once the last source is gone.
+        let left = LIVE.load(Relaxed) as isize - base as isize;
+        println!("font-bytes [static, sources dropped]: {left} B left (bound 64 KiB)");
+        assert!(!HELD || left <= SLACK as isize, "{left} B of a static face's copy outlived every source");
+    }
+
+    fn report(arm: &str, file: usize, rows: &[Row]) {
+        let mut bad = Vec::new();
+        for r in rows {
+            let bound = (r.need * file + SLACK) as isize;
+            println!(
+                "font-bytes [{arm}; {}]: {}: holds {} B = {:.2} file sizes of face bytes (need {}, bound {} B)",
+                features(),
+                r.what,
+                r.held,
+                r.held as f64 / file as f64,
+                r.need,
+                bound
+            );
+            // Setup: a row that needs the bytes holds them.
+            if r.need > 0 && r.held < (r.need * file) as isize - SLACK as isize {
+                bad.push(format!("setup: {} holds {} B, under the {} copy it needs", r.what, r.held, r.need));
+            }
+            if r.held > bound {
+                bad.push(format!("{} holds {} B of face bytes, over {} file sizes ({file} B each) + 64 KiB", r.what, r.held, r.need));
+            }
+        }
+        assert!(!HELD || bad.is_empty(), "{}", bad.join("; "));
+    }
+
+    fn features() -> &'static str {
+        match (cfg!(feature = "shaping"), cfg!(feature = "vector-text")) {
+            (false, false) => "truetype",
+            (true, false) => "shaping",
+            (false, true) => "vector-text",
+            (true, true) => "shaping,vector-text",
+        }
+    }
+
+    /// Whether the bounds are held. The arm was committed before the fix,
+    /// printing and asserting only its setup.
+    const HELD: bool = false;
 }
 
 /// The live heap a stack and a canvas that drew one regular frame hold,

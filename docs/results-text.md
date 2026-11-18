@@ -1274,3 +1274,55 @@ their system arms in `scripts/fonts_masked.sh`'s system list:
 
 The Latin path is untouched: `FontStack::prepare` returns before any
 fallback is asked when a primary face has the run.
+
+## M92/T92.13 — face bytes held once (2026-11-18)
+
+`docs/plan-goal-fixes-d06e7bec.md` T92.13 (R-g-text-8, R-g-close-18).
+fontdue keeps no bytes once it has parsed a face. The shaper borrows a
+face's bytes for the process (`shaping`), and outlines are read from them
+(`vector-text`), so under those features somebody holds them. The
+question is how many times.
+
+**The arm** is `mod held` in `crates/fulgurite-shell/tests/font_heap.rs`.
+Each row builds a stack over the committed face (759,720 B) from one
+origin, draws one frame of Latin and Hebrew, and counts the live heap
+above the application's own buffer, the parsed faces and the frame. What
+is left is face bytes the framework holds, given here in file sizes. The
+frame's share is a control: the same frame over a stack built from
+borrowed bytes, whose own copies the tests above it already hold. A file
+row reads a copy of the face under a path of its own, since `shaping`
+interns by path. Counted heap, so no clock and no quiet machine.
+
+### The baseline
+
+Regular face only, after one frame (shaped, under `shaping`):
+
+| origin | needed | `truetype` | `shaping` | `vector-text` | `shaping,vector-text` |
+|---|---:|---:|---:|---:|---:|
+| a file | 1 where a feature keeps bytes | 0.00 | 1.06 | 1.00 | **2.06** |
+| a file, a second stack over it | 0 | 0.00 | 0.06 | **1.00** | **1.06** |
+| a buffer the application shares | 0 | 0.00 | **1.06** | **1.00** | **2.06** |
+| the application's static bytes | 0 | 0.00 | 0.06 | **1.00** | **1.06** |
+
+The 0.06 is the shaper's own parse and plans, 44 KB, which K81c's 64 KiB
+allows. A stack with a bold face, `Basic`, before its first bold run:
+
+| origin | needed | `truetype` and `shaping` | `vector-text`, with or without `shaping` |
+|---|---:|---:|---:|
+| two files, bold unparsed | 1; 2 under `vector-text` | 1.00 | 2.00 |
+| two files, after a bold run | 0; 2 under `vector-text` | 0.00 | 2.00 |
+| a shared buffer, bold unparsed | 0 | **1.00** | **2.00** |
+| static bytes, bold unparsed | 0 | **1.00** | **2.00** |
+
+So the plan's "what is true" holds for files and not for bytes: in the
+default build a stack over a buffer the application already holds, shared
+or static, copies its bold face and keeps the copy until the first bold
+run.
+
+**R-g-close-18**, shown: four sources stated over one static face
+(`FaceRef::bytes`) hold 3,039,264 B, 4.00 file sizes, one copy each.
+
+**The kill rule** (closes as `measured` if the live duplicate under
+`shaping,vector-text` is under one file size per face) does not fire: the
+duplicate there is 1.06 file sizes for a file and 2.06 for a shared
+buffer.
