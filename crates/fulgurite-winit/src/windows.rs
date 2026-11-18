@@ -49,7 +49,6 @@ use std::time::Instant;
 
 use fulgurite_shell::session::Session;
 use fulgurite_shell::text::FontStack;
-use winit::event_loop::ControlFlow;
 use winit::window::Window;
 
 use crate::{translate, Backend, Cursor};
@@ -119,16 +118,17 @@ pub struct WindowSlot {
     /// When this window's last frame was drawn, for its animation tick;
     /// cleared while a panic is shown (M47/T47.1).
     pub(crate) last_frame: Option<Instant>,
-    /// What this window waits on (`control_flow_for`, M47/T47.1); the
+    /// When this window's next frame is due without input (M47/T47.1;
+    /// `fulgurite::pacing::Next::frame_in` on this loop's clock); the
     /// loop waits on the soonest of every slot's.
-    pub(crate) wait: ControlFlow,
+    pub(crate) wait: Option<Instant>,
     /// When to poll this window's session next (`Session::poll_ms`,
     /// M91/T91.43, D10): a live `.lss`. **Not part of `wait`**, because a
     /// passed `wait` asks for a frame and a passed poll asks only
     /// `Session::poll`, then a frame if that answers `true` — one wake a
     /// poll on a still window, not two.
     pub(crate) poll_at: Option<Instant>,
-    /// Dropped presents in a row (`present_retry`, M47/T47.4).
+    /// Dropped presents in a row (`fulgurite::pacing::present_retry`, M47/T47.4).
     pub(crate) present_drops: u32,
     /// The pending redraw was this window's own request (M53/T53.4,
     /// `present_needed`). **Per slot and cleared on the slot's frame**:
@@ -188,7 +188,7 @@ impl WindowSlot {
             cursor_shown: fulgurite::style::Cursor::Default,
             title_shown: String::new(),
             last_frame: None,
-            wait: ControlFlow::Wait,
+            wait: None,
             poll_at: None,
             present_drops: 0,
             own_redraw: false,

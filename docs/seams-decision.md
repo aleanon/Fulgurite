@@ -345,6 +345,40 @@ three clocks, the touch that drives the pointer, the arena debt and the
 last frame's damage and marks. `docs/results-frame-cost.md` ("One
 frame loop") has what it measured against its kill.
 
+### Built — T92.35 (2026-11-18), and where it differs
+
+The pacing is `fulgurite::pacing`, in the core, with no feature and no
+clock type. The window crate's loop runs on it, and so does a headless
+host on a fake clock built on the driver directly
+(`fixtures/driver-gate/tests/pacing.rs`), which is the driver's second
+host too now that no firmware is one. Five things are not as the
+sketch has them:
+
+- **The answer keeps both times.** `pacing::Next` has the next frame's
+  time and the poll's, with `Next::sleep` as the sooner. The sketch
+  answered only the sooner and which wake it was, but a host needs the
+  other one after the first has passed: a poll that found nothing is
+  re-armed and the deadline still stands.
+- **Which wake came due is a function**, `pacing::woke`, generic over
+  the host's clock (a `Duration` on the fake clock, an `Instant` in the
+  window). It is where "a deadline that passed asks for a frame" is
+  written, so M47/T47.1's defect cannot be re-made in one host: the
+  headless host draws 0 frames where it draws 25 when this function
+  never answers a frame.
+- **Folding several windows uses the same rule** (`pacing::sooner`),
+  on the host's instants.
+- **Milliseconds convert through integers**, not through seconds.
+  `ms / 1000` is inexact in `f32` for almost every period, and a host
+  that sleeps exactly to a deadline (a fake clock, a hardware timer)
+  then ticks a hair short of it. `pacing::deadline` and
+  `pacing::elapsed_ms` are exact both ways for whole milliseconds. The
+  furthest deadline is about 584 years, where it was about 5.8e11 years.
+- **The retry decision prints nothing.** The core has no stderr; the
+  window prints its one line when the streak passes the bound.
+
+`present_needed`, `present_retry` and `take_own` moved unchanged
+otherwise, and their unit tests with them.
+
 ## 2. The stream two hosts must agree on
 
 ### The facts

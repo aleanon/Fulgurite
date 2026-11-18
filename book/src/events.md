@@ -326,6 +326,12 @@ timer on an idle window ticked once in three seconds while the live
 gate stayed green (`docs/results-tasks.md` T28.12 has the figures and
 why the gate could not see it).
 
+How long to sleep after a frame, and which wake is a frame, is not the
+window crate's own: it is `fulgurite::pacing`, a handful of functions on
+plain durations in the core, so a host with a different loop (another
+window system, a device, a test on a fake clock) applies the same rule
+and cannot leave that step out.
+
 ### A platform request is answered by tag
 
 Some work only the window can do: a screenshot needs the renderer, a

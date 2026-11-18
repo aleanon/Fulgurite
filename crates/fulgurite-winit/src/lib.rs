@@ -51,6 +51,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use fulgurite::event::App;
+use fulgurite::pacing;
 use fulgurite::Color;
 use fulgurite_shell::text::{FontMetrics, FontStack};
 use fulgurite_shell::Host;
@@ -249,113 +250,8 @@ fn resume_backend(
     backend
 }
 
-/// **Whether a dropped present asks for another frame** — M47/T47.4
-/// (R7-F7).
-///
-/// An idle window asks for no frame of its own, so a present the surface
-/// refused (outdated, lost, timed out) would leave the window unpainted
-/// until input arrived. On a drop this asks again, up to
-/// [`MAX_PRESENT_RETRIES`] in a row, so a surface that never comes back
-/// cannot spin the loop; a present that lands resets the count. Returns
-/// whether to request a redraw.
-pub fn present_retry(dropped: bool, streak: &mut u32) -> bool {
-    if !dropped {
-        *streak = 0;
-        return false;
-    }
-    *streak += 1;
-    if *streak == MAX_PRESENT_RETRIES + 1 {
-        eprintln!(
-            "fulgurite: {} presents dropped in a row; waiting for the next event",
-            *streak
-        );
-    }
-    *streak <= MAX_PRESENT_RETRIES
-}
-
-/// **Whether a frame is presented** — M53/T53.4
-/// (`docs/plan-frame-cost.md` §2.3(b)).
-///
-/// `own` is whether the window asked for this redraw itself (input, a
-/// wake, a deadline, an agent answer) and nothing forced a present — a
-/// resize, or the retry of a dropped one. `forced` is a panic screen or
-/// a reload bar, which are pixels the session's damage does not see.
-/// Only an own, unforced frame whose `damage` is `None` is skipped;
-/// every redraw the platform asked for presents, because winit 0.30
-/// does not say whether it is an expose (`surface::Surface::present`),
-/// and an expose means the server lost the pixels.
-///
-/// **What it cannot see**: an expose that arrives while an own request
-/// is pending is coalesced into one `RedrawRequested`, and is skipped if
-/// the frame changed nothing. Under a compositor there are no exposes;
-/// without one, the next frame that changes anything repaints.
-pub fn present_needed(own: bool, forced: bool, damage: fulgurite::retain::Damage) -> bool {
-    !own || forced || damage != fulgurite::retain::Damage::None
-}
-
-/// **Whose redraw this is** — the slot's two flags, taken at the start of
-/// its frame (M53/T53.4). `own_redraw`: the window asked for it itself.
-/// `must_present`: something forced a present (a resize, a dropped
-/// present's retry). Answers whether the frame is the window's own and
-/// unforced, the `own` [`present_needed`] reads.
-///
-/// **Both are taken on every redraw** (M91/T91.41, R-winit-6). It was
-/// `take(own) && !take(must)`, whose `&&` skipped the second take on a
-/// platform redraw, so the `must_present` a resize set survived the
-/// frame that presented for it and forced one extra present on the
-/// window's next own frame.
-pub fn take_own(own_redraw: &mut bool, must_present: &mut bool) -> bool {
-    let own = core::mem::take(own_redraw);
-    let forced = core::mem::take(must_present);
-    own && !forced
-}
-
-/// **When an animating window draws next** — the M56 merge, and
-/// M91/T91.41 (R-winit-5, D7).
-///
-/// **Every moving frame waits one display `interval` from its start**,
-/// presented or not and on every backend, folded into `wait` so an
-/// earlier timer still wins. Only a deferred backlog asks at once.
-///
-/// - A frame that presented nothing ([`present_needed`], M53/T53.4)
-///   costs almost nothing, so asking at once spins the loop at the CPU's
-///   rate for as long as the application says it is moving without
-///   changing a pixel — a toast's countdown (M57/B34) is exactly that,
-///   and one drive action spanned 6,000 frames and outran the agent's
-///   journal.
-/// - A frame that presented is not paced by its present on any backend
-///   the window can rely on. softbuffer is not vsynced (R-winit-5: 93.9
-///   presents a second against a 60 Hz display before T91.41), and a GPU
-///   swapchain's FIFO waits only for vblanks the display server delivers:
-///   Xephyr delivers none, and the GPU backend presented 110.7 a second
-///   there (R-close-7, M91/T91.85; both in `docs/results-frame-cost.md`,
-///   measured by `scripts/present_rate.sh`). T91.41 trusted each
-///   backend's word on whether its present waits, a required method on
-///   [`Backend`] that T91.85 removed; the deadline needs no such word,
-///   and on a swapchain that does wait it is already met when the
-///   present returns.
-///
-/// Answers the control flow to wait on, and whether to ask for a frame
-/// now. Nothing moving and nothing deferred leaves `wait` alone.
-pub fn next_frame(moving: bool, deferred: bool, start: Instant, interval: std::time::Duration, wait: ControlFlow) -> (ControlFlow, bool) {
-    if !(moving || deferred) {
-        return (wait, false);
-    }
-    // A deferred backlog is drained a capped amount per frame (M28/T28.2)
-    // and is not display-bound: it asks at once, as before.
-    if deferred {
-        return (wait, true);
-    }
-    let at = start + interval;
-    let flow = match wait {
-        ControlFlow::WaitUntil(t) if t < at => ControlFlow::WaitUntil(t),
-        _ => ControlFlow::WaitUntil(at),
-    };
-    (flow, false)
-}
-
 /// One refresh of the monitor `window` is on, or 60 Hz's when the
-/// platform does not say — what [`next_frame`] paces by.
+/// platform does not say — what [`pacing::next`] paces a moving frame by.
 fn display_interval(window: &Window) -> std::time::Duration {
     window
         .current_monitor()
@@ -365,9 +261,6 @@ fn display_interval(window: &Window) -> std::time::Duration {
             std::time::Duration::from_micros(1_000_000_000 / mhz as u64)
         })
 }
-
-/// How many dropped presents in a row [`present_retry`] asks again for.
-pub const MAX_PRESENT_RETRIES: u32 = 3;
 
 /// The backend half of `suspended`: take the images back, then drop the
 /// backend — M47/T47.7 (R15-F6). What [`resume_backend`] took out of
@@ -761,34 +654,27 @@ fn agent_address(program: Option<String>) -> Option<String> {
     program
 }
 
-/// What the loop waits on after a frame that started at `from`, when the
-/// host's soonest timer was `ms` away at the end of it — M47/T47.1.
+/// **A time from a frame's start, on this loop's clock**: what only a
+/// window host can do with [`fulgurite::pacing`]'s durations
+/// (M92/T92.35).
 ///
-/// **An instant, not a remainder.** `ms` is what the timers said after
-/// the frame ticked them by the time since the previous frame's start,
-/// so it is measured from *this* frame's start, and the deadline is
-/// fixed there. Until T47.1 the loop re-armed `now + ms` on every wake,
-/// so each wake that produced no frame pushed the deadline later.
+/// **An instant, not a remainder** (M47/T47.1). A session's deadline is
+/// what its timers said after the frame ticked them by the time since
+/// the previous frame's start, so it is measured from *this* frame's
+/// start, and the instant is fixed there. Until T47.1 the loop re-armed
+/// `now + ms` on every wake, so each wake that produced no frame pushed
+/// the deadline later.
 ///
-/// **Fallible, because `Timers::every` accepts any finite positive
-/// period** (R7-F10): the panicking float-to-`Duration` conversion took
-/// the loop down on a period above about 1.8e22 ms. A deadline no
-/// `Instant` can hold waits without one, which is what a timer that far
-/// away means in practice.
-/// When to poll a session next: `from` plus `ms` (M91/T91.43), or `None`
-/// for no poll or one no `Instant` can hold — [`control_flow_for`]'s
-/// arithmetic, for a [`WindowSlot`]'s `poll_at`.
-fn poll_instant(from: Instant, ms: Option<f32>) -> Option<Instant> {
-    match control_flow_for(from, ms) {
-        ControlFlow::WaitUntil(t) => Some(t),
-        _ => None,
-    }
+/// **Checked** (R7-F10): [`pacing::deadline`] already refuses a period
+/// no `Duration` holds, and one no `Instant` can hold waits without a
+/// time, as no deadline does.
+fn at(from: Instant, d: Option<std::time::Duration>) -> Option<Instant> {
+    d.and_then(|d| from.checked_add(d))
 }
 
-fn control_flow_for(from: Instant, ms: Option<f32>) -> ControlFlow {
-    ms.and_then(|ms| std::time::Duration::try_from_secs_f32(ms.max(0.0) / 1000.0).ok())
-        .and_then(|d| from.checked_add(d))
-        .map_or(ControlFlow::Wait, ControlFlow::WaitUntil)
+/// What the loop waits on for `at`: until then, or until input.
+fn flow_for(at: Option<Instant>) -> ControlFlow {
+    at.map_or(ControlFlow::Wait, ControlFlow::WaitUntil)
 }
 
 /// The turnkey handler behind [`run`] — **not generic over the
@@ -966,7 +852,7 @@ impl Win {
         // Whose frame this is, taken now: a request made during the
         // frame is for the next one. **The slot's own flag, cleared on
         // the slot's frame** (M89/T89.1).
-        let own = take_own(&mut slot.own_redraw, &mut slot.must_present);
+        let own = pacing::take_own(&mut slot.own_redraw, &mut slot.must_present);
         let size = window.inner_size();
         let (w, h) = (size.width.max(1), size.height.max(1));
         fit_to_surface(&mut **backend, &mut *slot.session, w, h);
@@ -985,7 +871,7 @@ impl Win {
         let dt = if slot.session.failed() {
             0.0
         } else {
-            slot.last_frame.replace(start).map_or(0.0, |t| start.duration_since(t).as_secs_f32() * 1000.0)
+            slot.last_frame.replace(start).map_or(0.0, |t| pacing::elapsed_ms(start.duration_since(t)))
         };
         // **One guarded entry for the frame's application code** (M36),
         // inside the session: both ticks and the pump, or the panic
@@ -996,11 +882,11 @@ impl Win {
         // above), so a deadline would only redraw the screen at the
         // timer's rate. And the clock is dropped, so the retry's first
         // frame starts from `dt` 0 whichever way the retry came.
-        slot.wait = if slot.session.failed() {
+        let deadline = if slot.session.failed() {
             slot.last_frame = None;
-            ControlFlow::Wait
+            None
         } else {
-            let wait = control_flow_for(start, slot.session.next_deadline_ms());
+            let deadline = pacing::deadline(slot.session.next_deadline_ms());
             // **The deadline asks the application** (M84/T84.3): its
             // `App::wake_in_ms`, guarded inside the session. A panic there
             // raised M36's screen after this frame ran, so nothing here
@@ -1011,17 +897,19 @@ impl Win {
                 slot.last_frame = None;
                 slot.own_redraw = true;
                 window.request_redraw();
-                ControlFlow::Wait
+                None
             } else {
-                wait
+                deadline
             }
         };
+        slot.wait = at(start, deadline);
         // **The poll, apart from the deadline** (M91/T91.43, D10): a live
         // `.lss` is checked every `Session::poll_ms` from this frame's
         // start, and `new_events` asks for a frame only when the check
         // says the file changed. None while a panic is shown (the session
         // answers None).
-        slot.poll_at = poll_instant(start, slot.session.poll_ms());
+        let poll = pacing::deadline(slot.session.poll_ms());
+        slot.poll_at = at(start, poll);
         // What the error bar says, if it is up. The bar's frame itself is
         // built at the present below: it borrows the session for the
         // present, to forward the session's images (M84/T84.6), and the
@@ -1061,7 +949,7 @@ impl Win {
         let overlay = bar.is_some();
         #[cfg(not(feature = "hot"))]
         let overlay = false;
-        let skipped = !present_needed(own, slot.session.failed() || overlay, slot.session.damage());
+        let skipped = !pacing::present_needed(own, slot.session.failed() || overlay, slot.session.damage());
         let presented = if skipped {
             slot.presents.1 += 1;
             // The pump's own figures still stand (under `Everything` it
@@ -1086,7 +974,11 @@ impl Win {
         // rendered and did not reach the screen, and nothing else will ask
         // on an idle window. Before the failure check, so a panic screen
         // whose present was dropped is shown too.
-        if present_retry(presented.dropped, &mut slot.present_drops) {
+        let retry = pacing::present_retry(presented.dropped, &mut slot.present_drops);
+        if slot.present_drops == pacing::MAX_PRESENT_RETRIES + 1 {
+            eprintln!("fulgurite: {} presents dropped in a row; waiting for the next event", slot.present_drops);
+        }
+        if retry {
             // The pending damage went with the dropped present, so the
             // retry's own damage says nothing: it must present
             // (M53/T53.4).
@@ -1121,7 +1013,7 @@ impl Win {
         // and a request pushed on a frame with no damage is not left
         // waiting for an unrelated present. After the `failed()` return,
         // so nothing is drained while M36's screen is up; and before
-        // `next_frame` reads `more_deferred`, which an applied answer
+        // `pacing::next` is asked with `more_deferred`, which an applied answer
         // sets.
         let key = slot.key;
         let windows = Self::serve_requests(&mut *slot.session, Some(&mut **backend), &mut self.clipboard);
@@ -1188,19 +1080,25 @@ impl Win {
         // `docs/results-frame-cost.md` true — and since M53/T53.4 a still
         // UI under a moving pointer idles too: each motion's redraw runs
         // the skipped pump (T53.3) and presents nothing
-        // (`present_needed`), 0 presents for 200 motions in that file's
+        // (`pacing::present_needed`), 0 presents for 200 motions in that file's
         // Idle section, where it was one per motion.
         // And an animating frame waits a display interval rather than
-        // asking at once ([`next_frame`]): one that presented nothing
+        // asking at once ([`pacing::next`]): one that presented nothing
         // since the M56 merge, one presented on the software backend
         // since M91/T91.41, and one presented on any backend since
         // T91.85, because a GPU swapchain's FIFO is not paced on a server
         // that sends no vblank.
         let interval = display_interval(&window);
         slot.interval = interval;
-        let (wait, now) = next_frame(animating, slot.session.more_deferred(), start, interval, slot.wait);
-        slot.wait = wait;
-        if now {
+        let next = pacing::next(pacing::Asked {
+            moving: animating,
+            deferred: slot.session.more_deferred(),
+            deadline,
+            poll,
+            interval,
+        });
+        slot.wait = at(start, next.frame_in);
+        if next.frame_now {
             slot.ask_redraw();
         }
     }
@@ -1300,7 +1198,7 @@ impl Win {
         let dt = if slot.session.failed() {
             0.0
         } else {
-            slot.last_frame.replace(start).map_or(0.0, |t| start.duration_since(t).as_secs_f32() * 1000.0)
+            slot.last_frame.replace(start).map_or(0.0, |t| pacing::elapsed_ms(start.duration_since(t)))
         };
         let animating = slot.session.frame(dt, 1, 1);
         // Nothing presents this frame: drop its damage rather than let it
@@ -1309,18 +1207,19 @@ impl Win {
         // The tray's state after each windowless pump (M90/T90.6); a panic
         // in `enabled` is read below as the failure state it raised.
         let mask = slot.ask_menu_state();
-        slot.wait = if slot.session.failed() {
+        let deadline = if slot.session.failed() {
             slot.last_frame = None;
-            ControlFlow::Wait
+            None
         } else {
-            let wait = control_flow_for(start, slot.session.next_deadline_ms());
+            let deadline = pacing::deadline(slot.session.next_deadline_ms());
             if slot.session.failed() {
                 slot.last_frame = None;
-                ControlFlow::Wait
+                None
             } else {
-                wait
+                deadline
             }
         };
+        slot.wait = at(start, deadline);
         self.frames.0 += 1;
         if self.journal {
             let (layout_ns, paint_ns) = slot.session.timings();
@@ -1345,13 +1244,19 @@ impl Win {
             let _opened = self.window_requests(event_loop, windows::WINDOWLESS, windows);
         }
         // Moving, or a deferred backlog: the next step one display interval
-        // on, or at once for a backlog (`next_frame`), as a window's.
+        // on, or at once for a backlog (`pacing::next`), as a window's.
+        // It has no live sheet to poll.
         let Some(i) = self.slot_keyed(windows::WINDOWLESS) else { return };
         let slot = &mut self.slots[i];
-        let (wait, now) =
-            next_frame(animating, slot.session.more_deferred(), start, std::time::Duration::from_micros(16_667), slot.wait);
-        slot.wait = wait;
-        if now {
+        let next = pacing::next(pacing::Asked {
+            moving: animating,
+            deferred: slot.session.more_deferred(),
+            deadline,
+            poll: None,
+            interval: std::time::Duration::from_micros(16_667),
+        });
+        slot.wait = at(start, next.frame_in);
+        if next.frame_now {
             self.windowless_due = true;
         }
     }
@@ -1725,21 +1630,12 @@ impl Win {
         }
     }
 
-    /// The soonest of every slot's deadlines (M47/T47.1, per slot since
-    /// M89/T89.1): `WaitUntil` the earliest instant, or `Wait` when no
-    /// slot has one.
-    fn soonest_wait(&self) -> ControlFlow {
-        let min = |acc: ControlFlow, w: ControlFlow| match (acc, w) {
-            (ControlFlow::WaitUntil(a), ControlFlow::WaitUntil(b)) => ControlFlow::WaitUntil(a.min(b)),
-            (ControlFlow::WaitUntil(a), _) => ControlFlow::WaitUntil(a),
-            (_, ControlFlow::WaitUntil(b)) => ControlFlow::WaitUntil(b),
-            _ => ControlFlow::Wait,
-        };
-        // Each slot's deadline, and its poll (M91/T91.43).
-        self.slots.iter().fold(ControlFlow::Wait, |acc, s| {
-            let acc = min(acc, s.wait);
-            s.poll_at.map_or(acc, |t| min(acc, ControlFlow::WaitUntil(t)))
-        })
+    /// The soonest of every slot's times (M47/T47.1, per slot since
+    /// M89/T89.1): each slot's deadline and its poll (M91/T91.43), or
+    /// `None` when no slot has either. Folding the windows is the host's
+    /// half of the pacing (M92/T92.35); the rule is [`pacing::sooner`].
+    fn soonest_wait(&self) -> Option<Instant> {
+        self.slots.iter().fold(None, |acc, s| pacing::sooner(pacing::sooner(acc, s.wait), s.poll_at))
     }
 }
 
@@ -1909,7 +1805,7 @@ impl ApplicationHandler<UserEvent> for Win {
         }
         // A windowless step still due after the one above (an answer its
         // own drain routed back into it) is taken at once: wake now.
-        let wait = if self.windowless_due { ControlFlow::WaitUntil(Instant::now()) } else { self.soonest_wait() };
+        let wait = if self.windowless_due { Some(Instant::now()) } else { self.soonest_wait() };
         #[cfg(debug_assertions)]
         if let Some(at) = self.test_resume {
             if Instant::now() >= at {
@@ -1919,15 +1815,11 @@ impl ApplicationHandler<UserEvent> for Win {
                 self.resumed_impl(event_loop);
             } else {
                 // Wake for the hook as well as for the timers.
-                let flow = match wait {
-                    ControlFlow::WaitUntil(t) if t < at => ControlFlow::WaitUntil(t),
-                    _ => ControlFlow::WaitUntil(at),
-                };
-                event_loop.set_control_flow(flow);
+                event_loop.set_control_flow(flow_for(pacing::sooner(wait, Some(at))));
                 return;
             }
         }
-        event_loop.set_control_flow(wait);
+        event_loop.set_control_flow(flow_for(wait));
     }
 
     /// **A deadline that has passed asks for a frame** — M47/T47.1.
@@ -1940,50 +1832,57 @@ impl ApplicationHandler<UserEvent> for Win {
     fn new_events(&mut self, _e: &ActiveEventLoop, cause: winit::event::StartCause) {
         let now = Instant::now();
         let resumed = matches!(cause, winit::event::StartCause::ResumeTimeReached { .. });
-        let soonest = match self.soonest_wait() {
-            ControlFlow::WaitUntil(t) => Some(t),
-            _ => None,
+        // `ResumeTimeReached` is the soonest slot's instant, so that one
+        // has been reached whatever the clock reads; any other is due only
+        // once its own instant has passed. The soonest is the least of
+        // them, so reading the clock as no earlier than it says both.
+        let reached = match self.soonest_wait() {
+            Some(soonest) if resumed => now.max(soonest),
+            _ => now,
         };
         for slot in &mut self.slots {
-            let due = match slot.wait {
-                // `ResumeTimeReached` is the soonest slot's instant; any
-                // other slot is due only once its own instant has passed.
-                ControlFlow::WaitUntil(t) => (resumed && Some(t) == soonest) || now >= t,
-                ControlFlow::Wait | ControlFlow::Poll => false,
-            };
-            // **A poll that came due** (M91/T91.43, D10): ask the session
-            // whether its live `.lss` changed -- a modification time, no
-            // frame -- and ask for a frame only if it did. Otherwise re-arm
-            // from now, so a still window wakes once a poll and draws
-            // nothing. A frame re-arms the poll from its own start.
-            let poll_due = slot.poll_at.is_some_and(|t| (resumed && Some(t) == soonest) || now >= t);
-            if poll_due && due {
-                // The deadline's frame is coming and re-arms the poll; a
-                // past instant left armed would spin the loop wherever the
-                // platform holds that frame back, as `wait`'s would.
-                slot.poll_at = None;
-            } else if poll_due {
-                if slot.session.poll() {
-                    slot.poll_at = None;
-                    if slot.key != windows::WINDOWLESS {
+            let poll_due = slot.poll_at.is_some_and(|t| reached >= t);
+            // **Which wake is this slot's** ([`pacing::woke`], the rule a
+            // second host shares since M92/T92.35).
+            match pacing::woke(slot.wait, slot.poll_at, reached) {
+                Some(pacing::Wake::Frame) => {
+                    // The deadline's frame is coming and re-arms the poll;
+                    // a past instant left armed would spin the loop
+                    // wherever the platform holds that frame back, as
+                    // `wait`'s would.
+                    if poll_due {
+                        slot.poll_at = None;
+                    }
+                    // Consumed: the frame this asks for fixes the next
+                    // instant. A past one left armed would spin the loop
+                    // wherever the platform holds the redraw back (a
+                    // hidden window).
+                    slot.wait = None;
+                    // The windowless session's deadline is a windowless
+                    // step (M89/T89.6), taken in `about_to_wait`.
+                    if slot.key == windows::WINDOWLESS {
+                        self.windowless_due = true;
+                    } else {
                         slot.ask_redraw();
                     }
-                } else {
-                    slot.poll_at = poll_instant(now, slot.session.poll_ms());
                 }
-            }
-            if due {
-                // Consumed: the frame this asks for fixes the next instant.
-                // A past `WaitUntil` left armed would spin the loop wherever
-                // the platform holds the redraw back (a hidden window).
-                slot.wait = ControlFlow::Wait;
-                // The windowless session's deadline is a windowless step
-                // (M89/T89.6), taken in `about_to_wait`.
-                if slot.key == windows::WINDOWLESS {
-                    self.windowless_due = true;
-                } else {
-                    slot.ask_redraw();
+                // **A poll that came due** (M91/T91.43, D10): ask the
+                // session whether its live `.lss` changed -- a modification
+                // time, no frame -- and ask for a frame only if it did.
+                // Otherwise re-arm from now, so a still window wakes once
+                // a poll and draws nothing. A frame re-arms the poll from
+                // its own start.
+                Some(pacing::Wake::Poll) => {
+                    if slot.session.poll() {
+                        slot.poll_at = None;
+                        if slot.key != windows::WINDOWLESS {
+                            slot.ask_redraw();
+                        }
+                    } else {
+                        slot.poll_at = at(now, pacing::deadline(slot.session.poll_ms()));
+                    }
                 }
+                None => {}
             }
         }
     }
@@ -3444,15 +3343,17 @@ mod tests {
     }
 
     /// R7-F10: every period `Timers::every` accepts must give a control
-    /// flow, not a panic, and an ordinary one must give its instant.
+    /// flow, not a panic, and an ordinary one must give its instant. The
+    /// conversion is [`pacing::deadline`]'s; adding it to this loop's
+    /// clock is the window's half (M92/T92.35).
     #[test]
-    fn control_flow_for_takes_every_accepted_deadline() {
+    fn every_accepted_deadline_gives_a_control_flow() {
         let now = Instant::now();
         for ms in [f32::MAX, 1e30, 1e22, 1e20] {
-            let flow = control_flow_for(now, Some(ms));
+            let flow = flow_for(at(now, pacing::deadline(Some(ms))));
             println!("deadline {ms:e} ms -> {flow:?}");
         }
-        match control_flow_for(now, Some(120.0)) {
+        match flow_for(at(now, pacing::deadline(Some(120.0)))) {
             ControlFlow::WaitUntil(t) => {
                 let got = t.duration_since(now).as_secs_f64() * 1000.0;
                 println!("120 ms -> WaitUntil(now + {got:.3} ms) (bound 120 +- 1)");
@@ -3460,7 +3361,8 @@ mod tests {
             }
             other => panic!("120 ms gave {other:?}, not WaitUntil"),
         }
-        assert_eq!(control_flow_for(now, None), ControlFlow::Wait, "no timer must wait without a deadline");
+        assert_eq!(flow_for(at(now, pacing::deadline(None))), ControlFlow::Wait, "no timer must wait without a deadline");
+        assert_eq!(at(now, Some(std::time::Duration::MAX)), None, "a time no Instant holds must wait without one");
     }
 
     /// **M89/T89.2: which window a request names.** Absent is the
@@ -3494,83 +3396,9 @@ mod tests {
         assert_eq!(daemon, Ok(windows::WINDOWLESS), "a daemon's default target is its windowless session");
     }
 
-    /// **The present decision** (M53/T53.4).
-    #[test]
-    fn only_an_own_unforced_frame_with_no_damage_skips_its_present() {
-        use fulgurite::retain::Damage;
-        let cases = [
-            (true, false, Damage::None, false),
-            (true, false, Damage::All, true),
-            (false, false, Damage::None, true), // the platform's: maybe an expose
-            (true, true, Damage::None, true),   // a panic screen or reload bar
-        ];
-        for (own, forced, damage, want) in cases {
-            println!("own {own}, forced {forced}, damage {damage:?} -> present {want}");
-            assert_eq!(present_needed(own, forced, damage), want, "own {own} forced {forced} {damage:?}");
-        }
-    }
-
-    /// **Every redraw takes both flags** (M91/T91.41, R-winit-6). A
-    /// platform redraw (`own_redraw` false) after a resize (`must_present`
-    /// true) presents, as it must; the flag it presented for must be
-    /// spent with it, or the window's next own frame is forced to present
-    /// too, whatever its damage says.
-    #[test]
-    fn a_redraw_spends_the_forced_present() {
-        for (own0, must0) in [(false, false), (false, true), (true, false), (true, true)] {
-            let (mut own, mut must) = (own0, must0);
-            let got = take_own(&mut own, &mut must);
-            println!("own_redraw {own0}, must_present {must0}: own frame {got}; flags after ({own}, {must}) (want (false, false))");
-            assert_eq!(got, own0 && !must0, "own {own0} must {must0}");
-            assert!(!own, "own_redraw survived its frame");
-            assert!(!must, "must_present survived the frame it forced (own_redraw {own0}): one extra present");
-        }
-    }
-
-    /// **A moving frame waits an interval** (the M56 merge, [`next_frame`]):
-    /// a deferred backlog asks at once, a still window asks for nothing,
-    /// and a moving frame waits one interval from its start — or for an
-    /// earlier timer, which must still win. Presented or not: until
-    /// M91/T91.41 this test asserted that any presented frame asks at
-    /// once (R-winit-5, the software backend), and until T91.85 that one
-    /// presented on a "vsynced" backend does (R-close-7: a swapchain on
-    /// a server with no vblank is not paced). `next_frame` no longer
-    /// takes whether the frame presented at all.
-    #[test]
-    fn a_moving_frame_waits_an_interval() {
-        use std::time::Duration;
-        let start = Instant::now();
-        let iv = Duration::from_micros(16_667);
-        let (flow, now) = next_frame(true, false, start, iv, ControlFlow::Wait);
-        let waited = match flow {
-            ControlFlow::WaitUntil(t) => t.duration_since(start).as_secs_f64() * 1000.0,
-            other => panic!("a moving frame gave {other:?}, not WaitUntil"),
-        };
-        println!("moving: redraw now {now}, waits {waited:.3} ms (want 16.667)");
-        assert!(!now, "a moving frame asked for the next one at once: the loop spins, or presents as fast as it renders");
-        assert!((waited - 16.667).abs() < 0.01, "waited {waited:.3} ms, not one interval");
-
-        let early = start + Duration::from_millis(5);
-        assert_eq!(next_frame(true, false, start, iv, ControlFlow::WaitUntil(early)).0,
-                   ControlFlow::WaitUntil(early), "an earlier timer lost to the pacing");
-        assert_eq!(next_frame(false, true, start, iv, ControlFlow::Wait), (ControlFlow::Wait, true),
-                   "a deferred backlog must ask at once");
-        assert_eq!(next_frame(false, false, start, iv, ControlFlow::Wait), (ControlFlow::Wait, false),
-                   "a still window asked for a frame");
-    }
-
-    /// **The retry decision** (M47/T47.4): a drop asks again, up to the
-    /// bound in a row; a present that lands resets the count.
-    #[test]
-    fn a_dropped_present_asks_again_a_bounded_number_of_times() {
-        let mut streak = 0;
-        let asks: Vec<bool> = (0..6).map(|_| present_retry(true, &mut streak)).collect();
-        println!("six drops in a row ask again: {asks:?} (bound {MAX_PRESENT_RETRIES} in a row)");
-        assert_eq!(asks, [true, true, true, false, false, false], "retry on a drop, stop after the bound");
-        assert!(!present_retry(false, &mut streak), "a present that landed asks for nothing");
-        assert_eq!(streak, 0, "and resets the count");
-        assert!(present_retry(true, &mut streak), "so the next drop is retried again");
-    }
+    // The present decision, the forced-present flags, the moving frame's
+    // interval and the retry bound are `fulgurite::pacing`'s tests since
+    // M92/T92.35, where the functions are.
 
     /// One pixel's worth of image source, so a backend's `set_images`
     /// can be seen to receive *something*.

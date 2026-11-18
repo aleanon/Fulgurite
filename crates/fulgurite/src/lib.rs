@@ -210,6 +210,8 @@ pub const OBSERVE: bool = cfg!(feature = "observe");
 /// report `GenericContainer` for all of them. `observe` implies `a11y`.
 pub const A11Y: bool = cfg!(feature = "a11y");
 pub mod overlay;
+// What a host loop does between frames, on plain durations (M92/T92.35).
+pub mod pacing;
 pub mod pass;
 #[cfg(feature = "reload")]
 pub mod reload;

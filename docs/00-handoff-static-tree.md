@@ -1291,6 +1291,15 @@ firmware 4,040 B of `.text` over the same session assembled by hand,
 against a bound of 550 B, and its frame is over the stack model
 (`docs/results-embedded.md`, "The frame driver, on a firmware", which
 `just driver-twins` re-measures).
+**DECIDED 2026-11-18 (M92/T92.35, `docs/seams-decision.md` §1): what a
+host does between frames is in the core too, as functions on plain
+durations.** `fulgurite::pacing` says how long to sleep after a frame,
+which wake is a frame and which only a poll, and whether a frame is
+presented; it names no clock and no window system. A host adds the
+durations to its own clock and folds its own windows. The window
+crate's winit loop is one host of it and a headless loop on a fake
+clock, built on the driver directly, is the other
+(`fixtures/driver-gate/tests/pacing.rs`).
 
 **DECIDED 2026-09-03 — confirmed by the first profile of a live frame**
 (`docs/results-frame-cost.md`): layout and paint were 1 µs of a 190 ms frame.

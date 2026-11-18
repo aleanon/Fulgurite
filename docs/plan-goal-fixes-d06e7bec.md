@@ -1151,6 +1151,26 @@ one driver. The pacing policy (`next_frame`, `soonest_wait`,
   wake; it reads 0.
 - Gate: `present-rate`, `motion-present` and `idle-count` unchanged.
 - Depends: T92.34, or `Host` as it stands if that kill fired.
+- **Built 2026-11-18.** `docs/seams-decision.md` §1 ("Built — T92.35")
+  says where the module differs from the sketch.
+  - The policy is `fulgurite::pacing`, in the core: `next`, `woke`,
+    `sooner`, `deadline`, `elapsed_ms`, and the three present decisions.
+    The window crate keeps what only it can do: add a duration to its
+    own `Instant` and fold its windows.
+  - **The Show reads 25**, in `fixtures/driver-gate/tests/pacing.rs`,
+    run by the workspace's tests: a headless host on a fake clock,
+    built on `driver::Driver` directly with the fixture's parts. It is
+    rule 4's second implementation of the driver as well as of the
+    pacing, as T92.30's fallback has it. The injection (`pacing::woke`
+    never answers a frame) reads 0 frames and 0 runs of the handler.
+  - A second test holds M91's rule that a poll is a wake and not a
+    frame: a 50 ms poll beside the timer is 50 polls and still 25
+    frames. Answering a frame for a due poll reads 75 frames.
+  - **What the plan did not foresee:** the conversion from the frame
+    clocks' `f32` milliseconds had to become exact. Through seconds,
+    120 ms is not 120 ms, and a host that sleeps exactly to a deadline
+    ticks a hair short of it; a window never noticed, because a real
+    sleep overshoots.
 
 **T92.32 — `Program`'s seams reach the top** (R-g-trait-7, R-g-api-8).
 The spawner and retention seams stop at `Host`, and a run-time theme
