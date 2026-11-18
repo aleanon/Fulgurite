@@ -22,9 +22,10 @@ use fulgurite::{pass, Event};
 
 /// M83/T83.1: what a backend must do to put a frame on screen, and what
 /// it is built from (`docs/plan-gpu-extension.md`, D1 b). Behind
-/// `truetype`, as `session` and `text` are: it names `FrameSource` and
-/// `FontStack`.
-#[cfg(feature = "truetype")]
+/// `session`, as the session module is: it names `FrameSource` and the
+/// fonts object. Not behind `truetype` since M92/T92.16: a backend names
+/// no font library.
+#[cfg(feature = "session")]
 pub mod backend;
 /// M54/T54.0: WCAG contrast of each text run against what it is painted on.
 pub mod contrast;
@@ -55,13 +56,18 @@ pub mod request;
 #[cfg(panic = "unwind")]
 pub mod recover;
 // Where a program's faces come from, and the stack a session is lent
-// (M92/T92.10). Behind `truetype`, as the session it serves is.
-#[cfg(feature = "truetype")]
+// (M92/T92.10). Behind `session`, as the session it serves is.
+#[cfg(feature = "session")]
 pub mod fonts;
+// What a renderer keeps of the text it draws: glyph coverage and each
+// run's placements, filled through the core's `TextPaint` (M92/T92.16).
+// Ungated: the software canvas draws text for any painter.
+pub mod glyphs;
 // A running application with its type erased: what a window drives,
-// and what a hot library hands the loader (M37/T37.1). Measures text,
-// so it needs the face.
-#[cfg(feature = "truetype")]
+// and what a hot library hands the loader (M37/T37.1). Behind `session`:
+// it measures with the fonts object it is lent, whose fontdue
+// implementor is `truetype`'s (M92/T92.16).
+#[cfg(feature = "session")]
 pub mod session;
 /// M83/T83.4: a program's custom shaders, as data — the table a host
 /// holds and a backend is handed. Ungated: `ShaderTable` exists, empty,

@@ -664,7 +664,7 @@ impl K81bKeys {
             }
             self.face.place_run_into(&mut self.scratch, list.str_of(*text), *size, *weight, *line_height, rect[2] - rect[0]);
             for p in self.scratch.placed() {
-                let key = p.id.key();
+                let key = p.key;
                 let x = rect[0] + p.x;
                 let (gx, phase) = if key.phase == 0 {
                     (x.round(), 0)
@@ -770,9 +770,9 @@ fn main() {
     // latin` (the default) is the accept direction: 0 phased keys.
     let args: Vec<String> = std::env::args().skip(1).collect();
     let shaping = match args.iter().position(|a| a == "--shaping").map(|i| args.get(i + 1).map(String::as_str)) {
-        None | Some(Some("basic")) => fulgurite_shell::text::Shaping::Basic,
+        None | Some(Some("basic")) => fulgurite_shell::fonts::Shaping::Basic,
         #[cfg(feature = "shaping")]
-        Some(Some("complex")) => fulgurite_shell::text::Shaping::Complex,
+        Some(Some("complex")) => fulgurite_shell::fonts::Shaping::Complex,
         Some(other) => panic!("--shaping takes basic or complex (complex needs the `shaping` feature), not {other:?}"),
     };
     // **`--content latin|shaped`** (M81/T81.8, K81b): see `SHAPED_CONTENT`.
@@ -789,7 +789,7 @@ fn main() {
         let mut tm = FontMetrics::new(face.clone());
         let shaped0 = fulgurite_shell::text::text_counters();
         let mut hw = host(&mut tm);
-        let mut tc = Canvas::with_font(W, H, face.clone());
+        let mut tc = Canvas::with_font(W, H, &face);
         for _ in 0..3 {
             fulgurite::Renderer::render(&mut tc, &hw.list, W, H);
         }
@@ -838,7 +838,7 @@ fn main() {
         assert_eq!(after.uncached, 0, "the glyph cache drew {} glyphs uncached on the grid", after.uncached);
         assert_eq!(after.resets, 0, "the glyph cache reset {} times on one screen", after.resets);
         assert!(over.is_empty(), "K81b: phases thrash the glyph cache: {}", over.join("; "));
-        if shaped_content && shaping != fulgurite_shell::text::Shaping::Basic {
+        if shaped_content && shaping != fulgurite_shell::fonts::Shaping::Basic {
             assert!(through > 0, "setup: no run of the shaped grid went through the shaper");
             assert!(
                 warm_keys > warm_glyphs,

@@ -299,6 +299,18 @@ compiles one face into the binary and uses it when the system has none,
 so text is never drawn as blocks. And when a session does end up with no
 face, it says so: `app.diagnostics` reports `fonts.face` as `block`.
 
+**Painting is a trait too.** Measuring was always one (`TextMeasure`);
+since M92 a renderer asks its font two things through the core's
+`TextPaint`: place this run, and give this glyph's coverage. The software
+canvas and the GPU renderer draw through it and name no font library, so
+a face of your own (a baked bitmap face, a platform's text API) is one
+object that hands out both sides: the shell's `Fonts`, whose `measurer`
+a session takes and whose `painter` a renderer takes. One object, so a
+run is drawn by the face that measured its box. `fixtures/text-paint`
+does it for a baked face with the shell's `session` feature alone, and
+its graph holds no fontdue; the stack described above is the same trait,
+behind `truetype` (`docs/seams-decision.md` §5).
+
 ## Complex scripts are a crate, not a feature
 
 `fulgurite-text` is separate on purpose. That is the M15 gating
@@ -352,7 +364,7 @@ rasteriser's own 3× horizontal raster, keyed apart in the glyph cache.
 Both renderers choose the column and the third in one function:
 
 ```text
-{{#include ../../crates/fulgurite-shell/src/text.rs:pen_rule}}
+{{#include ../../crates/fulgurite/src/text.rs:pen_rule}}
 ```
 
 A `Basic` glyph has no phase, so nothing a program drew before M81 moves.

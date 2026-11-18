@@ -634,7 +634,7 @@ fn shot(path: &str, w: u32, h: u32) {
 
     let host = host(w, h);
     let mut canvas = match FontStack::system() {
-        Some(f) => Canvas::with_font(w, h, f),
+        Some(f) => Canvas::with_font(w, h, &f),
         None => Canvas::new(w, h),
     };
     canvas.images = Some(Box::new(Wallpaper::new()));
@@ -699,7 +699,7 @@ fn bench(w: u32, h: u32) {
     host.post(Event::up(x, y));
 
     let mut canvas = match FontStack::system() {
-        Some(f) => Canvas::with_font(w, h, f),
+        Some(f) => Canvas::with_font(w, h, &f),
         None => Canvas::new(w, h),
     };
     canvas.images = Some(Box::new(Wallpaper::new()));
@@ -727,7 +727,7 @@ fn gpu_bench(host: &fulgurite_shell::Host<Home>, w: u32, h: u32) {
         return;
     };
     if let Some(f) = fulgurite_shell::text::FontStack::system() {
-        g.set_font(f);
+        g.set_font(Some(&f));
     }
     g.set_images(Box::new(Wallpaper::new()));
     // Warm: the first frame compiles pipelines and allocates.
@@ -785,7 +785,6 @@ mod counting {
     // ANCHOR: factory
     use fulgurite::display::Color;
     use fulgurite_shell::session::FrameSource;
-    use fulgurite_shell::text::FontStack;
     use fulgurite_winit::{Backend, BackendTarget, Frame, ShaderTable, Software};
 
     /// `Software`, under a name that counts.
@@ -823,8 +822,8 @@ mod counting {
         fn invalidate_images(&mut self) {
             self.inner.invalidate_images()
         }
-        fn set_font(&mut self, font: FontStack) {
-            self.inner.set_font(font)
+        fn set_font(&mut self, fonts: Option<std::sync::Arc<dyn fulgurite_shell::fonts::Fonts>>) {
+            self.inner.set_font(fonts)
         }
         fn set_shaders(&mut self, table: ShaderTable<'_>) -> usize {
             self.inner.set_shaders(table)

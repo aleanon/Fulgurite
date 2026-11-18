@@ -1581,3 +1581,104 @@ store's buffers have reached the size they stop at.
 its draw list is rebuilt whole each frame, so the canvas's store does
 not fit it as it is. And the store is the canvas's own: two canvases
 over one stack each keep their runs.
+
+## M92/T92.16 — a text seam on the paint side (2026-11-18)
+
+`docs/plan-goal-fixes-d06e7bec.md` T92.16 (R-g-trait-3, R-g-text-4,
+R-g-close-17); the design is `docs/seams-decision.md` §5, which records
+what building changed. Measuring was a trait and painting was not: both
+renderers held the shell's fontdue stack, and `Backend` named it.
+
+**What is built.** The core's `text::TextPaint`: place a run, give one
+glyph's coverage, and a generation. The software canvas and the GPU
+renderer draw through it. The shell's fonts object hands out both sides
+(`Fonts::measurer`, `Fonts::painter`), and `Backend::set_font`,
+`BackendTarget::font`, `Offscreen::new`, `fonts::lend` and the window's
+slot take that object. The shell's `truetype` is split: `session` holds
+the session, the backend and the fonts object, and `truetype` adds
+fontdue.
+
+### The kill rule: K81a's rows and the frame arm, one-sided
+
+Eight interleaved invocations a side under `just bench-lock`, parent
+`e143b026` against the seam. **Three shapes were measured, and the first
+two fired the frame arm's `+render (damage)` row.** The third is what
+ships. Its rows, medians with the eight-run range:
+
+| row | parent | the seam, third shape | verdict |
+|---|---:|---:|---|
+| K81a basic, 1 KB, ms | 0.175 (0.168..0.281) | 0.170 (0.168..0.300) | inside |
+| K81a basic, 100 KB, ms | 5.823 (5.669..7.047) | 5.948 (5.660..7.450) | inside |
+| K81a complex, 1 KB, ms | 0.171 (0.170..0.176) | 0.172 (0.170..0.290) | inside |
+| K81a complex, 100 KB, ms | 6.043 (5.797..6.648) | 6.105 (5.964..6.419) | inside |
+| frame `idle (floor)`, us | 52.2 (51.8..57.2) | 52.3 (52.1..57.3) | inside |
+| frame `ALL rows: +paint`, us | 1246.7 (1236.7..1276.7) | 1240.0 (1235.3..1273.6) | inside |
+| frame `+render (damage)`, us | 71.2 (69.6..72.3) | 71.85 (71.4..72.7) | inside |
+
+**These rows were taken on a loaded machine** (load 15.9 falling to 9.5,
+every invocation marked LOADED by the lock): other agents' builds kept
+the load up for more than twenty minutes, so the reading was taken
+anyway. The `+render (damage)` row sits near the top of its parent's
+range, and a quiet re-run is owed before this is quoted as a margin.
+T92.14's arm beside them, same invocations: full frame 597.6 against
+606.4 us, one region 55.3 against 56.4, four regions 92.7 against 94.1,
+each inside its parent's range.
+
+**The two shapes that fired**, and what each cost:
+
+| shape | `+render (damage)`, us | parent's range | the cause |
+|---|---:|---|---|
+| as first built (quiet, load 1.0 to 1.3) | 72.25 | 67.4..72.0 | `pen_of`, moved to the core, was a call from another crate per glyph, twice a frame; T92.14's full-frame row read 611.9 against 578.0 |
+| `pen_of` inlined; the cache's and the canvas's miss paths out of line (load 16 to 19) | 72.45 | 68.4..71.5 | under the arm's fat LTO the raster's own loops were inlined larger: a raster that only found kept runs read 16.7 us against 15.1, on the same 3,002 commands |
+| the kept-run lookup's miss out of line, and the canvas's `draw_run` never inlined | 71.85 | 69.6..72.3 | the same raster reads 15.5 against 15.2 |
+
+Neither cost was the trait's. Placing a run through the painter and
+placing it directly both read about 700 ns (a probe, not kept). The
+comparison workspace builds as one LTO unit, so what the inliner does
+with the raster's loops decides that row, and the arm the kill names is
+what found it.
+
+**The kill did not fire on the third shape.** The cost the decision
+named is one indirect call per run laid out and one per glyph on a cache
+miss; since T92.15 a run is laid out once, so a steady frame makes
+neither.
+
+`pen_of` rounds as it did in the shell: `f32::round`, which the core
+cannot call, so it carries its own, checked against the standard
+library's over 6,146 positions (`pen_of_rounds_as_std_does`; the core's
+`num::round` in its place differs at 66, the first -63.5). The firmware
+is unchanged by the trait: `just firmware-delta` against this task's
+parent reads +0 B of `.text` and `.rodata` on all five.
+
+### The gates
+
+| gate | quantity | red | green | bound |
+|---|---|---|---|---|
+| `fixtures/text-paint`, `a_baked_face_draws_inside_the_box_it_measured` | px differing between a run in its measured box and in a box 180 px tall; the control's overhang | control: a painter of twice the advance reaches +128 px and +318 px past the measured box | 0 and 0; ink 807 and 1,873 px | 0 |
+| — `the_canvas_draws_the_baked_coverage_byte_for_byte` | texels where the canvas and the face's blob disagree | — | 0 of 73 inked, 14 full | 0 |
+| — `a_painter_that_changes_face_says_so_through_a_wrapper` | px differing from a fresh canvas over the new face | the wrapper's generation a constant: 2,594; the canvas not reading it: 2,594 | 0; 2 runs laid out, one per face | 0 |
+| — `a_session_and_its_canvas_share_one_baked_fonts_object` | the label's width against the face's measure; ink inside its box | the measurer answering generation 0: 224 px, the stand-in's | 242 = 242; 1,318 px of ink inside | equal; inside |
+| — `a_wrapper_backend_forwards_the_fonts_it_is_told` | px differing from a backend built with the fonts | the wrapper not forwarding `set_font`: 2,663 | 0; and back to blocks on `None`: 0 | 0 |
+| window crate, `a_swap_to_a_source_with_no_face_tells_the_backend` (R-g-close-17) | what the backend is told across three swaps | the parent's condition: told `[]`, the canvas keeps its face, the label measures 320 px where the face's is 298 | `[false]`, then `[false, true]`; ink back to 1,884 px | `[false]` |
+| GPU crate, `the_gpu_draws_blocks_again_when_told_there_is_no_face` (lavapipe) | px differing from a renderer that never had a face | an absent face ignored: 2,365 | 0; and 0 from its first frame when told the face again | 0 |
+| `scripts/check_shell_headless.sh` | font-library crates in the shell's `session` build | `session` asking for fontdue: "the shell's session build depends on fontdue v0.9.4 ttf-parser v0.25.1" | 9 crates, none | 0 |
+
+`fixtures/text-paint` is the second implementation rule 4 asks for: a
+painter and a fonts object over the core's `BakedFace`, on the shell's
+`session` alone. Its own graph, and the GPU crate's, hold no fontdue,
+ttf-parser or rustybuzz (`just fonts` counts both). The window crate
+still asks for `truetype`; T92.26 makes that a feature.
+
+**Found by the fixture.** A measurer a fonts object hands out must
+answer a generation of its own. `BakedFace` answers the trait's default,
+0, which is the block stand-in's, so a session lent the face kept every
+box the stand-in had measured.
+
+**R-g-close-17.** `Backend::set_font`, `Canvas::set_font` and the GPU
+renderer's take an `Option`, and the window passes on whatever a new
+build's source resolves to. The window's step is one function now
+(`relend` in the window crate), which is what the test drives.
+
+GPU figures: the GPU crate's 44 tests and the shaped parity region (0 px
+over 8, bound 2) pass under lavapipe. The reference GPU's driver was not
+loaded, so nothing here is a GPU timing.

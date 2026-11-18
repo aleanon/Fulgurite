@@ -206,7 +206,7 @@ fn the_tint_rows_land_on_the_painted_lines() {
             .collect();
         rows.sort_by(|a, b| a[1].total_cmp(&b[1]));
         let st = h.states[i];
-        let mut canvas = Canvas::with_font(480, 240, font.clone());
+        let mut canvas = Canvas::with_font(480, 240, &font);
         canvas.clear(Color(255, 255, 255, 255));
         h.render(&mut canvas);
         let (x0, x1) = (st.pos.x as u32, (st.pos.x + st.size.w).ceil() as u32);

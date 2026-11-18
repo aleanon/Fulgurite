@@ -43,11 +43,11 @@ fn partial_vs_full(damage: [f32; 4]) -> (usize, Option<[u32; 4]>, usize) {
     let font = face().expect("DejaVu Sans is the pinned face; install fonts-dejavu-core");
     let (before, after) = (frame("MMMMMMMMM"), frame("Hamburgefonts"));
 
-    let mut full = Canvas::with_font(W, H, font.clone());
+    let mut full = Canvas::with_font(W, H, &font);
     full.clear(BG);
     full.render(&after, W, H);
 
-    let mut partial = Canvas::with_font(W, H, font);
+    let mut partial = Canvas::with_font(W, H, &font);
     partial.clear(BG);
     partial.render(&before, W, H);
     partial.clear_within(damage, BG);
@@ -78,7 +78,7 @@ fn partial_vs_full(damage: [f32; 4]) -> (usize, Option<[u32; 4]>, usize) {
 /// really cross the edge row, without which no truncation could show.
 fn ink_in_row(y: u32) -> usize {
     let font = face().expect("pinned face");
-    let mut full = Canvas::with_font(W, H, font);
+    let mut full = Canvas::with_font(W, H, &font);
     full.clear(BG);
     full.render(&frame("Hamburgefonts"), W, H);
     (0..W)

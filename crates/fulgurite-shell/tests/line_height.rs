@@ -161,7 +161,7 @@ fn below_the_faces_spacing_the_ink_stays_in_the_rect() {
     println!("setup: line_height {lh} = pitch {pitch} px against nls {nls}: half-leading {half} (must be < 0)");
     assert!(half < 0.0, "setup: the pitch is not below the face's spacing");
 
-    let mut canvas = Canvas::with_font(W, H, font.clone());
+    let mut canvas = Canvas::with_font(W, H, &font);
     let rect = paint(&font, RUN, lh, &mut canvas);
     let (mut above, mut below, mut total) = (0u32, 0u32, 0u32);
     for y in 0..H {
@@ -198,9 +198,9 @@ fn below_the_faces_spacing_the_ink_stays_in_the_rect() {
     let damage = record(&mut ret, CHANGED);
     let regions: Vec<[f32; 4]> = damage.regions([0.0, 0.0, W as f32, H as f32]).collect();
 
-    let mut before = Canvas::with_font(W, H, font.clone());
+    let mut before = Canvas::with_font(W, H, &font);
     paint(&font, RUN, lh, &mut before);
-    let mut after = Canvas::with_font(W, H, font.clone());
+    let mut after = Canvas::with_font(W, H, &font);
     paint(&font, CHANGED, lh, &mut after);
     let (mut changed, mut outside) = (0u32, 0u32);
     for y in 0..H {
@@ -234,7 +234,7 @@ fn the_canvas_paints_the_second_line_at_the_pitch() {
     let rect = [20.0, 10.0, 120.0, 110.0];
     // The first inked row of each of the first two runs of inked rows.
     let line_tops = |lh: u8| -> (u32, u32) {
-        let mut canvas = Canvas::with_font(W, H, font.clone());
+        let mut canvas = Canvas::with_font(W, H, &font);
         canvas.clear(Color(255, 255, 255, 255));
         let mut list = DisplayList::new();
         list.text_spaced(rect, RUN, PX, 400.0, lh, Color(0, 0, 0, 255));
@@ -321,7 +321,7 @@ fn label_host(font: &FontStack, text: &str, lh: u8, scale: f32) -> (Host<LabelAp
     host.set_stylesheet(&[Rule::new(Selector::Id("prose"), patch)]);
     let mut m = FontMetrics::with_scale(font.clone(), scale);
     host.pump_with(&mut m);
-    let mut canvas = Canvas::with_font(w, h, font.clone());
+    let mut canvas = Canvas::with_font(w, h, font);
     canvas.clear(Color(255, 255, 255, 255));
     host.render(&mut canvas);
     (host, canvas)
@@ -413,7 +413,8 @@ const PROSE_SHAPED: &str = "Hold Lid Bold Kid Held Did\u{200d}";
 #[cfg(feature = "shaping")]
 #[test]
 fn a_shaped_label_at_line_height_12_paints_its_second_line_one_pitch_down() {
-    use fulgurite_shell::text::{text_counters, Shaping};
+    use fulgurite_shell::fonts::Shaping;
+    use fulgurite_shell::text::text_counters;
     let font = FontStack::from_static(pinned::bytes(), None).expect("parses").with_shaping(Shaping::Complex);
     let nls = nls(&font);
     let lh = 12u8;
@@ -521,7 +522,7 @@ fn a_text_area_puts_its_caret_on_the_pitch() {
             _ => None,
         })
         .expect("setup: no caret was painted");
-    let mut canvas = Canvas::with_font(w, h, font.clone());
+    let mut canvas = Canvas::with_font(w, h, &font);
     canvas.clear(Color(255, 255, 255, 255));
     host.render(&mut canvas);
     // The text's ink: dark pixels inside the text box, left of the caret

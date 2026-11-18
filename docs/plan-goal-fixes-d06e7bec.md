@@ -716,6 +716,38 @@ Measuring is a trait; painting is welded to fontdue's `FontStack`, and
 - Kill: K81a's rows and the frame arm, one-sided.
 - Fallback: if no shape passes the kill, R-g-trait-3 and R-g-text-4
   close as `decided-against` with the measurement, and T92.26 follows.
+- **Built 2026-11-18 and 19. The kill fired on the first two shapes and
+  not on the third, which ships.** `docs/results-text.md` ("a text seam
+  on the paint side") owns the figures, and `docs/seams-decision.md` §5
+  what building changed.
+  - The frame arm's `+render (damage)` row read 72.25 and 72.45 us
+    against parent ranges ending at 72.0 and 71.5. Neither cost was the
+    trait's: a rule moved to the core was no longer inlined, and then
+    the arm's LTO inlined the raster's loops larger. With the miss paths
+    out of line it reads 71.85 inside 69.6..72.3.
+  - **That last reading was taken loaded** (load 16 to 9.5, after more
+    than twenty minutes of other agents' builds). A quiet re-run of the
+    arm is owed.
+  - The trait is the core's `TextPaint`; both renderers draw through
+    it; the fonts object hands out a measurer and a painter; `Backend`
+    names that object.
+  - The shell's `truetype` is split into `session` and `truetype`. The
+    shell's `session` build, the fixture's graph and the GPU crate's
+    own graph hold no font library.
+  - Rule 4: `fixtures/text-paint`, a painter and a fonts object over
+    `BakedFace`. A wrapper backend that does not forward `set_font`, a
+    wrapper painter whose generation is a constant, and a canvas that
+    does not read it each go red.
+  - **R-g-close-17**, shown and fixed: an absent face is a value of
+    `Backend::set_font`. Red under the parent's condition: the backend
+    was told nothing and kept its face while the label measured 320 px
+    against the face's 298.
+  - Found on the way: a measurer handed out by a fonts object must
+    answer its own generation, or a session keeps the stand-in's boxes.
+  - For T92.26: the window crate and its shot path still name the
+    fontdue stack (`FontStack::shared`, `FontMetrics`), behind the
+    shell's `truetype`. For T92.42: the fixture's placer is the one to
+    promote.
 
 **Close group 1: Phase A.**
 

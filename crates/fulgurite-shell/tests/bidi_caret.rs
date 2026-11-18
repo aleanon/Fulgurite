@@ -46,7 +46,8 @@ use fulgurite::retain::Incremental;
 use fulgurite::style::{Length, Patch, Rule, Selector};
 use fulgurite::{App as DeriveApp, Color, StaticTree, TextMeasure};
 use fulgurite_shell::software::Canvas;
-use fulgurite_shell::text::{FontMetrics, FontStack, Shaping};
+use fulgurite_shell::fonts::Shaping;
+use fulgurite_shell::text::{FontMetrics, FontStack};
 use fulgurite_shell::Host;
 use fulgurite_widgets::prelude::*;
 use fulgurite_widgets::Selectable;
@@ -241,7 +242,7 @@ fn groups(v: &[bool]) -> Vec<(usize, usize)> {
 fn tint<I: Invalidation>(font: &FontStack, wid: &str) -> (usize, usize, Vec<usize>, usize) {
     // The ink, unselected and unfocused.
     let (plain, _) = host::<I>(font, MIXED, "x", MIXED, 1.0);
-    let mut canvas = Canvas::with_font(W, H, font.clone());
+    let mut canvas = Canvas::with_font(W, H, font);
     canvas.clear(Color(255, 255, 255, 255));
     plain.render(&mut canvas);
     let (ink, tint0, x0) = columns(&canvas, &plain.states[index(wid)], W);
@@ -278,7 +279,7 @@ fn tint<I: Invalidation>(font: &FontStack, wid: &str) -> (usize, usize, Vec<usiz
         assert!(down && moved, "setup: the press or the drag over #{wid} was not handled");
         assert_eq!(h.copy(), Some(&MIXED[SEL]), "setup: the drag did not select bytes 2..8");
     }
-    let mut canvas = Canvas::with_font(W, H, font.clone());
+    let mut canvas = Canvas::with_font(W, H, font);
     canvas.clear(Color(255, 255, 255, 255));
     h.render(&mut canvas);
     let (_, tint, x1) = columns(&canvas, &h.states[index(wid)], W);
@@ -421,7 +422,7 @@ fn a_click_left_of_a_right_to_left_paragraph_ending_left_to_right_lands_at_its_e
 /// its neighbours at least 80% as tall (`tests/ime_area.rs`' rule).
 fn painted<I: Invalidation>(h: &H<I>, font: &FontStack, wid: &str, scale: f32) -> (f32, u32) {
     let (pw, ph) = ((W as f32 * scale) as u32, (H as f32 * scale) as u32);
-    let mut canvas = Canvas::with_font(pw, ph, font.clone());
+    let mut canvas = Canvas::with_font(pw, ph, font);
     canvas.clear(Color(255, 255, 255, 255));
     h.render(&mut canvas);
     let s = h.states[index(wid)];

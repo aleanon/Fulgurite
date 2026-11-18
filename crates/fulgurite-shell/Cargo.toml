@@ -35,7 +35,7 @@ fulgurite-text = { path = "../fulgurite-text", optional = true }
 ttf-parser = { version = "0.25", optional = true, default-features = false, features = ["no-std-float", "opentype-layout"] }
 # M83/T83.1 (D1 b, docs/plan-gpu-extension.md): `backend::BackendTarget`
 # carries the window as raw handles, so the shell can hold the `Backend`
-# trait without naming winit. Optional, enabled by `truetype` (where the
+# trait without naming winit. Optional, enabled by `session` (where the
 # `backend` module lives): the default build gains no crate. `std` (hence
 # `alloc`) because the `Arc<H: ?Sized>` impls the target relies on are
 # behind `alloc`. 0.6.2, already in the lock through winit, softbuffer
@@ -83,14 +83,26 @@ live-agent = ["agent", "dep:fulgurite-agent", "dep:serde_json"]
 # `a11y` (docs/plan-a11y-platform.md §2.1), which pulls accesskit and
 # nothing of the agent.
 a11y = ["fulgurite/a11y"]
-# M83/T83.1: `truetype` also holds the `backend` module, whose target
-# carries raw window handles: +1 crate (`raw-window-handle`) over 16.
+# The fontdue stack: `text::FontStack`, `text::FontMetrics`, the system
+# source and `fonts::lend`. It held the `backend` and `session` modules
+# too (M83/T83.1) until M92/T92.16 moved them to `session`, below, which
+# this turns on.
 #
 # M92/T92.12: and ttf-parser, named directly, to ask a fallback face's
 # character map whether it has a character without parsing the face
 # (`text.rs`, `Slot::covers`). The crate, version and features fontdue
 # already builds, so the graph gains nothing.
-truetype = ["dep:fontdue", "dep:raw-window-handle", "dep:ttf-parser"]
+truetype = ["session", "dep:fontdue", "dep:ttf-parser"]
+# M92/T92.16 (docs/seams-decision.md §5): the half of what `truetype` held
+# that names no font library -- the `session`, `backend` and `fonts`
+# modules, `Program`'s window table, and the canvas's `with_font`. A
+# session measures with the fonts object it is lent and a backend draws
+# with that object's painter (`fonts::Fonts`), so a consumer with its own
+# implementor (a baked face, a platform's text API) builds a session and a
+# backend under this feature alone, and its graph holds no fontdue. `truetype`
+# adds the fontdue implementor: `text::FontStack`, `text::FontMetrics`,
+# the system source and `fonts::lend`.
+session = ["dep:raw-window-handle"]
 # A face compiled into the binary (M92/T92.10, D2 of
 # docs/plan-goal-fixes-d06e7bec.md): DejaVu Sans, the committed test face
 # (`tests/fonts/DejaVuSans.ttf`; its licence, `LICENSE-DejaVu.txt` beside

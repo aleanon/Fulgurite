@@ -537,3 +537,176 @@ pub struct GlyphKey {
     /// raster (`FontStack::rasterize`); a shaper hands over 0.
     pub phase: u8,
 }
+
+/// Where one inked glyph of a run goes, without its pixels — M92/T92.16
+/// (`docs/seams-decision.md` §5).
+///
+/// What a [`TextPaint`] hands a renderer. `x` and `y` are offsets from the
+/// run's top-left, in the units the size was given in: physical pixels,
+/// since that is what a renderer draws. `w` and `h` are the coverage's
+/// size at phase 0; [`pen_of`] says where and how wide it is drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Placement {
+    pub key: GlyphKey,
+    pub x: f32,
+    pub y: f32,
+    pub w: u32,
+    pub h: u32,
+}
+
+/// Where a placed glyph is drawn: its whole-pixel column, the key to ask
+/// coverage for, and the bitmap's width — [`pen_of`]'s answer.
+#[derive(Clone, Copy, Debug)]
+pub struct Pen {
+    /// The column the bitmap's column 0 lands on, whole.
+    pub x: f32,
+    /// The key with its phase decided: what a cache keys on and
+    /// [`TextPaint::coverage`] draws.
+    pub key: GlyphKey,
+    /// The bitmap's width: the placement's for phase 0, two more for a
+    /// derived phase.
+    pub w: u32,
+}
+
+/// **The one round site** — M81/T81.8 (`docs/plan-shaped-paint.md`,
+/// "Subpixel pens (M81b) are thirds"). `x` is the run's rect x plus the
+/// placement's, in the renderer's pixels. Every renderer calls this where
+/// it would round, so no two can disagree about a glyph's column or its
+/// phase. In the core since M92/T92.16, beside the placement it reads: the
+/// phase is in [`GlyphKey`] already, and a renderer over any
+/// [`TextPaint`] needs the rule.
+///
+// ANCHOR: pen_rule
+/// A placement with phase 0 (every glyph a placer did not mark) is drawn
+/// at `round(x)`. A phaseable one (a shaped run's, marked 1 by the placer)
+/// is drawn at `floor(x)` with phase 1 + *k*, *k* = round(3·fract(x)), and
+/// a fraction within a sixth of the next pixel goes there at *k* = 0. The
+/// placement already holds the bearing's floored part only, so the
+/// fraction here is the pen's alone: the bitmap's column 0 holds the
+/// bearing's fraction and the coverage the third, each counted once.
+// ANCHOR_END: pen_rule
+///
+/// `#[inline]`: a renderer calls it per glyph, twice a frame, from another
+/// crate. Without it the software canvas's damaged frame read 72.3 us
+/// against 68.0 (`docs/results-text.md`, M92/T92.16), which was this
+/// call and nothing of the trait.
+#[inline]
+pub fn pen_of(x: f32, p: &Placement) -> Pen {
+    let key = p.key;
+    if key.phase == 0 {
+        return Pen { x: round_half_away(x), key, w: p.w };
+    }
+    let floor = crate::num::floor(x);
+    let k = round_half_away((x - floor) * 3.0) as u8;
+    let (x, k) = if k >= 3 { (floor + 1.0, 0) } else { (floor, k) };
+    Pen { x, key: GlyphKey { phase: 1 + k, ..key }, w: p.w + 2 }
+}
+
+/// `f32::round`, which the core cannot call without `std`: to the nearest
+/// whole number, a half away from zero. **Not `num::round`**, which takes
+/// a half up: [`pen_of`] rounded with `f32::round` while it lived in the
+/// shell, and a glyph at a negative half pixel must land where it did
+/// (`pen_of_rounds_as_std_does`, below).
+#[inline]
+fn round_half_away(x: f32) -> f32 {
+    if !x.is_finite() {
+        return x;
+    }
+    // On the magnitude, where `a - floor(a)` is exact: from the signed
+    // value the difference rounds, and -0.49999997 came out a half.
+    let a = if x < 0.0 { -x } else { x };
+    // At 2^23 and above every `f32` is whole already. Below it the
+    // truncating cast is the floor of a magnitude, and one instruction
+    // where `num::floor` is a call from another crate, per glyph.
+    if a >= 8_388_608.0 {
+        return x;
+    }
+    let f = (a as i32) as f32;
+    let r = if a - f >= 0.5 { f + 1.0 } else { f };
+    if x < 0.0 {
+        -r
+    } else {
+        r
+    }
+}
+
+/// **Text, as a renderer needs it** — M92/T92.16 (R-g-trait-3,
+/// R-g-text-4; `docs/seams-decision.md` §5).
+///
+/// [`TextMeasure`](crate::cx::TextMeasure) is what layout asks; this is
+/// what paint asks. They are the two calls every renderer here already
+/// made of the shell's fontdue stack: place a run, and give one glyph's
+/// coverage. A renderer written against this trait draws the text of any
+/// implementor — the shell's `FontStack`, a [`BakedFace`](crate::font::BakedFace)
+/// in flash, a platform's shaper — and names no font library.
+///
+/// **The measurer and the painter must be one face's.** A run is drawn
+/// into the box it was measured into; a painter over another face draws
+/// other glyphs into it. The shell hands both out of one object
+/// (`fonts::Fonts`) so that they are.
+///
+/// **Every method is required**, the generation included: a wrapper that
+/// inherited a constant would keep a renderer's caches across a change of
+/// face (`AGENT.md`: a provided method is right for a leaf and wrong for a
+/// wrapper).
+pub trait TextPaint {
+    /// Place `text` at `px` pixels, wrapping at `max_w`, at a pitch of
+    /// `line_height` sixteenths of `px` (`0` is the face's own spacing).
+    /// The placements and the run's box.
+    ///
+    /// **The placements are the implementor's until the next call**: a
+    /// caller copies what it keeps. Returning a slice makes a run one
+    /// indirect call, not one per glyph.
+    fn place(&mut self, text: &str, px: f32, weight: f32, line_height: u8, max_w: f32) -> (&[Placement], Size);
+
+    /// One glyph's coverage: `f(width, height, coverage)`, 8-bit,
+    /// row-major, lent for the call. `f` is not called for a key this
+    /// painter has no glyph for, which draws nothing.
+    ///
+    /// `&self`, so a banded rasteriser can ask from several threads at
+    /// once on a cache miss; a renderer asks for a key once and keeps what
+    /// it is lent. Equal keys give equal coverage for as long as
+    /// [`generation`](Self::generation) does not change.
+    fn coverage(&self, key: GlyphKey, f: &mut dyn FnMut(u32, u32, &[u8]));
+
+    /// Changes when equal keys may no longer mean equal coverage, or equal
+    /// runs equal placements: a face was replaced. A renderer that caches
+    /// either compares this before each frame and drops what it kept.
+    fn generation(&self) -> u32;
+}
+
+#[cfg(test)]
+mod pen_tests {
+    use super::*;
+
+    /// **`pen_of` rounds as it did in the shell** — M92/T92.16: every
+    /// phase-0 glyph is drawn at `f32::round` of its position, which the
+    /// core's own `num::round` is not (it takes a negative half up).
+    /// Every sixteenth from -64 to 64, and the values either side of each
+    /// half. *Injection:* `num::round` in its place: 64 negative halves
+    /// differ, the first at -63.5.
+    #[test]
+    fn pen_of_rounds_as_std_does() {
+        let key = GlyphKey { px_bits: 16.0f32.to_bits(), index: 1, face: 0, phase: 0 };
+        let p = Placement { key, x: 0.0, y: 0.0, w: 8, h: 8 };
+        let (mut checked, mut wrong, mut halves) = (0, alloc::vec::Vec::new(), 0);
+        for i in -1024..=1024 {
+            let x = i as f32 / 16.0;
+            // The value and its two neighbours; zero's lower neighbour by
+            // bits is a NaN, which equals nothing.
+            for x in [x, f32::from_bits(x.to_bits().wrapping_sub(1)), f32::from_bits(x.to_bits() + 1)] {
+                if !x.is_finite() {
+                    continue;
+                }
+                checked += 1;
+                halves += usize::from(x < 0.0 && x.fract() == -0.5);
+                if pen_of(x, &p).x != x.round() {
+                    wrong.push(x);
+                }
+            }
+        }
+        std::println!("pen_of against f32::round: {checked} positions, {halves} negative halves, {} differ (bound 0): {:?}", wrong.len(), wrong.first());
+        assert!(halves >= 64, "setup: only {halves} negative halves were tried");
+        assert!(wrong.is_empty(), "{} positions round otherwise than f32::round, the first {}", wrong.len(), wrong[0]);
+    }
+}

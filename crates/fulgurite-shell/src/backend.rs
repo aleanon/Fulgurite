@@ -29,7 +29,7 @@
 //!
 //! Nothing in it names a window system: it needs [`FrameSource`](crate::session::FrameSource),
 //! [`Color`](fulgurite::Color), `Instant`, [`ImageSource`](fulgurite::ImageSource),
-//! [`FontStack`](crate::text::FontStack) and [`Frame`](crate::backend::Frame), all shell or core types. In the window
+//! the fonts object ([`Fonts`](crate::fonts::Fonts)) and [`Frame`](crate::backend::Frame), all shell or core types. In the window
 //! crate it could only be *implemented* by code that also linked winit,
 //! and a program's description (`Program`, here) could not name it, so a
 //! custom renderer had no door (M83, "custom renderer injection"). Here,
@@ -46,10 +46,18 @@
 //! implements it with no images, no resize and no name; merging would
 //! widen what the ABI stamp covers for no user.
 //!
-//! Behind `truetype`, as `session` and `text` are, because
-//! [`FrameSource`](crate::session::FrameSource) and [`FontStack`](crate::text::FontStack) are; `raw-window-handle` is optional
-//! under the same feature, so the shell's default build gains no crate
-//! (`docs/results-shader.md` T83.1).
+//! Behind `session`, as the session module is, because
+//! [`FrameSource`](crate::session::FrameSource) and [`Fonts`](crate::fonts::Fonts) are;
+//! `raw-window-handle` is optional under the same feature, so the shell's
+//! default build gains no crate (`docs/results-shader.md` T83.1).
+//!
+//! # It names no font library
+//!
+//! Until M92/T92.16 `BackendTarget::font` and [`Backend::set_font`](crate::backend::Backend::set_font) took
+//! the shell's fontdue stack, so every backend linked fontdue whatever it
+//! drew text with (R-g-trait-3, R-g-text-4). They take the fonts object
+//! now: a backend asks it for a painter ([`Fonts::painter`](crate::fonts::Fonts::painter), the core's
+//! `TextPaint`) and draws through that (`docs/seams-decision.md` §5).
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -58,7 +66,7 @@ use fulgurite::Color;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
 use crate::session::FrameSource;
-use crate::text::FontStack;
+use crate::fonts::Fonts;
 
 /// What one presented frame cost, in nanoseconds.
 ///
@@ -125,9 +133,9 @@ pub struct BackendTarget {
     /// (M81/T81.4). A backend that rasterises text with any other draws
     /// glyphs into boxes sized for a different face. `None` when the
     /// session's source resolved to no face, as the block stand-in
-    /// measures. A concrete stack until M92/T92.16 gives the fonts object
-    /// its paint side (`docs/seams-decision.md` §5).
-    pub font: Option<FontStack>,
+    /// measures. The fonts object, whose painter the backend draws with
+    /// ([`Fonts::painter`], M92/T92.16).
+    pub font: Option<Arc<dyn Fonts>>,
     /// Whether a CPU rasteriser such as llvmpipe counts as an adapter
     /// (M51/T51.2): `true` under `Prefer::Gpu` only.
     pub accept_cpu: bool,
@@ -205,18 +213,24 @@ pub trait Backend {
     /// compile.
     fn invalidate_images(&mut self);
 
-    /// **Rasterise text with `font` from the next frame on** — M81/T81.4
+    /// **Draw text with `fonts` from the next frame on, or with the block
+    /// stand-in when there is none** — M81/T81.4
     /// (`docs/plan-shaped-paint.md`, "Choosing is a `Program` setting").
     /// The window calls it after a swap whose session answers a
     /// `Session::font_source` that names another stack than the one it
-    /// rendered with — other faces, or another mode — then repaints all:
-    /// the new build measures with the stack it was lent, and a backend
-    /// left on the old one would draw `Complex` boxes with `Basic` glyphs,
-    /// or one face's boxes with another's.
+    /// rendered with — other faces, another mode, or no face at all —
+    /// then repaints all: the new build measures with what it was lent,
+    /// and a backend left on the old stack would draw `Complex` boxes with
+    /// `Basic` glyphs, or one face's boxes with another's.
     ///
-    /// **Required, not provided**: a default that ignored the stack is
+    /// **`None` is a value** (M92/T92.16, R-g-close-17). It took a stack,
+    /// so a build whose source resolved to no face could not be passed
+    /// on: its session measured with the block stand-in while the backend
+    /// went on drawing the old face's glyphs into those boxes.
+    ///
+    /// **Required, not provided**: a default that ignored the fonts is
     /// exactly that defect, and it would compile.
-    fn set_font(&mut self, font: FontStack);
+    fn set_font(&mut self, fonts: Option<Arc<dyn Fonts>>);
 
     /// **The program's custom shaders** — M83/T83.4
     /// (`docs/plan-gpu-extension.md`, "Shaders are data, delivered to the

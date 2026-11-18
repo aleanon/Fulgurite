@@ -54,7 +54,7 @@ fn main() {
     for (w, h, label) in [(1920u32, 1080u32, "1080p"), (3840, 2160, "4K")] {
         let mut list = DisplayList::new();
         scene(w, h, &mut list);
-        let mut canvas = Canvas::with_font(w, h, font.clone());
+        let mut canvas = Canvas::with_font(w, h, &font);
         let full_area = [0.0, 0.0, w as f32, h as f32];
         let full = best(20, || canvas.render_within(&list, full_area));
         println!("{label:<10} {:>6} {full:>10.2} {:>25}", 1, "1.00x (baseline)");

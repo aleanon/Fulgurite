@@ -69,7 +69,7 @@ unsafe impl GlobalAlloc for Counting {
 static A: Counting = Counting;
 
 fn frame(stack: &FontStack, weight: f32) {
-    let mut c = Canvas::with_font(200, 40, stack.clone());
+    let mut c = Canvas::with_font(200, 40, stack);
     let mut l = DisplayList::new();
     l.text_weighted([4.0, 4.0, 196.0, 36.0], "Regular text 0123", 16.0, weight, Color(0, 0, 0, 255));
     c.render(&l, 200, 40);
@@ -429,7 +429,7 @@ mod held {
     /// A frame of Latin and Hebrew at `weight`, so a `Complex` stack
     /// shapes; the canvas is kept, as a window keeps its own.
     fn draw(stack: &FontStack, weight: f32) -> Canvas {
-        let mut c = Canvas::with_font(200, 40, stack.clone());
+        let mut c = Canvas::with_font(200, 40, stack);
         let mut l = DisplayList::new();
         l.text_weighted([4.0, 4.0, 196.0, 36.0], "Regular \u{5e9}\u{5dc}\u{5d5}\u{5dd} 0123", 16.0, weight, Color(0, 0, 0, 255));
         c.render(&l, 200, 40);
@@ -495,7 +495,7 @@ mod held {
         let keeps = cfg!(any(feature = "shaping", feature = "vector-text"));
         let mode = |s: FontStack| {
             #[cfg(feature = "shaping")]
-            let s = s.with_shaping(fulgurite_shell::text::Shaping::Complex);
+            let s = s.with_shaping(fulgurite_shell::fonts::Shaping::Complex);
             s
         };
         let above = |held: usize| held as isize - face as isize - frame as isize;
@@ -648,7 +648,7 @@ fn resident(build: impl FnOnce() -> FontStack) -> (usize, FontStack, Canvas) {
     // and would load no bytes to measure.
     let base = LIVE.load(Relaxed);
     let stack = build();
-    let mut c = Canvas::with_font(200, 40, stack.clone());
+    let mut c = Canvas::with_font(200, 40, &stack);
     let mut l = DisplayList::new();
     l.text_weighted([4.0, 4.0, 196.0, 36.0], "Regular \u{5e9}\u{5dc}\u{5d5}\u{5dd} 0123", 16.0, 400.0, Color(0, 0, 0, 255));
     c.render(&l, 200, 40);
@@ -666,7 +666,8 @@ fn resident(build: impl FnOnce() -> FontStack) -> (usize, FontStack, Canvas) {
 #[cfg(feature = "shaping")]
 #[test]
 fn a_complex_stack_keeps_one_copy_of_its_face_bytes() {
-    use fulgurite_shell::text::{text_counters, Shaping};
+    use fulgurite_shell::fonts::Shaping;
+    use fulgurite_shell::text::text_counters;
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fonts/DejaVuSans.ttf");
     let file = std::fs::metadata(PATH).expect("the pinned face").len() as usize;

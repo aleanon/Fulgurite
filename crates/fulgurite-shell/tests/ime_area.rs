@@ -145,7 +145,7 @@ fn measure(font: &FontStack, c: &Case, scale: f32) -> Measured {
     }
     let reported = h.caret_rect().unwrap_or_else(|| panic!("{}: Host::caret_rect is None with the field focused", c.name));
 
-    let mut canvas = Canvas::with_font(pw, ph, font.clone());
+    let mut canvas = Canvas::with_font(pw, ph, font);
     canvas.clear(Color(255, 255, 255, 255));
     h.render(&mut canvas);
 
@@ -327,7 +327,7 @@ fn line_ink(font: &FontStack, scale: f32, wid: &str, aw: f32) -> LineInk {
     assert_eq!(caret, len - 3, "setup: {wid}: the caret is not before `dog`");
     let before_dog = h.caret_rect().expect("a caret rect")[0];
 
-    let mut canvas = Canvas::with_font(pw, ph, font.clone());
+    let mut canvas = Canvas::with_font(pw, ph, font);
     canvas.clear(Color(255, 255, 255, 255));
     h.render(&mut canvas);
     // The end caret's row, inside the padded box: the border and the
@@ -418,7 +418,7 @@ fn the_caret_sits_on_the_painted_glyphs_basic() {
 fn the_caret_sits_on_the_painted_glyphs_complex() {
     let font = FontStack::from_static(pinned::bytes(), None)
         .expect("the pinned face parses")
-        .with_shaping(fulgurite_shell::text::Shaping::Complex);
+        .with_shaping(fulgurite_shell::fonts::Shaping::Complex);
     let off = caret_on_glyphs(&font, "Complex");
     assert!(off.is_empty(), "the caret is not on the painted glyphs: {off:?}");
 }
@@ -509,7 +509,7 @@ fn fixed_width_area<I: fulgurite::invalidate::Invalidation>(font: &FontStack) ->
     assert_eq!(h.app.ui.latin.caret(), LATIN.len(), "setup: the caret did not reach the text's end");
     let r = h.caret_rect().expect("a caret rect");
     let line = h.app.ui.latin.caret_line();
-    let mut canvas = Canvas::with_font(pw, ph, font.clone());
+    let mut canvas = Canvas::with_font(pw, ph, font);
     canvas.clear(Color(255, 255, 255, 255));
     h.render(&mut canvas);
     // Rows of ink inside the padded box, grouped into lines by the blank

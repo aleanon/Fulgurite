@@ -155,7 +155,8 @@ mod complex {
     use fulgurite::{App as DeriveApp, StaticTree};
     use fulgurite_shell::session::{Crashing, Local, Offscreen, Screen, Session};
     use fulgurite_shell::software::Canvas;
-    use fulgurite_shell::text::{FontMetrics, FontStack, Shaping};
+    use fulgurite_shell::fonts::Shaping;
+    use fulgurite_shell::text::{FontMetrics, FontStack};
 
     const W: u32 = 360;
     const H: u32 = 80;
@@ -227,7 +228,7 @@ mod complex {
         let mut m = FontMetrics::new(stack.clone());
         host.pump_with(&mut m);
         host.pump_with(&mut m);
-        let mut c = Canvas::with_font(W, H, stack);
+        let mut c = Canvas::with_font(W, H, &stack);
         c.clear(page);
         host.render(&mut c);
         (label(&host.states), c.pixels)

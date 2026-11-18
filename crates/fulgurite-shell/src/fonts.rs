@@ -19,9 +19,9 @@
 //! A session is built with **no** stack. Whoever drives it asks
 //! [`Session::font_source`](crate::session::Session::font_source), finds
 //! or builds the stack for that source
-//! ([`FontStack::shared`](crate::text::FontStack::shared), one per process
-//! per source), and lends it back. [`lend`] is those three steps; the
-//! window slot, [`Offscreen::for_session`](crate::session::Offscreen::for_session)
+//! (`text::FontStack::shared`, one per process
+//! per source), and lends it back. `fonts::lend` is those three steps; the
+//! window slot, `Offscreen::for_session`
 //! and every headless drive call it.
 //!
 //! In a hot window the program lives in the library and the renderer in
@@ -41,8 +41,33 @@ use std::sync::Arc;
 
 use fulgurite::cx::TextMeasure;
 
-use crate::text::Shaping;
 
+/// How a font stack lays a run out — M81/T81.3
+/// (`docs/plan-shaped-paint.md`, "The shaping mode is a property of the
+/// `FontStack`").
+///
+/// - `Basic`, the default: fontdue's own layout — cmap glyphs in logical
+///   order, whole-pixel advances, its own wrap. Byte for byte what every
+///   stack did before the mode existed, with the `shaping` feature
+///   compiled in or not (`tests/basic_placements.rs`).
+/// - `Complex`, only with the shell's `shaping` feature: the
+///   `fulgurite-text` shaper — bidirectional order, joining, marks,
+///   UAX #14 line breaks — for the measure, the cluster query **and the
+///   paint**, since both renderers place glyphs through the stack's
+///   painter ([`Fonts::painter`]).
+///
+/// Chosen per stack, not per run or per widget: the frame's measurer, the
+/// agent's audit measurer and both renderers hold clones of one stack.
+/// A program chooses it with `Program::shaping` (M81/T81.4), and the
+/// window takes it from `Session::font_source`.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Shaping {
+    #[default]
+    Basic = 0,
+    #[cfg(feature = "shaping")]
+    Complex = 1,
+}
 /// One face: a file and the face's index in it, or the face's bytes.
 ///
 /// **Owned** — a path is an `Arc<str>` and bytes an `Arc<[u8]>` — because a
@@ -104,7 +129,7 @@ impl FaceRef {
     /// (`docs/seams-decision.md` §4): a source stated in a hot library
     /// crosses to the loader, and must not point into the library's image.
     /// A program that builds its own stack with no source in between pays
-    /// none: [`FontStack::from_static`](crate::text::FontStack::from_static).
+    /// none: `text::FontStack::from_static`.
     pub fn from_static(bytes: &'static [u8]) -> Self {
         type Table = Vec<(usize, usize, std::sync::Weak<[u8]>)>;
         static TABLE: std::sync::Mutex<Table> = std::sync::Mutex::new(Vec::new());
@@ -136,7 +161,7 @@ impl core::fmt::Debug for FaceRef {
 pub enum Primary {
     /// The platform's sans-serif face: `FULGURITE_FONT` when it is set,
     /// else the first candidate pair found
-    /// ([`FontStack::system`](crate::text::FontStack::system)). What a
+    /// (`text::FontStack::system`). What a
     /// program that says nothing gets.
     #[default]
     System,
@@ -164,7 +189,7 @@ pub enum Fallbacks {
 /// pointer and no trait object, so it can cross a hot library's boundary
 /// by value. `Eq` and `Hash`, so the process finds the stack it already
 /// built for an equal source
-/// ([`FontStack::shared`](crate::text::FontStack::shared)).
+/// (`text::FontStack::shared`).
 ///
 /// ```
 /// use fulgurite_shell::fonts::{FaceRef, FontSource};
@@ -219,14 +244,24 @@ impl FontSource {
 /// itself instead of what it wraps (`AGENT.md`: a provided method is right
 /// for a leaf and wrong for a wrapper).
 ///
-/// The paint side joins this trait in M92/T92.16
-/// (`docs/seams-decision.md` §5); until then a renderer is handed the
-/// stack [`lend`] returns.
+/// **Both sides of text come from here** (M92/T92.16,
+/// `docs/seams-decision.md` §5): a session takes its measurer and a
+/// renderer its painter, so the box a run is measured into and the glyphs
+/// drawn into it are one face's. The shell's fontdue stack
+/// (`text::FontStack`, behind `truetype`) is one implementor; a consumer's
+/// own — a baked face, a platform's text API — is another, and a window
+/// built without `truetype` draws with it and links no fontdue.
 pub trait Fonts: Send + Sync {
     /// A measurer over this stack for a display of `scale` physical pixels
     /// per logical one. The session keeps one and owns it: it holds the
     /// layout scratch, and its [`TextMeasure::generation`] is new, so no
     /// text memo measured by another is served.
+    ///
+    /// **An implementor's measurer must answer a generation of its own**,
+    /// not the trait's default 0, which is the block stand-in's: a session
+    /// that measured with the stand-in and is then lent a measurer
+    /// answering 0 keeps every box the stand-in measured
+    /// (`fixtures/text-paint` met it, M92/T92.16).
     fn measurer(&self, scale: f32) -> Box<dyn TextMeasure>;
     /// How this stack lays runs out.
     fn shaping(&self) -> Shaping;
@@ -235,27 +270,51 @@ pub trait Fonts: Send + Sync {
     /// (`app.process`'s `fonts`), so "which face did this window find" is
     /// a question with an answer.
     fn describe(&self) -> String;
+    /// A painter over this stack: what a renderer places runs and asks
+    /// glyph coverage through (`fulgurite::text::TextPaint`). One per
+    /// renderer, which owns it: it holds the scratch a placing needs.
+    /// `Send + Sync`, because a banded rasteriser asks coverage from its
+    /// workers.
+    fn painter(&self) -> Box<dyn fulgurite::text::TextPaint + Send + Sync>;
 }
 
 /// **Find or build the stack `session` asks for, and lend it** — the
 /// three steps every driver of a session takes
 /// (`docs/seams-decision.md` §4, "One path, hot or not"): ask
 /// [`Session::font_source`](crate::session::Session::font_source), take
-/// the stack for it
-/// ([`FontStack::shared`](crate::text::FontStack::shared)), and hand it to
+/// the stack for it (`text::FontStack::shared`), and hand it to
 /// [`Session::set_fonts`](crate::session::Session::set_fonts).
 ///
-/// **What it returns is the stack a renderer of this session's frames must
-/// draw with**: the same one, so the box a run was measured into is the box
-/// it is drawn into. `None` when the source resolves to no face — no
-/// system face on this machine and no `bundled-font` — and the session
-/// then measures with the block stand-in, as a canvas without a face draws
-/// it; the session says so through the agent.
+/// **What it returns is the object a renderer of this session's frames
+/// must draw with**: the same one, so the box a run was measured into is
+/// the box it is drawn into. The fonts object and not the stack since
+/// M92/T92.16: a renderer takes its painter from it ([`Fonts::painter`])
+/// and names no font library. `None` when the source resolves to no face
+/// — no system face on this machine and no `bundled-font` — and the
+/// session then measures with the block stand-in, as a canvas without a
+/// face draws it; the session says so through the agent.
 ///
-/// Call it again after a hot swap: an equal source answers the same stack,
-/// with nothing parsed.
-pub fn lend(session: &mut dyn crate::session::Session) -> Option<Arc<crate::text::FontStack>> {
-    let stack = crate::text::FontStack::shared(&session.font_source());
-    session.set_fonts(stack.clone().map(|s| s as Arc<dyn Fonts>));
-    stack
+/// Call it again after a hot swap: an equal source answers the same
+/// object ([`same`]), with nothing parsed.
+///
+/// Behind `truetype`: it builds the shell's fontdue stack. A driver with
+/// its own implementor of [`Fonts`] hands it to
+/// [`Session::set_fonts`](crate::session::Session::set_fonts) itself.
+#[cfg(feature = "truetype")]
+pub fn lend(session: &mut dyn crate::session::Session) -> Option<Arc<dyn Fonts>> {
+    let fonts = crate::text::FontStack::shared(&session.font_source()).map(|s| s as Arc<dyn Fonts>);
+    session.set_fonts(fonts.clone());
+    fonts
+}
+
+/// Whether two lent objects are one: the same allocation, not merely
+/// equal stacks. What a window compares after a hot swap to decide
+/// whether its backend needs the new build's fonts
+/// (`backend::Backend::set_font`); two absent ones are the same.
+pub fn same(a: Option<&Arc<dyn Fonts>>, b: Option<&Arc<dyn Fonts>>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => core::ptr::addr_eq(Arc::as_ptr(a), Arc::as_ptr(b)),
+        (None, None) => true,
+        _ => false,
+    }
 }

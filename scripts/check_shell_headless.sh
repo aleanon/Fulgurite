@@ -6,9 +6,17 @@
 # failed to compile if that premise broke: a dependency edge is
 # invisible until someone counts it, so this counts it.
 #
-# Two builds, because T83.1's `backend` module lives behind the shell's
-# `truetype` (its `FrameSource`, `Screen` and `FontStack` are there): the
-# default (`default = []`) and `--features truetype`. Each is read with
+# Three builds: the default (`default = []`), `--features session` and
+# `--features truetype`. T83.1's `backend` module lives behind `session`
+# (behind `truetype` until M92/T92.16 split that in two).
+#
+# **And the `session` build names no font library** (M92/T92.16,
+# docs/seams-decision.md §5): a session measures and a backend draws
+# through the fonts object, so the half of the shell a consumer's own
+# renderer and face need must hold no fontdue and no ttf-parser. That is
+# an edge too, as invisible as the others until it is counted.
+#
+# Each is read with
 # `cargo tree -e normal --locked --offline` and its unique-crate count
 # printed the way K2 counts (`--prefix none`, `(*)` stripped, `sort -u`;
 # docs/plan-iced-roadmap.md K2). A crate of the winit, softbuffer or wgpu
@@ -31,9 +39,10 @@ fail=0
 err=$(mktemp) || exit 1
 trap 'rm -f "$err"' EXIT
 
-for build in default truetype; do
+FONTS='^(fontdue|ttf-parser|rustybuzz) v'
+for build in default session truetype; do
     args=(-p fulgurite-shell -e normal --locked --offline --prefix none)
-    [ "$build" = truetype ] && args+=(--features truetype)
+    [ "$build" = default ] || args+=(--features "$build")
     if ! out=$(cargo tree "${args[@]}" 2>"$err"); then
         echo "check_shell_headless: cargo tree failed for the $build build -- not a pass:" >&2
         tail -5 "$err" >&2
@@ -46,6 +55,13 @@ for build in default truetype; do
     crates=$(printf '%s\n' "$out" | sed 's/ (\*)$//' | sort -u)
     n=$(printf '%s\n' "$crates" | grep -c .)
     bad=$(printf '%s\n' "$crates" | grep -E "$FORBIDDEN" | sed 's/ (.*$//' | tr '\n' ' ')
+    if [ "$build" != truetype ]; then
+        fonts=$(printf '%s\n' "$crates" | grep -E "$FONTS" | sed 's/ (.*$//' | tr '\n' ' ')
+        if [ -n "$fonts" ]; then
+            echo "check_shell_headless: the shell's $build build depends on ${fonts% } -- the text-paint seam (M92/T92.16) needs a session and a backend with no font library" >&2
+            fail=1
+        fi
+    fi
     if [ -n "$bad" ]; then
         echo "check_shell_headless: the shell's $build build depends on ${bad% } -- the backend seam (D1 b) needs a shell with no window or GPU crate" >&2
         fail=1

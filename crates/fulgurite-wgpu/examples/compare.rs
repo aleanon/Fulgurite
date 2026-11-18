@@ -46,7 +46,7 @@ fn main() {
     l.text_weighted([250.0, 240.0, 460.0, 275.0], "BOLD 123", 26.0, 700.0, Color(0, 0, 0, 255));
 
     let mut c = match font.clone() {
-        Some(f) => Canvas::with_font(W, H, f),
+        Some(f) => Canvas::with_font(W, H, &f),
         None => Canvas::new(W, H),
     };
     c.clear(PAGE);
@@ -59,7 +59,7 @@ fn main() {
     };
     println!("gpu: {}", g.adapter());
     if let Some(f) = font {
-        g.set_font(f);
+        g.set_font(Some(&f));
     }
     g.clear(PAGE);
     g.render(&l, W, H);

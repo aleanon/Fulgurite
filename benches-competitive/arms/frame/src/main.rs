@@ -140,7 +140,7 @@ fn pump_rows(n: usize, iters: usize, font: &FontStack) {
         Rule::new(Selector::Kind("Ui"), Patch::new().width(Length::Fixed(W as f32))),
     ]);
     let mut metrics = FontMetrics::new(font.clone());
-    let mut canvas = Canvas::with_font(W, H, font.clone());
+    let mut canvas = Canvas::with_font(W, H, font);
     let view = [0.0, 0.0, W as f32, H as f32];
 
     // One pump, timed, then the untimed raster of what it damaged.
@@ -271,7 +271,7 @@ fn main() {
 
     let mut list = DisplayList::new();
     let canvas_font = font.clone();
-    let mut canvas = Canvas::with_font(W, H, font);
+    let mut canvas = Canvas::with_font(W, H, &font);
     let mut retain = Incremental::default();
 
     let layout = |ui: &mut Ui, st: &mut Vec<fulgurite::NodeState>, m: &mut FontMetrics| {

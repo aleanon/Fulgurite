@@ -74,7 +74,7 @@ fn a_caret_frame_allocates_nothing_this_crate_owns() {
     eprintln!("gpu: {}", g.adapter());
     let face = fulgurite_shell::text::FontStack::system()
         .expect("the caret frame shapes a label, which needs a real face");
-    g.set_font(face);
+    g.set_font(Some(&face));
 
     let empty = DisplayList::new();
     let mut caret = DisplayList::new();

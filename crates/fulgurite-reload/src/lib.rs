@@ -428,7 +428,7 @@ pub mod abi {
                 ("Reissued", type_name::<fulgurite_shell::Reissued>()),
                 ("Screen", type_name::<dyn fulgurite_shell::session::Screen>()),
                 ("ShaderTable", type_name::<fulgurite_shell::shader::ShaderTable<'static>>()),
-                ("Shaping", type_name::<fulgurite_shell::text::Shaping>()),
+                ("Shaping", type_name::<fulgurite_shell::fonts::Shaping>()),
                 ("String", "alloc::string::String"),
                 ("TrayModel", type_name::<fulgurite_shell::tray::TrayModel>()),
                 ("Vec", "alloc::vec::Vec"),

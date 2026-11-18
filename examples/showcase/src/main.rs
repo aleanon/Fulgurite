@@ -835,7 +835,7 @@ fn shot(path: &str, entry: usize, open: bool) {
         };
     }
     let mut c = match stack {
-        Some(f) => Canvas::with_font(W, H, f),
+        Some(f) => Canvas::with_font(W, H, &f),
         None => Canvas::new(W, H),
     };
     // The window's images, so the shot draws what the window draws.
@@ -995,7 +995,7 @@ fn demo_frame(p: &Program<Show>, prep: impl FnOnce(&mut fulgurite_shell::Host<Sh
         }
     }
     let mut c = match stack {
-        Some(f) => Canvas::with_font(W, H, f),
+        Some(f) => Canvas::with_font(W, H, &f),
         None => Canvas::new(W, H),
     };
     // The window's images (M84/T84.3), as `shot` hands them.
@@ -1079,7 +1079,7 @@ fn press_shot(path: &str, entry: usize, which: usize) {
     pump(&mut host);
 
     let mut c = match FontStack::system() {
-        Some(f) => Canvas::with_font(W, H, f),
+        Some(f) => Canvas::with_font(W, H, &f),
         None => Canvas::new(W, H),
     };
     c.clear(palette().page);
@@ -1153,7 +1153,7 @@ fn seq_shot(stem: String) {
             pump(&mut host);
         }
         let mut c = match FontStack::system() {
-            Some(f) => Canvas::with_font(W, H, f),
+            Some(f) => Canvas::with_font(W, H, &f),
             None => Canvas::new(W, H),
         };
         c.clear(palette().page);
@@ -1328,9 +1328,9 @@ const FILLS: [fulgurite::style::Fill; 1] = [fulgurite::style::Fill::new(
 /// `shaping` feature, `Basic` otherwise (M81/T81.4). The window, `--shot`
 /// and `--demo` all follow it through [`program`].
 #[cfg(feature = "shaping")]
-const SHAPING: fulgurite_shell::text::Shaping = fulgurite_shell::text::Shaping::Complex;
+const SHAPING: fulgurite_shell::fonts::Shaping = fulgurite_shell::fonts::Shaping::Complex;
 #[cfg(not(feature = "shaping"))]
-const SHAPING: fulgurite_shell::text::Shaping = fulgurite_shell::text::Shaping::Basic;
+const SHAPING: fulgurite_shell::fonts::Shaping = fulgurite_shell::fonts::Shaping::Basic;
 
 /// The program's sheet for the `Label` demo's switches (M80/T80.2, T80.3).
 // ANCHOR: line_height
@@ -2124,7 +2124,7 @@ mod tests {
             h.pump_with(&mut m);
             h.post(Event::Key { key: fulgurite::event::Key::Escape, down: true });
             h.pump_with(&mut m);
-            let (mut full, mut part) = (Canvas::with_font(w, hh, font.clone()), Canvas::with_font(w, hh, font.clone()));
+            let (mut full, mut part) = (Canvas::with_font(w, hh, &font), Canvas::with_font(w, hh, &font));
             for c in [&mut full, &mut part] {
                 c.clear(palette().page);
                 fulgurite::Renderer::render(c, &h.list, w, hh);
@@ -3976,7 +3976,8 @@ mod snap_cost {
 #[cfg(all(test, feature = "shaping"))]
 mod shaping_shot {
     use super::*;
-    use fulgurite_shell::text::{FontStack, Shaping};
+    use fulgurite_shell::fonts::Shaping;
+    use fulgurite_shell::text::FontStack;
 
     fn differing(a: &(Vec<u8>, [usize; 4]), b: &(Vec<u8>, [usize; 4])) -> usize {
         assert_eq!(a.1, b.1, "the two crops differ, so the frames were not of one layout");

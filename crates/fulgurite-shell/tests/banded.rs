@@ -109,7 +109,7 @@ fn render(w: u32, h: u32, damage: Option<[f32; 4]>) -> Vec<u8> {
     let mut c = Canvas::with_font(
         w,
         h,
-        fulgurite_shell::text::FontStack::from_bytes(face(), None).expect("the pinned face parses"),
+        &fulgurite_shell::text::FontStack::from_bytes(face(), None).expect("the pinned face parses"),
     );
     #[cfg(not(feature = "truetype"))]
     let mut c = Canvas::new(w, h);
@@ -304,7 +304,7 @@ fn each_visible_run_is_shaped_once_per_frame() {
             })
             .count();
         let f = FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses");
-        let mut c = Canvas::with_font(w, h, f);
+        let mut c = Canvas::with_font(w, h, &f);
         let bands = c.bands_for_list(&l, None);
         let _one = one();
         // The canvas's first frame: nothing is kept yet, so every visible
@@ -385,7 +385,7 @@ fn an_unchanged_run_is_not_laid_out_again() {
             .count() as u64
     };
     let stack = || FontStack::from_bytes(face(), None).expect("the pinned face parses");
-    let mut c = Canvas::with_font(w, h, stack());
+    let mut c = Canvas::with_font(w, h, &stack());
     let _one = one();
     let count = |c: &mut Canvas, l: &DisplayList, r: [f32; 4]| {
         let before = text_counters();
@@ -447,7 +447,7 @@ fn an_unchanged_run_is_not_laid_out_again() {
     let stats = c.kept_run_stats();
     assert!(stats.hits > 0, "setup: the warm canvas found no kept run");
     let cold = {
-        let mut cold = Canvas::with_font(w, h, stack());
+        let mut cold = Canvas::with_font(w, h, &stack());
         fulgurite::Renderer::render(&mut cold, &l, w, h);
         cold.pixels.clone()
     };
@@ -482,7 +482,7 @@ fn kept_placements_are_bounded_by_what_a_raster_reads() {
         l.text([16.0, 770.0, 1264.0, 792.0], &format!("a row that changes on every frame: {k:06}"), 14.0, Color(20, 20, 30, 255));
         l
     };
-    let mut c = Canvas::with_font(w, h, FontStack::from_bytes(face(), None).expect("the pinned face parses"));
+    let mut c = Canvas::with_font(w, h, &FontStack::from_bytes(face(), None).expect("the pinned face parses"));
     let _one = one();
     fulgurite::Renderer::render(&mut c, &frame(0), w, h);
     let first = c.kept_run_stats();

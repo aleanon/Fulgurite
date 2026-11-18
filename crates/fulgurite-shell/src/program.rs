@@ -460,7 +460,7 @@ pub struct Program<A: App, I: Invalidation = DefaultInval, R: Retention = Defaul
     pub images: Option<Box<dyn fulgurite::ImageSource>>,
     /// [`Program::backend_with`]'s factory — M83/T83.2. Moved into the
     /// window's `Config` by `run`, once; never read by a hot swap.
-    #[cfg(feature = "truetype")]
+    #[cfg(feature = "session")]
     pub backend_with: Option<crate::backend::BackendFactory>,
     /// [`Program::shaders`]' table — M83/T83.4. Installed in every host
     /// [`Program::host`] builds.
@@ -481,20 +481,20 @@ pub struct Program<A: App, I: Invalidation = DefaultInval, R: Retention = Defaul
     /// headless frame of this program lay text out — M81/T81.4
     /// (`docs/plan-shaped-paint.md`, "Choosing is a `Program` setting").
     /// `Basic` unless [`Program::shaping`] chose `Complex`. Behind
-    /// `truetype`, as [`Shaping`](crate::text::Shaping) is: a build with
-    /// no face has no stack to choose for.
-    #[cfg(feature = "truetype")]
-    pub shaping: crate::text::Shaping,
+    /// `session`, as [`Shaping`](crate::fonts::Shaping) is: a build with
+    /// no session has no stack to choose for.
+    #[cfg(feature = "session")]
+    pub shaping: crate::fonts::Shaping,
     /// Which faces this program's text is measured and drawn with —
     /// M92/T92.10 ([`Program::fonts`]). The system's unless the program
     /// says otherwise. Its own `shaping` field is not read: the mode is
     /// [`Program::shaping`]'s, and [`Program::font_source`] puts the two
     /// together.
-    #[cfg(feature = "truetype")]
+    #[cfg(feature = "session")]
     pub fonts: crate::fonts::FontSource,
-    /// [`Program::windows`]' table — M89/T89.3. Behind `truetype`, as
+    /// [`Program::windows`]' table — M89/T89.3. Behind `session`, as
     /// [`OpenProgram`] is.
-    #[cfg(feature = "truetype")]
+    #[cfg(feature = "session")]
     windows: Option<WindowTable>,
     /// Whether this program is a **daemon** ([`daemon`], M89/T89.6): it
     /// opens no window of its own, and its session runs windowless.
@@ -557,20 +557,20 @@ where
         fills: &[],
         backend: Prefer::Auto,
         images: None,
-        #[cfg(feature = "truetype")]
+        #[cfg(feature = "session")]
         backend_with: None,
         #[cfg(feature = "shader")]
         shaders: &[],
         agent: None,
         workers: None,
-        #[cfg(feature = "truetype")]
+        #[cfg(feature = "session")]
         windows: None,
         windowless: false,
         strategy: core::marker::PhantomData,
         accessible: cfg!(feature = "a11y"),
-        #[cfg(feature = "truetype")]
-        shaping: crate::text::Shaping::Basic,
-        #[cfg(feature = "truetype")]
+        #[cfg(feature = "session")]
+        shaping: crate::fonts::Shaping::Basic,
+        #[cfg(feature = "session")]
         fonts: crate::fonts::FontSource::system(),
     }
 }
@@ -665,21 +665,21 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
             fills: self.fills,
             backend: self.backend,
             images: self.images,
-            #[cfg(feature = "truetype")]
+            #[cfg(feature = "session")]
             backend_with: self.backend_with,
             #[cfg(feature = "shader")]
             shaders: self.shaders,
             agent: self.agent,
             workers: self.workers,
-            #[cfg(feature = "truetype")]
+            #[cfg(feature = "session")]
             windows: self.windows,
             windowless: self.windowless,
             source_root: self.source_root,
             strategy: core::marker::PhantomData,
             accessible: self.accessible,
-            #[cfg(feature = "truetype")]
+            #[cfg(feature = "session")]
             shaping: self.shaping,
-            #[cfg(feature = "truetype")]
+            #[cfg(feature = "session")]
             fonts: self.fonts,
         }
     }
@@ -804,7 +804,7 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     }
 
     /// [`Program::live_lss`] with the reader passed in — M91/T91.43. What
-    /// `OpenProgram::session` (with `truetype`) calls when the window hands it one, so a
+    /// `OpenProgram::session` (with `session`) calls when the window hands it one, so a
     /// release window that hands `None` names no reader
     /// ([`crate::lss::Reader`] says why).
     pub fn live_lss_with(mut self, read: crate::lss::Reader) -> Self
@@ -1096,8 +1096,8 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     /// - A backend it returns is a forwarding wrapper as often as not, so
     ///   every `Backend` method that acts on what it holds is required.
     ///
-    /// Behind the shell's `truetype`, as the `backend` module is.
-    #[cfg(feature = "truetype")]
+    /// Behind the shell's `session`, as the `backend` module is.
+    #[cfg(feature = "session")]
     pub fn backend_with(
         mut self,
         factory: impl FnMut(&crate::backend::BackendTarget) -> Option<Box<dyn crate::backend::Backend>> + 'static,
@@ -1182,8 +1182,8 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     /// its host measured and every headless render agree.
     /// Chosen per program, not per widget: per-widget shaping is reopened
     /// by K81a, not built (`docs/plan-shaped-paint.md`, "Not in M81").
-    #[cfg(feature = "truetype")]
-    pub fn shaping(mut self, shaping: crate::text::Shaping) -> Self {
+    #[cfg(feature = "session")]
+    pub fn shaping(mut self, shaping: crate::fonts::Shaping) -> Self {
         self.shaping = shaping;
         self
     }
@@ -1213,7 +1213,7 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     ///
     /// The source's own `shaping` is replaced by [`Program::shaping`]'s
     /// when the session answers, so the mode has one setter.
-    #[cfg(feature = "truetype")]
+    #[cfg(feature = "session")]
     pub fn fonts(mut self, source: crate::fonts::FontSource) -> Self {
         self.fonts = source;
         self
@@ -1222,8 +1222,8 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     /// The program's font source, in its mode: what its session answers
     /// [`Session::font_source`](crate::session::Session::font_source) with,
     /// and what a headless frame of [`Program::host`] is built from
-    /// ([`FontStack::shared`](crate::text::FontStack::shared)).
-    #[cfg(feature = "truetype")]
+    /// (`text::FontStack::shared`).
+    #[cfg(feature = "session")]
     pub fn font_source(&self) -> crate::fonts::FontSource {
         self.fonts.clone().with_shaping(self.shaping)
     }
@@ -1243,7 +1243,7 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     /// (M89/T89.7), once one has been swapped in. Only the primary
     /// program's agent address and accessibility setting apply: an entry
     /// that sets an address is ignored, with one line on stderr.
-    #[cfg(feature = "truetype")]
+    #[cfg(feature = "session")]
     pub fn windows(mut self, table: WindowTable) -> Self {
         self.windows = Some(table);
         self
@@ -1253,7 +1253,7 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     /// nothing yet — `None` for an index the table has no entry for, for a
     /// program with no table, and for 0, which is this program itself and
     /// not a table entry.
-    #[cfg(feature = "truetype")]
+    #[cfg(feature = "session")]
     pub fn window_program(&self, index: u16) -> Option<Box<dyn OpenProgram>> {
         if index == 0 {
             return None;
@@ -1263,7 +1263,7 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
 
     /// The table [`Program::windows`] set, if any — what a window keeps to
     /// answer `Request::OpenWindow` (M89/T89.3).
-    #[cfg(feature = "truetype")]
+    #[cfg(feature = "session")]
     pub fn window_table(&self) -> Option<WindowTable> {
         self.windows
     }
@@ -1371,7 +1371,7 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
 /// `agent` is the entry's own address, kept only so the window can say
 /// it ignored it: **one agent port**, the primary program's (M15, T89.3
 /// gate 5).
-#[cfg(feature = "truetype")]
+#[cfg(feature = "session")]
 pub struct WindowSpec {
     pub width: u32,
     pub height: u32,
@@ -1408,7 +1408,7 @@ pub struct WindowSpec {
 ///   `#[reload(keep)]` state is carried by that swap (second review A17;
 ///   `session` installs no saver, and `Session::save` without one is
 ///   empty).
-#[cfg(feature = "truetype")]
+#[cfg(feature = "session")]
 pub trait OpenProgram {
     fn spec(&mut self) -> WindowSpec;
     fn session(self: Box<Self>, recover: bool, lss: Option<crate::lss::Reader>) -> Box<dyn crate::session::Session>;
@@ -1434,7 +1434,7 @@ pub trait WindowApp: App {}
 #[cfg(not(feature = "reload"))]
 impl<T: App> WindowApp for T {}
 
-#[cfg(feature = "truetype")]
+#[cfg(feature = "session")]
 impl<A: WindowApp + 'static, I: Invalidation + 'static, R: Retention + 'static> OpenProgram for Program<A, I, R> {
     fn spec(&mut self) -> WindowSpec {
         WindowSpec {
@@ -1470,7 +1470,7 @@ impl<A: WindowApp + 'static, I: Invalidation + 'static, R: Retention + 'static> 
 
 /// **A program's window table** — M89/T89.3: `table(n)` is the program
 /// window `n` (from 1) runs, or `None`. Set with [`Program::windows`].
-#[cfg(feature = "truetype")]
+#[cfg(feature = "session")]
 pub type WindowTable = fn(u16) -> Option<Box<dyn OpenProgram>>;
 
 #[cfg(test)]

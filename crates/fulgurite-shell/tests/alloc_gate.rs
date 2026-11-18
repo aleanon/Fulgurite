@@ -1097,7 +1097,7 @@ mod truetype {
         let f = face();
         let mut m = FontMetrics::new(f.clone());
         let mut host: Host<_, Incremental> = Host::new(PlainApp::default(), 320, 200);
-        let mut canvas = Canvas::with_font(320, 200, f);
+        let mut canvas = Canvas::with_font(320, 200, &f);
         // Warm: every digit's glyph seen, and the canvas's kept runs
         // through two resets, so its buffers are the size they stop at
         // (M92/T92.15). Six digits throughout, so the label's own string
@@ -1174,7 +1174,7 @@ mod truetype {
                 .collect(),
         );
         let mut host: Host<_, Incremental> = Host::new(app, w, h);
-        let mut canvas = Canvas::with_font(w, h, f);
+        let mut canvas = Canvas::with_font(w, h, &f);
         let vp = [0.0, 0.0, w as f32, h as f32];
         host.pump_with(&mut m);
         canvas.render(&host.list, w, h);
@@ -1289,7 +1289,7 @@ mod truetype {
         app.ui.input.set_str("the quick brown fox");
         app.ui.lbl.set_str("a label beside it");
         let mut host: Host<_, Incremental> = Host::new(app, w, h);
-        let mut canvas = Canvas::with_font(w, h, f);
+        let mut canvas = Canvas::with_font(w, h, &f);
         let vp = [0.0, 0.0, w as f32, h as f32];
         host.pump_with(&mut m);
         key(&mut host, &mut m, Key::Tab);
@@ -1378,7 +1378,8 @@ mod complex {
     use fulgurite::prelude::*;
     use fulgurite::{Color, Incremental, Renderer};
     use fulgurite_shell::software::Canvas;
-    use fulgurite_shell::text::{text_counters, FontMetrics, FontStack, Shaping};
+    use fulgurite_shell::fonts::Shaping;
+    use fulgurite_shell::text::{text_counters, FontMetrics, FontStack};
     use fulgurite_shell::Host;
     use fulgurite_widgets::prelude::*;
 
@@ -1415,7 +1416,7 @@ mod complex {
         let f = face();
         let mut m = FontMetrics::new(f.clone());
         let mut host: Host<_, Incremental> = Host::new(MarkApp::default(), 320, 200);
-        let mut canvas = Canvas::with_font(320, 200, f);
+        let mut canvas = Canvas::with_font(320, 200, &f);
         // The 50 counted values first, so the glyph cache has every glyph
         // of theirs at the third it lands on; then 400 more, so the
         // canvas's kept runs have emptied twice, their buffers have stopped
@@ -1472,7 +1473,7 @@ mod complex {
         let f = face();
         let mut m = FontMetrics::new(f.clone());
         let mut host: Host<_, Incremental> = Host::new(PlainApp::default(), 320, 200);
-        let mut canvas = Canvas::with_font(320, 200, f);
+        let mut canvas = Canvas::with_font(320, 200, &f);
         // Warm and counted as `a_truetype_frame_allocates_nothing` is: the
         // kept runs through two resets, then values no frame has shown.
         for i in 0..400 {
@@ -1560,7 +1561,7 @@ mod complex {
         app.ui.title = Label::new("Inbox");
         app.ui.rtl.set(VALUES[0].to_owned());
         let mut host: Host<_, Incremental> = Host::new(app, 320, 120);
-        let mut canvas = Canvas::with_font(320, 120, f);
+        let mut canvas = Canvas::with_font(320, 120, &f);
         canvas.clear(Color(255, 255, 255, 255));
         host.pump_with(&mut m);
         canvas.render(&host.list, 320, 120);

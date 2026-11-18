@@ -97,7 +97,7 @@ fn measure(material: (&'static str, Material), bar_h: f32) -> Row {
     app.ui.under.mark.set("A".to_string());
     let mut host: Host<Demo> = Host::new(app, W, H);
     host.set_stylesheet(&sheet(bar_h));
-    let mut canvas = Canvas::with_font(W, H, font);
+    let mut canvas = Canvas::with_font(W, H, &font);
     let vp = [0.0, 0.0, W as f32, H as f32];
     host.pump_with(&mut m);
     host.pump_with(&mut m);

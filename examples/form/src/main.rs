@@ -172,7 +172,7 @@ fn form(path: &str) {
     }
     let mut metrics = FontStack::system().map(FontMetrics::new);
     let mut canvas = match FontStack::system() {
-        Some(f) => Canvas::with_font(w, h, f),
+        Some(f) => Canvas::with_font(w, h, &f),
         None => Canvas::new(w, h),
     };
     let pump = |host: &mut Host<Form>, m: &mut Option<FontMetrics>| match m.as_mut() {

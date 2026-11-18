@@ -94,7 +94,8 @@ fn ui_lint_measures_with_the_sessions_face() {
 #[test]
 fn ui_lint_shapes_with_the_sessions_stack() {
     use fulgurite::TextMeasure;
-    use fulgurite_shell::text::{FontMetrics, Shaping};
+    use fulgurite_shell::fonts::Shaping;
+    use fulgurite_shell::text::FontMetrics;
 
     #[derive(StaticTree, Default)]
     #[widget(row, spacing = 0.0)]

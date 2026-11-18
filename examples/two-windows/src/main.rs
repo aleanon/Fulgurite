@@ -386,7 +386,7 @@ pub fn detail() -> Program<Detail> {
         .size(300, 400)
         .page(PAGE)
         .on_key(detail_keys)
-        .shaping(fulgurite_shell::text::Shaping::Complex)
+        .shaping(fulgurite_shell::fonts::Shaping::Complex)
         .images(Swatch::new(DETAIL_SWATCH))
         .agent("127.0.0.1:7999")
 }

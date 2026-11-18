@@ -94,7 +94,7 @@ fn row(name: &str, font: &FontStack, list: &DisplayList, regions: &[[f32; 4]], n
     let meet: usize = runs.iter().map(Vec::len).sum();
     assert!(meet > 0, "setup: no run meets the {name} row's regions");
     for (r, want) in regions.iter().zip(&runs) {
-        let mut fresh = Canvas::with_font(W, H, font.clone());
+        let mut fresh = Canvas::with_font(W, H, font);
         let before = text_counters().shaped;
         fresh.render_within(list, *r);
         let first = text_counters().shaped - before;
@@ -107,7 +107,7 @@ fn row(name: &str, font: &FontStack, list: &DisplayList, regions: &[[f32; 4]], n
         );
     }
 
-    let mut canvas = Canvas::with_font(W, H, font.clone());
+    let mut canvas = Canvas::with_font(W, H, font);
     // Warm: the glyph cache and every buffer hold this frame.
     canvas.render_within(list, [0.0, 0.0, W as f32, H as f32]);
     for r in regions {

@@ -107,7 +107,7 @@ fn a_keystroke_scales_linearly_with_the_document() {
     // the first arm twice: count the '?'s the painter lays out.
     let (q, _) = font.place_run("?", 16.0, 400.0, f32::INFINITY);
     let (sub, _) = font.place_run(&text(2048, Some('\u{4f60}')), 16.0, 400.0, f32::INFINITY);
-    let substituted = sub.iter().filter(|p| p.id == q[0].id).count();
+    let substituted = sub.iter().filter(|p| p.key == q[0].key).count();
     println!("substituted arm: {substituted} glyphs substituted in 2 KB (bound > 0)");
     assert!(substituted > 0, "setup: nothing was substituted, so the second arm cannot reach remap");
 

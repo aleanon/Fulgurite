@@ -51,12 +51,12 @@ fn paint(font: &FontStack, text: &str) -> (u64, Vec<u16>, f32) {
     let w = FontMetrics::new(font.clone()).measure(text, 24.0, f32::INFINITY).w;
     let mut list = DisplayList::new();
     list.text_weighted([4.0, 4.0, 4.0 + w, 40.0], text, 24.0, 400.0, Color(0, 0, 0, 255));
-    let mut c = Canvas::with_font(200, 48, font.clone());
+    let mut c = Canvas::with_font(200, 48, font);
     c.clear(Color(255, 255, 255, 255));
     c.render(&list, 200, 48);
     let hash = c.pixels.iter().fold(0xcbf29ce484222325u64, |h, &b| (h ^ b as u64).wrapping_mul(0x100000001b3));
     let (placed, _) = font.place_run(text, 24.0, 400.0, f32::INFINITY);
-    (hash, placed.iter().map(|p| p.id.index()).collect(), w)
+    (hash, placed.iter().map(|p| p.key.index).collect(), w)
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn paint_at(font: &FontStack, text: &str, px: f32) -> (u64, Vec<u16>, f32) {
     let w = FontMetrics::new(font.clone()).measure(text, px, f32::INFINITY).w;
     let mut list = DisplayList::new();
     list.text_weighted([4.0, 4.0, 4.0 + w, 44.0], text, px, 400.0, Color(0, 0, 0, 255));
-    let mut c = Canvas::with_font(240, 48, font.clone());
+    let mut c = Canvas::with_font(240, 48, font);
     c.clear(Color(255, 255, 255, 255));
     c.render(&list, 240, 48);
     let hash = c.pixels.iter().fold(0xcbf29ce484222325u64, |h, &b| (h ^ b as u64).wrapping_mul(0x100000001b3));
@@ -175,12 +175,12 @@ fn a_collection_fallback_is_shaped_at_its_own_index() {
     let font = FontStack::from_static(pinned, None)
         .expect("the pinned face parses")
         .with_fallbacks(&[(TTC, 2)])
-        .with_shaping(fulgurite_shell::text::Shaping::Complex);
+        .with_shaping(fulgurite_shell::fonts::Shaping::Complex);
     assert_eq!(font.face_of('\u{76f4}', 400.0), Some(1), "setup: `直` is not the fallback's");
     let before = fulgurite_shell::text::text_counters().complex;
     let (placed, _) = font.place_run("\u{5e9}\u{76f4}", 24.0, 400.0, f32::INFINITY);
     assert!(fulgurite_shell::text::text_counters().complex > before, "setup: the run did not go through the shaper");
-    let ids: Vec<(u8, u16)> = placed.iter().map(|p| (p.id.key().face, p.id.index())).collect();
+    let ids: Vec<(u8, u16)> = placed.iter().map(|p| (p.key.face, p.key.index)).collect();
     let got = ids.iter().find(|(f, _)| *f == 2).map(|&(_, i)| i);
     println!("`直` shaped from fallback face (collection index 2): glyph {got:?} (face 0 has {in0}, face 2 has {in2}; want {in2}); placed {ids:?}");
     assert_eq!(got, Some(in2), "the shaper took `直`'s glyph from collection index 0");
@@ -211,14 +211,14 @@ fn a_bold_at_a_collection_index_is_that_face() {
     let stack = FontStack::from_collection_files((TTC, 0), Some((TTC, 2))).expect("the collection loads");
     let glyph = |s: &FontStack, text: &str, w: f32| {
         let (placed, _) = s.place_run(text, 24.0, w, f32::INFINITY);
-        placed.iter().map(|p| p.id.index()).find(|&i| i == in0 || i == in2)
+        placed.iter().map(|p| p.key.index).find(|&i| i == in0 || i == in2)
     };
     let (reg, bold) = (glyph(&stack, "\u{76f4}", 400.0), glyph(&stack, "\u{76f4}", 700.0));
     println!("Basic: regular {reg:?} (want {in0}), bold {bold:?} (want {in2})");
     assert_eq!((reg, bold), (Some(in0), Some(in2)), "Basic: a face was not drawn at its own index");
     #[cfg(feature = "shaping")]
     {
-        let complex = stack.with_shaping(fulgurite_shell::text::Shaping::Complex);
+        let complex = stack.with_shaping(fulgurite_shell::fonts::Shaping::Complex);
         // A combining mark makes the run need the shaper (asserted).
         let before = fulgurite_shell::text::text_counters().complex;
         let (reg, bold) = (glyph(&complex, "\u{76f4}\u{301}", 400.0), glyph(&complex, "\u{76f4}\u{301}", 700.0));

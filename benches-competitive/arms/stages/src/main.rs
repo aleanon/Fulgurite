@@ -366,7 +366,7 @@ impl<R: Retention> Rig<R> {
             retain: R::default(),
             input: InputState::default(),
             metrics: FontMetrics::new(font.clone()),
-            canvas: Canvas::with_font(W, H, font.clone()),
+            canvas: Canvas::with_font(W, H, font),
             buf: vec![0u32; (W * H) as usize],
             last_area: None,
             last_damage: Damage::None,
@@ -797,7 +797,7 @@ fn main() {
         None
     } else {
         Gpu::headless(W, H).map(|mut g| {
-            g.set_font(font.clone());
+            g.set_font(Some(&font));
             g
         })
     };

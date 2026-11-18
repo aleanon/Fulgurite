@@ -96,7 +96,7 @@ fn frame(bytes: usize) -> (u64, u64, usize) {
     host.post(Event::Key { key: Key::Tab, down: true });
     host.pump_with(&mut m);
     assert_eq!(host.input.focus, Some(1), "setup: Tab did not focus the area");
-    let mut canvas = Canvas::with_font(w, h, font);
+    let mut canvas = Canvas::with_font(w, h, &font);
     canvas.clear(Color(255, 255, 255, 255));
     host.render(&mut canvas);
 
@@ -110,7 +110,7 @@ fn frame(bytes: usize) -> (u64, u64, usize) {
     // the first frame finds these lines again and places nothing, which
     // would bound nothing. Its glyph cache is warmed below the count, so
     // the allocations are the placing's.
-    let mut canvas = Canvas::with_font(w, h, FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses"));
+    let mut canvas = Canvas::with_font(w, h, &FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses"));
     canvas.clear(Color(255, 255, 255, 255));
     let before = text_counters().placed;
     let a0 = allocs();
@@ -171,7 +171,7 @@ fn a_run_clipped_to_a_few_glyphs_rasterises_only_those() {
     use fulgurite::display::DisplayList;
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let font = FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses");
-    let mut canvas = Canvas::with_font(2000, 60, font);
+    let mut canvas = Canvas::with_font(2000, 60, &font);
     canvas.clear(Color(255, 255, 255, 255));
     let mut l = DisplayList::new();
     let run = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".repeat(2);

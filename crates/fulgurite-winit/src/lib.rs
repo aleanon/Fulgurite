@@ -630,7 +630,7 @@ fn start(session: Box<dyn Session>, config: Config, hot: Option<std::path::PathB
                 win.hot = Some(hot::Hot {
                     reloader: fulgurite_reload::hot::Reloader::new(),
                     build,
-                    metrics: win.slots[0].font.as_deref().cloned().map(FontMetrics::new),
+                    metrics: win.slots[0].font.as_ref().map(|f| f.measurer(1.0)),
                     _watcher: watcher,
                 });
             }
@@ -1521,34 +1521,21 @@ impl Win {
             // different one reaches this slot's backend, and only this
             // slot is repainted.
             let font = fulgurite_shell::fonts::lend(&mut *slot.session);
-            let kept = match (&slot.font, &font) {
-                (Some(a), Some(b)) => a.same(b),
-                (None, None) => true,
-                _ => false,
-            };
-            if !kept {
-                // A build whose source resolves to no face leaves the
-                // backend on the stack it has, while its session measures
-                // with the block stand-in: `Backend::set_font` takes a
-                // stack and cannot be told there is none. The session says
-                // `block` through the agent, and the line below says it on
-                // stderr.
-                if let (Some(backend), Some(f)) = (slot.backend.as_mut(), &font) {
-                    backend.set_font((**f).clone());
-                }
+            // A build whose source resolves to no face is passed on too
+            // (M92/T92.16, R-g-close-17): its session measures with the
+            // block stand-in, and its backend is told to draw it.
+            if relend(&mut slot.font, font, slot.backend.as_deref_mut()) {
                 if slot.program == 0 {
-                    metrics = Some(font.as_deref().cloned().map(FontMetrics::new));
+                    metrics = Some(slot.font.as_ref().map(|f| f.measurer(1.0)));
                 }
                 slot.session.repaint_all();
                 eprintln!(
                     "fulgurite: the new build's text is {} (window {})",
-                    font.as_ref().map_or_else(
-                        || String::from("block glyphs"),
-                        |f| format!("{}, {:?}", fulgurite_shell::fonts::Fonts::describe(&**f), f.shaping())
-                    ),
+                    slot.font
+                        .as_ref()
+                        .map_or_else(|| String::from("block glyphs"), |f| format!("{}, {:?}", f.describe(), f.shaping())),
                     slot.key
                 );
-                slot.font = font;
             }
             self.ask_frame(i);
         }
@@ -2218,13 +2205,10 @@ impl Win {
                 let holders = self
                     .slots
                     .iter()
-                    .filter(|o| match (&o.font, &s.font) {
-                        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-                        _ => false,
-                    })
+                    .filter(|o| s.font.is_some() && fulgurite_shell::fonts::same(o.font.as_ref(), s.font.as_ref()))
                     .count();
                 send(result(serde_json::json!({
-                    "face": s.font.as_deref().map(fulgurite_shell::fonts::Fonts::describe),
+                    "face": s.font.as_ref().map(|f| f.describe()),
                     "parsed": fulgurite_shell::text::faces_parsed(),
                     "windows_sharing": holders,
                 })));
@@ -2551,7 +2535,7 @@ impl Win {
             window: window.clone(),
             width: size.width,
             height: size.height,
-            font: slot.font.as_deref().cloned(),
+            font: slot.font.clone(),
             accept_cpu: prefer == Prefer::Gpu,
         };
         let custom = self.config.backend_with.as_mut();
@@ -2867,6 +2851,32 @@ fn run_program<A: App + 'static, I: Invalidation + 'static, R: Retention + 'stat
     start(session(program), config, hot);
 }
 
+/// **A slot takes the fonts its session was just lent** — after a hot
+/// swap, when the new build's `Session::font_source` may name other faces,
+/// another mode, or none this machine has. Whether they changed: the
+/// caller then repaints all.
+///
+/// The backend is told whatever was lent, **`None` included** (M92/T92.16,
+/// R-g-close-17). `Backend::set_font` took a stack, so this could pass on
+/// a face and never its absence: a build that resolved to nothing left the
+/// backend drawing the old face's glyphs into boxes its session had
+/// measured with the block stand-in.
+#[cfg(any(feature = "hot", test))]
+fn relend(
+    held: &mut Option<Arc<dyn fulgurite_shell::fonts::Fonts>>,
+    lent: Option<Arc<dyn fulgurite_shell::fonts::Fonts>>,
+    backend: Option<&mut (dyn Backend + '_)>,
+) -> bool {
+    if fulgurite_shell::fonts::same(held.as_ref(), lent.as_ref()) {
+        return false;
+    }
+    if let Some(backend) = backend {
+        backend.set_font(lent.clone());
+    }
+    *held = lent;
+    true
+}
+
 /// Render one frame headlessly and write it as a PPM — `FULGURITE_SHOT` —
 /// and with `FULGURITE_PROFILE` set, profile it.
 ///
@@ -2888,7 +2898,7 @@ fn shot<A: App, I: Invalidation, R: Retention>(
     use fulgurite_shell::software::Canvas;
     let font = FontStack::shared(source);
     let mut canvas = match font.as_deref() {
-        Some(f) => Canvas::with_font(w, h, f.clone()),
+        Some(f) => Canvas::with_font(w, h, f),
         None => Canvas::new(w, h),
     };
     let mut metrics = font.as_deref().cloned().map(FontMetrics::new);
@@ -2939,7 +2949,6 @@ pub mod hot {
     use fulgurite::retain::Damage;
     use fulgurite_reload::hot::{Crate, Reloader};
     use fulgurite_shell::session::{FrameSource, Session};
-    use fulgurite_shell::text::FontMetrics;
 
     use crate::UserEvent;
 
@@ -3028,7 +3037,9 @@ pub mod hot {
     pub struct Hot {
         pub reloader: Reloader,
         pub build: mpsc::Sender<()>,
-        pub metrics: Option<FontMetrics>,
+        /// The error bar's measurer, from the first window's fonts
+        /// (`Fonts::measurer`); `None` wraps by the block stand-in.
+        pub metrics: Option<Box<dyn fulgurite::TextMeasure>>,
         pub _watcher: Option<notify::RecommendedWatcher>,
     }
 
@@ -3055,7 +3066,7 @@ pub mod hot {
             error: &str,
             w: u32,
             h: u32,
-            metrics: &mut Option<FontMetrics>,
+            metrics: &mut Option<Box<dyn fulgurite::TextMeasure>>,
         ) -> Barred<'a> {
             let src = session.list();
             // **A clone, never a field-by-field literal** (M82/T82.5,
@@ -3078,7 +3089,7 @@ pub mod hot {
             lines.push(head.to_string());
             for l in error.lines().filter(|l| !l.trim().is_empty()).take(8) {
                 let wrapped = match metrics.as_mut() {
-                    Some(m) => fulgurite_shell::recover::wrap(l, avail, px, m),
+                    Some(m) => fulgurite_shell::recover::wrap(l, avail, px, &mut **m),
                     None => fulgurite_shell::recover::wrap(l, avail, px, &mut fulgurite::cx::BlockMetrics),
                 };
                 lines.extend(wrapped);
@@ -3125,7 +3136,7 @@ mod tests {
     struct OffBackend(fulgurite_shell::session::Offscreen);
     impl Backend for OffBackend {
         fn resize(&mut self, w: u32, h: u32) -> bool {
-            crate::surface::sync_size(&mut self.0.canvas, None, w, h)
+            crate::surface::sync_size(&mut self.0.canvas, w, h)
         }
         fn present(&mut self, s: &mut dyn fulgurite_shell::session::FrameSource, p: Color, _t: Instant) -> Frame {
             use fulgurite_shell::session::Screen;
@@ -3137,7 +3148,7 @@ mod tests {
             None
         }
         fn invalidate_images(&mut self) {}
-        fn set_font(&mut self, _font: FontStack) {}
+        fn set_font(&mut self, _fonts: Option<std::sync::Arc<dyn fulgurite_shell::fonts::Fonts>>) {}
         fn set_shaders(&mut self, _table: ShaderTable<'_>) -> usize {
             0
         }
@@ -3150,6 +3161,135 @@ mod tests {
         fn name(&self) -> &str {
             "offscreen"
         }
+    }
+
+    /// **A build whose fonts resolve to nothing reaches the backend** —
+    /// M92/T92.16, R-g-close-17.
+    ///
+    /// The swap's own step, minus the window: a slot holds the fonts its
+    /// running session was lent, a new build's session is lent what its
+    /// source resolves to, and [`relend`] passes that on. Three swaps: to a
+    /// source naming a file that does not exist (no face), to an equal
+    /// source (nothing to say), and back to a face.
+    ///
+    /// The backend records what it is told. Until T92.16
+    /// `Backend::set_font` took a stack, so the first swap could not be
+    /// passed on at all: the backend kept the old face while the session
+    /// measured blocks, 0 calls where 1 is wanted.
+    #[test]
+    fn a_swap_to_a_source_with_no_face_tells_the_backend() {
+        use fulgurite::{App as DeriveApp, StaticTree};
+        use fulgurite_shell::fonts::{FaceRef, FontSource, Fonts};
+        use fulgurite_shell::session::{Crashing, Local, Session};
+        use fulgurite_widgets::ops::Label;
+
+        #[derive(StaticTree, Default)]
+        #[widget(column, spacing = 0.0)]
+        struct Ui {
+            #[widget_id("label")]
+            label: Label<String>,
+        }
+        #[derive(DeriveApp, Default)]
+        struct Demo {
+            #[tree]
+            ui: Ui,
+        }
+        fn boot() -> Demo {
+            let mut a = Demo::default();
+            a.ui.label.set("measured and drawn by one face, or by none".to_owned());
+            a
+        }
+        /// Told `Some` (true) or `None` (false), in order.
+        struct Told(Vec<bool>, OffBackend);
+        impl Backend for Told {
+            fn resize(&mut self, w: u32, h: u32) -> bool {
+                self.1.resize(w, h)
+            }
+            fn present(&mut self, s: &mut dyn fulgurite_shell::session::FrameSource, p: Color, t: Instant) -> Frame {
+                self.1.present(s, p, t)
+            }
+            fn set_images(&mut self, _images: Box<dyn fulgurite::ImageSource>) {}
+            fn take_images(&mut self) -> Option<Box<dyn fulgurite::ImageSource>> {
+                None
+            }
+            fn invalidate_images(&mut self) {}
+            fn set_font(&mut self, fonts: Option<Arc<dyn Fonts>>) {
+                self.0.push(fonts.is_some());
+                self.1 .0.canvas.set_font(fonts.as_deref());
+            }
+            fn set_shaders(&mut self, _table: ShaderTable<'_>) -> usize {
+                0
+            }
+            fn fetch_rgba(&mut self) -> Option<(u32, u32, Vec<u8>)> {
+                None
+            }
+            fn frame_rgba(&mut self) -> Option<(u32, u32, &[u8])> {
+                self.1.frame_rgba()
+            }
+            fn name(&self) -> &str {
+                "told"
+            }
+        }
+
+        let face = concat!(env!("CARGO_MANIFEST_DIR"), "/../fulgurite-shell/tests/fonts/DejaVuSans.ttf");
+        assert!(std::path::Path::new(face).exists(), "setup: the committed face is not at {face}");
+        let with_face = FontSource::listed(FaceRef::file(face), None);
+        let no_face = FontSource::listed(FaceRef::file("/nonexistent/fulgurite-t92-16.ttf"), None);
+        let session = |source: &FontSource| {
+            Local::from_program(fulgurite_shell::program::application(boot).size(320, 60).fonts(source.clone()), Crashing)
+        };
+        let (w, h, page) = (320u32, 60u32, Color(255, 255, 255, 255));
+        let label_w = |s: &Local<Demo, Crashing>| s.host.states[1].size.w;
+        let ink = |b: &mut Told, s: &mut Local<Demo, Crashing>| {
+            s.repaint_all();
+            s.frame(16.0, w, h);
+            b.present(s, page, Instant::now());
+            b.1 .0.canvas.pixels.chunks_exact(4).filter(|p| p[..3] != [255, 255, 255]).count()
+        };
+
+        // The running build: a face, lent, and a backend drawing with it.
+        let mut running = session(&with_face);
+        let mut held = fulgurite_shell::fonts::lend(&mut running);
+        assert!(held.is_some(), "setup: the committed face did not resolve");
+        let mut backend = Told(Vec::new(), OffBackend(fulgurite_shell::session::Offscreen::new(w, h, held.as_deref())));
+        assert!(backend.1 .0.canvas.has_font(), "setup: the backend starts without a face");
+        let faced_ink = ink(&mut backend, &mut running);
+        let faced_w = label_w(&running);
+
+        // Swap 1: the new build's source resolves to no face.
+        let mut next = session(&no_face);
+        let lent = fulgurite_shell::fonts::lend(&mut next);
+        assert!(lent.is_none(), "setup: a source naming a missing file resolved to a face");
+        let changed = relend(&mut held, lent, Some(&mut backend));
+        let block_ink = ink(&mut backend, &mut next);
+        let block_w = label_w(&next);
+        println!(
+            "swap to no face: backend told {:?} (want [false], one call saying none); the label measures {block_w} px \
+             (the face's {faced_w}); the canvas has a face: {} (want false); ink {block_ink} px (the face's {faced_ink})",
+            backend.0,
+            backend.1 .0.canvas.has_font()
+        );
+        assert!((block_w - faced_w).abs() > 4.0, "setup: the session measures the same with and without the face");
+        assert!(changed, "a swap from a face to none was reported as no change");
+        assert_eq!(backend.0, [false], "the backend was not told that the new build has no face");
+        assert!(!backend.1 .0.canvas.has_font(), "the backend still draws the old face into boxes measured for blocks");
+        assert!(held.is_none(), "the slot still holds the old build's fonts");
+
+        // Swap 2: an equal source. Nothing is said, and nothing changes.
+        let mut again = session(&no_face);
+        let lent = fulgurite_shell::fonts::lend(&mut again);
+        assert!(!relend(&mut held, lent, Some(&mut backend)), "an equal source was reported as a change");
+        assert_eq!(backend.0, [false], "an equal source told the backend again");
+
+        // Swap 3: back to a face.
+        let mut back = session(&with_face);
+        let lent = fulgurite_shell::fonts::lend(&mut back);
+        assert!(relend(&mut held, lent, Some(&mut backend)), "a swap from none to a face was reported as no change");
+        assert_eq!(backend.0, [false, true], "the backend was not told the face came back");
+        let back_ink = ink(&mut backend, &mut back);
+        println!("swap back to the face: backend told {:?}; ink {back_ink} px (the face's first frame {faced_ink})", backend.0);
+        assert_eq!(back_ink, faced_ink, "the face's frame after two swaps is not its first frame");
+        assert_ne!(block_ink, faced_ink, "setup: the block frame and the face's frame have the same ink");
     }
 
     /// The window's own sequence, minus the window, shared by the R-close-1
@@ -3230,7 +3370,7 @@ mod tests {
         if let Some(bh) = body_h {
             let body = fulgurite::style::index_of_wid(<Ui as fulgurite::Widget>::SUB_TABLE, "body").expect("#body");
             let full = fulgurite::TextMeasure::measure_weighted(
-                &mut fulgurite_shell::text::FontMetrics::new((**stack.as_ref().expect("setup: a system face")).clone()),
+                &mut *stack.as_ref().expect("setup: a system face").measurer(1.0),
                 LONG,
                 16.0,
                 400.0,
@@ -3254,7 +3394,7 @@ mod tests {
         // The same stack the `Offscreen` draws with, so only staleness
         // can differ.
         let mut full = match stack.as_deref() {
-            Some(f) => Canvas::with_font(pw, ph, f.clone()),
+            Some(f) => Canvas::with_font(pw, ph, f),
             None => Canvas::new(pw, ph),
         };
         full.clear(page);
@@ -3451,7 +3591,7 @@ mod tests {
         }
         // Required since M84/T84.6; a fake caches nothing.
         fn invalidate_images(&mut self) {}
-        fn set_font(&mut self, _font: FontStack) {}
+        fn set_font(&mut self, _fonts: Option<std::sync::Arc<dyn fulgurite_shell::fonts::Fonts>>) {}
         // Required since M83/T83.4. Every call is recorded: a build
         // without `shader` hands an empty table, and being handed it is
         // what this fake is for.
@@ -3565,7 +3705,7 @@ mod tests {
                 None
             }
             fn invalidate_images(&mut self) {}
-            fn set_font(&mut self, _font: FontStack) {}
+            fn set_font(&mut self, _fonts: Option<std::sync::Arc<dyn fulgurite_shell::fonts::Fonts>>) {}
             fn set_shaders(&mut self, _table: ShaderTable<'_>) -> usize {
                 0
             }

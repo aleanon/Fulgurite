@@ -1,0 +1,379 @@
+//! What a renderer keeps of the text it draws: glyph coverage, and each
+//! run's placements — M50/T50.2 and M92/T92.15.
+//!
+//! In a module of its own since M92/T92.16: both stores are filled
+//! through the core's `fulgurite::text::TextPaint` and name no font
+//! library, so the software canvas draws text for any painter, with the
+//! shell's fontdue stack compiled in or not.
+
+use fulgurite::text::{GlyphKey, Placement, TextPaint};
+
+/// Glyphs the software canvas blitted, in this process.
+static DRAWN: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// Count `n` glyphs blitted — the software canvas's call.
+pub(crate) fn count_drawn(n: u64) {
+    DRAWN.fetch_add(n, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// How many glyphs the software canvas has blitted in this process: a
+/// count for a test that must assert a raster drew text, whichever
+/// painter it drew with. Process-wide, like the stack's own counters
+/// (`text::text_counters`, which reports this as `drawn`).
+pub fn glyphs_drawn() -> u64 {
+    DRAWN.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// What a software canvas's glyph cache has done — M50/T50.2
+/// ([`crate::software::Canvas::glyph_cache_stats`]).
+///
+/// `uncached` is the number `docs/plan-raster-allocation.md` §5 names as
+/// the risk to watch: a glyph drawn straight from the painter because it
+/// did not fit, which for the fontdue stack allocates. It must read 0 after warm-up on a real
+/// screen; `just grid` and showcase's headless frame print it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CacheStats {
+    /// Lookups answered from the cache.
+    pub hits: u64,
+    /// Lookups that rasterised a glyph and kept it.
+    pub misses: u64,
+    /// Glyphs rasterised and drawn without being kept: larger than the
+    /// arena's per-glyph limit. Allocates, and is never skipped.
+    pub uncached: u64,
+    /// Times the cache emptied itself to make room.
+    pub resets: u64,
+}
+
+/// The software canvas's coverage cache — M50/T50.2, R8-F1.
+///
+/// Keyed on the core's `GlyphKey`, which one painter answers with
+/// byte-identical coverage for as long as its generation stands
+/// (`fulgurite::text::TextPaint`), so a hit is exact rather than
+/// approximate. The key carries its subpixel phase (M81/T81.8): a shaped
+/// glyph is up to three entries, one per third it lands on
+/// (`fulgurite::text::pen_of`), and a `Basic` glyph one, at phase 0. K81b bounds what that costs a real screen
+/// (`docs/results-text.md` M81/T81.8). One arena of coverage bytes and an index, both sized
+/// **once**, on first use: a lookup that hits never allocates, and a
+/// miss allocates only inside the painter (the fontdue stack's does).
+///
+/// **Bounded, and a miss never drops a glyph** (plan §2.1). When the
+/// arena or the index is full the cache empties itself and starts over,
+/// which costs re-rasterising what the next frames draw and nothing
+/// else. A glyph too large to keep is rasterised and drawn anyway, and
+/// counted as `uncached`: a cache that dropped glyphs to keep a zero
+/// would be the GPU atlas's defect (M51, R9-F1), on purpose avoided.
+pub(crate) struct GlyphCache {
+    index: std::collections::HashMap<GlyphKey, (u32, u16, u16), GlyphHash>,
+    arena: Vec<u8>,
+    stats: CacheStats,
+}
+
+impl Default for GlyphCache {
+    fn default() -> Self {
+        GlyphCache { index: std::collections::HashMap::with_hasher(GlyphHash), arena: Vec::new(), stats: CacheStats::default() }
+    }
+}
+
+impl GlyphCache {
+    /// Glyphs the index holds before it resets.
+    const ENTRIES: usize = 4096;
+    /// Coverage bytes the arena holds before it resets: at 16 px a Latin
+    /// glyph is about 150 bytes, so this is several thousand glyphs at
+    /// body sizes and still dozens at display sizes.
+    const BYTES: usize = 2 << 20;
+    /// A glyph larger than this is drawn without being kept, so one huge
+    /// glyph cannot empty the cache for everything else.
+    const MAX_GLYPH: usize = Self::BYTES / 8;
+
+    pub(crate) fn stats(&self) -> CacheStats {
+        self.stats
+    }
+
+    /// Forget every glyph: the painter's generation changed, so a kept
+    /// key may no longer mean its coverage (M92/T92.16).
+    pub(crate) fn clear(&mut self) {
+        self.arena.clear();
+        self.index.clear();
+    }
+
+    /// Make sure glyph `key` is in the cache, asking `paint` for its
+    /// coverage if not — the frame thread's half (`TextState::prepare` in
+    /// `software.rs`). A glyph too large to keep is counted `uncached` and
+    /// left for the band that draws it to ask for.
+    #[inline]
+    pub(crate) fn fill(&mut self, paint: &dyn TextPaint, key: GlyphKey) {
+        if self.index.contains_key(&key) {
+            self.stats.hits += 1;
+            return;
+        }
+        self.fill_miss(paint, key);
+    }
+
+    /// [`GlyphCache::fill`]'s miss: out of line, so the lookup that hits
+    /// on every glyph of a warm frame stays small enough to inline.
+    #[cold]
+    #[inline(never)]
+    fn fill_miss(&mut self, paint: &dyn TextPaint, key: GlyphKey) {
+        let (arena, index, stats) = (&mut self.arena, &mut self.index, &mut self.stats);
+        paint.coverage(key, &mut |w, h, cov| {
+            let (w, h) = (w as usize, h as usize);
+            let n = w * h;
+            if n > Self::MAX_GLYPH || w > u16::MAX as usize || h > u16::MAX as usize || cov.len() < n {
+                stats.uncached += 1;
+                return;
+            }
+            if arena.capacity() == 0 {
+                // First use: size both once. Nothing after this grows either.
+                arena.reserve_exact(Self::BYTES);
+                index.reserve(Self::ENTRIES);
+            }
+            if arena.len() + n > Self::BYTES || index.len() >= Self::ENTRIES {
+                arena.clear();
+                index.clear();
+                stats.resets += 1;
+            }
+            let off = arena.len();
+            arena.extend_from_slice(&cov[..n]);
+            index.insert(key, (off as u32, w as u16, h as u16));
+            stats.misses += 1;
+        });
+    }
+
+    /// Glyph `key`'s coverage and size, if the cache holds it — the
+    /// bands' half, through a shared `&`.
+    pub(crate) fn get(&self, key: GlyphKey) -> Option<(&[u8], usize, usize)> {
+        let &(off, w, h) = self.index.get(&key)?;
+        let (off, w, h) = (off as usize, w as usize, h as usize);
+        Some((&self.arena[off..off + w * h], w, h))
+    }
+}
+
+/// What a canvas's kept placements have done — M92/T92.15
+/// (`software::Canvas::kept_run_stats`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RunStats {
+    /// Runs answered from the store: nothing was laid out.
+    pub hits: u64,
+    /// Runs laid out and kept.
+    pub misses: u64,
+    /// Times the store emptied itself.
+    pub resets: u64,
+    /// Bytes the store holds now: placements, keys and the runs' text.
+    pub bytes: usize,
+}
+
+/// One kept run: its key, and where its placements are.
+struct KeptRun {
+    /// Range into [`RunStore::texts`].
+    text: (u32, u32),
+    px: u32,
+    weight: u32,
+    width: u32,
+    line_height: u8,
+    /// Range into [`RunStore::placed`].
+    at: (u32, u32),
+    /// The next entry whose hash is the same, or `u32::MAX`.
+    next: u32,
+}
+
+/// **A renderer's placements, kept across rasters** — M92/T92.15
+/// (R-g-raster-5; `docs/results-text.md`, "placements are kept").
+///
+/// A run's placements depend on its text, size, weight, pitch and the
+/// width it is laid out in, and on the painter; not on where its rect is.
+/// So a run that meets a second damage region, or the next frame's
+/// raster, is found here and not laid out again. One arena of placements,
+/// one of the runs' text, and an index by a hash of the whole key. **A
+/// hit compares the whole key, text included**: a hash that collided
+/// would otherwise draw another run's glyphs.
+///
+/// **Bounded by what a frame shows.** The store empties itself, between
+/// rasters and never during one, when it holds more than half as much
+/// again as the most placements one raster has read (and more than
+/// [`RunStore::FLOOR`]). A screen whose text changes every frame
+/// therefore costs one full re-placing per reset, and an unchanged one
+/// costs nothing. The canvas owns it; a change of painter, or of the
+/// painter's generation, drops it (`Canvas::set_font`).
+#[derive(Default)]
+pub(crate) struct RunStore {
+    heads: std::collections::HashMap<u64, u32, GlyphHash>,
+    runs: Vec<KeptRun>,
+    texts: String,
+    pub(crate) placed: Vec<Placement>,
+    /// Placements read by the raster in progress, and the most any one
+    /// raster read.
+    touched: usize,
+    high: usize,
+    stats: RunStats,
+}
+
+impl RunStore {
+    /// Placements the store may hold whatever a raster reads: below this
+    /// a reset would save nothing worth a re-placing.
+    const FLOOR: usize = 1024;
+
+    pub(crate) fn stats(&self) -> RunStats {
+        RunStats {
+            bytes: self.placed.len() * core::mem::size_of::<Placement>()
+                + self.runs.len() * (core::mem::size_of::<KeptRun>() + 12)
+                + self.texts.len(),
+            ..self.stats
+        }
+    }
+
+    /// Before a raster's runs are asked for: the one moment the store may
+    /// empty itself, since a raster's runs index into it.
+    pub(crate) fn begin(&mut self) {
+        self.high = self.high.max(self.touched);
+        self.touched = 0;
+        if self.placed.len() > Self::FLOOR.max(self.high + self.high / 2) {
+            self.clear();
+            self.stats.resets += 1;
+        }
+    }
+
+    /// Forget every run: the painter's generation changed, so a kept run
+    /// may no longer be what it would lay out (M92/T92.16).
+    pub(crate) fn clear(&mut self) {
+        self.heads.clear();
+        self.runs.clear();
+        self.texts.clear();
+        self.placed.clear();
+    }
+
+    /// Forget how much a raster has read: the surface changed size, and
+    /// the bound follows what the new one shows.
+    pub(crate) fn resized(&mut self) {
+        self.high = 0;
+        self.touched = 0;
+    }
+
+    fn hash(text: &str, px: u32, weight: u32, width: u32, line_height: u8) -> u64 {
+        use std::hash::Hasher;
+        let mut h = GlyphHasher(0);
+        h.write_u32(px);
+        h.write_u32(weight);
+        h.write_u32(width);
+        h.write_u8(line_height);
+        let mut chunks = text.as_bytes().chunks_exact(8);
+        for c in &mut chunks {
+            h.write_u64(u64::from_le_bytes([c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]]));
+        }
+        for b in chunks.remainder() {
+            h.write_u8(*b);
+        }
+        h.write_u32(text.len() as u32);
+        h.finish()
+    }
+
+    /// The range of [`RunStore::placed`] holding this run's placements,
+    /// asking `paint` to lay the run out only if the store does not hold
+    /// it. The painter's placements are its own until its next call, so
+    /// they are copied here: this is the copy `TextPaint::place` names.
+    pub(crate) fn run(
+        &mut self,
+        paint: &mut dyn TextPaint,
+        text: &str,
+        px: f32,
+        weight: f32,
+        line_height: u8,
+        width: f32,
+    ) -> (u32, u32) {
+        let (pxb, wb, widthb) = (px.to_bits(), weight.to_bits(), width.to_bits());
+        let hash = Self::hash(text, pxb, wb, widthb, line_height);
+        let head = self.heads.get(&hash).copied().unwrap_or(u32::MAX);
+        let mut i = head;
+        while let Some(r) = self.runs.get(i as usize) {
+            if r.px == pxb
+                && r.weight == wb
+                && r.width == widthb
+                && r.line_height == line_height
+                && self.texts.get(r.text.0 as usize..r.text.1 as usize) == Some(text)
+            {
+                self.stats.hits += 1;
+                self.touched += (r.at.1 - r.at.0) as usize;
+                return r.at;
+            }
+            i = r.next;
+        }
+        self.run_miss(paint, text, px, weight, line_height, width, hash, head)
+    }
+
+    /// [`RunStore::run`]'s miss: the run is laid out and kept. Out of
+    /// line and cold, so the lookup a kept run takes stays small.
+    #[cold]
+    #[inline(never)]
+    #[allow(clippy::too_many_arguments)]
+    fn run_miss(
+        &mut self,
+        paint: &mut dyn TextPaint,
+        text: &str,
+        px: f32,
+        weight: f32,
+        line_height: u8,
+        width: f32,
+        hash: u64,
+        head: u32,
+    ) -> (u32, u32) {
+        let (pxb, wb, widthb) = (px.to_bits(), weight.to_bits(), width.to_bits());
+        let (placed, _) = paint.place(text, px, weight, line_height, width);
+        if self.placed.capacity() == 0 {
+            // First use: room for what the floor lets the store hold, so a
+            // small screen whose text changes never grows it again. A
+            // larger one grows to half as much again as its fullest raster
+            // and stops (`tests/alloc_gate.rs`).
+            self.placed.reserve(Self::FLOOR * 2);
+            self.runs.reserve(Self::FLOOR / 4);
+            self.heads.reserve(Self::FLOOR / 4);
+            self.texts.reserve(Self::FLOOR * 4);
+        }
+        let at = (self.placed.len() as u32, (self.placed.len() + placed.len()) as u32);
+        self.placed.extend_from_slice(placed);
+        let t = (self.texts.len() as u32, (self.texts.len() + text.len()) as u32);
+        self.texts.push_str(text);
+        self.heads.insert(hash, self.runs.len() as u32);
+        self.runs.push(KeptRun { text: t, px: pxb, weight: wb, width: widthb, line_height, at, next: head });
+        self.stats.misses += 1;
+        self.touched += (at.1 - at.0) as usize;
+        at
+    }
+}
+
+/// A hasher for a glyph key: four small integers, so a multiply-and-fold
+/// rather than SipHash, whose resistance to chosen keys buys nothing for
+/// keys the painter itself produced.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct GlyphHash;
+
+impl std::hash::BuildHasher for GlyphHash {
+    type Hasher = GlyphHasher;
+    fn build_hasher(&self) -> GlyphHasher {
+        GlyphHasher(0)
+    }
+}
+
+pub(crate) struct GlyphHasher(u64);
+
+impl std::hash::Hasher for GlyphHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.write_u64(*b as u64);
+        }
+    }
+    fn write_u8(&mut self, v: u8) {
+        self.write_u64(v as u64);
+    }
+    fn write_u16(&mut self, v: u16) {
+        self.write_u64(v as u64);
+    }
+    fn write_u32(&mut self, v: u32) {
+        self.write_u64(v as u64);
+    }
+    fn write_u64(&mut self, v: u64) {
+        self.0 = (self.0.rotate_left(5) ^ v).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+    }
+}
+

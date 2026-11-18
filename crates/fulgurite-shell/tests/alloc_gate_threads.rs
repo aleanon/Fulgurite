@@ -128,7 +128,7 @@ fn canvas(w: u32, h: u32) -> Canvas {
         #[path = "fonts/pinned.rs"]
         mod pinned;
         let f = fulgurite_shell::text::FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses");
-        Canvas::with_font(w, h, f)
+        Canvas::with_font(w, h, &f)
     }
     #[cfg(not(feature = "truetype"))]
     Canvas::new(w, h)

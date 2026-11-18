@@ -37,7 +37,9 @@ mod pinned;
 use fontdue::{Font, FontSettings};
 use fulgurite::display::{Color, DisplayList, Renderer};
 use fulgurite_shell::software::Canvas;
-use fulgurite_shell::text::{pen_of, FontStack, Shaping};
+use fulgurite::text::pen_of;
+use fulgurite_shell::fonts::Shaping;
+use fulgurite_shell::text::FontStack;
 
 /// The shaper counters (`text_counters`) are process-wide and libtest runs
 /// a file's tests on threads, so each test here holds this while it shapes.
@@ -120,9 +122,9 @@ fn derive(stack: &FontStack, font: &Font, ch: char, px: f32, k: i32) -> Bitmap {
     let index = font.lookup_glyph_index(ch);
     let xmin = font.metrics_indexed(index, px).bounds.xmin.floor();
     let pen = pen_of(xmin + k as f32 / 3.0, &p);
-    assert_eq!(pen.id.key().phase, 1 + k as u8, "setup: {ch:?} at {px} px + {k}/3 took phase {}", pen.id.key().phase);
+    assert_eq!(pen.key.phase, 1 + k as u8, "setup: {ch:?} at {px} px + {k}/3 took phase {}", pen.key.phase);
     assert_eq!(pen.x, xmin, "setup: {ch:?} at {px} px + {k}/3 moved to column {}", pen.x);
-    let (w, h, cov) = stack.rasterize(pen.id).expect("the stack rasterises its own id");
+    let (w, h, cov) = stack.rasterize(pen.key).expect("the stack rasterises its own id");
     assert_eq!(w, pen.w, "pen_of's width {} is not the bitmap's {w}", pen.w);
     Bitmap { xmin: pen.x as i32, w: w as usize, h: h as usize, cov: cov.iter().map(|&c| c as f32 / 255.0).collect() }
 }
@@ -268,7 +270,7 @@ fn phases_occur_only_where_the_shaper_runs() {
                 runs += 1;
                 through += via;
                 for p in &placed {
-                    let key: GlyphKey = p.id.into();
+                    let key: GlyphKey = p.key;
                     let xmin = font.metrics_indexed(key.index, px).bounds.xmin;
                     // The pen: since T81.8 a shaped placement is
                     // `pen + floor(xmin)` (`shaped_ink`), as a fontdue one
@@ -371,7 +373,7 @@ fn a_shaped_glyph_draws_its_bearing_fraction_once() {
 fn ink_cx(stack: &FontStack, text: &str, at: [f32; 2], px: f32) -> f32 {
     let mut list = DisplayList::new();
     list.text_weighted([at[0], at[1], at[0] + 180.0, at[1] + 80.0], text, px, 400.0, Color(255, 255, 255, 255));
-    let mut c = Canvas::with_font(200, 100, stack.clone());
+    let mut c = Canvas::with_font(200, 100, stack);
     c.clear(Color(0, 0, 0, 255));
     c.render(&list, 200, 100);
     let (mut m, mut t) = (0.0f64, 0.0f64);
@@ -407,7 +409,7 @@ fn one_canvas_draws_three_phases_of_one_glyph() {
         let y = 10.0 + 30.0 * k as f32;
         list.text_weighted([x, y, x + 100.0, y + 30.0], &forced('l'), px, 400.0, Color(255, 255, 255, 255));
     }
-    let mut c = Canvas::with_font(200, 100, stack.clone());
+    let mut c = Canvas::with_font(200, 100, &stack);
     c.clear(Color(0, 0, 0, 255));
     let before = fulgurite_shell::text::text_counters().complex;
     c.render(&list, 200, 100);
@@ -472,12 +474,12 @@ fn shaped_advances_land_on_more_than_one_phase() {
     let (placed, _) = stack.place_run(text, px, 400.0, f32::INFINITY);
     let fractional = placed.iter().filter(|p| p.x.fract().abs() > 1e-3).count();
     let pens: Vec<_> = placed.iter().map(|p| pen_of(origin + p.x, p)).collect();
-    let phases: HashSet<u8> = pens.iter().map(|p| p.id.key().phase).collect();
-    let glyphs: HashSet<u16> = pens.iter().map(|p| p.id.key().index).collect();
-    let keys: HashSet<(u16, u8)> = pens.iter().map(|p| (p.id.key().index, p.id.key().phase)).collect();
+    let phases: HashSet<u8> = pens.iter().map(|p| p.key.phase).collect();
+    let glyphs: HashSet<u16> = pens.iter().map(|p| p.key.index).collect();
+    let keys: HashSet<(u16, u8)> = pens.iter().map(|p| (p.key.index, p.key.phase)).collect();
     let mut list = DisplayList::new();
     list.text_weighted([origin, 10.0, origin + 150.0, 40.0], text, px, 400.0, Color(255, 255, 255, 255));
-    let mut c = Canvas::with_font(200, 60, stack);
+    let mut c = Canvas::with_font(200, 60, &stack);
     c.clear(Color(0, 0, 0, 255));
     c.render(&list, 200, 60);
     let misses = c.glyph_cache_stats().misses;

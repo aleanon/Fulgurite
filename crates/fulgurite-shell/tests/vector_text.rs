@@ -106,7 +106,7 @@ fn the_outline_covers_fontdues_glyph_boxes() {
         .chars()
         .zip(&placed)
         .zip(&sink.glyphs)
-        .map(|((c, p), g)| (c, p.id.index(), f.glyph_index(c).map_or(0, |g| g.0), g.0))
+        .map(|((c, p), g)| (c, p.key.index, f.glyph_index(c).map_or(0, |g| g.0), g.0))
         .collect();
     println!("(char, place_run id, cmap id, announced id): {ids:?}");
     assert_eq!(placed.len(), RUN.chars().count(), "setup: every glyph of {RUN} is inked");

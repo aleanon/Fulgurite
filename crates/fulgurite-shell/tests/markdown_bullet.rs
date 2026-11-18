@@ -40,7 +40,7 @@ fn ink(src: &str, font: FontStack) -> Vec<(u32, u32)> {
     md.place(Point { x: 0.0, y: 0.0 }, &style, &mut st, 0);
     let mut list = DisplayList::new();
     md.paint(&st, 0, &mut list);
-    let mut c = Canvas::with_font(W, H, font);
+    let mut c = Canvas::with_font(W, H, &font);
     c.clear(Color(255, 255, 255, 255));
     c.render(&list, W, H);
     let mut out = Vec::new();

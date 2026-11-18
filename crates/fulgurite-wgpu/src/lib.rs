@@ -72,7 +72,8 @@ use std::rc::Rc;
 
 use fulgurite::display::{Cmd, Color, DisplayList, ImageId, ImageSource, Renderer, Stops};
 use fulgurite_shell::image::{ImageChain, ImageOrigin};
-use fulgurite_shell::text::{FontStack, GlyphId};
+use fulgurite::text::{GlyphKey, TextPaint};
+use fulgurite_shell::fonts::Fonts;
 
 use atlas::Atlas;
 
@@ -126,7 +127,7 @@ pub const PATH_TILE: u32 = 256;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MaskKey {
     /// One glyph bitmap, as since T15.12.
-    Glyph(GlyphId),
+    Glyph(GlyphKey),
     /// One tile of one paint of one path: which tile, and its size in
     /// texels. **The size is part of the key** (M91/T91.68, R-wgpu-13):
     /// it is `ceil` of the command's ink rect less its floor, and the ink
@@ -387,11 +388,15 @@ pub struct Gpu {
     /// resource that no longer exists.
     bind_dirty: bool,
 
-    /// The face runs are shaped and rasterised with. Must be the same
-    /// one layout measured with, or boxes are sized for one face and
-    /// filled with another — the bug that made the first window wrap
-    /// "TALLY" to "TAL / LY".
-    font: Option<FontStack>,
+    /// What runs are placed and their glyphs' coverage asked through: a
+    /// painter of the fonts object layout measured with (M92/T92.16, the
+    /// core's `TextPaint`). A painter of any other draws glyphs into boxes
+    /// sized for another face — the bug that made the first window wrap
+    /// "TALLY" to "TAL / LY". This crate names no font library for it.
+    paint: Option<Box<dyn TextPaint + Send + Sync>>,
+    /// The painter's generation the glyph atlas was filled under
+    /// (`TextPaint::generation`).
+    paint_generation: u32,
     /// Where `Cmd::Image` is resolved to pixels: **the window's store**,
     /// consulted after the frame's own since M84/T84.6
     /// ([`Gpu::draw_regions_from`]).
@@ -412,7 +417,8 @@ pub struct Gpu {
     /// frames — M51/T51.4, R9-F8. `draw_regions` built all five per call
     /// and shaped through the allocating `FontStack::place_run`, so a
     /// steady-state caret frame allocated in this crate on top of wgpu's
-    /// own floor. Cleared per frame, so their capacity is reused.
+    /// own floor. Cleared per frame, so their capacity is reused. The
+    /// shaping scratch is the painter's own since M92/T92.16.
     frame: FrameScratch,
     /// The program's compiled custom shaders — M83/T83.5 (`custom.rs`).
     /// No pipeline and no buffer until a table compiles one.
@@ -428,7 +434,8 @@ struct FrameScratch {
     mats: Vec<Mat>,
     splits: Vec<Split>,
     clip: Vec<Rect>,
-    shape: fulgurite_shell::text::ShapeScratch,
+    /// One run's placements, copied from the painter (M92/T92.16).
+    placed: Vec<fulgurite::text::Placement>,
     /// `rasterize_path`'s buffers, for a path-mask miss (M82/T82.6).
     path: fulgurite_shell::software::PathScratch,
     /// The custom shaders' frame and uniform slots, 256-byte aligned
@@ -1097,7 +1104,8 @@ impl Gpu {
             image_used: HashSet::new(),
             image_gave_up: false,
             bind_dirty: false,
-            font: None,
+            paint: None,
+            paint_generation: 0,
             images: None,
             #[cfg(debug_assertions)]
             drop_first: std::env::var("FULGURITE_GPU_DROP_FIRST").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
@@ -1150,21 +1158,28 @@ impl Gpu {
             .sum()
     }
 
-    /// Draw text with `font`. Without one, runs fall back to a filled
-    /// block per character at the advance `BlockMetrics` assumes — the
-    /// same stand-in the software canvas uses, so what is drawn still
-    /// matches what was measured.
-    pub fn set_font(&mut self, font: FontStack) {
-        self.font = Some(font);
-        // Glyph identities are per face, and nothing in the atlas is
-        // valid for a face it was not rasterised from.
+    /// Draw text through a painter of `fonts`
+    /// (`fulgurite_shell::fonts::Fonts::painter`). With `None`, runs fall
+    /// back to a filled block per character at the advance `BlockMetrics`
+    /// assumes — the same stand-in the software canvas uses, so what is
+    /// drawn still matches what was measured.
+    ///
+    /// **`None` is a value** (M92/T92.16, R-g-close-17): it took a stack,
+    /// so a renderer that had been given a face could not be put back on
+    /// the stand-in.
+    pub fn set_font(&mut self, fonts: Option<&dyn Fonts>) {
+        self.set_painter(fonts.map(|f| f.painter()));
+    }
+
+    /// [`Gpu::set_font`], for a painter that comes from no fonts object.
+    pub fn set_painter(&mut self, paint: Option<Box<dyn TextPaint + Send + Sync>>) {
+        self.paint_generation = paint.as_ref().map_or(0, |p| p.generation());
+        self.paint = paint;
+        // Glyph keys are per painter, and nothing in the atlas is valid
+        // for a painter it was not asked of. The layout scratch (and its
+        // cap-shift table, M91/T91.29, R-shell-text-5) is the old
+        // painter's and goes with it.
         self.glyph_atlas.reset();
-        // **Nor in the text scratch** (M91/T91.29, R-shell-text-5): its
-        // cap-shift table is keyed by face id and size, and the new
-        // stack's regular face is id 0 too, so every run kept the old
-        // face's vertical shift. The software canvas's `set_font` drops
-        // its scratch the same way.
-        self.frame.shape = fulgurite_shell::text::ShapeScratch::new();
     }
 
     /// Where `Cmd::Image` is resolved to pixels.
@@ -1576,7 +1591,7 @@ impl Gpu {
             mats,
             splits,
             clip,
-            shape: shaping,
+            placed,
             path,
             #[cfg(feature = "shader")]
             slots,
@@ -1585,7 +1600,17 @@ impl Gpu {
         // canvas does: the source is a field and the atlas needs
         // `&mut self`.
         let images = self.images.take();
-        let font = self.font.clone();
+        // The painter leaves `self` for the pass too: placing needs it
+        // `&mut` while the atlas needs `&mut self`. A painter whose
+        // generation moved has changed what its keys mean, so the atlas
+        // filled under the old one is dropped first.
+        let mut paint = self.paint.take();
+        if let Some(p) = paint.as_deref() {
+            if p.generation() != self.paint_generation {
+                self.paint_generation = p.generation();
+                self.glyph_atlas.reset();
+            }
+        }
         clip.clear();
         if let Some(d) = damage {
             clip.push(d);
@@ -1853,10 +1878,10 @@ impl Gpu {
                     // the text left them on screen. The rect is a clip
                     // scope for the run's glyphs and nothing else.
                     clip.push(*rect);
-                    match &font {
+                    match paint.as_deref_mut() {
                         Some(f) => {
                             if self
-                                .glyphs(f, rect, s, *size, *weight, *line_height, *color, clip, shaping, out)
+                                .glyphs(f, rect, s, *size, *weight, *line_height, *color, clip, placed, out)
                                 .is_err()
                             {
                                 result = Err(Overflow::Glyph);
@@ -1951,6 +1976,7 @@ impl Gpu {
         }
 
         self.images = images;
+        self.paint = paint;
         result
     }
 
@@ -1958,7 +1984,7 @@ impl Gpu {
     #[allow(clippy::too_many_arguments)]
     fn glyphs(
         &mut self,
-        font: &FontStack,
+        paint: &mut (dyn TextPaint + Send + Sync),
         rect: &Rect,
         text: &str,
         size: f32,
@@ -1966,31 +1992,44 @@ impl Gpu {
         line_height: u8,
         color: Color,
         clip: &[Rect],
-        shape: &mut fulgurite_shell::text::ShapeScratch,
+        placed: &mut Vec<fulgurite::text::Placement>,
         out: &mut Vec<Quad>,
     ) -> Result<(), Overflow> {
         // The command's line pitch, so the lines land where the software
         // canvas puts them (M80/T80.1; `tests/parity.rs` sees a drop).
-        font.place_run_into(shape, text, size, weight, line_height, rect[2] - rect[0]);
+        // Placed through the painter (M92/T92.16). Its placements are its
+        // own until its next call, so the run is copied into the frame's
+        // scratch, which keeps its capacity: the copy `TextPaint::place`
+        // names, and no allocation once a run this long has been seen.
+        placed.clear();
+        placed.extend_from_slice(paint.place(text, size, weight, line_height, rect[2] - rect[0]).0);
         let col = linear(color);
-        for &g in shape.placed() {
+        for &g in placed.iter() {
             // On whole pixels, like `draw_run`, and through the same shell
             // function (`text::pen_of`, M81/T81.8): a shaped glyph's
             // fraction becomes a phase in its id, a bitmap of its own,
             // rather than a resample of the one the rasteriser decided.
-            let pen = fulgurite_shell::text::pen_of(rect[0] + g.x, &g);
+            let pen = fulgurite::text::pen_of(rect[0] + g.x, &g);
             let (gx, gy) = (pen.x, (rect[1] + g.y).round());
             let dst = [gx, gy, gx + pen.w as f32, gy + g.h as f32];
             let Some(r) = clipped(dst, clip) else { continue };
-            let uv = match self.glyph_atlas.get(&MaskKey::Glyph(pen.id)) {
+            let uv = match self.glyph_atlas.get(&MaskKey::Glyph(pen.key)) {
                 Some(slot) => slot.uv(self.glyph_atlas.size()),
                 None => {
-                    let Some((w, h, cov)) = font.rasterize(pen.id) else { continue };
-                    let Some(slot) = self.glyph_atlas.insert(MaskKey::Glyph(pen.id), w, h) else {
-                        return Err(Overflow::Glyph);
-                    };
-                    write_texture(&self.queue, &self.glyph_tex, slot, &cov, 1);
-                    slot.uv(self.glyph_atlas.size())
+                    // Asked of the painter once per key; the atlas keeps
+                    // what it lends. `None` inside: the atlas is full.
+                    let mut got = None;
+                    paint.coverage(pen.key, &mut |w, h, cov| {
+                        got = Some(self.glyph_atlas.insert(MaskKey::Glyph(pen.key), w, h).inspect(|slot| {
+                            write_texture(&self.queue, &self.glyph_tex, *slot, cov, 1);
+                        }));
+                    });
+                    match got {
+                        // A key the painter has no glyph for draws nothing.
+                        None => continue,
+                        Some(None) => return Err(Overflow::Glyph),
+                        Some(Some(slot)) => slot.uv(self.glyph_atlas.size()),
+                    }
                 }
             };
             out.push(Quad {

@@ -24,7 +24,7 @@ fn main() {
 #[cfg(feature = "agent")]
 fn hash() {
     use fulgurite_shell::session::{Crashing, Local, Offscreen, Screen, Session};
-    use fulgurite_shell::text::Shaping;
+    use fulgurite_shell::fonts::Shaping;
     let args: Vec<String> = std::env::args().skip(2).collect();
     let shaping = match args.first().map(String::as_str) {
         Some("basic") => Shaping::Basic,

@@ -24,7 +24,8 @@
 use fulgurite::display::{Color, DisplayList, Renderer};
 use fulgurite::TextMeasure;
 use fulgurite_shell::software::Canvas;
-use fulgurite_shell::text::{FontMetrics, FontStack, Shaping};
+use fulgurite_shell::fonts::Shaping;
+use fulgurite_shell::text::{FontMetrics, FontStack};
 use fulgurite_text::ComplexText;
 
 #[path = "fonts/pinned.rs"]
@@ -60,12 +61,12 @@ fn arabic_paints_the_shapers_glyphs_right_to_left_inside_its_box() {
     let boxed = FontMetrics::new(font.clone()).measure(WORD, PX, f32::INFINITY);
     let (mut placed, _) = font.place_run(WORD, PX, 400.0, boxed.w);
     placed.sort_by(|a, b| a.x.total_cmp(&b.x));
-    let painted: Vec<u16> = placed.iter().map(|p| p.id.index()).collect();
+    let painted: Vec<u16> = placed.iter().map(|p| p.key.index).collect();
 
     let mut list = DisplayList::new();
     let r = [10.0, 10.0, 10.0 + boxed.w, 10.0 + boxed.h];
     list.text_weighted(r, WORD, PX, 400.0, Color(0, 0, 0, 255));
-    let mut canvas = Canvas::with_font(300, 100, font);
+    let mut canvas = Canvas::with_font(300, 100, &font);
     canvas.clear(Color(255, 255, 255, 255));
     canvas.render(&list, 300, 100);
     let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0, 0);
@@ -98,12 +99,12 @@ fn hebrew_paints_right_to_left() {
 
     let (placed, _) = complex().place_run(HEBREW, PX, 400.0, f32::INFINITY);
     for p in &placed {
-        println!("painted: glyph {} at x {}", p.id.index(), p.x);
+        println!("painted: glyph {} at x {}", p.key.index, p.x);
     }
     assert_eq!(placed.len(), ids_logical.len(), "setup: the painter placed {} glyphs for {} letters", placed.len(), ids_logical.len());
     let xs: Vec<f32> = ids_logical
         .iter()
-        .map(|id| placed.iter().find(|p| p.id.index() == *id).map(|p| p.x).unwrap_or(f32::NAN))
+        .map(|id| placed.iter().find(|p| p.key.index == *id).map(|p| p.x).unwrap_or(f32::NAN))
         .collect();
     println!("x per letter in logical order: {xs:?} (bound: strictly falling)");
     let falling = xs.windows(2).all(|w| w[1] < w[0]);
@@ -119,7 +120,7 @@ fn painted_arabic_is_its_isolated_letters_in_logical_order() {
     let font = FontStack::from_static(pinned::bytes(), None).expect("parses");
     assert_eq!(font.shaping(), Shaping::Basic, "setup: a stack is Basic unless asked");
     let (placed, _) = font.place_run(WORD, PX, 400.0, f32::INFINITY);
-    let painted: Vec<u16> = placed.iter().map(|p| p.id.index()).collect();
+    let painted: Vec<u16> = placed.iter().map(|p| p.key.index).collect();
     println!("Basic: painted {painted:?}, isolated (logical order) {isolated:?}");
     assert_eq!(painted, isolated, "a Basic stack no longer draws the isolated letters in logical order");
 }

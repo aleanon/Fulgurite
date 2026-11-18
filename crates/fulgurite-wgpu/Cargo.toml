@@ -17,11 +17,14 @@ license.workspace = true
 
 [dependencies]
 fulgurite = { path = "../fulgurite" }
-# `truetype`, because the glyph atlas is rasterised through the *same*
-# FontStack the software canvas uses. Sharing the shaping path is what
-# makes "the two backends are pixel-comparable" a checkable claim rather
-# than a hope.
-fulgurite-shell = { path = "../fulgurite-shell", features = ["truetype"] }
+# `session`, for the fonts object: the glyph atlas is filled through a
+# painter of the *same* object the software canvas draws with
+# (`fonts::Fonts::painter`, the core's `TextPaint`). Sharing the placing
+# path is what makes "the two backends are pixel-comparable" a checkable
+# claim rather than a hope. Not `truetype` since M92/T92.16: this crate
+# names no font library, and its own graph holds no fontdue (the tests
+# below ask for it, to have a face to draw).
+fulgurite-shell = { path = "../fulgurite-shell", features = ["session"] }
 # **Without its default features** (M92/T92.21): they compile every back
 # end in, and no dependent can take one out. The back ends are this
 # crate's `vulkan`, `gles`, `metal` and `dx12` below. What is always on:
@@ -54,8 +57,8 @@ gles = ["wgpu/gles"]
 metal = ["wgpu/metal"]
 dx12 = ["wgpu/dx12"]
 # M81/T81.1: the shell's default-off shaper, forwarded for this crate's
-# tests (T81.3's shaped parity region). The backend itself shapes through
-# `FontStack::place_run_into` either way.
+# tests (T81.3's shaped parity region). The backend itself places runs
+# through the painter it is given either way.
 shaping = ["fulgurite-shell/shaping"]
 # M83/T83.5 (docs/plan-gpu-extension.md, owner decision D3): custom
 # shaders -- `Gpu::set_shaders` compiles a program's `ShaderTable` into

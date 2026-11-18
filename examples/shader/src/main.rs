@@ -276,7 +276,7 @@ fn shot(path: &str, t: f32) {
     host.app.clock.t = t;
     host.app.clock.paused = true;
     let mut canvas = match FontStack::system() {
-        Some(f) => Canvas::with_font(W, H, f),
+        Some(f) => Canvas::with_font(W, H, &f),
         None => Canvas::new(W, H),
     };
     match FontStack::system().map(FontMetrics::new).as_mut() {

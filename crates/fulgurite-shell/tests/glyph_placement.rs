@@ -59,7 +59,7 @@ fn a_run_is_vertically_centred_on_its_measured_box() {
 #[cfg(feature = "shaping")]
 #[test]
 fn a_shaped_run_is_vertically_centred_on_its_measured_box() {
-    use fulgurite_shell::text::Shaping;
+    use fulgurite_shell::fonts::Shaping;
     let font = FontStack::from_static(pinned::bytes(), None)
         .expect("the pinned face parses")
         .with_shaping(Shaping::Complex);
@@ -110,7 +110,7 @@ fn centred(font: FontStack, mode: &str, text: &str, px: f32) -> (u32, u32, u32) 
     let mut list = DisplayList::new();
     let top = 100.0;
     list.text_weighted([10.0, top, 10.0 + size.w, top + size.h], text, px, 700.0, FG);
-    let mut canvas = Canvas::with_font(200, 220, font);
+    let mut canvas = Canvas::with_font(200, 220, &font);
     canvas.clear(BG);
     canvas.render(&list, 200, 220);
 

@@ -44,7 +44,7 @@ use fulgurite::event::EventCtx;
 use fulgurite::style::{Length, Patch, Rule, Selector};
 use fulgurite::{App as DeriveApp, Reloadable as DeriveReloadable, StaticTree};
 use fulgurite_shell::program::{application, Program};
-use fulgurite_shell::text::Shaping;
+use fulgurite_shell::fonts::Shaping;
 use fulgurite_widgets::prelude::*;
 use serde::{Deserialize, Serialize};
 

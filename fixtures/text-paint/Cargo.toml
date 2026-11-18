@@ -1,0 +1,24 @@
+[package]
+name = "text-paint"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# The text-paint seam's second implementation (M92/T92.16, rule 4 of
+# docs/plan-goal-fixes-d06e7bec.md §1; docs/seams-decision.md §5): a
+# painter over the core's `BakedFace`, outside the crate that defines the
+# trait, and a fonts object that hands it to a session and a canvas.
+#
+# **The shell with `session` and nothing else**: no `truetype`, so this
+# package's own graph holds no fontdue (`cargo tree -p text-paint -e
+# normal`), which is what T92.26 builds a window on. The baked face is the
+# embedded fixture's, a dev-dependency: the library is generic over the
+# face it is given, as the core's `BakedFace` is.
+[dependencies]
+fulgurite = { path = "../../crates/fulgurite" }
+fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["session"] }
+
+[dev-dependencies]
+embedded = { path = "../embedded" }
+fulgurite-widgets = { path = "../../crates/fulgurite-widgets" }

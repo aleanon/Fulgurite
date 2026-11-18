@@ -316,7 +316,7 @@ fn shot(path: &str, scroll: f32, sigma: f32) {
     let mut host: Host<Demo> = program(sigma).host();
     host.app.ui.content.scroll = scroll;
     let mut canvas = match FontStack::system() {
-        Some(f) => Canvas::with_font(w, h, f),
+        Some(f) => Canvas::with_font(w, h, &f),
         None => Canvas::new(w, h),
     };
     let mut metrics = FontStack::system().map(FontMetrics::new);

@@ -2,9 +2,11 @@
 //! shaping stack.
 //!
 //! Deliberately small: filled and rounded rectangles with anti-aliased
-//! corners, one-pass soft shadows, and text — real glyphs behind the
-//! `truetype` feature, otherwise one block per character at the advance
-//! `BlockMetrics` assumes, so what is drawn matches what was measured.
+//! corners, one-pass soft shadows, and text — real glyphs through
+//! whatever painter it is given (the core's `TextPaint`; the shell's
+//! fontdue stack is one, behind `truetype`), otherwise one block per
+//! character at the advance `BlockMetrics` assumes, so what is drawn
+//! matches what was measured.
 //! Its job is to make the pipeline *verifiable* headlessly; a real
 //! rasterizer (parity Phase A adopts Lumen's `lumen-render`) replaces it
 //! without touching a widget. Per-stage costs: `docs/results-frame-cost.md`.
@@ -24,6 +26,7 @@
 
 use fulgurite::desc::Point;
 use fulgurite::display::{Cmd, Color, DisplayList, GradAxis, GradKind, Renderer, Stops};
+use fulgurite::text::{pen_of, TextPaint};
 
 /// An RGBA8 pixel buffer.
 /// **Keeps its name; M27's widget is PaintBox** (T27.2, 2026-09-18).
@@ -53,16 +56,20 @@ pub struct Canvas {
     /// worker count on the first banded frame and never shrinks.
     #[cfg(feature = "threads")]
     bands: Vec<(GlassScratch, PathScratch)>,
-    /// A real face, when one is available. Without it, text falls back
-    /// to one filled block per glyph — enough to prove the pipeline,
-    /// which is what the headless oracle needs, and not enough to read.
-    #[cfg(feature = "truetype")]
-    pub font: Option<crate::text::FontStack>,
-    /// The shaping scratch and the glyph coverage cache — M50/T50.2.
-    /// Private, like `glass`: scratch the canvas owns because it is the
-    /// one thing in a frame holding `&mut` (`docs/plan-raster-allocation.md`
-    /// §2.1), which keeps [`crate::text::FontStack`] immutable and `Sync`.
-    #[cfg(feature = "truetype")]
+    /// What text is drawn through, when there is a face: a painter over
+    /// some font stack, by the core's [`TextPaint`] — M92/T92.16
+    /// (`docs/seams-decision.md` §5). Without one, text falls back to one
+    /// filled block per glyph: enough to prove the pipeline, which is what
+    /// the headless oracle needs, and not enough to read.
+    ///
+    /// The canvas names no font library. The shell's fontdue stack is one
+    /// painter (`fonts::Fonts::painter`); a baked face in flash is
+    /// another (`fixtures/text-paint`).
+    paint: Option<Box<dyn TextPaint + Send + Sync>>,
+    /// The glyph coverage cache and the kept placements — M50/T50.2,
+    /// M92/T92.15. Private, like `glass`: the canvas is the one thing in a
+    /// frame holding `&mut` (`docs/plan-raster-allocation.md` §2.1), which
+    /// keeps a font stack immutable and `Sync`.
     text: TextState,
     /// Where `Cmd::Image` is resolved to pixels (T15.2): **the window's
     /// store**, consulted after the frame's own since M84/T84.6
@@ -125,22 +132,22 @@ impl GlassScratch {
     }
 }
 
-/// A canvas's text scratch: one layout buffer, the coverage cache
-/// (M50/T50.2), every run's placements kept across rasters (M92/T92.15),
-/// and which of them this raster draws (T50.3).
-#[cfg(feature = "truetype")]
+/// A canvas's text scratch: the coverage cache (M50/T50.2), every run's
+/// placements kept across rasters (M92/T92.15), and which of them this
+/// raster draws (T50.3). The layout scratch is the painter's own.
 #[derive(Default)]
 pub(crate) struct TextState {
-    shape: crate::text::ShapeScratch,
-    cache: crate::text::GlyphCache,
+    cache: crate::glyphs::GlyphCache,
+    /// The painter's generation both stores were filled under
+    /// (`TextPaint::generation`): when it changes, neither is believed.
+    generation: u32,
     /// The raster's visible runs, in command order: (command index, range
     /// into `kept`'s placements).
     runs: Vec<(u32, u32, u32)>,
     /// Every run's placements, kept across rasters (M92/T92.15).
-    kept: crate::text::RunStore,
+    kept: crate::glyphs::RunStore,
 }
 
-#[cfg(feature = "truetype")]
 impl TextState {
     /// **Find each visible run's placements once, on the frame thread,
     /// before any band draws** — M50/T50.3, R8-F2.
@@ -152,7 +159,13 @@ impl TextState {
     /// one region's (`docs/results-text.md`, "how often text is
     /// re-shaped"). A run's placements do not depend on where its rect
     /// is, so they are kept by text, size, weight, pitch and width
-    /// ([`crate::text::RunStore`]) and read here.
+    /// (`glyphs::RunStore`) and read here.
+    ///
+    /// **Through the painter** (M92/T92.16): a run not kept is placed by
+    /// `TextPaint::place` and a glyph not cached is asked of
+    /// `TextPaint::coverage`, so this is the canvas's whole use of a font.
+    /// A painter whose generation changed since the last raster has both
+    /// stores emptied first.
     ///
     /// A band culled a run against its own rows padded by one em and then
     /// shaped the whole run, so a run whose padded reach straddled a strip
@@ -168,8 +181,14 @@ impl TextState {
     /// Without `threads` the same pass runs and the single band reads it,
     /// so there is one text path and `scripts/check_banded.sh` compares
     /// like with like.
-    fn prepare(&mut self, list: &DisplayList, outer: [f32; 4], font: &crate::text::FontStack) {
+    fn prepare(&mut self, list: &DisplayList, outer: [f32; 4], paint: &mut dyn TextPaint) {
         self.runs.clear();
+        let generation = paint.generation();
+        if generation != self.generation {
+            self.generation = generation;
+            self.cache.clear();
+            self.kept.clear();
+        }
         self.kept.begin();
         let mut clip = ClipStack::new(outer);
         for (i, c) in list.cmds.iter().enumerate() {
@@ -192,8 +211,7 @@ impl TextState {
                     // (M92/T92.15): a run that did not change is not laid
                     // out again by a second region or the next frame.
                     let (start, end) = self.kept.run(
-                        font,
-                        &mut self.shape,
+                        paint,
                         list.str_of(*text),
                         *size,
                         *weight,
@@ -201,16 +219,16 @@ impl TextState {
                         rect[2] - rect[0],
                     );
                     for p in &self.kept.placed[start as usize..end as usize] {
-                        // The column and the phase from one shell function
+                        // The column and the phase from one core function
                         // (`text::pen_of`, M81/T81.8), as the bands and the
                         // GPU decide them.
-                        let pen = crate::text::pen_of(rect[0] + p.x, p);
+                        let pen = pen_of(rect[0] + p.x, p);
                         let gy = (rect[1] + p.y).round();
                         // Only a glyph that meets the clip, and its run's
                         // own rect (R-close-2), is rasterised (R8-F3's
                         // out-of-clip half, T50.2).
                         if clipped([pen.x, gy, pen.x + pen.w as f32, gy + p.h as f32], clip.with(*rect).as_slice()).is_some() {
-                            self.cache.fill(font, pen.id);
+                            self.cache.fill(&*paint, pen.key);
                         }
                     }
                     self.runs.push((i as u32, start, end));
@@ -236,7 +254,6 @@ struct Surface<'a> {
     /// The frame's shaped runs and the glyph cache, shared by every band
     /// — read-only, because the frame thread filled both before any band
     /// started (`TextState::prepare`, M50/T50.3).
-    #[cfg(feature = "truetype")]
     text: &'a TextState,
 }
 
@@ -270,12 +287,13 @@ impl Surface<'_> {
     ///
     /// A glyph the cache does not hold — too large to keep, or lost to a
     /// reset during a frame that needed more than the cache holds — is
-    /// rasterised here and drawn, allocating: never dropped (plan §2.1).
-    #[cfg(feature = "truetype")]
+    /// asked of the painter here and drawn (the fontdue stack's allocates
+    /// for it): never dropped (plan §2.1).
     #[allow(clippy::too_many_arguments)]
+    #[inline(never)]
     fn draw_run(
         &mut self,
-        font: &crate::text::FontStack,
+        paint: &(dyn TextPaint + Send + Sync),
         index: u32,
         cursor: &mut usize,
         rect: &[f32; 4],
@@ -291,20 +309,28 @@ impl Surface<'_> {
             return;
         }
         for p in &text.kept.placed[a as usize..b as usize] {
-            let pen = crate::text::pen_of(rect[0] + p.x, p);
+            let pen = pen_of(rect[0] + p.x, p);
             let (gx, gy) = (pen.x, (rect[1] + p.y).round());
             let Some(r) = clipped([gx, gy, gx + pen.w as f32, gy + p.h as f32], clip) else {
                 continue;
             };
-            match text.cache.get(pen.id) {
+            match text.cache.get(pen.key) {
                 Some((cov, w, h)) => self.blit_glyph(cov, w, h, gx, gy, r, color),
-                None => {
-                    if let Some((w, h, cov)) = font.rasterize(pen.id) {
-                        self.blit_glyph(&cov, w as usize, h as usize, gx, gy, r, color);
-                    }
-                }
+                None => self.draw_uncached(paint, pen.key, gx, gy, r, color),
             }
         }
+    }
+
+    /// A glyph the cache does not hold, asked of the painter and drawn.
+    /// Out of line and cold: it is the rare path, and its closure over
+    /// `self` kept in `draw_run`'s loop cost the kept-glyph path a few
+    /// percent (`docs/results-text.md`, M92/T92.16).
+    #[cold]
+    #[inline(never)]
+    fn draw_uncached(&mut self, paint: &(dyn TextPaint + Send + Sync), key: fulgurite::text::GlyphKey, gx: f32, gy: f32, r: [f32; 4], color: Color) {
+        paint.coverage(key, &mut |w, h, cov| {
+            self.blit_glyph(cov, w as usize, h as usize, gx, gy, r, color);
+        });
     }
 
     /// Blend one glyph's coverage at `(gx, gy)`, limited to `r`, its rect
@@ -321,7 +347,6 @@ impl Surface<'_> {
     /// rect is integer, so `ceil` of a clip inside it stays inside it —
     /// and the loop is bounded by the coverage's own size as well, so a
     /// placement whose box disagrees with its bitmap cannot index past it.
-    #[cfg(feature = "truetype")]
     #[allow(clippy::too_many_arguments)]
     fn blit_glyph(&mut self, cov: &[u8], gw: usize, gh: usize, gx: f32, gy: f32, r: [f32; 4], color: Color) {
         let (w, h) = (self.width as i64, self.y_hi());
@@ -338,7 +363,7 @@ impl Surface<'_> {
                 }
             }
         }
-        crate::text::count_drawn(1);
+        crate::glyphs::count_drawn(1);
     }
 
     /// Fill `bounds`, rounding against `shape`'s corners with
@@ -1313,14 +1338,11 @@ impl Surface<'_> {
     /// because a band borrows only pixels (T17.4). That also removes the
     /// take-and-put-back dance the old `render_impl` needed to get
     /// around borrowing `self.images` while `&mut self` was live.
-    // The command index finds a run's shaping (M50/T50.3), which only the
-    // truetype build has.
-    #[cfg_attr(not(feature = "truetype"), allow(clippy::unused_enumerate_index))]
     fn render(
         &mut self,
         list: &DisplayList,
         damage: Option<[f32; 4]>,
-        #[cfg(feature = "truetype")] font: Option<&crate::text::FontStack>,
+        font: Option<&(dyn TextPaint + Send + Sync)>,
         images: Option<&dyn fulgurite::ImageSource>,
     ) {
         // **The band's own rows are a clip, and saying so is what makes
@@ -1364,9 +1386,8 @@ impl Surface<'_> {
         // reached.
         let mut clip = ClipStack::new(outer);
         // Where this band is in the frame's shaped runs (M50/T50.3).
-        #[cfg(feature = "truetype")]
         let mut cursor = 0usize;
-        for (_index, c) in list.cmds.iter().enumerate() {
+        for (index, c) in list.cmds.iter().enumerate() {
             match c {
                 Cmd::Rect { rect, color } => {
                     if let Some(r) = clipped(*rect, clip.as_slice()) {
@@ -1441,9 +1462,8 @@ impl Surface<'_> {
                     // nothing, so changing the text left them on screen.
                     let run = clip.with(*rect);
                     let clip = run.as_slice();
-                    #[cfg(feature = "truetype")]
                     if let Some(font) = font {
-                        self.draw_run(font, _index as u32, &mut cursor, rect, *color, clip);
+                        self.draw_run(font, index as u32, &mut cursor, rect, *color, clip);
                         continue;
                     }
                     let _ = weight;
@@ -1552,49 +1572,76 @@ impl Canvas {
             paths: PathScratch::default(),
             #[cfg(feature = "threads")]
             bands: Vec::new(),
-            #[cfg(feature = "truetype")]
-            font: None,
-            #[cfg(feature = "truetype")]
+            paint: None,
             text: TextState::default(),
             images: None,
         }
     }
 
-    /// A canvas that draws real glyphs.
-    #[cfg(feature = "truetype")]
-    pub fn with_font(width: u32, height: u32, font: crate::text::FontStack) -> Self {
+    /// A canvas that draws real glyphs, through a painter of `fonts`
+    /// ([`Fonts::painter`](crate::fonts::Fonts::painter)).
+    ///
+    /// The fonts object and not a font stack since M92/T92.16: anything
+    /// that hands out a `TextPaint` draws here. Whatever measures the
+    /// frames this canvas draws must come from the same object
+    /// ([`Fonts::measurer`](crate::fonts::Fonts::measurer)), or a run is
+    /// drawn into a box measured for another face.
+    #[cfg(feature = "session")]
+    pub fn with_font(width: u32, height: u32, fonts: &dyn crate::fonts::Fonts) -> Self {
+        Self::with_painter(width, height, fonts.painter())
+    }
+
+    /// A canvas that draws text through `paint` — the door for a painter
+    /// that comes from no fonts object, and the whole of the canvas's text
+    /// seam (M92/T92.16): `fixtures/text-paint` draws a baked face in
+    /// flash through it.
+    pub fn with_painter(width: u32, height: u32, paint: Box<dyn TextPaint + Send + Sync>) -> Self {
         let mut c = Self::new(width, height);
-        c.font = Some(font);
+        c.paint = Some(paint);
         c
     }
 
-    /// **Draw text with `font` from the next frame on** — M81/T81.4: how a
-    /// window's software backend follows a swap that changed the
-    /// program's `Program::shaping` (`Backend::set_font` in
-    /// `fulgurite-winit`). The text scratch, the kept placements and the
-    /// glyph cache go with the old stack: an id is only promised identical
-    /// bitmaps from the stack that made it (`text::GlyphId`), and a
-    /// placement is one stack's layout, so nothing cached is kept across a
-    /// change of stack. What is already on the canvas is not
-    /// redrawn here; the caller repaints all.
-    #[cfg(feature = "truetype")]
-    pub fn set_font(&mut self, font: crate::text::FontStack) {
-        self.font = Some(font);
+    /// **Draw text with `fonts` from the next frame on, or with the block
+    /// stand-in when there is none** — M81/T81.4: how a window's software
+    /// backend follows a swap that changed the program's fonts or its
+    /// `Program::shaping` (`Backend::set_font`). The kept placements and
+    /// the glyph cache go with the old painter: a key is only promised its
+    /// coverage by the painter that placed it, and a placement is one
+    /// painter's layout. What is already on the canvas is not redrawn
+    /// here; the caller repaints all.
+    ///
+    /// **`None` is a value** (M92/T92.16, R-g-close-17): a session whose
+    /// source resolves to no face measures with the block stand-in, and a
+    /// canvas that could only be handed a stack kept drawing the old
+    /// one's glyphs into those boxes.
+    #[cfg(feature = "session")]
+    pub fn set_font(&mut self, fonts: Option<&dyn crate::fonts::Fonts>) {
+        self.set_painter(fonts.map(|f| f.painter()));
+    }
+
+    /// `Canvas::set_font` (behind `session`), for a painter that comes
+    /// from no fonts object.
+    pub fn set_painter(&mut self, paint: Option<Box<dyn TextPaint + Send + Sync>>) {
+        self.paint = paint;
         self.text = TextState::default();
     }
 
+    /// Whether this canvas draws real glyphs: `false` is the block
+    /// stand-in.
+    pub fn has_font(&self) -> bool {
+        self.paint.is_some()
+    }
+
     /// What this canvas's kept placements have done, and the bytes they
-    /// take now — M92/T92.15 ([`crate::text::RunStats`]).
-    #[cfg(feature = "truetype")]
-    pub fn kept_run_stats(&self) -> crate::text::RunStats {
+    /// take now — M92/T92.15 ([`crate::glyphs::RunStats`]).
+    pub fn kept_run_stats(&self) -> crate::glyphs::RunStats {
         self.text.kept.stats()
     }
 
     /// What this canvas's glyph cache has done — M50/T50.2. `uncached`
     /// is the count to watch: it must read 0 once a screen is warm
-    /// ([`crate::text::CacheStats`]).
-    #[cfg(feature = "truetype")]
-    pub fn glyph_cache_stats(&self) -> crate::text::CacheStats {
+    /// ([`crate::glyphs::CacheStats`]).
+    pub fn glyph_cache_stats(&self) -> crate::glyphs::CacheStats {
         self.text.cache.stats()
     }
 
@@ -1633,7 +1680,6 @@ impl Canvas {
         }
         self.width = width;
         self.height = height;
-        #[cfg(feature = "truetype")]
         self.text.kept.resized();
         let n = (width as usize * height as usize) * 4;
         let cap = self.pixels.capacity();
@@ -1868,7 +1914,6 @@ impl Canvas {
             rows: self.height as i64,
             glass: &mut self.glass,
             paths: &mut self.paths,
-            #[cfg(feature = "truetype")]
             text: &self.text,
         }
     }
@@ -1879,13 +1924,14 @@ impl Canvas {
         damage: Option<[f32; 4]>,
         app: Option<&dyn fulgurite::ImageSource>,
     ) {
-        #[cfg(feature = "truetype")]
-        let font = self.font.clone();
+        // The painter leaves `self` for the frame, as the image store does
+        // below: placing needs it `&mut` while the canvas is borrowed, and
+        // the bands then share it.
+        let mut paint = self.paint.take();
         // Shape every visible run once, here, before any band draws
         // (M50/T50.3). The outer clip is the one the whole-surface band
         // starts with, which contains every strip's.
-        #[cfg(feature = "truetype")]
-        if let Some(f) = font.as_ref() {
+        if let Some(f) = paint.as_deref_mut() {
             let (w, h) = (self.width as f32, self.height as f32);
             let outer = match damage {
                 Some(d) => [d[0].max(0.0), d[1].max(0.0), d[2].min(w), d[3].min(h)],
@@ -1900,28 +1946,17 @@ impl Canvas {
             let chain = crate::image::ImageChain { app, window: window.as_deref() };
             let images: Option<&dyn fulgurite::ImageSource> = if chain.is_empty() { None } else { Some(&chain) };
             #[cfg(feature = "threads")]
-            let split = self.render_banded(
-                list,
-                damage,
-                #[cfg(feature = "truetype")]
-                font.as_ref(),
-                images,
-            );
+            let split = self.render_banded(list, damage, paint.as_deref(), images);
             #[cfg(not(feature = "threads"))]
             let split = false;
 
             if !split {
                 let mut band = self.whole();
-                band.render(
-                    list,
-                    damage,
-                    #[cfg(feature = "truetype")]
-                    font.as_ref(),
-                    images,
-                );
+                band.render(list, damage, paint.as_deref(), images);
             }
         }
         self.images = window;
+        self.paint = paint;
     }
 
     /// Rasterise the damaged rows across threads, one band each — T17.4.
@@ -1970,7 +2005,7 @@ impl Canvas {
         &mut self,
         list: &DisplayList,
         damage: Option<[f32; 4]>,
-        #[cfg(feature = "truetype")] font: Option<&crate::text::FontStack>,
+        font: Option<&(dyn TextPaint + Send + Sync)>,
         images: Option<&dyn fulgurite::ImageSource>,
     ) -> bool {
         // `&dyn ImageSource` carries no `Sync` bound, so a frame with
@@ -2018,7 +2053,6 @@ impl Canvas {
         if self.bands.len() < workers {
             self.bands.resize_with(workers, Default::default);
         }
-        #[cfg(feature = "truetype")]
         let text = &self.text;
         let slice = &mut self.pixels[y_lo * stride..y_hi * stride];
 
@@ -2073,16 +2107,9 @@ impl Canvas {
                             rows: nrows,
                             glass: &mut *scratch,
                             paths: &mut *paths,
-                            #[cfg(feature = "truetype")]
                             text,
                         };
-                        band.render(
-                            list,
-                            damage,
-                            #[cfg(feature = "truetype")]
-                            font,
-                            None,
-                        );
+                        band.render(list, damage, font, None);
                     }
                 });
             }

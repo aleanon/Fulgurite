@@ -299,7 +299,7 @@ fn main() {
         // ---- fulgurite ----
         let mut list = DisplayList::new();
         fulgurite_scene(w, h, &mut list);
-        let mut canvas = Canvas::with_font(w, h, font.clone());
+        let mut canvas = Canvas::with_font(w, h, &font);
         let area = [0.0, 0.0, w as f32, h as f32];
         let draw_fulgurite = |canvas: &mut Canvas, list: &DisplayList| {
             canvas.clear(fulgurite_shell::CLEAR);

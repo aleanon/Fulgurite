@@ -63,7 +63,7 @@ fn main() {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../crates/fulgurite-shell/tests/fonts/DejaVuSans.ttf");
     let face = FontStack::from_bytes(&std::fs::read(path).expect("the pinned face"), None).expect("parses");
     let list = scene();
-    let mut canvas = Canvas::with_font(W, H, face);
+    let mut canvas = Canvas::with_font(W, H, &face);
     let workers = canvas.bands_for_list(&list, None);
     assert!(workers >= 2, "setup: a 1080p full redraw bands into {workers}");
     for _ in 0..20 {

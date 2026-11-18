@@ -155,7 +155,7 @@ fn case_in(font: &FontStack, text: &str, px: f32, weight: f32, scale: f32, lead:
         || inside.iter().zip(&free).any(|(a, b)| a.x != b.x || a.y != b.y);
     let taller = painted.h > rect[3] - rect[1] + 0.5;
 
-    let mut canvas = Canvas::with_font(pw, ph, font.clone());
+    let mut canvas = Canvas::with_font(pw, ph, font);
     canvas.clear(Color(255, 255, 255, 255));
     h.render(&mut canvas);
     let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0u32, 0u32);
@@ -281,7 +281,8 @@ const TALL: f32 = 240.0;
 #[test]
 fn a_complex_stacks_measured_run_holds_its_painted_ink() {
     use fulgurite::cx::{Cluster, GlyphSink};
-    use fulgurite_shell::text::{text_counters, Shaping};
+    use fulgurite_shell::fonts::Shaping;
+    use fulgurite_shell::text::text_counters;
     let font = FontStack::from_static(pinned::bytes(), None).expect("parses").with_shaping(Shaping::Complex);
 
     // Setup: the mixed runs report both directions.
@@ -452,7 +453,7 @@ fn cut_frame(font: &FontStack, text: &str, width: f32, pad: f32, overflow: TextO
     let i = fulgurite::style::index_of_wid(<CutUi as fulgurite::Widget>::SUB_TABLE, "lab").expect("#lab");
     let s = host.states[i];
     let content = [s.pos.x + pad, s.pos.y + pad, s.pos.x + s.size.w - pad, s.pos.y + s.size.h - pad];
-    let mut canvas = Canvas::with_font(CUT_WINDOW.0, CUT_WINDOW.1, font.clone());
+    let mut canvas = Canvas::with_font(CUT_WINDOW.0, CUT_WINDOW.1, font);
     canvas.clear(Color(255, 255, 255, 255));
     host.render(&mut canvas);
     let list = host
@@ -619,7 +620,7 @@ fn a_clipped_labels_change_damages_only_its_box() {
 #[cfg(feature = "shaping")]
 #[test]
 fn a_right_to_left_cut_ends_in_an_ellipsis_at_its_base_directions_end() {
-    use fulgurite_shell::text::Shaping;
+    use fulgurite_shell::fonts::Shaping;
     let font = FontStack::from_static(pinned::bytes(), None).expect("parses").with_shaping(Shaping::Complex);
     let cases: [(&str, bool); 3] = [
         ("\u{5e9}\u{5dc}\u{5d5}\u{5dd} \u{5e2}\u{5d5}\u{5dc}\u{5dd} \u{5e9}\u{5dc}\u{5d5}\u{5dd} \u{5e2}\u{5d5}\u{5dc}\u{5dd} \u{5e9}\u{5dc}\u{5d5}\u{5dd}", true),

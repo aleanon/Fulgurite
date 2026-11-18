@@ -302,6 +302,25 @@ fonts:
     # that adds it -- the workspace lines build default features only.
     cargo clippy -q -p fulgurite-shell --features shaping --all-targets -- -D warnings
     RUSTDOCFLAGS="-D warnings" cargo doc -q -p fulgurite-shell --no-deps --features shaping
+    # M92/T92.16 (docs/seams-decision.md §5): the shell's `session` alone
+    # -- a session, a backend and the fonts object, with no fontdue --
+    # linted and documented; and the text-paint seam's second
+    # implementation run as its own package, where nothing unifies
+    # `truetype` in: a painter over a baked face, through the canvas, a
+    # session and a wrapper backend. Refused at fewer than five tests, and
+    # if a font library is in its graph.
+    cargo clippy -q -p fulgurite-shell --features session --all-targets -- -D warnings
+    RUSTDOCFLAGS="-D warnings" cargo doc -q -p fulgurite-shell --no-deps --features session
+    out=$(cargo test -q -p text-paint --test seam -- --nocapture 2>&1) || { echo "$out"; exit 1; }
+    echo "$out" | grep -a 'baked face, \|a wrapper told\|face changed under\|#label '
+    echo "$out" | grep -q '^test result: ok. 5 passed' || { echo "fonts: FAIL -- text-paint's seam did not run its five tests"; exit 1; }
+    # ... and the GPU renderer's own graph, which named the stack until
+    # T92.16 and names the fonts object now.
+    for p in text-paint fulgurite-wgpu; do
+        tree=$(cargo tree -p "$p" -e normal --prefix none) || { echo "fonts: FAIL -- cargo tree failed for $p"; exit 1; }
+        n=$(printf '%s\n' "$tree" | grep -cE '^(fontdue|ttf-parser|rustybuzz) v' || true)
+        echo "$p: $n font-library crates in its own graph, of $(printf '%s\n' "$tree" | sort -u | grep -c .) (bound 0)"; [ "$n" -eq 0 ]
+    done
     # M81/T81.3: the `Complex` gates and the `Basic` checksum with the shaper
     # compiled in -- the pins, centring, containment, line height and the
     # ellipsis, K81c's heap, and `mod complex`'s allocations.

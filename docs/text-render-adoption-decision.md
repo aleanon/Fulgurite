@@ -96,7 +96,8 @@ the nearest third of a pixel; a `Basic` glyph keeps fontdue's 1× bitmap,
 so no golden moves. fontdue exposes no pen offset, so the thirds are
 derived from its public `rasterize_indexed_subpixel` inside
 `FontStack::rasterize`, keyed by `GlyphKey::phase`, and both renderers
-take the column and the phase from one shell function, `text::pen_of`.
+take the column and the phase from one function, `text::pen_of` (the
+core's since M92/T92.16, beside the placement it reads).
 The derivation was probed first and holds within K81d's bound, so no
 second rasteriser (`ab_glyph`) entered; the thirds did not thrash the
 glyph cache on a grid whose edited runs are shaped (K81b). The numbers

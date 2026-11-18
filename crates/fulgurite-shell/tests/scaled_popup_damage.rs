@@ -32,7 +32,7 @@ fn a_fractional_damage_edge_through_text_repaints_like_a_full_frame() {
     let mut list = DisplayList::new();
     list.rect([0.0, 0.0, w as f32, h as f32], BG);
     list.text([10.0, 20.0, 190.0, 60.0], "19 Sept 2026", 28.0, INK);
-    let (mut full, mut part) = (Canvas::with_font(w, h, font.clone()), Canvas::with_font(w, h, font));
+    let (mut full, mut part) = (Canvas::with_font(w, h, &font), Canvas::with_font(w, h, &font));
     full.clear(BG);
     fulgurite::Renderer::render(&mut full, &list, w, h);
     // Every row the text inks, as the damage's fractional bottom edge:

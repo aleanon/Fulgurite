@@ -48,7 +48,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use fulgurite_shell::session::Session;
-use fulgurite_shell::text::FontStack;
+use fulgurite_shell::fonts::Fonts;
 use winit::window::Window;
 
 use crate::{translate, Backend, Cursor};
@@ -93,14 +93,17 @@ pub struct WindowSlot {
     /// Where `Cmd::Image` gets its pixels: handed to each backend
     /// `resumed` makes and taken back by `suspended` (M47/T47.7).
     pub(crate) images: Option<Box<dyn fulgurite::ImageSource>>,
-    /// The stack this window's renderer rasterises with — **the one its
+    /// The fonts this window's renderer draws text with — **the object its
     /// session measures with** (M92/T92.10, `docs/seams-decision.md` §4):
     /// the process's stack for the session's `Session::font_source`, lent
     /// to the session when the slot is made and again after every swap
     /// (`fulgurite_shell::fonts::lend`). Per slot, because each window
     /// program is its own `Program`; two slots whose programs name equal
     /// sources hold one `Arc` (M92/T92.11). `None` is the block stand-in.
-    pub(crate) font: Option<Arc<FontStack>>,
+    ///
+    /// The fonts object and not the fontdue stack since M92/T92.16: the
+    /// backend takes a painter from it and the session a measurer.
+    pub(crate) font: Option<Arc<dyn Fonts>>,
     /// This window's keyed waker ([`crate::ProxyWaker`]), installed on
     /// its session and on every session a swap puts here.
     pub(crate) waker: Option<Arc<dyn fulgurite::inbox::Waker>>,

@@ -14,16 +14,17 @@ use fulgurite::Color;
 use fulgurite_shell::backend::{Frame, WindowHandles};
 use fulgurite_shell::session::FrameSource;
 use fulgurite_shell::software::Canvas;
-use fulgurite_shell::text::FontStack;
+use fulgurite_shell::fonts::Fonts;
 
-/// A canvas of `width` x `height` that rasterises with `font`.
+/// A canvas of `width` x `height` that draws text through a painter of
+/// `font`.
 ///
-/// `font` must be the same face layout measures with, or boxes are
+/// `font` must be the fonts object layout measures with, or boxes are
 /// sized for one face and filled with another — the bug that made the
 /// first window wrap "TALLY" to "TAL / LY".
-pub fn canvas(width: u32, height: u32, font: Option<&FontStack>) -> Canvas {
+pub fn canvas(width: u32, height: u32, font: Option<&dyn Fonts>) -> Canvas {
     match font {
-        Some(f) => Canvas::with_font(width, height, f.clone()),
+        Some(f) => Canvas::with_font(width, height, f),
         None => Canvas::new(width, height),
     }
 }
@@ -31,7 +32,7 @@ pub fn canvas(width: u32, height: u32, font: Option<&FontStack>) -> Canvas {
 /// Grow or shrink `canvas` to match the window. Cheap and idempotent
 /// when the size has not changed; **whether it changed**, because the
 /// host must then be told too (`Host::resize`, or `Session::resize`).
-pub fn sync_size(canvas: &mut Canvas, font: Option<&FontStack>, width: u32, height: u32) -> bool {
+pub fn sync_size(canvas: &mut Canvas, width: u32, height: u32) -> bool {
     if (canvas.width, canvas.height) == (width, height) {
         return false;
     }
@@ -42,7 +43,6 @@ pub fn sync_size(canvas: &mut Canvas, font: Option<&FontStack>, width: u32, heig
     // was a window with no picture in it on both backends while the
     // headless render at the same size was correct, because only the
     // window resizes.
-    let _ = font;
     canvas.resize(width, height);
     true
 }

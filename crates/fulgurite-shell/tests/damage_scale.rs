@@ -124,7 +124,7 @@ fn pinned_face() -> Face {
 fn canvas(face: &Face, w: u32, h: u32) -> Canvas {
     #[cfg(feature = "truetype")]
     if let Some(f) = face {
-        return Canvas::with_font(w, h, f.clone());
+        return Canvas::with_font(w, h, f);
     }
     let _ = face;
     Canvas::new(w, h)

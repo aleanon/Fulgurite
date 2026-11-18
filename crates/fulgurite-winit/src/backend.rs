@@ -14,7 +14,7 @@ use std::time::Instant;
 use fulgurite::Color;
 use fulgurite_shell::session::{FrameSource, FrameTimes, Screen};
 use fulgurite_shell::software::Canvas;
-use fulgurite_shell::text::FontStack;
+use fulgurite_shell::fonts::Fonts;
 
 pub use fulgurite_shell::backend::{Backend, BackendFactory, BackendTarget, Frame, WindowHandles};
 /// M83/T83.4: what `Backend::set_shaders` is handed, re-exported beside the
@@ -28,22 +28,20 @@ pub use fulgurite_shell::shader::ShaderDesc;
 pub struct Software {
     surface: crate::Surface,
     canvas: Canvas,
-    font: Option<FontStack>,
     name: String,
 }
 
 impl Software {
     /// Built from the window's raw handles and size (M83/T83.1): the
-    /// canvas is `target.width × target.height` and rasterises with
-    /// `target.font`, which must be the face the session measures with.
+    /// canvas is `target.width × target.height` and draws text through a
+    /// painter of `target.font`, which must be the fonts object the
+    /// session measures with.
     /// `accept_cpu` is the GPU's question and is not read here.
     pub fn new(target: &BackendTarget) -> Self {
-        let font = target.font.clone();
-        let canvas = crate::surface::canvas(target.width.max(1), target.height.max(1), font.as_ref());
+        let canvas = crate::surface::canvas(target.width.max(1), target.height.max(1), target.font.as_deref());
         Software {
             surface: crate::Surface::new(target.window.clone()),
             canvas,
-            font,
             name: "software (softbuffer)".into(),
         }
     }
@@ -58,7 +56,7 @@ impl Software {
 
 impl Backend for Software {
     fn resize(&mut self, width: u32, height: u32) -> bool {
-        crate::surface::sync_size(&mut self.canvas, self.font.as_ref(), width, height)
+        crate::surface::sync_size(&mut self.canvas, width, height)
     }
 
     fn set_images(&mut self, images: Box<dyn fulgurite::ImageSource>) {
@@ -74,9 +72,10 @@ impl Backend for Software {
     /// (M84/T84.6).
     fn invalidate_images(&mut self) {}
 
-    fn set_font(&mut self, font: FontStack) {
-        self.canvas.set_font(font.clone());
-        self.font = Some(font);
+    /// `None` puts the canvas back on the block stand-in (M92/T92.16,
+    /// R-g-close-17).
+    fn set_font(&mut self, fonts: Option<std::sync::Arc<dyn Fonts>>) {
+        self.canvas.set_font(fonts.as_deref());
     }
 
     /// **A no-op that refuses nothing** — M83/T83.4. The canvas runs no

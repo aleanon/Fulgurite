@@ -73,7 +73,7 @@ fn main() {
     ] {
         let mut list = DisplayList::new();
         scene(w, h, &mut list);
-        let mut canvas = Canvas::with_font(w, h, font.clone());
+        let mut canvas = Canvas::with_font(w, h, &font);
         let area = [0.0, 0.0, w as f32, h as f32];
 
         best_of(5, || {
@@ -91,7 +91,7 @@ fn main() {
         // arm by an order of magnitude.
         let gpu = match fulgurite_wgpu::Gpu::headless(w, h) {
             Some(mut g) => {
-                g.set_font(font.clone());
+                g.set_font(Some(&font));
                 gpu_name = g.adapter().to_owned();
                 let page = fulgurite_shell::CLEAR;
                 best_of(5, || {
@@ -150,8 +150,8 @@ fn crossover(font: &FontStack) {
         println!("   no adapter — skipped");
         return;
     };
-    gpu.set_font(font.clone());
-    let mut canvas = Canvas::with_font(W, H, font.clone());
+    gpu.set_font(Some(font));
+    let mut canvas = Canvas::with_font(W, H, font);
     let page = fulgurite_shell::CLEAR;
 
     print!("{:<10}", "cmds");

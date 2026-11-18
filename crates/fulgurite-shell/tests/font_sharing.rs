@@ -37,7 +37,7 @@ use std::sync::Arc;
 use fulgurite::prelude::*;
 use fulgurite::style::{Patch, Rule, Selector};
 use fulgurite::Color;
-use fulgurite_shell::fonts::{FaceRef, FontSource};
+use fulgurite_shell::fonts::{FaceRef, FontSource, Fonts};
 use fulgurite_shell::program::{application, Program};
 use fulgurite_shell::session::{Crashing, Local, Offscreen, Screen, Session};
 use fulgurite_shell::text::{faces_parsed, FontStack};
@@ -104,7 +104,7 @@ fn program(source: FontSource) -> Program<App> {
 struct Window {
     session: Local<App, Crashing>,
     screen: Offscreen,
-    stack: Option<Arc<FontStack>>,
+    stack: Option<Arc<dyn Fonts>>,
 }
 
 fn open(source: &FontSource) -> Window {
@@ -181,10 +181,7 @@ fn read(source: &FontSource) -> Reading {
     let heap2 = LIVE.load(Relaxed) - base;
     let parsed2 = parsed_since(&before);
 
-    let same_stack = match (&first.stack, &second.stack) {
-        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-        _ => false,
-    };
+    let same_stack = first.stack.is_some() && fulgurite_shell::fonts::same(first.stack.as_ref(), second.stack.as_ref());
     assert_eq!(first.session.font_source(), *source, "setup: the window's session does not answer the source");
     Reading { parsed: [parsed1, parsed2], heap: [heap1, heap2], control, ink: [ink(&first), ink(&second)], same_stack }
 }
@@ -193,9 +190,9 @@ fn read(source: &FontSource) -> Reading {
 /// its canvas draws with `stack`, which is already built.
 fn open_with(stack: &FontStack) -> Window {
     let mut session = Local::from_program(program(FontSource::system()), Crashing);
-    let stack = Arc::new(stack.clone());
+    let stack: Arc<dyn Fonts> = Arc::new(stack.clone());
     session.set_fonts(Some(stack.clone()));
-    let mut screen = Offscreen::new(W, H, Some(&stack));
+    let mut screen = Offscreen::new(W, H, Some(&*stack));
     session.frame(0.0, W, H);
     session.frame(0.0, W, H);
     screen.present(&mut session, PAGE);
@@ -300,7 +297,7 @@ fn a_swap_with_an_unchanged_source_parses_nothing_and_grows_no_heap() {
     let source = pinned();
     let mut running: Box<dyn Session> = Box::new(Local::from_program(program(source.clone()), Crashing));
     let stack = fulgurite_shell::fonts::lend(&mut *running).expect("the pinned face");
-    let mut screen = Offscreen::new(W, H, Some(&stack));
+    let mut screen = Offscreen::new(W, H, Some(&*stack));
     // Two swaps before the reading, so what a first swap allocates once
     // (a text memo's capacity, the canvas's glyph cache) is already there.
     let swap = |running: &mut Box<dyn Session>, screen: &mut Offscreen| {
@@ -324,10 +321,10 @@ fn a_swap_with_an_unchanged_source_parses_nothing_and_grows_no_heap() {
         "font-sharing [swap]: faces parsed across one swap {} (bound 0); live heap {heap_before} B -> {heap_after} B, \
          {grew:+} B (bound 0 growth); the new session holds the old one's `Arc`: {}; {drawn} px of ink after it",
         after - before,
-        Arc::ptr_eq(&stack, &lent)
+        fulgurite_shell::fonts::same(Some(&stack), Some(&lent))
     );
     assert!(drawn > 200, "setup: the swapped-in session drew no text");
     assert_eq!(after - before, 0, "a swap whose source did not change parsed a face");
-    assert!(Arc::ptr_eq(&stack, &lent), "a swap whose source did not change was lent another stack");
+    assert!(fulgurite_shell::fonts::same(Some(&stack), Some(&lent)), "a swap whose source did not change was lent another stack");
     assert!(grew <= 0, "a swap whose source did not change grew the live heap by {grew} B");
 }

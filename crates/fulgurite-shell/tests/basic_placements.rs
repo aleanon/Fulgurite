@@ -50,7 +50,8 @@
 #![cfg(feature = "truetype")]
 
 use fulgurite::text::GlyphKey;
-use fulgurite_shell::text::{pen_of, FontStack, GlyphId, ShapeScratch};
+use fulgurite::text::pen_of;
+use fulgurite_shell::text::{FontStack, ShapeScratch};
 
 #[path = "fonts/pinned.rs"]
 mod pinned;
@@ -104,13 +105,13 @@ fn fold_scale(font: &FontStack, scratch: &mut ShapeScratch, scale: f32) -> (u64,
                     h.u64(size.w.to_bits() as u64);
                     h.u64(size.h.to_bits() as u64);
                     for p in scratch.placed() {
-                        h.u64(p.id.index() as u64);
+                        h.u64(p.key.index as u64);
                         h.u64(p.x.to_bits() as u64);
                         h.u64(p.y.to_bits() as u64);
                         h.u64(p.w as u64);
                         h.u64(p.h as u64);
                         fractional += usize::from(p.x.fract() != 0.0 || p.y.fract() != 0.0);
-                        phased += usize::from(pen_of(10.0 + p.x, p).id.key().phase != 0);
+                        phased += usize::from(pen_of(10.0 + p.x, p).key.phase != 0);
                     }
                     glyphs += scratch.placed().len();
                 }
@@ -161,32 +162,29 @@ fn every_basic_placement_folds_to_the_recorded_checksum() {
     assert_eq!(total.0, BASIC_CHECKSUM, "the Basic placements' checksum moved");
 }
 
-/// **D1 (c): the core's `GlyphKey` is 8 B, and so is the shell's `GlyphId`
-/// that wraps it** — M81/T81.1. `GlyphCache` and the GPU atlas key on the
-/// id, so a wider id is a wider cache entry.
+/// **D1 (c): the core's `GlyphKey` is 8 B** — M81/T81.1. The canvas's
+/// glyph cache and the GPU atlas key on it, so a wider key is a wider
+/// cache entry. (The shell's `GlyphId` wrapped it until M92/T92.16, when a
+/// placement began to carry the key itself.)
 #[test]
-fn glyph_key_and_glyph_id_stay_eight_bytes() {
-    let (key, id) = (core::mem::size_of::<GlyphKey>(), core::mem::size_of::<GlyphId>());
-    println!("size_of::<GlyphKey>() = {key} (bound 8), size_of::<GlyphId>() = {id} (bound 8)");
+fn glyph_key_stays_eight_bytes() {
+    let key = core::mem::size_of::<GlyphKey>();
+    println!("size_of::<GlyphKey>() = {key} (bound 8)");
     assert_eq!(key, 8, "GlyphKey is {key} B, not 8");
-    assert_eq!(id, 8, "GlyphId is {id} B, not 8");
 }
 
-/// **Every id the corpus places reads back as a `GlyphKey` field for
-/// field** — M81/T81.1. The expected fields come from outside the id: the
-/// size passed in, the face the weight picks on a stack whose bold face
-/// is present (0 for 400, 1 for 700), `GlyphId::index` for the index, and
-/// phase 0 (no phase before M81b). And the conversion is one to one over
-/// the corpus: as many distinct keys as distinct ids, each key naming one
-/// id. Injection: the conversion drops `face`; the gate names the field
-/// and the first id.
+/// **Every key the corpus places has the fields its run was placed with**
+/// — M81/T81.1. The expected fields come from outside the key: the size
+/// passed in, the face the weight picks on a stack whose bold face is
+/// present (0 for 400, 1 for 700), and phase 0 (a `Basic` glyph is never
+/// phased). Injection (T81.1's): the key drops `face`; the gate names the
+/// field and the first key.
 #[test]
-fn every_corpus_glyph_id_round_trips_through_its_glyph_key() {
+fn every_corpus_placement_carries_its_runs_key() {
     let bytes = pinned::bytes();
     let font = FontStack::from_static(bytes, Some(bytes)).expect("the pinned face parses");
     let mut scratch = ShapeScratch::new();
-    let mut by_key = std::collections::HashMap::<GlyphKey, GlyphId>::new();
-    let mut ids = std::collections::HashSet::<GlyphId>::new();
+    let mut keys = std::collections::HashSet::<GlyphKey>::new();
     let (mut checked, mut faces) = (0usize, [0usize; 2]);
     for &scale in &SCALES {
         for &t in &STRINGS {
@@ -196,20 +194,13 @@ fn every_corpus_glyph_id_round_trips_through_its_glyph_key() {
                     font.place_run_into(&mut scratch, t, px, w, 0, f32::INFINITY);
                     let face = u8::from(w >= 700.0);
                     for p in scratch.placed() {
-                        let k = GlyphKey::from(p.id);
-                        let want = GlyphKey { px_bits: px.to_bits(), index: p.id.index(), face, phase: 0 };
-                        for (field, got, exp) in [
-                            ("px_bits", k.px_bits, want.px_bits),
-                            ("index", k.index as u32, want.index as u32),
-                            ("face", k.face as u32, want.face as u32),
-                            ("phase", k.phase as u32, want.phase as u32),
-                        ] {
-                            assert_eq!(got, exp, "GlyphKey.{field} is {got}, expected {exp}, for the first id {:?} ({t:?} at {px} px, weight {w})", p.id);
+                        let k = p.key;
+                        for (field, got, exp) in
+                            [("px_bits", k.px_bits, px.to_bits()), ("face", k.face as u32, face as u32), ("phase", k.phase as u32, 0)]
+                        {
+                            assert_eq!(got, exp, "GlyphKey.{field} is {got}, expected {exp}, for the first key {k:?} ({t:?} at {px} px, weight {w})");
                         }
-                        if let Some(prev) = by_key.insert(k, p.id) {
-                            assert_eq!(prev, p.id, "one GlyphKey {k:?} names two ids, {prev:?} and {:?}", p.id);
-                        }
-                        ids.insert(p.id);
+                        keys.insert(k);
                         faces[face as usize] += 1;
                         checked += 1;
                     }
@@ -217,12 +208,8 @@ fn every_corpus_glyph_id_round_trips_through_its_glyph_key() {
             }
         }
     }
-    println!(
-        "{checked} ids checked field for field (regular {}, bold {}); {} distinct ids, {} distinct keys",
-        faces[0], faces[1], ids.len(), by_key.len()
-    );
+    println!("{checked} keys checked field for field (regular {}, bold {}); {} distinct keys", faces[0], faces[1], keys.len());
     assert!(checked > 0 && faces[1] > 0, "setup: the corpus placed no glyph, or none from the bold face");
-    assert_eq!(ids.len(), by_key.len(), "distinct ids and distinct keys differ in number");
 }
 
 /// **K81a's response: a `Complex` stack places a run with nothing to shape
@@ -237,7 +224,8 @@ fn every_corpus_glyph_id_round_trips_through_its_glyph_key() {
 #[cfg(feature = "shaping")]
 #[test]
 fn a_complex_stack_places_runs_with_nothing_to_shape_as_basic_does() {
-    use fulgurite_shell::text::{text_counters, Shaping};
+    use fulgurite_shell::fonts::Shaping;
+    use fulgurite_shell::text::text_counters;
     let bytes = pinned::bytes();
     let complex = FontStack::from_static(bytes, Some(bytes)).expect("parses").with_shaping(Shaping::Complex);
     let basic = FontStack::from_static(bytes, Some(bytes)).expect("parses");
@@ -266,7 +254,7 @@ fn a_complex_stack_places_runs_with_nothing_to_shape_as_basic_does() {
     let runs = ["Taj Mahal, ", "\u{5e9}\u{5dc}\u{5d5}\u{5dd} \u{5e2}\u{5d5}\u{5dc}\u{5dd}", " quay j"];
     let place = |font: &FontStack, scratch: &mut ShapeScratch, t: &str| -> Vec<(u16, u32, u32)> {
         font.place_run_into(scratch, t, 16.0, 400.0, 0, f32::INFINITY);
-        scratch.placed().iter().map(|p| (p.id.index(), p.x.to_bits(), p.y.to_bits())).collect()
+        scratch.placed().iter().map(|p| (p.key.index, p.x.to_bits(), p.y.to_bits())).collect()
     };
     let mut b = ShapeScratch::new();
     for t in runs {

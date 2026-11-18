@@ -25,7 +25,8 @@ use fulgurite_shell::fonts::{FaceRef, FontSource, Fonts};
 use fulgurite_shell::program::{application, Program};
 use fulgurite_shell::session::{Crashing, Local, Offscreen, Screen, Session};
 use fulgurite_shell::software::Canvas;
-use fulgurite_shell::text::{FontMetrics, FontStack, Shaping};
+use fulgurite_shell::fonts::Shaping;
+use fulgurite_shell::text::{FontMetrics, FontStack};
 use fulgurite_widgets::prelude::*;
 use serde_json::Value;
 
@@ -130,7 +131,7 @@ fn a_program_given_the_pinned_face_measures_and_paints_with_it() {
 
     // The ink: the frame's list drawn by a canvas over the pinned face, and
     // by one with no face at all.
-    let mut glyphs = Canvas::with_font(W, H, direct);
+    let mut glyphs = Canvas::with_font(W, H, &direct);
     glyphs.clear(PAGE);
     s.host.render(&mut glyphs);
     let mut blocks = Canvas::new(W, H);
@@ -199,6 +200,8 @@ fn a_session_with_no_face_reports_the_block_fallback_through_the_agent() {
 struct Counting {
     inner: Arc<FontStack>,
     asked: AtomicU32,
+    /// Painters handed out (M92/T92.16).
+    painters: AtomicU32,
 }
 
 impl Fonts for Counting {
@@ -211,6 +214,10 @@ impl Fonts for Counting {
     }
     fn describe(&self) -> String {
         format!("counted: {}", self.inner.describe())
+    }
+    fn painter(&self) -> Box<dyn fulgurite::text::TextPaint + Send + Sync> {
+        self.painters.fetch_add(1, Ordering::Relaxed);
+        self.inner.painter()
     }
 }
 
@@ -226,9 +233,12 @@ impl Fonts for Counting {
 fn a_session_measures_through_whatever_fonts_it_is_lent() {
     let face: Arc<[u8]> = pinned::bytes().into();
     let stack = Arc::new(FontStack::from_bytes(&face, None).expect("the pinned face parses"));
-    let fonts = Arc::new(Counting { inner: stack.clone(), asked: AtomicU32::new(0) });
+    let fonts = Arc::new(Counting { inner: stack.clone(), asked: AtomicU32::new(0), painters: AtomicU32::new(0) });
     let mut s = Local::from_program(program(), Crashing);
-    let mut screen = Offscreen::new(W, H, Some(&stack));
+    // The canvas draws with the lent object's painter (M92/T92.16), so
+    // the renderer's side of the seam goes through the wrapper too.
+    let mut screen = Offscreen::new(W, H, Some(&*fonts));
+    assert_eq!(fonts.painters.load(Ordering::Relaxed), 1, "the canvas did not take its painter from the fonts it was given");
     s.frame(0.0, W, H);
     let unlent = label(&s)[2];
     s.set_fonts(Some(fonts.clone()));

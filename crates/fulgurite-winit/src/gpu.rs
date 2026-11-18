@@ -13,7 +13,7 @@
 use std::time::Instant;
 
 use fulgurite::Color;
-use fulgurite_shell::text::FontStack;
+use fulgurite_shell::fonts::Fonts;
 use fulgurite_shell::session::FrameSource;
 use fulgurite_wgpu::{Gpu, GpuContext};
 
@@ -66,9 +66,7 @@ impl GpuBackend {
     pub fn new(target: &BackendTarget) -> Option<Self> {
         let (w, h) = (target.width.max(1), target.height.max(1));
         let mut gpu = Gpu::for_window(target.window.clone(), w, h, target.accept_cpu)?;
-        if let Some(f) = target.font.clone() {
-            gpu.set_font(f);
-        }
+        gpu.set_font(target.font.as_deref());
         let name = format!("gpu ({})", gpu.adapter());
         Some(GpuBackend {
             gpu,
@@ -102,9 +100,7 @@ impl GpuBackend {
             None => Gpu::for_window(target.window.clone(), w, h, target.accept_cpu)?,
         };
         *share = std::rc::Rc::downgrade(gpu.context());
-        if let Some(f) = target.font.clone() {
-            gpu.set_font(f);
-        }
+        gpu.set_font(target.font.as_deref());
         let surfaces = std::rc::Rc::strong_count(gpu.context());
         let name = format!(
             "gpu ({}), shared context ({surfaces} surface{}), surface {:?}",
@@ -142,9 +138,9 @@ impl Backend for GpuBackend {
         self.gpu.invalidate_images();
     }
 
-    fn set_font(&mut self, font: FontStack) {
-        // `Gpu::set_font` resets the glyph atlas: ids are per stack.
-        self.gpu.set_font(font);
+    fn set_font(&mut self, fonts: Option<std::sync::Arc<dyn Fonts>>) {
+        // `Gpu::set_font` resets the glyph atlas: keys are per painter.
+        self.gpu.set_font(fonts.as_deref());
     }
 
     /// **Compiles the table** — M83/T83.5: `Gpu::set_shaders`, which

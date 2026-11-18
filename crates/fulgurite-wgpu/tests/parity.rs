@@ -278,7 +278,7 @@ fn gpu_sized(w: u32, h: u32) -> Option<Gpu> {
         Some(mut g) => {
             eprintln!("gpu: {}", g.adapter());
             if let Some(f) = fulgurite_shell::text::FontStack::system() {
-                g.set_font(f);
+                g.set_font(Some(&f));
             }
             g.set_images(Box::new(Card::new()));
             #[cfg(feature = "shader")]
@@ -300,7 +300,7 @@ fn gpu_sized(w: u32, h: u32) -> Option<Gpu> {
 
 fn canvas() -> Canvas {
     let mut c = match fulgurite_shell::text::FontStack::system() {
-        Some(f) => Canvas::with_font(W, H, f),
+        Some(f) => Canvas::with_font(W, H, &f),
         None => Canvas::new(W, H),
     };
     c.images = Some(Box::new(Card::new()));
@@ -873,11 +873,12 @@ fn a_line_pitch_reaches_both_backends() {
 #[cfg(feature = "shaping")]
 #[test]
 fn a_shaped_run_agrees_across_the_backends() {
-    use fulgurite_shell::text::{text_counters, FontStack, Shaping};
+    use fulgurite_shell::fonts::Shaping;
+    use fulgurite_shell::text::{text_counters, FontStack};
     let Some(mut g) = gpu() else { return };
     let font = FontStack::system().expect("a system face").with_shaping(Shaping::Complex);
-    g.set_font(font.clone());
-    let mut c = Canvas::with_font(W, H, font.clone());
+    g.set_font(Some(&font));
+    let mut c = Canvas::with_font(W, H, &font);
     let mut l = DisplayList::new();
     l.text([10.0, 20.0, 230.0, 44.0], "\u{5e9}\u{5dc}\u{5d5}\u{5dd} world 123", 16.0, Color(0, 0, 0, 255));
     let before = text_counters();
@@ -901,7 +902,7 @@ fn a_shaped_run_agrees_across_the_backends() {
     let (placed, _) = font.place_run(l.str_of(text_range(&l)), 16.0, 400.0, 220.0);
     let mut phases = [0usize; 4];
     for p in &placed {
-        phases[fulgurite_shell::text::pen_of(10.0 + p.x, p).id.key().phase as usize] += 1;
+        phases[fulgurite::text::pen_of(10.0 + p.x, p).key.phase as usize] += 1;
     }
     let thirds = phases[1..].iter().filter(|&&n| n > 0).count();
     println!(
@@ -971,9 +972,9 @@ fn atlas_case(scale: f32) -> Option<(fulgurite_wgpu::AtlasStats, usize, usize)> 
     let mut g = gpu_sized(AW, AH)?;
     let face = fulgurite_shell::text::FontStack::system()
         .expect("the atlas case needs a real face: block glyphs never touch the atlas");
-    g.set_font(face.clone());
+    g.set_font(Some(&face));
     let list = specimen(scale);
-    let mut c = Canvas::with_font(AW, AH, face);
+    let mut c = Canvas::with_font(AW, AH, &face);
     c.clear(PAGE);
     c.render(&list, AW, AH);
     let mut per_frame = Vec::new();
@@ -1659,18 +1660,64 @@ fn a_new_font_takes_its_own_cap_shift() {
         g.read_rgba()
     };
     let Some(mut fresh) = gpu() else { return };
-    fresh.set_font(dejavu.clone());
+    fresh.set_font(Some(&dejavu));
     let first = draw(&mut fresh);
     let Some(mut reference) = gpu() else { return };
-    reference.set_font(noto.clone());
+    reference.set_font(Some(&noto));
     let want = draw(&mut reference);
     let differ = |a: &[u8], b: &[u8]| a.chunks(4).zip(b.chunks(4)).filter(|(p, q)| p != q).count();
     assert!(differ(&first, &want) > 0, "setup: DejaVu and Noto drew the same pixels");
-    fresh.set_font(noto);
+    fresh.set_font(Some(&noto));
     let got = draw(&mut fresh);
     let d = differ(&got, &want);
     println!("after set_font(Noto): {d} pixels differ from a Gpu that had Noto from the start (bound 0)");
     assert_eq!(d, 0, "set_font kept the old face's cap shift");
+}
+
+/// **The GPU renderer can be put back on the block stand-in** —
+/// M92/T92.16, R-g-close-17. `Gpu::set_font` took a stack, so a renderer
+/// that had been given a face kept it for good: after a swap to a build
+/// with no face, the window's session measured blocks and this drew
+/// glyphs. `None` is a value now. The reference is a `Gpu` that never had
+/// a face; the first draws with the pinned face (asserted to differ), is
+/// told there is none, and must draw the reference's frame. And told the
+/// face again, its own first frame: the atlas is refilled.
+#[test]
+fn the_gpu_draws_blocks_again_when_told_there_is_no_face() {
+    use fulgurite_shell::text::FontStack;
+    let pinned: &'static [u8] = include_bytes!("../../fulgurite-shell/tests/fonts/DejaVuSans.ttf");
+    let dejavu = FontStack::from_static(pinned, None).expect("the pinned face parses");
+    let mut l = DisplayList::new();
+    l.text([10.0, 20.0, 230.0, 70.0], "blocks or glyphs", 20.0, Color(0, 0, 0, 255));
+    let draw = |g: &mut Gpu| {
+        g.clear(PAGE);
+        g.render(&l, W, H);
+        g.read_rgba()
+    };
+    let differ = |a: &[u8], b: &[u8]| a.chunks(4).zip(b.chunks(4)).filter(|(p, q)| p != q).count();
+    // `gpu()` gives its renderer the system face; the reference is one
+    // that was never given any.
+    if gpu().is_none() {
+        return;
+    }
+    let mut reference = Gpu::headless(W, H).expect("the adapter `gpu()` just found");
+    let blocks = draw(&mut reference);
+    let mut g = Gpu::headless(W, H).expect("the adapter `gpu()` just found");
+    g.set_font(Some(&dejavu));
+    let glyphs = draw(&mut g);
+    assert!(differ(&glyphs, &blocks) > 100, "setup: the face and the block stand-in drew the same pixels");
+    g.set_font(None);
+    let after = draw(&mut g);
+    let d = differ(&after, &blocks);
+    g.set_font(Some(&dejavu));
+    let back = differ(&draw(&mut g), &glyphs);
+    println!(
+        "after set_font(None): {d} pixels differ from a Gpu that never had a face (bound 0); the face's frame differs from \
+         blocks by {}; told the face again, {back} pixels differ from its first frame (bound 0)",
+        differ(&glyphs, &blocks)
+    );
+    assert_eq!(d, 0, "told there is no face, the GPU renderer went on drawing glyphs");
+    assert_eq!(back, 0, "told the face again, the GPU renderer did not draw its first frame");
 }
 
 /// **A translucent shape blends each pixel once, on both backends** —

@@ -36,7 +36,7 @@ fn the_initials_sit_on_the_circles_centre() {
         a.place(Point { x: 30.0, y: 30.0 }, &style, &mut st, 0);
         let mut list = DisplayList::new();
         a.paint(&st, 0, &mut list);
-        let mut c = Canvas::with_font(100, 100, font.clone());
+        let mut c = Canvas::with_font(100, 100, &font);
         c.clear(Color(0, 0, 0, 255));
         c.render(&list, 100, 100);
         let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0, 0);

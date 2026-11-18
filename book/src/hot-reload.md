@@ -133,7 +133,7 @@ carries across. The application needs three things.
 # use fulgurite::style::{Length, Patch, Rule, Selector};
 # use fulgurite_widgets::prelude::*;
 # use fulgurite_shell::program::{application, Program};
-# use fulgurite_shell::text::Shaping;
+# use fulgurite_shell::fonts::Shaping;
 # #[derive(StaticTree, Default, DeriveReloadable)] #[widget(column)] pub struct Ui { #[widget_id("inc")] inc: Button<Tally>, value: Label<String> }
 # #[derive(Default)] pub struct Tally { count: i64 }
 # #[derive(DeriveApp, DeriveReloadable)] pub struct Counter { #[tree] ui: Ui, #[state] #[reload(reset)] #[bind(ui.value, count, "count {}")] tally: Tally }

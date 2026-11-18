@@ -119,7 +119,8 @@ fn a_complex_session_dragged_to_2x_re_measures_its_shaped_labels() {
     use fulgurite::TextMeasure;
     use fulgurite_shell::program::application;
     use fulgurite_shell::session::{Crashing, Local, Session};
-    use fulgurite_shell::text::{FontMetrics, FontStack, Shaping};
+    use fulgurite_shell::fonts::Shaping;
+    use fulgurite_shell::text::{FontMetrics, FontStack};
 
     const HEBREW: &str = "שלום עולם";
     const SIZE: f32 = 14.0;

@@ -828,6 +828,42 @@ T92.42 promotes it into the core as the baked face's own placer, reusing
 plan's: both findings close `decided-against` with the measurement, and
 T92.26 follows.
 
+### Built — T92.16 (2026-11-18), and where it differs
+
+As decided: `fulgurite::text::TextPaint`, `Placement` and `pen_of` in
+the core; `Fonts::painter`; `Backend::set_font`, `BackendTarget::font`,
+`Offscreen::new`, `fonts::lend` and the window's slot take the fonts
+object; `GlyphId` and `Placed` are gone. The kill fired on the first
+two shapes and not on the third (`docs/results-text.md`, "a text seam on
+the paint side"): the costs were inlining, not the indirect calls this
+section priced. What the sketch did not have:
+
+- **The feature split is `session` and `truetype`.** `session` holds
+  the session, backend and fonts modules and names no font library;
+  `truetype` adds fontdue's implementor. The canvas's text path is
+  ungated: it draws through whatever painter it is given
+  (`Canvas::with_painter`). The window crate still asks for `truetype`;
+  making that a feature is T92.26's.
+- **An absent face is a value** (R-g-close-17): `Backend::set_font`
+  and the canvas's and the GPU renderer's take an `Option`.
+- **Placements are copied once.** A painter's placements are its own
+  until its next call, so the canvas copies a run into the store T92.15
+  gave it, and the GPU renderer into a buffer it keeps. T92.15 shipped
+  as the renderer's store, so layout still hands paint a string and a
+  rect, and "a store that rides on the frame" was not built.
+- **`generation` is read.** Both renderers compare it before a frame and
+  drop their glyph cache or atlas, and the canvas its kept runs.
+- **A measurer handed out by a fonts object needs a generation of its
+  own.** The trait's default 0 is the block stand-in's, and a session
+  lent a measurer answering 0 keeps the stand-in's boxes. The fixture's
+  session test found it; `Fonts::measurer` says so.
+- **`Shaping` moved** from the shell's text module to its fonts module,
+  beside the source whose field it is, so the session half names it
+  without fontdue.
+- The second implementation is `fixtures/text-paint`: a painter and a
+  fonts object over `BakedFace`, on the shell's `session` alone. T92.42
+  promotes the placer into the core.
+
 ## 6. The device canvas
 
 ### The facts

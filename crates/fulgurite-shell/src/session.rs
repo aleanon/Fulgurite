@@ -30,7 +30,6 @@ use fulgurite::Event;
 
 use crate::fonts::{FontSource, Fonts};
 use crate::program::Program;
-use crate::text::FontStack;
 use fulgurite::cx::TextMeasure;
 use crate::Host;
 use fulgurite::invalidate::Invalidation;
@@ -135,11 +134,11 @@ impl Offscreen {
     /// **It finds no face of its own** (M92/T92.10): until then it asked
     /// `FontStack::system()` itself, so a session given other faces was
     /// measured with one stack and drawn with another. For a session's
-    /// frames use [`Offscreen::for_session`], which takes the stack the
+    /// frames use `Offscreen::for_session`, which takes the stack the
     /// session measures with.
-    pub fn new(width: u32, height: u32, font: Option<&FontStack>) -> Self {
+    pub fn new(width: u32, height: u32, font: Option<&dyn Fonts>) -> Self {
         let canvas = match font {
-            Some(f) => crate::software::Canvas::with_font(width, height, f.clone()),
+            Some(f) => crate::software::Canvas::with_font(width, height, f),
             None => crate::software::Canvas::new(width, height),
         };
         Offscreen { canvas, age: 0 }
@@ -147,11 +146,12 @@ impl Offscreen {
 
     /// **A canvas for `session`'s frames, and the session's fonts lent to
     /// it** — M92/T92.10 (`docs/seams-decision.md` §4): the three steps of
-    /// [`crate::fonts::lend`] and a canvas over the stack they answer. The
+    /// `fonts::lend` and a canvas over the stack they answer. The
     /// session then measures with the stack this canvas draws with — its
     /// program's faces (`Program::fonts`) in its program's mode
     /// (`Program::shaping`) — which is what a window's slot does for its
     /// backend.
+    #[cfg(feature = "truetype")]
     pub fn for_session(width: u32, height: u32, session: &mut dyn Session) -> Self {
         Self::new(width, height, crate::fonts::lend(session).as_deref())
     }
@@ -357,7 +357,7 @@ pub trait Session: FrameSource {
     ///
     /// **Library to loader.** Whoever drives the session asks this, finds
     /// or builds the stack for the answer, and lends it back
-    /// with [`Session::set_fonts`] ([`crate::fonts::lend`] is the three
+    /// with [`Session::set_fonts`] (`fonts::lend` is the three
     /// steps): **before the first frame**, and again after every swap,
     /// since a new build may name other faces or another mode. Nothing in
     /// the answer points into the session — every path and every byte is
@@ -386,7 +386,7 @@ pub trait Session: FrameSource {
     /// **A session nobody lent fonts measures with the block stand-in.**
     /// It builds no stack of its own — two that could disagree is the
     /// defect this seam removes — so a headless drive lends before its
-    /// first frame ([`Offscreen::for_session`], [`crate::fonts::lend`]).
+    /// first frame (`Offscreen::for_session`, `fonts::lend`).
     ///
     /// Lending the stack already held changes nothing. A different one
     /// gives the session a new measurer, whose
@@ -782,7 +782,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Local<A,
     /// **With no stack** (M92/T92.10, `docs/seams-decision.md` §4): it
     /// measures with the block stand-in until whoever drives it lends the
     /// stack its [`Session::font_source`] asks for — a window's slot, or
-    /// [`Offscreen::for_session`] and [`crate::fonts::lend`] for a
+    /// `Offscreen::for_session` and `fonts::lend` for a
     /// headless drive. Until T92.10 this built `FontStack::system()`
     /// itself, and the window built another.
     pub fn from_program(program: Program<A, I, R>, recover: P) -> Self {
@@ -1712,12 +1712,17 @@ impl<A: App, P: RecoverPolicy, I: Invalidation, R: Retention> fulgurite_agent::A
     /// mode. A drive that expects glyphs can refuse a window on blocks.
     ///
     /// `parsed_here` (M92/T92.11) is how many faces the image answering
-    /// has parsed ([`crate::text::faces_parsed`]). A session in a hot
+    /// has parsed (`text::faces_parsed`). A session in a hot
     /// library is lent the loader's stack and parses none, so it reads 0
     /// there after any number of swaps; `just hot-window-drive` holds it.
     fn process_info(&self) -> serde_json::Value {
         let mut v = fulgurite_agent::process_block(self.host.strategy(), &crate::process_features());
+        // The shell's own stack counts its parses; without it (`session`
+        // alone) the faces are the consumer's and nothing here parsed one.
+        #[cfg(feature = "truetype")]
         let parsed: u32 = crate::text::faces_parsed().iter().map(|(_, n)| n).sum();
+        #[cfg(not(feature = "truetype"))]
+        let parsed: u32 = 0;
         v["fonts"] = match self.fonts {
             Some(f) => serde_json::json!({
                 "face": f.describe(), "shaping": format!("{:?}", f.shaping()), "parsed_here": parsed,

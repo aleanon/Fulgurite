@@ -1371,7 +1371,11 @@ The years go to:
   Placements **DECIDED** (M92/T92.15, `docs/results-text.md`
   "placements are kept"): the renderer keeps a run's placements across
   rasters; layout hands paint a string and a rect, as before, and no
-  placed-glyph command exists. Until M81 it was **OPEN**:
+  placed-glyph command exists. The paint seam **DECIDED** (M92/T92.16,
+  `docs/seams-decision.md` §5): a renderer places runs and asks glyph
+  coverage through the core's `TextPaint`, taken from the fonts object
+  its session measures with, and the shell's `session` feature holds the
+  session and the backend without fontdue. Until M81 it was **OPEN**:
   `fulgurite-text` shaped for measurement only, and the painter drew
   the unshaped string (§2.1 there; T45.4).
   *M81/T81.5:* selection across bidi runs **DECIDED** for one run: a

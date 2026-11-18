@@ -30,7 +30,8 @@ use std::time::Instant;
 use fulgurite::{App as DeriveApp, Event, Key, StaticTree};
 use fulgurite::{Color, Renderer};
 use fulgurite_shell::software::Canvas;
-use fulgurite_shell::text::{text_counters, FontMetrics, FontStack, Shaping};
+use fulgurite_shell::fonts::Shaping;
+use fulgurite_shell::text::{text_counters, FontMetrics, FontStack};
 use fulgurite_shell::Host;
 use fulgurite_widgets::TextArea;
 
@@ -143,7 +144,7 @@ fn paint_row(font: &FontStack, name: &str, kb: usize, mixed: bool) {
     let doc = a.ui.area.as_str().len();
     let mut m = FontMetrics::new(font.clone());
     let mut h: Host<App> = Host::new(a, 480, 400);
-    let mut canvas = Canvas::with_font(480, 400, font.clone());
+    let mut canvas = Canvas::with_font(480, 400, font);
     h.pump_with(&mut m);
     h.post(Event::Key { key: Key::Tab, down: true });
     h.pump_with(&mut m);
