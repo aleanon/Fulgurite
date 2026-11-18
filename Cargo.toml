@@ -87,6 +87,10 @@ opt-level = "s"
 # absent: every earlier recorded size was measured on Cargo's default
 # release (opt-level 3, no LTO, 16 codegen units), and it stays a column.
 #
+# **`size` is the profile the firmware gates judge on** (D15, 2026-11-18:
+# the ceiling, K4 and `just stack`; `scripts/lib/firmware.sh`). Changing a
+# key of it moves every firmware headline in docs/results-embedded.md.
+#
 # `panic = "abort"` leaves no unwinding tables and no landing pads. The
 # panic screen (docs/plan-panic-recovery.md) catches an unwind, and it is
 # compiled only into debug builds and `reload` builds, so neither profile

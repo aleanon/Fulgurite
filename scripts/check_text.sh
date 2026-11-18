@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# The embedded firmwares' `.text` must stay under 80 KB, 15.6% of the
-# T13.0 part's flash -- M13/T13.9's threshold (an eighth, 64 KB, enforced
-# 2026-09-10), raised by the owner on 2026-09-30 (D5,
-# docs/plan-iced-roadmap.md) -- and, since M52/T52.1, for FOUR binaries,
+# The embedded firmwares' `.text` must stay under 46 KB on the `size`
+# profile, 9.0% of the T13.0 part's flash (D15 of
+# docs/plan-goal-fixes-d06e7bec.md, 2026-11-18: the profile a device
+# ships, and the ceiling that keeps the headroom the 80 KB one had on
+# Cargo's default release; before it, M13/T13.9's 64 KB and D5's 80 KB
+# of docs/plan-iced-roadmap.md, both on `release`) -- and, since
+# M52/T52.1, for FOUR binaries,
 # each asserting before its number is read that the code it exists to
 # price is linked (scripts/lib/firmware.sh says why four). All four share
 # the one ceiling: an application that handles input is the ordinary
@@ -31,23 +34,36 @@
 #     Numbers are stated once, in the results doc -- and a headline a
 #     milestone behind the firmware is how this doc was caught stale three
 #     times. 1% lets a toolchain bump through and stops a milestone.
+#
+# D15, TWO BUILDS (scripts/lib/firmware.sh, "WHY THERE IS A NAMES
+# BUILD"). Every BYTE here -- the ceiling, the headline, the cascade
+# delta -- is read from the gated binary, `size`. Every NAME is read from
+# the `release` build of the same sources, because fat LTO inlines what
+# the preconditions look for and a 0 on the gated binary cannot tell
+# "inlined" from "absent". The forbidden classes are counted in both. The
+# binding's own bytes are a sum over named symbols, so they are a
+# names-build quantity and say so. The names build's `.text` is printed
+# per binary as the opt-level 3 row: a record, which no bound reads.
 set -uo pipefail
 cd "$(cd "$(dirname "$0")/.." && pwd)"
 export LC_ALL=C
 
 DOC=docs/results-embedded.md
 TOLERANCE_PCT=1
-# 80 KB: 15.6% of the T13.0 device's 512 KB flash, under the budget
-# row's own "more than a fifth of the part" line (owner, D5, 2026-09-30).
-# Raising it is a re-budget and belongs in docs/results-embedded.md with
-# the argument -- so the unset default is checked against that row below,
-# and the script and the doc cannot become two copies of one number.
-CEILING_DEFAULT=81920
+# 46 KB on the `size` profile: 9.0% of the T13.0 device's 512 KB flash
+# (D15; docs/results-embedded.md, "The size profile is the gated one",
+# has the arithmetic). Raising it is a re-budget and belongs in that doc
+# with the argument -- so the unset default is checked against its budget
+# row below, and the script and the doc cannot become two copies of one
+# number.
+CEILING_DEFAULT=47104
 CEILING=${FULGURITE_TEXT_CEILING:-$CEILING_DEFAULT}
 
 # shellcheck source=lib/firmware.sh
 source scripts/lib/firmware.sh
 firmware_build || exit 1
+firmware_names_build || exit 1
+echo "text: bytes from the '$FIRMWARE_PROFILE' build (gated), names from the '$FIRMWARE_NAMES_PROFILE' build"
 
 rc=0
 fail() { echo "text: $*" >&2; rc=1; }
@@ -73,14 +89,24 @@ if [ -z "${FULGURITE_TEXT_CEILING:-}" ]; then
     fi
 fi
 
-# count PATTERN -- symbols of the current binary matching a literal.
+# count PATTERN -- symbols of the current binary's NAMES build matching a
+# literal; count_gated, of the gated binary.
 count() { printf '%s\n' "$NM" | grep -cF -- "$1" || true; }
+count_gated() { printf '%s\n' "$NM_GATED" | grep -cF -- "$1" || true; }
+# count_re WHICH REGEX -- the same by extended regex, WHICH = names|gated.
+count_re() {
+    if [ "$1" = names ]; then printf '%s\n' "$NM"; else printf '%s\n' "$NM_GATED"; fi | grep -cE -- "$2" || true
+}
 
 # **Preconditions, M52/T52.1**: a binary exists to price some code, so that
 # code must be linked before its number is read -- the Toggle check's rule
 # (below), applied to input, binding and the cascade. Checked by symbol,
 # because an optimisation that removed the dispatch a binary was built to
-# price would leave a smaller, greener number and nothing else.
+# price would leave a smaller, greener number and nothing else. Read on
+# the names build (D15): with the dispatch calls deleted from the
+# interactive fixture both builds lose them (the gated `.text` falls from
+# 36,992 B to 21,810 B), but only the names build is certain to hold the
+# symbol when they are there.
 PRE_firmware=''
 PRE_firmware_interactive='pass::dispatch on_event cascade_range update_marked'
 PRE_firmware_bind='update_marked'
@@ -98,22 +124,32 @@ PRE_firmware_cascade='cascade_range'
 #   which gates that loop on `alloc`).
 # And the cascade-only binary's `.text` must sit within CASCADE_DELTA of
 # the paint-only one: a three-rule sheet costs the cascade, not a vtable.
-CASCADE_DELTA=3072
+# Gated bytes: 1,966 B on `size` at D15 (2,192 B on `release`, where the
+# bound was 3,072). With the arena loop's vtable linked -- the alloc-tier
+# record at the bottom -- the same delta is 13,460 B.
+CASCADE_DELTA=2304
 # The binding's own code in the bind-only binary -- `fulgurite::bind::`,
 # `update_marked` and `TextTarget` symbols, summed -- must stay within
 # BIND_OWN. NOT the whole-binary delta against the paint-only firmware,
 # which the plan first named: that binary holds a different tree (one
 # more label) and runs a second frame, and 2.2 KB of its 3.5 KB delta is
 # that (docs/plan-embedded-footprint.md §6, T52.5). The delta is printed
-# beside it as a record.
-BIND_OWN=1024
+# beside it as a record. A NAMES-BUILD quantity (D15): on the gated
+# binary LTO inlines all of it and the sum is 0 B. 778 B at D15; the
+# bound was 1,024 B.
+BIND_OWN=896
 FORBID_firmware_bind='Node>::hit on_event'
 FORBID_firmware_cascade='on_event Node>::hit'
 
 for name in $FIRMWARE_BINS; do
 BIN=$(firmware_path "$name")
-if ! NM=$(nm -C "$BIN" 2>&1); then
+NAMES_BIN=$(firmware_names_path "$name")
+[ -n "$NAMES_BIN" ] || { fail "$name: no names build"; continue; }
+if ! NM_GATED=$(nm -C "$BIN" 2>&1); then
     fail "nm failed on $BIN"; continue
+fi
+if ! NM=$(nm -C "$NAMES_BIN" 2>&1); then
+    fail "nm failed on $NAMES_BIN"; continue
 fi
 
 # The widgets a measurement is meant to judge must be IN the binary it
@@ -124,7 +160,7 @@ fi
 # the number is read, so the number cannot be quoted without it.
 toggles=$(count 'toggle::Toggle')
 if [ "${toggles:-0}" -eq 0 ]; then
-  fail "$name: no Toggle code is linked into $BIN"
+  fail "$name: no Toggle code is linked into $NAMES_BIN"
   echo "" >&2
   echo "fixtures/embedded's tree must hold a CheckBox, a Radio and a Switch," >&2
   echo "or a .text threshold on toggle work measures nothing (docs/plan-appearance.md T25.1)." >&2
@@ -136,7 +172,7 @@ for pat in ${!pre_var}; do
     n=$(count "$pat")
     pre_line="$pre_line, $n $pat"
     if [ "$n" -eq 0 ]; then
-        fail "$name: 0 $pat symbols linked -- this binary exists to price that code, so its .text measures nothing without it"
+        fail "$name: 0 $pat symbols linked in the $FIRMWARE_NAMES_PROFILE build -- this binary exists to price that code, so its .text measures nothing without it"
         pre_ok=0
     fi
 done
@@ -153,11 +189,12 @@ done
 #
 # Printed beside its bound like the Toggle count above, so a run that
 # reports it is showing the quantity rather than asserting a pass.
-tasks=$(printf '%s\n' "$NM" | grep -cE 'fulgurite::(inbox|spawn)::' || true)
+TASKS_RE='fulgurite::(inbox|spawn)::'
+tasks=$(( $(count_re names "$TASKS_RE") + $(count_re gated "$TASKS_RE") ))
 if [ "${tasks:-0}" -ne 0 ]; then
-  fail "$name: $tasks deferred-work symbols linked into $BIN, expected 0"
+  fail "$name: $tasks deferred-work symbols linked into $BIN and $NAMES_BIN together, expected 0"
   echo "" >&2
-  printf '%s\n' "$NM" | grep -E 'fulgurite::(inbox|spawn)::' | head -5 >&2
+  printf '%s\n%s\n' "$NM" "$NM_GATED" | grep -E "$TASKS_RE" | head -5 >&2
   echo "" >&2
   echo "M28's inbox and spawner are behind \`std\`; an embedded leaf profile" >&2
   echo "must link none of them (docs/plan-tasks.md T28.7)." >&2
@@ -181,29 +218,40 @@ fi
 # bare ABI alias.
 FLOAT_FMT_RE='core::num::flt2dec|core::fmt::float'
 SOFT_F64_RE='(^|[^A-Za-z0-9_])__(aeabi_d[a-z0-9]+|aeabi_[a-z0-9]*2d|[a-z]*df[a-z0-9]*)([^A-Za-z0-9_]|$)'
-float_fmt=$(printf '%s\n' "$NM" | grep -cE -- "$FLOAT_FMT_RE" || true)
-soft_f64=$(printf '%s\n' "$NM" | grep -cE -- "$SOFT_F64_RE" || true)
+#
+# Each is counted in both builds (D15), and the line says which. Float
+# formatting can only show on the names build: it is reached through a
+# panic message, and under `size` (LTO, `panic = "abort"`, a handler that
+# ignores its argument) the linker drops every panic message, so the
+# `f32::clamp` that costs 22.8 KB on `release` costs the gated binary
+# nothing. A device whose handler prints pays it, which is why the class
+# stays forbidden. Soft `f64` is arithmetic and shows in both.
+float_fmt_n=$(count_re names "$FLOAT_FMT_RE"); float_fmt_g=$(count_re gated "$FLOAT_FMT_RE")
+soft_f64_n=$(count_re names "$SOFT_F64_RE"); soft_f64_g=$(count_re gated "$SOFT_F64_RE")
+float_fmt=$((float_fmt_n + float_fmt_g)); soft_f64=$((soft_f64_n + soft_f64_g))
 if [ "$float_fmt" -ne 0 ]; then
-    fail "$name: float-fmt symbols $float_fmt (bound 0) -- float formatting is linked:"
-    printf '%s\n' "$NM" | grep -E -- "$FLOAT_FMT_RE" | head -5 | sed 's/^/    /' >&2
+    fail "$name: float-fmt symbols $float_fmt (bound 0) -- float formatting is linked ($float_fmt_n in the $FIRMWARE_NAMES_PROFILE build, $float_fmt_g in the $FIRMWARE_PROFILE build):"
+    printf '%s\n%s\n' "$NM" "$NM_GATED" | grep -E -- "$FLOAT_FMT_RE" | head -5 | sed 's/^/    /' >&2
 fi
 if [ "$soft_f64" -ne 0 ]; then
-    fail "$name: soft-f64 symbols $soft_f64 (bound 0) -- double-precision arithmetic is linked:"
-    printf '%s\n' "$NM" | grep -E -- "$SOFT_F64_RE" | head -5 | sed 's/^/    /' >&2
+    fail "$name: soft-f64 symbols $soft_f64 (bound 0) -- double-precision arithmetic is linked ($soft_f64_n in the $FIRMWARE_NAMES_PROFILE build, $soft_f64_g in the $FIRMWARE_PROFILE build):"
+    printf '%s\n%s\n' "$NM" "$NM_GATED" | grep -E -- "$SOFT_F64_RE" | head -5 | sed 's/^/    /' >&2
 fi
 # No `continue` here: the ceiling line below still prints, so a red
 # count beside a green `.text` shows the count is not riding on it.
 
 forbid_var="FORBID_$name"; xfail_var="XFAIL_$name"; forbid_line=""
 for pat in ${!forbid_var:-}; do
-    n=$(count "$pat")
+    # Both builds: a function a vtable holds keeps its symbol under LTO
+    # too (the alloc-tier record below shows 4 on `size`, 10 on `release`).
+    n=$(( $(count "$pat") + $(count_gated "$pat") ))
     forbid_line="$forbid_line, $n $pat (bound 0)"
     xf=${!xfail_var:-}
     if [ "$n" -ne 0 ] && [ -n "$xf" ]; then
         echo "text: $name: expected red -- $n $pat symbols linked, bound 0 ($xf)"
     elif [ "$n" -ne 0 ]; then
         fail "$name: $n $pat symbols linked, bound 0:"
-        printf '%s\n' "$NM" | grep -F -- "$pat" | head -5 | sed 's/^/    /' >&2
+        printf '%s\n%s\n' "$NM" "$NM_GATED" | grep -F -- "$pat" | head -5 | sed 's/^/    /' >&2
     elif [ -n "$xf" ]; then
         fail "$name: expected red ($xf), but 0 $pat symbols are linked -- remove the XFAIL"
     fi
@@ -211,36 +259,56 @@ done
 
 text=$(size -A "$BIN" | awk '$1 == ".text" {print $2}')
 [ -n "$text" ] || { fail "$name: could not read .text from $BIN"; continue; }
+names_text=$(size -A "$NAMES_BIN" | awk '$1 == ".text" {print $2}')
+[ -n "$names_text" ] || { fail "$name: could not read .text from $NAMES_BIN"; continue; }
 
 pct=$(awk -v t="$text" -v c="$CEILING" 'BEGIN { printf "%.1f", 100 * t / c }')
 
-if [ "$text" -gt "$CEILING" ]; then
+# The ceiling is the gated profile's. A run that names another profile and
+# no ceiling of its own (FULGURITE_TEXT_CEILING) is a record: its bytes are
+# printed against the ceiling and not judged by it, and the line says so.
+judged=""
+if [ "$FIRMWARE_PROFILE" != "$FIRMWARE_GATED_PROFILE" ] && [ -z "${FULGURITE_TEXT_CEILING:-}" ]; then
+    judged=" -- NOT JUDGED: the ceiling is the '$FIRMWARE_GATED_PROFILE' profile's"
+fi
+if [ -z "$judged" ] && [ "$text" -gt "$CEILING" ]; then
   fail "$name: .text is $text B, over the $CEILING B ceiling by $((text - CEILING)) B"
   echo "" >&2
-  echo "80 KB (15.6% of the device's flash, owner D5) is the budget" >&2
+  echo "$((CEILING_DEFAULT / 1024)) KB on the '$FIRMWARE_GATED_PROFILE' profile (D15) is the budget" >&2
   echo "docs/results-embedded.md sets. Shrink it, or re-budget there with the argument." >&2
   continue
 fi
 
-[ "$name" = firmware ] && paint_text=$text
+[ "$name" = firmware ] && { paint_text=$text; paint_names_text=$names_text; }
 if [ "$name" = firmware_bind ]; then
-    own=$(nm -C -S --radix=d "$BIN" | awk '$3 ~ /^[TtWw]$/ && /fulgurite::bind::|update_marked|TextTarget/ {s += $2} END {print s + 0}')
-    echo "text: bind firmware: binding's own symbols $own B (bound $BIND_OWN); .text $text (paint-only ${paint_text:-?}, delta $((text - ${paint_text:-0})), a different tree and two frames -- record), Node>::hit symbols $(count 'Node>::hit') (bound 0)"
-    [ "$own" -gt 0 ] || fail "bind firmware: no binding symbol found -- the pattern or the binary is wrong, so the bound proves nothing"
-    [ "$own" -le "$BIND_OWN" ] || fail "bind firmware: the binding's own symbols are $own B, over $BIND_OWN"
+    own=$(nm -C -S --radix=d "$NAMES_BIN" | awk '$3 ~ /^[TtWw]$/ && /fulgurite::bind::|update_marked|TextTarget/ {s += $2} END {print s + 0}')
+    echo "text: bind firmware: binding's own symbols $own B in the $FIRMWARE_NAMES_PROFILE build (bound $BIND_OWN); .text $text (paint-only ${paint_text:-?}, delta $((text - ${paint_text:-0})), a different tree and two frames -- record)"
+    [ "$own" -gt 0 ] || fail "bind firmware: no binding symbol found in $NAMES_BIN -- the pattern or the binary is wrong, so the bound proves nothing"
+    [ "$own" -le "$BIND_OWN" ] || fail "bind firmware: the binding's own symbols are $own B in the $FIRMWARE_NAMES_PROFILE build, over $BIND_OWN"
 fi
 if [ "$name" = firmware_cascade ]; then
     d=$((text - ${paint_text:-0}))
-    echo "text: cascade firmware: .text $text (paint-only ${paint_text:-?}, delta $d; bound $CASCADE_DELTA), on_event symbols $(count on_event) (bound 0)"
+    echo "text: cascade firmware: .text $text (paint-only ${paint_text:-?}, delta $d; bound $CASCADE_DELTA); $FIRMWARE_NAMES_PROFILE delta $((names_text - ${paint_names_text:-0})) (record)"
     [ -n "${paint_text:-}" ] && [ "$d" -le "$CASCADE_DELTA" ] || fail "cascade firmware: .text $text is $d B over the paint-only ${paint_text:-?}, bound $CASCADE_DELTA -- a stylesheet costs more than the cascade (R12-F4)"
 fi
-echo "text: $name: .text $text B of $CEILING ($pct% of budget), $toggles Toggle symbols linked, $tasks task symbols (bound 0), float-fmt symbols $float_fmt (bound 0), soft-f64 symbols $soft_f64 (bound 0)$pre_line$forbid_line"
+echo "text: $name: .text $text B of $CEILING ($pct% of budget) on '$FIRMWARE_PROFILE'$judged; names ($FIRMWARE_NAMES_PROFILE): $toggles Toggle symbols$pre_line; both builds: $tasks task symbols (bound 0), float-fmt symbols $float_fmt (bound 0), soft-f64 symbols $soft_f64 (bound 0)$forbid_line"
+# The opt-level 3 row (D15): what every record before 2026-11-18 was
+# measured on. Printed so docs/results-embedded.md's `release` column can
+# be re-read; no bound reads it.
+echo "text: record ($FIRMWARE_NAMES_PROFILE, not gated): $name .text $names_text B"
 
 # The headline: the first `| `.text` | ... | **N B** |` row of the doc,
 # which is the headline table by construction (it precedes the history).
-# It states the paint-only firmware; the others' rows are cited, not held
-# to a tolerance, because the ceiling above is their gate.
+# It states the paint-only firmware ON THE GATED PROFILE; the others' rows
+# are cited, not held to a tolerance, because the ceiling above is their
+# gate. With FULGURITE_FIRMWARE_PROFILE naming another profile the
+# comparison would be of two different quantities, so it is skipped and
+# says so -- that run is a record, not the gate.
 [ "$name" = firmware ] || continue
+if [ "$FIRMWARE_PROFILE" != "$FIRMWARE_GATED_PROFILE" ]; then
+    echo "text: headline NOT COMPARED: this run built '$FIRMWARE_PROFILE', and the headline is the '$FIRMWARE_GATED_PROFILE' figure"
+    continue
+fi
 head=$(python3 - "$DOC" <<'PY'
 import re, sys
 m = re.search(r"^\| `\.text` \| [^|]*\| \*\*([0-9,]+) B\*\*", open(sys.argv[1]).read(), re.M)
@@ -262,7 +330,9 @@ done
 # the cascade-only firmware at the M13 device's `alloc` tier, where arenas
 # exist and the arena loop still asks every node through the vtable. Its
 # own target directory, so the leaf builds above are not relinked.
-if json=$(CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}/firmware-alloc" cargo build --release -q -p embedded \
+# On the gated profile since D15 (it was hard-coded `--release`).
+# shellcheck disable=SC2046
+if json=$(CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}/firmware-alloc" cargo build $(firmware_profile_args) -q -p embedded \
         --bin firmware --bin firmware_cascade --features firmware,alloc-tier \
         --target "$FIRMWARE_TARGET" --message-format=json); then
     at=$(printf '%s\n' "$json" | python3 -c '
@@ -281,7 +351,7 @@ print(exe.get("firmware", ""), exe.get("firmware_cascade", ""))
     tp=$(size -A "$ap" | awk '$1 == ".text" {print $2}')
     tc=$(size -A "$ac" | awk '$1 == ".text" {print $2}')
     ev=$(nm -C "$ac" | grep -cF on_event || true)
-    echo "text: record (alloc tier, not gated): cascade firmware .text $tc (paint-only $tp, delta $((tc - tp))), on_event symbols $ev -- the arena loop's vtable, until a has-arenas constant (M26 finding 9)"
+    echo "text: record (alloc tier, '$FIRMWARE_PROFILE', not gated): cascade firmware .text $tc (paint-only $tp, delta $((tc - tp))), on_event symbols $ev -- the arena loop's vtable, until a has-arenas constant (M26 finding 9)"
 else
     fail "the alloc-tier record build failed"
 fi

@@ -8,7 +8,7 @@
 //! under qemu (`-M mps2-an386`, a Cortex-M4F), paints the stack with a
 //! pattern before each call, and after it scans for the deepest word the
 //! call overwrote. `scripts/check_stack.sh` (`just stack`) reads the lines
-//! it prints over semihosting and holds each release figure to 4,096 B.
+//! it prints over semihosting and holds each figure of the gated profile to 4,096 B.
 //!
 //! **Calibrated first**: a function with a known 2,000 B local must
 //! measure 2,000–2,100 B, so a broken painting method fails loudly
@@ -216,7 +216,9 @@ const FIELD: usize = wid_index!(DeviceUi, "field");
 
 #[inline(never)]
 fn run() -> ! {
-    let profile = if cfg!(debug_assertions) { "dev" } else { "release" };
+    // Which Cargo profile built this is the script's to say (it chose);
+    // all the binary knows is whether its debug assertions are on.
+    let profile = if cfg!(debug_assertions) { "dev" } else { "optimised" };
     let model = stack_bytes(<DeviceUi as fulgurite::Widget>::DEPTH);
     say(format_args!("fwq: profile {profile}, depth {}, stack region {} B", <DeviceUi as fulgurite::Widget>::DEPTH, sp() - bottom()));
 

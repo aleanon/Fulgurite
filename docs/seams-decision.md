@@ -269,7 +269,9 @@ and retention must not observe a frame twice.
 ### Costs
 
 - **Firmware bytes:** unknown until T92.30 builds the twin. The bound is
-  K4, 1,000 B on `firmware_interactive` (plan §1). The basis for
+  K4 on `firmware_interactive` (plan §1: 550 B on the `size` profile
+  since D15, 2026-11-18; it was 1,000 B on `release` when this was
+  written). The basis for
   expecting a risk: one out-of-line method nothing called linked 956 B
   in this fixture (`docs/results-embedded.md`, M82/T82.5).
 - **Stack:** one frame above the layout recursion. The measured cold
@@ -829,7 +831,8 @@ plan's own fallback for a fired kill is this form.
 ### Costs
 
 - **Firmware bytes:** the rasteriser's share is unknown until T92.43
-  links it; that task prints it by crate against the 80 KB ceiling.
+  links it; that task prints it by crate against the firmware ceiling
+  (plan §1: 46 KB on the `size` profile since D15).
 - **RAM:** the line buffer is the caller's. `Streaming` costs 24 B a
   slot: 6,680 B at 256 (`core/retain.rs:863`, citing
   `docs/results-embedded.md`).

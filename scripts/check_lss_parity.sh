@@ -18,6 +18,13 @@
 # `cascade_range` -- the code the sheet feeds. Without it both sides could
 # agree about a binary in which no sheet is used.
 #
+# The bytes compared are the GATED profile's (`size` since D15 of
+# docs/plan-goal-fixes-d06e7bec.md), where fat LTO inlines `cascade_range`
+# and its symbol count is 0 with the cascade present. So that one
+# precondition is read from the lss side's NAMES build, the same sources
+# and the same sheet under `release` (scripts/lib/firmware.sh says why
+# there is one), whose own sheet record is checked too.
+#
 # The `lss` side builds in its own target directory, so neither build
 # relinks the other's (the default side is scripts/lib/firmware.sh's,
 # shared with check_text.sh and check_bss.sh).
@@ -55,7 +62,15 @@ FULGURITE_SHEET=lss CARGO_TARGET_DIR="$LSS_DIR" firmware_build || {
     echo "lss-parity: the include_lss! side linked sheet '$FIRMWARE_SHEET', not 'lss' -- cargo reports no cfg(fulgurite_lss_sheet), so K1 would compare a sheet with itself" >&2
     exit 1
 }
-echo "lss-parity: sheets linked, as cargo reports them: hand side 'hand', lss side '$FIRMWARE_SHEET'"
+FULGURITE_SHEET=lss CARGO_TARGET_DIR="$LSS_DIR" firmware_names_build || {
+    echo "lss-parity: the include_lss! names build failed" >&2
+    exit 1
+}
+[ "$FIRMWARE_NAMES_SHEET" = lss ] || {
+    echo "lss-parity: the include_lss! names build linked sheet '$FIRMWARE_NAMES_SHEET', not 'lss' -- its cascade_range would be the hand-written sheet's" >&2
+    exit 1
+}
+echo "lss-parity: sheets linked, as cargo reports them: hand side 'hand', lss side '$FIRMWARE_SHEET' (profile '$FIRMWARE_PROFILE'; names from '$FIRMWARE_NAMES_PROFILE', sheet '$FIRMWARE_NAMES_SHEET')"
 declare -A LSS
 for name in $FIRMWARE_BINS; do LSS[$name]=$(firmware_path "$name"); done
 
@@ -91,8 +106,8 @@ for name in $FIRMWARE_BINS; do
     [ -n "$lss" ] && [ -f "$lss" ] || { echo "lss-parity: cargo reported no $name for the lss build" >&2; rc=1; continue; }
     case $name in
     firmware_interactive|firmware_cascade)
-        n=$(nm -C "$lss" | grep -cF cascade_range || true)
-        [ "$n" -gt 0 ] || { echo "lss-parity: $name (lss) links 0 cascade_range symbols -- no sheet is used, so the comparison measures nothing" >&2; rc=1; continue; }
+        n=$(nm -C "$(firmware_names_path "$name")" | grep -cF cascade_range || true)
+        [ "$n" -gt 0 ] || { echo "lss-parity: $name (lss, $FIRMWARE_NAMES_PROFILE build) links 0 cascade_range symbols -- no sheet is used, so the comparison measures nothing" >&2; rc=1; continue; }
         ;;
     esac
     line="$name:"

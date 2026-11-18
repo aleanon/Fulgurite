@@ -118,15 +118,19 @@ loaded machine and is re-run (M86's K86b precedent). Wakes are
 `just idle-count`, not a timing row.
 
 **Budgets are stops**, as in M91: `Style` 84 B and `NodeState` 88 B (D4
-of the iced roadmap), the 80 KB firmware ceiling, K4's 1,000 B per task
-on `firmware_interactive` (`just firmware-delta <parent>`), `just stack`
+of the iced roadmap), the firmware ceiling, K4's per-task cap on
+`firmware_interactive` (`just firmware-delta <parent>`), `just stack`
 for emitted layout code, and the zero-statics rule of
 `scripts/check_bss.sh`. K91d's rect arm (`docs/results-gpu.md` §2a) and
-the frame arm bind any task that touches the paint or layout path. The
-firmware gates judge on the profile they were set on through group 0.
-From group 1 on they judge on the size profile, with its ceiling and K4
-set from T92.2's figures and the opt-3 column kept as a non-gating row
-(D15, decided).
+the frame arm bind any task that touches the paint or layout path.
+**From group 1 on the firmware gates judge on the size profile** (D15,
+decided; switched 2026-11-18): the ceiling is **46 KB (47,104 B)** and
+K4 is **550 B per task**, both on `size`, and the stack budget is
+unchanged. `docs/results-embedded.md` ("The size profile is the gated
+one") defines them and says which build each gate reads; the opt-3
+column is printed by `scripts/check_text.sh` on every run and gates
+nothing. Through group 0 they judged Cargo's default release, with the
+80 KB ceiling and the 1,000 B K4 of `docs/plan-iced-roadmap.md`.
 
 **API breaks cost nothing here (D4, decided).** A fix that changes a
 public signature lands with its task and is taken even for a slight
@@ -311,8 +315,8 @@ codegen units.
     are 0 symbols, `.rodata` loses 4.9 KB with them, and
     `slice_error_fail` is two stubs of 52 B. T92.40's bound-0 class is
     still red on that one symbol under `size`.
-  - **D15's proposed budget, not yet in force** (the coordinator
-    switches at the start of group 1). Ceiling: 81,920 / 64,504 =
+  - **D15's budget, as proposed** (in force since 2026-11-18; "The
+    switch" below). Ceiling: 81,920 / 64,504 =
     1.2700 headroom today, × 36,992 = 46,980 B, rounded up to a whole
     kilobyte: **46 KB (47,104 B)**. K4: 1,000 × 36,992 / 64,504 = 573,
     rounded to 50: **550 B**. The stack budget and model are unchanged.
@@ -330,6 +334,26 @@ codegen units.
     +2,913,712 B (+101.91%), not the +4.12 MiB the task quoted: that
     figure was the showcase's whole file with `a11y`, and this is
     minimal's `.text`.
+  - **The switch, made 2026-11-18** (`docs/results-embedded.md`, "The
+    size profile is the gated one", owns the figures). Unset,
+    `FULGURITE_FIRMWARE_PROFILE` is `size`. The ceiling is 47,104 B, K4
+    550 B, the cascade delta's bound 2,304 B over 1,966 B, and the
+    binding's own bytes 896 B over 778 B. The symbol checks took the
+    second of the two forms above: `scripts/lib/firmware.sh` builds a
+    `release` names build beside the `size` one, names are read from it
+    and bytes from the gated binary, and the forbidden classes are
+    counted in both. Three things later tasks need:
+    - **Float formatting cannot show on `size`.** The `f32::clamp` plant
+      is 18 symbols and +22,842 B on `release`, and 0 symbols and −14 B
+      on `size`. A task that removes panic formatting (T92.40) has its
+      bound-0 class read on the names build, and is worth what T92.2
+      measured on the gated column: at most 52 B.
+    - **`just firmware-delta` builds the base with this tree's script**
+      and this tree's definition of the profile, so a base older than
+      the profile is still a `size` build. Its first line names the
+      profile.
+    - **`just firmware` is two builds now**, and `just stack`'s gated
+      leg is `size`; the dev leg is still a record.
   - **The stack headline was stale**: `release` reads 1,296 B a cold
     frame, not 1,216 B, with 32 B left under the model. Nothing holds
     the headline to the measurement. Corrected in the results doc; the
@@ -891,8 +915,8 @@ by no host, and mirroring does not reverse a row.
 
 ### Phase D — embedded produces pixels
 
-The 80 KB figure is layout plus a display list drawn by a checksum
-painter, on one MCU class.
+The firmware ceiling (§1) prices layout plus a display list drawn by a
+checksum painter, on one MCU class.
 
 **T92.40 — 3.7 KB of panic formatting** (R-g-emb-3). Verified on the
 existing artifact by symbol. Independent of the rest of the phase, and
@@ -1015,7 +1039,8 @@ damage only after drawing.
 - The caret toggle is recorded. `Streaming` answers a length change
   with `Damage::All`, so it may read 100%; that is filed as
   `R-g-close-n`, not fixed here.
-- Gate: the fixture joins `just firmware` and the 80 KB ceiling. Over
+- Gate: the fixture joins `just firmware` and the firmware ceiling
+  (§1: 46 KB on the `size` profile since D15). Over
   the ceiling is a stop that goes to the owner, with the rasteriser's
   share beside it.
 - Fallback: if T92.30's kill fired, the fixture calls `pass::`
@@ -1582,8 +1607,8 @@ Hand-written wrappers pad their const tables to 256 entries.
   the child's, written by the user or by a macro (a break, D4); (b) the
   derive emits the wrapper's table where the wrapper is a field of a
   concrete struct; (c) the bound becomes a crate feature.
-- Kill: the measured cost per instantiation is under K4's 1,000 B
-  (closes as `measured`). It ships only if the fixture's delta falls to
+- Kill: the measured cost per instantiation is under K4 (§1: 550 B on
+  the `size` profile since D15; closes as `measured`). It ships only if the fixture's delta falls to
   within 2x of the entries actually used, printed beside the bound.
 
 **T92.92 — options that are data** (R-g-api-4, R-g-widgets-4). Option

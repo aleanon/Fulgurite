@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # firmware_delta.sh BASE [BIN=B ...] [print] -- what one task costs the
-# firmware (docs/plan-iced-roadmap.md K4; M80/T80.0).
+# firmware (K4: docs/plan-iced-roadmap.md wrote it, M80/T80.0, at 1,000 B
+# on `release`; since D15 of docs/plan-goal-fixes-d06e7bec.md it is 550 B
+# on the `size` profile, and docs/results-embedded.md owns the figure).
 #
 # Builds the four firmware binaries (scripts/lib/firmware.sh) at BASE, in
 # a detached worktree under target/firmware-delta/, and in the work tree,
 # then prints `.text` and `.rodata` for each side and the delta. A
 # `BIN=B` word bounds that binary's `.text` delta at B bytes and fails by
 # name above it. Bounds are per binary: with no `BIN=B` word the default
-# is K4's per-task cap, `firmware_interactive=1000`, and the other three
+# is K4's per-task cap, `firmware_interactive=550`, and the other three
 # are printed unbounded. `print` never fails: a task that only records
 # its growth says so.
 #
@@ -15,6 +17,19 @@
 # `scripts/check_text.sh` compares the paint-only headline with a 1%
 # tolerance -- about 280 B -- so neither can say "this task cost 0 B".
 # This is the one comparator the plans cite; none of them adds another.
+#
+# BOTH SIDES ARE BUILT UNDER ONE PROFILE, AND THE OUTPUT NAMES IT (D15).
+# The base used to be built by the BASE commit's own
+# scripts/lib/firmware.sh. A base from before 2026-11-18 builds
+# `--release` there whatever the environment says, so the comparison
+# would have been a `release` base against a `size` work tree: about
+# -27,500 B on the interactive firmware, under any bound, for any task.
+# So the base is built by THIS tree's functions, in the base worktree,
+# under the profile this run uses (FULGURITE_FIRMWARE_PROFILE, default the
+# gated `size`); and the profile's definition is passed to that build as
+# `--config` words read from THIS tree's root manifest, so a base whose
+# manifest has no such profile, or another definition of it, is still
+# built the way the work side is. The base cache is keyed by profile.
 #
 # Arguments are plain words, not `--` flags, because `just` reads
 # `NAME=VALUE` as a variable override only before the recipe name, so
@@ -29,6 +44,45 @@ BASE=$1; shift
 
 # shellcheck source=lib/firmware.sh
 source scripts/lib/firmware.sh
+
+# K4, on the gated profile. docs/results-embedded.md ("The size profile
+# is the gated one") has the arithmetic: 1,000 B scaled by the size ratio.
+K4=550
+PROFILE=${FULGURITE_FIRMWARE_PROFILE:-$FIRMWARE_GATED_PROFILE}
+if [ "$PROFILE" != "$FIRMWARE_GATED_PROFILE" ]; then
+    echo "firmware-delta: profile '$PROFILE' is not the gated one ('$FIRMWARE_GATED_PROFILE'); K4's $K4 B was set on that, so this run is a record" >&2
+fi
+
+# The profile's definition, as `--config` words for the base build.
+# `release` is Cargo's own and needs none. Values are scalars (a profile
+# table's `package.*` overrides would need more, and neither shipped
+# profile has any: refused by name if one appears). `strip` is left out:
+# firmware_profile_args turns it off on both sides.
+profile_config() {
+    [ "$PROFILE" = release ] && return 0
+    python3 - "$PROFILE" <<'PY'
+import sys, tomllib
+p = sys.argv[1]
+t = tomllib.load(open("Cargo.toml", "rb")).get("profile", {}).get(p)
+if t is None:
+    sys.exit(f"firmware-delta: no [profile.{p}] in this tree's Cargo.toml")
+out = []
+for k, v in t.items():
+    if k == "strip":
+        continue
+    if isinstance(v, bool):
+        v = "true" if v else "false"
+    elif isinstance(v, int):
+        v = str(v)
+    elif isinstance(v, str):
+        v = '"' + v + '"'
+    else:
+        sys.exit(f"firmware-delta: [profile.{p}].{k} is not a scalar; teach profile_config about it")
+    out.append(f"--config profile.{p}.{k}={v}")
+print(" ".join(out))
+PY
+}
+PROFILE_CONFIG=$(profile_config) || exit 1
 
 declare -A BOUND=()
 PRINT_ONLY=0
@@ -46,7 +100,7 @@ for w in "$@"; do
     esac
 done
 if [ "$PRINT_ONLY" -eq 0 ] && [ ${#BOUND[@]} -eq 0 ]; then
-    BOUND[firmware_interactive]=1000
+    BOUND[firmware_interactive]=$K4
 fi
 
 SHA=$(git rev-parse --verify -q "$BASE^{commit}") || {
@@ -79,38 +133,69 @@ sections() {
 # are not inside the base worktree is not a cache: it is rebuilt.
 WT=target/firmware-delta/$SHA
 WT_ABS=$PWD/$WT
+# The cache is keyed by profile and by its definition: a base built under
+# another profile, or before the definition changed, is not this run's
+# base. (The pre-D15 names, `.fwd-paths` and `.fwd-built`, are left
+# unread.)
+KEY=$PROFILE-$(printf '%s' "$PROFILE_CONFIG" | sha256sum | cut -c1-12)
+PATHS_F=.fwd-paths-$KEY
+BUILT_F=.fwd-built-$KEY
 base_paths_inside() {
-    [ -s "$WT/.fwd-paths" ] || return 1
+    [ -s "$WT/$PATHS_F" ] || return 1
     local name path
     while read -r name path; do
         case $path in "$WT_ABS"/target/*) ;; *) return 1 ;; esac
-    done < "$WT/.fwd-paths"
+    done < "$WT/$PATHS_F"
 }
-if [ -f "$WT/.fwd-built" ] && ! base_paths_inside; then
+if [ -f "$WT/$BUILT_F" ] && ! base_paths_inside; then
     echo "firmware-delta: the cached base at ${SHA:0:12} recorded binaries outside its own worktree; rebuilding it" >&2
-    rm -f "$WT/.fwd-built"
+    rm -f "${WT:?}/${BUILT_F:?}"
 fi
-if [ ! -f "$WT/.fwd-built" ]; then
+if [ ! -f "$WT/$BUILT_F" ]; then
     if [ ! -d "$WT" ]; then
         mkdir -p target/firmware-delta
         git worktree add -q --detach "$WT" "$SHA" || {
             echo "firmware-delta: cannot create a worktree at $SHA" >&2; exit 1; }
     fi
-    (cd "$WT" && export CARGO_TARGET_DIR="$WT_ABS/target" \
-        && source scripts/lib/firmware.sh && firmware_build \
-        && printf '%s\n' "$FIRMWARE_PATHS" > .fwd-paths) || {
-        echo "firmware-delta: the firmware does not build at $SHA" >&2; exit 1; }
+    # THIS tree's firmware_build (already sourced), not the base's: see
+    # the header. The base may predate a binary this tree builds, so it
+    # is asked only for the ones it has a source for. The profile's
+    # `--config` words reach cargo through firmware_profile_args, which
+    # the subshell wraps to append them.
+    (cd "$WT" && export CARGO_TARGET_DIR="$WT_ABS/target" FULGURITE_FIRMWARE_PROFILE="$PROFILE" \
+        && bins="" && for b in $FIRMWARE_BINS; do
+               [ ! -f "fixtures/embedded/src/bin/$b.rs" ] || bins="$bins $b"; done \
+        && FIRMWARE_BINS=${bins# } \
+        && eval "$(declare -f firmware_profile_args | sed '1s/firmware_profile_args/_fwd_profile_args/')" \
+        && firmware_profile_args() { local a; a=$(_fwd_profile_args "$@") || return 1; printf '%s\n' "$a $PROFILE_CONFIG"; } \
+        && firmware_build \
+        && printf '%s\n' "$FIRMWARE_PATHS" > "$PATHS_F") || {
+        echo "firmware-delta: the firmware does not build at $SHA under profile '$PROFILE'" >&2; exit 1; }
     base_paths_inside || {
         echo "firmware-delta: the base build at ${SHA:0:12} put its binaries outside $WT/target:" >&2
-        sed 's/^/    /' "$WT/.fwd-paths" >&2
+        sed 's/^/    /' "$WT/$PATHS_F" >&2
         exit 1; }
-    touch "$WT/.fwd-built"
+    touch "$WT/$BUILT_F"
 fi
-FIRMWARE_PATHS=$(cat "$WT/.fwd-paths")
+FIRMWARE_PATHS=$(cat "$WT/$PATHS_F")
+# The base really is PROFILE's: cargo names the profile's directory in
+# every path it reports (`release` for `--release`). Checked on a cached
+# base too.
+profile_dir_of() {  # SIDE -- every path in FIRMWARE_PATHS is under PROFILE's directory
+    local path
+    while read -r _ path; do
+        case $path in */"$FIRMWARE_TARGET/$PROFILE"/*) ;; *)
+            echo "firmware-delta: the $1 binary $path is not under $FIRMWARE_TARGET/$PROFILE -- the two sides would be different profiles" >&2
+            return 1 ;;
+        esac
+    done <<<"$FIRMWARE_PATHS"
+}
+profile_dir_of base || exit 1
 # The base worktree may predate a binary this tree builds; read what it has.
 base=$(sections)
 
-firmware_build || exit 1
+FULGURITE_FIRMWARE_PROFILE=$PROFILE firmware_build || exit 1
+profile_dir_of work || exit 1
 # The work side must not be the base side's files (R-l-33): were they the
 # same path, the delta would be a binary against itself.
 while read -r _ wpath; do
@@ -121,7 +206,7 @@ done <<<"$FIRMWARE_PATHS"
 work=$(sections)
 
 rc=0
-echo "firmware-delta: base ${SHA:0:12}, work tree $(git rev-parse --short HEAD)$(git diff --quiet HEAD -- . || echo '+dirty')"
+echo "firmware-delta: profile '$PROFILE' on both sides; base ${SHA:0:12}, work tree $(git rev-parse --short HEAD)$(git diff --quiet HEAD -- . || echo '+dirty')"
 for name in $FIRMWARE_BINS; do
     read -r _ bt br <<<"$(printf '%s\n' "$base" | awk -v n="$name" '$1 == n')"
     read -r _ wt wr <<<"$(printf '%s\n' "$work" | awk -v n="$name" '$1 == n')"

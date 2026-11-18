@@ -16,9 +16,10 @@
 #   2. `landed:` -- qemu exits 1 unless the typed character reached the
 #      field and the binding reported where it wrote, so the figures are
 #      not the price of no-ops;
-#   3. every `stack:` line <= 4,096 B, in RELEASE -- the budget is a
-#      release budget; the dev profile's figures are printed as a record;
-#   4. the model `stack_bytes(depth)` bounds every release FRAME it is
+#   3. every `stack:` line <= 4,096 B, on the GATED profile -- `size`
+#      since D15 of docs/plan-goal-fixes-d06e7bec.md (it was `release`);
+#      the dev profile's figures are printed as a record;
+#   4. the model `stack_bytes(depth)` bounds every gated FRAME it is
 #      printed beside (the four-depth sweep and the device's frames; at
 #      least four lines of each, or the parse read nothing), so
 #      the constant cannot drift into a claim again without this saying so.
@@ -42,15 +43,23 @@ run() {  # run BIN -> qemu's output; exit status is qemu's
         -semihosting-config enable=on,target=native -kernel "$1" </dev/null 2>&1
 }
 
-# The release leg honours FULGURITE_FIRMWARE_PROFILE (M92/T92.2,
-# scripts/lib/firmware.sh): unset is `--release`, the profile the budget
-# and the model were set on.
+# The gated leg honours FULGURITE_FIRMWARE_PROFILE (M92/T92.2,
+# scripts/lib/firmware.sh): unset is the gated profile, `size` (D15). The
+# budget and the model were set on `release`, and were kept as they stood
+# because every `size` figure is under the `release` one
+# (docs/results-embedded.md, "The stack, under each").
+#
+# `size` sets `panic = "abort"`, which changes nothing this reads: a
+# `no_std` binary still calls its `#[panic_handler]`, and fwq's exits
+# qemu with status 1 through semihosting, so a panic is still the
+# "fwq exited" failure below (shown at D15 with a planted `panic!`).
+PROFILE=${FULGURITE_FIRMWARE_PROFILE:-$FIRMWARE_GATED_PROFILE}
 prof=$(firmware_profile_args) || exit 1
 # shellcheck disable=SC2086
 rel=$(firmware_build_one fwq $prof) || exit 1
-echo "stack: profile ${FULGURITE_FIRMWARE_PROFILE:-release}"
+echo "stack: profile $PROFILE"
 out=$(run "$rel"); qrc=$?
-printf '%s\n' "$out" | sed 's/^/  release| /'
+printf '%s\n' "$out" | sed "s/^/  $PROFILE| /"
 
 rc=0
 fail() { echo "stack: $*" >&2; rc=1; }
@@ -74,7 +83,7 @@ n=0
 while IFS='|' read -r call used model; do
     n=$((n + 1))
     echo "stack: $call $used B / $BUDGET (model $model)"
-    [ "$used" -le "$BUDGET" ] || fail "$call used $used B, over the $BUDGET B release budget by $((used - BUDGET)) B"
+    [ "$used" -le "$BUDGET" ] || fail "$call used $used B, over the $BUDGET B budget by $((used - BUDGET)) B"
     case $call in
         *frame) [ "$used" -le "$model" ] || fail "$call used $used B, above the model stack_bytes = $model B -- a frame outgrew the model; find what grew before refitting desc::STACK_BASE_BYTES (docs/results-embedded.md)" ;;
     esac

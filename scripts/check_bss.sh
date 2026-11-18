@@ -22,6 +22,13 @@
 # symbol must be found, because the fixture's own exempted `SINK` is
 # always there: zero symbols means the listing is wrong, not the firmware
 # clean.
+#
+# D15 (docs/plan-goal-fixes-d06e7bec.md §4): the binaries judged are the
+# gated profile's, `size`, like every other firmware byte. No names build
+# is needed here, unlike scripts/check_text.sh: a static that is used
+# keeps its symbol under fat LTO (both plants,
+# scripts/selftest/plants/build/bss-*.sh, name theirs on `size`), and one
+# LTO removes claims no RAM, which is the property.
 set -uo pipefail
 cd "$(cd "$(dirname "$0")/.." && pwd)"
 export LC_ALL=C

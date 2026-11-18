@@ -13,7 +13,8 @@ pub fn paint<W: Node + ?Sized>(tree: &W, st: &[NodeState], out: &mut dyn Painter
 }
 applied() {
     # The stale binary must exist, or the plant tests nothing.
-    [ -f target/thumbv7em-none-eabihf/release/firmware ]
+    # (`size` since D15: the profile check_bss.sh's baseline built.)
+    [ -f target/thumbv7em-none-eabihf/size/firmware ]
 }
 run_check() {
     CARGO_TARGET_DIR="$PWD/target/selftest-alt" bash -c "$CHECK"

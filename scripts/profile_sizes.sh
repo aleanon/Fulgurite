@@ -6,8 +6,10 @@
 #
 # Three profiles, each built for real:
 #   release  Cargo's default release (opt-level 3, no LTO, 16 codegen
-#            units), which every gate judges on today;
-#   size     the root manifest's `[profile.size]`;
+#            units), which every firmware gate judged through M92's
+#            group 0;
+#   size     the root manifest's `[profile.size]`, which they judge
+#            since D15 (docs/plan-goal-fixes-d06e7bec.md §4);
 #   speed    the root manifest's `[profile.speed]`.
 #
 # Per profile:

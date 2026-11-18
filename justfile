@@ -301,9 +301,11 @@ deny:
 # docs/results-embedded.md's headline (check_text.sh). In `test`, not only
 # in `thumb`: a merge of two branches that each grew .text left the
 # headline 1.14% stale with every every-commit gate green, because these
-# ran only under `check` (c0c2cfd). One thumb release build of core and
-# the fixture -- under a second warm, and the plan's "What building found"
-# records the measurement.
+# ran only under `check` (c0c2cfd). Two thumb builds of core and the
+# fixture since D15 of docs/plan-goal-fixes-d06e7bec.md: the gated `size`
+# profile, whose bytes are judged, and `release`, whose symbol names are
+# read (scripts/lib/firmware.sh, "WHY THERE IS A NAMES BUILD"). Under a
+# second warm.
 firmware:
     ./scripts/probe.sh thumb
     ./scripts/check_bss.sh
@@ -643,14 +645,16 @@ firmware-size:
     set -euo pipefail
     source scripts/lib/firmware.sh
     firmware_build
-    echo "firmware: $FIRMWARE"
+    echo "firmware: $FIRMWARE (profile $FIRMWARE_PROFILE, the gated one unless FULGURITE_FIRMWARE_PROFILE says otherwise)"
     size -A "$FIRMWARE" | grep -E '\.text|\.rodata|\.bss|\.data|Total'
 
-# What one task costs the four firmwares, against a base commit
-# (docs/plan-iced-roadmap.md K4, M80/T80.0). Bounds are per binary, as
-# plain words: `just firmware-delta <sha> firmware=0
-# firmware_interactive=256`; none means K4's `firmware_interactive=1000`,
-# and `print` records without failing.
+# What one task costs the four firmwares, against a base commit (K4:
+# docs/plan-iced-roadmap.md wrote it, M80/T80.0; docs/results-embedded.md
+# owns its current figure). Both sides are built under the gated `size`
+# profile (D15 of docs/plan-goal-fixes-d06e7bec.md) and the first line
+# says so. Bounds are per binary, as plain words: `just firmware-delta
+# <sha> firmware=0 firmware_interactive=256`; none means K4's
+# `firmware_interactive=550`, and `print` records without failing.
 firmware-delta base *bounds:
     ./scripts/probe.sh thumb || exit $?
     ./scripts/firmware_delta.sh {{ base }} {{ bounds }}
@@ -702,11 +706,11 @@ wire32:
 # The embedded stack, MEASURED (M52/T52.6, R11-F3): fixtures/embedded's
 # `fwq` runs under qemu (mps2-an386), paints the stack, and reports what a
 # frame, a keystroke and a bound update used. Calibrated against a known
-# 2,000 B local first; every release call <= 4,096 B; the model
-# `stack_bytes` must bound every release frame. Exits 77 without
+# 2,000 B local first; every call on the gated `size` profile <= 4,096 B;
+# the model `stack_bytes` must bound every frame on it. Exits 77 without
 # qemu-system-arm, which counts as not run (docs/plan-gate-hygiene.md §2.2).
 
-# The embedded stack under qemu: calibrated, each release call <= 4 KB.
+# The embedded stack under qemu: calibrated, each call on the gated profile <= 4 KB.
 stack:
     ./scripts/check_stack.sh
 

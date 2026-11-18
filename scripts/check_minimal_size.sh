@@ -20,8 +20,10 @@
 # first, so the growth is attributed in the failure and not in a second
 # investigation. The doc keeps the same table at the headline's commit.
 #
-# The profile is Cargo's default release, as for the firmware gates
-# through M92's group 0 (D15, docs/plan-goal-fixes-d06e7bec.md §4).
+# The profile is Cargo's default release. The firmware gates left it for
+# `size` on 2026-11-18 (D15, docs/plan-goal-fixes-d06e7bec.md §4); D15
+# names the firmware's ceiling, K4 and stack only, so this desktop gate
+# stays where its headline was measured.
 #
 # The binary is the one cargo reports having built, as in
 # scripts/lib/firmware.sh, so CARGO_TARGET_DIR cannot leave this judging a

@@ -518,8 +518,9 @@ pub mod sizes {
     // widget whose own frame grew — a 4 KB local in `TextInput::layout`
     // leaves `DEPTH`, and so this, unchanged (R11-F3) — which is what
     // `just stack` is for: `src/bin/fwq.rs` runs under qemu and measures
-    // the real stack of a frame, a keystroke and a bound update, in
-    // release, against the same 4 KB.
+    // the real stack of a frame, a keystroke and a bound update, on the
+    // gated profile (`size`, `scripts/lib/firmware.sh`), against the same
+    // 4 KB.
     //
     // Against the tree's *actual* `DEPTH`, not `MAX_DEPTH` — those are
     // different numbers and conflating them was the bug this closed on

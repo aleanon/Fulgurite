@@ -79,8 +79,11 @@ Build with `cargo build --profile size`, or copy the keys into your own
 links 42.7% less `.text` than the default release, and the stack a
 frame uses falls with it; `docs/results-embedded.md` ("The profile a
 consumer ships") has every binary under all three profiles, the desktop
-window included. The gates that hold the firmware to its ceiling still
-judge the default release column, which that section also says.
+window included. The gates that hold the firmware to its ceiling, its
+per-task growth and its stack judge the `size` profile, since it is the
+one a device ships; the same document ("The size profile is the gated
+one") states the budget and keeps the default release figures beside
+it as a record.
 
 `panic = "abort"` is part of both. Besides the unwinding tables, it is
 what lets the linker drop a panic message's formatting when your panic
