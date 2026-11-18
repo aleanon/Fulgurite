@@ -625,6 +625,31 @@ answer one coverage question.
 - Kill: closes as `measured` if the live duplicate under
   `shaping,vector-text` is under one file size per face (K81c already
   allows one copy plus 64 KiB under `shaping` alone).
+- **Built 2026-11-18. The kill did not fire.** `docs/results-text.md`
+  ("face bytes held once") owns the figures.
+  - The baseline under `shaping,vector-text`, above the application's own
+    buffer and the parse: a face file held 2.06 file sizes where 1 is
+    needed, and a buffer the application shares 2.06 where 0 is.
+  - **"What is true" above was true of files only.** In the default
+    build a stack over bytes the application already holds, shared or
+    static, copied its bold face and kept the copy until the first bold
+    run.
+  - The fix: one buffer per face. The bold face, the outlines and the
+    shaper hold the buffer the stack was given, and a face file is one
+    buffer per process. The shaper leaks a reference, not a copy. After:
+    1.06 for a file, 0.06 for shared or static bytes (the 0.06 is the
+    shaper's own 44 KB).
+  - **R-g-close-18, shown and fixed:** four sources over one static face
+    held 4.00 file sizes, and hold 1.00 through the new
+    `FaceRef::from_static`. `FaceRef::bytes` takes an `Arc` only. Not
+    zero: a face reference stays owned, as `docs/seams-decision.md` §4
+    decided, so one copy per process is the cost of a source that can
+    cross a hot library's boundary.
+  - K81c's test asserted, as its setup, the duplicate this task removes;
+    it holds the tighter bound under `vector-text` now. Nothing had run
+    `font_heap` with both features.
+  - Not measured: the per-swap re-read. It follows from T92.11's hot
+    gate, since the shaper's table is the loader's.
 
 **T92.14 — how often text is re-shaped: the arm.** Every run meeting a
 damage region is re-shaped on every raster call.

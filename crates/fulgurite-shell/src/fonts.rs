@@ -59,8 +59,9 @@ pub enum FaceRef {
     /// a run first needs it (a fallback face). `index` is the face's place
     /// in a collection (`.ttc`); 0 for a single face.
     File { path: Arc<str>, index: u32 },
-    /// A face's bytes: an `include_bytes!`, a decompressed asset, a face
-    /// the application fetched. Shared, never copied, by every clone.
+    /// A face's bytes: a decompressed asset, a face the application
+    /// fetched, or an `include_bytes!` ([`FaceRef::from_static`]). Shared,
+    /// never copied, by every clone and by the stack built from it.
     Bytes { bytes: Arc<[u8]>, index: u32 },
 }
 
@@ -75,9 +76,48 @@ impl FaceRef {
         FaceRef::File { path: path.into(), index }
     }
 
-    /// A face held as bytes, face 0.
-    pub fn bytes(bytes: impl Into<Arc<[u8]>>) -> Self {
-        FaceRef::Bytes { bytes: bytes.into(), index: 0 }
+    /// A face in a buffer the application holds, face 0. The buffer is
+    /// shared, never copied: by every clone of the source, by the stack
+    /// built from it, and by whatever of that stack keeps the face's bytes.
+    ///
+    /// **It takes the `Arc` itself** (M92/T92.13). It took anything that
+    /// converts into one, and a slice converts by copying, so
+    /// `FaceRef::bytes(include_bytes!(..))` allocated a copy of the face
+    /// each time a source was stated. Bytes compiled into the program go
+    /// through [`FaceRef::from_static`].
+    pub fn bytes(bytes: Arc<[u8]>) -> Self {
+        FaceRef::Bytes { bytes, index: 0 }
+    }
+
+    /// A face compiled into the program (`include_bytes!`), face 0 —
+    /// M92/T92.13, R-g-close-18.
+    ///
+    /// **One copy per process, however many sources name it.** A program
+    /// states its source in boot, and a second session, a second window
+    /// and every hot swap state it again; each used to copy the face
+    /// (`docs/results-text.md`, "face bytes held once"). The copy is found
+    /// again by the static's address, and held weakly: it lives as long as
+    /// a source or a stack uses it, and its allocation is returned at the
+    /// next call after the last one stops.
+    ///
+    /// Not zero, because a face reference is owned
+    /// (`docs/seams-decision.md` §4): a source stated in a hot library
+    /// crosses to the loader, and must not point into the library's image.
+    /// A program that builds its own stack with no source in between pays
+    /// none: [`FontStack::from_static`](crate::text::FontStack::from_static).
+    pub fn from_static(bytes: &'static [u8]) -> Self {
+        type Table = Vec<(usize, usize, std::sync::Weak<[u8]>)>;
+        static TABLE: std::sync::Mutex<Table> = std::sync::Mutex::new(Vec::new());
+        let key = (bytes.as_ptr() as usize, bytes.len());
+        let mut t = TABLE.lock().unwrap_or_else(|e| e.into_inner());
+        t.retain(|(_, _, w)| w.strong_count() > 0);
+        let held = t.iter().find(|(p, l, _)| (*p, *l) == key).and_then(|(_, _, w)| w.upgrade());
+        let bytes = held.unwrap_or_else(|| {
+            let copy: Arc<[u8]> = Arc::from(bytes);
+            t.push((key.0, key.1, Arc::downgrade(&copy)));
+            copy
+        });
+        FaceRef::Bytes { bytes, index: 0 }
     }
 }
 
@@ -130,7 +170,7 @@ pub enum Fallbacks {
 /// use fulgurite_shell::fonts::{FaceRef, FontSource};
 /// // A face the application ships, and nothing from the system.
 /// static FACE: &[u8] = &[];
-/// let source = FontSource::listed(FaceRef::bytes(FACE), None);
+/// let source = FontSource::listed(FaceRef::from_static(FACE), None);
 /// assert_ne!(source, FontSource::default());
 /// ```
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]

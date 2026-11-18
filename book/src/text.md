@@ -277,8 +277,11 @@ assert_ne!(brand, FontSource::system());
 `application(boot).fonts(brand)` hands it over, and from there one stack
 serves everything that touches text: the session's measurer, the agent's
 audit, the window's renderer and every headless frame. A face can also be
-bytes (`FaceRef::bytes(include_bytes!(..))`), which is how a face is
-shipped inside the binary.
+bytes: `FaceRef::from_static(include_bytes!(..))` is how a face is shipped
+inside the binary, and `FaceRef::bytes` takes a buffer the application
+already shares. Either way the stack holds the buffer it was given and
+makes no copy of its own; `docs/results-text.md` ("face bytes held once")
+has the count.
 
 **The source is data, never code.** A file by path or a face by bytes,
 and nothing that calls back. That is what lets it cross a hot-reload

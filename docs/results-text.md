@@ -1326,3 +1326,80 @@ run.
 `shaping,vector-text` is under one file size per face) does not fire: the
 duplicate there is 1.06 file sizes for a file and 2.06 for a shared
 buffer.
+
+### The fix: one buffer per face
+
+Everything that wants a face's bytes after the parse holds the same
+buffer (`Bytes` in the shell's `text.rs`): the bold face waiting for its
+first run, `vector-text`'s outlines, and the shaper.
+
+- **Static bytes** are held as the reference they are.
+- **A buffer the application shares** (`FaceRef::Bytes`) is held by its
+  `Arc`.
+- **A face file** is read once into one buffer per process, found again
+  by its path and held weakly, so the default build still frees it when
+  the parse returns.
+- **The shaper**, which borrows a face's bytes for the process, leaks one
+  reference to that buffer and no bytes. It read the file a second time,
+  or copied a shared buffer, and leaked that.
+
+No mmap and no `unsafe`. The same rows, after:
+
+| origin | needed | `truetype` | `shaping` | `vector-text` | `shaping,vector-text` |
+|---|---:|---:|---:|---:|---:|
+| a file | 1 where a feature keeps bytes | 0.00 | 1.06 | 1.00 | **1.06** |
+| a file, a second stack over it | 0 | 0.00 | 0.06 | **0.00** | **0.06** |
+| a buffer the application shares | 0 | 0.00 | **0.06** | **0.00** | **0.06** |
+| the application's static bytes | 0 | 0.00 | 0.06 | **0.00** | **0.06** |
+
+| origin, with a bold face | needed | `truetype` and `shaping` | `vector-text`, with or without `shaping` |
+|---|---:|---:|---:|
+| two files, bold unparsed | 1; 2 under `vector-text` | 1.00 | 2.00 |
+| two files, after a bold run | 0; 2 under `vector-text` | 0.00 | 2.00 |
+| a shared buffer, bold unparsed | 0 | **0.00** | **0.00** |
+| static bytes, bold unparsed | 0 | **0.00** | **0.00** |
+
+Every row is at what it needs. Under `shaping,vector-text` a face file
+costs 803,364 B above its parse where it cost 1,563,700 B; a shared buffer
+44,056 B where it cost 1,563,616 B. While a file's bytes are resident a
+second stack over it reads the file 0 times (`text::face_files_read`); in
+the default build, where nothing keeps them, it reads it once to parse.
+
+**K81c with `vector-text`.** Its test's setup asserted that a `Complex`
+stack keeps bytes a `Basic` one does not. Under both features that was the
+duplicate: 803,630 B above `Basic`. It is 43,910 B now, and under
+`vector-text` the test holds `Complex` to `Basic` + 64 KiB. Nothing ran
+`font_heap` with both features before; `just fonts` does now.
+
+**R-g-close-18.** A face compiled into the program is named with
+`FaceRef::from_static`, which finds its one copy again by the static's
+address: four sources hold 760,184 B, 1.00 file sizes, where they held
+4.00, and 160 B is left after the last is dropped. `FaceRef::bytes` takes
+the `Arc` itself now. It took anything that converts into one, and a slice
+converts by copying, which is how the copy per source was made without a
+word. The copy is not zero, because a face reference is owned
+(`docs/seams-decision.md` §4): a source stated in a hot library must not
+point into the library's image. `FontStack::from_static`, with no source
+in between, copies nothing in any build.
+
+**Injections**, each restored to green:
+
+- `Given::held` copies what it is given: "a shared buffer, bold unparsed
+  holds 759724 B of face bytes, over 0 file sizes", and under both
+  features "a file holds 1563796 B of face bytes, over 1 file sizes".
+- the shaper's borrow leaks a copy: "under `vector-text` a Complex stack
+  kept 803646 B above Basic", K81c's own "a second Complex stack over the
+  same file kept 803614 B above Basic", and "a second stack over a file
+  read it 2 times, with its bytes resident".
+- `FaceRef::from_static` does not look its copy up: "four sources over
+  one static face hold 3039392 B".
+
+**The gate** is `mod held` and K81c's test in `font_heap`, in `just
+fonts`: under `truetype`, `truetype,shaping`, `vector-text` and, new,
+`truetype,shaping,vector-text`. The pinned leg of
+`scripts/fonts_masked.sh` runs it with the fonts hidden.
+
+**Not measured:** the review's "re-read on each hot swap". Since T92.10 a
+hot session is lent the loader's stack, so the shaper's table is the
+loader's and a swap reads nothing; that follows from T92.11's hot gate
+(the library's image parses 0 faces) and was not read separately here.

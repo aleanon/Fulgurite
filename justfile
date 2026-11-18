@@ -281,6 +281,19 @@ fonts:
     out=$(cargo test -q -p fulgurite-shell --features truetype --test font_heap -- --nocapture --test-threads 1 coverage 2>&1) || { echo "$out"; exit 1; }
     echo "$out" | grep -a 'font-coverage \['
     echo "$out" | grep -q '^test result: ok. 2 passed' || { echo "fonts: FAIL -- font_heap's coverage arm did not run its two tests"; exit 1; }
+    # M92/T92.13: a face's bytes are held once -- by the unparsed bold
+    # face, by `vector-text`'s outlines and by the shaper, which leaks a
+    # reference and not a copy; and a static face named in a source is one
+    # copy per process (`font_heap`'s `mod held`). Counted in the default
+    # build and with both features that keep bytes, where K81c's test
+    # holds a `Complex` stack to a `Basic` one. Figures printed; refused
+    # at fewer tests.
+    out=$(cargo test -q -p fulgurite-shell --features truetype --test font_heap -- --nocapture --test-threads 1 held 2>&1) || { echo "$out"; exit 1; }
+    echo "$out" | grep -a 'font-bytes \['
+    echo "$out" | grep -q '^test result: ok. 3 passed' || { echo "fonts: FAIL -- font_heap's held arm did not run its three tests"; exit 1; }
+    out=$(cargo test -q -p fulgurite-shell --features truetype,shaping,vector-text --test font_heap -- --nocapture --test-threads 1 held a_complex_stack vector_text_keeps 2>&1) || { echo "$out"; exit 1; }
+    echo "$out" | grep -a 'font-bytes \[\|^resident after\|^vector-text:'
+    echo "$out" | grep -q '^test result: ok. 5 passed' || { echo "fonts: FAIL -- font_heap did not run its five byte-holding tests with shaping,vector-text"; exit 1; }
     cargo test -q -p fulgurite-text --test shaping
     cargo test -q -p embedded --test baked_face
     # M81/T81.1 (docs/plan-iced-roadmap.md §3.1): the shell's default-off

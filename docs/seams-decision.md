@@ -588,9 +588,9 @@ library. Four things the sketch did not have:
 
 `lend` answers the stack as an `Arc<FontStack>`; the session gets the
 same `Arc`, unsized to the trait. A face named by bytes is shaped, under
-`Complex`, from one leaked copy per buffer per process, since the shaper
-borrows its bytes for the process and a shared buffer cannot promise
-that.
+`Complex`, from that buffer: the shaper borrows a face's bytes for the
+process, so one reference to the buffer is leaked and no byte is copied
+(T92.13; T92.10 leaked a copy).
 
 ### Reason
 

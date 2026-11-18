@@ -49,7 +49,7 @@ fn compare(face: &FaceRef, bytes: &[u8], index: u32) -> (usize, usize, Vec<char>
 #[test]
 fn the_map_answers_as_the_parsed_face_does() {
     let bytes = pinned::bytes();
-    for (what, face) in [("a file", FaceRef::file(PINNED)), ("bytes", FaceRef::bytes(bytes))] {
+    for (what, face) in [("a file", FaceRef::file(PINNED)), ("bytes", FaceRef::from_static(bytes))] {
         let (has, wrong, first) = compare(&face, bytes, 0);
         println!("font-coverage [pinned, as {what}]: the parsed face has {has} characters (setup > 5000); the map disagrees on {wrong} of 1112064 (bound 0) {first:?}");
         assert!(has > 5000, "setup: the pinned face has {has} characters");
@@ -63,7 +63,7 @@ fn the_map_answers_as_the_parsed_face_does() {
 #[test]
 fn what_is_not_a_face_has_no_map() {
     let bytes = pinned::bytes();
-    assert!(Coverage::of(&FaceRef::bytes(&b"not a face at all"[..])).is_none());
+    assert!(Coverage::of(&FaceRef::from_static(b"not a face at all")).is_none());
     assert!(Coverage::of(&FaceRef::Bytes { bytes: bytes.into(), index: 1 }).is_none(), "a single face has no face 1");
     assert!(Coverage::of(&FaceRef::file_at(PINNED, 1)).is_none(), "a single face file has no face 1");
     assert!(Coverage::of(&FaceRef::file("/nonexistent/face.ttf")).is_none());

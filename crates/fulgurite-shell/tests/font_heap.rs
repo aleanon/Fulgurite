@@ -507,9 +507,14 @@ mod held {
         // A second stack over the same file adds nothing.
         let first = mode(FontStack::from_files(path, None).expect("parses"));
         let c = draw(&first, 400.0);
+        let reads = fulgurite_shell::text::face_files_read();
         let held = resident(&[400.0], || mode(FontStack::from_files(path, None).expect("parses")));
+        let reads = fulgurite_shell::text::face_files_read() - reads;
         rows.push(Row { what: "a file, a second stack over it", held: above(held), need: 0 });
         drop((first, c));
+        // While something holds the file's bytes, nobody reads it again.
+        println!("font-bytes [regular; {}]: a second stack over the file read it {reads} times (bound {})", features(), !keeps as u64);
+        assert!(!HELD || reads == !keeps as u64, "a second stack over a file read it {reads} times, with its bytes {}", if keeps { "resident" } else { "not kept" });
         // A buffer the application shares: its `Arc` is the one copy.
         let shared: Arc<[u8]> = Arc::from(bytes);
         let source = FontSource::listed(FaceRef::Bytes { bytes: shared.clone(), index: 0 }, None);
@@ -576,7 +581,7 @@ mod held {
         let bytes = pinned::bytes();
         let file = bytes.len();
         let base = LIVE.load(Relaxed);
-        let sources: Vec<FontSource> = (0..4).map(|_| FontSource::listed(FaceRef::bytes(bytes), None)).collect();
+        let sources: Vec<FontSource> = (0..4).map(|_| FontSource::listed(FaceRef::from_static(bytes), None)).collect();
         let held = LIVE.load(Relaxed) - base;
         println!(
             "font-bytes [static, 4 sources]: {held} B = {:.2} file sizes (bound 1 + 64 KiB; one per source is 4.00)",
@@ -586,7 +591,10 @@ mod held {
         assert!(held >= file / 2, "setup: the sources hold no bytes at all ({held} B)");
         assert!(!HELD || held <= file + SLACK, "four sources over one static face hold {held} B, over one copy ({file} B) + 64 KiB");
         drop(sources);
-        // And nothing is left once the last source is gone.
+        // And nothing is left once the last source is gone. The copy is
+        // held weakly, and a weak reference keeps its allocation until it
+        // is dropped, which the next call does.
+        drop(FaceRef::from_static(b"another static"));
         let left = LIVE.load(Relaxed) as isize - base as isize;
         println!("font-bytes [static, sources dropped]: {left} B left (bound 64 KiB)");
         assert!(!HELD || left <= SLACK as isize, "{left} B of a static face's copy outlived every source");
@@ -625,9 +633,10 @@ mod held {
         }
     }
 
-    /// Whether the bounds are held. The arm was committed before the fix,
-    /// printing and asserting only its setup.
-    const HELD: bool = false;
+    /// Whether the bounds are held. The arm was committed before the fix
+    /// (`5f432739`), printing and asserting only its setup; the fix's
+    /// commit turned this on.
+    const HELD: bool = true;
 }
 
 /// The live heap a stack and a canvas that drew one regular frame hold,
@@ -650,6 +659,10 @@ fn resident(build: impl FnOnce() -> FontStack) -> (usize, FontStack, Canvas) {
 /// at most the face's file size + 64 KiB; a `Basic` stack keeps no bytes.
 /// Injection (T81.3's commit): keep the bytes under `Basic` too; the
 /// `Basic` bound fires.
+///
+/// With `vector-text` as well (M92/T92.13) the bound is tighter: a
+/// `Complex` stack holds nothing above a `Basic` one, since the buffer the
+/// outlines keep is the one the shaper borrows.
 #[cfg(feature = "shaping")]
 #[test]
 fn a_complex_stack_keeps_one_copy_of_its_face_bytes() {
@@ -682,6 +695,14 @@ fn a_complex_stack_keeps_one_copy_of_its_face_bytes() {
         again as isize - basic as isize
     );
     assert!(shaped > 0, "setup: the Complex frame laid nothing out through the shaper");
+    if cfg!(feature = "vector-text") {
+        // M92/T92.13: the outlines already keep the file's bytes, under
+        // `Basic` too, and the shaper borrows that buffer. It read a second
+        // copy of its own until then, which is what this arm's setup saw.
+        assert!(complex <= basic + k, "under `vector-text` a Complex stack kept {} B above Basic: the shaper holds a copy of its own", complex - basic);
+        drop((stack, canvas, s2, c2));
+        return;
+    }
     assert!(complex > basic + file / 2, "setup: the Complex stack kept no face bytes ({complex} B against {basic})");
     assert!(basic <= from_bytes + k, "a Basic stack built from the file kept {} B more than one from bytes: it keeps face bytes", basic - from_bytes);
     assert!(complex <= basic + file + k, "a Complex stack kept {} B above Basic, over the file's {file} + 64 KiB", complex - basic);

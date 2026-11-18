@@ -1041,7 +1041,7 @@ impl<A: App, I: Invalidation> Program<A, I> {
     /// # fn face() -> &'static [u8] { &[] }
     /// // `application(boot).fonts(source)`: the window, its session's
     /// // measurer, the agent's audit and every headless frame use it.
-    /// let source = FontSource::listed(FaceRef::bytes(face()), None);
+    /// let source = FontSource::listed(FaceRef::from_static(face()), None);
     /// # let _ = source;
     /// ```
     ///

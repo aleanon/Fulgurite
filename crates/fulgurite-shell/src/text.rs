@@ -83,9 +83,10 @@ pub struct FontStack {
     /// `vector-text` ([`FontStack::outline`]). fontdue keeps no bytes once
     /// it has parsed a face, and ttf-parser reads outlines from them. The
     /// bold face keeps its own (`Bold`), and a fallback face its own when
-    /// it is first read (`Slot`). Shared by every clone.
+    /// it is first read (`Slot`). Shared by every clone, and **the same
+    /// buffer the shaper borrows** (M92/T92.13, `Bytes`).
     #[cfg(feature = "vector-text")]
-    kept: std::sync::Arc<[u8]>,
+    kept: Bytes,
     /// The regular face's index in its collection (0 for a single face)
     /// — M91/T91.29, R-shell-text-6: what its outlines are read at.
     #[cfg(feature = "vector-text")]
@@ -148,11 +149,12 @@ enum Origin {
 /// Each face's bytes, for the shaper — M81/T81.3. Shared by every clone
 /// (one `Arc`), so the measurer and the canvas ask once between them.
 ///
-/// The bytes are read the first time a `Complex` run needs the face,
-/// never under `Basic`: K81c bounds what is kept at the face's file size
-/// plus 64 KiB (`tests/font_heap.rs`). A face read from a file is
-/// **interned once per process** by (path, collection index), so two
-/// stacks over the same face, and a stack built again, keep one copy.
+/// The bytes are had the first time a `Complex` run needs the face, never
+/// under `Basic`: K81c bounds what is kept at the face's file size plus
+/// 64 KiB (`tests/font_heap.rs`). A face read from a file is **one buffer
+/// per process** ([`file_bytes`]), so two stacks over the same face, and a
+/// stack built again, keep one copy — and under `vector-text` it is the
+/// buffer the outlines are read from, not a second one (M92/T92.13).
 #[cfg(feature = "shaping")]
 struct Sources {
     regular: Origin,
@@ -172,46 +174,123 @@ impl Sources {
     }
 }
 
-/// The process's interned face files, by (path, collection index) —
-/// `Sources`. Leaked on purpose: a parsed `rustybuzz::Face` borrows its
-/// bytes for as long as any shaper keeps it, which is the process. A hot
-/// swap loads a new library image with its own table, so each swap reads
-/// the faces once again (M37: v1 never unloads).
-#[cfg(feature = "shaping")]
-fn intern_face(path: &Arc<str>, index: u32) -> Option<&'static [u8]> {
-    type Table = Vec<(Arc<str>, u32, &'static [u8])>;
-    static TABLE: std::sync::Mutex<Table> = std::sync::Mutex::new(Vec::new());
-    let mut t = TABLE.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((_, _, b)) = t.iter().find(|e| e.0 == *path && e.1 == index) {
-        return Some(b);
-    }
-    let bytes: &'static [u8] = Box::leak(std::fs::read(&**path).ok()?.into_boxed_slice());
-    t.push((path.clone(), index, bytes));
-    Some(bytes)
+/// **A face's bytes, held once** — M92/T92.13 (R-g-text-8;
+/// `docs/results-text.md`, "face bytes held once").
+///
+/// fontdue parses from a borrow and keeps nothing. Three things want a
+/// face's bytes after that: the bold face until its first run (M50/T50.7),
+/// the shaper for the process (`shaping`), and outlines (`vector-text`).
+/// Each used to take a copy of its own. They hold one of these instead:
+/// the application's `'static` bytes as they are, the application's own
+/// shared buffer (`FaceRef::Bytes`), or the one a face file was read into
+/// ([`file_bytes`]).
+#[derive(Clone)]
+enum Bytes {
+    Static(&'static [u8]),
+    Shared(Arc<[u8]>),
+    File(Arc<Vec<u8>>),
 }
 
-/// [`intern_face`] for bytes a source handed over (`FaceRef::Bytes`) —
-/// M92/T92.10. The shaper borrows a face's bytes for the process, and a
-/// shared buffer cannot promise that, so the first `Complex` run that
-/// needs the face copies them once and leaks the copy; the table holds the
-/// buffer it copied, so the same buffer is never copied twice and its
-/// address is never reused for another. Never reached under `Basic`.
+impl core::ops::Deref for Bytes {
+    type Target = [u8];
+    fn deref(&self) -> &[u8] {
+        match self {
+            Bytes::Static(b) => b,
+            Bytes::Shared(b) => b,
+            Bytes::File(b) => b,
+        }
+    }
+}
+
 #[cfg(feature = "shaping")]
-fn intern_bytes(bytes: &Arc<[u8]>) -> &'static [u8] {
-    type Table = Vec<(Arc<[u8]>, &'static [u8])>;
+impl Bytes {
+    /// These bytes for the life of the process, which is how long a parsed
+    /// `rustybuzz::Face` borrows them. **No byte is copied**: a buffer is
+    /// kept alive by leaking one reference to it, once per buffer per
+    /// process (the table finds it again by its address, which a live
+    /// buffer cannot share with another).
+    fn forever(&self) -> &'static [u8] {
+        if let Bytes::Static(b) = self {
+            return b;
+        }
+        static TABLE: std::sync::Mutex<Vec<&'static Bytes>> = std::sync::Mutex::new(Vec::new());
+        let mut t = TABLE.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(kept) = t.iter().find(|k| core::ptr::eq(k.as_ptr(), self.as_ptr()) && k.len() == self.len()) {
+            return kept;
+        }
+        let kept: &'static Bytes = Box::leak(Box::new(self.clone()));
+        t.push(kept);
+        kept
+    }
+}
+
+/// A face's bytes as a constructor was given them: borrowed for the call
+/// ([`FontStack::from_bytes`]), or something that can be held with no copy.
+enum Given<'a> {
+    Borrowed(&'a [u8]),
+    Held(Bytes),
+}
+
+impl Given<'_> {
+    fn bytes(&self) -> &[u8] {
+        match self {
+            Given::Borrowed(b) => b,
+            Given::Held(b) => b,
+        }
+    }
+
+    /// Something to hold: the buffer itself, or a copy of a borrow, which
+    /// is the only case that copies.
+    fn held(&self) -> Bytes {
+        match self {
+            Given::Borrowed(b) => Bytes::Shared(Arc::from(*b)),
+            Given::Held(b) => b.clone(),
+        }
+    }
+}
+
+/// **A face file's bytes, one buffer per process** — M92/T92.13.
+///
+/// Read the first time anything asks, and the same buffer for everyone who
+/// asks while it lives: a stack's parse, the bold face waiting for its
+/// first run, `vector-text`'s outlines and the shaper. Held **weakly**, so
+/// a build that keeps no bytes (the default) frees them when the parse
+/// returns; the shaper's borrow is for the process, and keeps them
+/// resident from its first `Complex` run on.
+///
+/// The buffer is the `Vec` the file was read into, behind an `Arc`: no
+/// second copy is made of it, and a weak reference to it holds a few words
+/// and not the bytes.
+fn file_bytes(path: &str) -> Option<Bytes> {
+    type Table = Vec<(Arc<str>, std::sync::Weak<Vec<u8>>)>;
     static TABLE: std::sync::Mutex<Table> = std::sync::Mutex::new(Vec::new());
     let mut t = TABLE.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((_, b)) = t.iter().find(|e| Arc::ptr_eq(&e.0, bytes)) {
-        return b;
+    t.retain(|(_, w)| w.strong_count() > 0);
+    if let Some(bytes) = t.iter().find(|(p, _)| &**p == path).and_then(|(_, w)| w.upgrade()) {
+        return Some(Bytes::File(bytes));
     }
-    let leaked: &'static [u8] = Box::leak(bytes.to_vec().into_boxed_slice());
-    t.push((bytes.clone(), leaked));
-    leaked
+    let bytes = Arc::new(std::fs::read(path).ok()?);
+    FILE_READS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    t.push((path.into(), Arc::downgrade(&bytes)));
+    Some(Bytes::File(bytes))
+}
+
+/// Face files read whole — [`face_files_read`].
+static FILE_READS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// How many times this process has read a face file whole, to parse it or
+/// to keep its bytes — M92/T92.13. A count for a test that holds a face's
+/// bytes to one buffer: a second stack over a file whose bytes are
+/// resident reads nothing (`tests/font_heap.rs`, `mod held`).
+pub fn face_files_read() -> u64 {
+    FILE_READS.load(core::sync::atomic::Ordering::Relaxed)
 }
 
 /// The bold face: its bytes until something needs it, then the face.
 struct Bold {
-    bytes: std::sync::Mutex<Option<Vec<u8>>>,
+    /// The unparsed face's bytes: **the buffer the stack was given**, not
+    /// a copy of it (M92/T92.13), unless it was only borrowed.
+    bytes: std::sync::Mutex<Option<Bytes>>,
     /// The face's index in its collection — M91/T91.29: a `.ttc`'s bold
     /// is not its face 0.
     index: u32,
@@ -221,30 +300,24 @@ struct Bold {
     /// as long as the stack lives: the face's outlines are read from them
     /// ([`FontStack::outline`]), and `bytes` stays empty.
     #[cfg(feature = "vector-text")]
-    kept: Option<std::sync::Arc<[u8]>>,
+    kept: Option<Bytes>,
     face: std::sync::OnceLock<Option<Font>>,
 }
 
 impl Bold {
     #[cfg(not(feature = "vector-text"))]
-    fn new(bytes: Option<&[u8]>, index: u32, name: String) -> Self {
-        Bold { bytes: std::sync::Mutex::new(bytes.map(<[u8]>::to_vec)), index, name, face: std::sync::OnceLock::new() }
+    fn new(bytes: Option<Bytes>, index: u32, name: String) -> Self {
+        Bold { bytes: std::sync::Mutex::new(bytes), index, name, face: std::sync::OnceLock::new() }
     }
 
     #[cfg(feature = "vector-text")]
-    fn new(bytes: Option<&[u8]>, index: u32, name: String) -> Self {
-        Bold {
-            bytes: std::sync::Mutex::new(None),
-            index,
-            name,
-            kept: bytes.map(std::sync::Arc::from),
-            face: std::sync::OnceLock::new(),
-        }
+    fn new(bytes: Option<Bytes>, index: u32, name: String) -> Self {
+        Bold { bytes: std::sync::Mutex::new(None), index, name, kept: bytes, face: std::sync::OnceLock::new() }
     }
 
     /// The face, parsed on first call; `None` when there were no bytes or
-    /// they did not parse, which is remembered. The bytes are dropped once
-    /// parsed — kept, under `vector-text`.
+    /// they did not parse, which is remembered. The stack's hold on the
+    /// bytes is dropped once parsed — kept, under `vector-text`.
     fn get(&self) -> Option<&Font> {
         self.face
             .get_or_init(|| {
@@ -256,7 +329,7 @@ impl Bold {
                 }
                 let bytes = self.bytes.lock().unwrap_or_else(|e| e.into_inner()).take()?;
                 parse::note(&self.name);
-                Font::from_bytes(bytes, settings).ok()
+                Font::from_bytes(&*bytes, settings).ok()
             })
             .as_ref()
     }
@@ -277,7 +350,7 @@ struct Slot {
     /// The file's bytes, kept once the face is read — M82/T82.7, under
     /// `vector-text`, for [`FontStack::outline`].
     #[cfg(feature = "vector-text")]
-    kept: std::sync::OnceLock<std::sync::Arc<[u8]>>,
+    kept: std::sync::OnceLock<Bytes>,
 }
 
 impl Slot {
@@ -317,9 +390,9 @@ impl Slot {
     fn get(&self) -> Option<&Font> {
         self.face
             .get_or_init(|| {
-                let bytes: Arc<[u8]> = match &self.from {
-                    FaceRef::File { path, .. } => std::fs::read(&**path).ok()?.into(),
-                    FaceRef::Bytes { bytes, .. } => bytes.clone(),
+                let bytes = match &self.from {
+                    FaceRef::File { path, .. } => file_bytes(path)?,
+                    FaceRef::Bytes { bytes, .. } => Bytes::Shared(bytes.clone()),
                 };
                 let settings = fontdue::FontSettings { collection_index: self.index, ..Default::default() };
                 parse::note(&parse::name(&self.from));
@@ -357,7 +430,7 @@ impl Slot {
 /// use fulgurite_shell::fonts::FaceRef;
 /// use fulgurite_shell::text::Coverage;
 /// // Not a font: no coverage, and nothing was parsed to learn it.
-/// assert!(Coverage::of(&FaceRef::bytes(&b"not a face"[..])).is_none());
+/// assert!(Coverage::of(&FaceRef::from_static(b"not a face")).is_none());
 /// ```
 pub struct Coverage(Map);
 
@@ -697,24 +770,28 @@ impl FontStack {
     /// does; [`FontStack::from_static`] and [`FontStack::from_files`] keep
     /// a way back to them (M81/T81.3).
     pub fn from_bytes(regular: &[u8], bold: Option<&[u8]>) -> Option<Self> {
-        Self::build(regular, bold, Origin::Unknown, Origin::Unknown)
+        Self::build(Given::Borrowed(regular), bold.map(Given::Borrowed), Origin::Unknown, Origin::Unknown)
     }
 
     /// [`FontStack::from_bytes`] over bytes that live as long as the
     /// program (an `include_bytes!`, a leaked buffer) — M81/T81.3. The
     /// stack remembers them, so `Shaping::Complex` shapes from them with
     /// no copy; under `Basic` it holds two references more and nothing
-    /// else.
+    /// else. **No byte of them is ever copied** (M92/T92.13): the unparsed
+    /// bold face and `vector-text`'s outlines read the same statics.
     pub fn from_static(regular: &'static [u8], bold: Option<&'static [u8]>) -> Option<Self> {
         let b = bold.map_or(Origin::Unknown, Origin::Static);
-        Self::build(regular, bold, Origin::Static(regular), b)
+        let held = |b| Given::Held(Bytes::Static(b));
+        Self::build(held(regular), bold.map(held), Origin::Static(regular), b)
     }
 
     /// A stack over two face files, read here (so a missing one is found
     /// now) — what [`FontStack::system`] builds from each candidate pair.
-    /// Under `Shaping::Complex` a face's bytes are read again, once per
-    /// process, the first time a run needs them (M81/T81.3); under `Basic`
-    /// they are never kept.
+    /// Under `Shaping::Complex` a face's bytes are kept for the process
+    /// from the first run that needs them (M81/T81.3), read again then
+    /// unless something still holds them; under `Basic` they are never
+    /// kept. A file is one buffer per process while anything holds it
+    /// (M92/T92.13).
     ///
     /// **The paths are copied** (M92/T92.10): they were `&'static str`,
     /// which only a path written in the source could be.
@@ -727,16 +804,17 @@ impl FontStack {
     /// faces, and a regular and a bold may be two of one file's. Each is
     /// parsed, rasterised, shaped and outlined at its own index.
     pub fn from_collection_files(regular: (&str, u32), bold: Option<(&str, u32)>) -> Option<Self> {
-        let r = std::fs::read(regular.0).ok()?;
-        let b = bold.and_then(|(p, _)| std::fs::read(p).ok());
+        let held = Given::Held;
+        let r = file_bytes(regular.0)?;
+        let b = bold.and_then(|(p, _)| file_bytes(p));
         let bo = match (bold, &b) {
             (Some((p, i)), Some(_)) => Origin::File(p.into(), i),
             _ => Origin::Unknown,
         };
-        Self::build(&r, b.as_deref(), Origin::File(regular.0.into(), regular.1), bo)
+        Self::build(held(r), b.map(held), Origin::File(regular.0.into(), regular.1), bo)
     }
 
-    fn build(regular: &[u8], bold: Option<&[u8]>, r: Origin, b: Origin) -> Option<Self> {
+    fn build(regular: Given<'_>, bold: Option<Given<'_>>, r: Origin, b: Origin) -> Option<Self> {
         let index = |o: &Origin| match o {
             Origin::File(_, i) | Origin::Shared(_, i) => *i,
             _ => 0,
@@ -747,17 +825,17 @@ impl FontStack {
             parse::note(&parse::origin_name(&r, b));
             Font::from_bytes(b, settings).ok().map(std::sync::Arc::new)
         };
-        let bold_name = bold.map_or_else(String::new, |bytes| parse::origin_name(&b, bytes));
+        let bold_name = bold.as_ref().map_or_else(String::new, |bytes| parse::origin_name(&b, bytes.bytes()));
         Some(FontStack {
-            regular: load(regular)?,
-            bold: std::sync::Arc::new(Bold::new(bold, bi, bold_name)),
+            regular: load(regular.bytes())?,
+            bold: std::sync::Arc::new(Bold::new(bold.as_ref().map(Given::held), bi, bold_name)),
             fallback: std::sync::Arc::new([]),
             shaping: Shaping::Basic,
             primary: describe(&r),
             #[cfg(feature = "shaping")]
             sources: std::sync::Arc::new(Sources::new(r, b, 0)),
             #[cfg(feature = "vector-text")]
-            kept: std::sync::Arc::from(regular),
+            kept: regular.held(),
             #[cfg(feature = "vector-text")]
             kept_index: ri,
         })
@@ -871,10 +949,12 @@ impl FontStack {
     /// session, a window and a headless drive want
     /// [`FontStack::shared`], which builds one per source per process.
     pub fn from_source(source: &FontSource) -> Option<Self> {
-        let read = |f: &FaceRef| -> Option<(Arc<[u8]>, Origin)> {
+        let read = |f: &FaceRef| -> Option<(Given<'static>, Origin)> {
             Some(match f {
-                FaceRef::File { path, index } => (std::fs::read(&**path).ok()?.into(), Origin::File(path.clone(), *index)),
-                FaceRef::Bytes { bytes, index } => (bytes.clone(), Origin::Shared(bytes.clone(), *index)),
+                FaceRef::File { path, index } => (Given::Held(file_bytes(path)?), Origin::File(path.clone(), *index)),
+                FaceRef::Bytes { bytes, index } => {
+                    (Given::Held(Bytes::Shared(bytes.clone())), Origin::Shared(bytes.clone(), *index))
+                }
             })
         };
         let stack = match &source.primary {
@@ -887,12 +967,11 @@ impl FontStack {
             }
             Primary::Listed { regular, bold } => {
                 let (r, ro) = read(regular)?;
-                let b = bold.as_ref().and_then(read);
-                let (bb, bo) = match &b {
-                    Some((bytes, o)) => (Some(&**bytes), o.clone()),
+                let (bb, bo) = match bold.as_ref().and_then(read) {
+                    Some((bytes, o)) => (Some(bytes), o),
                     None => (None, Origin::Unknown),
                 };
-                Self::build(&r, bb, ro, bo)?
+                Self::build(r, bb, ro, bo)?
             }
         };
         let stack = match (&source.fallbacks, &source.primary) {
@@ -1677,7 +1756,7 @@ impl FontStack {
     /// holds.
     fn face_bytes(&self, face: u8) -> Option<(&[u8], u32)> {
         match face {
-            REGULAR => Some((&self.kept, self.kept_index)),
+            REGULAR => Some((&*self.kept, self.kept_index)),
             BOLD => self.bold.kept.as_deref().map(|b| (b, self.bold.index)),
             k => {
                 let slot = self.fallback.get(k as usize - 2)?;
@@ -1873,11 +1952,18 @@ impl fulgurite_text::FaceSource for FontStack {
         }
     }
 
-    /// The face's bytes, read on first use and kept for the process
-    /// (`Sources`, `intern_face`), and its collection index — a fallback
-    /// slot's own (M91/T91.29), which fontdue already drew it at.
+    /// The face's bytes, had on first use and kept for the process
+    /// (`Sources`), and its collection index — a fallback slot's own
+    /// (M91/T91.29), which fontdue already drew it at.
+    ///
+    /// **The one buffer the face has** (M92/T92.13, `Bytes`): the
+    /// application's static bytes or its shared buffer as they are, and
+    /// for a file the process's buffer for it (`file_bytes`), which is
+    /// read here only if nothing holds it.
     fn bytes(&self, face: u8) -> Option<(&'static [u8], u32)> {
         let slot = self.sources.bytes.get(face as usize)?;
+        let file = |path: &str| file_bytes(path).map(|b| b.forever());
+        let shared = |b: &Arc<[u8]>| Bytes::Shared(b.clone()).forever();
         *slot.get_or_init(|| {
             let origin = match face {
                 REGULAR => &self.sources.regular,
@@ -1885,15 +1971,15 @@ impl fulgurite_text::FaceSource for FontStack {
                 k => {
                     let s = self.fallback.get(k as usize - 2)?;
                     return match &s.from {
-                        FaceRef::File { path, index } => intern_face(path, *index).map(|b| (b, *index)),
-                        FaceRef::Bytes { bytes, index } => Some((intern_bytes(bytes), *index)),
+                        FaceRef::File { path, index } => file(path).map(|b| (b, *index)),
+                        FaceRef::Bytes { bytes, index } => Some((shared(bytes), *index)),
                     };
                 }
             };
             match origin {
-                Origin::File(p, i) => intern_face(p, *i).map(|b| (b, *i)),
+                Origin::File(p, i) => file(p).map(|b| (b, *i)),
                 Origin::Static(b) => Some((b, 0)),
-                Origin::Shared(b, i) => Some((intern_bytes(b), *i)),
+                Origin::Shared(b, i) => Some((shared(b), *i)),
                 Origin::Unknown => None,
             }
         })
