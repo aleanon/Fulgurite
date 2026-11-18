@@ -747,10 +747,12 @@ found" section rather than silently replacing itself.
     D3 `shader` gated at every use site (`cfg(fulgurite_shader)` outside
     the core); D4 `Style` 84 / `NodeState` 88 at most; D5 the firmware
     ceiling is **80 KB** (raised from 64 KB; 19,998 B left on
-    `firmware_interactive`); D6 `text_spaced` and `fills` are accepted
+    `firmware_interactive`; superseded 2026-11-18 by M92's D15: 46 KB on
+    the `size` profile, `docs/results-embedded.md`); D6 `text_spaced` and `fills` are accepted
     firmware growth; D7 `xclip` is installed on the reference machine.
   - **Per-task firmware cost** is `just firmware-delta <parent>`
-    (K4: 1,000 B per task on `firmware_interactive`).
+    (K4: 550 B per task on `firmware_interactive`, on the
+    `size` profile since M92's D15; it was 1,000 B on `release`).
   - **Not planned, with reasons (index §1.3):** font hinting,
     time-travel debugging, the Comet debugger, arbitrary z-order, a
     separate test emulator, iced's own renderers and dependencies.
@@ -1099,7 +1101,8 @@ found" section rather than silently replacing itself.
     face ships behind a feature that is off by default (D2).
   - **The other thirteen (D6 to D18) were taken 2026-11-17, each as
     recommended.** The ones that change what is built: the firmware
-    gates judge on the size profile from group 1 on (D15); KMS leaves
+    gates judge on the size profile from group 1 on (D15), switched at
+    `c5602505` with names read from a `release` build beside it; KMS leaves
     the default window back ends (D7); direction and translation are
     withdrawn as a claim and queued as their own milestone (D13); the
     web, publishing and a `Future` seam are out of scope (D6, D10,
