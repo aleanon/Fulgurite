@@ -2311,7 +2311,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-mem-11 | S3 | T92.2 | fixed | `e2f4f28f`; the shipping profiles exist and are measured |
 | R-g-emb-3 | S2 | T92.40 | open | embedded |
 | R-g-emb-4 | S2 | T92.43 | open | embedded |
-| R-g-emb-5 | S3 | T92.30 | open | embedded; Host side is T92.34 |
+| R-g-emb-5 | S3 | T92.30 | decided-against | `b4802955`; kill fired: the driver twin is +4,040 B over the completed hand twin (bound 550) and 152 B over the stack model; firmwares keep their loops, `Host` runs on the driver (`26353513`) |
 | R-g-emb-7 | S3 | T92.44 | open | embedded |
 | R-g-emb-9 | S3 | T92.2 | fixed | `e2f4f28f`; firmware built under the size profile; D15 switch is group 1 |
 | R-g-emb-10 | S4 | T92.42 | open | embedded |
@@ -2453,7 +2453,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-12 | S4 | T92.24 | measured | `3b470a9a`; T92.3 probe, clean: mdbook and lavapipe present |
 | R-g-close-13 | S3 | T92.100 | open | T92.1: hand-assembled frame rows read 10-19% slower than 2026-09-22 while pinned controls read faster; not bisected |
 | R-g-close-14 | S4 | T92.101 | open | T92.1: the machine reports an i9-14900K; the results docs name an i9-13900KF |
-| R-g-close-15 | S3 | T92.30 | open | T92.4: a provided no-op on the retention seam lets a wrapper drop a glass source; made required with the driver |
+| R-g-close-15 | S3 | T92.30 | fixed | `b4802955`; a wrapper that did not forward read 1842 px differing; the hook is required, the wrapper no longer compiles |
 | R-g-close-16 | S3 | T92.43 | open | T92.4: the firmware fixtures paint without the scale wrapper or retention |
 | R-g-close-17 | S3 | T92.16 | open | T92.10: a backend cannot be told "no face", so a hot build that resolves nothing paints with the old stack while the session measures blocks |
 | R-g-close-18 | S3 | T92.13 | fixed | `781947a3`; four sources over one static face held 4.00 copies, now 1.00 per process (owned by decision, not zero) |
@@ -2462,4 +2462,6 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-21 | S3 | T92.99 | open | T92.36: the application derive has no keys for timers, the outbox or the timer hook |
 | R-g-close-22 | S4 | T92.69 | open | T92.12: a character no face has walks every fallback map on every run that holds it; unmeasured as a frame cost |
 | R-g-close-23 | S4 | T92.100 | open | T92.13: a static face copy lingers until the next call, and one per hot swap is never returned |
+| R-g-close-24 | S3 | T92.43 | open | T92.30: the recording wrapper keeps 1,446 B of hashing linked on a firmware whose retention observes nothing |
+| R-g-close-25 | S3 | T92.45 | open | T92.30: the driver cannot leave out its gesture steps, 1,052 B on a device with no touch |
 <!-- ledger:end -->

@@ -1440,3 +1440,15 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: The table that shares a static face holds its dead copy until the next lookup, and each hot image has its own table, so one copy per swap is never returned.
 - Showing: A reading, made while building T92.13. It is inside the per-swap leak of the image itself.
 - Fix: Recorded with the hot swap figures; no fix planned.
+
+**R-g-close-24: the recording wrapper is not free when nothing is retained**
+- Severity S3. Goal: embedded. Location: `crates/fulgurite/src/retain.rs`. Task: T92.43.
+- Claim: A firmware that paints through the recording wrapper links its hashing even under the retention that keeps nothing, because the painter is reached through a vtable.
+- Showing: T92.30 measured it by removal on the size profile: 1,446 B of the driver twin (`docs/results-embedded.md`).
+- Fix: A retention that declares it observes nothing lets the wrapper be skipped; T92.43 paints through it and decides.
+
+**R-g-close-25: the driver always carries the gesture steps**
+- Severity S3. Goal: embedded. Location: `crates/fulgurite/src/driver.rs`. Task: T92.45.
+- Claim: Touch promotion and the three gesture clocks are part of the sequence, so a device with no touch pays for them.
+- Showing: T92.30 measured it by removal on the size profile: 1,052 B of the driver twin. With this and R-g-close-24 removed, 1,542 B of sequence remains against a 550 B bound.
+- Fix: Recorded with the decision against a firmware on the driver; these two are the levers if it is reopened.
