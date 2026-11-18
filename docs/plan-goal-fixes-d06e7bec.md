@@ -2203,7 +2203,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-frame-7 | S3 | T92.63 | open | core-frame-path |
 | R-g-frame-9 | S3 | T92.63 | open | core-frame-path |
 | R-g-mem-1 | S2 | T92.11 | fixed | `15999616`; second window parsed 2-3 faces and 100% of the font heap, now 0 and 0%; hot: each face parsed once over 6 swaps |
-| R-g-mem-2 | S2 | T92.12 | open | memory-footprint |
+| R-g-mem-2 | S2 | T92.12 | fixed | `06b5b559`; a system label parsed 10 fallback faces and 479 MB, now the 2 that draw it and 128 MB |
 | R-g-mem-3 | S2 | T92.10 | fixed | `ae56faae`; a program names its faces; no entry point before, pinned face measured and inked after |
 | R-g-mem-4 | S3 | T92.20 | open | memory-footprint |
 | R-g-mem-5 | S3 | T92.2 | fixed | `e2f4f28f`; the minimal window is sized per profile and gated |
@@ -2296,12 +2296,12 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-api-13 | S4 | T92.97 | open | public-api-consumer |
 | R-g-api-14 | S3 | T92.25 | open | public-api-consumer |
 | R-g-text-1 | S2 | T92.10 | split | desktop half fixed at `ae56faae` (environment override found with fonts hidden); mobile paths fixed-unshown at `ae56faae`, first read is T92.50 |
-| R-g-text-2 | S2 | T92.12 | open | text-stack |
+| R-g-text-2 | S2 | T92.12 | fixed | `06b5b559`; three coverage questions parsed 3 faces and 57 MB, now 0 and 21 KB |
 | R-g-text-3 | S2 | T92.11 | fixed | `15999616`; second window parsed 2-3 faces and 100% of the font heap, now 0 and 0%; hot: each face parsed once over 6 swaps |
 | R-g-text-4 | S3 | T92.16 | open | text-stack |
 | R-g-text-6 | S3 | T92.70 | open | text-stack |
 | R-g-text-7 | S3 | T92.71 | open | text-stack |
-| R-g-text-8 | S3 | T92.13 | open | text-stack |
+| R-g-text-8 | S3 | T92.13 | fixed | `781947a3`; face bytes held 2.06 file sizes above the parse under both text features, now 1.06 for a file and 0.06 for a shared buffer |
 | R-g-text-9 | S3 | T92.70 | open | text-stack |
 | R-g-text-10 | S3 | T92.69 | open | text-stack |
 | R-g-text-11 | S3 | T92.42 | open | text-stack |
@@ -2358,8 +2358,10 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-15 | S3 | T92.30 | open | T92.4: a provided no-op on the retention seam lets a wrapper drop a glass source; made required with the driver |
 | R-g-close-16 | S3 | T92.43 | open | T92.4: the firmware fixtures paint without the scale wrapper or retention |
 | R-g-close-17 | S3 | T92.16 | open | T92.10: a backend cannot be told "no face", so a hot build that resolves nothing paints with the old stack while the session measures blocks |
-| R-g-close-18 | S3 | T92.13 | open | T92.10: a face given as static bytes is copied once per source construction |
+| R-g-close-18 | S3 | T92.13 | fixed | `781947a3`; four sources over one static face held 4.00 copies, now 1.00 per process (owned by decision, not zero) |
 | R-g-close-19 | S4 | T92.100 | open | T92.11: the windows fixture is not same-content, and its recorded prose rests on the old software delta |
 | R-g-close-20 | S3 | T92.91 | open | T92.36: the request table and the input queue are fixed capacities of the same kind |
 | R-g-close-21 | S3 | T92.99 | open | T92.36: the application derive has no keys for timers, the outbox or the timer hook |
+| R-g-close-22 | S4 | T92.69 | open | T92.12: a character no face has walks every fallback map on every run that holds it; unmeasured as a frame cost |
+| R-g-close-23 | S4 | T92.100 | open | T92.13: a static face copy lingers until the next call, and one per hot swap is never returned |
 <!-- ledger:end -->

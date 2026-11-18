@@ -1428,3 +1428,15 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: The derive has no key for the timer table, the outbox or the timer hook, so such an application is a hand-written implementation.
 - Showing: Two fixtures are hand-written for this reason (the embedded clock and the hot window's panel). Not shown red.
 - Fix: Derive keys for the three hooks.
+
+**R-g-close-22: a character no face has is asked of every fallback on every run**
+- Severity S4. Goal: speed. Location: `crates/fulgurite-shell/src/text.rs`. Task: T92.69.
+- Claim: There is no memo of a miss, so each run holding such a character walks the whole fallback list again.
+- Showing: A reading, made while building T92.12. Each step is a table lookup since that task. Unmeasured as a frame cost.
+- Fix: Measure in T92.69, which owns the text memos; a miss memo if it shows.
+
+**R-g-close-23: a static face's copy outlives its last user by one call**
+- Severity S4. Goal: resources. Location: `crates/fulgurite-shell/src/fonts.rs`. Task: T92.100.
+- Claim: The table that shares a static face holds its dead copy until the next lookup, and each hot image has its own table, so one copy per swap is never returned.
+- Showing: A reading, made while building T92.13. It is inside the per-swap leak of the image itself.
+- Fix: Recorded with the hot swap figures; no fix planned.
