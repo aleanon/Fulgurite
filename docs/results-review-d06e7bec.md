@@ -1452,3 +1452,21 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: Touch promotion and the three gesture clocks are part of the sequence, so a device with no touch pays for them.
 - Showing: T92.30 measured it by removal on the size profile: 1,052 B of the driver twin. With this and R-g-close-24 removed, 1,542 B of sequence remains against a 550 B bound.
 - Fix: Recorded with the decision against a firmware on the driver; these two are the levers if it is reopened.
+
+**R-g-close-26: a theme switch does not reach the page colour**
+- Severity S3. Goal: modularity. Location: `crates/fulgurite-shell/src/program.rs`. Task: T92.94.
+- Claim: The page colour is a constant the window reads once, so a palette keyed on state changes every role but the clear colour. The desktop theme change is not mapped to an event either.
+- Showing: A reading, made while building T92.32. Not shown red.
+- Fix: The page colour keyed as the palette is; an event for the desktop theme.
+
+**R-g-close-27: a video pacing test reads a wall clock**
+- Severity S4. Goal: speed. Location: `crates/fulgurite-shell/tests/`. Task: T92.96.
+- Claim: The test that a feed is paced to its timestamps measures real frame gaps, so it fails on a loaded machine.
+- Showing: It failed 2 of 5 runs at a load of 16 to 24 (gaps 87.8 to 111.2 ms against 100 plus or minus 10) and passed 3 of 3 afterwards.
+- Fix: A fake clock, as T92.35 gave the pacing.
+
+**R-g-close-28: the idle-count script builds between its legs**
+- Severity S4. Goal: speed. Location: `scripts/idle_count.sh`. Task: T92.96.
+- Claim: A source edit made while the script runs fails a later leg, because each leg compiles again.
+- Showing: One run died that way during T92.35.
+- Fix: Build every leg before the first one runs.

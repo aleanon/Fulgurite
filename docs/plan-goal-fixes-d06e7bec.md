@@ -2475,8 +2475,8 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-trait-1 | S2 | T92.91 | open | trait-architecture |
 | R-g-trait-2 | S2 | T92.10 | fixed | `ae56faae`; the session is lent its fonts through two required methods; second implementation in the test |
 | R-g-trait-3 | S3 | T92.16 | open | trait-architecture |
-| R-g-trait-6 | S3 | T92.35 | open | trait-architecture |
-| R-g-trait-7 | S3 | T92.32 | open | trait-architecture |
+| R-g-trait-6 | S3 | T92.35 | fixed | `d7c081f0`; pacing is on plain durations in the core; a headless second host on the driver records 25 frames in 3000 ms, 0 under the injection |
+| R-g-trait-7 | S3 | T92.32 | fixed | `ce76de0d`; a program carries its spawner and its retention; 3 spawns for 3 jobs, 0 with the install dropped |
 | R-g-trait-8 | S3 | T92.23 | open | trait-architecture |
 | R-g-trait-9 | S3 | T92.94 | open | trait-architecture |
 | R-g-trait-10 | S3 | T92.20 | open | trait-architecture |
@@ -2488,7 +2488,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-api-3 | S3 | T92.62 | open | public-api-consumer; item (c); waits on D14 |
 | R-g-api-4 | S3 | T92.92 | open | public-api-consumer |
 | R-g-api-7 | S2 | T92.23 | open | public-api-consumer |
-| R-g-api-8 | S3 | T92.32 | open | public-api-consumer |
+| R-g-api-8 | S3 | T92.32 | fixed | `ce76de0d`; a palette keyed on state: 288 px in the dark accent on the click frame, 0 with the key not asked |
 | R-g-api-10 | S3 | T92.20 | open | public-api-consumer |
 | R-g-api-11 | S3 | T92.99 | open | public-api-consumer |
 | R-g-api-12 | S3 | T92.94 | open | public-api-consumer |
@@ -2539,7 +2539,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-deps-11 | S4 | T92.97 | open | deps-build |
 | R-g-critic-1 | S2 | T92.1 | split | desktop half fixed at `39834d97` (results-competitive §8, `just compare`, re-run by T92.100); embedded half open, T92.49 |
 | R-g-critic-2 | S3 | T92.31 | fixed | `d7b555e9`; no deferred-work module below std before; a firmware timer fires 25 times in 3000 ms under qemu |
-| R-g-critic-3 | S3 | T92.33 | open | the critic's own, unverified; waits on D13 |
+| R-g-critic-3 | S3 | T92.33 | decided-against | `cc248e03`; D13: the claim is withdrawn in rustdoc, the book and the handoff; two tests pin the limits; the milestone is queued in §5 |
 | R-g-close-1 | S4 | T92.45 | measured | `3b470a9a`; T92.3 probe, clean: thumbv6m builds and links; +2,630 B without an FPU |
 | R-g-close-2 | S4 | T92.45 | measured | `3b470a9a`; T92.3 probe, clean: riscv32imc builds and links; not runnable here |
 | R-g-close-3 | S4 | T92.24 | measured | `3b470a9a`; T92.3 probe, clean: Windows type-checks, 21 of 21 |
@@ -2565,4 +2565,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-23 | S4 | T92.100 | open | T92.13: a static face copy lingers until the next call, and one per hot swap is never returned |
 | R-g-close-24 | S3 | T92.43 | open | T92.30: the recording wrapper keeps 1,446 B of hashing linked on a firmware whose retention observes nothing |
 | R-g-close-25 | S3 | T92.45 | open | T92.30: the driver cannot leave out its gesture steps, 1,052 B on a device with no touch |
+| R-g-close-26 | S3 | T92.94 | open | T92.32: the page colour is read once, so a palette switch leaves the clear colour; the OS theme change is not an event |
+| R-g-close-27 | S4 | T92.96 | open | T92.35: a video pacing test reads a wall clock and failed 2 of 5 runs under load |
+| R-g-close-28 | S4 | T92.96 | open | T92.35: the idle-count script compiles again between its legs, so a concurrent edit fails it mid-run |
 <!-- ledger:end -->
