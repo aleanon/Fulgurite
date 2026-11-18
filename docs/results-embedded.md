@@ -68,15 +68,18 @@ that produces real sections.
 The binaries a device is, `.text` in bytes, measured 2026-11-18 at
 M92/T92.36. The first four are the D15 switch's figures on `size` (they
 read +0, −4, +0 and +4 B at T92.31 and moved back); the fifth is new
-since T92.31, where it was 21,060 B with tables of 8 and 32. All five
-share the one ceiling:
+since T92.31, where it was 21,060 B with tables of 8 and 32. Three of
+the `size` figures are M92/T92.30's: +4, −124 and +4 B on `firmware`,
+`firmware_interactive` and `firmware_cascade`, with no source of theirs
+changed ("The frame driver, on a firmware", below). All five share the
+one ceiling:
 
 | binary | `size` (gated) | of 46 KB | left under 47,104 B | `release` (recorded) |
 |---|---:|---:|---:|---:|
-| `firmware` | **17,092** | 36.3% | 30,012 | 31,778 |
-| `firmware_interactive` | **36,992** | 78.5% | 10,112 | 64,512 |
+| `firmware` | **17,096** | 36.3% | 30,008 | 31,774 |
+| `firmware_interactive` | **36,868** | 78.3% | 10,236 | 64,512 |
 | `firmware_bind` | **19,676** | 41.8% | 27,428 | 35,074 |
-| `firmware_cascade` | **19,058** | 40.5% | 28,046 | 33,966 |
+| `firmware_cascade` | **19,062** | 40.5% | 28,042 | 33,966 |
 | `firmware_timer` | **20,756** | 44.1% | 26,348 | 37,382 |
 
 ### Capacities are the application's — M92/T92.36 (2026-11-18)
@@ -136,6 +139,83 @@ and says so (`fixtures/embedded/tests/timer.rs`, on the `no_std` core:
 instead, 0). `fulgurite::deferred::refusals` reads all the counters in
 one call; the `std` host keeps the reading and the agent publishes it
 (`docs/results-tasks.md`, M92/T92.36).
+
+### The frame driver, on a firmware — M92/T92.30 (2026-11-18)
+
+**Decided against: no firmware runs on the frame driver.** T92.30
+(`docs/plan-goal-fixes-d06e7bec.md`) built the driver
+`docs/seams-decision.md` §1 designs, `fulgurite::driver::Driver`, and
+ported the interactive firmware's session onto it as a twin binary
+beside a hand-assembled one, under a kill rule written before the
+build: the driver twin's `.text` may exceed the completed
+hand-assembled twin's by at most K4 (550 B, on `size`), and `just stack`
+must pass without refitting `STACK_BASE_BYTES`. **Both clauses fired.**
+The firmwares keep their own loops, R-g-emb-5 closes as decided
+against, and the driver stays in the core for the hosts that can afford
+it: T92.34 ports the `std` host onto it.
+
+**The twins do the same work.** `firmware_twin_hand` and
+`firmware_twin_driver` (`fixtures/embedded/src/bin/`) run one session on
+`Device`: a first frame, then a press on `inc`, a press that focuses
+`field`, a typed character and the bound update. The hand twin is
+`firmware_interactive`'s loop completed with what a correct frame has
+and that loop omits: a tick, focus moved by a press and published, the
+overlay settle, the scale wrapper and the focus ring. It writes nothing
+the script cannot reach (no touch, no wheel, no hover clock), which is
+what hand assembly is for. `fixtures/embedded/tests/driver.rs` holds
+the two folds equal: 35 commands, the same stream, the same marks.
+
+| | `.text`, `size` | |
+|---|---:|---|
+| `firmware_interactive`, as it ships | 36,868 | the loop that omits those steps |
+| `firmware_twin_hand` | 40,028 | +3,160: the steps, written out |
+| `firmware_twin_driver` | **44,068** | **+4,040 over the hand twin; the bound is 550** |
+
+**Where the 4,040 B is**, by building the driver twin with parts of the
+driver removed (each a temporary edit, measured and reverted):
+
+| | bytes | |
+|---|---:|---|
+| `Recording` between the scale wrapper and the sink | 1,446 | the driver always paints `Scaled(Recording(sink, retain))`. This twin retains nothing (`Rebuild`, whose `observe` is empty), and the hashing is linked all the same: by a symbol diff, `Recording`'s `path`, `gradient`, `glass`, `line` and text methods, `hash_bytes` and `PathEl::points`, each reached through the painter's vtable, which the linker cannot prune |
+| the touch promotion, and the wheel-end, hover-intent and long-press clocks | 1,052 | steps this device's script never reaches, and a sequencer cannot leave out: the events are data in a queue, so nothing shows the compiler that no touch arrives |
+| the rest: the queue, the driver's state, the marks for a split or unsplit application, the idle skip, the overlay-focus settle | 1,542 | the order itself, generic where the hand loop is written for one tree |
+
+So the smallest of those three, alone, is 2.8 times the bound. Making
+the first two optional (a retention that says it observes nothing; a
+gesture parameter) would leave 1,542 B, still over, and each is a step
+a host could then omit, which is the defect the driver exists to end.
+
+**The stack clause fired too.** `fwq` under qemu, on `size`: a cold
+frame of `Device` is **1,480 B** through the driver against **1,224 B**
+by hand, 256 B more and 152 B over the model (`stack_bytes(3)` =
+1,328). `just stack` prints the pair as a record and gates the
+hand-assembled frame, as before. The sweep's four lines did not move
+(1,184, 1,472, 1,760 and 1,984 B at depths 3 to 6).
+
+**What the driver does on the device, and is held to.** `fwq` also runs
+the gate's session (`embedded::deck_session`: eight steps over a tree
+with a switch, an editable field, a bound label, a timer and a modal
+popup) through the driver on the target's arithmetic, and
+`scripts/check_stack.sh` holds its line equal to the one the fixture's
+host build prints from the same `no_std` core: "session fold
+0x86b9f40e43166a8b, frames 9, commands 117, handled 6 of 6 (bound 6)".
+The comparison is with that build and not with a `std` one, whose
+square root may be the standard library's.
+
+**The decision is re-checked, not remembered.** `just driver-twins`
+(`scripts/driver_twins.sh`, run by `just firmware`) rebuilds the twins,
+requires their folds equal and the driver's code present in one and
+absent from the other, prints the difference beside the bound, and
+**fails if the difference comes within it**: then the reason no
+firmware runs on the driver is gone and R-g-emb-5 should be reopened.
+With the bound overridden to 5,000 it fails by name.
+
+**The firmwares the gates judge did not change.** No source of theirs
+did, and `just firmware-delta c2db6a91` reads `firmware` +4,
+`firmware_interactive` −124, `firmware_bind` +0 and `firmware_cascade`
++4 B of `.text`: the optimiser's, from one more module in the core and
+more functions in the fixture's unit. `firmware_timer` is 20,756 B, as
+it was.
 
 ### A timer, below std — M92/T92.31 (2026-11-18)
 

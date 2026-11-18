@@ -1278,6 +1278,19 @@ too. An unmarked write to the tree, which paint used to hide, now paints
 nothing at all. A window's own redraw with no damage presents nothing
 (T53.4); a redraw the platform asked for always presents. Figures: `docs/results-damage-precision.md` T53.2 and
 T53.3.
+**DECIDED 2026-11-18 (M92/T92.30, `docs/seams-decision.md`
+§1): the frame's order is written once, in the core, and a firmware
+does not run it.** `fulgurite::driver::Driver` owns the sequence (tick,
+intake, dispatch, the drains, the marks, `update`, the idle skip,
+layout, place, paint, the overlay settle) and the state it keeps
+between frames, with no allocator; a host lends it storage and adds its
+own steps as statically dispatched hooks, every one required.
+**The leaf tier
+keeps hand-assembled loops**: on the `size` profile the driver costs a
+firmware 4,040 B of `.text` over the same session assembled by hand,
+against a bound of 550 B, and its frame is over the stack model
+(`docs/results-embedded.md`, "The frame driver, on a firmware", which
+`just driver-twins` re-measures).
 
 **DECIDED 2026-09-03 — confirmed by the first profile of a live frame**
 (`docs/results-frame-cost.md`): layout and paint were 1 µs of a 190 ms frame.

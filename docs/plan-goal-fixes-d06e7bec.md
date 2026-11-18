@@ -1019,6 +1019,54 @@ kill rule.
   T92.43 then uses `pass::` directly, T92.45 says the loop is
   hand-assembled, and rule 4's second implementation is T92.35's host.
 - Depends: T92.4, T92.31.
+- **Built 2026-11-18. The kill fired, on both clauses, and the fallback
+  is taken.** `docs/results-embedded.md` ("The frame driver, on a
+  firmware") owns the figures.
+  - **`.text`:** the driver twin is 44,068 B and the completed
+    hand-assembled twin 40,028 B on `size`: **+4,040 B against a bound
+    of 550.** By removing parts of the driver and re-measuring: 1,446 B
+    is `Recording` (linked through the painter's vtable even when the
+    retention observes nothing), 1,052 B the touch promotion and the
+    three gesture clocks, and 1,542 B the sequence itself. The last
+    alone is 2.8 times the bound.
+  - **Stack:** a cold frame through the driver is 1,480 B under qemu,
+    256 B over the hand-assembled 1,224 B and 152 B over the model, so
+    `just stack` would fail on it without refitting `STACK_BASE_BYTES`.
+    The sweep's four lines did not move.
+  - **So:** no gated firmware runs on the driver, `firmware_interactive`
+    is as it was (its loop still omits the steps), and R-g-emb-5 closes
+    as `decided-against`. T92.43 uses `pass::` directly and T92.45 says
+    the loop is hand-assembled.
+  - **What ships:** the driver, in the core (`fulgurite::driver`), for
+    T92.34; its replay entry; the digest retention; and
+    `Retention::observe_dep` required (R-g-close-15: a wrapping
+    retention without it left 1,842 px stale under two panels, and is
+    E0046 now).
+  - **The twins are separate binaries**, `firmware_twin_hand` and
+    `firmware_twin_driver`, not `firmware_interactive` ported in place.
+    Completing the hand loop costs 3,160 B, which on the gated binary
+    would have broken K4 for work no gate asked of it. A test holds
+    the twins' folds equal, and `just driver-twins`, in `just firmware`,
+    re-measures them and fails if the difference comes within the
+    bound.
+  - **The gate** is `fixtures/driver-gate` (the `std` package) and
+    `fixtures/embedded/tests/driver.rs` (the same session on the
+    `no_std` core). It prints "session fold …, frames 9, commands 117,
+    handled 6 of 6 (bound 6)". The three injections are each red by
+    name: `update` before dispatch ("a change reached the screen a
+    frame late", 3 steps), the tick skipped ("the 120 ms timer did not
+    fire once"), the overlay settle skipped ("the popup opened and
+    focus did not move into it"). Under qemu the same line is held
+    equal to the host's `no_std` build by `just stack`.
+  - **Three of my own checks that could not fail at first.** "Each
+    frame differs from the one before" stayed green with `update` run
+    before dispatch, because a press changes the pressed shade whatever
+    the bindings do; each step now also paints an echo frame with no
+    input, which must equal it. The final focus stayed right with the
+    settle skipped, because dispatch settles on its own way in; the
+    focus is read after the popup opens. And the replay test stayed
+    green with the overlay phase skipped while the popup was the tree's
+    last node, where inline order and overlay order are one order.
 
 **T92.34 — `Host` runs on the driver** (new; theme 1).
 - Fix: `Host::pump_with` becomes the driver plus the host's parts.

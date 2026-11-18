@@ -121,4 +121,15 @@ fn main() {
         out.hash,
         typed.len()
     );
+
+    // The frame driver's session (M92/T92.30), with the allocator armed:
+    // eight steps through `fulgurite::driver::Driver` with this
+    // fixture's host parts. The line is the one `fwq` prints under qemu,
+    // and `scripts/check_stack.sh` holds the two equal -- this build is
+    // the `no_std` core on the host, so its square root is the device's.
+    ARMED.store(true, Ordering::Relaxed);
+    let (deck, fault) = embedded::deck_run();
+    ARMED.store(false, Ordering::Relaxed);
+    assert_eq!(fault, None, "the driver's session: {deck:?}");
+    println!("{deck}");
 }

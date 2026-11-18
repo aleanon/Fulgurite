@@ -1,0 +1,24 @@
+[package]
+name = "driver-gate"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# The frame driver's gate on `std` (M92/T92.30,
+# docs/plan-goal-fixes-d06e7bec.md; docs/seams-decision.md §1 and §2).
+#
+# Kept apart from `fixtures/embedded` on purpose: that package's own tests
+# must build the core `no_std` (`FULGURITE_REQUIRE_NOSTD=1 cargo test -p
+# embedded`), and a dev-dependency on the shell there would unify `std`
+# into the core under test. Here the features are this package's own. It
+# depends on the fixture library for the session, the application and the
+# host parts (`embedded::Deck`, `embedded::deck_step`, `embedded::Quiet`,
+# the baked face), and on the shell for the `std` host that runs the same
+# session on the same driver.
+[dependencies]
+
+[dev-dependencies]
+embedded = { path = "../embedded" }
+fulgurite = { path = "../../crates/fulgurite" }
+fulgurite-shell = { path = "../../crates/fulgurite-shell" }

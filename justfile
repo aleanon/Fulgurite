@@ -347,6 +347,9 @@ firmware:
     # M61/T61.3, kill rule K1: the firmwares with their sheet authored as
     # .lss link byte-identical .text and .rodata (docs/plan-lss.md §5).
     ./scripts/check_lss_parity.sh
+    # M92/T92.30: the frame driver's price on a firmware, re-measured, so
+    # the decision that no firmware runs on it stays checkable.
+    ./scripts/driver_twins.sh
 
 # The four fixtures. Until today none of these ran in the gate; three of them
 # assert. miri-smoke runs in `release-shape` above -- it contains zero
@@ -681,6 +684,15 @@ firmware-size:
     firmware_build
     echo "firmware: $FIRMWARE (profile $FIRMWARE_PROFILE, the gated one unless FULGURITE_FIRMWARE_PROFILE says otherwise)"
     size -A "$FIRMWARE" | grep -E '\.text|\.rodata|\.bss|\.data|Total'
+
+# What fulgurite::driver costs a firmware over a hand-assembled loop
+# (M92/T92.30): two twin binaries doing the same session, their `.text`
+# and the difference beside K4. T92.30's kill fired on it, so no gated
+# firmware runs on the driver; this FAILS if the difference ever comes
+# within the bound, because then that decision should be reopened
+# (docs/results-embedded.md, "The frame driver, on a firmware").
+driver-twins:
+    ./scripts/driver_twins.sh
 
 # What one task costs the four firmwares, against a base commit (K4:
 # docs/plan-iced-roadmap.md wrote it, M80/T80.0; docs/results-embedded.md

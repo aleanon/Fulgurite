@@ -57,6 +57,22 @@ name = "firmware_interactive"
 path = "src/bin/firmware_interactive.rs"
 required-features = ["firmware"]
 
+# M92/T92.30: the twins. One session, with its order written by hand and
+# on the frame driver; the difference between their `.text` is the
+# driver's price on a firmware, and it is why no gated firmware runs on
+# the driver (docs/results-embedded.md, "The frame driver, on a
+# firmware"). Records: not in scripts/lib/firmware.sh's gated list, and
+# built and printed by scripts/driver_twins.sh (`just driver-twins`).
+[[bin]]
+name = "firmware_twin_hand"
+path = "src/bin/firmware_twin_hand.rs"
+required-features = ["firmware"]
+
+[[bin]]
+name = "firmware_twin_driver"
+path = "src/bin/firmware_twin_driver.rs"
+required-features = ["firmware"]
+
 [[bin]]
 name = "firmware_bind"
 path = "src/bin/firmware_bind.rs"

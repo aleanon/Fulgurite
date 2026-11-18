@@ -19,6 +19,16 @@
 //! `docs/plan-embedded-footprint.md`). The fifth,
 //! `src/bin/firmware_timer.rs`, runs [`Clock`]'s timer (M92/T92.31).
 //! `scripts/check_text.sh` and `scripts/check_bss.sh` judge all five.
+//!
+//! **And the frame driver's fixture half** (M92/T92.30,
+//! `docs/seams-decision.md` §1): [`Quiet`], a host's hooks with nothing
+//! in them; the twin sessions [`device_session_by_hand`] and
+//! [`device_session_on_driver`], linked by two record binaries whose
+//! `.text` difference is why no gated firmware runs on the driver
+//! (`docs/results-embedded.md`, "The frame driver, on a firmware"); and
+//! [`Deck`] with [`deck_session`], the gate's session, which
+//! `tests/driver.rs`, `fixtures/driver-gate`, `fwq` and the host binary
+//! all run.
 
 #![no_std]
 
@@ -584,6 +594,663 @@ pub fn frame_changed<W: fulgurite::Widget>(
     let mut cx = LayoutCx::with_changed(&mut face, changed);
     pass::layout_with(ui, &mut cx, sty, st, VIEW);
     pass::paint(ui, st, out);
+}
+
+// ---- the frame driver's host parts (M92/T92.30) -------------------------
+
+/// **A host's hooks with nothing in them** — M92/T92.30
+/// (`docs/seams-decision.md` §1): what a device with no inbox, no menus
+/// and no visibility watch hands [`fulgurite::driver::Driver`]. Every
+/// body is empty but two: `sheet` answers [`SHEET`], and `spawn` counts
+/// the descriptor nothing answered, since below `std` there is no job to
+/// make of it. `S` is the sink its frames go to.
+///
+/// The second implementation of the hooks, outside the crate that
+/// defines them (the `std` host's is the other).
+pub struct Quiet<S> {
+    /// Descriptors `App::now` declined.
+    pub unanswered: u32,
+    /// Frames that reached `finished`, skipped ones included.
+    pub frames: u32,
+    sink: core::marker::PhantomData<S>,
+}
+
+impl<S> Default for Quiet<S> {
+    fn default() -> Self {
+        Quiet { unanswered: 0, frames: 0, sink: core::marker::PhantomData }
+    }
+}
+
+impl<A: fulgurite::App, I: fulgurite::Invalidation, S: Painter> fulgurite::driver::Hooks<A, I> for Quiet<S> {
+    type Sink = S;
+    fn app_event(&mut self, _: &mut fulgurite::driver::Cx<'_, A, I>, _: &Event) -> bool {
+        false
+    }
+    fn claimed(&mut self, _: &mut fulgurite::driver::Cx<'_, A, I>, _: &pass::Consumed) {}
+    fn unclaimed(&mut self, _: &mut fulgurite::driver::Cx<'_, A, I>, _: &Event) -> bool {
+        false
+    }
+    fn after_dispatch(&mut self, _: &mut fulgurite::driver::Cx<'_, A, I>, _: &mut pass::Consumed) -> bool {
+        false
+    }
+    fn spawn(&mut self, _: &mut fulgurite::driver::Cx<'_, A, I>, _: fulgurite::deferred::Descriptor) {
+        self.unanswered += 1;
+    }
+    fn deferred_in(&mut self, _: &mut fulgurite::driver::Cx<'_, A, I>) -> fulgurite::driver::Applied {
+        fulgurite::driver::Applied::default()
+    }
+    fn after_update(&mut self, _: &mut fulgurite::driver::Cx<'_, A, I>) {}
+    fn sheet(&self) -> &[fulgurite::Rule] {
+        SHEET
+    }
+    fn placed(&mut self, _: &mut fulgurite::driver::Cx<'_, A, I>, _: Rect, _: &mut S) {}
+    fn finished(
+        &mut self,
+        _: &mut fulgurite::driver::Cx<'_, A, I>,
+        _: &fulgurite::driver::Frame,
+        _: &mut dyn fulgurite::TextMeasure,
+        _: &mut S,
+    ) {
+        self.frames += 1;
+    }
+    fn stage(&mut self, _: fulgurite::driver::Stage) {}
+}
+
+/// The M13 panel in physical pixels: [`VIEW`] at a scale of 1.
+pub const SURFACE: (u32, u32) = (320, 240);
+
+/// The interactive firmware's driver: nothing retained, sixteen marks,
+/// no overlays (its tree has no popup) and room for eight events.
+pub type DeviceDriver = fulgurite::driver::Driver<
+    fulgurite::Rebuild,
+    fulgurite::Boundaries<16>,
+    fulgurite::NoOverlays,
+    8,
+>;
+
+/// What the interactive firmware's session came to, folded by both
+/// twins the same way.
+fn device_fold(out: &Checksum, dev: &Device, marks: fulgurite::invalidate::Marks, handled: bool, moving: bool) -> u32 {
+    (out.hash ^ (out.hash >> 32)) as u32
+        ^ dev.clicks
+        ^ ((marks.ranges as u32) << 8)
+        ^ ((marks.all as u32) << 12)
+        ^ ((handled as u32) << 16)
+        ^ ((moving as u32) << 17)
+}
+
+/// The interactive firmware's input: a press and release on `inc`, a
+/// press and release on `field`, which focuses it, and a character.
+fn device_script(st: &[NodeState], inc: usize, field: usize) -> [Event; 5] {
+    let press = |i| {
+        let (x, y) = centre(st, i);
+        (
+            Event::PointerDown { x, y, button: PointerButton::Left, clicks: 1 },
+            Event::PointerUp { x, y, button: PointerButton::Left },
+        )
+    };
+    let ((d0, u0), (d1, u1)) = (press(inc), press(field));
+    [d0, u0, d1, u1, Event::Text { ch: '7' }]
+}
+
+/// **The interactive firmware's session, on the driver** — M92/T92.30.
+///
+/// Cascade [`SHEET`], a first frame, then a second that presses and
+/// releases `inc`, focuses `field` with a press, types a character into
+/// it and runs the bound update. Everything between the two `frame` calls is input; the order
+/// of every pass is [`fulgurite::driver::Driver`]'s.
+/// `src/bin/firmware_twin_driver.rs` links this, and [`device_session_by_hand`]
+/// is the same session with the order written out.
+pub fn device_session_on_driver(
+    dev: &mut Device,
+    st: &mut [NodeState],
+    sty: &mut [Style],
+    out: &mut Checksum,
+    inc: usize,
+    field: usize,
+) -> u32 {
+    use fulgurite::driver::Parts;
+    let mut drv = DeviceDriver::default();
+    let mut input = fulgurite::event::InputState::default();
+    let mut hooks: Quiet<Checksum> = Quiet::default();
+    let mut face: BakedFace = face::FACE;
+    let palette = fulgurite::style::Palette::LIGHT;
+    fulgurite::style::cascade_deep_with(&mut dev.ui, SHEET, &palette, sty);
+    macro_rules! parts {
+        () => {
+            Parts { app: &mut *dev, styles: &mut *sty, states: &mut *st, input: &mut input, palette: &palette, size: SURFACE, scale: 1.0 }
+        };
+    }
+    drv.frame(parts!(), &mut hooks, 0.0, &mut face, out);
+
+    for ev in device_script(st, inc, field) {
+        drv.post(ev);
+    }
+    let f = drv.frame(parts!(), &mut hooks, 16.0, &mut face, out);
+    device_fold(out, dev, drv.last_marks(), f.handled, f.animating)
+}
+
+/// **The same session with the frame's order written out by hand** —
+/// the hand-assembled twin (M92/T92.30): `src/bin/firmware_interactive.rs`'s
+/// loop completed so the two do the same work. That one never ticks,
+/// sets focus by writing the field and not by a press that publishes
+/// it, and paints with no overlay phase to settle, no scale wrapper and
+/// no focus ring.
+///
+/// Step for step what the driver does for this tree and this script,
+/// and nothing the script cannot reach: no touch, no wheel and no hover
+/// clock, which is what hand assembly is for.
+/// `tests/driver.rs` holds its fold equal to [`device_session_on_driver`]'s.
+pub fn device_session_by_hand(
+    dev: &mut Device,
+    st: &mut [NodeState],
+    sty: &mut [Style],
+    out: &mut Checksum,
+    inc: usize,
+    field: usize,
+) -> u32 {
+    use fulgurite::invalidate::{Boundaries, Invalidation};
+    use fulgurite::{NoOverlays, Scaled};
+    let mut inv: Boundaries<16> = Boundaries::default();
+    let mut input = fulgurite::event::InputState::default();
+    let palette = fulgurite::style::Palette::LIGHT;
+    let table = DeviceUi::SUB_TABLE;
+    fulgurite::style::cascade_deep_with(&mut dev.ui, SHEET, &palette, sty);
+
+    // One frame's tail: layout over what is marked, paint through the
+    // scale wrapper with the focus ring, clear the marks, settle.
+    fn paint_frame(
+        dev: &mut Device,
+        st: &mut [NodeState],
+        sty: &[Style],
+        inv: &mut Boundaries<16>,
+        input: &mut fulgurite::event::InputState,
+        palette: &fulgurite::style::Palette,
+        out: &mut Checksum,
+    ) -> fulgurite::invalidate::Marks {
+        let mut face: BakedFace = face::FACE;
+        let mut cx = LayoutCx::with_changed(&mut face, inv.view())
+            .with_palette(palette)
+            .with_scale(1.0)
+            .with_viewport(fulgurite::Size { w: VIEW.max_w, h: VIEW.max_h });
+        pass::layout_with(&mut dev.ui, &mut cx, sty, st, VIEW);
+        {
+            let mut scaled = Scaled::new(out, 1.0);
+            pass::paint_overlaid(&dev.ui, st, &mut scaled, &mut NoOverlays);
+            fulgurite::driver::paint_focus_ring::<Device>(input, st, &NoOverlays, palette, &mut scaled);
+        }
+        let marks = inv.marks();
+        inv.clear();
+        if pass::overlays_unsettled(input, &NoOverlays) {
+            pass::settle_overlays(&*dev, sty, st, input, &NoOverlays);
+        }
+        marks
+    }
+
+    // A fresh `Boundaries` is "everything", so the first frame is whole.
+    dev.tick(0.0);
+    pass::settle_overlays(&*dev, sty, st, &mut input, &NoOverlays);
+    dev.update_marked(&mut |r| inv.mark(r));
+    paint_frame(dev, st, sty, &mut inv, &mut input, &palette, out);
+    dev.tick(0.0);
+
+    // The second frame. Tick first, and a tick that changed something
+    // marks the tree.
+    if dev.tick(16.0) {
+        inv.mark_all();
+    }
+    pass::settle_overlays(&*dev, sty, st, &mut input, &NoOverlays);
+    let before = (input.hovered, input.pressed, input.focus, input.focus_visible);
+    let mut handled = false;
+    for ev in device_script(st, inc, field) {
+        // Dispatch publishes focus and tells both nodes it moved.
+        handled |= pass::dispatch_overlaid(dev, sty, st, &mut input, &NoOverlays, &ev);
+    }
+    // An unsplit application's handler may have written any widget.
+    if handled {
+        inv.mark_all();
+    }
+    let after = (input.hovered, input.pressed, input.focus, input.focus_visible);
+    for (was, is) in [(before.0, after.0), (before.1, after.1), (before.2, after.2)] {
+        if was != is {
+            for n in [was, is].into_iter().flatten() {
+                inv.mark(fulgurite::style::subtree_range(table, n as usize));
+            }
+        }
+    }
+    if let fulgurite::event::Wrote::Everything = dev.update_marked(&mut |r| inv.mark(r)) {
+        inv.mark_all();
+    }
+    let marks = paint_frame(dev, st, sty, &mut inv, &mut input, &palette, out);
+    let moving = dev.tick(0.0);
+    device_fold(out, dev, marks, handled, moving)
+}
+
+// ---- the driver's gate: one session every step shows in (M92/T92.30) -----
+
+/// What [`Deck`]'s popup holds: one button, so the popup has something
+/// focus can move into.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 2.0)]
+pub struct DeckMenu {
+    #[widget_id("pick")]
+    pick: Button<Deck>,
+}
+
+/// [`Deck`]'s tree: a bound label, an editable field, a switch, two
+/// buttons and a popup. Two focusables outside the popup (`field`,
+/// `inc`) and one inside it.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 6.0)]
+pub struct DeckUi {
+    /// Clicks and timer firings, written by `update`.
+    #[widget_id("readout")]
+    pub readout: Label<InlineText<24>>,
+    #[widget_id("field")]
+    pub field: TextInput<InlineText<32>>,
+    #[widget_id("switch")]
+    switch: Switch<Deck>,
+    /// Declared **before** the buttons it is painted after: painted
+    /// inline, in tree order, its commands would come before theirs, so
+    /// a paint that skips the overlay phase is a different stream.
+    #[widget_id("menu")]
+    pub menu: Popup<DeckMenu>,
+    #[widget_id("inc")]
+    inc: Button<Deck>,
+    #[widget_id("open")]
+    open: Button<Deck>,
+}
+
+/// **The application the frame driver's gate runs** — M92/T92.30
+/// (`docs/plan-goal-fixes-d06e7bec.md`, T92.30's gate).
+///
+/// Built so that **every step of the frame's order shows in what is
+/// painted**: a switch a press flips, a field a character lands in, a
+/// label the bindings write from a click count, the same label written
+/// from a timer that fires in the tick, a popup a handler opens and
+/// Escape dismisses, and focus that moves into the popup and must come
+/// back. An order with a step missing or misplaced paints a different
+/// frame, or leaves focus somewhere else, and [`deck_session`]'s callers
+/// assert both.
+///
+/// Hand-written, as [`Clock`] is and for its reason: the derive has no
+/// key for `timers`, `outbox` or `now`.
+#[derive(Default)]
+pub struct Deck {
+    pub ui: DeckUi,
+    pub clicks: u32,
+    /// How many times the timer's message was applied.
+    pub ticks: u32,
+    /// What the switch shows.
+    pub armed: bool,
+    pub timers: fulgurite::deferred::Timers<1>,
+    pub outbox: fulgurite::deferred::Outbox<4>,
+}
+
+impl Deck {
+    /// Fill in a default-built application in place: labels, handlers
+    /// and the one timer. In place, because a by-value constructor
+    /// leaves a second copy of the application on the stack.
+    pub fn arm(&mut self) {
+        self.ui.inc.label = "+";
+        self.ui.inc.on_click = |d: &mut Deck, _: &EventCtx| d.clicks += 1;
+        self.ui.open.label = "menu";
+        self.ui.open.on_click = |d: &mut Deck, _: &EventCtx| d.ui.menu.open = true;
+        self.ui.switch.on_toggle = |d: &mut Deck, _: &EventCtx| d.armed = !d.armed;
+        self.ui.menu.content.pick.label = "pick";
+        // A dialog: Tab stays inside it. A menu would be dismissed by
+        // Tab, and the script's Escape would find nothing to close.
+        self.ui.menu.modal = true;
+        self.timers.every(KIND_TICK, 0, TICK_MS);
+    }
+}
+
+impl fulgurite::App for Deck {
+    type State = Self;
+    fn state_mut(&mut self) -> &mut Self {
+        self
+    }
+    type Tree = DeckUi;
+    fn tree(&self) -> &DeckUi {
+        &self.ui
+    }
+    fn tree_mut(&mut self) -> &mut DeckUi {
+        &mut self.ui
+    }
+    type Msg = ClockMsg;
+    fn apply(d: &mut Self, m: ClockMsg) -> bool {
+        match m {
+            ClockMsg::Tick => d.ticks += 1,
+        }
+        true
+    }
+    fn timers(&mut self) -> Option<&mut fulgurite::deferred::AnyTimers> {
+        Some(&mut self.timers)
+    }
+    fn outbox(&mut self) -> Option<&mut fulgurite::deferred::AnyOutbox> {
+        Some(&mut self.outbox)
+    }
+    fn now(d: fulgurite::deferred::Descriptor) -> Option<ClockMsg> {
+        (d.kind == KIND_TICK).then_some(ClockMsg::Tick)
+    }
+    fn update(&mut self) -> bool {
+        let wrote = fulgurite::bind::format_into(
+            &mut self.ui.readout,
+            format_args!("{} clicks {} ticks", self.clicks, self.ticks),
+        );
+        let flipped = self.ui.switch.on != self.armed;
+        self.ui.switch.on = self.armed;
+        wrote | flipped
+    }
+}
+
+/// [`DeckUi`]'s node count.
+pub const DECK_NODES: usize = DeckUi::NODE_COUNT;
+
+/// How many steps [`deck_step`] has.
+pub const DECK_STEPS: usize = 8;
+
+/// **The gate's script, one step at a time**: the milliseconds that
+/// passed and the input that arrived before frame `k`, or `None` past
+/// the last. The presses are aimed at where the last frame put each
+/// node, which is why this takes the state array.
+///
+/// | step | input | what must show |
+/// |---|---|---|
+/// | 0 | none | the first frame |
+/// | 1 | press and release on the switch | the switch flips (dispatch, then `update`) |
+/// | 2 | press and release on the field, then `q` | the field holds `q` |
+/// | 3 | press and release on `inc` | the label reads one click (the bindings) |
+/// | 4 | 120 ms | the label reads one tick (the tick, the outbox drain, `App::now`) |
+/// | 5 | press and release on `open` | the popup is painted (the overlay phase) |
+/// | 6 | Tab | focus moves inside the popup, and the ring is drawn |
+/// | 7 | Escape | the popup is gone and focus is back on `open` (the settle) |
+///
+/// A data table and not a loop, so two hosts can be handed the same
+/// input: the fixture's driver here, and the `std` host in
+/// `fixtures/driver-gate`.
+pub fn deck_step(k: usize, st: &[NodeState]) -> Option<(f32, [Option<Event>; 3])> {
+    use fulgurite::Key;
+    let wid = |w: &str| fulgurite::style::index_of_wid(DeckUi::SUB_TABLE, w).unwrap_or(0);
+    let press = |w: &str| {
+        let (x, y) = centre(st, wid(w));
+        (
+            Some(Event::PointerDown { x, y, button: PointerButton::Left, clicks: 1 }),
+            Some(Event::PointerUp { x, y, button: PointerButton::Left }),
+        )
+    };
+    let key = |key| Some(Event::Key { key, down: true });
+    Some(match k {
+        0 => (0.0, [None, None, None]),
+        1 => {
+            let (d, u) = press("switch");
+            (0.0, [d, u, None])
+        }
+        2 => {
+            let (d, u) = press("field");
+            (0.0, [d, u, Some(Event::Text { ch: 'q' })])
+        }
+        3 => {
+            let (d, u) = press("inc");
+            (0.0, [d, u, None])
+        }
+        4 => (TICK_MS, [None, None, None]),
+        5 => {
+            let (d, u) = press("open");
+            (0.0, [d, u, None])
+        }
+        6 => (0.0, [key(Key::Tab), None, None]),
+        7 => (0.0, [key(Key::Escape), None, None]),
+        _ => return None,
+    })
+}
+
+/// The gate's driver: the stream folded per frame
+/// ([`fulgurite::driver::Digest`]), sixteen marks, four overlays and
+/// room for eight events.
+pub type DeckDriver = fulgurite::driver::Driver<
+    fulgurite::driver::Digest,
+    fulgurite::Boundaries<16>,
+    fulgurite::Overlays<4>,
+    8,
+>;
+
+/// One step of [`deck_session`], as its last frame left it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DeckStep {
+    /// The stream of the step's last painted frame, folded.
+    pub fold: u64,
+    /// How many commands that frame had.
+    pub commands: u32,
+    /// Where focus was when the step's frames were done.
+    pub focus: Option<u32>,
+    /// The stream of the **echo**: one more frame with everything marked
+    /// and no input. Equal to `fold` when the step's frame showed
+    /// everything the step changed; different when something was a frame
+    /// late.
+    pub echo: u64,
+}
+
+/// What [`deck_session`] did.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DeckRun {
+    /// Frames the driver ran: one per step, plus each one it asked for.
+    /// The echoes are not counted.
+    pub frames: u32,
+    /// Of those, frames the idle skip took.
+    pub skipped: u32,
+    /// Commands observed, over every painted frame.
+    pub commands: u32,
+    /// Events posted.
+    pub events: u32,
+    /// Frames that reported an event handled.
+    pub handled_frames: u32,
+    /// Steps that carried input.
+    pub input_steps: u32,
+    /// Each step's last painted frame, folded in order.
+    pub fold: u64,
+    /// Steps whose stream differed from the step before.
+    pub changed_steps: u32,
+    /// Steps whose echo painted something else: a change that reached
+    /// the screen a frame late.
+    pub late_steps: u32,
+    /// Where focus was after the last step.
+    pub focus: Option<u32>,
+    /// Descriptors nothing answered.
+    pub unanswered: u32,
+}
+
+impl core::fmt::Display for DeckRun {
+    /// The line `fwq` prints under qemu and the host binary prints on
+    /// the host, which `scripts/check_stack.sh` compares whole.
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "driver: session fold {:#018x}, frames {}, commands {}, handled {} of {} (bound {})",
+            self.fold, self.frames, self.commands, self.handled_frames, self.input_steps, self.input_steps
+        )
+    }
+}
+
+/// **What the session must show, checked in one place**: the first claim
+/// that does not hold, by name, or `None`. `steps` is every
+/// [`DeckStep`] in order. The setup first, so a session in which nothing
+/// happened is not read as a pass; then one claim per step of the
+/// frame's order the script makes visible.
+///
+/// Three faults in `fulgurite::driver` each fail a different claim:
+/// `update` run before dispatch fails the "a frame late" one (3 steps
+/// late), a skipped tick the timer's (0 firings for 1), and a skipped
+/// overlay settle the popup's focus.
+pub fn deck_fault(run: &DeckRun, steps: &[DeckStep], deck: &Deck) -> Option<&'static str> {
+    let wid = |w: &str| fulgurite::style::index_of_wid(DeckUi::SUB_TABLE, w).map(|i| i as u32);
+    if steps.len() != DECK_STEPS {
+        return Some("setup: the session did not run every step");
+    }
+    if run.handled_frames != run.input_steps {
+        return Some("setup: a step's input was not handled");
+    }
+    if run.unanswered != 0 {
+        return Some("setup: a descriptor went unanswered");
+    }
+    if !deck.armed {
+        return Some("setup: the press did not flip the switch");
+    }
+    if deck.ui.field.as_str() != "q" {
+        return Some("setup: the character was not typed into the field");
+    }
+    if deck.clicks != 1 {
+        return Some("setup: the press on `inc` did not land");
+    }
+    // The tick: one firing in 120 ms, and its drain.
+    if deck.ticks != 1 {
+        return Some("the 120 ms timer did not fire once in 120 ms: the tick did not run, or its drain did not");
+    }
+    if run.changed_steps as usize != DECK_STEPS {
+        return Some("a step painted the stream of the step before it");
+    }
+    // Dispatch, the drains and the tick all before `update`, and
+    // `update` before layout: the frame that takes a change shows it, so
+    // a frame with no input paints the same stream again.
+    if run.late_steps != 0 {
+        return Some("a step painted something else on a frame with no input: a change reached the screen a frame late");
+    }
+    // The overlay phase, and the settle on both sides of it.
+    if steps[5].commands <= steps[4].commands {
+        return Some("the popup added no commands when it opened");
+    }
+    if steps[5].focus != wid("pick") {
+        return Some("the popup opened and focus did not move into it: the overlay settle was skipped");
+    }
+    if deck.ui.menu.open {
+        return Some("Escape did not close the popup");
+    }
+    if steps[7].commands + 2 != steps[6].commands {
+        return Some("the popup's two commands are still painted after Escape");
+    }
+    if steps[7].focus != wid("open") {
+        return Some("focus is not back on `open` after the popup closed");
+    }
+    None
+}
+
+/// [`deck_session`] on an application built in place, with its arrays:
+/// what `fwq` runs on the device and the host binary on the host. The
+/// second answer is [`deck_fault`]'s.
+pub fn deck_run() -> (DeckRun, Option<&'static str>) {
+    let mut deck = Deck::default();
+    deck.arm();
+    let mut st = [NodeState::default(); DECK_NODES];
+    let mut sty = [Style::default(); DECK_NODES];
+    let mut out = Checksum::default();
+    let mut steps = [DeckStep::default(); DECK_STEPS];
+    let mut n = 0;
+    let run = deck_session(&mut deck, &mut st, &mut sty, &mut out, &mut |k, step| {
+        if let Some(slot) = steps.get_mut(k) {
+            *slot = step;
+            n += 1;
+        }
+    });
+    let fault = deck_fault(&run, &steps[..n], &deck);
+    (run, fault)
+}
+
+/// **The gate's session, through the driver with this fixture's host
+/// parts** — M92/T92.30: [`Quiet`] hooks, the baked face, a
+/// [`Checksum`] sink, no allocator. Runs every [`deck_step`], and after
+/// each step every further frame the driver asks for
+/// ([`fulgurite::driver::Driver::more`]: focus owed to a popup that
+/// opened, an overlay that settled), then the step's echo. `each` is
+/// told every step: its index and its [`DeckStep`].
+///
+/// Called by `tests/driver.rs`, by `fwq` under qemu and by the host
+/// binary, whose folds `scripts/check_stack.sh` holds equal.
+pub fn deck_session(
+    deck: &mut Deck,
+    st: &mut [NodeState],
+    sty: &mut [Style],
+    out: &mut Checksum,
+    each: &mut dyn FnMut(usize, DeckStep),
+) -> DeckRun {
+    use fulgurite::driver::Parts;
+    let mut drv = DeckDriver::default();
+    let mut input = fulgurite::event::InputState::default();
+    let mut hooks: Quiet<Checksum> = Quiet::default();
+    let mut face: BakedFace = face::FACE;
+    let palette = fulgurite::style::Palette::LIGHT;
+    fulgurite::style::cascade_deep_with(&mut deck.ui, SHEET, &palette, sty);
+    let mut run = DeckRun::default();
+    let mut last = 0u64;
+    let mut k = 0;
+    while let Some((dt, events)) = deck_step(k, st) {
+        let posted = events.iter().flatten().count() as u32;
+        for ev in events.into_iter().flatten() {
+            drv.post(ev);
+        }
+        run.events += posted;
+        run.input_steps += (posted > 0) as u32;
+        let mut dt = dt;
+        let mut handled = false;
+        // The step's frame, then every frame the driver asks for.
+        for _ in 0..4 {
+            let f = drv.frame(
+                Parts {
+                    app: &mut *deck,
+                    styles: &mut *sty,
+                    states: &mut *st,
+                    input: &mut input,
+                    palette: &palette,
+                    size: SURFACE,
+                    scale: 1.0,
+                },
+                &mut hooks,
+                dt,
+                &mut face,
+                out,
+            );
+            dt = 0.0;
+            run.frames += 1;
+            run.skipped += f.skipped as u32;
+            handled |= f.handled;
+            if !f.skipped {
+                run.commands += drv.retain.last().1;
+            }
+            if !f.more {
+                break;
+            }
+        }
+        run.handled_frames += handled as u32;
+        let (fold, cmds) = drv.retain.last();
+        let focus = input.focus;
+        // The echo: everything marked, no input, no time. A frame that
+        // was final paints the same stream again.
+        drv.invalidate_all();
+        drv.frame(
+            Parts {
+                app: &mut *deck,
+                styles: &mut *sty,
+                states: &mut *st,
+                input: &mut input,
+                palette: &palette,
+                size: SURFACE,
+                scale: 1.0,
+            },
+            &mut hooks,
+            0.0,
+            &mut face,
+            out,
+        );
+        let echo = drv.retain.last().0;
+        run.late_steps += (echo != fold) as u32;
+        each(k, DeckStep { fold, commands: cmds, focus, echo });
+        run.changed_steps += (fold != last) as u32;
+        last = fold;
+        run.fold = (run.fold ^ fold).wrapping_mul(0x0100_0000_01b3);
+        k += 1;
+    }
+    run.focus = input.focus;
+    run.unanswered = hooks.unanswered;
+    run
 }
 
 /// The centre of node `i`'s laid-out box: where a press lands on it.

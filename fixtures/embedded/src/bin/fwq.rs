@@ -23,6 +23,12 @@
 //! arrays included, and the script holds the one-slot peak under the
 //! eight-slot one by what it prints.
 //!
+//! **And the frame driver, since M92/T92.30**: the stack one of its
+//! frames uses, as a record beside the hand-assembled cold frame, and
+//! the gate's session (`embedded::deck_run`) on the device's arithmetic,
+//! whose `driver: session` line the script holds equal to the one the
+//! fixture's host build prints.
+//!
 //! **Calibrated first**: a function with a known 2,000 B local must
 //! measure 2,000–2,100 B, so a broken painting method fails loudly
 //! instead of reading 0 (or 64 KB).
@@ -276,6 +282,47 @@ fn capacity_peak<C: fulgurite::App + Default>() -> (u32, usize) {
     (ticks, used)
 }
 
+// ---- the frame driver ---------------------------------------------------
+
+/// A cold frame of [`Device`] through `fulgurite::driver::Driver`,
+/// measured as the hand-assembled cold frame is: the application, its
+/// arrays and the driver are this frame's, and what is measured is the
+/// one `frame` call. Built in place (`Default`), for the reason
+/// [`whole`] gives.
+#[inline(never)]
+fn driver_frame() -> usize {
+    use fulgurite::driver::Parts;
+    let mut dev = Device::default();
+    let mut st = [NodeState::default(); DEVICE_NODES];
+    let mut sty = [Style::default(); DEVICE_NODES];
+    let mut out = Checksum::default();
+    let mut input = InputState::default();
+    let mut drv = embedded::DeviceDriver::default();
+    let mut hooks: embedded::Quiet<Checksum> = Default::default();
+    let mut face = embedded::face::FACE;
+    let palette = fulgurite::style::Palette::LIGHT;
+    pass::default_styles_into(&dev.ui, &mut sty);
+    let used = measure(&mut || {
+        drv.frame(
+            Parts {
+                app: &mut dev,
+                styles: &mut sty,
+                states: &mut st,
+                input: &mut input,
+                palette: &palette,
+                size: embedded::SURFACE,
+                scale: 1.0,
+            },
+            &mut hooks,
+            0.0,
+            &mut face,
+            &mut out,
+        );
+    });
+    black_box(out.hash);
+    used
+}
+
 // ---- the run ------------------------------------------------------------
 
 const FIELD: usize = wid_index!(DeviceUi, "field");
@@ -355,6 +402,19 @@ fn run() -> ! {
         ));
     }
 
+    // The frame driver (M92/T92.30). What one of its frames costs in
+    // stack, beside the hand-assembled cold frame above: a record, since
+    // no gated firmware runs on the driver.
+    let driven = driver_frame();
+    say(format_args!("driver: cold frame {driven} B on the driver, {cold} B by hand (model {model}; a record)"));
+    // And the gate's session, on the device's arithmetic: the same line
+    // the fixture's host build prints, which the script compares.
+    let (deck, deck_fault) = embedded::deck_run();
+    say(format_args!("{deck}"));
+    if let Some(why) = deck_fault {
+        say(format_args!("driver: FAULT -- {why}"));
+    }
+
     say(format_args!("fwq: done"));
-    exit(landed && ticks == 25 && one_ticks == 25 && eight_ticks == 25)
+    exit(landed && deck_fault.is_none() && ticks == 25 && one_ticks == 25 && eight_ticks == 25)
 }

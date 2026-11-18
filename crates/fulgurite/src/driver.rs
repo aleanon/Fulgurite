@@ -1,0 +1,1006 @@
+//! **The frame's order, written once** — M92/T92.30
+//! (`docs/seams-decision.md` §1, R-g-emb-5).
+//!
+//! The passes are in [`crate::pass`], and until this module the sequence
+//! that calls them — tick, intake, dispatch, the drains, the marks,
+//! `update`, the idle skip, layout, place, paint, the overlay settle —
+//! existed once in the `std` host and once, by hand and with steps
+//! missing, in every firmware. [`Driver`] is that sequence and the state
+//! it needs between frames, with no allocator: a firmware and the `std`
+//! host run the same code, in the same order.
+//!
+//! **What a host lends, per call** ([`Parts`]): the application, the
+//! style and state arrays, the input state, the palette, and the surface
+//! size and scale. **What it passes**: a measurer, a sink, elapsed
+//! milliseconds. There is no clock trait: time goes in as a `dt` and a
+//! deadline comes out as a number of milliseconds
+//! ([`Driver::deadline_ms`]).
+//!
+//! **What a host adds** is [`Hooks`]: eleven named points in the order,
+//! every one required, statically dispatched. A host with nothing to do
+//! at a point writes an empty body and pays nothing for it; a point
+//! added later breaks every host at compile time instead of being
+//! dropped by a wildcard. The `std` host's inbox, spawner,
+//! subscriptions, menus, key hook, sheet key, visibility watch and
+//! shadow oracle are all hooks; a firmware's are empty.
+//!
+//! **The driver names no capacity.** The input queue's is `Q`, the
+//! overlay sink's and the invalidation's are their own types', and the
+//! application's tables arrive with their lengths erased
+//! ([`crate::deferred`]).
+//!
+//! **The stream two hosts agree on** is what [`crate::Recording`] hands
+//! [`Retention::observe`] and [`Retention::observe_dep`] under
+//! [`crate::Scaled`], for the tree, every overlay round and the focus
+//! ring (`docs/seams-decision.md` §2). [`Digest`] is the retention that
+//! folds it, so a gate compares two hosts by building both with it.
+//!
+//! The order, `D` the driver's own step and `H` a hook:
+//!
+//! ```text
+//!  1. D  tick: timers into the outbox; the three clocks; App::tick
+//!  2. D  settle overlay focus
+//!  3.    per event: H app_event for a menu event; else D dispatch, then
+//!        H claimed if a node took it and H unclaimed if none did;
+//!        D long-press feed, touch promotion, linger and wheel-end arming
+//!  4. H  after_dispatch
+//!  5. D  drain the outbox: App::now first, H spawn for the rest
+//!  6. D  mark what was handled; mark hover, press and focus moves
+//!  7. H  deferred_in; D marks for what it applied
+//!  8. D  App::update_marked
+//!  9. H  after_update
+//! 10. D  the idle skip; on a skip, H finished and return
+//! 11. D  arena cascade (H sheet); layout; place; H placed
+//! 12. D  paint: Scaled(Recording(sink, retain)), overlays, focus ring
+//! 13. D  focus owed; Retention::finish
+//! 14. H  finished
+//! 15. D  remember and clear the marks; settle overlays
+//! 16. D  the tick(0) query
+//! ```
+//!
+//! [`Driver::tick`] is step 1, [`Driver::pump`] steps 2 to 15, and
+//! [`Driver::frame`] all sixteen. H `stage` is called as each timed
+//! stage ends.
+
+use crate::cx::{LayoutCx, TextMeasure};
+use crate::desc::{Constraints, NodeDesc, NodeState, Point, Size};
+use crate::display::{Painter, Rect};
+use crate::event::{App, Event, InputQueue, InputState, TouchPhase, Wrote};
+use crate::gesture::LongPress;
+use crate::invalidate::{Invalidation, Marks};
+use crate::overlay::OverlaySink;
+use crate::pass::{self, Consumed};
+use crate::retain::{Damage, Retention};
+use crate::style::{subtree_range, Palette, Rule, Style};
+use crate::widget::{Node, Widget};
+
+/// What a host lends the driver for one call. The host owns all of it.
+pub struct Parts<'a, A: App> {
+    pub app: &'a mut A,
+    pub styles: &'a mut [Style],
+    pub states: &'a mut [NodeState],
+    /// Focus, capture and modifiers. Lent, not owned by the driver:
+    /// dispatch takes it as an argument, and a host reads it between
+    /// frames (where focus is, what the cursor is over).
+    pub input: &'a mut InputState,
+    pub palette: &'a Palette,
+    /// The surface, in **physical** pixels.
+    pub size: (u32, u32),
+    /// Physical pixels per logical pixel.
+    pub scale: f32,
+}
+
+impl<A: App> Parts<'_, A> {
+    /// The logical viewport: the physical surface divided by the scale.
+    pub fn limits(&self) -> Constraints {
+        Constraints {
+            min_w: 0.0,
+            max_w: self.size.0 as f32 / self.scale,
+            min_h: 0.0,
+            max_h: self.size.1 as f32 / self.scale,
+        }
+    }
+}
+
+/// What a hook is lent for the length of its call: the host's [`Parts`]
+/// and the driver's own marks.
+pub struct Cx<'a, A: App, I: Invalidation> {
+    pub app: &'a mut A,
+    pub styles: &'a mut [Style],
+    pub states: &'a mut [NodeState],
+    pub input: &'a mut InputState,
+    pub invalidation: &'a mut I,
+    pub palette: &'a Palette,
+    pub size: (u32, u32),
+    pub scale: f32,
+}
+
+/// What [`Hooks::deferred_in`] applied.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Applied {
+    /// A message changed something: the driver marks as it does for
+    /// [`App::now`]'s — everything for an unsplit application, nothing
+    /// more for a split one, whose bindings say where it landed.
+    pub changed: bool,
+    /// More is waiting than this frame took; [`Driver::more`] asks for
+    /// another.
+    pub more: bool,
+}
+
+/// A timed stage of [`Driver::pump`], handed to [`Hooks::stage`] **as it
+/// ends**. A host that times frames reads a clock there; one that counts
+/// passes counts here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    /// Steps 2 to 10: intake, the drains, the marks and `update`.
+    Input,
+    /// The arena cascade; `styled` is whether any arena was.
+    Cascade { styled: bool },
+    Layout,
+    Place,
+    /// Step 12 and the first half of 13.
+    Paint,
+    /// `Retention::finish` through the settle: the frame's end.
+    Finish,
+    /// The idle skip took the frame: nothing after [`Stage::Input`] ran.
+    Skipped,
+}
+
+/// What one [`Driver::pump`] did.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Frame {
+    /// An event was consumed, or a hook handled one.
+    pub handled: bool,
+    /// The idle skip took it: nothing was laid out or painted, and the
+    /// sink was not touched.
+    pub skipped: bool,
+    pub damage: Damage,
+    /// [`App::tick`]`(0)` answered `true`: something is still moving.
+    /// Asked by [`Driver::frame`] only; `false` from [`Driver::pump`].
+    pub animating: bool,
+    /// [`Driver::more`] at the frame's end.
+    pub more: bool,
+}
+
+/// **The host's points in the order.** Every method is required (plan
+/// §1 rule 4): a host with nothing to do writes an empty body, which
+/// static dispatch removes.
+///
+/// `Sink` is the painter the host's frames go to. The driver paints into
+/// it as a `dyn Painter`; naming the type is what lets
+/// [`Hooks::placed`] prepare it and [`Hooks::finished`] read it.
+pub trait Hooks<A: App, I: Invalidation> {
+    type Sink: Painter;
+
+    /// An event addressed to the application and not to a node
+    /// ([`Event::Menu`]). Whether it was handled.
+    fn app_event(&mut self, cx: &mut Cx<'_, A, I>, ev: &Event) -> bool;
+    /// A node took the event just dispatched, so it counts as handled;
+    /// `by` is every node that has consumed one this pump. Where a host
+    /// asks those nodes for what they chose (a drawn menu's entry).
+    fn claimed(&mut self, cx: &mut Cx<'_, A, I>, by: &Consumed);
+    /// No node took `ev`: the application's own keys. Whether one did.
+    fn unclaimed(&mut self, cx: &mut Cx<'_, A, I>, ev: &Event) -> bool;
+    /// Every queued event has been dispatched. What a host delivers
+    /// between input and the outbox: visibility changes, a cancel,
+    /// subscriptions. Whether a handler ran.
+    fn after_dispatch(&mut self, cx: &mut Cx<'_, A, I>, by: &mut Consumed) -> bool;
+    /// A descriptor [`App::now`] declined: a job's, where there are
+    /// jobs; counted where there are none.
+    fn spawn(&mut self, cx: &mut Cx<'_, A, I>, d: crate::deferred::Descriptor);
+    /// Results from outside the frame, applied before `update`.
+    fn deferred_in(&mut self, cx: &mut Cx<'_, A, I>) -> Applied;
+    /// `update` has run; layout has not. A sheet keyed on state.
+    fn after_update(&mut self, cx: &mut Cx<'_, A, I>);
+    /// The sheet the arena cascade reads. Asked after
+    /// [`Hooks::after_update`], which may have replaced it.
+    fn sheet(&self) -> &[Rule];
+    /// The tree is laid out and placed, and paint is next: `window` is
+    /// the logical viewport, and `sink` is about to receive the frame —
+    /// a sink that keeps commands is cleared here, since a skipped frame
+    /// never reaches this point and keeps what it holds.
+    fn placed(&mut self, cx: &mut Cx<'_, A, I>, window: Rect, sink: &mut Self::Sink);
+    /// The frame is closed: painted and observed, or skipped. Before the
+    /// marks clear and the overlays settle.
+    fn finished(
+        &mut self,
+        cx: &mut Cx<'_, A, I>,
+        f: &Frame,
+        metrics: &mut dyn TextMeasure,
+        sink: &mut Self::Sink,
+    );
+    /// A timed stage ended.
+    fn stage(&mut self, s: Stage);
+}
+
+/// The frame's order and the state it keeps between frames. See the
+/// module docs.
+///
+/// `R` is how much of a frame is retained, `I` which subtrees changed,
+/// `O` where a popup waits for the overlay phase ([`crate::NoOverlays`]
+/// for a tree without one) and `Q` how many events may queue between
+/// frames. The application is a parameter of each call, not of the
+/// type: the driver stores no application, hook, painter or measurer,
+/// so it holds no code reference and survives a hot swap as data.
+pub struct Driver<R: Retention, I: Invalidation, O: OverlaySink, const Q: usize> {
+    /// Input waiting for the next pump. [`Driver::post`] merges moves.
+    pub queue: InputQueue<Q>,
+    /// What the last paint deferred to the overlay phase: what can be
+    /// clicked is what was drawn.
+    pub overlays: O,
+    pub retain: R,
+    pub invalidation: I,
+    /// The overlay focus was last moved into, and where it came from.
+    overlay_focus: Option<(u32, Option<u32>)>,
+    /// An overlay opened or closed on the last paint and focus is owed a
+    /// move next frame.
+    focus_owed: bool,
+    /// The node that took the last wheel, and how long until its gesture
+    /// counts as ended.
+    scroll_end: Option<(u32, f32)>,
+    /// The node the pointer rests on, and how long until that is hover
+    /// intent.
+    linger: Option<(u32, f32)>,
+    long_press: LongPress,
+    /// The touch id that drives the pointer.
+    primary_touch: Option<u32>,
+    /// The primary touch asked for a context menu, so its lift cancels.
+    touch_spent: bool,
+    /// An arena still owes the cascade a pass.
+    arenas_dirty: bool,
+    last_damage: Damage,
+    last_marks: Marks,
+    last_arenas_owed: bool,
+    /// The last frame left work for another: a capped drain, or an
+    /// overlay settled after paint.
+    more: bool,
+}
+
+impl<R: Retention, I: Invalidation + Default, O: OverlaySink + Default, const Q: usize> Default
+    for Driver<R, I, O, Q>
+{
+    /// Everything marked and all of the surface damaged: the first
+    /// frame is whole.
+    fn default() -> Self {
+        Driver {
+            queue: InputQueue::default(),
+            overlays: O::default(),
+            retain: R::default(),
+            invalidation: I::default(),
+            overlay_focus: None,
+            focus_owed: false,
+            scroll_end: None,
+            linger: None,
+            long_press: LongPress::default(),
+            primary_touch: None,
+            touch_spent: false,
+            arenas_dirty: true,
+            last_damage: Damage::All,
+            last_marks: Marks { all: false, ranges: 0 },
+            last_arenas_owed: false,
+            more: false,
+        }
+    }
+}
+
+/// The input state whose changes a pump marks without a handler having
+/// run (M25/T25.0).
+#[derive(Clone, Copy, PartialEq)]
+struct PointerFocus {
+    hovered: Option<u32>,
+    pressed: Option<u32>,
+    focus: Option<u32>,
+    focus_visible: bool,
+}
+
+impl PointerFocus {
+    fn of(input: &InputState) -> Self {
+        PointerFocus {
+            hovered: input.hovered,
+            pressed: input.pressed,
+            focus: input.focus,
+            focus_visible: input.focus_visible,
+        }
+    }
+}
+
+/// Mark the subtree rooted at node `i`, if there is one and it is still
+/// in the table — a hot reload can shrink the tree under an index.
+pub fn mark_node<I: Invalidation>(inv: &mut I, table: &[NodeDesc], i: Option<u32>) {
+    if let Some(i) = i {
+        let i = i as usize;
+        if i < table.len() {
+            inv.mark(subtree_range(table, i));
+        }
+    }
+}
+
+/// The pointer events the primary touch stands for (M44/T44.4). A
+/// **spent** touch — one whose long press asked for a context menu
+/// (M90/T90.3) — ends in a `PointerCancel`, not a release.
+fn promote_touch(primary: &mut Option<u32>, spent: &mut bool, ev: &Event) -> [Option<Event>; 2] {
+    let Event::Touch { id, x, y, phase } = *ev else { return [None, None] };
+    match phase {
+        TouchPhase::Begin if primary.is_none() => {
+            *primary = Some(id);
+            *spent = false;
+            [Some(Event::PointerMove { x, y }), Some(Event::down(x, y))]
+        }
+        TouchPhase::Move if *primary == Some(id) => [Some(Event::PointerMove { x, y }), None],
+        TouchPhase::End if *primary == Some(id) => {
+            *primary = None;
+            if core::mem::take(spent) {
+                return [Some(Event::PointerCancel { x, y }), None];
+            }
+            [Some(Event::up(x, y)), None]
+        }
+        TouchPhase::Cancel if *primary == Some(id) => {
+            *primary = None;
+            *spent = false;
+            [Some(Event::PointerCancel { x, y }), None]
+        }
+        _ => [None, None],
+    }
+}
+
+/// **The one focus ring**, drawn after the tree and its overlays
+/// (M57/A6). Only for keyboard focus, and not over an overlay focus is
+/// not inside: a trigger keeps focus while its menu is open, and a ring
+/// drawn after the overlays would cross the menu's edge.
+pub fn paint_focus_ring<A: App>(
+    input: &InputState,
+    states: &[NodeState],
+    overlays: &impl OverlaySink,
+    palette: &Palette,
+    out: &mut dyn Painter,
+) {
+    if !input.focus_visible {
+        return;
+    }
+    let Some(f) = input.focus else { return };
+    let Some(s) = states.get(f as usize) else { return };
+    if !overlays.is_empty() {
+        let table = <A::Tree as Widget>::SUB_TABLE;
+        let top = overlays.at(overlays.len() - 1) as usize;
+        if !subtree_range(table, top).contains(&(f as usize)) {
+            return;
+        }
+    }
+    crate::ops::focus_ring(s, palette.focus, out);
+}
+
+/// Reborrow a [`Parts`] and the driver's marks as a hook's [`Cx`].
+macro_rules! cx {
+    ($p:expr, $inv:expr) => {
+        Cx {
+            app: &mut *$p.app,
+            styles: &mut *$p.styles,
+            states: &mut *$p.states,
+            input: &mut *$p.input,
+            invalidation: &mut $inv,
+            palette: $p.palette,
+            size: $p.size,
+            scale: $p.scale,
+        }
+    };
+}
+
+impl<R: Retention, I: Invalidation, O: OverlaySink, const Q: usize> Driver<R, I, O, Q> {
+    /// Queue one input for the next pump. Moves merge and releases are
+    /// kept ([`InputQueue::push_merged`]); what is refused is counted
+    /// there.
+    pub fn post(&mut self, ev: Event) {
+        self.queue.push_merged(ev);
+    }
+
+    /// Mark everything changed, and owe the arenas a cascade: the
+    /// answer whenever the blast radius is not known.
+    pub fn invalidate_all(&mut self) {
+        self.arenas_dirty = true;
+        self.invalidation.mark_all();
+    }
+
+    /// An arena may be new: the next painted frame cascades those inside
+    /// its marks.
+    pub fn owe_arenas(&mut self) {
+        self.arenas_dirty = true;
+    }
+
+    /// Nothing retained describes the next frame (a resize, a scale
+    /// change, a surface someone else drew on): retention is reset, the
+    /// damage is everything and everything is marked.
+    pub fn reset(&mut self) {
+        self.retain.reset();
+        self.last_damage = Damage::All;
+        self.invalidation.mark_all();
+    }
+
+    /// Forget the touch that drives the pointer and its long press. A
+    /// host that swallowed the touch's lift calls this, or every later
+    /// finger is a second one.
+    pub fn forget_touch(&mut self) {
+        self.primary_touch = None;
+        self.touch_spent = false;
+        self.long_press = LongPress::default();
+    }
+
+    /// The pointer has rested, now: a pending hover intent is due at the
+    /// next tick. `false` when none was pending.
+    pub fn rest_now(&mut self) -> bool {
+        let Some((n, _)) = self.linger else { return false };
+        self.linger = Some((n, 0.0));
+        true
+    }
+
+    /// What the last frame damaged.
+    pub fn damage(&self) -> Damage {
+        self.last_damage
+    }
+
+    /// What the last frame had marked when it cleared (M29/T29.3).
+    pub fn last_marks(&self) -> Marks {
+        self.last_marks
+    }
+
+    /// Whether the last frame owed the arenas a cascade (M29/T29.4).
+    pub fn last_arenas_owed(&self) -> bool {
+        self.last_arenas_owed
+    }
+
+    /// Whether the host should ask for another frame now: a hook's
+    /// drain hit its cap, an overlay settled after paint, or focus is
+    /// owed a move into or out of one.
+    pub fn more(&self) -> bool {
+        self.more || self.focus_owed
+    }
+
+    /// **How long until the driver's soonest clock is due**, in
+    /// milliseconds from the last tick: the application's timers, a
+    /// wheel gesture waiting to end, hover intent, a held touch. `extra`
+    /// is the host's own (the application's wake, a delivery it owes);
+    /// `None` when nothing is pending anywhere.
+    pub fn deadline_ms<A: App>(&self, app: &mut A, extra: Option<f32>) -> Option<f32> {
+        let mut soonest = extra;
+        let mut fold = |d: Option<f32>| {
+            if let Some(d) = d {
+                soonest = Some(soonest.map_or(d, |s| s.min(d)));
+            }
+        };
+        fold(app.timers().and_then(|t| t.earliest()));
+        fold(self.scroll_end.map(|(_, l)| l.max(0.0)));
+        fold(self.linger.map(|(_, l)| l.max(0.0)));
+        fold(self.long_press.remaining_ms());
+        soonest
+    }
+
+    /// **Step 1.** Advance by `dt_ms`: the application's timers fire
+    /// into its outbox ([`crate::deferred::fire`]), the wheel-end,
+    /// hover-intent and long-press clocks run, and [`App::tick`] is
+    /// asked. Answers the timers' account and whether anything moved.
+    ///
+    /// A tick that advanced and changed something marks the tree
+    /// (M34/T34.0): `App::tick` may write any widget and reports a
+    /// `bool`. A zero `dt` is a pure query and marks nothing.
+    pub fn tick<A: App>(&mut self, p: &mut Parts<'_, A>, dt_ms: f32) -> (crate::deferred::Advanced, bool) {
+        let done = crate::deferred::fire(p.app, dt_ms);
+        let mut ended = false;
+        if let Some((n, left)) = self.scroll_end {
+            ended |= self.clock(p, n, left - dt_ms, Event::ScrollEnd, false);
+        }
+        if let Some((n, left)) = self.linger {
+            ended |= self.clock(p, n, left - dt_ms, Event::Linger, true);
+        }
+        // The primary touch has been held still (M90/T90.3): a context
+        // request at the touch point, and the touch is spent whether or
+        // not anything took it. Only the primary is spent (M91/T91.14).
+        if let Some(_at) = self.long_press.tick(dt_ms) {
+            if self.primary_touch.is_some() && self.long_press.touch() == self.primary_touch {
+                self.touch_spent = true;
+            }
+            // The pass is `std`'s until it is un-gated
+            // (`docs/seams-decision.md` §1).
+            #[cfg(feature = "std")]
+            {
+                let mut consumed = Consumed::default();
+                if pass::request_context_at(p.app, p.states, p.input, &self.overlays, _at, &mut consumed) {
+                    self.mark_consumed::<A>(&consumed, 0);
+                    ended = true;
+                }
+            }
+        }
+        let ticked = p.app.tick(dt_ms);
+        if ticked && dt_ms > 0.0 {
+            self.invalidate_all();
+        }
+        (done, ticked || done.fired() > 0 || ended)
+    }
+
+    /// One of the two node clocks: store what is left, or deliver `ev`
+    /// to node `n` and mark where it was consumed.
+    fn clock<A: App>(&mut self, p: &mut Parts<'_, A>, n: u32, left: f32, ev: Event, linger: bool) -> bool {
+        let slot = if linger { &mut self.linger } else { &mut self.scroll_end };
+        if left > 0.0 {
+            *slot = Some((n, left));
+            return false;
+        }
+        *slot = None;
+        let mut consumed = Consumed::default();
+        if pass::deliver(p.app, n, ev, p.input.mods, &mut consumed) {
+            self.mark_consumed::<A>(&consumed, 0);
+            return true;
+        }
+        false
+    }
+
+    /// Mark the subtree of every node `consumed` holds from `from` on.
+    fn mark_consumed<A: App>(&mut self, consumed: &Consumed, from: usize) {
+        let table = <A::Tree as Widget>::SUB_TABLE;
+        for &k in &consumed.nodes()[from..] {
+            self.invalidation.mark(subtree_range(table, k as usize));
+        }
+    }
+
+    /// Focus into an overlay that opened, and back when it closes
+    /// (M57/A12). The overlays are what the last paint deferred, so this
+    /// runs at the head of a pump. Restored only if it was moved.
+    fn settle_overlay_focus<A: App>(&mut self, p: &mut Parts<'_, A>) {
+        self.focus_owed = false;
+        let table = <A::Tree as Widget>::SUB_TABLE;
+        let top = (!self.overlays.is_empty()).then(|| self.overlays.at(self.overlays.len() - 1));
+        let before = p.input.focus;
+        match (top, self.overlay_focus) {
+            (Some(t), held) if held.map(|(o, _)| o) != Some(t) => {
+                let span = subtree_range(table, t as usize);
+                if p.input.focus.is_some_and(|f| span.contains(&(f as usize))) {
+                    return;
+                }
+                if let Some(f) = pass::next_focusable_in(table, p.states, p.styles, None, span) {
+                    let from = held.map_or(p.input.focus, |(_, from)| from);
+                    self.overlay_focus = Some((t, from));
+                    p.input.focus = Some(f);
+                }
+            }
+            (None, Some((o, from))) => {
+                self.overlay_focus = None;
+                // Back only if focus is gone or still inside what
+                // closed, not if the press that closed it focused
+                // something else.
+                let span = subtree_range(table, o as usize);
+                if p.input.focus.is_none_or(|f| span.contains(&(f as usize))) {
+                    p.input.focus = from.filter(|&f| (f as usize) < table.len());
+                }
+            }
+            _ => return,
+        }
+        if p.input.focus != before {
+            pass::publish_focus(p.states, p.input);
+            let mut consumed = Consumed::default();
+            pass::tell_focus(p.app, p.input, before, &mut consumed);
+        }
+    }
+
+    /// Dispatch one event now, outside the queue: an overlay takes
+    /// pointer hits first, Escape closes the topmost, and a press
+    /// outside every open one dismisses them. Whether a node took it.
+    pub fn dispatch_now<A: App>(&mut self, p: &mut Parts<'_, A>, ev: &Event, consumed: &mut Consumed) -> bool {
+        pass::dispatch_overlaid_into(p.app, p.styles, p.states, p.input, &self.overlays, ev, consumed)
+    }
+
+    /// **Steps 2 and 3**: settle overlay focus, then every queued event,
+    /// in the order it arrived. Marks nothing.
+    fn intake<A: App, H: Hooks<A, I>>(
+        &mut self,
+        p: &mut Parts<'_, A>,
+        h: &mut H,
+        handled: &mut bool,
+        consumed: &mut Consumed,
+    ) {
+        // Focus back from an overlay that closed without input
+        // (M44/T44.9), then into one the last paint opened (M57/A12).
+        pass::settle_overlays(&*p.app, p.styles, p.states, p.input, &self.overlays);
+        self.settle_overlay_focus(p);
+        while let Some(ev) = self.queue.pop() {
+            // A native menu activation is the application's (M90/T90.4).
+            if let Event::Menu { .. } = ev {
+                *handled |= h.app_event(&mut cx!(p, self.invalidation), &ev);
+                continue;
+            }
+            let took_before = consumed.nodes().len();
+            let took = self.dispatch_now(p, &ev, consumed);
+            // A key nothing took is the application's (M60/T60.1), and a
+            // node that took one may have chosen a menu entry.
+            *handled |= if took {
+                h.claimed(&mut cx!(p, self.invalidation), consumed);
+                true
+            } else {
+                h.unclaimed(&mut cx!(p, self.invalidation), &ev)
+            };
+            // The primary touch drives the pointer (M44/T44.4). The raw
+            // `Touch` went first, so a recogniser still sees every
+            // finger; the long press sees every touch (M90/T90.3).
+            if let Event::Touch { .. } = ev {
+                self.long_press.feed(&ev);
+                for synth in promote_touch(&mut self.primary_touch, &mut self.touch_spent, &ev).into_iter().flatten() {
+                    if self.dispatch_now(p, &synth, consumed) {
+                        h.claimed(&mut cx!(p, self.invalidation), consumed);
+                        *handled = true;
+                    }
+                }
+            }
+            // A move restarts the wait for hover intent on whatever the
+            // pointer is over now.
+            if let Event::PointerMove { .. } = ev {
+                self.linger = p.input.hovered.map(|n| (n, crate::event::LINGER_MS));
+            }
+            // A wheel someone took: its gesture ends when no other comes
+            // for `SCROLL_END_MS` (M57/B40).
+            if let Event::Scroll { .. } = ev {
+                if let Some(&n) = consumed.nodes().get(took_before..).and_then(|t| t.last()) {
+                    self.scroll_end = Some((n, crate::event::SCROLL_END_MS));
+                }
+            }
+        }
+    }
+
+    /// Mark what a handled event may have changed.
+    ///
+    /// **A handler that ran invalidates everything** (T16.7), for an
+    /// unsplit application: a handler is `fn(&mut App, &EventCtx)`, so
+    /// it may touch any field, and narrowing the mark to the node that
+    /// was clicked would narrow it to where the *event* landed rather
+    /// than where the *change* did — different nodes as soon as a
+    /// button edits a label elsewhere. Narrowed for a split application
+    /// (M29/T29.6): its handlers cannot reach the tree, so what changed
+    /// is the nodes that consumed the event, plus what the bindings
+    /// mark.
+    pub fn mark_handled<A: App>(&mut self, consumed: &Consumed) {
+        if A::STATE_IS_SPLIT && !consumed.overflowed() {
+            self.mark_consumed::<A>(consumed, 0);
+        } else {
+            self.invalidation.mark_all();
+        }
+        // Owed either way, and paid only inside the marks (M53/T53.2).
+        self.arenas_dirty = true;
+    }
+
+    /// Mark the nodes whose pointer or focus bits moved since `before`,
+    /// old node and new, and answer the state now.
+    ///
+    /// **State no handler reports** (M25/T25.0). Dispatch writes
+    /// `hovered`, `pressed`, `focused` and `focus_visible` whether or
+    /// not anything handled the event, and the paint that depends on
+    /// them — the hover and press shade, the focus ring — is resolved
+    /// in `layout`. With only the handled mark, a hover or a press
+    /// under `Boundaries` skipped the node and painted last frame's
+    /// shade, and `Everything` hid it. Marked precisely, because unlike
+    /// a handler the blast radius is known: a pointer-state bit changes
+    /// what exactly one node paints.
+    fn mark_pointer_focus<A: App>(&mut self, input: &InputState, before: PointerFocus) -> PointerFocus {
+        let after = PointerFocus::of(input);
+        if after != before {
+            let table = <A::Tree as Widget>::SUB_TABLE;
+            let inv = &mut self.invalidation;
+            if after.hovered != before.hovered {
+                mark_node(inv, table, before.hovered);
+                mark_node(inv, table, after.hovered);
+            }
+            if after.pressed != before.pressed {
+                mark_node(inv, table, before.pressed);
+                mark_node(inv, table, after.pressed);
+            }
+            if after.focus != before.focus || after.focus_visible != before.focus_visible {
+                mark_node(inv, table, before.focus);
+                mark_node(inv, table, after.focus);
+            }
+        }
+        after
+    }
+
+    /// **Input outside a pump**, with the marks a pump would make for
+    /// it (M91/T91.9): what a host runs before it applies a composition
+    /// step or a paste, so input queued earlier lands first. Whether
+    /// anything was handled; an empty queue does nothing.
+    pub fn intake_now<A: App, H: Hooks<A, I>>(&mut self, mut p: Parts<'_, A>, h: &mut H) -> bool {
+        if self.queue.is_empty() {
+            return false;
+        }
+        let before = PointerFocus::of(p.input);
+        let (mut handled, mut consumed) = (false, Consumed::default());
+        self.intake(&mut p, h, &mut handled, &mut consumed);
+        if handled {
+            self.mark_handled::<A>(&consumed);
+        }
+        self.mark_pointer_focus::<A>(p.input, before);
+        handled
+    }
+
+    /// **Steps 2 to 15: one frame.** Drain input, run the drains and the
+    /// bindings, and — unless nothing changed under a strategy that can
+    /// skip — lay out, place and paint into `sink`.
+    pub fn pump<A: App, H: Hooks<A, I>>(
+        &mut self,
+        mut p: Parts<'_, A>,
+        h: &mut H,
+        metrics: &mut dyn TextMeasure,
+        sink: &mut H::Sink,
+    ) -> Frame {
+        let p = &mut p;
+        let mut handled = false;
+        let mut consumed = Consumed::default();
+        let before = PointerFocus::of(p.input);
+        self.intake(p, h, &mut handled, &mut consumed);
+
+        // 4. What the host delivers between input and the outbox.
+        handled |= h.after_dispatch(&mut cx!(p, self.invalidation), &mut consumed);
+
+        // 5. The outbox, drained after dispatch (M28/T28.4): a
+        // descriptor a handler pushed this frame is answered or spawned
+        // on this frame. `App::now` first (M92/T92.31).
+        let now_changed = {
+            let (styles, states, input, inv) = (&mut *p.styles, &mut *p.states, &mut *p.input, &mut self.invalidation);
+            let (palette, size, scale) = (p.palette, p.size, p.scale);
+            crate::deferred::drain(p.app, |app, d| {
+                h.spawn(&mut Cx { app, styles, states, input, invalidation: inv, palette, size, scale }, d)
+            })
+            .changed
+        };
+
+        // 6. A handler that ran, and state no handler reports.
+        if handled {
+            self.mark_handled::<A>(&consumed);
+        }
+        let after = self.mark_pointer_focus::<A>(p.input, before);
+
+        // 7. Deferred results, before `update`, so a message and the
+        // bindings that present it settle in one frame (M28/T28.2).
+        let applied = h.deferred_in(&mut cx!(p, self.invalidation));
+        let applied_changed = applied.changed | now_changed;
+        if applied_changed {
+            // A split application's `apply` received only the state, so
+            // the bindings say where it landed (M29/T29.6).
+            if !A::STATE_IS_SPLIT {
+                self.invalidation.mark_all();
+            }
+            self.arenas_dirty = true;
+        }
+        self.more = applied.more;
+
+        // 8. What the bindings wrote, and where (M29/T29.3).
+        let inv = &mut self.invalidation;
+        match p.app.update_marked(&mut |r| inv.mark(r)) {
+            Wrote::Nothing => {}
+            Wrote::Marked => self.arenas_dirty = true,
+            Wrote::Everything => self.invalidate_all(),
+        }
+
+        // 9. A sheet keyed on state (M60/T60.2).
+        h.after_update(&mut cx!(p, self.invalidation));
+        h.stage(Stage::Input);
+
+        // 10. An idle pump does nothing (M53/T53.3): nothing marked,
+        // handled, applied or owed, so this frame would lay out nothing
+        // and paint what the sink already holds. Only under a strategy
+        // that can skip.
+        if I::CAN_SKIP
+            && !handled
+            && after == before
+            && !applied_changed
+            && !self.arenas_dirty
+            && self.invalidation.marks() == Marks::default()
+        {
+            self.last_damage = self.retain.still();
+            self.last_marks = Marks::default();
+            self.last_arenas_owed = false;
+            h.stage(Stage::Skipped);
+            let f = Frame { handled, skipped: true, damage: self.last_damage, animating: false, more: self.more() };
+            // Judged like a painted frame: what the sink holds is what
+            // is on screen.
+            h.finished(&mut cx!(p, self.invalidation), &f, metrics, sink);
+            return f;
+        }
+
+        // 11. The arenas, if any are owed, before layout; only the
+        // marked nodes are asked (M53/T53.2).
+        self.last_arenas_owed = self.arenas_dirty;
+        let mut styled = false;
+        if self.arenas_dirty {
+            self.arenas_dirty = false;
+            let sheet = h.sheet();
+            if !sheet.is_empty() {
+                styled = crate::style::cascade_arenas_marked(p.app.tree_mut(), sheet, p.palette, self.invalidation.view())
+                    > 0;
+            }
+        }
+        h.stage(Stage::Cascade { styled });
+
+        let limits = p.limits();
+        {
+            let mut cx = LayoutCx::with_changed(metrics, self.invalidation.view())
+                .with_palette(p.palette)
+                // The measurer's answer depends on the scale, so the
+                // memo's key carries it (M26/T26.17 #12).
+                .with_scale(p.scale)
+                // The window, so a popup stays on it (M57/A18).
+                .with_viewport(Size { w: limits.max_w, h: limits.max_h });
+            let tree = p.app.tree_mut();
+            tree.layout(&mut cx, limits, p.styles, p.states, 0);
+            h.stage(Stage::Layout);
+            // `place` takes no `Changed`: the same whole-tree walk
+            // however clean the frame is.
+            tree.place(Point::default(), p.styles, p.states, 0);
+        }
+        h.stage(Stage::Place);
+        h.placed(&mut cx!(p, self.invalidation), [0.0, 0.0, limits.max_w, limits.max_h], sink);
+        pass::debug_assert_finite(p.states);
+
+        // 12. Logical geometry in, physical commands out, with retention
+        // observing the stream **after** `Scaled` has multiplied it:
+        // `paint → Scaled(Recording(sink))` (M40/T40.1).
+        self.paint::<A>(p, sink, true);
+
+        // 13. An overlay opened or closed in this paint: focus owes it a
+        // move, which the next pump makes (M57/A12).
+        {
+            let top = (!self.overlays.is_empty()).then(|| self.overlays.at(self.overlays.len() - 1));
+            let held = self.overlay_focus.map(|(o, _)| o);
+            let table = <A::Tree as Widget>::SUB_TABLE;
+            let opened = top.is_some_and(|t| {
+                let span = subtree_range(table, t as usize);
+                held != Some(t)
+                    && pass::next_focusable_in(table, p.states, p.styles, None, span.clone()).is_some()
+                    && !p.input.focus.is_some_and(|f| span.contains(&(f as usize)))
+            });
+            self.focus_owed = opened || (top.is_none() && held.is_some());
+        }
+        h.stage(Stage::Paint);
+        self.last_damage = self.retain.finish();
+
+        // 14. The frame is closed.
+        let mut f = Frame { handled, skipped: false, damage: self.last_damage, animating: false, more: false };
+        h.finished(&mut cx!(p, self.invalidation), &f, metrics, sink);
+
+        // 15. The marks describe what changed since the last frame, so
+        // they are spent once layout has read them.
+        self.last_marks = self.invalidation.marks();
+        self.invalidation.clear();
+        // An overlay opened or closed this frame (M44/T44.9): settled
+        // after the clear, so the focus it records is right the moment
+        // this returns, and the nodes it moved between are marked for
+        // the next frame, which it asks for.
+        if pass::overlays_unsettled(p.input, &self.overlays) {
+            let was = p.input.focus;
+            if pass::settle_overlays(&*p.app, p.styles, p.states, p.input, &self.overlays) {
+                let table = <A::Tree as Widget>::SUB_TABLE;
+                mark_node(&mut self.invalidation, table, was);
+                mark_node(&mut self.invalidation, table, p.input.focus);
+            }
+            self.more = true;
+        }
+        h.stage(Stage::Finish);
+        f.more = self.more();
+        f
+    }
+
+    /// Step 12's walk: the tree, every overlay round and the focus ring,
+    /// scaled to physical pixels; observed by retention when `observed`.
+    fn paint<A: App>(&mut self, p: &mut Parts<'_, A>, sink: &mut dyn Painter, observed: bool) {
+        if observed {
+            let mut rec = crate::Recording::new(sink, &mut self.retain);
+            let mut out = crate::Scaled::new(&mut rec, p.scale);
+            pass::paint_overlaid(p.app.tree(), p.states, &mut out, &mut self.overlays);
+            paint_focus_ring::<A>(p.input, p.states, &self.overlays, p.palette, &mut out);
+        } else {
+            let mut out = crate::Scaled::new(sink, p.scale);
+            pass::paint_overlaid(p.app.tree(), p.states, &mut out, &mut self.overlays);
+            paint_focus_ring::<A>(p.input, p.states, &self.overlays, p.palette, &mut out);
+        }
+    }
+
+    /// **Paint the frame already laid out into another sink**,
+    /// unobserved by retention: the same walk as a pump's paint — the
+    /// tree, the overlays, the focus ring, under [`crate::Scaled`] — and
+    /// nothing else. No pass before paint runs, the damage and the
+    /// retained frame are as the last pump left them, and the overlays
+    /// are re-deferred to the same list.
+    ///
+    /// For a host that draws one frame more than once: a device pushing
+    /// a frame to its panel band by band, where each band is a second
+    /// paint walk and retention must not see the frame twice.
+    pub fn replay<A: App>(&mut self, mut p: Parts<'_, A>, sink: &mut dyn Painter) {
+        self.paint::<A>(&mut p, sink, false);
+    }
+
+    /// **All sixteen steps: what a host loop calls.** Tick by `dt_ms`,
+    /// pump, then ask [`App::tick`]`(0)` whether anything is still
+    /// moving ([`Frame::animating`]).
+    pub fn frame<A: App, H: Hooks<A, I>>(
+        &mut self,
+        mut p: Parts<'_, A>,
+        h: &mut H,
+        dt_ms: f32,
+        metrics: &mut dyn TextMeasure,
+        sink: &mut H::Sink,
+    ) -> Frame {
+        self.tick(&mut p, dt_ms);
+        let parts = Parts {
+            app: &mut *p.app,
+            styles: &mut *p.styles,
+            states: &mut *p.states,
+            input: &mut *p.input,
+            palette: p.palette,
+            size: p.size,
+            scale: p.scale,
+        };
+        let mut f = self.pump(parts, h, metrics, sink);
+        f.animating = p.app.tick(0.0);
+        f
+    }
+}
+
+/// **The stream, folded** — the retention a gate builds two hosts with
+/// to compare them (`docs/seams-decision.md` §2).
+///
+/// [`Retention::observe`] folds each command's hash and the four bit
+/// patterns of its ink; [`Retention::observe_dep`] folds a glass panel's
+/// source. [`Retention::finish`] latches the frame — [`Digest::last`] is
+/// its fold and how many commands it had — and answers [`Damage::All`],
+/// as [`crate::Rebuild`] does: this retention compares nothing.
+///
+/// FNV-1a over 64-bit words, so the fold is order-sensitive: two frames
+/// that draw the same commands in a different order do not agree.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Digest {
+    hash: u64,
+    cmds: u32,
+    last: (u64, u32),
+}
+
+impl Default for Digest {
+    fn default() -> Self {
+        Digest { hash: Self::SEED, cmds: 0, last: (Self::SEED, 0) }
+    }
+}
+
+impl Digest {
+    const SEED: u64 = 0xcbf2_9ce4_8422_2325;
+
+    fn fold(&mut self, v: u64) {
+        self.hash = (self.hash ^ v).wrapping_mul(0x0100_0000_01b3);
+    }
+
+    /// The last finished frame: its fold, and how many commands it had.
+    /// A frame the idle skip took leaves this as it was.
+    pub fn last(&self) -> (u64, u32) {
+        self.last
+    }
+}
+
+impl Retention for Digest {
+    fn observe(&mut self, hash: u64, ink: Rect) {
+        self.cmds += 1;
+        self.fold(hash);
+        for v in ink {
+            self.fold(v.to_bits() as u64);
+        }
+    }
+    /// Tagged, so a source is not mistaken for an ink.
+    fn observe_dep(&mut self, src: Rect) {
+        self.fold(0xD);
+        for v in src {
+            self.fold(v.to_bits() as u64);
+        }
+    }
+    fn finish(&mut self) -> Damage {
+        self.last = (self.hash, self.cmds);
+        self.hash = Self::SEED;
+        self.cmds = 0;
+        Damage::All
+    }
+    fn take_damage_for_age(&mut self, _: u8) -> Damage {
+        Damage::All
+    }
+    fn reset(&mut self) {}
+    fn still(&mut self) -> Damage {
+        Damage::All
+    }
+}

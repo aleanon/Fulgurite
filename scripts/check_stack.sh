@@ -148,6 +148,35 @@ else
     [ "$saved" -ge 1 ] || fail "a one-slot timer table used $peak1 B of stack against $peak8 B for eight slots: $saved B saved, expected a lower peak"
 fi
 
+# The frame driver (M92/T92.30, docs/seams-decision.md §2). fwq runs the
+# gate's session -- eight steps through fulgurite::driver::Driver with
+# the fixture's host parts -- and prints its fold, frames, commands and
+# handled count. The fixture's own host build prints the same line: that
+# build is the `no_std` core, so both sides take the core's square root,
+# where a std build may take std's. Equal lines mean the device's
+# arithmetic produced the stream the host's did. qemu exits 1 unless the
+# session landed, so an equal pair of lines is not two no-ops.
+dev_line=$(printf '%s\n' "$out" | grep -E '^driver: session fold ')
+host_out=$(cargo run -q -p embedded --bin embedded 2>&1) || fail "the fixture's host build did not run: $host_out"
+host_line=$(printf '%s\n' "$host_out" | grep -E '^driver: session fold ')
+if [ -z "$dev_line" ] || [ -z "$host_line" ]; then
+    fail "no 'driver: session' line from fwq ('$dev_line') or from the host build ('$host_line') -- the session did not run or its line was reworded"
+else
+    echo "stack: driver, under qemu:  ${dev_line#driver: }"
+    echo "stack: driver, on the host: ${host_line#driver: }"
+    [ "$dev_line" = "$host_line" ] || fail "the driver's session differs between the device and the host build of the same no_std core"
+fi
+# What a driver frame costs in stack, beside the hand-assembled one: a
+# record. No gated firmware runs on the driver (T92.30's kill fired on
+# .text; docs/results-embedded.md, "The frame driver, on a firmware").
+drv=$(printf '%s\n' "$out" | sed -nE 's/^driver: cold frame ([0-9]+) B on the driver, ([0-9]+) B by hand \(model ([0-9]+); a record\)$/\1 \2 \3/p')
+if [ -z "$drv" ]; then
+    fail "no 'driver: cold frame' line from fwq -- its line was reworded"
+else
+    read -r dframe hframe dmodel <<<"$drv"
+    echo "stack: driver: a cold frame is $dframe B on the driver and $hframe B by hand, $((dframe - hframe)) B apart (model $dmodel, budget $BUDGET; a record)"
+fi
+
 # The dev profile, recorded: not the budget's profile (§2.6).
 if dev=$(firmware_build_one fwq); then
     dout=$(run "$dev")

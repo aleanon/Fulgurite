@@ -162,6 +162,8 @@ pub mod deferred;
 pub mod desc;
 pub mod display;
 pub mod drag;
+// The frame's order, written once, for every tier (M92/T92.30).
+pub mod driver;
 pub mod event;
 pub mod font;
 pub mod gesture;

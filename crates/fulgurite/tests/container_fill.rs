@@ -217,6 +217,7 @@ impl fulgurite::retain::Retention for Counted {
     fn observe(&mut self, _hash: u64, _ink: fulgurite::display::Rect) {
         self.n += 1;
     }
+    fn observe_dep(&mut self, _src: fulgurite::display::Rect) {}
     fn finish(&mut self) -> fulgurite::retain::Damage {
         fulgurite::retain::Damage::All
     }

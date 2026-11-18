@@ -41,6 +41,7 @@ members = [
     "fixtures/chain-app",
     "fixtures/hot-window",
     "fixtures/embedded",
+    "fixtures/driver-gate",
     "fixtures/observe-tests",
     "fixtures/bake-font",
 ]

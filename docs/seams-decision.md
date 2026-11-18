@@ -230,7 +230,7 @@ list, set its bounds, call the driver with the list as the sink.
 `Streaming` or `Rebuild`, `Boundaries` at its own size, an overlay sink
 at its own size (or `NoOverlays`), and a queue at its own size. It owns
 `[Style; N]` and `[NodeState; N]`. Its hooks are a unit struct with
-XX There is no clock trait: the host
+empty bodies. There is no clock trait: the host
 passes elapsed time in and reads a relative deadline out, which is how
 `Host::tick` and `Host::next_deadline_ms` already work
 (`shell/lib.rs:2813`, `:2953`).
@@ -296,6 +296,42 @@ parent's spread, `just idle-count` above its bounds, or a non-zero
 loop and the finding closes `decided-against` with the number. Whatever
 fires, the state struct's list of fields and the pacing function are
 still correct and are kept.
+
+### Built — T92.30 (2026-11-18), and where it differs
+
+The driver is `fulgurite::driver::Driver`, its hooks `driver::Hooks`
+and what a host lends `driver::Parts`. The order above is the order
+built. Five things are not as the sketch has them:
+
+- **Four type parameters, not five.** The application is a parameter
+  of each call and not of the type, so the driver names no application
+  and is data across a hot swap.
+- **The input state is lent, not owned.** It is in `Parts` with the
+  styles and states. Dispatch already took it as a borrowed argument,
+  and a host reads it between frames (where focus is, what the pointer
+  is over): 367 call sites address it as the host's. So `Host::input`
+  stays where it is, and the API cost above is not paid.
+- **The sheet is a hook, and the hooks are eleven.** The after-update
+  hook may replace the sheet (a sheet keyed on state), so `Parts` cannot
+  lend it for the whole call; the arena cascade asks `Hooks::sheet`.
+- **The hooks name their sink.** `Hooks::Sink` is the painter type the
+  host's frames go to. The placed hook is handed it before paint, which
+  is where a list is cleared (a skipped frame never reaches it and
+  keeps the list it has), and the finished hook is handed it after,
+  which is where the shadow oracle reads the frame it judges.
+- **The claimed hook answers nothing.** A node took the event, so it
+  counts as handled whatever the host does next.
+
+**T92.30's kill fired, on both clauses.** On the `size` profile the
+driver twin's `.text` is 4,040 B over the completed hand-assembled
+twin's against a bound of 550 B, and a cold frame through the driver
+uses 1,480 B of stack against a model of 1,328.
+`docs/results-embedded.md` ("The frame driver, on a firmware") owns the
+figures and says where the bytes are. The fallback is taken: the
+firmwares keep their own loops, and `just driver-twins` fails if the
+difference ever comes within the bound. One cost above was wrong: under
+`Rebuild`, `Recording` is not free on a firmware. Its hashing is linked
+through the painter's vtable, 1,446 B of the 4,040.
 
 ## 2. The stream two hosts must agree on
 
@@ -375,6 +411,17 @@ So the device's fold is compared with a fold from the fixture's own
 `no_std` build run on the host, not with the std gate's. The fallback
 for the device half is the two counts no float can move: commands
 painted and events handled.
+
+### Built — T92.30 (2026-11-18)
+
+`fulgurite::driver::Digest`, as sketched, and `Retention::observe_dep`
+is required (R-g-close-15): a retention that wrapped another without it
+left 1,842 px stale under two panels
+(`crates/fulgurite-shell/tests/glass_deps.rs`). The device's fold
+equals the fold of the fixture's `no_std` build on the host, bit for
+bit, so the fallback to two counts was not needed. Under `std` on this
+machine the same session folds to the same value as well; the gate does
+not rely on that.
 
 ## 3. A fired timer below std
 

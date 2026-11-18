@@ -403,10 +403,11 @@ impl Iterator for RegionIter {
 
 /// How much of the previous frame a host keeps.
 ///
-/// Implemented three times: [`Rebuild`] keeps nothing and always
+/// Implemented four times: [`Rebuild`] keeps nothing and always
 /// reports [`Damage::All`]; [`Incremental`] keeps one `(hash, ink)` per
 /// command in a `Vec`; [`Streaming`] keeps the same in a fixed array,
-/// for a host with no allocator.
+/// for a host with no allocator; and [`crate::driver::Digest`] folds the
+/// stream so two hosts can be compared.
 ///
 /// Nothing here names a display list. That is the point — see the
 /// module note.
@@ -429,11 +430,14 @@ pub trait Retention: Default {
     /// beneath it, so if `src` changed, this command's output changed
     /// even though its own hash did not.
     ///
-    /// Provided as a no-op, so [`Rebuild`] — which redraws everything
-    /// anyway — and any host strategy are unaffected until they opt in.
-    fn observe_dep(&mut self, src: Rect) {
-        let _ = src;
-    }
+    /// **Required, not provided** (M92/T92.30, R-g-close-15). It was a
+    /// provided no-op, and a retention that wrapped another and
+    /// forwarded the other four compiled while dropping every panel's
+    /// source: 1,842 px stale under two panels
+    /// (`crates/fulgurite-shell/tests/glass_deps.rs`). A strategy with
+    /// nothing to do with it — [`Rebuild`], which redraws everything —
+    /// says so with an empty body.
+    fn observe_dep(&mut self, src: Rect);
 
     /// End the frame: return what changed against what was retained,
     /// and retain this frame instead.
@@ -489,6 +493,9 @@ impl Retention for Rebuild {
     /// that makes `Rebuild` free: an empty call the optimizer removes,
     /// not a branch taken per command.
     fn observe(&mut self, _: u64, _: Rect) {}
+    /// Every frame is everything, so a source that changed is already
+    /// redrawn.
+    fn observe_dep(&mut self, _: Rect) {}
 
     fn finish(&mut self) -> Damage {
         Damage::All

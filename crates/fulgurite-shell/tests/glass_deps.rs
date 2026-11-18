@@ -38,7 +38,7 @@ fn width(n: usize) -> u32 {
 
 /// `n` frosted panels in a row over static stripes; the bar under the
 /// last panel shifts with `step`.
-fn frame(ret: &mut Incremental, n: usize, step: u32) -> DisplayList {
+fn frame<R: Retention>(ret: &mut R, n: usize, step: u32) -> DisplayList {
     let mut l = DisplayList::new();
     {
         let mut p = Recording::new(&mut l, ret);
@@ -62,8 +62,13 @@ fn frame(ret: &mut Incremental, n: usize, step: u32) -> DisplayList {
 /// pixel count by which a partial-over-damage render differed from a
 /// full one.
 fn run(n: usize) -> (usize, usize, usize) {
+    run_with::<Incremental>(n)
+}
+
+/// [`run`], through any retention.
+fn run_with<R: Retention>(n: usize) -> (usize, usize, usize) {
     let w = width(n);
-    let mut ret = Incremental::default();
+    let mut ret = R::default();
     let mut full = Canvas::new(w, H);
     let mut inc = Canvas::new(w, H);
     let l = frame(&mut ret, n, 0);
@@ -127,4 +132,54 @@ fn past_max_deps_panels_frames_fall_back_to_all_and_stay_correct() {
     println!("{n} panels (MAX_DEPS + 1): {partial} partial, {all} All, worst {worst} px differ (bound 0)");
     assert_eq!(worst, 0, "{worst} px differ between partial and full with {n} panels");
     assert_eq!((partial, all), (0, 5), "setup: {n} panels must take the Damage::All escape every frame");
+}
+
+/// A retention that **wraps** another: it counts what passes and hands
+/// everything on. The shape a gate's tap, a logger or a second strategy
+/// layered on the first takes.
+#[derive(Default)]
+struct Tapped {
+    inner: Incremental,
+    seen: usize,
+}
+
+impl Retention for Tapped {
+    fn observe(&mut self, hash: u64, ink: fulgurite::display::Rect) {
+        self.seen += 1;
+        self.inner.observe(hash, ink);
+    }
+    // Deleting this is E0046 now. While the hook was provided it
+    // compiled, and the test below read 1,842 px.
+    fn observe_dep(&mut self, src: fulgurite::display::Rect) {
+        self.inner.observe_dep(src);
+    }
+    fn finish(&mut self) -> Damage {
+        self.inner.finish()
+    }
+    fn take_damage_for_age(&mut self, age: u8) -> Damage {
+        self.inner.take_damage_for_age(age)
+    }
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+    fn still(&mut self) -> Damage {
+        self.inner.still()
+    }
+}
+
+/// **A retention that wraps another keeps every panel's dependency** —
+/// M92/T92.30 (R-g-close-15, `docs/seams-decision.md` §2).
+///
+/// `Retention::observe_dep` was a provided no-op, so a wrapper that
+/// forwarded the four required methods compiled, and dropped every glass
+/// panel's source: damage under a panel stopped at the bar that moved,
+/// and the panel over it kept last frame's blur. It is required now, so
+/// the wrapper above does not compile without the method.
+#[test]
+fn a_wrapping_retention_keeps_the_panels_dependencies() {
+    let n = 2;
+    let (partial, all, worst) = run_with::<Tapped>(n);
+    println!("{n} panels through a wrapping retention: {partial} partial, {all} All, worst {worst} px differ (bound 0)");
+    assert_eq!((partial, all), (5, 0), "setup: {n} panels must take the partial path every frame");
+    assert_eq!(worst, 0, "{worst} px differ between partial and full through a wrapping retention");
 }

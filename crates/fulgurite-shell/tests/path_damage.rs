@@ -120,6 +120,7 @@ impl Retention for Inks {
     fn observe(&mut self, _: u64, ink: Rect) {
         self.0.push(ink);
     }
+    fn observe_dep(&mut self, _: Rect) {}
     fn finish(&mut self) -> Damage {
         Damage::None
     }
