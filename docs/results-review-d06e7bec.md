@@ -1374,3 +1374,27 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: `just book` and the GPU legs' software adapter do not skip on this machine.
 - Showing: `mdbook --version` answers v0.5.4. `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json vulkaninfo --summary` lists `llvmpipe (LLVM 20.1.2, 256 bits)`, Mesa 25.2.8, API 1.4.318.
 - Fix: None.
+
+**R-g-close-13: the hand-assembled frame rows are slower than in September, and the pinned controls are not**
+- Severity S3. Goal: speed. Location: `benches-competitive/`. Task: T92.100.
+- Claim: Something between 2026-09-22 and `aef2e72e` cost the frame arm's own rows time that the machine does not explain.
+- Showing: `just compare` at `aef2e72e`, eight runs a side: layout plus paint for one changed row of 3,000 reads 35.8 µs against 32.3, and layout alone 17.3 against 14.5, while every pinned foreign arm reads 0.90 to 0.98 of its September figure (`docs/results-competitive.md` §8 beside §7). Not bisected.
+- Fix: Bisect before T92.100 re-measures, so the last table does not carry an unexplained loss.
+
+**R-g-close-14: the reference machine is not the processor the results docs name**
+- Severity S4. Goal: speed. Location: `docs/results-competitive.md`. Task: T92.101.
+- Claim: Figures taken before and after the change are compared as if on one machine.
+- Showing: `/proc/cpuinfo` reports an i9-14900K. The results docs name an i9-13900KF. When it changed is not known.
+- Fix: The owner confirms the change and its date; T92.101 names the machine each recorded figure was taken on.
+
+**R-g-close-15: the retention seam's dependency hook is a provided no-op**
+- Severity S3. Goal: modularity. Location: `crates/fulgurite/src/retain.rs`. Task: T92.30.
+- Claim: A wrapper or a new implementor that forgets the hook drops a glass panel's source from the frame's signature, and the compiler says nothing. This is the provided-method-on-a-wrapper shape AGENT.md records.
+- Showing: A reading, from `docs/seams-decision.md` decision 2. Not shown red.
+- Fix: Required, in the commit that adds the digest retention (the seams record, order item 6).
+
+**R-g-close-16: the firmware fixtures paint without the scale wrapper or retention**
+- Severity S3. Goal: embedded. Location: `fixtures/`. Task: T92.43.
+- Claim: The stream the driver and a device canvas agree on is taken under the scale wrapper, and no firmware fixture paints through it, so the embedded tier does not exercise the path partial update will rest on.
+- Showing: A reading, from `docs/seams-decision.md`. Not shown red.
+- Fix: T92.43's assembled fixture paints through both.

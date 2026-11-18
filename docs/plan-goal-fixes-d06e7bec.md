@@ -2037,16 +2037,16 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-mem-2 | S2 | T92.12 | open | memory-footprint |
 | R-g-mem-3 | S2 | T92.10 | open | memory-footprint |
 | R-g-mem-4 | S3 | T92.20 | open | memory-footprint |
-| R-g-mem-5 | S3 | T92.2 | open | memory-footprint |
+| R-g-mem-5 | S3 | T92.2 | fixed | `e2f4f28f`; the minimal window is sized per profile and gated |
 | R-g-mem-7 | S3 | T92.47 | open | memory-footprint |
 | R-g-mem-9 | S3 | T92.71 | open | memory-footprint |
 | R-g-mem-10 | S3 | T92.70 | open | memory-footprint |
-| R-g-mem-11 | S3 | T92.2 | open | memory-footprint |
+| R-g-mem-11 | S3 | T92.2 | fixed | `e2f4f28f`; the shipping profiles exist and are measured |
 | R-g-emb-3 | S2 | T92.40 | open | embedded |
 | R-g-emb-4 | S2 | T92.43 | open | embedded |
 | R-g-emb-5 | S3 | T92.30 | open | embedded; Host side is T92.34 |
 | R-g-emb-7 | S3 | T92.44 | open | embedded |
-| R-g-emb-9 | S3 | T92.2 | open | embedded |
+| R-g-emb-9 | S3 | T92.2 | fixed | `e2f4f28f`; firmware built under the size profile; D15 switch is group 1 |
 | R-g-emb-10 | S4 | T92.42 | open | embedded |
 | R-g-emb-12 | S4 | T92.44 | open | embedded |
 | R-g-emb-13 | S4 | T92.45 | open | embedded |
@@ -2159,8 +2159,8 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-robust-9 | S4 | T92.96 | open | robustness-safety |
 | R-g-robust-10 | S4 | T92.96 | open | robustness-safety |
 | R-g-deps-1 | S2 | T92.20 | open | deps-build |
-| R-g-deps-2 | S3 | T92.2 | open | deps-build |
-| R-g-deps-3 | S3 | T92.2 | open | deps-build |
+| R-g-deps-2 | S3 | T92.2 | fixed | `e2f4f28f`; profiles in the root manifest, `just profile-sizes` |
+| R-g-deps-3 | S3 | T92.2 | fixed | `7ba41c55`; `simd` on a default build is SSE2, counted and re-measured |
 | R-g-deps-4 | S3 | T92.97 | open | deps-build |
 | R-g-deps-5 | S3 | T92.24 | open | deps-build |
 | R-g-deps-6 | S3 | T92.25 | open | deps-build |
@@ -2169,7 +2169,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-deps-9 | S3 | T92.97 | open | deps-build |
 | R-g-deps-10 | S4 | T92.97 | open | plausible; deps-build; D12 |
 | R-g-deps-11 | S4 | T92.97 | open | deps-build |
-| R-g-critic-1 | S2 | T92.1 | open | the critic's own, unverified; embedded half is T92.49; re-run by T92.100 |
+| R-g-critic-1 | S2 | T92.1 | split | desktop half fixed at `39834d97` (results-competitive §8, `just compare`, re-run by T92.100); embedded half open, T92.49 |
 | R-g-critic-2 | S3 | T92.31 | open | the critic's own, unverified; capacities are T92.36 |
 | R-g-critic-3 | S3 | T92.33 | open | the critic's own, unverified; waits on D13 |
 | R-g-close-1 | S4 | T92.45 | measured | `3b470a9a`; T92.3 probe, clean: thumbv6m builds and links; +2,630 B without an FPU |
@@ -2184,4 +2184,8 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-10 | S4 | T92.49 | measured | `3b470a9a`; T92.3 probe, clean: fwq runs under qemu |
 | R-g-close-11 | S4 | T92.50 | measured | `3b470a9a`; T92.3 probe, clean: KVM usable, SDK complete, not on PATH |
 | R-g-close-12 | S4 | T92.24 | measured | `3b470a9a`; T92.3 probe, clean: mdbook and lavapipe present |
+| R-g-close-13 | S3 | T92.100 | open | T92.1: hand-assembled frame rows read 10-19% slower than 2026-09-22 while pinned controls read faster; not bisected |
+| R-g-close-14 | S4 | T92.101 | open | T92.1: the machine reports an i9-14900K; the results docs name an i9-13900KF |
+| R-g-close-15 | S3 | T92.30 | open | T92.4: a provided no-op on the retention seam lets a wrapper drop a glass source; made required with the driver |
+| R-g-close-16 | S3 | T92.43 | open | T92.4: the firmware fixtures paint without the scale wrapper or retention |
 <!-- ledger:end -->
