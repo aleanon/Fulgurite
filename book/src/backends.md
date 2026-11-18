@@ -78,8 +78,10 @@ cargo run -p minimal --features gpu
 
 **Not one line of the application changes.** That is a gate rather than a
 claim — `examples/minimal` is built both ways and the difference is
-measured (`docs/results-gpu.md`), and `docs/results-competitive.md`
-measures both against other toolkits.
+measured (`docs/results-gpu.md`). The comparison with other toolkits
+(`docs/results-competitive.md`, whose §8 names the commit and the date
+it measured) stops before any pixel is drawn, so it is the same on
+either backend; its size and idle-memory rows are the software build's.
 
 `Prefer::Auto` uses the GPU when the crate was built with the feature and
 a GPU adapter exists, and the software canvas otherwise. A CPU rasteriser

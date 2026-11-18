@@ -800,8 +800,157 @@ that touch `crates/`), and the commit this task started at, `aaa8fb8e`,
 was 858.
 
 <!-- compare:begin -->
-*Not yet measured with this harness: `just compare` writes this block.*
+<!-- Written by `just compare` (benches-competitive/compare_render.py) from one
+     measurement. Do not edit between the markers: re-run the recipe. -->
+
+**Measured 2026-11-18 at `aef2e72e`**, by `just compare`. Intel(R) Core(TM) i9-14900K, governor `powersave`, GTK 4.14.5, Qt 6.4.2, display `:73`. One-minute load 0.98 at the start, 1.10 after the fulgurite arms and 3.50 at the end.
+
+Each cell is microseconds: the lowest of the arm's runs, with the highest in brackets. fulgurite's arms have 8 runs, interleaved; every other arm has 8. A run is a minimum of 200 iterations (fulgurite, GTK, Qt, Slint) or criterion's median of 20 samples (iced, masonry, egui, Lumen).
+
+### One row of N changes: the matched stopping point, no raster
+
+| arm | 100 | 1 000 | 3 000 | runs |
+|---|---:|---:|---:|---:|
+| **fulgurite, `Host::pump_with` (what an application runs)** | **2.9 (5.4)** | **21.6 (23.4)** | **64.0 (66.9)** | 8 |
+| fulgurite, hand-assembled layout + display list | 1.6 (1.7) | 12.2 (13.0) | 35.8 (38.7) | 8 |
+| fulgurite, hand-assembled layout | 1.1 (1.2) | 6.1 (6.5) | 17.3 (17.9) | 8 |
+| GTK (measure only) | 8.0 (17.2) | 38.3 (43.1) | 103.5 (108.9) | 8 |
+| iced | 14.5 (14.8) | 91.7 (92.9) | 284.2 (306.5) | 8 |
+| Qt (natural update) | 21.3 (22.7) | 91.0 (97.3) | 277.8 (340.5) | 8 |
+| masonry (Xilem's widget layer) | 30.2 (31.0) | 257.5 (261.6) | 835.1 (894.7) | 8 |
+| egui | 34.7 (35.4) | 244.2 (251.6) | 730.0 (746.2) | 8 |
+| Lumen (memoized) | 62.8 (63.8) | 249.8 (253.9) | 668.5 (703.7) | 8 |
+| Lumen | 82.2 (83.4) | 481.4 (494.5) | 1 367.1 (1 391.4) | 8 |
+| Lumen + semantics | 93.2 (94.7) | 588.6 (597.7) | 1 648.7 (1 684.9) | 8 |
+
+At 3 000 rows, each arm's lowest over fulgurite's lowest:
+
+| arm | against `Host::pump_with` | against the hand-assembled loop |
+|---|---:|---:|
+| iced | **4.4×** | 7.9× |
+| Qt (natural update) | **4.3×** | 7.8× |
+| masonry | **13.0×** | 23.3× |
+| egui | **11.4×** | 20.4× |
+| Lumen (memoized) | **10.4×** | 18.7× |
+| Lumen | **21.4×** | 38.2× |
+
+GTK's arm measures and never paints, so it belongs against fulgurite's `layout` alone: 6.0× at 3 000 rows.
+`Host::pump_with` is 1.79× the hand-assembled loop on the same tree.
+
+### Full frame: every row of N changes
+
+| arm | 100 | 1 000 | 3 000 | runs |
+|---|---:|---:|---:|---:|
+| **fulgurite, `Host::pump_with`** | **35.7 (38.0)** | **381.7 (404.3)** | **1 206.2 (1 286.1)** | 8 |
+| fulgurite, hand-assembled layout + display list | 35.9 (39.3) | 373.8 (466.3) | 1 236.5 (1 245.6) | 8 |
+| fulgurite, hand-assembled layout | 32.1 (35.6) | 334.3 (421.7) | 1 122.2 (1 128.5) | 8 |
+| GTK (set + measure) | 371.1 (380.5) | 3 796.5 (3 859.4) | 11 621.3 (11 816.0) | 8 |
+| iced | 554.4 (590.3) | 5 588.0 (5 642.9) | 16 683.0 (16 924.0) | 8 |
+| Qt (set + layout) | 624.3 (633.8) | 6 292.3 (6 405.4) | 18 939.6 (19 122.3) | 8 |
+| Qt (set + layout + paint) | 870.4 (893.8) | 6 563.8 (6 681.2) | 19 227.2 (19 472.6) | 8 |
+| Lumen | 1 501.7 (1 522.1) | 5 472.6 (5 560.1) | 15 012.0 (15 283.0) | 8 |
+
+At 3 000 rows against `Host::pump_with`: iced 13.8× (13.5× the hand-assembled loop); Qt (set + layout) 15.7× (15.3× the hand-assembled loop); GTK 9.6× (9.4× the hand-assembled loop); Lumen 12.4× (12.1× the hand-assembled loop).
+
+### The control: the same arms on 2026-09-22
+
+§7's figures beside this run's, at 3 000 rows, one row changing. The foreign arms' versions are pinned, so their column is what the machine and the display moved by; fulgurite's is that and 800-odd commits.
+
+| arm | 2026-09-22 (§7) | this run | this run / §7 |
+|---|---:|---:|---:|
+| fulgurite, hand-assembled layout + display list | 32.3 | 35.8 | 1.11 |
+| fulgurite, hand-assembled layout | 14.5 | 17.3 | 1.19 |
+| GTK (measure only) | 112.2 | 103.5 | 0.92 |
+| iced | 290.1 | 284.2 | 0.98 |
+| Qt (natural update) | 304.8 | 277.8 | 0.91 |
+| masonry | 896.3 | 835.1 | 0.93 |
+| egui | 812.3 | 730.0 | 0.90 |
+| Lumen | 1 447.4 | 1 367.1 | 0.94 |
+
+The foreign arms run at 0.90 to 0.98 of their §7 figures.
+
+### One row of N changes, with the changed pixels rasterised
+
+A different stopping point from the tables above, and the only one Slint has.
+
+| arm | 100 | 1 000 | 3 000 | runs |
+|---|---:|---:|---:|---:|
+| **fulgurite, `+render (damage)`** | **5.5 (5.8)** | **24.3 (26.0)** | **68.0 (71.7)** | 8 |
+| fulgurite, `+render (full)` | 75.2 (83.3) | 90.6 (96.2) | 126.2 (132.8) | 8 |
+| Qt (natural update + paint) | 194.0 (209.6) | 283.3 (299.2) | 511.1 (576.1) | 8 |
+| Slint (update + render of the damage) | 1 014.6 (1 343.6) | 11 875.0 (11 946.9) | 40 028.5 (40 281.4) | 8 |
+| Slint, every row changes (update + render) | 2 769.9 (2 784.4) | 20 471.9 (20 637.0) | 64 033.1 (65 005.4) | 8 |
+
+At 3 000 rows against fulgurite's `+render (damage)`: Qt 7.5×, Slint 588.7×.
+
+### fulgurite's own rows
+
+| arm | 100 | 1 000 | 3 000 | runs |
+|---|---:|---:|---:|---:|
+| `pump: idle` (`Host::pump_with`, nothing changed) | 0.2 (0.3) | 1.5 (4.3) | 4.6 (7.5) | 8 |
+| `idle (floor)` (the hand-assembled loop, nothing changed) | 1.6 (5.9) | 17.2 (121.8) | 51.7 (57.2) | 8 |
+| `+paint` with `observe` compiled in | 1.6 (1.8) | 12.2 (13.5) | 35.7 (37.9) | 8 |
+| `+paint +observe` (the journal running) | 2.6 (2.8) | 24.7 (40.0) | 74.2 (79.6) | 8 |
+
+### The rasteriser against `vello_cpu`
+
+`vello-cpu-arm --features simd,threads`, 16 vello threads, milliseconds, the same scene on both sides (`docs/results-vello.md` says what the arm is).
+
+| canvas | Mpx | fulgurite | vello_cpu | vello / fulgurite | runs |
+|---|---:|---:|---:|---:|---:|
+| tally window | 0.23 | 0.60 (0.60) | 0.26 (0.34) | 0.43× | 8 |
+| 720p | 0.92 | 1.16 (1.22) | 0.86 (1.13) | 0.74× | 8 |
+| 1080p | 2.07 | 1.17 (1.24) | 2.01 (2.61) | 1.72× | 8 |
+| 1440p | 3.69 | 1.45 (1.45) | 3.76 (6.30) | 2.59× | 8 |
+| 4K | 8.29 | 2.23 (2.66) | 8.36 (9.47) | 3.75× | 8 |
+
+### Idle RSS and distributable size
+
+| arm | idle RSS | size |
+|---|---:|---|
+| **fulgurite** | 26.6 MB | 3.0 MB exe + 0.2 MB in 1 shared libs |
+| fulgurite (lean) | 26.5 MB | 2.8 MB exe + 0.2 MB in 1 shared libs |
+| Qt | not measured | 0.0 MB exe + 70.1 MB in 45 shared libs |
+| Slint | not measured | 14.8 MB exe + 2.0 MB in 9 shared libs |
+| GTK | not measured | 0.0 MB exe + 32.1 MB in 65 shared libs |
+| iced | not measured | 10.7 MB exe + 0.2 MB in 1 shared libs |
+| Xilem | not measured | 10.8 MB exe + 0.2 MB in 1 shared libs |
+| Lumen | not measured | 16.7 MB exe + 28.0 MB in 66 shared libs |
+
+**"Not measured" is the reference GPU: not loaded (nvidia-smi fails).** Qt, GTK, Slint, iced, Xilem and Lumen render through GL or wgpu, and Qt loads its GL integration at start, so their resident size is the driver's as much as their own. A software adapter's figure is not recorded in the GPU's place. fulgurite's software canvas draws on the CPU and is measured.
+
 <!-- compare:end -->
+
+### Reading it
+
+The figures are in the block above and are not repeated here, so that a
+re-run cannot leave this prose behind.
+
+- **Quote the `Host::pump_with` column.** The second ratio column is the
+  one §1 to §7 quoted, and it is against a loop no application runs.
+- **fulgurite's hand-assembled rows are slower than §7's while every
+  control arm is faster.** The control table shows it: the foreign arms'
+  versions are pinned and they all moved one way, and fulgurite's two
+  rows moved the other. So the framework's layout and paint on this arm
+  cost more than they did on 2026-09-22, by more than the table's last
+  column says. Which of the commits between spent it was not bisected.
+  It is filed as a finding for M92's speed phase and is not explained
+  here.
+- **The machine line changed.** `/proc/cpuinfo` named an i9-14900K on
+  2026-11-18. The method section above, and every other results
+  document, says i9-13900KF. The control arms are what makes the two
+  runs comparable at all, and they are why the table exists.
+- **Slint's row is large, and has had no second reader.** Its cost grows
+  with N on a one-row change, so it is layout and not the raster of one
+  row. A Slint application would use its virtualised list, which this
+  comparison denies every arm. Treat the ratio as the cost of that rule
+  on Slint until someone who knows Slint has read the harness.
+- **The display was an Xephyr server under software GL.** The matched
+  rows stop before any pixel and do not depend on it. Qt's and Slint's
+  rasterising rows are CPU work too. GTK's sustained-frame figure and
+  every idle RSS but fulgurite's do depend on it, and are left out.
+- **Load.** The run started under 1.0 and the load rose while the Lumen
+  arms ran, as the block records; their runs agree within a few percent.
 
 ## What is not measured here, and why
 

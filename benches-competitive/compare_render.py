@@ -195,6 +195,42 @@ def render(meta, skips, frame, vello, vello_mpx, apps):
     w(f"At {bign} rows against `Host::pump_with`: " + "; ".join(parts) + ".")
     w("")
 
+    # --- the control -------------------------------------------------------------
+    # §7's figures, from its tables: the last measurement before this recipe
+    # existed. The foreign arms are the control: their versions are pinned, so
+    # what they moved by is the machine and the display, not the frameworks.
+    if big == 3000:
+        w("### The control: the same arms on 2026-09-22")
+        w("")
+        w("§7's figures beside this run's, at 3 000 rows, one row changing. The foreign "
+          "arms' versions are pinned, so their column is what the machine and the display "
+          "moved by; fulgurite's is that and 800-odd commits.")
+        w("")
+        w("| arm | 2026-09-22 (§7) | this run | this run / §7 |")
+        w("|---|---:|---:|---:|")
+        moved = []
+        for label, arm, pat, old, own in [
+            ("fulgurite, hand-assembled layout + display list", "fulgurite", r"\+paint", 32.3, True),
+            ("fulgurite, hand-assembled layout", "fulgurite", r"layout", 14.5, True),
+            ("GTK (measure only)", "gtk", r"layout \(measure\)", 112.2, False),
+            ("iced", "iced", r"build_frame/iced/\d+_rows", 290.1, False),
+            ("Qt (natural update)", "qt", r"natural update", 304.8, False),
+            ("masonry", "masonry", r"frame/masonry/\d+_rows", 896.3, False),
+            ("egui", "egui", r"build_frame/egui/\d+_rows", 812.3, False),
+            ("Lumen", "lumen", r"build_frame/lumen/\d+_rows", 1447.4, False),
+        ]:
+            v = t.lo(arm, "point", big, pat)
+            if v is None:
+                w(f"| {label} | {num(old)} | skipped | — |")
+                continue
+            w(f"| {label} | {num(old)} | {num(v)} | {v / old:.2f} |")
+            if not own:
+                moved.append(v / old)
+        if moved:
+            w("")
+            w(f"The foreign arms run at {min(moved):.2f} to {max(moved):.2f} of their §7 figures.")
+        w("")
+
     # --- with raster -----------------------------------------------------------
     w("### One row of N changes, with the changed pixels rasterised")
     w("")

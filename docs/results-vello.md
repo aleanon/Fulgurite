@@ -62,6 +62,15 @@ Nothing here has moved in thirteen days, which is worth one line because
 everything else in `docs/results-competitive.md` was re-measured in the
 same session and one arm had silently changed underneath it.
 
+## 0a. Re-run by `just compare` (M92/T92.1)
+
+The full-tilt arm (ours `simd,threads`; vello ×16) is part of
+`just compare` since 2026-11-18, eight runs. Its figures, with the commit
+and the date they were measured at, are in `docs/results-competitive.md`
+§8, "The rasteriser against `vello_cpu`", and are not restated here. The
+single-threaded table in §0 is not part of that recipe and was not
+re-run.
+
 ## 1. Single-threaded
 
 | canvas | Mpx | fulgurite | fulgurite+`simd` | vello | ratio |

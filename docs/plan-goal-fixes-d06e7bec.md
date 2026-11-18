@@ -236,6 +236,31 @@ showings live in the results doc and are not repeated.
 - Gate: the same run, in `check-extra`, so the harness cannot rot.
 - The embedded arm is T92.49, after the firmware draws pixels. The
   comparison is re-run at the closing SHA by T92.100.
+- **Built 2026-11-18**; measured at `aef2e72e`. The figures are in
+  `docs/results-competitive.md` §8, written by `just compare`.
+  - The harness is vendored under `benches-competitive/foreign/`, with
+    the licence check in its manifest. The Lumen arms skip by name.
+  - The commit count: §7 was measured at `cb00b43e`. `git rev-list
+    --count cb00b43e..d06e7bec` is 838, and 549 of those touch
+    `crates/`.
+  - **The Slint frame arm is built.** Slint has no stop before pixels,
+    so it is in a table of its own beside the rows that rasterise the
+    damage.
+  - **`Host::pump_with` costs about 1.8 times the hand-assembled loop**
+    on the arm's tree, because a hand-written `update` marks the whole
+    tree. The headline ratios fall by that factor.
+  - **Overturned: nothing in the book or in AGENT.md cites a figure
+    from that document.** The book cites the document once, and that
+    sentence said it measures both backends against other toolkits. It
+    measures neither backend. The sentence is corrected.
+  - **Found: fulgurite's hand-assembled rows are slower than on
+    2026-09-22 while every pinned control arm is faster.** Not
+    bisected. It is a candidate for the speed phase.
+  - **Found: the reference machine reports an i9-14900K**, where every
+    results document says i9-13900KF.
+  - **Not measured:** idle RSS for every arm but fulgurite's, since the
+    reference GPU's driver was not loaded. T92.100 owes it.
+  - `just compare-smoke` is in `check-extra`. It needs a display.
 
 **T92.2 — the profile a consumer ships** (R-g-mem-5, R-g-emb-9,
 R-g-deps-2, R-g-mem-11, R-g-deps-3). Every recorded size, the 80 KB
