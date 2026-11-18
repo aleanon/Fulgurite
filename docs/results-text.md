@@ -1414,9 +1414,10 @@ arm and closes nothing.
 
 **The arm** has two halves.
 
-- **The count** is `an_unchanged_run_is_placed_once_per_raster_that_meets_it`
-  in the shell's `tests/banded.rs`, on the committed face: one list,
-  four regions, rastered twice over. It reads the shell's counters, so
+- **The count** is a test in the shell's `tests/banded.rs`
+  (`an_unchanged_run_is_not_laid_out_again` since T92.15, which changed
+  what it bounds), on the committed face: one list, four regions,
+  rastered twice over. It reads the shell's counters, so
   load cannot move it. It runs in the workspace's nextest run and in
   `just threads`.
 - **The times and the ceiling** are `cargo run --release -p benches
@@ -1476,3 +1477,107 @@ second time for each run), restored to green afterwards:
   for the reading, one invocation: full frame 951.6 us (+218), one
   region 104.9 us (+23), four regions 162.5 us (+41). Each raster row
   moves by about its ceiling, and the ceiling rows do not move.
+
+## M92/T92.15 — placements are kept (2026-11-18)
+
+`docs/plan-goal-fixes-d06e7bec.md` T92.15, R-g-raster-5. The plan asked
+for the placements layout computed to be handed to paint. **Layout
+computes none that paint can use**, which is recorded first; what was
+built is the other fix the finding names, and the three stops of the
+kill rule are read against it.
+
+**What is true of layout.** A measure lays a run out and keeps its box
+only. It does so at the width the parent offered, where paint lays out
+in the box the run was given (plus half a pixel, T45.1). The measurer is
+not told the line pitch; the core applies it to the box afterwards. And
+a `TextArea` measures its document, where paint asks for one visible
+line at a time. So no placement exists at layout that is the one paint
+asks for, and carrying one across would mean laying every measured run
+out a second time, at paint's width, whether or not it is ever drawn.
+
+**What was built.** The canvas keeps each run's placements across
+rasters (`RunStore` in the shell's `text.rs`). A run's placements depend
+on its text, size, weight, pitch and width, and not on where its rect
+is, so a run is found again by those: by a second damage region, and by
+the next frame. A hit compares the whole key, text included. The first
+raster that meets a run lays it out, as before.
+
+### The gate, and the three stops
+
+`an_unchanged_run_is_not_laid_out_again` in the shell's
+`tests/banded.rs`, on the committed face (the count half of T92.14's
+arm, in the workspace's nextest run and in `just threads`):
+
+| pass | runs laid out, four regions | bound |
+|---|---|---:|
+| first frame | 6, 4, 7, 10 for 6, 4, 7, 10 meeting | 1.00 a run |
+| next frame, nothing changed | 0, 0, 0, 0 | **0** |
+| one label edited | 1 | 1 |
+| the same text at its kept width / narrower / larger / bolder | 0 / 1 / 1 / 1 | 0 / 1 / 1 / 1 |
+| pixels against a canvas that kept nothing | 0 bytes differ | 0 |
+
+`benches --bin reshape`, eight invocations a side under `just
+bench-lock`, medians with the eight-run range, us. The parent is T92.14's
+baseline above:
+
+| row | parent | kept | saved | the ceiling |
+|---|---:|---:|---:|---:|
+| full frame | 768.9 (730.2..775.6) | 596.5 (565.6..600.9) | 172.4 | 169.3 |
+| one region | 81.9 (77.3..82.8) | 55.1 (52.6..57.1) | 26.8 | 25.3 |
+| four regions | 121.9 (120.9..127.6) | 91.4 (86.7..92.5) | 30.5 | 34.9 |
+
+**The kept rows were taken on a loaded machine** (load 2.9, after an
+18-minute wait for another agent's builds), so they are upper readings.
+One invocation taken quiet (load 0.6) read 557.8, 54.5 and 86.6 us.
+
+The kill rule's three stops:
+
+| stop | quantity | bound | verdict |
+|---|---|---|---|
+| K81a's rows leave the parent's spread | medians, kept against parent, ms: basic 1 KB 0.165 in 0.165..0.187; basic 100 KB 5.608 in 5.461..5.874; complex 1 KB 0.163 under 0.167..0.176; complex 100 KB 5.930 in 5.641..6.118 | the parent's eight-run range, one-sided | holds |
+| bytes kept per 1,000 visible glyphs | **26,726 B** on the full-frame row; at most half as much again while text changes | 48,740 B | holds |
+| T92.14's ceiling inside its own spread | 169.3 / 25.3 / 34.9 us against spreads of 45.4 / 5.5 / 6.7 | outside | holds |
+
+The K81a rows are eight interleaved invocations a side under `just
+bench-lock`, at load 2.7. A set taken quiet (load 0.5 to 0.7) on the
+prototype before its buffers were sized on first use read the same way:
+0.164 in 0.164..0.175, 5.675 in 5.428..5.922, 0.163 under 0.167..0.176,
+5.795 in 5.632..6.017.
+
+**No stop fired, so it ships.** A keystroke's raster lays out the one
+line that changed: the K81a rows report 21 runs laid out for paint over 21
+keystrokes where the parent laid out 84.
+
+### The bound on what is kept
+
+The store empties itself between rasters, never during one, when it
+holds more than half as much again as the fullest raster has read (and
+more than a floor of 1,024 placements). `kept_placements_are_bounded_by_what_a_raster_reads`:
+2,000 frames of one changing label over a 99,185 B frame peak at
+148,055 B (bound 152,873 B) through 36 resets. A reset costs the next
+raster a layout of what it shows, which is what every raster cost
+before.
+
+**The allocation gate** (`tests/alloc_gate.rs`) had been reading its
+zeros over frames that cycled thirty values. Those are all kept now, so
+its arms warm through two resets and then count frames whose text no
+frame has shown: a run laid out and kept allocates nothing once the
+store's buffers have reached the size they stop at.
+
+**Injections**, each restored to green:
+
+- a kept run is never found: "next frame, nothing changed [20.0, 20.0,
+  260.0, 120.0]: 6 runs laid out where 6 meet the region (bound 0)", and
+  the bound test's "the kept placements reached 198370 B over a 99185 B
+  frame (bound 152873)";
+- the width is not in the key: "key, a narrower box: 0 runs laid out
+  (bound 1)";
+- the text is not in the key: "first frame [20.0, 20.0, 260.0, 120.0]:
+  1 runs laid out where 6 meet the region (bound 6)";
+- the store never empties: "2000 changing frames never emptied the
+  store", holding 1,908,280 B.
+
+**Not done.** The GPU renderer lays every run out on every frame still;
+its draw list is rebuilt whole each frame, so the canvas's store does
+not fit it as it is. And the store is the canvas's own: two canvases
+over one stack each keep their runs.

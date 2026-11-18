@@ -307,7 +307,9 @@ fn each_visible_run_is_shaped_once_per_frame() {
         let mut c = Canvas::with_font(w, h, f);
         let bands = c.bands_for_list(&l, None);
         let _one = one();
-        fulgurite::Renderer::render(&mut c, &l, w, h);
+        // The canvas's first frame: nothing is kept yet, so every visible
+        // run is laid out, and the count is what banding does to it. A
+        // second frame lays out none (M92/T92.15, below).
         let before = text_counters();
         fulgurite::Renderer::render(&mut c, &l, w, h);
         let shaped = text_counters().shaped - before.shaped;
@@ -321,38 +323,57 @@ fn each_visible_run_is_shaped_once_per_frame() {
     assert!(over.is_empty(), "runs shaped more than once per frame (bound 1.00): {over:?}");
 }
 
-/// **A run that did not change is placed again by every raster that meets
-/// it** — M92/T92.14, the count half of R-g-raster-5's arm
-/// (`benches --bin reshape` has the times and the ceiling;
-/// `docs/results-text.md`, "how often text is re-shaped").
+/// **A run that did not change is not laid out again** — M92/T92.15,
+/// R-g-raster-5; the count half of T92.14's arm (`benches --bin reshape`
+/// has the times; `docs/results-text.md`, "how often text is re-shaped"
+/// and "placements are kept").
 ///
-/// One list, rastered region by region as a present does, twice over: the
-/// second pass is the next frame of a screen on which nothing moved. The
-/// count is runs placed per raster against the runs meeting that raster's
-/// region, by the canvas's own cull (the bare rect against the clip).
-/// **1.00 is the baseline, and the bound**: a run is placed once per
-/// raster it meets, never more. A design that carries placements from
-/// layout to paint reads 0.00 on the second pass, which is the gate
-/// T92.15's prototype is judged by; nothing keeps them today.
+/// One list, rastered region by region as a present does, on a canvas
+/// that has drawn nothing. The count is runs laid out per raster against
+/// the runs meeting that raster's region, by the canvas's own cull (the
+/// bare rect against the clip):
+///
+/// - **the first frame**: each region lays out the runs that meet it,
+///   once. 1.00 per run, the bound T92.14 recorded as the baseline for
+///   every raster;
+/// - **the next frame, nothing changed**: 0. Until T92.15 this read 1.00
+///   again, and so did a second region meeting the same run;
+/// - **one label's text changed**: the one run, in the one region it is
+///   in;
+/// - **the accept direction for the key**: the same text at another
+///   width, size or weight is another run, and is laid out.
+///
+/// And the pixels are a cold canvas's: a kept placement draws what a
+/// fresh layout would.
 #[cfg(feature = "truetype")]
 #[test]
-fn an_unchanged_run_is_placed_once_per_raster_that_meets_it() {
+fn an_unchanged_run_is_not_laid_out_again() {
     use fulgurite_shell::text::{text_counters, FontStack};
 
     let (w, h) = (1280u32, 800u32);
-    let mut l = DisplayList::new();
-    l.rect([0.0, 0.0, w as f32, h as f32], GROUND);
-    for col in 0..4 {
-        let x = 16.0 + col as f32 * 300.0;
-        let mut y = 8.0;
-        while y + 20.0 < h as f32 {
-            l.text([x, y, x + 284.0, y + 20.0], &format!("col {col}: the quick brown fox"), 14.0, Color(20, 20, 30, 255));
-            y += 22.0;
+    let scene = |changed: bool| {
+        let mut l = DisplayList::new();
+        l.rect([0.0, 0.0, w as f32, h as f32], GROUND);
+        for col in 0..4 {
+            let x = 16.0 + col as f32 * 300.0;
+            let (mut y, mut row) = (8.0, 0);
+            while y + 20.0 < h as f32 {
+                let s = if changed && col == 0 && row == 2 {
+                    "col 0, row 2: edited".to_string()
+                } else {
+                    format!("col {col}, row {row}: the quick brown fox")
+                };
+                l.text([x, y, x + 284.0, y + 20.0], &s, 14.0, Color(20, 20, 30, 255));
+                y += 22.0;
+                row += 1;
+            }
         }
-    }
+        l
+    };
+    let l = scene(false);
     let regions: [[f32; 4]; 4] =
         [[20.0, 20.0, 260.0, 120.0], [340.0, 300.0, 600.0, 380.0], [640.0, 500.0, 900.0, 640.0], [940.0, 100.0, 1260.0, 300.0]];
-    let meeting = |r: [f32; 4]| {
+    let meeting = |l: &DisplayList, r: [f32; 4]| {
         l.cmds
             .iter()
             .filter(|c| match c {
@@ -363,26 +384,122 @@ fn an_unchanged_run_is_placed_once_per_raster_that_meets_it() {
             })
             .count() as u64
     };
-    let f = FontStack::from_bytes(face(), None).expect("the pinned face parses");
-    let mut c = Canvas::with_font(w, h, f);
+    let stack = || FontStack::from_bytes(face(), None).expect("the pinned face parses");
+    let mut c = Canvas::with_font(w, h, stack());
     let _one = one();
-    fulgurite::Renderer::render(&mut c, &l, w, h);
-    for pass in ["first frame", "next frame, nothing changed"] {
+    let count = |c: &mut Canvas, l: &DisplayList, r: [f32; 4]| {
+        let before = text_counters();
+        c.render_within(l, r);
+        let after = text_counters();
+        assert!(after.drawn > before.drawn, "setup: the raster of {r:?} drew no glyph");
+        after.shaped - before.shaped
+    };
+    let mut wrong = Vec::new();
+    for (pass, per_run) in [("first frame", 1u64), ("next frame, nothing changed", 0)] {
         for r in regions {
-            let want = meeting(r);
-            assert!(want > 0, "setup: no run meets the region {r:?}");
-            let before = text_counters();
-            c.render_within(&l, r);
-            let after = text_counters();
-            let (shaped, drawn) = (after.shaped - before.shaped, after.drawn - before.drawn);
-            assert!(drawn > 0, "setup: the raster of {r:?} drew no glyph");
-            println!(
-                "reshape [{pass}] region {r:?}: {shaped} runs placed for {want} meeting it = {:.2} per run per raster (bound 1.00)",
-                shaped as f64 / want as f64
-            );
-            // The baseline, stated: nothing is kept today, so the count is
-            // exactly the runs meeting the region, on every pass.
-            assert_eq!(shaped, want, "{pass} {r:?}: {shaped} runs placed where {want} meet the region (bound 1.00 per run)");
+            let meet = meeting(&l, r);
+            assert!(meet > 0, "setup: no run meets the region {r:?}");
+            let (shaped, want) = (count(&mut c, &l, r), meet * per_run);
+            println!("reshape [{pass}] region {r:?}: {shaped} runs laid out for {meet} meeting it (bound {want})");
+            if shaped != want {
+                wrong.push(format!("{pass} {r:?}: {shaped} runs laid out where {meet} meet the region (bound {want})"));
+            }
         }
     }
+    // One label edited: region 0 holds it, and lays out that run alone.
+    let edited = scene(true);
+    let shaped = count(&mut c, &edited, regions[0]);
+    println!("reshape [one label edited] region {:?}: {shaped} runs laid out (bound 1)", regions[0]);
+    if shaped != 1 {
+        wrong.push(format!("one label edited: {shaped} runs laid out (bound 1)"));
+    }
+    // The key: one text, at another width, size and weight. Each is its
+    // own run. The first is the scene's own label, already kept.
+    let s = "col 1, row 14: the quick brown fox";
+    let r = [316.0, 316.0, 600.0, 336.0];
+    assert!(r[1] >= regions[1][1] && r[3] <= regions[1][3], "setup: the keyed run is not one region 1 drew");
+    for (what, width, size, weight, want) in [
+        ("the kept run again", 284.0, 14.0, 400.0, 0u64),
+        ("a narrower box", 120.0, 14.0, 400.0, 1),
+        ("a larger size", 284.0, 15.0, 400.0, 1),
+        ("another weight", 284.0, 14.0, 700.0, 1),
+    ] {
+        let mut k = DisplayList::new();
+        k.rect(r, GROUND);
+        k.text_weighted([r[0], r[1], r[0] + width, r[1] + 60.0], s, size, weight, Color(20, 20, 30, 255));
+        let shaped = count(&mut c, &k, [r[0], r[1], r[0] + 300.0, r[1] + 60.0]);
+        println!("reshape [key: {what}]: {shaped} runs laid out (bound {want})");
+        if shaped != want {
+            wrong.push(format!("key, {what}: {shaped} runs laid out (bound {want})"));
+        }
+    }
+    assert!(wrong.is_empty(), "runs laid out, against what the kept placements allow:\n{}", wrong.join("\n"));
+
+    // The pixels: the canvas that kept its placements against one that has
+    // none, over the same frames in the same order.
+    let frames = |c: &mut Canvas| {
+        fulgurite::Renderer::render(c, &l, w, h);
+        fulgurite::Renderer::render(c, &edited, w, h);
+        fulgurite::Renderer::render(c, &l, w, h);
+        c.pixels.clone()
+    };
+    let kept = frames(&mut c);
+    let stats = c.kept_run_stats();
+    assert!(stats.hits > 0, "setup: the warm canvas found no kept run");
+    let cold = {
+        let mut cold = Canvas::with_font(w, h, stack());
+        fulgurite::Renderer::render(&mut cold, &l, w, h);
+        cold.pixels.clone()
+    };
+    let differing = kept.iter().zip(&cold).filter(|(a, b)| a != b).count();
+    println!("reshape [pixels]: {differing} bytes differ between kept placements and a cold canvas (bound 0); {stats:?}");
+    assert_eq!(differing, 0, "a kept placement drew other pixels than a fresh layout");
+}
+
+/// **The kept placements are bounded by what a raster reads** —
+/// M92/T92.15. A label whose text changes on every frame adds a run a
+/// frame; the store empties itself when it holds more than half as much
+/// again as the fullest raster read (and more than its floor), so the
+/// bytes it holds stay under a bound however long the screen runs.
+#[cfg(feature = "truetype")]
+#[test]
+fn kept_placements_are_bounded_by_what_a_raster_reads() {
+    use fulgurite_shell::text::FontStack;
+
+    let (w, h) = (1280u32, 800u32);
+    let frame = |k: usize| {
+        let mut l = DisplayList::new();
+        l.rect([0.0, 0.0, w as f32, h as f32], GROUND);
+        for col in 0..4 {
+            let x = 16.0 + col as f32 * 300.0;
+            let (mut y, mut row) = (8.0, 0);
+            while y + 44.0 < h as f32 {
+                l.text([x, y, x + 284.0, y + 20.0], &format!("col {col}, row {row}: the quick brown fox"), 14.0, Color(20, 20, 30, 255));
+                y += 22.0;
+                row += 1;
+            }
+        }
+        l.text([16.0, 770.0, 1264.0, 792.0], &format!("a row that changes on every frame: {k:06}"), 14.0, Color(20, 20, 30, 255));
+        l
+    };
+    let mut c = Canvas::with_font(w, h, FontStack::from_bytes(face(), None).expect("the pinned face parses"));
+    let _one = one();
+    fulgurite::Renderer::render(&mut c, &frame(0), w, h);
+    let first = c.kept_run_stats();
+    assert!(first.bytes > 0 && first.misses >= 2, "setup: the first frame kept nothing ({first:?})");
+    let mut peak = first.bytes;
+    for k in 1..2000 {
+        fulgurite::Renderer::render(&mut c, &frame(k), w, h);
+        peak = peak.max(c.kept_run_stats().bytes);
+    }
+    let last = c.kept_run_stats();
+    // Half as much again as the frame reads, and the run a frame adds
+    // before the store is next asked whether it is over.
+    let bound = first.bytes * 3 / 2 + 4096;
+    println!(
+        "kept placements over 2000 frames of one changing label: first frame {} B, peak {peak} B (bound {bound}), {} resets (setup >= 1), {} runs laid out",
+        first.bytes, last.resets, last.misses
+    );
+    assert!(last.resets >= 1, "setup: 2000 changing frames never emptied the store ({last:?})");
+    assert!(peak <= bound, "the kept placements reached {peak} B over a {} B frame (bound {bound})", first.bytes);
 }

@@ -431,7 +431,7 @@ fn one_canvas_draws_three_phases_of_one_glyph() {
     let phase1 = derive(&stack, &font, 'l', px, 0);
     let abs = (phase1.centroid() - one.centroid()).abs();
     println!(
-        "'l' at {px} px, x 10, 10⅓, 10⅔: {shaped} runs through the shaper (setup 3); cache misses {} (bound == 3), \
+        "'l' at {px} px, x 10, 10⅓, 10⅔: {shaped} runs through the shaper (setup 1, kept for the other two); cache misses {} (bound == 3), \
          hits {}, resets {}",
         stats.misses, stats.hits, stats.resets
     );
@@ -445,7 +445,10 @@ fn one_canvas_draws_three_phases_of_one_glyph() {
         }
     }
     println!("phase 1 through FontStack::rasterize against the 1× bitmap: |abs| {abs:.3} px (bound {ABS_BOUND:.3})");
-    assert_eq!(shaped, 3, "setup: {shaped} of 3 runs went through the shaper");
+    // One layout for the three commands: they are one run to the canvas's
+    // kept placements (M92/T92.15), and each is given its third where it is
+    // drawn (`pen_of`), which is what the three cache entries below show.
+    assert_eq!(shaped, 1, "setup: the three commands went through the shaper {shaped} times (want 1: one run, kept)");
     assert_eq!(stats.misses, 3, "one glyph at three thirds is {} cache entries, not 3", stats.misses);
     assert!(abs <= ABS_BOUND, "K81d absolute, shipped: phase 1 is {abs:.3} px from the 1× bitmap");
     assert!(failures.is_empty(), "the thirds do not move the ink: {}", failures.join("; "));

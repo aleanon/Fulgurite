@@ -106,6 +106,12 @@ fn frame(bytes: usize) -> (u64, u64, usize) {
     assert_ne!(host.app.ui.area.caret(), caret, "setup: Left did not move the caret");
     let regions: Vec<[f32; 4]> = host.damage().regions([0.0, 0.0, w as f32, h as f32]).collect();
     assert!(!regions.is_empty(), "setup: a caret move damaged nothing");
+    // On a canvas that has kept no run (M92/T92.15): the one that drew
+    // the first frame finds these lines again and places nothing, which
+    // would bound nothing. Its glyph cache is warmed below the count, so
+    // the allocations are the placing's.
+    let mut canvas = Canvas::with_font(w, h, FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses"));
+    canvas.clear(Color(255, 255, 255, 255));
     let before = text_counters().placed;
     let a0 = allocs();
     for r in &regions {

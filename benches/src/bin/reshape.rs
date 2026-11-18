@@ -87,6 +87,26 @@ fn median(t: &mut [f64]) -> (f64, f64) {
 
 /// One row: `regions` rastered `n` times, then the same runs placed alone.
 fn row(name: &str, font: &FontStack, list: &DisplayList, regions: &[[f32; 4]], n: usize) {
+    // Setup, on a canvas that has drawn nothing: the first raster of each
+    // region places exactly the runs the bench's own cull says meet it, so
+    // the ceiling below times the runs a raster asks for.
+    let runs: Vec<Vec<&Cmd>> = regions.iter().map(|r| meeting(list, *r)).collect();
+    let meet: usize = runs.iter().map(Vec::len).sum();
+    assert!(meet > 0, "setup: no run meets the {name} row's regions");
+    for (r, want) in regions.iter().zip(&runs) {
+        let mut fresh = Canvas::with_font(W, H, font.clone());
+        let before = text_counters().shaped;
+        fresh.render_within(list, *r);
+        let first = text_counters().shaped - before;
+        assert_eq!(
+            first,
+            want.len() as u64,
+            "setup: a first raster of {r:?} placed {first} runs, and the bench's own cull finds {} meeting it -- the \
+             ceiling below would time other runs than a raster places",
+            want.len()
+        );
+    }
+
     let mut canvas = Canvas::with_font(W, H, font.clone());
     // Warm: the glyph cache and every buffer hold this frame.
     canvas.render_within(list, [0.0, 0.0, W as f32, H as f32]);
@@ -112,17 +132,7 @@ fn row(name: &str, font: &FontStack, list: &DisplayList, regions: &[[f32; 4]], n
     let shaped = after.shaped - before.shaped;
     let placed = after.placed - before.placed;
     let drawn = after.drawn - before.drawn;
-    let runs: Vec<Vec<&Cmd>> = regions.iter().map(|r| meeting(list, *r)).collect();
-    let meet: usize = runs.iter().map(Vec::len).sum();
-    assert!(meet > 0, "setup: no run meets the {name} row's regions");
     assert!(drawn > 0, "setup: the {name} row drew no glyph");
-    assert_eq!(
-        shaped,
-        (meet * n) as u64,
-        "setup: the counters saw {shaped} runs placed over {n} iterations, and the bench's own cull finds {meet} \
-         runs meeting the regions ({} wanted) -- the ceiling below would time other runs than the raster placed",
-        meet * n
-    );
 
     // The ceiling: the same runs, placed alone, into a warm scratch.
     let mut scratch = ShapeScratch::new();
@@ -146,7 +156,7 @@ fn row(name: &str, font: &FontStack, list: &DisplayList, regions: &[[f32; 4]], n
     let (alone, alone_min) = median(&mut t);
 
     println!(
-        "{name}: {:.2} runs placed per raster for {:.2} meeting it = {:.2} per run per raster \
+        "{name}: {:.2} runs placed per raster for {:.2} meeting it = {:.2} per run per raster, unchanged \
          ({} rasters; {:.1} glyphs placed and {:.1} drawn per raster)",
         shaped as f64 / rasters as f64,
         meet as f64 / regions.len() as f64,
@@ -162,15 +172,19 @@ fn row(name: &str, font: &FontStack, list: &DisplayList, regions: &[[f32; 4]], n
         1e3 * alone / meet as f64,
     );
     if regions.len() == 1 && regions[0] == [0.0, 0.0, W as f32, H as f32] {
-        // What the canvas keeps of one frame's placements: a placement per
-        // glyph of a visible run and a (command, start, end) triple per run.
-        let per_glyph = core::mem::size_of::<fulgurite_shell::text::Placed>();
-        let glyphs = placed / n as u64;
-        let bytes = glyphs as usize * per_glyph + meet * 12;
+        // What the canvas keeps of the frame's placements, by its own
+        // account: placements, keys and the runs' text, with the raster's
+        // (command, start, end) triple per visible run.
+        let kept = canvas.kept_run_stats();
+        let glyphs = drawn / n as u64;
         println!(
-            "{name}: placements kept for the frame: {bytes} B for {glyphs} glyphs of {meet} visible runs \
-             ({per_glyph} B a placement, 12 B a run) = {:.0} B per 1,000 visible glyphs, cleared by the next raster",
-            1e3 * bytes as f64 / glyphs as f64
+            "{name}: placements kept: {} B for {glyphs} visible glyphs of {meet} runs = {:.0} B per 1,000 visible glyphs \
+             (bound 48740); {} runs found kept, {} laid out, {} resets",
+            kept.bytes,
+            1e3 * kept.bytes as f64 / glyphs as f64,
+            kept.hits,
+            kept.misses,
+            kept.resets,
         );
     }
 }

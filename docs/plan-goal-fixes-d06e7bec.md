@@ -684,6 +684,27 @@ prototype with a kill rule, not a fix.
   for one frame today (`docs/results-text.md`).
 - Gate: T92.14's shape-call count at 0 for an unchanged run.
 - Fallback: T92.69's memo work does not depend on this task.
+- **Built 2026-11-18. No stop of the kill rule fired, and it ships, in
+  another shape than the Fix above.** `docs/results-text.md`
+  ("placements are kept") owns the figures.
+  - **The premise was half true.** Layout computes no placement paint
+    can use: a measure keeps a box only, lays out at the offered width
+    where paint lays out in the run's own box, is not told the pitch,
+    and a `TextArea` measures a document where paint asks for a line.
+  - What was built is the finding's other fix: the canvas keeps each
+    run's placements across rasters, found again by text, size, weight,
+    pitch and width. The first raster that meets a run lays it out.
+  - The gate: 0 runs laid out for an unchanged run, by a second region
+    and by the next frame; 1 for an edited label; the pixels are a cold
+    canvas's.
+  - The stops: K81a's rows stay in the parent's spread; the store keeps
+    26,726 B per 1,000 visible glyphs against 48,740; the ceiling was
+    outside its spread.
+  - A full text frame's raster went from 768.9 us to 596.5 (taken loaded), and one
+    damage region's from 81.9 to 55.1.
+  - Not done: the GPU renderer still lays out every run each frame.
+  - For T92.69: an unchanged run costs paint a lookup now, so a widget
+    memo has only the measure side left to save.
 
 **T92.16 — a text seam on the paint side** (R-g-trait-3, R-g-text-4).
 Measuring is a trait; painting is welded to fontdue's `FontStack`, and

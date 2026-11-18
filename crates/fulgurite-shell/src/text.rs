@@ -2038,9 +2038,11 @@ static BIDI: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TextCounters {
     /// Runs laid out to be painted (`place_run` and the canvas's own
-    /// shaping).
+    /// shaping). **Not runs painted**: the software canvas keeps a run's
+    /// placements across rasters (M92/T92.15), so a run it has kept is
+    /// drawn and not counted here. `drawn` says a raster drew text.
     pub shaped: u64,
-    /// Inked glyphs those runs placed — what a frame shaped, whether or
+    /// Inked glyphs those runs placed — what a frame laid out, whether or
     /// not any of it was drawn. The quantity a long run inflates.
     pub placed: u64,
     /// Runs laid out to be measured or shaped for clusters.
@@ -2376,6 +2378,171 @@ impl GlyphCache {
         let &(off, w, h) = self.index.get(&id)?;
         let (off, w, h) = (off as usize, w as usize, h as usize);
         Some((&self.arena[off..off + w * h], w, h))
+    }
+}
+
+/// What a canvas's kept placements have done — M92/T92.15
+/// (`software::Canvas::kept_run_stats`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RunStats {
+    /// Runs answered from the store: nothing was laid out.
+    pub hits: u64,
+    /// Runs laid out and kept.
+    pub misses: u64,
+    /// Times the store emptied itself.
+    pub resets: u64,
+    /// Bytes the store holds now: placements, keys and the runs' text.
+    pub bytes: usize,
+}
+
+/// One kept run: its key, and where its placements are.
+struct KeptRun {
+    /// Range into [`RunStore::texts`].
+    text: (u32, u32),
+    px: u32,
+    weight: u32,
+    width: u32,
+    line_height: u8,
+    /// Range into [`RunStore::placed`].
+    at: (u32, u32),
+    /// The next entry whose hash is the same, or `u32::MAX`.
+    next: u32,
+}
+
+/// **A renderer's placements, kept across rasters** — M92/T92.15
+/// (R-g-raster-5; `docs/results-text.md`, "placements are kept").
+///
+/// A run's placements depend on its text, size, weight, pitch and the
+/// width it is laid out in, and on the stack; not on where its rect is.
+/// So a run that meets a second damage region, or the next frame's
+/// raster, is found here and not laid out again. One arena of placements,
+/// one of the runs' text, and an index by a hash of the whole key. **A
+/// hit compares the whole key, text included**: a hash that collided
+/// would otherwise draw another run's glyphs.
+///
+/// **Bounded by what a frame shows.** The store empties itself, between
+/// rasters and never during one, when it holds more than half as much
+/// again as the most placements one raster has read (and more than
+/// [`RunStore::FLOOR`]). A screen whose text changes every frame
+/// therefore costs one full re-placing per reset, and an unchanged one
+/// costs nothing. The canvas owns it; a change of stack drops it
+/// (`Canvas::set_font`).
+#[derive(Default)]
+pub(crate) struct RunStore {
+    heads: std::collections::HashMap<u64, u32, GlyphHash>,
+    runs: Vec<KeptRun>,
+    texts: String,
+    pub(crate) placed: Vec<Placed>,
+    /// Placements read by the raster in progress, and the most any one
+    /// raster read.
+    touched: usize,
+    high: usize,
+    stats: RunStats,
+}
+
+impl RunStore {
+    /// Placements the store may hold whatever a raster reads: below this
+    /// a reset would save nothing worth a re-placing.
+    const FLOOR: usize = 1024;
+
+    pub(crate) fn stats(&self) -> RunStats {
+        RunStats {
+            bytes: self.placed.len() * core::mem::size_of::<Placed>()
+                + self.runs.len() * (core::mem::size_of::<KeptRun>() + 12)
+                + self.texts.len(),
+            ..self.stats
+        }
+    }
+
+    /// Before a raster's runs are asked for: the one moment the store may
+    /// empty itself, since a raster's runs index into it.
+    pub(crate) fn begin(&mut self) {
+        self.high = self.high.max(self.touched);
+        self.touched = 0;
+        if self.placed.len() > Self::FLOOR.max(self.high + self.high / 2) {
+            self.heads.clear();
+            self.runs.clear();
+            self.texts.clear();
+            self.placed.clear();
+            self.stats.resets += 1;
+        }
+    }
+
+    /// Forget how much a raster has read: the surface changed size, and
+    /// the bound follows what the new one shows.
+    pub(crate) fn resized(&mut self) {
+        self.high = 0;
+        self.touched = 0;
+    }
+
+    fn hash(text: &str, px: u32, weight: u32, width: u32, line_height: u8) -> u64 {
+        use std::hash::Hasher;
+        let mut h = GlyphHasher(0);
+        h.write_u32(px);
+        h.write_u32(weight);
+        h.write_u32(width);
+        h.write_u8(line_height);
+        let mut chunks = text.as_bytes().chunks_exact(8);
+        for c in &mut chunks {
+            h.write_u64(u64::from_le_bytes([c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]]));
+        }
+        for b in chunks.remainder() {
+            h.write_u8(*b);
+        }
+        h.write_u32(text.len() as u32);
+        h.finish()
+    }
+
+    /// The range of [`RunStore::placed`] holding this run's placements,
+    /// laying the run out only if the store does not hold it.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn run(
+        &mut self,
+        font: &FontStack,
+        scratch: &mut ShapeScratch,
+        text: &str,
+        px: f32,
+        weight: f32,
+        line_height: u8,
+        width: f32,
+    ) -> (u32, u32) {
+        let (pxb, wb, widthb) = (px.to_bits(), weight.to_bits(), width.to_bits());
+        let hash = Self::hash(text, pxb, wb, widthb, line_height);
+        let head = self.heads.get(&hash).copied().unwrap_or(u32::MAX);
+        let mut i = head;
+        while let Some(r) = self.runs.get(i as usize) {
+            if r.px == pxb
+                && r.weight == wb
+                && r.width == widthb
+                && r.line_height == line_height
+                && self.texts.get(r.text.0 as usize..r.text.1 as usize) == Some(text)
+            {
+                self.stats.hits += 1;
+                self.touched += (r.at.1 - r.at.0) as usize;
+                return r.at;
+            }
+            i = r.next;
+        }
+        font.place_run_into(scratch, text, px, weight, line_height, width);
+        if self.placed.capacity() == 0 {
+            // First use: room for what the floor lets the store hold, so a
+            // small screen whose text changes never grows it again. A
+            // larger one grows to half as much again as its fullest raster
+            // and stops (`tests/alloc_gate.rs`).
+            self.placed.reserve(Self::FLOOR * 2);
+            self.runs.reserve(Self::FLOOR / 4);
+            self.heads.reserve(Self::FLOOR / 4);
+            self.texts.reserve(Self::FLOOR * 4);
+        }
+        let at = (self.placed.len() as u32, (self.placed.len() + scratch.placed.len()) as u32);
+        self.placed.extend_from_slice(&scratch.placed);
+        let t = (self.texts.len() as u32, (self.texts.len() + text.len()) as u32);
+        self.texts.push_str(text);
+        self.heads.insert(hash, self.runs.len() as u32);
+        self.runs.push(KeptRun { text: t, px: pxb, weight: wb, width: widthb, line_height, at, next: head });
+        self.stats.misses += 1;
+        self.touched += (at.1 - at.0) as usize;
+        at
     }
 }
 

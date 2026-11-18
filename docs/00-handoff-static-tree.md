@@ -1323,7 +1323,11 @@ The years go to:
   A font source **DECIDED** (M92/T92.10, `docs/seams-decision.md` §4):
   `Program::fonts` states which faces, as data; a session is built with no
   stack and is lent the one its renderer draws with
-  (`Session::font_source` out, `Session::set_fonts` in), hot or not. Until M81 it was **OPEN**:
+  (`Session::font_source` out, `Session::set_fonts` in), hot or not.
+  Placements **DECIDED** (M92/T92.15, `docs/results-text.md`
+  "placements are kept"): the renderer keeps a run's placements across
+  rasters; layout hands paint a string and a rect, as before, and no
+  placed-glyph command exists. Until M81 it was **OPEN**:
   `fulgurite-text` shaped for measurement only, and the painter drew
   the unshaped string (§2.1 there; T45.4).
   *M81/T81.5:* selection across bidi runs **DECIDED** for one run: a

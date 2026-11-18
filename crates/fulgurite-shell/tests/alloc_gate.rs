@@ -1039,6 +1039,11 @@ mod truetype {
         FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses")
     }
 
+    /// Frames an arm warms through before it counts: enough changing
+    /// values to empty the canvas's kept runs at least twice, which each
+    /// arm asserts (M92/T92.15).
+    const WARM: i64 = 400;
+
     /// What `frames` frames did, per frame, for the line an arm prints.
     fn per_frame(a: TextCounters, b: TextCounters, frames: usize) -> String {
         let n = frames as f64;
@@ -1062,17 +1067,22 @@ mod truetype {
         let mut m = FontMetrics::new(f.clone());
         let mut host: Host<_, Incremental> = Host::new(PlainApp::default(), 320, 200);
         let mut canvas = Canvas::with_font(320, 200, f);
-        // Warm through every value the counted frames show, so each glyph
-        // they need has been seen once.
-        for i in 0..30 {
-            host.app.count = i;
+        // Warm: every digit's glyph seen, and the canvas's kept runs
+        // through two resets, so its buffers are the size they stop at
+        // (M92/T92.15). Six digits throughout, so the label's own string
+        // never grows.
+        for i in 0..WARM {
+            host.app.count = 100_000 + i;
             host.pump_with(&mut m);
             canvas.render(&host.list, 320, 200);
         }
+        let resets = canvas.kept_run_stats().resets;
+        assert!(resets >= 2, "setup: the kept runs reset {resets} times in {WARM} warm frames (want >= 2)");
         let t0 = text_counters();
         let (mut pump, mut raster) = ((0, 0), (0, 0));
         for i in 0..50 {
-            host.app.count = i % 30;
+            // A value no frame has shown: its run is laid out, not found.
+            host.app.count = 100_000 + WARM + i;
             let a = counters();
             host.pump_with(&mut m);
             let b = counters();
@@ -1139,8 +1149,11 @@ mod truetype {
         canvas.render(&host.list, w, h);
         host.take_damage_for_age(1);
         let mut step = |host: &mut Host<ListApp, Incremental>, canvas: &mut Canvas, k: usize| {
-            let s = if k.is_multiple_of(2) { "row number 5 of the list" } else { "row number 5 OF the list" };
-            host.app.ui.items.items[5].name.set_str(s);
+            // A text no frame has shown, so the row is laid out and not
+            // found among the canvas's kept runs (M92/T92.15). One length
+            // throughout; formatted here, outside the counted span.
+            let s = format!("row number 5 of the list, edit {k:05}");
+            host.app.ui.items.items[5].name.set_str(&s);
             // A direct write is marked by its writer: since M53/T53.3 an
             // unmarked pump is skipped outright, and this one would damage
             // nothing (the setup assertion below says so). Marked here,
@@ -1158,12 +1171,17 @@ mod truetype {
             let c = counters();
             ((b.0 - a.0, b.1 - a.1), (c.0 - b.0, c.1 - b.1), regions)
         };
-        for k in 0..20 {
+        // Warm until the kept runs have emptied twice, so the canvas's
+        // buffers are the size they stop at.
+        let mut k = 0;
+        while canvas.kept_run_stats().resets < 2 {
             step(&mut host, &mut canvas, k);
+            k += 1;
+            assert!(k < 5_000, "setup: the kept runs never reset twice in {k} one-row frames");
         }
         let t0 = text_counters();
         let (mut pump, mut raster, mut regions) = ((0, 0), (0, 0), 0);
-        for k in 0..50 {
+        for k in k..k + 50 {
             let (p, r, n) = step(&mut host, &mut canvas, k);
             pump = (pump.0 + p.0, pump.1 + p.1);
             raster = (raster.0 + r.0, raster.1 + r.1);
@@ -1283,7 +1301,9 @@ mod truetype {
             );
             assert_eq!(host.app.ui.input.as_str(), before, "setup: {name} did not leave the field as it found it");
             assert!(regions >= 20, "setup: {name} damaged nothing ({regions} regions)");
-            assert!(t1.shaped > t0.shaped, "setup: {name} drew no text ({what})");
+            // Drawn, not laid out: a cycle returns to texts the canvas
+            // has kept, so its rasters place nothing (M92/T92.15).
+            assert!(t1.drawn > t0.drawn, "setup: {name} drew no text ({what})");
             if (pump, raster) != ((0, 0), (0, 0)) {
                 failures.push(format!("{name}: pump {pump:?}, raster {raster:?}"));
             }
@@ -1355,7 +1375,7 @@ mod complex {
     /// Plain Latin no longer reaches the shaper at all since K81a's
     /// response, so it could not exercise the shaper's kept scratch.
     fn marked(i: usize) -> String {
-        format!("cafe\u{301} {:02}", i % 30)
+        format!("cafe\u{301} {i:04}")
     }
 
     #[test]
@@ -1365,19 +1385,29 @@ mod complex {
         let mut m = FontMetrics::new(f.clone());
         let mut host: Host<_, Incremental> = Host::new(MarkApp::default(), 320, 200);
         let mut canvas = Canvas::with_font(320, 200, f);
-        let mut values: Vec<String> = (0..30).map(marked).collect();
-        for v in &values {
+        // The 50 counted values first, so the glyph cache has every glyph
+        // of theirs at the third it lands on; then 400 more, so the
+        // canvas's kept runs have emptied twice, their buffers have stopped
+        // growing and the counted values are no longer among them
+        // (M92/T92.15). Each counted frame then lays its run out through
+        // the shaper on the paint side too, which the kept runs' own count
+        // of runs laid out says below.
+        let mut values: Vec<String> = (0..450).map(marked).collect();
+        for v in values[400..].iter().chain(&values[..400]) {
             host.app.ui.value.set_str(v);
             assert!(host.invalidate("value"), "setup: #value is not addressable");
             host.pump_with(&mut m);
             canvas.render(&host.list, 320, 200);
         }
+        let resets = canvas.kept_run_stats().resets;
+        assert!(resets >= 2, "setup: the kept runs reset {resets} times in 400 warm frames (want >= 2)");
+        let laid_out = canvas.kept_run_stats().misses;
         let t0 = text_counters();
         let (mut pump, mut raster) = ((0, 0), (0, 0));
         for i in 0..50 {
-            let v = std::mem::take(&mut values[i % 30]);
+            let v = std::mem::take(&mut values[400 + i]);
             host.app.ui.value.set_str(&v);
-            values[i % 30] = v;
+            values[400 + i] = v;
             assert!(host.invalidate("value"), "setup: #value is not addressable");
             let a = counters();
             host.pump_with(&mut m);
@@ -1394,7 +1424,10 @@ mod complex {
              (bound 0 each); {:.2} runs through the shaper per frame (setup >= 1), {bidi} through unicode_bidi (setup 0)",
             pump.0, pump.1, raster.0, raster.1, shaped as f64 / 50.0
         );
-        assert!(shaped >= 50, "setup: the Complex frames laid nothing out through the shaper ({shaped})");
+        let laid_out = canvas.kept_run_stats().misses - laid_out;
+        assert_eq!(laid_out, 50, "setup: the canvas laid out {laid_out} runs in 50 counted frames (want 50: none found kept)");
+        // Twice a frame: once measured, once placed for the raster.
+        assert!(shaped >= 100, "setup: the Complex frames went through the shaper {shaped} times in 50 frames (want >= 100: a measure and a raster each)");
         assert_eq!(bidi, 0, "setup: a left-to-right label went through unicode_bidi");
         assert_eq!((pump, raster), ((0, 0), (0, 0)), "a Complex left-to-right frame touched the allocator");
     }
@@ -1409,15 +1442,19 @@ mod complex {
         let mut m = FontMetrics::new(f.clone());
         let mut host: Host<_, Incremental> = Host::new(PlainApp::default(), 320, 200);
         let mut canvas = Canvas::with_font(320, 200, f);
-        for i in 0..30 {
-            host.app.count = i;
+        // Warm and counted as `a_truetype_frame_allocates_nothing` is: the
+        // kept runs through two resets, then values no frame has shown.
+        for i in 0..400 {
+            host.app.count = 100_000 + i;
             host.pump_with(&mut m);
             canvas.render(&host.list, 320, 200);
         }
+        let resets = canvas.kept_run_stats().resets;
+        assert!(resets >= 2, "setup: the kept runs reset {resets} times in 400 warm frames (want >= 2)");
         let t0 = text_counters();
         let (mut pump, mut raster) = ((0, 0), (0, 0));
         for i in 0..50 {
-            host.app.count = i % 30;
+            host.app.count = 100_400 + i;
             let a = counters();
             host.pump_with(&mut m);
             let b = counters();

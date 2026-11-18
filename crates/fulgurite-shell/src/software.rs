@@ -125,24 +125,34 @@ impl GlassScratch {
     }
 }
 
-/// A canvas's text scratch: one layout and placement buffer, the
-/// coverage cache (M50/T50.2), and this frame's shaped runs (T50.3).
+/// A canvas's text scratch: one layout buffer, the coverage cache
+/// (M50/T50.2), every run's placements kept across rasters (M92/T92.15),
+/// and which of them this raster draws (T50.3).
 #[cfg(feature = "truetype")]
 #[derive(Default)]
 pub(crate) struct TextState {
     shape: crate::text::ShapeScratch,
     cache: crate::text::GlyphCache,
-    /// The frame's visible runs, in command order: (command index, range
-    /// into `placed`).
+    /// The raster's visible runs, in command order: (command index, range
+    /// into `kept`'s placements).
     runs: Vec<(u32, u32, u32)>,
-    /// Every visible run's placements, back to back.
-    placed: Vec<crate::text::Placed>,
+    /// Every run's placements, kept across rasters (M92/T92.15).
+    kept: crate::text::RunStore,
 }
 
 #[cfg(feature = "truetype")]
 impl TextState {
-    /// **Shape each visible run once, on the frame thread, before any
-    /// band draws** — M50/T50.3, R8-F2.
+    /// **Find each visible run's placements once, on the frame thread,
+    /// before any band draws** — M50/T50.3, R8-F2.
+    ///
+    /// **A run is laid out only if it is not among the kept ones** —
+    /// M92/T92.15, R-g-raster-5. Until then every run meeting the clip was
+    /// laid out again on every call: once per damage region and again on
+    /// the next frame, which was 22% of a text frame's raster and 31% of
+    /// one region's (`docs/results-text.md`, "how often text is
+    /// re-shaped"). A run's placements do not depend on where its rect
+    /// is, so they are kept by text, size, weight, pitch and width
+    /// ([`crate::text::RunStore`]) and read here.
     ///
     /// A band culled a run against its own rows padded by one em and then
     /// shaped the whole run, so a run whose padded reach straddled a strip
@@ -160,7 +170,7 @@ impl TextState {
     /// like with like.
     fn prepare(&mut self, list: &DisplayList, outer: [f32; 4], font: &crate::text::FontStack) {
         self.runs.clear();
-        self.placed.clear();
+        self.kept.begin();
         let mut clip = ClipStack::new(outer);
         for (i, c) in list.cmds.iter().enumerate() {
             match c {
@@ -178,7 +188,11 @@ impl TextState {
                     if clipped(*rect, clip.as_slice()).is_none() {
                         continue;
                     }
-                    font.place_run_into(
+                    // Found among the kept runs, or laid out and kept
+                    // (M92/T92.15): a run that did not change is not laid
+                    // out again by a second region or the next frame.
+                    let (start, end) = self.kept.run(
+                        font,
                         &mut self.shape,
                         list.str_of(*text),
                         *size,
@@ -186,8 +200,7 @@ impl TextState {
                         *line_height,
                         rect[2] - rect[0],
                     );
-                    let start = self.placed.len();
-                    for p in self.shape.placed() {
+                    for p in &self.kept.placed[start as usize..end as usize] {
                         // The column and the phase from one shell function
                         // (`text::pen_of`, M81/T81.8), as the bands and the
                         // GPU decide them.
@@ -199,9 +212,8 @@ impl TextState {
                         if clipped([pen.x, gy, pen.x + pen.w as f32, gy + p.h as f32], clip.with(*rect).as_slice()).is_some() {
                             self.cache.fill(font, pen.id);
                         }
-                        self.placed.push(*p);
                     }
-                    self.runs.push((i as u32, start as u32, self.placed.len() as u32));
+                    self.runs.push((i as u32, start, end));
                 }
                 _ => {}
             }
@@ -250,7 +262,7 @@ impl Surface<'_> {
     /// `Vec` per glyph on every frame (R8-F1: 25.80 allocations a frame on
     /// the allocation gate's own fixture, `docs/results-allocation.md`),
     /// and in every band the run reached (R8-F2). Now `TextState::prepare`
-    /// shapes each visible run once and fills the cache, and this only
+    /// finds or lays out each visible run once and fills the cache, and this only
     /// finds the run by its command index — `cursor` walks forward, since
     /// both are in list order — and blends. A glyph is clipped before its
     /// coverage is looked up, so a glyph outside the clip is never
@@ -278,7 +290,7 @@ impl Surface<'_> {
         if at != index {
             return;
         }
-        for p in &text.placed[a as usize..b as usize] {
+        for p in &text.kept.placed[a as usize..b as usize] {
             let pen = crate::text::pen_of(rect[0] + p.x, p);
             let (gx, gy) = (pen.x, (rect[1] + p.y).round());
             let Some(r) = clipped([gx, gy, gx + pen.w as f32, gy + p.h as f32], clip) else {
@@ -1559,15 +1571,23 @@ impl Canvas {
     /// **Draw text with `font` from the next frame on** — M81/T81.4: how a
     /// window's software backend follows a swap that changed the
     /// program's `Program::shaping` (`Backend::set_font` in
-    /// `fulgurite-winit`). The text scratch and the glyph cache go with
-    /// the old stack: an id is only promised identical bitmaps from the
-    /// stack that made it (`text::GlyphId`), so nothing cached is kept
-    /// across a change of stack. What is already on the canvas is not
+    /// `fulgurite-winit`). The text scratch, the kept placements and the
+    /// glyph cache go with the old stack: an id is only promised identical
+    /// bitmaps from the stack that made it (`text::GlyphId`), and a
+    /// placement is one stack's layout, so nothing cached is kept across a
+    /// change of stack. What is already on the canvas is not
     /// redrawn here; the caller repaints all.
     #[cfg(feature = "truetype")]
     pub fn set_font(&mut self, font: crate::text::FontStack) {
         self.font = Some(font);
         self.text = TextState::default();
+    }
+
+    /// What this canvas's kept placements have done, and the bytes they
+    /// take now — M92/T92.15 ([`crate::text::RunStats`]).
+    #[cfg(feature = "truetype")]
+    pub fn kept_run_stats(&self) -> crate::text::RunStats {
+        self.text.kept.stats()
     }
 
     /// What this canvas's glyph cache has done — M50/T50.2. `uncached`
@@ -1613,6 +1633,8 @@ impl Canvas {
         }
         self.width = width;
         self.height = height;
+        #[cfg(feature = "truetype")]
+        self.text.kept.resized();
         let n = (width as usize * height as usize) * 4;
         let cap = self.pixels.capacity();
         if n > cap || n < cap / 2 {
