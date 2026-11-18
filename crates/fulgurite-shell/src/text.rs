@@ -214,6 +214,8 @@ struct Bold {
     /// The face's index in its collection — M91/T91.29: a `.ttc`'s bold
     /// is not its face 0.
     index: u32,
+    /// What [`faces_parsed`] counts this face's parse under.
+    name: String,
     /// Under `vector-text` (M82/T82.7) the bytes are kept here instead, for
     /// as long as the stack lives: the face's outlines are read from them
     /// ([`FontStack::outline`]), and `bytes` stays empty.
@@ -224,15 +226,16 @@ struct Bold {
 
 impl Bold {
     #[cfg(not(feature = "vector-text"))]
-    fn new(bytes: Option<&[u8]>, index: u32) -> Self {
-        Bold { bytes: std::sync::Mutex::new(bytes.map(<[u8]>::to_vec)), index, face: std::sync::OnceLock::new() }
+    fn new(bytes: Option<&[u8]>, index: u32, name: String) -> Self {
+        Bold { bytes: std::sync::Mutex::new(bytes.map(<[u8]>::to_vec)), index, name, face: std::sync::OnceLock::new() }
     }
 
     #[cfg(feature = "vector-text")]
-    fn new(bytes: Option<&[u8]>, index: u32) -> Self {
+    fn new(bytes: Option<&[u8]>, index: u32, name: String) -> Self {
         Bold {
             bytes: std::sync::Mutex::new(None),
             index,
+            name,
             kept: bytes.map(std::sync::Arc::from),
             face: std::sync::OnceLock::new(),
         }
@@ -247,9 +250,11 @@ impl Bold {
                 let settings = fontdue::FontSettings { collection_index: self.index, ..fontdue::FontSettings::default() };
                 #[cfg(feature = "vector-text")]
                 if let Some(b) = &self.kept {
+                    parse::note(&self.name);
                     return Font::from_bytes(&**b, settings).ok();
                 }
                 let bytes = self.bytes.lock().unwrap_or_else(|e| e.into_inner()).take()?;
+                parse::note(&self.name);
                 Font::from_bytes(bytes, settings).ok()
             })
             .as_ref()
@@ -295,6 +300,7 @@ impl Slot {
                     FaceRef::Bytes { bytes, .. } => bytes.clone(),
                 };
                 let settings = fontdue::FontSettings { collection_index: self.index, ..Default::default() };
+                parse::note(&parse::name(&self.from));
                 let font = Font::from_bytes(&*bytes, settings).ok().map(std::sync::Arc::new);
                 #[cfg(feature = "vector-text")]
                 if font.is_some() {
@@ -427,6 +433,57 @@ fn describe(o: &Origin) -> Arc<str> {
     }
 }
 
+/// **How many times each face has been parsed in this process** — the
+/// counter M92/T92.11's gate reads (`tests/font_sharing.rs`).
+///
+/// A fontdue parse is megabytes of heap and milliseconds, so "was this
+/// face parsed again" is the question that decides what a second window
+/// costs, and a count answers it the same under load. Keyed by the face:
+/// a file's path and collection index, or a buffer's address and length.
+mod parse {
+    use super::{FaceRef, Origin};
+
+    static TABLE: std::sync::Mutex<Vec<(String, u32)>> = std::sync::Mutex::new(Vec::new());
+
+    /// One parse of the face `name` names. A lock and a short scan, beside
+    /// a parse that costs milliseconds.
+    pub(super) fn note(name: &str) {
+        let mut t = TABLE.lock().unwrap_or_else(|e| e.into_inner());
+        match t.iter_mut().find(|e| e.0 == name) {
+            Some(e) => e.1 += 1,
+            None => t.push((name.to_owned(), 1)),
+        }
+    }
+
+    pub(super) fn name(face: &FaceRef) -> String {
+        match face {
+            FaceRef::File { path, index } => format!("{path}#{index}"),
+            FaceRef::Bytes { bytes, index } => format!("bytes@{:p}+{}#{index}", bytes.as_ptr(), bytes.len()),
+        }
+    }
+
+    pub(super) fn origin_name(o: &Origin, bytes: &[u8]) -> String {
+        match o {
+            Origin::File(p, i) => format!("{p}#{i}"),
+            Origin::Shared(b, i) => format!("bytes@{:p}+{}#{i}", b.as_ptr(), b.len()),
+            Origin::Static(b) => format!("bytes@{:p}+{}#0", b.as_ptr(), b.len()),
+            Origin::Unknown => format!("bytes@{:p}+{}#0", bytes.as_ptr(), bytes.len()),
+        }
+    }
+
+    pub(super) fn all() -> Vec<(String, u32)> {
+        TABLE.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+}
+
+/// Every face this process has parsed, and how many times: (the face, as
+/// `path#index` or `bytes@address+length#index`, parses). A face parsed
+/// once per process reads 1 however many sessions, windows and renderers
+/// draw with it — M92/T92.11's gate.
+pub fn faces_parsed() -> Vec<(String, u32)> {
+    parse::all()
+}
+
 /// Whether the "no face" line has been printed (once per process).
 static NO_FACE_SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -526,11 +583,13 @@ impl FontStack {
         let (ri, bi) = (index(&r), index(&b));
         let load = |b: &[u8]| {
             let settings = fontdue::FontSettings { collection_index: ri, ..fontdue::FontSettings::default() };
+            parse::note(&parse::origin_name(&r, b));
             Font::from_bytes(b, settings).ok().map(std::sync::Arc::new)
         };
+        let bold_name = bold.map_or_else(String::new, |bytes| parse::origin_name(&b, bytes));
         Some(FontStack {
             regular: load(regular)?,
-            bold: std::sync::Arc::new(Bold::new(bold, bi)),
+            bold: std::sync::Arc::new(Bold::new(bold, bi, bold_name)),
             fallback: std::sync::Arc::new([]),
             shaping: Shaping::Basic,
             primary: describe(&r),

@@ -1064,3 +1064,39 @@ owner (§1.4 of the plan). The other route, laying a paragraph out in
 chunks that restart at a wrapped line's start, keeps fontdue as it is
 but changes every consumer of the one `Layout` (`shape_into`, `extent`,
 paint), and is a design of its own. T91.83 stays open on that decision.
+
+## M92/T92.11 — one stack per process: the arm (2026-11-18)
+
+`docs/plan-goal-fixes-d06e7bec.md` T92.11 (R-g-mem-1, R-g-desk-2,
+R-g-text-3). Until M92 a window built two font stacks, one for its
+session's measurer and one for its renderer, and a second window built
+two more. T92.10 made a window's two one. This is the second window,
+measured before anything is shared between windows.
+
+**The arm** is `crates/fulgurite-shell/tests/font_sharing.rs`: two
+windows that show the same Latin, Arabic and bold text, under a
+live-bytes counting allocator and the process's parse counter
+(`text::faces_parsed`, keyed by face path and collection index). A
+window there is a session and the canvas its frames are drawn into, lent
+one stack, as a window slot is. Its font heap is its heap less a
+control's: the same window over a stack whose faces are all parsed
+already, 2,465,213 B. Counts and bytes, so no clock and no quiet machine;
+the byte figures move by a few hundred with the length of the checkout's
+path, which the faces' names carry.
+
+| a stack per call (T92.10) | faces window 1 parsed | faces window 2 parsed | window 1's font heap | window 2's font heap | of the first's |
+|---|---:|---:|---:|---:|---:|
+| pinned face | 2 | **2** | 38,023,624 B | 38,023,624 B | **100.0%** |
+| system faces | 3 | **3** | 36,045,408 B | 36,045,408 B | **100.0%** |
+
+The pinned arm is DejaVu Sans as regular and as bold. The system arm on
+the reference machine is Noto Sans regular and bold, and DejaVu Sans for
+the Arabic. A session replaced by one that answers an equal source, as a
+hot swap does, parses 2 faces again.
+
+**The bounds the fix is held to** (the task's kill rule): the second
+window parses no face the first parsed, and its font heap is at most 10%
+of the first's. Both are exceeded here. **The arm moves under its own
+injection**: with the counter's hook in `FontStack::build` removed, the
+pinned arm reads 1 face for window 1 where it read 2, and its setup
+assertion fires.
