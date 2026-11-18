@@ -19,7 +19,8 @@
 //! A session is built with **no** stack. Whoever drives it asks
 //! [`Session::font_source`](crate::session::Session::font_source), finds
 //! or builds the stack for that source
-//! ([`FontStack::shared`](crate::text::FontStack::shared)), and lends it back. [`lend`] is those three steps; the
+//! ([`FontStack::shared`](crate::text::FontStack::shared), one per process
+//! per source), and lends it back. [`lend`] is those three steps; the
 //! window slot, [`Offscreen::for_session`](crate::session::Offscreen::for_session)
 //! and every headless drive call it.
 //!
@@ -121,8 +122,9 @@ pub enum Fallbacks {
 
 /// **Where a program's faces come from** — data only, with no function
 /// pointer and no trait object, so it can cross a hot library's boundary
-/// by value. `Eq` and `Hash`, so a source can be compared with the one a
-/// stack was built from.
+/// by value. `Eq` and `Hash`, so the process finds the stack it already
+/// built for an equal source
+/// ([`FontStack::shared`](crate::text::FontStack::shared)).
 ///
 /// ```
 /// use fulgurite_shell::fonts::{FaceRef, FontSource};
@@ -210,8 +212,8 @@ pub trait Fonts: Send + Sync {
 /// then measures with the block stand-in, as a canvas without a face draws
 /// it; the session says so through the agent.
 ///
-/// Call it again after a hot swap: the new build may name other faces or
-/// another mode.
+/// Call it again after a hot swap: an equal source answers the same stack,
+/// with nothing parsed.
 pub fn lend(session: &mut dyn crate::session::Session) -> Option<Arc<crate::text::FontStack>> {
     let stack = crate::text::FontStack::shared(&session.font_source());
     session.set_fonts(stack.clone().map(|s| s as Arc<dyn Fonts>));

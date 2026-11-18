@@ -1025,7 +1025,7 @@ impl<A: App, I: Invalidation> Program<A, I> {
     ///
     /// | setting | side | read | across a swap |
     /// |---|---|---|---|
-    /// | `Program::fonts`, `Program::shaping` | session | `Session::font_source`, by whoever drives the session, before its first frame | re-asked of the new build's session, which is lent the stack for its answer |
+    /// | `Program::fonts`, `Program::shaping` | session | `Session::font_source`, by whoever drives the session, before its first frame | re-asked of the new build's session; an equal source keeps the stack, and nothing is parsed |
     ///
     /// The source's own `shaping` is replaced by [`Program::shaping`]'s
     /// when the session answers, so the mode has one setter.

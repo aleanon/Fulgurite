@@ -383,7 +383,8 @@ pub trait Session: FrameSource {
     /// **Loader to library**, as [`Session::set_waker`]'s waker is: in a
     /// hot window the object is the loader's stack behind the loader's
     /// vtable, so the library's session and the loader's renderer hold one
-    /// stack.
+    /// stack and a swap whose source is unchanged parses nothing
+    /// (M92/T92.11).
     ///
     /// **A session nobody lent fonts measures with the block stand-in.**
     /// It builds no stack of its own — two that could disagree is the
@@ -1689,11 +1690,19 @@ impl<A: App, P: RecoverPolicy, I: Invalidation> fulgurite_agent::AgentHost for L
     /// `{"face": "block"}` when it was lent no stack, which until T92.10
     /// was one stderr line from the window; else the primary face and the
     /// mode. A drive that expects glyphs can refuse a window on blocks.
+    ///
+    /// `parsed_here` (M92/T92.11) is how many faces the image answering
+    /// has parsed ([`crate::text::faces_parsed`]). A session in a hot
+    /// library is lent the loader's stack and parses none, so it reads 0
+    /// there after any number of swaps; `just hot-window-drive` holds it.
     fn process_info(&self) -> serde_json::Value {
         let mut v = fulgurite_agent::process_block(self.host.strategy(), &crate::process_features());
+        let parsed: u32 = crate::text::faces_parsed().iter().map(|(_, n)| n).sum();
         v["fonts"] = match self.fonts {
-            Some(f) => serde_json::json!({ "face": f.describe(), "shaping": format!("{:?}", f.shaping()) }),
-            None => serde_json::json!({ "face": "block" }),
+            Some(f) => serde_json::json!({
+                "face": f.describe(), "shaping": format!("{:?}", f.shaping()), "parsed_here": parsed,
+            }),
+            None => serde_json::json!({ "face": "block", "parsed_here": parsed }),
         };
         v
     }

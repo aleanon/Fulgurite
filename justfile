@@ -260,6 +260,14 @@ fonts:
     cargo test -q -p fulgurite-shell --features truetype --test shaping --test glyph_placement --test font_discovery --test font_fallback
     cargo test -q -p fulgurite-shell --features truetype --test font_discovery -- --nocapture | grep '^fonts:'
     ./scripts/fonts_masked.sh
+    # M92/T92.11: a second window parses no face the first parsed, and its
+    # font heap is at most 10% of the first's -- counted, on the pinned
+    # face and on the system's; and a swap whose source did not change
+    # parses nothing. Its figures are printed. Refused at fewer than three
+    # tests, so a feature split cannot compile the gate away.
+    out=$(cargo test -q -p fulgurite-shell --features truetype --test font_sharing -- --nocapture --test-threads 1 2>&1) || { echo "$out"; exit 1; }
+    echo "$out" | grep -a 'font-sharing \['
+    echo "$out" | grep -q '^test result: ok. 3 passed' || { echo "fonts: FAIL -- font_sharing did not run its three tests"; exit 1; }
     cargo test -q -p fulgurite-text --test shaping
     cargo test -q -p embedded --test baked_face
     # M81/T81.1 (docs/plan-iced-roadmap.md §3.1): the shell's default-off

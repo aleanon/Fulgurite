@@ -55,7 +55,7 @@ PINNED=(
 )
 # The system leg: cargo args, and the tests that must fail on the requirement.
 SYSTEM_ARGS=(
-    "-p fulgurite-shell --features truetype,shaping,live-agent --test font_discovery --test font_fallback --test program --test scale_memo --test agent_audit_face --test markdown_bullet"
+    "-p fulgurite-shell --features truetype,shaping,live-agent --test font_discovery --test font_fallback --test program --test scale_memo --test agent_audit_face --test markdown_bullet --test font_sharing"
     "-p fulgurite-widgets --test markdown_m69"
 )
 SYSTEM_TESTS=(
@@ -74,6 +74,9 @@ SYSTEM_TESTS=(
     # Noto Sans CJK .ttc. No committed face is a collection.
     a_bold_at_a_collection_index_is_that_face
     a_collection_fallback_is_shaped_at_its_own_index
+    # M92/T92.11: two windows over the system's faces. Its pinned arms, in
+    # the same binary, pass with the fonts hidden.
+    a_second_window_shares_the_systems_faces
 )
 
 fail=0

@@ -549,6 +549,30 @@ nothing.
   before and after one hot swap, bound 0 growth.
 - `windows-rss` is re-read after the fix and recorded, not judged.
 - Depends: T92.10.
+- **Built 2026-11-18. The kill did not fire on either path.**
+  `docs/results-text.md` ("one stack per process") owns the figures.
+  - In process: the second window parses 0 faces and adds 0.0% of the
+    first's font heap, where it parsed every face again and added 100.0%
+    with a stack per call.
+  - Hot: T92.4's answer C holds. The library's session is lent the
+    loader's stack and parses nothing, and the loader parses each face
+    once over six swaps. The measured heap is in the same section.
+  - The fix is `FontStack::shared`: the process's stack for a source,
+    held weakly, so it is freed with its last session and renderer. A
+    source that differs only in its mode takes a clone that shares
+    every parsed face.
+  - The gate is three tests in `tests/font_sharing.rs`, run by `just
+    fonts`, which `just dev-shape` runs; its system arm is in
+    `scripts/fonts_masked.sh`'s system list. The hot path's is
+    `fonts_gate` in `scripts/hot_window_drive.py`, in `just live`.
+  - **The heap bound across a swap cannot tell the two builds apart in
+    process.** A stack per swap replaces one stack with an equal one, so
+    the live heap is the same before and after either way. The parse
+    count is the bound that fires; the heap bound stays as a check on
+    accumulation.
+  - `windows-rss`, software leg only, in `docs/results-windows.md`:
+    +74.5 MB to +29.4 MB for the second window. The GPU legs were not
+    re-read, since the reference GPU's driver was not loaded.
 
 **T92.12 — a fallback question does not parse a face** (R-g-mem-2,
 R-g-text-2). `fallback_for` fully parses each face in list order to

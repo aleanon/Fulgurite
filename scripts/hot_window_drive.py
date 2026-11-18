@@ -5,7 +5,10 @@ Over the agent, against fixtures/hot-window's copy:
      read the bound label. The swapped-in session reports a face, not
      `block`, in `app.diagnostics`' `process.fonts` (M92/T92.10): the
      window lent it the loader's stack through `Hot`'s
-     `Session::set_fonts` forward.
+     `Session::set_fonts` forward. And it is one stack (M92/T92.11):
+     `app.fonts` reads one parse of each face in the loader, and
+     `process.fonts.parsed_here` none in the library -- here, and again
+     after step 9's swap.
   2. bump the kept counter.
   3. edit the source: the label's format string, and in the same write
      `#pic`'s colour in the application's store (M84/T84.6).
@@ -261,6 +264,30 @@ def scale_one():
                       f"(WINIT_X11_SCALE_FACTOR=1 is set by the script; a Wayland session ignores it)")
 
 
+def fonts_gate(when):
+    """M92/T92.11, the hot path: one stack, the loader's, however many builds were swapped in.
+
+    `app.fonts` is answered by the window, in the loader: every face the
+    loader's image has parsed and how many times. `process.fonts.parsed_here`
+    is answered by the session, in the library: how many faces the library's
+    own image has parsed. A swap boots a session with no stack and the window
+    lends it the one it already holds, so the first reads 1 per face and the
+    second 0. A library that built a stack of its own would read above 0,
+    and a loader that built one per swap above 1.
+    """
+    w = call("app.fonts")
+    here = call("app.diagnostics")["process"]["fonts"]
+    n = reloads()["reloads"]
+    worst = max((c for _, c in w["parsed"]), default=0)
+    print(f"hot-window-drive: fonts {when}, after {n} swap(s): the loader parsed {w['parsed']} (bound: each once); "
+          f"the library parsed {here.get('parsed_here')} face(s) (bound 0); the window draws with {w['face']}")
+    assert n >= 1 and w["parsed"], "setup: no swap yet, or the loader parsed no face at all"
+    assert worst == 1, (f"a face was parsed {worst} times in the loader over {n} swap(s): a swap built a stack "
+                        "instead of taking the process's (FontStack::shared)")
+    assert here.get("parsed_here") == 0, (f"the hot library parsed {here.get('parsed_here')} face(s) of its own: "
+                                          "its session was not lent the loader's stack")
+
+
 def shaping_step(leg):
     scale_one()
     rect = band()
@@ -291,6 +318,8 @@ def shaping_step(leg):
                                         "(a mix of a Complex measure and a Basic paint matches neither render)")
     if save:
         open(save, "w").write(post["hash"])
+    # The mode changed and the faces did not: still one parse of each.
+    fonts_gate("after the shaping edit")
     return post
 
 
@@ -626,6 +655,7 @@ print(f"hot-window-drive: the swapped-in session's fonts: {fonts} (bound: a face
 assert fonts is not None, "step 1: the session does not report its fonts (process.fonts)"
 assert fonts.get("face") != "block", ("step 1: the swapped-in session measures with the block stand-in: the "
                                       "window's stack did not reach it (Hot's Session::set_fonts forward)")
+fonts_gate("after the first hot build")
 if only_shaping:
     shaping_step(os.environ.get("FULGURITE_LIVE_STRATEGY", "?"))
     print("hot-window-drive: PASS")

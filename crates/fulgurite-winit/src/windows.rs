@@ -96,10 +96,11 @@ pub struct WindowSlot {
     pub(crate) images: Option<Box<dyn fulgurite::ImageSource>>,
     /// The stack this window's renderer rasterises with — **the one its
     /// session measures with** (M92/T92.10, `docs/seams-decision.md` §4):
-    /// the stack for the session's `Session::font_source`, lent
+    /// the process's stack for the session's `Session::font_source`, lent
     /// to the session when the slot is made and again after every swap
     /// (`fulgurite_shell::fonts::lend`). Per slot, because each window
-    /// program is its own `Program`. `None` is the block stand-in.
+    /// program is its own `Program`; two slots whose programs name equal
+    /// sources hold one `Arc` (M92/T92.11). `None` is the block stand-in.
     pub(crate) font: Option<Arc<FontStack>>,
     /// This window's keyed waker ([`crate::ProxyWaker`]), installed on
     /// its session and on every session a swap puts here.

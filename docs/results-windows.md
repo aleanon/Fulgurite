@@ -372,6 +372,28 @@ Raw launches, kB (one → two): GPU 236,268 → 328,600, 202,500 → 296,624,
 202,352 → 297,316; software 30,180 → 106,468, 30,304 → 106,492, 30,264 →
 106,516.
 
+**Re-read 2026-11-18, after M92/T92.11** (one font stack per process;
+`docs/results-text.md`, "one stack per process"). The software leg
+alone, three launches as the script makes them, on the private Xephyr
+display; recorded, not judged:
+
+| backend | one window | two windows | second window's delta |
+|---|---:|---:|---:|
+| software | 20.8 MB | 50.2 MB | **+29.4 MB** |
+
+Raw launches, kB (one → two): 21,344 → 51,452, 21,348 → 51,604, 21,296 →
+51,428. Against the table above, which was read at M89 on another
+commit, one window is 8.8 MB smaller: about one parse of Noto Sans,
+which the session and the renderer no longer each make. The second
+window's delta
+is not near zero because this fixture's second window is still the only
+one that lays Arabic out, so it loads fallback faces the first never
+needed; it loads each once now, where it loaded each twice. **The GPU
+legs were not re-read**: the reference GPU's driver was not loaded, and
+Xephyr has no adapter. K89b's GPU share is a difference of the two
+legs' deltas, so it needs both read on one build before the rows below
+are compared with this one.
+
 - **The first GPU window's +168.2 MB** is §5's context cost (174 MB on
   `examples/minimal`, `docs/results-gpu.md` §5), re-read on this example.
 - **The second window's delta is mostly not the GPU's.** The software

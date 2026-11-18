@@ -1065,17 +1065,16 @@ chunks that restart at a wrapped line's start, keeps fontdue as it is
 but changes every consumer of the one `Layout` (`shape_into`, `extent`,
 paint), and is a design of its own. T91.83 stays open on that decision.
 
-## M92/T92.11 — one stack per process: the arm (2026-11-18)
+## M92/T92.11 — one stack per process (2026-11-18)
 
 `docs/plan-goal-fixes-d06e7bec.md` T92.11 (R-g-mem-1, R-g-desk-2,
 R-g-text-3). Until M92 a window built two font stacks, one for its
 session's measurer and one for its renderer, and a second window built
-two more. T92.10 made a window's two one. This is the second window,
-measured before anything is shared between windows.
+two more. T92.10 made a window's two one. This is the second window.
 
-**The arm** is `crates/fulgurite-shell/tests/font_sharing.rs`: two
-windows that show the same Latin, Arabic and bold text, under a
-live-bytes counting allocator and the process's parse counter
+**The arm** is `crates/fulgurite-shell/tests/font_sharing.rs`, in `just
+fonts`: two windows that show the same Latin, Arabic and bold text,
+under a live-bytes counting allocator and the process's parse counter
 (`text::faces_parsed`, keyed by face path and collection index). A
 window there is a session and the canvas its frames are drawn into, lent
 one stack, as a window slot is. Its font heap is its heap less a
@@ -1084,19 +1083,58 @@ already, 2,465,213 B. Counts and bytes, so no clock and no quiet machine;
 the byte figures move by a few hundred with the length of the checkout's
 path, which the faces' names carry.
 
-| a stack per call (T92.10) | faces window 1 parsed | faces window 2 parsed | window 1's font heap | window 2's font heap | of the first's |
+| | faces window 1 parsed | faces window 2 parsed | window 1's font heap | window 2's font heap | of the first's |
 |---|---:|---:|---:|---:|---:|
-| pinned face | 2 | **2** | 38,023,624 B | 38,023,624 B | **100.0%** |
-| system faces | 3 | **3** | 36,045,408 B | 36,045,408 B | **100.0%** |
+| pinned face, a stack per call (T92.10) | 2 | **2** | 38,023,624 B | 38,023,624 B | **100.0%** |
+| pinned face, one per process | 2 | **0** | 38,023,976 B | 0 B | **0.0%** |
+| system faces, a stack per call (T92.10) | 3 | **3** | 36,045,408 B | 36,045,408 B | **100.0%** |
+| system faces, one per process | 3 | **0** | 36,045,144 B | 0 B | **0.0%** |
 
 The pinned arm is DejaVu Sans as regular and as bold. The system arm on
 the reference machine is Noto Sans regular and bold, and DejaVu Sans for
-the Arabic. A session replaced by one that answers an equal source, as a
-hot swap does, parses 2 faces again.
+the Arabic. Window 2's whole heap is 2,465,141 B, 72 B under the
+control's, so its font heap reads 0.
 
-**The bounds the fix is held to** (the task's kill rule): the second
-window parses no face the first parsed, and its font heap is at most 10%
-of the first's. Both are exceeded here. **The arm moves under its own
-injection**: with the counter's hook in `FontStack::build` removed, the
-pinned arm reads 1 face for window 1 where it read 2, and its setup
-assertion fires.
+**The kill rule** (the second window parses any face the first parsed,
+or its font heap exceeds 10% of the first's) **does not fire in
+process**: 0 faces, 0.0%. The gate holds both bounds, and that the two
+windows hold one `Arc`.
+
+**A hot swap**, as the loader takes it, in the same file: a session
+replaced by one that answers an equal source is lent the stack already
+held. Faces parsed across the swap 0 (2 with a stack per call), live
+heap 40,527,099 B before and after, growth 0.
+
+**The hot path, on a real library.** T92.4's answer C holds
+(`docs/seams-decision.md` §4): the library's session is lent the
+loader's stack and builds none. `just hot-window-drive`, the hot leg,
+on `fixtures/hot-window`:
+
+| | a stack per swap (T92.10) | one per process |
+|---|---:|---:|
+| parses of each face in the loader, after 1 swap | 2 | **1** |
+| parses of each face in the loader, after 6 swaps | not reached: the gate fails at the first | **1** |
+| faces the library's own image parsed | 0 | **0** |
+
+So the kill does not fire on the hot path either. The loader's count is
+the window's `app.fonts`, and the library's is `process.fonts.parsed_here`
+in `app.diagnostics`, which the session answers from inside the library.
+
+**Resident memory, recorded and not judged.** One run each, `VmRSS`, on
+the private Xephyr display, software canvas:
+
+| | at `c5602505`, before T92.10 | T92.10, a stack per swap | one per process |
+|---|---:|---:|---:|
+| the hot window after its first hot build | 96,540 kB | 60,264 kB | 49,900 kB |
+| the same after four more swaps | 145,964 kB | 108,872 kB | 96,376 kB |
+| growth per swap, the drive's own figure | 16,475 kB | 16,203 kB | 15,492 kB |
+
+The first row is font stacks: the window's renderer and each session
+built their own, about 36 MB apiece once the bold and the Arabic
+fallback are parsed (the system arm above), and now there is one. The
+growth per swap barely moves, because it is the library image a swap
+maps and never unmaps (`docs/step4-hot-reload.md`), not fonts.
+
+`just windows-rss` is re-read in `docs/results-windows.md` (T89.9's
+table): the software canvas's second window fell from +74.5 MB to
++29.4 MB.

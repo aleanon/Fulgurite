@@ -5,10 +5,9 @@
 //! A fontdue parse is megabytes of heap per face, and until M92 every
 //! window paid it twice — once for its session's measurer and once for its
 //! renderer — and a second window paid both again. T92.10 made a window's
-//! two stacks one; this measures a **second window** against the first:
-//! the faces it parses that the first already parsed, and what it adds to
-//! the font heap. The arm, before the fix: it prints, and asserts only
-//! its own setup.
+//! two stacks one; this holds a **second window** to the first's: it
+//! parses no face the first already parsed, and what it adds to the font
+//! heap is a small fraction of what the first cost.
 //!
 //! **The fixture is same-content.** Both windows show the same Latin and
 //! Arabic text, so the second needs exactly the faces the first loaded.
@@ -203,11 +202,8 @@ fn open_with(stack: &FontStack) -> Window {
     Window { session, screen, stack: Some(stack) }
 }
 
-/// Print a reading beside T92.11's bounds: the second window parses no
-/// face, and its font heap is at most 10% of the first's. **Printed, not
-/// held, at this commit**: this is the arm, and a stack is built per
-/// call, so both bounds are exceeded. The commit that shares the stack
-/// asserts them.
+/// Print a reading and hold it to T92.11's bounds: the second window
+/// parses no face, and its font heap is at most 10% of the first's.
 fn judge(what: &str, r: &Reading) {
     // A window's font heap is its heap less the control's.
     let window = r.control;
@@ -230,6 +226,18 @@ fn judge(what: &str, r: &Reading) {
     assert!(n[0] >= 2, "setup: the first window parsed {} face(s): the fixture must need at least two", n[0]);
     assert!(font[0] > 1 << 20, "setup: the first window's font heap is {} B, under a megabyte: nothing was parsed", font[0]);
     assert!(r.ink[0] > 200 && r.ink[1] == r.ink[0], "setup: the two windows did not draw the same text");
+    assert_eq!(
+        n[1], 0,
+        "the second window parsed {:?} again: every face the first parsed is in the process's stack for this source",
+        r.parsed[1]
+    );
+    assert!(r.same_stack, "the second window holds another stack than the first's");
+    assert!(
+        font[1] * 10 <= font[0],
+        "the second window's font heap is {} B, over 10% of the first's {} B",
+        font[1],
+        font[0]
+    );
 }
 
 /// The pinned face as a file, for a reading no machine's fonts change:
@@ -244,6 +252,11 @@ fn pinned() -> FontSource {
 
 /// **In process, the pinned face.** Two windows over one source: the
 /// second parses nothing and adds at most 10% of the first's font heap.
+///
+/// *Injections:* `FontStack::shared` builds a stack per call — the second
+/// window parses both faces again and its font heap is the first's;
+/// `fonts::lend` hands the session one stack and answers another — the
+/// same, by the same assertion.
 #[test]
 fn a_second_window_parses_no_face_the_first_parsed() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
@@ -277,6 +290,10 @@ fn a_second_window_shares_the_systems_faces() {
 /// behind `Hot`, with its own copy of the shell: `just hot-window-drive`
 /// holds that one to the same count, in the loader (`app.fonts`) and in
 /// the library (`process.fonts.parsed_here`, bound 0).
+///
+/// *Injection:* `FontStack::shared` builds a stack per call — the swap
+/// parses both faces and the heap grows by a face before the old session
+/// is dropped; the `Arc` assertion fires.
 #[test]
 fn a_swap_with_an_unchanged_source_parses_nothing_and_grows_no_heap() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
@@ -310,5 +327,7 @@ fn a_swap_with_an_unchanged_source_parses_nothing_and_grows_no_heap() {
         Arc::ptr_eq(&stack, &lent)
     );
     assert!(drawn > 200, "setup: the swapped-in session drew no text");
+    assert_eq!(after - before, 0, "a swap whose source did not change parsed a face");
+    assert!(Arc::ptr_eq(&stack, &lent), "a swap whose source did not change was lent another stack");
     assert!(grew <= 0, "a swap whose source did not change grew the live heap by {grew} B");
 }

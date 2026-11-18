@@ -1599,8 +1599,10 @@ impl Win {
             // **The new build's session is lent its stack** — M92/T92.10,
             // per slot: its `Session::font_source` is asked again, since a
             // build may name other faces or another mode (M81/T81.4, second
-            // review X2). A stack that is not the one this slot holds
-            // reaches its backend, and only this slot is repainted.
+            // review X2). An equal source answers the stack this slot
+            // already holds, and nothing is parsed (M92/T92.11); a
+            // different one reaches this slot's backend, and only this
+            // slot is repainted.
             let font = fulgurite_shell::fonts::lend(&mut *slot.session);
             let kept = match (&slot.font, &font) {
                 (Some(a), Some(b)) => a.same(b),
@@ -2288,6 +2290,32 @@ impl Win {
                     "skipped": s.presents.1,
                     "backend": s.backend.as_ref().map(|b| b.name().to_string()),
                     "interval_ms": s.interval.as_secs_f64() * 1000.0,
+                })));
+                return;
+            }
+            // **`app.fonts` is the window's** — M92/T92.11: the stack this
+            // window's renderer draws with, every face this process has
+            // parsed and how many times, and how many windows hold this
+            // one's stack. The parse counts are the **loader's**: in a hot
+            // window the session is the library's and can only say what
+            // the library parsed (`process.fonts.parsed_here`, which is 0
+            // there), so only the window can say the face was parsed once
+            // however many builds were swapped in. Answered without a
+            // frame.
+            "app.fonts" => {
+                let s = &self.slots[i];
+                let holders = self
+                    .slots
+                    .iter()
+                    .filter(|o| match (&o.font, &s.font) {
+                        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                        _ => false,
+                    })
+                    .count();
+                send(result(serde_json::json!({
+                    "face": s.font.as_deref().map(fulgurite_shell::fonts::Fonts::describe),
+                    "parsed": fulgurite_shell::text::faces_parsed(),
+                    "windows_sharing": holders,
                 })));
                 return;
             }

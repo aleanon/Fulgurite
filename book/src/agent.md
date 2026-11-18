@@ -65,7 +65,11 @@ window's clipboard shortcut, so this is how a drive copies;
 `app.imeArea` answers the IME cursor area the window last passed to the
 platform after a frame, in physical pixels, or `null` (M80/T80.5) — the
 focused field's caret, which is where an input method opens its
-candidate window. `app.windows` lists the open windows — each one's
+candidate window. `app.fonts` answers which stack the window draws with
+(`face`, or `null` for block glyphs), every face the process has parsed
+with its count, and how many windows hold that stack (M92/T92.11); what
+the session measures with is `process.fonts` in `app.diagnostics`, which
+reads `block` when it was lent no face. `app.windows` lists the open windows — each one's
 `key`, the `program` it runs, its `title`, and whether it is
 `windowless` — with `posts`, the `Request::Post`s delivered and those
 dropped because no open window had the key (M89/T89.4), and `app.close`

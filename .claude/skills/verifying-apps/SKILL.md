@@ -119,7 +119,11 @@ focused node's selection onto the system clipboard and read back,
 drive's `input.key` cannot reach; M80/T80.4), and `app.imeArea`
 (`{area}`: the IME cursor area the window last passed to
 `set_ime_cursor_area`, physical `[x0, y0, x1, y1]`, or `null` with no
-caret focused and while a panic is shown; M80/T80.5), and `app.windows`
+caret focused and while a panic is shown; M80/T80.5), and `app.fonts`
+(`{face, parsed, windows_sharing}`: the stack this window draws with,
+`null` for block glyphs; every face the process has parsed with its
+count; how many windows hold this stack — M92/T92.11; what the session
+itself measures with is `app.diagnostics`' `process.fonts`), and `app.windows`
 (`{windows: [{key, program, title, windowless}], posts: {delivered,
 dropped}}` — `posts` counts `Request::Post`s, M89/T89.4) and `app.close`
 (closes the window the request names; the primary's ends the process) —

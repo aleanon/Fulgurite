@@ -484,6 +484,11 @@ pub fn faces_parsed() -> Vec<(String, u32)> {
     parse::all()
 }
 
+/// The process's stacks, by the source each was built from —
+/// [`FontStack::shared`]. Weak: a stack lives as long as a session or a
+/// renderer holds it, and a source nobody uses any more holds no face.
+static SHARED: std::sync::Mutex<Vec<(FontSource, std::sync::Weak<FontStack>)>> = std::sync::Mutex::new(Vec::new());
+
 /// Whether the "no face" line has been printed (once per process).
 static NO_FACE_SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -708,7 +713,7 @@ impl FontStack {
     ///
     /// A new stack on every call, sharing nothing with any other. A
     /// session, a window and a headless drive want
-    /// [`FontStack::shared`].
+    /// [`FontStack::shared`], which builds one per source per process.
     pub fn from_source(source: &FontSource) -> Option<Self> {
         let read = |f: &FaceRef| -> Option<(Arc<[u8]>, Origin)> {
             Some(match f {
@@ -742,16 +747,30 @@ impl FontStack {
         Some(stack.with_shaping(source.shaping))
     }
 
-    /// **The stack for `source`, as the `Arc` a session and its renderer
-    /// share** — what [`crate::fonts::lend`] hands both. `None` as
-    /// [`FontStack::from_source`] answers it, said once per process on
-    /// stderr.
+    /// **The process's stack for `source`** — M92/T92.11: built the first
+    /// time a source is asked for, and the same `Arc` for every equal
+    /// source after, so a session's measurer, its window's renderer, a
+    /// second window and the session a hot swap boots all hold one stack
+    /// and each face is parsed once (`tests/font_sharing.rs` counts).
     ///
-    /// A new stack on every call for now: two windows whose programs name
-    /// equal sources each parse their faces. M92/T92.11 makes it one per
-    /// source per process.
+    /// Held weakly: when the last session and renderer drop it, its faces
+    /// go with it. `None` as [`FontStack::from_source`] answers it, said
+    /// once per process on stderr; a source that found nothing is asked
+    /// again next time, since a face may have been installed since.
     pub fn shared(source: &FontSource) -> Option<Arc<Self>> {
-        let Some(stack) = Self::from_source(source).map(Arc::new) else {
+        let mut table = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+        table.retain(|(_, w)| w.strong_count() > 0);
+        if let Some(stack) = table.iter().find(|(s, _)| s == source).and_then(|(_, w)| w.upgrade()) {
+            return Some(stack);
+        }
+        // The same faces in another mode: a clone of that stack, which
+        // shares every parsed face with it, laid out this source's way.
+        let other_mode = table
+            .iter()
+            .find(|(s, _)| s.primary == source.primary && s.fallbacks == source.fallbacks)
+            .and_then(|(_, w)| w.upgrade())
+            .map(|stack| Arc::new((*stack).clone().with_shaping(source.shaping)));
+        let Some(stack) = other_mode.or_else(|| Self::from_source(source).map(Arc::new)) else {
             if !NO_FACE_SAID.swap(true, std::sync::atomic::Ordering::Relaxed) {
                 // A machine with no face we recognise still gets a window;
                 // it gets the block stand-in, which is honest about it.
@@ -759,6 +778,7 @@ impl FontStack {
             }
             return None;
         };
+        table.push((source.clone(), Arc::downgrade(&stack)));
         Some(stack)
     }
 
