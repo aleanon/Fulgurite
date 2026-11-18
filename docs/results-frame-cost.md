@@ -448,6 +448,65 @@ again at once and the loop spins.
 
 M53/T53.4 adds a per-motion row here.
 
+## One frame loop — M92/T92.34 (2026-11-18)
+
+`Host::pump_with` and `Host::tick` are `fulgurite::driver::Driver`'s
+`pump` and `tick` now (`docs/seams-decision.md` §1): the order of a
+frame is written once, in the core, and the `std` host adds its own
+steps as that driver's hooks (`crates/fulgurite-shell/src/hooks.rs`).
+T92.34's kill rule was written before the port: any row of the frame
+arm above its parent's spread, `just idle-count` above its bounds, or a
+non-zero `alloc_gate.rs` arm. **None fired.**
+
+**The frame arm**, `R=1 benches-competitive/run.sh -p fulgurite-frame`,
+eight interleaved invocations a side under `just bench-lock`, this tree
+against its parent `79a7638a`, microseconds. One-minute load 0.94 to
+1.04 over the sixteen runs (the last two pairs were taken at 1.04);
+the lock's own verdict was "quiet". Read one-sided: a row fires when
+this tree's median is above the parent's maximum.
+
+| row | parent min | median | max | this tree min | median | max | |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `idle (floor)` | 49.1 | 54.5 | 57.7 | 51.6 | 53.1 | 56.9 | inside |
+| `ALL rows: layout` | 1064.4 | 1105.6 | 1153.2 | 1064.9 | 1122.0 | 1127.4 | inside |
+| `ALL rows: +paint` | 1171.1 | 1216.0 | 1245.6 | 1174.5 | 1234.3 | 1239.8 | inside |
+| `layout` | 17.1 | 17.2 | 18.0 | 17.0 | 17.1 | 18.0 | inside |
+| `+paint` | 35.6 | 36.3 | 37.8 | 35.6 | 36.3 | 37.5 | inside |
+| `+render (full)` | 126.1 | 126.8 | 133.7 | 126.2 | 127.2 | 133.0 | inside |
+| `+render (damage)` | 67.8 | 68.0 | 71.7 | 67.4 | 67.8 | 71.3 | inside |
+| `pump: idle` | 4.5 | 4.8 | 4.9 | 4.4 | 4.5 | 4.7 | inside |
+| `pump (Host)` | 63.6 | 64.7 | 66.8 | 63.2 | 64.3 | 66.3 | inside |
+| `ALL rows: pump (Host)` | 1202.6 | 1251.8 | 1292.6 | 1204.8 | 1211.3 | 1265.1 | inside |
+| `+paint (culled)` | 18.9 | 19.5 | 20.0 | 18.8 | 18.9 | 19.9 | inside |
+
+Only the three `pump` rows run `Host::pump_with`; the ladder above them
+is a loop the arm assembles from the passes and cannot see this change.
+They are the ones the kill is about, and none of the three medians is
+above its parent's.
+
+**Wakes**, `just idle-count` on a private X server (counts, taken at
+loads of 1.7 to 3.8): a still window drew 0 frames with 2 loop-thread
+wakes in 60 s (bound 4); a 120 ms timer drew 1,000 frames for 500
+periods (bounds 500 to 1,002); the windowless daemon 0 frames still and
+500 frames for 500 periods; a polled live sheet 241 wakes for 240 polls
+(bound 243) and 0 frames. Every leg is inside its bounds, and the
+frames are the figures of the Idle section above.
+
+**Allocations**: `tests/alloc_gate.rs`, 19 tests, every arm 0.
+
+**The same frames.** The workspace's tests with the shadow oracle
+compiled in judged 1,703 frames and reported no divergence (1,686 and
+none at the parent; the difference is the new gate's own frames). The
+gate itself is `fixtures/driver-gate`: one scripted session on the
+driver with a firmware's host parts and on `Host`, compared frame by
+frame by the stream both fold, eight steps and their echoes, equal.
+
+**What changed in a number this file reports**: the stage times
+(`Host::stage_timings`) are the intervals between the driver's stage
+hooks, read from one clock. The visibility watch and clearing the list
+are inside the paint stage's interval now; they were outside every
+stage, in the gap `StageTimes::gap` reports.
+
 ## M44/T44.6 — an event writes the nodes it changed (2026-09-26)
 
 `pass::dispatch` published hover, press and focus by writing every node

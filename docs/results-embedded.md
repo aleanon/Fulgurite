@@ -152,7 +152,7 @@ hand-assembled twin's by at most K4 (550 B, on `size`), and `just stack`
 must pass without refitting `STACK_BASE_BYTES`. **Both clauses fired.**
 The firmwares keep their own loops, R-g-emb-5 closes as decided
 against, and the driver stays in the core for the hosts that can afford
-it: T92.34 ports the `std` host onto it.
+it: the `std` host runs on it (T92.34).
 
 **The twins do the same work.** `firmware_twin_hand` and
 `firmware_twin_driver` (`fixtures/embedded/src/bin/`) run one session on

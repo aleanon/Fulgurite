@@ -9,7 +9,8 @@
 //! acceptance test.
 #![forbid(unsafe_code)]
 
-use fulgurite::cx::{BlockMetrics, LayoutCx, TextMeasure};
+use fulgurite::cx::{BlockMetrics, TextMeasure};
+use fulgurite::driver::mark_node;
 use fulgurite::desc::NodeState;
 use fulgurite::display::{Cmd, Color, DisplayList, Renderer};
 use fulgurite::event::App;
@@ -17,7 +18,7 @@ use fulgurite::invalidate::Invalidation;
 use fulgurite::retain::{Damage, Incremental, Retention};
 use fulgurite::style::{Rule, Style};
 use fulgurite::widget::{Node, Widget};
-use fulgurite::{pass, Constraints, Event, Point};
+use fulgurite::{pass, Event};
 
 /// M83/T83.1: what a backend must do to put a frame on screen, and what
 /// it is built from (`docs/plan-gpu-extension.md`, D1 b). Behind
@@ -29,6 +30,7 @@ pub mod backend;
 pub mod contrast;
 /// M53/T53.0: what a pump did, counted.
 pub mod frame_cost;
+mod hooks;
 /// M12/T12.2: golden images, with a diff artifact.
 pub mod golden;
 // M84/T84.1: `ImageStore`, the images an application owns, and behind
@@ -189,8 +191,68 @@ fn sign_leaves(
     }
 }
 
-/// A running application: the tree, its parallel arrays, the one input
-/// queue, and the frame's display list.
+/// [`Host`]'s frame driver: sixteen overlays and a queue of sixty-four
+/// events (M92/T92.34). A menu inside a menu inside a modal is four
+/// overlays deep.
+pub type HostDriver<R, I> = fulgurite::driver::Driver<R, I, fulgurite::overlay::Overlays<16>, 64>;
+
+/// What a [`Host`] lends its driver for one call.
+macro_rules! parts {
+    ($s:ident) => {
+        fulgurite::driver::Parts {
+            app: &mut $s.app,
+            styles: &mut $s.styles,
+            states: &mut $s.states,
+            input: &mut $s.input,
+            palette: &$s.palette,
+            size: $s.size,
+            scale: $s.scale,
+        }
+    };
+}
+
+/// A [`Host`]'s own points in the frame's order, over its fields
+/// (`hooks.rs`). `$since` is when the stage now running began.
+macro_rules! hooks {
+    ($s:ident, $since:expr) => {
+        hooks::HostHooks {
+            inbox: &mut $s.inbox,
+            ledger: &mut $s.ledger,
+            spawner: &mut $s.spawner,
+            unspawned: &mut $s.unspawned,
+            unknown_kind: &mut $s.unknown_kind,
+            refusals: &mut $s.refusals,
+            answer_changed: &mut $s.answer_changed,
+            view_watch: &$s.view_watch,
+            view_seen: &mut $s.view_seen,
+            view_pending: &mut $s.view_pending,
+            running: &mut $s.running,
+            sub_started: &mut $s.sub_started,
+            sub_stopped: &mut $s.sub_stopped,
+            sheet: &mut $s.sheet,
+            #[cfg(feature = "agent")]
+            sheet_findings: &mut $s.sheet_findings,
+            sheet_source: &$s.sheet_source,
+            sheet_key: &mut $s.sheet_key,
+            on_key: $s.on_key,
+            on_menu: $s.on_menu,
+            menu: $s.menu,
+            quit: &mut $s.quit,
+            passes: &mut $s.passes,
+            stages: &mut $s.stages,
+            since: $since,
+            #[cfg(feature = "shadow-oracle")]
+            shadow: &mut $s.shadow,
+            #[cfg(feature = "shadow-oracle")]
+            shadow_scratch: &mut $s.shadow_scratch,
+            #[cfg(feature = "shadow-oracle")]
+            frame: $s.frame,
+        }
+    };
+}
+
+/// A running application: the tree, its parallel arrays, the frame
+/// driver with its input queue, and the frame's display list.
 pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite::Boundaries<256>> {
     pub app: A,
     /// Results produced off the frame loop — M28/T28.2.
@@ -207,10 +269,6 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     /// be put in it, and the drain is a `try_recv` that always answers
     /// empty.
     pub inbox: fulgurite::inbox::Inbox<A::Msg>,
-    /// The last drain hit its per-frame cap, so more may be waiting —
-    /// M28/T28.2. A shell asks for another frame rather than the host
-    /// raising the cap.
-    more_deferred: bool,
     /// An answer applied by [`Host::answer`] changed something —
     /// M88/T88.3. The next pump ORs it into the drains' change flag
     /// before the idle-skip check, and [`Host::more_deferred`] reports
@@ -218,18 +276,6 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     answer_changed: bool,
     /// Answers [`App::answered`] did not model (`None`). Monotonic.
     unmodelled_answers: usize,
-    /// The overlay focus was last moved into, and where it came from —
-    /// M57/A12. `None` when focus is not held by an overlay.
-    overlay_focus: Option<(u32, Option<u32>)>,
-    /// An overlay opened or closed on the last paint and focus is owed a
-    /// move next frame, so the shell should ask for one (M57/A12).
-    focus_owed: bool,
-    /// The node that took the last wheel, and how long until the gesture
-    /// counts as ended — M57/B40 (`Event::ScrollEnd`).
-    scroll_end: Option<(u32, f32)>,
-    /// The node the pointer is resting on, and how long until that counts
-    /// as hover intent — M57/B35 (`Event::Linger`).
-    linger: Option<(u32, f32)>,
     /// The nodes whose table entry carries `NodeDesc::WATCHES_VIEW` —
     /// M85/T85.3, scanned from `SUB_TABLE` once, in [`Host::new`]. Empty
     /// for a tree with no such node, which then pays one empty-slice
@@ -300,37 +346,29 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     /// the pointer has left it without reinstating the per-motion
     /// ancestor walk M9 refused.
     pub input: fulgurite::event::InputState,
-    /// Subtrees the last paint deferred to the overlay phase.
+    /// **The frame's order, and the state it keeps between frames** —
+    /// M92/T92.34 (`docs/seams-decision.md` §1).
     ///
-    /// **Added M24/T24.2**, and until then `Popup` did not work from
-    /// this host at all — which is every example and every window, since
-    /// `Host` is the front door. `Painter::defer` answered `false` with
-    /// no sink, so a popup painted *inline*, in tree order, and the
-    /// backgrounds of its later siblings drew straight over it;
-    /// `dispatch` rather than `dispatch_overlaid` meant Escape and
-    /// click-outside dismissal never ran either. The machinery had
-    /// shipped in M15 with nothing wired to it.
+    /// [`Host::pump_with`] and [`Host::tick`] are this driver's `pump`
+    /// and `tick`, with this host's fields lent to it and `hooks.rs` as
+    /// its hooks. It holds what was this struct's until T92.34: the
+    /// input queue, the overlays the last paint deferred (M24/T24.2:
+    /// sixteen, and a full sink refuses rather than dropping silently),
+    /// the retention `R` and the invalidation `I`, the wheel-end,
+    /// hover-intent and long-press clocks, the touch that drives the
+    /// pointer, whether an arena still owes the cascade a pass, and the
+    /// last frame's damage and marks.
     ///
-    /// Sixteen, and a full sink refuses rather than dropping silently —
-    /// see [`fulgurite::overlay::Overlays`]. Sixteen simultaneously
-    /// open overlays is a menu inside a menu inside a modal, four deep.
-    overlays: fulgurite::overlay::Overlays<16>,
-    queue: fulgurite::InputQueue,
-    /// The touch id that drives the pointer, from its `Begin` until it
-    /// lifts or is cancelled — M44/T44.4. See [`Host::pump_with`].
-    primary_touch: Option<u32>,
-    /// **The primary touch held still** — M90/T90.3
-    /// (`docs/plan-desktop-integration.md`, "Every route to a context
-    /// menu becomes one event"). Fed every `Touch` in the pump, ticked in
-    /// [`Host::tick`] beside the linger clock, and folded into
-    /// [`Host::next_deadline_ms`]. When it fires the host asks for a
-    /// context menu at the touch point and marks the touch `touch_spent`.
-    /// One recognizer per host, not per node.
-    long_press: fulgurite::gesture::LongPress,
-    /// The primary touch has asked for a context menu, so its `End` is a
-    /// `PointerCancel`, not a release: a control that activates on
-    /// release does not, and the menu just opened is not dismissed.
-    touch_spent: bool,
+    /// `R` is a type parameter rather than a feature so `Rebuild` stays
+    /// available in the same binary as the oracle every incremental gate
+    /// is compared against (`docs/plan-architecture-v2.md` M8b). `I` is a
+    /// second one for the same reason (`docs/plan-invalidation.md`
+    /// T16.7): `Everything` is the whole-tree walk *and* the oracle a
+    /// bounded walk is checked against. It defaults to `Boundaries<256>`
+    /// since M34/T34.2 — the type the window runs by default
+    /// (`session::DefaultInval`, chosen per program since M55/T55.4) — so
+    /// a headless `Host<A>` and a window draw with one strategy.
+    pub driver: HostDriver<R, I>,
     /// Surface size in **physical** pixels — what a window reports.
     size: (u32, u32),
     /// Physical pixels per logical pixel (M10b).
@@ -351,45 +389,6 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     passes: frame_cost::PassCounts,
     /// The last pump's stages and whole — M53/T53.1. See [`Host::stage_timings`].
     stages: frame_cost::StageTimes,
-    /// How much of the previous frame is kept, and what changed
-    /// (`docs/plan-architecture-v2.md` M8b). A type parameter rather
-    /// than a feature so `Rebuild` stays available in the same binary
-    /// as the oracle every incremental gate is compared against.
-    retain: R,
-    last_damage: Damage,
-    /// Which subtrees changed since the last frame —
-    /// `docs/plan-invalidation.md` T16.7.
-    ///
-    /// A second type parameter beside `R`, and for the same reason:
-    /// `Everything` is the whole-tree walk *and* the oracle a bounded
-    /// walk is checked against, so both must be constructible in one
-    /// binary. It defaults to `Boundaries<256>` since M34/T34.2 — the
-    /// same type the window runs by default (`session::DefaultInval`,
-    /// chosen per program since M55/T55.4) — so a
-    /// headless `Host<A>` and a window draw with one strategy. It was
-    /// `Everything` until then, and every headless test ran the
-    /// strategy no user did.
-    invalidation: I,
-    /// Whether an arena still owes the cascade a pass.
-    ///
-    /// **Set by a change, cleared by the pass that follows it.** A
-    /// stylesheet is applied before the first frame and an arena belongs
-    /// to a widget the application can swap in afterwards — so a rule
-    /// naming a node inside a repeated row was dead until this existed
-    /// (`fulgurite::style::cascade_arenas_deep`, M27/T27.11). Run
-    /// after `App::update` and before layout, which is when the swapped
-    /// subtree exists and before anything measures it.
-    ///
-    /// Only the arenas: the main table was cascaded when the sheet was
-    /// set, and re-running that every frame an application changed is
-    /// the per-frame cascade M16 removed.
-    ///
-    /// **Owed, then paid only inside the frame's marks** (M53/T53.2):
-    /// every site that sets this also marks where its change landed, and
-    /// the pump asks only the marked nodes for arenas
-    /// (`style::cascade_arenas_marked`). A frame that marked everything
-    /// walks the whole table.
-    arenas_dirty: bool,
     /// The last stylesheet applied — M25/T25.2.
     ///
     /// Kept because the cascade consumes a sheet and keeps only its
@@ -404,7 +403,7 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     /// The palette every look is resolved against — M25/T25.3.
     ///
     /// Data, swapped at runtime by [`Host::set_palette`], and handed to
-    /// `layout` through [`LayoutCx::with_palette`]. `Palette::LIGHT` until
+    /// `layout` through [`fulgurite::LayoutCx::with_palette`]. `Palette::LIGHT` until
     /// set.
     palette: fulgurite::style::Palette,
     /// The fill table as the program wrote it — M82/T82.3, kept so
@@ -447,10 +446,6 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     tray: Option<tray::TraySpec<A>>,
     /// The key hook answered [`program::KeyOutcome::Quit`] — M60/T60.1.
     quit: bool,
-    /// What the last frame had marked when it cleared — M29/T29.3.
-    last_marks: fulgurite::invalidate::Marks,
-    /// Whether the last frame owed the arenas a cascade — M29/T29.4.
-    last_arenas_owed: bool,
     #[cfg(feature = "shadow-oracle")]
     shadow: Shadow,
     /// The oracle's retained buffers — M41/T41.2.
@@ -581,166 +576,14 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// one that fell back to marking everything draw the same pixels;
     /// this is what tells them apart.
     pub fn last_marks(&self) -> fulgurite::invalidate::Marks {
-        self.last_marks
+        self.driver.last_marks()
     }
 
     /// Whether the last frame owed the arenas a cascade — M29/T29.4. Set
     /// by any binding write, narrowed or not, because nothing shows a
     /// binding cannot change a template's styles (§2.4).
     pub fn last_arenas_owed(&self) -> bool {
-        self.last_arenas_owed
-    }
-
-    /// Judge the frame just painted against a whole-tree one — M34/T34.1,
-    /// redesigned by M41/T41.2 (`docs/plan-boundaries-repair.md` §2.2).
-    ///
-    /// **When it runs: after paint and `retain.finish`**, so the frame it
-    /// judges is the bounded pass's own output, painted before anything
-    /// here touched a widget. T34.1's first version ran *before* paint,
-    /// and its second layout re-ran every `layout` on the live widgets —
-    /// a `TextInput`'s scroll, a `Repeat`'s binds — so paint then drew
-    /// the repaired widgets and the oracle judged a frame it had already
-    /// fixed. Every defect it could see, it hid (R1-F6).
-    ///
-    /// **What it compares, in order:**
-    ///
-    /// 1. Each live **leaf's own paint** — every node with no table
-    ///    children, which includes an arena container such as `Repeat` —
-    ///    is signed from the bounded widgets *before* the second layout.
-    /// 2. It lays out and places again under [`Changed::ALL`] into a
-    ///    scratch copy of the states, and paints the whole tree — the
-    ///    host's focus ring included, as the live frame draws it — into
-    ///    a scratch list through `Scaled` —
-    ///    **not** `Recording`, so retention, `last_damage` and the
-    ///    journal are untouched — with scratch overlays.
-    /// 3. `NodeState`, field by field: the first node that differs is
-    ///    named with `size`, `pos`, `colour`, `font` or `shape`.
-    /// 4. Otherwise the two lists' hashes. If they differ the leaf whose
-    ///    signature moved is named with `field: "paint"` — state a widget
-    ///    keeps for itself, which `NodeState` cannot show. A list that
-    ///    differs with no leaf's signature moved is a container's own
-    ///    internal state, and is reported against the root, still
-    ///    `"paint"`.
-    ///
-    /// **What it cannot avoid: it repairs the frames *after* the one it
-    /// judges.** Widgets are not `Clone` and `App` is not either, so the
-    /// second layout runs on the live widgets, and the next frame starts
-    /// from what it wrote. A defect is one report on its first frame, not
-    /// pixels that persist — which is why a drive judging `Boundaries`
-    /// keeps a leg without this feature (`plan-boundaries-repair.md` §0
-    /// rule 2). **And a defect whose first visible frame is a later one is
-    /// never reported** (M91/T91.3): a leaf cache left stale by an unmarked
-    /// write that draws nothing yet is repaired by this relayout on the
-    /// write's own frame, so the frame that would show it is correct.
-    /// Measured on a probe leaf in `tests/shadow_masking.rs`: on screen
-    /// without the oracle, unnamed with it, in every arm.
-    ///
-    /// One host, not two: a second host would run every handler and
-    /// spawn every task twice. It reports rather than panics, because a
-    /// panic in a debug window becomes a panic screen; set
-    /// `FULGURITE_SHADOW_ABORT=1` to make it abort instead.
-    ///
-    /// **`FULGURITE_SHADOW_TALLY=<file>`** appends one line per compared
-    /// frame to that file — `c`, or `d <exe> <thread> <frame> <node>
-    /// <field>` for a host's first divergence — so a sweep over many
-    /// processes, such as `cargo test --workspace` with this feature, can
-    /// say how many frames it judged and where (M41/T41.7). Every host in
-    /// every process appends to the one file; each line is written whole.
-    ///
-    /// **What it costs:** one whole-tree layout, place and paint, plus a
-    /// paint of every leaf twice, on every frame the oracle is compiled
-    /// into. A diagnostic behind its own feature; recorded, not gated.
-    ///
-    /// [`Changed::ALL`]: fulgurite::invalidate::Changed::ALL
-    #[cfg(feature = "shadow-oracle")]
-    fn shadow_check(&mut self, metrics: &mut dyn TextMeasure, limits: fulgurite::Constraints) {
-        let table = <A::Tree as Widget>::SUB_TABLE;
-        let mut sc = core::mem::take(&mut self.shadow_scratch);
-        // 1. The bounded widgets' own paint, before anything repairs it.
-        shadow_live(self.app.tree(), table, &mut sc.live);
-        // M82/T82.3: the scratch list resolves `fill` against the frame's
-        // table (it survives `clear`, so this covers both signings and the
-        // whole-tree frame), or every filled node would differ by its
-        // gradient.
-        sc.list.set_fills(&self.list.fills);
-        sign_leaves(self.app.tree(), table, &sc.live, &self.states, &mut sc.list, &mut sc.before);
-
-        // 2. The whole-tree frame, into scratch.
-        let mut scratch = self.states.clone();
-        {
-            let mut cx = LayoutCx::with_changed(metrics, fulgurite::invalidate::Changed::ALL)
-                .with_palette(&self.palette)
-                .with_scale(self.scale)
-                .with_viewport(fulgurite::Size { w: limits.max_w, h: limits.max_h });
-            let tree = self.app.tree_mut();
-            tree.layout(&mut cx, limits, &self.styles, &mut scratch, 0);
-            tree.place(Point::default(), &self.styles, &mut scratch, 0);
-        }
-        sc.list.clear();
-        sc.list.set_bounds(self.list.bounds);
-        {
-            let mut ov = fulgurite::overlay::Overlays::<16>::default();
-            let mut out = fulgurite::Scaled::new(&mut sc.list, self.scale);
-            pass::paint_overlaid(self.app.tree(), &scratch, &mut out, &mut ov);
-            paint_focus_ring::<A>(&self.input, &scratch, &ov, &self.palette, &mut out);
-        }
-        let lists_differ = sc.list.hash_from(0) != self.list.hash_from(0);
-        self.shadow.compared += 1;
-        shadow_tally(None);
-        if self.shadow.first.is_some() {
-            self.shadow_scratch = sc;
-            return;
-        }
-
-        // 3. `NodeState`, the more specific answer when it has one.
-        //
-        // The *deepest* differing node on the first chain, not the first
-        // in table order: a leaf that grew grows every ancestor, and the
-        // root is not what changed. Pre-order makes it one forward scan —
-        // a differing node inside the current one's subtree is a
-        // descendant of it.
-        let differs = |a: &NodeState, b: &NodeState| -> Option<&'static str> {
-            Some(if a.size != b.size {
-                "size"
-            } else if a.pos != b.pos {
-                "pos"
-            } else if a.bg != b.bg || a.fg != b.fg || a.border_color != b.border_color {
-                "colour"
-            } else if a.font_size != b.font_size || a.font_weight != b.font_weight {
-                "font"
-            } else if a.radius != b.radius || a.pad != b.pad || a.focus_ring != b.focus_ring {
-                "shape"
-            } else {
-                return None;
-            })
-        };
-        let mut found: Option<(u32, &'static str)> = None;
-        let mut end = self.states.len();
-        for (i, (a, b)) in self.states.iter().zip(&scratch).enumerate() {
-            if i >= end {
-                break;
-            }
-            if let Some(field) = differs(a, b) {
-                found = Some((i as u32, field));
-                end = fulgurite::style::subtree_range(table, i).end.min(end);
-            }
-        }
-        // 4. The lists, attributed to the leaf whose own paint moved.
-        if found.is_none() && lists_differ {
-            sign_leaves(self.app.tree(), table, &sc.live, &scratch, &mut sc.list, &mut sc.after);
-            let leaf = sc.before.iter().zip(&sc.after).position(|(a, b)| a != b);
-            found = Some((leaf.unwrap_or(0) as u32, "paint"));
-        }
-        self.shadow_scratch = sc;
-        if let Some((node, field)) = found {
-            let d = Divergence { frame: self.frame, node, field };
-            shadow_tally(Some(&d));
-            if std::env::var_os("FULGURITE_SHADOW_ABORT").is_some() {
-                eprintln!("shadow oracle: {d:?}");
-                std::process::abort();
-            }
-            self.shadow.first = Some(d);
-        }
+        self.driver.last_arenas_owed()
     }
 
     /// What the shadow oracle has seen — M34/T34.1.
@@ -814,9 +657,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// or the idle fast path would keep a list nothing re-rendered and
     /// report no damage for a surface that needs all of it.
     pub fn repaint_all(&mut self) {
-        self.retain.reset();
-        self.last_damage = Damage::All;
-        self.invalidation.mark_all();
+        self.driver.reset();
     }
 
     /// Clear the failure, so the next guarded entry runs again — M36.
@@ -831,7 +672,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     #[cfg(panic = "unwind")]
     pub fn retry(&mut self) {
         self.failure = None;
-        while self.queue.pop().is_some() {}
+        while self.driver.queue.pop().is_some() {}
     }
 
     /// Restore what a mid-frame panic can leave inconsistent — M36 §2.2.
@@ -848,11 +689,9 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     #[cfg(panic = "unwind")]
     fn recover_from_panic(&mut self) {
         self.list.clear();
-        self.overlays = Default::default();
-        self.retain.reset();
-        self.last_damage = Damage::All;
-        self.invalidation.mark_all();
-        self.arenas_dirty = true;
+        self.driver.overlays = Default::default();
+        self.driver.reset();
+        self.driver.owe_arenas();
         self.input.capture = None;
         self.input.pressed = None;
         self.input.hovered = None;
@@ -864,14 +703,12 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         // R-shell-host-1): the screen swallows its `End`, so a latched
         // primary made every later finger a second one, and its long
         // press still came due after the retry.
-        self.primary_touch = None;
-        self.touch_spent = false;
-        self.long_press = Default::default();
+        self.driver.forget_touch();
         for n in self.states.iter_mut() {
             n.pressed = false;
             n.hovered = false;
         }
-        while self.queue.pop().is_some() {}
+        while self.driver.queue.pop().is_some() {}
     }
 
     /// Jobs held for a spawner that has not been installed yet.
@@ -921,8 +758,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         if let Some(key) = self.sheet_key.as_mut() {
             let _ = key.changed(&self.app);
         }
-        self.invalidation.mark_all();
-        self.arenas_dirty = true;
+        self.driver.invalidate_all();
         // **Last frame's visibility describes the old application**
         // (M85/T85.3, X8): forget it, so the adopted one hears `true`
         // from each watched node already in view on its first frame.
@@ -992,13 +828,8 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         Host {
             app,
             inbox: fulgurite::inbox::Inbox::new(),
-            more_deferred: false,
             answer_changed: false,
             unmodelled_answers: 0,
-            overlay_focus: None,
-            focus_owed: false,
-            scroll_end: None,
-            linger: None,
             view_watch,
             view_seen,
             view_pending: Vec::new(),
@@ -1016,11 +847,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             states: vec![NodeState::default(); n],
             list: DisplayList::new(),
             input: fulgurite::event::InputState::default(),
-            overlays: Default::default(),
-            queue: fulgurite::InputQueue::new(),
-            primary_touch: None,
-            long_press: Default::default(),
-            touch_spent: false,
+            driver: Default::default(),
             size: (width, height),
             scale: 1.0,
             frame: 0,
@@ -1029,10 +856,6 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             last_paint_ns: 0,
             passes: frame_cost::PassCounts::default(),
             stages: frame_cost::StageTimes::default(),
-            retain: R::default(),
-            last_damage: Damage::All,
-            invalidation: I::default(),
-            arenas_dirty: true,
             sheet: Vec::new(),
             #[cfg(feature = "agent")]
             sheet_findings: Vec::new(),
@@ -1049,8 +872,6 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             menu: None,
             quit: false,
             held: Vec::new(),
-            last_marks: fulgurite::invalidate::Marks::default(),
-            last_arenas_owed: false,
             #[cfg(feature = "shadow-oracle")]
             shadow: Shadow::default(),
             #[cfg(feature = "shadow-oracle")]
@@ -1098,7 +919,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         // M82/T82.3: a fill's role-named stops resolve against the palette
         // too. Marked by the line below whether or not they moved.
         self.resolve_fills();
-        self.invalidation.mark_all();
+        self.driver.invalidation.mark_all();
     }
 
     /// Install the program's fill table — M82/T82.3
@@ -1118,7 +939,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         self.fill_table.clear();
         self.fill_table.extend_from_slice(table);
         if self.resolve_fills() {
-            self.invalidation.mark_all();
+            self.driver.invalidation.mark_all();
         }
     }
 
@@ -1190,26 +1011,6 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         &self.sheet_findings
     }
 
-    /// Keep the sheet in force, and lint it where anything can read the
-    /// findings.
-    ///
-    /// The sheet itself is kept unconditionally: [`Host::set_palette`]
-    /// re-cascades it when a palette role resolves differently
-    /// (M25/T25.11), which has nothing to do with the agent.
-    fn keep_sheet(&mut self, sheet: &[Rule]) {
-        self.sheet.clear();
-        self.sheet.extend_from_slice(sheet);
-        #[cfg(feature = "agent")]
-        {
-            let mut found = core::mem::take(&mut self.sheet_findings);
-            found.clear();
-            fulgurite::style::lint_sheet_deep(self.app.tree_mut(), sheet, &mut |f| {
-                found.push(f)
-            });
-            self.sheet_findings = found;
-        }
-    }
-
     /// Mark the subtree rooted at **every** node carrying
     /// `#[widget_id(wid)]` as changed (T16.7; every match since
     /// M46/T46.2).
@@ -1233,11 +1034,11 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         // Owed, and paid only inside the subtrees marked below
         // (M53/T53.2): an id whose subtree holds no arena costs no
         // cascade.
-        self.arenas_dirty = true;
+        self.driver.owe_arenas();
         let table = <A::Tree as Widget>::SUB_TABLE;
         let mut any = false;
         for root in fulgurite::style::WidMatches::new(table, wid) {
-            self.invalidation.mark(fulgurite::style::subtree_range(table, root));
+            self.driver.invalidation.mark(fulgurite::style::subtree_range(table, root));
             any = true;
         }
         any
@@ -1248,36 +1049,30 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     pub fn invalidate_all(&mut self) {
         // A subtree may be new, and a new arena has never seen the
         // sheet (M27/T27.11).
-        self.arenas_dirty = true;
-        self.invalidation.mark_all();
+        self.driver.invalidate_all();
     }
 
     /// What the frame just pumped considered changed. For tests and for
     /// finding out whether the set is collapsing every frame, which is
     /// the failure mode that makes the machinery pointless.
     pub fn changed(&self) -> fulgurite::invalidate::Changed<'_> {
-        self.invalidation.view()
+        self.driver.invalidation.view()
     }
 
     /// Apply a stylesheet. Re-runs the cascade, which is the only pass
     /// that walks the table linearly and the only one that does not run
     /// every frame.
     pub fn set_stylesheet(&mut self, sheet: &[Rule]) {
-        // `cascade_deep`, not `cascade`: a rule must be able to reach a
-        // repeater's template row or an `Either` branch, which are not
-        // in the table (`docs/plan-review-fixes.md` F4.5).
-        // Against the host's palette, so a role in the sheet resolves to
-        // the theme in force rather than the light default (M25/T25.11).
-        fulgurite::style::cascade_deep_with(
-            self.app.tree_mut(),
-            sheet,
-            &self.palette,
+        hooks::apply_sheet(
+            &mut self.app,
             &mut self.styles,
+            &self.palette,
+            &mut self.driver.invalidation,
+            &mut self.sheet,
+            #[cfg(feature = "agent")]
+            &mut self.sheet_findings,
+            sheet,
         );
-        self.keep_sheet(sheet);
-        // A stylesheet can change any node's size, so nothing is known
-        // to be clean any more.
-        self.invalidation.mark_all();
     }
 
     /// Re-cascade the subtree under every node carrying `#[widget_id(wid)]`.
@@ -1316,11 +1111,17 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         }
         // The whole sheet is the one now in force, so it is the one kept
         // and linted.
-        self.keep_sheet(sheet);
+        hooks::keep_sheet(
+            &mut self.app,
+            &mut self.sheet,
+            #[cfg(feature = "agent")]
+            &mut self.sheet_findings,
+            sheet,
+        );
         // Scoped, so the invalidation is too — the same ranges the
         // cascade just rewrote.
         for root in fulgurite::style::WidMatches::new(table, wid) {
-            self.invalidation.mark(fulgurite::style::subtree_range(table, root));
+            self.driver.invalidation.mark(fulgurite::style::subtree_range(table, root));
         }
         true
     }
@@ -1333,13 +1134,11 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             return;
         }
         self.size = (width, height);
-        self.retain.reset();
-        self.last_damage = Damage::All;
         // Every laid-out position changed, so nothing kept from the
         // previous frame describes the next one — including the dirty
         // set, whose ranges are about a tree that no longer has those
         // sizes.
-        self.invalidation.mark_all();
+        self.driver.reset();
     }
 
     /// Queue one input. OS input, agent-synthesized input and test input
@@ -1354,21 +1153,21 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// slider (R3-F2). What is still refused is counted, and
     /// [`Host::dropped_inputs`] says how much.
     pub fn post(&mut self, ev: Event) {
-        self.queue.push_merged(ev);
+        self.driver.queue.push_merged(ev);
     }
 
     /// How many input events this host has ever lost for want of queue
     /// room — M44/T44.5. Non-zero means input was lost, not that the
     /// queue is full now; the agent reports it in `app.diagnostics`.
     pub fn dropped_inputs(&self) -> u32 {
-        self.queue.dropped()
+        self.driver.queue.dropped()
     }
 
     /// How many more events [`Host::post`] can take before a pump,
     /// counting none that would merge — what a caller feeding a burst
     /// (a paste, the agent's `input.type`) chunks against.
     pub fn input_room(&self) -> usize {
-        self.queue.room()
+        self.driver.queue.room()
     }
 
     /// **An assistive technology's action on node `node`** — M54/T54.4
@@ -1404,7 +1203,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// something must know whether its press will reach it or only close
     /// a popup (M56's sidebar walk).
     pub fn open_overlays(&self) -> usize {
-        fulgurite::overlay::OverlaySink::len(&self.overlays)
+        fulgurite::overlay::OverlaySink::len(&self.driver.overlays)
     }
 
     /// **The pointer has rested, now** -- what `LINGER_MS` of real time
@@ -1416,8 +1215,9 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// next input (`input.hover` with `rest`), which slept 700 ms per
     /// action for it and spent most of a widget-drive leg doing so.
     pub fn rest_now(&mut self) -> bool {
-        let Some((n, _)) = self.linger else { return false };
-        self.linger = Some((n, 0.0));
+        if !self.driver.rest_now() {
+            return false;
+        }
         self.tick(0.0);
         true
     }
@@ -1477,16 +1277,6 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         self.stages
     }
 
-    /// Logical viewport: the physical surface divided by the scale.
-    fn limits(&self) -> Constraints {
-        Constraints {
-            min_w: 0.0,
-            max_w: self.size.0 as f32 / self.scale,
-            min_h: 0.0,
-            max_h: self.size.1 as f32 / self.scale,
-        }
-    }
-
     /// Physical pixels per logical pixel. 1.0 until a shell says
     /// otherwise.
     pub fn scale(&self) -> f32 {
@@ -1505,9 +1295,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             return;
         }
         self.scale = scale;
-        self.retain.reset();
-        self.last_damage = Damage::All;
-        self.invalidation.mark_all();
+        self.driver.reset();
     }
 
     /// Whether the last frame's drain hit its cap and more deferred
@@ -1521,60 +1309,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// window answers a request after its frame, so the frame that shows
     /// the answer is one it must ask for.
     pub fn more_deferred(&self) -> bool {
-        self.more_deferred || self.focus_owed || self.answer_changed
-    }
-
-    /// **Focus into an overlay that opened, and back when it closes** —
-    /// M57/A12 (`docs/plan-widget-fixes.md`).
-    ///
-    /// A dialog, a sheet or a picker that opened left focus where it was,
-    /// behind it, so a keyboard user met a modal they could not reach
-    /// (`docs/widget-audit.md` X8, Modal). The overlays are what the
-    /// *last* paint deferred, so this runs at the start of a pump: an
-    /// overlay topmost now that was not before takes focus onto its first
-    /// focusable, if it has one; when the overlay focus was moved into is
-    /// gone, focus goes back to where it came from.
-    ///
-    /// **Restored only if it was moved.** A chooser's list has nothing
-    /// focusable, so focus stays on its field; restoring "where focus
-    /// was" when that list closed would hand focus back to the field, and
-    /// a focus arriving at a chooser's field opens it (A7).
-    fn settle_overlay_focus(&mut self) {
-        use fulgurite::overlay::OverlaySink;
-        self.focus_owed = false;
-        let table = <A::Tree as Widget>::SUB_TABLE;
-        let top = (!self.overlays.is_empty()).then(|| self.overlays.at(self.overlays.len() - 1));
-        let before = self.input.focus;
-        match (top, self.overlay_focus) {
-            (Some(t), held) if held.map(|(o, _)| o) != Some(t) => {
-                let span = fulgurite::style::subtree_range(table, t as usize);
-                let inside = self.input.focus.is_some_and(|f| span.contains(&(f as usize)));
-                if inside {
-                    return;
-                }
-                let first = pass::next_focusable_in(table, &self.states, &self.styles, None, span);
-                if let Some(f) = first {
-                    let from = held.map_or(self.input.focus, |(_, from)| from);
-                    self.overlay_focus = Some((t, from));
-                    self.input.focus = Some(f);
-                }
-            }
-            (None, Some((o, from))) => {
-                self.overlay_focus = None;
-                // Back only if focus is gone or still inside what closed —
-                // not if the press that closed it focused something else.
-                let span = fulgurite::style::subtree_range(table, o as usize);
-                if self.input.focus.is_none_or(|f| span.contains(&(f as usize))) {
-                    self.input.focus = from.filter(|&f| (f as usize) < table.len());
-                }
-            }
-            _ => return,
-        }
-        if self.input.focus != before {
-            pass::publish_focus(&mut self.states, &mut self.input);
-            let mut consumed = pass::Consumed::default();
-            pass::tell_focus(&mut self.app, &self.input, before, &mut consumed);
-        }
+        self.driver.more() || self.answer_changed
     }
 
     /// Install the spawner deferred work runs on — M28/T28.3.
@@ -1604,72 +1339,6 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         spawn_on(&mut self.spawner, &mut self.inbox, &mut self.ledger, &mut self.unspawned, job)
     }
 
-    /// Start what appeared, stop what vanished, leave the rest alone.
-    ///
-    /// Identity is `(kind, key)` — values — so the diff is a set
-    /// difference and nothing hashes any code. A subscription already
-    /// running is **left alone**: restarting it every frame is the
-    /// defect this exists to prevent, and `sub_started` is how a test
-    /// sees the difference.
-    fn diff_subscriptions(&mut self) {
-        // The application owns the set and mutates it when its state
-        // changes, exactly as it owns the outbox. The host only reads —
-        // which means there is no "re-declare" hook to forget to call,
-        // and no frame in which the set is momentarily empty.
-        let declared: Vec<(u64, u64)> = match self.app.subscriptions() {
-            Some(s) if !s.as_slice().is_empty() || !self.running.is_empty() => {
-                s.as_slice().to_vec()
-            }
-            // Nothing declared and nothing running: the overwhelmingly
-            // common case, and it must cost a `None` check and no more.
-            _ => return,
-        };
-
-        // Stopped: running and no longer declared. **The job is told**
-        // (M84/T84.7): its `JobTrack` flag is set, so the body's next
-        // `Sender::is_stopped` answers true and this frame's drain — which
-        // runs after this diff — drops anything it sent. Until T84.7 the
-        // entry was only forgotten, and the worker ran on into the inbox.
-        let stopped: Vec<(u64, u64)> =
-            self.running.iter().copied().filter(|r| !declared.contains(r)).collect();
-        for s in &stopped {
-            self.running.retain(|r| r != s);
-            self.sub_stopped += 1;
-            self.ledger.stop(fulgurite::deferred::Descriptor { kind: s.0, step: 0, payload: s.1 });
-        }
-
-        // Started: declared and not already running. A subscription is
-        // spawned through `Host::spawn` like any other job, and its
-        // results come back through the inbox — `docs/events-decision.md`
-        // is absolute that the inbox is the only way deferred work
-        // re-enters the app. Only where it runs differs: it is `long`
-        // (M91/T91.35).
-        for d in &declared {
-            if self.running.contains(d) {
-                continue;
-            }
-            self.running.push(*d);
-            self.sub_started += 1;
-            let desc = fulgurite::deferred::Descriptor { kind: d.0, step: 0, payload: d.1 };
-            match A::job_for(desc) {
-                Some(job) => {
-                    // **`long`**: a subscription's body may run until it
-                    // is stopped, so `Threads` gives it a thread of its
-                    // own rather than a worker it would hold for ever
-                    // (M91/T91.35, R-core-data-3). The one place it is
-                    // set.
-                    self.spawn(fulgurite::spawn::Job {
-                        desc,
-                        job,
-                        on_fail: Some(A::failed),
-                        long: true,
-                    });
-                }
-                None => self.unknown_kind += 1,
-            }
-        }
-    }
-
     /// Subscriptions started and stopped since this host was made.
     pub fn subscription_counts(&self) -> (usize, usize) {
         (self.sub_started, self.sub_stopped)
@@ -1682,44 +1351,6 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// difference. Counted apart from the epoch's drops ([`Inbox::stale`](fulgurite::inbox::Inbox::stale)).
     pub fn stopped_dropped(&self) -> usize {
         self.inbox.stopped_dropped()
-    }
-
-    /// Drain the application's outbox: every descriptor a handler pushed
-    /// or a timer fired, each answered by the **currently loaded** build.
-    ///
-    /// [`fulgurite::deferred::drain`] does the walk, and it is the same
-    /// walk a host with no allocator runs. `App::now` is asked first, and
-    /// its message is applied on the spot (M92/T92.31): the return value
-    /// is whether any such message changed something, which the pump
-    /// marks as it marks an inbox message. What `now` declines is paired
-    /// here with the job `fn` from `App::job_for` and handed to the
-    /// spawner.
-    ///
-    /// As many as the outbox held on entry: a message applied here that
-    /// pushes is drained by the next frame, or this would have no bound.
-    fn drain_outbox(&mut self) -> bool {
-        let Host { app, spawner, inbox, ledger, unspawned, unknown_kind, .. } = self;
-        let done = fulgurite::deferred::drain(app, |_, d| match A::job_for(d) {
-            Some(job) => {
-                spawn_on(
-                    spawner,
-                    inbox,
-                    ledger,
-                    unspawned,
-                    fulgurite::spawn::Job { desc: d, job, on_fail: Some(A::failed), long: false },
-                );
-            }
-            // **An unrecognised `(kind, step)` is dropped and
-            // counted**, never guessed at — `docs/plan-tasks.md`
-            // §2.1. Guessing is what makes a renumbering silently
-            // run the wrong step.
-            None => *unknown_kind += 1,
-        });
-        // The tables' refusal counters, read while the application is
-        // in hand (M92/T92.36): the hooks take `&mut`, and what reads
-        // this has `&self`.
-        self.refusals = fulgurite::deferred::refusals(&mut self.app);
-        done.changed
     }
 
     /// Descriptors dropped because the loaded build does not recognise
@@ -1996,340 +1627,6 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         (x / self.scale, y / self.scale)
     }
 
-    /// Dispatch one event now, outside the queue: what `pump_with` does
-    /// with each event it drains, and what a paste that falls back to
-    /// typing does with each character (M45/T45.7). Whether a node took
-    /// it.
-    fn dispatch_now(&mut self, ev: &Event, consumed: &mut pass::Consumed) -> bool {
-        // `dispatch_overlaid`: an overlay takes pointer hits first,
-        // Escape closes the topmost, and a press outside every open
-        // one dismisses them and is consumed. `self.overlays` is
-        // what the *last* paint deferred, which is deliberate — what
-        // can be clicked is what was drawn.
-        pass::dispatch_overlaid_into(
-            &mut self.app,
-            &self.styles,
-            &mut self.states,
-            &mut self.input,
-            &self.overlays,
-            ev,
-            consumed,
-        )
-    }
-
-    /// Offer a key press dispatch did not consume to the program's key
-    /// hook ([`program::Program::on_key`]) — M60/T60.1. Whether the hook
-    /// handled it (`Handled` or `Quit`); `false` with no hook, for a
-    /// release, and for a key the focused node owns.
-    ///
-    /// **Owned is not the same as consumed** (`docs/plan-tally-slim.md`
-    /// §2.1): a focused node answering `Node::owns_arrows` — a text
-    /// field, a slider — owns its navigation and editing keys whether or
-    /// not it acted on them, because dispatch reports an arrow at a
-    /// field's edge as not consumed, and that arrow must not nudge the
-    /// application.
-    fn key_hook(&mut self, ev: &Event) -> bool {
-        let Some(hook) = self.on_key else { return false };
-        let Event::Key { key, down: true } = *ev else { return false };
-        if self.focus_owns(key) {
-            return false;
-        }
-        match hook(self.app.state_mut(), key, self.input.mods) {
-            program::KeyOutcome::Ignored => false,
-            program::KeyOutcome::Handled => true,
-            program::KeyOutcome::Quit => {
-                self.quit = true;
-                true
-            }
-        }
-    }
-
-    /// Whether the focused node owns `key` whether or not it acted on it,
-    /// so neither the accelerators nor the key hook are offered it:
-    ///
-    /// - a navigation or editing key in a node answering
-    ///   `Node::owns_arrows` (`docs/plan-tally-slim.md` §2.1);
-    /// - **a typed character in a node with a caret** — M90/T90.5. A field
-    ///   takes the character's `Event::Text` and declines its `Key`, so the
-    ///   `Key::Char` press nobody consumed went on to the key hook: typing
-    ///   `s` into a field ran an application's `s` shortcut. A character
-    ///   with Ctrl, Alt or Super held is a shortcut, not typing, and is
-    ///   offered as before. "Has a caret" is `Node::caret_rect` answering,
-    ///   the question the window's IME area already asks.
-    fn focus_owns(&self, key: fulgurite::Key) -> bool {
-        use fulgurite::Key;
-        let editing = matches!(
-            key,
-            Key::Up
-                | Key::Down
-                | Key::Left
-                | Key::Right
-                | Key::Home
-                | Key::End
-                | Key::PageUp
-                | Key::PageDown
-                | Key::Backspace
-                | Key::Delete
-        );
-        let m = self.input.mods;
-        let typing = matches!(key, Key::Char(_))
-            && !m.has(fulgurite::Mods::CTRL)
-            && !m.has(fulgurite::Mods::ALT)
-            && !m.has(fulgurite::Mods::META);
-        if !editing && !typing {
-            return false;
-        }
-        let Some(f) = self.input.focus.map(|f| f as usize) else { return false };
-        if f >= <A::Tree as Widget>::NODE_COUNT {
-            return false;
-        }
-        let node = fulgurite::widget::Node::node(self.app.tree(), f);
-        (editing && node.owns_arrows()) || (typing && node.caret_rect(&self.states, f).is_some())
-    }
-
-    /// **A key press no widget consumed, offered to the menu's
-    /// accelerators** — M90/T90.5 (`docs/plan-desktop-integration.md`,
-    /// "Accelerators are the framework's"). Before the key hook, so a key
-    /// is handled once: by a widget, by a menu entry, or by `on_key`.
-    ///
-    /// The first entry, in flattened order, whose [`Accel`] is this key with
-    /// exactly the modifiers held (a letter compared case-blind, since
-    /// Shift may have upper-cased it) is asked of the program's `enabled`
-    /// function; enabled, its id runs [`Host::menu_hook`]. Whether the hook
-    /// handled it: `false` — so the key goes on to `on_key` — for a
-    /// release, a key the focused node owns ([`Host::focus_owns`]), no
-    /// match, a **disabled** match, no hook, or a hook that answered
-    /// `Ignored`. Called only with a menu installed (the test is at the
-    /// call site, K90b).
-    ///
-    /// [`Accel`]: fulgurite::menu::Accel
-    fn accelerator(&mut self, ev: &Event) -> bool {
-        let Some(menu) = self.menu else { return false };
-        let Event::Key { key, down: true } = *ev else { return false };
-        if self.focus_owns(key) {
-            return false;
-        }
-        let fold = |k: fulgurite::Key| match k {
-            fulgurite::Key::Char(c) => fulgurite::Key::Char(c.to_ascii_lowercase()),
-            k => k,
-        };
-        let mods = self.input.mods;
-        let hit = menu
-            .sections
-            .iter()
-            .flat_map(|s| s.entries.iter())
-            .enumerate()
-            .find(|(_, e)| e.accel.is_some_and(|a| fold(a.key) == fold(key) && a.mods == mods));
-        let Some((n, e)) = hit else { return false };
-        if !(menu.enabled)(self.app.state_mut()).enabled(n) {
-            return false;
-        }
-        self.menu_hook(e.id)
-    }
-
-    /// **A menu entry chosen by the event just dispatched** — M90/T90.4
-    /// (`docs/plan-desktop-integration.md`, "A menu is data"). Each node
-    /// that consumed an event this pump is asked
-    /// [`Node::take_menu`] by its
-    /// table index — the consuming node itself, the row list, so no
-    /// wrapper forwards it — and a chosen id runs [`Host::menu_hook`].
-    /// Every node consumed so far this pump, not only this event's: the
-    /// set de-duplicates, so a list that took a hover earlier in the pump
-    /// and the release now appears once, before this event's slice. A take
-    /// is take-once, so asking again is free of effect. On overflow the
-    /// whole table is walked once. **Nothing is asked without a hook**,
-    /// which is what K90b measures. Whether a hook handled a choice.
-    fn take_menus(&mut self, consumed: &pass::Consumed) -> bool {
-        if self.on_menu.is_none() {
-            return false;
-        }
-        let mut handled = false;
-        if consumed.overflowed() {
-            for n in 0..<A::Tree as Widget>::NODE_COUNT {
-                if let Some(id) = fulgurite::widget::Node::node_mut(self.app.tree_mut(), n).take_menu() {
-                    handled |= self.menu_hook(id);
-                }
-            }
-        } else {
-            for &n in consumed.nodes() {
-                if let Some(id) = fulgurite::widget::Node::node_mut(self.app.tree_mut(), n as usize).take_menu() {
-                    handled |= self.menu_hook(id);
-                }
-            }
-        }
-        handled
-    }
-
-    /// Run the program's menu hook ([`program::Program::on_menu`]) for
-    /// entry `id` — M90/T90.4. Both routes end here: a drawn row's choice
-    /// ([`Host::take_menus`]) and a native activation posted as
-    /// [`Event::Menu`]. What the hook answers is a
-    /// [`program::KeyOutcome`], read as [`Host::key_hook`] reads it:
-    /// `Handled` is marked as a handled event is, `Quit` sets
-    /// [`Host::quit_requested`]. `false` with no hook.
-    fn menu_hook(&mut self, id: u32) -> bool {
-        let Some(hook) = self.on_menu else { return false };
-        match hook(self.app.state_mut(), id) {
-            program::KeyOutcome::Ignored => false,
-            program::KeyOutcome::Handled => true,
-            program::KeyOutcome::Quit => {
-                self.quit = true;
-                true
-            }
-        }
-    }
-
-    /// Mark what a handled event may have changed — the rule below, used
-    /// by the pump and by a paste's typing fallback alike.
-    fn mark_handled(&mut self, consumed: &pass::Consumed) {
-        // **Narrowed for a split application** — M29/T29.6. Its
-        // handlers cannot reach the tree (`App::STATE_IS_SPLIT`), so
-        // what an event changed is the nodes that consumed it — marked
-        // here — plus whatever the bindings wrote, which
-        // `update_marked` marks below. An unsplit application's
-        // handler may write any widget, so it keeps the whole tree.
-        if A::STATE_IS_SPLIT && !consumed.overflowed() {
-            let table = <A::Tree as Widget>::SUB_TABLE;
-            for &n in consumed.nodes() {
-                self.invalidation.mark(fulgurite::style::subtree_range(table, n as usize));
-            }
-        } else {
-            self.invalidation.mark_all();
-        }
-        // Owed either way, and paid only inside the marks just made
-        // (M53/T53.2): a consumed wheel marks its repeater, so the
-        // repeater is asked; a click on a box marks the box, which owns
-        // no arena, so nothing is cascaded.
-        self.arenas_dirty = true;
-    }
-
-    /// **Input, in the order it arrived** — the head of every pump, and
-    /// what [`Host::compose`] and [`Host::paste_taken_with`] run first
-    /// (M91/T91.9, R-core-event-4).
-    ///
-    /// Settles overlay focus, then dispatches every queued event. Marks
-    /// nothing: the pump marks after its drains, and
-    /// [`Host::intake_now`] marks for a caller outside one.
-    fn intake(&mut self, handled: &mut bool, consumed: &mut pass::Consumed) {
-        // **Focus back from an overlay that closed without input** —
-        // M44/T44.9. A `Veil` is closed by its application, after the
-        // Escape that asked; the frame that dropped it from the overlay
-        // list asked for this one (below, after paint), and here the
-        // focus it opened over comes back — inside `before`/`after`, so
-        // T25.0's marks redraw both nodes.
-        pass::settle_overlays(&self.app, &self.styles, &mut self.states, &mut self.input, &self.overlays);
-        // And **into** one the last paint opened (M57/A12): a menu's list
-        // and a picker's pad take focus when they appear, which the
-        // record above does not do; closing hands it back either way.
-        self.settle_overlay_focus();
-        while let Some(ev) = self.queue.pop() {
-            // **A native menu activation is the application's** —
-            // M90/T90.4: addressed to the menu hook, not to a node.
-            if let Event::Menu { id } = ev {
-                *handled |= self.menu_hook(id);
-                continue;
-            }
-            let took_before = consumed.nodes().len();
-            let took = self.dispatch_now(&ev, consumed);
-            // A drawn menu's choice, from the node that consumed it — asked
-            // only with a hook installed (K90b: the test is here, at the
-            // call, so a program with no menus never makes the call).
-            if took && self.on_menu.is_some() {
-                *handled |= self.take_menus(consumed);
-            }
-            // **A key press nothing took is the application's** —
-            // M60/T60.1 (`docs/plan-tally-slim.md` §2.1). Here, in the one
-            // pump the window, `host()` and the agent share, so there is no
-            // second path for it to drift on. What the hook changed is
-            // marked as any handled event is, by `mark_handled` below.
-            // **Then the menu's accelerators** — M90/T90.5: a key nobody
-            // took is offered to them before the key hook, and only with a
-            // menu installed (K90b: the test is here, at the call).
-            *handled |= took || (self.menu.is_some() && self.accelerator(&ev)) || self.key_hook(&ev);
-            // **The primary touch drives the pointer** — M44/T44.4
-            // (`docs/plan-input-semantics.md` §2.4). The raw `Touch` went
-            // first, so a recogniser in `fulgurite::gesture` still sees
-            // every finger; then the first finger down, until it lifts,
-            // is also a mouse. Here in the intake rather than in the
-            // winit translation, so an embedded touch panel that feeds
-            // `Event::Touch` into a `Host` gets the same behaviour.
-            // The long press sees every touch (M90/T90.3); it tracks the
-            // first finger down while it tracks none, which is the
-            // primary unless the primary drifted first (M91/T91.14).
-            if matches!(ev, Event::Touch { .. }) {
-                self.long_press.feed(&ev);
-            }
-            for synth in promote_touch(&mut self.primary_touch, &mut self.touch_spent, &ev).into_iter().flatten() {
-                let took = self.dispatch_now(&synth, consumed);
-                *handled |= took;
-                if took && self.on_menu.is_some() {
-                    *handled |= self.take_menus(consumed);
-                }
-            }
-            // A move restarts the wait for hover intent on whatever the
-            // pointer is over now; nothing under it, nothing to wait for.
-            if matches!(ev, Event::PointerMove { .. }) {
-                self.linger = self.input.hovered.map(|n| (n, fulgurite::event::LINGER_MS));
-            }
-            // A wheel someone took: its gesture ends when no other comes
-            // for `SCROLL_END_MS` (M57/B40).
-            if matches!(ev, Event::Scroll { .. }) {
-                if let Some(&n) = consumed.nodes().get(took_before..).and_then(|t| t.last()) {
-                    self.scroll_end = Some((n, fulgurite::event::SCROLL_END_MS));
-                }
-            }
-        }
-    }
-
-    /// [`Host::intake`] outside a pump, with the marks a pump would make
-    /// for what it dispatched — M91/T91.9 (R-core-event-4).
-    ///
-    /// `post` queues, and a composition step or a paste is applied at
-    /// once, so input still queued from the same turn would land *after*
-    /// a commit or a paste that came after it: `post(Text('a'))` then
-    /// `Commit("b")` gave "ba", and a queued Tab let the commit land in
-    /// the field it was leaving. Draining first applies them in the order
-    /// they arrived. Answers whether anything was handled; an empty queue
-    /// does nothing.
-    fn intake_now(&mut self) -> bool {
-        if self.queue.is_empty() {
-            return false;
-        }
-        let before = PointerFocus::of(&self.input);
-        let (mut handled, mut consumed) = (false, pass::Consumed::default());
-        self.intake(&mut handled, &mut consumed);
-        if handled {
-            self.mark_handled(&consumed);
-        }
-        self.mark_pointer_focus(before);
-        handled
-    }
-
-    /// Mark the nodes whose pointer or focus bits moved since `before`,
-    /// old node and new (M25/T25.0's marks), and answer the state now.
-    /// The pump calls it after dispatch, and [`Host::intake_now`] after
-    /// its own.
-    fn mark_pointer_focus(&mut self, before: PointerFocus) -> PointerFocus {
-        let after = PointerFocus::of(&self.input);
-        if after != before {
-            let table = <A::Tree as Widget>::SUB_TABLE;
-            let inv = &mut self.invalidation;
-            if after.hovered != before.hovered {
-                mark_node(inv, table, before.hovered);
-                mark_node(inv, table, after.hovered);
-            }
-            if after.pressed != before.pressed {
-                mark_node(inv, table, before.pressed);
-                mark_node(inv, table, after.pressed);
-            }
-            if after.focus != before.focus || after.focus_visible != before.focus_visible {
-                mark_node(inv, table, before.focus);
-                mark_node(inv, table, after.focus);
-            }
-        }
-        after
-    }
-
     /// One frame: drain input, lay out, paint. Returns whether any event
     /// was consumed, which a real shell uses to decide whether to
     /// redraw.
@@ -2345,473 +1642,23 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     }
 
     /// Same, with a caller-supplied text stack.
+    ///
+    /// **The order is [`fulgurite::driver::Driver::pump`]'s** since
+    /// M92/T92.34 (`docs/seams-decision.md` §1): this lends the driver
+    /// the application, the arrays and the input state, hands it the
+    /// frame list as its sink and this host's own points in the order
+    /// as its hooks (`hooks.rs`), and keeps the counters. A firmware's
+    /// loop and a window's are that one sequence.
     pub fn pump_with(&mut self, metrics: &mut dyn TextMeasure) -> bool {
         let t_pump = std::time::Instant::now();
-        let mut handled = false;
-        let mut consumed = pass::Consumed::default();
-        let before = PointerFocus::of(&self.input);
-        self.intake(&mut handled, &mut consumed);
-
-        // **Visibility the last `place` found** — M85/T85.3. Offered to
-        // each node as `Event::Visibility` (it records it and consumes),
-        // then its own handler, asked with `NodeSel::visibility`, runs.
-        // Before `update_marked`, as a handler's write is. **A delivery
-        // that ran a handler is marked as a click is** (`mark_handled`
-        // below, through `handled`): the handler of an unsplit
-        // application may write any widget, so it marks the whole tree,
-        // and a split one marks what consumed it. Marked only where it
-        // was consumed — `ScrollEnd`'s rule — when no handler ran.
-        if !self.view_pending.is_empty() {
-            let table = <A::Tree as Widget>::SUB_TABLE;
-            for (node, visible) in core::mem::take(&mut self.view_pending) {
-                let took_before = consumed.nodes().len();
-                let took = pass::deliver(
-                    &mut self.app,
-                    node,
-                    Event::Visibility { visible },
-                    self.input.mods,
-                    &mut consumed,
-                );
-                if pass::tell_visibility(&mut self.app, node, visible, self.input.mods) {
-                    handled = true;
-                } else if took {
-                    for &k in &consumed.nodes()[took_before..] {
-                        self.invalidation.mark(fulgurite::style::subtree_range(table, k as usize));
-                    }
-                }
-            }
-        }
-
-        // **A cancel the application asked for** — M28/T28.12.
-        //
-        // Before the drains, so a result that arrived this frame from a
-        // task the application has just cancelled is dropped rather
-        // than applied. After them it would be applied and *then*
-        // cancelled, which is the ordering that makes a cancel look
-        // unreliable under load.
-        if self.app.take_cancel() {
-            self.inbox.cancel();
-        }
-
-        // **Subscriptions, diffed** — M28/T28.10.
-        //
-        // Before the outbox drain, so a subscription that starts this
-        // frame is spawned on the same frame as a handler's request.
-        // Both go through `Host::spawn` and the one ledger, but a
-        // subscription's job is marked `long` and `Threads` runs it on a
-        // thread of its own, not a pool worker (M91/T91.35): one spawn
-        // path, two places a job can run.
-        self.diff_subscriptions();
-
-        // **The outbox, drained after dispatch** — M28/T28.4.
-        //
-        // After, not before, and that ordering is the whole claim: a
-        // descriptor a handler pushed *this* frame is spawned on this
-        // frame. Drained before dispatch, every request would wait for
-        // the next event to arrive — a click's work starting one frame
-        // late, and only under load would anyone notice.
-        //
-        // Input has a queue into the frame; this is the queue out of it.
-        //
-        // **A descriptor the application answers itself is applied
-        // here** (`App::now`, M92/T92.31): a timer's firing lands in the
-        // frame that found it due, with no job and no inbox. Its change
-        // flag joins the inbox's below, so it is marked the same way.
-        let now_changed = self.drain_outbox();
-
-        // **A handler that ran invalidates everything** (T16.7).
-        //
-        // Conservative on purpose, and the reason is in the signature: a
-        // handler is `fn(&mut App, &EventCtx)`, so it may touch any
-        // field of the application, and narrowing the mark to the node
-        // that was clicked would be narrowing it to where the *event*
-        // landed rather than to where the *change* did. Those are
-        // different nodes as soon as a button edits a label elsewhere,
-        // which is the ordinary case.
-        //
-        // So this degrades to today's whole-tree walk rather than to a
-        // wrong frame. The precise entry point is `#[bind]`, which knows
-        // statically which tree field it writes; narrowing beyond that
-        // is OPEN (`docs/plan-invalidation.md` T16.7).
-        if handled {
-            self.mark_handled(&consumed);
-        }
-
-        // **State no handler reports** (M25/T25.0).
-        //
-        // `dispatch` writes `hovered`, `pressed`, `focused` and
-        // `focus_visible` whether or not anything handled the event, and
-        // the paint attributes that depend on them — the hover and press
-        // shade, the focus ring — are resolved in `layout`. Until T25.0
-        // only the two marks above existed, so under `Boundaries` a
-        // hover or a press skipped the node and painted last frame's
-        // shade; `Everything` lays out every node anyway and hid it.
-        //
-        // Marked precisely, old node and new, because unlike a handler
-        // the blast radius here *is* known: a pointer-state bit changes
-        // what exactly one node paints.
-        let after = self.mark_pointer_focus(before);
-
-        // Derived presentation is refreshed here, between input and
-        // layout: a handler has just changed state, and layout is about
-        // to measure what that state renders as. Doing it in the loop
-        // rather than at every call site is what makes a binding
-        // impossible to forget.
-        // A binding that wrote invalidates everything (T16.10).
-        //
-        // Conservative in *where*, precise in *whether*: the derive
-        // knows which tree field each binding targets but not which node
-        // index that is, so the mark cannot be narrowed here — while
-        // `format_into` compares before it writes, so a frame in which
-        // no binding changed anything is known to be still, and that is
-        // the case worth catching. An idle window, an animation between
-        // ticks and a repeat key that changed nothing all land here.
-        // **Deferred results, before `update`** — M28/T28.2.
-        //
-        // Before rather than after, so a message and the bindings that
-        // present it settle in one frame: `apply` writes state, and the
-        // `update` below is what refreshes the presentation copies from
-        // it. Reversed, every deferred result would appear one frame
-        // late.
-        //
-        // `apply` reports whether it changed anything, for the same
-        // reason `update` does — under `Boundaries` a `false` is the
-        // difference between skipping the tree and walking it. An
-        // application that defers nothing has `Msg = Never`, and this is
-        // a `try_recv` on a queue nothing can write to.
-        // **An answer applied since the last pump** — M88/T88.3. It was
-        // applied inside `Host::answer`, between frames, so its change
-        // flag is taken here as the drains' own: it is the only route to
-        // `mark_all` for an unsplit application and past the idle skip
-        // below (second review A2).
-        let mut applied_changed = core::mem::take(&mut self.answer_changed) | now_changed;
-        // **Progress slots first** — M88/T88.1. One value per job in
-        // flight, the newest each job reported; a job's last value is
-        // never lost, because it stays in the ledger until this takes
-        // it. A change ORs into the same `applied_changed` as the
-        // channel's drain, which is what reaches `mark_all` for an
-        // unsplit application and the idle skip below — without it a
-        // frame whose only news is a progress value would skip and show
-        // the stale one. Behind the ledger's length, so an application
-        // that spawns nothing pays one comparison (K88b).
-        if !self.ledger.is_empty() {
-            self.inbox.drain_progress(
-                &self.ledger,
-                &mut (&mut self.app, &mut applied_changed),
-                |(app, changed), m| {
-                    if A::apply(app.state_mut(), m) {
-                        **changed = true;
-                    }
-                },
-            );
-        }
-        let drained = self.inbox.drain_at_most(
-            fulgurite::inbox::Inbox::<A::Msg>::PER_FRAME,
-            &mut (&mut self.app, &mut applied_changed),
-            |(app, changed), m| {
-                // The state, not the application (M33/T33.2): a message is
-                // handler-shaped work and gets what a handler gets.
-                if A::apply(app.state_mut(), m) {
-                    **changed = true;
-                }
-            },
-        );
-        if applied_changed {
-            // A split application's `apply` received only the state
-            // (M33/T33.2), so the bindings will say where it landed —
-            // M29/T29.6. An unsplit one may have written anywhere.
-            if !A::STATE_IS_SPLIT {
-                self.invalidation.mark_all();
-            }
-            self.arenas_dirty = true;
-        }
-        // A full drain may have left more behind; ask for another frame
-        // rather than raising the cap, which is what keeps a burst from
-        // becoming one long frame. Full is by what was taken, dropped
-        // results included (M91/T91.36).
-        self.more_deferred = drained.popped == fulgurite::inbox::Inbox::<A::Msg>::PER_FRAME;
-        // What landed leaves the ledger (M47/T47.3). An empty ledger — every
-        // application that spawns nothing — is a length check.
-        if !self.ledger.is_empty() {
-            self.ledger.prune();
-        }
-
-        // **What the bindings wrote, and where** — M29/T29.3. One range
-        // per binding that wrote; `Everything` for a `with =` hook, an
-        // `after_update` that changed something, or a hand-written
-        // `update` that cannot say. The arena flag is kept on any write:
-        // §2.4 asks a narrowed mark to show that a binding cannot change
-        // a template's styles, and nothing here shows it. Since
-        // M53/T53.2 it is paid only over the ranges the binding marked,
-        // which is where a binding that swapped an arena in wrote.
-        let inv = &mut self.invalidation;
-        match self.app.update_marked(&mut |r| inv.mark(r)) {
-            fulgurite::event::Wrote::Nothing => {}
-            fulgurite::event::Wrote::Marked => self.arenas_dirty = true,
-            fulgurite::event::Wrote::Everything => {
-                self.invalidation.mark_all();
-                self.arenas_dirty = true;
-            }
-        }
-        // **A sheet keyed on state** — M60/T60.2
-        // (`docs/plan-tally-slim.md` §2.2). After `update`, because the
-        // key reads state that handlers, `apply`, `tick` and the key hook
-        // have all written by now; before layout, so the frame that lands
-        // a change of key is drawn with its sheet. `set_stylesheet` marks
-        // everything, so this frame is not skipped below.
-        //
-        // **The whole sheet, not a subtree** — measured on the tally in
-        // `docs/results-cascade-cost.md` (M60/T60.2): at its size the
-        // scoped cascade saves too little to be worth the promise
-        // `restyle_subtree` needs from every caller (a new sheet may
-        // differ only inside the subtree).
-        if let Some(key) = self.sheet_key.as_mut() {
-            if key.changed(&self.app) {
-                if let Some(source) = self.sheet_source.clone() {
-                    let sheet = source.sheet(&self.app);
-                    self.set_stylesheet(&sheet);
-                }
-            }
-        }
-
-        // **An idle pump does nothing** — M53/T53.3 (R6-F1,
-        // `docs/plan-frame-cost.md` §2.3(a)). Nothing marked, nothing
-        // handled, no pointer or focus state moved, nothing applied, no
-        // binding wrote and no arena owed: every one of those marks the
-        // tree when it happens, and so do a resize, a scale or palette
-        // change, a new sheet, `adopt` and a caught panic — and a fresh
-        // host starts with everything marked. So this frame would lay
-        // out nothing, and paint exactly the list already held. Keep the
-        // list, report no damage, and skip place, paint and `finish`,
-        // which ran on every pump until T53.3 whatever `Boundaries`
-        // skipped. **Only under a strategy that can skip**: `Everything`
-        // is the diagnostic that always walks (M34).
-        //
-        // The risk is paint that changes without a mark: until T53.3 a
-        // pump always painted, and hid it. The shadow oracle judges a
-        // skipped frame like any other (below), so it is what finds one.
-        if I::CAN_SKIP
-            && !handled
-            && after == before
-            && !applied_changed
-            && !self.arenas_dirty
-            && self.invalidation.marks() == fulgurite::invalidate::Marks::default()
-        {
-            self.stages.input = t_pump.elapsed().as_nanos() as u64;
-            self.last_damage = self.retain.still();
-            self.last_marks = fulgurite::invalidate::Marks::default();
-            self.last_arenas_owed = false;
-            (self.last_layout_ns, self.last_place_ns, self.last_paint_ns) = (0, 0, 0);
-            self.passes.skipped += 1;
-            // Judged like a painted frame: the list held is what is on
-            // screen, and the oracle's whole-tree frame must still equal
-            // it. Without this a skipped frame is the one frame nothing
-            // checks (§5's condition for shipping this at all).
-            #[cfg(feature = "shadow-oracle")]
-            {
-                let limits = self.limits();
-                self.shadow_check(metrics, limits);
-                self.shadow.skipped += 1;
-            }
-            self.frame += 1;
-            self.passes.pumps += 1;
-            let pump = t_pump.elapsed().as_nanos() as u64;
-            self.stages = frame_cost::StageTimes { input: self.stages.input, pump, ..Default::default() };
-            return handled;
-        }
-
-        // **The arenas, if any are owed.** Before layout, so a template
-        // styled by the previous frame's pass is laid out with those
-        // styles rather than one frame behind them.
-        //
-        // **Only the marked nodes are asked** — M53/T53.2 (R6-F3). An
-        // arena is owed the cascade only when it is new, a new arena is
-        // a write, and a write this frame knows about is in the marks
-        // (`style::cascade_arenas_marked` has the argument). So a click
-        // on a box that owns no arena walks the box's range and cascades
-        // nothing, where it walked every node in the table until T53.2;
-        // a frame that marked everything walks everything, as before.
-        self.stages.input = t_pump.elapsed().as_nanos() as u64;
-        let t_cascade = std::time::Instant::now();
-        self.last_arenas_owed = self.arenas_dirty;
-        if self.arenas_dirty {
-            self.arenas_dirty = false;
-            if !self.sheet.is_empty() {
-                let styled = fulgurite::style::cascade_arenas_marked(
-                    self.app.tree_mut(),
-                    &self.sheet,
-                    &self.palette,
-                    self.invalidation.view(),
-                );
-                if styled > 0 {
-                    self.passes.cascades += 1;
-                }
-            }
-        }
-
-        self.stages.cascade = t_cascade.elapsed().as_nanos() as u64;
-        let limits = self.limits();
-        let t0 = std::time::Instant::now();
-        {
-            // Disjoint field borrows: the view borrows `invalidation`,
-            // the palette `palette`, the tree borrows `app`.
-            let mut cx = LayoutCx::with_changed(metrics, self.invalidation.view())
-                .with_palette(&self.palette)
-                // M26/T26.17 Phase D #12: the measurer's answer depends
-                // on the scale, so the memo's key must carry it. Without
-                // this line a `ScaleFactorChanged` that holds the logical
-                // size constant — the ordinary monitor-to-monitor drag —
-                // leaves every text box measured for the old display.
-                // `tests/scale_memo.rs` is this line's gate (M40/T40.0):
-                // `BlockMetrics` is linear in the scale, so no other host
-                // test can tell whether the scale arrived.
-                .with_scale(self.scale)
-                // The window, so a popup stays on it (M57/A18).
-                .with_viewport(fulgurite::Size { w: limits.max_w, h: limits.max_h });
-            let tree = self.app.tree_mut();
-            self.passes.layouts += 1;
-            tree.layout(&mut cx, limits, &self.styles, &mut self.states, 0);
-            self.last_layout_ns = t0.elapsed().as_nanos() as u64;
-            // Timed apart from layout because **invalidation cannot
-            // narrow it**: `place` takes no `Changed`, so it is the same
-            // whole-tree walk however clean the frame is. Folded into
-            // one number it reads as layout that a better mark would
-            // remove (M29/T29.1's review).
-            let t1 = std::time::Instant::now();
-            self.passes.places += 1;
-            tree.place(Point::default(), &self.styles, &mut self.states, 0);
-            self.last_place_ns = t1.elapsed().as_nanos() as u64;
-            // **Which watched nodes are in view** — M85/T85.3. Here,
-            // because `place` is a whole-tree walk under every strategy,
-            // so positions are fresh under `Boundaries` too. A change is
-            // queued for the next pump, which `next_deadline_ms` asks for.
-            if !self.view_watch.is_empty() {
-                let table = <A::Tree as Widget>::SUB_TABLE;
-                let window = [0.0, 0.0, limits.max_w, limits.max_h];
-                for (k, &node) in self.view_watch.iter().enumerate() {
-                    let now = pass::in_view(&*tree, table, &self.styles, &self.states, node as usize, window);
-                    if now != self.view_seen[k] {
-                        self.view_seen[k] = now;
-                        self.view_pending.push((node, now));
-                    }
-                }
-            }
-            // M55/T55.5's net: a length that did not come through the
-            // cascade's repair stops a debug build here, by node.
-            fulgurite::pass::debug_assert_finite(&self.states);
-        }
-
-
-        let t1 = std::time::Instant::now();
-        self.list.clear();
-        // Tell paint where the frame is going, so a container can cull
-        // children that cannot be seen (T16.12). **Physical** units —
-        // `self.size` is the surface's — and a container still culls in
-        // its own logical space, because `Scaled::clip_bounds` divides
-        // this back by the scale on the way out.
-        self.list.set_bounds(Some([0.0, 0.0, self.size.0 as f32, self.size.1 as f32]));
-        {
-            // Logical geometry in, physical commands out (M10b), with
-            // retention observing the stream (T13.8) **after** `Scaled`
-            // has multiplied it: `paint → Scaled(Recording(list))`.
-            //
-            // So every region in `Damage` is in physical pixels, the
-            // space both surfaces draw in. The other order — `Recording`
-            // outside `Scaled` — hashed and bounded each command before
-            // it was scaled, and at any scale but 1.0 a partial frame
-            // redrew a logical-sized rect at the logical position and
-            // left the physical one stale (R1-F1, M40/T40.1;
-            // `tests/damage_scale.rs` is the gate).
-            //
-            // M57/A2 found and fixed the same line independently
-            // (`tests/scaled_damage.rs`). At a scale of 1.0 `Scaled` is
-            // *not* a pure forwarding wrapper: it still snaps rects,
-            // rounded and stroked rects, gradients and a text run's
-            // origin to the device grid (`Scaled::new`). Under `Rebuild`,
-            // `Recording` forwards to an empty `observe` the optimizer
-            // removes.
-            let mut rec = fulgurite::Recording::new(&mut self.list, &mut self.retain);
-            let mut out = fulgurite::Scaled::new(&mut rec, self.scale);
-            self.passes.paints += 1;
-            pass::paint_overlaid(self.app.tree(), &self.states, &mut out, &mut self.overlays);
-            paint_focus_ring::<A>(&self.input, &self.states, &self.overlays, &self.palette, &mut out);
-        }
-        // An overlay opened or closed in this paint: focus owes it a move,
-        // which the next pump makes (M57/A12). Ask for that frame.
-        {
-            use fulgurite::overlay::OverlaySink;
-            let top = (!self.overlays.is_empty()).then(|| self.overlays.at(self.overlays.len() - 1));
-            let held = self.overlay_focus.map(|(o, _)| o);
-            let table = <A::Tree as Widget>::SUB_TABLE;
-            let opened = top.is_some_and(|t| {
-                held != Some(t)
-                    && pass::next_focusable_in(
-                        table,
-                        &self.states,
-                        &self.styles,
-                        None,
-                        fulgurite::style::subtree_range(table, t as usize),
-                    )
-                    .is_some()
-                    && !self.input.focus.is_some_and(|f| {
-                        fulgurite::style::subtree_range(table, t as usize).contains(&(f as usize))
-                    })
-            });
-            self.focus_owed = opened || (top.is_none() && held.is_some());
-        }
-        self.last_paint_ns = t1.elapsed().as_nanos() as u64;
-
-        // What this frame changed. Retention has already seen every
-        // command; this closes the frame. Free under `Rebuild`.
-        let t_finish = std::time::Instant::now();
-        self.last_damage = self.retain.finish();
-
-        // **The shadow oracle** — M34/T34.1, moved here by M41/T41.2.
-        // Only a strategy that can skip has anything to check. **After
-        // paint and `finish`**: its second layout runs on the live
-        // widgets, and before paint it repaired the frame it judged. Its
-        // scratch frame is the live one step for step, the host's focus
-        // ring included: while a rule zeroed `focus_ring` after layout the
-        // oracle had to copy it (showcase, node 5, "shape"), and once
-        // M57/A6 drew the ring here instead, a copy left behind reported
-        // every pressed control as diverged on that field.
-        #[cfg(feature = "shadow-oracle")]
-        if I::CAN_SKIP {
-            self.shadow_check(metrics, limits);
-        }
-
-        // The set describes what changed *since the last frame*, so it
-        // is spent once layout has read it. Marks arriving after this
-        // point belong to the next frame, which is what makes
-        // `invalidate` callable from anywhere between pumps.
-        self.last_marks = self.invalidation.marks();
-        self.invalidation.clear();
-
-        // **An overlay opened or closed this frame** — M44/T44.9/T44.10.
-        // Settled now, after the clear, so the focus it records or hands
-        // back is right the moment this pump returns (an agent asking
-        // "where is focus" after the click that closed a menu gets the
-        // trigger, not the dead list); and the nodes it moved between are
-        // marked for the next frame, which it asks for, so their rings
-        // are redrawn under `Boundaries`.
-        if pass::overlays_unsettled(&self.input, &self.overlays) {
-            let was = self.input.focus;
-            if pass::settle_overlays(&self.app, &self.styles, &mut self.states, &mut self.input, &self.overlays) {
-                let table = <A::Tree as Widget>::SUB_TABLE;
-                mark_node(&mut self.invalidation, table, was);
-                mark_node(&mut self.invalidation, table, self.input.focus);
-            }
-            self.more_deferred = true;
-        }
-
+        self.stages = frame_cost::StageTimes::default();
+        let f = self.driver.pump(parts!(self), &mut hooks!(self, t_pump), metrics, &mut self.list);
         self.frame += 1;
         self.passes.pumps += 1;
-        self.stages.finish = t_finish.elapsed().as_nanos() as u64;
-        self.stages.layout = self.last_layout_ns;
-        self.stages.place = self.last_place_ns;
-        self.stages.paint = self.last_paint_ns;
         self.stages.pump = t_pump.elapsed().as_nanos() as u64;
-        handled
+        (self.last_layout_ns, self.last_place_ns, self.last_paint_ns) =
+            (self.stages.layout, self.stages.place, self.stages.paint);
+        f.handled
     }
 
     /// How many nodes this host watches for visibility — M85/T85.3: the
@@ -2841,100 +1688,17 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// M90/T90.3 the primary touch held still, which asks for a context
     /// menu at the touch point (`Event::ContextRequest`) and spends the
     /// touch so its lift is a cancel.
+    ///
+    /// [`fulgurite::driver::Driver::tick`] since M92/T92.34: the timers
+    /// fire straight into the application's outbox
+    /// ([`fulgurite::deferred::fire`], M47/T47.2), each firing answered
+    /// at the drain by `App::now` or spawned as one job, and no timer
+    /// thread exists. What it coalesced for want of outbox room is
+    /// counted here ([`Host::timer_coalesced`]).
     pub fn tick(&mut self, dt_ms: f32) -> bool {
-        // **Timers first** — M28/T28.11. Each one that came due pushes a
-        // descriptor into the outbox, so a tick is spawned by exactly
-        // the path a handler's request is: **no timer thread** exists,
-        // and each firing is either answered by the application at the
-        // drain (`App::now`, M92/T92.31: no job at all) or one job on the
-        // installed spawner. Under the
-        // window's `Threads` that was one OS thread per firing until
-        // M47/T47.3 (R7-F5); it is a job on a pool of at most
-        // `Threads::cap` long-lived workers now. `docs/plan-tasks.md`
-        // §2.4's rule that the inbox is the only way deferred work
-        // re-enters the app is why there is no second path here either.
-        //
-        // **Straight into the application's outbox** (M47/T47.2, R7-F4).
-        // `fire` pushes only as many as the outbox has room for and
-        // counts the rest, so nothing it fires can be refused. It went
-        // through a scratch outbox here, whose refusals were dropped: a
-        // 10 ms timer handed `tick(1000)` fired 100, delivered 32 and
-        // counted 68 nowhere. Timers and no outbox coalesce every firing.
-        //
-        // The core's function since M92/T92.31, and the one a firmware
-        // calls: it borrows the timers and the outbox in turn, so the
-        // table is no longer copied out of the application and back.
-        let done = fulgurite::deferred::fire(&mut self.app, dt_ms);
+        let (done, moved) = self.driver.tick(&mut parts!(self), dt_ms);
         self.timer_coalesced += done.coalesced;
-        let fired = done.fired();
-        // **A tick that advanced and changed something marks the tree** —
-        // M34/T34.0. `App::tick` takes `&mut self` and may write any
-        // widget (showcase's writes the readout and reseeds the stage),
-        // and it reports a `bool`, not ranges. Until this, nothing marked
-        // it, so under `Boundaries` a tick-written label kept its old box
-        // (`tests/tick_marks.rs`). A zero `dt` is a pure query by
-        // `App::tick`'s contract and changes nothing, so it marks nothing.
-        // **A wheel gesture that has gone quiet ends** — M57/B40.
-        let mut ended = false;
-        if let Some((n, left)) = self.scroll_end {
-            let left = left - dt_ms;
-            if left > 0.0 {
-                self.scroll_end = Some((n, left));
-            } else {
-                self.scroll_end = None;
-                let mut consumed = pass::Consumed::default();
-                if pass::deliver(&mut self.app, n, Event::ScrollEnd, self.input.mods, &mut consumed) {
-                    let table = <A::Tree as Widget>::SUB_TABLE;
-                    for &k in consumed.nodes() {
-                        self.invalidation.mark(fulgurite::style::subtree_range(table, k as usize));
-                    }
-                    ended = true;
-                }
-            }
-        }
-        // **The pointer has rested** — M57/B35.
-        if let Some((n, left)) = self.linger {
-            let left = left - dt_ms;
-            if left > 0.0 {
-                self.linger = Some((n, left));
-            } else {
-                self.linger = None;
-                let mut consumed = pass::Consumed::default();
-                if pass::deliver(&mut self.app, n, Event::Linger, self.input.mods, &mut consumed) {
-                    let table = <A::Tree as Widget>::SUB_TABLE;
-                    for &k in consumed.nodes() {
-                        self.invalidation.mark(fulgurite::style::subtree_range(table, k as usize));
-                    }
-                    ended = true;
-                }
-            }
-        }
-        // **The primary touch has been held still** — M90/T90.3. A
-        // context request at the touch point, from what is under it, and
-        // the touch is spent whether or not anything took it: a long hold
-        // is not a tap, so its lift must not activate what it is over.
-        // **Only the primary is spent** (M91/T91.14, R-shell-host-3): a
-        // second finger's hold, tracked once the primary drifted, used to
-        // turn the primary's lift into a cancel.
-        if let Some(p) = self.long_press.tick(dt_ms) {
-            if self.primary_touch.is_some() && self.long_press.touch() == self.primary_touch {
-                self.touch_spent = true;
-            }
-            let mut consumed = pass::Consumed::default();
-            if pass::request_context_at(&mut self.app, &self.states, &self.input, &self.overlays, p, &mut consumed) {
-                let table = <A::Tree as Widget>::SUB_TABLE;
-                for &k in consumed.nodes() {
-                    self.invalidation.mark(fulgurite::style::subtree_range(table, k as usize));
-                }
-                ended = true;
-            }
-        }
-        let ticked = self.app.tick(dt_ms);
-        if ticked && dt_ms > 0.0 {
-            self.invalidation.mark_all();
-            self.arenas_dirty = true;
-        }
-        ticked || fired > 0 || ended
+        moved
     }
 
     /// **How often the window should poll this host**, in ms — a live
@@ -2988,24 +1752,15 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// nothing else but its timers' accessor (`App::timers`). A wake that
     /// is not finite is ignored, and a negative one is due now.
     pub fn next_deadline_with(&mut self, wake: Option<f32>) -> Option<f32> {
-        let timers = self.app.timers().and_then(|t| t.earliest());
-        // A wheel gesture waiting to end is a deadline too (M57/B40).
-        // So is hover intent waiting to arrive (M57/B35).
-        [
-            timers,
-            self.scroll_end.map(|(_, l)| l.max(0.0)),
-            self.linger.map(|(_, l)| l.max(0.0)),
-            // So is the primary touch being held (M90/T90.3).
-            self.long_press.remaining_ms(),
-            // A visibility change waiting to be delivered is due now
-            // (M85/T85.3): the pump that delivers it is the frame its
-            // handler's write is drawn in.
-            (!self.view_pending.is_empty()).then_some(0.0),
-            wake.filter(|w| w.is_finite()).map(|w| w.max(0.0)),
-        ]
-        .into_iter()
-        .flatten()
-        .reduce(f32::min)
+        // The host's own entries: a visibility change waiting to be
+        // delivered is due now (M85/T85.3) -- the pump that delivers it
+        // is the frame its handler's write is drawn in -- and the
+        // application's wake. The driver folds its clocks in: the
+        // timers, a wheel gesture waiting to end (M57/B40), hover intent
+        // (M57/B35) and the primary touch being held (M90/T90.3).
+        let wake = wake.filter(|w| w.is_finite()).map(|w| w.max(0.0));
+        let mine = if self.view_pending.is_empty() { wake } else { Some(0.0) };
+        self.driver.deadline_ms(&mut self.app, mine)
     }
 
     /// Route one composition step to the focused node — T14.8.
@@ -3037,13 +1792,13 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     pub fn compose(&mut self, c: fulgurite::event::Composition<'_>) -> bool {
         // Input queued before this step goes first (M91/T91.9,
         // R-core-event-4): `intake_now`.
-        let drained = self.intake_now();
+        let drained = self.driver.intake_now(parts!(self), &mut hooks!(self, std::time::Instant::now()));
         let Some(i) = self.live_focus() else { return drained };
         let table = <A::Tree as fulgurite::Widget>::SUB_TABLE;
         let changed = self.app.tree_mut().node_mut(i).compose(c);
         if changed {
-            mark_node(&mut self.invalidation, table, Some(i as u32));
-            self.arenas_dirty = true;
+            mark_node(&mut self.driver.invalidation, table, Some(i as u32));
+            self.driver.owe_arenas();
         }
         changed || drained
     }
@@ -3215,15 +1970,15 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         // Input queued before the paste goes first (M91/T91.9,
         // R-core-event-4): `intake_now`. Its marks are paid by the pump
         // below.
-        self.intake_now();
+        self.driver.intake_now(parts!(self), &mut hooks!(self, std::time::Instant::now()));
         let table = <A::Tree as fulgurite::Widget>::SUB_TABLE;
         let focus = self.live_focus();
         let hooked = focus.and_then(|i| self.app.tree_mut().node_mut(i).paste(text).map(|n| (i, n)));
         let kept = match hooked {
             Some((i, n)) => {
                 if n > 0 {
-                    mark_node(&mut self.invalidation, table, Some(i as u32));
-                    self.arenas_dirty = true;
+                    mark_node(&mut self.driver.invalidation, table, Some(i as u32));
+                    self.driver.owe_arenas();
                 }
                 Some(n)
             }
@@ -3253,12 +2008,12 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
                 c if c.is_control() => continue,
                 ch => Event::Text { ch },
             };
-            let took = self.dispatch_now(&ev, &mut consumed);
+            let took = self.driver.dispatch_now(&mut parts!(self), &ev, &mut consumed);
             handled |= took;
             kept += took as usize;
         }
         if handled {
-            self.mark_handled(&consumed);
+            self.driver.mark_handled::<A>(&consumed);
         }
         handled.then_some(kept)
     }
@@ -3269,7 +2024,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// it (M40/T40.1), so a region here is what a rasteriser must redraw
     /// as it stands; nothing downstream converts it.
     pub fn damage(&self) -> Damage {
-        self.last_damage
+        self.driver.damage()
     }
 
     /// What a surface buffer `age` frames old needs redrawn, and bank
@@ -3283,7 +2038,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// presents, and a shell that pumps twice for one frame (a
     /// stylesheet swap between passes) must not call it twice.
     pub fn take_damage_for_age(&mut self, age: u8) -> Damage {
-        self.retain.take_damage_for_age(age)
+        self.driver.retain.take_damage_for_age(age)
     }
 
     /// Hand the frame to a renderer. The renderer is chosen by the
@@ -3407,111 +2162,8 @@ pub struct Reissued {
     pub refused: usize,
 }
 
-/// The pointer events the primary touch stands for (M44/T44.4). A
-/// **spent** touch — one whose long press asked for a context menu
-/// (M90/T90.3) — ends in a `PointerCancel`, not a release.
-fn promote_touch(primary: &mut Option<u32>, spent: &mut bool, ev: &Event) -> [Option<Event>; 2] {
-    use fulgurite::event::TouchPhase;
-    let Event::Touch { id, x, y, phase } = *ev else { return [None, None] };
-    match phase {
-        TouchPhase::Begin if primary.is_none() => {
-            *primary = Some(id);
-            *spent = false;
-            [Some(Event::PointerMove { x, y }), Some(Event::down(x, y))]
-        }
-        TouchPhase::Move if *primary == Some(id) => [Some(Event::PointerMove { x, y }), None],
-        TouchPhase::End if *primary == Some(id) => {
-            *primary = None;
-            if core::mem::take(spent) {
-                return [Some(Event::PointerCancel { x, y }), None];
-            }
-            [Some(Event::up(x, y)), None]
-        }
-        TouchPhase::Cancel if *primary == Some(id) => {
-            *primary = None;
-            *spent = false;
-            [Some(Event::PointerCancel { x, y }), None]
-        }
-        _ => [None, None],
-    }
-}
-
-/// The input state whose changes `pump` marks without a handler having
-/// run — M25/T25.0.
-#[derive(Clone, Copy, PartialEq)]
-struct PointerFocus {
-    hovered: Option<u32>,
-    pressed: Option<u32>,
-    focus: Option<u32>,
-    focus_visible: bool,
-}
-
-impl PointerFocus {
-    fn of(input: &fulgurite::event::InputState) -> Self {
-        PointerFocus {
-            hovered: input.hovered,
-            pressed: input.pressed,
-            focus: input.focus,
-            focus_visible: input.focus_visible,
-        }
-    }
-}
-
-/// Mark the subtree rooted at node `i`, if there is one and it is still
-/// in the table — a hot reload can shrink the tree under an index.
-fn mark_node<I: Invalidation>(inv: &mut I, table: &[fulgurite::desc::NodeDesc], i: Option<u32>) {
-    if let Some(i) = i {
-        let i = i as usize;
-        if i < table.len() {
-            inv.mark(fulgurite::style::subtree_range(table, i));
-        }
-    }
-}
-
 /// Background colour a shell clears to before rendering.
 pub const CLEAR: Color = Color(255, 255, 255, 255);
-
-/// **The one focus ring**, drawn after the tree and its overlays —
-/// M57/A6 (`docs/plan-widget-fixes.md`).
-///
-/// Only for keyboard focus (T15.6): a press hides it, a Tab or an
-/// arrow shows it, which `dispatch` records as `focus_visible`. This
-/// used to be done by zeroing the focused node's resolved
-/// `focus_ring` after layout, while every widget drew its own ring
-/// from the flag `dispatch` published — and that flag was one event
-/// late (A1), so the zeroing hid the ring on the new node while the
-/// old one drew its own. Drawing it here reads `input.focus`
-/// directly, so the two can no longer disagree.
-///
-/// **Not over an overlay it is not inside.** A trigger keeps focus
-/// while its menu is open, and a ring drawn after the overlays would
-/// cross the menu's top edge; the ring shows when focus is inside
-/// the topmost overlay, or no overlay is open.
-///
-/// Damage needs nothing: the ring goes through the same recording
-/// painter as the tree, so a ring that appears, moves or goes is a
-/// changed command like any other.
-fn paint_focus_ring<A: App>(
-input: &fulgurite::event::InputState,
-states: &[NodeState],
-overlays: &impl fulgurite::overlay::OverlaySink,
-palette: &fulgurite::style::Palette,
-out: &mut dyn fulgurite::Painter,
-) {
-    if !input.focus_visible {
-        return;
-    }
-    let Some(f) = input.focus else { return };
-    let Some(s) = states.get(f as usize) else { return };
-    if !overlays.is_empty() {
-        let table = <A::Tree as fulgurite::Widget>::SUB_TABLE;
-        let top = overlays.at(overlays.len() - 1) as usize;
-        if !fulgurite::style::subtree_range(table, top).contains(&(f as usize)) {
-            return;
-        }
-    }
-    fulgurite::ops::focus_ring(s, palette.focus, out);
-}
 
 /// Everything a command list needs to be drawn, for renderers that want
 /// to walk it without matching on `Cmd` themselves.

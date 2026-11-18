@@ -297,11 +297,11 @@ loop and the finding closes `decided-against` with the number. Whatever
 fires, the state struct's list of fields and the pacing function are
 still correct and are kept.
 
-### Built — T92.30 (2026-11-18), and where it differs
+### Built — T92.30 and T92.34 (2026-11-18), and where it differs
 
 The driver is `fulgurite::driver::Driver`, its hooks `driver::Hooks`
 and what a host lends `driver::Parts`. The order above is the order
-built. Five things are not as the sketch has them:
+built. Six things are not as the sketch has them:
 
 - **Four type parameters, not five.** The application is a parameter
   of each call and not of the type, so the driver names no application
@@ -321,6 +321,10 @@ built. Five things are not as the sketch has them:
   which is where the shadow oracle reads the frame it judges.
 - **The claimed hook answers nothing.** A node took the event, so it
   counts as handled whatever the host does next.
+- **Stage times are intervals between hook calls.** `Hooks::stage` is
+  called as each stage ends, and the `std` host reads one clock there.
+  The visibility watch and clearing the list are inside the paint
+  stage's interval; they were outside every stage before.
 
 **T92.30's kill fired, on both clauses.** On the `size` profile the
 driver twin's `.text` is 4,040 B over the completed hand-assembled
@@ -332,6 +336,14 @@ firmwares keep their own loops, and `just driver-twins` fails if the
 difference ever comes within the bound. One cost above was wrong: under
 `Rebuild`, `Recording` is not free on a firmware. Its hashing is linked
 through the painter's vtable, 1,446 B of the 4,040.
+
+**T92.34: `Host` runs on it.** `Host::pump_with` and `Host::tick` are
+the driver's `pump` and `tick`, with `crates/fulgurite-shell/src/hooks.rs`
+as the hooks; `Host::driver` is public. What moved into the driver is
+the input queue, the overlays, the retention, the invalidation, the
+three clocks, the touch that drives the pointer, the arena debt and the
+last frame's damage and marks. `docs/results-frame-cost.md` ("One
+frame loop") has what it measured against its kill.
 
 ## 2. The stream two hosts must agree on
 

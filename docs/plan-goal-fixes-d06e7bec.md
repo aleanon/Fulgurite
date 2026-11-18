@@ -1082,6 +1082,38 @@ kill rule.
   Android entry on `Host`, and T92.62 edits `Host::pump_with` directly.
   If T92.30's kill fired as well, the stop rule (§3) fires.
 - Depends: T92.30.
+- **Built 2026-11-18. The kill did not fire**, so the stop rule's
+  clause does not either: T92.30's kill fired and this one did not.
+  `docs/results-frame-cost.md` ("One frame loop") owns the figures.
+  - `Host::pump_with` and `Host::tick` are the driver's `pump` and
+    `tick`. The host lends the application, the arrays and the input
+    state, passes the frame list as the sink, and its own steps (the
+    inbox and the spawner, subscriptions, the menu and key hooks, the
+    keyed sheet, the visibility watch, the stage clock, the shadow
+    oracle) are the driver's eleven hooks, in
+    `crates/fulgurite-shell/src/hooks.rs`. `Host::driver` is public;
+    `Host::input` did not move.
+  - **Timing:** none of the eleven frame-arm rows has a median above
+    its parent's maximum, eight runs a side at loads of 0.94 to 1.04.
+    The three rows that run the host: `pump: idle` 4.5 against 4.8 µs,
+    `pump (Host)` 64.3 against 64.7, `ALL rows: pump (Host)` 1,211.3
+    against 1,251.8.
+  - **Wakes:** `just idle-count`, every leg inside its bounds (0
+    frames still; 1,000 frames for 500 periods of the timer).
+    **Allocations:** `alloc_gate.rs`, 19 tests, every arm 0.
+  - **The gate's second arm** is `Host` on the same session,
+    compared frame by frame with the fixture's arm: equal on all eight
+    steps and their echoes. The injection, `update` moved after layout
+    in the driver, is red in both arms, and from the first frame, not
+    from the frame after the press: the bound label's first text is
+    already a frame late. A second injection shows the comparison
+    itself can fail on one side: `Host::tick` dropping its `dt` fails
+    the host's arm on the timer and leaves the fixture's green.
+  - The shadow oracle's tests and the invalidation oracle's are green,
+    and the workspace's tests under the shadow oracle judged 1,703
+    frames with no divergence.
+  - T92.50 builds its Android entry on the driver through `Host`, and
+    T92.62 edits the driver's order, not `Host::pump_with`.
 
 **T92.35 — pacing without winit's types** (R-g-trait-6). `dyn Session`
 has 40 required methods, plus 4 on its supertrait `FrameSource`, and
