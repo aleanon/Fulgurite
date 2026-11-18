@@ -386,7 +386,7 @@ pub struct Store {
     /// the subscription set its play button and seeks declare.
     clip: catalog::Clip,
     clip_images: fulgurite_shell::image::ImageStore,
-    subs: fulgurite::spawn::Subs,
+    subs: fulgurite::deferred::Subs,
 }
 
 /// **The application's images** — `#[app(images = app_images)]`
@@ -399,7 +399,7 @@ fn app_images(s: &Show) -> Option<&dyn fulgurite::ImageSource> {
 
 /// **What should be running** — `#[app(subscriptions = subscriptions)]`
 /// (M84/T84.8): the Video demo's feed while it plays.
-fn subscriptions(s: &mut Show) -> Option<&mut fulgurite::spawn::Subs> {
+fn subscriptions(s: &mut Show) -> Option<&mut fulgurite::deferred::Subs> {
     Some(&mut s.store.subs)
 }
 

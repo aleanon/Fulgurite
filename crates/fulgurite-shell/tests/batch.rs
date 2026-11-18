@@ -21,7 +21,8 @@ use std::time::Duration;
 use fulgurite::event::App;
 use fulgurite::prelude::*;
 use fulgurite_widgets::prelude::*;
-use fulgurite::spawn::{Descriptor, JobFn, Outbox, Queued, Threads};
+use fulgurite::deferred::{Descriptor, Outbox};
+use fulgurite::spawn::{JobFn, Queued, Threads};
 use fulgurite::Rebuild;
 use fulgurite_shell::Host;
 

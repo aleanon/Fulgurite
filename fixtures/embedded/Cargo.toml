@@ -67,6 +67,15 @@ name = "firmware_cascade"
 path = "src/bin/firmware_cascade.rs"
 required-features = ["firmware"]
 
+# M92/T92.31: the one firmware with a timer -- `fulgurite::deferred`'s
+# tables and the `App::now` delivery path, which the four above must not
+# link (`scripts/check_text.sh` holds them at 0 symbols and this one at 1
+# or more). Until T92.31 the tables were `std`'s and this could not build.
+[[bin]]
+name = "firmware_timer"
+path = "src/bin/firmware_timer.rs"
+required-features = ["firmware"]
+
 # M52/T52.6: the one firmware that RUNS -- under qemu (mps2-an386), with
 # its own memory map (`fwq.ld`, linked by build.rs for this bin only). It
 # paints the stack, runs a frame, a typed character and a bound update,

@@ -57,23 +57,92 @@ that produces real sections.
 |---|---:|---:|---:|---|
 | `.text` | ≤ 46 KB | **17,092 B** (16.7 KB) | 31,770 B | **pass**, at 36.3% of budget; measured 2026-11-18 at the D15 switch. The `release` figure is +76 B over the 31,694 B this row held from M91's group 5 close (2026-10-15, "M91, against the reviewed commit" below) |
 | `.bss` + `.data` | zero framework symbols | **1 symbol, 4 B, exempted** | the same | **pass** — the fixture's own `SINK` (`scripts/bss.allow`) |
-| `.data` | 0 B | **0 B** in all four binaries | 0 B | **pass**; asserted by `scripts/check_bss.sh` since M52/T52.3 — the interactive and bind-only builds had 4 B, one binding's cache (F-NEW-1) |
+| `.data` | 0 B | **0 B** in all five binaries | 0 B | **pass**; asserted by `scripts/check_bss.sh` since M52/T52.3 — the interactive and bind-only builds had 4 B, one binding's cache (F-NEW-1) |
 | `.rodata` | — | 12,200 B | 13,336 B | of which the baked face is most; 9,010 B at T13.7 |
 | Flash image (`.text` + `.rodata` + `.ARM.exidx`) | ≤ 512 KB flash | **29,308 B** (28.6 KB) | 45,122 B | 5.6% of the part. `size -A`'s own total, which this row carried until D15 (44,167 B at M82/T82.7, on `release`), also counts `.comment`, `.ARM.attributes` and, in the gates' unstripped `size` build, 30.6 KB of `.debug_*` that never reaches the device |
 | RAM, 100 nodes | ≤ 24 KB | **16.8 KB** state + style | the same | **pass**; measured at M86/T86.1 (2026-10-06), below — `Style` 84 B, `NodeState` 88 B; a type's size, which no profile moves |
 | Stack | ≤ 4 KB | **1,224 B** a cold frame (model 1,328) | 1,296 B | **pass**, measured under qemu by `just stack` since M52/T52.6, on `size` since D15 (2026-11-18); the `release` figure is M92/T92.2's ("The profile a consumer ships" below; it read 1,216 B at the T85.1 stack fix, 2026-10-06, and 1,408 B before that fix, over the model); dev 6,996 B at M52, recorded not gated — below |
-| `f64` in the frame path | zero | **0 soft-f64 symbols**, and 0 float-formatting | the same | in all four binaries, counted by `scripts/check_text.sh` (M52/T52.2) in both builds; the only `f64` is `observe`'s accesskit call, which needs `std` |
+| `f64` in the frame path | zero | **0 soft-f64 symbols**, and 0 float-formatting | the same | in all five binaries (the timer firmware's arithmetic included, since M92/T92.31), counted by `scripts/check_text.sh` (M52/T52.2) in both builds; the only `f64` is `observe`'s accesskit call, which needs `std` |
 | Fixture builds and runs | yes | **yes** | yes | links for the target; runs on the host with an aborting allocator |
 
-The four binaries a device is, `.text` in bytes, measured 2026-11-18.
-All four share the one ceiling:
+The binaries a device is, `.text` in bytes, measured 2026-11-18 at
+M92/T92.31 (the first four moved by +0, −4, +0 and +4 B on `size` from
+the D15 switch's figures; the fifth is new there). All five share the
+one ceiling:
 
 | binary | `size` (gated) | of 46 KB | left under 47,104 B | `release` (recorded) |
 |---|---:|---:|---:|---:|
-| `firmware` | **17,092** | 36.3% | 30,012 | 31,770 |
-| `firmware_interactive` | **36,992** | 78.5% | 10,112 | 64,504 |
-| `firmware_bind` | **19,676** | 41.8% | 27,428 | 35,070 |
-| `firmware_cascade` | **19,058** | 40.5% | 28,046 | 33,962 |
+| `firmware` | **17,092** | 36.3% | 30,012 | 31,778 |
+| `firmware_interactive` | **36,988** | 78.5% | 10,116 | 64,512 |
+| `firmware_bind` | **19,676** | 41.8% | 27,428 | 35,074 |
+| `firmware_cascade` | **19,062** | 40.5% | 28,042 | 33,966 |
+| `firmware_timer` | **21,060** | 44.7% | 26,044 | 38,170 |
+
+### A timer, below std — M92/T92.31 (2026-11-18)
+
+`Timers`, `Outbox` and `Subs` were fixed arrays in a module gated on
+`std`, so a firmware could not name `Timers::every` (E0433: "could not
+find `spawn` in `fulgurite`"; R-g-critic-2 of
+`docs/results-review-d06e7bec.md`). They are in `fulgurite::deferred`
+now, in every tier, with the two steps of a frame that drive them
+(`deferred::fire`, `deferred::drain`) and the `App::now` hook that turns
+a firing into a message with no thread and no channel
+(`docs/seams-decision.md` §3).
+
+**What it costs a firmware that asks for none: nothing.**
+`just firmware-delta c2db6a91`, `.text` on `size`: `firmware` +0,
+`firmware_interactive` −4, `firmware_bind` +0, `firmware_cascade` +4
+(`.rodata` +4, +0, +0, +0). K4 is 550 B, and T92.31's kill rule was an
+unused table costing an existing firmware more than that. The provided
+`App::timers` answers `None` statically and the whole path folds away.
+`scripts/check_text.sh` holds it as a count, not as bytes: 0
+deferred-work symbols in each of the four, in both builds.
+
+**What it costs a firmware that has one: 1,384 B.** `firmware_timer` is
+`Device`'s tree with one 120 ms timer, an outbox and `App::now`, run for
+3,000 simulated ms: 21,060 B, against `firmware_bind`'s 19,676 B for
+the same tree, one bound label and two frames. By a symbol diff of the
+two, 1,084 B of it is the session loop in `_start` (fire, drain, bind
+and frame, with the table code inlined), 142 B the millisecond
+conversion and 88 B two 64-bit shift routines; `u32`'s formatting is 32
+B larger for being reached directly. `.rodata` is 12,460 B.
+
+**Three things the first build linked and this one does not**, each
+found by a symbol diff against the bind-only firmware and each a
+library routine nothing else in the firmware calls. The first build was
+23,496 B:
+
+| routine | bytes | what called it | now |
+|---|---:|---|---|
+| `compiler_builtins::mem::memmove` | 1,560 | the outbox shifting its queue down after a drain (`copy_within`; an element loop is recognised as the same call) | the outbox is a ring, and a drain pops |
+| `u64_div_rem` with `__udivmoddi4` and `__aeabi_uldivmod` | 932 | how many periods a long frame covered | 32-bit division, one instruction, when both operands fit (a period and an overshoot up to 71 minutes); 64 rounds of shift and subtract past that |
+| `__aeabi_ul2f` | 106 | the deadline, `u64` µs to `f32` ms | converted from two 32-bit halves |
+
+**No `f64`.** The conversion was `(ms as f64 * 1000.0).round() as u64`,
+which does not build below `std` (no `round`) and would have linked
+soft double-precision arithmetic, which this document's thresholds hold
+at zero. It is integer now and equal to the old formula bit for bit:
+`deferred::tests::to_us_is_the_f64_formula` compares the two over more
+than 20,000 bit patterns.
+
+**It runs.** `fwq` runs the same session under qemu and
+`scripts/check_stack.sh` (`just stack`) holds its count: "handler ran 25
+times over 3000 ms (bound 25)", the figure `fixtures/embedded/tests/timer.rs`
+asserts on the host against the `no_std` core. The session's calls use
+**1,304 B** of stack on `size`, 80 B over the cold frame it contains.
+With the timers never advanced the line reads 0 and the recipe fails by
+name.
+
+**The gate reads types, not a module.** The count of deferred-work
+symbols was a pattern on `fulgurite::(inbox|spawn)::`. Moving the tables
+out of `spawn` would have left it printing "0 task symbols (bound 0)"
+for a firmware that links a timer: with the old pattern restored, the
+bind-only firmware with a planted timer (+1,372 B) prints exactly that.
+The pattern names `Timers`, `Outbox` and `Subs` now, bound 0 on the
+four, and a floor of 1 on `firmware_timer`'s names build, because that
+binary exists to price them. Both directions are planted
+(`scripts/selftest/plants/build/text-timer-in-bind.sh`,
+`text-timer-none.sh`).
 
 ### The size profile is the gated one — D15 (2026-11-18)
 
@@ -569,6 +638,22 @@ Each built alone (`-p`), x86-64 Linux, bytes. "File" is the binary after
 | `examples/minimal` | `.text` | 2,859,238 | 1,715,174 (−40.0%) | 2,445,910 (−14.5%) |
 | | file | 4,219,240 | 2,495,608 (−40.9%) | 3,147,720 (−25.4%) |
 
+**The bundled face** (M92/T92.10, D2: the shell's `bundled-font`
+feature, off by default, forwarded by the window crate). `examples/minimal`
+built `--release --features fulgurite-winit/bundled-font` against the
+same build without it, at T92.10's commit:
+
+| `examples/minimal`, `release` | without | with `bundled-font` | delta |
+|---|---:|---:|---:|
+| `.rodata` | 310,624 | 1,070,336 | **+759,712** |
+| `.text` | 2,868,598 | 2,868,902 | +304 |
+| file, stripped | 4,235,496 | 4,995,600 | **+760,104** |
+
+The face is DejaVu Sans, 759,720 B on disk
+(`crates/fulgurite-shell/tests/fonts/`, with its licence, which permits
+redistribution). It is read-only data: a window that finds a system
+face never touches the pages.
+
 The `speed` profile is `benches-competitive/Cargo.toml`'s
 `[profile.release]` line for line (opt-level 3, LTO, one codegen unit,
 stripped, abort), so the size column of `docs/results-competitive.md`
@@ -996,6 +1081,11 @@ expected 0`, prints the offenders and exits non-zero. That injection
 proves the counting, comparison and reporting work; the emptiness of the
 real pattern is the property being asserted, and the two claims are
 separate.
+
+*(Amended 2026-11-18, M92/T92.31: the three tables are in
+`fulgurite::deferred` and build without `std`, so the count is by type,
+and it is 0 only for a firmware whose application declares no timer.
+"A timer, below std" above has the gate as it stands.)*
 
 ### `Ui` re-budgeted 1,152 → 1,168 B on the target
 

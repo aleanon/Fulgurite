@@ -11,7 +11,8 @@
 # name above it. Bounds are per binary: with no `BIN=B` word the default
 # is K4's per-task cap, `firmware_interactive=550`, and the other three
 # are printed unbounded. `print` never fails: a task that only records
-# its growth says so.
+# its growth says so. A binary that is new since BASE has no delta: its
+# size is printed, and a bound named for it is refused.
 #
 # Why this exists: `just firmware-size` only prints, and
 # `scripts/check_text.sh` compares the paint-only headline with a 1%
@@ -210,6 +211,20 @@ echo "firmware-delta: profile '$PROFILE' on both sides; base ${SHA:0:12}, work t
 for name in $FIRMWARE_BINS; do
     read -r _ bt br <<<"$(printf '%s\n' "$base" | awk -v n="$name" '$1 == n')"
     read -r _ wt wr <<<"$(printf '%s\n' "$work" | awk -v n="$name" '$1 == n')"
+    # A binary the base has no source for is NEW in this task (the base
+    # build above asked only for what it had): there is no delta to
+    # print, so its size is, and a bound named for it fails -- a bound
+    # with nothing to compare against would pass anything. A binary the
+    # work side lost is still an error.
+    if [ -z "${bt:-}" ] && [ -n "${wt:-}" ] && ! git cat-file -e "$SHA:fixtures/embedded/src/bin/$name.rs" 2>/dev/null; then
+        if [ -n "${BOUND[$name]:-}" ] && [ "$PRINT_ONLY" -eq 0 ]; then
+            echo "firmware-delta: $name: new since ${SHA:0:12}, so its ${BOUND[$name]} B bound has no base to judge against" >&2
+            rc=1
+        else
+            printf 'firmware-delta: %-22s .text %6s -> %6d (new: no base)  .rodata %6s -> %6d\n' "$name" "-" "$wt" "-" "$wr"
+        fi
+        bt=; wt=; continue
+    fi
     if [ -z "${bt:-}" ] || [ -z "${wt:-}" ]; then
         echo "firmware-delta: $name: missing on one side (base '${bt:-}', work '${wt:-}')" >&2
         rc=1; continue

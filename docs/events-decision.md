@@ -123,6 +123,20 @@ swap survives it as kept state, `v1:x` (`answer_then_swap`; the parked
 draft reads `v2:`, "answer lost at the swap"). `docs/results-tasks.md`
 T88.3 has the output.
 
+### The timer case, 2026-11-18 (M92/T92.31)
+
+A timer's firing is a descriptor in the outbox, and until T92.31 the
+only thing that could answer one was a job: a body on a worker, handed
+an `mpsc` sender, whose message came back through the inbox a frame or
+more later. None of that exists below `std`. `App::now` is the second
+answer and the same rule decides its shape: a static function from the
+descriptor to an optional message, asked by the drain **in the build
+loaded at that moment**, and the message is applied inside the same
+call (`fulgurite::deferred::drain`). Nothing is in flight afterwards,
+so there is no ledger entry, no epoch and nothing for a swap to carry;
+`docs/seams-decision.md` §3 has the options that were turned down. What
+`now` declines is a job's, as before.
+
 ## What is given up, priced
 
 - **Introspectable actions.** `Msg::Save` names itself; an `fn` pointer

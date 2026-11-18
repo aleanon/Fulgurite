@@ -10,7 +10,7 @@ struct Ui {
     a: Label,
 }
 
-fn jobs(_: fulgurite::spawn::Descriptor) -> Option<fulgurite::spawn::JobFn<u32>> {
+fn jobs(_: fulgurite::deferred::Descriptor) -> Option<fulgurite::spawn::JobFn<u32>> {
     None
 }
 

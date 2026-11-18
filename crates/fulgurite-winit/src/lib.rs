@@ -3758,7 +3758,7 @@ mod tests {
     #[test]
     fn route_requests_delivers_a_post_from_its_sender_and_drops_one_to_a_closed_key() {
         use fulgurite::request::{Answer, Request};
-        use fulgurite::spawn::Descriptor;
+        use fulgurite::deferred::Descriptor;
         let desc = Descriptor::new(4, 2);
         let requests = [
             Request::Post { window: 2, desc },

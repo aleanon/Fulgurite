@@ -197,7 +197,7 @@ value pushed into one:
 | direction | type | carries |
 |---|---|---|
 | into the frame | `inbox::Inbox<A::Msg>` | results, applied by `App::apply` |
-| out of the frame | `spawn::Outbox` | requests, as `Descriptor { kind, step, payload }` |
+| out of the frame | `deferred::Outbox` | requests, as `Descriptor { kind, step, payload }` |
 | out to the window | `request::Requests` | platform requests (a screenshot, a clipboard read or write, a window to open or close), each carrying the application's tag — and posts to another window, each carrying a `Descriptor` |
 
 The host drains the outbox *after* dispatch, so a descriptor a handler
@@ -205,6 +205,17 @@ pushed this frame is spawned on this frame, and pairs each one with a
 job `fn` that `App::job_for` returns **from the currently loaded build**.
 That is the moment the code pointer is read, and it is gone again before
 the result comes back.
+
+**A descriptor the application can answer without a job, it answers at
+the drain.** `App::now` is asked first, for every descriptor: return
+`Some(message)` and it is applied on the spot, before the bindings run,
+so what it changed is painted by the frame that drained it. Return
+`None`, the default, and the descriptor is a job's. No thread and no
+channel is involved, which makes this the route a timer takes on a
+target without `std`, where there is no spawner: the queue, the timers
+and the drain are `fulgurite::deferred`, and they build on the leaf
+tier (`docs/results-embedded.md`, "A timer, below std", has what one
+costs a firmware).
 
 ### A chain is an index, not a closure
 
@@ -292,7 +303,9 @@ value on the worker, in the build that spawned it, and a sipper in
 flight at a hot swap is re-issued like any other job, so it finishes
 with the new build's values.
 
-A timer is a **deadline**, not a thread that sleeps. The host publishes
+A timer is a **deadline**, not a thread that sleeps. A firing is a
+descriptor pushed into the outbox, answered like any other: by
+`App::now` in the same frame, or by a job. The host publishes
 its earliest pending deadline and the window's loop waits until that
 instant — without which a timer on an idle window would never be
 checked, because `ControlFlow::Wait` produces no frames. Waking is not

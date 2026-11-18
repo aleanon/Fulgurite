@@ -17,7 +17,8 @@
 use fulgurite::event::App;
 use fulgurite::prelude::*;
 use fulgurite_widgets::prelude::*;
-use fulgurite::spawn::{Descriptor, Job, JobFn, Outbox, Spawner, Timers};
+use fulgurite::deferred::{Descriptor, Outbox, Timers};
+use fulgurite::spawn::{Job, JobFn, Spawner};
 use fulgurite::Rebuild;
 use fulgurite_shell::Host;
 
@@ -453,4 +454,135 @@ fn every_twice_then_cancel_leaves_no_timer() {
     assert_eq!(fired, 0, "a timer declared twice still fired {fired} times after its cancel");
     assert_eq!(held, 1, "the same (kind, key) twice is one timer, not {held}");
     assert_eq!(next, Some(30.0), "the second declaration's period replaces the first's");
+}
+
+// ---- M92/T92.31: a firing the application answers itself -------------------
+
+const NOW_TICK: u64 = 31;
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct ClockUi {
+    #[widget_id("count")]
+    count: Label<String>,
+}
+
+/// A timer, an outbox and `App::now`: no `job_for`, so nothing here can
+/// run on a spawner.
+#[derive(Default)]
+struct Clock {
+    ui: ClockUi,
+    outbox: Outbox,
+    timers: Timers,
+    ticks: u32,
+}
+
+impl App for Clock {
+    type State = Self;
+    fn state_mut(&mut self) -> &mut Self::State {
+        self
+    }
+    type Tree = ClockUi;
+    type Msg = u64;
+    fn tree(&self) -> &ClockUi {
+        &self.ui
+    }
+    fn tree_mut(&mut self) -> &mut ClockUi {
+        &mut self.ui
+    }
+    /// **Writes the tree itself**, as an unsplit application may: no
+    /// binding reports this write, so the drain's change flag is the
+    /// only thing that can mark it.
+    fn apply(this: &mut Self, _key: u64) -> bool {
+        this.ticks += 1;
+        this.ui.count.set_str(&this.ticks.to_string());
+        true
+    }
+    fn outbox(&mut self) -> Option<&mut Outbox> {
+        Some(&mut self.outbox)
+    }
+    fn timers(&mut self) -> Option<&mut Timers> {
+        Some(&mut self.timers)
+    }
+    fn now(d: Descriptor) -> Option<u64> {
+        (d.kind == NOW_TICK).then_some(d.payload)
+    }
+}
+
+/// The text the last frame painted.
+fn painted<I: fulgurite::invalidate::Invalidation>(h: &Host<Clock, Rebuild, I>) -> Vec<String> {
+    h.list
+        .cmds
+        .iter()
+        .filter_map(|c| match c {
+            fulgurite::display::Cmd::Text { text, .. } => Some(h.list.str_of(*text).to_owned()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// **A timer the application answers itself lands in the frame that
+/// found it due, with no spawner** — M92/T92.31 (`App::now`,
+/// `docs/seams-decision.md` §3).
+///
+/// The loop sleeps to the host's own deadline on a fake clock: over
+/// 3,000 ms a 120 ms timer runs its handler 25 times. No spawner is
+/// installed, so before `now` every firing would have been refused
+/// (`Host::unspawned`). Under the default `Boundaries`, each wake's frame
+/// paints the new count: the drain's change is marked as an inbox
+/// message's is. `Clock::apply` writes the label itself, so no binding
+/// can mark it in the flag's place (the first version of this test wrote
+/// it from `update`, and stayed green with the flag dropped).
+///
+/// Shown red by having the drain skip `App::now` (every firing goes to
+/// `job_for`, which answers `None`): "wake 1: applied in the frame that
+/// found it due", 0 against 1. And by dropping the drain's change flag
+/// from the pump: the count is applied and nothing is marked, so wake 1
+/// paints nothing new.
+#[test]
+fn a_timer_the_application_answers_lands_in_the_frame_that_found_it_due() {
+    let mut h: Host<Clock, Rebuild> = Host::new(Clock::default(), 100, 50);
+    h.app.ui.count.set_str("0");
+    h.pump();
+    assert_eq!(painted(&h), ["0"], "setup: the first frame shows the count");
+    assert!(h.app.timers.every(NOW_TICK, 7, 120.0), "setup: the timer was accepted");
+
+    let (mut clock, mut wakes) = (0.0f32, 0u32);
+    while let Some(wait) = h.next_deadline_ms() {
+        if clock + wait > 3000.0 {
+            break;
+        }
+        clock += wait;
+        wakes += 1;
+        h.tick(wait);
+        h.pump();
+        assert_eq!(h.app.ticks, wakes, "wake {wakes}: applied in the frame that found it due");
+        assert_eq!(painted(&h), [wakes.to_string()], "wake {wakes}: and painted by it");
+    }
+    println!(
+        "timer: handler ran {} times over 3000 ms (bound 25); {wakes} wakes, {} unspawned, {} unknown kinds",
+        h.app.ticks,
+        h.unspawned(),
+        h.unknown_kind()
+    );
+    assert_eq!(wakes, 25, "setup: the loop woke on the deadline 25 times");
+    assert_eq!(h.app.ticks, 25, "handler ran {} times over 3000 ms (bound 25)", h.app.ticks);
+    assert_eq!(h.unspawned(), 0, "nothing was handed to a spawner");
+    assert_eq!(h.unknown_kind(), 0, "and nothing went unanswered");
+    assert!(h.app.outbox.is_empty());
+}
+
+/// What `now` declines still goes to `job_for`, and a descriptor neither
+/// answers is counted — the two routes do not shadow each other.
+#[test]
+fn what_now_declines_is_still_a_jobs() {
+    let mut h: Host<Clock, Rebuild> = Host::new(Clock::default(), 100, 50);
+    h.pump();
+    h.app.outbox.push(Descriptor::new(NOW_TICK, 1));
+    h.app.outbox.push(Descriptor::new(999, 1));
+    h.app.outbox.push(Descriptor::new(NOW_TICK, 2));
+    h.pump();
+    println!("3 descriptors: {} answered by now, {} unknown (bound 2 and 1)", h.app.ticks, h.unknown_kind());
+    assert_eq!(h.app.ticks, 2, "the two `now` answers were applied");
+    assert_eq!(h.unknown_kind(), 1, "and the third fell through to `job_for`, which has none");
 }

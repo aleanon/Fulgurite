@@ -8,7 +8,7 @@
 //! [`Request`] onto its own [`Requests`] queue — from a handler, an
 //! `apply` or its boot, reached through
 //! [`App::requests`](crate::event::App::requests) as the
-//! [`Outbox`](crate::spawn::Outbox) is reached through `App::outbox` —
+//! [`Outbox`](crate::deferred::Outbox) is reached through `App::outbox` —
 //! and the window drains it, does the work, and answers by **tag**.
 //!
 //! The direction table, beside the two queues M28 built:
@@ -16,7 +16,7 @@
 //! | queue | written by | drained by | answered as |
 //! |---|---|---|---|
 //! | `Event` input | the window | the frame | handlers |
-//! | [`Outbox`](crate::spawn::Outbox) | handlers, `apply` | the host, after dispatch | a job's `Msg`, through the inbox |
+//! | [`Outbox`](crate::deferred::Outbox) | handlers, `apply` | the host, after dispatch | [`App::now`](crate::event::App::now), applied at once; or a job's `Msg`, through the inbox |
 //! | [`Requests`] | handlers, `apply`, boot | the window, every frame and after every agent call | [`App::answered`](crate::event::App::answered), applied at once |
 //!
 //! **Rule 3 holds by construction** (`docs/events-decision.md`): what
@@ -111,14 +111,14 @@ pub enum Request {
     /// it into a message **in the build loaded when it arrives** — the
     /// window-addressed path in place of process-global state, which a hot
     /// library holds one copy of per loaded build. A
-    /// [`Descriptor`](crate::spawn::Descriptor) because that is already
+    /// [`Descriptor`](crate::deferred::Descriptor) because that is already
     /// this crate's `Copy` shape for "what to do, as data".
     ///
     /// Unanswered: the sender is told nothing. A post to a key no open
     /// window has — closed, or never opened — is **dropped and counted**
     /// (`app.windows`' `posts`). The target is asked for a frame, so an
     /// idle window shows the post on its next frame, not its next input.
-    Post { window: u32, desc: crate::spawn::Descriptor },
+    Post { window: u32, desc: crate::deferred::Descriptor },
 }
 
 // A 24 B `Descriptor`, a `u32` and the discriminant, padded to 8: `Post`
@@ -149,7 +149,7 @@ impl Request {
 }
 
 /// **The application's queue of requests out to the window** — a copy of
-/// [`Outbox`](crate::spawn::Outbox)'s shape: fixed capacity, refuses when
+/// [`Outbox`](crate::deferred::Outbox)'s shape: fixed capacity, refuses when
 /// full and counts the refusal, allocates nothing.
 ///
 /// It lives on the application's state, which is what a handler can
@@ -276,5 +276,5 @@ pub enum Answer<'a> {
     /// **Unasked: it carries [`UNSOLICITED`]** as its tag — the receiver
     /// pushed nothing — so an application tells a post from its own
     /// answers by the variant, and one post from another by `desc.kind`.
-    Posted { from: u32, desc: crate::spawn::Descriptor },
+    Posted { from: u32, desc: crate::deferred::Descriptor },
 }

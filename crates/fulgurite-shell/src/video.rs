@@ -35,7 +35,7 @@
 use std::time::{Duration, Instant};
 
 use fulgurite::inbox::{SendError, Sender};
-use fulgurite::spawn::Descriptor;
+use fulgurite::deferred::Descriptor;
 
 #[cfg(doc)]
 use crate::image::ImageStore;

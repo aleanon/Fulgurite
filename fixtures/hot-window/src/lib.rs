@@ -273,9 +273,9 @@ pub struct Panel {
     #[reload(fresh)]
     ticks: u64,
     #[reload(fresh)]
-    outbox: fulgurite::spawn::Outbox,
+    outbox: fulgurite::deferred::Outbox,
     #[reload(fresh)]
-    timers: fulgurite::spawn::Timers,
+    timers: fulgurite::deferred::Timers,
 }
 
 /// The panel's timer: a `Timers` firing is a job whose result wakes the
@@ -285,7 +285,7 @@ pub const PANEL_TICK: u64 = 7;
 /// The panel's message: a tick arrived.
 pub struct PanelTick;
 
-fn panel_tick(_: fulgurite::spawn::Descriptor, tx: &fulgurite::inbox::Sender<PanelTick>) {
+fn panel_tick(_: fulgurite::deferred::Descriptor, tx: &fulgurite::inbox::Sender<PanelTick>) {
     let _ = tx.send(PanelTick);
 }
 
@@ -306,13 +306,13 @@ impl fulgurite::event::App for Panel {
     fn tree_mut(&mut self) -> &mut PanelUi {
         &mut self.ui
     }
-    fn outbox(&mut self) -> Option<&mut fulgurite::spawn::Outbox> {
+    fn outbox(&mut self) -> Option<&mut fulgurite::deferred::Outbox> {
         Some(&mut self.outbox)
     }
-    fn timers(&mut self) -> Option<&mut fulgurite::spawn::Timers> {
+    fn timers(&mut self) -> Option<&mut fulgurite::deferred::Timers> {
         Some(&mut self.timers)
     }
-    fn job_for(d: fulgurite::spawn::Descriptor) -> Option<fulgurite::spawn::JobFn<PanelTick>> {
+    fn job_for(d: fulgurite::deferred::Descriptor) -> Option<fulgurite::spawn::JobFn<PanelTick>> {
         (d.kind == PANEL_TICK).then_some(panel_tick as fulgurite::spawn::JobFn<PanelTick>)
     }
     fn apply(this: &mut Self, _: PanelTick) -> bool {

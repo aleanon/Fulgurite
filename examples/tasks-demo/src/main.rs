@@ -34,7 +34,8 @@
 use fulgurite::event::App;
 use fulgurite::prelude::*;
 use fulgurite_widgets::prelude::*;
-use fulgurite::spawn::{Descriptor, Failure, JobFn, Outbox, Subs, Timers};
+use fulgurite::deferred::{Descriptor, Outbox, Subs, Timers};
+use fulgurite::spawn::{Failure, JobFn};
 use fulgurite::style::{Edges, Length, Patch, Rule, Selector};
 use fulgurite::Color;
 use fulgurite_winit::{application, Program, Run};

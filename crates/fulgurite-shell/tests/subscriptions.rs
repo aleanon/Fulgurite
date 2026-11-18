@@ -19,7 +19,8 @@
 use fulgurite::event::App;
 use fulgurite::prelude::*;
 use fulgurite_widgets::prelude::*;
-use fulgurite::spawn::{Descriptor, Immediate, JobFn, Outbox, Subs, Threads, Timers};
+use fulgurite::deferred::{Descriptor, Outbox, Subs, Timers};
+use fulgurite::spawn::{Immediate, JobFn, Threads};
 use fulgurite::Rebuild;
 use fulgurite_shell::Host;
 use std::sync::atomic::{AtomicUsize, Ordering};

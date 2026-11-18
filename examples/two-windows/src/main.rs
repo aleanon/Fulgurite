@@ -36,7 +36,7 @@
 use fulgurite::display::Color;
 use fulgurite::prelude::*;
 use fulgurite::request::{Answer, Request, Requests};
-use fulgurite::spawn::Descriptor;
+use fulgurite::deferred::Descriptor;
 use fulgurite_shell::program::{application, KeyOutcome, OpenProgram, Program};
 use fulgurite_widgets::prelude::*;
 use fulgurite_winit::Run;

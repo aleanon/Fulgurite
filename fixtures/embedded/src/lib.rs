@@ -11,13 +11,14 @@
 //! T13.4's `--no-default-features` build, where `Vec` cannot be named at
 //! all, is stronger still.
 //!
-//! **And the source of four linked firmwares** (M52/T52.1):
+//! **And the source of five linked firmwares** (four from M52/T52.1):
 //! `src/bin/firmware.rs` paints one frame of [`Panel`]; the
 //! `firmware_*.rs` binaries beside it dispatch, bind and cascade over
 //! [`Device`] and [`Panel`], because a gate that reads only the paint-only binary cannot
 //! see input, binding or the cascade grow (R11-F4,
-//! `docs/plan-embedded-footprint.md`). `scripts/check_text.sh` and
-//! `scripts/check_bss.sh` judge all four.
+//! `docs/plan-embedded-footprint.md`). The fifth,
+//! `src/bin/firmware_timer.rs`, runs [`Clock`]'s timer (M92/T92.31).
+//! `scripts/check_text.sh` and `scripts/check_bss.sh` judge all five.
 
 #![no_std]
 
@@ -169,6 +170,152 @@ panel_tree!(Device, DeviceUi, DeviceControls,
     #[widget_id("readout")]
     readout: Label<InlineText<12>>
 );
+
+// ---- a timer, below std (M92/T92.31) -----------------------------------
+
+/// The descriptor kind [`Clock`]'s timer fires.
+pub const KIND_TICK: u64 = 1;
+
+/// The period of [`Clock`]'s timer.
+pub const TICK_MS: f32 = 120.0;
+
+/// What a firing becomes: [`Clock`]'s only message.
+pub enum ClockMsg {
+    Tick,
+}
+
+/// **An application with a timer, on the leaf tier** — M92/T92.31
+/// (`docs/seams-decision.md` §3, R-g-critic-2).
+///
+/// [`Device`]'s tree, a `Timers` and an `Outbox`, and the hook
+/// that makes them reach the application with no thread and no channel:
+/// [`App::now`](fulgurite::App::now) answers the timer's descriptor with
+/// [`ClockMsg::Tick`], and the drain applies it in the frame that found
+/// it due. Until T92.31 none of this resolved without `std`.
+///
+/// Hand-written, not derived: the derive has no key for `timers`,
+/// `outbox` or `now`. `clicks` is the tree template's (its buttons bump
+/// it); `ticks` is the timer's.
+#[derive(Default)]
+pub struct Clock {
+    pub ui: ClockUi,
+    pub clicks: u32,
+    /// How many times [`ClockMsg::Tick`] was applied.
+    pub ticks: u32,
+    pub timers: fulgurite::deferred::Timers,
+    pub outbox: fulgurite::deferred::Outbox,
+}
+
+panel_tree!(Clock, ClockUi, ClockControls,
+    /// The tick count, written by `update`.
+    #[widget_id("readout")]
+    readout: Label<InlineText<12>>
+);
+
+impl fulgurite::App for Clock {
+    type State = Self;
+    fn state_mut(&mut self) -> &mut Self {
+        self
+    }
+    type Tree = ClockUi;
+    fn tree(&self) -> &ClockUi {
+        &self.ui
+    }
+    fn tree_mut(&mut self) -> &mut ClockUi {
+        &mut self.ui
+    }
+
+    type Msg = ClockMsg;
+    fn apply(c: &mut Self, m: ClockMsg) -> bool {
+        match m {
+            ClockMsg::Tick => c.ticks += 1,
+        }
+        true
+    }
+
+    fn timers(&mut self) -> Option<&mut fulgurite::deferred::Timers> {
+        Some(&mut self.timers)
+    }
+    fn outbox(&mut self) -> Option<&mut fulgurite::deferred::Outbox> {
+        Some(&mut self.outbox)
+    }
+    fn now(d: fulgurite::deferred::Descriptor) -> Option<ClockMsg> {
+        (d.kind == KIND_TICK).then_some(ClockMsg::Tick)
+    }
+
+    fn update(&mut self) -> bool {
+        fulgurite::bind::format_into(&mut self.ui.readout, format_args!("{}", self.ticks))
+    }
+}
+
+/// [`ClockUi`]'s node count.
+pub const CLOCK_NODES: usize = ClockUi::NODE_COUNT;
+
+/// What [`clock_session`] did.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ClockRun {
+    /// Messages the application's `apply` received.
+    pub ticks: u32,
+    /// Frames laid out and painted: the first, and one per wake that
+    /// changed something.
+    pub frames: u32,
+    /// Wakes: how many times the loop slept to a deadline.
+    pub wakes: u32,
+    /// Descriptors nothing answered.
+    pub unanswered: u32,
+    /// The fold of everything painted.
+    pub hash: u64,
+}
+
+/// **A host loop on a fake clock, with no allocator** — M92/T92.31.
+///
+/// Starts [`Clock`]'s timer at `period_ms` and runs for `total_ms` of
+/// simulated time: sleep to the timers' own deadline
+/// (`Timers::earliest`), advance by exactly that
+/// ([`fulgurite::deferred::fire`]), drain
+/// ([`fulgurite::deferred::drain`]), run the bindings and paint a frame
+/// when something changed. No real clock is read; the deadline *is* the
+/// clock, which is what makes the count exact: `total_ms / period_ms`
+/// firings, 25 for 3,000 ms at 120.
+///
+/// A deadline that never moves reads 0, not a hang: the loop is bounded
+/// by simulated time, and a timer that is never due fires nothing.
+///
+/// The host test (`tests/timer.rs`), `fwq` under qemu and
+/// `src/bin/firmware_timer.rs` all call this one function.
+pub fn clock_session(
+    c: &mut Clock,
+    st: &mut [NodeState],
+    sty: &[Style],
+    out: &mut Checksum,
+    period_ms: f32,
+    total_ms: f32,
+) -> ClockRun {
+    use fulgurite::invalidate::Changed;
+    use fulgurite::App;
+    let mut run = ClockRun::default();
+    c.timers.every(KIND_TICK, 0, period_ms);
+    frame_changed(&mut c.ui, st, sty, Changed::ALL, out);
+    run.frames += 1;
+    let mut clock = 0.0f32;
+    while let Some(wait) = c.timers.earliest() {
+        if clock + wait > total_ms {
+            break;
+        }
+        clock += wait;
+        run.wakes += 1;
+        fulgurite::deferred::fire(c, wait);
+        let drained = fulgurite::deferred::drain(c, |_, _| {});
+        run.unanswered += drained.handed as u32;
+        if drained.changed && c.update() {
+            frame_changed(&mut c.ui, st, sty, Changed::ALL, out);
+            run.frames += 1;
+        }
+    }
+    run.ticks = c.ticks;
+    run.hash = out.hash;
+    run
+}
 
 /// Type one character into the focused field, through the real
 /// dispatch path rather than by calling a method on the widget — which

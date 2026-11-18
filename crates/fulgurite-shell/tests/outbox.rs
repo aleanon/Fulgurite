@@ -14,7 +14,8 @@
 use fulgurite::event::App;
 use fulgurite::prelude::*;
 use fulgurite_widgets::prelude::*;
-use fulgurite::spawn::{Descriptor, Immediate, Outbox, Queued};
+use fulgurite::deferred::{Descriptor, Outbox};
+use fulgurite::spawn::{Immediate, Queued};
 use fulgurite::{Event, PointerButton, Rebuild};
 use fulgurite_shell::Host;
 

@@ -1165,13 +1165,46 @@ pub trait App: Sized {
     ///
     /// A handler is `fn(&mut S, &EventCtx)`: it reaches the app and
     /// nothing else, so it cannot be handed a spawner. It pushes a
-    /// [`Descriptor`](crate::spawn::Descriptor) here instead, and the
-    /// host drains it after dispatch.
+    /// [`Descriptor`](crate::deferred::Descriptor) here instead, and the
+    /// host drains it after dispatch ([`crate::deferred::drain`]).
     ///
     /// `None` by default, which is what an application that defers
     /// nothing answers — and it costs such an application no field.
-    #[cfg(feature = "std")]
-    fn outbox(&mut self) -> Option<&mut crate::spawn::Outbox> {
+    ///
+    /// **In every tier** since M92/T92.31: the queue is a fixed array,
+    /// and a firmware's timers fire into it.
+    fn outbox(&mut self) -> Option<&mut crate::deferred::Outbox> {
+        None
+    }
+
+    /// **A descriptor this build answers at once**, with no job —
+    /// M92/T92.31 (`docs/seams-decision.md` §3).
+    ///
+    /// The host's drain asks this first, for every descriptor in the
+    /// outbox: a handler's, a timer's firing. `Some(m)` and the message
+    /// is applied on the spot through [`App::apply`], after dispatch and
+    /// before [`App::update_marked`], so what it changed is on screen in
+    /// the frame that drained it. `None` — the default — and the
+    /// descriptor is a job's: [`App::job_for`] and the spawner on `std`,
+    /// counted and dropped where there is neither.
+    ///
+    /// **This is how a timer reaches an application below `std`.** A job
+    /// body is handed an `mpsc` sender and runs on a thread; this needs
+    /// neither, and no allocator. On `std` it is also the cheaper route
+    /// for a firing that only changes state: no worker thread, and one
+    /// frame sooner.
+    ///
+    /// A static function, like [`App::job_for`]: the answer is decided
+    /// by the build loaded when the descriptor is drained, and nothing
+    /// is in flight afterwards, so a reload has nothing to carry
+    /// (`docs/events-decision.md`, rule 3).
+    ///
+    /// **Provided, and nothing forwards it.** No type wraps an `App`;
+    /// the host calls this through the application's own type.
+    fn now(_d: crate::deferred::Descriptor) -> Option<Self::Msg>
+    where
+        Self: Sized,
+    {
         None
     }
 
@@ -1197,7 +1230,7 @@ pub trait App: Sized {
     /// build removed. Guessing is what makes a renumbering silently run
     /// the wrong step.
     #[cfg(feature = "std")]
-    fn job_for(_d: crate::spawn::Descriptor) -> Option<crate::spawn::JobFn<Self::Msg>>
+    fn job_for(_d: crate::deferred::Descriptor) -> Option<crate::spawn::JobFn<Self::Msg>>
     where
         Self: Sized,
     {
@@ -1222,15 +1255,18 @@ pub trait App: Sized {
 
     /// This application's periodic work — M28/T28.11.
     ///
-    /// Advanced by `Host::tick`, which pushes a descriptor for each
-    /// timer that came due into the outbox — so a tick is spawned by
-    /// exactly the same path a handler's request is, and **no thread is
-    /// created for a timer**.
+    /// Advanced at the start of a frame ([`crate::deferred::fire`];
+    /// `Host::tick` on `std`), which pushes a descriptor for each timer
+    /// that came due into the outbox — so a firing is drained by exactly
+    /// the path a handler's request is, and **no thread is created for a
+    /// timer**. [`App::now`] answers it in the same frame, or a job
+    /// does.
     ///
     /// `None` by default, which costs an application with no timers no
     /// field.
-    #[cfg(feature = "std")]
-    fn timers(&mut self) -> Option<&mut crate::spawn::Timers> {
+    ///
+    /// **In every tier** since M92/T92.31.
+    fn timers(&mut self) -> Option<&mut crate::deferred::Timers> {
         None
     }
 
@@ -1245,7 +1281,7 @@ pub trait App: Sized {
     /// subscriptions answers — and it costs such an application no
     /// field.
     #[cfg(feature = "std")]
-    fn subscriptions(&mut self) -> Option<&mut crate::spawn::Subs> {
+    fn subscriptions(&mut self) -> Option<&mut crate::deferred::Subs> {
         None
     }
 
@@ -1264,7 +1300,7 @@ pub trait App: Sized {
     /// should make silently on its behalf, which is why the hook exists
     /// even though its default does nothing.
     #[cfg(feature = "std")]
-    fn failed(_d: crate::spawn::Descriptor, _why: crate::spawn::Failure) -> Option<Self::Msg>
+    fn failed(_d: crate::deferred::Descriptor, _why: crate::spawn::Failure) -> Option<Self::Msg>
     where
         Self: Sized,
     {

@@ -10,6 +10,12 @@
 //! call overwrote. `scripts/check_stack.sh` (`just stack`) reads the lines
 //! it prints over semihosting and holds each figure of the gated profile to 4,096 B.
 //!
+//! **And a timer, since M92/T92.31**: `embedded::clock_session` runs one
+//! 120 ms timer over 3,000 simulated milliseconds on the device's
+//! arithmetic, and the `timer:` line says how many times its handler
+//! ran. `scripts/check_stack.sh` holds it to 25, the count
+//! `tests/timer.rs` asserts on the host.
+//!
 //! **Calibrated first**: a function with a known 2,000 B local must
 //! measure 2,000–2,100 B, so a broken painting method fails loudly
 //! instead of reading 0 (or 64 KB).
@@ -30,7 +36,7 @@ use core::hint::black_box;
 use core::panic::PanicInfo;
 use core::ptr::{read_volatile, write_volatile};
 
-use embedded::{frame_changed, Checksum, Device, DeviceUi, Ui, DEVICE_NODES};
+use embedded::{clock_session, frame_changed, Checksum, Clock, Device, DeviceUi, Ui, CLOCK_NODES, DEVICE_NODES, TICK_MS};
 use fulgurite::event::InputState;
 use fulgurite::invalidate::{Boundaries, Changed, Invalidation};
 use fulgurite::prelude::*;
@@ -210,6 +216,28 @@ fn sweep<W: fulgurite::Widget + Default>() -> (usize, usize) {
     (W::DEPTH, used)
 }
 
+// ---- a timer, below std -------------------------------------------------
+
+/// One 120 ms timer over 3,000 simulated ms: how many times the
+/// application's handler ran, and the stack the session's calls used
+/// below this frame. The application and its arrays are this frame's,
+/// as the device's are `run`'s for the lines above.
+#[inline(never)]
+fn timer_session() -> (u32, usize) {
+    let mut clock = Clock::new();
+    let mut st = [NodeState::default(); CLOCK_NODES];
+    let mut sty = [Style::default(); CLOCK_NODES];
+    let mut out = Checksum::default();
+    pass::default_styles_into(&clock.ui, &mut sty);
+    let mut ticks = 0;
+    let used = measure(&mut || {
+        let run = clock_session(&mut clock, &mut st, &sty, &mut out, black_box(TICK_MS), black_box(3000.0));
+        ticks = run.ticks;
+    });
+    black_box(out.hash);
+    (ticks, used)
+}
+
 // ---- the run ------------------------------------------------------------
 
 const FIELD: usize = wid_index!(DeviceUi, "field");
@@ -262,6 +290,12 @@ fn run() -> ! {
         say(format_args!("sweep: depth {depth} cold frame {used} B (model {})", stack_bytes(depth)));
     }
 
+    // A timer below std (M92/T92.31): the fixture's own session, on a
+    // fake clock, with the period and the span opaque to the optimiser.
+    let (ticks, timer_stack) = timer_session();
+    say(format_args!("stack: timer session {timer_stack} B / 4096 (model {model})"));
+    say(format_args!("timer: handler ran {ticks} times over 3000 ms (bound 25)"));
+
     say(format_args!("fwq: done"));
-    exit(landed)
+    exit(landed && ticks == 25)
 }

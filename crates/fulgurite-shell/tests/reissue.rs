@@ -13,7 +13,8 @@
 
 use fulgurite::event::App;
 use fulgurite::prelude::*;
-use fulgurite::spawn::{Descriptor, JobFn, Queued, Subs};
+use fulgurite::deferred::{Descriptor, Subs};
+use fulgurite::spawn::{JobFn, Queued};
 use fulgurite::Rebuild;
 use fulgurite_shell::{Host, Reissued};
 use fulgurite_widgets::prelude::*;

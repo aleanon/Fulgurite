@@ -1117,7 +1117,7 @@ pub fn apply_clip(s: &mut Store, f: fulgurite_shell::video::VideoFrame) -> bool 
 
 /// The jobs this application's subscriptions run (`#[app(jobs = ..)]`).
 pub fn clip_jobs(
-    d: fulgurite::spawn::Descriptor,
+    d: fulgurite::deferred::Descriptor,
 ) -> Option<fulgurite::spawn::JobFn<fulgurite_shell::video::VideoFrame>> {
     match d.kind {
         CLIP_KIND => Some(fulgurite_shell::video::video_job::<ClipFeed, fulgurite_shell::video::VideoFrame>),

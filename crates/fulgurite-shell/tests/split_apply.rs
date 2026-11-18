@@ -9,7 +9,8 @@
 
 use fulgurite::event::App;
 use fulgurite::prelude::*;
-use fulgurite::spawn::{Descriptor, JobFn, Outbox, Queued};
+use fulgurite::deferred::{Descriptor, Outbox};
+use fulgurite::spawn::{JobFn, Queued};
 use fulgurite::Rebuild;
 use fulgurite_shell::Host;
 use fulgurite_widgets::prelude::*;

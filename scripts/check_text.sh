@@ -5,7 +5,7 @@
 # ships, and the ceiling that keeps the headroom the 80 KB one had on
 # Cargo's default release; before it, M13/T13.9's 64 KB and D5's 80 KB
 # of docs/plan-iced-roadmap.md, both on `release`) -- and, since
-# M52/T52.1, for FOUR binaries,
+# M52/T52.1, for FOUR binaries (five since M92/T92.31, with the timer firmware),
 # each asserting before its number is read that the code it exists to
 # price is linked (scripts/lib/firmware.sh says why four). All four share
 # the one ceiling: an application that handles input is the ordinary
@@ -111,6 +111,8 @@ PRE_firmware=''
 PRE_firmware_interactive='pass::dispatch on_event cascade_range update_marked'
 PRE_firmware_bind='update_marked'
 PRE_firmware_cascade='cascade_range'
+# The timer firmware's precondition is the task-symbol floor below.
+PRE_firmware_timer=''
 
 # **What a binary must NOT link**, bound 0 (M52/T52.1). Each is a finding
 # of docs/plan-embedded-footprint.md, committed red with an XFAIL naming
@@ -178,27 +180,57 @@ for pat in ${!pre_var}; do
 done
 [ "$pre_ok" -eq 1 ] || continue
 
-# M28/T28.7: **no deferred-work code reaches a leaf profile.**
+# M28/T28.7: **no deferred-work code reaches a firmware that asks for
+# none.**
 #
-# `.text` is deliberately NOT the measure here. `inbox` and `spawn` are
-# behind the `std` feature and fixtures/embedded does not enable it, so
-# that number cannot move whatever M28 does -- a bound computed from the
-# wrong quantity, which is the shape AGENT.md records twice. The
-# falsifiable form of the same claim is the symbol count, and zero is a
-# bound an addition can actually cross.
+# `.text` is deliberately NOT the measure here: an application without a
+# timer links none of it, so that number cannot say whether one arrived --
+# a bound computed from the wrong quantity, which is the shape AGENT.md
+# records twice. The falsifiable form of the same claim is the symbol
+# count, and zero is a bound an addition can actually cross.
+#
+# COUNTED BY TYPE since M92/T92.31, not by module. `Timers`, `Outbox` and
+# `Subs` were in `fulgurite::spawn`, which is `std`'s, and the pattern was
+# that module's name. T92.31 moved them to an ungated module so a firmware
+# can have a timer -- and a pattern that named the old module would have
+# gone on printing "0 task symbols (bound 0)" for a firmware that now
+# links them: a gate that no longer reads what it protects. So the
+# pattern names the three tables (and the module they live in now, whose
+# free functions carry no type name), plus the inbox and the spawner,
+# which stay `std`'s.
+#
+# Two bounds, per binary:
+#   0 on a binary whose application declares no timer and no outbox (the
+#     first four) -- an unused table must cost them nothing;
+#   AT LEAST 1 on `firmware_timer`, read on the names build -- it exists
+#     to price this code, so a 0 there is the setup that did not happen
+#     (the gated build inlines all of it and may show none).
 #
 # Printed beside its bound like the Toggle count above, so a run that
 # reports it is showing the quantity rather than asserting a pass.
-TASKS_RE='fulgurite::(inbox|spawn)::'
-tasks=$(( $(count_re names "$TASKS_RE") + $(count_re gated "$TASKS_RE") ))
-if [ "${tasks:-0}" -ne 0 ]; then
-  fail "$name: $tasks deferred-work symbols linked into $BIN and $NAMES_BIN together, expected 0"
-  echo "" >&2
-  printf '%s\n%s\n' "$NM" "$NM_GATED" | grep -E "$TASKS_RE" | head -5 >&2
-  echo "" >&2
-  echo "M28's inbox and spawner are behind \`std\`; an embedded leaf profile" >&2
-  echo "must link none of them (docs/plan-tasks.md T28.7)." >&2
-  continue
+TASKS_RE='fulgurite::(inbox|spawn|deferred)::|(^|[^A-Za-z0-9_])(Timers|Outbox|Subs)([^A-Za-z0-9_]|$)'
+TASKS_FLOOR_firmware_timer=1
+tasks_names=$(count_re names "$TASKS_RE")
+tasks=$(( tasks_names + $(count_re gated "$TASKS_RE") ))
+floor_var="TASKS_FLOOR_$name"; tasks_floor=${!floor_var:-0}
+if [ "$tasks_floor" -gt 0 ]; then
+  tasks_bound="names build $tasks_names, floor $tasks_floor"
+  if [ "$tasks_names" -lt "$tasks_floor" ]; then
+    fail "$name: $tasks_names deferred-work symbols in the $FIRMWARE_NAMES_PROFILE build, expected at least $tasks_floor -- this binary exists to price a timer and its delivery, so its .text measures nothing without them"
+    continue
+  fi
+else
+  tasks_bound="bound 0"
+  if [ "${tasks:-0}" -ne 0 ]; then
+    fail "$name: $tasks deferred-work symbols linked into $BIN and $NAMES_BIN together, expected 0"
+    echo "" >&2
+    printf '%s\n%s\n' "$NM" "$NM_GATED" | grep -E "$TASKS_RE" | head -5 >&2
+    echo "" >&2
+    echo "This firmware's application declares no timer and no outbox, so it" >&2
+    echo "must link none of the tables, and the inbox and the spawner are" >&2
+    echo "behind \`std\` (docs/plan-tasks.md T28.7; M92/T92.31)." >&2
+    continue
+  fi
 fi
 
 # **Two forbidden symbol classes, counted -- M52/T52.2 (R11-F1, R11-F2).**
@@ -291,7 +323,7 @@ if [ "$name" = firmware_cascade ]; then
     echo "text: cascade firmware: .text $text (paint-only ${paint_text:-?}, delta $d; bound $CASCADE_DELTA); $FIRMWARE_NAMES_PROFILE delta $((names_text - ${paint_names_text:-0})) (record)"
     [ -n "${paint_text:-}" ] && [ "$d" -le "$CASCADE_DELTA" ] || fail "cascade firmware: .text $text is $d B over the paint-only ${paint_text:-?}, bound $CASCADE_DELTA -- a stylesheet costs more than the cascade (R12-F4)"
 fi
-echo "text: $name: .text $text B of $CEILING ($pct% of budget) on '$FIRMWARE_PROFILE'$judged; names ($FIRMWARE_NAMES_PROFILE): $toggles Toggle symbols$pre_line; both builds: $tasks task symbols (bound 0), float-fmt symbols $float_fmt (bound 0), soft-f64 symbols $soft_f64 (bound 0)$forbid_line"
+echo "text: $name: .text $text B of $CEILING ($pct% of budget) on '$FIRMWARE_PROFILE'$judged; names ($FIRMWARE_NAMES_PROFILE): $toggles Toggle symbols$pre_line; both builds: $tasks task symbols ($tasks_bound), float-fmt symbols $float_fmt (bound 0), soft-f64 symbols $soft_f64 (bound 0)$forbid_line"
 # The opt-level 3 row (D15): what every record before 2026-11-18 was
 # measured on. Printed so docs/results-embedded.md's `release` column can
 # be re-read; no bound reads it.

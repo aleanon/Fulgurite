@@ -567,7 +567,7 @@ pub mod hot {
     use fulgurite::event::App;
     use fulgurite::invalidate::Invalidation;
     use fulgurite::reload::Reloadable;
-    use fulgurite::spawn::Descriptor;
+    use fulgurite::deferred::Descriptor;
 
     use crate::program::Program;
     use crate::session::{Local, Recovering, Ret, Session};
@@ -721,7 +721,7 @@ pub struct Local<A: App, P: RecoverPolicy, I: Invalidation = DefaultInval> {
     menu_shown: Option<fulgurite::menu::MenuMask>,
     /// The previous build's work in flight, restored with the state and
     /// not yet started — [`Session::start_carried`] (M91/T91.40).
-    carried: Vec<fulgurite::spawn::Descriptor>,
+    carried: Vec<fulgurite::deferred::Descriptor>,
     #[cfg(feature = "live-agent")]
     agent: fulgurite_agent::Agent,
 }
@@ -801,7 +801,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Local<A, P, I> {
 
     /// Keep the previous build's work in flight for
     /// [`Session::start_carried`] (M91/T91.40).
-    pub fn carry(&mut self, in_flight: Vec<fulgurite::spawn::Descriptor>) {
+    pub fn carry(&mut self, in_flight: Vec<fulgurite::deferred::Descriptor>) {
         self.carried = in_flight;
     }
 

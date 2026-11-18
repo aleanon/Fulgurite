@@ -365,7 +365,8 @@ reaches the app and nothing else, and it cannot be handed a spawner,
 because a spawner handle in the app would be a code reference in saved
 state — which `#[reload(keep)]` already refuses to compile.
 
-So the request is data. Input has a queue into the frame; `spawn::Outbox`
+So the request is data. Input has a queue into the frame; `deferred::Outbox`
+(`spawn::Outbox` until M92/T92.31 moved it out of the `std` module)
 is the queue out of it — fixed capacity, no allocation, refusing and
 counting on overflow like the inbox.
 

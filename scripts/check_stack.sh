@@ -8,7 +8,9 @@
 # not change. This runs fixtures/embedded/src/bin/fwq.rs under qemu
 # (mps2-an386, a Cortex-M4F): it paints the stack, runs a cold and a warm
 # frame, a typed character and a bound update, scans what each used, and
-# prints one line per call over semihosting. Here:
+# prints one line per call over semihosting. Since M92/T92.31 it also runs
+# a timer session, whose stack is one more line and whose count is held
+# to 25 below. Here:
 #
 #   1. the CALIBRATION first: a known 2,000 B local must measure
 #      2,000-2,100 B, so a broken painting method fails loudly instead of
@@ -100,6 +102,20 @@ while read -r depth used model; do
     [ "$used" -le "$model" ] || fail "depth-$depth frame used $used B, above the model stack_bytes($depth) = $model B -- a frame outgrew the model"
 done < <(printf '%s\n' "$out" | sed -nE 's/^sweep: depth ([0-9]+) cold frame ([0-9]+) B \(model ([0-9]+)\)$/\1 \2 \3/p')
 [ "$m" -ge 4 ] || fail "read $m sweep lines from fwq, expected 4 (depths 3 to 6)"
+
+# A timer below std (M92/T92.31): fwq runs the fixture's clock session,
+# one 120 ms timer over 3,000 simulated ms, and says how many times the
+# application's handler ran. 25 is the count fixtures/embedded/tests/timer.rs
+# asserts on the host; here it is the device's arithmetic (a 64-bit
+# division, on thumb a library call) that produced it. A missing line is a
+# failure, not a pass: the parse read nothing.
+ticks=$(printf '%s\n' "$out" | sed -nE 's/^timer: handler ran ([0-9]+) times over 3000 ms \(bound 25\)$/\1/p')
+if [ -z "$ticks" ]; then
+    fail "no 'timer:' line from fwq -- the clock session did not run or its line was reworded"
+else
+    echo "stack: timer: handler ran $ticks times over 3000 ms under qemu (bound 25)"
+    [ "$ticks" -eq 25 ] || fail "the 120 ms timer ran its handler $ticks times over 3000 ms under qemu, expected 25"
+fi
 
 # The dev profile, recorded: not the budget's profile (§2.6).
 if dev=$(firmware_build_one fwq); then

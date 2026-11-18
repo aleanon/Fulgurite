@@ -377,7 +377,7 @@ about, so it crosses the way item 1 requires: **as primitives**.
 
 A `Descriptor` is `(kind, step, payload)` — three `u64`s — and it
 crosses as three arguments to an `extern "C"` verb, reassembled on the
-far side. It is never passed as a `fulgurite::spawn::Descriptor`
+far side. It is never passed as a `fulgurite::deferred::Descriptor`
 value, even though both builds nominally have that type: v1 and v2 each
 link their own copy and no layout agreement is promised, which is item
 1's whole point.

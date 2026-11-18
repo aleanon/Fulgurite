@@ -14,7 +14,8 @@ use std::time::{Duration, Instant};
 
 use fulgurite::event::{Action, Event};
 use fulgurite::prelude::*;
-use fulgurite::spawn::{Descriptor, JobFn, Subs, Threads};
+use fulgurite::deferred::{Descriptor, Subs};
+use fulgurite::spawn::{JobFn, Threads};
 use fulgurite_shell::image::DecodedImage;
 use fulgurite_shell::video::{video_job, GifFeed, GifLibrary, VideoFeed, VideoFrame, VideoKey};
 use fulgurite_shell::Host;

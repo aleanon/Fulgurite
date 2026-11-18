@@ -2640,8 +2640,8 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
     };
     let subs_fn = subscriptions.map(|p| {
         quote! {
-            fn subscriptions(&mut self) -> ::core::option::Option<&mut ::fulgurite::spawn::Subs> {
-                let #hook: fn(&mut Self) -> ::core::option::Option<&mut ::fulgurite::spawn::Subs> = #p;
+            fn subscriptions(&mut self) -> ::core::option::Option<&mut ::fulgurite::deferred::Subs> {
+                let #hook: fn(&mut Self) -> ::core::option::Option<&mut ::fulgurite::deferred::Subs> = #p;
                 #hook(self)
             }
         }
@@ -2649,10 +2649,10 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
     let jobs_fn = jobs.map(|p| {
         quote! {
             fn job_for(
-                d: ::fulgurite::spawn::Descriptor,
+                d: ::fulgurite::deferred::Descriptor,
             ) -> ::core::option::Option<::fulgurite::spawn::JobFn<Self::Msg>> {
                 let #hook: fn(
-                    ::fulgurite::spawn::Descriptor,
+                    ::fulgurite::deferred::Descriptor,
                 ) -> ::core::option::Option<::fulgurite::spawn::JobFn<Self::Msg>> = #p;
                 #hook(d)
             }

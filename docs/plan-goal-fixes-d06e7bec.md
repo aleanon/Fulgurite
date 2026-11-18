@@ -797,6 +797,32 @@ driver's "next deadline" needs it.
   the delivery path needs `alloc`. Then timers stay std, R-g-critic-2
   closes as `decided-against` with the number, and T92.30's driver
   takes its deadline from the host.
+- **Built 2026-11-18. The kill did not fire.** `docs/results-embedded.md`
+  ("A timer, below std") owns the figures.
+  - The tables are in `fulgurite::deferred`, with the two frame steps a
+    host calls, `deferred::fire` and `deferred::drain`; the hook is
+    `App::now`. `Host` runs on the same two functions, so the std path
+    and the firmware's are one. The `outbox` hook lost its gate with
+    `timers`, as `docs/seams-decision.md` §3 has it.
+  - Show 1 was red as written (E0433, "could not find `spawn` in
+    `fulgurite`") and is `firmware_timer` now, the fifth gated binary.
+    The four existing firmwares moved by +0, −4, +0 and +4 B.
+  - Show 2 reads 25 on the host and under qemu. "Never advance the
+    deadline" needed stating exactly: a timer handed a `dt` equal to
+    its remainder is due whatever is written back, so the injection
+    that reads 0 is the timers never advanced at all.
+  - **What the plan did not foresee:** the first build of the timer
+    firmware linked 2,598 B of library routines nothing else calls
+    (`memmove`, 64-bit division, a `u64`-to-`f32` conversion). The
+    outbox is a ring and the arithmetic is 32-bit where it fits, for
+    that reason.
+  - **A test of mine that could not fail:** the host test for the
+    drain's change flag wrote its label from `update`, whose own report
+    marks the tree, so it stayed green with the flag dropped. It writes
+    from `apply` now.
+  - Not built: derive keys for `timers`, `outbox` and `now`, so an
+    application with a timer is a hand-written `impl App`
+    (`fixtures/embedded`'s `Clock`).
 
 **T92.36 — capacities are the consumer's** (new; results §3 theme 6).
 Fixed capacities chosen as module constants, with silent truncation.

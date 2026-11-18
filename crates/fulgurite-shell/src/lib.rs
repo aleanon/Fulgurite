@@ -1589,31 +1589,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// ([`Host::unspawned`]) rather than logged, because "how many did
     /// we drop" is a number.
     pub fn spawn(&mut self, job: fulgurite::spawn::Job<A::Msg>) -> bool {
-        match self.spawner.as_mut() {
-            Some(s) => {
-                // **Listed before it can land** — M47/T47.3. The sender
-                // is the job's own, so the drain can say which job each
-                // result came from, and its drop says the body returned.
-                let (tx, track) = self.inbox.tracked_sender();
-                self.ledger.record(job.desc, track);
-                s.spawn(job, tx);
-                true
-            }
-            None => {
-                // **The refusal is reported as a failure too**, not only
-                // counted — M28/T28.9. A chain whose next step was never
-                // spawned stalls exactly as one whose job panicked does,
-                // and the application cannot tell the difference from
-                // the outside unless it is told.
-                self.unspawned += 1;
-                if let Some(f) = job.on_fail {
-                    if let Some(m) = f(job.desc, fulgurite::spawn::Failure::NotStarted) {
-                        self.inbox.post(m);
-                    }
-                }
-                false
-            }
-        }
+        spawn_on(&mut self.spawner, &mut self.inbox, &mut self.ledger, &mut self.unspawned, job)
     }
 
     /// Start what appeared, stop what vanished, leave the rest alone.
@@ -1647,7 +1623,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         for s in &stopped {
             self.running.retain(|r| r != s);
             self.sub_stopped += 1;
-            self.ledger.stop(fulgurite::spawn::Descriptor { kind: s.0, step: 0, payload: s.1 });
+            self.ledger.stop(fulgurite::deferred::Descriptor { kind: s.0, step: 0, payload: s.1 });
         }
 
         // Started: declared and not already running. A subscription is
@@ -1662,7 +1638,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             }
             self.running.push(*d);
             self.sub_started += 1;
-            let desc = fulgurite::spawn::Descriptor { kind: d.0, step: 0, payload: d.1 };
+            let desc = fulgurite::deferred::Descriptor { kind: d.0, step: 0, payload: d.1 };
             match A::job_for(desc) {
                 Some(job) => {
                     // **`long`**: a subscription's body may run until it
@@ -1696,37 +1672,38 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         self.inbox.stopped_dropped()
     }
 
-    /// Hand every descriptor a handler pushed to the spawner, pairing
-    /// each with the job `fn` from the **currently loaded** build.
+    /// Drain the application's outbox: every descriptor a handler pushed
+    /// or a timer fired, each answered by the **currently loaded** build.
     ///
-    /// Copies out of the application's outbox before spawning, because
-    /// `App::job_for` and the spawner both need the app borrow released
-    /// — and because a job that pushed to the outbox while being spawned
-    /// would otherwise extend this drain without bound.
-    fn drain_outbox(&mut self) {
-        let mut buf = [fulgurite::spawn::Descriptor::default();
-            fulgurite::spawn::Outbox::CAPACITY];
-        let n = match self.app.outbox() {
-            Some(o) if !o.is_empty() => o.drain_into(&mut buf),
-            _ => return,
-        };
-        for d in buf.iter().take(n) {
-            match A::job_for(*d) {
-                Some(job) => {
-                    self.spawn(fulgurite::spawn::Job {
-                        desc: *d,
-                        job,
-                        on_fail: Some(A::failed),
-                        long: false,
-                    });
-                }
-                // **An unrecognised `(kind, step)` is dropped and
-                // counted**, never guessed at — `docs/plan-tasks.md`
-                // §2.1. Guessing is what makes a renumbering silently
-                // run the wrong step.
-                None => self.unknown_kind += 1,
+    /// [`fulgurite::deferred::drain`] does the walk, and it is the same
+    /// walk a host with no allocator runs. `App::now` is asked first, and
+    /// its message is applied on the spot (M92/T92.31): the return value
+    /// is whether any such message changed something, which the pump
+    /// marks as it marks an inbox message. What `now` declines is paired
+    /// here with the job `fn` from `App::job_for` and handed to the
+    /// spawner.
+    ///
+    /// As many as the outbox held on entry: a message applied here that
+    /// pushes is drained by the next frame, or this would have no bound.
+    fn drain_outbox(&mut self) -> bool {
+        let Host { app, spawner, inbox, ledger, unspawned, unknown_kind, .. } = self;
+        let done = fulgurite::deferred::drain(app, |_, d| match A::job_for(d) {
+            Some(job) => {
+                spawn_on(
+                    spawner,
+                    inbox,
+                    ledger,
+                    unspawned,
+                    fulgurite::spawn::Job { desc: d, job, on_fail: Some(A::failed), long: false },
+                );
             }
-        }
+            // **An unrecognised `(kind, step)` is dropped and
+            // counted**, never guessed at — `docs/plan-tasks.md`
+            // §2.1. Guessing is what makes a renumbering silently
+            // run the wrong step.
+            None => *unknown_kind += 1,
+        });
+        done.changed
     }
 
     /// Descriptors dropped because the loaded build does not recognise
@@ -1807,7 +1784,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// running still finishes there — into an inbox nobody drains — and
     /// runs again under the new build. A job with a side effect may
     /// perform it twice. `book/src/events.md` says so beside the chains.
-    pub fn reissuable(&self) -> Vec<fulgurite::spawn::Descriptor> {
+    pub fn reissuable(&self) -> Vec<fulgurite::deferred::Descriptor> {
         let running = &self.running;
         self.ledger.unsettled(self.inbox.epoch()).filter(|d| !is_subscription_job(running, d)).collect()
     }
@@ -1824,9 +1801,9 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// build and one boot job spawn one more. A descriptor this build has
     /// no job for is dropped and counted in [`Host::unknown_kind`], as
     /// `drain_outbox` drops one — never guessed at.
-    pub fn reissue(&mut self, descs: &[fulgurite::spawn::Descriptor]) -> Reissued {
+    pub fn reissue(&mut self, descs: &[fulgurite::deferred::Descriptor]) -> Reissued {
         self.ledger.prune();
-        let mut here: Vec<fulgurite::spawn::Descriptor> = self.ledger.descriptors().collect();
+        let mut here: Vec<fulgurite::deferred::Descriptor> = self.ledger.descriptors().collect();
         let mut out = Reissued::default();
         for d in descs {
             if let Some(i) = here.iter().position(|h| h == d) {
@@ -2386,7 +2363,12 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         // late, and only under load would anyone notice.
         //
         // Input has a queue into the frame; this is the queue out of it.
-        self.drain_outbox();
+        //
+        // **A descriptor the application answers itself is applied
+        // here** (`App::now`, M92/T92.31): a timer's firing lands in the
+        // frame that found it due, with no job and no inbox. Its change
+        // flag joins the inbox's below, so it is marked the same way.
+        let now_changed = self.drain_outbox();
 
         // **A handler that ran invalidates everything** (T16.7).
         //
@@ -2453,7 +2435,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         // flag is taken here as the drains' own: it is the only route to
         // `mark_all` for an unsplit application and past the idle skip
         // below (second review A2).
-        let mut applied_changed = core::mem::take(&mut self.answer_changed);
+        let mut applied_changed = core::mem::take(&mut self.answer_changed) | now_changed;
         // **Progress slots first** — M88/T88.1. One value per job in
         // flight, the newest each job reported; a job's last value is
         // never lost, because it stays in the ledger until this takes
@@ -2814,7 +2796,9 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         // **Timers first** — M28/T28.11. Each one that came due pushes a
         // descriptor into the outbox, so a tick is spawned by exactly
         // the path a handler's request is: **no timer thread** exists,
-        // and each firing is one job on the installed spawner. Under the
+        // and each firing is either answered by the application at the
+        // drain (`App::now`, M92/T92.31: no job at all) or one job on the
+        // installed spawner. Under the
         // window's `Threads` that was one OS thread per firing until
         // M47/T47.3 (R7-F5); it is a job on a pool of at most
         // `Threads::cap` long-lived workers now. `docs/plan-tasks.md`
@@ -2822,33 +2806,18 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         // re-enters the app is why there is no second path here either.
         //
         // **Straight into the application's outbox** (M47/T47.2, R7-F4).
-        // `advance` pushes only as many as the outbox has room for and
+        // `fire` pushes only as many as the outbox has room for and
         // counts the rest, so nothing it fires can be refused. It went
         // through a scratch outbox here, whose refusals were dropped: a
         // 10 ms timer handed `tick(1000)` fired 100, delivered 32 and
-        // counted 68 nowhere. The timers are taken out for the call,
-        // because the two borrows of `self.app` cannot overlap.
-        let fired = match self.app.timers() {
-            Some(t) if !t.is_empty() => {
-                let mut timers = core::mem::take(t);
-                let done = match self.app.outbox() {
-                    Some(o) => timers.advance(dt_ms, o),
-                    // Timers and no outbox: nothing could ever spawn what
-                    // they fire, so every firing is coalesced, and counted.
-                    None => {
-                        let mut nowhere = fulgurite::spawn::Outbox::new();
-                        let d = timers.advance(dt_ms, &mut nowhere);
-                        fulgurite::spawn::Advanced { delivered: 0, coalesced: d.fired() }
-                    }
-                };
-                if let Some(t) = self.app.timers() {
-                    *t = timers;
-                }
-                self.timer_coalesced += done.coalesced;
-                done.fired()
-            }
-            _ => 0,
-        };
+        // counted 68 nowhere. Timers and no outbox coalesce every firing.
+        //
+        // The core's function since M92/T92.31, and the one a firmware
+        // calls: it borrows the timers and the outbox in turn, so the
+        // table is no longer copied out of the application and back.
+        let done = fulgurite::deferred::fire(&mut self.app, dt_ms);
+        self.timer_coalesced += done.coalesced;
+        let fired = done.fired();
         // **A tick that advanced and changed something marks the tree** —
         // M34/T34.0. `App::tick` takes `&mut self` and may write any
         // widget (showcase's writes the readout and reseeds the stage),
@@ -3302,7 +3271,43 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
 /// Whether `d` is the job of a running subscription: its declared
 /// `(kind, key)` at step 0 (M48/T48.2). One predicate for the two readers
 /// that leave such jobs out — settling, and a swap's re-issue.
-fn is_subscription_job(running: &[(u64, u64)], d: &fulgurite::spawn::Descriptor) -> bool {
+/// [`Host::spawn`], over the fields it uses, so the outbox drain can
+/// call it while the application is borrowed (M92/T92.31).
+fn spawn_on<M: Send + 'static>(
+    spawner: &mut Option<Box<dyn fulgurite::spawn::Spawner<M>>>,
+    inbox: &mut fulgurite::inbox::Inbox<M>,
+    ledger: &mut fulgurite::spawn::Ledger<M>,
+    unspawned: &mut usize,
+    job: fulgurite::spawn::Job<M>,
+) -> bool {
+    match spawner.as_mut() {
+        Some(s) => {
+            // **Listed before it can land** — M47/T47.3. The sender
+            // is the job's own, so the drain can say which job each
+            // result came from, and its drop says the body returned.
+            let (tx, track) = inbox.tracked_sender();
+            ledger.record(job.desc, track);
+            s.spawn(job, tx);
+            true
+        }
+        None => {
+            // **The refusal is reported as a failure too**, not only
+            // counted — M28/T28.9. A chain whose next step was never
+            // spawned stalls exactly as one whose job panicked does,
+            // and the application cannot tell the difference from
+            // the outside unless it is told.
+            *unspawned += 1;
+            if let Some(f) = job.on_fail {
+                if let Some(m) = f(job.desc, fulgurite::spawn::Failure::NotStarted) {
+                    inbox.post(m);
+                }
+            }
+            false
+        }
+    }
+}
+
+fn is_subscription_job(running: &[(u64, u64)], d: &fulgurite::deferred::Descriptor) -> bool {
     d.step == 0 && running.contains(&(d.kind, d.payload))
 }
 

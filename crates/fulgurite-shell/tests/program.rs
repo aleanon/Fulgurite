@@ -7,7 +7,8 @@
 use fulgurite::display::Color;
 use fulgurite::event::App;
 use fulgurite::prelude::*;
-use fulgurite::spawn::{Descriptor, Immediate, Job};
+use fulgurite::deferred::Descriptor;
+use fulgurite::spawn::{Immediate, Job};
 use fulgurite::style::{Patch, Rule, Selector};
 use fulgurite_shell::program::{application, Program};
 use fulgurite_shell::Host;

@@ -12,7 +12,8 @@ use std::time::{Duration, Instant};
 
 use fulgurite::event::App;
 use fulgurite::prelude::*;
-use fulgurite::spawn::{Descriptor, JobFn, Outbox, Subs};
+use fulgurite::deferred::{Descriptor, Outbox, Subs};
+use fulgurite::spawn::JobFn;
 use fulgurite::Color;
 use fulgurite_shell::session::{FrameSource, Local, Crashing, Screen, Session};
 use fulgurite_shell::Host;

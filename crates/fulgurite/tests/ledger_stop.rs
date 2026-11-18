@@ -11,7 +11,8 @@
 //! build. This builds that state by hand.
 
 use fulgurite::inbox::Inbox;
-use fulgurite::spawn::{Descriptor, Ledger};
+use fulgurite::deferred::Descriptor;
+use fulgurite::spawn::Ledger;
 
 #[test]
 fn a_stopped_job_with_an_undrained_result_is_listed_but_not_unsettled() {

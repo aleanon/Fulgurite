@@ -156,6 +156,9 @@ pub mod arena;
 pub mod assemble;
 pub mod bind;
 pub mod cx;
+// Deferred work as data: descriptors, the outbox, timers (M92/T92.31).
+// No thread and no channel, so every tier.
+pub mod deferred;
 pub mod desc;
 pub mod display;
 pub mod drag;
@@ -176,6 +179,8 @@ pub mod inbox;
 pub mod ops;
 pub mod num;
 // Threads and the inbox both, so `std` for the same reason (M13/T13.1).
+// What a job, a timer and a subscription ARE is data and lives in
+// `deferred`, in every tier (M92/T92.31).
 #[cfg(feature = "std")]
 pub mod spawn;
 // Platform requests out to the window (M88/T88.3, S1): the queue sits

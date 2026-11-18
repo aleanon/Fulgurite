@@ -736,7 +736,8 @@ Implementation plan: `docs/plan-events.md`.
 `docs/results-tasks.md` for the measurements): the seam this paragraph
 anticipated is now two fixed-capacity queues and nothing else.
 `inbox::Inbox<A::Msg>` carries results *into* the frame;
-`spawn::Outbox` carries requests *out* of it, as
+`deferred::Outbox` (in `spawn` until M92/T92.31; it is a fixed array and
+builds in every tier) carries requests *out* of it, as
 `Descriptor { kind, step, payload }` — three `u64`s, no code. A handler
 is `fn(&mut S, &EventCtx)` and so cannot be handed a spawner; it pushes
 a value, and the host pairs each descriptor with a job `fn` from the
