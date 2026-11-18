@@ -2552,7 +2552,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-raster-2 | S3 | T92.65 | open | software-raster |
 | R-g-raster-3 | S3 | T92.47 | open | software-raster |
 | R-g-raster-4 | S2 | T92.64 | open | software-raster |
-| R-g-raster-5 | S3 | T92.15 | open | software-raster; arm is T92.14 |
+| R-g-raster-5 | S3 | T92.15 | fixed | `e143b026`; an unchanged run was laid out again on every raster (6, 4, 7, 10 runs), now 0; the canvas keeps placements, layout hands none over |
 | R-g-raster-6 | S3 | T92.65 | open | software-raster |
 | R-g-raster-7 | S3 | T92.65 | open | software-raster |
 | R-g-raster-8 | S3 | T92.64 | open | software-raster |
@@ -2583,7 +2583,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-feat-14 | S4 | T92.25 | open | plausible; feature-flags |
 | R-g-trait-1 | S2 | T92.91 | open | trait-architecture |
 | R-g-trait-2 | S2 | T92.10 | fixed | `ae56faae`; the session is lent its fonts through two required methods; second implementation in the test |
-| R-g-trait-3 | S3 | T92.16 | open | trait-architecture |
+| R-g-trait-3 | S3 | T92.16 | fixed | `ad9e66e7`; text paints through a trait in the core; second implementation over the baked face; kill fired on two shapes and passed on the third, read under load |
 | R-g-trait-6 | S3 | T92.35 | fixed | `d7c081f0`; pacing is on plain durations in the core; a headless second host on the driver records 25 frames in 3000 ms, 0 under the injection |
 | R-g-trait-7 | S3 | T92.32 | fixed | `ce76de0d`; a program carries its spawner and its retention; 3 spawns for 3 jobs, 0 with the install dropped |
 | R-g-trait-8 | S3 | T92.23 | open | trait-architecture |
@@ -2606,7 +2606,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-text-1 | S2 | T92.10 | split | desktop half fixed at `ae56faae` (environment override found with fonts hidden); mobile paths fixed-unshown at `ae56faae`, first read is T92.50 |
 | R-g-text-2 | S2 | T92.12 | fixed | `06b5b559`; three coverage questions parsed 3 faces and 57 MB, now 0 and 21 KB |
 | R-g-text-3 | S2 | T92.11 | fixed | `15999616`; second window parsed 2-3 faces and 100% of the font heap, now 0 and 0%; hot: each face parsed once over 6 swaps |
-| R-g-text-4 | S3 | T92.16 | open | text-stack |
+| R-g-text-4 | S3 | T92.16 | fixed | `ad9e66e7`; a shell build without a font library exists: 9 crates, no fontdue |
 | R-g-text-6 | S3 | T92.70 | open | text-stack |
 | R-g-text-7 | S3 | T92.71 | open | text-stack |
 | R-g-text-8 | S3 | T92.13 | fixed | `781947a3`; face bytes held 2.06 file sizes above the parse under both text features, now 1.06 for a file and 0.06 for a shared buffer |
@@ -2665,7 +2665,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-14 | S4 | T92.101 | open | T92.1: the machine reports an i9-14900K; the results docs name an i9-13900KF |
 | R-g-close-15 | S3 | T92.30 | fixed | `b4802955`; a wrapper that did not forward read 1842 px differing; the hook is required, the wrapper no longer compiles |
 | R-g-close-16 | S3 | T92.43 | open | T92.4: the firmware fixtures paint without the scale wrapper or retention |
-| R-g-close-17 | S3 | T92.16 | open | T92.10: a backend cannot be told "no face", so a hot build that resolves nothing paints with the old stack while the session measures blocks |
+| R-g-close-17 | S3 | T92.16 | fixed | `ad9e66e7`; a backend told nothing kept its face (320 px against 298); the setter takes an option |
 | R-g-close-18 | S3 | T92.13 | fixed | `781947a3`; four sources over one static face held 4.00 copies, now 1.00 per process (owned by decision, not zero) |
 | R-g-close-19 | S4 | T92.100 | open | T92.11: the windows fixture is not same-content, and its recorded prose rests on the old software delta |
 | R-g-close-20 | S3 | T92.91 | open | T92.36: the request table and the input queue are fixed capacities of the same kind |
@@ -2675,6 +2675,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-24 | S3 | T92.43 | open | T92.30: the recording wrapper keeps 1,446 B of hashing linked on a firmware whose retention observes nothing |
 | R-g-close-25 | S3 | T92.45 | open | T92.30: the driver cannot leave out its gesture steps, 1,052 B on a device with no touch |
 | R-g-close-26 | S3 | T92.94 | open | T92.32: the page colour is read once, so a palette switch leaves the clear colour; the OS theme change is not an event |
-| R-g-close-27 | S4 | T92.96 | open | T92.35: a video pacing test reads a wall clock and failed 2 of 5 runs under load |
+| R-g-close-27 | S4 | T92.96 | open | T92.35, seen again in T92.16: a video pacing test reads a wall clock and fails under load |
 | R-g-close-28 | S4 | T92.96 | open | T92.35: the idle-count script compiles again between its legs, so a concurrent edit fails it mid-run |
+| R-g-close-29 | S3 | T92.100 | open | T92.16: the kill reading that let the text seam ship was taken at load 9 to 16, near the top of its parent range; a quiet re-run is owed |
 <!-- ledger:end -->

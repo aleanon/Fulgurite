@@ -1470,3 +1470,9 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: A source edit made while the script runs fails a later leg, because each leg compiles again.
 - Showing: One run died that way during T92.35.
 - Fix: Build every leg before the first one runs.
+
+**R-g-close-29: the text seam's passing kill reading was taken on a loaded machine**
+- Severity S3. Goal: speed. Location: `docs/results-text.md`. Task: T92.100.
+- Claim: The frame arm row that decides T92.16 read 71.85 against a parent range of 69.6 to 72.3 on its third shape, with the load between 9.5 and 15.9. Two earlier shapes fired.
+- Showing: Eight runs a side, all loaded (`docs/results-text.md`). Placing through the trait and placing directly both read about 700 ns.
+- Fix: Re-run the frame arm against e143b026 on a quiet machine. If it fires, T92.16 takes its Fallback.
