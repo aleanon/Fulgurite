@@ -2292,7 +2292,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-deps-10 | S4 | T92.97 | open | plausible; deps-build; D12 |
 | R-g-deps-11 | S4 | T92.97 | open | deps-build |
 | R-g-critic-1 | S2 | T92.1 | split | desktop half fixed at `39834d97` (results-competitive §8, `just compare`, re-run by T92.100); embedded half open, T92.49 |
-| R-g-critic-2 | S3 | T92.31 | open | the critic's own, unverified; capacities are T92.36 |
+| R-g-critic-2 | S3 | T92.31 | fixed | `d7b555e9`; no deferred-work module below std before; a firmware timer fires 25 times in 3000 ms under qemu |
 | R-g-critic-3 | S3 | T92.33 | open | the critic's own, unverified; waits on D13 |
 | R-g-close-1 | S4 | T92.45 | measured | `3b470a9a`; T92.3 probe, clean: thumbv6m builds and links; +2,630 B without an FPU |
 | R-g-close-2 | S4 | T92.45 | measured | `3b470a9a`; T92.3 probe, clean: riscv32imc builds and links; not runnable here |
@@ -2313,4 +2313,6 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-17 | S3 | T92.16 | open | T92.10: a backend cannot be told "no face", so a hot build that resolves nothing paints with the old stack while the session measures blocks |
 | R-g-close-18 | S3 | T92.13 | open | T92.10: a face given as static bytes is copied once per source construction |
 | R-g-close-19 | S4 | T92.100 | open | T92.11: the windows fixture is not same-content, and its recorded prose rests on the old software delta |
+| R-g-close-20 | S3 | T92.91 | open | T92.36: the request table and the input queue are fixed capacities of the same kind |
+| R-g-close-21 | S3 | T92.99 | open | T92.36: the application derive has no keys for timers, the outbox or the timer hook |
 <!-- ledger:end -->

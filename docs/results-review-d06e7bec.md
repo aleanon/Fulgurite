@@ -1416,3 +1416,15 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: Its second window lays out text the first does not, and the recorded prose rests on a software delta that T92.11 changed.
 - Showing: After T92.11 the software leg reads +29.4 MB for the second window where the record says +74.5 MB; three launches. The GPU legs were not run (no adapter).
 - Fix: Re-read every leg when the GPU is back, and rewrite the prose from those figures.
+
+**R-g-close-20: two more capacities are fixed constants**
+- Severity S3. Goal: modularity. Location: `crates/fulgurite/src/request.rs`. Task: T92.91.
+- Claim: The request table (8 entries) and the input queue are sized by the framework, where T92.36 made the timer, outbox and worker capacities the consumer's.
+- Showing: A reading, made while building T92.36. Not shown red.
+- Fix: The same const parameter the deferred tables took.
+
+**R-g-close-21: an application with a timer cannot be derived**
+- Severity S3. Goal: modularity. Location: `crates/fulgurite-macros/src/lib.rs`. Task: T92.99.
+- Claim: The derive has no key for the timer table, the outbox or the timer hook, so such an application is a hand-written implementation.
+- Showing: Two fixtures are hand-written for this reason (the embedded clock and the hot window's panel). Not shown red.
+- Fix: Derive keys for the three hooks.
