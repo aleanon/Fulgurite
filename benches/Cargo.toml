@@ -107,3 +107,10 @@ required-features = ["threads"]
 [[bin]]
 name = "vocabulary"
 path = "src/bin/vocabulary.rs"
+
+# M92/T92.14: how often a raster lays a text run out again, the ceiling
+# on what not doing so could save, and the bytes a frame's placements
+# take (docs/results-text.md, "how often text is re-shaped").
+[[bin]]
+name = "reshape"
+path = "src/bin/reshape.rs"

@@ -1403,3 +1403,76 @@ fonts`: under `truetype`, `truetype,shaping`, `vector-text` and, new,
 hot session is lent the loader's stack, so the shaper's table is the
 loader's and a swap reads nothing; that follows from T92.11's hot gate
 (the library's image parses 0 faces) and was not read separately here.
+
+## M92/T92.14 — how often text is re-shaped: the arm (2026-11-18)
+
+`docs/plan-goal-fixes-d06e7bec.md` T92.14, for R-g-raster-5. The software
+canvas places every run that meets a raster's clip on every raster call:
+once per damage region, and again on the next frame though the run did
+not change. Only glyph coverage is kept across frames. T92.14 builds the
+arm and closes nothing.
+
+**The arm** has two halves.
+
+- **The count** is `an_unchanged_run_is_placed_once_per_raster_that_meets_it`
+  in the shell's `tests/banded.rs`, on the committed face: one list,
+  four regions, rastered twice over. It reads the shell's counters, so
+  load cannot move it. It runs in the workspace's nextest run and in
+  `just threads`.
+- **The times and the ceiling** are `cargo run --release -p benches
+  --bin reshape`: a 1280x800 list of 117 runs (108 one-line labels and
+  nine paragraphs that wrap), rastered whole, as one region and as four.
+  Each row asserts that the runs the counters saw placed are the runs
+  its own cull finds, and that the region drew glyphs.
+
+**The ceiling**, by M26 Phase D's method (measure the work with the
+suspect part alone): the same runs placed alone, at the same widths,
+into a warm scratch. It is the most a raster that placed nothing could
+save. A placement that crossed from layout would still be read, clipped,
+looked up in the coverage cache and blended.
+
+### The baseline
+
+Eight invocations under `just bench-lock`, all quiet (load 0.94), system
+face, medians of each row's medians with the eight-run range:
+
+| row | runs placed per raster / meeting it | raster, us | placing alone (the ceiling), us | share |
+|---|---:|---:|---:|---:|
+| full frame | 117 / 117 = **1.00** | 768.9 (730.2..775.6) | 169.3 (164.0..174.2) | 22% |
+| one region, 400x220 | 22 / 22 = **1.00** | 81.9 (77.3..82.8) | 25.3 (25.2..26.6) | 31% |
+| four regions | 5 / 5 a region = **1.00** | 121.9 (120.9..127.6) | 34.9 (33.2..35.2) | 29% |
+
+The count on the committed face (`banded.rs`): 6, 4, 7 and 10 runs meet
+the four regions and 6, 4, 7 and 10 are placed, on the first pass and on
+the second, where nothing changed.
+
+**The ceiling is outside the arm's own spread** on every row: 169.3 us
+against a spread of 45.4, 25.3 against 5.5, 34.9 against 6.7. So the
+finding does not close as `measured`, and the third stop of T92.15's kill
+rule does not fire. A run costs 1.1 to 1.8 us to place, which is the
+review's "roughly 2 us per visible run" less the rasterising its own
+verifier said that figure included.
+
+**Bytes kept.** The canvas holds a frame's placements only until the
+next raster: 24 B a placed glyph and 12 B a visible run. On the full
+frame that is 92,484 B for 3,795 glyphs, **24,370 B per 1,000 visible
+glyphs**.
+
+**T92.15's byte bound, set from this row before its prototype is built:
+48,740 B kept per 1,000 visible glyphs**, on this arm's full-frame row.
+That is twice the baseline: what the renderer already holds for a frame,
+and as much again for whatever carries placements across frames. A
+design that needs more than a second copy is keeping more than the
+placements.
+
+**Injection** (shape twice: `TextState::prepare` calls the placer a
+second time for each run), restored to green afterwards:
+
+- `banded.rs`: "first frame [20.0, 20.0, 260.0, 120.0]: 12 runs placed
+  where 6 meet the region (bound 1.00 per run)".
+- `--bin reshape`: its setup assertion fires, "the counters saw 93834
+  runs placed over 401 iterations, and the bench's own cull finds 117
+  runs meeting the regions (46917 wanted)". With that assertion doubled
+  for the reading, one invocation: full frame 951.6 us (+218), one
+  region 104.9 us (+23), four regions 162.5 us (+41). Each raster row
+  moves by about its ceiling, and the ceiling rows do not move.

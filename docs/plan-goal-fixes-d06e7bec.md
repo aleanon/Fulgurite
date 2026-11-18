@@ -658,6 +658,18 @@ damage region is re-shaped on every raster call.
   re-shape could save at most.
 - Show: the arm moves under its own injection (shape twice).
 - Closes nothing by itself. T92.15 and T92.69 read its baseline.
+- **Built 2026-11-18.** `docs/results-text.md` ("how often text is
+  re-shaped") owns the figures.
+  - The count is a test in the shell's `tests/banded.rs`, and the times
+    are `benches --bin reshape`. Both moved under the injection.
+  - The baseline: 1.00 placements per run per raster that meets it, on
+    the first frame and on the next, where nothing changed. Placing
+    alone is 22% of a full text frame's raster and 31% of one damage
+    region's, 1.1 to 1.8 us a run.
+  - The ceiling is outside the arm's spread on every row, so nothing
+    closes as `measured` here.
+  - The canvas keeps 24,370 B of placements per 1,000 visible glyphs,
+    until the next raster.
 
 **T92.15 — placements cross from layout to paint** (R-g-raster-5). A
 prototype with a kill rule, not a fix.
@@ -666,6 +678,10 @@ prototype with a kill rule, not a fix.
   eight-run spread; or bytes kept per 1,000 visible glyphs exceed a
   bound set from T92.14's baseline before the prototype is built; or
   T92.14's ceiling is inside its own spread.
+- **The byte bound, set 2026-11-18 from T92.14's baseline, before the
+  prototype: 48,740 B kept per 1,000 visible glyphs**, on the full-frame
+  row of `benches --bin reshape`. That is twice what the canvas holds
+  for one frame today (`docs/results-text.md`).
 - Gate: T92.14's shape-call count at 0 for an unchanged run.
 - Fallback: T92.69's memo work does not depend on this task.
 

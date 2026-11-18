@@ -320,3 +320,69 @@ fn each_visible_run_is_shaped_once_per_frame() {
     }
     assert!(over.is_empty(), "runs shaped more than once per frame (bound 1.00): {over:?}");
 }
+
+/// **A run that did not change is placed again by every raster that meets
+/// it** — M92/T92.14, the count half of R-g-raster-5's arm
+/// (`benches --bin reshape` has the times and the ceiling;
+/// `docs/results-text.md`, "how often text is re-shaped").
+///
+/// One list, rastered region by region as a present does, twice over: the
+/// second pass is the next frame of a screen on which nothing moved. The
+/// count is runs placed per raster against the runs meeting that raster's
+/// region, by the canvas's own cull (the bare rect against the clip).
+/// **1.00 is the baseline, and the bound**: a run is placed once per
+/// raster it meets, never more. A design that carries placements from
+/// layout to paint reads 0.00 on the second pass, which is the gate
+/// T92.15's prototype is judged by; nothing keeps them today.
+#[cfg(feature = "truetype")]
+#[test]
+fn an_unchanged_run_is_placed_once_per_raster_that_meets_it() {
+    use fulgurite_shell::text::{text_counters, FontStack};
+
+    let (w, h) = (1280u32, 800u32);
+    let mut l = DisplayList::new();
+    l.rect([0.0, 0.0, w as f32, h as f32], GROUND);
+    for col in 0..4 {
+        let x = 16.0 + col as f32 * 300.0;
+        let mut y = 8.0;
+        while y + 20.0 < h as f32 {
+            l.text([x, y, x + 284.0, y + 20.0], &format!("col {col}: the quick brown fox"), 14.0, Color(20, 20, 30, 255));
+            y += 22.0;
+        }
+    }
+    let regions: [[f32; 4]; 4] =
+        [[20.0, 20.0, 260.0, 120.0], [340.0, 300.0, 600.0, 380.0], [640.0, 500.0, 900.0, 640.0], [940.0, 100.0, 1260.0, 300.0]];
+    let meeting = |r: [f32; 4]| {
+        l.cmds
+            .iter()
+            .filter(|c| match c {
+                fulgurite::display::Cmd::Text { rect, .. } => {
+                    rect[0].max(r[0]) < rect[2].min(r[2]) && rect[1].max(r[1]) < rect[3].min(r[3])
+                }
+                _ => false,
+            })
+            .count() as u64
+    };
+    let f = FontStack::from_bytes(face(), None).expect("the pinned face parses");
+    let mut c = Canvas::with_font(w, h, f);
+    let _one = one();
+    fulgurite::Renderer::render(&mut c, &l, w, h);
+    for pass in ["first frame", "next frame, nothing changed"] {
+        for r in regions {
+            let want = meeting(r);
+            assert!(want > 0, "setup: no run meets the region {r:?}");
+            let before = text_counters();
+            c.render_within(&l, r);
+            let after = text_counters();
+            let (shaped, drawn) = (after.shaped - before.shaped, after.drawn - before.drawn);
+            assert!(drawn > 0, "setup: the raster of {r:?} drew no glyph");
+            println!(
+                "reshape [{pass}] region {r:?}: {shaped} runs placed for {want} meeting it = {:.2} per run per raster (bound 1.00)",
+                shaped as f64 / want as f64
+            );
+            // The baseline, stated: nothing is kept today, so the count is
+            // exactly the runs meeting the region, on every pass.
+            assert_eq!(shaped, want, "{pass} {r:?}: {shaped} runs placed where {want} meet the region (bound 1.00 per run)");
+        }
+    }
+}
