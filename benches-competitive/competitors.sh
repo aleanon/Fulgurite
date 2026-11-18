@@ -511,6 +511,9 @@ cmd_smoke() {
   export SAMPLES=10 ITERS=20 CRIT_ARGS="--warm-up-time 0.2 --measurement-time 0.5"
   # Per-arm status is judged below, arm by arm, so the build's own status
   # is not. Its log is kept; only the named skips are shown.
+  # A clean checkout has no build directory yet, and the redirect below
+  # is opened before `cmd_build` could make one.
+  mkdir -p "$BUILD"
   cmd_build >/dev/null 2>"$BUILD/smoke-build.log" || true
   grep '^SKIP' "$BUILD/smoke-build.log" || true
   # An arm whose build failed is failed, whatever is lying in build/ from

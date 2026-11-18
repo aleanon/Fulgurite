@@ -49,6 +49,9 @@ ALL=(
     # figures with: K89d still fires on a stray 5 s wake (docs/results-ci-time.md).
     "idle-count|./scripts/idle_count.sh 15"
     "a11y-drive|./scripts/a11y_drive.sh"
+    # M92/T92.5: the idle-memory rows only. The timings (`latency`,
+    # `build`) wait for a quiet machine and belong to `just consumers`.
+    "consumers-rss|./scripts/consumer_builds.sh rss"
     # On its own bus with the stand-in watcher, so `just ci` never puts an
     # item in the user's panel; the desktop's watcher is `just tray-drive`.
     "tray-drive|./scripts/tray_drive.sh --private-bus"
