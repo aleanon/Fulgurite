@@ -1398,3 +1398,21 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: The stream the driver and a device canvas agree on is taken under the scale wrapper, and no firmware fixture paints through it, so the embedded tier does not exercise the path partial update will rest on.
 - Showing: A reading, from `docs/seams-decision.md`. Not shown red.
 - Fix: T92.43's assembled fixture paints through both.
+
+**R-g-close-17: a backend cannot be told it has no face**
+- Severity S3. Goal: modularity. Location: `crates/fulgurite-shell/src/session.rs`. Task: T92.16.
+- Claim: A hot build whose font source resolves to nothing leaves the backend painting with its old stack while the session measures with the block stand-in.
+- Showing: A reading, made while building T92.10 and commented at the call site. Not shown red.
+- Fix: T92.16 changes the signature that sets a backend's face; an absent face is one of its values.
+
+**R-g-close-18: a face given as static bytes is copied per source**
+- Severity S3. Goal: resources. Location: `crates/fulgurite-shell/src/fonts.rs`. Task: T92.13.
+- Claim: A program that bundles a face holds one heap copy of it per live session, where the static would serve.
+- Showing: A reading, made while building T92.10. Not shown red.
+- Fix: T92.13 holds face bytes once; a static face needs no copy at all.
+
+**R-g-close-19: the windows fixture cannot say what a second window costs**
+- Severity S4. Goal: resources. Location: `docs/results-windows.md`. Task: T92.100.
+- Claim: Its second window lays out text the first does not, and the recorded prose rests on a software delta that T92.11 changed.
+- Showing: After T92.11 the software leg reads +29.4 MB for the second window where the record says +74.5 MB; three launches. The GPU legs were not run (no adapter).
+- Fix: Re-read every leg when the GPU is back, and rewrite the prose from those figures.

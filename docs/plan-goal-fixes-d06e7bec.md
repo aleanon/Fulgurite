@@ -893,6 +893,30 @@ Fixed capacities chosen as module constants, with silent truncation.
   already are the stops.
 - Depends: T92.31. If its kill fired, the three types are made generic
   where they stand.
+- **Built 2026-11-18.** `docs/results-embedded.md` ("Capacities are the
+  application's") and `docs/results-tasks.md` (M92/T92.36) own the
+  figures.
+  - The tables are `Outbox<N>`, `Timers<N>` and `Subs<N>`, and the
+    erased views the hooks hand out are `AnyOutbox`, `AnyTimers` and
+    `AnySubs`: the same struct with a slice where the array was, so a
+    sized table dereferences to its view and every method is written
+    once. `deferred::fire`, `deferred::drain` and `Host` name no
+    capacity, which is the shape T92.30's driver is written against.
+  - The pool's two caps are `Threads::new(workers, long)`, with no
+    default in the core. `Program::workers` sets them. Unset, the
+    window takes 2 to 4 workers by the machine and twice the
+    application's own subscription capacity.
+  - What a table refused: `deferred::refusals`, `Host::refusals`, and
+    the `deferred` block of the agent's `app.diagnostics`.
+  - **The stack Show did not read as written at first.** A one-slot
+    application's peak was 1,388 B *higher* than an eight-slot one's,
+    because the fixture's by-value constructor left a copy of one
+    application on the stack and not the other. Built in place, the
+    one-slot peak is 200 B lower for a 280 B table: the recipe holds
+    the 280 exactly and the peak only as lower, and prints both.
+  - Not built here, and candidates for the same rule: `Requests`
+    (the platform-request queue, a constant 8 in the core) and the
+    size of `Host`'s input queue.
 
 **T92.30 — the driver, on a firmware** (R-g-emb-5). A prototype with a
 kill rule.
@@ -2131,9 +2155,9 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-frame-6 | S3 | T92.63 | open | core-frame-path |
 | R-g-frame-7 | S3 | T92.63 | open | core-frame-path |
 | R-g-frame-9 | S3 | T92.63 | open | core-frame-path |
-| R-g-mem-1 | S2 | T92.11 | open | memory-footprint |
+| R-g-mem-1 | S2 | T92.11 | fixed | `15999616`; second window parsed 2-3 faces and 100% of the font heap, now 0 and 0%; hot: each face parsed once over 6 swaps |
 | R-g-mem-2 | S2 | T92.12 | open | memory-footprint |
-| R-g-mem-3 | S2 | T92.10 | open | memory-footprint |
+| R-g-mem-3 | S2 | T92.10 | fixed | `ae56faae`; a program names its faces; no entry point before, pinned face measured and inked after |
 | R-g-mem-4 | S3 | T92.20 | open | memory-footprint |
 | R-g-mem-5 | S3 | T92.2 | fixed | `e2f4f28f`; the minimal window is sized per profile and gated |
 | R-g-mem-7 | S3 | T92.47 | open | memory-footprint |
@@ -2149,7 +2173,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-emb-12 | S4 | T92.44 | open | embedded |
 | R-g-emb-13 | S4 | T92.45 | open | embedded |
 | R-g-mob-1 | S2 | T92.50 | open | mobile |
-| R-g-mob-3 | S2 | T92.10 | open | mobile |
+| R-g-mob-3 | S2 | T92.10 | fixed-unshown | `ae56faae`; shown headlessly; no Android or iOS path on this machine, T92.50 reads it |
 | R-g-mob-4 | S3 | T92.52 | open | mobile; typing on Android is in T92.50 |
 | R-g-mob-5 | S3 | T92.53 | open | mobile |
 | R-g-mob-6 | S3 | T92.55 | open | mobile |
@@ -2160,7 +2184,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-mob-11 | S4 | T92.56 | open | mobile |
 | R-g-mob-12 | S3 | T92.54 | open | mobile; gate half is T92.24 and T92.50 |
 | R-g-desk-1 | S2 | T92.66 | open | desktop-shell-winit |
-| R-g-desk-2 | S2 | T92.11 | open | desktop-shell-winit |
+| R-g-desk-2 | S2 | T92.11 | fixed | `15999616`; second window parsed 2-3 faces and 100% of the font heap, now 0 and 0%; hot: each face parsed once over 6 swaps |
 | R-g-desk-4 | S2 | T92.52 | open | desktop-shell-winit |
 | R-g-desk-5 | S3 | T92.20 | open | desktop-shell-winit |
 | R-g-desk-6 | S2 | T92.67 | open | desktop-shell-winit |
@@ -2203,7 +2227,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-feat-11 | S3 | T92.21 | open | feature-flags |
 | R-g-feat-14 | S4 | T92.25 | open | plausible; feature-flags |
 | R-g-trait-1 | S2 | T92.91 | open | trait-architecture |
-| R-g-trait-2 | S2 | T92.10 | open | trait-architecture |
+| R-g-trait-2 | S2 | T92.10 | fixed | `ae56faae`; the session is lent its fonts through two required methods; second implementation in the test |
 | R-g-trait-3 | S3 | T92.16 | open | trait-architecture |
 | R-g-trait-6 | S3 | T92.35 | open | trait-architecture |
 | R-g-trait-7 | S3 | T92.32 | open | trait-architecture |
@@ -2224,9 +2248,9 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-api-12 | S3 | T92.94 | open | public-api-consumer |
 | R-g-api-13 | S4 | T92.97 | open | public-api-consumer |
 | R-g-api-14 | S3 | T92.25 | open | public-api-consumer |
-| R-g-text-1 | S2 | T92.10 | open | text-stack |
+| R-g-text-1 | S2 | T92.10 | split | desktop half fixed at `ae56faae` (environment override found with fonts hidden); mobile paths fixed-unshown at `ae56faae`, first read is T92.50 |
 | R-g-text-2 | S2 | T92.12 | open | text-stack |
-| R-g-text-3 | S2 | T92.11 | open | text-stack |
+| R-g-text-3 | S2 | T92.11 | fixed | `15999616`; second window parsed 2-3 faces and 100% of the font heap, now 0 and 0%; hot: each face parsed once over 6 swaps |
 | R-g-text-4 | S3 | T92.16 | open | text-stack |
 | R-g-text-6 | S3 | T92.70 | open | text-stack |
 | R-g-text-7 | S3 | T92.71 | open | text-stack |
@@ -2286,4 +2310,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-14 | S4 | T92.101 | open | T92.1: the machine reports an i9-14900K; the results docs name an i9-13900KF |
 | R-g-close-15 | S3 | T92.30 | open | T92.4: a provided no-op on the retention seam lets a wrapper drop a glass source; made required with the driver |
 | R-g-close-16 | S3 | T92.43 | open | T92.4: the firmware fixtures paint without the scale wrapper or retention |
+| R-g-close-17 | S3 | T92.16 | open | T92.10: a backend cannot be told "no face", so a hot build that resolves nothing paints with the old stack while the session measures blocks |
+| R-g-close-18 | S3 | T92.13 | open | T92.10: a face given as static bytes is copied once per source construction |
+| R-g-close-19 | S4 | T92.100 | open | T92.11: the windows fixture is not same-content, and its recorded prose rests on the old software delta |
 <!-- ledger:end -->
