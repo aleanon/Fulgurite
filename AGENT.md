@@ -1071,8 +1071,8 @@ found" section rather than silently replacing itself.
 
 - **M92 — `docs/plan-goal-fixes-d06e7bec.md`** (T92.0–T92.101): the plan
   for that review, built around its root causes rather than its 146
-  findings one by one. **Written, reviewed and revised 2026-11-16. Not
-  started.** The review's 93 findings (14 blocking,
+  findings one by one. **Written, reviewed and revised 2026-11-16; group 0
+  closed 2026-11-18.** The review's 93 findings (14 blocking,
   `docs/results-plan-review-m92.md`) are each applied or applied in
   part, and the plan's §6 records what each one changed.
   - **Order:** measure and design first (Phase 0: the comparison, the
@@ -1111,6 +1111,22 @@ found" section rather than silently replacing itself.
     `Program` window, and the driver adopted by at least one host). Any
     one missed, the plan is revised before group 4. The last task
     judges all seven goals from recorded figures.
+  - **Group 0 (Phase 0) CLOSED: `just ci-verify --allow-skip 31aaee0c`
+    green** (32 steps, 0 failed, 3 skipped). The NVIDIA driver was not
+    loaded, so the GPU legs skipped; a run without `--allow-skip` is
+    owed when it is back, and no group is fully closed until then.
+    - The seams are designed in `docs/seams-decision.md`, before any is
+      built.
+    - The comparison is in the repository (`just compare`) and times
+      `Host::pump_with`. Against the loop an application runs, the
+      published ratios roughly halve (`docs/results-competitive.md` §8).
+    - The shipping profiles exist (`just profile-sizes`), and D15's
+      switch of the firmware gates to the size profile opens group 1.
+    - The five consumers are measured as a baseline
+      (`docs/results-consumers.md`, `just consumers`).
+    - Its own tasks missed two things `just ci` refused, both visible
+      only in a clean checkout: a log written into a directory that did
+      not exist yet, and a launcher script missing from the live list.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

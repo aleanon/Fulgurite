@@ -1722,7 +1722,7 @@ lands on `main` by compare-and-swap, as in M91.
 
 | Group | Tasks | Depends on | Close |
 |---|---|---|---|
-| 0 | T92.0 to T92.5 | — | not started |
+| 0 | T92.0 to T92.5 | — | `just ci-verify --allow-skip 31aaee0c` green, 2026-11-18: 32 steps, 0 failed, 3 skipped. The skips are the GPU legs (the NVIDIA driver is not loaded) and the two allowed zero-test binaries. A run without `--allow-skip` is owed when the driver is back |
 | 1 | A: T92.10 to T92.16 | 0 | not started |
 | 2 | B: T92.20 to T92.25 | 0; D7 for T92.20's default | not started |
 | 3 | C: T92.31, T92.36, T92.30, T92.34, T92.35, T92.32, T92.33 | 0; D13 for T92.33 | not started |
