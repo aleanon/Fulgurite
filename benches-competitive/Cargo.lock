@@ -656,6 +656,131 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
 
 [[package]]
+name = "fulgurite"
+version = "0.1.0"
+dependencies = [
+ "accesskit",
+ "fulgurite-macros",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "fulgurite-agent"
+version = "0.1.0"
+dependencies = [
+ "fulgurite",
+ "serde_json",
+]
+
+[[package]]
+name = "fulgurite-app"
+version = "0.0.0"
+dependencies = [
+ "fulgurite",
+ "fulgurite-widgets",
+ "fulgurite-winit",
+]
+
+[[package]]
+name = "fulgurite-frame"
+version = "0.0.0"
+dependencies = [
+ "fulgurite",
+ "fulgurite-agent",
+ "fulgurite-shell",
+ "fulgurite-widgets",
+]
+
+[[package]]
+name = "fulgurite-lean"
+version = "0.0.0"
+dependencies = [
+ "fulgurite",
+ "fulgurite-widgets",
+ "fulgurite-winit",
+]
+
+[[package]]
+name = "fulgurite-lss"
+version = "0.1.0"
+
+[[package]]
+name = "fulgurite-macros"
+version = "0.1.0"
+dependencies = [
+ "fulgurite-lss",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "fulgurite-shell"
+version = "0.1.0"
+dependencies = [
+ "fontdue",
+ "fulgurite",
+ "fulgurite-lss",
+ "fulgurite-text",
+ "raw-window-handle",
+ "ttf-parser",
+ "wide",
+]
+
+[[package]]
+name = "fulgurite-stages"
+version = "0.0.0"
+dependencies = [
+ "fulgurite",
+ "fulgurite-shell",
+ "fulgurite-wgpu",
+ "fulgurite-widgets",
+]
+
+[[package]]
+name = "fulgurite-text"
+version = "0.1.0"
+dependencies = [
+ "fulgurite",
+ "rustybuzz",
+ "unicode-bidi",
+ "unicode-linebreak",
+]
+
+[[package]]
+name = "fulgurite-wgpu"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "fulgurite",
+ "fulgurite-shell",
+ "pollster",
+ "wgpu",
+]
+
+[[package]]
+name = "fulgurite-widgets"
+version = "0.1.0"
+dependencies = [
+ "accesskit",
+ "fulgurite",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "fulgurite-winit"
+version = "0.1.0"
+dependencies = [
+ "arboard",
+ "fulgurite",
+ "fulgurite-shell",
+ "fulgurite-wgpu",
+ "softbuffer",
+ "winit",
+]
+
+[[package]]
 name = "futures-core"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1035,130 +1160,6 @@ name = "log"
 version = "0.4.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
-
-[[package]]
-name = "fulgurite"
-version = "0.1.0"
-dependencies = [
- "accesskit",
- "fulgurite-macros",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "fulgurite-agent"
-version = "0.1.0"
-dependencies = [
- "fulgurite",
- "serde_json",
-]
-
-[[package]]
-name = "fulgurite-app"
-version = "0.0.0"
-dependencies = [
- "fulgurite",
- "fulgurite-widgets",
- "fulgurite-winit",
-]
-
-[[package]]
-name = "fulgurite-frame"
-version = "0.0.0"
-dependencies = [
- "fulgurite",
- "fulgurite-agent",
- "fulgurite-shell",
- "fulgurite-widgets",
-]
-
-[[package]]
-name = "fulgurite-lean"
-version = "0.0.0"
-dependencies = [
- "fulgurite",
- "fulgurite-widgets",
- "fulgurite-winit",
-]
-
-[[package]]
-name = "fulgurite-lss"
-version = "0.1.0"
-
-[[package]]
-name = "fulgurite-macros"
-version = "0.1.0"
-dependencies = [
- "fulgurite-lss",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "fulgurite-shell"
-version = "0.1.0"
-dependencies = [
- "fontdue",
- "fulgurite",
- "fulgurite-lss",
- "fulgurite-text",
- "raw-window-handle",
- "wide",
-]
-
-[[package]]
-name = "fulgurite-stages"
-version = "0.0.0"
-dependencies = [
- "fulgurite",
- "fulgurite-shell",
- "fulgurite-wgpu",
- "fulgurite-widgets",
-]
-
-[[package]]
-name = "fulgurite-text"
-version = "0.1.0"
-dependencies = [
- "fulgurite",
- "rustybuzz",
- "unicode-bidi",
- "unicode-linebreak",
-]
-
-[[package]]
-name = "fulgurite-wgpu"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "fulgurite",
- "fulgurite-shell",
- "pollster",
- "wgpu",
-]
-
-[[package]]
-name = "fulgurite-widgets"
-version = "0.1.0"
-dependencies = [
- "accesskit",
- "fulgurite",
- "unicode-segmentation",
-]
-
-[[package]]
-name = "fulgurite-winit"
-version = "0.1.0"
-dependencies = [
- "arboard",
- "fulgurite",
- "fulgurite-shell",
- "fulgurite-wgpu",
- "softbuffer",
- "winit",
-]
 
 [[package]]
 name = "memchr"

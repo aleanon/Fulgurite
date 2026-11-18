@@ -32,8 +32,9 @@ use crate::fonts::{FaceRef, Fallbacks, FontSource, Fonts, Primary};
 /// **fallback** faces tried in order for a character neither primary
 /// has: CJK, Hebrew, Arabic, Devanagari, symbols, monochrome emoji. The
 /// list is paths, and a face is read and parsed the first time a run
-/// needs a character no earlier face has — never at start-up, since a
-/// CJK face is tens of megabytes.
+/// needs a character **it** has — never at start-up, since a CJK face is
+/// hundreds of megabytes parsed, and never to learn that it lacks one:
+/// that is answered from its character map (M92/T92.12, `Slot::covers`).
 ///
 /// **`?` remains only for a character no face in the stack has.** The
 /// tofu doctrine (Lumen's `verifying-apps` skill) is "not a box if any
@@ -269,6 +270,10 @@ struct Slot {
     /// The face's index in a collection (`.ttc`); 0 for a single face.
     index: u32,
     face: std::sync::OnceLock<Option<std::sync::Arc<Font>>>,
+    /// The face's character map, found the first time the face is asked
+    /// whether it has a character — M92/T92.12, [`Slot::covers`]. `None`
+    /// when the file is absent or has none, which is remembered.
+    cmap: std::sync::OnceLock<Option<Coverage>>,
     /// The file's bytes, kept once the face is read — M82/T82.7, under
     /// `vector-text`, for [`FontStack::outline`].
     #[cfg(feature = "vector-text")]
@@ -284,9 +289,26 @@ impl Slot {
             from,
             index,
             face: std::sync::OnceLock::new(),
+            cmap: std::sync::OnceLock::new(),
             #[cfg(feature = "vector-text")]
             kept: std::sync::OnceLock::new(),
         }
+    }
+
+    /// **Whether this face has `ch`, without parsing the face** —
+    /// M92/T92.12 (R-g-mem-2, R-g-text-2).
+    ///
+    /// A fallback list is walked in order, and asking a face used to mean
+    /// [`Slot::get`]: the whole file read and fontdue's whole parse, tens
+    /// to hundreds of megabytes kept for the life of the stack, to learn
+    /// that the face lacks one character (`docs/results-text.md`, "a
+    /// fallback question"). The answer is in the face's character map
+    /// alone ([`Coverage`]). A face already parsed is asked directly.
+    fn covers(&self, ch: char) -> bool {
+        if let Some(face) = self.face.get() {
+            return face.as_ref().is_some_and(|f| f.lookup_glyph_index(ch) != 0);
+        }
+        self.cmap.get_or_init(|| Coverage::of(&self.from)).as_ref().is_some_and(|c| c.has(ch))
     }
 
     /// The face, read and parsed on first use. `None` when the file is
@@ -310,6 +332,140 @@ impl Slot {
             })
             .as_deref()
     }
+}
+
+/// **Which characters a face has, from its character map alone** —
+/// M92/T92.12 (R-g-mem-2, R-g-text-2): the answer to "does this face draw
+/// this character" without parsing the face, whose cost against a
+/// question's is in `docs/results-text.md` ("a fallback question").
+///
+/// For a face file, [`Coverage::of`] reads the file's table directory and
+/// its `cmap` table and no other byte of it, and keeps the table: a few
+/// hundred bytes to a few hundred kilobytes. For a face held as bytes it
+/// keeps the shared buffer and finds the table in it on each question.
+/// ttf-parser, which fontdue parses with, reads the table in place, so a
+/// question allocates nothing.
+///
+/// **The same answer fontdue's parse gives**: fontdue maps a character
+/// when any subtable of the map, of any encoding, gives it a glyph other
+/// than 0, and so does [`Coverage::has`] (`tests/font_coverage.rs`
+/// compares the two over every codepoint). A [`FontStack`] asks its
+/// fallback faces this way; it is public for a program that chooses its
+/// own faces (`Program::fonts`) and wants to ask before it lists one.
+///
+/// ```
+/// use fulgurite_shell::fonts::FaceRef;
+/// use fulgurite_shell::text::Coverage;
+/// // Not a font: no coverage, and nothing was parsed to learn it.
+/// assert!(Coverage::of(&FaceRef::bytes(&b"not a face"[..])).is_none());
+/// ```
+pub struct Coverage(Map);
+
+enum Map {
+    /// A file's `cmap` table.
+    Table(Box<[u8]>),
+    /// A face held as bytes, and its index in them.
+    In(Arc<[u8]>, u32),
+}
+
+impl Coverage {
+    /// The character map of `face`. `None` when the file cannot be read,
+    /// or it is not a font with a character map.
+    pub fn of(face: &FaceRef) -> Option<Self> {
+        COVERAGE_READS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        match face {
+            FaceRef::File { path, index } => read_cmap(path, *index).map(|t| Coverage(Map::Table(t))),
+            FaceRef::Bytes { bytes, index } => {
+                Self::table(bytes, *index)?;
+                Some(Coverage(Map::In(bytes.clone(), *index)))
+            }
+        }
+    }
+
+    /// The `cmap` table of face `index` in `bytes`.
+    fn table(bytes: &[u8], index: u32) -> Option<&[u8]> {
+        ttf_parser::RawFace::parse(bytes, index).ok()?.table(ttf_parser::Tag::from_bytes(b"cmap"))
+    }
+
+    /// Whether the face maps `ch` to a glyph.
+    pub fn has(&self, ch: char) -> bool {
+        let table = match &self.0 {
+            Map::Table(t) => Some(&**t),
+            Map::In(bytes, index) => Self::table(bytes, *index),
+        };
+        let cp = u32::from(ch);
+        table.and_then(ttf_parser::cmap::Table::parse).is_some_and(|t| {
+            t.subtables.into_iter().any(|s| {
+                // Glyph 0 is "no glyph", whichever subtable format says it.
+                s.glyph_index(cp).is_some_and(|g| g.0 != 0)
+                    // fontdue takes a subtable's characters from its own
+                    // listing, and a format 4 subtable's closing segment
+                    // (U+FFFF alone) is not listed though it can be looked
+                    // up. So U+FFFF, and only it, is asked the slow way.
+                    && (cp != 0xffff || {
+                        let mut listed = false;
+                        s.codepoints(|c| listed |= c == cp);
+                        listed
+                    })
+            })
+        })
+    }
+}
+
+/// The `cmap` table of face `index` in the font file at `path`, and no
+/// other part of the file — [`Coverage::of`], M92/T92.12.
+///
+/// Three or four short reads: the header (and, for a collection, the
+/// face's offset and its header), the table directory, the table. `None`
+/// for anything that is not a font with a character map; a length that
+/// runs past the file's end is refused before it is allocated.
+fn read_cmap(path: &str, index: u32) -> Option<Box<[u8]>> {
+    use std::io::{Read, Seek, SeekFrom};
+    let be32 = |b: &[u8]| u32::from_be_bytes([b[0], b[1], b[2], b[3]]);
+    let mut file = std::fs::File::open(path).ok()?;
+    let size = file.metadata().ok()?.len();
+    let mut head = [0u8; 12];
+    file.read_exact(&mut head).ok()?;
+    if &head[..4] == b"ttcf" {
+        // A collection: face count at 8, then an offset per face.
+        if index >= be32(&head[8..]) {
+            return None;
+        }
+        let mut at = [0u8; 4];
+        file.seek(SeekFrom::Start(12 + 4 * u64::from(index))).ok()?;
+        file.read_exact(&mut at).ok()?;
+        file.seek(SeekFrom::Start(u64::from(be32(&at)))).ok()?;
+        file.read_exact(&mut head).ok()?;
+    } else if index != 0 {
+        return None;
+    }
+    // The face header: a version, then the table count; 16 bytes a record
+    // (tag, checksum, offset from the file's start, length).
+    let tables = usize::from(u16::from_be_bytes([head[4], head[5]]));
+    let mut dir = vec![0u8; 16 * tables];
+    file.read_exact(&mut dir).ok()?;
+    let rec = dir.chunks_exact(16).find(|r| &r[..4] == b"cmap")?;
+    let (at, len) = (u64::from(be32(&rec[8..])), u64::from(be32(&rec[12..])));
+    if at.checked_add(len)? > size {
+        return None;
+    }
+    let mut table = vec![0u8; len as usize];
+    file.seek(SeekFrom::Start(at)).ok()?;
+    file.read_exact(&mut table).ok()?;
+    Some(table.into_boxed_slice())
+}
+
+/// Character maps looked for — [`coverage_reads`].
+static COVERAGE_READS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// How many faces this process has looked for a character map in
+/// ([`Coverage::of`]), to answer whether a fallback face has a character —
+/// M92/T92.12. A count
+/// for a test that must assert its setup: that a label's faces were asked,
+/// when the claim is that asking parsed none of them
+/// (`tests/font_heap.rs`, `mod coverage`).
+pub fn coverage_reads() -> u64 {
+    COVERAGE_READS.load(core::sync::atomic::Ordering::Relaxed)
 }
 
 /// A face file and the face's index in it.
@@ -794,7 +950,8 @@ impl FontStack {
 
     /// Which face draws `ch` at `weight`: 0 for a primary face, `1 + k`
     /// for fallback `k`, `None` when no face in the stack has it and it is
-    /// substituted. Loads fallback faces as laying a run out would.
+    /// substituted. Parses the fallback face that draws it, as laying a
+    /// run out would, and no other.
     ///
     /// For a test that prints where each character came from
     /// (`tests/font_fallback.rs`), and the answer to "why is this a `?`".
@@ -814,10 +971,16 @@ impl FontStack {
         }
     }
 
-    /// The first fallback face that has `ch`, loading faces in order
-    /// until one does.
+    /// The first fallback face that has `ch`, **parsing only that one** —
+    /// M92/T92.12. Each face is asked from its character map
+    /// ([`Slot::covers`]); the face that answers is read and parsed, and
+    /// asked again parsed, so a map that claims a character its face
+    /// cannot be parsed for passes the question on.
     fn fallback_for(&self, ch: char) -> Option<(usize, &Font)> {
         self.fallback.iter().enumerate().find_map(|(k, slot)| {
+            if !slot.covers(ch) {
+                return None;
+            }
             slot.get().filter(|f| f.lookup_glyph_index(ch) != 0).map(|f| (k, f))
         })
     }

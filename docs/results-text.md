@@ -1201,3 +1201,76 @@ keeps at most 1% of that face's full parse, where it kept 100%; and the
 system label's questions keep at most 1 MiB between them above the faces
 that draw it, where they kept 351 MB (478.8 MB less DejaVu Sans's and
 Droid Sans Fallback's parses).
+
+### The fix: a question reads the face's character map
+
+`FontStack` asks a fallback face through `Coverage` (`text.rs`): for a
+face file, the table directory and the `cmap` table are read and no other
+byte of the file, and the table is kept; for a face held as bytes the
+table is found in them. ttf-parser, which fontdue parses with, answers
+from the table in place. The face that says yes is then read and parsed,
+and asked again parsed. Now named directly by the shell's `truetype`
+feature, ttf-parser adds no package: it is the crate, version and
+features fontdue builds. No `unsafe`.
+
+| | fallback faces parsed | live heap kept | time |
+|---|---:|---:|---:|
+| pinned label, 3 slots, before | 3 | 57,035,064 B | 113.7 ms |
+| pinned label, 3 slots | **0** | **21,168 B** (0.04% of three parses) | **58 µs** |
+| system label, 10 installed faces, before | 10 | 478,820,276 B | 1.83 s |
+| system label, 10 installed faces | **2**, the two that draw it | **127,632,155 B** | **231 ms** |
+
+The system label's 127.6 MB is DejaVu Sans's and Droid Sans Fallback's
+parses, 127,308,472 B between them, which the label draws from. The eight
+faces that were only asked keep 323,683 B, their character maps, where
+they kept 351 MB.
+
+| face | full parse, heap | full parse, time | one question, kept | peak heap | of the parse | time | of the parse |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| DejaVuSans.ttf | 19,011,480 B | 37.2 ms | 7,056 B | 7,456 B | 0.04% | 11.2 µs | 0.03% |
+| NotoSansHebrew-Regular.ttf | 227,480 B | 0.37 ms | 454 B | 854 B | **0.38%** | 6.2 µs | **1.68%** |
+| NotoSansArabic-Regular.ttf | 9,136,560 B | 8.5 ms | 2,530 B | 2,930 B | 0.03% | 7.0 µs | 0.08% |
+| NotoSansDevanagari-Regular.ttf | 3,719,552 B | 3.6 ms | 282 B | 682 B | 0.02% | 5.4 µs | 0.15% |
+| NotoSansThai-Regular.ttf | 342,928 B | 0.38 ms | 330 B | 730 B | 0.21% | 5.9 µs | 1.54% |
+| DroidSansFallbackFull.ttf | 108,296,992 B | 148.4 ms | 2,886 B | 3,286 B | 0.00% | 8.4 µs | 0.01% |
+| NotoSansCJK-Regular.ttc | 313,261,784 B | 1,333.4 ms | 257,193 B | 257,593 B | 0.08% | 30.9 µs | 0.00% |
+| NotoSansSymbols-Regular.ttf | 5,692,224 B | 6.7 ms | 10,710 B | 11,110 B | 0.20% | 14.4 µs | 0.22% |
+| NotoSansSymbols2-Regular.ttf | 11,772,352 B | 19.9 ms | 17,330 B | 17,730 B | 0.15% | 11.0 µs | 0.06% |
+| NotoSansMath-Regular.ttf | 7,355,880 B | 16.2 ms | 24,388 B | 24,788 B | 0.34% | 11.7 µs | 0.07% |
+
+What a question keeps is the face's `cmap` table to the byte, and its peak
+is 400 B more, the table directory. Each time is the least of eight; the
+1-minute load was 0.97 to 1.20 while they were read, and a run at load 2.4
+gave the same worst figures (0.38%, 1.59%).
+
+**The kill rule does not fire.** The worst face is the smallest, Noto Sans
+Hebrew: a question peaks at 0.38% of its parse's heap and takes 1.68% of
+its time, against 10%; and no `unsafe` was needed.
+
+**The same answer as the parse.** Which face draws a character is "the
+first in the list that has it", so a map that answered differently from
+fontdue's parsed face would move a character to another face. fontdue
+maps a character when any subtable of the map, of any encoding, lists it
+with a glyph other than 0. `crates/fulgurite-shell/tests/font_coverage.rs`
+asks the map and the parsed face about all 1,112,064 characters: the
+committed face as a file and as bytes, and on the reference machine nine
+system faces and Noto Sans CJK at collection indices 0 and 2, 0
+disagreements each. Two rules were needed and the test found both. With a
+plain "the subtable gives a glyph" it disagreed on 29 characters of DejaVu
+Sans, which a subtable maps to glyph 0; and on U+FFFF in every face, since
+a format 4 subtable's closing segment can be looked up but is not listed.
+
+**The gates**, both in `just fonts` (which `just dev-shape` runs), with
+their system arms in `scripts/fonts_masked.sh`'s system list:
+
+- `font_heap`'s `mod coverage`: the pinned label parses 0 fallback faces;
+  the system label parses exactly the faces that draw it and its questions
+  keep at most 1 MiB; one question keeps at most 1% of that face's parse,
+  and peaks and takes at most 10% of it (the kill rule's figures, per
+  face). Injection: `Slot::covers` answers from the parsed face. "parsed 3
+  fallback faces" and "the label parsed 10 faces, 2 draw it" fire.
+- `font_coverage`: the comparison above, and that a stack asks each
+  fallback's map once and parses none it does not draw from.
+
+The Latin path is untouched: `FontStack::prepare` returns before any
+fallback is asked when a primary face has the run.

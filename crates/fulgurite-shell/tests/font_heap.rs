@@ -192,10 +192,10 @@ mod coverage {
     const QUESTION_PER_CENT: usize = 1;
     const LABEL_QUESTIONS: usize = 1 << 20;
 
-    /// Whether the bounds are held. The arm was committed before the fix,
-    /// printing and asserting only its setup; the fix's commit turns this
-    /// on.
-    const HELD: bool = false;
+    /// Whether the bounds are held. The arm was committed before the fix
+    /// (`1f377dad`), printing and asserting only its setup; the fix's
+    /// commit turned this on.
+    const HELD: bool = true;
 
     /// **Pinned: a label no face covers parses no fallback face.** Three
     /// fallback slots over the committed face file, behind the committed
@@ -328,6 +328,12 @@ mod coverage {
             let (heap, time) = full_parse(path, index.parse().unwrap());
             println!("font-coverage [system]:   parsed {name}: {heap} B, {time:?}");
             needed += heap;
+            // Under `vector-text` a parsed face's bytes are kept beside it
+            // for its outlines (M82/T82.7): part of what drawing from the
+            // face costs there, not of asking it.
+            if cfg!(feature = "vector-text") {
+                needed += std::fs::metadata(path).map_or(0, |m| m.len() as usize);
+            }
         }
         let asked = SYSTEM.iter().filter(|(p, _)| std::path::Path::new(p).exists()).count();
         println!(

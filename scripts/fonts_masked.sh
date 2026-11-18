@@ -52,10 +52,15 @@ PINNED=(
     # the pinned face is also a system candidate. And `FULGURITE_FONT`
     # names a face on a machine that has none.
     "-p fulgurite-shell --features truetype,live-agent --test font_source --test font_env|"
+    # M92/T92.12: a fallback face is asked from its character map and not
+    # parsed to be asked -- the map against the parse over every codepoint,
+    # and what a question costs, on the committed face. Their system arms
+    # are in the system leg.
+    "-p fulgurite-shell --features truetype --test font_coverage --test font_heap|--skip the_systems_maps_answer_as_their_parsed_faces_do --skip a_cjk_label_parses_only_the_faces_that_draw_it"
 )
 # The system leg: cargo args, and the tests that must fail on the requirement.
 SYSTEM_ARGS=(
-    "-p fulgurite-shell --features truetype,shaping,live-agent --test font_discovery --test font_fallback --test program --test scale_memo --test agent_audit_face --test markdown_bullet --test font_sharing"
+    "-p fulgurite-shell --features truetype,shaping,live-agent --test font_discovery --test font_fallback --test program --test scale_memo --test agent_audit_face --test markdown_bullet --test font_sharing --test font_coverage --test font_heap"
     "-p fulgurite-widgets --test markdown_m69"
 )
 SYSTEM_TESTS=(
@@ -77,6 +82,11 @@ SYSTEM_TESTS=(
     # M92/T92.11: two windows over the system's faces. Its pinned arms, in
     # the same binary, pass with the fonts hidden.
     a_second_window_shares_the_systems_faces
+    # M92/T92.12: the system's fallback faces, each asked from its
+    # character map against its parse, and the label that parses only the
+    # faces that draw it.
+    the_systems_maps_answer_as_their_parsed_faces_do
+    coverage::a_cjk_label_parses_only_the_faces_that_draw_it
 )
 
 fail=0

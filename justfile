@@ -268,6 +268,19 @@ fonts:
     out=$(cargo test -q -p fulgurite-shell --features truetype --test font_sharing -- --nocapture --test-threads 1 2>&1) || { echo "$out"; exit 1; }
     echo "$out" | grep -a 'font-sharing \['
     echo "$out" | grep -q '^test result: ok. 3 passed' || { echo "fonts: FAIL -- font_sharing did not run its three tests"; exit 1; }
+    # M92/T92.12: a fallback face is asked whether it has a character from
+    # its character map, and only the face that draws it is parsed. The
+    # map against fontdue's parse over every codepoint (`font_coverage`),
+    # and what a question costs against the face's full parse, in heap and
+    # in time (`font_heap`'s `mod coverage`; the kill rule's 10% is
+    # asserted per face). Their figures are printed; refused at fewer
+    # tests than each binary holds.
+    out=$(cargo test -q -p fulgurite-shell --features truetype --test font_coverage -- --nocapture --test-threads 1 2>&1) || { echo "$out"; exit 1; }
+    echo "$out" | grep -a 'font-coverage \['
+    echo "$out" | grep -q '^test result: ok. 4 passed' || { echo "fonts: FAIL -- font_coverage did not run its four tests"; exit 1; }
+    out=$(cargo test -q -p fulgurite-shell --features truetype --test font_heap -- --nocapture --test-threads 1 coverage 2>&1) || { echo "$out"; exit 1; }
+    echo "$out" | grep -a 'font-coverage \['
+    echo "$out" | grep -q '^test result: ok. 2 passed' || { echo "fonts: FAIL -- font_heap's coverage arm did not run its two tests"; exit 1; }
     cargo test -q -p fulgurite-text --test shaping
     cargo test -q -p embedded --test baked_face
     # M81/T81.1 (docs/plan-iced-roadmap.md §3.1): the shell's default-off

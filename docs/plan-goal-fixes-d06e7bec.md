@@ -588,6 +588,28 @@ answer one coverage question.
   full parse (both printed), or it needs `unsafe`.
 - Gate: the arm's heap figure, bounded at a number set from the
   baseline, in `docs/results-text.md`.
+- **Built 2026-11-18. The kill did not fire.** `docs/results-text.md`
+  ("a fallback question") owns the figures.
+  - The baseline: a label of a CJK character, an emoji and a private-use
+    codepoint parsed all ten installed fallback faces on the reference
+    machine and kept 478.8 MB, in 1.83 s. A question was a parse.
+  - The fix is `Coverage` in the shell's `text.rs`: a face file's table
+    directory and `cmap` table are read, and nothing else. The label now
+    parses the two faces that draw it. The eight that were only asked
+    keep 323,683 B between them.
+  - The kill's figures, worst face: a question peaks at 0.38% of that
+    face's parse heap and takes 1.68% of its time. No `unsafe`.
+  - The bounds, set from the baseline: one question keeps at most 1% of
+    its face's parse, and the system label's questions at most 1 MiB.
+  - **What building found.** The map had to answer exactly as fontdue's
+    parsed face does, or a character moves to another face. A test over
+    every codepoint found two differences in the first build: glyph 0
+    in a subtable, and U+FFFF.
+  - The shell's `truetype` now names ttf-parser directly. It was
+    fontdue's already, so the graph gains no package.
+  - A character no face has still walks the whole list on every run
+    that holds it. Each step is a table lookup now, so no miss memo was
+    built.
 
 **T92.13 — face bytes held once** (R-g-text-8).
 - What is true: in the default `truetype` build no byte copy outlives

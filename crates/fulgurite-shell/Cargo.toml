@@ -85,7 +85,12 @@ live-agent = ["agent", "dep:fulgurite-agent", "dep:serde_json"]
 a11y = ["fulgurite/a11y"]
 # M83/T83.1: `truetype` also holds the `backend` module, whose target
 # carries raw window handles: +1 crate (`raw-window-handle`) over 16.
-truetype = ["dep:fontdue", "dep:raw-window-handle"]
+#
+# M92/T92.12: and ttf-parser, named directly, to ask a fallback face's
+# character map whether it has a character without parsing the face
+# (`text.rs`, `Slot::covers`). The crate, version and features fontdue
+# already builds, so the graph gains nothing.
+truetype = ["dep:fontdue", "dep:raw-window-handle", "dep:ttf-parser"]
 # A face compiled into the binary (M92/T92.10, D2 of
 # docs/plan-goal-fixes-d06e7bec.md): DejaVu Sans, the committed test face
 # (`tests/fonts/DejaVuSans.ttf`; its licence, `LICENSE-DejaVu.txt` beside
@@ -250,6 +255,12 @@ required-features = ["live-agent", "truetype"]
 # its own allocator and the process's parse counter. In `just fonts`.
 [[test]]
 name = "font_sharing"
+required-features = ["truetype"]
+
+# M92/T92.12: a face's character map against fontdue's parse of it, over
+# every codepoint. In `just fonts`.
+[[test]]
+name = "font_coverage"
 required-features = ["truetype"]
 
 # M39/T39.0: drives `Session::agent`, which exists with the agent built in
