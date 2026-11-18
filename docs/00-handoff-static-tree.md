@@ -734,7 +734,9 @@ Implementation plan: `docs/plan-events.md`.
 
 **MADE CONCRETE 2026-09-20** (M28/T28.4, `docs/plan-tasks.md` §2.5, and
 `docs/results-tasks.md` for the measurements): the seam this paragraph
-anticipated is now two fixed-capacity queues and nothing else.
+anticipated is now two fixed-capacity queues and nothing else (the
+outbox at a capacity the application chooses, `Outbox<N>`, since
+M92/T92.36).
 `inbox::Inbox<A::Msg>` carries results *into* the frame;
 `deferred::Outbox` (in `spawn` until M92/T92.31; it is a fixed array and
 builds in every tier) carries requests *out* of it, as

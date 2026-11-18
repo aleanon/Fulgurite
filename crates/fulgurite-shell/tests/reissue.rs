@@ -13,7 +13,7 @@
 
 use fulgurite::event::App;
 use fulgurite::prelude::*;
-use fulgurite::deferred::{Descriptor, Subs};
+use fulgurite::deferred::{AnySubs, Descriptor, Subs};
 use fulgurite::spawn::{JobFn, Queued};
 use fulgurite::Rebuild;
 use fulgurite_shell::{Host, Reissued};
@@ -32,7 +32,7 @@ struct Ui {
 #[derive(Default)]
 struct Work {
     ui: Ui,
-    subs: Subs,
+    subs: Subs<16>,
     landed: Vec<u64>,
 }
 
@@ -59,7 +59,7 @@ impl App for Work {
         this.landed.push(m);
         true
     }
-    fn subscriptions(&mut self) -> Option<&mut Subs> {
+    fn subscriptions(&mut self) -> Option<&mut AnySubs> {
         Some(&mut self.subs)
     }
     fn job_for(d: Descriptor) -> Option<JobFn<u64>> {

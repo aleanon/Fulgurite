@@ -1173,7 +1173,12 @@ pub trait App: Sized {
     ///
     /// **In every tier** since M92/T92.31: the queue is a fixed array,
     /// and a firmware's timers fire into it.
-    fn outbox(&mut self) -> Option<&mut crate::deferred::Outbox> {
+    ///
+    /// **The trait names no capacity** (M92/T92.36). The application
+    /// holds an [`Outbox<N>`](crate::deferred::Outbox) of the size it
+    /// chose and answers `Some(&mut self.outbox)`; what comes back is
+    /// the same queue with its length erased.
+    fn outbox(&mut self) -> Option<&mut crate::deferred::AnyOutbox> {
         None
     }
 
@@ -1265,8 +1270,10 @@ pub trait App: Sized {
     /// `None` by default, which costs an application with no timers no
     /// field.
     ///
-    /// **In every tier** since M92/T92.31.
-    fn timers(&mut self) -> Option<&mut crate::deferred::Timers> {
+    /// **In every tier** since M92/T92.31, and at the capacity the
+    /// application chose: a [`Timers<N>`](crate::deferred::Timers),
+    /// handed out with its length erased (M92/T92.36).
+    fn timers(&mut self) -> Option<&mut crate::deferred::AnyTimers> {
         None
     }
 
@@ -1281,7 +1288,11 @@ pub trait App: Sized {
     /// subscriptions answers — and it costs such an application no
     /// field.
     #[cfg(feature = "std")]
-    fn subscriptions(&mut self) -> Option<&mut crate::deferred::Subs> {
+    ///
+    /// A [`Subs<N>`](crate::deferred::Subs) at the capacity the
+    /// application chose, handed out with its length erased
+    /// (M92/T92.36).
+    fn subscriptions(&mut self) -> Option<&mut crate::deferred::AnySubs> {
         None
     }
 

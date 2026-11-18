@@ -145,7 +145,7 @@ fn a_cancelled_result_still_ends_its_job() {
 #[test]
 fn threads_jobs_leave_the_ledger_when_they_land() {
     let mut h = host();
-    h.set_spawner(Box::new(Threads::new()));
+    h.set_spawner(Box::new(Threads::new(4, 32)));
     for p in [60, 1, 2] {
         h.spawn(job(slow, p));
     }
@@ -177,7 +177,7 @@ fn threads_jobs_leave_the_ledger_when_they_land() {
 #[test]
 fn a_slow_job_does_not_hold_a_quick_one_back() {
     let mut h = host();
-    let pool = Threads::new();
+    let pool = Threads::new(4, 32);
     let cap = pool.cap();
     h.set_spawner(Box::new(pool));
     let started = Instant::now();

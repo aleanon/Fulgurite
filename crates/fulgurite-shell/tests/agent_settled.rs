@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use fulgurite::event::App;
 use fulgurite::prelude::*;
-use fulgurite::deferred::{Descriptor, Outbox, Subs};
+use fulgurite::deferred::{AnyOutbox, AnySubs, Descriptor, Outbox, Subs};
 use fulgurite::spawn::JobFn;
 use fulgurite::Color;
 use fulgurite_shell::session::{FrameSource, Local, Crashing, Screen, Session};
@@ -38,10 +38,10 @@ struct Ui {
 #[derive(Default)]
 struct Fx {
     ui: Ui,
-    outbox: Outbox,
+    outbox: Outbox<32>,
     /// Milliseconds of animation left.
     anim_ms: f32,
-    subs: Subs,
+    subs: Subs<16>,
     landed: u64,
 }
 
@@ -72,7 +72,7 @@ impl App for Fx {
         this.ui.status.set(format!("slow={m}"));
         true
     }
-    fn outbox(&mut self) -> Option<&mut Outbox> {
+    fn outbox(&mut self) -> Option<&mut AnyOutbox> {
         Some(&mut self.outbox)
     }
     fn job_for(d: Descriptor) -> Option<JobFn<u64>> {
@@ -82,7 +82,7 @@ impl App for Fx {
             _ => None,
         }
     }
-    fn subscriptions(&mut self) -> Option<&mut Subs> {
+    fn subscriptions(&mut self) -> Option<&mut AnySubs> {
         Some(&mut self.subs)
     }
     fn tick(&mut self, dt_ms: f32) -> bool {

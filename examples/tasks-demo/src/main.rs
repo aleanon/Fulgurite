@@ -34,7 +34,7 @@
 use fulgurite::event::App;
 use fulgurite::prelude::*;
 use fulgurite_widgets::prelude::*;
-use fulgurite::deferred::{Descriptor, Outbox, Subs, Timers};
+use fulgurite::deferred::{AnyOutbox, AnySubs, AnyTimers, Descriptor, Outbox, Subs, Timers};
 use fulgurite::spawn::{Failure, JobFn};
 use fulgurite::style::{Edges, Length, Patch, Rule, Selector};
 use fulgurite::Color;
@@ -221,9 +221,9 @@ struct Demo {
 /// What a handler and `apply` may touch. The tree is not in here.
 #[derive(Default)]
 struct Tasks {
-    outbox: Outbox,
-    subs: Subs,
-    timers: Timers,
+    outbox: Outbox<32>,
+    subs: Subs<16>,
+    timers: Timers<8>,
 
     /// What the last completed thing was — read by the drive script.
     last: String,
@@ -413,13 +413,13 @@ impl App for Demo {
         &mut self.ui
     }
 
-    fn outbox(&mut self) -> Option<&mut Outbox> {
+    fn outbox(&mut self) -> Option<&mut AnyOutbox> {
         Some(&mut self.state.outbox)
     }
-    fn subscriptions(&mut self) -> Option<&mut Subs> {
+    fn subscriptions(&mut self) -> Option<&mut AnySubs> {
         Some(&mut self.state.subs)
     }
-    fn timers(&mut self) -> Option<&mut Timers> {
+    fn timers(&mut self) -> Option<&mut AnyTimers> {
         Some(&mut self.state.timers)
     }
     fn requests(&mut self) -> Option<&mut fulgurite::request::Requests> {

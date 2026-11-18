@@ -273,9 +273,9 @@ pub struct Panel {
     #[reload(fresh)]
     ticks: u64,
     #[reload(fresh)]
-    outbox: fulgurite::deferred::Outbox,
+    outbox: fulgurite::deferred::Outbox<32>,
     #[reload(fresh)]
-    timers: fulgurite::deferred::Timers,
+    timers: fulgurite::deferred::Timers<8>,
 }
 
 /// The panel's timer: a `Timers` firing is a job whose result wakes the
@@ -306,10 +306,10 @@ impl fulgurite::event::App for Panel {
     fn tree_mut(&mut self) -> &mut PanelUi {
         &mut self.ui
     }
-    fn outbox(&mut self) -> Option<&mut fulgurite::deferred::Outbox> {
+    fn outbox(&mut self) -> Option<&mut fulgurite::deferred::AnyOutbox> {
         Some(&mut self.outbox)
     }
-    fn timers(&mut self) -> Option<&mut fulgurite::deferred::Timers> {
+    fn timers(&mut self) -> Option<&mut fulgurite::deferred::AnyTimers> {
         Some(&mut self.timers)
     }
     fn job_for(d: fulgurite::deferred::Descriptor) -> Option<fulgurite::spawn::JobFn<PanelTick>> {

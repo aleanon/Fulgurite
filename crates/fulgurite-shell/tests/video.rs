@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use fulgurite::event::{Action, Event};
 use fulgurite::prelude::*;
-use fulgurite::deferred::{Descriptor, Subs};
+use fulgurite::deferred::{AnySubs, Descriptor, Subs};
 use fulgurite::spawn::{JobFn, Threads};
 use fulgurite_shell::image::DecodedImage;
 use fulgurite_shell::video::{video_job, GifFeed, GifLibrary, VideoFeed, VideoFrame, VideoKey};
@@ -36,7 +36,7 @@ struct St {
     seeks: Vec<f32>,
     /// Calls to `on_seek` that carried no fraction.
     bare: u32,
-    subs: Subs,
+    subs: Subs<16>,
     /// When each frame was applied, and from which feed.
     arrived: Vec<(Instant, u64)>,
 }
@@ -55,7 +55,7 @@ fn take_frame(s: &mut St, f: VideoFrame) -> bool {
     true
 }
 
-fn subs(p: &mut Player) -> Option<&mut Subs> {
+fn subs(p: &mut Player) -> Option<&mut AnySubs> {
     Some(&mut p.st.subs)
 }
 
@@ -242,7 +242,7 @@ fn a_readers_actions_toggle_and_seek() {
 #[test]
 fn a_feed_is_paced_to_its_pts() {
     let mut h = host();
-    h.set_spawner(Box::new(Threads::new()));
+    h.set_spawner(Box::new(Threads::new(4, 32)));
     let key = VideoKey { source: 0, seek: 1, start_ms: 0 }.pack();
     h.app.st.subs.declare(KIND, key);
     let end = Instant::now() + Duration::from_secs(4);

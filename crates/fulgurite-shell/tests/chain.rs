@@ -19,7 +19,7 @@
 use fulgurite::event::App;
 use fulgurite::prelude::*;
 use fulgurite_widgets::prelude::*;
-use fulgurite::deferred::{Descriptor, Outbox};
+use fulgurite::deferred::{AnyOutbox, Descriptor, Outbox};
 use fulgurite::spawn::{JobFn, Queued};
 use fulgurite::Rebuild;
 use fulgurite_shell::Host;
@@ -35,7 +35,7 @@ struct Ui {
 #[derive(Default)]
 struct Work {
     ui: Ui,
-    outbox: Outbox,
+    outbox: Outbox<32>,
     /// Every (step, payload) the app saw, in arrival order.
     seen: Vec<(u64, u64)>,
 }
@@ -97,7 +97,7 @@ impl App for Work {
         true
     }
 
-    fn outbox(&mut self) -> Option<&mut Outbox> {
+    fn outbox(&mut self) -> Option<&mut AnyOutbox> {
         Some(&mut self.outbox)
     }
 

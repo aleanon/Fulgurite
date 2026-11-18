@@ -16,6 +16,13 @@
 //! ran. `scripts/check_stack.sh` holds it to 25, the count
 //! `tests/timer.rs` asserts on the host.
 //!
+//! **And what a capacity costs, since M92/T92.36**: the same session on
+//! `Clock`, whose timer table holds one slot, and on `WideClock`, whose
+//! table holds eight and is otherwise the same application. Each
+//! `capacity:` line is the stack the whole thing used, application and
+//! arrays included, and the script holds the one-slot peak under the
+//! eight-slot one by what it prints.
+//!
 //! **Calibrated first**: a function with a known 2,000 B local must
 //! measure 2,000–2,100 B, so a broken painting method fails loudly
 //! instead of reading 0 (or 64 KB).
@@ -36,7 +43,10 @@ use core::hint::black_box;
 use core::panic::PanicInfo;
 use core::ptr::{read_volatile, write_volatile};
 
-use embedded::{clock_session, frame_changed, Checksum, Clock, Device, DeviceUi, Ui, CLOCK_NODES, DEVICE_NODES, TICK_MS};
+use embedded::{
+    clock_session, frame_changed, Checksum, Clock, Device, DeviceUi, Ui, WideClock, CLOCK_NODES, DEVICE_NODES,
+    TICK_MS,
+};
 use fulgurite::event::InputState;
 use fulgurite::invalidate::{Boundaries, Changed, Invalidation};
 use fulgurite::prelude::*;
@@ -238,6 +248,34 @@ fn timer_session() -> (u32, usize) {
     (ticks, used)
 }
 
+/// The whole of a clock application on the stack: the application, its
+/// state and style arrays, and the session. `C` is the only thing that
+/// differs between the two calls, and the timer table is the only thing
+/// that differs between the two `C`s (M92/T92.36).
+#[inline(never)]
+fn whole<C: fulgurite::App + Default>() -> u32 {
+    // `Default`, not the template's `new`: that returns the application
+    // by value through a temporary, and a second copy of it on the stack
+    // is larger than the tables being compared.
+    let mut clock = C::default();
+    let mut st = [NodeState::default(); CLOCK_NODES];
+    let mut sty = [Style::default(); CLOCK_NODES];
+    let mut out = Checksum::default();
+    pass::default_styles_into(clock.tree(), &mut sty);
+    let run = clock_session(&mut clock, &mut st, &sty, &mut out, black_box(TICK_MS), black_box(3000.0));
+    black_box(&mut clock);
+    black_box(run.hash);
+    run.ticks
+}
+
+/// The peak of [`whole`] for `C`, with its handler's count.
+#[inline(never)]
+fn capacity_peak<C: fulgurite::App + Default>() -> (u32, usize) {
+    let mut ticks = 0;
+    let used = measure(&mut || ticks = whole::<C>());
+    (ticks, used)
+}
+
 // ---- the run ------------------------------------------------------------
 
 const FIELD: usize = wid_index!(DeviceUi, "field");
@@ -296,6 +334,27 @@ fn run() -> ! {
     say(format_args!("stack: timer session {timer_stack} B / 4096 (model {model})"));
     say(format_args!("timer: handler ran {ticks} times over 3000 ms (bound 25)"));
 
+    // What a capacity costs (M92/T92.36): the same application with one
+    // timer slot and with eight, each whole on the stack.
+    let (one_ticks, one) = capacity_peak::<Clock>();
+    let (eight_ticks, eight) = capacity_peak::<WideClock>();
+    let (app_one, app_eight) = (core::mem::size_of::<Clock>(), core::mem::size_of::<WideClock>());
+    say(format_args!("capacity: Timers<1> application {app_one} B, whole session peak {one} B, handler ran {one_ticks}"));
+    say(format_args!("capacity: Timers<8> application {app_eight} B, whole session peak {eight} B, handler ran {eight_ticks}"));
+    // The tables themselves, on the target: the sizes an application
+    // chooses between, and the two every application held until T92.36.
+    {
+        use core::mem::size_of;
+        use fulgurite::deferred::{Outbox, Timers};
+        say(format_args!(
+            "capacity: tables Timers<1> {} B, Timers<8> {} B, Outbox<4> {} B, Outbox<32> {} B",
+            size_of::<Timers<1>>(),
+            size_of::<Timers<8>>(),
+            size_of::<Outbox<4>>(),
+            size_of::<Outbox<32>>()
+        ));
+    }
+
     say(format_args!("fwq: done"));
-    exit(landed && ticks == 25)
+    exit(landed && ticks == 25 && one_ticks == 25 && eight_ticks == 25)
 }

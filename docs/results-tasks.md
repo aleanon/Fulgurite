@@ -1404,8 +1404,11 @@ pool caps at 2..=4 workers, so two looping clips on a two-core machine
 left no worker for anything else. Now `Job::long` (set only by the
 host's subscription diff) sends the job to a `fulgurite-sub-N` thread of
 its own; `Immediate` and `Queued` run it as they run any job. Live long
-threads are bounded at `Threads::MAX_LONG` (2 × `Subs::CAPACITY` = 32);
-past it a subscription is refused as `Failure::NotStarted`.
+threads are bounded (at a constant 32, twice the subscription set's 16,
+until M92/T92.36; at `Threads::long_cap` since, which a program chooses
+and which defaults to twice its application's own subscription
+capacity); past the bound a subscription is refused as
+`Failure::NotStarted`.
 `Descriptor`, what a reload carries, is unchanged.
 
 | `tests/subscriptions.rs` | before | after | bound |
@@ -1474,3 +1477,30 @@ count is kept) instead of appending a twin one `cancel` did not stop.
 `tests/timers.rs` `every_twice_then_cancel_leaves_no_timer`: before, 2
 timers held and **33** firings in 1 s after the cancel; after, 1 held and
 0. tasks-demo's cancel-before-`every` in `on_shot_timer` is removed.
+
+## M92/T92.36 — the pool's caps are the program's (2026-11-18)
+
+`Threads` held two constants: at most 4 workers, sized from the
+machine's parallelism and never under 2, and at most 32 threads for
+subscriptions' jobs. No application could change either. They are
+arguments now (`Threads::new(workers, long)`, with no default), and a
+window's pool is sized by `Program::workers(pool, long)`. A program
+that does not say gets `Workers::for_machine`: 2 to 4 workers as
+before, and twice **its application's own** subscription capacity for
+long threads, so an application with no subscriptions starts none.
+
+`crates/fulgurite-shell/tests/capacities.rs`, through a session built
+from the program:
+
+| what | measured | bound |
+|---|---|---|
+| six overlapping 30 ms jobs under `workers(1, 0)` | ran on **1** thread | 1 |
+| the same under `workers(3, 0)` | ran on **3** threads | 3 |
+| an unset pool over an application with `Subs<1>` | 4 workers, **2** long threads | 2 to 4; twice the capacity |
+| with `Host::pool` ignoring the program's setting | `workers(1, 0)` ran on 4 threads: red, "6 jobs ran on 4 thread(s) (bound 1)" | |
+
+The application's own tables (the outbox, the timers, the subscription
+set) are sized by the application since the same task;
+`docs/results-embedded.md` ("Capacities are the application's") owns
+those figures, and what a full table refused is in the agent's
+`app.diagnostics` as `deferred`.

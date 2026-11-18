@@ -197,8 +197,19 @@ value pushed into one:
 | direction | type | carries |
 |---|---|---|
 | into the frame | `inbox::Inbox<A::Msg>` | results, applied by `App::apply` |
-| out of the frame | `deferred::Outbox` | requests, as `Descriptor { kind, step, payload }` |
+| out of the frame | `deferred::Outbox<N>` | requests, as `Descriptor { kind, step, payload }` |
 | out to the window | `request::Requests` | platform requests (a screenshot, a clipboard read or write, a window to open or close), each carrying the application's tag — and posts to another window, each carrying a `Descriptor` |
+
+**The outbox is as large as the application makes it.** `Outbox<N>`,
+and the `Timers<N>` and `Subs<N>` beside it, take their capacity as a
+const generic with no default: a firmware with one timer holds one
+slot, and an application that fans out a hundred requests in a frame
+can hold a hundred. `App::outbox` answers `Some(&mut self.outbox)`
+whatever `N` is, because the hook hands the table out with its length
+erased (`AnyOutbox`). A full table refuses the push and counts it, and
+the counts are readable: `Host::refusals`, and the agent's
+`app.diagnostics`. `docs/results-embedded.md` ("Capacities are the
+application's") has what a slot costs.
 
 The host drains the outbox *after* dispatch, so a descriptor a handler
 pushed this frame is spawned on this frame, and pairs each one with a

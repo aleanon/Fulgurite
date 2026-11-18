@@ -2260,7 +2260,7 @@ impl syn::parse::Parse for BindSpec {
 /// // #[app(images = store)]             // optional, fn(&Self) -> Option<&dyn ImageSource>
 /// // #[app(requests = queue)]            // optional (std), fn(&mut Self) -> Option<&mut Requests>
 /// // #[app(msg = Msg, apply = take)]     // optional together, fn(&mut Self::State, Msg) -> bool
-/// // #[app(subscriptions = subs)]        // optional, fn(&mut Self) -> Option<&mut Subs>
+/// // #[app(subscriptions = subs)]        // optional, fn(&mut Self) -> Option<&mut AnySubs>
 /// // #[app(jobs = job_for)]              // optional, needs msg, fn(Descriptor) -> Option<JobFn<Msg>>
 /// struct Counter {
 ///     #[tree]
@@ -2640,8 +2640,8 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
     };
     let subs_fn = subscriptions.map(|p| {
         quote! {
-            fn subscriptions(&mut self) -> ::core::option::Option<&mut ::fulgurite::deferred::Subs> {
-                let #hook: fn(&mut Self) -> ::core::option::Option<&mut ::fulgurite::deferred::Subs> = #p;
+            fn subscriptions(&mut self) -> ::core::option::Option<&mut ::fulgurite::deferred::AnySubs> {
+                let #hook: fn(&mut Self) -> ::core::option::Option<&mut ::fulgurite::deferred::AnySubs> = #p;
                 #hook(self)
             }
         }

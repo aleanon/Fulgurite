@@ -117,6 +117,37 @@ else
     [ "$ticks" -eq 25 ] || fail "the 120 ms timer ran its handler $ticks times over 3000 ms under qemu, expected 25"
 fi
 
+# What a capacity costs (M92/T92.36). fwq runs the clock session on two
+# applications that differ only in their timer table -- one slot, and
+# eight -- with each application and its arrays whole on the measured
+# stack. The tables were 8 timers and 32 requests for every application
+# until T92.36, so the eight-slot line is what a one-timer firmware's
+# table used to be. Three things are held, each printed:
+#   * both sessions ran (25 firings each), or the peaks price nothing;
+#   * the two applications differ by exactly seven slots of 40 B: the
+#     table's size is the deterministic half of the claim, and a `size_of`
+#     that did not move means the capacity is not the application's;
+#   * the one-slot peak is LOWER. By how much is printed and not bounded:
+#     the two sessions are two monomorphisations, and the optimiser lays
+#     their frames out separately (200 B of the 280 B at T92.36; and with
+#     the applications built by a by-value constructor, a temporary copy
+#     of each made the one-slot peak 1,388 B HIGHER, which is why fwq
+#     builds them with `Default`).
+SLOT=40
+cap=$(printf '%s\n' "$out" | sed -nE 's/^capacity: Timers<([0-9]+)> application ([0-9]+) B, whole session peak ([0-9]+) B, handler ran ([0-9]+)$/\1 \2 \3 \4/p')
+read -r _ app1 peak1 ran1 <<<"$(printf '%s\n' "$cap" | awk '$1 == 1')"
+read -r _ app8 peak8 ran8 <<<"$(printf '%s\n' "$cap" | awk '$1 == 8')"
+if [ -z "${peak1:-}" ] || [ -z "${peak8:-}" ]; then
+    fail "no 'capacity:' lines for Timers<1> and Timers<8> from fwq -- the comparison did not run or its lines were reworded"
+else
+    saved=$((peak8 - peak1)); table=$((app8 - app1))
+    printf '%s\n' "$out" | sed -n 's/^capacity: tables /stack: capacity: tables on the target (record): /p'
+    echo "stack: capacity: one timer slot $peak1 B, eight $peak8 B: $saved B of stack saved (floor 1); the applications are $app1 B and $app8 B, $table B apart (want $((7 * SLOT)): seven slots of $SLOT B)"
+    [ "$ran1" -eq 25 ] && [ "$ran8" -eq 25 ] || fail "the capacity sessions ran their handlers $ran1 and $ran8 times, expected 25 each -- the peaks priced nothing"
+    [ "$table" -eq $((7 * SLOT)) ] || fail "the one-slot and eight-slot applications are $app1 B and $app8 B, $table B apart, expected $((7 * SLOT)) (seven slots of $SLOT B) -- the timer table's size does not follow its capacity"
+    [ "$saved" -ge 1 ] || fail "a one-slot timer table used $peak1 B of stack against $peak8 B for eight slots: $saved B saved, expected a lower peak"
+fi
+
 # The dev profile, recorded: not the budget's profile (§2.6).
 if dev=$(firmware_build_one fwq); then
     dout=$(run "$dev")

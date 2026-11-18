@@ -21,7 +21,7 @@ use std::time::Duration;
 use fulgurite::event::App;
 use fulgurite::prelude::*;
 use fulgurite_widgets::prelude::*;
-use fulgurite::deferred::{Descriptor, Outbox};
+use fulgurite::deferred::{AnyOutbox, Descriptor, Outbox};
 use fulgurite::spawn::{JobFn, Queued, Threads};
 use fulgurite::Rebuild;
 use fulgurite_shell::Host;
@@ -37,7 +37,7 @@ struct Ui {
 #[derive(Default)]
 struct Work {
     ui: Ui,
-    outbox: Outbox,
+    outbox: Outbox<32>,
     landed: Vec<u64>,
 }
 
@@ -63,7 +63,7 @@ impl App for Work {
         this.landed.push(m);
         true
     }
-    fn outbox(&mut self) -> Option<&mut Outbox> {
+    fn outbox(&mut self) -> Option<&mut AnyOutbox> {
         Some(&mut self.outbox)
     }
     fn job_for(d: Descriptor) -> Option<JobFn<u64>> {
@@ -120,7 +120,7 @@ fn three_spawned_together_all_reach_the_app() {
 #[test]
 fn a_batch_promises_arrival_not_order() {
     let mut h = host();
-    h.set_spawner(Box::new(Threads::new()));
+    h.set_spawner(Box::new(Threads::new(4, 32)));
 
     for p in [1u64, 2, 3] {
         assert!(h.app.outbox.push(Descriptor::new(KIND, p)));

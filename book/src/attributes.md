@@ -27,7 +27,7 @@ count here was wrong twice.
 | `#[app(images = f)]` | an `App` struct | `fn(&Self) -> Option<&dyn ImageSource>`, `App::images`: the store the renderer reads through the frame, before the window's own; asked every present (M84/T84.6) |
 | `#[app(requests = f)]` | an `App` struct | `fn(&mut Self) -> Option<&mut Requests>`, `App::requests` (std): the queue a handler pushes platform requests onto — a window to open (M89/T89.7) |
 | `#[app(msg = T, apply = f)]` | an `App` struct | `type Msg = T` and `fn(&mut Self::State, T) -> bool`, `App::apply`: the message deferred work sends and what interprets it; either without the other is an error (M84/T84.8) |
-| `#[app(subscriptions = f)]` | an `App` struct | `fn(&mut Self) -> Option<&mut Subs>`, `App::subscriptions`: what should be running, which the host diffs each frame (M84/T84.8) |
+| `#[app(subscriptions = f)]` | an `App` struct | `fn(&mut Self) -> Option<&mut AnySubs>`, `App::subscriptions`: what should be running, which the host diffs each frame (M84/T84.8) |
 | `#[app(jobs = f)]` | an `App` struct | `fn(Descriptor) -> Option<JobFn<Msg>>`, `App::job_for`: the job body for a descriptor, from the build that is loaded; needs `msg` (M84/T84.8) |
 
 **Each key once, and nothing ignored** (M55/T55.2). A repeated key —

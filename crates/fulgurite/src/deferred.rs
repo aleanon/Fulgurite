@@ -30,6 +30,26 @@
 //! (D11 of `docs/plan-goal-fixes-d06e7bec.md`). [`Subs`] is here as data
 //! only: a host that has threads diffs it, and no other host reads it.
 //!
+//! # Capacities are the application's
+//!
+//! Each table is sized by a const generic the application writes —
+//! [`Outbox<N>`], [`Timers<N>`], [`Subs<N>`] — and there is no default:
+//! a firmware with one timer holds one slot, and a desktop application
+//! that fans out a hundred requests in a frame can hold a hundred
+//! (M92/T92.36; they were 32, 8 and 16, chosen here, and a small target
+//! paid for all of them).
+//!
+//! **Nothing that reads a table names its capacity.** The `App` hooks
+//! hand out [`AnyOutbox`], [`AnyTimers`] and [`AnySubs`]: the same table
+//! with its length erased, as a slice is an array's. A sized table
+//! dereferences to its erased form, so `Some(&mut self.outbox)` is the
+//! whole hook, and every method lives on the erased type, written once.
+//!
+//! A full table **refuses and counts**, never drops in silence:
+//! `refused()` on each, and `coalesced()` for a timer's firings that
+//! found no room. A host reads them; the `std` host publishes them
+//! through the agent's `app.diagnostics`.
+//!
 //! # No `f64`
 //!
 //! The arithmetic is `f32` at the edges and `u64` microseconds inside.
@@ -97,45 +117,69 @@ impl Descriptor {
 /// a handler pushes a [`Descriptor`], the host drains after dispatch and
 /// pairs each one with the job `fn` from the currently loaded build.
 ///
-/// **Fixed capacity, no allocation.** It lives on the application, which
+/// **A capacity the application chooses, and no allocation**
+/// (M92/T92.36: it was 32 for everyone). It lives on the application, which
 /// is laid out beside the tree and counted by the same allocation gate
 /// as a frame. Overflow refuses and counts, like the inbox's — for a
-/// handler's push. [`Timers::advance`] never overflows it: it pushes only
+/// handler's push. [`AnyTimers::advance`] never overflows it: it pushes only
 /// as many as there is room for and counts the rest as coalesced
 /// (M47/T47.2), because a scratch outbox's refusals were once the only
 /// record of a stall's lost ticks, and nothing read them (R7-F4).
-pub struct Outbox {
-    /// A ring: the oldest request is at `head`, and `len` follow it,
-    /// wrapping. A ring so the oldest can be taken without moving the
-    /// rest, which the drain does once per request.
-    q: [Descriptor; Outbox::CAPACITY],
-    head: usize,
-    len: usize,
-    refused: usize,
-}
+pub struct Outbox<const N: usize>(AnyOutbox<[Descriptor; N]>);
 
-impl Default for Outbox {
+impl<const N: usize> Default for Outbox<N> {
     fn default() -> Self {
         Outbox::new()
     }
 }
 
-impl Outbox {
-    /// How many requests one frame may hold.
+impl<const N: usize> Outbox<N> {
+    /// An empty outbox of `N` requests.
     ///
-    /// A frame's worth of handler output, not a backlog: the host drains
-    /// it to empty every frame, so this bounds what a *single* dispatch
-    /// can ask for. Thirty-two is far past any handler that has been
-    /// written, and the refusal counter is what says so if that changes.
-    pub const CAPACITY: usize = 32;
+    /// `N` bounds what one frame may ask for: a frame's worth of handler
+    /// output and timer firings, not a backlog, because the host drains
+    /// it to empty every frame. The refusal counter is what says so when
+    /// it was chosen too small.
+    pub const fn new() -> Outbox<N> {
+        Outbox(AnyOutbox { head: 0, len: 0, refused: 0, q: [Descriptor { kind: 0, step: 0, payload: 0 }; N] })
+    }
+}
 
-    pub const fn new() -> Outbox {
-        Outbox {
-            q: [Descriptor { kind: 0, step: 0, payload: 0 }; Outbox::CAPACITY],
-            head: 0,
-            len: 0,
-            refused: 0,
-        }
+impl<const N: usize> core::ops::Deref for Outbox<N> {
+    type Target = AnyOutbox;
+    fn deref(&self) -> &AnyOutbox {
+        &self.0
+    }
+}
+
+impl<const N: usize> core::ops::DerefMut for Outbox<N> {
+    fn deref_mut(&mut self) -> &mut AnyOutbox {
+        &mut self.0
+    }
+}
+
+/// An [`Outbox`] of any capacity: what `App::outbox` hands out, and
+/// where every method lives — M92/T92.36.
+///
+/// The type parameter is the storage. Outside this module it is only
+/// ever the default, a slice: write `AnyOutbox`. An [`Outbox<N>`] holds
+/// the array form and dereferences to this one, as an array does to a
+/// slice, so nothing that drains, fires into or counts an outbox is
+/// compiled once per capacity or can name one.
+pub struct AnyOutbox<Q: ?Sized = [Descriptor]> {
+    /// The oldest request is at `head`, and `len` follow it, wrapping. A
+    /// ring so the oldest can be taken without moving the rest, which
+    /// the drain does once per request.
+    head: usize,
+    len: usize,
+    refused: usize,
+    q: Q,
+}
+
+impl AnyOutbox {
+    /// How many requests it can hold: the `N` it was made with.
+    pub fn capacity(&self) -> usize {
+        self.q.len()
     }
 
     /// Slot `i` past the oldest, as an index into the ring. A compare
@@ -143,8 +187,8 @@ impl Outbox {
     /// capacity.
     fn slot(&self, i: usize) -> usize {
         let at = self.head + i;
-        if at >= Outbox::CAPACITY {
-            at - Outbox::CAPACITY
+        if at >= self.q.len() {
+            at - self.q.len()
         } else {
             at
         }
@@ -156,7 +200,7 @@ impl Outbox {
     /// drop a request that a handler believes it made, silently; the
     /// count is what makes the drop visible.
     pub fn push(&mut self, d: Descriptor) -> bool {
-        if self.len == Outbox::CAPACITY {
+        if self.len == self.q.len() {
             self.refused += 1;
             return false;
         }
@@ -182,7 +226,7 @@ impl Outbox {
 
     /// How many more requests fit before a push is refused.
     pub fn room(&self) -> usize {
-        Outbox::CAPACITY - self.len
+        self.q.len() - self.len
     }
 
     /// Take the oldest request, if there is one.
@@ -200,18 +244,21 @@ impl Outbox {
         Some(d)
     }
 
-    /// Take everything queued, oldest first, leaving it empty.
+    /// Take the oldest requests into `out`, oldest first: as many as it
+    /// holds or `out` has room for, whichever is fewer. Returns the
+    /// count; anything past `out`'s length stays queued.
     ///
-    /// Returns the count and writes into `out`, so the drain itself
-    /// allocates nothing. A host drains through [`drain`]; this is for a
-    /// caller that holds the queue itself.
-    pub fn drain_into(&mut self, out: &mut [Descriptor; Outbox::CAPACITY]) -> usize {
-        let n = self.len;
-        for slot in out.iter_mut().take(n) {
-            *slot = self.q[self.head];
-            self.head = self.slot(1);
+    /// A host drains through [`drain`]; this is for a caller that holds
+    /// the queue itself.
+    pub fn drain_into(&mut self, out: &mut [Descriptor]) -> usize {
+        let mut n = 0;
+        for slot in out.iter_mut() {
+            match self.pop() {
+                Some(d) => *slot = d,
+                None => break,
+            }
+            n += 1;
         }
-        self.len = 0;
         n
     }
 }
@@ -235,24 +282,47 @@ impl Outbox {
 /// *newest* event; `Boundaries<N>` widens to everything, which is
 /// conservative rather than lossy. They are not interchangeable and the
 /// plan's first draft flattened them into one.)
-pub struct Subs {
-    set: [(u64, u64); Subs::CAPACITY],
-    len: usize,
-    refused: usize,
-}
+pub struct Subs<const N: usize>(AnySubs<[(u64, u64); N]>);
 
-impl Default for Subs {
+impl<const N: usize> Default for Subs<N> {
     fn default() -> Self {
         Subs::new()
     }
 }
 
-impl Subs {
-    /// How many subscriptions may run at once.
-    pub const CAPACITY: usize = 16;
+impl<const N: usize> Subs<N> {
+    /// An empty set of at most `N` subscriptions at once.
+    pub const fn new() -> Subs<N> {
+        Subs(AnySubs { len: 0, refused: 0, set: [(0, 0); N] })
+    }
+}
 
-    pub const fn new() -> Subs {
-        Subs { set: [(0, 0); Subs::CAPACITY], len: 0, refused: 0 }
+impl<const N: usize> core::ops::Deref for Subs<N> {
+    type Target = AnySubs;
+    fn deref(&self) -> &AnySubs {
+        &self.0
+    }
+}
+
+impl<const N: usize> core::ops::DerefMut for Subs<N> {
+    fn deref_mut(&mut self) -> &mut AnySubs {
+        &mut self.0
+    }
+}
+
+/// A [`Subs`] of any capacity: what `App::subscriptions` hands out —
+/// M92/T92.36. See [`AnyOutbox`] for the shape.
+pub struct AnySubs<S: ?Sized = [(u64, u64)]> {
+    len: usize,
+    refused: usize,
+    set: S,
+}
+
+impl AnySubs {
+    /// How many subscriptions may be declared at once: the `N` it was
+    /// made with.
+    pub fn capacity(&self) -> usize {
+        self.set.len()
     }
 
     /// Declare one. Returns whether it was taken.
@@ -265,7 +335,7 @@ impl Subs {
         if self.set[..self.len].contains(&(kind, key)) {
             return true;
         }
-        if self.len == Subs::CAPACITY {
+        if self.len == self.set.len() {
             self.refused += 1;
             return false;
         }
@@ -311,7 +381,7 @@ impl Subs {
 /// A deadline needs a frame to be checked on, and **an idle window
 /// produces none** — the loop is `ControlFlow::Wait` and asks for a
 /// redraw only while something is animating. So a host publishes its
-/// earliest pending deadline ([`Timers::earliest`]) and the loop waits
+/// earliest pending deadline ([`AnyTimers::earliest`]) and the loop waits
 /// *until* that instant instead of indefinitely. The plan's first draft
 /// gated this on "a second of driven frames", which is the one situation
 /// where the defect cannot appear.
@@ -324,18 +394,66 @@ impl Subs {
 /// (`docs/results-tasks.md` T28.12, the correction). While a panic is
 /// shown the window ticks nothing and arms no deadline, and a retry
 /// starts from `dt` 0.
-pub struct Timers {
-    /// `(kind, key, period_us, remaining_us, coalesced)`. Integer
-    /// microseconds since M47/T47.2: in `f32` milliseconds a catch-up
-    /// past about 2^24 periods stopped moving the remainder (R7-F3).
-    t: [(u64, u64, u64, u64, u64); Timers::CAPACITY],
+pub struct Timers<const N: usize>(AnyTimers<[TimerSlot; N]>);
+
+impl<const N: usize> Default for Timers<N> {
+    fn default() -> Self {
+        Timers::new()
+    }
+}
+
+impl<const N: usize> Timers<N> {
+    /// A table of at most `N` timers running at once.
+    pub const fn new() -> Timers<N> {
+        Timers(AnyTimers {
+            len: 0,
+            refused: 0,
+            coalesced: 0,
+            t: [TimerSlot { kind: 0, key: 0, period: 0, remaining: 0, coalesced: 0 }; N],
+        })
+    }
+}
+
+impl<const N: usize> core::ops::Deref for Timers<N> {
+    type Target = AnyTimers;
+    fn deref(&self) -> &AnyTimers {
+        &self.0
+    }
+}
+
+impl<const N: usize> core::ops::DerefMut for Timers<N> {
+    fn deref_mut(&mut self) -> &mut AnyTimers {
+        &mut self.0
+    }
+}
+
+/// One running timer: 40 B of a [`Timers`] table. Opaque; it is public
+/// because it is the storage [`AnyTimers`] is made of.
+///
+/// Integer microseconds since M47/T47.2: in `f32` milliseconds a
+/// catch-up past about 2^24 periods stopped moving the remainder
+/// (R7-F3).
+#[derive(Clone, Copy)]
+pub struct TimerSlot {
+    kind: u64,
+    key: u64,
+    period: u64,
+    remaining: u64,
+    coalesced: u64,
+}
+
+/// A [`Timers`] of any capacity: what `App::timers` hands out, and
+/// where every method lives — M92/T92.36. See [`AnyOutbox`] for the
+/// shape.
+pub struct AnyTimers<T: ?Sized = [TimerSlot]> {
     len: usize,
     refused: usize,
     /// Every firing ever coalesced, cancelled timers included.
     coalesced: u64,
+    t: T,
 }
 
-/// What one [`Timers::advance`] did — M47/T47.2.
+/// What one [`AnyTimers::advance`] did — M47/T47.2.
 ///
 /// `delivered` firings were pushed as descriptors; `coalesced` came due
 /// with no room for them and were counted instead. Their sum is how many
@@ -351,12 +469,6 @@ impl Advanced {
     /// Every period that elapsed, delivered or not.
     pub fn fired(&self) -> u64 {
         self.delivered as u64 + self.coalesced
-    }
-}
-
-impl Default for Timers {
-    fn default() -> Self {
-        Timers::new()
     }
 }
 
@@ -438,11 +550,10 @@ fn to_ms(us: u64) -> f32 {
     (hi as f32 * 4_294_967_296.0 + lo as f32) / 1000.0
 }
 
-impl Timers {
-    pub const CAPACITY: usize = 8;
-
-    pub const fn new() -> Timers {
-        Timers { t: [(0, 0, 0, 0, 0); Timers::CAPACITY], len: 0, refused: 0, coalesced: 0 }
+impl AnyTimers {
+    /// How many timers may run at once: the `N` it was made with.
+    pub fn capacity(&self) -> usize {
+        self.t.len()
     }
 
     /// Fire `(kind, key)` every `period_ms`. Returns whether it was
@@ -451,7 +562,7 @@ impl Timers {
     ///
     /// **Every other period is accepted, up to `f32::MAX`**, and held in
     /// whole microseconds (at least 1, at most `u64::MAX`), so a shell
-    /// turning [`Timers::earliest`] into a wait must convert fallibly: a
+    /// turning [`AnyTimers::earliest`] into a wait must convert fallibly: a
     /// deadline above about 1.8e22 ms is no `Duration` and no `Instant`
     /// (R7-F10; `fulgurite-winit` waits without a deadline then, since
     /// M47/T47.1).
@@ -460,7 +571,7 @@ impl Timers {
     /// (M91/T91.36, R-core-data-7): its period becomes `period_ms` and
     /// its next firing is a whole new period away; its coalesced count
     /// is kept. Until T91.36 a second `every` appended a twin that one
-    /// [`Timers::cancel`] did not stop, so "start" twice then "stop" left
+    /// [`AnyTimers::cancel`] did not stop, so "start" twice then "stop" left
     /// a timer firing. A replace is taken at capacity, since it adds
     /// nothing.
     pub fn every(&mut self, kind: u64, key: u64, period_ms: f32) -> bool {
@@ -469,16 +580,16 @@ impl Timers {
             return false;
         }
         let p = to_us(period_ms).max(1);
-        if let Some(t) = self.t[..self.len].iter_mut().find(|t| (t.0, t.1) == (kind, key)) {
-            t.2 = p;
-            t.3 = p;
+        if let Some(t) = self.t[..self.len].iter_mut().find(|t| (t.kind, t.key) == (kind, key)) {
+            t.period = p;
+            t.remaining = p;
             return true;
         }
-        if self.len == Timers::CAPACITY {
+        if self.len == self.t.len() {
             self.refused += 1;
             return false;
         }
-        self.t[self.len] = (kind, key, p, p, 0);
+        self.t[self.len] = TimerSlot { kind, key, period: p, remaining: p, coalesced: 0 };
         self.len += 1;
         true
     }
@@ -486,7 +597,7 @@ impl Timers {
     /// Stop `(kind, key)`. Returns whether one was removed.
     pub fn cancel(&mut self, kind: u64, key: u64) -> bool {
         for i in 0..self.len {
-            if (self.t[i].0, self.t[i].1) == (kind, key) {
+            if (self.t[i].kind, self.t[i].key) == (kind, key) {
                 self.t.swap(i, self.len - 1);
                 self.len -= 1;
                 return true;
@@ -504,7 +615,7 @@ impl Timers {
     /// whose count depends on the frame rate. Past the outbox's free
     /// slots — a stalled host, or a retry after the panic screen before
     /// M47/T47.1 — the rest are **coalesced**: counted per timer
-    /// ([`Timers::coalesced`]) and in the return value, not pushed. An
+    /// ([`AnyTimers::coalesced`]) and in the return value, not pushed. An
     /// application that needs every tick reads the count; one that does
     /// not gets at most a full outbox after a stall.
     ///
@@ -512,7 +623,7 @@ impl Timers {
     /// computed in one step in integer microseconds. It was a `while`
     /// adding the period to an `f32` remainder, which stopped moving past
     /// about 2^24 periods and never returned — `dt` 1e9 ms at 16 ms hung.
-    pub fn advance(&mut self, dt_ms: f32, out: &mut Outbox) -> Advanced {
+    pub fn advance(&mut self, dt_ms: f32, out: &mut AnyOutbox) -> Advanced {
         let mut done = Advanced::default();
         if !dt_ms.is_finite() || dt_ms <= 0.0 {
             return done;
@@ -536,9 +647,9 @@ impl Timers {
     /// timers and its outbox in turn: both come from `&mut A`, and a
     /// table's worth of copying is the only other way to hold the two.
     fn step(&mut self, i: usize, dt: u64, room: usize, done: &mut Advanced) -> Option<(Descriptor, usize)> {
-        let (kind, key, period, remaining, _) = *self.t[..self.len].get(i)?;
+        let TimerSlot { kind, key, period, remaining, .. } = *self.t[..self.len].get(i)?;
         if dt < remaining {
-            self.t[i].3 = remaining - dt;
+            self.t[i].remaining = remaining - dt;
             return None;
         }
         // Due at `remaining`, then every `period` after it.
@@ -547,10 +658,10 @@ impl Timers {
         // No overflow: `remaining` is at least 1, so `over` is under
         // `u64::MAX` and so is the quotient.
         let due = 1 + periods;
-        self.t[i].3 = period - into;
+        self.t[i].remaining = period - into;
         let push = due.min(room as u64);
         let lost = due - push;
-        self.t[i].4 += lost;
+        self.t[i].coalesced += lost;
         self.coalesced += lost;
         done.delivered += push as usize;
         done.coalesced += lost;
@@ -560,7 +671,7 @@ impl Timers {
     /// Firings of `(kind, key)` coalesced for want of outbox room since
     /// it was started. `None` if no such timer is running.
     pub fn coalesced(&self, kind: u64, key: u64) -> Option<u64> {
-        self.t[..self.len].iter().find(|e| (e.0, e.1) == (kind, key)).map(|e| e.4)
+        self.t[..self.len].iter().find(|e| (e.kind, e.key) == (kind, key)).map(|e| e.coalesced)
     }
 
     /// Every firing ever coalesced here, cancelled timers included.
@@ -573,7 +684,7 @@ impl Timers {
     /// `None` when nothing is pending, which is what tells a loop to
     /// fall back to waiting indefinitely rather than spinning.
     pub fn earliest(&self) -> Option<f32> {
-        self.t[..self.len].iter().map(|e| e.3).min().map(to_ms)
+        self.t[..self.len].iter().map(|e| e.remaining).min().map(to_ms)
     }
 
     pub fn len(&self) -> usize {
@@ -598,6 +709,46 @@ pub struct Drained {
     pub handed: usize,
     /// Whether any applied message reported a change.
     pub changed: bool,
+}
+
+/// What an application's tables have turned away, ever — M92/T92.36.
+///
+/// A capacity is the application's to choose, so a wrong choice has to
+/// be visible: every table refuses and counts rather than dropping in
+/// silence, and this is the counts in one place. All four are monotonic
+/// over the tables' lives. Read by [`refusals`]; the `std` host keeps
+/// the last reading (`Host::refusals`) and the agent publishes it in
+/// `app.diagnostics`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Refusals {
+    /// Pushes a full [`Outbox`] refused.
+    pub outbox: usize,
+    /// Timers a full [`Timers`] table refused, and nonsense periods.
+    pub timers: usize,
+    /// Declarations a full [`Subs`] refused. Always 0 without `std`,
+    /// where nothing reads the set.
+    pub subscriptions: usize,
+    /// Timer firings that came due with no room in the outbox, counted
+    /// instead of delivered.
+    pub coalesced: u64,
+}
+
+/// Read every table's refusal counters. An application with none of the
+/// tables answers each hook with `None`, statically, and this is zeros.
+pub fn refusals<A: App>(app: &mut A) -> Refusals {
+    let mut r = Refusals::default();
+    if let Some(o) = app.outbox() {
+        r.outbox = o.refused();
+    }
+    if let Some(t) = app.timers() {
+        r.timers = t.refused();
+        r.coalesced = t.coalesced_total();
+    }
+    #[cfg(feature = "std")]
+    if let Some(s) = app.subscriptions() {
+        r.subscriptions = s.refused();
+    }
+    r
 }
 
 /// **A frame's timers**: advance the application's [`Timers`] by `dt_ms`
@@ -725,28 +876,40 @@ mod tests {
     #[test]
     fn the_outbox_keeps_order_across_a_wrap() {
         let d = |n: u64| Descriptor::new(n, n);
-        let mut o = Outbox::new();
+        const CAP: usize = 5;
+        let mut o: Outbox<CAP> = Outbox::new();
+        assert_eq!(o.capacity(), CAP);
         let mut next = 0u64;
         let mut want = 0u64;
         // Fill, take some, refill past the array's end, many times over.
-        for round in 0..(Outbox::CAPACITY * 3) {
+        for round in 0..(CAP * 9) {
             while o.push(d(next)) {
                 next += 1;
             }
-            assert_eq!(o.len(), Outbox::CAPACITY);
+            assert_eq!(o.len(), CAP);
             assert_eq!(o.room(), 0);
-            for _ in 0..(1 + round % 7) {
+            for _ in 0..(1 + round % CAP) {
                 assert_eq!(o.pop(), Some(d(want)), "round {round}");
                 want += 1;
             }
         }
         // One refusal a round: the push that found it full.
-        assert_eq!(o.refused(), Outbox::CAPACITY * 3);
-        let mut buf = [Descriptor::default(); Outbox::CAPACITY];
+        assert_eq!(o.refused(), CAP * 9);
+        // A short buffer takes the oldest and leaves the rest queued.
+        while o.push(d(next)) {
+            next += 1;
+        }
+        let held = o.len();
+        assert_eq!(held, CAP, "setup: the queue is full again");
+        let mut short = [Descriptor::default(); 2];
+        assert_eq!(o.drain_into(&mut short), 2);
+        assert_eq!(short, [d(want), d(want + 1)]);
+        assert_eq!(o.len(), held - 2, "what did not fit stays queued");
+        let mut buf = [Descriptor::default(); CAP];
         let n = o.drain_into(&mut buf);
-        assert_eq!(n as u64, next - want);
+        assert_eq!(n, held - 2);
         for (i, got) in buf[..n].iter().enumerate() {
-            assert_eq!(*got, d(want + i as u64));
+            assert_eq!(*got, d(want + 2 + i as u64));
         }
         assert!(o.is_empty() && o.pop().is_none());
     }

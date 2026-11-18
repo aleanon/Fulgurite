@@ -66,17 +66,76 @@ that produces real sections.
 | Fixture builds and runs | yes | **yes** | yes | links for the target; runs on the host with an aborting allocator |
 
 The binaries a device is, `.text` in bytes, measured 2026-11-18 at
-M92/T92.31 (the first four moved by +0, −4, +0 and +4 B on `size` from
-the D15 switch's figures; the fifth is new there). All five share the
-one ceiling:
+M92/T92.36. The first four are the D15 switch's figures on `size` (they
+read +0, −4, +0 and +4 B at T92.31 and moved back); the fifth is new
+since T92.31, where it was 21,060 B with tables of 8 and 32. All five
+share the one ceiling:
 
 | binary | `size` (gated) | of 46 KB | left under 47,104 B | `release` (recorded) |
 |---|---:|---:|---:|---:|
 | `firmware` | **17,092** | 36.3% | 30,012 | 31,778 |
-| `firmware_interactive` | **36,988** | 78.5% | 10,116 | 64,512 |
+| `firmware_interactive` | **36,992** | 78.5% | 10,112 | 64,512 |
 | `firmware_bind` | **19,676** | 41.8% | 27,428 | 35,074 |
-| `firmware_cascade` | **19,062** | 40.5% | 28,042 | 33,966 |
-| `firmware_timer` | **21,060** | 44.7% | 26,044 | 38,170 |
+| `firmware_cascade` | **19,058** | 40.5% | 28,046 | 33,966 |
+| `firmware_timer` | **20,756** | 44.1% | 26,348 | 37,382 |
+
+### Capacities are the application's — M92/T92.36 (2026-11-18)
+
+The outbox, the timer table and the subscription set were 32, 8 and 16
+entries for every application, constants in the core (theme 6 of
+`docs/results-review-d06e7bec.md`). T92.31 moved the first two below
+`std` as they were, so a firmware with one timer held all of it. They
+are `Outbox<N>`, `Timers<N>` and `Subs<N>` now, with no default, and
+the `App` hooks hand each out with its length erased, so no code that
+fires, drains or counts a table names a capacity or is compiled once
+per size.
+
+**RAM: 1,120 B of tables became 168 B** for the fixture's one-timer
+application. On the target, as `fwq` prints them: `Timers<8>` 336 B and
+`Outbox<32>` 784 B before; `Timers<1>` 56 B and `Outbox<4>` 112 B now.
+A timer slot is 40 B and a request 24 B. The tables live in the
+application, so this is stack or static RAM wherever the application
+is; `.bss` stays at zero framework symbols either way.
+
+**Stack, measured under qemu** (`just stack`). `fwq` runs the timer
+session on two applications that differ only in the timer table, one
+slot against eight, each whole on the measured stack with its state and
+style arrays:
+
+| | application | whole session peak |
+|---|---:|---:|
+| `Timers<1>` | 1,464 B | **5,208 B** |
+| `Timers<8>` | 1,744 B | 5,408 B |
+| difference | 280 B, seven slots | **200 B** |
+
+The recipe holds the size difference at exactly seven slots and the
+one-slot peak lower; the 200 B is printed, not bounded. It is 80 B
+short of the table because the two sessions are two monomorphisations
+laid out separately: with both tables at one slot the same pair reads
+5,208 B and 5,128 B, 80 B apart with nothing to explain it. **The first
+measurement read the other way**, 7,276 B against 5,888 B, because the
+applications were built by a constructor that returns by value and one
+of the two kept a temporary copy of itself (1,464 B) on the stack; `fwq`
+builds them with `Default` for that reason. A capacity is 40 B a slot;
+how an application is constructed is worth thirty-six of them.
+
+The session's own calls use 1,408 B on `size`, where T92.31's read
+1,304 B: the session is generic over the application now and reads the
+refusal counters at its end. Every other `stack:` line and the sweep are
+unchanged.
+
+**Flash**: `just firmware-delta d7b555e9`, `.text` on `size`:
+`firmware` +0, `firmware_interactive` +4, `firmware_bind` +0,
+`firmware_cascade` −4, and `firmware_timer` **−304** (21,060 → 20,756),
+for a table of one and a queue of four where the code was written for
+eight and thirty-two.
+
+**A full table refuses and counts.** One slot refuses a second timer
+and says so (`fixtures/embedded/tests/timer.rs`, on the `no_std` core:
+"refused 1 (bound 1)"; with the table overwriting its last slot
+instead, 0). `fulgurite::deferred::refusals` reads all the counters in
+one call; the `std` host keeps the reading and the agent publishes it
+(`docs/results-tasks.md`, M92/T92.36).
 
 ### A timer, below std — M92/T92.31 (2026-11-18)
 
@@ -98,7 +157,8 @@ unused table costing an existing firmware more than that. The provided
 `scripts/check_text.sh` holds it as a count, not as bytes: 0
 deferred-work symbols in each of the four, in both builds.
 
-**What it costs a firmware that has one: 1,384 B.** `firmware_timer` is
+**What it costs a firmware that has one: 1,384 B** at T92.31, with the
+tables at 8 and 32 (1,080 B at T92.36, above). `firmware_timer` is
 `Device`'s tree with one 120 ms timer, an outbox and `App::now`, run for
 3,000 simulated ms: 21,060 B, against `firmware_bind`'s 19,676 B for
 the same tree, one bound label and two frames. By a symbol diff of the
@@ -128,8 +188,9 @@ than 20,000 bit patterns.
 **It runs.** `fwq` runs the same session under qemu and
 `scripts/check_stack.sh` (`just stack`) holds its count: "handler ran 25
 times over 3000 ms (bound 25)", the figure `fixtures/embedded/tests/timer.rs`
-asserts on the host against the `no_std` core. The session's calls use
-**1,304 B** of stack on `size`, 80 B over the cold frame it contains.
+asserts on the host against the `no_std` core. The session's calls used
+**1,304 B** of stack on `size` at T92.31, 80 B over the cold frame it
+contains (1,408 B since T92.36).
 With the timers never advanced the line reads 0 and the recipe fails by
 name.
 

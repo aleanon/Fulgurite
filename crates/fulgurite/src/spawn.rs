@@ -24,7 +24,7 @@
 //! and is gone by the time the result comes back. What crosses the frame
 //! boundary is the [`Descriptor`] and the message: data both ways.
 
-use crate::deferred::{Descriptor, Subs};
+use crate::deferred::Descriptor;
 use crate::inbox::Sender;
 
 /// The body of a job, as the type an application's table returns.
@@ -55,7 +55,7 @@ pub enum Failure {
     /// process lives and the chain is told.
     Panicked,
     /// The job never started — the OS refused a thread, no spawner was
-    /// installed, or [`Threads`] already runs [`Threads::MAX_LONG`] long
+    /// installed, or [`Threads`] already runs its [`Threads::long_cap`] of long
     /// jobs (M91/T91.35).
     NotStarted,
 }
@@ -166,8 +166,11 @@ pub trait Spawner<M: 'static>: Send {
 ///
 /// **What it costs**: a job that blocks occupies a worker, and with every
 /// worker busy the next job waits in the channel — timer jobs included.
-/// The cap is at least two so that one slow job cannot hold a tick back
-/// (T47.3's accepting check runs a 400 ms job beside a 120 ms timer).
+/// A cap of at least two is what keeps one slow job from holding a tick
+/// back (T47.3's accepting check runs a 400 ms job beside a 120 ms
+/// timer). **Both caps are the caller's** (M92/T92.36): [`Threads::new`]
+/// takes them, and there is no default here. A window's pool is sized by
+/// its `Program`.
 /// `docs/results-tasks.md` T47.3 has the spawn-to-apply figure the kill
 /// rule judged it on.
 ///
@@ -177,7 +180,7 @@ pub trait Spawner<M: 'static>: Send {
 /// pool it held a worker for its whole life: two looping clips on a
 /// two-worker pool and no timer, task or chain step ran again
 /// (`tests/subscriptions.rs`, 0 timer firings in 400 ms). **Live** long
-/// threads are bounded at [`Threads::MAX_LONG`], not declared ones: a
+/// threads are bounded at [`Threads::long_cap`], not declared ones: a
 /// body that never asks `Sender::is_stopped` keeps its thread after its
 /// subscription is stopped, and a declare/undeclare cycle would
 /// otherwise add a thread per cycle. A long job past the bound is not
@@ -199,6 +202,8 @@ pub struct Threads {
     waiting: std::sync::Arc<core::sync::atomic::AtomicUsize>,
     started: usize,
     cap: usize,
+    /// The most [long](Job::long) jobs' threads alive at once.
+    long_cap: usize,
     /// [Long](Job::long) jobs' threads alive right now: incremented
     /// before the thread starts, decremented when its body ends (a drop
     /// guard, so a panic counts too).
@@ -211,33 +216,24 @@ pub struct Threads {
 /// report, already paired.
 type PoolTask = Box<dyn FnOnce() + Send>;
 
-impl Default for Threads {
-    fn default() -> Self {
-        Threads::new()
-    }
-}
-
 impl Threads {
-    /// The most workers any pool starts, whatever the machine.
-    pub const MAX_WORKERS: usize = 4;
-
-    /// The most [long](Job::long) jobs' threads alive at once — twice
-    /// [`Subs::CAPACITY`], so every subscription an application can
-    /// declare runs, with room for as many stopped bodies still finishing
-    /// their last iteration. Past it a long job is refused
-    /// ([`Failure::NotStarted`]); only bodies that ignore
-    /// `Sender::is_stopped` can fill it (M91/T91.35).
-    pub const MAX_LONG: usize = 2 * Subs::CAPACITY;
-
-    /// A pool sized from the machine's parallelism, between 2 and
-    /// [`Threads::MAX_WORKERS`]. Starts no thread until the first job.
-    pub fn new() -> Threads {
-        let n = std::thread::available_parallelism().map_or(2, |n| n.get());
-        Threads::with_cap(n.clamp(2, Threads::MAX_WORKERS))
-    }
-
-    /// A pool of at most `cap` workers (at least one).
-    pub fn with_cap(cap: usize) -> Threads {
+    /// A pool of at most `workers` workers (at least one), and at most
+    /// `long` threads for [long](Job::long) jobs alive at once. Starts
+    /// no thread until the first job.
+    ///
+    /// **Both are the caller's to choose** (M92/T92.36). They were a
+    /// module constant each, 4 and 32, whatever the application: a
+    /// kiosk with one timer could not ask for one worker, and a
+    /// dashboard with forty feeds could not ask for forty threads.
+    ///
+    /// `long` bounds *live* threads, not declared subscriptions: past it
+    /// a long job is refused ([`Failure::NotStarted`]). A body that
+    /// ignores `Sender::is_stopped` keeps its thread after its
+    /// subscription is stopped, so twice the application's subscription
+    /// capacity leaves room for as many stopped bodies still finishing
+    /// their last iteration (M91/T91.35), and is what a `Program` picks
+    /// when its application does not say.
+    pub fn new(workers: usize, long: usize) -> Threads {
         let (queue, rx) = std::sync::mpsc::channel();
         Threads {
             queue,
@@ -245,14 +241,20 @@ impl Threads {
             idle: Default::default(),
             waiting: Default::default(),
             started: 0,
-            cap: cap.max(1),
+            cap: workers.max(1),
+            long_cap: long,
             long_live: Default::default(),
             long_started: 0,
         }
     }
 
+    /// The most [long](Job::long) jobs' threads alive at once.
+    pub fn long_cap(&self) -> usize {
+        self.long_cap
+    }
+
     /// [Long](Job::long) jobs' threads alive right now — at most
-    /// [`Threads::MAX_LONG`].
+    /// [`Threads::long_cap`].
     pub fn long_live(&self) -> usize {
         self.long_live.load(core::sync::atomic::Ordering::SeqCst)
     }
@@ -268,7 +270,7 @@ impl Threads {
         // Reserve a slot before the thread exists, so two spawns cannot
         // both see room for one. Refused past the bound: the job never
         // started, and the application is told so.
-        if self.long_live.fetch_add(1, SeqCst) >= Threads::MAX_LONG {
+        if self.long_live.fetch_add(1, SeqCst) >= self.long_cap {
             self.long_live.fetch_sub(1, SeqCst);
             report(&job, &tx, Failure::NotStarted);
             return;

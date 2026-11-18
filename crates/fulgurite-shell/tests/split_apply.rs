@@ -9,7 +9,7 @@
 
 use fulgurite::event::App;
 use fulgurite::prelude::*;
-use fulgurite::deferred::{Descriptor, Outbox};
+use fulgurite::deferred::{AnyOutbox, Descriptor, Outbox};
 use fulgurite::spawn::{JobFn, Queued};
 use fulgurite::Rebuild;
 use fulgurite_shell::Host;
@@ -26,7 +26,7 @@ struct Ui {
 /// What `apply` may touch: no tree in here.
 #[derive(Default)]
 struct Work {
-    outbox: Outbox,
+    outbox: Outbox<32>,
     seen: Vec<(u64, u64)>,
 }
 
@@ -65,7 +65,7 @@ impl App for Split {
         }
         true
     }
-    fn outbox(&mut self) -> Option<&mut Outbox> {
+    fn outbox(&mut self) -> Option<&mut AnyOutbox> {
         Some(&mut self.state.outbox)
     }
     fn job_for(d: Descriptor) -> Option<JobFn<u64>> {

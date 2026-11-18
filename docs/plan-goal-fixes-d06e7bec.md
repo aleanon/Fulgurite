@@ -917,6 +917,30 @@ Fixed capacities chosen as module constants, with silent truncation.
   - Not built here, and candidates for the same rule: `Requests`
     (the platform-request queue, a constant 8 in the core) and the
     size of `Host`'s input queue.
+- **Built 2026-11-18.** `docs/results-embedded.md` ("Capacities are the
+  application's") and `docs/results-tasks.md` (M92/T92.36) own the
+  figures.
+  - The tables are `Outbox<N>`, `Timers<N>` and `Subs<N>`, and the
+    erased views the hooks hand out are `AnyOutbox`, `AnyTimers` and
+    `AnySubs`: the same struct with a slice where the array was, so a
+    sized table dereferences to its view and every method is written
+    once. `deferred::fire`, `deferred::drain` and `Host` name no
+    capacity, which is the shape T92.30's driver is written against.
+  - The pool's two caps are `Threads::new(workers, long)`, with no
+    default in the core. `Program::workers` sets them. Unset, the
+    window takes 2 to 4 workers by the machine and twice the
+    application's own subscription capacity.
+  - What a table refused: `deferred::refusals`, `Host::refusals`, and
+    the `deferred` block of the agent's `app.diagnostics`.
+  - **The stack Show did not read as written at first.** A one-slot
+    application's peak was 1,388 B *higher* than an eight-slot one's,
+    because the fixture's by-value constructor left a copy of one
+    application on the stack and not the other. Built in place, the
+    one-slot peak is 200 B lower for a 280 B table: the recipe holds
+    the 280 exactly and the peak only as lower, and prints both.
+  - Not built here, and candidates for the same rule: `Requests`
+    (the platform-request queue, a constant 8 in the core) and the
+    size of `Host`'s input queue.
 
 **T92.30 — the driver, on a firmware** (R-g-emb-5). A prototype with a
 kill rule.

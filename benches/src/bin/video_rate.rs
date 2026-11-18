@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 use fulgurite::display::ImageId;
 use fulgurite::prelude::*;
 use fulgurite::retain::Damage;
-use fulgurite::deferred::{Descriptor, Subs};
+use fulgurite::deferred::{AnySubs, Descriptor, Subs};
 use fulgurite::spawn::{JobFn, Threads};
 use fulgurite_shell::image::{DecodedImage, ImageStore};
 use fulgurite_shell::software::Canvas;
@@ -73,7 +73,7 @@ struct St {
     store: ImageStore,
     frame: u32,
     position_ms: u32,
-    subs: Subs,
+    subs: Subs<16>,
     applied: u64,
 }
 
@@ -103,7 +103,7 @@ fn images(p: &Player) -> Option<&dyn fulgurite::ImageSource> {
     Some(&p.st.store)
 }
 
-fn subs(p: &mut Player) -> Option<&mut Subs> {
+fn subs(p: &mut Player) -> Option<&mut AnySubs> {
     Some(&mut p.st.subs)
 }
 
@@ -129,7 +129,7 @@ fn main() {
     p.ui.v.duration_ms = 100;
     p.ui.v.playing = true;
     let mut host: Host<Player> = Host::new(p, ww, wh);
-    host.set_spawner(Box::new(Threads::new()));
+    host.set_spawner(Box::new(Threads::new(4, 32)));
     host.app.st.subs.declare(1, VideoKey { source: 0, seek: 0, start_ms: 0 }.pack());
     let mut canvas = Canvas::new(ww, wh);
     let mut per_sec = Vec::new();

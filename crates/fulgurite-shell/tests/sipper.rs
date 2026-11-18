@@ -33,7 +33,7 @@ use fulgurite::display::Cmd;
 use fulgurite::event::App;
 use fulgurite::inbox::Sender;
 use fulgurite::prelude::*;
-use fulgurite::deferred::{Descriptor, Outbox, Subs, Timers};
+use fulgurite::deferred::{AnyOutbox, AnySubs, AnyTimers, Descriptor, Outbox, Subs, Timers};
 use fulgurite::spawn::{Immediate, Job, JobFn, Queued, Spawner, Threads};
 use fulgurite::Rebuild;
 use fulgurite_shell::Host;
@@ -55,9 +55,9 @@ struct Stream {
     ui: Ui,
     landed: Vec<u64>,
     ticks: u32,
-    outbox: Outbox,
-    timers: Timers,
-    subs: Subs,
+    outbox: Outbox<32>,
+    timers: Timers<8>,
+    subs: Subs<16>,
 }
 
 fn tick(_: Descriptor, tx: &Sender<u64>) {
@@ -85,13 +85,13 @@ impl App for Stream {
     fn tree_mut(&mut self) -> &mut Ui {
         &mut self.ui
     }
-    fn outbox(&mut self) -> Option<&mut Outbox> {
+    fn outbox(&mut self) -> Option<&mut AnyOutbox> {
         Some(&mut self.outbox)
     }
-    fn timers(&mut self) -> Option<&mut Timers> {
+    fn timers(&mut self) -> Option<&mut AnyTimers> {
         Some(&mut self.timers)
     }
-    fn subscriptions(&mut self) -> Option<&mut Subs> {
+    fn subscriptions(&mut self) -> Option<&mut AnySubs> {
         Some(&mut self.subs)
     }
     fn job_for(d: Descriptor) -> Option<JobFn<u64>> {
@@ -166,7 +166,7 @@ fn run(spawn: Spawn, body: JobFn<u64>, n: u64) -> Run {
     let s: Box<dyn Spawner<u64>> = match spawn {
         Spawn::Immediate => Box::new(Immediate),
         Spawn::Queued => Box::new(Queued::<u64>::default()),
-        Spawn::Threads2 => Box::new(Threads::with_cap(2)),
+        Spawn::Threads2 => Box::new(Threads::new(2, 32)),
     };
     h.set_spawner(s);
     let (refused0, coalesced0) = (h.inbox.refused(), h.inbox.coalesced());
@@ -366,7 +366,7 @@ fn timed_sip(d: Descriptor, tx: &Sender<u64>) {
 fn no_drain_run(sippers: bool) -> u32 {
     let mut h: Host<Stream, Rebuild> = Host::new(Stream::default(), 100, 50);
     h.pump();
-    h.set_spawner(Box::new(Threads::with_cap(2)));
+    h.set_spawner(Box::new(Threads::new(2, 32)));
     assert!(h.app.timers.every(KIND_TICK, 1, 120.0), "setup: the timer is armed");
     let t0 = Instant::now();
     if sippers {

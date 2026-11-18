@@ -62,7 +62,6 @@ create_surface_unsafe
 # --- markdown, added with the docs/*.md check (M16/T16.6) ---
 # Names that are real but not ours: std, the toolkits the survey compares
 # against, /proc fields, and environment variables.
-DerefMut             # std::ops
 TypeId               # std::any
 TestHarness          # masonry_testing, named in results-competitive.md's caveat
 RenderRoot           # masonry's public driver, used by probes/masonry-raw
@@ -158,3 +157,4 @@ DeviceEvents                   # winit's device-event filter, cited by K89d's sh
 StateSet             # promised by docs/plan-lss-selectors.md T62.7; comes off when it exists
 HIGH_CONTRAST        # promised by docs/plan-lss-selectors.md T62.3 (Palette::HIGH_CONTRAST); comes off when it exists
 AboutTab                       # removed by M91/T91.57 (R-examples-7, examples/form); the M91 review and plan name it
+MAX_WORKERS                    # removed by M92/T92.36 (Threads::new takes its caps; Program::workers sets them); the M88 plan and the M92 plan and review name it

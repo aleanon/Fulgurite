@@ -799,7 +799,11 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Local<A, P, I> {
     fn unlent(mut host: Host<A, Ret, I>, title: &'static str, page: Color, source: FontSource, _policy: P) -> Self {
         // **Deferred work, wired up** — M28/T28.12. The waker comes from
         // the window, which owns the loop ([`Session::set_waker`]).
-        host.set_spawner(Box::new(fulgurite::spawn::Threads::new()));
+        // The pool is the host's to size (M92/T92.36): `Program::workers`
+        // when the program said, the machine and the application's own
+        // subscription capacity when it did not.
+        let pool = host.pool();
+        host.set_spawner(Box::new(pool));
         Local {
             host,
             program: None,
@@ -1593,6 +1597,11 @@ impl<A: App, P: RecoverPolicy, I: Invalidation> fulgurite_agent::AgentHost for L
 
     fn dropped_inputs(&self) -> Option<u32> {
         Some(self.host.dropped_inputs())
+    }
+
+    /// M92/T92.36: [`Host::refusals`](crate::Host::refusals).
+    fn refusals(&self) -> Option<fulgurite::deferred::Refusals> {
+        Some(self.host.refusals())
     }
 
     fn set_palette(&mut self, palette: fulgurite::style::Palette) -> bool {

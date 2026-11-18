@@ -806,6 +806,19 @@ impl Agent {
                 // M44/T44.5: input the host's queue lost for want of
                 // room, ever; `null` from a host that cannot say.
                 result["dropped_inputs"] = json!(host.dropped_inputs());
+                // M92/T92.36: what the application's own tables (its
+                // outbox, timers and subscription set, each at a
+                // capacity it chose) have refused, ever; `null` from a
+                // host that cannot say.
+                result["deferred"] = match host.refusals() {
+                    Some(r) => json!({
+                        "outbox_refused": r.outbox,
+                        "timers_refused": r.timers,
+                        "subscriptions_refused": r.subscriptions,
+                        "timer_firings_coalesced": r.coalesced,
+                    }),
+                    None => Value::Null,
+                };
                 // M90/T90.2: how many overlays the last frame painted,
                 // `null` from a host that cannot say. A right press
                 // outside an open one dismisses it, so the secondary-button
@@ -2316,6 +2329,17 @@ pub trait AgentHost {
     /// for a host that cannot say, which the replies report as `null`
     /// rather than as zero.
     fn dropped_inputs(&self) -> Option<u32> {
+        None
+    }
+
+    /// What the application's deferred-work tables have refused, ever —
+    /// M92/T92.36, the `deferred` block of `app.diagnostics`. An
+    /// application sizes its own outbox, timers and subscription set,
+    /// and a full one refuses and counts; this is how a drive sees a
+    /// capacity chosen too small. `None` by default, for a host that
+    /// cannot say, which the reply reports as `null` rather than as
+    /// zeros. Provided for the reason [`AgentHost::process_info`] gives.
+    fn refusals(&self) -> Option<fulgurite::deferred::Refusals> {
         None
     }
 

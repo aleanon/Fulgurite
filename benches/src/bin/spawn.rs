@@ -96,7 +96,7 @@ fn arm(label: &str, spawner: Box<dyn Spawner<u64>>) {
 
 fn main() {
     match std::env::args().nth(1).as_deref() {
-        Some("pool") => arm("spawn->apply, pool (Threads)", Box::new(Threads::new())),
+        Some("pool") => arm("spawn->apply, pool (Threads)", Box::new(Threads::new(4, 32))),
         Some("perjob") => arm("spawn->apply, thread per job", Box::new(PerJob)),
         _ => {
             eprintln!("usage: spawn pool|perjob");

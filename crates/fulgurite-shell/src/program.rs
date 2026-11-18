@@ -413,6 +413,9 @@ pub struct Program<A: App, I: Invalidation = DefaultInval> {
     /// Where to serve the agent endpoint, when the window crate was
     /// built with its `agent` feature. Inert otherwise.
     pub agent: Option<String>,
+    /// [`Program::workers`]' caps — M92/T92.36. `None`: sized for the
+    /// machine ([`crate::Workers::for_machine`]).
+    pub workers: Option<crate::Workers>,
     /// Whether the window hands the platform an accessibility tree — M54/T54.2.
     /// Defaults to whether the window crate was built with `a11y`, which
     /// is on by default for desktop; `false` turns the adapter off at run
@@ -501,6 +504,7 @@ where
         #[cfg(feature = "shader")]
         shaders: &[],
         agent: None,
+        workers: None,
         #[cfg(feature = "truetype")]
         windows: None,
         windowless: false,
@@ -584,6 +588,7 @@ impl<A: App, I: Invalidation> Program<A, I> {
             #[cfg(feature = "shader")]
             shaders: self.shaders,
             agent: self.agent,
+            workers: self.workers,
             #[cfg(feature = "truetype")]
             windows: self.windows,
             windowless: self.windowless,
@@ -975,6 +980,27 @@ impl<A: App, I: Invalidation> Program<A, I> {
         self
     }
 
+    /// **How many threads this program's deferred work may use** —
+    /// M92/T92.36: at most `pool` workers for jobs, and at most `long`
+    /// threads alive at once for subscriptions, which run until they are
+    /// stopped and so never share a worker.
+    ///
+    /// Unset, the window sizes the pool for the machine
+    /// ([`Workers::for_machine`](crate::Workers::for_machine)): 2 to 4
+    /// workers, and twice the application's subscription capacity. Both
+    /// were constants in the core until T92.36, so a kiosk with one
+    /// timer could not ask for a single worker and an application with
+    /// forty feeds could not have forty threads. No thread starts until
+    /// a job needs one, whatever the caps.
+    ///
+    /// The window's own spawner reads this. A headless
+    /// [`Program::host`] installs none, and its test installs whichever
+    /// it wants (`Host::set_spawner`; `Host::pool` builds this one).
+    pub fn workers(mut self, pool: usize, long: usize) -> Self {
+        self.workers = Some(crate::Workers { pool, long });
+        self
+    }
+
     /// Whether a screen reader can see this window — M54/T54.2
     /// (`docs/plan-a11y-platform.md` §2.2). On by default wherever the
     /// window crate has `a11y`; `false` builds no adapter.
@@ -1129,6 +1155,9 @@ impl<A: App, I: Invalidation> Program<A, I> {
         host.set_boot(Rc::clone(&self.boot));
         host.set_palette(self.palette);
         host.set_fills(self.fills);
+        if let Some(workers) = self.workers {
+            host.set_workers(workers);
+        }
         #[cfg(feature = "shader")]
         host.set_shaders(self.shaders);
         if let Some(sheet) = &self.sheet {

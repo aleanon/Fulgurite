@@ -19,7 +19,7 @@
 use fulgurite::event::App;
 use fulgurite::prelude::*;
 use fulgurite_widgets::prelude::*;
-use fulgurite::deferred::{Descriptor, Outbox, Subs, Timers};
+use fulgurite::deferred::{AnyOutbox, AnySubs, AnyTimers, Descriptor, Outbox, Subs, Timers};
 use fulgurite::spawn::{Immediate, JobFn, Threads};
 use fulgurite::Rebuild;
 use fulgurite_shell::Host;
@@ -39,11 +39,11 @@ struct Ui {
 #[derive(Default)]
 struct Work {
     ui: Ui,
-    outbox: Outbox,
-    subs: Subs,
+    outbox: Outbox<32>,
+    subs: Subs<16>,
     landed: Vec<u64>,
     /// M91/T91.35: a timer beside two subscriptions that never return.
-    timers: Timers,
+    timers: Timers<8>,
     /// T84.5: the application un-declares its subscriptions once the
     /// first message has landed.
     stop_after_first: bool,
@@ -162,13 +162,13 @@ impl App for Work {
         }
         true
     }
-    fn outbox(&mut self) -> Option<&mut Outbox> {
+    fn outbox(&mut self) -> Option<&mut AnyOutbox> {
         Some(&mut self.outbox)
     }
-    fn subscriptions(&mut self) -> Option<&mut Subs> {
+    fn subscriptions(&mut self) -> Option<&mut AnySubs> {
         Some(&mut self.subs)
     }
-    fn timers(&mut self) -> Option<&mut Timers> {
+    fn timers(&mut self) -> Option<&mut AnyTimers> {
         Some(&mut self.timers)
     }
     fn job_for(d: Descriptor) -> Option<JobFn<u64>> {
@@ -269,8 +269,12 @@ fn declaring_the_same_identity_twice_is_one_subscription() {
 
 #[test]
 fn the_set_refuses_past_capacity_and_counts() {
-    let mut s = Subs::new();
-    for k in 0..Subs::CAPACITY as u64 {
+    // The capacity is the application's (M92/T92.36): three here, where
+    // it was 16 for everyone.
+    const CAP: usize = 3;
+    let mut s: Subs<CAP> = Subs::new();
+    assert_eq!(s.capacity(), CAP, "setup: the table is the size it was asked for");
+    for k in 0..CAP as u64 {
         assert!(s.declare(KIND, k), "within capacity");
     }
     let mut refused = 0;
@@ -281,14 +285,14 @@ fn the_set_refuses_past_capacity_and_counts() {
     }
     println!(
         "capacity {}: declared {}, refused {}, counter {}",
-        Subs::CAPACITY,
+        s.capacity(),
         s.len(),
         refused,
         s.refused()
     );
     assert_eq!(refused, 3);
     assert_eq!(s.refused(), 3, "counted where a test can read it");
-    assert_eq!(s.len(), Subs::CAPACITY, "a refusal must not evict");
+    assert_eq!(s.len(), CAP, "a refusal must not evict");
 }
 
 /// A host on real workers, with the ticker declared under `key`, pumped
@@ -297,7 +301,7 @@ fn the_set_refuses_past_capacity_and_counts() {
 /// on it is the next pump's.
 fn ticking(app: Work, key: u64) -> Host<Work, Rebuild> {
     let mut h: Host<Work, Rebuild> = Host::new(app, 100, 50);
-    h.set_spawner(Box::new(Threads::new()));
+    h.set_spawner(Box::new(Threads::new(4, 32)));
     h.pump();
     h.app.subs.declare(TICKER, key);
     let begun = std::time::Instant::now();
@@ -460,7 +464,7 @@ fn a_rekeyed_subscription_delivers_only_the_new_key() {
 #[test]
 fn two_endless_subscriptions_leave_a_timer_room_on_a_two_worker_pool() {
     use std::time::{Duration, Instant};
-    let pool = Threads::with_cap(2);
+    let pool = Threads::new(2, 32);
     assert_eq!(pool.cap(), 2, "setup: a two-worker pool");
     let mut h: Host<Work, Rebuild> = Host::new(Work::default(), 100, 50);
     h.set_spawner(Box::new(pool));
@@ -517,11 +521,12 @@ fn two_endless_subscriptions_leave_a_timer_room_on_a_two_worker_pool() {
 
 /// **M91/T91.35: live subscription threads are bounded, not declared
 /// ones.** A subscription now runs on a thread of its own, and `Subs`
-/// bounds only what is declared at once (`Subs::CAPACITY`). A body that
+/// bounds only what is declared at once (its capacity). A body that
 /// never asks `Sender::is_stopped` keeps its thread after its
 /// subscription is stopped, so declaring and un-declaring one over and
 /// over would add a thread a cycle. The bound is on live threads
-/// (`Threads::MAX_LONG`); past it a subscription is refused and the
+/// (`Threads::long_cap`, which the caller chooses since M92/T92.36: 6
+/// here, where it was 32 for everyone); past it a subscription is refused and the
 /// refusal counted (`Host::unmodelled_failures`, since this application
 /// models no failure).
 ///
@@ -530,9 +535,10 @@ fn two_endless_subscriptions_leave_a_timer_room_on_a_two_worker_pool() {
 #[test]
 fn a_stop_ignoring_subscription_cannot_grow_threads_past_the_bound() {
     use std::time::{Duration, Instant};
-    const CYCLES: usize = Threads::MAX_LONG + 8;
+    const MAX_LONG: usize = 6;
+    const CYCLES: usize = MAX_LONG + 8;
     let mut h: Host<Work, Rebuild> = Host::new(Work::default(), 100, 50);
-    h.set_spawner(Box::new(Threads::new()));
+    h.set_spawner(Box::new(Threads::new(4, MAX_LONG)));
     h.pump();
     for k in 0..CYCLES as u64 {
         h.app.subs.declare(STUBBORN, k);
@@ -542,7 +548,7 @@ fn a_stop_ignoring_subscription_cannot_grow_threads_past_the_bound() {
     }
     // Let every thread that was started reach its body.
     let begun = Instant::now();
-    while STUBBORN_STARTED.load(Ordering::SeqCst) < Threads::MAX_LONG.min(CYCLES)
+    while STUBBORN_STARTED.load(Ordering::SeqCst) < MAX_LONG.min(CYCLES)
         && begun.elapsed() < Duration::from_secs(2)
     {
         std::thread::sleep(Duration::from_millis(1));
@@ -556,16 +562,16 @@ fn a_stop_ignoring_subscription_cannot_grow_threads_past_the_bound() {
         "{CYCLES} declare/undeclare cycles of a stop-ignoring subscription (started {started_subs}, \
          stopped {stopped_subs}): bodies started {started}, most alive at once {peak} \
          (bound {}), refused {refused} (want {})",
-        Threads::MAX_LONG,
-        CYCLES - Threads::MAX_LONG
+        MAX_LONG,
+        CYCLES - MAX_LONG
     );
     assert_eq!((started_subs, stopped_subs), (CYCLES, CYCLES), "setup: every cycle started and stopped one");
     assert!(
-        peak <= Threads::MAX_LONG,
+        peak <= MAX_LONG,
         "{peak} stop-ignoring subscription threads alive at once, past the bound of {}",
-        Threads::MAX_LONG
+        MAX_LONG
     );
-    assert_eq!(refused, CYCLES - Threads::MAX_LONG, "every refusal past the bound is counted");
+    assert_eq!(refused, CYCLES - MAX_LONG, "every refusal past the bound is counted");
 
     // Accept: release them, and a new subscription gets a thread.
     STUBBORN_RELEASE.store(true, Ordering::SeqCst);

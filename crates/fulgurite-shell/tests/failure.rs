@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use fulgurite::event::App;
 use fulgurite::prelude::*;
 use fulgurite_widgets::prelude::*;
-use fulgurite::deferred::{Descriptor, Outbox};
+use fulgurite::deferred::{AnyOutbox, Descriptor, Outbox};
 use fulgurite::spawn::{Failure, Immediate, JobFn, Job, Threads};
 use fulgurite::Rebuild;
 use fulgurite_shell::Host;
@@ -41,7 +41,7 @@ enum Msg {
 #[derive(Default)]
 struct Work {
     ui: Ui,
-    outbox: Outbox,
+    outbox: Outbox<32>,
     seen: Vec<Msg>,
 }
 
@@ -82,7 +82,7 @@ impl App for Work {
         true
     }
 
-    fn outbox(&mut self) -> Option<&mut Outbox> {
+    fn outbox(&mut self) -> Option<&mut AnyOutbox> {
         Some(&mut self.outbox)
     }
 
@@ -113,7 +113,7 @@ fn host() -> Host<Work, Rebuild> {
 #[test]
 fn a_panicking_job_delivers_a_failure_and_the_chain_does_not_stall() {
     let mut h = host();
-    h.set_spawner(Box::new(Threads::new()));
+    h.set_spawner(Box::new(Threads::new(4, 32)));
 
     // Silence the default hook's backtrace for the deliberate panic —
     // the panic is expected, and its message would read like a real
@@ -223,7 +223,7 @@ fn a_job_that_succeeds_reports_no_failure() {
 #[derive(Default)]
 struct Unmodelled {
     ui: Ui,
-    outbox: Outbox,
+    outbox: Outbox<32>,
     seen: Vec<Msg>,
 }
 
@@ -244,7 +244,7 @@ impl App for Unmodelled {
         this.seen.push(m);
         true
     }
-    fn outbox(&mut self) -> Option<&mut Outbox> {
+    fn outbox(&mut self) -> Option<&mut AnyOutbox> {
         Some(&mut self.outbox)
     }
     fn job_for(d: Descriptor) -> Option<JobFn<Msg>> {
@@ -265,7 +265,7 @@ impl App for Unmodelled {
 fn an_unmodelled_failure_is_counted() {
     let mut h: Host<Unmodelled, Rebuild> = Host::new(Unmodelled::default(), 100, 50);
     h.pump();
-    h.set_spawner(Box::new(Threads::new()));
+    h.set_spawner(Box::new(Threads::new(4, 32)));
 
     let prev = std::panic::take_hook();
     std::panic::set_hook(Box::new(|_| {}));

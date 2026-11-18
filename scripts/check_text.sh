@@ -195,9 +195,10 @@ done
 # can have a timer -- and a pattern that named the old module would have
 # gone on printing "0 task symbols (bound 0)" for a firmware that now
 # links them: a gate that no longer reads what it protects. So the
-# pattern names the three tables (and the module they live in now, whose
-# free functions carry no type name), plus the inbox and the spawner,
-# which stay `std`'s.
+# pattern names the three tables, sized or erased (`Timers<N>` and
+# `AnyTimers`, M92/T92.36), and the module they live in now, whose free
+# functions carry no type name, plus the inbox and the spawner, which
+# stay `std`'s.
 #
 # Two bounds, per binary:
 #   0 on a binary whose application declares no timer and no outbox (the
@@ -208,7 +209,7 @@ done
 #
 # Printed beside its bound like the Toggle count above, so a run that
 # reports it is showing the quantity rather than asserting a pass.
-TASKS_RE='fulgurite::(inbox|spawn|deferred)::|(^|[^A-Za-z0-9_])(Timers|Outbox|Subs)([^A-Za-z0-9_]|$)'
+TASKS_RE='fulgurite::(inbox|spawn|deferred)::|(^|[^A-Za-z0-9_])(Any)?(Timers|Outbox|Subs)([^A-Za-z0-9_]|$)'
 TASKS_FLOOR_firmware_timer=1
 tasks_names=$(count_re names "$TASKS_RE")
 tasks=$(( tasks_names + $(count_re gated "$TASKS_RE") ))

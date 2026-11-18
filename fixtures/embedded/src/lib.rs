@@ -184,69 +184,110 @@ pub enum ClockMsg {
     Tick,
 }
 
-/// **An application with a timer, on the leaf tier** — M92/T92.31
-/// (`docs/seams-decision.md` §3, R-g-critic-2).
-///
-/// [`Device`]'s tree, a `Timers` and an `Outbox`, and the hook
-/// that makes them reach the application with no thread and no channel:
-/// [`App::now`](fulgurite::App::now) answers the timer's descriptor with
-/// [`ClockMsg::Tick`], and the drain applies it in the frame that found
-/// it due. Until T92.31 none of this resolved without `std`.
-///
-/// Hand-written, not derived: the derive has no key for `timers`,
-/// `outbox` or `now`. `clicks` is the tree template's (its buttons bump
-/// it); `ticks` is the timer's.
-#[derive(Default)]
-pub struct Clock {
-    pub ui: ClockUi,
-    pub clicks: u32,
-    /// How many times [`ClockMsg::Tick`] was applied.
-    pub ticks: u32,
-    pub timers: fulgurite::deferred::Timers,
-    pub outbox: fulgurite::deferred::Outbox,
+/// One clock application: [`Device`]'s tree, a timer table of `$timers`
+/// slots, an outbox of `$outbox`, and the `App::now` hook. Two are made
+/// from it, differing only in the timer table's size, so what a slot
+/// costs is a difference between two measurements (M92/T92.36).
+macro_rules! clock_app {
+    ($(#[$doc:meta])* $app:ident, $ui:ident, $controls:ident, timers = $timers:literal, outbox = $outbox:literal) => {
+        $(#[$doc])*
+        #[derive(Default)]
+        pub struct $app {
+            pub ui: $ui,
+            /// The tree template's: its buttons bump it.
+            pub clicks: u32,
+            /// How many times [`ClockMsg::Tick`] was applied.
+            pub ticks: u32,
+            pub timers: fulgurite::deferred::Timers<$timers>,
+            pub outbox: fulgurite::deferred::Outbox<$outbox>,
+        }
+
+        panel_tree!($app, $ui, $controls,
+            /// The tick count, written by `update`.
+            #[widget_id("readout")]
+            readout: Label<InlineText<12>>
+        );
+
+        impl fulgurite::App for $app {
+            type State = Self;
+            fn state_mut(&mut self) -> &mut Self {
+                self
+            }
+            type Tree = $ui;
+            fn tree(&self) -> &$ui {
+                &self.ui
+            }
+            fn tree_mut(&mut self) -> &mut $ui {
+                &mut self.ui
+            }
+
+            type Msg = ClockMsg;
+            fn apply(c: &mut Self, m: ClockMsg) -> bool {
+                match m {
+                    ClockMsg::Tick => c.ticks += 1,
+                }
+                true
+            }
+
+            // The sized table goes out with its length erased: the trait
+            // names no capacity (M92/T92.36).
+            fn timers(&mut self) -> Option<&mut fulgurite::deferred::AnyTimers> {
+                Some(&mut self.timers)
+            }
+            fn outbox(&mut self) -> Option<&mut fulgurite::deferred::AnyOutbox> {
+                Some(&mut self.outbox)
+            }
+            fn now(d: fulgurite::deferred::Descriptor) -> Option<ClockMsg> {
+                (d.kind == KIND_TICK).then_some(ClockMsg::Tick)
+            }
+
+            fn update(&mut self) -> bool {
+                fulgurite::bind::format_into(&mut self.ui.readout, format_args!("{}", self.ticks))
+            }
+        }
+
+        impl Fresh for $app {
+            fn fresh() -> Self {
+                $app::new()
+            }
+        }
+    };
 }
 
-panel_tree!(Clock, ClockUi, ClockControls,
-    /// The tick count, written by `update`.
-    #[widget_id("readout")]
-    readout: Label<InlineText<12>>
+/// An application [`clock_session`] can be handed fresh: the tree
+/// template's `new`, behind a name a generic caller can use.
+pub trait Fresh {
+    fn fresh() -> Self;
+}
+
+clock_app!(
+    /// **An application with a timer, on the leaf tier** — M92/T92.31
+    /// (`docs/seams-decision.md` §3, R-g-critic-2).
+    ///
+    /// [`Device`]'s tree, a timer table and an outbox, and the hook that
+    /// makes them reach the application with no thread and no channel:
+    /// [`App::now`] answers the timer's descriptor
+    /// with [`ClockMsg::Tick`], and the drain applies it in the frame
+    /// that found it due. Until T92.31 none of this resolved without
+    /// `std`.
+    ///
+    /// **One timer slot and four requests**, because that is what it
+    /// uses (M92/T92.36): the tables were 8 and 32 for every
+    /// application. `docs/results-embedded.md` ("Capacities are the
+    /// application's") has what that was in RAM and stack.
+    ///
+    /// Hand-written, not derived: the derive has no key for `timers`,
+    /// `outbox` or `now`.
+    Clock, ClockUi, ClockControls, timers = 1, outbox = 4
 );
 
-impl fulgurite::App for Clock {
-    type State = Self;
-    fn state_mut(&mut self) -> &mut Self {
-        self
-    }
-    type Tree = ClockUi;
-    fn tree(&self) -> &ClockUi {
-        &self.ui
-    }
-    fn tree_mut(&mut self) -> &mut ClockUi {
-        &mut self.ui
-    }
-
-    type Msg = ClockMsg;
-    fn apply(c: &mut Self, m: ClockMsg) -> bool {
-        match m {
-            ClockMsg::Tick => c.ticks += 1,
-        }
-        true
-    }
-
-    fn timers(&mut self) -> Option<&mut fulgurite::deferred::Timers> {
-        Some(&mut self.timers)
-    }
-    fn outbox(&mut self) -> Option<&mut fulgurite::deferred::Outbox> {
-        Some(&mut self.outbox)
-    }
-    fn now(d: fulgurite::deferred::Descriptor) -> Option<ClockMsg> {
-        (d.kind == KIND_TICK).then_some(ClockMsg::Tick)
-    }
-
-    fn update(&mut self) -> bool {
-        fulgurite::bind::format_into(&mut self.ui.readout, format_args!("{}", self.ticks))
-    }
-}
+clock_app!(
+    /// [`Clock`] with **eight** timer slots where it has one, and
+    /// nothing else changed — M92/T92.36. `fwq` runs the same session on
+    /// both and prints the difference in stack, which is what seven
+    /// unused slots cost. No firmware links it.
+    WideClock, WideClockUi, WideClockControls, timers = 8, outbox = 4
+);
 
 /// [`ClockUi`]'s node count.
 pub const CLOCK_NODES: usize = ClockUi::NODE_COUNT;
@@ -254,7 +295,7 @@ pub const CLOCK_NODES: usize = ClockUi::NODE_COUNT;
 /// What [`clock_session`] did.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ClockRun {
-    /// Messages the application's `apply` received.
+    /// Messages the drain applied: how many times the handler ran.
     pub ticks: u32,
     /// Frames laid out and painted: the first, and one per wake that
     /// changed something.
@@ -263,15 +304,17 @@ pub struct ClockRun {
     pub wakes: u32,
     /// Descriptors nothing answered.
     pub unanswered: u32,
+    /// What the application's tables refused (M92/T92.36).
+    pub refused: fulgurite::deferred::Refusals,
     /// The fold of everything painted.
     pub hash: u64,
 }
 
 /// **A host loop on a fake clock, with no allocator** — M92/T92.31.
 ///
-/// Starts [`Clock`]'s timer at `period_ms` and runs for `total_ms` of
-/// simulated time: sleep to the timers' own deadline
-/// (`Timers::earliest`), advance by exactly that
+/// Starts the application's timer at `period_ms` and runs for `total_ms`
+/// of simulated time: sleep to the timers' own deadline
+/// (`AnyTimers::earliest`), advance by exactly that
 /// ([`fulgurite::deferred::fire`]), drain
 /// ([`fulgurite::deferred::drain`]), run the bindings and paint a frame
 /// when something changed. No real clock is read; the deadline *is* the
@@ -281,10 +324,15 @@ pub struct ClockRun {
 /// A deadline that never moves reads 0, not a hang: the loop is bounded
 /// by simulated time, and a timer that is never due fires nothing.
 ///
+/// **Generic over the application, and it names no capacity**
+/// (M92/T92.36): everything here goes through the `App` hooks, which
+/// hand out the tables with their lengths erased. That is the shape the
+/// frame driver is written against.
+///
 /// The host test (`tests/timer.rs`), `fwq` under qemu and
 /// `src/bin/firmware_timer.rs` all call this one function.
-pub fn clock_session(
-    c: &mut Clock,
+pub fn clock_session<C: fulgurite::App>(
+    c: &mut C,
     st: &mut [NodeState],
     sty: &[Style],
     out: &mut Checksum,
@@ -292,13 +340,14 @@ pub fn clock_session(
     total_ms: f32,
 ) -> ClockRun {
     use fulgurite::invalidate::Changed;
-    use fulgurite::App;
     let mut run = ClockRun::default();
-    c.timers.every(KIND_TICK, 0, period_ms);
-    frame_changed(&mut c.ui, st, sty, Changed::ALL, out);
+    if let Some(t) = c.timers() {
+        t.every(KIND_TICK, 0, period_ms);
+    }
+    frame_changed(c.tree_mut(), st, sty, Changed::ALL, out);
     run.frames += 1;
     let mut clock = 0.0f32;
-    while let Some(wait) = c.timers.earliest() {
+    while let Some(wait) = c.timers().and_then(|t| t.earliest()) {
         if clock + wait > total_ms {
             break;
         }
@@ -306,13 +355,14 @@ pub fn clock_session(
         run.wakes += 1;
         fulgurite::deferred::fire(c, wait);
         let drained = fulgurite::deferred::drain(c, |_, _| {});
+        run.ticks += drained.answered as u32;
         run.unanswered += drained.handed as u32;
         if drained.changed && c.update() {
-            frame_changed(&mut c.ui, st, sty, Changed::ALL, out);
+            frame_changed(c.tree_mut(), st, sty, Changed::ALL, out);
             run.frames += 1;
         }
     }
-    run.ticks = c.ticks;
+    run.refused = fulgurite::deferred::refusals(c);
     run.hash = out.hash;
     run
 }

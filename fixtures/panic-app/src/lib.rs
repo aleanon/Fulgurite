@@ -229,14 +229,14 @@ pub struct Fx {
     pub ui: Ui,
     /// Which site will panic next, if any.
     pub armed: u8,
-    pub outbox: fulgurite::deferred::Outbox,
+    pub outbox: fulgurite::deferred::Outbox<32>,
     pub clicks: u32,
     /// Each site disarms itself just before it panics — the window mode
     /// (M36/T36.3), so a retry can succeed without the agent, whose input
     /// is refused while the screen is up, having to disarm anything.
     pub one_shot: bool,
     /// The timer behind `#timer`, and how many times it has landed.
-    pub timers: fulgurite::deferred::Timers,
+    pub timers: fulgurite::deferred::Timers<8>,
     pub ticks: u32,
     /// Site 9's arm (M84/T84.3): a `Cell`, because `wake_in_ms` takes
     /// `&self`. `update` sets it and the wake disarms it as it fires, as
@@ -323,10 +323,10 @@ impl App for Fx {
     fn tree_mut(&mut self) -> &mut Ui {
         &mut self.ui
     }
-    fn outbox(&mut self) -> Option<&mut fulgurite::deferred::Outbox> {
+    fn outbox(&mut self) -> Option<&mut fulgurite::deferred::AnyOutbox> {
         Some(&mut self.outbox)
     }
-    fn timers(&mut self) -> Option<&mut fulgurite::deferred::Timers> {
+    fn timers(&mut self) -> Option<&mut fulgurite::deferred::AnyTimers> {
         Some(&mut self.timers)
     }
     fn requests(&mut self) -> Option<&mut fulgurite::request::Requests> {

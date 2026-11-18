@@ -41,7 +41,7 @@ use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use fulgurite::event::{App, EventCtx};
 use fulgurite::inbox::Sender;
 use fulgurite::request::{Answer, ClipFormat, ClipKind, Request, Requests};
-use fulgurite::deferred::{Descriptor, Outbox};
+use fulgurite::deferred::{AnyOutbox, Descriptor, Outbox};
 use fulgurite::spawn::JobFn;
 use fulgurite::style::{Edges, Length, Patch, Rule, Selector};
 use fulgurite::{Reloadable as DeriveReloadable, StaticTree};
@@ -92,7 +92,7 @@ pub struct Ui {
 #[derive(Default, DeriveReloadable)]
 pub struct Work {
     #[reload(fresh)]
-    outbox: Outbox,
+    outbox: Outbox<32>,
     #[reload(fresh)]
     requests: Requests,
     #[reload(fresh)]
@@ -199,7 +199,7 @@ impl App for Chain {
     fn tree_mut(&mut self) -> &mut Ui {
         &mut self.ui
     }
-    fn outbox(&mut self) -> Option<&mut Outbox> {
+    fn outbox(&mut self) -> Option<&mut AnyOutbox> {
         Some(&mut self.work.outbox)
     }
     fn requests(&mut self) -> Option<&mut Requests> {

@@ -264,6 +264,12 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     /// the inbox counts refusals: a silent drop is the failure a gate
     /// exists to make visible.
     unspawned: usize,
+    /// What the application's own tables had refused as of the last
+    /// pump — M92/T92.36. [`Host::refusals`].
+    refusals: fulgurite::deferred::Refusals,
+    /// How many threads the window's pool may start, when the program
+    /// said — M92/T92.36. [`Host::pool`].
+    workers: Option<Workers>,
     /// Descriptors whose `(kind, step)` the loaded build does not
     /// recognise — M28/T28.4, `docs/plan-tasks.md` §2.1's stability
     /// rule.
@@ -1000,6 +1006,8 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             ledger: fulgurite::spawn::Ledger::new(),
             timer_coalesced: 0,
             unspawned: 0,
+            refusals: fulgurite::deferred::Refusals::default(),
+            workers: None,
             unknown_kind: 0,
             running: Vec::new(),
             sub_started: 0,
@@ -1707,6 +1715,10 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             // run the wrong step.
             None => *unknown_kind += 1,
         });
+        // The tables' refusal counters, read while the application is
+        // in hand (M92/T92.36): the hooks take `&mut`, and what reads
+        // this has `&self`.
+        self.refusals = fulgurite::deferred::refusals(&mut self.app);
         done.changed
     }
 
@@ -1844,6 +1856,39 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// How many spawns were refused for want of a spawner.
     pub fn unspawned(&self) -> usize {
         self.unspawned
+    }
+
+    /// **What the application's own tables have refused**, as of the
+    /// last pump — M92/T92.36.
+    ///
+    /// The outbox, the timers and the subscription set are sized by the
+    /// application (`Outbox<N>` and its siblings), and a full one
+    /// refuses and counts. These are those counts, so a capacity chosen
+    /// too small is a number a host, a test or an agent can read
+    /// (`app.diagnostics`, the `deferred` block) rather than work that
+    /// silently never ran.
+    pub fn refusals(&self) -> fulgurite::deferred::Refusals {
+        self.refusals
+    }
+
+    /// Say how many threads [`Host::pool`] may start. `Program::workers`
+    /// calls this; unset, the pool is sized for the machine.
+    pub fn set_workers(&mut self, workers: Workers) {
+        self.workers = Some(workers);
+    }
+
+    /// **The thread pool a window installs for this host** —
+    /// M92/T92.36.
+    ///
+    /// At the caps [`Host::set_workers`] gave, or else
+    /// [`Workers::for_machine`] with this application's own subscription
+    /// capacity: the pool is sized from the application and the program,
+    /// and `fulgurite::spawn::Threads` holds no number of its own. It
+    /// starts no thread until the first job.
+    pub fn pool(&mut self) -> fulgurite::spawn::Threads {
+        let subscriptions = self.app.subscriptions().map_or(0, |s| s.capacity());
+        let w = self.workers.unwrap_or_else(|| Workers::for_machine(subscriptions));
+        fulgurite::spawn::Threads::new(w.pool, w.long)
     }
 
     /// Job failures no application message reported — M47/T47.0, R7-F9.
@@ -3308,6 +3353,37 @@ fn spawn_on<M: Send + 'static>(
             }
             false
         }
+    }
+}
+
+/// How many threads a window's spawner may start — M92/T92.36.
+///
+/// `Program::workers` sets it. Until T92.36 both were constants in the
+/// core's pool (4 and 32), which no application could change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Workers {
+    /// The most pool workers. Started lazily, one when a job arrives and
+    /// none is free; at least one is always allowed.
+    pub pool: usize,
+    /// The most threads for subscriptions' jobs alive at once. Past it a
+    /// subscription is not started and its failure is reported.
+    pub long: usize,
+}
+
+impl Workers {
+    /// What a program that does not say gets: a pool of the machine's
+    /// parallelism, held between 2 and 4, and room for twice
+    /// `subscriptions` long threads.
+    ///
+    /// At least two workers so one slow job cannot hold a timer's job
+    /// back; at most four because a UI's deferred work is short and
+    /// rare. Twice the subscription capacity because a body that
+    /// ignores its stop flag keeps its thread a while after it is
+    /// stopped (M91/T91.35). `subscriptions` is the application's own
+    /// table size, so an application that declares none starts none.
+    pub fn for_machine(subscriptions: usize) -> Workers {
+        let n = std::thread::available_parallelism().map_or(2, |n| n.get());
+        Workers { pool: n.clamp(2, 4), long: 2 * subscriptions }
     }
 }
 

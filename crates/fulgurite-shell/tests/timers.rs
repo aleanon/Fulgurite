@@ -17,7 +17,7 @@
 use fulgurite::event::App;
 use fulgurite::prelude::*;
 use fulgurite_widgets::prelude::*;
-use fulgurite::deferred::{Descriptor, Outbox, Timers};
+use fulgurite::deferred::{AnyOutbox, AnyTimers, Descriptor, Outbox, Timers};
 use fulgurite::spawn::{Job, JobFn, Spawner};
 use fulgurite::Rebuild;
 use fulgurite_shell::Host;
@@ -33,8 +33,8 @@ struct Ui {
 #[derive(Default)]
 struct Work {
     ui: Ui,
-    outbox: Outbox,
-    timers: Timers,
+    outbox: Outbox<32>,
+    timers: Timers<8>,
     fired: Vec<u64>,
 }
 
@@ -60,10 +60,10 @@ impl App for Work {
         this.fired.push(m);
         true
     }
-    fn outbox(&mut self) -> Option<&mut Outbox> {
+    fn outbox(&mut self) -> Option<&mut AnyOutbox> {
         Some(&mut self.outbox)
     }
-    fn timers(&mut self) -> Option<&mut Timers> {
+    fn timers(&mut self) -> Option<&mut AnyTimers> {
         Some(&mut self.timers)
     }
     fn job_for(d: Descriptor) -> Option<JobFn<u64>> {
@@ -198,7 +198,7 @@ fn a_long_frame_catches_up_instead_of_dropping_ticks() {
 
 #[test]
 fn a_nonsense_period_is_refused_and_counted() {
-    let mut t = Timers::new();
+    let mut t: Timers<8> = Timers::new();
     assert!(!t.every(TICK, 1, 0.0), "a zero period is an infinite loop");
     assert!(!t.every(TICK, 2, -5.0));
     assert!(!t.every(TICK, 3, f32::NAN), "a NaN period never fires");
@@ -227,9 +227,9 @@ fn a_huge_dt_returns_within_the_watchdog() {
     const WATCHDOG: std::time::Duration = std::time::Duration::from_millis(200);
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let mut t = Timers::new();
+        let mut t: Timers<8> = Timers::new();
         assert!(t.every(TICK, 1, 16.0), "setup: the timer was accepted");
-        let mut out = Outbox::new();
+        let mut out: Outbox<32> = Outbox::new();
         let started = std::time::Instant::now();
         let fired = t.advance(1e9, &mut out);
         let _ = tx.send((fired, t.earliest(), out.len(), started.elapsed()));
@@ -248,7 +248,7 @@ fn a_huge_dt_returns_within_the_watchdog() {
             );
             assert!(took < WATCHDOG);
             assert_eq!(done.fired(), 62_500_000, "1e9 ms of 16 ms periods");
-            assert_eq!(done.delivered, Outbox::CAPACITY, "the outbox filled, and no further");
+            assert_eq!(done.delivered, 32, "the outbox filled, and no further");
             let r = remaining.expect("the timer is still running");
             assert!(r > 0.0 && r <= 16.0, "remaining {r} is not in (0, 16]");
         }
@@ -339,10 +339,10 @@ impl App for Where {
         this.inner.fired.push(m);
         true
     }
-    fn outbox(&mut self) -> Option<&mut Outbox> {
+    fn outbox(&mut self) -> Option<&mut AnyOutbox> {
         Some(&mut self.inner.outbox)
     }
-    fn timers(&mut self) -> Option<&mut Timers> {
+    fn timers(&mut self) -> Option<&mut AnyTimers> {
         Some(&mut self.inner.timers)
     }
     fn job_for(d: Descriptor) -> Option<JobFn<u64>> {
@@ -364,7 +364,7 @@ fn twenty_firings_create_at_most_the_pool() {
     use fulgurite::spawn::Threads;
     const FIRINGS: usize = 20;
 
-    let pool = Threads::new();
+    let pool = Threads::new(4, 32);
     let cap = pool.cap();
     let mut h: Host<Where, Rebuild> = Host::new(Where::default(), 100, 50);
     h.set_spawner(Box::new(pool));
@@ -399,9 +399,9 @@ fn twenty_firings_create_at_most_the_pool() {
 /// the outbox delivers every firing with nothing counted.
 #[test]
 fn an_hour_returns_and_a_stall_that_fits_delivers_everything() {
-    let mut t = Timers::new();
+    let mut t: Timers<8> = Timers::new();
     t.every(TICK, 1, 16.0);
-    let mut out = Outbox::new();
+    let mut out: Outbox<32> = Outbox::new();
     let started = std::time::Instant::now();
     let fired = t.advance(3_600_000.0, &mut out).fired();
     println!(
@@ -438,13 +438,13 @@ fn an_hour_returns_and_a_stall_that_fits_delivers_everything() {
 /// reads from the next deadline.
 #[test]
 fn every_twice_then_cancel_leaves_no_timer() {
-    let mut t = Timers::new();
+    let mut t: Timers<8> = Timers::new();
     assert!(t.every(TICK, 1, 50.0), "setup: the first declaration was accepted");
     assert!(t.every(TICK, 1, 30.0), "setup: the second declaration was accepted");
     let held = t.len();
     let next = t.earliest();
     t.cancel(TICK, 1);
-    let mut out = Outbox::new();
+    let mut out: Outbox<32> = Outbox::new();
     let fired = t.advance(1000.0, &mut out).fired();
     println!(
         "every twice: {held} timers held (want 1), next due {next:?} (want 30.0); after one \
@@ -472,8 +472,8 @@ struct ClockUi {
 #[derive(Default)]
 struct Clock {
     ui: ClockUi,
-    outbox: Outbox,
-    timers: Timers,
+    outbox: Outbox<32>,
+    timers: Timers<8>,
     ticks: u32,
 }
 
@@ -498,10 +498,10 @@ impl App for Clock {
         this.ui.count.set_str(&this.ticks.to_string());
         true
     }
-    fn outbox(&mut self) -> Option<&mut Outbox> {
+    fn outbox(&mut self) -> Option<&mut AnyOutbox> {
         Some(&mut self.outbox)
     }
-    fn timers(&mut self) -> Option<&mut Timers> {
+    fn timers(&mut self) -> Option<&mut AnyTimers> {
         Some(&mut self.timers)
     }
     fn now(d: Descriptor) -> Option<u64> {

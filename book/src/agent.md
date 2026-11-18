@@ -111,7 +111,12 @@ and `input.fill` feed long text in chunks and pump between them. The
 `input.type` reply's `chars` is the number of characters that reached
 the queue — `sent` less `dropped` — and `app.diagnostics` carries the
 host's `dropped_inputs` count, ever. A fill the queue cut short is an
-error that says so, rather than blaming the control. It also carries
+error that says so, rather than blaming the control. Its `deferred`
+block is the same idea for the application's own tables: an outbox, a
+timer table and a subscription set are each as large as the application
+made them, and the block counts what a full one refused
+(`outbox_refused`, `timers_refused`, `subscriptions_refused`) and the
+timer firings that found no room (`timer_firings_coalesced`). It also carries
 `open_overlays`, how many popups the last frame painted (M90/T90.2):
 a press outside every open one dismisses them, so a drive asks before it
 sends a press whose meaning depends on it.
