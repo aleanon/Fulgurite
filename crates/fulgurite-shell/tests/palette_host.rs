@@ -252,3 +252,40 @@ fn an_equal_palette_marks_nothing() {
     println!("layouts: {before} -> {}", layouts(&h));
     assert_eq!(layouts(&h), before, "an unchanged palette still laid the probe out");
 }
+
+// ---- what mirroring is not: M92/T92.33 (R-g-critic-3, D13) -------------
+
+/// **Mirrored padding does not survive a palette change** — the limit,
+/// held as it stands.
+///
+/// `fulgurite::i18n::mirror_styles` is applied to the resolved styles by
+/// hand, because no host holds a direction. `Host::set_palette`
+/// re-cascades from the seeds, so the next theme change un-mirrors the
+/// tree in silence. D13 withdrew right-to-left layout as a claim and
+/// queued holding a direction on the host as its own milestone; this is
+/// the test that goes red when that milestone lands.
+///
+/// The review's showing asserted the padding survives and is red on
+/// this code: "left 8, right 2 after the palette change (mirrored was
+/// left 2, right 8)".
+#[test]
+fn mirrored_padding_does_not_survive_a_palette_change() {
+    use fulgurite::style::Edges;
+    let mut h = settled();
+    let pad = Edges { left: 8.0, right: 2.0, top: 0.0, bottom: 0.0 };
+    h.set_stylesheet(&[Rule::new(Selector::Id("note"), Patch::new().padding(pad))]);
+    let note = h.styles.iter().position(|s| s.padding == pad).expect("setup: the rule reached the label");
+    fulgurite::i18n::mirror_styles(<Ui as Widget>::SEEDS, &mut h.styles, fulgurite::Direction::RightToLeft);
+    let mirrored = (h.styles[note].padding.left, h.styles[note].padding.right);
+    assert_eq!(mirrored, (2.0, 8.0), "setup: the padding was mirrored");
+
+    h.set_palette(Palette::DARK);
+    let after = (h.styles[note].padding.left, h.styles[note].padding.right);
+    println!("mirrored padding (left, right) {mirrored:?}; after set_palette {after:?}");
+    assert_eq!(
+        after,
+        (8.0, 2.0),
+        "the padding is not the sheet's again after a palette change: a host keeps a direction now, and the limit the \
+         rustdoc and the book state is gone"
+    );
+}

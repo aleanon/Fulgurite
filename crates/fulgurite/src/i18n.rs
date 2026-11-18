@@ -1,23 +1,39 @@
-//! Translation and text direction — `docs/plan-capabilities.md` T15.9.
+//! A translation table and style mirroring — `docs/plan-capabilities.md`
+//! T15.9.
+//!
+//! # Parts, not a feature
+//!
+//! **Nothing in the framework calls this module** (M92/T92.33, D13 of
+//! `docs/plan-goal-fixes-d06e7bec.md`). No host, session, `Program` or
+//! widget holds a [`Direction`] or a [`Catalogue`]: a window has no
+//! locale, no direction and no translation path, and a right-to-left
+//! application gets a left-to-right layout. What is here is a table an
+//! application looks its own strings up in, and a function it may apply
+//! to a style array by hand, with the limits [`mirror_styles`] lists.
+//! Wiring them through a host (a direction held by the host and applied
+//! inside the cascade, a row placed from its trailing edge, a locale a
+//! program can switch) is queued as its own milestone, recorded in that
+//! plan's §5. Until then right-to-left *layout* and run-time translation
+//! are not things this framework does.
+//!
+//! Right-to-left **text** is a different matter and works: one run is
+//! shaped and drawn in its own direction by the shell's `Shaping::Complex`.
 //!
 //! # A `const` catalogue, because the target may have no allocator
 //!
 //! A [`Catalogue`] is a sorted `&'static [(&str, &str)]` — the same
 //! shape [`crate::font::BakedFace`] uses for glyphs, and for the same
 //! reason: on an embedded target it lives in flash and costs no RAM,
-//! and on a desktop it is just as good. A loadable catalogue is a
-//! desktop concern and belongs above this, behind `alloc`.
+//! and on a desktop it is just as good. There is no loadable catalogue:
+//! a table read from a file at run time would sit above this, behind
+//! `alloc`, and has not been written.
 //!
-//! # Two halves, and only one of them needs a shaper
+//! # Mirroring is not bidirectional text
 //!
 //! **Mirroring** — a right-to-left locale swapping `Align::Start` and
-//! `End`, and left and right padding — is layout, and works with the
-//! text stack this framework already has. **Bidirectional text** — a
-//! Hebrew phrase inside an English sentence — needs a real shaper and
-//! is T15.8's separate crate. Splitting them means an application can
-//! have a mirrored Arabic UI before it has an Arabic *shaper*, which is
-//! most of the way there and is what `docs/text-render-adoption-
-//! decision.md` deferred.
+//! `End`, and left and right padding — is a rewrite of resolved styles
+//! and needs no shaper. **Bidirectional text** — a Hebrew phrase inside
+//! an English sentence — needs one, and is `fulgurite-text`'s.
 
 /// Which way a locale runs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -135,8 +151,12 @@ pub fn mirror_edges(e: crate::style::Edges, dir: Direction) -> crate::style::Edg
 /// what right to left changes for a row and is layout's to do; mirror a
 /// stack's horizontal alignment, which shares one field with its
 /// vertical; or survive a re-cascade. No host calls it, and
-/// `set_stylesheet`, `set_palette` and `style_by` each re-cascade from
-/// the seeds, so a caller applies it again after each.
+/// `set_stylesheet`, `set_palette`, `style_by` and `palette_by` each
+/// re-cascade from the seeds, so a caller applies it again after each.
+/// Two tests hold the first and the last as they stand
+/// (`tests/i18n.rs` here, `tests/palette_host.rs` in the shell), so the
+/// milestone that wires a direction through a host finds them
+/// (M92/T92.33).
 pub fn mirror_styles(seeds: &[crate::style::Seed], styles: &mut [crate::style::Style], dir: Direction) {
     if !dir.is_rtl() {
         return;

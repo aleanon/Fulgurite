@@ -164,3 +164,33 @@ fn mirroring_still_flips_a_columns_horizontal_alignment() {
     println!("RTL column {w} px wide: the 10 px child at x {} (want {}, end-aligned)", st[1].pos.x, w - 10.0);
     assert_eq!(st[1].pos.x, w - 10.0, "a right-to-left locale did not mirror a column's child");
 }
+
+// ---- what mirroring is not: M92/T92.33 (R-g-critic-3, D13) -------------
+
+/// **Mirroring does not reverse a row** — the limit, held as it stands.
+///
+/// Right to left changes a row's main-axis order: the first child goes
+/// to the right. `mirror_styles` rewrites `align` and padding and
+/// nothing else, so child 0 stays left of child 1. D13 withdrew the
+/// claim that this module is a right-to-left *layout* and queued the
+/// wiring (a direction on the host, applied inside the cascade, and a
+/// row placed from its trailing edge) as its own milestone; until then
+/// this is what a caller gets, and the rustdoc says so.
+///
+/// The review's showing asserted the opposite, child 0's x greater than
+/// child 1's, and is red on this code: "child 0 at x 0, child 1 at x
+/// 16". When the milestone reverses the row, this test goes red and is
+/// rewritten with it.
+#[test]
+fn mirroring_does_not_reverse_a_rows_order() {
+    let mut ui = Toolbar { icon: Fixed { w: 16.0, h: 10.0 }, label: Fixed { w: 40.0, h: 40.0 } };
+    let st = mirrored(&mut ui);
+    println!("RTL row: child 0 at x {}, child 1 at x {} (a reversed row would have 0 right of 1)", st[1].pos.x, st[2].pos.x);
+    assert!(st[2].pos.x > 0.0, "setup: the second child is not beside the first");
+    assert!(
+        st[1].pos.x < st[2].pos.x,
+        "child 0 at x {}, child 1 at x {}: mirroring reversed a row, so the limit the rustdoc and the book state is gone",
+        st[1].pos.x,
+        st[2].pos.x
+    );
+}

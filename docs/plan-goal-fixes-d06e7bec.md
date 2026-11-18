@@ -1230,6 +1230,19 @@ by no host, and mirroring does not reverse a row.
   not a feature; R-g-critic-3 closes as `decided-against` with the
   queued milestone named; §5 gains the line. On the wire branch this
   task becomes its own milestone plan.
+- **Done 2026-11-18, on the withdraw branch (D13).** Nothing was wired.
+  - Both of the review's showings are red on the code as written: a
+    mirrored row has child 0 at x 0 and child 1 at x 16, and padding
+    mirrored to (2, 8) is (8, 2) again after `Host::set_palette`.
+  - The claim is withdrawn where it was made: the `fulgurite::i18n`
+    module's rustdoc (it promised a loadable catalogue and "a mirrored
+    Arabic UI"), `mirror_styles`' own, and the book's text chapter,
+    which now says right-to-left layout is not available from a window.
+  - The two limits are held by tests as they stand, so the milestone
+    that wires a direction finds them: `crates/fulgurite/tests/i18n.rs`
+    and the shell's `tests/palette_host.rs`.
+  - **The queued milestone has no number yet.** §5 names what it must
+    build; the coordinator gives it an id in AGENT.md's queue.
 
 **Close group 3: Phase C.**
 
@@ -2200,6 +2213,16 @@ are packages the owner installs, which T92.3's probes check for.
 - **It does not build a GLES 3.0 path, a horizontal scroll axis,
   subscriptions below std or CJK composition on Android.** Each is
   named in its task as a recorded limit.
+- **It does not wire direction or translation through a host** (D13,
+  T92.33). The claim is withdrawn and the wiring is queued as its own
+  milestone, not yet numbered or planned. It must build: a direction
+  held by `Host` and `Session` with a setter on `Program`; mirroring
+  applied inside the cascade, so a stylesheet or palette change keeps
+  it; a row placed from its trailing edge under right to left; a
+  locale a program can switch at run time; and a catalogue that can be
+  loaded, or the decision that there is none. It needs a showcase entry
+  and a drive under both strategies. The two tests T92.33 added hold
+  today's limits and go red when it lands.
 - **It does not touch M62 to M64**, the `.lss` milestones, which stay
   queued as they are. T92.63's cascade row moves a baseline M62 reads.
 

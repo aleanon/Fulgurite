@@ -359,15 +359,27 @@ A `Basic` glyph has no phase, so nothing a program drew before M81 moves.
 What the thirds cost a real screen, and how close each is to the glyph
 really moved a third, are in `docs/results-text.md` (M81/T81.7, M81/T81.8).
 
-## Localisation
+## Localisation: parts, not a feature
 
-A `Catalogue` is a sorted `&'static [(&str, &str)]` — the same shape a
-baked font uses, and for the same reason. On an embedded target it lives
-in flash and costs no RAM; on a desktop it is just as good.
+The framework does not localise an application. The core has two parts
+an application can use by hand, and no host, session or `Program` calls
+either of them.
 
-A *loadable* catalogue is a desktop concern and belongs above this layer,
-behind `alloc`. Text direction travels with the catalogue, because a
-translation and the direction it reads in are not independent choices.
+- A `Catalogue` is a sorted `&'static [(&str, &str)]` — the same shape a
+  baked font uses, and for the same reason: on an embedded target it
+  lives in flash and costs no RAM. An application looks its own strings
+  up in it and writes them into its labels. There is no locale a program
+  can switch at run time, and no catalogue loaded from a file.
+- `mirror_styles` swaps start and end alignment and left and right
+  padding in a resolved style array. It does not reverse a row, and the
+  next stylesheet or palette change undoes it.
+
+So **right-to-left layout is not available from a window**: an Arabic or
+Hebrew application gets its text shaped right to left inside each run,
+and a left-to-right arrangement of everything around it. Holding a
+direction in the host and reversing rows is a milestone of its own,
+queued and not started; `docs/plan-goal-fixes-d06e7bec.md` §5 records
+it.
 
 ## What you inherit and what you do not
 

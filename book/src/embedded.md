@@ -42,7 +42,7 @@ and then fail deep inside a dependency.
 
 | tier | you get | you lose |
 |---|---|---|
-| `core` | the tree, layout, paint, events, `Either`, `BakedFace`, animation, i18n | `List`, `Dyn`, `Repeat`, `String` storage |
+| `core` | the tree, layout, paint, events, `Either`, `BakedFace`, animation, a translation table | `List`, `Dyn`, `Repeat`, `String` storage |
 | `alloc` | the escape hatches, owned text | — |
 | `std` | `observe`, `reload`, the shell, the windowing crate | — |
 

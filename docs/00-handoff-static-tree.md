@@ -1367,6 +1367,12 @@ The years go to:
   its box's left (x 0), not aligned to its right; and `AppBar`'s title
   cut keeps its `…` at the right whatever the direction, owed to the
   next task that touches `AppBar`.
+  *M92/T92.33:* right-to-left **layout** and translation are
+  **WITHDRAWN as a claim** (D13 of `docs/plan-goal-fixes-d06e7bec.md`):
+  the core's `Direction`, `Catalogue` and `mirror_styles` are parts no
+  host calls, mirroring does not reverse a row and does not survive a
+  re-cascade, and wiring a direction and a locale through `Program` is
+  queued as its own milestone (that plan's §5).
   *M81/T81.1:* the crate edge is **DECIDED** and turned round
   (`docs/plan-shaped-paint.md`, D1 a and c): the text crate depends on
   the core alone, the shell reaches it behind its default-off `shaping`
