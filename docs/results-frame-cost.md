@@ -494,6 +494,12 @@ frames are the figures of the Idle section above.
 
 **Allocations**: `tests/alloc_gate.rs`, 19 tests, every arm 0.
 
+**Size**, which the kill did not name: the release window
+`scripts/check_minimal_size.sh` measures, `examples/minimal`, is
+2,876,614 B of `.text` on the driver and 2,873,174 B at the commit
+before the port: **+3,440 B, 0.12%**. Not attributed: no symbol diff
+of the two was taken.
+
 **The same frames.** The workspace's tests with the shadow oracle
 compiled in judged 1,703 frames and reported no divergence (1,686 and
 none at the parent; the difference is the new gate's own frames). The

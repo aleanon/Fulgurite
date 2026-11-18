@@ -1101,6 +1101,8 @@ kill rule.
   - **Wakes:** `just idle-count`, every leg inside its bounds (0
     frames still; 1,000 frames for 500 periods of the timer).
     **Allocations:** `alloc_gate.rs`, 19 tests, every arm 0.
+  - **Size**, not in the kill: `examples/minimal`'s release `.text` is
+    +3,440 B (0.12%).
   - **The gate's second arm** is `Host` on the same session,
     compared frame by frame with the fixture's arm: equal on all eight
     steps and their echoes. The injection, `update` moved after layout
