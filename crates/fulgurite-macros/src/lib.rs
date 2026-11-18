@@ -2703,13 +2703,15 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
         state_field = Some(f);
     }
     let split = state_field.is_some();
-    let (state_ty, state_expr) = match state_field {
+    let (state_ty, state_expr, lent) = match state_field {
         Some(f) => {
             let ident = f.ident.as_ref().unwrap();
             let ty = &f.ty;
-            (quote! { #ty }, quote! { &mut self.#ident })
+            (quote! { #ty }, quote! { &mut self.#ident }, quote! { &self.#ident })
         }
-        None => (quote! { Self }, quote! { self }),
+        // An unsplit application's state contains the tree, so it has
+        // nothing to lend a row bind beside it (M92/T92.90).
+        None => (quote! { Self }, quote! { self }, quote! { &() }),
     };
 
     let (impl_g, ty_g, where_g) = input.generics.split_for_impl();
@@ -2736,6 +2738,11 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
             #[inline]
             fn tree_mut(&mut self) -> &mut Self::Tree {
                 &mut self.#tree_ident
+            }
+
+            #[inline]
+            fn layout_parts(&mut self) -> (&mut Self::Tree, &dyn ::core::any::Any) {
+                (&mut self.#tree_ident, #lent)
             }
 
             fn update_marked(

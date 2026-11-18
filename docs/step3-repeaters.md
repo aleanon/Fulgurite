@@ -29,7 +29,9 @@ const _: () = assert!(ListApp::NODE_COUNT == 3);   // header + list + root
 ```
 
 Runtime shape: `count` (logical rows), `scroll`, uniform `item_extent`, a
-`bind: fn(&mut T, usize)` that configures a recycled instance for a row,
+`bind: fn(&mut T, usize)` that configures a recycled instance for a row
+(since M92/T92.90 `fn(&mut T, usize, &S)`: it is lent the application's
+state, `docs/events-decision.md`),
 and a `RefCell` side arena holding the window's `Vec<T>` instances plus
 their `NodeState`s. The repeater's `up` computes the visible range from
 its height constraint (it is its own scrollport), recycles and binds the

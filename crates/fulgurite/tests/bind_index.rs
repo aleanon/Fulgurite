@@ -70,7 +70,7 @@ struct Ui {
     solo: Solo,
     pane: Pane,
     #[widget_id("pick")]
-    pick: Select<()>,
+    pick: Select<(), ()>,
 }
 
 fn id(wid: &str) -> usize {

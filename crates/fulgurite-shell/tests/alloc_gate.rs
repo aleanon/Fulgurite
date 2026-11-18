@@ -154,7 +154,7 @@ struct PlainApp {
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 0.0)]
 struct HatchUi {
-    list: Repeat<Row>,
+    list: Repeat<Row, ()>,
     items: List<Row>,
     tabs: Either<Pane, Row>,
     island: Dyn<HatchApp>,
@@ -259,16 +259,47 @@ fn a_frame_holding_every_hatch_allocates_nothing() {
 /// before storing, which is the same machinery `#[bind]` generates for
 /// a table node; `set(format!(…))` heap-allocates per row per frame and
 /// is what a bind author writes first.
-fn bind_row(row: &mut Row, i: usize) {
-    fulgurite::bind::format_into(&mut row.name, format_args!("row {i}"));
+///
+/// **It reads the state the layout lends it** (M92/T92.90): the arm is a
+/// split application whose rows show a number from its `#[state]`, so
+/// what is measured is the lending as well as the write. The setup
+/// asserts that the lent value is what the rows show.
+fn bind_row(row: &mut Row, i: usize, s: &Base) {
+    fulgurite::bind::format_into(&mut row.name, format_args!("row {}", s.base + i));
+}
+
+/// What [`bind_row`] reads.
+#[derive(Default)]
+struct Base {
+    base: usize,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct LentUi {
+    list: Repeat<Row, Base>,
+}
+
+#[derive(DeriveApp, Default)]
+struct LentApp {
+    #[tree]
+    ui: LentUi,
+    #[state]
+    store: Base,
 }
 
 #[test]
 fn a_repeater_whose_bind_writes_text_allocates_nothing() {
-    let mut app = HatchApp::default();
+    let mut app = LentApp::default();
+    app.store.base = 4_000;
     app.ui.list = Repeat::new(10_000, 20.0, bind_row);
     let mut host: Whole<_> = Host::new(app, 320, 400);
     let (a, f) = per_pump(&mut host, 100);
+    assert_eq!(
+        host.app.ui.list.instance(0).name.as_str(),
+        "row 4000",
+        "setup: the bind did not read the state it was lent"
+    );
     assert_eq!(
         (a, f),
         (0.0, 0.0),

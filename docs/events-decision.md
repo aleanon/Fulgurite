@@ -137,6 +137,57 @@ so there is no ledger entry, no epoch and nothing for a swap to carry;
 `docs/seams-decision.md` §3 has the options that were turned down. What
 `now` declines is a job's, as before.
 
+### A row bind is lent the state, 2026-11-19 (M92/T92.90)
+
+A repeater's row bind is a `fn` pointer for rule 2's reason, and until
+T92.90 its only arguments were the row and its index: `fn(&mut T,
+usize)`. So a list of the application's own data had one place to read
+it from, a global. The showcase's sidebar kept its selection in a
+thread-local for exactly that, which the `alloc` tier does not have and
+two hosts of one program share (R-g-api-1). The bind is
+`fn(&mut T, usize, &S)` now, and rule 2 already says how `S` arrives:
+as a dispatch-time argument, never a capture, so a hot reload still
+re-supplies the pointer and the state is whatever the loaded build is
+handed.
+
+**Where it comes from.** A bind runs inside layout, and layout borrows
+the tree mutably, so the state has to be lent in the same borrow:
+
+- `App::layout_parts` answers with the tree beside the state. The derive
+  writes it for a split application (`#[state]`), whose state is a
+  sibling of the tree. An unsplit application's state *is* the
+  application and contains the tree, so it has nothing to lend, and its
+  repeaters are `Repeat<Row, ()>`.
+- The frame driver puts that state on `LayoutCx`, erased, for the reason
+  the measurer there is a `dyn`: a type parameter on the context would
+  be viral through every `layout` signature
+  (`crates/fulgurite/src/invalidate.rs` records that decision). A
+  repeater finds it by type; `()` is always found. One or two type-id
+  comparisons per repeater laid out, none per row.
+- A hand-built context lends with `LayoutCx::with_state`.
+
+**A pass lent no `S` binds nothing.** That is the right answer for a
+caller that lays a node out between frames with no application to
+borrow from: the rows it finds are the rows the frame bound. Where they
+are not (a first layout, a scrolled window) a row would be drawn that
+no bind filled in, so the layout panics and names both types and the
+three ways a state is lent. That is also why `App::layout_parts` can be
+a provided method: a hand-written split application that forgets it
+fails on its first frame, by name, not in silence.
+
+**What it does not change.** A bind still runs only when its repeater
+is laid out, so a data change is still reported, by a bound
+`Repeat::generation` or `Host::invalidate` (M41/T41.3). The candidates
+that were turned down: a bind pass before layout (the window is not
+known until the repeater has its box), and a typed state on the context
+(viral, as above).
+
+`crates/fulgurite-shell/tests/repeat_data.rs` holds the two-host case,
+which read host B's rows in host A while the path was a global;
+`fixtures/embedded/tests/row_state.rs` holds it on the `alloc` tier
+against the `no_std` core; `crates/fulgurite/tests/repeat_rebind.rs`
+holds the pass that is lent nothing.
+
 ## What is given up, priced
 
 - **Introspectable actions.** `Msg::Save` names itself; an `fn` pointer

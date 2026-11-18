@@ -176,12 +176,12 @@ pub struct Sidebar {
     #[widget_id("brand_sub")]
     sub: Label,
     #[widget_id("nav")]
-    nav: Repeat<NavItem>,
+    nav: Repeat<NavItem, Store>,
 }
 
 /// **One sidebar row, wrapped so the sheet can name it.** A row
 /// template's root carries no id or class of its own -- an attribute lives
-/// on a parent's field -- so a bare `Repeat<NavRow>` could be styled only
+/// on a parent's field -- so a bare `Repeat<NavRow, Store>` could be styled only
 /// by kind. The class on this field is a name in the repeater's row
 /// template, which `include_lss!` accepts since M91/T91.42
 /// (`Widget::ARENA_NAMES`); before it, `showcase.lss` had to say `navrow`.
@@ -721,8 +721,6 @@ fn wake(s: &Show) -> Option<f32> {
 /// Put the selected entry on the stage and bring the header into step.
 fn rebuild(s: &mut Show) {
     let e = &CATALOG[s.store.selected];
-    // The sidebar's highlight: its bind reads this (`nav.rs`).
-    nav::set_selected(s.store.selected);
     s.store.needs_seed = true;
     let h = &mut s.ui.main.header;
     h.crumb.set(format!("{} / {}", e.group, e.name));
@@ -735,12 +733,16 @@ fn rebuild(s: &mut Show) {
 
 /// One sidebar row: a group heading, or an entry under one.
 ///
+/// **The highlight is read from the state the layout lends** — M92/T92.90.
+/// It was a thread-local that `rebuild` wrote, because a bind had no
+/// other way to see the selection.
+///
 /// **Writes only `&'static str`s and flags** — a bind runs every frame,
 /// and a `format!` here would be one allocation per row per frame, the
 /// defect M29/T29.5 found in a fixture's bind. The heading rows are
 /// computed from `CATALOG`'s order, which `each_group_appears_once` keeps
 /// honest.
-fn bind_nav(item: &mut NavItem, i: usize) {
+fn bind_nav(item: &mut NavItem, i: usize, store: &Store) {
     let r = &mut item.row;
     match catalog::nav_item(i) {
         catalog::NavItem::Heading(g) => {
@@ -751,7 +753,7 @@ fn bind_nav(item: &mut NavItem, i: usize) {
         catalog::NavItem::Entry(k) => {
             r.label = CATALOG[k].name;
             r.kind = RowKind::Item;
-            r.selected = k == nav::selected();
+            r.selected = k == store.selected;
         }
     }
     r.on_click = |s: &mut Store, cx: &EventCtx| {
@@ -3670,7 +3672,7 @@ mod tests {
             .find(|&r| catalog::nav_item(r) == catalog::NavItem::Entry(target))
             .expect("entry 15 has no sidebar row");
         let mut item = NavItem::default();
-        bind_nav(&mut item, r);
+        bind_nav(&mut item, r, &s.store);
         let row = &item.row;
         assert_eq!(row.label, CATALOG[target].name, "the row is not labelled with its entry");
         let mut cx = press_at(0.0, 0.0);
@@ -3681,7 +3683,10 @@ mod tests {
         fulgurite::event::App::update(&mut s);
         println!("after picking sidebar row {r}: {} ({})", CATALOG[s.store.selected].name, s.store.selected);
         assert_eq!(s.store.selected, target, "the handler picked the wrong entry");
-        assert_eq!(nav::selected(), target, "the sidebar's highlight did not follow");
+        // The highlight is the state's, which the next layout lends the
+        // bind (M92/T92.90).
+        bind_nav(&mut item, r, &s.store);
+        assert!(item.row.selected, "the sidebar's highlight did not follow");
     }
 }
 
@@ -4046,12 +4051,12 @@ mod grid_bind_allocs {
     fn rebinding_a_grid_row_allocates_nothing() {
         let mut r = super::stage::GridRow::default();
         // The first bind fills the cells, which may allocate.
-        super::catalog::grid_row(&mut r, 7);
+        super::catalog::grid_row(&mut r, 7, &());
         assert_eq!(r.name.l.as_str(), "file-007.rs", "setup: the bind did not write row 7's name");
         const FRAMES: usize = 10;
         let before = ALLOCS.with(Cell::get);
         for _ in 0..FRAMES {
-            super::catalog::grid_row(&mut r, 7);
+            super::catalog::grid_row(&mut r, 7, &());
         }
         let n = ALLOCS.with(Cell::get) - before;
         println!("{FRAMES} re-binds of one grid row: {n} allocations ({} a bind) / bound 0", n as f32 / FRAMES as f32);

@@ -16,11 +16,11 @@ use fulgurite::Event;
 use fulgurite_shell::Host;
 use fulgurite_widgets::prelude::*;
 
-fn button_row(b: &mut Button<App>, _: usize) {
+fn button_row(b: &mut Button<App>, _: usize, _: &()) {
     b.label = "row";
 }
 
-fn label_row(l: &mut Label, _: usize) {
+fn label_row(l: &mut Label, _: usize, _: &()) {
     l.set("text");
 }
 
@@ -30,9 +30,9 @@ struct Ui {
     #[widget_id("btn")]
     btn: Button<App>,
     #[widget_id("buttons")]
-    buttons: Repeat<Button<App>>,
+    buttons: Repeat<Button<App>, ()>,
     #[widget_id("labels")]
-    labels: Repeat<Label>,
+    labels: Repeat<Label, ()>,
 }
 
 #[derive(DeriveApp, Default)]

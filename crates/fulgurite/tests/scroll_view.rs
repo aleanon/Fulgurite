@@ -176,7 +176,7 @@ fn a_repeat_reports_itself_as_a_virtualizer() {
     // What A7's `W1008` lint keys on. Asserted here rather than only in
     // the agent crate so the signal cannot be removed from the core
     // without a core test failing.
-    let r = Repeat::<Tall>::new(10, 24.0, noop_bind);
+    let r = Repeat::<Tall, ()>::new(10, 24.0, noop_bind);
     assert!(r.virtualizes(), "a Repeat windows its content");
     assert!(!Tall::default().virtualizes(), "an ordinary container does not");
     assert!(!tall().virtualizes(), "and neither does a scroller");
@@ -201,15 +201,15 @@ fn the_repeaters_f32_scroll_ceiling_has_a_number() {
     // Deferred twice without one (`docs/step3-repeaters.md`). `f32`
     // holds consecutive integers exactly to 2^24; past that, one ulp of
     // `scroll` exceeds a row and rows become unreachable.
-    let r = Repeat::<Tall>::new(0, 24.0, noop_bind);
+    let r = Repeat::<Tall, ()>::new(0, 24.0, noop_bind);
     assert_eq!(r.max_addressable_rows(), 699_050, "24 px rows");
 
-    let fine = Repeat::<Tall>::new(0, 1.0, noop_bind);
+    let fine = Repeat::<Tall, ()>::new(0, 1.0, noop_bind);
     assert_eq!(fine.max_addressable_rows(), 16_777_216, "1 px rows");
 
     // The ceiling is a property of the extent, and a degenerate extent
     // addresses nothing rather than dividing by it.
-    let bad = Repeat::<Tall>::new(0, 0.0, noop_bind);
+    let bad = Repeat::<Tall, ()>::new(0, 0.0, noop_bind);
     assert_eq!(bad.max_addressable_rows(), 0);
 
     // At the ceiling, the last row is still selectable: one ulp of the
@@ -307,17 +307,17 @@ fn a_wheel_over_content_that_fits_is_declined() {
 const HUGE: usize = 50_000_000;
 const ROW: f32 = 20.0;
 
-fn size_row(f: &mut Fixed, _: usize) {
+fn size_row(f: &mut Fixed, _: usize, _: &()) {
     f.w = 50.0;
     f.h = ROW;
 }
 
-fn repeat_at_max_scroll(count: usize) -> (Repeat<Fixed>, Vec<NodeState>) {
-    let mut r = Repeat::<Fixed>::new(count, ROW, size_row);
+fn repeat_at_max_scroll(count: usize) -> (Repeat<Fixed, ()>, Vec<NodeState>) {
+    let mut r = Repeat::<Fixed, ()>::new(count, ROW, size_row);
     // Clamped at use to `max_scroll`, so this is "scrolled to the end".
     r.scroll = f32::MAX;
     let styles = pass::default_styles(&r);
-    let mut st = vec![NodeState::default(); <Repeat<Fixed> as Widget>::NODE_COUNT];
+    let mut st = vec![NodeState::default(); <Repeat<Fixed, ()> as Widget>::NODE_COUNT];
     let mut m = fulgurite::cx::BlockMetrics;
     let mut cx = fulgurite::LayoutCx::new(&mut m);
     // 380 px: a window of twenty rows, the review's shape.
@@ -332,7 +332,7 @@ fn repeat_at_max_scroll(count: usize) -> (Repeat<Fixed>, Vec<NodeState>) {
 /// from one extent below the row before it — the spacing a list of
 /// uniform rows must have, whatever its scroll? Returns
 /// `(checked, disagreements, worst spacing error in px)`.
-fn probe_versus_paint(r: &Repeat<Fixed>, st: &[NodeState]) -> (usize, usize, f32) {
+fn probe_versus_paint(r: &Repeat<Fixed, ()>, st: &[NodeState]) -> (usize, usize, f32) {
     let vh = st[0].size.h;
     let (mut checked, mut bad, mut worst) = (0, 0, 0.0f32);
     for k in 0..r.window_len() {

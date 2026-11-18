@@ -514,6 +514,16 @@ report is `Host::invalidate`. A marked repeater lays its rows out under
 `Changed::ALL`, since a row's indices are its arena's, not the main
 table's (`docs/plan-boundaries-repair.md` §2.3, §6).
 
+**DECIDED 2026-11-19 (M92/T92.90): a row bind is lent the application's
+state.** The bind is `fn(&mut T, usize, &S)` on a `Repeat<T, S>`: still
+a `fn` pointer, with the `#[state]` of a split application as its third
+argument, lent through `App::layout_parts` and carried, erased, on
+`LayoutCx`. A list of the application's own data no longer reads a
+global, which the `alloc` tier lacked and two hosts of one program
+shared. An unsplit application has nothing to lend and uses
+`Repeat<T, ()>` (`docs/events-decision.md`, "A row bind is lent the
+state").
+
 **A repeater's rows are not watched for visibility** (M85/T85.3, §12
 item 12): the host's pass lists table nodes carrying
 `NodeDesc::WATCHES_VIEW`, and arena rows are not in the table. Inside a

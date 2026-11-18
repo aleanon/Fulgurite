@@ -148,7 +148,7 @@ pub struct BodyRow {
 /// — eight times the framework's own cost for re-binding it. That is
 /// what the first version of this file was measuring and attributing to
 /// `Repeat::layout` (`docs/results-damage-precision.md` T29.5).
-fn bind_body(row: &mut BodyRow, i: usize) {
+fn bind_body(row: &mut BodyRow, i: usize, _: &()) {
     use fulgurite::bind::format_into;
     format_into(&mut row.a, format_args!("r{i}"));
     format_into(&mut row.b, format_args!("{:.2}", i as f32 * 1.37));
@@ -188,7 +188,7 @@ pub struct Ui {
     #[widget_id("sheet")]
     sheet: Sheet,
     #[widget_id("body")]
-    body: Repeat<BodyRow>,
+    body: Repeat<BodyRow, ()>,
 }
 
 #[derive(DeriveApp, Default)]
@@ -324,7 +324,7 @@ mod split {
         #[widget_id("sheet")]
         pub sheet: Sheet,
         #[widget_id("body")]
-        pub body: Repeat<BodyRow>,
+        pub body: Repeat<BodyRow, ()>,
     }
 
     /// What `on_bump` may touch. The tree is not in here.

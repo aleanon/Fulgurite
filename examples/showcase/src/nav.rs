@@ -3,15 +3,14 @@
 //! One row type for both a group heading and an entry, because the
 //! sidebar is one `Repeat` and a `Repeat` holds one row type. What a row
 //! is — its text, heading or entry, selected or not — is written by the
-//! repeater's bind, which is a plain `fn(&mut NavRow, usize)` and cannot
-//! see the application's state. So **the selection is a thread-local**
-//! ([`set_selected`]) that `rebuild` writes and the bind reads — a
-//! thread-local and not a process-wide static because the tests run one
-//! `Show` per thread, each with its own selection. That is the honest cost
-//! of a bind that cannot capture, and it is also why a selection change
-//! needs a whole-tree mark: `refresh` reports it, and showcase's
-//! `after_update` is on M29 §2.4's conservative path, so the repeater
-//! re-binds on that frame.
+//! repeater's bind, a plain `fn(&mut NavItem, usize, &Store)`: it cannot
+//! capture, and the layout pass lends it the application's state, where
+//! the selection lives (M92/T92.90). Until then **the selection was a
+//! thread-local** that `rebuild` wrote and the bind read, which two
+//! windows of one program would have shared. A selection change still
+//! needs the repeater laid out again: `refresh` reports it, and
+//! showcase's `after_update` is on M29 §2.4's conservative path, so the
+//! repeater re-binds on that frame.
 //!
 //! **The selected row's colours come from the stylesheet, not from
 //! here**, so a palette swap re-themes it: its text is the style's `color`,
@@ -19,8 +18,6 @@
 //! its accent — the tint behind it and the bar at its edge — is the
 //! style's `border_color`. The border itself is never stroked: a `Repeat`
 //! row has no per-row style, and `Style` has no accent slot of its own.
-
-use std::cell::Cell;
 
 use fulgurite::cx::LayoutCx;
 use fulgurite::desc::{Constraints, NodeDesc, NodeState, Size, NO_PARENT};
@@ -30,22 +27,6 @@ use fulgurite::ops::{record_painted, rect_of, resolve_self};
 use fulgurite::style::{Fields, Seed, Style};
 use fulgurite::text::{FoldedText, MeasureKey};
 use fulgurite::widget::{Node, Widget};
-
-std::thread_local! {
-    /// Which catalogue entry the sidebar highlights — see the module doc
-    /// for why it is not a field.
-    static SELECTED: Cell<usize> = const { Cell::new(0) };
-}
-
-/// The entry the sidebar highlights on this thread.
-pub fn selected() -> usize {
-    SELECTED.with(Cell::get)
-}
-
-/// Written by `rebuild`, whenever the selection changes.
-pub fn set_selected(i: usize) {
-    SELECTED.with(|c| c.set(i));
-}
 
 /// A heading names a group and does nothing when pressed; an item picks
 /// its entry.

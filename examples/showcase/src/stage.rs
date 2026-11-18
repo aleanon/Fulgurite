@@ -237,7 +237,7 @@ pub struct GridCell {
 
 impl Default for GridCell {
     fn default() -> Self {
-        GridCell { lead: Fixed { w: DataGrid::<GridRow>::CELL_INSET, h: 0.0 }, l: Label::default() }
+        GridCell { lead: Fixed { w: DataGrid::<GridRow, ()>::CELL_INSET, h: 0.0 }, l: Label::default() }
     }
 }
 
@@ -257,7 +257,7 @@ pub struct EndCell {
 
 impl Default for EndCell {
     fn default() -> Self {
-        EndCell { fill: Spacer, l: Label::default(), trail: Fixed { w: DataGrid::<GridRow>::CELL_INSET, h: 0.0 } }
+        EndCell { fill: Spacer, l: Label::default(), trail: Fixed { w: DataGrid::<GridRow, ()>::CELL_INSET, h: 0.0 } }
     }
 }
 
@@ -278,7 +278,7 @@ pub struct GridRow {
 #[widget(column, spacing = 0.0)]
 pub struct DDataGrid {
     #[widget_id("d_datagrid_a")]
-    pub a: DataGrid<GridRow>,
+    pub a: DataGrid<GridRow, ()>,
 }
 
 /// Twelve buttons in a `ScrollView` too short for them — M44/T44.10.
@@ -323,7 +323,7 @@ pub struct DPickList {
 #[widget(column, spacing = 0.0)]
 pub struct DSelect {
     #[widget_id("d_select_a")]
-    pub a: fulgurite_widgets::select::Select<crate::Store>,
+    pub a: fulgurite_widgets::select::Select<crate::Store, ()>,
 }
 
 #[derive(StaticTree, Default)]

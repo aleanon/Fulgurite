@@ -36,7 +36,7 @@ struct Line {
     cell: Label,
 }
 
-fn bind(_: &mut Line, _: usize) {}
+fn bind(_: &mut Line, _: usize, _: &()) {}
 
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 6.0)]
@@ -44,7 +44,7 @@ struct Ui {
     #[widget_id("check")]
     check: CheckBox<Store>,
     #[widget_id("rows")]
-    rows: Repeat<Line>,
+    rows: Repeat<Line, ()>,
 }
 
 #[derive(Default)]
@@ -158,7 +158,7 @@ fn toggle(s: &mut Toggled, _: &EventCtx) {
     s.shown = Shown(s.on);
 }
 
-impl BindValue<Shown> for Option<Repeat<Line>> {
+impl BindValue<Shown> for Option<Repeat<Line, ()>> {
     fn bind_value(&mut self, v: &Shown) -> bool {
         if self.is_some() == v.0 {
             return false;
@@ -174,7 +174,7 @@ struct OptUi {
     #[widget_id("check")]
     check: CheckBox<Toggled>,
     #[widget_id("maybe")]
-    maybe: Option<Repeat<Line>>,
+    maybe: Option<Repeat<Line, ()>>,
 }
 
 #[derive(DeriveApp, Default)]
@@ -197,7 +197,7 @@ struct Empty {
 #[derive(StaticTree)]
 enum Body {
     Nothing(Empty),
-    Rows(Repeat<Line>),
+    Rows(Repeat<Line, ()>),
 }
 
 impl Default for Body {

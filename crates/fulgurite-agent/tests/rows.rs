@@ -46,7 +46,7 @@ struct Ui {
     #[widget_id("head")]
     head: fulgurite_widgets::ops::Label,
     #[widget_id("menu")]
-    menu: Repeat<Row>,
+    menu: Repeat<Row, ()>,
 }
 
 #[derive(Default)]
@@ -80,7 +80,7 @@ impl fulgurite::event::App for App {
 }
 
 /// Every row is the same `fn`; `EventCtx::row` is what tells it apart.
-fn bind(r: &mut Row, i: usize) {
+fn bind(r: &mut Row, i: usize, _: &()) {
     r.label = NAMES[i].to_string();
     r.on_click = |a: &mut App, cx: &EventCtx| {
         a.picked = cx.row.map(|r| r as usize);
@@ -366,11 +366,11 @@ const RIGHT: [&str; 3] = ["red", "green", "blue"];
 
 type TwoRow = Button<TwoApp, String>;
 
-fn bind_left(r: &mut TwoRow, i: usize) {
+fn bind_left(r: &mut TwoRow, i: usize, _: &()) {
     r.label = LEFT[i].to_string();
 }
 
-fn bind_right(r: &mut TwoRow, i: usize) {
+fn bind_right(r: &mut TwoRow, i: usize, _: &()) {
     r.label = RIGHT[i].to_string();
 }
 
@@ -378,9 +378,9 @@ fn bind_right(r: &mut TwoRow, i: usize) {
 #[widget(column, spacing = 0.0)]
 struct Two {
     #[widget_id("left")]
-    left: Repeat<TwoRow>,
+    left: Repeat<TwoRow, ()>,
     #[widget_id("right")]
-    right: Repeat<TwoRow>,
+    right: Repeat<TwoRow, ()>,
 }
 
 #[derive(Default)]
@@ -470,7 +470,7 @@ struct Cells {
 
 const FILES: [(&str, &str); 3] = [("alpha.rs", "1 KB"), ("beta.rs", "2 KB"), ("gamma.rs", "3 KB")];
 
-fn bind_cells(r: &mut Cells, i: usize) {
+fn bind_cells(r: &mut Cells, i: usize, _: &()) {
     r.name.set(FILES[i].0.to_string());
     r.size.set(FILES[i].1.to_string());
 }
@@ -479,7 +479,7 @@ fn bind_cells(r: &mut Cells, i: usize) {
 #[widget(column, spacing = 0.0)]
 struct Sheet {
     #[widget_id("sheet")]
-    sheet: Repeat<Cells>,
+    sheet: Repeat<Cells, ()>,
 }
 
 fn sheet_resolve(sel: &str) -> Value {
@@ -523,22 +523,22 @@ fn a_row_index_names_a_multi_node_rows_root() {
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 0.0)]
 struct Outer {
-    inner: Repeat<fulgurite_widgets::ops::Label<String>>,
+    inner: Repeat<fulgurite_widgets::ops::Label<String>, ()>,
 }
 
-fn leaf_a(l: &mut fulgurite_widgets::ops::Label<String>, i: usize) {
+fn leaf_a(l: &mut fulgurite_widgets::ops::Label<String>, i: usize, _: &()) {
     l.set(format!("ay-{i}"));
 }
 
-fn leaf_b(l: &mut fulgurite_widgets::ops::Label<String>, i: usize) {
+fn leaf_b(l: &mut fulgurite_widgets::ops::Label<String>, i: usize, _: &()) {
     l.set(format!("bee-{i}"));
 }
 
-fn outer_a(o: &mut Outer, _: usize) {
+fn outer_a(o: &mut Outer, _: usize, _: &()) {
     o.inner = Repeat::new(1, 10.0, leaf_a);
 }
 
-fn outer_b(o: &mut Outer, _: usize) {
+fn outer_b(o: &mut Outer, _: usize, _: &()) {
     o.inner = Repeat::new(1, 10.0, leaf_b);
 }
 
@@ -546,9 +546,9 @@ fn outer_b(o: &mut Outer, _: usize) {
 #[widget(column, spacing = 0.0)]
 struct Nested {
     #[widget_id("a")]
-    a: Repeat<Outer>,
+    a: Repeat<Outer, ()>,
     #[widget_id("b")]
-    b: Repeat<Outer>,
+    b: Repeat<Outer, ()>,
 }
 
 /// **Every node in a snapshot has its own id** (M91, R-l-1).

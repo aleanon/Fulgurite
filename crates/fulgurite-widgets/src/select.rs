@@ -1,4 +1,4 @@
-//! `Select<S>` — a dropdown: a trigger, and a popup list of options.
+//! `Select<S, D>` — a dropdown: a trigger, and a popup list of options.
 //!
 //! This is **T11.5**, deferred on 2026-09-04 because it needed a layout
 //! capability the model did not have, and unblocked in three separate
@@ -95,17 +95,17 @@ pub type Trigger<S> = Button<S, alloc::string::String>;
 /// whichever one the writer meant, forever. `Rule` *was* a hard
 /// collision — it is in the prelude, so a `Rule` widget makes a glob
 /// import ambiguous — which is why tranche 1 shipped `Divider`.
-pub type SelectMenu<S> = Popup<Repeat<Row<S>>>;
+pub type SelectMenu<S, D> = Popup<Repeat<Row<S>, D>>;
 
 /// A dropdown.
 ///
 /// See the module docs for what it owns and what the application does.
-pub struct Select<S: 'static> {
+pub struct Select<S: 'static, D: 'static> {
     /// What the closed control shows. The application writes the label.
     pub trigger: Trigger<S>,
     /// The rows, and whether they are showing. `menu.open` is what the
     /// application binds.
-    pub menu: SelectMenu<S>,
+    pub menu: SelectMenu<S, D>,
     /// Run when the pass dismisses the menu — Escape, or a press outside
     /// it — so the application can clear its `open`. See the module docs.
     pub on_dismiss: fn(&mut S, &EventCtx),
@@ -123,9 +123,9 @@ pub struct Select<S: 'static> {
     highlight: Option<usize>,
 }
 
-impl<S: 'static> Default for Select<S> {
+impl<S: 'static, D: 'static> Default for Select<S, D> {
     fn default() -> Self {
-        let mut menu = SelectMenu::<S>::default();
+        let mut menu = SelectMenu::<S, D>::default();
         menu.anchor = Anchor::Below;
         Select { trigger: Trigger::<S>::default(), menu, on_dismiss: |_, _| {}, current: None, highlight: None,
             #[cfg(feature = "a11y")]
@@ -134,14 +134,14 @@ impl<S: 'static> Default for Select<S> {
     }
 }
 
-impl<S: 'static> Select<S> {
+impl<S: 'static, D: 'static> Select<S, D> {
     /// A dropdown over `count` options, each `row_extent` px tall.
     ///
     /// `bind` configures a recycled row: its label **and** its
     /// `on_click`, which is one `fn` for every row because `ctx.row`
     /// carries the index. It cannot capture — a plain `fn` pointer is
     /// what makes a hot reload able to re-supply it (`docs/step4-hot-reload.md`).
-    pub fn new(count: usize, row_extent: f32, bind: fn(&mut Row<S>, usize)) -> Self {
+    pub fn new(count: usize, row_extent: f32, bind: fn(&mut Row<S>, usize, &D)) -> Self {
         let mut s = Select::default();
         s.menu.content = Repeat::new(count, row_extent, bind);
         s
@@ -180,10 +180,10 @@ impl<S: 'static> Select<S> {
 
 /// The merged table for one `Select`, built at compile time — the same
 /// technique [`crate::popup::PopupTable`] uses.
-pub struct SelectTable<S>(core::marker::PhantomData<S>);
+pub struct SelectTable<S, D>(core::marker::PhantomData<(S, D)>);
 
-impl<S: 'static> SelectTable<S> {
-    const N: usize = 1 + <Trigger<S> as Widget>::NODE_COUNT + <SelectMenu<S> as Widget>::NODE_COUNT;
+impl<S: 'static, D: 'static> SelectTable<S, D> {
+    const N: usize = 1 + <Trigger<S> as Widget>::NODE_COUNT + <SelectMenu<S, D> as Widget>::NODE_COUNT;
 
     const ARRAY: [NodeDesc; MAX_SELECT_NODES] = {
         assert!(Self::N <= MAX_SELECT_NODES, "Select exceeds MAX_SELECT_NODES");
@@ -191,7 +191,7 @@ impl<S: 'static> SelectTable<S> {
         t[0] = NodeDesc::new(1, NO_PARENT, 0, 2, NodeDesc::CONTAINER);
         fulgurite::widget::splice_child(&mut t, 1, <Trigger<S> as Widget>::SUB_TABLE, 0);
         let menu_at = 1 + <Trigger<S> as Widget>::NODE_COUNT;
-        fulgurite::widget::splice_child(&mut t, menu_at, <SelectMenu<S> as Widget>::SUB_TABLE, 0);
+        fulgurite::widget::splice_child(&mut t, menu_at, <SelectMenu<S, D> as Widget>::SUB_TABLE, 0);
         t[1].next_sibling = menu_at as u32;
         // **The parts are addressable.** A `Select` is three `Button`s
         // and a panel, so `Kind("button")` cannot tell the trigger from
@@ -218,12 +218,12 @@ impl<S: 'static> SelectTable<S> {
 
     const SEED_ARRAY: [Seed; MAX_SELECT_NODES] = {
         let mut s = [Seed::WIDGET; MAX_SELECT_NODES];
-        s[0] = Seed::new(<Select<S> as Widget>::KIND, <Select<S> as Widget>::type_defaults, fulgurite::style::Fields::of(&[fulgurite::style::Fields::VISIBLE]));
+        s[0] = Seed::new(<Select<S, D> as Widget>::KIND, <Select<S, D> as Widget>::type_defaults, fulgurite::style::Fields::of(&[fulgurite::style::Fields::VISIBLE]));
         fulgurite::widget::splice_seeds(&mut s, 1, <Trigger<S> as Widget>::SEEDS);
         fulgurite::widget::splice_seeds(
             &mut s,
             1 + <Trigger<S> as Widget>::NODE_COUNT,
-            <SelectMenu<S> as Widget>::SEEDS,
+            <SelectMenu<S, D> as Widget>::SEEDS,
         );
         s
     };
@@ -241,11 +241,11 @@ pub const PART_POPUP: &str = "select-popup";
 /// a radius and a height to.
 pub const PART_MENU: &str = "select-menu";
 
-impl<S: 'static> Widget for Select<S> {
-    const NODE_COUNT: usize = 1 + <Trigger<S> as Widget>::NODE_COUNT + <SelectMenu<S> as Widget>::NODE_COUNT;
+impl<S: 'static, D: 'static> Widget for Select<S, D> {
+    const NODE_COUNT: usize = 1 + <Trigger<S> as Widget>::NODE_COUNT + <SelectMenu<S, D> as Widget>::NODE_COUNT;
     const DEPTH: usize = 1 + {
         let a = <Trigger<S> as Widget>::DEPTH;
-        let b = <SelectMenu<S> as Widget>::DEPTH;
+        let b = <SelectMenu<S, D> as Widget>::DEPTH;
         if a > b {
             a
         } else {
@@ -256,18 +256,18 @@ impl<S: 'static> Widget for Select<S> {
     /// longer option list never resizes anything above it. That is the
     /// property `Popup` exists for, inherited.
     const IS_RIGID: bool = <Trigger<S> as Widget>::IS_RIGID;
-    const SUB_TABLE: &'static [NodeDesc] = SelectTable::<S>::SLICE;
+    const SUB_TABLE: &'static [NodeDesc] = SelectTable::<S, D>::SLICE;
 
     const KIND: &'static str = "select";
     /// Every spliced child's, so a row template's names reach
     /// `include_lss!` through this widget (M91/T91.42).
     const ARENA_NAMES: fulgurite::widget::ArenaNames =
-        fulgurite::widget::ArenaNames::union(&[<Trigger<S> as Widget>::ARENA_NAMES, <SelectMenu<S> as Widget>::ARENA_NAMES]);
+        fulgurite::widget::ArenaNames::union(&[<Trigger<S> as Widget>::ARENA_NAMES, <SelectMenu<S, D> as Widget>::ARENA_NAMES]);
 
-    const SEEDS: &'static [Seed] = SelectTable::<S>::SEED_SLICE;
+    const SEEDS: &'static [Seed] = SelectTable::<S, D>::SEED_SLICE;
 }
 
-impl<S: 'static> Node for Select<S> {
+impl<S: 'static, D: 'static> Node for Select<S, D> {
     fulgurite::node_count!();
     fn kind_name(&self) -> &'static str {
         <Self as Widget>::KIND
@@ -415,7 +415,7 @@ impl<S: 'static> Node for Select<S> {
     }
 }
 
-impl<S: 'static> fulgurite::event::Handlers<S> for Select<S> {
+impl<S: 'static, D: 'static> fulgurite::event::Handlers<S> for Select<S, D> {
     fn handler(&self, sel: fulgurite::event::NodeSel) -> Option<fn(&mut S, &EventCtx)> {
         if sel.i == 0 {
             // Only the pass's dismissal question reaches this: an
@@ -430,7 +430,7 @@ impl<S: 'static> fulgurite::event::Handlers<S> for Select<S> {
     }
 }
 
-impl<S: 'static> Select<S> {
+impl<S: 'static, D: 'static> Select<S, D> {
     /// Name this control for a screen reader (M54/T54.3). A no-op in a build without `a11y`, which
     /// carries no name.
     #[allow(unused_variables)]

@@ -972,10 +972,10 @@ pub const PART_ROWS: &str = "grid-rows";
 /// boundaries, so **a cell pads its own text** by [`DataGrid::CELL_INSET`]:
 /// the grid cannot inset a label inside the application's row, and a
 /// grid that inset the whole body would draw its rules through the text.
-pub struct DataGrid<R: Widget + Default + 'static> {
+pub struct DataGrid<R: Widget + Default + 'static, D: 'static> {
     columns: [&'static str; MAX_COLUMNS],
     column_count: usize,
-    pub rows: fulgurite::repeat::Repeat<R>,
+    pub rows: fulgurite::repeat::Repeat<R, D>,
     /// Each column header's alignment: `Start` or `End`.
     pub align: [fulgurite::style::Align; MAX_COLUMNS],
     /// Draw the row-number gutter. On by default: it is most of what makes
@@ -997,9 +997,9 @@ pub struct DataGrid<R: Widget + Default + 'static> {
     drag: Option<f32>,
 }
 
-impl<R: Widget + Default + 'static> Default for DataGrid<R> {
+impl<R: Widget + Default + 'static, D: 'static> Default for DataGrid<R, D> {
     fn default() -> Self {
-        DataGrid::new(&[], 0, 24.0, |_, _| {})
+        DataGrid::new(&[], 0, 24.0, |_, _, _| {})
     }
 }
 
@@ -1018,7 +1018,7 @@ fn decimal(mut n: usize, buf: &mut [u8; 20]) -> &str {
     core::str::from_utf8(&buf[at..]).unwrap_or("")
 }
 
-impl<R: Widget + Default + 'static> DataGrid<R> {
+impl<R: Widget + Default + 'static, D: 'static> DataGrid<R, D> {
     const ROWS: usize = 1;
     /// The header's height.
     const HEADER: f32 = 28.0;
@@ -1040,7 +1040,7 @@ impl<R: Widget + Default + 'static> DataGrid<R> {
         columns: &[&'static str],
         count: usize,
         row_extent: f32,
-        bind: fn(&mut R, usize),
+        bind: fn(&mut R, usize, &D),
     ) -> Self {
         let mut rows = fulgurite::repeat::Repeat::new(count, row_extent, bind);
         rows.hover_rows = true;
@@ -1156,7 +1156,7 @@ impl<R: Widget + Default + 'static> DataGrid<R> {
 pub struct GridTable<R>(core::marker::PhantomData<R>);
 
 impl<R: Widget + Default + 'static> GridTable<R> {
-    const N: usize = 1 + <fulgurite::repeat::Repeat<R> as Widget>::NODE_COUNT;
+    const N: usize = 1 + <fulgurite::repeat::Repeat<R, ()> as Widget>::NODE_COUNT;
     const ARRAY: [NodeDesc; 2] = {
         // A `Repeat` is one table node whatever its rows, so a grid is
         // exactly two — the header, gutter and rules are this node's own
@@ -1175,7 +1175,7 @@ impl<R: Widget + Default + 'static> GridTable<R> {
 
     const SEED_ARRAY: [Seed; 2] = {
         let mut s = [Seed::WIDGET; 2];
-        s[0] = Seed::new(<DataGrid<R> as Widget>::KIND, <DataGrid<R> as Widget>::type_defaults, Fields::of(&[
+        s[0] = Seed::new(<DataGrid<R, ()> as Widget>::KIND, <DataGrid<R, ()> as Widget>::type_defaults, Fields::of(&[
                 Fields::WIDTH,
                 Fields::HEIGHT,
                 Fields::PADDING,
@@ -1193,19 +1193,19 @@ impl<R: Widget + Default + 'static> GridTable<R> {
                 // its own frame in the rule colour, and `border_width` is
                 // zero by default.
                 .border(fulgurite::style::Role::Accent));
-        s[1] = <fulgurite::repeat::Repeat<R> as Widget>::SEEDS[0];
+        s[1] = <fulgurite::repeat::Repeat<R, ()> as Widget>::SEEDS[0];
         s
     };
     pub const SEED_SLICE: &'static [Seed] = &Self::SEED_ARRAY;
 }
 
-impl<R: Widget + Default + 'static> Widget for DataGrid<R> {
+impl<R: Widget + Default + 'static, D: 'static> Widget for DataGrid<R, D> {
     /// Every spliced child's, so a row template's names reach
     /// `include_lss!` through this widget (M91/T91.42).
     const ARENA_NAMES: fulgurite::widget::ArenaNames =
-        fulgurite::widget::ArenaNames::union(&[<fulgurite::repeat::Repeat<R> as Widget>::ARENA_NAMES]);
+        fulgurite::widget::ArenaNames::union(&[<fulgurite::repeat::Repeat<R, D> as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = 2;
-    const DEPTH: usize = 1 + <fulgurite::repeat::Repeat<R> as Widget>::DEPTH;
+    const DEPTH: usize = 1 + <fulgurite::repeat::Repeat<R, D> as Widget>::DEPTH;
     const IS_RIGID: bool = false;
     const SUB_TABLE: &'static [NodeDesc] = GridTable::<R>::SLICE;
     const KIND: &'static str = "datagrid";
@@ -1226,7 +1226,7 @@ impl<R: Widget + Default + 'static> Widget for DataGrid<R> {
     }
 }
 
-impl<R: Widget + Default + Node + 'static> Node for DataGrid<R> {
+impl<R: Widget + Default + Node + 'static, D: 'static> Node for DataGrid<R, D> {
     fulgurite::node_count!();
     fn kind_name(&self) -> &'static str {
         <Self as Widget>::KIND
@@ -1588,7 +1588,7 @@ impl<R: Widget + Default + Node + 'static> Node for DataGrid<R> {
 
 /// Rows route through the repeater, which is where `EventCtx::row` comes
 /// from.
-impl<R, S> fulgurite::event::Handlers<S> for DataGrid<R>
+impl<R, D: 'static, S> fulgurite::event::Handlers<S> for DataGrid<R, D>
 where
     R: Widget + Default + 'static + fulgurite::event::Handlers<S>,
 {

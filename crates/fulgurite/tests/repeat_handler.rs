@@ -37,7 +37,7 @@ struct Log {
 
 type Row = Button<Log>;
 
-fn bind(r: &mut Row, i: usize) {
+fn bind(r: &mut Row, i: usize, _: &()) {
     r.on_click = if i.is_multiple_of(2) {
         |s: &mut Log, cx: &EventCtx| s.even.push(cx.row.unwrap_or(u64::MAX))
     } else {
@@ -49,7 +49,7 @@ fn bind(r: &mut Row, i: usize) {
 #[widget(column, spacing = 0.0)]
 struct Ui {
     #[widget_id("list")]
-    list: Repeat<Row>,
+    list: Repeat<Row, ()>,
 }
 
 fn relayout(ui: &mut Ui, styles: &[Style], st: &mut [NodeState]) {

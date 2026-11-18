@@ -81,7 +81,7 @@ struct RowW {
     gap: Spacer,
 }
 
-fn bind_row(item: &mut RowW, row: usize) {
+fn bind_row(item: &mut RowW, row: usize, _: &()) {
     item.icon.w = (row % 50) as f32 + 1.0;
     item.icon.h = 10.0;
 }
@@ -96,7 +96,7 @@ struct Ui {
     /// the saved bytes.
     #[reload(fresh)]
     status: Label<String>,
-    list: Repeat<RowW>,
+    list: Repeat<RowW, ()>,
     /// M25/T25.10: `on` is saved and must survive; `mark` is not and comes
     /// from the new build.
     #[widget_id("check")]

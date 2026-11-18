@@ -57,7 +57,7 @@ const table.
 "the shape is decided at runtime", and it is the most expensive one,
 because everything the static tree knows about shape stops at its edge.
 
-### `Repeat<T>` — a virtualised list
+### `Repeat<T, S>` — a virtualised list
 
 The one to reach for when the data is large:
 
@@ -69,6 +69,20 @@ visible window materialised. `item_extent` is the uniform per-row extent
 that makes the window computable without measuring every row, and the
 row-configuring function is a **plain `fn` pointer** — it cannot capture,
 which is what lets a hot reload re-supply it.
+
+**Where a row's data comes from.** The bind is `fn(&mut T, usize, &S)`:
+the row to fill in, its index, and the application's state, lent for
+the length of the layout pass. `S` is the `#[state]` type of a split
+application, so a to-do list is a `Repeat<Row, Store>` whose bind reads
+`store.items[i]`, and two windows of one program each show their own.
+A repeater whose rows need no state is a `Repeat<Row, ()>`, and that is
+also all an application without a `#[state]` field can have: its state
+contains the tree being laid out, so nothing can be lent beside it. A
+bind runs when its repeater is laid out, which under the default
+invalidation is not every frame, so a data change is reported: bind
+the repeater's `generation` to a version in the state.
+`docs/events-decision.md` ("A row bind is lent the state") has the
+reasoning, and what happens when a layout has no state to lend.
 
 ## What they all share: the `Arena`
 

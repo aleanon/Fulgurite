@@ -131,7 +131,7 @@ const TREE_ROWS: [fulgurite_widgets::Branch; 7] = [
 /// laid out, and `format!` allocates before `set` can compare, so this
 /// cost four Strings a row a frame — the pattern `Repeat::bind`'s rustdoc
 /// forbids. `grid_bind_allocs` in `main.rs` holds it at zero.
-pub(crate) fn grid_row(r: &mut GridRow, i: usize) {
+pub(crate) fn grid_row(r: &mut GridRow, i: usize, _: &()) {
     use fulgurite::bind::{format_into, set_if_changed};
     format_into(&mut r.name.l, format_args!("file-{i:03}.rs"));
     set_if_changed(&mut r.kind.l, ["Source", "Test", "Bench", "Example"][i % 4]);
@@ -394,7 +394,7 @@ fn shown<const K: u8>(mut p: fulgurite_widgets::Picker<K>) -> fulgurite_widgets:
 
 /// The `Select` demo: controlled, so opening, dismissal and a choice all
 /// write `Store`, and `refresh` puts them on the tree.
-fn select_demo() -> fulgurite_widgets::select::Select<Store> {
+fn select_demo() -> fulgurite_widgets::select::Select<Store, ()> {
     let mut d = fulgurite_widgets::select::Select::new(FRUIT.len(), 30.0, bind_fruit);
     d.trigger.on_click = |s: &mut Store, _: &EventCtx| s.select_open = true;
     d.on_dismiss = |s: &mut Store, _: &EventCtx| s.select_open = false;
@@ -404,7 +404,7 @@ fn select_demo() -> fulgurite_widgets::select::Select<Store> {
 /// One option. **Writes the label only when it differs**: a bind is
 /// steady-state code and runs every frame, so an unconditional
 /// `String` write would allocate per row per frame (M29/T29.5).
-fn bind_fruit(r: &mut fulgurite_widgets::select::Row<Store>, i: usize) {
+fn bind_fruit(r: &mut fulgurite_widgets::select::Row<Store>, i: usize, _: &()) {
     if r.label != FRUIT[i] {
         r.label.clear();
         r.label.push_str(FRUIT[i]);

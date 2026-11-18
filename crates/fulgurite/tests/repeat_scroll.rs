@@ -2,7 +2,7 @@
 //!
 //! Nothing did. Every repeater in the tree until M24 sat inside a
 //! `ScrollView`, which handled the wheel and drove `Repeat::scroll` as a
-//! plain field. `Select`'s menu is a bare `Popup<Repeat<Row>>`, so a
+//! plain field. `Select`'s menu is a bare `Popup<Repeat<Row, ()>>`, so a
 //! dropdown with more options than fit on screen **could not be scrolled
 //! at all** — not by a wheel, not by a drag, not by anything. Nothing
 //! caught it because no test and no example had ever built a list longer
@@ -41,7 +41,7 @@ struct Row {
     l: Label<String>,
 }
 
-fn bind(r: &mut Row, i: usize) {
+fn bind(r: &mut Row, i: usize, _: &()) {
     r.l.set(format!("row {i}"));
 }
 
@@ -49,7 +49,7 @@ fn bind(r: &mut Row, i: usize) {
 #[widget(column, spacing = 0.0)]
 struct Ui {
     #[widget_id("list")]
-    list: Repeat<Row>,
+    list: Repeat<Row, ()>,
 }
 
 fn laid_out() -> (Ui, Vec<Style>, Vec<NodeState>) {

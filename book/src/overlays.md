@@ -157,15 +157,15 @@ If you are testing that an overlay is hit first, declare it *after* what
 it covers — otherwise you have written a test that ordinary tree order
 already satisfies.
 
-## `Select<S>`: the dropdown
+## `Select<S, D>`: the dropdown
 
 The first widget built on all of this, and the one that found out what
 was not wired up.
 
 ```text
-Select<S> {
+Select<S, D> {
     trigger:    Button<S, String>,
-    menu:       Popup<Repeat<Button<S, String>>>,
+    menu:       Popup<Repeat<Button<S, String>, D>>,
     on_dismiss: fn(&mut S, &EventCtx),
     current:    Option<usize>,
 }
@@ -175,7 +175,9 @@ Four nodes, **whatever the option count** — the rows are a `Repeat`, so
 a menu's length is data about what you are showing rather than a fact
 about the tree's shape. One `bind` configures a recycled row's label and
 its `on_click`, and one handler serves every row because `EventCtx::row`
-says which was hit.
+says which was hit. `S` is what the handlers are given and `D` what the
+bind reads its options from, the repeater's lent state: the same type
+in a split application, and `()` where the options are constants.
 
 It is **controlled**: whether the menu is open is the *application's*
 state, as a `Toggle`'s flag is, and the widget never flips it (since

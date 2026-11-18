@@ -7,8 +7,9 @@
 //! puts its rows in a `Repeat`, and its rows are bound by a plain `fn`
 //! the *application* supplies. That is right for a dropdown over
 //! someone else's data, and it is exactly what stops a widget owning its
-//! own option list: `Repeat::bind` is `fn(&mut T, usize)` and cannot
-//! capture the widget that holds the options.
+//! own option list: `Repeat::bind` is a `fn` pointer and cannot capture
+//! the widget that holds the options. (Since M92/T92.90 it is lent the
+//! application's state, which is still not the widget.)
 //!
 //! So a `PickList` that owns its options draws them itself, the way
 //! [`crate::Strip`] draws its items: one node, a fixed array, rows

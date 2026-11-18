@@ -161,7 +161,7 @@ fn probe_and_the_snapshot_agree_on_a_repeater_row_id() {
     #[derive(StaticTree, Default)]
     #[widget(column, spacing = 0.0)]
     struct App {
-        list: Repeat<RowT>,
+        list: Repeat<RowT, ()>,
     }
 
     let mut ui = App { list: Repeat::new(100, 20.0, noop_bind) };

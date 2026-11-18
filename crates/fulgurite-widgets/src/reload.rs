@@ -253,7 +253,7 @@ impl<W: Widget + Reloadable> Reloadable for crate::scroll::ScrollView<W> {
 }
 
 /// The scroll, through `Repeat`'s own impl; the columns are code.
-impl<R: Widget + Default + 'static> Reloadable for crate::data::DataGrid<R> {
+impl<R: Widget + Default + 'static, D: 'static> Reloadable for crate::data::DataGrid<R, D> {
     fn save(&self) -> Value {
         json!({ "rows": self.rows.save() })
     }
@@ -537,7 +537,7 @@ stateless! {
     // source is kept state.
     #[cfg(feature = "shader")]
     [const N: usize] crate::shader::ShaderView<N>,
-    [S: 'static] crate::select::Select<S>,
+    [S: 'static, D: 'static] crate::select::Select<S, D>,
     // M80/T80.4: its text is code, as a label's is, and a selection is a
     // gesture in flight, which a swap does not keep.
     [S: TextStorage] crate::selectable::Selectable<S>,

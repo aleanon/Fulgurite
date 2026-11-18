@@ -19,13 +19,13 @@ struct Inner {
 struct Outer {
     #[widget_id("cell")]
     cell: Label,
-    inner: Repeat<Inner>,
+    inner: Repeat<Inner, ()>,
 }
 
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 0.0)]
 struct Ui {
-    rows: Repeat<Outer>,
+    rows: Repeat<Outer, ()>,
 }
 
 const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "tree_fail_nested_arena.lss");

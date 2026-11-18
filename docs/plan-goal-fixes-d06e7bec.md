@@ -1964,6 +1964,44 @@ windows of one program share.
   spread; the `alloc` tier builds the two-host test without std;
   `just stack` and K4.
 - Depends: T92.34's outcome.
+- **Built 2026-11-19. No kill fired.** `docs/events-decision.md` ("A
+  row bind is lent the state") has the design.
+  - **The design is an erased reference on `LayoutCx`, lent by a split
+    borrow.** The bind is `fn(&mut T, usize, &S)` on a `Repeat<T, S>`.
+    `App::layout_parts` answers with the tree beside the state (the
+    derive writes it for a `#[state]` application), the driver and the
+    shadow oracle put it on the context, and the repeater finds it by
+    type. `Select` and `DataGrid` gained the same parameter, apart from
+    the handler state they already named.
+  - **An unsplit application** has nothing to lend and uses
+    `Repeat<T, ()>`; `()` is always lent. **A hand-built `LayoutCx`**
+    lends with `with_state`, and its hundred-odd sites did not change:
+    they lay out `()` repeaters or none.
+  - **A pass lent no `S` binds nothing** where every slot still holds
+    the row the last lent pass bound, and panics, naming both types,
+    where one does not. **The audit's probe** turned out not to reach a
+    repeater at all (it probes leaves, and a repeater is a container),
+    so that rule is for any caller that lays out between frames.
+  - **`App::layout_parts` is provided, not required.** The stronger
+    form was weighed: a hand-written split application that omits it
+    fails its first frame by name, so the omission is not silent, and
+    there are 79 hand-written impls.
+  - **The Show.** Two hosts of one program in one thread read
+    `["row cy", "row di"]` in host A, host B's data, while the data
+    path was a global, and `["row ada", "row bo"]` now, with A's
+    re-bind asserted. The showcase's sidebar has no thread-local.
+    Injections: the driver lending nothing (two tests red by the
+    refusal's name); the pass that cannot bind consuming a moved
+    `generation` (a row 24 px wide where 144 was wanted).
+  - **The kill.** The T29.5 arm reads the lent state: 0 allocations a
+    frame, and 21 with `format!`. The `alloc` tier:
+    `fixtures/embedded/tests/row_state.rs`, in `just thumb`, against
+    the `no_std` core. K4: +32 B of `.text` on `firmware_interactive`
+    (bound 550). The stack: a cold frame is 1,232 B, +8.
+  - **`just grid` was read loaded** (load 13 to 15), and **it has no
+    scroll row**. Every median with the change is inside the parent's
+    spread on the click rows and on the row that binds
+    (`docs/results-damage-precision.md`, M92/T92.90).
 
 **T92.91 — wrapper tables sized to their content** (R-g-trait-1).
 Hand-written wrappers pad their const tables to 256 entries.

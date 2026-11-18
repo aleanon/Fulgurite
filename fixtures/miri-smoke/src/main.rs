@@ -42,7 +42,7 @@ struct Ui {
     head: Label,
     cell: Cell,
     save: Button<App>,
-    list: Repeat<Row>,
+    list: Repeat<Row, ()>,
 }
 
 #[derive(Default)]
@@ -80,7 +80,7 @@ fn on_save(a: &mut App, _: &EventCtx) {
 fn on_pick(a: &mut App, c: &EventCtx) {
     a.rows.push(c.row.unwrap_or(u64::MAX));
 }
-fn bind(r: &mut Row, _row: usize) {
+fn bind(r: &mut Row, _row: usize, _: &()) {
     r.icon.w = 6.0;
     r.icon.h = 6.0;
     r.name.set("row");

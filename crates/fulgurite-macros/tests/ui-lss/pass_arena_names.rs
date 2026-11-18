@@ -44,10 +44,10 @@ struct PRow {
 struct Ui {
     #[widget_id("title")]
     title: Label,
-    rows: Repeat<Row>,
+    rows: Repeat<Row, ()>,
     items: List<Item>,
-    scrolled: ScrollView<Repeat<SRow>>,
-    popped: Popup<Repeat<PRow>>,
+    scrolled: ScrollView<Repeat<SRow, ()>>,
+    popped: Popup<Repeat<PRow, ()>>,
 }
 
 const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "pass_arena_names.lss");

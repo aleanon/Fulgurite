@@ -124,7 +124,7 @@ struct Pick {
     #[widget_id("gap")]
     gap: Fixed,
     #[widget_id("sel")]
-    sel: Select<SelApp>,
+    sel: Select<SelApp, ()>,
 }
 
 #[derive(StaticTree, Default)]
@@ -144,7 +144,7 @@ struct SelApp {
 #[widget(column, spacing = 0.0)]
 struct PickRows {
     #[widget_id("list")]
-    list: List<Select<SelListApp>>,
+    list: List<Select<SelListApp, ()>>,
 }
 
 #[derive(StaticTree, Default)]
@@ -162,12 +162,12 @@ struct SelListApp {
 
 const OPTS: [&str; 3] = ["Apple", "Banana", "Cherry"];
 
-fn bind<S: 'static>(r: &mut Row<S>, i: usize) {
+fn bind<S: 'static>(r: &mut Row<S>, i: usize, _: &()) {
     r.label.clear();
     r.label.push_str(OPTS[i]);
 }
 
-fn select<S: 'static>() -> Select<S> {
+fn select<S: 'static>() -> Select<S, ()> {
     let mut s = Select::new(OPTS.len(), 20.0, bind::<S>);
     s.open();
     s
@@ -347,13 +347,13 @@ fn a_list_culls_an_open_menu_whose_trigger_is_below_the_surface_today() {
     // forty triggers of any plausible height clear a 300 px surface.
     const ABOVE: usize = 40;
     let mut app = SelListApp::default();
-    let mut items: Vec<Select<SelListApp>> = (0..ABOVE).map(|_| Select::new(OPTS.len(), 20.0, bind::<SelListApp>)).collect();
+    let mut items: Vec<Select<SelListApp, ()>> = (0..ABOVE).map(|_| Select::new(OPTS.len(), 20.0, bind::<SelListApp>)).collect();
     items.push(select());
     app.ui.scroll.content.list = List::new(items);
     let (h, some, none, n_some, n_none) = renders(app);
     let list = &h.app.ui.scroll.content.list;
     let sel = &list.items[ABOVE];
-    let popup = (0..<Select<SelListApp> as Widget>::NODE_COUNT).find(|&j| sel.node(j).floats_children()).expect("the Select holds a popup");
+    let popup = (0..<Select<SelListApp, ()> as Widget>::NODE_COUNT).find(|&j| sel.node(j).floats_children()).expect("the Select holds a popup");
     let r = |s: fulgurite::NodeState| [s.pos.x, s.pos.y, s.pos.x + s.size.w, s.pos.y + s.size.h];
     let trigger = r(list.item_state(ABOVE, 1));
     let menu = r(list.item_state(ABOVE, popup + 1));

@@ -72,10 +72,10 @@ mod rows {
     pub struct Rows {
         #[widget_id("title")]
         title: Label,
-        rows: Repeat<Row>,
+        rows: Repeat<Row, ()>,
         items: List<Item>,
-        scrolled: ScrollView<Repeat<SRow>>,
-        popped: Popup<Repeat<PRow>>,
+        scrolled: ScrollView<Repeat<SRow, ()>>,
+        popped: Popup<Repeat<PRow, ()>>,
     }
 }
 

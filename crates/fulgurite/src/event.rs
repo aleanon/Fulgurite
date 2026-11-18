@@ -1110,6 +1110,32 @@ pub trait App: Sized {
     fn tree(&self) -> &Self::Tree;
     fn tree_mut(&mut self) -> &mut Self::Tree;
 
+    /// **The tree, beside the state its row binds read** — M92/T92.90
+    /// (`docs/events-decision.md`, "A row bind is lent the state").
+    ///
+    /// Layout borrows the tree mutably, and a
+    /// [`Repeat`](crate::repeat::Repeat)'s bind runs inside layout, so
+    /// the state a bind reads has to be lent in the same borrow. The
+    /// frame driver calls this once per layout and puts the second half
+    /// on [`LayoutCx`](crate::cx::LayoutCx), where a `Repeat<Row, S>`
+    /// finds it by type.
+    ///
+    /// The derive answers with the `#[state]` field of a split
+    /// application. An unsplit one has nothing to lend: its state *is*
+    /// the application, which contains the tree being borrowed. So the
+    /// provided body lends `()`, under which a `Repeat<Row, ()>` binds
+    /// and any other repeater refuses its first layout, by name.
+    ///
+    /// **A hand-written split application overrides this**, as it sets
+    /// [`App::STATE_IS_SPLIT`]. Provided, not required, because the
+    /// omission cannot pass in silence: the first layout of a repeater
+    /// that wanted the state panics and names this method
+    /// (`crates/fulgurite-shell/tests/repeat_data.rs`).
+    #[inline]
+    fn layout_parts(&mut self) -> (&mut Self::Tree, &dyn core::any::Any) {
+        (self.tree_mut(), &())
+    }
+
     /// What deferred work sends back — M28/T28.2.
     ///
     /// `Host` is generic over the application alone, so an inbox of `M`

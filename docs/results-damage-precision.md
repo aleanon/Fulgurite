@@ -560,3 +560,40 @@ re-binds adds less than the run-to-run noise. A second pair of runs taken
 back to back showed a 2 µs shift in `paint`, which no layout change can
 move. That shift is the machine's drift between runs, and it is why the
 table compares rows taken in one session.
+
+## M92/T92.90 — a bind that is lent the state costs nothing measurable, 2026-11-19
+
+A repeater's bind takes a third argument, the application's state, and
+the repeater finds that state on `LayoutCx` by type once per layout
+(`docs/events-decision.md`, "A row bind is lent the state"). T92.90's
+kill wanted the `grid` bench's rows inside the parent's spread. Eight
+interleaved invocations a side under `scripts/bench_lock.sh`, each
+invocation's median, against the parent commit `0d58fcb0`:
+
+| arm | column | parent, µs (min / median / max) | with the lent state, µs |
+|---|---|---|---|
+| `mark_all` (the body is laid out and its 18 rows bound) | layout | 25.62 / 40.53 / 42.69 | 25.71 / 37.31 / 42.92 |
+| | frame | 86.02 / 137.30 / 169.34 | 85.91 / 125.32 / 161.44 |
+| `handled` (a click, unsplit: the same layout) | layout | 25.00 / 38.17 / 45.18 | 26.27 / 38.34 / 43.14 |
+| | frame | 84.87 / 129.97 / 174.40 | 86.23 / 130.64 / 170.24 |
+| `handled/split` (a click, split: the body is not reached) | layout | 1.75 / 2.40 / 3.35 | 1.77 / 2.51 / 3.42 |
+| | frame | 40.32 / 59.97 / 82.55 | 40.20 / 57.24 / 92.72 |
+
+**Taken on a loaded machine**: the one-minute load was 13.1 to 15.1
+throughout (another user's containers), and the lock marked the run
+LOADED. The spreads show it, at roughly 1.7 times from minimum to
+maximum where a quiet run of this bench holds 1%. So the claim this
+table supports is the weak one: every median with the lent state is
+inside the parent's spread, and the minima, which are the least
+disturbed runs, agree to 0.3 µs on the two rows that bind. It does not
+resolve a difference smaller than the load.
+
+**The bench has no scroll row**, which the task's kill named beside the
+click. A scroll's frame lays the body out and binds its window, which
+is the work the `mark_all` row times.
+
+The allocation half of the kill is a count and is not affected by load:
+`a_repeater_whose_bind_writes_text_allocates_nothing` reads the state
+it is lent and stays at 0 allocations and 0 frees a frame, and with its
+bind written as `set(format!(..))` it reads 21 of each over a 21-row
+window.

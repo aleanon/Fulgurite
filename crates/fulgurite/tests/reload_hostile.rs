@@ -35,7 +35,7 @@ struct Row {
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 0.0)]
 struct Ui {
-    list: Repeat<Row>,
+    list: Repeat<Row, ()>,
 }
 
 const VIEW: Constraints = Constraints { min_w: 0.0, max_w: 400.0, min_h: 0.0, max_h: 600.0 };
@@ -80,7 +80,7 @@ fn visible_range_itself_is_bounded_even_if_a_bad_extent_reaches_it() {
 
     ui.list.item_extent = 1e-3;
     pass::layout(&mut ui, &sty, &mut st, VIEW);
-    assert!(ui.list.window_len() <= Repeat::<Row>::MAX_WINDOW, "and a small one is capped");
+    assert!(ui.list.window_len() <= Repeat::<Row, ()>::MAX_WINDOW, "and a small one is capped");
 }
 
 #[test]
@@ -88,7 +88,7 @@ fn a_non_finite_scroll_is_rejected() {
     // NaN and infinity are not representable in JSON, so they arrive as
     // an overflowing float literal instead.
     let _ = take_log();
-    let mut r = Repeat::<Row>::new(10, 24.0, noop_bind);
+    let mut r = Repeat::<Row, ()>::new(10, 24.0, noop_bind);
     r.restore(&json!({ "count": 10, "scroll": 1e300, "item_extent": 24.0 }));
     assert!(r.scroll.is_finite(), "scroll stayed finite, got {}", r.scroll);
     assert!(take_log().iter().any(|l| l.contains("scroll")));

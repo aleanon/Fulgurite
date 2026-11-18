@@ -40,9 +40,9 @@ struct Top {
 #[widget(row, spacing = 8.0)]
 struct Picks {
     #[widget_id("s1")]
-    s1: Select<Store>,
+    s1: Select<Store, ()>,
     #[widget_id("s2")]
-    s2: Select<Store>,
+    s2: Select<Store, ()>,
 }
 
 /// **The field sizes to its content, with a label after it.** The first
@@ -96,7 +96,7 @@ struct Split {
     store: Store,
 }
 
-fn row(r: &mut Row<Store>, i: usize) {
+fn row(r: &mut Row<Store>, i: usize, _: &()) {
     r.label = format!("option {i}");
     r.on_click = |s: &mut Store, cx: &EventCtx| {
         s.chosen = cx.row;

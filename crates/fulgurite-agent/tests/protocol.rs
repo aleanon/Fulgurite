@@ -29,13 +29,13 @@ struct Bar {
 struct App {
     bar: Bar,
     #[widget_id("list")]
-    list: Repeat<RowT>,
+    list: Repeat<RowT, ()>,
     footer: Label,
 }
 
 const VIEW: Constraints = Constraints { min_w: 0.0, max_w: 800.0, min_h: 0.0, max_h: 600.0 };
 
-fn bind(item: &mut RowT, row: usize) {
+fn bind(item: &mut RowT, row: usize, _: &()) {
     item.icon.w = 10.0;
     item.name.set(if row.is_multiple_of(2) { "even row" } else { "odd row" });
 }

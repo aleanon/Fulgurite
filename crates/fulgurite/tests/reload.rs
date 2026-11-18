@@ -119,13 +119,13 @@ fn vec_of_widgets_arity_comes_from_saved_data() {
 
 #[test]
 fn repeat_keeps_the_scroll_and_takes_the_rest_from_the_build() {
-    let mut old = Repeat::<Header>::new(10_000, 24.0, fulgurite::repeat::noop_bind);
+    let mut old = Repeat::<Header, ()>::new(10_000, 24.0, fulgurite::repeat::noop_bind);
     old.scroll = 612.0;
     let saved = old.save();
 
     // M49/T49.5: the count and the row height are the build's (the next
     // update's binding sets the count from data); the scroll is the user's.
-    let mut fresh = Repeat::<Header>::new(9_000, 30.0, fulgurite::repeat::noop_bind);
+    let mut fresh = Repeat::<Header, ()>::new(9_000, 30.0, fulgurite::repeat::noop_bind);
     fresh.restore(&saved);
     assert_eq!(fresh.count, 9_000, "the build's count");
     assert_eq!(fresh.scroll, 612.0, "keep: the user's place in the list");

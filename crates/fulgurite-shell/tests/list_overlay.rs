@@ -51,7 +51,7 @@ type Rect = [f32; 4];
 #[widget(column, spacing = 0.0)]
 struct ListUi {
     #[widget_id("list")]
-    list: List<Select<ListApp>>,
+    list: List<Select<ListApp, ()>>,
     /// Main-table nodes past the list, so the item-local index the
     /// popup defers names *some* main-table node and the defect draws
     /// the wrong thing rather than indexing out of the table. (Without
@@ -83,9 +83,9 @@ struct ListApp {
 #[widget(column, spacing = 0.0)]
 struct ColUi {
     #[widget_id("first")]
-    first: Select<ColApp>,
+    first: Select<ColApp, ()>,
     #[widget_id("sel")]
-    sel: Select<ColApp>,
+    sel: Select<ColApp, ()>,
 }
 
 #[derive(DeriveApp, Default)]
@@ -96,12 +96,12 @@ struct ColApp {
 
 const OPTS: [&str; 3] = ["Apple", "Banana", "Cherry"];
 
-fn bind<S: 'static>(r: &mut Row<S>, i: usize) {
+fn bind<S: 'static>(r: &mut Row<S>, i: usize, _: &()) {
     r.label.clear();
     r.label.push_str(OPTS[i]);
 }
 
-fn select<S: 'static>(open: bool) -> Select<S> {
+fn select<S: 'static>(open: bool) -> Select<S, ()> {
     let mut s = Select::new(OPTS.len(), 20.0, bind::<S>);
     if open {
         s.open();
@@ -149,8 +149,8 @@ fn rect(s: fulgurite::NodeState) -> Rect {
 }
 
 /// The popup's index inside a `Select`'s own table.
-fn popup_in<S: 'static>(sel: &Select<S>) -> usize {
-    (0..<Select<S> as Widget>::NODE_COUNT).find(|&j| sel.node(j).floats_children()).expect("a Select holds a popup")
+fn popup_in<S: 'static>(sel: &Select<S, ()>) -> usize {
+    (0..<Select<S, ()> as Widget>::NODE_COUNT).find(|&j| sel.node(j).floats_children()).expect("a Select holds a popup")
 }
 
 #[test]
@@ -232,7 +232,7 @@ struct PickUi {
     below: Button<PickApp>,
     /// Empty but for the scrolled-repeater case.
     #[widget_id("rows")]
-    rows: fulgurite::repeat::Repeat<Item>,
+    rows: fulgurite::repeat::Repeat<Item, ()>,
     /// Main-table nodes past the item-local indices, as in `ListUi`.
     #[widget_id("pad")]
     pad: Pad,
@@ -319,7 +319,7 @@ fn a_press_outside_closes_a_popup_inside_a_list() {
 // ---- the same popup in a scrolled Repeat's ring ---------------------
 
 /// Row 3's popup is the open one; every row's buttons report their row.
-fn bind_row(it: &mut Item, i: usize) {
+fn bind_row(it: &mut Item, i: usize, _: &()) {
     *it = item(i == 3);
 }
 
@@ -377,7 +377,7 @@ fn every_deferring_widget_carries_the_defers_bit() {
     use fulgurite_widgets::{Drawer, Modal, Sheet};
     let cases = [
         ("Popup", table_has_flag(<Popup<Fixed> as Widget>::SUB_TABLE, NodeDesc::DEFERS)),
-        ("Select", table_has_flag(<Select<ListApp> as Widget>::SUB_TABLE, NodeDesc::DEFERS)),
+        ("Select", table_has_flag(<Select<ListApp, ()> as Widget>::SUB_TABLE, NodeDesc::DEFERS)),
         ("Modal", table_has_flag(<Modal<Fixed> as Widget>::SUB_TABLE, NodeDesc::DEFERS)),
         ("Sheet", table_has_flag(<Sheet<Fixed> as Widget>::SUB_TABLE, NodeDesc::DEFERS)),
         ("Drawer", table_has_flag(<Drawer<Fixed> as Widget>::SUB_TABLE, NodeDesc::DEFERS)),

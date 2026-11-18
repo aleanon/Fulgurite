@@ -26,7 +26,7 @@ struct Row {
     cell: Label<String>,
 }
 
-fn bind(r: &mut Row, i: usize) {
+fn bind(r: &mut Row, i: usize, _: &()) {
     r.cell.set(alloc_string(i));
 }
 
@@ -38,7 +38,7 @@ fn alloc_string(i: usize) -> String {
 #[widget(column, spacing = 0.0)]
 struct Ui {
     #[widget_id("list")]
-    list: Repeat<Row>,
+    list: Repeat<Row, ()>,
 }
 
 struct Demo {

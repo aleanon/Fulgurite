@@ -38,7 +38,7 @@ struct Ui {
     #[widget_id("other")]
     other: Button<App>,
     #[widget_id("list")]
-    list: Repeat<RowT>,
+    list: Repeat<RowT, ()>,
 }
 
 #[derive(Default)]
@@ -75,7 +75,7 @@ fn on_pick(app: &mut App, ctx: &EventCtx) {
     app.picked.push(app.items[row]);
 }
 
-fn bind_row(r: &mut RowT, _row: usize) {
+fn bind_row(r: &mut RowT, _row: usize, _: &()) {
     r.icon.w = 10.0;
     r.icon.h = 10.0;
     r.pick.label = "p";

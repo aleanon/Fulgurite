@@ -56,7 +56,7 @@ thread_local! {
     static DATA: Cell<usize> = const { Cell::new(0) };
 }
 
-fn bind_label(row: &mut Label<String>, i: usize) {
+fn bind_label(row: &mut Label<String>, i: usize, _: &()) {
     fulgurite::bind::format_into(row, format_args!("row {}", i + DATA.with(Cell::get)));
 }
 
@@ -67,7 +67,7 @@ struct Boxed {
     name: Label<String>,
 }
 
-fn bind_boxed(row: &mut Boxed, i: usize) {
+fn bind_boxed(row: &mut Boxed, i: usize, _: &()) {
     // Wider text for a larger offset, so a stale box is a different box.
     let d = DATA.with(Cell::get);
     let tail = if d == 0 { "" } else { " and a much longer tail" };
@@ -89,7 +89,7 @@ struct Side {
 #[widget(column, spacing = 0.0)]
 struct Body {
     #[widget_id("list")]
-    list: Repeat<Label<String>>,
+    list: Repeat<Label<String>, ()>,
 }
 
 #[derive(StaticTree, Default)]
@@ -124,7 +124,7 @@ struct BoxedUi {
     #[widget_id("head")]
     head: Label<String>,
     #[widget_id("list")]
-    list: Repeat<Boxed>,
+    list: Repeat<Boxed, ()>,
 }
 
 #[derive(DeriveApp, Default)]
@@ -472,4 +472,148 @@ fn a_dyn_islands_containers_are_laid_out_again_after_a_reported_change() {
     println!("tail x: Everything {before:?} -> {xe:?} | Boundaries {xb:?} (bound: equal, and Everything moved)");
     assert_ne!(before, xe, "Everything's tail did not move, so this case cannot fail");
     assert_eq!(xe, xb, "a Dyn island's container kept last frame's geometry after Host::invalidate");
+}
+
+// ---- A row bind is lent the application's state: M92/T92.90 ----------
+
+/// What the rows show. Each host of the program owns one.
+#[derive(Default)]
+struct Names {
+    names: Vec<&'static str>,
+    version: u64,
+}
+
+fn bind_name(row: &mut Label<String>, i: usize, s: &Names) {
+    fulgurite::bind::format_into(row, format_args!("row {}", s.names.get(i).copied().unwrap_or("-")));
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct NamedBody {
+    #[widget_id("list")]
+    list: Repeat<Label<String>, Names>,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 4.0)]
+struct NamedUi {
+    #[widget_id("head")]
+    head: Label<String>,
+    body: NamedBody,
+}
+
+#[derive(DeriveApp, Default)]
+struct Named {
+    #[tree]
+    ui: NamedUi,
+    #[state]
+    #[bind(ui.body.list.generation, version)]
+    #[bind(ui.body.list.count, names.len())]
+    store: Names,
+}
+
+fn named<I: Invalidation>(names: &[&'static str]) -> Host<Named, Incremental, I> {
+    let mut a = Named::default();
+    a.store.names = names.to_vec();
+    a.ui.body.list = Repeat::new(names.len(), 20.0, bind_name);
+    let mut h: Host<Named, Incremental, I> = Host::new(a, 240, 160);
+    h.pump();
+    h
+}
+
+fn texts<A: App, I: Invalidation>(h: &Host<A, Incremental, I>) -> Vec<String> {
+    rows(&h.list).into_iter().map(|r| r.1).collect()
+}
+
+/// **Two hosts of one program, in one thread, each show their own rows.**
+///
+/// Red before T92.90, when the only data path was a global: host A's
+/// rows read `["row cy", "row di"]`, host B's data, once A was made to
+/// bind again. **The re-bind is asserted**, because a clean repeater
+/// under `Boundaries` is not laid out, and A keeping the rows it bound
+/// before B existed would pass by accident.
+#[test]
+fn two_hosts_of_one_program_show_their_own_rows() {
+    let mut a: Host<Named> = named(&["ada", "bo"]);
+    let mut b: Host<Named> = named(&["cy", "di", "ed"]);
+    assert_eq!(texts(&b), ["row cy", "row di", "row ed"], "setup: host B did not draw its own rows");
+
+    // B writes, and A is made to bind again after it.
+    b.app.store.names[0] = "cyd";
+    b.app.store.version += 1;
+    b.pump();
+    assert_eq!(texts(&b)[0], "row cyd", "setup: host B's write was not drawn");
+    assert!(a.invalidate("list"), "the list id must exist");
+    a.pump();
+    let m = a.last_marks();
+    assert!(!m.all && m.ranges == 1, "setup: host A's list was not laid out again, so it did not re-bind: {m:?}");
+    println!("host A after its forced re-bind: {:?} (bound: its own two rows)", texts(&a));
+    assert_eq!(texts(&a), ["row ada", "row bo"], "host A's rows are host B's data");
+
+    // And a change to A's own state reaches A's rows through the binding
+    // alone, under both strategies.
+    let mut e: Host<Named, Incremental, Everything> = named(&["ada", "bo"]);
+    for h in [&mut a.app, &mut e.app] {
+        h.store.names.push("flo");
+        h.store.version += 1;
+    }
+    a.pump();
+    e.pump();
+    assert_eq!(texts(&a), ["row ada", "row bo", "row flo"], "host A's own change was not drawn");
+    assert_eq!(a.list.hash_from(0), e.list.hash_from(0), "Boundaries and Everything disagree about host A");
+}
+
+/// A split application written by hand that sets `STATE_IS_SPLIT` and
+/// leaves `App::layout_parts` as provided lends nothing, and **the first
+/// layout says so**: the provided method cannot pass in silence.
+struct ByHand {
+    ui: NamedUi,
+    store: Names,
+    lends: bool,
+}
+
+impl App for ByHand {
+    type State = Names;
+    fn state_mut(&mut self) -> &mut Names {
+        &mut self.store
+    }
+    const STATE_IS_SPLIT: bool = true;
+    type Tree = NamedUi;
+    fn tree(&self) -> &NamedUi {
+        &self.ui
+    }
+    fn tree_mut(&mut self) -> &mut NamedUi {
+        &mut self.ui
+    }
+    fn layout_parts(&mut self) -> (&mut NamedUi, &dyn core::any::Any) {
+        if self.lends {
+            (&mut self.ui, &self.store)
+        } else {
+            // What the provided body answers.
+            (&mut self.ui, &())
+        }
+    }
+    type Msg = fulgurite::event::Never;
+    fn apply(_: &mut Names, m: fulgurite::event::Never) -> bool {
+        match m {}
+    }
+}
+
+fn by_hand(lends: bool) -> Host<ByHand> {
+    let mut ui = NamedUi::default();
+    ui.body.list = Repeat::new(2, 20.0, bind_name);
+    let mut h: Host<ByHand> = Host::new(ByHand { ui, store: Names { names: vec!["ada", "bo"], version: 0 }, lends }, 240, 160);
+    h.pump();
+    h
+}
+
+#[test]
+fn a_hand_written_split_application_lends_its_state() {
+    assert_eq!(texts(&by_hand(true)), ["row ada", "row bo"]);
+}
+
+#[test]
+#[should_panic(expected = "this layout was lent no `repeat_data::Names`")]
+fn a_repeater_lent_no_state_refuses_its_first_layout() {
+    by_hand(false);
 }

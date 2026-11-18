@@ -24,7 +24,7 @@ struct Ui {
     #[widget_id("save")]
     save: Button<App>,
     #[widget_id("list")]
-    list: Repeat<RowT>,
+    list: Repeat<RowT, ()>,
 }
 
 #[derive(Default)]
@@ -65,7 +65,7 @@ fn on_pick(app: &mut App, ctx: &EventCtx) {
     app.picked.push(ctx.row.expect("row arrives from hit testing"));
 }
 
-fn bind_row(r: &mut RowT, _row: usize) {
+fn bind_row(r: &mut RowT, _row: usize, _: &()) {
     r.icon.w = 10.0;
     r.icon.h = 10.0;
     r.pick.label = "p";
@@ -396,7 +396,7 @@ struct RingRow {
 #[widget(column, spacing = 0.0)]
 struct RingUi {
     #[widget_id("list")]
-    list: Repeat<RingRow>,
+    list: Repeat<RingRow, ()>,
 }
 
 #[derive(fulgurite::App, Default)]
@@ -415,7 +415,7 @@ fn on_odd(r: &mut Ring, ctx: &EventCtx) {
     r.ran.push((ctx.row.expect("a row index arrives from hit testing"), 1));
 }
 
-fn bind_parity(r: &mut RingRow, row: usize) {
+fn bind_parity(r: &mut RingRow, row: usize, _: &()) {
     r.pick.label = "p";
     r.pick.on_click = if row.is_multiple_of(2) { on_even } else { on_odd };
 }

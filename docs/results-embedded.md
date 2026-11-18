@@ -61,12 +61,16 @@ that produces real sections.
 | `.rodata` | — | 12,200 B | 13,336 B | of which the baked face is most; 9,010 B at T13.7 |
 | Flash image (`.text` + `.rodata` + `.ARM.exidx`) | ≤ 512 KB flash | **29,308 B** (28.6 KB) | 45,122 B | 5.6% of the part. `size -A`'s own total, which this row carried until D15 (44,167 B at M82/T82.7, on `release`), also counts `.comment`, `.ARM.attributes` and, in the gates' unstripped `size` build, 30.6 KB of `.debug_*` that never reaches the device |
 | RAM, 100 nodes | ≤ 24 KB | **16.8 KB** state + style | the same | **pass**; measured at M86/T86.1 (2026-10-06), below — `Style` 84 B, `NodeState` 88 B; a type's size, which no profile moves |
-| Stack | ≤ 4 KB | **1,224 B** a cold frame (model 1,328) | 1,296 B | **pass**, measured under qemu by `just stack` since M52/T52.6, on `size` since D15 (2026-11-18); the `release` figure is M92/T92.2's ("The profile a consumer ships" below; it read 1,216 B at the T85.1 stack fix, 2026-10-06, and 1,408 B before that fix, over the model); dev 6,996 B at M52, recorded not gated — below |
+| Stack | ≤ 4 KB | **1,232 B** a cold frame (model 1,328) | 1,296 B | **pass**, measured under qemu by `just stack` since M52/T52.6, on `size` since D15 (2026-11-18), and 8 B more since M92/T92.90, the state `LayoutCx` lends a row bind (1,224 B before it); the `release` figure is M92/T92.2's ("The profile a consumer ships" below; it read 1,216 B at the T85.1 stack fix, 2026-10-06, and 1,408 B before that fix, over the model); dev 6,996 B at M52, recorded not gated — below |
 | `f64` in the frame path | zero | **0 soft-f64 symbols**, and 0 float-formatting | the same | in all five binaries (the timer firmware's arithmetic included, since M92/T92.31), counted by `scripts/check_text.sh` (M52/T52.2) in both builds; the only `f64` is `observe`'s accesskit call, which needs `std` |
 | Fixture builds and runs | yes | **yes** | yes | links for the target; runs on the host with an aborting allocator |
 
-The binaries a device is, `.text` in bytes, measured 2026-11-18 at
-M92/T92.36. The first four are the D15 switch's figures on `size` (they
+The binaries a device is, `.text` in bytes, measured 2026-11-19 at
+M92/T92.90, which cost each of them 24 to 40 B of `.text` and 32 B of
+`.rodata` on `size`: `LayoutCx` carries the state a row bind is lent
+(`docs/events-decision.md`), two words set once a frame, and the `()`
+it lends when no state is. Before it, at M92/T92.36, they read 17,096,
+36,868, 19,676, 19,062 and 20,756. The first four are the D15 switch's figures on `size` (they
 read +0, −4, +0 and +4 B at T92.31 and moved back); the fifth is new
 since T92.31, where it was 21,060 B with tables of 8 and 32. Three of
 the `size` figures are M92/T92.30's: +4, −124 and +4 B on `firmware`,
@@ -76,11 +80,11 @@ one ceiling:
 
 | binary | `size` (gated) | of 46 KB | left under 47,104 B | `release` (recorded) |
 |---|---:|---:|---:|---:|
-| `firmware` | **17,096** | 36.3% | 30,008 | 31,774 |
-| `firmware_interactive` | **36,868** | 78.3% | 10,236 | 64,512 |
-| `firmware_bind` | **19,676** | 41.8% | 27,428 | 35,074 |
-| `firmware_cascade` | **19,062** | 40.5% | 28,042 | 33,966 |
-| `firmware_timer` | **20,756** | 44.1% | 26,348 | 37,382 |
+| `firmware` | **17,128** | 36.4% | 29,976 | 31,830 |
+| `firmware_interactive` | **36,900** | 78.3% | 10,204 | 64,572 |
+| `firmware_bind` | **19,700** | 41.8% | 27,404 | 35,138 |
+| `firmware_cascade` | **19,102** | 40.6% | 28,002 | 34,026 |
+| `firmware_timer` | **20,784** | 44.1% | 26,320 | 37,442 |
 
 ### Capacities are the application's — M92/T92.36 (2026-11-18)
 
@@ -335,7 +339,7 @@ twice, and each quantity is read where it exists:
 | soft `f64`, deferred-work symbols, `on_event` and `Node>::hit` where forbidden | both | 0 | 0 |
 | float formatting | both; it can only show on `release` | 0 | 0 |
 | `.bss`/`.data` statics (`scripts/check_bss.sh`) | `size` | 1 or 2 exempted symbols | 0 unexempted |
-| the stack (`just stack`) | `size` | 1,224 B a cold frame | 4,096 B and the model |
+| the stack (`just stack`) | `size` | 1,232 B a cold frame | 4,096 B and the model |
 | K1, a `.lss` sheet's bytes (`scripts/check_lss_parity.sh`) | `size`; its `cascade_range` precondition on `release` | identical | identical |
 
 Three things the injections at the switch showed, each of which decided

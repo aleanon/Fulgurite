@@ -2423,7 +2423,7 @@ fn cascade_arenas(node: &mut dyn crate::widget::Node, sheet: Stylesheet, palette
     // Arenas nested inside an arena's template are not reached: the
     // template is borrowed shared while its style row is borrowed
     // exclusively, so descending needs a second pass the borrow checker
-    // will not give from here. A `List<Repeat<_>>` therefore styles the
+    // will not give from here. A `List<Repeat<_, _>>` therefore styles the
     // list's rows but not the repeater's. Recorded rather than papered
     // over; the shape that fixes it is an arena walk that yields owned
     // handles, which is F4.4's territory.

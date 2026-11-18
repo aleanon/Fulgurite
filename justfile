@@ -745,6 +745,11 @@ thumb:
     # the only run of core's no_std `#[bind]` branch (M43/T43.8). The
     # requirement refuses the std answer a unified build would give.
     FULGURITE_REQUIRE_NOSTD=1 cargo test -p embedded
+    # M92/T92.90: a row bind reads the application's state on the `alloc`
+    # tier, two hosts of one program, against the same no_std core. Its
+    # own line: it needs the fixture's `alloc` feature, which the leaf
+    # tier's run above must not have.
+    FULGURITE_REQUIRE_NOSTD=1 cargo test -p embedded --features alloc --test row_state
     # The linked-firmware gates (.bss statics, .text ceiling and headline)
     # moved to `firmware`, in `test` (M43/T43.13). The flash ceiling
     # docs/results-embedded.md stated on 2026-09-05 went unchecked until

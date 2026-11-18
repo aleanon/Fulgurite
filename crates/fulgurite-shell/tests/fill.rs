@@ -45,7 +45,7 @@ struct Ui {
     #[widget_id("panel")]
     panel: Panel,
     #[widget_id("list")]
-    list: Repeat<Label<String>>,
+    list: Repeat<Label<String>, ()>,
     #[widget_id("go")]
     go: Button<FillApp>,
 }

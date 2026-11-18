@@ -337,7 +337,7 @@ would be worse than no sheet. Hover and press are the `hover-dim` and
 `pressed-dim` declarations, because that is what the cascade applies.
 
 **Names in a row template count.** A `Repeat`'s or a `List`'s rows are
-styled from their template, so `#cell` on a field of `Repeat<Row>`'s
+styled from their template, so `#cell` on a field of `Repeat<Row, S>`'s
 `Row` is accepted: every widget publishes the names of the row templates
 beneath it (`Widget::ARENA_NAMES`, required on every implementation).
 **A `Dyn`'s content is not**, because its type is erased at compile time:

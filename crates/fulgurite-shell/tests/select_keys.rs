@@ -19,7 +19,7 @@ const OPTS: [&str; 3] = ["Apple", "Banana", "Cherry"];
 #[widget(column, spacing = 0.0)]
 struct Ui {
     #[widget_id("sel")]
-    sel: Select<App>,
+    sel: Select<App, ()>,
 }
 
 #[derive(DeriveApp, Default)]
@@ -29,7 +29,7 @@ struct App {
     pick: Option<u64>,
 }
 
-fn bind(r: &mut Row<App>, i: usize) {
+fn bind(r: &mut Row<App>, i: usize, _: &()) {
     r.label.clear();
     r.label.push_str(OPTS[i]);
     r.on_click = |s: &mut App, cx: &EventCtx| s.pick = cx.row;

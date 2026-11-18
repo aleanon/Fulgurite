@@ -61,7 +61,7 @@ pub struct Ui {
     #[widget_id("ScrollView")]
     pub scroll: ScrollView<Label<String>>,
     #[widget_id("Select")]
-    pub select: Select<S>,
+    pub select: Select<S, ()>,
     #[widget_id("Popup")]
     pub popup: Popup<Label<String>>,
     #[widget_id("Glass")]
@@ -151,7 +151,7 @@ pub struct Ui {
     #[widget_id("Tree")]
     pub tree: Tree,
     #[widget_id("DataGrid")]
-    pub grid: DataGrid<Label<String>>,
+    pub grid: DataGrid<Label<String>, ()>,
     #[widget_id("RichText")]
     pub rich: RichText,
     #[widget_id("Markdown")]
@@ -208,11 +208,11 @@ const BAR: [fulgurite::menu::MenuSection; 2] = [
     fulgurite::menu::MenuSection { title: "Edit", entries: &COMMANDS },
 ];
 
-fn bind_row(l: &mut Label<String>, i: usize) {
+fn bind_row(l: &mut Label<String>, i: usize, _: &()) {
     l.set(format!("row {i}"));
 }
 
-fn bind_select(r: &mut fulgurite_widgets::select::Row<S>, i: usize) {
+fn bind_select(r: &mut fulgurite_widgets::select::Row<S>, i: usize, _: &()) {
     r.label = format!("option {i}");
 }
 

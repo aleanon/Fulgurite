@@ -19,7 +19,7 @@ use fulgurite::reload::{take_log, Reloadable};
 use fulgurite::repeat::Repeat;
 use fulgurite_widgets::prelude::*;
 
-fn no_bind(_: &mut Label, _: usize) {}
+fn no_bind(_: &mut Label, _: usize, _: &()) {}
 
 /// A widget enum: which variant is showing is the user's too.
 #[derive(StaticTree, fulgurite::Reloadable)]
@@ -44,8 +44,8 @@ pub struct Ui {
     pub range: RangeSlider,
     pub number: NumberInput,
     pub scroll: ScrollView<Label>,
-    pub list: Repeat<Label>,
-    pub grid: DataGrid<Label>,
+    pub list: Repeat<Label, ()>,
+    pub grid: DataGrid<Label, ()>,
     pub popup: Popup<Label>,
     pub modal: Modal<Label>,
     pub fold: Collapsible<Label>,

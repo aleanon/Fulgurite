@@ -17,14 +17,14 @@ use fulgurite::reload::{take_log, Reloadable};
 use fulgurite::repeat::Repeat;
 use fulgurite_widgets::prelude::*;
 
-fn no_bind(_: &mut Label, _: usize) {}
+fn no_bind(_: &mut Label, _: usize, _: &()) {}
 
 #[derive(StaticTree, Default, fulgurite::Reloadable)]
 #[widget(column, spacing = 0.0)]
 pub struct Ui {
     pub save: Button<u32, String>,
     pub title: Label<String>,
-    pub rows: Repeat<Label>,
+    pub rows: Repeat<Label, ()>,
     pub value: Label<String>,
 }
 

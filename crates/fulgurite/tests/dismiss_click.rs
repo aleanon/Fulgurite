@@ -22,7 +22,7 @@ const VIEW: Constraints = Constraints { min_w: 0.0, max_w: 400.0, min_h: 0.0, ma
 #[widget(row, spacing = 0.0)]
 struct Ui {
     #[widget_id("pick")]
-    sel: Select<App>,
+    sel: Select<App, ()>,
     #[widget_id("under")]
     btn: Button<App>,
 }
@@ -51,7 +51,7 @@ impl fulgurite::event::App for App {
     }
 }
 
-fn bind(r: &mut Row<App>, i: usize) {
+fn bind(r: &mut Row<App>, i: usize, _: &()) {
     r.label = format!("option {i}");
 }
 

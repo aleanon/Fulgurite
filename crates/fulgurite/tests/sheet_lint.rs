@@ -28,7 +28,7 @@ struct Ui {
     field: fulgurite_widgets::input::TextInput<alloc::string::String>,
     /// A kind that exists only in an arena's template: a rule for it
     /// matches, even though the main table has no `fixed`.
-    rows: Repeat<Fixed>,
+    rows: Repeat<Fixed, ()>,
     /// A control that paints text and does not read `line_height`
     /// (M80/T80.2): its label is one centred line.
     #[widget_id("go")]
@@ -38,7 +38,7 @@ struct Ui {
     card: fulgurite_widgets::surface::Card<Fixed>,
 }
 
-fn bind(_: &mut Fixed, _: usize) {}
+fn bind(_: &mut Fixed, _: usize, _: &()) {}
 
 fn lint(sheet: &[Rule]) -> Vec<SheetFinding> {
     let mut ui = Ui { rows: Repeat::new(3, 10.0, bind), ..Default::default() };

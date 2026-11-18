@@ -39,7 +39,7 @@ fn text_of(i: usize) -> String {
     "x".repeat(1 + i % 7)
 }
 
-fn bind(r: &mut Row, i: usize) {
+fn bind(r: &mut Row, i: usize, _: &()) {
     r.cell.set(text_of(i));
 }
 
@@ -50,7 +50,7 @@ struct Ui {
     b: Label,
     c: Label,
     #[widget_id("list")]
-    list: Repeat<Row>,
+    list: Repeat<Row, ()>,
 }
 
 const VIEW: Constraints = Constraints { min_w: 0.0, max_w: 300.0, min_h: 0.0, max_h: 600.0 };
@@ -104,4 +104,97 @@ fn a_scrolled_row_is_laid_out_for_its_new_text() {
     }
     println!("{} visible rows checked; {} with a stale width", ui.list.window_len(), wrong.len());
     assert!(wrong.is_empty(), "rows kept last frame's layout:\n{}", wrong.join("\n"));
+}
+
+// ---- A bind is lent the state: M92/T92.90 ----------------------------
+
+/// What a row reads. Not `()`, so only a context that lends one binds.
+struct Words {
+    words: [&'static str; 3],
+}
+
+static BINDS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn bind_word(r: &mut Row, i: usize, s: &Words) {
+    BINDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    r.cell.set(s.words[i % 3].into());
+}
+
+fn lay(list: &mut Repeat<Row, Words>, st: &mut [NodeState], lent: Option<&Words>) {
+    let styles = [Style { width: Length::Fixed(200.0), height: Length::Fixed(3.0 * ROW_H), ..Style::default() }];
+    let mut m = fulgurite::cx::BlockMetrics;
+    // No row is marked, as on a bounded frame that reached the list
+    // through a sibling: what lays a row out again is the list's own
+    // answer.
+    let mut cx = LayoutCx::with_changed(&mut m, fulgurite::invalidate::Changed::NONE);
+    if let Some(w) = lent {
+        cx = cx.with_state(w);
+    }
+    Node::layout(list, &mut cx, VIEW, &styles, st, 0);
+    Node::place(list, Point { x: 0.0, y: 0.0 }, &styles, st, 0);
+}
+
+/// Each shown row's text, and the width its label was laid out at.
+fn words(list: &Repeat<Row, Words>) -> Vec<(String, f32)> {
+    (0..3).map(|k| (list.instance(k).cell.as_str().to_owned(), list.instance_state(k, 1).size.w)).collect()
+}
+
+fn texts(list: &Repeat<Row, Words>) -> Vec<String> {
+    words(list).into_iter().map(|w| w.0).collect()
+}
+
+/// A hand-built context lends the state with `LayoutCx::with_state`, and
+/// **a pass lent none binds nothing**: the rows it finds are the rows the
+/// last lent pass bound, so they are kept. That is the case for a caller
+/// that lays a node out between frames and has no application to borrow.
+#[test]
+fn a_pass_lent_no_state_keeps_the_rows_the_last_one_bound() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let mut list = Repeat::new(3, ROW_H, bind_word);
+    let mut st = [NodeState::default()];
+    let a = Words { words: ["ada", "bo", "cy"] };
+    BINDS.store(0, Relaxed);
+    lay(&mut list, &mut st, Some(&a));
+    let bound = BINDS.load(Relaxed);
+    assert!(bound >= 3, "setup: the lent pass bound {bound} rows, fewer than the three shown");
+    assert_eq!(texts(&list), ["ada", "bo", "cy"], "the lent state did not reach the bind");
+
+    lay(&mut list, &mut st, None);
+    println!("binds: {bound} on the lent pass, {} more on the pass lent nothing (bound 0)", BINDS.load(Relaxed) - bound);
+    assert_eq!(BINDS.load(Relaxed), bound, "a pass lent no state ran the bind");
+    assert_eq!(texts(&list), ["ada", "bo", "cy"], "the rows changed on a pass that bound nothing");
+
+    // A moved generation waits for a pass that can bind: it is not
+    // consumed by the one that cannot. The rows are containers, so one
+    // that is bound and not laid out again keeps the box of its old text
+    // (M41/T41.3's shape), and the widths say which happened.
+    let b = Words { words: ["a much longer word", "another long one", "and a third"] };
+    let before = words(&list);
+    list.generation += 1;
+    lay(&mut list, &mut st, None);
+    lay(&mut list, &mut st, Some(&b));
+    let after = words(&list);
+    println!("first row: {:?} before, {:?} after (bound: wider)", before[0], after[0]);
+    assert_eq!(after[0].0, "a much longer word", "the next lent pass did not bind the new data");
+    assert!(after[0].1 > before[0].1 * 3.0, "the row was bound and kept its old box: the moved generation was consumed by the pass that could not bind");
+}
+
+/// The other direction: a window the last lent pass did not bind is
+/// refused, by name, because its rows would be drawn unfilled.
+#[test]
+#[should_panic(expected = "this layout was lent no `repeat_rebind::Words`")]
+fn a_first_layout_lent_no_state_is_refused() {
+    let mut list = Repeat::new(3, ROW_H, bind_word);
+    lay(&mut list, &mut [NodeState::default()], None);
+    let _ = texts(&list);
+}
+
+#[test]
+#[should_panic(expected = "a row needs binding")]
+fn a_scrolled_window_lent_no_state_is_refused() {
+    let mut list = Repeat::new(30, ROW_H, bind_word);
+    let mut st = [NodeState::default()];
+    lay(&mut list, &mut st, Some(&Words { words: ["ada", "bo", "cy"] }));
+    list.scroll = 5.0 * ROW_H;
+    lay(&mut list, &mut st, None);
 }

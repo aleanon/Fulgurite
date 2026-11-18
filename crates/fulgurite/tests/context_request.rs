@@ -83,7 +83,7 @@ impl<A> fulgurite::event::Handlers<A> for Probe {
 #[widget(column, spacing = 0.0)]
 struct Ui {
     #[widget_id("pick")]
-    sel: Select<App>,
+    sel: Select<App, ()>,
     #[widget_id("under")]
     btn: Button<App>,
     #[widget_id("probe")]
@@ -115,7 +115,7 @@ impl fulgurite::event::App for App {
     }
 }
 
-fn bind(r: &mut Row<App>, i: usize) {
+fn bind(r: &mut Row<App>, i: usize, _: &()) {
     r.label = format!("option {i}");
     r.on_click = |s: &mut App, _: &EventCtx| s.chosen += 1;
 }

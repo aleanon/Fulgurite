@@ -718,11 +718,14 @@ impl<A: App> HostHooks<'_, A> {
         // 2. The whole-tree frame, into scratch.
         let mut scratch = cx.states.to_vec();
         {
-            let mut lcx = fulgurite::LayoutCx::with_changed(metrics, fulgurite::invalidate::Changed::ALL)
+            let lcx = fulgurite::LayoutCx::with_changed(metrics, fulgurite::invalidate::Changed::ALL)
                 .with_palette(cx.palette)
                 .with_scale(cx.scale)
                 .with_viewport(fulgurite::Size { w: limits.max_w, h: limits.max_h });
-            let tree = cx.app.tree_mut();
+            // As the frame did: the tree beside the state its row binds
+            // read (M92/T92.90).
+            let (tree, state) = cx.app.layout_parts();
+            let mut lcx = lcx.with_state(state);
             tree.layout(&mut lcx, limits, &*cx.styles, &mut scratch, 0);
             tree.place(fulgurite::Point::default(), &*cx.styles, &mut scratch, 0);
         }

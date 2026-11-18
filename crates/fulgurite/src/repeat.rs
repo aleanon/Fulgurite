@@ -1,4 +1,4 @@
-//! `Repeat<T>` — the repeater from handoff §6: one main-table entry, a
+//! `Repeat<T, S>` — the repeater from handoff §6: one main-table entry, a
 //! const template, a runtime instance count, only the visible window
 //! materialized.
 //!
@@ -23,7 +23,8 @@ use crate::hit::{contains, Hit, Inner};
 use crate::style::{Length, Seed, Style};
 use crate::widget::{Node, Widget};
 
-pub fn noop_bind<T>(_: &mut T, _: usize) {}
+/// A bind that writes nothing, for a repeater whose rows are constant.
+pub fn noop_bind<T, S>(_: &mut T, _: usize, _: &S) {}
 
 /// A virtualized list: `count` rows of `T`, of which only the visible
 /// window is materialized.
@@ -36,7 +37,7 @@ pub fn noop_bind<T>(_: &mut T, _: usize) {}
 /// shape `TextBuffer::Clusters` uses — and decided against: a
 /// virtualized million-row list is not an embedded use case, and the
 /// dividing line stays exactly at "runtime content count".
-pub struct Repeat<T: Widget + Default + 'static> {
+pub struct Repeat<T: Widget + Default + 'static, S: 'static> {
     /// Logical row count — the data size. Never reflected in any table.
     pub count: usize,
     /// Scroll offset in px along the main (vertical) axis.
@@ -45,6 +46,25 @@ pub struct Repeat<T: Widget + Default + 'static> {
     pub item_extent: f32,
     /// Configure a recycled template instance for a row. A plain `fn`
     /// pointer: it cannot capture, so a hot reload re-supplies it.
+    ///
+    /// **Its third argument is the application's state** — M92/T92.90
+    /// (`docs/events-decision.md`, "A row bind is lent the state"). `S`
+    /// is the `#[state]` type of a split application, lent for the
+    /// length of the layout pass, so a row shows the application's own
+    /// data: two hosts of one program each show their own. A bind that
+    /// reads no state is a `Repeat<Row, ()>`, which is also all an
+    /// unsplit application can have: its state contains the tree being
+    /// laid out, so nothing can be lent beside it.
+    ///
+    /// **A layout that was lent no `S` binds nothing.** That is right for
+    /// a caller that lays a node out again between frames and has no
+    /// application to borrow from, as the agent's audit does for a leaf:
+    /// every slot still holds the row the frame bound. Where one does
+    /// not (a first layout, a scrolled
+    /// window), a row would be drawn that no bind filled in, and the
+    /// layout **panics**, naming both types and the three ways a state is
+    /// lent. A moved [`Repeat::generation`] is left for the next layout
+    /// that can bind.
     ///
     /// **This runs for every materialized row on every frame the
     /// repeater is laid out**, so it is on the steady-state path and
@@ -64,7 +84,7 @@ pub struct Repeat<T: Widget + Default + 'static> {
     /// The obvious spelling does:
     ///
     /// ```text
-    /// fn bind(row: &mut Row, i: usize) {
+    /// fn bind(row: &mut Row, i: usize, _: &Store) {
     ///     row.name.set(format!("row {i}"));   // one heap allocation,
     /// }                                       // per row, per frame
     /// ```
@@ -78,8 +98,8 @@ pub struct Repeat<T: Widget + Default + 'static> {
     /// storing.
     ///
     /// ```text
-    /// fn bind(row: &mut Row, i: usize) {
-    ///     fulgurite::bind::format_into(&mut row.name, format_args!("row {i}"));
+    /// fn bind(row: &mut Row, i: usize, s: &Store) {
+    ///     fulgurite::bind::format_into(&mut row.name, format_args!("row {}", s.names[i]));
     /// }
     /// ```
     ///
@@ -106,7 +126,7 @@ pub struct Repeat<T: Widget + Default + 'static> {
     /// image when it scrolls into view reads it there. A `Pop` in a row
     /// is refused by [`Repeat::new`], because recycled arena rows are
     /// never in the host's visibility pass.
-    pub bind: fn(&mut T, usize),
+    pub bind: fn(&mut T, usize, &S),
     window: Vec<T>,
     /// Materialized rows' state and the template style row they share.
     /// Instances are off-table, so the cascade cannot reach them; the
@@ -181,13 +201,13 @@ pub struct Repeat<T: Widget + Default + 'static> {
     selected_now: bool,
 }
 
-impl<T: Widget + Default> Default for Repeat<T> {
+impl<T: Widget + Default, S: 'static> Default for Repeat<T, S> {
     fn default() -> Self {
-        Self::new(0, 1.0, noop_bind::<T>)
+        Self::new(0, 1.0, noop_bind::<T, S>)
     }
 }
 
-impl<T: Widget + Default> Repeat<T> {
+impl<T: Widget + Default, S: 'static> Repeat<T, S> {
     /// `count` rows of `T`, each `item_extent` px along the column,
     /// configured by `bind`.
     ///
@@ -202,7 +222,7 @@ impl<T: Widget + Default> Repeat<T> {
     /// [`Repeat::bind`]). The row's table is a `const`, so the check folds
     /// away for every row that has no such node.
     #[track_caller]
-    pub fn new(count: usize, item_extent: f32, bind: fn(&mut T, usize)) -> Self {
+    pub fn new(count: usize, item_extent: f32, bind: fn(&mut T, usize, &S)) -> Self {
         crate::widget::refuse_watched_in_arena(
             T::SUB_TABLE,
             "Repeat row",
@@ -475,7 +495,7 @@ impl<T: Widget + Default> Repeat<T> {
     const DEFERS: bool = crate::widget::table_has_flag(T::SUB_TABLE, NodeDesc::DEFERS);
 }
 
-impl<T: Widget + Default + 'static> Widget for Repeat<T> {
+impl<T: Widget + Default + 'static, S: 'static> Widget for Repeat<T, S> {
     const NODE_COUNT: usize = 1;
     /// The template's depth counts: a repeater recurses into instances.
     const DEPTH: usize = 1 + T::DEPTH;
@@ -519,11 +539,27 @@ impl<T: Widget + Default + 'static> Widget for Repeat<T> {
     }
 }
 
+/// The refusal of a layout that has rows to bind and no state to bind
+/// them from. Out of line and cold: `layout` is the steady-state path.
+#[cold]
+#[inline(never)]
+fn unlent<T, S>() -> ! {
+    panic!(
+        "Repeat<{row}, {state}>: a row needs binding and this layout was lent no `{state}`. \
+         A split application lends its `#[state]` through `App::layout_parts` (the derive \
+         writes it; a hand-written `App` overrides it), a hand-built `LayoutCx` through \
+         `LayoutCx::with_state`, and an unsplit application has none to lend: its repeaters \
+         are `Repeat<Row, ()>` (M92/T92.90)",
+        row = core::any::type_name::<T>(),
+        state = core::any::type_name::<S>(),
+    )
+}
+
 /// See [`Repeat::MAX_ADDRESSABLE_EXTENT`]. Free-standing as well as
 /// associated so the audit can cite it without naming a type parameter.
 pub const MAX_ADDRESSABLE_EXTENT: f32 = 16_777_216.0;
 
-impl<T: Widget + Default + 'static> Node for Repeat<T> {
+impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
     crate::node_count!();
     /// How far the rows are scrolled — M57/B40 (`Node::scroll_offset`).
     ///
@@ -665,11 +701,32 @@ impl<T: Widget + Default + 'static> Node for Repeat<T> {
         // skips. **Not every frame**: under `Boundaries` a repeater
         // nothing marked is not reached, so a data change is reported
         // through `generation` or `Host::invalidate` (M41/T41.3).
-        let bind = self.bind;
+        //
+        // **From the state this pass was lent** (M92/T92.90). A pass
+        // lent no `S` binds nothing, which is right for a caller that
+        // has none to lend and lays a node out again under the limits
+        // the frame gave it (the agent's audit does that for a leaf):
+        // every slot still holds the row the frame bound. Where a slot
+        // does not, a row would be drawn that no bind ever filled in, so
+        // that is refused.
         let len = self.window.len();
-        for k in 0..len {
-            let row = first + k;
-            bind(&mut self.window[row % len], row);
+        let lent = cx.state::<S>();
+        match lent {
+            Some(state) => {
+                let bind = self.bind;
+                for k in 0..len {
+                    let row = first + k;
+                    bind(&mut self.window[row % len], row, state);
+                }
+            }
+            None => {
+                let stale = len > 0
+                    && (self.slot_rows.len() != len
+                        || (0..len).any(|k| self.slot_rows[(first + k) % len] != first + k));
+                if stale {
+                    unlent::<T, S>();
+                }
+            }
         }
 
         // **The repeater's own width, resolved first.** A row must be
@@ -698,8 +755,15 @@ impl<T: Widget + Default + 'static> Node for Repeat<T> {
         // last laid out there; nothing otherwise, which leaves a derived
         // row to its constraint check. Under `Everything` every repeater
         // is marked, so nothing changes there.
-        let marked = !cx.changed.is_clean(i..i + 1) || self.generation != self.seen_generation;
-        self.seen_generation = self.generation;
+        //
+        // A moved `generation` counts only on a pass that bound: one
+        // that could not leaves it for the next that can, or the rows
+        // the new data fills would keep the boxes of the old.
+        let moved = lent.is_some() && self.generation != self.seen_generation;
+        let marked = !cx.changed.is_clean(i..i + 1) || moved;
+        if lent.is_some() {
+            self.seen_generation = self.generation;
+        }
         let self_active = self.active.filter(|&a| a < self.reachable_rows());
         // Instances use the template's own default styles: the cascade
         // is keyed by *table* index, and instances are not in the table
@@ -1043,9 +1107,10 @@ impl<T: Widget + Default + 'static> Node for Repeat<T> {
 /// Routes to the template's handlers with the hit row attached, so a
 /// handler declared on a template widget receives `ctx.row` as an
 /// argument — never as a capture (`docs/events-decision.md`).
-impl<T, S> crate::event::Handlers<S> for Repeat<T>
+impl<T, D, S> crate::event::Handlers<S> for Repeat<T, D>
 where
     T: Widget + Default + 'static + crate::event::Handlers<S>,
+    D: 'static,
 {
     fn handler(&self, sel: crate::event::NodeSel) -> Option<fn(&mut S, &crate::event::EventCtx)> {
         let (row, node) = sel.inner?;

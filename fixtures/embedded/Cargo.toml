@@ -109,4 +109,13 @@ firmware = []
 # leaf tier). Pairs with a refusing global allocator in src/lib.rs, which
 # a `no_std` + `alloc` link requires. Thumb builds only: the host bin has
 # its own allocator.
-alloc-tier = ["fulgurite/alloc", "fulgurite-widgets/alloc"]
+alloc-tier = ["alloc"]
+# M92/T92.90: the `alloc` tier with the host's own allocator, for a test
+# that runs: `tests/row_state.rs` builds a `Repeat` and its rows, which
+# the refusing allocator above would stop. `just thumb` runs it against
+# the `no_std` core.
+alloc = ["fulgurite/alloc", "fulgurite-widgets/alloc"]
+
+[[test]]
+name = "row_state"
+required-features = ["alloc"]

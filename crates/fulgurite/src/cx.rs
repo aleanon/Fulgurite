@@ -467,6 +467,16 @@ pub struct LayoutCx<'a> {
     /// FilePicker). Infinite unless the caller knows the window: the host
     /// and [`crate::pass::layout_with`] set it from the root's limits.
     pub viewport: crate::desc::Size,
+    /// **The application's state, lent for the pass** — M92/T92.90
+    /// (`docs/events-decision.md`, "A row bind is lent the state").
+    ///
+    /// What a [`Repeat`](crate::repeat::Repeat)'s row bind reads its
+    /// data from. Erased, for the reason `text` is a `dyn`: a type
+    /// parameter here would be viral through every `layout` signature.
+    /// The frame driver sets it from [`App::layout_parts`](crate::event::App::layout_parts);
+    /// a hand-built context sets it with [`LayoutCx::with_state`]. `&()`
+    /// otherwise, which is the state of a repeater whose bind reads none.
+    state: &'a dyn core::any::Any,
 }
 
 impl<'a> LayoutCx<'a> {
@@ -480,6 +490,29 @@ impl<'a> LayoutCx<'a> {
             changed: crate::invalidate::Changed::ALL,
             palette: &crate::style::Palette::LIGHT,
             viewport: crate::desc::Size { w: f32::INFINITY, h: f32::INFINITY },
+            state: &(),
+        }
+    }
+
+    /// The same context, lending `state` to every row bind under it
+    /// (M92/T92.90). `state` is what [`LayoutCx::state`] answers with for
+    /// its own type, so a `Repeat<Row, S>` laid out under this context is
+    /// bound from it.
+    pub fn with_state(mut self, state: &'a dyn core::any::Any) -> Self {
+        self.state = state;
+        self
+    }
+
+    /// The state this pass was lent, if it is an `S`.
+    ///
+    /// `()` is always lent: a repeater whose bind reads no state is
+    /// `Repeat<Row, ()>`, and it binds under every context, whatever
+    /// else that context carries. One `TypeId` comparison, or two: paid
+    /// once per repeater laid out, never per row.
+    pub fn state<S: 'static>(&self) -> Option<&'a S> {
+        match self.state.downcast_ref::<S>() {
+            Some(s) => Some(s),
+            None => (&() as &dyn core::any::Any).downcast_ref::<S>(),
         }
     }
 
@@ -533,6 +566,7 @@ impl<'a> LayoutCx<'a> {
             changed,
             palette: &crate::style::Palette::LIGHT,
             viewport: crate::desc::Size { w: f32::INFINITY, h: f32::INFINITY },
+            state: &(),
         }
     }
 

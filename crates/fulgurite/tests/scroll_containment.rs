@@ -33,7 +33,7 @@ struct Row {
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 0.0)]
 struct Ui {
-    list: Repeat<Row>,
+    list: Repeat<Row, ()>,
 }
 
 const VIEW: Constraints = Constraints { min_w: 0.0, max_w: 400.0, min_h: 0.0, max_h: 100.0 };

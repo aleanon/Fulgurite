@@ -229,7 +229,7 @@ impl<S: TextStorage> Label<S> {
     /// `row.label.set_str(..)` — dirtied every visible row on every
     /// layout and defeated the memo entirely: 62 needless text
     /// measurements per *idle* frame for a 31-row window. Nothing in
-    /// `fn(&mut T, usize)` steered an author away from it. Comparing
+    /// the bind's signature steered an author away from it. Comparing
     /// here is the only sane default for a memoized field
     /// (`docs/plan-review-fixes.md` F4.6).
     ///

@@ -52,12 +52,12 @@ struct Ui {
     either: Either<Label<String>, Label<String>>,
     pane: Pane,
     list: List<Label<String>>,
-    rep: Repeat<Label<String>>,
+    rep: Repeat<Label<String>, ()>,
     glass: Glass<Label<String>>,
     toggle: CheckBox<()>,
 }
 
-fn bind(l: &mut Label<String>, i: usize) {
+fn bind(l: &mut Label<String>, i: usize, _: &()) {
     l.set(format!("row {i}"));
 }
 

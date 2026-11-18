@@ -20,7 +20,7 @@ use fulgurite_shell::software::Canvas;
 use fulgurite_shell::CLEAR;
 
 /// Every row paints a solid 24px black bar the full width of the list.
-fn ink_row(row: &mut Row, _: usize) {
+fn ink_row(row: &mut Row, _: usize, _: &()) {
     row.ink.w = W as f32;
     row.ink.h = 24.0;
 }
@@ -40,7 +40,7 @@ struct Ui {
     #[widget_id("head")]
     head: Spacer,
     #[widget_id("list")]
-    list: Repeat<Row>,
+    list: Repeat<Row, ()>,
 }
 
 const W: u32 = 60;

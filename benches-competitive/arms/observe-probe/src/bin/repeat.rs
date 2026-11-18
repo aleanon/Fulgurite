@@ -1,4 +1,4 @@
-//! A `Repeat<Label<String>>` window of rows — the container
+//! A `Repeat<Label<String>, ()>` window of rows — the container
 //! `Repeat::observe` walks.
 use fulgurite::prelude::*;
 use fulgurite::repeat::Repeat;
@@ -8,7 +8,7 @@ use fulgurite_widgets::ops::Label;
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 0.0)]
 struct Ui {
-    rows: Repeat<Label<String>>,
+    rows: Repeat<Label<String>, ()>,
 }
 
 #[derive(DeriveApp, Default)]
@@ -17,7 +17,7 @@ struct App {
     ui: Ui,
 }
 
-fn bind(l: &mut Label<String>, i: usize) {
+fn bind(l: &mut Label<String>, i: usize, _: &()) {
     use core::fmt::Write;
     let mut s = String::new();
     let _ = write!(s, "row {i}");

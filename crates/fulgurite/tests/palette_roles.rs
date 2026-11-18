@@ -21,10 +21,10 @@ use fulgurite::{StaticTree, Widget};
 struct Ui {
     #[widget_id("title")]
     title: Label,
-    rows: Repeat<Fixed>,
+    rows: Repeat<Fixed, ()>,
 }
 
-fn bind(_: &mut Fixed, _: usize) {}
+fn bind(_: &mut Fixed, _: usize, _: &()) {}
 
 const TITLE: usize = 1;
 const INK: Color = Color(90, 10, 10, 255);

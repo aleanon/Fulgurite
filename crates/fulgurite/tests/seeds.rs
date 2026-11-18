@@ -117,7 +117,7 @@ fn every_container_agrees_with_its_seed() {
     n += agrees!(fulgurite_widgets::glass::Glass<Pair>, Default::default());
     n += agrees!(fulgurite::hatch::Either<Label<String>, Pair>, Default::default());
     n += agrees!(fulgurite::hatch::List<Pair>, Default::default());
-    n += agrees!(fulgurite::repeat::Repeat<Pair>, Default::default());
+    n += agrees!(fulgurite::repeat::Repeat<Pair, ()>, Default::default());
     println!("containers: {n} nodes checked");
     assert!(n >= 20, "only {n} container nodes checked");
 }
@@ -247,7 +247,7 @@ fn no_two_kinds_collide() {
         <fulgurite_widgets::glass::Glass<Pair> as Widget>::KIND,
         <fulgurite::hatch::Either<Pair, Pair> as Widget>::KIND,
         <fulgurite::hatch::List<Pair> as Widget>::KIND,
-        <fulgurite::repeat::Repeat<Pair> as Widget>::KIND,
+        <fulgurite::repeat::Repeat<Pair, ()> as Widget>::KIND,
     ];
     for (i, a) in kinds.iter().enumerate() {
         assert!(!a.is_empty() && *a != "widget", "kind {i} is {a:?}: never written");

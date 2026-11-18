@@ -221,7 +221,7 @@ fn merge(
 /// update's binding sets the count from the application's data. Kept,
 /// an edited row height never appeared after a swap (R5-F1). `bind` is
 /// code and comes from the new build untouched.
-impl<T: Widget + Default + 'static> Reloadable for Repeat<T> {
+impl<T: Widget + Default + 'static, S: 'static> Reloadable for Repeat<T, S> {
     fn save(&self) -> Value {
         json!({ "scroll": self.scroll })
     }

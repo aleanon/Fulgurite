@@ -29,7 +29,7 @@ struct Row {
     l: Label<String>,
 }
 
-fn bind(r: &mut Row, i: usize) {
+fn bind(r: &mut Row, i: usize, _: &()) {
     r.l.set(format!("row {i}"));
 }
 
@@ -37,7 +37,7 @@ fn bind(r: &mut Row, i: usize) {
 #[widget(column, spacing = 0.0)]
 struct Ui {
     #[widget_id("list")]
-    list: Repeat<Row>,
+    list: Repeat<Row, ()>,
 }
 
 fn laid_out() -> (Ui, Vec<Style>, Vec<NodeState>, DisplayList) {

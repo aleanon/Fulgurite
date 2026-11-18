@@ -389,11 +389,11 @@ fn label(text: &str) -> Label<String> {
     l
 }
 
-fn bind_label(l: &mut Label<String>, row: usize) {
+fn bind_label(l: &mut Label<String>, row: usize, _: &()) {
     l.set(format!("row {row}"));
 }
 
-fn bind_row(b: &mut fulgurite_widgets::select::Row<()>, row: usize) {
+fn bind_row(b: &mut fulgurite_widgets::select::Row<()>, row: usize, _: &()) {
     b.label = format!("option {row}");
 }
 
@@ -431,11 +431,11 @@ kinds! {
     PInput: TextInput = [|r| r.w = TextInput::new("abc"), |r| r.w = TextInput::new("")];
     PArea: TextArea = [|r| r.w = TextArea::new("ab\ncd"), |r| r.w = TextArea::new("")];
     PScroll: ScrollView<Label<String>> = [|r| r.w.content.set("scrolled".to_owned())];
-    PSelect: Select<()> = [
+    PSelect: Select<(), ()> = [
         |r| { r.w = Select::new(3, 20.0, bind_row); r.w.open(); },
         |r| r.w = Select::new(3, 20.0, bind_row),
     ];
-    PRepeat: Repeat<Label<String>> = [|r| r.w = Repeat::new(3, 20.0, bind_label)];
+    PRepeat: Repeat<Label<String>, ()> = [|r| r.w = Repeat::new(3, 20.0, bind_label)];
     PImage: Image = [|r| r.w = Image::new(ImageId(1), Size { w: 40.0, h: 30.0 })];
     PGlass: Glass<Label<String>> = [|r| r.w.content.set("glass".to_owned())];
     PPopup: Popup<Label<String>> = [

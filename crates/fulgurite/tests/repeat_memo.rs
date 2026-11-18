@@ -25,11 +25,11 @@ struct Row {
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 0.0)]
 struct Ui {
-    list: Repeat<Row>,
+    list: Repeat<Row, ()>,
 }
 
 /// The natural bind: write this row's text every time.
-fn bind_row(row: &mut Row, i: usize) {
+fn bind_row(row: &mut Row, i: usize, _: &()) {
     row.name.set_str(&format!("row {i}"));
 }
 

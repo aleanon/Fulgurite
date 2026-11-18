@@ -31,10 +31,10 @@ struct Bar {
 struct App {
     bar: Bar,
     #[widget_id("list")]
-    list: Repeat<RowT>,
+    list: Repeat<RowT, ()>,
 }
 
-fn bind(item: &mut RowT, _row: usize) {
+fn bind(item: &mut RowT, _row: usize, _: &()) {
     item.icon.w = 8.0;
     item.icon.h = 8.0;
 }
@@ -403,7 +403,7 @@ struct Scrolled {
 #[widget(column, spacing = 0.0)]
 struct BadNesting {
     #[widget_id("scroller")]
-    scroller: fulgurite_widgets::scroll::ScrollView<fulgurite::repeat::Repeat<TallBody>>,
+    scroller: fulgurite_widgets::scroll::ScrollView<fulgurite::repeat::Repeat<TallBody, ()>>,
 }
 
 fn lint_of<W>(app: &mut W) -> Vec<String>
@@ -467,7 +467,7 @@ fn a_repeat_inside_a_scroller_is_reported_as_w1008() {
 #[widget(column, spacing = 0.0)]
 struct BigList {
     #[widget_id("rows")]
-    rows: Repeat<TallBody>,
+    rows: Repeat<TallBody, ()>,
 }
 
 #[test]
@@ -787,10 +787,10 @@ fn a_closed_popups_content_is_not_reported_as_invisible() {
 #[widget(column, spacing = 0.0)]
 struct Selected {
     #[widget_id("sel")]
-    sel: fulgurite_widgets::select::Select<()>,
+    sel: fulgurite_widgets::select::Select<(), ()>,
 }
 
-fn fruit(r: &mut fulgurite_widgets::select::Row<()>, i: usize) {
+fn fruit(r: &mut fulgurite_widgets::select::Row<()>, i: usize, _: &()) {
     r.label.clear();
     r.label.push_str(["Apple", "Banana", "Cherry"][i]);
 }

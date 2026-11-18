@@ -13,7 +13,7 @@ use fulgurite_widgets::DataGrid;
 #[widget(column)]
 struct Ui {
     #[widget_id("g")]
-    g: DataGrid<Label<String>>,
+    g: DataGrid<Label<String>, ()>,
 }
 
 #[derive(DeriveApp, Default)]
@@ -22,7 +22,7 @@ struct App {
     ui: Ui,
 }
 
-fn bind(l: &mut Label<String>, i: usize) {
+fn bind(l: &mut Label<String>, i: usize, _: &()) {
     l.set(format!("row {i}"));
 }
 
@@ -96,7 +96,7 @@ fn a_thumb_beside_the_rows_and_the_header_over_its_column() {
     // "Size" ends a cell's inset inside its column's right rule — the
     // columns start past the row-number gutter, where the rows' box does.
     let each = h.app.ui.g.column_width(g.size.w);
-    let col_end = rows.pos.x + each * 2.0 - DataGrid::<Label<String>>::CELL_INSET;
+    let col_end = rows.pos.x + each * 2.0 - DataGrid::<Label<String>, ()>::CELL_INSET;
     let size_end = h.list.cmds.iter().find_map(|c| match c {
         Cmd::Text { rect, .. } if rect[1] < g.pos.y + 28.0 && rect[0] > g.pos.x + each => Some(rect[0]),
         _ => None,

@@ -27,13 +27,13 @@ struct Bar {
 #[widget(column, spacing = 0.0)]
 struct App {
     bar: Bar,
-    list: Repeat<RowT>,
+    list: Repeat<RowT, ()>,
     footer: Label,
 }
 
 const VIEW: Constraints = Constraints { min_w: 0.0, max_w: 800.0, min_h: 0.0, max_h: 600.0 };
 
-fn bind_name(item: &mut RowT, row: usize) {
+fn bind_name(item: &mut RowT, row: usize, _: &()) {
     item.icon.w = row as f32 + 1.0;
 }
 

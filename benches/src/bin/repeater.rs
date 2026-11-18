@@ -1,4 +1,4 @@
-//! Step 3 scaling benchmark (§6): a virtualized `Repeat<Item>` vs a
+//! Step 3 scaling benchmark (§6): a virtualized `Repeat<Item, ()>` vs a
 //! fully materialized tree of the same rows. The claim under test is
 //! that frame cost and resident size track the *viewport*, not the data.
 //!
@@ -12,13 +12,13 @@ use fulgurite::{pass, Constraints, NodeState, Widget};
 
 const ROOT_C: Constraints = Constraints { min_w: 0.0, max_w: 1920.0, min_h: 0.0, max_h: 800.0 };
 
-fn bind_icon(item: &mut Item, row: usize) {
+fn bind_icon(item: &mut Item, row: usize, _: &()) {
     item.icon.w = (row % 50) as f32 + 1.0;
     item.icon.h = 10.0;
 }
 
 fn repeat_arm(rows: usize, iters: usize) {
-    let mut list = Repeat::<Item>::new(rows, 24.0, bind_icon);
+    let mut list = Repeat::<Item, ()>::new(rows, 24.0, bind_icon);
     let mut st = [NodeState::default(); 1];
     let sty = pass::default_styles(&list);
     bench(&format!("repeat/{rows}-rows"), iters, || {
@@ -39,7 +39,7 @@ fn repeat_arm(rows: usize, iters: usize) {
 fn materialized_arm(rows: usize, iters: usize) {
     let mut a = Assembled::<Item>::new(rows);
     for (row, item) in a.instances.iter_mut().enumerate() {
-        bind_icon(item, row);
+        bind_icon(item, row, &());
     }
     bench(&format!("materialized/{rows}-rows"), iters, || {
         a.layout(ROOT_C);

@@ -269,14 +269,14 @@ struct Row {
     cell: Label<String>,
 }
 
-fn bind(r: &mut Row, i: usize) {
+fn bind(r: &mut Row, i: usize, _: &()) {
     r.cell.set(format!("row {i}"));
 }
 
 #[test]
 fn a_grid_is_two_table_nodes_whatever_its_rows() {
     assert_eq!(
-        <DataGrid<Row> as Widget>::NODE_COUNT,
+        <DataGrid<Row, ()> as Widget>::NODE_COUNT,
         2,
         "a grid over a virtualized `Repeat` is its own node and the repeater's"
     );
@@ -284,7 +284,7 @@ fn a_grid_is_two_table_nodes_whatever_its_rows() {
 
 #[test]
 fn the_rows_get_what_is_left_under_the_header() {
-    let mut g = DataGrid::<Row>::new(&["Name", "Size"], 40, 24.0, bind);
+    let mut g = DataGrid::<Row, ()>::new(&["Name", "Size"], 40, 24.0, bind);
     let st = lay(&mut g);
     let (grid, rows) = (st[0].size.h, st[1].size.h);
     assert!(grid > 0.0, "setup: the grid has no height");
@@ -303,7 +303,7 @@ fn the_rows_get_what_is_left_under_the_header() {
 /// which is the application's — and the count is the application's too.
 #[test]
 fn the_grid_reports_its_columns_and_the_repeater_its_rows() {
-    let g = DataGrid::<Row>::new(&["Name", "Size", "Modified"], 40, 24.0, bind);
+    let g = DataGrid::<Row, ()>::new(&["Name", "Size", "Modified"], 40, 24.0, bind);
     assert_eq!(g.columns(), 3);
     assert_eq!(g.column(1), "Size");
     assert_eq!(g.rows.count, 40, "the row count belongs to the repeater");
@@ -314,7 +314,7 @@ fn the_grid_reports_its_columns_and_the_repeater_its_rows() {
 /// height, not the limits the grid was offered.
 #[test]
 fn a_grid_taller_than_its_box_can_scroll() {
-    let mut g = DataGrid::<Row>::new(&["Name"], 60, 24.0, bind);
+    let mut g = DataGrid::<Row, ()>::new(&["Name"], 60, 24.0, bind);
     let st = lay(&mut g);
     let (grid, viewport) = (st[0].size.h, st[1].size.h);
     // **The viewport, against the grid — not the content against the
@@ -346,7 +346,7 @@ fn a_grid_taller_than_its_box_can_scroll() {
 /// first was green (M27/T27.10).
 #[test]
 fn a_wheel_over_the_body_scrolls_it() {
-    let mut g = DataGrid::<Row>::new(&["Name"], 60, 24.0, bind);
+    let mut g = DataGrid::<Row, ()>::new(&["Name"], 60, 24.0, bind);
     let st = lay(&mut g);
     let (x, y) = (200.0, st[1].pos.y + st[1].size.h / 2.0);
     let h = Node::hit(&g, &st, 0, x, y).expect("a wheel over the body hit nothing");
@@ -545,7 +545,7 @@ struct Cell {
 
 impl Default for Cell {
     fn default() -> Self {
-        Cell { lead: fulgurite_widgets::ops::Fixed { w: DataGrid::<Wide>::CELL_INSET, h: 0.0 }, l: Label::default() }
+        Cell { lead: fulgurite_widgets::ops::Fixed { w: DataGrid::<Wide, ()>::CELL_INSET, h: 0.0 }, l: Label::default() }
     }
 }
 
@@ -558,7 +558,7 @@ struct Wide {
     size: Cell,
 }
 
-fn bind_wide(r: &mut Wide, i: usize) {
+fn bind_wide(r: &mut Wide, i: usize, _: &()) {
     r.name.l.set(format!("file-{i:03}.rs"));
     r.size.l.set(format!("{} KB", i + 1));
 }
@@ -574,9 +574,9 @@ fn bind_wide(r: &mut Wide, i: usize) {
 fn the_header_sits_over_a_row_that_follows_the_column_rule() {
     use fulgurite::display::{Cmd, DisplayList};
 
-    let mut g = DataGrid::<Wide>::new(&["Name", "Size"], 40, 24.0, bind_wide);
+    let mut g = DataGrid::<Wide, ()>::new(&["Name", "Size"], 40, 24.0, bind_wide);
     let styles = fulgurite::pass::default_styles(&g);
-    let mut st = vec![NodeState::default(); <DataGrid<Wide> as Widget>::NODE_COUNT];
+    let mut st = vec![NodeState::default(); <DataGrid<Wide, ()> as Widget>::NODE_COUNT];
     let grid = Constraints { min_w: 320.0, max_w: 320.0, min_h: 0.0, max_h: 220.0 };
     let mut m = fulgurite::cx::BlockMetrics;
     {

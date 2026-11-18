@@ -164,7 +164,7 @@ struct Pane {
 #[widget(column, spacing = 0.0)]
 struct WithRepeat {
     #[widget_id("subject")]
-    inner: Repeat<Row>,
+    inner: Repeat<Row, ()>,
 }
 
 #[derive(StaticTree, Default)]

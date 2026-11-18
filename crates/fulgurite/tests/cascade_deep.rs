@@ -26,7 +26,7 @@ struct Row {
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 0.0)]
 struct WithRepeat {
-    list: Repeat<Row>,
+    list: Repeat<Row, ()>,
 }
 
 #[derive(StaticTree, Default)]

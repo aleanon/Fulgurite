@@ -819,14 +819,16 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, const Q: usize> Driver<R, I,
 
         let limits = p.limits();
         {
-            let mut cx = LayoutCx::with_changed(metrics, self.invalidation.view())
+            let cx = LayoutCx::with_changed(metrics, self.invalidation.view())
                 .with_palette(p.palette)
                 // The measurer's answer depends on the scale, so the
                 // memo's key carries it (M26/T26.17 #12).
                 .with_scale(p.scale)
                 // The window, so a popup stays on it (M57/A18).
                 .with_viewport(Size { w: limits.max_w, h: limits.max_h });
-            let tree = p.app.tree_mut();
+            // The tree beside the state its row binds read (M92/T92.90).
+            let (tree, state) = p.app.layout_parts();
+            let mut cx = cx.with_state(state);
             tree.layout(&mut cx, limits, p.styles, p.states, 0);
             h.stage(Stage::Layout);
             // `place` takes no `Changed`: the same whole-tree walk

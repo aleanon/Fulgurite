@@ -214,7 +214,7 @@ const TREE: [Branch; 5] = [
     Branch::new("it.rs", 1),
 ];
 
-fn grid_row(b: &mut Button<Other>, i: usize) {
+fn grid_row(b: &mut Button<Other>, i: usize, _: &()) {
     b.label = "row";
     let _ = i;
     b.on_click = |o: &mut Other, cx: &EventCtx| o.chosen = cx.row;
@@ -230,7 +230,7 @@ struct OtherUi {
     #[widget_id("tree")]
     tree: Tree,
     #[widget_id("grid")]
-    grid: DataGrid<Button<Other>>,
+    grid: DataGrid<Button<Other>, ()>,
     #[widget_id("files")]
     files: FilePicker,
 }

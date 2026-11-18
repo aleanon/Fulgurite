@@ -726,7 +726,7 @@ pub trait Widget: Node {
     ///   every spliced type's `ARENA_NAMES`, as
     ///   [`ArenaNames::union`] — **all of them**. A wrapper that answers
     ///   `NONE` makes every row name beneath it a build error.
-    /// - `Repeat<T>` and `List<W>`: their template's own table, as
+    /// - `Repeat<T, S>` and `List<W>`: their template's own table, as
     ///   [`ArenaNames::template`]. Not the template's own arenas: the
     ///   arena cascade does not descend into an arena's template, so a
     ///   name there is styled by nothing, and the build says so.

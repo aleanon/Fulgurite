@@ -219,7 +219,7 @@ struct PlainRow {
 #[test]
 #[should_panic(expected = "a Repeat row cannot hold a node that watches its visibility")]
 fn a_repeat_of_a_row_holding_a_pop_is_refused() {
-    let _ = Repeat::<PopRow>::new(10, 20.0, fulgurite::repeat::noop_bind::<PopRow>);
+    let _ = Repeat::<PopRow, ()>::new(10, 20.0, fulgurite::repeat::noop_bind::<PopRow, ()>);
 }
 
 #[test]
@@ -242,7 +242,7 @@ fn a_dyn_island_holding_a_pop_is_refused() {
 
 #[test]
 fn the_same_row_without_a_pop_constructs_in_every_arena() {
-    let r = Repeat::<PlainRow>::new(10, 20.0, fulgurite::repeat::noop_bind::<PlainRow>);
+    let r = Repeat::<PlainRow, ()>::new(10, 20.0, fulgurite::repeat::noop_bind::<PlainRow, ()>);
     let l = List::new(vec![PlainRow::default(), PlainRow::default()]);
     let d = Dyn::<()>::new(PlainRow::default());
     println!("Repeat count {}, List len {}, Dyn nodes {}", r.count, l.len(), d.node_count());

@@ -28,7 +28,7 @@ const ROW_H: f32 = 20.0;
 #[widget(column, spacing = 0.0)]
 struct Ui {
     #[widget_id("pick")]
-    sel: Select<App>,
+    sel: Select<App, ()>,
 }
 
 // ANCHOR: state
@@ -72,7 +72,7 @@ impl fulgurite::event::App for App {
 }
 
 // ANCHOR: row
-fn bind(r: &mut Row<App>, i: usize) {
+fn bind(r: &mut Row<App>, i: usize, _: &()) {
     r.label = format!("option {i}");
     r.on_click = |s: &mut App, cx: &EventCtx| {
         s.picked.push(cx.row.expect("a row index arrives from hit testing"));
@@ -179,7 +179,7 @@ impl Fx {
 /// not eighteen fields.
 #[test]
 fn the_option_count_does_not_change_the_tree() {
-    assert_eq!(<Select<App> as Widget>::NODE_COUNT, 4);
+    assert_eq!(<Select<App, ()> as Widget>::NODE_COUNT, 4);
     assert_eq!(<Ui as Widget>::NODE_COUNT, 1 + 4);
     for n in [0usize, 3, 18, 5000] {
         let f = Fx::new(n);
