@@ -782,6 +782,21 @@ taken with default features, so every back end is compiled in.
 - Show: `cargo tree -p fulgurite-wgpu -e features` for a Vulkan-only
   build lists no GLES or WebGPU back-end crate. Red today.
 - Gate: a Vulkan-only build passes `gpu-test` under lavapipe.
+- **Built 2026-11-19.** The GPU crate forwards `vulkan`, `gles`,
+  `metal` and `dx12`, all four by default; the window crate keeps `gpu`
+  as all four and adds `gpu-vulkan`, `gpu-gles`, `gpu-metal` and
+  `gpu-dx12`. wgpu's web back ends are not forwarded (D6).
+  - Red: the default graph lists `glow`, `khronos-egl` and the `webgpu`
+    feature. Green: a Vulkan-only build lists 0 of them
+    (`scripts/check_backend_sets.sh`, rows 10 and 13).
+  - The gate is in `just gpu`: the suite's 43 tests on the Vulkan-only
+    build under lavapipe, and the adapter line must name Vulkan.
+  - GLES costs 461,568 B of `.text` over Vulkan alone
+    (`docs/results-consumers.md`). Nothing was measured on the
+    reference GPU, whose driver was not loaded.
+  - It closes the second leak T92.20 names: an X11-only build with
+    `gpu-vulkan` lists no Wayland crate, where one with `gpu` lists
+    wayland-sys.
 
 **T92.22 — a window without the software presenter** (R-g-raster-11,
 R-g-deps-7).

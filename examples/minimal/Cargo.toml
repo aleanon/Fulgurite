@@ -29,4 +29,6 @@ desktop = ["fulgurite-winit/default"]
 x11 = ["fulgurite-winit/x11"]
 wayland = ["fulgurite-winit/wayland"]
 gpu = ["fulgurite-winit/gpu"]
+# One GPU back end (M92/T92.21), where `gpu` is every native one.
+gpu-vulkan = ["fulgurite-winit/gpu-vulkan"]
 # ANCHOR_END: backends

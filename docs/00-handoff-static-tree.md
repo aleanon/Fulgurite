@@ -977,10 +977,11 @@ with or without it, and turning it on only makes `ops::shaded` blend a level
 the firmware never writes (`docs/results-transitions.md`, K86a).
 
 **Nor this: the window's platform back ends — DECIDED 2026-11-19
-(M92/T92.20).** Which display server a window links is a choice only
-the final application can make, and each one is additive: `x11` beside
-`wayland` is a binary that runs on both. The windowing crate takes
-winit, softbuffer and accesskit_winit without their default features and forwards the back ends; its default
+(M92/T92.20, T92.21).** Which display server and which GPU API a window
+links is a choice only the final application can make, and each one is
+additive: `x11` beside `wayland` is a binary that runs on both. The
+windowing crate takes winit, softbuffer, accesskit_winit and wgpu
+without their default features and forwards the back ends; its default
 is the clipboard, X11 and Wayland, and the Adwaita decoration stack and
 KMS are opt-in (`docs/results-consumers.md`, "The windowing sets", has
 the measurement the default was decided on). A widget crate never names

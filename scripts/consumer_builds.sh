@@ -21,6 +21,8 @@
 #   wayland   `--no-default-features --features wayland`: its mirror;
 #   both      `--no-default-features --features x11,wayland`: both display
 #             servers and nothing else, so the three are one comparison;
+#   gpu-vulkan  `--features gpu-vulkan`: the default plus ONE GPU back end
+#             (M92/T92.21), beside `gpu`, which is every native one.
 #
 # What it prints, per subcommand (no argument: all of them, in order):
 #
@@ -88,12 +90,14 @@ cmd_count() {
     echo "consumers: crates: default $(wc -l <<<"$d"), gpu $(wc -l <<<"$g") (cargo tree -p minimal -e normal, deduplicated)"
     echo "consumers: in the default graph: wayland/sctk $(grep -cE '^(wayland|smithay|sctk|calloop-wayland)' <<<"$d"), x11 $(grep -cE '^(x11|xkbcommon-dl|xcursor)' <<<"$d"), drm $(grep -cE '^drm' <<<"$d"), tiny-skia $(grep -cE '^tiny-skia' <<<"$d"), softbuffer $(grep -cE '^softbuffer' <<<"$d")"
     echo "consumers: in the gpu graph: softbuffer $(grep -cE '^softbuffer' <<<"$g"), fontdue $(grep -cE '^fontdue' <<<"$g"), wgpu crates $(grep -cE '^wgpu' <<<"$g")"
-    local x w b
+    local x w b v
     x=$(crates --no-default-features --features x11) || return 1
     w=$(crates --no-default-features --features wayland) || return 1
     b=$(crates --no-default-features --features x11,wayland) || return 1
-    echo "consumers: crates: x11 only $(wc -l <<<"$x"), wayland only $(wc -l <<<"$w"), both and no clipboard $(wc -l <<<"$b")"
+    v=$(crates --features gpu-vulkan) || return 1
+    echo "consumers: crates: x11 only $(wc -l <<<"$x"), wayland only $(wc -l <<<"$w"), both and no clipboard $(wc -l <<<"$b"), default with gpu-vulkan $(wc -l <<<"$v")"
     echo "consumers: in the x11-only graph: wayland/sctk $(grep -cE '^(wayland|smithay|sctk|calloop-wayland)' <<<"$x") / bound 0, x11 $(grep -cE '^(x11|xkbcommon-dl|xcursor)' <<<"$x"), drm $(grep -cE '^drm' <<<"$x"), tiny-skia $(grep -cE '^tiny-skia' <<<"$x")"
+    echo "consumers: in the gpu-vulkan graph: glow/khronos-egl $(grep -cE '^(glow|khronos-egl) ' <<<"$v") / bound 0, ash $(grep -cE '^ash ' <<<"$v")"
 }
 
 cmd_size() {
@@ -103,7 +107,8 @@ cmd_size() {
     build x11 --no-default-features --features x11 || return 1
     build wayland --no-default-features --features wayland || return 1
     build both --no-default-features --features x11,wayland || return 1
-    echo "consumers: .text: x11 only $(text "$OUT/minimal-x11") B, wayland only $(text "$OUT/minimal-wayland") B, both and no clipboard $(text "$OUT/minimal-both") B"
+    build gpu-vulkan --features gpu-vulkan || return 1
+    echo "consumers: .text: x11 only $(text "$OUT/minimal-x11") B, wayland only $(text "$OUT/minimal-wayland") B, both and no clipboard $(text "$OUT/minimal-both") B, default with gpu-vulkan $(text "$OUT/minimal-gpu-vulkan") B"
     # What the default set no longer carries (decision D7), each over the
     # default: the Adwaita decoration stack, and softbuffer's KMS presenter.
     build csd --features fulgurite-winit/wayland-csd-adwaita || return 1

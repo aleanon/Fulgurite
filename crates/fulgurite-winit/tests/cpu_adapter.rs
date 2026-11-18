@@ -95,7 +95,7 @@ fn a_program_factory_is_asked_first_and_skipped_under_software() {
 
 /// The live half: on a CPU-only machine, `Auto` yields the software
 /// backend and `Gpu` still opens the CPU adapter.
-#[cfg(feature = "gpu")]
+#[cfg(feature = "gpu-core")]
 #[test]
 fn on_a_cpu_only_machine_auto_keeps_the_software_canvas() {
     use fulgurite_wgpu::Gpu;
@@ -117,7 +117,7 @@ fn on_a_cpu_only_machine_auto_keeps_the_software_canvas() {
     assert!(asked.starts_with("gpu ("), "Prefer::Gpu must still take the CPU adapter, got {asked}");
 }
 
-#[cfg(feature = "gpu")]
+#[cfg(feature = "gpu-core")]
 fn wgpu_cpu() -> fulgurite_wgpu::wgpu::DeviceType {
     fulgurite_wgpu::wgpu::DeviceType::Cpu
 }

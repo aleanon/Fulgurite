@@ -166,14 +166,15 @@ ceiling here is that gate's upper edge.
 The latency is 0.86 ms at worst over 40 clicks. The first click of a
 launch was the slowest in six of the eight launches.
 
-## The windowing sets (T92.20)
+## The windowing sets (T92.20) and the GPU back ends (T92.21)
 
 **Measured 2026-11-19**, by `just consumers count size rss`, on the
 commit that added the features. `examples/minimal` again, built alone,
 Cargo's default release profile. This section owns these figures.
 
 The window crate takes winit, softbuffer and accesskit_winit without
-their default features and forwards the back ends. **The default set changed with it** (decision D7
+their default features and forwards the back ends, and the GPU crate
+does the same for wgpu. **The default set changed with it** (decision D7
 of `docs/plan-goal-fixes-d06e7bec.md`): the clipboard, X11 and Wayland
 with their run-time-loaded forms. The Adwaita decoration stack and
 softbuffer's KMS presenter left it.
@@ -185,6 +186,8 @@ softbuffer's KMS presenter left it.
 | `--no-default-features --features x11` | 1,506,038 B | 57 | 16,256 kB |
 | `--no-default-features --features wayland` | 1,664,550 B | 69 | not measured |
 | `--no-default-features --features x11,wayland` | 2,293,526 B | 78 | not measured |
+| default, `--features gpu` (every native GPU back end) | 6,449,238 B | 122 | 17,996 kB forced onto the software canvas |
+| default, `--features gpu-vulkan` | 5,987,670 B | 120 | not measured |
 
 - **What left the default.** Over today's default, `wayland-csd-adwaita`
   costs **+383,360 B** of `.text` and 9 crates (tiny-skia, ab_glyph and
@@ -200,6 +203,10 @@ softbuffer's KMS presenter left it.
   `wayland-csd-adwaita`.
 - **One display server.** X11 only is 39.3% under today's default and
   47.8% under the old one. Wayland only is 33.0% under today's.
+- **One GPU back end.** GLES costs 461,568 B of `.text` and 2 crates
+  over Vulkan alone. `gpu` itself is 13 crates lighter than at the
+  baseline (135), which is the windowing change and not this one: wgpu's
+  web features compile nothing on a native target.
 - **RSS on a Wayland compositor is not measured.** The record's launcher
   reads the backend line on an X display; the Wayland-only build is run
   by `just live`'s `live-gate-wayland` leg, on a headless weston, which
@@ -212,8 +219,8 @@ softbuffer's KMS presenter left it.
 - `clipboard` puts x11rb (2 crates) into a Wayland-only build. arboard
   is built without its Wayland back end, so on a Wayland-only session
   it finds no clipboard at all (`book/src/platform.md`).
-- `gpu` puts wayland-sys into an X11-only build, through wgpu-hal.
-  T92.21 is the task that lets a consumer leave it out.
+- `gpu` puts wayland-sys into an X11-only build, through wgpu's GLES
+  back end. `gpu-vulkan` does not.
 
 **Each feature's crates, over today's default of 80** (K2's method on
 `fulgurite-winit` itself, which reads three under the same count on
@@ -226,6 +233,8 @@ feature were taken over the old default of 96:
 | `a11y` | 152 | +72 |
 | `tray` | 136 | +56 |
 | `a11y,tray` | 156 | +4 over `a11y` |
+| `gpu` | 119 | +39 |
+| `gpu-vulkan` | 117 | +37 |
 | `shaping` | 88 | +8 |
 | `clipboard-image` | 92 | +12 |
 | `dialogs` | 90 | +10 |

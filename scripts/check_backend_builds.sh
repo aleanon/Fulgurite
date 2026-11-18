@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# `just backends`: every single back-end set of the window crate builds,
-# lints and passes its tests -- M92/T92.20
-# (docs/plan-goal-fixes-d06e7bec.md). In `check-extra`.
+# `just backends`: every single back-end set of the window crate and of
+# the GPU crate builds, lints and (where it has tests) passes them --
+# M92/T92.20 and T92.21 (docs/plan-goal-fixes-d06e7bec.md). In
+# `check-extra`.
 #
 # scripts/check_backend_sets.sh (`just static`) reads the crate GRAPH of
 # each set and compiles nothing. This is the other half: a feature that is
 # forwarded and never built rots, and the default build cannot show it,
-# because the default has both display servers.
+# because the default has both display servers and every GPU back end.
 #
 # What it runs:
 #
@@ -19,7 +20,9 @@
 #      cannot prove -- and each binary's dynamic section is read: the X11
 #      build needs libX11 and no libwayland, the Wayland build the
 #      reverse;
-#   4. the refusal: a Linux build with NO back end fails, and says which
+#   4. the GPU crate with no back end: it answers "no adapter", where
+#      wgpu's own constructor panics;
+#   5. the refusal: a Linux build with NO back end fails, and says which
 #      features to name (the window crate's build script). Without that
 #      message the failure is E0392 inside a softbuffer macro.
 #
@@ -38,8 +41,13 @@ SETS=(
     # R-g-close-6: these two did not build together until `agent` turned
     # the widgets' `observe` on.
     "fulgurite-winit|--features agent,a11y"
-    "fulgurite-winit|$N --features x11,gpu"
+    "fulgurite-winit|$N --features x11,gpu-vulkan"
+    "fulgurite-winit|$N --features wayland,gpu-gles"
     "fulgurite-winit|--all-features"
+    "fulgurite-wgpu|$N --features vulkan"
+    "fulgurite-wgpu|$N --features gles"
+    # No back end at all: it must still compile (it finds no adapter).
+    "fulgurite-wgpu|$N"
 )
 
 fail=0
@@ -63,6 +71,19 @@ for w in x11 wayland; do
         echo "backends: FAIL -- tests: fulgurite-winit [$N --features $w]" >&2; fail=1
     fi
 done
+
+# A GPU crate with no back end answers "no adapter" and does not panic
+# (wgpu's own constructor panics there). The line is required: in a build
+# that HAS a back end the test returns early and proves nothing.
+out=$(cargo test -q -p fulgurite-wgpu $N --test no_backend -- --nocapture 2>&1)
+rc=$?
+line=$(grep -m1 '^no_backend: no back end for this platform' <<<"$out" || true)
+if [ "$rc" -eq 0 ] && [ -n "$line" ]; then
+    echo "backends: fulgurite-wgpu [$N]: $line"
+else
+    echo "$out" | tail -12
+    echo "backends: FAIL -- fulgurite-wgpu [$N]: a build with no back end must answer no adapter (exit $rc; the line that says it ran: '${line:-absent}')" >&2; fail=1
+fi
 
 # needed BIN -> the DT_NEEDED names, one a line
 needed() { readelf -d "$1" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'; }

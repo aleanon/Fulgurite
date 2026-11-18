@@ -101,8 +101,9 @@ unrecognised value is ignored rather than fatal.
 ## Choosing what is linked
 
 A window needs a display server to talk to and a way to put pixels on
-it. Each of those is a feature of the windowing crate, so the
-application's manifest decides which are compiled in. The crate's default is the clipboard, X11 and Wayland;
+it, and a GPU build needs a graphics API. Each of those is a feature of
+the windowing crate, so the application's manifest decides which are
+compiled in. The crate's default is the clipboard, X11 and Wayland;
 `examples/minimal` takes the crate without its defaults and turns them
 back on from a feature of its own, which is what lets the same
 application be built for one display server:
@@ -117,6 +118,7 @@ application be built for one display server:
 ```text
 cargo build -p minimal --no-default-features --features x11       # an X11 kiosk
 cargo build -p minimal --no-default-features --features wayland   # a Wayland device
+cargo build -p minimal --features gpu-vulkan                      # one GPU back end
 ```
 
 | feature of the windowing crate | what it links | in the default |
@@ -126,7 +128,8 @@ cargo build -p minimal --no-default-features --features wayland   # a Wayland de
 | `wayland-csd-adwaita` | a title bar and frame drawn by the window itself | no |
 | `kms` | softbuffer's DRM presenter, which no window of this crate uses | no |
 | `clipboard` | the system clipboard | yes |
-| `gpu` | the GPU renderer | no |
+| `gpu` | the GPU renderer with every native back end | no |
+| `gpu-vulkan`, `gpu-gles`, `gpu-metal`, `gpu-dx12` | the GPU renderer with that one | no |
 
 Three things are worth knowing before trimming.
 
@@ -150,8 +153,9 @@ feature off.
 
 Two back ends still reach across. The clipboard is X11's, so
 `clipboard` brings an X11 library into a Wayland-only build, and finds
-no clipboard there. And `gpu` brings a Wayland library into an
-X11-only build through one of its back ends. Both are counted by the same gate that holds an X11-only build to
+no clipboard there. And `gpu`, being every back end, brings a Wayland
+library into an X11-only build through GLES, which `gpu-vulkan` does
+not. Both are counted by the same gate that holds an X11-only build to
 no Wayland crate at all (`scripts/check_backend_sets.sh`).
 
 ## Your own backend: `.backend_with`

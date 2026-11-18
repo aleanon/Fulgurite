@@ -48,10 +48,12 @@
 //!
 //! # What is linked is the manifest's choice
 //!
-//! Which display server a window can open on is a set of cargo features
-//! of this crate (M92/T92.20): `x11` and `wayland` with their `-dlopen`
-//! forms, `wayland-csd-adwaita` and `kms`. The default is the clipboard,
-//! X11 and Wayland. A Linux build with neither display
+//! Which display server a window can open on, and which graphics API the
+//! GPU backend can use, are cargo features of this crate (M92/T92.20,
+//! T92.21): `x11` and `wayland` with their `-dlopen` forms,
+//! `wayland-csd-adwaita`, `kms`, and `gpu-vulkan`, `gpu-gles`,
+//! `gpu-metal` and `gpu-dx12` beside `gpu`, which is all four. The default
+//! is the clipboard, X11 and Wayland. A Linux build with neither display
 //! server is refused by the build script, by name. The manifest documents
 //! each feature, and `docs/results-consumers.md` has what each set costs.
 #![forbid(unsafe_code)]
@@ -167,7 +169,7 @@ pub mod backend;
 pub mod clipboard;
 pub mod dialog;
 pub mod cursor;
-#[cfg(feature = "gpu")]
+#[cfg(feature = "gpu-core")]
 pub mod gpu;
 
 pub mod surface;
@@ -181,7 +183,7 @@ pub use backend::{Backend, BackendFactory, BackendTarget, Frame, Prefer, ShaderT
 pub use backend::ShaderDesc;
 pub use clipboard::Clipboard;
 pub use dialog::Dialogs;
-#[cfg(feature = "gpu")]
+#[cfg(feature = "gpu-core")]
 pub use gpu::GpuBackend;
 pub use windows::WindowSlot;
 pub use surface::{canvas, sync_size, Surface};
@@ -320,7 +322,7 @@ fn pick_backend(
     share: &mut GpuShare,
 ) -> Box<dyn Backend> {
     let custom = |_accept_cpu: bool| custom.and_then(|f| f(target));
-    #[cfg(feature = "gpu")]
+    #[cfg(feature = "gpu-core")]
     let gpu = |accept_cpu: bool| {
         let g = gpu::GpuBackend::shared(&BackendTarget { accept_cpu, ..target.clone() }, share)
             .map(|g| Box::new(g) as Box<dyn Backend>);
@@ -329,9 +331,9 @@ fn pick_backend(
         }
         g
     };
-    #[cfg(not(feature = "gpu"))]
+    #[cfg(not(feature = "gpu-core"))]
     let _ = share;
-    #[cfg(not(feature = "gpu"))]
+    #[cfg(not(feature = "gpu-core"))]
     let gpu = |accept_cpu: bool| {
         // `accept_cpu` is `prefer == Prefer::Gpu`: the GPU was asked for.
         if accept_cpu {
@@ -344,9 +346,9 @@ fn pick_backend(
 
 /// What [`Win`] keeps to share one GPU context between its windows
 /// (M89b/T89.10): a `Weak` to it with the `gpu` feature, nothing without.
-#[cfg(feature = "gpu")]
+#[cfg(feature = "gpu-core")]
 type GpuShare = std::rc::Weak<fulgurite_wgpu::GpuContext>;
-#[cfg(not(feature = "gpu"))]
+#[cfg(not(feature = "gpu-core"))]
 type GpuShare = ();
 
 /// Which backend `prefer` yields — [`pick_backend`]'s decision, with the

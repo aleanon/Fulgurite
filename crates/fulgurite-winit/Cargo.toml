@@ -212,7 +212,20 @@ dialogs = ["dep:rfd"]
 # on a machine the binary was built for. Compiled in but unused costs
 # 0.6 MB resident, so the fallback is nearly free; the price is the
 # context, not the code.
-gpu = ["dep:fulgurite-wgpu"]
+#
+# **`gpu` is every native back end** (M92/T92.21): Vulkan, GLES, Metal and
+# Direct3D 12, which is what it has always linked. A consumer who knows
+# their target names one of the four below instead, and links only that.
+gpu = ["gpu-vulkan", "gpu-gles", "gpu-metal", "gpu-dx12"]
+gpu-vulkan = ["gpu-core", "fulgurite-wgpu/vulkan"]
+gpu-gles = ["gpu-core", "fulgurite-wgpu/gles"]
+gpu-metal = ["gpu-core", "fulgurite-wgpu/metal"]
+gpu-dx12 = ["gpu-core", "fulgurite-wgpu/dx12"]
+# The GPU renderer's code with no back end, which the five features above
+# turn on and this crate's `cfg`s test. **Not a feature to name alone**: a
+# build with it and no back end finds no adapter and draws on the software
+# canvas.
+gpu-core = ["dep:fulgurite-wgpu"]
 # **The Linux tray** (M90/T90.7, docs/plan-desktop-integration.md, "The
 # Linux tray is D-Bus, not GTK"): a program's `Program::tray` shown as a
 # StatusNotifierItem with a dbusmenu menu, served by `ksni` 0.3 over zbus
@@ -262,7 +275,9 @@ softbuffer = { version = "0.4", default-features = false }
 rfd = { version = "0.15", optional = true, default-features = false, features = ["gtk3"] }
 # The GPU renderer. Optional, and its own crate, which is the gate the
 # M15 policy asks for: nothing pulls wgpu unless a manifest says so.
-fulgurite-wgpu = { path = "../fulgurite-wgpu", optional = true }
+# Without its default back ends: `gpu` and its four single-back-end relatives name
+# them (M92/T92.21).
+fulgurite-wgpu = { path = "../fulgurite-wgpu", optional = true, default-features = false }
 fulgurite-agent = { path = "../fulgurite-agent", optional = true }
 # M54/T54.2: the platform accessibility adapter, behind `a11y`. On Linux it
 # brings accesskit_unix and a D-Bus stack (the count is in the `a11y`

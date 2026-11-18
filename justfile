@@ -56,7 +56,7 @@ static:
     ./scripts/check_shell_headless.sh   # M83/T83.0: the shell names no winit, softbuffer or wgpu (D1 b's premise)
     ./scripts/check_default_crates.sh   # M84/T84.0(c): K2 -- the default window's crates against the merge base with main (M91/T91.53): none added, the count not grown
     ./scripts/check_tray_cost.sh        # M90/T90.7: K90c's crate clause -- tray under a11y's +71, exactly ksni's four over a11y, no tokio
-    ./scripts/check_backend_sets.sh     # M92/T92.20: an X11-only build lists no Wayland crate (bound 0); each family's pattern shown matching elsewhere
+    ./scripts/check_backend_sets.sh     # M92/T92.20, T92.21: an X11-only build lists no Wayland crate (bound 0), a Vulkan-only one no GLES crate; each family's pattern shown matching elsewhere
     python3 scripts/drive/run.py --selftest-scale # M91/T91.59: widget-drive's scale-2 leg refuses a window at another scale
     ./scripts/gpu_parity.sh --selftest  # M91/T91.59: gpu-parity's legs name their backend; drop20 has a floor
     ./scripts/windows_rss.sh --selftest # M91, R-l-34: windows-rss fails when K89b fires on the GPU share, and when window 2 never presented
@@ -531,9 +531,9 @@ release-window-shape:
     # headline row in docs/results-embedded.md.
     ./scripts/check_minimal_size.sh
 
-# M92/T92.20: each single back-end set of the window crate (X11 only,
-# Wayland only) lints, passes its tests and links, and a build with no
-# back end is refused by name.
+# M92/T92.20, T92.21: each single back-end set of the window crate (X11
+# only, Wayland only, one GPU back end) and of the GPU crate lints, passes
+# its tests and links, and a build with no back end is refused by name.
 # The crate graphs are `scripts/check_backend_sets.sh` in `static`; a
 # window on each set is `just live`'s live-gate-x11 and live-gate-wayland.
 backends:
@@ -598,6 +598,19 @@ gpu:
     cargo nextest run -p fulgurite-wgpu
     cargo test --doc -p fulgurite-wgpu
     cargo test -q -p fulgurite-wgpu --test parity the_gpu_half_ran -- --nocapture | grep '^adapter:'
+    # M92/T92.21: the suite again on a Vulkan-ONLY build, under lavapipe
+    # (the one Vulkan adapter a machine without a GPU has). The adapter
+    # line must name Vulkan: a build that still linked GLES could pass on
+    # llvmpipe's GL instead. Without lavapipe it cannot run, which is a
+    # refusal unless FULGURITE_ALLOW_SKIP=1.
+    lvp=/usr/share/vulkan/icd.d/lvp_icd.json
+    if [ -f "$lvp" ]; then
+        VK_ICD_FILENAMES="$lvp" VK_DRIVER_FILES="$lvp" FULGURITE_REQUIRE_GPU=1 cargo nextest run -p fulgurite-wgpu --no-default-features --features vulkan
+        line=$(VK_ICD_FILENAMES="$lvp" VK_DRIVER_FILES="$lvp" FULGURITE_REQUIRE_GPU=1 cargo test -q -p fulgurite-wgpu --no-default-features --features vulkan --test parity the_gpu_half_ran -- --nocapture | grep '^adapter:')
+        echo "gpu: Vulkan-only build: $line (want: Vulkan)"
+        grep -q '(Vulkan,' <<<"$line" || { echo "gpu: FAIL -- the Vulkan-only build did not open a Vulkan adapter" >&2; exit 1; }
+    elif [ "${FULGURITE_ALLOW_SKIP:-}" = 1 ]; then echo "gpu: no lavapipe ($lvp) -- the Vulkan-only step skipped"
+    else echo "gpu: no lavapipe ($lvp): the Vulkan-only build cannot be run (FULGURITE_ALLOW_SKIP=1 to skip)"; exit 1; fi
     # M51/T51.2 (R9-F6): Prefer::Auto on a machine whose ONLY adapter is a
     # CPU rasteriser keeps the software canvas. This machine is made into
     # one by pointing the Vulkan loader at lavapipe and the EGL loader at

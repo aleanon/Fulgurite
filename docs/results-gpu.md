@@ -614,6 +614,35 @@ recorded in `crates/fulgurite-winit/Cargo.toml` for the first two are
 from 2026-09-05/07 on a different counting method and an older lockfile;
 the ordering agrees, the absolutes do not, and neither has been re-run.)
 
+### One GPU back end instead of all of them — M92/T92.21, 2026-11-19
+
+The GPU crate took `wgpu` with its default features until M92/T92.21,
+so every back end was compiled in and no dependent could take one out.
+It is taken without them now. The GPU crate forwards `vulkan`, `gles`,
+`metal` and `dx12` under wgpu 30's names, with all four as its default;
+the window crate's `gpu` is still all four, and `gpu-vulkan`,
+`gpu-gles`, `gpu-metal` and `gpu-dx12` are one each. wgpu's web back
+ends are not forwarded (decision D6 of
+`docs/plan-goal-fixes-d06e7bec.md`).
+
+`docs/results-consumers.md` ("The windowing sets") owns what it
+measured: on Linux the choice is between Vulkan and GLES, and GLES costs
+461,568 B of `.text` and 2 crates over Vulkan alone. This section's
+table above is from 2026-09-07 and was not re-run.
+
+- **The crate graph is gated**: `scripts/check_backend_sets.sh`
+  (`just static`), row 10: a Vulkan-only build of the GPU crate lists 0
+  of `glow` and `khronos-egl` and 0 Wayland crates, and row 12 shows the
+  pattern matching 2 in the default build.
+- **The Vulkan-only build runs**: `just gpu` runs the crate's suite on
+  it under lavapipe (43 tests), and requires the adapter line to name
+  Vulkan. With the Vulkan loader pointed at nothing the default build
+  opens `llvmpipe (Gl, Cpu)`, which that requirement refuses.
+- A build with **no** back end compiles and finds no adapter; a window
+  then draws on the software canvas and says why.
+- Not measured: anything on the reference GPU. Its driver was not
+  loaded on 2026-11-19, so the Vulkan-only build ran on lavapipe only.
+
 ## 5b. When the GPU *loses* — the crossover
 
 **Added 2026-09-08 (M16/T16.5), because §1 on its own reads more

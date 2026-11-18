@@ -22,7 +22,14 @@ fulgurite = { path = "../fulgurite" }
 # makes "the two backends are pixel-comparable" a checkable claim rather
 # than a hope.
 fulgurite-shell = { path = "../fulgurite-shell", features = ["truetype"] }
-wgpu = "30"
+# **Without its default features** (M92/T92.21): they compile every back
+# end in, and no dependent can take one out. The back ends are this
+# crate's `vulkan`, `gles`, `metal` and `dx12` below. What is always on:
+# `std`, `parking_lot` (wgpu's own default lock) and `wgsl`, the one shader
+# language this crate writes. wgpu's `webgpu` and `webgl` are not
+# forwarded: the web is not a target (decision D6 of
+# docs/plan-goal-fixes-d06e7bec.md).
+wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl"] }
 # Blocking on adapter and device requests, and on a readback. wgpu's API
 # is async and this crate's callers are not; pollster is the smallest
 # thing that bridges the two (it has no dependencies of its own).
@@ -32,6 +39,20 @@ pollster = "0.4"
 bytemuck = { version = "1", features = ["derive"] }
 
 [features]
+# **GPU back ends** (M92/T92.21), forwarded under wgpu 30's names. The
+# default is every native one, which is what `wgpu = "30"` gave: a
+# dependent that wants fewer writes `default-features = false` and names
+# them (the window crate does, and offers `gpu-vulkan` and its relatives).
+# `metal` and `dx12` compile nothing on Linux, and `vulkan` nothing on
+# Apple targets, so on any one platform the choice is between its native
+# API and `gles`. **A build with none of them compiles, and finds no
+# adapter**: `Gpu::headless` answers `None`, and a window falls back to the
+# software canvas saying so.
+default = ["vulkan", "gles", "metal", "dx12"]
+vulkan = ["wgpu/vulkan"]
+gles = ["wgpu/gles"]
+metal = ["wgpu/metal"]
+dx12 = ["wgpu/dx12"]
 # M81/T81.1: the shell's default-off shaper, forwarded for this crate's
 # tests (T81.3's shaped parity region). The backend itself shapes through
 # `FontStack::place_run_into` either way.

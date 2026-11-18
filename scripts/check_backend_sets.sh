@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# check_backend_sets.sh -- a consumer who names one windowing back end
-# links only that one (M92/T92.20, docs/plan-goal-fixes-d06e7bec.md; the
-# plan's stop rule, §3 clause 2, reads row 1).
+# check_backend_sets.sh -- a consumer who names one windowing back end, or
+# one GPU back end, links only that one (M92/T92.20 and T92.21,
+# docs/plan-goal-fixes-d06e7bec.md; the plan's stop rule, §3 clause 2,
+# reads row 1).
 #
 # The window crate takes winit, softbuffer and accesskit_winit with
 # `default-features = false` and forwards their back ends as `x11`,
-# `wayland`, `kms` and relatives. A dependency edit that drops one
+# `wayland`, `kms` and relatives; the GPU crate does the same for wgpu
+# (`vulkan`, `gles`, `metal`, `dx12`). A dependency edit that drops one
 # `default-features = false`, or a new dependency whose own defaults turn
 # a back end on again, changes nothing a build or a test can see: the
 # crate graph is the only thing that moves. So this reads the graph.
@@ -19,16 +21,18 @@
 #   csd       tiny-skia*, ab_glyph*  (the Adwaita decoration stack's
 #             rasteriser and font stack)
 #   drm       drm* (softbuffer's KMS presenter)
+#   gles      glow, khronos-egl
+#   vulkan    ash
 #
 # A bound of 0 is only worth something if the pattern can match, so every
 # family that is bounded at 0 somewhere is bounded ABOVE 0 in a row that
 # must contain it (the default set, or the row with the feature on).
 #
 # **Two leaks are named, not hidden**, and each is a row: `arboard` pulls
-# x11rb into a Wayland-only build that keeps `clipboard`, and wgpu-hal
-# pulls wayland-sys into an X11-only build that takes `gpu`, until T92.21
-# forwards wgpu's back ends. They are asserted as they are, so the day
-# one closes this fails and the manifests' notes get corrected.
+# x11rb into a Wayland-only build that keeps `clipboard`, and wgpu's
+# `gles` pulls wayland-sys into an X11-only build that takes `gpu` (every
+# back end) instead of `gpu-vulkan`. They are asserted as they are, so
+# the day one closes this fails and the manifests' notes get corrected.
 #
 # `--locked --offline`, no compile, so it runs in `just static`. Only
 # cargo's stdout is read (scripts/check_default_crates.sh says why), and a
@@ -41,6 +45,8 @@ RE_wayland='^(wayland|smithay|sctk|calloop-wayland)'
 RE_x11='^(x11rb|x11-dl|tiny-xlib|as-raw-xcb-connection)'
 RE_csd='^(tiny-skia|ab_glyph)'
 RE_drm='^drm'
+RE_gles='^(glow|khronos-egl) '
+RE_vulkan='^ash '
 
 fail=0
 # row LABEL PACKAGE "CARGO ARGS" FAMILY=BOUND...   BOUND is `0` or `+` (above 0)
@@ -72,6 +78,7 @@ row() {
 }
 
 W=fulgurite-winit
+G=fulgurite-wgpu
 N=--no-default-features
 
 # T92.20's three written-out rows.
@@ -86,6 +93,20 @@ row "5 decorations on"      $W "--features wayland-csd-adwaita" csd=+ drm=0
 row "6 KMS on"              $W "--features kms"               drm=+ csd=0
 # The named leaks.
 row "7 leak: clipboard"     $W "$N --features wayland,clipboard" x11=+
-row "8 leak: the GPU"       $W "$N --features x11,gpu"        wayland=+
+row "8 leak: every GPU back end" $W "$N --features x11,gpu"   wayland=+
+# T92.21: one GPU back end. `gpu-vulkan` closes leak 8.
+row "9 X11 and Vulkan only" $W "$N --features x11,gpu-vulkan" wayland=0 gles=0 vulkan=+
+row "10 Vulkan only"        $G "$N --features vulkan"         gles=0 wayland=0 vulkan=+
+row "11 GLES only"          $G "$N --features gles"           vulkan=0 gles=+
+row "12 every GPU back end" $G ""                             gles=+ vulkan=+
+
+# wgpu's web back ends are not forwarded (decision D6). A feature is not a
+# crate on a native target, so this row reads the feature graph.
+web=$(cargo tree -p $G -e features --prefix none --locked --offline 2>/dev/null) || { echo "check_backend_sets: cargo tree -e features failed for $G -- not a pass" >&2; fail=1; }
+n_web=$(grep -cE '^wgpu feature "(web|webgpu|webgl)"' <<<"$web" || true)
+n_wgsl=$(grep -cE '^wgpu feature "wgsl"' <<<"$web" || true)
+echo "check_backend_sets: 13 no web back end: $G []: wgpu web/webgpu/webgl features $n_web / bound 0; wgpu \"wgsl\" feature lines $n_wgsl / bound above 0"
+[ "$n_web" -eq 0 ] || { echo "check_backend_sets: 13: wgpu is built with a web back end feature; it is taken with default-features = false and the web is not a target (D6)" >&2; fail=1; }
+[ "$n_wgsl" -gt 0 ] || { echo "check_backend_sets: 13: no 'wgpu feature \"wgsl\"' line -- the pattern reads nothing, so the web bound of 0 proves nothing" >&2; fail=1; }
 
 exit "$fail"

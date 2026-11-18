@@ -9,6 +9,11 @@
 //! stays the default on the desktop, and the embedded profile — which
 //! has no GPU — never sees this code at all.
 //!
+//! The back ends are features of this crate too (M92/T92.21): `vulkan`,
+//! `gles`, `metal` and `dx12`, all four by default, so a dependent that
+//! takes it without default features links only the ones it names. With
+//! none of them the crate compiles and [`Gpu::headless`] finds no adapter.
+//!
 //! # Why it exists at all
 //!
 //! It was deferred once, on the ground that the software rasteriser
@@ -569,12 +574,29 @@ pub fn accept_adapter(device: wgpu::DeviceType, accept_cpu: bool) -> Result<(), 
     }
 }
 
+/// Whether this build has a GPU back end for the platform it runs on
+/// (M92/T92.21). The back ends are this crate's `vulkan`, `gles`, `metal`
+/// and `dx12` features, and a build can name none, or only ones its
+/// target does not have (`metal` alone, on Linux).
+#[doc(hidden)]
+pub fn has_backend() -> bool {
+    !wgpu::Instance::enabled_backend_features().is_empty()
+}
+
+/// The wgpu instance, or `None` where [`has_backend`] is false.
+/// `wgpu::Instance::new` **panics** in such a build; every constructor
+/// here answers "no adapter" instead, which is what a window falls back
+/// to the software canvas on.
+fn instance() -> Option<wgpu::Instance> {
+    has_backend().then(|| wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle()))
+}
+
 /// Every adapter this process can see, as `(name, device type)` — for a
 /// test that must know whether a machine is CPU-only before it asserts
 /// what `Prefer::Auto` does there.
 #[doc(hidden)]
 pub fn adapters() -> Vec<(String, wgpu::DeviceType)> {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let Some(instance) = instance() else { return Vec::new() };
     pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all()))
         .into_iter()
         .map(|a| {
@@ -902,7 +924,7 @@ impl Gpu {
         window: Option<Box<dyn wgpu::DisplayAndWindowHandle>>,
         accept_cpu: bool,
     ) -> Option<Gpu> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let instance = instance()?;
         let surface = match window {
             Some(w) => Some(instance.create_surface(wgpu::SurfaceTarget::DisplayAndWindow(w)).ok()?),
             None => None,
