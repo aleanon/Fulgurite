@@ -245,13 +245,13 @@ test-crates *names:
 # under a requirement (M43/T43.11, docs/plan-gate-hygiene.md §2.2) --
 # with the fallback faces (M45/T45.3), which are the system's too. The
 # shaping tests used to return early -- passing -- with no system face.
-# Eleven tests still need one, not only `font_discovery`: the ones about
+# Some tests still need one, not only `font_discovery`: the ones about
 # the system's faces, and the ones that need a bold face or Noto's
 # metrics, which the committed face lacks. They are named in
 # scripts/fonts_masked.sh, and under FULGURITE_REQUIRE_FONTS=1 (set here,
 # and for dev-shape's nextest run, unless FULGURITE_ALLOW_SKIP=1) they fail
 # rather than skip. `fonts_masked.sh` hides the machine's fonts and proves
-# both halves: the committed-face tests run with no skip, and the eleven
+# both halves: the committed-face tests run with no skip, and the system-face tests
 # fail by name (M91/T91.1). In `dev-shape`.
 fonts:
     #!/usr/bin/env bash

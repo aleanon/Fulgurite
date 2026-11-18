@@ -31,12 +31,18 @@ Then `Read /tmp/f.png`. Without PIL, `ffmpeg -i target/tally.ppm /tmp/f.png`.
 otherwise.** `Host::pump()` measures with `BlockMetrics` (one block per
 glyph); the window measures with `FontMetrics` (fontdue, `truetype`
 feature). A headless frame that looks right can still wrap in the
-window. A `Program`'s `FULGURITE_SHOT` and its `Local` session measure with
-the system face for this reason; a hand-built `Host` must pass its
-`FontMetrics` to `pump_with` itself. The same trap applies to the agent's
-audit: `Local` installs the session's face with `Agent::set_text_measure`
-(M60/T60.3 — until then every `Program` window's `ui.lint` was the
-stand-in's opinion); an agent you build yourself needs the same call.
+window. A `Program`'s `FULGURITE_SHOT` measures with the program's faces
+(`Program::fonts`, the system's by default) for this reason. **A `Local`
+session measures with the block stand-in until it is lent its stack**
+(M92/T92.10): build its canvas with `Offscreen::for_session(w, h, &mut
+s)`, or call `fulgurite_shell::fonts::lend(&mut s)`, before the first
+frame, as the window's slot does. `app.diagnostics` says which you got:
+`process.fonts.face` is `block` or the face. A hand-built `Host` must
+pass its `FontMetrics` to `pump_with` itself. The same trap applies to
+the agent's audit: lending a `Local` its stack installs that face with
+`Agent::set_text_measure` (M60/T60.3 — until then every `Program`
+window's `ui.lint` was the stand-in's opinion); an agent you build
+yourself needs the same call.
 
 ## Rung 2 — drive headlessly and assert
 

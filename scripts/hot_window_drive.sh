@@ -23,8 +23,9 @@
 #               accelerator from Ctrl+K to Ctrl+J: after the swap Ctrl+J is
 #               handled and Ctrl+K is not;
 #   static      the fresh launch of the edited source, with no reload: the
-#               same pixels, which `Win::new` taking `Session::shaping`
-#               before its first backend is what gives;
+#               same pixels, which the window slot lending the stack of
+#               `Session::font_source` before its first backend is what
+#               gives;
 #   everything  a fresh copy whose `Strategy` is edited to `Everything`
 #               before the build, running step 9 alone -- so both
 #               strategies see the swap's repaint-all.

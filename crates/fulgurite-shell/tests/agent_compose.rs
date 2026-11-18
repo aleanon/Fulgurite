@@ -51,6 +51,7 @@ fn ask(s: &mut Local<Form, Crashing>, method: &str, params: &str) -> Value {
 fn preedit_then_commit_types_into_the_focused_field() {
     let host: Host<Form, _, _> = Host::new(Form::default(), 320, 120);
     let mut s = Local::from_host(host, "agent-compose", Color(255, 255, 255, 255), Crashing);
+    fulgurite_shell::fonts::lend(&mut s);
     s.frame(0.0, 320, 120);
     s.agent_frame_done(Default::default());
     let r = ask(&mut s, "input.click", r##"{"selector":"#field"}"##);
@@ -96,6 +97,7 @@ fn preedit_then_commit_types_into_the_focused_field() {
 fn a_paste_reply_names_the_journal_frame() {
     let host: Host<Form, _, _> = Host::new(Form::default(), 320, 120);
     let mut s = Local::from_host(host, "agent-paste-frame", Color(255, 255, 255, 255), Crashing);
+    fulgurite_shell::fonts::lend(&mut s);
     s.frame(0.0, 320, 120);
     s.agent_frame_done(Default::default());
     ask(&mut s, "input.click", r##"{"selector":"#field"}"##);

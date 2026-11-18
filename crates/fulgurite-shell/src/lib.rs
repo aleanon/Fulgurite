@@ -52,6 +52,10 @@ pub mod request;
 /// M36: a panic's report, and the host's recovery from it.
 #[cfg(panic = "unwind")]
 pub mod recover;
+// Where a program's faces come from, and the stack a session is lent
+// (M92/T92.10). Behind `truetype`, as the session it serves is.
+#[cfg(feature = "truetype")]
+pub mod fonts;
 // A running application with its type erased: what a window drives,
 // and what a hot library hands the loader (M37/T37.1). Measures text,
 // so it needs the face.

@@ -800,14 +800,15 @@ fn build(entry: usize, open: bool) -> Show {
 }
 
 /// **The stack a headless frame of `p` measures and draws with**: the
-/// system face, laid out by the program's `Program::shaping` — M81/T81.4
-/// (`docs/plan-shaped-paint.md`, second review C1). The window builds its
-/// stack the same way (from `Session::shaping`), so `--shot` and `--demo`
-/// stay the window's frame, which M57's D5 parity compares them against.
-/// Built `FontStack::system()` directly, a `Complex` window's `--demo`
-/// would differ from it by construction.
+/// stack for the program's `Program::font_source` — its faces,
+/// laid out by its `Program::shaping` (M81/T81.4, `docs/plan-shaped-paint.md`,
+/// second review C1; M92/T92.10). The window's slot takes its stack the
+/// same way (from `Session::font_source`), so `--shot` and `--demo` stay the
+/// window's frame, which M57's D5 parity compares them against. Built
+/// `FontStack::system()` directly, a `Complex` window's `--demo`, or one
+/// of a program that ships a face, would differ from it by construction.
 fn stack_of(p: &Program<Show>) -> Option<fulgurite_shell::text::FontStack> {
-    fulgurite_shell::text::FontStack::system().map(|f| f.with_shaping(p.shaping))
+    fulgurite_shell::text::FontStack::shared(&p.font_source()).as_deref().cloned()
 }
 
 /// **A headless frame as the window draws it** — the application's images

@@ -114,6 +114,7 @@ fn session() -> Local<Fx, Crashing> {
     let host: Host<Fx, _, _> = Host::new(app, 300, 200);
     // `from_host` installs the window's own spawner, `Threads`.
     let mut s = Local::from_host(host, "agent-settled", Color(255, 255, 255, 255), Crashing);
+    fulgurite_shell::fonts::lend(&mut s);
     s.frame(0.0, 300, 200);
     s
 }

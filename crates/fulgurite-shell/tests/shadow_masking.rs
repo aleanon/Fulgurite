@@ -312,6 +312,7 @@ mod session_arm {
         let run = |shown: bool| {
             let host: Host<LateApp, Incremental, Boundaries<16>> = Host::new(LateApp::default(), 200, 80);
             let mut s = Local::from_host(host, "shadow-masking", Color(255, 255, 255, 255), Crashing);
+            fulgurite_shell::fonts::lend(&mut s);
             let mut t = 0.0;
             let mut frame = |s: &mut Local<LateApp, Crashing, Boundaries<16>>| {
                 t += 16.0;

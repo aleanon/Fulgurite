@@ -77,7 +77,8 @@ nothing to shape keeps fontdue's layout even there, because shaping Latin
 cost 2.2–3.6× (K81a, `docs/results-text.md` M81/T81.3). Since T81.4 a
 program chooses it with `Program::shaping`, and the window, the session's
 measurer, the agent's audit and every headless render take it from there
-(`Session::shaping`, `Backend::set_font`), so they cannot disagree.
+(the mode of `Session::font_source` since M92/T92.10, and
+`Backend::set_font`), so they cannot disagree.
 
 **Why not a glyph command** (`Cmd::Glyphs` over a per-frame store of
 shaped runs, which `docs/plan-text-correctness.md` §2.1 A proposed): a

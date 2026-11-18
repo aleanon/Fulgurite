@@ -80,6 +80,7 @@ fn the_deadline_is_the_next_frame_change_while_playing() {
     assert!(close(got, want), "Host::next_deadline_ms is {got:?} while the image plays; its next change is in {want:?} ms -- the wake is not folded in");
 
     let mut s = Local::from_host(h, "image-wake", Color(255, 255, 255, 255), Crashing);
+    fulgurite_shell::fonts::lend(&mut s);
     let via = s.next_deadline_ms();
     println!("session: Local::next_deadline_ms {via:?} (want {want:?})");
     assert!(close(via, want), "Local::next_deadline_ms is {via:?}, the playback's next change {want:?}");
@@ -106,6 +107,7 @@ fn a_panicking_wake_is_caught_and_recorded() {
     let mut h: Host<Gif> = Host::new(gif(), 120, 100);
     h.pump();
     let mut s = Local::from_host(h, "image-wake", Color(255, 255, 255, 255), Recovering);
+    fulgurite_shell::fonts::lend(&mut s);
     assert!(!s.failed(), "setup: nothing has failed yet");
     s.host.app.bad_wake.set(true);
     let d = s.next_deadline_ms();

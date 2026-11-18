@@ -65,6 +65,7 @@ fn a_selector_measures_its_own_text_at_scale_two() {
         let mut host: Host<Words> = Host::new(app, (400.0 * scale) as u32, (300.0 * scale) as u32);
         host.set_scale(scale);
         let mut s = Local::from_host(host, "contrast-scale", Color(255, 255, 255, 255), Crashing);
+        fulgurite_shell::fonts::lend(&mut s);
         s.frame(16.0, (400.0 * scale) as u32, (300.0 * scale) as u32);
         s.agent_frame_done(Default::default());
         let b = ask(&mut s, "ui.resolve", r##"{"selector":"#words"}"##)["bounds"].clone();

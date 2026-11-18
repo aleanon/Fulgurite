@@ -100,7 +100,7 @@ fn boot() -> (Host<Anim>, Offscreen) {
     a.ui.img = Image::new(ImageId(7), Size { w: 40.0, h: 40.0 });
     a.ui.still = Image::new(ImageId(7), Size { w: 40.0, h: 40.0 });
     let host: Host<Anim> = Host::new(a, W, H);
-    let mut screen = Offscreen::new(W, H);
+    let mut screen = Offscreen::new(W, H, None);
     screen.canvas.images = Some(Box::new(Frames::new()));
     (host, screen)
 }

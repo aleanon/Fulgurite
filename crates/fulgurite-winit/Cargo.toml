@@ -56,6 +56,12 @@ shadow-oracle = ["fulgurite-shell/shadow-oracle"]
 # **+8** (96 -> 104) since M81/T81.2 added `unicode-linebreak`; unchanged
 # by T81.3. A release window links 310 shaper symbols with it, 0 without.
 shaping = ["fulgurite-shell/shaping"]
+# A face compiled into the window (M92/T92.10, D2): forwards the shell's
+# default-off `bundled-font`. A program whose fonts are the system's then
+# draws DejaVu Sans on a machine with none of the candidate faces, where it
+# would have drawn block glyphs. **Default-OFF**: 759,720 B of read-only
+# data.
+bundled-font = ["fulgurite-shell/bundled-font"]
 # Vector text (M82/T82.7, docs/plan-paint-vocabulary.md): forwards the
 # shell's default-off `vector-text` -- `FontMetrics` answers
 # `TextMeasure::outline` from ttf-parser, so `VectorText` draws a rotated

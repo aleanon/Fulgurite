@@ -144,7 +144,7 @@ fn a_title_may_be_a_function_of_the_state() {
 /// **`Program::shaping` reaches the session and its canvas** — M81/T81.4
 /// (`docs/plan-shaped-paint.md`). A program with `.shaping(Complex)` and a
 /// Hebrew label, through `Local` and an `Offscreen` built from the
-/// session's own `Session::shaping`: the label's band must equal a direct
+/// session's own `Session::font_source`: the label's band must equal a direct
 /// `Canvas` render on a `Complex` stack and differ from a `Basic` one.
 /// Needs a system face with Hebrew; skips without one unless
 /// `FULGURITE_REQUIRE_FONTS=1`.
@@ -207,7 +207,7 @@ mod complex {
     /// Through the session, as a window or a headless drive renders.
     fn through_session(shaping: Shaping) -> (Shaping, [f32; 4], Vec<u8>, bool) {
         let mut s = Local::from_program(described(shaping), Crashing);
-        let mut screen = Offscreen::with_shaping(W, H, s.shaping());
+        let mut screen = Offscreen::for_session(W, H, &mut s);
         s.frame(0.0, W, H);
         s.frame(0.0, W, H);
         let page = s.page();
@@ -215,7 +215,7 @@ mod complex {
         let list = &s.host.list;
         let has_text = list.cmds.iter().any(|c| matches!(c, Cmd::Text { text, .. } if list.str_of(*text) == HEBREW));
         let r = label(&s.host.states);
-        (s.shaping(), r, screen.canvas.pixels.clone(), has_text)
+        (s.font_source().shaping, r, screen.canvas.pixels.clone(), has_text)
     }
 
     /// By hand: one stack in `shaping`, a measurer and a canvas from it.
@@ -243,7 +243,7 @@ mod complex {
         let (mode, r, session_px, has_text) = through_session(Shaping::Complex);
         let (rc, complex_px) = direct(&stack, Shaping::Complex);
         let (rb, basic_px) = direct(&stack, Shaping::Basic);
-        println!("session: Session::shaping {mode:?}, label {r:?}; direct Complex label {rc:?}, Basic label {rb:?}");
+        println!("session: Session::font_source().shaping {mode:?}, label {r:?}; direct Complex label {rc:?}, Basic label {rb:?}");
         assert!(has_text, "setup: the session's list holds no Cmd::Text with {HEBREW:?}");
         let band_s = band(&session_px, r);
         let to_complex = differing(&band_s, &band(&complex_px, r));
@@ -273,7 +273,7 @@ mod complex {
         let (mode, r, session_px, _) = through_session(Shaping::Basic);
         let (_, basic_px) = direct(&stack, Shaping::Basic);
         let d = differing(&band(&session_px, r), &band(&basic_px, r));
-        println!("Basic program: Session::shaping {mode:?}; session vs direct Basic {d} differing (bound 0)");
+        println!("Basic program: Session::font_source().shaping {mode:?}; session vs direct Basic {d} differing (bound 0)");
         assert_eq!(mode, Shaping::Basic);
         assert_eq!(d, 0);
     }

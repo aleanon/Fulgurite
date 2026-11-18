@@ -17,14 +17,51 @@ pub mod raw;
 pub mod panic;
 
 use std::ffi::c_void;
+use std::sync::Arc;
 
 /// Stand-in for a library's session: a trait object, as `Box<dyn Session>`.
+///
+/// The last two methods are the font seam's two directions (M92/T92.10,
+/// `docs/seams-decision.md` §4): owned data out of the library
+/// (`Session::font_source`), and one shared trait object in
+/// (`Session::set_fonts`), held by the session after the call returns.
 trait Session {
     fn count(&self) -> u32;
     fn bump(&mut self);
+    fn source(&self) -> Source;
+    fn lend(&mut self, fonts: Option<Arc<dyn Fonts>>);
+    fn measure(&self) -> Option<u32>;
 }
 
-struct Counter(u32);
+/// `FontSource`'s shape: a path and a face's bytes, each behind an `Arc`
+/// the answer owns.
+#[derive(Clone, PartialEq, Debug)]
+struct Source {
+    path: Arc<str>,
+    bytes: Arc<[u8]>,
+}
+
+/// `Fonts`' shape: an object the loader owns and the session calls.
+trait Fonts: Send + Sync {
+    fn measurer(&self) -> Box<dyn Fn(u32) -> u32>;
+}
+
+struct Stack(u32);
+
+impl Fonts for Stack {
+    fn measurer(&self) -> Box<dyn Fn(u32) -> u32> {
+        let k = self.0;
+        Box::new(move |n| n * k)
+    }
+}
+
+struct Counter(u32, Source, Option<Arc<dyn Fonts>>);
+
+impl Counter {
+    fn new(n: u32) -> Self {
+        Counter(n, Source { path: Arc::from("/fonts/a.ttf"), bytes: Arc::from(&b"face"[..]) }, None)
+    }
+}
 
 impl Session for Counter {
     fn count(&self) -> u32 {
@@ -32,6 +69,15 @@ impl Session for Counter {
     }
     fn bump(&mut self) {
         self.0 += 1;
+    }
+    fn source(&self) -> Source {
+        self.1.clone()
+    }
+    fn lend(&mut self, fonts: Option<Arc<dyn Fonts>>) {
+        self.2 = fonts;
+    }
+    fn measure(&self) -> Option<u32> {
+        self.2.as_ref().map(|f| f.measurer()(self.0))
     }
 }
 
@@ -55,7 +101,7 @@ unsafe extern "C" fn boot(index: u16, saved: *const u8, len: usize) -> *mut c_vo
     let bytes = unsafe { raw::bytes(saved, len) };
     panic::guard(core::ptr::null_mut(), || {
         if index == 0 {
-            let session: Box<dyn Session> = Box::new(Counter(bytes.len() as u32));
+            let session: Box<dyn Session> = Box::new(Counter::new(bytes.len() as u32));
             raw::give(session)
         } else {
             panic::refuse(format!("no window program {index}"));
@@ -65,7 +111,7 @@ unsafe extern "C" fn boot(index: u16, saved: *const u8, len: usize) -> *mut c_vo
 }
 
 /// The shapes, by name: what `main` must reach.
-const EXPECTED: usize = 16;
+const EXPECTED: usize = 18;
 
 fn main() {
     let mut reached = Vec::new();
@@ -94,7 +140,7 @@ fn main() {
     hit("copy_out(exact)");
 
     // `hot_new` / `hot_save` / `hot_restore` / `hot_drop` on a plain value.
-    let p = raw::give(Counter(1));
+    let p = raw::give(Counter::new(1));
     unsafe { raw::get_mut::<Counter>(p) }.expect("live").bump();
     assert_eq!(unsafe { raw::get::<Counter>(p) }.expect("live").0, 2);
     hit("give/get/get_mut");
@@ -107,14 +153,35 @@ fn main() {
 
     // `fulgurite_boot` / `Build::boot` / `Hot::drop` / `fulgurite_drop`: a boxed
     // trait object, as a thin pointer, both ways.
-    let session: Box<dyn Session> = Box::new(Counter(5));
+    let session: Box<dyn Session> = Box::new(Counter::new(5));
     let p: *mut c_void = raw::give(session);
     let mut back = unsafe { raw::take::<Box<dyn Session>>(p) }.expect("live");
     back.bump();
     assert_eq!(back.count(), 6);
+
+    // `Session::font_source` (M92/T92.10): owned data out, which outlives
+    // the session it came from.
+    let source = back.source();
+    // `Session::set_fonts`: one shared object in, held by the session and
+    // by the loader both; lent to a second session, it is the same one.
+    let fonts: Arc<dyn Fonts> = Arc::new(Stack(7));
+    assert_eq!(back.measure(), None, "a session measures before it was lent fonts");
+    back.lend(Some(fonts.clone()));
+    assert_eq!(back.measure(), Some(42));
+    let mut second: Box<dyn Session> = Box::new(Counter::new(2));
+    second.lend(Some(fonts.clone()));
+    assert_eq!(second.measure(), Some(14));
+    assert_eq!(Arc::strong_count(&fonts), 3, "the loader and two sessions hold one object");
+    hit("set_fonts(Arc<dyn Fonts>), shared by two sessions");
+
     let p = raw::give(*back);
     drop(unsafe { raw::take::<Box<dyn Session>>(p) });
     hit("Box<dyn Session> round trip");
+    // The session is gone; what it answered and what it was lent are not.
+    drop(second);
+    assert_eq!(source, Source { path: Arc::from("/fonts/a.ttf"), bytes: Arc::from(&b"face"[..]) });
+    assert_eq!(Arc::strong_count(&fonts), 1, "a dropped session kept the fonts it was lent");
+    hit("font_source() outlives its session");
 
     // `abi::read` against a stamp export.
     assert_eq!(unsafe { raw::read(stamp) }, STAMP);

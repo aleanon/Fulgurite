@@ -36,7 +36,7 @@ fn hash() {
     let p = hot_window::program().shaping(shaping);
     let (w, h) = (p.width, p.height);
     let mut s = Local::from_program(p, Crashing);
-    let mut screen = Offscreen::with_shaping(w, h, s.shaping());
+    let mut screen = Offscreen::for_session(w, h, &mut s);
     s.frame(0.0, w, h);
     let page = s.page();
     screen.present(&mut s, page);
@@ -47,5 +47,5 @@ fn hash() {
         rect[0], rect[1], rect[2], rect[3]
     );
     println!("{}", s.agent(&region, &mut screen));
-    println!("{{\"shaping\":\"{:?}\"}}", s.shaping());
+    println!("{{\"shaping\":\"{:?}\"}}", s.font_source().shaping);
 }

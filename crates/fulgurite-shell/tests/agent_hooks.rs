@@ -119,7 +119,7 @@ impl Owned for Offscreen {
 #[test]
 fn input_key_reaches_the_key_hook() {
     let mut s = Local::from_program(program(), Crashing);
-    let mut screen = Offscreen::new(W, H);
+    let mut screen = Offscreen::for_session(W, H, &mut s);
     s.frame(0.0, W, H);
     let r = ask(&mut s, &mut screen, "input.key", r#"{"key":"Up"}"#);
     println!(
@@ -137,7 +137,7 @@ fn input_key_reaches_the_key_hook() {
 #[test]
 fn input_click_that_flips_the_key_is_recoloured_in_its_own_frame() {
     let mut s = Local::from_program(program(), Crashing);
-    let mut screen = Offscreen::new(W, H);
+    let mut screen = Offscreen::for_session(W, H, &mut s);
     // The first frame, as the window's redraw draws it, so the screen
     // holds the frame before the click.
     s.frame(0.0, W, H);
@@ -159,7 +159,7 @@ fn input_click_that_flips_the_key_is_recoloured_in_its_own_frame() {
 #[test]
 fn a_chord_answers_handled_for_its_key_alone() {
     let mut s = Local::from_program(program(), Crashing);
-    let mut screen = Offscreen::new(W, H);
+    let mut screen = Offscreen::for_session(W, H, &mut s);
     s.frame(0.0, W, H);
     let k = ask(&mut s, &mut screen, "input.key", r#"{"key":"k","mods":["ctrl"]}"#);
     let after_k = s.host.app.count.n;

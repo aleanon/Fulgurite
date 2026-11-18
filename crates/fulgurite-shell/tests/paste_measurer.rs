@@ -171,6 +171,7 @@ fn a_session_paste_measures_with_the_sessions_face() {
     use fulgurite_shell::session::{Local, Crashing, Session};
     let session = || {
         let mut s: Local<App, Crashing> = Local::from_host(Host::new(App::default(), 400, 60), "", fulgurite::Color(255, 255, 255, 255), Crashing);
+        fulgurite_shell::fonts::lend(&mut s);
         s.frame(0.0, 400, 60);
         s.post(Event::Key { key: fulgurite::Key::Tab, down: true });
         s.frame(0.0, 400, 60);

@@ -78,6 +78,7 @@ fn reports_its_process<I: fulgurite::invalidate::Invalidation>() {
     let mut host: Host<Fx, _, I> = Host::new(Fx::default(), 100, 40);
     host.pump();
     let mut s = Local::from_host(host, "process-info", Color(255, 255, 255, 255), Crashing);
+    fulgurite_shell::fonts::lend(&mut s);
     let req = r#"{"jsonrpc":"2.0","id":1,"method":"app.diagnostics","params":{}}"#;
     let reply: Value = serde_json::from_str(&s.agent(req, &mut Blind)).expect("JSON");
     let p = &reply["result"]["process"];

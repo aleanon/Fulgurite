@@ -28,8 +28,10 @@ use fulgurite::retain::Damage;
 use fulgurite::style::Cursor;
 use fulgurite::Event;
 
+use crate::fonts::{FontSource, Fonts};
 use crate::program::Program;
-use crate::text::{FontMetrics, FontStack, Shaping};
+use crate::text::FontStack;
+use fulgurite::cx::TextMeasure;
 use crate::Host;
 use fulgurite::invalidate::Invalidation;
 
@@ -130,25 +132,31 @@ pub struct Offscreen {
 }
 
 impl Offscreen {
-    /// A `width × height` canvas, drawing text with the system face
-    /// when there is one (the block stand-in otherwise, as `FULGURITE_SHOT`
-    /// does), laid out `Shaping::Basic`. For a session's frames use
-    /// [`Offscreen::with_shaping`] with its [`Session::shaping`], or a
-    /// `Complex` session is measured shaped and drawn unshaped.
-    pub fn new(width: u32, height: u32) -> Self {
-        Self::with_shaping(width, height, Shaping::Basic)
-    }
-
-    /// [`Offscreen::new`], with the system face laid out by `shaping` —
-    /// M81/T81.4: pass the session's [`Session::shaping`], which is its
-    /// program's (`Program::shaping`), so the canvas paints with the mode
-    /// the host measured with, as the window's backend does.
-    pub fn with_shaping(width: u32, height: u32, shaping: Shaping) -> Self {
-        let canvas = match FontStack::system() {
-            Some(f) => crate::software::Canvas::with_font(width, height, f.with_shaping(shaping)),
+    /// A `width × height` canvas that draws text with `font`, or with the
+    /// block stand-in when there is none.
+    ///
+    /// **It finds no face of its own** (M92/T92.10): until then it asked
+    /// `FontStack::system()` itself, so a session given other faces was
+    /// measured with one stack and drawn with another. For a session's
+    /// frames use [`Offscreen::for_session`], which takes the stack the
+    /// session measures with.
+    pub fn new(width: u32, height: u32, font: Option<&FontStack>) -> Self {
+        let canvas = match font {
+            Some(f) => crate::software::Canvas::with_font(width, height, f.clone()),
             None => crate::software::Canvas::new(width, height),
         };
         Offscreen { canvas, age: 0 }
+    }
+
+    /// **A canvas for `session`'s frames, and the session's fonts lent to
+    /// it** — M92/T92.10 (`docs/seams-decision.md` §4): the three steps of
+    /// [`crate::fonts::lend`] and a canvas over the stack they answer. The
+    /// session then measures with the stack this canvas draws with — its
+    /// program's faces (`Program::fonts`) in its program's mode
+    /// (`Program::shaping`) — which is what a window's slot does for its
+    /// backend.
+    pub fn for_session(width: u32, height: u32, session: &mut dyn Session) -> Self {
+        Self::new(width, height, crate::fonts::lend(session).as_deref())
     }
 }
 
@@ -345,20 +353,53 @@ pub trait Session: FrameSource {
     /// window, as `app.close` on it does; `app.quit` and
     /// `Request::Quit` end it from anywhere.
     fn wants_quit(&self) -> bool;
-    /// **How this session lays text out** — M81/T81.4
-    /// (`docs/plan-shaped-paint.md`, "Choosing is a `Program` setting"):
-    /// the mode of the stack its measurer and the agent's audit were built
-    /// with, which is its program's `Program::shaping`. The window builds
-    /// its renderer's stack with it **before the first backend exists**,
-    /// and compares it again after every swap, calling
-    /// `Backend::set_font` when it changed — otherwise a `Complex` program
-    /// is measured shaped and drawn unshaped.
+    /// **Where this session's faces come from**, as owned data —
+    /// M92/T92.10 (`docs/seams-decision.md` §4): its program's
+    /// `Program::fonts`, with its `Program::shaping` as the mode; the
+    /// system's faces, `Basic`, for a session built around a host.
+    ///
+    /// **Library to loader.** Whoever drives the session asks this, finds
+    /// or builds the stack for the answer, and lends it back
+    /// with [`Session::set_fonts`] ([`crate::fonts::lend`] is the three
+    /// steps): **before the first frame**, and again after every swap,
+    /// since a new build may name other faces or another mode. Nothing in
+    /// the answer points into the session — every path and every byte is
+    /// behind an `Arc` it owns — so a hot library may be swapped out after
+    /// the call returns.
+    ///
+    /// It replaces `Session::shaping` (M81/T81.4), which carried the mode
+    /// alone: the mode is the source's `shaping` field.
     ///
     /// **Required**, like every method here: `impl Session for Hot` must
-    /// forward it or not compile, which is the whole forwarding gate
-    /// (`docs/plan-iced-roadmap.md` §2.3). Not guarded: it reads a field
-    /// and runs no application code.
-    fn shaping(&self) -> Shaping;
+    /// forward it or not compile. Not guarded: it clones a field and runs
+    /// no application code.
+    fn font_source(&self) -> FontSource;
+    /// **Measure with `fonts` from now on** — M92/T92.10: the stack the
+    /// renderer of this session's frames draws with, lent by whoever owns
+    /// that renderer. `None` is "no face": the session measures with the
+    /// block stand-in, which is what a canvas without a face draws, and
+    /// says so through the agent (`app.process`'s `fonts`).
+    ///
+    /// **Loader to library**, as [`Session::set_waker`]'s waker is: in a
+    /// hot window the object is the loader's stack behind the loader's
+    /// vtable, so the library's session and the loader's renderer hold one
+    /// stack.
+    ///
+    /// **A session nobody lent fonts measures with the block stand-in.**
+    /// It builds no stack of its own — two that could disagree is the
+    /// defect this seam removes — so a headless drive lends before its
+    /// first frame ([`Offscreen::for_session`], [`crate::fonts::lend`]).
+    ///
+    /// Lending the stack already held changes nothing. A different one
+    /// gives the session a new measurer, whose
+    /// [`TextMeasure::generation`] is new, and marks everything, so every
+    /// box is measured again.
+    ///
+    /// **Required**: a forwarding wrapper that inherited a no-op would
+    /// leave the session it wraps on block metrics under a renderer
+    /// drawing real glyphs, and compile (`just hot-window-drive` holds
+    /// `Hot` to it).
+    fn set_fonts(&mut self, fonts: Option<Arc<dyn Fonts>>);
     /// **The program's custom shaders** — M83/T83.4
     /// (`docs/plan-gpu-extension.md`, "Shaders are data"): the table
     /// `Program::shaders` registered, which `Program::host` installed in
@@ -696,12 +737,15 @@ pub struct Local<A: App, P: RecoverPolicy, I: Invalidation = DefaultInval> {
     program: Option<Program<A, I>>,
     title: &'static str,
     page: Color,
-    metrics: Option<FontMetrics>,
-    /// The mode of the stack `metrics` and the agent's audit measure with
-    /// — [`Session::shaping`]'s answer (M81/T81.4). `Basic` for a session
-    /// built around a host ([`Local::from_host`]); its program's for
-    /// [`Local::from_program`].
-    shaping: Shaping,
+    /// The stack this session was lent ([`Session::set_fonts`]); `None`
+    /// until someone lends one, and when the source resolved to no face.
+    fonts: Option<Arc<dyn Fonts>>,
+    /// The frame's measurer, from `fonts` at the host's scale. `None`
+    /// measures with the block stand-in.
+    metrics: Option<Box<dyn TextMeasure>>,
+    /// [`Session::font_source`]'s answer when no program is held: the
+    /// system's faces, `Basic` ([`Local::from_host`]).
+    source: FontSource,
     /// The policy, as a type only: every guarded arm reads `P::ON`.
     recover: core::marker::PhantomData<P>,
     saver: Option<Saver<A, I>>,
@@ -728,52 +772,41 @@ pub struct Local<A: App, P: RecoverPolicy, I: Invalidation = DefaultInval> {
 
 impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Local<A, P, I> {
     /// A session over a described program: boots it through
-    /// [`Program::host`], installs the thread spawner, and measures text
-    /// with the system face, laid out by the program's `Program::shaping`
-    /// (M81/T81.4) — the frame's measurer and the agent's audit both, from
-    /// one stack, so they cannot shape differently.
+    /// [`Program::host`] and installs the thread spawner.
+    ///
+    /// **With no stack** (M92/T92.10, `docs/seams-decision.md` §4): it
+    /// measures with the block stand-in until whoever drives it lends the
+    /// stack its [`Session::font_source`] asks for — a window's slot, or
+    /// [`Offscreen::for_session`] and [`crate::fonts::lend`] for a
+    /// headless drive. Until T92.10 this built `FontStack::system()`
+    /// itself, and the window built another.
     pub fn from_program(program: Program<A, I>, recover: P) -> Self {
         let host = program.host();
         let page = program.page;
-        let mut s = Local::with_stack(host, "", page, program.shaping, recover);
+        let mut s = Local::unlent(host, "", page, program.font_source(), recover);
         s.program = Some(program);
         s
     }
 
-    /// A session over an already-built host, measuring `Shaping::Basic`.
+    /// A session over an already-built host, whose source is the system's
+    /// faces laid out `Shaping::Basic`. With no stack until it is lent
+    /// one, as [`Local::from_program`] is.
     pub fn from_host(host: Host<A, Ret, I>, title: &'static str, page: Color, policy: P) -> Self {
-        Local::with_stack(host, title, page, Shaping::Basic, policy)
+        Local::unlent(host, title, page, FontSource::system(), policy)
     }
 
-    fn with_stack(mut host: Host<A, Ret, I>, title: &'static str, page: Color, shaping: Shaping, _policy: P) -> Self {
+    fn unlent(mut host: Host<A, Ret, I>, title: &'static str, page: Color, source: FontSource, _policy: P) -> Self {
         // **Deferred work, wired up** — M28/T28.12. The waker comes from
         // the window, which owns the loop ([`Session::set_waker`]).
         host.set_spawner(Box::new(fulgurite::spawn::Threads::new()));
-        let font = FontStack::system().map(|f| f.with_shaping(shaping));
-        // What the stack lays out by, which is what the window must render
-        // by: the answer `Session::shaping` gives.
-        let shaping = font.as_ref().map_or(Shaping::Basic, FontStack::shaping);
-        // **The audit measures with the face the host lays out with** —
-        // M60/T60.3. Left at the block stand-in, `ui.lint` reported the
-        // block's opinion of every text box (`tests/agent_audit_face.rs`);
-        // `examples/counter-window` set this itself until M60 moved it
-        // onto this session.
-        #[cfg(feature = "live-agent")]
-        let agent = {
-            let mut agent = fulgurite_agent::Agent::new();
-            if let Some(f) = font.clone() {
-                agent.set_text_measure(Box::new(FontMetrics::new(f)));
-            }
-            agent
-        };
-        let metrics = font.map(FontMetrics::new);
         Local {
             host,
             program: None,
             title,
             page,
-            metrics,
-            shaping,
+            fonts: None,
+            metrics: None,
+            source,
             recover: core::marker::PhantomData,
             saver: None,
             restore_log: String::new(),
@@ -783,7 +816,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Local<A, P, I> {
             menu_shown: None,
             carried: Vec::new(),
             #[cfg(feature = "live-agent")]
-            agent,
+            agent: fulgurite_agent::Agent::new(),
         }
     }
 
@@ -817,7 +850,10 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Local<A, P, I> {
     }
 
     /// Run `f` guarded when recovery is on (M36).
-    fn guarded<T>(&mut self, f: impl FnOnce(&mut Host<A, Ret, I>, &mut Option<FontMetrics>) -> T) -> Option<T> {
+    fn guarded<T>(
+        &mut self,
+        f: impl FnOnce(&mut Host<A, Ret, I>, &mut Option<Box<dyn TextMeasure>>) -> T,
+    ) -> Option<T> {
         let metrics = &mut self.metrics;
         run_guarded::<A, P, I, T>(&mut self.host, |h| f(h, metrics))
     }
@@ -843,7 +879,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Local<A, P, I> {
         if let Some(r) = self.host.failure().cloned() {
             use crate::recover::failure_frame;
             let list = match self.metrics.as_mut() {
-                Some(m) => failure_frame(&r, w, h, m),
+                Some(m) => failure_frame(&r, w, h, &mut **m),
                 None => failure_frame(&r, w, h, &mut fulgurite::cx::BlockMetrics),
             };
             self.host.show(list);
@@ -870,9 +906,9 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Local<A, P, I> {
         self.host.next_deadline_with(wake)
     }
 
-    fn pump_now(h: &mut Host<A, Ret, I>, m: &mut Option<FontMetrics>) -> bool {
+    fn pump_now(h: &mut Host<A, Ret, I>, m: &mut Option<Box<dyn TextMeasure>>) -> bool {
         match m.as_mut() {
-            Some(m) => h.pump_with(m),
+            Some(m) => h.pump_with(&mut **m),
             None => h.pump(),
         }
     }
@@ -890,6 +926,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Local<A, P, I> {
         Live {
             host: &mut self.host,
             metrics: &mut self.metrics,
+            fonts: self.fonts.as_deref(),
             screen,
             page: self.page,
             recover: P::default(),
@@ -1012,7 +1049,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Session for Local<A, P
         // Whether the node took it decides whether the key goes on
         // (M90/T90.5); a caught panic spent it.
         self.guarded(|h, m| match m.as_mut() {
-            Some(m) => h.paste_taken_with(text, m),
+            Some(m) => h.paste_taken_with(text, &mut **m),
             None => h.paste_taken_with(text, &mut fulgurite::cx::BlockMetrics),
         })
         .unwrap_or(Some(0))
@@ -1031,9 +1068,17 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Session for Local<A, P
     }
 
     fn set_scale(&mut self, scale: f32) {
+        let was = self.host.scale();
         self.host.set_scale(scale);
-        if let Some(m) = self.metrics.as_mut() {
-            m.set_scale(scale);
+        // A measurer is for one scale ([`Fonts::measurer`]): a face's
+        // advances are not linear in size, so the session asks for another
+        // at the host's new scale. Only when it moved, so a window that
+        // re-states its scale on every resume keeps its text memos.
+        let now = self.host.scale();
+        if now != was {
+            if let Some(f) = &self.fonts {
+                self.metrics = Some(f.measurer(now));
+            }
         }
     }
 
@@ -1157,6 +1202,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Session for Local<A, P
         let mut live = Live {
             host: &mut self.host,
             metrics: &mut self.metrics,
+            fonts: self.fonts.as_deref(),
             screen,
             page,
             recover,
@@ -1231,7 +1277,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Session for Local<A, P
                 // The measure the host laid out with, so the audit's
                 // re-layout leaves every widget as the frame did (M57/A3).
                 match metrics {
-                    Some(m) => agent.frame_done_measured(&mut tree, timing, m, scale),
+                    Some(m) => agent.frame_done_measured(&mut tree, timing, &mut **m, scale),
                     None => agent.frame_done(&mut tree, timing),
                 }
             });
@@ -1286,8 +1332,37 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation> Session for Local<A, P
         self.host.quit_requested()
     }
 
-    fn shaping(&self) -> Shaping {
-        self.shaping
+    fn font_source(&self) -> FontSource {
+        match &self.program {
+            Some(p) => p.font_source(),
+            None => self.source.clone(),
+        }
+    }
+
+    fn set_fonts(&mut self, fonts: Option<Arc<dyn Fonts>>) {
+        // The stack already held: nothing to do, and the text memos stay.
+        let same = match (&self.fonts, &fonts) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        if same {
+            return;
+        }
+        // **The audit measures with the face the host lays out with** —
+        // M60/T60.3. Left at the block stand-in, `ui.lint` reported the
+        // block's opinion of every text box (`tests/agent_audit_face.rs`).
+        // From the same stack as the frame's measurer, so the two cannot
+        // shape differently (M81/T81.4).
+        #[cfg(feature = "live-agent")]
+        self.agent.set_text_measure(match &fonts {
+            Some(f) => f.measurer(1.0),
+            None => Box::new(fulgurite::cx::BlockMetrics),
+        });
+        self.metrics = fonts.as_ref().map(|f| f.measurer(self.host.scale()));
+        self.fonts = fonts;
+        // Every box was measured by the measurer this replaces.
+        self.host.invalidate_all();
     }
 
     fn shaders(&self) -> crate::shader::ShaderTable<'_> {
@@ -1402,7 +1477,10 @@ fn agent_panicked(req: &serde_json::Value, payload: &(dyn std::any::Any + Send))
 #[cfg(feature = "live-agent")]
 pub struct Live<'a, A: App, P: RecoverPolicy, I: Invalidation = DefaultInval> {
     pub host: &'a mut Host<A, Ret, I>,
-    pub metrics: &'a mut Option<FontMetrics>,
+    pub metrics: &'a mut Option<Box<dyn TextMeasure>>,
+    /// The stack the session was lent, for `app.process`'s `fonts`
+    /// (M92/T92.10); `None` is the block stand-in.
+    pub fonts: Option<&'a dyn Fonts>,
     pub screen: &'a mut dyn Screen,
     pub page: Color,
     pub recover: P,
@@ -1438,7 +1516,7 @@ impl<A: App, P: RecoverPolicy, I: Invalidation> Live<'_, A, P, I> {
         let metrics = &mut *self.metrics;
         let handled = run_guarded::<A, P, I, _>(self.host, |h| {
             let handled = match metrics.as_mut() {
-                Some(m) => h.pump_with(m),
+                Some(m) => h.pump_with(&mut **m),
                 None => h.pump(),
             };
             // The present below reads `App::images`: asked here first,
@@ -1459,7 +1537,7 @@ impl<A: App, P: RecoverPolicy, I: Invalidation> Live<'_, A, P, I> {
     fn paste_app(&mut self, text: &str) -> (u64, usize) {
         let metrics = &mut *self.metrics;
         let kept = run_guarded::<A, P, I, _>(self.host, |h| match metrics.as_mut() {
-            Some(m) => h.paste_with(text, m),
+            Some(m) => h.paste_with(text, &mut **m),
             None => h.paste(text),
         })
         .unwrap_or(0);
@@ -1475,7 +1553,7 @@ impl<A: App, P: RecoverPolicy, I: Invalidation> Live<'_, A, P, I> {
         if let Some(r) = self.host.failure().cloned().filter(|_| P::ON) {
             let (w, h) = self.screen.frame_rgba().map_or((1, 1), |(w, h, _)| (w, h));
             let list = match self.metrics.as_mut() {
-                Some(m) => crate::recover::failure_frame(&r, w, h, m),
+                Some(m) => crate::recover::failure_frame(&r, w, h, &mut **m),
                 None => crate::recover::failure_frame(&r, w, h, &mut fulgurite::cx::BlockMetrics),
             };
             self.host.show(list);
@@ -1606,8 +1684,18 @@ impl<A: App, P: RecoverPolicy, I: Invalidation> fulgurite_agent::AgentHost for L
     /// M42/T42.1: the strategy is the host's own type parameter — the
     /// session's `I`, chosen by the application since M55/T55.4 — and the
     /// features are the shell's `cfg!` set.
+    ///
+    /// **And `fonts`** (M92/T92.10): what this session measures with —
+    /// `{"face": "block"}` when it was lent no stack, which until T92.10
+    /// was one stderr line from the window; else the primary face and the
+    /// mode. A drive that expects glyphs can refuse a window on blocks.
     fn process_info(&self) -> serde_json::Value {
-        fulgurite_agent::process_block(self.host.strategy(), &crate::process_features())
+        let mut v = fulgurite_agent::process_block(self.host.strategy(), &crate::process_features());
+        v["fonts"] = match self.fonts {
+            Some(f) => serde_json::json!({ "face": f.describe(), "shaping": format!("{:?}", f.shaping()) }),
+            None => serde_json::json!({ "face": "block" }),
+        };
+        v
     }
 
     /// M90/T90.2: [`Host::open_overlays`](crate::Host::open_overlays).
@@ -1710,10 +1798,14 @@ pub fn abi_fields() -> Vec<(&'static str, String)> {
         // M82/T82.7: **`vector-text` is not here, by a recorded exception**
         // (docs/plan-iced-roadmap.md §2.3, docs/plan-paint-vocabulary.md
         // "No `abi_fields` entry"). It changes `FontStack`'s fields, and no
-        // `FontStack` crosses the seam: the library builds its own measurer
-        // and the loader its own renderers' stack. What does cross --
-        // `TextMeasure`'s vtable, the `DisplayList` -- is the core's, under
-        // the source hash (M49). An entry would refuse a swap that is safe.
+        // concrete `FontStack` crosses the seam. Reworded by M92/T92.10
+        // (docs/seams-decision.md §4): the loader's stack does cross, lent
+        // to the library's session, but behind `dyn Fonts`, whose vtable
+        // and whose code are the loader's own -- the library reads no field
+        // of it. What the library does name -- `Fonts`' and `TextMeasure`'s
+        // vtable shapes, `FontSource`, the `DisplayList` -- is the shell's
+        // and the core's, under the source hash (M49). An entry would
+        // refuse a swap that is safe.
         //
         // M84/T84.1: **`image` is not here either, by the same recorded
         // exception** (docs/plan-iced-roadmap.md §2.3,

@@ -592,9 +592,10 @@ is what routes `PointerMove` to the node that started the gesture.
 > **Selectable since M81/T81.4 (2026-10-04).** `Program::shaping
 > (Shaping::Complex)` chooses it for a whole program: `Local` builds its
 > measurer and the agent's audit from one stack in that mode, the window
-> reads `Session::shaping` before its first backend is built and again
-> after every swap (`Backend::set_font`), and `FULGURITE_SHOT`,
-> `Offscreen::with_shaping` and the showcase's `--shot`/`--demo` render
+> reads the session's mode before its first backend is built and again
+> after every swap (`Backend::set_font`; `Session::font_source` since
+> M92/T92.10), and `FULGURITE_SHOT`, a session's `Offscreen` and the
+> showcase's `--shot`/`--demo` render
 > with it (`crates/fulgurite-shell/tests/program.rs`, `just
 > hot-window-drive`). Per-widget shaping is not built
 > (`docs/plan-shaped-paint.md`, "Not in M81").

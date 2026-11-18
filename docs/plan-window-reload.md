@@ -171,7 +171,7 @@ does not compile:
 | setting | consumed by | on a hot swap |
 |---|---|---|
 | `Program::on_key`, `Program::on_menu`, `Program::menu` (hooks, accelerators, mask fn) | `Host`, via `Program::host()` | re-installed: new session |
-| `Program::shaping` | the session's measurer; the window reads `Session::shaping` | re-read; `Backend::set_font` when it changed |
+| `Program::fonts`, `Program::shaping` | whoever drives the session: it reads `Session::font_source` and lends the process's stack for it with `Session::set_fonts` (M92/T92.10) | re-read; the new session is lent the stack for its answer, which reaches `Backend::set_font` |
 | `Program::shaders` | `Host`; the window reads `Session::shaders` | re-read; `Backend::set_shaders` |
 | `MenuBar`, `ContextMenu` entries | the tree | new build's tree |
 | `TraySpec` content (labels, icon, tooltip, mask fn) | `Host`; the window reads `Session::tray_model` and `Session::menu_state` | re-read; the tray is rebuilt when the model's hash differs, and the new session's first `menu_state` is `Some` |

@@ -80,7 +80,7 @@ fn boot(chart: Option<(u32, f32)>) -> (Bounded, Offscreen) {
     doc.set_str(DOC);
     let a = Doc { ui: Ui { doc }, chart };
     let mut h: Bounded = Host::new(a, W, H);
-    let mut screen = Offscreen::new(W, H);
+    let mut screen = Offscreen::new(W, H, None);
     screen.canvas.images = Some(Box::new(Store(RED.iter().copied().cycle().take(8 * 8 * 4).collect())));
     h.pump();
     h.pump();

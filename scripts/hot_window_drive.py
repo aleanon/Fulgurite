@@ -2,7 +2,10 @@
 
 Over the agent, against fixtures/hot-window's copy:
   1. wait for the first hot build to replace the static application;
-     read the bound label.
+     read the bound label. The swapped-in session reports a face, not
+     `block`, in `app.diagnostics`' `process.fonts` (M92/T92.10): the
+     window lent it the loader's stack through `Hot`'s
+     `Session::set_fonts` forward.
   2. bump the kept counter.
   3. edit the source: the label's format string, and in the same write
      `#pic`'s colour in the application's store (M84/T84.6).
@@ -32,8 +35,9 @@ Over the agent, against fixtures/hot-window's copy:
   9. M81/T81.4: edit the program to `.shaping(Shaping::Complex)`; after the
      swap `#hebrew`'s ui.regionHash equals the headless `Complex` render's
      (`hot-window --hash`) and differs from the pre-swap hash, which is the
-     `Basic` render's. The new session answers `Session::shaping` Complex
-     through `Hot`'s forward and the window calls `Backend::set_font`.
+     `Basic` render's. The new session answers a `Session::font_source`
+     whose mode is Complex through `Hot`'s forward, and the window lends it
+     that stack and calls `Backend::set_font`.
 Prints reload latency (edit -> swapped) and resident memory per reload.
 
 Usage: hot_window_drive.py PORT SRC PID HASH_EXE [--only-shaping] [--save F] [--gpu]
@@ -57,7 +61,7 @@ Usage: hot_window_drive.py PORT SRC PID HASH_EXE [--only-shaping] [--save F] [--
 `--static` is the fresh launch of the edited source, a window with no hot
 reload: its `#hebrew` hash must equal the `Complex` headless render's and
 the post-swap hash SAVED, and differ from the `Basic` render's -- what
-`Win::new` applying `Session::shaping` before its first backend buys.
+`WindowSlot::new` lending the session's stack before its first backend buys.
 """
 import base64, json, os, re, socket, struct, subprocess, sys, time, zlib
 
@@ -301,7 +305,7 @@ if static:
     print(f"hot-window-drive [static]: #hebrew band {rect}: live {live['hash']} ({live['pixels']} px); "
           f"headless {mb} {hb['hash']}, {mc} {hc['hash']}; hot leg's post-swap {want}")
     assert live["pixels"] > 0 and hb["hash"] != hc["hash"], "setup: nothing here could fail"
-    assert live["hash"] != hb["hash"], "a static Complex window draws the Basic frame: Win::new ignored Session::shaping"
+    assert live["hash"] != hb["hash"], "a static Complex window draws the Basic frame: the slot ignored Session::font_source's mode"
     assert live["hash"] == hc["hash"], "a static Complex window does not draw the Complex headless frame"
     assert live["hash"] == want, "the fresh launch of the edited source differs from the swapped-in frame"
     print("hot-window-drive [static]: PASS")
@@ -611,6 +615,17 @@ if windows:
 r, took = wait(lambda r: r["supported"] and r["reloads"] >= 1 and not r["building"], "the first hot build")
 assert r["error"] is None, f"the first hot build did not take: {r['error']}"
 print(f"hot-window-drive: first hot build swapped in after {took:.1f}s")
+# M92/T92.10: the library's session measures with the loader's stack. The
+# session a library boots has no stack of its own; the window asks its
+# `Session::font_source` and lends it the window's (`Session::set_fonts`),
+# both through `Hot`'s forwards. A forward that drops the lend leaves the
+# session on the block stand-in under a renderer drawing glyphs, and the
+# session says so here.
+fonts = call("app.diagnostics")["process"].get("fonts")
+print(f"hot-window-drive: the swapped-in session's fonts: {fonts} (bound: a face, not `block`)")
+assert fonts is not None, "step 1: the session does not report its fonts (process.fonts)"
+assert fonts.get("face") != "block", ("step 1: the swapped-in session measures with the block stand-in: the "
+                                      "window's stack did not reach it (Hot's Session::set_fonts forward)")
 if only_shaping:
     shaping_step(os.environ.get("FULGURITE_LIVE_STRATEGY", "?"))
     print("hot-window-drive: PASS")

@@ -114,7 +114,7 @@ fn an_apply_that_replaces_pixels_reaches_the_next_present() {
     let mut app = Feed { ui: ui(ImageId(5), ImageId(9)), store, applied: 0 };
     app.ui.a.frame = 1;
     let mut host: Host<Feed> = Host::new(app, W, H);
-    let mut screen = Offscreen::new(W, H);
+    let mut screen = Offscreen::new(W, H, None);
     host.pump();
     screen.present(&mut host, PAGE);
     let before = centre(&screen, &host, 1);
@@ -183,7 +183,7 @@ fn window_store() -> ImageStore {
 #[test]
 fn the_applications_store_wins_and_the_windows_still_draws() {
     let mut host: Host<Both> = Host::new(both(), W, H);
-    let mut screen = Offscreen::new(W, H);
+    let mut screen = Offscreen::new(W, H, None);
     screen.canvas.images = Some(Box::new(window_store()));
     host.pump();
     screen.present(&mut host, PAGE);
@@ -211,6 +211,7 @@ fn a_panicking_images_raises_the_screen_and_the_session_answers_none() {
     let mut host: Host<Both> = Host::new(both(), W, H);
     host.pump();
     let mut s = Local::from_host(host, "app-images", PAGE, Recovering);
+    fulgurite_shell::fonts::lend(&mut s);
     assert!(!s.failed() && s.images().is_some(), "setup: a healthy session hands over the application's store");
     s.host.app.bad.set(true);
     s.frame(16.0, W, H);

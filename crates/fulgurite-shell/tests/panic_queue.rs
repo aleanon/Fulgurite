@@ -64,6 +64,7 @@ fn index(wid: &str) -> usize {
 /// A session with the panic screen up.
 fn failed() -> Local<Fx, Recovering> {
     let mut s = Local::from_program(application(boot).size(W, H).on_menu(on_menu), Recovering);
+    fulgurite_shell::fonts::lend(&mut s);
     s.frame(16.0, W, H);
     let st = s.host.states[index("boom")];
     assert!(st.size.w > 0.0, "setup: #boom has no area");
@@ -124,6 +125,7 @@ fn tray_and_screen_reader_input_is_not_replayed_after_a_retry() {
 #[test]
 fn an_answer_under_the_panic_screen_is_dropped() {
     let mut well = Local::from_program(application(boot).size(W, H).on_menu(on_menu), Recovering);
+    fulgurite_shell::fonts::lend(&mut well);
     well.frame(16.0, W, H);
     well.answer(5, fulgurite::request::Answer::Written);
     let counted_well = well.host.unmodelled_answers();
@@ -177,6 +179,7 @@ fn texts(s: &Local<Fx, Recovering>) -> Vec<(fulgurite::observe::accesskit::Role,
 fn the_panic_screen_publishes_its_own_tree() {
     let has = |t: &[(fulgurite::observe::accesskit::Role, String)], s: &str| t.iter().any(|(_, x)| x.contains(s));
     let mut well = Local::from_program(application(boot).size(W, H).on_menu(on_menu), Recovering);
+    fulgurite_shell::fonts::lend(&mut well);
     well.frame(16.0, W, H);
     let before = texts(&well);
     assert!(has(&before, "count"), "setup: a well session's tree does not name #count: {before:?}");
@@ -212,6 +215,7 @@ fn the_panic_screen_publishes_its_own_tree() {
 fn the_cursor_over_the_panic_screen_is_the_default() {
     use fulgurite::style::Cursor;
     let mut s = Local::from_program(application(boot).size(W, H).on_menu(on_menu), Recovering);
+    fulgurite_shell::fonts::lend(&mut s);
     s.frame(16.0, W, H);
     let st = s.host.states[index("boom")];
     let (x, y) = (st.pos.x + st.size.w / 2.0, st.pos.y + st.size.h / 2.0);

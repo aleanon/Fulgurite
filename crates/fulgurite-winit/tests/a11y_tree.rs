@@ -49,6 +49,7 @@ fn boot() -> App {
 fn session(scale: f32) -> Local<App, Crashing> {
     let program = application(boot).title("A11y tree").size(320, 200);
     let mut s = Local::from_program(program, Crashing);
+    fulgurite_shell::fonts::lend(&mut s);
     s.set_scale(scale);
     s.resize((320.0 * scale) as u32, (200.0 * scale) as u32);
     s.frame(0.0, (320.0 * scale) as u32, (200.0 * scale) as u32);

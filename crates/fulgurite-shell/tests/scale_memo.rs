@@ -145,6 +145,7 @@ fn a_complex_session_dragged_to_2x_re_measures_its_shaped_labels() {
     .style(|_: &Page| vec![Rule::new(Selector::Id("label"), Patch::new().font_size(SIZE))])
     .shaping(Shaping::Complex);
     let mut s = Local::from_program(program, Crashing);
+    fulgurite_shell::fonts::lend(&mut s);
     s.frame(0.0, LW, LH);
     let before = s.host.states[index()].size;
     // The drag: scale doubles, physical size doubles, logical size holds.
@@ -153,8 +154,8 @@ fn a_complex_session_dragged_to_2x_re_measures_its_shaped_labels() {
     s.frame(0.0, LW * 2, LH * 2);
     let after = s.host.states[index()].size;
     println!(
-        "Session::shaping {:?}; label box at 1x {}x{}; after set_scale(2.0) {}x{}, physical / 2 {}x{} (bound 0.01 px)",
-        s.shaping(),
+        "Session::font_source().shaping {:?}; label box at 1x {}x{}; after set_scale(2.0) {}x{}, physical / 2 {}x{} (bound 0.01 px)",
+        s.font_source().shaping,
         before.w,
         before.h,
         after.w,
@@ -162,7 +163,7 @@ fn a_complex_session_dragged_to_2x_re_measures_its_shaped_labels() {
         physical_over_2.w,
         physical_over_2.h
     );
-    assert_eq!(s.shaping(), Shaping::Complex, "setup: the session is not Complex");
+    assert_eq!(s.font_source().shaping, Shaping::Complex, "setup: the session is not Complex");
     assert!((before.w - at_1x.w).abs() <= 0.01, "setup: the 1x box is not the shaped run's 1x measure");
     assert!(
         (after.w - physical_over_2.w).abs() <= 0.01 && (after.h - physical_over_2.h).abs() <= 0.01,

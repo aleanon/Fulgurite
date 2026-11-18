@@ -411,6 +411,14 @@ pub mod abi {
                 ("Damage", type_name::<fulgurite::retain::Damage>()),
                 ("DisplayList", type_name::<fulgurite::DisplayList>()),
                 ("Event", type_name::<fulgurite::Event>()),
+                // M92/T92.10 (docs/seams-decision.md §4): the font seam.
+                // The source crosses out by value: its parts (`Primary`,
+                // `Fallbacks`, `FaceRef`) are shell types holding `Arc<str>`
+                // and `Arc<[u8]>` and nothing of a font library. The fonts
+                // object crosses in behind a shell trait; the stack behind it
+                // is the loader's and is never named by the library.
+                ("FontSource", type_name::<fulgurite_shell::fonts::FontSource>()),
+                ("Fonts", type_name::<dyn fulgurite_shell::fonts::Fonts>()),
                 ("FrameSource", type_name::<dyn fulgurite_shell::session::FrameSource>()),
                 ("FrameTimes", type_name::<fulgurite_shell::session::FrameTimes>()),
                 ("ImageSource", type_name::<dyn fulgurite::ImageSource>()),
@@ -1142,8 +1150,16 @@ pub mod hot {
         fn wants_quit(&self) -> bool {
             self.s().wants_quit()
         }
-        fn shaping(&self) -> fulgurite_shell::text::Shaping {
-            self.s().shaping()
+        // M92/T92.10: the font seam, both directions. The source is owned
+        // data copied out of the library; the fonts object is the
+        // loader's, lent in. `set_fonts` left unforwarded leaves the
+        // library's session on block metrics under a renderer drawing
+        // glyphs: `just hot-window-drive`'s `process.fonts` check.
+        fn font_source(&self) -> fulgurite_shell::fonts::FontSource {
+            self.s().font_source()
+        }
+        fn set_fonts(&mut self, fonts: Option<std::sync::Arc<dyn fulgurite_shell::fonts::Fonts>>) {
+            self.m().set_fonts(fonts)
         }
         fn shaders(&self) -> fulgurite_shell::shader::ShaderTable<'_> {
             self.s().shaders()

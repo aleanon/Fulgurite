@@ -96,6 +96,7 @@ fn bits(m: Option<MenuMask>) -> String {
 #[test]
 fn menu_state_answers_once_per_change() {
     let mut s = Local::from_program(program(&V1), Recovering);
+    fulgurite_shell::fonts::lend(&mut s);
     let _ = s.frame(16.0, W, H);
     // The first ask after a session starts is `Some`: nothing has been
     // handed out yet, and a window applies it to the tray it just built.
@@ -134,6 +135,7 @@ fn menu_state_answers_once_per_change() {
 fn no_tray_no_answers() {
     let p = application(build).size(W, H);
     let mut s = Local::from_program(p, Recovering);
+    fulgurite_shell::fonts::lend(&mut s);
     let _ = s.frame(16.0, W, H);
     let (model, state) = (s.tray_model(), s.menu_state());
     println!("no tray: model {model:?}, state {state:?}");
@@ -178,6 +180,7 @@ fn tray_model_follows_the_spec_across_a_swap() {
     // ...and across `Host::reload`, which rebuilds through the same boot
     // and keeps the spec `Program::host()` installed.
     let mut local = Local::from_program(program(&V1), Recovering);
+    fulgurite_shell::fonts::lend(&mut local);
     let before = local.tray_model().expect("a tray").hash;
     assert!(local.host.reload(), "setup: Host::reload had no boot to rebuild through");
     let after = local.tray_model().expect("a tray").hash;

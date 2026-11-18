@@ -245,6 +245,57 @@ that costs, and what an uncached frame of turned text costs on the
 software canvas, is in `docs/results-paint-vocabulary.md` (M82/T82.7,
 M82/T82.8).
 
+## A program names its faces
+
+A window needs a face before it can measure a label, and by default it
+takes the system's: a short list of places a sans-serif face lives on
+each platform, tried in order, with a longer list of fallback faces
+behind it for the scripts the first one lacks. That is the right default
+and the wrong only answer. An application with a brand face, one that
+wants the same layout on every machine, or one running where the list
+does not look, says which faces it means:
+
+```rust
+# extern crate fulgurite_shell;
+use fulgurite_shell::fonts::{FaceRef, Fallbacks, FontSource, Primary};
+
+// What a program that says nothing gets.
+assert_eq!(FontSource::system().primary, Primary::System);
+
+// Two files the application ships, and nothing from the system.
+let brand = FontSource::listed(
+    FaceRef::file("assets/Brand-Regular.ttf"),
+    Some(FaceRef::file("assets/Brand-Bold.ttf")),
+);
+assert_eq!(brand.fallbacks, Fallbacks::None);
+
+// A source is data, so two that name the same faces compare equal.
+assert_eq!(brand, brand.clone());
+assert_ne!(brand, FontSource::system());
+```
+
+`application(boot).fonts(brand)` hands it over, and from there one stack
+serves everything that touches text: the session's measurer, the agent's
+audit, the window's renderer and every headless frame. A face can also be
+bytes (`FaceRef::bytes(include_bytes!(..))`), which is how a face is
+shipped inside the binary.
+
+**The source is data, never code.** A file by path or a face by bytes,
+and nothing that calls back. That is what lets it cross a hot-reload
+boundary: the program lives in the library, the renderer in the window,
+and the window asks the library's session *which* faces and lends it
+the stack built from the answer. A source that was a closure would leave
+the window holding the old build's code after a swap. An application that
+needs discovery of its own, such as fontconfig, runs it in boot and names
+what it found (`docs/seams-decision.md` §4).
+
+Three smaller doors. `FULGURITE_FONT` names a regular face file the
+system list tries first, for a machine whose fonts are somewhere unusual,
+with no rebuild. The shell's `bundled-font` feature, off by default,
+compiles one face into the binary and uses it when the system has none,
+so text is never drawn as blocks. And when a session does end up with no
+face, it says so: `app.diagnostics` reports `fonts.face` as `block`.
+
 ## Complex scripts are a crate, not a feature
 
 `fulgurite-text` is separate on purpose. That is the M15 gating

@@ -541,9 +541,10 @@ C24): `Svg` (`svg.rs:113`), `Canvas` (`software.rs:1842`) and `Gpu`
   abi-stamp` tests both pairs (second review A7). The list's gate is `just abi-stamp`: a
   library built with the feature is refused by a loader built without
   it (review A25). **Two recorded exceptions**, each argued in its
-  milestone: M82's `vector-text` (no `FontStack` crosses the seam; the
-  library and the loader each build their own, and what does cross is
-  source-hashed, M49), and M84's `image` (the store crosses only as
+  milestone: M82's `vector-text` (no concrete `FontStack` crosses the
+  seam: since M92/T92.10 the loader's stack is lent to the library's
+  session, but behind `dyn Fonts`, whose code is the loader's, and what
+  the library names is source-hashed, M49; `docs/seams-decision.md` §4), and M84's `image` (the store crosses only as
   `&dyn ImageSource`, a core trait under the source hash, so an entry
   would refuse a swap that is safe; T84.6 checks the accept
   direction).

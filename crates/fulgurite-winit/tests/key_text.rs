@@ -38,6 +38,7 @@ const FIELD: usize = 1;
 
 fn session() -> Local<App, Crashing> {
     let mut s = Local::from_host(Host::new(App::default(), 600, 60), "", Color(255, 255, 255, 255), Crashing);
+    fulgurite_shell::fonts::lend(&mut s);
     s.frame(0.0, 600, 60);
     assert!(deliver_key(&mut s, &WKey::Named(NamedKey::Tab), None, true, Mods::NONE), "setup: Tab reached nothing");
     s.frame(0.0, 600, 60);

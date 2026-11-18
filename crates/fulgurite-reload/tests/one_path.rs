@@ -93,6 +93,7 @@ const SAVER: fulgurite_shell::session::Saver<Counter> = hot::save::<Counter, _>;
 fn host_reload_and_a_window_swap_build_the_same_frame() {
     // In process: click, `Host::reload`, click.
     let mut a = Local::from_program(program(), Recovering).with_saver(SAVER);
+    fulgurite_shell::fonts::lend(&mut a);
     a.frame(0.0, W, H);
     click(&mut a);
     let reloaded = a.host.reload();
@@ -104,10 +105,14 @@ fn host_reload_and_a_window_swap_build_the_same_frame() {
     // A window's swap: click, save, the library side boots the program
     // and restores, click.
     let mut b0 = Local::from_program(program(), Recovering).with_saver(SAVER);
+    fulgurite_shell::fonts::lend(&mut b0);
     b0.frame(0.0, W, H);
     click(&mut b0);
     let saved = b0.save();
     let mut b = hot::boot(program(), Some(&saved));
+    // What a loader does with every session a library boots (M92/T92.10):
+    // the session is built with no stack and lent one.
+    fulgurite_shell::fonts::lend(&mut *b);
     b.frame(0.0, W, H);
     click(&mut *b);
 

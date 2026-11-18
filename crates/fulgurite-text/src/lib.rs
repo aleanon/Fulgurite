@@ -47,8 +47,9 @@
 //!
 //! **A program selects it** (M81/T81.4): `Program::shaping(Shaping::Complex)`
 //! carries the mode to the session's measurer, the agent's audit, the
-//! window (through `Session::shaping`, before its first backend and after
-//! every swap) and the headless shots (`docs/plan-shaped-paint.md`). A
+//! window (through `Session::font_source`'s mode, before its first backend
+//! and after every swap) and the headless shots
+//! (`docs/plan-shaped-paint.md`). A
 //! bare `Host` caller builds a `Complex` stack and hands clones to its
 //! measurer and canvas by hand.
 #![forbid(unsafe_code)]

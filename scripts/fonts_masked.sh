@@ -34,8 +34,11 @@ if ! unshare -rm true 2>/dev/null; then
     exit 77
 fi
 
+# FULGURITE_FONTS_MASKED=1 tells a test the mask is on, so it can assert
+# it found no system face (tests/font_source.rs, M92/T92.10) rather than
+# take the machine's word.
 masked() {
-    unshare -rm bash -c 'mount -t tmpfs none /usr/share/fonts || exit 98; n=$(ls -A /usr/share/fonts | wc -l); echo "fonts-masked: /usr/share/fonts entries: $n (bound 0)"; [ "$n" = 0 ] || exit 99; env -u FULGURITE_ALLOW_SKIP "$@"' _ "$@"
+    unshare -rm bash -c 'mount -t tmpfs none /usr/share/fonts || exit 98; n=$(ls -A /usr/share/fonts | wc -l); echo "fonts-masked: /usr/share/fonts entries: $n (bound 0)"; [ "$n" = 0 ] || exit 99; env -u FULGURITE_ALLOW_SKIP FULGURITE_FONTS_MASKED=1 "$@"' _ "$@"
 }
 
 # The pinned leg: "cargo args" -- "test filter args". The x-height bullet
@@ -43,6 +46,12 @@ masked() {
 PINNED=(
     "-p fulgurite-shell --features truetype --test avatar_centre --test markdown_bullet --test text_input_b15 --test search_field --test scaled_popup_damage --test banded|--skip a_bullet_is_centred_on_the_x_height"
     "-p showcase --bin showcase|label_demos a_popup_repaints_partially_to_the_same_pixels_at_scale_2"
+    # M92/T92.10: a program's own face reaches its session and its canvas,
+    # and a session with none says so through the agent. Masked, the only
+    # alternative to the supplied face is block metrics on every machine:
+    # the pinned face is also a system candidate. And `FULGURITE_FONT`
+    # names a face on a machine that has none.
+    "-p fulgurite-shell --features truetype,live-agent --test font_source --test font_env|"
 )
 # The system leg: cargo args, and the tests that must fail on the requirement.
 SYSTEM_ARGS=(

@@ -426,6 +426,13 @@ pub struct Program<A: App, I: Invalidation = DefaultInval> {
     /// no face has no stack to choose for.
     #[cfg(feature = "truetype")]
     pub shaping: crate::text::Shaping,
+    /// Which faces this program's text is measured and drawn with —
+    /// M92/T92.10 ([`Program::fonts`]). The system's unless the program
+    /// says otherwise. Its own `shaping` field is not read: the mode is
+    /// [`Program::shaping`]'s, and [`Program::font_source`] puts the two
+    /// together.
+    #[cfg(feature = "truetype")]
+    pub fonts: crate::fonts::FontSource,
     /// [`Program::windows`]' table — M89/T89.3. Behind `truetype`, as
     /// [`OpenProgram`] is.
     #[cfg(feature = "truetype")]
@@ -501,6 +508,8 @@ where
         accessible: cfg!(feature = "a11y"),
         #[cfg(feature = "truetype")]
         shaping: crate::text::Shaping::Basic,
+        #[cfg(feature = "truetype")]
+        fonts: crate::fonts::FontSource::system(),
     }
 }
 
@@ -583,6 +592,8 @@ impl<A: App, I: Invalidation> Program<A, I> {
             accessible: self.accessible,
             #[cfg(feature = "truetype")]
             shaping: self.shaping,
+            #[cfg(feature = "truetype")]
+            fonts: self.fonts,
         }
     }
 
@@ -978,18 +989,59 @@ impl<A: App, I: Invalidation> Program<A, I> {
     /// order, joining, marks — in the measure, the agent's audit **and the
     /// paint**; `Basic`, the default, is fontdue's left-to-right layout.
     ///
-    /// A window setting, so it lives here (M32's rule): `Local::from_program`
-    /// builds its stack with it, the window reads it back through
-    /// `Session::shaping` **before its first backend is built** and again
-    /// after every swap, and `FULGURITE_SHOT` and a session's
-    /// `Offscreen::with_shaping` render with it — so the frame a window
-    /// draws, the box its host measured and every headless render agree.
+    /// A window setting, so it lives here (M32's rule): it is the mode of
+    /// the program's font source ([`Program::font_source`]), which whoever
+    /// drives the session reads through `Session::font_source` **before
+    /// its first backend is built** and again after every swap, and
+    /// `FULGURITE_SHOT` and a session's `Offscreen::for_session` render
+    /// with the stack built from it — so the frame a window draws, the box
+    /// its host measured and every headless render agree.
     /// Chosen per program, not per widget: per-widget shaping is reopened
     /// by K81a, not built (`docs/plan-shaped-paint.md`, "Not in M81").
     #[cfg(feature = "truetype")]
     pub fn shaping(mut self, shaping: crate::text::Shaping) -> Self {
         self.shaping = shaping;
         self
+    }
+
+    /// **Which faces this program's text is measured and drawn with** —
+    /// M92/T92.10 (`docs/seams-decision.md` §4): a face the application
+    /// ships, a brand face, a subset, or the system's with other fallback
+    /// faces. Without it, the system's
+    /// ([`FontSource::system`](crate::fonts::FontSource::system)).
+    ///
+    /// ```
+    /// use fulgurite_shell::fonts::{FaceRef, FontSource};
+    /// # fn face() -> &'static [u8] { &[] }
+    /// // `application(boot).fonts(source)`: the window, its session's
+    /// // measurer, the agent's audit and every headless frame use it.
+    /// let source = FontSource::listed(FaceRef::bytes(face()), None);
+    /// # let _ = source;
+    /// ```
+    ///
+    /// **Data, not code**: files by path or faces by bytes. A program that
+    /// needs discovery of its own runs it in `main` or in boot and names
+    /// what it found.
+    ///
+    /// | setting | side | read | across a swap |
+    /// |---|---|---|---|
+    /// | `Program::fonts`, `Program::shaping` | session | `Session::font_source`, by whoever drives the session, before its first frame | re-asked of the new build's session, which is lent the stack for its answer |
+    ///
+    /// The source's own `shaping` is replaced by [`Program::shaping`]'s
+    /// when the session answers, so the mode has one setter.
+    #[cfg(feature = "truetype")]
+    pub fn fonts(mut self, source: crate::fonts::FontSource) -> Self {
+        self.fonts = source;
+        self
+    }
+
+    /// The program's font source, in its mode: what its session answers
+    /// [`Session::font_source`](crate::session::Session::font_source) with,
+    /// and what a headless frame of [`Program::host`] is built from
+    /// ([`FontStack::shared`](crate::text::FontStack::shared)).
+    #[cfg(feature = "truetype")]
+    pub fn font_source(&self) -> crate::fonts::FontSource {
+        self.fonts.clone().with_shaping(self.shaping)
     }
 
     /// **The program's other windows** — M89/T89.3

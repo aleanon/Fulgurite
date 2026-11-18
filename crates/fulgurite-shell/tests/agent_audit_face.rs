@@ -63,7 +63,7 @@ fn ui_lint_measures_with_the_sessions_face() {
         )]
     });
     let mut s = Local::from_program(program, Crashing);
-    let mut screen = Offscreen::new(440, 120);
+    let mut screen = Offscreen::for_session(440, 120, &mut s);
     s.frame(0.0, 440, 120);
     s.agent_frame_done(Default::default());
     let r: Value = serde_json::from_str(&s.agent(r#"{"jsonrpc":"2.0","id":1,"method":"ui.lint","params":{}}"#, &mut screen))
@@ -130,7 +130,7 @@ fn ui_lint_shapes_with_the_sessions_stack() {
     .style(|_: &Ar| vec![Rule::new(Selector::Id("ar"), Patch::new().font_size(SIZE))])
     .shaping(Shaping::Complex);
     let mut s = Local::from_program(program, Crashing);
-    let mut screen = Offscreen::with_shaping(440, 120, s.shaping());
+    let mut screen = Offscreen::for_session(440, 120, &mut s);
     s.frame(0.0, 440, 120);
     s.agent_frame_done(Default::default());
     let r: Value = serde_json::from_str(&s.agent(r#"{"jsonrpc":"2.0","id":1,"method":"ui.lint","params":{}}"#, &mut screen))
@@ -139,10 +139,10 @@ fn ui_lint_shapes_with_the_sessions_stack() {
     let w1005: Vec<&Value> = findings.iter().filter(|f| f["code"] == "W1005").collect();
     let ar = &s.host.states[fulgurite::style::index_of_wid(<ArUi as Widget>::SUB_TABLE, "ar").unwrap()];
     println!(
-        "#ar laid out {}x{} (Session::shaping {:?}); ui.lint: {} finding(s), {} W1005 (bound 0): {w1005:?}",
+        "#ar laid out {}x{} (Session::font_source().shaping {:?}); ui.lint: {} finding(s), {} W1005 (bound 0): {w1005:?}",
         ar.size.w,
         ar.size.h,
-        s.shaping(),
+        s.font_source().shaping,
         findings.len(),
         w1005.len()
     );

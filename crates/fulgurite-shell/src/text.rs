@@ -19,6 +19,9 @@ use fontdue::Font;
 use fulgurite::cx::{Cluster, GlyphSink, TextMeasure};
 use fulgurite::Size;
 use fulgurite::text::GlyphKey;
+use std::sync::Arc;
+
+use crate::fonts::{FaceRef, Fallbacks, FontSource, Fonts, Primary};
 
 /// A loaded font, shared by the measurer and the rasterizer so the two
 /// cannot disagree about advances.
@@ -68,6 +71,9 @@ pub struct FontStack {
     /// clone carries it, so the measurer and the renderers that hold
     /// clones of one stack cannot shape differently.
     shaping: Shaping,
+    /// Where the regular face came from, for a person — [`Fonts::describe`]
+    /// (M92/T92.10).
+    primary: Arc<str>,
     /// Where each face's bytes come from, for the shaper — M81/T81.3.
     /// Read only under `Shaping::Complex`; see `Sources`.
     #[cfg(feature = "shaping")]
@@ -102,7 +108,7 @@ pub struct FontStack {
 /// Chosen per stack, not per run or per widget: the frame's measurer, the
 /// agent's audit measurer and both renderers hold clones of one stack.
 /// A program chooses it with `Program::shaping` (M81/T81.4), and the
-/// window takes it from `Session::shaping`.
+/// window takes it from `Session::font_source`.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Shaping {
@@ -117,17 +123,24 @@ pub enum Shaping {
 /// fontdue keeps no bytes once it has parsed a face, and rustybuzz
 /// borrows them for as long as it shapes with it, so a stack that is to
 /// shape must be able to get them back: from the file it read
-/// ([`FontStack::from_files`], [`FontStack::system`]), or from the
-/// caller's own `'static` bytes ([`FontStack::from_static`]). A stack
+/// ([`FontStack::from_files`], [`FontStack::system`]), from the
+/// caller's own `'static` bytes ([`FontStack::from_static`]), or from the
+/// shared bytes a [`FontSource`] names (`FaceRef::Bytes`). A stack
 /// built by [`FontStack::from_bytes`] keeps no way back, and under
 /// `Shaping::Complex` lays its runs out as `Basic` does.
-#[derive(Clone, Copy)]
+///
+/// **A path is owned** (M92/T92.10, `docs/seams-decision.md` §4): it was a
+/// `&'static str`, which a source stated by a hot library would have
+/// pointed into that library's image.
+#[derive(Clone)]
 #[cfg_attr(not(feature = "shaping"), allow(dead_code))]
 enum Origin {
     /// A face file and the face's index in it (0 for a single face; a
     /// `.ttc` holds several — M91/T91.29).
-    File(&'static str, u32),
+    File(Arc<str>, u32),
     Static(&'static [u8]),
+    /// Bytes a source handed over, and the face's index in them.
+    Shared(Arc<[u8]>, u32),
     Unknown,
 }
 
@@ -164,16 +177,35 @@ impl Sources {
 /// swap loads a new library image with its own table, so each swap reads
 /// the faces once again (M37: v1 never unloads).
 #[cfg(feature = "shaping")]
-fn intern_face(path: &'static str, index: u32) -> Option<&'static [u8]> {
-    type Table = Vec<(&'static str, u32, &'static [u8])>;
+fn intern_face(path: &Arc<str>, index: u32) -> Option<&'static [u8]> {
+    type Table = Vec<(Arc<str>, u32, &'static [u8])>;
     static TABLE: std::sync::Mutex<Table> = std::sync::Mutex::new(Vec::new());
     let mut t = TABLE.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(&(_, _, b)) = t.iter().find(|e| e.0 == path && e.1 == index) {
+    if let Some((_, _, b)) = t.iter().find(|e| e.0 == *path && e.1 == index) {
         return Some(b);
     }
-    let bytes: &'static [u8] = Box::leak(std::fs::read(path).ok()?.into_boxed_slice());
-    t.push((path, index, bytes));
+    let bytes: &'static [u8] = Box::leak(std::fs::read(&**path).ok()?.into_boxed_slice());
+    t.push((path.clone(), index, bytes));
     Some(bytes)
+}
+
+/// [`intern_face`] for bytes a source handed over (`FaceRef::Bytes`) —
+/// M92/T92.10. The shaper borrows a face's bytes for the process, and a
+/// shared buffer cannot promise that, so the first `Complex` run that
+/// needs the face copies them once and leaks the copy; the table holds the
+/// buffer it copied, so the same buffer is never copied twice and its
+/// address is never reused for another. Never reached under `Basic`.
+#[cfg(feature = "shaping")]
+fn intern_bytes(bytes: &Arc<[u8]>) -> &'static [u8] {
+    type Table = Vec<(Arc<[u8]>, &'static [u8])>;
+    static TABLE: std::sync::Mutex<Table> = std::sync::Mutex::new(Vec::new());
+    let mut t = TABLE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, b)) = t.iter().find(|e| Arc::ptr_eq(&e.0, bytes)) {
+        return b;
+    }
+    let leaked: &'static [u8] = Box::leak(bytes.to_vec().into_boxed_slice());
+    t.push((bytes.clone(), leaked));
+    leaked
 }
 
 /// The bold face: its bytes until something needs it, then the face.
@@ -226,7 +258,9 @@ impl Bold {
 
 /// One fallback face: where it is, and the face once something needed it.
 struct Slot {
-    path: &'static str,
+    /// Where the face is: a file read on first use, or bytes a source
+    /// handed over (M92/T92.10). Owned either way.
+    from: FaceRef,
     /// The face's index in a collection (`.ttc`); 0 for a single face.
     index: u32,
     face: std::sync::OnceLock<Option<std::sync::Arc<Font>>>,
@@ -237,9 +271,12 @@ struct Slot {
 }
 
 impl Slot {
-    fn new(path: &'static str, index: u32) -> Self {
+    fn new(from: FaceRef) -> Self {
+        let index = match &from {
+            FaceRef::File { index, .. } | FaceRef::Bytes { index, .. } => *index,
+        };
         Slot {
-            path,
+            from,
             index,
             face: std::sync::OnceLock::new(),
             #[cfg(feature = "vector-text")]
@@ -253,19 +290,17 @@ impl Slot {
     fn get(&self) -> Option<&Font> {
         self.face
             .get_or_init(|| {
-                let bytes = std::fs::read(self.path).ok()?;
+                let bytes: Arc<[u8]> = match &self.from {
+                    FaceRef::File { path, .. } => std::fs::read(&**path).ok()?.into(),
+                    FaceRef::Bytes { bytes, .. } => bytes.clone(),
+                };
                 let settings = fontdue::FontSettings { collection_index: self.index, ..Default::default() };
+                let font = Font::from_bytes(&*bytes, settings).ok().map(std::sync::Arc::new);
                 #[cfg(feature = "vector-text")]
-                {
-                    let kept: std::sync::Arc<[u8]> = bytes.into();
-                    let font = Font::from_bytes(&*kept, settings).ok().map(std::sync::Arc::new);
-                    if font.is_some() {
-                        let _ = self.kept.set(kept);
-                    }
-                    font
+                if font.is_some() {
+                    let _ = self.kept.set(bytes);
                 }
-                #[cfg(not(feature = "vector-text"))]
-                Font::from_bytes(bytes, settings).ok().map(std::sync::Arc::new)
+                font
             })
             .as_deref()
     }
@@ -295,6 +330,35 @@ const CANDIDATES: &[(FaceFile, FaceFile)] = &[
     (("/usr/share/fonts/TTF/DejaVuSans.ttf", 0), ("/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", 0)),
     (("/System/Library/Fonts/Helvetica.ttc", 0), ("/System/Library/Fonts/Helvetica.ttc", 1)),
     (("C:\\Windows\\Fonts\\segoeui.ttf", 0), ("C:\\Windows\\Fonts\\segoeuib.ttf", 0)),
+    // M92/T92.10 (R-g-text-1, R-g-mob-3). **Appended, never inserted**: the
+    // first pair found wins, so a machine that had a face above keeps it,
+    // and every golden with it. None of the paths below exists on the
+    // reference machine; each is the layout its platform documents, and is
+    // unchecked here until a task runs on that platform (T92.50 for
+    // Android). `FULGURITE_FONT` and `Program::fonts` are the answer for a
+    // layout this list lacks.
+    //
+    // Android: Roboto, and Droid Sans before it.
+    (("/system/fonts/Roboto-Regular.ttf", 0), ("/system/fonts/Roboto-Bold.ttf", 0)),
+    (("/system/fonts/DroidSans.ttf", 0), ("/system/fonts/DroidSans-Bold.ttf", 0)),
+    // iOS: Helvetica as a collection under `Core`, bold at face 1 as on
+    // macOS; then Arial.
+    (("/System/Library/Fonts/Core/Helvetica.ttc", 0), ("/System/Library/Fonts/Core/Helvetica.ttc", 1)),
+    (
+        ("/System/Library/Fonts/CoreAddition/Arial.ttf", 0),
+        ("/System/Library/Fonts/CoreAddition/ArialBold.ttf", 0),
+    ),
+    // Fedora, then Arch's and openSUSE's Noto and DejaVu layouts.
+    (
+        ("/usr/share/fonts/google-noto/NotoSans-Regular.ttf", 0),
+        ("/usr/share/fonts/google-noto/NotoSans-Bold.ttf", 0),
+    ),
+    (
+        ("/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf", 0),
+        ("/usr/share/fonts/dejavu-sans-fonts/DejaVuSans-Bold.ttf", 0),
+    ),
+    (("/usr/share/fonts/noto/NotoSans-Regular.ttf", 0), ("/usr/share/fonts/noto/NotoSans-Bold.ttf", 0)),
+    (("/usr/share/fonts/truetype/DejaVuSans.ttf", 0), ("/usr/share/fonts/truetype/DejaVuSans-Bold.ttf", 0)),
 ];
 
 /// The fallback faces [`FontStack::system`] attaches, tried in this order
@@ -321,7 +385,50 @@ const FALLBACKS: &[(&str, u32)] = &[
     ("/System/Library/Fonts/PingFang.ttc", 0),
     ("C:\\Windows\\Fonts\\seguisym.ttf", 0),
     ("C:\\Windows\\Fonts\\msyh.ttc", 0),
+    // M92/T92.10: Android's and iOS's script faces, appended and
+    // unchecked here, as the candidates above are.
+    ("/system/fonts/NotoSansHebrew-Regular.ttf", 0),
+    ("/system/fonts/NotoNaskhArabic-Regular.ttf", 0),
+    ("/system/fonts/NotoSansDevanagari-Regular.otf", 0),
+    ("/system/fonts/NotoSansThai-Regular.ttf", 0),
+    ("/system/fonts/DroidSansFallback.ttf", 0),
+    ("/system/fonts/NotoSansCJK-Regular.ttc", 0),
+    ("/system/fonts/NotoSansSymbols-Regular-Subsetted.ttf", 0),
+    ("/System/Library/Fonts/LanguageSupport/PingFang.ttc", 0),
 ];
+
+/// The environment variable naming a regular face file that
+/// [`FontStack::system`] tries **before** its candidate list —
+/// M92/T92.10 (R-g-text-1): the answer for a machine whose fonts are
+/// somewhere the list does not look, without a rebuild. A path that
+/// cannot be read or parsed is said so on stderr, once, and the list is
+/// tried as if it were unset.
+pub const FONT_ENV: &str = "FULGURITE_FONT";
+
+/// [`FONT_ENV`]'s bold face. Read only when [`FONT_ENV`] gave a face;
+/// without it the regular face serves both weights.
+pub const FONT_BOLD_ENV: &str = "FULGURITE_FONT_BOLD";
+
+/// The face the `bundled-font` feature compiles in: DejaVu Sans, the
+/// committed test face (`tests/fonts/`, with its licence beside it, which
+/// permits redistribution). Its size is the feature's whole cost in a
+/// binary; `docs/results-embedded.md` ("The desktop") records it.
+#[cfg(feature = "bundled-font")]
+static BUNDLED: &[u8] = include_bytes!("../tests/fonts/DejaVuSans.ttf");
+
+/// Where a stack's regular face came from, for a person.
+fn describe(o: &Origin) -> Arc<str> {
+    match o {
+        Origin::File(p, 0) => p.clone(),
+        Origin::File(p, i) => format!("{p}#{i}").into(),
+        Origin::Static(b) => format!("static bytes ({} B)", b.len()).into(),
+        Origin::Shared(b, _) => format!("bytes ({} B)", b.len()).into(),
+        Origin::Unknown => "bytes".into(),
+    }
+}
+
+/// Whether the "no face" line has been printed (once per process).
+static NO_FACE_SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Which faces a run is laid out with, as [`FontStack::prepare`] chose.
 enum Faces<'a> {
@@ -390,7 +497,10 @@ impl FontStack {
     /// Under `Shaping::Complex` a face's bytes are read again, once per
     /// process, the first time a run needs them (M81/T81.3); under `Basic`
     /// they are never kept.
-    pub fn from_files(regular: &'static str, bold: Option<&'static str>) -> Option<Self> {
+    ///
+    /// **The paths are copied** (M92/T92.10): they were `&'static str`,
+    /// which only a path written in the source could be.
+    pub fn from_files(regular: &str, bold: Option<&str>) -> Option<Self> {
         Self::from_collection_files((regular, 0), bold.map(|b| (b, 0)))
     }
 
@@ -398,33 +508,32 @@ impl FontStack {
     /// M91/T91.29, R-shell-text-6: a collection (`.ttc`) holds several
     /// faces, and a regular and a bold may be two of one file's. Each is
     /// parsed, rasterised, shaped and outlined at its own index.
-    pub fn from_collection_files(regular: (&'static str, u32), bold: Option<(&'static str, u32)>) -> Option<Self> {
+    pub fn from_collection_files(regular: (&str, u32), bold: Option<(&str, u32)>) -> Option<Self> {
         let r = std::fs::read(regular.0).ok()?;
         let b = bold.and_then(|(p, _)| std::fs::read(p).ok());
         let bo = match (bold, &b) {
-            (Some((p, i)), Some(_)) => Origin::File(p, i),
+            (Some((p, i)), Some(_)) => Origin::File(p.into(), i),
             _ => Origin::Unknown,
         };
-        Self::build(&r, b.as_deref(), Origin::File(regular.0, regular.1), bo)
+        Self::build(&r, b.as_deref(), Origin::File(regular.0.into(), regular.1), bo)
     }
 
     fn build(regular: &[u8], bold: Option<&[u8]>, r: Origin, b: Origin) -> Option<Self> {
-        let index = |o: Origin| match o {
-            Origin::File(_, i) => i,
+        let index = |o: &Origin| match o {
+            Origin::File(_, i) | Origin::Shared(_, i) => *i,
             _ => 0,
         };
-        let (ri, bi) = (index(r), index(b));
+        let (ri, bi) = (index(&r), index(&b));
         let load = |b: &[u8]| {
             let settings = fontdue::FontSettings { collection_index: ri, ..fontdue::FontSettings::default() };
             Font::from_bytes(b, settings).ok().map(std::sync::Arc::new)
         };
-        #[cfg(not(feature = "shaping"))]
-        let _ = (r, b);
         Some(FontStack {
             regular: load(regular)?,
             bold: std::sync::Arc::new(Bold::new(bold, bi)),
             fallback: std::sync::Arc::new([]),
             shaping: Shaping::Basic,
+            primary: describe(&r),
             #[cfg(feature = "shaping")]
             sources: std::sync::Arc::new(Sources::new(r, b, 0)),
             #[cfg(feature = "vector-text")]
@@ -437,14 +546,19 @@ impl FontStack {
     /// The same stack, with `faces` — (path, collection index) — tried in
     /// order for a character the primary faces lack. Each is read the
     /// first time a run needs it.
-    pub fn with_fallbacks(mut self, faces: &[(&'static str, u32)]) -> Self {
-        self.fallback = faces
-            .iter()
-            .map(|&(path, index)| Slot::new(path, index))
-            .collect();
+    pub fn with_fallbacks(self, faces: &[(&str, u32)]) -> Self {
+        let faces: Vec<FaceRef> = faces.iter().map(|&(path, index)| FaceRef::file_at(path, index)).collect();
+        self.with_fallback_faces(&faces)
+    }
+
+    /// [`FontStack::with_fallbacks`] over faces a [`FontSource`] names: a
+    /// file, or bytes the application holds (M92/T92.10).
+    pub fn with_fallback_faces(mut self, faces: &[FaceRef]) -> Self {
+        self.fallback = faces.iter().cloned().map(Slot::new).collect();
         #[cfg(feature = "shaping")]
         {
-            self.sources = std::sync::Arc::new(Sources::new(self.sources.regular, self.sources.bold, faces.len()));
+            self.sources =
+                std::sync::Arc::new(Sources::new(self.sources.regular.clone(), self.sources.bold.clone(), faces.len()));
         }
         self
     }
@@ -494,11 +608,109 @@ impl FontStack {
     /// the block stand-in and still show *something*, which is better
     /// than a window that fails to open on a machine with unusual font
     /// paths.
+    ///
+    /// **[`FONT_ENV`] first** (M92/T92.10): a face file named in the
+    /// environment is tried before the list, with [`FONT_BOLD_ENV`] as its
+    /// bold. The list covers Debian's, Arch's, Fedora's and openSUSE's
+    /// layouts, macOS, Windows, Android and iOS; only the first three
+    /// entries have been read on a machine that has them.
     pub fn system() -> Option<Self> {
-        CANDIDATES
-            .iter()
-            .find_map(|&(r, b)| Self::from_collection_files(r, Some(b)))
+        Self::from_env()
+            .or_else(|| CANDIDATES.iter().find_map(|&(r, b)| Self::from_collection_files(r, Some(b))))
             .map(|s| s.with_fallbacks(FALLBACKS))
+    }
+
+    /// The stack [`FONT_ENV`] names, if it is set and names a face.
+    fn from_env() -> Option<Self> {
+        let regular = std::env::var(FONT_ENV).ok().filter(|p| !p.is_empty())?;
+        let bold = std::env::var(FONT_BOLD_ENV).ok().filter(|p| !p.is_empty());
+        let stack = Self::from_files(&regular, bold.as_deref());
+        if stack.is_none() {
+            static SAID: std::sync::Once = std::sync::Once::new();
+            SAID.call_once(|| eprintln!("fulgurite: {FONT_ENV}={regular} is not a face this build can read; trying the system's"));
+        }
+        stack
+    }
+
+    /// The face compiled in by the `bundled-font` feature (DejaVu Sans,
+    /// regular only, no fallback faces) — M92/T92.10, D2. What
+    /// [`FontStack::from_source`] falls back to when a
+    /// [`Primary::System`] source finds no face, so a build with the
+    /// feature never draws block glyphs.
+    #[cfg(feature = "bundled-font")]
+    pub fn bundled() -> Self {
+        Self::from_static(BUNDLED, None).expect("the bundled face is a face")
+    }
+
+    /// **The stack a source describes** — M92/T92.10
+    /// (`docs/seams-decision.md` §4). `None` when its primary face cannot
+    /// be read or parsed: no system face and no `bundled-font`, a listed
+    /// file that is not there, bytes that are not a face.
+    ///
+    /// A new stack on every call, sharing nothing with any other. A
+    /// session, a window and a headless drive want
+    /// [`FontStack::shared`].
+    pub fn from_source(source: &FontSource) -> Option<Self> {
+        let read = |f: &FaceRef| -> Option<(Arc<[u8]>, Origin)> {
+            Some(match f {
+                FaceRef::File { path, index } => (std::fs::read(&**path).ok()?.into(), Origin::File(path.clone(), *index)),
+                FaceRef::Bytes { bytes, index } => (bytes.clone(), Origin::Shared(bytes.clone(), *index)),
+            })
+        };
+        let stack = match &source.primary {
+            Primary::System => {
+                let found = Self::from_env()
+                    .or_else(|| CANDIDATES.iter().find_map(|&(r, b)| Self::from_collection_files(r, Some(b))));
+                #[cfg(feature = "bundled-font")]
+                let found = found.or_else(|| Some(Self::bundled()));
+                found?
+            }
+            Primary::Listed { regular, bold } => {
+                let (r, ro) = read(regular)?;
+                let b = bold.as_ref().and_then(read);
+                let (bb, bo) = match &b {
+                    Some((bytes, o)) => (Some(&**bytes), o.clone()),
+                    None => (None, Origin::Unknown),
+                };
+                Self::build(&r, bb, ro, bo)?
+            }
+        };
+        let stack = match (&source.fallbacks, &source.primary) {
+            (Fallbacks::System, Primary::System) => stack.with_fallbacks(FALLBACKS),
+            (Fallbacks::System, Primary::Listed { .. }) | (Fallbacks::None, _) => stack,
+            (Fallbacks::Listed(faces), _) => stack.with_fallback_faces(faces),
+        };
+        Some(stack.with_shaping(source.shaping))
+    }
+
+    /// **The stack for `source`, as the `Arc` a session and its renderer
+    /// share** — what [`crate::fonts::lend`] hands both. `None` as
+    /// [`FontStack::from_source`] answers it, said once per process on
+    /// stderr.
+    ///
+    /// A new stack on every call for now: two windows whose programs name
+    /// equal sources each parse their faces. M92/T92.11 makes it one per
+    /// source per process.
+    pub fn shared(source: &FontSource) -> Option<Arc<Self>> {
+        let Some(stack) = Self::from_source(source).map(Arc::new) else {
+            if !NO_FACE_SAID.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                // A machine with no face we recognise still gets a window;
+                // it gets the block stand-in, which is honest about it.
+                eprintln!("fulgurite: no face for {:?} — falling back to block glyphs", source.primary);
+            }
+            return None;
+        };
+        Some(stack)
+    }
+
+    /// Whether `other` is this stack — the same parsed faces, laid out the
+    /// same way — and not merely an equal one. What a window compares
+    /// after a hot swap to decide whether its renderer needs the new
+    /// build's stack (`Backend::set_font`).
+    pub fn same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.regular, &other.regular)
+            && Arc::ptr_eq(&self.fallback, &other.fallback)
+            && self.shaping == other.shaping
     }
 
     /// Which face draws `ch` at `weight`: 0 for a primary face, `1 + k`
@@ -1426,16 +1638,20 @@ impl fulgurite_text::FaceSource for FontStack {
         let slot = self.sources.bytes.get(face as usize)?;
         *slot.get_or_init(|| {
             let origin = match face {
-                REGULAR => self.sources.regular,
-                BOLD => self.sources.bold,
+                REGULAR => &self.sources.regular,
+                BOLD => &self.sources.bold,
                 k => {
                     let s = self.fallback.get(k as usize - 2)?;
-                    return intern_face(s.path, s.index).map(|b| (b, s.index));
+                    return match &s.from {
+                        FaceRef::File { path, index } => intern_face(path, *index).map(|b| (b, *index)),
+                        FaceRef::Bytes { bytes, index } => Some((intern_bytes(bytes), *index)),
+                    };
                 }
             };
             match origin {
-                Origin::File(p, i) => intern_face(p, i).map(|b| (b, i)),
+                Origin::File(p, i) => intern_face(p, *i).map(|b| (b, *i)),
                 Origin::Static(b) => Some((b, 0)),
+                Origin::Shared(b, i) => Some((intern_bytes(b), *i)),
                 Origin::Unknown => None,
             }
         })
@@ -2147,6 +2363,24 @@ impl TextMeasure for FontMetrics {
             .horizontal_line_metrics(size * k)
             .map(|m| m.new_line_size / k)
             .unwrap_or(size * 1.2)
+    }
+}
+
+/// The stack is the fonts object a session is lent — M92/T92.10
+/// (`docs/seams-decision.md` §4). In a hot window this is the loader's
+/// stack behind the loader's vtable: the library's session measures
+/// through it and never names fontdue.
+impl Fonts for FontStack {
+    fn measurer(&self, scale: f32) -> Box<dyn TextMeasure> {
+        Box::new(FontMetrics::with_scale(self.clone(), scale))
+    }
+
+    fn shaping(&self) -> Shaping {
+        self.shaping
+    }
+
+    fn describe(&self) -> String {
+        self.primary.to_string()
     }
 }
 

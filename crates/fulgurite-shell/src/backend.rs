@@ -120,10 +120,13 @@ pub struct BackendTarget {
     /// Physical pixels.
     pub width: u32,
     pub height: u32,
-    /// The face the window's session measures with, **in its mode**
-    /// (`Session::shaping`, M81/T81.4). A backend that rasterises text
-    /// with any other draws glyphs into boxes sized for a different face.
-    /// `None` when the system has none, as the block stand-in measures.
+    /// The stack the window's session measures with — the one the window
+    /// lent it (`Session::set_fonts`, M92/T92.10), in its program's mode
+    /// (M81/T81.4). A backend that rasterises text with any other draws
+    /// glyphs into boxes sized for a different face. `None` when the
+    /// session's source resolved to no face, as the block stand-in
+    /// measures. A concrete stack until M92/T92.16 gives the fonts object
+    /// its paint side (`docs/seams-decision.md` §5).
     pub font: Option<FontStack>,
     /// Whether a CPU rasteriser such as llvmpipe counts as an adapter
     /// (M51/T51.2): `true` under `Prefer::Gpu` only.
@@ -204,11 +207,12 @@ pub trait Backend {
 
     /// **Rasterise text with `font` from the next frame on** — M81/T81.4
     /// (`docs/plan-shaped-paint.md`, "Choosing is a `Program` setting").
-    /// The window calls it after a swap whose session answers a different
-    /// `Session::shaping` than the stack it rendered with, then repaints
-    /// all: the new build measures with its program's mode, and a
-    /// backend left on the old stack would draw `Complex` boxes with
-    /// `Basic` glyphs.
+    /// The window calls it after a swap whose session answers a
+    /// `Session::font_source` that names another stack than the one it
+    /// rendered with — other faces, or another mode — then repaints all:
+    /// the new build measures with the stack it was lent, and a backend
+    /// left on the old one would draw `Complex` boxes with `Basic` glyphs,
+    /// or one face's boxes with another's.
     ///
     /// **Required, not provided**: a default that ignored the stack is
     /// exactly that defect, and it would compile.

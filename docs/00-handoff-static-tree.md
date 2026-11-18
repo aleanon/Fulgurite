@@ -1302,9 +1302,13 @@ The years go to:
   shaping, no glyph command. A `FontStack` in `Shaping::Complex` measures,
   reports clusters and paints through `fulgurite-text`'s shaper
   (T81.3), and `Program::shaping` chooses it for a whole program — the
-  window (`Session::shaping`, applied before the first backend and after
-  every swap through `Backend::set_font`), its measurer, the agent's audit,
-  `FULGURITE_SHOT` and every headless shot. Until M81 it was **OPEN**:
+  window (`Session::font_source`'s mode, applied before the first backend
+  and after every swap through `Backend::set_font`), its measurer, the
+  agent's audit, `FULGURITE_SHOT` and every headless shot.
+  A font source **DECIDED** (M92/T92.10, `docs/seams-decision.md` §4):
+  `Program::fonts` states which faces, as data; a session is built with no
+  stack and is lent the one its renderer draws with
+  (`Session::font_source` out, `Session::set_fonts` in), hot or not. Until M81 it was **OPEN**:
   `fulgurite-text` shaped for measurement only, and the painter drew
   the unshaped string (§2.1 there; T45.4).
   *M81/T81.5:* selection across bidi runs **DECIDED** for one run: a

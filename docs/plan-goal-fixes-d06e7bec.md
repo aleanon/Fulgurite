@@ -504,6 +504,29 @@ R-g-text-1, R-g-mob-3).
 - Show 4 (rule 4): `Hot` does not forward the method; `just
   hot-window-drive` on `fixtures/hot-window` goes red.
 - Depends: T92.4.
+- **Built 2026-11-18.** `Program::fonts` takes a `fonts::FontSource`; a
+  session is built with no stack and is lent one by whoever drives it
+  (`fonts::lend`, `Offscreen::for_session`); `Session::shaping` is
+  replaced by the source's mode. `docs/seams-decision.md` §4 has the
+  names and the four things its sketch lacked.
+  - The feature is `bundled-font` (the shell's, forwarded by the window
+    crate): DejaVu Sans, the committed test face, whose licence file is
+    beside it. Its cost is in `docs/results-embedded.md`, "The desktop".
+  - The override is `FULGURITE_FONT`, with `FULGURITE_FONT_BOLD`.
+  - Show 1 and Show 3 are `tests/font_source.rs`, a row of
+    `scripts/fonts_masked.sh`'s pinned leg. Show 2's two injections and
+    two more are in the commit. Show 4 is step 1 of the hot leg of
+    `just hot-window-drive`.
+  - **Not shown on a target:** the Android and iOS paths. None exists
+    on this machine, so R-g-mob-3 and the mobile half of R-g-text-1
+    close `fixed-unshown`; T92.50's emulator is where the Android paths
+    are first read. The Fedora, Arch and openSUSE paths are unchecked
+    too.
+  - **What building found.** A session nobody lends fonts to measures
+    with the block stand-in. `tests/one_path.rs` caught the first such
+    site at once: a session booted by `hot::boot` and never lent drew a
+    different frame from the in-process one. Forty sites in tests,
+    examples and fixtures gained a lend.
 
 **T92.11 — one stack per process** (R-g-mem-1, R-g-desk-2, R-g-text-3).
 The session and the window slot each build a stack, and windows share

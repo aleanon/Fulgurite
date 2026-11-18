@@ -567,6 +567,31 @@ fonts object's vtable is the shell's. `FontStack` does not cross, so
 stands, reworded: no concrete stack crosses; the loader's does, behind a
 trait.
 
+**Built 2026-11-18 (T92.10), as decided, with these names:**
+`fonts::FontSource`, `fonts::Primary`, `fonts::Fallbacks`,
+`fonts::FaceRef`, `fonts::Fonts`, `Session::font_source` and
+`Session::set_fonts`, in a shell module of their own that names no font
+library. Four things the sketch did not have:
+
+- **`Session::shaping` is gone.** The mode is the source's field, and two
+  answers that could disagree were one too many.
+- **`Fonts` has a third required method, `describe`**, so a session can
+  say through the agent which face it measures with, or that it has
+  none (`app.diagnostics`, `process.fonts`).
+- **The three steps are one function, `fonts::lend`**, and
+  `Offscreen::for_session` is that plus a canvas. Every driver calls it:
+  the window slot, the window after a swap, a headless drive.
+- **`Offscreen::new` and `BackendTarget::font` still take the concrete
+  stack**, because nothing can paint through `Fonts` until T92.16 adds
+  its paint side. Neither is on `Session`. T92.16 changes those two
+  signatures and `Backend::set_font`, and nothing of the session's.
+
+`lend` answers the stack as an `Arc<FontStack>`; the session gets the
+same `Arc`, unsized to the trait. A face named by bytes is shaped, under
+`Complex`, from one leaked copy per buffer per process, since the shaper
+borrows its bytes for the process and a shared buffer cannot promise
+that.
+
 ### Reason
 
 One stack is the goal's answer: fonts are the largest item in the

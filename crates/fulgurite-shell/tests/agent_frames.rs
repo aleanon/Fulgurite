@@ -71,6 +71,7 @@ fn a_replys_frame_finds_its_change_on_every_click() {
     app.ui.inc.on_click = |t: &mut Tally, _: &fulgurite::EventCtx| t.n += 1;
     let host: Host<Tally, _, _> = Host::new(app, 300, 200);
     let mut s = Local::from_host(host, "agent-frames", Color(255, 255, 255, 255), Crashing);
+    fulgurite_shell::fonts::lend(&mut s);
     // The window's first redraw, which seeds the journal.
     redraw(&mut s);
 

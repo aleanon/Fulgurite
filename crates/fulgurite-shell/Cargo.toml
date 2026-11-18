@@ -86,6 +86,16 @@ a11y = ["fulgurite/a11y"]
 # M83/T83.1: `truetype` also holds the `backend` module, whose target
 # carries raw window handles: +1 crate (`raw-window-handle`) over 16.
 truetype = ["dep:fontdue", "dep:raw-window-handle"]
+# A face compiled into the binary (M92/T92.10, D2 of
+# docs/plan-goal-fixes-d06e7bec.md): DejaVu Sans, the committed test face
+# (`tests/fonts/DejaVuSans.ttf`; its licence, `LICENSE-DejaVu.txt` beside
+# it, permits redistribution). **Default-OFF**: it is 759,720 B of read-only
+# data a program with a system face never reads. With it, a program whose
+# fonts are the system's (`fonts::Primary::System`) and whose machine has
+# none of the candidate faces draws this one instead of block glyphs
+# (`text::FontStack::from_source`), and `text::FontStack::bundled` names
+# it directly.
+bundled-font = ["truetype"]
 # Shaped paint (M81, docs/plan-shaped-paint.md D1 a): the shell reaches
 # `fulgurite-text`'s shaper (rustybuzz, unicode-bidi) through this
 # feature. **Default-OFF.** Since M81/T81.3 it holds the `Complex` mode of
@@ -115,7 +125,8 @@ shaping = ["truetype", "dep:fulgurite-text"]
 # release window links 0 outline symbols, one with it 10
 # (`just release-window-shape`). Not in the ABI stamp's feature list, by
 # a recorded exception (`session::abi_fields`; docs/plan-iced-roadmap.md
-# §2.3): no `FontStack` crosses the seam.
+# §2.3): no concrete `FontStack` crosses the seam -- the loader's is lent
+# to a hot library's session behind `fonts::Fonts` (M92/T92.10).
 vector-text = ["truetype", "dep:ttf-parser"]
 # M34/T34.1: after every bounded frame, lay out again under an all-dirty
 # view into scratch state and compare — a live invalidation oracle. It
@@ -221,6 +232,19 @@ required-features = ["truetype"]
 [[test]]
 name = "lss_live_sessions"
 required-features = ["truetype"]
+
+# M92/T92.10: `FULGURITE_FONT` is tried before the candidate list. One
+# test, alone in its binary: it sets the process's environment.
+[[test]]
+name = "font_env"
+required-features = ["truetype"]
+
+# M92/T92.10: a program's faces reach its session, its canvas and the
+# agent's `app.diagnostics`. Run with the fonts hidden by
+# scripts/fonts_masked.sh's pinned leg.
+[[test]]
+name = "font_source"
+required-features = ["live-agent", "truetype"]
 
 # M39/T39.0: drives `Session::agent`, which exists with the agent built in
 # and a session at all (`truetype`).

@@ -91,7 +91,7 @@ fn pixel(s: &mut dyn Session, screen: &mut Offscreen) -> [u8; 4] {
 /// What both kinds of session must do: draw the file, follow a save, and
 /// ask for the poll.
 fn follows_its_file(what: &str, path: &'static str, mut s: Box<dyn Session>) {
-    let mut screen = Offscreen::new(80, 80);
+    let mut screen = Offscreen::for_session(80, 80, s.as_mut());
     let first = pixel(s.as_mut(), &mut screen);
     let poll = s.poll_ms();
     println!("{what}: first frame {first:?} (want [16, 32, 48, 255]), poll every {poll:?} ms");
@@ -131,7 +131,7 @@ fn a_second_windows_session_without_a_reader_is_not_live() {
     write(path, "102030", 0);
     let entry: Box<dyn OpenProgram> = Box::new(program(path));
     let mut s = entry.session(false, None);
-    let mut screen = Offscreen::new(80, 80);
+    let mut screen = Offscreen::for_session(80, 80, s.as_mut());
     let first = pixel(s.as_mut(), &mut screen);
     println!("not live: {first:?} (want the compiled [1, 1, 1, 255]), poll {:?} (want None)", s.poll_ms());
     assert_eq!(first, [1, 1, 1, 255]);

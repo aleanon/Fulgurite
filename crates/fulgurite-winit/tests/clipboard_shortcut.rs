@@ -248,6 +248,7 @@ mod paste_precedence {
     #[test]
     fn ctrl_v_on_a_button_reaches_the_paste_accelerator_and_a_field_keeps_it() {
         let mut s: Local<App, Crashing> = Local::from_program(program(), Crashing);
+        fulgurite_shell::fonts::lend(&mut s);
         s.host.pump();
         let mut clip = Fake(Some("x".into()), 0);
 
@@ -279,6 +280,7 @@ mod paste_precedence {
     #[test]
     fn a_plain_v_or_an_unfocused_ctrl_v_does_not_read_the_clipboard() {
         let mut s: Local<App, Crashing> = Local::from_program(program(), Crashing);
+        fulgurite_shell::fonts::lend(&mut s);
         s.host.pump();
         let mut clip = Fake(Some("x".into()), 0);
         focus(&mut s, "field");

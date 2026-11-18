@@ -44,6 +44,7 @@ fn session() -> Local<Fx, Crashing> {
     let mut a = Fx::default();
     a.ui.area.set_str("one two");
     let mut s = Local::from_host(Host::new(a, 300, 200), "motion", Color(255, 255, 255, 255), Crashing);
+    fulgurite_shell::fonts::lend(&mut s);
     s.frame(0.0, 300, 200);
     s.post(Event::Key { key: Key::Tab, down: true });
     s.frame(0.0, 300, 200);

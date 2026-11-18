@@ -725,7 +725,7 @@ fn start(session: Box<dyn Session>, config: Config, hot: Option<std::path::PathB
                 win.hot = Some(hot::Hot {
                     reloader: fulgurite_reload::hot::Reloader::new(),
                     build,
-                    metrics: win.slots[0].font.clone().map(FontMetrics::new),
+                    metrics: win.slots[0].font.as_deref().cloned().map(FontMetrics::new),
                     _watcher: watcher,
                 });
             }
@@ -1595,25 +1595,46 @@ impl Win {
                 // A14): a backend caching by `(id, frame)` would keep the
                 // old build's pixels for an unchanged pair.
                 backend.invalidate_images();
-                // **A build may change the program's shaping** — M81/T81.4,
-                // per slot (second review X2): compared with this slot's own
-                // stack, and only this slot repainted.
-                let wanted = slot.session.shaping();
-                if let Some(font) = slot.font.as_ref().filter(|f| f.shaping() != wanted) {
-                    let font = font.clone().with_shaping(wanted);
-                    backend.set_font(font.clone());
-                    if slot.program == 0 {
-                        metrics = Some(FontMetrics::new(font.clone()));
-                    }
-                    slot.font = Some(font);
-                    slot.session.repaint_all();
-                    eprintln!("fulgurite: the new build lays text out {wanted:?} (window {})", slot.key);
+            }
+            // **The new build's session is lent its stack** — M92/T92.10,
+            // per slot: its `Session::font_source` is asked again, since a
+            // build may name other faces or another mode (M81/T81.4, second
+            // review X2). A stack that is not the one this slot holds
+            // reaches its backend, and only this slot is repainted.
+            let font = fulgurite_shell::fonts::lend(&mut *slot.session);
+            let kept = match (&slot.font, &font) {
+                (Some(a), Some(b)) => a.same(b),
+                (None, None) => true,
+                _ => false,
+            };
+            if !kept {
+                // A build whose source resolves to no face leaves the
+                // backend on the stack it has, while its session measures
+                // with the block stand-in: `Backend::set_font` takes a
+                // stack and cannot be told there is none. The session says
+                // `block` through the agent, and the line below says it on
+                // stderr.
+                if let (Some(backend), Some(f)) = (slot.backend.as_mut(), &font) {
+                    backend.set_font((**f).clone());
                 }
+                if slot.program == 0 {
+                    metrics = Some(font.as_deref().cloned().map(FontMetrics::new));
+                }
+                slot.session.repaint_all();
+                eprintln!(
+                    "fulgurite: the new build's text is {} (window {})",
+                    font.as_ref().map_or_else(
+                        || String::from("block glyphs"),
+                        |f| format!("{}, {:?}", fulgurite_shell::fonts::Fonts::describe(&**f), f.shaping())
+                    ),
+                    slot.key
+                );
+                slot.font = font;
             }
             self.ask_frame(i);
         }
         if let (Some(m), Some(hot)) = (metrics, self.hot.as_mut()) {
-            hot.metrics = Some(m);
+            hot.metrics = m;
         }
         self.refresh_tray();
     }
@@ -2328,9 +2349,9 @@ impl Win {
                 (text, Self::serve_requests(&mut *slot.session, Some(backend), clipboard))
             }
             None if key == windows::WINDOWLESS => {
-                let shaping = slot.session.shaping();
+                let session = &mut *slot.session;
                 let screen = windowless_screen
-                    .get_or_insert_with(|| fulgurite_shell::session::Offscreen::with_shaping(1, 1, shaping));
+                    .get_or_insert_with(|| fulgurite_shell::session::Offscreen::for_session(1, 1, session));
                 let text = slot.session.agent(&rpc.req.to_string(), screen);
                 (text, Self::serve_requests(&mut *slot.session, None, clipboard))
             }
@@ -2591,7 +2612,7 @@ impl Win {
             window: window.clone(),
             width: size.width,
             height: size.height,
-            font: slot.font.clone(),
+            font: slot.font.as_deref().cloned(),
             accept_cpu: prefer == Prefer::Gpu,
         };
         let custom = self.config.backend_with.as_mut();
@@ -2879,7 +2900,7 @@ fn run_program<A: App + 'static, I: Invalidation + 'static>(
     // an example's frame before and after its migration.
     if let Ok(path) = std::env::var("FULGURITE_SHOT") {
         let (w, h, page) = (program.width, program.height, program.page);
-        return shot(program.host::<Ret, I>(), w, h, page, program.shaping, &path);
+        return shot(program.host::<Ret, I>(), w, h, page, &program.font_source(), &path);
     }
     // **The same `host()` a `--shot` calls** — `Local::from_program` boots
     // through it — so the window and every headless frame are built by
@@ -2911,24 +2932,25 @@ fn run_program<A: App + 'static, I: Invalidation + 'static>(
 /// Two pumps, as every example's own `--shot` does: the first teaches a
 /// scroller how far its content goes, the second is the frame.
 ///
-/// **With the program's `Program::shaping`** (M81/T81.4), as the window's
-/// own stack is, so a shot of a `Complex` program is the frame its window
-/// draws.
+/// **With the program's faces in its mode** (`Program::font_source`;
+/// M81/T81.4, M92/T92.10), as the window's own stack is, so a shot of a
+/// program that ships a face, or of a `Complex` one, is the frame its
+/// window draws.
 fn shot<A: App, I: Invalidation>(
     mut host: Host<A, Ret, I>,
     w: u32,
     h: u32,
     page: Color,
-    shaping: fulgurite_shell::text::Shaping,
+    source: &fulgurite_shell::fonts::FontSource,
     path: &str,
 ) {
     use fulgurite_shell::software::Canvas;
-    let font = FontStack::system().map(|f| f.with_shaping(shaping));
-    let mut canvas = match font.clone() {
-        Some(f) => Canvas::with_font(w, h, f),
+    let font = FontStack::shared(source);
+    let mut canvas = match font.as_deref() {
+        Some(f) => Canvas::with_font(w, h, f.clone()),
         None => Canvas::new(w, h),
     };
-    let mut metrics = font.map(FontMetrics::new);
+    let mut metrics = font.as_deref().cloned().map(FontMetrics::new);
     for _ in 0..2 {
         match metrics.as_mut() {
             Some(m) => {
@@ -3243,7 +3265,9 @@ mod tests {
                 fulgurite::style::Patch::new().height(fulgurite::style::Length::Fixed(bh)),
             )]);
         }
-        let mut backend = OffBackend(Offscreen::new(pw, ph));
+        // The session's stack, lent to it and drawn with (M92/T92.10).
+        let stack = fulgurite_shell::fonts::lend(&mut s);
+        let mut backend = OffBackend(Offscreen::new(pw, ph, stack.as_deref()));
         let redraw = |s: &mut Local<Demo, Crashing>, b: &mut OffBackend| {
             fit_to_surface(b, s, pw, ph);
             s.frame(16.0, pw, ph);
@@ -3265,7 +3289,7 @@ mod tests {
         if let Some(bh) = body_h {
             let body = fulgurite::style::index_of_wid(<Ui as fulgurite::Widget>::SUB_TABLE, "body").expect("#body");
             let full = fulgurite::TextMeasure::measure_weighted(
-                &mut fulgurite_shell::text::FontMetrics::new(FontStack::system().expect("setup: a system face")),
+                &mut fulgurite_shell::text::FontMetrics::new((**stack.as_ref().expect("setup: a system face")).clone()),
                 LONG,
                 16.0,
                 400.0,
@@ -3286,10 +3310,10 @@ mod tests {
         println!("the switch repainted {switched} px");
         assert!(switched > 0, "setup: the switch changed no pixel, so there is nothing to compare");
 
-        // The same face `Offscreen::new` draws with, so only staleness
+        // The same stack the `Offscreen` draws with, so only staleness
         // can differ.
-        let mut full = match FontStack::system() {
-            Some(f) => Canvas::with_font(pw, ph, f),
+        let mut full = match stack.as_deref() {
+            Some(f) => Canvas::with_font(pw, ph, f.clone()),
             None => Canvas::new(pw, ph),
         };
         full.clear(page);

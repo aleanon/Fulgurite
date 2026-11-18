@@ -138,7 +138,9 @@ impl Screen for Blind {
 fn session<P: RecoverPolicy>(recover: P) -> Local<Fx, P> {
     let mut host: Host<Fx, _, _> = Host::new(Fx::default(), 200, 200);
     host.pump();
-    Local::from_host(host, "agent-panic", Color(255, 255, 255, 255), recover)
+    let mut s = Local::from_host(host, "agent-panic", Color(255, 255, 255, 255), recover);
+    fulgurite_shell::fonts::lend(&mut s);
+    s
 }
 
 fn ask<P: RecoverPolicy>(s: &mut Local<Fx, P>, method: &str, params: &str) -> Value {

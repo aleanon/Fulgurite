@@ -94,10 +94,13 @@ pub struct WindowSlot {
     /// Where `Cmd::Image` gets its pixels: handed to each backend
     /// `resumed` makes and taken back by `suspended` (M47/T47.7).
     pub(crate) images: Option<Box<dyn fulgurite::ImageSource>>,
-    /// The face this window's renderer rasterises with, **in its
-    /// session's mode** (`Session::shaping`, M81/T81.4; second review X2):
-    /// per slot, because each window program is its own `Program`.
-    pub(crate) font: Option<FontStack>,
+    /// The stack this window's renderer rasterises with — **the one its
+    /// session measures with** (M92/T92.10, `docs/seams-decision.md` §4):
+    /// the stack for the session's `Session::font_source`, lent
+    /// to the session when the slot is made and again after every swap
+    /// (`fulgurite_shell::fonts::lend`). Per slot, because each window
+    /// program is its own `Program`. `None` is the block stand-in.
+    pub(crate) font: Option<Arc<FontStack>>,
     /// This window's keyed waker ([`crate::ProxyWaker`]), installed on
     /// its session and on every session a swap puts here.
     pub(crate) waker: Option<Arc<dyn fulgurite::inbox::Waker>>,
@@ -161,15 +164,12 @@ pub struct WindowSlot {
 
 impl WindowSlot {
     /// A slot for `session`, with no window yet: `resumed` opens it.
-    /// Its face is built in the session's mode before any backend exists
-    /// (M81/T81.4, second review T24).
-    pub(crate) fn new(key: u32, session: Box<dyn Session>, images: Option<Box<dyn fulgurite::ImageSource>>) -> Self {
-        let font = FontStack::system().map(|f| f.with_shaping(session.shaping()));
-        if font.is_none() {
-            // A machine with no font we recognise still gets a window; it
-            // just gets the block stand-in, which is honest about it.
-            eprintln!("no system font found — falling back to block glyphs");
-        }
+    /// The session is lent its stack here, before any frame and before any
+    /// backend exists (M81/T81.4, second review T24; M92/T92.10): the slot
+    /// builds none of its own. A source with no face says so once, on
+    /// stderr (`FontStack::shared`), and through the agent.
+    pub(crate) fn new(key: u32, mut session: Box<dyn Session>, images: Option<Box<dyn fulgurite::ImageSource>>) -> Self {
+        let font = fulgurite_shell::fonts::lend(&mut *session);
         WindowSlot {
             key,
             program: 0,
