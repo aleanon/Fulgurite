@@ -1,4 +1,4 @@
-error: expected `row`, `column`, `stack`, `wrap`, `grid`, `columns = <int>`, `spacing = <float>`, or `fuse`
+error: expected `row`, `column`, `stack`, `wrap`, `grid`, `columns = <int>`, `spacing = <float>`, `fuse`, or `crate = path`
  --> tests/ui/fail_widget_unknown_key.rs:7:15
   |
 7 | #[widget(row, gap = 4.0)]

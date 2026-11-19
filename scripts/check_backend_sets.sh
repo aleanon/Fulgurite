@@ -27,6 +27,9 @@
 #   softbuffer  softbuffer (the software presenter, behind `software`)
 #   arboard   arboard (the clipboard; it has no Android or iOS back end)
 #   rfd       rfd (the file pickers; likewise)
+#   macros    fulgurite-macros, fulgurite-lss, syn, quote, proc-macro2,
+#             unicode-ident (the derives and what they are built from,
+#             behind the core's default-on `derive`; T92.25)
 #
 # A bound of 0 is only worth something if the pattern can match, so every
 # family that is bounded at 0 somewhere is bounded ABOVE 0 in a row that
@@ -54,6 +57,7 @@ RE_vulkan='^ash '
 RE_softbuffer='^softbuffer '
 RE_arboard='^arboard '
 RE_rfd='^rfd '
+RE_macros='^(fulgurite-macros|fulgurite-lss|syn|quote|proc-macro2|unicode-ident) '
 
 fail=0
 # row LABEL PACKAGE "CARGO ARGS" FAMILY=BOUND...   BOUND is `0` or `+` (above 0)
@@ -131,6 +135,15 @@ row "19 the host has the clipboard" $W ""                                       
 row "20 iOS, dialogs"              $W "--target aarch64-apple-ios --features dialogs" rfd=0
 row "21 Android, dialogs"          $W "--target aarch64-linux-android --features dialogs,winit/android-native-activity" rfd=0
 row "22 the host has the pickers"  $W "--features dialogs"                         rfd=+
+
+# T92.25 (R-g-trait-13): the derives are a default feature of the core,
+# not a mandatory dependency. A consumer whose widgets and application are
+# written by hand takes the core, or the core and the widgets, without
+# its defaults and compiles no proc-macro crate. Row 25 is the control:
+# the default graph has all six, so the pattern can match.
+row "23 the core without derive"    fulgurite          "$N --features alloc" macros=0
+row "24 the widgets without derive" fulgurite-widgets  "$N --features alloc" macros=0
+row "25 the core's default derives" fulgurite          ""                    macros=+
 
 # wgpu's web back ends are not forwarded (decision D6). A feature is not a
 # crate on a native target, so this row reads the feature graph.

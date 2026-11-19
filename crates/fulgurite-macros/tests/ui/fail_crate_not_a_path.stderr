@@ -1,0 +1,5 @@
+error: expected a path to the core after `crate =`, as in `crate = ::my_facade::fulgurite`
+ --> tests/ui/fail_crate_not_a_path.rs:6:26
+  |
+6 | #[widget(column, crate = "fulgurite")]
+  |                          ^^^^^^^^^^^

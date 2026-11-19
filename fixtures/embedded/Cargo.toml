@@ -15,7 +15,10 @@ publish = false
 # host under an aborting allocator. The `firmware*` bins are real thumb
 # links, with a #[panic_handler] and an entry symbol but no board.
 [dependencies]
-fulgurite = { path = "../../crates/fulgurite", default-features = false }
+# `derive` named back (M92/T92.25): it is a default feature of the core
+# since then, and this line asks for none. A proc macro is built for the
+# host, so it adds nothing to a firmware (`just firmware-delta`).
+fulgurite = { path = "../../crates/fulgurite", default-features = false, features = ["derive"] }
 # **M30.** The widgets moved out of the core, so the leaf profile names
 # this crate to get a button. That is the split working as its own
 # Cargo.toml argues it — "an application opts in by naming this crate" —

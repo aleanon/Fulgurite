@@ -1,0 +1,11 @@
+error: `crate` given twice: a type names the core once
+  --> tests/ui/fail_crate_twice.rs:10:18
+   |
+10 | #[reload(crate = ::fulgurite)]
+   |                  ^^^^^^^^^^^
+
+error: the first is here
+ --> tests/ui/fail_crate_twice.rs:9:26
+  |
+9 | #[widget(column, crate = ::fulgurite)]
+  |                          ^^^^^^^^^^^

@@ -66,6 +66,13 @@
 //! `subtree_range` and every chain walk assume (tightened by M41/T41.6;
 //! see `table_is_well_formed`) — and `DEPTH` fits `MAX_DEPTH`, so a tree
 //! that could overflow the stack does not compile.
+//!
+//! **A consumer that knows the core by another name** says so once per
+//! type: `crate = path` on the container's `#[widget(..)]`, `#[app(..)]`
+//! or `#[reload(..)]` (M92/T92.25). Every expansion names the core
+//! `::fulgurite`, which resolves only where the dependency is called
+//! that; with a path given, that path stands in its place (`crate_path`,
+//! `in_crate`). `fixtures/renamed-dep` is a crate that renames it.
 #![forbid(unsafe_code)]
 
 mod lss;
@@ -115,10 +122,159 @@ pub fn include_lss(input: TokenStream) -> TokenStream {
 #[proc_macro_derive(StaticTree, attributes(widget, widget_id, widget_class))]
 pub fn derive_static_tree(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
-    match expand(input) {
+    let krate = crate_path(&input.attrs);
+    match krate.and_then(|k| Ok(in_crate(expand(input)?, k.as_ref()))) {
         Ok(ts) => ts.into(),
         Err(e) => e.to_compile_error().into(),
     }
+}
+
+/// **Where the core is, when it is not `::fulgurite`** — M92/T92.25
+/// (R-g-trait-13): `crate = path` on a container's `#[widget(..)]`,
+/// `#[app(..)]` or `#[reload(..)]`.
+///
+/// Every expansion names the core by the absolute path `::fulgurite`,
+/// which resolves only in a crate whose manifest calls the dependency
+/// that. A consumer that renames it (`lightning = { package =
+/// "fulgurite", .. }`), or reaches it through a facade crate's re-export,
+/// had no derive at all. With `#[widget(row, crate = ::lightning)]` the
+/// expansion is the same tokens with that path in place of `::fulgurite`
+/// ([`in_crate`]).
+///
+/// **Any of the three attributes serves every derive on the type**, so a
+/// struct that derives `StaticTree` and `Reloadable` says it once. Given
+/// twice it is refused, as every other key is (M55/T55.2). Only the
+/// `crate = path` argument is read here; the rest of each attribute is
+/// its own derive's to parse, and each of those accepts the key and
+/// skips it.
+fn crate_path(attrs: &[syn::Attribute]) -> syn::Result<Option<syn::Path>> {
+    let mut found: Option<syn::Path> = None;
+    for attr in attrs {
+        if !["widget", "app", "reload"].iter().any(|n| attr.path().is_ident(n)) {
+            continue;
+        }
+        let Ok(list) = attr.meta.require_list() else { continue };
+        for path in crate_args(list.tokens.clone())? {
+            if let Some(first) = &found {
+                let mut e = syn::Error::new_spanned(&path, "`crate` given twice: a type names the core once");
+                e.combine(syn::Error::new_spanned(first, "the first is here"));
+                return Err(e);
+            }
+            found = Some(path);
+        }
+    }
+    Ok(found)
+}
+
+/// The paths of every `crate = path` argument in an attribute's tokens,
+/// split at top-level commas. Lenient about the other arguments, which
+/// have grammars of their own (`msg = Type`, `spacing = 4.0`).
+fn crate_args(tokens: Ts2) -> syn::Result<Vec<syn::Path>> {
+    use proc_macro2::TokenTree as Tt;
+    let mut out = Vec::new();
+    let mut segment: Vec<Tt> = Vec::new();
+    let mut flush = |segment: &mut Vec<Tt>| -> syn::Result<()> {
+        let is_crate = matches!(segment.first(), Some(Tt::Ident(i)) if i == "crate")
+            && matches!(segment.get(1), Some(Tt::Punct(p)) if p.as_char() == '=');
+        if is_crate {
+            let rest: Ts2 = segment.drain(..).skip(2).collect();
+            let path: syn::Path = syn::parse2(rest.clone()).map_err(|_| {
+                syn::Error::new_spanned(
+                    &rest,
+                    "expected a path to the core after `crate =`, as in `crate = ::my_facade::fulgurite`",
+                )
+            })?;
+            out.push(path);
+        }
+        segment.clear();
+        Ok(())
+    };
+    for tt in tokens {
+        match &tt {
+            Tt::Punct(p) if p.as_char() == ',' => flush(&mut segment)?,
+            _ => segment.push(tt),
+        }
+    }
+    flush(&mut segment)?;
+    Ok(out)
+}
+
+/// `true` when an attribute's arguments are `crate = path` and nothing
+/// else: the one `#[widget(..)]` an enum switch takes.
+fn only_names_the_crate(attr: &syn::Attribute) -> bool {
+    use proc_macro2::TokenTree as Tt;
+    let Ok(list) = attr.meta.require_list() else { return false };
+    let tokens: Vec<Tt> = list.tokens.clone().into_iter().collect();
+    let no_comma = !tokens.iter().any(|t| matches!(t, Tt::Punct(p) if p.as_char() == ','));
+    no_comma
+        && matches!(tokens.first(), Some(Tt::Ident(i)) if i == "crate")
+        && matches!(tokens.get(1), Some(Tt::Punct(p)) if p.as_char() == '=')
+}
+
+/// An expansion with every leading `::fulgurite` replaced by `krate` —
+/// [`crate_path`]'s second half. `None` is the default and returns the
+/// tokens untouched.
+///
+/// A rewrite of the finished tokens, not a parameter threaded through
+/// 320 `quote!` sites: a site added later cannot forget it. It is sound
+/// because it runs only when the consumer has said the core is somewhere
+/// else, and there `::fulgurite` resolves to nothing, so no token the
+/// user wrote can mean it. Each replacement token takes the span of the
+/// `fulgurite` it replaces, so an error the expansion provokes still
+/// points where it did.
+/// The keywords that can stand directly before a path without being part
+/// of it. `crate`, `self`, `Self` and `super` are absent: they start one.
+const KEYWORDS: [&str; 34] = [
+    "as", "async", "await", "break", "const", "continue", "dyn", "else", "enum", "extern", "false", "fn", "for",
+    "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return", "static", "struct",
+    "trait", "true", "type", "unsafe", "use", "where", "while",
+];
+
+fn in_crate(ts: Ts2, krate: Option<&syn::Path>) -> Ts2 {
+    use proc_macro2::{Group, TokenTree as Tt};
+    use quote::ToTokens;
+    let Some(krate) = krate else { return ts };
+    let tokens: Vec<Tt> = ts.into_iter().collect();
+    let mut out: Vec<Tt> = Vec::with_capacity(tokens.len());
+    let is_colon = |t: Option<&Tt>, joint: bool| {
+        matches!(t, Some(Tt::Punct(p)) if p.as_char() == ':'
+            && (p.spacing() == proc_macro2::Spacing::Joint) == joint)
+    };
+    let mut i = 0;
+    while i < tokens.len() {
+        // `::fulgurite` with no path segment before it: not
+        // `facade::fulgurite`, which is how a field's type names a
+        // re-export. A keyword before it (`as ::fulgurite`, `impl
+        // ::fulgurite`) is not a segment, and neither is the `>` that
+        // closes `impl<A>` before the trait's path.
+        let leading = match out.last() {
+            Some(Tt::Ident(id)) => KEYWORDS.contains(&id.to_string().as_str()),
+            _ => true,
+        };
+        if leading
+            && is_colon(tokens.get(i), true)
+            && is_colon(tokens.get(i + 1), false)
+            && matches!(tokens.get(i + 2), Some(Tt::Ident(id)) if id == "fulgurite")
+        {
+            let span = tokens[i + 2].span();
+            out.extend(krate.to_token_stream().into_iter().map(|mut t| {
+                t.set_span(span);
+                t
+            }));
+            i += 3;
+            continue;
+        }
+        match &tokens[i] {
+            Tt::Group(g) => {
+                let mut inner = Group::new(g.delimiter(), in_crate(g.stream(), Some(krate)));
+                inner.set_span(g.span());
+                out.push(Tt::Group(inner));
+            }
+            other => out.push(other.clone()),
+        }
+        i += 1;
+    }
+    out.into_iter().collect()
 }
 
 /// `#[widget_class("row", "striped")]` — the documented spelling — or the
@@ -254,11 +410,15 @@ fn refuse_enum_attrs(data: &syn::DataEnum, attrs: &[syn::Attribute]) -> syn::Res
     let variant_attrs = data.variants.iter().flat_map(|v| {
         v.attrs.iter().chain(v.fields.iter().flat_map(|f| f.attrs.iter()))
     });
-    match attrs.iter().chain(variant_attrs).find(is_ours) {
+    // The one exception (M92/T92.25): `#[widget(crate = path)]` on the
+    // enum itself, which is where a renamed core is named for it.
+    let attrs = attrs.iter().filter(|a| !(a.path().is_ident("widget") && only_names_the_crate(a)));
+    match attrs.chain(variant_attrs).find(is_ours) {
         Some(a) => Err(syn::Error::new_spanned(
             a,
             "an enum widget takes no `#[widget]`, `#[widget_id]` or `#[widget_class]`: it has no \
-             axis, and its id and classes go on the field that holds it",
+             axis, and its id and classes go on the field that holds it (`#[widget(crate = path)]` \
+             alone is the exception)",
         )),
         None => Ok(()),
     }
@@ -346,6 +506,12 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
             continue;
         }
         attr.parse_nested_meta(|meta| {
+            // `crate = path` is `crate_path`'s (M92/T92.25); it refuses a
+            // second one itself.
+            if meta.path.is_ident("crate") {
+                let _: syn::Path = meta.value()?.parse()?;
+                return Ok(());
+            }
             let mode = if meta.path.is_ident("row") {
                 Some(Axis::Row)
             } else if meta.path.is_ident("column") {
@@ -391,7 +557,7 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
             } else {
                 return Err(meta.error(
                     "expected `row`, `column`, `stack`, `wrap`, `grid`, \
-                     `columns = <int>`, `spacing = <float>`, or `fuse`",
+                     `columns = <int>`, `spacing = <float>`, `fuse`, or `crate = path`",
                 ));
             }
             seen.push(key);
@@ -1635,7 +1801,8 @@ enum ReloadMode {
 #[proc_macro_derive(Reloadable, attributes(reload))]
 pub fn derive_reloadable(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
-    match expand_reloadable(input) {
+    let krate = crate_path(&input.attrs);
+    match krate.and_then(|k| Ok(in_crate(expand_reloadable(input)?, k.as_ref()))) {
         Ok(ts) => ts.into(),
         Err(e) => e.to_compile_error().into(),
     }
@@ -2471,7 +2638,8 @@ impl syn::parse::Parse for BindSpec {
 #[proc_macro_derive(App, attributes(tree, state, bind, app))]
 pub fn derive_app(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
-    match expand_app(input) {
+    let krate = crate_path(&input.attrs);
+    match krate.and_then(|k| Ok(in_crate(expand_app(input)?, k.as_ref()))) {
         Ok(ts) => ts.into(),
         Err(e) => e.to_compile_error().into(),
     }
@@ -2522,6 +2690,11 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
         // to run `t2`, silently.
         attr.parse_nested_meta(|meta| {
             let twice = |key: &str| meta.error(format!("`#[app({key} = ..)]` given twice"));
+            // `crate = path` is `crate_path`'s (M92/T92.25).
+            if meta.path.is_ident("crate") {
+                let _: syn::Path = meta.value()?.parse()?;
+                return Ok(());
+            }
             if meta.path.is_ident("msg") {
                 if msg.is_some() {
                     return Err(twice("msg"));
@@ -2556,7 +2729,7 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
                 return Err(meta.error(
                     "expected `after_update = path`, `tick = path`, `wake = path`, `images = path`, `requests = path`, \
                      `msg = Type`, `apply = path`, `subscriptions = path`, `jobs = path`, `timers = path`, \
-                     `outbox = path` or `now = path`",
+                     `outbox = path`, `now = path` or `crate = path`",
                 ));
             };
             if slot.is_some() {

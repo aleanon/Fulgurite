@@ -70,6 +70,7 @@
 //! | `#[app(timers = f)]` | an `App` struct | `fn(&mut Self) -> Option<&mut AnyTimers>`, `App::timers`: the application's own `Timers<N>`, which the host advances each frame; in every tier (M92/T92.99) |
 //! | `#[app(outbox = f)]` | an `App` struct | `fn(&mut Self) -> Option<&mut AnyOutbox>`, `App::outbox`: the application's own `Outbox<N>`, which a handler and a fired timer push descriptors onto and the host drains; in every tier (M92/T92.99) |
 //! | `#[app(now = f)]` | an `App` struct | `fn(Descriptor) -> Option<Msg>`, `App::now`: the message a descriptor becomes at once, with no job and no thread, which is how a timer reaches an application below `std`; needs `msg` (M92/T92.99) |
+//! | `#[widget(crate = path)]`, `#[app(crate = path)]`, `#[reload(crate = path)]` | the struct or enum | where the core is, for a consumer that knows it by another name (a renamed dependency, a facade's re-export). The default is `::fulgurite`. Any one of the three serves every derive on the type; a second is refused. On an enum it is the one `#[widget]` allowed (M92/T92.25) |
 //!
 //! **Each key once, and nothing ignored** (M55/T55.2). A repeated key —
 //! two container modes, `spacing` twice, a second `#[widget_id]` on a
@@ -268,6 +269,12 @@ pub use event::{Action, Event, EventCtx, InputQueue, InputRing, Key, Mods, Pan, 
 // `App` is both a trait and a derive; they live in different namespaces,
 // so `use fulgurite::App` brings in whichever the position calls for.
 pub use event::App;
+/// The three derives, behind the default-on `derive` feature
+/// (M92/T92.25). Each takes `crate = path` on its container attribute
+/// (`#[widget(..)]`, `#[app(..)]`, `#[reload(..)]`) for a consumer that
+/// knows this crate by another name, and one of them serves every derive
+/// on the type.
+#[cfg(feature = "derive")]
 pub use fulgurite_macros::{App, Reloadable, StaticTree};
 /// **A `.lss` stylesheet as `const` rules, parsed at compile time** — M61
 /// (`docs/plan-lss.md`).
@@ -297,6 +304,12 @@ pub use fulgurite_macros::{App, Reloadable, StaticTree};
 /// (M91/T91.42). **A `Dyn`'s content is the exception**: its type is
 /// erased, so a name only it carries is refused at build time — reach it
 /// by kind, which `W1010` checks at run time (`docs/plan-lss.md` §2.3).
+///
+/// Behind the default-on `derive` feature, with the derives (M92/T92.25).
+/// **It has no `crate = path`**: its expansion names this crate
+/// `::fulgurite`, so a consumer that renames the dependency writes its
+/// rules by hand, as `Rule::new(..)`.
+#[cfg(feature = "derive")]
 pub use fulgurite_macros::include_lss;
 
 /// **What `#[derive(Reloadable)]` expands through** — M49/T49.9, R5-F8.
@@ -352,5 +365,7 @@ pub mod prelude {
     pub use crate::repeat::Repeat;
     pub use crate::style::{Align, Edges, Length, Patch, Rule, Selector, Style, Stylesheet};
     pub use crate::widget::{Node, Widget};
-    pub use crate::{pass, App as DeriveApp, Reloadable, StaticTree};
+    pub use crate::pass;
+    #[cfg(feature = "derive")]
+    pub use crate::{App as DeriveApp, Reloadable, StaticTree};
 }

@@ -32,12 +32,14 @@ count here was wrong twice.
 | `#[app(timers = f)]` | an `App` struct | `fn(&mut Self) -> Option<&mut AnyTimers>`, `App::timers`: the application's own `Timers<N>`, which the host advances each frame; in every tier (M92/T92.99) |
 | `#[app(outbox = f)]` | an `App` struct | `fn(&mut Self) -> Option<&mut AnyOutbox>`, `App::outbox`: the application's own `Outbox<N>`, which a handler and a fired timer push descriptors onto and the host drains; in every tier (M92/T92.99) |
 | `#[app(now = f)]` | an `App` struct | `fn(Descriptor) -> Option<Msg>`, `App::now`: the message a descriptor becomes at once, with no job and no thread, which is how a timer reaches an application below `std`; needs `msg` (M92/T92.99) |
+| `#[widget(crate = path)]`, `#[app(crate = path)]`, `#[reload(crate = path)]` | the struct or enum | where the core is, for a consumer that knows it by another name (a renamed dependency, a facade's re-export). The default is `::fulgurite`. Any one of the three serves every derive on the type; a second is refused. On an enum it is the one `#[widget]` allowed (M92/T92.25) |
 
 **Each key once, and nothing ignored** (M55/T55.2). A repeated key —
 two container modes, `spacing` twice, a second `#[widget_id]` on a
 field, `tick` twice, two reload modes — is an error, not a silent
 overwrite; so are `#[tree]` or `#[state]` with arguments, an empty or
-struct-level `#[widget_id]`, and a `StaticTree` attribute on an enum.
+struct-level `#[widget_id]`, and a `StaticTree` attribute on an enum
+other than `#[widget(crate = path)]` alone.
 
 `#[bind]` also takes `with = f` for a `fn(&mut Target, &Source)`
 projection, and extra format arguments after the string — the annotated

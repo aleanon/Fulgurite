@@ -1,0 +1,31 @@
+[package]
+name = "renamed-dep"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# **A consumer that renames the framework** -- M92/T92.25 (R-g-trait-13).
+# The core is `lightning` here and the widgets `lightning-widgets`, as a
+# workspace does that already has a `fulgurite` of its own, or re-exports
+# the framework from a facade crate. The derives emitted `::fulgurite::`
+# paths with no override, so nothing in this crate could derive: every
+# expansion failed on a crate this manifest does not name. Each derive
+# takes `crate = path` now, on its container attribute.
+#
+# One integration test; the library has no unit tests or doctests, and an
+# empty test binary would have to say why (scripts/check_test_counts.sh).
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+# `reload` for the `Reloadable` derive, whose expansion names the core's
+# `reload` module.
+lightning = { package = "fulgurite", path = "../../crates/fulgurite", features = ["reload"] }
+lightning-widgets = { package = "fulgurite-widgets", path = "../../crates/fulgurite-widgets", features = ["reload"] }
+
+[dev-dependencies]
+# The host the test pumps. It names the core by its own name, in its own
+# manifest; this crate still does not.
+fulgurite-shell = { path = "../../crates/fulgurite-shell" }
