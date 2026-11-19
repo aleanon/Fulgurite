@@ -115,6 +115,10 @@ the widgets' accessible names cost a firmware nothing: `SpokenName` is
 zero-sized without the core's `a11y`, as the `cfg`-gated field it
 replaced was absent.
 
+A release window pays less: `examples/minimal`, built at the task's
+parent and after it, reads 2,485,670 B and 2,485,702 B of `.text`,
+**+32 B**. The six `#[non_exhaustive]` enums and `Event` read +0 there.
+
 ### Capacities are the application's — M92/T92.36 (2026-11-18)
 
 The outbox, the timer table and the subscription set were 32, 8 and 16

@@ -320,10 +320,10 @@ feature alone, and with all of them.
   phones, with the host rows as positive controls.
 - The allow list for rows whose build script cannot run
   (`scripts/cross-check.allow`) is empty.
-- **Time is a record, taken loaded**: 68 s for the Windows target and
-  145 s for the other three, each with that target's dependencies
-  mostly unbuilt, at a one-minute load of about 7. It was not taken
-  quiet.
+- **Time is a record, taken loaded**: 230 s for all four targets in a
+  clean worktree with nothing built, at a one-minute load of about 10,
+  and 6 s for the two phones again once built. It was not taken quiet.
+  The step is one of `just ci`'s, whose steps are bounded at an hour.
 
 ### Clean build time, by windowing set
 
