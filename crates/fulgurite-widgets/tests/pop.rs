@@ -119,7 +119,7 @@ fn walk<I: Invalidation>(name: &str) {
     let mut entered = None;
     for step in 1..=40 {
         let before = h.app.ui.scroll.scroll;
-        h.post(Event::Scroll { x, y, dy: -20.0 });
+        h.post(Event::Scroll { x, y, dx: fulgurite::Pan::ZERO, dy: -20.0 });
         let handled = h.pump();
         assert!(handled && h.app.ui.scroll.scroll > before, "{name} step {step}: the wheel did not scroll");
         if meets(rect(&h, "pop"), viewport) {
@@ -180,7 +180,7 @@ fn walk<I: Invalidation>(name: &str) {
 
     // Wheel it out: `false` once.
     for _ in 0..40 {
-        h.post(Event::Scroll { x, y, dy: 20.0 });
+        h.post(Event::Scroll { x, y, dx: fulgurite::Pan::ZERO, dy: 20.0 });
         h.pump();
         if h.app.hides > 0 || h.app.ui.scroll.scroll == 0.0 {
             h.pump();

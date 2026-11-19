@@ -476,7 +476,7 @@ mod bounded {
         h.pump_with(&mut Blocks);
         // The list scrolled: a wheel over it, asserted to have landed.
         let (x, y) = centre(&h, "options");
-        h.post(Event::Scroll { x, y, dy: -40.0 });
+        h.post(Event::Scroll { x, y, dx: fulgurite::Pan::ZERO, dy: -40.0 });
         let scrolled = h.pump_with(&mut Blocks);
         let o = h.states[fulgurite::style::index_of_wid(<Kinds as Widget>::SUB_TABLE, "options").unwrap()];
         println!("option list box {:?}, wheel handled {scrolled}", o.size);

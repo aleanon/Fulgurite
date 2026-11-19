@@ -118,7 +118,7 @@ fn a_wheel_over_the_repeater_still_cascades() {
     let before = h.pass_counts();
     let mut handled = 0;
     for _ in 0..40 {
-        h.post(Event::Scroll { x, y, dy: -20.0 });
+        h.post(Event::Scroll { x, y, dx: fulgurite::Pan::ZERO, dy: -20.0 });
         if h.pump() {
             handled += 1;
         }

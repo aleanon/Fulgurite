@@ -102,6 +102,38 @@ fn the_queue_stays_within_its_memory_budget() {
     assert_eq!(core::mem::size_of::<Mods>(), 1, "Mods is a bitflag, not four bools");
 }
 
+/// **A wheel's horizontal half rides in the event's padding** —
+/// M92/T92.93 (R-g-trait-11).
+///
+/// `Scroll { x, y, dy }` is the variant that makes `Event` 16 bytes, so
+/// a fourth `f32` beside it makes the event 20 and the default queue
+/// 1 304 bytes where it is 1 048 (measured: with `dx: f32` the two
+/// assertions here read 20 and 1 304). `Pan` is sixteenths of a pixel in
+/// sixteen bits, which fits beside the tag.
+#[test]
+fn a_scroll_carries_both_axes_in_sixteen_bytes() {
+    use fulgurite::Pan;
+    let (event, queue) = (core::mem::size_of::<Event>(), core::mem::size_of::<fulgurite::InputQueue<64>>());
+    println!("size_of::<Event>() = {event} B (bound 16); InputQueue<64> = {queue} B (bound 1048)");
+    assert!(event <= 16, "Event grew to {event} B: the horizontal delta did not fit in its padding");
+    assert_eq!(queue, 1048);
+    assert_eq!(core::mem::size_of::<Pan>(), 2);
+
+    // What the sixteen bits keep: a sixteenth of a pixel, to the span.
+    for px in [0.0, 0.0625, 20.0, -20.0, 3.5, -1234.5, 2047.9375] {
+        assert_eq!(Pan::from_px(px).px(), px, "{px} px does not survive the event");
+    }
+    // Nearest sixteenth, not truncated towards zero.
+    assert_eq!((Pan::from_px(0.04).px(), Pan::from_px(-0.04).px()), (0.0625, -0.0625));
+    assert!(Pan::from_px(0.02).is_zero() && Pan::ZERO.is_zero() && !Pan::from_px(0.0625).is_zero());
+    // Beyond the span it clamps, and does not wrap to the other sign.
+    let (far, back) = (Pan::from_px(1.0e6).px(), Pan::from_px(-1.0e6).px());
+    println!("1e6 px -> {far}, -1e6 px -> {back} (span +-{})", Pan::MAX_PX);
+    assert_eq!(far, Pan::MAX_PX);
+    assert_eq!(back, -Pan::MAX_PX, "the span is not the same both ways");
+    assert!(Pan::from_px(f32::NAN).is_zero(), "a NaN delta is no movement");
+}
+
 #[test]
 fn a_handler_sees_the_modifiers_that_were_held() {
     let mut f = F::new();

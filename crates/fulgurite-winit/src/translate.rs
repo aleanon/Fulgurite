@@ -8,7 +8,7 @@
 
 use std::time::{Duration, Instant};
 
-use fulgurite::{Event, Key, Mods, PointerButton, TouchPhase};
+use fulgurite::{Event, Key, Mods, Pan, PointerButton, TouchPhase};
 use winit::event::{ElementState, MouseScrollDelta, WindowEvent};
 use winit::keyboard::{Key as WKey, NamedKey};
 
@@ -152,14 +152,18 @@ pub fn window_event(
         }
 
         WindowEvent::MouseWheel { delta, .. } => {
-            let dy = match delta {
-                MouseScrollDelta::LineDelta(_, y) => y * LINE_SCROLL,
-                // Physical, as every position winit reports is; `dy` is
-                // logical (M91/T91.15, R-winit-3). The conversion is a
-                // scale, so converting the delta as a point is exact.
-                MouseScrollDelta::PixelDelta(p) => to_logical(0.0, p.y as f32).1,
+            // Both axes (M92/T92.93, R-g-trait-11): the horizontal half
+            // of a line and of a pixel delta was dropped here, so a tilt
+            // wheel and a sideways pan reached nothing.
+            let (dx, dy) = match delta {
+                MouseScrollDelta::LineDelta(x, y) => (x * LINE_SCROLL, y * LINE_SCROLL),
+                // Physical, as every position winit reports is; the
+                // deltas are logical (M91/T91.15, R-winit-3). The
+                // conversion is a scale, so converting the delta as a
+                // point is exact.
+                MouseScrollDelta::PixelDelta(p) => to_logical(p.x as f32, p.y as f32),
             };
-            Translated::one(Event::Scroll { x: cursor.x, y: cursor.y, dy })
+            Translated::one(Event::Scroll { x: cursor.x, y: cursor.y, dx: Pan::from_px(dx), dy })
         }
 
         WindowEvent::ModifiersChanged(m) => {

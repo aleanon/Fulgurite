@@ -382,7 +382,7 @@ fn a_wheel_over_the_body_scrolls_it() {
     let h = Node::hit(&g, &st, 0, x, y).expect("a wheel over the body hit nothing");
     assert_eq!(h.node, 1, "the body's hit named node {}, not the rows", h.node);
     let before = g.rows.first_row();
-    let ev = Event::Scroll { x, y, dy: -120.0 };
+    let ev = Event::Scroll { x, y, dx: fulgurite::Pan::ZERO, dy: -120.0 };
     let took = g.node_mut(h.node as usize).on_event(&ev, &EventCtx::for_event(h.node, ev));
     assert!(
         took,

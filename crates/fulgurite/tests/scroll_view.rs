@@ -245,7 +245,7 @@ fn wheel(p: &mut Page, st: &mut [NodeState], dy: f32) -> bool {
     let sty = pass::default_styles(p.ui_ref());
     pass::layout(&mut p.ui, &sty, st, VIEW);
     let mut input = fulgurite::event::InputState::default();
-    pass::dispatch(p, &sty, st, &mut input, &Event::Scroll { x: 10.0, y: 10.0, dy })
+    pass::dispatch(p, &sty, st, &mut input, &Event::Scroll { x: 10.0, y: 10.0, dx: fulgurite::Pan::ZERO, dy })
 }
 
 impl Page {
@@ -292,6 +292,104 @@ fn a_wheel_over_content_that_fits_is_declined() {
     p.ui.content.a.h = 10.0;
     let mut st = vec![NodeState::default(); <ScrollView<Tall> as Widget>::NODE_COUNT];
     assert!(!wheel(&mut p, &mut st, -50.0), "nothing to scroll, nothing consumed");
+}
+
+// ---- M92/T92.93 (R-g-trait-11): the horizontal delta has a consumer ----
+
+/// Four blocks side by side, 80 px each: 320 px in a 200 px viewport.
+#[derive(StaticTree, Default)]
+#[widget(row, spacing = 0.0)]
+struct Wide {
+    a: Fixed,
+    b: Fixed,
+    c: Fixed,
+    d: Fixed,
+}
+
+/// A horizontal strip inside a vertical page: the nesting a sideways pan
+/// has to find its way through.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Stack {
+    #[widget_id("strip")]
+    strip: ScrollView<Wide>,
+    pad: Fixed,
+}
+
+#[derive(fulgurite::App, Default)]
+struct Nested {
+    #[tree]
+    ui: ScrollView<Stack>,
+}
+
+fn nested() -> Nested {
+    let mut n = Nested::default();
+    let mut strip = ScrollView::horizontal(Wide::default());
+    for f in [&mut strip.content.a, &mut strip.content.b, &mut strip.content.c, &mut strip.content.d] {
+        f.w = 80.0;
+        f.h = 40.0;
+    }
+    n.ui.content.strip = strip;
+    // 40 px of strip over 200 px of padding: the page overflows by 140.
+    n.ui.content.pad.w = 10.0;
+    n.ui.content.pad.h = 200.0;
+    n
+}
+
+/// One wheel event over the strip; answers whether anything consumed it.
+fn pan(n: &mut Nested, dx: f32, dy: f32) -> bool {
+    // A scroller fills its parent by default, and a vertical page hands
+    // its content no height to fill: the strip is given one.
+    let sheet = [Rule::new(Selector::Id("strip"), Patch::new().height(Length::Fixed(40.0)))];
+    let mut sty = pass::default_styles(&n.ui);
+    fulgurite::style::cascade_deep(&mut n.ui, &sheet, &mut sty);
+    let mut st = vec![NodeState::default(); <ScrollView<Stack> as Widget>::NODE_COUNT];
+    pass::layout(&mut n.ui, &sty, &mut st, VIEW);
+    let strip = fulgurite::style::index_of_wid(<ScrollView<Stack> as Widget>::SUB_TABLE, "strip").unwrap();
+    let hit = pass::hit_test(&n.ui, &st, 10.0, 10.0).map(|h| h.node as usize);
+    assert!(hit.is_some_and(|h| h >= strip), "setup: (10, 10) is over node {hit:?}, not the strip at {strip} or its content");
+    let mut input = fulgurite::event::InputState::default();
+    let ev = Event::Scroll { x: 10.0, y: 10.0, dx: fulgurite::Pan::from_px(dx), dy };
+    pass::dispatch(n, &sty, &mut st, &mut input, &ev)
+}
+
+/// **A sideways pan scrolls the horizontal scroller it is over, and the
+/// vertical one around it leaves it alone** — M92/T92.93.
+///
+/// `Event::Scroll` carried `dy` only, so a horizontal `ScrollView` could
+/// be scrolled by a vertical wheel and by nothing else: a two-finger pan
+/// sideways arrived as `dy: 0` and moved nothing. The plan and the
+/// review both say no widget has a horizontal axis;
+/// `ScrollView::horizontal` is one, and it is what reads `dx`.
+#[test]
+fn a_sideways_pan_scrolls_the_horizontal_scroller_under_it() {
+    let mut n = nested();
+    assert!(pan(&mut n, -30.0, 0.0), "nothing consumed a sideways pan over a horizontal strip");
+    println!("pan dx -30: strip {} (want 30), page {} (want 0)", n.ui.content.strip.scroll, n.ui.scroll);
+    assert_eq!((n.ui.content.strip.scroll, n.ui.scroll), (30.0, 0.0), "the pan did not scroll the strip alone");
+    // A diagonal pan: the strip takes its own axis's half.
+    assert!(pan(&mut n, -10.0, -99.0));
+    assert_eq!((n.ui.content.strip.scroll, n.ui.scroll), (40.0, 0.0), "a diagonal pan moved the strip by something other than its dx");
+    // At the strip's end the pan is declined and reaches the page, which
+    // is vertical and has no use for it: nobody consumes it.
+    assert!(pan(&mut n, -100.0, 0.0));
+    assert_eq!(n.ui.content.strip.scroll, 120.0, "clamped to the strip's overflow");
+    assert!(!pan(&mut n, -100.0, 0.0), "a sideways pan past the strip's end was consumed by the vertical page");
+    assert_eq!(n.ui.scroll, 0.0, "the vertical page scrolled on a horizontal delta");
+}
+
+/// A plain wheel over a strip still scrolls it, as it did when the event
+/// had only `dy` — and a vertical wheel with the strip at its end chains
+/// to the page.
+#[test]
+fn a_plain_wheel_still_scrolls_a_horizontal_strip() {
+    let mut n = nested();
+    assert!(pan(&mut n, 0.0, -25.0));
+    assert_eq!((n.ui.content.strip.scroll, n.ui.scroll), (25.0, 0.0));
+    assert!(pan(&mut n, 0.0, -100.0));
+    assert_eq!((n.ui.content.strip.scroll, n.ui.scroll), (120.0, 0.0), "clamped to the strip's overflow");
+    assert!(pan(&mut n, 0.0, -30.0), "with the strip at its end the wheel should chain to the page");
+    assert_eq!((n.ui.content.strip.scroll, n.ui.scroll), (120.0, 30.0));
 }
 
 // ---- R3-F10: the ceiling, enforced (M44/T44.7) -------------------------

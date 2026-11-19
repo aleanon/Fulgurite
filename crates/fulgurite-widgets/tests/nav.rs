@@ -230,7 +230,7 @@ fn a_pull_past_the_threshold_arms_a_refresh_once() {
     lay(&mut p);
     // Half the wheel's distance pulls (M57/B40: the pull resists), so a
     // 160 px wheel is an 80 px pull.
-    let ev = Event::Scroll { x: 0.0, y: 0.0, dy: 160.0 };
+    let ev = Event::Scroll { x: 0.0, y: 0.0, dx: fulgurite::Pan::ZERO, dy: 160.0 };
     assert!(p.on_event(&ev, &EventCtx::for_event(0, ev)), "the pull was not taken");
     assert!(p.is_armed(), "80 px of pull did not pass the 64 px threshold: {}", p.pull());
     let up = Event::PointerUp { x: 0.0, y: 0.0, button: fulgurite::PointerButton::Left };
@@ -247,7 +247,7 @@ fn a_pull_past_the_threshold_arms_a_refresh_once() {
 fn a_short_pull_does_not_arm_anything() {
     let mut p: PullToRefresh<fulgurite_widgets::ops::Spacer> = PullToRefresh::default();
     lay(&mut p);
-    let ev = Event::Scroll { x: 0.0, y: 0.0, dy: 10.0 };
+    let ev = Event::Scroll { x: 0.0, y: 0.0, dx: fulgurite::Pan::ZERO, dy: 10.0 };
     p.on_event(&ev, &EventCtx::for_event(0, ev));
     assert!(!p.is_armed(), "10 px armed a 64 px threshold");
     let up = Event::PointerUp { x: 0.0, y: 0.0, button: fulgurite::PointerButton::Left };
@@ -261,7 +261,7 @@ fn a_short_pull_does_not_arm_anything() {
 fn an_upward_wheel_is_not_a_pull() {
     let mut p: PullToRefresh<fulgurite_widgets::ops::Spacer> = PullToRefresh::default();
     lay(&mut p);
-    let ev = Event::Scroll { x: 0.0, y: 0.0, dy: -80.0 };
+    let ev = Event::Scroll { x: 0.0, y: 0.0, dx: fulgurite::Pan::ZERO, dy: -80.0 };
     assert!(
         !p.on_event(&ev, &EventCtx::for_event(0, ev)),
         "it consumed an upward wheel; nothing inside it could scroll back"
@@ -276,7 +276,7 @@ fn the_content_follows_the_pull() {
     let mut p: PullToRefresh<fulgurite_widgets::ops::Spacer> = PullToRefresh::default();
     let before = lay(&mut p)[1].pos.y;
     // An 80 px wheel is a 40 px pull: the pull resists (M57/B40).
-    let ev = Event::Scroll { x: 0.0, y: 0.0, dy: 80.0 };
+    let ev = Event::Scroll { x: 0.0, y: 0.0, dx: fulgurite::Pan::ZERO, dy: 80.0 };
     p.on_event(&ev, &EventCtx::for_event(0, ev));
     let after = lay(&mut p)[1].pos.y;
     assert_eq!(p.pull(), 40.0, "setup: an 80 px wheel is not a 40 px pull");

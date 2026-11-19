@@ -748,7 +748,10 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Pad<KIND, N, S> {
             // A long file list scrolls by rows (M57/B19). Declined at an
             // end, so the wheel chains to what is behind, as a scroller's
             // does (C4).
-            Event::Scroll { dy, .. } if KIND == FILE => {
+            // **Only a wheel that moved down or up** (M92/T92.93): a
+            // sideways pan arrives with `dy` 0, and the row count below
+            // is at least one, so it scrolled the list up a row.
+            Event::Scroll { dy, .. } if KIND == FILE && *dy != 0.0 => {
                 let rows = (fulgurite::num::round(dy.abs() / CELL_H) as usize).max(1);
                 let last = self.file_count.saturating_sub(FILE_ROWS);
                 let to = if *dy < 0.0 { (self.first + rows).min(last) } else { self.first.saturating_sub(rows) };

@@ -2245,7 +2245,7 @@ mod tests {
             (s.pos.x + s.size.w / 2.0, s.pos.y + s.size.h / 2.0)
         };
         let hit = h.probe(x, y).expect("nothing is under the middle of the grid");
-        h.post(Event::Scroll { x, y, dy: -120.0 });
+        h.post(Event::Scroll { x, y, dx: fulgurite::Pan::ZERO, dy: -120.0 });
         h.pump();
         let after = match &h.app.ui.main.stage.row.demo {
             Demo::DataGrid(d) => d.a.rows.first_row(),
@@ -3605,7 +3605,7 @@ mod tests {
                 // one more catalogue entry moved the reveal off it.
                 let above = k < len && s.row_state(k).pos.y < ny;
                 let dy = if r < first || above { NAV_ROW_H } else { -NAV_ROW_H };
-                h.post(Event::Scroll { x: nx + 100.0, y: ny + nh / 2.0, dy });
+                h.post(Event::Scroll { x: nx + 100.0, y: ny + nh / 2.0, dx: fulgurite::Pan::ZERO, dy });
                 h.pump();
             }
             let s = &h.app.ui.side.nav;

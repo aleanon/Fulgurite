@@ -73,7 +73,7 @@ fn a_scrolled_repeater_asks_the_pressed_rows_own_handler() {
 
     // Scroll by exactly one row, so the ring's start moves by one — the
     // case the raw index gets wrong for every row.
-    let ev = fulgurite::Event::Scroll { x: 10.0, y: 10.0, dy: -ROW_H };
+    let ev = fulgurite::Event::Scroll { x: 10.0, y: 10.0, dx: fulgurite::Pan::ZERO, dy: -ROW_H };
     assert!(Node::on_event(&mut ui.list, &ev, &EventCtx::for_event(1, ev)), "setup: the wheel did not scroll");
     relayout(&mut ui, &styles, &mut st);
     let (first, len) = (ui.list.first_row(), ui.list.window_len());

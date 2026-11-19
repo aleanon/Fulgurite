@@ -211,12 +211,12 @@ fn form(path: &str) {
     // Scroll to the bottom through the real event path, not by writing
     // the field: this asserts C3's `on_event` reaches the scroller.
     for _ in 0..20 {
-        host.post(Event::Scroll { x: 150.0, y: 100.0, dy: -20.0 });
+        host.post(Event::Scroll { x: 150.0, y: 100.0, dx: fulgurite::Pan::ZERO, dy: -20.0 });
         pump(&mut host, &mut metrics);
     }
     let at_end = host.app.ui.scroll.scroll;
     assert!(at_end > 0.0, "the wheel scrolled it");
-    host.post(Event::Scroll { x: 150.0, y: 100.0, dy: -20.0 });
+    host.post(Event::Scroll { x: 150.0, y: 100.0, dx: fulgurite::Pan::ZERO, dy: -20.0 });
     pump(&mut host, &mut metrics);
     assert_eq!(host.app.ui.scroll.scroll, at_end, "and it stops at the end");
 

@@ -496,7 +496,7 @@ mod tests {
     fn the_wheel_scrolls_the_list() {
         let mut host = driven();
         assert_eq!(host.app.ui.content.scroll, 0.0);
-        host.post(Event::Scroll { x: 230.0, y: 300.0, dy: -60.0 });
+        host.post(Event::Scroll { x: 230.0, y: 300.0, dx: fulgurite::Pan::ZERO, dy: -60.0 });
         host.pump();
         let after = host.app.ui.content.scroll;
         println!("scroll after one wheel notch: {after}");

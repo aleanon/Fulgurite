@@ -30,7 +30,7 @@ PointerDown { x, y, button, clicks }
 PointerUp   { x, y, button }
 PointerMove { x, y }
 PointerCancel { x, y }
-Scroll      { x, y, dy }
+Scroll      { x, y, dx, dy }
 Key         { key, down }
 Text        { ch }
 Touch       { id, x, y, phase }
@@ -54,6 +54,16 @@ variant 20 bytes and the enum 24, which would take `InputQueue` from
 roughly one kilobyte to one and a half. The windowing layer truncates the
 platform's id, which is a per-session sequence and never comes close to
 overflowing.
+
+`Scroll`'s `dx` is the same decision (M92/T92.93). A wheel moves two
+ways, and the event carried only `dy` until a horizontal `ScrollView`
+had nothing to read a sideways pan from. `Scroll { x, y, dy }` is the
+variant that makes the event 16 bytes, so a fourth `f32` makes it 20;
+`dx` is a `Pan` instead, sixteenths of a logical pixel in sixteen bits,
+which sits in the padding beside the tag. Read it with `dx.px()`. A
+vertical scroller matches `Scroll { dy, .. }` and declines a wheel that
+did not move its way, so the pan reaches the horizontal scroller around
+it.
 
 That is the M15 gating policy in miniature: a per-item cost is either
 shown to fit or re-budgeted, never paid silently.

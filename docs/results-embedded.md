@@ -218,6 +218,17 @@ each type now, with no default, and the entries' storage is the
   so they are read off the empty instantiation and every `N` publishes
   the same one through `Fitted`.
 
+**The event stayed 16 B with a second scroll axis, 2026-11-19
+(M92/T92.93, R-g-trait-11).** `Scroll { x, y, dy }` is the variant that
+sets `Event`'s size, so the horizontal delta the plan added as an `f32`
+read 20 B against the bound of 16, and would have made `InputQueue<64>`
+1,304 B where it is 1,048. It is a `Pan` instead, sixteenths of a
+logical pixel in an `i16`, which sits in the padding beside the tag:
+16 B, 1,048 B (`crates/fulgurite/tests/modifiers.rs` prints both beside
+their bounds). `just firmware-delta` reads +0 B on all five firmwares,
+the one that links a `ScrollView` at its root included in `just
+firmware`'s wrapper gate, unchanged.
+
 ### The frame driver, on a firmware — M92/T92.30 (2026-11-18)
 
 **Decided against: no firmware runs on the frame driver.** T92.30

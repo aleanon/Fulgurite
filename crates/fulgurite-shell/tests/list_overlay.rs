@@ -340,7 +340,7 @@ fn a_popup_in_a_scrolled_repeater_lands_on_its_data_row() {
     ]);
     h.pump();
     h.pump();
-    h.post(Event::Scroll { x: 10.0, y: 60.0, dy: -28.0 });
+    h.post(Event::Scroll { x: 10.0, y: 60.0, dx: fulgurite::Pan::ZERO, dy: -28.0 });
     h.pump();
     h.pump();
     let rows = &h.app.ui.rows;

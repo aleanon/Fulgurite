@@ -108,7 +108,7 @@ fn walk<I: Invalidation>() -> (Rect, Rect, Vec<Step>) {
     let mut steps = Vec::new();
     loop {
         let before = h.app.ui.scroll.scroll;
-        h.post(Event::Scroll { x, y, dy: -WHEEL });
+        h.post(Event::Scroll { x, y, dx: fulgurite::Pan::ZERO, dy: -WHEEL });
         let handled = h.pump();
         let offset = h.app.ui.scroll.scroll;
         if !handled && offset == before {
@@ -443,7 +443,7 @@ fn v_walk<I: Invalidation>(h: &mut Host<VApp, Incremental, I>, dy: f32) -> Vec<V
     let mut steps = Vec::new();
     loop {
         let before = h.app.ui.scroll.scroll;
-        h.post(Event::Scroll { x, y, dy });
+        h.post(Event::Scroll { x, y, dx: fulgurite::Pan::ZERO, dy });
         let handled = h.pump();
         let offset = h.app.ui.scroll.scroll;
         if offset == before {
@@ -627,7 +627,7 @@ fn a_split_applications_visibility_frame_marks_only_what_consumed_it() {
     let (x, y) = ((viewport[0] + viewport[2]) / 2.0, (viewport[1] + viewport[3]) / 2.0);
     let mut marks = None;
     for _ in 0..40 {
-        h.post(Event::Scroll { x, y, dy: -WHEEL });
+        h.post(Event::Scroll { x, y, dx: fulgurite::Pan::ZERO, dy: -WHEEL });
         h.pump();
         if h.views_pending() > 0 {
             h.pump();

@@ -5,7 +5,7 @@
 //! `None`. That is a real dropped key, so the set it covers should be
 //! checked rather than assumed (`docs/plan-desktop.md` T14.0/T14.2).
 
-use fulgurite::{Event, Key, Mods, PointerButton};
+use fulgurite::{Event, Key, Mods, Pan, PointerButton};
 use fulgurite_winit::translate::{
     key_of, keyboard, window_event, ClickCounter, Cursor, LINE_SCROLL,
 };
@@ -122,7 +122,7 @@ fn wheel_lines_and_pixels_both_arrive_as_scroll() {
     let t = window_event(&lines, &mut c, &mut ClickCounter::default(), Mods::NONE, logical);
     assert_eq!(
         t.iter().collect::<Vec<_>>(),
-        vec![Event::Scroll { x: 5.0, y: 6.0, dy: 2.0 * LINE_SCROLL }]
+        vec![Event::Scroll { x: 5.0, y: 6.0, dx: Pan::ZERO, dy: 2.0 * LINE_SCROLL }]
     );
 
     let px = WindowEvent::MouseWheel {
@@ -131,7 +131,7 @@ fn wheel_lines_and_pixels_both_arrive_as_scroll() {
         phase: winit::event::TouchPhase::Moved,
     };
     let t = window_event(&px, &mut c, &mut ClickCounter::default(), Mods::NONE, logical);
-    assert_eq!(t.iter().collect::<Vec<_>>(), vec![Event::Scroll { x: 5.0, y: 6.0, dy: 7.0 }]);
+    assert_eq!(t.iter().collect::<Vec<_>>(), vec![Event::Scroll { x: 5.0, y: 6.0, dx: Pan::ZERO, dy: 7.0 }]);
 }
 
 #[test]
@@ -158,7 +158,7 @@ fn logical_conversion_is_applied_to_positions() {
     let t = window_event(&px, &mut c, &mut ClickCounter::default(), Mods::NONE, |x, y| (x / 2.0, y / 2.0));
     let got = t.iter().collect::<Vec<_>>();
     println!("PixelDelta 7.0 physical at scale 2: {got:?} (want dy 3.5)");
-    assert_eq!(got, vec![Event::Scroll { x: 50.0, y: 25.0, dy: 3.5 }], "a pixel delta was not converted to logical");
+    assert_eq!(got, vec![Event::Scroll { x: 50.0, y: 25.0, dx: Pan::ZERO, dy: 3.5 }], "a pixel delta was not converted to logical");
     // A line delta is in lines, not pixels: no scale applies.
     let lines = WindowEvent::MouseWheel {
         device_id: unsafe_device_id(),
@@ -166,7 +166,40 @@ fn logical_conversion_is_applied_to_positions() {
         phase: winit::event::TouchPhase::Moved,
     };
     let t = window_event(&lines, &mut c, &mut ClickCounter::default(), Mods::NONE, |x, y| (x / 2.0, y / 2.0));
-    assert_eq!(t.iter().collect::<Vec<_>>(), vec![Event::Scroll { x: 50.0, y: 25.0, dy: 2.0 * LINE_SCROLL }]);
+    assert_eq!(t.iter().collect::<Vec<_>>(), vec![Event::Scroll { x: 50.0, y: 25.0, dx: Pan::ZERO, dy: 2.0 * LINE_SCROLL }]);
+}
+
+/// **A wheel moves two ways, and both arrive** — M92/T92.93
+/// (R-g-trait-11). `Event::Scroll` carried `dy` alone, and the horizontal
+/// component of a line delta and of a pixel delta was discarded here: a
+/// horizontal wheel line of 1.0 translated to `Scroll { dy: 0.0 }`, the
+/// 1.0 lost. No stock widget scrolls sideways yet, so this is the only
+/// place the delta can be seen arriving.
+///
+/// Lines by the line height, pixels through the logical conversion (at
+/// scale 2, half), and a diagonal pan as one event with both halves.
+#[test]
+fn a_horizontal_wheel_arrives_with_a_horizontal_delta() {
+    let mut c = Cursor { x: 5.0, y: 6.0 };
+    let wheel = |delta, scale: f32, c: &mut Cursor| {
+        let ev = WindowEvent::MouseWheel { device_id: unsafe_device_id(), delta, phase: winit::event::TouchPhase::Moved };
+        let got = window_event(&ev, c, &mut ClickCounter::default(), Mods::NONE, |x, y| (x / scale, y / scale))
+            .iter()
+            .collect::<Vec<_>>();
+        match got[..] {
+            [Event::Scroll { dx, dy, .. }] => (dx.px(), dy),
+            _ => panic!("a wheel translated to {got:?}, not one Scroll"),
+        }
+    };
+    let line = wheel(MouseScrollDelta::LineDelta(1.0, 0.0), 1.0, &mut c);
+    println!("LineDelta(1, 0): (dx, dy) = {line:?} (want ({LINE_SCROLL}, 0))");
+    assert_ne!(line.0, 0.0, "a horizontal wheel line carried no horizontal delta: the 1.0 is lost");
+    assert_eq!(line, (LINE_SCROLL, 0.0));
+    assert_eq!(wheel(MouseScrollDelta::LineDelta(-2.0, 3.0), 1.0, &mut c), (-2.0 * LINE_SCROLL, 3.0 * LINE_SCROLL));
+    // A trackpad's pixels are physical; the delta is logical.
+    let pan = wheel(MouseScrollDelta::PixelDelta((9.0, -7.0).into()), 2.0, &mut c);
+    println!("PixelDelta(9, -7) physical at scale 2: (dx, dy) = {pan:?} (want (4.5, -3.5))");
+    assert_eq!(pan, (4.5, -3.5), "a pixel delta's horizontal half was not converted to logical");
 }
 
 /// winit 0.30 has no public `DeviceId` constructor; every test event

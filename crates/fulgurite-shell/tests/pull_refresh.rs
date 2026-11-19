@@ -49,7 +49,7 @@ fn a_wheel_pull_springs_back_and_fires_when_the_wheel_stops() {
     let mut h = host();
     let (x, y) = centre(&h);
     for _ in 0..4 {
-        h.post(Event::Scroll { x, y, dy: 60.0 });
+        h.post(Event::Scroll { x, y, dx: fulgurite::Pan::ZERO, dy: 60.0 });
         h.pump();
     }
     assert!(h.app.ui.pull.is_armed(), "setup: four wheel notches did not arm it (pull {})", h.app.ui.pull.pull());

@@ -123,7 +123,8 @@ impl<W: Widget> ScrollView<W> {
         }
     }
 
-    /// A horizontal scroller.
+    /// A horizontal scroller. A sideways pan or a tilt wheel scrolls it
+    /// (`Event::Scroll`'s `dx`), and so does a plain wheel.
     pub fn horizontal(content: W) -> Self {
         ScrollView { axis: Axis::Row, ..ScrollView::new(content) }
     }
@@ -461,11 +462,23 @@ impl<W: Widget> Node for ScrollView<W> {
             Axis::Row => p.x,
         };
         match *ev {
-            Event::Scroll { dy, .. } => {
+            Event::Scroll { dx, dy, .. } => {
                 // Wheel-up scrolls content down: the offset moves against
-                // `dy`. At an end, or with nothing to scroll, this
+                // the delta. At an end, or with nothing to scroll, this
                 // declines, and the parent gets the rest of the gesture.
-                self.scroll_by(-dy)
+                //
+                // **Along its own axis** (M92/T92.93). A vertical scroller
+                // reads `dy` and nothing else, so a sideways pan passes
+                // through it to a horizontal one outside. A horizontal
+                // scroller reads `dx` when the gesture has one, and `dy`
+                // when it has not: a plain wheel over a strip still
+                // scrolls it, as it did when the event had only `dy`.
+                let along = match self.axis {
+                    Axis::Column => dy,
+                    Axis::Row if !dx.is_zero() => dx.px(),
+                    Axis::Row => dy,
+                };
+                self.scroll_by(-along)
             }
             // **A drag on the bar** (M44/T44.10). The press takes the
             // thumb where it landed — or, on the track beside it, centres

@@ -562,6 +562,8 @@ struct ScrolledHost {
     states: [NodeState; ScrolledUi::NODE_COUNT],
     queue: InputQueue<64>,
     input: fulgurite::event::InputState,
+    /// The last event the agent enqueued, as it was enqueued.
+    last: Option<Event>,
 }
 
 const TIGHT: Constraints = Constraints { min_w: 0.0, max_w: 200.0, min_h: 0.0, max_h: 60.0 };
@@ -584,6 +586,7 @@ impl ScrolledHost {
             states: [NodeState::default(); ScrolledUi::NODE_COUNT],
             queue: InputQueue::new(),
             input: Default::default(),
+            last: None,
         };
         h.layout();
         h
@@ -598,6 +601,7 @@ impl AgentHost for ScrolledHost {
         TreeRef::of_root(&self.app.ui, &self.styles, &self.states)
     }
     fn enqueue(&mut self, ev: Event) {
+        self.last = Some(ev);
         self.queue.push(ev);
     }
     fn pump(&mut self) -> (u64, bool) {
@@ -614,6 +618,43 @@ impl AgentHost for ScrolledHost {
         }
         (1, handled)
     }
+}
+
+/// **`input.scroll` sends both axes** — M92/T92.93 (R-g-trait-11).
+///
+/// The method took `dy` and the event had nowhere to put anything else,
+/// so a drive could not send the sideways pan a person can. `dx` is
+/// optional and zero when absent; the reply carries what the event
+/// carries; and a distance beyond what one event holds is refused, not
+/// clamped, since a drive told "ok" would believe it had sent it.
+#[test]
+fn input_scroll_sends_a_horizontal_delta() {
+    let mut h = ScrolledHost::new();
+    let agent = Agent::new();
+    let r = scall(&mut h, &agent, "input.scroll", json!({ "selector": "#sc", "dx": 12.5, "dy": 0.0 }));
+    println!("input.scroll dx 12.5: reply {}; enqueued {:?}", r["result"], h.last);
+    assert!(
+        matches!(h.last, Some(Event::Scroll { dx, dy, .. }) if dx.px() == 12.5 && dy == 0.0),
+        "the event enqueued for `dx: 12.5` was {:?}",
+        h.last
+    );
+    assert_eq!(r["result"]["dx"], 12.5, "the reply does not say what was sent: {r}");
+    // A vertical scroller has no use for a sideways pan: unhandled, unmoved.
+    assert_eq!(r["result"]["handled"], false, "{r}");
+    assert_eq!(h.app.ui.sc.scroll, 0.0);
+
+    // Absent, it is zero, and the vertical half is as it was.
+    let r = scall(&mut h, &agent, "input.scroll", json!({ "selector": "#sc", "dy": -30.0 }));
+    assert!(matches!(h.last, Some(Event::Scroll { dx, dy, .. }) if dx.is_zero() && dy == -30.0), "{:?}", h.last);
+    assert_eq!((r["result"]["dx"].as_f64(), r["result"]["handled"].as_bool()), (Some(0.0), Some(true)), "{r}");
+
+    // Beyond one event's span: refused by name, and nothing enqueued.
+    h.last = None;
+    let r = scall(&mut h, &agent, "input.scroll", json!({ "selector": "#sc", "dx": 5000.0 }));
+    println!("input.scroll dx 5000: {}", r["error"]);
+    assert_eq!(r["error"]["code"], -32602, "a `dx` of 5000 px was accepted: {r}");
+    assert!(r["error"]["message"].as_str().is_some_and(|m| m.contains("`dx`")), "{r}");
+    assert!(h.last.is_none(), "a refused scroll was enqueued anyway: {:?}", h.last);
 }
 
 fn scall(h: &mut ScrolledHost, agent: &Agent, method: &str, params: Value) -> Value {

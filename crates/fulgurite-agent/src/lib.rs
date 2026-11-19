@@ -1020,9 +1020,29 @@ impl Agent {
                     None => 0.0,
                     Some(v) => coord(v.as_f64().unwrap_or(f64::NAN), "dy")?,
                 };
-                host.enqueue(Event::Scroll { x, y, dy });
+                // `dx` (M92/T92.93): the horizontal half, which the event
+                // keeps in sixteenths of a pixel across ±`Pan::MAX_PX`. A
+                // distance beyond that is refused rather than clamped: a
+                // drive that asked for 5 000 px must not be told it sent
+                // them. The reply's `dx` is what the event carries.
+                let dx = match params.get("dx") {
+                    None => fulgurite::Pan::ZERO,
+                    Some(v) => {
+                        let px = coord(v.as_f64().unwrap_or(f64::NAN), "dx")?;
+                        if px.abs() > fulgurite::Pan::MAX_PX {
+                            return Err((
+                                INVALID_PARAMS,
+                                format!("`dx` {px} is beyond what one scroll event carries (±{} px)", fulgurite::Pan::MAX_PX),
+                                Value::Null,
+                            ));
+                        }
+                        fulgurite::Pan::from_px(px)
+                    }
+                };
+                host.enqueue(Event::Scroll { x, y, dx, dy });
                 let (f, h) = host.pump();
-                Ok(json!({ "frame": self.reply_frame(), "host_frame": f, "handled": h, "at": [x, y], "dy": dy }))
+                Ok(json!({ "frame": self.reply_frame(), "host_frame": f, "handled": h, "at": [x, y],
+                           "dx": dx.px(), "dy": dy }))
             }
             "input.key" => {
                 let name = params.get("key").and_then(Value::as_str).ok_or((
@@ -1336,7 +1356,7 @@ impl Agent {
                         scroll_step(tree, i)
                     };
                     let Some((sx, sy, dy)) = step else { break };
-                    host.enqueue(Event::Scroll { x: sx, y: sy, dy });
+                    host.enqueue(Event::Scroll { x: sx, y: sy, dx: fulgurite::Pan::ZERO, dy });
                     host.pump();
                     steps += 1;
                 }

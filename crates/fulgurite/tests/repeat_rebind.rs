@@ -83,7 +83,7 @@ fn a_scrolled_row_is_laid_out_for_its_new_text() {
     // Scroll by three rows (a ring rebinds only the slots that changed,
     // so one row would leave one stale row to find), and mark only the list — what the host does
     // for a consumed wheel.
-    let ev = fulgurite::Event::Scroll { x: 10.0, y: st[li].pos.y + 10.0, dy: -3.0 * ROW_H };
+    let ev = fulgurite::Event::Scroll { x: 10.0, y: st[li].pos.y + 10.0, dx: fulgurite::Pan::ZERO, dy: -3.0 * ROW_H };
     assert!(Node::on_event(&mut ui.list, &ev, &EventCtx::for_event(li as u32, ev)), "setup: the wheel was not taken");
     inval.clear();
     inval.mark(li..li + 1);

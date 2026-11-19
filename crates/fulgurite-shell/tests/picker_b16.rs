@@ -121,8 +121,15 @@ fn a_long_file_list_is_a_window_that_scrolls() {
     println!("file pad {:?}+{:?}", pad.pos, pad.size);
     assert!(pad.size.h < 26.0 * 9.0 + 16.0, "the pad is {} px tall for 20 names", pad.size.h);
     let (x, y) = (pad.pos.x + 40.0, pad.pos.y + 8.0 + 13.0);
-    h.post(Event::Scroll { x, y, dy: -26.0 * 3.0 });
+    h.post(Event::Scroll { x, y, dx: fulgurite::Pan::ZERO, dy: -26.0 * 3.0 });
     let scrolled = h.pump();
+    // **A sideways pan is not a wheel up** — M92/T92.93. It arrives with
+    // `dy` 0, and the list counted "at least one row" from any wheel: a
+    // horizontal wheel line scrolled it back up a row, and consumed the
+    // event on the way.
+    h.post(Event::Scroll { x, y, dx: fulgurite::Pan::from_px(40.0), dy: 0.0 });
+    let panned = h.pump();
+    assert!(!panned, "a sideways pan was consumed by a list that only scrolls up and down");
     // The first row on show is now the fourth name.
     click(&mut h, x, y);
     println!("wheel handled={scrolled}; chose {}", h.app.ui.file.text());

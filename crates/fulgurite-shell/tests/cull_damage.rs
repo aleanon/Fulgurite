@@ -187,7 +187,7 @@ fn walk<I: Invalidation>(name: &str) -> Vec<Step> {
         // length changed has a difference on each side of the label.
         h.app.ui.side.readout.set(format!("step {k}"));
         h.invalidate_all();
-        h.post(Event::Scroll { x, y, dy: -WHEEL });
+        h.post(Event::Scroll { x, y, dx: fulgurite::Pan::ZERO, dy: -WHEEL });
         let handled = h.pump();
         // Everything since the last present: a pump may paint more than
         // once, and the mirror paints once per step.

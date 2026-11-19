@@ -73,7 +73,7 @@ fn relayout(ui: &mut Ui, styles: &[Style], st: &mut [NodeState]) {
 }
 
 fn wheel(ui: &mut Ui, dy: f32) -> bool {
-    let ev = fulgurite::Event::Scroll { x: 10.0, y: 10.0, dy };
+    let ev = fulgurite::Event::Scroll { x: 10.0, y: 10.0, dx: fulgurite::Pan::ZERO, dy };
     Node::on_event(&mut ui.list, &ev, &EventCtx::for_event(1, ev))
 }
 

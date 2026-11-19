@@ -30,6 +30,9 @@ consequence *shows* rather than that a value moved (M57/D1).
 `input.pointerDown`, `input.pointerUp`, `input.invokeAction`,
 `input.compose` (an input-method step: `{text, commit}` or `{cancel:
 true}`, through the same route the window's IME takes).
+`input.scroll` takes `dy` and, for a sideways pan, `dx` (M92/T92.93);
+its reply carries the `dx` the event holds, and a `dx` beyond one
+event's span is refused.
 `input.hover` takes `rest: true` to deliver the hover intent a resting
 pointer gets after `LINGER_MS` at once instead of after the wait
 (`Host::rest_now`); its reply says whether one was pending (`rested`).

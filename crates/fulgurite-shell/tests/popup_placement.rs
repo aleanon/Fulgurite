@@ -113,7 +113,7 @@ fn a_list_taller_than_the_window_fits_and_scrolls() {
     println!("16 options: list {} px tall at y {} in a 300 px window", list.size.h, list.pos.y);
     assert!(list.pos.y >= 0.0 && list.pos.y + list.size.h <= 300.5, "the list ran off the window");
     let (x, y) = (list.pos.x + 20.0, list.pos.y + list.size.h / 2.0);
-    host.post(Event::Scroll { x, y, dy: -60.0 });
+    host.post(Event::Scroll { x, y, dx: fulgurite::Pan::ZERO, dy: -60.0 });
     assert!(host.pump(), "a wheel over a list that does not fit was not taken");
 }
 

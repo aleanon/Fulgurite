@@ -67,7 +67,7 @@ fn rows_hover_and_a_press_selects_once() {
 fn a_wheel_over_the_header_scrolls_the_rows() {
     let mut h = host();
     let g = grid(&h);
-    h.post(Event::Scroll { x: g.pos.x + 60.0, y: g.pos.y + 10.0, dy: -48.0 });
+    h.post(Event::Scroll { x: g.pos.x + 60.0, y: g.pos.y + 10.0, dx: fulgurite::Pan::ZERO, dy: -48.0 });
     let handled = h.pump();
     println!("wheel over the header: handled {handled}, scroll {}", h.app.ui.g.rows.scroll);
     assert!(handled && h.app.ui.g.rows.scroll > 0.0, "a wheel over the header scrolled nothing");
@@ -307,7 +307,7 @@ fn grows<I: fulgurite::invalidate::Invalidation>(strategy: &str) {
     h.pump();
     // To the end, by a wheel, which clamps against the viewport it sees.
     let r = rows(&h);
-    h.post(Event::Scroll { x: r.pos.x + 60.0, y: r.pos.y + 40.0, dy: -1.0e7 });
+    h.post(Event::Scroll { x: r.pos.x + 60.0, y: r.pos.y + 40.0, dx: fulgurite::Pan::ZERO, dy: -1.0e7 });
     h.pump();
     let short = rows(&h).size.h;
     let at_end = h.app.ui.g.rows.scroll;

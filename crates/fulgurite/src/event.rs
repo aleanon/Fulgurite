@@ -177,6 +177,43 @@ pub enum PointerButton {
     Middle,
 }
 
+/// A horizontal scroll distance — [`Event::Scroll`]'s `dx`, M92/T92.93.
+///
+/// Sixteenths of a logical pixel in sixteen bits, because that is the
+/// room the event has (see the variant). A sixteenth is finer than any
+/// surface this draws to resolves, and one event spans ±2 047 px, which
+/// a wheel event does not reach: it is a hundred wheel lines at the
+/// window's 20 px a line. **A distance beyond the span is clamped to
+/// it**, not wrapped; the agent's `input.scroll` refuses one instead,
+/// since a test that asked for 5 000 px should not get 2 047.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "observe", derive(serde::Serialize, serde::Deserialize))]
+pub struct Pan(i16);
+
+impl Pan {
+    /// No horizontal movement: what a plain wheel sends.
+    pub const ZERO: Pan = Pan(0);
+    /// The furthest one event reaches either way, in logical pixels.
+    pub const MAX_PX: f32 = i16::MAX as f32 / 16.0;
+
+    /// From logical pixels, rounded to the nearest sixteenth and clamped
+    /// to [`Pan::MAX_PX`] either way. A NaN is no movement.
+    pub fn from_px(px: f32) -> Pan {
+        // A float-to-integer cast saturates, and takes NaN to zero.
+        // The span is the same both ways.
+        Pan((crate::num::round(px * 16.0) as i16).max(-i16::MAX))
+    }
+
+    /// In logical pixels.
+    pub fn px(self) -> f32 {
+        self.0 as f32 / 16.0
+    }
+
+    pub fn is_zero(self) -> bool {
+        self.0 == 0
+    }
+}
+
 /// How long after the last wheel event a gesture counts as ended —
 /// [`Event::ScrollEnd`]. Long enough to span the gaps between a touchpad's
 /// events, short enough that a spring-back feels like a release.
@@ -232,7 +269,24 @@ pub enum Event {
     /// Synthesized by `dispatch`, never enqueued by a host: it *is* the
     /// move, asked differently.
     Hover { x: f32, y: f32 },
-    Scroll { x: f32, y: f32, dy: f32 },
+    /// A wheel or a two-finger pan at `(x, y)`: `dy` down the screen and
+    /// `dx` across it, in logical pixels, with the wheel's sign (the
+    /// content's offset moves against it).
+    ///
+    /// **`dx` since M92/T92.93** (R-g-trait-11). The event carried `dy`
+    /// alone and the window's translation dropped the horizontal half of
+    /// every wheel line and trackpad delta, so a tilt wheel and a sideways
+    /// pan reached nothing. No stock widget has a horizontal axis yet, so
+    /// nothing consumes it: each matches `{ dy, .. }` as before, and a
+    /// wheel that moved only sideways bubbles past them unhandled.
+    ///
+    /// **`dx` is a [`Pan`], not an `f32`, and that was measured rather
+    /// than chosen**, as [`Event::Touch`]'s `u32` id was: this variant
+    /// was already what makes `Event` 16 bytes, and a fourth `f32` makes
+    /// it 20 and `InputQueue<64>` 1 304 where it is 1 048
+    /// (`crates/fulgurite/tests/modifiers.rs` holds both). A `Pan` sits
+    /// in the two bytes of padding after the tag.
+    Scroll { x: f32, y: f32, dx: Pan, dy: f32 },
     Key { key: Key, down: bool },
     Text { ch: char },
     /// Focus arrived at (`gained`) or left this node — M57/A7
@@ -755,7 +809,8 @@ impl PartialEq for WriteCount {
 /// Until 2026-09-07 the capacity was a fixed 64 and `Event`'s 16 bytes
 /// were treated as the constraint — every vocabulary decision was
 /// negotiated against a number nobody had chosen, because 16 is simply
-/// what `Scroll { x, y, dy }` happened to need. The real constraint is
+/// what `Scroll { x, y, dy }` happened to need (and still is, with the
+/// horizontal delta in its padding — M92/T92.93). The real constraint is
 /// this struct: `CAP * size_of::<Event>()` plus bookkeeping, which at
 /// 64 is 1 048 bytes, 0.8% of the M13 device's 128 KB
 /// (`docs/results-embedded.md`).
