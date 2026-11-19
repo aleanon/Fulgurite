@@ -2895,7 +2895,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-mob-4 | S3 | T92.52 | open | mobile; typing on Android is in T92.50 |
 | R-g-mob-5 | S3 | T92.53 | open | mobile |
 | R-g-mob-6 | S3 | T92.55 | open | mobile |
-| R-g-mob-7 | S3 | T92.24 | open | mobile |
+| R-g-mob-7 | S3 | T92.24 | fixed-unshown | `455e6130`; the iOS default graph listed 2 X11 crates, now 0; a graph read and a type-check, nothing ran on iOS |
 | R-g-mob-8 | S3 | T92.51 | open | mobile |
 | R-g-mob-9 | S3 | T92.54 | open | mobile |
 | R-g-mob-10 | S3 | T92.55 | open | plausible; mobile |
@@ -2910,7 +2910,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-desk-9 | S3 | T92.54 | open | desktop-shell-winit |
 | R-g-desk-10 | S4 | T92.67 | open | desktop-shell-winit |
 | R-g-desk-11 | S3 | T92.68 | open | desktop-shell-winit |
-| R-g-desk-12 | S3 | T92.24 | open | desktop-shell-winit; Wayland leg needs D17 |
+| R-g-desk-12 | S3 | T92.24 | fixed | `455e6130`, `04ea9a72`; Windows and macOS type-check in CI; the Wayland leg compares its canvas with a headless frame, 0 bytes differ, 13,234 under the injection |
 | R-g-desk-13 | S4 | T92.68 | open | desktop-shell-winit |
 | R-g-raster-2 | S3 | T92.65 | open | software-raster |
 | R-g-raster-3 | S3 | T92.47 | open | software-raster |
@@ -2936,11 +2936,11 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-gpu-12 | S4 | T92.81 | open | plausible; gpu-backend |
 | R-g-gpu-13 | S4 | T92.82 | open | gpu-backend |
 | R-g-feat-2 | S3 | T92.20 | fixed | `a1b38205`; the narrowest build listed 12 Wayland crates of 91; an X11-only build lists 0 of 54 |
-| R-g-feat-4 | S3 | T92.23 | open | feature-flags |
+| R-g-feat-4 | S3 | T92.23 | fixed | `e2e8da51`; an impl without a node count built in one feature set and not the other; E0046 both ways |
 | R-g-feat-5 | S3 | T92.25 | open | feature-flags |
-| R-g-feat-7 | S3 | T92.24 | open | feature-flags |
+| R-g-feat-7 | S3 | T92.24 | not-reproduced | T92.24: a type error under the dialogs feature already failed an existing row; the feature alone is added to `just backends` at `455e6130` |
 | R-g-feat-8 | S4 | T92.25 | open | feature-flags |
-| R-g-feat-9 | S3 | T92.23 | open | feature-flags |
+| R-g-feat-9 | S3 | T92.23 | fixed | `e2e8da51`; a third-party widget behind its own feature published nothing; role and value now, in a fixture outside the crates |
 | R-g-feat-10 | S4 | T92.41 | open | feature-flags; decided there with the device renderer |
 | R-g-feat-11 | S3 | T92.21 | fixed | `5b117774`; one GPU back end is nameable; 43 GPU tests pass on a Vulkan-only build under lavapipe |
 | R-g-feat-14 | S4 | T92.25 | open | plausible; feature-flags |
@@ -2949,7 +2949,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-trait-3 | S3 | T92.16 | fixed | `ad9e66e7`; text paints through a trait in the core; second implementation over the baked face; kill fired on two shapes and passed on the third, read under load |
 | R-g-trait-6 | S3 | T92.35 | fixed | `d7c081f0`; pacing is on plain durations in the core; a headless second host on the driver records 25 frames in 3000 ms, 0 under the injection |
 | R-g-trait-7 | S3 | T92.32 | fixed | `ce76de0d`; a program carries its spawner and its retention; 3 spawns for 3 jobs, 0 with the install dropped |
-| R-g-trait-8 | S3 | T92.23 | open | trait-architecture |
+| R-g-trait-8 | S3 | T92.23 | fixed | `19744566`; seven enums are non-exhaustive, the paint command is not, with the reason; a missing cursor row fails by name |
 | R-g-trait-9 | S3 | T92.94 | open | trait-architecture |
 | R-g-trait-10 | S3 | T92.20 | fixed | `a1b38205`, `5b117774`; windowing and GPU back ends are features; a Vulkan-only build lists 0 GLES and 0 web features |
 | R-g-trait-11 | S3 | T92.93 | fixed | `679c3e50`; a horizontal wheel line was lost; the event carries both axes in 16 B and a horizontal scroller reads its own |
@@ -2959,7 +2959,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-api-2 | S3 | T92.98 | open | public-api-consumer |
 | R-g-api-3 | S3 | T92.62 | open | public-api-consumer; item (c); waits on D14 |
 | R-g-api-4 | S3 | T92.92 | fixed | `40daaa34`; options read at run time did not build (E0597); a file picker lists three names read from a directory |
-| R-g-api-7 | S2 | T92.23 | open | public-api-consumer |
+| R-g-api-7 | S2 | T92.23 | fixed | `e2e8da51`; a default showcase published 0 named tabs and a generic container; 18 tabs and a label now, with no widget-crate feature to forget |
 | R-g-api-8 | S3 | T92.32 | fixed | `ce76de0d`; a palette keyed on state: 288 px in the dark accent on the click frame, 0 with the key not asked |
 | R-g-api-10 | S3 | T92.20 | split | windowing half fixed at `a1b38205`; softbuffer half fixed at `df2c2ae5`; text feature half open, T92.25 |
 | R-g-api-11 | S3 | T92.99 | open | public-api-consumer |
@@ -2983,7 +2983,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-widgets-5 | S3 | T92.44 | open | widgets-crate; pickers wait on T92.72 |
 | R-g-widgets-6 | S3 | T92.72 | open | widgets-crate |
 | R-g-widgets-7 | S3 | T92.56 | open | widgets-crate |
-| R-g-widgets-8 | S3 | T92.23 | open | widgets-crate |
+| R-g-widgets-8 | S3 | T92.23 | fixed | `e2e8da51`; a widget literal built with one feature set and not the other; the same answer both ways (fields private with setters, not as the plan wrote it) |
 | R-g-widgets-9 | S3 | T92.72 | open | widgets-crate |
 | R-g-widgets-10 | S3 | T92.70 | open | widgets-crate |
 | R-g-widgets-12 | S4 | T92.72 | open | widgets-crate |
@@ -3002,7 +3002,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-deps-2 | S3 | T92.2 | fixed | `e2f4f28f`; profiles in the root manifest, `just profile-sizes` |
 | R-g-deps-3 | S3 | T92.2 | fixed | `7ba41c55`; `simd` on a default build is SSE2, counted and re-measured |
 | R-g-deps-4 | S3 | T92.97 | open | deps-build |
-| R-g-deps-5 | S3 | T92.24 | open | deps-build |
+| R-g-deps-5 | S3 | T92.24 | split | local tier fixed at `455e6130` (144 cross-target type-check rows in `just ci`; a planted error fails by name); hosted jobs open, T92.97 |
 | R-g-deps-6 | S3 | T92.25 | open | deps-build |
 | R-g-deps-7 | S3 | T92.22 | fixed | `df2c2ae5`; softbuffer is optional: 96,848 B and 4 crates leave a GPU-only build |
 | R-g-deps-8 | S3 | T92.97 | open | deps-build |
@@ -3016,7 +3016,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-2 | S4 | T92.45 | measured | `3b470a9a`; T92.3 probe, clean: riscv32imc builds and links; not runnable here |
 | R-g-close-3 | S4 | T92.24 | measured | `3b470a9a`; T92.3 probe, clean: Windows type-checks, 21 of 21 |
 | R-g-close-4 | S4 | T92.24 | measured | `3b470a9a`; T92.3 probe, clean: macOS type-checks, 21 of 21 |
-| R-g-close-5 | S3 | T92.24 | open | T92.3 probe: dialogs fails on iOS inside rfd |
+| R-g-close-5 | S3 | T92.24 | fixed-unshown | `455e6130`; dialogs failed for iOS and Android inside rfd; it type-checks on both, nothing ran on a phone |
 | R-g-close-6 | S3 | T92.20 | fixed | `a1b38205`; agent with a11y exited 101; it builds, and so does every feature at once |
 | R-g-close-7 | S4 | T92.67 | measured | `3b470a9a`; T92.3 probe, clean: Xephyr delivers VisibilityNotify |
 | R-g-close-8 | S4 | T92.49 | measured | `3b470a9a`; T92.3 probe, clean: thumb C toolchain installed, D16 met |
@@ -3046,4 +3046,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-32 | S4 | T92.99 | open | T92.93: a fill-height scroll view inside a vertical one lays out at height 0 |
 | R-g-close-33 | S2 | T92.25 | open | T92.20: the tray size gate (K90c) fires at 3,322,552 B against 3,300,000 because the default window stopped sharing code with it; the owner decides |
 | R-g-close-34 | S4 | T92.80 | open | T92.22: starting a window with no display still panics, though running one now returns an error |
+| R-g-close-35 | S3 | T92.96 | open | T92.23: a scroll view publishes a role and nothing else, so content scrolled out is unhidden and cannot be scrolled to by assistive technology |
+| R-g-close-36 | S3 | T92.96 | open | T92.23: an accessibility action on a control in a repeater row is routed only when it is the default action |
+| R-g-close-37 | S4 | T92.96 | open | T92.23: the action mapping drops a text set-value and every scroll action; the instance id asserts in debug builds only |
 <!-- ledger:end -->

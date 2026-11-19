@@ -1507,3 +1507,21 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: The event loop is built with an expect, so a missing display is a panic where a missing backend is now an error value.
 - Showing: A reading, made while building T92.22. Not shown red.
 - Fix: A second variant of the run error.
+
+**R-g-close-35: a scroll view tells a screen reader nothing but its role**
+- Severity S3. Goal: desktop. Location: `crates/fulgurite-widgets/src/scroll.rs`. Task: T92.96.
+- Claim: It publishes no clip, no offset and no scroll action, so content scrolled out of view is in the tree at bounds outside the viewport, unhidden, and cannot be scrolled to.
+- Showing: A reading of the two accessibility modules, made in T92.23. Not shown red.
+- Fix: Publish the clip and the scroll actions; hide what is clipped away.
+
+**R-g-close-36: a row's control honours only its default action**
+- Severity S3. Goal: desktop. Location: `crates/fulgurite-shell/src/session.rs`. Task: T92.96.
+- Claim: An accessibility action on a control inside a repeater row is routed only when it is the default one, so a slider in a row advertises increment and does not honour it.
+- Showing: A reading, made in T92.23. Not shown red.
+- Fix: Route every advertised action to a row.
+
+**R-g-close-37: two gaps in the accessibility mapping**
+- Severity S4. Goal: desktop. Location: `crates/fulgurite-shell/src/a11y.rs`. Task: T92.96.
+- Claim: The action mapping drops a text set-value and every scroll action; and the instance id asserts its container index in debug builds only, never the row or template fields.
+- Showing: A reading, made in T92.23. Not shown red.
+- Fix: Map them, or stop advertising them.
