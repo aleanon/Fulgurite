@@ -41,15 +41,23 @@
 //! PNG, which is lossless, so RGBA8 written is RGBA8 read.
 //!
 //! Behind the default-on `clipboard` feature. Without it — and on
-//! Android, where arboard has no backend (M54/T54.8) — the type still
-//! exists and every operation is a no-op, so a host does not need a
-//! `cfg` around its Ctrl+C.
+//! Android and iOS, where arboard has no backend (M54/T54.8;
+//! M92/T92.24) — the type still exists and every operation is a no-op,
+//! so a host does not need a `cfg` around its Ctrl+C.
+//!
+//! **iOS is named, not left to arboard** (R-g-mob-7). arboard picks its
+//! X11 implementation for every `unix` target that is not macOS, Android
+//! or emscripten, and iOS is one: until M92 the default features put
+//! x11rb in an iOS build's graph, and `Clipboard::BUILT` read `true`
+//! there for a clipboard that could never open.
+//! `scripts/check_backend_sets.sh` reads the graph for both mobile
+//! targets.
 
 // The unixes arboard drives through X11, where its Linux extension
 // traits — and so the primary selection — exist.
-#[cfg(all(feature = "clipboard", unix, not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))))]
+#[cfg(all(feature = "clipboard", unix, not(any(target_os = "macos", target_os = "android", target_os = "ios", target_os = "emscripten"))))]
 use arboard::{GetExtLinux, LinuxClipboardKind, SetExtLinux};
-#[cfg(all(feature = "clipboard-image", not(target_os = "android")))]
+#[cfg(all(feature = "clipboard-image", not(any(target_os = "android", target_os = "ios"))))]
 use arboard::ImageData;
 
 /// A handle on the system clipboard.
@@ -59,7 +67,7 @@ use arboard::ImageData;
 /// a handle dropped after each copy would put text on the clipboard that
 /// vanishes the moment the user switches windows.
 pub struct Clipboard {
-    #[cfg(all(feature = "clipboard", not(target_os = "android")))]
+    #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_os = "ios"))))]
     inner: Option<arboard::Clipboard>,
 }
 
@@ -75,16 +83,16 @@ impl Clipboard {
     /// every operation is a no-op and a request is answered
     /// `Refused(Unsupported)`; `true` with no clipboard found at run time
     /// ([`Clipboard::is_open`]) is a platform that failed.
-    pub const BUILT: bool = cfg!(all(feature = "clipboard", not(target_os = "android")));
+    pub const BUILT: bool = cfg!(all(feature = "clipboard", not(any(target_os = "android", target_os = "ios"))));
 
     /// Whether this build can reach the primary selection:
     /// [`Clipboard::BUILT`] on the unixes arboard drives through X11.
     pub const HAS_PRIMARY: bool =
-        cfg!(all(feature = "clipboard", unix, not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))));
+        cfg!(all(feature = "clipboard", unix, not(any(target_os = "macos", target_os = "android", target_os = "ios", target_os = "emscripten"))));
 
     /// Whether this build can put images on the clipboard and read them
     /// back: [`Clipboard::BUILT`] with the default-off `clipboard-image`.
-    pub const HAS_IMAGE: bool = cfg!(all(feature = "clipboard-image", not(target_os = "android")));
+    pub const HAS_IMAGE: bool = cfg!(all(feature = "clipboard-image", not(any(target_os = "android", target_os = "ios"))));
 
     /// Open it, or degrade to a no-op.
     ///
@@ -95,7 +103,7 @@ impl Clipboard {
     /// should look like.
     pub fn new() -> Self {
         Clipboard {
-            #[cfg(all(feature = "clipboard", not(target_os = "android")))]
+            #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_os = "ios"))))]
             inner: arboard::Clipboard::new().ok(),
         }
     }
@@ -105,40 +113,40 @@ impl Clipboard {
     /// the desktop's clipboard.
     pub fn closed() -> Self {
         Clipboard {
-            #[cfg(all(feature = "clipboard", not(target_os = "android")))]
+            #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_os = "ios"))))]
             inner: None,
         }
     }
 
     /// Whether a clipboard was found when this handle was opened.
     pub fn is_open(&self) -> bool {
-        #[cfg(all(feature = "clipboard", not(target_os = "android")))]
+        #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_os = "ios"))))]
         return self.inner.is_some();
-        #[cfg(not(all(feature = "clipboard", not(target_os = "android"))))]
+        #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_os = "ios")))))]
         false
     }
 
     /// Put `text` on the clipboard. Returns whether it got there.
-    #[cfg(all(feature = "clipboard", not(target_os = "android")))]
+    #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_os = "ios"))))]
     pub fn set(&mut self, text: &str) -> bool {
         self.inner.as_mut().is_some_and(|c| c.set_text(text).is_ok())
     }
 
     /// Without the feature there is nowhere to put it.
-    #[cfg(not(all(feature = "clipboard", not(target_os = "android"))))]
+    #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_os = "ios")))))]
     pub fn set(&mut self, text: &str) -> bool {
         let _ = text;
         false
     }
 
     /// Read the clipboard's text, if it has any.
-    #[cfg(all(feature = "clipboard", not(target_os = "android")))]
+    #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_os = "ios"))))]
     pub fn get(&mut self) -> Option<String> {
         self.inner.as_mut().and_then(|c| c.get_text().ok())
     }
 
     /// Without the feature there is nothing to read.
-    #[cfg(not(all(feature = "clipboard", not(target_os = "android"))))]
+    #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_os = "ios")))))]
     pub fn get(&mut self) -> Option<String> {
         None
     }
@@ -147,26 +155,26 @@ impl Clipboard {
     /// alternative a reader that cannot take HTML pastes. Returns whether
     /// it got there. On X11 the HTML is offered as `text/html`, byte for
     /// byte, and `alt` as plain UTF-8 text.
-    #[cfg(all(feature = "clipboard", not(target_os = "android")))]
+    #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_os = "ios"))))]
     pub fn set_html(&mut self, html: &str, alt: &str) -> bool {
         self.inner.as_mut().is_some_and(|c| c.set_html(html, Some(alt)).is_ok())
     }
 
     /// Without the feature there is nowhere to put it.
-    #[cfg(not(all(feature = "clipboard", not(target_os = "android"))))]
+    #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_os = "ios")))))]
     pub fn set_html(&mut self, html: &str, alt: &str) -> bool {
         let _ = (html, alt);
         false
     }
 
     /// Read the clipboard as HTML, if it holds any.
-    #[cfg(all(feature = "clipboard", not(target_os = "android")))]
+    #[cfg(all(feature = "clipboard", not(any(target_os = "android", target_os = "ios"))))]
     pub fn get_html(&mut self) -> Option<String> {
         self.inner.as_mut().and_then(|c| c.get().html().ok())
     }
 
     /// Without the feature there is nothing to read.
-    #[cfg(not(all(feature = "clipboard", not(target_os = "android"))))]
+    #[cfg(not(all(feature = "clipboard", not(any(target_os = "android", target_os = "ios")))))]
     pub fn get_html(&mut self) -> Option<String> {
         None
     }
@@ -176,7 +184,7 @@ impl Clipboard {
     /// `rgba` is not `4 × width × height` bytes, and always `false`
     /// without `clipboard-image` ([`Clipboard::HAS_IMAGE`]).
     pub fn set_image(&mut self, width: u32, height: u32, rgba: &[u8]) -> bool {
-        #[cfg(all(feature = "clipboard-image", not(target_os = "android")))]
+        #[cfg(all(feature = "clipboard-image", not(any(target_os = "android", target_os = "ios"))))]
         {
             if rgba.len() != 4 * width as usize * height as usize {
                 return false;
@@ -184,7 +192,7 @@ impl Clipboard {
             let image = ImageData { width: width as usize, height: height as usize, bytes: rgba.into() };
             self.inner.as_mut().is_some_and(|c| c.set_image(image).is_ok())
         }
-        #[cfg(not(all(feature = "clipboard-image", not(target_os = "android"))))]
+        #[cfg(not(all(feature = "clipboard-image", not(any(target_os = "android", target_os = "ios")))))]
         {
             let _ = (width, height, rgba);
             false
@@ -194,9 +202,9 @@ impl Clipboard {
     /// Read the clipboard as an RGBA8 image — `(width, height, rgba)` —
     /// if it holds one; always `None` without `clipboard-image`.
     pub fn get_image(&mut self) -> Option<(u32, u32, Vec<u8>)> {
-        #[cfg(all(feature = "clipboard-image", not(target_os = "android")))]
+        #[cfg(all(feature = "clipboard-image", not(any(target_os = "android", target_os = "ios"))))]
         return self.inner.as_mut().and_then(|c| c.get_image().ok()).map(|i| (i.width as u32, i.height as u32, i.bytes.into_owned()));
-        #[cfg(not(all(feature = "clipboard-image", not(target_os = "android"))))]
+        #[cfg(not(all(feature = "clipboard-image", not(any(target_os = "android", target_os = "ios")))))]
         None
     }
 
@@ -204,9 +212,9 @@ impl Clipboard {
     /// there; always `false` where there is none
     /// ([`Clipboard::HAS_PRIMARY`]). The clipboard is left alone.
     pub fn set_primary(&mut self, text: &str) -> bool {
-        #[cfg(all(feature = "clipboard", unix, not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))))]
+        #[cfg(all(feature = "clipboard", unix, not(any(target_os = "macos", target_os = "android", target_os = "ios", target_os = "emscripten"))))]
         return self.inner.as_mut().is_some_and(|c| c.set().clipboard(LinuxClipboardKind::Primary).text(text).is_ok());
-        #[cfg(not(all(feature = "clipboard", unix, not(any(target_os = "macos", target_os = "android", target_os = "emscripten")))))]
+        #[cfg(not(all(feature = "clipboard", unix, not(any(target_os = "macos", target_os = "android", target_os = "ios", target_os = "emscripten")))))]
         {
             let _ = text;
             false
@@ -216,9 +224,9 @@ impl Clipboard {
     /// Read the primary selection's text, if it has any; always `None`
     /// where there is none ([`Clipboard::HAS_PRIMARY`]).
     pub fn get_primary(&mut self) -> Option<String> {
-        #[cfg(all(feature = "clipboard", unix, not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))))]
+        #[cfg(all(feature = "clipboard", unix, not(any(target_os = "macos", target_os = "android", target_os = "ios", target_os = "emscripten"))))]
         return self.inner.as_mut().and_then(|c| c.get().clipboard(LinuxClipboardKind::Primary).text().ok());
-        #[cfg(not(all(feature = "clipboard", unix, not(any(target_os = "macos", target_os = "android", target_os = "emscripten")))))]
+        #[cfg(not(all(feature = "clipboard", unix, not(any(target_os = "macos", target_os = "android", target_os = "ios", target_os = "emscripten")))))]
         None
     }
 }

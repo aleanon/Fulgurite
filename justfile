@@ -514,7 +514,7 @@ bench-lock +cmd:
 # decision CI gets to make.
 
 # Release-shape rustdoc, binsize, and the exhaustive f32 check.
-check-extra: floats thumb wire32 stack gpu simd threads book agent-symbols clipboard-image-symbols tray-symbols release-window-shape backends compare-smoke
+check-extra: floats thumb wire32 stack gpu simd threads book agent-symbols clipboard-image-symbols tray-symbols release-window-shape backends cross-check compare-smoke
     # Release-shape rustdoc: `--workspace` hides broken links that point at
     # items which only exist behind `observe`/`reload`.
     RUSTDOCFLAGS="-D warnings" cargo doc -p fulgurite --no-deps
@@ -1208,10 +1208,20 @@ a11y-cost:
     ./scripts/bench_lock.sh python3 scripts/a11y_cost.py target/showcase-plain target/showcase-a11y
     uptime
 
-# M54/T54.0 (R12-F6): `cargo check` of each crate for Android, one line per
-# configuration with its exit status. Manual, like the GPU recipes.
+# M92/T92.24: the platforms nothing here can run, type-checked. `cargo
+# check` of the core, the widgets, the shell and the window crate (no
+# defaults, defaults, every feature of its manifest alone, all of them)
+# for one Windows target, one Apple desktop target, iOS and Android: one
+# line a row, and a count beside its bound. It links and runs nothing. A
+# row whose build script cannot run for a target is a skip (exit 77)
+# unless scripts/cross-check.allow lists it by name. In `check-extra`.
+cross-check:
+    ./scripts/cross_check.sh
+
+# The two phone targets of `cross-check` (M54/T54.0 was Android alone, by
+# hand; M92/T92.24 put it in the tier and added iOS).
 mobile-check:
-    ./scripts/mobile_check.sh
+    ./scripts/cross_check.sh aarch64-linux-android aarch64-apple-ios
 
 # Every live check against a fresh window (scripts/ui_check.py is the list
 # — do not restate it here, it drifted to six once already). Rung 4's gate;

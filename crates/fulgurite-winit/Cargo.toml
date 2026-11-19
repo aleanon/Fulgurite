@@ -222,7 +222,8 @@ dnd = []
 # above; docs/results-a11y-platform.md has a11y's 95 -> 166). The
 # 2026-09-07 "79" counted the whole workspace graph (218 -> 297), as the
 # old "11" and "62" did. An application that never opens a file should
-# not carry it.
+# not carry it. On Android and iOS it adds nothing: `rfd` is a dependency
+# of the desktop targets only, and `Dialogs` answers `None` (M92/T92.24).
 dialogs = ["dep:rfd"]
 # The GPU renderer (T15.12). Default-OFF, and the most expensive feature
 # in this workspace on every axis measured: +37 crates, +6.97 MB of
@@ -296,14 +297,6 @@ fulgurite-shell = { path = "../fulgurite-shell", features = ["truetype"] }
 # the crate does not build without it.
 winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
 softbuffer = { version = "0.4", optional = true, default-features = false }
-# The platform's file pickers (T15.11). `gtk3` rather than
-# `xdg-portal`, measured 2026-09-07 over the whole workspace graph: gtk3
-# 79 crates (218 -> 297) and xdg-portal 273 (218 -> 491); +10 for gtk3
-# by K2's per-crate method (2026-10-04, see `dialogs`). The portal is
-# dearer because the portal backend
-# pulls an async runtime for a dialog this framework opens
-# synchronously. Neither is cheap, which is why the feature is off.
-rfd = { version = "0.15", optional = true, default-features = false, features = ["gtk3"] }
 # The GPU renderer. Optional, and its own crate, which is the gate the
 # M15 policy asks for: nothing pulls wgpu unless a manifest says so.
 # Without its default back ends: `gpu` and its four single-back-end relatives name
@@ -331,8 +324,28 @@ notify = { version = "8", optional = true }
 # so with it in the ordinary table the default features could not even
 # `cargo check` for `aarch64-linux-android`. There the `clipboard`
 # feature compiles the no-op `Clipboard` (see clipboard.rs).
-[target.'cfg(not(target_os = "android"))'.dependencies]
+#
+# **Nor on iOS** (M92/T92.24, R-g-mob-7). arboard has no UIKit backend
+# either, and it does not fail there: it selects its X11 implementation
+# for every `unix` target but macOS, Android and emscripten, so an iOS
+# build with the default features carried x11rb and x11rb-protocol
+# (`cargo tree --target aarch64-apple-ios`). `scripts/check_backend_sets.sh`
+# holds the count at 0 for both mobile targets.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 arboard = { version = "3", optional = true, default-features = false }
+# The platform's file pickers (T15.11). `gtk3` rather than
+# `xdg-portal`, measured 2026-09-07 over the whole workspace graph: gtk3
+# 79 crates (218 -> 297) and xdg-portal 273 (218 -> 491); +10 for gtk3
+# by K2's per-crate method (2026-10-04, see `dialogs`). The portal is
+# dearer because the portal backend
+# pulls an async runtime for a dialog this framework opens
+# synchronously. Neither is cheap, which is why the feature is off.
+#
+# **In this table since M92/T92.24** (R-g-close-5): `rfd` has no Android
+# or iOS back end, and with it in the ordinary table `dialogs` failed to
+# type-check for either inside `rfd` itself. On those targets the feature
+# compiles the `Dialogs` that answers `None` (dialog.rs).
+rfd = { version = "0.15", optional = true, default-features = false, features = ["gtk3"] }
 
 # M90/T90.7: the Linux tray (the `tray` feature's comment has its cost).
 # `default-features = false` with `blocking` and `async-io` is the plan's

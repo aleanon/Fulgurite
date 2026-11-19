@@ -31,8 +31,13 @@ desktop-only, plus a `no_std` core with no driver.
 
 **But `cargo check` does not link, and it completes** (M54/T54.8,
 R12-F6 — this paragraph said until then that it "cannot complete"). `just
-mobile-check` type-checks for `aarch64-linux-android` (declared in
-`rust-toolchain.toml`) and prints one line per configuration:
+mobile-check` type-checks for `aarch64-linux-android` and, since
+M92/T92.24, `aarch64-apple-ios` (both declared in
+`rust-toolchain.toml`). It is the two phone targets of `just
+cross-check`, which is in `just ci`, and it prints one line per
+configuration: the three library crates, then the window crate with no
+optional feature, with its defaults, with each feature of its manifest
+alone and with all of them. For Android the summary is:
 
 | configuration | checks |
 |---|---|
@@ -41,7 +46,15 @@ mobile-check` type-checks for `aarch64-linux-android` (declared in
 | … with `reload`, `hot` and `agent` | yes |
 | … with its **default** features (`clipboard`) | yes, since T54.8: `arboard` has no Android backend, so it is a target-gated dependency and `clipboard` is a no-op there |
 | … with `a11y` | yes (`accesskit_winit` has an Android backend) |
-| … with `dialogs` | **no** — `rfd` has no Android file dialog; the feature is desktop-only and default-off |
+| … with `dialogs` | yes, since M92/T92.24: `rfd` has no Android file dialog, so it is a dependency of the desktop targets only and `Dialogs` answers `None` there (it failed inside `rfd` until then) |
+| … with every other feature alone, and with all of them | yes: 36 rows of 36 (`docs/results-consumers.md`, "Cross-target type-checks") |
+
+**iOS reads the same**: 36 of 36, with no activity feature to name. Its
+default features listed an X11 clipboard client until T92.24 (arboard
+picks its X11 implementation for a unix it does not know); `arboard` is
+gated off both phones now and the clipboard is the no-op there. Nothing
+has been linked or started for iOS: there is no Apple linker or SDK on
+the reference machine.
 
 `winit/android-native-activity` (or `-game-activity`) must come from the
 application: winit refuses to build for Android without one, and which

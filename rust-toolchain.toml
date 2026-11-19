@@ -5,9 +5,21 @@ components = ["rustfmt", "clippy"]
 # for the M13 device. Declared here so a clean checkout gets it with the
 # toolchain (M43/T43.14, R17-F10); scripts/check_toolchain_targets.sh
 # refuses a `--target` the justfile or a script uses that is not listed.
-# `just mobile-check` (M54/T54.0) type-checks for Android; `cargo check`
-# links nothing, so no NDK is needed, only the target's std.
+# `just cross-check` (M92/T92.24; `just mobile-check` is its two phone
+# targets, M54/T54.0) type-checks for one Windows target, one Apple
+# desktop target, iOS and Android; `cargo check` links nothing, so no
+# linker, SDK or NDK is needed, only each target's std.
+# `x86_64-linux-android` is the Android emulator's ABI: declared for the
+# emulator leg (M92/T92.50), and type-checked by no recipe yet.
 # `just wire32` (M91/T91.8) runs the core's wire tests on a 32-bit `usize`;
 # the musl target links with rust-lld, so no 32-bit C toolchain is needed.
-targets = ["thumbv7em-none-eabihf", "aarch64-linux-android", "i686-unknown-linux-musl"]
+targets = [
+    "thumbv7em-none-eabihf",
+    "aarch64-linux-android",
+    "i686-unknown-linux-musl",
+    "x86_64-pc-windows-msvc",
+    "aarch64-apple-darwin",
+    "aarch64-apple-ios",
+    "x86_64-linux-android",
+]
 profile = "minimal"

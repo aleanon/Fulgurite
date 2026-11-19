@@ -293,6 +293,38 @@ out has no fallback from a GPU that does not start (`book/src/backends.md`,
   default and 16,292 kB X11 only.
 - **Idle RSS of the GPU-only build is not measured**, as the row says.
 
+### Cross-target type-checks (T92.24)
+
+`just cross-check` (in `check-extra`), measured 2026-11-19. A row is one
+`cargo check --target`; nothing is linked and nothing runs, so a row
+says that configuration's `cfg` arms compile for that target and no
+more. The window crate's features are read from its manifest, 30 of
+them, so each target has 36 rows: the core, the widgets, the shell, the
+window crate with no optional feature, with its defaults, with each
+feature alone, and with all of them.
+
+| target | rows | ok | skipped |
+|---|---:|---:|---:|
+| `x86_64-pc-windows-msvc` | 36 | 36 | 0 |
+| `aarch64-apple-darwin` | 36 | 36 | 0 |
+| `aarch64-apple-ios` | 36 | 36 | 0 |
+| `aarch64-linux-android` | 36 | 36 | 0 |
+
+- Before the task, on the same rows: iOS and Android each failed one,
+  `dialogs`, inside `rfd` (13 errors, the first E0277 at its
+  `file_dialog.rs:241`). `rfd` and `arboard` are dependencies of the
+  desktop targets only now.
+- An iOS build's graph with the default features listed x11rb on 2
+  lines of `cargo tree` (2 crates, x11rb and x11rb-protocol) and lists
+  0; `scripts/check_backend_sets.sh` rows 17 to 22 hold it for both
+  phones, with the host rows as positive controls.
+- The allow list for rows whose build script cannot run
+  (`scripts/cross-check.allow`) is empty.
+- **Time is a record, taken loaded**: 68 s for the Windows target and
+  145 s for the other three, each with that target's dependencies
+  mostly unbuilt, at a one-minute load of about 7. It was not taken
+  quiet.
+
 ### Clean build time, by windowing set
 
 **Not measured.** The task asks for the clean build time of the X11-only,

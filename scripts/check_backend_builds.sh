@@ -57,6 +57,12 @@ SETS=(
     # Both: the GPU with the software fallback, on one display server.
     "fulgurite-winit|$N --features x11,software,gpu-vulkan"
     "fulgurite-winit|--all-features"
+    # T92.24 (R-g-feat-7): the file pickers, on their own. `--all-features`
+    # above compiles the arms under the feature (a type error planted
+    # there fails that row); this is the feature without the others. The
+    # window crate WITHOUT the clipboard is every `$N` row that does not
+    # name it, the first two included.
+    "fulgurite-winit|--features dialogs"
     "fulgurite-wgpu|$N --features vulkan"
     "fulgurite-wgpu|$N --features gles"
     # No back end at all: it must still compile (it finds no adapter).

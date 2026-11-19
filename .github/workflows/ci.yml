@@ -1,8 +1,11 @@
 # Tier 1 of the gate, for a hosted runner (owner decision 2026-10-08;
 # docs/results-ci-time.md, "Tier 1").
 #
-# **This workflow has not run on GitHub yet**: the repository has no git
-# remote. Its recipes have: `just ci-fast` is this file's whole gate,
+# **No run of this workflow on GitHub is recorded.** It was written when
+# the repository had no git remote; it has one now (`origin`), and
+# docs/results-ci-time.md still holds no hosted figure, so treat every
+# job here as never observed green. Its recipes have run: `just ci-fast`
+# is this file's whole gate,
 # timed on four CPUs of the reference machine with the dependencies cached
 # and the workspace cold, as rust-cache leaves it (the results doc owns
 # the figures). The full gate stays local -- `just ci` (scripts/ci.sh)
@@ -201,6 +204,9 @@ jobs:
   # aarch64 macOS: an f32 check rather than a portability one -- the
   # layout engine is float arithmetic and the tests assert positions.
   # Make it blocking the day the project claims cross-platform support.
+  # That the Windows, macOS, iOS and Android `cfg` arms COMPILE is gated
+  # locally, by `just cross-check` in `just ci` (M92/T92.24); no hosted
+  # job runs anything on Windows.
   portability:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: macos-latest

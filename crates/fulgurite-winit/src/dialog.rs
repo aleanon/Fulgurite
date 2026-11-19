@@ -16,6 +16,14 @@
 //! `None`, so a host needs no `cfg` around its "Open…" handler and an
 //! application built without dialogs still compiles and still runs.
 //!
+//! **The same on Android and iOS, with the feature on** (M92/T92.24,
+//! R-g-close-5): `rfd` has no back end for either, and until M92 the
+//! feature failed there inside `rfd`'s own source (13 errors, the first
+//! E0277 in its `file_dialog.rs`), so one manifest could not serve a
+//! desktop and a phone. `rfd` is a dependency of the desktop targets
+//! only now, and on a phone every call returns `None`. `just
+//! cross-check` type-checks the feature for both.
+//!
 //! **No turnkey path opens one** (M54/T54.7, R15-F5): nothing in any
 //! crate, example or fixture calls [`Dialogs`], and there is no test —
 //! `rfd` has no mock backend. `docs/plan-capabilities.md` T15.11 records
@@ -35,37 +43,38 @@ impl Dialogs {
     }
 
     /// Ask for one file to open. `None` if the user cancelled — or if
-    /// the feature is off, which a caller cannot distinguish and does
-    /// not need to: there is no file either way.
-    #[cfg(feature = "dialogs")]
+    /// the feature is off, or the target is a phone, which a caller
+    /// cannot distinguish and does not need to: there is no file either
+    /// way.
+    #[cfg(all(feature = "dialogs", not(any(target_os = "android", target_os = "ios"))))]
     pub fn open_file(&self) -> Option<std::path::PathBuf> {
         rfd::FileDialog::new().pick_file()
     }
 
-    /// Without the feature there is no picker.
-    #[cfg(not(feature = "dialogs"))]
+    /// Without the feature, and on Android and iOS, there is no picker.
+    #[cfg(not(all(feature = "dialogs", not(any(target_os = "android", target_os = "ios")))))]
     pub fn open_file(&self) -> Option<std::path::PathBuf> {
         None
     }
 
     /// Ask where to save.
-    #[cfg(feature = "dialogs")]
+    #[cfg(all(feature = "dialogs", not(any(target_os = "android", target_os = "ios"))))]
     pub fn save_file(&self) -> Option<std::path::PathBuf> {
         rfd::FileDialog::new().save_file()
     }
 
-    #[cfg(not(feature = "dialogs"))]
+    #[cfg(not(all(feature = "dialogs", not(any(target_os = "android", target_os = "ios")))))]
     pub fn save_file(&self) -> Option<std::path::PathBuf> {
         None
     }
 
     /// Ask for a folder.
-    #[cfg(feature = "dialogs")]
+    #[cfg(all(feature = "dialogs", not(any(target_os = "android", target_os = "ios"))))]
     pub fn pick_folder(&self) -> Option<std::path::PathBuf> {
         rfd::FileDialog::new().pick_folder()
     }
 
-    #[cfg(not(feature = "dialogs"))]
+    #[cfg(not(all(feature = "dialogs", not(any(target_os = "android", target_os = "ios")))))]
     pub fn pick_folder(&self) -> Option<std::path::PathBuf> {
         None
     }

@@ -1,0 +1,14 @@
+# Rows of `just cross-check` (scripts/cross_check.sh) that are allowed to
+# SKIP: a dependency's build script cannot run for the target on this
+# machine, so the configuration cannot be type-checked here at all.
+#
+# Format, one a line, the row's name exactly as the script prints it:
+#
+#   <target>: <row name>: <why its build script cannot run here>
+#
+# The unit is a crate configuration, never a target: listing one row
+# excuses that row. An entry whose row passes, or that no row of a full
+# run uses, is stale and fails the script. A row that fails with a type
+# error is a failure and cannot be listed.
+#
+# Empty since it was written (2026-11-19): all 144 rows type-check.

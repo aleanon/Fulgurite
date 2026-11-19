@@ -25,6 +25,8 @@
 #   gles      glow, khronos-egl
 #   vulkan    ash
 #   softbuffer  softbuffer (the software presenter, behind `software`)
+#   arboard   arboard (the clipboard; it has no Android or iOS back end)
+#   rfd       rfd (the file pickers; likewise)
 #
 # A bound of 0 is only worth something if the pattern can match, so every
 # family that is bounded at 0 somewhere is bounded ABOVE 0 in a row that
@@ -50,6 +52,8 @@ RE_drm='^drm'
 RE_gles='^(glow|khronos-egl) '
 RE_vulkan='^ash '
 RE_softbuffer='^softbuffer '
+RE_arboard='^arboard '
+RE_rfd='^rfd '
 
 fail=0
 # row LABEL PACKAGE "CARGO ARGS" FAMILY=BOUND...   BOUND is `0` or `+` (above 0)
@@ -112,6 +116,21 @@ row "12 every GPU back end" $G ""                             gles=+ vulkan=+
 row "14 GPU, no software presenter" $W "$N --features gpu,x11" softbuffer=0
 row "15 both servers, one GPU back end, no software presenter" $W "$N --features x11,x11-dlopen,wayland,wayland-dlopen,gpu-vulkan,clipboard" softbuffer=0
 row "16 KMS brings the presenter" $W "$N --features x11,kms" softbuffer=+ drm=+
+
+# T92.24 (R-g-mob-7, R-g-close-5): the two phones. arboard has no back
+# end for either and does not fail on iOS: it selects its X11
+# implementation for every unix it does not know, so an iOS build with
+# the default features listed 2 X11 crates (x11rb and x11rb-protocol)
+# until the dependency was gated on the target. `rfd` has none
+# either, and `dialogs` failed to type-check there inside it. `cargo tree
+# --target` resolves the graph for a target and needs nothing installed.
+# Positive controls: row 7 for arboard's x11rb, rows 19 and 22 below.
+row "17 iOS, default features"     $W "--target aarch64-apple-ios"                 x11=0 arboard=0 wayland=0
+row "18 Android, default features" $W "--target aarch64-linux-android --features winit/android-native-activity" x11=0 arboard=0
+row "19 the host has the clipboard" $W ""                                          arboard=+
+row "20 iOS, dialogs"              $W "--target aarch64-apple-ios --features dialogs" rfd=0
+row "21 Android, dialogs"          $W "--target aarch64-linux-android --features dialogs,winit/android-native-activity" rfd=0
+row "22 the host has the pickers"  $W "--features dialogs"                         rfd=+
 
 # wgpu's web back ends are not forwarded (decision D6). A feature is not a
 # crate on a native target, so this row reads the feature graph.

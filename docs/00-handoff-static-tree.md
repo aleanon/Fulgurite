@@ -1448,6 +1448,14 @@ The years go to:
   application reaches them and `run`/`Program` route none of them
   (`docs/plan-capabilities.md` T15.7, T15.10, T15.11;
   `docs/plan-a11y-platform.md` §2.5). HiDPI and clipboard are reached.
+  **Other platforms are type-checked, never run: DECIDED, M92/T92.24**
+  (2026-11-19). `just cross-check`, in `just ci`, compiles every `cfg`
+  arm of the window crate for one Windows target, one Apple desktop
+  target, iOS and Android, feature by feature; it links nothing. The
+  clipboard and the file pickers are desktop dependencies and no-ops on
+  a phone. Linux/X11 and a headless Wayland are the only places a
+  window is opened by a gate (`docs/results-consumers.md`,
+  "Cross-target type-checks").
   **Multi-window: DECIDED, M89/T89.3** (`docs/plan-windows.md`;
   2026-10-06). A program carries a window table (`Program::windows`), a
   handler asks for one of its entries with `Request::OpenWindow`, and
