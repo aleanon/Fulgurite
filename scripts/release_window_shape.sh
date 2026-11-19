@@ -92,8 +92,8 @@ read -r n_off b_off t_off g_off <<<"$(count "$off")" || exit 1
 # `FontStack::place_run_into` -- so the pattern is shown matching, and the
 # default's 0 is a 0 the pattern could have exceeded. And the GRAPH (T81.1,
 # when `shaping` held no code and the linker kept 0 either way).
-# The graph is compared against `truetype`, not the bare default: `shaping`
-# implies `truetype`, so against the default it would count fontdue's
+# The graph is compared against `fonts`, not the bare default: `shaping`
+# implies `fonts`, so against the default it would count fontdue's
 # eight packages and stay above 0 with the text crate dropped from it.
 SHAPE_RE='(^|[^A-Za-z0-9_])(rustybuzz|unicode_bidi)::'
 n_shape=$(nm -C "$off" | grep -cE "$SHAPE_RE" || true)
@@ -105,9 +105,9 @@ tree_count() {
 shaped_bin=$(build --features fulgurite-winit/shaping) || exit 1
 n_shape_on=$(nm -C "$shaped_bin" | grep -cE "$SHAPE_RE" || true)
 echo "release-window-shape: window with fulgurite-winit/shaping: $n_shape_on rustybuzz::/unicode_bidi:: symbols (bound > 0)"
-g_plain=$(tree_count --features truetype)
+g_plain=$(tree_count --features fonts)
 g_shape=$(tree_count --features shaping)
-echo "release-window-shape: fulgurite-shell graph: $g_plain packages with \`truetype\` (what a window builds), $g_shape with \`shaping\` (difference $((g_shape - g_plain)), bound > 0)"
+echo "release-window-shape: fulgurite-shell graph: $g_plain packages with \`fonts\` (what a window builds), $g_shape with \`shaping\` (difference $((g_shape - g_plain)), bound > 0)"
 
 # ---- M82/T82.7: no outline code in a default window ---------------------
 #
@@ -147,7 +147,7 @@ if [ "$n_shape_on" -eq 0 ]; then
     fail=1
 fi
 if [ "$g_shape" -le "$g_plain" ]; then
-    echo "release-window-shape: \`shaping\` adds no package to the shell's truetype graph ($g_plain -> $g_shape):" >&2
+    echo "release-window-shape: \`shaping\` adds no package to the shell's \`fonts\` graph ($g_plain -> $g_shape):" >&2
     echo "the feature does not pull fulgurite-text, so the 0 above proves nothing" >&2
     fail=1
 fi

@@ -10,7 +10,7 @@ publish = false
 # difference in what the code costs.
 [dependencies]
 fulgurite = { path = "../../../crates/fulgurite" }
-fulgurite-shell = { path = "../../../crates/fulgurite-shell", features = ["truetype"] }
+fulgurite-shell = { path = "../../../crates/fulgurite-shell", features = ["fonts"] }
 # The comparison. `multithreading` is a *runtime* setting in vello_cpu
 # (`RenderSettings::num_threads`), so one build sweeps both, where the
 # fulgurite arm needs two builds because `threads` is a cargo feature.

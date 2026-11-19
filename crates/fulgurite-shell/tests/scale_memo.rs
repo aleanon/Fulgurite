@@ -112,7 +112,7 @@ fn a_host_that_stays_at_1x_keeps_its_box() {
 /// the drag must equal the 2× measure to within 0.01 px, which half a
 /// pixel cannot pass. Skips without a system face unless
 /// `FULGURITE_REQUIRE_FONTS=1`.
-#[cfg(all(feature = "truetype", feature = "shaping"))]
+#[cfg(all(feature = "fonts", feature = "shaping"))]
 #[test]
 fn a_complex_session_dragged_to_2x_re_measures_its_shaped_labels() {
     use fulgurite::style::{Patch, Rule, Selector};

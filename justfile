@@ -112,8 +112,8 @@ dev-shape:
     cargo test -p fulgurite-shell --features shadow-oracle --test shadow
     # M91/T91.3: what a relayout between frames hides from the oracle, in
     # three arms, and the ground truth without it.
-    cargo test -p fulgurite-shell --features shadow-oracle,live-agent,truetype --test shadow_masking
-    cargo test -p fulgurite-shell --features live-agent --test shadow_masking
+    cargo test -p fulgurite-shell --features shadow-oracle,agent,fonts --test shadow_masking
+    cargo test -p fulgurite-shell --features agent --test shadow_masking
     # M54/T54.1: the screen-reader tree without the agent -- NodeDesc stays
     # 48 B, and the widgets still publish roles, under `a11y` alone.
     cargo test -p fulgurite-widgets --features a11y --test a11y_roles --test desc_size
@@ -123,11 +123,11 @@ dev-shape:
     cargo test -q -p showcase --features agent no_demo_leaves_a_control_unwired
     # M54/T54.7: a dropped file's translation is behind `dnd`.
     cargo test -p fulgurite-winit --features dnd --test translate
-    # M43/T43.9: the golden gates. Both need `truetype` OFF (a golden with
+    # M43/T43.9: the golden gates. Both need `fonts` OFF (a golden with
     # system text records the machine's fonts), and `--workspace` turns it
     # on, so above they compile to zero tests (golden.rs) or lose their
     # golden test (failure_screen.rs). Here the shell is built alone.
-    cargo test -p fulgurite-shell --test golden --test failure_screen --test truetype_off
+    cargo test -p fulgurite-shell --test golden --test failure_screen --test fonts_off
     # M55/T55.4 (R12-F5): the window's strategy is a type the application
     # chooses; no feature in the graph changes `Pane<A>`'s. Built with
     # showcase's own `everything` feature on, which used to forward to the
@@ -140,23 +140,23 @@ dev-shape:
     # for this binary rather than left to `--workspace`'s unification, and
     # refused at fewer than three -- a feature split must not compile them
     # out while the binary's block-glyph arms keep it green (M43/R17-F1).
-    cargo test -q -p fulgurite-shell --features truetype --test alloc_gate
-    n=$(cargo test -q -p fulgurite-shell --features truetype --test alloc_gate -- --list 2>/dev/null | grep -c '^truetype::'); echo "alloc_gate: $n truetype arms (bound >= 3)"; [ "$n" -ge 3 ]
+    cargo test -q -p fulgurite-shell --features fonts --test alloc_gate
+    n=$(cargo test -q -p fulgurite-shell --features fonts --test alloc_gate -- --list 2>/dev/null | grep -c '^truetype::'); echo "alloc_gate: $n truetype arms (bound >= 3)"; [ "$n" -ge 3 ]
     # M83/T83.3: the shader bracket, with the core's and the shell's
     # `shader` named for these binaries rather than left to `--workspace`'s
     # unification (nothing in the default graph turns it on), and the
     # allocation gate's `shader` arm refused at fewer than one.
     cargo test -q -p fulgurite --features shader --test shader_cmd --test glass_cmd
     cargo test -q -p fulgurite-shell --features shader --test shader_software --test contrast_commands --test svg --test clip_test
-    cargo test -q -p fulgurite-shell --features truetype,shader --test alloc_gate
-    n=$(cargo test -q -p fulgurite-shell --features truetype,shader --test alloc_gate -- --list 2>/dev/null | grep -c '^shader::'); echo "alloc_gate: $n shader arms (bound >= 1)"; [ "$n" -ge 1 ]
+    cargo test -q -p fulgurite-shell --features fonts,shader --test alloc_gate
+    n=$(cargo test -q -p fulgurite-shell --features fonts,shader --test alloc_gate -- --list 2>/dev/null | grep -c '^shader::'); echo "alloc_gate: $n shader arms (bound >= 1)"; [ "$n" -ge 1 ]
     # M83/T83.4: `Program::shaders` reaches `Program::host()` and
     # `Session::shaders`.
-    cargo test -q -p fulgurite-shell --features truetype,shader --test shader_table
+    cargo test -q -p fulgurite-shell --features fonts,shader --test shader_table
     # M90/T90.6: the tray's seam -- `Session::tray_model` across a swap
     # (`hot::boot`, behind `reload`) and `Session::menu_state`, with the
     # features named rather than left to `--workspace`'s unification.
-    cargo test -q -p fulgurite-shell --features truetype,reload --test tray_seam
+    cargo test -q -p fulgurite-shell --features fonts,reload --test tray_seam
     # M90/T90.7 (docs/plan-iced-roadmap.md §3.1, second review X7): the
     # window crate's default-off `tray` (`ksni` over D-Bus) -- `Win`'s tray,
     # `UserEvent::Menu`, `app.tray` -- linted with the agent and hot reload
@@ -183,7 +183,7 @@ dev-shape:
     # M83/T83.4: the shell's and the window's own `shader` (the table's
     # contents, `Program::shaders`, `Host::set_shaders`), which neither line
     # above turns on.
-    cargo clippy -q -p fulgurite-shell -p fulgurite-winit --all-targets --features fulgurite-shell/shader,fulgurite-shell/truetype,fulgurite-winit/shader -- -D warnings
+    cargo clippy -q -p fulgurite-shell -p fulgurite-winit --all-targets --features fulgurite-shell/shader,fulgurite-shell/fonts,fulgurite-winit/shader -- -D warnings
     # M83/T83.6: the widgets' `shader` (`ShaderView`), the agent's (its
     # damage gates) and the showcase's (the demo and its shader table).
     cargo clippy -q -p fulgurite-widgets -p fulgurite-agent -p showcase --all-targets --features fulgurite-widgets/shader,fulgurite-agent/shader,showcase/shader -- -D warnings
@@ -229,9 +229,9 @@ dev-shape:
     # M83/T83.3: `shader` adds public items (`ShaderId`, `Painter::shader`);
     # T83.4 adds the shell's (`ShaderDesc`, `Program::shaders`, the table's
     # contents) and the window's (the `ShaderDesc` re-export), with
-    # `truetype` so `Session::shaders` is documented; T83.6 adds the widgets'.
+    # `fonts` so `Session::shaders` is documented; T83.6 adds the widgets'.
     RUSTDOCFLAGS="-D warnings" cargo doc -p fulgurite -p fulgurite-shell --no-deps --features fulgurite/shader,fulgurite-shell/shader
-    RUSTDOCFLAGS="-D warnings" cargo doc -p fulgurite-shell -p fulgurite-winit --no-deps --features fulgurite-shell/shader,fulgurite-shell/truetype,fulgurite-winit/shader
+    RUSTDOCFLAGS="-D warnings" cargo doc -p fulgurite-shell -p fulgurite-winit --no-deps --features fulgurite-shell/shader,fulgurite-shell/fonts,fulgurite-winit/shader
     RUSTDOCFLAGS="-D warnings" cargo doc -p fulgurite-widgets --no-deps --features fulgurite-widgets/shader,fulgurite-widgets/a11y
     # M48/T48.9: the core's `observe` without the widgets' must not
     # build, and the matched build must. Compiles, so not in `static`.
@@ -263,15 +263,15 @@ fonts:
     #!/usr/bin/env bash
     set -euo pipefail
     if [ "${FULGURITE_ALLOW_SKIP:-}" = 1 ]; then echo "fonts: FULGURITE_ALLOW_SKIP=1 -- discovery may skip"; else export FULGURITE_REQUIRE_FONTS=1; fi
-    cargo test -q -p fulgurite-shell --features truetype --test shaping --test glyph_placement --test font_discovery --test font_fallback
-    cargo test -q -p fulgurite-shell --features truetype --test font_discovery -- --nocapture | grep '^fonts:'
+    cargo test -q -p fulgurite-shell --features fonts --test shaping --test glyph_placement --test font_discovery --test font_fallback
+    cargo test -q -p fulgurite-shell --features fonts --test font_discovery -- --nocapture | grep '^fonts:'
     ./scripts/fonts_masked.sh
     # M92/T92.11: a second window parses no face the first parsed, and its
     # font heap is at most 10% of the first's -- counted, on the pinned
     # face and on the system's; and a swap whose source did not change
     # parses nothing. Its figures are printed. Refused at fewer than three
     # tests, so a feature split cannot compile the gate away.
-    out=$(cargo test -q -p fulgurite-shell --features truetype --test font_sharing -- --nocapture --test-threads 1 2>&1) || { echo "$out"; exit 1; }
+    out=$(cargo test -q -p fulgurite-shell --features fonts --test font_sharing -- --nocapture --test-threads 1 2>&1) || { echo "$out"; exit 1; }
     echo "$out" | grep -a 'font-sharing \['
     echo "$out" | grep -q '^test result: ok. 3 passed' || { echo "fonts: FAIL -- font_sharing did not run its three tests"; exit 1; }
     # M92/T92.12: a fallback face is asked whether it has a character from
@@ -281,10 +281,10 @@ fonts:
     # in time (`font_heap`'s `mod coverage`; the kill rule's 10% is
     # asserted per face). Their figures are printed; refused at fewer
     # tests than each binary holds.
-    out=$(cargo test -q -p fulgurite-shell --features truetype --test font_coverage -- --nocapture --test-threads 1 2>&1) || { echo "$out"; exit 1; }
+    out=$(cargo test -q -p fulgurite-shell --features fonts --test font_coverage -- --nocapture --test-threads 1 2>&1) || { echo "$out"; exit 1; }
     echo "$out" | grep -a 'font-coverage \['
     echo "$out" | grep -q '^test result: ok. 4 passed' || { echo "fonts: FAIL -- font_coverage did not run its four tests"; exit 1; }
-    out=$(cargo test -q -p fulgurite-shell --features truetype --test font_heap -- --nocapture --test-threads 1 coverage 2>&1) || { echo "$out"; exit 1; }
+    out=$(cargo test -q -p fulgurite-shell --features fonts --test font_heap -- --nocapture --test-threads 1 coverage 2>&1) || { echo "$out"; exit 1; }
     echo "$out" | grep -a 'font-coverage \['
     echo "$out" | grep -q '^test result: ok. 2 passed' || { echo "fonts: FAIL -- font_heap's coverage arm did not run its two tests"; exit 1; }
     # M92/T92.13: a face's bytes are held once -- by the unparsed bold
@@ -294,10 +294,10 @@ fonts:
     # build and with both features that keep bytes, where K81c's test
     # holds a `Complex` stack to a `Basic` one. Figures printed; refused
     # at fewer tests.
-    out=$(cargo test -q -p fulgurite-shell --features truetype --test font_heap -- --nocapture --test-threads 1 held 2>&1) || { echo "$out"; exit 1; }
+    out=$(cargo test -q -p fulgurite-shell --features fonts --test font_heap -- --nocapture --test-threads 1 held 2>&1) || { echo "$out"; exit 1; }
     echo "$out" | grep -a 'font-bytes \['
     echo "$out" | grep -q '^test result: ok. 3 passed' || { echo "fonts: FAIL -- font_heap's held arm did not run its three tests"; exit 1; }
-    out=$(cargo test -q -p fulgurite-shell --features truetype,shaping,vector-text --test font_heap -- --nocapture --test-threads 1 held a_complex_stack vector_text_keeps 2>&1) || { echo "$out"; exit 1; }
+    out=$(cargo test -q -p fulgurite-shell --features fonts,shaping,vector-text --test font_heap -- --nocapture --test-threads 1 held a_complex_stack vector_text_keeps 2>&1) || { echo "$out"; exit 1; }
     echo "$out" | grep -a 'font-bytes \[\|^resident after\|^vector-text:'
     echo "$out" | grep -q '^test result: ok. 5 passed' || { echo "fonts: FAIL -- font_heap did not run its five byte-holding tests with shaping,vector-text"; exit 1; }
     cargo test -q -p fulgurite-text --test shaping
@@ -311,7 +311,7 @@ fonts:
     # -- a session, a backend and the fonts object, with no fontdue --
     # linted and documented; and the text-paint seam's second
     # implementation run as its own package, where nothing unifies
-    # `truetype` in: a painter over a baked face, through the canvas, a
+    # `fonts` in: a painter over a baked face, through the canvas, a
     # session and a wrapper backend. Refused at fewer than five tests, and
     # if a font library is in its graph.
     cargo clippy -q -p fulgurite-shell --features session --all-targets -- -D warnings
@@ -329,16 +329,16 @@ fonts:
     # M81/T81.3: the `Complex` gates and the `Basic` checksum with the shaper
     # compiled in -- the pins, centring, containment, line height and the
     # ellipsis, K81c's heap, and `mod complex`'s allocations.
-    cargo test -q -p fulgurite-shell --features truetype,shaping --test paint_shaped --test basic_placements --test glyph_placement --test text_containment --test line_height --test font_heap --test alloc_gate --test shaping
+    cargo test -q -p fulgurite-shell --features fonts,shaping --test paint_shaped --test basic_placements --test glyph_placement --test text_containment --test line_height --test font_heap --test alloc_gate --test shaping
     # M81/T81.7: the phase probe (K81d), where phases occur, and the pinned
     # bearing-fraction offset T81.8 flips.
-    cargo test -q -p fulgurite-shell --features truetype,shaping --test subpixel_phase
+    cargo test -q -p fulgurite-shell --features fonts,shaping --test subpixel_phase
     # M81/T81.5: caret, selection and hit test over bidi runs.
-    cargo test -q -p fulgurite-shell --features truetype,shaping --test bidi_caret
+    cargo test -q -p fulgurite-shell --features fonts,shaping --test bidi_caret
     # M81/T81.4: `Program::shaping` through `Local` and an `Offscreen`, the
     # audit and the scale drag under `Complex`, and the showcase's `--demo`
     # following its program's mode.
-    cargo test -q -p fulgurite-shell --features truetype,shaping,live-agent --test program --test agent_audit_face --test scale_memo
+    cargo test -q -p fulgurite-shell --features fonts,shaping,agent --test program --test agent_audit_face --test scale_memo
     cargo test -q -p showcase --features shaping shaping_shot
     # M82/T82.7 (docs/plan-iced-roadmap.md §3.1): the shell's default-off
     # `vector-text` -- outlines from the measurer (`vector_text`, with
@@ -600,12 +600,12 @@ simd:
 # The threaded rasteriser: byte-identity against the single-band render.
 threads:
     ./scripts/check_banded.sh
-    cargo clippy -p fulgurite-shell --features threads,truetype --all-targets -- -D warnings
-    cargo test -q -p fulgurite-shell --features threads,truetype --test damage_oracle
+    cargo clippy -p fulgurite-shell --features threads,fonts --all-targets -- -D warnings
+    cargo test -q -p fulgurite-shell --features threads,fonts --test damage_oracle
     # M50/T50.0: shaping per visible run when banded (R8-F2), and a banded
     # frame's allocations on every thread (R18-F4), in its own binary.
-    cargo test -q -p fulgurite-shell --features threads,truetype --test banded
-    cargo test -q -p fulgurite-shell --features threads,truetype,raster-counters --test alloc_gate_threads -- --nocapture
+    cargo test -q -p fulgurite-shell --features threads,fonts --test banded
+    cargo test -q -p fulgurite-shell --features threads,fonts,raster-counters --test alloc_gate_threads -- --nocapture
     # M50/T50.5: reachable from the window crate (R6-F5).
     cargo test -q -p fulgurite-winit --features threads --test raster_features -- --nocapture
 

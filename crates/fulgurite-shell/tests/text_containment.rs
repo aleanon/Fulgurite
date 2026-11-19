@@ -35,7 +35,7 @@
 //! to the content box and its list ending in the `…` run; and the carried
 //! T80.2 defect's gate, a fixed-width label measured against its own width
 //! less its padding rather than the width it was offered.
-#![cfg(feature = "truetype")]
+#![cfg(feature = "fonts")]
 
 use fulgurite::style::{Patch, Rule, Selector};
 use fulgurite::{App as DeriveApp, Cmd, Color, StaticTree};

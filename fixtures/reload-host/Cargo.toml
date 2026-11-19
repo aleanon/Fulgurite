@@ -12,7 +12,7 @@ publish = false
 [dependencies]
 fulgurite = { path = "../../crates/fulgurite", features = ["reload"] }
 fulgurite-widgets = { path = "../../crates/fulgurite-widgets", features = ["reload"] }
-fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["truetype", "reload"] }
+fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["fonts", "reload"] }
 fulgurite-reload = { path = "../../crates/fulgurite-reload", features = ["window"] }
 # M49/T49.11: to read a fixture-only symbol, `reload_app_value_index`.
 libloading = "0.8"

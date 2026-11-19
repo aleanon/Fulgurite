@@ -7,7 +7,7 @@
 //! other test here may read it while this one sets it. Run inside
 //! `scripts/fonts_masked.sh`'s pinned leg, where the machine has no
 //! candidate face at all, so the face found can only be the one named.
-#![cfg(feature = "truetype")]
+#![cfg(feature = "fonts")]
 
 use fulgurite::TextMeasure;
 use fulgurite_shell::fonts::{FontSource, Fonts};

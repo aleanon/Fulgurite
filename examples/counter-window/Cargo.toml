@@ -19,9 +19,9 @@ fulgurite = { path = "../../crates/fulgurite" }
 # x11,software` (or `wayland,software`) is the single-display-server tally
 # `just live` drives.
 fulgurite-winit = { path = "../../crates/fulgurite-winit", default-features = false, features = ["agent"] }
-# `live-agent`: `--drive` and `--drive2` drive a `Local` session through
+# `agent`: `--drive` and `--drive2` drive a `Local` session through
 # the same `Session::agent` the window answers with.
-fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["truetype", "live-agent"] }
+fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["fonts", "agent"] }
 fulgurite-agent = { path = "../../crates/fulgurite-agent" }
 serde_json = "1"
 

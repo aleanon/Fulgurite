@@ -985,11 +985,11 @@ fn resizing_the_canvas_grows_exactly_and_gives_memory_back() {
 /// really drew text — and prints what the frame did beside the count:
 /// runs shaped, glyphs rasterised and glyphs drawn per frame.
 ///
-/// `dev-shape` runs this binary with `--features truetype` by name and
+/// `dev-shape` runs this binary with `--features fonts` by name and
 /// `scripts/check_test_counts.sh` refuses it at zero tests, so a feature
 /// split cannot compile these out and leave the file green (M43/R17-F1's
 /// shape).
-#[cfg(feature = "truetype")]
+#[cfg(feature = "fonts")]
 #[path = "fonts/pinned.rs"]
 mod pinned;
 
@@ -1000,7 +1000,7 @@ mod pinned;
 /// the frame like `text`, so recording a bracket reuses its capacity. The
 /// list is re-recorded every frame, as a host's is, and rasterised; the
 /// fallback is a clipped fill. `cfg(fulgurite_shader)` from this crate's
-/// `build.rs`; `dev-shape` runs it with `--features truetype,shader` and
+/// `build.rs`; `dev-shape` runs it with `--features fonts,shader` and
 /// counts the arm present.
 #[cfg(fulgurite_shader)]
 mod shader {
@@ -1045,7 +1045,7 @@ mod shader {
     }
 }
 
-#[cfg(feature = "truetype")]
+#[cfg(feature = "fonts")]
 mod truetype {
     use super::{allocs, counters, frees, PlainApp};
     use fulgurite::event::{Event, Key};
@@ -1346,7 +1346,7 @@ mod truetype {
 
 /// A poisoned lock is still a lock: one arm failing must not fail the
 /// next one for a reason that is not its own.
-#[cfg(feature = "truetype")]
+#[cfg(feature = "fonts")]
 fn lock(m: &'static std::sync::Mutex<()>) -> std::sync::MutexGuard<'static, ()> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -1624,7 +1624,7 @@ mod complex {
 
 /// The lock the truetype arms share — `mod truetype`'s, reachable from
 /// `mod complex`, whose arms read the same process-wide text counters.
-#[cfg(feature = "truetype")]
+#[cfg(feature = "fonts")]
 mod truetype_lock {
     pub static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 }

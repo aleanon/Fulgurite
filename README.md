@@ -113,7 +113,7 @@ agent protocol without a window. The window also serves the agent
 protocol, so an agent can click it, read the tree and take a screenshot
 from a shell: `.claude/skills/verifying-apps` is the ladder.
 
-Text is real (`fontdue`, behind the shell's `truetype` feature, and
+Text is real (`fontdue`, behind the shell's `fonts` feature, and
 `rustybuzz` shaping behind `shaping`); the default is still a
 deterministic stand-in so tests can assert on geometry. Lumen's
 `lumen-text` and `lumen-render` were measured and declined — 74 and 84

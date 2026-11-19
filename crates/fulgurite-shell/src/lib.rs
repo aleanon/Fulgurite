@@ -23,7 +23,7 @@ use fulgurite::{pass, Event};
 /// M83/T83.1: what a backend must do to put a frame on screen, and what
 /// it is built from (`docs/plan-gpu-extension.md`, D1 b). Behind
 /// `session`, as the session module is: it names `FrameSource` and the
-/// fonts object. Not behind `truetype` since M92/T92.16: a backend names
+/// fonts object. Not behind `fonts` since M92/T92.16: a backend names
 /// no font library.
 #[cfg(feature = "session")]
 pub mod backend;
@@ -66,7 +66,7 @@ pub mod glyphs;
 // A running application with its type erased: what a window drives,
 // and what a hot library hands the loader (M37/T37.1). Behind `session`:
 // it measures with the fonts object it is lent, whose fontdue
-// implementor is `truetype`'s (M92/T92.16).
+// implementor is `fonts`'s (M92/T92.16).
 #[cfg(feature = "session")]
 pub mod session;
 /// M83/T83.4: a program's custom shaders, as data — the table a host
@@ -75,7 +75,7 @@ pub mod session;
 pub mod shader;
 pub mod software;
 pub mod svg;
-#[cfg(feature = "truetype")]
+#[cfg(feature = "fonts")]
 pub mod text;
 // M90/T90.6: a program's tray, declared as data (`TraySpec`), and what a
 // window is handed of it across the session seam (`TrayModel`). A line
@@ -239,7 +239,7 @@ macro_rules! hooks {
             sub_started: &mut $s.sub_started,
             sub_stopped: &mut $s.sub_stopped,
             sheet: &mut $s.sheet,
-            #[cfg(feature = "agent")]
+            #[cfg(feature = "lint")]
             sheet_findings: &mut $s.sheet_findings,
             sheet_source: &$s.sheet_source,
             sheet_key: &mut $s.sheet_key,
@@ -410,7 +410,7 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     /// What [`fulgurite::style::lint_sheet_deep`] found in `sheet`:
     /// rules whose selector matches nothing, or that set only fields no
     /// matched node reads. The agent reports them as `W1010`.
-    #[cfg(feature = "agent")]
+    #[cfg(feature = "lint")]
     sheet_findings: Vec<fulgurite::style::SheetFinding>,
     /// The palette every look is resolved against — M25/T25.3.
     ///
@@ -896,7 +896,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             passes: frame_cost::PassCounts::default(),
             stages: frame_cost::StageTimes::default(),
             sheet: Vec::new(),
-            #[cfg(feature = "agent")]
+            #[cfg(feature = "lint")]
             sheet_findings: Vec::new(),
             palette: fulgurite::style::Palette::LIGHT,
             fill_table: Vec::new(),
@@ -1041,12 +1041,12 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// Rules in the last stylesheet that cannot change the frame
     /// (M25/T25.2) — empty for a sheet in which every rule does
     /// something. By index into [`Host::stylesheet`].
-    /// **Requires the `agent` feature** — M26/T26.18. The lint is a
+    /// **Requires the `lint` feature** — M26/T26.18. The lint is a
     /// development diagnostic costing 183 µs a sheet swap
     /// (`docs/results-frame-and-types.md` T26.0), and its only consumer
     /// is the agent's `ui.lint`, so a build without one neither runs it
     /// nor stores its findings.
-    #[cfg(feature = "agent")]
+    #[cfg(feature = "lint")]
     pub fn sheet_findings(&self) -> &[fulgurite::style::SheetFinding] {
         &self.sheet_findings
     }
@@ -1109,7 +1109,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             &self.palette,
             &mut self.driver.invalidation,
             &mut self.sheet,
-            #[cfg(feature = "agent")]
+            #[cfg(feature = "lint")]
             &mut self.sheet_findings,
             sheet,
         );
@@ -1154,7 +1154,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         hooks::keep_sheet(
             &mut self.app,
             &mut self.sheet,
-            #[cfg(feature = "agent")]
+            #[cfg(feature = "lint")]
             &mut self.sheet_findings,
             sheet,
         );
@@ -2255,7 +2255,7 @@ pub const CLEAR: Color = Color(255, 255, 255, 255);
 /// The features this shell was compiled with that change what a live
 /// drive observes — M42/T42.1, `process.features` in `app.diagnostics`.
 ///
-/// `agent` (the lint, and with `live-agent` the endpoint),
+/// `lint` (the stylesheet lint), `agent` (the endpoint),
 /// `shadow-oracle`, `reload`, and since M81/T81.1 `shaping` (whether the
 /// window can paint shaped text at all). **Not the strategy** — it was, as the
 /// `everything` feature, until M55/T55.4; it is the session's type
@@ -2267,6 +2267,7 @@ pub const CLEAR: Color = Color(255, 255, 255, 255);
 pub fn process_features() -> Vec<&'static str> {
     let mut f = Vec::new();
     for (on, name) in [
+        (cfg!(feature = "lint"), "lint"),
         (cfg!(feature = "agent"), "agent"),
         (cfg!(feature = "shadow-oracle"), "shadow-oracle"),
         (cfg!(feature = "reload"), "reload"),

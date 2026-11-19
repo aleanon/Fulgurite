@@ -248,9 +248,9 @@ impl FontSource {
 /// `docs/seams-decision.md` §5): a session takes its measurer and a
 /// renderer its painter, so the box a run is measured into and the glyphs
 /// drawn into it are one face's. The shell's fontdue stack
-/// (`text::FontStack`, behind `truetype`) is one implementor; a consumer's
+/// (`text::FontStack`, behind `fonts`) is one implementor; a consumer's
 /// own — a baked face, a platform's text API — is another, and a window
-/// built without `truetype` draws with it and links no fontdue.
+/// built without `fonts` draws with it and links no fontdue.
 pub trait Fonts: Send + Sync {
     /// A measurer over this stack for a display of `scale` physical pixels
     /// per logical one. The session keeps one and owns it: it holds the
@@ -297,10 +297,10 @@ pub trait Fonts: Send + Sync {
 /// Call it again after a hot swap: an equal source answers the same
 /// object ([`same`]), with nothing parsed.
 ///
-/// Behind `truetype`: it builds the shell's fontdue stack. A driver with
+/// Behind `fonts`: it builds the shell's fontdue stack. A driver with
 /// its own implementor of [`Fonts`] hands it to
 /// [`Session::set_fonts`](crate::session::Session::set_fonts) itself.
-#[cfg(feature = "truetype")]
+#[cfg(feature = "fonts")]
 pub fn lend(session: &mut dyn crate::session::Session) -> Option<Arc<dyn Fonts>> {
     let fonts = crate::text::FontStack::shared(&session.font_source()).map(|s| s as Arc<dyn Fonts>);
     session.set_fonts(fonts.clone());

@@ -14,13 +14,13 @@
 //! correctly rounded, and no GPU path to diverge from.
 //!
 //! **Deterministic is not portable, and the difference is the whole
-//! trap.** Under the `truetype` feature — what a window and the live
+//! trap.** Under the `fonts` feature — what a window and the live
 //! gate actually run — `FontStack::system` takes *the first of five
 //! candidate faces that exists on the machine*, silently serves both
 //! weights from the regular face when no bold is found, and depends on
 //! a caret-ranged `fontdue`. A golden recorded that way records which
 //! fonts the recording machine had installed. So goldens are recorded
-//! and compared with `truetype` **off**, and [`compare`](crate::golden::compare) refuses either
+//! and compared with `fonts` **off**, and [`compare`](crate::golden::compare) refuses either
 //! with it on — otherwise `FULGURITE_UPDATE_GOLDENS=1` becomes a button
 //! that bakes in the author's font install.
 //!
@@ -118,23 +118,23 @@ impl core::fmt::Display for Verdict {
 ///
 /// # Panics
 ///
-/// With the `truetype` feature on — see the module docs. This is a
+/// With the `fonts` feature on — see the module docs. This is a
 /// panic rather than a silent skip because a golden suite that quietly
 /// did nothing under the feature a window uses is worse than one that
 /// refuses.
 pub fn compare(dir: &Path, name: &str, canvas: &Canvas) -> std::io::Result<Verdict> {
-    #[cfg(feature = "truetype")]
+    #[cfg(feature = "fonts")]
     {
         let _ = (dir, canvas);
         panic!(
-            "golden `{name}`: refusing to record or compare with the `truetype` feature \
+            "golden `{name}`: refusing to record or compare with the `fonts` feature \
              on. `FontStack::system` picks whichever of five candidate faces the machine \
              happens to have, so a golden recorded here would record this machine's font \
              install."
         );
     }
 
-    #[cfg(not(feature = "truetype"))]
+    #[cfg(not(feature = "fonts"))]
     {
         std::fs::create_dir_all(dir)?;
         let path = dir.join(format!("{name}.ppm"));
@@ -169,7 +169,7 @@ pub fn compare(dir: &Path, name: &str, canvas: &Canvas) -> std::io::Result<Verdi
     }
 }
 
-#[cfg(not(feature = "truetype"))]
+#[cfg(not(feature = "fonts"))]
 /// Where the header ends and pixels begin in a P6 PPM.
 ///
 /// Three newline-terminated fields: magic, dimensions, maxval. Written
@@ -188,7 +188,7 @@ fn body(ppm: &[u8]) -> &[u8] {
     &[]
 }
 
-#[cfg(not(feature = "truetype"))]
+#[cfg(not(feature = "fonts"))]
 /// Differing pixel count, and the bounding box they fall in.
 fn diff_stats(want: &[u8], got: &[u8]) -> (usize, [u32; 4]) {
     let (a, b) = (body(want), body(got));
@@ -222,7 +222,7 @@ fn diff_stats(want: &[u8], got: &[u8]) -> (usize, [u32; 4]) {
     }
 }
 
-#[cfg(not(feature = "truetype"))]
+#[cfg(not(feature = "fonts"))]
 /// `(width, height)` from a P6 header's second line, `(1, 1)` when it
 /// does not parse.
 fn dims_of(ppm: &[u8]) -> (u32, u32) {
@@ -231,7 +231,7 @@ fn dims_of(ppm: &[u8]) -> (u32, u32) {
     (it.next().unwrap_or(1), it.next().unwrap_or(1))
 }
 
-#[cfg(not(feature = "truetype"))]
+#[cfg(not(feature = "fonts"))]
 /// The reference, dimmed, with every differing pixel in red.
 ///
 /// **This is the part that makes a golden usable.** A bare "1,482

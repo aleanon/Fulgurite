@@ -8,7 +8,7 @@
 //! plain `cargo test` is a developer's run, not a gate -- unless
 //! FULGURITE_REQUIRE_FONTS=1, which `just fonts` (and so `just dev-shape`)
 //! sets: there, a missing face fails by name instead of passing silently.
-#![cfg(feature = "truetype")]
+#![cfg(feature = "fonts")]
 
 use fulgurite::TextMeasure;
 use fulgurite_shell::text::{FontMetrics, FontStack};

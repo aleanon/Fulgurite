@@ -143,7 +143,7 @@ The four properties that produce the performance, in rough order of importance:
 
    **DECIDED 2026-10-06 (M83/T83.1): the backend seam is the shell's.**
    `Backend`, `Frame`, `BackendTarget` and `WindowHandles` live in
-   `fulgurite_shell::backend` (behind `truetype`), and
+   `fulgurite_shell::backend` (behind `session` since M92/T92.16), and
    `fulgurite-winit` re-exports them; a backend is built from raw
    window handles plus a size, and `fetch_rgba`, `set_images` and
    `frame_rgba` are required. The shell still names no window or GPU

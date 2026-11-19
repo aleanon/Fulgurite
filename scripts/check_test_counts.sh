@@ -7,8 +7,8 @@
 # binary, reports `0 passed`, and the run is green. Cargo's feature
 # unification decides which cfgs are true, so a file can be emptied by a
 # change in a different crate's manifest. That is how the golden gates ran
-# nowhere: `tests/golden.rs` is `#![cfg(not(feature = "truetype"))]`, and
-# every `--workspace` build turns `truetype` on (R17-F1).
+# nowhere: `tests/golden.rs` is `#![cfg(not(feature = "fonts"))]`, and
+# every `--workspace` build turns `fonts` on (R17-F1).
 #
 # This builds the same selection `just dev-shape` tests (`--no-run`, so it
 # is free after that recipe), runs every `tests/*.rs` binary with `--list`,

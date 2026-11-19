@@ -6,7 +6,7 @@
 //! lower-case letters beside it; and a bullet's second line started under
 //! the dot (`docs/widget-audit.md`, Markdown). Both are facts about ink,
 //! so this rasterises with the real faces.
-#![cfg(feature = "truetype")]
+#![cfg(feature = "fonts")]
 
 use fulgurite::display::{Color, DisplayList, Renderer};
 use fulgurite::widget::{Node, Widget};

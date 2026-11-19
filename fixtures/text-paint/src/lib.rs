@@ -137,7 +137,7 @@ impl TextPaint for BakedPaint {
 
 /// A fonts object over baked faces: what a session measures with and a
 /// renderer draws with, both from the one face in use — the shell's
-/// `Fonts`, implemented without the shell's `truetype`.
+/// `Fonts`, implemented without the shell's `fonts`.
 pub struct BakedFonts(pub Arc<Faces>);
 
 impl Fonts for BakedFonts {

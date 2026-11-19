@@ -19,13 +19,13 @@ use fulgurite::display::{Color, DisplayList, Stops};
 use fulgurite::Point;
 use fulgurite_shell::software::Canvas;
 
-#[cfg(feature = "truetype")]
+#[cfg(feature = "fonts")]
 #[path = "fonts/pinned.rs"]
 mod pinned;
 
 /// The committed face, read once: `render` runs per case, and
 /// `pinned::bytes` reads and leaks the file on every call.
-#[cfg(feature = "truetype")]
+#[cfg(feature = "fonts")]
 fn face() -> &'static [u8] {
     static FACE: std::sync::OnceLock<&'static [u8]> = std::sync::OnceLock::new();
     FACE.get_or_init(pinned::bytes)
@@ -104,14 +104,14 @@ fn render(w: u32, h: u32, damage: Option<[f32; 4]>) -> Vec<u8> {
     // per-glyph coverage blit, and they take different routes through
     // a band boundary. The real glyphs are the committed face's: a
     // fallback to blocks when the machine had no system face made the
-    // `truetype` build silently test the block path twice (M91/T91.1).
-    #[cfg(feature = "truetype")]
+    // `fonts` build silently test the block path twice (M91/T91.1).
+    #[cfg(feature = "fonts")]
     let mut c = Canvas::with_font(
         w,
         h,
         &fulgurite_shell::text::FontStack::from_bytes(face(), None).expect("the pinned face parses"),
     );
-    #[cfg(not(feature = "truetype"))]
+    #[cfg(not(feature = "fonts"))]
     let mut c = Canvas::new(w, h);
     c.clear(GROUND);
     let l = scene(w, h);
@@ -276,7 +276,7 @@ fn print_checksums_for_cross_build_comparison() {
 /// beside the bound. Without `threads` there is one band and the ratio is
 /// 1.00 today, which is the accept direction; with it, it is the review's
 /// straddle ratio until T50.3 shapes on the frame thread.
-#[cfg(feature = "truetype")]
+#[cfg(feature = "fonts")]
 #[test]
 fn each_visible_run_is_shaped_once_per_frame() {
     use fulgurite_shell::text::{text_counters, FontStack};
@@ -345,7 +345,7 @@ fn each_visible_run_is_shaped_once_per_frame() {
 ///
 /// And the pixels are a cold canvas's: a kept placement draws what a
 /// fresh layout would.
-#[cfg(feature = "truetype")]
+#[cfg(feature = "fonts")]
 #[test]
 fn an_unchanged_run_is_not_laid_out_again() {
     use fulgurite_shell::text::{text_counters, FontStack};
@@ -461,7 +461,7 @@ fn an_unchanged_run_is_not_laid_out_again() {
 /// frame; the store empties itself when it holds more than half as much
 /// again as the fullest raster read (and more than its floor), so the
 /// bytes it holds stay under a bound however long the screen runs.
-#[cfg(feature = "truetype")]
+#[cfg(feature = "fonts")]
 #[test]
 fn kept_placements_are_bounded_by_what_a_raster_reads() {
     use fulgurite_shell::text::FontStack;

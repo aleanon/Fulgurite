@@ -43,7 +43,7 @@ everything = []
 [dependencies]
 fulgurite = { path = "../../crates/fulgurite" }
 fulgurite-widgets = { path = "../../crates/fulgurite-widgets" }
-fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["truetype"] }
+fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["fonts"] }
 fulgurite-reload = { path = "../../crates/fulgurite-reload", features = ["window"], optional = true }
 fulgurite-winit = { path = "../../crates/fulgurite-winit" }
 serde = { version = "1", features = ["derive"] }

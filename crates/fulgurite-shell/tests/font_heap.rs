@@ -37,7 +37,7 @@
 //! copies of a face's bytes a stack holds above the application's own
 //! buffer, per origin (a file, a shared buffer, static bytes), in whichever
 //! of `shaping` and `vector-text` the binary was built with.
-#![cfg(feature = "truetype")]
+#![cfg(feature = "fonts")]
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
@@ -626,7 +626,7 @@ mod held {
 
     fn features() -> &'static str {
         match (cfg!(feature = "shaping"), cfg!(feature = "vector-text")) {
-            (false, false) => "truetype",
+            (false, false) => "fonts",
             (true, false) => "shaping",
             (false, true) => "vector-text",
             (true, true) => "shaping,vector-text",

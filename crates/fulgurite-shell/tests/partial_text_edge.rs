@@ -12,7 +12,7 @@
 //!
 //! Pinned to DejaVu Sans rather than `FontStack::system()`, so the row
 //! the glyphs cross is the same row on every machine that runs it.
-#![cfg(feature = "truetype")]
+#![cfg(feature = "fonts")]
 
 use fulgurite::display::{Color, DisplayList, Renderer};
 use fulgurite_shell::software::Canvas;

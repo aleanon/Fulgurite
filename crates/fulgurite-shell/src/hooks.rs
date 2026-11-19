@@ -36,7 +36,7 @@ pub(crate) struct HostHooks<'a, A: App> {
     pub sub_started: &'a mut usize,
     pub sub_stopped: &'a mut usize,
     pub sheet: &'a mut Vec<Rule>,
-    #[cfg(feature = "agent")]
+    #[cfg(feature = "lint")]
     pub sheet_findings: &'a mut Vec<fulgurite::style::SheetFinding>,
     pub sheet_source: &'a Option<std::rc::Rc<dyn program::Sheet<A>>>,
     pub sheet_key: &'a mut Option<Box<dyn program::SheetKey<A>>>,
@@ -75,17 +75,17 @@ pub(crate) struct HostHooks<'a, A: App> {
 pub(crate) fn keep_sheet<A: App>(
     app: &mut A,
     kept: &mut Vec<Rule>,
-    #[cfg(feature = "agent")] findings: &mut Vec<fulgurite::style::SheetFinding>,
+    #[cfg(feature = "lint")] findings: &mut Vec<fulgurite::style::SheetFinding>,
     sheet: &[Rule],
 ) {
     kept.clear();
     kept.extend_from_slice(sheet);
-    #[cfg(feature = "agent")]
+    #[cfg(feature = "lint")]
     {
         findings.clear();
         fulgurite::style::lint_sheet_deep(app.tree_mut(), sheet, &mut |f| findings.push(f));
     }
-    #[cfg(not(feature = "agent"))]
+    #[cfg(not(feature = "lint"))]
     let _ = app;
 }
 
@@ -98,7 +98,7 @@ pub(crate) fn apply_sheet<A: App, I: Invalidation>(
     palette: &fulgurite::style::Palette,
     invalidation: &mut I,
     kept: &mut Vec<Rule>,
-    #[cfg(feature = "agent")] findings: &mut Vec<fulgurite::style::SheetFinding>,
+    #[cfg(feature = "lint")] findings: &mut Vec<fulgurite::style::SheetFinding>,
     sheet: &[Rule],
 ) {
     // `cascade_deep`, not `cascade`: a rule must be able to reach a
@@ -110,7 +110,7 @@ pub(crate) fn apply_sheet<A: App, I: Invalidation>(
     keep_sheet(
         app,
         kept,
-        #[cfg(feature = "agent")]
+        #[cfg(feature = "lint")]
         findings,
         sheet,
     );
@@ -535,7 +535,7 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
                         cx.palette,
                         cx.invalidation,
                         self.sheet,
-                        #[cfg(feature = "agent")]
+                        #[cfg(feature = "lint")]
                         self.sheet_findings,
                         &sheet,
                     );

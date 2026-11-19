@@ -16,7 +16,7 @@ use fulgurite::widget::{Node, Widget};
 use fulgurite::{Constraints, LayoutCx, NodeState, Point, Size};
 use fulgurite_widgets::TextInput;
 
-#[cfg(feature = "truetype")]
+#[cfg(feature = "fonts")]
 #[path = "fonts/pinned.rs"]
 mod pinned;
 
@@ -38,7 +38,7 @@ fn key(t: &mut TextInput, k: Key, mods: Mods) -> bool {
 /// that filled — and there it put the caret at 32 px, inside the `o`.
 /// Measured with the end cluster removed from the shaper: old fallback
 /// 32 (red), this one 42 (green).
-#[cfg(feature = "truetype")]
+#[cfg(feature = "fonts")]
 #[test]
 fn the_end_caret_is_after_the_last_glyph() {
     use fulgurite_shell::text::{FontMetrics, FontStack};

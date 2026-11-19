@@ -44,23 +44,23 @@ masked() {
 # The pinned leg: "cargo args" -- "test filter args". The x-height bullet
 # test is in the system leg (BULLET_DROP is a constant for Noto Sans).
 PINNED=(
-    "-p fulgurite-shell --features truetype --test avatar_centre --test markdown_bullet --test text_input_b15 --test search_field --test scaled_popup_damage --test banded|--skip a_bullet_is_centred_on_the_x_height"
+    "-p fulgurite-shell --features fonts --test avatar_centre --test markdown_bullet --test text_input_b15 --test search_field --test scaled_popup_damage --test banded|--skip a_bullet_is_centred_on_the_x_height"
     "-p showcase --bin showcase|label_demos a_popup_repaints_partially_to_the_same_pixels_at_scale_2"
     # M92/T92.10: a program's own face reaches its session and its canvas,
     # and a session with none says so through the agent. Masked, the only
     # alternative to the supplied face is block metrics on every machine:
     # the pinned face is also a system candidate. And `FULGURITE_FONT`
     # names a face on a machine that has none.
-    "-p fulgurite-shell --features truetype,live-agent --test font_source --test font_env|"
+    "-p fulgurite-shell --features fonts,agent --test font_source --test font_env|"
     # M92/T92.12: a fallback face is asked from its character map and not
     # parsed to be asked -- the map against the parse over every codepoint,
     # and what a question costs, on the committed face. Their system arms
     # are in the system leg.
-    "-p fulgurite-shell --features truetype --test font_coverage --test font_heap|--skip the_systems_maps_answer_as_their_parsed_faces_do --skip a_cjk_label_parses_only_the_faces_that_draw_it"
+    "-p fulgurite-shell --features fonts --test font_coverage --test font_heap|--skip the_systems_maps_answer_as_their_parsed_faces_do --skip a_cjk_label_parses_only_the_faces_that_draw_it"
 )
 # The system leg: cargo args, and the tests that must fail on the requirement.
 SYSTEM_ARGS=(
-    "-p fulgurite-shell --features truetype,shaping,live-agent --test font_discovery --test font_fallback --test program --test scale_memo --test agent_audit_face --test markdown_bullet --test font_sharing --test font_coverage --test font_heap"
+    "-p fulgurite-shell --features fonts,shaping,agent --test font_discovery --test font_fallback --test program --test scale_memo --test agent_audit_face --test markdown_bullet --test font_sharing --test font_coverage --test font_heap"
     "-p fulgurite-widgets --test markdown_m69"
 )
 SYSTEM_TESTS=(

@@ -12,6 +12,6 @@ publish = false
 [dependencies]
 fulgurite = { path = "../../crates/fulgurite" }
 fulgurite-widgets = { path = "../../crates/fulgurite-widgets" }
-# `agent` for `Host::sheet_findings`: the fixture asserts every rule in
+# `lint` for `Host::sheet_findings`: the fixture asserts every rule in
 # its sheet does something (M25/T25.2).
-fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["truetype", "agent"] }
+fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["fonts", "lint"] }

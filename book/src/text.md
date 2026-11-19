@@ -309,7 +309,7 @@ a session takes and whose `painter` a renderer takes. One object, so a
 run is drawn by the face that measured its box. `fixtures/text-paint`
 does it for a baked face with the shell's `session` feature alone, and
 its graph holds no fontdue; the stack described above is the same trait,
-behind `truetype` (`docs/seams-decision.md` §5).
+behind `fonts` (`docs/seams-decision.md` §5).
 
 ## Complex scripts are a crate, not a feature
 

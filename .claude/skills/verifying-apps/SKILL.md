@@ -29,7 +29,7 @@ Then `Read /tmp/f.png`. Without PIL, `ffmpeg -i target/tally.ppm /tmp/f.png`.
 
 **Trap: headless and live use different measurers unless you say
 otherwise.** `Host::pump()` measures with `BlockMetrics` (one block per
-glyph); the window measures with `FontMetrics` (fontdue, `truetype`
+glyph); the window measures with `FontMetrics` (fontdue, `fonts`
 feature). A headless frame that looks right can still wrap in the
 window. A `Program`'s `FULGURITE_SHOT` measures with the program's faces
 (`Program::fonts`, the system's by default) for this reason. **A `Local`
@@ -239,7 +239,7 @@ yours. `quit` the stale one or set a different address. **Ask which
 process answered**: `app.diagnostics` carries a `process` block —
 `pid`, `exe`, `strategy` (the host's invalidation type, e.g.
 `fulgurite::invalidate::Boundaries<256>`) and `features`
-(`agent`, `everything`, `shadow-oracle`, `reload`) — or
+(`lint`, `agent`, `shadow-oracle`, `reload`, `shaping`) — or
 `{"supported": false}` from a host that cannot say, which is not an
 answer. The live drives check it on every leg (`scripts/live/launch.py`). `wait-port` times out at 60 s — a
 longer wait means the build failed; read its log. **A malformed line ends

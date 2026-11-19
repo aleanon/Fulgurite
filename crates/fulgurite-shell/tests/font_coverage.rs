@@ -16,7 +16,7 @@
 //! `FULGURITE_REQUIRE_FONTS=1` (`scripts/fonts_masked.sh`).
 //!
 //! What a question costs is `tests/font_heap.rs`'s `mod coverage`.
-#![cfg(feature = "truetype")]
+#![cfg(feature = "fonts")]
 
 use fulgurite_shell::fonts::FaceRef;
 use fulgurite_shell::text::{faces_parsed, Coverage, FontStack};

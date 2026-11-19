@@ -6,7 +6,7 @@ publish = false
 
 [dependencies]
 fulgurite = { path = "../../../crates/fulgurite" }
-fulgurite-shell = { path = "../../../crates/fulgurite-shell", features = ["truetype"] }
+fulgurite-shell = { path = "../../../crates/fulgurite-shell", features = ["fonts"] }
 # The GPU arm. This is a benchmark workspace of its own, so pulling wgpu
 # here costs the framework's dependency graph nothing.
 fulgurite-wgpu = { path = "../../../crates/fulgurite-wgpu" }

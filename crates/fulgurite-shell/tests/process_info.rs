@@ -88,7 +88,7 @@ fn reports_its_process<I: fulgurite::invalidate::Invalidation>() {
     assert_eq!(p["strategy"], std::any::type_name::<I>(), "{reply}");
     assert_eq!(p["pid"], std::process::id(), "{reply}");
     let features: Vec<&str> = p["features"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
-    assert!(features.contains(&"agent"), "a live-agent build reports no `agent`: {features:?}");
+    assert!(features.contains(&"agent"), "an `agent` build reports no `agent`: {features:?}");
     assert!(!features.contains(&"everything"), "the strategy is a type, not a feature: {features:?}");
     assert!(p["exe"].as_str().is_some_and(|e| !e.is_empty()), "no exe: {reply}");
 }

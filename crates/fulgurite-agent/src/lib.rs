@@ -2171,7 +2171,7 @@ fn change_kind(c: &Coalesced) -> &'static str {
 /// (`docs/plan-review-fixes.md` F6.5).
 ///
 /// **Implemented by the shell's `session::Live`** since M37 — the live
-/// window's view of a session, behind the shell's `live-agent` feature,
+/// window's view of a session, behind the shell's `agent` feature,
 /// so a binary that does not ask for the agent does not unify `observe`
 /// in (F2.5) — and by test hosts here. This paragraph said nothing
 /// implemented it outside a test mock until M48/T48.14 found it stale.

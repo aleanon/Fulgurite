@@ -28,7 +28,7 @@
 //! parsed already: everything a window costs that is not a parse.
 //!
 //! Its own binary: the counters are process-wide. Its tests take one lock.
-#![cfg(feature = "truetype")]
+#![cfg(feature = "fonts")]
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};

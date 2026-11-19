@@ -26,7 +26,7 @@ required-features = ["tray"]
 fulgurite = { path = "../../crates/fulgurite" }
 fulgurite-widgets = { path = "../../crates/fulgurite-widgets", features = ["observe"] }
 fulgurite-winit = { path = "../../crates/fulgurite-winit", features = ["agent"] }
-fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["truetype"] }
+fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["fonts"] }
 
 [features]
 default = []

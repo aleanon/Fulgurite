@@ -16,7 +16,7 @@ fulgurite = { path = "../fulgurite", features = ["reload"] }
 # shell's `Session`, which the shell cannot know about this crate without
 # a cycle; and the loader's `unsafe` lives here because nothing else in
 # `crates/` may hold any.
-fulgurite-shell = { path = "../fulgurite-shell", features = ["truetype", "reload"], optional = true }
+fulgurite-shell = { path = "../fulgurite-shell", features = ["fonts", "reload"], optional = true }
 libloading = { version = "0.8", optional = true }
 
 [features]

@@ -27,7 +27,7 @@ fulgurite-winit = { path = "../../crates/fulgurite-winit", default-features = fa
 # `image` (M84/T84.3): the Image demo's GIF is decoded at boot
 # (`catalog::spin`). Default-off in the shell, so this asks for it; the
 # window crate's default count does not move (docs/results-images.md T84.1).
-fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["truetype", "image"] }
+fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["fonts", "image"] }
 
 [features]
 # The screen-reader adapter, on by default (above). Off only for K90c's
@@ -65,6 +65,6 @@ shaping = ["fulgurite-winit/shaping", "fulgurite-shell/shaping"]
 shader = ["fulgurite-widgets/shader", "fulgurite-shell/shader", "fulgurite-winit/shader"]
 
 [dev-dependencies]
-# The sheet lint is agent-gated (M26/T26.6); this crate's tests assert
+# The sheet lint is behind `lint` (M26/T26.6); this crate's tests assert
 # that every rule in its stylesheet does something, so they need it.
-fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["truetype", "agent"] }
+fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["fonts", "lint"] }

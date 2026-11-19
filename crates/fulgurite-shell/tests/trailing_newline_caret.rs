@@ -16,7 +16,7 @@
 //! - the area's height before and after Enter, sized to its content
 //!   (`Shrink`), because a `TextArea`'s seeded height is a fixed 96 px
 //!   that no amount of text moves.
-#![cfg(feature = "truetype")]
+#![cfg(feature = "fonts")]
 
 use fulgurite::event::Key;
 use fulgurite::style::{Length, Patch, Rule, Selector};

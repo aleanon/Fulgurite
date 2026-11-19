@@ -37,7 +37,7 @@
 //! `\n`); `TextInput::caret_rect` with `find(byte >= at)` while paint keeps
 //! the exact lookup (caret_rect: the direction-change case is a word's
 //! width off).
-#![cfg(all(feature = "shaping", feature = "truetype"))]
+#![cfg(all(feature = "shaping", feature = "fonts"))]
 
 use fulgurite::cx::Cluster;
 use fulgurite::event::{Event, Key, Mods, PointerButton};

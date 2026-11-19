@@ -6,7 +6,7 @@
 //! `TextMeasure::generation`, and a warm `TextInput` re-shapes against it;
 //! an unchanged measurer still hits. The counting wrapper forwards
 //! `generation`, as `TextMeasure`'s rustdoc says a wrapper must.
-#![cfg(feature = "truetype")]
+#![cfg(feature = "fonts")]
 
 use std::cell::Cell;
 

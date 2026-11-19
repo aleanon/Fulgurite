@@ -325,6 +325,33 @@ feature alone, and with all of them.
   and 6 s for the two phones again once built. It was not taken quiet.
   The step is one of `just ci`'s, whose steps are bounded at an hour.
 
+### The shell's feature names (T92.25)
+
+Three features of `fulgurite-shell` were renamed on 2026-11-19, for
+R-g-feat-8, with no alias (D4). The names are the coordinator's, under
+D8.
+
+| was | is | what it gates |
+|---|---|---|
+| `truetype` | `fonts` | real font faces through fontdue: `FontStack`, `FontMetrics`, the system source. `bundled-font`, `shaping` and `vector-text` build on it |
+| `agent` | `lint` | the stylesheet lint and `Host::sheet_findings`, and nothing else |
+| `live-agent` | `agent` | the endpoint: the agent crate, `serde_json`, `Session::agent`. The window crate's `agent` forwards to it |
+
+- **`agent` changed meaning, so every user moved in one commit.** A
+  manifest that still asks the shell for `agent` to get the lint gets the
+  endpoint with it, which builds and links two more dependencies. The six
+  example manifests that did are on `lint`.
+- **The plans and results written before this date keep the old names.**
+  They are records. A command copied from one needs the new name, and
+  cargo says so: "does not have the feature".
+- **The reload stamp names each feature twice**, as a `cfg!` and as a
+  string (`session::abi_fields`). `just abi-stamp` has a pair per renamed
+  feature. With the three `cfg!` names left stale the pairs were accepted
+  or read "`fulgurite-shell features` does not differ" (3 of 3 legs exit
+  101); renamed, each is refused by its word: `fonts`, `lint`, `agent`.
+  A stale name is not quite silent: rustc's `unexpected_cfgs` warns of
+  it, which `-D warnings` turns into an error.
+
 ### Clean build time, by windowing set
 
 **Not measured.** The task asks for the clean build time of the X11-only,

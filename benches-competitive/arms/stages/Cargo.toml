@@ -7,11 +7,11 @@ publish = false
 [dependencies]
 fulgurite-widgets = { path = "../../../crates/fulgurite-widgets" }
 fulgurite = { path = "../../../crates/fulgurite" }
-# `truetype`, for the same reason the frame arm takes it: every stage
+# `fonts`, for the same reason the frame arm takes it: every stage
 # number here is dominated by text, and measuring against the
 # half-em-per-byte stand-in would report arithmetic where the shipped
 # build shapes glyphs.
-fulgurite-shell = { path = "../../../crates/fulgurite-shell", features = ["truetype"] }
+fulgurite-shell = { path = "../../../crates/fulgurite-shell", features = ["fonts"] }
 # The GPU raster stage. This is a benchmark workspace of its own, so
 # pulling wgpu here costs the framework's dependency graph nothing --
 # the same argument the raster arm's manifest makes.

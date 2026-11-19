@@ -8,7 +8,7 @@
 //! it: rendered with a real face, the ink's box against the circle's --
 //! the committed one (`tests/fonts/`), so a machine with no system face
 //! measures instead of skipping (M91/T91.1).
-#![cfg(feature = "truetype")]
+#![cfg(feature = "fonts")]
 
 use fulgurite::display::{Color, DisplayList, Renderer};
 use fulgurite::{Constraints, LayoutCx, Node, NodeState, Point};

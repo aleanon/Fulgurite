@@ -19,7 +19,7 @@
 //!
 //! Injection (T81.3's commit): `place_run_into` ignores the stack's mode;
 //! both `Complex` pins print the unshaped ids.
-#![cfg(all(feature = "shaping", feature = "truetype"))]
+#![cfg(all(feature = "shaping", feature = "fonts"))]
 
 use fulgurite::display::{Color, DisplayList, Renderer};
 use fulgurite::TextMeasure;

@@ -13,7 +13,7 @@
 //! This is the mechanism alone, on a bare display list: the showcase test
 //! `a_popup_repaints_partially_to_the_same_pixels_at_scale_2` is the
 //! assembled case.
-#![cfg(feature = "truetype")]
+#![cfg(feature = "fonts")]
 
 use fulgurite::display::DisplayList;
 use fulgurite::Color;

@@ -27,7 +27,7 @@
 //! - `the_defect_is_on_screen_without_the_oracle` (no `shadow-oracle`) is
 //!   the ground truth: a bounded host paints the bar at the stale offset
 //!   on frame N+1 and an `Everything` host does not.
-//! - The three arms (`shadow-oracle`, and `live-agent` for two) run the
+//! - The three arms (`shadow-oracle`, and `agent` for two) run the
 //!   same frames and report what the oracle named, with `off` printed
 //!   beside it. A **positive control** in each arm writes `input` while
 //!   `show` is already on, so the defect shows on frame N itself, and must
@@ -164,7 +164,7 @@ fn the_defect_is_on_screen_without_the_oracle() {
 /// live leaf after frame N, so frame N+1 paints the repaired offset and
 /// equals the whole-tree frame: the defect the test above shows is gone
 /// from the screen of any agent-attached drive.
-#[cfg(all(not(feature = "shadow-oracle"), feature = "live-agent"))]
+#[cfg(all(not(feature = "shadow-oracle"), feature = "agent"))]
 #[test]
 fn the_audit_alone_repairs_the_stale_cache() {
     use fulgurite::invalidate::Everything;
@@ -265,7 +265,7 @@ mod arms {
 
     /// The oracle, plus the agent's per-frame audit on the host's tree --
     /// `Agent::frame_done`, whose `natural()` re-lays out every live leaf.
-    #[cfg(feature = "live-agent")]
+    #[cfg(feature = "agent")]
     #[test]
     fn arm_2_the_oracle_and_the_audit() {
         let mut agent = fulgurite_agent::Agent::new();
@@ -301,7 +301,7 @@ mod arms {
 /// The third arm: a session driven as the window drives it, with the
 /// agent attached -- `Session::frame` then `agent_frame_done`, the host's
 /// own measure passed to the audit.
-#[cfg(all(feature = "shadow-oracle", feature = "live-agent", feature = "truetype"))]
+#[cfg(all(feature = "shadow-oracle", feature = "agent", feature = "fonts"))]
 mod session_arm {
     use super::*;
     use fulgurite::Color;

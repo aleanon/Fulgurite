@@ -11,7 +11,7 @@ fulgurite = { path = "../crates/fulgurite" }
 fulgurite-agent = { path = "../crates/fulgurite-agent", optional = true }
 # T7.3 measures the memo against the *real* measurer; the stand-in cannot
 # answer what the memo is worth (docs/text-render-adoption-decision.md).
-fulgurite-shell = { path = "../crates/fulgurite-shell", features = ["truetype"] }
+fulgurite-shell = { path = "../crates/fulgurite-shell", features = ["fonts"] }
 # M26/T26.0: `Badge` and `Chip` shape on every layout with no memo at all
 # (M26/T26.8), and the memo arms live here — so the widgets that lack one
 # have to be measurable beside the ones that have it.

@@ -3,7 +3,7 @@
 //! A display list, checked for what a person reading it needs: every line
 //! inside the window (a long message wraps, it does not run off the
 //! edge), readable contrast, and the location a person can open. Plus a
-//! golden image at two sizes, with `truetype` off (see `golden`).
+//! golden image at two sizes, with `fonts` off (see `golden`).
 
 use fulgurite::cx::{BlockMetrics, TextMeasure};
 use fulgurite::display::{Cmd, Color};
@@ -71,7 +71,7 @@ fn every_text_colour_reaches_wcag_aa() {
     }
 }
 
-#[cfg(not(feature = "truetype"))]
+#[cfg(not(feature = "fonts"))]
 #[test]
 fn the_screen_matches_its_golden_image() {
     use fulgurite::Renderer;

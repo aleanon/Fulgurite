@@ -47,7 +47,7 @@
 //! not: every `Basic` glyph sits on whole pixels (the fractional count
 //! is printed, 0 at T81.0), so there is nothing to floor
 //! (`docs/plan-shaped-paint.md`, "What building found").
-#![cfg(feature = "truetype")]
+#![cfg(feature = "fonts")]
 
 use fulgurite::text::GlyphKey;
 use fulgurite::text::pen_of;

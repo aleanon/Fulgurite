@@ -19,7 +19,14 @@ observe = ["fulgurite/observe", "fulgurite-widgets/observe"]
 # M81/T81.1: stamp with the shell's fields too (`session::abi_fields`), as
 # a window library does, so the shell's feature list can be shown to
 # refuse: `shaping` is the first shell feature `just abi-stamp` pairs.
-shell = ["dep:fulgurite-shell"]
+# M92/T92.25: the shell with a session and no font library, so `fonts`
+# is a feature a pair of builds can differ in (scripts/abi_stamp.sh).
+shell-session = ["dep:fulgurite-shell"]
+shell = ["shell-session", "fulgurite-shell/fonts"]
+# M92/T92.25: the two the rename moved (`lint` was `agent`, `agent` was
+# `live-agent`), each in a library the plain shell loader must refuse.
+lint = ["shell", "fulgurite-shell/lint"]
+agent = ["shell", "fulgurite-shell/agent"]
 shaping = ["shell", "fulgurite-shell/shaping"]
 # M83/T83.3: the two shader entries (`session::abi_fields`). `shader-core`
 # turns the core's `shader` on with the shell's off -- the build where only
@@ -38,4 +45,4 @@ fulgurite = { path = "../../crates/fulgurite", features = ["reload"] }
 fulgurite-reload = { path = "../../crates/fulgurite-reload" }
 # M49/T49.1: in the graph so an edit to it alone can be shown to be accepted.
 fulgurite-widgets = { path = "../../crates/fulgurite-widgets" }
-fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["truetype", "reload"], optional = true }
+fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["session", "reload"], optional = true }

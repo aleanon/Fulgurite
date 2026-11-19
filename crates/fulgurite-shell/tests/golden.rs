@@ -7,12 +7,12 @@
 //! `damage_oracle.rs`, which on failure did `assert_eq!` on two 264 KB
 //! `Vec<u8>`s.
 //!
-//! Runs with `truetype` **off**, which is the default here and which
+//! Runs with `fonts` **off**, which is the default here and which
 //! `golden::compare` refuses to run without — see its module docs for
 //! why a golden recorded under that feature records the recording
 //! machine's font install.
 
-#![cfg(not(feature = "truetype"))]
+#![cfg(not(feature = "fonts"))]
 
 use fulgurite::display::{Color, DisplayList};
 use fulgurite::Renderer;

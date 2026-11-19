@@ -151,7 +151,7 @@ impl Offscreen {
     /// program's faces (`Program::fonts`) in its program's mode
     /// (`Program::shaping`) — which is what a window's slot does for its
     /// backend.
-    #[cfg(feature = "truetype")]
+    #[cfg(feature = "fonts")]
     pub fn for_session(width: u32, height: u32, session: &mut dyn Session) -> Self {
         Self::new(width, height, crate::fonts::lend(session).as_deref())
     }
@@ -769,7 +769,7 @@ pub struct Local<A: App, P: RecoverPolicy, I: Invalidation = DefaultInval, R: Re
     /// The previous build's work in flight, restored with the state and
     /// not yet started — [`Session::start_carried`] (M91/T91.40).
     carried: Vec<fulgurite::deferred::Descriptor>,
-    #[cfg(feature = "live-agent")]
+    #[cfg(feature = "agent")]
     agent: fulgurite_agent::Agent,
 }
 
@@ -831,7 +831,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Local<A,
             unjournaled_px: None,
             menu_shown: None,
             carried: Vec::new(),
-            #[cfg(feature = "live-agent")]
+            #[cfg(feature = "agent")]
             agent: fulgurite_agent::Agent::new(),
         }
     }
@@ -930,7 +930,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Local<A,
     }
 }
 
-#[cfg(feature = "live-agent")]
+#[cfg(feature = "agent")]
 impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Local<A, P, I, R> {
     /// **The agent's view of this session**, over `screen` — the [`Live`]
     /// that [`Session::agent`] drives, for a caller that drives it some
@@ -1200,7 +1200,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session 
         self.page
     }
 
-    #[cfg(feature = "live-agent")]
+    #[cfg(feature = "agent")]
     fn agent(&mut self, req: &str, screen: &mut dyn Screen) -> String {
         let req: serde_json::Value = match serde_json::from_str(req) {
             Ok(v) => v,
@@ -1255,7 +1255,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session 
         }
     }
 
-    #[cfg(not(feature = "live-agent"))]
+    #[cfg(not(feature = "agent"))]
     fn agent(&mut self, _req: &str, _screen: &mut dyn Screen) -> String {
         String::from(
             r#"{"jsonrpc":"2.0","id":null,"error":{"code":-32601,"message":"this build has no agent"}}"#,
@@ -1266,11 +1266,11 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session 
         if let Some(px) = self.unjournaled_px.take() {
             t.damaged_px = Some(t.damaged_px.unwrap_or(0) + px);
         }
-        #[cfg(not(feature = "live-agent"))]
+        #[cfg(not(feature = "agent"))]
         let _ = t;
         // Guarded: the journal walks the tree through every widget's
         // `observe` (M36).
-        #[cfg(feature = "live-agent")]
+        #[cfg(feature = "agent")]
         {
             let agent = &mut self.agent;
             let metrics = &mut self.metrics;
@@ -1370,7 +1370,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session 
         // block's opinion of every text box (`tests/agent_audit_face.rs`).
         // From the same stack as the frame's measurer, so the two cannot
         // shape differently (M81/T81.4).
-        #[cfg(feature = "live-agent")]
+        #[cfg(feature = "agent")]
         self.agent.set_text_measure(match &fonts {
             Some(f) => f.measurer(1.0),
             None => Box::new(fulgurite::cx::BlockMetrics),
@@ -1459,12 +1459,12 @@ pub fn table_shape(table: &[fulgurite::desc::NodeDesc]) -> u64 {
 /// a caller that drives [`Live`] some other way would see the wrapper, not
 /// the application's payload — T39.5's first injection showed exactly that
 /// when the catch was removed.
-#[cfg(all(feature = "live-agent", panic = "unwind"))]
+#[cfg(all(feature = "agent", panic = "unwind"))]
 struct AppPanic(Box<dyn std::any::Any + Send>);
 
 /// The `-32603` reply to a panic in the agent itself, with the method and
 /// the location M36's hook recorded.
-#[cfg(all(feature = "live-agent", panic = "unwind"))]
+#[cfg(all(feature = "agent", panic = "unwind"))]
 fn agent_panicked(req: &serde_json::Value, payload: &(dyn std::any::Any + Send)) -> String {
     let r = crate::recover::report(payload, None);
     let method = req.get("method").and_then(|m| m.as_str()).unwrap_or("?");
@@ -1490,7 +1490,7 @@ fn agent_panicked(req: &serde_json::Value, payload: &(dyn std::any::Any + Send))
 /// The agent's view of a session: the host and the tree, and the
 /// window's renderer for pixels. Moved here from the window crate by
 /// M37, because the tree now lives wherever the session does.
-#[cfg(feature = "live-agent")]
+#[cfg(feature = "agent")]
 pub struct Live<'a, A: App, P: RecoverPolicy, I: Invalidation = DefaultInval, R: Retention = DefaultRetain> {
     pub host: &'a mut Host<A, R, I>,
     pub metrics: &'a mut Option<Box<dyn TextMeasure>>,
@@ -1510,10 +1510,10 @@ pub struct Live<'a, A: App, P: RecoverPolicy, I: Invalidation = DefaultInval, R:
 
 /// One frame at 60 Hz, in milliseconds: a timer due sooner than this is
 /// work the next frame does, so a window waiting on it is not settled.
-#[cfg(feature = "live-agent")]
+#[cfg(feature = "agent")]
 const FRAME_MS: f32 = 1000.0 / 60.0;
 
-#[cfg(feature = "live-agent")]
+#[cfg(feature = "agent")]
 impl<A: App, P: RecoverPolicy, I: Invalidation, R: Retention> Live<'_, A, P, I, R> {
     /// Present the host's frame, adding what it damaged to the next
     /// journal frame's `damaged_px` (M48/T48.4). **Every present inside a
@@ -1577,7 +1577,7 @@ impl<A: App, P: RecoverPolicy, I: Invalidation, R: Retention> Live<'_, A, P, I, 
     }
 }
 
-#[cfg(feature = "live-agent")]
+#[cfg(feature = "agent")]
 impl<A: App, P: RecoverPolicy, I: Invalidation, R: Retention> fulgurite_agent::AgentHost for Live<'_, A, P, I, R> {
     fn tree(&self) -> fulgurite_agent::TreeRef<'_> {
         fulgurite_agent::TreeRef::of_root(self.host.app.tree(), &self.host.styles, &self.host.states)
@@ -1723,9 +1723,9 @@ impl<A: App, P: RecoverPolicy, I: Invalidation, R: Retention> fulgurite_agent::A
         let mut v = fulgurite_agent::process_block(self.host.strategy(), &crate::process_features());
         // The shell's own stack counts its parses; without it (`session`
         // alone) the faces are the consumer's and nothing here parsed one.
-        #[cfg(feature = "truetype")]
+        #[cfg(feature = "fonts")]
         let parsed: u32 = crate::text::faces_parsed().iter().map(|(_, n)| n).sum();
-        #[cfg(not(feature = "truetype"))]
+        #[cfg(not(feature = "fonts"))]
         let parsed: u32 = 0;
         v["fonts"] = match self.fonts {
             Some(f) => serde_json::json!({
@@ -1820,10 +1820,10 @@ impl<A: App, P: RecoverPolicy, I: Invalidation, R: Retention> fulgurite_agent::A
 pub fn abi_fields() -> Vec<(&'static str, String)> {
     let mut features = Vec::new();
     for (on, name) in [
+        (cfg!(feature = "lint"), "lint"),
         (cfg!(feature = "agent"), "agent"),
-        (cfg!(feature = "live-agent"), "live-agent"),
         (cfg!(feature = "reload"), "reload"),
-        (cfg!(feature = "truetype"), "truetype"),
+        (cfg!(feature = "fonts"), "fonts"),
         (cfg!(feature = "shadow-oracle"), "shadow-oracle"),
         (cfg!(feature = "simd"), "simd"),
         (cfg!(feature = "threads"), "threads"),

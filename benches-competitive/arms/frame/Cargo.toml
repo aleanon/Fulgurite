@@ -13,10 +13,10 @@ publish = false
 # in the `observe` feature below, beside the other two.
 fulgurite-widgets = { path = "../../../crates/fulgurite-widgets" }
 fulgurite = { path = "../../../crates/fulgurite" }
-# `truetype` deliberately: every other arm shapes text for real, and measuring
+# `fonts` deliberately: every other arm shapes text for real, and measuring
 # this one against the half-em-per-byte stand-in would compare fontdue shaping
 # to arithmetic.
-fulgurite-shell = { path = "../../../crates/fulgurite-shell", features = ["truetype"] }
+fulgurite-shell = { path = "../../../crates/fulgurite-shell", features = ["fonts"] }
 # The dev surface, so the harness can measure BOTH profiles: `observe` turns
 # on the agent's per-frame journal and ambient audit, which is the right
 # default for `cargo run` and the wrong thing to compare against Qt and GTK,

@@ -3,7 +3,7 @@
 //! on the measurement is centred on the ink. Found by
 //! `scripts/ui_check.py centring`: every button label sat 2 px low
 //! while every number in the placement arithmetic said it should not.
-#![cfg(feature = "truetype")]
+#![cfg(feature = "fonts")]
 
 use fulgurite::display::{Color, DisplayList, Renderer};
 use fulgurite::TextMeasure;

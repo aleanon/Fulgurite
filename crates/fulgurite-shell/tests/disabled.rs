@@ -122,12 +122,12 @@ fn a_disabled_button_does_not_advertise_focus() {
 }
 
 // --- a control inside a disabled container: M91, R-l-2 -------------------
-// Only the `a11y` and `live-agent` tests below use this fixture, so it is
+// Only the `a11y` and `agent` tests below use this fixture, so it is
 // compiled with them: a build with neither (`just simd`, `just threads`) ran
 // it as dead code under -D warnings.
 
 
-#[cfg(any(feature = "a11y", feature = "live-agent"))]
+#[cfg(any(feature = "a11y", feature = "agent"))]
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 0.0)]
 struct Inner {
@@ -135,7 +135,7 @@ struct Inner {
     b: Button<Boxed>,
 }
 
-#[cfg(any(feature = "a11y", feature = "live-agent"))]
+#[cfg(any(feature = "a11y", feature = "agent"))]
 #[derive(StaticTree, Default)]
 #[widget(row, spacing = 20.0)]
 struct BoxUi {
@@ -143,7 +143,7 @@ struct BoxUi {
     boxed: Inner,
 }
 
-#[cfg(any(feature = "a11y", feature = "live-agent"))]
+#[cfg(any(feature = "a11y", feature = "agent"))]
 #[derive(DeriveApp, Default)]
 struct Boxed {
     #[tree]
@@ -151,7 +151,7 @@ struct Boxed {
     presses: u32,
 }
 
-#[cfg(any(feature = "a11y", feature = "live-agent"))]
+#[cfg(any(feature = "a11y", feature = "agent"))]
 fn boxed_host(disabled: bool) -> Host<Boxed> {
     let mut app = Boxed::default();
     app.ui.boxed.b.label = "Inside";
@@ -202,7 +202,7 @@ fn a_button_inside_a_disabled_container_is_announced_disabled() {
 /// The agent says the same (M91, R-l-2): `ui.getTree` serialises the
 /// AccessKit node, and `ui.getAppliedStyles`'s `state.disabled` is the
 /// effective flag, not the node's own.
-#[cfg(feature = "live-agent")]
+#[cfg(feature = "agent")]
 #[test]
 fn the_agent_reports_an_inherited_disabled() {
     use serde_json::json;

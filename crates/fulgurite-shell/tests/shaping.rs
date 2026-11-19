@@ -1,7 +1,7 @@
 //! T7.2b: the shaping seam. `TextMeasure::shape` reports every cluster
 //! boundary — the caret positions a text field has — and agrees with
 //! `measure_weighted` about the run's size.
-#![cfg(feature = "truetype")]
+#![cfg(feature = "fonts")]
 
 use fulgurite::{Cluster, GlyphSink, TextMeasure};
 use fulgurite_shell::text::{FontMetrics, FontStack};

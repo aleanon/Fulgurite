@@ -12,7 +12,7 @@
 //! flag, so its send cannot race ahead of `set_waker`. That ordering is
 //! asserted as setup, because a send made before any waker existed is
 //! drained by the window's first frame and proves nothing here.
-#![cfg(feature = "truetype")]
+#![cfg(feature = "fonts")]
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;

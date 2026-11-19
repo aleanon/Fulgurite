@@ -17,10 +17,10 @@ fn main() {
     let f: libloading::Symbol<unsafe extern "C" fn(*mut u8, usize) -> usize> =
         unsafe { lib.get(symbols::ABI_STAMP) }.expect("the library exports no stamp");
     let theirs = unsafe { fulgurite_reload::abi::read(*f) };
-    #[cfg(not(feature = "shell"))]
+    #[cfg(not(feature = "shell-session"))]
     let mine = fulgurite_reload::abi::stamp(&[]);
     // M81/T81.1: with the shell's fields, as a window's loader compares.
-    #[cfg(feature = "shell")]
+    #[cfg(feature = "shell-session")]
     let mine = fulgurite_reload::abi::stamp(&fulgurite_shell::session::abi_fields());
     match (fulgurite_reload::abi::check(&mine, &theirs), want) {
         (Ok(()), "accept") => println!("accepted: {} fields agree", mine.lines().count()),

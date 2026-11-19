@@ -16,7 +16,7 @@
 //! proves.
 //!
 //! `required-features = ["threads"]`; `just threads` runs it with
-//! `truetype` as well, so the bands draw real glyphs, and with
+//! `fonts` as well, so the bands draw real glyphs, and with
 //! `--nocapture`, which it needs: under libtest's output capture each
 //! spawned worker inherits the capture and the frame thread reads 41
 //! allocations a frame against the budget's 25.
@@ -123,14 +123,14 @@ fn scene(w: u32, h: u32) -> DisplayList {
 const PATH_PROBE_X: u32 = 1920 - 130;
 
 fn canvas(w: u32, h: u32) -> Canvas {
-    #[cfg(feature = "truetype")]
+    #[cfg(feature = "fonts")]
     {
         #[path = "fonts/pinned.rs"]
         mod pinned;
         let f = fulgurite_shell::text::FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses");
         Canvas::with_font(w, h, &f)
     }
-    #[cfg(not(feature = "truetype"))]
+    #[cfg(not(feature = "fonts"))]
     Canvas::new(w, h)
 }
 

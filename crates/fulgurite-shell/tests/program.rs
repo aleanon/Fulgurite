@@ -148,7 +148,7 @@ fn a_title_may_be_a_function_of_the_state() {
 /// `Canvas` render on a `Complex` stack and differ from a `Basic` one.
 /// Needs a system face with Hebrew; skips without one unless
 /// `FULGURITE_REQUIRE_FONTS=1`.
-#[cfg(all(feature = "truetype", feature = "shaping"))]
+#[cfg(all(feature = "fonts", feature = "shaping"))]
 mod complex {
     use super::*;
     use fulgurite::display::Cmd;
@@ -359,7 +359,7 @@ fn a_programs_spawner_sees_every_job_of_a_headless_host() {
 /// retention" is a count and not a type the compiler was told: it
 /// forwards everything to `Incremental` and counts the frames it ended.
 /// The second implementation of that seam above `Host`.
-#[cfg(feature = "truetype")]
+#[cfg(feature = "fonts")]
 mod on_a_session {
     use super::*;
     use fulgurite::display::Rect;

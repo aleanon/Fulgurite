@@ -72,6 +72,29 @@ cp target/release/stamp-host "$OUT/host-shader"
 cargo build --release -q -p stamp-lib --features image
 cp target/release/libstamp_lib.so "$OUT/image.so"
 "$OUT/host-shell" "$OUT/image.so" accept
+
+# ---- M92/T92.25: the three features D8 renamed ---------------------------
+#
+# `abi_fields` names each feature twice, as a `cfg!` and as a string, and a
+# `cfg!` on a name the manifest no longer has is false in silence: the
+# entry stops telling builds apart and nothing says so (T92.22's rule).
+# So each renamed feature gets a pair that differs in it and nothing the
+# stamp reads otherwise: `fonts` (was `truetype`) against a shell with a
+# session and no font library, `lint` (was `agent`) and `agent` (was
+# `live-agent`) against the plain shell loader. The word is asserted in
+# the library's value and absent from the loader's.
+cargo build --release -q -p stamp-lib --features shell-session
+cp target/release/libstamp_lib.so "$OUT/session.so"
+cargo build --release -q -p stamp-lib --features lint
+cp target/release/libstamp_lib.so "$OUT/lint.so"
+cargo build --release -q -p stamp-lib --features agent
+cp target/release/libstamp_lib.so "$OUT/agent.so"
+cargo build --release -q -p stamp-host --features shell-session
+cp target/release/stamp-host "$OUT/host-session"
+"$OUT/host-session" "$OUT/session.so" accept
+"$OUT/host-session" "$OUT/shell.so" refuse "fulgurite-shell features" fonts
+"$OUT/host-shell" "$OUT/lint.so" refuse "fulgurite-shell features" lint
+"$OUT/host-shell" "$OUT/agent.so" refuse "fulgurite-shell features" agent
 # The plain loader again, so the M49 checks below run the host they expect.
 cargo build --release -q -p stamp-host
 

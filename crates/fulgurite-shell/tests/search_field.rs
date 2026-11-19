@@ -12,7 +12,7 @@ use fulgurite::{App as DeriveApp, Event, StaticTree, Widget};
 use fulgurite_shell::Host;
 use fulgurite_widgets::SearchField;
 
-#[cfg(feature = "truetype")]
+#[cfg(feature = "fonts")]
 #[path = "fonts/pinned.rs"]
 mod pinned;
 
@@ -185,7 +185,7 @@ fn the_query_is_not_clipped_to_the_fields_padding() {
 /// one loose measure of the field, then a frame — and the run must start
 /// where it did, with the caret still inside the field.
 #[test]
-#[cfg(feature = "truetype")]
+#[cfg(feature = "fonts")]
 fn a_measure_does_not_move_a_full_fields_view() {
     use fulgurite::widget::Node;
     // **A real face.** The default measure produces no clusters, so a click
@@ -246,7 +246,7 @@ fn a_measure_does_not_move_a_full_fields_view() {
 /// letter at a time and asks the measure the renderer uses what height the
 /// run lays out to at its rect's width: one line, every time.
 #[test]
-#[cfg(feature = "truetype")]
+#[cfg(feature = "fonts")]
 fn typing_into_a_full_field_never_wraps_its_run() {
     use fulgurite::TextMeasure;
     let font = fulgurite_shell::text::FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses");

@@ -194,7 +194,7 @@ kms = ["software", "softbuffer/kms"]
 # then it had to be named, the widgets crate refused to compile without
 # it (M48/T48.9), and `agent` and `a11y` did not build together
 # (R-g-close-6).
-agent = ["dep:fulgurite-agent", "dep:serde_json", "fulgurite-shell/live-agent"]
+agent = ["dep:fulgurite-agent", "dep:serde_json", "fulgurite-shell/agent"]
 clipboard = ["dep:arboard"]
 # **Images on the clipboard** (M88/T88.5, docs/plan-platform-requests.md):
 # `Clipboard::set_image`/`get_image`, so an application's
@@ -289,7 +289,7 @@ tray-no-tracing = ["tray", "dep:tracing", "tracing/release_max_level_off"]
 
 [dependencies]
 fulgurite = { path = "../fulgurite" }
-fulgurite-shell = { path = "../fulgurite-shell", features = ["truetype"] }
+fulgurite-shell = { path = "../fulgurite-shell", features = ["fonts"] }
 # Both without their default features (M92/T92.20): the back ends are this
 # crate's `x11`, `wayland`, `kms` and their relatives above. softbuffer is
 # optional, behind `software` (M92/T92.22). `rwh_06` is

@@ -9,10 +9,10 @@ publish = false
 fulgurite-widgets = { path = "../../crates/fulgurite-widgets" }
 fulgurite = { path = "../../crates/fulgurite" }
 fulgurite-winit = { path = "../../crates/fulgurite-winit" }
-# `truetype` so the tiles under the glass are real glyphs. A backdrop
+# `fonts` so the tiles under the glass are real glyphs. A backdrop
 # filter over block metrics blurs uniform boxes, which demonstrates
 # nothing.
-fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["truetype"] }
+fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["fonts"] }
 # Only so `--bench` can put a number on the backend this example is for.
 # Optional, because the M15 gating policy is that nothing pulls wgpu
 # unless a manifest says so.
@@ -36,6 +36,6 @@ agent = ["fulgurite-winit/agent", "fulgurite-widgets/observe"]
 custom-backend = []
 
 [dev-dependencies]
-# The sheet lint is agent-gated (M26/T26.6); this crate's tests assert
+# The sheet lint is behind `lint` (M26/T26.6); this crate's tests assert
 # that every rule in its stylesheet does something, so they need it.
-fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["truetype", "agent"] }
+fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["fonts", "lint"] }

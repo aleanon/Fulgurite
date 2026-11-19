@@ -18,7 +18,7 @@ ignore = [
     # port is not scheduled. Accepted 2026-09-25, reworded 2026-10-04.
     { id = "RUSTSEC-2026-0206", reason = "rustybuzz: the shell's default-off `shaping` feature (the window's `Complex` paint, via fulgurite-text); the harfrust port is not scheduled" },
     # ttf-parser is unmaintained. It arrives through fontdue (the shell's
-    # `truetype` rasteriser), rustybuzz, and winit's sctk-adwaita window
+    # `fonts` rasteriser), rustybuzz, and winit's sctk-adwaita window
     # decorations; none is ours to replace in place. Accepted 2026-09-25.
     { id = "RUSTSEC-2026-0192", reason = "ttf-parser: via fontdue, rustybuzz and winit's decorations; not ours to replace" },
 ]

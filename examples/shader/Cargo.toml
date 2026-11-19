@@ -24,9 +24,9 @@ required-features = ["shader"]
 fulgurite = { path = "../../crates/fulgurite" }
 fulgurite-widgets = { path = "../../crates/fulgurite-widgets" }
 fulgurite-winit = { path = "../../crates/fulgurite-winit" }
-# `truetype` so the card's text is real glyphs: a frosted panel over block
+# `fonts` so the card's text is real glyphs: a frosted panel over block
 # metrics blurs uniform boxes.
-fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["truetype"] }
+fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["fonts"] }
 
 [features]
 default = []
@@ -44,6 +44,6 @@ agent = ["fulgurite-winit/agent", "fulgurite-widgets/observe"]
 everything = []
 
 [dev-dependencies]
-# The sheet lint is agent-gated (M26/T26.6); the tests assert that every
+# The sheet lint is behind `lint` (M26/T26.6); the tests assert that every
 # rule in the stylesheet does something, so they need it.
-fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["truetype", "agent"] }
+fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["fonts", "lint"] }

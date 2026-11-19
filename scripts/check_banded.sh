@@ -21,8 +21,8 @@ ck() {
       | grep -E '^[0-9]+x[0-9]+/' | sort
 }
 
-ck truetype          > "$tmp/single"
-ck truetype,threads  > "$tmp/banded"
+ck fonts             > "$tmp/single"
+ck fonts,threads     > "$tmp/banded"
 
 if [ ! -s "$tmp/single" ]; then
     echo "banded: the single-band build produced no checksums" >&2

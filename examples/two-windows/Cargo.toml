@@ -15,7 +15,7 @@ fulgurite-winit = { path = "../../crates/fulgurite-winit", features = ["agent"] 
 # `shaping`: the detail program lays its right-to-left label out
 # `Shaping::Complex` while the list stays `Basic` -- each window renders
 # with its own program's stack (second review X2, T89.3 gate 7).
-fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["truetype", "shaping"] }
+fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["fonts", "shaping"] }
 
 [features]
 default = []

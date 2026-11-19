@@ -11,7 +11,7 @@
 //! machine's, not the repository's. It prints its skip reason when none
 //! of the faces below is installed, and fails instead under
 //! `FULGURITE_REQUIRE_FONTS=1`, which `just fonts` sets.
-#![cfg(feature = "truetype")]
+#![cfg(feature = "fonts")]
 
 use fulgurite::display::{Color, DisplayList, Renderer};
 use fulgurite::TextMeasure;

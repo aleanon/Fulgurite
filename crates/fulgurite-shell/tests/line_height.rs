@@ -17,7 +17,7 @@
 //!   above or below the run's rect.
 //! - **damage**: a text change over that run, recorded through
 //!   `Recording`, damages every pixel it changes.
-#![cfg(feature = "truetype")]
+#![cfg(feature = "fonts")]
 
 use fontdue::layout::{CoordinateSystem, Layout, LayoutSettings, TextStyle};
 use fulgurite::display::{Color, DisplayList, Painter, Renderer};

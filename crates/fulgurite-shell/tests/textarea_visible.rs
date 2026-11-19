@@ -25,7 +25,7 @@
 //! allocator and bounded by twice the glyph bound. Zero since T50.2, whose
 //! arms in `alloc_gate.rs` assert that; this keeps its bound because it is
 //! the bound this file was written with.
-#![cfg(feature = "truetype")]
+#![cfg(feature = "fonts")]
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;

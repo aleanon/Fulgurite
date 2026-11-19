@@ -24,7 +24,7 @@
 //! label sits against the window's right edge, where `Damage::regions`
 //! clamps against the physical viewport.
 //!
-//! Under `truetype` the canvases draw real glyphs from a pinned face, so
+//! Under `fonts` the canvases draw real glyphs from a pinned face, so
 //! a glyph blit that stops short of a fractional region edge (R1-F8) is
 //! visible here too at a device scale.
 
@@ -100,15 +100,15 @@ fn index(wid: &str) -> usize {
 
 /// The pinned face, when the rasteriser can draw glyphs. `None` is the
 /// block stand-in, measured by `BlockMetrics`.
-#[cfg(feature = "truetype")]
+#[cfg(feature = "fonts")]
 type Face = Option<fulgurite_shell::text::FontStack>;
-#[cfg(not(feature = "truetype"))]
+#[cfg(not(feature = "fonts"))]
 type Face = Option<()>;
 
-/// Only the `real_glyphs_*` tests call it, and they need `truetype`; built
+/// Only the `real_glyphs_*` tests call it, and they need `fonts`; built
 /// without it (`just simd`'s clippy line) an unconditional one is dead code
 /// under `-D warnings`, which `just ci`'s first run found (M43/T43.13).
-#[cfg(feature = "truetype")]
+#[cfg(feature = "fonts")]
 fn pinned_face() -> Face {
     let regular = std::fs::read("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf").ok();
     let bold = std::fs::read("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf").ok();
@@ -122,7 +122,7 @@ fn pinned_face() -> Face {
 /// A canvas that draws what the window would: real glyphs when there is
 /// a face, the block stand-in otherwise.
 fn canvas(face: &Face, w: u32, h: u32) -> Canvas {
-    #[cfg(feature = "truetype")]
+    #[cfg(feature = "fonts")]
     if let Some(f) = face {
         return Canvas::with_font(w, h, f);
     }
@@ -135,7 +135,7 @@ fn canvas(face: &Face, w: u32, h: u32) -> Canvas {
 /// puts ink outside every region and fails at 1.0 for a reason that has
 /// nothing to do with scale.
 fn measurer(face: &Face, scale: f32) -> Box<dyn fulgurite::TextMeasure> {
-    #[cfg(feature = "truetype")]
+    #[cfg(feature = "fonts")]
     if let Some(f) = face {
         return Box::new(fulgurite_shell::text::FontMetrics::with_scale(f.clone(), scale));
     }
@@ -303,13 +303,13 @@ fn block_glyphs_a_partial_redraw_at_device_scales_matches_a_full_one() {
 /// The same session with real glyphs from the pinned face, laid out by
 /// the face's own metrics. A glyph blit that truncates a fractional far
 /// edge (R1-F8) leaves one row here once the regions are physical.
-#[cfg(feature = "truetype")]
+#[cfg(feature = "fonts")]
 #[test]
 fn real_glyphs_a_partial_redraw_at_scale_one_matches_a_full_one() {
     assert_eq!(drive(1.0, pinned_face()), [0, 0, 0], "hover, label, adopt at 1.0");
 }
 
-#[cfg(feature = "truetype")]
+#[cfg(feature = "fonts")]
 #[test]
 fn real_glyphs_a_partial_redraw_at_device_scales_matches_a_full_one() {
     let bad = device_scales(pinned_face);

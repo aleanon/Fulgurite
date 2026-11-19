@@ -165,7 +165,7 @@ fn a_click_after_a_paste_lands_where_it_would_after_typing() {
 /// **The window's path**: `Session::paste` on a `Local` session, which
 /// owns the system face. The `Host` cases above pass the measurer by
 /// hand; this is the call a window makes, and the one T41.5 changed.
-#[cfg(feature = "truetype")]
+#[cfg(feature = "fonts")]
 #[test]
 fn a_session_paste_measures_with_the_sessions_face() {
     use fulgurite_shell::session::{Local, Crashing, Session};

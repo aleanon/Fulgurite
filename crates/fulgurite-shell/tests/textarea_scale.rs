@@ -18,7 +18,7 @@
 //! The substituted arm is at a tenth of the size: at 200 KB its
 //! quadratic runs for minutes, and a gate that takes an hour to go red
 //! is not run. The same ratio of ten.
-#![cfg(feature = "truetype")]
+#![cfg(feature = "fonts")]
 
 use std::time::{Duration, Instant};
 

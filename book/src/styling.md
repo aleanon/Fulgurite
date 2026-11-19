@@ -136,7 +136,7 @@ type system tells you which you need. This was documented nowhere until
 
 ## A rule that does nothing is reported
 
-A host built with the `agent` feature lints every sheet it is given. A
+A host built with the `lint` feature lints every sheet it is given. A
 rule is reported when its selector matches no node — `Kind("Label")`
 above, or an id nothing carries — or when a field it sets is read by none
 of the nodes it matches: a checkbox paints no text, so a `font_weight`
@@ -152,7 +152,7 @@ than once per rule then made it 4.04× cheaper
 (`docs/results-frame-and-types.md` T26.17, finding 10). A build with no
 agent was paying it on every sheet swap for findings nothing could read.
 Turn it on with
-`fulgurite-shell`'s `agent` feature, which `fulgurite-winit`'s
+`fulgurite-shell`'s `lint` feature, which `fulgurite-winit`'s
 `agent` feature already implies.
 
 Which fields a kind reads is declared beside its kind name and **measured

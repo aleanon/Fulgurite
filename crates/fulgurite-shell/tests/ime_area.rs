@@ -26,7 +26,7 @@
 //! Injections (`docs/results-text.md` M80/T80.5 records them): the
 //! `TextInput` leaves its scroll offset out (the scrolled case prints the
 //! offset); `Host` returns the logical rect (scale 2.0 prints half).
-#![cfg(feature = "truetype")]
+#![cfg(feature = "fonts")]
 
 use fulgurite::event::Key;
 use fulgurite::style::{Patch, Rule, Selector};

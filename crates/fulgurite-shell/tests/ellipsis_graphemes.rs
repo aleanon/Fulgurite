@@ -21,7 +21,7 @@
 //! U+0301 has advance 0, so `w("…e") == w("…e\u{301}")` and a search for
 //! the widest fitting prefix always lands after the accent. It is printed
 //! and is not the injection's witness; the other three are.
-#![cfg(feature = "truetype")]
+#![cfg(feature = "fonts")]
 
 use fulgurite::style::{Patch, Rule, Selector, TextOverflow};
 use fulgurite::{App as DeriveApp, StaticTree};

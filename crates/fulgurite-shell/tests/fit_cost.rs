@@ -11,7 +11,7 @@
 //! **One test in its own binary**: the counters are process-wide and
 //! `text.rs` asks for one test at a time, and cargo runs a binary's tests
 //! in parallel.
-#![cfg(feature = "truetype")]
+#![cfg(feature = "fonts")]
 
 use fulgurite_shell::text::{text_counters, FontMetrics, FontStack};
 use fulgurite_widgets::fit;

@@ -8,7 +8,7 @@
 //!
 //! This is the same seam M7's `lumen-text` adoption will use: a
 //! [`TextMeasure`] for layout and a rasterizer for paint, both behind
-//! traits the widgets never name. Feature-gated (`truetype`), so the
+//! traits the widgets never name. Feature-gated (`fonts`), so the
 //! headless oracle and every test still run on the stand-in — a
 //! deterministic measurer is what makes golden geometry assertions
 //! possible at all.

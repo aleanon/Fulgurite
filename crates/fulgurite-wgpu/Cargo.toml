@@ -21,7 +21,7 @@ fulgurite = { path = "../fulgurite" }
 # painter of the *same* object the software canvas draws with
 # (`fonts::Fonts::painter`, the core's `TextPaint`). Sharing the placing
 # path is what makes "the two backends are pixel-comparable" a checkable
-# claim rather than a hope. Not `truetype` since M92/T92.16: this crate
+# claim rather than a hope. Not `fonts` since M92/T92.16: this crate
 # names no font library, and its own graph holds no fontdue (the tests
 # below ask for it, to have a face to draw).
 fulgurite-shell = { path = "../fulgurite-shell", features = ["session"] }
@@ -69,7 +69,7 @@ shaping = ["fulgurite-shell/shaping"]
 shader = ["fulgurite-shell/shader"]
 
 [dev-dependencies]
-fulgurite-shell = { path = "../fulgurite-shell", features = ["truetype"] }
+fulgurite-shell = { path = "../fulgurite-shell", features = ["fonts"] }
 
 # M83/T83.5: K83a's measurement names `Gpu::set_shaders`, which exists only
 # under `shader`.

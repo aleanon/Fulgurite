@@ -29,7 +29,7 @@
 //! since K81a's response); T81.8's canvas gates, phases keying the glyph
 //! cache and moving the ink, by run origin and by shaped advances; and the
 //! flipped T81.7 pin, a shaped glyph's bearing fraction drawn once.
-#![cfg(all(feature = "truetype", feature = "shaping"))]
+#![cfg(all(feature = "fonts", feature = "shaping"))]
 
 #[path = "fonts/pinned.rs"]
 mod pinned;

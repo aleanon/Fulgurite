@@ -49,7 +49,7 @@ fulgurite-widgets = { path = "../fulgurite-widgets", features = ["observe"] }
 # M41/T41.0: `tests/audit_is_inert.rs` drives the audit against a real
 # `Host` under the `Boundaries` default, in the window's order -- pump,
 # `frame_done`, an unrelated hover, pump. A dev-dependency cycle (the
-# shell depends on this crate under `live-agent`), which cargo permits
+# shell depends on this crate under `agent`), which cargo permits
 # for integration tests; no feature is asked for here, so the shell is
 # built without the oracle (plan-boundaries-repair.md §0 rule 2).
 fulgurite-shell = { path = "../fulgurite-shell" }

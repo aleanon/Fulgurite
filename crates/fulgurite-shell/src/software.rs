@@ -4,7 +4,7 @@
 //! Deliberately small: filled and rounded rectangles with anti-aliased
 //! corners, one-pass soft shadows, and text — real glyphs through
 //! whatever painter it is given (the core's `TextPaint`; the shell's
-//! fontdue stack is one, behind `truetype`), otherwise one block per
+//! fontdue stack is one, behind `fonts`), otherwise one block per
 //! character at the advance `BlockMetrics` assumes, so what is drawn
 //! matches what was measured.
 //! Its job is to make the pipeline *verifiable* headlessly; a real
