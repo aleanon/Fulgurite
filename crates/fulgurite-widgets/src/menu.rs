@@ -392,10 +392,10 @@ impl Node for CommandList {
 
     fulgurite::leaf_common!(CommandList, 0);
 
+    fulgurite::a11y_items! {
     /// A menu: its entries' labels as its value, comma-separated as
     /// `OptionList`'s are, so a drive reads what it offers without pixels.
     fn observe(
-    fulgurite::a11y_items! {
         &self,
         _st: &[NodeState],
         _i: usize,
@@ -414,11 +414,11 @@ impl Node for CommandList {
         }
         node.set_value(v);
     }
+    }
 }
 
 impl<S> fulgurite::event::Handlers<S> for CommandList {
     fn handler(&self, _sel: fulgurite::event::NodeSel) -> Option<fn(&mut S, &EventCtx)> {
-    }
         None
     }
 }
@@ -654,11 +654,11 @@ impl<W: Widget> Node for ContextMenu<W> {
         self.content.arena_mut(a)
     }
 
+    fulgurite::a11y_items! {
     /// **A container that claims a context menu** — `GenericContainer`,
     /// since its content speaks for itself, with AccessKit's
     /// `ShowContextMenu` in its actions: a reader's request reaches
     /// dispatch as `Action::ContextMenu`, which asks at this node's centre
-    fulgurite::a11y_items! {
     /// and bubbles to this node (M90/T90.3). A claim, like
     /// `PullToRefresh`'s.
     fn observe(
@@ -676,11 +676,11 @@ impl<W: Widget> Node for ContextMenu<W> {
             node.add_action(fulgurite::observe::accesskit::Action::ShowContextMenu);
         }
     }
+    }
 }
 
 impl<W, S> fulgurite::event::Handlers<S> for ContextMenu<W>
 where
-    }
     W: Widget + fulgurite::event::Handlers<S>,
 {
     fn handler(&self, sel: fulgurite::event::NodeSel) -> Option<fn(&mut S, &EventCtx)> {
@@ -1097,11 +1097,11 @@ impl Node for MenuBar {
         }
     }
 
+    fulgurite::a11y_items! {
     /// A menu bar: its titles, comma-separated, as its value, and one
     /// `MenuItem` child per title — its text the label, its drawn cell the
     /// bounds, expanded while its menu is open — so a reader meets each
     /// title where it is and the agent's `~=` finds one by its text. The
-    fulgurite::a11y_items! {
     /// open menu speaks for itself as a `Menu`.
     fn observe(
         &self,
@@ -1140,11 +1140,11 @@ impl Node for MenuBar {
             node.push_child(cid);
         }
     }
+    }
 }
 
 impl<S> fulgurite::event::Handlers<S> for MenuBar {
     fn handler(&self, _sel: fulgurite::event::NodeSel) -> Option<fn(&mut S, &EventCtx)> {
-    }
         // A choice is the program's menu hook, not a handler.
         None
     }
