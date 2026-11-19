@@ -96,6 +96,36 @@ remainder fault left the blit test passing, and the pack fault left both
 fill tests passing — which is what says they are testing different
 things rather than all failing together.
 
+## The arm, with its spread — M92/T92.41 (2026-11-19)
+
+Every figure above is one run. T92.41 moves the canvas's scalar kernels
+into the core, and its kill rule is read on this arm, so the arm is
+recorded first, eight runs, at `e8ff8a51`, the commit before the move:
+`benches --bin stores` (release, minimum of 300 a run) and the tally's
+per-stage profile (`just profile`: the dev profile, where the shell is
+built at opt-level 3; median of 50 a run). Median, then the minimum and
+maximum of the eight.
+
+| row | median | min | max |
+|---|---:|---:|---:|
+| `clear`, 1080p | 0.155 ms | 0.153 | 0.158 |
+| `blit_0rgb`, 1080p | 0.550 ms | 0.547 | 0.567 |
+| `clear`, 4K | 0.719 ms | 0.714 | 0.748 |
+| `blit_0rgb`, 4K | 2.807 ms | 2.783 | 2.981 |
+| profile `clear` | 10.5 µs | 10 | 13 |
+| profile `render(all)` | 281 µs | 274 | 302 |
+| profile `blit rgba->0rgb` | 62 µs | 61 | 123 |
+| profile `render_within` | 9 µs | 9 | 17 |
+| profile `blit_within` | 2 µs | 2 | 5 |
+
+**Taken on a loaded machine**, and marked so: `just bench-lock` printed
+`LOADED (load1 before 25.13, after 26.28; bound 8)` after a twenty-minute
+wait for a one-minute load under 1.0 that never came (other people's
+containers hold the machine). The minima are the figures to compare
+with: a minimum of 300 is what the code can do, and a maximum under load
+is what the machine was doing. The profile prints whole microseconds,
+so its last three rows resolve nothing finer than a unit.
+
 ## What remains
 
 - **`blit_0rgb` is still 3.8–4.9× off a copy.** A byte shuffle is
