@@ -2267,6 +2267,13 @@ control left on its placeholder handler is silently inert.
     `.rodata`, because a binding marks the node it wrote and that reads
     the tree's table at run time. `Clock` keeps a hook for it;
     `src/bin/firmware_bind.rs` is the fixture that pays for a binding.
+  - **R-g-close-30: a new wrapper is held to the fitted form.**
+    `scripts/check_fitted_tables.sh`, in `just static`: a table
+    constant sliced off an array sits in a `Padded` impl, and every
+    `Padded` impl is read through `Fitted` (20 impls, 42 constants
+    today). The red was the gap itself: with `Glass` publishing its
+    padded slice, `scripts/wrapper_tables.sh` answers `ok`, because no
+    firmware links a `Glass`. Two plants, both red by name.
 
 **Close group 10: T92.90 to T92.93, T92.98, T92.99.**
 

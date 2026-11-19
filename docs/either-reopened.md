@@ -205,6 +205,16 @@ generic struct and used as a firmware's root costs 8 B of `.rodata`
 over the same tree derived concrete (`docs/results-embedded.md`,
 "Wrapper tables"). A concrete struct keeps its exact arrays.
 
+**A new wrapper is held to it (M92/T92.99, R-g-close-30).** The
+firmware gate below measures the wrappers a firmware links, so a
+wrapper written later could publish the slice it cut off its padded
+array and nothing would read the cost. `scripts/check_fitted_tables.sh`,
+in `just static`, reads the widget crate, the core and the derive: a
+table constant sliced off an array sits in a `Padded` impl, and every
+`Padded` impl is read through `Fitted`. Its two plants are `Glass`
+publishing its padded slice, which the firmware gate passes, and
+`ScrollView` publishing the trait's own.
+
 `scripts/wrapper_tables.sh` (`just firmware`) links the five fixtures
 and holds a root wrapper to twice its entries, and a generic derived
 root to K4 over its concrete twin;

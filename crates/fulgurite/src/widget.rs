@@ -999,6 +999,10 @@ pub const fn splice_child(
 /// wrapper implements this trait with the padded slices and publishes
 /// [`Fitted`]'s, which are the same entries in an array close to their
 /// number. The padded arrays are then compile-time values only.
+///
+/// `scripts/check_fitted_tables.sh`, in `just static`, holds the widget
+/// crate, this crate and the derive to that: a table sliced off an array
+/// anywhere but in an impl of this trait is refused (M92/T92.99).
 pub trait Padded {
     /// The node table: the used prefix of the padded array.
     const NODES: &'static [NodeDesc];
