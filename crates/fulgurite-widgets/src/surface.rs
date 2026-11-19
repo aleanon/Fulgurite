@@ -31,7 +31,10 @@ use fulgurite::{Edges, LayoutCx};
 ///
 /// The same bound and the same reasoning as [`crate::glass::MAX_GLASS_NODES`]:
 /// `SUB_TABLE` is a slice, so its length has to be a value, and the
-/// array it slices has to be sized at compile time.
+/// array it is built in has to be sized at compile time. That array
+/// stays at compile time: what is published is
+/// [`fulgurite::widget::Fitted`], an array close to the entries' number
+/// (M92/T92.91; `docs/results-embedded.md`, "Wrapper tables").
 pub const MAX_SURFACE_NODES: usize = 256;
 
 // ---- Card ------------------------------------------------------------
@@ -74,6 +77,13 @@ impl<W: Widget> Card<W> {
 
 pub struct CardTable<W>(core::marker::PhantomData<W>);
 
+/// The tables as this wrapper builds them, padded; [`fulgurite::widget::Fitted`]
+/// is what it publishes (M92/T92.91).
+impl<W: Widget> fulgurite::widget::Padded for CardTable<W> {
+    const NODES: &'static [NodeDesc] = Self::ARRAY.split_at(1 + W::NODE_COUNT).0;
+    const SEEDS: &'static [Seed] = Self::SEED_ARRAY.split_at(1 + W::NODE_COUNT).0;
+}
+
 impl<W: Widget> CardTable<W> {
     const ARRAY: [NodeDesc; MAX_SURFACE_NODES] = {
         assert!(W::NODE_COUNT < MAX_SURFACE_NODES, "Card content exceeds MAX_SURFACE_NODES");
@@ -82,7 +92,7 @@ impl<W: Widget> CardTable<W> {
         fulgurite::widget::splice_child(&mut t, 1, W::SUB_TABLE, 0);
         t
     };
-    pub const SLICE: &'static [NodeDesc] = Self::ARRAY.split_at(1 + W::NODE_COUNT).0;
+    pub const SLICE: &'static [NodeDesc] = fulgurite::widget::Fitted::<Self>::NODES;
 
     const SEED_ARRAY: [Seed; MAX_SURFACE_NODES] = {
         let mut s = [Seed::WIDGET; MAX_SURFACE_NODES];
@@ -104,7 +114,7 @@ impl<W: Widget> CardTable<W> {
         fulgurite::widget::splice_seeds(&mut s, 1, W::SEEDS);
         s
     };
-    pub const SEED_SLICE: &'static [Seed] = Self::SEED_ARRAY.split_at(1 + W::NODE_COUNT).0;
+    pub const SEED_SLICE: &'static [Seed] = fulgurite::widget::Fitted::<Self>::SEEDS;
 }
 
 impl<W: Widget> Widget for Card<W> {
@@ -307,6 +317,13 @@ impl<W: Widget> Pin<W> {
 
 pub struct PinTable<W>(core::marker::PhantomData<W>);
 
+/// The tables as this wrapper builds them, padded; [`fulgurite::widget::Fitted`]
+/// is what it publishes (M92/T92.91).
+impl<W: Widget> fulgurite::widget::Padded for PinTable<W> {
+    const NODES: &'static [NodeDesc] = Self::ARRAY.split_at(1 + W::NODE_COUNT).0;
+    const SEEDS: &'static [Seed] = Self::SEED_ARRAY.split_at(1 + W::NODE_COUNT).0;
+}
+
 impl<W: Widget> PinTable<W> {
     const ARRAY: [NodeDesc; MAX_SURFACE_NODES] = {
         assert!(W::NODE_COUNT < MAX_SURFACE_NODES, "Pin content exceeds MAX_SURFACE_NODES");
@@ -315,7 +332,7 @@ impl<W: Widget> PinTable<W> {
         fulgurite::widget::splice_child(&mut t, 1, W::SUB_TABLE, 0);
         t
     };
-    pub const SLICE: &'static [NodeDesc] = Self::ARRAY.split_at(1 + W::NODE_COUNT).0;
+    pub const SLICE: &'static [NodeDesc] = fulgurite::widget::Fitted::<Self>::NODES;
 
     const SEED_ARRAY: [Seed; MAX_SURFACE_NODES] = {
         let mut s = [Seed::WIDGET; MAX_SURFACE_NODES];
@@ -328,7 +345,7 @@ impl<W: Widget> PinTable<W> {
         fulgurite::widget::splice_seeds(&mut s, 1, W::SEEDS);
         s
     };
-    pub const SEED_SLICE: &'static [Seed] = Self::SEED_ARRAY.split_at(1 + W::NODE_COUNT).0;
+    pub const SEED_SLICE: &'static [Seed] = fulgurite::widget::Fitted::<Self>::SEEDS;
 }
 
 impl<W: Widget> Widget for Pin<W> {
@@ -507,6 +524,13 @@ impl<S: 'static, W: Widget> Pop<S, W> {
 
 pub struct PopTable<S, W>(core::marker::PhantomData<(S, W)>);
 
+/// The tables as this wrapper builds them, padded; [`fulgurite::widget::Fitted`]
+/// is what it publishes (M92/T92.91).
+impl<S: 'static, W: Widget> fulgurite::widget::Padded for PopTable<S, W> {
+    const NODES: &'static [NodeDesc] = Self::ARRAY.split_at(1 + W::NODE_COUNT).0;
+    const SEEDS: &'static [Seed] = Self::SEED_ARRAY.split_at(1 + W::NODE_COUNT).0;
+}
+
 impl<S: 'static, W: Widget> PopTable<S, W> {
     const ARRAY: [NodeDesc; MAX_SURFACE_NODES] = {
         assert!(W::NODE_COUNT < MAX_SURFACE_NODES, "Pop content exceeds MAX_SURFACE_NODES");
@@ -517,7 +541,7 @@ impl<S: 'static, W: Widget> PopTable<S, W> {
         fulgurite::widget::splice_child(&mut t, 1, W::SUB_TABLE, 0);
         t
     };
-    pub const SLICE: &'static [NodeDesc] = Self::ARRAY.split_at(1 + W::NODE_COUNT).0;
+    pub const SLICE: &'static [NodeDesc] = fulgurite::widget::Fitted::<Self>::NODES;
 
     const SEED_ARRAY: [Seed; MAX_SURFACE_NODES] = {
         let mut s = [Seed::WIDGET; MAX_SURFACE_NODES];
@@ -530,7 +554,7 @@ impl<S: 'static, W: Widget> PopTable<S, W> {
         fulgurite::widget::splice_seeds(&mut s, 1, W::SEEDS);
         s
     };
-    pub const SEED_SLICE: &'static [Seed] = Self::SEED_ARRAY.split_at(1 + W::NODE_COUNT).0;
+    pub const SEED_SLICE: &'static [Seed] = fulgurite::widget::Fitted::<Self>::SEEDS;
 }
 
 impl<S: 'static, W: Widget> Widget for Pop<S, W> {
@@ -951,6 +975,13 @@ impl<W: Widget, S: TextStorage> Tooltip<W, S> {
 
 pub struct TooltipTable<W, S>(core::marker::PhantomData<(W, S)>);
 
+/// The tables as this wrapper builds them, padded; [`fulgurite::widget::Fitted`]
+/// is what it publishes (M92/T92.91).
+impl<W: Widget, S: TextStorage> fulgurite::widget::Padded for TooltipTable<W, S> {
+    const NODES: &'static [NodeDesc] = Self::ARRAY.split_at(Self::N).0;
+    const SEEDS: &'static [Seed] = Self::SEED_ARRAY.split_at(Self::N).0;
+}
+
 impl<W: Widget, S: TextStorage> TooltipTable<W, S> {
     const N: usize =
         1 + W::NODE_COUNT + <crate::popup::Popup<Toast<S>> as Widget>::NODE_COUNT;
@@ -973,7 +1004,7 @@ impl<W: Widget, S: TextStorage> TooltipTable<W, S> {
         t[tip_at + 1] = t[tip_at + 1].with_id(PART_TIP);
         t
     };
-    pub const SLICE: &'static [NodeDesc] = Self::ARRAY.split_at(Self::N).0;
+    pub const SLICE: &'static [NodeDesc] = fulgurite::widget::Fitted::<Self>::NODES;
 
     const SEED_ARRAY: [Seed; MAX_SURFACE_NODES] = {
         let mut s = [Seed::WIDGET; MAX_SURFACE_NODES];
@@ -988,7 +1019,7 @@ impl<W: Widget, S: TextStorage> TooltipTable<W, S> {
         );
         s
     };
-    pub const SEED_SLICE: &'static [Seed] = Self::SEED_ARRAY.split_at(Self::N).0;
+    pub const SEED_SLICE: &'static [Seed] = fulgurite::widget::Fitted::<Self>::SEEDS;
 }
 
 impl<W: Widget, S: TextStorage> Widget for Tooltip<W, S> {

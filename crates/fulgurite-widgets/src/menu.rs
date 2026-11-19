@@ -488,6 +488,13 @@ impl<W: Widget> ContextMenu<W> {
 
 pub struct ContextMenuTable<W>(core::marker::PhantomData<W>);
 
+/// The tables as this wrapper builds them, padded; [`fulgurite::widget::Fitted`]
+/// is what it publishes (M92/T92.91).
+impl<W: Widget> fulgurite::widget::Padded for ContextMenuTable<W> {
+    const NODES: &'static [NodeDesc] = Self::ARRAY.split_at(Self::N).0;
+    const SEEDS: &'static [Seed] = Self::SEED_ARRAY.split_at(Self::N).0;
+}
+
 impl<W: Widget> ContextMenuTable<W> {
     const N: usize = 1 + W::NODE_COUNT + <Popup<CommandList> as Widget>::NODE_COUNT;
 
@@ -509,7 +516,7 @@ impl<W: Widget> ContextMenuTable<W> {
         t[pop + 1].flags |= NodeDesc::FOCUSABLE;
         t
     };
-    pub const SLICE: &'static [NodeDesc] = Self::ARRAY.split_at(Self::N).0;
+    pub const SLICE: &'static [NodeDesc] = fulgurite::widget::Fitted::<Self>::NODES;
 
     const SEED_ARRAY: [Seed; MAX_CONTEXT_NODES] = {
         let mut s = [Seed::WIDGET; MAX_CONTEXT_NODES];
@@ -522,7 +529,7 @@ impl<W: Widget> ContextMenuTable<W> {
         fulgurite::widget::splice_seeds(&mut s, 1 + W::NODE_COUNT, <Popup<CommandList> as Widget>::SEEDS);
         s
     };
-    pub const SEED_SLICE: &'static [Seed] = Self::SEED_ARRAY.split_at(Self::N).0;
+    pub const SEED_SLICE: &'static [Seed] = fulgurite::widget::Fitted::<Self>::SEEDS;
 }
 
 impl<W: Widget> Widget for ContextMenu<W> {

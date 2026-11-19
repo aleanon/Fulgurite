@@ -370,6 +370,9 @@ firmware:
     # M92/T92.30: the frame driver's price on a firmware, re-measured, so
     # the decision that no firmware runs on it stays checkable.
     ./scripts/driver_twins.sh
+    # M92/T92.91: a wrapper that is a tree's root adds its entries to the
+    # image and not the padded array they were built in.
+    ./scripts/wrapper_tables.sh
 
 # The four fixtures. Until today none of these ran in the gate; three of them
 # assert. miri-smoke runs in `release-shape` above -- it contains zero
@@ -734,6 +737,13 @@ firmware-size:
 # (docs/results-embedded.md, "The frame driver, on a firmware").
 driver-twins:
     ./scripts/driver_twins.sh
+
+# What a hand-written wrapper's tables cost a flash image (M92/T92.91):
+# four firmwares, one with wrappers as fields and two with a wrapper as
+# the tree, against a control. FAILS if a root wrapper adds more than
+# twice its entries.
+wrapper-tables:
+    ./scripts/wrapper_tables.sh
 
 # What one task costs the four firmwares, against a base commit (K4:
 # docs/plan-iced-roadmap.md wrote it, M80/T80.0; docs/results-embedded.md

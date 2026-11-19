@@ -177,6 +177,13 @@ impl<W: Widget> Widget for Glass<W> {
 /// reason: `SUB_TABLE` is a slice, so its length is a value.
 pub struct GlassTable<W>(core::marker::PhantomData<W>);
 
+/// The tables as this wrapper builds them, padded; [`fulgurite::widget::Fitted`]
+/// is what it publishes (M92/T92.91).
+impl<W: Widget> fulgurite::widget::Padded for GlassTable<W> {
+    const NODES: &'static [NodeDesc] = Self::ARRAY.split_at(1 + W::NODE_COUNT).0;
+    const SEEDS: &'static [Seed] = Self::SEED_ARRAY.split_at(1 + W::NODE_COUNT).0;
+}
+
 impl<W: Widget> GlassTable<W> {
     const ARRAY: [NodeDesc; MAX_GLASS_NODES] = {
         assert!(W::NODE_COUNT < MAX_GLASS_NODES, "Glass content exceeds MAX_GLASS_NODES");
@@ -185,7 +192,7 @@ impl<W: Widget> GlassTable<W> {
         fulgurite::widget::splice_child(&mut t, 1, W::SUB_TABLE, 0);
         t
     };
-    pub const SLICE: &'static [NodeDesc] = Self::ARRAY.split_at(1 + W::NODE_COUNT).0;
+    pub const SLICE: &'static [NodeDesc] = fulgurite::widget::Fitted::<Self>::NODES;
 
     /// The seed counterpart of [`Self::ARRAY`], spliced the same way.
     const SEED_ARRAY: [Seed; MAX_GLASS_NODES] = {
@@ -202,7 +209,7 @@ impl<W: Widget> GlassTable<W> {
         fulgurite::widget::splice_seeds(&mut s, 1, W::SEEDS);
         s
     };
-    pub const SEED_SLICE: &'static [Seed] = Self::SEED_ARRAY.split_at(1 + W::NODE_COUNT).0;
+    pub const SEED_SLICE: &'static [Seed] = fulgurite::widget::Fitted::<Self>::SEEDS;
 }
 
 /// Upper bound on `1 + W::NODE_COUNT` for one [`Glass`].

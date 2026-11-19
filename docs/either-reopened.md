@@ -154,3 +154,48 @@ not looking at and read it out. Zero-area nodes are now marked
 `set_hidden()`, which keeps them in the tree (no orphans) and tells the
 reader to skip them. `Option` had the bug first; `Either` is what made
 it visible.
+
+## Fitted tables (M92/T92.91, 2026-11-19)
+
+Option A pads: the merged table is built in `[NodeDesc; MAX]` and the
+used prefix is sliced off. The thirteen wrapper widgets copied the
+shape, most of them at `MAX = 256`, and R-g-trait-1 read that as about
+20 KB of rodata per distinct instantiation.
+
+**What is true, measured.** The padded array reaches a binary only
+where a pass reads the wrapper's *own* table at run time:
+
+- as a **field of a derived struct** it does not. The derive splices
+  the wrapper's table into its own exact one at compile time, nothing
+  reads the wrapper's slice again, and the array is never emitted. Two
+  wrappers as fields cost a firmware 136 B of `.rodata`, before and
+  after.
+- as **a tree's root**, or as **a repeater's or a list's row
+  template**, it does: the cascade, the seeds and the arena read that
+  slice. A `ScrollView` around a 14-node tree cost a firmware 12,600 B
+  for a table of 15 entries (780 B), and two wrappers as row templates
+  cost a host binary 12,584 B of `.rodata` and 16,552 B of relocated
+  data.
+
+**What was built** is a fourth mechanism, beside the three the plan
+listed (an explicit const length on the wrapper; the derive emitting
+the wrapper's table; the bound as a feature), and it breaks no API. An
+array length cannot depend on a type parameter, but *which* constant a
+generic constant's value refers to can. `fulgurite::widget::Fitted<P>`
+holds one associated constant array per length on a fixed ladder (every
+length to 8, then steps of a quarter or less, to 256), each filled from
+the wrapper's padded slice at compile time, and its `NODES` and `SEEDS`
+are slices of the smallest that fits. Only the array the value refers
+to is emitted. A wrapper implements `fulgurite::widget::Padded` with
+the slices it always built and publishes `Fitted`'s.
+
+After it the root `ScrollView` costs 120 B over the control and the two
+row templates 384 B and 296 B. `Either` publishes fitted tables too, so
+`MAX_EITHER_NODES` and the wrappers' bounds are now lengths at compile
+time only: raising one costs build time and no bytes. The options that
+were not built would each have put the length in the user's type
+(`Card<Form, 17>`), which changes whenever the content does.
+
+`scripts/wrapper_tables.sh` (`just firmware`) links the four fixtures
+and holds a root wrapper to twice its entries;
+`docs/results-embedded.md` ("Wrapper tables") owns the figures.

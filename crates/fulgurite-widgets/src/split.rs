@@ -118,6 +118,13 @@ impl<A: Widget, B: Widget, const V: bool> SplitPane<A, B, V> {
 
 pub struct SplitTable<A, B, const V: bool>(core::marker::PhantomData<(A, B)>);
 
+/// The tables as this wrapper builds them, padded; [`fulgurite::widget::Fitted`]
+/// is what it publishes (M92/T92.91).
+impl<A: Widget, B: Widget, const V: bool> fulgurite::widget::Padded for SplitTable<A, B, V> {
+    const NODES: &'static [NodeDesc] = Self::ARRAY.split_at(Self::N).0;
+    const SEEDS: &'static [Seed] = Self::SEED_ARRAY.split_at(Self::N).0;
+}
+
 impl<A: Widget, B: Widget, const V: bool> SplitTable<A, B, V> {
     const N: usize = 1 + A::NODE_COUNT + B::NODE_COUNT;
     const ARRAY: [NodeDesc; MAX_SPLIT_NODES] = {
@@ -131,7 +138,7 @@ impl<A: Widget, B: Widget, const V: bool> SplitTable<A, B, V> {
         t[1].next_sibling = second as u32;
         t
     };
-    pub const SLICE: &'static [NodeDesc] = Self::ARRAY.split_at(Self::N).0;
+    pub const SLICE: &'static [NodeDesc] = fulgurite::widget::Fitted::<Self>::NODES;
 
     const SEED_ARRAY: [Seed; MAX_SPLIT_NODES] = {
         let mut s = [Seed::WIDGET; MAX_SPLIT_NODES];
@@ -150,7 +157,7 @@ impl<A: Widget, B: Widget, const V: bool> SplitTable<A, B, V> {
         fulgurite::widget::splice_seeds(&mut s, 1 + A::NODE_COUNT, B::SEEDS);
         s
     };
-    pub const SEED_SLICE: &'static [Seed] = Self::SEED_ARRAY.split_at(Self::N).0;
+    pub const SEED_SLICE: &'static [Seed] = fulgurite::widget::Fitted::<Self>::SEEDS;
 }
 
 impl<A: Widget, B: Widget, const V: bool> Widget for SplitPane<A, B, V> {
@@ -429,6 +436,13 @@ impl<W: Widget, S: TextStorage> Collapsible<W, S> {
 
 pub struct CollapsibleTable<W>(core::marker::PhantomData<W>);
 
+/// The tables as this wrapper builds them, padded; [`fulgurite::widget::Fitted`]
+/// is what it publishes (M92/T92.91).
+impl<W: Widget> fulgurite::widget::Padded for CollapsibleTable<W> {
+    const NODES: &'static [NodeDesc] = Self::ARRAY.split_at(1 + W::NODE_COUNT).0;
+    const SEEDS: &'static [Seed] = Self::SEED_ARRAY.split_at(1 + W::NODE_COUNT).0;
+}
+
 impl<W: Widget> CollapsibleTable<W> {
     const ARRAY: [NodeDesc; MAX_SPLIT_NODES] = {
         assert!(W::NODE_COUNT < MAX_SPLIT_NODES, "Collapsible body exceeds MAX_SPLIT_NODES");
@@ -438,7 +452,7 @@ impl<W: Widget> CollapsibleTable<W> {
         fulgurite::widget::splice_child(&mut t, 1, W::SUB_TABLE, 0);
         t
     };
-    pub const SLICE: &'static [NodeDesc] = Self::ARRAY.split_at(1 + W::NODE_COUNT).0;
+    pub const SLICE: &'static [NodeDesc] = fulgurite::widget::Fitted::<Self>::NODES;
 
     const SEED_ARRAY: [Seed; MAX_SPLIT_NODES] = {
         let mut s = [Seed::WIDGET; MAX_SPLIT_NODES];
@@ -459,7 +473,7 @@ impl<W: Widget> CollapsibleTable<W> {
         fulgurite::widget::splice_seeds(&mut s, 1, W::SEEDS);
         s
     };
-    pub const SEED_SLICE: &'static [Seed] = Self::SEED_ARRAY.split_at(1 + W::NODE_COUNT).0;
+    pub const SEED_SLICE: &'static [Seed] = fulgurite::widget::Fitted::<Self>::SEEDS;
 }
 
 /// Shared by the seed and by `type_defaults`, because a `Seed` takes a
@@ -858,6 +872,13 @@ impl<A: Widget, B: Widget, C: Widget, D: Widget> PaneGrid<A, B, C, D> {
 
 pub struct PaneTable<A, B, C, D>(core::marker::PhantomData<(A, B, C, D)>);
 
+/// The tables as this wrapper builds them, padded; [`fulgurite::widget::Fitted`]
+/// is what it publishes (M92/T92.91).
+impl<A: Widget, B: Widget, C: Widget, D: Widget> fulgurite::widget::Padded for PaneTable<A, B, C, D> {
+    const NODES: &'static [NodeDesc] = Self::ARRAY.split_at(Self::N).0;
+    const SEEDS: &'static [Seed] = Self::SEED_ARRAY.split_at(Self::N).0;
+}
+
 impl<A: Widget, B: Widget, C: Widget, D: Widget> PaneTable<A, B, C, D> {
     const N: usize =
         1 + A::NODE_COUNT + B::NODE_COUNT + C::NODE_COUNT + D::NODE_COUNT;
@@ -895,7 +916,7 @@ impl<A: Widget, B: Widget, C: Widget, D: Widget> PaneTable<A, B, C, D> {
         t[bl].next_sibling = br as u32;
         t
     };
-    pub const SLICE: &'static [NodeDesc] = Self::ARRAY.split_at(Self::N).0;
+    pub const SLICE: &'static [NodeDesc] = fulgurite::widget::Fitted::<Self>::NODES;
 
     const SEED_ARRAY: [Seed; MAX_SPLIT_NODES] = {
         let mut s = [Seed::WIDGET; MAX_SPLIT_NODES];
@@ -920,7 +941,7 @@ impl<A: Widget, B: Widget, C: Widget, D: Widget> PaneTable<A, B, C, D> {
         );
         s
     };
-    pub const SEED_SLICE: &'static [Seed] = Self::SEED_ARRAY.split_at(Self::N).0;
+    pub const SEED_SLICE: &'static [Seed] = fulgurite::widget::Fitted::<Self>::SEEDS;
 }
 
 impl<A: Widget, B: Widget, C: Widget, D: Widget> Widget for PaneGrid<A, B, C, D> {

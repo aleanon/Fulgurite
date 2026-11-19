@@ -171,9 +171,11 @@ where
 /// instead, on the stated ground that a merged table "needs
 /// `generic_const_exprs`". It does not: `[NodeDesc; A::N + B::N]` *as a
 /// type* would, but `SUB_TABLE` is a slice, so the length is a value.
-/// [`EitherTable`] builds `[NodeDesc; MAX_EITHER_NODES]` in const-eval
-/// and hands out `split_at(N).0`; exceeding the bound is a compile
-/// error. Re-decided 2026-09-04 (`docs/either-reopened.md`, Option A).
+/// [`EitherTable`] builds `[NodeDesc; MAX_EITHER_NODES]` in const-eval,
+/// and [`Fitted`](crate::widget::Fitted) re-homes the used prefix in an
+/// array close to its length; exceeding the bound is a compile error.
+/// Re-decided 2026-09-04 (`docs/either-reopened.md`, Option A; "Fitted
+/// tables" for the second half, M92/T92.91).
 ///
 /// What the merged table buys, and the old shape could not:
 /// - branch internals get **tree-absolute** indices, so an agent
@@ -184,9 +186,11 @@ where
 /// - **no heap at all**: the old shape held four `Vec`s per `Either`
 ///   (two state arenas, two style arenas).
 ///
-/// What it costs: `MAX_EITHER_NODES × size_of::<NodeDesc>()` of rodata
-/// per distinct `Either<A, B>`, whatever the branches' real size.
-/// Measured in `docs/either-reopened.md`: ~3 KB at 64 nodes.
+/// What it costs: its entries. Until M92/T92.91 it was
+/// `MAX_EITHER_NODES × size_of::<NodeDesc>()` of rodata wherever a pass
+/// read an `Either`'s own table, whatever the branches' real size
+/// (`docs/either-reopened.md` measured ~3 KB at 64 nodes); the padded
+/// array is a compile-time value now.
 ///
 /// The hidden branch is hidden the way an empty [`Option`] is: `layout`
 /// zeroes its subtree every frame, so it holds no stale geometry for
@@ -200,11 +204,13 @@ pub struct Either<A: Widget, B: Widget> {
 /// Upper bound on `1 + A::NODE_COUNT + B::NODE_COUNT` for one
 /// [`Either`].
 ///
-/// The padding a merged const table costs. Exceeding it is a compile
-/// error naming the type, not a runtime surprise. Raising it costs
-/// rodata in every distinct `Either` instantiation — measured at ~3 KB
-/// per instantiation at 64, and +138 KB across a probe's instantiations
-/// when raised to 1024 (`docs/either-reopened.md`).
+/// The length of the array a merged table is *built* in. Exceeding it
+/// is a compile error naming the type, not a runtime surprise. It was
+/// also the length of the array in the binary, which is why it is 64:
+/// ~3 KB per instantiation there, and +138 KB across a probe's
+/// instantiations when raised to 1024 (`docs/either-reopened.md`). Since
+/// M92/T92.91 the published table is [`Fitted`](crate::widget::Fitted),
+/// so the bound costs compile time and no bytes.
 pub const MAX_EITHER_NODES: usize = 64;
 
 /// The merged table for one `Either<A, B>`, built at compile time.
@@ -213,6 +219,13 @@ pub const MAX_EITHER_NODES: usize = 64;
 /// the array must be an *associated* const to be generic in `A` and `B`
 /// and still promotable to `&'static`.
 pub struct EitherTable<A, B>(core::marker::PhantomData<(A, B)>);
+
+/// The tables as this wrapper builds them, padded; [`crate::widget::Fitted`]
+/// is what it publishes (M92/T92.91).
+impl<A: Widget, B: Widget> crate::widget::Padded for EitherTable<A, B> {
+    const NODES: &'static [NodeDesc] = Self::ARRAY.split_at(1 + A::NODE_COUNT + B::NODE_COUNT).0;
+    const SEEDS: &'static [Seed] = Self::SEED_ARRAY.split_at(1 + A::NODE_COUNT + B::NODE_COUNT).0;
+}
 
 impl<A: Widget, B: Widget> EitherTable<A, B> {
     const ARRAY: [NodeDesc; MAX_EITHER_NODES] = {
@@ -230,8 +243,7 @@ impl<A: Widget, B: Widget> EitherTable<A, B> {
     };
 
     /// The used prefix.
-    pub const SLICE: &'static [NodeDesc] =
-        Self::ARRAY.split_at(1 + A::NODE_COUNT + B::NODE_COUNT).0;
+    pub const SLICE: &'static [NodeDesc] = crate::widget::Fitted::<Self>::NODES;
 
     /// The seed counterpart of [`Self::ARRAY`], spliced the same way.
     const SEED_ARRAY: [Seed; MAX_EITHER_NODES] = {
@@ -241,8 +253,7 @@ impl<A: Widget, B: Widget> EitherTable<A, B> {
         crate::widget::splice_seeds(&mut s, 1 + A::NODE_COUNT, B::SEEDS);
         s
     };
-    pub const SEED_SLICE: &'static [Seed] =
-        Self::SEED_ARRAY.split_at(1 + A::NODE_COUNT + B::NODE_COUNT).0;
+    pub const SEED_SLICE: &'static [Seed] = crate::widget::Fitted::<Self>::SEEDS;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

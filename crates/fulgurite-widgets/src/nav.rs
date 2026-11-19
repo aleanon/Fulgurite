@@ -541,6 +541,13 @@ const ELLIPSIS: &str = crate::fit::ELLIPSIS;
 
 pub struct AppBarTable<L, A>(core::marker::PhantomData<(L, A)>);
 
+/// The tables as this wrapper builds them, padded; [`fulgurite::widget::Fitted`]
+/// is what it publishes (M92/T92.91).
+impl<L: Widget, A: Widget> fulgurite::widget::Padded for AppBarTable<L, A> {
+    const NODES: &'static [NodeDesc] = Self::ARRAY.split_at(Self::N).0;
+    const SEEDS: &'static [Seed] = Self::SEED_ARRAY.split_at(Self::N).0;
+}
+
 impl<L: Widget, A: Widget> AppBarTable<L, A> {
     const N: usize = 1 + L::NODE_COUNT + A::NODE_COUNT;
     const ARRAY: [NodeDesc; MAX_APPBAR_NODES] = {
@@ -553,7 +560,7 @@ impl<L: Widget, A: Widget> AppBarTable<L, A> {
         t[1].next_sibling = (1 + L::NODE_COUNT) as u32;
         t
     };
-    pub const SLICE: &'static [NodeDesc] = Self::ARRAY.split_at(Self::N).0;
+    pub const SLICE: &'static [NodeDesc] = fulgurite::widget::Fitted::<Self>::NODES;
 
     const SEED_ARRAY: [Seed; MAX_APPBAR_NODES] = {
         let mut s = [Seed::WIDGET; MAX_APPBAR_NODES];
@@ -578,7 +585,7 @@ impl<L: Widget, A: Widget> AppBarTable<L, A> {
         fulgurite::widget::splice_seeds(&mut s, 1 + L::NODE_COUNT, A::SEEDS);
         s
     };
-    pub const SEED_SLICE: &'static [Seed] = Self::SEED_ARRAY.split_at(Self::N).0;
+    pub const SEED_SLICE: &'static [Seed] = fulgurite::widget::Fitted::<Self>::SEEDS;
 }
 
 fn appbar_defaults() -> Style {
@@ -880,6 +887,13 @@ impl<W: Widget> PullToRefresh<W> {
 
 pub struct PullTable<W>(core::marker::PhantomData<W>);
 
+/// The tables as this wrapper builds them, padded; [`fulgurite::widget::Fitted`]
+/// is what it publishes (M92/T92.91).
+impl<W: Widget> fulgurite::widget::Padded for PullTable<W> {
+    const NODES: &'static [NodeDesc] = Self::ARRAY.split_at(1 + W::NODE_COUNT).0;
+    const SEEDS: &'static [Seed] = Self::SEED_ARRAY.split_at(1 + W::NODE_COUNT).0;
+}
+
 impl<W: Widget> PullTable<W> {
     const ARRAY: [NodeDesc; MAX_PULL_NODES] = {
         assert!(W::NODE_COUNT < MAX_PULL_NODES, "PullToRefresh content exceeds MAX_PULL_NODES");
@@ -888,7 +902,7 @@ impl<W: Widget> PullTable<W> {
         fulgurite::widget::splice_child(&mut t, 1, W::SUB_TABLE, 0);
         t
     };
-    pub const SLICE: &'static [NodeDesc] = Self::ARRAY.split_at(1 + W::NODE_COUNT).0;
+    pub const SLICE: &'static [NodeDesc] = fulgurite::widget::Fitted::<Self>::NODES;
 
     const SEED_ARRAY: [Seed; MAX_PULL_NODES] = {
         let mut s = [Seed::WIDGET; MAX_PULL_NODES];
@@ -898,7 +912,7 @@ impl<W: Widget> PullTable<W> {
         fulgurite::widget::splice_seeds(&mut s, 1, W::SEEDS);
         s
     };
-    pub const SEED_SLICE: &'static [Seed] = Self::SEED_ARRAY.split_at(1 + W::NODE_COUNT).0;
+    pub const SEED_SLICE: &'static [Seed] = fulgurite::widget::Fitted::<Self>::SEEDS;
 }
 
 impl<W: Widget> Widget for PullToRefresh<W> {

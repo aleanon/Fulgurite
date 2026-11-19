@@ -2052,6 +2052,42 @@ Hand-written wrappers pad their const tables to 256 entries.
 - Kill: the measured cost per instantiation is under K4 (§1: 550 B on
   the `size` profile since D15; closes as `measured`). It ships only if the fixture's delta falls to
   within 2x of the entries actually used, printed beside the bound.
+- **Built 2026-11-19, with the premise corrected by the fixture.**
+  `docs/results-embedded.md` ("Wrapper tables") owns the figures and
+  `docs/either-reopened.md` ("Fitted tables") the mechanism.
+  - **The fixture as written here reads under K4**: `firmware`'s tree
+    with one `ScrollView<Label>` and one `Card<Label>` as fields adds
+    136 B of `.rodata` for the pair, on `size`. A wrapper that is a
+    field never paid the padding: the derive splices its table into
+    its own exact one at compile time and the padded array is not
+    emitted. By the kill's first sentence that case is `measured`.
+  - **The cost is where a pass reads the wrapper's own tables**: a
+    tree's root, and a repeater's or a list's row template. The same
+    tree *inside* a `ScrollView` adds **12,600 B** of `.rodata` for a
+    table of 15 entries (780 B), and on a `Card` 12,612 B. That is the
+    13 KB the review estimated, for the cases that pay it, and it is
+    what was fixed. On the host two wrappers as row templates cost
+    12,584 B of `.rodata` and 16,552 B of relocated data.
+  - **The mechanism is none of (a), (b) or (c), and breaks no API.**
+    An array length cannot depend on a type parameter, but which
+    constant a generic constant refers to can:
+    `fulgurite::widget::Fitted` holds one constant array per length on
+    a ladder (every length to 8, then steps of a quarter or less, to
+    256), filled from the wrapper's padded slice at compile time, and
+    publishes a slice of the smallest that fits. Only that array is
+    emitted. All nineteen padded tables publish through it, `Either`'s
+    included. (a) and (c) would have put a length in the user's type.
+  - **The kill's second sentence holds**: a root `ScrollView` adds
+    120 B and a root `Card` 132 B, against the bound of twice the
+    entries, 1,560 B. `scripts/wrapper_tables.sh`, in `just firmware`,
+    holds it; with `Fitted` handing the padded slices back it reads
+    12,600 B and fails. `.text` did not move.
+  - **For T92.98:** a generic derive that builds a padded table can
+    publish it through `Fitted` and pay its entries, not the padding.
+    The wrappers' bounds (256, 64, 8) are compile-time lengths now and
+    cost no bytes to raise, up to the ladder's last rung.
+  - **Not built:** nothing checks that a *new* wrapper publishes
+    through `Fitted`; the firmware gate holds the two it links.
 
 **T92.92 — options that are data** (R-g-api-4, R-g-widgets-4). Option
 widgets take `&'static str` only and truncate at small caps. Under

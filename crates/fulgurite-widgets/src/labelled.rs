@@ -71,6 +71,13 @@ impl<W: Widget> Labelled<W> {
 
 pub struct LabelledTable<W>(core::marker::PhantomData<W>);
 
+/// The tables as this wrapper builds them, padded; [`fulgurite::widget::Fitted`]
+/// is what it publishes (M92/T92.91).
+impl<W: Widget> fulgurite::widget::Padded for LabelledTable<W> {
+    const NODES: &'static [NodeDesc] = Self::ARRAY.split_at(1 + W::NODE_COUNT).0;
+    const SEEDS: &'static [Seed] = Self::SEED_ARRAY.split_at(1 + W::NODE_COUNT).0;
+}
+
 impl<W: Widget> LabelledTable<W> {
     const ARRAY: [NodeDesc; MAX_LABELLED_NODES] = {
         assert!(W::NODE_COUNT < MAX_LABELLED_NODES, "Labelled control exceeds MAX_LABELLED_NODES");
@@ -82,7 +89,7 @@ impl<W: Widget> LabelledTable<W> {
         t[1] = t[1].with_id(PART_CONTROL);
         t
     };
-    pub const SLICE: &'static [NodeDesc] = Self::ARRAY.split_at(1 + W::NODE_COUNT).0;
+    pub const SLICE: &'static [NodeDesc] = fulgurite::widget::Fitted::<Self>::NODES;
 
     const SEED_ARRAY: [Seed; MAX_LABELLED_NODES] = {
         let mut s = [Seed::WIDGET; MAX_LABELLED_NODES];
@@ -104,7 +111,7 @@ impl<W: Widget> LabelledTable<W> {
         fulgurite::widget::splice_seeds(&mut s, 1, W::SEEDS);
         s
     };
-    pub const SEED_SLICE: &'static [Seed] = Self::SEED_ARRAY.split_at(1 + W::NODE_COUNT).0;
+    pub const SEED_SLICE: &'static [Seed] = fulgurite::widget::Fitted::<Self>::SEEDS;
 }
 
 impl<W: Widget> Widget for Labelled<W> {

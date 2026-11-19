@@ -153,6 +153,13 @@ impl<W: Widget> Widget for Popup<W> {
 /// reason: `SUB_TABLE` is a slice, so its length is a value.
 pub struct PopupTable<W>(core::marker::PhantomData<W>);
 
+/// The tables as this wrapper builds them, padded; [`fulgurite::widget::Fitted`]
+/// is what it publishes (M92/T92.91).
+impl<W: Widget> fulgurite::widget::Padded for PopupTable<W> {
+    const NODES: &'static [NodeDesc] = Self::ARRAY.split_at(1 + W::NODE_COUNT).0;
+    const SEEDS: &'static [Seed] = Self::SEED_ARRAY.split_at(1 + W::NODE_COUNT).0;
+}
+
 impl<W: Widget> PopupTable<W> {
     const ARRAY: [NodeDesc; MAX_POPUP_NODES] = {
         assert!(W::NODE_COUNT < MAX_POPUP_NODES, "Popup content exceeds MAX_POPUP_NODES");
@@ -162,7 +169,7 @@ impl<W: Widget> PopupTable<W> {
         fulgurite::widget::splice_child(&mut t, 1, W::SUB_TABLE, 0);
         t
     };
-    pub const SLICE: &'static [NodeDesc] = Self::ARRAY.split_at(1 + W::NODE_COUNT).0;
+    pub const SLICE: &'static [NodeDesc] = fulgurite::widget::Fitted::<Self>::NODES;
 
     /// The seed counterpart of [`Self::ARRAY`], spliced the same way.
     const SEED_ARRAY: [Seed; MAX_POPUP_NODES] = {
@@ -171,7 +178,7 @@ impl<W: Widget> PopupTable<W> {
         fulgurite::widget::splice_seeds(&mut s, 1, W::SEEDS);
         s
     };
-    pub const SEED_SLICE: &'static [Seed] = Self::SEED_ARRAY.split_at(1 + W::NODE_COUNT).0;
+    pub const SEED_SLICE: &'static [Seed] = fulgurite::widget::Fitted::<Self>::SEEDS;
 }
 
 /// Upper bound on `1 + W::NODE_COUNT` for one [`Popup`].

@@ -666,6 +666,50 @@ and cuts at a `char` boundary (255 bytes when the 256th is inside an
 above does not change. Until then no gate ran core's `no_std` bind branch
 at all (R12-F2).
 
+## Wrapper tables — M92/T92.91 (2026-11-19)
+
+A hand-written wrapper (`ScrollView<W>`, `Card<W>`, `Glass<W>`, eleven
+more, and the core's `Either`) builds its node table and its seed table
+in arrays of a fixed length, 256 for most, because inside a generic impl
+an array cannot be sized from the content's `NODE_COUNT`. R-g-trait-1
+estimated the cost at 13 KB of flash per distinct instantiation. No
+firmware held a wrapper, so nothing had measured it.
+
+Four binaries of `fixtures/embedded` (`src/bin/firmware_wrap_*.rs`),
+each the paint-only firmware's tree, cascaded and painted once, on the
+gated `size` profile. An entry is 52 B on the target (a `NodeDesc` of 32
+and a `Seed` of 20), which the fixture asserts:
+
+| binary | `.rodata`, padded | over the control | `.rodata`, fitted | over the control |
+|---|---:|---:|---:|---:|
+| the control: the tree and two labels | 13,208 | | 13,208 | |
+| those labels in a `ScrollView` and on a `Card`, as fields | 13,344 | +136 | 13,344 | +136 |
+| the control inside a `ScrollView`, as the tree | 25,808 | **+12,600** | 13,328 | **+120** |
+| the control on a `Card`, as the tree | 25,820 | **+12,612** | 13,340 | **+132** |
+
+**The cost was real and narrower than estimated.** A wrapper that is a
+field of a derived struct never paid: its table is spliced into the
+struct's exact one at compile time and the padded array is not emitted.
+A wrapper whose own tables a pass reads paid all of it: a tree's root,
+here, and a repeater's or a list's row template on the tiers that have
+one. For a root that is 12,600 B for 15 entries that need 780.
+
+**Fitted, a root wrapper costs 120 B**: its 15 entries live in an array
+of 16 (`fulgurite::widget::Fitted`; `docs/either-reopened.md`, "Fitted
+tables", has the mechanism). `.text` did not move in any of the four.
+The bound `scripts/wrapper_tables.sh` holds, in `just firmware`, is the
+task's: a root wrapper adds at most twice its entries, 1,560 B. With
+`Fitted` handing the padded slices back it reads 12,600 B and fails.
+
+The same on the host, from `fixtures/binsize`'s `wrap_*` binaries, as a
+record (a seed holds a function pointer, so on a position-independent
+host its table is relocated data):
+
+| two wrappers | `.rodata`, padded | `.data.rel.ro`, padded | `.rodata`, fitted | `.data.rel.ro`, fitted |
+|---|---:|---:|---:|---:|
+| as fields | +256 | +184 | +256 | +184 |
+| as two repeaters' row templates | +12,584 | +16,552 | +384 | +296 |
+
 ## The profile a consumer ships — M92/T92.2 (2026-11-17)
 
 **When this section was written, every figure above it, the 80 KB

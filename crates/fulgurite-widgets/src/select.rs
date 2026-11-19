@@ -182,6 +182,13 @@ impl<S: 'static, D: 'static> Select<S, D> {
 /// technique [`crate::popup::PopupTable`] uses.
 pub struct SelectTable<S, D>(core::marker::PhantomData<(S, D)>);
 
+/// The tables as this wrapper builds them, padded; [`fulgurite::widget::Fitted`]
+/// is what it publishes (M92/T92.91).
+impl<S: 'static, D: 'static> fulgurite::widget::Padded for SelectTable<S, D> {
+    const NODES: &'static [NodeDesc] = Self::ARRAY.split_at(Self::N).0;
+    const SEEDS: &'static [Seed] = Self::SEED_ARRAY.split_at(Self::N).0;
+}
+
 impl<S: 'static, D: 'static> SelectTable<S, D> {
     const N: usize = 1 + <Trigger<S> as Widget>::NODE_COUNT + <SelectMenu<S, D> as Widget>::NODE_COUNT;
 
@@ -214,7 +221,7 @@ impl<S: 'static, D: 'static> SelectTable<S, D> {
         t[menu_at + 1].flags |= NodeDesc::FOCUSABLE;
         t
     };
-    pub const SLICE: &'static [NodeDesc] = Self::ARRAY.split_at(Self::N).0;
+    pub const SLICE: &'static [NodeDesc] = fulgurite::widget::Fitted::<Self>::NODES;
 
     const SEED_ARRAY: [Seed; MAX_SELECT_NODES] = {
         let mut s = [Seed::WIDGET; MAX_SELECT_NODES];
@@ -227,7 +234,7 @@ impl<S: 'static, D: 'static> SelectTable<S, D> {
         );
         s
     };
-    pub const SEED_SLICE: &'static [Seed] = Self::SEED_ARRAY.split_at(Self::N).0;
+    pub const SEED_SLICE: &'static [Seed] = fulgurite::widget::Fitted::<Self>::SEEDS;
 }
 
 /// Upper bound on a `Select`'s node count.

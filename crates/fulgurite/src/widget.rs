@@ -887,6 +887,157 @@ pub const fn splice_child(
     dst[write_at].next_sibling = 0;
 }
 
+/// **A wrapper's tables as it can build them: padded.** M92/T92.91
+/// (`docs/either-reopened.md`, "Fitted tables").
+///
+/// A hand-written wrapper is generic over its content, and its
+/// [`Widget::SUB_TABLE`] is its own entry followed by the content's. An
+/// array of that length cannot be named inside the generic impl (the
+/// length is `1 + W::NODE_COUNT`, and an array length may not depend on
+/// a type parameter), so a wrapper builds both tables in an array of a
+/// fixed, generous length and slices the used prefix off it:
+///
+/// ```
+/// use fulgurite::desc::{NodeDesc, NO_PARENT};
+/// use fulgurite::style::{Fields, Seed};
+/// use fulgurite::widget::{splice_child, splice_seeds, Fitted, Padded, Widget};
+///
+/// const MAX: usize = 64;
+/// struct BoxTable<W>(core::marker::PhantomData<W>);
+///
+/// impl<W: Widget> BoxTable<W> {
+///     const ARRAY: [NodeDesc; MAX] = {
+///         assert!(W::NODE_COUNT < MAX, "the content is too large for this wrapper");
+///         let mut t = [NodeDesc::EMPTY; MAX];
+///         t[0] = NodeDesc::new(1, NO_PARENT, 0, 1, NodeDesc::CONTAINER);
+///         splice_child(&mut t, 1, W::SUB_TABLE, 0);
+///         t
+///     };
+///     const SEED_ARRAY: [Seed; MAX] = {
+///         let mut s = [Seed::WIDGET; MAX];
+///         s[0] = Seed::new("box", fulgurite::style::plain_style, Fields::NONE);
+///         splice_seeds(&mut s, 1, W::SEEDS);
+///         s
+///     };
+/// }
+///
+/// impl<W: Widget> Padded for BoxTable<W> {
+///     const NODES: &'static [NodeDesc] = Self::ARRAY.split_at(1 + W::NODE_COUNT).0;
+///     const SEEDS: &'static [Seed] = Self::SEED_ARRAY.split_at(1 + W::NODE_COUNT).0;
+/// }
+///
+/// // What the wrapper's `Widget` impl publishes, here around one label:
+/// use fulgurite_widgets::Label as Leaf;
+/// let table: &'static [NodeDesc] = Fitted::<BoxTable<Leaf>>::NODES;
+/// assert_eq!(table.len(), 2);
+/// assert_eq!(Fitted::<BoxTable<Leaf>>::CAPACITY, 2, "two entries live in an array of two, not of 64");
+/// ```
+///
+/// Published as they stand, those slices keep the whole padded array in
+/// the binary wherever a pass reads them: for a wrapper that is a tree's
+/// root, or a repeater's row, 256 entries of each table for a content of
+/// a dozen nodes (`docs/results-embedded.md`, "Wrapper tables"). So a
+/// wrapper implements this trait with the padded slices and publishes
+/// [`Fitted`]'s, which are the same entries in an array close to their
+/// number. The padded arrays are then compile-time values only.
+pub trait Padded {
+    /// The node table: the used prefix of the padded array.
+    const NODES: &'static [NodeDesc];
+    /// The seed table, entry for entry beside [`Padded::NODES`].
+    const SEEDS: &'static [Seed];
+}
+
+/// **A [`Padded`] wrapper's tables, in arrays sized to their content.**
+///
+/// The array a slice lives in has to have a length the compiler can
+/// name, and inside a generic impl that cannot be the content's. It can
+/// be *chosen*, though: this holds one constant array per length on a
+/// fixed ladder, fills each from `P`'s slices at compile time, and its
+/// [`Fitted::NODES`] and [`Fitted::SEEDS`] are slices of the smallest
+/// one the entries fit. Only the chosen array is referenced by the
+/// value, so only it reaches the binary.
+///
+/// The ladder is every length to 8 and then steps of a quarter or less
+/// ([`Fitted::CAPACITY`] says which was taken), so an array is never
+/// more than a quarter longer than its entries, and exact for the small
+/// wrappers that are most of them. Past the ladder's last rung,
+/// [`MAX_FITTED_NODES`], the build fails and names this type.
+pub struct Fitted<P>(core::marker::PhantomData<P>);
+
+/// The longest table [`Fitted`] can hold: its ladder's last rung.
+pub const MAX_FITTED_NODES: usize = 256;
+
+const fn fit_nodes<const N: usize>(src: &[NodeDesc]) -> [NodeDesc; N] {
+    let mut t = [NodeDesc::EMPTY; N];
+    let mut j = 0;
+    while j < N && j < src.len() {
+        t[j] = src[j];
+        j += 1;
+    }
+    t
+}
+
+const fn fit_seeds<const N: usize>(src: &[Seed]) -> [Seed; N] {
+    let mut t = [Seed::WIDGET; N];
+    let mut j = 0;
+    while j < N && j < src.len() {
+        t[j] = src[j];
+        j += 1;
+    }
+    t
+}
+
+macro_rules! fitted_ladder {
+    ($($n:literal $nodes:ident $seeds:ident),* $(,)?) => {
+        impl<P: Padded> Fitted<P> {
+            $(
+                const $nodes: [NodeDesc; $n] = fit_nodes::<$n>(P::NODES);
+                const $seeds: [Seed; $n] = fit_seeds::<$n>(P::SEEDS);
+            )*
+
+            /// How many entries the tables hold.
+            pub const LEN: usize = {
+                assert!(
+                    P::NODES.len() == P::SEEDS.len(),
+                    "a wrapper's node table and seed table differ in length"
+                );
+                assert!(
+                    P::NODES.len() <= MAX_FITTED_NODES,
+                    "a wrapper's tables exceed MAX_FITTED_NODES"
+                );
+                P::NODES.len()
+            };
+
+            /// The length of the array the tables live in: the ladder's
+            /// smallest rung that holds [`Fitted::LEN`] entries.
+            pub const CAPACITY: usize = {
+                let n = Self::LEN;
+                $( if n <= $n { $n } else )* { MAX_FITTED_NODES }
+            };
+
+            /// `P`'s node table, in an array of [`Fitted::CAPACITY`].
+            pub const NODES: &'static [NodeDesc] = {
+                let n = Self::LEN;
+                $( if n <= $n { Self::$nodes.split_at(n).0 } else )* { P::NODES }
+            };
+
+            /// `P`'s seed table, in an array of [`Fitted::CAPACITY`].
+            pub const SEEDS: &'static [Seed] = {
+                let n = Self::LEN;
+                $( if n <= $n { Self::$seeds.split_at(n).0 } else )* { P::SEEDS }
+            };
+        }
+    };
+}
+
+fitted_ladder!(
+    1 N1 S1, 2 N2 S2, 3 N3 S3, 4 N4 S4, 5 N5 S5, 6 N6 S6, 7 N7 S7, 8 N8 S8,
+    10 N10 S10, 12 N12 S12, 14 N14 S14, 16 N16 S16, 20 N20 S20, 24 N24 S24,
+    28 N28 S28, 32 N32 S32, 40 N40 S40, 48 N48 S48, 56 N56 S56, 64 N64 S64,
+    80 N80 S80, 96 N96 S96, 112 N112 S112, 128 N128 S128, 160 N160 S160,
+    192 N192 S192, 224 N224 S224, 256 N256 S256,
+);
+
 /// Structural well-formedness of a table, as a `const fn` so the derive
 /// can assert it at compile time for every table it generates —
 /// proof-carrying tables (`docs/verification-notes.md`, Tier 0).

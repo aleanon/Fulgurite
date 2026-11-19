@@ -714,6 +714,13 @@ impl<const KIND: u8> Chooser<KIND> {
 
 pub struct ChooserTable<const KIND: u8>;
 
+/// The tables as this wrapper builds them, padded; [`fulgurite::widget::Fitted`]
+/// is what it publishes (M92/T92.91).
+impl<const KIND: u8> fulgurite::widget::Padded for ChooserTable<KIND> {
+    const NODES: &'static [NodeDesc] = Self::ARRAY.split_at(Self::N).0;
+    const SEEDS: &'static [Seed] = Self::SEED_ARRAY.split_at(Self::N).0;
+}
+
 impl<const KIND: u8> ChooserTable<KIND> {
     const N: usize = 1 + 1 + <Popup<OptionList> as Widget>::NODE_COUNT;
 
@@ -744,7 +751,7 @@ impl<const KIND: u8> ChooserTable<KIND> {
         }
         t
     };
-    pub const SLICE: &'static [NodeDesc] = Self::ARRAY.split_at(Self::N).0;
+    pub const SLICE: &'static [NodeDesc] = fulgurite::widget::Fitted::<Self>::NODES;
 
     const SEED_ARRAY: [Seed; MAX_CHOOSER_NODES] = {
         let mut s = [Seed::WIDGET; MAX_CHOOSER_NODES];
@@ -755,7 +762,7 @@ impl<const KIND: u8> ChooserTable<KIND> {
         fulgurite::widget::splice_seeds(&mut s, 2, <Popup<OptionList> as Widget>::SEEDS);
         s
     };
-    pub const SEED_SLICE: &'static [Seed] = Self::SEED_ARRAY.split_at(Self::N).0;
+    pub const SEED_SLICE: &'static [Seed] = fulgurite::widget::Fitted::<Self>::SEEDS;
 }
 
 impl<const KIND: u8> Widget for Chooser<KIND> {
