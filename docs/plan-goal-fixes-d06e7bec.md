@@ -3002,7 +3002,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-deps-2 | S3 | T92.2 | fixed | `e2f4f28f`; profiles in the root manifest, `just profile-sizes` |
 | R-g-deps-3 | S3 | T92.2 | fixed | `7ba41c55`; `simd` on a default build is SSE2, counted and re-measured |
 | R-g-deps-4 | S3 | T92.97 | open | deps-build |
-| R-g-deps-5 | S3 | T92.24 | split | local tier fixed at `455e6130` (144 cross-target type-check rows in `just ci`; a planted error fails by name); hosted jobs open, T92.97 |
+| R-g-deps-5 | S3 | T92.24 | split | local tier fixed at `455e6130` (144 cross-target type-check rows in `just ci`, a planted error fails by name); hosted jobs open, T92.97 |
 | R-g-deps-6 | S3 | T92.25 | open | deps-build |
 | R-g-deps-7 | S3 | T92.22 | fixed | `df2c2ae5`; softbuffer is optional: 96,848 B and 4 crates leave a GPU-only build |
 | R-g-deps-8 | S3 | T92.97 | open | deps-build |
