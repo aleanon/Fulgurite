@@ -468,6 +468,10 @@ pub struct Program<A: App, I: Invalidation = DefaultInval, R: Retention = Defaul
     /// window's `Config` by `run`, once; never read by a hot swap.
     #[cfg(feature = "session")]
     pub backend_with: Option<crate::backend::BackendFactory>,
+    /// [`Program::renderer_with`]'s factory — M92/T92.46. Moved into the
+    /// window's `Config` by `run`, once, as `backend_with` is.
+    #[cfg(feature = "session")]
+    pub renderer_with: Option<crate::backend::RasterFactory>,
     /// [`Program::shaders`]' table — M83/T83.4. Installed in every host
     /// [`Program::host`] builds.
     #[cfg(feature = "shader")]
@@ -568,6 +572,8 @@ where
         images: None,
         #[cfg(feature = "session")]
         backend_with: None,
+        #[cfg(feature = "session")]
+        renderer_with: None,
         #[cfg(feature = "shader")]
         shaders: &[],
         agent: None,
@@ -677,6 +683,8 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
             images: self.images,
             #[cfg(feature = "session")]
             backend_with: self.backend_with,
+            #[cfg(feature = "session")]
+            renderer_with: self.renderer_with,
             #[cfg(feature = "shader")]
             shaders: self.shaders,
             agent: self.agent,
@@ -1114,6 +1122,38 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
         factory: impl FnMut(&crate::backend::BackendTarget) -> Option<Box<dyn crate::backend::Backend>> + 'static,
     ) -> Self {
         self.backend_with = Some(Box::new(factory));
+        self
+    }
+
+    /// **Draw this program's windows with your own renderer** —
+    /// M92/T92.46 (R-g-trait-12).
+    ///
+    /// `factory` answers a [`Raster`](crate::backend::Raster): a
+    /// [`Renderer`](fulgurite::Renderer) that draws into memory it owns.
+    /// The window crate presents it through its `Software` backend, which
+    /// hands it every frame as a [`Scene`](fulgurite::Scene) — the damage
+    /// for the buffer it is about to show, the page, the session's image
+    /// store before [`Program::images`], and the text painter of the
+    /// session's fonts — and copies the damaged rows to the screen. So a
+    /// renderer written against the core's trait gets a window, partial
+    /// redraw, images and text without implementing
+    /// [`Backend`](crate::backend::Backend), which is the surface half and
+    /// stays the window crate's.
+    ///
+    /// Asked where [`Program::backend_with`]'s factory is and under its
+    /// rules: on every `resumed`, after that factory and before the
+    /// built-in choice; `None` falls through; `Prefer::Software` skips it;
+    /// window-side and not reloadable. A window crate built without its
+    /// `software` feature has no surface to present one through, says so
+    /// once on stderr, and falls through.
+    ///
+    /// Behind the shell's `session`, as the `backend` module is.
+    #[cfg(feature = "session")]
+    pub fn renderer_with(
+        mut self,
+        factory: impl FnMut(&crate::backend::BackendTarget) -> Option<Box<dyn crate::backend::Raster>> + 'static,
+    ) -> Self {
+        self.renderer_with = Some(Box::new(factory));
         self
     }
 

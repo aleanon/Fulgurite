@@ -981,6 +981,34 @@ presents none (`shell/software.rs:1627-1634`). A premultiplied target
 mode is not built; it would need alpha-carrying row kernels and a
 premultiplied blur, and a surface that can present the result.
 
+### Built — T92.46 (2026-11-19): `Renderer`'s new shape
+
+The frame value is `fulgurite::display::Scene`, and the trait's required
+method is `Renderer::render_scene`. `Renderer::render` stays as a
+provided shorthand for a whole frame with nothing lent, which is right
+for a wrapper because it calls the wrapper's own required method. What
+is as this section asked: damage, images, the text painter and the page
+arrive in one borrowed value, and no renderer has a setter in the trait.
+Three things it did not foresee:
+
+- **The text painter is lent `&mut`**, because placing a run needs it,
+  so a scene is not `Copy` and a renderer that draws several regions
+  re-borrows it (`display::lend_text`). A renderer that also holds a
+  painter of its own draws through the lent one and tells them apart by
+  `TextPaint::generation`.
+- **The window's software backend is the trait and a surface.** It was a
+  canvas driven by the canvas's own partial-redraw methods. It is now a
+  `Raster` (the shell's: `Renderer` plus `resize` and `rgba`) behind
+  softbuffer, and holds the window's image store and painter itself. So
+  a third renderer needs two small traits to be shown in a window, and
+  not `Backend`, which is the surface half.
+- **`Scene::width` and `height` are advice to a renderer with a buffer
+  of its own.** The canvas keeps its size; the GPU renderer resizes to
+  the scene's, as its `render` always did.
+
+The device canvas (T92.41) implements `Renderer` under its `alloc`
+feature against this shape.
+
 ### Reason
 
 The shapes differ, and the desktop's measured rows are not put at risk.

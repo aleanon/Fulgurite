@@ -278,6 +278,59 @@ pub trait Backend {
     fn name(&self) -> &str;
 }
 
+/// **A renderer that draws into memory it owns**, which is all a window's
+/// software path needs of one — M92/T92.46 (R-g-trait-12).
+///
+/// The window crate's `Software` backend is this trait and a softbuffer
+/// surface: it hands the renderer each frame as a
+/// [`Scene`](fulgurite::Scene) (the damage for the buffer's age, the
+/// page, the session's image store before the window's, the text painter
+/// of the session's fonts) and copies the damaged rows of
+/// [`rgba`](Self::rgba) to the screen. The shell's
+/// [`Canvas`](crate::software::Canvas) is one implementor and the default;
+/// a program supplies another with `Program::renderer_with`
+/// (`fixtures/renderer-seam` does).
+///
+/// **Both methods are required**, and so is the supertrait's
+/// `render_scene`: a wrapper that inherited any of them would answer for
+/// itself and not for what it wraps.
+///
+/// The destination is opaque: the alpha a renderer leaves in `rgba` is
+/// not presented (`docs/seams-decision.md` §6).
+pub trait Raster: fulgurite::Renderer {
+    /// Match the target to the window, in physical pixels. Cheap and
+    /// idempotent when the size has not changed; **whether it changed**.
+    /// What the target holds afterwards is unspecified: the next scene's
+    /// damage is everything.
+    fn resize(&mut self, width: u32, height: u32) -> bool;
+
+    /// The frame as it stands: `(width, height, pixels)`, RGBA8,
+    /// row-major, `width * height * 4` bytes.
+    fn rgba(&self) -> (u32, u32, &[u8]);
+}
+
+impl Raster for crate::software::Canvas {
+    fn resize(&mut self, width: u32, height: u32) -> bool {
+        if (self.width, self.height) == (width, height) {
+            return false;
+        }
+        // In place: rebuilding the canvas dropped every field its
+        // constructor does not set (the window crate's `sync_size`).
+        crate::software::Canvas::resize(self, width, height);
+        true
+    }
+
+    fn rgba(&self) -> (u32, u32, &[u8]) {
+        (self.width, self.height, &self.pixels)
+    }
+}
+
+/// A program's own renderer constructor — M92/T92.46
+/// (`Program::renderer_with`). Asked where a [`BackendFactory`] is, after
+/// it and before the built-in choice; the window crate presents what it
+/// returns through its `Software` backend.
+pub type RasterFactory = Box<dyn FnMut(&BackendTarget) -> Option<Box<dyn Raster>>>;
+
 /// A program's own backend constructor — M83/T83.2
 /// (`Program::backend_with`, `docs/plan-gpu-extension.md`, "The factory").
 ///

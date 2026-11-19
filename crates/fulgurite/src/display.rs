@@ -27,6 +27,8 @@
 use crate::desc::Point;
 
 #[cfg(feature = "alloc")]
+use crate::retain::Damage;
+#[cfg(feature = "alloc")]
 use alloc::string::String;
 #[cfg(feature = "alloc")]
 use alloc::vec::Vec;
@@ -1784,14 +1786,103 @@ impl DisplayList {
     }
 }
 
-/// What a renderer must do with a list. Implemented at the shell — the
+/// **One frame, as a renderer is handed it** — M92/T92.46
+/// (R-g-trait-12; `docs/seams-decision.md` §6).
+///
+/// Everything that changes from one frame to the next arrives here, in
+/// one value a wrapper forwards whole: the list, the size of what it is
+/// drawn into, what changed, the page to clear to, and the two resources
+/// a frame may lend. Until then [`Renderer`] took a list and a size, so a
+/// window could not go through it: its canvas and its GPU were driven by
+/// their own partial-redraw methods and handed images and fonts through
+/// setters, and a third renderer written against the trait could do
+/// neither.
+///
+/// **Not `Copy`**, because the text painter is lent `&mut`: a wrapper
+/// that draws a scene twice re-borrows it (`text.as_deref_mut()`).
+// Follows `alloc` with the list it names.
+#[cfg(feature = "alloc")]
+pub struct Scene<'a> {
+    /// The frame's commands, in physical pixels.
+    pub list: &'a DisplayList,
+    /// The size of the target, physical. A renderer that owns a buffer of
+    /// its own size (the shell's `Canvas`) keeps it; one that has none
+    /// until asked sizes itself from this.
+    pub width: u32,
+    pub height: u32,
+    /// What to redraw. A renderer draws every command that reaches a
+    /// region, clipped to it, and writes nothing outside the regions;
+    /// [`Damage::All`] is the whole target and [`Damage::None`] nothing.
+    /// Drawing more than this is slow and still correct **only under an
+    /// opaque `page`**; drawing less leaves stale pixels.
+    pub damage: Damage,
+    /// Cleared to, inside the damage, before anything is drawn. `None`
+    /// draws over what the target holds, which is right for a first frame
+    /// onto a target the caller prepared and wrong for a partial redraw.
+    pub page: Option<Color>,
+    /// The frame's image store, asked before any the renderer holds.
+    pub images: Option<&'a dyn ImageSource>,
+    /// The painter this frame's text is drawn through, in place of any
+    /// the renderer holds. It must be over the face the list was measured
+    /// with. A renderer that caches glyphs compares
+    /// [`TextPaint::generation`](crate::text::TextPaint::generation), so
+    /// two painters lent to one renderer must not answer the same one.
+    pub text: Option<&'a mut (dyn crate::text::TextPaint + Send + Sync)>,
+}
+
+#[cfg(feature = "alloc")]
+impl<'a> Scene<'a> {
+    /// The whole of `list`, drawn over what the target holds, with
+    /// nothing lent: what [`Renderer::render`] passes.
+    pub fn whole(list: &'a DisplayList, width: u32, height: u32) -> Self {
+        Scene { list, width, height, damage: Damage::All, page: None, images: None, text: None }
+    }
+}
+
+/// **Shorten a text painter's borrow to a scene's** — for
+/// [`Scene::text`]. A painter kept in a `Box` is a `'static` object, and
+/// a `&mut` to one does not shorten by itself inside an `Option`
+/// (`&mut` is invariant, and only a coercion shortens an object's own
+/// lifetime), so `scene.text = own.as_deref_mut()` does not compile
+/// where `scene.text = lend_text(own.as_deref_mut())` does.
+#[cfg(feature = "alloc")]
+pub fn lend_text<'a, 'b: 'a>(
+    paint: Option<&'a mut (dyn crate::text::TextPaint + Send + Sync + 'b)>,
+) -> Option<&'a mut (dyn crate::text::TextPaint + Send + Sync + 'a)> {
+    match paint {
+        Some(p) => Some(p),
+        None => None,
+    }
+}
+
+/// What a renderer must do with a frame. Implemented at the shell — the
 /// renderer never appears in a widget signature.
+///
+/// **[`render_scene`](Self::render_scene) is the trait**, and it is
+/// required (M92/T92.46): a renderer that inherited a body could ignore
+/// the damage and the resources and still compile, and a wrapper would
+/// act on itself. [`render`](Self::render) is a shorthand over it for a
+/// whole frame and is the one provided method, which is safe for a
+/// wrapper for that reason: it calls the wrapper's own `render_scene`.
+///
+/// A window presents through it: the software backend and the GPU one
+/// both hand their renderer a [`Scene`], and
+/// `fulgurite_shell::backend::Raster` is what a third renderer adds to
+/// be shown in one.
 // Names `DisplayList` in its signature, so it follows `alloc` (T13.4).
 // A host with no list implements `Painter` and rasterises as paint
 // arrives -- which is what M10a's seam is for.
 #[cfg(feature = "alloc")]
 pub trait Renderer {
-    fn render(&mut self, list: &DisplayList, width: u32, height: u32);
+    /// Draw `scene`: its damage, cleared to its page, through its
+    /// resources.
+    fn render_scene(&mut self, scene: Scene<'_>);
+
+    /// All of `list`, over what the target holds: `render_scene` of
+    /// [`Scene::whole`]. Not for overriding.
+    fn render(&mut self, list: &DisplayList, width: u32, height: u32) {
+        self.render_scene(Scene::whole(list, width, height));
+    }
 }
 
 /// A [`Painter`] that multiplies everything by a scale factor and

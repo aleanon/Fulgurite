@@ -1509,6 +1509,40 @@ accepts one.
   one out-of-core implementor that embeds `Boundaries` keeps the seam
   honest in a test.
 - Lands before T92.41 (rule 5).
+- **Built 2026-11-19.** `docs/seams-decision.md` §6 ("Built — T92.46")
+  has the shape and where it differs from the sketch.
+  - The trait: `Renderer::render_scene` takes a `Scene` (list, size,
+    damage, page, the frame's image store, a text painter lent `&mut`)
+    and is required. `render` stays, provided, as the shorthand for a
+    whole frame with nothing lent; it calls the required method, so a
+    wrapper that inherits it is still right.
+  - **The window goes through it.** The software backend is a
+    `Raster` (the shell's: `Renderer` plus `resize` and `rgba`) behind
+    a softbuffer surface and lends the window's images and painter in
+    each scene; `Offscreen` and the GPU backend hand their renderers
+    the same value. The premise ("the window path does not go through
+    it") is now false by construction, not only for a third renderer.
+  - The setter is `Program::renderer_with`. The showing is
+    `fixtures/renderer-seam`: a toy `Raster` outside the core and the
+    shell, a program on it, four headless tests and a live leg
+    (`just renderer-seam`, in `just live`) whose window says
+    "software (softbuffer), the program's renderer", whose first frame
+    is the same renderer's headless one to the byte, and whose partial
+    redraw after a click equals a full repaint.
+  - Rule 4's injection: a wrapper that calls the old `render` is asked
+    for 9,600 px where the region is 3,844, with no page, no images
+    and no text. Two more on the live leg (the window lends no painter:
+    2,850 bytes; hands over no page: 1,358 bytes after a partial
+    redraw).
+  - **Two tests were vacuous as first written** and say so where they
+    stand: under a painter of solid boxes "4" and "5" were the same
+    pixels, so a renderer that never cleared its page passed; and on a
+    three-node tree a strategy that dropped every `mark` passed,
+    because the host also marks everything on a click.
+  - Half (b) is documented on `Invalidation`, with `Coarse` in the
+    fixture as the out-of-core implementor.
+  - Not done here: `FULGURITE_SHOT` still draws with the shell's canvas
+    whatever `renderer_with` names (filed as a close finding).
 
 **T92.41 — a canvas a device can own** (R-g-raster-12, R-g-feat-10;
 results §3 theme 3). `Canvas` is std-only, RGBA8, with owned storage,

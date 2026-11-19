@@ -154,6 +154,19 @@ The four properties that produce the performance, in rough order of importance:
    its target back on each call, so `ui.screenshot` works on a GPU window;
    `fetch_rgba` stays `None` there (`docs/results-gpu.md`, "Readback").
 
+   **DECIDED 2026-11-19 (M92/T92.46): a window presents through
+   `Renderer`.** The trait's one required method takes a `Scene`: the
+   list, the target's size, the damage, the page, the frame's image
+   store and a text painter, in one value a wrapper forwards whole. The
+   software backend is a `Raster` (a `Renderer` that lends the memory it
+   draws into) behind a softbuffer surface, and holds the window's
+   images and painter itself, lending them per frame; the GPU backend
+   hands its renderer the same scene. A program supplies its own
+   `Raster` with `Program::renderer_with` (`fixtures/renderer-seam`,
+   `just renderer-seam`). `Invalidation` is documented as closed to
+   other representations and open to other policies
+   (`docs/seams-decision.md` §6, "Built").
+
    **DECIDED 2026-10-06 (M83/T83.3, owner decision D3): a custom shader
    is a bracket in the one display list, behind the core's `shader`.**
    `Cmd::Shader { rect, id, uniforms }` … `Cmd::ShaderEnd` holds the

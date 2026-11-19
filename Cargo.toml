@@ -46,6 +46,7 @@ members = [
     "fixtures/widget-ext",
     "fixtures/bake-font",
     "fixtures/text-paint",
+    "fixtures/renderer-seam",
 ]
 # The Step 1 firewall experiment is its own generated workspace.
 exclude = ["experiments"]

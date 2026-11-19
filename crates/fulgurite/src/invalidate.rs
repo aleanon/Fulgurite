@@ -179,6 +179,20 @@ impl Changed<'_> {
 /// when in doubt: reporting a clean subtree dirty costs time, reporting
 /// a dirty subtree clean costs correctness, and only one of those is
 /// recoverable.
+///
+/// **Closed to other representations** (M92/T92.46, R-g-trait-12).
+/// [`view`](Self::view) answers a [`Changed`], which is a borrowed list of
+/// index ranges or "everything" and has no other constructor, so a
+/// strategy that keeps its marks as anything else (a bit per node, a
+/// generation counter) cannot hand them to a layout pass without first
+/// writing them out as ranges. That is deliberate: `Changed` is the one
+/// concrete view `LayoutCx` threads through every widget, and making it
+/// open would put a vtable or a type parameter there. What the trait is
+/// open to is **policy**: an implementor outside this crate embeds a
+/// [`Boundaries`] and decides what to mark, when to give up and what to
+/// count, and answers the embedded set's view
+/// (`fixtures/renderer-seam/tests/invalidation.rs` is one, run as a
+/// host's strategy against [`Everything`]).
 pub trait Invalidation: Default {
     /// Whether this implementation can ever report anything clean.
     ///

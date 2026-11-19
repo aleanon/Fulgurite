@@ -21,7 +21,7 @@ use std::time::Instant;
 #[cfg(feature = "software")]
 use fulgurite::Color;
 #[cfg(feature = "software")]
-use fulgurite_shell::backend::{Frame, WindowHandles};
+use fulgurite_shell::backend::{Frame, Raster, WindowHandles};
 #[cfg(feature = "software")]
 use fulgurite_shell::session::FrameSource;
 use fulgurite_shell::software::Canvas;
@@ -112,14 +112,22 @@ impl Surface {
     ///
     /// The host must already have pumped: this draws what `host.list`
     /// holds and asks the host what changed.
+    ///
+    /// `raster` is any renderer that draws into memory (M92/T92.46): the
+    /// shell's canvas, or a program's own. `window` is the window's image
+    /// store, asked after the frame's, and `text` the painter the frame's
+    /// runs are drawn through; both are lent to the renderer in its
+    /// scene.
     pub fn present(
         &mut self,
         host: &mut dyn FrameSource,
-        canvas: &mut Canvas,
+        raster: &mut dyn Raster,
+        window: Option<&dyn fulgurite::ImageSource>,
+        text: Option<&mut (dyn fulgurite::text::TextPaint + Send + Sync)>,
         page: Color,
         frame_start: Instant,
     ) -> Frame {
-        let (width, height) = (canvas.width, canvas.height);
+        let (width, height, _) = raster.rgba();
         let (Some(w), Some(h)) = (NonZeroU32::new(width), NonZeroU32::new(height)) else {
             return Frame::default();
         };
@@ -162,17 +170,32 @@ impl Surface {
         // overlapped pixel is *not* written the same value twice when a
         // glass panel's blur in the later region reads the earlier one's
         // finished pixels, which is why this said so wrongly (R-wgpu-3).
+        //
+        // **Through `Renderer`** (M92/T92.46): the damage, the page and
+        // the frame's image store (asked before the renderer's own,
+        // M84/T84.6) go to it as one scene, so any renderer that can lend
+        // its pixels is presented by this function, not only the canvas.
         let t = Instant::now();
-        let mut damaged_px = 0u64;
-        let mut rendered = false;
-        // The frame's store first, then the canvas's own (M84/T84.6).
-        let images = host.images();
-        for area in damage.regions(viewport) {
-            canvas.clear_within(area, page);
-            canvas.render_within_from(host.list(), area, images);
-            damaged_px +=
-                ((area[2] - area[0]) as f64 * (area[3] - area[1]) as f64).max(0.0) as u64;
-            rendered = true;
+        let damaged_px: u64 = damage
+            .regions(viewport)
+            .map(|area| ((area[2] - area[0]) as f64 * (area[3] - area[1]) as f64).max(0.0) as u64)
+            .sum();
+        let rendered = damage != fulgurite::retain::Damage::None;
+        // The frame's store first, then the window's (M84/T84.6).
+        let chain = fulgurite_shell::image::ImageChain { app: host.images(), window };
+        let images: Option<&dyn fulgurite::ImageSource> = if chain.is_empty() { None } else { Some(&chain) };
+        // After `chain`, so the painter's borrow is no longer than it.
+        let text = fulgurite::display::lend_text(text);
+        if rendered {
+            raster.render_scene(fulgurite::Scene {
+                list: host.list(),
+                width,
+                height,
+                damage,
+                page: Some(page),
+                images,
+                text,
+            });
         }
         let render_ns = if rendered { t.elapsed().as_nanos() as u64 } else { 0 };
 
@@ -184,8 +207,9 @@ impl Surface {
         // construction, so this is a full blit anyway. The *present* has
         // to be whole, because this redraw may be an expose and the
         // display server has lost everything.
+        let (rw, rh, pixels) = raster.rgba();
         for area in damage.regions(viewport) {
-            canvas.blit_0rgb_within(&mut buf, area);
+            fulgurite_shell::software::blit_0rgb_within(pixels, rw, rh, &mut buf, area);
         }
         // `present`, not `present_with_damage`: the partial form would
         // tell the server to copy only the damaged rows, which is exactly

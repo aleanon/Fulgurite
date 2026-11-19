@@ -203,6 +203,39 @@ needs a restart (`docs/plan-gpu-extension.md`). `just resume-drive`'s
 `custom-resume` leg counts the factory's backends across a suspend and
 resume, and checks the second one kept the wallpaper.
 
+## Your own renderer: `.renderer_with`
+
+A backend is two things: something that draws a frame, and a surface it
+is shown on. A program that only wants to draw differently supplies the
+first and keeps the window's surface. `Program::renderer_with` takes a
+factory that answers a `Raster`: a `Renderer` that draws into memory it
+owns, and can resize it and lend it.
+
+```text
+{{#include ../../fixtures/renderer-seam/src/lib.rs:program}}
+```
+
+The renderer is handed each frame as one `Scene`: the display list, the
+size of the target, the damage to redraw, the page to clear it to, the
+session's image store, and a painter of the session's fonts. It redraws
+the damage and nothing else, and the window copies those rows to the
+screen. `Renderer::render_scene` is the one method it must write for
+that, and it is required, so a renderer that wraps another cannot
+inherit a body that ignores the damage.
+
+```text
+{{#include ../../fixtures/renderer-seam/src/lib.rs:raster}}
+```
+
+It is asked where `.backend_with` is and under the same rules: on every
+`resumed`, after that factory and before the built-in choice, skipped by
+`FULGURITE_BACKEND=software`, and never across a hot reload. It needs
+the window crate's `software` feature, which is the surface it is shown
+through. The destination is opaque: the alpha a renderer leaves in its
+pixels is not presented. `just renderer-seam` opens that window and
+compares its frame with the same renderer's headless one
+(`fixtures/renderer-seam`).
+
 ## A custom shader: `ShaderView`
 
 A program registers WGSL as data — `Program::shaders`, a table of

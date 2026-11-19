@@ -34,6 +34,8 @@ ALL=(
     # The Wayland leg starts and stops a headless weston of its own.
     "live-gate-x11|./scripts/live_gate.sh --windowing x11"
     "live-gate-wayland|./scripts/live_gate.sh --windowing wayland"
+    # M92/T92.46: a window drawn by a program's own renderer.
+    "renderer-seam|./scripts/renderer_seam.sh"
     "wake-gate|./scripts/wake_gate.sh"
     "tasks-drive|./scripts/tasks_drive.sh"
     "panic-drive|./scripts/panic_drive.sh"

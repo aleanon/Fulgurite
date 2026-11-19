@@ -163,14 +163,25 @@ impl Screen for Offscreen {
         let viewport = [0.0, 0.0, self.canvas.width as f32, self.canvas.height as f32];
         let damage = src.take_damage_for_age(self.age);
         self.age = 1;
-        let mut damaged_px = 0u64;
-        // The frame's store first, then the canvas's own (M84/T84.6).
-        let images = src.images();
-        for area in damage.regions(viewport) {
-            self.canvas.clear_within(area, page);
-            self.canvas.render_within_from(src.list(), area, images);
-            damaged_px += ((area[2] - area[0]) as f64 * (area[3] - area[1]) as f64).max(0.0) as u64;
-        }
+        // Through `Renderer` (M92/T92.46): the damage, the page and the
+        // frame's image store, which is asked before the canvas's own
+        // (M84/T84.6), in one scene.
+        let damaged_px = damage
+            .regions(viewport)
+            .map(|area| ((area[2] - area[0]) as f64 * (area[3] - area[1]) as f64).max(0.0) as u64)
+            .sum();
+        fulgurite::Renderer::render_scene(
+            &mut self.canvas,
+            fulgurite::Scene {
+                list: src.list(),
+                width: viewport[2] as u32,
+                height: viewport[3] as u32,
+                damage,
+                page: Some(page),
+                images: src.images(),
+                text: None,
+            },
+        );
         let (layout_ns, paint_ns) = src.timings();
         let render_ns = t.elapsed().as_nanos() as u64;
         FrameTimes {

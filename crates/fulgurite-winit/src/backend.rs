@@ -19,15 +19,24 @@ use fulgurite_shell::software::Canvas;
 #[cfg(feature = "software")]
 use fulgurite_shell::fonts::Fonts;
 
-pub use fulgurite_shell::backend::{Backend, BackendFactory, BackendTarget, Frame, WindowHandles};
+pub use fulgurite_shell::backend::{Backend, BackendFactory, BackendTarget, Frame, Raster, RasterFactory, WindowHandles};
 /// M83/T83.4: what `Backend::set_shaders` is handed, re-exported beside the
 /// trait; `ShaderDesc` under this crate's `shader`.
 pub use fulgurite_shell::shader::ShaderTable;
 #[cfg(feature = "shader")]
 pub use fulgurite_shell::shader::ShaderDesc;
 
-/// The software canvas, blitted through softbuffer — what every window
-/// in this workspace did before T15.12, unchanged.
+/// A renderer that draws into memory, blitted through softbuffer: the
+/// shell's canvas unless a program supplies its own.
+///
+/// **It is [`Raster`] and a surface** (M92/T92.46, R-g-trait-12). Until
+/// then it held a `Canvas` and drove it by the canvas's own partial-redraw
+/// methods, so the core's `Renderer` was a trait no window went through.
+/// Each present hands the renderer one [`Scene`](fulgurite::Scene): the
+/// damage for the buffer softbuffer handed back, the page, the session's
+/// image store before the window's, and a painter of the session's fonts.
+/// The images and the painter are **this backend's**, lent per frame, so
+/// a renderer has no setter a wrapper could forget to forward.
 ///
 /// Behind the `software` feature, on by default (M92/T92.22): a build
 /// without it links no softbuffer and has no fallback from a GPU that
@@ -35,57 +44,70 @@ pub use fulgurite_shell::shader::ShaderDesc;
 #[cfg(feature = "software")]
 pub struct Software {
     surface: crate::Surface,
-    canvas: Canvas,
+    raster: Box<dyn Raster>,
+    /// The window's image store (`Backend::set_images`), asked after the
+    /// frame's.
+    images: Option<Box<dyn fulgurite::ImageSource>>,
+    /// A painter of the session's fonts (`Backend::set_font`), or `None`
+    /// for the block stand-in.
+    paint: Option<Box<dyn fulgurite::text::TextPaint + Send + Sync>>,
     name: String,
 }
 
 #[cfg(feature = "software")]
 impl Software {
-    /// Built from the window's raw handles and size (M83/T83.1): the
-    /// canvas is `target.width × target.height` and draws text through a
-    /// painter of `target.font`, which must be the fonts object the
+    /// The shell's canvas, built from the window's raw handles and size
+    /// (M83/T83.1): `target.width × target.height`, drawing text through
+    /// a painter of `target.font`, which must be the fonts object the
     /// session measures with.
     /// `accept_cpu` is the GPU's question and is not read here.
     pub fn new(target: &BackendTarget) -> Self {
-        let canvas = crate::surface::canvas(target.width.max(1), target.height.max(1), target.font.as_deref());
-        Software {
-            surface: crate::Surface::new(target.window.clone()),
-            canvas,
-            name: "software (softbuffer)".into(),
-        }
+        let canvas = Canvas::new(target.width.max(1), target.height.max(1));
+        let mut s = Self::with_raster(target, Box::new(canvas));
+        s.name = "software (softbuffer)".into();
+        s
     }
 
-    /// The canvas, for an application that wants the pixels without the
-    /// display server — the agent's `ui.screenshot` reads it through
-    /// [`AsScreen`].
-    pub fn canvas(&self) -> &Canvas {
-        &self.canvas
+    /// A program's own renderer behind the same surface — M92/T92.46
+    /// (`Program::renderer_with`). It is resized to the target before its
+    /// first scene.
+    pub fn with_raster(target: &BackendTarget, mut raster: Box<dyn Raster>) -> Self {
+        raster.resize(target.width.max(1), target.height.max(1));
+        Software {
+            surface: crate::Surface::new(target.window.clone()),
+            raster,
+            images: None,
+            paint: target.font.as_deref().map(|f| f.painter()),
+            name: "software (softbuffer), the program's renderer".into(),
+        }
     }
 }
 
 #[cfg(feature = "software")]
 impl Backend for Software {
     fn resize(&mut self, width: u32, height: u32) -> bool {
-        crate::surface::sync_size(&mut self.canvas, width, height)
+        self.raster.resize(width, height)
     }
 
     fn set_images(&mut self, images: Box<dyn fulgurite::ImageSource>) {
-        self.canvas.images = Some(images);
+        self.images = Some(images);
     }
 
     fn take_images(&mut self) -> Option<Box<dyn fulgurite::ImageSource>> {
-        self.canvas.images.take()
+        self.images.take()
     }
 
-    /// **A no-op**: the canvas caches no image pixels — every command is
-    /// resolved through the frame's store and the window's afresh
-    /// (M84/T84.6).
+    /// **A no-op**: this backend caches no image pixels, and hands the
+    /// stores to its renderer afresh with every scene (M84/T84.6). A
+    /// renderer that caches by `(id, frame)` holds what
+    /// `ImageSource::image` promises it may.
     fn invalidate_images(&mut self) {}
 
-    /// `None` puts the canvas back on the block stand-in (M92/T92.16,
-    /// R-g-close-17).
+    /// `None` puts the renderer back on the block stand-in (M92/T92.16,
+    /// R-g-close-17). A new painter answers a new generation, which is
+    /// how a renderer that caches glyphs learns of it.
     fn set_font(&mut self, fonts: Option<std::sync::Arc<dyn Fonts>>) {
-        self.canvas.set_font(fonts.as_deref());
+        self.paint = fonts.as_deref().map(|f| f.painter());
     }
 
     /// **A no-op that refuses nothing** — M83/T83.4. The canvas runs no
@@ -97,15 +119,17 @@ impl Backend for Software {
     }
 
     fn frame_rgba(&mut self) -> Option<(u32, u32, &[u8])> {
-        Some((self.canvas.width, self.canvas.height, &self.canvas.pixels))
+        Some(self.raster.rgba())
     }
 
     fn present(&mut self, src: &mut dyn FrameSource, page: Color, frame_start: Instant) -> Frame {
-        self.surface.present(src, &mut self.canvas, page, frame_start)
+        let text = fulgurite::display::lend_text(self.paint.as_deref_mut());
+        self.surface.present(src, &mut *self.raster, self.images.as_deref(), text, page, frame_start)
     }
 
     fn fetch_rgba(&mut self) -> Option<(u32, u32, Vec<u8>)> {
-        self.surface.fetch_rgba(self.canvas.width, self.canvas.height)
+        let (w, h, _) = self.raster.rgba();
+        self.surface.fetch_rgba(w, h)
     }
 
     fn name(&self) -> &str {

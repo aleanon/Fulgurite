@@ -19,6 +19,7 @@ cd "$(cd "$(dirname "$0")/.." && pwd)"
 SELF='
 python3 scripts/ui_check.py selftest
 python3 scripts/agent_client.py selftest
+python3 scripts/renderer_seam.py --selftest
 '
 
 # The recipe's commands: indented lines from `static:` to the next recipe,

@@ -255,7 +255,7 @@ pub use retain::Incremental;
 // A host without one paints straight through the trait (M10a).
 pub use display::{Cmd, Color, ImageId, ImageSource, Painter, Scaled};
 #[cfg(feature = "alloc")]
-pub use display::{DisplayList, Renderer};
+pub use display::{DisplayList, Renderer, Scene};
 // M83/T83.3: custom shaders, behind the core's `shader` (D3).
 #[cfg(feature = "shader")]
 pub use display::{ShaderId, MAX_UNIFORMS};

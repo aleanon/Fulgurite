@@ -33,7 +33,8 @@
 
 use core::fmt::Write;
 
-use fulgurite::display::{Cmd, Color, DisplayList, GradAxis, GradKind, ImageId, PathEl, Rect, Renderer, Stops};
+use fulgurite::display::{Cmd, Color, GradAxis, GradKind, ImageId, PathEl, Rect, Renderer, Scene, Stops};
+use fulgurite::retain::Damage;
 
 /// Renders a frame to SVG.
 pub struct Svg {
@@ -173,12 +174,25 @@ impl Svg {
     }
 }
 
+/// **A document has no partial form** (M92/T92.46): any damage rewrites
+/// the whole of it, which over-draws and is still the frame, and no
+/// damage leaves the document as it stands. The scene's page becomes a
+/// rect under everything. Its image store and its text painter are not
+/// read: an image is written as a labelled placeholder and text as
+/// `<text>`, for the viewer's own face.
 impl Renderer for Svg {
-    fn render(&mut self, list: &DisplayList, width: u32, height: u32) {
+    fn render_scene(&mut self, scene: Scene<'_>) {
+        if scene.damage == Damage::None {
+            return;
+        }
+        let (list, width, height) = (scene.list, scene.width, scene.height);
         let mut body = String::new();
         self.defs.clear();
         self.clips = 0;
         self.clip_ids = 0;
+        if let Some(page) = scene.page {
+            let _ = write!(body, r#"<rect width="{width}" height="{height}" fill="{}"/>"#, Self::colour(page));
+        }
 
         for c in &list.cmds {
             match c {

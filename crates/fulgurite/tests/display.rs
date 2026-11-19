@@ -2,7 +2,7 @@
 //! context that a real shaping stack can be dropped into.
 
 use fulgurite::cx::{LayoutCx, TextMeasure};
-use fulgurite::display::{Cmd, DisplayList, Renderer};
+use fulgurite::display::{Cmd, DisplayList, Renderer, Scene};
 use fulgurite_widgets::ops::{Button, Fixed, Label};
 use fulgurite::{pass, Constraints, NodeState, Size, StaticTree, Widget};
 
@@ -82,7 +82,8 @@ struct CountingRenderer {
 }
 
 impl Renderer for CountingRenderer {
-    fn render(&mut self, list: &DisplayList, _w: u32, _h: u32) {
+    fn render_scene(&mut self, scene: Scene<'_>) {
+        let list = scene.list;
         for c in &list.cmds {
             match c {
                 Cmd::Rect { .. } => self.rects += 1,

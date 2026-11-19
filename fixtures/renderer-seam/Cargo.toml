@@ -1,0 +1,28 @@
+[package]
+name = "renderer-seam"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# The renderer seam's second implementation (M92/T92.46, R-g-trait-12;
+# rule 4 of docs/plan-goal-fixes-d06e7bec.md §1): a renderer written
+# against the core's `Renderer` and the shell's `Raster`, outside both
+# crates, and a program that opens its window on it
+# (`Program::renderer_with`).
+#
+# The library is the renderer and the program. `tests/seam.rs` holds the
+# seam headless; the binary is the window `just renderer-seam` drives.
+[dependencies]
+fulgurite = { path = "../../crates/fulgurite" }
+fulgurite-widgets = { path = "../../crates/fulgurite-widgets", features = ["observe"] }
+fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["fonts"] }
+# `agent`: the endpoint `scripts/renderer_seam.py` dials. Without the
+# window crate's default features, as examples/counter-window has it.
+fulgurite-winit = { path = "../../crates/fulgurite-winit", default-features = false, features = ["agent"] }
+
+[features]
+default = ["desktop"]
+# What the window crate gives by default: the clipboard, the software
+# presenter (which is what presents a program's renderer), X11 and Wayland.
+desktop = ["fulgurite-winit/default"]

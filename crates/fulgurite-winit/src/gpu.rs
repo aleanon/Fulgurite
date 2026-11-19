@@ -198,14 +198,29 @@ impl Backend for GpuBackend {
         // resume presented an empty target under a session with nothing
         // new to draw.
         let age = if core::mem::take(&mut self.fresh) { 0 } else { 1 };
-        let regions = crate::regions_for(host.take_damage_for_age(age), viewport);
+        let damage = host.take_damage_for_age(age);
+        let regions = crate::regions_for(damage, viewport);
 
         let t = Instant::now();
         let render_ns = if regions.is_empty() {
             0
         } else {
-            // The session's store first, then the window's (M84/T84.6).
-            self.gpu.draw_regions_from(host.list(), &regions, Some(page), host.images());
+            // **Through `Renderer`** (M92/T92.46), as the software backend
+            // presents: the damage, the page and the session's image store
+            // (asked before the window's, M84/T84.6) in one scene. The
+            // text painter is the renderer's own here (`Gpu::set_font`).
+            fulgurite::Renderer::render_scene(
+                &mut self.gpu,
+                fulgurite::Scene {
+                    list: host.list(),
+                    width,
+                    height,
+                    damage,
+                    page: Some(page),
+                    images: host.images(),
+                    text: None,
+                },
+            );
             t.elapsed().as_nanos() as u64
         };
 

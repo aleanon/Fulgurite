@@ -70,7 +70,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use fulgurite::display::{Cmd, Color, DisplayList, ImageId, ImageSource, Renderer, Stops};
+use fulgurite::display::{Cmd, Color, DisplayList, ImageId, ImageSource, Renderer, Scene, Stops};
 use fulgurite_shell::image::{ImageChain, ImageOrigin};
 use fulgurite::text::{GlyphKey, TextPaint};
 use fulgurite_shell::fonts::Fonts;
@@ -1347,7 +1347,7 @@ impl Gpu {
             return;
         }
         let mut fr = std::mem::take(&mut self.frame);
-        self.draw_regions_into(&mut fr, list, regions, page, app);
+        self.draw_regions_into(&mut fr, list, regions, page, app, None);
         self.frame = fr;
     }
 
@@ -1407,6 +1407,7 @@ impl Gpu {
         regions: &[Rect],
         page: Option<Color>,
         app: Option<&dyn ImageSource>,
+        mut lent: Option<&mut (dyn TextPaint + Send + Sync)>,
     ) {
         // An atlas that fills is reset and the frame is built again from
         // an empty one; a glyph set that does not fit an empty glyph
@@ -1464,7 +1465,8 @@ impl Gpu {
                 // inside `collect`, and one image too large for the image
                 // atlas outranks a set that does not fit: each is what
                 // growing an atlas answers.
-                if let Err(o) = self.collect(list, Some(r), fr, app) {
+                let text = fulgurite::display::lend_text(lent.as_deref_mut());
+                if let Err(o) = self.collect(list, Some(r), fr, app, text) {
                     let rank = |o: &Result<(), Overflow>| match o {
                         Err(Overflow::Glyph) => 3,
                         Err(Overflow::ImageSide(_)) => 2,
@@ -1584,6 +1586,7 @@ impl Gpu {
         damage: Option<Rect>,
         fr: &mut FrameScratch,
         app: Option<&dyn ImageSource>,
+        lent: Option<&mut (dyn TextPaint + Send + Sync)>,
     ) -> Result<(), Overflow> {
         let FrameScratch {
             quads: out,
@@ -1603,8 +1606,14 @@ impl Gpu {
         // The painter leaves `self` for the pass too: placing needs it
         // `&mut` while the atlas needs `&mut self`. A painter whose
         // generation moved has changed what its keys mean, so the atlas
-        // filled under the old one is dropped first.
-        let mut paint = self.paint.take();
+        // filled under the old one is dropped first. A painter the scene
+        // lends (`Scene::text`, M92/T92.46) is drawn through in place of
+        // the renderer's own, under the same rule.
+        let mut own = self.paint.take();
+        let mut paint: Option<&mut (dyn TextPaint + Send + Sync)> = match lent {
+            Some(l) => Some(l),
+            None => fulgurite::display::lend_text(own.as_deref_mut()),
+        };
         if let Some(p) = paint.as_deref() {
             if p.generation() != self.paint_generation {
                 self.paint_generation = p.generation();
@@ -1976,7 +1985,7 @@ impl Gpu {
         }
 
         self.images = images;
-        self.paint = paint;
+        self.paint = own;
         result
     }
 
@@ -2539,15 +2548,32 @@ impl Gpu {
     }
 }
 
-/// A full redraw of `list` into the target, leaving whatever was there
-/// underneath — the same contract [`software::Canvas`] gives, so the two
-/// are interchangeable at a `&mut dyn Renderer`.
+/// The scene's damage into the target, each region cleared to its page
+/// first, with its image store asked before [`Gpu::set_images`]' and its
+/// text painter used in place of [`Gpu::set_painter`]'s — the same
+/// contract [`software::Canvas`] gives, so the two are interchangeable at
+/// a `&mut dyn Renderer`, and what the window's GPU backend presents
+/// through (M92/T92.46). The target is resized to the scene's size, as
+/// `render` always did.
 ///
 /// [`software::Canvas`]: fulgurite_shell::software::Canvas
 impl Renderer for Gpu {
-    fn render(&mut self, list: &DisplayList, width: u32, height: u32) {
-        self.resize(width, height);
-        self.draw(list, None, None);
+    fn render_scene(&mut self, scene: Scene<'_>) {
+        self.resize(scene.width, scene.height);
+        let (w, h) = self.size();
+        // At most `retain::MAX_REGIONS` of them, so no allocation.
+        let mut regions = [[0.0f32; 4]; fulgurite::retain::MAX_REGIONS];
+        let mut n = 0;
+        for r in scene.damage.regions([0.0, 0.0, w as f32, h as f32]) {
+            regions[n] = r;
+            n += 1;
+        }
+        if n == 0 {
+            return;
+        }
+        let mut fr = std::mem::take(&mut self.frame);
+        self.draw_regions_into(&mut fr, scene.list, &regions[..n], scene.page, scene.images, scene.text);
+        self.frame = fr;
     }
 }
 

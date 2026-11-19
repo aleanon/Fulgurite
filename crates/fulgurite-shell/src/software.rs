@@ -25,7 +25,8 @@
 //! deliberately *not* snapped as well: one rule in one place is enough.
 
 use fulgurite::desc::Point;
-use fulgurite::display::{Cmd, Color, DisplayList, GradAxis, GradKind, Renderer, Stops};
+use fulgurite::display::{Cmd, Color, DisplayList, GradAxis, GradKind, Renderer, Scene, Stops};
+use fulgurite::retain::Damage;
 use fulgurite::text::{pen_of, TextPaint};
 
 /// An RGBA8 pixel buffer.
@@ -71,9 +72,12 @@ pub struct Canvas {
     /// frame holding `&mut` (`docs/plan-raster-allocation.md` §2.1), which
     /// keeps a font stack immutable and `Sync`.
     text: TextState,
-    /// Where `Cmd::Image` is resolved to pixels (T15.2): **the window's
-    /// store**, consulted after the frame's own since M84/T84.6
-    /// ([`Canvas::render_within_from`], [`crate::image::ImageChain`]).
+    /// Where `Cmd::Image` is resolved to pixels (T15.2): **the canvas's
+    /// own store**, consulted after the frame's since M84/T84.6
+    /// (`Scene::images`, [`Canvas::render_within_from`],
+    /// [`crate::image::ImageChain`]). A window's software backend keeps
+    /// the window's store itself and lends it in the scene (M92/T92.46),
+    /// so in a window this is `None`.
     ///
     /// `None` draws nothing, which is what a host that ships no images
     /// wants and costs it one `Option` check per image command — of
@@ -1750,24 +1754,7 @@ impl Canvas {
     /// redraw touched. `dst` is the whole surface, not the region: the
     /// stride is the canvas width either way.
     pub fn blit_0rgb_within(&self, dst: &mut [u32], r: [f32; 4]) {
-        let (w, h) = (self.width as i64, self.height as i64);
-        let x0 = (r[0].floor() as i64).clamp(0, w) as usize;
-        let y0 = (r[1].floor() as i64).clamp(0, h) as usize;
-        let x1 = (r[2].ceil() as i64).clamp(0, w) as usize;
-        let y1 = (r[3].ceil() as i64).clamp(0, h) as usize;
-        let stride = self.width as usize;
-        for y in y0..y1 {
-            let row = y * stride;
-            // **The same swizzle as `blit_0rgb`, and the same vector
-            // form.** T17.2 vectorised only the whole-surface blit and
-            // left this one scalar — which is backwards, because this
-            // is the one a frame actually calls: the full blit runs on
-            // a resize, this runs every damaged frame. `blit_within`
-            // was 7 us of a 19 us damaged tally frame, 37% of it, and
-            // measured 0.97 us in the per-stage profiler under both
-            // builds, which is what exposed the omission (M17/T17.3).
-            blit_run(&self.pixels, &mut dst[row..row + stride], row, x0, x1);
-        }
+        blit_0rgb_within(&self.pixels, self.width, self.height, dst, r);
     }
 
     /// Portable pixmap — no image dependency, and any viewer opens it.
@@ -1876,7 +1863,7 @@ impl Canvas {
     }
 
     pub fn render_within(&mut self, list: &DisplayList, damage: [f32; 4]) {
-        self.render_impl(list, Some(damage), None);
+        self.render_impl(list, Some(damage), None, None);
     }
 
     /// [`Canvas::render_within`], resolving each image through `app` —
@@ -1890,7 +1877,7 @@ impl Canvas {
         damage: [f32; 4],
         app: Option<&dyn fulgurite::ImageSource>,
     ) {
-        self.render_impl(list, Some(damage), app);
+        self.render_impl(list, Some(damage), app, None);
     }
 
     /// Fill the whole surface.
@@ -1923,11 +1910,19 @@ impl Canvas {
         list: &DisplayList,
         damage: Option<[f32; 4]>,
         app: Option<&dyn fulgurite::ImageSource>,
+        lent: Option<&mut (dyn TextPaint + Send + Sync)>,
     ) {
         // The painter leaves `self` for the frame, as the image store does
         // below: placing needs it `&mut` while the canvas is borrowed, and
-        // the bands then share it.
-        let mut paint = self.paint.take();
+        // the bands then share it. A painter the frame lends
+        // (`Scene::text`, M92/T92.46) is drawn through in place of the
+        // canvas's own; `TextState::prepare` drops what was kept under
+        // another painter's generation.
+        let mut own = self.paint.take();
+        let mut paint: Option<&mut (dyn TextPaint + Send + Sync)> = match lent {
+            Some(l) => Some(l),
+            None => fulgurite::display::lend_text(own.as_deref_mut()),
+        };
         // Shape every visible run once, here, before any band draws
         // (M50/T50.3). The outer clip is the one the whole-surface band
         // starts with, which contains every strip's.
@@ -1956,7 +1951,7 @@ impl Canvas {
             }
         }
         self.images = window;
-        self.paint = paint;
+        self.paint = own;
     }
 
     /// Rasterise the damaged rows across threads, one band each — T17.4.
@@ -2119,9 +2114,34 @@ impl Canvas {
 
 }
 
+/// **What a window's software backend and `Offscreen` present through**
+/// (M92/T92.46): each damage region is cleared to the scene's page and
+/// redrawn, clipped to it, with the scene's image store asked before
+/// [`Canvas::images`] and the scene's text painter used in place of the
+/// canvas's own.
+///
+/// The canvas keeps its own size: `Scene::width` and `height` are not
+/// read, and a caller resizes with [`Canvas::resize`].
 impl Renderer for Canvas {
-    fn render(&mut self, list: &DisplayList, _w: u32, _h: u32) {
-        self.render_impl(list, None, None);
+    fn render_scene(&mut self, mut scene: Scene<'_>) {
+        // The whole target is one unclipped pass, as `render` always was
+        // (and its bands are split as a full frame's are).
+        if scene.damage == Damage::All {
+            if let Some(page) = scene.page {
+                self.clear(page);
+            }
+            self.render_impl(scene.list, None, scene.images, scene.text);
+            return;
+        }
+        let viewport = [0.0, 0.0, self.width as f32, self.height as f32];
+        for area in scene.damage.regions(viewport) {
+            if let Some(page) = scene.page {
+                self.clear_within(area, page);
+            }
+            // Re-borrowed per region: a `&mut` cannot be handed out twice.
+            let text = fulgurite::display::lend_text(scene.text.as_deref_mut());
+            self.render_impl(scene.list, Some(area), scene.images, text);
+        }
     }
 }
 
@@ -2486,6 +2506,39 @@ fn box_cols(src: &[u16], dst: &mut [u16], w: usize, h: usize, left: usize, right
                 }
             }
         }
+    }
+}
+
+/// [`Canvas::blit_0rgb_within`] over any RGBA8 frame of `width × height`
+/// — M92/T92.46: what the window's software surface copies a
+/// `backend::Raster`'s damaged rows with, so a program's own renderer is
+/// presented by the same vector loop as the canvas. `dst` is the whole
+/// surface, `width` pixels a row. A `pixels` or `dst` shorter than the
+/// frame copies the rows that fit.
+pub fn blit_0rgb_within(pixels: &[u8], width: u32, height: u32, dst: &mut [u32], r: [f32; 4]) {
+    let stride = width as usize;
+    if stride == 0 {
+        return;
+    }
+    // Rows both buffers hold in full: a renderer's frame is not the
+    // canvas's own, so its length is checked and not assumed.
+    let rows = (pixels.len() / (stride * 4)).min(dst.len() / stride).min(height as usize);
+    let (w, h) = (width as i64, rows as i64);
+    let x0 = (r[0].floor() as i64).clamp(0, w) as usize;
+    let y0 = (r[1].floor() as i64).clamp(0, h) as usize;
+    let x1 = (r[2].ceil() as i64).clamp(0, w) as usize;
+    let y1 = (r[3].ceil() as i64).clamp(0, h) as usize;
+    for y in y0..y1 {
+        let row = y * stride;
+        // **The same swizzle as `blit_0rgb`, and the same vector
+        // form.** T17.2 vectorised only the whole-surface blit and
+        // left this one scalar — which is backwards, because this
+        // is the one a frame actually calls: the full blit runs on
+        // a resize, this runs every damaged frame. `blit_within`
+        // was 7 us of a 19 us damaged tally frame, 37% of it, and
+        // measured 0.97 us in the per-stage profiler under both
+        // builds, which is what exposed the omission (M17/T17.3).
+        blit_run(pixels, &mut dst[row..row + stride], row, x0, x1);
     }
 }
 

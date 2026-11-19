@@ -186,7 +186,7 @@ pub mod translate;
 pub mod keys;
 pub mod panic_screen;
 
-pub use backend::{Backend, BackendFactory, BackendTarget, Frame, Prefer, ShaderTable, WindowHandles};
+pub use backend::{Backend, BackendFactory, BackendTarget, Frame, Prefer, Raster, RasterFactory, ShaderTable, WindowHandles};
 #[cfg(feature = "software")]
 pub use backend::Software;
 #[cfg(feature = "shader")]
@@ -316,7 +316,8 @@ fn suspend_backend(images: &mut Option<Box<dyn fulgurite::ImageSource>>, mut bac
 /// decision.
 ///
 /// **A program's own factory is asked first** (`Program::backend_with`,
-/// M83/T83.2), **in both `cfg` branches**: without the `gpu` feature the
+/// M83/T83.2; then `Program::renderer_with`, M92/T92.46, whose renderer
+/// `Software` presents), **in both `cfg` branches**: without the `gpu` feature the
 /// GPU constructor answers `None` (and says why when the GPU was asked
 /// for), so a factory still runs in a build with no GPU code at all.
 ///
@@ -333,9 +334,27 @@ fn pick_backend(
     target: &BackendTarget,
     prefer: Prefer,
     custom: Option<&mut BackendFactory>,
+    raster: Option<&mut RasterFactory>,
     share: &mut GpuShare,
 ) -> Option<Box<dyn Backend>> {
-    let custom = |_accept_cpu: bool| custom.and_then(|f| f(target));
+    // A program's backend, then its renderer behind the software surface
+    // (M92/T92.46). Both are the program's own, so both stand where
+    // `choose_backend` asks for `custom`.
+    let custom = |_accept_cpu: bool| {
+        custom.and_then(|f| f(target)).or_else(|| {
+            let made = raster.and_then(|f| f(target))?;
+            #[cfg(feature = "software")]
+            {
+                Some(Box::new(Software::with_raster(target, made)) as Box<dyn Backend>)
+            }
+            #[cfg(not(feature = "software"))]
+            {
+                drop(made);
+                eprintln!("fulgurite: the program's renderer is not used: this binary was built without the `software` feature, which is the surface it is presented through");
+                None
+            }
+        })
+    };
     #[cfg(feature = "gpu-core")]
     let gpu = |accept_cpu: bool| {
         let g = gpu::GpuBackend::shared(&BackendTarget { accept_cpu, ..target.clone() }, share)
@@ -488,6 +507,11 @@ pub struct Config {
     /// `run_program`; a hot swap never reads it, so a hot library's is
     /// ignored. Skipped under [`Prefer::Software`].
     pub backend_with: Option<BackendFactory>,
+    /// A program's own renderer constructor (`Program::renderer_with`,
+    /// M92/T92.46), asked after `backend_with` and before the built-in
+    /// choice, under the same rules. What it answers is presented by
+    /// `Software`, so a build without the `software` feature skips it.
+    pub renderer_with: Option<RasterFactory>,
     /// Where to serve the agent endpoint, with `--features agent`.
     ///
     /// `Some("127.0.0.1:7654")` opens a JSON-RPC socket that drives this
@@ -554,6 +578,7 @@ impl Default for Config {
             palette: fulgurite::style::Palette::LIGHT,
             images: None,
             backend_with: None,
+            renderer_with: None,
             agent: None,
             accessible: cfg!(feature = "a11y"),
             windows: None,
@@ -2622,12 +2647,13 @@ impl Win {
             accept_cpu: prefer == Prefer::Gpu,
         };
         let custom = self.config.backend_with.as_mut();
+        let raster = self.config.renderer_with.as_mut();
         let share = &mut self.gpu_share;
         // **No backend, no window** (M92/T92.22): only a build without the
         // `software` feature can get here. The window just made is dropped
         // unshown, the loop ends, and `start` hands the error to `run`'s
         // caller. Before `resume_backend`, so the images stay in the slot.
-        let Some(backend) = pick_backend(&target, prefer, custom, share) else {
+        let Some(backend) = pick_backend(&target, prefer, custom, raster, share) else {
             let e = RunError::NoBackend { prefer };
             eprintln!("fulgurite: {e}");
             self.failed.get_or_insert(e);
@@ -2937,6 +2963,8 @@ fn run_program<A: App + 'static, I: Invalidation + 'static, R: Retention + 'stat
         // M83/T83.2: taken once, here, from the static binary's program;
         // called on every `resumed` (`pick_backend`).
         backend_with: program.backend_with.take(),
+        // M92/T92.46: the same, for a program's own renderer.
+        renderer_with: program.renderer_with.take(),
         agent: program.agent.take(),
         accessible: program.accessible,
         windows: program.window_table(),
