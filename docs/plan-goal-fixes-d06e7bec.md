@@ -3011,13 +3011,13 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-trait-12 | S3 | T92.46 | open | trait-architecture; half (b) closes as documented there |
 | R-g-trait-13 | S4 | T92.25 | open | trait-architecture |
 | R-g-api-1 | S2 | T92.90 | fixed | `643d2336`; two hosts of one program read each other's rows through a thread-local; a row bind is lent the state; the grid kill was read under load |
-| R-g-api-2 | S3 | T92.98 | open | public-api-consumer |
+| R-g-api-2 | S3 | T92.98 | fixed | `4caccd8a`; the derive refused a generic struct; a row generic over state builds under two types, +8 B over its concrete twin |
 | R-g-api-3 | S3 | T92.62 | open | public-api-consumer; item (c); waits on D14 |
 | R-g-api-4 | S3 | T92.92 | fixed | `40daaa34`; options read at run time did not build (E0597); a file picker lists three names read from a directory |
 | R-g-api-7 | S2 | T92.23 | fixed | `e2e8da51`; a default showcase published 0 named tabs and a generic container; 18 tabs and a label now, with no widget-crate feature to forget |
 | R-g-api-8 | S3 | T92.32 | fixed | `ce76de0d`; a palette keyed on state: 288 px in the dark accent on the click frame, 0 with the key not asked |
 | R-g-api-10 | S3 | T92.20 | split | windowing half fixed at `a1b38205`; softbuffer half fixed at `df2c2ae5`; text feature half open, T92.25 |
-| R-g-api-11 | S3 | T92.99 | open | public-api-consumer |
+| R-g-api-11 | S3 | T92.99 | fixed | `c2db9281`; every handler is an optional field, and a lint names the seven controls nobody wired; 0 in the showcase |
 | R-g-api-12 | S3 | T92.94 | open | public-api-consumer |
 | R-g-api-13 | S4 | T92.97 | open | public-api-consumer |
 | R-g-api-14 | S3 | T92.25 | open | public-api-consumer |
@@ -3086,22 +3086,23 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-17 | S3 | T92.16 | fixed | `ad9e66e7`; a backend told nothing kept its face (320 px against 298); the setter takes an option |
 | R-g-close-18 | S3 | T92.13 | fixed | `781947a3`; four sources over one static face held 4.00 copies, now 1.00 per process (owned by decision, not zero) |
 | R-g-close-19 | S4 | T92.100 | open | T92.11: the windows fixture is not same-content, and its recorded prose rests on the old software delta |
-| R-g-close-20 | S3 | T92.91 | split | request queue fixed at `605b5ca1` (a third request into two slots reads 1 refused); the std host input queue is still 64, open, T92.99 |
-| R-g-close-21 | S3 | T92.99 | open | T92.36: the application derive has no keys for timers, the outbox or the timer hook |
+| R-g-close-20 | S3 | T92.91 | fixed | `605b5ca1`, `a84cf264`; the request queue and the std host input queue are the program's: a burst of 200 lost 136 at the fixed 64, 0 at 256 |
+| R-g-close-21 | S3 | T92.99 | fixed | `d23711b0`; the derive refused a timer key; a derived application applies a 120 ms timer 25 times in 3000 ms |
 | R-g-close-22 | S4 | T92.69 | open | T92.12: a character no face has walks every fallback map on every run that holds it; unmeasured as a frame cost |
 | R-g-close-23 | S4 | T92.100 | open | T92.13: a static face copy lingers until the next call, and one per hot swap is never returned |
 | R-g-close-24 | S3 | T92.43 | open | T92.30: the recording wrapper keeps 1,446 B of hashing linked on a firmware whose retention observes nothing |
 | R-g-close-25 | S3 | T92.45 | open | T92.30: the driver cannot leave out its gesture steps, 1,052 B on a device with no touch |
 | R-g-close-26 | S3 | T92.94 | open | T92.32: the page colour is read once, so a palette switch leaves the clear colour; the OS theme change is not an event |
-| R-g-close-27 | S4 | T92.96 | open | T92.35, seen again in T92.16: a video pacing test reads a wall clock and fails under load |
+| R-g-close-27 | S4 | T92.96 | open | a video pacing test reads a wall clock; seen failing under load by three tasks (T92.35, T92.16, T92.99) |
 | R-g-close-28 | S4 | T92.96 | open | T92.35: the idle-count script compiles again between its legs, so a concurrent edit fails it mid-run |
 | R-g-close-29 | S3 | T92.100 | open | T92.16: the kill reading that let the text seam ship was taken at load 9 to 16, near the top of its parent range; a quiet re-run is owed |
-| R-g-close-30 | S4 | T92.99 | open | T92.91: nothing checks that a new wrapper publishes its tables through the fitted form |
+| R-g-close-30 | S4 | T92.99 | fixed | `ce8c9aee`; a wrapper publishing its padded slice passed; a static check with two plants names it |
 | R-g-close-31 | S4 | T92.60 | open | T92.90: the grid bench has no scroll row, though kills cite one; T92.90 read its grid kill under load |
-| R-g-close-32 | S4 | T92.99 | open | T92.93: a fill-height scroll view inside a vertical one lays out at height 0 |
+| R-g-close-32 | S4 | T92.99 | decided-against | `d5688e59`; intended, and an existing lint already fires on the strip's content; a test holds it |
 | R-g-close-33 | S2 | T92.25 | open | T92.20: the tray size gate (K90c) fires at 3,322,552 B against 3,300,000 because the default window stopped sharing code with it; the owner decides |
 | R-g-close-34 | S4 | T92.80 | open | T92.22: starting a window with no display still panics, though running one now returns an error |
 | R-g-close-35 | S3 | T92.96 | open | T92.23: a scroll view publishes a role and nothing else, so content scrolled out is unhidden and cannot be scrolled to by assistive technology |
 | R-g-close-36 | S3 | T92.96 | open | T92.23: an accessibility action on a control in a repeater row is routed only when it is the default action |
 | R-g-close-37 | S4 | T92.96 | open | T92.23: the action mapping drops a text set-value and every scroll action; the instance id asserts in debug builds only |
+| R-g-close-38 | S3 | T92.96 | open | T92.99: a repeater's or a select's rows are invisible to the unwired lint and to every per-node audit |
 <!-- ledger:end -->

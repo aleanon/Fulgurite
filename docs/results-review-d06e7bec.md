@@ -1525,3 +1525,9 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: The action mapping drops a text set-value and every scroll action; and the instance id asserts its container index in debug builds only, never the row or template fields.
 - Showing: A reading, made in T92.23. Not shown red.
 - Fix: Map them, or stop advertising them.
+
+**R-g-close-38: the audit never walks a repeater's rows**
+- Severity S3. Goal: modularity. Location: `crates/fulgurite-agent/src/lib.rs`. Task: T92.96.
+- Claim: The per-node audit walks the main table only, so an unwired control, a dropped entry or a contrast failure inside a row template is never reported.
+- Showing: A reading, made while building the unwired lint in T92.99. Not shown red.
+- Fix: Walk arenas in the audit, as the deep sheet lint already does.
