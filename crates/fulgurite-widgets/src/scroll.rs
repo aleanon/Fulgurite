@@ -125,6 +125,15 @@ impl<W: Widget> ScrollView<W> {
 
     /// A horizontal scroller. A sideways pan or a tilt wheel scrolls it
     /// (`Event::Scroll`'s `dx`), and so does a plain wheel.
+    ///
+    /// **Inside a vertical scroller, give it a height.** A scroller fills
+    /// its parent on both axes, and a vertical page hands its content no
+    /// height to fill: `Fill` there takes what the page's viewport has
+    /// left, which is nothing once the page overflows. A strip left on
+    /// its default is then laid out 0 px tall with its content squeezed
+    /// to nothing, and `ui.lint` reports each leaf in it as `W1001`
+    /// (M92/T92.99, R-g-close-32; `crates/fulgurite-agent/tests/lint.rs`).
+    /// A `height: Fixed(..)` rule on the strip is the whole fix.
     pub fn horizontal(content: W) -> Self {
         ScrollView { axis: Axis::Row, ..ScrollView::new(content) }
     }

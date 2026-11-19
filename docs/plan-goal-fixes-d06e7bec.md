@@ -2341,6 +2341,21 @@ control left on its placeholder handler is silently inert.
     today). The red was the gap itself: with `Glass` publishing its
     padded slice, `scripts/wrapper_tables.sh` answers `ok`, because no
     firmware links a `Glass`. Two plants, both red by name.
+  - **R-g-close-32: intended, and a lint already says it.** A
+    default-styled strip inside an overflowing vertical page is 0 px
+    tall because `Fill` on an unbounded axis takes what the scroller's
+    viewport has left, which is the rule as written
+    (`LayoutCx::fill_extent`). The finding read that nothing reports it;
+    the strip's content is squeezed to 0 with it, so every leaf in it is
+    `W1001`. No new lint was built. What was missing is held now: a test
+    of that nesting in three cases (collapsed: both leaves reported;
+    given a height, and in a page that fits: none), which goes red if
+    `W1001` is ever exempted under a scroller as `W1002` is, and the
+    sentence in `ScrollView::horizontal`'s rustdoc and the book. Not
+    built: a strip that takes its content's height. Its axis is a field
+    and a kind's defaults are its type's, so that is a const parameter
+    on `ScrollView` and a scroller that is no longer rigid on its cross
+    axis, for a case one style rule answers.
 
 **Close group 10: T92.90 to T92.93, T92.98, T92.99.**
 

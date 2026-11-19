@@ -76,6 +76,14 @@ What makes it a scroller is three things: the content is measured against
 the viewport but **allowed to exceed it**, placed at an offset, and
 clipped back to the viewport when painted *and* when hit.
 
+A scroller fills its parent on both axes, so a scroller *inside* a
+scroller needs a size of its own along the outer one's axis. The usual
+case is a horizontal strip in a vertical page: the page hands its
+content no height to fill, a `Fill` there takes what the page's viewport
+has left, and once the page overflows that is nothing. The strip is laid
+out 0 px tall, and the agent's lint reports every leaf in it as `W1001`.
+Give the strip a `height: Fixed(..)` rule.
+
 `scroll` is public and a handler may write anything to it; `layout`
 clamps. `axis` chooses direction — the cross axis is not scrolled, it is
 fitted. And `measured_overflow` is private on purpose: it is a cache of

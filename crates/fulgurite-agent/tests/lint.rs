@@ -915,3 +915,106 @@ fn a_widget_handed_more_than_it_holds_is_found() {
     println!("two into two: W1013 findings: {} (expected 0)", found.len());
     assert!(found.is_empty(), "W1013 fired on widgets holding what they were given: {found:?}");
 }
+
+// ---- M92/T92.99 (R-g-close-32): a horizontal strip collapsed inside a
+//      vertical page is reported, on its content ----
+
+/// A label beside a block: the strip's content.
+#[derive(StaticTree, Default)]
+#[widget(row, spacing = 0.0)]
+struct StripRow {
+    #[widget_id("word")]
+    word: Label,
+    #[widget_id("block")]
+    block: Fixed,
+}
+
+/// A horizontal strip above a block, as a vertical page's content.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct PageBody {
+    #[widget_id("strip")]
+    strip: fulgurite_widgets::scroll::ScrollView<StripRow>,
+    below: Fixed,
+}
+
+type StripPage = fulgurite_widgets::scroll::ScrollView<PageBody>;
+
+/// A vertical page whose content is a horizontal strip (a label and an
+/// 80x40 block) over a block `below_h` tall.
+fn strip_page(below_h: f32) -> StripPage {
+    let mut strip = fulgurite_widgets::scroll::ScrollView::horizontal(StripRow::default());
+    strip.content.word.set("hello there");
+    strip.content.block = Fixed { w: 80.0, h: 40.0 };
+    fulgurite_widgets::scroll::ScrollView::new(PageBody { strip, below: Fixed { w: 10.0, h: below_h } })
+}
+
+/// `ui.lint`'s `W1001` findings for `page` under `sheet` in a 120x100
+/// window, as the ids they are on, and the strip's laid-out height.
+fn strip_findings(page: &mut StripPage, sheet: &[fulgurite::style::Rule]) -> (Vec<String>, f32) {
+    let mut styles = pass::default_styles(page);
+    fulgurite::style::cascade_deep(page, sheet, &mut styles);
+    let mut st = vec![NodeState::default(); StripPage::NODE_COUNT];
+    pass::layout(page, &styles, &mut st, Constraints { min_w: 0.0, max_w: 120.0, min_h: 0.0, max_h: 100.0 });
+    let strip = fulgurite::style::index_of_wid(StripPage::SUB_TABLE, "strip").expect("strip");
+    let mut agent = Agent::new();
+    {
+        let mut tm = TreeMut::of_root(page, &styles, &st);
+        agent.frame_done(&mut tm, fulgurite_agent::FrameTiming::passes(1, 1));
+    }
+    let tree = TreeRef::of_root(page, &styles, &st);
+    let resp = agent.dispatch(&tree, &json!({ "jsonrpc": "2.0", "id": 1, "method": "ui.lint", "params": {} }));
+    let found = resp["result"]["findings"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter(|f| f["code"] == "W1001")
+                .map(|f| f["wid"].as_str().unwrap_or("").to_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    (found, st[strip].size.h)
+}
+
+/// **A strip with no height says so, through its content** — M92/T92.99
+/// (R-g-close-32).
+///
+/// A `ScrollView` fills its parent on both axes, and a vertical page hands
+/// its content no height to fill: a `Fill` there takes what the page's
+/// viewport has left (`LayoutCx::fill_extent`), which is nothing once the
+/// page overflows. So a default-styled horizontal strip inside an
+/// overflowing vertical page is laid out 0 px tall, and its content is
+/// squeezed to 0 with it. That is the `Fill` rule working as written; the
+/// strip needs a height of its own.
+///
+/// The finding asked for a lint if this is intended. **One already
+/// fires**: every leaf in the strip is content with no area, which is
+/// `W1001`. This holds that, so an exemption for content under a clipping
+/// ancestor (the one `W1002` has) cannot silence it.
+///
+/// Three cases: the page overflows and the strip collapses (both leaves
+/// reported); the strip is given a height (none); the page does not
+/// overflow, so the strip fills what is left (none).
+#[test]
+fn a_strip_collapsed_inside_a_page_is_reported_on_its_content() {
+    use fulgurite::style::{Length, Patch, Rule, Selector};
+
+    // 1. 200 px under the strip in a 100 px page: nothing left to fill.
+    let (found, h) = strip_findings(&mut strip_page(200.0), &[]);
+    println!("overflowing page: strip height {h} (want 0), W1001 on {found:?} (want word and block)");
+    assert_eq!(h, 0.0, "setup: the strip was expected to collapse");
+    assert_eq!(found, ["word", "block"], "a collapsed strip's content was not reported");
+
+    // 2. What the strip needs: a height.
+    let fixed = [Rule::new(Selector::Id("strip"), Patch::new().height(Length::Fixed(40.0)))];
+    let (found, h) = strip_findings(&mut strip_page(200.0), &fixed);
+    println!("strip given 40 px: height {h} (want 40), W1001 on {found:?} (want none)");
+    assert_eq!(h, 40.0);
+    assert!(found.is_empty(), "W1001 fired inside a strip with a viewport: {found:?}");
+
+    // 3. A page that does not overflow: the strip fills the 70 px left.
+    let (found, h) = strip_findings(&mut strip_page(30.0), &[]);
+    println!("page that fits: strip height {h} (want 70), W1001 on {found:?} (want none)");
+    assert_eq!(h, 70.0);
+    assert!(found.is_empty(), "W1001 fired inside a strip that filled its page: {found:?}");
+}
