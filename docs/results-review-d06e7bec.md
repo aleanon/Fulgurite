@@ -1494,3 +1494,15 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: A default-styled scroll view, which fills its height, laid out inside a vertical scroll view gets height 0, so the nested strip T92.93 made scrollable needs a fixed height to be seen.
 - Showing: T92.93's fixture gives the strip a fixed height for this reason. Not shown red as a test.
 - Fix: Decide whether it is intended; a lint if it is.
+
+**R-g-close-33: the tray's size gate fires on an unchanged tray**
+- Severity S2. Goal: resources. Location: `scripts/check_tray_symbols.sh`. Task: T92.25.
+- Claim: K90c reads the tray's cost over a default window. T92.20 took the decoration stack and KMS out of the default, and 43,208 B the tray shared with them is now counted as the tray's. Like for like the tray is 9,136 B smaller.
+- Showing: `docs/results-desktop-integration.md`, "K90c fires again": 3,322,552 B against the owner's 3,300,000 B. `just tray-symbols` is red, so no group closes on `just ci-verify`.
+- Fix: The owner's: re-budget, measure on the old feature set, put the decoration stack back in the default, or shrink the tray.
+
+**R-g-close-34: starting a window with no display panics**
+- Severity S4. Goal: desktop. Location: `crates/fulgurite-winit/src/lib.rs`. Task: T92.80.
+- Claim: The event loop is built with an expect, so a missing display is a panic where a missing backend is now an error value.
+- Showing: A reading, made while building T92.22. Not shown red.
+- Fix: A second variant of the run error.

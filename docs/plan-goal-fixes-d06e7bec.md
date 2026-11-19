@@ -2717,7 +2717,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-raster-7 | S3 | T92.65 | open | software-raster |
 | R-g-raster-8 | S3 | T92.64 | open | software-raster |
 | R-g-raster-9 | S3 | T92.65 | open | plausible; software-raster |
-| R-g-raster-11 | S4 | T92.22 | open | software-raster |
+| R-g-raster-11 | S4 | T92.22 | fixed | `df2c2ae5`; a GPU build listed softbuffer 1 against a bound of 0; without the presenter feature it lists 0 |
 | R-g-raster-12 | S4 | T92.41 | open | software-raster |
 | R-g-raster-13 | S4 | T92.94 | open | software-raster |
 | R-g-gpu-1 | S3 | T92.55 | open | plausible; gpu-backend |
@@ -2729,7 +2729,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-gpu-8 | S3 | T92.82 | open | gpu-backend |
 | R-g-gpu-9 | S3 | T92.82 | open | gpu-backend |
 | R-g-gpu-10 | S4 | T92.82 | open | gpu-backend |
-| R-g-gpu-11 | S4 | T92.26 | open | gpu-backend; softbuffer half in T92.22 |
+| R-g-gpu-11 | S4 | T92.26 | split | softbuffer half fixed at `df2c2ae5`; font library half open, T92.26 |
 | R-g-gpu-12 | S4 | T92.81 | open | plausible; gpu-backend |
 | R-g-gpu-13 | S4 | T92.82 | open | gpu-backend |
 | R-g-feat-2 | S3 | T92.20 | fixed | `a1b38205`; the narrowest build listed 12 Wayland crates of 91; an X11-only build lists 0 of 54 |
@@ -2758,7 +2758,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-api-4 | S3 | T92.92 | fixed | `40daaa34`; options read at run time did not build (E0597); a file picker lists three names read from a directory |
 | R-g-api-7 | S2 | T92.23 | open | public-api-consumer |
 | R-g-api-8 | S3 | T92.32 | fixed | `ce76de0d`; a palette keyed on state: 288 px in the dark accent on the click frame, 0 with the key not asked |
-| R-g-api-10 | S3 | T92.20 | split | windowing half fixed at `a1b38205`; softbuffer half open, T92.22; text feature half open, T92.25 |
+| R-g-api-10 | S3 | T92.20 | split | windowing half fixed at `a1b38205`; softbuffer half fixed at `df2c2ae5`; text feature half open, T92.25 |
 | R-g-api-11 | S3 | T92.99 | open | public-api-consumer |
 | R-g-api-12 | S3 | T92.94 | open | public-api-consumer |
 | R-g-api-13 | S4 | T92.97 | open | public-api-consumer |
@@ -2801,7 +2801,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-deps-4 | S3 | T92.97 | open | deps-build |
 | R-g-deps-5 | S3 | T92.24 | open | deps-build |
 | R-g-deps-6 | S3 | T92.25 | open | deps-build |
-| R-g-deps-7 | S3 | T92.22 | open | deps-build |
+| R-g-deps-7 | S3 | T92.22 | fixed | `df2c2ae5`; softbuffer is optional: 96,848 B and 4 crates leave a GPU-only build |
 | R-g-deps-8 | S3 | T92.97 | open | deps-build |
 | R-g-deps-9 | S3 | T92.97 | open | deps-build |
 | R-g-deps-10 | S4 | T92.97 | open | plausible; deps-build; D12 |
@@ -2841,4 +2841,6 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-30 | S4 | T92.99 | open | T92.91: nothing checks that a new wrapper publishes its tables through the fitted form |
 | R-g-close-31 | S4 | T92.60 | open | T92.90: the grid bench has no scroll row, though kills cite one; T92.90 read its grid kill under load |
 | R-g-close-32 | S4 | T92.99 | open | T92.93: a fill-height scroll view inside a vertical one lays out at height 0 |
+| R-g-close-33 | S2 | T92.25 | open | T92.20: the tray size gate (K90c) fires at 3,322,552 B against 3,300,000 because the default window stopped sharing code with it; the owner decides |
+| R-g-close-34 | S4 | T92.80 | open | T92.22: starting a window with no display still panics, though running one now returns an error |
 <!-- ledger:end -->
