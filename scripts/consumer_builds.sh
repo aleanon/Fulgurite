@@ -146,7 +146,10 @@ rss_leg() {
     local leg=$1 exe=$2 want=$3 env=${4:-} run line kb vals=()
     for run in 1 2 3; do
         # shellcheck disable=SC2086
-        kb=$($LAUNCH --leg "rss-$leg-$run" --exe "$exe" ${env:+--env "$env"} --no-agent --settle 4 \
+        # `--shipping` (M92/T92.25): these are consumers' builds, without
+        # the window crate's `test-hooks`, so the launcher sets none of the
+        # six and the window is not placed. Run it under a nested server.
+        kb=$($LAUNCH --leg "rss-$leg-$run" --exe "$exe" ${env:+--env "$env"} --no-agent --shipping --settle 4 \
             -- sh -c 'awk "/^VmRSS/ {print \$2}" /proc/$1/status' _ '{pid}' | grep -E '^[0-9]+$') \
             || { echo "consumers: rss $leg launch $run failed" >&2; return 1; }
         line=$(grep -m1 -E '^fulgurite: (gpu \(|software)' "target/live/consumers-rss-$leg-$run.log" || true)

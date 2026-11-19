@@ -100,7 +100,10 @@ if ! command -v xwd >/dev/null; then
     exit 77
 fi
 
-cargo build --release -p minimal --features gpu
+# `fulgurite-winit/test-hooks` on the three builds without an agent
+# (M92/T92.25): the launcher places every window through the hooks, and a
+# build without them refuses to start with one set.
+cargo build --release -p minimal --features gpu,fulgurite-winit/test-hooks
 bin=target/release/minimal
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
@@ -137,7 +140,7 @@ python3 scripts/live/gpu_compare.py minimal "$tmp/gpu.xwd" "$tmp/cpu.xwd" || com
 # window logs K82d's number once -- path-mask texels as a share of the glyph
 # atlas's starting size (bound 25%) -- and the leg requires the line: a
 # window that drew no path mask has no number to give.
-cargo build --release -p showcase --features gpu
+cargo build --release -p showcase --features gpu,fulgurite-winit/test-hooks
 # M82/T82.8: and the VectorText entry (one run at 0, 30 and 90 degrees, its
 # outlines one path each), whose first frame is K82d's second reading.
 for name in PaintBox VectorText; do
@@ -182,7 +185,7 @@ done
 # accepting leg: the same debug build with nothing dropped must match.
 # FULGURITE_GPU_DROP_MORE=k adds a leg (it fails the comparison when k passes
 # the retry bound, which is what the last step below is for).
-cargo build -q -p minimal --features gpu
+cargo build -q -p minimal --features gpu,fulgurite-winit/test-hooks
 for n in 0 2 ${FULGURITE_GPU_DROP_MORE:-}; do
     echo "== dropped the first $n presents, idle =="
     $LAUNCH --no-agent --settle 3 --leg "drop$n" --exe target/debug/minimal \

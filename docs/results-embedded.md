@@ -1051,7 +1051,7 @@ this row, either way:
 
 | | headline |
 |---|---:|
-| `examples/minimal` `.text` | **2,482,742 B** |
+| `examples/minimal` `.text` | **2,449,606 B** |
 
 The row was 2,811,158 B at M82/T82.7 and 2,828,326 B at M89
 (`docs/results-paint-vocabulary.md`, `docs/results-windows.md`), each
@@ -1060,7 +1060,12 @@ gate was written. **It moved by −376,496 B (−13.17%) at M92/T92.20**, and
 the gate fired on it as it should: the default windowing set lost the
 Adwaita decoration stack and softbuffer's KMS presenter (decision D7).
 The same binary with both back on is 2,887,366 B at that commit, so the
-change is the features and nothing else. Shown red by its plant
+change is the features and nothing else. **And by −38,256 B (−1.54%) at
+M92/T92.25**, inside the tolerance, so the gate did not fire and the row
+was moved by hand: the six test hooks left the default window
+(R-g-api-14), and with them the headless shot's copy of the frame path.
+2,487,862 B before that commit and 2,449,606 B after, the same build
+with `fulgurite-winit/test-hooks` 2,492,790 B. Shown red by its plant
 (`scripts/selftest/plants/build/minimal-size-a11y.sh`): with
 `fulgurite-winit/a11y` in minimal's manifest `.text` is 5,772,950 B,
 +2,913,712 B (+101.91%) against the headline of its day, and the gate

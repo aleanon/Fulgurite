@@ -31,7 +31,9 @@ Then `Read /tmp/f.png`. Without PIL, `ffmpeg -i target/tally.ppm /tmp/f.png`.
 otherwise.** `Host::pump()` measures with `BlockMetrics` (one block per
 glyph); the window measures with `FontMetrics` (fontdue, `fonts`
 feature). A headless frame that looks right can still wrap in the
-window. A `Program`'s `FULGURITE_SHOT` measures with the program's faces
+window. `FULGURITE_SHOT` is a test hook: it needs the window crate's
+`test-hooks` feature, which `agent` turns on, and a build without it
+refuses to start with the variable set. A `Program`'s `FULGURITE_SHOT` measures with the program's faces
 (`Program::fonts`, the system's by default) for this reason. **A `Local`
 session measures with the block stand-in until it is lent its stack**
 (M92/T92.10): build its canvas with `Offscreen::for_session(w, h, &mut

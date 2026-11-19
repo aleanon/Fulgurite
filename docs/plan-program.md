@@ -278,6 +278,11 @@ the same design (X-1, X-2). What changed:
   includes minimal whole, so the window crate's `run()` now renders one
   headless frame from `host()` when `FULGURITE_SHOT=frame.ppm` is set. Every
   program gets it without writing one.
+  **Narrowed 2026-11-19 (M92/T92.25, R-g-api-14): every program built
+  with the window crate's `test-hooks` feature**, which its `agent`
+  turns on. Every shipped release window had been reading the variable,
+  and linking the PPM writer and the stage profiler to serve it. A build
+  without the feature refuses to start with it set, naming it.
 - **counter-window was not excluded after all.** Its style is a
   *function of the state* (the sheet for the count's sign), which the
   constant-or-function `.style(..)` expresses directly. So its window,

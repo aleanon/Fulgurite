@@ -130,6 +130,47 @@ echo "release-window-shape: default window: $n_outline outline symbols (bound 0)
 echo "release-window-shape: window with fulgurite-winit/vector-text: $n_outline_on outline symbols (bound > 0), .text $t_outline_on B"
 echo "release-window-shape: without reload: $n_off recover symbols ($b_off B) (bound 0), .text $t_off B; $g_off drop-glue symbols naming a recover type (not code; recorded)"
 
+
+# ---- M92/T92.25: no test hooks in a default window ----------------------
+#
+# R-g-api-14: every release window read six variables that exist for this
+# repository's gates, and linked the PPM writer and the stage profiler to
+# serve two of them. They are behind the window crate's default-off
+# `test-hooks` now (crates/fulgurite-winit/src/hooks.rs). Two halves:
+#
+#   * SYMBOLS. A default release window links none of the shot path's
+#     code; one built with `test-hooks` links more than 0, so the pattern
+#     is shown matching.
+#   * THE REFUSAL. A build without the feature does not ignore a hook: with
+#     any one of the six set it exits non-zero and names the variable,
+#     before it asks for a display. Six runs, one variable each, the other
+#     five unset whatever this script inherited. And the accepting
+#     direction: the `test-hooks` build, handed `FULGURITE_SHOT`, writes
+#     the frame and exits 0.
+HOOKS_RE='fulgurite_shell::profile::|fulgurite_shell::software::Canvas::to_ppm|fulgurite_winit::hooks::(shot|place|parse_scale)'
+HOOK_VARS="FULGURITE_SHOT FULGURITE_PROFILE FULGURITE_PROFILE_CLICK FULGURITE_WINDOW_POS FULGURITE_WINDOW_INACTIVE FULGURITE_SCALE"
+unset_hooks=(); for v in $HOOK_VARS; do unset_hooks+=(-u "$v"); done
+n_hooks=$(nm -C "$off" | grep -cE "$HOOKS_RE" || true)
+hooks_bin=$(build --features fulgurite-winit/test-hooks) || exit 1
+n_hooks_on=$(nm -C "$hooks_bin" | grep -cE "$HOOKS_RE" || true)
+t_hooks_on=$(size -A "$hooks_bin" | awk '$1 == ".text" {print $2}')
+env "${unset_hooks[@]}" -u DISPLAY -u WAYLAND_DISPLAY FULGURITE_SHOT="$tmp/on.ppm" "$hooks_bin" >"$tmp/on.log" 2>&1
+shot_rc=$?
+shot_bytes=$(stat -c %s "$tmp/on.ppm" 2>/dev/null || echo 0)
+n_refused=0
+not_refused=""
+for v in $HOOK_VARS; do
+    env "${unset_hooks[@]}" -u DISPLAY -u WAYLAND_DISPLAY "$v=$tmp/off-$v.ppm" "$off" >"$tmp/off-$v.log" 2>&1
+    rc=$?
+    if [ "$rc" -ne 0 ] && grep -qF "\`$v\` is set" "$tmp/off-$v.log" && [ ! -e "$tmp/off-$v.ppm" ]; then
+        n_refused=$((n_refused + 1))
+    else
+        not_refused="$not_refused $v(exit $rc)"
+    fi
+done
+echo "release-window-shape: default window: $n_hooks test-hook symbols (bound 0), .text $t_off B; with one of the six hook variables set it refused to start, naming it, $n_refused times of 6 (bound 6)"
+echo "release-window-shape: window with fulgurite-winit/test-hooks: $n_hooks_on test-hook symbols (bound > 0), .text $t_hooks_on B; FULGURITE_SHOT wrote $shot_bytes B and exited $shot_rc (bound: > 0 B, exit 0)"
+
 on=$(build --features fulgurite-winit/reload) || exit 1
 read -r n_on b_on t_on g_on <<<"$(count "$on")" || exit 1
 echo "release-window-shape: with reload:    $n_on recover symbols ($b_on B) (bound > 0), .text $t_on B"
@@ -160,6 +201,28 @@ fi
 if [ "$n_outline_on" -eq 0 ]; then
     echo "release-window-shape: a \`vector-text\` window links no outline symbol -- the pattern" >&2
     echo "matches nothing there, so the default's 0 proves nothing" >&2
+    fail=1
+fi
+if [ "$n_hooks" -ne 0 ]; then
+    echo "release-window-shape: a default release window links $n_hooks test-hook symbols:" >&2
+    nm -C "$off" | grep -E "$HOOKS_RE" | head -5 | sed 's/^/    /' >&2
+    echo "M92/T92.25: the shot, the profiler and the placement are reached only through \`test-hooks\`." >&2
+    fail=1
+fi
+if [ "$n_hooks_on" -eq 0 ]; then
+    echo "release-window-shape: a \`test-hooks\` window links no test-hook symbol -- the pattern" >&2
+    echo "matches nothing there, so the default's 0 proves nothing" >&2
+    fail=1
+fi
+if [ "$n_refused" -ne 6 ]; then
+    echo "release-window-shape: a default release window started with a test hook set, or did not name it:$not_refused" >&2
+    echo "M92/T92.25: a hook that is set and ignored reads as a pass (a scale-2 leg at scale 1)." >&2
+    fail=1
+fi
+if [ "$shot_rc" -ne 0 ] || [ "$shot_bytes" -le 0 ]; then
+    echo "release-window-shape: the \`test-hooks\` window did not write its FULGURITE_SHOT frame (exit $shot_rc, $shot_bytes B):" >&2
+    tail -3 "$tmp/on.log" | sed 's/^/    /' >&2
+    echo "the refusal above is then a window that refuses everything" >&2
     fail=1
 fi
 if [ "$n_on" -eq 0 ]; then

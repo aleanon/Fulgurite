@@ -194,7 +194,22 @@ kms = ["software", "softbuffer/kms"]
 # then it had to be named, the widgets crate refused to compile without
 # it (M48/T48.9), and `agent` and `a11y` did not build together
 # (R-g-close-6).
-agent = ["dep:fulgurite-agent", "dep:serde_json", "fulgurite-shell/agent"]
+#
+# It turns `test-hooks` on (M92/T92.25): a build that serves the endpoint
+# is a build for driving, and every live leg places its window with them.
+agent = ["dep:fulgurite-agent", "dep:serde_json", "fulgurite-shell/agent", "test-hooks"]
+# **The six test hooks a window reads from its environment** (M92/T92.25,
+# R-g-api-14; `src/hooks.rs`): `FULGURITE_SHOT` (one headless frame to a
+# file, then exit), `FULGURITE_PROFILE` and `FULGURITE_PROFILE_CLICK` (its
+# per-stage cost), `FULGURITE_WINDOW_POS` and `FULGURITE_WINDOW_INACTIVE`
+# (where a window opens and whether it takes focus) and `FULGURITE_SCALE`
+# (a forced display scale). **Default-OFF**: until this feature every
+# release window read them, and linked the PPM writer and the stage
+# profiler to do it. A build without it does not ignore them: it refuses
+# to start with one set, naming it (`RunError::TestHook`), because a gate
+# whose variable is ignored passes at scale 1. `FULGURITE_BACKEND` is not
+# a test hook and is read in every build. No dependency.
+test-hooks = []
 clipboard = ["dep:arboard"]
 # **Images on the clipboard** (M88/T88.5, docs/plan-platform-requests.md):
 # `Clipboard::set_image`/`get_image`, so an application's

@@ -35,7 +35,12 @@ In order, for one leg:
    (`AgentHost::process_info`) — must name the same pid, the leg's
    declared strategy and exactly the leg's declared features among the
    ones that change what a drive can observe (`shadow-oracle`,
-   `reload`; the strategy is its own check since M55/T55.4). `--identity socket` skips the second, for
+   `reload`; the strategy is its own check since M55/T55.4). **And
+   `test-hooks`, of every leg** (M92/T92.25): the launcher places each
+   window through the window crate's test hooks, so a build without them
+   is refused here (and refuses itself, naming the variable it was
+   handed). `--shipping` is the one exception: a leg that measures a
+   build as a consumer ships it, launched with none of the six set. `--identity socket` skips the second, for
    binaries that predate it (T42.8's re-run of old commits).
    It prints: `drove pid P (socket owner P), strategy S, features F, exe E`.
    Then **where its windows opened**: each must sit on the monitor
@@ -98,9 +103,18 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 #: `shaping` since M81/T81.4: whether the build can lay text out
 #: `Shaping::Complex` at all, which decides what a right-to-left label's
 #: `ui.regionHash` can be (`docs/plan-shaped-paint.md`).
-TRACKED = ("shadow-oracle", "reload", "shaping")
+#: `test-hooks` since M92/T92.25: the window crate's, and whether the six
+#: variables below are read at all. Expected of every leg but a
+#: `--shipping` one, so no leg has to name it.
+TRACKED = ("shadow-oracle", "reload", "shaping", "test-hooks")
 NAMES = {"shadow-oracle": "the shadow oracle", "reload": "panic recovery (reload)",
-         "shaping": "shaped text (shaping)"}
+         "shaping": "shaped text (shaping)",
+         "test-hooks": "the window's test hooks (the window crate's `test-hooks`, which its "
+                       "`agent` turns on)"}
+#: The six test hooks (`crates/fulgurite-winit/src/hooks.rs`, `VARS`). A
+#: build without `test-hooks` refuses to start with one of them set.
+HOOKS = ("FULGURITE_SHOT", "FULGURITE_PROFILE", "FULGURITE_PROFILE_CLICK",
+         "FULGURITE_WINDOW_POS", "FULGURITE_WINDOW_INACTIVE", "FULGURITE_SCALE")
 
 
 def say(tag: str, msg: str) -> None:
@@ -292,7 +306,8 @@ def check_placement(tag: str, pid: int, env: dict) -> None:
         # `placement` sets it whenever there is a monitor to move to; an
         # empty value is a script's own choice (motion_present's Xephyr).
         fail(tag, "FULGURITE_WINDOW_POS is unset with more than one monitor -- the window "
-                  "opens wherever the window manager likes, maybe in front of the user")
+                  "opens wherever the window manager likes, maybe in front of the user "
+                  "(a `--shipping` leg cannot be placed: run it under a nested server)")
     if not m:
         say(tag, "placement: no position asked for, not checked")
         return
@@ -343,6 +358,11 @@ def main() -> int:
                          "its parameters: `Everything`, `Boundaries` or `Boundaries<256>`")
     ap.add_argument("--expect-features", default="",
                     help=f"comma-separated, among {', '.join(TRACKED)}: exactly these, no others")
+    ap.add_argument("--shipping", action="store_true",
+                    help="the binary is built as a consumer ships it, without the window crate's "
+                         "`test-hooks`: none of the six hook variables is set for it (so its "
+                         "window is not placed), and one passed with --env is refused. Needs "
+                         "--no-agent: an agent build has the hooks")
     ap.add_argument("--stop", choices=("kill", "quit", "wait"), default=None,
                     help="kill: check the app is alive and its log clean, then kill it; "
                          "quit: the same checks, then `app.quit` and its exit status must be 0; "
@@ -381,13 +401,27 @@ def main() -> int:
     unknown = expect - set(TRACKED)
     if unknown:
         fail(tag, f"--expect-features names {sorted(unknown)}, not among {TRACKED}")
+    if a.shipping and not a.no_agent:
+        fail(tag, "--shipping needs --no-agent: a build that serves the endpoint has the test hooks")
+    if a.shipping and "test-hooks" in expect:
+        fail(tag, "--shipping and --expect-features test-hooks contradict each other")
+    if not a.shipping:
+        # M92/T92.25: every other leg's window is placed through the hooks.
+        expect.add("test-hooks")
 
     env = dict(os.environ)
     env.setdefault("RUST_BACKTRACE", "1")
     for kv in a.env:
         k, _, v = kv.partition("=")
+        if a.shipping and k in HOOKS:
+            fail(tag, f"--shipping with --env {k}: a build without `test-hooks` refuses to start "
+                      f"with it set")
         env[k] = v
-    placement(env)
+    if a.shipping:
+        for k in HOOKS:
+            env.pop(k, None)
+    else:
+        placement(env)
 
     # 2. a port nobody else answers on
     port = None

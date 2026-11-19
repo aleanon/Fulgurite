@@ -72,7 +72,6 @@ use std::time::Instant;
 use fulgurite::event::App;
 use fulgurite::pacing;
 use fulgurite::Color;
-use fulgurite_shell::text::{FontMetrics, FontStack};
 use fulgurite_shell::Host;
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
@@ -185,6 +184,7 @@ pub mod windows;
 pub mod translate;
 pub mod keys;
 pub mod panic_screen;
+pub mod hooks;
 
 pub use backend::{Backend, BackendFactory, BackendTarget, Frame, Prefer, Raster, RasterFactory, ShaderTable, WindowHandles};
 #[cfg(feature = "software")]
@@ -201,30 +201,9 @@ pub use surface::{canvas, sync_size};
 pub use surface::Surface;
 pub use translate::{Cursor, Translated};
 
-/// **A forced display scale** — `FULGURITE_SCALE=k`, for the live drives
-/// (M91/T91.59, `docs/plan-review-fixes-26ff183.md`).
-///
-/// The scale-2 leg of `widget_drive.sh` (M57/D6) asked winit for scale 2
-/// with `WINIT_X11_SCALE_FACTOR=2`, and **under Xephyr winit ignores it**:
-/// the window came up at 1.0, so every CI run's "scale 2" pass ran at
-/// scale 1 and compared nothing it claimed to. Wayland ignores that
-/// variable too. This one is the window's own, so it holds on any server:
-/// the session lays out at `k`, the window is opened at the program's
-/// logical size times `k` in physical pixels, and a `ScaleFactorChanged`
-/// keeps `k`. `None` when unset, unparsable, or not a finite value above
-/// zero, and then the monitor's scale applies as before.
-fn forced_scale() -> Option<f32> {
-    static FORCED: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
-    *FORCED.get_or_init(|| parse_scale(std::env::var("FULGURITE_SCALE").ok().as_deref()))
-}
+use hooks::forced_scale;
 
-/// [`forced_scale`]'s parse, apart so a test can ask it.
-fn parse_scale(v: Option<&str>) -> Option<f32> {
-    let k: f32 = v?.trim().parse().ok()?;
-    (k.is_finite() && k > 0.0).then_some(k)
-}
-
-/// The scale a window lays out at: [`forced_scale`] if set, else the
+/// The scale a window lays out at: `hooks::forced_scale` if set, else the
 /// monitor's.
 fn scale_of(window: &Window) -> f32 {
     forced_scale().unwrap_or(window.scale_factor() as f32)
@@ -406,6 +385,14 @@ pub enum RunError {
         /// What the window asked for.
         prefer: Prefer,
     },
+    /// One of the six test hooks ([`hooks::VARS`]) is set in the
+    /// environment, and this binary was built without the `test-hooks`
+    /// feature, so it would not be read — M92/T92.25. No window was
+    /// opened. The window says so on stderr before it returns this.
+    TestHook {
+        /// The variable, the first of the six found.
+        name: &'static str,
+    },
 }
 
 impl std::fmt::Display for RunError {
@@ -419,6 +406,11 @@ impl std::fmt::Display for RunError {
                 f,
                 "no backend for the window ({prefer:?} was asked for): no GPU backend started, and this binary was \
                  built without the `software` feature, so there is nothing to fall back to"
+            ),
+            RunError::TestHook { name } => write!(
+                f,
+                "`{name}` is set, and this binary was built without the window crate's `test-hooks` feature, \
+                 which is what reads it: not started, because a test hook that is set and ignored reads as a pass"
             ),
         }
     }
@@ -665,6 +657,13 @@ pub fn run<A: App + 'static>(app: A, config: Config) -> Result<(), RunError> {
 /// Run a window around a session until it closes. `hot` is the
 /// application crate's directory when the window rebuilds it (M37).
 fn start(session: Box<dyn Session>, config: Config, hot: Option<std::path::PathBuf>) -> Result<(), RunError> {
+    // **A test hook this build cannot honour is refused, not ignored** —
+    // M92/T92.25. Before the loop exists, so it needs no display.
+    if let Some(name) = hooks::refused() {
+        let refusal = RunError::TestHook { name };
+        eprintln!("fulgurite: {refusal}");
+        return Err(refusal);
+    }
     // **Always a user-event loop** — M28/T28.1.
     //
     // This was `with_user_event()` under the `agent` feature and
@@ -2408,6 +2407,16 @@ impl Win {
         // that can tell "inside the drain" from "later" — every read after
         // the reply converges, because the loop idles between the two.
         let mut resp = resp;
+        // **The window's own feature, beside the shell's** — M92/T92.25:
+        // `process.features` is the session's list (the shell's `cfg!`
+        // set, perhaps a hot library's), and whether this binary reads the
+        // six test hooks is the window crate's to say. The launcher
+        // requires it of every process it places (`scripts/live/launch.py`).
+        if method == "app.diagnostics" && cfg!(feature = "test-hooks") {
+            if let Some(f) = resp.pointer_mut("/result/process/features").and_then(|f| f.as_array_mut()) {
+                f.push("test-hooks".into());
+            }
+        }
         self.apply_menu_state(key, menu_mask);
         if !windows.is_empty() {
             let opened = self.window_requests(event_loop, key, windows);
@@ -2593,24 +2602,11 @@ impl Win {
             )),
             None => attrs.with_inner_size(winit::dpi::LogicalSize::new(width as f64, height as f64)),
         };
-        // **Where a window opens, and whether it takes focus** — for the
-        // live drives, which open a window per pass on a desktop someone
-        // may be reading. `FULGURITE_WINDOW_POS=x,y` asks for that position in
-        // physical screen pixels (a monitor's origin, as xrandr reports it), and
-        // `FULGURITE_WINDOW_INACTIVE=1` asks not to be activated on opening.
-        // Both are requests: the window manager decides. **Each later key
-        // opens 40 px further right and down** (M89/T89.3), so a second
-        // window does not land exactly on the first.
-        if let Some((x, y)) = std::env::var("FULGURITE_WINDOW_POS").ok().and_then(|v| {
-            let (x, y) = v.split_once(',')?;
-            Some((x.trim().parse::<i32>().ok()?, y.trim().parse::<i32>().ok()?))
-        }) {
-            let step = 40 * self.slots[i].key.saturating_sub(windows::PRIMARY) as i32;
-            attrs = attrs.with_position(winit::dpi::PhysicalPosition::new(x + step, y + step));
-        }
-        if std::env::var("FULGURITE_WINDOW_INACTIVE").as_deref() == Ok("1") {
-            attrs = attrs.with_active(false);
-        }
+        // Where it opens and whether it takes focus, for the live drives
+        // (`hooks::place`; nothing in a build without `test-hooks`).
+        // **Each later key opens 40 px further right and down**
+        // (M89/T89.3), so a second window does not land exactly on the first.
+        let attrs = hooks::place(attrs, 40 * self.slots[i].key.saturating_sub(windows::PRIMARY) as i32);
         // **Invisible until the adapter exists** (M54/T54.2): the
         // platform adapter must be built before the window is first shown.
         #[cfg(feature = "a11y")]
@@ -2944,9 +2940,14 @@ fn run_program<A: App + 'static, I: Invalidation + 'static, R: Retention + 'stat
     // the window would drive, then exit. Every program gets it without
     // writing a `--shot` of its own, which is what let M32/T32.1 compare
     // an example's frame before and after its migration.
+    //
+    // **Behind `test-hooks` since M92/T92.25** (R-g-api-14), which narrows
+    // M32's "every program": a build without the feature links no shot and
+    // no profiler, and `start` refuses to run with the variable set.
+    #[cfg(feature = "test-hooks")]
     if let Ok(path) = std::env::var("FULGURITE_SHOT") {
         let (w, h, page) = (program.width, program.height, program.page);
-        shot(program.host::<R, I>(), w, h, page, &program.font_source(), &path);
+        hooks::shot(program.host::<R, I>(), w, h, page, &program.font_source(), &path);
         return Ok(());
     }
     // **The same `host()` a `--shot` calls** — `Local::from_program` boots
@@ -2999,58 +3000,6 @@ fn relend(
     }
     *held = lent;
     true
-}
-
-/// Render one frame headlessly and write it as a PPM — `FULGURITE_SHOT` —
-/// and with `FULGURITE_PROFILE` set, profile it.
-///
-/// Two pumps, as every example's own `--shot` does: the first teaches a
-/// scroller how far its content goes, the second is the frame.
-///
-/// **With the program's faces in its mode** (`Program::font_source`;
-/// M81/T81.4, M92/T92.10), as the window's own stack is, so a shot of a
-/// program that ships a face, or of a `Complex` one, is the frame its
-/// window draws.
-fn shot<A: App, I: Invalidation, R: Retention>(
-    mut host: Host<A, R, I>,
-    w: u32,
-    h: u32,
-    page: Color,
-    source: &fulgurite_shell::fonts::FontSource,
-    path: &str,
-) {
-    use fulgurite_shell::software::Canvas;
-    let font = FontStack::shared(source);
-    let mut canvas = match font.as_deref() {
-        Some(f) => Canvas::with_font(w, h, f),
-        None => Canvas::new(w, h),
-    };
-    let mut metrics = font.as_deref().cloned().map(FontMetrics::new);
-    for _ in 0..2 {
-        match metrics.as_mut() {
-            Some(m) => {
-                host.pump_with(m);
-            }
-            None => {
-                host.pump();
-            }
-        }
-    }
-    canvas.clear(page);
-    host.render(&mut canvas);
-    std::fs::write(path, canvas.to_ppm()).expect("FULGURITE_SHOT: write frame");
-    // `FULGURITE_PROFILE=1` beside it: what each stage of that frame costs
-    // (M60/T60.4; `fulgurite_shell::profile`). `FULGURITE_PROFILE_CLICK`
-    // names the node whose click the partial path measures.
-    if std::env::var_os("FULGURITE_PROFILE").is_some() {
-        let click = std::env::var("FULGURITE_PROFILE_CLICK").ok();
-        let mut block = fulgurite::cx::BlockMetrics;
-        let m: &mut dyn fulgurite::TextMeasure = match metrics.as_mut() {
-            Some(m) => m,
-            None => &mut block,
-        };
-        fulgurite_shell::profile::profile(&mut host, &mut canvas, m, page, click.as_deref());
-    }
 }
 
 // ---- M37: hot reload inside the window ------------------------------
@@ -3572,27 +3521,6 @@ mod tests {
     fn text_in_a_box_shorter_than_it_leaves_nothing_stale() {
         let (_, n, bbox) = switch_against_a_full_repaint(1.0, Some(20.0));
         assert_eq!(n, 0, "the damaged frame differs from a full repaint by {n} px over {bbox:?}");
-    }
-
-    /// M91/T91.59: `FULGURITE_SCALE` takes a finite scale above zero and
-    /// refuses everything else, which leaves the monitor's scale in force.
-    #[test]
-    fn a_forced_scale_parses_only_a_positive_finite_number() {
-        let cases = [
-            (Some("2"), Some(2.0)),
-            (Some(" 1.5 "), Some(1.5)),
-            (None, None),
-            (Some(""), None),
-            (Some("0"), None),
-            (Some("-2"), None),
-            (Some("inf"), None),
-            (Some("NaN"), None),
-            (Some("two"), None),
-        ];
-        for (v, want) in cases {
-            println!("FULGURITE_SCALE={v:?} -> {:?} (want {want:?})", parse_scale(v));
-            assert_eq!(parse_scale(v), want, "FULGURITE_SCALE={v:?}");
-        }
     }
 
     /// M51/T51.1: the GPU backend's atlas give-up count survives the

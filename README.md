@@ -108,7 +108,8 @@ just hot-demo      # swap a dylib under a running app and check state survived
 which owns the event loop, the agent endpoint, the accessibility adapter
 and IME (`docs/plan-tally-slim.md`). The same tree, layout, paint and
 renderer run headlessly: `just tally-frame` writes one frame through
-`FULGURITE_SHOT`, and `just tally-drive` drives the program through the
+`FULGURITE_SHOT` (a test hook, behind the window crate's `test-hooks`
+feature), and `just tally-drive` drives the program through the
 agent protocol without a window. The window also serves the agent
 protocol, so an agent can click it, read the tree and take a screenshot
 from a shell: `.claude/skills/verifying-apps` is the ladder.
