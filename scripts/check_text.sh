@@ -9,9 +9,10 @@
 # each asserting before its number is read that the code it exists to
 # price is linked (scripts/lib/firmware.sh says why four). All four share
 # the one ceiling: an application that handles input is the ordinary
-# case, not a larger product (docs/plan-embedded-footprint.md §2.5). And two symbol classes are
+# case, not a larger product (docs/plan-embedded-footprint.md §2.5). And three symbol classes are
 # forbidden outright, bound 0, per binary -- float formatting and soft
-# `f64` (M52/T52.2) -- because the ceiling absorbed both regressions.
+# `f64` (M52/T52.2), because the ceiling absorbed both regressions, and a
+# `str` slice's panic message (M92/T92.40).
 #
 # **The number was written down on 2026-09-05 and nothing checked it.**
 # `docs/results-embedded.md` stated `<= 64 KB` as a gate and recorded
@@ -270,6 +271,27 @@ if [ "$soft_f64" -ne 0 ]; then
     fail "$name: soft-f64 symbols $soft_f64 (bound 0) -- double-precision arithmetic is linked ($soft_f64_n in the $FIRMWARE_NAMES_PROFILE build, $soft_f64_g in the $FIRMWARE_PROFILE build):"
     printf '%s\n%s\n' "$NM" "$NM_GATED" | grep -E -- "$SOFT_F64_RE" | head -5 | sed 's/^/    /' >&2
 fi
+# **A third class: the message for a `str` slice's boundary panic --
+# M92/T92.40 (R-g-emb-3).** `&s[a..b]` on a `str` can panic, and its
+# message quotes the string with `{:?}`, which links
+# `core::str::slice_error_fail`, `char::escape_debug_ext` and
+# `core::unicode::printable::is_printable` with its tables: 2,324 B of
+# `.text` on `release` for a message the fixture's handler never shows
+# (docs/results-embedded.md, "What T92.40's symbols are worth under LTO").
+# Exactly those three, bound 0, in both builds. Like float formatting it
+# is a names-build class in practice: on `size` the linker drops the
+# formatting and leaves two stubs of 52 B, so the gated bytes barely
+# move, and a device whose handler prints pays the whole of it.
+# `Formatter::pad` is printed and not judged: `Display` for a `&str`
+# reaches it from other paths.
+STR_PANIC_RE='core::str::slice_error_fail|core::unicode::printable::is_printable|escape_debug_ext'
+str_panic_n=$(count_re names "$STR_PANIC_RE"); str_panic_g=$(count_re gated "$STR_PANIC_RE")
+str_panic=$((str_panic_n + str_panic_g))
+fmt_pad=$(( $(count 'core::fmt::Formatter::pad') + $(count_gated 'core::fmt::Formatter::pad') ))
+if [ "$str_panic" -ne 0 ]; then
+    fail "$name: str-panic symbols $str_panic (bound 0) -- a str slice's panic message is linked ($str_panic_n in the $FIRMWARE_NAMES_PROFILE build, $str_panic_g in the $FIRMWARE_PROFILE build); slice with \`str::get\`:"
+    printf '%s\n%s\n' "$NM" "$NM_GATED" | grep -E -- "$STR_PANIC_RE" | head -5 | sed 's/^/    /' >&2
+fi
 # No `continue` here: the ceiling line below still prints, so a red
 # count beside a green `.text` shows the count is not riding on it.
 
@@ -324,7 +346,7 @@ if [ "$name" = firmware_cascade ]; then
     echo "text: cascade firmware: .text $text (paint-only ${paint_text:-?}, delta $d; bound $CASCADE_DELTA); $FIRMWARE_NAMES_PROFILE delta $((names_text - ${paint_names_text:-0})) (record)"
     [ -n "${paint_text:-}" ] && [ "$d" -le "$CASCADE_DELTA" ] || fail "cascade firmware: .text $text is $d B over the paint-only ${paint_text:-?}, bound $CASCADE_DELTA -- a stylesheet costs more than the cascade (R12-F4)"
 fi
-echo "text: $name: .text $text B of $CEILING ($pct% of budget) on '$FIRMWARE_PROFILE'$judged; names ($FIRMWARE_NAMES_PROFILE): $toggles Toggle symbols$pre_line; both builds: $tasks task symbols ($tasks_bound), float-fmt symbols $float_fmt (bound 0), soft-f64 symbols $soft_f64 (bound 0)$forbid_line"
+echo "text: $name: .text $text B of $CEILING ($pct% of budget) on '$FIRMWARE_PROFILE'$judged; names ($FIRMWARE_NAMES_PROFILE): $toggles Toggle symbols$pre_line; both builds: $tasks task symbols ($tasks_bound), float-fmt symbols $float_fmt (bound 0), soft-f64 symbols $soft_f64 (bound 0), str-panic symbols $str_panic (bound 0; Formatter::pad $fmt_pad, record)$forbid_line"
 # The opt-level 3 row (D15): what every record before 2026-11-18 was
 # measured on. Printed so docs/results-embedded.md's `release` column can
 # be re-read; no bound reads it.

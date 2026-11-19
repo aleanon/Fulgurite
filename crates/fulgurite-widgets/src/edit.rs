@@ -31,7 +31,11 @@ pub(crate) fn prev_boundary(s: &str, at: usize) -> Option<usize> {
             return Some(b);
         }
     }
-    s[..at].char_indices().next_back().map(|(i, _)| i)
+    // `get`, never `s[..at]`: a range slice of a `str` can panic, and its
+    // message links 2.3 KB of formatting into a firmware whose handler
+    // shows none of it (M92/T92.40; `scripts/check_text.sh` forbids the
+    // symbols). An `at` inside a character has no boundary before it here.
+    s.get(..at)?.char_indices().next_back().map(|(i, _)| i)
 }
 
 /// The last boundary at or before `at` in `s` — M80/T80.3, for
@@ -128,7 +132,9 @@ pub(crate) fn printable(text: &str, lines: bool) -> Str<'_> {
     #[cfg(not(feature = "alloc"))]
     {
         let end = text.char_indices().find(|&(_, c)| c == '\r' || !clean(c)).map_or(text.len(), |(i, _)| i);
-        Str::Borrowed(&text[..end])
+        // `end` is a `char_indices` offset, so `get` always answers; see
+        // `prev_boundary` for why this is not a range slice.
+        Str::Borrowed(text.get(..end).unwrap_or(text))
     }
 }
 
@@ -265,7 +271,29 @@ pub(crate) fn word_at(s: &str, at: usize) -> core::ops::Range<usize> {
 /// The `\n`-delimited line holding `at`, without its line break.
 pub(crate) fn line_at(s: &str, at: usize) -> core::ops::Range<usize> {
     let at = at.min(s.len());
-    let lo = s[..at].rfind('\n').map_or(0, |i| i + 1);
-    let hi = s[at..].find('\n').map_or(s.len(), |i| at + i);
+    // `get`, not a range slice (see `prev_boundary`). An `at` inside a
+    // character, which was a panic, answers the string's last line.
+    let lo = s.get(..at).unwrap_or(s).rfind('\n').map_or(0, |i| i + 1);
+    let hi = s.get(at..).map_or(s.len(), |t| t.find('\n').map_or(s.len(), |i| at + i));
     lo..hi
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// M92/T92.40: `line_at` reads with `str::get`, so an offset inside a
+    /// character is answered and not a panic. With the range slices back
+    /// the second assertion panics ("byte index 1 is not a char
+    /// boundary"). `prev_boundary` is not asked the same: with grapheme
+    /// data its cursor refuses such an offset first, by its own panic.
+    #[test]
+    fn an_offset_inside_a_character_is_answered_not_a_panic() {
+        let s = "é\nb";
+        assert!(!s.is_char_boundary(1), "the setup: offset 1 is inside 'é'");
+        assert_eq!(line_at(s, 1), 3..4, "the last line");
+        assert_eq!(line_at(s, 3), 3..4);
+        assert_eq!(line_at(s, 0), 0..2);
+        assert_eq!(prev_boundary(s, 3), Some(2));
+    }
 }

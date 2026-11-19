@@ -982,6 +982,27 @@ other three binaries lose about 1.1 KB each. So T92.40 is worth about
 column. Its bound-0 class would be red on `slice_error_fail` under
 either profile.
 
+**Built 2026-11-19 (T92.40).** `scripts/check_text.sh` forbids the three
+symbols in every firmware, counted in both builds, and was red on
+`firmware_interactive` at 6 (4 in the `release` build, 2 stubs in the
+`size` one). The symbol diff named two callers, both in the widgets
+crate's `edit.rs`: `prev_boundary` and `printable`. With its range
+slices read through `str::get`, `firmware_interactive` measures, by
+`just firmware-delta` on each profile:
+
+| | `.text` before | after | Δ | `.rodata` Δ |
+|---|---:|---:|---:|---:|
+| `size` (gated) | 36,906 | 36,766 | −140 | 0 |
+| `release` | 64,612 | 61,014 | −3,598 | −2,794 |
+
+The other four firmwares move by 0 B on both. The gated column gains
+140 B, which is more than the 52 B the two stubs measured: the callers'
+own bounds checks went with them. The `release` column gains 6.4 KB of
+flash with the tables, which is what a device pays whose handler prints
+its message. `Formatter::pad` is still linked (4 symbols over both
+builds), reached from `Display` for a `&str`, and is printed by the gate
+as a record.
+
 ### The desktop: `fixtures/binsize` and `examples/minimal`
 
 Each built alone (`-p`), x86-64 Linux, bytes. "File" is the binary after

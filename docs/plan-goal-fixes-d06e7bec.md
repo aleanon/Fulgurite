@@ -1484,6 +1484,17 @@ may be done any time after T92.2.
   caller is found and fixed in the same task.
 - Accepting direction: the paint-only `firmware`, which links none of
   the three today, still passes.
+- **Built 2026-11-19.** The class is in `scripts/check_text.sh`
+  ("str-panic symbols"), counted in both builds, with
+  `scripts/selftest/plants/build/text-str-panic.sh` as its plant. Red
+  at 6 on `firmware_interactive` (4 names-build symbols, 2 stubs on
+  `size`), 0 on the other four. The symbol diff named two callers,
+  `prev_boundary` and `printable` in the widgets crate's `edit.rs`; no
+  second round was needed. `firmware_interactive` falls 140 B on the
+  gated `size` column and 3,598 B of `.text` with 2,794 B of `.rodata`
+  on `release` (`docs/results-embedded.md`, "What T92.40's symbols are
+  worth under LTO"). The premise as amended by T92.2 held: on the gated
+  column this is a property, not a saving.
 
 **T92.46 — `Renderer` carries damage and resources** (R-g-trait-12).
 `Renderer` cannot express damage or resources, and no `Program` setter
