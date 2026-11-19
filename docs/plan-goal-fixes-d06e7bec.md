@@ -1018,6 +1018,55 @@ R-g-desk-12, R-g-mob-7).
   the row closes `fixed-unshown`.
 - This does not prove those platforms work. It proves their `cfg` arms
   compile, which nothing does today.
+- **Built 2026-11-19.** `docs/results-consumers.md` ("Cross-target
+  type-checks") owns the figures.
+  - `just cross-check` (`scripts/cross_check.sh`, in `check-extra`):
+    for `x86_64-pc-windows-msvc`, `aarch64-apple-darwin`,
+    `aarch64-apple-ios` and `aarch64-linux-android`, the three library
+    crates and the window crate with no optional feature, its defaults,
+    every feature of its manifest alone (read from `cargo metadata`, 30
+    today, floor 20) and all of them: 144 rows, 144 ok. `just
+    mobile-check` is its two phone targets, and the old script is gone.
+    The four are declared, and `x86_64-linux-android` beside them for
+    T92.50's emulator.
+  - Red: a `compile_error!` under `#[cfg(windows)]` in the window
+    crate. No recipe compiled a Windows arm, so nothing could see it;
+    with the tier, "x86_64-pc-windows-msvc: fulgurite-winit, no default
+    features: FAILED". It is a build-tier plant, with two more: a build
+    script that cannot run is `SKIP(77)` and refused, and an allow-list
+    entry whose row builds is stale. The allow list is empty.
+  - **`dialogs` was not red.** T92.22's `--all-features` row already
+    compiles it: a type error planted under `cfg(feature = "dialogs")`
+    failed `cargo check -p fulgurite-winit --all-features` (E0308)
+    before this task. The window crate without the clipboard is T92.20's
+    `x11,software` row. What this task adds is `--features dialogs`
+    alone, as a row of `just backends`.
+  - R-g-mob-7 and R-g-close-5. Red: an iOS build's graph with the
+    default features listed 2 X11 crates, and `dialogs` failed for iOS
+    and Android inside `rfd`. `arboard` and `rfd` are dependencies of
+    the desktop targets only; on a phone the clipboard is the no-op and
+    `Dialogs` answers `None`. Green: 0 X11 crates, and `dialogs` is one
+    of the 36 rows that pass on each phone, so no row needs allowing.
+    `scripts/check_backend_sets.sh` rows 17 to 22 hold the graphs, with
+    two plants. These are graph reads and type-checks: nothing was
+    linked or run for a phone.
+  - R-g-desk-12's second half, shown on a headless weston. The Wayland
+    leg of `just live` could not make `presented` and made no check of
+    its pixels. It now compares the window's canvas, byte for byte, with
+    the frame the same binary draws headless
+    (`scripts/canvas_parity.py`): 0 bytes of 440x520 differ, and the
+    control frame at the next count differs by 11,405. Red by injection,
+    the live backend built without the face its session measured with:
+    13,234 bytes differ, leg exit 1. **The first injection stayed green
+    and was the injection's fault**: a page colour changed in the live
+    path only, which the tally's root background covers. **It does not
+    see the copy into the compositor's buffer or the commit**; nothing
+    on Wayland does.
+  - R-g-deps-5's hosted half is not built. A `windows-latest` job, or a
+    gating macOS job, would be a gate that has never run, and no run of
+    the workflow on GitHub is recorded at all. Its header said the
+    repository has no remote; it has one, and the header says what is
+    known.
 
 **T92.25 — the small ones** (R-g-feat-8, R-g-feat-14, R-g-feat-5,
 R-g-deps-6, R-g-api-14, R-g-trait-13).

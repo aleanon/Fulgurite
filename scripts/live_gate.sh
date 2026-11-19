@@ -67,8 +67,11 @@ print(exe[-1])')
     echo "live-gate-wayland: headless weston pid $weston_pid on socket $sock"
     # `presented` reads the window back, which softbuffer implements on X11
     # and not on Wayland: the agent answers "cannot read its window back".
-    # Every other check runs.
-    env -u DISPLAY WAYLAND_DISPLAY="$sock" LIVE_GATE_WITHOUT=presented $LAUNCH --exe "$exe" --stop quit \
+    # Every other check runs, and in its place the canvas is compared,
+    # byte for byte, with the frame this binary draws headless
+    # (scripts/canvas_parity.py, M92/T92.24): it sees everything up to the
+    # copy into the compositor's buffer, and not that copy.
+    env -u DISPLAY WAYLAND_DISPLAY="$sock" LIVE_GATE_WITHOUT=presented LIVE_GATE_CANVAS_EXE="$exe" $LAUNCH --exe "$exe" --stop quit \
         --expect-strategy Boundaries --expect-features "" -- "$0" --drive
     exit $?
 fi
@@ -82,6 +85,13 @@ if [ "${1:-}" != --drive ]; then
         -- "$0" --drive
 fi
 
+# M92/T92.24 (R-g-desk-12): on a leg that cannot read its surface back,
+# the canvas against a headless render -- first, while the tally is at 0
+# and nothing has pointed at it. LIVE_GATE_CANVAS_EXE is set where that
+# leg launches.
+if [ -n "${LIVE_GATE_CANVAS_EXE:-}" ]; then
+    python3 scripts/canvas_parity.py "$LIVE_GATE_CANVAS_EXE" 0
+fi
 # M39/T39.1 (R14-F1): a browser's no-cors POST, byte for byte, must not
 # move the tally -- and the first click below must (the accept half).
 python3 scripts/browser_replay.py "$FULGURITE_AGENT_ADDR" \
