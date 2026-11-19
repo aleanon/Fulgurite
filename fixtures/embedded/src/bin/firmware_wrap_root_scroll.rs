@@ -1,5 +1,5 @@
 //! **The paint-only firmware inside a `ScrollView`** — M92/T92.91 (R-g-trait-1). One of
-//! four binaries `scripts/wrapper_tables.sh` links to read what a
+//! five binaries `scripts/wrapper_tables.sh` links to read what a
 //! wrapper's tables cost a flash image; `embedded::WrapRootScroll` says which.
 //! See `src/bin/firmware.rs` for why the binary has this shape.
 

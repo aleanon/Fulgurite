@@ -371,7 +371,8 @@ firmware:
     # the decision that no firmware runs on it stays checkable.
     ./scripts/driver_twins.sh
     # M92/T92.91: a wrapper that is a tree's root adds its entries to the
-    # image and not the padded array they were built in.
+    # image and not the padded array they were built in. M92/T92.98: so
+    # does a generic derived struct, held to K4 over its concrete twin.
     ./scripts/wrapper_tables.sh
 
 # The four fixtures. Until today none of these ran in the gate; three of them

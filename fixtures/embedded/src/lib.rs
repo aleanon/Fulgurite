@@ -587,6 +587,36 @@ pub type WrapRootScroll = fulgurite_widgets::ScrollView<WrapNone>;
 /// The control on a `Card`, as the tree.
 pub type WrapRootCard = fulgurite_widgets::Card<WrapNone>;
 
+/// **The control, generic in its panel** — M92/T92.98 (R-g-api-2). The
+/// same three fields as [`WrapNone`], so `WrapGeneric<Ui>` is the
+/// control's tree node for node; what differs is how its tables are
+/// built. A generic struct's cannot be exact arrays, so the derive builds
+/// them padded and publishes them through `fulgurite::widget::Fitted`.
+/// As the tree's root its own tables are what the passes read, which is
+/// where padding would show: `scripts/wrapper_tables.sh` holds what this
+/// adds over the control.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 6.0)]
+pub struct WrapGeneric<P> {
+    pub panel: P,
+    pub a: Label,
+    pub b: Label,
+}
+
+/// The control as a generic derived struct, as the tree.
+pub type WrapRootGeneric = WrapGeneric<Ui>;
+
+impl Wrapping for WrapRootGeneric {
+    fn around(panel: Ui) -> Self {
+        WrapGeneric { panel, ..Default::default() }
+    }
+}
+
+const _: () = assert!(
+    WrapRootGeneric::NODE_COUNT == WrapNone::NODE_COUNT,
+    "the generic control is no longer the control's tree: scripts/wrapper_tables.sh compares the two"
+);
+
 /// A tree `scripts/wrapper_tables.sh` links: built around the firmware's
 /// own panel.
 pub trait Wrapping: fulgurite::Widget {

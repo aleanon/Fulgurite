@@ -115,6 +115,12 @@ name = "firmware_wrap_root_card"
 path = "src/bin/firmware_wrap_root_card.rs"
 required-features = ["firmware"]
 
+# M92/T92.98: the control as a generic derived struct, as the tree.
+[[bin]]
+name = "firmware_wrap_root_generic"
+path = "src/bin/firmware_wrap_root_generic.rs"
+required-features = ["firmware"]
+
 # M52/T52.6: the one firmware that RUNS -- under qemu (mps2-an386), with
 # its own memory map (`fwq.ld`, linked by build.rs for this bin only). It
 # paints the stack, runs a frame, a typed character and a bound update,

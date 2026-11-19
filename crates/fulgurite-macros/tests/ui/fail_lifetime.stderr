@@ -1,0 +1,5 @@
+error: StaticTree does not support lifetime parameters: a tree owns its widgets
+ --> tests/ui/fail_lifetime.rs:8:17
+  |
+8 | struct Borrowed<'a, T> {
+  |                 ^^

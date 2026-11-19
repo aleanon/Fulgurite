@@ -786,6 +786,24 @@ The bound `scripts/wrapper_tables.sh` holds, in `just firmware`, is the
 task's: a root wrapper adds at most twice its entries, 1,560 B. With
 `Fitted` handing the padded slices back it reads 12,600 B and fails.
 
+**A generic derived struct, M92/T92.98.** The derive accepts a generic
+struct and builds its tables the wrappers' way: padded to 256 entries,
+published fitted. A fifth binary, `firmware_wrap_root_generic`, is the
+control's tree node for node as `WrapGeneric<Ui>`, as the tree's root:
+
+| binary | `.rodata` | over the control |
+|---|---:|---:|
+| the control, derived concrete | 13,208 | |
+| the control as a generic derived struct, as the tree | 13,216 | **+8** |
+
+Its 14 entries sit on the ladder's rung of 14, so the 8 B is not table.
+The bound the script holds is T92.98's kill, K4 (550 B) per generic
+instantiation. With the derive publishing its padded slices the row
+reads +12,600 B and fails. `.text` is 244 B above the control's (21,338
+against 21,094): the same passes, instantiated for a generic type. That
+difference was not attributed further; with it the instantiation costs
+252 B, under K4.
+
 The same on the host, from `fixtures/binsize`'s `wrap_*` binaries, as a
 record (a seed holds a function pointer, so on a position-independent
 host its table is relocated data):

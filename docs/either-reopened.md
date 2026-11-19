@@ -196,6 +196,16 @@ time only: raising one costs build time and no bytes. The options that
 were not built would each have put the length in the user's type
 (`Card<Form, 17>`), which changes whenever the content does.
 
-`scripts/wrapper_tables.sh` (`just firmware`) links the four fixtures
-and holds a root wrapper to twice its entries;
+**The derive uses it too (M92/T92.98).** `#[derive(StaticTree)]` on a
+generic struct meets the same wall: its `NODE_COUNT` depends on a type
+parameter, so the exact array a concrete struct gets cannot be named.
+It builds both tables in arrays of `MAX_FITTED_NODES` inside a hidden
+`Padded` type and publishes `Fitted`'s. The control's tree written as a
+generic struct and used as a firmware's root costs 8 B of `.rodata`
+over the same tree derived concrete (`docs/results-embedded.md`,
+"Wrapper tables"). A concrete struct keeps its exact arrays.
+
+`scripts/wrapper_tables.sh` (`just firmware`) links the five fixtures
+and holds a root wrapper to twice its entries, and a generic derived
+root to K4 over its concrete twin;
 `docs/results-embedded.md` ("Wrapper tables") owns the figures.

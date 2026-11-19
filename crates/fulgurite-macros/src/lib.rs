@@ -23,11 +23,45 @@
 //! fields' own sub-tables, carrying parent/child/sibling links plus the
 //! `#[widget_id]` and `#[widget_class]` selector inputs.
 //!
+//! **A struct may be generic** in types and consts (M92/T92.98), which is
+//! what lets one derived component serve every application's state type:
+//!
+//! ```
+//! use fulgurite_widgets::ops::{Button, Label};
+//! use fulgurite::{StaticTree, Widget};
+//!
+//! #[derive(StaticTree)]
+//! #[widget(row, spacing = 4.0)]
+//! struct Confirm<S: 'static> {
+//!     question: Label,
+//!     yes: Button<S>,
+//!     no: Button<S>,
+//! }
+//!
+//! struct Editor;
+//! struct Settings;
+//! assert_eq!(<Confirm<Editor> as Widget>::NODE_COUNT, 4);
+//! assert_eq!(<Confirm<Settings> as Widget>::SUB_TABLE.len(), 4);
+//! ```
+//!
+//! Each field's type is bounded `Widget` on the impls, so a parameter
+//! that *is* a child (`struct Panel<W> { body: W }`) needs no bound
+//! written. Three things to know. The standard `#[derive(Default)]` asks
+//! `S: Default`, so a component generic in a state type usually writes
+//! `impl<S> Default` by hand. A generic struct's tables cannot be exact
+//! arrays (a length may not depend on a type parameter): they are built
+//! in arrays of `fulgurite::widget::MAX_FITTED_NODES` entries and
+//! published through `fulgurite::widget::Fitted`, so an instantiation of
+//! more nodes than that fails to build, by name, and one within it pays
+//! for its entries (`docs/results-embedded.md`, "Wrapper tables"). And a
+//! lifetime parameter is refused, as is a generic *enum*.
+//!
 //! The table is *addressing*, not dispatch. Traversal is recursive
 //! descent — a container calls its children through `&mut dyn Node` —
 //! so there is no kind list and no `fn`-pointer table
 //! (`docs/results-traversal.md`). Two const assertions ride along with
-//! every expansion: the spliced table is well-formed — DFS pre-order,
+//! every expansion (for a generic struct, with every instantiation whose
+//! table is read): the spliced table is well-formed — DFS pre-order,
 //! forward sibling links, and a last child's link 0, which is what
 //! `subtree_range` and every chain walk assume (tightened by M41/T41.6;
 //! see `table_is_well_formed`) — and `DEPTH` fits `MAX_DEPTH`, so a tree
@@ -230,12 +264,15 @@ fn refuse_enum_attrs(data: &syn::DataEnum, attrs: &[syn::Attribute]) -> syn::Res
     }
 }
 
-/// Reject a generic or lifetime-parameterized widget with one sentence.
+/// Reject a generic or lifetime-parameterized item with one sentence,
+/// where the derive has no generic lowering: an enum widget, a
+/// `Reloadable` enum, and a reloadable application.
 ///
-/// `expand`, `expand_enum` and `expand_reloadable` ignore `generics`
-/// entirely, so a generic struct produced a cascade of a dozen raw
+/// `expand_enum` and `expand_reloadable_enum` ignore `generics`
+/// entirely, so a generic enum produced a cascade of a dozen raw
 /// resolution failures inside generated code. Three lines turn that into
-/// one error at the parameter list (F6.2).
+/// one error at the parameter list (F6.2). A struct takes type and const
+/// parameters since M92/T92.98; see [`generic_parts`].
 fn reject_generics(input: &DeriveInput, what: &str) -> syn::Result<()> {
     if !input.generics.params.is_empty() {
         return Err(syn::Error::new_spanned(
@@ -246,14 +283,43 @@ fn reject_generics(input: &DeriveInput, what: &str) -> syn::Result<()> {
     Ok(())
 }
 
+/// What a derive on a generic struct needs, M92/T92.98: the struct's
+/// generics with one bound added per field, so `struct Panel<W> { body: W }`
+/// needs no bound written on it, and an unmet one is reported at the
+/// field's type.
+///
+/// **A lifetime parameter is refused.** A tree owns its widgets: the
+/// tables are `'static` data and a node is reached as `&dyn Node` for as
+/// long as the host lives, so a borrowed field has nothing to borrow from.
+fn generic_parts(
+    input: &DeriveInput,
+    what: &str,
+    field_bounds: impl Iterator<Item = Ts2>,
+) -> syn::Result<syn::Generics> {
+    if let Some(l) = input.generics.lifetimes().next() {
+        return Err(syn::Error::new_spanned(
+            l,
+            format!("{what} does not support lifetime parameters: a tree owns its widgets"),
+        ));
+    }
+    let mut g = input.generics.clone();
+    if !g.params.is_empty() {
+        let w = g.make_where_clause();
+        for b in field_bounds {
+            w.predicates.push(syn::parse2(b)?);
+        }
+    }
+    Ok(g)
+}
+
 fn expand(input: DeriveInput) -> syn::Result<Ts2> {
-    reject_generics(&input, "StaticTree")?;
     let name = &input.ident;
     let name_str = name.to_string();
 
     // An enum is a variant switch, not a container: it has no axis and
     // takes no `#[widget(...)]`.
     if let Data::Enum(e) = &input.data {
+        reject_generics(&input, "StaticTree on an enum")?;
         refuse_enum_attrs(e, &input.attrs)?;
         let line = input.ident.span().start().line as u32;
         return expand_enum(name, &name_str, e, line);
@@ -391,6 +457,30 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
 
     let field_ident: Vec<_> = fields.named.iter().map(|f| f.ident.clone().unwrap()).collect();
     let field_ty: Vec<_> = fields.named.iter().map(|f| f.ty.clone()).collect();
+    // **A generic struct** — M92/T92.98. `Row<S>` holding a `CheckBox<S>`
+    // is one component for every application's state type. Each field's
+    // type is bounded `Widget` on the impls, and the tables are built
+    // another way (`tables` below), because an array's length may not
+    // depend on a type parameter.
+    let generics = generic_parts(
+        &input,
+        "StaticTree",
+        field_ty.iter().map(|t| quote_spanned! {t.span()=> #t: ::fulgurite::widget::Widget }),
+    )?;
+    let is_generic = !generics.params.is_empty();
+    let (impl_g, ty_g, where_g) = generics.split_for_impl();
+    let self_ty = quote! { #name #ty_g };
+    // The `Handlers<__LnS>` impl's own generics: the struct's, and the
+    // handler state it is generic in.
+    let mut handler_generics = generics.clone();
+    handler_generics.params.insert(0, syn::parse_quote!(__LnS));
+    {
+        let w = handler_generics.make_where_clause();
+        for t in &field_ty {
+            w.predicates.push(syn::parse_quote!(#t: ::fulgurite::event::Handlers<__LnS>));
+        }
+    }
+    let (handler_impl_g, _, handler_where_g) = handler_generics.split_for_impl();
     let n = field_ident.len();
     let n_f32 = n as f32;
     let sp = spacing;
@@ -1017,16 +1107,11 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
         Axis::Column | Axis::Flow(_) => quote! {},
     };
 
-    let __out = quote! {
-        const _: () = {
-            // No `use` block: it would shadow a user type of the same
-            // name at the point the impl is written, so a widget struct
-            // named `Size`, `Node` or `Point` failed with an error
-            // naming a framework type it never mentioned. Everything is
-            // spelled out instead (F6.2).
-
-            const TABLE: [::fulgurite::desc::NodeDesc; <#name as ::fulgurite::widget::Widget>::NODE_COUNT] = {
-                let mut t = [::fulgurite::desc::NodeDesc::EMPTY; <#name as ::fulgurite::widget::Widget>::NODE_COUNT];
+    // ---- the two tables, built one of two ways (M92/T92.98) ----
+    //
+    // The fill is the same either way: the container's own entry, then
+    // each field's sub-table spliced after it.
+    let table_fill = quote! {
                 t[0] = ::fulgurite::desc::NodeDesc::new(
                     #first_child,
                     ::fulgurite::NO_PARENT,
@@ -1034,7 +1119,7 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     #child_count,
                     {
                         let mut f = if #has_children { ::fulgurite::desc::NodeDesc::CONTAINER } else { 0 };
-                        if <#name as ::fulgurite::widget::Widget>::IS_RIGID { f |= ::fulgurite::desc::NodeDesc::RIGID; }
+                        if <#self_ty as ::fulgurite::widget::Widget>::IS_RIGID { f |= ::fulgurite::desc::NodeDesc::RIGID; }
                         f
                     },
                 )
@@ -1057,10 +1142,128 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     at += <#field_ty as ::fulgurite::widget::Widget>::NODE_COUNT;
                 )*
                 let _ = (at, prev_root);
+    };
+    let seeds_fill = quote! {
+                s[0] = ::fulgurite::style::Seed::new(
+                    <#self_ty as ::fulgurite::widget::Widget>::KIND,
+                    <#self_ty as ::fulgurite::widget::Widget>::type_defaults, ::fulgurite::style::Fields::of(&[::fulgurite::style::Fields::WIDTH, ::fulgurite::style::Fields::HEIGHT, ::fulgurite::style::Fields::PADDING, #spacing_read ::fulgurite::style::Fields::ALIGN, ::fulgurite::style::Fields::CURSOR, ::fulgurite::style::Fields::VISIBLE, ::fulgurite::style::Fields::BACKGROUND, ::fulgurite::style::Fields::BORDER, ::fulgurite::style::Fields::BACKGROUND_FILL, ::fulgurite::style::Fields::RADIUS, ::fulgurite::style::Fields::SHADOW, ::fulgurite::style::Fields::PRESSED_DIM, ::fulgurite::style::Fields::HOVER_DIM, ::fulgurite::style::Fields::TRANSITION])) #align_axis;
+                let mut at: usize = 1;
+                #(
+                    ::fulgurite::widget::splice_seeds(
+                        &mut s, at, <#field_ty as ::fulgurite::widget::Widget>::SEEDS,
+                    );
+                    at += <#field_ty as ::fulgurite::widget::Widget>::NODE_COUNT;
+                )*
+                let _ = at;
+    };
+    let node_count = quote! { <#self_ty as ::fulgurite::widget::Widget>::NODE_COUNT };
+    let (tables, sub_table, seeds_slice) = if is_generic {
+        // **A generic struct's tables are padded and published fitted.**
+        // An array of `NODE_COUNT` entries cannot be named here: the
+        // count depends on a type parameter. So the tables are built in
+        // arrays of `MAX_FITTED_NODES`, as a hand-written wrapper's are,
+        // and published through `fulgurite::widget::Fitted`, which keeps
+        // only an array close to the entries' number in the binary
+        // (`docs/either-reopened.md`, "Fitted tables"). The assertions a
+        // concrete struct makes as items are made inside the constant,
+        // so they run for every instantiation whose table is read.
+        let type_params: Vec<&syn::Ident> = generics.type_params().map(|t| &t.ident).collect();
+        (
+            quote! {
+                #[doc(hidden)]
+                #[allow(dead_code)]
+                pub struct __LnTables #impl_g (
+                    ::core::marker::PhantomData<fn() -> (#(#type_params,)*)>,
+                );
+
+                impl #impl_g __LnTables #ty_g #where_g {
+                    const ARRAY: [::fulgurite::desc::NodeDesc; ::fulgurite::widget::MAX_FITTED_NODES] = {
+                        assert!(
+                            #node_count <= ::fulgurite::widget::MAX_FITTED_NODES,
+                            "a generic derived container holds at most MAX_FITTED_NODES nodes",
+                        );
+                        assert!(<#self_ty as ::fulgurite::widget::Widget>::DEPTH <= ::fulgurite::MAX_DEPTH);
+                        let mut t = [::fulgurite::desc::NodeDesc::EMPTY; ::fulgurite::widget::MAX_FITTED_NODES];
+                        #table_fill
+                        assert!(::fulgurite::widget::table_is_well_formed(t.split_at(#node_count).0));
+                        t
+                    };
+                    const SEED_ARRAY: [::fulgurite::style::Seed; ::fulgurite::widget::MAX_FITTED_NODES] = {
+                        let mut s = [::fulgurite::style::Seed::WIDGET; ::fulgurite::widget::MAX_FITTED_NODES];
+                        #seeds_fill
+                        s
+                    };
+                }
+
+                impl #impl_g ::fulgurite::widget::Padded for __LnTables #ty_g #where_g {
+                    const NODES: &'static [::fulgurite::desc::NodeDesc] = Self::ARRAY.split_at(#node_count).0;
+                    const SEEDS: &'static [::fulgurite::style::Seed] = Self::SEED_ARRAY.split_at(#node_count).0;
+                }
+            },
+            quote! { ::fulgurite::widget::Fitted::<__LnTables #ty_g>::NODES },
+            quote! { ::fulgurite::widget::Fitted::<__LnTables #ty_g>::SEEDS },
+        )
+    } else {
+        (
+            quote! {
+            const TABLE: [::fulgurite::desc::NodeDesc; <#self_ty as ::fulgurite::widget::Widget>::NODE_COUNT] = {
+                let mut t = [::fulgurite::desc::NodeDesc::EMPTY; <#self_ty as ::fulgurite::widget::Widget>::NODE_COUNT];
+                #table_fill
                 t
             };
 
-            impl ::fulgurite::widget::Widget for #name {
+            /// One seed per node, spliced from the fields exactly as
+            /// `TABLE` is — the cascade reads this instead of walking the
+            /// live tree, so a hidden subtree still resolves from its own
+            /// type (M24/T24.0).
+            const SEEDS: [::fulgurite::style::Seed;
+                1 #(+ <#field_ty as ::fulgurite::widget::Widget>::NODE_COUNT)*] = {
+                let mut s = [::fulgurite::style::Seed::WIDGET;
+                    1 #(+ <#field_ty as ::fulgurite::widget::Widget>::NODE_COUNT)*];
+                #seeds_fill
+                s
+            };
+
+            // Proof-carrying table: the compiler re-checks the macro's
+            // own output at every expansion, and the depth cap turns the
+            // stack-overflow hazard into a compile error.
+            const _: () = assert!(::fulgurite::widget::table_is_well_formed(&TABLE));
+            const _: () = assert!(<#self_ty as ::fulgurite::widget::Widget>::DEPTH <= ::fulgurite::MAX_DEPTH);
+            // **The lengths, asserted** (M26/T26.16).
+            //
+            // "The derive half is unfalsifiable" is true of exactly one
+            // of four cases: only the *struct* derive's table length
+            // literally is the node count. The struct derive's **seed**
+            // length and both of the enum derive's lengths are
+            // re-spelled sums and can drift from it — a splice written
+            // with one offset wrong produces a table of the right
+            // length and a seeds array of the wrong one, and nothing
+            // said so.
+            const _: () = assert!(
+                TABLE.len() == <#self_ty as ::fulgurite::widget::Widget>::NODE_COUNT,
+                "the spliced table's length is not this tree's NODE_COUNT",
+            );
+            const _: () = assert!(
+                SEEDS.len() == <#self_ty as ::fulgurite::widget::Widget>::NODE_COUNT,
+                "the spliced seeds array's length is not this tree's NODE_COUNT",
+            );
+            },
+            quote! { &TABLE },
+            quote! { &SEEDS },
+        )
+    };
+
+    let __out = quote! {
+        const _: () = {
+            // No `use` block: it would shadow a user type of the same
+            // name at the point the impl is written, so a widget struct
+            // named `Size`, `Node` or `Point` failed with an error
+            // naming a framework type it never mentioned. Everything is
+            // spelled out instead (F6.2).
+
+            #tables
+
+            impl #impl_g ::fulgurite::widget::Widget for #self_ty #where_g {
                 const NODE_COUNT: usize = 1 #(+ <#field_ty as ::fulgurite::widget::Widget>::NODE_COUNT)*;
                 const DEPTH: usize = 1 + {
                     let mut d = 0usize;
@@ -1068,7 +1271,7 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     d
                 };
                 const IS_RIGID: bool = true #(&& <#field_ty as ::fulgurite::widget::Widget>::IS_RIGID)*;
-                const SUB_TABLE: &'static [::fulgurite::desc::NodeDesc] = &TABLE;
+                const SUB_TABLE: &'static [::fulgurite::desc::NodeDesc] = #sub_table;
 
                 const KIND: &'static str = #name_str;
 
@@ -1108,61 +1311,14 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     }
                 }
 
-                const SEEDS: &'static [::fulgurite::style::Seed] = &SEEDS;
+                const SEEDS: &'static [::fulgurite::style::Seed] = #seeds_slice;
             }
-
-            /// One seed per node, spliced from the fields exactly as
-            /// `TABLE` is — the cascade reads this instead of walking the
-            /// live tree, so a hidden subtree still resolves from its own
-            /// type (M24/T24.0).
-            const SEEDS: [::fulgurite::style::Seed;
-                1 #(+ <#field_ty as ::fulgurite::widget::Widget>::NODE_COUNT)*] = {
-                let mut s = [::fulgurite::style::Seed::WIDGET;
-                    1 #(+ <#field_ty as ::fulgurite::widget::Widget>::NODE_COUNT)*];
-                s[0] = ::fulgurite::style::Seed::new(
-                    <#name as ::fulgurite::widget::Widget>::KIND,
-                    <#name as ::fulgurite::widget::Widget>::type_defaults, ::fulgurite::style::Fields::of(&[::fulgurite::style::Fields::WIDTH, ::fulgurite::style::Fields::HEIGHT, ::fulgurite::style::Fields::PADDING, #spacing_read ::fulgurite::style::Fields::ALIGN, ::fulgurite::style::Fields::CURSOR, ::fulgurite::style::Fields::VISIBLE, ::fulgurite::style::Fields::BACKGROUND, ::fulgurite::style::Fields::BORDER, ::fulgurite::style::Fields::BACKGROUND_FILL, ::fulgurite::style::Fields::RADIUS, ::fulgurite::style::Fields::SHADOW, ::fulgurite::style::Fields::PRESSED_DIM, ::fulgurite::style::Fields::HOVER_DIM, ::fulgurite::style::Fields::TRANSITION])) #align_axis;
-                let mut at: usize = 1;
-                #(
-                    ::fulgurite::widget::splice_seeds(
-                        &mut s, at, <#field_ty as ::fulgurite::widget::Widget>::SEEDS,
-                    );
-                    at += <#field_ty as ::fulgurite::widget::Widget>::NODE_COUNT;
-                )*
-                let _ = at;
-                s
-            };
-
-            // Proof-carrying table: the compiler re-checks the macro's
-            // own output at every expansion, and the depth cap turns the
-            // stack-overflow hazard into a compile error.
-            const _: () = assert!(::fulgurite::widget::table_is_well_formed(&TABLE));
-            const _: () = assert!(<#name as ::fulgurite::widget::Widget>::DEPTH <= ::fulgurite::MAX_DEPTH);
-            // **The lengths, asserted** (M26/T26.16).
-            //
-            // "The derive half is unfalsifiable" is true of exactly one
-            // of four cases: only the *struct* derive's table length
-            // literally is the node count. The struct derive's **seed**
-            // length and both of the enum derive's lengths are
-            // re-spelled sums and can drift from it — a splice written
-            // with one offset wrong produces a table of the right
-            // length and a seeds array of the wrong one, and nothing
-            // said so.
-            const _: () = assert!(
-                TABLE.len() == <#name as ::fulgurite::widget::Widget>::NODE_COUNT,
-                "the spliced table's length is not this tree's NODE_COUNT",
-            );
-            const _: () = assert!(
-                SEEDS.len() == <#name as ::fulgurite::widget::Widget>::NODE_COUNT,
-                "the spliced seeds array's length is not this tree's NODE_COUNT",
-            );
 
             /// Delegates by index range, like `node`. The where-clause
             /// is what makes a mis-typed `Button<Other>` a compile error
             /// at the *container* that holds it.
-            impl<__LnS> ::fulgurite::event::Handlers<__LnS> for #name
-            where
-                #(#field_ty: ::fulgurite::event::Handlers<__LnS>,)*
+            impl #handler_impl_g ::fulgurite::event::Handlers<__LnS> for #self_ty
+            #handler_where_g
             {
                 fn handler(
                     &self,
@@ -1187,7 +1343,7 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                 }
             }
 
-            impl ::fulgurite::widget::Node for #name {
+            impl #impl_g ::fulgurite::widget::Node for #self_ty #where_g {
                 fn kind_name(&self) -> &'static str {
                     <Self as ::fulgurite::widget::Widget>::KIND
                 }
@@ -1520,10 +1676,10 @@ fn reload_mode(field: &syn::Field) -> syn::Result<ReloadMode> {
 }
 
 fn expand_reloadable(input: DeriveInput) -> syn::Result<Ts2> {
-    reject_generics(&input, "Reloadable")?;
     let name = &input.ident;
     let name_str = name.to_string();
     if let Data::Enum(data) = &input.data {
+        reject_generics(&input, "Reloadable on an enum")?;
         return expand_reloadable_enum(name, &name_str, data);
     }
     let Data::Struct(data) = &input.data else {
@@ -1535,10 +1691,18 @@ fn expand_reloadable(input: DeriveInput) -> syn::Result<Ts2> {
 
     let mut save_stmts = Vec::new();
     let mut restore_stmts = Vec::new();
+    // A generic struct's nested fields, each bounded `Reloadable` on the
+    // impl (M92/T92.98), so a component generic in its handler state can
+    // sit in a kept subtree.
+    let mut nested_tys: Vec<&syn::Type> = Vec::new();
     for f in &fields.named {
         let ident = f.ident.clone().unwrap();
         let key = ident.to_string();
-        match reload_mode(f)? {
+        let mode = reload_mode(f)?;
+        if matches!(mode, ReloadMode::Nested) {
+            nested_tys.push(&f.ty);
+        }
+        match mode {
             ReloadMode::Keep => {
                 // Both halves live in the core (`save_keep`,
                 // `restore_keep`), so the rules — a failed save is left
@@ -1626,6 +1790,17 @@ fn expand_reloadable(input: DeriveInput) -> syn::Result<Ts2> {
     // Scoped to applications that reload, which is where the two paths
     // can exist at all: a test fixture that never swaps has one path
     // already and keeps `Default` (`docs/plan-application.md` T31.1).
+    if is_application {
+        // The guard below is one impl for one type; a generic application
+        // would need it per instantiation.
+        reject_generics(&input, "Reloadable on an application")?;
+    }
+    let generics = generic_parts(
+        &input,
+        "Reloadable",
+        nested_tys.iter().map(|t| quote_spanned! {t.span()=> #t: ::fulgurite::reload::Reloadable }),
+    )?;
+    let (impl_g, ty_g, where_g) = generics.split_for_impl();
     let no_default = if is_application {
         quote! {
             const _: () = {
@@ -1644,7 +1819,7 @@ fn expand_reloadable(input: DeriveInput) -> syn::Result<Ts2> {
     Ok(quote! { ::fulgurite::__reloadable! {
         #no_default
 
-        impl ::fulgurite::reload::Reloadable for #name {
+        impl #impl_g ::fulgurite::reload::Reloadable for #name #ty_g #where_g {
             fn save(&self) -> ::fulgurite::reload::Value {
                 let mut m = ::fulgurite::reload::Map::new();
                 #(#save_stmts)*

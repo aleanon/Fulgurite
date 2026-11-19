@@ -1,9 +1,71 @@
 # Containers and escape hatches
 
 A derived `StaticTree` struct is the ordinary container: its fields are
-its children and its shape is fixed. This chapter is about the five
+its children and its shape is fixed. This chapter is about one thing
+the ordinary container can also be, generic, and the five
 containers that are *not* ordinary — one that clips, and four that exist
 because the type cannot always know the shape.
+
+## A container may be generic
+
+An interactive widget is generic in the state its handler may change
+(`Button<S>`), so a derived container holding one names a state type. To
+write a component once and use it from applications with different
+state, leave the state as a parameter:
+
+```rust
+# extern crate fulgurite;
+# extern crate fulgurite_widgets;
+use fulgurite::event::{Handlers, NodeSel};
+use fulgurite::prelude::*;
+use fulgurite_widgets::prelude::*;
+
+#[derive(StaticTree)]
+#[widget(row, spacing = 4.0)]
+struct Confirm<S: 'static> {
+    question: Label,
+    yes: Button<S>,
+    no: Button<S>,
+}
+
+// `#[derive(Default)]` would ask `S: Default`; a state type need not
+// have one, so the component says how it is built.
+impl<S> Default for Confirm<S> {
+    fn default() -> Self {
+        Confirm { question: Label::default(), yes: Button::default(), no: Button::default() }
+    }
+}
+
+struct Editor { saved: bool }
+struct Settings;
+
+# fn main() {
+// One definition, two applications' state types.
+assert_eq!(<Confirm<Editor> as Widget>::NODE_COUNT, 4);
+assert_eq!(<Confirm<Settings> as Widget>::NODE_COUNT, 4);
+
+let mut c = Confirm::<Editor>::default();
+c.yes.on_click = |e: &mut Editor, _: &EventCtx| e.saved = true;
+let yes = c.handler(NodeSel { i: 2, inner: None }).expect("the button's handler");
+let mut e = Editor { saved: false };
+yes(&mut e, &EventCtx::at(2));
+assert!(e.saved);
+# }
+```
+
+Type and const parameters are accepted, and a parameter may itself be a
+child (`struct Panel<W> { title: Label, body: W }`): the derive bounds
+every field's type `Widget`, so nothing is written on the struct. A
+lifetime parameter is refused, because a tree owns its widgets, and so
+is a generic *enum*.
+
+A generic struct pays for its entries, not for the genericity, but its
+tables are built differently: an array's length may not depend on a type
+parameter, so they are built in arrays of 256 entries at compile time
+and published through the same fitted tables a wrapper uses
+(`docs/results-embedded.md`, "Wrapper tables", owns the cost). An
+instantiation of more than 256 nodes fails to build and says so. A
+concrete struct has no such bound.
 
 ## `ScrollView<W>`
 

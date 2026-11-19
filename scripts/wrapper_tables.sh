@@ -12,10 +12,11 @@
 # in the binary wherever a pass read them. No firmware held a wrapper, so
 # no gate saw it.
 #
-# Four binaries of fixtures/embedded (src/bin/firmware_wrap_*.rs), each
+# Five binaries of fixtures/embedded (src/bin/firmware_wrap_*.rs), each
 # the paint-only firmware's tree, cascaded and painted once:
 #
 #   none         the control: the tree and two bare labels
+#   root_generic the control as a GENERIC derived struct (item 4 below)
 #   field        those labels in a ScrollView and on a Card, as FIELDS of
 #                a derived struct
 #   root_scroll  the control inside a ScrollView that is the tree
@@ -36,6 +37,14 @@
 #   3. The setup: every binary's `.rodata` was read, and each root binary
 #      is larger than the control (it holds one more entry and the
 #      wrapper's own data), so the comparison is of four different trees.
+#
+#   4. A GENERIC DERIVED struct as the root adds at most K4 (550 B) over
+#      the control -- M92/T92.98 (R-g-api-2). `root_generic` is the
+#      control's tree, node for node, as `WrapGeneric<Ui>`. A generic
+#      struct's tables cannot be exact arrays, so the derive builds them
+#      padded (256 entries) and publishes them through `Fitted`. The bound
+#      is T92.98's kill: padding per generic instantiation over K4. FAILS
+#      at about 12,600 B if the derive publishes its padded slices.
 #
 # The entry size and the entry count are asserted by the fixture on the
 # target (`WRAP_ENTRY_BYTES`, `WRAP_ROOT_ENTRIES`), so the figures below
@@ -66,7 +75,7 @@ prof=$(firmware_profile_args) || exit 1
 rodata_of() { size -A "$1" | awk '$1 == ".rodata" {print $2}'; }
 
 declare -A RO
-for b in none field root_scroll root_card; do
+for b in none field root_scroll root_card root_generic; do
     # shellcheck disable=SC2086
     bin=$(firmware_build_one "firmware_wrap_$b" $prof) || exit 1
     RO[$b]=$(rodata_of "$bin")
@@ -81,6 +90,13 @@ for b in root_scroll root_card; do
     [ "$d" -gt 0 ] || fail "setup: $b is no larger than the control, so it is not a different tree"
     [ "$d" -le "$root_bound" ] || fail "$b pays $d B for $((ROOT_ENTRIES * ENTRY)) B of entries: its padded tables are in the image"
 done
+
+# T92.98: a generic derived root against the same tree derived concrete.
+GENERIC_BOUND=${WRAPPER_TABLES_GENERIC_BOUND:-550}   # K4 on the size profile
+d=$((RO[root_generic] - RO[none]))
+echo "wrapper-tables: root_generic: $d B over the control for the same $((ROOT_ENTRIES - 1)) entries built padded and published fitted (bound $GENERIC_BOUND B, K4)"
+[ "$d" -le "$GENERIC_BOUND" ] || fail "a generic derived root pays $d B over its concrete twin: its padded tables are in the image"
+[ "$d" -ge -64 ] || fail "setup: root_generic is $d B under the control, so it is not the control's tree"
 
 field_bound=$((FACTOR * FIELD_ENTRIES * ENTRY))
 d=$((RO[field] - RO[none]))

@@ -2209,6 +2209,40 @@ feature, not a signature break.
 - Kill: the padding per generic instantiation exceeds K4 and T92.91
   found no mechanism. Then `decided-against`, with the number.
 - Depends: T92.91.
+- **Built 2026-11-19. The kill did not fire.**
+  `docs/results-embedded.md` ("Wrapper tables", the T92.98 paragraph)
+  owns the figures.
+  - **A struct takes type and const parameters**, and the derive
+    bounds each field's type `Widget` on its impls, so a parameter may
+    be the handler state (`Row<S> { check: CheckBox<S> }`, the finding's
+    case), a capacity, or a child itself (`Panel<W> { body: W }`). The
+    scope written above was the state alone; nothing in the lowering
+    distinguishes the three.
+  - **The tables are T92.91's**: built in arrays of 256 inside a hidden
+    padded type, published fitted. A concrete struct keeps its exact
+    arrays and its item-level assertions; a generic one makes the same
+    assertions inside the constant, per instantiation.
+  - **The Show.** `fail_generic.rs` is `pass_generic.rs`: one `Row<S>`
+    under two state types, three nodes each, a handler reached through
+    it, and its kept state across a save and a restore. The assembly is
+    `crates/fulgurite-shell/tests/generic_component.rs`: one stepper
+    hosted by two applications with different state types and clicked
+    in each, and its frame equal to a concrete twin's.
+  - **The kill's figure.** The control's tree as a generic struct, as a
+    firmware's root: +8 B of `.rodata` over the same tree derived
+    concrete (bound: K4, 550 B), and +244 B of `.text`.
+    `scripts/wrapper_tables.sh`, in `just firmware`, holds the first;
+    with the derive publishing its padded slices it reads +12,600 B.
+  - **`Reloadable` follows**, for a struct that is not an application,
+    or a generic component could not sit in a kept subtree.
+  - **Still refused, each by a pinned sentence:** a lifetime parameter
+    (`fail_lifetime.rs`), a generic enum (`fail_generic_enum.rs`), and
+    `Reloadable` on a generic application.
+  - **What the plan did not say:** the standard `#[derive(Default)]`
+    asks `S: Default`, so a component generic in a state type writes
+    its `Default` by hand. An instantiation of more than 256 nodes
+    fails to build, by name; that refusal has no pinned case, because
+    its compiler output quotes the fitted ladder's source.
 
 **T92.99 — one wiring convention, and a lint for the unwired**
 (R-g-api-11). Widget construction follows four conventions, and a
