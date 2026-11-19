@@ -85,8 +85,8 @@ enum Want {
 fn drive<I: Invalidation>(name: &str) -> Vec<(String, Frame)> {
     let mut app = App::default();
     app.ui.go.label = "Go";
-    app.ui.go.on_click = |a: &mut App, _| a.clicks += 1;
-    app.ui.sw.on_toggle = |_, _| {};
+    app.ui.go.on_click = Some(|a: &mut App, _| a.clicks += 1);
+    app.ui.sw.on_toggle = Some(|_, _| {});
     let mut h: Host<App, Incremental, I> = Host::new(app, W, H);
     h.set_stylesheet(&sheet());
     h.pump();

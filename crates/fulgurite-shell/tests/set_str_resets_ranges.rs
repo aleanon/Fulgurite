@@ -134,12 +134,12 @@ fn compose_across_a_reset(wid: &str, reset: fn(&mut App), read: fn(&App) -> Stri
 
 #[test]
 fn composing_after_a_text_input_is_reset_does_not_panic() {
-    compose_across_a_reset("input", |a| a.ui.input.set_str(""), |a| a.ui.input.as_str().to_owned());
+    compose_across_a_reset("input", |a| { a.ui.input.set_str(""); }, |a| a.ui.input.as_str().to_owned());
 }
 
 #[test]
 fn composing_after_a_text_area_is_reset_does_not_panic() {
-    compose_across_a_reset("area", |a| a.ui.area.set_str(""), |a| a.ui.area.as_str().to_owned());
+    compose_across_a_reset("area", |a| { a.ui.area.set_str(""); }, |a| a.ui.area.as_str().to_owned());
 }
 
 /// **A keyboard edit under a live composition does not leave its range

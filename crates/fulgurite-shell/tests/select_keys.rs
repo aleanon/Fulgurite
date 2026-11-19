@@ -32,7 +32,7 @@ struct App {
 fn bind(r: &mut Row<App>, i: usize, _: &()) {
     r.label.clear();
     r.label.push_str(OPTS[i]);
-    r.on_click = |s: &mut App, cx: &EventCtx| s.pick = cx.row;
+    r.on_click = Some(|s: &mut App, cx: &EventCtx| s.pick = cx.row);
 }
 
 fn key(h: &mut Host<App>, k: Key) {

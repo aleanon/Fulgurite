@@ -166,7 +166,7 @@ was not wired up.
 Select<S, D> {
     trigger:    Button<S, String>,
     menu:       Popup<Repeat<Button<S, String>, D>>,
-    on_dismiss: fn(&mut S, &EventCtx),
+    on_dismiss: Option<fn(&mut S, &EventCtx)>,
     current:    Option<usize>,
 }
 ```
@@ -214,9 +214,9 @@ And the two handlers on the widget itself. **Opening** is the trigger's
 ```
 
 Neither is optional, and the same file shows what each omission does.
-Leave the trigger's `on_click` at its default and a click on it opens
-nothing: the widget does not open itself. Leave `on_dismiss` at its
-default and the menu comes back. Escape and a press outside every open
+Leave the trigger's `on_click` at `None` and a click on it opens
+nothing: the widget does not open itself. Leave `on_dismiss` at `None`
+and the menu comes back. The agent's lint names both (`W1014`). Escape and a press outside every open
 overlay are handled by `dispatch_overlaid` before any widget sees them:
 it closes the popup, then asks the popup's owner for its `on_dismiss`
 and runs it. Without that call the application's state still says

@@ -98,11 +98,11 @@ struct Split {
 
 fn row(r: &mut Row<Store>, i: usize, _: &()) {
     r.label = format!("option {i}");
-    r.on_click = |s: &mut Store, cx: &EventCtx| {
+    r.on_click = Some(|s: &mut Store, cx: &EventCtx| {
         s.chosen = cx.row;
         s.a_open = false;
         s.b_open = false;
-    };
+    });
 }
 
 fn build() -> Split {
@@ -114,12 +114,12 @@ fn build() -> Split {
     // be seen: without one, a drag from `go` ending here fired nothing
     // under the unconditional activation T44.2 replaced, and the step
     // could not tell the two apart.
-    s.ui.entry.clear.on_click = |s: &mut Store, _: &EventCtx| s.n = -1;
+    s.ui.entry.clear.on_click = Some(|s: &mut Store, _: &EventCtx| s.n = -1);
     s.ui.picks.s1 = Select::new(3, 20.0, row);
     s.ui.picks.s2 = Select::new(3, 20.0, row);
-    s.ui.picks.s1.on_dismiss = |s: &mut Store, _: &EventCtx| s.a_open = false;
-    s.ui.picks.s2.on_dismiss = |s: &mut Store, _: &EventCtx| s.b_open = false;
-    s.ui.go.on_click = |s: &mut Store, _: &EventCtx| s.n = 1_234_567;
+    s.ui.picks.s1.on_dismiss = Some(|s: &mut Store, _: &EventCtx| s.a_open = false);
+    s.ui.picks.s2.on_dismiss = Some(|s: &mut Store, _: &EventCtx| s.b_open = false);
+    s.ui.go.on_click = Some(|s: &mut Store, _: &EventCtx| s.n = 1_234_567);
     s
 }
 
@@ -450,10 +450,10 @@ struct Unsplit {
 #[test]
 fn an_unsplit_handler_that_writes_the_tree_still_draws_the_right_frame() {
     let mut app = Unsplit::default();
-    app.ui.go.on_click = |u: &mut Unsplit, _: &EventCtx| u.ui.top.formula.set("written by a handler".into());
+    app.ui.go.on_click = Some(|u: &mut Unsplit, _: &EventCtx| { u.ui.top.formula.set("written by a handler".into()); });
     let mut e: Host<Unsplit, Incremental, Everything> = host(app);
     let mut app = Unsplit::default();
-    app.ui.go.on_click = |u: &mut Unsplit, _: &EventCtx| u.ui.top.formula.set("written by a handler".into());
+    app.ui.go.on_click = Some(|u: &mut Unsplit, _: &EventCtx| { u.ui.top.formula.set("written by a handler".into()); });
     let mut b: Host<Unsplit, Incremental, Boundaries<16>> = host(app);
     let (gx, gy) = centre(&b, "go");
     e.click(gx, gy);

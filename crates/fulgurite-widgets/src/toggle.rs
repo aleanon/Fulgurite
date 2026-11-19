@@ -60,8 +60,10 @@ pub struct Toggle<S: 'static, const SHAPE: u8 = CHECKBOX> {
     /// Whether it reads as on. A presentation copy — bind it.
     pub on: bool,
     /// Run on activation: click, Enter or Space. Flip the application's
-    /// own field here; the binding writes `on` back.
-    pub on_toggle: fn(&mut S, &EventCtx),
+    /// own field here; the binding writes `on` back. `None` until wired
+    /// (the crate's convention, [`crate::ops::Button`]), and a toggle
+    /// nobody wired cannot change: `W1014`.
+    pub on_toggle: Option<fn(&mut S, &EventCtx)>,
     /// What the control draws *on* itself: the tick, the dot, the knob —
     /// M25/T25.10.
     ///
@@ -103,7 +105,7 @@ const WHITE: Color = Color(255, 255, 255, 255);
 
 impl<S, const SHAPE: u8> Default for Toggle<S, SHAPE> {
     fn default() -> Self {
-        Toggle { on: false, on_toggle: crate::ops::ignore_click::<S>, mark: WHITE,
+        Toggle { on: false, on_toggle: None, mark: WHITE,
             label: fulgurite::widget::SpokenName::NONE,
         }
     }
@@ -284,6 +286,13 @@ impl<S: 'static, const SHAPE: u8> Node for Toggle<S, SHAPE> {
         self
     }
 
+    fulgurite::observe_items! {
+    /// Whether nobody wired it, for `W1014` (M92/T92.99).
+    fn stats(&self, out: &mut fulgurite::desc::NodeStats) {
+        out.unwired = self.on_toggle.is_none().then_some("on_toggle");
+    }
+    }
+
     fulgurite::a11y_items! {
     fn observe(
         &self,
@@ -308,7 +317,10 @@ impl<S: 'static, const SHAPE: u8> Node for Toggle<S, SHAPE> {
         if !self.label.get().is_empty() {
             node.set_label(self.label.get());
         }
-        node.add_action(fulgurite::observe::accesskit::Action::Click);
+        // Only a wired toggle can be flipped (M92/T92.99).
+        if self.on_toggle.is_some() {
+            node.add_action(fulgurite::observe::accesskit::Action::Click);
+        }
     }
     }
 }
@@ -345,7 +357,7 @@ fn tick(out: &mut dyn Painter, r: fulgurite::display::Rect, mark: Color) {
 
 impl<S: 'static, const SHAPE: u8> fulgurite::event::Handlers<S> for Toggle<S, SHAPE> {
     fn handler(&self, sel: NodeSel) -> Option<fn(&mut S, &EventCtx)> {
-        (sel.i == 0).then_some(self.on_toggle)
+        if sel.i == 0 { self.on_toggle } else { None }
     }
 }
 

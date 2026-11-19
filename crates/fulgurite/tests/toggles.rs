@@ -63,9 +63,9 @@ struct F {
 impl F {
     fn new() -> Self {
         let mut app = App::default();
-        app.ui.check.on_toggle = on_flip;
-        app.ui.radio.on_toggle = on_flip;
-        app.ui.switch.on_toggle = on_flip;
+        app.ui.check.on_toggle = Some(on_flip);
+        app.ui.radio.on_toggle = Some(on_flip);
+        app.ui.switch.on_toggle = Some(on_flip);
         let styles = pass::default_styles(&app.ui);
         let mut f = F { app, styles, st: [NodeState::default(); Ui::NODE_COUNT], input: Default::default() };
         f.layout();

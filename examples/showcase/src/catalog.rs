@@ -99,7 +99,7 @@ macro_rules! body_for {
 fn confirm_btn() -> Button<Store, String> {
     let mut b = Button::<Store, String>::default();
     b.label = "Confirm".into();
-    b.on_click = |s: &mut Store, _: &EventCtx| s.confirmed += 1;
+    b.on_click = Some(|s: &mut Store, _: &EventCtx| s.confirmed += 1);
     b
 }
 
@@ -173,7 +173,8 @@ fn md_images() -> [fulgurite_widgets::ImageRef; 1] {
 
 /// The linked markdown demo's widget, its image resolved.
 fn md_links() -> LinkedMarkdown<Store> {
-    let mut m = LinkedMarkdown::linked(MDLINKS, follow_link);
+    let mut m = LinkedMarkdown::linked(MDLINKS);
+    m.on_link = Some(follow_link);
     m.set_images(&md_images());
     m
 }
@@ -396,8 +397,8 @@ fn shown<const K: u8>(mut p: fulgurite_widgets::Picker<K, 0>) -> fulgurite_widge
 /// write `Store`, and `refresh` puts them on the tree.
 fn select_demo() -> fulgurite_widgets::select::Select<Store, ()> {
     let mut d = fulgurite_widgets::select::Select::new(FRUIT.len(), 30.0, bind_fruit);
-    d.trigger.on_click = |s: &mut Store, _: &EventCtx| s.select_open = true;
-    d.on_dismiss = |s: &mut Store, _: &EventCtx| s.select_open = false;
+    d.trigger.on_click = Some(|s: &mut Store, _: &EventCtx| s.select_open = true);
+    d.on_dismiss = Some(|s: &mut Store, _: &EventCtx| s.select_open = false);
     d
 }
 
@@ -409,10 +410,10 @@ fn bind_fruit(r: &mut fulgurite_widgets::select::Row<Store>, i: usize, _: &()) {
         r.label.clear();
         r.label.push_str(FRUIT[i]);
     }
-    r.on_click = |s: &mut Store, cx: &EventCtx| {
+    r.on_click = Some(|s: &mut Store, cx: &EventCtx| {
         s.pick = cx.row.map_or(0, |r| r as usize).min(FRUIT.len() - 1);
         s.select_open = false;
-    };
+    });
 }
 
 /// The chip demo's tags, and one `fn` per chip — a handler cannot capture
@@ -476,7 +477,8 @@ fn pop_rows() -> PopRows {
     {
         *b = btn(&format!("row {}", k + 1));
     }
-    r.item = Pop::new(PopImage { text: lbl_of("loads when it scrolls into view") }, pop_seen);
+    r.item = Pop::new(PopImage { text: lbl_of("loads when it scrolls into view") });
+    r.item.on_view = Some(pop_seen);
     r
 }
 
@@ -506,7 +508,7 @@ fn section(title: &str, body: &str, open: bool) -> Collapsible<Label<String>, St
 fn btn(label: &str) -> Button<Store, String> {
     let mut b = Button::<Store, String>::default();
     b.label = label.into();
-    b.on_click = |s: &mut Store, _: &EventCtx| s.presses += 1;
+    b.on_click = Some(|s: &mut Store, _: &EventCtx| s.presses += 1);
     b
 }
 
@@ -515,7 +517,7 @@ fn btn(label: &str) -> Button<Store, String> {
 /// and never again was how the demos flipped the store and left the
 /// drawn boxes as they were (`docs/widget-audit.md`, CheckBox).
 fn toggle<const K: u8>(on_: bool, on_toggle: fn(&mut Store, &EventCtx)) -> Toggle<Store, K> {
-    Toggle::<Store, K> { on: on_, on_toggle, ..Default::default() }
+    Toggle::<Store, K> { on: on_, on_toggle: Some(on_toggle), ..Default::default() }
 }
 
 /// The `Label` demo's paragraph: long enough to wrap to several lines in
@@ -725,7 +727,7 @@ pub static CATALOG: &[Entry] = &[
     entry!("Choice", "Menu", "A command list with no trigger.",
         false,
         |s| on(s, Demo::Menu(DMenu {
-            open: { let mut b = btn("Commands"); b.on_click = |s: &mut Store, _: &EventCtx| s.menu_open = true; b },
+            open: { let mut b = btn("Commands"); b.on_click = Some(|s: &mut Store, _: &EventCtx| s.menu_open = true); b },
             a: opened(Menu::new(COMMANDS)) })),
         |s| format!("ran: {}", s.store.command.map_or("nothing yet", |k| COMMANDS[k]))),
     // ANCHOR: context_menu
@@ -819,7 +821,7 @@ pub static CATALOG: &[Entry] = &[
     entry!("Surface", "Toast", "A transient message, in two lengths.",
         false,
         |s| on(s, Demo::Toast(DToast {
-            show: { let mut b = btn("Save"); b.on_click = show_toast; b },
+            show: { let mut b = btn("Save"); b.on_click = Some(show_toast); b },
             a: {
                 let mut t = Toast::new("Saved".into());
                 t.closable = true;
@@ -1032,8 +1034,8 @@ fn clip_status(c: &Clip) -> String {
 fn clip_video(c: &Clip) -> Video<Store> {
     let g = spin();
     let mut v = Video::<Store>::new(CLIP, fulgurite::desc::Size { w: g.w as f32, h: g.h as f32 });
-    v.on_toggle = toggle_clip;
-    v.on_seek = seek_clip;
+    v.play.on_click = Some(toggle_clip);
+    v.on_seek = Some(seek_clip);
     v.set_label("A ring of four segments, one lit, turning");
     v.picture.set_alt("A ring of four segments, one lit, turning");
     v.playing = c.playing;
@@ -1167,7 +1169,7 @@ fn spin_image(frame: u32) -> Image {
 fn pause_button() -> Button<Store> {
     let mut b = Button::<Store>::default();
     b.label = "Pause";
-    b.on_click = toggle_spin;
+    b.on_click = Some(toggle_spin);
     b
 }
 

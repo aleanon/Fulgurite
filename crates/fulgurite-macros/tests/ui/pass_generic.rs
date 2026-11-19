@@ -117,7 +117,7 @@ fn main() {
     // A handler written against `Alpha` is reached through the generic
     // component, by index.
     let mut ui = Ui::default();
-    ui.bar.go.on_click = bump;
+    ui.bar.go.on_click = Some(bump);
     let go = <Ui as Widget>::NODE_COUNT - 1;
     let h = Handlers::<Alpha>::handler(&ui, NodeSel { i: go, inner: None }).expect("the button's handler");
     let mut a = Alpha { n: 0 };

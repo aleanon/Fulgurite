@@ -57,7 +57,7 @@ fn program() -> Program<Keys> {
     application(|| {
         let mut k = Keys::default();
         k.ui.flip.label = "flip";
-        k.ui.flip.on_click = |c: &mut Count, _: &EventCtx| c.n -= 20;
+        k.ui.flip.on_click = Some(|c: &mut Count, _: &EventCtx| c.n -= 20);
         k
     })
     .size(W, H)

@@ -69,8 +69,8 @@ struct App {
 fn boot() -> App {
     let mut a = App::default();
     a.ui.button.label = "press";
-    a.ui.button.on_click = |c: &mut Count, _: &EventCtx| c.clicks += 1;
-    a.ui.check.on_toggle = |c: &mut Count, _: &EventCtx| c.toggles += 1;
+    a.ui.button.on_click = Some(|c: &mut Count, _: &EventCtx| c.clicks += 1);
+    a.ui.check.on_toggle = Some(|c: &mut Count, _: &EventCtx| c.toggles += 1);
     let mut body = Label::default();
     body.set("Body");
     a.ui.section = Collapsible::new("Section", body);

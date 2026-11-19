@@ -107,10 +107,10 @@ impl Screen for Blind {
 
 fn session() -> Local<Fx, Crashing> {
     let mut app = Fx::default();
-    app.ui.animate.on_click = |f: &mut Fx, _: &fulgurite::EventCtx| f.anim_ms = 200.0;
-    app.ui.slow.on_click = |f: &mut Fx, _: &fulgurite::EventCtx| {
+    app.ui.animate.on_click = Some(|f: &mut Fx, _: &fulgurite::EventCtx| f.anim_ms = 200.0);
+    app.ui.slow.on_click = Some(|f: &mut Fx, _: &fulgurite::EventCtx| {
         f.outbox.push(Descriptor::new(KIND_SLOW, 99));
-    };
+    });
     let host: Host<Fx, _, _> = Host::new(app, 300, 200);
     // `from_host` installs the window's own spawner, `Threads`.
     let mut s = Local::from_host(host, "agent-settled", Color(255, 255, 255, 255), Crashing);

@@ -668,6 +668,20 @@ questions are two events: *you are being dragged* is a `PointerMove`,
 match it is unaffected, which is the safe default. `Event` is still 16
 bytes (`tests/gesture.rs`), so `InputQueue`'s size is unchanged.
 
+**DECIDED 2026-11-19 (M92/T92.99): a handler is an `Option`, and one
+wiring convention.** Every widget in `fulgurite-widgets` that runs
+application code holds its handler in a public field named `on_` and the
+event, of type `Option<fn(&mut S, &EventCtx)>`, `None` until assigned;
+no constructor takes one and there is no placeholder function. A control
+nobody wired therefore has no handler: its press is not consumed, it
+publishes no `Click`, and the agent reports it (`W1014`,
+`NodeStats::unwired`). Until then a default `Button` held a no-op
+function, which looked wired to everything that asked. A composite's
+button part is wired as a button (`select.trigger.on_click`,
+`video.play.on_click`). A widget that holds text reads it with
+`as_str()` and writes it with `set_str` or `set`, each answering whether
+the text changed.
+
 **DECIDED 2026-10-06 (M90/T90.2): a secondary button presses nothing.**
 A `Right` or `Middle` `PointerDown`/`PointerUp` stops in dispatch before
 pass 1 — no widget receives it, no press latches, no pressed bit, no
@@ -1765,7 +1779,9 @@ remains** — which is why §10 Step 1 is the kill criterion.
    (`fulgurite-widgets`, `std`) shows an id at a frame with a
    play/pause button, a seek track and the time; `playing`,
    `position_ms`, `duration_ms` and `frame` are the application's, and
-   `on_toggle` and `on_seek` report intent. The widget computes a seek's
+   the play button's `on_click` and `on_seek` report intent (the
+   video's own `on_toggle` until M92/T92.99, which wired the button as a
+   button). The widget computes a seek's
    fraction against the track it laid out and hands it over through
    `Node::take_action` — the pass's route for a value a consumed gesture
    produced, behind `std`, so the firmware links none of it — and the

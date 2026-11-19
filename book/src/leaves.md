@@ -33,8 +33,37 @@ Button<S: 'static, T: TextStorage = &'static str>
 ```
 
 Two parameters: the **application state type** and the label's storage.
-`on_click` is a `fn(&mut S, &EventCtx)`, which is why `S` is there — the
-button's type says what it is allowed to mutate.
+`on_click` is an `Option<fn(&mut S, &EventCtx)>`, which is why `S` is
+there — the button's type says what it is allowed to mutate.
+
+### Wiring, and what an unwired control is
+
+Every widget that runs application code is wired one way. A handler is a
+public field named `on_` and the event, an `Option<fn(&mut S,
+&EventCtx)>`, and it is `None` until the application assigns it:
+
+```text
+ui.save.on_click = Some(save);              // Button
+ui.agree.on_toggle = Some(flip);            // CheckBox, Switch, Radio
+ui.size.on_dismiss = Some(close);           // Select, and its parts:
+ui.size.trigger.on_click = Some(open);      //   the trigger is a Button
+ui.clip.play.on_click = Some(play_pause);   // Video: so is the play button
+ui.clip.on_seek = Some(seek);
+ui.doc.on_link = Some(follow);              // a linked Markdown
+ui.tag.on_click = Some(pick);               // Chip: optional, a tag without
+```
+
+No constructor takes a handler, and there is no placeholder function. So
+`Default` says what it means. A control nobody wired has no handler: its
+press is not consumed (`pump` answers `handled == false`), it announces
+no `Click` to a screen reader, and the agent's lint reports it as
+`W1014`, naming the field. Before M92 a default button held a no-op
+function, and one the application forgot was indistinguishable from one
+it meant to do nothing.
+
+Text follows one rule too: a widget that holds text reads it with
+`as_str()` and writes it with `set_str(&str)`, or `set(storage)` where it
+is generic in its storage, and both answer whether the text changed.
 
 `Button<Counter>` has a static label; `Button<Form, String>` has one that
 can be bound. Both appear in the examples.

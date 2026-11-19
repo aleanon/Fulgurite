@@ -79,7 +79,7 @@ fn bind_row(r: &mut RowT, _row: usize, _: &()) {
     r.icon.w = 10.0;
     r.icon.h = 10.0;
     r.pick.label = "p";
-    r.pick.on_click = on_pick;
+    r.pick.on_click = Some(on_pick);
 }
 
 const SAVE: usize = 1;
@@ -97,9 +97,9 @@ impl F {
     fn new() -> Self {
         let mut app = App::default();
         app.ui.save.label = "save";
-        app.ui.save.on_click = |a: &mut App, _: &EventCtx| a.saved += 1;
+        app.ui.save.on_click = Some(|a: &mut App, _: &EventCtx| a.saved += 1);
         app.ui.other.label = "other";
-        app.ui.other.on_click = |a: &mut App, _: &EventCtx| a.othered += 1;
+        app.ui.other.on_click = Some(|a: &mut App, _: &EventCtx| a.othered += 1);
         app.items = (100..120).collect();
         app.ui.list = Repeat::new(app.items.len(), ROW_H, bind_row);
         let styles = pass::default_styles(&app.ui);

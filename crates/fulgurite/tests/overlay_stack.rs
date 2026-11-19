@@ -75,8 +75,8 @@ impl F {
         app.ui.b.anchor = Anchor::Over;
         app.ui.a.content.btn.label = "A";
         app.ui.b.content.btn.label = "B";
-        app.ui.a.content.btn.on_click = |s: &mut App, _: &EventCtx| s.a_hits += 1;
-        app.ui.b.content.btn.on_click = |s: &mut App, _: &EventCtx| s.b_hits += 1;
+        app.ui.a.content.btn.on_click = Some(|s: &mut App, _: &EventCtx| s.a_hits += 1);
+        app.ui.b.content.btn.on_click = Some(|s: &mut App, _: &EventCtx| s.b_hits += 1);
         let sheet = [
             Rule::new(Selector::Id("a_btn"), Patch::new().width(Length::Fixed(120.0)).height(Length::Fixed(40.0))),
             Rule::new(Selector::Id("b_btn"), Patch::new().width(Length::Fixed(80.0)).height(Length::Fixed(30.0))),

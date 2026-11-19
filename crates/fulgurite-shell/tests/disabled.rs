@@ -31,9 +31,9 @@ struct App {
 fn host(disabled: bool) -> Host<App> {
     let mut app = App::default();
     app.ui.off.label = "Off";
-    app.ui.off.on_click = |s: &mut App, _: &EventCtx| s.off += 1;
+    app.ui.off.on_click = Some(|s: &mut App, _: &EventCtx| s.off += 1);
     app.ui.on.label = "On";
-    app.ui.on.on_click = |s: &mut App, _: &EventCtx| s.on += 1;
+    app.ui.on.on_click = Some(|s: &mut App, _: &EventCtx| s.on += 1);
     let mut h = Host::new(app, 300, 100);
     h.set_stylesheet(&[Rule::new(Selector::Id("off"), Patch::new().disabled(disabled))]);
     h.pump();
@@ -155,7 +155,7 @@ struct Boxed {
 fn boxed_host(disabled: bool) -> Host<Boxed> {
     let mut app = Boxed::default();
     app.ui.boxed.b.label = "Inside";
-    app.ui.boxed.b.on_click = |s: &mut Boxed, _: &EventCtx| s.presses += 1;
+    app.ui.boxed.b.on_click = Some(|s: &mut Boxed, _: &EventCtx| s.presses += 1);
     let mut h = Host::new(app, 300, 100);
     h.set_stylesheet(&[Rule::new(Selector::Id("box"), Patch::new().disabled(disabled))]);
     h.pump();

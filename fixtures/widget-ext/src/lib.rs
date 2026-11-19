@@ -37,7 +37,7 @@ mod omitted;
 pub fn muted() -> fulgurite_widgets::CheckBox<()> {
     fulgurite_widgets::Toggle {
         on: true,
-        on_toggle: |_, _| {},
+        on_toggle: Some(|_, _| {}),
         mark: fulgurite::display::Color(255, 255, 255, 255),
         label: fulgurite::widget::SpokenName::new("Mute"),
     }

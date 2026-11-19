@@ -153,8 +153,8 @@ fn app() -> Counter {
     c.ui.footer.set("footer");
     c.ui.card.bar.dec.label = "-".to_owned();
     c.ui.card.bar.inc.label = "+".to_owned();
-    c.ui.card.bar.dec.on_click = |c: &mut Counter, _| c.count -= 1;
-    c.ui.card.bar.inc.on_click = |c: &mut Counter, _| c.count += 1;
+    c.ui.card.bar.dec.on_click = Some(|c: &mut Counter, _| c.count -= 1);
+    c.ui.card.bar.inc.on_click = Some(|c: &mut Counter, _| c.count += 1);
     c
 }
 

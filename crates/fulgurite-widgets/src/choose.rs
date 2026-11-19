@@ -785,8 +785,9 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Chooser<KIND, N, S> {
         self.chosen.take()
     }
 
-    /// What the trigger currently reads.
-    pub fn text(&self) -> &str {
+    /// What the trigger currently reads. `as_str`, as every widget that
+    /// holds text names it (M92/T92.99; it was `text`).
+    pub fn as_str(&self) -> &str {
         self.trigger.as_str()
     }
 

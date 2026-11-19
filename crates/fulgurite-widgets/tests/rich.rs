@@ -42,7 +42,7 @@ fn the_offsets_are_found_not_accumulated() {
     assert_eq!(rendered(&r), "a|b|c");
     let last = r.spans()[2];
     assert_eq!(
-        &r.text()[last.range.0 as usize..last.range.1 as usize],
+        &r.as_str()[last.range.0 as usize..last.range.1 as usize],
         "c",
         "the last span's range does not cover the last word"
     );

@@ -110,7 +110,7 @@ fn main() {
             measure.push((l - w).max(0.0));
             place.push(w);
         }
-        assert_eq!(m.rich().text().len(), src.len(), "setup: the appends did not land");
+        assert_eq!(m.rich().as_str().len(), src.len(), "setup: the appends did not land");
         let min = whole.iter().copied().fold(f64::INFINITY, f64::min);
         println!(
             "append + set_str + layout, {kb} KB: median {:.3} ms  min {min:.3} ms  ({n} appends; \

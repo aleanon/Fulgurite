@@ -420,4 +420,11 @@ pub struct NodeStats {
     /// The capacity `dropped` was counted against, for the finding's
     /// text: the widget's const parameter.
     pub capacity: Option<u32>,
+    /// The handler field that is still `None` on a control that cannot
+    /// do its job without one — M92/T92.99 (R-g-api-11): `"on_click"` on
+    /// a button nobody wired. `None` from a wired control, and from a
+    /// widget whose handler is optional (a chip that is only a tag).
+    /// Lint `W1014`. Geometry cannot answer it: an unwired button lays
+    /// out and paints exactly as a wired one.
+    pub unwired: Option<&'static str>,
 }

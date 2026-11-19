@@ -88,7 +88,7 @@ fn parse_min(src: &str) -> Duration {
         m.set_str(src);
         best = best.min(t.elapsed());
     }
-    assert_eq!(m.rich().text().len(), src.len(), "setup: set_str did not take the text");
+    assert_eq!(m.rich().as_str().len(), src.len(), "setup: set_str did not take the text");
     assert!(!m.rich().spans().is_empty(), "setup: set_str parsed nothing");
     best
 }
@@ -482,7 +482,7 @@ fn append_matches_full_parse() {
         let (a, b) = (inc.rich(), full.rich());
         let n = b.spans().len();
         println!("append_matches_full_parse: {name}: {n} spans compared, measured {inc_runs} runs incrementally against {full_runs} in full");
-        assert_eq!(a.text(), b.text(), "setup: {name}: the two did not take the same text");
+        assert_eq!(a.as_str(), b.as_str(), "setup: {name}: the two did not take the same text");
         assert_eq!(a.spans().len(), n, "{name}: span counts differ");
         if let Some(i) = (0..n).find(|&i| a.spans()[i] != b.spans()[i]) {
             panic!("{name}: span {i} differs: {:?} against {:?}", a.spans()[i], b.spans()[i]);

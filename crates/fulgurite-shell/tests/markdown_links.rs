@@ -41,7 +41,8 @@ fn follow(d: &mut Doc, cx: &fulgurite::EventCtx) {
 
 fn host() -> Host<Doc> {
     let mut a = Doc::default();
-    a.ui.doc = LinkedMarkdown::linked(DOC, follow);
+    a.ui.doc = LinkedMarkdown::linked(DOC);
+    a.ui.doc.on_link = Some(follow);
     let mut h: Host<Doc> = Host::new(a, 600, 200);
     h.pump();
     h

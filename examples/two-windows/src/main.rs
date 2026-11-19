@@ -170,8 +170,12 @@ impl App for List {
                 this.last = window;
                 post_item(this, window, row);
             }
-            ListMsg::Closed(window) => this.ui.closed.set(format!("closed {window}")),
-            ListMsg::NoSuch(program) => this.ui.opened.set(format!("no program {program}")),
+            ListMsg::Closed(window) => {
+                this.ui.closed.set(format!("closed {window}"));
+            }
+            ListMsg::NoSuch(program) => {
+                this.ui.opened.set(format!("no program {program}"));
+            }
         }
         true
     }
@@ -191,30 +195,30 @@ fn list() -> List {
     let mut l = List::default();
     l.ui.title.set("Items");
     l.ui.row1.label = "item 1";
-    l.ui.row1.on_click = |l, _| open(l, 1);
+    l.ui.row1.on_click = Some(|l, _| open(l, 1));
     l.ui.row2.label = "item 2";
-    l.ui.row2.on_click = |l, _| open(l, 2);
+    l.ui.row2.on_click = Some(|l, _| open(l, 2));
     l.ui.row3.label = "item 3";
-    l.ui.row3.on_click = |l, _| open(l, 3);
+    l.ui.row3.on_click = Some(|l, _| open(l, 3));
     l.ui.missing.label = "program 9";
-    l.ui.missing.on_click = |l, _| {
+    l.ui.missing.on_click = Some(|l, _| {
         l.requests.push(Request::OpenWindow { program: 9, tag: 9 });
-    };
+    });
     l.ui.opened.set("none opened".into());
     l.ui.closed.set("none closed".into());
     l.ui.count.set("0".into());
     l.ui.bump.label = "+1";
-    l.ui.bump.on_click = |l, _| {
+    l.ui.bump.on_click = Some(|l, _| {
         l.count += 1;
         l.ui.count.set(format!("{}", l.count));
-    };
+    });
     l.ui.swatch = swatch();
     l.ui.send.label = "send";
-    l.ui.send.on_click = |l, _| {
+    l.ui.send.on_click = Some(|l, _| {
         l.sent += 1;
         let (window, item) = (l.last, 100 + l.sent);
         post_item(l, window, item);
-    };
+    });
     l
 }
 
@@ -339,20 +343,20 @@ fn detail_state() -> Detail {
     d.ui.item.set("no item".into());
     d.ui.from.set("from none".into());
     d.ui.bump.label = "bump";
-    d.ui.bump.on_click = |d, _| {
+    d.ui.bump.on_click = Some(|d, _| {
         d.count += 1;
         d.ui.count.set(format!("{}", d.count));
-    };
+    });
     d.ui.shot.label = "screenshot";
-    d.ui.shot.on_click = |d, _| {
+    d.ui.shot.on_click = Some(|d, _| {
         d.requests.push(Request::Screenshot { tag: SHOT });
-    };
+    });
     d.ui.close.label = "close";
-    d.ui.close.on_click = |d, _| {
+    d.ui.close.on_click = Some(|d, _| {
         d.requests.push(Request::Close);
-    };
+    });
     d.ui.panic.label = "panic";
-    d.ui.panic.on_click = |_, _| panic!("the detail window panicked on purpose");
+    d.ui.panic.on_click = Some(|_, _| panic!("the detail window panicked on purpose"));
     d.ui.rtl.set("مرحبا بالعالم");
     d.ui.swatch = swatch();
     d

@@ -38,7 +38,7 @@ fn program() -> Program<Counter> {
     application(|| {
         let mut app = Counter { ui: Ui::default(), count: 0 };
         app.ui.button.label = "click me";
-        app.ui.button.on_click = |c: &mut Counter, _: &EventCtx| c.count += 1;
+        app.ui.button.on_click = Some(|c: &mut Counter, _: &EventCtx| c.count += 1);
         app
     })
     .title("minimal")

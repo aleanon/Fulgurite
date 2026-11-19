@@ -104,7 +104,7 @@ fn a_handler_change_is_visible_after_the_next_update() {
     use fulgurite::event::App;
 
     let mut c = Counter::default();
-    c.ui.go.on_click = bump;
+    c.ui.go.on_click = Some(bump);
     c.update();
     assert_eq!(c.ui.value.as_str(), "count: 0");
 

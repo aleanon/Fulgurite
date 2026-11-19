@@ -171,14 +171,14 @@ fn a_chooser_takes_options_at_run_time() {
     let read: Vec<String> = ["alpha", "beta", "gamma"].iter().map(|s| format!("{s}.rs")).collect();
     let mut c = fulgurite_widgets::Combobox::<8, String>::new(read.iter().map(String::as_str));
     drop(read);
-    assert_eq!((c.list.content.count(), c.text()), (3, "alpha.rs"));
+    assert_eq!((c.list.content.count(), c.as_str()), (3, "alpha.rs"));
     assert!(c.select(2));
     c.set_options(vec![String::from("one"), String::from("two"), String::from("three"), String::from("four")]);
-    assert_eq!((c.selected(), c.text()), (Some(2), "three"), "the selection is kept by position");
+    assert_eq!((c.selected(), c.as_str()), (Some(2), "three"), "the selection is kept by position");
     c.set_options(["solo"]);
-    assert_eq!((c.selected(), c.text(), c.dropped()), (Some(0), "solo", 0), "a selection past the end moves to the first");
+    assert_eq!((c.selected(), c.as_str(), c.dropped()), (Some(0), "solo", 0), "a selection past the end moves to the first");
     c.set_options(core::iter::empty::<String>());
-    assert_eq!((c.selected(), c.text()), (None, ""), "no options, nothing chosen");
+    assert_eq!((c.selected(), c.as_str()), (None, ""), "no options, nothing chosen");
 }
 
 // ---- the choosers ----------------------------------------------------
@@ -187,7 +187,7 @@ fn a_chooser_takes_options_at_run_time() {
 fn a_picklist_shows_its_selection_in_the_trigger() {
     let p = PickList::new(OPTS);
     assert_eq!(p.selected(), Some(0), "a picklist opens with nothing chosen");
-    assert_eq!(p.text(), "Apple", "the trigger reads {:?}", p.text());
+    assert_eq!(p.as_str(), "Apple", "the trigger reads {:?}", p.as_str());
 }
 
 #[test]
@@ -210,7 +210,7 @@ fn choosing_a_row_closes_the_list_and_updates_the_trigger() {
         Node::layout(&mut p, &mut lc, VIEW, &styles, &mut st, 0);
     }
     assert_eq!(p.selected(), Some(2), "the choice did not reach the picklist");
-    assert_eq!(p.text(), "Cherry", "the trigger reads {:?}", p.text());
+    assert_eq!(p.as_str(), "Cherry", "the trigger reads {:?}", p.as_str());
     assert!(!p.is_open(), "choosing a row left the list open");
 }
 
@@ -259,7 +259,7 @@ fn a_combobox_does_not_filter_on_its_selection() {
     let mut c = Combobox::new(OPTS);
     c.select(0);
     lay(&mut c);
-    assert_eq!(c.text(), "Apple", "setup: the trigger does not hold the selection");
+    assert_eq!(c.as_str(), "Apple", "setup: the trigger does not hold the selection");
     assert!(!c.is_query(), "a committed selection is not a query");
     assert_eq!(
         c.list.content.shown(), OPTS.len(),

@@ -54,7 +54,7 @@ fn host() -> Host<App> {
     let mut app = App::default();
     app.ui.label.set("ready".into());
     app.ui.go.label = "go";
-    app.ui.go.on_click = on_go;
+    app.ui.go.on_click = Some(on_go);
     let mut h = Host::new(app, 200, 120);
     h.pump();
     h

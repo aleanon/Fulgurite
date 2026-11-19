@@ -484,7 +484,7 @@ fn main() {
     if std::env::var("FULGURITE_SESSION_CHILD").is_ok() {
         // M48/T48.4's child: the turnkey window, with its endpoint.
         let mut app = STally::default();
-        app.ui.inc.on_click = |t: &mut STally, _: &fulgurite::EventCtx| t.n += 1;
+        app.ui.inc.on_click = Some(|t: &mut STally, _: &fulgurite::EventCtx| t.n += 1);
         fulgurite_winit::run(
             app,
             fulgurite_winit::Config { agent: Some(SESSION.into()), width: 240, height: 160, ..Default::default() },

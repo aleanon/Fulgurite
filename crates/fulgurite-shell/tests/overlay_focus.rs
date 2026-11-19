@@ -69,9 +69,9 @@ fn build() -> App {
     a.ui.tipped = Tooltip::new(Button::default(), "a tip");
     a.ui.tipped.content.label = "tipped";
     a.ui.trigger.label = "open";
-    a.ui.trigger.on_click = |s: &mut App, _: &EventCtx| {
+    a.ui.trigger.on_click = Some(|s: &mut App, _: &EventCtx| {
         s.ui.modal.open();
-    };
+    });
     a.ui.last.label = "last";
     a.ui.modal.panel.ok.label = "ok";
     a.ui.modal.panel.cancel.label = "cancel";

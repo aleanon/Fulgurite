@@ -253,7 +253,7 @@ fn app() -> Grid {
     let mut g = Grid::default();
     g.ui.top.status.set("Sheet1".into());
     g.ui.top.bump.label = "+";
-    g.ui.top.bump.on_click = on_bump;
+    g.ui.top.bump.on_click = Some(on_bump);
     g.ui.body = Repeat::new(ROWS, ROW_H, bind_body);
     fill_sheet(&mut g.ui.sheet);
     g
@@ -346,7 +346,7 @@ mod split {
         let mut g = Grid::default();
         g.ui.top.status.set("Sheet1".into());
         g.ui.top.bump.label = "+";
-        g.ui.top.bump.on_click = |c: &mut Cell, _: &EventCtx| c.value += 1;
+        g.ui.top.bump.on_click = Some(|c: &mut Cell, _: &EventCtx| c.value += 1);
         g.ui.body = Repeat::new(ROWS, ROW_H, bind_body);
         fill_sheet(&mut g.ui.sheet);
         g

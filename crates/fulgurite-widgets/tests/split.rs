@@ -111,8 +111,8 @@ fn the_divider_is_easier_to_grab_than_it_looks() {
 fn a_split_pane_routes_to_both_panes() {
     let mut s: SplitPane<Button<App, &'static str>, Button<App, &'static str>> =
         SplitPane::default();
-    s.first.on_click = bump;
-    s.second.on_click = bump;
+    s.first.on_click = Some(bump);
+    s.second.on_click = Some(bump);
     assert!(
         Handlers::<App>::handler(&s, NodeSel { i: 1, inner: None }).is_some(),
         "it does not route to the first pane"
@@ -186,7 +186,7 @@ fn enter_toggles_it_too() {
 fn a_collapsed_body_cannot_be_hit() {
     let mut c: Collapsible<Button<App, &'static str>> = Collapsible::default();
     c.title = "Details";
-    c.body.on_click = bump;
+    c.body.on_click = Some(bump);
     let st = lay(&mut c);
     // Anywhere in the section: the body is zeroed, so nothing but the
     // header can answer.

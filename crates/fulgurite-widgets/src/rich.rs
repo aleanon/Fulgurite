@@ -202,7 +202,9 @@ impl RichText {
         &self.spans
     }
 
-    pub fn text(&self) -> &str {
+    /// The source text, markup and all. `as_str`, as every widget that
+    /// holds text names it (M92/T92.99; it was `text`).
+    pub fn as_str(&self) -> &str {
         &self.text
     }
 
@@ -926,7 +928,11 @@ pub struct Markdown<S: 'static = (), const LINKS: bool = false> {
     /// The link the arrows are on (`LINKS` only) — what Enter activates,
     /// and what `paint` underlines at 2 px.
     active: Option<u16>,
-    on_link: fn(&mut S, &fulgurite::event::EventCtx),
+    /// Run when a link is activated (`LINKS` only), with the link's index
+    /// in `ctx.row`. `None` until wired (the crate's convention,
+    /// [`crate::ops::Button`]): it was a private field only
+    /// [`Markdown::linked`] could set.
+    pub on_link: Option<fn(&mut S, &fulgurite::event::EventCtx)>,
     /// What `![alt](name)` can name — M87/T87.4, set by
     /// [`Markdown::set_images`]. Copied, so a binding's slice need not
     /// outlive the call.
@@ -990,8 +996,6 @@ struct Link {
 /// [`Span::NO_LINK`] is the last one.
 const MAX_LINKS: usize = Span::NO_LINK as usize;
 
-fn no_link<S>(_: &mut S, _: &fulgurite::event::EventCtx) {}
-
 impl<S: 'static, const LINKS: bool> Default for Markdown<S, LINKS> {
     fn default() -> Self {
         Markdown {
@@ -999,7 +1003,7 @@ impl<S: 'static, const LINKS: bool> Default for Markdown<S, LINKS> {
             theme: MarkdownTheme::DEFAULT,
             links: Vec::new(),
             active: None,
-            on_link: no_link::<S>,
+            on_link: None,
             refs: Vec::new(),
             images: Vec::new(),
         }
@@ -1020,9 +1024,11 @@ impl Markdown<(), false> {
 }
 
 impl<S: 'static> Markdown<S, true> {
-    /// A `Markdown` whose links run `on_link` — M87/T87.3.
-    pub fn linked(src: &str, on_link: fn(&mut S, &fulgurite::event::EventCtx)) -> Self {
-        let mut m = Markdown { on_link, ..Markdown::default() };
+    /// A `Markdown` whose links activate — M87/T87.3. Assign
+    /// [`Markdown::on_link`] to be told which: no constructor in this
+    /// crate takes a handler (M92/T92.99).
+    pub fn linked(src: &str) -> Self {
+        let mut m = Markdown::default();
         m.set_str(src);
         m
     }
@@ -1221,13 +1227,23 @@ impl<S: 'static, const LINKS: bool> Markdown<S, LINKS> {
         self.set_str(&src);
     }
 
+    /// Replace the source, and answer whether it changed (M92/T92.99: the
+    /// crate's `set_str` answers that everywhere). It is parsed again
+    /// either way, since what an image name resolves to may have changed
+    /// with [`Markdown::set_images`].
+    pub fn set_str(&mut self, src: &str) -> bool {
+        let changed = self.inner.text != src;
+        self.parse(src);
+        changed
+    }
+
     /// Re-parse. The editor calls this on every keystroke, which is why
     /// the parser reuses its stores' capacity and **walks once**: each
     /// line's byte offset is carried from the last, where until M87/T87.1
     /// it was found by re-scanning from byte 0 for every line — lines ×
     /// bytes, T45.10's quadratic again (`tests/markdown_m69.rs`,
     /// `set_str_is_linear`).
-    pub fn set_str(&mut self, src: &str) {
+    fn parse(&mut self, src: &str) {
         self.inner.text.clear();
         self.inner.text.push_str(src);
         self.inner.clear();
@@ -1531,6 +1547,15 @@ impl<S: 'static, const LINKS: bool> Widget for Markdown<S, LINKS> {
 
 impl<S: 'static, const LINKS: bool> Node for Markdown<S, LINKS> {
     fulgurite::node_count!();
+
+    fulgurite::observe_items! {
+    /// Whether it draws links nobody is told about, for `W1014`
+    /// (M92/T92.99): only a `LINKS` one, and only when it has a link.
+    fn stats(&self, out: &mut fulgurite::desc::NodeStats) {
+        out.unwired = (LINKS && !self.links.is_empty() && self.on_link.is_none()).then_some("on_link");
+    }
+    }
+
     fn kind_name(&self) -> &'static str {
         <Self as Widget>::KIND
     }
@@ -1738,7 +1763,7 @@ impl<S: 'static> fulgurite::event::Handlers<S> for Markdown<S, true> {
         sel: fulgurite::event::NodeSel,
     ) -> Option<fn(&mut S, &fulgurite::event::EventCtx)> {
         match sel.inner {
-            Some((row, 0)) if (row as usize) < self.links.len() => Some(self.on_link),
+            Some((row, 0)) if (row as usize) < self.links.len() => self.on_link,
             _ => None,
         }
     }

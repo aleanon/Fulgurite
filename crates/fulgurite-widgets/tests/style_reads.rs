@@ -425,7 +425,7 @@ kinds! {
     // M80/T80.3: long enough to wrap at `BASE`'s 200 px (and at the
     // shrink base's 400), or `overflow` has nothing to cut and measures as
     // unread. `wrapping_label_probes_wrap` asserts that setup.
-    PLabel: Label<String> = [|r| r.w.set(LONG.to_owned())];
+    PLabel: Label<String> = [|r| { r.w.set(LONG.to_owned()); }];
     PFixed: Fixed = [|r| { r.w.w = 20.0; r.w.h = 10.0; }];
     PSpacer: Spacer = [|_| {}];
     PButton: Button<(), String> = [|r| r.w.label = "go".to_owned()];
@@ -435,19 +435,19 @@ kinds! {
     PSlider: Slider = [|r| r.w = Slider::new(0.5)];
     PInput: TextInput = [|r| r.w = TextInput::new("abc"), |r| r.w = TextInput::new("")];
     PArea: TextArea = [|r| r.w = TextArea::new("ab\ncd"), |r| r.w = TextArea::new("")];
-    PScroll: ScrollView<Label<String>> = [|r| r.w.content.set("scrolled".to_owned())];
+    PScroll: ScrollView<Label<String>> = [|r| { r.w.content.set("scrolled".to_owned()); }];
     PSelect: Select<(), ()> = [
         |r| { r.w = Select::new(3, 20.0, bind_row); r.w.open(); },
         |r| r.w = Select::new(3, 20.0, bind_row),
     ];
     PRepeat: Repeat<Label<String>, ()> = [|r| r.w = Repeat::new(3, 20.0, bind_label)];
     PImage: Image = [|r| r.w = Image::new(ImageId(1), Size { w: 40.0, h: 30.0 })];
-    PGlass: Glass<Label<String>> = [|r| r.w.content.set("glass".to_owned())];
+    PGlass: Glass<Label<String>> = [|r| { r.w.content.set("glass".to_owned()); }];
     PPopup: Popup<Label<String>> = [
         |r| { r.w.open = true; r.w.content.set("pop".to_owned()); },
-        |r| r.w.content.set("pop".to_owned()),
+        |r| { r.w.content.set("pop".to_owned()); },
     ];
-    PEither: Either<Label<String>, Fixed> = [|r| r.w.a.set("a".to_owned())];
+    PEither: Either<Label<String>, Fixed> = [|r| { r.w.a.set("a".to_owned()); }];
     PList: List<Label<String>> = [|r| r.w = List::new(vec![label("one"), label("two")])];
     PDyn: Dyn<()> = [|r| r.w = Dyn::new(label("dyn"))];
     PPair: Pair = [|r| { r.w.a.set("a".to_owned()); r.w.b.set("b".to_owned()); }];
@@ -456,9 +456,9 @@ kinds! {
     PFlowed: Flowed = [|r| { r.w.a.set("a".to_owned()); r.w.b.set("b".to_owned()); }];
     PCelled: Celled = [|r| { r.w.a.set("a".to_owned()); r.w.b.set("b".to_owned()); r.w.c.set("c".to_owned()); }];
     PDivider: Divider = [|_| {}];
-    PBadge: Badge<String> = [|r| r.w.set("new".to_owned())];
-    PChip: Chip<String> = [|r| r.w.set("tag".to_owned())];
-    PAvatar: Avatar<String> = [|r| r.w.set("AB".to_owned())];
+    PBadge: Badge<String> = [|r| { r.w.set("new".to_owned()); }];
+    PChip: Chip<String> = [|r| { r.w.set("tag".to_owned()); }];
+    PAvatar: Avatar<String> = [|r| { r.w.set("AB".to_owned()); }];
     PIcon: Icon = [|r| r.w = Icon::new(Symbol::Play)];
     PProgress: ProgressBar = [|r| r.w.value = 0.5];
     PSpinner: Spinner = [|r| r.w.phase = 0.3];

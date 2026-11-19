@@ -221,6 +221,18 @@ pub fn build() -> Ui {
     let mut ui = Ui::default();
     ui.label = Label::new("a label".into());
     ui.button.label = "Save".into();
+    // Wired, so each publishes the `Click` it then handles (M92/T92.99):
+    // a control with no handler announces none.
+    ui.button.on_click = Some(|_, _| {});
+    for t in [&mut ui.cb_off, &mut ui.cb_on] {
+        t.on_toggle = Some(|_, _| {});
+    }
+    for t in [&mut ui.sw_off, &mut ui.sw_on] {
+        t.on_toggle = Some(|_, _| {});
+    }
+    for t in [&mut ui.ra_off, &mut ui.ra_on] {
+        t.on_toggle = Some(|_, _| {});
+    }
     ui.cb_on.on = true;
     ui.sw_on.on = true;
     ui.ra_on.on = true;
@@ -281,7 +293,7 @@ pub fn build() -> Ui {
     ui.appbar = AppBar::new("Title".into());
     ui.card = Card::new(Label::new("in a card".into()));
     ui.pin = Pin::new(Label::new("pinned".into()), 8.0, 4.0);
-    ui.pop = Pop::new(Label::new("popped".into()), fulgurite_widgets::ops::ignore_click::<S>);
+    ui.pop = Pop::new(Label::new("popped".into()));
     ui.toast = Toast::new("Saved".into());
     ui.tooltip = Tooltip::new(Label::new("anchor".into()), "a tip".into());
     ui.pagination = Pagination::new(5);
@@ -289,7 +301,7 @@ pub fn build() -> Ui {
     ui.grid = DataGrid::new(["Name", "Size"], 3, 20.0, bind_row);
     ui.rich = RichText::new("some rich text");
     ui.markdown = Markdown::new("some **bold** text");
-    ui.linked = LinkedMarkdown::linked("see [docs](https://a.example) now", fulgurite_widgets::ops::ignore_click::<S>);
+    ui.linked = LinkedMarkdown::linked("see [docs](https://a.example) now");
     ui.editor = RichTextEditor::new("edit me");
     ui.badge = Badge::new("3".into());
     ui.chip = Chip::new("tag".into());

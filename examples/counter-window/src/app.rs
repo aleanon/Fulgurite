@@ -150,15 +150,15 @@ pub fn build() -> Tally {
     let mut t = Tally::default();
     t.ui.card.caption.set("TALLY");
     t.ui.card.steps.dec10.label = "\u{2212}10".into();
-    t.ui.card.steps.dec10.on_click = |t, _| t.n -= 10;
+    t.ui.card.steps.dec10.on_click = Some(|t, _| t.n -= 10);
     t.ui.card.steps.dec.label = "\u{2212}1".into();
-    t.ui.card.steps.dec.on_click = |t, _| t.n -= 1;
+    t.ui.card.steps.dec.on_click = Some(|t, _| t.n -= 1);
     t.ui.card.steps.inc.label = "+1".into();
-    t.ui.card.steps.inc.on_click = |t, _| t.n += 1;
+    t.ui.card.steps.inc.on_click = Some(|t, _| t.n += 1);
     t.ui.card.steps.inc10.label = "+10".into();
-    t.ui.card.steps.inc10.on_click = |t, _| t.n += 10;
+    t.ui.card.steps.inc10.on_click = Some(|t, _| t.n += 10);
     t.ui.card.reset.label = "Reset".into();
-    t.ui.card.reset.on_click = |t, _| t.n = 0;
+    t.ui.card.reset.on_click = Some(|t, _| t.n = 0);
     t
 }
 

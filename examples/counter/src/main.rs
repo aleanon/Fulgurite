@@ -99,7 +99,7 @@ fn on_dec(t: &mut Tally, _: &EventCtx) {
 /// built from the program: the window, a `--shot`, and `Host::reload`,
 /// which re-runs it and grafts the kept state on. A swap once rebuilt
 /// the application through `Default::default()`, *without* the four
-/// lines below, and every button came back wired to `ignore_click`; the
+/// lines below, and every button came back with no handler at all; the
 /// program's boot is now the only constructor there is.
 impl Counter {
     pub fn build() -> Self {
@@ -107,9 +107,9 @@ impl Counter {
         c.ui.title.set("Counter");
         c.ui.hint.set("click + or - to change the tally");
         c.ui.controls.dec.label = "-";
-        c.ui.controls.dec.on_click = on_dec;
+        c.ui.controls.dec.on_click = Some(on_dec);
         c.ui.controls.inc.label = "+";
-        c.ui.controls.inc.on_click = on_inc;
+        c.ui.controls.inc.on_click = Some(on_inc);
         c
     }
 }

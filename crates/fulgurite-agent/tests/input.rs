@@ -69,7 +69,7 @@ impl Host {
         let mut app = App::default();
         app.ui.head.set("head");
         app.ui.save.label = "save";
-        app.ui.save.on_click = on_save;
+        app.ui.save.on_click = Some(on_save);
         let styles = pass::default_styles(&app.ui);
         let mut h = Host {
             app,
@@ -276,7 +276,7 @@ impl FormHost {
     fn new() -> Self {
         let mut app = FormApp::default();
         app.ui.submit.label = "go";
-        app.ui.submit.on_click = |a: &mut FormApp, _: &EventCtx| a.submits += 1;
+        app.ui.submit.on_click = Some(|a: &mut FormApp, _: &EventCtx| a.submits += 1);
         let styles = pass::default_styles(&app.ui);
         let mut h = FormHost {
             app,

@@ -80,7 +80,7 @@ fn sheet(sign: i64) -> Vec<Rule> {
 fn boot() -> Keys {
     let mut k = Keys::default();
     k.ui.flip.label = "flip";
-    k.ui.flip.on_click = |c: &mut Count, _: &EventCtx| c.n -= 20;
+    k.ui.flip.on_click = Some(|c: &mut Count, _: &EventCtx| c.n -= 20);
     k
 }
 
@@ -526,7 +526,7 @@ fn a_palette_change_reaches_a_subtree_the_click_did_not_mark() {
         let mut p = Parted::default();
         p.ui.side.aside = Label::new("aside");
         p.ui.theme.label = "theme";
-        p.ui.theme.on_click = |dark: &mut bool, _: &EventCtx| *dark = !*dark;
+        p.ui.theme.on_click = Some(|dark: &mut bool, _: &EventCtx| *dark = !*dark);
         p
     }
     let p = || application(boot).size(W, H).style(SHEET).palette_by(|p: &Parted| p.dark, |d| if d { Palette::DARK } else { Palette::LIGHT });

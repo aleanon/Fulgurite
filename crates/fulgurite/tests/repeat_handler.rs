@@ -38,11 +38,11 @@ struct Log {
 type Row = Button<Log>;
 
 fn bind(r: &mut Row, i: usize, _: &()) {
-    r.on_click = if i.is_multiple_of(2) {
+    r.on_click = Some(if i.is_multiple_of(2) {
         |s: &mut Log, cx: &EventCtx| s.even.push(cx.row.unwrap_or(u64::MAX))
     } else {
         |s: &mut Log, cx: &EventCtx| s.odd.push(cx.row.unwrap_or(u64::MAX))
-    };
+    });
 }
 
 #[derive(StaticTree, Default)]

@@ -108,7 +108,9 @@ pub struct Select<S: 'static, D: 'static> {
     pub menu: SelectMenu<S, D>,
     /// Run when the pass dismisses the menu — Escape, or a press outside
     /// it — so the application can clear its `open`. See the module docs.
-    pub on_dismiss: fn(&mut S, &EventCtx),
+    /// `None` until wired (the crate's convention, [`crate::ops::Button`]);
+    /// a select nobody wired stays open once opened, and is `W1014`.
+    pub on_dismiss: Option<fn(&mut S, &EventCtx)>,
     /// What a screen reader announces the control as — M54/T54.3. The
     /// trigger shows the chosen option; this says what is being chosen.
     /// Empty by default, and not published when empty. Only with `a11y`;
@@ -126,7 +128,7 @@ impl<S: 'static, D: 'static> Default for Select<S, D> {
     fn default() -> Self {
         let mut menu = SelectMenu::<S, D>::default();
         menu.anchor = Anchor::Below;
-        Select { trigger: Trigger::<S>::default(), menu, on_dismiss: |_, _| {}, current: None, highlight: None,
+        Select { trigger: Trigger::<S>::default(), menu, on_dismiss: None, current: None, highlight: None,
             label: fulgurite::widget::SpokenName::NONE,
         }
     }
@@ -274,6 +276,15 @@ impl<S: 'static, D: 'static> Widget for Select<S, D> {
 
 impl<S: 'static, D: 'static> Node for Select<S, D> {
     fulgurite::node_count!();
+
+    fulgurite::observe_items! {
+    /// Whether nothing clears the application's `open` when the pass
+    /// dismisses the menu, for `W1014` (M92/T92.99).
+    fn stats(&self, out: &mut fulgurite::desc::NodeStats) {
+        out.unwired = self.on_dismiss.is_none().then_some("on_dismiss");
+    }
+    }
+
     fn kind_name(&self) -> &'static str {
         <Self as Widget>::KIND
     }
@@ -427,7 +438,7 @@ impl<S: 'static, D: 'static> fulgurite::event::Handlers<S> for Select<S, D> {
             // Only the pass's dismissal question reaches this: an
             // activation passes `inner` only at the node it hit, and the
             // trigger and rows have handlers of their own.
-            return sel.is_dismissal().then_some(self.on_dismiss);
+            return if sel.is_dismissal() { self.on_dismiss } else { None };
         }
         if sel.i < Self::MENU {
             return self.trigger.handler(fulgurite::event::NodeSel { i: sel.i - Self::TRIGGER, ..sel });

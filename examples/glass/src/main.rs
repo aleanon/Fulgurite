@@ -372,8 +372,8 @@ fn build(sigma: f32) -> Demo {
     app.ui.bar.content.heading.set("Library");
     app.ui.bar.content.less.label = "-".into();
     app.ui.bar.content.more.label = "+".into();
-    app.ui.bar.content.less.on_click = |k: &mut Knobs, _: &EventCtx| k.sigma = (k.sigma - 4).max(0);
-    app.ui.bar.content.more.on_click = |k: &mut Knobs, _: &EventCtx| k.sigma = (k.sigma + 4).min(40);
+    app.ui.bar.content.less.on_click = Some(|k: &mut Knobs, _: &EventCtx| k.sigma = (k.sigma - 4).max(0));
+    app.ui.bar.content.more.on_click = Some(|k: &mut Knobs, _: &EventCtx| k.sigma = (k.sigma + 4).min(40));
 
     // The material.
     //

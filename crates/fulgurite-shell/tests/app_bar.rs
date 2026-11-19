@@ -38,10 +38,10 @@ fn host(title: &'static str) -> Host<App> {
     let mut app = App::default();
     let mut b = Button::<App>::default();
     b.label = "Back";
-    b.on_click = back;
+    b.on_click = Some(back);
     let mut s = Button::<App>::default();
     s.label = "Save";
-    s.on_click = save;
+    s.on_click = Some(save);
     app.ui.bar = AppBar::with(title, b, s);
     let mut h = Host::new(app, 360, 120);
     h.pump();

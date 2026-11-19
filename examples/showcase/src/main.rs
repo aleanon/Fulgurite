@@ -756,11 +756,11 @@ fn bind_nav(item: &mut NavItem, i: usize, store: &Store) {
             r.selected = k == store.selected;
         }
     }
-    r.on_click = |s: &mut Store, cx: &EventCtx| {
+    r.on_click = Some(|s: &mut Store, cx: &EventCtx| {
         if let Some(catalog::NavItem::Entry(k)) = cx.row.map(|r| catalog::nav_item(r as usize)) {
             choose(s, k);
         }
-    };
+    });
 }
 
 /// Put entry `i` on the stage.
@@ -3169,9 +3169,9 @@ mod tests {
 
         let mut bar = Toolbar::default();
         bar.save.label = "Save";
-        bar.save.on_click = |s: &mut Island, _: &EventCtx| s.saved += 1;
+        bar.save.on_click = Some(|s: &mut Island, _: &EventCtx| s.saved += 1);
         bar.quit.label = "Quit";
-        bar.quit.on_click = |s: &mut Island, _: &EventCtx| s.quit += 1;
+        bar.quit.on_click = Some(|s: &mut Island, _: &EventCtx| s.quit += 1);
         let mut app = Island::default();
         app.ui.island = fulgurite::Dyn::new(bar);
         let mut h: fulgurite_shell::Host<Island> = fulgurite_shell::Host::new(app, 300, 100);
@@ -3554,6 +3554,42 @@ mod tests {
         }
     }
 
+    /// **No demo shows a control nobody wired** — M92/T92.99
+    /// (R-g-api-11). A handler is an `Option` and `None` until assigned,
+    /// and each widget says which of its handlers is missing
+    /// (`NodeStats::unwired`, the agent's `W1014`). A demo control with
+    /// none is a control that looks present and does nothing, which is
+    /// what a gallery must not teach. Every visible node of every entry
+    /// is asked; the count asked is printed, so a walk that asked nobody
+    /// does not pass.
+    ///
+    /// With the `agent` feature, which is what gives a node its stats.
+    #[cfg(feature = "agent")]
+    #[test]
+    fn no_demo_leaves_a_control_unwired() {
+        use fulgurite::widget::{Node, Widget};
+        let table = <Screen as Widget>::SUB_TABLE;
+        let (mut asked, mut bad) = (0usize, Vec::new());
+        for entry in 0..CATALOG.len() {
+            let h = host(entry, false);
+            for (i, d) in table.iter().enumerate() {
+                // An inactive variant's index answers with its enum.
+                if !h.styles[i].visible || h.states[i].size.w <= 0.0 || h.states[i].size.h <= 0.0 {
+                    continue;
+                }
+                let mut st = fulgurite::desc::NodeStats::default();
+                h.app.ui.node(i).stats(&mut st);
+                asked += 1;
+                if let Some(handler) = st.unwired {
+                    bad.push(format!("{}: node {i} #{} has no `{handler}`", CATALOG[entry].name, d.wid));
+                }
+            }
+        }
+        println!("{} entries, {asked} visible nodes asked, {} unwired: {bad:#?}", CATALOG.len(), bad.len());
+        assert!(asked > CATALOG.len() * 10, "setup: only {asked} nodes were asked");
+        assert!(bad.is_empty(), "a demo control has no handler");
+    }
+
     /// **Every stylesheet rule matches a node.**
     ///
     /// A rule whose id matches nothing is silent: the cascade skips it,
@@ -3729,7 +3765,7 @@ mod tests {
         cx.row = Some(r as u64);
         // The handler gets the state (M33); `refresh` then rebuilds the
         // header and moves the highlight, as the next pump would.
-        (row.on_click)(&mut s.store, &cx);
+        (row.on_click.expect("a sidebar item is wired"))(&mut s.store, &cx);
         fulgurite::event::App::update(&mut s);
         println!("after picking sidebar row {r}: {} ({})", CATALOG[s.store.selected].name, s.store.selected);
         assert_eq!(s.store.selected, target, "the handler picked the wrong entry");

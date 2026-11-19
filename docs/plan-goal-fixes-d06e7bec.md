@@ -2431,6 +2431,50 @@ control left on its placeholder handler is silently inert.
     firmwares, and no frame-arm row above its parent's spread, read at a
     load of about 4 (`docs/results-embedded.md`, "Capacities are the
     application's").
+  - **The convention, for handlers: an `Option`.** Every handler in the
+    widget crate is a public field `on_` and the event, of type
+    `Option<fn(&mut S, &EventCtx)>`, `None` until assigned. The finding
+    proposed a no-op default and a lint that compares the pointer with
+    it; an `Option` needs no placeholder and no pointer comparison, and
+    `Chip` already had the shape. `Button`, the toggles, `Select`
+    (`on_dismiss`), `Pop` (`on_view`), `Video` and a linked `Markdown`
+    moved; `ignore_click` is gone; `Pop::new` and `Markdown::linked`
+    take no handler. `Video` lost its `on_toggle`: its play button is a
+    `Button` and is wired as one (`video.play.on_click`), as a select's
+    trigger is. 191 assignments were rewritten by script, across every
+    example, fixture, bench, test and chapter.
+  - **What that changes at run time.** A press on a control nobody
+    wired is not consumed, where the no-op used to answer `handled`;
+    and such a control publishes no `Click` to a screen reader
+    (`tests/a11y_roles.rs` found the first: it announced an action it
+    then ignored).
+  - **The lint is `W1014`**, asked through `NodeStats::unwired`, which
+    names the field. The Show: a default tree read no finding, and reads
+    seven now (a button, a checkbox, a select and its trigger, a video
+    and its play button, a linked document), none on a chip or a pop,
+    and none once each is wired
+    (`crates/fulgurite-agent/tests/lint.rs`). With `Button` not
+    answering, the test names the three it lost. The showcase holds
+    itself to it: 1,565 visible nodes over 65 entries, none unwired, in
+    `dev-shape`; one demo button left unwired reads 25. Not seen: a
+    repeater's rows, which are off the table.
+  - **The convention, for text.** A widget that holds text reads it
+    with `as_str()` and writes it with `set_str` or `set`, each
+    answering whether the text changed. `Chooser::text` and
+    `RichText::text` are `as_str`; `TextInput`, `TextArea` and
+    `Markdown::set_str` and `Label`, `Badge`, `Chip` and `Avatar::set`
+    answer a `bool`. `Label::set` compares first now, as its `set_str`
+    always did, so setting the text it holds no longer dirties it; one
+    test used that to force a re-measure. A picker's `text()` stays: it
+    formats a colour or a date and answers an owned `String`.
+  - **Not built:** the finding's field attributes
+    (`#[widget(label = .., on_click = ..)]`), which the plan's Fix does
+    not ask for. A tree is still built by `Default` and wired after it;
+    what changed is that the unwired state is visible.
+  - **Live.** `just widget-drive` for the eighteen changed widgets that
+    have an inventory, under `Everything` and `Boundaries`: 65 actions,
+    0 failed, each leg; 19 of 19 entries byte-identical to a headless
+    render.
 
 **Close group 10: T92.90 to T92.93, T92.98, T92.99.**
 

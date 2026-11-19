@@ -176,6 +176,14 @@ finding says how many were left out and of what capacity. Geometry cannot
 show it, since the widget lays out exactly as one that was given no more
 (M92/T92.92).
 
+`W1014` names a control that cannot do its job without a handler and has
+none: a `Button` whose `on_click` is `None`, a toggle with no
+`on_toggle`, a `Select` with no `on_dismiss`, a `Video` with no
+`on_seek`, a linked `Markdown` with a link and no `on_link`. The finding
+carries the field's name. Geometry cannot show it either: an unwired
+button lays out and paints as a wired one. A repeater's rows are not
+seen, since they are off the table and wired by their bind (M92/T92.99).
+
 ## What changed, and what it damaged
 
 `ui.lastChange` answers which nodes moved or repainted since a frame;

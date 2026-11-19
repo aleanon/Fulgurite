@@ -117,7 +117,7 @@ fn on_shoot(s: &mut Asks, _: &EventCtx) {
 fn shots_host() -> Host<Shots> {
     let mut app = Shots::default();
     app.ui.shoot.label = "shoot";
-    app.ui.shoot.on_click = on_shoot;
+    app.ui.shoot.on_click = Some(on_shoot);
     app.state.last = "none".into();
     let mut h: Host<Shots> = Host::new(app, 200, 80);
     h.pump();

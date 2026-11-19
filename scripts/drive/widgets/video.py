@@ -260,7 +260,7 @@ VIDEO = ("Video", "#d_video", [
         do=_play,
         expect=_play_expect,
         isolate=_play_outside,
-        injection="on_toggle is not called (Video::handler answers None for the play button): "
+        injection="the play button's on_click is not called (Video::handler answers None for it): "
                   "the picture holds",
     ),
     Action(
@@ -308,7 +308,7 @@ VIDEO = ("Video", "#d_video", [
         do=_picture,
         expect=_picture_expect,
         static=True,
-        injection="Video::handler answers on_toggle for the picture: handled true and the "
+        injection="Video::handler answers the play button's handler for the picture: handled true and the "
                   "readout says playing",
     ),
 ])

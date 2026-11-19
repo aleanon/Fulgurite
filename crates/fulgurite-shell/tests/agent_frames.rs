@@ -68,7 +68,7 @@ fn redraw(s: &mut Local<Tally, Crashing>) {
 #[test]
 fn a_replys_frame_finds_its_change_on_every_click() {
     let mut app = Tally::default();
-    app.ui.inc.on_click = |t: &mut Tally, _: &fulgurite::EventCtx| t.n += 1;
+    app.ui.inc.on_click = Some(|t: &mut Tally, _: &fulgurite::EventCtx| t.n += 1);
     let host: Host<Tally, _, _> = Host::new(app, 300, 200);
     let mut s = Local::from_host(host, "agent-frames", Color(255, 255, 255, 255), Crashing);
     fulgurite_shell::fonts::lend(&mut s);

@@ -63,7 +63,7 @@ struct Split {
 
 fn build() -> Split {
     let mut s = Split::default();
-    s.ui.check.on_toggle = |s: &mut Store, _: &EventCtx| s.on = !s.on;
+    s.ui.check.on_toggle = Some(|s: &mut Store, _: &EventCtx| s.on = !s.on);
     s.ui.rows = Repeat::new(1000, 20.0, bind);
     s
 }
@@ -274,12 +274,12 @@ trait HasCheck {
 }
 impl HasCheck for OptApp {
     fn wire(&mut self) {
-        self.ui.check.on_toggle = toggle;
+        self.ui.check.on_toggle = Some(toggle);
     }
 }
 impl HasCheck for EnumApp {
     fn wire(&mut self) {
-        self.ui.check.on_toggle = toggle;
+        self.ui.check.on_toggle = Some(toggle);
     }
 }
 

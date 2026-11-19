@@ -254,6 +254,27 @@ pub mod codes {
     /// given sixteen. Asked through `NodeStats::dropped`, every frame,
     /// so the finding closes when the list fits again.
     pub const CAPACITY_EXCEEDED: &str = "W1013";
+    /// A control that cannot do its job without a handler, and has none —
+    /// M92/T92.99 (R-g-api-11).
+    ///
+    /// A handler is `Option<fn(&mut S, &EventCtx)>`, `None` until the
+    /// application assigns it, in every widget of `fulgurite-widgets`
+    /// that runs application code. `Default` builds a tree of such
+    /// controls, and until T92.99 each held a no-op function instead: a
+    /// button the application forgot looked, laid out and consumed its
+    /// press exactly as one it meant, and nothing could tell them apart.
+    /// Asked through `NodeStats::unwired`, which names the field, every
+    /// frame, so the finding closes when the handler is assigned.
+    ///
+    /// Reported: a `Button` (`on_click`), a toggle (`on_toggle`), a
+    /// `Select` (`on_dismiss`, without which its menu cannot be closed),
+    /// a `Video` (`on_seek`; its play button answers as a button) and a
+    /// linked `Markdown` that has a link (`on_link`). Not reported: a
+    /// `Chip`, which is a tag until it is given a handler, and a `Pop`,
+    /// which wraps its content whether or not anyone is told. **Not seen:
+    /// a repeater's rows**, which are off the table and wired by their
+    /// bind.
+    pub const UNWIRED: &str = "W1014";
 }
 
 /// A condition that is true of the current frame.
@@ -284,6 +305,7 @@ pub(crate) enum What {
     NestedVirtualizer { scroller: u32, items: u64 },
     UnaddressableRows { rows: u64, addressable: u64, extent: f32 },
     Dropped { dropped: u32, capacity: u32 },
+    Unwired { handler: &'static str },
     Overlap { a: u32, b: u32, over: [f32; 4] },
     Escape { parent: u32, bounds: [f32; 4], parent_bounds: [f32; 4] },
 }
@@ -338,6 +360,10 @@ impl Finding {
                  shown. The capacity is the widget's const parameter: raise it",
                 capacity as u64 + dropped as u64
             ),
+            What::Unwired { handler } => format!(
+                "this control has no handler: `{handler}` is `None`, so activating it does \
+                 nothing. Assign it where the application is built"
+            ),
             What::NestedVirtualizer { scroller, items } => format!(
                 "a virtualizing collection of {items} rows is inside the scroll region at \
                  node {scroller}: it will materialize every row. A Repeat is already a \
@@ -385,6 +411,7 @@ impl Finding {
                 json!({ "rows": rows, "addressable": addressable, "item_extent": extent })
             }
             What::Dropped { dropped, capacity } => json!({ "dropped": dropped, "capacity": capacity }),
+            What::Unwired { handler } => json!({ "handler": handler }),
         }
     }
 }
@@ -875,6 +902,13 @@ impl Auditor {
                     idx: i as u32,
                     what: What::Dropped { dropped, capacity: stats.capacity.unwrap_or(0) },
                 });
+            }
+            // -- W1014: a control with no handler (M92/T92.99). Geometry
+            //    cannot tell: it lays out and paints as a wired one. Only
+            //    a node that answers for itself (`live`), and not one
+            //    hidden with its subtree, which nobody can activate. --
+            if let Some(handler) = stats.unwired.filter(|_| live[i] && tree.styles[i].visible) {
+                out.push(Finding { code: codes::UNWIRED, idx: i as u32, what: What::Unwired { handler } });
             }
             if let Some(items) = stats.items {
                 let shown = stats.materialized.unwrap_or(0);

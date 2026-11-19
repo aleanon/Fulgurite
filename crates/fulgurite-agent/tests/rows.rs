@@ -82,10 +82,10 @@ impl fulgurite::event::App for App {
 /// Every row is the same `fn`; `EventCtx::row` is what tells it apart.
 fn bind(r: &mut Row, i: usize, _: &()) {
     r.label = NAMES[i].to_string();
-    r.on_click = |a: &mut App, cx: &EventCtx| {
+    r.on_click = Some(|a: &mut App, cx: &EventCtx| {
         a.picked = cx.row.map(|r| r as usize);
         a.clicks += 1;
-    };
+    });
 }
 
 /// Tall enough that all six rows materialize: a row outside the viewport

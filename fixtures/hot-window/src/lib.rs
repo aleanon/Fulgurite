@@ -216,10 +216,10 @@ fn boot() -> Counter {
     c.ui.pic.fit = fulgurite_widgets::Fit::Stretch;
     c.ui.pic.tint = fulgurite::Color(0xff, 0xff, 0xff, 0xff);
     c.ui.inc.label = "+";
-    c.ui.inc.on_click = on_inc;
+    c.ui.inc.on_click = Some(on_inc);
     c.ui.hebrew.set(HEBREW.to_owned());
     c.ui.open.label = "panel";
-    c.ui.open.on_click = on_open;
+    c.ui.open.on_click = Some(on_open);
     c.ui.star.draw = star;
     #[cfg(feature = "shader")]
     {
@@ -337,7 +337,7 @@ fn panel_boot() -> Panel {
         timers: Default::default(),
     };
     p.ui.bump.label = "+";
-    p.ui.bump.on_click = |p, _| p.kept.count += 1;
+    p.ui.bump.on_click = Some(|p, _| p.kept.count += 1);
     p.ui.ticks.set("tick 0".into());
     p.timers.every(PANEL_TICK, 1, 150.0);
     p

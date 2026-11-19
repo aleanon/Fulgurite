@@ -37,7 +37,7 @@ fn main() {
 
     // A handler is a bare fn over the state type, and wiring one is
     // assignment — no registration, no dispatch table.
-    c.ui.go.on_click = bump;
+    c.ui.go.on_click = Some(bump);
 }
 ```
 

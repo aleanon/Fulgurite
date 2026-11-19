@@ -28,7 +28,7 @@ struct App {
 fn focused_host() -> Host<App> {
     let mut app = App::default();
     app.ui.go.label = "Go";
-    app.ui.go.on_click = |s: &mut App, _: &EventCtx| s.presses += 1;
+    app.ui.go.on_click = Some(|s: &mut App, _: &EventCtx| s.presses += 1);
     let mut h = Host::new(app, 200, 100);
     h.pump();
     h.post(Event::Key { key: Key::Tab, down: true });

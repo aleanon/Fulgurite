@@ -44,7 +44,7 @@ type Panel = Button<App, &'static str>;
 fn built<const K: u8>(open: bool) -> fulgurite_widgets::Veil<Panel, K> {
     let mut b = Panel::default();
     b.label = "OK";
-    b.on_click = bump;
+    b.on_click = Some(bump);
     let mut v = fulgurite_widgets::Veil::<Panel, K>::new(b);
     if open {
         v.open();

@@ -183,12 +183,14 @@ impl<S: TextBuffer> TextArea<S> {
     /// R-widgets-text-1, `docs/results-review-26ff183.md`). Kept, either
     /// named a range past the new text's end, and the next keystroke or
     /// `Preedit` panicked removing it.
-    pub fn set_str(&mut self, s: &str) {
+    pub fn set_str(&mut self, s: &str) -> bool {
+        let changed = self.text.as_ref() != s;
         self.text.set_from_str(s);
         self.caret = self.text.as_ref().len();
         self.anchor = None;
         self.preedit = None;
         self.shaped_key = None;
+        changed
     }
 
     /// Insert at the caret (B3: methods, never a raw `&mut`).

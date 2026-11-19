@@ -149,7 +149,7 @@ fn rows(list: &DisplayList) -> Vec<([f32; 4], String)> {
 fn split<I: Invalidation>() -> Host<Split, Incremental, I> {
     let mut a = Split::default();
     a.ui.side.go.label = "go";
-    a.ui.side.go.on_click = |s: &mut Store, _: &EventCtx| {
+    a.ui.side.go.on_click = Some(|s: &mut Store, _: &EventCtx| {
         s.n += 1;
         // Set, not bumped: both arms click, and both must see one change.
         // The version is set the same way, per store — `DATA` is shared
@@ -157,7 +157,7 @@ fn split<I: Invalidation>() -> Host<Split, Incremental, I> {
         // and a second click therefore changes no data and reports none.
         DATA.with(|d| d.set(100));
         s.version = 1;
-    };
+    });
     a.ui.body.list = Repeat::new(50, 20.0, bind_label);
     let mut h: Host<Split, Incremental, I> = Host::new(a, 240, 160);
     h.pump();

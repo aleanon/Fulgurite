@@ -69,7 +69,7 @@ fn spec(menu: &'static [MenuEntry]) -> TraySpec<Tray> {
 fn build() -> Tray {
     let mut t = Tray { ui: Ui::default(), kept: Kept::default() };
     t.ui.flip.label = "flip";
-    t.ui.flip.on_click = flip;
+    t.ui.flip.on_click = Some(flip);
     t
 }
 

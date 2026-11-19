@@ -251,8 +251,8 @@ fn item(open: bool) -> Item {
     it.open.label = "open";
     it.menu.content.a.label = "a";
     it.menu.content.b.label = "b";
-    it.menu.content.a.on_click = |s: &mut PickApp, c: &EventCtx| s.chosen = Some((c.row, 'a'));
-    it.menu.content.b.on_click = |s: &mut PickApp, c: &EventCtx| s.chosen = Some((c.row, 'b'));
+    it.menu.content.a.on_click = Some(|s: &mut PickApp, c: &EventCtx| s.chosen = Some((c.row, 'a')));
+    it.menu.content.b.on_click = Some(|s: &mut PickApp, c: &EventCtx| s.chosen = Some((c.row, 'b')));
     it.menu.open = open;
     it
 }

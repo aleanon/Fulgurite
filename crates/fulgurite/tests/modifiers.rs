@@ -45,7 +45,7 @@ impl F {
     fn new() -> Self {
         let mut app = App::default();
         app.ui.btn.label = "go";
-        app.ui.btn.on_click = on_click;
+        app.ui.btn.on_click = Some(on_click);
         let styles = pass::default_styles(&app.ui);
         let mut f = F { app, styles, st: [NodeState::default(); Ui::NODE_COUNT], input: InputState::default() };
         pass::layout(&mut f.app.ui, &f.styles, &mut f.st, VIEW);

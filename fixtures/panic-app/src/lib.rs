@@ -415,7 +415,7 @@ impl App for Fx {
 pub fn build() -> Fx {
     let mut f = Fx::default();
     f.ui.go.label = "go";
-    f.ui.go.on_click = on_go;
+    f.ui.go.on_click = Some(on_go);
     type Arm<'a> = (&'a mut Button<Fx>, &'static str, fn(&mut Fx, &EventCtx));
     let arms: [Arm<'_>; 12] = [
         (&mut f.ui.arms.a1, "1", |s, _| s.armed = 1),
@@ -433,15 +433,15 @@ pub fn build() -> Fx {
     ];
     for (b, label, h) in arms {
         b.label = label;
-        b.on_click = h;
+        b.on_click = Some(h);
     }
     f.ui.clock.toggle.label = "timer";
-    f.ui.clock.toggle.on_click = |s, _| {
+    f.ui.clock.toggle.on_click = Some(|s, _| {
         let t = TICK as u64;
         if !s.timers.cancel(t, t) {
             s.timers.every(t, t, 120.0);
         }
-    };
+    });
     f
 }
 

@@ -78,9 +78,9 @@ impl Host {
     fn new() -> Self {
         let mut app = App::default();
         app.ui.inc.label = "+";
-        app.ui.inc.on_click = |a: &mut App, _: &EventCtx| a.n += 1;
+        app.ui.inc.on_click = Some(|a: &mut App, _: &EventCtx| a.n += 1);
         app.ui.dec.label = "-";
-        app.ui.dec.on_click = |a: &mut App, _: &EventCtx| a.n -= 1;
+        app.ui.dec.on_click = Some(|a: &mut App, _: &EventCtx| a.n -= 1);
         let styles = pass::default_styles(&app.ui);
         let mut h = Host {
             app,

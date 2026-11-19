@@ -214,9 +214,16 @@ impl<S: TextStorage> Label<S> {
         }
     }
 
-    /// Replace the text, marking it for re-measurement.
-    pub fn set(&mut self, text: S) {
+    /// Replace the text, marking it for re-measurement. **Compares
+    /// first**, as [`Label::set_str`] does, and answers whether the text
+    /// changed: identical text keeps the measurement memo (M92/T92.99;
+    /// it returned nothing and dirtied the label whatever it was given).
+    pub fn set(&mut self, text: S) -> bool {
+        if self.text.get().as_ref() == text.as_ref() {
+            return false;
+        }
         self.text.set(text);
+        true
     }
 
     /// Replace the text from a borrowed string, reusing the storage's
@@ -606,9 +613,20 @@ impl Node for Spacer {
 /// reload
 /// (`docs/events-decision.md`). Payload a closure would have captured
 /// arrives in [`EventCtx`] — notably `ctx.row` inside a repeater.
+///
+/// **The wiring convention** (M92/T92.99, R-g-api-11), which every widget
+/// in this crate that runs application code follows: a handler is a
+/// public field named `on_` and the event, of type
+/// `Option<fn(&mut S, &EventCtx)>`, and `None` until the application
+/// assigns it. `Default` therefore says what it means: a control nobody
+/// wired has no handler, its press is nobody's, and the agent's lint
+/// reports it (`W1014`) rather than leaving it to look present and do
+/// nothing. No constructor takes a handler, and there is no placeholder
+/// function to compare against.
 pub struct Button<S: 'static, T: TextStorage = &'static str, const ROW: bool = false> {
     pub label: T,
-    pub on_click: fn(&mut S, &EventCtx),
+    /// Run on activation: a click, Enter or Space. `None` until wired.
+    pub on_click: Option<fn(&mut S, &EventCtx)>,
     /// The label's measured box and what it was measured under. `label`
     /// is a plain field, not a `Dirty<_>`, so the key carries a content
     /// hash instead of a dirty bit — a few bytes per frame against a
@@ -626,13 +644,11 @@ pub struct Button<S: 'static, T: TextStorage = &'static str, const ROW: bool = f
     measured: fulgurite::text::FoldedText,
 }
 
-pub fn ignore_click<S>(_: &mut S, _: &EventCtx) {}
-
 impl<S, T: TextStorage, const ROW: bool> Default for Button<S, T, ROW> {
     fn default() -> Self {
         Button {
             label: T::default(),
-            on_click: ignore_click::<S>,
+            on_click: None,
             measured: fulgurite::text::FoldedText::new(),
         }
     }
@@ -792,6 +808,13 @@ impl<S: 'static, T: TextStorage, const ROW: bool> Node for Button<S, T, ROW> {
     }
     fulgurite::leaf_common!(Button<S, T, ROW>, NodeDesc::FOCUSABLE);
 
+    fulgurite::observe_items! {
+    /// Whether nobody wired it, for `W1014` (M92/T92.99).
+    fn stats(&self, out: &mut fulgurite::desc::NodeStats) {
+        out.unwired = self.on_click.is_none().then_some("on_click");
+    }
+    }
+
     fulgurite::a11y_items! {
     fn observe(
         &self,
@@ -803,7 +826,12 @@ impl<S: 'static, T: TextStorage, const ROW: bool> Node for Button<S, T, ROW> {
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::Button);
         node.set_label(self.label.as_ref());
-        node.add_action(fulgurite::observe::accesskit::Action::Click);
+        // Only a wired button can be clicked (M92/T92.99): one with no
+        // handler announces no action it would then ignore, as a `Chip`
+        // with no `on_click` never did.
+        if self.on_click.is_some() {
+            node.add_action(fulgurite::observe::accesskit::Action::Click);
+        }
     }
     }
 }
@@ -834,6 +862,6 @@ no_handlers!(Spacer);
 /// compile-time form of the old dispatch safety contract.
 impl<S: 'static, T: TextStorage, const ROW: bool> Handlers<S> for Button<S, T, ROW> {
     fn handler(&self, _sel: NodeSel) -> Option<fn(&mut S, &EventCtx)> {
-        Some(self.on_click)
+        self.on_click
     }
 }

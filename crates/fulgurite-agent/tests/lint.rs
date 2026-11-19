@@ -1018,3 +1018,108 @@ fn a_strip_collapsed_inside_a_page_is_reported_on_its_content() {
     assert_eq!(h, 70.0);
     assert!(found.is_empty(), "W1001 fired inside a strip that filled its page: {found:?}");
 }
+
+// ---- M92/T92.99 (R-g-api-11): W1014, a control nobody wired ----
+
+/// What a handler here would change.
+#[derive(Default)]
+struct Wires {
+    n: u32,
+}
+
+/// One of each widget that runs application code, and two that are right
+/// to have none.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Wired {
+    #[widget_id("save")]
+    save: fulgurite_widgets::Button<Wires>,
+    #[widget_id("agree")]
+    agree: fulgurite_widgets::CheckBox<Wires>,
+    #[widget_id("size")]
+    size: fulgurite_widgets::Select<Wires, ()>,
+    #[widget_id("clip")]
+    clip: fulgurite_widgets::Video<Wires>,
+    #[widget_id("doc")]
+    doc: fulgurite_widgets::LinkedMarkdown<Wires>,
+    // A chip with no `on_click` is a tag, and a pop that tells nobody is
+    // still a wrapper: neither is a control left unwired.
+    #[widget_id("tag")]
+    tag: fulgurite_widgets::Chip<&'static str, Wires>,
+    #[widget_id("pop")]
+    pop: fulgurite_widgets::Pop<Wires, Label>,
+}
+
+fn bump(w: &mut Wires, _: &fulgurite::EventCtx) {
+    w.n += 1;
+}
+
+/// `ui.lint`'s `W1014` findings as `(id, kind, the handler that is missing)`.
+fn unwired(ui: &mut Wired) -> Vec<(String, String, String)> {
+    findings_of(ui, 400.0, 600.0, "W1014")
+        .iter()
+        .map(|f| {
+            (
+                f["wid"].as_str().unwrap_or("").to_owned(),
+                f["kind"].as_str().unwrap_or("").to_owned(),
+                f["detail"]["handler"].as_str().unwrap_or("").to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// **A control nobody wired says so** — M92/T92.99 (R-g-api-11).
+///
+/// `Default` builds a tree whose controls look present and do nothing: a
+/// button's handler was a no-op function, and nothing could tell a button
+/// the application forgot from one it meant. A handler is an `Option`
+/// now, `None` until assigned, and the audit asks each node which of its
+/// handlers is missing (`NodeStats::unwired`).
+///
+/// Both directions, and the two widgets that are right to have none: a
+/// default tree reports the seven controls and neither the chip nor the
+/// pop; wiring one silences that one only; wiring all seven silences all.
+#[test]
+fn a_control_nobody_wired_is_found() {
+    let s = |a: &str, b: &str, c: &str| (a.to_owned(), b.to_owned(), c.to_owned());
+    let mut ui = Wired { doc: fulgurite_widgets::LinkedMarkdown::linked("see [docs](https://a.example)"), ..Default::default() };
+
+    // 1. The plan's Show: a default tree lints.
+    let found = unwired(&mut ui);
+    println!("default tree: W1014 on {found:?} (want the seven controls)");
+    assert_eq!(
+        found,
+        [
+            s("save", "button", "on_click"),
+            s("agree", "checkbox", "on_toggle"),
+            s("size", "select", "on_dismiss"),
+            // The select's trigger is a button, and opens nothing.
+            s("select-trigger", "button", "on_click"),
+            s("clip", "video", "on_seek"),
+            // The video's play button is a button too.
+            s("video-play", "button", "on_click"),
+            s("doc", "markdown", "on_link"),
+        ],
+        "a default tree's unwired controls"
+    );
+
+    // 2. Wire the button: it alone goes quiet.
+    ui.save.on_click = Some(bump);
+    let found = unwired(&mut ui);
+    println!("button wired: W1014 on {} nodes (want 6), the button among them: {}", found.len(), found.iter().any(|f| f.0 == "save"));
+    assert_eq!(found.len(), 6);
+    assert!(!found.iter().any(|f| f.0 == "save"), "W1014 fired on a wired button");
+
+    // 3. Wire the rest: nothing is reported. A video names its second
+    //    handler once the first is there.
+    ui.agree.on_toggle = Some(bump);
+    ui.size.on_dismiss = Some(bump);
+    ui.size.trigger.on_click = Some(bump);
+    ui.clip.play.on_click = Some(bump);
+    ui.clip.on_seek = Some(bump);
+    assert_eq!(unwired(&mut ui), [s("doc", "markdown", "on_link")], "a linked document nobody follows");
+    ui.doc.on_link = Some(bump);
+    let found = unwired(&mut ui);
+    println!("all wired: W1014 on {found:?} (want none)");
+    assert!(found.is_empty(), "W1014 fired on a wired tree: {found:?}");
+}

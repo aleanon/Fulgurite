@@ -45,7 +45,7 @@ assert_eq!(<Confirm<Editor> as Widget>::NODE_COUNT, 4);
 assert_eq!(<Confirm<Settings> as Widget>::NODE_COUNT, 4);
 
 let mut c = Confirm::<Editor>::default();
-c.yes.on_click = |e: &mut Editor, _: &EventCtx| e.saved = true;
+c.yes.on_click = Some(|e: &mut Editor, _: &EventCtx| e.saved = true);
 let yes = c.handler(NodeSel { i: 2, inner: None }).expect("the button's handler");
 let mut e = Editor { saved: false };
 yes(&mut e, &EventCtx::at(2));

@@ -194,10 +194,12 @@ impl<S: TextStorage> Badge<S> {
         Badge { text, measured: fulgurite::text::FoldedText::new() }
     }
 
-    /// Replace the text. Named `set` like `Label`'s, so the two are
-    /// interchangeable at a call site.
-    pub fn set(&mut self, text: S) {
+    /// Replace the text, and answer whether it changed. Named `set`
+    /// like `Label`'s, so the two are interchangeable at a call site.
+    pub fn set(&mut self, text: S) -> bool {
+        let changed = self.text.as_ref() != text.as_ref();
         self.text = text;
+        changed
     }
 }
 
@@ -391,8 +393,11 @@ impl<T: TextStorage, S: 'static> Chip<T, S> {
         }
     }
 
-    pub fn set(&mut self, text: T) {
+    /// Replace the text, and answer whether it changed.
+    pub fn set(&mut self, text: T) -> bool {
+        let changed = self.text.as_ref() != text.as_ref();
         self.text = text;
+        changed
     }
 
     fn extra(&self) -> f32 {
@@ -587,8 +592,11 @@ impl<S: TextStorage> Avatar<S> {
         Avatar { initials, measured: fulgurite::text::FoldedText::new() }
     }
 
-    pub fn set(&mut self, initials: S) {
+    /// Replace the initials, and answer whether they changed.
+    pub fn set(&mut self, initials: S) -> bool {
+        let changed = self.initials.as_ref() != initials.as_ref();
         self.initials = initials;
+        changed
     }
 
     /// The first two `char`s — **not bytes**, or a two-letter initial

@@ -64,7 +64,7 @@ struct App {
 fn host() -> Host<App, Incremental, Boundaries<16>> {
     let mut a = App::default();
     a.ui.go.label = "go";
-    a.ui.go.on_click = |t: &mut Tally, _: &fulgurite::EventCtx| t.n += 1;
+    a.ui.go.on_click = Some(|t: &mut Tally, _: &fulgurite::EventCtx| t.n += 1);
     let mut h: Host<App, Incremental, Boundaries<16>> = Host::new(a, 300, 120);
     // A hover shade that differs from rest, or a stale hover is invisible.
     h.set_stylesheet(&[Rule::new(Selector::Kind("button"), Patch::new().hover_dim(0.3))]);

@@ -67,7 +67,7 @@ fn sheet() -> Vec<Rule> {
 fn a_click_that_dismisses_a_menu_does_not_also_press_what_is_under_it() {
     let mut app = App::default();
     app.ui.sel = Select::new(3, 20.0, bind);
-    app.ui.btn.on_click = |s: &mut App, _: &EventCtx| s.pressed += 1;
+    app.ui.btn.on_click = Some(|s: &mut App, _: &EventCtx| s.pressed += 1);
     let mut styles = vec![Style::default(); Ui::NODE_COUNT];
     cascade_deep(&mut app.ui, &sheet(), &mut styles);
     let mut st = vec![NodeState::default(); Ui::NODE_COUNT];

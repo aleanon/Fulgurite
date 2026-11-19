@@ -69,7 +69,7 @@ fn v1() -> Swap {
     let mut a = Swap::default();
     a.ui.title.set("version one".into());
     a.ui.go.label = "one".into();
-    a.ui.go.on_click = |s: &mut Swap, _: &EventCtx| s.clicks += 1;
+    a.ui.go.on_click = Some(|s: &mut Swap, _: &EventCtx| s.clicks += 1);
     a.ui.menu.content.set("menu of the first build".into());
     a.ui.foot.set("foot".into());
     a.sheet = sheet(V1);
@@ -82,7 +82,7 @@ fn v2() -> Swap {
     let mut a = Swap::default();
     a.ui.title.set("the second version".into());
     a.ui.go.label = "second".into();
-    a.ui.go.on_click = |s: &mut Swap, _: &EventCtx| s.clicks += 10;
+    a.ui.go.on_click = Some(|s: &mut Swap, _: &EventCtx| s.clicks += 10);
     a.ui.menu.content.set("menu two".into());
     a.ui.menu.open = true;
     a.ui.foot.set("a longer foot".into());
@@ -289,7 +289,7 @@ mod restore {
             let mut a = Kept { ui: RUi::default(), clicks: 0 };
             a.ui.title.set_str("before the restore");
             a.ui.go.label = "go".into();
-            a.ui.go.on_click = |s: &mut Kept, _: &EventCtx| s.clicks += 1;
+            a.ui.go.on_click = Some(|s: &mut Kept, _: &EventCtx| s.clicks += 1);
             a.ui.foot.set("foot".into());
             a
         }

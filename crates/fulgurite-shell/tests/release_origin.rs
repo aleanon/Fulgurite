@@ -30,9 +30,9 @@ struct App {
 fn host() -> Host<App> {
     let mut app = App::default();
     app.ui.a.label = "Alpha";
-    app.ui.a.on_click = |s: &mut App, _: &EventCtx| s.a += 1;
+    app.ui.a.on_click = Some(|s: &mut App, _: &EventCtx| s.a += 1);
     app.ui.b.label = "Beta";
-    app.ui.b.on_click = |s: &mut App, _: &EventCtx| s.b += 1;
+    app.ui.b.on_click = Some(|s: &mut App, _: &EventCtx| s.b += 1);
     let mut h = Host::new(app, 400, 200);
     h.pump();
     h

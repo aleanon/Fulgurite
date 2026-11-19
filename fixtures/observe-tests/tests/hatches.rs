@@ -173,7 +173,7 @@ fn clicks_route_into_list_items_with_the_row_attached() {
             .map(|_| {
                 let mut c = Cell::default();
                 c.pick.label = "p";
-                c.pick.on_click = on_pick;
+                c.pick.on_click = Some(on_pick);
                 c
             })
             .collect(),

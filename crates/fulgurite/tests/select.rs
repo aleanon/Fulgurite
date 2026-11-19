@@ -74,10 +74,10 @@ impl fulgurite::event::App for App {
 // ANCHOR: row
 fn bind(r: &mut Row<App>, i: usize, _: &()) {
     r.label = format!("option {i}");
-    r.on_click = |s: &mut App, cx: &EventCtx| {
+    r.on_click = Some(|s: &mut App, cx: &EventCtx| {
         s.picked.push(cx.row.expect("a row index arrives from hit testing"));
         s.open = false;
-    };
+    });
 }
 // ANCHOR_END: row
 
@@ -102,11 +102,11 @@ impl Fx {
         let mut app = App::default();
         // ANCHOR: wire
         app.ui.sel = Select::new(count, ROW_H, bind);
-        app.ui.sel.trigger.on_click = |s: &mut App, _: &EventCtx| s.open = true;
-        app.ui.sel.on_dismiss = |s: &mut App, _: &EventCtx| {
+        app.ui.sel.trigger.on_click = Some(|s: &mut App, _: &EventCtx| s.open = true);
+        app.ui.sel.on_dismiss = Some(|s: &mut App, _: &EventCtx| {
             s.open = false;
             s.dismissed += 1;
-        };
+        });
         // ANCHOR_END: wire
         let mut styles = vec![Style::default(); Ui::NODE_COUNT];
         cascade_deep(&mut app.ui, &sheet(), &mut styles);

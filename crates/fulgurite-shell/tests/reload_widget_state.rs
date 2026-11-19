@@ -89,7 +89,7 @@ fn build() -> Probe {
         number: NumberInput::new(1.0, 0.0, 100.0, 1.0),
         ..Ui::default()
     };
-    ui.toggle.on_toggle = on_toggle;
+    ui.toggle.on_toggle = Some(on_toggle);
     Probe { ui, count: 0 }
 }
 
@@ -104,11 +104,11 @@ struct Row {
 
 fn rows() -> Vec<Row> {
     vec![
-        Row { name: "TextInput.text", logs_as: "TextInput", read: |p| p.ui.text.as_str().to_string(), change: |p| p.ui.text.set_str("typed") },
+        Row { name: "TextInput.text", logs_as: "TextInput", read: |p| p.ui.text.as_str().to_string(), change: |p| { p.ui.text.set_str("typed"); } },
         Row { name: "TextInput.caret", logs_as: "TextInput", read: |p| p.ui.text.caret().to_string(), change: |_| {} },
-        Row { name: "TextArea.text", logs_as: "TextArea", read: |p| p.ui.area.as_str().replace('\n', "\\n"), change: |p| p.ui.area.set_str("two\nlines") },
+        Row { name: "TextArea.text", logs_as: "TextArea", read: |p| p.ui.area.as_str().replace('\n', "\\n"), change: |p| { p.ui.area.set_str("two\nlines"); } },
         Row { name: "TextArea.caret", logs_as: "TextArea", read: |p| p.ui.area.caret().to_string(), change: |_| {} },
-        Row { name: "SearchField.text", logs_as: "SearchField", read: |p| p.ui.search.field.as_str().to_string(), change: |p| p.ui.search.field.set_str("query") },
+        Row { name: "SearchField.text", logs_as: "SearchField", read: |p| p.ui.search.field.as_str().to_string(), change: |p| { p.ui.search.field.set_str("query"); } },
         Row { name: "Slider.value", logs_as: "Slider", read: |p| p.ui.slider.value().to_string(), change: |p| { p.ui.slider.set_value(0.75); } },
         Row { name: "RangeSlider.low/high", logs_as: "RangeSlider", read: |p| format!("{}..{}", p.ui.range.low(), p.ui.range.high()), change: |p| { p.ui.range.set_low(0.2); p.ui.range.set_high(0.6); } },
         Row { name: "NumberInput.value", logs_as: "NumberInput", read: |p| p.ui.number.value().to_string(), change: |p| { p.ui.number.set_value(42.0); } },
@@ -126,7 +126,7 @@ fn rows() -> Vec<Row> {
         Row { name: "Toggle.on", logs_as: "Toggle", read: |p| p.ui.toggle.on.to_string(), change: |p| p.ui.toggle.on = true },
         Row { name: "Pagination.page", logs_as: "Pagination", read: |p| p.ui.pages.page().to_string(), change: |p| { p.ui.pages.go(4); } },
         Row { name: "Picker.color", logs_as: "Picker", read: |p| p.ui.color.pad.content.color.to_string(), change: |p| p.ui.color.pad.content.color = 3 },
-        Row { name: "RichTextEditor.text", logs_as: "RichTextEditor", read: |p| p.ui.editor.input.as_str().to_string(), change: |p| p.ui.editor.input.set_str("# notes") },
+        Row { name: "RichTextEditor.text", logs_as: "RichTextEditor", read: |p| p.ui.editor.input.as_str().to_string(), change: |p| { p.ui.editor.input.set_str("# notes"); } },
         Row { name: "enum variant + state", logs_as: "Page", read: |p| match &p.ui.page { Page::Home(_) => "Home".into(), Page::Settings(s) => format!("Settings {}", s.value()) }, change: |p| { let mut s = Slider::default(); s.set_value(0.25); p.ui.page = Page::Settings(s); } },
     ]
 }

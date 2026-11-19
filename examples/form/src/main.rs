@@ -133,9 +133,9 @@ fn form(path: &str) {
         let b = &mut host.app.ui.scroll.content;
         b.name.set_str("typed into a real field");
         b.check_row.label.set("notify me");
-        b.check_row.check.on_toggle = |f: &mut Form, _| f.notify = !f.notify;
+        b.check_row.check.on_toggle = Some(|f: &mut Form, _| f.notify = !f.notify);
         b.switch_row.label.set("dark mode");
-        b.switch_row.switch.on_toggle = |f: &mut Form, _| f.dark = !f.dark;
+        b.switch_row.switch.on_toggle = Some(|f: &mut Form, _| f.dark = !f.dark);
         b.slider_row.label.set("volume");
         b.slider_row.vol.set_value(0.65);
         for (i, l) in [&mut b.r1, &mut b.r2, &mut b.r3, &mut b.r4, &mut b.r5].into_iter().enumerate()

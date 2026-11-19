@@ -241,7 +241,7 @@ mod dismissal {
     fn app() -> (App, Vec<fulgurite::Style>, [NodeState; Ui::NODE_COUNT], Overlays<4>) {
         let mut a = App::default();
         a.ui.btn.label = "open";
-        a.ui.btn.on_click = |s: &mut App, _: &EventCtx| s.pressed += 1;
+        a.ui.btn.on_click = Some(|s: &mut App, _: &EventCtx| s.pressed += 1);
         a.ui.pop.open = true;
         a.ui.pop.anchor = fulgurite_widgets::Anchor::Over;
         a.ui.pop.content.a.set("one");
@@ -694,7 +694,7 @@ mod overlay_activation {
         a.ui.pop.open = true;
         a.ui.pop.anchor = fulgurite_widgets::Anchor::Below;
         a.ui.pop.content.row.label = "pick";
-        a.ui.pop.content.row.on_click = |s: &mut App, _: &EventCtx| s.popped += 1;
+        a.ui.pop.content.row.on_click = Some(|s: &mut App, _: &EventCtx| s.popped += 1);
 
         let sheet = [
             fulgurite::style::Rule::new(

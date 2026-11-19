@@ -132,7 +132,9 @@ fn layout_measures_through_the_injected_context() {
 
     // Same text, different metrics: the width follows the context, which
     // is the seam a parley/swash stack drops into (parity Phase A).
-    ui.head.set("wide"); // re-mark dirty so the memo does not answer
+    // A fresh label, so the memo does not answer: `set` with the text it
+    // already holds compares first and marks nothing (M92/T92.99).
+    ui.head = Label::new("wide");
     let mut m = WideMetrics;
     let mut cx = LayoutCx::new(&mut m);
     pass::layout_with(&mut ui, &mut cx, &sty, &mut st, VIEW);

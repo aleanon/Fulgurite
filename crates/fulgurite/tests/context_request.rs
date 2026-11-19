@@ -117,7 +117,7 @@ impl fulgurite::event::App for App {
 
 fn bind(r: &mut Row<App>, i: usize, _: &()) {
     r.label = format!("option {i}");
-    r.on_click = |s: &mut App, _: &EventCtx| s.chosen += 1;
+    r.on_click = Some(|s: &mut App, _: &EventCtx| s.chosen += 1);
 }
 
 fn sheet() -> Vec<Rule> {
@@ -140,7 +140,7 @@ impl Rig {
     fn new() -> Self {
         let mut app = App::default();
         app.ui.sel = Select::new(3, 20.0, bind);
-        app.ui.btn.on_click = |s: &mut App, _: &EventCtx| s.pressed += 1;
+        app.ui.btn.on_click = Some(|s: &mut App, _: &EventCtx| s.pressed += 1);
         let mut styles = vec![Style::default(); Ui::NODE_COUNT];
         cascade_deep(&mut app.ui, &sheet(), &mut styles);
         let mut r = Rig {

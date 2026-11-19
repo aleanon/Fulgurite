@@ -73,7 +73,7 @@ fn hook(p: &mut Paths) -> bool {
 
 fn build() -> Paths {
     let mut p = Paths::default();
-    p.ui.go.on_click = |k: &mut Knobs, _: &EventCtx| k.clicks += 1;
+    p.ui.go.on_click = Some(|k: &mut Knobs, _: &EventCtx| k.clicks += 1);
     p
 }
 
@@ -176,7 +176,7 @@ struct Unsplit {
 
 fn unsplit() -> Unsplit {
     let mut u = Unsplit::default();
-    u.ui.go.on_click = |a: &mut Unsplit, _: &EventCtx| a.clicks += 1;
+    u.ui.go.on_click = Some(|a: &mut Unsplit, _: &EventCtx| a.clicks += 1);
     u
 }
 

@@ -14,9 +14,12 @@
 //! `duration_ms` and `frame`. The widget reports intent and never acts on
 //! it:
 //!
-//! - **`on_toggle`** runs when the play button is activated (a click,
+//! - **`play.on_click`** runs when the play button is activated (a click,
 //!   Enter or Space on it, or a reader's default action on the video);
 //!   the application flips its `playing` and starts or stops its feed.
+//!   The play button is a [`Button`] and is wired as one, as a
+//!   [`Select`](crate::Select)'s trigger is (M92/T92.99: the video had an
+//!   `on_toggle` of its own beside the button's unused `on_click`).
 //! - **`on_seek`** runs with the fraction of the track the user chose, in
 //!   `0..=1`: a press on the track, the end of a drag along it, an arrow
 //!   key on it, or a reader's `SetValue`. The handler reads it with
@@ -368,8 +371,8 @@ pub struct Video<S: 'static> {
     /// written from [`Video::frame`] at every layout.
     pub picture: Image,
     /// The play/pause button. Its label is written from
-    /// [`Video::playing`] at every layout; its handler is the video's
-    /// `on_toggle`.
+    /// [`Video::playing`] at every layout; its `on_click` is the
+    /// application's, and is what toggles.
     pub play: Button<S>,
     /// The seek track.
     pub track: SeekTrack,
@@ -386,10 +389,9 @@ pub struct Video<S: 'static> {
     /// took. Writing it is what repaints the picture's rect
     /// ([`Cmd::Image`](fulgurite::Cmd::Image)'s `frame`, M84/T84.2).
     pub frame: u32,
-    /// Run when the play button is activated.
-    pub on_toggle: fn(&mut S, &EventCtx),
     /// Run with the chosen fraction; read it with [`seek_fraction`].
-    pub on_seek: fn(&mut S, &EventCtx),
+    /// `None` until wired (the crate's convention, [`crate::ops::Button`]).
+    pub on_seek: Option<fn(&mut S, &EventCtx)>,
     /// What a screen reader announces the video as — M54/T54.3. Empty by
     /// default and not published when empty. Only with `a11y`; write it
     /// through `set_label`, which every build has.
@@ -420,8 +422,7 @@ impl<S: 'static> Video<S> {
             position_ms: 0,
             duration_ms: 0,
             frame: 0,
-            on_toggle: crate::ops::ignore_click::<S>,
-            on_seek: crate::ops::ignore_click::<S>,
+            on_seek: None,
             label: fulgurite::widget::SpokenName::NONE,
             time: TimeText::new(),
             pending: None,
@@ -515,6 +516,14 @@ impl<S: 'static> Widget for Video<S> {
 
 impl<S: 'static> Node for Video<S> {
     fulgurite::node_count!();
+
+    fulgurite::observe_items! {
+    /// Whether a seek reaches nobody, for `W1014` (M92/T92.99). The play
+    /// button answers for itself.
+    fn stats(&self, out: &mut fulgurite::desc::NodeStats) {
+        out.unwired = self.on_seek.is_none().then_some("on_seek");
+    }
+    }
 
     fn kind_name(&self) -> &'static str {
         <Self as Widget>::KIND
@@ -664,8 +673,8 @@ impl<S: 'static> Node for Video<S> {
 impl<S: 'static> fulgurite::event::Handlers<S> for Video<S> {
     fn handler(&self, sel: NodeSel) -> Option<fn(&mut S, &EventCtx)> {
         match sel.i {
-            Self::PLAY => Some(self.on_toggle),
-            Self::TRACK => Some(self.on_seek),
+            Self::PLAY => self.play.on_click,
+            Self::TRACK => self.on_seek,
             _ => None,
         }
     }

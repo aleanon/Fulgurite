@@ -39,8 +39,8 @@ struct App {
 fn host() -> Host<App> {
     let mut app = App::default();
     app.ui.button.label = "tap";
-    app.ui.button.on_click = |a: &mut App, _: &EventCtx| a.clicks += 1;
-    app.ui.check.on_toggle = |a: &mut App, _: &EventCtx| a.toggles += 1;
+    app.ui.button.on_click = Some(|a: &mut App, _: &EventCtx| a.clicks += 1);
+    app.ui.check.on_toggle = Some(|a: &mut App, _: &EventCtx| a.toggles += 1);
     app.ui.slider = Slider::new(0.1);
     let mut h: Host<App> = Host::new(app, 320, 200);
     h.set_stylesheet(&[

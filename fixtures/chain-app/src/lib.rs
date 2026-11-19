@@ -274,11 +274,11 @@ fn on_ask(w: &mut Work, _: &EventCtx) {
 fn boot() -> Chain {
     let mut c = Chain { ui: Ui::default(), work: Work::default() };
     c.ui.buttons.start.label = "start";
-    c.ui.buttons.start.on_click = on_start;
+    c.ui.buttons.start.on_click = Some(on_start);
     c.ui.buttons.sip.label = "sip";
-    c.ui.buttons.sip.on_click = on_sip;
+    c.ui.buttons.sip.on_click = Some(on_sip);
     c.ui.buttons.ask.label = "ask";
-    c.ui.buttons.ask.on_click = on_ask;
+    c.ui.buttons.ask.on_click = Some(on_ask);
     c
 }
 

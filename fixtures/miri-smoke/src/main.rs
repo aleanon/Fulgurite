@@ -85,7 +85,7 @@ fn bind(r: &mut Row, _row: usize, _: &()) {
     r.icon.h = 6.0;
     r.name.set("row");
     r.pick.label = "p";
-    r.pick.on_click = on_pick;
+    r.pick.on_click = Some(on_pick);
 }
 
 fn main() {
@@ -93,7 +93,7 @@ fn main() {
     app.ui.head.set("head");
     app.ui.cell.a.set("cell");
     app.ui.save.label = "save";
-    app.ui.save.on_click = on_save;
+    app.ui.save.on_click = Some(on_save);
     app.ui.list = Repeat::new(500, 12.0, bind);
 
     let mut st = [NodeState::default(); Ui::NODE_COUNT];

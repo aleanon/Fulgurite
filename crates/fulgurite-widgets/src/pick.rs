@@ -900,6 +900,10 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Picker<KIND, N, S> {
 
     /// What the trigger reads — and what `ui.resolve` answers with, so a
     /// drive can assert the *value* rather than a pixel.
+    ///
+    /// **Not `as_str`**, the name a widget that holds text reads it by
+    /// (M92/T92.99): a picker holds a colour, a date, a time or an index,
+    /// and this formats one, so it answers an owned `String`.
     pub fn text(&self) -> String {
         let c = &self.pad.content;
         match KIND {

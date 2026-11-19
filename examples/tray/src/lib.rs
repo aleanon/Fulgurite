@@ -231,9 +231,9 @@ fn window_state() -> TrayWindow {
     let mut w = TrayWindow::default();
     w.ui.title.set("opened from the tray");
     w.ui.close.label = "Close";
-    w.ui.close.on_click = |w, _| {
+    w.ui.close.on_click = Some(|w, _| {
         w.requests.push(Request::Close);
-    };
+    });
     w
 }
 

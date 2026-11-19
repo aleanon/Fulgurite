@@ -76,10 +76,10 @@ impl F {
         let mut app = App::default();
         app.ui.pin = Pin::new(Button::default(), 30.0, 40.0);
         app.ui.pin.content.label = "pinned";
-        app.ui.pin.content.on_click = bump;
+        app.ui.pin.content.on_click = Some(bump);
         app.ui.edge = Pin::new(Button::default(), -30.0, 20.0);
         app.ui.edge.content.label = "edge";
-        app.ui.edge.content.on_click = bump;
+        app.ui.edge.content.on_click = Some(bump);
         let mut styles = pass::default_styles(&app.ui);
         let (pin, edge) = (idx("pin"), idx("edge"));
         // Room on the left of both pins, so a press past the edge pin's

@@ -57,8 +57,8 @@ fn app() -> Counter {
     c.ui.title.set("tally");
     c.ui.bar.dec.label = "-".to_owned();
     c.ui.bar.inc.label = "+".to_owned();
-    c.ui.bar.dec.on_click = |c: &mut Counter, _| c.count -= 1;
-    c.ui.bar.inc.on_click = |c: &mut Counter, _| c.count += 1;
+    c.ui.bar.dec.on_click = Some(|c: &mut Counter, _| c.count -= 1);
+    c.ui.bar.inc.on_click = Some(|c: &mut Counter, _| c.count += 1);
     c
 }
 

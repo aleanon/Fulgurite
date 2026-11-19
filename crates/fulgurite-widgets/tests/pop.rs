@@ -83,9 +83,10 @@ fn sheet() -> Vec<Rule> {
 
 fn app() -> App {
     let mut a = App::default();
-    a.ui.scroll.content.pop = Pop::new(Button::default(), on_view);
+    a.ui.scroll.content.pop = Pop::new(Button::default());
+    a.ui.scroll.content.pop.on_view = Some(on_view);
     a.ui.scroll.content.pop.content.label = "waiting";
-    a.ui.scroll.content.pop.content.on_click = press;
+    a.ui.scroll.content.pop.content.on_click = Some(press);
     a
 }
 

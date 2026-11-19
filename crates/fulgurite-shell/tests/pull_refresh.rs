@@ -165,7 +165,7 @@ fn a_button_inside_keeps_its_click() {
     let mut app = BtnApp::default();
     app.ui.pull = PullToRefresh::new(Button::default());
     app.ui.pull.content.label = "Go";
-    app.ui.pull.content.on_click = |s: &mut BtnApp, _: &EventCtx| s.n += 1;
+    app.ui.pull.content.on_click = Some(|s: &mut BtnApp, _: &EventCtx| s.n += 1);
     let mut h: Host<BtnApp> = Host::new(app, 300, 300);
     h.pump();
     let b = fulgurite::style::index_of_wid(<BtnUi as Widget>::SUB_TABLE, "pull").unwrap() + 1;

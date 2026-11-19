@@ -38,7 +38,7 @@ fn host() -> Host<App> {
     let mut app = App::default();
     app.ui.modal = Modal::new(Dialog::default());
     app.ui.modal.panel.confirm.label = "Confirm";
-    app.ui.modal.panel.confirm.on_click = |s: &mut App, _: &EventCtx| s.confirmed += 1;
+    app.ui.modal.panel.confirm.on_click = Some(|s: &mut App, _: &EventCtx| s.confirmed += 1);
     app.ui.modal.open();
     let mut h = Host::new(app, 400, 300);
     h.pump();

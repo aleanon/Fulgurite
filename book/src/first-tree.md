@@ -78,7 +78,7 @@ what lets the label cache its measurement
 
 A handler is a plain `fn(&mut Tally, &EventCtx)` — no closure capture, no
 message enum, no dispatch table. It is attached by assignment
-(`c.ui.controls.inc.on_click = on_inc;`), which is why `Button<Tally>` is
+(`c.ui.controls.inc.on_click = Some(on_inc);`), which is why `Button<Tally>` is
 generic in the state type: the button knows what it is allowed to mutate,
 and the tree is not in it.
 

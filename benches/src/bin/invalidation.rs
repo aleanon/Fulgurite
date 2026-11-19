@@ -213,7 +213,7 @@ fn main() {
     // T90.4's menu query walks. The same tree with one button at its
     // head, since nothing in `Ten10` consumes a click; no menu hook.
     let mut host: Host<ClickTen10App> = Host::new(ClickTen10App::default(), 800, 600);
-    host.app.ui.go.on_click = |n: &mut u64, _: &fulgurite::event::EventCtx| *n += 1;
+    host.app.ui.go.on_click = Some(|n: &mut u64, _: &fulgurite::event::EventCtx| *n += 1);
     host.pump();
     let g = &host.states[1];
     let (gx, gy) = (g.pos.x + g.size.w / 2.0, g.pos.y + g.size.h / 2.0);

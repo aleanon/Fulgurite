@@ -190,7 +190,7 @@ fn a_split_application_keeps_the_arrow_in_the_field_and_redraws_the_caret() {
         let mut s = Split::default();
         s.ui.field.set_str(TEXT);
         s.ui.ok.label = "ok";
-        s.ui.ok.on_click = |s: &mut Store, _: &EventCtx| s.clicks += 1;
+        s.ui.ok.on_click = Some(|s: &mut Store, _: &EventCtx| s.clicks += 1);
         s
     };
     let mut e: Host<Split, Incremental, Everything> = host(make());

@@ -261,7 +261,7 @@ fn build() -> Plasma {
     body.title.set("A WGSL plasma, under glass");
     body.sub.set("GPU: the shader. Software: its fallback.");
     body.pause.label = "Pause / play".into();
-    body.pause.on_click = |c: &mut Clock, _: &EventCtx| c.paused = !c.paused;
+    body.pause.on_click = Some(|c: &mut Clock, _: &EventCtx| c.paused = !c.paused);
     app
 }
 

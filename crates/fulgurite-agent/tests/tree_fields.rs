@@ -85,7 +85,7 @@ type H = Host<Fx, Incremental, Everything>;
 
 fn host() -> H {
     let mut app = Fx::default();
-    app.ui.check.on_toggle = |s: &mut Store, _: &EventCtx| s.on = !s.on;
+    app.ui.check.on_toggle = Some(|s: &mut Store, _: &EventCtx| s.on = !s.on);
     app.ui.chooser.list.content.set_options(["one", "two", "three"]);
     app.ui.either.a.l.set("shown");
     app.ui.either.b.l.set("gone");

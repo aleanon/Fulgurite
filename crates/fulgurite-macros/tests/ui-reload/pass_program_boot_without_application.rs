@@ -41,7 +41,7 @@ fn on_inc(t: &mut Tally, _: &EventCtx) {
 
 fn boot() -> Counter {
     let mut c = Counter { ui: Ui::default(), tally: Tally::default() };
-    c.ui.inc.on_click = on_inc;
+    c.ui.inc.on_click = Some(on_inc);
     c
 }
 

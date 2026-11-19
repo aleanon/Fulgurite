@@ -101,7 +101,7 @@ fn a_picklist_is_chosen_from_the_keyboard() {
     println!(
         "picklist: Down x3, Enter handled {handled:?}; selected {:?} (expected Some(2), Cherry), trigger {:?}, open {}",
         f.app.ui.pl.selected(),
-        f.app.ui.pl.text(),
+        f.app.ui.pl.as_str(),
         f.app.ui.pl.is_open()
     );
     assert_eq!(f.app.ui.pl.selected(), Some(2), "the keyboard did not choose the third row");
@@ -217,7 +217,7 @@ const TREE: [Branch; 5] = [
 fn grid_row(b: &mut Button<Other>, i: usize, _: &()) {
     b.label = "row";
     let _ = i;
-    b.on_click = |o: &mut Other, cx: &EventCtx| o.chosen = cx.row;
+    b.on_click = Some(|o: &mut Other, cx: &EventCtx| o.chosen = cx.row);
 }
 
 #[derive(StaticTree, Default)]

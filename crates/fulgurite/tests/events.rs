@@ -69,7 +69,7 @@ fn bind_row(r: &mut RowT, _row: usize, _: &()) {
     r.icon.w = 10.0;
     r.icon.h = 10.0;
     r.pick.label = "p";
-    r.pick.on_click = on_pick;
+    r.pick.on_click = Some(on_pick);
 }
 
 struct Fixture {
@@ -84,7 +84,7 @@ impl Fixture {
         let mut app = App::default();
         app.ui.head.set("head");
         app.ui.save.label = "save";
-        app.ui.save.on_click = on_save;
+        app.ui.save.on_click = Some(on_save);
         app.ui.list = Repeat::new(100, 20.0, bind_row);
         let styles = pass::default_styles(&app.ui);
         let mut f = Fixture {
@@ -417,7 +417,7 @@ fn on_odd(r: &mut Ring, ctx: &EventCtx) {
 
 fn bind_parity(r: &mut RingRow, row: usize, _: &()) {
     r.pick.label = "p";
-    r.pick.on_click = if row.is_multiple_of(2) { on_even } else { on_odd };
+    r.pick.on_click = Some(if row.is_multiple_of(2) { on_even } else { on_odd });
 }
 
 /// Ten clicks on ten visible rows after scrolling `rows` rows; returns

@@ -5,7 +5,7 @@
 //! fraction from the press against the track it laid out and hands it to
 //! the application through `Node::take_action`; a press on the picture
 //! does nothing; the play button and a reader's actions on the video reach
-//! `on_toggle` and `on_seek`; and a `GifFeed` subscription paces its frames
+//! the play button's `on_click` and `on_seek`; and a `GifFeed` subscription paces its frames
 //! to their `pts_ms`, so the inbox never refuses one. The live half is
 //! `scripts/drive/widgets/video.py` (`just widget-drive Video`).
 
@@ -99,8 +99,8 @@ const H: u32 = 420;
 fn host() -> Host<Player> {
     let mut p = Player::default();
     p.ui.v = Video::new(fulgurite::display::ImageId(5), Size { w: 96.0, h: 96.0 });
-    p.ui.v.on_toggle = toggle;
-    p.ui.v.on_seek = seek;
+    p.ui.v.play.on_click = Some(toggle);
+    p.ui.v.on_seek = Some(seek);
     p.ui.v.duration_ms = 400;
     let mut h = Host::new(p, W, H);
     h.pump();
@@ -184,7 +184,7 @@ fn a_drag_seeks_at_its_press_and_its_release_only() {
 /// false, no handler ran. Accept direction: a press on the play button, on
 /// the same host, is handled and toggles once.
 ///
-/// *Injection:* `Video`'s handler answers `on_toggle` for the picture —
+/// *Injection:* `Video`'s handler answers the play button's for the picture —
 /// handled true and one toggle, by name.
 #[test]
 fn a_press_on_the_picture_does_nothing() {
@@ -201,7 +201,7 @@ fn a_press_on_the_picture_does_nothing() {
 }
 
 /// **A reader's actions on the video reach the application** — M54/T54.4's
-/// rule, through the same route: the default action runs `on_toggle`, and
+/// rule, through the same route: the default action runs the play button's `on_click`, and
 /// `SetValue(0.3)` runs `on_seek` with 0.3. And the play button's label
 /// says what it will do: "Play" while paused, "Pause" while playing.
 ///

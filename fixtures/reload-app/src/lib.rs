@@ -82,7 +82,7 @@ fn boot() -> Counter {
     panic!("this build's boot panics on purpose");
     let mut c = Counter { ui: Ui::default(), tally: Tally::default(), name: boot_name() };
     c.ui.inc.label = "+";
-    c.ui.inc.on_click = on_inc;
+    c.ui.inc.on_click = Some(on_inc);
     c
 }
 

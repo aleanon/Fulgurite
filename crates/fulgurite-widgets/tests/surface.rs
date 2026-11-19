@@ -80,9 +80,9 @@ impl F {
     fn new() -> Self {
         let mut app = App::default();
         app.ui.card.content.label = "on the card";
-        app.ui.card.content.on_click = bump;
+        app.ui.card.content.on_click = Some(bump);
         app.ui.tip.content.label = "hover me";
-        app.ui.tip.content.on_click = bump;
+        app.ui.tip.content.on_click = Some(bump);
         app.ui.tip.tip.content = Toast::new("the tip");
         let styles = pass::default_styles(&app.ui);
         let mut f = F {

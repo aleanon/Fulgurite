@@ -141,8 +141,8 @@ fn click<A: fulgurite::event::App>(h: &mut Host<A>, i: usize) {
 fn one_component_serves_two_state_types() {
     // Application one.
     let mut vol = VolumeApp::default();
-    vol.ui.less.on_click = |v: &mut Volume, _: &EventCtx| v.tenths -= 1;
-    vol.ui.more.on_click = |v: &mut Volume, _: &EventCtx| v.tenths += 1;
+    vol.ui.less.on_click = Some(|v: &mut Volume, _: &EventCtx| v.tenths -= 1);
+    vol.ui.more.on_click = Some(|v: &mut Volume, _: &EventCtx| v.tenths += 1);
     let mut h: Host<VolumeApp> = Host::new(vol, 320, 120);
     h.set_stylesheet(&sheet());
     h.pump();
@@ -157,10 +157,10 @@ fn one_component_serves_two_state_types() {
 
     // Application two: the same component, another state type, nested.
     let mut rd = ReaderApp::default();
-    rd.ui.pager.more.on_click = |r: &mut Reader, _: &EventCtx| {
+    rd.ui.pager.more.on_click = Some(|r: &mut Reader, _: &EventCtx| {
         r.page += 1;
         r.turned += 1;
-    };
+    });
     let mut h2: Host<ReaderApp> = Host::new(rd, 320, 120);
     h2.set_stylesheet(&sheet());
     h2.pump();

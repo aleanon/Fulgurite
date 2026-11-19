@@ -75,7 +75,7 @@ fn on_click(s: &mut Work, _: &fulgurite::EventCtx) {
 
 fn host() -> Host<Work, Rebuild> {
     let mut app = Work::default();
-    app.ui.go.on_click = on_click;
+    app.ui.go.on_click = Some(on_click);
     let mut h: Host<Work, Rebuild> = Host::new(app, 200, 100);
     h.pump();
     h
@@ -252,7 +252,7 @@ fn on_click_thrice(s: &mut Small, _: &fulgurite::EventCtx) {
 #[test]
 fn a_two_slot_outbox_refuses_the_third_push_and_the_host_reads_it() {
     let mut app = Small::default();
-    app.ui.go.on_click = on_click_thrice;
+    app.ui.go.on_click = Some(on_click_thrice);
     let mut h: Host<Small, Rebuild> = Host::new(app, 200, 100);
     h.set_spawner(Box::new(Immediate));
     h.pump();

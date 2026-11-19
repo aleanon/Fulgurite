@@ -117,6 +117,10 @@ dev-shape:
     # M54/T54.1: the screen-reader tree without the agent -- NodeDesc stays
     # 48 B, and the widgets still publish roles, under `a11y` alone.
     cargo test -p fulgurite-widgets --features a11y --test a11y_roles --test desc_size
+    # M92/T92.99: no showcase demo shows a control nobody wired. Behind the
+    # showcase's `agent`, which is what gives a node its stats, so the
+    # workspace run above compiles it out.
+    cargo test -q -p showcase --features agent no_demo_leaves_a_control_unwired
     # M54/T54.7: a dropped file's translation is behind `dnd`.
     cargo test -p fulgurite-winit --features dnd --test translate
     # M43/T43.9: the golden gates. Both need `truetype` OFF (a golden with

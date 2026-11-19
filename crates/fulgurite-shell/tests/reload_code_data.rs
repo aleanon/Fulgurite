@@ -50,7 +50,7 @@ fn build(v2: bool) -> Page {
         ..Ui::default()
     };
     ui.save.label = String::from(if v2 { "Store" } else { "Save" });
-    ui.save.on_click = on_save;
+    ui.save.on_click = Some(on_save);
     ui.title.set(String::from(if v2 { "Title v2" } else { "Title v1" }));
     Page { ui, count: 0 }
 }

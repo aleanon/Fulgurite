@@ -496,14 +496,16 @@ impl<W: Widget> Node for Pin<W> {
 pub struct Pop<S: 'static, W: Widget> {
     pub content: W,
     /// Run when the pop enters or leaves the view; `ctx.event` is
-    /// `Event::Visibility { visible }`. A no-op by default.
-    pub on_view: fn(&mut S, &fulgurite::event::EventCtx),
+    /// `Event::Visibility { visible }`. `None` until wired (the crate's
+    /// convention, [`crate::ops::Button`]); a pop that tells nobody is
+    /// still a wrapper, so it is not reported as unwired.
+    pub on_view: Option<fn(&mut S, &fulgurite::event::EventCtx)>,
     visible: bool,
 }
 
 impl<S: 'static, W: Widget + Default> Default for Pop<S, W> {
     fn default() -> Self {
-        Pop { content: W::default(), on_view: crate::ops::ignore_click::<S>, visible: false }
+        Pop { content: W::default(), on_view: None, visible: false }
     }
 }
 
@@ -511,9 +513,11 @@ impl<S: 'static, W: Widget> Pop<S, W> {
     /// Content index, relative to this node.
     const AT: usize = 1;
 
-    /// `content`, with `on_view` run as it enters and leaves the view.
-    pub fn new(content: W, on_view: fn(&mut S, &fulgurite::event::EventCtx)) -> Self {
-        Pop { content, on_view, visible: false }
+    /// `content`, telling nobody yet: assign `on_view` to be told as it
+    /// enters and leaves the view. No constructor in this crate takes a
+    /// handler (M92/T92.99).
+    pub fn new(content: W) -> Self {
+        Pop { content, on_view: None, visible: false }
     }
 
     /// Whether the last visibility the host delivered was "in view".
@@ -1251,7 +1255,7 @@ where
         sel: fulgurite::event::NodeSel,
     ) -> Option<fn(&mut S, &fulgurite::event::EventCtx)> {
         if sel.i == 0 {
-            return sel.is_visibility().then_some(self.on_view);
+            return if sel.is_visibility() { self.on_view } else { None };
         }
         self.content
             .handler(fulgurite::event::NodeSel { i: sel.i - Self::AT, inner: sel.inner })

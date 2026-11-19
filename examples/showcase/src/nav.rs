@@ -53,15 +53,14 @@ pub struct NavRow<S: 'static> {
     pub label: &'static str,
     pub kind: RowKind,
     pub selected: bool,
-    pub on_click: fn(&mut S, &EventCtx),
+    /// `None` until wired: the widget crate's convention (M92/T92.99).
+    pub on_click: Option<fn(&mut S, &EventCtx)>,
     measured: FoldedText,
 }
 
-fn ignore<S>(_: &mut S, _: &EventCtx) {}
-
 impl<S> Default for NavRow<S> {
     fn default() -> Self {
-        NavRow { label: "", kind: RowKind::Item, selected: false, on_click: ignore::<S>, measured: FoldedText::new() }
+        NavRow { label: "", kind: RowKind::Item, selected: false, on_click: None, measured: FoldedText::new() }
     }
 }
 
@@ -195,7 +194,7 @@ impl<S: 'static> Handlers<S> for NavRow<S> {
     fn handler(&self, _sel: NodeSel) -> Option<fn(&mut S, &EventCtx)> {
         match self.kind {
             RowKind::Heading => None,
-            RowKind::Item => Some(self.on_click),
+            RowKind::Item => self.on_click,
         }
     }
 }

@@ -156,8 +156,8 @@ fn a_pick_list_takes_no_typing() {
         h.post(Event::Text { ch });
     }
     h.pump();
-    println!("after typing xy: {:?}, selected {:?}", h.app.ui.pick.text(), h.app.ui.pick.selected());
-    assert_eq!(h.app.ui.pick.text(), "Apple", "typing edited a pick list's shown choice");
+    println!("after typing xy: {:?}, selected {:?}", h.app.ui.pick.as_str(), h.app.ui.pick.selected());
+    assert_eq!(h.app.ui.pick.as_str(), "Apple", "typing edited a pick list's shown choice");
 }
 
 /// Down opens and walks the rows, Enter chooses — for both kinds.
@@ -192,13 +192,13 @@ fn an_abandoned_combobox_query_reverts() {
         h.post(Event::Text { ch });
     }
     h.pump();
-    assert_ne!(h.app.ui.combo.text(), "Apple", "setup: typing did not change the field");
+    assert_ne!(h.app.ui.combo.as_str(), "Apple", "setup: typing did not change the field");
     h.post(Event::Key { key: Key::Tab, down: true });
     h.post(Event::Key { key: Key::Tab, down: false });
     h.pump();
     h.pump();
-    println!("after Tab away: {:?}", h.app.ui.combo.text());
-    assert_eq!(h.app.ui.combo.text(), "Apple", "the abandoned query stayed in the field");
+    println!("after Tab away: {:?}", h.app.ui.combo.as_str());
+    assert_eq!(h.app.ui.combo.as_str(), "Apple", "the abandoned query stayed in the field");
 }
 
 /// **A press on a filtered list chooses the row it lands on** — through
@@ -237,9 +237,9 @@ fn a_press_on_a_filtered_list_chooses_the_row_it_lands_on() {
     let (x, y) = (list.pos.x + 40.0, list.pos.y + 6.0 + 30.0 * 2.0 + 15.0);
     click(&mut h, x, y);
     println!("pressed the third of {shown:?}: chose {:?} ({:?}), focus {:?}",
-             h.app.ui.combo.selected(), h.app.ui.combo.text(), h.input.focus);
-    assert_eq!(h.app.ui.combo.selected(), Some(3), "the third visible row chose {:?}, not Damson", h.app.ui.combo.text());
-    assert_eq!(h.app.ui.combo.text(), "Damson");
+             h.app.ui.combo.selected(), h.app.ui.combo.as_str(), h.input.focus);
+    assert_eq!(h.app.ui.combo.selected(), Some(3), "the third visible row chose {:?}, not Damson", h.app.ui.combo.as_str());
+    assert_eq!(h.app.ui.combo.as_str(), "Damson");
     assert_eq!(h.input.focus, Some(field), "a press on the field's own list took focus from it");
 }
 
@@ -269,7 +269,7 @@ fn after_a_choice_the_combobox_is_ready_again() {
     let list = h.states[part("combo", "chooser-list")];
     let (x, y) = (list.pos.x + 40.0, list.pos.y + 6.0 + 30.0 + 15.0);
     click(&mut h, x, y);
-    assert_eq!(h.app.ui.combo.text(), "Banana", "setup: the second row of the filtered list did not choose Banana");
+    assert_eq!(h.app.ui.combo.as_str(), "Banana", "setup: the second row of the filtered list did not choose Banana");
     assert!(!is_open(&h, "combo"), "setup: the choice did not close the list");
     let capture = h.input.capture;
     let caret0 = h.app.ui.combo.trigger.caret();

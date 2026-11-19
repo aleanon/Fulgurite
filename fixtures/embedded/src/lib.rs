@@ -147,9 +147,9 @@ macro_rules! panel_tree {
                 p.ui.badge.w = 24.0;
                 p.ui.badge.h = 8.0;
                 p.ui.controls.dec.label = "-";
-                p.ui.controls.dec.on_click = $app::on_dec;
+                p.ui.controls.dec.on_click = Some($app::on_dec);
                 p.ui.controls.inc.label = "+";
-                p.ui.controls.inc.on_click = $app::on_inc;
+                p.ui.controls.inc.on_click = Some($app::on_inc);
                 p
             }
         }
@@ -1028,10 +1028,10 @@ impl Deck {
     /// leaves a second copy of the application on the stack.
     pub fn arm(&mut self) {
         self.ui.inc.label = "+";
-        self.ui.inc.on_click = |d: &mut Deck, _: &EventCtx| d.clicks += 1;
+        self.ui.inc.on_click = Some(|d: &mut Deck, _: &EventCtx| d.clicks += 1);
         self.ui.open.label = "menu";
-        self.ui.open.on_click = |d: &mut Deck, _: &EventCtx| d.ui.menu.open = true;
-        self.ui.switch.on_toggle = |d: &mut Deck, _: &EventCtx| d.armed = !d.armed;
+        self.ui.open.on_click = Some(|d: &mut Deck, _: &EventCtx| d.ui.menu.open = true);
+        self.ui.switch.on_toggle = Some(|d: &mut Deck, _: &EventCtx| d.armed = !d.armed);
         self.ui.menu.content.pick.label = "pick";
         // A dialog: Tab stays inside it. A menu would be dismissed by
         // Tab, and the script's Escape would find nothing to close.

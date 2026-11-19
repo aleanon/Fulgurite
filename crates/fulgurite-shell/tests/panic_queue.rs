@@ -46,9 +46,9 @@ struct Fx {
 fn boot() -> Fx {
     let mut f = Fx::default();
     f.ui.boom.label = "boom";
-    f.ui.boom.on_click = |_: &mut Fx, _: &EventCtx| panic!("a handler panicked on purpose (M91/T91.37)");
+    f.ui.boom.on_click = Some(|_: &mut Fx, _: &EventCtx| panic!("a handler panicked on purpose (M91/T91.37)"));
     f.ui.count.label = "count";
-    f.ui.count.on_click = |f: &mut Fx, _: &EventCtx| f.clicks += 1;
+    f.ui.count.on_click = Some(|f: &mut Fx, _: &EventCtx| f.clicks += 1);
     f
 }
 

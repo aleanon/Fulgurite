@@ -89,9 +89,9 @@ fn app() -> Counter {
     let mut c = Counter::default();
     c.ui.card.title.set("tally");
     c.ui.card.bar.dec.label = "-1".into();
-    c.ui.card.bar.dec.on_click = |c: &mut Counter, _| c.count -= 1;
+    c.ui.card.bar.dec.on_click = Some(|c: &mut Counter, _| c.count -= 1);
     c.ui.card.bar.inc.label = "+1".into();
-    c.ui.card.bar.inc.on_click = |c: &mut Counter, _| c.count += 1;
+    c.ui.card.bar.inc.on_click = Some(|c: &mut Counter, _| c.count += 1);
     c
 }
 

@@ -71,7 +71,7 @@ impl Host {
         let mut app = App::default();
         app.ui.head.set("title");
         app.ui.panel.save.label = "save";
-        app.ui.panel.save.on_click = |a: &mut App, _: &EventCtx| a.saves += 1;
+        app.ui.panel.save.on_click = Some(|a: &mut App, _: &EventCtx| a.saves += 1);
         app.ui.panel.cover = if covered { Fixed { w: 200.0, h: 120.0 } } else { Fixed { w: 0.0, h: 0.0 } };
         let styles = pass::default_styles(&app.ui);
         let mut h = Host {
