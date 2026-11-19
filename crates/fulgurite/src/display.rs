@@ -153,6 +153,22 @@ fn has_area(r: Rect) -> bool {
     r[2] > r[0] && r[3] > r[1]
 }
 
+/// **One paint command.** Exhaustive on purpose, where six of the core's
+/// other enums took `#[non_exhaustive]` in M92/T92.23 (R-g-trait-8).
+///
+/// A renderer matches every command, and so does a painter that wraps
+/// another. `#[non_exhaustive]` would force a wildcard arm into each of
+/// them, and a wildcard arm draws nothing for a command it has never
+/// heard of: the build passes and a pixel is missing, which is the
+/// `Deferring` defect (a wrapper that inherited four provided methods
+/// and dropped every line and image under an overlay). Measured when
+/// this was decided: the attribute broke four matches outside this crate
+/// before the first dependent crate stopped compiling, in the software
+/// rasteriser, the SVG writer and two tests, and each is a place where
+/// "not handled" must be a build error. So a new command breaks every
+/// renderer, and that is the feature. The shader variants are behind the
+/// core's `shader` and `cfg(fulgurite_shader)` outside it (owner decision
+/// D3, `docs/plan-gpu-extension.md`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Cmd {
     Rect { rect: Rect, color: Color },

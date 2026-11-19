@@ -68,7 +68,14 @@ pub enum ClipFormat {
 ///
 /// `tag` is the application's own name for the request; the answer comes
 /// back to [`App::answered`](crate::event::App::answered) with it.
+///
+/// `#[non_exhaustive]` (M92/T92.23, R-g-trait-8), which is what
+/// "append-only" needs to be true for a host outside this workspace. A
+/// host's `match` therefore ends in a wildcard arm, and that arm must
+/// **refuse, not drop**: [`Request::tag`] says whether the request is
+/// owed an answer, and the window crate answers `Refusal::Unsupported`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Request {
     /// What the renderer drew, answered [`Answer::Image`] in physical
     /// pixels — the window's `Backend::frame_rgba`, after the frame's
@@ -287,7 +294,11 @@ pub enum Refusal {
 /// **What comes back for a request**, borrowed for the
 /// [`App::answered`](crate::event::App::answered) call and no longer: a
 /// message that wants the pixels or the text copies what it keeps.
+///
+/// `#[non_exhaustive]` (M92/T92.23, R-g-trait-8): an application matches
+/// the answers to what it asked, so one added later breaks nothing.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum Answer<'a> {
     /// A screenshot: RGBA8, `width × height` **physical** pixels, `scale`
     /// physical per logical. Or, since M88/T88.5, a clipboard image read

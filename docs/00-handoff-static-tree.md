@@ -1086,6 +1086,18 @@ and adds the JSON view, `probe`, `stats` and the `src` stamp (72 B).
 `docs/plan-a11y-platform.md` §2.1; the sizes are asserted by
 `crates/fulgurite-widgets/tests/desc_size.rs`.
 
+**DECIDED 2026-11-19 (M92/T92.23): the two features are the core's
+alone, and neither reshapes anything.** A widget outside the core
+writes its `observe`, `probe` and `stats` inside the core's public
+`a11y_items!` and `observe_items!`, so no widget crate has a feature to
+keep equal to the core's; `fulgurite-widgets`' own are forwards.
+`Node::node_count` is required in every build. A control's accessible
+name is `widget::SpokenName`, one type in every build. Six enums are
+`#[non_exhaustive]` and `Event` a seventh; `Cmd` stays exhaustive, and
+its rustdoc says why. `docs/results-widget-crate.md` ("One feature
+seam") has what was removed; `scripts/check_feature_seam.sh` is the
+gate.
+
 **DECIDED 2026-09-27 (M54/T54.2): the platform adapter is the window
 crate's, and a turnkey application is accessible when it asks.** "One
 implementation serves both screen readers and agents" was true of the
@@ -1120,7 +1132,8 @@ structure.** `Node::node(i)` answers with an enclosing container inside a
 branch that is not laid out, and the agent must not paint or probe that
 container at `i`. It told them apart by address and kind, which a
 same-kind wrapper at offset 0 defeated (`Glass<Glass<Label>>`, R13-F5).
-Now `Node::node_count` — required under `observe`, emitted by the derive
+Now `Node::node_count` — required (in every build since M92/T92.23; at
+first only under `observe`), emitted by the derive
 and `leaf_common!`, one `node_count!()` line in a hand-written impl —
 is compared with the table's subtree size at `i`: an ancestor's is
 always larger (`fulgurite_agent::live_nodes_with`).

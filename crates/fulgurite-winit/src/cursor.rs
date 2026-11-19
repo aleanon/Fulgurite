@@ -22,9 +22,13 @@ pub fn apply(window: &Window, want: Cursor, shown: &mut Cursor) {
 ///
 /// Total, deliberately: every variant maps to a real platform cursor.
 /// A shape that cannot be mapped would be a silent no-op, which is why
-/// `Cursor` is a closed enum rather than a string.
-/// Total is what the compiler checks; *which* icon each arm names is the
-/// table in this file's test (M91/R-l-45).
+/// `Cursor` is an enum rather than a string.
+///
+/// `Cursor` is `#[non_exhaustive]` since M92/T92.23, so the compiler no
+/// longer checks that this is total: the match needs a wildcard arm, and
+/// the wildcard is that silent no-op. This file's test checks it
+/// instead, over `Cursor::ALL`, with *which* icon each arm names
+/// (M91/R-l-45).
 pub fn icon(c: Cursor) -> CursorIcon {
     match c {
         Cursor::Default => CursorIcon::Default,
@@ -35,6 +39,9 @@ pub fn icon(c: Cursor) -> CursorIcon {
         Cursor::ColResize => CursorIcon::ColResize,
         Cursor::RowResize => CursorIcon::RowResize,
         Cursor::NotAllowed => CursorIcon::NotAllowed,
+        // A shape the core gained and this host has not mapped. The test
+        // below fails on it; a user sees the default arrow.
+        _ => CursorIcon::Default,
     }
 }
 
@@ -60,22 +67,16 @@ mod tests {
             (Cursor::RowResize, CursorIcon::RowResize, "row-resize"),
             (Cursor::NotAllowed, CursorIcon::NotAllowed, "not-allowed"),
         ];
-        // Every variant is in the table: an exhaustive match with no
-        // wildcard, so a ninth `Cursor` does not compile here until it
-        // has a row.
-        let row = |c: Cursor| match c {
-            Cursor::Default => 0,
-            Cursor::Text => 1,
-            Cursor::Pointer => 2,
-            Cursor::Grab => 3,
-            Cursor::Grabbing => 4,
-            Cursor::ColResize => 5,
-            Cursor::RowResize => 6,
-            Cursor::NotAllowed => 7,
-        };
+        // Every variant is in the table. `Cursor` is `#[non_exhaustive]`
+        // (M92/T92.23), so a `match` here cannot say so; `Cursor::ALL`
+        // can, and the core holds it to the enum. A ninth `Cursor` fails
+        // here until it has a row, and until `icon` maps it to something
+        // other than the wildcard's default arrow.
+        println!("the table has {} rows; Cursor::ALL has {}", table.len(), Cursor::ALL.len());
+        assert_eq!(table.len(), Cursor::ALL.len(), "a cursor shape has no row in this table");
         let mut wrong = Vec::new();
         for (k, (c, want, css)) in table.iter().enumerate() {
-            assert_eq!(row(*c), k, "setup: the table's rows are out of order");
+            assert_eq!(Cursor::ALL[k], *c, "setup: the table's rows are not Cursor::ALL's order");
             let got = icon(*c);
             println!("{c:?} -> {got:?} ({}), want {want:?} ({css})", got.name());
             // The CSS name too: what the platform is asked for by.

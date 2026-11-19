@@ -20,6 +20,11 @@ use crate::desc::Point;
 /// (`docs/plan-desktop.md` T14.2). Modifiers are *state* — [`Mods`] —
 /// not keys: a `Key::Shift` would let a widget see a shortcut
 /// half-pressed.
+///
+/// `#[non_exhaustive]` (M92/T92.23, R-g-trait-8): a key added later is
+/// not a break for a crate outside this workspace, which matches the few
+/// keys it handles and ignores the rest.
+#[non_exhaustive]
 pub enum Key {
     Enter,
     /// Activates the focused control. Added M11/T11.1: every desktop
@@ -223,8 +228,18 @@ pub const SCROLL_END_MS: f32 = 150.0;
 /// half second toolkits wait before a tooltip.
 pub const LINGER_MS: f32 = 500.0;
 
+/// **What a widget is told.** `#[non_exhaustive]` since M92/T92.23
+/// (R-g-trait-8): the roadmap keeps appending variants, and a widget
+/// outside this workspace that matched every one would stop compiling at
+/// each. Measured before it was applied: **no crate outside this one
+/// matched `Event` without a wildcard arm** (the attribute broke 0 sites
+/// in the workspace), so exhaustiveness was protecting nothing, and the
+/// attribute forces no wildcard that was not already written. A host
+/// still constructs every variant. `Cmd` is the opposite case and stays
+/// exhaustive; its rustdoc says why.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "observe", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub enum Event {
     /// `clicks` is 1, 2 or 3 — a single, double or triple click.
     ///
@@ -459,8 +474,13 @@ pub enum Event {
 /// window crate maps the platform's actions onto it. **`f32`, not
 /// accesskit's `f64`**: `Event` is 16 B and asserted, and the
 /// interactive firmware links no soft-`f64` code (M52/T52.2).
+///
+/// `#[non_exhaustive]` (M92/T92.23, R-g-trait-8): a widget handles the
+/// actions it publishes and ignores the others, so one added later
+/// breaks nothing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "observe", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub enum Action {
     /// Activate: what a click or Enter does.
     Default,

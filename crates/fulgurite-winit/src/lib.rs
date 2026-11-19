@@ -2515,6 +2515,15 @@ impl Win {
                         (None, _) => session.answer(tag, Answer::Refused(Refusal::Empty)),
                     }
                 }
+                // `Request` is `#[non_exhaustive]` (M92/T92.23,
+                // R-g-trait-8): a request the core gained and this host
+                // has no arm for is **refused, not dropped**, when it
+                // carries a tag to answer.
+                other => {
+                    if let Some(tag) = other.tag() {
+                        session.answer(tag, Answer::Refused(Refusal::Unsupported));
+                    }
+                }
             }
         }
         windows

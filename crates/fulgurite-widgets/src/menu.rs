@@ -253,6 +253,10 @@ fn accel_label(key: Key, mods: Mods) -> String {
         Key::Up => s.push_str("Up"),
         Key::Down => s.push_str("Down"),
         Key::Menu => s.push_str("Menu"),
+        // `Key` is `#[non_exhaustive]` (M92/T92.23, R-g-trait-8): a key
+        // added later shows its variant's name until it is given a label
+        // here, which is wrong only in being long.
+        other => s.push_str(&alloc::format!("{other:?}")),
     }
     s
 }

@@ -923,6 +923,73 @@ R-g-feat-9, R-g-widgets-8, R-g-trait-8).
   task: a wildcard arm in a renderer or wrapper drops a new variant in
   silence, which is the `Deferring` defect AGENT.md records. Either
   they stay exhaustive, or rule 4's wrapper injection covers them.
+- **Built 2026-11-19.** `docs/results-widget-crate.md` ("One feature
+  seam") has what was removed, and `docs/results-embedded.md`
+  ("`node_count` in every build") the firmware figures.
+  - R-g-api-7. Red on the default feature set: 0 named sidebar tabs, 0
+    named headings, and `#readout` of role `GenericContainer` with no
+    value. Green: 18 named tabs, 2 headings, role `Label`, value
+    "value: 0.00". The test is compiled only where the showcase's `agent`
+    is off, which is stronger than asserting it.
+  - R-g-feat-4. Red: the fixture's impl without `node_count!()` built
+    (exit 0) without the core's `observe` and was E0046 with it. Green:
+    E0046 both ways. **K4 did not fire**: +40 B of `.text` and +44 B of
+    `.rodata` on `firmware_interactive` against 550, and +0 on the other
+    four. The associated-const alternative was not built.
+  - R-g-feat-9. The macros are `a11y_items!` and `observe_items!`, and
+    the hidden names are gone (D4; the derive emits the public one).
+    `fulgurite-widgets` uses them at 53 `observe` impls and 18 `probe`
+    or `stats` overrides; its `a11y` and `observe` are forwards, its two
+    const assertions are deleted, and it no longer depends on accesskit.
+    Red: `fixtures/widget-ext` with its `observe` behind a feature of
+    its own read role `GenericContainer`, value `None`. Green: role
+    `Meter`, value 0.25.
+  - **Three things the task did not foresee.** The window crate
+    depended on the widgets crate only to forward its `a11y`; that
+    dependency is removed, and `agent` names nothing beside itself. A
+    widgets build with no `alloc` of its own in a graph with the core's
+    `observe` on had 29 unresolved `alloc::` paths, a graph the old
+    assertion had refused before anyone saw them; the core re-exports
+    `alloc` under `observe` for it. And the plant that removed the
+    agent's `fulgurite-widgets/observe` and expected the refusal
+    (`agent-alone`) cannot go red any more, which is the fix; two plants
+    on `scripts/check_feature_seam.sh` replace it.
+  - R-g-widgets-8. The twelve names are `fulgurite::widget::SpokenName`,
+    a string with the core's `a11y` and zero-sized without it, with
+    `set_label` and `label` (or `set_alt` and `alt`) in every build.
+    **The Show as written cannot hold and the plan's fix would have
+    broken every toggle**: with a private field the review's literal is
+    refused in both builds, and so is `Toggle { on, on_toggle,
+    ..Default::default() }` outside the crate (E0451), which is how a
+    toggle is written. So eleven are private and `Toggle`'s, whose other
+    fields are all public, is a public field of the one type. Red on the
+    parent: the review's three-field literal built without `a11y` and
+    was E0063 with it. Green: a four-field literal builds both ways
+    (`widget_ext::muted`), and the three-field one is E0063 both ways.
+  - R-g-trait-8, decided per enum. `Key`, `Request`, `Answer`, `Action`,
+    `Role` and `Cursor` take `#[non_exhaustive]`. **`Event` takes it
+    too**: applied as a probe it broke 0 matches in the workspace, so
+    exhaustiveness was protecting nothing and no wildcard arm is forced
+    that was not already written. **`Cmd` stays exhaustive**: the same
+    probe broke 4 matches before the first dependent crate stopped
+    compiling (the software rasteriser, the SVG writer, two tests), each
+    a place where an unhandled command must be a build error. Three
+    matches outside the core needed a wildcard, and none drops in
+    silence: a host refuses an unknown `Request` that carries a tag; a
+    menu shows an unknown `Key` by its variant name; and an unknown
+    `Cursor` is the default arrow, which `Cursor::ALL` turns into a
+    failing test in the window crate (shown red by deleting one arm:
+    "NotAllowed maps to Default, not NotAllowed").
+  - The read of `a11y.rs` (120 lines) and `observe.rs` (487) found no
+    defect in what they do and four gaps in what a screen reader is
+    told, none shown red. A scroller publishes no clip, no offset and no
+    scroll action, so content scrolled out of it is in the tree at
+    bounds outside the viewport, unhidden, and an assistive technology
+    cannot scroll to it. `action_of` drops a text `SetValue` and every
+    scroll action. An action on a repeater row's control is routed only
+    when it is the default action. And `instance_id` asserts the
+    container index in debug builds only, and the row and template
+    fields never. They are reported for filing.
 
 **T92.24 — the platforms nothing builds** (R-g-feat-7, R-g-deps-5,
 R-g-desk-12, R-g-mob-7).

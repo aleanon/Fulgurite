@@ -138,8 +138,17 @@ pub enum Align {
 /// shape nothing here can express is a reason to add a variant, not to
 /// make this an open string — the windowing layer has to map it to a
 /// platform cursor, and an unmappable name is a silent no-op.
+///
+/// **`#[non_exhaustive]`** since M92/T92.23 (R-g-trait-8), so a shape
+/// added later is not a break for a host outside this workspace. A host
+/// therefore maps with a wildcard arm, and the wildcard is the silent
+/// no-op above; [`Cursor::ALL`] is what closes it. A host's test walks
+/// it and asserts each shape has a row of its own, as the window crate's
+/// does (`cursor.rs`), so a ninth shape fails that test until it is
+/// mapped, where it used to fail the build.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "observe", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub enum Cursor {
     #[default]
     Default,
@@ -153,6 +162,54 @@ pub enum Cursor {
     RowResize,
     /// Over a control that is present but will not respond.
     NotAllowed,
+}
+
+impl Cursor {
+    /// **Every shape, in declaration order.** The enum is
+    /// `#[non_exhaustive]`, so a host cannot hold its own mapping to the
+    /// whole set with a `match`; it walks this in a test instead. Held to
+    /// the enum by an exhaustive match inside this crate
+    /// (`every_cursor_is_in_all`): a variant added without a row here does
+    /// not compile there.
+    pub const ALL: &'static [Cursor] = &[
+        Cursor::Default,
+        Cursor::Text,
+        Cursor::Pointer,
+        Cursor::Grab,
+        Cursor::Grabbing,
+        Cursor::ColResize,
+        Cursor::RowResize,
+        Cursor::NotAllowed,
+    ];
+}
+
+#[cfg(test)]
+mod cursor_tests {
+    use super::Cursor;
+
+    /// `Cursor::ALL` is the whole enum: the match has no wildcard, so a
+    /// new variant must be given an index, and the index must be its
+    /// place in `ALL`.
+    #[test]
+    fn every_cursor_is_in_all() {
+        let index = |c: Cursor| match c {
+            Cursor::Default => 0,
+            Cursor::Text => 1,
+            Cursor::Pointer => 2,
+            Cursor::Grab => 3,
+            Cursor::Grabbing => 4,
+            Cursor::ColResize => 5,
+            Cursor::RowResize => 6,
+            Cursor::NotAllowed => 7,
+        };
+        // The highest index the match hands out, plus one, is the count.
+        let count = index(Cursor::NotAllowed) + 1;
+        println!("Cursor::ALL has {} shapes; the enum has {count}", Cursor::ALL.len());
+        assert_eq!(Cursor::ALL.len(), count, "a shape is missing from Cursor::ALL");
+        for (k, c) in Cursor::ALL.iter().enumerate() {
+            assert_eq!(index(*c), k, "{c:?} is out of place in Cursor::ALL");
+        }
+    }
 }
 
 /// What a single-line text does when it does not fit its box —
@@ -879,7 +936,12 @@ impl Palette {
 /// swapped; a rule that says `color(INK)` keeps `INK` under every
 /// palette. One byte, so a sheet of them costs what a sheet of colours
 /// did.
+///
+/// `#[non_exhaustive]` (M92/T92.23, R-g-trait-8): M57/A8 added seven
+/// roles at once, and a crate outside this workspace that matched them
+/// all would not have compiled afterwards.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Role {
     Page,
     Surface,
