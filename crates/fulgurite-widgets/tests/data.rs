@@ -14,7 +14,12 @@ use fulgurite::event::{Event, EventCtx, Key};
 use fulgurite_widgets::ops::Label;
 use fulgurite::widget::{Node, Widget};
 use fulgurite::{Constraints, NodeState, Point, StaticTree};
-use fulgurite_widgets::{PageSlot, Branch, DataGrid, Pagination, Tree, MAX_TREE_NODES};
+use fulgurite_widgets::{PageSlot, Branch, Pagination};
+
+// The capacities are the application's (M92/T92.92), so a test names its
+// own: a tree of up to fourteen rows, a grid of up to three columns.
+type Tree = fulgurite_widgets::Tree<14>;
+type DataGrid<R, D> = fulgurite_widgets::DataGrid<R, D, 3>;
 
 const VIEW: Constraints = Constraints { min_w: 0.0, max_w: 400.0, min_h: 0.0, max_h: 400.0 };
 
@@ -162,7 +167,7 @@ fn the_keyboard_steps_and_jumps() {
 // ---- Tree ------------------------------------------------------------
 
 fn sample() -> Tree {
-    Tree::new(&[
+    Tree::new([
         Branch::new("src", 0),
         Branch::new("lib.rs", 1),
         Branch::new("widgets", 1),
@@ -228,7 +233,7 @@ fn a_leaf_does_not_toggle() {
 /// two.
 #[test]
 fn a_press_after_a_collapse_reads_the_visible_row_not_the_raw_one() {
-    let mut t = Tree::new(&[
+    let mut t = Tree::new([
         Branch::new("src", 0),      // 0, parent
         Branch::new("lib.rs", 1),   // 1, leaf
         Branch::new("widgets", 1),  // 2, parent
@@ -253,11 +258,36 @@ fn a_press_after_a_collapse_reads_the_visible_row_not_the_raw_one() {
     assert_eq!(t.visible(), 2, "collapsing `docs` should hide `book.md`");
 }
 
+/// **A tree holds what its type says, and counts what it could not** —
+/// M92/T92.92 (R-g-api-4, R-g-widgets-4). The capacity was a module
+/// constant of thirty-two: a tree of forty branches counted 32 and said
+/// nothing. It is the type's `N` now, so forty fit in a `Tree<40>`;
+/// given to a `Tree<32>`, the last eight are counted.
 #[test]
-fn it_truncates_rather_than_refusing() {
-    let many: Vec<Branch> = (0..MAX_TREE_NODES + 10).map(|_| Branch::new("x", 0)).collect();
-    let t = Tree::new(&many);
-    assert_eq!(t.count(), MAX_TREE_NODES);
+fn a_tree_holds_its_capacity_and_counts_the_rest() {
+    let many = || (0..40).map(|_| Branch::new("x", 0));
+    let t = fulgurite_widgets::Tree::<40>::new(many());
+    println!("Tree<40> given 40: count {} (expected 40), dropped {} (expected 0)", t.count(), t.dropped());
+    assert_eq!((t.count(), t.dropped()), (40, 0), "a tree of 40 branches holds {}", t.count());
+    let t = fulgurite_widgets::Tree::<32>::new(many());
+    println!("Tree<32> given 40: count {} (expected 32), dropped {} (expected 8)", t.count(), t.dropped());
+    assert_eq!(t.count(), 32, "the first thirty-two are kept");
+    assert_eq!(t.dropped(), 8, "the eight that did not fit were not counted");
+}
+
+/// **Rows that are data** — M92/T92.92: with `String` labels a tree
+/// lists what was read at run time, and `set_rows` replaces it.
+#[test]
+fn a_tree_takes_rows_at_run_time() {
+    let read: Vec<(String, u8)> = vec![("src".into(), 0), ("lib.rs".into(), 1)];
+    let mut t = fulgurite_widgets::Tree::<8, String>::new(read.iter().map(|(n, d)| Branch::new(n.clone(), *d)));
+    drop(read);
+    assert_eq!((t.count(), t.label(1), t.has_children(0)), (2, "lib.rs", true));
+    t.toggle(0);
+    t.selected = Some(1);
+    t.set_rows([Branch::new(String::from("docs"), 0)]);
+    assert_eq!((t.count(), t.label(0), t.label(1)), (1, "docs", ""), "the old rows are gone");
+    assert!(t.is_open(0) && t.selected.is_none(), "new rows start expanded and unselected");
 }
 
 // ---- DataGrid --------------------------------------------------------
@@ -284,7 +314,7 @@ fn a_grid_is_two_table_nodes_whatever_its_rows() {
 
 #[test]
 fn the_rows_get_what_is_left_under_the_header() {
-    let mut g = DataGrid::<Row, ()>::new(&["Name", "Size"], 40, 24.0, bind);
+    let mut g = DataGrid::<Row, ()>::new(["Name", "Size"], 40, 24.0, bind);
     let st = lay(&mut g);
     let (grid, rows) = (st[0].size.h, st[1].size.h);
     assert!(grid > 0.0, "setup: the grid has no height");
@@ -303,7 +333,7 @@ fn the_rows_get_what_is_left_under_the_header() {
 /// which is the application's — and the count is the application's too.
 #[test]
 fn the_grid_reports_its_columns_and_the_repeater_its_rows() {
-    let g = DataGrid::<Row, ()>::new(&["Name", "Size", "Modified"], 40, 24.0, bind);
+    let g = DataGrid::<Row, ()>::new(["Name", "Size", "Modified"], 40, 24.0, bind);
     assert_eq!(g.columns(), 3);
     assert_eq!(g.column(1), "Size");
     assert_eq!(g.rows.count, 40, "the row count belongs to the repeater");
@@ -314,7 +344,7 @@ fn the_grid_reports_its_columns_and_the_repeater_its_rows() {
 /// height, not the limits the grid was offered.
 #[test]
 fn a_grid_taller_than_its_box_can_scroll() {
-    let mut g = DataGrid::<Row, ()>::new(&["Name"], 60, 24.0, bind);
+    let mut g = DataGrid::<Row, ()>::new(["Name"], 60, 24.0, bind);
     let st = lay(&mut g);
     let (grid, viewport) = (st[0].size.h, st[1].size.h);
     // **The viewport, against the grid — not the content against the
@@ -346,7 +376,7 @@ fn a_grid_taller_than_its_box_can_scroll() {
 /// first was green (M27/T27.10).
 #[test]
 fn a_wheel_over_the_body_scrolls_it() {
-    let mut g = DataGrid::<Row, ()>::new(&["Name"], 60, 24.0, bind);
+    let mut g = DataGrid::<Row, ()>::new(["Name"], 60, 24.0, bind);
     let st = lay(&mut g);
     let (x, y) = (200.0, st[1].pos.y + st[1].size.h / 2.0);
     let h = Node::hit(&g, &st, 0, x, y).expect("a wheel over the body hit nothing");
@@ -386,11 +416,8 @@ fn a_wheel_over_the_body_scrolls_it() {
 fn a_tree_taller_than_its_pane_is_clipped_to_it() {
     use fulgurite::display::{Cmd, DisplayList};
 
-    let mut rows = [Branch::default(); MAX_TREE_NODES];
-    for (i, r) in rows.iter_mut().enumerate().take(14) {
-        *r = Branch { label: LONG[i], depth: 0 };
-    }
-    let mut t = Tree::new(&rows[..14]);
+    let mut t = Tree::new(LONG.iter().take(14).map(|l| Branch { label: *l, depth: 0 }));
+    assert_eq!((t.count(), t.dropped()), (14, 0), "setup: the fourteen rows are not all held");
     let styles = fulgurite::pass::default_styles(&t);
     let mut st = vec![NodeState::default(); <Tree as Widget>::NODE_COUNT];
     // A pane four rows tall, which is what a sidebar is.
@@ -574,7 +601,7 @@ fn bind_wide(r: &mut Wide, i: usize, _: &()) {
 fn the_header_sits_over_a_row_that_follows_the_column_rule() {
     use fulgurite::display::{Cmd, DisplayList};
 
-    let mut g = DataGrid::<Wide, ()>::new(&["Name", "Size"], 40, 24.0, bind_wide);
+    let mut g = DataGrid::<Wide, ()>::new(["Name", "Size"], 40, 24.0, bind_wide);
     let styles = fulgurite::pass::default_styles(&g);
     let mut st = vec![NodeState::default(); <DataGrid<Wide, ()> as Widget>::NODE_COUNT];
     let grid = Constraints { min_w: 320.0, max_w: 320.0, min_h: 0.0, max_h: 220.0 };

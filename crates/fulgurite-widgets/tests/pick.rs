@@ -15,9 +15,15 @@
 use fulgurite::event::{Event, EventCtx};
 use fulgurite::widget::{Node, Widget};
 use fulgurite::{Constraints, NodeState, Point};
-use fulgurite_widgets::pick::{days_in_month, is_leap, weekday_of, Pad, COLOR, DATE, TIME};
+use fulgurite_widgets::pick::{days_in_month, is_leap, weekday_of, COLOR, DATE, TIME};
+
+// A pad and a picker with a file list of up to eight names; the three
+// kinds that hold no names ignore it. The capacity is the application's
+// (M92/T92.92), so a test names its own.
+type Pad<const K: u8> = fulgurite_widgets::pick::Pad<K, 8>;
+type Picker<const K: u8> = fulgurite_widgets::Picker<K, 8>;
 use fulgurite_widgets::pick::FILE;
-use fulgurite_widgets::{Picker, MAX_FILES, SWATCHES};
+use fulgurite_widgets::SWATCHES;
 
 const VIEW: Constraints = Constraints { min_w: 0.0, max_w: 400.0, min_h: 0.0, max_h: 400.0 };
 
@@ -263,24 +269,60 @@ fn each_kind_reads_its_own_value() {
     t.cells_mut().hour = 14;
     t.cells_mut().minute = 5;
     assert_eq!(t.text(), "14:05", "a time is 24-hour and zero-padded");
-    let f = Picker::<FILE>::new().with_files(&["a.rs", "b.rs"]);
+    let f = Picker::<FILE>::new().with_files(["a.rs", "b.rs"]);
     assert_eq!(f.text(), "a.rs", "a file picker reads the name it is on");
     let _ = (&mut c, &mut d, &mut t);
 }
 
-/// A file picker takes the names it is given, and truncates rather than
-/// refusing: a picker that showed nothing because the directory was
-/// large is worse than one that shows the first sixty-four.
+/// **A file list holds what its type says, and counts what it could
+/// not** — M92/T92.92 (R-g-api-4, R-g-widgets-4). A picker that showed
+/// nothing because the directory was large would be worse than one that
+/// shows the first `N`; one that cut the list and said nothing was the
+/// defect. The capacity was a module constant of sixty-four.
 #[test]
-fn a_file_list_truncates_rather_than_refusing() {
-    let many: Vec<&'static str> = core::iter::repeat_n("x.rs", MAX_FILES + 10).collect();
-    let f = Picker::<FILE>::new().with_files(&many);
+fn a_file_list_holds_its_capacity_and_counts_the_rest() {
+    let many = || core::iter::repeat_n("x.rs", 74);
+    let f = fulgurite_widgets::FilePicker::<74>::new().with_files(many());
     // What it *holds*: `cells()` became the window on show when the list
     // started scrolling (M57/B19), and counting it would test the window.
-    assert_eq!(
-        f.cells().file_count(),
-        MAX_FILES,
-        "a list longer than the cap should be cut to it, not dropped"
-    );
+    let (held, dropped) = (f.cells().file_count(), f.cells().dropped());
+    println!("FilePicker<74> given 74: holds {held} (expected 74), dropped {dropped} (expected 0)");
+    assert_eq!((held, dropped), (74, 0));
+    let f = fulgurite_widgets::FilePicker::<64>::new().with_files(many());
+    let (held, dropped) = (f.cells().file_count(), f.cells().dropped());
+    println!("FilePicker<64> given 74: holds {held} (expected 64), dropped {dropped} (expected 10)");
+    assert_eq!(held, 64, "a list longer than the capacity should be cut to it, not dropped");
+    assert_eq!(dropped, 10, "the ten that did not fit were not counted");
     assert_eq!(f.cells().cells(), fulgurite_widgets::pick::FILE_ROWS, "the window is not capped");
+}
+
+/// **A file picker lists names read at run time** — M92/T92.92
+/// (R-g-api-4's strongest case). Its names were `&'static str`, so the
+/// one thing a file picker is for — listing a directory — did not
+/// compile without leaking every name: E0597, "borrowed value does not
+/// live long enough ... requires that `names` is borrowed for `'static`".
+/// With `String` storage it owns them.
+#[test]
+fn a_file_picker_lists_names_read_at_run_time() {
+    let dir = std::env::temp_dir().join(format!("fulgurite-t9292-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("setup: no scratch directory");
+    for name in ["b.txt", "a.txt", "c.txt"] {
+        std::fs::write(dir.join(name), b"").expect("setup: could not write a file");
+    }
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .expect("setup: could not read the directory back")
+        .map(|e| e.expect("setup: a directory entry").file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(names.len(), 3, "setup: the directory did not list its three files");
+    let mut f = fulgurite_widgets::FilePicker::<16, String>::new().with_files(names.iter().map(String::as_str));
+    // The picker owns its copy: the list it was read from can go.
+    drop(names);
+    assert_eq!(f.cells().file_count(), 3, "it lists {} of the 3 names read", f.cells().file_count());
+    f.cells_mut().file = 2;
+    assert_eq!(f.text(), "c.txt", "the trigger reads the chosen name");
+    // And a second read replaces the first, clamping the choice.
+    f.cells_mut().set_files([String::from("only.txt")]);
+    assert_eq!((f.cells().file_count(), f.text().as_str()), (1, "only.txt"));
 }

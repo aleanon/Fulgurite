@@ -16,9 +16,9 @@ help: the trait `Reloadable` is not implemented for `Panel`
              Badge<S>
              Button<S, T>
              Card<W>
-             Chart<KIND>
+             Chart<KIND, N>
              Chip<S>
-             Chooser<KIND>
+             Chooser<KIND, N, S>
            and $N others
 
 error[E0277]: `u32` is not `Reloadable`, so a hot swap cannot keep or rebuild this field
@@ -35,7 +35,7 @@ error[E0277]: `u32` is not `Reloadable`, so a hot swap cannot keep or rebuild th
              Badge<S>
              Button<S, T>
              Card<W>
-             Chart<KIND>
+             Chart<KIND, N>
              Chip<S>
-             Chooser<KIND>
+             Chooser<KIND, N, S>
            and $N others

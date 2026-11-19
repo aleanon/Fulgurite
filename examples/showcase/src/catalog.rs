@@ -381,13 +381,13 @@ fn bar_label(id: u32) -> &'static str {
 /// documented dropdown behaviour and takes the press a combobox's field
 /// needs. `crates/fulgurite-widgets/tests/focus_overlay.rs` pins both
 /// halves.
-fn opened<const K: u8>(mut c: fulgurite_widgets::Chooser<K>) -> fulgurite_widgets::Chooser<K> {
+fn opened<const K: u8, const N: usize>(mut c: fulgurite_widgets::Chooser<K, N>) -> fulgurite_widgets::Chooser<K, N> {
     c.open();
     c
 }
 
 /// The same for a picker: a demo that shows its cells.
-fn shown<const K: u8>(mut p: fulgurite_widgets::Picker<K>) -> fulgurite_widgets::Picker<K> {
+fn shown<const K: u8>(mut p: fulgurite_widgets::Picker<K, 0>) -> fulgurite_widgets::Picker<K, 0> {
     p.open();
     p
 }
@@ -708,11 +708,11 @@ pub static CATALOG: &[Entry] = &[
     entry!("Input", "FilePicker", "A list of names the application owns.",
         false,
         |s| on(s, Demo::FilePicker(DFilePicker {
-            a: FilePicker::new().with_files(&FILES) })),
+            a: FilePicker::new().with_files(FILES) })),
         none),
     entry!("Choice", "PickList", "Press it; pick one of six.",
         false,
-        |s| on(s, Demo::PickList(DPickList { a: PickList::new(&FRUIT) })),
+        |s| on(s, Demo::PickList(DPickList { a: PickList::new(FRUIT) })),
         none),
     entry!("Choice", "Select", "A dropdown the application opens, closes and fills.",
         false,
@@ -720,13 +720,13 @@ pub static CATALOG: &[Entry] = &[
         |s| format!("selected: {}", FRUIT[s.store.pick])),
     entry!("Choice", "Combobox", "The same list, filtered as you type.",
         false,
-        |s| on(s, Demo::Combobox(DCombobox { a: Combobox::new(&FRUIT) })),
+        |s| on(s, Demo::Combobox(DCombobox { a: Combobox::new(FRUIT) })),
         none),
     entry!("Choice", "Menu", "A command list with no trigger.",
         false,
         |s| on(s, Demo::Menu(DMenu {
             open: { let mut b = btn("Commands"); b.on_click = |s: &mut Store, _: &EventCtx| s.menu_open = true; b },
-            a: opened(Menu::new(&COMMANDS)) })),
+            a: opened(Menu::new(COMMANDS)) })),
         |s| format!("ran: {}", s.store.command.map_or("nothing yet", |k| COMMANDS[k]))),
     // ANCHOR: context_menu
     // M90/T90.4: the menu is data and a choice is its id, which the
@@ -841,15 +841,15 @@ pub static CATALOG: &[Entry] = &[
         |s| format!("presses: {}", s.store.presses)),
     entry!("Navigation", "Tabs", "Four pages; the current one is underlined.",
         false,
-        |s| on(s, Demo::Tabs(DTabs { a: Tabs::new(&["Overview", "Activity", "Files", "Settings"]) })),
+        |s| on(s, Demo::Tabs(DTabs { a: Tabs::new(["Overview", "Activity", "Files", "Settings"]) })),
         none),
     entry!("Navigation", "BottomNav", "The same strip, filled instead.",
         false,
-        |s| on(s, Demo::Bottom(DBottomNav { a: BottomNav::new(&["Home", "Search", "Saved", "Profile"]) })),
+        |s| on(s, Demo::Bottom(DBottomNav { a: BottomNav::new(["Home", "Search", "Saved", "Profile"]) })),
         none),
     entry!("Navigation", "NavigationRail", "The same strip again, down the side.",
         false,
-        |s| on(s, Demo::Rail(DNavigationRail { a: NavigationRail::new(&["Home", "Search", "Saved", "Profile"]) })),
+        |s| on(s, Demo::Rail(DNavigationRail { a: NavigationRail::new(["Home", "Search", "Saved", "Profile"]) })),
         none),
     entry!("Navigation", "AppBar", "A title between a leading and an action slot.",
         false,
@@ -923,13 +923,13 @@ pub static CATALOG: &[Entry] = &[
         none),
     entry!("Data", "Tree", "Press a chevron; the subtree folds away.",
         false,
-        |s| on(s, Demo::Tree(DTree { a: Tree::new(&TREE_ROWS) })),
+        |s| on(s, Demo::Tree(DTree { a: Tree::new(TREE_ROWS) })),
         none),
     entry!("Data", "DataGrid", "A sheet over virtualized rows; press a cell, or use the arrows.",
         false,
         |s| on(s, Demo::DataGrid(DDataGrid {
             a: {
-                let mut g = DataGrid::new(&["Name", "Type", "Size", "Lines"], 200, 26.0, grid_row);
+                let mut g = DataGrid::new(["Name", "Type", "Size", "Lines"], 200, 26.0, grid_row);
                 // Sizes and line counts are numbers: their headers sit at
                 // the end of the column, where `EndCell` puts them (B51).
                 g.align[2] = fulgurite::style::Align::End;

@@ -163,6 +163,61 @@ to 64 where it was not written:
   needs a const parameter on `Host`, `Local`, `Live`, the saver and
   `Program`, the route T92.32 took for the retention.
 
+**The widgets that hold entries, 2026-11-19 (M92/T92.92, R-g-api-4,
+R-g-widgets-4).** Six widgets kept their entries in arrays sized by a
+module constant, and dropped the excess without a word: a pick list of
+20 options counted 16, a tree of 40 branches 32, a strip of 12 items 8
+and a series of 100 points 32. The capacity is a const parameter of
+each type now, with no default, and the entries' storage is the
+`TextStorage` a `Label` takes:
+
+| widget | was | is |
+|---|---|---|
+| `Strip` (`Tabs`, `BottomNav`, `NavigationRail`) | 8 `&'static str` | `Tabs<N, S>` |
+| `OptionList`, `Chooser` (`PickList`, `Combobox`, `Menu`) | 16 `&'static str` | `PickList<N, S>` |
+| `Tree`, `Branch` | 32 `&'static str` | `Tree<N, S>` |
+| `Pad`, `Picker` (`FilePicker`) | 64 `&'static str`, in every kind | `FilePicker<N, S>`; 0 in the other three kinds |
+| `DataGrid`'s headings | 8 `&'static str` | a third parameter, and a storage |
+| `Series`, `Chart` (`BarChart`, `LineChart`, `PieChart`) | 32 `f32` | `BarChart<N>` |
+
+- **Counted.** Each keeps the first `N` it is handed and counts the
+  rest (`dropped()`), and publishes the count through `NodeStats`, which
+  the agent's audit reads every frame: lint `W1013`, with the count and
+  the capacity. Five entries into a capacity of two is one finding per
+  widget, six in all, each "3 of 2", and two into two is none
+  (`crates/fulgurite-agent/tests/lint.rs`). With the audit not asking it
+  reads 0 of 6; with the fill not counting, the setup's `(3, 3, 3, 3, 3,
+  3)` reads `(0, 0, 0, 0, 3, 0)`; with the option list not publishing, 5
+  of 6. `Host::refusals` does not carry it: that reading is the
+  application's deferred tables, and a widget's count is asked of the
+  node.
+- **Data.** A file picker over names read from a directory did not
+  compile (E0597: the names had to be borrowed for `'static`). With
+  `String` storage it owns them
+  (`crates/fulgurite-widgets/tests/pick.rs`), and so do a combobox, a
+  tree and a strip; `set_options`, `set_rows`, `set_files`, `set_items`
+  and `set_columns` replace what is held.
+- **What a capacity weighs**, on the host
+  (`crates/fulgurite-widgets/tests/widgets.rs`, which prints these and
+  holds only that the smaller capacity is the smaller widget):
+
+  | the showcase's widget | bytes | at the old constant |
+  |---|---:|---:|
+  | `Tabs<4>` | 120 | 200 |
+  | `PickList<6>` | 504 | 672 |
+  | `Tree<7>` | 240 | 872 |
+  | `ColorPicker` | 168 | 1,192 |
+  | `FilePicker<8>` | 296 | 1,192 |
+  | `BarChart<10>` | 128 | 216 |
+
+  A colour, date or time picker carried 64 empty file names, 1,024 B.
+- **The firmware.** No firmware fixture links any of the six, so `just
+  firmware-delta` reads 0 B on every tier, and the strip and the chart,
+  the two on the tier with no allocator, keep their arrays.
+- **A chooser's and a picker's tables do not depend on the capacity**,
+  so they are read off the empty instantiation and every `N` publishes
+  the same one through `Fitted`.
+
 ### The frame driver, on a firmware — M92/T92.30 (2026-11-18)
 
 **Decided against: no firmware runs on the frame driver.** T92.30

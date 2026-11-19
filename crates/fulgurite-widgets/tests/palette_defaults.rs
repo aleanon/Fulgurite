@@ -25,6 +25,14 @@ use fulgurite::Widget;
 use fulgurite_widgets::ops::{Button, Label};
 use fulgurite_widgets::*;
 
+// The capacities are the application's (M92/T92.92): this file's own.
+type Tree = fulgurite_widgets::Tree<4>;
+type Tabs = fulgurite_widgets::Tabs<4>;
+type BottomNav = fulgurite_widgets::BottomNav<4>;
+type NavigationRail = fulgurite_widgets::NavigationRail<4>;
+type BarChart = fulgurite_widgets::BarChart<4>;
+type PickList = fulgurite_widgets::PickList<4>;
+
 /// Which colour a check reads.
 #[derive(Clone, Copy, Debug)]
 enum F {

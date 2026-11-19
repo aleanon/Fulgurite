@@ -6,7 +6,11 @@
 use fulgurite::display::Cmd;
 use fulgurite::{App as DeriveApp, Event, StaticTree, Widget};
 use fulgurite_shell::Host;
-use fulgurite_widgets::{fmt_num, nice_scale, BarChart, LineChart};
+use fulgurite_widgets::{fmt_num, nice_scale};
+
+// The capacities are the application's (M92/T92.92): this file's own.
+type BarChart = fulgurite_widgets::BarChart<4>;
+type LineChart = fulgurite_widgets::LineChart<4>;
 
 #[test]
 fn a_nice_scale_and_its_labels() {

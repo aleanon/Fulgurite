@@ -20,7 +20,10 @@ use fulgurite::{
     Cluster, Constraints, DisplayList, GlyphSink, LayoutCx, Node, NodeState, Size, StaticTree, TextMeasure, Widget,
 };
 use fulgurite_agent::{Agent, TreeMut};
-use fulgurite_widgets::{RichText, Tabs, TextInput};
+use fulgurite_widgets::{RichText, TextInput};
+
+// The capacities are the application's (M92/T92.92): this file's own.
+type Tabs = fulgurite_widgets::Tabs<3>;
 
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 12.0)]
@@ -77,7 +80,7 @@ fn fixture() -> F {
              has to wrap across three lines inside its box.",
         ),
         field: TextInput::new("type here"),
-        tabs: Tabs::new(&["Overview", "Activity", "Settings"]),
+        tabs: Tabs::new(["Overview", "Activity", "Settings"]),
     };
     let mut styles = vec![fulgurite::Style::default(); Page::NODE_COUNT];
     let sheet = [

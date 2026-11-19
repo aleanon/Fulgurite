@@ -42,6 +42,11 @@ use fulgurite::{pass, Align, Color, Constraints, Dyn, Edges, Either, ImageId, Le
 use fulgurite_widgets::{CheckBox, Glass, Image, Popup, Radio, ScrollView, Slider, Switch, TextArea, TextInput};
 use fulgurite_widgets::prelude::*;
 
+// The capacities are the application's (M92/T92.92): this file's own.
+type BarChart = fulgurite_widgets::BarChart<4>;
+type LineChart = fulgurite_widgets::LineChart<4>;
+type PieChart = fulgurite_widgets::PieChart<4>;
+
 const LIMITS: Constraints = Constraints { min_w: 0.0, max_w: 400.0, min_h: 0.0, max_h: 300.0 };
 
 #[derive(Clone, Copy, Debug)]

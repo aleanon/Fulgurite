@@ -26,6 +26,7 @@ use fulgurite::desc::{Constraints, NodeDesc, NodeState, Point, Size, NO_PARENT};
 use fulgurite::display::{Color, Painter};
 use fulgurite::event::{Event, EventCtx, Key};
 use fulgurite::style::{Fields, Length, Seed, Style};
+use fulgurite::text::TextStorage;
 use fulgurite::widget::{Node, Widget};
 use fulgurite::{Edges, LayoutCx};
 
@@ -36,35 +37,33 @@ pub const BOTTOM: u8 = 1;
 /// A vertical strip, the selection filled — `NavigationRail`.
 pub const RAIL: u8 = 2;
 
-/// The most items one strip can hold.
-///
-/// Fixed, like `Series` and `Stops`, so a strip allocates nothing and is
-/// `Copy`-friendly. Over-long input is truncated rather than refused: a
-/// navigation bar is a view of someone else's list, and refusing to draw
-/// is worse than drawing the first eight.
-pub const MAX_ITEMS: usize = 8;
-
-/// One entry in a strip.
-#[derive(Clone, Copy, Default)]
-pub struct Item {
-    pub label: &'static str,
-}
-
-impl Item {
-    pub const fn new(label: &'static str) -> Self {
-        Item { label }
-    }
-}
-
 /// A strip of items with one selected.
 ///
 /// **One node.** The items are drawn and hit-tested by arithmetic over a
 /// fixed array, the way `Repeat` does for rows — which keeps a five-tab
 /// bar at one node instead of six and makes the selection a field rather
 /// than a search.
-pub struct Strip<const KIND: u8 = TABS> {
-    items: [Item; MAX_ITEMS],
+///
+/// # Capacity and storage — M92/T92.92
+///
+/// **`N` is how many items it holds, and the application's to choose**:
+/// a const parameter with no default (T92.36's rule), so a four-tab bar
+/// is `Tabs<4>` and carries four labels, not a module constant's eight.
+/// The array is what keeps the strip on the tier with no allocator.
+/// **Input longer than `N` is cut, and the cut is counted**:
+/// [`dropped`](Self::dropped) answers how many labels did not fit, and
+/// the agent's `ui.lint` reports it as `W1013`. Refusing to draw would
+/// be worse, since a navigation bar is a view of someone else's list;
+/// saying nothing was the defect.
+///
+/// **`S` is the labels' storage**, `&'static str` unless named: the
+/// `TextStorage` a `Label` takes, so `Tabs<8, String>` holds names read
+/// at run time.
+pub struct Strip<const KIND: u8, const N: usize, S: TextStorage = &'static str> {
+    items: [S; N],
     count: usize,
+    /// Labels handed over that did not fit in `N`.
+    dropped: u32,
     selected: usize,
     /// The laid-out extent along the strip's own axis, from the last
     /// frame. `on_event` sees `local` and nothing else —
@@ -78,56 +77,79 @@ pub struct Strip<const KIND: u8 = TABS> {
     /// the width is taken where a `LayoutCx` exists and kept here — the
     /// same trade `Popup::measured` and `ScrollView::measured_overflow`
     /// make, and for the same reason.
-    widths: [f32; MAX_ITEMS],
+    widths: [f32; N],
     /// The item under the pointer, for hover and press feedback — M57/B36.
     /// Paint ignored `hovered` and `pressed` entirely.
     hot: Option<usize>,
 }
 
 /// `Tabs`: a horizontal strip with the selection underlined.
-pub type Tabs = Strip<TABS>;
+pub type Tabs<const N: usize, S = &'static str> = Strip<TABS, N, S>;
 
 /// A rail item's height (M57/B38).
 const RAIL_ITEM: f32 = 56.0;
 /// `BottomNav`: a horizontal strip with the selection filled.
-pub type BottomNav = Strip<BOTTOM>;
+pub type BottomNav<const N: usize, S = &'static str> = Strip<BOTTOM, N, S>;
 /// `NavigationRail`: a vertical strip with the selection filled.
-pub type NavigationRail = Strip<RAIL>;
+pub type NavigationRail<const N: usize, S = &'static str> = Strip<RAIL, N, S>;
 
-impl<const KIND: u8> Default for Strip<KIND> {
+impl<const KIND: u8, const N: usize, S: TextStorage> Default for Strip<KIND, N, S> {
     fn default() -> Self {
         Strip {
-            items: [Item::default(); MAX_ITEMS],
+            items: core::array::from_fn(|_| S::default()),
             count: 0,
+            dropped: 0,
             selected: 0,
             extent: 0.0,
-            widths: [0.0; MAX_ITEMS],
+            widths: [0.0; N],
             hot: None,
         }
     }
 }
 
-impl<const KIND: u8> Strip<KIND> {
-    /// Build from a slice, truncating past [`MAX_ITEMS`].
-    pub fn new(labels: &[&'static str]) -> Self {
-        let mut s = Strip::<KIND>::default();
-        for (i, l) in labels.iter().take(MAX_ITEMS).enumerate() {
-            s.items[i] = Item::new(l);
-            s.count = i + 1;
-        }
+impl<const KIND: u8, const N: usize, S: TextStorage> Strip<KIND, N, S> {
+    /// Build from labels, keeping the first `N` and counting the rest
+    /// ([`dropped`](Self::dropped)).
+    pub fn new<I>(labels: I) -> Self
+    where
+        I: IntoIterator,
+        I::Item: Into<S>,
+    {
+        let mut s = Strip::<KIND, N, S>::default();
+        s.set_items(labels);
         s
+    }
+
+    /// Replace the items: the first `N` are kept and the rest counted.
+    /// The selection is clamped to what is left.
+    pub fn set_items<I>(&mut self, labels: I)
+    where
+        I: IntoIterator,
+        I::Item: Into<S>,
+    {
+        (self.count, self.dropped) = crate::fill_capped(&mut self.items, labels);
+        self.selected = self.selected.min(self.count.saturating_sub(1));
+        self.hot = None;
     }
 
     pub fn count(&self) -> usize {
         self.count
     }
 
+    /// How many labels the last [`new`](Self::new) or
+    /// [`set_items`](Self::set_items) was handed beyond the `N` this
+    /// strip holds. Lint `W1013` reports it when it is not zero.
+    pub fn dropped(&self) -> u32 {
+        self.dropped
+    }
+
     pub fn selected(&self) -> usize {
         self.selected
     }
 
-    pub fn label(&self, i: usize) -> &'static str {
-        self.items[i.min(MAX_ITEMS - 1)].label
+    /// Item `i`'s label, or `""` past the end.
+    pub fn label(&self, i: usize) -> &str {
+        self.items[..self.count].get(i).map_or("", |s| s.as_ref())
     }
 
     /// Select `i`, clamped to what exists. Returns whether it moved.
@@ -184,7 +206,7 @@ impl<const KIND: u8> Strip<KIND> {
     }
 }
 
-impl<const KIND: u8> Widget for Strip<KIND> {
+impl<const KIND: u8, const N: usize, S: TextStorage> Widget for Strip<KIND, N, S> {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
@@ -197,7 +219,7 @@ impl<const KIND: u8> Widget for Strip<KIND> {
         _ => "navigationrail",
     };
     const SEEDS: &'static [Seed] =
-        &[Seed::new(<Strip<KIND> as Widget>::KIND, <Strip<KIND> as Widget>::type_defaults, Fields::of(&[
+        &[Seed::new(<Self as Widget>::KIND, <Self as Widget>::type_defaults, Fields::of(&[
                 Fields::WIDTH,
                 Fields::HEIGHT,
                 Fields::PADDING,
@@ -250,7 +272,7 @@ impl<const KIND: u8> Widget for Strip<KIND> {
     }
 }
 
-impl<const KIND: u8> Node for Strip<KIND> {
+impl<const KIND: u8, const N: usize, S: TextStorage> Node for Strip<KIND, N, S> {
     // `kind_name` and `defaults` come from `fulgurite::leaf_common!` below, which
     // forwards them to `Widget::KIND` and `Widget::type_defaults` — and
     // here both are a `match KIND`, so one type answers for three kinds
@@ -271,7 +293,7 @@ impl<const KIND: u8> Node for Strip<KIND> {
             self.widths[k] = cx
                 .text
                 .measure_weighted(
-                    self.items[k].label,
+                    self.items[k].as_ref(),
                     me.font_size,
                     if k == self.selected { 600.0 } else { me.font_weight },
                     limits.max_w,
@@ -381,7 +403,7 @@ impl<const KIND: u8> Node for Strip<KIND> {
             out.text_weighted(
                 [tx, cell[1] + (cell[3] - cell[1]) / 2.0 - s.font_size * 0.6,
                  tx + tw, cell[3]],
-                self.items[k].label,
+                self.items[k].as_ref(),
                 s.font_size,
                 if on { 600.0 } else { s.font_weight },
                 col,
@@ -420,7 +442,14 @@ impl<const KIND: u8> Node for Strip<KIND> {
         }
     }
 
-    fulgurite::leaf_common!(Strip<KIND>, 0);
+    fulgurite::leaf_common!(Strip<KIND, N, S>, 0);
+
+    /// What it could not hold, for `W1013` (M92/T92.92).
+    #[cfg(feature = "observe")]
+    fn stats(&self, out: &mut fulgurite::desc::NodeStats) {
+        out.dropped = Some(self.dropped);
+        out.capacity = Some(N as u32);
+    }
 
     #[cfg(feature = "a11y")]
     fn observe(
@@ -441,7 +470,7 @@ impl<const KIND: u8> Node for Strip<KIND> {
     }
 }
 
-impl<const KIND: u8, S> fulgurite::event::Handlers<S> for Strip<KIND> {
+impl<const KIND: u8, const N: usize, T: TextStorage, S> fulgurite::event::Handlers<S> for Strip<KIND, N, T> {
     fn handler(
         &self,
         _sel: fulgurite::event::NodeSel,

@@ -169,14 +169,14 @@ pub use slider::Slider;
 pub use textarea::TextArea;
 pub use toggle::{CheckBox, Radio, Switch, Toggle};
 
-pub use chart::{fmt_num, nice_scale, BarChart, Chart, LineChart, PieChart, Series, MAX_POINTS};
+pub use chart::{fmt_num, nice_scale, BarChart, Chart, LineChart, PieChart, Series};
 #[cfg(feature = "alloc")]
 pub use choose::{
-    Chooser, Combobox, Menu, OptionList, PickList, COMBOBOX, MAX_OPTIONS, MENU, PICKLIST,
+    Chooser, Combobox, Menu, OptionList, PickList, COMBOBOX, MENU, PICKLIST,
 };
 #[cfg(feature = "alloc")]
 pub use data::{
-    Branch, DataGrid, PageLabel, PageSlot, Pagination, Tree, MAX_COLUMNS, MAX_PAGES, MAX_TREE_NODES,
+    Branch, DataGrid, PageLabel, PageSlot, Pagination, Tree, MAX_PAGES,
 };
 #[cfg(feature = "alloc")]
 pub use field::{NumberInput, RangeSlider, SearchField};
@@ -187,10 +187,10 @@ pub use rich::{
 };
 #[cfg(feature = "alloc")]
 pub use pick::{
-    ColorPicker, DatePicker, FilePicker, Pad, Picker, TimePicker, COLOR, DATE, FILE, MAX_FILES,
+    ColorPicker, DatePicker, FilePicker, Pad, Picker, TimePicker, COLOR, DATE, FILE,
     MAX_PICKER_NODES, SWATCHES, TIME,
 };
-pub use nav::{AppBar, BottomNav, PullToRefresh, Item, NavigationRail, Strip, Tabs, MAX_ITEMS, BOTTOM, RAIL, TABS};
+pub use nav::{AppBar, BottomNav, PullToRefresh, NavigationRail, Strip, Tabs, BOTTOM, RAIL, TABS};
 pub use indicator::{ProgressBar, Skeleton, Spinner};
 pub use split::{Collapsible, PaneGrid, SplitPane, VSplitPane, MAX_SPLIT_NODES};
 pub use surface::{Card, Pin, Pop, Toast, Tooltip, MAX_SURFACE_NODES};
@@ -204,6 +204,35 @@ pub use trim::{Avatar, Badge, Chip, Divider, Icon, Symbol};
 pub use video::{seek_fraction, SeekTrack, Video};
 #[cfg(feature = "std")]
 pub use menu::{CommandList, ContextMenu, MenuBar};
+
+/// Fill a fixed array from an iterator: the first `N` entries are kept
+/// and the rest **counted**, never dropped in silence (M92/T92.92, under
+/// T92.36's rule). Answers `(kept, dropped)`. Slots past `kept` are reset
+/// to the default, so a shorter list after a longer one keeps no stale
+/// entry (and, with owned storage, no stale allocation).
+///
+/// The one loop every fixed-capacity widget here fills through — the
+/// strip's items, a chooser's options, a tree's branches, a file list, a
+/// grid's columns — so "counted" is written once.
+pub(crate) fn fill_capped<T: Default, I, const N: usize>(dst: &mut [T; N], src: I) -> (usize, u32)
+where
+    I: IntoIterator,
+    I::Item: Into<T>,
+{
+    let (mut kept, mut dropped) = (0usize, 0u32);
+    for v in src {
+        if kept < N {
+            dst[kept] = v.into();
+            kept += 1;
+        } else {
+            dropped = dropped.saturating_add(1);
+        }
+    }
+    for slot in &mut dst[kept..] {
+        *slot = T::default();
+    }
+    (kept, dropped)
+}
 
 /// Everything in this crate, for a `use` that keeps up.
 pub mod prelude {

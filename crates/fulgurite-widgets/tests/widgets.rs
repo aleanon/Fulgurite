@@ -4,7 +4,11 @@
 use fulgurite::display::{Cmd, DisplayList};
 use fulgurite::{Constraints, LayoutCx, NodeState, Point, Size, Widget};
 use fulgurite_widgets::prelude::*;
-use fulgurite_widgets::MAX_POINTS;
+
+// The capacities are the application's (M92/T92.92): this file's own.
+type BarChart = fulgurite_widgets::BarChart<8>;
+type LineChart = fulgurite_widgets::LineChart<8>;
+type PieChart = fulgurite_widgets::PieChart<8>;
 
 /// Lay a single leaf out at `box_` **with no stylesheet at all** and
 /// collect what it paints.
@@ -103,15 +107,23 @@ fn a_progress_bar_is_empty_at_zero_and_full_at_one() {
     assert_eq!(fills(f32::NAN), None, "a NaN value painted a fill");
 }
 
-/// **A series is truncated, not refused, and bad samples cost one point.**
+/// **A series holds what its type says and counts what it could not,
+/// and bad samples cost one point.** The capacity was a module constant
+/// of thirty-two, so a hundred values counted 32 with nothing said
+/// (M92/T92.92, R-g-widgets-4); it is the type's `N` now.
 #[test]
 fn a_series_survives_hostile_input() {
-    let mut long = [1.0f32; MAX_POINTS + 9];
+    let mut long = [1.0f32; 100];
     long[0] = 5.0;
-    let s = Series::new(&long);
-    assert_eq!(s.len(), MAX_POINTS, "a long series was not truncated to the cap");
+    let s = Series::<100>::new(&long);
+    println!("Series<100> given 100: len {} (expected 100), dropped {} (expected 0)", s.len(), s.dropped());
+    assert_eq!((s.len(), s.dropped()), (100, 0), "a series of 100 points holds {}", s.len());
+    let s = Series::<32>::new(&long);
+    println!("Series<32> given 100: len {} (expected 32), dropped {} (expected 68)", s.len(), s.dropped());
+    assert_eq!(s.len(), 32, "a long series was not cut to its capacity");
+    assert_eq!(s.dropped(), 68, "the 68 values that did not fit were not counted");
 
-    let s = Series::new(&[2.0, f32::NAN, 8.0, f32::INFINITY, -3.0]);
+    let s = Series::<8>::new(&[2.0, f32::NAN, 8.0, f32::INFINITY, -3.0]);
     println!("max {} sum {}", s.max(), s.sum());
     assert_eq!(s.max(), 8.0, "a NaN or an infinity reached `max`");
     assert_eq!(s.sum(), 10.0, "a NaN, an infinity or a negative reached `sum`");
@@ -431,5 +443,30 @@ fn a_pie_draws_every_segment_of_its_ring() {
         let lines = l.cmds.iter().filter(|c| matches!(c, Cmd::Line { .. })).count();
         println!("  {data:?}: {lines} segments");
         assert_eq!(lines, 96, "{data:?}: the ring has {lines} of its 96 segments");
+    }
+}
+
+/// **A capacity is carried, so it is the application's to choose** —
+/// M92/T92.92. Each of these held a module constant's worth of entries
+/// whatever it showed: a four-tab bar carried eight labels, and a colour
+/// picker sixty-four empty file names. The figures are
+/// `docs/results-embedded.md`'s ("Capacities are the application's"),
+/// printed here; held only as "smaller", since the exact bytes are the
+/// target's layout.
+#[test]
+fn a_widget_carries_the_capacity_its_type_names() {
+    use core::mem::size_of;
+    use fulgurite_widgets::{Chart, FilePicker, Picker, Tree, COLOR};
+    let rows: [(&str, usize, usize); 6] = [
+        ("Tabs<4> / Tabs<8>", size_of::<fulgurite_widgets::Tabs<4>>(), size_of::<fulgurite_widgets::Tabs<8>>()),
+        ("PickList<6> / PickList<16>", size_of::<PickList<6>>(), size_of::<PickList<16>>()),
+        ("Tree<7> / Tree<32>", size_of::<Tree<7>>(), size_of::<Tree<32>>()),
+        ("ColorPicker / Picker<COLOR, 64>", size_of::<ColorPicker>(), size_of::<Picker<COLOR, 64>>()),
+        ("FilePicker<8> / FilePicker<64>", size_of::<FilePicker<8>>(), size_of::<FilePicker<64>>()),
+        ("BarChart<10> / BarChart<32>", size_of::<Chart<0, 10>>(), size_of::<Chart<0, 32>>()),
+    ];
+    for (what, now, was) in rows {
+        println!("{what}: {now} B / {was} B ({} B less)", was - now);
+        assert!(now < was, "{what}: a smaller capacity is not a smaller widget ({now} B against {was} B)");
     }
 }

@@ -760,7 +760,7 @@ fn w1003_quiet_on_an_open_popups_content() {
 #[widget(column, spacing = 0.0)]
 struct Chosen {
     #[widget_id("pick")]
-    pick: fulgurite_widgets::PickList,
+    pick: fulgurite_widgets::PickList<3>,
 }
 
 /// **A closed popup's content is absent on purpose, not squeezed** — M57.
@@ -774,7 +774,7 @@ struct Chosen {
 /// content test above is that case for a label.
 #[test]
 fn a_closed_popups_content_is_not_reported_as_invisible() {
-    let mut app = Chosen { pick: fulgurite_widgets::PickList::new(&["Apple", "Banana", "Cherry"]) };
+    let mut app = Chosen { pick: fulgurite_widgets::PickList::new(["Apple", "Banana", "Cherry"]) };
     let closed = lint_of(&mut app);
     app.pick.open();
     let open = lint_of(&mut app);
@@ -816,4 +816,102 @@ fn a_closed_menus_list_is_not_a_collapsed_collection() {
     for (when, codes) in [("closed", &closed), ("open", &open), ("closed again", &reclosed)] {
         assert!(!codes.iter().any(|c| c == "W1007"), "the {when} select's menu was reported collapsed: {codes:?}");
     }
+}
+
+// ---- M92/T92.92 (R-g-api-4, R-g-widgets-4): W1013, a fixed-capacity
+//      widget handed more than it holds ----
+
+fn no_row(_: &mut Label, _: usize, _: &()) {}
+
+/// Every widget in the crate that holds a const number of entries.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Capped {
+    #[widget_id("tabs")]
+    tabs: fulgurite_widgets::Tabs<2>,
+    #[widget_id("pick")]
+    pick: fulgurite_widgets::PickList<2>,
+    #[widget_id("tree")]
+    tree: fulgurite_widgets::Tree<2>,
+    #[widget_id("files")]
+    files: fulgurite_widgets::FilePicker<2>,
+    #[widget_id("bars")]
+    bars: fulgurite_widgets::BarChart<2>,
+    #[widget_id("grid")]
+    grid: fulgurite_widgets::DataGrid<Label, (), 2>,
+    // A picker that holds no names has no capacity to exceed.
+    #[widget_id("colour")]
+    colour: fulgurite_widgets::ColorPicker,
+}
+
+/// `Capped` with `n` entries handed to each of its six widgets.
+fn capped(n: usize) -> Capped {
+    use fulgurite_widgets::Branch;
+    const NAMES: [&str; 5] = ["a", "b", "c", "d", "e"];
+    let names = || NAMES.iter().copied().take(n);
+    Capped {
+        tabs: fulgurite_widgets::Tabs::new(names()),
+        pick: fulgurite_widgets::PickList::new(names()),
+        tree: fulgurite_widgets::Tree::new(names().map(|l| Branch::new(l, 0))),
+        files: fulgurite_widgets::FilePicker::new().with_files(names()),
+        bars: fulgurite_widgets::BarChart::new(&[1.0, 2.0, 3.0, 4.0, 5.0][..n]),
+        grid: fulgurite_widgets::DataGrid::new(names(), 3, 20.0, no_row),
+        colour: Default::default(),
+    }
+}
+
+/// **A widget that cut its input says so** — M92/T92.92, under T92.36's
+/// rule that a truncation is counted and never silent.
+///
+/// Each of these held a module constant's worth of entries and kept the
+/// first that many, with nothing said: a pick list given twenty options
+/// showed sixteen, and geometry cannot tell, since it lays out exactly
+/// as one given sixteen. The capacity is the type's now, and the audit
+/// asks each node what it dropped (`NodeStats::dropped`).
+///
+/// Both directions: five entries into a capacity of two is one finding
+/// per widget, each naming three dropped of a capacity of two — on the
+/// node that holds the entries, which for a chooser and a file picker is
+/// a list under a *closed* popup; two entries into two is no finding.
+#[test]
+fn a_widget_handed_more_than_it_holds_is_found() {
+    // The node each widget's entries live on, by its id and kind.
+    let expected: [(&str, &str); 6] = [
+        ("tabs", "tabs"),
+        ("chooser-list", "optionlist"),
+        ("tree", "tree"),
+        ("picker-pad", "filepad"),
+        ("bars", "barchart"),
+        ("grid", "datagrid"),
+    ];
+
+    let mut over = capped(5);
+    assert_eq!(
+        (over.tabs.dropped(), over.pick.dropped(), over.tree.dropped(), over.files.cells().dropped(), over.bars.data.dropped(), over.grid.dropped()),
+        (3, 3, 3, 3, 3, 3),
+        "setup: each widget should have been handed three more than it holds"
+    );
+    let found = findings_of(&mut over, 400.0, 600.0, "W1013");
+    let got: Vec<(&str, &str, u64, u64)> = found
+        .iter()
+        .map(|f| {
+            (
+                f["wid"].as_str().unwrap_or(""),
+                f["kind"].as_str().unwrap_or(""),
+                f["detail"]["dropped"].as_u64().unwrap(),
+                f["detail"]["capacity"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    println!("five into two: W1013 findings as (id, kind, dropped, capacity): {got:?} (expected 6, each 3 of 2)");
+    assert_eq!(got.len(), 6, "one W1013 per widget that cut its input: {found:?}");
+    for (wid, kind) in expected {
+        assert!(got.contains(&(wid, kind, 3, 2)), "no W1013 on `#{wid}` ({kind}) for 3 dropped of 2: {got:?}");
+    }
+
+    // The quiet case: everything fits, nothing is reported.
+    let mut fits = capped(2);
+    let found = findings_of(&mut fits, 400.0, 600.0, "W1013");
+    println!("two into two: W1013 findings: {} (expected 0)", found.len());
+    assert!(found.is_empty(), "W1013 fired on widgets holding what they were given: {found:?}");
 }

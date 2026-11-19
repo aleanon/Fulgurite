@@ -12,7 +12,12 @@
 use fulgurite::event::{Event, EventCtx, Key};
 use fulgurite::widget::{Node, Widget};
 use fulgurite::{Constraints, NodeState, Point};
-use fulgurite_widgets::{Combobox, Menu, OptionList, PickList, MAX_OPTIONS};
+// Four options: `OPTS`' length. The capacity is the application's
+// (M92/T92.92), so a test names its own.
+type OptionList = fulgurite_widgets::OptionList<4>;
+type PickList = fulgurite_widgets::PickList<4>;
+type Combobox = fulgurite_widgets::Combobox<4>;
+type Menu = fulgurite_widgets::Menu<4>;
 
 const VIEW: Constraints = Constraints { min_w: 0.0, max_w: 400.0, min_h: 0.0, max_h: 400.0 };
 const OPTS: [&str; 4] = ["Apple", "Banana", "Cherry", "apricot"];
@@ -43,7 +48,7 @@ fn release_at<W: Widget + Node>(w: &mut W, y: f32) -> bool {
 /// a finger that is still down.
 #[test]
 fn a_release_chooses_and_a_press_does_not() {
-    let mut l = OptionList::new(&OPTS);
+    let mut l = OptionList::new(OPTS);
     lay(&mut l);
     let ev = Event::PointerDown {
         x: 0.0,
@@ -62,7 +67,7 @@ fn a_release_chooses_and_a_press_does_not() {
 /// Taken once: a choice served twice is two selections from one press.
 #[test]
 fn a_choice_is_taken_once() {
-    let mut l = OptionList::new(&OPTS);
+    let mut l = OptionList::new(OPTS);
     lay(&mut l);
     release_at(&mut l, 10.0);
     assert_eq!(l.take_picked(), Some(0));
@@ -77,7 +82,7 @@ fn a_choice_is_taken_once() {
 /// M27/T27.11 #14 fixed this same split in `Tree`.
 #[test]
 fn a_release_chooses_the_row_painted_under_it_with_a_styled_padding() {
-    let mut l = OptionList::new(&OPTS);
+    let mut l = OptionList::new(OPTS);
     let mut styles = fulgurite::pass::default_styles(&l);
     styles[0].padding.top = 12.0;
     let mut st = vec![NodeState::default(); 1];
@@ -100,7 +105,7 @@ fn a_release_chooses_the_row_painted_under_it_with_a_styled_padding() {
 /// pretending to be Unicode-correct.
 #[test]
 fn the_filter_ignores_ascii_case_and_matches_anywhere() {
-    let mut l = OptionList::new(&OPTS);
+    let mut l = OptionList::new(OPTS);
     l.filter("ap");
     assert_eq!(l.shown(), 2, "`ap` should match Apple and apricot, got {}", l.shown());
     l.filter("RR");
@@ -112,7 +117,7 @@ fn the_filter_ignores_ascii_case_and_matches_anywhere() {
 /// deleted their query.
 #[test]
 fn an_empty_filter_shows_everything() {
-    let mut l = OptionList::new(&OPTS);
+    let mut l = OptionList::new(OPTS);
     l.filter("zzz");
     assert_eq!(l.shown(), 0, "setup: nothing should match `zzz`");
     l.filter("");
@@ -126,7 +131,7 @@ fn an_empty_filter_shows_everything() {
 /// likely to get wrong.
 #[test]
 fn a_filtered_list_chooses_by_visible_position() {
-    let mut l = OptionList::new(&OPTS);
+    let mut l = OptionList::new(OPTS);
     l.filter("ap");
     lay(&mut l);
     // The second *visible* row is `apricot`, which is index 3.
@@ -137,25 +142,57 @@ fn a_filtered_list_chooses_by_visible_position() {
     );
 }
 
+/// **A list holds what its type says, and counts what it could not** —
+/// M92/T92.92 (R-g-api-4, R-g-widgets-4). The capacity was a module
+/// constant of sixteen: a pick list of twenty options counted 16 and
+/// said nothing. It is the type's `N` now, so twenty fit in a
+/// `PickList<20>`; given to a `PickList<16>`, the last four are counted.
 #[test]
-fn it_truncates_rather_than_refusing() {
-    let many = ["x"; 40];
-    let l = OptionList::new(&many);
-    assert_eq!(l.count(), MAX_OPTIONS, "it did not truncate to {MAX_OPTIONS}");
+fn a_pick_list_holds_its_capacity_and_counts_the_rest() {
+    let many = ["x"; 20];
+    let p = fulgurite_widgets::PickList::<20>::new(many);
+    let (count, dropped) = (p.list.content.count(), p.dropped());
+    println!("PickList<20> given 20: count {count} (expected 20), dropped {dropped} (expected 0)");
+    assert_eq!((count, dropped), (20, 0), "a pick list of 20 options holds {count}");
+    let p = fulgurite_widgets::PickList::<16>::new(many);
+    let (count, dropped) = (p.list.content.count(), p.dropped());
+    println!("PickList<16> given 20: count {count} (expected 16), dropped {dropped} (expected 4)");
+    assert_eq!(count, 16, "the first sixteen are kept");
+    assert_eq!(dropped, 4, "the four that did not fit were not counted");
+}
+
+/// **Options that are data** — M92/T92.92. `&'static str` was the only
+/// storage, so options read at run time needed a leak; with `String` a
+/// combobox owns them, and `set_options` replaces them: the selection is
+/// kept by position, moved to the first option when it falls off the
+/// end, and the trigger shows the option now there.
+#[test]
+fn a_chooser_takes_options_at_run_time() {
+    let read: Vec<String> = ["alpha", "beta", "gamma"].iter().map(|s| format!("{s}.rs")).collect();
+    let mut c = fulgurite_widgets::Combobox::<8, String>::new(read.iter().map(String::as_str));
+    drop(read);
+    assert_eq!((c.list.content.count(), c.text()), (3, "alpha.rs"));
+    assert!(c.select(2));
+    c.set_options(vec![String::from("one"), String::from("two"), String::from("three"), String::from("four")]);
+    assert_eq!((c.selected(), c.text()), (Some(2), "three"), "the selection is kept by position");
+    c.set_options(["solo"]);
+    assert_eq!((c.selected(), c.text(), c.dropped()), (Some(0), "solo", 0), "a selection past the end moves to the first");
+    c.set_options(core::iter::empty::<String>());
+    assert_eq!((c.selected(), c.text()), (None, ""), "no options, nothing chosen");
 }
 
 // ---- the choosers ----------------------------------------------------
 
 #[test]
 fn a_picklist_shows_its_selection_in_the_trigger() {
-    let p = PickList::new(&OPTS);
+    let p = PickList::new(OPTS);
     assert_eq!(p.selected(), Some(0), "a picklist opens with nothing chosen");
     assert_eq!(p.text(), "Apple", "the trigger reads {:?}", p.text());
 }
 
 #[test]
 fn choosing_a_row_closes_the_list_and_updates_the_trigger() {
-    let mut p = PickList::new(&OPTS);
+    let mut p = PickList::new(OPTS);
     p.open();
     let mut st = lay(&mut p);
     assert!(p.is_open(), "setup: the list is not open");
@@ -201,7 +238,7 @@ fn query(c: &mut Combobox, text: &str) {
 /// *selection*.
 #[test]
 fn a_combobox_filters_on_what_is_typed_into_it() {
-    let mut c = Combobox::new(&OPTS);
+    let mut c = Combobox::new(OPTS);
     lay(&mut c);
     query(&mut c, "ban");
     lay(&mut c);
@@ -219,7 +256,7 @@ fn a_combobox_filters_on_what_is_typed_into_it() {
 /// every other option would be unreachable.
 #[test]
 fn a_combobox_does_not_filter_on_its_selection() {
-    let mut c = Combobox::new(&OPTS);
+    let mut c = Combobox::new(OPTS);
     c.select(0);
     lay(&mut c);
     assert_eq!(c.text(), "Apple", "setup: the trigger does not hold the selection");
@@ -235,7 +272,7 @@ fn a_combobox_does_not_filter_on_its_selection() {
 /// opening shows the old filter.
 #[test]
 fn choosing_clears_a_query() {
-    let mut c = Combobox::new(&OPTS);
+    let mut c = Combobox::new(OPTS);
     lay(&mut c);
     query(&mut c, "ap");
     lay(&mut c);
@@ -255,7 +292,7 @@ fn choosing_clears_a_query() {
 /// that filters everything.
 #[test]
 fn a_picklist_does_not_filter() {
-    let mut p = PickList::new(&OPTS);
+    let mut p = PickList::new(OPTS);
     p.trigger.set_str("ban");
     lay(&mut p);
     assert_eq!(
@@ -271,7 +308,7 @@ fn a_picklist_does_not_filter() {
 /// The pumped check is `fulgurite-shell/tests/chooser_closes.rs`.
 #[test]
 fn escape_closes_an_open_chooser() {
-    let mut p = PickList::new(&OPTS);
+    let mut p = PickList::new(OPTS);
     p.open();
     let ev = Event::Key { key: Key::Escape, down: true };
     assert!(p.on_event(&ev, &EventCtx::for_event(0, ev)));
@@ -281,7 +318,7 @@ fn escape_closes_an_open_chooser() {
 /// A `Menu` has no trigger to show — it is opened by the application.
 #[test]
 fn a_menu_lays_out_no_trigger() {
-    let mut m = Menu::new(&OPTS);
+    let mut m = Menu::new(OPTS);
     m.open();
     let st = lay(&mut m);
     assert_eq!(st[1].size.h, 0.0, "a menu laid out a trigger {} tall", st[1].size.h);

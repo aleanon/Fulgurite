@@ -45,7 +45,7 @@ struct Ui {
     #[widget_id("slider")]
     slider: Slider,
     #[widget_id("chooser")]
-    chooser: PickList,
+    chooser: PickList<4>,
     #[widget_id("modal")]
     modal: Modal<Label>,
     #[widget_id("either")]
@@ -86,7 +86,7 @@ type H = Host<Fx, Incremental, Everything>;
 fn host() -> H {
     let mut app = Fx::default();
     app.ui.check.on_toggle = |s: &mut Store, _: &EventCtx| s.on = !s.on;
-    app.ui.chooser.list.content.set_options(&["one", "two", "three"]);
+    app.ui.chooser.list.content.set_options(["one", "two", "three"]);
     app.ui.either.a.l.set("shown");
     app.ui.either.b.l.set("gone");
     app.ui.either.show(Side::A);

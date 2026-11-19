@@ -6,7 +6,9 @@
 
 use fulgurite::display::{Cmd, Color, DisplayList};
 use fulgurite::{Constraints, LayoutCx, Node, NodeState, Point};
-use fulgurite_widgets::prelude::*;
+
+// The capacities are the application's (M92/T92.92): this file's own.
+type PieChart = fulgurite_widgets::PieChart<8>;
 
 const MINE: [Color; 3] = [Color(10, 20, 30, 255), Color(40, 50, 60, 255), Color(70, 80, 90, 255)];
 

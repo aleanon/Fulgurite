@@ -192,7 +192,9 @@ pub struct DTimePicker {
 #[widget(column, spacing = 0.0)]
 pub struct DFilePicker {
     #[widget_id("d_filepicker_a")]
-    pub a: FilePicker,
+    /// Its names are `String`s, as names read from a directory are
+    /// (M92/T92.92): the one demo whose options are data.
+    pub a: FilePicker<8, String>,
 }
 
 #[derive(StaticTree, Default)]
@@ -206,7 +208,7 @@ pub struct DPagination {
 #[widget(column, spacing = 0.0)]
 pub struct DTree {
     #[widget_id("d_tree_a")]
-    pub a: Tree,
+    pub a: Tree<7>,
 }
 
 /// A grid's rows are the **application's**, bound by the `fn` `Repeat`
@@ -237,7 +239,7 @@ pub struct GridCell {
 
 impl Default for GridCell {
     fn default() -> Self {
-        GridCell { lead: Fixed { w: DataGrid::<GridRow, ()>::CELL_INSET, h: 0.0 }, l: Label::default() }
+        GridCell { lead: Fixed { w: DataGrid::<GridRow, (), 4>::CELL_INSET, h: 0.0 }, l: Label::default() }
     }
 }
 
@@ -257,7 +259,7 @@ pub struct EndCell {
 
 impl Default for EndCell {
     fn default() -> Self {
-        EndCell { fill: Spacer, l: Label::default(), trail: Fixed { w: DataGrid::<GridRow, ()>::CELL_INSET, h: 0.0 } }
+        EndCell { fill: Spacer, l: Label::default(), trail: Fixed { w: DataGrid::<GridRow, (), 4>::CELL_INSET, h: 0.0 } }
     }
 }
 
@@ -278,7 +280,7 @@ pub struct GridRow {
 #[widget(column, spacing = 0.0)]
 pub struct DDataGrid {
     #[widget_id("d_datagrid_a")]
-    pub a: DataGrid<GridRow, ()>,
+    pub a: DataGrid<GridRow, (), 4>,
 }
 
 /// Twelve buttons in a `ScrollView` too short for them — M44/T44.10.
@@ -312,7 +314,7 @@ pub struct DScrollView {
 #[widget(column, spacing = 0.0)]
 pub struct DPickList {
     #[widget_id("d_picklist_a")]
-    pub a: PickList,
+    pub a: PickList<6>,
 }
 
 /// `Select`, controlled (M33/T33.3): the application owns whether it is
@@ -330,7 +332,7 @@ pub struct DSelect {
 #[widget(column, spacing = 0.0)]
 pub struct DCombobox {
     #[widget_id("d_combobox_a")]
-    pub a: Combobox,
+    pub a: Combobox<6>,
 }
 
 #[derive(StaticTree, Default)]
@@ -341,7 +343,7 @@ pub struct DMenu {
     #[widget_id("d_menu_open")]
     pub open: Button<Store, String>,
     #[widget_id("d_menu_a")]
-    pub a: Menu,
+    pub a: Menu<4>,
 }
 
 /// M90/T90.4: a button with a context menu. Its menu is data
@@ -492,21 +494,21 @@ veil_body!(DrawerBody, "d_drawer_title", "d_drawer_go");
 #[widget(column, spacing = 12.0)]
 pub struct DTabs {
     #[widget_id("d_tabs_a")]
-    pub a: Tabs,
+    pub a: Tabs<4>,
 }
 
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 12.0)]
 pub struct DBottomNav {
     #[widget_id("d_bottomnav_a")]
-    pub a: BottomNav,
+    pub a: BottomNav<4>,
 }
 
 #[derive(StaticTree, Default)]
 #[widget(row, spacing = 12.0)]
 pub struct DNavigationRail {
     #[widget_id("d_rail_a")]
-    pub a: NavigationRail,
+    pub a: NavigationRail<4>,
 }
 
 #[derive(StaticTree, Default)]
@@ -836,21 +838,21 @@ pub struct DSkeleton {
 #[widget(row, spacing = 12.0)]
 pub struct DBarChart {
     #[widget_id("d_bar_a")]
-    pub a: BarChart,
+    pub a: BarChart<10>,
 }
 
 #[derive(StaticTree, Default)]
 #[widget(row, spacing = 12.0)]
 pub struct DLineChart {
     #[widget_id("d_line_a")]
-    pub a: LineChart,
+    pub a: LineChart<10>,
 }
 
 #[derive(StaticTree, Default)]
 #[widget(row, spacing = 12.0)]
 pub struct DPieChart {
     #[widget_id("d_pie_a")]
-    pub a: PieChart,
+    pub a: PieChart<5>,
 }
 
 /// Every demo, as **one enum**.

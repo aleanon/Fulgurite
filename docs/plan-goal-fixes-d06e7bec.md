@@ -2111,6 +2111,50 @@ T92.36's rule.
   lists names read at run time (a borrow error today); a tree of 40
   branches counts 40 (32 today).
 - Gate: `just firmware-delta` on the tiers that keep fixed arrays.
+- **Built 2026-11-19.** `docs/results-embedded.md` ("Capacities are
+  the application's", the T92.92 paragraph) owns the figures.
+  - **Six widgets, not three.** The Show names the pick list, the file
+    picker and the tree; R-g-widgets-4 also names the strip, a grid's
+    columns and a chart's series, and all six are under the rule now:
+    `Tabs<N, S>`, `PickList<N, S>`, `Tree<N, S>`, `FilePicker<N, S>`,
+    `DataGrid<R, D, C, H>` and `BarChart<N>`, each with no default
+    capacity. The storage parameter is the `TextStorage` a `Label`
+    takes and defaults to `&'static str`, as `Label`'s does.
+  - **The Show.** A pick list of 20 counts 20 (16), a tree of 40 counts
+    40 (32), a strip of 12 counts 12 (8), a series of 100 counts 100
+    (32); a file picker over names read from a directory compiles and
+    lists them (E0597 before).
+  - **Counted, and the lint is `W1013`.** Every one of them counts what
+    it was handed beyond its capacity (`dropped()`), and the agent's
+    audit asks each node through `NodeStats`. The plan asked this of
+    the tier that keeps an array for want of an allocator; every tier
+    keeps the array, so every widget counts. `Host::refusals` does not
+    carry a widget's count: it reads the application's deferred tables,
+    and a walk of the tree in a build with no agent would be a new
+    required `Node` method for a number the widget already answers.
+  - **Options reach a chooser by `set_options`**, called by the
+    application where it already writes its tree (`after_update`, a
+    binding's `with`), and not through the state a `LayoutCx` lends: a
+    chooser paints, filters and type-ahead-matches its options outside
+    layout, so it has to hold a copy whichever road brought it. A
+    dropdown over rows the application binds from its state is still
+    `Select`, on T92.90's road.
+  - **A getter's lifetime is the widget's.** `label`, `option`,
+    `file_at` and `column` answered `&'static str` and answer a borrow
+    of the widget now; a caller that kept the answer across a later
+    mutable borrow copies it.
+  - **Constructors take an iterator of anything that converts into the
+    storage**, so an array by value or an iterator of `String`s. A
+    `&[&str]` no longer converts by itself (`&&str` is not `Into<&str>`);
+    such a caller writes `.iter().copied()`. Twelve call sites did.
+  - **The gate.** `just firmware-delta`: no firmware fixture links any
+    of the six, 0 B on every tier.
+  - **Live.** `just widget-drive` for the twelve changed widgets that
+    have an inventory, under `Everything` and `Boundaries`: 45 actions,
+    0 failed, each leg. The showcase's file picker holds `String`s.
+  - **Not built:** `Pagination`'s nine slots are a window on a page
+    count it holds whole, not a capacity, and `CommandList` and
+    `MenuBar` already refuse an entry beyond their mask by name.
 
 **T92.93 — horizontal scroll** (R-g-trait-11). `Event::Scroll` carries
 only `dy`, and translation drops the horizontal delta.

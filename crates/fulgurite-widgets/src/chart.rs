@@ -2,20 +2,24 @@
 //!
 //! # The data is a fixed array, and that is the architecture
 //!
-//! [`Series`] holds [`MAX_POINTS`] values inline and a length, so a
-//! chart allocates nothing and is `Copy`. That is the same call
-//! `Stops` makes for gradients and `Regions` for damage, for the same
-//! reason: this crate is `no_std`-clean and a chart on a microcontroller
-//! is a chart whose points live in the widget.
+//! [`Series`] holds `N` values inline and a length, so a chart allocates
+//! nothing and is `Copy`. That is the same call `Stops` makes for
+//! gradients and `Regions` for damage, for the same reason: this crate
+//! is `no_std`-clean and a chart on a microcontroller is a chart whose
+//! points live in the widget.
 //!
-//! A series longer than the cap is **truncated, not refused**. A chart
-//! is a read-only view of someone else's numbers and dropping a frame
-//! over the thirty-third one would be a worse answer than showing
-//! thirty-two.
+//! **`N` is the application's** (M92/T92.92, under T92.36's rule): a
+//! const parameter with no default, where a module constant of
+//! thirty-two stood, so a seven-bar chart is `BarChart<7>` and carries
+//! seven values. A series longer than `N` is **cut, not refused, and
+//! the cut is counted**: a chart is a read-only view of someone else's
+//! numbers, and dropping a frame over one value too many would be a
+//! worse answer than showing `N`. `Series::dropped` answers how many,
+//! and the agent's `ui.lint` reports it as `W1013`.
 //!
 //! # One type, three shapes
 //!
-//! `Chart<KIND>` with a const parameter, exactly as `Toggle<SHAPE>` does
+//! `Chart<KIND, N>` with a const parameter, exactly as `Toggle<SHAPE>` does
 //! it — and for the identical reason. `kind_name` feeds the cascade and
 //! the agent's selectors, and `defaults` is snapshotted once when a
 //! stylesheet is set, so a shape held in a *field* would make both
@@ -30,33 +34,44 @@ use fulgurite::{Constraints, LayoutCx, Point, Size};
 
 const LEAF: &[NodeDesc] = &[NodeDesc::new(0, NO_PARENT, 0, 0, 0)];
 
-/// How many points a [`Series`] carries. Thirty-two is a screenful of
-/// bars at a readable width and keeps `Series` at 132 bytes.
-pub const MAX_POINTS: usize = 32;
-
-/// A fixed-capacity run of values.
+/// A fixed-capacity run of values: `N` of them, four bytes each and four
+/// more for the two counts (`Series<32>` is 132 bytes).
 #[derive(Clone, Copy)]
-pub struct Series {
-    v: [f32; MAX_POINTS],
-    len: u8,
+pub struct Series<const N: usize> {
+    v: [f32; N],
+    len: u16,
+    /// Values handed over that did not fit in `N`, saturating.
+    dropped: u16,
 }
 
-impl Default for Series {
+impl<const N: usize> Default for Series<N> {
     fn default() -> Self {
-        Series { v: [0.0; MAX_POINTS], len: 0 }
+        let () = Self::FITS;
+        Series { v: [0.0; N], len: 0, dropped: 0 }
     }
 }
 
-impl Series {
-    /// Take up to [`MAX_POINTS`] values. Longer input is truncated —
-    /// see the module note on why that is not a refusal.
+impl<const N: usize> Series<N> {
+    /// The length is kept in sixteen bits.
+    const FITS: () = assert!(N <= u16::MAX as usize, "a Series holds at most 65535 values");
+
+    /// Take up to `N` values. Longer input is cut and the cut counted
+    /// ([`dropped`](Self::dropped)) — see the module note on why that is
+    /// not a refusal.
     pub fn new(values: &[f32]) -> Self {
         let mut s = Series::default();
-        for (dst, src) in s.v.iter_mut().zip(values.iter().take(MAX_POINTS)) {
-            *dst = *src;
-        }
-        s.len = values.len().min(MAX_POINTS) as u8;
+        let kept = values.len().min(N);
+        s.v[..kept].copy_from_slice(&values[..kept]);
+        s.len = kept as u16;
+        s.dropped = (values.len() - kept).min(u16::MAX as usize) as u16;
         s
+    }
+
+    /// How many values [`new`](Self::new) was handed beyond `N`. Lint
+    /// `W1013` reports it, on the chart holding this series, when it is
+    /// not zero.
+    pub fn dropped(&self) -> u32 {
+        self.dropped as u32
     }
 
     pub fn as_slice(&self) -> &[f32] {
@@ -125,9 +140,12 @@ pub const PIE: u8 = 2;
 /// pointer and shows its value in a pill. A line joins its segments with
 /// round dots and is inset by half its stroke, so neither its ends nor
 /// its peaks are cut by the box.
-pub struct Chart<const KIND: u8 = BAR> {
+///
+/// `N` is how many values it holds: its [`Series`]' capacity, the
+/// application's to choose.
+pub struct Chart<const KIND: u8, const N: usize> {
     /// The values. A presentation copy — bind it.
-    pub data: Series,
+    pub data: Series<N>,
     /// The colours a pie's wedges take in turn — M25/T25.10. The built-in
     /// six by default; an empty slice falls back to them rather than
     /// painting nothing.
@@ -149,17 +167,17 @@ pub struct Chart<const KIND: u8 = BAR> {
     size: Size,
 }
 
-pub type BarChart = Chart<BAR>;
-pub type LineChart = Chart<LINE>;
-pub type PieChart = Chart<PIE>;
+pub type BarChart<const N: usize> = Chart<BAR, N>;
+pub type LineChart<const N: usize> = Chart<LINE, N>;
+pub type PieChart<const N: usize> = Chart<PIE, N>;
 
-impl<const KIND: u8> Default for Chart<KIND> {
+impl<const KIND: u8, const N: usize> Default for Chart<KIND, N> {
     fn default() -> Self {
         Chart::new(&[])
     }
 }
 
-impl<const KIND: u8> Chart<KIND> {
+impl<const KIND: u8, const N: usize> Chart<KIND, N> {
     pub fn new(values: &[f32]) -> Self {
         Chart {
             data: Series::new(values),
@@ -218,7 +236,7 @@ impl<const KIND: u8> Chart<KIND> {
     }
 }
 
-impl<const KIND: u8> Widget for Chart<KIND> {
+impl<const KIND: u8, const N: usize> Widget for Chart<KIND, N> {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
@@ -296,7 +314,7 @@ const WEDGES: [Color; 6] = [
     Color(0x48, 0xb0, 0xf7, 0xff),
 ];
 
-impl<const KIND: u8> Node for Chart<KIND> {
+impl<const KIND: u8, const N: usize> Node for Chart<KIND, N> {
     fn layout(
         &mut self,
         cx: &mut LayoutCx,
@@ -505,10 +523,17 @@ impl<const KIND: u8> Node for Chart<KIND> {
         }
     }
 
-    fulgurite::leaf_common!(Chart<KIND>, 0);
+    fulgurite::leaf_common!(Chart<KIND, N>, 0);
+
+    /// The values its series could not hold, for `W1013` (M92/T92.92).
+    #[cfg(feature = "observe")]
+    fn stats(&self, out: &mut fulgurite::desc::NodeStats) {
+        out.dropped = Some(self.data.dropped());
+        out.capacity = Some(N as u32);
+    }
 }
 
-impl<const KIND: u8> Chart<KIND> {
+impl<const KIND: u8, const N: usize> Chart<KIND, N> {
     fn paint_axes(&self, s: &NodeState, r: [f32; 4], plot: [f32; 4], out: &mut dyn Painter) {
         let ink = s.border_color;
         let faint = Color(ink.0, ink.1, ink.2, 0x40);
@@ -682,7 +707,7 @@ pub(crate) fn unit(seg: usize) -> (f32, f32) {
 /// walks past it. This is one impl per type rather than a blanket one
 /// because a blanket `impl<W, S> Handlers<S> for W` would collide with
 /// every widget that *does* have handlers.
-impl<S, const KIND: u8> fulgurite::event::Handlers<S> for Chart<KIND> {
+impl<S, const KIND: u8, const N: usize> fulgurite::event::Handlers<S> for Chart<KIND, N> {
     fn handler(
         &self,
         _sel: fulgurite::event::NodeSel,

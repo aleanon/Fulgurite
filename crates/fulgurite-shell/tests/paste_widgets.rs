@@ -32,7 +32,10 @@ use fulgurite::widget::{Node, Widget};
 use fulgurite::{leaf_common, Constraints, Event, Key, LayoutCx, Size};
 use fulgurite_shell::Host;
 use fulgurite_widgets::prelude::*;
-use fulgurite_widgets::{Combobox, NumberInput, RichTextEditor, SearchField, TextArea};
+use fulgurite_widgets::{NumberInput, RichTextEditor, SearchField, TextArea};
+
+// The capacities are the application's (M92/T92.92): this file's own.
+type Combobox = fulgurite_widgets::Combobox<4>;
 
 /// A cluster per `char`, half an em apart, a line per `'\n'`.
 struct Chars;

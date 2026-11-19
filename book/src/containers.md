@@ -43,7 +43,10 @@ Tabs are a widget, not an `Either` you wire yourself:
 `fulgurite_widgets::Tabs` (M27/T27.6) is one node that owns its
 selection, which the application reads with `selected()` and shows the
 matching content for — with an `Either` for two panes, or an enum for
-more. `examples/showcase` has one on its Tabs demo.
+more. `examples/showcase` has one on its Tabs demo. How many items it
+holds is part of its type, `Tabs<4>`, as it is for every widget here
+that keeps its entries in an array; items beyond that are counted
+(`dropped()`) and reported by the agent as `W1013`.
 
 ### `List<W>` — a `Vec` of one widget type
 

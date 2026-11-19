@@ -11,7 +11,10 @@
 use fulgurite::event::Key;
 use fulgurite::{App as DeriveApp, Event, StaticTree, Widget};
 use fulgurite_shell::Host;
-use fulgurite_widgets::{DatePicker, FilePicker, TimePicker};
+use fulgurite_widgets::{DatePicker, TimePicker};
+
+// The capacities are the application's (M92/T92.92): this file's own.
+type FilePicker = fulgurite_widgets::FilePicker<20>;
 
 #[derive(StaticTree, Default)]
 #[widget(row, spacing = 200.0)]
@@ -37,7 +40,7 @@ const NAMES: [&str; 20] = [
 
 fn host() -> Host<App> {
     let mut app = App::default();
-    app.ui.file = FilePicker::new().with_files(&NAMES);
+    app.ui.file = FilePicker::new().with_files(NAMES);
     let mut h = Host::new(app, 1200, 900);
     h.pump();
     h

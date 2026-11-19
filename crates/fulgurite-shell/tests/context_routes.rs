@@ -92,7 +92,7 @@ struct Ui {
     #[widget_id("section")]
     section: Collapsible<Label>,
     #[widget_id("tabs")]
-    tabs: Tabs,
+    tabs: Tabs<3>,
 }
 
 #[derive(Default)]
@@ -128,7 +128,7 @@ fn boot() -> App {
     let mut body = Label::default();
     body.set("Body");
     a.ui.section = Collapsible::new("Section", body);
-    a.ui.tabs = Tabs::new(&["One", "Two", "Three"]);
+    a.ui.tabs = Tabs::new(["One", "Two", "Three"]);
     a
 }
 

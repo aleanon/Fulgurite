@@ -9,7 +9,10 @@
 
 use fulgurite::{App as DeriveApp, Event, StaticTree, Widget};
 use fulgurite_shell::Host;
-use fulgurite_widgets::{Branch, Tree};
+use fulgurite_widgets::{Branch};
+
+// The capacities are the application's (M92/T92.92): this file's own.
+type Tree = fulgurite_widgets::Tree<3>;
 
 const ROWS: [Branch; 3] = [Branch::new("a", 0), Branch::new("b", 1), Branch::new("c", 0)];
 
@@ -29,7 +32,7 @@ struct App {
 #[test]
 fn a_trees_highlight_clears_when_the_pointer_leaves() {
     let mut app = App::default();
-    app.ui.tree = Tree::new(&ROWS);
+    app.ui.tree = Tree::new(ROWS);
     let mut h: Host<App> = Host::new(app, 300, 300);
     h.set_stylesheet(&[fulgurite::style::Rule::new(
         fulgurite::style::Selector::Id("tree"),
@@ -59,7 +62,7 @@ fn a_trees_highlight_clears_when_the_pointer_leaves() {
 #[test]
 fn a_trees_highlight_clears_when_a_press_lands_elsewhere() {
     let mut app = App::default();
-    app.ui.tree = Tree::new(&ROWS);
+    app.ui.tree = Tree::new(ROWS);
     let mut h: Host<App> = Host::new(app, 300, 300);
     h.set_stylesheet(&[fulgurite::style::Rule::new(
         fulgurite::style::Selector::Id("tree"),

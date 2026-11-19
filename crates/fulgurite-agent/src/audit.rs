@@ -242,6 +242,18 @@ pub mod codes {
     /// negative padding, which is not non-finite but is the same
     /// decision (`docs/plan-derive-dx.md` §2.2).
     pub const NON_FINITE_STYLE: &str = "W1012";
+    /// A fixed-capacity widget was handed more entries than it holds —
+    /// M92/T92.92, under T92.36's rule that a truncation is counted and
+    /// never silent.
+    ///
+    /// A strip, a chooser, a tree, a file list, a grid's columns and a
+    /// chart's series each hold a const number of entries and keep the
+    /// first that many. Before this, the rest were dropped with nothing
+    /// said: a pick list given twenty options showed sixteen, and
+    /// geometry cannot tell, since the widget lays out exactly as one
+    /// given sixteen. Asked through `NodeStats::dropped`, every frame,
+    /// so the finding closes when the list fits again.
+    pub const CAPACITY_EXCEEDED: &str = "W1013";
 }
 
 /// A condition that is true of the current frame.
@@ -271,6 +283,7 @@ pub(crate) enum What {
     Blank { nodes: usize },
     NestedVirtualizer { scroller: u32, items: u64 },
     UnaddressableRows { rows: u64, addressable: u64, extent: f32 },
+    Dropped { dropped: u32, capacity: u32 },
     Overlap { a: u32, b: u32, over: [f32; 4] },
     Escape { parent: u32, bounds: [f32; 4], parent_bounds: [f32; 4] },
 }
@@ -320,6 +333,11 @@ impl Finding {
                  offset that selects them, because f32 holds consecutive integers to 2^24. \
                  The rest are not laid out: the repeater stops at the ceiling"
             ),
+            What::Dropped { dropped, capacity } => format!(
+                "holds {capacity} entries and was given {} — the last {dropped} are not \
+                 shown. The capacity is the widget's const parameter: raise it",
+                capacity as u64 + dropped as u64
+            ),
             What::NestedVirtualizer { scroller, items } => format!(
                 "a virtualizing collection of {items} rows is inside the scroll region at \
                  node {scroller}: it will materialize every row. A Repeat is already a \
@@ -366,6 +384,7 @@ impl Finding {
             What::UnaddressableRows { rows, addressable, extent } => {
                 json!({ "rows": rows, "addressable": addressable, "item_extent": extent })
             }
+            What::Dropped { dropped, capacity } => json!({ "dropped": dropped, "capacity": capacity }),
         }
     }
 }
@@ -846,6 +865,17 @@ impl Auditor {
             // -- collections: geometry alone cannot tell an empty list
             //    from a broken one, so ask the widget (NodeStats) --
             let stats = Self::stats(&tree.as_ref(), i);
+            // -- W1013: a fixed-capacity widget cut its input (M92/T92.92).
+            //    Closed or zero-sized makes no difference: the entries are
+            //    missing either way. Only a node that answers for itself
+            //    (`live`): a dead index answers with its enclosing container. --
+            if let Some(dropped) = stats.dropped.filter(|&n| n > 0 && live[i]) {
+                out.push(Finding {
+                    code: codes::CAPACITY_EXCEEDED,
+                    idx: i as u32,
+                    what: What::Dropped { dropped, capacity: stats.capacity.unwrap_or(0) },
+                });
+            }
             if let Some(items) = stats.items {
                 let shown = stats.materialized.unwrap_or(0);
                 // Under the `Length` model a list *fills* its scrollport,

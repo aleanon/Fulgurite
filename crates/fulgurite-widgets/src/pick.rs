@@ -6,7 +6,7 @@
 //! convenience — it is what they are. A colour picker is a grid of
 //! swatches; a month is a grid of seven columns; a clock is a grid of
 //! hours over a grid of minutes; a file list is a grid one column wide.
-//! So `Picker<KIND>` owns the trigger, the popup and the hit
+//! So `Picker<KIND, N, S>` owns the trigger, the popup and the hit
 //! arithmetic, and the only thing a kind decides is how many columns
 //! there are, what cell `k` says, and what picking it means.
 //!
@@ -29,6 +29,7 @@ use fulgurite::display::{Color, Painter};
 use fulgurite::event::{Event, EventCtx, Key};
 use crate::popup::Popup;
 use fulgurite::style::{Fields, Length, Seed, Style};
+use fulgurite::text::TextStorage;
 use fulgurite::widget::{Node, Widget};
 use fulgurite::{Edges, LayoutCx};
 
@@ -62,9 +63,6 @@ pub const SWATCHES: [Color; 24] = [
     Color(0x4c, 0x1d, 0x95, 0xff), Color(0x7c, 0x3a, 0xed, 0xff),
     Color(0xa7, 0x8b, 0xfa, 0xff), Color(0xdd, 0xd6, 0xfe, 0xff),
 ];
-
-/// The most names a `FilePicker` lists.
-pub const MAX_FILES: usize = 64;
 
 /// A cell's height, every kind.
 const CELL_H: f32 = 26.0;
@@ -125,7 +123,13 @@ pub fn weekday_of(year: i32, month: u8, day: u8) -> u8 {
 // ---- the pad ---------------------------------------------------------
 
 /// The popup's contents: a grid of cells, one node.
-pub struct Pad<const KIND: u8> {
+///
+/// **`N` and `S` are the file list's** (M92/T92.92): how many names a
+/// `FILE` pad holds, and what holds their text. The other three kinds
+/// hold no names and are written with `N = 0`, as their aliases are, so a
+/// colour picker no longer carries sixty-four empty names. Names beyond
+/// `N` are cut and counted ([`Pad::dropped`], lint `W1013`).
+pub struct Pad<const KIND: u8, const N: usize, S: TextStorage = &'static str> {
     /// `COLOR`: which swatch.
     pub color: usize,
     /// `DATE`: the **chosen** date.
@@ -143,8 +147,10 @@ pub struct Pad<const KIND: u8> {
     pub hour: u8,
     pub minute: u8,
     /// `FILE`: the names, and which one.
-    files: [&'static str; MAX_FILES],
+    files: [S; N],
     file_count: usize,
+    /// Names handed over that did not fit in `N`.
+    dropped: u32,
     pub file: usize,
     /// `FILE`: the first file on show, moved by the wheel (M57/B19).
     first: usize,
@@ -165,7 +171,7 @@ pub struct Pad<const KIND: u8> {
     digit_w: (f32, f32),
 }
 
-impl<const KIND: u8> Default for Pad<KIND> {
+impl<const KIND: u8, const N: usize, S: TextStorage> Default for Pad<KIND, N, S> {
     fn default() -> Self {
         Pad {
             color: 0,
@@ -175,8 +181,9 @@ impl<const KIND: u8> Default for Pad<KIND> {
             view: None,
             hour: 9,
             minute: 0,
-            files: [""; MAX_FILES],
+            files: core::array::from_fn(|_| S::default()),
             file_count: 0,
+            dropped: 0,
             file: 0,
             first: 0,
             hot: None,
@@ -188,7 +195,7 @@ impl<const KIND: u8> Default for Pad<KIND> {
     }
 }
 
-impl<const KIND: u8> Pad<KIND> {
+impl<const KIND: u8, const N: usize, S: TextStorage> Pad<KIND, N, S> {
     /// Columns in the grid. One number decides the whole geometry.
     pub fn cols(&self) -> usize {
         match KIND {
@@ -260,12 +267,15 @@ impl<const KIND: u8> Pad<KIND> {
     }
 
     /// The name in cell `k`.
-    pub fn file_at(&self, k: usize) -> &'static str {
-        if k < self.file_count {
-            self.files[k]
-        } else {
-            ""
-        }
+    pub fn file_at(&self, k: usize) -> &str {
+        self.files[..self.file_count].get(k).map_or("", |s| s.as_ref())
+    }
+
+    /// How many names the last [`set_files`](Self::set_files) was handed
+    /// beyond the `N` this pad holds. Lint `W1013` reports it when it is
+    /// not zero.
+    pub fn dropped(&self) -> u32 {
+        self.dropped
     }
 
     /// Whether cell `k` is the current selection.
@@ -285,16 +295,21 @@ impl<const KIND: u8> Pad<KIND> {
         core::mem::replace(&mut self.picked, false)
     }
 
-    /// Set the names a `FilePicker` lists. Truncates at [`MAX_FILES`]
-    /// rather than refusing: a picker that showed nothing because the
-    /// directory was large is worse than one that shows the first
-    /// sixty-four.
-    pub fn set_files(&mut self, names: &[&'static str]) {
-        self.file_count = names.len().min(MAX_FILES);
-        for (i, n) in names.iter().take(MAX_FILES).enumerate() {
-            self.files[i] = n;
-        }
+    /// Set the names a `FilePicker` lists: the first `N` are kept and the
+    /// rest **counted** ([`dropped`](Self::dropped)), rather than refused.
+    /// A picker that showed nothing because the directory was large is
+    /// worse than one that shows the first `N` and says how many it left
+    /// out. The chosen file and the window on show are clamped to the
+    /// new list.
+    pub fn set_files<I>(&mut self, names: I)
+    where
+        I: IntoIterator,
+        I::Item: Into<S>,
+    {
+        (self.file_count, self.dropped) = crate::fill_capped(&mut self.files, names);
         self.file = self.file.min(self.file_count.saturating_sub(1));
+        self.first = self.first.min(self.file_count.saturating_sub(FILE_ROWS));
+        self.hot = None;
     }
 
     /// The month the grid shows: the view, or the chosen month.
@@ -521,7 +536,7 @@ const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
-impl<const KIND: u8> Widget for Pad<KIND> {
+impl<const KIND: u8, const N: usize, S: TextStorage> Widget for Pad<KIND, N, S> {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
@@ -538,7 +553,7 @@ impl<const KIND: u8> Widget for Pad<KIND> {
         TIME => "timepad",
         _ => "filepad",
     };
-    const SEEDS: &'static [Seed] = &[Seed::new(<Pad<KIND> as Widget>::KIND, <Pad<KIND> as Widget>::type_defaults, Fields::of(&[
+    const SEEDS: &'static [Seed] = &[Seed::new(<Pad<KIND, N, S> as Widget>::KIND, <Pad<KIND, N, S> as Widget>::type_defaults, Fields::of(&[
             Fields::WIDTH,
             Fields::HEIGHT,
             Fields::PADDING,
@@ -565,7 +580,7 @@ impl<const KIND: u8> Widget for Pad<KIND> {
     }
 }
 
-impl<const KIND: u8> Node for Pad<KIND> {
+impl<const KIND: u8, const N: usize, S: TextStorage> Node for Pad<KIND, N, S> {
     fn layout(
         &mut self,
         cx: &mut LayoutCx,
@@ -771,7 +786,17 @@ impl<const KIND: u8> Node for Pad<KIND> {
         }
     }
 
-    fulgurite::leaf_common!(Pad<KIND>, 0);
+    fulgurite::leaf_common!(Pad<KIND, N, S>, 0);
+
+    /// The names a file list could not hold, for `W1013` (M92/T92.92).
+    /// The other kinds hold none and have no capacity to exceed.
+    #[cfg(feature = "observe")]
+    fn stats(&self, out: &mut fulgurite::desc::NodeStats) {
+        if KIND == FILE {
+            out.dropped = Some(self.dropped);
+            out.capacity = Some(N as u32);
+        }
+    }
 }
 
 // ---- the picker ------------------------------------------------------
@@ -785,10 +810,13 @@ pub const PART_PAD: &str = "picker-pad";
 pub const MAX_PICKER_NODES: usize = 8;
 
 /// A trigger that shows the value, and a popup of cells that changes it.
-pub struct Picker<const KIND: u8 = COLOR> {
+///
+/// `N` and `S` are the file list's capacity and storage ([`Pad`]): a
+/// [`FilePicker`] names them, and the other three aliases fix `N` at 0.
+pub struct Picker<const KIND: u8, const N: usize, S: TextStorage = &'static str> {
     /// The cells. Public because the application seeds a file list and
     /// reads a date out of it.
-    pub pad: Popup<Pad<KIND>>,
+    pub pad: Popup<Pad<KIND, N, S>>,
     /// The trigger's laid-out box, so a press can be told from a press
     /// somewhere else.
     trigger: Size,
@@ -807,16 +835,16 @@ pub struct Picker<const KIND: u8 = COLOR> {
     line_h: f32,
 }
 
-impl<const KIND: u8> Default for Picker<KIND> {
+impl<const KIND: u8, const N: usize, S: TextStorage> Default for Picker<KIND, N, S> {
     fn default() -> Self {
-        Picker { pad: Popup::new(Pad::<KIND>::default()), trigger: Size { w: 0.0, h: 0.0 }, line_h: 0.0,
+        Picker { pad: Popup::new(Pad::<KIND, N, S>::default()), trigger: Size { w: 0.0, h: 0.0 }, line_h: 0.0,
             #[cfg(feature = "a11y")]
             label: "",
         }
     }
 }
 
-impl<const KIND: u8> Picker<KIND> {
+impl<const KIND: u8, const N: usize, S: TextStorage> Picker<KIND, N, S> {
     const TRIGGER: usize = 1;
     const POPUP: usize = 2;
     /// The space between the trigger and its pad, on whichever side the
@@ -830,7 +858,11 @@ impl<const KIND: u8> Picker<KIND> {
     }
 
     /// The names a `FilePicker` lists.
-    pub fn with_files(mut self, names: &[&'static str]) -> Self {
+    pub fn with_files<I>(mut self, names: I) -> Self
+    where
+        I: IntoIterator,
+        I::Item: Into<S>,
+    {
         self.pad.content.set_files(names);
         self
     }
@@ -840,11 +872,11 @@ impl<const KIND: u8> Picker<KIND> {
     /// The popup's content is `pub` on `Popup`; this is the shorter path
     /// and the one an application uses — `picker.pad.content` reads as
     /// two pieces of plumbing and one widget.
-    pub fn cells(&self) -> &Pad<KIND> {
+    pub fn cells(&self) -> &Pad<KIND, N, S> {
         &self.pad.content
     }
 
-    pub fn cells_mut(&mut self) -> &mut Pad<KIND> {
+    pub fn cells_mut(&mut self) -> &mut Pad<KIND, N, S> {
         &mut self.pad.content
     }
 
@@ -879,6 +911,9 @@ impl<const KIND: u8> Picker<KIND> {
     }
 }
 
+/// A picker's tables. **Not generic over the file list's capacity or
+/// storage**: neither reaches a table, so every `Picker<KIND, N, S>`
+/// publishes the one its kind has, read off the empty instantiation.
 pub struct PickerTable<const KIND: u8>;
 
 /// The tables as this wrapper builds them, padded; [`fulgurite::widget::Fitted`]
@@ -889,14 +924,14 @@ impl<const KIND: u8> fulgurite::widget::Padded for PickerTable<KIND> {
 }
 
 impl<const KIND: u8> PickerTable<KIND> {
-    const N: usize = 1 + 1 + <Popup<Pad<KIND>> as Widget>::NODE_COUNT;
+    const N: usize = 1 + 1 + <Popup<Pad<KIND, 0, &'static str>> as Widget>::NODE_COUNT;
 
     const ARRAY: [NodeDesc; MAX_PICKER_NODES] = {
         assert!(Self::N <= MAX_PICKER_NODES, "Picker exceeds MAX_PICKER_NODES");
         let mut t = [NodeDesc::EMPTY; MAX_PICKER_NODES];
         t[0] = NodeDesc::new(1, NO_PARENT, 0, 2, NodeDesc::CONTAINER);
         t[1] = NodeDesc::new(0, 0, 2, 0, NodeDesc::FOCUSABLE).with_id(PART_TRIGGER);
-        fulgurite::widget::splice_child(&mut t, 2, <Popup<Pad<KIND>> as Widget>::SUB_TABLE, 0);
+        fulgurite::widget::splice_child(&mut t, 2, <Popup<Pad<KIND, 0, &'static str>> as Widget>::SUB_TABLE, 0);
         t[2] = t[2].with_id(PART_POPUP);
         t[3] = t[3].with_id(PART_PAD);
         t
@@ -905,11 +940,11 @@ impl<const KIND: u8> PickerTable<KIND> {
 
     const SEED_ARRAY: [Seed; MAX_PICKER_NODES] = {
         let mut s = [Seed::WIDGET; MAX_PICKER_NODES];
-        s[0] = Seed::new(<Picker<KIND> as Widget>::KIND, <Picker<KIND> as Widget>::type_defaults, Fields::of(&[Fields::WIDTH, Fields::HEIGHT, Fields::VISIBLE]));
+        s[0] = Seed::new(<Picker<KIND, 0, &'static str> as Widget>::KIND, <Picker<KIND, 0, &'static str> as Widget>::type_defaults, Fields::of(&[Fields::WIDTH, Fields::HEIGHT, Fields::VISIBLE]));
         // The trigger is painted by this widget, not by a child type —
         // so it seeds from the same defaults and reads the fields a
         // stylesheet can set on it.
-        s[1] = Seed::new("picker-trigger", Picker::<KIND>::trigger_defaults, Fields::of(&[
+        s[1] = Seed::new("picker-trigger", Picker::<KIND, 0, &'static str>::trigger_defaults, Fields::of(&[
                 Fields::WIDTH,
                 Fields::HEIGHT,
                 Fields::PADDING,
@@ -925,19 +960,19 @@ impl<const KIND: u8> PickerTable<KIND> {
                 Fields::PRESSED_DIM,
                 Fields::TRANSITION,
             ])).with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Text).background(fulgurite::style::Role::Raised).border(fulgurite::style::Role::Border));
-        fulgurite::widget::splice_seeds(&mut s, 2, <Popup<Pad<KIND>> as Widget>::SEEDS);
+        fulgurite::widget::splice_seeds(&mut s, 2, <Popup<Pad<KIND, 0, &'static str>> as Widget>::SEEDS);
         s
     };
     pub const SEED_SLICE: &'static [Seed] = fulgurite::widget::Fitted::<Self>::SEEDS;
 }
 
-impl<const KIND: u8> Widget for Picker<KIND> {
+impl<const KIND: u8, const N: usize, S: TextStorage> Widget for Picker<KIND, N, S> {
     /// Every spliced child's, so a row template's names reach
     /// `include_lss!` through this widget (M91/T91.42).
     const ARENA_NAMES: fulgurite::widget::ArenaNames =
-        fulgurite::widget::ArenaNames::union(&[<Popup<Pad<KIND>> as Widget>::ARENA_NAMES]);
+        fulgurite::widget::ArenaNames::union(&[<Popup<Pad<KIND, 0, &'static str>> as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = PickerTable::<KIND>::N;
-    const DEPTH: usize = 1 + <Popup<Pad<KIND>> as Widget>::DEPTH;
+    const DEPTH: usize = 1 + <Popup<Pad<KIND, 0, &'static str>> as Widget>::DEPTH;
     const IS_RIGID: bool = false;
     const SUB_TABLE: &'static [NodeDesc] = PickerTable::<KIND>::SLICE;
     const KIND: &'static str = match KIND {
@@ -953,7 +988,7 @@ impl<const KIND: u8> Widget for Picker<KIND> {
     }
 }
 
-impl<const KIND: u8> Picker<KIND> {
+impl<const KIND: u8, const N: usize, S: TextStorage> Picker<KIND, N, S> {
     /// The trigger's own defaults: a bordered field, which is what
     /// T27.1's stroked rect was built for and what makes these four
     /// read as *inputs* rather than as buttons.
@@ -977,7 +1012,7 @@ impl<const KIND: u8> Picker<KIND> {
     }
 }
 
-impl<const KIND: u8> Node for Picker<KIND> {
+impl<const KIND: u8, const N: usize, S: TextStorage> Node for Picker<KIND, N, S> {
     fulgurite::node_count!();
     fn kind_name(&self) -> &'static str {
         <Self as Widget>::KIND
@@ -1194,7 +1229,7 @@ impl<const KIND: u8> Node for Picker<KIND> {
     }
 }
 
-impl<const KIND: u8, A> fulgurite::event::Handlers<A> for Picker<KIND> {
+impl<const KIND: u8, const N: usize, S: TextStorage, A> fulgurite::event::Handlers<A> for Picker<KIND, N, S> {
     fn handler(&self, _sel: fulgurite::event::NodeSel) -> Option<fn(&mut A, &EventCtx)> {
         None
     }
@@ -1204,31 +1239,38 @@ impl<const KIND: u8, A> fulgurite::event::Handlers<A> for Picker<KIND> {
 /// no `Handlers` impl at all, so a `Pad` — which this crate exports —
 /// could not be placed in an application's tree: found when the role
 /// table's catalogue became one (M54/T54.4).
-impl<const KIND: u8, A> fulgurite::event::Handlers<A> for Pad<KIND> {
+impl<const KIND: u8, const N: usize, S: TextStorage, A> fulgurite::event::Handlers<A> for Pad<KIND, N, S> {
     fn handler(&self, _sel: fulgurite::event::NodeSel) -> Option<fn(&mut A, &EventCtx)> {
         None
     }
 }
 
 /// A grid of swatches.
-pub type ColorPicker = Picker<COLOR>;
+pub type ColorPicker = Picker<COLOR, 0>;
 /// A month, with `<` and `>`.
-pub type DatePicker = Picker<DATE>;
+pub type DatePicker = Picker<DATE, 0>;
 /// Hours over five-minute marks.
 ///
 /// **One grid, not two lists.** A clock is an hour list and a minute list;
 /// putting both in one popup of cells — twenty-four hours, then twelve
 /// five-minute marks — makes it one hit test instead of two. The seam
 /// painted between them is what keeps it reading as two.
-pub type TimePicker = Picker<TIME>;
+pub type TimePicker = Picker<TIME, 0>;
 /// A list of names the application supplies.
 ///
-/// **It owns no data.** It does not read a directory; the names are handed
-/// to it (`Picker::with_files`), the way a `DataGrid`'s rows are, because
-/// a file list belongs to whatever read the directory.
-pub type FilePicker = Picker<FILE>;
+/// **It reads no directory.** The names are handed to it
+/// (`Picker::with_files`, `Pad::set_files`), because a file list belongs
+/// to whatever read the directory.
+///
+/// **`N` is how many names it holds, and `S` what holds them**
+/// (M92/T92.92): `FilePicker<8>` lists eight `&'static str`, and
+/// `FilePicker<256, String>` lists names read at run time, which the
+/// `&'static str` it used to demand could not without a leak. Neither
+/// has a default capacity, and names beyond `N` are counted
+/// (`Pad::dropped`, lint `W1013`).
+pub type FilePicker<const N: usize, S = &'static str> = Picker<FILE, N, S>;
 
-impl<const KIND: u8> Picker<KIND> {
+impl<const KIND: u8, const N: usize, S: TextStorage> Picker<KIND, N, S> {
     /// Name this control for a screen reader (M54/T54.3). A no-op in a build without `a11y`, which
     /// carries no name.
     #[allow(unused_variables)]

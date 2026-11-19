@@ -7,7 +7,9 @@ use fulgurite::display::Cmd;
 use fulgurite::{App as DeriveApp, Event, StaticTree, Widget};
 use fulgurite_shell::Host;
 use fulgurite_widgets::ops::Label;
-use fulgurite_widgets::DataGrid;
+
+// The capacities are the application's (M92/T92.92): this file's own.
+type DataGrid<R, D> = fulgurite_widgets::DataGrid<R, D, 2>;
 
 #[derive(StaticTree, Default)]
 #[widget(column)]
@@ -28,7 +30,7 @@ fn bind(l: &mut Label<String>, i: usize, _: &()) {
 
 fn host() -> Host<App> {
     let mut app = App::default();
-    let mut g = DataGrid::new(&["Name", "Size"], 100, 24.0, bind);
+    let mut g = DataGrid::new(["Name", "Size"], 100, 24.0, bind);
     g.align[1] = fulgurite::style::Align::End;
     app.ui.g = g;
     let mut h: Host<App> = Host::new(app, 400, 300);
@@ -300,7 +302,7 @@ fn a_press_after_the_grid_grows_selects_the_row_drawn_under_it() {
 fn grows<I: fulgurite::invalidate::Invalidation>(strategy: &str) {
     println!("-- {strategy}");
     let mut app = App::default();
-    app.ui.g = DataGrid::new(&["Name", "Size"], 1000, 24.0, bind);
+    app.ui.g = DataGrid::new(["Name", "Size"], 1000, 24.0, bind);
     let mut h: Host<App, fulgurite::Incremental, I> = Host::new(app, 400, 300);
     h.pump();
     // To the end, by a wheel, which clamps against the viewport it sees.

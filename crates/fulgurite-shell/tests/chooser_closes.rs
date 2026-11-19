@@ -15,7 +15,10 @@
 use fulgurite::event::Key;
 use fulgurite::{App as DeriveApp, Event, StaticTree, Widget};
 use fulgurite_shell::Host;
-use fulgurite_widgets::{Combobox, PickList};
+
+// The capacities are the application's (M92/T92.92): this file's own.
+type PickList = fulgurite_widgets::PickList<4>;
+type Combobox = fulgurite_widgets::Combobox<4>;
 
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 24.0)]
@@ -36,8 +39,8 @@ const FRUIT: &[&str] = &["Apple", "Banana", "Cherry", "Damson"];
 
 fn host() -> Host<App> {
     let mut app = App::default();
-    app.ui.pick = PickList::new(FRUIT);
-    app.ui.combo = Combobox::new(FRUIT);
+    app.ui.pick = PickList::new(FRUIT.iter().copied());
+    app.ui.combo = Combobox::new(FRUIT.iter().copied());
     let mut h = Host::new(app, 500, 500);
     h.pump();
     h
@@ -226,7 +229,7 @@ fn a_press_on_a_filtered_list_chooses_the_row_it_lands_on() {
     h.pump();
     h.pump();
     let shown: Vec<_> = (0..h.app.ui.combo.list.content.shown())
-        .map(|k| h.app.ui.combo.list.content.option(h.app.ui.combo.list.content.nth_shown(k).unwrap()))
+        .map(|k| h.app.ui.combo.list.content.option(h.app.ui.combo.list.content.nth_shown(k).unwrap()).to_owned())
         .collect();
     assert_eq!(shown, ["Apple", "Banana", "Damson"], "setup: the query `a` did not filter");
     assert!(is_open(&h, "combo"), "setup: the list closed while typing");

@@ -11,7 +11,9 @@ use fulgurite::event::{Event, InputState};
 use fulgurite::overlay::{OverlaySink, Overlays};
 use fulgurite::widget::Widget;
 use fulgurite::{pass, Constraints, NodeState, StaticTree};
-use fulgurite_widgets::Combobox;
+
+// The capacities are the application's (M92/T92.92): this file's own.
+type Combobox = fulgurite_widgets::Combobox<3>;
 
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 0.0)]
@@ -73,7 +75,7 @@ fn trigger_index() -> usize {
 #[test]
 fn a_press_on_the_trigger_of_an_open_list_dismisses_and_is_consumed() {
     let mut app = App::default();
-    app.ui.cb = Combobox::new(&["Apple", "Banana", "Cherry"]);
+    app.ui.cb = Combobox::new(["Apple", "Banana", "Cherry"]);
     app.ui.cb.open();
     let styles = pass::default_styles(&app.ui);
     let mut st = vec![NodeState::default(); Ui::NODE_COUNT];
@@ -102,7 +104,7 @@ fn a_press_on_the_trigger_of_an_open_list_dismisses_and_is_consumed() {
 #[test]
 fn a_press_on_a_closed_chooser_focuses_its_field_and_opens_it() {
     let mut app = App::default();
-    app.ui.cb = Combobox::new(&["Apple", "Banana", "Cherry"]);
+    app.ui.cb = Combobox::new(["Apple", "Banana", "Cherry"]);
     let styles = pass::default_styles(&app.ui);
     let mut st = vec![NodeState::default(); Ui::NODE_COUNT];
     pass::layout(&mut app.ui, &styles, &mut st, VIEW);

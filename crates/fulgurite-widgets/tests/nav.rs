@@ -14,7 +14,13 @@
 use fulgurite::event::{Event, EventCtx, Key};
 use fulgurite::widget::{Node, Widget};
 use fulgurite::{Constraints, NodeState, Point};
-use fulgurite_widgets::{AppBar, BottomNav, NavigationRail, PullToRefresh, Tabs};
+use fulgurite_widgets::{AppBar, PullToRefresh};
+
+// Four items: `LABELS`' length. The capacity is the application's
+// (M92/T92.92), so a test names its own.
+type Tabs = fulgurite_widgets::Tabs<4>;
+type BottomNav = fulgurite_widgets::BottomNav<4>;
+type NavigationRail = fulgurite_widgets::NavigationRail<4>;
 
 const VIEW: Constraints = Constraints { min_w: 0.0, max_w: 400.0, min_h: 0.0, max_h: 300.0 };
 const LABELS: [&str; 4] = ["Home", "Search", "Saved", "Profile"];
@@ -52,7 +58,7 @@ fn lay<W: Widget + Node>(w: &mut W) -> Vec<NodeState> {
 
 #[test]
 fn a_press_selects_the_item_under_it() {
-    let mut t = Tabs::new(&LABELS);
+    let mut t = Tabs::new(LABELS);
     let st = lay(&mut t);
     let w = st[0].size.w;
     assert!(w > 0.0, "setup: the strip has no width");
@@ -70,7 +76,7 @@ fn a_press_selects_the_item_under_it() {
 /// actually makes, and the one a shared implementation can get wrong.
 #[test]
 fn a_rail_reads_the_press_down_its_own_axis() {
-    let mut r = NavigationRail::new(&LABELS);
+    let mut r = NavigationRail::new(LABELS);
     let st = lay(&mut r);
     let h = st[0].size.h;
     assert!(h > 0.0, "setup: the rail has no height");
@@ -84,7 +90,7 @@ fn a_rail_reads_the_press_down_its_own_axis() {
 
 #[test]
 fn the_keyboard_moves_the_selection_and_stops_at_the_ends() {
-    let mut t = BottomNav::new(&LABELS);
+    let mut t = BottomNav::new(LABELS);
     lay(&mut t);
     assert_eq!(t.selected(), 0);
     key(&mut t, Key::Right);
@@ -105,7 +111,7 @@ fn the_keyboard_moves_the_selection_and_stops_at_the_ends() {
 /// drag — which is the bug this arm exists to prevent, not a nicety.
 #[test]
 fn a_press_on_the_current_item_is_still_consumed() {
-    let mut t = Tabs::new(&LABELS);
+    let mut t = Tabs::new(LABELS);
     let st = lay(&mut t);
     let w = st[0].size.w;
     press_at(&mut t, Point { x: w * 0.1, y: 10.0 });
@@ -118,7 +124,7 @@ fn a_press_on_the_current_item_is_still_consumed() {
 
 #[test]
 fn an_out_of_range_selection_is_clamped_not_ignored() {
-    let mut t = Tabs::new(&LABELS);
+    let mut t = Tabs::new(LABELS);
     t.select(99);
     assert_eq!(
         t.selected(), 3,
@@ -126,11 +132,38 @@ fn an_out_of_range_selection_is_clamped_not_ignored() {
     );
 }
 
+/// **A strip holds what its type says, and counts what it could not** —
+/// M92/T92.92 (R-g-api-4, R-g-widgets-4). The capacity was a module
+/// constant of eight, so twelve items counted 8 with nothing said. It is
+/// the type's `N` now: twelve fit in a `Tabs<12>`, and the four that do
+/// not fit in a `Tabs<8>` are counted.
 #[test]
-fn a_strip_truncates_rather_than_refusing() {
+fn a_strip_holds_its_capacity_and_counts_the_rest() {
     let many: [&str; 12] = ["a"; 12];
-    let t = Tabs::new(&many);
-    assert_eq!(t.count(), fulgurite_widgets::MAX_ITEMS, "it did not truncate");
+    let t = fulgurite_widgets::Tabs::<12>::new(many);
+    println!("Tabs<12> given 12: count {} (expected 12), dropped {} (expected 0)", t.count(), t.dropped());
+    assert_eq!((t.count(), t.dropped()), (12, 0), "a strip of 12 items holds {}", t.count());
+    let mut t = fulgurite_widgets::Tabs::<8>::new(many);
+    println!("Tabs<8> given 12: count {} (expected 8), dropped {} (expected 4)", t.count(), t.dropped());
+    assert_eq!(t.count(), 8, "the first eight are kept");
+    assert_eq!(t.dropped(), 4, "the four that did not fit were not counted");
+    // A list that fits again clears the count, and a selection past the
+    // new end is clamped to it.
+    t.select(7);
+    t.set_items(["x", "y"]);
+    assert_eq!((t.count(), t.dropped(), t.selected()), (2, 0, 1));
+    assert_eq!(t.label(5), "", "a label past the end is a stale one");
+}
+
+/// **Labels read at run time** — M92/T92.92. The storage was
+/// `&'static str`, so a strip over data needed a leak; with `String` it
+/// owns what it shows.
+#[test]
+fn a_strip_holds_labels_that_are_data() {
+    let names: Vec<String> = (1..=3).map(|k| format!("Sheet {k}")).collect();
+    let t = fulgurite_widgets::Tabs::<4, String>::new(names.iter().map(String::as_str));
+    drop(names);
+    assert_eq!((t.count(), t.label(2)), (3, "Sheet 3"));
 }
 
 /// The three kinds answer three names at compile time — which is what
@@ -303,7 +336,7 @@ fn painted<W: Widget + Node>(w: &W, st: &[NodeState]) -> Vec<fulgurite::display:
 /// last one selected it (`docs/widget-audit.md`, NavigationRail).
 #[test]
 fn a_rail_stacks_fixed_items_from_its_top() {
-    let mut r = NavigationRail::new(&LABELS);
+    let mut r = NavigationRail::new(LABELS);
     let st = lay(&mut r);
     let h = st[0].size.h;
     println!("rail height {h}, a press at y=60 and at y={}", h - 10.0);
@@ -317,7 +350,7 @@ fn a_rail_stacks_fixed_items_from_its_top() {
 /// Hover and press are shown: paint ignored both (B36).
 #[test]
 fn a_hovered_item_is_tinted_and_a_pressed_one_more() {
-    let mut t = Tabs::new(&LABELS);
+    let mut t = Tabs::new(LABELS);
     let mut st = lay(&mut t);
     let w = st[0].size.w;
     let fills = |cmds: &[fulgurite::display::Cmd]| -> Vec<u8> {
@@ -346,7 +379,7 @@ fn a_hovered_item_is_tinted_and_a_pressed_one_more() {
 /// where it was the text colour and only the weight told it apart (B37).
 #[test]
 fn the_current_tab_is_marked_in_the_accent() {
-    let mut t = Tabs::new(&LABELS);
+    let mut t = Tabs::new(LABELS);
     let mut st = lay(&mut t);
     let accent = fulgurite::display::Color(0x25, 0x63, 0xeb, 0xff);
     st[0].border_color = accent;

@@ -9,7 +9,10 @@ use fulgurite::style::{Edges, Length, Patch, Rule, Selector};
 use fulgurite::{App as DeriveApp, Event, StaticTree, Widget};
 use fulgurite_shell::Host;
 use fulgurite_widgets::ops::Button;
-use fulgurite_widgets::{DatePicker, PickList, Tooltip};
+use fulgurite_widgets::{DatePicker, Tooltip};
+
+// The capacities are the application's (M92/T92.92): this file's own.
+type PickList = fulgurite_widgets::PickList<16>;
 
 const OPTS: &[&str] = &[
     "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen",
@@ -36,7 +39,7 @@ fn part(owner_table: &[fulgurite::desc::NodeDesc], part: &str) -> usize {
 /// A picklist `top` px down a `w`×`h` window, opened.
 fn opened(top: f32, w: u32, h: u32, options: &'static [&'static str]) -> Host<App> {
     let mut app = App::default();
-    app.ui.pick = PickList::new(options);
+    app.ui.pick = PickList::new(options.iter().copied());
     app.ui.pick.open();
     let mut host: Host<App> = Host::new(app, w, h);
     host.set_stylesheet(&[Rule::new(Selector::Kind("Ui"), Patch::new().padding(Edges { left: 20.0, right: 0.0, top, bottom: 0.0 }))]);

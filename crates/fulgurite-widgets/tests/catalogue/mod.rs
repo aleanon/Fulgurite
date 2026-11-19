@@ -73,13 +73,13 @@ pub struct Ui {
     #[widget_id("SearchField")]
     pub search: SearchField,
     #[widget_id("OptionList")]
-    pub options: OptionList,
+    pub options: OptionList<2>,
     #[widget_id("PickList")]
-    pub picklist: PickList,
+    pub picklist: PickList<2>,
     #[widget_id("Combobox")]
-    pub combobox: Combobox,
+    pub combobox: Combobox<2>,
     #[widget_id("Menu")]
-    pub menu: Menu,
+    pub menu: Menu<2>,
     // M90/T90.4: a context menu around a label (closed), and a command
     // list on its own, so its rows are drawn and read.
     #[widget_id("ContextMenu")]
@@ -96,21 +96,21 @@ pub struct Ui {
     #[widget_id("Skeleton")]
     pub skeleton: Skeleton,
     #[widget_id("BarChart")]
-    pub bar: BarChart,
+    pub bar: BarChart<2>,
     #[widget_id("LineChart")]
-    pub line: LineChart,
+    pub line: LineChart<2>,
     #[widget_id("PieChart")]
-    pub pie: PieChart,
+    pub pie: PieChart<2>,
     #[widget_id("Pad")]
-    pub pad: Pad<COLOR>,
+    pub pad: Pad<COLOR, 0>,
     #[widget_id("ColorPicker")]
-    pub color: Picker<COLOR>,
+    pub color: Picker<COLOR, 0>,
     #[widget_id("DatePicker")]
-    pub date: Picker<DATE>,
+    pub date: Picker<DATE, 0>,
     #[widget_id("TimePicker")]
-    pub time: Picker<TIME>,
+    pub time: Picker<TIME, 0>,
     #[widget_id("FilePicker")]
-    pub file: Picker<FILE>,
+    pub file: Picker<FILE, 2>,
     #[widget_id("SplitPane")]
     pub split: SplitPane<Label<String>, Label<String>>,
     #[widget_id("Collapsible")]
@@ -118,11 +118,11 @@ pub struct Ui {
     #[widget_id("PaneGrid")]
     pub panes: PaneGrid<Label<String>, Label<String>, Label<String>, Label<String>>,
     #[widget_id("Tabs")]
-    pub tabs: Strip<TABS>,
+    pub tabs: Strip<TABS, 2>,
     #[widget_id("BottomNav")]
-    pub bottom: Strip<BOTTOM>,
+    pub bottom: Strip<BOTTOM, 2>,
     #[widget_id("NavigationRail")]
-    pub rail: Strip<RAIL>,
+    pub rail: Strip<RAIL, 2>,
     #[widget_id("AppBar")]
     pub appbar: AppBar<String>,
     #[widget_id("PullToRefresh")]
@@ -149,9 +149,9 @@ pub struct Ui {
     #[widget_id("Pagination")]
     pub pagination: Pagination,
     #[widget_id("Tree")]
-    pub tree: Tree,
+    pub tree: Tree<2>,
     #[widget_id("DataGrid")]
-    pub grid: DataGrid<Label<String>, ()>,
+    pub grid: DataGrid<Label<String>, (), 2>,
     #[widget_id("RichText")]
     pub rich: RichText,
     #[widget_id("Markdown")]
@@ -256,10 +256,10 @@ pub fn build() -> Ui {
     ui.range.set_label("Price");
     ui.search = SearchField::new("query");
     ui.search.set_label("Search");
-    ui.options = OptionList::new(&["one", "two"]);
-    ui.picklist = PickList::new(&["one", "two"]);
-    ui.combobox = Combobox::new(&["one", "two"]);
-    ui.menu = Menu::new(&["one", "two"]);
+    ui.options = OptionList::new(["one", "two"]);
+    ui.picklist = PickList::new(["one", "two"]);
+    ui.combobox = Combobox::new(["one", "two"]);
+    ui.menu = Menu::new(["one", "two"]);
     ui.picklist.set_label("Fruit");
     ui.combobox.set_label("City");
     ui.menu.set_label("Actions");
@@ -275,9 +275,9 @@ pub fn build() -> Ui {
     ui.line = LineChart::new(&[1.0, 2.0]);
     ui.pie = PieChart::new(&[1.0, 2.0]);
     ui.collapsible = Collapsible::new("Details".into(), Label::new("body".into()));
-    ui.tabs = Strip::new(&["One", "Two"]);
-    ui.bottom = Strip::new(&["One", "Two"]);
-    ui.rail = Strip::new(&["One", "Two"]);
+    ui.tabs = Strip::new(["One", "Two"]);
+    ui.bottom = Strip::new(["One", "Two"]);
+    ui.rail = Strip::new(["One", "Two"]);
     ui.appbar = AppBar::new("Title".into());
     ui.card = Card::new(Label::new("in a card".into()));
     ui.pin = Pin::new(Label::new("pinned".into()), 8.0, 4.0);
@@ -285,8 +285,8 @@ pub fn build() -> Ui {
     ui.toast = Toast::new("Saved".into());
     ui.tooltip = Tooltip::new(Label::new("anchor".into()), "a tip".into());
     ui.pagination = Pagination::new(5);
-    ui.tree = Tree::new(&[Branch::new("root", 0), Branch::new("leaf", 1)]);
-    ui.grid = DataGrid::new(&["Name", "Size"], 3, 20.0, bind_row);
+    ui.tree = Tree::new([Branch::new("root", 0), Branch::new("leaf", 1)]);
+    ui.grid = DataGrid::new(["Name", "Size"], 3, 20.0, bind_row);
     ui.rich = RichText::new("some rich text");
     ui.markdown = Markdown::new("some **bold** text");
     ui.linked = LinkedMarkdown::linked("see [docs](https://a.example) now", fulgurite_widgets::ops::ignore_click::<S>);

@@ -253,7 +253,7 @@ impl<W: Widget + Reloadable> Reloadable for crate::scroll::ScrollView<W> {
 }
 
 /// The scroll, through `Repeat`'s own impl; the columns are code.
-impl<R: Widget + Default + 'static, D: 'static> Reloadable for crate::data::DataGrid<R, D> {
+impl<R: Widget + Default + 'static, D: 'static, const C: usize, H: fulgurite::text::TextStorage> Reloadable for crate::data::DataGrid<R, D, C, H> {
     fn save(&self) -> Value {
         json!({ "rows": self.rows.save() })
     }
@@ -304,8 +304,9 @@ impl<W: Widget + Reloadable, S: TextStorage> Reloadable for crate::split::Collap
     }
 }
 
-/// The selected item; the items are code.
-impl<const KIND: u8> Reloadable for crate::nav::Strip<KIND> {
+/// The selected item; the items are code, or data the application
+/// writes again.
+impl<const KIND: u8, const N: usize, S: fulgurite::text::TextStorage> Reloadable for crate::nav::Strip<KIND, N, S> {
     fn save(&self) -> Value {
         json!({ "selected": self.selected() })
     }
@@ -319,7 +320,7 @@ impl<const KIND: u8> Reloadable for crate::nav::Strip<KIND> {
 
 /// The selection, the trigger's text and whether the list is open; the
 /// options are code.
-impl<const KIND: u8> Reloadable for crate::choose::Chooser<KIND> {
+impl<const KIND: u8, const N: usize, S: fulgurite::text::TextStorage> Reloadable for crate::choose::Chooser<KIND, N, S> {
     fn save(&self) -> Value {
         json!({ "selected": self.selected(), "trigger": self.trigger.save(), "open": self.is_open() })
     }
@@ -346,9 +347,10 @@ impl<const KIND: u8> Reloadable for crate::choose::Chooser<KIND> {
     }
 }
 
-/// Which rows are expanded, by position; the rows are code. A build with
+/// Which rows are expanded, by position; the rows are code, or data the
+/// application writes again. A build with
 /// fewer rows keeps what fits and logs the rest.
-impl Reloadable for crate::data::Tree {
+impl<const N: usize, S: fulgurite::text::TextStorage> Reloadable for crate::data::Tree<N, S> {
     fn save(&self) -> Value {
         Value::Array(self.open[..self.count].iter().map(|o| Value::Bool(*o)).collect())
     }
@@ -434,7 +436,7 @@ impl Reloadable for crate::data::Pagination {
 /// index is checked against the names **this** build lists, and a swatch
 /// against its palette: one out of range keeps the fresh value and is
 /// logged, as `Strip`'s, `Chooser`'s and `Pagination`'s are.
-impl<const KIND: u8> Reloadable for crate::pick::Picker<KIND> {
+impl<const KIND: u8, const N: usize, S: fulgurite::text::TextStorage> Reloadable for crate::pick::Picker<KIND, N, S> {
     fn save(&self) -> Value {
         let p = &self.pad.content;
         json!({
@@ -516,7 +518,7 @@ stateless! {
     [] crate::indicator::ProgressBar,
     [] crate::indicator::Skeleton,
     [] crate::indicator::Spinner,
-    [const KIND: u8] crate::chart::Chart<KIND>,
+    [const KIND: u8, const N: usize] crate::chart::Chart<KIND, N>,
     [S: TextStorage] crate::nav::AppBar<S>,
     [S: TextStorage] crate::surface::Toast<S>,
     [S: 'static, const LINKS: bool] crate::rich::Markdown<S, LINKS>,
@@ -525,7 +527,7 @@ stateless! {
     // M82/T82.8: its text and angle are code; its outline is a memo keyed
     // on the text and the measurer, so a swap re-measures by itself.
     [S: TextStorage] crate::vector::VectorText<S>,
-    [] crate::choose::OptionList,
+    [const N: usize, S: TextStorage] crate::choose::OptionList<N, S>,
     // M90/T90.4: its entries are code; the keyboard's row is a gesture in
     // flight.
     [] crate::menu::CommandList,

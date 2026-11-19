@@ -16,6 +16,11 @@ use fulgurite::{pass, Constraints};
 use fulgurite_widgets::*;
 use fulgurite_widgets::ops::{Button, Label};
 
+// The capacities are the application's (M92/T92.92): this file's own.
+type BarChart = fulgurite_widgets::BarChart<4>;
+type LineChart = fulgurite_widgets::LineChart<4>;
+type PieChart = fulgurite_widgets::PieChart<4>;
+
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 2.0)]
 struct Ui {

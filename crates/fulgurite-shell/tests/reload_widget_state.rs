@@ -45,13 +45,13 @@ pub struct Ui {
     pub number: NumberInput,
     pub scroll: ScrollView<Label>,
     pub list: Repeat<Label, ()>,
-    pub grid: DataGrid<Label, ()>,
+    pub grid: DataGrid<Label, (), 2>,
     pub popup: Popup<Label>,
     pub modal: Modal<Label>,
     pub fold: Collapsible<Label>,
-    pub tabs: Tabs,
-    pub pick: PickList,
-    pub tree: Tree,
+    pub tabs: Tabs<3>,
+    pub pick: PickList<3>,
+    pub tree: Tree<2>,
     pub split: SplitPane<Label, Label>,
     pub panes: PaneGrid<Label, Label, Label, Label>,
     pub toggle: Toggle<u32>,
@@ -81,10 +81,10 @@ fn on_toggle(n: &mut u32, _: &EventCtx) {
 fn build() -> Probe {
     let mut ui = Ui {
         list: Repeat::new(40, 20.0, no_bind),
-        grid: DataGrid::new(&["a", "b"], 40, 20.0, no_bind),
-        tabs: Tabs::new(&["one", "two", "three"]),
-        pick: PickList::new(&["x", "y", "z"]),
-        tree: Tree::new(&[Branch::new("root", 0), Branch::new("leaf", 1)]),
+        grid: DataGrid::new(["a", "b"], 40, 20.0, no_bind),
+        tabs: Tabs::new(["one", "two", "three"]),
+        pick: PickList::new(["x", "y", "z"]),
+        tree: Tree::new([Branch::new("root", 0), Branch::new("leaf", 1)]),
         pages: Pagination::new(10),
         number: NumberInput::new(1.0, 0.0, 100.0, 1.0),
         ..Ui::default()
@@ -187,13 +187,13 @@ fn a_picker_refuses_an_index_this_build_has_no_cell_for_and_says_so() {
     use fulgurite_widgets::{ColorPicker, FilePicker};
     const V1: [&str; 8] = ["a.rs", "b.rs", "c.rs", "d.rs", "e.rs", "f.rs", "g.rs", "h.rs"];
 
-    let mut v1 = FilePicker::new().with_files(&V1);
+    let mut v1 = FilePicker::<8>::new().with_files(V1);
     v1.pad.content.file = 7;
     assert_eq!(v1.text(), "h.rs", "setup: v1 picked its last file");
     let saved = v1.save();
 
     // The edited build lists three files.
-    let mut v2 = FilePicker::new().with_files(&V1[..3]);
+    let mut v2 = FilePicker::<8>::new().with_files(V1[..3].iter().copied());
     let _ = take_log();
     v2.restore(&saved);
     let log = take_log();
@@ -216,10 +216,10 @@ fn a_picker_refuses_an_index_this_build_has_no_cell_for_and_says_so() {
 
     // The other direction: an index this build does have is taken, and
     // nothing is logged.
-    let mut v1 = FilePicker::new().with_files(&V1);
+    let mut v1 = FilePicker::<8>::new().with_files(V1);
     v1.pad.content.file = 2;
     let saved = v1.save();
-    let mut v2 = FilePicker::new().with_files(&V1[..3]);
+    let mut v2 = FilePicker::<8>::new().with_files(V1[..3].iter().copied());
     let _ = take_log();
     v2.restore(&saved);
     let log = take_log();

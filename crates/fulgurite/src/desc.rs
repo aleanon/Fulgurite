@@ -411,4 +411,13 @@ pub struct NodeStats {
     /// against the row count (`Repeat::MAX_ADDRESSABLE_EXTENT`, lint
     /// `W1009`). Geometry alone cannot answer it.
     pub item_extent: Option<f32>,
+    /// Entries a fixed-capacity widget was handed and could not hold —
+    /// M92/T92.92, under T92.36's rule that a truncation is counted.
+    /// `None` from a widget with no capacity; lint `W1013` when it is
+    /// more than zero. Geometry cannot answer it: a strip of eight items
+    /// that was given twelve lays out exactly as one given eight.
+    pub dropped: Option<u32>,
+    /// The capacity `dropped` was counted against, for the finding's
+    /// text: the widget's const parameter.
+    pub capacity: Option<u32>,
 }

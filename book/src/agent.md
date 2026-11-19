@@ -163,6 +163,14 @@ duplicates every id inside it. `examples/showcase` had eight, from three
 labelled-pair types used two and three times each, and nothing said so
 until a drive script could not click either checkbox (M27/T27.3).
 
+`W1013` names a widget that was handed more entries than it holds. A
+strip, a chooser, a tree, a file list, a grid's headings and a chart's
+series each keep a number of entries that is part of their type
+(`Tabs<4>`, `PickList<16, String>`), and keep the first that many; the
+finding says how many were left out and of what capacity. Geometry cannot
+show it, since the widget lays out exactly as one that was given no more
+(M92/T92.92).
+
 ## What changed, and what it damaged
 
 `ui.lastChange` answers which nodes moved or repainted since a frame;

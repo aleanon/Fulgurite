@@ -948,8 +948,8 @@ a finding about the harness and the tranche does not close.
 `Pagination`, `Tree` and `DataGrid`: three widgets that answer *where
 the data lives* three different ways, because their data differs. A
 pagination has none (thirty pages is a number). A tree owns its shape,
-so collapsing is arithmetic over one array and `MAX_TREE_NODES` bounds
-it. A grid owns **nothing** — its rows are a `Repeat` the application
+so collapsing is arithmetic over one array, bounded then by a module
+constant of 32 rows (the type's own capacity since M92/T92.92). A grid owns **nothing** — its rows are a `Repeat` the application
 binds, because a grid is a view of a table someone else holds.
 
 | | found | how |
@@ -1176,8 +1176,8 @@ never wraps inside itself, and the line breaker only decides whether the
 next one fits. The parser therefore splits on whitespace and a span is a
 word. One measure call per word, an exact break (the breaker never
 guesses a width), and a paint that is a loop over placed boxes. What it
-costs is `MAX_SPANS`, which is the trade `Tree` makes with
-`MAX_TREE_NODES`.
+costs is `MAX_SPANS`, which is the trade `Tree` makes with its row
+capacity.
 
 **Markdown has no italic, deliberately.** `Painter` has one text method
 and its only typographic axis is weight: there is no italic face and no

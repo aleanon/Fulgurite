@@ -13,7 +13,10 @@
 //!
 //! So a `PickList` that owns its options draws them itself, the way
 //! [`crate::Strip`] draws its items: one node, a fixed array, rows
-//! hit-tested by arithmetic. That also keeps a four-option picker at
+//! hit-tested by arithmetic. The array's length is the application's
+//! (`PickList<6>`), its entries are any `TextStorage` (`PickList<32,
+//! String>` for options read at run time), and options beyond it are
+//! counted, not lost in silence (M92/T92.92). That also keeps a four-option picker at
 //! four nodes instead of an arena, and sidesteps the per-row addressing
 //! debt (`docs/plan-select.md` T24.4) rather than inheriting it.
 //!
@@ -25,16 +28,9 @@ use fulgurite::display::{Color, Painter};
 use fulgurite::event::{Event, EventCtx, Key};
 use crate::popup::{Anchor, Popup};
 use fulgurite::style::{Fields, Length, Seed, Style};
+use fulgurite::text::TextStorage;
 use fulgurite::widget::{Node, Widget};
 use fulgurite::{Edges, LayoutCx};
-
-/// The most options one of these can hold.
-///
-/// Fixed, like `Series` and `Strip`'s items, so a chooser allocates
-/// nothing. Over-long input is **truncated, not refused**: a picker is a
-/// view of someone else's list, and refusing to draw is worse than
-/// drawing the first sixteen.
-pub const MAX_OPTIONS: usize = 16;
 
 /// A row's height.
 const ROW_H: f32 = 30.0;
@@ -47,12 +43,28 @@ const ROW_H: f32 = 30.0;
 /// rather than a read, so one press cannot be served twice. `Veil` and
 /// `PullToRefresh` hand their events over the same way, and for the same
 /// reason.
-pub struct OptionList {
-    options: [&'static str; MAX_OPTIONS],
+///
+/// # Capacity and storage — M92/T92.92
+///
+/// **`N` is how many options it holds**, a const parameter with no
+/// default: the application's number, under T92.36's rule, where a
+/// module constant of sixteen stood. Options beyond `N` are **cut and
+/// counted**: [`dropped`](Self::dropped) answers how many, and `ui.lint`
+/// reports it as `W1013`. A picker is a view of someone else's list, so
+/// drawing the first `N` beats refusing to draw; cutting them with
+/// nothing said was the defect.
+///
+/// **`S` is the options' storage**, `&'static str` unless named — the
+/// `TextStorage` a `Label` takes. With `String`, the options are data:
+/// names read from a directory, a query's results.
+pub struct OptionList<const N: usize, S: TextStorage = &'static str> {
+    options: [S; N],
     count: usize,
+    /// Options handed over that did not fit in `N`.
+    dropped: u32,
     /// Which rows pass the current filter. All of them when there is
     /// none.
-    shown: [bool; MAX_OPTIONS],
+    shown: [bool; N],
     shown_count: usize,
     /// The row the pointer is over, for the hover affordance.
     hot: Option<usize>,
@@ -77,12 +89,13 @@ pub struct OptionList {
     pad_top: f32,
 }
 
-impl Default for OptionList {
+impl<const N: usize, S: TextStorage> Default for OptionList<N, S> {
     fn default() -> Self {
         OptionList {
-            options: [""; MAX_OPTIONS],
+            options: core::array::from_fn(|_| S::default()),
             count: 0,
-            shown: [true; MAX_OPTIONS],
+            dropped: 0,
+            shown: [true; N],
             shown_count: 0,
             hot: None,
             picked: None,
@@ -96,29 +109,47 @@ impl Default for OptionList {
     }
 }
 
-impl OptionList {
-    pub fn new(options: &[&'static str]) -> Self {
+impl<const N: usize, S: TextStorage> OptionList<N, S> {
+    pub fn new<I>(options: I) -> Self
+    where
+        I: IntoIterator,
+        I::Item: Into<S>,
+    {
         let mut l = OptionList::default();
         l.set_options(options);
         l
     }
 
-    pub fn set_options(&mut self, options: &[&'static str]) {
-        self.count = 0;
-        for (i, o) in options.iter().take(MAX_OPTIONS).enumerate() {
-            self.options[i] = o;
-            self.shown[i] = true;
-            self.count = i + 1;
-        }
+    /// Replace the options: the first `N` are kept and the rest counted
+    /// ([`dropped`](Self::dropped)). Every row is shown again, and the
+    /// row marks that named an option by index — the hover, the
+    /// keyboard's row, the chosen one, a pending pick — are cleared,
+    /// since the indices now name other options.
+    pub fn set_options<I>(&mut self, options: I)
+    where
+        I: IntoIterator,
+        I::Item: Into<S>,
+    {
+        (self.count, self.dropped) = crate::fill_capped(&mut self.options, options);
+        self.shown = [true; N];
         self.shown_count = self.count;
+        (self.hot, self.highlight, self.current, self.picked) = (None, None, None, None);
     }
 
     pub fn count(&self) -> usize {
         self.count
     }
 
-    pub fn option(&self, i: usize) -> &'static str {
-        self.options[i.min(MAX_OPTIONS - 1)]
+    /// How many options the last [`new`](Self::new) or
+    /// [`set_options`](Self::set_options) was handed beyond the `N` this
+    /// list holds. Lint `W1013` reports it when it is not zero.
+    pub fn dropped(&self) -> u32 {
+        self.dropped
+    }
+
+    /// Option `i`'s text, or `""` past the end.
+    pub fn option(&self, i: usize) -> &str {
+        self.options[..self.count].get(i).map_or("", |s| s.as_ref())
     }
 
     /// Keep only the options containing `needle`, case-insensitively.
@@ -132,7 +163,7 @@ impl OptionList {
         let n = needle.trim();
         self.shown_count = 0;
         for i in 0..self.count {
-            let keep = n.is_empty() || contains_fold(self.options[i], n);
+            let keep = n.is_empty() || contains_fold(self.options[i].as_ref(), n);
             self.shown[i] = keep;
             if keep {
                 self.shown_count += 1;
@@ -244,7 +275,7 @@ impl OptionList {
         let n = self.count;
         let start = from.map_or(0, |f| f + 1);
         (0..n).map(|k| (start + k) % n).find(|&k| {
-            self.shown[k] && self.options[k].chars().next().is_some_and(|c| c.to_lowercase().eq(ch.to_lowercase()))
+            self.shown[k] && self.options[k].as_ref().chars().next().is_some_and(|c| c.to_lowercase().eq(ch.to_lowercase()))
         })
     }
 
@@ -305,7 +336,7 @@ fn contains_fold(hay: &str, needle: &str) -> bool {
     })
 }
 
-impl Widget for OptionList {
+impl<const N: usize, S: TextStorage> Widget for OptionList<N, S> {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
@@ -313,7 +344,7 @@ impl Widget for OptionList {
     const SUB_TABLE: &'static [NodeDesc] = &[NodeDesc::new(0, NO_PARENT, 0, 0, 0)];
     const KIND: &'static str = "optionlist";
     const SEEDS: &'static [Seed] =
-        &[Seed::new(<OptionList as Widget>::KIND, <OptionList as Widget>::type_defaults, Fields::of(&[
+        &[Seed::new(<Self as Widget>::KIND, <Self as Widget>::type_defaults, Fields::of(&[
                 Fields::WIDTH,
                 Fields::HEIGHT,
                 Fields::PADDING,
@@ -342,7 +373,7 @@ impl Widget for OptionList {
     }
 }
 
-impl Node for OptionList {
+impl<const N: usize, S: TextStorage> Node for OptionList<N, S> {
     fn layout(
         &mut self,
         _cx: &mut LayoutCx,
@@ -438,7 +469,7 @@ impl Node for OptionList {
             }
             out.text_weighted(
                 [r[0] + p.0, y + ROW_H / 2.0 - s.font_size * 0.6, r[2] - p.2, y + ROW_H],
-                self.options[idx],
+                self.options[idx].as_ref(),
                 s.font_size,
                 s.font_weight,
                 col,
@@ -507,7 +538,14 @@ impl Node for OptionList {
         true
     }
 
-    fulgurite::leaf_common!(OptionList, 0);
+    fulgurite::leaf_common!(OptionList<N, S>, 0);
+
+    /// What it could not hold, for `W1013` (M92/T92.92).
+    #[cfg(feature = "observe")]
+    fn stats(&self, out: &mut fulgurite::desc::NodeStats) {
+        out.dropped = Some(self.dropped);
+        out.capacity = Some(N as u32);
+    }
 
     #[cfg(feature = "a11y")]
     fn observe(
@@ -528,14 +566,14 @@ impl Node for OptionList {
                 if !v.is_empty() {
                     v.push(',');
                 }
-                v.push_str(self.options[i]);
+                v.push_str(self.options[i].as_ref());
             }
         }
         node.set_value(v);
     }
 }
 
-impl<S> fulgurite::event::Handlers<S> for OptionList {
+impl<const N: usize, T: TextStorage, S> fulgurite::event::Handlers<S> for OptionList<N, T> {
     fn handler(
         &self,
         _sel: fulgurite::event::NodeSel,
@@ -572,11 +610,16 @@ pub const PART_LIST: &str = "chooser-list";
 /// `selected()` in `after_update`, the same handoff `PullToRefresh` and
 /// `Veil` make. `Select` is generic because its rows are `Button<S, _>`
 /// the application binds; these are not.
-pub struct Chooser<const KIND: u8 = PICKLIST> {
+///
+/// **`N` and `S` are the list's** — how many options it holds, and what
+/// holds their text ([`OptionList`], M92/T92.92). `PickList<6>` is six
+/// `&'static str`; `Combobox<64, String>` takes options at run time,
+/// through `set_options`. Neither has a default capacity.
+pub struct Chooser<const KIND: u8, const N: usize, S: TextStorage = &'static str> {
     /// The closed control. A `Menu` has one too, laid out at zero size:
     /// a type per shape would be three tables to keep in step.
     pub trigger: crate::input::TextInput<alloc::string::String>,
-    pub list: Popup<OptionList>,
+    pub list: Popup<OptionList<N, S>>,
     selected: Option<usize>,
     /// Whether the trigger holds a **typed query** rather than the
     /// committed selection.
@@ -614,17 +657,17 @@ pub struct Chooser<const KIND: u8 = PICKLIST> {
 }
 
 /// A picker over its own options.
-pub type PickList = Chooser<PICKLIST>;
+pub type PickList<const N: usize, S = &'static str> = Chooser<PICKLIST, N, S>;
 /// A picker whose trigger filters as you type.
-pub type Combobox = Chooser<COMBOBOX>;
+pub type Combobox<const N: usize, S = &'static str> = Chooser<COMBOBOX, N, S>;
 /// A command list, opened by the application.
-pub type Menu = Chooser<MENU>;
+pub type Menu<const N: usize, S = &'static str> = Chooser<MENU, N, S>;
 
-impl<const KIND: u8> Default for Chooser<KIND> {
+impl<const KIND: u8, const N: usize, S: TextStorage> Default for Chooser<KIND, N, S> {
     fn default() -> Self {
-        let mut list = Popup::<OptionList>::default();
+        let mut list = Popup::<OptionList<N, S>>::default();
         list.anchor = Anchor::Below;
-        Chooser::<KIND> {
+        Chooser::<KIND, N, S> {
             trigger: { let mut t = crate::input::TextInput::default(); t.read_only = KIND == PICKLIST; t },
             list,
             selected: None,
@@ -639,19 +682,61 @@ impl<const KIND: u8> Default for Chooser<KIND> {
     }
 }
 
-impl<const KIND: u8> Chooser<KIND> {
+impl<const KIND: u8, const N: usize, S: TextStorage> Chooser<KIND, N, S> {
     const TRIGGER: usize = 1;
     const POPUP: usize = 2;
 
-    pub fn new(options: &[&'static str]) -> Self {
-        let mut c = Chooser::<KIND>::default();
+    pub fn new<I>(options: I) -> Self
+    where
+        I: IntoIterator,
+        I::Item: Into<S>,
+    {
+        let mut c = Chooser::<KIND, N, S>::default();
         // A pick list shows its choice; it does not take typing (M57/B20).
         c.trigger.read_only = KIND == PICKLIST;
-        c.list.content.set_options(options);
-        if KIND != MENU && c.list.content.count() > 0 {
-            c.select(0);
-        }
+        c.set_options(options);
         c
+    }
+
+    /// Replace the options — the road for options that are data
+    /// (M92/T92.92): an application with `String` storage calls this from
+    /// `after_update` when its list changed. The first `N` are kept and
+    /// the rest counted ([`dropped`](Self::dropped), lint `W1013`).
+    ///
+    /// **The selection is kept by position, not by text**: a selection
+    /// past the new end moves to the first option, and a pick list or a
+    /// combobox with options always has one chosen, as a new one does.
+    /// A typed query is dropped with the list it was filtering.
+    pub fn set_options<I>(&mut self, options: I)
+    where
+        I: IntoIterator,
+        I::Item: Into<S>,
+    {
+        self.list.content.set_options(options);
+        self.chosen = None;
+        let count = self.list.content.count();
+        if KIND == MENU {
+            return;
+        }
+        match self.selected {
+            _ if count == 0 => {
+                self.selected = None;
+                self.typed = false;
+                self.trigger.set_str("");
+            }
+            Some(k) if k < count => {
+                self.select(k);
+            }
+            _ => {
+                self.select(0);
+            }
+        }
+    }
+
+    /// How many options the last [`new`](Self::new) or
+    /// [`set_options`](Self::set_options) was handed beyond `N`.
+    pub fn dropped(&self) -> u32 {
+        self.list.content.dropped()
     }
 
     /// Whether the list is showing.
@@ -682,8 +767,7 @@ impl<const KIND: u8> Chooser<KIND> {
         }
         let moved = self.selected != Some(i);
         self.selected = Some(i);
-        let text = self.list.content.option(i);
-        self.trigger.set_str(text);
+        self.trigger.set_str(self.list.content.option(i));
         // A committed choice is not a query: the trigger now shows the
         // selection, and the list must go back to showing everything.
         self.typed = false;
@@ -712,7 +796,14 @@ impl<const KIND: u8> Chooser<KIND> {
     }
 }
 
+/// A chooser's tables. **Not generic over the capacity or the storage**:
+/// neither reaches a table (the list is one node whatever it holds), so
+/// every `Chooser<KIND, N, S>` publishes the one table its kind has, read
+/// off the empty instantiation, instead of a copy per `N`.
 pub struct ChooserTable<const KIND: u8>;
+
+/// The instantiation the tables are read off.
+type List0 = OptionList<0, &'static str>;
 
 /// The tables as this wrapper builds them, padded; [`fulgurite::widget::Fitted`]
 /// is what it publishes (M92/T92.91).
@@ -722,7 +813,7 @@ impl<const KIND: u8> fulgurite::widget::Padded for ChooserTable<KIND> {
 }
 
 impl<const KIND: u8> ChooserTable<KIND> {
-    const N: usize = 1 + 1 + <Popup<OptionList> as Widget>::NODE_COUNT;
+    const N: usize = 1 + 1 + <Popup<List0> as Widget>::NODE_COUNT;
 
     const ARRAY: [NodeDesc; MAX_CHOOSER_NODES] = {
         assert!(Self::N <= MAX_CHOOSER_NODES, "Chooser exceeds MAX_CHOOSER_NODES");
@@ -732,7 +823,7 @@ impl<const KIND: u8> ChooserTable<KIND> {
         fulgurite::widget::splice_child(
             &mut t,
             2,
-            <Popup<OptionList> as Widget>::SUB_TABLE,
+            <Popup<List0> as Widget>::SUB_TABLE,
             0,
         );
         t[2] = t[2].with_id(PART_POPUP);
@@ -756,22 +847,22 @@ impl<const KIND: u8> ChooserTable<KIND> {
     const SEED_ARRAY: [Seed; MAX_CHOOSER_NODES] = {
         let mut s = [Seed::WIDGET; MAX_CHOOSER_NODES];
         s[0] = Seed::new(
-            <Chooser<KIND> as Widget>::KIND,
-            <Chooser<KIND> as Widget>::type_defaults, Fields::of(&[Fields::WIDTH, Fields::HEIGHT, Fields::VISIBLE]));
+            <Chooser<KIND, 0, &'static str> as Widget>::KIND,
+            <Chooser<KIND, 0, &'static str> as Widget>::type_defaults, Fields::of(&[Fields::WIDTH, Fields::HEIGHT, Fields::VISIBLE]));
         s[1] = <crate::input::TextInput<alloc::string::String> as Widget>::SEEDS[0];
-        fulgurite::widget::splice_seeds(&mut s, 2, <Popup<OptionList> as Widget>::SEEDS);
+        fulgurite::widget::splice_seeds(&mut s, 2, <Popup<List0> as Widget>::SEEDS);
         s
     };
     pub const SEED_SLICE: &'static [Seed] = fulgurite::widget::Fitted::<Self>::SEEDS;
 }
 
-impl<const KIND: u8> Widget for Chooser<KIND> {
+impl<const KIND: u8, const N: usize, S: TextStorage> Widget for Chooser<KIND, N, S> {
     /// Every spliced child's, so a row template's names reach
     /// `include_lss!` through this widget (M91/T91.42).
     const ARENA_NAMES: fulgurite::widget::ArenaNames =
-        fulgurite::widget::ArenaNames::union(&[<Popup<OptionList> as Widget>::ARENA_NAMES]);
+        fulgurite::widget::ArenaNames::union(&[<Popup<List0> as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = ChooserTable::<KIND>::N;
-    const DEPTH: usize = 1 + <Popup<OptionList> as Widget>::DEPTH;
+    const DEPTH: usize = 1 + <Popup<List0> as Widget>::DEPTH;
     const IS_RIGID: bool = false;
     const SUB_TABLE: &'static [NodeDesc] = ChooserTable::<KIND>::SLICE;
     const KIND: &'static str = match KIND {
@@ -786,7 +877,7 @@ impl<const KIND: u8> Widget for Chooser<KIND> {
     }
 }
 
-impl<const KIND: u8> Node for Chooser<KIND> {
+impl<const KIND: u8, const N: usize, S: TextStorage> Node for Chooser<KIND, N, S> {
     fulgurite::node_count!();
     fn kind_name(&self) -> &'static str {
         <Self as Widget>::KIND
@@ -1065,7 +1156,7 @@ impl<const KIND: u8> Node for Chooser<KIND> {
     }
 }
 
-impl<const KIND: u8, A> fulgurite::event::Handlers<A> for Chooser<KIND> {
+impl<const KIND: u8, const N: usize, S: TextStorage, A> fulgurite::event::Handlers<A> for Chooser<KIND, N, S> {
     fn handler(
         &self,
         _sel: fulgurite::event::NodeSel,
@@ -1074,7 +1165,7 @@ impl<const KIND: u8, A> fulgurite::event::Handlers<A> for Chooser<KIND> {
     }
 }
 
-impl<const KIND: u8> Chooser<KIND> {
+impl<const KIND: u8, const N: usize, S: TextStorage> Chooser<KIND, N, S> {
     /// Name this control for a screen reader (M54/T54.3). A no-op in a build without `a11y`, which
     /// carries no name.
     #[allow(unused_variables)]

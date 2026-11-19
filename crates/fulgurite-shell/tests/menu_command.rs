@@ -9,7 +9,9 @@
 use fulgurite::event::Key;
 use fulgurite::{App as DeriveApp, Event, PointerButton, StaticTree, Widget};
 use fulgurite_shell::Host;
-use fulgurite_widgets::Menu;
+
+// The capacities are the application's (M92/T92.92): this file's own.
+type Menu = fulgurite_widgets::Menu<3>;
 
 const COMMANDS: &[&str] = &["Cut", "Copy", "Paste"];
 
@@ -28,7 +30,7 @@ struct App {
 
 fn opened() -> Host<App> {
     let mut app = App::default();
-    app.ui.menu = Menu::new(COMMANDS);
+    app.ui.menu = Menu::new(COMMANDS.iter().copied());
     app.ui.menu.open();
     let mut h: Host<App> = Host::new(app, 400, 400);
     h.pump();

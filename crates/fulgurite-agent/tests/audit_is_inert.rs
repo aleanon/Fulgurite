@@ -392,10 +392,10 @@ mod bounded {
         // then found `Pagination` — not in this list — painting the
         // probe's measurements in the showcase.
         pages: Pagination,
-        tree: Tree,
-        tabs: Tabs,
-        bottom: BottomNav,
-        rail: NavigationRail,
+        tree: Tree<2>,
+        tabs: Tabs<3>,
+        bottom: BottomNav<2>,
+        rail: NavigationRail<2>,
         // M91 (R-widgets-other-1): in a box shorter than its rows and
         // scrolled, as a `Popup` holds a long chooser's list. An empty
         // list, which this sweep had, has no scroll to reset.
@@ -403,10 +403,10 @@ mod bounded {
         cap: Capped,
         colours: ColorPicker,
         days: DatePicker,
-        picklist: PickList,
+        picklist: PickList<4>,
         appbar: AppBar<String>,
         paint: PaintBox,
-        bars: BarChart,
+        bars: BarChart<4>,
     }
 
     /// A column shorter than its list, so the list's height comes from
@@ -415,7 +415,7 @@ mod bounded {
     #[widget(column)]
     struct Capped {
         #[widget_id("options")]
-        options: OptionList,
+        options: OptionList<8>,
     }
 
     #[derive(DeriveApp, Default)]
@@ -441,13 +441,13 @@ mod bounded {
         // measure: a strip with no items and a pagination of one page
         // cannot show a probe writing their measured widths.
         app.ui.pages = Pagination::new(30);
-        app.ui.tree = Tree::new(&[Branch::new("root", 0), Branch::new("leaf", 1)]);
-        app.ui.tabs = Tabs::new(&["One", "Two", "Three"]);
-        app.ui.bottom = BottomNav::new(&["Home", "Search"]);
-        app.ui.rail = NavigationRail::new(&["Mail", "Chat"]);
+        app.ui.tree = Tree::new([Branch::new("root", 0), Branch::new("leaf", 1)]);
+        app.ui.tabs = Tabs::new(["One", "Two", "Three"]);
+        app.ui.bottom = BottomNav::new(["Home", "Search"]);
+        app.ui.rail = NavigationRail::new(["Mail", "Chat"]);
         app.ui.rich = RichText::new(PARAGRAPH);
         app.ui.markdown = Markdown::new(PARAGRAPH);
-        app.ui.cap.options = OptionList::new(&["one", "two", "three", "four", "five", "six", "seven", "eight"]);
+        app.ui.cap.options = OptionList::new(["one", "two", "three", "four", "five", "six", "seven", "eight"]);
         let mut h: Host<Sweep, Incremental, Everything> = Host::new(app, 200, 1400);
         h.set_stylesheet(&[
             Rule::new(Selector::Id("area"), Patch::new().width(Length::FILL).height(Length::Fixed(40.0))),

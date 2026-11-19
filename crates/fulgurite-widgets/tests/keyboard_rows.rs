@@ -23,13 +23,13 @@ const OPTS: [&str; 4] = ["Apple", "Banana", "Cherry", "apricot"];
 #[widget(column, spacing = 8.0)]
 struct Ui {
     #[widget_id("pl")]
-    pl: PickList,
+    pl: PickList<4>,
     #[widget_id("cb")]
-    cb: Combobox,
+    cb: Combobox<4>,
     #[widget_id("mn")]
-    mn: Menu,
+    mn: Menu<4>,
     #[widget_id("long")]
-    long: PickList,
+    long: PickList<16>,
 }
 
 #[derive(fulgurite::App, Default)]
@@ -53,10 +53,10 @@ fn wid(w: &str) -> u32 {
 impl F {
     fn new() -> F {
         let mut app = App::default();
-        app.ui.pl = PickList::new(&OPTS);
-        app.ui.cb = Combobox::new(&OPTS);
-        app.ui.mn = Menu::new(&OPTS);
-        app.ui.long = PickList::new(&LONG);
+        app.ui.pl = PickList::new(OPTS);
+        app.ui.cb = Combobox::new(OPTS);
+        app.ui.mn = Menu::new(OPTS);
+        app.ui.long = PickList::new(LONG);
         let sty = pass::default_styles(&app.ui);
         let mut f = F { app, sty, st: vec![NodeState::default(); Ui::NODE_COUNT], input: InputState::default(), ov: Overlays::default() };
         f.frame();
@@ -132,7 +132,7 @@ fn a_filtered_combobox_walks_the_visible_rows() {
     assert_eq!(f.app.ui.cb.selected(), Some(3), "the second visible row of 'ap' is apricot, index 3");
 }
 
-/// `MAX_OPTIONS` of them: a longer list is truncated.
+/// Sixteen of them, in a `PickList<16>`: more rows than the panel shows.
 const LONG: [&str; 16] = [
     "Opt 00", "Opt 01", "Opt 02", "Opt 03", "Opt 04", "Opt 05", "Opt 06", "Opt 07", "Opt 08", "Opt 09",
     "Opt 10", "Opt 11", "Opt 12", "Opt 13", "Opt 14", "Opt 15",
@@ -228,11 +228,11 @@ struct OtherUi {
     #[widget_id("date")]
     date: DatePicker,
     #[widget_id("tree")]
-    tree: Tree,
+    tree: Tree<5>,
     #[widget_id("grid")]
-    grid: DataGrid<Button<Other>, ()>,
+    grid: DataGrid<Button<Other>, (), 1>,
     #[widget_id("files")]
-    files: FilePicker,
+    files: FilePicker<12>,
 }
 
 #[derive(fulgurite::App, Default)]
@@ -257,9 +257,9 @@ fn owid(w: &str) -> u32 {
 impl G {
     fn new() -> G {
         let mut app = Other::default();
-        app.ui.tree = Tree::new(&TREE);
-        app.ui.grid = DataGrid::new(&["Name"], 40, 24.0, grid_row);
-        app.ui.files = FilePicker::new().with_files(&FILES);
+        app.ui.tree = Tree::new(TREE);
+        app.ui.grid = DataGrid::new(["Name"], 40, 24.0, grid_row);
+        app.ui.files = FilePicker::new().with_files(FILES);
         let sheet = [fulgurite::style::Rule::new(
             fulgurite::style::Selector::Id("grid"),
             fulgurite::style::Patch::new().height(fulgurite::style::Length::Fixed(128.0)),

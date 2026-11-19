@@ -20,7 +20,10 @@ use fulgurite::style::{Palette, Patch, Rule, Selector};
 use fulgurite::{App as DeriveApp, Event, StaticTree};
 use fulgurite_shell::software::Canvas;
 use fulgurite_shell::Host;
-use fulgurite_widgets::{Button, CheckBox, Slider, Tabs};
+use fulgurite_widgets::{Button, CheckBox, Slider};
+
+// The capacities are the application's (M92/T92.92): this file's own.
+type Tabs = fulgurite_widgets::Tabs<3>;
 
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 24.0)]
@@ -71,7 +74,7 @@ fn host(palette: Palette) -> Host<App> {
     let mut app = App::default();
     app.ui.c.primary.label = "Primary";
     app.ui.c.check.on = true;
-    app.ui.c.tabs = Tabs::new(&["One", "Two", "Three"]);
+    app.ui.c.tabs = Tabs::new(["One", "Two", "Three"]);
     let mut h = Host::new(app, W, H);
     h.set_stylesheet(&sheet());
     h.set_palette(palette);

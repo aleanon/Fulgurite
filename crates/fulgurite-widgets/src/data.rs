@@ -21,6 +21,7 @@ use fulgurite::desc::{Constraints, NodeDesc, NodeState, Point, Size, NO_PARENT};
 use fulgurite::display::{Color, Painter};
 use fulgurite::event::{Event, EventCtx, Key};
 use fulgurite::style::{Fields, Length, Seed, Style};
+use fulgurite::text::TextStorage;
 use fulgurite::widget::{Node, Widget};
 use fulgurite::{Edges, LayoutCx};
 
@@ -457,19 +458,17 @@ impl<S> fulgurite::event::Handlers<S> for Pagination {
 
 // ---- Tree ------------------------------------------------------------
 
-/// The most nodes one [`Tree`] holds.
-pub const MAX_TREE_NODES: usize = 32;
-
-/// One row of a tree, as the author writes it.
+/// One row of a tree, as the author writes it. `S` is the label's
+/// storage, as [`Tree`]'s is.
 #[derive(Clone, Copy, Default)]
-pub struct Branch {
-    pub label: &'static str,
+pub struct Branch<S: TextStorage = &'static str> {
+    pub label: S,
     /// Nesting level; 0 is a root.
     pub depth: u8,
 }
 
-impl Branch {
-    pub const fn new(label: &'static str, depth: u8) -> Self {
+impl<S: TextStorage> Branch<S> {
+    pub const fn new(label: S, depth: u8) -> Self {
         Branch { label, depth }
     }
 }
@@ -481,12 +480,25 @@ impl Branch {
 /// a deeper `depth` — arithmetic over the array, which an application
 /// should not have to re-derive every frame. That is the difference
 /// between this and [`DataGrid`], whose rows it does not own at all.
-pub struct Tree {
-    rows: [Branch; MAX_TREE_NODES],
+///
+/// # Capacity and storage — M92/T92.92
+///
+/// **`N` is how many rows it holds**, a const parameter with no default
+/// (T92.36's rule), where a module constant of thirty-two stood. Rows
+/// beyond `N` are **cut and counted**: [`dropped`](Self::dropped) answers
+/// how many, and `ui.lint` reports it as `W1013`.
+///
+/// **`S` is the labels' storage**, `&'static str` unless named: with
+/// `String`, a tree lists a directory read at run time
+/// ([`set_rows`](Self::set_rows)).
+pub struct Tree<const N: usize, S: TextStorage = &'static str> {
+    rows: [Branch<S>; N],
     pub(crate) count: usize,
+    /// Rows handed over that did not fit in `N`.
+    dropped: u32,
     /// Whether each row is expanded. A row with no children is a leaf
     /// and this is ignored for it.
-    pub(crate) open: [bool; MAX_TREE_NODES],
+    pub(crate) open: [bool; N],
     /// The row the pointer is over: a subtle tint.
     hot: Option<usize>,
     /// The selected row: the strong fill, and where the keyboard is —
@@ -506,12 +518,13 @@ const TREE_ROW_H: f32 = 26.0;
 /// How far each level is indented.
 const INDENT: f32 = 18.0;
 
-impl Default for Tree {
+impl<const N: usize, S: TextStorage> Default for Tree<N, S> {
     fn default() -> Self {
         Tree {
-            rows: [Branch::default(); MAX_TREE_NODES],
+            rows: core::array::from_fn(|_| Branch::default()),
             count: 0,
-            open: [true; MAX_TREE_NODES],
+            dropped: 0,
+            open: [true; N],
             hot: None,
             selected: None,
             chosen: false,
@@ -521,26 +534,49 @@ impl Default for Tree {
     }
 }
 
-impl Tree {
-    pub fn new(rows: &[Branch]) -> Self {
+impl<const N: usize, S: TextStorage> Tree<N, S> {
+    /// Build from rows, keeping the first `N` and counting the rest
+    /// ([`dropped`](Self::dropped)).
+    pub fn new<I>(rows: I) -> Self
+    where
+        I: IntoIterator<Item = Branch<S>>,
+    {
         let mut t = Tree::default();
-        for (i, b) in rows.iter().take(MAX_TREE_NODES).enumerate() {
-            t.rows[i] = *b;
-            t.count = i + 1;
-        }
+        t.set_rows(rows);
         t
+    }
+
+    /// Replace the rows: the first `N` are kept and the rest counted.
+    /// Every row is expanded again and nothing is selected, since the
+    /// indices now name other rows.
+    pub fn set_rows<I>(&mut self, rows: I)
+    where
+        I: IntoIterator<Item = Branch<S>>,
+    {
+        (self.count, self.dropped) = crate::fill_capped(&mut self.rows, rows);
+        self.open = [true; N];
+        (self.hot, self.selected, self.chosen) = (None, None, false);
     }
 
     pub fn count(&self) -> usize {
         self.count
     }
 
-    pub fn label(&self, i: usize) -> &'static str {
-        self.rows[i.min(MAX_TREE_NODES - 1)].label
+    /// How many rows the last [`new`](Self::new) or
+    /// [`set_rows`](Self::set_rows) was handed beyond the `N` this tree
+    /// holds. Lint `W1013` reports it when it is not zero.
+    pub fn dropped(&self) -> u32 {
+        self.dropped
     }
 
+    /// Row `i`'s label, or `""` past the end.
+    pub fn label(&self, i: usize) -> &str {
+        self.rows[..self.count].get(i).map_or("", |b| b.label.as_ref())
+    }
+
+    /// Whether row `i` is expanded; a row past the end is not.
     pub fn is_open(&self, i: usize) -> bool {
-        self.open[i.min(MAX_TREE_NODES - 1)]
+        i < self.count && self.open[i]
     }
 
     /// Whether row `i` has anything under it — the next row is deeper.
@@ -658,8 +694,8 @@ impl Tree {
     }
 
     fn key_walk(&mut self, key: Key) -> bool {
-        let shown: [Option<usize>; MAX_TREE_NODES] = {
-            let mut a = [None; MAX_TREE_NODES];
+        let shown: [Option<usize>; N] = {
+            let mut a = [None; N];
             let mut n = 0;
             for i in 0..self.count {
                 if self.is_visible(i) {
@@ -718,7 +754,7 @@ impl Tree {
     }
 }
 
-impl Widget for Tree {
+impl<const N: usize, S: TextStorage> Widget for Tree<N, S> {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
@@ -728,7 +764,7 @@ impl Widget for Tree {
     const SUB_TABLE: &'static [NodeDesc] = &[NodeDesc::new(0, NO_PARENT, 0, 0, NodeDesc::FOCUSABLE)];
     const KIND: &'static str = "tree";
     const SEEDS: &'static [Seed] =
-        &[Seed::new(<Tree as Widget>::KIND, <Tree as Widget>::type_defaults, Fields::of(
+        &[Seed::new(<Self as Widget>::KIND, <Self as Widget>::type_defaults, Fields::of(
             &[
                 Fields::WIDTH,
                 Fields::HEIGHT,
@@ -756,7 +792,7 @@ impl Widget for Tree {
     }
 }
 
-impl Node for Tree {
+impl<const N: usize, S: TextStorage> Node for Tree<N, S> {
     fn layout(
         &mut self,
         _cx: &mut LayoutCx,
@@ -833,7 +869,7 @@ impl Node for Tree {
             }
             out.text_weighted(
                 [x + 16.0, y + TREE_ROW_H / 2.0 - s.font_size * 0.6, r[2] - p.2, y + TREE_ROW_H],
-                self.rows[idx].label,
+                self.rows[idx].label.as_ref(),
                 s.font_size,
                 s.font_weight,
                 col,
@@ -884,7 +920,14 @@ impl Node for Tree {
         true
     }
 
-    fulgurite::leaf_common!(Tree, 0);
+    fulgurite::leaf_common!(Tree<N, S>, 0);
+
+    /// What it could not hold, for `W1013` (M92/T92.92).
+    #[cfg(feature = "observe")]
+    fn stats(&self, out: &mut fulgurite::desc::NodeStats) {
+        out.dropped = Some(self.dropped);
+        out.capacity = Some(N as u32);
+    }
 
     #[cfg(feature = "a11y")]
     fn observe(
@@ -905,14 +948,14 @@ impl Node for Tree {
                 if !v.is_empty() {
                     v.push(',');
                 }
-                v.push_str(self.rows[i].label);
+                v.push_str(self.rows[i].label.as_ref());
             }
         }
         node.set_value(v);
     }
 }
 
-impl<S> fulgurite::event::Handlers<S> for Tree {
+impl<const N: usize, T: TextStorage, S> fulgurite::event::Handlers<S> for Tree<N, T> {
     fn handler(
         &self,
         _sel: fulgurite::event::NodeSel,
@@ -922,9 +965,6 @@ impl<S> fulgurite::event::Handlers<S> for Tree {
 }
 
 // ---- DataGrid --------------------------------------------------------
-
-/// The most columns one [`DataGrid`] shows.
-pub const MAX_COLUMNS: usize = 8;
 
 /// Part ids — unique within the grid, which is all they have to be since
 /// M27/T27.0's descendant step.
@@ -972,17 +1012,27 @@ pub const PART_ROWS: &str = "grid-rows";
 /// boundaries, so **a cell pads its own text** by [`DataGrid::CELL_INSET`]:
 /// the grid cannot inset a label inside the application's row, and a
 /// grid that inset the whole body would draw its rules through the text.
-pub struct DataGrid<R: Widget + Default + 'static, D: 'static> {
-    columns: [&'static str; MAX_COLUMNS],
+///
+/// # Columns — M92/T92.92
+///
+/// **`C` is how many columns it holds**, a const parameter with no
+/// default (T92.36's rule), where a module constant of eight stood;
+/// headings beyond it are **cut and counted** ([`DataGrid::dropped`],
+/// lint `W1013`). **`H` is the headings' storage**, `&'static str` unless
+/// named, so a sheet over a file read at run time can name its columns.
+pub struct DataGrid<R: Widget + Default + 'static, D: 'static, const C: usize, H: TextStorage = &'static str> {
+    columns: [H; C],
     column_count: usize,
+    /// Headings handed over that did not fit in `C`.
+    dropped: u32,
     pub rows: fulgurite::repeat::Repeat<R, D>,
     /// Each column header's alignment: `Start` or `End`.
-    pub align: [fulgurite::style::Align; MAX_COLUMNS],
+    pub align: [fulgurite::style::Align; C],
     /// Draw the row-number gutter. On by default: it is most of what makes
     /// a grid read as a sheet.
     pub row_numbers: bool,
     /// Each header's measured width, for an `End` header.
-    header_w: [f32; MAX_COLUMNS],
+    header_w: [f32; C],
     /// The active cell's column; its row is `rows.current`.
     col: usize,
     /// The gutter's width from layout, and the body's height, which the
@@ -997,9 +1047,9 @@ pub struct DataGrid<R: Widget + Default + 'static, D: 'static> {
     drag: Option<f32>,
 }
 
-impl<R: Widget + Default + 'static, D: 'static> Default for DataGrid<R, D> {
+impl<R: Widget + Default + 'static, D: 'static, const C: usize, H: TextStorage> Default for DataGrid<R, D, C, H> {
     fn default() -> Self {
-        DataGrid::new(&[], 0, 24.0, |_, _, _| {})
+        DataGrid::new(core::iter::empty::<H>(), 0, 24.0, |_, _, _| {})
     }
 }
 
@@ -1018,7 +1068,7 @@ fn decimal(mut n: usize, buf: &mut [u8; 20]) -> &str {
     core::str::from_utf8(&buf[at..]).unwrap_or("")
 }
 
-impl<R: Widget + Default + 'static, D: 'static> DataGrid<R, D> {
+impl<R: Widget + Default + 'static, D: 'static, const C: usize, H: TextStorage> DataGrid<R, D, C, H> {
     const ROWS: usize = 1;
     /// The header's height.
     const HEADER: f32 = 28.0;
@@ -1036,33 +1086,54 @@ impl<R: Widget + Default + 'static, D: 'static> DataGrid<R, D> {
     const THUMB_W: f32 = 6.0;
     const MIN_THUMB: f32 = 24.0;
 
-    pub fn new(
-        columns: &[&'static str],
+    pub fn new<I>(
+        columns: I,
         count: usize,
         row_extent: f32,
         bind: fn(&mut R, usize, &D),
-    ) -> Self {
+    ) -> Self
+    where
+        I: IntoIterator,
+        I::Item: Into<H>,
+    {
         let mut rows = fulgurite::repeat::Repeat::new(count, row_extent, bind);
         rows.hover_rows = true;
         rows.select_rows = true;
         let mut g = DataGrid {
-            columns: [""; MAX_COLUMNS],
+            columns: core::array::from_fn(|_| H::default()),
             column_count: 0,
+            dropped: 0,
             rows,
-            align: [fulgurite::style::Align::Start; MAX_COLUMNS],
+            align: [fulgurite::style::Align::Start; C],
             row_numbers: true,
-            header_w: [0.0; MAX_COLUMNS],
+            header_w: [0.0; C],
             col: 0,
             gutter: 0.0,
             body_h: 0.0,
             width: 0.0,
             drag: None,
         };
-        for (i, c) in columns.iter().take(MAX_COLUMNS).enumerate() {
-            g.columns[i] = c;
-            g.column_count = i + 1;
-        }
+        g.set_columns(columns);
         g
+    }
+
+    /// Replace the headings: the first `C` are kept and the rest counted
+    /// ([`dropped`](Self::dropped)). The active column is clamped to what
+    /// is left.
+    pub fn set_columns<I>(&mut self, columns: I)
+    where
+        I: IntoIterator,
+        I::Item: Into<H>,
+    {
+        (self.column_count, self.dropped) = crate::fill_capped(&mut self.columns, columns);
+        self.col = self.col.min(self.column_count.saturating_sub(1));
+    }
+
+    /// How many headings the last [`new`](Self::new) or
+    /// [`set_columns`](Self::set_columns) was handed beyond the `C` this
+    /// grid holds. Lint `W1013` reports it when it is not zero.
+    pub fn dropped(&self) -> u32 {
+        self.dropped
     }
 
     /// How wide one column is, given the grid's own width: what is left
@@ -1122,8 +1193,9 @@ impl<R: Widget + Default + 'static, D: 'static> DataGrid<R, D> {
         self.rows.current.map(|r| (r, self.col))
     }
 
-    pub fn column(&self, i: usize) -> &'static str {
-        self.columns[i.min(MAX_COLUMNS - 1)]
+    /// Column `i`'s heading, or `""` past the end.
+    pub fn column(&self, i: usize) -> &str {
+        self.columns[..self.column_count].get(i).map_or("", |h| h.as_ref())
     }
 
     /// Make `(row, col)` the active cell, clamped to the sheet, and scroll
@@ -1175,7 +1247,7 @@ impl<R: Widget + Default + 'static> GridTable<R> {
 
     const SEED_ARRAY: [Seed; 2] = {
         let mut s = [Seed::WIDGET; 2];
-        s[0] = Seed::new(<DataGrid<R, ()> as Widget>::KIND, <DataGrid<R, ()> as Widget>::type_defaults, Fields::of(&[
+        s[0] = Seed::new(<DataGrid<R, (), 0> as Widget>::KIND, <DataGrid<R, (), 0> as Widget>::type_defaults, Fields::of(&[
                 Fields::WIDTH,
                 Fields::HEIGHT,
                 Fields::PADDING,
@@ -1199,7 +1271,7 @@ impl<R: Widget + Default + 'static> GridTable<R> {
     pub const SEED_SLICE: &'static [Seed] = &Self::SEED_ARRAY;
 }
 
-impl<R: Widget + Default + 'static, D: 'static> Widget for DataGrid<R, D> {
+impl<R: Widget + Default + 'static, D: 'static, const C: usize, H: TextStorage> Widget for DataGrid<R, D, C, H> {
     /// Every spliced child's, so a row template's names reach
     /// `include_lss!` through this widget (M91/T91.42).
     const ARENA_NAMES: fulgurite::widget::ArenaNames =
@@ -1226,8 +1298,17 @@ impl<R: Widget + Default + 'static, D: 'static> Widget for DataGrid<R, D> {
     }
 }
 
-impl<R: Widget + Default + Node + 'static, D: 'static> Node for DataGrid<R, D> {
+impl<R: Widget + Default + Node + 'static, D: 'static, const C: usize, H: TextStorage> Node for DataGrid<R, D, C, H> {
     fulgurite::node_count!();
+
+    /// The headings it could not hold, for `W1013` (M92/T92.92). The
+    /// rows' own counts are the repeater's, at its own node.
+    #[cfg(feature = "observe")]
+    fn stats(&self, out: &mut fulgurite::desc::NodeStats) {
+        out.dropped = Some(self.dropped);
+        out.capacity = Some(C as u32);
+    }
+
     fn kind_name(&self) -> &'static str {
         <Self as Widget>::KIND
     }
@@ -1274,7 +1355,7 @@ impl<R: Widget + Default + Node + 'static, D: 'static> Node for DataGrid<R, D> {
         self.rows.layout(cx, body, style, st, i + Self::ROWS);
         for k in 0..self.column_count {
             if self.align[k] == fulgurite::style::Align::End {
-                self.header_w[k] = cx.text.measure_weighted(self.columns[k], me.font_size, me.font_weight, f32::INFINITY).w;
+                self.header_w[k] = cx.text.measure_weighted(self.columns[k].as_ref(), me.font_size, me.font_weight, f32::INFINITY).w;
             }
         }
         fulgurite::ops::record_painted(st, i, limits, s, &me)
@@ -1336,7 +1417,7 @@ impl<R: Widget + Default + Node + 'static, D: 'static> Node for DataGrid<R, D> {
             out.text_weighted(
                 [x, r[1] + Self::HEADER / 2.0 - s.font_size * 0.6,
                  x + each, r[1] + Self::HEADER],
-                self.columns[k],
+                self.columns[k].as_ref(),
                 s.font_size,
                 s.font_weight,
                 s.fg,
@@ -1578,7 +1659,7 @@ impl<R: Widget + Default + Node + 'static, D: 'static> Node for DataGrid<R, D> {
             if !v.is_empty() {
                 v.push(',');
             }
-            v.push_str(self.columns[k]);
+            v.push_str(self.columns[k].as_ref());
         }
         node.set_value(v);
         node.set_row_count(self.rows.count);
@@ -1588,7 +1669,7 @@ impl<R: Widget + Default + Node + 'static, D: 'static> Node for DataGrid<R, D> {
 
 /// Rows route through the repeater, which is where `EventCtx::row` comes
 /// from.
-impl<R, D: 'static, S> fulgurite::event::Handlers<S> for DataGrid<R, D>
+impl<R, D: 'static, const C: usize, H: TextStorage, S> fulgurite::event::Handlers<S> for DataGrid<R, D, C, H>
 where
     R: Widget + Default + 'static + fulgurite::event::Handlers<S>,
 {

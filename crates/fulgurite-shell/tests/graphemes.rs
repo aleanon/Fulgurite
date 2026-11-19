@@ -17,7 +17,10 @@ use fulgurite::prelude::*;
 use fulgurite::{Event, Key, Size};
 use fulgurite_shell::Host;
 use fulgurite_widgets::prelude::*;
-use fulgurite_widgets::{Combobox, RichTextEditor, SearchField, TextArea};
+use fulgurite_widgets::{RichTextEditor, SearchField, TextArea};
+
+// The capacities are the application's (M92/T92.92): this file's own.
+type Combobox = fulgurite_widgets::Combobox<4>;
 
 /// A cluster per `char`, half an em apart, and a line per `'\n'` — what
 /// fontdue reports, without a face.

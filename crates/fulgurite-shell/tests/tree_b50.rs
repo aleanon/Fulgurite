@@ -6,7 +6,10 @@ use fulgurite::display::Cmd;
 use fulgurite::event::Key;
 use fulgurite::{App as DeriveApp, Event, StaticTree, Widget};
 use fulgurite_shell::Host;
-use fulgurite_widgets::{Branch, Tree};
+use fulgurite_widgets::{Branch};
+
+// The capacities are the application's (M92/T92.92): this file's own.
+type Tree = fulgurite_widgets::Tree<6>;
 
 #[derive(StaticTree, Default)]
 #[widget(column)]
@@ -32,7 +35,7 @@ const ROWS: [Branch; 6] = [
 
 fn host() -> Host<App> {
     let mut app = App::default();
-    app.ui.t = Tree::new(&ROWS);
+    app.ui.t = Tree::new(ROWS);
     let mut h: Host<App> = Host::new(app, 400, 400);
     h.pump();
     let i = fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, "t").unwrap();
@@ -41,11 +44,11 @@ fn host() -> Host<App> {
     h
 }
 
-fn key(h: &mut Host<App>, k: Key) -> Option<&'static str> {
+fn key(h: &mut Host<App>, k: Key) -> Option<String> {
     h.post(Event::Key { key: k, down: true });
     h.post(Event::Key { key: k, down: false });
     h.pump();
-    h.app.ui.t.selected.map(|i| h.app.ui.t.label(i))
+    h.app.ui.t.selected.map(|i| h.app.ui.t.label(i).to_owned())
 }
 
 #[test]
@@ -58,6 +61,7 @@ fn the_arrows_walk_fold_and_climb() {
     println!("Down Down Left Left Down Right -> {path:?}; A open {}", h.app.ui.t.is_open(0));
     // Down: A. Down: a1. Left: up to A. Left: A folds (still A). Down: B,
     // past the folded a1/a2. Right: B is open, so into b1.
+    let path: Vec<Option<&str>> = path.iter().map(|p| p.as_deref()).collect();
     assert_eq!(path, [Some("A"), Some("a1"), Some("A"), Some("A"), Some("B"), Some("b1")]);
     assert!(!h.app.ui.t.is_open(0), "Left on an open row did not fold it");
     key(&mut h, Key::Enter);

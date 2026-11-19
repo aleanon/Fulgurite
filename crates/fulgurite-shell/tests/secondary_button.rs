@@ -46,7 +46,7 @@ struct Ui {
     #[widget_id("section")]
     section: Collapsible<Label>,
     #[widget_id("tabs")]
-    tabs: Tabs,
+    tabs: Tabs<3>,
     #[widget_id("field")]
     field: TextInput,
 }
@@ -74,7 +74,7 @@ fn boot() -> App {
     let mut body = Label::default();
     body.set("Body");
     a.ui.section = Collapsible::new("Section", body);
-    a.ui.tabs = Tabs::new(&["One", "Two", "Three"]);
+    a.ui.tabs = Tabs::new(["One", "Two", "Three"]);
     a.ui.field = TextInput::new("hello world");
     // The caret at the start, so a press -- which puts it where it
     // lands, and a font-less host shapes no clusters, so that is the end

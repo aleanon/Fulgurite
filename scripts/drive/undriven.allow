@@ -47,7 +47,6 @@ Span | n/a | data (a RichText span)
 MarkdownTheme | n/a | data (a Markdown's per-element scale and weight)
 ImageRef | n/a | data (what a Markdown image's name resolves to)
 Pad | n/a | data (a picker's cell pad)
-Item | n/a | data (a strip's item)
 Symbol | n/a | data (an Icon's glyph)
 
 # --- driven under another name -------------------------------------------
