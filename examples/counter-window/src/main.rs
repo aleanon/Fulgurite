@@ -45,9 +45,14 @@ fn main() {
             // M89/T89.2: the strategy is this application's choice, made
             // here, so `just windows-drive` can drive both.
             #[cfg(feature = "everything")]
-            app::program(count, 440, 520).invalidation::<fulgurite::Everything>().run();
+            let ran = app::program(count, 440, 520).invalidation::<fulgurite::Everything>().run();
             #[cfg(not(feature = "everything"))]
-            app::program(count, 440, 520).run();
+            let ran = app::program(count, 440, 520).run();
+            // The window has said why on stderr: only a build without the
+            // window crate's `software` feature can fail to open (M92/T92.22).
+            if ran.is_err() {
+                std::process::exit(1);
+            }
         }
     }
 }

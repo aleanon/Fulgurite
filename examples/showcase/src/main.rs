@@ -1242,9 +1242,14 @@ fn main() {
     // M55/T55.4: the drive's `Everything` leg is this application's
     // choice, made here -- not a feature of the window crate.
     #[cfg(feature = "everything")]
-    program.invalidation::<fulgurite::Everything>().run();
+    let ran = program.invalidation::<fulgurite::Everything>().run();
     #[cfg(not(feature = "everything"))]
-    program.run();
+    let ran = program.run();
+    // The window has said why on stderr: only a build without the window
+    // crate's `software` feature can fail to open (M92/T92.22).
+    if ran.is_err() {
+        std::process::exit(1);
+    }
 }
 
 /// **The program, described once** — M32 (`docs/plan-program.md`).

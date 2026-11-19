@@ -1026,7 +1026,9 @@ gpu-parity:
 # M91/T91.41 (R-winit-5, D7): the showcase's Spinner presents about once
 # per display interval on the software backend -- softbuffer is not vsynced,
 # and a presented animating frame asked for the next at once. A GPU leg is
-# the accept leg where an adapter exists.
+# the accept leg where an adapter exists. Each leg runs a showcase built
+# with that one backend, and a third checks that the GPU-only build asked
+# for the software canvas exits with `run`'s error (M92/T92.22).
 present-rate:
     ./scripts/present_rate.sh
 

@@ -11,12 +11,13 @@
 // ANCHOR: main
 use fulgurite_winit::Run;
 
-fn main() {
+fn main() -> Result<(), fulgurite_winit::RunError> {
     #[cfg(feature = "agent")]
     if std::env::args().nth(1).as_deref() == Some("--hash") {
-        return hash();
+        hash();
+        return Ok(());
     }
-    hot_window::program().run();
+    hot_window::program().run()
 }
 // ANCHOR_END: main
 

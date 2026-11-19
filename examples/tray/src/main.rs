@@ -2,9 +2,9 @@
 //! documentation for what it does.
 use fulgurite_winit::Run;
 
-fn main() {
+fn main() -> Result<(), fulgurite_winit::RunError> {
     #[cfg(feature = "everything")]
-    tray::program().invalidation::<fulgurite::Everything>().run();
+    return tray::program().invalidation::<fulgurite::Everything>().run();
     #[cfg(not(feature = "everything"))]
-    tray::program().run();
+    tray::program().run()
 }

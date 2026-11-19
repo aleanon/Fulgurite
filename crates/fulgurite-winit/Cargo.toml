@@ -124,12 +124,31 @@ shader = ["fulgurite-shell/shader", "fulgurite-wgpu?/shader"]
 a11y = ["dep:accesskit_winit", "fulgurite-shell/a11y", "dep:fulgurite-widgets", "fulgurite-widgets/a11y"]
 # **The default set** (M92/T92.20, decision D7 of
 # docs/plan-goal-fixes-d06e7bec.md): the clipboard, and both Linux display
-# servers with their run-time-loaded forms. **KMS is not in it**, and
+# servers with their run-time-loaded forms, and since M92/T92.22 the
+# software presenter (`software`, below). **KMS is not in it**, and
 # neither is the Adwaita decoration stack: docs/results-consumers.md
 # ("The windowing sets") has what each costs. An application that knows
 # its display server writes `default-features = false` and names what it
-# runs on.
-default = ["clipboard", "x11", "x11-dlopen", "wayland", "wayland-dlopen"]
+# runs on **and what it draws with**: `software`, a `gpu` feature, or
+# both.
+default = ["clipboard", "software", "x11", "x11-dlopen", "wayland", "wayland-dlopen"]
+# **The software presenter** (M92/T92.22): softbuffer, and the `Software`
+# backend that blits the canvas through it. Default-ON. It is what a
+# window draws with when no GPU feature is on, and what a window falls
+# back to when a GPU feature is on and no adapter opens.
+#
+# **Without it there is no fallback**: a window whose GPU does not start
+# is not opened, and `run` returns `RunError::NoBackend` to its caller.
+# That is the build a GPU-only application asks for
+# (`default-features = false, features = ["x11", "gpu-vulkan"]`), and
+# docs/results-consumers.md ("Without the software presenter") has what
+# it saves. The canvas itself stays in every build: the headless shot
+# and the agent's screenshot draw on it and need no softbuffer.
+#
+# **A build with neither `software` nor a GPU feature compiles**, by
+# decision: a program's own backend (`Program::backend_with`) can be its
+# only one. With no factory either, every window answers `NoBackend`.
+software = ["dep:softbuffer"]
 # **Windowing back ends** (M92/T92.20). winit and softbuffer are taken
 # with `default-features = false`, and these forward their back ends, so a
 # consumer's manifest decides what is linked. They matter on Linux and the
@@ -137,27 +156,30 @@ default = ["clipboard", "x11", "x11-dlopen", "wayland", "wayland-dlopen"]
 # no feature selects. **A Linux build needs at least one of `x11` and
 # `wayland`**: with neither, winit refuses to compile and says so.
 #
-# `x11`: a window on an X server (winit's X11 back end and softbuffer's).
-x11 = ["winit/x11", "softbuffer/x11"]
+# `x11`: a window on an X server (winit's X11 back end, and softbuffer's
+# when `software` is on: each of these forwards to softbuffer with `?`, so
+# none of them brings it into a build that left `software` out).
+x11 = ["winit/x11", "softbuffer?/x11"]
 # The presenter loads libX11 and libxcb when the window opens instead of
 # linking them, so a binary built with both display servers starts on a
 # machine that has only one.
-x11-dlopen = ["x11", "softbuffer/x11-dlopen"]
+x11-dlopen = ["x11", "softbuffer?/x11-dlopen"]
 # `wayland`: a window on a Wayland compositor. **It draws no title bar of
 # its own**: where the compositor draws none either (GNOME's does not),
 # the window has no frame unless `wayland-csd-adwaita` is on.
-wayland = ["winit/wayland", "softbuffer/wayland"]
+wayland = ["winit/wayland", "softbuffer?/wayland"]
 # libwayland loaded when the window opens instead of linked (see
 # `x11-dlopen`).
-wayland-dlopen = ["wayland", "winit/wayland-dlopen", "softbuffer/wayland-dlopen"]
+wayland-dlopen = ["wayland", "winit/wayland-dlopen", "softbuffer?/wayland-dlopen"]
 # Client-side decorations in the Adwaita style, for a compositor that
 # draws none. **Default-OFF**: it links a second rasteriser and a second
 # font stack (tiny-skia, ab_glyph) beside the framework's own.
 wayland-csd-adwaita = ["wayland", "winit/wayland-csd-adwaita"]
 # softbuffer's DRM/KMS presenter. **Default-OFF, and no window of this
 # crate reaches it**: winit has no KMS back end, so it serves only a
-# consumer who drives softbuffer on a bare display themselves.
-kms = ["softbuffer/kms"]
+# consumer who drives softbuffer on a bare display themselves. It turns
+# `software` on, since it is softbuffer's and nothing else's.
+kms = ["software", "softbuffer/kms"]
 # The agent endpoint: a JSON-RPC socket that drives the *running* window
 # (M23/T23.1c). Default-OFF and a feature rather than always-on, because
 # `fulgurite-agent` builds `fulgurite` with `observe`, which takes
@@ -211,7 +233,9 @@ dialogs = ["dep:rfd"]
 # `FULGURITE_BACKEND` in the environment — because an adapter can be absent
 # on a machine the binary was built for. Compiled in but unused costs
 # 0.6 MB resident, so the fallback is nearly free; the price is the
-# context, not the code.
+# context, not the code. **The fallback is the `software` feature**, on
+# by default: a build that names a GPU feature and leaves `software` out
+# has none, and says so through `run`'s error (M92/T92.22).
 #
 # **`gpu` is every native back end** (M92/T92.21): Vulkan, GLES, Metal and
 # Direct3D 12, which is what it has always linked. A consumer who knows
@@ -240,6 +264,10 @@ gpu-core = ["dep:fulgurite-wgpu"]
 # grows by **+3,286,360 B without `a11y`** and +1,418,240 B with it --
 # against the owner's re-budgeted 3,300,000 B (2026-10-07; K2's 3 MB fired),
 # docs/results-desktop-integration.md T90.7, where the numbers live.
+# **Those are 2026-10-08's, over a default window that still linked the
+# decoration stack. Over today's default the gate reads more and is red**
+# (the same doc, "K90c fires again"): the tray's code is the same, and
+# the process-spawning code it shared with that stack is its own now.
 # `scripts/check_tray_cost.sh` (crates, `just static`) and
 # `scripts/check_tray_symbols.sh` (size, `just tray-symbols`) hold them.
 # Smaller, both opt-in: `tray-no-tracing` below, and the three-line size
@@ -260,11 +288,12 @@ tray-no-tracing = ["tray", "dep:tracing", "tracing/release_max_level_off"]
 fulgurite = { path = "../fulgurite" }
 fulgurite-shell = { path = "../fulgurite-shell", features = ["truetype"] }
 # Both without their default features (M92/T92.20): the back ends are this
-# crate's `x11`, `wayland`, `kms` and their relatives above. `rwh_06` is
+# crate's `x11`, `wayland`, `kms` and their relatives above. softbuffer is
+# optional, behind `software` (M92/T92.22). `rwh_06` is
 # not a choice: it is the window-handle trait softbuffer and wgpu take, and
 # the crate does not build without it.
 winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
-softbuffer = { version = "0.4", default-features = false }
+softbuffer = { version = "0.4", optional = true, default-features = false }
 # The platform's file pickers (T15.11). `gtk3` rather than
 # `xdg-portal`, measured 2026-09-07 over the whole workspace graph: gtk3
 # 79 crates (218 -> 297) and xdg-portal 273 (218 -> 491); +10 for gtk3

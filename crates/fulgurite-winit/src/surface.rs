@@ -6,12 +6,23 @@
 //! wrong. Two of the comments below record bugs that cost a debugging
 //! session each, and both are the kind an app author would hit again.
 
+//!
+//! [`canvas`] and [`sync_size`] are in every build: a headless frame is
+//! drawn on a canvas and shown to nobody. `Surface`, the softbuffer half,
+//! is behind the `software` feature (M92/T92.22).
+
+#[cfg(feature = "software")]
 use std::num::NonZeroU32;
+#[cfg(feature = "software")]
 use std::sync::Arc;
+#[cfg(feature = "software")]
 use std::time::Instant;
 
+#[cfg(feature = "software")]
 use fulgurite::Color;
+#[cfg(feature = "software")]
 use fulgurite_shell::backend::{Frame, WindowHandles};
+#[cfg(feature = "software")]
 use fulgurite_shell::session::FrameSource;
 use fulgurite_shell::software::Canvas;
 use fulgurite_shell::fonts::Fonts;
@@ -60,12 +71,14 @@ pub fn sync_size(canvas: &mut Canvas, width: u32, height: u32) -> bool {
 /// (`scripts/check_no_unsafe.sh`), so `create_surface_unsafe` is not
 /// available to reach for. softbuffer is generic over the handle and
 /// does not care either way. **As raw handles** since M83/T83.1
-/// ([`WindowHandles`]), so a backend built from a `BackendTarget` never
+/// (`WindowHandles`), so a backend built from a `BackendTarget` never
 /// names winit's `Window`; a winit window coerces to one.
+#[cfg(feature = "software")]
 pub struct Surface {
     surface: softbuffer::Surface<Arc<dyn WindowHandles>, Arc<dyn WindowHandles>>,
 }
 
+#[cfg(feature = "software")]
 impl Surface {
     pub fn new(window: Arc<dyn WindowHandles>) -> Self {
         let ctx = softbuffer::Context::new(window.clone()).expect("softbuffer context");

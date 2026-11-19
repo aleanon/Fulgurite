@@ -64,12 +64,12 @@ figure here. It is a record and not a gate.
 | Android app | nothing | package size | **does not start** | no baseline | — |
 | | | first frame | **does not start** | no baseline | — |
 | | | resident memory | **does not start** | no baseline | — |
-| X11-only kiosk | `examples/minimal --no-default-features --features x11` (since T92.20, 2026-11-19) | `.text` | 1,506,038 B | under 2,859,238 B | **yes** (−47.3%) |
+| X11-only kiosk | `examples/minimal --no-default-features --features x11` (since T92.20, 2026-11-19; `x11,software` since T92.22) | `.text` | 1,506,038 B | under 2,859,238 B | **yes** (−47.3%) |
 | | | crate count | 57 | under 99 | **yes** (−42) |
 | | | idle RSS | 16,256 kB (15.9 MB) | under 27,576 kB | **yes** |
-| GPU-only desktop | `examples/minimal --features gpu` (**no feature drops it**) | `.text` | 6,825,126 B | under 2,859,238 B | **no** (2.39×) |
-| | | crate count | 135 | under 99 | **no** (+36) |
-| | | idle RSS, GPU in use | **not measured** | under 27,576 kB | — |
+| GPU-only desktop | `examples/minimal --no-default-features --features desktop,gpu` (since T92.22, 2026-11-19) | `.text` | 6,353,942 B | under 2,485,494 B, the default at the same commit | **no** (2.56×) |
+| | | crate count | 118 | under 83 | **no** (+35) |
+| | | idle RSS, GPU in use | **not measured** | the gpu build with the software presenter, at the same commit | — |
 | default desktop | `examples/minimal` | `.text` | 2,859,238 B (`docs/results-embedded.md`, "The desktop") | 2,916,422 B | yes |
 | | | crate count | 99 | 99 | yes |
 | | | idle RSS | 27,576 kB (26.9 MB); launches 27,476 / 27,592 / 27,576 | 28,127 kB | yes |
@@ -128,11 +128,19 @@ T92.20 is 16,256 kB against that 17,268 kB.
 
 ### GPU-only desktop
 
-**No feature drops the software presenter**, so the nearest build *adds*
-the GPU to the default instead of replacing anything: softbuffer and
-fontdue are both still in its graph (R-g-raster-11, R-g-deps-7). Its
-`.text` is 2.39 times the default's and it has 36 more crates. T92.22
-adds the feature; this row is rebuilt with it then.
+**At the baseline no feature dropped the software presenter**, so the
+nearest build *added* the GPU to the default instead of replacing
+anything: softbuffer and fontdue were both in its graph (R-g-raster-11,
+R-g-deps-7). It measured 6,825,126 B of `.text`, 2.39 times the
+default's, and 135 crates, 36 more.
+
+**T92.22 added the feature, and the row above is that build.** It links
+no softbuffer. **It is still over the default on both quantities, and no
+trimming can change that**: the GPU renderer alone is larger than the
+whole default desktop. What the feature saves is read against the gpu
+build that keeps the presenter ("Without the software presenter",
+below): 96,848 B of `.text` and 4 crates. fontdue is still in its graph;
+that half is T92.26's.
 
 **Its idle RSS with the GPU in use was not measured.** The reference
 GPU's driver was not loaded on 2026-11-18 (`nvidia-smi` fails and only a
@@ -148,14 +156,18 @@ the gap:
   199.3 MB, taken 2026-09-07 on an earlier build. It is not a figure of
   this commit.
 
-**The RSS ceiling on this row cannot be met by trimming alone.** The
-task sets every trimmed desktop's ceiling "strictly under the default
-desktop's figure". By `docs/results-gpu.md` §5 an opened GPU context
-costs about 174 MB resident, which no feature of this framework removes.
-So a GPU-only build can come under the default on `.text` and on crate
-count, and not on RSS. T92.22 and T92.100 should judge this row's RSS
-against the gpu build before the feature, at the same commit, and the
-plan should say so.
+**No ceiling on this row can be met by trimming.** The task sets every
+trimmed desktop's ceiling "strictly under the default desktop's figure".
+By `docs/results-gpu.md` §5 an opened GPU context costs about 174 MB
+resident, which no feature of this framework removes, and T92.22 showed
+the same of `.text` and the crate count. The baseline said a GPU-only
+build could come under the default on those two; it cannot. T92.100
+should judge all three of this row's quantities against the gpu build
+with the software presenter, at the same commit, and the plan should say
+so. On `.text` and crates that comparison is below. **On RSS it was not
+taken**: the reference GPU's driver was not loaded on 2026-11-19 either,
+and a GPU-only build has no software canvas to be forced onto, so it has
+no second reading.
 
 ### Default desktop
 
@@ -246,6 +258,40 @@ feature were taken over the old default of 96:
 is `syn` 3.0.4, a build-time crate the old default's graph already held
 and that is theirs alone now. By name, `tray` adds the same 54 crates
 over either default.
+
+### Without the software presenter (T92.22)
+
+**Measured 2026-11-19** by `just consumers count size`, on T92.22's
+commit. `examples/minimal`, built alone, Cargo's default release profile.
+This section owns these figures.
+
+The window crate's `software` feature is softbuffer and the backend that
+blits the canvas through it. It is on by default. A build that leaves it
+out has no fallback from a GPU that does not start (`book/src/backends.md`,
+"A window with no fallback").
+
+| build of `examples/minimal` | `.text` | crates | softbuffer in the graph |
+|---|---:|---:|---:|
+| default | 2,485,494 B | 83 | 1 |
+| default, `--features gpu` (the GPU and the presenter) | 6,450,790 B | 122 | 1 |
+| **`--no-default-features --features desktop,gpu`** (the GPU alone) | **6,353,942 B** | **118** | **0** |
+| default, `--features gpu-vulkan` | 5,989,126 B | 120 | 1 |
+| `--no-default-features --features desktop,gpu-vulkan` | 5,891,622 B | 116 | 0 |
+
+- **The presenter is 96,848 B of `.text` and 4 crates** in a build with
+  every GPU back end, and 97,504 B with Vulkan alone. That is 1.5% of
+  the gpu build.
+- **The stop rule's quantity is the last column**: 0 softbuffer crates
+  against a bound of 0, where the same graph listed 1 before the
+  feature. `scripts/check_backend_sets.sh` (row 14, `just static`) holds
+  it, with the default and the X11-only rows as the pattern's positive
+  controls.
+- The windowing rows above name `software` now: the X11-only kiosk is
+  `--no-default-features --features x11,software`. Rebuilt at this
+  commit they read 1,508,950 B (X11), 1,667,558 B (Wayland) and
+  2,296,230 B (both), with the same crate counts. Idle RSS: 17,264 kB
+  default and 16,292 kB X11 only.
+- **Idle RSS of the GPU-only build is not measured**, as the row says.
 
 ### Clean build time, by windowing set
 

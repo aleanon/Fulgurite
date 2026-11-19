@@ -422,9 +422,9 @@ fn boxed(p: Program<Detail>) -> Box<dyn OpenProgram> {
     Box::new(p)
 }
 
-fn main() {
+fn main() -> Result<(), fulgurite_winit::RunError> {
     #[cfg(feature = "everything")]
-    program().invalidation::<fulgurite::Everything>().run();
+    return program().invalidation::<fulgurite::Everything>().run();
     #[cfg(not(feature = "everything"))]
-    program().run();
+    program().run()
 }

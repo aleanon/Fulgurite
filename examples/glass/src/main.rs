@@ -414,7 +414,12 @@ fn main() {
             return;
         }
     }
-    program(14.0).run();
+    let ran = program(14.0).run();
+    // The window has said why on stderr: only a build without the window
+    // crate's `software` feature can fail to open (M92/T92.22).
+    if ran.is_err() {
+        std::process::exit(1);
+    }
 }
 
 #[cfg(test)]

@@ -11,13 +11,19 @@ fulgurite-widgets = { path = "../../crates/fulgurite-widgets" }
 # `a11y` (M54/T54.2): the showcase asks for the screen-reader adapter,
 # which the window crate leaves off by default (its manifest says why).
 # Since M90/T90.7 it asks through its own DEFAULT `a11y` feature below,
-# so `--no-default-features` builds the showcase without it -- the build
-# K90c measures the tray against (`scripts/check_tray_symbols.sh`).
+# so `--no-default-features --features software` builds the showcase
+# without it -- the build K90c measures the tray against
+# (`scripts/check_tray_symbols.sh`).
 # `vector-text` (M82/T82.8): the `VectorText` demo draws outlines, which
 # the window's measurer answers only with the feature; without it the demo
 # paints its fallback, axis-aligned. Its price is in the window crate's
 # manifest (docs/results-paint-vocabulary.md T82.7).
-fulgurite-winit = { path = "../../crates/fulgurite-winit", features = ["vector-text"] }
+# **Without the window crate's default features** (M92/T92.22), and with
+# every one of them named here but `software`, which is this crate's own
+# default feature below. So `--no-default-features --features agent,gpu`
+# is the showcase on the GPU alone, with no softbuffer and no fallback,
+# which `just present-rate` runs.
+fulgurite-winit = { path = "../../crates/fulgurite-winit", default-features = false, features = ["vector-text", "clipboard", "x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
 # `image` (M84/T84.3): the Image demo's GIF is decoded at boot
 # (`catalog::spin`). Default-off in the shell, so this asks for it; the
 # window crate's default count does not move (docs/results-images.md T84.1).
@@ -27,8 +33,14 @@ fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["truetype
 # The screen-reader adapter, on by default (above). Off only for K90c's
 # measurement: the tray's stripped cost is judged WITHOUT `a11y`, which
 # already links the D-Bus stack (docs/plan-desktop-integration.md K90c).
-default = ["a11y"]
+# That measurement names `software` beside `--no-default-features` since
+# M92/T92.22, so it is still the default window without `a11y`.
+default = ["a11y", "software"]
 a11y = ["fulgurite-winit/a11y"]
+# The software presenter (M92/T92.22): softbuffer, and the fallback from a
+# GPU that does not start. A build without it and without `gpu` opens no
+# window.
+software = ["fulgurite-winit/software"]
 gpu = ["fulgurite-winit/gpu"]
 # `just showcase-agent` runs with this on: a JSON-RPC socket that drives
 # the live window, so a review can open the dropdown and pick the next

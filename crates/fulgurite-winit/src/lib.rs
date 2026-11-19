@@ -35,10 +35,12 @@
 //!
 //! Until T15.12 the second half was written directly against softbuffer,
 //! and "pixels put on the screen" meant `Canvas::pixels` blitted into a
-//! surface buffer. It is now [`Backend`]: [`Software`] is that same
-//! path, and `gpu::GpuBackend` (feature `gpu`) is `fulgurite-wgpu`.
+//! surface buffer. It is now [`Backend`]: `Software` (feature `software`,
+//! on by default) is that same path, and `gpu::GpuBackend` (feature
+//! `gpu`) is `fulgurite-wgpu`.
 //!
-//! **The choice is at run time and it falls back.** A machine with no
+//! **The choice is at run time and it falls back, in a build that has
+//! something to fall back to.** A machine with no
 //! driver, a container with no `/dev/dri`, a remote session, or a
 //! `FULGURITE_BACKEND=software` in the environment all still get a window;
 //! the one difference is which line [`Backend::name`] prints. A machine
@@ -46,14 +48,20 @@
 //! with no driver under `Prefer::Auto`, since M51/T51.2. See [`Prefer`]
 //! and `docs/results-gpu.md` §6.
 //!
+//! **A build without `software` has no fallback** (M92/T92.22). It links
+//! no softbuffer, and a window whose GPU does not start is not opened:
+//! [`run`] and [`Run::run`] return [`RunError::NoBackend`], and the caller
+//! decides what a person is told.
+//!
 //! # What is linked is the manifest's choice
 //!
 //! Which display server a window can open on, and which graphics API the
 //! GPU backend can use, are cargo features of this crate (M92/T92.20,
 //! T92.21): `x11` and `wayland` with their `-dlopen` forms,
 //! `wayland-csd-adwaita`, `kms`, and `gpu-vulkan`, `gpu-gles`,
-//! `gpu-metal` and `gpu-dx12` beside `gpu`, which is all four. The default
-//! is the clipboard, X11 and Wayland. A Linux build with neither display
+//! `gpu-metal` and `gpu-dx12` beside `gpu`, which is all four; and
+//! `software`, the softbuffer presenter (T92.22). The default
+//! is the clipboard, the software presenter, X11 and Wayland. A Linux build with neither display
 //! server is refused by the build script, by name. The manifest documents
 //! each feature, and `docs/results-consumers.md` has what each set costs.
 #![forbid(unsafe_code)]
@@ -178,7 +186,9 @@ pub mod translate;
 pub mod keys;
 pub mod panic_screen;
 
-pub use backend::{Backend, BackendFactory, BackendTarget, Frame, Prefer, ShaderTable, Software, WindowHandles};
+pub use backend::{Backend, BackendFactory, BackendTarget, Frame, Prefer, ShaderTable, WindowHandles};
+#[cfg(feature = "software")]
+pub use backend::Software;
 #[cfg(feature = "shader")]
 pub use backend::ShaderDesc;
 pub use clipboard::Clipboard;
@@ -186,7 +196,9 @@ pub use dialog::Dialogs;
 #[cfg(feature = "gpu-core")]
 pub use gpu::GpuBackend;
 pub use windows::WindowSlot;
-pub use surface::{canvas, sync_size, Surface};
+pub use surface::{canvas, sync_size};
+#[cfg(feature = "software")]
+pub use surface::Surface;
 pub use translate::{Cursor, Translated};
 
 /// **A forced display scale** — `FULGURITE_SCALE=k`, for the live drives
@@ -284,7 +296,9 @@ fn suspend_backend(images: &mut Option<Box<dyn fulgurite::ImageSource>>, mut bac
 }
 
 /// Open a window on the best backend available, falling back to the
-/// software canvas.
+/// software canvas — or `None`, in a build without the `software` feature
+/// whose other constructors made nothing (M92/T92.22). `open_window`
+/// turns that into [`RunError::NoBackend`].
 ///
 /// **The fallback is the design, not a safety net.** The GPU renderer
 /// is a separate crate so that nothing pays for it unasked, and it is
@@ -320,14 +334,18 @@ fn pick_backend(
     prefer: Prefer,
     custom: Option<&mut BackendFactory>,
     share: &mut GpuShare,
-) -> Box<dyn Backend> {
+) -> Option<Box<dyn Backend>> {
     let custom = |_accept_cpu: bool| custom.and_then(|f| f(target));
     #[cfg(feature = "gpu-core")]
     let gpu = |accept_cpu: bool| {
         let g = gpu::GpuBackend::shared(&BackendTarget { accept_cpu, ..target.clone() }, share)
             .map(|g| Box::new(g) as Box<dyn Backend>);
         if g.is_none() {
-            eprintln!("no usable GPU adapter — falling back to the software canvas");
+            if cfg!(feature = "software") {
+                eprintln!("no usable GPU adapter — falling back to the software canvas");
+            } else {
+                eprintln!("no usable GPU adapter, and this binary was built without the `software` feature");
+            }
         }
         g
     };
@@ -341,8 +359,53 @@ fn pick_backend(
         }
         None
     };
-    choose_backend(prefer, custom, gpu, || Box::new(Software::new(target)))
+    #[cfg(feature = "software")]
+    let software = || Some(Box::new(Software::new(target)) as Box<dyn Backend>);
+    #[cfg(not(feature = "software"))]
+    let software = || None;
+    choose_backend(prefer, custom, gpu, software)
 }
+
+/// **Why [`run`] ended without its windows closing** — M92/T92.22.
+///
+/// Returned by [`run`] and [`Run::run`] in every build, so a caller's
+/// code does not change shape with a feature. In a build with the
+/// `software` feature (the default) no window can fail this way: the
+/// software canvas is the last constructor asked, and it cannot refuse.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RunError {
+    /// No backend could be made for a window, so it was not opened and
+    /// the loop ended.
+    ///
+    /// The build has no `software` feature, and neither the program's own
+    /// factory (`Program::backend_with`) nor the GPU made one: no adapter
+    /// opened, the build has no GPU feature, or `prefer` was
+    /// [`Prefer::Software`], which asks neither. `prefer` is what the
+    /// window asked for after `FULGURITE_BACKEND` was read.
+    NoBackend {
+        /// What the window asked for.
+        prefer: Prefer,
+    },
+}
+
+impl std::fmt::Display for RunError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            RunError::NoBackend { prefer: Prefer::Software } => f.write_str(
+                "no backend for the window: the software canvas was asked for, and this binary was built without \
+                 the `software` feature",
+            ),
+            RunError::NoBackend { prefer } => write!(
+                f,
+                "no backend for the window ({prefer:?} was asked for): no GPU backend started, and this binary was \
+                 built without the `software` feature, so there is nothing to fall back to"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for RunError {}
 
 /// What [`Win`] keeps to share one GPU context between its windows
 /// (M89b/T89.10): a `Weak` to it with the `gpu` feature, nothing without.
@@ -361,7 +424,9 @@ type GpuShare = ();
 ///   [`Prefer::Auto`] a machine whose only adapter is Mesa's llvmpipe
 ///   keeps the software canvas, which the review measured 3.3× faster at
 ///   1080p and 160 MB lighter (`docs/results-gpu.md` §6).
-/// - **Then `software`**, which cannot fail.
+/// - **Then `software`**, which answers `Some` in a build with the
+///   `software` feature and `None` in one without (M92/T92.22). Its
+///   `None` is the function's: no backend.
 ///
 /// Neither `custom` nor `gpu` is called for [`Prefer::Software`]: the
 /// escape hatch skips a program's factory too. The constructors print
@@ -371,15 +436,15 @@ pub fn choose_backend<B>(
     prefer: Prefer,
     custom: impl FnOnce(bool) -> Option<B>,
     gpu: impl FnOnce(bool) -> Option<B>,
-    software: impl FnOnce() -> B,
-) -> B {
+    software: impl FnOnce() -> Option<B>,
+) -> Option<B> {
     if prefer != Prefer::Software {
         let accept_cpu = prefer == Prefer::Gpu;
         if let Some(c) = custom(accept_cpu) {
-            return c;
+            return Some(c);
         }
         if let Some(g) = gpu(accept_cpu) {
-            return g;
+            return Some(g);
         }
     }
     software()
@@ -562,16 +627,19 @@ const LIVE_LSS: Option<fulgurite_shell::lss::Reader> = None;
 /// from a program's description, and a `Config` field that could style
 /// one window while the headless host was styled by something else is
 /// the two-path defect `docs/plan-program.md` removed.
-pub fn run<A: App + 'static>(app: A, config: Config) {
+///
+/// `Ok` when the loop ended because its windows closed or the application
+/// quit; [`RunError`] when a window could not be opened (M92/T92.22).
+pub fn run<A: App + 'static>(app: A, config: Config) -> Result<(), RunError> {
     let mut host: Host<A, DefaultRetain, DefaultInval> = Host::new(app, config.width, config.height);
     host.set_palette(config.palette);
     let session = Local::from_host(host, config.title, config.page, Policy);
-    start(Box::new(session), config, None);
+    start(Box::new(session), config, None)
 }
 
 /// Run a window around a session until it closes. `hot` is the
 /// application crate's directory when the window rebuilds it (M37).
-fn start(session: Box<dyn Session>, config: Config, hot: Option<std::path::PathBuf>) {
+fn start(session: Box<dyn Session>, config: Config, hot: Option<std::path::PathBuf>) -> Result<(), RunError> {
     // **Always a user-event loop** — M28/T28.1.
     //
     // This was `with_user_event()` under the `agent` feature and
@@ -640,6 +708,7 @@ fn start(session: Box<dyn Session>, config: Config, hot: Option<std::path::PathB
     #[cfg(not(feature = "hot"))]
     let _ = hot;
     event_loop.run_app(&mut win).expect("run");
+    win.failed.map_or(Ok(()), Err)
 }
 
 /// **Where the agent endpoint is served** — M48/T48.11 (R13-F10,
@@ -714,6 +783,10 @@ struct Win {
     /// is alive and makes a new one when none is — the first window, and
     /// the first after a suspend dropped them all.
     gpu_share: GpuShare,
+    /// **A window that could not be opened** — M92/T92.22: the first
+    /// `open_window` whose `pick_backend` made nothing. The loop exits at
+    /// once and `start` returns it.
+    failed: Option<RunError>,
     /// **A test hook, debug builds only** — M47/T47.7. With
     /// `FULGURITE_TEST_RESUME=<ms>` set, the loop runs its own `suspended`
     /// and `resumed` once, `<ms>` after it starts, so a live drive can
@@ -789,6 +862,7 @@ impl Win {
             config,
             clipboard: Clipboard::new(),
             gpu_share: GpuShare::default(),
+            failed: None,
             #[cfg(debug_assertions)]
             test_resume: std::env::var("FULGURITE_TEST_RESUME")
                 .ok()
@@ -2540,8 +2614,18 @@ impl Win {
         };
         let custom = self.config.backend_with.as_mut();
         let share = &mut self.gpu_share;
-        let backend =
-            resume_backend(&mut slot.images, slot.session.shaders(), || pick_backend(&target, prefer, custom, share));
+        // **No backend, no window** (M92/T92.22): only a build without the
+        // `software` feature can get here. The window just made is dropped
+        // unshown, the loop ends, and `start` hands the error to `run`'s
+        // caller. Before `resume_backend`, so the images stay in the slot.
+        let Some(backend) = pick_backend(&target, prefer, custom, share) else {
+            let e = RunError::NoBackend { prefer };
+            eprintln!("fulgurite: {e}");
+            self.failed.get_or_insert(e);
+            event_loop.exit();
+            return;
+        };
+        let backend = resume_backend(&mut slot.images, slot.session.shaders(), || backend);
         eprintln!("fulgurite: {}", backend.name());
         slot.backend = Some(backend);
         // Tell the platform this window accepts composed input, or an
@@ -2770,13 +2854,15 @@ pub use fulgurite_shell::tray::TraySpec;
 /// one without linking a window system, and a shell test must be able to
 /// call [`Program::host`] without one either.
 pub trait Run {
-    fn run(self);
+    /// `Ok` when the windows closed or the application quit;
+    /// [`RunError`] when a window could not be opened (M92/T92.22).
+    fn run(self) -> Result<(), RunError>;
 }
 
 #[cfg(not(feature = "hot"))]
 impl<A: App + 'static, I: Invalidation + 'static, R: Retention + 'static> Run for Program<A, I, R> {
-    fn run(self) {
-        run_program(self, |p| Box::new(Local::from_program(p, Policy)), None);
+    fn run(self) -> Result<(), RunError> {
+        run_program(self, |p| Box::new(Local::from_program(p, Policy)), None)
     }
 }
 
@@ -2787,7 +2873,7 @@ impl<A: App + 'static, I: Invalidation + 'static, R: Retention + 'static> Run fo
 impl<A: App + fulgurite::reload::Reloadable + 'static, I: Invalidation + 'static, R: Retention + 'static> Run
     for Program<A, I, R>
 {
-    fn run(self) {
+    fn run(self) -> Result<(), RunError> {
         let dir = self.source_root().and_then(hot::locate);
         if dir.is_none() {
             eprintln!("fulgurite: cannot find the application's crate — running without hot reload");
@@ -2800,7 +2886,7 @@ impl<A: App + fulgurite::reload::Reloadable + 'static, I: Invalidation + 'static
                 )
             },
             dir,
-        );
+        )
     }
 }
 
@@ -2808,7 +2894,7 @@ fn run_program<A: App + 'static, I: Invalidation + 'static, R: Retention + 'stat
     program: Program<A, I, R>,
     session: impl FnOnce(Program<A, I, R>) -> Box<dyn Session>,
     hot: Option<std::path::PathBuf>,
-) {
+) -> Result<(), RunError> {
     // M61/T61.5: a `.lss` sheet is read from its file, and re-read when it
     // changes, in debug and `reload` builds — decided HERE, because the
     // shell is built without debug assertions in the dev profile
@@ -2825,7 +2911,8 @@ fn run_program<A: App + 'static, I: Invalidation + 'static, R: Retention + 'stat
     // an example's frame before and after its migration.
     if let Ok(path) = std::env::var("FULGURITE_SHOT") {
         let (w, h, page) = (program.width, program.height, program.page);
-        return shot(program.host::<R, I>(), w, h, page, &program.font_source(), &path);
+        shot(program.host::<R, I>(), w, h, page, &program.font_source(), &path);
+        return Ok(());
     }
     // **The same `host()` a `--shot` calls** — `Local::from_program` boots
     // through it — so the window and every headless frame are built by
@@ -2848,7 +2935,7 @@ fn run_program<A: App + 'static, I: Invalidation + 'static, R: Retention + 'stat
         // M90/T90.7: whether a tray exists is the static binary's, once.
         tray: program.has_tray(),
     };
-    start(session(program), config, hot);
+    start(session(program), config, hot)
 }
 
 /// **A slot takes the fonts its session was just lent** — after a hot

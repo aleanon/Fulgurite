@@ -15,8 +15,9 @@ fulgurite = { path = "../../crates/fulgurite" }
 # `agent`: the endpoint on 127.0.0.1:9230 (`Program::agent`), which every
 # live drive of the tally dials.
 # Without the window crate's default features (M92/T92.20): `default`
-# below turns them on, and `--no-default-features --features x11` (or
-# `wayland`) is the single-display-server tally `just live` drives.
+# below turns them on, and `--no-default-features --features
+# x11,software` (or `wayland,software`) is the single-display-server tally
+# `just live` drives.
 fulgurite-winit = { path = "../../crates/fulgurite-winit", default-features = false, features = ["agent"] }
 # `live-agent`: `--drive` and `--drive2` drive a `Local` session through
 # the same `Session::agent` the window answers with.
@@ -26,11 +27,15 @@ serde_json = "1"
 
 [features]
 default = ["desktop"]
-# What the window crate gives by default: the clipboard, X11 and Wayland.
+# What the window crate gives by default: the clipboard, the software
+# presenter, X11 and Wayland.
 desktop = ["fulgurite-winit/default"]
 # One display server each, and no clipboard.
 x11 = ["fulgurite-winit/x11"]
 wayland = ["fulgurite-winit/wayland"]
+# The software presenter (M92/T92.22), which a single-display-server
+# build names beside its server: the tally has no GPU feature.
+software = ["fulgurite-winit/software"]
 # So `just windows-drive` can run this window under both invalidation
 # strategies (M89/T89.2's phase 1) -- a compile-time choice made in `main`
 # (`Program::invalidation`, M55/T55.4), as examples/tasks-demo's is; not

@@ -477,7 +477,8 @@ fn main() {
         fulgurite_winit::run(
             Spin::default(),
             fulgurite_winit::Config { agent, width: 120, height: 80, ..Default::default() },
-        );
+        )
+        .expect("the window's backend");
         return;
     }
     if std::env::var("FULGURITE_SESSION_CHILD").is_ok() {
@@ -487,7 +488,8 @@ fn main() {
         fulgurite_winit::run(
             app,
             fulgurite_winit::Config { agent: Some(SESSION.into()), width: 240, height: 160, ..Default::default() },
-        );
+        )
+        .expect("the window's backend");
         return;
     }
     if std::env::var("FULGURITE_WILD_CHILD").is_ok() {

@@ -45,7 +45,10 @@ fn program() -> Program<Counter> {
     .size(320, 160)
 }
 
-fn main() {
-    program().run();
+/// `run` answers when the window closes. Its error is a window that could
+/// not be opened, which only a build without the window crate's `software`
+/// feature can meet.
+fn main() -> Result<(), fulgurite_winit::RunError> {
+    program().run()
 }
 // ANCHOR_END: app

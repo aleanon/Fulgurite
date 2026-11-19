@@ -35,8 +35,12 @@ application(boot)          // a function that builds the application
     .title("minimal")      // a constant, or a function of the state
     .size(320, 160)
     .style(stylesheet)     // likewise
-    .run();
+    .run()
 ```
+
+`run` returns when the window closes, and what it returns is a `Result`.
+The error is a window that could not be opened, which a default build
+cannot meet: see "A window with no fallback", below.
 
 The shape is iced's `application()`. `boot` may be a closure that
 captures: `examples/showcase` opens on an entry read from its arguments.
@@ -103,10 +107,11 @@ unrecognised value is ignored rather than fatal.
 A window needs a display server to talk to and a way to put pixels on
 it, and a GPU build needs a graphics API. Each of those is a feature of
 the windowing crate, so the application's manifest decides which are
-compiled in. The crate's default is the clipboard, X11 and Wayland;
-`examples/minimal` takes the crate without its defaults and turns them
-back on from a feature of its own, which is what lets the same
-application be built for one display server:
+compiled in. The crate's default is the clipboard, the software
+presenter, X11 and Wayland; `examples/minimal` takes the crate without
+its defaults and turns them back on from features of its own, which is
+what lets the same application be built for one display server, or for
+the GPU alone:
 
 ```toml
 {{#include ../../examples/minimal/Cargo.toml:dependency}}
@@ -116,9 +121,10 @@ application be built for one display server:
 ```
 
 ```text
-cargo build -p minimal --no-default-features --features x11       # an X11 kiosk
-cargo build -p minimal --no-default-features --features wayland   # a Wayland device
-cargo build -p minimal --features gpu-vulkan                      # one GPU back end
+cargo build -p minimal --no-default-features --features x11,software       # an X11 kiosk
+cargo build -p minimal --no-default-features --features wayland,software   # a Wayland device
+cargo build -p minimal --features gpu-vulkan                               # one GPU back end
+cargo build -p minimal --no-default-features --features desktop,gpu        # the GPU alone
 ```
 
 | feature of the windowing crate | what it links | in the default |
@@ -128,10 +134,11 @@ cargo build -p minimal --features gpu-vulkan                      # one GPU back
 | `wayland-csd-adwaita` | a title bar and frame drawn by the window itself | no |
 | `kms` | softbuffer's DRM presenter, which no window of this crate uses | no |
 | `clipboard` | the system clipboard | yes |
+| `software` | softbuffer, and the software canvas put on screen through it | yes |
 | `gpu` | the GPU renderer with every native back end | no |
 | `gpu-vulkan`, `gpu-gles`, `gpu-metal`, `gpu-dx12` | the GPU renderer with that one | no |
 
-Three things are worth knowing before trimming.
+Four things are worth knowing before trimming.
 
 **A Linux build needs `x11` or `wayland`.** With neither there is no
 window to open, and the build is refused with a message naming the two
@@ -150,6 +157,18 @@ them the display server's libraries are linked, so a binary built for
 X11 and Wayland would refuse to start on a machine with only one of
 them installed. A build for one display server can leave its dlopen
 feature off.
+
+**A window with no fallback.** `software` is what a window draws with
+when it has no GPU feature, and what it falls back to when it has one
+and no adapter opens. A build that names a GPU feature and leaves
+`software` out links no softbuffer, and has nothing to fall back to: a
+window whose GPU does not start is not opened, `run` returns
+`RunError::NoBackend`, and the application decides what to tell the
+person. `FULGURITE_BACKEND=software` gets the same answer there. A build
+with neither feature still compiles, because a program can bring a
+backend of its own (`Program::backend_with`); without one, every window
+is that error. `docs/results-consumers.md` ("Without the software
+presenter") has what leaving it out saves.
 
 Two back ends still reach across. The clipboard is X11's, so
 `clipboard` brings an X11 library into a Wayland-only build, and finds

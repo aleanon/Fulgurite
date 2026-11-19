@@ -743,6 +743,12 @@ Each row adds window-crate features to **both** sides:
 - A window that turns on `a11y` already links zbus, so the tray's cost
   there is unchanged by this.
 
+**Since M92/T92.22 the gate's builds name the showcase's `software`
+feature** beside `--no-default-features`, because the showcase's default
+features are `a11y` and `software` now. It is the same window: at that
+commit the gate reads 5,259,280 B -> 8,581,832 B, a delta of 3,322,552 B,
+and is still red.
+
 **The choices, none taken:**
 
 1. **Re-budget the bound** to cover the default set as it is now. The

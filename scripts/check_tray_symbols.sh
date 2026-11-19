@@ -10,9 +10,10 @@
 # docs/results-a11y-platform.md measured `a11y`:
 #
 # - **K90c's measurement, as written: release profile, without `a11y`**
-#   (`--no-default-features`: the showcase's `a11y` is its one default
-#   feature, so the D-Bus stack `a11y` already links is not in both
-#   sides), plain and with `fulgurite-winit/tray`. Bound
+#   (`--no-default-features --features software`: the showcase's default
+#   features are `a11y` and, since M92/T92.22, `software`, so this is the
+#   default window without the D-Bus stack `a11y` already links), plain
+#   and with `fulgurite-winit/tray`. Bound
 #   **3,300,000 B** -- the owner's re-budget of 2026-10-07 (option 1),
 #   which replaced K2's 3 MB for plain `tray` when the first build measured
 #   +3,286,360 B (docs/plan-desktop-integration.md, K90c and "What building
@@ -49,17 +50,17 @@ build() { # name profile cargo-args...
     cargo build -q --profile "$profile" -p showcase "$@"
     cp "target/$profile/showcase" "$out/$name"
 }
-build plain release --no-default-features
-build tray release --no-default-features --features fulgurite-winit/tray
-build notrace release --no-default-features --features fulgurite-winit/tray-no-tracing
+build plain release --no-default-features --features software
+build tray release --no-default-features --features software,fulgurite-winit/tray
+build notrace release --no-default-features --features software,fulgurite-winit/tray-no-tracing
 build a11y release
 build a11y-tray release --features fulgurite-winit/tray
 build a11y-notrace release --features fulgurite-winit/tray-no-tracing
-build small release-small --no-default-features
-build small-tray release-small --no-default-features --features fulgurite-winit/tray
+build small release-small --no-default-features --features software
+build small-tray release-small --no-default-features --features software,fulgurite-winit/tray
 build small-a11y release-small
 build small-a11y-tray release-small --features fulgurite-winit/tray
-build small-notrace release-small --no-default-features --features fulgurite-winit/tray-no-tracing
+build small-notrace release-small --no-default-features --features software,fulgurite-winit/tray-no-tracing
 build small-a11y-notrace release-small --features fulgurite-winit/tray-no-tracing
 declare -A s
 for f in plain tray notrace a11y a11y-tray a11y-notrace small small-tray small-a11y small-a11y-tray small-notrace small-a11y-notrace; do

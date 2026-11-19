@@ -2,9 +2,9 @@
 //! library's documentation for what it does.
 use fulgurite_winit::Run;
 
-fn main() {
+fn main() -> Result<(), fulgurite_winit::RunError> {
     #[cfg(feature = "everything")]
-    daemon::program().invalidation::<fulgurite::Everything>().run();
+    return daemon::program().invalidation::<fulgurite::Everything>().run();
     #[cfg(not(feature = "everything"))]
-    daemon::program().run();
+    daemon::program().run()
 }

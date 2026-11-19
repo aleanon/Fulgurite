@@ -9,6 +9,10 @@
 //! the Vulkan loader at lavapipe and the EGL loader at Mesa, and sets
 //! `FULGURITE_REQUIRE_CPU_ONLY=1`, under which a GPU being visible is a
 //! failure rather than a "not run".
+//!
+//! And M92/T92.22: in a build without the `software` feature the last
+//! constructor answers `None`, so the decision has no backend to give
+//! where the software canvas used to be the answer.
 
 use fulgurite_winit::{choose_backend, Prefer};
 
@@ -21,7 +25,55 @@ enum Made {
 }
 
 fn decide(prefer: Prefer, gpu_opens: bool) -> Made {
-    choose_backend(prefer, |_| None, |accept_cpu| gpu_opens.then_some(Made::Gpu { accept_cpu }), || Made::Software)
+    choose_backend(prefer, |_| None, |accept_cpu| gpu_opens.then_some(Made::Gpu { accept_cpu }), || Some(Made::Software))
+        .expect("a build with the software constructor always makes a backend")
+}
+
+/// **M92/T92.22: without the software constructor a failed GPU start is
+/// no backend**, not a silent fallback, and `Prefer::Software` is no
+/// backend either, whatever else could have opened.
+///
+/// The second column is the `software` feature: `pick_backend` passes a
+/// constructor that answers `Some` with it and `None` without. Each row
+/// prints what was made beside what is wanted, and how often each
+/// constructor ran, so a row that passes because nothing was asked shows.
+#[test]
+fn without_the_software_constructor_a_failed_gpu_is_no_backend() {
+    // (prefer, software built, custom answers Some, gpu opens, want, custom calls, gpu calls, software calls)
+    let rows = [
+        (Prefer::Auto, false, false, true, Some(Made::Gpu { accept_cpu: false }), 1, 1, 0),
+        (Prefer::Auto, false, false, false, None, 1, 1, 1),
+        (Prefer::Gpu, false, false, false, None, 1, 1, 1),
+        (Prefer::Software, false, true, true, None, 0, 0, 1),
+        // Neither `software` nor a GPU: a program's own backend serves.
+        (Prefer::Auto, false, true, false, Some(Made::Custom { accept_cpu: false }), 1, 0, 0),
+        // The control: the same failed GPU, with the constructor built.
+        (Prefer::Auto, true, false, false, Some(Made::Software), 1, 1, 1),
+    ];
+    for (prefer, built, some, opens, want, want_c, want_g, want_s) in rows {
+        let (mut c, mut g, mut s) = (0, 0, 0);
+        let got = choose_backend(
+            prefer,
+            |accept_cpu| {
+                c += 1;
+                some.then_some(Made::Custom { accept_cpu })
+            },
+            |accept_cpu| {
+                g += 1;
+                opens.then_some(Made::Gpu { accept_cpu })
+            },
+            || {
+                s += 1;
+                built.then_some(Made::Software)
+            },
+        );
+        println!(
+            "({prefer:?}, software built {built}, custom {some}, gpu opens {opens}) -> {got:?}; \
+             calls custom {c}, gpu {g}, software {s} (want {want:?}; {want_c}, {want_g}, {want_s})"
+        );
+        assert_eq!(got, want, "({prefer:?}, software built {built}, custom {some}, gpu opens {opens}) made the wrong backend");
+        assert_eq!((c, g, s), (want_c, want_g, want_s), "({prefer:?}, software built {built}): calls (custom, gpu, software)");
+    }
 }
 
 #[test]
@@ -81,14 +133,14 @@ fn a_program_factory_is_asked_first_and_skipped_under_software() {
                     GpuSlot::None | GpuSlot::Absent => None,
                 }
             },
-            || Made::Software,
+            || Some(Made::Software),
         );
         println!(
             "({prefer:?}, custom {}, gpu {slot:?}) -> {got:?}; custom called {c_calls}, gpu called {g_calls} \
              (want {want:?}, {want_c}, {want_g})",
             if some { "Some" } else { "None" }
         );
-        assert_eq!(got, want, "({prefer:?}, custom {some}, gpu {slot:?}) made the wrong backend");
+        assert_eq!(got, Some(want), "({prefer:?}, custom {some}, gpu {slot:?}) made the wrong backend");
         assert_eq!((c_calls, g_calls), (want_c, want_g), "({prefer:?}, custom {some}, gpu {slot:?}): calls (custom, gpu)");
     }
 }
@@ -110,8 +162,9 @@ fn on_a_cpu_only_machine_auto_keeps_the_software_canvas() {
         return;
     }
     let open = |accept_cpu: bool| Gpu::headless_accepting(64, 64, accept_cpu).map(|g| format!("gpu ({})", g.adapter()));
-    let auto = choose_backend(Prefer::Auto, |_| None, open, || "software".to_string());
-    let asked = choose_backend(Prefer::Gpu, |_| None, open, || "software".to_string());
+    let software = || Some("software".to_string());
+    let auto = choose_backend(Prefer::Auto, |_| None, open, software).expect("the software constructor answers");
+    let asked = choose_backend(Prefer::Gpu, |_| None, open, software).expect("the software constructor answers");
     println!("Auto: {auto}; Gpu: {asked}");
     assert_eq!(auto, "software", "Prefer::Auto opened a CPU rasteriser");
     assert!(asked.starts_with("gpu ("), "Prefer::Gpu must still take the CPU adapter, got {asked}");

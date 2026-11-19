@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # check_backend_sets.sh -- a consumer who names one windowing back end, or
-# one GPU back end, links only that one (M92/T92.20 and T92.21,
-# docs/plan-goal-fixes-d06e7bec.md; the plan's stop rule, §3 clause 2,
-# reads row 1).
+# one GPU back end, links only that one (M92/T92.20 and T92.21), and a
+# consumer who leaves the software presenter out links no softbuffer
+# (T92.22). docs/plan-goal-fixes-d06e7bec.md; the plan's stop rule, §3
+# clause 2, reads rows 1 and 14.
 #
 # The window crate takes winit, softbuffer and accesskit_winit with
 # `default-features = false` and forwards their back ends as `x11`,
@@ -23,6 +24,7 @@
 #   drm       drm* (softbuffer's KMS presenter)
 #   gles      glow, khronos-egl
 #   vulkan    ash
+#   softbuffer  softbuffer (the software presenter, behind `software`)
 #
 # A bound of 0 is only worth something if the pattern can match, so every
 # family that is bounded at 0 somewhere is bounded ABOVE 0 in a row that
@@ -47,6 +49,7 @@ RE_csd='^(tiny-skia|ab_glyph)'
 RE_drm='^drm'
 RE_gles='^(glow|khronos-egl) '
 RE_vulkan='^ash '
+RE_softbuffer='^softbuffer '
 
 fail=0
 # row LABEL PACKAGE "CARGO ARGS" FAMILY=BOUND...   BOUND is `0` or `+` (above 0)
@@ -81,24 +84,34 @@ W=fulgurite-winit
 G=fulgurite-wgpu
 N=--no-default-features
 
-# T92.20's three written-out rows.
-row "1 X11 only"            $W "$N --features x11"            wayland=0 csd=0 drm=0 x11=+
-row "2 X11 only, a11y"      $W "$N --features x11,a11y"       wayland=0 csd=0 drm=0 x11=+
-row "3 Wayland only"        $W "$N --features wayland"        x11=0 csd=0 drm=0 wayland=+
+# T92.20's three written-out rows. Each names `software` since T92.22:
+# a window on one display server and the software canvas.
+row "1 X11 only"            $W "$N --features x11,software"            wayland=0 csd=0 drm=0 x11=+ softbuffer=+
+row "2 X11 only, a11y"      $W "$N --features x11,software,a11y"       wayland=0 csd=0 drm=0 x11=+
+row "3 Wayland only"        $W "$N --features wayland,software"        x11=0 csd=0 drm=0 wayland=+
 # The default set (decision D7): both display servers, no decoration
 # stack, no KMS. Also the positive control for `wayland` and `x11`.
-row "4 default"             $W ""                             wayland=+ x11=+ csd=0 drm=0
+row "4 default"             $W ""                             wayland=+ x11=+ csd=0 drm=0 softbuffer=+
 # The positive controls for `csd` and `drm`: each feature brings its own.
 row "5 decorations on"      $W "--features wayland-csd-adwaita" csd=+ drm=0
 row "6 KMS on"              $W "--features kms"               drm=+ csd=0
 # The named leaks.
-row "7 leak: clipboard"     $W "$N --features wayland,clipboard" x11=+
+row "7 leak: clipboard"     $W "$N --features wayland,software,clipboard" x11=+
 row "8 leak: every GPU back end" $W "$N --features x11,gpu"   wayland=+
 # T92.21: one GPU back end. `gpu-vulkan` closes leak 8.
 row "9 X11 and Vulkan only" $W "$N --features x11,gpu-vulkan" wayland=0 gles=0 vulkan=+
 row "10 Vulkan only"        $G "$N --features vulkan"         gles=0 wayland=0 vulkan=+
 row "11 GLES only"          $G "$N --features gles"           vulkan=0 gles=+
 row "12 every GPU back end" $G ""                             gles=+ vulkan=+
+# T92.22: a window without the software presenter. Row 14 is the task's
+# written-out row and the one the stop rule reads; rows 1 and 4 are its
+# positive controls (softbuffer above 0 where `software` is on). Row 15:
+# the display-server features forward to softbuffer with `?`, so every
+# one of them together still brings none. Row 16: `kms` is softbuffer's
+# own, so it turns `software` on.
+row "14 GPU, no software presenter" $W "$N --features gpu,x11" softbuffer=0
+row "15 both servers, one GPU back end, no software presenter" $W "$N --features x11,x11-dlopen,wayland,wayland-dlopen,gpu-vulkan,clipboard" softbuffer=0
+row "16 KMS brings the presenter" $W "$N --features x11,kms" softbuffer=+ drm=+
 
 # wgpu's web back ends are not forwarded (decision D6). A feature is not a
 # crate on a native target, so this row reads the feature graph.

@@ -5,6 +5,6 @@ CHECK='./scripts/check_backend_sets.sh'
 EXPECT='4 default: [1-9][0-9]* csd crates in fulgurite-winit .*bound 0'
 plant() {
     replace crates/fulgurite-winit/Cargo.toml \
-        'default = ["clipboard", "x11", "x11-dlopen", "wayland", "wayland-dlopen"]' \
-        'default = ["clipboard", "x11", "x11-dlopen", "wayland", "wayland-dlopen", "wayland-csd-adwaita"]'
+        'default = ["clipboard", "software", "x11", "x11-dlopen", "wayland", "wayland-dlopen"]' \
+        'default = ["clipboard", "software", "x11", "x11-dlopen", "wayland", "wayland-dlopen", "wayland-csd-adwaita"]'
 }

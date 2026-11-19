@@ -992,12 +992,16 @@ links is a choice only the final application can make, and each one is
 additive: `x11` beside `wayland` is a binary that runs on both. The
 windowing crate takes winit, softbuffer, accesskit_winit and wgpu
 without their default features and forwards the back ends; its default
-is the clipboard, X11 and Wayland, and the Adwaita decoration stack and
-KMS are opt-in (`docs/results-consumers.md`, "The windowing sets", has
-the measurement the default was decided on). A widget crate never names
+is the clipboard, the software presenter, X11 and Wayland, and the
+Adwaita decoration stack and KMS are opt-in
+(`docs/results-consumers.md`, "The windowing sets", has the measurement
+the default was decided on). **The software presenter is a feature too,
+`software` (M92/T92.22)**: a build without it links no softbuffer and has
+no fallback from a GPU that does not start, which `run` reports as
+`RunError::NoBackend` instead of opening the window. A widget crate never names
 one of these, because none of them changes a type a widget sees.
 `scripts/check_backend_sets.sh` holds an X11-only graph to no Wayland
-crate.
+crate, and a graph without `software` to no softbuffer.
 
 ### DECIDED: one representation, sliding const-ness
 

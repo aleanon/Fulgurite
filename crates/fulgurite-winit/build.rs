@@ -3,7 +3,8 @@
 //!
 //! The window crate takes winit and softbuffer without their default
 //! features, and its own `x11` and `wayland` forward their back ends. With
-//! neither, softbuffer fails first, on E0392 inside a macro of its own,
+//! neither, softbuffer (when the `software` feature has it in the build at
+//! all, M92/T92.22) fails first, on E0392 inside a macro of its own,
 //! which says nothing a reader of their own manifest can act on, and winit
 //! follows with "the platform you're compiling for is not supported". A
 //! build script has no dependencies, so cargo runs it beside theirs and

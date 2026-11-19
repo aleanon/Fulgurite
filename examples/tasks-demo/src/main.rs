@@ -795,14 +795,14 @@ fn program() -> Program<Demo> {
     application(build).title("tasks-demo").size(520, 790).style(|_: &Demo| stylesheet())
 }
 
-fn main() {
+fn main() -> Result<(), fulgurite_winit::RunError> {
     // The endpoint's address is `FULGURITE_AGENT_ADDR`, read by the window
     // (M48/T48.11); unset, this window serves none.
     // M55/T55.4: the strategy is this application's choice, made here.
     #[cfg(feature = "everything")]
-    program().invalidation::<fulgurite::Everything>().run();
+    return program().invalidation::<fulgurite::Everything>().run();
     #[cfg(not(feature = "everything"))]
-    program().run();
+    program().run()
 }
 
 #[cfg(test)]

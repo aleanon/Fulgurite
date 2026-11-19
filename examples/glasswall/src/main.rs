@@ -767,7 +767,11 @@ fn main() {
             let program = program(W, H).title("glasswall").images(Wallpaper::new());
             #[cfg(feature = "custom-backend")]
             let program = program.backend_with(counting::factory());
-            program.run()
+            // The window has said why on stderr: only a build without the
+            // window crate's `software` feature can fail to open (M92/T92.22).
+            if program.run().is_err() {
+                std::process::exit(1);
+            }
         }
     }
 }

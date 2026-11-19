@@ -25,9 +25,9 @@ struct Ui {
     button: Button<Counter>,
 }
 
-fn main() {
+fn main() -> Result<(), fulgurite_winit::RunError> {
     let mut app = Counter::default();
     app.ui.button.label = "Increment";
     app.ui.button.on_click = |c: &mut Counter, _: &EventCtx| c.count += 1;
-    run(app, Config { title: "fulgurite-app", width: 400, height: 300, ..Config::default() });
+    run(app, Config { title: "fulgurite-app", width: 400, height: 300, ..Config::default() })
 }

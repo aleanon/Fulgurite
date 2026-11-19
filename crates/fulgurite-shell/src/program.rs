@@ -317,6 +317,12 @@ pub enum Prefer {
     /// open a window would be a worse answer than a slower one. Unlike
     /// `Auto`, this takes a CPU rasteriser such as llvmpipe when that is
     /// the only adapter, because the person asked for this one.
+    ///
+    /// **Falling back needs something to fall back to.** A window crate
+    /// built without its `software` feature has no software canvas to
+    /// present, so there every variant that does not get a GPU ends in
+    /// the window crate's `RunError::NoBackend`, `Software` included
+    /// (M92/T92.22).
     Gpu,
 }
 

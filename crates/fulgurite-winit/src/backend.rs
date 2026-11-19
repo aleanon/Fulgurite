@@ -6,14 +6,17 @@
 //! names a window system, and a program's description can name a trait
 //! that lives in the shell. They are re-exported here, so
 //! `fulgurite_winit::Backend` still resolves. What stays is what holds
-//! softbuffer, wgpu or the window: [`Software`], `GpuBackend` (`crate::gpu`),
-//! [`AsScreen`] and the choice between them in `pick_backend`.
+//! softbuffer, wgpu or the window: `Software` (feature `software`),
+//! `GpuBackend` (`crate::gpu`), [`AsScreen`] and the choice between them
+//! in `pick_backend`.
 
 use std::time::Instant;
 
 use fulgurite::Color;
 use fulgurite_shell::session::{FrameSource, FrameTimes, Screen};
+#[cfg(feature = "software")]
 use fulgurite_shell::software::Canvas;
+#[cfg(feature = "software")]
 use fulgurite_shell::fonts::Fonts;
 
 pub use fulgurite_shell::backend::{Backend, BackendFactory, BackendTarget, Frame, WindowHandles};
@@ -25,12 +28,18 @@ pub use fulgurite_shell::shader::ShaderDesc;
 
 /// The software canvas, blitted through softbuffer — what every window
 /// in this workspace did before T15.12, unchanged.
+///
+/// Behind the `software` feature, on by default (M92/T92.22): a build
+/// without it links no softbuffer and has no fallback from a GPU that
+/// does not start.
+#[cfg(feature = "software")]
 pub struct Software {
     surface: crate::Surface,
     canvas: Canvas,
     name: String,
 }
 
+#[cfg(feature = "software")]
 impl Software {
     /// Built from the window's raw handles and size (M83/T83.1): the
     /// canvas is `target.width × target.height` and draws text through a
@@ -54,6 +63,7 @@ impl Software {
     }
 }
 
+#[cfg(feature = "software")]
 impl Backend for Software {
     fn resize(&mut self, width: u32, height: u32) -> bool {
         crate::surface::sync_size(&mut self.canvas, width, height)

@@ -17,7 +17,12 @@ fn main() {
         // M55/T55.4: the strategy is this application's choice.
         #[cfg(feature = "everything")]
         let program = program.invalidation::<fulgurite::Everything>();
-        return program.run();
+        // The window has said why on stderr: only a build without the
+        // window crate's `software` feature can fail to open (M92/T92.22).
+        if program.run().is_err() {
+            std::process::exit(1);
+        }
+        return;
     }
     let site: u8 = std::env::args().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
     let mut h: Host<panic_app::Fx> = Host::new(build(), 300, 200);

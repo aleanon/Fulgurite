@@ -849,6 +849,39 @@ R-g-deps-7).
 - Gate: both single-backend builds in `check-extra`; `present-rate`
   runs on each.
 - Depends: nothing. The fontdue half is T92.26.
+- **Built 2026-11-19.** `docs/results-consumers.md` ("Without the
+  software presenter") owns the figures.
+  - The feature is `software`, in the window crate's default set.
+    softbuffer is optional behind it, and the display-server features
+    forward to it with `?`. Red: the `gpu,x11` graph listed 1 softbuffer
+    crate. Green: 0 against a bound of 0
+    (`scripts/check_backend_sets.sh`, row 14, which the stop rule reads).
+  - **`run` and `Run::run` return `Result<(), RunError>` in every
+    build** (D4), so no caller changes shape with a feature. Without
+    `software`, a window whose GPU does not start is not opened and the
+    caller gets `RunError::NoBackend`. `FULGURITE_BACKEND=software` gets
+    the same there. Every example and fixture `main` moved.
+  - Neither feature is a `compile_error!`: a build with neither compiles
+    and serves a program's own backend.
+  - **The stamp did not move, and `just abi-stamp` was not run.**
+    `software` is the window crate's feature. `abi_fields` and
+    `process_features` are the shell's and read the shell's features, and
+    nothing `software` gates crosses the reload seam: the backend stays
+    in the loader.
+  - Gates: `just backends` builds, lints and tests both single-backend
+    sets and reads each binary's symbols. `just present-rate` runs each
+    leg on a build with that one backend, and has a third leg, the
+    refusal.
+  - **What the task did not foresee.** The showcase could not be built
+    without the presenter, so it takes the window crate without its
+    defaults and has a `software` default feature of its own. K90c's
+    measurement names it beside `--no-default-features` and builds what
+    it built before. The single-server sets name `software` too
+    (`x11,software`).
+  - **The GPU-only row meets none of its ceilings and cannot**: the GPU
+    renderer alone is larger than the default desktop. The feature
+    saves 96,848 B of `.text` and 4 crates against the gpu build that
+    keeps the presenter. Its RSS was not measured (no driver).
 
 **T92.23 — features add, they do not reshape** (R-g-api-7, R-g-feat-4,
 R-g-feat-9, R-g-widgets-8, R-g-trait-8).

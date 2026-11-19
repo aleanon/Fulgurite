@@ -22,7 +22,8 @@ cd "$(dirname "$0")/.."
 
 # **One display server** (M92/T92.20): `live_gate.sh --windowing x11` and
 # `--windowing wayland` build the tally with that back end and no other
-# (`--no-default-features --features <it>`), prove the binary is that
+# (`--no-default-features --features <it>,software`: the server, and the
+# software presenter the tally draws with, M92/T92.22), prove the binary is that
 # build by the libraries it links, and run the same checks.
 #
 # - `x11` runs on DISPLAY, with WAYLAND_DISPLAY unset.
@@ -40,7 +41,7 @@ if [ "${1:-}" = --windowing ]; then
         env -u WAYLAND_DISPLAY $LAUNCH --display-only || exit $?
         [ -n "${DISPLAY:-}" ] || { echo "live-gate-x11: skip -- no DISPLAY"; exit 77; }
     fi
-    exe=$(cargo build -q -p counter-window --no-default-features --features "$w" --message-format=json \
+    exe=$(cargo build -q -p counter-window --no-default-features --features "$w,software" --message-format=json \
         | python3 -c 'import json, sys
 exe = [m["executable"] for m in map(json.loads, sys.stdin) if m.get("reason") == "compiler-artifact" and m.get("executable")]
 print(exe[-1])')

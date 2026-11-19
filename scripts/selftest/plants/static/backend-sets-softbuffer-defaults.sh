@@ -5,6 +5,6 @@ CHECK='./scripts/check_backend_sets.sh'
 EXPECT='1 X11 only: [1-9][0-9]* wayland crates in fulgurite-winit .*bound 0'
 plant() {
     replace crates/fulgurite-winit/Cargo.toml \
-        'softbuffer = { version = "0.4", default-features = false }' \
-        'softbuffer = "0.4"'
+        'softbuffer = { version = "0.4", optional = true, default-features = false }' \
+        'softbuffer = { version = "0.4", optional = true }'
 }

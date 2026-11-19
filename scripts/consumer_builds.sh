@@ -16,11 +16,18 @@
 #   agent     `--features fulgurite-winit/agent,fulgurite-widgets/observe`:
 #             only so `app.perf` can be asked. A default build has no
 #             endpoint, so its input latency is read from this one.
-#   x11       `--no-default-features --features x11`: the X11-only kiosk
-#             (M92/T92.20) -- one display server, no clipboard;
-#   wayland   `--no-default-features --features wayland`: its mirror;
-#   both      `--no-default-features --features x11,wayland`: both display
-#             servers and nothing else, so the three are one comparison;
+#   x11       `--no-default-features --features x11,software`: the
+#             X11-only kiosk (M92/T92.20) -- one display server, the
+#             software presenter, no clipboard;
+#   wayland   `--no-default-features --features wayland,software`: its
+#             mirror;
+#   both      `--no-default-features --features x11,wayland,software`: both
+#             display servers and nothing else, so the three are one
+#             comparison;
+#   gpu-only  `--no-default-features --features desktop,gpu`: the GPU-only
+#             desktop (M92/T92.22) -- the default set without the software
+#             presenter, with the GPU; read beside `gpu`, which has both;
+#   gpu-only-vulkan  the same with `gpu-vulkan`, one GPU back end;
 #   gpu-vulkan  `--features gpu-vulkan`: the default plus ONE GPU back end
 #             (M92/T92.21), beside `gpu`, which is every native one.
 #
@@ -91,24 +98,36 @@ cmd_count() {
     echo "consumers: in the default graph: wayland/sctk $(grep -cE '^(wayland|smithay|sctk|calloop-wayland)' <<<"$d"), x11 $(grep -cE '^(x11|xkbcommon-dl|xcursor)' <<<"$d"), drm $(grep -cE '^drm' <<<"$d"), tiny-skia $(grep -cE '^tiny-skia' <<<"$d"), softbuffer $(grep -cE '^softbuffer' <<<"$d")"
     echo "consumers: in the gpu graph: softbuffer $(grep -cE '^softbuffer' <<<"$g"), fontdue $(grep -cE '^fontdue' <<<"$g"), wgpu crates $(grep -cE '^wgpu' <<<"$g")"
     local x w b v
-    x=$(crates --no-default-features --features x11) || return 1
-    w=$(crates --no-default-features --features wayland) || return 1
-    b=$(crates --no-default-features --features x11,wayland) || return 1
+    x=$(crates --no-default-features --features x11,software) || return 1
+    w=$(crates --no-default-features --features wayland,software) || return 1
+    b=$(crates --no-default-features --features x11,wayland,software) || return 1
     v=$(crates --features gpu-vulkan) || return 1
     echo "consumers: crates: x11 only $(wc -l <<<"$x"), wayland only $(wc -l <<<"$w"), both and no clipboard $(wc -l <<<"$b"), default with gpu-vulkan $(wc -l <<<"$v")"
     echo "consumers: in the x11-only graph: wayland/sctk $(grep -cE '^(wayland|smithay|sctk|calloop-wayland)' <<<"$x") / bound 0, x11 $(grep -cE '^(x11|xkbcommon-dl|xcursor)' <<<"$x"), drm $(grep -cE '^drm' <<<"$x"), tiny-skia $(grep -cE '^tiny-skia' <<<"$x")"
     echo "consumers: in the gpu-vulkan graph: glow/khronos-egl $(grep -cE '^(glow|khronos-egl) ' <<<"$v") / bound 0, ash $(grep -cE '^ash ' <<<"$v")"
+    # T92.22: the GPU-only desktop, beside the gpu build that keeps the
+    # software presenter.
+    local go gv
+    go=$(crates --no-default-features --features desktop,gpu) || return 1
+    gv=$(crates --no-default-features --features desktop,gpu-vulkan) || return 1
+    echo "consumers: crates: gpu-only $(wc -l <<<"$go") (gpu, with the software presenter: $(wc -l <<<"$g")), gpu-only with gpu-vulkan $(wc -l <<<"$gv")"
+    echo "consumers: in the gpu-only graph: softbuffer $(grep -cE '^softbuffer ' <<<"$go") / bound 0 (the gpu graph: $(grep -cE '^softbuffer ' <<<"$g")), wgpu crates $(grep -cE '^wgpu' <<<"$go")"
 }
 
 cmd_size() {
     build default || return 1
     build gpu --features gpu || return 1
     echo "consumers: .text: default $(text "$OUT/minimal-default") B, gpu $(text "$OUT/minimal-gpu") B (release profile, built alone)"
-    build x11 --no-default-features --features x11 || return 1
-    build wayland --no-default-features --features wayland || return 1
-    build both --no-default-features --features x11,wayland || return 1
+    build x11 --no-default-features --features x11,software || return 1
+    build wayland --no-default-features --features wayland,software || return 1
+    build both --no-default-features --features x11,wayland,software || return 1
     build gpu-vulkan --features gpu-vulkan || return 1
     echo "consumers: .text: x11 only $(text "$OUT/minimal-x11") B, wayland only $(text "$OUT/minimal-wayland") B, both and no clipboard $(text "$OUT/minimal-both") B, default with gpu-vulkan $(text "$OUT/minimal-gpu-vulkan") B"
+    # T92.22: the GPU-only desktop, each beside the build that keeps the
+    # software presenter.
+    build gpu-only --no-default-features --features desktop,gpu || return 1
+    build gpu-only-vulkan --no-default-features --features desktop,gpu-vulkan || return 1
+    echo "consumers: .text: gpu-only $(text "$OUT/minimal-gpu-only") B (gpu, with the software presenter: $(text "$OUT/minimal-gpu") B, so the presenter is $(( $(text "$OUT/minimal-gpu") - $(text "$OUT/minimal-gpu-only") )) B); gpu-only with gpu-vulkan $(text "$OUT/minimal-gpu-only-vulkan") B (with the presenter: $(text "$OUT/minimal-gpu-vulkan") B)"
     # What the default set no longer carries (decision D7), each over the
     # default: the Adwaita decoration stack, and softbuffer's KMS presenter.
     build csd --features fulgurite-winit/wayland-csd-adwaita || return 1
@@ -143,7 +162,7 @@ rss_leg() {
 
 cmd_rss() {
     need_display
-    [ -x "$OUT/minimal-default" ] && [ -x "$OUT/minimal-gpu" ] && [ -x "$OUT/minimal-x11" ] && [ -x "$OUT/minimal-before" ] || cmd_size || return 1
+    [ -x "$OUT/minimal-default" ] && [ -x "$OUT/minimal-gpu" ] && [ -x "$OUT/minimal-x11" ] && [ -x "$OUT/minimal-before" ] && [ -x "$OUT/minimal-gpu-only" ] || cmd_size || return 1
     rss_leg default "$OUT/minimal-default" '^fulgurite: software' || return 1
     rss_leg x11-only "$OUT/minimal-x11" '^fulgurite: software' || return 1
     rss_leg default-before-T92.20 "$OUT/minimal-before" '^fulgurite: software' || return 1
@@ -151,9 +170,12 @@ cmd_rss() {
     # The reference GPU or nothing: a software rasteriser's timing or
     # footprint is not the GPU's.
     if ! nvidia-smi >/dev/null 2>&1; then
-        echo "consumers: rss gpu: NOT MEASURED -- nvidia-smi fails, so the reference GPU's driver is not loaded; a software Vulkan adapter is not recorded in its place"
+        echo "consumers: rss gpu, and rss gpu-only: NOT MEASURED -- nvidia-smi fails, so the reference GPU's driver is not loaded; a software Vulkan adapter is not recorded in its place"
     else
         rss_leg gpu "$OUT/minimal-gpu" '^fulgurite: gpu \(' FULGURITE_BACKEND=gpu || return 1
+        # T92.22: the GPU-only build has no software canvas to be forced
+        # onto, so its only reading is this one, beside `gpu` above.
+        rss_leg gpu-only "$OUT/minimal-gpu-only" '^fulgurite: gpu \(' FULGURITE_BACKEND=gpu || return 1
         if grep -qiE 'llvmpipe|lavapipe|swiftshader' target/live/consumers-rss-gpu-1.log; then
             echo "consumers: rss gpu: NOT MEASURED -- the adapter above is a software rasteriser; discard that line"
         fi
@@ -195,9 +217,9 @@ build_leg() {
 
 cmd_build() {
     build_leg default || return 1
-    build_leg x11-only --no-default-features --features x11 || return 1
-    build_leg wayland-only --no-default-features --features wayland || return 1
-    build_leg both --no-default-features --features x11,wayland || return 1
+    build_leg x11-only --no-default-features --features x11,software || return 1
+    build_leg wayland-only --no-default-features --features wayland,software || return 1
+    build_leg both --no-default-features --features x11,wayland,software || return 1
 }
 
 rc=0
