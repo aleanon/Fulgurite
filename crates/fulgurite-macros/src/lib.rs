@@ -2437,6 +2437,9 @@ impl syn::parse::Parse for BindSpec {
 /// // #[app(msg = Msg, apply = take)]     // optional together, fn(&mut Self::State, Msg) -> bool
 /// // #[app(subscriptions = subs)]        // optional, fn(&mut Self) -> Option<&mut AnySubs>
 /// // #[app(jobs = job_for)]              // optional, needs msg, fn(Descriptor) -> Option<JobFn<Msg>>
+/// // #[app(timers = table)]              // optional, fn(&mut Self) -> Option<&mut AnyTimers>
+/// // #[app(outbox = queue)]              // optional, fn(&mut Self) -> Option<&mut AnyOutbox>
+/// // #[app(now = answer)]                // optional, needs msg, fn(Descriptor) -> Option<Msg>
 /// struct Counter {
 ///     #[tree]
 ///     ui: Ui,
@@ -2485,8 +2488,8 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
 
     // Struct-level `#[app(after_update = path)]`, `#[app(tick = path)]`,
     // `#[app(wake = path)]` (M84/T84.3), `#[app(images = path)]`
-    // (M84/T84.6), and `msg`, `apply`, `subscriptions` and `jobs`
-    // (M84/T84.8).
+    // (M84/T84.6), `msg`, `apply`, `subscriptions` and `jobs`
+    // (M84/T84.8), and `timers`, `outbox` and `now` (M92/T92.99).
     let mut after_update: Option<syn::Path> = None;
     let mut tick: Option<syn::Path> = None;
     let mut wake: Option<syn::Path> = None;
@@ -2502,6 +2505,14 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
     let mut apply: Option<syn::Path> = None;
     let mut subscriptions: Option<syn::Path> = None;
     let mut jobs: Option<syn::Path> = None;
+    // M92/T92.99 (R-g-close-21): the deferred tables below std -- the
+    // application's own timer table and outbox, and the hook that
+    // answers a fired descriptor with a message in the same frame. With
+    // them an application with a timer derives; it was a hand-written
+    // `impl App` on every tier.
+    let mut timers: Option<syn::Path> = None;
+    let mut outbox: Option<syn::Path> = None;
+    let mut now: Option<syn::Path> = None;
     let mut msg_span: Option<proc_macro2::Span> = None;
     for attr in &input.attrs {
         if !attr.path().is_ident("app") {
@@ -2535,10 +2546,17 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
                 (&mut subscriptions, "subscriptions")
             } else if meta.path.is_ident("jobs") {
                 (&mut jobs, "jobs")
+            } else if meta.path.is_ident("timers") {
+                (&mut timers, "timers")
+            } else if meta.path.is_ident("outbox") {
+                (&mut outbox, "outbox")
+            } else if meta.path.is_ident("now") {
+                (&mut now, "now")
             } else {
                 return Err(meta.error(
                     "expected `after_update = path`, `tick = path`, `wake = path`, `images = path`, `requests = path`, \
-                     `msg = Type`, `apply = path`, `subscriptions = path` or `jobs = path`",
+                     `msg = Type`, `apply = path`, `subscriptions = path`, `jobs = path`, `timers = path`, \
+                     `outbox = path` or `now = path`",
                 ));
             };
             if slot.is_some() {
@@ -2564,8 +2582,12 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
         }
         _ => {}
     }
-    if let (None, Some(p)) = (&msg, &jobs) {
-        return Err(syn::Error::new_spanned(p, "`#[app(jobs = ..)]` needs `msg = Type`"));
+    // `jobs` and `now` both produce the application's message, so each
+    // needs the type named.
+    for (key, hook) in [("jobs", &jobs), ("now", &now)] {
+        if let (None, Some(p)) = (&msg, hook) {
+            return Err(syn::Error::new_spanned(p, format!("`#[app({key} = ..)]` needs `msg = Type`")));
+        }
     }
 
     let mut tree_field: Option<&syn::Field> = None;
@@ -2834,6 +2856,37 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
         }
     });
 
+    // **M92/T92.99 (R-g-close-21).** `App::timers`, `App::outbox` and
+    // `App::now`, in every tier: none of the three is behind `std`
+    // (M92/T92.31). The table hooks answer the application's sized table
+    // with its length erased, so the derive names no capacity either.
+    let timers_fn = timers.map(|p| {
+        quote! {
+            fn timers(&mut self) -> ::core::option::Option<&mut ::fulgurite::deferred::AnyTimers> {
+                let #hook: fn(&mut Self) -> ::core::option::Option<&mut ::fulgurite::deferred::AnyTimers> = #p;
+                #hook(self)
+            }
+        }
+    });
+    let outbox_fn = outbox.map(|p| {
+        quote! {
+            fn outbox(&mut self) -> ::core::option::Option<&mut ::fulgurite::deferred::AnyOutbox> {
+                let #hook: fn(&mut Self) -> ::core::option::Option<&mut ::fulgurite::deferred::AnyOutbox> = #p;
+                #hook(self)
+            }
+        }
+    });
+    let now_fn = now.map(|p| {
+        quote! {
+            fn now(
+                d: ::fulgurite::deferred::Descriptor,
+            ) -> ::core::option::Option<Self::Msg> {
+                let #hook: fn(::fulgurite::deferred::Descriptor) -> ::core::option::Option<Self::Msg> = #p;
+                #hook(d)
+            }
+        }
+    });
+
     // **`#[state]` names what a handler may touch** — M33
     // (`docs/plan-state-split.md`).
     //
@@ -2947,6 +3000,12 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
             #subs_fn
 
             #jobs_fn
+
+            #timers_fn
+
+            #outbox_fn
+
+            #now_fn
         }
     })
 }

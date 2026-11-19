@@ -262,10 +262,15 @@ pub struct PanelKept {
     pub count: i64,
 }
 
-/// The panel. Unsplit, and its `App` written by hand, because its timer
-/// (`App::timers`) is not something the derive offers.
-#[derive(DeriveReloadable)]
+/// The panel. Unsplit, and derived with its timer: the derive's `timers`
+/// and `outbox` keys hand the host the two tables below (M92/T92.99,
+/// R-g-close-21). Its `App` was written by hand for want of them.
+#[derive(DeriveApp, DeriveReloadable)]
+#[app(msg = PanelTick, apply = panel_apply, jobs = panel_jobs)]
+#[app(timers = panel_timers, outbox = panel_outbox)]
+#[app(after_update = panel_update)]
 pub struct Panel {
+    #[tree]
     #[reload(fresh)]
     pub ui: PanelUi,
     #[reload(keep)]
@@ -293,43 +298,33 @@ fn panel_text(p: &Panel) -> String {
     format!("panel {}", p.kept.count) // EDIT panel
 }
 
-impl fulgurite::event::App for Panel {
-    type State = Self;
-    fn state_mut(&mut self) -> &mut Self {
-        self
+fn panel_outbox(p: &mut Panel) -> Option<&mut fulgurite::deferred::AnyOutbox> {
+    Some(&mut p.outbox)
+}
+
+fn panel_timers(p: &mut Panel) -> Option<&mut fulgurite::deferred::AnyTimers> {
+    Some(&mut p.timers)
+}
+
+fn panel_jobs(d: fulgurite::deferred::Descriptor) -> Option<fulgurite::spawn::JobFn<PanelTick>> {
+    (d.kind == PANEL_TICK).then_some(panel_tick as fulgurite::spawn::JobFn<PanelTick>)
+}
+
+fn panel_apply(this: &mut Panel, _: PanelTick) -> bool {
+    this.ticks += 1;
+    this.ui.ticks.set(format!("tick {}", this.ticks));
+    true
+}
+
+/// The count's label, from the kept count, in this build's format —
+/// after a swap, the restored count in the new build's words.
+fn panel_update(p: &mut Panel) -> bool {
+    let text = panel_text(p);
+    if p.ui.count.as_str() == text {
+        return false;
     }
-    type Tree = PanelUi;
-    type Msg = PanelTick;
-    fn tree(&self) -> &PanelUi {
-        &self.ui
-    }
-    fn tree_mut(&mut self) -> &mut PanelUi {
-        &mut self.ui
-    }
-    fn outbox(&mut self) -> Option<&mut fulgurite::deferred::AnyOutbox> {
-        Some(&mut self.outbox)
-    }
-    fn timers(&mut self) -> Option<&mut fulgurite::deferred::AnyTimers> {
-        Some(&mut self.timers)
-    }
-    fn job_for(d: fulgurite::deferred::Descriptor) -> Option<fulgurite::spawn::JobFn<PanelTick>> {
-        (d.kind == PANEL_TICK).then_some(panel_tick as fulgurite::spawn::JobFn<PanelTick>)
-    }
-    fn apply(this: &mut Self, _: PanelTick) -> bool {
-        this.ticks += 1;
-        this.ui.ticks.set(format!("tick {}", this.ticks));
-        true
-    }
-    /// The count's label, from the kept count, in this build's format —
-    /// after a swap, the restored count in the new build's words.
-    fn update(&mut self) -> bool {
-        let text = panel_text(self);
-        if self.ui.count.as_str() == text {
-            return false;
-        }
-        self.ui.count.set(text);
-        true
-    }
+    p.ui.count.set(text);
+    true
 }
 
 fn panel_boot() -> Panel {

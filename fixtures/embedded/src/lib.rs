@@ -201,8 +201,20 @@ pub enum ClockMsg {
 macro_rules! clock_app {
     ($(#[$doc:meta])* $app:ident, $ui:ident, $controls:ident, timers = $timers:literal, outbox = $outbox:literal) => {
         $(#[$doc])*
-        #[derive(Default)]
+        #[derive(Default, DeriveApp)]
+        #[app(msg = ClockMsg, apply = $app::tick)]
+        // The sized tables go out with their lengths erased: the trait
+        // names no capacity (M92/T92.36), and neither does the derive.
+        #[app(timers = $app::timer_table, outbox = $app::queue, now = clock_now)]
+        // The readout is written by a hook, not a `#[bind]`: a binding
+        // marks the node it wrote, which reads the tree's table at run
+        // time and keeps it in the image (+164 B of `.text` and +416 B
+        // of `.rodata` on the timer firmware, measured).
+        // `src/bin/firmware_bind.rs` is the fixture that pays for that;
+        // this one measures a timer.
+        #[app(after_update = $app::show)]
         pub struct $app {
+            #[tree]
             pub ui: $ui,
             /// The tree template's: its buttons bump it.
             pub clicks: u32,
@@ -218,41 +230,21 @@ macro_rules! clock_app {
             readout: Label<InlineText<12>>
         );
 
-        impl fulgurite::App for $app {
-            type State = Self;
-            fn state_mut(&mut self) -> &mut Self {
-                self
-            }
-            type Tree = $ui;
-            fn tree(&self) -> &$ui {
-                &self.ui
-            }
-            fn tree_mut(&mut self) -> &mut $ui {
-                &mut self.ui
-            }
-
-            type Msg = ClockMsg;
-            fn apply(c: &mut Self, m: ClockMsg) -> bool {
+        impl $app {
+            fn tick(c: &mut Self, m: ClockMsg) -> bool {
                 match m {
                     ClockMsg::Tick => c.ticks += 1,
                 }
                 true
             }
-
-            // The sized table goes out with its length erased: the trait
-            // names no capacity (M92/T92.36).
-            fn timers(&mut self) -> Option<&mut fulgurite::deferred::AnyTimers> {
+            fn show(&mut self) -> bool {
+                fulgurite::bind::format_into(&mut self.ui.readout, format_args!("{}", self.ticks))
+            }
+            fn timer_table(&mut self) -> Option<&mut fulgurite::deferred::AnyTimers> {
                 Some(&mut self.timers)
             }
-            fn outbox(&mut self) -> Option<&mut fulgurite::deferred::AnyOutbox> {
+            fn queue(&mut self) -> Option<&mut fulgurite::deferred::AnyOutbox> {
                 Some(&mut self.outbox)
-            }
-            fn now(d: fulgurite::deferred::Descriptor) -> Option<ClockMsg> {
-                (d.kind == KIND_TICK).then_some(ClockMsg::Tick)
-            }
-
-            fn update(&mut self) -> bool {
-                fulgurite::bind::format_into(&mut self.ui.readout, format_args!("{}", self.ticks))
             }
         }
 
@@ -262,6 +254,12 @@ macro_rules! clock_app {
             }
         }
     };
+}
+
+/// What [`Clock`]'s timer becomes at once: `App::now`, through
+/// `#[app(now = ..)]`.
+fn clock_now(d: fulgurite::deferred::Descriptor) -> Option<ClockMsg> {
+    (d.kind == KIND_TICK).then_some(ClockMsg::Tick)
 }
 
 /// An application [`clock_session`] can be handed fresh: the tree
@@ -286,8 +284,9 @@ clock_app!(
     /// application. `docs/results-embedded.md` ("Capacities are the
     /// application's") has what that was in RAM and stack.
     ///
-    /// Hand-written, not derived: the derive has no key for `timers`,
-    /// `outbox` or `now`.
+    /// Derived, hooks and all, since M92/T92.99 (R-g-close-21): the
+    /// derive's `timers`, `outbox` and `now` keys. It was a hand-written
+    /// `impl App` for want of them.
     Clock, ClockUi, ClockControls, timers = 1, outbox = 4
 );
 

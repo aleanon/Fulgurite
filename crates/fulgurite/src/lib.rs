@@ -67,6 +67,9 @@
 //! | `#[app(msg = T, apply = f)]` | an `App` struct | `type Msg = T` and `fn(&mut Self::State, T) -> bool`, `App::apply`: the message deferred work sends and what interprets it; either without the other is an error (M84/T84.8) |
 //! | `#[app(subscriptions = f)]` | an `App` struct | `fn(&mut Self) -> Option<&mut AnySubs>`, `App::subscriptions`: what should be running, which the host diffs each frame (M84/T84.8) |
 //! | `#[app(jobs = f)]` | an `App` struct | `fn(Descriptor) -> Option<JobFn<Msg>>`, `App::job_for`: the job body for a descriptor, from the build that is loaded; needs `msg` (M84/T84.8) |
+//! | `#[app(timers = f)]` | an `App` struct | `fn(&mut Self) -> Option<&mut AnyTimers>`, `App::timers`: the application's own `Timers<N>`, which the host advances each frame; in every tier (M92/T92.99) |
+//! | `#[app(outbox = f)]` | an `App` struct | `fn(&mut Self) -> Option<&mut AnyOutbox>`, `App::outbox`: the application's own `Outbox<N>`, which a handler and a fired timer push descriptors onto and the host drains; in every tier (M92/T92.99) |
+//! | `#[app(now = f)]` | an `App` struct | `fn(Descriptor) -> Option<Msg>`, `App::now`: the message a descriptor becomes at once, with no job and no thread, which is how a timer reaches an application below `std`; needs `msg` (M92/T92.99) |
 //!
 //! **Each key once, and nothing ignored** (M55/T55.2). A repeated key —
 //! two container modes, `spacing` twice, a second `#[widget_id]` on a

@@ -2251,6 +2251,22 @@ control left on its placeholder handler is silently inert.
   widget, example and chapter in one commit; and a `ui.lint` finding
   for an interactive node still on the placeholder.
 - Show: a default tree with one Button lints. Red today: no finding.
+- **Built 2026-11-19, with the four findings filed against it
+  (`docs/results-review-d06e7bec.md` §7).**
+  - **R-g-close-21: an application with a timer derives.** The derive
+    takes `timers`, `outbox` and `now`, each a path typed at the hook
+    like the keys before them; `now` needs `msg`, as `jobs` does. The
+    red was the derive's own refusal of the key
+    (`tests/ui/pass_app_timer.rs`); green, that case runs a 120 ms
+    timer through `deferred::fire` and `deferred::drain` for 3,000 ms
+    and counts 25. Both hand-written fixtures are derived now:
+    `fixtures/embedded`'s `Clock` (`firmware_timer` moved by 0 B) and
+    `fixtures/hot-window`'s panel (the drive's `windows` leg passes).
+    One thing the conversion showed: writing `Clock`'s readout with a
+    `#[bind]` cost `firmware_timer` 164 B of `.text` and 416 B of
+    `.rodata`, because a binding marks the node it wrote and that reads
+    the tree's table at run time. `Clock` keeps a hook for it;
+    `src/bin/firmware_bind.rs` is the fixture that pays for a binding.
 
 **Close group 10: T92.90 to T92.93, T92.98, T92.99.**
 

@@ -1,0 +1,5 @@
+error: `#[app(now = ..)]` needs `msg = Type`
+  --> tests/ui/fail_app_now_without_msg.rs:19:13
+   |
+19 | #[app(now = now)]
+   |             ^^^

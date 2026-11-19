@@ -245,6 +245,12 @@ and the drain are `fulgurite::deferred`, and they build on the leaf
 tier (`docs/results-embedded.md`, "A timer, below std", has what one
 costs a firmware).
 
+A derived application names the three hooks beside its message type:
+`#[app(msg = Tick, apply = took)]` and `#[app(timers = table, outbox =
+queue, now = answer)]`, where `table` and `queue` hand out the
+application's own fields and `answer` is the `fn(Descriptor) ->
+Option<Msg>` above ([the attribute reference](./attributes.md)).
+
 ### A chain is an index, not a closure
 
 iced writes `task.then(|out| next)`. That closure is held across an
