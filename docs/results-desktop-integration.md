@@ -695,6 +695,72 @@ stacks, zbus for AT-SPI and libdbus for the tray, where 0.3 over zbus
 shares the one `a11y` already links (P15). It also pulls `atty` and
 `ansi_term`, both unmaintained.
 
+### K90c fires again: the default window stopped sharing code with the tray (2026-11-19, M92)
+
+**`just tray-symbols` is red, and it is left red for the owner.** `just
+ci` at `70395190` printed 5,267,960 B -> 8,589,768 B, a delta of
+**3,321,808 B against 3,300,000**: 21,808 B over. The bound is the
+owner's and was not edited.
+
+**The tray's own code did not grow. The base lost code the tray also
+uses.** M92/T92.20 (`a1b38205`) took the Adwaita decoration stack and
+softbuffer's KMS presenter out of the window crate's default features.
+The decoration stack starts `dbus-send` and `fc-match` through
+`std::process::Command`, so every default window used to link the
+standard library's process-spawning code. zbus links it too (its
+`async-io` feature always brings `async-process`, and it has no feature
+that leaves it out). The tray therefore got that code for nothing before,
+and pays for it now.
+
+Measured at `9e44592a` in a clean worktree: release `examples/showcase`,
+`--no-default-features`, stripped, plain and with `fulgurite-winit/tray`.
+Each row adds window-crate features to **both** sides:
+
+| both sides built with | plain (B) | with `tray` (B) | delta (B) |
+|---|---:|---:|---:|
+| the default set (what the gate measures) | 5,268,064 | 8,589,896 | **3,321,832** |
+| the default set and `wayland-csd-adwaita` | 5,764,232 | 9,052,120 | 3,287,888 |
+| the default set and `kms` | 5,302,648 | 8,614,984 | 3,312,336 |
+| the default set and both (the default set of 2026-10-08) | 5,798,840 | 9,077,464 | **3,278,624** |
+| at `f916e6c7`, the parent of T92.20 | 5,739,656 | 9,027,416 | 3,287,760 |
+
+- **43,208 B moved from shared to paid by the tray**: 3,321,832 less
+  3,278,624. The decoration stack alone accounts for 33,944 B and KMS
+  alone for 9,496 B; the two overlap by 232 B.
+- **Like for like, the tray is 9,136 B smaller than before T92.20**:
+  3,278,624 against 3,287,760, from the commits since.
+- What the decoration stack shared, by symbol: 20,349 B of named
+  functions that are in the tray build, absent from the plain build and
+  present in the plain build with decorations. `std::sys::process` is
+  12,259 B of it and the `BTreeMap` code its environment handling uses is
+  4,560 B. The same 35 libc imports move with it (`fork`, `execvp`,
+  `posix_spawnp`, `waitpid`, `socketpair`, `sendmsg` and the rest). The
+  remaining 13,595 B has no symbol: unwind tables, relocations, dynamic
+  symbol entries and inlined code.
+- What KMS shared: 2,101 B of named softbuffer and x11rb functions. The
+  other 7,395 B has no symbol either. It is how the compiler lays out
+  softbuffer's back-end dispatch with a third arm.
+- A window that turns on `a11y` already links zbus, so the tray's cost
+  there is unchanged by this.
+
+**The choices, none taken:**
+
+1. **Re-budget the bound** to cover the default set as it is now. The
+   measured delta is 3,321,832 B, so the bound would be about 3,330,000 B.
+   It costs nothing in the binary and records that the same tray code is
+   now measured against a smaller window.
+2. **Measure K90c on the feature set it was set against**: both sides
+   with `wayland-csd-adwaita` and `kms`. The gate reads 3,278,624 B and
+   passes. It then no longer measures what a default application pays.
+3. **Put the decoration stack back in the default set.** The gate reads
+   3,287,888 B and passes. The stack is 383,360 B of `.text` in every
+   default window (`docs/results-consumers.md`, "The windowing sets"),
+   and decision D7 took it out on that measurement.
+4. **Make the tray smaller.** `tray-no-tracing` and the size recipe are
+   both far under the bound already (the table above), and both are
+   opt-in for the reasons given there. Removing `async-process` needs a
+   change in zbus itself.
+
 ### Gates
 
 | gate | measured | bound / accept |
