@@ -397,20 +397,24 @@ const MAX_TYPE_CHARS: usize = 4096;
 
 /// How many events an input method queues before it pumps — M44/T44.5.
 ///
-/// Half the default queue (`InputQueue::<64>::CAP`), so a burst leaves
-/// room for whatever the host had queued already. `input.type` and
-/// `input.fill` used to queue every character and pump once, into a
-/// 64-slot queue: 100 characters left 64 in the field and a reply saying
-/// 100. `Host::paste` chunks the same way for the same reason.
-const INPUT_CHUNK: usize = fulgurite::InputQueue::<64>::CAP / 2;
+/// Half the host's queue ([`AgentHost::input_capacity`]), and never
+/// less than one, so a burst leaves room for whatever the host had
+/// queued already. `input.type` and `input.fill` used to queue every
+/// character and pump once, into a 64-slot queue: 100 characters left 64
+/// in the field and a reply saying 100. It was half of a constant 64
+/// until M92/T92.99 made the capacity the program's.
+fn input_chunk(host: &dyn AgentHost) -> usize {
+    (host.input_capacity() / 2).max(1)
+}
 
-/// Queue `events`, pumping every [`INPUT_CHUNK`] and once at the end.
+/// Queue `events`, pumping every [`input_chunk`] and once at the end.
 /// Returns the last frame's number and whether anything took an event.
 fn feed(host: &mut dyn AgentHost, events: impl IntoIterator<Item = Event>) -> (u64, bool) {
+    let chunk = input_chunk(host);
     let mut handled = false;
     let mut queued = 0;
     for ev in events {
-        if queued == INPUT_CHUNK {
+        if queued == chunk {
             handled |= host.pump().1;
             queued = 0;
         }
@@ -2221,6 +2225,15 @@ pub trait AgentHost {
         None
     }
     fn enqueue(&mut self, ev: Event);
+    /// How many events this host's queue holds between two pumps —
+    /// M92/T92.99 (R-g-close-20). A burst (`input.type`, `input.fill`) is
+    /// fed half of it at a time, so what the host had queued already
+    /// still fits.
+    ///
+    /// **Required**: the capacity is the program's since T92.99, and a
+    /// provided answer of 64 would feed a host that holds sixteen thirty-
+    /// two events between pumps, half of them refused.
+    fn input_capacity(&self) -> usize;
     /// Drain the queue, re-lay out, record the frame.
     ///
     /// Returns the frame's number **and whether any node took an event**

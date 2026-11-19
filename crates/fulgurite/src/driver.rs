@@ -65,7 +65,7 @@
 use crate::cx::{LayoutCx, TextMeasure};
 use crate::desc::{Constraints, NodeDesc, NodeState, Point, Size};
 use crate::display::{Painter, Rect};
-use crate::event::{App, Event, InputQueue, InputState, TouchPhase, Wrote};
+use crate::event::{App, Event, InputRing, InputState, TouchPhase, Wrote};
 use crate::gesture::LongPress;
 use crate::invalidate::{Invalidation, Marks};
 use crate::overlay::OverlaySink;
@@ -222,13 +222,15 @@ pub trait Hooks<A: App, I: Invalidation> {
 ///
 /// `R` is how much of a frame is retained, `I` which subtrees changed,
 /// `O` where a popup waits for the overlay phase ([`crate::NoOverlays`]
-/// for a tree without one) and `Q` how many events may queue between
-/// frames. The application is a parameter of each call, not of the
+/// for a tree without one) and `Q` the slots events queue in between
+/// frames: `[Event; 16]` for a device, which is sixteen of them inline,
+/// or a `Vec<Event>` for a host that sizes its queue when it runs
+/// ([`InputRing`]; M92/T92.99). The application is a parameter of each call, not of the
 /// type: the driver stores no application, hook, painter or measurer,
 /// so it holds no code reference and survives a hot swap as data.
-pub struct Driver<R: Retention, I: Invalidation, O: OverlaySink, const Q: usize> {
+pub struct Driver<R: Retention, I: Invalidation, O: OverlaySink, Q> {
     /// Input waiting for the next pump. [`Driver::post`] merges moves.
-    pub queue: InputQueue<Q>,
+    pub queue: InputRing<Q>,
     /// What the last paint deferred to the overlay phase: what can be
     /// clicked is what was drawn.
     pub overlays: O,
@@ -260,14 +262,25 @@ pub struct Driver<R: Retention, I: Invalidation, O: OverlaySink, const Q: usize>
     more: bool,
 }
 
-impl<R: Retention, I: Invalidation + Default, O: OverlaySink + Default, const Q: usize> Default
-    for Driver<R, I, O, Q>
+impl<R: Retention, I: Invalidation + Default, O: OverlaySink + Default, Q> Default for Driver<R, I, O, Q>
+where
+    InputRing<Q>: Default,
 {
     /// Everything marked and all of the surface damaged: the first
-    /// frame is whole.
+    /// frame is whole. For a queue with a capacity of its own, which is
+    /// an inline array's; a heap queue has none until it is given one
+    /// ([`Driver::with_queue`]).
     fn default() -> Self {
+        Self::with_queue(InputRing::default())
+    }
+}
+
+impl<R: Retention, I: Invalidation + Default, O: OverlaySink + Default, Q> Driver<R, I, O, Q> {
+    /// [`Driver::default`], around `queue`: how a host whose queue is
+    /// sized at run time builds its driver (M92/T92.99).
+    pub fn with_queue(queue: InputRing<Q>) -> Self {
         Driver {
-            queue: InputQueue::default(),
+            queue,
             overlays: O::default(),
             retain: R::default(),
             invalidation: I::default(),
@@ -389,9 +402,9 @@ macro_rules! cx {
     };
 }
 
-impl<R: Retention, I: Invalidation, O: OverlaySink, const Q: usize> Driver<R, I, O, Q> {
+impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[Event]>> Driver<R, I, O, Q> {
     /// Queue one input for the next pump. Moves merge and releases are
-    /// kept ([`InputQueue::push_merged`]); what is refused is counted
+    /// kept ([`InputRing::push_merged`]); what is refused is counted
     /// there.
     pub fn post(&mut self, ev: Event) {
         self.queue.push_merged(ev);

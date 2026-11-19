@@ -2356,6 +2356,21 @@ control left on its placeholder handler is silently inert.
     and a kind's defaults are its type's, so that is a const parameter
     on `ScrollView` and a scroller that is no longer rigid on its cross
     axis, for a case one style rule answers.
+  - **R-g-close-20, the half T92.91 left open: the std host's input
+    queue is the program's.** Not by the route named, a const parameter
+    through `Host`, `Local`, `Live`, the saver and `Program`: `Host`'s
+    parameters have defaults, so a const after them needs one, and a
+    defaulted capacity is what T92.36's rule forbids. The queue's slots
+    became the parameter: `InputRing<S>`, with `InputQueue<CAP>` its
+    inline-array form and a `Vec` in the std host, sized by
+    `Program::input_queue` (64 unset). A burst of 200 loses 136, 0 and
+    184 at capacities 64, 256 and 16. The agent chunked a burst against
+    half of the old constant and asks the host now, through a required
+    `AgentHost::input_capacity`; with the chunk left at 32, 52 of 100
+    characters reach a queue of 16. Neither kill fired: +0 B on all five
+    firmwares, and no frame-arm row above its parent's spread, read at a
+    load of about 4 (`docs/results-embedded.md`, "Capacities are the
+    application's").
 
 **Close group 10: T92.90 to T92.93, T92.98, T92.99.**
 

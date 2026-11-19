@@ -186,11 +186,42 @@ to 64 where it was not written:
   read). The host's take allocates what was queued, once, and nothing
   for an empty queue, as before.
 - `InputQueue<CAP>` has no default: every queue's capacity is written.
-- **Open: the `std` host's own input queue is still 64**, in
-  `HostDriver`. Its drops are counted and published (`dropped_inputs`),
-  so the silent half of the rule holds; making the number a program's
-  needs a const parameter on `Host`, `Local`, `Live`, the saver and
-  `Program`, the route T92.32 took for the retention.
+- ~~**Open: the `std` host's own input queue is still 64**, in
+  `HostDriver`.~~ **Closed 2026-11-19 (M92/T92.99).** The route this
+  entry named, a const parameter on `Host`, `Local`, `Live`, the saver
+  and `Program`, was not taken: `Host`'s other parameters have defaults,
+  so a const after them needs one too, and a defaulted capacity is what
+  the rule forbids. The queue's *storage* became the parameter instead.
+  `fulgurite::InputRing<S>` is the ring over its slots, written once;
+  `InputQueue<CAP>` is that ring over an inline array, which is every
+  device's and every test's; the `std` host holds one over a `Vec`,
+  sized by `Program::input_queue` or `Host::set_input_capacity`, 64
+  where neither is called. `Driver`'s last parameter is the slots
+  (`[Event; 8]` on the firmware fixtures, where it was `8`).
+
+  A burst of 200 key presses between two pumps loses 136 at the unset
+  64, none at `input_queue(256)` and 184 at `input_queue(16)`
+  (`crates/fulgurite-shell/tests/input_capacity.rs`). The agent fed a
+  burst 32 events at a time, half of the constant; it asks the host's
+  capacity now (a required `AgentHost::input_capacity`), and 100
+  characters typed into a queue of 16 all land, where 52 did with the
+  chunk left at 32 (`tests/agent_paste.rs`).
+
+  What it cost: `just firmware-delta d5688e59` reads +0 B of `.text` and
+  `.rodata` on all five firmwares (an array's length folds, so the
+  device's ring is the code it was), and `just stack` is unchanged. The
+  frame arm, eight interleaved runs a side against the parent under the
+  bench lock at a one-minute load of 4.1 to 3.6 (not the quiet machine
+  §1 asks for; the lock's own bound is 8):
+
+  | row | parent, min / median / max (µs) | with the change |
+  |---|---|---|
+  | `idle (floor)` | 51.9 / 56.1 / 57.9 | 51.6 / 53.0 / 57.6 |
+  | `ALL rows: +paint` | 1236.7 / 1246.8 / 1308.2 | 1183.4 / 1242.2 / 1256.4 |
+  | `+render (damage)` | 68.0 / 69.7 / 72.4 | 67.9 / 71.6 / 71.8 |
+
+  No row is above its parent's spread. `pump: idle`, which K3 does not
+  name, read 4.2 / 4.5 / 4.7 against 4.3 / 4.7 / 4.9.
 
 **The widgets that hold entries, 2026-11-19 (M92/T92.92, R-g-api-4,
 R-g-widgets-4).** Six widgets kept their entries in arrays sized by a

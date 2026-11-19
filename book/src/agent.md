@@ -109,8 +109,10 @@ with a field: a method whose meaning flipped on an optional member would
 let a stale script close a window where it meant to exit.
 
 **A synthesised input reports what arrived.** Everything above goes
-through the host's input queue, which has a fixed size, so `input.type`
-and `input.fill` feed long text in chunks and pump between them. The
+through the host's input queue, which holds as many events as the
+program asked for (`Program::input_queue`, 64 unless it did), so
+`input.type` and `input.fill` feed long text half a queue at a time and
+pump between the halves. The
 `input.type` reply's `chars` is the number of characters that reached
 the queue — `sent` less `dropped` — and `app.diagnostics` carries the
 host's `dropped_inputs` count, ever. A fill the queue cut short is an

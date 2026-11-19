@@ -478,6 +478,9 @@ pub struct Program<A: App, I: Invalidation = DefaultInval, R: Retention = Defaul
     /// [`Program::workers`]' caps — M92/T92.36. `None`: sized for the
     /// machine ([`crate::Workers::for_machine`]).
     pub workers: Option<crate::Workers>,
+    /// [`Program::input_queue`]'s capacity — M92/T92.99. `None`:
+    /// [`Host::INPUT_QUEUE`].
+    pub input_queue: Option<usize>,
     /// Whether the window hands the platform an accessibility tree — M54/T54.2.
     /// Defaults to whether the window crate was built with `a11y`, which
     /// is on by default for desktop; `false` turns the adapter off at run
@@ -569,6 +572,7 @@ where
         shaders: &[],
         agent: None,
         workers: None,
+        input_queue: None,
         #[cfg(feature = "session")]
         windows: None,
         windowless: false,
@@ -677,6 +681,7 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
             shaders: self.shaders,
             agent: self.agent,
             workers: self.workers,
+            input_queue: self.input_queue,
             #[cfg(feature = "session")]
             windows: self.windows,
             windowless: self.windowless,
@@ -1165,6 +1170,22 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
         self
     }
 
+    /// **How many input events may queue between two frames** —
+    /// M92/T92.99 (R-g-close-20). Every host this program builds, the
+    /// window's included, holds a queue of `capacity` events
+    /// (`Host::set_input_capacity`). Unset, it is [`Host::INPUT_QUEUE`],
+    /// 64, which was a constant of the shell until T92.99.
+    ///
+    /// A frame drains the queue, moves merge into one slot and a release
+    /// evicts a move to find room, so 64 holds what a person produces.
+    /// Raise it for input that arrives in bursts no frame separates; what
+    /// does not fit is refused and counted (`Host::dropped_inputs`, the
+    /// agent's `app.diagnostics`).
+    pub fn input_queue(mut self, capacity: usize) -> Self {
+        self.input_queue = Some(capacity);
+        self
+    }
+
     /// Whether a screen reader can see this window — M54/T54.2
     /// (`docs/plan-a11y-platform.md` §2.2). On by default wherever the
     /// window crate has `a11y`; `false` builds no adapter.
@@ -1331,6 +1352,9 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
         host.set_fills(self.fills);
         if let Some(workers) = self.workers {
             host.set_workers(workers);
+        }
+        if let Some(capacity) = self.input_queue {
+            host.set_input_capacity(capacity);
         }
         #[cfg(feature = "shader")]
         host.set_shaders(self.shaders);

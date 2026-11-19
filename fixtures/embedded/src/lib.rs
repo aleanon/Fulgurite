@@ -800,7 +800,7 @@ pub type DeviceDriver = fulgurite::driver::Driver<
     fulgurite::Rebuild,
     fulgurite::Boundaries<16>,
     fulgurite::NoOverlays,
-    8,
+    [fulgurite::Event; 8],
 >;
 
 /// What the interactive firmware's session came to, folded by both
@@ -1147,7 +1147,7 @@ pub type DeckDriver = fulgurite::driver::Driver<
     fulgurite::driver::Digest,
     fulgurite::Boundaries<16>,
     fulgurite::Overlays<4>,
-    8,
+    [fulgurite::Event; 8],
 >;
 
 /// One step of [`deck_session`], as its last frame left it.

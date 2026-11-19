@@ -843,27 +843,41 @@ impl PartialEq for WriteCount {
 /// a queue's size could be chosen by not choosing. `Event` staying
 /// small is still worth something — it is
 /// multiplied by `CAP` — but it is a cost to weigh rather than a wall.
+///
+/// A name for [`InputRing`] over an inline array of `CAP` slots.
+pub type InputQueue<const CAP: usize> = InputRing<[Event; CAP]>;
+
+/// **The ring an input queue is, over the slots `S`** — M92/T92.99
+/// (R-g-close-20).
+///
+/// [`InputQueue<CAP>`] is this over an inline array, which is the form a
+/// device uses and the only one below `alloc`. A host with an allocator
+/// can hold its slots in a `Vec` instead ([`InputRing::with_capacity`]),
+/// so its capacity is a number the program gives rather than a type
+/// parameter of everything that holds the host. The std host's queue was
+/// a constant 64 for want of this.
+///
+/// Every method is written once, against `S` as a slice, so the two
+/// forms cannot disagree about which event is worth a slot.
 #[derive(Debug)]
-pub struct InputQueue<const CAP: usize> {
-    q: [Event; CAP],
+pub struct InputRing<S> {
+    q: S,
     head: usize,
     len: usize,
     dropped: u32,
 }
 
-impl<const CAP: usize> Default for InputQueue<CAP> {
+/// What an empty slot holds. Any value works: `len` is what makes a slot
+/// live.
+const VACANT: Event = Event::Key { key: Key::Enter, down: false };
+
+impl<const CAP: usize> Default for InputRing<[Event; CAP]> {
     fn default() -> Self {
-        InputQueue {
-            // Any value works: `len` is what makes a slot live.
-            q: [Event::Key { key: Key::Enter, down: false }; CAP],
-            head: 0,
-            len: 0,
-            dropped: 0,
-        }
+        InputRing { q: [VACANT; CAP], head: 0, len: 0, dropped: 0 }
     }
 }
 
-impl<const CAP: usize> InputQueue<CAP> {
+impl<const CAP: usize> InputRing<[Event; CAP]> {
     /// Queue depth. At 64, 60 fps and human input rates,
     /// this is about a second of continuous input without a drain —
     /// and the frame loop drains every frame.
@@ -871,6 +885,35 @@ impl<const CAP: usize> InputQueue<CAP> {
 
     pub fn new() -> Self {
         Self::default()
+    }
+}
+
+#[cfg(feature = "alloc")]
+impl InputRing<alloc::vec::Vec<Event>> {
+    /// A queue of `capacity` slots on the heap. Zero slots refuse every
+    /// event, and count each.
+    pub fn with_capacity(capacity: usize) -> Self {
+        InputRing { q: alloc::vec![VACANT; capacity], head: 0, len: 0, dropped: 0 }
+    }
+
+    /// Change the capacity, keeping what is queued in order and the
+    /// count of what was refused before. Shrinking below what is queued
+    /// refuses the newest, and counts them.
+    pub fn set_capacity(&mut self, capacity: usize) {
+        let mut next = Self::with_capacity(capacity);
+        next.dropped = self.dropped;
+        while let Some(ev) = self.pop() {
+            next.push(ev);
+        }
+        *self = next;
+    }
+}
+
+impl<S: AsRef<[Event]> + AsMut<[Event]>> InputRing<S> {
+    /// How many events this queue holds at most: its slots.
+    #[inline]
+    pub fn capacity(&self) -> usize {
+        self.q.as_ref().len()
     }
 
     /// Queue `ev`, or count it as dropped if the queue is full.
@@ -893,11 +936,12 @@ impl<const CAP: usize> InputQueue<CAP> {
     /// [`push_merged`](Self::push_merged), which merges moves and evicts
     /// one to make room, instead of this.
     pub fn push(&mut self, ev: Event) -> bool {
-        if self.len == CAP {
+        if self.len == self.capacity() {
             self.dropped = self.dropped.saturating_add(1);
             return false;
         }
-        self.q[(self.head + self.len) % CAP] = ev;
+        let at = (self.head + self.len) % self.capacity();
+        self.q.as_mut()[at] = ev;
         self.len += 1;
         true
     }
@@ -923,8 +967,8 @@ impl<const CAP: usize> InputQueue<CAP> {
     /// eviction counts the evicted move as dropped.
     pub fn push_merged(&mut self, ev: Event) -> bool {
         if self.len > 0 {
-            let last = (self.head + self.len - 1) % CAP;
-            let merges = match (ev, self.q[last]) {
+            let last = (self.head + self.len - 1) % self.capacity();
+            let merges = match (ev, self.q.as_ref()[last]) {
                 (Event::PointerMove { .. }, Event::PointerMove { .. }) => true,
                 // One finger's moves, as a pointer's (M91/T91.14,
                 // R-core-event-6). Only the same finger's: two fingers'
@@ -936,11 +980,11 @@ impl<const CAP: usize> InputQueue<CAP> {
                 _ => false,
             };
             if merges {
-                self.q[last] = ev;
+                self.q.as_mut()[last] = ev;
                 return true;
             }
         }
-        if self.len == CAP && ends_a_gesture(&ev) && self.evict_newest_move() {
+        if self.len == self.capacity() && ends_a_gesture(&ev) && self.evict_newest_move() {
             self.dropped = self.dropped.saturating_add(1);
         }
         self.push(ev)
@@ -952,9 +996,10 @@ impl<const CAP: usize> InputQueue<CAP> {
     /// a touch's `End`, so the host never cleared its primary touch and
     /// ignored every later `Begin`.
     fn evict_newest_move(&mut self) -> bool {
+        let cap = self.capacity();
         let Some(k) = (0..self.len).rev().find(|&k| {
             matches!(
-                self.q[(self.head + k) % CAP],
+                self.q.as_ref()[(self.head + k) % cap],
                 Event::PointerMove { .. } | Event::Touch { phase: TouchPhase::Move, .. }
             )
         })
@@ -962,7 +1007,8 @@ impl<const CAP: usize> InputQueue<CAP> {
             return false;
         };
         for j in k..self.len - 1 {
-            self.q[(self.head + j) % CAP] = self.q[(self.head + j + 1) % CAP];
+            let q = self.q.as_mut();
+            q[(self.head + j) % cap] = q[(self.head + j + 1) % cap];
         }
         self.len -= 1;
         true
@@ -972,8 +1018,8 @@ impl<const CAP: usize> InputQueue<CAP> {
         if self.len == 0 {
             return None;
         }
-        let ev = self.q[self.head];
-        self.head = (self.head + 1) % CAP;
+        let ev = self.q.as_ref()[self.head];
+        self.head = (self.head + 1) % self.capacity();
         self.len -= 1;
         Some(ev)
     }
@@ -984,7 +1030,7 @@ impl<const CAP: usize> InputQueue<CAP> {
 
     /// Free slots: how many more events [`push`](Self::push) will take.
     pub fn room(&self) -> usize {
-        CAP - self.len
+        self.capacity() - self.len
     }
 
     pub fn is_empty(&self) -> bool {
@@ -1000,7 +1046,8 @@ impl<const CAP: usize> InputQueue<CAP> {
 
     /// Everything queued, oldest first — the recording seed.
     pub fn iter(&self) -> impl Iterator<Item = &Event> {
-        (0..self.len).map(|i| &self.q[(self.head + i) % CAP])
+        let q = self.q.as_ref();
+        (0..self.len).map(move |i| &q[(self.head + i) % q.len()])
     }
 }
 
@@ -1650,8 +1697,8 @@ fn ends_a_gesture(ev: &Event) -> bool {
     )
 }
 
-impl<const CAP: usize> Extend<Event> for InputQueue<CAP> {
-    /// Events past this queue's own `CAP` are counted as dropped, exactly
+impl<S: AsRef<[Event]> + AsMut<[Event]>> Extend<Event> for InputRing<S> {
+    /// Events past this queue's own capacity are counted as dropped, exactly
     /// as [`InputQueue::push`] does — `Extend` cannot report a refusal,
     /// so the count is the only channel it has.
     fn extend<T: IntoIterator<Item = Event>>(&mut self, iter: T) {

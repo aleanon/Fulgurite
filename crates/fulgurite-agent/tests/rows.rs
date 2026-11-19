@@ -126,6 +126,9 @@ impl Host {
 }
 
 impl AgentHost for Host {
+    fn input_capacity(&self) -> usize {
+        self.queue.capacity()
+    }
     fn tree(&self) -> TreeRef<'_> {
         TreeRef::of_root(&self.app.ui, &self.styles, &self.states)
     }

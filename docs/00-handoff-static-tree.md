@@ -902,6 +902,14 @@ seams stopped at `Host`. `Spawner::run_pending` is required, because a
 program's spawner is usually a wrapper. **Open:** the page colour is
 still a constant the window reads once.
 
+**DECIDED 2026-11-19 (M92/T92.99): a program sizes its hosts' input
+queue.** `Program::input_queue(n)`, 64 when unset; it was a constant of
+the shell. The queue's slots are the driver's last parameter, an inline
+array on a device and a `Vec` in the std host, over one ring
+(`fulgurite::InputRing`), so no host, session or program type gained a
+parameter. `docs/results-embedded.md` ("Capacities are the
+application's") has the measurement.
+
 **DECIDED 2026-09-28 (M61): a stylesheet may be a `.lss` file, parsed at
 compile time.** `include_lss!(Tree, "app.lss" [, block])` runs
 `fulgurite-lss` (Lumen's lexer and parser, trimmed) while the crate

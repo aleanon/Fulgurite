@@ -111,6 +111,11 @@ state** and its **order**. It stores no hook, painter, measurer or
 application: each is borrowed for one call. So it holds no code
 reference, and rule 3 of `docs/events-decision.md` has nothing to check.
 
+*(As built, the queue's parameter is its slots and not a count:
+`Driver<R, I, O, [Event; 8]>` on a device, a `Vec<Event>` in the std
+host, so a program can size its window's queue; M92/T92.99. The sketch
+below is the decision as it was taken.)*
+
 ```text
 // core, no alloc. State that is `Host` fields today (shell/lib.rs:219-382).
 pub struct Driver<A: App, R: Retention, I: Invalidation, O: OverlaySink, const Q: usize> {

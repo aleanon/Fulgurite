@@ -248,6 +248,9 @@ fn perf_reports_the_atlas_give_up_count() {
 struct Hosted<'a>(&'a Fixture, Option<Value>);
 
 impl fulgurite_agent::AgentHost for Hosted<'_> {
+    fn input_capacity(&self) -> usize {
+        64
+    }
     fn tree(&self) -> TreeRef<'_> {
         TreeRef::of_root(&self.0.app, &self.0.styles, &self.0.states)
     }
@@ -274,6 +277,9 @@ fn diagnostics_carries_the_hosts_process_block() {
 
     struct Bare<'a>(&'a Fixture);
     impl fulgurite_agent::AgentHost for Bare<'_> {
+        fn input_capacity(&self) -> usize {
+            64
+        }
         fn tree(&self) -> TreeRef<'_> {
             TreeRef::of_root(&self.0.app, &self.0.styles, &self.0.states)
         }

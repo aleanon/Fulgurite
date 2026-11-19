@@ -205,6 +205,9 @@ mod input_limits {
     }
 
     impl AgentHost for Bare {
+        fn input_capacity(&self) -> usize {
+            self.queue.capacity()
+        }
         fn tree(&self) -> TreeRef<'_> {
             TreeRef::of_root(&self.app, &self.styles, &self.states)
         }

@@ -57,7 +57,7 @@ struct Headless {
     styles: [Style; CLOCK_NODES],
     input: InputState,
     palette: Palette,
-    driver: Driver<Digest, Boundaries<16>, NoOverlays, 8>,
+    driver: Driver<Digest, Boundaries<16>, NoOverlays, [fulgurite::Event; 8]>,
     hooks: Quiet<Checksum>,
     sink: Checksum,
     /// Simulated time since the loop started.

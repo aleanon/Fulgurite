@@ -7,6 +7,15 @@ OS input, agent-synthesised input and test input all enter the same
 
 > anything an agent does replays as a test
 
+A device's queue is an inline array whose length is written in its type,
+`InputQueue<16>`. A window's is on the heap and holds what the program
+asks for: `application(boot).input_queue(256)` for input that arrives in
+bursts no frame separates, 64 when nothing is said. Both are one ring
+(`fulgurite::InputRing`), so they agree about which event is worth a
+slot: a move merges into the move before it, and a release evicts a move
+before it is refused. What does not fit is counted, and the count is
+readable (`Host::dropped_inputs`).
+
 The queue is host-owned and exists before any shell does. A winit front
 end — or a headless one, or the agent — *feeds* it; it does not own it.
 *The agent protocol*, later in the book, is what makes this pay off.

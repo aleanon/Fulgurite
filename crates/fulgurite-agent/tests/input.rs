@@ -91,6 +91,9 @@ impl Host {
 }
 
 impl AgentHost for Host {
+    fn input_capacity(&self) -> usize {
+        self.queue.capacity()
+    }
     fn tree(&self) -> TreeRef<'_> {
         TreeRef::of_root(&self.app.ui, &self.styles, &self.states)
     }
@@ -335,6 +338,9 @@ impl fulgurite::TextMeasure for Clustered {
 }
 
 impl AgentHost for FormHost {
+    fn input_capacity(&self) -> usize {
+        self.queue.capacity()
+    }
     fn tree(&self) -> TreeRef<'_> {
         TreeRef::of_root(&self.app.ui, &self.styles, &self.states)
     }
@@ -597,6 +603,9 @@ impl ScrolledHost {
 }
 
 impl AgentHost for ScrolledHost {
+    fn input_capacity(&self) -> usize {
+        self.queue.capacity()
+    }
     fn tree(&self) -> TreeRef<'_> {
         TreeRef::of_root(&self.app.ui, &self.styles, &self.states)
     }

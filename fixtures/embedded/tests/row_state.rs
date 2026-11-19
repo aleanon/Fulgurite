@@ -58,7 +58,7 @@ struct Named {
     store: Names,
 }
 
-type Drv = Driver<fulgurite::Rebuild, fulgurite::Boundaries<16>, fulgurite::NoOverlays, 8>;
+type Drv = Driver<fulgurite::Rebuild, fulgurite::Boundaries<16>, fulgurite::NoOverlays, [fulgurite::Event; 8]>;
 
 /// One host of the program: the application, its arrays and its driver.
 struct HostOf {

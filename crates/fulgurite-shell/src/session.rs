@@ -1591,6 +1591,10 @@ impl<A: App, P: RecoverPolicy, I: Invalidation, R: Retention> fulgurite_agent::A
         self.host.post(ev);
     }
 
+    fn input_capacity(&self) -> usize {
+        self.host.input_capacity()
+    }
+
     /// Application code, guarded and marked as `pump` is: a paste runs
     /// the focused widget's editing code and pumps. Under `Recovering`
     /// the guard (`run_guarded`) catches a panic and M36's screen goes up

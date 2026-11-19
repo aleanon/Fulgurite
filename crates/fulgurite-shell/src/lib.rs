@@ -197,10 +197,13 @@ fn sign_leaves(
     }
 }
 
-/// [`Host`]'s frame driver: sixteen overlays and a queue of sixty-four
-/// events (M92/T92.34). A menu inside a menu inside a modal is four
-/// overlays deep.
-pub type HostDriver<R, I> = fulgurite::driver::Driver<R, I, fulgurite::overlay::Overlays<16>, 64>;
+/// [`Host`]'s frame driver: sixteen overlays (M92/T92.34; a menu inside a
+/// menu inside a modal is four overlays deep) and an input queue on the
+/// heap, whose capacity the program gives ([`Host::set_input_capacity`],
+/// `Program::input_queue`; M92/T92.99). It was sixty-four events inline,
+/// a constant of this alias.
+pub type HostDriver<R, I> =
+    fulgurite::driver::Driver<R, I, fulgurite::overlay::Overlays<16>, Vec<fulgurite::Event>>;
 
 /// What a [`Host`] lends its driver for one call.
 macro_rules! parts {
@@ -883,7 +886,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             states: vec![NodeState::default(); n],
             list: DisplayList::new(),
             input: fulgurite::event::InputState::default(),
-            driver: Default::default(),
+            driver: HostDriver::with_queue(fulgurite::InputRing::with_capacity(Self::INPUT_QUEUE)),
             size: (width, height),
             scale: 1.0,
             frame: 0,
@@ -1182,7 +1185,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// all arrive here — the single queue that makes a session replay.
     ///
     /// **Moves merge and releases are kept** — M44/T44.5, through
-    /// [`InputQueue::push_merged`](fulgurite::InputQueue::push_merged).
+    /// [`InputRing::push_merged`](fulgurite::InputRing::push_merged).
     /// This was a bare `push` with its refusal discarded, and a window
     /// posts every `CursorMoved`: more than 64 events between redraws
     /// lost the tail, and when the tail held the `PointerUp` the capture
@@ -1198,6 +1201,30 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// queue is full now; the agent reports it in `app.diagnostics`.
     pub fn dropped_inputs(&self) -> u32 {
         self.driver.queue.dropped()
+    }
+
+    /// The capacity a host's input queue has until it is told another:
+    /// 64, about a second of continuous input at human rates, which a
+    /// frame drains.
+    pub const INPUT_QUEUE: usize = 64;
+
+    /// How many events may queue between two pumps.
+    pub fn input_capacity(&self) -> usize {
+        self.driver.queue.capacity()
+    }
+
+    /// **Size the input queue** — M92/T92.99 (R-g-close-20), under
+    /// T92.36's rule that a capacity is the consumer's. An application
+    /// fed in bursts (a scanner, a replayed session, an agent typing a
+    /// page) asks for more than [`Host::INPUT_QUEUE`]; one that wants
+    /// the memory back asks for less. A program says it once, with
+    /// `Program::input_queue`.
+    ///
+    /// What is queued stays queued, in order, and the count of what was
+    /// lost before is kept. Shrinking below what is queued refuses the
+    /// newest and counts them.
+    pub fn set_input_capacity(&mut self, capacity: usize) {
+        self.driver.queue.set_capacity(capacity);
     }
 
     /// How many more events [`Host::post`] can take before a pump,
