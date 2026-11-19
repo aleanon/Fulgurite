@@ -547,6 +547,112 @@ pub fn frame(p: &mut Panel, st: &mut [NodeState], sty: &mut [Style], out: &mut C
     pass::paint(&p.ui, st, out);
 }
 
+// ---- wrapper tables (M92/T92.91) ----------------------------------------
+
+/// **The paint-only firmware's tree, with a wrapper in it and under one**
+/// — M92/T92.91 (R-g-trait-1; `docs/results-embedded.md`, "Wrapper
+/// tables").
+///
+/// A hand-written wrapper builds its node table and its seed table from
+/// its content's, in a generic impl, where an array cannot be sized from
+/// the content's `NODE_COUNT`. No firmware held a wrapper, so no gate saw
+/// what that costs. `scripts/wrapper_tables.sh` links four trees and
+/// holds what each adds to the flash image over the first:
+///
+/// - [`WrapNone`], the control: [`Ui`] and two bare labels;
+/// - [`WrapField`]: those labels in a `ScrollView` and on a `Card`, as
+///   fields of a derived struct, whose own table is exact;
+/// - [`WrapRootScroll`] and [`WrapRootCard`]: the control *inside* a
+///   wrapper that is the tree's root, where the wrapper's own tables are
+///   what the passes read.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 6.0)]
+pub struct WrapNone {
+    pub panel: Ui,
+    pub a: Label,
+    pub b: Label,
+}
+
+/// [`Ui`], one `ScrollView<Label>` and one `Card<Label>`.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 6.0)]
+pub struct WrapField {
+    pub panel: Ui,
+    pub a: fulgurite_widgets::ScrollView<Label>,
+    pub b: fulgurite_widgets::Card<Label>,
+}
+
+/// The control in a `ScrollView`, as the tree.
+pub type WrapRootScroll = fulgurite_widgets::ScrollView<WrapNone>;
+/// The control on a `Card`, as the tree.
+pub type WrapRootCard = fulgurite_widgets::Card<WrapNone>;
+
+/// A tree `scripts/wrapper_tables.sh` links: built around the firmware's
+/// own panel.
+pub trait Wrapping: fulgurite::Widget {
+    fn around(panel: Ui) -> Self;
+}
+
+impl Wrapping for WrapNone {
+    fn around(panel: Ui) -> Self {
+        WrapNone { panel, ..Default::default() }
+    }
+}
+
+impl Wrapping for WrapField {
+    fn around(panel: Ui) -> Self {
+        WrapField { panel, ..Default::default() }
+    }
+}
+
+impl Wrapping for WrapRootScroll {
+    fn around(panel: Ui) -> Self {
+        fulgurite_widgets::ScrollView::new(WrapNone::around(panel))
+    }
+}
+
+impl Wrapping for WrapRootCard {
+    fn around(panel: Ui) -> Self {
+        fulgurite_widgets::Card::new(WrapNone::around(panel))
+    }
+}
+
+/// The most nodes any of the four trees has.
+pub const WRAP_NODES: usize = WrapField::NODE_COUNT;
+
+/// One table entry of each kind, in bytes on this target: a node's
+/// descriptor and its seed. `scripts/wrapper_tables.sh` multiplies it by
+/// the entries a wrapper's tables hold.
+pub const WRAP_ENTRY_BYTES: usize =
+    core::mem::size_of::<fulgurite::NodeDesc>() + core::mem::size_of::<fulgurite::style::Seed>();
+
+/// The entries a root wrapper's tables hold: itself and the control.
+pub const WRAP_ROOT_ENTRIES: usize = WrapRootScroll::NODE_COUNT;
+
+// The script quotes both figures, so the target's build holds them.
+#[cfg(target_pointer_width = "32")]
+const _: () = assert!(
+    WRAP_ENTRY_BYTES == 52 && WRAP_ROOT_ENTRIES == 15,
+    "a table entry is no longer 52 B on the target, or a root wrapper no longer 15 entries: \
+     re-read scripts/wrapper_tables.sh's bound"
+);
+const _: () = assert!(
+    WrapRootCard::NODE_COUNT == WRAP_ROOT_ENTRIES
+        && WrapRootScroll::NODE_COUNT <= WRAP_NODES
+        && WrapNone::NODE_COUNT + 2 == WRAP_NODES
+);
+
+/// One frame of a wrapper tree, cascaded: both of the root's tables are
+/// read, its seeds for the defaults and its node table for the rules'
+/// selectors, as a styled device's are.
+pub fn frame_of<W: Wrapping>(ui: &mut W, st: &mut [NodeState], sty: &mut [Style], out: &mut Checksum) {
+    fulgurite::style::cascade_deep_with(ui, SHEET, &fulgurite::style::Palette::LIGHT, sty);
+    let mut face: BakedFace = face::FACE;
+    let mut cx = LayoutCx::new(&mut face);
+    pass::layout_with(ui, &mut cx, sty, st, VIEW);
+    pass::paint(ui, st, out);
+}
+
 /// [`Device`]'s node count, for the interactive firmwares' arrays.
 pub const DEVICE_NODES: usize = DeviceUi::NODE_COUNT;
 

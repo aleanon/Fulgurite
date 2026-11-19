@@ -19,3 +19,17 @@ fulgurite = { path = "../../crates/fulgurite" }
 [[bin]]
 name = "binsize"
 path = "src/bin/binsize.rs"
+
+# M92/T92.91: what a wrapper's tables cost a host binary
+# (scripts/wrapper_tables.sh; a record, the gate is the firmware's).
+[[bin]]
+name = "wrap_none"
+path = "src/bin/wrap_none.rs"
+
+[[bin]]
+name = "wrap_field"
+path = "src/bin/wrap_field.rs"
+
+[[bin]]
+name = "wrap_row"
+path = "src/bin/wrap_row.rs"
