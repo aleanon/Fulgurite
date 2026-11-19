@@ -400,6 +400,7 @@ impl<const N: usize, S: TextStorage> Node for OptionList<N, S> {
         fulgurite::ops::record_painted(st, i, limits, s, &me)
     }
 
+    fulgurite::observe_items! {
     /// `layout` with the scroll kept — M91 (R-widgets-other-1),
     /// `Repeat`'s shape (T27.10). `layout` clamps `scroll` against the
     /// box it is handed, and the audit probes at 1e6 px, where every row
@@ -409,7 +410,6 @@ impl<const N: usize, S: TextStorage> Node for OptionList<N, S> {
     /// box, but not a scroll the probe already clamped, so the clamp is
     /// what this keeps; `height` and `content_h` go with it, since the
     /// wheel's clamp reads them.
-    #[cfg(feature = "observe")]
     fn probe(
         &mut self,
         cx: &mut LayoutCx,
@@ -422,6 +422,7 @@ impl<const N: usize, S: TextStorage> Node for OptionList<N, S> {
         let size = self.layout(cx, limits, style, st, i);
         (self.scroll, self.height, self.content_h) = kept;
         size
+    }
     }
 
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
@@ -540,27 +541,28 @@ impl<const N: usize, S: TextStorage> Node for OptionList<N, S> {
 
     fulgurite::leaf_common!(OptionList<N, S>, 0);
 
+    fulgurite::observe_items! {
     /// What it could not hold, for `W1013` (M92/T92.92).
-    #[cfg(feature = "observe")]
     fn stats(&self, out: &mut fulgurite::desc::NodeStats) {
         out.dropped = Some(self.dropped);
         out.capacity = Some(N as u32);
     }
+    }
 
-    #[cfg(feature = "a11y")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
-        node: &mut accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(accesskit::Role::ListBox);
+        node.set_role(fulgurite::observe::accesskit::Role::ListBox);
         node.set_size_of_set(self.shown_count);
         // The visible options, so a drive can assert a filter worked
         // without reading pixels.
-        let mut v = alloc::string::String::new();
+        let mut v = fulgurite::observe::alloc::string::String::new();
         for i in 0..self.count {
             if self.shown[i] {
                 if !v.is_empty() {
@@ -570,6 +572,7 @@ impl<const N: usize, S: TextStorage> Node for OptionList<N, S> {
             }
         }
         node.set_value(v);
+    }
     }
 }
 
@@ -645,8 +648,7 @@ pub struct Chooser<const KIND: u8, const N: usize, S: TextStorage = &'static str
     /// **Only with `a11y`**: a build nobody can read aloud — the firmware
     /// — does not carry it (its `Ui` is a const-asserted size). Write it
     /// through `set_label`, which every build has.
-    #[cfg(feature = "a11y")]
-    pub label: &'static str,
+    label: fulgurite::widget::SpokenName,
     /// A menu's chosen command, until the application takes it — M57/B23.
     chosen: Option<usize>,
     /// The trigger's press count and its text's hash as the last layout
@@ -673,8 +675,7 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Default for Chooser<KIND, N
             selected: None,
             typed: false,
             trigger_rect: (Point { x: 0.0, y: 0.0 }, Size::default()),
-            #[cfg(feature = "a11y")]
-            label: "",
+            label: fulgurite::widget::SpokenName::NONE,
             chosen: None,
             seen_presses: 0,
             last_text: 0,
@@ -1125,24 +1126,24 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Chooser<KIND, N, S
         }
     }
 
-    #[cfg(feature = "a11y")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         st: &[NodeState],
         i: usize,
         _id: u64,
-        node: &mut accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         if KIND == MENU {
             // A menu, not a combo box: it has no value (M57/B23).
-            node.set_role(accesskit::Role::Menu);
+            node.set_role(fulgurite::observe::accesskit::Role::Menu);
         } else {
-            node.set_role(accesskit::Role::ComboBox);
+            node.set_role(fulgurite::observe::accesskit::Role::ComboBox);
             node.set_value(self.trigger.as_str());
         }
-        if !self.label.is_empty() {
-            node.set_label(self.label);
+        if !self.label.get().is_empty() {
+            node.set_label(self.label.get());
         }
         node.set_expanded(self.list.open);
         // Exactly the one that would change something (M54/T54.4) — and
@@ -1151,8 +1152,9 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Chooser<KIND, N, S
         // zero size (the application opens it). The role table found
         // that: "Menu: handled 0 / published 1".
         if st[i].size.w > 0.0 && st[i].size.h > 0.0 {
-            node.add_action(if self.list.open { accesskit::Action::Collapse } else { accesskit::Action::Expand });
+            node.add_action(if self.list.open { fulgurite::observe::accesskit::Action::Collapse } else { fulgurite::observe::accesskit::Action::Expand });
         }
+    }
     }
 }
 
@@ -1168,11 +1170,14 @@ impl<const KIND: u8, const N: usize, S: TextStorage, A> fulgurite::event::Handle
 impl<const KIND: u8, const N: usize, S: TextStorage> Chooser<KIND, N, S> {
     /// Name this control for a screen reader (M54/T54.3). A no-op in a build without `a11y`, which
     /// carries no name.
-    #[allow(unused_variables)]
     pub fn set_label(&mut self, label: &'static str) {
-        #[cfg(feature = "a11y")]
-        {
-            self.label = label;
-        }
+        self.label = fulgurite::widget::SpokenName::new(label);
+    }
+
+    /// The name [`set_label`](Self::set_label) wrote. Empty when
+    /// nothing did, and in a build without the core's `a11y`, which
+    /// stores none (M92/T92.23, R-g-widgets-8).
+    pub fn label(&self) -> &'static str {
+        self.label.get()
     }
 }

@@ -37,8 +37,6 @@
 // `alloc`, not the std prelude: this crate is `no_std` when the
 // `std` feature is off (M13/T13.1).
 // Only the accesskit `extra` arg needs it, and that is observe-gated.
-#[cfg(feature = "a11y")]
-use alloc::vec::Vec;
 
 use fulgurite::desc::{NodeDesc, NodeState, NO_PARENT};
 use fulgurite::display::{Color, Painter};
@@ -83,11 +81,17 @@ pub struct Toggle<S: 'static, const SHAPE: u8 = CHECKBOX> {
     /// say what it is for. A field rather than a relation to a sibling
     /// `Label`, so it works inside a `Repeat` row.
     ///
-    /// **Only with `a11y`**: a build nobody can read aloud — the firmware
-    /// — does not carry it (its `Ui` is a const-asserted size). Write it
-    /// through `set_label`, which every build has.
-    #[cfg(feature = "a11y")]
-    pub label: &'static str,
+    /// **A field in every build, and stored only with the core's `a11y`**
+    /// (M92/T92.23, R-g-widgets-8): [`SpokenName`](fulgurite::widget::SpokenName)
+    /// is zero-sized without it, so the firmware — which nobody can read
+    /// aloud, and whose `Ui` is a const-asserted size — carries nothing.
+    /// It was `#[cfg(feature = "a11y")] pub label: &'static str`: a
+    /// literal naming every field compiled in one graph and not in the
+    /// other. **Public, unlike the other widgets' names**, because every
+    /// other field here is: a private one would refuse
+    /// `Toggle { on, on_toggle, ..Default::default() }` outside this crate
+    /// (E0451), which is how a toggle is written.
+    pub label: fulgurite::widget::SpokenName,
 }
 
 pub type CheckBox<S> = Toggle<S, CHECKBOX>;
@@ -100,8 +104,7 @@ const WHITE: Color = Color(255, 255, 255, 255);
 impl<S, const SHAPE: u8> Default for Toggle<S, SHAPE> {
     fn default() -> Self {
         Toggle { on: false, on_toggle: crate::ops::ignore_click::<S>, mark: WHITE,
-            #[cfg(feature = "a11y")]
-            label: "",
+            label: fulgurite::widget::SpokenName::NONE,
         }
     }
 }
@@ -281,14 +284,14 @@ impl<S: 'static, const SHAPE: u8> Node for Toggle<S, SHAPE> {
         self
     }
 
-    #[cfg(feature = "a11y")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         use fulgurite::observe::accesskit::{Role, Toggled};
         node.set_role(match SHAPE {
@@ -302,10 +305,11 @@ impl<S: 'static, const SHAPE: u8> Node for Toggle<S, SHAPE> {
         // emitted node by `tests/a11y_roles.rs` (M54/T54.3), which went red
         // by name when the role line was deleted.
         node.set_toggled(if self.on { Toggled::True } else { Toggled::False });
-        if !self.label.is_empty() {
-            node.set_label(self.label);
+        if !self.label.get().is_empty() {
+            node.set_label(self.label.get());
         }
         node.add_action(fulgurite::observe::accesskit::Action::Click);
+    }
     }
 }
 
@@ -351,11 +355,14 @@ pub const ON: Color = Color(53, 99, 239, 255);
 impl<S, const SHAPE: u8> Toggle<S, SHAPE> {
     /// Name this control for a screen reader (M54/T54.3). A no-op in a build without `a11y`, which
     /// carries no name.
-    #[allow(unused_variables)]
     pub fn set_label(&mut self, label: &'static str) {
-        #[cfg(feature = "a11y")]
-        {
-            self.label = label;
-        }
+        self.label = fulgurite::widget::SpokenName::new(label);
+    }
+
+    /// The name [`set_label`](Self::set_label) wrote. Empty when
+    /// nothing did, and in a build without the core's `a11y`, which
+    /// stores none (M92/T92.23, R-g-widgets-8).
+    pub fn label(&self) -> &'static str {
+        self.label.get()
     }
 }

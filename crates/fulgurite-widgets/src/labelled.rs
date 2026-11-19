@@ -236,19 +236,20 @@ impl<W: Widget> Node for Labelled<W> {
         if k == 0 { self } else { self.control.node_mut(k - Self::AT) }
     }
 
+    fulgurite::a11y_items! {
     /// The words, published as what they are: a reader and the agent's
     /// `~text` selector find the control by them.
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::Label);
         node.set_value(self.label);
+    }
     }
 }
 

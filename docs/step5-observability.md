@@ -35,8 +35,10 @@ recorded debt: the reload surface is now gated too.*
 > what a screen-reader adapter sends — and leaves `NodeDesc` at 48 B;
 > `observe` adds the JSON dump, `probe`, `stats` and the `src` stamp
 > (72 B). `crates/fulgurite-widgets/tests/desc_size.rs` asserts both
-> sizes, and `scripts/check_feature_seam.sh` refuses the core's `a11y`
-> without the widgets' as it refuses `observe`.
+> sizes. **A widget crate does not mirror either feature** (M92/T92.23):
+> a widget's impls are written inside the core's `a11y_items!` and
+> `observe_items!`, and `scripts/check_feature_seam.sh` reads a role from
+> a widget crate that has no such feature of its own.
  §8 rejected features for *semantic* dials because
 unification breaks third parties; a dev surface is the opposite case —
 purely additive, so unification is harmless (someone enabling observe

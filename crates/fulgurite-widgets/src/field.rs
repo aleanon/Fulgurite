@@ -65,8 +65,7 @@ pub struct NumberInput {
     /// **Only with `a11y`**: a build nobody can read aloud — the firmware
     /// — does not carry it (its `Ui` is a const-asserted size). Write it
     /// through `set_label`, which every build has.
-    #[cfg(feature = "a11y")]
-    pub label: &'static str,
+    label: fulgurite::widget::SpokenName,
 }
 
 impl Default for NumberInput {
@@ -91,8 +90,7 @@ impl NumberInput {
             step,
             decimals: 2,
             was_focused: false,
-            #[cfg(feature = "a11y")]
-            label: "",
+            label: fulgurite::widget::SpokenName::NONE,
         };
         n.set_value(value);
         n
@@ -279,13 +277,13 @@ impl Node for NumberInput {
         self.field.layout(cx, limits, style, st, i)
     }
 
+    fulgurite::observe_items! {
     /// Forwarded, without the blur commit — M41/T41.7. The provided
     /// `probe` is this `layout`, which laid the inner `TextInput` out
     /// (resetting its scroll, re-shaping with the audit's measurer: the
     /// live oracle named `#d_number_a`, `field: "paint"`), and which also
     /// ran the blur check against the audit's *scratch* focus bit, so a
     /// probe could commit the number or forget that it was focused.
-    #[cfg(feature = "observe")]
     fn probe(
         &mut self,
         cx: &mut LayoutCx,
@@ -295,6 +293,7 @@ impl Node for NumberInput {
         i: usize,
     ) -> Size {
         self.field.probe(cx, limits, style, st, i)
+    }
     }
 
     fn place(&mut self, origin: Point, style: &[Style], st: &mut [NodeState], i: usize) {
@@ -395,27 +394,28 @@ impl Node for NumberInput {
         self
     }
 
-    #[cfg(feature = "a11y")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
-        node: &mut accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(accesskit::Role::SpinButton);
-        node.add_action(accesskit::Action::Increment);
-        node.add_action(accesskit::Action::Decrement);
-        node.add_action(accesskit::Action::SetValue);
-        if !self.label.is_empty() {
-            node.set_label(self.label);
+        node.set_role(fulgurite::observe::accesskit::Role::SpinButton);
+        node.add_action(fulgurite::observe::accesskit::Action::Increment);
+        node.add_action(fulgurite::observe::accesskit::Action::Decrement);
+        node.add_action(fulgurite::observe::accesskit::Action::SetValue);
+        if !self.label.get().is_empty() {
+            node.set_label(self.label.get());
         }
         node.set_value(self.field.as_str());
         node.set_numeric_value(self.value as f64);
         node.set_min_numeric_value(self.min as f64);
         node.set_max_numeric_value(self.max as f64);
         node.set_numeric_value_step(self.step as f64);
+    }
     }
 
 }
@@ -462,15 +462,13 @@ pub struct RangeSlider {
     /// **Only with `a11y`**: a build nobody can read aloud — the firmware
     /// — does not carry it (its `Ui` is a const-asserted size). Write it
     /// through `set_label`, which every build has.
-    #[cfg(feature = "a11y")]
-    pub label: &'static str,
+    label: fulgurite::widget::SpokenName,
 }
 
 impl Default for RangeSlider {
     fn default() -> Self {
         RangeSlider { low: 0.0, high: 1.0, step: 0.05, high_active: false, track_w: 0.0,
-            #[cfg(feature = "a11y")]
-            label: "",
+            label: fulgurite::widget::SpokenName::NONE,
         }
     }
 }
@@ -683,28 +681,29 @@ impl Node for RangeSlider {
 
     fulgurite::leaf_common!(RangeSlider, 0);
 
-    #[cfg(feature = "a11y")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
-        node: &mut accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(accesskit::Role::Slider);
-        node.add_action(accesskit::Action::Increment);
-        node.add_action(accesskit::Action::Decrement);
-        node.add_action(accesskit::Action::SetValue);
-        if !self.label.is_empty() {
-            node.set_label(self.label);
+        node.set_role(fulgurite::observe::accesskit::Role::Slider);
+        node.add_action(fulgurite::observe::accesskit::Action::Increment);
+        node.add_action(fulgurite::observe::accesskit::Action::Decrement);
+        node.add_action(fulgurite::observe::accesskit::Action::SetValue);
+        if !self.label.get().is_empty() {
+            node.set_label(self.label.get());
         }
         // Both bounds as a readable value, so a drive need not compare
         // screenshots to see a handle move.
-        node.set_value(alloc::format!("{:.2}..{:.2}", self.low, self.high));
+        node.set_value(fulgurite::observe::alloc::format!("{:.2}..{:.2}", self.low, self.high));
         node.set_numeric_value(self.low as f64);
         node.set_min_numeric_value(0.0);
         node.set_max_numeric_value(1.0);
+    }
     }
 
 }
@@ -752,8 +751,7 @@ pub struct SearchField {
     /// **Only with `a11y`**: a build nobody can read aloud — the firmware
     /// — does not carry it (its `Ui` is a const-asserted size). Write it
     /// through `set_label`, which every build has.
-    #[cfg(feature = "a11y")]
-    pub label: &'static str,
+    label: fulgurite::widget::SpokenName,
     /// Its own width from layout, for which part a press is on.
     width: f32,
     /// A press began on the ×: the release clears only if so.
@@ -765,8 +763,7 @@ impl Default for SearchField {
         SearchField {
             icon: Icon::new(Symbol::Search),
             field: crate::input::TextInput::default(),
-            #[cfg(feature = "a11y")]
-            label: "",
+            label: fulgurite::widget::SpokenName::NONE,
             width: 0.0,
             on_clear: false,
         }
@@ -1044,20 +1041,21 @@ impl Node for SearchField {
         }
     }
 
-    #[cfg(feature = "a11y")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
-        node: &mut accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(accesskit::Role::SearchInput);
-        if !self.label.is_empty() {
-            node.set_label(self.label);
+        node.set_role(fulgurite::observe::accesskit::Role::SearchInput);
+        if !self.label.get().is_empty() {
+            node.set_label(self.label.get());
         }
         node.set_value(self.field.as_str());
+    }
     }
 }
 
@@ -1073,35 +1071,44 @@ impl<S> fulgurite::event::Handlers<S> for SearchField {
 impl NumberInput {
     /// Name this control for a screen reader (M54/T54.3). A no-op in a build without `a11y`, which
     /// carries no name.
-    #[allow(unused_variables)]
     pub fn set_label(&mut self, label: &'static str) {
-        #[cfg(feature = "a11y")]
-        {
-            self.label = label;
-        }
+        self.label = fulgurite::widget::SpokenName::new(label);
+    }
+
+    /// The name [`set_label`](Self::set_label) wrote. Empty when
+    /// nothing did, and in a build without the core's `a11y`, which
+    /// stores none (M92/T92.23, R-g-widgets-8).
+    pub fn label(&self) -> &'static str {
+        self.label.get()
     }
 }
 
 impl RangeSlider {
     /// Name this control for a screen reader (M54/T54.3). A no-op in a build without `a11y`, which
     /// carries no name.
-    #[allow(unused_variables)]
     pub fn set_label(&mut self, label: &'static str) {
-        #[cfg(feature = "a11y")]
-        {
-            self.label = label;
-        }
+        self.label = fulgurite::widget::SpokenName::new(label);
+    }
+
+    /// The name [`set_label`](Self::set_label) wrote. Empty when
+    /// nothing did, and in a build without the core's `a11y`, which
+    /// stores none (M92/T92.23, R-g-widgets-8).
+    pub fn label(&self) -> &'static str {
+        self.label.get()
     }
 }
 
 impl SearchField {
     /// Name this control for a screen reader (M54/T54.3). A no-op in a build without `a11y`, which
     /// carries no name.
-    #[allow(unused_variables)]
     pub fn set_label(&mut self, label: &'static str) {
-        #[cfg(feature = "a11y")]
-        {
-            self.label = label;
-        }
+        self.label = fulgurite::widget::SpokenName::new(label);
+    }
+
+    /// The name [`set_label`](Self::set_label) wrote. Empty when
+    /// nothing did, and in a build without the core's `a11y`, which
+    /// stores none (M92/T92.23, R-g-widgets-8).
+    pub fn label(&self) -> &'static str {
+        self.label.get()
     }
 }

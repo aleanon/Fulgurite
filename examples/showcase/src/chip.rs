@@ -105,7 +105,7 @@ impl Node for StatusChip {
         out.text_weighted([x, y, x + m.w, y + m.h], &self.text, s.font_size, s.font_weight, s.fg);
     }
 
-    #[cfg(feature = "agent")]
+    fulgurite::observe_items! {
     fn probe(&mut self, cx: &mut LayoutCx, limits: Constraints, style: &[Style], st: &mut [NodeState], i: usize) -> Size {
         if self.text.is_empty() {
             return record_painted(st, i, limits, Size::default(), &style[i]);
@@ -115,20 +115,22 @@ impl Node for StatusChip {
         let content = Size { w: m.w + pad.horizontal(), h: m.h + pad.vertical() };
         record_painted(st, i, limits, resolve_self(limits, &style[i], content), &style[i])
     }
+    }
 
     fulgurite::leaf_common!(StatusChip, 0, nohit);
 
-    #[cfg(feature = "agent")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::Label);
         node.set_value(self.text.as_str());
+    }
     }
 }
 

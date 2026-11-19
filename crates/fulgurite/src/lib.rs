@@ -200,17 +200,18 @@ pub mod observe;
 /// Whether this build of the core has `observe` on — M48/T48.9 (R12-F3).
 ///
 /// A dependent crate's `cfg` cannot see another crate's features, so a
-/// crate whose `observe` impls are gated on its *own* feature asks this
-/// instead. `fulgurite-widgets` does: an agent build that turns on the
-/// core's `observe` without the widgets' reported every widget as
-/// `GenericContainer`, silently, and now fails to compile, naming the
-/// feature (`docs/results-widget-crate.md`, "One feature seam").
+/// test that must know which graph it runs in asks this. **Code does not
+/// branch on it**: an item that exists only under the feature is written
+/// inside [`observe_items!`], which decides it here, where the feature
+/// lives (M92/T92.23). Until then `fulgurite-widgets` gated on a feature
+/// of its own and used this constant to refuse the graph where the two
+/// disagreed (`docs/results-widget-crate.md`, "One feature seam").
 pub const OBSERVE: bool = cfg!(feature = "observe");
 
-/// Whether this build of the core has `a11y` on — M54/T54.1. The same
-/// seam as [`OBSERVE`], one level down: `a11y` gates every widget's
-/// `Node::observe`, and a widgets crate whose own `a11y` is off would
-/// report `GenericContainer` for all of them. `observe` implies `a11y`.
+/// Whether this build of the core has `a11y` on — M54/T54.1. As
+/// [`OBSERVE`], one level down: `a11y` puts `Node::observe` on the trait,
+/// and a widget's impl of it is written inside [`a11y_items!`]. `observe`
+/// implies `a11y`.
 pub const A11Y: bool = cfg!(feature = "a11y");
 pub mod overlay;
 // What a host loop does between frames, on plain durations (M92/T92.35).

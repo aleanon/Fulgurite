@@ -543,18 +543,19 @@ impl<W: Widget> Node for ScrollView<W> {
         }
     }
 
+    fulgurite::a11y_items! {
     /// A scroll view — M54/T54.3; it reported `GenericContainer`.
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         use fulgurite::observe::accesskit::Role;
         node.set_role(Role::ScrollView);
+    }
     }
 }
 

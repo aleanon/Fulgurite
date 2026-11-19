@@ -2512,6 +2512,51 @@ mod tests {
         three_to_one(&[("SHOW_LIGHT", SHOW_LIGHT), ("Palette::LIGHT", Palette::LIGHT)]);
     }
 
+    /// **The default build speaks its own navigation** — M92/T92.23
+    /// (R-g-api-7).
+    ///
+    /// The showcase's default feature is `a11y`: the build a screen
+    /// reader meets. `NavRow` and `StatusChip` are this crate's own
+    /// widgets, and until M92 their `observe` was behind this crate's
+    /// `agent` feature, so in that build every sidebar row and the status
+    /// chip were announced as a nameless `GenericContainer`. M57/D7's
+    /// drive could not see it: it reads the tree over the agent's socket,
+    /// where the impls existed. This reads [`Session::a11y_tree`], which
+    /// every build has, in a build where `agent` is off — a build with it
+    /// on does not compile this test, so it cannot pass by feature
+    /// unification.
+    #[cfg(all(feature = "a11y", not(feature = "agent")))]
+    #[test]
+    fn the_default_build_speaks_its_own_navigation() {
+        use fulgurite::observe::accesskit::Role;
+        use fulgurite_shell::session::{Crashing, Local, Session};
+        // An entry whose demo carries state, so the chip has text.
+        let entry = CATALOG.iter().position(|e| e.name == "Slider").expect("setup: no Slider entry");
+        let mut s = Local::from_program(program(entry, false), Crashing);
+        fulgurite_shell::fonts::lend(&mut s);
+        s.resize(1100, 720);
+        s.frame(0.0, 1100, 720);
+        let tree = s.a11y_tree().expect("an `a11y` build's session builds a tree").update;
+
+        let tabs: Vec<&str> =
+            tree.nodes.iter().filter(|(_, n)| n.role() == Role::Tab).filter_map(|(_, n)| n.label()).collect();
+        let headings = tree.nodes.iter().filter(|(_, n)| n.role() == Role::Heading && n.label().is_some()).count();
+        let readout = fulgurite::style::index_of_wid(<Screen as Widget>::SUB_TABLE, "readout").expect("setup: no #readout");
+        let (_, chip) = tree.nodes.iter().find(|(id, _)| id.0 == readout as u64 + 1).expect("setup: #readout is not in the tree");
+        println!(
+            "agent feature {}; sidebar: {} named tabs, {headings} named headings / {} tree nodes; #readout: role {:?}, value {:?}",
+            cfg!(feature = "agent"),
+            tabs.len(),
+            tree.nodes.len(),
+            chip.role(),
+            chip.value()
+        );
+        assert!(tabs.contains(&"Slider"), "no sidebar row is a Tab named \"Slider\": the rows are silent ({} named tabs)", tabs.len());
+        assert!(headings >= 1, "no sidebar group heading is a named Heading");
+        assert_eq!(chip.role(), Role::Label, "the status chip publishes no role");
+        assert!(chip.value().is_some_and(|v| !v.is_empty()), "the status chip publishes no text: {:?}", chip.value());
+    }
+
     /// **The same under the dark palettes** — M54/T54.5 measured it red
     /// (120 of 446 runs under 3:1, 2026-09-27): the widgets' own defaults
     /// were light-theme *values*, not palette roles. M57/A8 made them

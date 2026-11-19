@@ -659,13 +659,72 @@ pub trait Node {
     /// Write [`node_count!`](crate::node_count) in a hand-written impl —
     /// it names no child, so it cannot be forwarded wrongly;
     /// `leaf_common!` and the derive emit it.
-    #[cfg(feature = "observe")]
+    ///
+    /// **Required in every build** since M92/T92.23 (R-g-feat-4), though
+    /// only the agent calls it. While it existed only under `observe`, a
+    /// hand-written impl without the line built in a default graph and
+    /// failed with E0046 in any graph that turned the agent on, so the
+    /// feature did not add: it reshaped the trait under a crate that had
+    /// not asked. Its cost where nothing calls it is
+    /// `docs/results-embedded.md`'s ("`node_count` in every build").
     fn node_count(&self) -> usize;
 
     /// Cheap scalar introspection for the per-frame audit.
     #[cfg(feature = "observe")]
     #[allow(unused_variables)]
     fn stats(&self, out: &mut crate::desc::NodeStats) {}}
+
+/// **A widget's accessible name, stored only where something can read
+/// it** — M92/T92.23 (R-g-widgets-8).
+///
+/// A `&'static str` when the core is built with `a11y`, and a zero-sized
+/// type otherwise: a firmware's `Ui` is a const-asserted size and nobody
+/// can read it aloud, so it does not carry the pointer. The type is the
+/// same in both builds, so a widget declares one **private** field of it
+/// and offers `set_label` and `label` in every build.
+///
+/// Before M92 the widgets declared `#[cfg(feature = "a11y")] pub label:
+/// &'static str` beside their other public fields, on a feature of the
+/// widget crate's own. A struct literal, or a read of the field, that
+/// compiled in one graph stopped compiling when anything in another
+/// turned that feature on, so the feature did not add.
+///
+/// ```
+/// use fulgurite::widget::SpokenName;
+/// let n = SpokenName::new("Volume");
+/// // The name where the core has `a11y`, the empty string where it has not.
+/// assert_eq!(n.get(), if fulgurite::A11Y { "Volume" } else { "" });
+/// assert_eq!(SpokenName::NONE.get(), "");
+/// ```
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SpokenName(#[cfg(feature = "a11y")] &'static str);
+
+impl SpokenName {
+    /// No name: what a control that shows its own text needs.
+    pub const NONE: Self = Self::new("");
+
+    /// `name`, kept where the core has `a11y` and dropped where it has not.
+    #[allow(unused_variables)]
+    pub const fn new(name: &'static str) -> Self {
+        SpokenName(
+            #[cfg(feature = "a11y")]
+            name,
+        )
+    }
+
+    /// The name, or the empty string: when none was set, and in every
+    /// build without the core's `a11y`.
+    pub const fn get(self) -> &'static str {
+        #[cfg(feature = "a11y")]
+        {
+            self.0
+        }
+        #[cfg(not(feature = "a11y"))]
+        {
+            ""
+        }
+    }
+}
 
 /// The compile-time half: facts about a widget's shape.
 pub trait Widget: Node {

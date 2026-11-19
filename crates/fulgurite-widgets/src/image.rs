@@ -63,8 +63,7 @@ pub struct Image {
     /// What the picture shows, for a screen reader — M54/T54.3. Empty is
     /// decoration and publishes no name. Only with `a11y` (a build nobody
     /// reads aloud does not carry it); write it through `set_alt`.
-    #[cfg(feature = "a11y")]
-    pub alt: &'static str,
+    alt: fulgurite::widget::SpokenName,
 }
 
 impl Image {
@@ -75,8 +74,7 @@ impl Image {
             fit: Fit::default(),
             tint: Color(255, 255, 255, 255),
             frame: 0,
-            #[cfg(feature = "a11y")]
-            alt: "",
+            alt: fulgurite::widget::SpokenName::NONE,
         }
     }
 
@@ -191,21 +189,22 @@ impl Node for Image {
         self
     }
 
+    fulgurite::a11y_items! {
     /// An image, named by [`Image::alt`] — M54/T54.3 (R15-F3).
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         use fulgurite::observe::accesskit::Role;
         node.set_role(Role::Image);
-        if !self.alt.is_empty() {
-            node.set_label(self.alt);
+        if !self.alt.get().is_empty() {
+            node.set_label(self.alt.get());
         }
+    }
     }
 }
 
@@ -218,11 +217,14 @@ impl<S> fulgurite::event::Handlers<S> for Image {
 impl Image {
     /// Describe this image for a screen reader (M54/T54.3). A no-op in a build without `a11y`, which
     /// carries no name.
-    #[allow(unused_variables)]
     pub fn set_alt(&mut self, alt: &'static str) {
-        #[cfg(feature = "a11y")]
-        {
-            self.alt = alt;
-        }
+        self.alt = fulgurite::widget::SpokenName::new(alt);
+    }
+
+    /// The alternative text [`set_alt`](Self::set_alt) wrote. Empty when
+    /// nothing did, and in a build without the core's `a11y`, which
+    /// stores none (M92/T92.23, R-g-widgets-8).
+    pub fn alt(&self) -> &'static str {
+        self.alt.get()
     }
 }

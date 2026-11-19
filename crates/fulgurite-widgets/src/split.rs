@@ -341,22 +341,23 @@ impl<A: Widget, B: Widget, const V: bool> Node for SplitPane<A, B, V> {
         }
     }
 
-    #[cfg(feature = "a11y")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
-        node: &mut accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(accesskit::Role::Splitter);
+        node.set_role(fulgurite::observe::accesskit::Role::Splitter);
         // **A readable value as well as a numeric one.** A drive reads
         // `value`; `set_numeric_value` is for a screen reader's own
         // formatting. Publishing only the second is what `RangeSlider`
         // had to fix in T27.5, and this had the same gap.
-        node.set_value(alloc::format!("{:.2}", self.split));
+        node.set_value(fulgurite::observe::alloc::format!("{:.2}", self.split));
         node.set_numeric_value(self.split as f64);
+    }
     }
 }
 
@@ -685,20 +686,21 @@ impl<W: Widget, S: TextStorage> Node for Collapsible<W, S> {
         }
     }
 
-    #[cfg(feature = "a11y")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
-        node: &mut accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(accesskit::Role::DisclosureTriangle);
+        node.set_role(fulgurite::observe::accesskit::Role::DisclosureTriangle);
         node.set_label(self.title.as_ref());
         node.set_expanded(self.open);
-        node.add_action(if self.open { accesskit::Action::Collapse } else { accesskit::Action::Expand });
+        node.add_action(if self.open { fulgurite::observe::accesskit::Action::Collapse } else { fulgurite::observe::accesskit::Action::Expand });
         node.set_value(if self.open { "expanded" } else { "collapsed" });
+    }
     }
 }
 
@@ -1207,24 +1209,25 @@ where
         }
     }
 
-    #[cfg(feature = "a11y")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
-        node: &mut accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(accesskit::Role::Group);
+        node.set_role(fulgurite::observe::accesskit::Role::Group);
         // The three fractions, so a drive can assert a drag without
         // reading pixels.
-        node.set_value(alloc::format!(
+        node.set_value(fulgurite::observe::alloc::format!(
             "{:.2},{:.2},{:.2}",
             self.v,
             self.left,
             self.right
         ));
+    }
     }
 }
 

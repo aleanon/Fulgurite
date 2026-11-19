@@ -48,8 +48,8 @@ SETS=(
     # T92.22: no backend of the crate's own at all. It compiles, by
     # decision: a program's own backend can be the only one.
     "fulgurite-winit|$N --features x11"
-    # R-g-close-6: these two did not build together until `agent` turned
-    # the widgets' `observe` on.
+    # R-g-close-6: these two did not build together while the widgets
+    # gated on a feature of their own (closed for good by M92/T92.23).
     "fulgurite-winit|--features agent,a11y"
     # The two below have no `software`: the GPU alone, no softbuffer.
     "fulgurite-winit|$N --features x11,gpu-vulkan"

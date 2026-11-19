@@ -26,8 +26,6 @@
 // `alloc`, not the std prelude: this crate is `no_std` when the
 // `std` feature is off (M13/T13.1).
 // Only the accesskit `extra` arg needs it, and that is observe-gated.
-#[cfg(feature = "a11y")]
-use alloc::vec::Vec;
 
 use fulgurite::desc::{NodeDesc, NodeState, NO_PARENT};
 use fulgurite::display::{Color, Painter};
@@ -60,8 +58,7 @@ pub struct Slider {
     /// **Only with `a11y`**: a build nobody can read aloud — the firmware
     /// — does not carry it (its `Ui` is a const-asserted size). Write it
     /// through `set_label`, which every build has.
-    #[cfg(feature = "a11y")]
-    pub label: &'static str,
+    label: fulgurite::widget::SpokenName,
     /// The knob's diameter from the last layout: the knob's *centre*
     /// travels `[knob / 2, track_w - knob / 2]`, and a pointer maps over
     /// that span (M57/B14), so both ends are reachable with the knob under
@@ -77,8 +74,7 @@ pub struct Slider {
 impl Default for Slider {
     fn default() -> Self {
         Slider { value: 0.0, step: 0.05, track_w: 0.0, knob: 0.0, grab: 0.0,
-            #[cfg(feature = "a11y")]
-            label: "",
+            label: fulgurite::widget::SpokenName::NONE,
         }
     }
 }
@@ -318,14 +314,14 @@ impl Node for Slider {
         self
     }
 
-    #[cfg(feature = "a11y")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         use fulgurite::observe::accesskit::Role;
         node.set_role(Role::Slider);
@@ -334,13 +330,14 @@ impl Node for Slider {
         node.add_action(Ak::Increment);
         node.add_action(Ak::Decrement);
         node.add_action(Ak::SetValue);
-        if !self.label.is_empty() {
-            node.set_label(self.label);
+        if !self.label.get().is_empty() {
+            node.set_label(self.label.get());
         }
         node.set_numeric_value(self.value as f64);
         node.set_min_numeric_value(0.0);
         node.set_max_numeric_value(1.0);
         node.set_numeric_value_step(self.step as f64);
+    }
     }
 }
 
@@ -355,11 +352,14 @@ impl<S> fulgurite::event::Handlers<S> for Slider {
 impl Slider {
     /// Name this control for a screen reader (M54/T54.3). A no-op in a build without `a11y`, which
     /// carries no name.
-    #[allow(unused_variables)]
     pub fn set_label(&mut self, label: &'static str) {
-        #[cfg(feature = "a11y")]
-        {
-            self.label = label;
-        }
+        self.label = fulgurite::widget::SpokenName::new(label);
+    }
+
+    /// The name [`set_label`](Self::set_label) wrote. Empty when
+    /// nothing did, and in a build without the core's `a11y`, which
+    /// stores none (M92/T92.23, R-g-widgets-8).
+    pub fn label(&self) -> &'static str {
+        self.label.get()
     }
 }

@@ -144,20 +144,21 @@ impl Node for Divider {
     // "no `observe`" above that impl until M91 (R-l-53).
     fulgurite::leaf_common!(Divider, 0, nohit);
 
+    fulgurite::a11y_items! {
     /// **Hidden from a reader on purpose** — M57/D7. It is layout, not
     /// content; published as a nameless `GenericContainer` it read as a
     /// control that says nothing, and the live accessibility sweep
     /// flagged every filler in the showcase's grid rows.
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_hidden();
+    }
     }
 }
 
@@ -291,19 +292,20 @@ impl<S: TextStorage> Node for Badge<S> {
         out.text_weighted([x, r[1] + s.pad.1, x + m.w, r[3] - s.pad.3], self.text.as_ref(), s.font_size, s.font_weight, s.fg);
     }
 
+    fulgurite::a11y_items! {
     /// What it reads — M48/T48.6 (R13-F4): it had no `observe`, so the agent
     /// saw a `GenericContainer` with no text.
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::Label);
         node.set_value(self.text.as_ref());
+    }
     }
 
     fulgurite::leaf_common!(Badge<S>, 0, nohit);
@@ -472,6 +474,7 @@ impl<T: TextStorage, S: 'static> Node for Chip<T, S> {
         record_painted(st, i, limits, size, &me)
     }
 
+    fulgurite::a11y_items! {
     /// What a screen reader and the agent are told — M57/A17
     /// (`docs/plan-widget-fixes.md`). This published nothing at all
     /// (`GenericContainer`, no value) until M57.
@@ -483,14 +486,13 @@ impl<T: TextStorage, S: 'static> Node for Chip<T, S> {
     /// which the pass's activation routes to `on_click` as Enter does;
     /// with `on_click` or `selected` it reports `toggled`, a toggle
     /// button's pressed state, so a filter chip says whether it is on.
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         use fulgurite::observe::accesskit as ak;
         node.set_role(ak::Role::Button);
@@ -501,6 +503,7 @@ impl<T: TextStorage, S: 'static> Node for Chip<T, S> {
         if self.on_click.is_some() || self.selected {
             node.set_toggled(if self.selected { ak::Toggled::True } else { ak::Toggled::False });
         }
+    }
     }
 
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
@@ -685,18 +688,19 @@ impl<S: TextStorage> Node for Avatar<S> {
         out.pop_clip();
     }
 
+    fulgurite::a11y_items! {
     /// An image, labelled by its initials — M48/T48.6.
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::Image);
         node.set_label(self.initials.as_ref());
+    }
     }
 
     fulgurite::leaf_common!(Avatar<S>, 0, nohit);
@@ -888,20 +892,21 @@ impl Node for Icon {
         }
     }
 
+    fulgurite::a11y_items! {
     /// An image, labelled by its symbol's name — M48/T48.6. The review
     /// listed eight widgets with no `observe`; the coverage walk found this
     /// ninth.
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::Image);
-        node.set_label(alloc::format!("{:?}", self.symbol));
+        node.set_label(fulgurite::observe::alloc::format!("{:?}", self.symbol));
+    }
     }
 
     fulgurite::leaf_common!(Icon, 0, nohit);

@@ -113,8 +113,7 @@ pub struct Select<S: 'static, D: 'static> {
     /// trigger shows the chosen option; this says what is being chosen.
     /// Empty by default, and not published when empty. Only with `a11y`;
     /// write it through `set_label`, which every build has.
-    #[cfg(feature = "a11y")]
-    pub label: &'static str,
+    label: fulgurite::widget::SpokenName,
     /// **The current choice, for the menu to mark** — M57/B21. Controlled,
     /// like the trigger's label: the application writes it. The reopened
     /// menu marked nothing (`docs/widget-audit.md`, Select).
@@ -128,8 +127,7 @@ impl<S: 'static, D: 'static> Default for Select<S, D> {
         let mut menu = SelectMenu::<S, D>::default();
         menu.anchor = Anchor::Below;
         Select { trigger: Trigger::<S>::default(), menu, on_dismiss: |_, _| {}, current: None, highlight: None,
-            #[cfg(feature = "a11y")]
-            label: "",
+            label: fulgurite::widget::SpokenName::NONE,
         }
     }
 }
@@ -401,24 +399,25 @@ impl<S: 'static, D: 'static> Node for Select<S, D> {
         }
     }
 
+    fulgurite::a11y_items! {
     /// A combo box: its name, the option showing, and whether the menu is
     /// open — M54/T54.3 (R15-F3). It reported `GenericContainer` until then.
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         use fulgurite::observe::accesskit::Role;
         node.set_role(Role::ComboBox);
-        if !self.label.is_empty() {
-            node.set_label(self.label);
+        if !self.label.get().is_empty() {
+            node.set_label(self.label.get());
         }
         node.set_value(self.trigger.label.as_str());
         node.set_expanded(self.menu.open);
+    }
     }
 }
 
@@ -440,11 +439,14 @@ impl<S: 'static, D: 'static> fulgurite::event::Handlers<S> for Select<S, D> {
 impl<S: 'static, D: 'static> Select<S, D> {
     /// Name this control for a screen reader (M54/T54.3). A no-op in a build without `a11y`, which
     /// carries no name.
-    #[allow(unused_variables)]
     pub fn set_label(&mut self, label: &'static str) {
-        #[cfg(feature = "a11y")]
-        {
-            self.label = label;
-        }
+        self.label = fulgurite::widget::SpokenName::new(label);
+    }
+
+    /// The name [`set_label`](Self::set_label) wrote. Empty when
+    /// nothing did, and in a build without the core's `a11y`, which
+    /// stores none (M92/T92.23, R-g-widgets-8).
+    pub fn label(&self) -> &'static str {
+        self.label.get()
     }
 }

@@ -63,28 +63,20 @@
 #[cfg(feature = "alloc")]
 extern crate alloc;
 
-// **The feature seam fails the build** — M48/T48.9 (R12-F3,
-// `docs/plan-agent-truth.md` §2.4). Every widget's `observe` impl is
-// gated on THIS crate's `observe`, not the core's, so a build that turned
-// on the core's (every agent build does) without this one's got a working
-// agent that reported every widget here as `GenericContainer` with no
-// text, and no warning. This fires in exactly the unified graph that has
-// that defect. `scripts/check_feature_seam.sh` shows it both ways.
-const _: () = assert!(
-    !fulgurite::OBSERVE || cfg!(feature = "observe"),
-    "fulgurite has `observe` on and fulgurite-widgets does not, so every widget would \
-     report `GenericContainer` to the agent: enable `fulgurite-widgets/observe` (M48/T48.9)"
-);
-// **The same seam, one level down** — M54/T54.1. Every widget's
-// `Node::observe` is gated on THIS crate's `a11y` since the split, so a
-// screen-reader build that turned on the core's `a11y` without this one's
-// would announce every widget here as `GenericContainer`.
-// `scripts/check_feature_seam.sh` shows it both ways, for both features.
-const _: () = assert!(
-    !fulgurite::A11Y || cfg!(feature = "a11y"),
-    "fulgurite has `a11y` on and fulgurite-widgets does not, so every widget would \
-     report `GenericContainer` to a screen reader: enable `fulgurite-widgets/a11y` (M54/T54.1)"
-);
+// **There is no feature seam** — M92/T92.23 (R-g-feat-9, R-g-api-7).
+// Every widget's `observe`, `probe` and `stats` is written inside
+// `fulgurite::a11y_items!` or `fulgurite::observe_items!`, which expand
+// when the CORE has the feature. This crate's `a11y` and `observe` only
+// forward to the core's; a graph that turns the core's on some other way
+// gets the same widgets, speaking.
+//
+// Until then each impl was behind a `cfg` on this crate's own feature. A
+// graph with the core's on and this one's off built a working agent, or
+// screen reader, that reported every widget here as `GenericContainer`
+// (M30); M48/T48.9 and M54/T54.1 turned that into two const assertions
+// that refused the build, which made two of the window crate's own
+// features unusable together (R-g-close-6). `scripts/check_feature_seam.sh`
+// builds the graphs the assertions refused and reads the roles.
 
 // ---- M30: the widgets that used to live in the core ------------------
 //

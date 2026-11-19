@@ -419,9 +419,9 @@ impl<S: TextStorage> Node for Label<S> {
         record_painted(st, i, limits, resolve_self(limits, &style[i], boxed), &style[i])
     }
 
+    fulgurite::observe_items! {
     /// Measure without touching the memo — see [`Node::probe`]. The
     /// dirty bit is left alone too: a probe is a question, not a frame.
-    #[cfg(feature = "observe")]
     fn probe(
         &mut self,
         cx: &mut LayoutCx,
@@ -441,23 +441,25 @@ impl<S: TextStorage> Node for Label<S> {
         let boxed = Size { w: content.w + pad.horizontal(), h: content.h + pad.vertical() };
         record_painted(st, i, limits, resolve_self(limits, &style[i], boxed), &style[i])
     }
+    }
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
         self.paint_ground(st, i, out);
         self.paint_run(st, i, out);
     }
     fulgurite::leaf_common!(Label<S>, 0);
 
-    #[cfg(feature = "a11y")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
-        node: &mut accesskit::Node,
-        _extra: &mut Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(accesskit::Role::Label);
+        node.set_role(fulgurite::observe::accesskit::Role::Label);
         node.set_value(self.text.get().as_ref());
+    }
     }
 }
 
@@ -509,20 +511,21 @@ impl Node for Fixed {
     }
     fulgurite::leaf_common!(Fixed, NodeDesc::RIGID);
 
+    fulgurite::a11y_items! {
     /// **Hidden from a reader on purpose** — M57/D7. It is layout, not
     /// content; published as a nameless `GenericContainer` it read as a
     /// control that says nothing, and the live accessibility sweep
     /// flagged every filler in the showcase's grid rows.
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_hidden();
+    }
     }
 }
 
@@ -580,20 +583,21 @@ impl Node for Spacer {
     // `examples/glass` (found 2026-09-11).
     fulgurite::leaf_common!(Spacer, 0, nohit);
 
+    fulgurite::a11y_items! {
     /// **Hidden from a reader on purpose** — M57/D7. It is layout, not
     /// content; published as a nameless `GenericContainer` it read as a
     /// control that says nothing, and the live accessibility sweep
     /// flagged every filler in the showcase's grid rows.
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_hidden();
+    }
     }
 }
 
@@ -765,8 +769,8 @@ impl<S: 'static, T: TextStorage, const ROW: bool> Node for Button<S, T, ROW> {
             st[i].fg,
         );
     }
+    fulgurite::observe_items! {
     /// Measure without touching the memo — see [`Node::probe`].
-    #[cfg(feature = "observe")]
     fn probe(
         &mut self,
         cx: &mut LayoutCx,
@@ -785,20 +789,22 @@ impl<S: 'static, T: TextStorage, const ROW: bool> Node for Button<S, T, ROW> {
         let content = Size { w: text.w + pad.horizontal(), h: text.h + pad.vertical() };
         record_painted(st, i, limits, resolve_self(limits, &style[i], content), &style[i])
     }
+    }
     fulgurite::leaf_common!(Button<S, T, ROW>, NodeDesc::FOCUSABLE);
 
-    #[cfg(feature = "a11y")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
-        node: &mut accesskit::Node,
-        _extra: &mut Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(accesskit::Role::Button);
+        node.set_role(fulgurite::observe::accesskit::Role::Button);
         node.set_label(self.label.as_ref());
-        node.add_action(accesskit::Action::Click);
+        node.add_action(fulgurite::observe::accesskit::Action::Click);
+    }
     }
 }
 

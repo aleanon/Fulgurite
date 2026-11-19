@@ -66,8 +66,6 @@
 // `std` feature is off (M13/T13.1), and absent entirely without the
 // `alloc` feature (T13.4).
 // Only the accesskit `extra` arg needs it, and that is observe-gated.
-#[cfg(feature = "a11y")]
-use alloc::vec::Vec;
 
 use fulgurite::cx::LayoutCx;
 use fulgurite::desc::{NodeDesc, NodeState, NO_PARENT};
@@ -151,8 +149,7 @@ pub struct TextInput<S: TextBuffer = fulgurite::text::DefaultTextStorage> {
     /// **Only with `a11y`**: a build nobody can read aloud — the firmware
     /// — does not carry it (its `Ui` is a const-asserted size). Write it
     /// through `set_label`, which every build has.
-    #[cfg(feature = "a11y")]
-    pub label: &'static str,
+    label: fulgurite::widget::SpokenName,
     /// Shows its text and takes focus, but **edits nothing** — M57/B20.
     ///
     /// For a control that displays a value it owns elsewhere: a pick list's
@@ -204,8 +201,7 @@ impl<S: TextBuffer> Default for TextInput<S> {
             pad_left: 0.0,
             caret_color: None,
             selection_color: None,
-            #[cfg(feature = "a11y")]
-            label: "",
+            label: fulgurite::widget::SpokenName::NONE,
             read_only: false,
             placeholder: "",
             submitted: false,
@@ -771,6 +767,7 @@ impl<S: TextBuffer> Node for TextInput<S> {
         fulgurite::ops::record_painted(st, i, limits, size, &me)
     }
 
+    fulgurite::observe_items! {
     /// Measure without touching what paint reads — M41/T41.4, R1-F5.
     ///
     /// The provided probe is `layout`, and `layout` writes the scroll
@@ -787,7 +784,6 @@ impl<S: TextBuffer> Node for TextInput<S> {
     /// key has no width since M45/T45.2, so the probe asks it the same
     /// question `layout` does — and a cold one is measured into a local
     /// and not kept.
-    #[cfg(feature = "observe")]
     fn probe(
         &mut self,
         cx: &mut LayoutCx,
@@ -812,6 +808,7 @@ impl<S: TextBuffer> Node for TextInput<S> {
         let padded =
             Size { w: content.w + me.padding.horizontal(), h: content.h + me.padding.vertical() };
         fulgurite::ops::record_painted(st, i, limits, resolve_self(limits, &me, padded), &me)
+    }
     }
 
     /// **The scroll is decided here, against the final box — never in
@@ -1086,18 +1083,18 @@ impl<S: TextBuffer> Node for TextInput<S> {
         self
     }
 
-    #[cfg(feature = "a11y")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::TextInput);
-        if !self.label.is_empty() {
-            node.set_label(self.label);
+        if !self.label.get().is_empty() {
+            node.set_label(self.label.get());
         }
         node.set_value(self.text.as_ref());
         // Published, so a reader (and the drive's IME check) knows this
@@ -1105,6 +1102,7 @@ impl<S: TextBuffer> Node for TextInput<S> {
         if self.read_only {
             node.set_read_only();
         }
+    }
     }
 }
 
@@ -1117,11 +1115,14 @@ impl<S: TextBuffer, A> fulgurite::event::Handlers<A> for TextInput<S> {
 impl<S: TextBuffer> TextInput<S> {
     /// Name this control for a screen reader (M54/T54.3). A no-op in a build without `a11y`, which
     /// carries no name.
-    #[allow(unused_variables)]
     pub fn set_label(&mut self, label: &'static str) {
-        #[cfg(feature = "a11y")]
-        {
-            self.label = label;
-        }
+        self.label = fulgurite::widget::SpokenName::new(label);
+    }
+
+    /// The name [`set_label`](Self::set_label) wrote. Empty when
+    /// nothing did, and in a build without the core's `a11y`, which
+    /// stores none (M92/T92.23, R-g-widgets-8).
+    pub fn label(&self) -> &'static str {
+        self.label.get()
     }
 }

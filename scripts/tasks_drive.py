@@ -414,9 +414,10 @@ if backend == "gpu":
     sys.exit(0)
 
 
-# M48/T48.9 (R12-F3): the widgets' `observe` is on in this build, or a
-# Label reads as GenericContainer -- which the widgets crate now refuses
-# to compile. The accept direction of scripts/check_feature_seam.sh.
+# M48/T48.9 (R12-F3): a Label publishes its role in an agent build. It
+# read GenericContainer where the widgets' own `observe` was left off;
+# since M92/T92.23 they follow the core's, and scripts/check_feature_seam.sh
+# reads the same role in the graph that used to be silent.
 role = call("ui.resolve", {"selector": "#status"}).get("role")
 print(f"  ..  #status role {role!r} (must be 'Label')")
 if role != "Label":

@@ -607,18 +607,19 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Pad<KIND, N, S> {
         fulgurite::ops::record_painted(st, i, limits, s, &me)
     }
 
+    fulgurite::a11y_items! {
     /// What a screen reader and the agent are told — M57/A17.
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         // The pad is a grid of choices: swatches, days, times, files.
         node.set_role(fulgurite::observe::accesskit::Role::Grid);
+    }
     }
 
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
@@ -791,14 +792,15 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Pad<KIND, N, S> {
 
     fulgurite::leaf_common!(Pad<KIND, N, S>, 0);
 
+    fulgurite::observe_items! {
     /// The names a file list could not hold, for `W1013` (M92/T92.92).
     /// The other kinds hold none and have no capacity to exceed.
-    #[cfg(feature = "observe")]
     fn stats(&self, out: &mut fulgurite::desc::NodeStats) {
         if KIND == FILE {
             out.dropped = Some(self.dropped);
             out.capacity = Some(N as u32);
         }
+    }
     }
 }
 
@@ -832,8 +834,7 @@ pub struct Picker<const KIND: u8, const N: usize, S: TextStorage = &'static str>
     /// **Only with `a11y`**: a build nobody can read aloud — the firmware
     /// — does not carry it (its `Ui` is a const-asserted size). Write it
     /// through `set_label`, which every build has.
-    #[cfg(feature = "a11y")]
-    pub label: &'static str,
+    label: fulgurite::widget::SpokenName,
     /// The trigger text's line height, from layout.
     line_h: f32,
 }
@@ -841,8 +842,7 @@ pub struct Picker<const KIND: u8, const N: usize, S: TextStorage = &'static str>
 impl<const KIND: u8, const N: usize, S: TextStorage> Default for Picker<KIND, N, S> {
     fn default() -> Self {
         Picker { pad: Popup::new(Pad::<KIND, N, S>::default()), trigger: Size { w: 0.0, h: 0.0 }, line_h: 0.0,
-            #[cfg(feature = "a11y")]
-            label: "",
+            label: fulgurite::widget::SpokenName::NONE,
         }
     }
 }
@@ -1213,22 +1213,23 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Picker<KIND, N, S>
         }
     }
 
-    #[cfg(feature = "a11y")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
-        node: &mut accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(accesskit::Role::ComboBox);
-        if !self.label.is_empty() {
-            node.set_label(self.label);
+        node.set_role(fulgurite::observe::accesskit::Role::ComboBox);
+        if !self.label.get().is_empty() {
+            node.set_label(self.label.get());
         }
         node.set_value(self.text());
         node.set_expanded(self.pad.open);
-        node.add_action(if self.pad.open { accesskit::Action::Collapse } else { accesskit::Action::Expand });
+        node.add_action(if self.pad.open { fulgurite::observe::accesskit::Action::Collapse } else { fulgurite::observe::accesskit::Action::Expand });
+    }
     }
 }
 
@@ -1276,11 +1277,14 @@ pub type FilePicker<const N: usize, S = &'static str> = Picker<FILE, N, S>;
 impl<const KIND: u8, const N: usize, S: TextStorage> Picker<KIND, N, S> {
     /// Name this control for a screen reader (M54/T54.3). A no-op in a build without `a11y`, which
     /// carries no name.
-    #[allow(unused_variables)]
     pub fn set_label(&mut self, label: &'static str) {
-        #[cfg(feature = "a11y")]
-        {
-            self.label = label;
-        }
+        self.label = fulgurite::widget::SpokenName::new(label);
+    }
+
+    /// The name [`set_label`](Self::set_label) wrote. Empty when
+    /// nothing did, and in a build without the core's `a11y`, which
+    /// stores none (M92/T92.23, R-g-widgets-8).
+    pub fn label(&self) -> &'static str {
+        self.label.get()
     }
 }

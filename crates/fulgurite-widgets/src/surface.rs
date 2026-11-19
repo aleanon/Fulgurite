@@ -152,18 +152,19 @@ impl<W: Widget> Widget for Card<W> {
 
 impl<W: Widget> Node for Card<W> {
     fulgurite::node_count!();
+    fulgurite::a11y_items! {
     /// A group: the card announces its content, which describes itself —
     /// M48/T48.6. `Card` has no title of its own to label it with.
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::Group);
+    }
     }
 
     fn kind_name(&self) -> &'static str {
@@ -872,20 +873,21 @@ impl<S: TextStorage> Node for Toast<S> {
         }
     }
 
+    fulgurite::a11y_items! {
     /// A status message, with its text — M48/T48.6.
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::Status);
         node.set_value(self.text.as_ref());
         // Announced when it appears, without taking focus — M54/T54.3.
         node.set_live(fulgurite::observe::accesskit::Live::Polite);
+    }
     }
 
     fulgurite::leaf_common!(Toast<S>, 0);
@@ -1056,19 +1058,20 @@ const fn max_of(a: usize, b: usize) -> usize {
 
 impl<W: Widget, S: TextStorage> Node for Tooltip<W, S> {
     fulgurite::node_count!();
+    fulgurite::a11y_items! {
     /// A group described by its tip's text, whether or not the tip is
     /// showing — what a screen reader reads as the control's hint (M48/T48.6).
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::Group);
         node.set_description(self.tip.content.text.as_ref());
+    }
     }
 
     fn kind_name(&self) -> &'static str {

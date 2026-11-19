@@ -485,25 +485,26 @@ impl<const KIND: u8, const N: usize> Node for Chart<KIND, N> {
         }
     }
 
+    fulgurite::a11y_items! {
     /// A figure, its values as its text — M54/T54.3 (R15-F3): a chart
     /// reported `GenericContainer`, so a screen reader announced nothing
     /// where a sighted user reads the data.
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         use core::fmt::Write;
         node.set_role(fulgurite::observe::accesskit::Role::Figure);
-        let mut v = alloc::string::String::new();
+        let mut v = fulgurite::observe::alloc::string::String::new();
         for (k, x) in self.data.as_slice().iter().enumerate() {
             let _ = write!(v, "{}{x}", if k > 0 { ", " } else { "" });
         }
         node.set_value(v);
+    }
     }
 
     /// A hover picks the bar or point under the pointer (M57/B30, B31);
@@ -525,11 +526,12 @@ impl<const KIND: u8, const N: usize> Node for Chart<KIND, N> {
 
     fulgurite::leaf_common!(Chart<KIND, N>, 0);
 
+    fulgurite::observe_items! {
     /// The values its series could not hold, for `W1013` (M92/T92.92).
-    #[cfg(feature = "observe")]
     fn stats(&self, out: &mut fulgurite::desc::NodeStats) {
         out.dropped = Some(self.data.dropped());
         out.capacity = Some(N as u32);
+    }
     }
 }
 

@@ -394,16 +394,16 @@ impl Node for CommandList {
 
     /// A menu: its entries' labels as its value, comma-separated as
     /// `OptionList`'s are, so a drive reads what it offers without pixels.
-    #[cfg(feature = "a11y")]
     fn observe(
+    fulgurite::a11y_items! {
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
-        node: &mut accesskit::Node,
-        _extra: &mut Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(accesskit::Role::Menu);
+        node.set_role(fulgurite::observe::accesskit::Role::Menu);
         node.set_size_of_set(self.entries.len());
         let mut v = String::new();
         for e in self.entries {
@@ -418,6 +418,7 @@ impl Node for CommandList {
 
 impl<S> fulgurite::event::Handlers<S> for CommandList {
     fn handler(&self, _sel: fulgurite::event::NodeSel) -> Option<fn(&mut S, &EventCtx)> {
+    }
         None
     }
 }
@@ -657,28 +658,29 @@ impl<W: Widget> Node for ContextMenu<W> {
     /// since its content speaks for itself, with AccessKit's
     /// `ShowContextMenu` in its actions: a reader's request reaches
     /// dispatch as `Action::ContextMenu`, which asks at this node's centre
+    fulgurite::a11y_items! {
     /// and bubbles to this node (M90/T90.3). A claim, like
     /// `PullToRefresh`'s.
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         st: &[NodeState],
         i: usize,
         _id: u64,
-        node: &mut accesskit::Node,
-        _extra: &mut Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(accesskit::Role::GenericContainer);
+        node.set_role(fulgurite::observe::accesskit::Role::GenericContainer);
         // None on a node with no area: dispatch refuses an action on a node
         // that is not on screen (`Chooser::observe`'s rule).
         if st[i].size.w > 0.0 && st[i].size.h > 0.0 {
-            node.add_action(accesskit::Action::ShowContextMenu);
+            node.add_action(fulgurite::observe::accesskit::Action::ShowContextMenu);
         }
     }
 }
 
 impl<W, S> fulgurite::event::Handlers<S> for ContextMenu<W>
 where
+    }
     W: Widget + fulgurite::event::Handlers<S>,
 {
     fn handler(&self, sel: fulgurite::event::NodeSel) -> Option<fn(&mut S, &EventCtx)> {
@@ -1099,17 +1101,17 @@ impl Node for MenuBar {
     /// `MenuItem` child per title — its text the label, its drawn cell the
     /// bounds, expanded while its menu is open — so a reader meets each
     /// title where it is and the agent's `~=` finds one by its text. The
+    fulgurite::a11y_items! {
     /// open menu speaks for itself as a `Menu`.
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         st: &[NodeState],
         i: usize,
         id: u64,
-        node: &mut accesskit::Node,
-        extra: &mut Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(accesskit::Role::MenuBar);
+        node.set_role(fulgurite::observe::accesskit::Role::MenuBar);
         let mut v = String::new();
         for s in self.sections {
             if !v.is_empty() {
@@ -1124,16 +1126,16 @@ impl Node for MenuBar {
         }
         for (k, sec) in self.sections.iter().enumerate() {
             let Some(&(a, b)) = self.spans.get(k) else { break };
-            let mut c = accesskit::Node::new(accesskit::Role::MenuItem);
+            let mut c = fulgurite::observe::accesskit::Node::new(fulgurite::observe::accesskit::Role::MenuItem);
             c.set_label(sec.title);
-            c.set_bounds(accesskit::Rect {
+            c.set_bounds(fulgurite::observe::accesskit::Rect {
                 x0: (s.pos.x + a) as f64,
                 y0: s.pos.y as f64,
                 x1: (s.pos.x + b) as f64,
                 y1: (s.pos.y + s.size.h) as f64,
             });
             c.set_expanded(self.menu.open && k == self.title);
-            let cid = accesskit::NodeId(fulgurite::observe::instance_id(id, k as u64, 0));
+            let cid = fulgurite::observe::accesskit::NodeId(fulgurite::observe::instance_id(id, k as u64, 0));
             extra.push((cid, c));
             node.push_child(cid);
         }
@@ -1142,6 +1144,7 @@ impl Node for MenuBar {
 
 impl<S> fulgurite::event::Handlers<S> for MenuBar {
     fn handler(&self, _sel: fulgurite::event::NodeSel) -> Option<fn(&mut S, &EventCtx)> {
+    }
         // A choice is the program's menu hook, not a handler.
         None
     }

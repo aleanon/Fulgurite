@@ -154,23 +154,24 @@ impl<S: 'static> Node for NavRow<S> {
         out.text_weighted([x, y, pill[2], y + h], self.label, px, weight, color);
     }
 
-    #[cfg(feature = "agent")]
+    fulgurite::observe_items! {
     fn probe(&mut self, cx: &mut LayoutCx, limits: Constraints, style: &[Style], st: &mut [NodeState], i: usize) -> Size {
         let text = cx.text.measure_weighted(self.label, style[i].font_size, style[i].font_weight, limits.max_w);
         let content = Size { w: text.w + 2.0 * (INSET + TEXT_X), h: text.h };
         record_painted(st, i, limits, resolve_self(limits, &style[i], content), &style[i])
     }
+    }
 
     fulgurite::leaf_common!(NavRow<S>, 0);
 
-    #[cfg(feature = "agent")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         match self.kind {
             RowKind::Heading => node.set_role(fulgurite::observe::accesskit::Role::Heading),
@@ -183,6 +184,7 @@ impl<S: 'static> Node for NavRow<S> {
             }
         }
         node.set_label(self.label);
+    }
     }
 }
 

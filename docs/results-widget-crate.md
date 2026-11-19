@@ -157,3 +157,32 @@ graphs with the seam: the shell's and the window crate's own tests with
 the agent on read every widget as `GenericContainer`, and
 `fixtures/stamp-lib`'s `observe` feature turned on only the core's. All
 three now ask for the widgets' too.
+
+**Removed in M92/T92.23** (R-g-feat-9, R-g-api-7, R-g-feat-4). The
+refusal was the seam admitting it existed, and it had three costs the
+review of `d06e7bec` named: a widget crate outside this workspace had
+the same seam and no guard; the window crate's own `agent` and `a11y`
+did not build together (R-g-close-6); and the showcase's two own
+widgets gated on the wrong feature, so its default screen-reader build
+announced 0 named sidebar rows and a status chip of role
+`GenericContainer`.
+
+The core's two gating macros are public, `a11y_items!` and
+`observe_items!`, and every impl in `fulgurite-widgets` that was behind
+`cfg(feature = "a11y")` or `cfg(feature = "observe")` is written inside
+one: 53 `observe` impls and 18 `probe` or `stats` overrides. The crate's
+`a11y` and `observe` features are forwards to the core's and nothing
+reads them. The twelve `#[cfg(feature = "a11y")] pub label` fields are
+one type in every build, `fulgurite::widget::SpokenName`, zero-sized
+without the core's `a11y`. `Node::node_count` is required in every
+build, so a hand-written impl that omits `node_count!()` is refused in
+both graphs where it used to be refused in one.
+
+`scripts/check_feature_seam.sh` is the gate, and reads the opposite of
+what it read before: the graph the assertion refused builds, a widget of
+this crate and a widget of `fixtures/widget-ext` (a crate with no such
+feature) both publish a role in it, and the omitted `node_count` is
+E0046 with and without the core's `observe`. Two plants hold it
+(`scripts/selftest/plants/build/seam-*.sh`). What `node_count` costs a
+firmware that never calls it is in `docs/results-embedded.md`
+("`node_count` in every build").

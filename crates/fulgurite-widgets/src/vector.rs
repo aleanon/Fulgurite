@@ -236,10 +236,10 @@ impl<S: TextStorage> Node for VectorText<S> {
         record_painted(st, i, limits, resolve_self(limits, me, boxed), me)
     }
 
+    fulgurite::observe_items! {
     /// Measure without touching the memo — see [`Node::probe`]: the
     /// agent's audit measures with its own measurer, whose generation
     /// would otherwise throw the frame's outline away twice a frame.
-    #[cfg(feature = "observe")]
     fn probe(
         &mut self,
         cx: &mut LayoutCx,
@@ -257,6 +257,7 @@ impl<S: TextStorage> Node for VectorText<S> {
         let pad = me.padding;
         let boxed = Size { w: content.w + pad.horizontal(), h: content.h + pad.vertical() };
         record_painted(st, i, limits, resolve_self(limits, me, boxed), me)
+    }
     }
 
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
@@ -288,18 +289,19 @@ impl<S: TextStorage> Node for VectorText<S> {
 
     fulgurite::leaf_common!(VectorText<S>, 0);
 
+    fulgurite::a11y_items! {
     /// A label: the run is text a reader should hear, whatever its angle.
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
-        node: &mut accesskit::Node,
-        _extra: &mut Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(accesskit::Role::Label);
+        node.set_role(fulgurite::observe::accesskit::Role::Label);
         node.set_value(self.text.as_ref());
+    }
     }
 }
 

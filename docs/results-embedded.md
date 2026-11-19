@@ -86,6 +86,35 @@ one ceiling:
 | `firmware_cascade` | **19,102** | 40.6% | 28,002 | 34,026 |
 | `firmware_timer` | **20,784** | 44.1% | 26,320 | 37,442 |
 
+### `node_count` in every build — M92/T92.23 (2026-11-19)
+
+`Node::node_count` was on the trait only under the core's `observe`, so
+a hand-written `impl Node` that left `node_count!()` out built until
+something in its graph turned the agent on (R-g-feat-4). It is required
+in every build now, which puts one more entry in every `dyn Node` vtable
+of a firmware that never calls it. The stop was K4, and the fallback an
+associated const; it was not needed.
+
+`just firmware-delta` against the task's parent, `size` on both sides,
+with the whole task applied (the method, the public gating macros, the
+widgets' names as `SpokenName`, six `#[non_exhaustive]` enums):
+
+| binary | `.text` | `.rodata` | bound |
+|---|---:|---:|---:|
+| `firmware` | +0 | +0 | |
+| `firmware_interactive` | **+40** (36,866 → 36,906) | +44 | 550 (K4) |
+| `firmware_bind` | +0 | +0 | |
+| `firmware_cascade` | +0 | +0 | |
+| `firmware_timer` | +0 | +0 | |
+
+Only the interactive firmware coerces widgets to `dyn Node` (dispatch
+walks `node(i)`), so only it has vtables to grow. The 44 B of `.rodata`
+is what eleven 4 B slots come to; the vtables were not counted, and the
+`.text` is the bodies the linker did not fold. The method alone and the whole task read the same figures, so
+the widgets' accessible names cost a firmware nothing: `SpokenName` is
+zero-sized without the core's `a11y`, as the `cfg`-gated field it
+replaced was absent.
+
 ### Capacities are the application's — M92/T92.36 (2026-11-18)
 
 The outbox, the timer table and the subscription set were 32, 8 and 16

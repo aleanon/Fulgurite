@@ -698,12 +698,12 @@ impl Node for RichText {
         self.lay(cx, limits, style, st, i, true)
     }
 
+    fulgurite::observe_items! {
     /// `layout` with nothing kept — M41/T41.7. `layout` places every
     /// word against the width it is offered, and `paint` draws from those
     /// places; the audit's probe offers 1e6 px, which unwraps the text,
     /// and measures with the audit's measurer. Kept, an unmarked
     /// `RichText` under `Boundaries` painted one unwrapped line.
-    #[cfg(feature = "observe")]
     fn probe(
         &mut self,
         cx: &mut LayoutCx,
@@ -717,6 +717,7 @@ impl Node for RichText {
         (self.lines, self.height) = kept;
         size
     }
+    }
 
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
         self.draw(st, i, out, st[i].fg, st[i].fg, None);
@@ -724,16 +725,16 @@ impl Node for RichText {
 
     fulgurite::leaf_common!(RichText, 0);
 
-    #[cfg(feature = "a11y")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
-        node: &mut accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(accesskit::Role::Paragraph);
+        node.set_role(fulgurite::observe::accesskit::Role::Paragraph);
         // The *rendered* text, not the markup: what a screen reader
         // should say is what a reader sees, and for `Markdown` those
         // differ by every asterisk.
@@ -760,6 +761,7 @@ impl Node for RichText {
             v.push_str(self.span_str(k));
         }
         node.set_value(v);
+    }
     }
 }
 
@@ -1548,10 +1550,10 @@ impl<S: 'static, const LINKS: bool> Node for Markdown<S, LINKS> {
         self.inner.layout(cx, limits, style, st, i)
     }
 
+    fulgurite::observe_items! {
     /// Forwarded — M41/T41.7. `Node::probe`'s provided body is this
     /// wrapper's `layout`, which lays the inner `RichText` out and so
     /// never reached its `probe`: a provided method acts on the wrapper.
-    #[cfg(feature = "observe")]
     fn probe(
         &mut self,
         cx: &mut LayoutCx,
@@ -1561,6 +1563,7 @@ impl<S: 'static, const LINKS: bool> Node for Markdown<S, LINKS> {
         i: usize,
     ) -> Size {
         self.inner.probe(cx, limits, style, st, i)
+    }
     }
 
     fn place(&mut self, at: Point, style: &[Style], st: &mut [NodeState], i: usize) {
@@ -1651,6 +1654,7 @@ impl<S: 'static, const LINKS: bool> Node for Markdown<S, LINKS> {
         self
     }
 
+    fulgurite::a11y_items! {
     /// The rendered text as one `Paragraph` value; one `Image` child per
     /// drawn image (M87/T87.4: its alt as the label, its box as the
     /// bounds, id `instance_id(id, n, 1)`); and for a
@@ -1658,14 +1662,13 @@ impl<S: 'static, const LINKS: bool> Node for Markdown<S, LINKS> {
     /// the bounds of its first word, a `Click` action, and the id
     /// `instance_id(id, n, 0)` — so the agent's `~=` finds a link by its
     /// text and a platform click lands on it.
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         st: &[NodeState],
         i: usize,
         id: u64,
-        node: &mut accesskit::Node,
-        extra: &mut alloc::vec::Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         self.inner.observe(st, i, id, node, extra);
         let s = &st[i];
@@ -1679,15 +1682,15 @@ impl<S: 'static, const LINKS: bool> Node for Markdown<S, LINKS> {
         // unresolved image draws its alt as words, which the value holds.
         for n in 0..self.images.len() {
             let Some(r) = self.image_rect(n) else { continue };
-            let mut c = accesskit::Node::new(accesskit::Role::Image);
+            let mut c = fulgurite::observe::accesskit::Node::new(fulgurite::observe::accesskit::Role::Image);
             c.set_label(self.image_alt(n).unwrap_or(""));
-            c.set_bounds(accesskit::Rect {
+            c.set_bounds(fulgurite::observe::accesskit::Rect {
                 x0: (s.pos.x + r[0]) as f64,
                 y0: (s.pos.y + r[1]) as f64,
                 x1: (s.pos.x + r[2]) as f64,
                 y1: (s.pos.y + r[3]) as f64,
             });
-            let cid = accesskit::NodeId(fulgurite::observe::instance_id(id, n as u64, 1));
+            let cid = fulgurite::observe::accesskit::NodeId(fulgurite::observe::instance_id(id, n as u64, 1));
             extra.push((cid, c));
             node.push_child(cid);
         }
@@ -1699,19 +1702,20 @@ impl<S: 'static, const LINKS: bool> Node for Markdown<S, LINKS> {
                 continue;
             }
             let r = self.inner.span_rect(l.spans.0 as usize);
-            let mut c = accesskit::Node::new(accesskit::Role::Link);
+            let mut c = fulgurite::observe::accesskit::Node::new(fulgurite::observe::accesskit::Role::Link);
             c.set_label(self.link_text(n));
-            c.set_bounds(accesskit::Rect {
+            c.set_bounds(fulgurite::observe::accesskit::Rect {
                 x0: (s.pos.x + r[0]) as f64,
                 y0: (s.pos.y + r[1]) as f64,
                 x1: (s.pos.x + r[2]) as f64,
                 y1: (s.pos.y + r[3]) as f64,
             });
-            c.add_action(accesskit::Action::Click);
-            let cid = accesskit::NodeId(fulgurite::observe::instance_id(id, n as u64, 0));
+            c.add_action(fulgurite::observe::accesskit::Action::Click);
+            let cid = fulgurite::observe::accesskit::NodeId(fulgurite::observe::instance_id(id, n as u64, 0));
             extra.push((cid, c));
             node.push_child(cid);
         }
+    }
     }
 }
 
@@ -1959,17 +1963,18 @@ impl Node for RichTextEditor {
         }
     }
 
-    #[cfg(feature = "a11y")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
-        node: &mut accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(accesskit::Role::TextInput);
+        node.set_role(fulgurite::observe::accesskit::Role::TextInput);
         node.set_value(self.input.as_str().to_string());
+    }
     }
 }
 
@@ -2097,16 +2102,17 @@ impl Node for PaintBox {
 
     fulgurite::leaf_common!(PaintBox, 0);
 
-    #[cfg(feature = "a11y")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
-        node: &mut accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(accesskit::Role::Canvas);
+        node.set_role(fulgurite::observe::accesskit::Role::Canvas);
+    }
     }
 }
 

@@ -329,9 +329,9 @@ impl<S: TextStorage> Node for Selectable<S> {
         size
     }
 
+    fulgurite::observe_items! {
     /// Forwarded to the label's probe, which touches no memo; the shaped
     /// clusters are left as the frame left them.
-    #[cfg(feature = "observe")]
     fn probe(
         &mut self,
         cx: &mut LayoutCx,
@@ -341,6 +341,7 @@ impl<S: TextStorage> Node for Selectable<S> {
         i: usize,
     ) -> Size {
         self.label.probe(cx, limits, style, st, i)
+    }
     }
 
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
@@ -410,19 +411,20 @@ impl<S: TextStorage> Node for Selectable<S> {
 
     fulgurite::leaf_common!(Selectable<S>, NodeDesc::FOCUSABLE);
 
+    fulgurite::a11y_items! {
     /// A label to a reader, with the whole text as its value — the cut, if
     /// any, is paint's.
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::Label);
         node.set_value(self.label.as_str());
+    }
     }
 }
 

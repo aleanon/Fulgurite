@@ -298,6 +298,7 @@ impl Node for Pagination {
         fulgurite::ops::record_painted(st, i, limits, s, &me)
     }
 
+    fulgurite::observe_items! {
     /// `layout` with nothing kept — M41/T41.7. `layout` caches the width
     /// `on_event` divides into slots and each number's measured width,
     /// which `paint` centres by; a probe measures at the audit's 1e6 px
@@ -306,7 +307,6 @@ impl Node for Pagination {
     /// `Boundaries` — which does not lay an unmarked pagination out —
     /// painted the probe's centres: the live oracle's first divergence
     /// in the showcase (`docs/plan-boundaries-repair.md` §6).
-    #[cfg(feature = "observe")]
     fn probe(
         &mut self,
         cx: &mut LayoutCx,
@@ -319,6 +319,7 @@ impl Node for Pagination {
         let size = self.layout(cx, limits, style, st, i);
         (self.width, self.widths) = kept;
         size
+    }
     }
 
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
@@ -431,19 +432,20 @@ impl Node for Pagination {
 
     fulgurite::leaf_common!(Pagination, 0);
 
-    #[cfg(feature = "a11y")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
-        node: &mut accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(accesskit::Role::ListBox);
+        node.set_role(fulgurite::observe::accesskit::Role::ListBox);
         node.set_size_of_set(self.pages);
         node.set_position_in_set(self.page + 1);
-        node.set_value(alloc::format!("{} of {}", self.page + 1, self.pages));
+        node.set_value(fulgurite::observe::alloc::format!("{} of {}", self.page + 1, self.pages));
+    }
     }
 }
 
@@ -922,27 +924,28 @@ impl<const N: usize, S: TextStorage> Node for Tree<N, S> {
 
     fulgurite::leaf_common!(Tree<N, S>, 0);
 
+    fulgurite::observe_items! {
     /// What it could not hold, for `W1013` (M92/T92.92).
-    #[cfg(feature = "observe")]
     fn stats(&self, out: &mut fulgurite::desc::NodeStats) {
         out.dropped = Some(self.dropped);
         out.capacity = Some(N as u32);
     }
+    }
 
-    #[cfg(feature = "a11y")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
-        node: &mut accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(accesskit::Role::Tree);
+        node.set_role(fulgurite::observe::accesskit::Role::Tree);
         node.set_size_of_set(self.count);
         // The visible labels, so a drive can assert a collapse without
         // reading pixels.
-        let mut v = alloc::string::String::new();
+        let mut v = fulgurite::observe::alloc::string::String::new();
         for i in 0..self.count {
             if self.is_visible(i) {
                 if !v.is_empty() {
@@ -952,6 +955,7 @@ impl<const N: usize, S: TextStorage> Node for Tree<N, S> {
             }
         }
         node.set_value(v);
+    }
     }
 }
 
@@ -1301,12 +1305,13 @@ impl<R: Widget + Default + 'static, D: 'static, const C: usize, H: TextStorage> 
 impl<R: Widget + Default + Node + 'static, D: 'static, const C: usize, H: TextStorage> Node for DataGrid<R, D, C, H> {
     fulgurite::node_count!();
 
+    fulgurite::observe_items! {
     /// The headings it could not hold, for `W1013` (M92/T92.92). The
     /// rows' own counts are the repeater's, at its own node.
-    #[cfg(feature = "observe")]
     fn stats(&self, out: &mut fulgurite::desc::NodeStats) {
         out.dropped = Some(self.dropped);
         out.capacity = Some(C as u32);
+    }
     }
 
     fn kind_name(&self) -> &'static str {
@@ -1644,17 +1649,17 @@ impl<R: Widget + Default + Node + 'static, D: 'static, const C: usize, H: TextSt
         self.rows.arena_mut(a)
     }
 
-    #[cfg(feature = "a11y")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
-        node: &mut accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(accesskit::Role::Grid);
-        let mut v = alloc::string::String::new();
+        node.set_role(fulgurite::observe::accesskit::Role::Grid);
+        let mut v = fulgurite::observe::alloc::string::String::new();
         for k in 0..self.column_count {
             if !v.is_empty() {
                 v.push(',');
@@ -1664,6 +1669,7 @@ impl<R: Widget + Default + Node + 'static, D: 'static, const C: usize, H: TextSt
         node.set_value(v);
         node.set_row_count(self.rows.count);
         node.set_column_count(self.column_count);
+    }
     }
 }
 

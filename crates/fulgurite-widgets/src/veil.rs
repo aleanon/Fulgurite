@@ -455,20 +455,21 @@ impl<W: Widget, const KIND: u8> Node for Veil<W, KIND> {
         }
     }
 
-    #[cfg(feature = "a11y")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
-        node: &mut accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(accesskit::Role::Dialog);
+        node.set_role(fulgurite::observe::accesskit::Role::Dialog);
         node.set_value(if self.open { "open" } else { "closed" });
         if self.open {
             node.set_modal();
         }
+    }
     }
 }
 

@@ -35,6 +35,13 @@ pub use accesskit::{Node as AkNode, NodeId};
 /// user's crate, which may be `no_std` even when `observe` is on in a
 /// unified workspace build, so they name `Vec` through this crate.
 pub use alloc::vec::Vec as ObsVec;
+/// The `alloc` crate, for the same reason (M92/T92.23): a widget crate
+/// built without its own `alloc` feature has no `extern crate alloc`, and
+/// its accessibility entry still formats a value when the core's `a11y`
+/// is on. Inside `a11y_items!` it writes
+/// `fulgurite::observe::alloc::format!`. The core's `a11y` implies its
+/// `std`, so there is an allocator wherever this is reachable.
+pub extern crate alloc;
 use accesskit::{Rect, Role, TreeId, TreeInfo, TreeUpdate};
 
 use crate::desc::{NodeDesc, NodeState};

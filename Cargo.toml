@@ -43,6 +43,7 @@ members = [
     "fixtures/embedded",
     "fixtures/driver-gate",
     "fixtures/observe-tests",
+    "fixtures/widget-ext",
     "fixtures/bake-font",
     "fixtures/text-paint",
 ]

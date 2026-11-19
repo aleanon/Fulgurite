@@ -41,8 +41,6 @@
 //! [`Slider`](crate::Slider), which owns its value and has no change
 //! handler (M57: a change handler on `Slider` is recorded as not built).
 
-#[cfg(feature = "a11y")]
-use alloc::vec::Vec;
 
 use fulgurite::desc::{Constraints, NodeDesc, NodeState, Point, Size, NO_PARENT};
 use fulgurite::display::{Color, ImageId, Painter};
@@ -328,16 +326,16 @@ impl Node for SeekTrack {
         self
     }
 
+    fulgurite::a11y_items! {
     /// A slider over the played fraction, with the actions `on_event`
     /// handles (M54/T54.4).
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         use fulgurite::observe::accesskit::{Action as Ak, Role};
         node.set_role(Role::Slider);
@@ -349,6 +347,7 @@ impl Node for SeekTrack {
         node.set_min_numeric_value(0.0);
         node.set_max_numeric_value(1.0);
         node.set_numeric_value_step(self.step as f64);
+    }
     }
 }
 
@@ -394,8 +393,7 @@ pub struct Video<S: 'static> {
     /// What a screen reader announces the video as — M54/T54.3. Empty by
     /// default and not published when empty. Only with `a11y`; write it
     /// through `set_label`, which every build has.
-    #[cfg(feature = "a11y")]
-    pub label: &'static str,
+    label: fulgurite::widget::SpokenName,
     time: TimeText,
     /// What the root's own consumed event asked for, for
     /// [`Node::take_action`]: a reader's default action toggles, its
@@ -424,8 +422,7 @@ impl<S: 'static> Video<S> {
             frame: 0,
             on_toggle: crate::ops::ignore_click::<S>,
             on_seek: crate::ops::ignore_click::<S>,
-            #[cfg(feature = "a11y")]
-            label: "",
+            label: fulgurite::widget::SpokenName::NONE,
             time: TimeText::new(),
             pending: None,
         }
@@ -447,12 +444,15 @@ impl<S: 'static> Video<S> {
 
     /// Name this video for a screen reader (M54/T54.3). A no-op in a
     /// build without `a11y`, which carries no name.
-    #[allow(unused_variables)]
     pub fn set_label(&mut self, label: &'static str) {
-        #[cfg(feature = "a11y")]
-        {
-            self.label = label;
-        }
+        self.label = fulgurite::widget::SpokenName::new(label);
+    }
+
+    /// The name [`set_label`](Self::set_label) wrote. Empty when
+    /// nothing did, and in a build without the core's `a11y`, which
+    /// stores none (M92/T92.23, R-g-widgets-8).
+    pub fn label(&self) -> &'static str {
+        self.label.get()
     }
 
     const PICTURE: usize = 1;
@@ -637,26 +637,27 @@ impl<S: 'static> Node for Video<S> {
         }
     }
 
+    fulgurite::a11y_items! {
     /// A video: its name, the time as its value, and the two actions it
     /// handles — toggle and seek (M54/T54.3, `docs/plan-images-in-motion.md`
     /// T84.8).
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         use fulgurite::observe::accesskit::{Action as Ak, Role};
         node.set_role(Role::Video);
-        if !self.label.is_empty() {
-            node.set_label(self.label);
+        if !self.label.get().is_empty() {
+            node.set_label(self.label.get());
         }
         node.set_value(self.time.as_str());
         node.add_action(Ak::Click);
         node.add_action(Ak::SetValue);
+    }
     }
 }
 

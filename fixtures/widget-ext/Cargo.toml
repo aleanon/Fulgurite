@@ -1,0 +1,39 @@
+[package]
+name = "widget-ext"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# **A widget crate outside the framework** -- M92/T92.23 (R-g-feat-4,
+# R-g-feat-9, R-g-api-7). It has NO `a11y` or `observe` feature of its own
+# and names none of the core's: what it publishes follows whatever the
+# graph it is built in turned on, through `fulgurite::a11y_items!` and
+# `fulgurite::observe_items!`. `scripts/check_feature_seam.sh` builds it
+# both ways and reads what it publishes.
+
+# One integration test; the library has no unit tests or doctests, and an
+# empty test binary would have to say why (scripts/check_test_counts.sh).
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+fulgurite = { path = "../../crates/fulgurite", default-features = false }
+# For `muted`, a `Toggle` written as a literal (R-g-widgets-8). No
+# features: the same line a firmware writes.
+fulgurite-widgets = { path = "../../crates/fulgurite-widgets", default-features = false }
+
+[features]
+# R-g-feat-4's showing, and nothing else: turns on a second hand-written
+# `impl Node` that omits `node_count!()` on purpose. It must be refused
+# with E0046 whichever features the core has; before M92 it built until
+# something in the graph turned `fulgurite/observe` on.
+omit-node-count = []
+
+[dev-dependencies]
+# The graph the test runs in has the core's `a11y` on. This crate still
+# has no feature that says so.
+fulgurite = { path = "../../crates/fulgurite", features = ["a11y"] }
+# With its DEFAULT features: neither `a11y` nor `observe` is named for it.
+fulgurite-widgets = { path = "../../crates/fulgurite-widgets" }

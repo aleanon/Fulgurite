@@ -111,8 +111,9 @@ shader = ["fulgurite-shell/shader", "fulgurite-wgpu?/shader"]
 # docs/plan-a11y-platform.md §2.2-2.3). The platform adapter
 # (`accesskit_winit`: AT-SPI, UI Automation, NSAccessibility) built before
 # the window is shown, the whole tree sent when an assistive technology
-# asks and after each frame while one is attached. Turns on the widgets'
-# `a11y` too, so an application names one feature.
+# asks and after each frame while one is attached. One feature: the
+# widgets speak wherever the core's `a11y` is on, and this crate no longer
+# depends on the widgets crate to say so (M92/T92.23).
 #
 # **Default-OFF, by the kill rule written before it was built** (§2.3):
 # the stripped release showcase grew by more than the 3 MB bound, and its
@@ -121,7 +122,7 @@ shader = ["fulgurite-shell/shader", "fulgurite-wgpu?/shader"]
 # a turnkey application is accessible **when it asks** --
 # `features = ["a11y"]` here, which `examples/showcase` does -- and
 # `Program::accessible(false)` turns the adapter off at run time.
-a11y = ["dep:accesskit_winit", "fulgurite-shell/a11y", "dep:fulgurite-widgets", "fulgurite-widgets/a11y"]
+a11y = ["dep:accesskit_winit", "fulgurite-shell/a11y"]
 # **The default set** (M92/T92.20, decision D7 of
 # docs/plan-goal-fixes-d06e7bec.md): the clipboard, and both Linux display
 # servers with their run-time-loaded forms, and since M92/T92.22 the
@@ -186,13 +187,14 @@ kms = ["software", "softbuffer/kms"]
 # `NodeDesc` from 48 B to 72 B in every binary that links it — the
 # condition `docs/step5-observability.md`'s zero-release-cost claim
 # depends on. An application opts in; a release build does not.
-# **An application that depends on `fulgurite-widgets` itself must also
-# enable `fulgurite-widgets/observe`**, or the widgets crate refuses to
-# compile (M48/T48.9): without it every widget reported
-# `GenericContainer`. Where this crate is what brings the widgets in
-# (`a11y`), `agent` turns their `observe` on, so the two features build
-# together (M92/T92.20, R-g-close-6).
-agent = ["dep:fulgurite-agent", "dep:serde_json", "fulgurite-shell/live-agent", "fulgurite-widgets?/observe"]
+# **This is the only feature an agent build names** (M92/T92.23,
+# R-g-feat-9). A widget's `observe`, `probe` and `stats` are compiled in
+# wherever the core's `observe` is on, whichever crate the widget is in,
+# so nothing has to name `fulgurite-widgets/observe` beside it. Until
+# then it had to be named, the widgets crate refused to compile without
+# it (M48/T48.9), and `agent` and `a11y` did not build together
+# (R-g-close-6).
+agent = ["dep:fulgurite-agent", "dep:serde_json", "fulgurite-shell/live-agent"]
 clipboard = ["dep:arboard"]
 # **Images on the clipboard** (M88/T88.5, docs/plan-platform-requests.md):
 # `Clipboard::set_image`/`get_image`, so an application's
@@ -315,10 +317,6 @@ fulgurite-agent = { path = "../fulgurite-agent", optional = true }
 # `winit/wayland` back on, which would put both display servers into an
 # X11-only `a11y` build. What is named is the rest of that default set.
 accesskit_winit = { version = "0.34", optional = true, default-features = false, features = ["accesskit_unix", "async-io", "rwh_06"] }
-# Only so `a11y` can turn on the widgets' own `a11y`: the core's `a11y`
-# without the widgets' does not compile (the seam, M54/T54.1), and an
-# application should not have to name both.
-fulgurite-widgets = { path = "../fulgurite-widgets", optional = true, default-features = false }
 serde_json = { version = "1", optional = true }
 # M37/T37.2: a window that rebuilds its application as a library and swaps
 # to it (`hot`). The loader and its `unsafe` live in the reload crate.

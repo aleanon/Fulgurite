@@ -303,8 +303,10 @@ a name when it is built with one (its `label`, or an image's `alt`):
 A control with no visible text of its own — a checkbox, a slider, a
 field — is announced by its `label`, which is empty by default and then
 not published: an application says what the control is for, with
-`set_label`. The field exists only with `a11y`, so a build nobody reads
-aloud — the firmware — carries no name at all. The test
+`set_label`, and reads it back with `label()`. The name is stored only
+where the core has `a11y` (`fulgurite::widget::SpokenName` is zero-sized
+without it), so a build nobody reads aloud — the firmware — carries no
+name at all. The test
 counts `impl Node for` in the widgets' source, so a new widget without a
 row fails it by name, and `just widget-drive` checks each driven
 widget's role live (`scripts/drive/roles.py`).
@@ -330,11 +332,14 @@ nothing in release. The const tables exist either way — only *exposure*
 is gated — which is what makes the release cost genuinely zero rather
 than small.
 
-**It is two features, and the build insists on both.** A widget's
-`observe` impl is gated on `fulgurite-widgets/observe`, not on the
-core's, so an agent build that turned on only the core's reported every
-widget as `GenericContainer`. The widgets crate now refuses to compile in
-that graph and names the feature to add (M48/T48.9,
-`docs/results-widget-crate.md`).
+**It is one feature, the core's.** A widget's `observe` impl is written
+inside `fulgurite::a11y_items!`, and its audit probe inside
+`fulgurite::observe_items!`: two macros that expand when the *core* has
+the feature, whichever crate the widget is in. So a widget crate has no
+switch of its own to forget, and an application names
+`fulgurite-winit/agent` and nothing beside it. It used to be two
+features, a widget crate's own beside the core's, and a build that
+turned on only the core's reported every widget as `GenericContainer`
+(`docs/results-widget-crate.md`, "One feature seam").
 
 `docs/results-agent-cost.md` measures what it costs when it is on.

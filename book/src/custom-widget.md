@@ -91,6 +91,34 @@ method, every wrapper of it is a call site the compiler will not show
 you.** If you add a `Painter` method, the compiler is happy and the
 wrappers are wrong. Search for the wrappers by hand.
 
+## One line every impl needs, and two macros for what it says
+
+`Node` has one more required method, `node_count`, and you never write
+its body: `fulgurite::node_count!();` inside the `impl` answers the
+type's `NODE_COUNT`. `leaf_common!` and the derive emit it. It is
+required in every build, so an impl without the line is refused the
+same way whichever features the graph has turned on.
+
+What a widget says to a screen reader and to the agent is different:
+`Node::observe`, `Node::probe` and `Node::stats` are on the trait only
+when the *core* is built with `a11y` or `observe`. A `cfg` in your crate
+tests your crate's features, not the core's, so write the overrides
+inside the two macros that are decided where the feature lives. This is
+a whole widget from a crate with no `a11y` or `observe` feature of its
+own (`fixtures/widget-ext`); in a graph where anything turned the
+core's feature on, it speaks:
+
+```text
+{{#include ../../fixtures/widget-ext/src/lib.rs:node}}
+```
+
+Inside `a11y_items!`, name accesskit as `fulgurite::observe::accesskit`
+and `Vec` as `fulgurite::observe::ObsVec`: your crate then needs neither
+as a dependency, and may be `no_std`. A control with no text of its own
+stores its accessible name as a `fulgurite::widget::SpokenName`, which
+is a string where the core has `a11y` and zero bytes where it has not,
+so the field is one type in every build.
+
 ## Off-table content
 
 If your widget owns instances the const table cannot describe, it also

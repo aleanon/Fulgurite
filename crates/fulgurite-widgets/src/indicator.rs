@@ -95,17 +95,17 @@ impl Node for ProgressBar {
         record_painted(st, i, limits, size, &me)
     }
 
+    fulgurite::a11y_items! {
     /// What a screen reader and the agent are told — M57/A17
     /// (`docs/plan-widget-fixes.md`). This published nothing at all
     /// (`GenericContainer`, no value) until M57.
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         use fulgurite::observe::accesskit as ak;
         node.set_role(ak::Role::ProgressIndicator);
@@ -113,7 +113,8 @@ impl Node for ProgressBar {
         node.set_min_numeric_value(0.0);
         node.set_max_numeric_value(1.0);
         node.set_numeric_value(v as f64);
-        node.set_value(alloc::format!("{:.0}%", v * 100.0));
+        node.set_value(fulgurite::observe::alloc::format!("{:.0}%", v * 100.0));
+    }
     }
 
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
@@ -200,23 +201,24 @@ impl Node for Spinner {
         record_painted(st, i, limits, size, &me)
     }
 
+    fulgurite::a11y_items! {
     /// What a screen reader and the agent are told — M57/A17
     /// (`docs/plan-widget-fixes.md`). This published nothing at all
     /// (`GenericContainer`, no value) until M57.
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         use fulgurite::observe::accesskit as ak;
         // Indeterminate: a progress indicator with no value, and busy.
         node.set_role(ak::Role::ProgressIndicator);
         node.set_busy();
         node.set_value("busy");
+    }
     }
 
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
@@ -333,17 +335,17 @@ impl Node for Skeleton {
         record_painted(st, i, limits, size, &me)
     }
 
+    fulgurite::a11y_items! {
     /// What a screen reader and the agent are told — M57/A17
     /// (`docs/plan-widget-fixes.md`). This published nothing at all
     /// (`GenericContainer`, no value) until M57.
-    #[cfg(feature = "a11y")]
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         use fulgurite::observe::accesskit as ak;
         // A placeholder has nothing to read yet: busy, and hidden from a
@@ -351,6 +353,7 @@ impl Node for Skeleton {
         node.set_role(ak::Role::GenericContainer);
         node.set_busy();
         node.set_hidden();
+    }
     }
 
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {

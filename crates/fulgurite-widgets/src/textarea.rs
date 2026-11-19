@@ -58,8 +58,6 @@
 // `std` feature is off (M13/T13.1), and absent entirely without the
 // `alloc` feature (T13.4).
 // Only the accesskit `extra` arg needs it, and that is observe-gated.
-#[cfg(feature = "a11y")]
-use alloc::vec::Vec;
 
 use fulgurite::cx::{Cluster, LayoutCx};
 use fulgurite::desc::{NodeDesc, NodeState, NO_PARENT};
@@ -889,6 +887,7 @@ impl<S: TextBuffer> Node for TextArea<S> {
         fulgurite::ops::record_painted(st, i, limits, size, &me)
     }
 
+    fulgurite::observe_items! {
     /// Measure without touching what paint reads — M41/T41.4, R1-F5.
     ///
     /// `layout` writes the vertical scroll, the padding and the shaped
@@ -899,7 +898,6 @@ impl<S: TextBuffer> Node for TextArea<S> {
     /// against 5.2). The height depends on the width here, unlike
     /// `TextInput`'s run, so the memo answers only for the width it was
     /// shaped at; any other width is measured into a local and not kept.
-    #[cfg(feature = "observe")]
     fn probe(
         &mut self,
         cx: &mut LayoutCx,
@@ -942,6 +940,7 @@ impl<S: TextBuffer> Node for TextArea<S> {
         let padded =
             Size { w: content.w + me.padding.horizontal(), h: content.h + me.padding.vertical() };
         fulgurite::ops::record_painted(st, i, limits, resolve_self(limits, &me, padded), &me)
+    }
     }
 
     fn place(&mut self, at: Point, _style: &[Style], st: &mut [NodeState], i: usize) {
@@ -1111,17 +1110,18 @@ impl<S: TextBuffer> Node for TextArea<S> {
         self
     }
 
-    #[cfg(feature = "a11y")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::MultilineTextInput);
         node.set_value(self.text.as_ref());
+    }
     }
 }
 

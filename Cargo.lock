@@ -1172,7 +1172,6 @@ dependencies = [
 name = "fulgurite-widgets"
 version = "0.1.0"
 dependencies = [
- "accesskit",
  "fulgurite",
  "fulgurite-shell",
  "serde_json",
@@ -3963,6 +3962,14 @@ checksum = "0ce5da8ecb62bcd8ec8b7ea19f69a51275e91299be594ea5cc6ef7819e16cd03"
 dependencies = [
  "bytemuck",
  "safe_arch",
+]
+
+[[package]]
+name = "widget-ext"
+version = "0.1.0"
+dependencies = [
+ "fulgurite",
+ "fulgurite-widgets",
 ]
 
 [[package]]

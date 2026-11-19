@@ -753,7 +753,7 @@ macro_rules! leaf_common {
             self
         }
         $crate::node_count!();
-        $crate::__a11y_items! {
+        $crate::a11y_items! {
             fn observe_walk(
                 &self,
                 _table: &[$crate::desc::NodeDesc],
@@ -808,7 +808,7 @@ macro_rules! leaf_common {
             self
         }
         $crate::node_count!();
-        $crate::__a11y_items! {
+        $crate::a11y_items! {
             fn observe_walk(
                 &self,
                 _table: &[$crate::desc::NodeDesc],
@@ -831,60 +831,99 @@ macro_rules! leaf_common {
     };
 }
 
-/// `Node::node_count` for a hand-written impl — M48/T48.7. (The method
-/// exists only when core is built with `observe`, so it is named here
-/// rather than linked: a link would not resolve in the default build.) One line inside `impl Node for X`, where `X:
-/// Widget`: it answers `X::NODE_COUNT` and names no child, so it cannot
-/// forward wrongly. Expands to nothing without core's `observe`, whichever
-/// crate it is written in.
+/// [`Node::node_count`](crate::widget::Node::node_count) for a
+/// hand-written impl — M48/T48.7. One line inside `impl Node for X`, where
+/// `X: Widget`: it answers `X::NODE_COUNT` and names no child, so it
+/// cannot forward wrongly.
+///
+/// **The method is required in every build** (M92/T92.23, R-g-feat-4), so
+/// this expands in every build. Until then both existed only under the
+/// core's `observe`: a hand-written impl that left the line out compiled,
+/// and stopped compiling the day any crate in its graph turned the agent
+/// on. `fixtures/widget-ext` omits it on purpose and
+/// `scripts/check_feature_seam.sh` reads E0046 both ways.
 #[macro_export]
 macro_rules! node_count {
     () => {
-        $crate::__observe_items! {
-            fn node_count(&self) -> usize {
-                <Self as $crate::widget::Widget>::NODE_COUNT
-            }
+        fn node_count(&self) -> usize {
+            <Self as $crate::widget::Widget>::NODE_COUNT
         }
     };
 }
 
-/// Expands its items only when `fulgurite` is built with `observe` —
-/// M35/T35.1. Derive- and macro-emitted code lands in the *user's* crate,
-/// where a `cfg(feature = "observe")` would test the user's features, not
-/// this crate's; routing through a macro defined twice here decides it
-/// where the feature lives.
+/// **Items that exist only when `fulgurite` is built with `observe`** —
+/// M35/T35.1, public since M92/T92.23 (R-g-feat-9, R-g-api-7).
+///
+/// [`Node::probe`](crate::widget::Node::probe) and
+/// [`Node::stats`](crate::widget::Node::stats) are on the trait only under
+/// the core's `observe`, so an override of either has to be compiled in
+/// exactly when the core's feature is on. A `cfg(feature = "observe")` in
+/// another crate tests THAT crate's features, which is a second switch
+/// someone has to keep equal to this one in every manifest above it.
+/// Wrapping the override in this macro decides it where the feature lives:
+///
+/// ```
+/// # struct Probe;
+/// # impl Probe {
+/// fulgurite::observe_items! {
+///     fn only_with_the_agent(&self) -> bool { true }
+/// }
+/// # }
+/// # #[allow(dead_code)] fn used(_: Probe) {}
+/// ```
+///
+/// It takes items or statements and expands to them, or to nothing. A
+/// widget crate written this way needs no `observe` feature of its own;
+/// `fixtures/widget-ext` is one, and `fulgurite-widgets` is written this
+/// way throughout.
 #[cfg(feature = "observe")]
-#[doc(hidden)]
 #[macro_export]
-macro_rules! __observe_items {
+macro_rules! observe_items {
     ($($t:tt)*) => { $($t)* };
 }
 
 /// See the `observe` build of this macro.
 #[cfg(not(feature = "observe"))]
-#[doc(hidden)]
 #[macro_export]
-macro_rules! __observe_items {
+macro_rules! observe_items {
     ($($t:tt)*) => {};
 }
 
-/// Expands its items only when `fulgurite` is built with `a11y` —
-/// M54/T54.1. The accessibility half of what `__observe_items!` gated
-/// until then: the derive's and `leaf_common!`'s static walk
-/// ([`Node::observe_walk`](crate::widget::Node::observe_walk)) follows the
-/// screen-reader tree, and `observe` implies `a11y`, so an agent build
-/// still has it.
+/// **Items that exist only when `fulgurite` is built with `a11y`** —
+/// M54/T54.1, public since M92/T92.23 (R-g-feat-9, R-g-api-7).
+///
+/// [`Node::observe`](crate::widget::Node::observe) and
+/// [`Node::observe_walk`](crate::widget::Node::observe_walk) are on the
+/// trait only under the core's `a11y` (which `observe` implies), and the
+/// `fulgurite::observe` module with them. A widget outside this crate
+/// writes its accessibility entry inside this macro, and it is compiled
+/// in exactly the graphs where a screen reader or the agent can ask:
+///
+/// ```
+/// # struct W;
+/// # impl W {
+/// fulgurite::a11y_items! {
+///     fn only_when_something_can_read_it(&self) -> &'static str { "spoken" }
+/// }
+/// # }
+/// # #[allow(dead_code)] fn used(_: W) {}
+/// ```
+///
+/// Name `Vec` inside it as `fulgurite::observe::ObsVec`, and accesskit as
+/// `fulgurite::observe::accesskit`: the crate the macro is written in may
+/// be `no_std` and need not depend on either. Before M92 the macro was
+/// hidden, a widget crate gated on a feature of its own, and the
+/// showcase's sidebar and status chip gated on the wrong one: its default
+/// screen-reader build announced neither (R-g-api-7).
 #[cfg(feature = "a11y")]
-#[doc(hidden)]
 #[macro_export]
-macro_rules! __a11y_items {
+macro_rules! a11y_items {
     ($($t:tt)*) => { $($t)* };
 }
 
 /// See the `a11y` build of this macro.
 #[cfg(not(feature = "a11y"))]
-#[doc(hidden)]
 #[macro_export]
-macro_rules! __a11y_items {
+macro_rules! a11y_items {
     ($($t:tt)*) => {};
 }

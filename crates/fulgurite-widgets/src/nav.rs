@@ -310,12 +310,12 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Strip<KIND, N, S> 
         fulgurite::ops::record_painted(st, i, limits, s, &me)
     }
 
+    fulgurite::observe_items! {
     /// `layout` with nothing kept — M41/T41.7, `Pagination`'s shape.
     /// `layout` caches each label's measured width, which `paint`
     /// centres by, and the extent `on_event` divides into items; a probe
     /// at the audit's 1e6 px, with the audit's measurer, must leave both
     /// as the frame's layout left them.
-    #[cfg(feature = "observe")]
     fn probe(
         &mut self,
         cx: &mut LayoutCx,
@@ -328,6 +328,7 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Strip<KIND, N, S> 
         let size = self.layout(cx, limits, style, st, i);
         (self.extent, self.widths) = kept;
         size
+    }
     }
 
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
@@ -444,29 +445,31 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Strip<KIND, N, S> 
 
     fulgurite::leaf_common!(Strip<KIND, N, S>, 0);
 
+    fulgurite::observe_items! {
     /// What it could not hold, for `W1013` (M92/T92.92).
-    #[cfg(feature = "observe")]
     fn stats(&self, out: &mut fulgurite::desc::NodeStats) {
         out.dropped = Some(self.dropped);
         out.capacity = Some(N as u32);
     }
+    }
 
-    #[cfg(feature = "a11y")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
-        node: &mut accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(accesskit::Role::TabList);
+        node.set_role(fulgurite::observe::accesskit::Role::TabList);
         node.set_size_of_set(self.count);
         node.set_position_in_set(self.selected + 1);
         // The selected label, so a drive can read the selection without
         // a screenshot — which is what M27/T27.5 found every widget in
         // this crate was missing.
         node.set_value(self.label(self.selected));
+    }
     }
 }
 
@@ -760,18 +763,19 @@ impl<S: fulgurite::text::TextStorage, L: Widget, A: Widget> Node for AppBar<S, L
         }
     }
 
-    #[cfg(feature = "a11y")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
-        node: &mut accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         // The whole title, not the cut one: a reader is not short of room.
-        node.set_role(accesskit::Role::Banner);
+        node.set_role(fulgurite::observe::accesskit::Role::Banner);
         node.set_value(self.title.as_ref());
+    }
     }
 }
 
@@ -1105,18 +1109,19 @@ impl<W: Widget> Node for PullToRefresh<W> {
         }
     }
 
-    #[cfg(feature = "a11y")]
+    fulgurite::a11y_items! {
     fn observe(
         &self,
         _st: &[NodeState],
         _i: usize,
         _id: u64,
-        node: &mut accesskit::Node,
-        _extra: &mut alloc::vec::Vec<(accesskit::NodeId, accesskit::Node)>,
+        node: &mut fulgurite::observe::accesskit::Node,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(accesskit::Role::GenericContainer);
+        node.set_role(fulgurite::observe::accesskit::Role::GenericContainer);
         node.set_value(if self.is_armed() { "armed" } else { "idle" });
         node.set_numeric_value(self.pull as f64);
+    }
     }
 }
 
