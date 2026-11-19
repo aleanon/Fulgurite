@@ -1476,3 +1476,15 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: The frame arm row that decides T92.16 read 71.85 against a parent range of 69.6 to 72.3 on its third shape, with the load between 9.5 and 15.9. Two earlier shapes fired.
 - Showing: Eight runs a side, all loaded (`docs/results-text.md`). Placing through the trait and placing directly both read about 700 ns.
 - Fix: Re-run the frame arm against e143b026 on a quiet machine. If it fires, T92.16 takes its Fallback.
+
+**R-g-close-30: a new wrapper can publish padded tables again**
+- Severity S4. Goal: embedded. Location: `crates/fulgurite/src/widget.rs`. Task: T92.99.
+- Claim: The firmware gate holds only the two wrappers it links, so a wrapper written later that hands out its padded slices costs a root tree twelve kilobytes unseen.
+- Showing: A reading, made while building T92.91. Not shown red.
+- Fix: A static check with a plant: every padded table in the widgets crate goes through the fitted form.
+
+**R-g-close-31: the grid bench has no scroll row**
+- Severity S4. Goal: speed. Location: `benches/src/bin/grid.rs`. Task: T92.60.
+- Claim: T92.90's kill and other tasks name a scroll row of the grid bench that does not exist; T92.90 read the layout row in its place, at a load of 13 to 15.
+- Showing: Eight interleaved runs a side: every median inside the parent spread (`docs/results-damage-precision.md`). Not resolved below the load.
+- Fix: Add the row before T92.60 reads it, and re-read T92.90's kill quiet.

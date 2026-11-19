@@ -2627,7 +2627,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-feat-10 | S4 | T92.41 | open | feature-flags; decided there with the device renderer |
 | R-g-feat-11 | S3 | T92.21 | fixed | `5b117774`; one GPU back end is nameable; 43 GPU tests pass on a Vulkan-only build under lavapipe |
 | R-g-feat-14 | S4 | T92.25 | open | plausible; feature-flags |
-| R-g-trait-1 | S2 | T92.91 | open | trait-architecture |
+| R-g-trait-1 | S2 | T92.91 | fixed | `c1980b8f`; a wrapper that is the tree cost +12,600 B of tables, now +120 B; as a field it never paid |
 | R-g-trait-2 | S2 | T92.10 | fixed | `ae56faae`; the session is lent its fonts through two required methods; second implementation in the test |
 | R-g-trait-3 | S3 | T92.16 | fixed | `ad9e66e7`; text paints through a trait in the core; second implementation over the baked face; kill fired on two shapes and passed on the third, read under load |
 | R-g-trait-6 | S3 | T92.35 | fixed | `d7c081f0`; pacing is on plain durations in the core; a headless second host on the driver records 25 frames in 3000 ms, 0 under the injection |
@@ -2638,7 +2638,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-trait-11 | S3 | T92.93 | open | trait-architecture |
 | R-g-trait-12 | S3 | T92.46 | open | trait-architecture; half (b) closes as documented there |
 | R-g-trait-13 | S4 | T92.25 | open | trait-architecture |
-| R-g-api-1 | S2 | T92.90 | open | public-api-consumer |
+| R-g-api-1 | S2 | T92.90 | fixed | `643d2336`; two hosts of one program read each other's rows through a thread-local; a row bind is lent the state; the grid kill was read under load |
 | R-g-api-2 | S3 | T92.98 | open | public-api-consumer |
 | R-g-api-3 | S3 | T92.62 | open | public-api-consumer; item (c); waits on D14 |
 | R-g-api-4 | S3 | T92.92 | open | public-api-consumer |
@@ -2714,7 +2714,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-17 | S3 | T92.16 | fixed | `ad9e66e7`; a backend told nothing kept its face (320 px against 298); the setter takes an option |
 | R-g-close-18 | S3 | T92.13 | fixed | `781947a3`; four sources over one static face held 4.00 copies, now 1.00 per process (owned by decision, not zero) |
 | R-g-close-19 | S4 | T92.100 | open | T92.11: the windows fixture is not same-content, and its recorded prose rests on the old software delta |
-| R-g-close-20 | S3 | T92.91 | open | T92.36: the request table and the input queue are fixed capacities of the same kind |
+| R-g-close-20 | S3 | T92.91 | split | request queue fixed at `605b5ca1` (a third request into two slots reads 1 refused); the std host input queue is still 64, open, T92.99 |
 | R-g-close-21 | S3 | T92.99 | open | T92.36: the application derive has no keys for timers, the outbox or the timer hook |
 | R-g-close-22 | S4 | T92.69 | open | T92.12: a character no face has walks every fallback map on every run that holds it; unmeasured as a frame cost |
 | R-g-close-23 | S4 | T92.100 | open | T92.13: a static face copy lingers until the next call, and one per hot swap is never returned |
@@ -2724,4 +2724,6 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-27 | S4 | T92.96 | open | T92.35, seen again in T92.16: a video pacing test reads a wall clock and fails under load |
 | R-g-close-28 | S4 | T92.96 | open | T92.35: the idle-count script compiles again between its legs, so a concurrent edit fails it mid-run |
 | R-g-close-29 | S3 | T92.100 | open | T92.16: the kill reading that let the text seam ship was taken at load 9 to 16, near the top of its parent range; a quiet re-run is owed |
+| R-g-close-30 | S4 | T92.99 | open | T92.91: nothing checks that a new wrapper publishes its tables through the fitted form |
+| R-g-close-31 | S4 | T92.60 | open | T92.90: the grid bench has no scroll row, though kills cite one; T92.90 read its grid kill under load |
 <!-- ledger:end -->
