@@ -21,7 +21,7 @@
 use fulgurite::display::Cmd;
 use fulgurite::event::{App, EventCtx};
 use fulgurite::prelude::*;
-use fulgurite::request::{Answer, Clip, ClipFormat, ClipKind, Refusal, Request, Requests};
+use fulgurite::request::{Answer, Clip, ClipFormat, ClipKind, Refusal, Request, AnyRequests, Requests};
 use fulgurite_shell::request::{Outgoing, Payload};
 use fulgurite_shell::Host;
 use fulgurite_widgets::prelude::*;
@@ -39,7 +39,7 @@ struct ShotUi {
 
 #[derive(Default)]
 struct Asks {
-    requests: Requests,
+    requests: Requests<8>,
     shots: u32,
     last: String,
     /// What `clip_for` answers; `None` exercises `Refused(Empty)`.
@@ -77,7 +77,7 @@ impl App for Shots {
     fn tree_mut(&mut self) -> &mut ShotUi {
         &mut self.ui
     }
-    fn requests(&mut self) -> Option<&mut Requests> {
+    fn requests(&mut self) -> Option<&mut AnyRequests> {
         Some(&mut self.state.requests)
     }
     fn clip_for(&mut self, _tag: u64) -> Option<Clip<'_>> {
@@ -190,10 +190,16 @@ fn a_ninth_push_is_refused_and_counted() {
     let pushed: Vec<bool> = (0..9).map(|i| h.app.state.requests.push(Request::Screenshot { tag: i })).collect();
     let refused = h.app.state.requests.refused();
     let taken = h.take_requests();
-    println!("9 pushes: {pushed:?}; refused {refused} (want 1); taken {} (want {})", taken.len(), Requests::CAPACITY);
+    let cap = h.app.state.requests.capacity();
+    println!("9 pushes: {pushed:?}; refused {refused} (want 1); taken {} (want {cap}, the capacity this application chose)", taken.len());
+    assert_eq!(cap, 8, "setup: the fixture's queue holds eight");
     assert_eq!(pushed.iter().filter(|&&p| !p).count(), 1, "the ninth push was not refused");
     assert_eq!(refused, 1);
-    assert_eq!(taken.len(), Requests::CAPACITY);
+    assert_eq!(taken.len(), cap);
+    assert_eq!(h.refusals().requests, 0, "setup: the host reads the tables at a drain, and none has run since the push");
+    h.pump();
+    println!("Host::refusals().requests after a pump: {} (want 1)", h.refusals().requests);
+    assert_eq!(h.refusals().requests, 1, "the refused request did not reach Host::refusals");
     assert_eq!(taken.iter().map(|o| o.request.tag().unwrap()).collect::<Vec<_>>(), (0..8).collect::<Vec<_>>(), "oldest first");
 }
 

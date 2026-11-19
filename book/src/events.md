@@ -345,7 +345,9 @@ Some work only the window can do: a screenshot needs the renderer, a
 clipboard read the platform. Neither is a job, because no job body on a
 worker can reach either, so they are the third row of the table above.
 A handler, an `apply` or the boot pushes a `Request` holding a tag the
-application chooses onto its `request::Requests` (`App::requests`). The
+application chooses onto its `request::Requests` (`App::requests`), a
+queue whose capacity the application writes (`Requests<8>`) and whose
+refusals the agent publishes beside the outbox's. The
 window drains the queue on every frame, after it has decided whether to
 present, and after every agent call, and answers each request before it
 returns (M88/T88.3).

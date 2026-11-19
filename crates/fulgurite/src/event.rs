@@ -757,16 +757,19 @@ impl PartialEq for WriteCount {
 /// negotiated against a number nobody had chosen, because 16 is simply
 /// what `Scroll { x, y, dy }` happened to need. The real constraint is
 /// this struct: `CAP * size_of::<Event>()` plus bookkeeping, which at
-/// the default 64 is 1 048 bytes, 0.8% of the M13 device's 128 KB
+/// 64 is 1 048 bytes, 0.8% of the M13 device's 128 KB
 /// (`docs/results-embedded.md`).
 ///
 /// Decoupling them means an embedded host that wants 384 bytes writes
 /// `InputQueue<16>` and a desktop host that expects bursts writes
 /// `InputQueue<256>`, and neither has to argue with the size of an
-/// event. `Event` staying small is still worth something — it is
+/// event. **The capacity is always written** (M92/T92.91,
+/// R-g-close-20, under T92.36's rule): it defaulted to 64 until then, so
+/// a queue's size could be chosen by not choosing. `Event` staying
+/// small is still worth something — it is
 /// multiplied by `CAP` — but it is a cost to weigh rather than a wall.
 #[derive(Debug)]
-pub struct InputQueue<const CAP: usize = 64> {
+pub struct InputQueue<const CAP: usize> {
     q: [Event; CAP],
     head: usize,
     len: usize,
@@ -786,7 +789,7 @@ impl<const CAP: usize> Default for InputQueue<CAP> {
 }
 
 impl<const CAP: usize> InputQueue<CAP> {
-    /// Queue depth. At the default 64, 60 fps and human input rates,
+    /// Queue depth. At 64, 60 fps and human input rates,
     /// this is about a second of continuous input without a drain —
     /// and the frame loop drains every frame.
     pub const CAP: usize = CAP;
@@ -1356,8 +1359,12 @@ pub trait App: Sized {
     ///
     /// `None` by default: an application that asks for nothing carries
     /// no field and pays one inlined `None` per drain.
+    ///
+    /// The view names no capacity: an application holds a
+    /// [`Requests<N>`](crate::request::Requests) of its own `N` and
+    /// answers `Some(&mut self.requests)`.
     #[cfg(feature = "std")]
-    fn requests(&mut self) -> Option<&mut crate::request::Requests> {
+    fn requests(&mut self) -> Option<&mut crate::request::AnyRequests> {
         None
     }
 
@@ -1589,7 +1596,7 @@ mod queue_tests {
 
     #[test]
     fn fifo_and_wraparound() {
-        let mut q: InputQueue = InputQueue::new();
+        let mut q: InputQueue<64> = InputQueue::new();
         // Push and drain past CAP so head wraps the backing array — the
         // case a VecDeque handled for free and this ring must not get
         // wrong.
@@ -1607,7 +1614,7 @@ mod queue_tests {
 
     #[test]
     fn overflow_rejects_the_newest_and_counts_it() {
-        let mut q: InputQueue = InputQueue::new();
+        let mut q: InputQueue<64> = InputQueue::new();
         for i in 0..InputQueue::<64>::CAP {
             assert!(q.push(ev(i as u8)));
         }
@@ -1624,7 +1631,7 @@ mod queue_tests {
 
     #[test]
     fn iter_is_oldest_first_across_a_wrap() {
-        let mut q: InputQueue = InputQueue::new();
+        let mut q: InputQueue<64> = InputQueue::new();
         for i in 0..50u8 {
             q.push(ev(i));
         }
@@ -1668,7 +1675,7 @@ mod queue_tests {
 
     #[test]
     fn extend_counts_what_it_could_not_take() {
-        let mut q: InputQueue = InputQueue::new();
+        let mut q: InputQueue<64> = InputQueue::new();
         q.extend((0..70u8).map(ev));
         assert_eq!(q.len(), InputQueue::<64>::CAP);
         assert_eq!(q.dropped(), 70 - InputQueue::<64>::CAP as u32);

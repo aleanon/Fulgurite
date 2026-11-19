@@ -143,7 +143,7 @@ pub struct Tally {
     /// request is answered inside the drain that took it, so none is
     /// pending at a swap.
     #[serde(skip)]
-    pub requests: fulgurite::request::Requests,
+    pub requests: fulgurite::request::Requests<8>,
 }
 
 /// `#pic`'s id in the application's store.
@@ -170,7 +170,7 @@ fn images(c: &Counter) -> Option<&dyn fulgurite::ImageSource> {
 }
 
 /// The queue `#open-panel` pushes onto (`App::requests`, M89/T89.7).
-fn requests(c: &mut Counter) -> Option<&mut fulgurite::request::Requests> {
+fn requests(c: &mut Counter) -> Option<&mut fulgurite::request::AnyRequests> {
     Some(&mut c.tally.requests)
 }
 

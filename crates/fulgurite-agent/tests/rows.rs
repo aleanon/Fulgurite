@@ -98,7 +98,7 @@ struct Host {
     states: [NodeState; Ui::NODE_COUNT],
     styles: Vec<fulgurite::Style>,
     input: fulgurite::event::InputState,
-    queue: InputQueue,
+    queue: InputQueue<64>,
     frame: u64,
 }
 

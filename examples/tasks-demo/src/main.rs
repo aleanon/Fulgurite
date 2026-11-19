@@ -247,7 +247,7 @@ struct Tasks {
     /// ([`swatch_color`]).
     swatch_clicks: u32,
     /// The platform requests out to the window (M88/T88.3).
-    requests: fulgurite::request::Requests,
+    requests: fulgurite::request::Requests<8>,
     /// `#shot-timer`'s ticks since it was armed.
     shot_ticks: u32,
     /// Screenshot answers applied, and what the last one showed:
@@ -422,7 +422,7 @@ impl App for Demo {
     fn timers(&mut self) -> Option<&mut AnyTimers> {
         Some(&mut self.state.timers)
     }
-    fn requests(&mut self) -> Option<&mut fulgurite::request::Requests> {
+    fn requests(&mut self) -> Option<&mut fulgurite::request::AnyRequests> {
         Some(&mut self.state.requests)
     }
 

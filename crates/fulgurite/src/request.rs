@@ -123,7 +123,7 @@ pub enum Request {
 
 // A 24 B `Descriptor`, a `u32` and the discriminant, padded to 8: `Post`
 // sets the size (M89/T89.4; `docs/plan-iced-roadmap.md` §2.8). Per
-// `Requests` (`CAPACITY × 32` B), not per node; the firmware links none of
+// `Requests` (its capacity × 32 B), not per node; the firmware links none of
 // it (behind `std`).
 const _: () = assert!(core::mem::size_of::<Request>() == 32, "Request is 32 B since M89/T89.4's Post");
 
@@ -149,40 +149,72 @@ impl Request {
 }
 
 /// **The application's queue of requests out to the window** — a copy of
-/// [`Outbox`](crate::deferred::Outbox)'s shape: fixed capacity, refuses when
-/// full and counts the refusal, allocates nothing.
+/// [`Outbox`](crate::deferred::Outbox)'s shape: a capacity the
+/// application chooses, refuses when full and counts the refusal,
+/// allocates nothing.
 ///
 /// It lives on the application's state, which is what a handler can
 /// reach. An application that issues none answers `None` from
 /// [`App::requests`](crate::event::App::requests) and carries no field.
+///
+/// **`N` is the application's** (M92/T92.91, R-g-close-20, under
+/// T92.36's rule): how many requests one frame may hold. The window
+/// drains to empty on every frame and after every agent call, so it
+/// bounds a single dispatch's asks, not a backlog. It was a constant 8
+/// in the core. Every method is [`AnyRequests`]'s, which this
+/// dereferences to and which is what [`App::requests`](crate::event::App::requests)
+/// hands out, so nothing that drains the queue names a capacity.
 #[derive(Debug)]
-pub struct Requests {
-    q: [Request; Requests::CAPACITY],
-    len: usize,
-    refused: usize,
-}
+pub struct Requests<const N: usize>(AnyRequests<[Request; N]>);
 
-impl Default for Requests {
+impl<const N: usize> Default for Requests<N> {
     fn default() -> Self {
         Requests::new()
     }
 }
 
-impl Requests {
-    /// How many requests one frame may hold. The window drains to empty
-    /// on every frame and after every agent call, so this bounds a single
-    /// dispatch's asks, not a backlog.
-    pub const CAPACITY: usize = 8;
+impl<const N: usize> Requests<N> {
+    /// An empty queue of `N` requests.
+    pub const fn new() -> Self {
+        Requests(AnyRequests { len: 0, refused: 0, q: [Request::Screenshot { tag: 0 }; N] })
+    }
+}
 
-    pub const fn new() -> Requests {
-        Requests { q: [Request::Screenshot { tag: 0 }; Requests::CAPACITY], len: 0, refused: 0 }
+impl<const N: usize> core::ops::Deref for Requests<N> {
+    type Target = AnyRequests;
+    fn deref(&self) -> &AnyRequests {
+        &self.0
+    }
+}
+
+impl<const N: usize> core::ops::DerefMut for Requests<N> {
+    fn deref_mut(&mut self) -> &mut AnyRequests {
+        &mut self.0
+    }
+}
+
+/// A [`Requests`] of any capacity: what `App::requests` hands out, and
+/// where every method lives. The type parameter is the storage, and
+/// outside this module it is only ever the default, a slice, as with
+/// [`AnyOutbox`](crate::deferred::AnyOutbox).
+#[derive(Debug)]
+pub struct AnyRequests<Q: ?Sized = [Request]> {
+    len: usize,
+    refused: usize,
+    q: Q,
+}
+
+impl AnyRequests {
+    /// How many requests it can hold: the `N` it was made with.
+    pub fn capacity(&self) -> usize {
+        self.q.len()
     }
 
     /// Ask the window for something. Whether it was queued: **refuses
     /// rather than overwrites** when full, and counts it
-    /// ([`Requests::refused`]).
+    /// ([`AnyRequests::refused`]).
     pub fn push(&mut self, r: Request) -> bool {
-        if self.len == Requests::CAPACITY {
+        if self.len == self.q.len() {
             self.refused += 1;
             return false;
         }
@@ -199,16 +231,22 @@ impl Requests {
         self.len == 0
     }
 
-    /// Pushes refused for want of room. Monotonic.
+    /// Pushes refused for want of room. Monotonic, and published with
+    /// the other tables' counts
+    /// ([`deferred::refusals`](crate::deferred::refusals)).
     pub fn refused(&self) -> usize {
         self.refused
     }
 
-    /// Take everything queued, oldest first, leaving it empty. Writes
-    /// into `out`, so the take allocates nothing.
-    pub fn drain_into(&mut self, out: &mut [Request; Requests::CAPACITY]) -> usize {
+    /// Take everything queued, oldest first, leaving it empty: `each` is
+    /// handed every request, and the count is answered. A callback, not
+    /// a buffer, because the caller does not know the capacity and the
+    /// take allocates nothing.
+    pub fn drain(&mut self, mut each: impl FnMut(Request)) -> usize {
         let n = self.len;
-        out[..n].copy_from_slice(&self.q[..n]);
+        for &r in &self.q[..n] {
+            each(r);
+        }
         self.len = 0;
         n
     }

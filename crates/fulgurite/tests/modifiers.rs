@@ -89,7 +89,7 @@ impl F {
 #[test]
 fn the_queue_stays_within_its_memory_budget() {
     // The default host queue: 1 048 B, 0.8% of the M13 device's RAM.
-    assert_eq!(core::mem::size_of::<fulgurite::InputQueue>(), 1048);
+    assert_eq!(core::mem::size_of::<fulgurite::InputQueue<64>>(), 1048);
 
     // And the point of making it generic: a host that wants less can
     // have less, without the event vocabulary being frozen for it.

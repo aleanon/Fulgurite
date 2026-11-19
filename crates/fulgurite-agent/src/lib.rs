@@ -807,8 +807,9 @@ impl Agent {
                 // room, ever; `null` from a host that cannot say.
                 result["dropped_inputs"] = json!(host.dropped_inputs());
                 // M92/T92.36: what the application's own tables (its
-                // outbox, timers and subscription set, each at a
-                // capacity it chose) have refused, ever; `null` from a
+                // outbox, timers, subscription set and, since T92.91,
+                // its request queue, each at a capacity it chose) have
+                // refused, ever; `null` from a
                 // host that cannot say.
                 result["deferred"] = match host.refusals() {
                     Some(r) => json!({
@@ -816,6 +817,7 @@ impl Agent {
                         "timers_refused": r.timers,
                         "subscriptions_refused": r.subscriptions,
                         "timer_firings_coalesced": r.coalesced,
+                        "requests_refused": r.requests,
                     }),
                     None => Value::Null,
                 };

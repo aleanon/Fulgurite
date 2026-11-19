@@ -860,12 +860,12 @@ fn a_pump_that_applies_results_allocates_nothing() {
 /// `Requests` is empty it must answer `Vec::new()`, which does not
 /// allocate. Setup landed: the arm's `requests()` is `Some`.
 /// Injection (T88.3's commit): `take_requests` always calling
-/// `Vec::with_capacity(Requests::CAPACITY)` reads 1 alloc and 1 free per
+/// `Vec::with_capacity(8)` reads 1 alloc and 1 free per
 /// frame.
 #[test]
 fn a_frame_that_takes_an_empty_request_queue_allocates_nothing() {
     use fulgurite::event::App;
-    use fulgurite::request::Requests;
+    use fulgurite::request::{AnyRequests, Requests};
 
     #[derive(StaticTree, Default)]
     #[widget(column, spacing = 0.0)]
@@ -876,7 +876,7 @@ fn a_frame_that_takes_an_empty_request_queue_allocates_nothing() {
     #[derive(Default)]
     struct Ask {
         ui: AskUi,
-        requests: Requests,
+        requests: Requests<8>,
     }
 
     impl App for Ask {
@@ -892,7 +892,7 @@ fn a_frame_that_takes_an_empty_request_queue_allocates_nothing() {
         fn tree_mut(&mut self) -> &mut AskUi {
             &mut self.ui
         }
-        fn requests(&mut self) -> Option<&mut Requests> {
+        fn requests(&mut self) -> Option<&mut AnyRequests> {
             Some(&mut self.requests)
         }
         fn apply(_: &mut Self, m: fulgurite::event::Never) -> bool {

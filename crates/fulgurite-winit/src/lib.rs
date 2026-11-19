@@ -3645,7 +3645,7 @@ mod tests {
     #[test]
     fn serve_requests_answers_screenshots_and_asks_the_clipboard() {
         use fulgurite::prelude::*;
-        use fulgurite::request::{Answer, Clip, ClipFormat, ClipKind, Refusal, Request, Requests};
+        use fulgurite::request::{Answer, Clip, ClipFormat, ClipKind, Refusal, Request, AnyRequests, Requests};
         use fulgurite_widgets::prelude::*;
 
         #[derive(StaticTree, Default)]
@@ -3656,7 +3656,7 @@ mod tests {
         #[derive(Default)]
         struct Ask {
             ui: AskUi,
-            requests: Requests,
+            requests: Requests<8>,
             got: Vec<(u64, String)>,
         }
         impl App for Ask {
@@ -3672,7 +3672,7 @@ mod tests {
             fn tree_mut(&mut self) -> &mut AskUi {
                 &mut self.ui
             }
-            fn requests(&mut self) -> Option<&mut Requests> {
+            fn requests(&mut self) -> Option<&mut AnyRequests> {
                 Some(&mut self.requests)
             }
             fn clip_for(&mut self, _tag: u64) -> Option<Clip<'_>> {

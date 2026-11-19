@@ -31,7 +31,7 @@
 
 use fulgurite::menu::{MenuEntry, MenuMask};
 use fulgurite::prelude::*;
-use fulgurite::request::{Answer, Request, Requests};
+use fulgurite::request::{Answer, Request, AnyRequests, Requests};
 use fulgurite_shell::program::{application, daemon, KeyOutcome, OpenProgram, Program};
 use fulgurite_shell::tray::TraySpec;
 use fulgurite_widgets::prelude::*;
@@ -86,7 +86,7 @@ pub struct TrayApp {
     #[reload(fresh)]
     pub ui: TrayUi,
     #[reload(fresh)]
-    requests: Requests,
+    requests: Requests<8>,
     /// The window's key while it is open.
     #[reload(fresh)]
     pub open: Option<u32>,
@@ -124,7 +124,7 @@ impl App for TrayApp {
     fn tree_mut(&mut self) -> &mut TrayUi {
         &mut self.ui
     }
-    fn requests(&mut self) -> Option<&mut Requests> {
+    fn requests(&mut self) -> Option<&mut AnyRequests> {
         Some(&mut self.requests)
     }
     fn answered(_tag: u64, a: Answer<'_>) -> Option<TrayMsg> {
@@ -203,7 +203,7 @@ pub struct TrayWindow {
     #[reload(fresh)]
     pub ui: WindowUi,
     #[reload(fresh)]
-    requests: Requests,
+    requests: Requests<8>,
 }
 
 impl App for TrayWindow {
@@ -219,7 +219,7 @@ impl App for TrayWindow {
     fn tree_mut(&mut self) -> &mut WindowUi {
         &mut self.ui
     }
-    fn requests(&mut self) -> Option<&mut Requests> {
+    fn requests(&mut self) -> Option<&mut AnyRequests> {
         Some(&mut self.requests)
     }
     fn apply(_: &mut Self, _: ()) -> bool {
@@ -278,9 +278,9 @@ mod tests {
     use super::*;
 
     fn drained(app: &mut TrayApp) -> Vec<Request> {
-        let mut out = [Request::Quit; Requests::CAPACITY];
-        let n = app.requests.drain_into(&mut out);
-        out[..n].to_vec()
+        let mut out = Vec::new();
+        app.requests.drain(|r| out.push(r));
+        out
     }
 
     #[test]

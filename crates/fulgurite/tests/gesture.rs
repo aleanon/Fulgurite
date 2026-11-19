@@ -19,7 +19,7 @@ fn t(id: u32, x: f32, y: f32, phase: TouchPhase) -> Event {
 #[test]
 fn touch_did_not_grow_the_event_vocabulary() {
     assert_eq!(core::mem::size_of::<Event>(), 16);
-    assert_eq!(core::mem::size_of::<InputQueue>(), 1048);
+    assert_eq!(core::mem::size_of::<InputQueue<64>>(), 1048);
 }
 
 #[test]

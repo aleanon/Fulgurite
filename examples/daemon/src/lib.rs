@@ -30,7 +30,7 @@
 //! idle-count`'s daemon phase (K89d).
 
 use fulgurite::prelude::*;
-use fulgurite::request::{Answer, Request, Requests};
+use fulgurite::request::{Answer, Request, AnyRequests, Requests};
 use fulgurite_shell::program::{application, daemon, KeyOutcome, OpenProgram, Program};
 use fulgurite_widgets::prelude::*;
 
@@ -91,7 +91,7 @@ pub struct Daemon {
     #[reload(fresh)]
     pub ui: DaemonUi,
     #[reload(fresh)]
-    requests: Requests,
+    requests: Requests<8>,
     #[reload(fresh)]
     mode: Mode,
     /// Milliseconds since boot, as the ticks saw them.
@@ -146,7 +146,7 @@ impl App for Daemon {
     fn tree_mut(&mut self) -> &mut DaemonUi {
         &mut self.ui
     }
-    fn requests(&mut self) -> Option<&mut Requests> {
+    fn requests(&mut self) -> Option<&mut AnyRequests> {
         Some(&mut self.requests)
     }
     // ANCHOR: tick

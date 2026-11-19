@@ -2258,7 +2258,7 @@ impl syn::parse::Parse for BindSpec {
 /// // #[app(tick = advance)]             // optional, fn(&mut Self, f32) -> bool
 /// // #[app(wake = next_frame)]          // optional, fn(&Self) -> Option<f32>
 /// // #[app(images = store)]             // optional, fn(&Self) -> Option<&dyn ImageSource>
-/// // #[app(requests = queue)]            // optional (std), fn(&mut Self) -> Option<&mut Requests>
+/// // #[app(requests = queue)]            // optional (std), fn(&mut Self) -> Option<&mut AnyRequests>
 /// // #[app(msg = Msg, apply = take)]     // optional together, fn(&mut Self::State, Msg) -> bool
 /// // #[app(subscriptions = subs)]        // optional, fn(&mut Self) -> Option<&mut AnySubs>
 /// // #[app(jobs = job_for)]              // optional, needs msg, fn(Descriptor) -> Option<JobFn<Msg>>
@@ -2607,8 +2607,8 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
     // primary opens its panel through this without a hand-written impl.
     let requests_fn = requests.map(|p| {
         quote! {
-            fn requests(&mut self) -> ::core::option::Option<&mut ::fulgurite::request::Requests> {
-                let #hook: fn(&mut Self) -> ::core::option::Option<&mut ::fulgurite::request::Requests> = #p;
+            fn requests(&mut self) -> ::core::option::Option<&mut ::fulgurite::request::AnyRequests> {
+                let #hook: fn(&mut Self) -> ::core::option::Option<&mut ::fulgurite::request::AnyRequests> = #p;
                 #hook(self)
             }
         }

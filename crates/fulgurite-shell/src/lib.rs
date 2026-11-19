@@ -1600,26 +1600,31 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// An application with no queue, or an empty one, gets `Vec::new()`,
     /// which does not allocate (`tests/alloc_gate.rs`).
     pub fn take_requests(&mut self) -> Vec<request::Outgoing> {
-        use fulgurite::request::{Answer, Refusal, Request, Requests};
-        let mut taken = [Request::Screenshot { tag: 0 }; Requests::CAPACITY];
-        let n = match self.app.requests() {
-            Some(q) if !q.is_empty() => q.drain_into(&mut taken),
+        use fulgurite::request::{Answer, Refusal, Request};
+        let mut out = match self.app.requests() {
+            Some(q) if !q.is_empty() => {
+                // The queue's capacity is the application's, so the take
+                // goes straight into the answer: one allocation, of what
+                // was queued.
+                let mut out = Vec::with_capacity(q.len());
+                q.drain(|r| out.push(request::Outgoing { request: r, payload: request::Payload::None }));
+                out
+            }
             _ => return Vec::new(),
         };
-        let mut out = Vec::with_capacity(n);
-        for &r in &taken[..n] {
-            let payload = match r {
-                Request::ClipboardWrite { tag, .. } => match self.app.clip_for(tag).map(request::Payload::from) {
-                    Some(p) => p,
-                    None => {
-                        self.answer(tag, Answer::Refused(Refusal::Empty));
-                        continue;
-                    }
-                },
-                _ => request::Payload::None,
-            };
-            out.push(request::Outgoing { request: r, payload });
-        }
+        out.retain_mut(|o| match o.request {
+            Request::ClipboardWrite { tag, .. } => match self.app.clip_for(tag).map(request::Payload::from) {
+                Some(p) => {
+                    o.payload = p;
+                    true
+                }
+                None => {
+                    self.answer(tag, Answer::Refused(Refusal::Empty));
+                    false
+                }
+            },
+            _ => true,
+        });
         out
     }
 

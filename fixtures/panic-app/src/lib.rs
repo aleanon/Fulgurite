@@ -247,7 +247,7 @@ pub struct Fx {
     pub images_arm: core::cell::Cell<bool>,
     /// Site 11's queue (M88/T88.3): `#go` armed with 11 pushes a
     /// screenshot request tagged [`SITE_ANSWERED`], whose answer panics.
-    pub requests: fulgurite::request::Requests,
+    pub requests: fulgurite::request::Requests<8>,
     /// Site 12's arm (M90/T90.6): a `Cell`, because the tray's `enabled`
     /// takes `&State`. `update` sets it and [`menu_enabled`] disarms it as
     /// it fires, as `Fuse` does for site 8.
@@ -329,7 +329,7 @@ impl App for Fx {
     fn timers(&mut self) -> Option<&mut fulgurite::deferred::AnyTimers> {
         Some(&mut self.timers)
     }
-    fn requests(&mut self) -> Option<&mut fulgurite::request::Requests> {
+    fn requests(&mut self) -> Option<&mut fulgurite::request::AnyRequests> {
         Some(&mut self.requests)
     }
     /// Asked when the window answers a request (M88/T88.3), through the

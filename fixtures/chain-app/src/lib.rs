@@ -40,7 +40,7 @@ use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use fulgurite::event::{App, EventCtx};
 use fulgurite::inbox::Sender;
-use fulgurite::request::{Answer, ClipFormat, ClipKind, Request, Requests};
+use fulgurite::request::{Answer, ClipFormat, ClipKind, Request, AnyRequests, Requests};
 use fulgurite::deferred::{AnyOutbox, Descriptor, Outbox};
 use fulgurite::spawn::JobFn;
 use fulgurite::style::{Edges, Length, Patch, Rule, Selector};
@@ -94,7 +94,7 @@ pub struct Work {
     #[reload(fresh)]
     outbox: Outbox<32>,
     #[reload(fresh)]
-    requests: Requests,
+    requests: Requests<8>,
     #[reload(fresh)]
     result: Option<u64>,
     #[reload(fresh)]
@@ -202,7 +202,7 @@ impl App for Chain {
     fn outbox(&mut self) -> Option<&mut AnyOutbox> {
         Some(&mut self.work.outbox)
     }
-    fn requests(&mut self) -> Option<&mut Requests> {
+    fn requests(&mut self) -> Option<&mut AnyRequests> {
         Some(&mut self.work.requests)
     }
     /// **An answer, converted by this build** — M88/T88.3. Labelled with

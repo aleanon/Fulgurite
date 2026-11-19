@@ -144,6 +144,25 @@ instead, 0). `fulgurite::deferred::refusals` reads all the counters in
 one call; the `std` host keeps the reading and the agent publishes it
 (`docs/results-tasks.md`, M92/T92.36).
 
+**Two more, 2026-11-19 (M92/T92.91, R-g-close-20).** The request queue
+was a constant 8 in the core, and the input queue's capacity defaulted
+to 64 where it was not written:
+
+- `Requests<N>` takes its capacity as the deferred tables do, with no
+  default, and `App::requests` hands out the erased `AnyRequests`. What
+  it refuses is the fifth count in `deferred::refusals`, and
+  `requests_refused` in the agent's `app.diagnostics`: a third request
+  into `Requests<2>` reads 1
+  (`crates/fulgurite-shell/tests/capacities.rs`; 0 with the count not
+  read). The host's take allocates what was queued, once, and nothing
+  for an empty queue, as before.
+- `InputQueue<CAP>` has no default: every queue's capacity is written.
+- **Open: the `std` host's own input queue is still 64**, in
+  `HostDriver`. Its drops are counted and published (`dropped_inputs`),
+  so the silent half of the rule holds; making the number a program's
+  needs a const parameter on `Host`, `Local`, `Live`, the saver and
+  `Program`, the route T92.32 took for the retention.
+
 ### The frame driver, on a firmware — M92/T92.30 (2026-11-18)
 
 **Decided against: no firmware runs on the frame driver.** T92.30

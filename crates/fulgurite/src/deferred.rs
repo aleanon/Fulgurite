@@ -715,7 +715,7 @@ pub struct Drained {
 ///
 /// A capacity is the application's to choose, so a wrong choice has to
 /// be visible: every table refuses and counts rather than dropping in
-/// silence, and this is the counts in one place. All four are monotonic
+/// silence, and this is the counts in one place. All five are monotonic
 /// over the tables' lives. Read by [`refusals`]; the `std` host keeps
 /// the last reading (`Host::refusals`) and the agent publishes it in
 /// `app.diagnostics`.
@@ -731,6 +731,10 @@ pub struct Refusals {
     /// Timer firings that came due with no room in the outbox, counted
     /// instead of delivered.
     pub coalesced: u64,
+    /// Platform requests a full [`Requests`](crate::request::Requests)
+    /// refused (M92/T92.91, R-g-close-20). Always 0 without `std`, where
+    /// no window drains the queue.
+    pub requests: usize,
 }
 
 /// Read every table's refusal counters. An application with none of the
@@ -747,6 +751,10 @@ pub fn refusals<A: App>(app: &mut A) -> Refusals {
     #[cfg(feature = "std")]
     if let Some(s) = app.subscriptions() {
         r.subscriptions = s.refused();
+    }
+    #[cfg(feature = "std")]
+    if let Some(q) = app.requests() {
+        r.requests = q.refused();
     }
     r
 }

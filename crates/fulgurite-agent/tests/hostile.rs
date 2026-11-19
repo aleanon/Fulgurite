@@ -194,7 +194,7 @@ mod input_limits {
         app: Bar,
         states: [NodeState; Bar::NODE_COUNT],
         styles: Vec<fulgurite::Style>,
-        queue: InputQueue,
+        queue: InputQueue<64>,
         frame: u64,
         /// A 16 x 16 RGBA frame, so the methods that read pixels
         /// (`ui.regionHash`) get past "this host does not render".

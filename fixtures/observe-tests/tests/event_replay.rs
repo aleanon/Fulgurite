@@ -8,7 +8,7 @@ use fulgurite::{Event, InputQueue, Key};
 
 #[test]
 fn a_recorded_session_serializes_and_comes_back() {
-    let mut q: InputQueue = InputQueue::new();
+    let mut q: InputQueue<64> = InputQueue::new();
     q.push(Event::down(1.0, 2.0));
     q.push(Event::Key { key: Key::Enter, down: true });
     q.push(Event::Text { ch: 'x' });

@@ -64,7 +64,7 @@ struct Host {
     app: App,
     styles: Vec<fulgurite::Style>,
     states: [NodeState; Ui::NODE_COUNT],
-    queue: InputQueue,
+    queue: InputQueue<64>,
     input: fulgurite::event::InputState,
 }
 

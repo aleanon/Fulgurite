@@ -2088,6 +2088,16 @@ Hand-written wrappers pad their const tables to 256 entries.
     cost no bytes to raise, up to the ladder's last rung.
   - **Not built:** nothing checks that a *new* wrapper publishes
     through `Fitted`; the firmware gate holds the two it links.
+  - **R-g-close-20, in part.** `Requests<N>` is a const generic with no
+    default and an erased `AnyRequests` for the hook, and its refusals
+    are the fifth count in `deferred::refusals` and `requests_refused`
+    in `app.diagnostics`. `InputQueue`'s capacity lost its default of
+    64. **Left open: `Host`'s own input queue**, 64 in `HostDriver`. Its
+    drops were already counted and published; the capacity needs a
+    const parameter threaded through `Host`, `Local`, `Live`, the saver
+    and `Program`, as the retention was, and `session.rs` was being
+    rewritten for the text seam the same day
+    (`docs/results-embedded.md`, "Capacities are the application's").
 
 **T92.92 — options that are data** (R-g-api-4, R-g-widgets-4). Option
 widgets take `&'static str` only and truncate at small caps. Under

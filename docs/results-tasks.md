@@ -1264,7 +1264,8 @@ is not engaged at T88.1.
 ## M88/T88.3 — the request seam (S1) and screenshot requests
 
 `docs/plan-platform-requests.md` T88.3. An application pushes a `Copy`
-`request::Request` onto its `Requests` (capacity 8); the window drains
+`request::Request` onto its `Requests` (capacity 8, a constant of the
+core then, and the application's since M92/T92.91); the window drains
 it through `Session::take_requests` in `redraw` after the
 present-or-skip decision and after every agent call, and answers through
 `Session::answer`, which converts with `App::answered` in the build

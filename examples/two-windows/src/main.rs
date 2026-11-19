@@ -35,7 +35,7 @@
 
 use fulgurite::display::Color;
 use fulgurite::prelude::*;
-use fulgurite::request::{Answer, Request, Requests};
+use fulgurite::request::{Answer, Request, AnyRequests, Requests};
 use fulgurite::deferred::Descriptor;
 use fulgurite_shell::program::{application, KeyOutcome, OpenProgram, Program};
 use fulgurite_widgets::prelude::*;
@@ -112,7 +112,7 @@ pub struct ListUi {
 #[derive(Default)]
 pub struct List {
     pub ui: ListUi,
-    requests: Requests,
+    requests: Requests<8>,
     count: u32,
     /// The last window a row opened: where `#send` posts.
     last: u32,
@@ -152,7 +152,7 @@ impl App for List {
     fn tree_mut(&mut self) -> &mut ListUi {
         &mut self.ui
     }
-    fn requests(&mut self) -> Option<&mut Requests> {
+    fn requests(&mut self) -> Option<&mut AnyRequests> {
         Some(&mut self.requests)
     }
     fn answered(_tag: u64, a: Answer<'_>) -> Option<ListMsg> {
@@ -262,7 +262,7 @@ pub struct Detail {
     #[reload(fresh)]
     pub ui: DetailUi,
     #[reload(fresh)]
-    requests: Requests,
+    requests: Requests<8>,
     #[reload(fresh)]
     count: u32,
     /// The last screenshot's answer, as the title shows it: its width by height and the
@@ -293,7 +293,7 @@ impl App for Detail {
     fn tree_mut(&mut self) -> &mut DetailUi {
         &mut self.ui
     }
-    fn requests(&mut self) -> Option<&mut Requests> {
+    fn requests(&mut self) -> Option<&mut AnyRequests> {
         Some(&mut self.requests)
     }
     // ANCHOR: posted

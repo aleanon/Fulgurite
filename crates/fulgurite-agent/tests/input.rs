@@ -58,7 +58,7 @@ struct Host {
     states: [NodeState; Ui::NODE_COUNT],
     styles: Vec<fulgurite::Style>,
     input: fulgurite::event::InputState,
-    queue: InputQueue,
+    queue: InputQueue<64>,
     frame: u64,
     /// Every event the host ever saw — the recording seed.
     trace: Vec<Event>,
@@ -265,7 +265,7 @@ struct FormHost {
     app: FormApp,
     styles: Vec<fulgurite::Style>,
     states: [NodeState; Form::NODE_COUNT],
-    queue: InputQueue,
+    queue: InputQueue<64>,
     input: fulgurite::event::InputState,
 }
 
@@ -560,7 +560,7 @@ struct ScrolledHost {
     app: ScrolledApp,
     styles: Vec<fulgurite::Style>,
     states: [NodeState; ScrolledUi::NODE_COUNT],
-    queue: InputQueue,
+    queue: InputQueue<64>,
     input: fulgurite::event::InputState,
 }
 

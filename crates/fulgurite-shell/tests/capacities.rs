@@ -2,9 +2,9 @@
 //! (`docs/plan-goal-fixes-d06e7bec.md`, theme 6 of
 //! `docs/results-review-d06e7bec.md`).
 //!
-//! The outbox, the timer table, the subscription set and the worker
-//! pool were sized by constants in the core: 32, 8, 16, and 4 workers
-//! with 32 long threads. A small target paid for all of it and nothing
+//! The outbox, the timer table, the subscription set, the request queue
+//! (M92/T92.91, R-g-close-20) and the worker pool were sized by constants
+//! in the core: 32, 8, 16, 8, and 4 workers with 32 long threads. A small target paid for all of it and nothing
 //! could ask for more. They are the application's and the program's
 //! now, and these are the two ends a window sees:
 //!
@@ -51,6 +51,7 @@ struct Tight {
     outbox: Outbox<2>,
     timers: Timers<1>,
     subs: Subs<1>,
+    requests: fulgurite::request::Requests<2>,
     ticks: u32,
     landed: u32,
 }
@@ -94,6 +95,9 @@ impl App for Tight {
     }
     fn subscriptions(&mut self) -> Option<&mut AnySubs> {
         Some(&mut self.subs)
+    }
+    fn requests(&mut self) -> Option<&mut fulgurite::request::AnyRequests> {
+        Some(&mut self.requests)
     }
     fn now(d: Descriptor) -> Option<u64> {
         (d.kind == KIND_TICK).then_some(u64::MAX)
@@ -144,7 +148,8 @@ fn the_agent_publishes_what_each_table_refused() {
     assert_eq!(
         before,
         serde_json::json!({
-            "outbox_refused": 0, "timers_refused": 0, "subscriptions_refused": 0, "timer_firings_coalesced": 0
+            "outbox_refused": 0, "timers_refused": 0, "subscriptions_refused": 0, "timer_firings_coalesced": 0,
+            "requests_refused": 0
         }),
         "setup: a fresh application has refused nothing, and the block is there to say so"
     );
@@ -157,6 +162,11 @@ fn the_agent_publishes_what_each_table_refused() {
     assert_eq!(pushed, [true, true, false], "setup: the third request did not fit");
     assert_eq!(timers, [true, false], "setup: the second timer did not fit");
     assert_eq!(subs, [true, false], "setup: the second subscription did not fit");
+    // A third platform request into a queue of two (T92.91): unanswerable
+    // window ids, so the two that fit do nothing when they are taken.
+    let asked: Vec<bool> =
+        (0..3).map(|i| app.requests.push(fulgurite::request::Request::CloseWindow { window: 9_000 + i })).collect();
+    assert_eq!(asked, [true, true, false], "setup: the third platform request did not fit in a queue of two");
     s.frame(0.0, 200, 100);
     // Ten periods in one frame, and room for two firings.
     s.frame(100.0, 200, 100);
@@ -168,6 +178,7 @@ fn the_agent_publishes_what_each_table_refused() {
     assert_eq!(d["timers_refused"], 1, "{d}");
     assert_eq!(d["subscriptions_refused"], 1, "{d}");
     assert_eq!(d["timer_firings_coalesced"], 8, "{d}");
+    assert_eq!(d["requests_refused"], 1, "{d}");
 }
 
 /// **`Program::workers` sizes the window's pool.** Six 30 ms jobs asked

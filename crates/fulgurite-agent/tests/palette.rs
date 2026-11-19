@@ -48,7 +48,7 @@ struct Host {
     app: App,
     states: [NodeState; Ui::NODE_COUNT],
     styles: Vec<fulgurite::Style>,
-    queue: InputQueue,
+    queue: InputQueue<64>,
     frame: u64,
     /// `None` for a host with no palette to set.
     palette: Option<Palette>,
