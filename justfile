@@ -519,7 +519,7 @@ bench-lock +cmd:
 # decision CI gets to make.
 
 # Release-shape rustdoc, binsize, and the exhaustive f32 check.
-check-extra: floats thumb wire32 stack gpu simd threads book agent-symbols clipboard-image-symbols tray-symbols release-window-shape backends cross-check compare-smoke
+check-extra: floats thumb wire32 stack gpu simd threads book agent-symbols clipboard-image-symbols tray-symbols release-window-shape backends cross-check compare-smoke shell-debug-assertions
     # Release-shape rustdoc: `--workspace` hides broken links that point at
     # items which only exist behind `observe`/`reload`.
     RUSTDOCFLAGS="-D warnings" cargo doc -p fulgurite --no-deps
@@ -567,6 +567,14 @@ release-window-shape:
 # window on each set is `just live`'s live-gate-x11 and live-gate-wayland.
 backends:
     ./scripts/check_backend_builds.sh
+
+# M92/T92.25 (R-g-deps-6): the shell's tests with its debug assertions
+# ON, which is what a consumer's `cargo test` builds (the dev-profile
+# override in this workspace's manifest reaches no one else) and what no
+# other recipe here does. The script asserts the setting took. In
+# `check-extra`.
+shell-debug-assertions:
+    ./scripts/shell_debug_assertions.sh
 
 # The GPU backend (T15.12), which `test` excludes for compile time.
 # Its own tests are the backend-parity gate: the same display list

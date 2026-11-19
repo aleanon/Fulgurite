@@ -88,7 +88,9 @@ invalidation](./damage.md).
 Three of the biggest wins were not algorithmic:
 
 * A dev-profile setting, because debug assertions put bounds checks
-  inside every inner loop of the rasteriser.
+  inside every inner loop of the rasteriser. It is a setting your
+  application's manifest has to carry: [the first page](./index.md) has
+  the lines.
 * A clip that was not being pushed, so every band re-shaped every text
   run — see [The rasteriser](./rasteriser.md).
 * Measuring text properly instead of estimating it, which fixed both a

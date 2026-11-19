@@ -448,6 +448,65 @@ again at once and the loop spins.
 
 M53/T53.4 adds a per-motion row here.
 
+## A consumer's dev build — M92/T92.25 (2026-11-19)
+
+The dev-profile lines in this workspace's `Cargo.toml` (the
+`dev_profile` block: the shell at `opt-level = 3` without debug
+assertions, fontdue at `opt-level = 3`) are what "Where the time went"
+above ended in. **They reach no consumer**: Cargo reads profiles from the
+top-level workspace only. R-g-feat-5 and R-g-deps-6 asked what an
+application outside this workspace gets, and nothing had measured it.
+
+Measured on a crate of its own, outside the workspace, depending on the
+framework by path: `examples/minimal`'s source, a 320x160 window, `cargo
+build` (dev), `FULGURITE_SHOT` with `FULGURITE_PROFILE=1`, which prints
+each stage's median of 50. Three runs a side. **The machine was loaded**
+(1-minute load 41 to 44, someone else's containers), so read the ratios
+and not the microseconds; the two sides were taken two minutes apart
+under the same load.
+
+| stage | no profile lines | with the `dev_profile` lines | ratio |
+|---|---:|---:|---:|
+| clear | 468 to 533 µs | 4 to 6 µs | about 100x |
+| render (one rounded rect, two text runs) | 177 to 196 µs | 15 to 17 µs | about 11x |
+| blit to the window's format | 817 to 938 µs | 32 to 38 µs | about 24x |
+| layout and paint | 2 to 4 µs | 4 to 5 µs | none |
+
+- **About 27x on the pixel stages of a small window**: roughly 1,540 µs
+  a frame against 58 µs. The cost is per pixel, so a 1080p window is 40
+  times that: a full redraw in the tens of milliseconds, in a build the
+  author did nothing unusual to get.
+- Layout and paint do not move. They are the core's, which the lines
+  leave unoptimised on purpose.
+- The 190 ms this document opens with was the tally of its day, with an
+  18-layer shadow. It is not this row's baseline.
+- **The lines are in the book's first page now**, included by anchor
+  from this manifest, and named in the README.
+- **A window says so itself.** The shell publishes whether it was built
+  with debug assertions (`fulgurite_shell::DEBUG_ASSERTIONS`), and a
+  window whose shell was prints one line at start naming the four lines
+  to add. On the outside crate: 1 such line without them, 0 with.
+
+**The other half: the shell with its debug assertions on.** A consumer
+who does not copy the lines runs the shell that way, and every build in
+this repository has them off. `just shell-debug-assertions` (in
+`check-extra`) runs the shell's suite with the override's three keys put
+back to Cargo's dev defaults: the shell with debug assertions and
+`opt-level = 0`, fontdue at `opt-level = 0`.
+
+- **Its first run found nothing**: 740 tests run, 740 passed, 0 skipped,
+  in 56 s, features `fonts,shaping,agent,reload,a11y`. No debug
+  assertion, overflow check or std precondition fires anywhere the
+  shell's tests reach.
+- The setting is asserted, because cargo ignores a profile key it does
+  not know: one test reads `DEBUG_ASSERTIONS` and the script requires
+  its pass. With the key misspelt (`debug-assertion`), 739 pass, that one
+  fails, and the leg exits 1.
+- The same test, run without the leg, holds the opposite: this
+  workspace's own override is in force. With the override defeated it
+  fails with "the shell's debug assertions are on and this run wants
+  them off".
+
 ## One frame loop — M92/T92.34 (2026-11-18)
 
 `Host::pump_with` and `Host::tick` are `fulgurite::driver::Driver`'s

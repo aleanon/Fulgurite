@@ -45,6 +45,22 @@ pub mod image;
 pub mod lss;
 /// M60/T60.4: `FULGURITE_PROFILE`, the per-stage cost of a headless frame.
 pub mod profile;
+
+/// **Whether this crate, the rasteriser's, was compiled with debug
+/// assertions** — M92/T92.25 (R-g-feat-5, R-g-deps-6).
+///
+/// It is the one thing a build can read about its own dev profile, and it
+/// is `true` in the build Cargo gives an application by default: the
+/// canvas unoptimised, with std's checks inside every slice operation of
+/// its inner loops. `docs/results-frame-cost.md` ("A consumer's dev
+/// build") has what that costs. A library cannot set a profile, so the
+/// window crate reads this and says so once at start, naming the lines to
+/// copy (`fulgurite_winit::hooks`' neighbour, `dev_profile_hint`).
+///
+/// `false` in every build this workspace makes by default: its own
+/// manifest carries the lines. `tests/debug_assertions.rs` holds that,
+/// and `just shell-debug-assertions` runs the suite with it `true`.
+pub const DEBUG_ASSERTIONS: bool = cfg!(debug_assertions);
 /// M32: `application(boot)` — the program described once.
 pub mod program;
 // M88/T88.3: a platform request on its way out to the window -- the

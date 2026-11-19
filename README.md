@@ -91,7 +91,11 @@ just hot-demo      # swap a dylib under a running app and check state survived
 
 - **Building something with it** — the book, in `book/`: `just book-serve`
   to read it, or `book/src/index.md` to start from the file. Every snippet
-  in it is included from a compiled example, not retyped.
+  in it is included from a compiled example, not retyped. **Copy the
+  dev-profile lines on its first page into your application's
+  `Cargo.toml`** (the `dev_profile` block of this repository's manifest):
+  a library cannot set a profile, and without them a debug build draws
+  through an unoptimised rasteriser.
 - **Writing a widget** — the crate docs for `fulgurite`: `Node` vs
   `Widget`, the seven attributes, and what the derive emits.
 - **Why any of it is shaped this way** — `docs/00-handoff-static-tree.md`,

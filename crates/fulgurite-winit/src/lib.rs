@@ -654,6 +654,24 @@ pub fn run<A: App + 'static>(app: A, config: Config) -> Result<(), RunError> {
     start(Box::new(session), config, None)
 }
 
+/// **What a window says once at start when its rasteriser is a debug
+/// build** — M92/T92.25 (R-g-feat-5, R-g-deps-6). `None` when it is not.
+///
+/// Cargo's dev profile compiles `fulgurite-shell` unoptimised with debug
+/// assertions on, and its inner loops are then tens of times slower
+/// (`docs/results-frame-cost.md`, "A consumer's dev build"). The fix is
+/// four lines in the application's own top-level manifest, which no
+/// library can write for it, so the window names them where the author
+/// will see them. `debug` is `fulgurite_shell::DEBUG_ASSERTIONS`.
+fn dev_profile_hint(debug: bool) -> Option<&'static str> {
+    debug.then_some(
+        "fulgurite-shell is built with debug assertions on (Cargo's dev default), so every frame is \
+         rasterised many times slower than it needs to be. Add to your top-level Cargo.toml: \
+         [profile.dev.package.fulgurite-shell] opt-level = 3, debug-assertions = false; \
+         [profile.dev.package.fontdue] opt-level = 3. The book's first page has the block.",
+    )
+}
+
 /// Run a window around a session until it closes. `hot` is the
 /// application crate's directory when the window rebuilds it (M37).
 fn start(session: Box<dyn Session>, config: Config, hot: Option<std::path::PathBuf>) -> Result<(), RunError> {
@@ -663,6 +681,9 @@ fn start(session: Box<dyn Session>, config: Config, hot: Option<std::path::PathB
         let refusal = RunError::TestHook { name };
         eprintln!("fulgurite: {refusal}");
         return Err(refusal);
+    }
+    if let Some(hint) = dev_profile_hint(fulgurite_shell::DEBUG_ASSERTIONS) {
+        eprintln!("fulgurite: {hint}");
     }
     // **Always a user-event loop** — M28/T28.1.
     //
@@ -3521,6 +3542,17 @@ mod tests {
     fn text_in_a_box_shorter_than_it_leaves_nothing_stale() {
         let (_, n, bbox) = switch_against_a_full_repaint(1.0, Some(20.0));
         assert_eq!(n, 0, "the damaged frame differs from a full repaint by {n} px over {bbox:?}");
+    }
+
+    /// M92/T92.25: the dev-profile hint is given for a debug build of the
+    /// rasteriser and for no other, and names both packages.
+    #[test]
+    fn the_dev_profile_hint_is_for_a_debug_rasteriser_only() {
+        let (on, off) = (dev_profile_hint(true), dev_profile_hint(false));
+        println!("debug rasteriser -> {on:?}; optimised -> {off:?}");
+        assert_eq!(off, None, "a window whose rasteriser is optimised was told to fix its profile");
+        let on = on.expect("a debug rasteriser gets no hint");
+        assert!(on.contains("profile.dev.package.fulgurite-shell") && on.contains("profile.dev.package.fontdue"), "{on}");
     }
 
     /// M51/T51.1: the GPU backend's atlas give-up count survives the

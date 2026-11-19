@@ -133,8 +133,22 @@ strip = true
 # operation the inner loops are made of; with both off it is 0.8 ms,
 # the same as release. The core, the macros and the examples are still
 # compiled for debugging. `docs/results-frame-cost.md`.
+#
+# **These lines reach no consumer** (M92/T92.25, R-g-feat-5, R-g-deps-6):
+# Cargo reads profiles from the top-level workspace only, so an
+# application that depends on this framework gets the unoptimised
+# rasteriser in `cargo run` unless it copies them into ITS OWN top-level
+# Cargo.toml. `book/src/index.md` includes the lines between the anchors,
+# and docs/results-frame-cost.md ("A consumer's dev build") has what they
+# are worth outside this workspace. The other half: no build here has the
+# shell's debug assertions on, which is what a consumer who does not copy
+# them runs, so `just shell-debug-assertions` (in `check-extra`) runs the
+# shell's tests that way.
+# ANCHOR: dev_profile
+# The rasteriser and the glyph rasteriser, optimised in dev builds too.
 [profile.dev.package.fulgurite-shell]
 opt-level = 3
 debug-assertions = false
 [profile.dev.package.fontdue]
 opt-level = 3
+# ANCHOR_END: dev_profile
