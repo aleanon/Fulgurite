@@ -2716,13 +2716,13 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-trait-8 | S3 | T92.23 | open | trait-architecture |
 | R-g-trait-9 | S3 | T92.94 | open | trait-architecture |
 | R-g-trait-10 | S3 | T92.20 | fixed | `a1b38205`, `5b117774`; windowing and GPU back ends are features; a Vulkan-only build lists 0 GLES and 0 web features |
-| R-g-trait-11 | S3 | T92.93 | open | trait-architecture |
+| R-g-trait-11 | S3 | T92.93 | fixed | `679c3e50`; a horizontal wheel line was lost; the event carries both axes in 16 B and a horizontal scroller reads its own |
 | R-g-trait-12 | S3 | T92.46 | open | trait-architecture; half (b) closes as documented there |
 | R-g-trait-13 | S4 | T92.25 | open | trait-architecture |
 | R-g-api-1 | S2 | T92.90 | fixed | `643d2336`; two hosts of one program read each other's rows through a thread-local; a row bind is lent the state; the grid kill was read under load |
 | R-g-api-2 | S3 | T92.98 | open | public-api-consumer |
 | R-g-api-3 | S3 | T92.62 | open | public-api-consumer; item (c); waits on D14 |
-| R-g-api-4 | S3 | T92.92 | open | public-api-consumer |
+| R-g-api-4 | S3 | T92.92 | fixed | `40daaa34`; options read at run time did not build (E0597); a file picker lists three names read from a directory |
 | R-g-api-7 | S2 | T92.23 | open | public-api-consumer |
 | R-g-api-8 | S3 | T92.32 | fixed | `ce76de0d`; a palette keyed on state: 288 px in the dark accent on the click frame, 0 with the key not asked |
 | R-g-api-10 | S3 | T92.20 | split | windowing half fixed at `a1b38205`; softbuffer half open, T92.22; text feature half open, T92.25 |
@@ -2743,7 +2743,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-widgets-1 | S3 | T92.69 | open | widgets-crate |
 | R-g-widgets-2 | S3 | T92.69 | open | widgets-crate |
 | R-g-widgets-3 | S3 | T92.69 | open | widgets-crate |
-| R-g-widgets-4 | S3 | T92.92 | open | widgets-crate |
+| R-g-widgets-4 | S3 | T92.92 | fixed | `40daaa34`; a pick list of 20 held 16 in silence; capacity is the type's, and what does not fit is counted and linted |
 | R-g-widgets-5 | S3 | T92.44 | open | widgets-crate; pickers wait on T92.72 |
 | R-g-widgets-6 | S3 | T92.72 | open | widgets-crate |
 | R-g-widgets-7 | S3 | T92.56 | open | widgets-crate |
@@ -2807,4 +2807,5 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-29 | S3 | T92.100 | open | T92.16: the kill reading that let the text seam ship was taken at load 9 to 16, near the top of its parent range; a quiet re-run is owed |
 | R-g-close-30 | S4 | T92.99 | open | T92.91: nothing checks that a new wrapper publishes its tables through the fitted form |
 | R-g-close-31 | S4 | T92.60 | open | T92.90: the grid bench has no scroll row, though kills cite one; T92.90 read its grid kill under load |
+| R-g-close-32 | S4 | T92.99 | open | T92.93: a fill-height scroll view inside a vertical one lays out at height 0 |
 <!-- ledger:end -->

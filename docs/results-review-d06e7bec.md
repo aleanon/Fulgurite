@@ -1488,3 +1488,9 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: T92.90's kill and other tasks name a scroll row of the grid bench that does not exist; T92.90 read the layout row in its place, at a load of 13 to 15.
 - Showing: Eight interleaved runs a side: every median inside the parent spread (`docs/results-damage-precision.md`). Not resolved below the load.
 - Fix: Add the row before T92.60 reads it, and re-read T92.90's kill quiet.
+
+**R-g-close-32: a horizontal strip inside a vertical page has no height**
+- Severity S4. Goal: modularity. Location: `crates/fulgurite-widgets/src/scroll.rs`. Task: T92.99.
+- Claim: A default-styled scroll view, which fills its height, laid out inside a vertical scroll view gets height 0, so the nested strip T92.93 made scrollable needs a fixed height to be seen.
+- Showing: T92.93's fixture gives the strip a fixed height for this reason. Not shown red as a test.
+- Fix: Decide whether it is intended; a lint if it is.
