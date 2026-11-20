@@ -408,7 +408,7 @@ pub const VIEW: Constraints =
 /// Folds every drawing command into a checksum and forgets it.
 ///
 /// The point of the M10a `Painter` seam, exercised: paint reaches a sink
-/// without a [`fulgurite::DisplayList`] existing anywhere. On the real
+/// without a `DisplayList` (the core's, behind `alloc`) existing anywhere. On the real
 /// device this is where SPI writes would go — the M13 panel has its own
 /// GRAM and no framebuffer, because one would be 150 KB on a 128 KB part.
 #[derive(Default)]
