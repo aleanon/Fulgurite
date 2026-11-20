@@ -217,9 +217,10 @@ pub struct TextInput<S: TextBuffer = fulgurite::text::DefaultTextStorage, K: Inp
 }
 
 /// Whether Shift extends the selection: the `editing` feature's, so
-/// without it a key or a press moves the caret and collapses it.
+/// without it a key or a press moves the caret and collapses it. A
+/// `TextArea` asks the same (M92/T92.45, R-g-close-50).
 #[inline]
-fn extends(cx: &EventCtx) -> bool {
+pub(crate) fn extends(cx: &EventCtx) -> bool {
     #[cfg(feature = "editing")]
     {
         cx.mods.has(Mods::SHIFT)

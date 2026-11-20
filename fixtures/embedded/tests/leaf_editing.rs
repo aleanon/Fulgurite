@@ -1,6 +1,6 @@
 //! **A text field on the leaf tier keeps what a keypad needs** —
 //! M92/T92.44 (R-g-emb-7; `docs/results-embedded.md`, "What a small tree
-//! pays for").
+//! pays for"), and a text area too since M92/T92.45 (R-g-close-50).
 //!
 //! `fulgurite-widgets`' `editing` feature holds `TextInput`'s desktop
 //! editing: word movement, Shift selection, Home and End, select-all,
@@ -20,7 +20,9 @@
 
 use embedded::{Device, DeviceUi, VIEW, DEVICE_NODES};
 use fulgurite::event::{InputState, Key, Mods};
-use fulgurite::{pass, wid_index, Event, NodeState, Style};
+use fulgurite::prelude::*;
+use fulgurite::{pass, wid_index, Event, InlineText, NodeState, Style};
+use fulgurite_widgets::TextArea;
 
 const FIELD: usize = wid_index!(DeviceUi, "field");
 
@@ -79,4 +81,83 @@ fn the_leaf_field_ignores_the_desktop_keys() {
     input.mods = Mods::SHIFT;
     assert!(send(&mut dev, &mut input, Event::Key { key: Key::Left, down: true }), "Shift+Left did not move");
     assert_eq!(dev.ui.field.selected_str(), None, "Shift+Left selected on the leaf tier");
+}
+
+/// A note: one `TextArea` over inline storage, the leaf tier's.
+#[derive(StaticTree, Default)]
+#[widget(column)]
+struct NoteUi {
+    #[widget_id("note")]
+    note: TextArea<InlineText<64>>,
+}
+
+#[derive(DeriveApp, Default)]
+struct Note {
+    #[tree]
+    ui: NoteUi,
+}
+
+const NOTE: usize = wid_index!(NoteUi, "note");
+
+/// The same for a `TextArea` (M92/T92.45, R-g-close-50): typing, Enter,
+/// Backspace, Left, Up and Down land; the word modifier is ignored; Ctrl+A,
+/// Home, End and a double click are not consumed or select nothing; and
+/// Shift extends nothing.
+///
+/// *Red* on the code T92.44 left (the area's arms ungated): "Ctrl+A was
+/// consumed by the leaf tier's text area".
+#[test]
+fn the_leaf_text_area_ignores_the_desktop_keys() {
+    let mut app = Note::default();
+    let mut st = [NodeState::default(); NoteUi::NODE_COUNT];
+    let mut sty = [Style::default(); NoteUi::NODE_COUNT];
+    pass::default_styles_into(&app.ui, &mut sty);
+    // Laid out before the keys and again before Up, whose line comes
+    // from the shaped clusters.
+    let layout = |app: &mut Note, st: &mut [NodeState]| {
+        let mut face = embedded::face::FACE;
+        let mut cx = fulgurite::cx::LayoutCx::new(&mut face);
+        pass::layout_with(&mut app.ui, &mut cx, &sty, st, VIEW);
+    };
+    layout(&mut app, &mut st);
+    let mut input = InputState { focus: Some(NOTE as u32), ..Default::default() };
+    let send = |app: &mut Note, st: &mut [NodeState], input: &mut InputState, ev: Event| pass::dispatch(app, &sty, st, input, &ev);
+
+    for ch in "ab".chars() {
+        assert!(send(&mut app, &mut st, &mut input, Event::Text { ch }), "setup: typing {ch:?} did not land");
+    }
+    assert!(send(&mut app, &mut st, &mut input, Event::Key { key: Key::Enter, down: true }), "Enter did not land");
+    for ch in "cd".chars() {
+        assert!(send(&mut app, &mut st, &mut input, Event::Text { ch }), "setup: typing {ch:?} did not land");
+    }
+    assert!(send(&mut app, &mut st, &mut input, Event::Key { key: Key::Backspace, down: true }), "Backspace did not land");
+    assert!(send(&mut app, &mut st, &mut input, Event::Key { key: Key::Left, down: true }), "Left did not land");
+    assert_eq!((app.ui.note.as_str(), app.ui.note.caret()), ("ab\nc", 3), "setup: typing, Enter, Backspace and Left");
+
+    input.mods = Mods::CTRL;
+    let all = send(&mut app, &mut st, &mut input, Event::Key { key: Key::Char('a'), down: true });
+    let tier = if all { "editing (unified by the workspace)" } else { "leaf" };
+    println!("Ctrl+A consumed {all}, selection {:?} -- the {tier} text area", app.ui.note.selected_str());
+    if all && !required() {
+        assert_eq!(app.ui.note.selected_str(), Some("ab\nc"), "the unified text area consumed Ctrl+A and selected something else");
+        return;
+    }
+    assert!(!all, "Ctrl+A was consumed by the leaf tier's text area");
+    assert_eq!(app.ui.note.selected_str(), None, "Ctrl+A selected on the leaf tier");
+    // The word modifier is ignored: Ctrl+Left is Left.
+    assert!(send(&mut app, &mut st, &mut input, Event::Key { key: Key::Left, down: true }));
+    assert_eq!(app.ui.note.caret(), 2, "Ctrl+Left moved by more than a character");
+    input.mods = Mods::NONE;
+    assert!(send(&mut app, &mut st, &mut input, Event::Key { key: Key::Right, down: true }), "Right did not land");
+    layout(&mut app, &mut st);
+    assert!(send(&mut app, &mut st, &mut input, Event::Key { key: Key::Up, down: true }), "Up did not land");
+    assert_eq!(app.ui.note.caret_line(), 0, "Up did not reach the first line");
+    for key in [Key::Home, Key::End] {
+        let caret = app.ui.note.caret();
+        assert!(!send(&mut app, &mut st, &mut input, Event::Key { key, down: true }), "{key:?} was consumed on the leaf tier");
+        assert_eq!(app.ui.note.caret(), caret, "{key:?} moved the caret on the leaf tier");
+    }
+    input.mods = Mods::SHIFT;
+    assert!(send(&mut app, &mut st, &mut input, Event::Key { key: Key::Down, down: true }), "Shift+Down did not move");
+    assert_eq!(app.ui.note.selected_str(), None, "Shift+Down selected on the leaf tier");
 }

@@ -167,13 +167,21 @@ impl core::ops::Deref for Str<'_> {
 
 // --- Words, clicks and line ends — M45/T45.6, R10-F14 -----------------
 
+// The four below are the `editing` feature's (M92/T92.44 for
+// `TextInput`, M92/T92.45 for `TextArea`, R-g-close-50): only the event
+// arms that feature compiles ask them, so the leaf tier has none of them.
+// `next_word` and `prev_word` stay, for the widgets' public word moves,
+// which a firmware that never calls them does not link.
+
 /// The modifier that makes Left and Right move by word: Alt on macOS,
 /// Ctrl elsewhere, which is each platform's own convention.
+#[cfg(feature = "editing")]
 pub(crate) const WORD: fulgurite::event::Mods =
     if cfg!(target_os = "macos") { fulgurite::event::Mods::ALT } else { fulgurite::event::Mods::CTRL };
 
 /// The modifier that makes Home and End go to the buffer's ends rather
 /// than the line's: Cmd on macOS, Ctrl elsewhere.
+#[cfg(feature = "editing")]
 pub(crate) const JUMP: fulgurite::event::Mods =
     if cfg!(target_os = "macos") { fulgurite::event::Mods::META } else { fulgurite::event::Mods::CTRL };
 
@@ -259,6 +267,7 @@ pub(crate) fn prev_word(s: &str, at: usize) -> Option<usize> {
 /// The segment a double click at `at` selects: the word under it. A
 /// click just past a word's last character lands on the boundary after
 /// it, and selects that word rather than the space beside it.
+#[cfg(feature = "editing")]
 pub(crate) fn word_at(s: &str, at: usize) -> core::ops::Range<usize> {
     let mut prev: Option<(usize, usize, bool)> = None;
     let mut got = None;
@@ -277,6 +286,7 @@ pub(crate) fn word_at(s: &str, at: usize) -> core::ops::Range<usize> {
 }
 
 /// The `\n`-delimited line holding `at`, without its line break.
+#[cfg(feature = "editing")]
 pub(crate) fn line_at(s: &str, at: usize) -> core::ops::Range<usize> {
     let at = at.min(s.len());
     // `get`, not a range slice (see `prev_boundary`). An `at` inside a
@@ -302,9 +312,13 @@ mod tests {
     fn an_offset_inside_a_character_is_answered_not_a_panic() {
         let s = "é\nb";
         assert!(!s.is_char_boundary(1), "the setup: offset 1 is inside 'é'");
-        assert_eq!(line_at(s, 1), 3..4, "the last line");
-        assert_eq!(line_at(s, 3), 3..4);
-        assert_eq!(line_at(s, 0), 0..2);
+        // `line_at` is the `editing` feature's (M92/T92.45).
+        #[cfg(feature = "editing")]
+        {
+            assert_eq!(line_at(s, 1), 3..4, "the last line");
+            assert_eq!(line_at(s, 3), 3..4);
+            assert_eq!(line_at(s, 0), 0..2);
+        }
         assert_eq!(prev_boundary(s, 3), Some(2));
         assert_eq!(prev_boundary(s, 1), Some(0), "before an offset inside 'é' is where 'é' starts");
         assert_eq!(next_boundary(s, 1), Some(2), "after an offset inside 'é' is where 'é' ends");

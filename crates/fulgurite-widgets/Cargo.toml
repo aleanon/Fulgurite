@@ -38,7 +38,7 @@ alloc = ["fulgurite/alloc", "dep:unicode-segmentation", "editing"]
 # **A text field's desktop editing -- M92/T92.44 (R-g-emb-7).** Word
 # movement, Shift selection, Home and End, select-all, double- and
 # triple-click selection, and the clipboard's paste and copy, on
-# `TextInput`. Additive, and implied by `alloc` (so by `std`): the leaf
+# `TextInput`, and on `TextArea` since M92/T92.45 (R-g-close-50). Additive, and implied by `alloc` (so by `std`): the leaf
 # tier, which takes neither, keeps typing, Backspace, Delete, Left and
 # Right, and links none of the rest (`scripts/check_text.sh` holds the
 # word functions and the paste filter at 0 symbols in the firmwares;

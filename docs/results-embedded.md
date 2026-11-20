@@ -670,10 +670,17 @@ The other five never dispatch to the field, so none linked the editing.
 and `printable` at 0 symbols in both firmwares with a field, in both
 builds; the plant `text-editing-in-leaf` asks for the feature and goes
 red by name ("firmware_interactive: 1 edit::word_at symbols linked,
-bound 0"). `TextArea` keeps its keys in every tier for now: gating it
-too gates the word functions themselves, in `crate::edit`, which M92/T92.96
-was editing at the time (R-g-close-50). A leaf tree with a `TextArea`
-links them; no firmware has one.
+bound 0"). `TextArea` kept its keys in every tier until M92/T92.45
+(R-g-close-50), because gating it gated the word functions themselves, in
+`crate::edit`, which T92.96 was editing at the time. Its desktop keys are
+the same feature's now, and so are `word_at`, `line_at` and the two
+modifiers, which no leaf caller asks; the leaf text area keeps typing,
+Enter, Backspace, Delete, Left and Right, Up and Down
+(`tests/leaf_editing.rs`). No gated firmware holds one, so the six move
++0 B; a record firmware of one leaf `TextArea`, built for the
+measurement and not kept, fell from 5 of the word symbols to 0 on the
+names build, and 3,094 B of `.text` and 2,188 B of `.rodata` on `size`
+(23,704 to 20,610 and 13,700 to 11,512).
 
 **Three widgets reach the leaf tier** (R-g-widgets-5). `Tree`,
 `Pagination` and `RangeSlider` allocate in none of layout, paint or

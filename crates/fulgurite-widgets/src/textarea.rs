@@ -53,6 +53,16 @@
 //! The word modifier is Ctrl and the jump modifier Ctrl too, except on
 //! macOS, where they are Alt and Cmd. A triple click takes the logical
 //! line and Home and End the visual one, which is what desktop editors do.
+//!
+//! **Most of the table is the `editing` feature's**, as `TextInput`'s is
+//! (M92/T92.45, R-g-close-50; T92.44 did the field), and `alloc` and
+//! `std` imply it. Without it, the leaf tier, a text area keeps typing,
+//! Enter, Backspace, Delete, Left and Right by grapheme, Up and Down,
+//! Escape, and a press and a drag; the word modifier is ignored, Shift
+//! extends nothing, Home, End and Ctrl+A are not consumed, a double or
+//! triple click is a press, and it takes no paste and offers no selection
+//! to copy. A leaf tree with one links none of the word functions
+//! (`docs/results-embedded.md`, "What a small tree pays for").
 
 // `alloc`, not the std prelude: this crate is `no_std` when the
 // `std` feature is off (M13/T13.1), and absent entirely without the
@@ -63,6 +73,7 @@ use fulgurite::cx::{Cluster, LayoutCx};
 use fulgurite::desc::{NodeDesc, NodeState, NO_PARENT};
 use fulgurite::display::Painter;
 use fulgurite::event::{Event, EventCtx, Key};
+use crate::input::extends;
 use fulgurite::hit::Hit;
 use fulgurite::ops::{rect_of, resolve_self};
 use fulgurite::style::{Seed, Style};
@@ -487,6 +498,7 @@ impl<S: TextBuffer> TextArea<S> {
     /// logical line. A wrapped line's End is its last cluster, not the
     /// next line's first: the two are the same byte offset, and a caret
     /// there is drawn on the next line.
+    #[cfg(feature = "editing")]
     fn line_bounds(&self, at: usize) -> core::ops::Range<usize> {
         let s = self.text.as_ref();
         let logical = crate::edit::line_at(s, at);
@@ -704,7 +716,7 @@ impl<S: TextBuffer> TextArea<S> {
     fn moving(&mut self, cx: &EventCtx, f: impl FnOnce(&mut Self) -> bool) -> bool {
         let from = self.caret;
         let moved = f(self);
-        self.moved(cx.mods.has(fulgurite::event::Mods::SHIFT), from) | moved
+        self.moved(extends(cx), from) | moved
     }
 
     /// The byte nearest a point: on the line `y` falls in, **the nearest
@@ -1019,25 +1031,35 @@ impl<S: TextBuffer> Node for TextArea<S> {
             // With the word modifier (Ctrl, Alt on macOS) an arrow moves
             // by word; Home and End go to the visual line's bounds, and
             // with the jump modifier (Ctrl, Cmd on macOS) to the buffer's
-            // (M45/T45.6).
+            // (M45/T45.6). All of it is the `editing` feature's (the
+            // module note's table): on the leaf tier the arrows move by
+            // grapheme whatever the modifiers, and Home and End are not
+            // consumed.
+            #[cfg(feature = "editing")]
             Event::Key { key: Key::Left, down: true } if cx.mods.has(crate::edit::WORD) => {
                 self.moving(cx, Self::move_word_left)
             }
+            #[cfg(feature = "editing")]
             Event::Key { key: Key::Right, down: true } if cx.mods.has(crate::edit::WORD) => {
                 self.moving(cx, Self::move_word_right)
             }
             Event::Key { key: Key::Left, down: true } => self.moving(cx, Self::move_left),
             Event::Key { key: Key::Right, down: true } => self.moving(cx, Self::move_right),
+            #[cfg(feature = "editing")]
             Event::Key { key: Key::Home, down: true } if cx.mods.has(crate::edit::JUMP) => {
                 self.moving(cx, |s| s.move_to(0))
             }
+            #[cfg(feature = "editing")]
             Event::Key { key: Key::End, down: true } if cx.mods.has(crate::edit::JUMP) => {
                 self.moving(cx, |s| s.move_to(s.text.as_ref().len()))
             }
+            #[cfg(feature = "editing")]
             Event::Key { key: Key::Home, down: true } => self.moving(cx, |s| s.move_to(s.line_bounds(s.caret).start)),
+            #[cfg(feature = "editing")]
             Event::Key { key: Key::End, down: true } => self.moving(cx, |s| s.move_to(s.line_bounds(s.caret).end)),
             Event::Key { key: Key::Up, down: true } => self.moving(cx, |s| s.move_line(-1)),
             Event::Key { key: Key::Down, down: true } => self.moving(cx, |s| s.move_line(1)),
+            #[cfg(feature = "editing")]
             Event::Key { key: Key::Char('a'), down: true }
                 if cx.mods.has(fulgurite::event::Mods::CTRL)
                     || cx.mods.has(fulgurite::event::Mods::META) =>
@@ -1046,7 +1068,9 @@ impl<S: TextBuffer> Node for TextArea<S> {
             }
             Event::Key { key: Key::Escape, down: true } => self.clear_selection(),
             // A double click selects the word under it; a triple click the
-            // `\n`-delimited line, without its break (M45/T45.6).
+            // `\n`-delimited line, without its break (M45/T45.6). The
+            // `editing` feature's: on the leaf tier every press is one.
+            #[cfg(feature = "editing")]
             Event::PointerDown { .. } if cx.clicks >= 2 => {
                 let at = self.at_pointer(cx);
                 let s = self.text.as_ref();
@@ -1059,7 +1083,7 @@ impl<S: TextBuffer> Node for TextArea<S> {
                 let at = self.at_pointer(cx);
                 let from = self.caret;
                 self.caret = at;
-                if cx.mods.has(fulgurite::event::Mods::SHIFT) {
+                if extends(cx) {
                     self.anchor.get_or_insert(from);
                 } else {
                     self.anchor = Some(at);
@@ -1081,6 +1105,9 @@ impl<S: TextBuffer> Node for TextArea<S> {
         }
     }
 
+    /// The selection a host copies: the `editing` feature's, with the
+    /// clipboard.
+    #[cfg(feature = "editing")]
     fn selection(&self) -> Option<&str> {
         self.selected_str()
     }
@@ -1089,6 +1116,9 @@ impl<S: TextBuffer> Node for TextArea<S> {
         TextArea::compose(self, c)
     }
 
+    /// A paste: the `editing` feature's. Without it the trait's answer,
+    /// that this node takes none.
+    #[cfg(feature = "editing")]
     fn paste(&mut self, text: &str) -> Option<usize> {
         Some(TextArea::paste(self, text))
     }
