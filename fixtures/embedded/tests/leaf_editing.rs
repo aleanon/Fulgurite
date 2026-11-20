@@ -11,12 +11,22 @@
 //! with the feature on, is `crates/fulgurite-shell/tests/clipboard.rs`
 //! through a `Host` (`a_search_field_copies_its_selection`, whose field is
 //! a `TextInput`: with the select-all arm compiled out it copies `None`).
+//!
+//! Inside `cargo test --workspace` other members unify `alloc`, so
+//! `editing`, into the widgets crate, and the field there is the desktop
+//! one; the test says which it met and accepts that, as `bind_nostd.rs`
+//! does. `just thumb` sets `FULGURITE_REQUIRE_NOSTD=1`, under which only
+//! the leaf answer passes.
 
 use embedded::{Device, DeviceUi, VIEW, DEVICE_NODES};
 use fulgurite::event::{InputState, Key, Mods};
 use fulgurite::{pass, wid_index, Event, NodeState, Style};
 
 const FIELD: usize = wid_index!(DeviceUi, "field");
+
+fn required() -> bool {
+    std::env::var("FULGURITE_REQUIRE_NOSTD").is_ok_and(|v| v == "1")
+}
 
 /// Typing, Backspace and Left land; Ctrl+A, Home, End and Shift+Left's
 /// selection do not.
@@ -47,7 +57,14 @@ fn the_leaf_field_ignores_the_desktop_keys() {
 
     input.mods = Mods::CTRL;
     let all = send(&mut dev, &mut input, Event::Key { key: Key::Char('a'), down: true });
-    println!("Ctrl+A consumed {all}, selection {:?}", dev.ui.field.selected_str());
+    let tier = if all { "editing (unified by the workspace)" } else { "leaf" };
+    println!("Ctrl+A consumed {all}, selection {:?} -- the {tier} field", dev.ui.field.selected_str());
+    if all && !required() {
+        // The desktop field: it selected everything, which is the other
+        // half's claim, and nothing below is the leaf's to check.
+        assert_eq!(dev.ui.field.selected_str(), Some("ab"), "the unified field consumed Ctrl+A and selected something else");
+        return;
+    }
     assert!(!all, "Ctrl+A was consumed on the leaf tier");
     assert_eq!(dev.ui.field.selected_str(), None, "Ctrl+A selected on the leaf tier");
     // The word modifier is ignored: Ctrl+Right is Right.
