@@ -1806,6 +1806,20 @@ with it, so the asserted figure is unchanged at **1,216 B**; the
 `PER_NODE_RAM` is 164 B, **16.0 KB per 100 nodes** (K80a holds;
 `tests/cursor.rs` prints it).
 
+### `Ui` re-budgeted 1,216 → 1,224 B on the target — M92/T92.96 (2026-11-20)
+
+`TextInput` gained `kind: &'static str` (R-g-close-49, `c52d8e95`): the
+kind its instance answers, so a composite that renames its field's seed
+(a `SearchField`'s `searchinput`) answers that kind from the node too.
+On the target a `&'static str` is two words, and the tree has one field:
+`Ui` is 1,224 B, and 1,232 B on the `alloc-tier` record build. The commit
+asserted neither, and the fixture's `const` assertion stopped the thumb
+build at the branch tip; M92/T92.44 measured and re-budgeted it.
+`just firmware-delta 549a85b5` (that commit's parent), on `size`: `.text`
++48, +12, +16, +16, +12 and +86 B on `firmware`, `firmware_interactive`,
+`firmware_bind`, `firmware_cascade`, `firmware_timer` and
+`firmware_partial`, inside K4's 550 B.
+
 ### K80b's fallback: the leaf tier reads `TextOverflow` as `Wrap` — M80/T80.3
 
 `just firmware-delta 3b99585 print` on the first build, with the cut in
