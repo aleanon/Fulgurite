@@ -3292,12 +3292,12 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-mem-10 | S3 | T92.70 | open | memory-footprint |
 | R-g-mem-11 | S3 | T92.2 | fixed | `e2f4f28f`; the shipping profiles exist and are measured |
 | R-g-emb-3 | S2 | T92.40 | fixed | `907595c1`; the interactive firmware linked 6 str-panic symbols against a bound of 0; 0 now; 140 B on the gated column, 3,598 B on release |
-| R-g-emb-4 | S2 | T92.43 | open | embedded |
+| R-g-emb-4 | S2 | T92.43 | fixed | `74c17130`; no gated firmware linked retention, the scale wrapper or the device canvas; a gated partial firmware sends 209 of 76,800 px for a label change under qemu (bound 7,680) |
 | R-g-emb-5 | S3 | T92.30 | decided-against | `b4802955`; kill fired: the driver twin is +4,040 B over the completed hand twin (bound 550) and 152 B over the stack model; firmwares keep their loops, `Host` runs on the driver (`26353513`) |
-| R-g-emb-7 | S3 | T92.44 | open | embedded |
+| R-g-emb-7 | S3 | T92.44 | fixed | `0fd5714c`, `936a7220`; a text field's desktop editing is a feature the leaf tier does not take: 2,358 B of text and 2,188 B of read-only data off the interactive firmware |
 | R-g-emb-9 | S3 | T92.2 | fixed | `e2f4f28f`; firmware built under the size profile; D15 switch is group 1 |
 | R-g-emb-10 | S4 | T92.42 | fixed | `286e8898`; the baked face draws: under qemu 5,162 px inked, 520 of them text, fold equal to the host; no glyph ink outside its box |
-| R-g-emb-12 | S4 | T92.44 | open | embedded |
+| R-g-emb-12 | S4 | T92.44 | decided-against | `17957982`; true (90 validations a whole frame), but without unsafe the only route from bytes to str validates; an audited unsafe is the owner's call |
 | R-g-emb-13 | S4 | T92.45 | open | embedded |
 | R-g-mob-1 | S2 | T92.50 | open | mobile |
 | R-g-mob-3 | S2 | T92.10 | fixed-unshown | `ae56faae`; shown headlessly; no Android or iOS path on this machine, T92.50 reads it |
@@ -3389,7 +3389,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-widgets-2 | S3 | T92.69 | open | widgets-crate |
 | R-g-widgets-3 | S3 | T92.69 | open | widgets-crate |
 | R-g-widgets-4 | S3 | T92.92 | fixed | `40daaa34`; a pick list of 20 held 16 in silence; capacity is the type's, and what does not fit is counted and linted |
-| R-g-widgets-5 | S3 | T92.44 | open | widgets-crate; pickers wait on T92.72 |
+| R-g-widgets-5 | S3 | T92.44 | fixed | `ae73aa30`; a leaf tree naming the tree, pagination and range slider did not build; it does, and a record firmware links |
 | R-g-widgets-6 | S3 | T92.72 | open | widgets-crate |
 | R-g-widgets-7 | S3 | T92.56 | open | widgets-crate |
 | R-g-widgets-8 | S3 | T92.23 | fixed | `e2e8da51`; a widget literal built with one feature set and not the other; the same answer both ways (fields private with setters, not as the plan wrote it) |
@@ -3436,7 +3436,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-13 | S3 | T92.100 | open | T92.1: hand-assembled frame rows read 10-19% slower than 2026-09-22 while pinned controls read faster; not bisected |
 | R-g-close-14 | S4 | T92.101 | open | T92.1: the machine reports an i9-14900K; the results docs name an i9-13900KF |
 | R-g-close-15 | S3 | T92.30 | fixed | `b4802955`; a wrapper that did not forward read 1842 px differing; the hook is required, the wrapper no longer compiles |
-| R-g-close-16 | S3 | T92.43 | open | T92.4: the firmware fixtures paint without the scale wrapper or retention |
+| R-g-close-16 | S3 | T92.43 | fixed | `74c17130`; both walks paint under the scale wrapper and the stream goes through recording |
 | R-g-close-17 | S3 | T92.16 | fixed | `ad9e66e7`; a backend told nothing kept its face (320 px against 298); the setter takes an option |
 | R-g-close-18 | S3 | T92.13 | fixed | `781947a3`; four sources over one static face held 4.00 copies, now 1.00 per process (owned by decision, not zero) |
 | R-g-close-19 | S4 | T92.100 | open | T92.11: the windows fixture is not same-content, and its recorded prose rests on the old software delta |
@@ -3444,7 +3444,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-21 | S3 | T92.99 | fixed | `d23711b0`; the derive refused a timer key; a derived application applies a 120 ms timer 25 times in 3000 ms |
 | R-g-close-22 | S4 | T92.69 | open | T92.12: a character no face has walks every fallback map on every run that holds it; unmeasured as a frame cost |
 | R-g-close-23 | S4 | T92.100 | open | T92.13: a static face copy lingers until the next call, and one per hot swap is never returned |
-| R-g-close-24 | S3 | T92.43 | open | T92.30: the recording wrapper keeps 1,446 B of hashing linked on a firmware whose retention observes nothing |
+| R-g-close-24 | S3 | T92.43 | decided-against | `74c17130`; the one firmware that paints through the wrapper retains with streaming and needs every observation; the others link none |
 | R-g-close-25 | S3 | T92.45 | open | T92.30: the driver cannot leave out its gesture steps, 1,052 B on a device with no touch |
 | R-g-close-26 | S3 | T92.94 | fixed | `05036c93`; the page colour follows the state, and the desktop theme is an event |
 | R-g-close-27 | S4 | T92.96 | open | a video pacing test reads a wall clock; seen failing under load by three tasks (T92.35, T92.16, T92.99) |
