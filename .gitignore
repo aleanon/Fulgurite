@@ -7,3 +7,6 @@ __pycache__/
 # benches-competitive stages its built arms (foreign toolkits included) under
 # build/. The recipes are the source of truth, not the 12 MB of binaries.
 benches-competitive/build/
+
+# `just counter` renders the counter here (M92/T92.97: untracked, R-g-deps-9).
+/counter.ppm

@@ -3,6 +3,8 @@ name = "fulgurite"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "A GUI framework where the widget tree's shape lives in the type: the core, no_std with an alloc tier."
+repository.workspace = true
 # M83/T83.3 (docs/plan-gpu-extension.md, "Feature placement"): `links`
 # exists so `build.rs` can hand its dependents `DEP_FULGURITE_SHADER`,
 # which is how a crate outside the core learns whether `Cmd::Shader`
@@ -17,7 +19,7 @@ name = "fulgurite"
 
 [dependencies]
 # The derives and `include_lss!`, behind `derive` below (M92/T92.25).
-fulgurite-macros = { path = "../fulgurite-macros", optional = true }
+fulgurite-macros = { path = "../fulgurite-macros", version = "0.1.0", optional = true }
 # Dev-surface deps (S9: one gate, zero release cost). Hot reload (S7)
 # serializes keep-fields as JSON — debuggability and per-field fallback
 # beat compactness on a dev-only path.

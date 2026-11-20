@@ -3,6 +3,8 @@ name = "fulgurite-device"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "A canvas a device can own, for fulgurite on a target with no allocator."
+repository.workspace = true
 
 [lib]
 name = "fulgurite_device"
@@ -16,7 +18,7 @@ name = "fulgurite_device"
 # so this crate builds where there is no allocator; `alloc` adds the one
 # thing that needs a display list.
 [dependencies]
-fulgurite = { path = "../fulgurite", default-features = false }
+fulgurite = { path = "../fulgurite", version = "0.1.0", default-features = false }
 
 [features]
 default = []

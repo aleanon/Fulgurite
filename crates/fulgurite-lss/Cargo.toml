@@ -3,6 +3,8 @@ name = "fulgurite-lss"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "The .lss stylesheet language for fulgurite, parsed at compile time."
+repository.workspace = true
 
 # `.lss` stylesheets: the lexer, the parser and the lowering to rules --
 # M61 (docs/plan-lss.md). **No dependencies, and not fulgurite**: the

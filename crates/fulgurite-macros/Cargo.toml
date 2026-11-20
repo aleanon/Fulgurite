@@ -3,6 +3,8 @@ name = "fulgurite-macros"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "The derives of fulgurite: StaticTree, App and Reloadable."
+repository.workspace = true
 
 [lib]
 proc-macro = true
@@ -14,7 +16,7 @@ proc-macro2 = { version = "1", features = ["span-locations"] }
 # `include_lss!` (M61): the `.lss` parser and lowering, run at build time.
 # A proc-macro dependency is built for the host and never linked into what
 # the macro's caller ships (kill rule K3, docs/plan-lss.md §5).
-fulgurite-lss = { path = "../fulgurite-lss" }
+fulgurite-lss = { path = "../fulgurite-lss", version = "0.1.0" }
 
 # A dev-dependency cycle is legal (dev-deps are not in the normal build
 # graph) and is what lets this crate's doctests and, later, its trybuild

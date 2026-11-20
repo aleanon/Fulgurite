@@ -3,6 +3,8 @@ name = "fulgurite-text"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "Complex-script text for fulgurite: shaping and bidirectional runs."
+repository.workspace = true
 
 [lib]
 name = "fulgurite_text"
@@ -29,7 +31,7 @@ name = "fulgurite_text"
 # added `unicode-linebreak` (no dependencies of its own), by the same
 # command.
 [dependencies]
-fulgurite = { path = "../fulgurite" }
+fulgurite = { path = "../fulgurite", version = "0.1.0" }
 # Shaping proper: cluster-correct segmentation, Arabic joining, Indic
 # reordering. `unicode-bidi` orders the runs; rustybuzz shapes each.
 rustybuzz = "0.20"

@@ -3,6 +3,8 @@ name = "fulgurite-winit"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "A window for a fulgurite application, on winit."
+repository.workspace = true
 
 [lib]
 name = "fulgurite_winit"
@@ -303,8 +305,8 @@ tray = ["dep:ksni"]
 tray-no-tracing = ["tray", "dep:tracing", "tracing/release_max_level_off"]
 
 [dependencies]
-fulgurite = { path = "../fulgurite" }
-fulgurite-shell = { path = "../fulgurite-shell", features = ["fonts"] }
+fulgurite = { path = "../fulgurite", version = "0.1.0" }
+fulgurite-shell = { path = "../fulgurite-shell", version = "0.1.0", features = ["fonts"] }
 # Both without their default features (M92/T92.20): the back ends are this
 # crate's `x11`, `wayland`, `kms` and their relatives above. softbuffer is
 # optional, behind `software` (M92/T92.22). `rwh_06` is
@@ -316,8 +318,8 @@ softbuffer = { version = "0.4", optional = true, default-features = false }
 # M15 policy asks for: nothing pulls wgpu unless a manifest says so.
 # Without its default back ends: `gpu` and its four single-back-end relatives name
 # them (M92/T92.21).
-fulgurite-wgpu = { path = "../fulgurite-wgpu", optional = true, default-features = false }
-fulgurite-agent = { path = "../fulgurite-agent", optional = true }
+fulgurite-wgpu = { path = "../fulgurite-wgpu", version = "0.1.0", optional = true, default-features = false }
+fulgurite-agent = { path = "../fulgurite-agent", version = "0.1.0", optional = true }
 # M54/T54.2: the platform accessibility adapter, behind `a11y`. On Linux it
 # brings accesskit_unix and a D-Bus stack (the count is in the `a11y`
 # feature's comment above).
@@ -328,7 +330,7 @@ accesskit_winit = { version = "0.34", optional = true, default-features = false,
 serde_json = { version = "1", optional = true }
 # M37/T37.2: a window that rebuilds its application as a library and swaps
 # to it (`hot`). The loader and its `unsafe` live in the reload crate.
-fulgurite-reload = { path = "../fulgurite-reload", features = ["window"], optional = true }
+fulgurite-reload = { path = "../fulgurite-reload", version = "0.1.0", features = ["window"], optional = true }
 notify = { version = "8", optional = true }
 
 # The system clipboard (T14.5). `image-data` is off: this framework

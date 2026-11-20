@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# M92/T92.97 (R-g-deps-9, R-g-api-13): what a crate's manifest owes a
+# consumer who reads it, held for every library crate under crates/.
+#
+# The review found the crates declaring `MIT OR Apache-2.0` with neither
+# text in the repository, every internal dependency a bare `path` (which
+# `cargo publish` refuses), and no description or repository on any of
+# them. Publishing is not a goal of M92 (D10), so this does not publish; it
+# holds the facts a consumer of a git or path dependency reads too:
+#
+#   * LICENCE: `cargo package --list` of each crate names LICENSE-MIT and
+#     LICENSE-APACHE (each crate links the root's texts);
+#   * METADATA: each has a description and a repository;
+#   * VERSIONS: each normal or build dependency on another workspace crate
+#     carries a version beside its path.
+#
+# Prints each count beside its bound. Offline: `cargo metadata` and
+# `cargo package --list` resolve nothing over the network.
+set -uo pipefail
+cd "$(cd "$(dirname "$0")/.." && pwd)"
+
+meta=$(cargo metadata --offline --format-version 1 --no-deps 2>/dev/null) || {
+    echo "manifests: cargo metadata failed -- not a verdict" >&2
+    exit 1
+}
+report=$(python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+ws = {p["name"] for p in d["packages"]}
+libs = [p for p in d["packages"] if "/crates/" in p["manifest_path"]]
+bad = []
+for p in libs:
+    for k in ("description", "repository"):
+        if not p.get(k):
+            bad.append("%s: no %s" % (p["name"], k))
+    for dep in p["dependencies"]:
+        if dep["name"] in ws and dep.get("kind") in (None, "build") and dep.get("path") and dep["req"] == "*":
+            bad.append("%s: depends on %s by path with no version" % (p["name"], dep["name"]))
+print(len(libs))
+print(" ".join(sorted(p["name"] for p in libs)))
+for b in bad:
+    print(b)
+' <<<"$meta") || {
+    echo "manifests: reading cargo metadata failed -- not a verdict" >&2
+    exit 1
+}
+n_libs=$(sed -n 1p <<<"$report")
+libs=$(sed -n 2p <<<"$report")
+problems=$(sed -n '3,$p' <<<"$report")
+
+no_licence=""
+for c in $libs; do
+    list=$(cargo package -p "$c" --list --offline --allow-dirty 2>/dev/null)
+    for f in LICENSE-MIT LICENSE-APACHE; do
+        grep -qx "$f" <<<"$list" || no_licence="$no_licence $c:$f"
+    done
+done
+n_meta=$(grep -c . <<<"$problems" || true)
+n_lic=$(wc -w <<<"$no_licence")
+echo "manifests: $n_libs library crates (bound >= 10); without a licence text in their package: $n_lic (bound 0); metadata or version problems: $n_meta (bound 0)"
+fail=0
+if [ "$n_libs" -lt 10 ]; then
+    echo "manifests: read $n_libs library crates under crates/, expected at least 10 -- the read is blind" >&2
+    fail=1
+fi
+if [ "$n_lic" -ne 0 ]; then
+    echo "manifests: a package carries no licence text:$no_licence" >&2
+    fail=1
+fi
+if [ "$n_meta" -ne 0 ]; then
+    sed 's/^/manifests: /' <<<"$problems" >&2
+    fail=1
+fi
+exit $fail

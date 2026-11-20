@@ -3,6 +3,8 @@ name = "fulgurite-shell"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "The fulgurite host: the frame loop, a software renderer and a session."
+repository.workspace = true
 
 [dependencies]
 # Real glyph rasterization for the software renderer. Optional: the
@@ -11,23 +13,23 @@ license.workspace = true
 fontdue = { version = "0.9", optional = true }
 # M86/T86.1: `transitions`, because this host is what writes
 # `NodeState::pointer_mix`, so it is what needs `ops::shaded` to read it.
-fulgurite = { path = "../fulgurite", features = ["transitions"] }
+fulgurite = { path = "../fulgurite", version = "0.1.0", features = ["transitions"] }
 # M61/T61.5: `lss::load`, the run-time reading of a `.lss` sheet. Not
 # optional -- a std crate with no dependencies -- and reached only through
 # `Program::live_lss`, which the window calls in debug and `reload` builds,
 # so a release build without `reload` links none of it (kill rule K3,
 # docs/plan-lss.md §5; scripts/check_lss_release.sh counts the symbols).
-fulgurite-lss = { path = "../fulgurite-lss" }
+fulgurite-lss = { path = "../fulgurite-lss", version = "0.1.0" }
 # Safe SIMD types for the shadow SDF (T17.1). Optional; see the feature.
 wide = { version = "0.7", optional = true, default-features = false }
 # M37/T37.1: the agent's bridge to a session lives with the tree, so it
 # moved here from the window crate (`session::Live`). Behind `agent`.
-fulgurite-agent = { path = "../fulgurite-agent", optional = true }
+fulgurite-agent = { path = "../fulgurite-agent", version = "0.1.0", optional = true }
 serde_json = { version = "1", optional = true }
 # M81/T81.1 (D1 a, docs/plan-shaped-paint.md): the shaper, behind
 # `shaping` below. The text crate names only `fulgurite` in its own
 # dependencies, so this edge forms no cycle.
-fulgurite-text = { path = "../fulgurite-text", optional = true }
+fulgurite-text = { path = "../fulgurite-text", version = "0.1.0", optional = true }
 # M82/T82.7: glyph outlines for `TextMeasure::outline`, behind `vector-text`
 # below. The version and the two features fontdue 0.9 already builds it
 # with (`no-std-float`, `opentype-layout`, default features off), so the

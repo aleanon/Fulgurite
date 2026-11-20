@@ -65,6 +65,7 @@ static:
     python3 scripts/renderer_seam.py --selftest # M92/T92.46: renderer-seam's drive refuses the framework's canvas, a whole-window redraw and a stale partial frame
     python3 scripts/check_review_ledger.py m91 # M91/T91.0: every 26ff183 review finding is in exactly one ledger row, with a status the rules know
     python3 scripts/check_review_ledger.py m92 # M92/T92.0: the same for the d06e7bec goal review and its plan; the pairs are a table in the script
+    ./scripts/check_manifests.sh        # M92/T92.97: every library crate's package carries both licence texts, a description, a repository, and a version on each internal dependency
     ./scripts/check_static_plants.sh    # M91/T91.53: every check above has a planted self-test, or is a self-test of canned input
 
 # Default features == the shipped shape. This is the ONLY build that compiles

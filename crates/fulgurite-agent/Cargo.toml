@@ -3,6 +3,8 @@ name = "fulgurite-agent"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "The JSON-RPC agent protocol a fulgurite application answers: its tree, its input and its lints."
+repository.workspace = true
 
 [lib]
 name = "fulgurite_agent"
@@ -30,7 +32,7 @@ name = "fulgurite_agent"
 # that Lumen's semantics tree does not (`docs/plan-lumen-parity.md`).
 # An agent without it is not the surface this crate exists to provide.
 # `docs/plan-review-fixes.md` F2.5.
-fulgurite = { path = "../fulgurite", features = ["observe"] }
+fulgurite = { path = "../fulgurite", version = "0.1.0", features = ["observe"] }
 serde_json = "1"
 
 [dev-dependencies]

@@ -3,9 +3,11 @@ name = "fulgurite-widgets"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "Every widget fulgurite ships."
+repository.workspace = true
 
 [dependencies]
-fulgurite = { path = "../fulgurite", default-features = false }
+fulgurite = { path = "../fulgurite", version = "0.1.0", default-features = false }
 # M45/T45.5: editing steps by extended grapheme cluster. `no_std` and
 # allocation-free, and behind `alloc` anyway, so the leaf profile — which
 # takes neither — links none of its tables (docs/results-embedded.md).

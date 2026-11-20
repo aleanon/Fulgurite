@@ -56,7 +56,12 @@ exclude = ["experiments"]
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
+# The texts are LICENSE-MIT and LICENSE-APACHE at the root; each crate under
+# crates/ links both, so a crate's package carries them (M92/T92.97,
+# R-g-deps-9). Publishing is not a goal of M92 (D10); a crate that is
+# published needs these, and a consumer reading one needs to know.
 license = "MIT OR Apache-2.0"
+repository = "https://github.com/aleanon/Fulgurite"
 
 [profile.bench-opt]
 inherits = "release"

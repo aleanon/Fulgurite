@@ -14,9 +14,11 @@ name = "fulgurite-wgpu"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "A GPU renderer for fulgurite, on wgpu."
+repository.workspace = true
 
 [dependencies]
-fulgurite = { path = "../fulgurite" }
+fulgurite = { path = "../fulgurite", version = "0.1.0" }
 # `session`, for the fonts object: the glyph atlas is filled through a
 # painter of the *same* object the software canvas draws with
 # (`fonts::Fonts::painter`, the core's `TextPaint`). Sharing the placing
@@ -24,7 +26,7 @@ fulgurite = { path = "../fulgurite" }
 # claim rather than a hope. Not `fonts` since M92/T92.16: this crate
 # names no font library, and its own graph holds no fontdue (the tests
 # below ask for it, to have a face to draw).
-fulgurite-shell = { path = "../fulgurite-shell", features = ["session"] }
+fulgurite-shell = { path = "../fulgurite-shell", version = "0.1.0", features = ["session"] }
 # **Without its default features** (M92/T92.21): they compile every back
 # end in, and no dependent can take one out. The back ends are this
 # crate's `vulkan`, `gles`, `metal` and `dx12` below. What is always on:
