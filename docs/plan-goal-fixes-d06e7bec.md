@@ -3393,4 +3393,5 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-44 | S4 | T92.94 | fixed | `5fd0aab7`, `083d6ada`; the stylesheet include follows a renamed core, and the sheet is read both ways |
 | R-g-close-45 | S4 | T92.96 | open | T92.25: a seventh environment variable, the frame report, is read by every window in every build |
 | R-g-close-46 | S4 | T92.94 | fixed | `a9c5fa0b`; the core docs build on the alloc tier, and a recipe builds them |
+| R-g-close-47 | S3 | T92.95 | fixed | `5f070714`; an agent press got the desktop clipboard back through the tree; with an endpoint served, application clipboard reads are refused unless the run opts in |
 <!-- ledger:end -->
