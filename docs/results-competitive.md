@@ -1011,7 +1011,7 @@ within a pixel of the other's, each way.
 <!-- Written by `just compare-embedded` (benches-competitive/lvgl/run.sh) from one
      measurement. Do not edit between the markers: re-run the recipe. -->
 
-**Measured 2026-11-20 at `d9576d2e, with 4 uncommitted files`**, by `just compare-embedded`: fulgurite's `firmware_partial` and `fwq` on the `size` profile, LVGL v9.6.0 with arm-none-eabi-gcc 13.2.1 at `-Os -flto`, both under qemu 8.2.2 `-M mps2-an386`. Bytes, except the pixel rows.
+**Measured 2026-11-20 at `2b4b6e63`**, by `just compare-embedded`: fulgurite's `firmware_partial` and `fwq` on the `size` profile, LVGL v9.6.0 with arm-none-eabi-gcc 13.2.1 at `-Os -flto`, both under qemu 8.2.2 `-M mps2-an386`. Bytes, except the pixel rows.
 
 | | fulgurite | LVGL 9.6.0 | LVGL / fulgurite |
 |---|---:|---:|---:|

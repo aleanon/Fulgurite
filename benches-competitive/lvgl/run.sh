@@ -37,7 +37,7 @@
 #           heap). LVGL: its pool's high-water mark after the session
 #           (`lv_mem_monitor`), its other statics (.bss + .data less the
 #           pool and the line buffer), and the line buffer. The pool
-#           LVGL_MEM_SIZE reserves is configuration and is printed apart.
+#           lv_conf.h's LV_MEM_SIZE reserves is configuration, printed apart.
 #   stack   under qemu, painted and scanned, both calibrated against a
 #           2,000 B local: one update for the label change and for the
 #           caret, and LVGL's first frame and its start (lv_init and the
