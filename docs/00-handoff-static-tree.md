@@ -1077,6 +1077,16 @@ because nothing allocates. A large desktop app is *mostly* const sub-tables too
 in plugins. Same descriptors, same loop, no mode switch, and **a widget crate
 compiles identically for both** because it only emits its own const slice.
 
+**RECORDED 2026-11-20 (M92/T92.45, R-g-robust-4): the `alloc` tier ends
+the program when the heap runs out.** Its growth (a repeater's window, an
+arena's states, a `String` row) is infallible, so a frame that outgrows
+the heap reaches Rust's allocation-error handler: the firmware's panic
+handler on a device, an abort under `std`. The leaf tier allocates nothing.
+`docs/results-embedded.md` ("When the heap runs out") has the frame that
+asked. **OPEN (R-g-close-53, `docs/results-review-d06e7bec.md` §7):
+whether frame-path growth should degrade instead**, and whether the
+window's cap (`Repeat::MAX_WINDOW`) becomes the consumer's.
+
 ### Type-level axes
 
 Any knob that changes semantics must live in a type parameter threaded from the
