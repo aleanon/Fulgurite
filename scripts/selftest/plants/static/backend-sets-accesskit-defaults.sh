@@ -5,7 +5,9 @@
 CHECK='./scripts/check_backend_sets.sh'
 EXPECT='2 X11 only, a11y: [1-9][0-9]* wayland crates in fulgurite-winit .*bound 0'
 plant() {
+    # The workspace declares it without defaults (M92/T92.97), so the
+    # plant asks for them by name.
     replace crates/fulgurite-winit/Cargo.toml \
-        'accesskit_winit = { version = "0.34", optional = true, default-features = false, features = ["accesskit_unix", "async-io", "rwh_06"] }' \
-        'accesskit_winit = { version = "0.34", optional = true }'
+        'accesskit_winit = { workspace = true, optional = true, features = ["accesskit_unix", "async-io", "rwh_06"] }' \
+        'accesskit_winit = { workspace = true, optional = true, features = ["default"] }'
 }
