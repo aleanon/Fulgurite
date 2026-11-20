@@ -1561,3 +1561,21 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: T92.41's kill reads the canvas's timings after its scalar kernels moved to the core. Both interleaved runs were taken at a load of 24 to 52.
 - Showing: No candidate median is above its parent maximum; the canvas's 33 functions are 60,764 B before and 60,803 B after, with 0 kernels out of line. Two profile rows read higher in both runs and not when pinned to one core.
 - Fix: Re-run on a quiet machine before group 4 closes.
+
+**R-g-close-44: the stylesheet include macro cannot follow a renamed core**
+- Severity S4. Goal: modularity. Location: `crates/fulgurite-macros/src/lib.rs`. Task: T92.94.
+- Claim: The derives take a crate path since T92.25; the stylesheet include macro does not, so a consumer that renames the dependency cannot use it.
+- Showing: Its rustdoc says so. Not shown red.
+- Fix: The same argument.
+
+**R-g-close-45: a seventh test variable is read in every build**
+- Severity S4. Goal: modularity. Location: `crates/fulgurite-winit/src/lib.rs`. Task: T92.96.
+- Claim: The frame-report variable is read by every window whatever its features; R-g-api-14 named six.
+- Showing: A reading, made in T92.25. No script sets it.
+- Fix: Behind the test-hooks feature with the other six.
+
+**R-g-close-46: the core's docs do not build on the alloc tier**
+- Severity S4. Goal: embedded. Location: `crates/fulgurite/src/menu.rs`. Task: T92.94.
+- Claim: A rustdoc link names a method the alloc tier lacks, so the core's documentation fails with warnings denied on that tier.
+- Showing: Run once by T92.25; no recipe builds those docs.
+- Fix: Fix the link and add the tier to the rustdoc lines.
