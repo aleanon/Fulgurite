@@ -48,6 +48,10 @@ MarkdownTheme | n/a | data (a Markdown's per-element scale and weight)
 ImageRef | n/a | data (what a Markdown image's name resolves to)
 Pad | n/a | data (a picker's cell pad)
 Symbol | n/a | data (an Icon's glyph)
+InputKind | n/a | data (a TextInput's kind, a type; M92/T92.96)
+PlainInput | n/a | data (a plain TextInput's kind)
+SearchKind | n/a | data (a SearchField's field's kind)
+SearchInput = SearchField
 
 # --- driven under another name -------------------------------------------
 Collapsible = Accordion
