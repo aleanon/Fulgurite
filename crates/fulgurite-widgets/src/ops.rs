@@ -153,7 +153,7 @@ fn measure_label(cx: &mut LayoutCx, text: &str, s: &Style, room: f32) -> (Size, 
     let (px, wt, lh) = (s.font_size, s.font_weight, s.line_height);
     #[cfg(not(feature = "alloc"))]
     {
-        (fulgurite::cx::measure_spaced(cx.text, scale, text, px, wt, lh, room), UNCUT)
+        (fulgurite::cx::measure_spaced(&mut cx.text, scale, text, px, wt, lh, room), UNCUT)
     }
     #[cfg(feature = "alloc")]
     measure_cut(cx, text, s, room, scale, px, wt, lh)
@@ -166,27 +166,27 @@ fn measure_cut(cx: &mut LayoutCx, text: &str, s: &Style, room: f32, scale: f32, 
     use fulgurite::style::TextOverflow;
     let mark = match s.overflow {
         TextOverflow::Wrap => {
-            return (fulgurite::cx::measure_spaced(cx.text, scale, text, px, wt, lh, room), UNCUT);
+            return (fulgurite::cx::measure_spaced(&mut cx.text, scale, text, px, wt, lh, room), UNCUT);
         }
         TextOverflow::Clip => false,
         TextOverflow::Ellipsis => true,
     };
-    match crate::fit::cut(cx.text, text, px, wt, room, mark) {
+    match crate::fit::cut(&mut cx.text, text, px, wt, room, mark) {
         // One line that fits: measured exactly as `Wrap` measures it, so an
         // untruncated `Ellipsis` label paints what a `Wrap` one does.
-        None => (fulgurite::cx::measure_spaced(cx.text, scale, text, px, wt, lh, room), UNCUT),
+        None => (fulgurite::cx::measure_spaced(&mut cx.text, scale, text, px, wt, lh, room), UNCUT),
         Some((end, w)) => {
             // One line tall: the prefix's height and the mark's, whichever
             // inks taller, at the pitch.
             let prefix = text.get(..end).unwrap_or("");
-            let line = fulgurite::cx::measure_spaced(cx.text, scale, prefix, px, wt, lh, f32::INFINITY);
-            let e = fulgurite::cx::measure_spaced(cx.text, scale, crate::fit::ELLIPSIS, px, wt, lh, f32::INFINITY);
+            let line = fulgurite::cx::measure_spaced(&mut cx.text, scale, prefix, px, wt, lh, f32::INFINITY);
+            let e = fulgurite::cx::measure_spaced(&mut cx.text, scale, crate::fit::ELLIPSIS, px, wt, lh, f32::INFINITY);
             let h = line.h.max(e.h);
             if mark {
                 // The mark at the paragraph direction's end (M81/T81.3):
                 // left of a right-to-left prefix, which then starts after
                 // it — encoded as `RTL_MARK - e.w` (see `cut_places`).
-                let rtl = !prefix.is_empty() && crate::fit::rtl(cx.text, prefix, px, wt);
+                let rtl = !prefix.is_empty() && crate::fit::rtl(&mut cx.text, prefix, px, wt);
                 (Size { w: w + e.w, h }, (end as u32, if rtl { RTL_MARK - e.w } else { w }))
             } else {
                 (Size { w, h }, (end as u32, -1.0))

@@ -923,7 +923,7 @@ impl<S: TextBuffer> Node for TextArea<S> {
         } else {
             let scale = cx.scale();
             let run = fulgurite::cx::measure_spaced(
-                cx.text,
+                &mut cx.text,
                 scale,
                 self.text.as_ref(),
                 px,

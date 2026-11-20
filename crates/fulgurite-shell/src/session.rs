@@ -1632,6 +1632,11 @@ impl<A: App, P: RecoverPolicy, I: Invalidation, R: Retention> fulgurite_agent::A
         Some(self.host.dropped_inputs())
     }
 
+    /// M92/T92.96: [`Host::layout_repairs`](crate::Host::layout_repairs).
+    fn layout_repairs(&self) -> Option<u32> {
+        Some(self.host.layout_repairs())
+    }
+
     /// M92/T92.36: [`Host::refusals`](crate::Host::refusals).
     fn refusals(&self) -> Option<fulgurite::deferred::Refusals> {
         Some(self.host.refusals())

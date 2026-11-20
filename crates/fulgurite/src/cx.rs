@@ -389,10 +389,137 @@ impl TextMeasure for BlockMetrics {
     }
 }
 
+/// **The measurer a layout pass asks, with its answers held finite** —
+/// M92/T92.96 (R-g-robust-10).
+///
+/// A measurer is the one input to layout no cascade checks: a style
+/// length is repaired where a `Patch` applies it (`style::Patch::repairs`,
+/// `W1012`), and a measurer's `Size` went straight into `NodeState`. One
+/// NaN answer made every rect above it NaN, so in a release build the
+/// window was blank and unclickable with no signal (a debug build stopped
+/// at [`crate::pass::debug_assert_finite`], blaming a style length). So
+/// [`LayoutCx::text`] is this wrapper, in every build: a width, a height
+/// or a line height that is NaN, infinite or negative is answered as 0,
+/// and counted ([`Finite::repairs`]), which the frame driver adds to a
+/// counter the host reports (`Host::layout_repairs`).
+///
+/// **It forwards every method of [`TextMeasure`]**, the provided ones
+/// included: a wrapper that inherited `generation`, `lines_differ` or
+/// `outline` would report the wrapped stack as the stand-in (the
+/// provided-method hazard `AGENT.md` records). Glyph positions a
+/// [`GlyphSink`] is handed are not checked; the size the run answers is.
+pub struct Finite<'a> {
+    inner: &'a mut dyn TextMeasure,
+    repairs: u32,
+}
+
+impl<'a> Finite<'a> {
+    /// Wrap `inner`, with no repairs counted yet.
+    pub fn new(inner: &'a mut dyn TextMeasure) -> Self {
+        Finite { inner, repairs: 0 }
+    }
+
+    /// How many answers this pass repaired: one per measurement whose
+    /// width, height or line height was not finite and non-negative.
+    pub fn repairs(&self) -> u32 {
+        self.repairs
+    }
+
+    /// Whether `v` is a length: `v >= 0.0` is false for a NaN, and
+    /// `is_finite` refuses an infinity.
+    #[inline]
+    fn ok(v: f32) -> bool {
+        v.is_finite() && v >= 0.0
+    }
+
+    #[inline]
+    fn length(&mut self, v: f32) -> f32 {
+        if Self::ok(v) {
+            return v;
+        }
+        self.repairs = self.repairs.saturating_add(1);
+        0.0
+    }
+
+    #[inline]
+    fn size(&mut self, s: Size) -> Size {
+        if Self::ok(s.w) && Self::ok(s.h) {
+            return s;
+        }
+        self.repairs = self.repairs.saturating_add(1);
+        Size { w: if Self::ok(s.w) { s.w } else { 0.0 }, h: if Self::ok(s.h) { s.h } else { 0.0 } }
+    }
+}
+
+// The methods are inherent as well as the trait's, so a widget writes
+// `cx.text.measure(..)` with no import; the trait impl below forwards to
+// them, and `&mut cx.text` is a `&mut dyn TextMeasure` where one is asked.
+#[allow(missing_docs)]
+impl Finite<'_> {
+    #[inline]
+    pub fn measure(&mut self, text: &str, size: f32, max_w: f32) -> Size {
+        let s = self.inner.measure(text, size, max_w);
+        self.size(s)
+    }
+    #[inline]
+    pub fn measure_weighted(&mut self, text: &str, size: f32, weight: f32, max_w: f32) -> Size {
+        let s = self.inner.measure_weighted(text, size, weight, max_w);
+        self.size(s)
+    }
+    #[inline]
+    pub fn shape(&mut self, text: &str, size: f32, weight: f32, max_w: f32, sink: &mut dyn GlyphSink) -> Size {
+        let s = self.inner.shape(text, size, weight, max_w, sink);
+        self.size(s)
+    }
+    #[inline]
+    pub fn line_height(&mut self, size: f32) -> f32 {
+        let h = self.inner.line_height(size);
+        self.length(h)
+    }
+    #[inline]
+    pub fn lines_differ(&mut self, text: &str) -> bool {
+        self.inner.lines_differ(text)
+    }
+    #[inline]
+    pub fn generation(&self) -> u32 {
+        self.inner.generation()
+    }
+    #[inline]
+    pub fn outline(&mut self, text: &str, size: f32, weight: f32, sink: &mut dyn PathSink) -> bool {
+        self.inner.outline(text, size, weight, sink)
+    }
+}
+
+impl TextMeasure for Finite<'_> {
+    fn measure(&mut self, text: &str, size: f32, max_w: f32) -> Size {
+        Finite::measure(self, text, size, max_w)
+    }
+    fn measure_weighted(&mut self, text: &str, size: f32, weight: f32, max_w: f32) -> Size {
+        Finite::measure_weighted(self, text, size, weight, max_w)
+    }
+    fn shape(&mut self, text: &str, size: f32, weight: f32, max_w: f32, sink: &mut dyn GlyphSink) -> Size {
+        Finite::shape(self, text, size, weight, max_w, sink)
+    }
+    fn line_height(&mut self, size: f32) -> f32 {
+        Finite::line_height(self, size)
+    }
+    fn lines_differ(&mut self, text: &str) -> bool {
+        Finite::lines_differ(self, text)
+    }
+    fn generation(&self) -> u32 {
+        Finite::generation(self)
+    }
+    fn outline(&mut self, text: &str, size: f32, weight: f32, sink: &mut dyn PathSink) -> bool {
+        Finite::outline(self, text, size, weight, sink)
+    }
+}
+
 /// Services layout may need. Passed by `&mut` through every `layout`
 /// call; concrete, so no type parameter goes viral.
 pub struct LayoutCx<'a> {
-    pub text: &'a mut dyn TextMeasure,
+    /// The measurer, behind [`Finite`]: every size it answers is finite
+    /// and non-negative, and a repaired one is counted.
+    pub text: Finite<'a>,
     /// What `Fill` resolves against on an axis whose maximum is not a
     /// real bound.
     ///
@@ -483,7 +610,7 @@ impl<'a> LayoutCx<'a> {
     pub fn new(text: &'a mut dyn TextMeasure) -> Self {
         let generation = text.generation();
         LayoutCx {
-            text,
+            text: Finite::new(text),
             generation,
             fill_span: None,
             scale: 1.0,
@@ -559,7 +686,7 @@ impl<'a> LayoutCx<'a> {
     ) -> Self {
         let generation = text.generation();
         LayoutCx {
-            text,
+            text: Finite::new(text),
             generation,
             fill_span: None,
             scale: 1.0,

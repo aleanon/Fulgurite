@@ -794,7 +794,7 @@ impl<S: fulgurite::text::TextStorage, L: Widget, A: Widget> AppBar<S, L, A> {
         let fit = &mut self.fit;
         self.fit_key.get_or(key, t, || {
             let mark = me.overflow != fulgurite::style::TextOverflow::Clip;
-            *fit = match crate::fit::cut(cx.text, t, me.font_size, me.font_weight, room, mark) {
+            *fit = match crate::fit::cut(&mut cx.text, t, me.font_size, me.font_weight, room, mark) {
                 None => (u32::MAX, -1.0),
                 Some((end, w)) => (end as u32, if mark { w } else { -1.0 }),
             };

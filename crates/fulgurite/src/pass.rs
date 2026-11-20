@@ -40,11 +40,13 @@ pub fn layout_with<W: Node + ?Sized>(
 /// **Every laid-out rect is finite** — M55/T55.5's net, debug builds only.
 ///
 /// The cascade repairs non-finite and negative lengths where a `Patch`
-/// applies them (`style::Patch::repairs`, `W1012`), but a length can
-/// also arrive without one — a kind's own `type_defaults`, a widget that
-/// writes its style, a measurer that answers NaN. One such value used to
-/// blank the window silently, so a debug build stops at the first node
-/// instead, by index.
+/// applies them (`style::Patch::repairs`, `W1012`), and the layout pass
+/// repairs a measurer's answers in every build and counts them
+/// ([`crate::cx::Finite`], M92/T92.96), but a length can also arrive
+/// without either — a kind's own `type_defaults`, a widget that writes
+/// its style. One such value used to blank the window silently, so a
+/// debug build stops at the first node instead, by index. A release
+/// build does not check these.
 #[inline]
 pub fn debug_assert_finite(st: &[NodeState]) {
     if cfg!(debug_assertions) {

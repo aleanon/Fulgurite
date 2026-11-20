@@ -257,6 +257,9 @@ pub struct Driver<R: Retention, I: Invalidation, O: OverlaySink, Q> {
     last_damage: Damage,
     last_marks: Marks,
     last_arenas_owed: bool,
+    /// Measurer answers layout repaired, ever (M92/T92.96): see
+    /// [`Driver::layout_repairs`].
+    layout_repairs: u32,
     /// The last frame left work for another: a capped drain, or an
     /// overlay settled after paint.
     more: bool,
@@ -295,6 +298,7 @@ impl<R: Retention, I: Invalidation + Default, O: OverlaySink + Default, Q> Drive
             last_damage: Damage::All,
             last_marks: Marks { all: false, ranges: 0 },
             last_arenas_owed: false,
+            layout_repairs: 0,
             more: false,
         }
     }
@@ -462,6 +466,15 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
     /// Whether the last frame owed the arenas a cascade (M29/T29.4).
     pub fn last_arenas_owed(&self) -> bool {
         self.last_arenas_owed
+    }
+
+    /// How many measurer answers layout has repaired, ever — M92/T92.96
+    /// (R-g-robust-10): a width, height or line height that was NaN,
+    /// infinite or negative, answered as 0 by [`crate::cx::Finite`].
+    /// Non-zero means a text measurer is broken; the frame still lays
+    /// out, and this is the signal that it did so on repaired numbers.
+    pub fn layout_repairs(&self) -> u32 {
+        self.layout_repairs
     }
 
     /// Whether the host should ask for another frame now: a hook's
@@ -848,6 +861,7 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
             // `place` takes no `Changed`: the same whole-tree walk
             // however clean the frame is.
             tree.place(Point::default(), p.styles, p.states, 0);
+            self.layout_repairs = self.layout_repairs.saturating_add(cx.text.repairs());
         }
         h.stage(Stage::Place);
         h.placed(&mut cx!(p, self.invalidation), [0.0, 0.0, limits.max_w, limits.max_h], sink);

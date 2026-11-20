@@ -166,3 +166,61 @@ fn finite_rows_are_untouched() {
     row::<Everything>("finite radius", button(), Patch::new().radius(4.0));
     row::<Boundaries<256>>("finite radius", button(), Patch::new().radius(4.0));
 }
+
+/// **A measurer that answers NaN** — M92/T92.96, R-g-robust-10. The
+/// lengths above enter through a `Patch` and are repaired there; a
+/// measurer's answer entered unchecked, and in a release build a NaN one
+/// blanked the frame with no signal (a debug build stopped at
+/// `pass::debug_assert_finite`). The layout pass holds every answer
+/// finite and non-negative, and counts each repair where the host can
+/// read it ([`Host::layout_repairs`], and `app.diagnostics`'
+/// `layout_repairs`), in either build.
+///
+/// The NaN is the measurer's answer for `"tally"` only, so the row's
+/// other labels are measured honestly and the click below still has a
+/// button to land on.
+#[test]
+fn a_measurer_answering_nan_is_repaired_and_counted() {
+    use fulgurite::cx::{BlockMetrics, TextMeasure};
+    use fulgurite::desc::Size;
+    struct Nan(BlockMetrics);
+    impl TextMeasure for Nan {
+        fn measure(&mut self, text: &str, size: f32, max_w: f32) -> Size {
+            if text == "tally" {
+                return Size { w: f32::NAN, h: f32::NAN };
+            }
+            self.0.measure(text, size, max_w)
+        }
+    }
+    fn run<I: Invalidation>() {
+        let strategy = std::any::type_name::<I>().rsplit("::").next().unwrap_or("?");
+        let mut host: Host<Counter, fulgurite::Incremental, I> = Host::new(app(), 300, 200);
+        let mut m = Nan(BlockMetrics);
+        host.pump_with(&mut m);
+        let table = <Ui as fulgurite::Widget>::SUB_TABLE;
+        let bad = host.states.iter().filter(|s| !finite(s)).count();
+        let repairs = host.layout_repairs();
+        let inc = fulgurite::style::index_of_wid(table, "inc").expect("inc exists");
+        let s = host.states[inc];
+        let (x, y) = (s.pos.x + s.size.w / 2.0, s.pos.y + s.size.h / 2.0);
+        host.click(x, y);
+        let handled = host.pump_with(&mut m);
+        println!(
+            "NaN measurer [{strategy}]: non-finite states {bad} / {} (bound 0); repairs counted {repairs} \
+             (bound >= 1); click on #inc: handled {handled}, count 7 -> {} (expected 8)",
+            table.len(),
+            host.app.count
+        );
+        assert_eq!(bad, 0, "[{strategy}] a NaN measurer left {bad} non-finite states");
+        assert!(repairs >= 1, "[{strategy}] a NaN measurer was repaired with no count");
+        assert!(handled && host.app.count == 8, "[{strategy}] the click on #inc did not land");
+    }
+    run::<Everything>();
+    run::<Boundaries<256>>();
+
+    // The accepting direction: an honest measurer is repaired nowhere.
+    let mut host: Host<Counter> = Host::new(app(), 300, 200);
+    host.pump_with(&mut BlockMetrics);
+    println!("honest measurer: repairs {} (bound 0)", host.layout_repairs());
+    assert_eq!(host.layout_repairs(), 0, "an honest measurer's answers were counted as repairs");
+}

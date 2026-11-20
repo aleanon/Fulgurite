@@ -179,6 +179,13 @@ fn the_agent_publishes_what_each_table_refused() {
     assert_eq!(d["subscriptions_refused"], 1, "{d}");
     assert_eq!(d["timer_firings_coalesced"], 8, "{d}");
     assert_eq!(d["requests_refused"], 1, "{d}");
+
+    // M92/T92.96 (R-g-robust-10): the layout's measurer repairs travel the
+    // same bridge. This tree's measurer is honest, so the count is 0, and
+    // a `null` would be the trait's provided answer: the forward missing.
+    let repairs = diagnostics(&mut s)["layout_repairs"].clone();
+    println!("layout_repairs: {repairs} (want 0, not null)");
+    assert_eq!(repairs, serde_json::json!(0), "the session does not forward `layout_repairs`");
 }
 
 /// **`Program::workers` sizes the window's pool.** Six 30 ms jobs asked

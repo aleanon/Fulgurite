@@ -830,6 +830,10 @@ impl Agent {
                 // outside an open one dismisses it, so the secondary-button
                 // leg of `just widget-drive` reads this before it sends one.
                 result["open_overlays"] = json!(host.open_overlays());
+                // M92/T92.96 (R-g-robust-10): text-measurer answers the
+                // layout repaired to 0, ever; `null` from a host that
+                // cannot say. Non-zero is a broken measurer.
+                result["layout_repairs"] = json!(host.layout_repairs());
             }
             return reply;
         }
@@ -2375,6 +2379,15 @@ pub trait AgentHost {
     /// cannot say, which the reply reports as `null` rather than as
     /// zeros. Provided for the reason [`AgentHost::process_info`] gives.
     fn refusals(&self) -> Option<fulgurite::deferred::Refusals> {
+        None
+    }
+
+    /// How many text-measurer answers the host's layout has repaired,
+    /// ever — M92/T92.96, the `layout_repairs` field of `app.diagnostics`
+    /// (`fulgurite_shell::Host::layout_repairs`). `None` by default, for a
+    /// host that cannot say, reported as `null`; provided for the reason
+    /// [`AgentHost::process_info`] gives.
+    fn layout_repairs(&self) -> Option<u32> {
         None
     }
 

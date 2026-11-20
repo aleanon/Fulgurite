@@ -1275,6 +1275,15 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         self.driver.queue.dropped()
     }
 
+    /// How many text-measurer answers this host's layout has repaired,
+    /// ever — M92/T92.96 (R-g-robust-10,
+    /// [`fulgurite::driver::Driver::layout_repairs`]). A NaN, infinite or
+    /// negative size is laid out as 0 in every build and counted here;
+    /// the agent reports it in `app.diagnostics` as `layout_repairs`.
+    pub fn layout_repairs(&self) -> u32 {
+        self.driver.layout_repairs()
+    }
+
     /// The capacity a host's input queue has until it is told another:
     /// 64, about a second of continuous input at human rates, which a
     /// frame drains.
