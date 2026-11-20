@@ -343,3 +343,43 @@ fn rgb565_packs_and_blends() {
     p.blend(Color(9, 9, 9, 255), 0);
     assert_eq!(p, before, "a product of zero leaves the pixel");
 }
+
+/// A source that says 65,536 × 65,536 and holds one pixel.
+#[cfg(feature = "image")]
+struct Liar;
+
+#[cfg(feature = "image")]
+impl fulgurite::display::ImageSource for Liar {
+    fn image(&self, _id: fulgurite::display::ImageId, _frame: u32) -> Option<(u32, u32, &[u8])> {
+        Some((65_536, 65_536, &[200, 40, 30, 255]))
+    }
+}
+
+/// **A sample past what a source holds draws nothing, at an offset that
+/// wraps too** — M92/T92.48 (R-g-robust-7). The band computed a sample's
+/// offset `(v × iw + u) × 4` in `u32`. Row 16,384 of a 65,536-wide image
+/// starts at byte 2³², which is 0 in `u32`: the first pixel the source
+/// holds, drawn where a pixel four gigabytes further on belongs. The
+/// image is drawn 1:1 with that row on the band's first.
+///
+/// *Injection:* `blit_image` computes the offset in `u32` again. Debug:
+/// "attempt to multiply with overflow". Release: 1 px drawn (bound 0).
+#[cfg(feature = "image")]
+#[test]
+fn a_sample_past_the_source_draws_nothing_where_its_offset_wraps() {
+    let page = Rgba8([240, 238, 230, 255]);
+    let mut px = vec![page; 8 * 8];
+    let mut text = NoText;
+    let mut band = Band::new(&mut px, 8, 0, &mut text).with_images(&Liar);
+    band.image([0.0, -16_384.0, 65_536.0, 49_152.0], fulgurite::display::ImageId(1), Color(255, 255, 255, 255), 0);
+    let drawn = px.iter().filter(|p| p.0 != page.0).count();
+    println!("a 65536 x 65536 source of one pixel, row 16384 on the band: {drawn} px drawn (bound 0)");
+    assert_eq!(drawn, 0, "a pixel was drawn from an offset that wrapped to the source's first");
+    // And what the source does hold is drawn: its one pixel, at 8 px a
+    // texel, covers the band.
+    let mut px = vec![page; 8 * 8];
+    let mut band = Band::new(&mut px, 8, 0, &mut text).with_images(&Liar);
+    band.image([0.0, 0.0, 524_288.0, 524_288.0], fulgurite::display::ImageId(1), Color(255, 255, 255, 255), 0);
+    let drawn = px.iter().filter(|p| p.0 == [200, 40, 30, 255]).count();
+    assert_eq!(drawn, 64, "setup: the source's one pixel, at 8 px a texel, was to cover the 8 x 8 band");
+}

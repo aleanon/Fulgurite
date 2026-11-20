@@ -1302,7 +1302,9 @@ impl Surface<'_> {
                 if u < 0 || u >= iw as i64 {
                     continue;
                 }
-                let o = ((v as u32 * iw + u as u32) * 4) as usize;
+                // In `usize`: the guard above holds `iw × ih × 4` to
+                // one, and in `u32` an image past 2³⁰ pixels wrapped.
+                let o = (v as usize * iw as usize + u as usize) * 4;
                 let s = &px[o..o + 4];
                 // Tint multiplies, so `Color::WHITE` is untinted and one
                 // monochrome asset can serve several colours.
@@ -1530,7 +1532,9 @@ impl Surface<'_> {
                     // frame (M84/T84.2), so one id at two frames in one
                     // list draws both.
                     let Some((iw, ih, px)) = src.image(*id, *frame) else { continue };
-                    if iw == 0 || ih == 0 || px.len() < (iw as usize * ih as usize * 4) {
+                    // `byte_len`, not a bare product: on a 32-bit target
+                    // that wraps, and a short slice passes (M92/T92.48).
+                    if iw == 0 || ih == 0 || crate::image::byte_len(iw, ih).is_none_or(|n| px.len() < n) {
                         continue;
                     }
                     self.blit_image(*rect, r, iw, ih, px, *tint);
@@ -1576,11 +1580,45 @@ impl Surface<'_> {
 }
 
 impl Canvas {
+    /// **The bytes of a `width × height` canvas, or `None` over
+    /// `u32::MAX`** -- M92/T92.48 (R-g-robust-7).
+    ///
+    /// The bound is the canvas's own and not the target's: the raster's
+    /// index products (`(row * width + x) * 4`) are `u32`, and they
+    /// cannot wrap because no canvas is larger than this. Until then
+    /// [`Canvas::new`] multiplied in `u32` and [`Canvas::resize`] in
+    /// `usize`, so `new(65536, 16384)` was a canvas of that size holding
+    /// no pixels on every target (release; an unnamed overflow in debug),
+    /// and `resize(32768, 32768)` the same on a 32-bit one.
+    pub fn byte_len(width: u32, height: u32) -> Option<usize> {
+        let n = (width as u64).checked_mul(height as u64)?.checked_mul(4)?;
+        if n > u32::MAX as u64 {
+            return None;
+        }
+        usize::try_from(n).ok()
+    }
+
+    /// [`Canvas::byte_len`], or the panic both constructors refuse with.
+    #[track_caller]
+    fn byte_len_or_refuse(width: u32, height: u32) -> usize {
+        match Self::byte_len(width, height) {
+            Some(n) => n,
+            None => panic!("a canvas of {width} x {height} is over the 4,294,967,295 bytes a canvas can index"),
+        }
+    }
+
+    /// A canvas of `width × height`, every byte 255.
+    ///
+    /// # Panics
+    ///
+    /// When the canvas would be over `u32::MAX` bytes
+    /// ([`Canvas::byte_len`]), before anything is allocated.
+    #[track_caller]
     pub fn new(width: u32, height: u32) -> Self {
         Canvas {
             width,
             height,
-            pixels: vec![255; (width * height * 4) as usize],
+            pixels: vec![255; Self::byte_len_or_refuse(width, height)],
             glass: GlassScratch::default(),
             paths: PathScratch::default(),
             #[cfg(feature = "threads")]
@@ -1687,14 +1725,19 @@ impl Canvas {
     /// three. A resize is not the steady state (`docs/results-allocation.md`).
     ///
     /// softbuffer keeps its own buffer, whose growth is outside this crate.
+    ///
+    /// # Panics
+    ///
+    /// As [`Canvas::new`], with the canvas left as it was.
+    #[track_caller]
     pub fn resize(&mut self, width: u32, height: u32) {
         if (self.width, self.height) == (width, height) {
             return;
         }
+        let n = Self::byte_len_or_refuse(width, height);
         self.width = width;
         self.height = height;
         self.text.kept.resized();
-        let n = (width as usize * height as usize) * 4;
         let cap = self.pixels.capacity();
         if n > cap || n < cap / 2 {
             self.pixels = Vec::new();

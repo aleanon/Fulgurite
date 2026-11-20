@@ -57,6 +57,17 @@ struct Entry {
     version: u32,
 }
 
+/// **`w × h × 4`, or `None` when it does not fit a `usize`** -- M92/T92.48
+/// (R-g-robust-7). On a 32-bit target the product wraps at 2³⁰ pixels,
+/// and a wrapped length is a small number a short slice equals: the store
+/// held a 65,536 × 65,536 image of no bytes, and the canvas's guard let
+/// four bytes through as a whole image. Every length check on an image
+/// asks this (`tests/index_width.rs`, run on a 32-bit target by
+/// `just index32`).
+pub fn byte_len(w: u32, h: u32) -> Option<usize> {
+    (w as usize).checked_mul(h as usize)?.checked_mul(4)
+}
+
 /// **Images an application owns**, by [`ImageId`] — what a renderer reads
 /// through [`ImageSource`].
 ///
@@ -79,9 +90,11 @@ impl ImageStore {
 
     /// Hold `frames` (each `w × h × 4` bytes) under `id`, replacing what
     /// it held. `false`, and nothing stored, when there are no frames, a
-    /// side is zero, or a frame's length is not `w × h × 4`.
+    /// side is zero, or a frame's length is not `w × h × 4` -- which no
+    /// frame's is when that product does not fit a `usize`
+    /// ([`byte_len`]).
     pub fn insert(&mut self, id: ImageId, w: u32, h: u32, frames: Vec<Vec<u8>>) -> bool {
-        let want = w as usize * h as usize * 4;
+        let Some(want) = byte_len(w, h) else { return false };
         if w == 0 || h == 0 || frames.is_empty() || frames.iter().any(|f| f.len() != want) {
             return false;
         }
@@ -106,7 +119,7 @@ impl ImageStore {
     /// length is not `w × h × 4` or a side is zero: a refused frame keeps
     /// the last picture rather than blanking the image.
     pub fn replace(&mut self, id: ImageId, w: u32, h: u32, pixels: &[u8]) -> Option<u32> {
-        if w == 0 || h == 0 || pixels.len() != w as usize * h as usize * 4 {
+        if w == 0 || h == 0 || Some(pixels.len()) != byte_len(w, h) {
             return None;
         }
         let version = match self.map.get_mut(&id) {

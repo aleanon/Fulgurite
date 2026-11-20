@@ -1698,6 +1698,40 @@ and its vectorised rows are tied to the RGBA byte order.
   is a build check of what the test needs.
 - Fix: `checked_mul`, refusing on overflow, in the image store and in
   the canvas's constructor.
+- **Built 2026-11-20.** The shell builds and links its tests for
+  `i686-unknown-linux-musl` with `just wire32`'s setup, so the showing
+  is the shell's own: `crates/fulgurite-shell/tests/index_width.rs`,
+  run there in debug and in release by `just index32` (in
+  `check-extra`), which counts four tests at a 32-bit `usize`.
+  - Red on i686, all four. Debug: "attempt to multiply with overflow"
+    at each site. Release: `insert(65536, 65536, vec![vec![]])` is
+    `true` and `replace` is `Some`; a source answering that size with
+    four bytes passes the canvas's guard and the draw panics at "range
+    start index 1073758208 out of range for slice of length 4";
+    `Canvas::new(65536, 16384)` and `resize(32768, 32768)` hold 0
+    bytes.
+  - **The constructor's wrap was not a 32-bit one.** `Canvas::new`
+    multiplied in `u32`, so `new(65536, 16384)` held no pixels in a
+    release build on this machine too. And the example in the Show is
+    refused on a 64-bit target already (0 is not 2^34), which is why it
+    has to run where it wraps.
+  - The fix: one `byte_len` for images (`None` when `w * h * 4` does
+    not fit a `usize`), asked by the store's `insert` and `replace` and
+    by the canvas's guard; and `Canvas::byte_len`, whose bound is
+    `u32::MAX` bytes on every target, so `new` and `resize` refuse by
+    name before allocating. That bound is what keeps the raster's own
+    `u32` index products from wrapping, so they are not widened.
+  - Two more wraps of the same product, found by looking for it. The
+    canvas's image sample offset was `u32`: past 2^30 pixels the last
+    rows were drawn from the first (shown on 64 bits with a zeroed
+    65,536 x 16,385 image: 0 of 1 marked pixels, then 1). The device
+    canvas's was too, and there a wrapped offset is a small one a short
+    source holds: 1 px drawn where the bound is 0
+    (`crates/fulgurite-device/tests/parity.rs`).
+  - Not shown, so not changed: the same unchecked product in the tray
+    icon's length check, the image decoder's canvas, the GPU renderer's
+    guard and the GPU window's shot. None of them builds for a 32-bit
+    target today.
 
 **T92.42 — the baked face draws** (R-g-emb-10, R-g-text-11).
 - Fix: a blitter for `BakedFace` onto T92.41's canvas that reuses the

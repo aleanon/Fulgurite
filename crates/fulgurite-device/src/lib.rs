@@ -510,9 +510,13 @@ impl<'a, P: Pixel, T: TextPaint> Band<'a, P, T> {
                 if u < 0 || u >= iw as i64 {
                     continue;
                 }
-                let o = ((v as u32 * iw + u as u32) * 4) as usize;
+                // In `u64`, then narrowed: in `u32` the offset wrapped at
+                // 2³⁰ pixels, and a wrapped offset is a small one that a
+                // short source holds (M92/T92.48; the `usize` here may be
+                // 32 bits too).
+                let o = (v as u64 * iw as u64 + u as u64) * 4;
                 // A source shorter than it says draws what it holds.
-                let Some(s) = src.get(o..o + 4) else { continue };
+                let Some(s) = usize::try_from(o).ok().and_then(|o| src.get(o..o.checked_add(4)?)) else { continue };
                 self.at(x, y).blend(Color(m(s[0], tint.0), m(s[1], tint.1), m(s[2], tint.2), m(s[3], tint.3)), 255);
             }
         }

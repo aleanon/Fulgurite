@@ -519,7 +519,7 @@ bench-lock +cmd:
 # decision CI gets to make.
 
 # Release-shape rustdoc, binsize, and the exhaustive f32 check.
-check-extra: floats thumb wire32 stack gpu simd threads book agent-symbols clipboard-image-symbols tray-symbols release-window-shape backends cross-check compare-smoke shell-debug-assertions
+check-extra: floats thumb wire32 index32 stack gpu simd threads book agent-symbols clipboard-image-symbols tray-symbols release-window-shape backends cross-check compare-smoke shell-debug-assertions
     # Release-shape rustdoc: `--workspace` hides broken links that point at
     # items which only exist behind `observe`/`reload`.
     RUSTDOCFLAGS="-D warnings" cargo doc -p fulgurite --no-deps
@@ -808,7 +808,7 @@ thumb:
     cargo check -p fulgurite-device --target thumbv7em-none-eabihf
     cargo clippy -p fulgurite-device --target thumbv7em-none-eabihf -- -D warnings
     cargo clippy -p fulgurite-device --target thumbv7em-none-eabihf --all-features -- -D warnings
-    out=$(cargo test -q -p fulgurite-device --all-features --test parity 2>&1) || { echo "$out"; exit 1; }; echo "$out" | grep -q '^test result: ok. 8 passed' || { echo "$out"; echo "thumb: FAIL -- the device canvas's parity did not run its eight tests"; exit 1; }
+    out=$(cargo test -q -p fulgurite-device --all-features --test parity 2>&1) || { echo "$out"; exit 1; }; echo "$out" | grep -q '^test result: ok. 9 passed' || { echo "$out"; echo "thumb: FAIL -- the device canvas's parity did not run its nine tests"; exit 1; }
     # The linked-firmware gates (.bss statics, .text ceiling and headline)
     # moved to `firmware`, in `test` (M43/T43.13). The flash ceiling
     # docs/results-embedded.md stated on 2026-09-05 went unchecked until
@@ -833,6 +833,27 @@ wire32:
         echo "$out" | grep -E "usize|test result" | sed "s/^/$m: /"
         n=$(echo "$out" | grep -c "usize 32 bits" || true)
         [ "$n" -eq 2 ] || { echo "wire32: $m: $n of 2 range checks ran on a 32-bit usize" >&2; exit 1; }
+    done
+
+# M92/T92.48 (R-g-robust-7): a byte length `w * h * 4` wraps in a 32-bit
+# `usize` at 2^30 pixels, and a wrapped length is a small number a short
+# slice equals. The image store's and the canvas's checks, run where the
+# wrap exists: the shell's `tests/index_width.rs` on i686, debug and
+# release (a debug build panics at the overflow, a release build wraps,
+# and both were wrong). Four of its tests print the width they ran at; a
+# leg with fewer at 32 bits tested a 64-bit build. wire32's setup.
+index32:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export CARGO_TARGET_I686_UNKNOWN_LINUX_MUSL_LINKER=rust-lld
+    export CARGO_TARGET_I686_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-C linker-flavor=ld.lld"
+    for m in debug release; do
+        flag=""; [ "$m" = release ] && flag=--release
+        out=$(cargo test -q $flag -p fulgurite-shell --target i686-unknown-linux-musl --test index_width -- --nocapture --test-threads=1 2>&1) \
+            || { echo "$out"; echo "index32: the $m build failed" >&2; exit 1; }
+        echo "$out" | grep -E "^\.?usize|->|drew|test result" | sed "s/^/$m: /"
+        n=$(echo "$out" | grep -c "usize 32 bits" || true)
+        [ "$n" -eq 4 ] || { echo "index32: $m: $n of 4 length checks ran on a 32-bit usize" >&2; exit 1; }
     done
 
 # The embedded stack, MEASURED (M52/T52.6, R11-F3): fixtures/embedded's
