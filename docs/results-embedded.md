@@ -87,6 +87,18 @@ changed ("The frame driver, on a firmware", below). The sixth,
 `firmware_partial`, is T92.43's ("Partial update, assembled", below).
 All six share the one ceiling:
 
+**Re-measured 2026-11-20 at M92/T92.96** (`just firmware-delta cd086b1e`):
++348 B on the first, bind and cascade firmwares, +470 B on the interactive
+one and +356 B on the timer's, under K4's 550 B; the `release` column was
+not re-measured. The task changed the layout's measurer (`cx::Finite`,
+which holds a text measurer's answers finite, R-g-robust-10), the
+editing steps and the action set. With `Finite`'s checks inlined at each
+call site the interactive firmware read +788 B, over K4, and moving them
+out of line took 318 B off it and 320 B off the others; the rest is not
+attributed further. T92.43's sixth binary moved +354 B over its own
+figure. Against `6e86c7f8`, the commit before T92.43, the five read
++0 to +4 B, so T92.43 moved none of them.
+
 | binary | `size` (gated) | of 46 KB | left under 47,104 B | `release` (recorded) |
 |---|---:|---:|---:|---:|
 | `firmware` | **17,726** | 37.6% | 29,378 | 33,482 |

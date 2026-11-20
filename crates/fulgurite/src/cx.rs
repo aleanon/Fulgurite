@@ -454,24 +454,27 @@ impl<'a> Finite<'a> {
 // The methods are inherent as well as the trait's, so a widget writes
 // `cx.text.measure(..)` with no import; the trait impl below forwards to
 // them, and `&mut cx.text` is a `&mut dyn TextMeasure` where one is asked.
+// The four that check are out of line: inlined at each of layout's call
+// sites they cost the interactive firmware 788 B, over K4's 550 B; out of
+// line the whole of T92.96 costs it 470 B (`just firmware-delta`).
 #[allow(missing_docs)]
 impl Finite<'_> {
-    #[inline]
+    #[inline(never)]
     pub fn measure(&mut self, text: &str, size: f32, max_w: f32) -> Size {
         let s = self.inner.measure(text, size, max_w);
         self.size(s)
     }
-    #[inline]
+    #[inline(never)]
     pub fn measure_weighted(&mut self, text: &str, size: f32, weight: f32, max_w: f32) -> Size {
         let s = self.inner.measure_weighted(text, size, weight, max_w);
         self.size(s)
     }
-    #[inline]
+    #[inline(never)]
     pub fn shape(&mut self, text: &str, size: f32, weight: f32, max_w: f32, sink: &mut dyn GlyphSink) -> Size {
         let s = self.inner.shape(text, size, weight, max_w, sink);
         self.size(s)
     }
-    #[inline]
+    #[inline(never)]
     pub fn line_height(&mut self, size: f32) -> f32 {
         let h = self.inner.line_height(size);
         self.length(h)
