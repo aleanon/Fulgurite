@@ -220,6 +220,7 @@ pub mod pacing;
 pub mod pass;
 #[cfg(feature = "reload")]
 pub mod reload;
+pub mod raster;
 pub mod retain;
 #[cfg(feature = "alloc")]
 pub mod repeat;

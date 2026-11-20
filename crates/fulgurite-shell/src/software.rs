@@ -27,7 +27,30 @@
 use fulgurite::desc::Point;
 use fulgurite::display::{Cmd, Color, DisplayList, GradAxis, GradKind, Renderer, Scene, Stops};
 use fulgurite::retain::Damage;
+use fulgurite::raster::{self, clipped, ClipStack};
 use fulgurite::text::{pen_of, TextPaint};
+
+/// The standard library's `floor`, `ceil` and `sqrt`, for the kernels this
+/// canvas shares with the device canvas (`fulgurite::raster`, M92/T92.41).
+/// The device takes the core's own; a square root is the one place the
+/// two can round differently, and `fulgurite-device`'s `tests/parity.rs`
+/// measures that they do not.
+struct Std;
+
+impl raster::Math for Std {
+    #[inline]
+    fn floor(x: f32) -> f32 {
+        x.floor()
+    }
+    #[inline]
+    fn ceil(x: f32) -> f32 {
+        x.ceil()
+    }
+    #[inline]
+    fn sqrt(x: f32) -> f32 {
+        x.sqrt()
+    }
+}
 
 /// An RGBA8 pixel buffer.
 /// **Keeps its name; M27's widget is PaintBox** (T27.2, 2026-09-18).
@@ -411,7 +434,7 @@ impl Surface<'_> {
             for x in (x0..x1.min(left)).chain(x0.max(right).max(x1.min(left))..x1) {
                 let px = x as f32 + 0.5;
                 let dx = (r[0] + rad - px).max(px - (r[2] - rad)).max(0.0);
-                let cov = (rad + 0.5 - (dx * dx + dy * dy).sqrt()).clamp(0.0, 1.0);
+                let cov = raster::corner_cov::<Std>(dx, dy, rad);
                 if cov > 0.0 {
                     self.blend_cov(x, y, c, (cov * 255.0) as u8);
                 }
@@ -1142,23 +1165,12 @@ impl Surface<'_> {
         let hw = (width / 2.0).max(0.5);
         let bounds = [a.x.min(b.x) - hw, a.y.min(b.y) - hw, a.x.max(b.x) + hw, a.y.max(b.y) + hw];
         let Some(r) = clipped(bounds, clip) else { return };
-        let (dx, dy) = (b.x - a.x, b.y - a.y);
-        let len2 = dx * dx + dy * dy;
         for y in (r[1].floor() as i64).max(self.y0)..(r[3].ceil() as i64).min(self.y_hi()) {
             for x in r[0].floor().max(0.0) as i64..(r[2].ceil() as i64).min(self.width as i64) {
-                let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
-                // Distance from the segment, not the infinite line: a
-                // line must end where it ends.
-                let t = if len2 > 0.0 {
-                    clamp01(((px - a.x) * dx + (py - a.y) * dy) / len2)
-                } else {
-                    0.0
-                };
-                let (qx, qy) = (a.x + dx * t, a.y + dy * t);
-                let d = ((px - qx) * (px - qx) + (py - qy) * (py - qy)).sqrt();
-                // One pixel of feather at the edge, which is what makes
-                // a diagonal readable.
-                let cov = clamp01(hw + 0.5 - d);
+                // Distance from the segment, not the infinite line (a
+                // line must end where it ends), under one pixel of
+                // feather, which is what makes a diagonal readable.
+                let cov = raster::segment_cov::<Std>(x as f32 + 0.5, y as f32 + 0.5, a, b, hw);
                 if cov > 0.0 {
                     self.blend_cov(x, y, c, (cov * 255.0) as u8);
                 }
@@ -1170,7 +1182,7 @@ impl Surface<'_> {
     ///
     /// The parameter comes from [`GradAxis`], the formula the GPU backend
     /// uploads too. With `corner > 0` each pixel's colour is multiplied
-    /// by the rounded box's coverage from [`sd_round_box`] -- the
+    /// by the rounded box's coverage from [`raster::sd_round_box`] -- the
     /// expression `shader.wgsl`'s `KIND_GRADIENT` case applies to the same
     /// `params.x` -- so a rounded gradient's corner antialiases as a
     /// `RoundedRect`'s does. At `corner == 0` there is no coverage term at
@@ -1305,10 +1317,8 @@ impl Surface<'_> {
             return;
         }
         let i = (((y - self.y0) as u32 * self.width + x as u32) * 4) as usize;
-        let a = c.3 as u32;
-        let inv = 255 - a;
         for (k, src) in [c.0, c.1, c.2].into_iter().enumerate() {
-            self.px[i + k] = ((src as u32 * a + self.px[i + k] as u32 * inv) / 255) as u8;
+            self.px[i + k] = raster::blend8(src, self.px[i + k], c.3);
         }
         self.px[i + 3] = 255;
     }
@@ -1316,8 +1326,7 @@ impl Surface<'_> {
     /// Blend with a coverage mask applied to the colour's alpha — a
     /// glyph's or an edge's.
     fn blend_cov(&mut self, x: i64, y: i64, c: Color, cov: u8) {
-        let a = (c.3 as u32 * cov as u32 / 255) as u8;
-        self.blend(x, y, Color(c.0, c.1, c.2, a));
+        self.blend(x, y, raster::under(c, cov));
     }
 
     fn fill(&mut self, r: [f32; 4], c: Color) {
@@ -2676,19 +2685,11 @@ fn shadow_run_scalar(
     spread: f32,
     c: Color,
 ) {
-    let base = c.3 as f32;
-    let ay = qy.max(0.0);
     for x in xa..xb {
         let qx = (x as f32 + 0.5 - cx).abs() - hx;
-        // Signed distance to a rounded rect (Quilez).
-        let ax = qx.max(0.0);
-        let d = (ax * ax + ay * ay).sqrt() + qx.max(qy).min(0.0) - rad;
-        if d >= -1.0 {
-            let t = 1.0 - (d / spread).clamp(0.0, 1.0);
-            let a = (base * t * t) as u8;
-            if a > 0 {
-                blend_px(row, x as usize, Color(c.0, c.1, c.2, a));
-            }
+        let a = raster::shadow_alpha::<Std>(qx, qy, rad, spread, c.3);
+        if a > 0 {
+            blend_px(row, x as usize, Color(c.0, c.1, c.2, a));
         }
     }
 }
@@ -2699,52 +2700,23 @@ fn shadow_run_scalar(
 /// bound left is the slice's own. `Canvas::blend` re-checks four
 /// comparisons per pixel, which is what a row-oriented loop exists to
 /// stop paying.
-#[inline]
-/// Coverage of a rounded rect at a pixel centre, 0..=1.
+/// Coverage of a rounded rect at a pixel centre, 0..=1: the core's
+/// kernel (`fulgurite::raster::rr_cov`, shared with the device canvas
+/// since M92/T92.41) on the standard library's square root.
 ///
 /// One function for both the outer and the inner curve of a border, which
 /// is what lets the ring be a subtraction rather than a second pass.
-///
-/// Two regimes, and the split matters: inside a corner *square* the
-/// distance is to the corner circle, and everywhere else it is to the
-/// nearest straight edge. Using the corner form everywhere is what
-/// `fill_rounded_within` avoids by early-returning for `radius <= 0.5` —
-/// with `rad` at 0 it reports half coverage for every pixel inside a
-/// square box, because the circle it measures against has no radius.
+#[inline]
 fn rr_cov(px: f32, py: f32, r: [f32; 4], rad: f32) -> f32 {
-    (0.5 - sd_round_box(px, py, r, rad)).clamp(0.0, 1.0)
-}
-
-/// Signed distance to a rounded box (Quilez): negative inside.
-///
-/// **Transcribed from `shader.wgsl`'s `sd_round_box`, deliberately, and
-/// not re-derived.** `just gpu-parity` compares the two backends pixel
-/// for pixel, and a border whose curve came from a different expression
-/// on each side would differ at exactly the antialiased corner the whole
-/// command exists to get right. The shadow path already shares this
-/// function; the border now does too.
-///
-/// It is also correct at `rad == 0`, which the obvious
-/// distance-past-the-corner form is not: with no radius that form reports
-/// half coverage for every pixel inside a square box, which is why
-/// `fill_rounded_within` early-returns instead of using it.
-fn sd_round_box(px: f32, py: f32, r: [f32; 4], rad: f32) -> f32 {
-    let (cx, cy) = ((r[0] + r[2]) * 0.5, (r[1] + r[3]) * 0.5);
-    let (hx, hy) = ((r[2] - r[0]) * 0.5 - rad, (r[3] - r[1]) * 0.5 - rad);
-    let qx = (px - cx).abs() - hx;
-    let qy = (py - cy).abs() - hy;
-    let out = (qx.max(0.0) * qx.max(0.0) + qy.max(0.0) * qy.max(0.0)).sqrt();
-    out + qx.max(qy).min(0.0) - rad
+    raster::rr_cov::<Std>(px, py, r, rad)
 }
 
 fn blend_px(row: &mut [u8], x: usize, c: Color) {
     let i = x * 4;
     let px = &mut row[i..i + 4];
-    let a = c.3 as u32;
-    let inv = 255 - a;
-    px[0] = ((c.0 as u32 * a + px[0] as u32 * inv) / 255) as u8;
-    px[1] = ((c.1 as u32 * a + px[1] as u32 * inv) / 255) as u8;
-    px[2] = ((c.2 as u32 * a + px[2] as u32 * inv) / 255) as u8;
+    px[0] = raster::blend8(c.0, px[0], c.3);
+    px[1] = raster::blend8(c.1, px[1], c.3);
+    px[2] = raster::blend8(c.2, px[2], c.3);
     px[3] = 255;
 }
 
@@ -2781,148 +2753,10 @@ fn fill_px(dst: &mut [u8], p: [u8; 4]) {
     }
 }
 
-/// Slots in the raster clip stack: the damage band, plus eight scopes
-/// from the list. One more slot past them holds every deeper scope,
-/// intersected ([`ClipStack::push`]).
-///
-/// Slot 0 is the band and is never one of the eight — an off-by-one the
-/// first version of this had, and `tests/clip_depth.rs` found by
-/// reporting a 48×48 fill where a 20×20 scope was supposed to be in
-/// force. A `Repeat` inside a `Popup` inside a `Card` is three; the
-/// deepest tree in this repository reaches four.
-const MAX_CLIPS: usize = 9;
-
-/// The raster path's clip stack.
-///
-/// A fixed array, because this is per-frame and the frame path
-/// allocates nothing — the same shape `InputQueue` and `Overlays` use,
-/// and for the same reason (M26/T26.13).
-///
-/// **A scope past the eighth is intersected, not ignored** (M91/T91.32,
-/// R-shell-raster-6). Until then a ninth `PushClip` was ignored, which
-/// this comment called the conservative direction; it is the opposite,
-/// since content the ninth scope bounded then drew outside it. Now every
-/// scope beyond the eighth is intersected into one extra slot, so nothing
-/// is ever drawn outside a scope in force at any depth. What a fixed
-/// array cannot do is take one deep scope back out of that intersection:
-/// a sibling drawn after an inner deep scope closes, while an outer deep
-/// scope is still open, is clipped by both until every deep scope has
-/// closed. That is the conservative direction for real — it draws less,
-/// never more.
-struct ClipStack {
-    /// Slots `0..n`, then, while `deep > 0`, the intersection of the
-    /// deep scopes at index `n` (which is then `MAX_CLIPS`).
-    stack: [[f32; 4]; MAX_CLIPS + 1],
-    /// Slotted scopes. Never below 1: slot 0 is the damage band, which is
-    /// not part of the list's own balance.
-    n: usize,
-    /// Scopes open past the slots, all folded into `stack[MAX_CLIPS]`, so
-    /// `pop` closes them before it closes a slotted one and the stack
-    /// stays balanced.
-    deep: usize,
-}
-
-impl ClipStack {
-    fn new(outer: [f32; 4]) -> ClipStack {
-        let mut stack = [[0.0; 4]; MAX_CLIPS + 1];
-        stack[0] = outer;
-        ClipStack { stack, n: 1, deep: 0 }
-    }
-
-    fn push(&mut self, rect: [f32; 4]) {
-        if self.n < MAX_CLIPS {
-            self.stack[self.n] = rect;
-            self.n += 1;
-        } else if self.deep == 0 {
-            self.stack[MAX_CLIPS] = rect;
-            self.deep = 1;
-        } else {
-            let d = self.stack[MAX_CLIPS];
-            self.stack[MAX_CLIPS] = [d[0].max(rect[0]), d[1].max(rect[1]), d[2].min(rect[2]), d[3].min(rect[3])];
-            self.deep += 1;
-        }
-    }
-
-    /// Closes the innermost scope: a deep one first, then a slotted one,
-    /// and never the damage band.
-    fn pop(&mut self) {
-        if self.deep > 0 {
-            self.deep -= 1;
-        } else if self.n > 1 {
-            self.n -= 1;
-        }
-    }
-
-    fn as_slice(&self) -> &[[f32; 4]] {
-        &self.stack[..self.n + usize::from(self.deep > 0)]
-    }
-
-    /// This stack with `rect` as one more scope, by value — a text run's
-    /// own rect (M91, R-close-2). Never refused for depth: the extra slot
-    /// is the copy's, so a run nine clips deep is still held to its rect.
-    fn with(&self, rect: [f32; 4]) -> RunClip {
-        let mut stack = [[0.0; 4]; MAX_CLIPS + 2];
-        let s = self.as_slice();
-        stack[..s.len()].copy_from_slice(s);
-        stack[s.len()] = rect;
-        RunClip { stack, n: s.len() + 1 }
-    }
-}
-
-/// [`ClipStack::with`]'s answer: the stack and one run's rect.
-struct RunClip {
-    stack: [[f32; 4]; MAX_CLIPS + 2],
-    n: usize,
-}
-
-impl RunClip {
-    fn as_slice(&self) -> &[[f32; 4]] {
-        &self.stack[..self.n]
-    }
-}
-
-/// Intersect a rect with every clip on the stack; `None` if nothing
-/// survives.
-///
-/// Honouring the clip stack is not cosmetic. A `Repeat` places rows
-/// outside its viewport by construction and `hit` rejects points there,
-/// so a renderer that ignores clips draws content no click can reach —
-/// the probe-vs-click class of bug, one layer down.
-///
-/// `tests/clip_test.rs` pins it at the pixel level **for every drawing
-/// command** since M50/T50.8: `Rect`, `RoundedRect`, `StrokedRect`,
-/// `Shadow`, `Gradient`, `Line`, `Text` (block glyphs; the truetype
-/// blit is not in that binary), `Image` and `Glass` (frosted and
-/// liquid), each inside a `PushClip`, plus a shadow inside a
-/// `ScrollView`'s viewport on a full redraw — the case `tests/damage_oracle.rs`
-/// cannot see, because a full and a partial render escape identically.
-/// Until T50.8 it covered the first three only. (This comment also sat
-/// on the text-run struct M50/T50.3 removed, detached from the function
-/// it describes.)
-fn clipped(rect: [f32; 4], stack: &[[f32; 4]]) -> Option<[f32; 4]> {
-    // Reject non-finite and empty input on entry. `f32::max`/`min` return
-    // the non-NaN operand, so without this a NaN coordinate would be
-    // silently *replaced by the clip bound* — a NaN rect inside a clip
-    // scope filled the entire scope solid, while the same rect outside
-    // one drew nothing.
-    if !rect.iter().all(|v| v.is_finite()) || rect[0] >= rect[2] || rect[1] >= rect[3] {
-        return None;
-    }
-    let mut r = rect;
-    for c in stack {
-        r = [r[0].max(c[0]), r[1].max(c[1]), r[2].min(c[2]), r[3].min(c[3])];
-        if r[0] >= r[2] || r[1] >= r[3] {
-            return None;
-        }
-    }
-    Some(r)
-}
-
-/// `x` limited to 0..=1 — `fulgurite::num::clamp` without repeating
-/// the bounds at every call, and total where `f32::clamp` panics.
-fn clamp01(x: f32) -> f32 {
-    fulgurite::num::clamp(x, 0.0, 1.0)
-}
+// The clip stack and `clipped` are the core's (`fulgurite::raster`,
+// M92/T92.41), shared with the device canvas. `tests/clip_depth.rs` holds
+// the stack's depth rule and `tests/clip_test.rs` the intersection, for
+// every drawing command, at the pixel level.
 
 /// What [`rasterize_path`] covers: the path's non-zero fill, or its
 /// stroke at a width in device px — M82/T82.5.

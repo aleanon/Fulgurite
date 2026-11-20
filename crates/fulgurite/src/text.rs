@@ -608,7 +608,7 @@ pub fn pen_of(x: f32, p: &Placement) -> Pen {
 /// shell, and a glyph at a negative half pixel must land where it did
 /// (`pen_of_rounds_as_std_does`, below).
 #[inline]
-fn round_half_away(x: f32) -> f32 {
+pub fn round_half_away(x: f32) -> f32 {
     if !x.is_finite() {
         return x;
     }

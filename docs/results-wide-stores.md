@@ -126,6 +126,47 @@ with: a minimum of 300 is what the code can do, and a maximum under load
 is what the machine was doing. The profile prints whole microseconds,
 so its last three rows resolve nothing finer than a unit.
 
+### The kernels, shared: the kill did not fire
+
+T92.41's kill: with the scalar kernels in the core (`fulgurite::raster`)
+and the canvas calling them, any row's median above the parent's
+maximum, and the kernels are transcribed for the device instead of
+shared. Eight interleaved runs a side, parent first in each pair, twice,
+under the bench lock, both LOADED (load 24 to 52, then about 30):
+
+| row | parent, run 1 | candidate, run 1 | parent, run 2 | candidate, run 2 |
+|---|---|---|---|---|
+| `clear`, 1080p (ms) | 0.173 [0.153, 0.333] | 0.168 [0.152, 0.312] | 0.156 [0.154, 0.260] | 0.156 [0.155, 0.161] |
+| `blit_0rgb`, 1080p | 1.010 [0.548, 2.041] | 0.575 [0.548, 1.720] | 0.558 [0.550, 0.594] | 0.558 [0.551, 0.573] |
+| `clear`, 4K | 1.134 [0.719, 3.875] | 0.882 [0.713, 1.222] | 0.772 [0.718, 1.309] | 0.762 [0.722, 1.033] |
+| `blit_0rgb`, 4K | 3.106 [2.787, 5.882] | 3.078 [2.804, 5.328] | 2.949 [2.790, 3.190] | 2.911 [2.801, 3.300] |
+| profile `render(all)` (µs) | 414.5 [276, 483] | 366.5 [275, 653] | 288.5 [280, 477] | 284.5 [275, 491] |
+| profile `blit rgba->0rgb` | 70.5 [62, 117] | 113.5 [61, 148] | 83.5 [60, 121] | 62.5 [61, 113] |
+| profile `render_within` | 11 [9, 16] | 16 [9, 21] | 9.5 [9, 18] | 16 [10, 18] |
+| profile `blit_within` | 3 [2, 5] | 5 [3, 7] | 3 [2, 5] | 5 [2, 5] |
+
+**No candidate median is above its parent's maximum, so the kernels are
+shared.** The table is not strong evidence by itself: under that load a
+row's spread is wider than any effect it could show. Two things are.
+
+- **The minima agree.** Every row's best run is within one unit of the
+  print's last digit on both sides, and a minimum is what the code can
+  do.
+- **The code is the same code.** No `fulgurite::raster` function is out
+  of line in the candidate (0 symbols), and the canvas's 33 functions
+  are 60,764 B in the parent and 60,803 B in the candidate. Three
+  differ: `Surface::render` by 3 B, `Canvas::render_impl` by 16 and
+  `Surface::blit_glyph` by 20.
+
+`render_within` and `blit_within` read a higher candidate median in
+both runs (16 against about 10, and 5 against 3), which is the shape a
+real regression has. It is the machine: both sides show the same two
+values, about 9 and about 16, and which one a run gets is which core it
+landed on. With both sides pinned to one core (`taskset`, twelve runs a
+side, interleaved) `render_within` is 9.5 [9, 22] for the parent and
+10 [9, 17] for the candidate, and `blit_within` 2 [2, 7] and 3 [2, 5],
+at a resolution of one microsecond.
+
 ## What remains
 
 - **`blit_0rgb` is still 3.8–4.9× off a copy.** A byte shuffle is

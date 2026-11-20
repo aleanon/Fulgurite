@@ -1,0 +1,357 @@
+//! **The scalar kernels a software rasteriser is made of** — M92/T92.41
+//! (`docs/seams-decision.md` §6).
+//!
+//! Two rasterisers draw this framework's commands into pixels: the
+//! shell's `Canvas`, a retained RGBA8 frame on a desktop, and the device
+//! canvas (`fulgurite-device`), a painter into a band of rows a firmware
+//! lends. They differ in shape and share their arithmetic, which is this
+//! module: which pixels a rect covers, how a clip stack cuts it, the
+//! distance to a rounded box and its coverage, and the integer blend.
+//! Each was a private function of the shell's canvas until the device
+//! canvas needed the same answers below `std`.
+//!
+//! **What is not here** is every loop over a row. A row kernel is written
+//! for one pixel format (the desktop's wide RGBA stores, a panel's
+//! RGB565) and stays with its rasteriser.
+//!
+//! **Generic over the three functions that need `std`.** `f32::floor`,
+//! `ceil` and `sqrt` are not in `core`, so a kernel that needs one takes
+//! a [`Math`]: the shell's is the standard library's, the device's is
+//! [`Soft`], this crate's own [`num`](crate::num). `floor` and `ceil` are
+//! selections and agree exactly. **`sqrt` need not**: `num::sqrt` is an
+//! approximation, so the two rasterisers could round a coverage to
+//! different bytes at an antialiased corner, and nowhere else. Measured,
+//! they do not (this module's tests, and `fulgurite-device`'s parity
+//! test). The device canvas takes `Soft` on the host too, so a host test
+//! sees a device's pixels to the byte whatever the root does.
+//!
+//! Every function is `#[inline]`: a rasteriser calls them per pixel from
+//! another crate, and a call left out of line there is what
+//! `docs/results-wide-stores.md` measured at 5.6 times a loop's cost.
+
+use crate::display::{Color, Rect};
+
+/// The three functions a kernel needs that `core` does not have.
+pub trait Math {
+    fn floor(x: f32) -> f32;
+    fn ceil(x: f32) -> f32;
+    fn sqrt(x: f32) -> f32;
+}
+
+/// [`Math`] from this crate's [`num`](crate::num): what a rasteriser
+/// without `std` computes with.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Soft;
+
+impl Math for Soft {
+    #[inline]
+    fn floor(x: f32) -> f32 {
+        crate::num::floor(x)
+    }
+    #[inline]
+    fn ceil(x: f32) -> f32 {
+        crate::num::ceil(x)
+    }
+    #[inline]
+    fn sqrt(x: f32) -> f32 {
+        crate::num::sqrt(x)
+    }
+}
+
+/// **Which pixels an extent covers**: `floor(lo)..ceil(hi)`, so a pixel
+/// the edge touches at all is the command's. One rule for every command
+/// and for a clear, which is what makes a partial redraw equal a full one
+/// when a damage region's edge is fractional (the shell's `software`
+/// module, "Which pixels a command covers").
+#[inline]
+pub fn cover<M: Math>(lo: f32, hi: f32) -> (i64, i64) {
+    (M::floor(lo) as i64, M::ceil(hi) as i64)
+}
+
+/// Intersect a rect with every clip on the stack; `None` if nothing
+/// survives, or the rect is empty or not finite.
+///
+/// Non-finite input is refused on entry: `f32::max` and `min` return the
+/// operand that is not NaN, so a NaN coordinate would otherwise be
+/// replaced by the clip's bound and fill the whole scope.
+#[inline]
+pub fn clipped(rect: Rect, stack: &[Rect]) -> Option<Rect> {
+    if !rect.iter().all(|v| v.is_finite()) || rect[0] >= rect[2] || rect[1] >= rect[3] {
+        return None;
+    }
+    let mut r = rect;
+    for c in stack {
+        r = [r[0].max(c[0]), r[1].max(c[1]), r[2].min(c[2]), r[3].min(c[3])];
+        if r[0] >= r[2] || r[1] >= r[3] {
+            return None;
+        }
+    }
+    Some(r)
+}
+
+/// Source-over for one 8-bit channel: `src` at `alpha`/255 over `dst`.
+/// Truncating, as the shell's canvas has always blended; an `alpha` of
+/// 255 is `src` exactly and 0 is `dst`.
+#[inline]
+pub fn blend8(src: u8, dst: u8, alpha: u8) -> u8 {
+    let a = alpha as u32;
+    ((src as u32 * a + dst as u32 * (255 - a)) / 255) as u8
+}
+
+/// A colour's alpha under a coverage mask: a glyph's or an edge's.
+#[inline]
+pub fn alpha_cov(alpha: u8, cov: u8) -> u8 {
+    (alpha as u32 * cov as u32 / 255) as u8
+}
+
+/// `c` with its alpha under `cov`.
+#[inline]
+pub fn under(c: Color, cov: u8) -> Color {
+    Color(c.0, c.1, c.2, alpha_cov(c.3, cov))
+}
+
+/// Signed distance to a rounded box (Quilez): negative inside.
+///
+/// Transcribed from the GPU renderer's `sd_round_box`, deliberately, so a
+/// border's curve comes from one expression on every backend. Correct at
+/// a `rad` of 0, which the distance-past-the-corner form
+/// ([`corner_cov`]) is not.
+#[inline]
+pub fn sd_round_box<M: Math>(px: f32, py: f32, r: Rect, rad: f32) -> f32 {
+    let (cx, cy) = ((r[0] + r[2]) * 0.5, (r[1] + r[3]) * 0.5);
+    let (hx, hy) = ((r[2] - r[0]) * 0.5 - rad, (r[3] - r[1]) * 0.5 - rad);
+    let qx = (px - cx).abs() - hx;
+    let qy = (py - cy).abs() - hy;
+    let out = M::sqrt(qx.max(0.0) * qx.max(0.0) + qy.max(0.0) * qy.max(0.0));
+    out + qx.max(qy).min(0.0) - rad
+}
+
+/// Coverage of a rounded box at a pixel centre, 0..=1: half a pixel of
+/// ramp either side of its edge. One function for the outer and the inner
+/// curve of a border, which is what lets the ring be a subtraction.
+#[inline]
+pub fn rr_cov<M: Math>(px: f32, py: f32, r: Rect, rad: f32) -> f32 {
+    (0.5 - sd_round_box::<M>(px, py, r, rad)).clamp(0.0, 1.0)
+}
+
+/// Coverage inside a corner square of a filled rounded rect: `dx` and
+/// `dy` are how far the pixel centre is past the corner circle's centre
+/// on each axis, never negative. Only for a `rad` above half a pixel; a
+/// rasteriser fills a smaller one as a plain rect.
+#[inline]
+pub fn corner_cov<M: Math>(dx: f32, dy: f32, rad: f32) -> f32 {
+    (rad + 0.5 - M::sqrt(dx * dx + dy * dy)).clamp(0.0, 1.0)
+}
+
+/// A drop shadow's alpha at one pixel: `qx` and `qy` are the pixel
+/// centre's distances past the shape's inset-by-`rad` rect on each axis,
+/// `base` the shadow colour's alpha. Zero deeper than one unit inside the
+/// shape, where the shape itself covers it, and falling off as the square
+/// of the distance across `spread` outside.
+#[inline]
+pub fn shadow_alpha<M: Math>(qx: f32, qy: f32, rad: f32, spread: f32, base: u8) -> u8 {
+    let (ax, ay) = (qx.max(0.0), qy.max(0.0));
+    // Signed distance to a rounded rect (Quilez).
+    let d = M::sqrt(ax * ax + ay * ay) + qx.max(qy).min(0.0) - rad;
+    if d >= -1.0 {
+        let t = 1.0 - (d / spread).clamp(0.0, 1.0);
+        (base as f32 * t * t) as u8
+    } else {
+        0
+    }
+}
+
+/// Coverage of a stroked segment `a`–`b` of half-width `hw` at a pixel
+/// centre: the distance to the segment (not the infinite line, so a line
+/// ends where it ends, with a round cap) under one pixel of feather.
+#[inline]
+pub fn segment_cov<M: Math>(px: f32, py: f32, a: crate::desc::Point, b: crate::desc::Point, hw: f32) -> f32 {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let len2 = dx * dx + dy * dy;
+    let t = if len2 > 0.0 { crate::num::clamp(((px - a.x) * dx + (py - a.y) * dy) / len2, 0.0, 1.0) } else { 0.0 };
+    let (qx, qy) = (a.x + dx * t, a.y + dy * t);
+    let d = M::sqrt((px - qx) * (px - qx) + (py - qy) * (py - qy));
+    crate::num::clamp(hw + 0.5 - d, 0.0, 1.0)
+}
+
+/// Slots in a rasteriser's clip stack: the damage band, plus eight scopes
+/// from the list. One more slot past them holds every deeper scope,
+/// intersected ([`ClipStack::push`]).
+///
+/// Slot 0 is the band and is never one of the eight. A `Repeat` inside a
+/// `Popup` inside a `Card` is three; the deepest tree in this repository
+/// reaches four.
+pub const MAX_CLIPS: usize = 9;
+
+/// The open clip scopes of a raster pass, at a fixed depth.
+///
+/// **A fixed stack, not a `Vec`**: a rasterised frame allocates nothing.
+/// Past [`MAX_CLIPS`] scopes are not refused and not dropped: they are
+/// folded into one more slot as their intersection, and counted, so a
+/// pop closes a folded scope before a slotted one and the stack stays
+/// balanced. A folded scope is not restored when one of them closes; it
+/// stays the intersection until all of them have. That is the
+/// conservative direction: it draws less, never more.
+#[derive(Clone, Copy, Debug)]
+pub struct ClipStack {
+    /// Slots `0..n`, then, while `deep > 0`, the intersection of the
+    /// deep scopes at index `n` (which is then `MAX_CLIPS`).
+    stack: [Rect; MAX_CLIPS + 1],
+    /// Slotted scopes. Never below 1: slot 0 is the damage band, which is
+    /// not part of the list's own balance.
+    n: usize,
+    /// Scopes open past the slots, all folded into `stack[MAX_CLIPS]`.
+    deep: usize,
+}
+
+impl ClipStack {
+    /// A stack whose slot 0, never popped, is `outer`.
+    #[inline]
+    pub fn new(outer: Rect) -> ClipStack {
+        let mut stack = [[0.0; 4]; MAX_CLIPS + 1];
+        stack[0] = outer;
+        ClipStack { stack, n: 1, deep: 0 }
+    }
+
+    #[inline]
+    pub fn push(&mut self, rect: Rect) {
+        if self.n < MAX_CLIPS {
+            self.stack[self.n] = rect;
+            self.n += 1;
+        } else if self.deep == 0 {
+            self.stack[MAX_CLIPS] = rect;
+            self.deep = 1;
+        } else {
+            let d = self.stack[MAX_CLIPS];
+            self.stack[MAX_CLIPS] = [d[0].max(rect[0]), d[1].max(rect[1]), d[2].min(rect[2]), d[3].min(rect[3])];
+            self.deep += 1;
+        }
+    }
+
+    /// Closes the innermost scope: a deep one first, then a slotted one,
+    /// and never slot 0.
+    #[inline]
+    pub fn pop(&mut self) {
+        if self.deep > 0 {
+            self.deep -= 1;
+        } else if self.n > 1 {
+            self.n -= 1;
+        }
+    }
+
+    #[inline]
+    pub fn as_slice(&self) -> &[Rect] {
+        &self.stack[..self.n + usize::from(self.deep > 0)]
+    }
+
+    /// This stack with `rect` as one more scope, by value: a text run's
+    /// own rect. Never refused for depth: the extra slot is the copy's,
+    /// so a run nine clips deep is still held to its rect.
+    #[inline]
+    pub fn with(&self, rect: Rect) -> RunClip {
+        let mut stack = [[0.0; 4]; MAX_CLIPS + 2];
+        let s = self.as_slice();
+        stack[..s.len()].copy_from_slice(s);
+        stack[s.len()] = rect;
+        RunClip { stack, n: s.len() + 1 }
+    }
+}
+
+/// [`ClipStack::with`]'s answer: the stack and one run's rect.
+#[derive(Clone, Copy, Debug)]
+pub struct RunClip {
+    stack: [Rect; MAX_CLIPS + 2],
+    n: usize,
+}
+
+impl RunClip {
+    #[inline]
+    pub fn as_slice(&self) -> &[Rect] {
+        &self.stack[..self.n]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Std;
+    impl Math for Std {
+        fn floor(x: f32) -> f32 {
+            x.floor()
+        }
+        fn ceil(x: f32) -> f32 {
+            x.ceil()
+        }
+        fn sqrt(x: f32) -> f32 {
+            x.sqrt()
+        }
+    }
+
+    /// **`Soft` covers the pixels the standard library's functions
+    /// cover.** Every sixteenth from -40 to 40 and the values either side
+    /// of each: `floor` and `ceil` are selections, so the answer is exact.
+    /// *Injection:* `Soft::ceil` answers `floor(x) + 1.0`: the 81 whole
+    /// values cover one pixel too many.
+    #[test]
+    fn soft_covers_what_std_covers() {
+        let (mut checked, mut wrong) = (0, 0);
+        for i in -640..=640 {
+            let x = i as f32 / 16.0;
+            for x in [x, f32::from_bits(x.to_bits().wrapping_sub(1)), f32::from_bits(x.to_bits() + 1)] {
+                if !x.is_finite() {
+                    continue;
+                }
+                checked += 1;
+                wrong += usize::from(cover::<Soft>(x, x) != cover::<Std>(x, x));
+            }
+        }
+        std::println!("cover: {checked} values, {wrong} differ between `Soft` and std (bound 0)");
+        assert!(checked > 3000, "setup: only {checked} values were tried");
+        assert_eq!(wrong, 0, "`Soft` covers other pixels than the standard library's functions");
+    }
+
+    /// **`Soft`'s corner is the standard library's**, in levels of 8-bit
+    /// coverage, over every pixel of the corner squares of radii 1 to
+    /// 64: the quantity the two rasterisers' parity rests on. The core's
+    /// square root is an approximation and the two could round a
+    /// coverage to different bytes; over these 93,664 pixels they never
+    /// do, so the bound is the measurement, 0. *Injection:* `Soft::sqrt`
+    /// answers half the root: 21,077 pixels differ, by up to 255 levels.
+    #[test]
+    fn soft_corners_are_stds() {
+        let (mut worst, mut differ, mut n) = (0i32, 0u32, 0u32);
+        for rad in 1..=64 {
+            let rad = rad as f32;
+            for y in 0..rad as i32 + 1 {
+                for x in 0..rad as i32 + 1 {
+                    let (dx, dy) = (rad - (x as f32 + 0.5), rad - (y as f32 + 0.5));
+                    let (dx, dy) = (dx.max(0.0), dy.max(0.0));
+                    let a = (corner_cov::<Soft>(dx, dy, rad) * 255.0) as u8 as i32;
+                    let b = (corner_cov::<Std>(dx, dy, rad) * 255.0) as u8 as i32;
+                    n += 1;
+                    differ += u32::from(a != b);
+                    worst = worst.max((a - b).abs());
+                }
+            }
+        }
+        std::println!("corner coverage: {n} pixels, {differ} differ between `Soft` and std (bound 0), by at most {worst} level(s) of 255");
+        assert!(n > 80_000, "setup: only {n} pixels were tried");
+        assert_eq!((differ, worst), (0, 0), "the core's square root moves a corner's coverage");
+    }
+
+    #[test]
+    fn a_blend_at_the_ends_is_exact() {
+        for v in [0u8, 1, 127, 254, 255] {
+            for d in [0u8, 9, 255] {
+                assert_eq!(blend8(v, d, 255), v);
+                assert_eq!(blend8(v, d, 0), d);
+            }
+        }
+        assert_eq!(alpha_cov(255, 200), 200);
+        assert_eq!(alpha_cov(128, 255), 128);
+        assert_eq!(clipped([0.0, 0.0, 10.0, 10.0], &[[2.0, 3.0, 5.0, 20.0]]), Some([2.0, 3.0, 5.0, 10.0]));
+        assert_eq!(clipped([f32::NAN, 0.0, 10.0, 10.0], &[[2.0, 3.0, 5.0, 20.0]]), None);
+        assert_eq!(clipped([0.0, 0.0, 1.0, 1.0], &[[2.0, 3.0, 5.0, 20.0]]), None);
+    }
+}
