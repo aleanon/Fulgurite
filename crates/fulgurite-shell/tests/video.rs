@@ -6,9 +6,12 @@
 //! the application through `Node::take_action`; a press on the picture
 //! does nothing; the play button and a reader's actions on the video reach
 //! the play button's `on_click` and `on_seek`; and a `GifFeed` subscription paces its frames
-//! to their `pts_ms`, so the inbox never refuses one. The live half is
+//! to their `pts_ms` on the clock it is given (a [`Clock`] the test steps,
+//! so the gate reads no wall clock), and the inbox never refuses one. The
+//! live half is
 //! `scripts/drive/widgets/video.py` (`just widget-drive Video`).
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
@@ -17,7 +20,7 @@ use fulgurite::prelude::*;
 use fulgurite::deferred::{AnySubs, Descriptor, Subs};
 use fulgurite::spawn::{JobFn, Threads};
 use fulgurite_shell::image::DecodedImage;
-use fulgurite_shell::video::{video_job, GifFeed, GifLibrary, VideoFeed, VideoFrame, VideoKey};
+use fulgurite_shell::video::{video_job, Clock, GifFeed, GifLibrary, VideoFeed, VideoFrame, VideoKey};
 use fulgurite_shell::Host;
 use fulgurite_widgets::prelude::*;
 use fulgurite_widgets::seek_fraction;
@@ -37,8 +40,9 @@ struct St {
     /// Calls to `on_seek` that carried no fraction.
     bare: u32,
     subs: Subs<16>,
-    /// When each frame was applied, and from which feed.
-    arrived: Vec<(Instant, u64)>,
+    /// When each frame was applied, on [`Stepped`]'s clock, and from
+    /// which feed.
+    arrived: Vec<(Duration, u64)>,
 }
 
 #[derive(DeriveApp, Default)]
@@ -51,8 +55,39 @@ struct Player {
 }
 
 fn take_frame(s: &mut St, f: VideoFrame) -> bool {
-    s.arrived.push((Instant::now(), f.key));
+    s.arrived.push((Stepped::now(), f.key));
+    APPLIED.fetch_add(1, Ordering::SeqCst);
     true
+}
+
+/// The stepped clock's time, in µs, and how many frames the host has
+/// applied and how many sleeps the job has asked for.
+static NOW_US: AtomicU64 = AtomicU64::new(0);
+static APPLIED: AtomicU64 = AtomicU64::new(0);
+static SLEPT: AtomicU64 = AtomicU64::new(0);
+
+/// **A clock the host steps** — M92/T92.96, R-g-close-27. A sleep waits
+/// (in real time, bounded) until the host has applied every frame sent
+/// before it, then moves the time by exactly what was asked. So the gaps
+/// the test reads are what the job asked for, to the microsecond, and a
+/// loaded scheduler can delay a frame without moving one; and the inbox
+/// is never flooded by a correct job. A job that does not sleep never
+/// waits, never moves the time, and floods the inbox, which is the
+/// injection below.
+struct Stepped;
+
+impl Clock for Stepped {
+    fn now() -> Duration {
+        Duration::from_micros(NOW_US.load(Ordering::SeqCst))
+    }
+    fn sleep(d: Duration) {
+        let k = SLEPT.fetch_add(1, Ordering::SeqCst) + 1;
+        let give_up = Instant::now() + Duration::from_secs(5);
+        while APPLIED.load(Ordering::SeqCst) < k && Instant::now() < give_up {
+            std::thread::sleep(Duration::from_micros(200));
+        }
+        NOW_US.fetch_add(d.as_micros() as u64, Ordering::SeqCst);
+    }
 }
 
 fn subs(p: &mut Player) -> Option<&mut AnySubs> {
@@ -62,7 +97,7 @@ fn subs(p: &mut Player) -> Option<&mut AnySubs> {
 const KIND: u64 = 8;
 
 fn jobs(d: Descriptor) -> Option<JobFn<VideoFrame>> {
-    (d.kind == KIND).then_some(video_job::<GifFeed<Lib>, VideoFrame> as JobFn<VideoFrame>)
+    (d.kind == KIND).then_some(video_job::<GifFeed<Lib>, VideoFrame, Stepped> as JobFn<VideoFrame>)
 }
 
 /// One source: four 8 px frames at 100 ms, a colour each.
@@ -233,19 +268,26 @@ fn a_readers_actions_toggle_and_seek() {
 }
 
 /// **Frames arrive at their `pts_ms`** — the plan's pacing gate. A
-/// `GifFeed` at 100 ms runs as a subscription on a real worker; 20 frames
-/// arrive 100 ± 10 ms apart, and the inbox refuses none. Prints the
-/// smallest and largest gap and `Inbox::refused`.
+/// `GifFeed` at 100 ms runs as a subscription on a real worker, on the
+/// [`Stepped`] clock; 20 frames arrive exactly 100 ms apart on it, and the
+/// inbox refuses none. Prints the smallest and largest gap and
+/// `Inbox::refused`.
+///
+/// It read wall-clock gaps against 100 ± 10 ms until M92/T92.96
+/// (R-g-close-27), and failed on a loaded machine with the job correct: a
+/// 23 ms sleep in this loop, standing in for the scheduler, read gaps of
+/// 92.4..116.8 ms. That delay moves nothing now.
 ///
 /// *Injection:* `video_job` does not sleep to `pts_ms` — the feed fills the
-/// inbox at once and the rest are refused, counted.
+/// inbox at once and the rest are refused, counted, and the gaps are 0.
 #[test]
 fn a_feed_is_paced_to_its_pts() {
     let mut h = host();
     h.set_spawner(Box::new(Threads::new(4, 32)));
     let key = VideoKey { source: 0, seek: 1, start_ms: 0 }.pack();
     h.app.st.subs.declare(KIND, key);
-    let end = Instant::now() + Duration::from_secs(4);
+    // A wall-clock bound on the setup only: nothing below is judged by it.
+    let end = Instant::now() + Duration::from_secs(20);
     while h.app.st.arrived.len() < 21 && Instant::now() < end {
         h.pump();
         std::thread::sleep(Duration::from_millis(1));
@@ -256,12 +298,12 @@ fn a_feed_is_paced_to_its_pts() {
     let gaps: Vec<f64> = at.windows(2).take(20).map(|w| (w[1].0 - w[0].0).as_secs_f64() * 1000.0).collect();
     let (lo, hi) = gaps.iter().fold((f64::MAX, 0.0f64), |(l, u), &g| (l.min(g), u.max(g)));
     let refused = h.inbox.refused();
-    println!("{} frames applied; gaps over the first 20: min {lo:.1} ms, max {hi:.1} ms \
-              (bound 100 +- 10); inbox refused {refused} (bound 0); keys all {key:#x}: {}",
+    println!("{} frames applied; gaps over the first 20 on the stepped clock: min {lo:.3} ms, max {hi:.3} ms \
+              (bound exactly 100); inbox refused {refused} (bound 0); keys all {key:#x}: {}",
              at.len(), at.iter().all(|a| a.1 == key));
-    assert!(at.len() >= 21, "setup: only {} frames arrived in 4 s", at.len());
+    assert!(at.len() >= 21, "setup: only {} frames arrived in 20 s", at.len());
     assert_eq!(refused, 0, "the inbox refused {refused} frames: the feed is not paced");
-    assert!(lo >= 90.0 && hi <= 110.0, "frame gaps {lo:.1}..{hi:.1} ms, want 100 +- 10");
+    assert!(lo == 100.0 && hi == 100.0, "frame gaps {lo:.3}..{hi:.3} ms on the stepped clock, want exactly 100");
 }
 
 /// **The feed opens where its key says, and loops** — `GifFeed`'s own

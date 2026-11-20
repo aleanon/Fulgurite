@@ -1122,7 +1122,7 @@ pub fn clip_jobs(
     d: fulgurite::deferred::Descriptor,
 ) -> Option<fulgurite::spawn::JobFn<fulgurite_shell::video::VideoFrame>> {
     match d.kind {
-        CLIP_KIND => Some(fulgurite_shell::video::video_job::<ClipFeed, fulgurite_shell::video::VideoFrame>),
+        CLIP_KIND => Some(fulgurite_shell::video::video_job::<ClipFeed, fulgurite_shell::video::VideoFrame, fulgurite_shell::video::SystemClock>),
         _ => None,
     }
 }

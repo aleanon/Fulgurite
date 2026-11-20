@@ -8,7 +8,8 @@
 //! application's **subscriptions**, through [`video_job`]:
 //!
 //! - the application declares `(kind, key)` while it plays, and its
-//!   `job_for` answers `video_job::<MyFeed, MyMsg>` for that kind;
+//!   `job_for` answers `video_job::<MyFeed, MyMsg, SystemClock>` for
+//!   that kind;
 //! - the job opens the feed **by the key alone** ([`VideoFeed::open`]),
 //!   paces each frame to its `pts_ms`, and sends it as the application's
 //!   message; the application's `apply` hands the pixels to
@@ -110,8 +111,43 @@ pub trait VideoFeed: Sized {
     fn next_frame(&mut self) -> Option<VideoFrame>;
 }
 
+/// **The clock a video job paces on** — M92/T92.96 (R-g-close-27).
+///
+/// Associated functions, not a value, for the reason [`VideoFeed::open`]
+/// takes a key: a job is a plain `fn` named by its type parameters, and
+/// nothing is carried into the worker. [`SystemClock`] is the monotonic
+/// clock and a real sleep. A test supplies its own, so what it asserts is
+/// the time the job asked for, which is exact, rather than a gap a loaded
+/// scheduler moved (the pacing gate read wall-clock gaps against 100 ± 10
+/// ms, and failed on a busy machine with the job correct).
+pub trait Clock {
+    /// Time since an origin of the clock's choosing; only differences
+    /// are read.
+    fn now() -> Duration;
+
+    /// Wait `d`.
+    fn sleep(d: Duration);
+}
+
+/// [`Clock`] on [`Instant`] and [`std::thread::sleep`]: what a video
+/// plays on.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SystemClock;
+
+impl Clock for SystemClock {
+    fn now() -> Duration {
+        static ORIGIN: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+        ORIGIN.get_or_init(Instant::now).elapsed()
+    }
+
+    fn sleep(d: Duration) {
+        std::thread::sleep(d);
+    }
+}
+
 /// **The job a video subscription runs** — a `JobFn` for `job_for` to
-/// answer: `video_job::<MyFeed, MyMsg>`.
+/// answer: `video_job::<MyFeed, MyMsg, SystemClock>`, the clock a
+/// [`Clock`].
 ///
 /// Opens `F` from the descriptor's payload, then for each frame: returns
 /// if the host has stopped it, sleeps until the frame's `pts_ms` (from
@@ -125,9 +161,9 @@ pub trait VideoFeed: Sized {
 /// **Paced to `pts_ms`**, never as fast as the feed can decode: a feed
 /// with no sleep fills the inbox's 256 slots in a moment and the rest
 /// are refused (`docs/results-images.md` T84.8's pacing gate).
-pub fn video_job<F: VideoFeed, M: From<VideoFrame> + Send + 'static>(d: Descriptor, tx: &Sender<M>) {
+pub fn video_job<F: VideoFeed, M: From<VideoFrame> + Send + 'static, C: Clock>(d: Descriptor, tx: &Sender<M>) {
     let Some(mut feed) = F::open(d.payload) else { return };
-    let t0 = Instant::now();
+    let t0 = C::now();
     let mut first: Option<u64> = None;
     loop {
         if tx.is_stopped() {
@@ -137,9 +173,9 @@ pub fn video_job<F: VideoFeed, M: From<VideoFrame> + Send + 'static>(d: Descript
         f.key = d.payload;
         let base = *first.get_or_insert(f.pts_ms);
         let due = t0 + Duration::from_millis(f.pts_ms.saturating_sub(base));
-        let now = Instant::now();
+        let now = C::now();
         if due > now {
-            std::thread::sleep(due - now);
+            C::sleep(due - now);
         }
         if tx.is_stopped() {
             return;

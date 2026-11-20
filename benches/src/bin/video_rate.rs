@@ -28,7 +28,7 @@ use fulgurite::deferred::{AnySubs, Descriptor, Subs};
 use fulgurite::spawn::{JobFn, Threads};
 use fulgurite_shell::image::{DecodedImage, ImageStore};
 use fulgurite_shell::software::Canvas;
-use fulgurite_shell::video::{video_job, GifFeed, GifLibrary, VideoFrame, VideoKey};
+use fulgurite_shell::video::{video_job, GifFeed, GifLibrary, SystemClock, VideoFrame, VideoKey};
 use fulgurite_shell::Host;
 use fulgurite_widgets::prelude::*;
 
@@ -108,7 +108,7 @@ fn subs(p: &mut Player) -> Option<&mut AnySubs> {
 }
 
 fn jobs(d: Descriptor) -> Option<JobFn<VideoFrame>> {
-    (d.kind == 1).then_some(video_job::<GifFeed<Big>, VideoFrame> as JobFn<VideoFrame>)
+    (d.kind == 1).then_some(video_job::<GifFeed<Big>, VideoFrame, SystemClock> as JobFn<VideoFrame>)
 }
 
 fn refresh(p: &mut Player) -> bool {
