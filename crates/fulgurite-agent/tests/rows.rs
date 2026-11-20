@@ -626,7 +626,8 @@ fn an_instance_id_refuses_a_field_it_cannot_hold() {
     let quiet = std::panic::take_hook();
     std::panic::set_hook(Box::new(|_| {}));
     let refused = |f: fn() -> u64| std::panic::catch_unwind(f).is_err();
-    let cases: [(&str, fn() -> u64, fn() -> u64); 3] = [
+    type Case = (&'static str, fn() -> u64, fn() -> u64);
+    let cases: [Case; 3] = [
         ("row 2^32", || instance_id(4, 1 << 32, 0), || instance_id(5, 0, 0)),
         ("template 4096", || instance_id(5, 0, 4096), || instance_id(5, 1, 0)),
         ("container 2^18", || instance_id(1 << 18, 0, 0), || instance_id(0, 0, 0) | (1 << 62)),
