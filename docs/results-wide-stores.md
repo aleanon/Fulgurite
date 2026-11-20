@@ -167,6 +167,52 @@ side, interleaved) `render_within` is 9.5 [9, 22] for the parent and
 10 [9, 17] for the candidate, and `blit_within` 2 [2, 7] and 3 [2, 5],
 at a resolution of one microsecond.
 
+### Taken again, less loaded (R-g-close-43, 2026-11-20)
+
+The same arm, the same two commits (parent `087cb81b`, candidate
+`c50c841e`, each built in its own worktree), eight interleaved pairs,
+parent first, under `just bench-lock`, three times. Run A was taken at
+03:23 at a one-minute load of 0.96 to 0.98 (printed at its start and end
+only). The machine did not fall under 1.0 again in two twenty-minute
+waits that evening (another project was building), so runs B and C were
+taken anyway, with the load printed before every run: 3.44 to 4.38, and
+1.95 to 2.36. Median [min, max] of eight; stores in ms, profile in µs.
+
+| row | A parent | A candidate | B parent | B candidate | C parent | C candidate |
+|---|---|---|---|---|---|---|
+| `clear`, 1080p | 0.150 [0.144, 0.154] | 0.152 [0.146, 0.160] | 0.151 [0.143, 0.157] | 0.151 [0.142, 0.159] | 0.150 [0.143, 0.154] | 0.146 [0.143, 0.154] |
+| `blit_0rgb`, 1080p | 0.520 [0.519, 0.550] | 0.521 [0.520, 0.549] | 0.521 [0.520, 0.549] | 0.521 [0.520, 0.549] | 0.522 [0.521, 0.547] | 0.521 [0.520, 0.547] |
+| `clear`, 4K | 0.684 [0.668, 0.693] | 0.691 [0.677, 0.703] | 0.699 [0.675, 0.840] | 0.702 [0.675, 0.788] | 0.700 [0.663, 0.722] | 0.694 [0.669, 0.702] |
+| `blit_0rgb`, 4K | 2.710 [2.697, 2.732] | 2.708 [2.703, 2.725] | 2.708 [2.701, 2.719] | 2.714 [2.704, 2.816] | 2.707 [2.697, 2.718] | 2.712 [2.703, 2.714] |
+| profile `clear` | 9 [9, 9] | **9.5** [9, 12] | 10 [9, 10] | 10 [9, 11] | 10 [9, 10] | 10 [9, 11] |
+| profile `render(all)` | 268 [255, 280] | 265.5 [256, 278] | 271.5 [268, 281] | 279 [268, 284] | 266.5 [255, 273] | 272 [263, 281] |
+| profile `blit rgba->0rgb` | 57 [57, 62] | 57.5 [57, 61] | 60 [57, 91] | 60 [57, 61] | 57 [57, 61] | 60 [57, 61] |
+| profile `render_within` | 9 [9, 10] | 9 [9, 10] | 9 [9, 10] | 9 [9, 10] | 9 [9, 9] | 9 [9, 10] |
+| profile `blit_within` | 2 [2, 3] | 2 [2, 3] | 2 [2, 3] | 2 [2, 2] | 2 [2, 3] | 2 [2, 3] |
+
+**By the kill's letter, run A fires on one row**: the profile's `clear`,
+a candidate median of 9.5 µs over a parent whose eight runs all read 9.
+Runs B and C fire on none. What that row is:
+
+- **Its code did not change.** `Canvas::clear` is not one of the moved
+  kernels, and its machine code is the same in both binaries: 0x11e
+  bytes, the same instructions with addresses masked (one hash), placed
+  16 bytes further on in the candidate. The other rows the candidate's
+  code does touch (`render(all)`, the blits) are inside in all three
+  runs, and the two `clear` rows of the stores bench, which time the same
+  function to a thousandth of a millisecond, are inside in all three.
+- **9.5 is four runs of 9, three of 10 and one of 12** (9, 10, 10, 12,
+  9, 9, 10, 9), at a print resolution of one
+  microsecond, against a parent that happened to read 9 eight times; B
+  and C read 10 [9, 10] for the same parent.
+
+So the reading is one unit of the print on a function the move left
+byte-identical, and the fallback (kernels transcribed, not shared) would
+not change that function at all. **T92.41's fallback is not applied
+here; R-g-close-43 is reported to the coordinator with this table**, as
+the brief asks of a kill that fires, and stays open until it is ruled on.
+The quiet re-timing the finding asked for was not available after run A.
+
 ## What remains
 
 - **`blit_0rgb` is still 3.8–4.9× off a copy.** A byte shuffle is
