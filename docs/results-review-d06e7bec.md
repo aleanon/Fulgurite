@@ -1591,3 +1591,9 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: Showing a field's caret adds one command, and `Streaming` keeps one buffer and answers any change in a frame's length with `Damage::All`. On a panel with no framebuffer every caret blink is then a full-screen push, the 31 ms the plan's partial update exists to avoid.
 - Showing: `fixtures/embedded/tests/partial.rs` and `fwq` under qemu (`just stack`): the caret shown changes 19 px of the panel and sends 76,800 px in 30 bands, where the bound label's change sends 209 (`docs/results-embedded.md`, "Partial update, assembled").
 - Fix: Not designed. Two shapes are visible: a caret whose rect is always painted and only its colour changes, which keeps the count; or a `Streaming` that aligns a stream one command longer or shorter by its prefix and suffix, as `Incremental` does, at the cost of a second buffer the rustdoc refuses for RAM.
+
+**R-g-close-49: nothing checks that a hand-written container's nodes answer the kind their seeds carry**
+- Severity S4. Goal: modularity. Location: `crates/fulgurite-widgets/src/input.rs`, `field.rs`. Task: T92.96. Filed by T92.94's author.
+- Claim: A node's `kind_name` is what the cascade's island fallback asks, and what the binding walk and the shadow oracle use to tell a node of its own from one standing in for its parent; the seed's kind is what a sheet matches. Only `fixtures/widget-ext` held its two containers to agreeing. In the widgets crate, `SearchField`'s field was seeded as `searchinput` (M57/C5) and answered `textinput`.
+- Showing: `crates/fulgurite-widgets/tests/kinds.rs`, over the role table's catalogue, every node that answers for itself: at `6e86c7f8` 129 live nodes, one differing ("node 33: instance \"textinput\", seed \"searchinput\"").
+- Fix: a `TextInput` carries the kind it answers, which a composite sets where it renames the seed; the test is the standing check.

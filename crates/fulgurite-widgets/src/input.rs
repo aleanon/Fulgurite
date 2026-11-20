@@ -180,6 +180,12 @@ pub struct TextInput<S: TextBuffer = fulgurite::text::DefaultTextStorage> {
     /// empty: an empty field's content is otherwise zero wide, and a
     /// shrink field then had no room to show it in.
     placeholder_w: f32,
+    /// The kind this instance answers ([`Node::kind_name`]), which must be
+    /// the kind its table seed carries: `textinput`, or the kind a
+    /// composite renamed the seed of its field to (a `SearchField`'s
+    /// `searchinput`, M57/C5). M92/T92.96, R-g-close-49: the seed was
+    /// renamed and the instance was not, so the two disagreed.
+    pub(crate) kind: &'static str,
 }
 
 /// A placeholder's alpha over the text colour, out of 255: 68%. 62% read
@@ -207,11 +213,19 @@ impl<S: TextBuffer> Default for TextInput<S> {
             submitted: false,
             presses: 0,
             placeholder_w: 0.0,
+            kind: <Self as Widget>::KIND,
         }
     }
 }
 
 impl<S: TextBuffer> TextInput<S> {
+    /// This field answering `kind`, the kind a composite seeds it under.
+    #[cfg(feature = "alloc")]
+    pub(crate) fn with_kind(mut self, kind: &'static str) -> Self {
+        self.kind = kind;
+        self
+    }
+
     pub fn new(text: &str) -> Self {
         let mut f = TextInput::default();
         f.set_str(text);
@@ -716,7 +730,7 @@ impl<S: TextBuffer> Node for TextInput<S> {
     }
 
     fn kind_name(&self) -> &'static str {
-        <Self as Widget>::KIND
+        self.kind
     }
 
     fn defaults(&self) -> Style {

@@ -762,7 +762,8 @@ impl Default for SearchField {
     fn default() -> Self {
         SearchField {
             icon: Icon::new(Symbol::Search),
-            field: crate::input::TextInput::default(),
+            // Answering the kind its seed carries (M92/T92.96).
+            field: crate::input::TextInput::default().with_kind(SEARCH_INPUT),
             label: fulgurite::widget::SpokenName::NONE,
             width: 0.0,
             on_clear: false,
@@ -847,12 +848,15 @@ impl SearchFieldTable {
         // The same defaults and reads; a different name, so a sheet
         // styling text fields does not reach into this one.
         let mut field = <crate::input::TextInput<alloc::string::String> as Widget>::SEEDS[0];
-        field.kind = "searchinput";
+        field.kind = SEARCH_INPUT;
         s[SF_FIELD] = field;
         s
     };
     pub const SEED_SLICE: &'static [Seed] = &Self::SEED_ARRAY;
 }
+
+/// The kind of a `SearchField`'s field, in its seed and on its instance.
+const SEARCH_INPUT: &str = "searchinput";
 
 impl Widget for SearchField {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
