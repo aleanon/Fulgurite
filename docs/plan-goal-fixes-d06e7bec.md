@@ -2918,6 +2918,13 @@ R-g-robust-10).
     `LayoutCx::text` now is, and each repair is counted
     (`Host::layout_repairs`, `app.diagnostics`' `layout_repairs`). The
     frame arm was not read: the load was 4 to 18 throughout.
+  - **K4 nearly fired.** With `Finite`'s checks inlined, the task read
+    +788 B on `firmware_interactive`, over the 550 B cap. Out of line it
+    reads +470 B (`just firmware-delta cd086b1e`;
+    `docs/results-embedded.md` has all five binaries). The first
+    R-g-close-49 fix, a `&'static str` on every `TextInput`, stopped on
+    `fixtures/embedded`'s 1,216 B `Ui` assertion. The kind is a
+    zero-sized type parameter now.
   - **R-g-robust-5 is open.** The handles' round trip is about thirty
     lines in `hot::Hot`, but its showing needs a two-image harness: a
     loader with a checking allocator that boots and drops a real window
