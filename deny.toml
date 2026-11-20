@@ -1,5 +1,7 @@
-# cargo-deny: advisories only (M43/T43.12, docs/plan-gate-hygiene.md §4 --
-# a licence policy is a decision nobody has asked for yet).
+# cargo-deny: advisories (M43/T43.12), and since M92/T92.97 (R-g-deps-4)
+# licences, bans and sources too, over every feature of every member: the
+# default graph held no `dialogs`, so the gtk3 stack it brings, and its three
+# unmaintained advisories, were never reported at all.
 #
 # Run offline by `scripts/check_deny.sh` (so by `just deny`, and by `just
 # ci` once it exists): the advisory database is whatever
@@ -8,7 +10,16 @@
 # The point of the `ignore` list is that it is SHORT and each entry says
 # why: an advisory accepted here is a decision, and a NEW advisory -- one
 # not listed -- fails the check.
+[graph]
+# Every feature of every member: an optional backend is still a crate a
+# consumer can turn on, and its licence and advisories are ours to know.
+all-features = true
+
 [advisories]
+# The scope, stated rather than defaulted: an unmaintained crate anywhere in
+# the graph is reported, and accepted below by id or it fails.
+unmaintained = "all"
+yanked = "warn"
 ignore = [
     # rustybuzz is unmaintained. It is fulgurite-text's shaper (T15.8),
     # which a window reaches only through the shell's default-off `shaping`
@@ -21,4 +32,46 @@ ignore = [
     # `fonts` rasteriser), rustybuzz, and winit's sctk-adwaita window
     # decorations; none is ours to replace in place. Accepted 2026-09-25.
     { id = "RUSTSEC-2026-0192", reason = "ttf-parser: via fontdue, rustybuzz and winit's decorations; not ours to replace" },
+    # The gtk3 bindings are unmaintained. rfd's `gtk3` backend brings them,
+    # and only the window crate's default-off `dialogs` feature takes rfd.
+    # Re-measured in M92/T92.97 (D12, R-g-deps-10) over graphs that already
+    # carry a11y's or the tray's zbus, and the portal backend still costs
+    # several times gtk3's crates (the figures are beside `dialogs` in
+    # crates/fulgurite-winit/Cargo.toml), so gtk3 stays and these are
+    # accepted. Accepted 2026-11-20.
+    { id = "RUSTSEC-2024-0416", reason = "atk-sys (gtk3): the window crate's default-off `dialogs`, rfd's gtk3 backend, kept on measure (T92.97)" },
+    { id = "RUSTSEC-2024-0418", reason = "gdk-sys (gtk3): the window crate's default-off `dialogs`, rfd's gtk3 backend, kept on measure (T92.97)" },
+    { id = "RUSTSEC-2024-0420", reason = "gtk-sys (gtk3): the window crate's default-off `dialogs`, rfd's gtk3 backend, kept on measure (T92.97)" },
 ]
+
+# What this workspace may be distributed with: its own `MIT OR Apache-2.0`,
+# and the permissive licences its dependency graph carries today. r-efi is
+# `MIT OR Apache-2.0 OR LGPL-2.1-or-later`, satisfied by its first two.
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "Unlicense",
+    "0BSD",
+    # notify, the hot-reload watcher (the window crate's `hot`).
+    "CC0-1.0",
+]
+
+# Duplicate versions are reported, not refused: a windowing graph carries
+# several windows-sys and bitflags generations nobody here can unify. The
+# coupled pairs that must be one version are `scripts/check_manifests.sh`'s.
+[bans]
+multiple-versions = "warn"
+
+# crates.io only: no other registry, no git dependency.
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+

@@ -1395,7 +1395,10 @@ and T43.15 assign to it are proposed here, not made:
 - **Not a license policy in `deny.toml`.** The review noted there is
   none (§5 of the results doc). T43.12 adds advisories only, because
   that is the part with a current finding. Licences are a decision
-  nobody has asked for.
+  nobody has asked for. *(Superseded 2026-11-20: M92/T92.97, R-g-deps-4,
+  asked for it. deny.toml now allows a named list of licences, refuses
+  any source but crates.io, reports duplicate versions, and reads every
+  feature of every member; `just deny` runs all four checks.)*
 - **Findings the triage labelled for other milestones and assign.json
   keeps here:**
   - R11-F6, which the triage tagged M39: it is a firmware-script defect,

@@ -242,6 +242,16 @@ dnd = []
 # old "11" and "62" did. An application that never opens a file should
 # not carry it. On Android and iOS it adds nothing: `rfd` is a dependency
 # of the desktop targets only, and `Dialogs` answers `None` (M92/T92.24).
+#
+# **The backend is rfd's `gtk3`, re-measured in M92/T92.97** (D12,
+# R-g-deps-10): the review asked whether the portal backend was cheap now
+# that `a11y` and the tray bring zbus. It is not. Crates in the window
+# crate's normal graph (`cargo tree -e normal`, 2026-11-20): `a11y` 150,
+# with gtk3 dialogs 160 (+10), with the portal (`xdg-portal`, `async-std`)
+# 187 (+37); `tray` 136, 146 (+10), 172 (+36). The default build is 80, 90
+# with `dialogs`. gtk3's three unmaintained advisories are accepted in
+# deny.toml on this measurement; no binary size was taken, since nothing
+# in this workspace calls the dialogs and the linker would drop them.
 dialogs = ["dep:rfd"]
 # The GPU renderer (T15.12). Default-OFF, and the most expensive feature
 # in this workspace on every axis measured: +37 crates, +6.97 MB of
