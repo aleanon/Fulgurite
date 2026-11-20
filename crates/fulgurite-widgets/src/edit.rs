@@ -18,11 +18,17 @@
 //! Where a shaper's clusters exist they still *place* the caret; these
 //! decide where editing stops.
 
-/// The boundary before `at` in `s`, if any.
+/// The boundary before `at` in `s`, if any. An `at` inside a character
+/// answers where that character's cluster starts (M92/T92.96,
+/// R-g-close-41): the grapheme cursor slices at the offset it is given,
+/// so an unsnapped one panicked inside `unicode-segmentation`.
 pub(crate) fn prev_boundary(s: &str, at: usize) -> Option<usize> {
     let at = at.min(s.len());
     if at == 0 {
         return None;
+    }
+    if !s.is_char_boundary(at) {
+        return Some(floor_boundary(s, at));
     }
     #[cfg(feature = "alloc")]
     {
@@ -34,7 +40,7 @@ pub(crate) fn prev_boundary(s: &str, at: usize) -> Option<usize> {
     // `get`, never `s[..at]`: a range slice of a `str` can panic, and its
     // message links 2.3 KB of formatting into a firmware whose handler
     // shows none of it (M92/T92.40; `scripts/check_text.sh` forbids the
-    // symbols). An `at` inside a character has no boundary before it here.
+    // symbols). `at` is a character boundary here, so `get` answers.
     s.get(..at)?.char_indices().next_back().map(|(i, _)| i)
 }
 
@@ -83,11 +89,13 @@ pub(crate) fn is_boundary(s: &str, at: usize) -> bool {
     true
 }
 
-/// The boundary after `at` in `s`, if any.
+/// The boundary after `at` in `s`, if any; an `at` inside a character
+/// steps from where its cluster starts, as [`prev_boundary`] snaps.
 pub(crate) fn next_boundary(s: &str, at: usize) -> Option<usize> {
     if at >= s.len() {
         return None;
     }
+    let at = if s.is_char_boundary(at) { at } else { floor_boundary(s, at) };
     #[cfg(feature = "alloc")]
     {
         let mut c = unicode_segmentation::GraphemeCursor::new(at, s.len(), true);
@@ -285,8 +293,11 @@ mod tests {
     /// M92/T92.40: `line_at` reads with `str::get`, so an offset inside a
     /// character is answered and not a panic. With the range slices back
     /// the second assertion panics ("byte index 1 is not a char
-    /// boundary"). `prev_boundary` is not asked the same: with grapheme
-    /// data its cursor refuses such an offset first, by its own panic.
+    /// boundary"). `prev_boundary` and `next_boundary` are asked the same
+    /// since M92/T92.96 (R-g-close-41): with grapheme data their cursor
+    /// sliced at the offset and panicked inside `unicode-segmentation`
+    /// ("byte index 1 is not a char boundary"); they snap down first now,
+    /// so the step lands where the character starts or after it ends.
     #[test]
     fn an_offset_inside_a_character_is_answered_not_a_panic() {
         let s = "é\nb";
@@ -295,5 +306,13 @@ mod tests {
         assert_eq!(line_at(s, 3), 3..4);
         assert_eq!(line_at(s, 0), 0..2);
         assert_eq!(prev_boundary(s, 3), Some(2));
+        assert_eq!(prev_boundary(s, 1), Some(0), "before an offset inside 'é' is where 'é' starts");
+        assert_eq!(next_boundary(s, 1), Some(2), "after an offset inside 'é' is where 'é' ends");
+        let flag = "a\u{1F1F3}\u{1F1F4}b";
+        assert_eq!(prev_boundary(flag, 3), Some(1), "inside a flag's first regional indicator");
+        // By grapheme the step clears the whole flag; the leaf tier steps
+        // by `char`, the module's rule, and clears one indicator.
+        let whole = if cfg!(feature = "alloc") { 9 } else { 5 };
+        assert_eq!(next_boundary(flag, 3), Some(whole), "inside a flag's first regional indicator");
     }
 }
