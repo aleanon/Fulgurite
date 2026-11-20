@@ -3451,7 +3451,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-emb-9 | S3 | T92.2 | fixed | `e2f4f28f`; firmware built under the size profile; D15 switch is group 1 |
 | R-g-emb-10 | S4 | T92.42 | fixed | `286e8898`; the baked face draws: under qemu 5,162 px inked, 520 of them text, fold equal to the host; no glyph ink outside its box |
 | R-g-emb-12 | S4 | T92.44 | decided-against | `17957982`; true (90 validations a whole frame), but without unsafe the only route from bytes to str validates; an audited unsafe is the owner's call |
-| R-g-emb-13 | S4 | T92.45 | open | embedded |
+| R-g-emb-13 | S4 | T92.45 | fixed | `d9576d2e`; the book says what the embedded tier is: one gated target, run under qemu, a hand-assembled loop |
 | R-g-mob-1 | S2 | T92.50 | open | mobile |
 | R-g-mob-3 | S2 | T92.10 | fixed-unshown | `ae56faae`; shown headlessly; no Android or iOS path on this machine, T92.50 reads it |
 | R-g-mob-4 | S3 | T92.52 | open | mobile; typing on Android is in T92.50 |
@@ -3553,7 +3553,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-robust-1 | S3 | T92.95 | fixed | `2f230292`; a program naming an address served 3 frames without asking; a run must set the variable, 0 frames otherwise |
 | R-g-robust-2 | S3 | T92.95 | fixed | `2f230292`; five examples turned the agent on by default, 0 now; the copy reply returned the clipboard, not without the opt-in |
 | R-g-robust-3 | S3 | T92.54 | open | robustness-safety |
-| R-g-robust-4 | S3 | T92.45 | open | robustness-safety |
+| R-g-robust-4 | S3 | T92.45 | fixed | `36c5d3bc`, `2b4b6e63`; the alloc tier's answer to an exhausted heap is recorded and stated: an abort, shown under a 64 KB cap |
 | R-g-robust-5 | S3 | T92.96 | open | T92.96: the fix is about 30 lines, but showing it needs a two-image harness with a checking allocator (about half a day); left for T92.100 |
 | R-g-robust-6 | S3 | T92.71 | open | robustness-safety |
 | R-g-robust-7 | S4 | T92.48 | fixed | `9dde0daa`; a byte length wrapped on i686 and a 65536-wide canvas held 0 bytes on x86_64; refused where it wraps, checked at a 32-bit width |
@@ -3571,7 +3571,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-deps-9 | S3 | T92.97 | fixed | `5aa6f87a`, `9aa487e5`; 22 licence files and 41 metadata problems missing; 0, held by a static check with six plants |
 | R-g-deps-10 | S4 | T92.97 | measured | `8d6e635d`; the portal back end adds 37 crates over the window with a11y, gtk3 adds 10; gtk3 kept and its advisories accepted in deny.toml (D12) |
 | R-g-deps-11 | S4 | T92.97 | fixed | `9daba010`; six crates' versions were written in several manifests; once, in the workspace, with one version each of the coupled pairs |
-| R-g-critic-1 | S2 | T92.1 | split | desktop half fixed at `39834d97` (results-competitive §8, `just compare`, re-run by T92.100); embedded half open, T92.49 |
+| R-g-critic-1 | S2 | T92.1 | fixed | `39834d97`, `879959be`; desktop half by `just compare`; embedded half against LVGL under qemu (results-competitive section 9): flash 49,804 against 106,450, a label change 209 px against 378 |
 | R-g-critic-2 | S3 | T92.31 | fixed | `d7b555e9`; no deferred-work module below std before; a firmware timer fires 25 times in 3000 ms under qemu |
 | R-g-critic-3 | S3 | T92.33 | decided-against | `cc248e03`; D13: the claim is withdrawn in rustdoc, the book and the handoff; two tests pin the limits; the milestone is queued in §5 |
 | R-g-close-1 | S4 | T92.45 | measured | `3b470a9a`; T92.3 probe, clean: thumbv6m builds and links; +2,630 B without an FPU |
@@ -3623,7 +3623,8 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-47 | S3 | T92.95 | fixed | `5f070714`; an agent press got the desktop clipboard back through the tree; with an endpoint served, application clipboard reads are refused unless the run opts in |
 | R-g-close-48 | S3 | T92.66 | open | T92.43: a caret shown on a device sends the whole panel: 19 px changed, 76,800 sent; the streaming retention answers a length change with all |
 | R-g-close-49 | S4 | T92.96 | fixed | `c52d8e95`, `f84a3cd4`; one node of 129 answered another kind than its seed; every node answers its seed's kind, and a test holds the crate to it |
-| R-g-close-50 | S4 | T92.45 | open | T92.44: a text area keeps desktop editing below alloc, where a text input no longer does; no firmware holds one |
+| R-g-close-50 | S4 | T92.45 | fixed | `927973ca`; a leaf text area took the desktop keys; behind the editing feature, 3,094 B of text and 2,188 B of read-only data off a one-area firmware |
 | R-g-close-51 | S4 | T92.100 | open | T92.97: the core rustdoc fails on the leaf tier, 30 unresolved links in eight files; no recipe holds it |
 | R-g-close-52 | S4 | T92.100 | open | T92.96: seven more live scripts build between their legs, the shape of R-g-close-28 |
+| R-g-close-53 | S3 | T92.100 | open | T92.45: a frame on the alloc tier that outgrows the heap aborts the program, and the repeater window size cannot be lowered by the consumer |
 <!-- ledger:end -->
