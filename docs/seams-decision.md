@@ -1009,6 +1009,50 @@ Three things it did not foresee:
 The device canvas (T92.41) implements `Renderer` under its `alloc`
 feature against this shape.
 
+### Built — T92.41 (2026-11-19): the device canvas
+
+The crate is `fulgurite-device`; the painter is `Band`, the format trait
+`Pixel`, with `Rgb565` and `Rgba8` shipped. The shared kernels are the
+core's `raster` module. What is as decided: a separate `no_std` painter
+with no allocator, over rows the caller lends, generic over the pixel
+type, one walk per band, `clip_bounds` answering the band's rows,
+uncarried commands counted, the destination opaque, and `Renderer` only
+under the crate's `alloc` feature. Where building differs:
+
+- **The square root does not show.** This section expected the two
+  canvases to differ at antialiased corners by the root's error. They
+  do not: on every scene of the parity test, and on all 93,664 corner
+  pixels of radii 1 to 64 the core's own test tries, the core's root
+  and the standard library's round a coverage to the same byte. So the
+  parity bound is 0, not a level, and "the kernels are not the same
+  function" is what any difference would mean.
+- **The kernels are generic over three functions, not one.** `floor`
+  and `ceil` are not in `core` either, so a kernel takes a `Math`
+  (`floor`, `ceil`, `sqrt`): the shell's is the standard library's, the
+  device's the core's `num`. The clip stack moved with the kernels,
+  whole, so both canvases fold a ninth scope the same way.
+- **A gradient is not a capability feature.** Its axis
+  (`display::GradAxis`) needs `cos` and `sin`, which the core has only
+  with `std`, so there is no formula below `std` for a device to share.
+  A gradient is counted with paths and glass. Shadow, line and image
+  are features (R-g-feat-10).
+- **Text takes a copy on the stack.** A painter's placements are its
+  own until its next call, and coverage is asked of the same painter,
+  so a band copies sixteen placements at a time (384 B) and places a
+  longer run again for each further sixteen. T92.42's baked placer can
+  hand out placements that outlive the call and remove both.
+- **Text is not drawn on the device yet.** The band is generic over
+  `TextPaint` and ships `NoText`; the only no-allocator painter is
+  T92.42's. The qemu showing is therefore the tree's shapes, not its
+  labels.
+- **The qemu showing does not go through the driver.** No firmware
+  runs on it (T92.30's kill), so the fixture paints each band with
+  `pass::paint`, which is what a hand-assembled loop calls. The band is
+  still the driver's second sink: on the host,
+  `fixtures/embedded/tests/band.rs` runs one frame through the driver
+  into the checksum and replays it into thirty bands and into one, and
+  the two are one frame.
+
 ### Reason
 
 The shapes differ, and the desktop's measured rows are not put at risk.

@@ -96,6 +96,32 @@ What a desktop application does lose is the failure result of
 message is delivered. An application that relies on that message drops
 the `panic` line and keeps the rest.
 
+## Pixels, without a framebuffer
+
+A 320 by 240 panel at 16 bits a pixel is 150 KB, which is more RAM than
+the part has. So a device does not keep a frame. It keeps a few rows,
+paints into them, sends them to the panel's own memory, and paints the
+next few.
+
+`fulgurite-device` is the canvas for that, in a crate of its own. Its
+`Band` is a `Painter` over a slice of pixels the firmware lends, in the
+firmware's own format: RGB565 ships, and one small trait adds another.
+The tree is painted into each band unchanged, in the screen's
+coordinates, and the band answers the question containers ask to skip
+what cannot reach its rows. It draws rects, rounded rects, borders,
+clips and text; a shadow, a line and an image are a feature each, so a
+firmware that draws none links none; and a gradient, a path or a glass
+panel draws nothing and is counted, so a frame that is missing something
+says so.
+
+Its arithmetic is the desktop canvas's, shared in the core, and its
+pixels are the desktop's to the byte on everything both draw
+(`docs/seams-decision.md` §6 has the one function that could differ and
+the measurement that it does not). The fixture's interactive tree is
+painted this way under qemu by `just stack`, which holds the pixels
+equal to a host's, and `docs/results-embedded.md` ("The device canvas")
+has what a band's walk costs in stack.
+
 ## What the device cannot do
 
 `docs/plan-embedded.md` T13.0 states the target's limits up front rather

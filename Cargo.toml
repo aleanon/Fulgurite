@@ -5,6 +5,7 @@ resolver = "2"
 members = [
     "crates/fulgurite",
     "crates/fulgurite-agent",
+    "crates/fulgurite-device",
     "crates/fulgurite-reload",
     "crates/fulgurite-macros",
     "crates/fulgurite-lss",

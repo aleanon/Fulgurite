@@ -967,6 +967,14 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
         self
     }
 
+    /// What every damaged region is cleared to before it is redrawn.
+    ///
+    /// **Opaque, whatever its alpha** (R-g-raster-12; `docs/seams-decision.md`
+    /// §6): the software canvas blends straight sRGB over a destination
+    /// whose alpha is always 255, and presents no alpha. A page with
+    /// alpha would let the last frame through, so the canvas and the GPU
+    /// renderer both clear with it at full strength. A translucent or
+    /// layered window is not something a renderer here can produce.
     pub fn page(mut self, page: Color) -> Self {
         self.page = page;
         self

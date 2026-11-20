@@ -1,0 +1,42 @@
+[package]
+name = "fulgurite-device"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "fulgurite_device"
+
+# The device canvas (M92/T92.41, docs/seams-decision.md §6): a `Painter`
+# into a band of rows the caller lends, generic over the pixel format,
+# with no allocator and no `std`. A separate crate (D1), so a desktop
+# build never names it and a firmware names nothing of the shell.
+#
+# ITS DEFAULT IS THE LEAF TIER. The core is asked for with no features,
+# so this crate builds where there is no allocator; `alloc` adds the one
+# thing that needs a display list.
+[dependencies]
+fulgurite = { path = "../fulgurite", default-features = false }
+
+[features]
+default = []
+# `Renderer` for a band: draw a scene's damage from a display list. The
+# core's `Renderer` names `DisplayList`, which is behind its `alloc`.
+alloc = ["fulgurite/alloc"]
+# **What the tier carries beyond rects, borders, clips and text**
+# (R-g-feat-10). Each is a command's rasteriser, off by default: a
+# firmware that draws no shadow links no shadow loop. A command whose
+# feature is off draws nothing and is counted (`Band::uncarried`).
+# Gradients, paths and glass are not carried at all and are always
+# counted (the crate's rustdoc says why each).
+shadow = []
+line = []
+image = []
+
+[dev-dependencies]
+# The desktop canvas, which the parity test holds this one against, and
+# a painter over a baked face that both can draw text through.
+fulgurite = { path = "../fulgurite" }
+fulgurite-shell = { path = "../fulgurite-shell", features = ["session"] }
+text-paint = { path = "../../fixtures/text-paint" }
+embedded = { path = "../../fixtures/embedded" }

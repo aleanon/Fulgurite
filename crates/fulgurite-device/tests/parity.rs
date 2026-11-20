@@ -1,0 +1,345 @@
+//! **The device canvas against the desktop canvas** — M92/T92.41's gate
+//! (`docs/seams-decision.md` §6).
+//!
+//! One set of paint calls goes two ways: into a display list that the
+//! shell's `Canvas` renders, and straight into a `Band` of `Rgba8`, a few
+//! rows at a time. The two rasterisers share their arithmetic
+//! (`fulgurite::raster`) and differ in one function: the desktop takes
+//! the standard library's square root and the device the core's own. So:
+//!
+//! - commands with no square root in them (rects, clips, text, an image)
+//!   agree **to the byte**, by construction;
+//! - commands with one (a rounded corner, a border's curve, a shadow, a
+//!   line) could differ by a level of 255 at an antialiased edge, where
+//!   the two roots round a coverage to different bytes. **Measured, they
+//!   do not**: 0 px on these scenes, and 0 of the 93,664 corner pixels the
+//!   core's own test tries (`raster::tests`). So the bound here is 0 too,
+//!   and the measurement is printed beside it. A scene that ever finds
+//!   the root's level is the place to argue a bound of 1; anything more
+//!   is the kernels no longer being one function.
+//!
+//! And a band is a band: the same paint into bands of 1, 7 and every row
+//! must be the same pixels, to the byte, or a frame would depend on how
+//! much RAM the firmware lent.
+
+use std::sync::Arc;
+
+use embedded::face::FACE;
+use fulgurite::display::{Color, DisplayList, Painter, Renderer, Scene};
+use fulgurite::retain::Damage;
+use fulgurite_device::{Band, NoText, Pixel, Rgb565, Rgba8};
+use fulgurite_shell::software::Canvas;
+use text_paint::{BakedPaint, Faces};
+
+const W: u32 = 160;
+const H: u32 = 120;
+const PAGE: Color = Color(240, 238, 230, 255);
+const INK: Color = Color(20, 24, 34, 255);
+const RED: Color = Color(200, 40, 30, 255);
+const GLAZE: Color = Color(30, 90, 200, 120);
+
+fn faces() -> Arc<Faces> {
+    Faces::new(vec![FACE])
+}
+
+/// Commands with no square root in them: every pixel is decided by
+/// `floor`, `ceil` and the integer blend.
+fn exact(p: &mut dyn Painter) {
+    p.rect([8.0, 6.0, 90.0, 40.0], RED);
+    p.rect([20.5, 12.25, 70.75, 30.5], GLAZE);
+    p.push_clip([30.0, 20.0, 120.0, 100.0]);
+    p.rect([0.0, 50.0, 160.0, 64.0], INK);
+    p.push_clip([40.0, 0.0, 60.0, 120.0]);
+    p.rect([0.0, 70.0, 160.0, 80.0], GLAZE);
+    p.pop_clip();
+    p.pop_clip();
+    p.text([10.0, 84.0, 150.0, 100.0], "Speed 42", FACE.px, INK);
+    // A run clipped by its own box, and one cut by a scope.
+    p.text([100.0, 8.0, 124.0, 24.0], "clipped", FACE.px, RED);
+    p.push_clip([0.0, 104.0, 44.0, 120.0]);
+    p.text([10.0, 102.0, 150.0, 118.0], "Volume", FACE.px, INK);
+    p.pop_clip();
+    // Radii at or under half a pixel are plain rects.
+    p.rounded_rect([130.0, 60.0, 150.0, 80.0], RED, 0.5);
+}
+
+/// Commands whose edge is a distance: a corner, a ring.
+fn curved(p: &mut dyn Painter) {
+    p.rounded_rect([6.0, 6.0, 80.0, 50.0], RED, 9.0);
+    p.rounded_rect([70.3, 30.7, 150.2, 70.9], GLAZE, 14.4);
+    p.rounded_rect([10.0, 60.0, 31.0, 81.0], INK, 10.5);
+    p.stroked_rect([40.0, 72.0, 110.0, 112.0], INK, 8.0, 2.0);
+    p.stroked_rect([116.25, 76.6, 154.1, 110.35], GLAZE, 12.3, 5.2);
+    p.push_clip([0.0, 0.0, 44.0, 28.0]);
+    p.rounded_rect([20.0, 10.0, 60.0, 40.0], INK, 12.0);
+    p.pop_clip();
+}
+
+/// The capability features' commands.
+fn extras(p: &mut dyn Painter) {
+    p.shadow([20.0, 16.0, 100.0, 60.0], 8.0, 10.0);
+    p.rounded_rect([20.0, 16.0, 100.0, 60.0], Color(255, 255, 255, 255), 8.0);
+    p.line(fulgurite::desc::Point { x: 10.0, y: 80.0 }, fulgurite::desc::Point { x: 150.0, y: 110.0 }, 3.0, INK);
+    p.line(fulgurite::desc::Point { x: 120.0, y: 10.0 }, fulgurite::desc::Point { x: 120.0, y: 70.0 }, 1.0, RED);
+    p.image([110.0, 80.0, 150.0, 112.0], fulgurite::display::ImageId(1), Color(255, 255, 255, 255), 0);
+}
+
+/// A 4 × 4 checker with one translucent corner.
+struct Checker([u8; 64]);
+
+impl Checker {
+    fn new() -> Self {
+        let mut px = [0u8; 64];
+        for (i, p) in px.chunks_exact_mut(4).enumerate() {
+            let on = (i % 4 + i / 4) % 2 == 0;
+            p.copy_from_slice(if on { &[250, 200, 20, 255] } else { &[10, 60, 90, 255] });
+        }
+        px[3] = 96;
+        Checker(px)
+    }
+}
+
+impl fulgurite::display::ImageSource for Checker {
+    fn image(&self, _id: fulgurite::display::ImageId, _frame: u32) -> Option<(u32, u32, &[u8])> {
+        Some((4, 4, &self.0))
+    }
+}
+
+/// The desktop's frame: the calls recorded into a list, rendered whole
+/// over the page.
+fn desktop(paint: fn(&mut dyn Painter), damage: Damage) -> Vec<u8> {
+    let mut list = DisplayList::new();
+    paint(&mut list);
+    assert!(!list.cmds.is_empty(), "setup: the scene recorded no command");
+    let mut c = Canvas::with_painter(W, H, Box::new(BakedPaint::new(faces())));
+    c.images = Some(Box::new(Checker::new()));
+    c.clear(Color(1, 2, 3, 255));
+    c.render_scene(Scene { damage, page: Some(PAGE), ..Scene::whole(&list, W, H) });
+    c.pixels
+}
+
+/// The device's frame: the same calls painted straight into bands of
+/// `rows` rows, each cleared to the page first. And how many commands
+/// the bands did not carry, over the whole frame.
+fn device(paint: fn(&mut dyn Painter), rows: u32, damage: Option<[f32; 4]>) -> (Vec<u8>, u32) {
+    let mut frame = vec![Rgba8([1, 2, 3, 255]); (W * H) as usize];
+    let mut text = BakedPaint::new(faces());
+    #[cfg(feature = "image")]
+    let images = Checker::new();
+    let (mut uncarried, mut walks) = (0, 0);
+    for (i, px) in frame.chunks_mut((W * rows) as usize).enumerate() {
+        let mut band = Band::new(px, W, i as u32 * rows, &mut text);
+        if let Some(d) = damage {
+            band = band.within(d);
+        }
+        #[cfg(feature = "image")]
+        let mut band = band.with_images(&images);
+        if band.is_empty() {
+            continue;
+        }
+        band.clear(PAGE);
+        paint(&mut band);
+        uncarried = uncarried.max(band.uncarried());
+        walks += 1;
+    }
+    assert!(walks > 0, "setup: no band was painted");
+    (frame.iter().flat_map(|p| p.0).collect(), uncarried)
+}
+
+/// How two frames differ: pixels that differ at all, and the largest
+/// difference in any channel.
+fn differ(a: &[u8], b: &[u8]) -> (usize, u8) {
+    assert_eq!(a.len(), b.len(), "setup: two frames of one size");
+    let px = a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(x, y)| x != y).count();
+    let worst = a.iter().zip(b).map(|(x, y)| x.abs_diff(*y)).max().unwrap_or(0);
+    (px, worst)
+}
+
+fn inked(frame: &[u8]) -> usize {
+    frame.chunks_exact(4).filter(|p| p[..3] != [PAGE.0, PAGE.1, PAGE.2]).count()
+}
+
+/// **Rects, clips and text: the same bytes.**
+///
+/// *Injection:* `Band::span_of` takes `cover`'s far edge as a truncation
+/// (`hi as i64`, the glyph blit's old defect): the fractional rect loses
+/// its last row and column and 69 px differ.
+#[test]
+fn rects_clips_and_text_are_the_desktops_bytes() {
+    let want = desktop(exact, Damage::All);
+    let (got, uncarried) = device(exact, 7, None);
+    let (px, worst) = differ(&got, &want);
+    println!(
+        "exact commands, {W} x {H} in 7-row bands: {px} px differ from the desktop canvas (bound 0), worst channel difference {worst}; {} px inked; {uncarried} uncarried",
+        inked(&want)
+    );
+    assert!(inked(&want) > 4000, "setup: the scene drew {} px", inked(&want));
+    assert_eq!(uncarried, 0, "a command of the always-carried set was not drawn");
+    assert_eq!((px, worst), (0, 0), "the device canvas drew other pixels than the desktop's");
+}
+
+/// **A rounded corner and a border: the same bytes, through two square
+/// roots** (the module docs say why the bound is 0 and not 1).
+///
+/// *Injection:* `fill_rounded` computes its corner as
+/// `rad - distance` (no half-pixel ramp): 312 px differ, by up to 110.
+#[test]
+fn curves_are_the_desktops_bytes() {
+    let want = desktop(curved, Damage::All);
+    let (got, uncarried) = device(curved, 7, None);
+    let (px, worst) = differ(&got, &want);
+    println!(
+        "curved commands, {W} x {H} in 7-row bands: {px} px differ from the desktop canvas (bound 0), by at most {worst} level(s) of 255 in a channel; {} px inked; {uncarried} uncarried",
+        inked(&want)
+    );
+    assert!(inked(&want) > 6000, "setup: the scene drew {} px", inked(&want));
+    assert_eq!(uncarried, 0);
+    assert_eq!((px, worst), (0, 0), "the device canvas's curves are not the desktop's");
+}
+
+/// **However many rows are lent, the same frame.** Bands of one row,
+/// seven and all of them.
+///
+/// *Injection:* `Band::new` puts every band but the first a row low:
+/// 19,040 px of the one-row frame differ.
+#[test]
+fn a_frame_does_not_depend_on_the_band() {
+    for scene in [exact as fn(&mut dyn Painter), curved, extras] {
+        let whole = device(scene, H, None).0;
+        for rows in [1, 7] {
+            let (px, worst) = differ(&device(scene, rows, None).0, &whole);
+            println!("bands of {rows} row(s) against one band of {H}: {px} px differ (bound 0), worst {worst}");
+            assert_eq!(px, 0, "a frame painted in {rows}-row bands is not the frame painted in one");
+        }
+    }
+}
+
+/// **A damaged region is redrawn as the desktop redraws it**, and nothing
+/// outside it is written.
+///
+/// *Injection:* `Band::within` keeps the band's whole rows: the clear
+/// covers them, no pixel is left untouched and 14,780 px differ.
+#[test]
+fn a_damaged_region_is_the_desktops() {
+    let region = [33.4, 21.7, 97.2, 88.6];
+    let want = desktop(exact, Damage::rect(region));
+    let (got, _) = device(exact, 5, Some(region));
+    let (px, worst) = differ(&got, &want);
+    let untouched = got.chunks_exact(4).filter(|p| p[..3] == [1, 2, 3]).count();
+    println!(
+        "a {:.1} x {:.1} region in 5-row bands: {px} px differ from the desktop's partial redraw (bound 0), worst {worst}; {untouched} px of {} left untouched",
+        region[2] - region[0],
+        region[3] - region[1],
+        W * H
+    );
+    // 33..98 by 21..89: the region snapped outward.
+    assert_eq!(untouched as u32, W * H - 65 * 68, "setup: the redrawn area is not the region snapped outward");
+    assert_eq!((px, worst), (0, 0));
+}
+
+/// **A band draws a list as it draws the calls** (feature `alloc`): the
+/// `Renderer` a device with a list uses, region by region.
+///
+/// *Injection:* `render_scene` skips `Cmd::PopClip`: every scope stays
+/// open and 1,019 px differ.
+#[cfg(feature = "alloc")]
+#[test]
+fn a_band_renders_a_list_as_it_paints_the_calls() {
+    for (name, scene) in [("exact", exact as fn(&mut dyn Painter)), ("curved", curved)] {
+        let mut list = DisplayList::new();
+        scene(&mut list);
+        let want = device(scene, 7, None).0;
+        let mut frame = vec![Rgba8([1, 2, 3, 255]); (W * H) as usize];
+        let mut text = BakedPaint::new(faces());
+        for (i, px) in frame.chunks_mut((W * 7) as usize).enumerate() {
+            let mut band = Band::new(px, W, i as u32 * 7, &mut text);
+            band.render_scene(Scene { page: Some(PAGE), ..Scene::whole(&list, W, H) });
+            assert_eq!(band.uncarried(), 0);
+        }
+        let got: Vec<u8> = frame.iter().flat_map(|p| p.0).collect();
+        let (px, worst) = differ(&got, &want);
+        println!("{name}: a list through `Renderer` against the calls painted directly: {px} px differ (bound 0), worst {worst}");
+        assert_eq!(px, 0, "{name}: a band drew a list otherwise than it paints the calls");
+    }
+}
+
+/// **The capability features draw what the desktop draws**: a shadow,
+/// two lines and an image.
+///
+/// *Injection:* `Band::shadow` draws around the rect it is given and not
+/// the dropped one: the shadow sits 3.5 px high and 2,200 px differ, by
+/// up to 68.
+#[cfg(all(feature = "shadow", feature = "line", feature = "image"))]
+#[test]
+fn the_capability_features_are_the_desktops_bytes() {
+    let want = desktop(extras, Damage::All);
+    let (got, uncarried) = device(extras, 7, None);
+    let (px, worst) = differ(&got, &want);
+    println!(
+        "shadow, lines and an image, {W} x {H}: {px} px differ from the desktop canvas (bound 0), by at most {worst} level(s); {} px inked; {uncarried} uncarried",
+        inked(&want)
+    );
+    assert!(inked(&want) > 6000, "setup: the scene drew {} px", inked(&want));
+    assert_eq!(uncarried, 0);
+    assert_eq!((px, worst), (0, 0), "a capability feature's pixels are not the desktop's");
+}
+
+/// **A command this build does not carry draws nothing and is counted.**
+/// Without the features, the shadow, the two lines and the image are
+/// four; a gradient, a path and a glass panel are counted in every build.
+///
+/// *Injection:* `Band::glass` falls through to the trait's provided body
+/// (a tinted rounded rect): the count is 2 where 3 are wanted, and 238
+/// more pixels are drawn.
+#[test]
+fn what_is_not_carried_is_counted_and_draws_nothing() {
+    use fulgurite::display::{GradShape, Material, PathEl, PathPaint, Stops};
+    let mut px = vec![Rgb565(0); (W * H) as usize];
+    let mut text = NoText;
+    let mut band = Band::new(&mut px, W, 0, &mut text);
+    band.clear(PAGE);
+    band.gradient([10.0, 10.0, 50.0, 50.0], Stops::two(RED, INK), GradShape::Linear { angle: 0.0 }, 0.0);
+    band.glass([60.0, 10.0, 100.0, 50.0], 6.0, Material::FROSTED);
+    band.path(
+        &[PathEl::Move(fulgurite::desc::Point { x: 0.0, y: 0.0 }), PathEl::Line(fulgurite::desc::Point { x: 9.0, y: 9.0 })],
+        fulgurite::display::AFFINE_IDENTITY,
+        PathPaint { fill: RED, stroke: INK, width: 1.0 },
+    );
+    let always = band.uncarried();
+    extras(&mut band);
+    let n = band.uncarried();
+    let page = Rgb565::from_rgb(PAGE.0, PAGE.1, PAGE.2);
+    let drawn = px.iter().filter(|p| **p != page).count();
+    let carried = [cfg!(feature = "shadow"), cfg!(feature = "line"), cfg!(feature = "image")];
+    // `extras` is a shadow, a rounded rect, two lines and an image.
+    let want = u32::from(!carried[0]) + 2 * u32::from(!carried[1]) + u32::from(!carried[2]);
+    println!(
+        "a gradient, a glass panel and a path: {always} uncarried (want 3); then a shadow, two lines and an image with features {carried:?}: {} more (want {want}); {drawn} px drawn",
+        n - always
+    );
+    assert_eq!(always, 3, "a gradient, glass and a path are never carried");
+    assert_eq!(n - always, want);
+    if carried == [false; 3] {
+        // Only the rounded rect between them drew: 80 x 44 with its corners.
+        assert!(drawn > 3000 && drawn <= 80 * 44, "an uncarried command drew: {drawn} px");
+    }
+}
+
+/// **RGB565 keeps full scale and blends in eight bits.**
+#[test]
+fn rgb565_packs_and_blends() {
+    assert_eq!(Rgb565::from_rgb(255, 255, 255), Rgb565(0xFFFF));
+    assert_eq!(Rgb565(0xFFFF).rgb(), (255, 255, 255));
+    assert_eq!(Rgb565::from_rgb(255, 0, 0), Rgb565(0xF800));
+    assert_eq!(Rgb565::from_rgb(0, 255, 0), Rgb565(0x07E0));
+    assert_eq!(Rgb565::from_rgb(0, 0, 255), Rgb565(0x001F));
+    let mut p = Rgb565::from_rgb(0, 0, 0);
+    p.blend(Color(255, 255, 255, 255), 128);
+    let (r, g, b) = p.rgb();
+    // Half white over black, to the format's own precision.
+    assert!((120..=136).contains(&r) && (124..=132).contains(&g) && (120..=136).contains(&b), "{r} {g} {b}");
+    let before = p;
+    p.blend(Color(9, 9, 9, 0), 255);
+    p.blend(Color(9, 9, 9, 255), 0);
+    assert_eq!(p, before, "a product of zero leaves the pixel");
+}

@@ -1573,6 +1573,42 @@ and its vectorised rows are tied to the RGBA byte order.
   ships, the row closes as `decided-against` (the reviewer's own "not
   urgent on desktop").
 - Depends: T92.4, T92.46.
+- **Built 2026-11-19.** `docs/seams-decision.md` §6 ("Built — T92.41")
+  has where it differs from the design; the figures are in
+  `docs/results-embedded.md` ("The device canvas") and
+  `docs/results-wide-stores.md` ("The arm, with its spread").
+  - The crate is `fulgurite-device`: `Band`, a `Painter` over rows the
+    caller lends, generic over `Pixel` (`Rgb565` and `Rgba8` ship), no
+    allocator, `Renderer` under its `alloc` feature.
+  - The kernels are the core's `raster` module, generic over a `Math`
+    (`floor`, `ceil`, `sqrt`), and the shell's canvas uses them.
+    **The kill did not fire**: no row's candidate median is above its
+    parent's maximum in two interleaved runs of eight, both taken
+    loaded and marked so. The stronger evidence is that the minima
+    agree and the canvas's code is the same code, 60,764 B against
+    60,803 B with no kernel out of line. Two rows of the profile read
+    a higher candidate median in both runs; pinned to one core they do
+    not.
+  - **The parity gate's bound is 0, not a level.** The design expected
+    the two square roots to show at antialiased corners. Measured, they
+    do not: 0 px on every scene, and 0 of 93,664 corner pixels in the
+    core's own test.
+  - Shown on its target: `fwq` under qemu paints the fixture's
+    interactive tree into an 8-row line buffer of RGB565, thirty bands,
+    and its fold equals the host's (`just stack`). Text is not drawn
+    there: the only painter with no allocator is T92.42's.
+  - R-g-feat-10: `shadow`, `line` and `image` are capability features
+    of the device crate. **A gradient is not one**: its axis needs
+    `cos` and `sin`, which the core has only with `std`, so it is
+    counted with paths and glass.
+  - R-g-raster-12: the opaque destination is stated at `Backend`,
+    `Program::page`, `Raster` and in the device crate. No premultiplied
+    target was built.
+  - What T92.42 and T92.43 need: a band copies a run's placements to
+    the stack sixteen at a time, because `TextPaint::place` lends them
+    only until the next call; one band's walk uses 1,104 B of stack on
+    the `size` profile; and `Band::within` is the damage clip a partial
+    update paints under.
 
 **T92.47 — the window's second framebuffer** (R-g-raster-3, R-g-mem-7).
 - What is true (both verifiers): the retained canvas is what keeps

@@ -794,6 +794,15 @@ thumb:
     # own line: it needs the fixture's `alloc` feature, which the leaf
     # tier's run above must not have.
     FULGURITE_REQUIRE_NOSTD=1 cargo test -p embedded --features alloc --test row_state
+    # M92/T92.41: the device canvas, a `no_std` crate of its own. Checked
+    # and linted for the target at the leaf tier and with every feature
+    # (`alloc` is its `Renderer`; the rest are capability rasterisers),
+    # and its parity with the desktop canvas run with every feature on,
+    # where the workspace's run has only the always-carried commands.
+    cargo check -p fulgurite-device --target thumbv7em-none-eabihf
+    cargo clippy -p fulgurite-device --target thumbv7em-none-eabihf -- -D warnings
+    cargo clippy -p fulgurite-device --target thumbv7em-none-eabihf --all-features -- -D warnings
+    out=$(cargo test -q -p fulgurite-device --all-features --test parity 2>&1) || { echo "$out"; exit 1; }; echo "$out" | grep -q '^test result: ok. 8 passed' || { echo "$out"; echo "thumb: FAIL -- the device canvas's parity did not run its eight tests"; exit 1; }
     # The linked-firmware gates (.bss statics, .text ceiling and headline)
     # moved to `firmware`, in `test` (M43/T43.13). The flash ceiling
     # docs/results-embedded.md stated on 2026-09-05 went unchecked until

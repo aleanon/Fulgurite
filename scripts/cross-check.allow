@@ -11,4 +11,5 @@
 # run uses, is stale and fails the script. A row that fails with a type
 # error is a failure and cannot be listed.
 #
-# Empty since it was written (2026-11-19): all 144 rows type-check.
+# Empty since it was written (2026-11-19): every row type-checks, 152 of
+# them since the device canvas gained one a target (M92/T92.41).

@@ -325,6 +325,18 @@ fn driver_frame() -> usize {
 
 // ---- the run ------------------------------------------------------------
 
+/// The stack one band's paint walk uses through the device canvas
+/// (M92/T92.41): `pass::paint` into a `Band` over a line buffer that is
+/// this function's, outside the measured call.
+#[inline(never)]
+fn band_walk_stack(dev: &Device, st: &[NodeState]) -> usize {
+    let mut line = [fulgurite_device::Rgb565(0); (embedded::SURFACE.0 * embedded::BAND_ROWS) as usize];
+    let mut run = embedded::BandRun::default();
+    let used = measure(&mut || embedded::band_walk(&dev.ui, st, &mut line, 16, &mut run));
+    black_box(run.fold);
+    used
+}
+
 const FIELD: usize = wid_index!(DeviceUi, "field");
 
 #[inline(never)]
@@ -415,6 +427,15 @@ fn run() -> ! {
         say(format_args!("driver: FAULT -- {why}"));
     }
 
+    // The device canvas (M92/T92.41): the interactive tree as pixels, an
+    // 8-row band of RGB565 at a time. The same line the host build
+    // prints, which the script compares; and the stack one band's walk
+    // uses, with the line buffer the caller's and outside the measure.
+    let bands = embedded::band_run();
+    say(format_args!("{bands}"));
+    let band_stack = band_walk_stack(&dev, &st);
+    say(format_args!("stack: band walk {band_stack} B / 4096 (model {model})"));
+
     say(format_args!("fwq: done"));
-    exit(landed && deck_fault.is_none() && ticks == 25 && one_ticks == 25 && eight_ticks == 25)
+    exit(landed && deck_fault.is_none() && ticks == 25 && one_ticks == 25 && eight_ticks == 25 && bands.inked > 0)
 }

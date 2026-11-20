@@ -84,6 +84,7 @@ just hot-demo      # swap a dylib under a running app and check state survived
 | `fulgurite-lss` | `.lss` stylesheets, parsed at compile time into the same `const` rules a person writes by hand |
 | `fulgurite-winit` | the window: `run` in one call, and the levels below it |
 | `fulgurite-wgpu` | a GPU renderer, a separate crate so nothing pays for wgpu unless it names it |
+| `fulgurite-device` | a canvas a microcontroller can own: a painter into a few rows of a panel at a time, `no_std`, no allocator, any pixel format |
 | `fulgurite-agent` | a JSON-RPC surface an agent drives the app through — the same input queue a user's mouse uses |
 | `fulgurite-reload` | the `extern "C"` shims for hot reload; separate because it is the one crate allowed `unsafe` |
 

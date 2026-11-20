@@ -149,6 +149,14 @@ pub struct BackendTarget {
 /// only path on a machine with no GPU, and the only path in the
 /// embedded profile.
 ///
+/// **The destination is opaque** (R-g-raster-12; `docs/seams-decision.md`
+/// §6). The software canvas writes alpha 255 with every pixel and blends
+/// straight sRGB over it, softbuffer presents no alpha, and the GPU
+/// renderer clears to the page at full strength. So no backend here can
+/// serve a transparent or layered surface: a premultiplied target would
+/// need alpha-carrying row kernels, a premultiplied blur, and a surface
+/// that presents the result, and none of the three is built.
+///
 /// **Every method that acts on what the backend holds is required**
 /// (M83/T83.1). Once code outside this workspace implements the trait, a
 /// forwarding wrapper is the likely implementor, and a wrapper that

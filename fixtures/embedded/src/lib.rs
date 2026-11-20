@@ -1532,3 +1532,111 @@ pub mod sizes {
     );
 }
 
+
+// ---- pixels: the device canvas (M92/T92.41) ------------------------------
+
+/// Rows in [`band_run`]'s line buffer: 8 of the panel's 240, so a frame
+/// is thirty bands and the buffer is 5,120 B of RGB565.
+pub const BAND_ROWS: u32 = 8;
+
+/// The page [`band_run`] clears each band to.
+pub const BAND_PAGE: Color = Color(255, 255, 255, 255);
+
+/// What [`band_run`] drew.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BandRun {
+    /// FNV-1a over every pixel sent, in the order a panel would get them.
+    pub fold: u64,
+    pub bands: u32,
+    /// Rows in a band: the line buffer's.
+    pub rows: u32,
+    /// Pixels sent: every band's, whole.
+    pub px: u32,
+    /// Pixels that are not the page's colour.
+    pub inked: u32,
+    /// Commands the canvas does not carry in this build, in one walk.
+    pub uncarried: u32,
+}
+
+impl core::fmt::Display for BandRun {
+    /// The line `fwq` prints under qemu and the host binary prints on
+    /// the host, which `scripts/check_stack.sh` compares whole.
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "band: frame fold {:#018x}, {} bands of {} rows, {} px sent, {} inked, {} uncarried",
+            self.fold, self.bands, self.rows, self.px, self.inked, self.uncarried
+        )
+    }
+}
+
+/// One band of an already laid-out tree, painted into `line` and folded
+/// into `run`: rows `y0..` of the panel, as many as `line` holds.
+///
+/// Text is not drawn: the band is given [`fulgurite_device::NoText`]
+/// until the baked face has a placer that needs no allocator (T92.42).
+pub fn band_walk<W: fulgurite::Widget>(
+    ui: &W,
+    st: &[NodeState],
+    line: &mut [fulgurite_device::Rgb565],
+    y0: u32,
+    run: &mut BandRun,
+) {
+    use fulgurite_device::{Band, NoText, Pixel, Rgb565};
+    let mut text = NoText;
+    let mut band = Band::new(line, SURFACE.0, y0, &mut text);
+    band.clear(BAND_PAGE);
+    pass::paint(ui, st, &mut band);
+    run.uncarried = run.uncarried.max(band.uncarried());
+    run.bands += 1;
+    let page = Rgb565::from_rgb(BAND_PAGE.0, BAND_PAGE.1, BAND_PAGE.2);
+    for p in line.iter() {
+        for b in p.0.to_le_bytes() {
+            run.fold = (run.fold ^ b as u64).wrapping_mul(0x0000_0100_0000_01B3);
+        }
+        run.px += 1;
+        run.inked += u32::from(*p != page);
+    }
+}
+
+/// **The interactive tree, as pixels a panel would be sent** —
+/// M92/T92.41: laid out once, then painted through
+/// `fulgurite_device::Band` into an 8-row line buffer of RGB565, thirty
+/// times, top to bottom. No framebuffer, no list, no allocator.
+///
+/// Called by `tests/band.rs`, by the host binary and by `fwq` under
+/// qemu. The canvas takes the core's own square root on a host as on the
+/// device, so the two folds are equal, and `scripts/check_stack.sh` holds
+/// them so.
+pub fn band_run() -> BandRun {
+    let mut line = [fulgurite_device::Rgb565(0); (SURFACE.0 * BAND_ROWS) as usize];
+    band_frame(&mut line)
+}
+
+/// [`band_run`] over a line buffer of the caller's: as many whole rows a
+/// band as `line` holds. A host test lends the whole panel, which is one
+/// band, to hold thirty against.
+pub fn band_frame(line: &mut [fulgurite_device::Rgb565]) -> BandRun {
+    // Filled in place, as `Device::new` fills it: a by-value constructor
+    // leaves a second copy of the application on the stack.
+    let mut dev = Device::default();
+    dev.ui.title.set("embedded");
+    dev.ui.badge.w = 24.0;
+    dev.ui.badge.h = 8.0;
+    dev.ui.controls.dec.label = "-";
+    dev.ui.controls.inc.label = "+";
+    let mut st = [NodeState::default(); DEVICE_NODES];
+    let mut sty = [Style::default(); DEVICE_NODES];
+    pass::default_styles_into(&dev.ui, &mut sty);
+    let mut face: BakedFace = face::FACE;
+    let mut cx = LayoutCx::new(&mut face);
+    pass::layout_with(&mut dev.ui, &mut cx, &sty, &mut st, VIEW);
+    let rows = (line.len() as u32 / SURFACE.0).max(1);
+    let mut run = BandRun { fold: 0xCBF2_9CE4_8422_2325, rows, ..BandRun::default() };
+    let mut y0 = 0;
+    while y0 < SURFACE.1 {
+        band_walk(&dev.ui, &st, line, y0, &mut run);
+        y0 += rows;
+    }
+    run
+}

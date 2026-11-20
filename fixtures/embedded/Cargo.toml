@@ -25,6 +25,12 @@ fulgurite = { path = "../../crates/fulgurite", default-features = false, feature
 # and it is why the crate had to be made `no_std`-capable first: it
 # offered an `alloc` tier that could never build.
 fulgurite-widgets = { path = "../../crates/fulgurite-widgets", default-features = false }
+# The device canvas (M92/T92.41): `band_run` paints the interactive tree
+# into a line buffer of RGB565, on the host and in `fwq` under qemu. With
+# no features, so none of its capability rasterisers is linked, and
+# nothing of it reaches a firmware that does not call it
+# (`just firmware-delta` reads 0 B on all five).
+fulgurite-device = { path = "../../crates/fulgurite-device", default-features = false }
 
 # The T13.7 gate re-rasterises the baked face and compares every byte.
 # `fontdue` is a dev-dependency here and only here: it is the thing the

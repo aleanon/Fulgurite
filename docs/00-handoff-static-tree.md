@@ -167,6 +167,18 @@ The four properties that produce the performance, in rough order of importance:
    other representations and open to other policies
    (`docs/seams-decision.md` §6, "Built").
 
+   **DECIDED 2026-11-19 (M92/T92.41): a device's pixels are a separate
+   painter, not a format of the desktop canvas.** `fulgurite-device` is
+   a `no_std` crate with no allocator: `Band` is a `Painter` over rows
+   the firmware lends, generic over the pixel format, painted once per
+   band. The scalar kernels (which pixels a rect covers, the clip stack,
+   the rounded box's distance, the blend) moved to the core's `raster`
+   module and both canvases use them; the row loops stay with their
+   formats. The destination is opaque on every software target, as a
+   stated limit. Measured: byte-identical to the desktop canvas on every
+   command both draw, and under qemu to a host (`just stack`,
+   `docs/results-embedded.md`, "The device canvas").
+
    **DECIDED 2026-10-06 (M83/T83.3, owner decision D3): a custom shader
    is a bracket in the one display list, behind the core's `shader`.**
    `Cmd::Shader { rect, id, uniforms }` … `Cmd::ShaderEnd` holds the

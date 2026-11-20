@@ -132,4 +132,14 @@ fn main() {
     ARMED.store(false, Ordering::Relaxed);
     assert_eq!(fault, None, "the driver's session: {deck:?}");
     println!("{deck}");
+
+    // The device canvas (M92/T92.41), with the allocator armed: the
+    // interactive tree painted into an 8-row line buffer of RGB565,
+    // thirty times. The line is the one `fwq` prints under qemu, and
+    // `scripts/check_stack.sh` holds the two equal.
+    ARMED.store(true, Ordering::Relaxed);
+    let bands = embedded::band_run();
+    ARMED.store(false, Ordering::Relaxed);
+    assert!(bands.inked > 0, "the device canvas drew nothing: {bands:?}");
+    println!("{bands}");
 }

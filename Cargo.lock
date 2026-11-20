@@ -899,6 +899,7 @@ version = "0.1.0"
 dependencies = [
  "fontdue",
  "fulgurite",
+ "fulgurite-device",
  "fulgurite-widgets",
 ]
 
@@ -1094,6 +1095,16 @@ dependencies = [
  "fulgurite-shell",
  "fulgurite-widgets",
  "serde_json",
+]
+
+[[package]]
+name = "fulgurite-device"
+version = "0.1.0"
+dependencies = [
+ "embedded",
+ "fulgurite",
+ "fulgurite-shell",
+ "text-paint",
 ]
 
 [[package]]

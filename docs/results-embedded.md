@@ -370,6 +370,53 @@ did, and `just firmware-delta c2db6a91` reads `firmware` +4,
 more functions in the fixture's unit. `firmware_timer` is 20,756 B, as
 it was.
 
+### The device canvas — M92/T92.41 (2026-11-19)
+
+`fulgurite-device` is a painter into rows a firmware lends
+(`docs/seams-decision.md` §6). The fixture paints its interactive tree
+through it into an 8-row line buffer of RGB565 (5,120 B, the caller's),
+thirty bands for the 320 by 240 panel, on the host and in `fwq` under
+qemu. Text is not drawn: the band is given a painter that places
+nothing until the baked face has one that needs no allocator (T92.42).
+
+| | under qemu, `size` | on the host |
+|---|---|---|
+| fold of every pixel sent | `0x3bb6533d6c7748f1` | `0x3bb6533d6c7748f1` |
+| pixels sent | 76,800 | 76,800 |
+| pixels that are not the page | 4,642 | 4,642 |
+| commands the canvas did not carry | 0 | 0 |
+
+`just stack` holds the two lines equal, and that the panel was sent
+whole with ink in it. The canvas takes the core's square root on a host
+as on the device, which is why a host run is the device's pixels. A
+device-only change of the page colour reads "the device canvas's pixels
+differ between the device and the host build" there; a first injection
+that changed red by one level of 255 did not, because RGB565 cannot
+tell 254 from 255.
+
+**Stack.** One band's paint walk uses **1,104 B** on the gated `size`
+profile, against 1,264 B for the hand-assembled cold frame beside it
+(layout and paint into the checksum) and the 4,096 B budget; the dev
+profile reads 2,472 B, a record. The line buffer is outside the measure:
+it is the firmware's RAM, not the walk's stack. `just stack` judges the
+line with the others.
+
+**Flash.** In `fwq` the crate's own symbols are 21 and 3,058 B on
+`size`, a floor, since LTO inlines the kernels into them. The `release`
+names build links 32 symbols and 17,352 B, which is two copies of 16
+symbols and 8,676 B: without LTO the fixture's library and `fwq` each
+instantiate the generic walk. That is rects, rounded rects, borders and
+clips for one format with a painter that places nothing. T92.43 links the canvas into a gated firmware and prices
+it there.
+
+**The firmwares the gates judge did not change.** No source of theirs
+did, and `just firmware-delta 087cb81b` reads `firmware` −50,
+`firmware_interactive` +10 (bound 550), `firmware_bind` +0,
+`firmware_cascade` −4 and `firmware_timer` −4 B of `.text`, and −4 B of
+`.rodata` on each: the optimiser's, from one more module in the core and
+more functions in the fixture's unit. None of them names the device
+crate, and none links a symbol of it.
+
 ### A timer, below std — M92/T92.31 (2026-11-18)
 
 `Timers`, `Outbox` and `Subs` were fixed arrays in a module gated on

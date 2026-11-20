@@ -177,6 +177,27 @@ else
     echo "stack: driver: a cold frame is $dframe B on the driver and $hframe B by hand, $((dframe - hframe)) B apart (model $dmodel, budget $BUDGET; a record)"
 fi
 
+# The device canvas (M92/T92.41, docs/seams-decision.md §6). fwq paints
+# the interactive tree through fulgurite-device into an 8-row line buffer
+# of RGB565, thirty bands, and prints a fold of every pixel it would send
+# a panel. The host build prints the same line (`host_out`, above): the
+# canvas takes the core's square root on a host as on the device, so
+# equal lines are the device's arithmetic producing the host's pixels.
+# The setup is held before the comparison: pixels were inked, and the
+# whole panel was sent.
+band_dev=$(printf '%s\n' "$out" | grep -E '^band: frame fold ')
+band_host=$(printf '%s\n' "$host_out" | grep -E '^band: frame fold ')
+if [ -z "$band_dev" ] || [ -z "$band_host" ]; then
+    fail "no 'band:' line from fwq ('$band_dev') or from the host build ('$band_host') -- the device canvas did not run or its line was reworded"
+else
+    echo "stack: device canvas, under qemu:  ${band_dev#band: }"
+    echo "stack: device canvas, on the host: ${band_host#band: }"
+    read -r sent inked <<<"$(printf '%s\n' "$band_dev" | sed -nE 's/.* ([0-9]+) px sent, ([0-9]+) inked, .*/\1 \2/p')"
+    [ "${sent:-0}" -eq 76800 ] || fail "the device canvas sent ${sent:-no} px under qemu, expected the panel's 76800"
+    [ "${inked:-0}" -gt 0 ] || fail "the device canvas inked ${inked:-no} px under qemu -- a frame in which nothing was drawn compares equal to anything"
+    [ "$band_dev" = "$band_host" ] || fail "the device canvas's pixels differ between the device and the host build of the same no_std crates"
+fi
+
 # The dev profile, recorded: not the budget's profile (§2.6).
 if dev=$(firmware_build_one fwq); then
     dout=$(run "$dev")

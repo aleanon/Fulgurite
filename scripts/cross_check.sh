@@ -114,6 +114,9 @@ for t in "${TARGETS[@]}"; do
     check "$t" "fulgurite" -p fulgurite
     check "$t" "fulgurite-widgets" -p fulgurite-widgets
     check "$t" "fulgurite-shell" -p fulgurite-shell
+    # M92/T92.41: the device canvas is `no_std` and names no platform, so
+    # it must build wherever the core does, with every feature.
+    check "$t" "fulgurite-device, all features" -p fulgurite-device --all-features
     f=$(with "")
     check "$t" "fulgurite-winit, no default features" -p fulgurite-winit --no-default-features ${f:+--features "$f"}
     check "$t" "fulgurite-winit, default features" -p fulgurite-winit ${f:+--features "$f"}
