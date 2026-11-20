@@ -3007,7 +3007,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-mem-9 | S3 | T92.71 | open | memory-footprint |
 | R-g-mem-10 | S3 | T92.70 | open | memory-footprint |
 | R-g-mem-11 | S3 | T92.2 | fixed | `e2f4f28f`; the shipping profiles exist and are measured |
-| R-g-emb-3 | S2 | T92.40 | open | embedded |
+| R-g-emb-3 | S2 | T92.40 | fixed | `907595c1`; the interactive firmware linked 6 str-panic symbols against a bound of 0; 0 now; 140 B on the gated column, 3,598 B on release |
 | R-g-emb-4 | S2 | T92.43 | open | embedded |
 | R-g-emb-5 | S3 | T92.30 | decided-against | `b4802955`; kill fired: the driver twin is +4,040 B over the completed hand twin (bound 550) and 152 B over the stack model; firmwares keep their loops, `Host` runs on the driver (`26353513`) |
 | R-g-emb-7 | S3 | T92.44 | open | embedded |
@@ -3046,7 +3046,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-raster-8 | S3 | T92.64 | open | software-raster |
 | R-g-raster-9 | S3 | T92.65 | open | plausible; software-raster |
 | R-g-raster-11 | S4 | T92.22 | fixed | `df2c2ae5`; a GPU build listed softbuffer 1 against a bound of 0; without the presenter feature it lists 0 |
-| R-g-raster-12 | S4 | T92.41 | open | software-raster |
+| R-g-raster-12 | S4 | T92.41 | fixed | `96c056a2`; an opaque destination is a stated limit; a no_std device canvas paints 4,642 px under qemu, fold equal to the host, 0 px from the desktop canvas |
 | R-g-raster-13 | S4 | T92.94 | open | software-raster |
 | R-g-gpu-1 | S3 | T92.55 | open | plausible; gpu-backend |
 | R-g-gpu-2 | S2 | T92.80 | open | gpu-backend |
@@ -3066,7 +3066,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-feat-7 | S3 | T92.24 | not-reproduced | T92.24: a type error under the dialogs feature already failed an existing row; the feature alone is added to `just backends` at `455e6130` |
 | R-g-feat-8 | S4 | T92.25 | open | feature-flags |
 | R-g-feat-9 | S3 | T92.23 | fixed | `e2e8da51`; a third-party widget behind its own feature published nothing; role and value now, in a fixture outside the crates |
-| R-g-feat-10 | S4 | T92.41 | open | feature-flags; decided there with the device renderer |
+| R-g-feat-10 | S4 | T92.41 | split | shadow, line and image fixed at `96c056a2` as capability features of the device crate; gradient decided-against there: its axis needs cos and sin, which the core has only with std |
 | R-g-feat-11 | S3 | T92.21 | fixed | `5b117774`; one GPU back end is nameable; 43 GPU tests pass on a Vulkan-only build under lavapipe |
 | R-g-feat-14 | S4 | T92.25 | open | plausible; feature-flags |
 | R-g-trait-1 | S2 | T92.91 | fixed | `c1980b8f`; a wrapper that is the tree cost +12,600 B of tables, now +120 B; as a field it never paid |
@@ -3078,7 +3078,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-trait-9 | S3 | T92.94 | open | trait-architecture |
 | R-g-trait-10 | S3 | T92.20 | fixed | `a1b38205`, `5b117774`; windowing and GPU back ends are features; a Vulkan-only build lists 0 GLES and 0 web features |
 | R-g-trait-11 | S3 | T92.93 | fixed | `679c3e50`; a horizontal wheel line was lost; the event carries both axes in 16 B and a horizontal scroller reads its own |
-| R-g-trait-12 | S3 | T92.46 | open | trait-architecture; half (b) closes as documented there |
+| R-g-trait-12 | S3 | T92.46 | fixed | `e8ff8a51`; a window presents through the renderer trait with damage and resources; a toy renderer outside the crates draws the window frame, 0 bytes from headless |
 | R-g-trait-13 | S4 | T92.25 | open | trait-architecture |
 | R-g-api-1 | S2 | T92.90 | fixed | `643d2336`; two hosts of one program read each other's rows through a thread-local; a row bind is lent the state; the grid kill was read under load |
 | R-g-api-2 | S3 | T92.98 | fixed | `4caccd8a`; the derive refused a generic struct; a row generic over state builds under two types, +8 B over its concrete twin |
@@ -3175,4 +3175,9 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-36 | S3 | T92.96 | open | T92.23: an accessibility action on a control in a repeater row is routed only when it is the default action |
 | R-g-close-37 | S4 | T92.96 | open | T92.23: the action mapping drops a text set-value and every scroll action; the instance id asserts in debug builds only |
 | R-g-close-38 | S3 | T92.96 | open | T92.99: a repeater's or a select's rows are invisible to the unwired lint and to every per-node audit |
+| R-g-close-39 | S3 | T92.47 | open | T92.46: the provided render shorthand lets a wrapper drop damage, page, images and text; about 300 call sites keep it alive |
+| R-g-close-40 | S3 | T92.56 | open | T92.46: the shot variable draws with the shell canvas whatever renderer the program named |
+| R-g-close-41 | S3 | T92.96 | open | T92.40: the edit boundary walk panics on an offset inside a character on the alloc tier |
+| R-g-close-42 | S4 | T92.72 | open | T92.41: a pill shadow with a fractional centre blends one column twice on an inner row; the device canvas mirrors it |
+| R-g-close-43 | S3 | T92.100 | open | T92.41: the kernel move was judged under load 24 to 52; code size agrees to 39 B, a quiet timing is owed |
 <!-- ledger:end -->

@@ -1531,3 +1531,33 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: The per-node audit walks the main table only, so an unwired control, a dropped entry or a contrast failure inside a row template is never reported.
 - Showing: A reading, made while building the unwired lint in T92.99. Not shown red.
 - Fix: Walk arenas in the audit, as the deep sheet lint already does.
+
+**R-g-close-39: the renderer keeps a provided shorthand a wrapper can call by mistake**
+- Severity S3. Goal: modularity. Location: `crates/fulgurite/src/render.rs`. Task: T92.47.
+- Claim: The old three-argument render is kept as a provided method over the required scene method. A wrapper that forwards it drops the damage, the page, the images and the text painter, which is the provided-method shape AGENT.md records.
+- Showing: T92.46's own injection: such a wrapper is asked for 9,600 px where the region is 3,844. Kept to spare about 300 call sites.
+- Fix: Remove it under D4; the call sites build a scene.
+
+**R-g-close-40: a shot is not the window's frame when a program names its renderer**
+- Severity S3. Goal: modularity. Location: `crates/fulgurite-winit/src/lib.rs`. Task: T92.56.
+- Claim: The shot path draws with the shell canvas whatever renderer the program supplied.
+- Showing: A reading, made while building T92.46. Not shown red.
+- Fix: The shot asks the program's renderer.
+
+**R-g-close-41: the edit boundary walk can panic inside a character**
+- Severity S3. Goal: embedded. Location: `crates/fulgurite-widgets/src/edit.rs`. Task: T92.96.
+- Claim: With grapheme data, the previous-boundary walk panics on an offset inside a character, inside the segmentation crate's cursor.
+- Showing: A reading, made while building T92.40. Not shown red.
+- Fix: Clamp the offset to a boundary before the walk.
+
+**R-g-close-42: a pill shadow blends one column twice**
+- Severity S4. Goal: speed. Location: `crates/fulgurite-shell/src/software.rs`. Task: T92.72.
+- Claim: On an inner row of a pill-shaped shadow whose centre is fractional and whose radius is between 1 and 1.5, one column is blended twice. The device canvas mirrors it to keep parity at 0.
+- Showing: A reading, made while building T92.41. Not shown red.
+- Fix: Fix both canvases in one commit, with the parity gate.
+
+**R-g-close-43: the kernel move was timed on a loaded machine**
+- Severity S3. Goal: speed. Location: `docs/results-wide-stores.md`. Task: T92.100.
+- Claim: T92.41's kill reads the canvas's timings after its scalar kernels moved to the core. Both interleaved runs were taken at a load of 24 to 52.
+- Showing: No candidate median is above its parent maximum; the canvas's 33 functions are 60,764 B before and 60,803 B after, with 0 kernels out of line. Two profile rows read higher in both runs and not when pinned to one core.
+- Fix: Re-run on a quiet machine before group 4 closes.
