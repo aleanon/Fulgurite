@@ -713,7 +713,10 @@ floats:
 
 # Regenerate the embedded fixture's baked face (M13/T13.7). Only needed
 # when the size or the source font changes; the committed face.rs is
-# checked byte-for-byte by fixtures/embedded/tests/baked_face.rs.
+# checked byte-for-byte by fixtures/embedded/tests/baked_face.rs, against
+# a live render and against the baker's own output. The baker takes a
+# character set, a depth and a name for an application's own face
+# (M92/T92.42): `cargo run -p bake-font` with no arguments says how.
 
 # Re-bake fixtures/embedded/src/face.rs from a system TTF.
 bake-font font="/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf" px="16":
@@ -808,7 +811,7 @@ thumb:
     cargo check -p fulgurite-device --target thumbv7em-none-eabihf
     cargo clippy -p fulgurite-device --target thumbv7em-none-eabihf -- -D warnings
     cargo clippy -p fulgurite-device --target thumbv7em-none-eabihf --all-features -- -D warnings
-    out=$(cargo test -q -p fulgurite-device --all-features --test parity 2>&1) || { echo "$out"; exit 1; }; echo "$out" | grep -q '^test result: ok. 9 passed' || { echo "$out"; echo "thumb: FAIL -- the device canvas's parity did not run its nine tests"; exit 1; }
+    out=$(cargo test -q -p fulgurite-device --all-features --test parity 2>&1) || { echo "$out"; exit 1; }; echo "$out" | grep -q '^test result: ok. 10 passed' || { echo "$out"; echo "thumb: FAIL -- the device canvas's parity did not run its ten tests"; exit 1; }
     # The linked-firmware gates (.bss statics, .text ceiling and headline)
     # moved to `firmware`, in `test` (M43/T43.13). The flash ceiling
     # docs/results-embedded.md stated on 2026-09-05 went unchecked until

@@ -40,3 +40,6 @@ fulgurite = { path = "../fulgurite" }
 fulgurite-shell = { path = "../fulgurite-shell", features = ["session"] }
 text-paint = { path = "../../fixtures/text-paint" }
 embedded = { path = "../../fixtures/embedded" }
+# The baker (M92/T92.42): the parity test draws a 4-bit bake of the
+# pinned face through both canvases.
+bake-font = { path = "../../fixtures/bake-font" }

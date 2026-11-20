@@ -192,9 +192,13 @@ if [ -z "$band_dev" ] || [ -z "$band_host" ]; then
 else
     echo "stack: device canvas, under qemu:  ${band_dev#band: }"
     echo "stack: device canvas, on the host: ${band_host#band: }"
-    read -r sent inked <<<"$(printf '%s\n' "$band_dev" | sed -nE 's/.* ([0-9]+) px sent, ([0-9]+) inked, .*/\1 \2/p')"
+    read -r sent inked text <<<"$(printf '%s\n' "$band_dev" | sed -nE 's/.* ([0-9]+) px sent, ([0-9]+) inked, ([0-9]+) of them text, .*/\1 \2 \3/p')"
     [ "${sent:-0}" -eq 76800 ] || fail "the device canvas sent ${sent:-no} px under qemu, expected the panel's 76800"
     [ "${inked:-0}" -gt 0 ] || fail "the device canvas inked ${inked:-no} px under qemu -- a frame in which nothing was drawn compares equal to anything"
+    # M92/T92.42: the labels are drawn, from the baked face in flash. The
+    # count is what the frame inks over the same frame with no text
+    # painter; 0 is a frame of shapes, which is what this drew until then.
+    [ "${text:-0}" -gt 0 ] || fail "the device canvas drew ${text:-no} px of text under qemu -- the baked face's labels are not in the frame"
     [ "$band_dev" = "$band_host" ] || fail "the device canvas's pixels differ between the device and the host build of the same no_std crates"
 fi
 

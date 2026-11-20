@@ -1043,10 +1043,10 @@ under the crate's `alloc` feature. Where building differs:
   so a band copies sixteen placements at a time (384 B) and places a
   longer run again for each further sixteen. T92.42's baked placer can
   hand out placements that outlive the call and remove both.
-- **Text is not drawn on the device yet.** The band is generic over
-  `TextPaint` and ships `NoText`; the only no-allocator painter is
-  T92.42's. The qemu showing is therefore the tree's shapes, not its
-  labels.
+- **Text was not drawn on the device at T92.41.** The band is generic
+  over `TextPaint` and ships `NoText`, and no painter without an
+  allocator existed. The qemu showing then was the tree's shapes;
+  T92.42's draws its labels ("Built — T92.42", below).
 - **The qemu showing does not go through the driver.** No firmware
   runs on it (T92.30's kill), so the fixture paints each band with
   `pass::paint`, which is what a hand-assembled loop calls. The band is
@@ -1054,6 +1054,40 @@ under the crate's `alloc` feature. Where building differs:
   `fixtures/embedded/tests/band.rs` runs one frame through the driver
   into the checksum and replays it into thirty bands and into one, and
   the two are one frame.
+
+### Built — T92.42 (2026-11-20): the baked face draws
+
+Section 5 expected T92.42 to implement its trait for the baked face in
+the core. It does not, and the reason is the trait's own shape:
+`TextPaint::place` lends a slice, and a painter with no allocator has
+nowhere to keep one. What is built:
+
+- **The placer is the face's, and it keeps nothing.**
+  `BakedFace::place` shapes the run through the measurer's own `shape`
+  and hands each inked glyph's placement to a closure. No buffer, so no
+  bound on a run's length and nothing to size.
+- **`Band::baked` is the blitter.** A band holds either a `TextPaint`
+  or a baked face. Over a face it blends each glyph from the face's
+  coverage as the placer reaches it: the sixteen-placement copy and the
+  re-placing of a longer run, which T92.41 needed for any `TextPaint`,
+  are not on that path. It is not a trait, so there is no wrapper to
+  forward it wrongly.
+- **`TextPaint` over a baked face stays in `fixtures/text-paint`**,
+  which has an allocator: it collects the core placer's placements. So
+  the desktop canvas, a band over that painter and `Band::baked` share
+  one placer and are one frame (0 px, the parity test).
+- **A size the face was not baked at: the bitmap is scaled**, to the
+  nearest source pixel, by one function every painter of a baked face
+  calls (`BakedFace::sample_scaled`). The other answer, drawing at the
+  baked size and stopping the measurer from scaling, would have moved
+  every laid-out box that names a size, and made `font-size` do nothing
+  on a device. A second size that should look right is a second face.
+- **Depth is the face's**: 8, 4, 2 or 1 bits a pixel, rows on byte
+  boundaries. A painter reads samples (`BakedFace::sample`), not a
+  slice, so a renderer that wants a slice builds one.
+- **The baker is a library and a command**, with the character set, the
+  depth and the face's name as arguments. It stays under `fixtures/`:
+  moving it into `crates/` is for when publishing is in scope (D10).
 
 ### Reason
 

@@ -7,24 +7,26 @@
 //! coverage in `const` data, no font library — so the software canvas and
 //! a session draw and measure text with nothing of fontdue linked.
 //!
-//! **Written to be moved.** T92.42 promotes the placer into the core as
-//! the baked face's own; it lives here until then because it keeps its
-//! placements in a `Vec`, and the core's leaf tier has no allocator.
+//! **The placer is the core's** (`BakedFace::place`, promoted from here by
+//! T92.42). What stays here is what needs an allocator: `TextPaint` lends
+//! a run's placements as a slice, so this painter collects them in a
+//! `Vec`, which the core's leaf tier cannot.
 //!
-//! **It reuses the face's line breaking**: placing shapes the run through
-//! `BakedFace::shape`, the measurer's own method, and places one glyph per
-//! cluster it reports. Measure and paint cannot break a line differently,
-//! because one function breaks it.
+//! **It reuses the face's line breaking**: the placer shapes the run
+//! through `BakedFace::shape`, the measurer's own method, and places one
+//! glyph per cluster it reports. Measure and paint cannot break a line
+//! differently, because one function breaks it.
 //!
-//! **One size.** A baked face holds coverage at the size it was baked at.
-//! A run at another size is placed at that size's advances and drawn with
-//! the baked bitmaps, unscaled; T92.42 decides what a device does there.
+//! **One size, scaled.** A baked face holds coverage at the size it was
+//! baked at. A run at another size is placed at that size's advances and
+//! drawn from the baked bitmap scaled to the nearest source pixel, by the
+//! face's own rule (`BakedFace::sample_scaled`), as a device draws it.
 #![forbid(unsafe_code)]
 
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
-use fulgurite::cx::{Cluster, GlyphSink, TextMeasure};
+use fulgurite::cx::{GlyphSink, TextMeasure};
 use fulgurite::font::BakedFace;
 use fulgurite::text::{GlyphKey, Placement, TextPaint};
 use fulgurite::Size;
@@ -62,72 +64,46 @@ impl Faces {
 pub struct BakedPaint {
     faces: Arc<Faces>,
     placed: Vec<Placement>,
-    clusters: Vec<Cluster>,
 }
 
 impl BakedPaint {
     pub fn new(faces: Arc<Faces>) -> Self {
-        BakedPaint { faces, placed: Vec::new(), clusters: Vec::new() }
-    }
-}
-
-/// Collects a shape's clusters; the core's own `Vec` sink is behind its
-/// `alloc` feature, which a fixture must not turn on for the core.
-struct Sink<'a>(&'a mut Vec<Cluster>);
-
-impl GlyphSink for Sink<'_> {
-    fn cluster(&mut self, c: Cluster) {
-        self.0.push(c);
+        BakedPaint { faces, placed: Vec::new() }
     }
 }
 
 impl TextPaint for BakedPaint {
+    /// The face's own placer (`BakedFace::place`, in the core since
+    /// M92/T92.42), collected: this painter keeps a run because
+    /// `TextPaint` lends a slice, which a painter with no allocator
+    /// cannot. A device draws the same placements as they arrive
+    /// (`fulgurite_device::Band::baked`).
     fn place(&mut self, text: &str, px: f32, weight: f32, line_height: u8, max_w: f32) -> (&[Placement], Size) {
-        let mut face = self.faces.current();
-        self.clusters.clear();
+        let face = self.faces.current();
         self.placed.clear();
-        let size = face.shape(text, px, weight, max_w, &mut Sink(&mut self.clusters));
-        // The face's own spacing, or the command's pitch with each line at
-        // half-leading inside it (`Cmd::Text`'s rule, M80/T80.1).
-        let nls = face.line_height(px);
-        let k = if face.px > 0.0 { px / face.px } else { 1.0 };
-        let (step, lead, height) = if line_height == 0 {
-            (nls, 0.0, size.h)
-        } else {
-            let pitch = fulgurite::cx::pitch(line_height, px);
-            let deficit = (nls - pitch).max(0.0);
-            let lines = self.clusters.last().map_or(1, |c| c.line as u32 + 1);
-            ((pitch), (pitch - nls) / 2.0 + deficit / 2.0, fulgurite::cx::pitched_height(lines, line_height, px, nls).ceil())
-        };
-        for c in &self.clusters {
-            let Some(ch) = text.get(c.byte as usize..).and_then(|s| s.chars().next()) else { continue };
-            let Some(i) = face.glyphs.iter().position(|g| g.ch == ch) else { continue };
-            let g = &face.glyphs[i];
-            if g.w == 0 || g.h == 0 {
-                continue;
-            }
-            self.placed.push(Placement {
-                // The baked size, whatever size the run asked for: the
-                // coverage is the baked bitmap's.
-                key: GlyphKey { px_bits: face.px.to_bits(), index: i as u16, face: 0, phase: 0 },
-                x: c.x + g.left as f32,
-                y: (c.line as f32 * step + lead + face.ascent * k - g.top as f32).round(),
-                w: g.w as u32,
-                h: g.h as u32,
-            });
-        }
-        (&self.placed, Size { w: size.w, h: height })
+        let placed = &mut self.placed;
+        let size = face.place(text, px, weight, line_height, max_w, &mut |p| placed.push(*p));
+        (&self.placed, size)
     }
 
+    /// Lent straight from the face's blob where that is what is asked
+    /// for: 8 bits a pixel at the baked size, which on a device is flash.
+    /// At another size or depth the bitmap is built for the call, by the
+    /// face's one scaling rule (`BakedFace::sample_scaled`), so it is the
+    /// pixels a device draws.
     fn coverage(&self, key: GlyphKey, f: &mut dyn FnMut(u32, u32, &[u8])) {
         let face = self.faces.current();
-        if key.px_bits != face.px.to_bits() || key.face != 0 {
+        if key.face != 0 {
             return;
         }
-        if let Some(g) = face.glyphs.get(key.index as usize) {
-            // Lent straight from the face's blob: on a device, from flash.
-            f(g.w as u32, g.h as u32, face.coverage(g));
+        let Some(g) = face.glyphs.get(key.index as usize) else { return };
+        let px = f32::from_bits(key.px_bits);
+        let (w, h) = face.drawn(g, px);
+        if face.bpp == 8 && (w, h) == (g.w as u32, g.h as u32) {
+            return f(w, h, face.coverage(g));
         }
+        let cov: Vec<u8> = (0..h).flat_map(|y| (0..w).map(move |x| face.sample_scaled(g, w, h, x, y))).collect();
+        f(w, h, &cov);
     }
 
     fn generation(&self) -> u32 {

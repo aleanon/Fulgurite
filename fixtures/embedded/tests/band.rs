@@ -17,8 +17,9 @@ use fulgurite_device::Rgb565;
 ///
 /// *Injection:* `band_walk` gives each 8-row band a `y0` one row low:
 /// "thirty bands are not the frame one band draws". The count of inked
-/// pixels stays 4,642, every band being off alike, which is why the fold
-/// is what is compared.
+/// pixels stays what it was, every band being off alike, which is why the
+/// fold is what is compared. *And, for the labels:* `Band::run_baked`
+/// returns before placing: "only 0 px of the frame are the labels'".
 #[test]
 fn the_device_tree_is_painted_band_by_band() {
     let run = band_run();
@@ -26,6 +27,9 @@ fn the_device_tree_is_painted_band_by_band() {
     assert_eq!(run.bands, SURFACE.1 / BAND_ROWS);
     assert_eq!(run.px, SURFACE.0 * SURFACE.1, "the whole panel is sent");
     assert!(run.inked > 2000, "setup: only {} px were inked", run.inked);
+    // The labels are drawn (M92/T92.42): the frame inks pixels that the
+    // same frame with no text painter does not.
+    assert!(run.text > 300, "only {} px of the frame are the labels': the baked face did not draw", run.text);
     assert_eq!(run.uncarried, 0, "the fixture's tree uses a command this build of the canvas does not carry");
     // The frame as one band of every row: the same pixels in the same
     // order, so the same fold. A band that drew at the wrong rows, or
@@ -65,7 +69,7 @@ fn the_drivers_replay_paints_bands() {
     use fulgurite::driver::Parts;
     use fulgurite::event::InputState;
     use fulgurite::{pass, NodeState, Style};
-    use fulgurite_device::{Band, NoText};
+    use fulgurite_device::Band;
 
     let mut dev = Device::new();
     let mut st = [NodeState::default(); DEVICE_NODES];
@@ -100,8 +104,7 @@ fn the_drivers_replay_paints_bands() {
         let page = <Rgb565 as fulgurite_device::Pixel>::from_rgb(BAND_PAGE.0, BAND_PAGE.1, BAND_PAGE.2);
         let mut y0 = 0;
         while y0 < SURFACE.1 {
-            let mut text = NoText;
-            let mut band = Band::new(&mut line, SURFACE.0, y0, &mut text);
+            let mut band = Band::baked(&mut line, SURFACE.0, y0, embedded::face::FACE);
             band.clear(BAND_PAGE);
             drv.replay(parts!(), &mut band);
             assert_eq!(band.uncarried(), 0);

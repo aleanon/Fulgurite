@@ -58,7 +58,7 @@ that produces real sections.
 | `.text` | ≤ 46 KB | **17,092 B** (16.7 KB) | 31,770 B | **pass**, at 36.3% of budget; measured 2026-11-18 at the D15 switch. The `release` figure is +76 B over the 31,694 B this row held from M91's group 5 close (2026-10-15, "M91, against the reviewed commit" below) |
 | `.bss` + `.data` | zero framework symbols | **1 symbol, 4 B, exempted** | the same | **pass** — the fixture's own `SINK` (`scripts/bss.allow`) |
 | `.data` | 0 B | **0 B** in all five binaries | 0 B | **pass**; asserted by `scripts/check_bss.sh` since M52/T52.3 — the interactive and bind-only builds had 4 B, one binding's cache (F-NEW-1) |
-| `.rodata` | — | 12,200 B | 13,336 B | of which the baked face is most; 9,010 B at T13.7 |
+| `.rodata` | — | 11,480 B | 13,336 B | of which the baked face is most: 9,010 B of coverage (T13.7) and 95 records of 16 B. The `size` figure is M92/T92.42's ("The baked face draws" below: the record was 24 B and the section 12,236 B); the `release` one is the D15 switch's and was not re-measured |
 | Flash image (`.text` + `.rodata` + `.ARM.exidx`) | ≤ 512 KB flash | **29,308 B** (28.6 KB) | 45,122 B | 5.6% of the part. `size -A`'s own total, which this row carried until D15 (44,167 B at M82/T82.7, on `release`), also counts `.comment`, `.ARM.attributes` and, in the gates' unstripped `size` build, 30.6 KB of `.debug_*` that never reaches the device |
 | RAM, 100 nodes | ≤ 24 KB | **16.8 KB** state + style | the same | **pass**; measured at M86/T86.1 (2026-10-06), below — `Style` 84 B, `NodeState` 88 B; a type's size, which no profile moves |
 | Stack | ≤ 4 KB | **1,232 B** a cold frame (model 1,328) | 1,296 B | **pass**, measured under qemu by `just stack` since M52/T52.6, on `size` since D15 (2026-11-18), and 8 B more since M92/T92.90, the state `LayoutCx` lends a row bind (1,224 B before it); the `release` figure is M92/T92.2's ("The profile a consumer ships" below; it read 1,216 B at the T85.1 stack fix, 2026-10-06, and 1,408 B before that fix, over the model); dev 6,996 B at M52, recorded not gated — below |
@@ -376,8 +376,9 @@ it was.
 (`docs/seams-decision.md` §6). The fixture paints its interactive tree
 through it into an 8-row line buffer of RGB565 (5,120 B, the caller's),
 thirty bands for the 320 by 240 panel, on the host and in `fwq` under
-qemu. Text is not drawn: the band is given a painter that places
-nothing until the baked face has one that needs no allocator (T92.42).
+qemu. At T92.41 text was not drawn: the band was given a painter that
+places nothing. T92.42 draws it ("The baked face draws", below), and the
+table here is the frame of shapes as it was measured then.
 
 | | under qemu, `size` | on the host |
 |---|---|---|
@@ -416,6 +417,97 @@ did, and `just firmware-delta 087cb81b` reads `firmware` −50,
 `.rodata` on each: the optimiser's, from one more module in the core and
 more functions in the fixture's unit. None of them names the device
 crate, and none links a symbol of it.
+
+### The baked face draws — M92/T92.42 (2026-11-20)
+
+`BakedFace::place` is the face's own placer, in the core: it breaks
+lines by calling the measurer's `shape` and hands each inked glyph to a
+closure, keeping nothing. `Band::baked` blends each one from the face's
+coverage as it arrives (`docs/seams-decision.md` §6, "Built — T92.42").
+
+**On the target.** `fwq` under qemu paints the fixture's interactive
+tree with its labels, thirty bands of RGB565, and `just stack` holds its
+line equal to the host's and its text count above 0:
+
+| | under qemu, `size` | on the host |
+|---|---|---|
+| fold of every pixel sent | `0x5287b2e4cbc8cbbb` | `0x5287b2e4cbc8cbbb` |
+| pixels that are not the page | 5,162 | 5,162 |
+| of them, inked only by the labels | 520 | 520 |
+| commands the canvas did not carry | 0 | 0 |
+
+The label count is the frame's ink less the same frame's with no text
+painter, so a label over a control's own fill is not in it. With
+`Band::run_baked` returning before it places, the host test reads "only
+0 px of the frame are the labels'".
+
+**Stack.** One band's walk is **1,248 B** on `size` with the labels
+drawn, against 1,104 B when no text was (above). The 144 B are the
+placer, the shaper under it and the blit; the sixteen-placement copy a
+band makes for any other painter (384 B) is in a function of its own
+that a baked band does not call.
+
+**Flash, in `fwq`** (not a gated binary): `.text` 102,072 B to
+103,664 B, **+1,592 B** for the placer, the scaled blit and the packed
+sample, on `size`. T92.43 links them into a gated firmware.
+
+**The glyph record is 16 B, from 24** (R-g-emb-10). The bearings are
+`i8` beside the two `u8` sizes; they were `i32`. The arm is `.rodata` by
+`size -A`, before and after, on `size` (`just firmware-delta 9dde0daa`);
+a section's size has no spread, so the default kill reads on the
+difference alone:
+
+| binary | `.rodata` before | after | | `.text` |
+|---|---:|---:|---:|---:|
+| `firmware` | 12,236 | 11,480 | −756 | −8 |
+| `firmware_interactive` | 17,056 | 16,300 | −756 | −8 (K4 bound 550) |
+| `firmware_bind` | 12,908 | 12,156 | −752 | −8 |
+| `firmware_cascade` | 13,044 | 12,292 | −752 | −8 |
+| `firmware_timer` | 12,488 | 11,736 | −752 | −8 |
+
+95 records of 8 B is 760; the face's new depth byte and alignment take
+back 4 or 8. **Not taken: 12 B**, with the advance as fixed point and
+the character as `u16`. The advance is compared bit for bit with the
+rasteriser's by T13.7's gate, and a fixed-point one moves every measured
+width of a face whose advances are not on its grid; it would save a
+further 380 B.
+
+**Depth below 8 bits a pixel** (R-g-text-11). The plan's rule: a packed
+blob breaks T13.7's byte comparison, so it is decided against unless the
+arm shows more than K4 (550 B). It shows more. The same face, the
+blob's bytes at each depth (`fixtures/embedded/tests/baked_face.rs`
+prints them, and holds every sample of every glyph to the live render
+quantised to that depth):
+
+| bits a pixel | coverage | less than 8 bpp |
+|---:|---:|---:|
+| 8 | 9,010 B | |
+| 4 | 4,770 B | 4,240 B |
+| 2 | 2,635 B | 6,375 B |
+| 1 | 1,676 B | 7,334 B |
+
+So depth is the face's field (`BakedFace::bpp`) and the baker's flag,
+and a device chooses. **The fixture's face stays at 8**, which is what
+keeps T13.7's comparison byte for byte, so no gated firmware above is
+smaller for this: the figures are what a device that bakes at 4 saves.
+Rows start on a byte, which is why 4 bits is 4,770 B and not 4,505.
+
+**A size the face was not baked at** is the baked bitmap scaled to the
+nearest source pixel (`BakedFace::sample_scaled`), the measurer scaling
+its advances as it always did. The fixture's title is 18 px on a 16 px
+face: laid out 97 by 21, its glyph boxes reach 0 px past that box and
+0 px are inked outside it (bound 0 each), 654 px inside; at 12 px, 65 by
+14, 0 and 0, 336 inside. A painter that does not scale fails by name at
+18 ("the title was drawn at the baked size") and, past that assertion,
+at 12 (1 px past the box, 25 px outside).
+
+**The same pixels as the desktop.** The shell's canvas over a
+`TextPaint` of the face, a band over that same `TextPaint`, and
+`Band::baked` draw one frame of text at the baked size, above it, below
+it and wrapped, at a pitch, translucent and clipped: **0 px** apart, at
+8 bits a pixel (2,617 px of text) and at 4 (2,456), in
+`crates/fulgurite-device/tests/parity.rs`. With the band sampling
+unscaled, 1,413 px differ.
 
 ### A timer, below std — M92/T92.31 (2026-11-18)
 

@@ -10,3 +10,8 @@ publish = false
 # the line -- which is the whole reason M13/T13.7 exists.
 [dependencies]
 fontdue = "0.9"
+# For `Baked::leak`: a baked face as the core's own type, in a host
+# process, so a test or a desktop preview draws what the generated source
+# would. No features: the embedded fixture's tests depend on this crate
+# and must keep the core `no_std`.
+fulgurite = { path = "../../crates/fulgurite", default-features = false }

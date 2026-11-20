@@ -1554,6 +1554,10 @@ pub struct BandRun {
     pub px: u32,
     /// Pixels that are not the page's colour.
     pub inked: u32,
+    /// How many of them only the labels inked: `inked` less what the
+    /// same frame inks with no text painter (M92/T92.42). A label over a
+    /// control's own fill is not in it, so it is a floor.
+    pub text: u32,
     /// Commands the canvas does not carry in this build, in one walk.
     pub uncarried: u32,
 }
@@ -1564,8 +1568,8 @@ impl core::fmt::Display for BandRun {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
-            "band: frame fold {:#018x}, {} bands of {} rows, {} px sent, {} inked, {} uncarried",
-            self.fold, self.bands, self.rows, self.px, self.inked, self.uncarried
+            "band: frame fold {:#018x}, {} bands of {} rows, {} px sent, {} inked, {} of them text, {} uncarried",
+            self.fold, self.bands, self.rows, self.px, self.inked, self.text, self.uncarried
         )
     }
 }
@@ -1573,18 +1577,23 @@ impl core::fmt::Display for BandRun {
 /// One band of an already laid-out tree, painted into `line` and folded
 /// into `run`: rows `y0..` of the panel, as many as `line` holds.
 ///
-/// Text is not drawn: the band is given [`fulgurite_device::NoText`]
-/// until the baked face has a placer that needs no allocator (T92.42).
+/// **Text is the baked face's** (M92/T92.42): `Band::baked` places each
+/// run with the face's own placer and blends it from the face's coverage,
+/// with no buffer between. `labels` false paints the same band with no
+/// text painter, which is how [`band_frame`] counts what the labels
+/// inked.
 pub fn band_walk<W: fulgurite::Widget>(
     ui: &W,
     st: &[NodeState],
     line: &mut [fulgurite_device::Rgb565],
     y0: u32,
+    labels: bool,
     run: &mut BandRun,
 ) {
     use fulgurite_device::{Band, NoText, Pixel, Rgb565};
-    let mut text = NoText;
-    let mut band = Band::new(line, SURFACE.0, y0, &mut text);
+    let mut none = NoText;
+    let mut band =
+        if labels { Band::baked(line, SURFACE.0, y0, face::FACE) } else { Band::new(line, SURFACE.0, y0, &mut none) };
     band.clear(BAND_PAGE);
     pass::paint(ui, st, &mut band);
     run.uncarried = run.uncarried.max(band.uncarried());
@@ -1602,7 +1611,8 @@ pub fn band_walk<W: fulgurite::Widget>(
 /// **The interactive tree, as pixels a panel would be sent** —
 /// M92/T92.41: laid out once, then painted through
 /// `fulgurite_device::Band` into an 8-row line buffer of RGB565, thirty
-/// times, top to bottom. No framebuffer, no list, no allocator.
+/// times, top to bottom. No framebuffer, no list, no allocator. Its
+/// labels are drawn from the baked face (M92/T92.42).
 ///
 /// Called by `tests/band.rs`, by the host binary and by `fwq` under
 /// qemu. The canvas takes the core's own square root on a host as on the
@@ -1632,11 +1642,17 @@ pub fn band_frame(line: &mut [fulgurite_device::Rgb565]) -> BandRun {
     let mut cx = LayoutCx::new(&mut face);
     pass::layout_with(&mut dev.ui, &mut cx, &sty, &mut st, VIEW);
     let rows = (line.len() as u32 / SURFACE.0).max(1);
+    // The frame with no labels first, for its count alone; then the
+    // frame, whose fold and pixels are the ones reported.
+    let mut shapes = BandRun::default();
     let mut run = BandRun { fold: 0xCBF2_9CE4_8422_2325, rows, ..BandRun::default() };
-    let mut y0 = 0;
-    while y0 < SURFACE.1 {
-        band_walk(&dev.ui, &st, line, y0, &mut run);
-        y0 += rows;
+    for (labels, into) in [(false, &mut shapes), (true, &mut run)] {
+        let mut y0 = 0;
+        while y0 < SURFACE.1 {
+            band_walk(&dev.ui, &st, line, y0, labels, into);
+            y0 += rows;
+        }
     }
+    run.text = run.inked.saturating_sub(shapes.inked);
     run
 }

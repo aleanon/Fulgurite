@@ -60,7 +60,7 @@ three implementations exist at different points on the cost curve:
 
 | implementation | needs | gives |
 |---|---|---|
-| `BakedFace` | nothing — a `&'static` table in flash | measures and draws without an allocator |
+| `BakedFace` | nothing — a `&'static` table in flash | measures and places without an allocator; `fulgurite-device`'s `Band::baked` draws it |
 | `FontMetrics` (`fontdue`) | `alloc`, `std` | real outlines, real metrics |
 | `fulgurite-text` | its own crate, reached by the shell's `shaping` feature | cluster-correct segmentation, Arabic joining, Indic reordering, bidi runs — **measured and painted** by a `FontStack` in `Shaping::Complex`, which a program chooses with `Program::shaping` |
 
@@ -68,6 +68,17 @@ three implementations exist at different points on the cost curve:
 `std` crate living in the shell, so until the baked face was written the
 embedded device had **no measurer at all** — and a fixture was laying out
 a `Label` whose glyphs nothing could draw.
+
+A baked face is the application's: `cargo run -p bake-font -- <font.ttf>
+<px> <out.rs>` writes one, with `--chars` for the characters (hex code
+points and ranges; printable ASCII if you say nothing), `--bpp` for the
+depth (8, 4, 2 or 1 bits a pixel) and `--name` for a second face in the
+same crate. It holds one size. A run at another size is advanced by a
+linear scale and drawn from the baked bitmap scaled to the nearest source
+pixel, so it is the right size and looks like a scaled bitmap; a second
+size that should look right is a second face.
+`docs/results-embedded.md` ("The baked face draws") has what the record
+and each depth cost in flash.
 
 ## Line height: a style field, CSS's rule
 

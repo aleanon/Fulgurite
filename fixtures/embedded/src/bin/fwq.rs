@@ -332,7 +332,7 @@ fn driver_frame() -> usize {
 fn band_walk_stack(dev: &Device, st: &[NodeState]) -> usize {
     let mut line = [fulgurite_device::Rgb565(0); (embedded::SURFACE.0 * embedded::BAND_ROWS) as usize];
     let mut run = embedded::BandRun::default();
-    let used = measure(&mut || embedded::band_walk(&dev.ui, st, &mut line, 16, &mut run));
+    let used = measure(&mut || embedded::band_walk(&dev.ui, st, &mut line, 16, true, &mut run));
     black_box(run.fold);
     used
 }
@@ -437,5 +437,5 @@ fn run() -> ! {
     say(format_args!("stack: band walk {band_stack} B / 4096 (model {model})"));
 
     say(format_args!("fwq: done"));
-    exit(landed && deck_fault.is_none() && ticks == 25 && one_ticks == 25 && eight_ticks == 25 && bands.inked > 0)
+    exit(landed && deck_fault.is_none() && ticks == 25 && one_ticks == 25 && eight_ticks == 25 && bands.inked > 0 && bands.text > 0)
 }

@@ -40,7 +40,7 @@
 //! | command | |
 //! |---|---|
 //! | rect, rounded rect, stroked rect, clip | always |
-//! | text | always, through the [`TextPaint`] it is given |
+//! | text | always: a baked face's ([`Band::baked`]), or any [`TextPaint`]'s ([`Band::new`]) |
 //! | shadow, line, image | a feature each, off by default |
 //! | gradient, path, glass | never: counted |
 //! | a custom shader | the bracket's fallback, clipped to its rect |
@@ -80,6 +80,7 @@ use fulgurite::display::{
     Affine, Color, GradShape, ImageId, Material, Painter, PathEl, PathPaint, Rect, Stops,
 };
 use fulgurite::raster::{self, clipped, cover, ClipStack, Math, Soft};
+use fulgurite::font::BakedFace;
 use fulgurite::text::{pen_of, round_half_away, GlyphKey, Placement, TextPaint};
 use fulgurite::Size;
 
@@ -174,6 +175,15 @@ impl TextPaint for NoText {
 /// chunk, which costs time and no memory.
 pub const RUN_CHUNK: usize = 16;
 
+/// What a band draws its text with.
+enum Text<'a, T> {
+    /// Any [`TextPaint`]: placed, copied out [`RUN_CHUNK`] at a time, and
+    /// blended from the coverage it lends.
+    Paint(&'a mut T),
+    /// A baked face, drawn from flash as it is placed ([`Band::baked`]).
+    Baked(BakedFace),
+}
+
 /// A band of a panel's rows, and the painter that draws into it.
 ///
 /// `px` is `width` pixels a row; row 0 of the slice is row `y0` of the
@@ -187,10 +197,69 @@ pub struct Band<'a, P: Pixel, T: TextPaint> {
     /// Slot 0 is this band, cut to the damage it was given
     /// ([`Band::within`]); a list's own scopes sit above it.
     clip: ClipStack,
-    text: &'a mut T,
+    text: Text<'a, T>,
     #[cfg(feature = "image")]
     images: Option<&'a dyn fulgurite::display::ImageSource>,
     uncarried: u32,
+}
+
+impl<'a, P: Pixel> Band<'a, P, NoText> {
+    /// **A band whose text is a baked face's** — M92/T92.42 (R-g-emb-10,
+    /// R-g-text-11): [`Band::new`], with every run placed by
+    /// [`BakedFace::place`] and blended straight from the face's
+    /// coverage, which on a device is flash.
+    ///
+    /// This is the painter with no allocator *and no buffer*. A
+    /// [`TextPaint`] lends a run's placements only until its next call,
+    /// and a glyph's coverage is asked of the same painter, so a band
+    /// over one copies [`RUN_CHUNK`] placements to the stack and places a
+    /// longer run again for each further chunk. A baked face keeps
+    /// nothing: each glyph is handed over as the shaper reaches it and
+    /// drawn there, so a run of any length is placed once and costs no
+    /// copy.
+    ///
+    /// The lines are the measurer's (`place` calls the face's own
+    /// `shape`), so a label is drawn in the box it was laid out in. A run
+    /// at a size the face was not baked at is the baked bitmap scaled to
+    /// the nearest source pixel ([`BakedFace::sample_scaled`]): the right
+    /// size, at a bitmap's quality.
+    ///
+    /// ```
+    /// use fulgurite::display::{Color, Painter};
+    /// use fulgurite::font::{BakedFace, Glyph};
+    /// use fulgurite_device::{Band, Rgb565};
+    ///
+    /// // A face of one glyph: a 2 x 2 block, in the application's flash.
+    /// static FACE: BakedFace = BakedFace {
+    ///     px: 8.0,
+    ///     line_height: 8.0,
+    ///     ascent: 6.0,
+    ///     glyphs: &[Glyph { ch: 'x', advance: 3.0, off: 0, w: 2, h: 2, left: 0, top: 2 }],
+    ///     cov: &[255, 255, 255, 255],
+    ///     bpp: 8,
+    /// };
+    /// let mut rows = [Rgb565(0xFFFF); 16 * 8];
+    /// let mut band = Band::baked(&mut rows, 16, 0, FACE);
+    /// band.text([0.0, 0.0, 16.0, 8.0], "xx", 8.0, Color(0, 0, 0, 255));
+    /// // The baseline is row 6 and the block is two rows above it; the
+    /// // second glyph is one advance along.
+    /// assert_eq!([rows[4 * 16], rows[4 * 16 + 1], rows[4 * 16 + 2], rows[4 * 16 + 3]].map(|p| p.0), [0, 0, 0xFFFF, 0]);
+    /// ```
+    pub fn baked(px: &'a mut [P], width: u32, y0: u32, face: BakedFace) -> Self {
+        let rows = if width == 0 { 0 } else { (px.len() / width as usize) as u32 };
+        let whole = [0.0, y0 as f32, width as f32, (y0 + rows) as f32];
+        Band {
+            px,
+            width,
+            y0,
+            rows,
+            clip: ClipStack::new(whole),
+            text: Text::Baked(face),
+            #[cfg(feature = "image")]
+            images: None,
+            uncarried: 0,
+        }
+    }
 }
 
 impl<'a, P: Pixel, T: TextPaint> Band<'a, P, T> {
@@ -206,7 +275,7 @@ impl<'a, P: Pixel, T: TextPaint> Band<'a, P, T> {
             y0,
             rows,
             clip: ClipStack::new(whole),
-            text,
+            text: Text::Paint(text),
             #[cfg(feature = "image")]
             images: None,
             uncarried: 0,
@@ -400,12 +469,26 @@ impl<'a, P: Pixel, T: TextPaint> Band<'a, P, T> {
     fn run(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, color: Color) {
         // A run paints inside its own rect, and is culled on it.
         let Some(run) = clipped(rect, self.clip.as_slice()) else { return };
+        match self.text {
+            Text::Baked(face) => self.run_baked(face, rect, run, s, size, weight, line_height, color),
+            Text::Paint(_) => self.run_chunked(rect, run, s, size, weight, line_height, color),
+        }
+    }
+
+    /// One run of a [`TextPaint`]: placed, copied out [`RUN_CHUNK`] at a
+    /// time, blended from the coverage it lends. Its own function, and not
+    /// inlined, so the copy's 384 B are on the stack only while a run of
+    /// this kind is drawn: a band over a baked face never pays them.
+    #[allow(clippy::too_many_arguments)]
+    #[inline(never)]
+    fn run_chunked(&mut self, rect: Rect, run: Rect, s: &str, size: f32, weight: f32, line_height: u8, color: Color) {
         let none = Placement { key: GlyphKey { px_bits: 0, index: 0, face: 0, phase: 0 }, x: 0.0, y: 0.0, w: 0, h: 0 };
         let mut from = 0;
         loop {
             let mut chunk = [none; RUN_CHUNK];
             let n = {
-                let (placed, _) = self.text.place(s, size, weight, line_height, rect[2] - rect[0]);
+                let Text::Paint(text) = &mut self.text else { return };
+                let (placed, _) = text.place(s, size, weight, line_height, rect[2] - rect[0]);
                 let rest = placed.get(from..).unwrap_or(&[]);
                 let n = rest.len().min(RUN_CHUNK);
                 chunk[..n].copy_from_slice(&rest[..n]);
@@ -417,7 +500,8 @@ impl<'a, P: Pixel, T: TextPaint> Band<'a, P, T> {
                 let Some(r) = clipped([gx, gy, gx + pen.w as f32, gy + p.h as f32], &[run]) else { continue };
                 let (x0, y0, x1, y1) = self.span_of(r);
                 let (px, width, band_y0) = (&mut *self.px, self.width as usize, self.y0 as i64);
-                self.text.coverage(pen.key, &mut |gw, gh, cov| {
+                let Text::Paint(text) = &self.text else { return };
+                text.coverage(pen.key, &mut |gw, gh, cov| {
                     // Bounded by the coverage's own size too, so a
                     // placement whose box disagrees with its bitmap
                     // cannot index past it.
@@ -439,6 +523,27 @@ impl<'a, P: Pixel, T: TextPaint> Band<'a, P, T> {
                 break;
             }
         }
+    }
+
+    /// One run of a baked face: each glyph blended as it is placed, from
+    /// the face's own coverage. `run` is the run's rect inside the clip.
+    #[allow(clippy::too_many_arguments)]
+    fn run_baked(&mut self, face: BakedFace, rect: Rect, run: Rect, s: &str, size: f32, weight: f32, line_height: u8, color: Color) {
+        face.place(s, size, weight, line_height, rect[2] - rect[0], &mut |p| {
+            let Some(g) = face.glyphs.get(p.key.index as usize) else { return };
+            let pen = pen_of(rect[0] + p.x, p);
+            let (gx, gy) = (pen.x, round_half_away(rect[1] + p.y));
+            let Some(r) = clipped([gx, gy, gx + p.w as f32, gy + p.h as f32], &[run]) else { return };
+            let (x0, y0, x1, y1) = self.span_of(r);
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let c = face.sample_scaled(g, p.w, p.h, (x - gx as i64) as u32, (y - gy as i64) as u32);
+                    if c != 0 {
+                        self.at(x, y).blend(color, c);
+                    }
+                }
+            }
+        });
     }
 
     /// A drop shadow's falloff around `shape` (already dropped), written

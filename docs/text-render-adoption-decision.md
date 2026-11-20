@@ -116,17 +116,22 @@ laid out a `Label` whose glyphs nothing could draw. The seam was right;
 nothing had been put through it from the other side.
 
 `fulgurite::font::BakedFace` is that second implementation: advances
-and 8-bit coverage in `const` data, indexed by a sorted glyph table,
-measured and drawn with no allocation and no shaping.
-`fixtures/bake-font` generates one from a TTF, and the data lives in the
-*application* — the machinery is generic, the face is the app's, and a
-GUI framework should not ship a font.
+and coverage in `const` data, indexed by a sorted glyph table, measured
+and drawn with no allocation and no shaping. (Drawn since M92/T92.42:
+until then it measured, and no framework code placed or blended a
+glyph. Coverage is 8 bits a pixel or packed to 4, 2 or 1.)
+`fixtures/bake-font` generates one from a TTF, for a character set and
+a depth the application names, and the data lives in the *application* —
+the machinery is generic, the face is the app's, and a GUI framework
+should not ship a font.
 
 **Two further deferrals, and they are this decision's, not fontdue's:**
 
-- **One size per baked face.** Other sizes scale advances linearly,
-  which is not what a hinted rasteriser produces. A second size is a
-  second bake, and costs flash rather than code.
+- **One size per baked face.** Other sizes scale advances linearly and
+  draw the baked bitmap scaled to the nearest source pixel
+  (M92/T92.42), which is the right size and not what a rasteriser
+  produces there. A second size that should look right is a second
+  bake, and costs flash rather than code.
 - **No hinting.** The coverage is whatever the source rasteriser
   produced at bake time.
 

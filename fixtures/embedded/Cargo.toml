@@ -37,6 +37,10 @@ fulgurite-device = { path = "../../crates/fulgurite-device", default-features = 
 # target cannot have, which is why the face is baked in the first place.
 [dev-dependencies]
 fontdue = "0.9"
+# The baker itself (M92/T92.42): the gate bakes the pinned face again and
+# holds the committed one to it, at every depth. It asks the core for no
+# feature, so this package's tests still build the core `no_std`.
+bake-font = { path = "../bake-font" }
 
 [lib]
 name = "embedded"

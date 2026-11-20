@@ -429,6 +429,7 @@ name = "bake-font"
 version = "0.1.0"
 dependencies = [
  "fontdue",
+ "fulgurite",
 ]
 
 [[package]]
@@ -897,6 +898,7 @@ checksum = "edf234dd1594d6dd434a8fb8cada51ddbbc593e40e4a01556a0b31c62da2775b"
 name = "embedded"
 version = "0.1.0"
 dependencies = [
+ "bake-font",
  "fontdue",
  "fulgurite",
  "fulgurite-device",
@@ -1101,6 +1103,7 @@ dependencies = [
 name = "fulgurite-device"
 version = "0.1.0"
 dependencies = [
+ "bake-font",
  "embedded",
  "fulgurite",
  "fulgurite-shell",

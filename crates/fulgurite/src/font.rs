@@ -1,5 +1,6 @@
-//! A bitmap face that measures and draws without an allocator —
-//! `docs/plan-embedded.md` T13.7.
+//! A bitmap face that measures, places and lends its coverage without an
+//! allocator — `docs/plan-embedded.md` T13.7, and M92/T92.42 for the
+//! placer ([`BakedFace::place`]) and the packed forms.
 //!
 //! `FontMetrics` is `fontdue`: it needs `alloc`, it is a `std` crate,
 //! and it lives in `fulgurite-shell`, which M13 keeps `std`. So until
@@ -14,13 +15,17 @@
 //! the face is the app's, and a GUI framework should not ship a font.
 //!
 //! **What it gives up, plainly.** One size per baked face: other sizes
-//! are advanced by a linear scale, which is not what a hinted rasteriser
-//! would produce. No hinting. No complex-script shaping — already
+//! are advanced by a linear scale and drawn by scaling the baked bitmap
+//! to the nearest source pixel ([`BakedFace::sample_scaled`]), which is
+//! the right size and not what a rasteriser would produce there. A device
+//! that wants a second size to look right bakes a second face. No
+//! hinting. No complex-script shaping — already
 //! recorded as deferred in `docs/text-render-adoption-decision.md`; the
 //! first two are M13's and are recorded there too.
 
 use crate::cx::{Cluster, GlyphSink, TextMeasure};
 use crate::desc::Size;
+use crate::text::{GlyphKey, Placement};
 
 /// One baked glyph: its advance, and where its coverage lives in the
 /// face's blob.
@@ -28,25 +33,36 @@ use crate::desc::Size;
 /// `off` indexes [`BakedFace::cov`] rather than each glyph owning a
 /// slice, because that is how the data lands in flash — one contiguous
 /// blob and a table of offsets, not 95 separate relocations.
+///
+/// **16 B, with no padding** (M92/T92.42, R-g-emb-10): the bearings are
+/// `i8` beside the two `u8` sizes. They were `i32`, which made the record
+/// 24 B, eight of them padding and sign extension a glyph table pays per
+/// glyph in flash (`docs/results-embedded.md`, "The baked face draws").
+/// A bearing is a few pixels; the baker refuses a glyph whose bearing does
+/// not fit. The advance stays an `f32`: it is compared bit for bit with
+/// the rasteriser's by T13.7's gate, and a fixed-point one would move
+/// every measured width of a face whose advances are not on its grid.
 #[derive(Clone, Copy, Debug)]
 pub struct Glyph {
     pub ch: char,
     /// Pen advance in px at the face's baked size.
     pub advance: f32,
+    /// Byte offset of this glyph's coverage in the face blob:
+    /// [`BakedFace::row_bytes`] bytes a row, `h` rows.
+    pub off: u32,
     /// Coverage bitmap dimensions.
     pub w: u8,
     pub h: u8,
     /// Left bearing, and the top edge relative to the baseline
     /// (positive up). A painter places the bitmap at
     /// `(pen + left, baseline - top)`.
-    pub left: i32,
-    pub top: i32,
-    /// Byte offset of this glyph's `w * h` coverage in the face blob.
-    pub off: u32,
+    pub left: i8,
+    pub top: i8,
 }
 
-/// A pre-rasterised face: glyph metrics and 8-bit coverage in `const`
-/// data.
+const _: () = assert!(core::mem::size_of::<Glyph>() == 16, "a baked glyph record is no longer 16 B");
+
+/// A pre-rasterised face: glyph metrics and coverage in `const` data.
 ///
 /// Everything is a `&'static` slice, so a face costs no RAM at all — it
 /// is addressed in flash where the linker put it.
@@ -62,6 +78,13 @@ pub struct BakedFace {
     pub glyphs: &'static [Glyph],
     /// Every glyph's coverage, concatenated.
     pub cov: &'static [u8],
+    /// Bits of coverage a pixel: 8, 4, 2 or 1 (M92/T92.42). A row starts
+    /// on a byte, most significant bits first. 8 is the rasteriser's own
+    /// bytes; below it the blob is that much smaller and each sample is
+    /// widened back to 8 bits when read ([`BakedFace::sample`]), so 4 is
+    /// sixteen levels of grey and 1 is none. A value that is none of the
+    /// four reads as 8.
+    pub bpp: u8,
 }
 
 impl BakedFace {
@@ -75,12 +98,119 @@ impl BakedFace {
         self.glyphs.get(i)
     }
 
-    /// A glyph's `w * h` coverage rows, or an empty slice for a glyph
-    /// with no ink (a space).
+    /// A glyph's coverage as the blob holds it: `h` rows of
+    /// [`row_bytes`](Self::row_bytes), or an empty slice for a glyph with
+    /// no ink (a space). At 8 bits a pixel that is `w * h` bytes, one a
+    /// pixel; below it the rows are packed, and [`sample`](Self::sample)
+    /// reads one.
     pub fn coverage(&self, g: &Glyph) -> &[u8] {
         let start = g.off as usize;
-        let end = start + g.w as usize * g.h as usize;
+        let end = start + self.row_bytes(g) * g.h as usize;
         self.cov.get(start..end).unwrap_or(&[])
+    }
+
+    /// Bytes in one row of `g`'s coverage: `w` pixels at
+    /// [`bpp`](Self::bpp) bits, rounded up to a byte.
+    pub fn row_bytes(&self, g: &Glyph) -> usize {
+        match self.bpp {
+            4 => (g.w as usize).div_ceil(2),
+            2 => (g.w as usize).div_ceil(4),
+            1 => (g.w as usize).div_ceil(8),
+            _ => g.w as usize,
+        }
+    }
+
+    /// The coverage of `g` at pixel (`x`, `y`) of its bitmap, as 8 bits,
+    /// whatever the face stores. 0 outside the bitmap.
+    ///
+    /// A packed sample is widened by repeating its bits (a 4-bit `v` is
+    /// `v * 17`), so full coverage is 255 at every depth.
+    #[inline]
+    pub fn sample(&self, g: &Glyph, x: u32, y: u32) -> u8 {
+        if x >= g.w as u32 || y >= g.h as u32 {
+            return 0;
+        }
+        let row = g.off as usize + y as usize * self.row_bytes(g);
+        let (x, at) = (x as usize, |i: usize| self.cov.get(row + i).copied().unwrap_or(0));
+        match self.bpp {
+            4 => ((at(x / 2) >> (4 - 4 * (x % 2))) & 0x0F) * 17,
+            2 => ((at(x / 4) >> (6 - 2 * (x % 4))) & 0x03) * 85,
+            1 => ((at(x / 8) >> (7 - x % 8)) & 0x01) * 255,
+            _ => at(x),
+        }
+    }
+
+    /// [`sample`](Self::sample) of a glyph drawn `dw × dh` pixels large:
+    /// pixel (`x`, `y`) of the drawn box reads the source pixel under it,
+    /// nearest, with no filtering. At the glyph's own size that is
+    /// `sample(g, x, y)` exactly, so a run at the baked size is the baked
+    /// bitmap 1:1.
+    ///
+    /// **The one rule for a size the face was not baked at**, shared by
+    /// every painter of a baked face so that two of them cannot scale a
+    /// glyph differently.
+    #[inline]
+    pub fn sample_scaled(&self, g: &Glyph, dw: u32, dh: u32, x: u32, y: u32) -> u8 {
+        if dw == 0 || dh == 0 {
+            return 0;
+        }
+        self.sample(g, x * g.w as u32 / dw, y * g.h as u32 / dh)
+    }
+
+    /// The drawn size of `g` in a run at `size`: its baked size scaled,
+    /// each side rounded to a whole pixel and never to nothing. `(w, h)`
+    /// itself at the baked size.
+    pub fn drawn(&self, g: &Glyph, size: f32) -> (u32, u32) {
+        let k = self.k(size);
+        if k == 1.0 || g.w == 0 || g.h == 0 {
+            return (g.w as u32, g.h as u32);
+        }
+        let side = |n: u8| (crate::text::round_half_away(n as f32 * k) as u32).max(1);
+        (side(g.w), side(g.h))
+    }
+
+    /// **Place a run: `f` once per glyph that has ink, in order** —
+    /// M92/T92.42 (R-g-emb-10, R-g-text-11; `docs/seams-decision.md` §5).
+    /// The run's box is returned, the same one [`TextMeasure`] measures.
+    ///
+    /// **It breaks lines by calling [`shape`](TextMeasure::shape)**, the
+    /// measurer's own method, and places one glyph per cluster that
+    /// reports. So measure and paint cannot break a line differently: one
+    /// function breaks it.
+    ///
+    /// Nothing is kept: a placement is handed to `f` and forgotten, so
+    /// there is no buffer to size and no allocator, and a painter blends
+    /// each glyph as it arrives ([`sample_scaled`](Self::sample_scaled)
+    /// with the placement's `w` and `h`, [`glyphs`](Self::glyphs) at
+    /// `key.index`). `x` and `y` are offsets from the run's top left;
+    /// [`pen_of`](crate::text::pen_of) rounds the column as for any
+    /// painter. `line_height` is the pitch in sixteenths of `px`, 0 for
+    /// the face's own spacing, as `Cmd::Text` carries it.
+    ///
+    /// The key's size is the run's, not the face's: at another size the
+    /// placement's `w` and `h` are the scaled box
+    /// ([`drawn`](Self::drawn)), and coverage for that key is the scaled
+    /// bitmap.
+    pub fn place(&self, text: &str, px: f32, weight: f32, line_height: u8, max_w: f32, f: &mut dyn FnMut(&Placement)) -> Size {
+        let mut face = *self;
+        let nls = face.line_height(px);
+        let (step, lead) = if line_height == 0 {
+            (nls, 0.0)
+        } else {
+            // Each line at half-leading inside its pitch; under the face's
+            // own spacing the lines are not shifted (`Cmd::Text`'s rule,
+            // M80/T80.1, and `cx::pitched_height`'s box).
+            let pitch = crate::cx::pitch(line_height, px);
+            (pitch, if pitch > nls { (pitch - nls) / 2.0 } else { 0.0 })
+        };
+        let mut sink = Placer { face: self, text, px, k: self.k(px), step, lead, lines: 1, f };
+        let size = face.shape(text, px, weight, max_w, &mut sink);
+        let h = if line_height == 0 {
+            size.h
+        } else {
+            crate::num::ceil(crate::cx::pitched_height(sink.lines, line_height, px, nls))
+        };
+        Size { w: size.w, h }
     }
 
     /// Multiplier from the baked size to `size`.
@@ -95,6 +225,43 @@ impl BakedFace {
     /// Advance of `ch` at `size`, or 0 for a glyph this face lacks.
     pub fn advance(&self, ch: char, size: f32) -> f32 {
         self.glyph(ch).map_or(0.0, |g| g.advance * self.k(size))
+    }
+}
+
+/// [`BakedFace::place`]'s sink: each cluster the shaper reports becomes
+/// the placement of the glyph that starts there.
+struct Placer<'a> {
+    face: &'a BakedFace,
+    text: &'a str,
+    px: f32,
+    k: f32,
+    step: f32,
+    lead: f32,
+    lines: u32,
+    f: &'a mut dyn FnMut(&Placement),
+}
+
+impl GlyphSink for Placer<'_> {
+    fn cluster(&mut self, c: Cluster) {
+        self.lines = self.lines.max(c.line as u32 + 1);
+        // The end-of-text cluster has no character; a glyph the face
+        // lacks, or one with no ink, has nothing to place.
+        let Some(ch) = self.text.get(c.byte as usize..).and_then(|s| s.chars().next()) else { return };
+        let Ok(i) = self.face.glyphs.binary_search_by(|g| g.ch.cmp(&ch)) else { return };
+        let g = &self.face.glyphs[i];
+        if g.w == 0 || g.h == 0 {
+            return;
+        }
+        let (w, h) = self.face.drawn(g, self.px);
+        (self.f)(&Placement {
+            key: GlyphKey { px_bits: self.px.to_bits(), index: i as u16, face: 0, phase: 0 },
+            x: c.x + g.left as f32 * self.k,
+            y: crate::text::round_half_away(
+                c.line as f32 * self.step + self.lead + (self.face.ascent - g.top as f32) * self.k,
+            ),
+            w,
+            h,
+        });
     }
 }
 

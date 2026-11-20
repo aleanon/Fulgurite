@@ -109,7 +109,10 @@ firmware's own format: RGB565 ships, and one small trait adds another.
 The tree is painted into each band unchanged, in the screen's
 coordinates, and the band answers the question containers ask to skip
 what cannot reach its rows. It draws rects, rounded rects, borders,
-clips and text; a shadow, a line and an image are a feature each, so a
+clips and text. Text is a baked face's: `Band::baked` takes the face,
+places each run with the face's own line breaking and blends it from the
+face's coverage in flash, with no buffer between. A shadow, a line and
+an image are a feature each, so a
 firmware that draws none links none; and a gradient, a path or a glass
 panel draws nothing and is counted, so a frame that is missing something
 says so.
@@ -118,9 +121,10 @@ Its arithmetic is the desktop canvas's, shared in the core, and its
 pixels are the desktop's to the byte on everything both draw
 (`docs/seams-decision.md` §6 has the one function that could differ and
 the measurement that it does not). The fixture's interactive tree is
-painted this way under qemu by `just stack`, which holds the pixels
-equal to a host's, and `docs/results-embedded.md` ("The device canvas")
-has what a band's walk costs in stack.
+painted this way under qemu by `just stack`, labels included, which
+holds the pixels equal to a host's, and `docs/results-embedded.md` ("The
+device canvas", "The baked face draws") has what a band's walk costs in
+stack.
 
 ## What the device cannot do
 

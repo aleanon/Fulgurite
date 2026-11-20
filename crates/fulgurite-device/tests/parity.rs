@@ -383,3 +383,75 @@ fn a_sample_past_the_source_draws_nothing_where_its_offset_wraps() {
     let drawn = px.iter().filter(|p| p.0 == [200, 40, 30, 255]).count();
     assert_eq!(drawn, 64, "setup: the source's one pixel, at 8 px a texel, was to cover the 8 x 8 band");
 }
+
+#[path = "../../fulgurite-shell/tests/fonts/pinned.rs"]
+mod pinned;
+
+/// Text at the baked size, above it, below it and wrapped, at a pitch,
+/// translucent, and cut by a clip. The wrapped run is longer than one
+/// [`fulgurite_device::RUN_CHUNK`].
+fn words(p: &mut dyn Painter) {
+    p.text([4.0, 2.0, 156.0, 22.0], "Volume 42%", FACE.px, INK);
+    p.text([4.0, 22.0, 156.0, 46.0], "Embedded", 18.0, RED);
+    p.text([4.0, 48.0, 84.0, 118.0], "wrapped over several lines, here", 12.0, INK);
+    p.text_spaced([88.0, 48.0, 156.0, 118.0], "one\ntwo", FACE.px, 400.0, 28, GLAZE);
+    p.push_clip([100.0, 0.0, 130.0, 12.0]);
+    p.text([96.0, 0.0, 160.0, 20.0], "clipped", FACE.px, INK);
+    p.pop_clip();
+}
+
+/// **A baked face is drawn as the desktop draws it** — M92/T92.42
+/// (R-g-emb-10, R-g-text-11). Three painters of one face:
+///
+/// - the shell's canvas, through a `TextPaint` over the face (placements
+///   collected, coverage lent or built);
+/// - a band over that same `TextPaint` (placements copied sixteen at a
+///   time);
+/// - `Band::baked`: no painter object, no copy, each glyph blended from
+///   the face's coverage as the face's placer reaches it.
+///
+/// One placer and one scaling rule, both the core's, so the three are
+/// one frame: 0 px apart, at 8 bits a pixel and at 4.
+///
+/// *Injection:* `Band::run_baked` samples with `face.sample` and the
+/// baked size (`sample(g, x, y)` for `sample_scaled(g, p.w, p.h, x, y)`):
+/// 1,413 px differ from the desktop at 8 bpp (largest 220 levels), and
+/// as many from the band over a `TextPaint`.
+#[test]
+fn a_baked_face_is_drawn_as_the_desktop_draws_it() {
+    let packed = bake_font::bake(pinned::bytes(), FACE.px, &bake_font::ascii(), 4).expect("the pinned face bakes").leak();
+    for (name, face) in [("8 bpp", FACE), ("4 bpp", packed)] {
+        let faces = || Faces::new(vec![face]);
+        let mut list = DisplayList::new();
+        words(&mut list);
+        let mut c = Canvas::with_painter(W, H, Box::new(BakedPaint::new(faces())));
+        c.clear(Color(1, 2, 3, 255));
+        c.render_scene(Scene { page: Some(PAGE), ..Scene::whole(&list, W, H) });
+
+        let mut baked = vec![Rgba8([1, 2, 3, 255]); (W * H) as usize];
+        for (i, px) in baked.chunks_mut((W * 8) as usize).enumerate() {
+            let mut band = Band::baked(px, W, i as u32 * 8, face);
+            band.clear(PAGE);
+            words(&mut band);
+            assert_eq!(band.uncarried(), 0);
+        }
+        let mut chunked = vec![Rgba8([1, 2, 3, 255]); (W * H) as usize];
+        let mut text = BakedPaint::new(faces());
+        for (i, px) in chunked.chunks_mut((W * 8) as usize).enumerate() {
+            let mut band = Band::new(px, W, i as u32 * 8, &mut text);
+            band.clear(PAGE);
+            words(&mut band);
+        }
+        let bytes = |f: &[Rgba8]| f.iter().flat_map(|p| p.0).collect::<Vec<u8>>();
+        let (baked, chunked) = (bytes(&baked), bytes(&chunked));
+        let ink = inked(&c.pixels);
+        let (d_desk, lv) = differ(&baked, &c.pixels);
+        let (d_chunk, _) = differ(&baked, &chunked);
+        println!(
+            "a baked face, {name}: {ink} px of text; the band's own blit differs from the desktop canvas by {d_desk} px (bound 0, largest {lv} levels) and from a band over a TextPaint by {d_chunk} px (bound 0)"
+        );
+        assert!(ink > 1500, "setup: only {ink} px of text were drawn at {name}");
+        assert_eq!(d_desk, 0, "the device's baked text is not the desktop's at {name}");
+        assert_eq!(d_chunk, 0, "a band's two text paths draw different frames at {name}");
+    }
+}

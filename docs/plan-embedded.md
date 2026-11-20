@@ -638,6 +638,13 @@ The two new deferrals — one size per baked face, no hinting — are
 recorded in `docs/text-render-adoption-decision.md` beside the
 complex-script one, as this task asked.
 
+*(M92/T92.42, 2026-11-20: "measured and drawn" was half true until
+then. The fixture's painter folded coverage and its pen walked one
+line; nothing placed a wrapped run or blended a glyph. `BakedFace::place`
+and `fulgurite_device::Band::baked` do now, the record is 16 B where it
+was 24, and the baker takes a character set and a depth:
+`docs/results-embedded.md`, "The baked face draws".)*
+
 ## T13.8 — damage without a retained list — **DONE 2026-09-05**
 
 **The finding that makes this a task:** damage is worth *more* on this

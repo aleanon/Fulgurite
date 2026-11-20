@@ -1750,6 +1750,50 @@ and its vectorised rows are tied to the RGBA byte order.
   T13.7's byte comparison, so it is a quality trade recorded as
   `decided-against` unless the arm shows more than K4.
 - Depends: T92.41.
+- **Built 2026-11-20.** `docs/results-embedded.md` ("The baked face
+  draws") owns the figures and `docs/seams-decision.md` §6 ("Built —
+  T92.42") the shape.
+  - **It does not implement `TextPaint`.** That trait lends a slice of
+    placements, and a painter with no allocator has nowhere to keep
+    one. The face's placer (`BakedFace::place`, in the core) hands each
+    glyph to a closure instead, and `Band::baked` blends it there. So
+    the stack copy and the re-placing T92.41 recorded are not on that
+    path, and a run of any length is placed once.
+  - **Shown on the target.** `fwq` under qemu draws the fixture's
+    labels: 5,162 px inked, 520 of them by text alone, fold equal to
+    the host's, held by `just stack` with a text count that must be
+    above 0. One band's walk is 1,248 B of stack with the labels,
+    1,104 B without.
+  - **T92.4 had not picked the off-size rule; this task did:** the
+    bitmap is scaled to the nearest source pixel, and the measurer
+    keeps scaling. No laid-out box moved, the fixture keeps its 18 px
+    rule and bakes no second face. The gate reads 0 px of overhang at
+    18 px and at 12. **18 px alone could not fail the way the plan
+    meant**: a painter that does not scale draws a 16 px glyph inside
+    an 18 px box. So the gate also asserts the title is not at the
+    baked size, and repeats at 12 px, where an unscaled glyph is
+    outside (1 px past the box, 25 px of ink).
+  - **The record: 24 B to 16 B**, shipped: `.rodata` −752 to −756 B on
+    each of the five firmwares and `.text` −8 B (`just firmware-delta
+    9dde0daa`; a section has no spread). 12 B was not taken: a
+    fixed-point advance breaks T13.7's bit comparison.
+  - **Depth: the arm showed more than K4, so it is built**, as the
+    face's choice: 9,010 B at 8 bits, 4,770 at 4, 2,635 at 2, 1,676 at
+    1. The fixture's face stays at 8, which keeps T13.7 byte for byte
+    and means no gated firmware is smaller for it. A second gate holds
+    every sample of a packed bake to the live render at its depth.
+  - **The baker** is a library and a command with `--chars`, `--bpp`
+    and `--name`. It stays under `fixtures/` (publishing is out of
+    scope, D10). The committed face is held to the baker's output.
+  - **Gates:** T13.7's comparison, unchanged, plus the four above in
+    `fixtures/embedded/tests/baked_face.rs` (`just thumb`, and the
+    workspace run); the three-painter parity in
+    `crates/fulgurite-device/tests/parity.rs` (`just thumb`, ten tests
+    counted); `just stack`.
+  - For T92.43: `Band::baked(px, width, y0, face).within(damage)` is
+    the whole text path of a partial update. `fwq` grew 1,592 B of
+    `.text` for it on `size`, which is the figure a gated firmware
+    should expect to pay.
 
 **T92.43 — partial update on a device, assembled** (R-g-emb-4). No
 firmware links `Streaming` or `Recording`, and `Recording` learns the
