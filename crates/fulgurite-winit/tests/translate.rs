@@ -381,3 +381,20 @@ fn show_context_menu_is_routed() {
     assert_eq!(click, Some((3, fulgurite::Action::Default)), "setup: action_of did not route a click");
     assert_eq!(menu, Some((3, fulgurite::Action::ContextMenu)), "ShowContextMenu is not routed: it answered {menu:?}");
 }
+
+/// **The desktop's theme is an event** — M92/T92.94 (R-g-close-26).
+/// winit's `ThemeChanged` was dropped with every event this function has
+/// no arm for, so an application could not follow the desktop at all.
+///
+/// Shown red with the arm removed: "ThemeChanged(Dark) -> [None, None]".
+#[test]
+fn a_theme_change_becomes_the_core_event_and_is_not_input() {
+    use winit::window::Theme;
+    let mut c = Cursor::default();
+    for (theme, dark) in [(Theme::Dark, true), (Theme::Light, false)] {
+        let t = window_event(&WindowEvent::ThemeChanged(theme), &mut c, &mut ClickCounter::default(), Mods::NONE, logical);
+        println!("ThemeChanged({theme:?}) -> {:?}, input {}", t.events, t.is_input);
+        assert_eq!(t.events[0], Some(Event::Theme { dark }), "ThemeChanged({theme:?}) did not become Event::Theme");
+        assert!(!t.is_input, "a theme change is not a press: it must not stamp input latency");
+    }
+}

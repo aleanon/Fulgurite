@@ -143,7 +143,9 @@ pub(crate) fn shot<A, I, R>(
             }
         }
     }
-    canvas.clear(page);
+    // The page the booted state names, when the program keyed one
+    // (`Program::page_by`, M92/T92.94), as the window's present asks.
+    canvas.clear(host.page().unwrap_or(page));
     host.render(&mut canvas);
     std::fs::write(path, canvas.to_ppm()).expect("FULGURITE_SHOT: write frame");
     // `FULGURITE_PROFILE=1` beside it: what each stage of that frame costs

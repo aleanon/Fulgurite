@@ -938,8 +938,16 @@ host built from it, in place of the thread pool, and
 `Program::retention::<R>()` makes the retention a type parameter of
 `Program`, `Local` and `Live` beside the strategy. Until then both
 seams stopped at `Host`. `Spawner::run_pending` is required, because a
-program's spawner is usually a wrapper. **Open:** the page colour is
-still a constant the window reads once.
+program's spawner is usually a wrapper. The page colour was still a
+constant the window read once; the next entry closes that.
+
+**DECIDED 2026-11-20 (M92/T92.94): the page is keyed too**, by
+`Program::page_by(key, page)`: asked after every pump, and a new answer
+owes the whole surface, because the page shows where no node paints
+and that is no node's damage. A window asks its session for the page at
+every present. The desktop's theme is
+`Event::Theme { dark }`, addressed to `Program::on_theme` as a native
+menu activation is to `on_menu`.
 
 **DECIDED 2026-11-19 (M92/T92.99): a program sizes its hosts' input
 queue.** `Program::input_queue(n)`, 64 when unset; it was a constant of

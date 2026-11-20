@@ -216,8 +216,18 @@ An application switches theme from its own state with
 asked at boot and in every frame after the handlers and bindings have
 run, so a handler that flips a `dark` flag re-themes the frame its click
 lands in. It is the palette's counterpart of `Program::style_by`, below.
-The page colour is not part of it: `Program::page` is a constant, so a
-theme paints its own background on the tree's root.
+The page colour the window clears to is not a role, so it has a key of
+its own: `Program::page_by(key, page)`, asked at the same points, which
+owes the whole surface when its answer changes. Give it the palette's
+key, and the palette's own `page` role if that is the colour meant
+(`.page_by(dark, |d| theme(d).page)`); without it `Program::page` is a
+constant and a dark theme keeps a light page wherever no node paints.
+
+A program that follows the desktop adds `Program::on_theme(hook)`: a
+window posts `Event::Theme { dark }` when it opens, where the platform
+says which theme it has, and whenever that changes, and the hook writes
+it into the state both keys read. With no hook the event changes
+nothing.
 
 `examples/showcase` is written this way: `FULGURITE_PALETTE=dark just
 showcase` starts it dark, and its `every_role_rule_follows_the_palette`

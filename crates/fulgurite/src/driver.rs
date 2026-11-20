@@ -617,8 +617,9 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
         pass::settle_overlays(&*p.app, p.styles, p.states, p.input, &self.overlays);
         self.settle_overlay_focus(p);
         while let Some(ev) = self.queue.pop() {
-            // A native menu activation is the application's (M90/T90.4).
-            if let Event::Menu { .. } = ev {
+            // A native menu activation is the application's (M90/T90.4),
+            // and so is the desktop's theme (M92/T92.94).
+            if let Event::Menu { .. } | Event::Theme { .. } = ev {
                 *handled |= h.app_event(&mut cx!(p, self.invalidation), &ev);
                 continue;
             }

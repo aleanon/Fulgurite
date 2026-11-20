@@ -175,3 +175,44 @@ fn a_chord_answers_handled_for_its_key_alone() {
     assert_eq!(after_j, 100, "Ctrl+J ran a menu entry");
     assert_eq!(j["handled"], false, "a chord nothing answered reported handled: the modifier event's answer leaked into the key's");
 }
+
+/// **A session's page is asked at every present, and follows the state**
+/// — M92/T92.94 (R-g-close-26). The window clears to `Session::page`,
+/// and the agent's own presents to the page the host names as each is
+/// made, so a click that flips a `Program::page_by` key is cleared to the
+/// new page by the request that made it.
+///
+/// Shown red with `Live::present_counted` clearing to the session's
+/// constant: "the corner after input.click: [255, 255, 255] (want [15,
+/// 23, 42])", with the session's page already dark.
+#[test]
+fn a_click_that_flips_the_page_key_is_cleared_to_the_new_page() {
+    const LIGHT: Color = Color(255, 255, 255, 255);
+    const DARK: Color = Color(15, 23, 42, 255);
+    let p = program().page(LIGHT).page_by(|k: &Keys| k.count.n < 0, |dark| if dark { DARK } else { LIGHT });
+    let mut s = Local::from_program(p, Crashing);
+    let mut screen = Offscreen::for_session(W, H, &mut s);
+    s.frame(0.0, W, H);
+    let page = s.page();
+    screen.present(&mut s, page);
+    let corner = |screen: &Offscreen| {
+        let (w, h, px) = screen.frame_rgba_owned();
+        let i = ((h - 1) * w + (w - 1)) as usize * 4;
+        [px[i], px[i + 1], px[i + 2]]
+    };
+    let before = corner(&screen);
+    assert_eq!((s.page(), before), (LIGHT, [255, 255, 255]), "setup: the session boots on the light page");
+
+    let r = ask(&mut s, &mut screen, "input.click", r##"{"selector":"#flip"}"##);
+    let after = corner(&screen);
+    println!(
+        "input.click #flip: handled {}, count {} (want -20); the session's page {:?} (want {DARK:?}); the corner after \
+         input.click: {after:?} (want [15, 23, 42])",
+        r["handled"],
+        s.host.app.count.n,
+        s.page()
+    );
+    assert_eq!(s.host.app.count.n, -20, "setup: the click did not reach its handler");
+    assert_eq!(s.page(), DARK, "the session still answers the page it was built with");
+    assert_eq!(after, [15, 23, 42], "the agent's present cleared to the old page");
+}

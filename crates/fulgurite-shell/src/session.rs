@@ -290,7 +290,9 @@ pub trait Session: FrameSource {
     fn more_deferred(&self) -> bool;
     /// Wake the window's loop from a worker (M28/T28.1).
     fn set_waker(&mut self, waker: Arc<dyn fulgurite::inbox::Waker>);
-    /// The page colour the frame is cleared to.
+    /// The page colour the frame is cleared to, **asked at every
+    /// present**: a program may key it on state ([`Program::page_by`],
+    /// M92/T92.94), so it is not a constant to read once.
     fn page(&self) -> Color;
     /// Answer one agent request, as JSON text. A session built without
     /// the agent answers with an error, so the vtable does not depend on
@@ -1207,8 +1209,10 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session 
         self.host.inbox.set_waker(waker);
     }
 
+    /// The host's, when its program keyed one on state
+    /// ([`Program::page_by`], M92/T92.94); else the constant.
     fn page(&self) -> Color {
-        self.page
+        self.host.page().unwrap_or(self.page)
     }
 
     #[cfg(feature = "agent")]
@@ -1532,7 +1536,10 @@ impl<A: App, P: RecoverPolicy, I: Invalidation, R: Retention> Live<'_, A, P, I, 
     /// its damage was lost, which `just widget-drive` read as "the journal
     /// damaged the widget but the surface presented 0 px".
     fn present_counted(&mut self) {
-        if let Some(px) = self.screen.present(self.host, self.page).damaged_px {
+        // The page as the host names it now (M92/T92.94): a request's own
+        // pump may have flipped the key it is keyed on.
+        let page = self.host.page().unwrap_or(self.page);
+        if let Some(px) = self.screen.present(self.host, page).damaged_px {
             *self.presented_px = Some(self.presented_px.unwrap_or(0) + px);
         }
     }
@@ -1770,7 +1777,7 @@ impl<A: App, P: RecoverPolicy, I: Invalidation, R: Retention> fulgurite_agent::A
     fn contrast(&self, rect: Option<[f32; 4]>) -> Option<serde_json::Value> {
         let k = self.host.scale();
         let rect = rect.map(|q| [q[0] * k, q[1] * k, q[2] * k, q[3] * k]);
-        let r = crate::contrast::text_contrast(&self.host.list, self.page);
+        let r = crate::contrast::text_contrast(&self.host.list, self.host.page().unwrap_or(self.page));
         let inside = |b: &[f32; 4]| {
             let (x, y) = ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
             rect.is_none_or(|q| x >= q[0] && x < q[2] && y >= q[1] && y < q[3])

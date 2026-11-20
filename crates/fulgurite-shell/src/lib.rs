@@ -264,6 +264,7 @@ macro_rules! hooks {
             refill: false,
             on_key: $s.on_key,
             on_menu: $s.on_menu,
+            on_theme: $s.on_theme,
             menu: $s.menu,
             quit: &mut $s.quit,
             passes: &mut $s.passes,
@@ -464,6 +465,13 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     /// M92/T92.32. `None` for a palette only [`Host::set_palette`]
     /// changes.
     palette_key: Option<Box<dyn program::PaletteKey<A>>>,
+    /// The key [`program::Program::page_by`] re-asks the page on —
+    /// M92/T92.94. `None` for a page that is a constant.
+    page_key: Option<Box<dyn program::PageKey<A>>>,
+    /// What that key last answered: [`Host::page`].
+    page: Option<fulgurite::Color>,
+    /// [`program::Program::on_theme`]'s hook — M92/T92.94.
+    on_theme: Option<program::ThemeHook<A>>,
     /// [`program::Program::on_key`]'s hook — M60/T60.1.
     on_key: Option<program::KeyHook<A>>,
     /// [`program::Program::on_menu`]'s hook — M90/T90.4. `None` means no
@@ -541,6 +549,50 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             self.set_palette(palette);
         }
         self.palette_key = Some(key);
+    }
+
+    /// **A page keyed on the application's state** — M92/T92.94
+    /// (R-g-close-26), installed by [`program::Program::page_by`]. Asked
+    /// once here, so a host starts on the page its boot state names.
+    ///
+    /// After this, every pump asks the key once the frame is painted, and
+    /// [`Host::adopt`], `restore` and `reload` ask it for the application
+    /// they install. A new answer is [`Host::page`]'s from then on, and
+    /// the whole surface is owed ([`Host::repaint_all`]): the page shows
+    /// wherever no node paints, which is no node's damage.
+    pub fn set_page_key(&mut self, mut key: Box<dyn program::PageKey<A>>) {
+        self.page = key.changed(&self.app).or(self.page);
+        self.page_key = Some(key);
+    }
+
+    /// **The page this host's state names**, when its program keyed one
+    /// ([`program::Program::page_by`]); `None` for a host whose page is
+    /// whatever its driver clears with. A session answers this before its
+    /// own constant ([`session::Session::page`]), and a window asks the
+    /// session at every present, so a theme switch reaches the clear
+    /// colour on the frame that made it.
+    pub fn page(&self) -> Option<fulgurite::Color> {
+        self.page
+    }
+
+    /// Ask the page's key, and owe the whole surface when it answers a
+    /// page other than the one in force. After `App::update`, like the
+    /// palette's, but outside the frame's hooks: nothing in layout or
+    /// paint reads the page, and the retained history it resets is the
+    /// driver's.
+    fn ask_page(&mut self) {
+        let Some(page) = self.page_key.as_mut().and_then(|k| k.changed(&self.app)) else { return };
+        if self.page != Some(page) {
+            self.page = Some(page);
+            self.repaint_all();
+        }
+    }
+
+    /// The hook the desktop's theme runs — M92/T92.94, installed by
+    /// [`program::Program::on_theme`]. Until one is installed an
+    /// [`Event::Theme`] changes nothing.
+    pub fn set_on_theme(&mut self, hook: program::ThemeHook<A>) {
+        self.on_theme = Some(hook);
     }
 
     /// The hook for a key press no widget consumed — M60/T60.1,
@@ -804,6 +856,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         if let Some(palette) = self.palette_key.as_mut().and_then(|k| k.changed(&self.app)) {
             self.set_palette(palette);
         }
+        self.ask_page();
         if let Some(source) = self.sheet_source.clone() {
             let sheet = source.sheet(&self.app);
             self.set_stylesheet(&sheet);
@@ -922,6 +975,9 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             boot: None,
             sheet_key: None,
             palette_key: None,
+            page_key: None,
+            page: None,
+            on_theme: None,
             on_key: None,
             on_menu: None,
             tray: None,
@@ -1754,6 +1810,10 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         let t_pump = std::time::Instant::now();
         self.stages = frame_cost::StageTimes::default();
         let f = self.driver.pump(parts!(self), &mut hooks!(self, t_pump), metrics, &mut self.list);
+        // A page keyed on state (M92/T92.94): the frame above was painted
+        // from the state as `update` left it, and its damage is the
+        // nodes'. A changed page owes every pixel no node covers.
+        self.ask_page();
         self.frame += 1;
         self.passes.pumps += 1;
         self.stages.pump = t_pump.elapsed().as_nanos() as u64;

@@ -466,6 +466,20 @@ pub enum Event {
     /// (`Node::take_menu`, a method the `std` tier adds), and both end
     /// in the same hook. `Event` stays 16 B (`tests/modifiers.rs`).
     Menu { id: u32 },
+    /// **The desktop's theme is dark, or stopped being** — M92/T92.94
+    /// (R-g-close-26).
+    ///
+    /// Posted by a window when it opens, if the platform says which theme
+    /// it has, and again whenever that changes. Addressed to the
+    /// application as [`Event::Menu`] is: the host's pump hands it to the
+    /// program's theme hook (`Program::on_theme`) and to no node, and it
+    /// travels the one input queue, so a recorded session replays it. The
+    /// hook writes state; a palette and a page keyed on that state
+    /// (`Program::palette_by`, `Program::page_by`) follow in the same
+    /// pump. With no hook it changes nothing: a program that does not
+    /// follow the desktop keeps the theme it named. `Event` stays 16 B
+    /// (`tests/modifiers.rs`).
+    Theme { dark: bool },
 }
 
 /// What an assistive technology asked a node to do — M54/T54.4.
@@ -558,7 +572,8 @@ impl Event {
             | Event::ScrollEnd
             | Event::Linger
             | Event::Visibility { .. }
-            | Event::Menu { .. } => None,
+            | Event::Menu { .. }
+            | Event::Theme { .. } => None,
         }
     }
 }

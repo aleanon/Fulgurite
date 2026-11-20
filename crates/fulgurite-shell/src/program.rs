@@ -78,6 +78,11 @@ pub type KeyHook<A> = fn(&mut <A as App>::State, Key, Mods) -> KeyOutcome;
 /// [`KeyOutcome`] read as the key hook's is.
 pub type MenuHook<A> = fn(&mut <A as App>::State, u32) -> KeyOutcome;
 
+/// An application's hook for the desktop's theme — [`Program::on_theme`],
+/// M92/T92.94. It gets the state and whether the theme is dark, and
+/// answers a [`KeyOutcome`] read as the key hook's is.
+pub type ThemeHook<A> = fn(&mut <A as App>::State, bool) -> KeyOutcome;
+
 /// Which of a program's menu entries are enabled, from its state —
 /// [`Program::menu`], M90/T90.5. Bit *n* is the *n*-th entry of the
 /// sections in flattened order.
@@ -402,6 +407,34 @@ impl<A, K: PartialEq + Copy> PaletteKey<A> for KeyedPalette<A, K> {
 /// record of the last value.
 type PaletteKeyMaker<A> = Rc<dyn Fn() -> Box<dyn PaletteKey<A>>>;
 
+/// A page key, type-erased: the page for the state, if the key's value
+/// changed since it was last asked — [`Program::page_by`], M92/T92.94.
+/// [`PaletteKey`]'s shape, for the one colour that is not a role.
+pub trait PageKey<A> {
+    fn changed(&mut self, app: &A) -> Option<Color>;
+}
+
+/// [`PageKey`] over a key function and the value it last returned.
+struct KeyedPage<A, K> {
+    key: fn(&A) -> K,
+    page: fn(K) -> Color,
+    last: Option<K>,
+}
+
+impl<A, K: PartialEq + Copy> PageKey<A> for KeyedPage<A, K> {
+    fn changed(&mut self, app: &A) -> Option<Color> {
+        let k = (self.key)(app);
+        if self.last == Some(k) {
+            return None;
+        }
+        self.last = Some(k);
+        Some((self.page)(k))
+    }
+}
+
+/// What makes a host's [`PageKey`]: one per host.
+type PageKeyMaker<A> = Rc<dyn Fn() -> Box<dyn PageKey<A>>>;
+
 /// A boot function, erased: the application and the jobs to start.
 ///
 /// Shared, because the host keeps it (M49/T49.4): `Host::reload` (behind `reload`)
@@ -434,6 +467,11 @@ pub struct Program<A: App, I: Invalidation = DefaultInval, R: Retention = Defaul
     /// [`Program::palette_by`]'s key — M92/T92.32. `None` for a palette
     /// that changes only when a host is told ([`Host::set_palette`]).
     palette_key: Option<PaletteKeyMaker<A>>,
+    /// [`Program::page_by`]'s key — M92/T92.94. `None` for a page that
+    /// is the constant [`Program::page`] named.
+    page_key: Option<PageKeyMaker<A>>,
+    /// [`Program::on_theme`]'s hook — M92/T92.94.
+    on_theme: Option<ThemeHook<A>>,
     /// [`Program::spawner`]'s maker — M92/T92.32. `None`: the session
     /// installs the thread pool.
     spawner: Option<SpawnerMaker<A>>,
@@ -557,6 +595,8 @@ where
         sheet: None,
         sheet_key: None,
         palette_key: None,
+        page_key: None,
+        on_theme: None,
         spawner: None,
         on_key: None,
         on_menu: None,
@@ -668,6 +708,8 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
             sheet: self.sheet,
             sheet_key: self.sheet_key,
             palette_key: self.palette_key,
+            page_key: self.page_key,
+            on_theme: self.on_theme,
             spawner: self.spawner,
             on_key: self.on_key,
             on_menu: self.on_menu,
@@ -975,8 +1017,72 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     /// alpha would let the last frame through, so the canvas and the GPU
     /// renderer both clear with it at full strength. A translucent or
     /// layered window is not something a renderer here can produce.
+    ///
+    /// A constant: clears [`Program::page_by`]'s key.
     pub fn page(mut self, page: Color) -> Self {
         self.page = page;
+        self.page_key = None;
+        self
+    }
+
+    /// **A page that is a function of a key of the state** — M92/T92.94
+    /// (R-g-close-26), as [`Program::palette_by`] is for the palette.
+    ///
+    /// `page(key(app))` is what the window clears to: every host this
+    /// program builds asks the key at boot, after an `adopt`, `restore`
+    /// or `reload`, and in every pump once `App::update` has run. A new
+    /// answer owes the whole surface, so the frame a handler flipped
+    /// `state.dark` in is cleared to the dark page everywhere no node
+    /// paints. Give it the key the palette has:
+    ///
+    /// ```
+    /// # use fulgurite::Color;
+    /// # struct State { dark: bool }
+    /// fn dark(s: &State) -> bool { s.dark }
+    /// fn page(dark: bool) -> Color { if dark { Color(15, 23, 42, 255) } else { Color(255, 255, 255, 255) } }
+    /// // application(boot).palette_by(dark, theme).page_by(dark, page)
+    /// # assert_ne!(page(dark(&State { dark: true })), page(false));
+    /// ```
+    ///
+    /// Until this existed the page was a constant the window read once,
+    /// and a theme keyed on state changed every role and left the clear
+    /// colour. [`Program::page`]'s value is what a host answers before
+    /// the key is first asked, and what a driver that never asks the
+    /// host ([`Host::page`]) clears with.
+    pub fn page_by<K: PartialEq + Copy + 'static>(mut self, key: fn(&A) -> K, page: fn(K) -> Color) -> Self
+    where
+        A: 'static,
+    {
+        self.page_key = Some(Rc::new(move || Box::new(KeyedPage { key, page, last: None })));
+        self
+    }
+
+    /// **The application's hook for the desktop's theme** — M92/T92.94
+    /// (R-g-close-26).
+    ///
+    /// A window posts [`Event::Theme`](fulgurite::Event::Theme) when it
+    /// opens, if the platform says which theme it has, and whenever that
+    /// changes; the pump hands it here, with the state, and to no node.
+    /// The hook records it, and a palette and a page keyed on that state
+    /// follow in the same pump:
+    ///
+    /// ```
+    /// # use fulgurite_shell::program::KeyOutcome;
+    /// # #[derive(Default)] struct State { dark: bool }
+    /// fn follow(s: &mut State, dark: bool) -> KeyOutcome {
+    ///     s.dark = dark;
+    ///     KeyOutcome::Handled
+    /// }
+    /// // application(boot).on_theme(follow).palette_by(dark, theme).page_by(dark, page)
+    /// # let mut s = State::default();
+    /// # assert!(matches!(follow(&mut s, true), KeyOutcome::Handled) && s.dark);
+    /// ```
+    ///
+    /// Without it the event changes nothing, so a program that names its
+    /// own theme keeps it. Installed by [`Program::host`], as `on_key`
+    /// is; a headless host is told a theme by posting the event.
+    pub fn on_theme(mut self, hook: ThemeHook<A>) -> Self {
+        self.on_theme = Some(hook);
         self
     }
 
@@ -1015,10 +1121,9 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     /// - **The key wins when it changes, and only then.** A palette set
     ///   from outside (`Host::set_palette`, the agent's `app.setPalette`)
     ///   stands until the key's value next changes.
-    /// - **The page is not the palette's.** [`Program::page`] is a
-    ///   constant the window reads once, so a dark theme keeps the page
-    ///   the program named; the tree's own root background is what a
-    ///   theme should paint.
+    /// - **The page is not the palette's**: it is no role. Key it on the
+    ///   same value with [`Program::page_by`] (M92/T92.94), or a dark
+    ///   theme keeps the page [`Program::page`] named.
     pub fn palette_by<K: PartialEq + Copy + 'static>(mut self, key: fn(&A) -> K, palette: fn(K) -> Palette) -> Self
     where
         A: 'static,
@@ -1417,6 +1522,12 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
         }
         if let Some(hook) = self.on_menu {
             host.set_on_menu(hook);
+        }
+        if let Some(hook) = self.on_theme {
+            host.set_on_theme(hook);
+        }
+        if let Some(make) = &self.page_key {
+            host.set_page_key(make());
         }
         if let Some(menu) = self.menu {
             host.set_menu(menu);

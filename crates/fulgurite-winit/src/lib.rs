@@ -1081,6 +1081,10 @@ impl Win {
         #[cfg(not(feature = "hot"))]
         let overlay = false;
         let skipped = !pacing::present_needed(own, slot.session.failed() || overlay, slot.session.damage());
+        // **Asked at every present** (M92/T92.94, R-g-close-26): a program
+        // may key its page on state (`Program::page_by`). The spec's copy
+        // was read once, so a theme switch left the clear colour.
+        let page = slot.session.page();
         let presented = if skipped {
             slot.presents.1 += 1;
             // The pump's own figures still stand (under `Everything` it
@@ -1093,12 +1097,12 @@ impl Win {
             let presented = match (bar, self.hot.as_mut()) {
                 (Some((head, body)), Some(hot)) => {
                     let mut b = hot::Barred::new(&mut *slot.session, head, &body, w, h, &mut hot.metrics);
-                    backend.present(&mut b, slot.spec.2, start)
+                    backend.present(&mut b, page, start)
                 }
-                _ => backend.present(&mut *slot.session, slot.spec.2, start),
+                _ => backend.present(&mut *slot.session, page, start),
             };
             #[cfg(not(feature = "hot"))]
-            let presented = backend.present(&mut *slot.session, slot.spec.2, start);
+            let presented = backend.present(&mut *slot.session, page, start);
             presented
         };
         // **A dropped present asks again** (M47/T47.4): the frame was
@@ -2649,6 +2653,13 @@ impl Win {
         {
             let size = window.inner_size();
             slot.session.resize(size.width.max(1), size.height.max(1));
+        }
+        // The desktop's theme, where the platform says which it has
+        // (M92/T92.94): before the first frame, so a program that follows
+        // it (`Program::on_theme`) never draws one in the other theme.
+        // X11 answers `None`; a later change arrives as `ThemeChanged`.
+        if let Some(theme) = window.theme() {
+            slot.session.post(translate::theme_event(theme));
         }
 
         let prefer = Prefer::from_env(backend);

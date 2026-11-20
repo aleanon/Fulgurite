@@ -52,6 +52,7 @@ pub(crate) struct HostHooks<'a, A: App> {
     pub refill: bool,
     pub on_key: Option<program::KeyHook<A>>,
     pub on_menu: Option<program::MenuHook<A>>,
+    pub on_theme: Option<program::ThemeHook<A>>,
     pub menu: Option<program::ProgramMenu<A>>,
     pub quit: &'a mut bool,
     pub passes: &'a mut frame_cost::PassCounts,
@@ -134,7 +135,15 @@ impl<A: App> HostHooks<'_, A> {
     /// [`crate::Host::quit_requested`]. `false` with no hook.
     fn menu_hook(&mut self, app: &mut A, id: u32) -> bool {
         let Some(hook) = self.on_menu else { return false };
-        match hook(app.state_mut(), id) {
+        let answer = hook(app.state_mut(), id);
+        self.outcome(answer)
+    }
+
+    /// What an application hook answered, read one way for every hook
+    /// addressed to the application: `Handled` is marked as a handled
+    /// event is, `Quit` sets [`crate::Host::quit_requested`].
+    fn outcome(&mut self, answer: program::KeyOutcome) -> bool {
+        match answer {
             program::KeyOutcome::Ignored => false,
             program::KeyOutcome::Handled => true,
             program::KeyOutcome::Quit => {
@@ -353,6 +362,12 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
     fn app_event(&mut self, cx: &mut Cx<'_, A, I>, ev: &Event) -> bool {
         match *ev {
             Event::Menu { id } => self.menu_hook(cx.app, id),
+            // The desktop's theme (M92/T92.94): the hook writes state,
+            // and the keys asked after `App::update` read it.
+            Event::Theme { dark } => match self.on_theme {
+                Some(hook) => self.outcome(hook(cx.app.state_mut(), dark)),
+                None => false,
+            },
             _ => false,
         }
     }

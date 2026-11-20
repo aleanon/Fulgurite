@@ -183,8 +183,21 @@ pub fn window_event(
             held,
         ),
 
+        // The desktop's theme changed (M92/T92.94, R-g-close-26). Not
+        // input for latency: nobody pressed anything in this window.
+        WindowEvent::ThemeChanged(theme) => Translated { events: [Some(theme_event(*theme)), None], is_input: false },
+
         _ => Translated::NONE,
     }
+}
+
+/// The platform's theme as the core's event — M92/T92.94. Also posted
+/// once when a window opens, for a platform that says which it has
+/// (`Window::theme`): an application that follows the desktop
+/// (`Program::on_theme`) then starts in its theme, with no change to wait
+/// for.
+pub fn theme_event(theme: winit::window::Theme) -> Event {
+    Event::Theme { dark: theme == winit::window::Theme::Dark }
 }
 
 /// The keyboard half of [`window_event`], as a function of what a key

@@ -568,3 +568,129 @@ fn a_palette_change_reaches_a_subtree_the_click_did_not_mark() {
     assert!(dark > 0, "a subtree the click did not mark kept the old palette");
     assert_eq!(stale, 0, "Boundaries drew the re-themed frame differently from Everything");
 }
+
+// ---- M92/T92.94 (R-g-close-26): the page follows the state ---------------
+
+const DARK_PAGE: Color = Color(15, 23, 42, 255);
+
+fn page_of(dark: bool) -> Color {
+    if dark {
+        DARK_PAGE
+    } else {
+        PAGE
+    }
+}
+
+/// `themed`, with its page on the palette's key, and a hook for the
+/// desktop's theme that sets the count's sign.
+fn paged() -> Program<Keys> {
+    themed().page_by(|k: &Keys| k.count.n < 0, page_of).on_theme(|c: &mut Count, dark| {
+        c.n = if dark { -1 } else { 1 };
+        KeyOutcome::Handled
+    })
+}
+
+/// One present into a canvas that keeps its pixels, as a window's
+/// backend makes it: the host's damage, cleared to the page it names.
+fn present<I: Invalidation>(h: &mut Host<Keys, Incremental, I>, c: &mut Canvas, age: u8) -> fulgurite::retain::Damage {
+    let damage = h.take_damage_for_age(age);
+    let page = h.page().expect("setup: the program keyed its page, so the host names one");
+    fulgurite::Renderer::render_scene(
+        c,
+        fulgurite::Scene { list: &h.list, width: W, height: H, damage, page: Some(page), images: None, text: None },
+    );
+    damage
+}
+
+/// The bottom-right pixel, which no node of this tree covers.
+fn corner(c: &Canvas) -> Color {
+    let i = ((H - 1) * W + (W - 1)) as usize * 4;
+    Color(c.pixels[i], c.pixels[i + 1], c.pixels[i + 2], c.pixels[i + 3])
+}
+
+/// **A handler flips the theme and the page follows on that frame,
+/// everywhere no node paints** — R-g-close-26. The page was a constant
+/// the window read once, so `palette_by` changed every role and left the
+/// clear colour.
+///
+/// Shown red with `Host::ask_page` not called after the pump: "the
+/// corner after the flip: Color(255, 255, 255, 255) (want Color(15, 23,
+/// 42, 255)); the host's page Some(Color(255, 255, 255, 255))", the click
+/// landed and the count at -20. And with the key asked but the surface
+/// not owed (`repaint_all` removed): the host's page is dark and the
+/// corner is still white, because the frame's damage is its nodes'.
+#[test]
+fn a_handler_that_flips_the_key_changes_the_page_on_its_own_frame() {
+    for strategy in ["Boundaries", "Everything"] {
+        let mut canvas = Canvas::new(W, H);
+        let (before, after, handled, n, page, damage) = if strategy == "Boundaries" {
+            let mut h: Host<Keys, Incremental, Boundaries<256>> = paged().host();
+            page_flip(&mut h, &mut canvas)
+        } else {
+            let mut h: Host<Keys, Incremental, Everything> = paged().host();
+            page_flip(&mut h, &mut canvas)
+        };
+        println!(
+            "[{strategy}] the corner before the flip: {before:?} (want {PAGE:?}); flip: handled {handled}, count {n} \
+             (want -20); the corner after the flip: {after:?} (want {DARK_PAGE:?}); the host's page {page:?}; \
+             that frame's damage {damage:?}"
+        );
+        assert_eq!(before, PAGE, "setup: the corner is not the light page, so a node covers it or the page is wrong");
+        assert!(handled && n == -20, "setup: the click did not reach its handler");
+        assert_eq!(page, Some(DARK_PAGE), "the key flipped and the host still names the old page");
+        assert_eq!(after, DARK_PAGE, "the page changed and a pixel no node covers kept the old one");
+    }
+}
+
+fn page_flip<I: Invalidation>(
+    h: &mut Host<Keys, Incremental, I>,
+    canvas: &mut Canvas,
+) -> (Color, Color, bool, i64, Option<Color>, fulgurite::retain::Damage) {
+    h.pump();
+    present(h, canvas, 0);
+    let before = corner(canvas);
+    let (x, y) = centre(h, "flip");
+    h.click(x, y);
+    let handled = h.pump();
+    let damage = present(h, canvas, 1);
+    (before, corner(canvas), handled, h.app.count.n, h.page(), damage)
+}
+
+/// **The desktop's theme reaches the application as an event**, and a
+/// program with no hook for it is not changed by it.
+///
+/// Shown red with the driver's intake sending `Event::Theme` to dispatch
+/// as it does a pointer event: "Theme {{ dark: true }}: handled false,
+/// count 0 (want -1)".
+#[test]
+fn the_desktop_theme_reaches_the_hook_and_the_page() {
+    let mut h: Host<Keys, Incremental, Boundaries<256>> = paged().host();
+    let mut canvas = Canvas::new(W, H);
+    h.pump();
+    present(&mut h, &mut canvas, 0);
+    assert_eq!((corner(&canvas), *h.palette()), (PAGE, Palette::LIGHT), "setup: the program boots light");
+
+    h.post(Event::Theme { dark: true });
+    let handled = h.pump();
+    present(&mut h, &mut canvas, 1);
+    println!(
+        "Theme {{ dark: true }}: handled {handled}, count {} (want -1), corner {:?} (want {DARK_PAGE:?}), dark palette {}",
+        h.app.count.n,
+        corner(&canvas),
+        *h.palette() == Palette::DARK
+    );
+    assert!(handled, "the theme hook answered Handled and the pump did not say so");
+    assert_eq!(h.app.count.n, -1, "the event did not reach `Program::on_theme`");
+    assert_eq!(*h.palette(), Palette::DARK, "the palette's key did not follow the state the hook wrote");
+    assert_eq!(corner(&canvas), DARK_PAGE, "the page's key did not follow the state the hook wrote");
+
+    // Without a hook the event is nobody's: nothing is handled, nothing
+    // changes. `themed` has a palette key and no theme hook.
+    let mut plain: Host<Keys, Incremental, Boundaries<256>> = themed().host();
+    plain.pump();
+    plain.post(Event::Theme { dark: true });
+    let handled = plain.pump();
+    println!("with no hook: handled {handled} (want false), count {} (want 0)", plain.app.count.n);
+    assert!(!handled && plain.app.count.n == 0 && *plain.palette() == Palette::LIGHT);
+    assert_eq!(plain.page(), None, "a program that keyed no page names none");
+}
