@@ -90,3 +90,20 @@ fn a_renamed_core_includes_a_stylesheet() {
     assert_ne!(plain, styled, "setup: the rule's colour is the default, so it shows nothing");
     assert_eq!(styled, Color(0xc8, 0x1e, 0x1e, 255), "`#value {{ color: #c81e1e }}` did not reach the label");
 }
+
+/// The same file read at run time, as a dev build reads it
+/// (`Program::live_lss`), lowers to the rules `include_lss!` emitted at
+/// compile time in a crate that renames the core: both ways, as
+/// `scripts/check_lss_coverage.sh` asks of every sheet.
+#[test]
+fn a_renamed_cores_sheet_reads_the_same_live() {
+    let base = lightning::include_lss!(Ui, "../src/ui.lss", crate = ::lightning);
+    let lit = lightning::include_lss!(Ui, "../src/ui.lss", lit, crate = ::lightning);
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/src/ui.lss");
+    let read = fulgurite_shell::lss::load(path, None).expect("ui.lss lowers");
+    let read_lit = fulgurite_shell::lss::load(path, Some("lit")).expect("ui.lss's @sheet lit lowers");
+    println!("ui.lss: {} rules compiled, {} read; with `lit` {} and {}", base.len(), read.len(), lit.len(), read_lit.len());
+    assert_eq!(read, base, "include_lss! and lss::load disagree on ui.lss");
+    assert_eq!(read_lit, lit, "include_lss! and lss::load disagree on ui.lss's `lit` block");
+    assert_eq!((base.len(), lit.len()), (2, 3), "setup: the file's two top-level rules and `lit`'s one");
+}
