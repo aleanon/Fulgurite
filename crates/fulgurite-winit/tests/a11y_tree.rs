@@ -223,3 +223,128 @@ fn a_scroll_view_publishes_its_clip_offset_and_scroll_actions() {
     assert!(after.scroll_y().is_some_and(|y| y > 0.0), "a reader's ScrollDown did not scroll");
     assert!(after.supports_action(Ak::ScrollUp), "scrolled down, the view does not offer ScrollUp");
 }
+
+// ---- a repeater's rows: M92/T92.96, R-g-close-36 -------------------------
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct RowsUi {
+    #[widget_id("rows")]
+    rows: Repeat<Slider, ()>,
+    #[widget_id("buttons")]
+    buttons: Repeat<Button<RowsApp, String>, ()>,
+}
+
+#[derive(fulgurite::App, Default)]
+struct RowsApp {
+    #[tree]
+    ui: RowsUi,
+    clicks: u32,
+}
+
+fn button_row(b: &mut Button<RowsApp, String>, i: usize, _: &()) {
+    b.label = format!("button {i}");
+    b.on_click = Some(|a: &mut RowsApp, _| a.clicks += 1);
+}
+
+fn slider_row(s: &mut Slider, i: usize, _: &()) {
+    s.set_label(if i == 0 { "first" } else { "second" });
+}
+
+const ROW_SHEET: &[fulgurite::style::Rule] = &[
+    fulgurite::style::Rule::new(
+        fulgurite::style::Selector::Id("rows"),
+        fulgurite::style::Patch::new()
+            .width(fulgurite::style::Length::Fixed(200.0))
+            .height(fulgurite::style::Length::Fixed(80.0)),
+    ),
+    fulgurite::style::Rule::new(
+        fulgurite::style::Selector::Id("buttons"),
+        fulgurite::style::Patch::new()
+            .width(fulgurite::style::Length::Fixed(200.0))
+            .height(fulgurite::style::Length::Fixed(80.0)),
+    ),
+];
+
+/// **Every action a row's control advertises is routed** — M92/T92.96,
+/// R-g-close-36. `Session::a11y_action` routes an id inside an arena only
+/// as a click at its centre, so a slider in a repeater row advertised
+/// `Increment`, `Decrement`, `SetValue` and `Focus` and the window
+/// answered `false` to every one: a screen reader said the control could
+/// be adjusted, and it could not. A row's control is not a table node, so
+/// there is no address an action could be delivered to; what the window
+/// can do for it (a click at its centre, a secondary press there for a
+/// context menu) is all it may advertise.
+///
+/// Each advertised action of each row node is sent through the adapter's
+/// mapping and `Session::a11y_action`, and must be routed. A row's button
+/// keeps its click, which is routed, so the check is not vacuous.
+#[test]
+fn every_action_a_rows_control_advertises_is_routed() {
+    use fulgurite::observe::accesskit::{Action as Ak, ActionData, ActionRequest, NodeId, TreeId};
+    const ALL: [Ak; 12] = [
+        Ak::Click,
+        Ak::Increment,
+        Ak::Decrement,
+        Ak::SetValue,
+        Ak::Expand,
+        Ak::Collapse,
+        Ak::Focus,
+        Ak::ShowContextMenu,
+        Ak::ScrollDown,
+        Ak::ScrollUp,
+        Ak::ScrollRight,
+        Ak::ScrollLeft,
+    ];
+    let program = application(|| {
+        let mut a = RowsApp::default();
+        a.ui.rows = Repeat::new(2, 40.0, slider_row);
+        a.ui.buttons = Repeat::new(2, 40.0, button_row);
+        a
+    })
+    .title("Rows")
+    .size(320, 200)
+    .style(ROW_SHEET);
+    let mut s = Local::from_program(program, Crashing);
+    fulgurite_shell::fonts::lend(&mut s);
+    s.frame(0.0, 320, 200);
+    s.frame(0.0, 320, 200);
+    let tree = s.a11y_tree().unwrap().update;
+    let rows: Vec<(u64, Vec<Ak>)> = tree
+        .nodes
+        .iter()
+        .filter(|(id, n)| {
+            use fulgurite::observe::accesskit::Role;
+            id.0 & (1 << 63) != 0 && matches!(n.role(), Role::Slider | Role::Button)
+        })
+        .map(|(id, n)| (id.0, ALL.iter().copied().filter(|a| n.supports_action(*a)).collect()))
+        .collect();
+    println!(
+        "row controls: {} (setup: 2 sliders, 2 buttons), advertising {:?}",
+        rows.len(),
+        rows.iter().map(|r| &r.1).collect::<Vec<_>>()
+    );
+    assert_eq!(rows.len(), 4, "setup: the rows' sliders and buttons are not in the tree");
+    let mut dropped = Vec::new();
+    let mut routed = 0;
+    for (id, actions) in &rows {
+        for a in actions {
+            let data = (*a == Ak::SetValue).then_some(ActionData::NumericValue(0.5));
+            let req = ActionRequest { action: *a, target_tree: TreeId::ROOT, target_node: NodeId(*id), data };
+            let ok = fulgurite_winit::a11y::action_of(&req).is_some_and(|(t, act)| s.a11y_action(t, act));
+            s.frame(0.0, 320, 200);
+            if ok {
+                routed += 1;
+            } else {
+                dropped.push(format!("{id:#x} {a:?}"));
+            }
+        }
+    }
+    let clicks = s.host.app.clicks;
+    println!(
+        "advertised on rows: {} actions, routed {routed}; dropped {dropped:?} (bound: none); the row buttons' handler ran {clicks} times",
+        routed + dropped.len()
+    );
+    assert!(routed >= 2 && clicks >= 2, "setup: a row's click was not routed, or ran no handler");
+    assert!(dropped.is_empty(), "a row's control advertises what the window cannot route: {dropped:?}");
+}

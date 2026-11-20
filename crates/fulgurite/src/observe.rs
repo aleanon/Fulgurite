@@ -367,9 +367,24 @@ pub fn platform_tree(
     let mut nodes: Vec<(NodeId, AkNode)> = Vec::with_capacity(table.len() + 1);
     emit_root(table, root, st, &|i| (i + 1) as u64, &mut nodes);
     let k = scale as f64;
-    for (_, n) in nodes.iter_mut() {
+    for (id, n) in nodes.iter_mut() {
         if let Some(b) = n.bounds() {
             n.set_bounds(Rect { x0: b.x0 * k, y0: b.y0 * k, x1: b.x1 * k, y1: b.y1 * k });
+        }
+        // **A row's control advertises only its click** (M92/T92.96,
+        // R-g-close-36). An id inside an arena names no table node, so a
+        // window can deliver it nothing but a click at its centre, which
+        // reaches the row's handler; a row's state is rebound from the
+        // application's data every frame, so a value set on its control
+        // would not outlive the frame anyway. A slider in a row advertised
+        // `Increment`, `SetValue` and `Focus`, and the window answered
+        // `false` to each.
+        if id.0 & INSTANCE_SYNTH != 0 {
+            let click = n.supports_action(accesskit::Action::Click);
+            n.clear_actions();
+            if click {
+                n.add_action(accesskit::Action::Click);
+            }
         }
     }
     let mut window = AkNode::new(Role::Window);
@@ -602,6 +617,10 @@ pub fn instance_id(container_node: u64, row: u64, template_node: usize) -> u64 {
     x ^= x >> 31;
     SYNTH | INSTANCE_NESTED | outer | ((x & 0xFFFF_FFFF) << 12) | template_node as u64
 }
+
+/// Bit 63 of an [`instance_id`]: the id is synthesised, not a table
+/// index plus one.
+const INSTANCE_SYNTH: u64 = 1 << 63;
 
 /// Bit 62 of an [`instance_id`]: the instance is inside another arena,
 /// so its row field is a mix of the path to it, not a row (M91, R-l-1).
