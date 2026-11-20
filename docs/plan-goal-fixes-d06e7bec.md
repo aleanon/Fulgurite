@@ -1898,6 +1898,17 @@ R-g-emb-12).
   the invariant in the type (validated at mutation). No `unsafe`. Show:
   `firmware-delta` and the validation symbol's call count on a frame.
   Kill: default.
+- **Built 2026-11-20.** `docs/results-embedded.md` ("What a small tree
+  pays for") owns the figures.
+  - R-g-emb-7: the feature is the widgets crate's `editing`, implied by
+    `alloc`, on `TextInput`. The editing symbols were 4,112 B of
+    `firmware_interactive`'s names build; the delta is −2,358 B of
+    `.text` and −2,188 B of `.rodata` on `size`, the other five +0.
+    `TextArea` keeps its keys in every tier, because gating it gates
+    `crate::edit` itself, which T92.96 was editing: R-g-close-50. The
+    host test is `clipboard.rs`'s, through a `Host` (the editor test the
+    first one tried, `editor_keys.rs`, stayed green with the field's
+    select-all arm compiled out: the editor's input is a `TextArea`).
 
 **T92.45 — say what the embedded tier is** (R-g-emb-13, R-g-robust-4).
 - Docs only. The red is the contradiction: the FPU requirement and

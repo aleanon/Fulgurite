@@ -149,6 +149,14 @@ CASCADE_DELTA=2304
 # binary LTO inlines all of it and the sum is 0 B. 778 B at D15; the
 # bound was 1,024 B.
 BIND_OWN=896
+# A text field's desktop editing is `fulgurite-widgets`' `editing`
+# feature, which only `alloc` implies (M92/T92.44, R-g-emb-7): the two
+# firmwares with a `TextInput` link none of word movement, the double
+# click's word or the paste filter. With the feature asked for, 4,112 B
+# of them came back on the names build (docs/results-embedded.md, "What
+# a small tree pays for").
+FORBID_firmware_interactive='edit::word_at edit::next_word edit::prev_word edit::printable'
+FORBID_firmware_partial='edit::word_at edit::next_word edit::prev_word edit::printable'
 FORBID_firmware_bind='Node>::hit on_event'
 FORBID_firmware_cascade='on_event Node>::hit'
 

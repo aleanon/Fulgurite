@@ -1597,3 +1597,9 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: A node's `kind_name` is what the cascade's island fallback asks, and what the binding walk and the shadow oracle use to tell a node of its own from one standing in for its parent; the seed's kind is what a sheet matches. Only `fixtures/widget-ext` held its two containers to agreeing. In the widgets crate, `SearchField`'s field was seeded as `searchinput` (M57/C5) and answered `textinput`.
 - Showing: `crates/fulgurite-widgets/tests/kinds.rs`, over the role table's catalogue, every node that answers for itself: at `6e86c7f8` 129 live nodes, one differing ("node 33: instance \"textinput\", seed \"searchinput\"").
 - Fix: a `TextInput` carries the kind it answers, which a composite sets where it renames the seed; the test is the standing check.
+
+**R-g-close-50: a text area's desktop editing cannot be turned off below alloc**
+- Severity S4. Goal: embedded. Location: `crates/fulgurite-widgets/src/textarea.rs`, `crates/fulgurite-widgets/src/edit.rs`. Task: T92.44 records it.
+- Claim: T92.44 put `TextInput`'s word movement, Shift selection, Home and End, select-all, multiple clicks and the clipboard behind the widgets crate's `editing` feature. `TextArea` is in the leaf tier too and keeps all of them, so a leaf tree with one links the word functions and the Unicode lookups the feature removes from a field.
+- Showing: A reading. No firmware holds a `TextArea`, so no gated binary shows it.
+- Fix: The same gate on `TextArea`'s arms, and the word functions in `crate::edit` behind the feature, which then has no leaf caller.

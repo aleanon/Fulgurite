@@ -28,7 +28,7 @@ gated one since D15), and under `cargo build --release` in every dated
 section before 2026-11-17, which is why those sections' figures are
 about 1.7 times the headline's.
 
-## The headline — the `size` profile, re-measured 2026-11-18 (D15)
+## The headline — the `size` profile, re-measured 2026-11-20 (M92/T92.44)
 
 **This section is the current measurement, and M52's gates cite it
 rather than restating it** (`docs/plan-embedded-footprint.md` §0 rule 3).
@@ -55,24 +55,27 @@ that produces real sections.
 
 | | Threshold | Measured (`size`, gated) | `release` (recorded, not gated) | |
 |---|---:|---:|---:|---|
-| `.text` | ≤ 46 KB | **17,092 B** (16.7 KB) | 31,770 B | **pass**, at 36.3% of budget; measured 2026-11-18 at the D15 switch. The `release` figure is +76 B over the 31,694 B this row held from M91's group 5 close (2026-10-15, "M91, against the reviewed commit" below) |
+| `.text` | ≤ 46 KB | **17,726 B** (17.3 KB) | 33,482 B | **pass**, at 37.6% of budget; re-measured 2026-11-20 at M92/T92.44, which does not move it. It was 17,092 B (`release` 31,770) at the D15 switch, 2026-11-18. The growth is M92/T92.96's: +668 B when a measurer's answers were held finite in every build (`fbc650a5`; the core's `cx::Finite` methods, by symbol), and +48 B for `TextInput`'s kind (R-g-close-49, "`Ui` re-budgeted 1,216 → 1,224 B" below) |
 | `.bss` + `.data` | zero framework symbols | **1 symbol, 4 B, exempted** | the same | **pass** — the fixture's own `SINK` (`scripts/bss.allow`) |
 | `.data` | 0 B | **0 B** in all six binaries | 0 B | **pass**; asserted by `scripts/check_bss.sh` since M52/T52.3 — the interactive and bind-only builds had 4 B, one binding's cache (F-NEW-1) |
 | `.rodata` | — | 11,480 B | 13,336 B | of which the baked face is most: 9,010 B of coverage (T13.7) and 95 records of 16 B. The `size` figure is M92/T92.42's ("The baked face draws" below: the record was 24 B and the section 12,236 B); the `release` one is the D15 switch's and was not re-measured |
-| Flash image (`.text` + `.rodata` + `.ARM.exidx`) | ≤ 512 KB flash | **29,308 B** (28.6 KB) | 45,122 B | 5.6% of the part. `size -A`'s own total, which this row carried until D15 (44,167 B at M82/T82.7, on `release`), also counts `.comment`, `.ARM.attributes` and, in the gates' unstripped `size` build, 30.6 KB of `.debug_*` that never reaches the device |
+| Flash image (`.text` + `.rodata` + `.ARM.exidx`) | ≤ 512 KB flash | **29,222 B** (28.5 KB) | 46,146 B | 5.6% of the part; re-measured 2026-11-20 (29,308 B at T92.42). `size -A`'s own total, which this row carried until D15 (44,167 B at M82/T82.7, on `release`), also counts `.comment`, `.ARM.attributes` and, in the gates' unstripped `size` build, 30.6 KB of `.debug_*` that never reaches the device |
 | RAM, 100 nodes | ≤ 24 KB | **16.8 KB** state + style | the same | **pass**; measured at M86/T86.1 (2026-10-06), below — `Style` 84 B, `NodeState` 88 B; a type's size, which no profile moves |
 | Stack | ≤ 4 KB | **1,232 B** a cold frame (model 1,328) | 1,296 B | **pass**, measured under qemu by `just stack` since M52/T52.6, on `size` since D15 (2026-11-18), and 8 B more since M92/T92.90, the state `LayoutCx` lends a row bind (1,224 B before it); the `release` figure is M92/T92.2's ("The profile a consumer ships" below; it read 1,216 B at the T85.1 stack fix, 2026-10-06, and 1,408 B before that fix, over the model); dev 6,996 B at M52, recorded not gated — below |
 | `f64` in the frame path | zero | **0 soft-f64 symbols**, and 0 float-formatting | the same | in all six binaries (the timer firmware's arithmetic included, since M92/T92.31, and the partial update's since M92/T92.43), counted by `scripts/check_text.sh` (M52/T52.2) in both builds; the only `f64` is `observe`'s accesskit call, which needs `std` |
 | Fixture builds and runs | yes | **yes** | yes | links for the target; runs on the host with an aborting allocator |
 
 The binaries a device is, `.text` in bytes, re-measured 2026-11-20 at
-M92/T92.43, which added the sixth and moved none of the first five
-(`just firmware-delta da3b85c4`: +0 B of `.text` and `.rodata` on each).
-At M92/T92.90 (2026-11-19) they read 17,128, 36,900, 19,700, 19,102 and
-20,784 on `size`, and 31,830, 64,572, 35,138, 34,026 and 37,442 on
-`release`; the commits between moved them, not T92.43. T92.90 cost each
-of them 24 to 40 B of `.text` and 32 B of `.rodata` on `size`:
-`LayoutCx` carries the state a row bind is lent
+M92/T92.44, whose text-field feature takes 2,358 B from
+`firmware_interactive` and moves no other ("What a small tree pays
+for", below). At M92/T92.43 that morning they read 17,010, 36,812,
+19,574, 19,042, 20,802 and 36,978 on `size`; T92.96 then added +668 to
++678 B to each (`fbc650a5`, a measurer held finite in every build) and
++12 to +86 B more (R-g-close-49's field). At M92/T92.90 (2026-11-19)
+the first five read 17,128, 36,900, 19,700, 19,102 and 20,784 on
+`size`, and 31,830, 64,572, 35,138, 34,026 and 37,442 on `release`.
+T92.90 cost each of them 24 to 40 B of `.text` and 32 B of `.rodata` on
+`size`: `LayoutCx` carries the state a row bind is lent
 (`docs/events-decision.md`), two words set once a frame, and the `()`
 it lends when no state is. Before it, at M92/T92.36, they read 17,096,
 36,868, 19,676, 19,062 and 20,756. The first four are the D15 switch's figures on `size` (they
@@ -86,12 +89,12 @@ All six share the one ceiling:
 
 | binary | `size` (gated) | of 46 KB | left under 47,104 B | `release` (recorded) |
 |---|---:|---:|---:|---:|
-| `firmware` | **17,010** | 36.1% | 30,094 | 32,018 |
-| `firmware_interactive` | **36,812** | 78.2% | 10,292 | 61,578 |
-| `firmware_bind` | **19,574** | 41.6% | 27,530 | 35,354 |
-| `firmware_cascade` | **19,042** | 40.4% | 28,062 | 34,210 |
-| `firmware_timer` | **20,802** | 44.2% | 26,302 | 38,018 |
-| `firmware_partial` | **36,978** | 78.5% | 10,126 | 63,744 |
+| `firmware` | **17,726** | 37.6% | 29,378 | 33,482 |
+| `firmware_interactive` | **35,134** | 74.6% | 11,970 | 57,782 |
+| `firmware_bind` | **20,258** | 43.0% | 26,846 | 36,818 |
+| `firmware_cascade` | **19,726** | 41.9% | 27,378 | 35,678 |
+| `firmware_timer` | **21,486** | 45.6% | 25,618 | 39,482 |
+| `firmware_partial` | **37,742** | 80.1% | 9,362 | 65,372 |
 
 ### `node_count` in every build — M92/T92.23 (2026-11-19)
 
@@ -585,8 +588,10 @@ R-g-close-48 (`docs/results-review-d06e7bec.md` §7). A blink drawn as a
 colour change, with the rect always present, would keep the count and
 send the caret's own box; the framework has no blink to draw so.
 
-**Flash.** `firmware_partial` is **36,978 B** of `.text` on `size`, under
-the 47,104 B ceiling with 10,126 B left, and 63,744 B on `release`.
+**Flash.** `firmware_partial` was **36,978 B** of `.text` on `size` at
+T92.43, under the 47,104 B ceiling with 10,126 B left, and 63,744 B on
+`release` (the binaries table above has the current figure; T92.96 has
+added 764 B since, none of it the partial update's).
 `check_text.sh` prints the rasteriser's share by crate on both builds,
 as a record:
 
@@ -614,6 +619,46 @@ wrapper is unconditional only on the driver, which no firmware runs
 ("The frame driver, on a firmware", above). A skip would shrink a record
 binary and nothing gated, so it stays the lever R-g-close-25 records if
 T92.30's decision is reopened.
+
+### What a small tree pays for — M92/T92.44 (2026-11-20)
+
+**A text field's desktop editing is a feature now** (R-g-emb-7).
+`fulgurite-widgets`' `editing` holds `TextInput`'s word movement, Shift
+selection, Home and End, select-all, double- and triple-click selection,
+and the clipboard's paste and copy. `alloc` implies it, so every `std`
+build has it as before; the leaf tier, which takes neither, keeps
+typing, Backspace, Delete, Left and Right by `char`, Enter, Escape, and a
+press and a drag. A key the leaf field no longer handles is not consumed
+(`fixtures/embedded/tests/leaf_editing.rs`, red by "Ctrl+A was consumed
+on the leaf tier" with the feature asked for), and with the feature on
+Ctrl+A and copy still give the field's text
+(`crates/fulgurite-shell/tests/clipboard.rs`, red by `None` against
+`Some("needle")` with the select-all arm compiled out).
+
+**What it was**, by `nm -S` on `firmware_interactive`'s names build
+(`release`) before the change: `edit::word_at` 798 B, `next_word` 704,
+`prev_word` 694 and `printable` 628, the field's `paste` 370 and
+`selection` 134, its two word moves 184, and the two Unicode lookups the
+word test reaches (`alphabetic` and `n`, 300 B each): **4,112 B** of
+`.text`, before their tables in `.rodata`. The double click's word and
+the paste filter were reachable in a firmware with no keyboard at all.
+
+**What it saves**, `just firmware-delta f84a3cd4 print`, on `size`:
+
+| binary | `.text` | `.rodata` |
+|---|---:|---:|
+| `firmware_interactive` | **−2,358** (37,492 → 35,134) | **−2,188** (the Unicode tables) |
+| the other five | +0 | +0 |
+
+The other five never dispatch to the field, so none linked the editing.
+`scripts/check_text.sh` holds `edit::word_at`, `next_word`, `prev_word`
+and `printable` at 0 symbols in both firmwares with a field, in both
+builds; the plant `text-editing-in-leaf` asks for the feature and goes
+red by name ("firmware_interactive: 1 edit::word_at symbols linked,
+bound 0"). `TextArea` keeps its keys in every tier for now: gating it
+too gates the word functions themselves, in `crate::edit`, which M92/T92.96
+was editing at the time (R-g-close-50). A leaf tree with a `TextArea`
+links them; no firmware has one.
 
 ### A timer, below std — M92/T92.31 (2026-11-18)
 

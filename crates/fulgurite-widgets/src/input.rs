@@ -61,6 +61,15 @@
 //! segment holding a letter, a digit or `_` (`crate::edit`). The arrows
 //! stay in the field beside a focusable sibling ([`Node::owns_arrows`],
 //! M44/T44.1), with a modifier or without.
+//!
+//! **Most of the table is the `editing` feature's** (M92/T92.44,
+//! R-g-emb-7), which `alloc` and `std` imply. Without it, the leaf tier,
+//! a field keeps typing, Backspace, Delete, Left and Right (by `char`),
+//! Enter, Escape, and a press and a drag; the word modifier is ignored,
+//! Shift extends nothing, Home, End and Ctrl+A are not consumed, a double
+//! or triple click is a press, and the field takes no paste and offers no
+//! selection to copy. A device with a keypad pays for none of the rest
+//! (`docs/results-embedded.md`, "What a small tree pays for").
 
 // `alloc`, not the std prelude: this crate is `no_std` when the
 // `std` feature is off (M13/T13.1), and absent entirely without the
@@ -70,7 +79,9 @@
 use fulgurite::cx::LayoutCx;
 use fulgurite::desc::{NodeDesc, NodeState, NO_PARENT};
 use fulgurite::display::{Color, Painter};
-use fulgurite::event::{Event, EventCtx, Key, Mods};
+use fulgurite::event::{Event, EventCtx, Key};
+#[cfg(feature = "editing")]
+use fulgurite::event::Mods;
 use fulgurite::hit::Hit;
 use fulgurite::ops::{rect_of, resolve_self};
 use fulgurite::style::{Seed, Style};
@@ -186,6 +197,21 @@ pub struct TextInput<S: TextBuffer = fulgurite::text::DefaultTextStorage> {
     /// `searchinput`, M57/C5). M92/T92.96, R-g-close-49: the seed was
     /// renamed and the instance was not, so the two disagreed.
     pub(crate) kind: &'static str,
+}
+
+/// Whether Shift extends the selection: the `editing` feature's, so
+/// without it a key or a press moves the caret and collapses it.
+#[inline]
+fn extends(cx: &EventCtx) -> bool {
+    #[cfg(feature = "editing")]
+    {
+        cx.mods.has(Mods::SHIFT)
+    }
+    #[cfg(not(feature = "editing"))]
+    {
+        let _ = cx;
+        false
+    }
 }
 
 /// A placeholder's alpha over the text colour, out of 255: 68%. 62% read
@@ -983,19 +1009,29 @@ impl<S: TextBuffer> Node for TextInput<S> {
             }
             Event::Key { key: Key::Left, down: true } => {
                 let from = self.caret;
+                #[cfg(feature = "editing")]
                 let moved = if cx.mods.has(crate::edit::WORD) { self.move_word_left() } else { self.move_left() };
-                self.moved(cx.mods.has(Mods::SHIFT), from) | moved
+                #[cfg(not(feature = "editing"))]
+                let moved = self.move_left();
+                self.moved(extends(cx), from) | moved
             }
             Event::Key { key: Key::Right, down: true } => {
                 let from = self.caret;
+                #[cfg(feature = "editing")]
                 let moved = if cx.mods.has(crate::edit::WORD) { self.move_word_right() } else { self.move_right() };
-                self.moved(cx.mods.has(Mods::SHIFT), from) | moved
+                #[cfg(not(feature = "editing"))]
+                let moved = self.move_right();
+                self.moved(extends(cx), from) | moved
             }
+            // The rest of the keys and the multiple clicks are the
+            // `editing` feature's (the module note's table).
+            #[cfg(feature = "editing")]
             Event::Key { key: Key::Home, down: true } => {
                 let from = self.caret;
                 let moved = self.move_home();
                 self.moved(cx.mods.has(Mods::SHIFT), from) | moved
             }
+            #[cfg(feature = "editing")]
             Event::Key { key: Key::End, down: true } => {
                 let from = self.caret;
                 let moved = self.move_end();
@@ -1004,6 +1040,7 @@ impl<S: TextBuffer> Node for TextInput<S> {
             // Ctrl+A / Cmd+A. Both, because which one is "the" shortcut
             // modifier is the platform's business and `Mods` reports
             // both truthfully (T14.1).
+            #[cfg(feature = "editing")]
             Event::Key { key: Key::Char('a'), down: true }
                 if cx.mods.has(Mods::CTRL) || cx.mods.has(Mods::META) =>
             {
@@ -1017,6 +1054,7 @@ impl<S: TextBuffer> Node for TextInput<S> {
             //
             // A double click selects the word under it and a triple click
             // the whole value (M45/T45.6): a single line is its own line.
+            #[cfg(feature = "editing")]
             Event::PointerDown { .. } if cx.clicks >= 2 => {
                 self.presses = self.presses.wrapping_add(1);
                 if cx.clicks == 2 {
@@ -1037,7 +1075,7 @@ impl<S: TextBuffer> Node for TextInput<S> {
                 // Shift+click extends from the caret, as every toolkit
                 // does; a plain press starts a drag whose anchor is
                 // where it landed.
-                if cx.mods.has(Mods::SHIFT) {
+                if extends(cx) {
                     self.anchor.get_or_insert(from);
                 } else {
                     self.anchor = Some(at);
@@ -1066,6 +1104,9 @@ impl<S: TextBuffer> Node for TextInput<S> {
         changed
     }
 
+    /// The selection a host copies: the `editing` feature's, with the
+    /// clipboard.
+    #[cfg(feature = "editing")]
     fn selection(&self) -> Option<&str> {
         self.selected_str()
     }
@@ -1074,6 +1115,9 @@ impl<S: TextBuffer> Node for TextInput<S> {
         TextInput::compose(self, c)
     }
 
+    /// A paste: the `editing` feature's. Without it the trait's answer,
+    /// that this node takes none.
+    #[cfg(feature = "editing")]
     fn paste(&mut self, text: &str) -> Option<usize> {
         Some(TextInput::paste(self, text))
     }
