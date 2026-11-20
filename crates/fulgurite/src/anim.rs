@@ -271,12 +271,16 @@ impl Playback {
     /// Advance by `dt` ms; **the new frame, only when it changed**.
     ///
     /// `None` while paused, for fewer than two frames, for a zero,
-    /// negative or NaN `dt` (guarded as [`Animated::tick`] guards it), and
+    /// negative or non-finite `dt` (an infinite one would leave the clock
+    /// NaN; [`Animated::tick`] guards NaN the same way), and
     /// when the clock lands back on the frame it left. A stall's huge `dt`
     /// is reduced by whole cycles first, so it costs one pass over the
     /// delays, not one per cycle missed.
     pub fn tick(&mut self, dt: f32) -> Option<u32> {
-        if !self.playing || self.delays.len() < 2 || dt.is_nan() || dt <= 0.0 {
+        // Not finite is refused, not only NaN (M92/T92.96, R-g-robust-9):
+        // `inf % cycle` is NaN, and a NaN `elapsed` froze the frame and
+        // made the deadline 0 ms for ever.
+        if !self.playing || self.delays.len() < 2 || !dt.is_finite() || dt <= 0.0 {
             return None;
         }
         let was = self.frame;
@@ -361,5 +365,25 @@ mod playback_tests {
         let mut s = Playback::new(&[100, 40, 100]);
         assert_eq!(s.tick(240.0 * 10_000.0 + 120.0), Some(1));
         assert!(s.tick(f32::NAN).is_none() && s.tick(-5.0).is_none(), "NaN and negative dt move nothing");
+    }
+
+    /// **An infinite `dt` moves nothing, and the clock keeps running**
+    /// (M92/T92.96, R-g-robust-9). `inf % cycle` is NaN, so an unguarded
+    /// tick left `elapsed` NaN for ever: no later tick moved a frame, and
+    /// the deadline read `(delay - NaN).max(0.0)`, which is 0 ms, so the
+    /// window asked for a frame on every wake.
+    #[test]
+    fn an_infinite_dt_moves_nothing_and_the_clock_still_runs() {
+        for dt in [f32::INFINITY, f32::NEG_INFINITY] {
+            let mut p = Playback::new(&[100, 40, 100]);
+            assert_eq!(p.tick(30.0), None, "setup: 30 ms into a 100 ms frame");
+            let answered = p.tick(dt);
+            let left = p.next_change_ms();
+            let after = p.tick(70.0);
+            println!("tick({dt}) -> {answered:?}; deadline {left:?} ms (want 70); tick(70) -> {after:?} (want Some(1))");
+            assert_eq!(answered, None, "an infinite dt answered a frame");
+            assert_eq!(left, Some(70.0), "an infinite dt moved the deadline (0 ms is a frame on every wake)");
+            assert_eq!(after, Some(1), "after an infinite dt the clock no longer advances");
+        }
     }
 }
