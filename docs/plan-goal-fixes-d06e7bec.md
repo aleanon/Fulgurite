@@ -2536,6 +2536,43 @@ only `dy`, and translation drops the horizontal delta.
 - Show: a translation test feeds a horizontal wheel line and asserts a
   non-zero horizontal delta. Red today. `size_of::<Event>()` printed
   beside its 16 B bound; over it is a stop.
+- **Built 2026-11-19, with two of its sentences corrected.**
+  - **The stop fired on the fix as written, and the fix changed shape.**
+    `Scroll { x, y, dy }` is the variant that makes `Event` 16 B, so
+    `dx: f32` makes it 20 B and `InputQueue<64>` 1,304 B where it is
+    1,048 (measured: `tests/gesture.rs` read 20 against 16). `dx` is a
+    `Pan`: sixteenths of a logical pixel in an `i16`, in the padding
+    beside the tag, as `Touch`'s id is a `u32`. `size_of::<Event>()` =
+    16 B (bound 16), printed by
+    `a_scroll_carries_both_axes_in_sixteen_bytes`. One event spans
+    ±2,047.9 px; beyond it `Pan::from_px` clamps and the agent's
+    `input.scroll` refuses.
+  - **"No widget has a horizontal axis yet" is false**, in the plan and
+    in the finding's verifier note: `ScrollView::horizontal` is one. It
+    scrolled on `dy` and nothing else. It reads `dx` when the gesture
+    has one and `dy` when it has not, and a vertical scroller reads
+    `dy` only, so a sideways pan passes through a vertical page to the
+    strip inside it and is declined at the strip's end
+    (`crates/fulgurite/tests/scroll_view.rs`). `Repeat`, the option
+    list, the grid and the pull-to-refresh match `{ dy, .. }` and
+    decline a wheel with no vertical half, as they did.
+  - **The Show.** A horizontal wheel line of 1.0 translated to
+    `Scroll { x: 5.0, y: 6.0, dy: 0.0 }`, the 1.0 lost; it carries 20 px
+    of `dx` now, a pixel delta's horizontal half goes through the
+    logical conversion (9 physical at scale 2 is 4.5), and a diagonal
+    pan is one event. With the translation zeroing the delta the test
+    reads "the 1.0 is lost".
+  - **The agent.** `input.scroll` takes `dx`; the reply carries what
+    the event holds.
+  - **A defect on the way (R-g-close candidate, fixed here).** A file
+    picker's list counted "at least one row" from any wheel, so a wheel
+    with `dy` 0, which is what a horizontal wheel line translated to
+    before this task as well, scrolled it up a row and consumed the
+    event. It declines one now
+    (`crates/fulgurite-shell/tests/picker_b16.rs`).
+  - **Not built:** `Event` is not `#[non_exhaustive]` (the finding's
+    last clause). Under D4 a later variant is a free break, so the
+    attribute buys nothing here, and the plan's Fix does not ask for it.
 
 **T92.98 — the derive accepts generic structs** (R-g-api-2). A
 feature, not a signature break.
@@ -2700,43 +2737,6 @@ R-g-raster-13).
 - Navigation by enum switch gets its section in the containers chapter.
 - R-g-trait-9: a hand-written container needs hidden helpers. Fix: a
   supported wrapper kit, which is T92.91's mechanism made public. Show:
-- **Built 2026-11-19, with two of its sentences corrected.**
-  - **The stop fired on the fix as written, and the fix changed shape.**
-    `Scroll { x, y, dy }` is the variant that makes `Event` 16 B, so
-    `dx: f32` makes it 20 B and `InputQueue<64>` 1,304 B where it is
-    1,048 (measured: `tests/gesture.rs` read 20 against 16). `dx` is a
-    `Pan`: sixteenths of a logical pixel in an `i16`, in the padding
-    beside the tag, as `Touch`'s id is a `u32`. `size_of::<Event>()` =
-    16 B (bound 16), printed by
-    `a_scroll_carries_both_axes_in_sixteen_bytes`. One event spans
-    ±2,047.9 px; beyond it `Pan::from_px` clamps and the agent's
-    `input.scroll` refuses.
-  - **"No widget has a horizontal axis yet" is false**, in the plan and
-    in the finding's verifier note: `ScrollView::horizontal` is one. It
-    scrolled on `dy` and nothing else. It reads `dx` when the gesture
-    has one and `dy` when it has not, and a vertical scroller reads
-    `dy` only, so a sideways pan passes through a vertical page to the
-    strip inside it and is declined at the strip's end
-    (`crates/fulgurite/tests/scroll_view.rs`). `Repeat`, the option
-    list, the grid and the pull-to-refresh match `{ dy, .. }` and
-    decline a wheel with no vertical half, as they did.
-  - **The Show.** A horizontal wheel line of 1.0 translated to
-    `Scroll { x: 5.0, y: 6.0, dy: 0.0 }`, the 1.0 lost; it carries 20 px
-    of `dx` now, a pixel delta's horizontal half goes through the
-    logical conversion (9 physical at scale 2 is 4.5), and a diagonal
-    pan is one event. With the translation zeroing the delta the test
-    reads "the 1.0 is lost".
-  - **The agent.** `input.scroll` takes `dx`; the reply carries what
-    the event holds.
-  - **A defect on the way (R-g-close candidate, fixed here).** A file
-    picker's list counted "at least one row" from any wheel, so a wheel
-    with `dy` 0, which is what a horizontal wheel line translated to
-    before this task as well, scrolled it up a row and consumed the
-    event. It declines one now
-    (`crates/fulgurite-shell/tests/picker_b16.rs`).
-  - **Not built:** `Event` is not `#[non_exhaustive]` (the finding's
-    last clause). Under D4 a later variant is a free break, so the
-    attribute buys nothing here, and the plan's Fix does not ask for it.
   a one-child wrapper written from documented items only.
 - R-g-raster-13: docs only. `software.rs`'s header still calls the
   default backend a stand-in. The red is the quoted sentence.
