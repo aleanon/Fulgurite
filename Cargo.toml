@@ -28,6 +28,7 @@ members = [
     "examples/two-windows",
     "examples/daemon",
     "examples/tray",
+    "examples/mobile",
     "fixtures/hot-app",
     "fixtures/miri-smoke",
     "fixtures/miri-reload",
