@@ -568,7 +568,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// **The page this host's state names**, when its program keyed one
     /// ([`program::Program::page_by`]); `None` for a host whose page is
     /// whatever its driver clears with. A session answers this before its
-    /// own constant ([`session::Session::page`]), and a window asks the
+    /// own constant (`Session::page`, behind `session`), and a window asks the
     /// session at every present, so a theme switch reaches the clear
     /// colour on the frame that made it.
     pub fn page(&self) -> Option<fulgurite::Color> {

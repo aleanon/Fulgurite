@@ -1,15 +1,35 @@
-//! A software renderer — enough to see the frame without a GPU or a
-//! shaping stack.
+//! **The software renderer: the default backend, and the reference the
+//! GPU is held to.**
 //!
-//! Deliberately small: filled and rounded rectangles with anti-aliased
-//! corners, one-pass soft shadows, and text — real glyphs through
-//! whatever painter it is given (the core's `TextPaint`; the shell's
-//! fontdue stack is one, behind `fonts`), otherwise one block per
-//! character at the advance `BlockMetrics` assumes, so what is drawn
-//! matches what was measured.
-//! Its job is to make the pipeline *verifiable* headlessly; a real
-//! rasterizer (parity Phase A adopts Lumen's `lumen-render`) replaces it
-//! without touching a widget. Per-stage costs: `docs/results-frame-cost.md`.
+//! [`Canvas`] is an RGBA8 buffer and the [`Renderer`] that draws a frame
+//! into it on the CPU. It is what a window presents unless the `gpu`
+//! backend was asked for and found an adapter (`fulgurite-winit`'s
+//! `software` feature, on by default), what every headless frame, golden
+//! and agent screenshot is drawn with, and the side `just gpu-parity` and
+//! `fulgurite-wgpu`'s `tests/parity.rs` compare the GPU's pixels against.
+//! Until M92/T92.94 this header called it a stand-in that Lumen's
+//! renderer would replace; nothing replaced it, and nothing is planned to.
+//!
+//! **What it draws** is the whole vocabulary: every `Cmd` a widget can
+//! emit has an arm here, glass (`docs/results-glass.md`), vector paths
+//! and, behind `shader`, a shader run on the CPU included. Text is real
+//! glyphs through whatever painter it is given (the core's `TextPaint`;
+//! the shell's fontdue stack is one, behind `fonts`), and otherwise one
+//! block per character at the advance `BlockMetrics` assumes, so what is
+//! drawn matches what was measured.
+//!
+//! **Its one limit is an opaque destination.** It blends straight sRGB
+//! over pixels whose alpha is always 255 and presents no alpha, so a
+//! translucent or layered window is not something it can produce
+//! (`docs/seams-decision.md` §6; `Program::page` clears at full
+//! strength for the same reason).
+//!
+//! **Where its costs are recorded:** per stage in
+//! `docs/results-frame-cost.md`; the row kernels in `docs/results-simd.md`
+//! and `docs/results-wide-stores.md`; banding across threads, behind
+//! `threads`, in `docs/results-threading.md`; and what a frame allocates
+//! in `docs/results-allocation.md`. The fill kernels it shares with a
+//! device's canvas are the core's (`fulgurite::raster`).
 //!
 //! # Which pixels a command covers
 //!
