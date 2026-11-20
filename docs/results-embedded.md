@@ -55,7 +55,7 @@ that produces real sections.
 
 | | Threshold | Measured (`size`, gated) | `release` (recorded, not gated) | |
 |---|---:|---:|---:|---|
-| `.text` | ≤ 46 KB | **17,726 B** (17.3 KB) | 33,482 B | **pass**, at 37.6% of budget; re-measured 2026-11-20 at M92/T92.44, which does not move it. It was 17,092 B (`release` 31,770) at the D15 switch, 2026-11-18. The growth is M92/T92.96's: +668 B when a measurer's answers were held finite in every build (`fbc650a5`; the core's `cx::Finite` methods, by symbol), and +48 B for `TextInput`'s kind (R-g-close-49, "`Ui` re-budgeted 1,216 → 1,224 B" below) |
+| `.text` | ≤ 46 KB | **17,358 B** (17.0 KB) | 33,482 B | **pass**, at 36.9% of budget; re-measured 2026-11-20 at M92/T92.96's close. It was 17,092 B (`release` 31,770) at the D15 switch, 2026-11-18. The growth is T92.96's: +668 B when a measurer's answers were first held finite (`fbc650a5`), +348 B with those checks out of line (`2ee97456`, K4 below), and 0 B for `TextInput`'s kind once it became a type (`701e84f7`). The `release` figure is T92.44's, taken before the checks moved out of line, and was not re-measured |
 | `.bss` + `.data` | zero framework symbols | **1 symbol, 4 B, exempted** | the same | **pass** — the fixture's own `SINK` (`scripts/bss.allow`) |
 | `.data` | 0 B | **0 B** in all six binaries | 0 B | **pass**; asserted by `scripts/check_bss.sh` since M52/T52.3 — the interactive and bind-only builds had 4 B, one binding's cache (F-NEW-1) |
 | `.rodata` | — | 11,480 B | 13,336 B | of which the baked face is most: 9,010 B of coverage (T13.7) and 95 records of 16 B. The `size` figure is M92/T92.42's ("The baked face draws" below: the record was 24 B and the section 12,236 B); the `release` one is the D15 switch's and was not re-measured |
@@ -101,12 +101,12 @@ figure. Against `6e86c7f8`, the commit before T92.43, the five read
 
 | binary | `size` (gated) | of 46 KB | left under 47,104 B | `release` (recorded) |
 |---|---:|---:|---:|---:|
-| `firmware` | **17,726** | 37.6% | 29,378 | 33,482 |
-| `firmware_interactive` | **35,134** | 74.6% | 11,970 | 57,782 |
-| `firmware_bind` | **20,258** | 43.0% | 26,846 | 36,818 |
-| `firmware_cascade` | **19,726** | 41.9% | 27,378 | 35,678 |
-| `firmware_timer` | **21,486** | 45.6% | 25,618 | 39,482 |
-| `firmware_partial` | **37,742** | 80.1% | 9,362 | 65,372 |
+| `firmware` | **17,358** | 36.9% | 29,746 | 33,482 |
+| `firmware_interactive` | **34,808** | 73.9% | 12,296 | 57,782 |
+| `firmware_bind` | **19,922** | 42.3% | 27,182 | 36,818 |
+| `firmware_cascade` | **19,390** | 41.2% | 27,714 | 35,678 |
+| `firmware_timer` | **21,158** | 44.9% | 25,946 | 39,482 |
+| `firmware_partial` | **37,332** | 79.3% | 9,772 | 65,372 |
 
 ### `node_count` in every build — M92/T92.23 (2026-11-19)
 
@@ -1917,6 +1917,10 @@ build at the branch tip; M92/T92.44 measured and re-budgeted it.
 +48, +12, +16, +16, +12 and +86 B on `firmware`, `firmware_interactive`,
 `firmware_bind`, `firmware_cascade`, `firmware_timer` and
 `firmware_partial`, inside K4's 550 B.
+
+**Undone the same day** (`701e84f7`): the kind is a zero-sized type
+parameter (`InputKind`), the field is gone, and `Ui` is 1,216 B again
+(1,224 B on the `alloc-tier` build), asserted by the fixture.
 
 ### K80b's fallback: the leaf tier reads `TextOverflow` as `Wrap` — M80/T80.3
 
