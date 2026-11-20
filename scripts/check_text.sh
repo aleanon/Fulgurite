@@ -5,9 +5,10 @@
 # ships, and the ceiling that keeps the headroom the 80 KB one had on
 # Cargo's default release; before it, M13/T13.9's 64 KB and D5's 80 KB
 # of docs/plan-iced-roadmap.md, both on `release`) -- and, since
-# M52/T52.1, for FOUR binaries (five since M92/T92.31, with the timer firmware),
+# M52/T52.1, for FOUR binaries (five since M92/T92.31, with the timer firmware;
+# six since M92/T92.43, with the partial-update firmware),
 # each asserting before its number is read that the code it exists to
-# price is linked (scripts/lib/firmware.sh says why four). All four share
+# price is linked (scripts/lib/firmware.sh says why each). All of them share
 # the one ceiling: an application that handles input is the ordinary
 # case, not a larger product (docs/plan-embedded-footprint.md §2.5). And three symbol classes are
 # forbidden outright, bound 0, per binary -- float formatting and soft
@@ -114,6 +115,13 @@ PRE_firmware_bind='update_marked'
 PRE_firmware_cascade='cascade_range'
 # The timer firmware's precondition is the task-symbol floor below.
 PRE_firmware_timer=''
+# M92/T92.43 (R-g-emb-4): the partial-update firmware exists to price
+# retention on a device -- `Recording` observing into `Streaming` -- and
+# the device canvas it draws the damage with. No other gated binary links
+# any of the three. `Streaming`'s own methods are inlined into
+# `Recording`'s on the names build, so its comparison, `retain::Diffing`
+# (which only `Streaming` uses below `alloc`), is what is counted.
+PRE_firmware_partial='retain::Recording retain::Diffing fulgurite_device::Band'
 
 # **What a binary must NOT link**, bound 0 (M52/T52.1). Each is a finding
 # of docs/plan-embedded-footprint.md, committed red with an XFAIL naming
@@ -345,6 +353,26 @@ if [ "$name" = firmware_cascade ]; then
     d=$((text - ${paint_text:-0}))
     echo "text: cascade firmware: .text $text (paint-only ${paint_text:-?}, delta $d; bound $CASCADE_DELTA); $FIRMWARE_NAMES_PROFILE delta $((names_text - ${paint_names_text:-0})) (record)"
     [ -n "${paint_text:-}" ] && [ "$d" -le "$CASCADE_DELTA" ] || fail "cascade firmware: .text $text is $d B over the paint-only ${paint_text:-?}, bound $CASCADE_DELTA -- a stylesheet costs more than the cascade (R12-F4)"
+fi
+if [ "$name" = firmware_partial ]; then
+    # **The rasteriser's share, by crate** (M92/T92.43): the device
+    # canvas and the core's kernels it shares with the desktop, and
+    # beside them retention and the scale wrapper, which a partial update
+    # adds. A record. Read from both builds and labelled: under `size`
+    # LTO inlines into callers, so its sums are a floor; the names build
+    # keeps each function, without LTO.
+    share() {  # share BIN -> "device raster retain scaled" in bytes
+        nm -C -S --radix=d "$1" | awk '$3 ~ /^[TtWw]$/ {
+            if ($0 ~ /fulgurite_device::/) d += $2
+            else if ($0 ~ /fulgurite::raster::/) r += $2
+            else if ($0 ~ /fulgurite::retain::/) k += $2
+            else if ($0 ~ /fulgurite::display::Scaled/) s += $2
+        } END {print d + 0, r + 0, k + 0, s + 0}'
+    }
+    read -r gd gr gk gs <<<"$(share "$BIN")"
+    read -r nd nr nk ns <<<"$(share "$NAMES_BIN")"
+    echo "text: partial firmware: the rasteriser's share on '$FIRMWARE_PROFILE' (a floor): fulgurite_device $gd B + fulgurite::raster $gr B = $((gd + gr)) B of $text; retention $gk B, Scaled $gs B (record)"
+    echo "text: partial firmware: the same on '$FIRMWARE_NAMES_PROFILE': fulgurite_device $nd B + fulgurite::raster $nr B = $((nd + nr)) B of $names_text; retention $nk B, Scaled $ns B (record)"
 fi
 echo "text: $name: .text $text B of $CEILING ($pct% of budget) on '$FIRMWARE_PROFILE'$judged; names ($FIRMWARE_NAMES_PROFILE): $toggles Toggle symbols$pre_line; both builds: $tasks task symbols ($tasks_bound), float-fmt symbols $float_fmt (bound 0), soft-f64 symbols $soft_f64 (bound 0), str-panic symbols $str_panic (bound 0; Formatter::pad $fmt_pad, record)$forbid_line"
 # The opt-level 3 row (D15): what every record before 2026-11-18 was

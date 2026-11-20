@@ -725,6 +725,13 @@ T13.4 had had to put it behind for exactly the reason this task names.
 That is the deliverable: a host with no allocator and no list can have
 damage, on the device where damage is worth the most.
 
+*(M92/T92.43, 2026-11-20: until then it had run only on the host; no
+firmware linked `Recording` or `Streaming` (R-g-emb-4). It runs on the
+device now, in the gated `firmware_partial` and in `fwq` under qemu, and
+a label change sends 209 px of the panel's 76,800:
+`docs/results-embedded.md`, "Partial update, assembled". A caret shown
+sends all of them, R-g-close-48.)*
+
 Four findings the measurement produced that this plan did not predict:
 
 1. **`Streaming<N>` is 2× faster than `Incremental`** — 1.38 vs 2.71 ns

@@ -1838,6 +1838,37 @@ damage only after drawing.
 - Fallback: if T92.30's kill fired, the fixture calls `pass::`
   directly.
 - Depends: T92.41, T92.42.
+- **Built 2026-11-20. The kill did not fire.**
+  `docs/results-embedded.md` ("Partial update, assembled") owns the
+  figures. T92.30's kill had fired, so the fixture calls `pass::`
+  directly, as the fallback says.
+  - `firmware_partial` joins the gated set (`scripts/lib/firmware.sh`):
+    36,978 B of `.text` on `size`, 10,126 B under the ceiling. The
+    rasteriser's share is 4,980 B there (the device crate and the core's
+    kernels, an LTO floor) and 12,366 B on the names build, printed by
+    `scripts/check_text.sh`, which refuses its `.text` unless
+    `Recording`, `Streaming`'s comparison and `Band` are linked. The five
+    others move +0 B (`just firmware-delta da3b85c4`).
+  - Two walks, as written: into a painter that draws nothing under
+    `Scaled(Recording(_, Streaming<18>))`, then a band at a time per
+    damaged region, under the same scale wrapper (R-g-close-16).
+  - The kill, under qemu on `size`: a label change sends 209 px of
+    76,800 (bound 7,680); the tree, `Streaming<18>` and the line buffer
+    hold 9,432 B on the target (bound 24,576); one update's stack is
+    2,168 B, or 2,280 B when it is the whole panel (bound 4,096). So
+    `docs/plan-embedded.md`'s claim stands, and holds on the device.
+  - The caret: 19 px changed, 76,800 px sent, as predicted. Filed as
+    R-g-close-48, not fixed.
+  - Gates: `fixtures/embedded/tests/partial.rs` holds the panel's memory,
+    written only by what was sent, to the frame painted whole after every
+    step (0 px; 93 px with the damage not sent); `just stack` holds
+    `fwq`'s lines equal to the host build's and each quantity to its
+    bound; `just firmware` judges the binary.
+  - R-g-close-24 is decided against: the one firmware that paints through
+    the wrapper retains, the other five link no `Recording`, and the
+    wrapper is unconditional only on the driver. Measured beside it:
+    2,260 B of `Recording`'s 5,008 B on `size` hash commands this tree
+    never paints, because the wrapper is reached through a vtable.
 
 **T92.44 — what a small tree pays for** (R-g-emb-7, R-g-widgets-5,
 R-g-emb-12).

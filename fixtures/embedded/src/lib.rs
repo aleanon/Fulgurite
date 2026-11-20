@@ -11,14 +11,16 @@
 //! T13.4's `--no-default-features` build, where `Vec` cannot be named at
 //! all, is stronger still.
 //!
-//! **And the source of five linked firmwares** (four from M52/T52.1):
+//! **And the source of six linked firmwares** (four from M52/T52.1):
 //! `src/bin/firmware.rs` paints one frame of [`Panel`]; the
 //! `firmware_*.rs` binaries beside it dispatch, bind and cascade over
 //! [`Device`] and [`Panel`], because a gate that reads only the paint-only binary cannot
 //! see input, binding or the cascade grow (R11-F4,
 //! `docs/plan-embedded-footprint.md`). The fifth,
-//! `src/bin/firmware_timer.rs`, runs [`Clock`]'s timer (M92/T92.31).
-//! `scripts/check_text.sh` and `scripts/check_bss.sh` judge all five.
+//! `src/bin/firmware_timer.rs`, runs [`Clock`]'s timer (M92/T92.31). The
+//! sixth, `src/bin/firmware_partial.rs`, updates a panel in part through
+//! [`Partial`] (M92/T92.43). `scripts/check_text.sh` and
+//! `scripts/check_bss.sh` judge all six.
 //!
 //! **And the frame driver's fixture half** (M92/T92.30,
 //! `docs/seams-decision.md` §1): [`Quiet`], a host's hooks with nothing
@@ -1655,4 +1657,410 @@ pub fn band_frame(line: &mut [fulgurite_device::Rgb565]) -> BandRun {
     }
     run.text = run.inked.saturating_sub(shapes.inked);
     run
+}
+
+// ---- partial update on the device (M92/T92.43) ---------------------------
+
+/// **A painter that draws nothing and counts what reached it** — the
+/// first of a partial update's two walks (M92/T92.43, R-g-emb-4).
+///
+/// Damage is known only when [`fulgurite::Retention::finish`] closes a
+/// frame, and `pass::paint` takes no region, so a host with no
+/// framebuffer walks its tree twice: once through
+/// `Scaled(Recording(Unseen, retain))`, which tells retention what
+/// changed and sends nothing, and once per band of the damage, clipped
+/// to it. Every command [`fulgurite::Recording`] observes reaches this
+/// painter, so [`Unseen::cmds`] is the frame's length in retention's
+/// slots: what `Streaming<N>`'s `N` has to hold.
+///
+/// It answers the empty fill table a [`fulgurite_device::Band`] answers,
+/// so the two walks paint the same stream.
+#[derive(Default)]
+pub struct Unseen {
+    pub cmds: u32,
+}
+
+impl Painter for Unseen {
+    fn rect(&mut self, _: Rect, _: Color) {
+        self.cmds += 1;
+    }
+    fn text_spaced(&mut self, _: Rect, _: &str, _: f32, _: f32, _: u8, _: Color) {
+        self.cmds += 1;
+    }
+    fn rounded_rect(&mut self, _: Rect, _: Color, _: f32) {
+        self.cmds += 1;
+    }
+    fn shadow(&mut self, _: Rect, _: f32, _: f32) {
+        self.cmds += 1;
+    }
+    fn stroked_rect(&mut self, _: Rect, _: Color, _: f32, _: f32) {
+        self.cmds += 1;
+    }
+    fn line(&mut self, _: fulgurite::desc::Point, _: fulgurite::desc::Point, _: f32, _: Color) {
+        self.cmds += 1;
+    }
+    fn gradient(&mut self, _: Rect, _: fulgurite::display::Stops, _: fulgurite::display::GradShape, _: f32) {
+        self.cmds += 1;
+    }
+    fn image(&mut self, _: Rect, _: fulgurite::display::ImageId, _: Color, _: u32) {
+        self.cmds += 1;
+    }
+    fn glass(&mut self, _: Rect, _: f32, _: fulgurite::display::Material) {
+        self.cmds += 1;
+    }
+    fn push_clip(&mut self, _: Rect) {
+        self.cmds += 1;
+    }
+    fn pop_clip(&mut self) {
+        self.cmds += 1;
+    }
+    fn fills(&self) -> &[fulgurite::style::Fill] {
+        &[]
+    }
+    fn path(&mut self, _: &[fulgurite::display::PathEl], _: fulgurite::display::Affine, _: fulgurite::display::PathPaint) {
+        self.cmds += 1;
+    }
+}
+
+/// Retention's slots for [`Partial`]: the busiest frame of
+/// [`partial_run`]'s session, the focused field's, which
+/// `tests/partial.rs` holds this to. `Streaming` answers a frame longer
+/// than its slots with `Damage::All`, so the number is sized to the
+/// busiest frame and not the typical one.
+pub const PARTIAL_SLOTS: usize = 18;
+
+/// The retention a partial update keeps: one `(hash, ink)` per command,
+/// in a fixed array.
+pub type PartialRetain = fulgurite::Streaming<PARTIAL_SLOTS>;
+
+/// The scale both walks paint under. The panel's pixels are the tree's
+/// logical ones, and `Scaled` is still the wrapper between the tree and
+/// both sinks, because it is where edges are snapped to whole pixels and
+/// where a desktop host's stream is taken (`docs/seams-decision.md` §2):
+/// a device that skipped it would compare a different stream.
+pub const PARTIAL_SCALE: f32 = 1.0;
+
+/// What one partial update did.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Sent {
+    /// 0 nothing changed, 1 regions, 2 everything.
+    pub damage: u8,
+    /// Regions of the damage that meet the panel.
+    pub regions: u32,
+    /// Band walks: one per line buffer of each region's rows.
+    pub bands: u32,
+    /// Pixels sent to the panel: each band's area, cut to its region.
+    pub px: u32,
+    /// Commands in the frame: retention's slots it used.
+    pub cmds: u32,
+}
+
+impl Sent {
+    fn kind(&self) -> &'static str {
+        match self.damage {
+            0 => "none",
+            1 => "regions",
+            _ => "all",
+        }
+    }
+}
+
+/// **The interactive tree, updated in part on a panel with no
+/// framebuffer** — M92/T92.43 (R-g-emb-4, R-g-close-16).
+///
+/// [`Device`]: the paint-only firmware's tree plus one bound label, whose
+/// field is the caret. Laid out by the baked face, painted under the
+/// scale wrapper, observed by `Streaming` through `Recording`, and drawn
+/// into a line buffer by `fulgurite_device::Band`, only where the frame
+/// changed. Filled in place ([`Partial::start`]) rather than built by
+/// value: a by-value constructor leaves a second copy on the stack, which
+/// inverts what `fwq` measures.
+pub struct Partial {
+    pub dev: Device,
+    pub st: [NodeState; DEVICE_NODES],
+    pub sty: [Style; DEVICE_NODES],
+    pub input: fulgurite::event::InputState,
+    pub inv: fulgurite::invalidate::Boundaries<16>,
+    pub retain: PartialRetain,
+}
+
+impl Default for Partial {
+    fn default() -> Self {
+        Partial {
+            dev: Device::default(),
+            st: [NodeState::default(); DEVICE_NODES],
+            sty: [Style::default(); DEVICE_NODES],
+            input: Default::default(),
+            inv: Default::default(),
+            retain: Default::default(),
+        }
+    }
+}
+
+/// The field whose caret [`Partial::caret`] shows and hides.
+pub const PARTIAL_FIELD: usize = fulgurite::wid_index!(DeviceUi, "field");
+
+/// The RAM a partial update holds, by part, in bytes on the target.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PartialRam {
+    /// The application and its state and style arrays.
+    pub tree: u32,
+    /// `Streaming<PARTIAL_SLOTS>`.
+    pub retain: u32,
+    /// The line buffer: `BAND_ROWS` rows of RGB565.
+    pub line: u32,
+}
+
+impl PartialRam {
+    pub const fn total(&self) -> u32 {
+        self.tree + self.retain + self.line
+    }
+}
+
+/// [`PartialRam`] for [`Partial`] and a line buffer of `BAND_ROWS`.
+pub const fn partial_ram() -> PartialRam {
+    use core::mem::size_of;
+    PartialRam {
+        tree: (size_of::<Device>() + DEVICE_NODES * (size_of::<NodeState>() + size_of::<Style>())) as u32,
+        retain: size_of::<PartialRetain>() as u32,
+        line: SURFACE.0 * BAND_ROWS * size_of::<fulgurite_device::Rgb565>() as u32,
+    }
+}
+
+impl Partial {
+    /// The labels and styles, set where the application already is, and
+    /// the bound label written once, so the first frame draws it.
+    pub fn start(&mut self) {
+        use fulgurite::Invalidation;
+        let ui = &mut self.dev.ui;
+        ui.title.set("embedded");
+        ui.badge.w = 24.0;
+        ui.badge.h = 8.0;
+        ui.controls.dec.label = "-";
+        ui.controls.inc.label = "+";
+        pass::default_styles_into(&self.dev.ui, &mut self.sty);
+        let inv = &mut self.inv;
+        let _ = self.dev.update_marked(&mut |r| inv.mark(r));
+    }
+
+    /// The bound label shows `n`: a label that changes.
+    pub fn count(&mut self, n: u32) {
+        use fulgurite::Invalidation;
+        self.dev.clicks = n;
+        let inv = &mut self.inv;
+        let _ = self.dev.update_marked(&mut |r| inv.mark(r));
+    }
+
+    /// The caret shown (`true`) or hidden: focus on the field or off it,
+    /// published to the state its paint reads. The framework has no
+    /// blink, so a device that blinks a caret does this.
+    pub fn caret(&mut self, on: bool) {
+        use fulgurite::Invalidation;
+        self.input.focus = on.then_some(PARTIAL_FIELD as u32);
+        pass::publish_focus(&mut self.st, &mut self.input);
+        self.inv.mark(fulgurite::style::subtree_range(DeviceUi::SUB_TABLE, PARTIAL_FIELD));
+    }
+
+    /// One frame: lay out what changed, walk the tree once into nothing
+    /// to learn the damage, then once per band of each damaged region,
+    /// clipped to it, sending each band's rows to `send` as
+    /// `(x, y, pixels)`: what a panel driver sets a window for and
+    /// streams.
+    pub fn update(&mut self, line: &mut [fulgurite_device::Rgb565], send: &mut dyn FnMut(u32, u32, &[fulgurite_device::Rgb565])) -> Sent {
+        use fulgurite::{Invalidation, Retention};
+        let mut face: BakedFace = face::FACE;
+        let mut cx = LayoutCx::with_changed(&mut face, self.inv.view());
+        pass::layout_with(&mut self.dev.ui, &mut cx, &self.sty, &mut self.st, VIEW);
+        self.inv.clear();
+        // Walk one: the stream, observed, drawn nowhere.
+        let mut unseen = Unseen::default();
+        {
+            let mut rec = fulgurite::Recording::new(&mut unseen, &mut self.retain);
+            let mut out = fulgurite::Scaled::new(&mut rec, PARTIAL_SCALE);
+            pass::paint(&self.dev.ui, &self.st, &mut out);
+        }
+        let _ = self.retain.finish();
+        // The panel's memory is its own and keeps every pixel it was
+        // sent: a buffer one present old, always.
+        let damage = self.retain.take_damage_for_age(1);
+        let mut sent = Sent {
+            damage: match damage {
+                fulgurite::Damage::None => 0,
+                fulgurite::Damage::Regions(_) => 1,
+                fulgurite::Damage::All => 2,
+            },
+            cmds: unseen.cmds,
+            ..Sent::default()
+        };
+        for region in damage.regions([0.0, 0.0, SURFACE.0 as f32, SURFACE.1 as f32]) {
+            sent.regions += 1;
+            paint_region(&self.dev.ui, &self.st, region, line, send, &mut sent);
+        }
+        sent
+    }
+
+    /// The whole panel, with no retention: what [`Partial::update`]'s
+    /// result must equal, and what every frame costs without it.
+    pub fn repaint(&self, line: &mut [fulgurite_device::Rgb565], send: &mut dyn FnMut(u32, u32, &[fulgurite_device::Rgb565])) -> Sent {
+        let mut sent = Sent { damage: 2, regions: 1, ..Sent::default() };
+        paint_region(&self.dev.ui, &self.st, [0.0, 0.0, SURFACE.0 as f32, SURFACE.1 as f32], line, send, &mut sent);
+        sent
+    }
+}
+
+/// Walk two, for one region: a band of `line`'s rows at a time from the
+/// region's top, each limited to the region, cleared to the page, painted
+/// under the scale wrapper and sent.
+fn paint_region<W: fulgurite::Widget>(
+    ui: &W,
+    st: &[NodeState],
+    region: Rect,
+    line: &mut [fulgurite_device::Rgb565],
+    send: &mut dyn FnMut(u32, u32, &[fulgurite_device::Rgb565]),
+    sent: &mut Sent,
+) {
+    use fulgurite_device::Band;
+    let w = SURFACE.0;
+    let rows = (line.len() as u32 / w).max(1);
+    let mut y0 = fulgurite::num::floor(region[1]).max(0.0) as u32;
+    while (y0 as f32) < region[3] && y0 < SURFACE.1 {
+        let area = {
+            let mut band = Band::baked(line, w, y0, face::FACE).within(region);
+            if band.is_empty() {
+                y0 += rows;
+                continue;
+            }
+            band.clear(BAND_PAGE);
+            pass::paint(ui, st, &mut fulgurite::Scaled::new(&mut band, PARTIAL_SCALE));
+            band.area()
+        };
+        sent.bands += 1;
+        let (x0, x1) = (area[0] as u32, area[2] as u32);
+        for y in area[1] as u32..area[3] as u32 {
+            let at = ((y - y0) * w) as usize;
+            send(x0, y, &line[at + x0 as usize..at + x1 as usize]);
+            sent.px += x1 - x0;
+        }
+        y0 += rows;
+    }
+}
+
+/// What [`partial_run`]'s session sent, step by step, beside a full
+/// repaint of the frame it ended on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PartialRun {
+    /// The first frame (everything), the label changed, the caret shown,
+    /// and a frame in which nothing changed.
+    pub steps: [Sent; 4],
+    /// FNV-1a over every pixel sent, with each row's place, in order.
+    pub fold: u64,
+    /// The last frame painted whole, with its own fold.
+    pub full: Sent,
+    pub full_fold: u64,
+    pub ram: PartialRam,
+}
+
+/// The names of [`PartialRun::steps`], in order.
+pub const PARTIAL_STEPS: [&str; 4] = ["first frame", "label change", "caret toggle", "still"];
+
+impl PartialRun {
+    /// One line per step, then the repaint and the RAM: the lines `fwq`
+    /// prints under qemu and the host binary prints on the host, which
+    /// `scripts/check_stack.sh` compares whole. Short enough for `fwq`'s
+    /// 160-byte line.
+    pub fn line(&self, k: usize) -> PartialLine<'_> {
+        PartialLine(self, k)
+    }
+}
+
+/// One of [`PartialRun`]'s printed lines: `0..4` the steps, `4` the full
+/// repaint, `5` the RAM.
+pub struct PartialLine<'a>(&'a PartialRun, usize);
+
+impl core::fmt::Display for PartialLine<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let PartialLine(r, k) = *self;
+        let panel = SURFACE.0 * SURFACE.1;
+        match k {
+            0..=3 => {
+                let s = r.steps[k];
+                write!(
+                    f,
+                    "partial: {}: damage {}, {} regions, {} bands, {} px sent of {}, {} cmds",
+                    PARTIAL_STEPS[k],
+                    s.kind(),
+                    s.regions,
+                    s.bands,
+                    s.px,
+                    panel,
+                    s.cmds
+                )
+            }
+            4 => write!(
+                f,
+                "partial: fold {:#018x}; full repaint {} bands, {} px, fold {:#018x}",
+                r.fold, r.full.bands, r.full.px, r.full_fold
+            ),
+            _ => write!(
+                f,
+                "partial: RAM tree {} B + Streaming<{}> {} B + line {} B = {} B (bound 24576)",
+                r.ram.tree,
+                PARTIAL_SLOTS,
+                r.ram.retain,
+                r.ram.line,
+                r.ram.total()
+            ),
+        }
+    }
+}
+
+/// Fold one sent row into an FNV-1a: its place, then its pixels.
+pub fn fold_row(h: &mut u64, x: u32, y: u32, px: &[fulgurite_device::Rgb565]) {
+    let mut eat = |b: u8| *h = (*h ^ b as u64).wrapping_mul(0x0000_0100_0000_01B3);
+    for b in x.to_le_bytes().into_iter().chain(y.to_le_bytes()) {
+        eat(b);
+    }
+    for p in px {
+        for b in p.0.to_le_bytes() {
+            eat(b);
+        }
+    }
+}
+
+/// **The session a partial update is measured on** — M92/T92.43: the
+/// first frame, the bound label changed from 0 to 1, the field's caret
+/// shown, and a frame in which nothing changed; then the frame it ended on
+/// painted whole, for comparison. Every row sent is passed to `panel` as
+/// well as folded, so a host can keep the panel's memory and hold it to
+/// the repaint.
+pub fn partial_session(
+    p: &mut Partial,
+    line: &mut [fulgurite_device::Rgb565],
+    panel: &mut dyn FnMut(u32, u32, &[fulgurite_device::Rgb565]),
+) -> PartialRun {
+    let mut run = PartialRun { fold: 0xCBF2_9CE4_8422_2325, full_fold: 0xCBF2_9CE4_8422_2325, ram: partial_ram(), ..PartialRun::default() };
+    p.start();
+    for k in 0..4 {
+        match k {
+            1 => p.count(1),
+            2 => p.caret(true),
+            _ => {}
+        }
+        let fold = &mut run.fold;
+        run.steps[k] = p.update(line, &mut |x, y, px| {
+            fold_row(fold, x, y, px);
+            panel(x, y, px);
+        });
+    }
+    let full_fold = &mut run.full_fold;
+    run.full = p.repaint(line, &mut |x, y, px| fold_row(full_fold, x, y, px));
+    run
+}
+
+/// [`partial_session`] on a fresh [`Partial`] and a line buffer of
+/// `BAND_ROWS`, with no panel memory: what `fwq` and the host binary run.
+pub fn partial_run() -> PartialRun {
+    let mut p = Partial::default();
+    let mut line = [fulgurite_device::Rgb565(0); (SURFACE.0 * BAND_ROWS) as usize];
+    partial_session(&mut p, &mut line, &mut |_, _, _| {})
 }

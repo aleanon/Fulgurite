@@ -91,6 +91,7 @@ while IFS='|' read -r call used model; do
     esac
 done < <(printf '%s\n' "$out" | sed -nE 's/^stack: (.+) ([0-9]+) B \/ [0-9]+ \(model ([0-9]+)\)$/\1|\2|\3/p')
 [ "$n" -ge 4 ] || fail "read $n stack lines from fwq, expected 4 (cold, warm, typed, bound)"
+printf '%s\n' "$out" | grep -qE '^stack: partial update, label change [0-9]+ B' || fail "no 'stack: partial update' line from fwq -- a partial update's stack is in no gate"
 
 # The sweep reads its lines the same way, so it has the same floor
 # (M91/T91.53, R-scripts-gates-6): a reworded line in fwq.rs read 0
@@ -202,6 +203,53 @@ else
     [ "$band_dev" = "$band_host" ] || fail "the device canvas's pixels differ between the device and the host build of the same no_std crates"
 fi
 
+# A partial update (M92/T92.43, R-g-emb-4): fwq runs the device tree's
+# session -- the first frame, the bound label changed, the caret shown, a
+# still frame -- through `Recording` over `Streaming` into the device
+# canvas, sending only the damage, and prints what each step sent and a
+# full repaint of the frame it ended on. The host build prints the same
+# five lines (`host_out`, above), and the panel's memory equalling the
+# repaint is fixtures/embedded/tests/partial.rs's, on the host. Here,
+# each printed beside its bound (the kill of docs/plan-goal-fixes-d06e7bec.md
+# T92.43, confirmed by the owner 2026-11-17):
+#   * the label change sends at most 10% of the panel's 76,800 px, and
+#     more than 0 (a change that sent nothing compares equal to anything);
+#   * the tree, `Streaming<N>` and the line buffer, ON THIS TARGET (the
+#     sixth line, which the host's pointers would double), at most the
+#     24 KB RAM row of docs/results-embedded.md;
+#   * each update's stack, by the `stack:` lines above, at most 4 KB.
+# The caret toggle is printed and not bounded: a command more is
+# `Damage::All` under `Streaming` (docs/results-embedded.md).
+part_dev=$(printf '%s\n' "$out" | grep -E '^partial: ' | head -5)
+part_host=$(printf '%s\n' "$host_out" | grep -E '^partial: ' | head -5)
+part_ram=$(printf '%s\n' "$out" | sed -nE 's/^partial: RAM .* = ([0-9]+) B \(bound ([0-9]+)\)$/\1 \2/p')
+if [ "$(printf '%s\n' "$part_dev" | grep -c .)" -ne 5 ] || [ "$(printf '%s\n' "$part_host" | grep -c .)" -ne 5 ]; then
+    fail "no five 'partial:' lines from fwq or from the host build -- the partial update did not run or its lines were reworded"
+else
+    printf '%s\n' "$part_dev" | sed 's/^partial: /stack: partial update, under qemu: /'
+    [ "$part_dev" = "$part_host" ] || {
+        fail "the partial update differs between the device and the host build of the same no_std crates:"
+        diff <(printf '%s\n' "$part_host") <(printf '%s\n' "$part_dev") | sed 's/^/    /' >&2
+    }
+    label_px=$(printf '%s\n' "$part_dev" | sed -nE 's/^partial: label change: damage ([a-z]+), .* bands, ([0-9]+) px sent of ([0-9]+), .*/\1 \2 \3/p')
+    read -r lkind lpx lpanel <<<"$label_px"
+    if [ -z "${lpx:-}" ]; then
+        fail "no 'partial: label change' line to read"
+    else
+        lbound=$((lpanel / 10))
+        echo "stack: partial update: a label change sent $lpx px of $lpanel, damage $lkind (bound $lbound, 10% of the panel)"
+        [ "$lkind" = regions ] || fail "the label change's damage was '$lkind', not a set of regions"
+        [ "$lpx" -gt 0 ] || fail "the label change sent no pixel -- the setup did not happen"
+        [ "$lpx" -le "$lbound" ] || fail "the label change sent $lpx px, over 10% of the panel ($lbound): T92.43's kill"
+    fi
+fi
+if [ -z "$part_ram" ]; then
+    fail "no 'partial: RAM' line from fwq"
+else
+    read -r ram rbound <<<"$part_ram"
+    echo "stack: partial update: tree, Streaming and line buffer $ram B on the target (bound $rbound, the 24 KB RAM row)"
+    [ "$ram" -le "$rbound" ] || fail "a partial update holds $ram B of RAM on the target, over the $rbound B row: T92.43's kill"
+fi
 # The dev profile, recorded: not the budget's profile (§2.6).
 if dev=$(firmware_build_one fwq); then
     dout=$(run "$dev")

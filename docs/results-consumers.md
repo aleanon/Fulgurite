@@ -92,6 +92,9 @@ rasteriser and no display target exists below `std` (R-g-emb-1,
 pixel-producing code. T92.43 is the first task that draws; this row
 moves to `firmware_partial` then, and its pixel ceiling is written when
 that task first measures.
+*(T92.43, 2026-11-20: it has. `firmware_partial` draws, and its pixels
+sent per change are bounded by that task's kill: `docs/results-embedded.md`,
+"Partial update, assembled". T92.100 re-measures this row.)*
 
 ### Android app
 

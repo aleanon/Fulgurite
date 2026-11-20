@@ -1,5 +1,6 @@
 # Build the embedded fixture's firmwares and say where cargo put them
-# (M43/T43.4; four binaries since M52/T52.1, five since M92/T92.31). Sourced by
+# (M43/T43.4; four binaries since M52/T52.1, five since M92/T92.31, six
+# since M92/T92.43). Sourced by
 # scripts/check_text.sh and scripts/check_bss.sh.
 #
 #   source scripts/lib/firmware.sh
@@ -21,13 +22,15 @@
 # so it follows CARGO_TARGET_DIR, a `[build] target-dir` in a config
 # file, or anything else that moves it.
 #
-# WHY FIVE (four from M52/T52.1, R11-F4). `firmware` lays out and paints
+# WHY SIX (four from M52/T52.1, R11-F4). `firmware` lays out and paints
 # one frame. It never dispatches, binds or cascades, so M29 and M33 grew
 # all three with every gate green. The next three link what a device does
 # (fixtures/embedded/src/bin/, and docs/results-embedded.md for what each
 # costs). The fifth, `firmware_timer` (M92/T92.31), links a timer and its
-# delivery path, which the other four must not. One cargo call builds all
-# five.
+# delivery path, which the other four must not. The sixth,
+# `firmware_partial` (M92/T92.43), updates a panel in part: `Recording`
+# over `Streaming` and the device canvas, which no other gated binary
+# links (R-g-emb-4). One cargo call builds all six.
 #
 # WHICH SHEET (M91/T91.45, R-scripts-gates-8). The fixture's build.rs
 # sets `cfg(fulgurite_lss_sheet)` when FULGURITE_SHEET=lss, and that cfg
@@ -87,7 +90,9 @@ FIRMWARE_TARGET=thumbv7em-none-eabihf
 # work (a timer, an outbox, `App::now`). The gates that walk this list
 # judge it as they judge the others; scripts/check_text.sh inverts one
 # bound for it (task symbols: at least 1, where the other four have 0).
-FIRMWARE_BINS="firmware firmware_interactive firmware_bind firmware_cascade firmware_timer"
+# `firmware_partial` since M92/T92.43: a partial update on a panel with no
+# framebuffer, judged by the same ceiling.
+FIRMWARE_BINS="firmware firmware_interactive firmware_bind firmware_cascade firmware_timer firmware_partial"
 
 # _firmware_cargo PROFILE -- build every gated binary under PROFILE and
 # print `@sheet <lss|hand>` and then `<name> <path>` per binary, as cargo

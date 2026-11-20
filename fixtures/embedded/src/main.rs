@@ -142,4 +142,17 @@ fn main() {
     ARMED.store(false, Ordering::Relaxed);
     assert!(bands.inked > 0, "the device canvas drew nothing: {bands:?}");
     println!("{bands}");
+
+    // A partial update (M92/T92.43), with the allocator armed: the
+    // device tree's session through `Recording` over `Streaming` and the
+    // device canvas. The first five lines are the ones `fwq` prints under
+    // qemu, which `scripts/check_stack.sh` holds equal; the sixth is the
+    // RAM on this host, whose pointers are twice the target's.
+    ARMED.store(true, Ordering::Relaxed);
+    let partial = embedded::partial_run();
+    ARMED.store(false, Ordering::Relaxed);
+    assert!(partial.steps[1].px > 0, "the label change sent nothing: {partial:?}");
+    for k in 0..6 {
+        println!("{}", partial.line(k));
+    }
 }

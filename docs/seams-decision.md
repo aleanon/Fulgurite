@@ -1055,6 +1055,18 @@ under the crate's `alloc` feature. Where building differs:
   into the checksum and replays it into thirty bands and into one, and
   the two are one frame.
 
+### Built — T92.43 (2026-11-20): a partial update on the device
+
+The frame is walked as this section says: once into no pixels, under
+`Recording` over `Streaming`, to learn the damage, and then once per band
+of each damaged region, `Band::within` that region. It does not go
+through the driver (T92.30's kill), so the fixture calls `pass::paint`
+for both walks, under `Scaled` each time, which puts the device's stream
+in the space decision 2 names. The painter that draws nothing is the
+fixture's: the core gained no damage-first `pass::paint`. The second
+walk's cost is the task's kill, measured in its own units and under its
+bounds (`docs/results-embedded.md`, "Partial update, assembled").
+
 ### Built — T92.42 (2026-11-20): the baked face draws
 
 Section 5 expected T92.42 to implement its trait for the baked face in
@@ -1097,9 +1109,11 @@ plan's own fallback for a fired kill is this form.
 
 ### Costs
 
-- **Firmware bytes:** the rasteriser's share is unknown until T92.43
-  links it; that task prints it by crate against the firmware ceiling
-  (plan §1: 46 KB on the `size` profile since D15).
+- **Firmware bytes:** the rasteriser's share was unknown until T92.43
+  linked it; that task prints it by crate against the firmware ceiling
+  (plan §1: 46 KB on the `size` profile since D15), and
+  `docs/results-embedded.md` ("Partial update, assembled") has the
+  figures.
 - **RAM:** the line buffer is the caller's. `Streaming` costs 24 B a
   slot: 6,680 B at 256 (`core/retain.rs:863`, citing
   `docs/results-embedded.md`).

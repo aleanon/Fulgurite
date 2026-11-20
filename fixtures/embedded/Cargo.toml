@@ -105,6 +105,14 @@ name = "firmware_timer"
 path = "src/bin/firmware_timer.rs"
 required-features = ["firmware"]
 
+# M92/T92.43: the device tree updated in part -- `Recording` over
+# `Streaming` and the device canvas, which no other gated firmware links.
+# Gated with the five above (scripts/lib/firmware.sh).
+[[bin]]
+name = "firmware_partial"
+path = "src/bin/firmware_partial.rs"
+required-features = ["firmware"]
+
 # M92/T92.91: `firmware`'s tree with wrappers in it and under one, and
 # the control with none. scripts/wrapper_tables.sh reads what a wrapper's
 # tables cost a flash image.

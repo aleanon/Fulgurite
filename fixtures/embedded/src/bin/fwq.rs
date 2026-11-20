@@ -29,6 +29,13 @@
 //! whose `driver: session` line the script holds equal to the one the
 //! fixture's host build prints.
 //!
+//! **And a partial update, since M92/T92.43**: `embedded::partial_run`,
+//! the device tree updated in part through `Recording` over
+//! `Streaming` and the device canvas, step by step, with what each step
+//! sent beside a full repaint, and the stack one update uses. The script
+//! holds its lines equal to the host build's and the label change to
+//! 10% of the panel.
+//!
 //! **Calibrated first**: a function with a known 2,000 B local must
 //! measure 2,000–2,100 B, so a broken painting method fails loudly
 //! instead of reading 0 (or 64 KB).
@@ -339,6 +346,29 @@ fn band_walk_stack(dev: &Device, st: &[NodeState]) -> usize {
 
 const FIELD: usize = wid_index!(DeviceUi, "field");
 
+/// The stack one partial update uses (M92/T92.43): the label change, a
+/// set of regions, and the caret shown, which `Streaming` answers with
+/// the whole panel. The application, its retention and the line buffer
+/// are this function's, outside the measured calls, and filled in place.
+#[inline(never)]
+fn partial_stack() -> (usize, usize) {
+    let mut p = embedded::Partial::default();
+    let mut line = [fulgurite_device::Rgb565(0); (embedded::SURFACE.0 * embedded::BAND_ROWS) as usize];
+    let mut fold = 0u64;
+    p.start();
+    p.update(&mut line, &mut |x, y, px| embedded::fold_row(&mut fold, x, y, px));
+    p.count(1);
+    let label = measure(&mut || {
+        p.update(&mut line, &mut |x, y, px| embedded::fold_row(&mut fold, x, y, px));
+    });
+    p.caret(true);
+    let caret = measure(&mut || {
+        p.update(&mut line, &mut |x, y, px| embedded::fold_row(&mut fold, x, y, px));
+    });
+    black_box(fold);
+    (label, caret)
+}
+
 #[inline(never)]
 fn run() -> ! {
     // Which Cargo profile built this is the script's to say (it chose);
@@ -436,6 +466,18 @@ fn run() -> ! {
     let band_stack = band_walk_stack(&dev, &st);
     say(format_args!("stack: band walk {band_stack} B / 4096 (model {model})"));
 
+    // A partial update (M92/T92.43): the device tree's session, step by
+    // step, with what each step sent and a full repaint beside it. The
+    // first five lines are the host build's too, which the script
+    // compares; the sixth is the RAM on this target.
+    let partial = embedded::partial_run();
+    for k in 0..6 {
+        say(format_args!("{}", partial.line(k)));
+    }
+    let (label_stack, caret_stack) = partial_stack();
+    say(format_args!("stack: partial update, label change {label_stack} B / 4096 (model {model})"));
+    say(format_args!("stack: partial update, caret toggle {caret_stack} B / 4096 (model {model})"));
+
     say(format_args!("fwq: done"));
-    exit(landed && deck_fault.is_none() && ticks == 25 && one_ticks == 25 && eight_ticks == 25 && bands.inked > 0 && bands.text > 0)
+    exit(landed && deck_fault.is_none() && ticks == 25 && one_ticks == 25 && eight_ticks == 25 && bands.inked > 0 && bands.text > 0 && partial.steps[1].px > 0)
 }

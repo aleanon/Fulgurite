@@ -57,17 +57,22 @@ that produces real sections.
 |---|---:|---:|---:|---|
 | `.text` | ≤ 46 KB | **17,092 B** (16.7 KB) | 31,770 B | **pass**, at 36.3% of budget; measured 2026-11-18 at the D15 switch. The `release` figure is +76 B over the 31,694 B this row held from M91's group 5 close (2026-10-15, "M91, against the reviewed commit" below) |
 | `.bss` + `.data` | zero framework symbols | **1 symbol, 4 B, exempted** | the same | **pass** — the fixture's own `SINK` (`scripts/bss.allow`) |
-| `.data` | 0 B | **0 B** in all five binaries | 0 B | **pass**; asserted by `scripts/check_bss.sh` since M52/T52.3 — the interactive and bind-only builds had 4 B, one binding's cache (F-NEW-1) |
+| `.data` | 0 B | **0 B** in all six binaries | 0 B | **pass**; asserted by `scripts/check_bss.sh` since M52/T52.3 — the interactive and bind-only builds had 4 B, one binding's cache (F-NEW-1) |
 | `.rodata` | — | 11,480 B | 13,336 B | of which the baked face is most: 9,010 B of coverage (T13.7) and 95 records of 16 B. The `size` figure is M92/T92.42's ("The baked face draws" below: the record was 24 B and the section 12,236 B); the `release` one is the D15 switch's and was not re-measured |
 | Flash image (`.text` + `.rodata` + `.ARM.exidx`) | ≤ 512 KB flash | **29,308 B** (28.6 KB) | 45,122 B | 5.6% of the part. `size -A`'s own total, which this row carried until D15 (44,167 B at M82/T82.7, on `release`), also counts `.comment`, `.ARM.attributes` and, in the gates' unstripped `size` build, 30.6 KB of `.debug_*` that never reaches the device |
 | RAM, 100 nodes | ≤ 24 KB | **16.8 KB** state + style | the same | **pass**; measured at M86/T86.1 (2026-10-06), below — `Style` 84 B, `NodeState` 88 B; a type's size, which no profile moves |
 | Stack | ≤ 4 KB | **1,232 B** a cold frame (model 1,328) | 1,296 B | **pass**, measured under qemu by `just stack` since M52/T52.6, on `size` since D15 (2026-11-18), and 8 B more since M92/T92.90, the state `LayoutCx` lends a row bind (1,224 B before it); the `release` figure is M92/T92.2's ("The profile a consumer ships" below; it read 1,216 B at the T85.1 stack fix, 2026-10-06, and 1,408 B before that fix, over the model); dev 6,996 B at M52, recorded not gated — below |
-| `f64` in the frame path | zero | **0 soft-f64 symbols**, and 0 float-formatting | the same | in all five binaries (the timer firmware's arithmetic included, since M92/T92.31), counted by `scripts/check_text.sh` (M52/T52.2) in both builds; the only `f64` is `observe`'s accesskit call, which needs `std` |
+| `f64` in the frame path | zero | **0 soft-f64 symbols**, and 0 float-formatting | the same | in all six binaries (the timer firmware's arithmetic included, since M92/T92.31, and the partial update's since M92/T92.43), counted by `scripts/check_text.sh` (M52/T52.2) in both builds; the only `f64` is `observe`'s accesskit call, which needs `std` |
 | Fixture builds and runs | yes | **yes** | yes | links for the target; runs on the host with an aborting allocator |
 
-The binaries a device is, `.text` in bytes, measured 2026-11-19 at
-M92/T92.90, which cost each of them 24 to 40 B of `.text` and 32 B of
-`.rodata` on `size`: `LayoutCx` carries the state a row bind is lent
+The binaries a device is, `.text` in bytes, re-measured 2026-11-20 at
+M92/T92.43, which added the sixth and moved none of the first five
+(`just firmware-delta da3b85c4`: +0 B of `.text` and `.rodata` on each).
+At M92/T92.90 (2026-11-19) they read 17,128, 36,900, 19,700, 19,102 and
+20,784 on `size`, and 31,830, 64,572, 35,138, 34,026 and 37,442 on
+`release`; the commits between moved them, not T92.43. T92.90 cost each
+of them 24 to 40 B of `.text` and 32 B of `.rodata` on `size`:
+`LayoutCx` carries the state a row bind is lent
 (`docs/events-decision.md`), two words set once a frame, and the `()`
 it lends when no state is. Before it, at M92/T92.36, they read 17,096,
 36,868, 19,676, 19,062 and 20,756. The first four are the D15 switch's figures on `size` (they
@@ -75,16 +80,18 @@ read +0, −4, +0 and +4 B at T92.31 and moved back); the fifth is new
 since T92.31, where it was 21,060 B with tables of 8 and 32. Three of
 the `size` figures are M92/T92.30's: +4, −124 and +4 B on `firmware`,
 `firmware_interactive` and `firmware_cascade`, with no source of theirs
-changed ("The frame driver, on a firmware", below). All five share the
-one ceiling:
+changed ("The frame driver, on a firmware", below). The sixth,
+`firmware_partial`, is T92.43's ("Partial update, assembled", below).
+All six share the one ceiling:
 
 | binary | `size` (gated) | of 46 KB | left under 47,104 B | `release` (recorded) |
 |---|---:|---:|---:|---:|
-| `firmware` | **17,128** | 36.4% | 29,976 | 31,830 |
-| `firmware_interactive` | **36,900** | 78.3% | 10,204 | 64,572 |
-| `firmware_bind` | **19,700** | 41.8% | 27,404 | 35,138 |
-| `firmware_cascade` | **19,102** | 40.6% | 28,002 | 34,026 |
-| `firmware_timer` | **20,784** | 44.1% | 26,320 | 37,442 |
+| `firmware` | **17,010** | 36.1% | 30,094 | 32,018 |
+| `firmware_interactive` | **36,812** | 78.2% | 10,292 | 61,578 |
+| `firmware_bind` | **19,574** | 41.6% | 27,530 | 35,354 |
+| `firmware_cascade` | **19,042** | 40.4% | 28,062 | 34,210 |
+| `firmware_timer` | **20,802** | 44.2% | 26,302 | 38,018 |
+| `firmware_partial` | **36,978** | 78.5% | 10,126 | 63,744 |
 
 ### `node_count` in every build — M92/T92.23 (2026-11-19)
 
@@ -508,6 +515,105 @@ it and wrapped, at a pitch, translucent and clipped: **0 px** apart, at
 8 bits a pixel (2,617 px of text) and at 4 (2,456), in
 `crates/fulgurite-device/tests/parity.rs`. With the band sampling
 unscaled, 1,413 px differ.
+
+### Partial update, assembled — M92/T92.43 (2026-11-20)
+
+**The mechanism a bus-limited panel needs runs on the device now, in a
+gated firmware.** Retention was built for this device class
+(M13/T13.8: damage is worth most where the cost is the SPI bus), and
+until T92.43 no firmware linked `Recording`, `Streaming` or the device
+canvas: by `nm` on the names build, 0 symbols of each in all five gated
+binaries (R-g-emb-4), and none painted under the scale wrapper either
+(R-g-close-16). `firmware_partial` links all three, and
+`scripts/check_text.sh` refuses to read its `.text` unless they are
+(24 `Recording`, 4 `Diffing` and 17 `Band` symbols; the plant
+`text-partial-no-retention` replaces its session with one full repaint
+and goes red by name).
+
+**What it does** (`fixtures/embedded/src/lib.rs`, `Partial`). The
+interactive tree (the paint-only firmware's plus one bound label, whose
+field is the caret) is laid out by the baked face and walked **twice**,
+because damage is known only when `Retention::finish` closes a frame and
+`pass::paint` takes no region: once into a painter that draws nothing,
+under `Scaled(Recording(_, Streaming<18>))`, and then once per 8-row
+band of each damaged region into a line buffer of RGB565, limited to the
+region (`Band::within`), cleared to the page and painted under the same
+scale wrapper. Only those rows are sent. The panel's memory is its own,
+so it is a buffer one present old, always. The session is four steps;
+under qemu on `size`, and the same five lines from the host build of the
+same `no_std` crates (`just stack` holds them equal):
+
+| step | damage | bands | px sent of 76,800 | commands |
+|---|---|---:|---:|---:|
+| first frame | all | 30 | 76,800 | 17 |
+| the bound label, 0 to 1 | one region | 3 | **209** (0.27%) | 17 |
+| the caret shown | **all** | 30 | 76,800 | 18 |
+| nothing changed | none | 0 | 0 | 18 |
+
+Fold of every row sent `0x20e4c1d726dae90e`; the last frame painted
+whole, 30 bands and 76,800 px, `0x56983ba6d346f089`.
+`fixtures/embedded/tests/partial.rs` keeps the panel's memory as a host
+array written only by what was sent, and after every step it is the
+frame painted whole: 0 px differ. The label change moved 93 px of it
+(the setup, asserted). With the damaged regions not sent, "after the
+label change the panel is not the frame painted whole: 93 px differ".
+
+**The kill, in the units measured** (`docs/plan-goal-fixes-d06e7bec.md`
+T92.43, confirmed by the owner 2026-11-17), each printed by
+`just stack` beside its bound. **It did not fire.**
+
+| | measured | bound |
+|---|---:|---:|
+| pixels sent for one label change | **209** | 7,680 (10% of the panel) |
+| RAM: the tree, `Streaming<18>` and the line buffer, on the target | **9,432 B** (3,360 + 952 + 5,120) | 24,576 B (the RAM row) |
+| stack: one update, the label change | **2,168 B** | 4,096 B (the stack row) |
+| stack: one update, the caret shown (the whole panel) | **2,280 B** | 4,096 B |
+
+`Streaming`'s 18 slots are the busiest frame's (the focused field's), and
+the test holds them equal: a frame longer than its slots answers
+`Damage::All`. On the host the RAM line reads 9,536 B, whose pointers
+are twice the target's; the gate reads the target's. The update's stack
+is the layout, the observed walk and a band's walk, against 1,264 B for
+the hand-assembled cold frame and 1,256 B for one band's walk alone.
+
+**The caret is the whole panel.** Showing it adds one command (a rect),
+and `Streaming` keeps one buffer and answers a length change with
+`Damage::All` (its rustdoc says why: aligning two streams would double
+its slots). So 19 px of caret cost 76,800 px sent, 367 times the label
+change. The plan recorded this and filed it rather than fixing it here:
+R-g-close-48 (`docs/results-review-d06e7bec.md` §7). A blink drawn as a
+colour change, with the rect always present, would keep the count and
+send the caret's own box; the framework has no blink to draw so.
+
+**Flash.** `firmware_partial` is **36,978 B** of `.text` on `size`, under
+the 47,104 B ceiling with 10,126 B left, and 63,744 B on `release`.
+`check_text.sh` prints the rasteriser's share by crate on both builds,
+as a record:
+
+| | `size` (LTO; a floor) | `release` (names build) |
+|---|---:|---:|
+| `fulgurite_device` (the canvas) | 4,272 | 12,366 |
+| `fulgurite::raster` (the kernels it shares with the desktop) | 708 | 0 (inlined) |
+| **the rasteriser** | **4,980** | **12,366** |
+| `fulgurite::retain` (`Recording`, `Streaming`, `Damage`) | 5,008 | 10,128 |
+| `fulgurite::display::Scaled` | 1,368 | 2,496 |
+
+**Retention's share is mostly commands this tree never paints.**
+`Recording` is reached through a `&mut dyn Painter`, so its vtable holds
+a hashing body for every `Painter` method: on `size`, the glass, path,
+gradient, line, shadow and image bodies are 2,260 B of the 5,008, and
+the tree paints none of them. A leaf firmware cannot prune them without
+statically dispatched paint, which `Node::paint` does not have.
+
+**R-g-close-24 is decided against here.** It asked whether a retention
+that observes nothing should let the recording wrapper be skipped,
+saving `Recording`'s 1,446 B on the driver twin. The one firmware that
+paints through the wrapper retains, and needs every observation; the
+other five call `pass::paint` and link no `Recording` at all; and the
+wrapper is unconditional only on the driver, which no firmware runs
+("The frame driver, on a firmware", above). A skip would shrink a record
+binary and nothing gated, so it stays the lever R-g-close-25 records if
+T92.30's decision is reopened.
 
 ### A timer, below std — M92/T92.31 (2026-11-18)
 
