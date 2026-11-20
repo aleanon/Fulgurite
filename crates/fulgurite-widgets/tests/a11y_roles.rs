@@ -320,28 +320,20 @@ fn a_control_built_without_a_name_is_reported_unnamed() {
     assert!(n.label().is_none_or(str::is_empty), "an empty label was published as a name");
 }
 
-/// The framework's action for each one a node publishes.
-fn core_action(a: fulgurite::observe::accesskit::Action) -> Option<fulgurite::Action> {
-    use fulgurite::observe::accesskit::Action as Ak;
-    use fulgurite::Action;
-    Some(match a {
-        Ak::Click => Action::Default,
-        Ak::Increment => Action::Increment,
-        Ak::Decrement => Action::Decrement,
+/// The requests a platform sends for each action a node publishes, mapped
+/// by **the window's own** `fulgurite::observe::action_of` (M92/T92.96,
+/// R-g-close-37). This test kept a copy of the mapping until then, so an
+/// action the copy routed and the window dropped passed here. A
+/// `SetValue` is sent twice: as a number, and as the text a spin button
+/// publishes as its value, which is how a platform may send it.
+fn requests(a: fulgurite::observe::accesskit::Action, node: u64) -> Vec<fulgurite::observe::accesskit::ActionRequest> {
+    use fulgurite::observe::accesskit::{Action as Ak, ActionData, ActionRequest, NodeId, TreeId};
+    let req = |data| ActionRequest { action: a, target_tree: TreeId::ROOT, target_node: NodeId(node), data };
+    match a {
         // A value no row starts at, inside every row's range.
-        Ak::SetValue => Action::SetValue(0.5),
-        Ak::Expand => Action::Expand,
-        Ak::Collapse => Action::Collapse,
-        Ak::Focus => Action::Focus,
-        // M90/T90.4: a context menu's claim is checked like the rest.
-        Ak::ShowContextMenu => Action::ContextMenu,
-        // M92/T92.96: a scroll view's scroll requests.
-        Ak::ScrollDown => Action::ScrollPage { dx: 0, dy: 1 },
-        Ak::ScrollUp => Action::ScrollPage { dx: 0, dy: -1 },
-        Ak::ScrollRight => Action::ScrollPage { dx: 1, dy: 0 },
-        Ak::ScrollLeft => Action::ScrollPage { dx: -1, dy: 0 },
-        _ => return None,
-    })
+        Ak::SetValue => vec![req(Some(ActionData::NumericValue(0.5))), req(Some(ActionData::Value("0.5".into())))],
+        _ => vec![req(None)],
+    }
 }
 
 /// **Every action a node publishes is handled** — M54/T54.4 (§0 rule 3).
@@ -350,7 +342,8 @@ fn core_action(a: fulgurite::observe::accesskit::Action) -> Option<fulgurite::Ac
 /// announces nothing: the screen reader says the control can be adjusted,
 /// and it cannot. Each published action is dispatched as
 /// `Event::Action` on a fresh catalogue, from the row's own node, and must
-/// come back handled. Prints `published: p, handled: h` per row that
+/// come back handled; the request is mapped by the window's own
+/// `action_of` ([`requests`]). Prints `published: p, handled: h` per row that
 /// publishes any, against the bound `h == p`.
 #[test]
 fn every_published_action_is_handled() {
@@ -381,14 +374,22 @@ fn every_published_action_is_handled() {
         let i = fulgurite::style::index_of_wid(table, r.wid).unwrap();
         let mut handled = Vec::new();
         for a in &published {
-            let Some(action) = core_action(*a) else { continue };
-            let mut app = catalogue::CatApp { ui: build() };
-            let styles = pass::default_styles(&app.ui);
-            let mut st = vec![fulgurite::NodeState::default(); <Ui as Widget>::NODE_COUNT];
-            pass::layout(&mut app.ui, &styles, &mut st, Constraints { min_w: 0.0, max_w: 800.0, min_h: 0.0, max_h: 20000.0 });
-            let mut input = fulgurite::event::InputState::default();
-            let ev = fulgurite::Event::Action { node: i as u32, action };
-            if pass::dispatch(&mut app, &styles, &mut st, &mut input, &ev) {
+            let mut all = true;
+            for req in requests(*a, i as u64 + 1) {
+                let Some((_, action)) = fulgurite::observe::action_of(&req) else {
+                    println!("{:<15} {a:?} with {:?}: the window maps it to nothing", r.wid, req.data);
+                    all = false;
+                    continue;
+                };
+                let mut app = catalogue::CatApp { ui: build() };
+                let styles = pass::default_styles(&app.ui);
+                let mut st = vec![fulgurite::NodeState::default(); <Ui as Widget>::NODE_COUNT];
+                pass::layout(&mut app.ui, &styles, &mut st, Constraints { min_w: 0.0, max_w: 800.0, min_h: 0.0, max_h: 20000.0 });
+                let mut input = fulgurite::event::InputState::default();
+                let ev = fulgurite::Event::Action { node: i as u32, action };
+                all &= pass::dispatch(&mut app, &styles, &mut st, &mut input, &ev);
+            }
+            if all {
                 handled.push(*a);
             }
         }

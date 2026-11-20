@@ -23,6 +23,9 @@ use accesskit_winit::{Adapter, WindowEvent as AkEvent};
 /// needs no `accesskit_winit` dependency of its own.
 pub use accesskit_winit::Event;
 use fulgurite::observe::accesskit::{ActionRequest, TreeUpdate};
+/// The request's mapping is the core's, so the window and the role
+/// table's test read one function (M92/T92.96, R-g-close-37).
+pub use fulgurite::observe::action_of;
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 use winit::window::{Window, WindowAttributes};
 
@@ -38,37 +41,6 @@ pub fn tree_of(session: &dyn fulgurite_shell::session::Session) -> TreeUpdate {
         tree_id: TreeId::ROOT,
         focus: WINDOW_NODE,
     })
-}
-
-/// The framework's action for a platform's request — M54/T54.4. `Click`
-/// is `Default`; a `SetValue` carries a number, narrowed to `f32`
-/// (`Event` is 16 B and the firmware links no soft-`f64`); anything the
-/// framework has no word for is `None` and is not routed.
-pub fn action_of(req: &ActionRequest) -> Option<(u64, fulgurite::Action)> {
-    use fulgurite::observe::accesskit::{Action as Ak, ActionData};
-    use fulgurite::Action;
-    let a = match req.action {
-        Ak::Click => Action::Default,
-        Ak::Increment => Action::Increment,
-        Ak::Decrement => Action::Decrement,
-        Ak::Expand => Action::Expand,
-        Ak::Collapse => Action::Collapse,
-        Ak::Focus => Action::Focus,
-        // M90/T90.3: a context request inside the target.
-        Ak::ShowContextMenu => Action::ContextMenu,
-        // M92/T92.96 (R-g-close-35): a page along the scroller's axis,
-        // whatever unit the request names.
-        Ak::ScrollDown => Action::ScrollPage { dx: 0, dy: 1 },
-        Ak::ScrollUp => Action::ScrollPage { dx: 0, dy: -1 },
-        Ak::ScrollRight => Action::ScrollPage { dx: 1, dy: 0 },
-        Ak::ScrollLeft => Action::ScrollPage { dx: -1, dy: 0 },
-        Ak::SetValue => match req.data {
-            Some(ActionData::NumericValue(v)) => Action::SetValue(v as f32),
-            _ => return None,
-        },
-        _ => return None,
-    };
-    Some((req.target_node.0, a))
 }
 
 /// The window's attributes, invisible when an adapter will be attached —

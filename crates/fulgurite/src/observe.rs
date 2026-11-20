@@ -42,7 +42,7 @@ pub use alloc::vec::Vec as ObsVec;
 /// `fulgurite::observe::alloc::format!`. The core's `a11y` implies its
 /// `std`, so there is an allocator wherever this is reachable.
 pub extern crate alloc;
-use accesskit::{Rect, Role, TreeId, TreeInfo, TreeUpdate};
+use accesskit::{ActionRequest, Rect, Role, TreeId, TreeInfo, TreeUpdate};
 
 use crate::desc::{NodeDesc, NodeState};
 use crate::widget::{Node, Widget};
@@ -135,6 +135,48 @@ fn inherit_disabled(nodes: &mut [(NodeId, AkNode)]) {
             }
         }
     }
+}
+
+/// The framework's action for a platform's request — M54/T54.4; in the
+/// core since M92/T92.96, so the window and the role table's test read
+/// one mapping. `Click` is `Default`; a `SetValue` carries a number,
+/// narrowed to `f32` (`Event` is 16 B and the firmware links no
+/// soft-`f64`), or text that parses as one; the four scroll requests are
+/// a page each ([`crate::event::Action::ScrollPage`]); anything the
+/// framework has no word for is `None` and is not routed.
+pub fn action_of(req: &ActionRequest) -> Option<(u64, crate::event::Action)> {
+    use crate::event::Action;
+    use accesskit::{Action as Ak, ActionData};
+    let a = match req.action {
+        Ak::Click => Action::Default,
+        Ak::Increment => Action::Increment,
+        Ak::Decrement => Action::Decrement,
+        Ak::Expand => Action::Expand,
+        Ak::Collapse => Action::Collapse,
+        Ak::Focus => Action::Focus,
+        // M90/T90.3: a context request inside the target.
+        Ak::ShowContextMenu => Action::ContextMenu,
+        // M92/T92.96 (R-g-close-35): a page along the scroller's axis,
+        // whatever unit the request names.
+        Ak::ScrollDown => Action::ScrollPage { dx: 0, dy: 1 },
+        Ak::ScrollUp => Action::ScrollPage { dx: 0, dy: -1 },
+        Ak::ScrollRight => Action::ScrollPage { dx: 1, dy: 0 },
+        Ak::ScrollLeft => Action::ScrollPage { dx: -1, dy: 0 },
+        // A value sent as text (M92/T92.96, R-g-close-37): a spin button
+        // publishes its value as text beside the number, and a platform
+        // may set it the same way. Text that is not a finite number is
+        // not routed.
+        Ak::SetValue => match &req.data {
+            Some(ActionData::NumericValue(v)) => Action::SetValue(*v as f32),
+            Some(ActionData::Value(t)) => match t.trim().parse::<f32>() {
+                Ok(v) if v.is_finite() => Action::SetValue(v),
+                _ => return None,
+            },
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some((req.target_node.0, a))
 }
 
 /// **What a clipping node clips away is hidden** — M92/T92.96
