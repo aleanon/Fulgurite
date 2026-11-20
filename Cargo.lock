@@ -4002,6 +4002,7 @@ name = "widget-ext"
 version = "0.1.0"
 dependencies = [
  "fulgurite",
+ "fulgurite-shell",
  "fulgurite-widgets",
 ]
 

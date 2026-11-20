@@ -906,7 +906,10 @@ impl ArenaNames {
 /// Copy a child's `SEEDS` into a parent's array being built. The seed
 /// counterpart of [`splice_child`] — and simpler, because a seed holds
 /// no indices to rebase.
-#[doc(hidden)]
+///
+/// Part of the wrapper kit (M92/T92.94): documented, and kept, for a
+/// hand-written container. A wrapper with one child does not call it;
+/// [`wrapper_tables!`](crate::wrapper_tables) does.
 pub const fn splice_seeds(dst: &mut [Seed], write_at: usize, src: &[Seed]) {
     let mut j = 0;
     while j < src.len() {
@@ -922,7 +925,15 @@ pub const fn splice_seeds(dst: &mut [Seed], write_at: usize, src: &[Seed]) {
 /// checks its result with [`table_is_well_formed`] in debug builds and
 /// refuses more instances than a `u16` child count holds
 /// (`assemble::concat_table`).
-#[doc(hidden)]
+///
+/// **Part of the wrapper kit** (M92/T92.94, R-g-trait-9): until then it
+/// was `#[doc(hidden)]`, so the one function a hand-written container
+/// cannot do without was not on the documented surface. What it leaves
+/// to the caller, for a container with more than one child: the spliced
+/// root's `next_sibling` (0 here; set it to the next child's index), and
+/// the container's own entry, whose `first_child` and `child_count` must
+/// describe what was spliced. A wrapper with one child writes neither:
+/// [`wrapper_tables!`](crate::wrapper_tables) builds both tables.
 pub const fn splice_child(
     dst: &mut [NodeDesc],
     write_at: usize,
@@ -1008,6 +1019,113 @@ pub trait Padded {
     const NODES: &'static [NodeDesc];
     /// The seed table, entry for entry beside [`Padded::NODES`].
     const SEEDS: &'static [Seed];
+}
+
+/// **Both tables of a wrapper with one child** — M92/T92.94
+/// (R-g-trait-9): the supported way to write a container by hand.
+///
+/// A widget that holds one other widget and lays it out its own way (a
+/// frame, a pin, a clip, a scroller) is generic over its content, so its
+/// [`Widget::SUB_TABLE`] and [`Widget::SEEDS`] are its own entry followed
+/// by the content's. Building them means an array of a length the impl
+/// cannot name, two splices and a [`Padded`] impl published through
+/// [`Fitted`]: thirty lines of const arithmetic, identical in every
+/// wrapper but for three values. This writes them:
+///
+/// ```
+/// use fulgurite::desc::NodeDesc;
+/// use fulgurite::style::{plain_style, Fields, Seed};
+/// use fulgurite::widget::Widget;
+///
+/// fulgurite::wrapper_tables! {
+///     /// `Boxed`'s tables.
+///     pub struct BoxedTable<W>;
+///     max = 64;
+///     flags = NodeDesc::CONTAINER;
+///     seed = Seed::new("boxed", plain_style, Fields::of(&[Fields::WIDTH, Fields::HEIGHT, Fields::VISIBLE]));
+/// }
+///
+/// // What `impl<W: Widget> Widget for Boxed<W>` then publishes:
+/// //     const SUB_TABLE: &'static [NodeDesc] = BoxedTable::<W>::NODES;
+/// //     const SEEDS: &'static [Seed] = BoxedTable::<W>::SEEDS;
+/// use fulgurite_widgets::Label;
+/// let table = BoxedTable::<Label>::NODES;
+/// assert_eq!(table.len(), 2, "the wrapper's entry, then the label's");
+/// assert_eq!((table[0].first_child, table[0].child_count, table[1].parent), (1, 1, 0));
+/// assert_eq!(BoxedTable::<Label>::SEEDS[0].kind, "boxed");
+/// assert!(fulgurite::widget::table_is_well_formed(table));
+/// ```
+///
+/// - `struct Name<W>` is a marker type the macro declares; `W` is the
+///   content's type parameter, in scope in `seed`.
+/// - `max` bounds the content: one more node than `max - 1` is a compile
+///   error that says so. It is a compile-time length only and costs no
+///   bytes to raise, up to [`MAX_FITTED_NODES`], because what is
+///   published is [`Fitted`]'s array (`docs/results-embedded.md`,
+///   "Wrapper tables").
+/// - `flags` are the wrapper's own [`NodeDesc`] flags: `CONTAINER`,
+///   plus whatever the wrapper also is (`NodeDesc::FOCUSABLE`,
+///   `NodeDesc::DEFERS`).
+/// - `seed` is the wrapper's own [`Seed`]: its kind, its type defaults
+///   and the style fields it reads, which is what the `W1010` lint
+///   compares a rule against.
+///
+/// The rest of the wrapper is its own: `NODE_COUNT` is `1 +
+/// W::NODE_COUNT`, `DEPTH` is `1 + W::DEPTH`, [`Widget::ARENA_NAMES`] is
+/// the union of the content's, and `node`, `node_mut` and
+/// [`Handlers`](crate::event::Handlers) route index 0 to itself and
+/// `k - 1` to the content. [`Node::kind_name`] and [`Node::defaults`]
+/// answer `KIND` and `type_defaults()`, as `leaf_common!` writes them for
+/// a leaf: the provided answers are `"widget"` and `Style::default()`.
+/// `fixtures/widget-ext`'s `Framed` is a whole
+/// one, written outside the framework, and the book's "Writing your own
+/// widget" chapter walks through it. A container with **more than one**
+/// child is what `#[derive(StaticTree)]` is for; one that must be written
+/// by hand calls [`splice_child`] and [`splice_seeds`] itself, as
+/// [`Padded`]'s example does.
+#[macro_export]
+macro_rules! wrapper_tables {
+    (
+        $(#[$meta:meta])*
+        $vis:vis struct $table:ident<$w:ident>;
+        max = $max:expr;
+        flags = $flags:expr;
+        seed = $seed:expr $(;)?
+    ) => {
+        $(#[$meta])*
+        $vis struct $table<$w>(::core::marker::PhantomData<$w>);
+
+        impl<$w: $crate::widget::Widget> $table<$w> {
+            const PADDED_NODES: [$crate::desc::NodeDesc; $max] = {
+                assert!(
+                    <$w as $crate::widget::Widget>::NODE_COUNT < $max,
+                    concat!("the content is too large for `", stringify!($table), "`: raise its `max`")
+                );
+                let mut t = [$crate::desc::NodeDesc::EMPTY; $max];
+                t[0] = $crate::desc::NodeDesc::new(1, $crate::desc::NO_PARENT, 0, 1, $flags);
+                $crate::widget::splice_child(&mut t, 1, <$w as $crate::widget::Widget>::SUB_TABLE, 0);
+                t
+            };
+            const PADDED_SEEDS: [$crate::style::Seed; $max] = {
+                let mut s = [$crate::style::Seed::WIDGET; $max];
+                s[0] = $seed;
+                $crate::widget::splice_seeds(&mut s, 1, <$w as $crate::widget::Widget>::SEEDS);
+                s
+            };
+            /// The wrapper's node table: its own entry, then the
+            /// content's, in an array sized to them.
+            $vis const NODES: &'static [$crate::desc::NodeDesc] = $crate::widget::Fitted::<Self>::NODES;
+            /// The wrapper's seed table, entry for entry beside `NODES`.
+            $vis const SEEDS: &'static [$crate::style::Seed] = $crate::widget::Fitted::<Self>::SEEDS;
+        }
+
+        impl<$w: $crate::widget::Widget> $crate::widget::Padded for $table<$w> {
+            const NODES: &'static [$crate::desc::NodeDesc] =
+                Self::PADDED_NODES.split_at(1 + <$w as $crate::widget::Widget>::NODE_COUNT).0;
+            const SEEDS: &'static [$crate::style::Seed] =
+                Self::PADDED_SEEDS.split_at(1 + <$w as $crate::widget::Widget>::NODE_COUNT).0;
+        }
+    };
 }
 
 /// **A [`Padded`] wrapper's tables, in arrays sized to their content.**
@@ -1116,7 +1234,6 @@ fitted_ladder!(
 /// runs into an uncle (`crates/fulgurite/tests/table_invariants.rs`,
 /// R2-F5). The reach of that gap grew when the `Boundaries` default made
 /// `subtree_range` decide what a precise mark covers.
-#[doc(hidden)]
 pub const fn table_is_well_formed(t: &[NodeDesc]) -> bool {
     if t.is_empty() {
         return false;

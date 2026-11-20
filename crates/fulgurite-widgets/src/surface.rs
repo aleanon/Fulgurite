@@ -316,37 +316,19 @@ impl<W: Widget> Pin<W> {
     }
 }
 
-pub struct PinTable<W>(core::marker::PhantomData<W>);
-
-/// The tables as this wrapper builds them, padded; [`fulgurite::widget::Fitted`]
-/// is what it publishes (M92/T92.91).
-impl<W: Widget> fulgurite::widget::Padded for PinTable<W> {
-    const NODES: &'static [NodeDesc] = Self::ARRAY.split_at(1 + W::NODE_COUNT).0;
-    const SEEDS: &'static [Seed] = Self::SEED_ARRAY.split_at(1 + W::NODE_COUNT).0;
-}
-
-impl<W: Widget> PinTable<W> {
-    const ARRAY: [NodeDesc; MAX_SURFACE_NODES] = {
-        assert!(W::NODE_COUNT < MAX_SURFACE_NODES, "Pin content exceeds MAX_SURFACE_NODES");
-        let mut t = [NodeDesc::EMPTY; MAX_SURFACE_NODES];
-        t[0] = NodeDesc::new(1, NO_PARENT, 0, 1, NodeDesc::CONTAINER);
-        fulgurite::widget::splice_child(&mut t, 1, W::SUB_TABLE, 0);
-        t
-    };
-    pub const SLICE: &'static [NodeDesc] = fulgurite::widget::Fitted::<Self>::NODES;
-
-    const SEED_ARRAY: [Seed; MAX_SURFACE_NODES] = {
-        let mut s = [Seed::WIDGET; MAX_SURFACE_NODES];
-        // A pin paints nothing of its own, so its size is all it reads.
-        s[0] = Seed::new(
-            <Pin<W> as Widget>::KIND,
-            <Pin<W> as Widget>::type_defaults,
-            Fields::of(&[Fields::WIDTH, Fields::HEIGHT, Fields::VISIBLE]),
-        );
-        fulgurite::widget::splice_seeds(&mut s, 1, W::SEEDS);
-        s
-    };
-    pub const SEED_SLICE: &'static [Seed] = fulgurite::widget::Fitted::<Self>::SEEDS;
+// The tables, by the kit a widget outside this crate uses
+// (`fulgurite::wrapper_tables!`, M92/T92.94): the pin is the wrapper in
+// this crate that is nothing but one child and its own layout.
+fulgurite::wrapper_tables! {
+    pub struct PinTable<W>;
+    max = MAX_SURFACE_NODES;
+    flags = NodeDesc::CONTAINER;
+    // A pin paints nothing of its own, so its size is all it reads.
+    seed = Seed::new(
+        <Pin<W> as Widget>::KIND,
+        <Pin<W> as Widget>::type_defaults,
+        Fields::of(&[Fields::WIDTH, Fields::HEIGHT, Fields::VISIBLE]),
+    );
 }
 
 impl<W: Widget> Widget for Pin<W> {
@@ -359,9 +341,9 @@ impl<W: Widget> Widget for Pin<W> {
     /// As rigid as its content, `Card`'s answer: a `Shrink` pin is its
     /// content plus the offset.
     const IS_RIGID: bool = W::IS_RIGID;
-    const SUB_TABLE: &'static [NodeDesc] = PinTable::<W>::SLICE;
+    const SUB_TABLE: &'static [NodeDesc] = PinTable::<W>::NODES;
     const KIND: &'static str = "pin";
-    const SEEDS: &'static [Seed] = PinTable::<W>::SEED_SLICE;
+    const SEEDS: &'static [Seed] = PinTable::<W>::SEEDS;
 
     /// Fills its parent on both axes: the box the child is pinned in.
     fn type_defaults() -> Style {

@@ -1,8 +1,10 @@
-//! **A widget written outside the framework** — M92/T92.23.
+//! **Widgets written outside the framework** — M92/T92.23, and the two
+//! the book's "Writing your own widget" chapter includes (M92/T92.94).
 //!
-//! One hand-written leaf, [`Meter`], in a crate that has no `a11y` and no
-//! `observe` feature. Its accessibility entry and its audit probe are
-//! gated where those features live, in the core, by
+//! One hand-written leaf, [`Meter`], and one hand-written container,
+//! [`Framed`], in a crate that has no `a11y` and no `observe` feature.
+//! The meter's accessibility entry and its audit probe are gated where
+//! those features live, in the core, by
 //! [`fulgurite::a11y_items!`] and [`fulgurite::observe_items!`]: so in a
 //! graph where anything turned the core's feature on, the meter speaks,
 //! and in a firmware graph it carries neither method.
@@ -24,6 +26,9 @@ use fulgurite::widget::{Node, Widget};
 
 #[cfg(feature = "omit-node-count")]
 mod omitted;
+
+pub mod framed;
+pub use framed::Framed;
 
 /// **A `Toggle` written as a literal, every field named** — M92/T92.23
 /// (R-g-widgets-8). The one widget whose fields are all public.
@@ -51,19 +56,28 @@ pub struct Meter {
 }
 
 impl Widget for Meter {
-    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
+    // A leaf is one node, one level deep, and its size does not depend
+    // on a share of its parent's leftover space.
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
     const IS_RIGID: bool = true;
+    // Its table is its own entry: no parent yet (the container that
+    // splices it sets one), no children, no flags.
     const SUB_TABLE: &'static [NodeDesc] = &[NodeDesc::new(0, NO_PARENT, 0, 0, 0)];
+    // What `Selector::Kind("meter")` matches and the agent reports.
     const KIND: &'static str = "meter";
 
+    // The type's defaults: never a function of an instance.
     fn type_defaults() -> Style {
         Style::default()
     }
 
+    // One seed per node: the kind, its defaults, and the style fields
+    // this widget READS, which is what the `W1010` lint holds a rule to.
     const SEEDS: &'static [Seed] =
         &[Seed::new(Self::KIND, Self::type_defaults, Fields::of(&[Fields::VISIBLE, Fields::COLOR]))];
+    // No `Repeat` or `List` row template beneath a leaf.
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
 }
 
 // ANCHOR: node
@@ -109,6 +123,7 @@ impl Node for Meter {
 }
 // ANCHOR_END: node
 
+/// A meter is shown, not pressed: it has no handler for any application.
 impl<S> Handlers<S> for Meter {
     fn handler(&self, _sel: NodeSel) -> Option<fn(&mut S, &EventCtx)> {
         None

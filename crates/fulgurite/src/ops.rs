@@ -15,6 +15,12 @@
 //! calls to, so they cannot live in an optional crate. `resolve_self`,
 //! `record`, `record_painted` and `rect_of` are public because widgets
 //! outside this crate genuinely use them — which is now every widget.
+//!
+//! **The wrapper kit** (M92/T92.94, R-g-trait-9): `hide_subtree`,
+//! `within_own_size` and `inner_limits` are documented too, because a
+//! container written by hand outside this crate calls them, with
+//! `fulgurite::wrapper_tables!` for its tables. The flow helpers stay
+//! hidden: laying several children out along an axis is the derive's.
 
 use crate::desc::{Constraints, NodeState, Size};
 use crate::style::{Align, Length, Style};
@@ -32,7 +38,12 @@ use crate::style::{Align, Length, Style};
 /// A zero-area node paints nothing a renderer can see and fails every
 /// `contains` test, which is what makes this sufficient without threading
 /// `&[Style]` into `paint` and `hit`.
-#[doc(hidden)]
+///
+/// **Part of the wrapper kit** (M92/T92.94, R-g-trait-9): a hand-written
+/// container's `layout` begins `if !style[i].visible { return
+/// hide_subtree(st, i, limits, Self::NODE_COUNT); }`. Hidden from rustdoc
+/// until then, though every wrapper needs it and none can write it
+/// wrongly more quietly than by leaving it out.
 pub fn hide_subtree(st: &mut [NodeState], i: usize, limits: Constraints, count: usize) -> Size {
     for s in st.iter_mut().skip(i).take(count) {
         s.size = Size::default();
@@ -228,8 +239,12 @@ impl Axis {
 /// and a `Fixed(320)` column holding a grid laid the grid's rows out
 /// 727 px wide. It stayed hidden while every such container sat in a
 /// parent offering less than its fixed size.
+///
+/// **Part of the wrapper kit** (M92/T92.94, R-g-trait-9): a hand-written
+/// container computes what it offers its content from this, never from
+/// `limits`. Four wrappers were found laying out across their offer
+/// before it was the rule (`docs/plan-widget-fixes.md`, B26).
 #[inline]
-#[doc(hidden)]
 pub fn within_own_size(limits: Constraints, style: &Style) -> Constraints {
     let mut c = limits;
     if let Length::Fixed(v) = style.width {
@@ -245,9 +260,10 @@ pub fn within_own_size(limits: Constraints, style: &Style) -> Constraints {
     c
 }
 
-/// The content box: the node's limits minus its own padding.
+/// The content box: the node's limits minus its own padding. Part of
+/// the wrapper kit (M92/T92.94): what a padded container offers, after
+/// [`within_own_size`].
 #[inline]
-#[doc(hidden)]
 pub fn inner_limits(limits: Constraints, pad: crate::style::Edges) -> Constraints {
     Constraints {
         min_w: (limits.min_w - pad.horizontal()).max(0.0),

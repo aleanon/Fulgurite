@@ -12,7 +12,7 @@ publish = false
 # `fulgurite::observe_items!`. `scripts/check_feature_seam.sh` builds it
 # both ways and reads what it publishes.
 
-# One integration test; the library has no unit tests or doctests, and an
+# Two integration tests; the library has no unit tests or doctests, and an
 # empty test binary would have to say why (scripts/check_test_counts.sh).
 [lib]
 test = false
@@ -37,3 +37,6 @@ omit-node-count = []
 fulgurite = { path = "../../crates/fulgurite", features = ["a11y"] }
 # With its DEFAULT features: neither `a11y` nor `observe` is named for it.
 fulgurite-widgets = { path = "../../crates/fulgurite-widgets" }
+# The host `tests/framed.rs` pumps the hand-written container in
+# (M92/T92.94).
+fulgurite-shell = { path = "../../crates/fulgurite-shell" }

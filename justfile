@@ -52,6 +52,7 @@ static:
     python3 scripts/agent_client.py selftest # M48/T48.13: quit raises on an error reply
     ./scripts/check_observe.sh          # every widget publishes itself to a reader, or says why not
     ./scripts/check_fitted_tables.sh    # M92/T92.99: a padded table is published through `Fitted`, never as the slice cut off its array
+    ./scripts/check_extender_surface.sh # M92/T92.94: a widget written outside the framework (fixtures/widget-ext) names no `#[doc(hidden)]` item of the core
     ./scripts/check_on_event_tests.sh   # M57/D2: a direct on_event test goes through the pass or says why not
     ./scripts/check_fill_paint.sh       # M82/T82.3: every border site paints the node's fill first, and declares the bit
     ./scripts/check_shell_headless.sh   # M83/T83.0: the shell names no winit, softbuffer or wgpu (D1 b's premise)
