@@ -1103,6 +1103,71 @@ R-g-deps-6, R-g-api-14, R-g-trait-13).
   `crate = path` argument on the derive attributes, and the derives
   behind a default-on `derive` feature of the core. Show: a fixture
   that renames the dependency. Red today: unresolved `::fulgurite`.
+- **Built 2026-11-19**, one commit a finding.
+  - R-g-feat-8 (`598d9e15`). The names are D8's, from the coordinator:
+    the shell's `truetype` is `fonts`, its `agent` is `lint` and its
+    `live-agent` is `agent`, with no alias. `agent` was read before it
+    was named: all 15 of its `cfg`s gate the stylesheet lint's findings
+    and nothing else. Both agent renames and every user moved in one
+    commit, because `agent` changes meaning. Red on `just abi-stamp`
+    with the three `cfg!` names left stale: 3 of 3 new legs exit 101.
+    Green: each pair is refused by its word. A stale name is not quite
+    silent, as T92.22's rule has it: rustc's `unexpected_cfgs` warns.
+    Plans and results dated before this keep the old names;
+    `docs/results-consumers.md` ("The shell's feature names") has the
+    table.
+  - R-g-api-14 (`576a3b20`). The feature is the window crate's
+    `test-hooks`, which its `agent` turns on. Red: a release `minimal`
+    with no feature wrote 153,615 B for `FULGURITE_SHOT` and exited 0,
+    and linked 3 symbols of the shot path. Green, in
+    `just release-window-shape`: 0 symbols, and with any one of the six
+    set it refuses to start, naming it, 6 times of 6. The default
+    window's `.text` fell by 38,256 B (`docs/results-embedded.md`).
+    - The launcher expects `test-hooks` of every leg, because it places
+      every window through the hooks, so no leg names it. `--shipping`
+      is the exception, for a leg that launches a consumer's build.
+    - **What the task did not foresee.** `process.features` is the
+      session's list, and the feature is the window's, so the window
+      adds it to the reply. `just consumers`' RSS legs launch builds
+      without the hooks and could not be placed; they take `--shipping`
+      and need a nested display on a desktop with two monitors.
+      `FULGURITE_FRAME_REPORT` is a seventh variable every window reads;
+      the finding does not name it and it is left.
+  - R-g-trait-13 (`d10cb86c`). `crate = path` on a container's
+    `#[widget]`, `#[app]` or `#[reload]`; any one serves every derive on
+    the type. Red: `fixtures/renamed-dep`, 9 errors, 4 of them E0433 on
+    `::fulgurite`. Green: its tree, its generic component, its enum, its
+    application and its reloadable types derive and run.
+    - It is a rewrite of the finished tokens, not a parameter through
+      320 `quote!` sites, so a site added later cannot forget it.
+    - `derive` is a default feature of the core. Red: 6 proc-macro
+      crates in the core's graph without its defaults. Green: 0
+      (`scripts/check_backend_sets.sh`, rows 23 to 25, with a plant).
+      `fixtures/embedded` names it back. K4 did not fire: −6 B on
+      `firmware_interactive` against 550.
+    - **`include_lss!` has no `crate = path`.** A consumer that renames
+      the core writes its rules by hand. Reported for filing.
+  - R-g-feat-5 and R-g-deps-6 (`0f3b6ddb`). The lines are between
+    `dev_profile` anchors in the root manifest and the book's first page
+    includes them. Outside the workspace they are worth about 27x on the
+    pixel stages of a small window (`docs/results-frame-cost.md`, "A
+    consumer's dev build"; taken on a loaded machine, so the ratios are
+    the reading). A window whose shell was built with debug assertions
+    says so once at start.
+    - **The leg's first run found nothing**: `just
+      shell-debug-assertions`, 740 tests, 740 passed, with the shell at
+      Cargo's dev defaults. Its setup is asserted by a test that reads
+      the shell's own flag; with the profile key misspelt, that test
+      fails and the leg exits 1.
+  - R-g-feat-14: `measured`, and its kill fired. Eight clean release
+    builds of `examples/minimal` a side: 9.95 s median with
+    `span-locations` (9.7 to 13.0) and 10.0 s without (9.6 to 11.0).
+    Nothing is built. `docs/results-consumers.md` ("Clean build time,
+    with and without `span-locations`") has the runs and the load
+    beside them.
+  - R-g-api-10's third half closes with the rename: the shell's
+    `session` has no font library and `fonts` adds one (T92.16 made the
+    split, this task named it). fontdue in the window crate is T92.26's.
 
 **Close group 2: Phase B.**
 

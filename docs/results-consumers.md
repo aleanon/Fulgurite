@@ -363,6 +363,39 @@ three), three clean builds each, waiting for a load under 1.0 and
 printing the load beside each figure; the baseline's 10.2 s for the old
 default is the figure they are read against. It is owed.
 
+### Clean build time, with and without `span-locations` (T92.25)
+
+R-g-feat-14: the derive crate takes `proc-macro2` with its
+`span-locations` feature, and features unify, so every proc macro in a
+consumer's graph is built against it. The finding asked what that costs
+a build and whether it should be a feature.
+
+**Measured 2026-11-20.** A clean release build of `examples/minimal`
+(`cargo build --release --offline -p minimal`, an empty target
+directory each time, default jobs), eight a side, interleaved. "With" is
+the tree as it is. "Without" is a copy whose derive crate takes
+`proc-macro2` plain and asks the compiler's own span for a line
+(`Span::unwrap().line()`), which is the three places the feature is
+used; its graph lists 0 `span-locations` features against 1. The runs
+started after the one-minute load fell to 0.93. The load printed beside
+each run was 4.7 to 8.2 for the first twelve, most of it these builds,
+and 10.6 to 17.2 for the last four, when other work began.
+
+| | min | median | max | the eight |
+|---|---:|---:|---:|---|
+| with `span-locations` | 9.7 s | 9.95 s | 13.0 s | 10.1, 10.1, 9.8, 9.8, 9.7, 9.9, 13.0, 10.0 |
+| without | 9.6 s | 10.0 s | 11.0 s | 10.0, 9.6, 9.9, 10.0, 10.2, 10.0, 11.0, 10.3 |
+
+- **Inside the spread, so the kill rule fires and nothing is built.**
+  The medians differ by 0.05 s, the other way from the claim. R-g-feat-14
+  closes as `measured`.
+- The finding's premise is off by one detail: the feature does not serve
+  `.lss` diagnostics, which take line and column from the file's text.
+  It serves the three source lines the derive stamps into a node's
+  description.
+- If it is ever wanted gone, the copy's two-line change is the way: the
+  compiler's span answers the same question without the feature.
+
 ## The ceilings, and where they come from
 
 Set in the commit that recorded the baseline, as T92.5 states.
