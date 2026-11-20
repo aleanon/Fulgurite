@@ -441,7 +441,7 @@ pub const PART_SEARCH_FIELD: &str = "search-field";
 /// [`SearchField::take_submitted`].
 pub struct SearchField {
     pub icon: Icon,
-    pub field: crate::input::TextInput<alloc::string::String>,
+    pub field: SearchInput,
     /// What a screen reader announces this control as — M54/T54.3
     /// (R15-F3). Empty by default, and an empty one is not published: a
     /// control with no visible text of its own needs its application to
@@ -462,8 +462,7 @@ impl Default for SearchField {
     fn default() -> Self {
         SearchField {
             icon: Icon::new(Symbol::Search),
-            // Answering the kind its seed carries (M92/T92.96).
-            field: crate::input::TextInput::default().with_kind(SEARCH_INPUT),
+            field: crate::input::TextInput::default(),
             label: fulgurite::widget::SpokenName::NONE,
             width: 0.0,
             on_clear: false,
@@ -547,16 +546,25 @@ impl SearchFieldTable {
         // with 60 px of dead space (`docs/widget-audit.md`, SearchField).
         // The same defaults and reads; a different name, so a sheet
         // styling text fields does not reach into this one.
-        let mut field = <crate::input::TextInput<alloc::string::String> as Widget>::SEEDS[0];
-        field.kind = SEARCH_INPUT;
-        s[SF_FIELD] = field;
+        // Since M92/T92.96 the kind is the field's type's
+        // ([`crate::input::InputKind`]), so the seed and the instance agree.
+        s[SF_FIELD] = <SearchInput as Widget>::SEEDS[0];
         s
     };
     pub const SEED_SLICE: &'static [Seed] = &Self::SEED_ARRAY;
 }
 
-/// The kind of a `SearchField`'s field, in its seed and on its instance.
-const SEARCH_INPUT: &str = "searchinput";
+/// A `SearchField`'s field: a text input of its own kind, `searchinput`
+/// (M57/C5, and M92/T92.96 for the instance).
+pub type SearchInput = crate::input::TextInput<alloc::string::String, SearchKind>;
+
+/// [`SearchInput`]'s kind.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SearchKind;
+
+impl crate::input::InputKind for SearchKind {
+    const KIND: &'static str = "searchinput";
+}
 
 impl Widget for SearchField {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;

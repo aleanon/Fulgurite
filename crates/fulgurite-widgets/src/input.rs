@@ -89,8 +89,29 @@ use fulgurite::text::{ClusterBuf, TextBuffer};
 use fulgurite::widget::{Node, Widget};
 use fulgurite::{Constraints, Point, Size};
 
+/// **The kind a [`TextInput`] answers**, a type so it costs no byte —
+/// M92/T92.96 (R-g-close-49). A composite that embeds a field and must
+/// keep a `textinput` rule from styling it names a kind of its own
+/// (`SearchField`'s `searchinput`, M57/C5); the field's seed and its
+/// instance's `kind_name` then answer the same, because both are read from
+/// here. Before, the composite renamed the seed alone, and the instance
+/// still answered `textinput`.
+pub trait InputKind {
+    /// The kind: `Widget::KIND`, the seed's, and `Node::kind_name`.
+    const KIND: &'static str;
+}
+
+/// A plain text field's kind, `textinput`: what a [`TextInput`] is unless
+/// it says otherwise.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PlainInput;
+
+impl InputKind for PlainInput {
+    const KIND: &'static str = "textinput";
+}
+
 /// A single-line editable text field.
-pub struct TextInput<S: TextBuffer = fulgurite::text::DefaultTextStorage> {
+pub struct TextInput<S: TextBuffer = fulgurite::text::DefaultTextStorage, K: InputKind = PlainInput> {
     text: S,
     /// Caret position as a byte offset into `text`. Always on a grapheme
     /// boundary where there is an allocator, and on a `char` boundary
@@ -191,12 +212,8 @@ pub struct TextInput<S: TextBuffer = fulgurite::text::DefaultTextStorage> {
     /// empty: an empty field's content is otherwise zero wide, and a
     /// shrink field then had no room to show it in.
     placeholder_w: f32,
-    /// The kind this instance answers ([`Node::kind_name`]), which must be
-    /// the kind its table seed carries: `textinput`, or the kind a
-    /// composite renamed the seed of its field to (a `SearchField`'s
-    /// `searchinput`, M57/C5). M92/T92.96, R-g-close-49: the seed was
-    /// renamed and the instance was not, so the two disagreed.
-    pub(crate) kind: &'static str,
+    /// The kind, as a type ([`InputKind`]): no byte.
+    kind: core::marker::PhantomData<fn() -> K>,
 }
 
 /// Whether Shift extends the selection: the `editing` feature's, so
@@ -219,7 +236,7 @@ fn extends(cx: &EventCtx) -> bool {
 /// colour would take away.
 pub const PLACEHOLDER_ALPHA: u16 = 0xad;
 
-impl<S: TextBuffer> Default for TextInput<S> {
+impl<S: TextBuffer, K: InputKind> Default for TextInput<S, K> {
     fn default() -> Self {
         TextInput {
             text: S::default(),
@@ -239,18 +256,12 @@ impl<S: TextBuffer> Default for TextInput<S> {
             submitted: false,
             presses: 0,
             placeholder_w: 0.0,
-            kind: <Self as Widget>::KIND,
+            kind: core::marker::PhantomData,
         }
     }
 }
 
-impl<S: TextBuffer> TextInput<S> {
-    /// This field answering `kind`, the kind a composite seeds it under.
-    #[cfg(feature = "alloc")]
-    pub(crate) fn with_kind(mut self, kind: &'static str) -> Self {
-        self.kind = kind;
-        self
-    }
+impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
 
     pub fn new(text: &str) -> Self {
         let mut f = TextInput::default();
@@ -706,7 +717,7 @@ pub fn selection_tint(fg: Color) -> Color {
     Color(fg.0, fg.1, fg.2, 64)
 }
 
-impl<S: TextBuffer> Widget for TextInput<S> {
+impl<S: TextBuffer, K: InputKind> Widget for TextInput<S, K> {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
@@ -714,7 +725,7 @@ impl<S: TextBuffer> Widget for TextInput<S> {
     const SUB_TABLE: &'static [NodeDesc] =
         &[NodeDesc::new(0, NO_PARENT, 0, 0, NodeDesc::FOCUSABLE)];
 
-    const KIND: &'static str = "textinput";
+    const KIND: &'static str = K::KIND;
 
     fn type_defaults() -> Style {
         Style {
@@ -747,7 +758,7 @@ impl<S: TextBuffer> Widget for TextInput<S> {
         ])).with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Text))];
 }
 
-impl<S: TextBuffer> Node for TextInput<S> {
+impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
     fulgurite::node_count!();
     /// Arrows move a caret, so they never leave this control
     /// (M44/T44.1; [`Node::owns_arrows`]).
@@ -756,7 +767,7 @@ impl<S: TextBuffer> Node for TextInput<S> {
     }
 
     fn kind_name(&self) -> &'static str {
-        self.kind
+        K::KIND
     }
 
     fn defaults(&self) -> Style {
@@ -1166,13 +1177,13 @@ impl<S: TextBuffer> Node for TextInput<S> {
     }
 }
 
-impl<S: TextBuffer, A> fulgurite::event::Handlers<A> for TextInput<S> {
+impl<S: TextBuffer, K: InputKind, A> fulgurite::event::Handlers<A> for TextInput<S, K> {
     fn handler(&self, _sel: fulgurite::event::NodeSel) -> Option<fn(&mut A, &EventCtx)> {
         None
     }
 }
 
-impl<S: TextBuffer> TextInput<S> {
+impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
     /// Name this control for a screen reader (M54/T54.3). A no-op in a build without `a11y`, which
     /// carries no name.
     pub fn set_label(&mut self, label: &'static str) {

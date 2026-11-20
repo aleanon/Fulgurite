@@ -154,7 +154,7 @@ fn caret_in(text: &str, c: usize) -> usize {
     }
 }
 
-impl<S: TextBuffer> Reloadable for crate::input::TextInput<S> {
+impl<S: TextBuffer, K: crate::input::InputKind> Reloadable for crate::input::TextInput<S, K> {
     fn save(&self) -> Value {
         json!({ "text": self.as_str(), "caret": self.caret() })
     }

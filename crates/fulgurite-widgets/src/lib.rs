@@ -153,7 +153,7 @@ pub mod menu;
 
 pub use glass::Glass;
 pub use image::{Fit, Image};
-pub use input::TextInput;
+pub use input::{InputKind, PlainInput, TextInput};
 pub use labelled::Labelled;
 pub use ops::{Button, Fixed, Label, Spacer};
 pub use popup::{Anchor, Popup};
@@ -173,7 +173,7 @@ pub use choose::{
 };
 pub use data::{Branch, PageLabel, PageSlot, Pagination, Tree, MAX_PAGES};
 #[cfg(feature = "alloc")]
-pub use field::{NumberInput, SearchField};
+pub use field::{NumberInput, SearchField, SearchInput, SearchKind};
 #[cfg(feature = "alloc")]
 pub use grid::DataGrid;
 pub use range::RangeSlider;
