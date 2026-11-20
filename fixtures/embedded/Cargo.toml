@@ -178,3 +178,9 @@ alloc = ["fulgurite/alloc", "fulgurite-widgets/alloc"]
 [[test]]
 name = "row_state"
 required-features = ["alloc"]
+
+# M92/T92.45 (R-g-robust-4): what the `alloc` tier does when a frame
+# outgrows the heap. `just thumb` runs it beside `row_state`.
+[[test]]
+name = "heap_exhaustion"
+required-features = ["alloc"]

@@ -717,6 +717,35 @@ reading the field once a walk instead of three times is the cheaper
 lever, and is `TextInput`'s, not the buffer's. Against the bus it is small: the same
 whole frame sends 76,800 px, 31 ms at 40 MHz (T13.0's figure).
 
+### When the heap runs out — M92/T92.45 (2026-11-20)
+
+**The `alloc` tier aborts on heap exhaustion; it does not degrade**
+(R-g-robust-4). Nothing in the framework calls `try_reserve` or names an
+allocation-error handler: a repeater's window of row instances, an
+arena's states for it and a `String` row's text are all infallible
+growth, so a frame that asks for more than the heap holds ends the
+program in that frame. Under `std` that is the standard library's
+"memory allocation of N bytes failed" and SIGABRT; on a `no_std`
+firmware with `alloc` it is the firmware's own panic handler, which
+Rust's default allocation-error handler calls. The leaf tier allocates
+nothing and cannot reach this.
+
+`fixtures/embedded/tests/heap_exhaustion.rs` (`just thumb`, on the
+`no_std` core with `alloc`) records it, under a global allocator capped
+at 64 KB live, each case in a child process:
+
+| one frame of a `Repeat<Label<String>>` in the 240 px panel | rows | heap at the frame's peak | under a 64 KB cap |
+|---|---:|---:|---|
+| 1,000 rows of 16 px | 16 | 3,408 B | completes |
+| 100,000 rows of 0.05 px (`Repeat::MAX_WINDOW` rows) | 4,096 | 786,768 B | **SIGABRT**: "memory allocation of 360448 bytes failed" |
+
+The refused request is the arena's states for the window: 4,096 rows of
+one 88 B `NodeState` each. `MAX_WINDOW` is a constant, so a consumer
+cannot lower the window's ceiling to fit a heap. Whether frame-path
+growth should degrade instead (fewer rows, a dropped frame with whole
+damage, a count the host reads) is filed as R-g-close-53
+(`docs/results-review-d06e7bec.md` §7), not designed here.
+
 ### A timer, below std — M92/T92.31 (2026-11-18)
 
 `Timers`, `Outbox` and `Subs` were fixed arrays in a module gated on

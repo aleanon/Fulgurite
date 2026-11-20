@@ -36,6 +36,14 @@ accesskit = { workspace = true, optional = true }
 # never asked for it -- in a build that still compiles. An embedded
 # consumer writes `default-features = false`, or `features = ["alloc"]`
 # for the middle tier. See docs/plan-embedded.md T13.1.
+#
+# **The `alloc` tier ends the program when the heap runs out** (M92/T92.45,
+# R-g-robust-4). Every growth on it is an infallible allocation (a
+# repeater's window, an arena's states, a `String` row), so a frame that
+# asks for more than the heap has calls the allocation-error handler: a
+# panic on a `no_std` firmware, an abort under `std`. Nothing degrades or
+# reports a truncation; docs/results-embedded.md ("When the heap runs
+# out") has what one frame asked for.
 default = ["std", "derive"]
 std = ["alloc"]
 alloc = []

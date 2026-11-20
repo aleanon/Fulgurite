@@ -813,6 +813,9 @@ thumb:
     # own line: it needs the fixture's `alloc` feature, which the leaf
     # tier's run above must not have.
     FULGURITE_REQUIRE_NOSTD=1 cargo test -p embedded --features alloc --test row_state
+    # M92/T92.45 (R-g-robust-4): a frame that outgrows a 64 KB heap ends
+    # the program on that tier, and one that fits completes.
+    FULGURITE_REQUIRE_NOSTD=1 cargo test -p embedded --features alloc --test heap_exhaustion
     # M92/T92.41: the device canvas, a `no_std` crate of its own. Checked
     # and linted for the target at the leaf tier and with every feature
     # (`alloc` is its `Renderer`; the rest are capability rasterisers),

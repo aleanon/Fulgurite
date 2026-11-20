@@ -1616,3 +1616,9 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: The a11y, resume, panic, GPU-parity, tasks, hot-window and windows drives compile again part-way through, so a concurrent edit fails a later leg, as R-g-close-28 did for idle-count.
 - Showing: A reading, made while fixing R-g-close-28. Not shown red.
 - Fix: Build every leg before the first one runs, as idle-count does since 4f5fe0fd.
+
+**R-g-close-53: a frame on the `alloc` tier that outgrows the heap ends the program**
+- Severity S3. Goal: embedded. Location: `crates/fulgurite/src/repeat.rs` (`MAX_WINDOW`, the window's growth), `crates/fulgurite/src/arena.rs` (the states' growth). Task: none yet. Filed by T92.45 (R-g-robust-4), which records the behaviour and does not design the fix.
+- Claim: Every growth on the frame path is infallible, so the `alloc` tier's answer to an exhausted heap is the allocation-error handler, a panic on a firmware. A repeater's window is capped by a constant, `Repeat::MAX_WINDOW` (4,096 rows), that a consumer cannot lower to fit the heap it has.
+- Showing: `fixtures/embedded/tests/heap_exhaustion.rs` under a 64 KB cap: a 16-row window peaks at 3,408 B and completes; a 4,096-row window of `Label<String>` asks 786,768 B and the child ends on SIGABRT, "memory allocation of 360448 bytes failed" (the arena's states, 4,096 x 88 B).
+- Fix: Not designed. The review's two shapes: frame-path growth through `try_reserve`, materialising what fits and counting the truncation where the host reads it; or the abort kept as the policy, with a window cap the consumer sets and a stated worst case per construct.

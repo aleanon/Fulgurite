@@ -51,6 +51,16 @@ that keeps both branches resident, which costs storage and buys freedom
 from the allocator — see [Containers and escape
 hatches](./containers.md).
 
+**On the `alloc` tier, running out of heap ends the program.** Every
+growth there is an infallible allocation (a repeater's rows and their
+states, owned text), so a frame that asks for more than the heap holds
+calls Rust's allocation-error handler, which on a `no_std` firmware is
+your panic handler. Nothing degrades to fewer rows or reports a
+truncation. Size the heap for the largest window a repeater can show:
+`docs/results-embedded.md` ("When the heap runs out") has one frame that
+asked for 786,768 bytes and the request that a 64 KB heap refused. The
+leaf tier allocates nothing, so it cannot reach this.
+
 ## The gate that keeps it true
 
 `just thumb` builds both bare-metal tiers after every task, and it is not
