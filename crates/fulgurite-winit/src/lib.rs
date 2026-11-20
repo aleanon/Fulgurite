@@ -801,9 +801,10 @@ fn agent_address(program: Option<String>) -> Option<String> {
 /// **Whether this run lets the agent read the system clipboard** —
 /// M92/T92.95 (R-g-robust-1): `FULGURITE_AGENT_CLIPBOARD=1`. Off, `app.copy`
 /// answers whether the copy reached the clipboard (`matches`) and not the
-/// clipboard's text, and a `ClipboardRead` an agent's input caused is
-/// refused (`Refusal::Unsupported`). A drive that pastes, or checks the
-/// text a copy left, sets it.
+/// clipboard's text, and an application's `ClipboardRead` is refused
+/// (`Refusal::Unsupported`) on every path while the endpoint is served
+/// ([`Win::clipboard_reads`]). A drive that pastes, or checks the text a
+/// copy left, sets it.
 #[cfg(feature = "agent")]
 fn agent_reads_clipboard() -> bool {
     std::env::var("FULGURITE_AGENT_CLIPBOARD").is_ok_and(|v| v == "1")
@@ -1211,7 +1212,7 @@ impl Win {
         // `pacing::next` is asked with `more_deferred`, which an applied answer
         // sets.
         let key = slot.key;
-        let windows = Self::serve_requests(&mut *slot.session, Some(&mut **backend), &mut self.clipboard, true);
+        let windows = Self::serve_requests(&mut *slot.session, Some(&mut **backend), &mut self.clipboard, Self::clipboard_reads(&self.config));
         // **Window requests, inside the same drain** (M89/T89.3): a window
         // is opened and its opener answered before this returns. A `Close`
         // from this window removes its slot, and the frame ends here.
@@ -1433,7 +1434,7 @@ impl Win {
         if slot.session.failed() {
             return;
         }
-        let windows = Self::serve_requests(&mut *slot.session, None, &mut self.clipboard, true);
+        let windows = Self::serve_requests(&mut *slot.session, None, &mut self.clipboard, Self::clipboard_reads(&self.config));
         self.apply_menu_state(windows::WINDOWLESS, mask);
         if !windows.is_empty() {
             let _opened = self.window_requests(event_loop, windows::WINDOWLESS, windows);
@@ -2450,6 +2451,7 @@ impl Win {
         // or for the windowless session (M89/T89.6, G23) a 1×1 offscreen
         // canvas, so `ui.resolve`, `ui.getTree` and `app.diagnostics` — the
         // launcher's identity check — answer a daemon with no window open.
+        let reads = Self::clipboard_reads(&self.config);
         let Win { slots, clipboard, windowless_screen, .. } = self;
         let slot = &mut slots[i];
         let mut menu_mask = None;
@@ -2466,14 +2468,14 @@ impl Win {
                 // site: an `input.*` pumps and presents inside the request,
                 // so a handler's request is answered here, from the frame
                 // that call presented.
-                (text, Self::serve_requests(&mut *slot.session, Some(backend), clipboard, agent_reads_clipboard()))
+                (text, Self::serve_requests(&mut *slot.session, Some(backend), clipboard, reads))
             }
             None if key == windows::WINDOWLESS => {
                 let session = &mut *slot.session;
                 let screen = windowless_screen
                     .get_or_insert_with(|| fulgurite_shell::session::Offscreen::for_session(1, 1, session));
                 let text = slot.session.agent(&rpc.req.to_string(), screen);
-                (text, Self::serve_requests(&mut *slot.session, None, clipboard, agent_reads_clipboard()))
+                (text, Self::serve_requests(&mut *slot.session, None, clipboard, reads))
             }
             None => {
                 send(serde_json::json!({
@@ -2570,11 +2572,38 @@ impl Win {
     /// **`backend` is `None` for the windowless session** (M89/T89.6): it
     /// has no renderer, so its `Screenshot` is `Refused(Unsupported)`.
     ///
-    /// `reads` is whether a `ClipboardRead` may be answered: `true` for
-    /// the frames the window pumps itself, and [`agent_reads_clipboard`]
-    /// for the requests an agent's call left (M92/T92.95, R-g-robust-1).
-    /// An input the agent sent must not paste the desktop's clipboard
-    /// into a field the agent then reads back, unless the run opted in.
+    /// `reads` is whether a `ClipboardRead` may be answered:
+    /// [`Win::clipboard_reads`], at every site that drains the queue
+    /// (M92/T92.95, R-g-robust-1, R-g-close-47). An input the agent sent
+    /// must not paste the desktop's clipboard into a field the agent then
+    /// reads back, unless the run opted in.
+    /// **Whether this window answers an application's clipboard read** —
+    /// M92/T92.95 (R-g-robust-1, R-g-close-47): always, unless it serves
+    /// an agent endpoint, and then only for a run that set
+    /// `FULGURITE_AGENT_CLIPBOARD=1`.
+    ///
+    /// It follows whether an agent can observe the answer, not which call
+    /// site drains the queue. The first form refused only the requests an
+    /// agent's call left, and an application that reads on the frame
+    /// after the press (a `tick`, a job's result) raised its read on a
+    /// frame the window pumps, so the read was answered and the text
+    /// reached the agent through the tree. Where the read came from cannot
+    /// be told at the drain, so while an endpoint is served every
+    /// application read is refused. A person's own Ctrl+V does not come
+    /// through here (`keys::clipboard_shortcut` reads the clipboard
+    /// itself), and a run without the variable has no endpoint.
+    fn clipboard_reads(config: &Config) -> bool {
+        #[cfg(feature = "agent")]
+        {
+            config.agent.is_none() || agent_reads_clipboard()
+        }
+        #[cfg(not(feature = "agent"))]
+        {
+            let _ = config;
+            true
+        }
+    }
+
     fn serve_requests(
         session: &mut dyn Session,
         mut backend: Option<&mut dyn Backend>,
@@ -3344,6 +3373,23 @@ mod tests {
             let named = asked.is_some() || program.is_some();
             assert_eq!(note.is_some(), got.is_none() && named, "asked {asked:?}, program {program:?}: {note:?}");
         }
+    }
+
+    /// M92/T92.95 (R-g-close-47): a window answers an application's
+    /// clipboard read unless it serves an agent endpoint, and then only
+    /// with the opt-in; the decision does not depend on the drain site.
+    #[cfg(feature = "agent")]
+    #[test]
+    fn a_served_endpoint_refuses_every_application_read_without_the_opt_in() {
+        let no_endpoint = Config { agent: None, ..Default::default() };
+        let endpoint = Config { agent: Some("127.0.0.1:7001".into()), ..Default::default() };
+        // FULGURITE_AGENT_CLIPBOARD is read from the environment; this
+        // process must not have it.
+        assert!(!agent_reads_clipboard(), "setup: FULGURITE_AGENT_CLIPBOARD=1 is set for the test");
+        let (a, b) = (Win::clipboard_reads(&no_endpoint), Win::clipboard_reads(&endpoint));
+        println!("no endpoint: reads {a} (want true, a person's paste); endpoint served: reads {b} (want false)");
+        assert!(a, "a window with no endpoint refused an application's clipboard read");
+        assert!(!b, "a window serving an endpoint answered an application's clipboard read without the opt-in");
     }
 
     /// A backend over a headless canvas: what `Software` does, minus the

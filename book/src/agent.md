@@ -68,9 +68,10 @@ window's clipboard shortcut, so this is how a drive copies. `matches`
 says whether the clipboard read back what was copied, and is `null`
 with nothing selected; the clipboard's text itself is in the reply
 (`clipboard`) only for a run that sets `FULGURITE_AGENT_CLIPBOARD=1`
-(M92/T92.95), because it is the desktop's and not the window's, and an
-application's own clipboard read that an agent's input caused is
-refused without it;
+(M92/T92.95), because it is the desktop's and not the window's; and
+without it a window that serves the endpoint refuses every clipboard
+read the application asks for, whichever frame asks, since the answer
+lands where the agent can read it;
 `app.imeArea` answers the IME cursor area the window last passed to the
 platform after a frame, in physical pixels, or `null` (M80/T80.5) — the
 focused field's caret, which is where an input method opens its

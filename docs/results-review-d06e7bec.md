@@ -1579,3 +1579,9 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: A rustdoc link names a method the alloc tier lacks, so the core's documentation fails with warnings denied on that tier.
 - Showing: Run once by T92.25; no recipe builds those docs.
 - Fix: Fix the link and add the tier to the rustdoc lines.
+
+**R-g-close-47: an application's clipboard read on the frame after an agent's press reaches the agent**
+- Severity S3. Goal: correctness. Location: `crates/fulgurite-winit/src/lib.rs` (`Win::serve_requests`'s frame-path callers). Task: T92.95. Found by an automated security review of T92.95's first commit (`2f230292`).
+- Claim: T92.95 refused a `ClipboardRead` only at the drain that follows an agent's call. A request an application raises on a later frame (in `tick`, or from a job's result) is drained on the frame path, where reads were always allowed, so the desktop's clipboard reached the agent through the tree without `FULGURITE_AGENT_CLIPBOARD=1`.
+- Showing: `crates/fulgurite-winit/tests/agent_transport.rs`, "a clipboard read an agent's press causes on a later frame does not reach the agent": at `2f230292` the press landed, the read was answered, and the sentinel was in `ui.getTree`.
+- Fix: the decision follows whether an agent can observe the answer, not the drain site. `Win::clipboard_reads`: while an endpoint is served, every application read is refused without the opt-in, on every path. A person's Ctrl+V reads the clipboard itself and is unaffected; a run without the address variable has no endpoint.

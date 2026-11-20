@@ -2815,6 +2815,13 @@ R-g-robust-2). It binds loopback only (M39), so this is local exposure.
     window refuses it (`Unsupported`) without the same variable.
     `tasks_drive.sh`'s windows set it; the widget drive checks `matches`
     and needs no text.
+  - **R-g-close-47, from a security review of that commit.** The refusal
+    judged by the drain site: a read the application raised on the frame
+    after the agent's press was drained on the frame path and answered,
+    and the sentinel reached `ui.getTree`. `Win::clipboard_reads` decides
+    instead: while an endpoint is served, every application read is
+    refused without the opt-in. With it, the same press reads the
+    sentinel; a window with no endpoint answers every read.
 
 **T92.96 — robustness odds** (R-g-robust-5, R-g-robust-8, R-g-robust-9,
 R-g-robust-10).

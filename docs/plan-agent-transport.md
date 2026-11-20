@@ -578,9 +578,9 @@ clients, and is not just a list of green runs.
   **M80/T80.4's `app.copy` broke the rationale without meeting a listed
   trigger** (R-g-robust-1): it returned the desktop's clipboard, which is
   not UI control. M92/T92.95 answered it without the token: the text is
-  returned only for a run that sets `FULGURITE_AGENT_CLIPBOARD=1`, an
-  application's clipboard read caused by an agent's input is refused
-  without it, and a window serves at all only for a run that sets
+  returned only for a run that sets `FULGURITE_AGENT_CLIPBOARD=1`, a
+  window serving the endpoint refuses every application clipboard read
+  without it (R-g-close-47), and a window serves at all only for a run that sets
   `FULGURITE_AGENT_ADDR` (`docs/00-handoff-static-tree.md` §9).
 - **Same-user local processes are out of scope** (§2.1).
 - **Method-level truthfulness is M48's**: `ui.waitSettled`, `app.perf`,

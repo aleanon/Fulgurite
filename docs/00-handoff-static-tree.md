@@ -1190,8 +1190,10 @@ selects. No build-profile gate, because the live gates drive release
 binaries. The examples reach the window crate's `agent` only through a
 feature of their own (`scripts/check_agent_env.sh`). `app.copy` answers
 whether the copy read back (`matches`) and returns the clipboard's text,
-and the window answers an application's `ClipboardRead` that an agent's
-input caused, only when `FULGURITE_AGENT_CLIPBOARD=1`: the deferral of a
+and a window serving the endpoint answers any application
+`ClipboardRead`, only when `FULGURITE_AGENT_CLIPBOARD=1` (R-g-close-47:
+the first form judged by the drain site, and a read raised a frame later
+escaped it): the deferral of a
 token assumed a same-host peer's reach was bounded by UI control, and
 the desktop's clipboard is outside it. The token stays deferred.
 

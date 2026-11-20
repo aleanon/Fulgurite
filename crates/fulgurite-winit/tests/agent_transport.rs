@@ -116,6 +116,66 @@ impl fulgurite::event::App for Spin {
     }
 }
 
+/// M92/T92.95's second review (the frame-path read): an application that
+/// reads the clipboard **a frame after** the press that asked for it. A
+/// press on `#paste` sets `pending`; the next `tick` pushes a
+/// `ClipboardRead`, so the request is left by a frame the WINDOW pumps,
+/// not by the agent's call, and is drained on the frame path. The answer
+/// lands in `#value`, which `ui.getTree` reports.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 8.0)]
+struct PUi {
+    #[widget_id("value")]
+    value: Label<String>,
+    #[widget_id("paste")]
+    paste: Button<Paster>,
+}
+
+#[derive(Default)]
+struct Paster {
+    ui: PUi,
+    requests: fulgurite::request::Requests<4>,
+    pending: bool,
+    asked: bool,
+}
+
+impl fulgurite::event::App for Paster {
+    type State = Self;
+    fn state_mut(&mut self) -> &mut Self {
+        self
+    }
+    type Tree = PUi;
+    type Msg = String;
+    fn apply(this: &mut Self, m: String) -> bool {
+        this.ui.value.set(m);
+        true
+    }
+    fn tree(&self) -> &PUi {
+        &self.ui
+    }
+    fn tree_mut(&mut self) -> &mut PUi {
+        &mut self.ui
+    }
+    fn requests(&mut self) -> Option<&mut fulgurite::request::AnyRequests> {
+        Some(&mut self.requests)
+    }
+    fn answered(_tag: u64, a: fulgurite::request::Answer<'_>) -> Option<String> {
+        Some(match a {
+            fulgurite::request::Answer::Text(t) => format!("pasted {t}"),
+            other => format!("{other:?}"),
+        })
+    }
+    fn tick(&mut self, _dt_ms: f32) -> bool {
+        if self.pending && !self.asked {
+            use fulgurite::request::{ClipFormat, ClipKind, Request};
+            self.asked = self.requests.push(Request::ClipboardRead { tag: 9, kind: ClipKind::Clipboard, format: ClipFormat::Text });
+        }
+        // Animating while a press waits for its read, so the window pumps
+        // the frame that asks.
+        self.pending && !self.asked
+    }
+}
+
 /// Run the spinning window as a child with `FULGURITE_FRAME_REPORT=3` and
 /// read back its "N frames drawn, M journaled" line, and its stderr.
 ///
@@ -538,6 +598,71 @@ fn drive(executed: Arc<AtomicUsize>) -> Vec<Outcome> {
             line: format!("window up {up}; clipboard {got:?} / expected {SENTINEL:?}"),
             red_until: None,
         });
+        // The frame-path read (M92/T92.95's security review): the agent
+        // presses a button whose application reads the clipboard on the
+        // NEXT frame. Without the opt-in the text must not reach the
+        // agent by any path, here `ui.getTree` on the label the answer
+        // lands in. The press is asserted to land, and the read to have
+        // been answered (the label changes), so a refusal is seen as one.
+        const PASTE: &str = "127.0.0.1:7865";
+        let (mut child, up) =
+            session_child(&[("FULGURITE_PASTE_CHILD", "1"), ("FULGURITE_AGENT_ADDR", PASTE)], PASTE);
+        let mut landed = false;
+        let mut tree = String::new();
+        if up {
+            landed = rpc(PASTE, "input.click", r##"{"selector":"#paste"}"##)
+                .is_some_and(|r| r["result"]["handled"] == true);
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while Instant::now() < deadline {
+                tree = rpc(PASTE, "ui.getTree", "{}").map(|r| r.to_string()).unwrap_or_default();
+                if tree.contains("pasted") || tree.contains("Refused") {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+        let answered = tree.contains("pasted") || tree.contains("Refused");
+        let leaked = tree.contains(SENTINEL);
+        let shown = ["pasted", "Refused(Unsupported)", "Refused"]
+            .iter()
+            .find(|w| tree.contains(**w))
+            .copied()
+            .unwrap_or("nothing");
+        out.push(Outcome {
+            name: "a clipboard read an agent's press causes on a later frame does not reach the agent".into(),
+            green: put && up && landed && answered && !leaked,
+            line: format!(
+                "window up {up}, press landed {landed}, read answered {answered} (the label shows {shown:?}); \
+                 sentinel in ui.getTree {leaked} / expected false"
+            ),
+            red_until: None,
+        });
+        // The accept direction: the same press in a run that opted in is
+        // answered from the clipboard, so the refusal above is the gate's
+        // and not a read that never worked.
+        let (mut child, up) = session_child(
+            &[("FULGURITE_PASTE_CHILD", "1"), ("FULGURITE_AGENT_ADDR", PASTE), ("FULGURITE_AGENT_CLIPBOARD", "1")],
+            PASTE,
+        );
+        let mut tree = String::new();
+        if up && rpc(PASTE, "input.click", r##"{"selector":"#paste"}"##).is_some() {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while Instant::now() < deadline && !tree.contains("pasted") {
+                tree = rpc(PASTE, "ui.getTree", "{}").map(|r| r.to_string()).unwrap_or_default();
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+        let read = tree.contains(&format!("pasted {SENTINEL}"));
+        out.push(Outcome {
+            name: "with FULGURITE_AGENT_CLIPBOARD=1, that read is answered".into(),
+            green: put && up && read,
+            line: format!("window up {up}; the label reads \"pasted {SENTINEL}\": {read} / expected true"),
+            red_until: None,
+        });
         drop(board);
     }
 
@@ -562,6 +687,18 @@ fn main() {
         fulgurite_winit::run(
             Spin::default(),
             fulgurite_winit::Config { agent, width: 120, height: 80, ..Default::default() },
+        )
+        .expect("the window's backend");
+        return;
+    }
+    if std::env::var("FULGURITE_PASTE_CHILD").is_ok() {
+        let mut app = Paster::default();
+        app.ui.value.set("nothing pasted".to_string());
+        app.ui.paste.label = "Paste";
+        app.ui.paste.on_click = Some(|p: &mut Paster, _: &fulgurite::EventCtx| p.pending = true);
+        fulgurite_winit::run(
+            app,
+            fulgurite_winit::Config { agent: Some("127.0.0.1:7865".into()), width: 240, height: 160, ..Default::default() },
         )
         .expect("the window's backend");
         return;
