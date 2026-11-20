@@ -5,7 +5,8 @@ on the day its section names. Nothing is estimated, and no number comes
 from a single run.
 
 > **The current measurement is §8**, written by `just compare` with the
-> commit and the date it measured. §1 to §7 are earlier runs, kept for
+> commit and the date it measured, and **§9 is the embedded arm**, written
+> by `just compare-embedded` the same way. §1 to §7 are earlier runs, kept for
 > what each one found, and their figures describe the builds of their
 > dates. Since M92/T92.1 every non-Lumen arm builds from this
 > repository (`benches-competitive/foreign/`); only the Lumen arms need
@@ -952,14 +953,127 @@ re-run cannot leave this prose behind.
 - **Load.** The run started under 1.0 and the load rose while the Lumen
   arms ran, as the block records; their runs agree within a few percent.
 
+## 9. The embedded arm: fulgurite against LVGL on one device
+
+Added by M92/T92.49 (R-g-critic-1's embedded half; owner decisions D5
+and D16, `docs/plan-goal-fixes-d06e7bec.md` §4). Everything between the
+markers below is written by `just compare-embedded`
+(`benches-competitive/lvgl/run.sh`, which is the method), and `just
+compare-embedded-smoke`, in `check-extra`, runs every assertion and
+writes nothing.
+
+**The device and the scene.** Both images are built for
+`thumbv7em-none-eabihf` and run under qemu's `mps2-an386` board with
+`fwq`'s memory map, the board `just stack` uses. The scene is
+`firmware_partial`'s: the device tree (a title, a box, a one-line text
+field, two buttons at the ends of a row, a check box, a radio, a switch
+and a bound label) on a 320 by 240 RGB565 panel with no framebuffer, an
+8-row line buffer, and the session of "Partial update, assembled" in
+`docs/results-embedded.md`: the first frame, the bound label from 0 to 1,
+the field's caret shown, and a frame in which nothing changed. LVGL is
+v9.6.0, vendored and checked file by file against the release
+(`benches-competitive/lvgl/vendor.sh` has the pin and the licence). It
+draws in **fulgurite's own face**, the baked DejaVu Sans at 16 px and 8
+bits a pixel, converted to LVGL's font format and held to the face byte
+for byte by `fixtures/embedded/tests/lvgl_face.rs`. That the two draw
+the same scene is checked: after the session each panel's ink must lie
+within a pixel of the other's, each way.
+
+**What differs, and cannot be made not to:**
+
+- **The compilers.** fulgurite is Rust on the gated `size` profile
+  (opt-level "z", fat LTO, one codegen unit); LVGL is C with
+  `arm-none-eabi-gcc -Os -flto` and section garbage collection, LVGL's
+  own advice for size. Each is its language's smallest ordinary build.
+- **The configuration.** LVGL has every widget the scene does not use
+  turned off, one pixel format, no theme and no OS
+  (`benches-competitive/lvgl/lv_conf.h` says why each line), and keeps
+  its defaults otherwise: argument checks on, asserts off, flex layout,
+  the observer. Without a theme each widget's look is set as local
+  styles, which LVGL allocates from its pool; a themed build would carry
+  the theme in flash instead.
+- **The face's rounding.** LVGL's format holds an advance to a sixteenth
+  of a pixel and the line height and baseline to whole pixels, where
+  fulgurite's are `f32`; glyphs land at different sub-pixel pens, which
+  is why the exact pixel count that differs is large while no ink is
+  stray.
+- **RAM is counted the way each holds it.** fulgurite keeps no statics
+  and no heap: its figure is the tree, `Streaming<18>` and the line
+  buffer, as `fwq` prints them. LVGL keeps its objects in a pool its
+  configuration reserves (32 KB here): its figure is the pool's
+  high-water mark after the session, its other statics and the line
+  buffer, and the reservation is printed beside it.
+- **No time.** qemu is not cycle-accurate and this machine's qemu has no
+  instruction-count plugin, so a frame time read here would be the
+  emulator's. A frame time needs the board.
+
+<!-- embedded:begin -->
+<!-- Written by `just compare-embedded` (benches-competitive/lvgl/run.sh) from one
+     measurement. Do not edit between the markers: re-run the recipe. -->
+
+**Measured 2026-11-20 at `d9576d2e, with 4 uncommitted files`**, by `just compare-embedded`: fulgurite's `firmware_partial` and `fwq` on the `size` profile, LVGL v9.6.0 with arm-none-eabi-gcc 13.2.1 at `-Os -flto`, both under qemu 8.2.2 `-M mps2-an386`. Bytes, except the pixel rows.
+
+| | fulgurite | LVGL 9.6.0 | LVGL / fulgurite |
+|---|---:|---:|---:|
+| flash: `.text` | 37,332 | 95,216 | 2.55 |
+| flash: `.rodata` | 12,456 | 11,226 | 0.90 |
+| **flash: the image** | 49,804 | 106,450 | 2.14 |
+| the face, in it | 10,530 | 9,866 | 0.94 |
+| **flash less the face** | 39,274 | 96,584 | 2.46 |
+| **RAM the session holds** | 9,432 | 10,952 | 1.16 |
+| stack: the label change | 2,176 | 2,784 | 1.28 |
+| stack: the caret shown | 2,288 | 2,980 | 1.30 |
+| **px sent: the label change** | 209 | 378 | 1.81 |
+| px sent: the caret shown | 76,800 | 496 | 0.01 |
+| px sent: the first frame | 76,800 | 76,800 | 1.00 |
+| px sent: nothing changed | 0 | 0 | - |
+
+fulgurite's RAM is the tree 3,360 B, `Streaming<18>` 952 B and the line buffer 5,120 B, with no statics and no heap. LVGL's is its pool's high-water mark 5,180 B (4,412 B still held after the session, of a 32,768 B pool the configuration reserves), 652 B of other statics and the line buffer 5,120 B. LVGL's start (`lv_init`, the display and the tree) uses 1,196 B of stack and its first frame 4,000 B; fulgurite's cold frame of the same tree is 1,288 B. After the session fulgurite's panel holds 0 px of ink with none of LVGL's within a pixel, and LVGL's 0 px with none of fulgurite's (bound 16 each way); 856 px differ exactly, most of them glyphs placed at different sub-pixel pens, and fulgurite inked 5,148 px to LVGL's 5,113.
+<!-- embedded:end -->
+
+### Reading it
+
+Each row's ratio is in the table; this says what is behind the rows.
+
+- **Flash is where the two differ most, and the face is not why.** The
+  face is the same bytes on both sides and within a kilobyte in each
+  image, and "flash less the face" is the frameworks against each other.
+  By symbol, LVGL's image carries its whole software draw unit whatever
+  the scene draws (the image decoder, arcs, triangles and lines are all
+  linked, reached from its draw dispatch), and its object model's
+  event, style and scroll machinery. fulgurite's
+  carries what the tree's paint calls, plus retention's hashing body for
+  every `Painter` method (`docs/results-embedded.md`, "Partial update,
+  assembled", has that share).
+- **RAM is close, and held differently.** fulgurite's figure is three
+  type sizes, fixed at compile time. LVGL's is a high-water mark in a
+  pool the firmware reserves up front, so what a product reserves is the
+  pool, with its fragmentation, not the mark.
+- **Stack.** LVGL uses more for each update, and its first frame comes
+  within a hundred bytes of the 4 KB row `docs/results-embedded.md` holds
+  fulgurite's firmware to.
+- **Pixels.** Both send the whole panel once and nothing for a frame in
+  which nothing changed. For the label change fulgurite sends fewer: its
+  retention sends the changed command's box, LVGL its refresh area for
+  the label. **The caret is the one row LVGL wins outright**, and it is
+  a known defect of fulgurite's: showing it adds a command, and
+  `Streaming` answers any change in a frame's length with the whole panel
+  (R-g-close-48, `docs/results-review-d06e7bec.md` §7), where LVGL
+  invalidates the field's own area. It is the row to re-read when
+  R-g-close-48 is fixed.
+- **What it does not say.** Nothing about time, nothing about a board, a
+  themed LVGL or LVGL's other draw back ends, and nothing about another
+  scene. One scene of ten widgets is the size of a status screen; a
+  larger tree may move every row.
+
 ## What is not measured here, and why
 
 - **Slint's row is not a matched row.** Its frame arm, added by
   M92/T92.1, stops after rasterising the damage because Slint has no
   earlier public stopping point. §8 says where it sits.
-- **No embedded and no mobile arm.** Every arm here is an x86-64
-  desktop arm. The embedded arm is M92/T92.49's, after the firmware
-  draws pixels.
+- **No mobile arm.** Every arm in §1 to §8 is an x86-64 desktop arm.
+  The embedded arm is §9's, under an emulator: flash, RAM, stack and
+  pixels, and no time.
 - **Xilem's view layer.** `masonry` is its widget/layout half and the
   part with a headless driver. A full Xilem frame also diffs a view
   tree, so its row understates it — stated because it is the asymmetry

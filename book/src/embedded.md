@@ -196,5 +196,9 @@ T13.0's: a Cortex-M4F (`thumbv7em-none-eabihf`) with 128 KB of RAM,
   the retention and the line buffer (`docs/results-embedded.md`,
   "Partial update, assembled"). A caret appearing still sends the whole
   panel, which that section explains.
-- **No other framework has been measured beside it on a device.**
+- **One other framework has been measured beside it, on the same
+  emulated device.** LVGL draws the same scene in the same face, and
+  `docs/results-competitive.md` §9 has flash, RAM, stack and pixels sent
+  for each step, with what differs between the two builds. It has no
+  time: an emulator's would be the emulator's.
 

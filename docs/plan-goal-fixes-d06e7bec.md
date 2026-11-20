@@ -1971,6 +1971,39 @@ no pixels and any ratio against a pixel renderer proves nothing.
   flash and RAM columns.
 - Fallback: if T92.43's kill fired, the arm compares full redraw only
   and says so.
+- **Built 2026-11-20.** `docs/results-competitive.md` §9 owns the
+  figures; `benches-competitive/lvgl/run.sh` is the method.
+  - `just compare-embedded` measures and writes §9's block with the SHA
+    and the date; `just compare-embedded-smoke` asserts and writes
+    nothing, in `check-extra`. Without the C toolchain, qemu or the
+    thumb target it exits 77 (`scripts/probe.sh armgcc`, new).
+  - LVGL v9.6.0 is vendored, not fetched: the 409 files this
+    configuration compiles or includes, as one xz tarball (479,044 B),
+    each file's SHA-256 checked against the release before anything is
+    compiled. MIT, checked before vendoring; `vendor.sh` holds the pin
+    and remakes the subset. It is built `-Os -flto` with
+    arm-none-eabi-gcc 13.2.1 and linked with `fwq`'s memory map, so it
+    runs on the board `just stack` uses.
+  - **The same scene is checked, not claimed.** LVGL draws in the
+    fixture's own baked face, converted to its font format and held to
+    it byte for byte (`fixtures/embedded/tests/lvgl_face.rs`); the host
+    build of each side writes its panel after the session, and ink one
+    side has with none of the other's within a pixel is counted each
+    way, bound 16: 0 and 0. The exact pixel difference (856) was the
+    wrong quantity: sub-pixel pens move every glyph of the title while
+    none is missing. Injections on the arm's first run: a blank title
+    read 520 (red by name in the script), a button with no label 177,
+    the bound label unbound 152, the box at zero height 1,186. A file
+    of the subset changed is refused by its checksum.
+  - T92.43's kill did not fire, so the fallback is not taken: the arm
+    compares the partial update step by step.
+  - **What it found:** fulgurite's image is less than half of LVGL's,
+    RAM is close, LVGL's stack is higher on every update and its first
+    frame is 4,000 B, and LVGL sends 496 px for the caret where
+    fulgurite sends the whole panel: R-g-close-48, which the row will
+    show fixed.
+  - Not measured: time. qemu is not cycle-accurate and has no
+    instruction-count plugin here.
 
 **Close group 4: Phase D.**
 

@@ -521,7 +521,7 @@ bench-lock +cmd:
 # decision CI gets to make.
 
 # Release-shape rustdoc, binsize, and the exhaustive f32 check.
-check-extra: floats thumb wire32 index32 stack gpu simd threads book agent-symbols clipboard-image-symbols tray-symbols release-window-shape backends cross-check compare-smoke shell-debug-assertions
+check-extra: floats thumb wire32 index32 stack gpu simd threads book agent-symbols clipboard-image-symbols tray-symbols release-window-shape backends cross-check compare-smoke compare-embedded-smoke shell-debug-assertions
     # Release-shape rustdoc: `--workspace` hides broken links that point at
     # items which only exist behind `observe`/`reload`.
     RUSTDOCFLAGS="-D warnings" cargo doc -p fulgurite --no-deps
@@ -1182,6 +1182,24 @@ compare-smoke:
     stray=$(grep -v '^lumen' <<<"$out" | grep -c -e 'SKIP: no Lumen' -e '/Lumen/')
     echo "compare-smoke: resources.sh --list: $skipped of $lumen lumen rows skip by name; $stray other rows mention Lumen (bound 0)"
     [ "$lumen" -gt 0 ] && [ "$skipped" -eq "$lumen" ] && [ "$stray" -eq 0 ]
+
+# The embedded comparison (M92/T92.49, R-g-critic-1's embedded half; D5,
+# D16): fulgurite's `firmware_partial` against LVGL v9.6.0 drawing the
+# same scene in the same face, both for thumbv7em and run under qemu on
+# the board `just stack` uses -- flash, RAM, stack and pixels sent per
+# change, written into docs/results-competitive.md §9 with the SHA and the
+# date. LVGL is vendored (benches-competitive/lvgl/vendor.sh pins it), so
+# nothing is fetched. Sizes and counts only: no timing, so no bench lock.
+compare-embedded:
+    ./benches-competitive/lvgl/run.sh
+
+# The same, asserting and writing nothing: in `check-extra`, so the arm
+# cannot rot. Fails if a vendored file is not upstream's, if the two
+# panels stop drawing the same scene (stray ink, each way), or if the
+# device and the host builds of the LVGL scene disagree. 77 without
+# arm-none-eabi-gcc, qemu or the thumb target (scripts/probe.sh).
+compare-embedded-smoke:
+    ./benches-competitive/lvgl/run.sh smoke
 
 # Both backends over a resolution sweep — the table in docs/results-gpu.md.
 # `--bin` is required: the package gained a second binary (`bands`,

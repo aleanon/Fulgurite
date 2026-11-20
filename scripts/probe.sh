@@ -8,6 +8,8 @@
 #   scripts/probe.sh thumb        the thumbv7em-none-eabihf std/core for the
 #                                 pinned toolchain (rust-toolchain.toml)
 #   scripts/probe.sh qemu         qemu-system-arm on PATH
+#   scripts/probe.sh armgcc       arm-none-eabi-gcc with newlib's nano specs,
+#                                 for the LVGL arm (M92/T92.49, decision D16)
 #   scripts/probe.sh miri         `cargo +nightly miri` (just miri-reload)
 #   scripts/probe.sh xclip        xclip on PATH -- REQUIRED, see below
 #   scripts/probe.sh nextest      cargo-nextest -- REQUIRED: `dev-shape` and
@@ -34,7 +36,7 @@
 # --installed` answers for whichever toolchain rustup thinks is active.
 set -uo pipefail
 cd "$(cd "$(dirname "$0")/.." && pwd)"
-[ "$#" -gt 0 ] || { echo "usage: probe.sh thumb|qemu|miri|xclip|nextest ..." >&2; exit 2; }
+[ "$#" -gt 0 ] || { echo "usage: probe.sh thumb|qemu|armgcc|miri|xclip|nextest ..." >&2; exit 2; }
 
 THUMB=thumbv7em-none-eabihf
 absent=0
@@ -55,6 +57,14 @@ for cap in "$@"; do
                 echo "probe: qemu present ($q, $(qemu-system-arm --version 2>/dev/null | head -1))"
             else
                 echo "probe: qemu absent -- skipped (77): qemu-system-arm is not on PATH"
+                absent=1
+            fi ;;
+        armgcc)
+            spec=$(arm-none-eabi-gcc -print-file-name=nano.specs 2>/dev/null) || spec=""
+            if [ -n "$spec" ] && [ -f "$spec" ]; then
+                echo "probe: armgcc present ($(arm-none-eabi-gcc --version 2>/dev/null | head -1), $spec)"
+            else
+                echo "probe: armgcc absent -- skipped (77): no arm-none-eabi-gcc with newlib's nano.specs; sudo apt install gcc-arm-none-eabi libnewlib-arm-none-eabi (D16)"
                 absent=1
             fi ;;
         miri)

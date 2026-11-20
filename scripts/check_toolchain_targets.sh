@@ -10,7 +10,10 @@
 # pattern missed Android, so `just mobile-check` passed undeclared),
 # `<arch>-apple-<os>` or `<arch>-pc-windows-<abi>`;
 # the host's own is exempt only because it is always installed, and none
-# is named today.
+# is named today. `arm-none-eabi` is exempt by name (M92/T92.49): it is
+# the GNU C toolchain's prefix (`arm-none-eabi-gcc`, the LVGL arm's
+# compiler, D16), which the pattern reads as a triple, and Rust has no
+# target of that name.
 set -uo pipefail
 cd "$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -27,7 +30,7 @@ files=(justfile .github/workflows/ci.yml)
 while IFS= read -r f; do files+=("$f"); done < <(find scripts -type f \( -name '*.sh' -o -name '*.py' \) -not -path 'scripts/selftest/*' | sort)
 
 uses=$(grep -noE '\b[a-z0-9_]+-(none-eabihf|none-eabi|unknown-[a-z0-9_]+(-[a-z0-9_]+)?|linux-android(eabi)?|apple-[a-z]+|pc-windows-[a-z]+)\b' "${files[@]}" 2>/dev/null \
-       | grep -v 'x86_64-unknown-linux-gnu$' || true)
+       | grep -v -e 'x86_64-unknown-linux-gnu$' -e ':arm-none-eabi$' || true)
 status=0
 used=$(echo "$uses" | awk -F: 'NF {print $3}' | sort -u | grep -v "^${host:-none}\$" || true)
 for t in $used; do

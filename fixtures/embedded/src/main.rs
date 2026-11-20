@@ -53,7 +53,45 @@ unsafe impl GlobalAlloc for Abort {
 #[global_allocator]
 static A: Abort = Abort;
 
+/// `embedded --panel PATH`: the partial-update session with the panel's
+/// memory kept, written as a PPM after its last step, and the face's size
+/// printed — what `benches-competitive/lvgl/run.sh` compares the LVGL
+/// arm's frame and flash with (M92/T92.49). Each RGB565 channel is
+/// widened as `host.c` there widens it, so equal pixels are equal bytes.
+fn panel_ppm(path: &str) {
+    use embedded::{partial_session, Partial, BAND_ROWS, SURFACE};
+    use fulgurite_device::Rgb565;
+    let (w, h) = (SURFACE.0 as usize, SURFACE.1 as usize);
+    let mut gram = vec![Rgb565(0); w * h];
+    let mut p = Partial::default();
+    let mut line = vec![Rgb565(0); w * BAND_ROWS as usize];
+    partial_session(&mut p, &mut line, &mut |x, y, px| {
+        let at = y as usize * w + x as usize;
+        gram[at..at + px.len()].copy_from_slice(px);
+    });
+    let mut out = format!("P6\n{w} {h}\n255\n").into_bytes();
+    for Rgb565(v) in gram {
+        let (r, g, b) = (u32::from(v >> 11) & 31, u32::from(v >> 5) & 63, u32::from(v) & 31);
+        out.extend([(r * 255 / 31) as u8, (g * 255 / 63) as u8, (b * 255 / 31) as u8]);
+    }
+    std::fs::write(path, out).expect("write the panel's PPM");
+    let face = embedded::face::FACE;
+    println!(
+        "face: {} glyphs of {} B, {} B of coverage, {} B in all",
+        face.glyphs.len(),
+        std::mem::size_of::<fulgurite::font::Glyph>(),
+        face.cov.len(),
+        std::mem::size_of_val(face.glyphs) + face.cov.len()
+    );
+}
+
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if let [_, flag, path] = args.as_slice() {
+        if flag == "--panel" {
+            return panel_ppm(path);
+        }
+    }
     let mut panel = Panel::new();
     let mut st = [NodeState::default(); NODES];
     let mut sty = [Style::default(); NODES];
