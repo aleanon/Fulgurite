@@ -507,6 +507,75 @@ back to Cargo's dev defaults: the shell with debug assertions and
   fails with "the shell's debug assertions are on and this run wants
   them off".
 
+## The window's second framebuffer — M92/T92.47 (2026-11-20)
+
+A software window rasterises into a retained RGBA canvas and copies the
+damaged rows into softbuffer's `0RGB` buffer, converting each pixel.
+R-g-raster-3 and R-g-mem-7 asked what that canvas costs. Its fix, a
+canvas in the surface's own format so the copy is a plain row copy, was
+conditioned on T92.41 shipping a format-generic canvas, and T92.41
+shipped a separate device crate instead (`docs/seams-decision.md` §6).
+So the task closes `measured` unless this arm shows the conversion is a
+large share of a frame. It does not, and the canvas stays.
+
+**Resident memory**, `just window-canvas-rss W H`: the tally on the
+software backend under the private Xephyr (`:73`), resized from the
+440 x 520 it opens at, `/proc/<pid>/smaps` read before and after. Private
+memory and softbuffer's shared segment are read apart, so the canvas is
+measured without a prototype that drops it. A count, so load does not
+matter.
+
+| size | VmRSS | canvas | its share | VmRSS without it | surface |
+|---|---:|---:|---:|---:|---:|
+| 440 x 520 (as opened) | 52.7 MiB | 0.87 MiB | 2% | 51.8 MiB | 0.88 MiB |
+| 1920 x 1080 | 66.8 MiB | 7.91 MiB | 12% | 58.9 MiB | 7.91 MiB |
+| 3840 x 2160 | 114.0 MiB | 31.64 MiB | 28% | 82.3 MiB | 31.64 MiB |
+
+- Private memory grew by exactly the canvas's growth, 4.00 B for each new
+  pixel, and so did the surface: on X11 softbuffer keeps **one** resident
+  buffer, not the two or three the finding supposed. So the canvas doubles
+  the window's framebuffer memory, and that is all it costs in memory.
+- The script's first bound was wrong: it asked private memory to grow by
+  nine tenths of the whole canvas, and the canvas the window opened with is
+  freed when the larger one is made. It refused a correct 1080p reading
+  (7,385,088 B against 7,464,960), and now asks for the growth.
+
+**The blit's share of a frame**, `just profile` (the tally, dev profile,
+the shell at `opt-level = 3`; median of 50 a run). The profile now prints
+a floor under each blit row: a plain copy of the same rows between two
+`u32` surfaces, which is what a canvas in the surface's order would still
+pay. Eight runs, three times: at load 0.96 (1-minute load at start and
+end of the run), at 3.44 to 4.38 and at 1.95 to 2.36 (printed before each
+run). The machine did not fall under 1.0 again in two twenty-minute
+waits. Median, then the minimum and maximum of the eight, in µs.
+
+| row | load 0.96 | load 3.4-4.4 | load 2.0-2.4 |
+|---|---:|---:|---:|
+| `clear` + `render(all)` | 9.5 + 259 | 10 + 275.5 | 10 + 259.5 |
+| `blit rgba->0rgb` | 57.5 [57.2, 60.2] | 59.2 [57.2, 60.9] | 57.6 [57.2, 73.0] |
+| `copy rows (floor)` | 14.6 [13.9, 16.8] | 15.4 [13.7, 16.1] | 15.3 [14.0, 18.0] |
+| `render_within` | 9 | 9 | 9 |
+| `blit_within` | 2.95 [2.5, 3.1] | 2.75 [2.5, 3.2] | 2.95 [2.4, 3.1] |
+| `copy_within (floor)` | 0.7 [0.7, 0.8] | 0.7 [0.7, 0.8] | 0.8 [0.7, 1.0] |
+
+- **A whole frame** is about 326 µs; the blit is 18% of it and the
+  conversion, the blit over its floor, about 43 µs: 13%.
+- **A damaged frame** (one click on `#inc`, 9,152 px) is about 12 µs of
+  pixel work; the blit is 2.95 µs of it and the conversion 2.2 µs, a
+  fifth of a frame that is itself 12 µs. A format-generic desktop canvas
+  would save about 2 µs a click. It is not built.
+- *Injection:* the floor copies only its first row. `copy rows (floor)`
+  reads 0.0 µs (from 15.3) and `copy_within (floor)` 0.0 (from 0.7), so
+  the floor is the copy of those rows and not a loop the optimiser
+  removed. Copying each row twice moved it only from 15 to 17 µs: a
+  440 x 520 surface is 0.9 MB, and the second pass is from cache.
+
+**Verdict: `measured`.** The canvas is 4 B a pixel per window (7.91 MiB at
+1080p, 31.64 MiB at 4K), and the conversion is 13% of a whole frame and
+2.2 µs of a damaged one. The canvas stays: it is also what keeps raster
+work to one frame's damage while the surface's buffers age, and the
+read-back path for screenshots, glass and the byte-identity gates.
+
 ## One frame loop — M92/T92.34 (2026-11-18)
 
 `Host::pump_with` and `Host::tick` are `fulgurite::driver::Driver`'s

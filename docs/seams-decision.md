@@ -1107,7 +1107,9 @@ plan's own fallback for a fired kill is this form.
 - **T92.47** loses the fix it conditioned on the generic form. It closes
   as `measured` with the per-window figure, unless its own arm shows the
   format conversion is a large share of a frame; then a format-generic
-  desktop canvas is its own task.
+  desktop canvas is its own task. Measured 2026-11-20, it is not (2.2 µs
+  of a 12 µs damaged frame), so it closed `measured`
+  (`docs/results-frame-cost.md`, "The window's second framebuffer").
 
 ### What would prove it wrong, and the fallback
 

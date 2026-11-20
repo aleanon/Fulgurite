@@ -1111,6 +1111,20 @@ resume-drive:
 windows-rss:
     ./scripts/windows_rss.sh
 
+# M92/T92.47 (R-g-raster-3, R-g-mem-7): what a software window's retained
+# canvas costs resident -- the tally, resized to WxH, its private and
+# shared memory read from smaps before and after. A record, not a gate;
+# the figures are in docs/results-frame-cost.md. Needs a display.
+window-canvas-rss w="1920" h="1080":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    LAUNCH="python3 scripts/live/launch.py --script window-canvas-rss"
+    $LAUNCH --display-only || exit $?
+    cargo build -q -p counter-window
+    exec $LAUNCH --exe target/debug/counter-window --stop quit \
+        --expect-strategy Boundaries --expect-features "" \
+        -- python3 scripts/window_canvas_rss.py {pid} {{ w }} {{ h }}
+
 # M83/T83.7: examples/shader -- an animated WGSL plasma in a `ShaderView`
 # behind a `Glass` card -- live: the fallback on the software canvas and
 # the plasma on the GPU (read back with `xwd`), 0 px changed outside the

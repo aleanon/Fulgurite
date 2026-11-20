@@ -1689,6 +1689,21 @@ and its vectorised rows are tied to the RGBA byte order.
   as `measured` with the per-window figure.
 - T92.66 assumes a retained canvas. If this task drops one, T92.66 is
   re-read before it starts.
+- **Built 2026-11-20: closes `measured`, and the canvas stays.**
+  `docs/results-frame-cost.md` ("The window's second framebuffer") owns
+  the figures. T92.41's generic form did not ship, so the fix was not
+  built.
+  - Arm: `just window-canvas-rss W H` reads a resized tally's private
+    memory and softbuffer's segment apart in smaps, so "without the
+    canvas" is a subtraction, not a prototype. The canvas is 4 B a pixel:
+    7.91 MiB of 66.8 at 1080p, 31.64 MiB of 114.0 at 4K. On X11
+    softbuffer keeps one resident buffer, so the canvas doubles the
+    window's framebuffer memory.
+  - `just profile` prints a floor under each blit row (a plain copy of
+    the same rows). The conversion is about 43 µs of a 326 µs whole
+    frame and 2.2 µs of a 12 µs damaged one, in three sets of eight runs.
+    Its injection (the floor copies one row) reads 0.0 µs.
+  - T92.66 is unaffected: the retained canvas stays.
 
 **T92.48 — index arithmetic that wraps on 32 bits** (R-g-robust-7).
 - Show: under `i686-unknown-linux-musl`, by `just wire32`'s setup and
