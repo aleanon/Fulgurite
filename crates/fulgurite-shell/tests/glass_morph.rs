@@ -19,7 +19,7 @@ fn scene(m: Material) -> Canvas {
     // is the ink, the clip test and the source, so a second blob outside
     // it would be stale, holed and short of backdrop.
     l.glass(glass_union(PANEL, &m), 34.0, m);
-    fulgurite::Renderer::render(&mut c, &l, W, H);
+    fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&l, W, H));
     c
 }
 
@@ -102,7 +102,7 @@ fn a_lone_panel_is_byte_identical_to_before_the_morph() {
     l.rect([0.0, 0.0, 300.0, 220.0], Color(0x30, 0x70, 0xb0, 0xff));
     l.rect([0.0, 110.0, 300.0, 220.0], Color(0xe0, 0xd0, 0x60, 0xff));
     l.glass([40.37, 50.61, 250.37, 170.61], 34.0, Material::LIQUID);
-    fulgurite::Renderer::render(&mut c, &l, 300, 220);
+    fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&l, 300, 220));
 
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in &c.pixels {

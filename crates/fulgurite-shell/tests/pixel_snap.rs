@@ -203,7 +203,7 @@ fn a_divider_follows_a_scale_change() {
 // paint through `Scaled` at 1.0 with the painter itself, so the rule is
 // what is under test and no layout stands between it and the pixels.
 
-use fulgurite::display::{DisplayList, GradShape, Painter, Renderer, Stops};
+use fulgurite::display::{DisplayList, GradShape, Painter, Renderer, Stops, Scene};
 use fulgurite::Scaled;
 
 const W: u32 = 60;
@@ -218,7 +218,7 @@ fn paint(f: impl Fn(&mut dyn Painter)) -> Canvas {
     }
     let mut c = Canvas::new(W, H);
     c.clear(PAGE);
-    c.render(&list, W, H);
+    c.render_scene(Scene::whole(&list, W, H));
     c
 }
 

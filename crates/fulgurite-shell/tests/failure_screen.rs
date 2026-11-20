@@ -81,7 +81,7 @@ fn the_screen_matches_its_golden_image() {
         let list = failure_frame(&report(), w, h, &mut BlockMetrics);
         let mut canvas = Canvas::new(w, h);
         canvas.clear(PAGE);
-        canvas.render(&list, w, h);
+        canvas.render_scene(fulgurite::Scene::whole(&list, w, h));
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden");
         // `Match` passes. `Recorded` does NOT: until M43/T43.9 every
         // verdict but `Differs` printed and passed, so a deleted golden was

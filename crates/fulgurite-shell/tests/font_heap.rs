@@ -42,7 +42,7 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
-use fulgurite::display::{Color, DisplayList};
+use fulgurite::display::{Color, DisplayList, Scene};
 use fulgurite::Renderer;
 use fulgurite_shell::software::Canvas;
 use fulgurite_shell::text::FontStack;
@@ -72,7 +72,7 @@ fn frame(stack: &FontStack, weight: f32) {
     let mut c = Canvas::with_font(200, 40, stack);
     let mut l = DisplayList::new();
     l.text_weighted([4.0, 4.0, 196.0, 36.0], "Regular text 0123", 16.0, weight, Color(0, 0, 0, 255));
-    c.render(&l, 200, 40);
+    c.render_scene(Scene::whole(&l, 200, 40));
 }
 
 /// One arm at a time: the counter is process-wide.
@@ -432,7 +432,7 @@ mod held {
         let mut c = Canvas::with_font(200, 40, stack);
         let mut l = DisplayList::new();
         l.text_weighted([4.0, 4.0, 196.0, 36.0], "Regular \u{5e9}\u{5dc}\u{5d5}\u{5dd} 0123", 16.0, weight, Color(0, 0, 0, 255));
-        c.render(&l, 200, 40);
+        c.render_scene(Scene::whole(&l, 200, 40));
         c
     }
 
@@ -651,7 +651,7 @@ fn resident(build: impl FnOnce() -> FontStack) -> (usize, FontStack, Canvas) {
     let mut c = Canvas::with_font(200, 40, &stack);
     let mut l = DisplayList::new();
     l.text_weighted([4.0, 4.0, 196.0, 36.0], "Regular \u{5e9}\u{5dc}\u{5d5}\u{5dd} 0123", 16.0, 400.0, Color(0, 0, 0, 255));
-    c.render(&l, 200, 40);
+    c.render_scene(Scene::whole(&l, 200, 40));
     (LIVE.load(Relaxed) - base, stack, c)
 }
 

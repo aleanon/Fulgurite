@@ -22,7 +22,7 @@ fn render(m: Material, backdrop: Color) -> Canvas {
     let mut l = DisplayList::new();
     l.rect([0.0, 0.0, W as f32, H as f32], backdrop);
     l.glass(PANEL, 34.0, m);
-    fulgurite::Renderer::render(&mut c, &l, W, H);
+    fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&l, W, H));
     c
 }
 
@@ -343,7 +343,7 @@ fn a_sub_pixel_move_changes_the_refracted_rim() {
         l.rect([0.0, 0.0, 45.0, H as f32], Color(0xf0, 0xf0, 0xf0, 0xff));
         l.rect([45.0, 0.0, W as f32, H as f32], Color(0x28, 0x28, 0x28, 0xff));
         l.glass([40.0 + dx, 50.0, 220.0 + dx, 170.0], 34.0, m);
-        fulgurite::Renderer::render(&mut c, &l, W, H);
+        fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&l, W, H));
         c
     };
     let a = scene(0.0);
@@ -400,7 +400,7 @@ fn blue_refracts_further_than_red() {
         l.rect([0.0, 0.0, 40.0, H as f32], Color(0xff, 0xff, 0xff, 0xff));
         l.rect([40.0, 0.0, W as f32, H as f32], Color(0x20, 0x20, 0x20, 0xff));
         l.glass(PANEL, 34.0, Material { dispersion: d, ..base });
-        fulgurite::Renderer::render(&mut c, &l, W, H);
+        fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&l, W, H));
         c
     };
 
@@ -477,7 +477,7 @@ fn a_clamped_read_invents_no_colour() {
         l.rect([i as f32, 0.0, i as f32 + 1.0, H as f32], Color(v, v, v, 0xff));
     }
     l.glass(FLUSH, 34.0, base);
-    fulgurite::Renderer::render(&mut c, &l, W, H);
+    fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&l, W, H));
 
     let (mut worst, mut checked) = (0.0f32, 0);
     for y in 90..130usize {
@@ -547,7 +547,7 @@ fn the_source_reaches_as_far_as_the_blue_channel() {
         l.rect([0.0, 0.0, WIDE as f32, H as f32], Color(0x40, 0x40, 0x40, 0xff));
         l.rect(STRIPE, stripe);
         l.glass(PANEL2, 34.0, m);
-        fulgurite::Renderer::render(&mut c, &l, WIDE, H);
+        fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&l, WIDE, H));
         c
     };
     let plain = scene(Color(0x40, 0x40, 0x40, 0xff));
@@ -651,7 +651,7 @@ fn a_scroll_moves_the_tint_by_less_than_one_level_a_frame() {
         l.rect([0.0, 0.0, W as f32, H as f32], Color(0x18, 0x18, 0x18, 0xff));
         l.rect([0.0, 40.0 + dy, W as f32, H as f32], Color(0xf0, 0xf0, 0xf0, 0xff));
         l.glass(PANEL, 34.0, Material { adapt: a, ..m });
-        fulgurite::Renderer::render(&mut c, &l, W, H);
+        fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&l, W, H));
         luma(mean(&c, 100, 160, 95, 125))
     };
     // **The adaptive contribution alone**, by differencing against the
@@ -678,7 +678,7 @@ fn a_scroll_moves_the_tint_by_less_than_one_level_a_frame() {
         l.rect([0.0, 0.0, W as f32, H as f32], Color(0x18, 0x18, 0x18, 0xff));
         l.rect([0.0, 40.0 + dy, W as f32, H as f32], Color(0xf0, 0xf0, 0xf0, 0xff));
         l.glass([40.0, 90.0, 220.0, 130.0], 18.0, Material { adapt: a, ..m });
-        fulgurite::Renderer::render(&mut c, &l, W, H);
+        fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&l, W, H));
         luma(mean(&c, 100, 160, 105, 115))
     };
     let mut short_worst = 0.0f32;
@@ -725,7 +725,7 @@ fn a_clipped_panel_computes_the_same_tint() {
     };
     let mut full = Canvas::new(W, H);
     full.clear(Color(0x10, 0x10, 0x10, 0xff));
-    fulgurite::Renderer::render(&mut full, &list, W, H);
+    fulgurite::Renderer::render_scene(&mut full, fulgurite::Scene::whole(&list, W, H));
 
     // The same scene with the panel clipped to a slice — deliberately
     // asymmetric and entirely above the light/dark boundary, so a mean
@@ -740,7 +740,7 @@ fn a_clipped_panel_computes_the_same_tint() {
         l.push_clip(PART);
         l.glass(PANEL, 34.0, m);
         l.pop_clip();
-        fulgurite::Renderer::render(&mut partial, &l, W, H);
+        fulgurite::Renderer::render_scene(&mut partial, fulgurite::Scene::whole(&l, W, H));
     }
 
     let (mut differ, mut checked, mut worst) = (0, 0, 0i32);
@@ -786,7 +786,7 @@ fn the_blurred_mean_leaks_little_from_outside_the_panel() {
         // Identical under the panel in both scenes.
         l.rect(PANEL, Color(0x80, 0x80, 0x80, 0xff));
         l.glass(PANEL, 34.0, m);
-        fulgurite::Renderer::render(&mut c, &l, W, H);
+        fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&l, W, H));
         luma(mean(&c, 100, 160, 95, 125))
     };
     let dark = surrounded(Color(0x00, 0x00, 0x00, 0xff));

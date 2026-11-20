@@ -5,7 +5,7 @@
 //! while every number in the placement arithmetic said it should not.
 #![cfg(feature = "fonts")]
 
-use fulgurite::display::{Color, DisplayList, Renderer};
+use fulgurite::display::{Color, DisplayList, Renderer, Scene};
 use fulgurite::TextMeasure;
 use fulgurite_shell::software::Canvas;
 use fulgurite_shell::text::{FontMetrics, FontStack};
@@ -112,7 +112,7 @@ fn centred(font: FontStack, mode: &str, text: &str, px: f32) -> (u32, u32, u32) 
     list.text_weighted([10.0, top, 10.0 + size.w, top + size.h], text, px, 700.0, FG);
     let mut canvas = Canvas::with_font(200, 220, &font);
     canvas.clear(BG);
-    canvas.render(&list, 200, 220);
+    canvas.render_scene(Scene::whole(&list, 200, 220));
 
     let (ink_top, ink_bottom, left) = ink_rows(&canvas);
     let box_mid = top + size.h / 2.0;

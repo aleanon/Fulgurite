@@ -29,6 +29,7 @@
 //! formatting — an earlier ad-hoc version measured a `println!` from the
 //! previous probe leaking into the window.
 
+use fulgurite::Scene;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
@@ -458,14 +459,14 @@ fn rasterising_a_block_glyph_frame_allocates_nothing() {
     for i in 0..30 {
         host.app.count = i;
         host.pump();
-        canvas.render(&host.list, 320, 200);
+        canvas.render_scene(Scene::whole(&host.list, 320, 200));
     }
 
     let before = counters();
     for i in 0..50 {
         host.app.count = i % 30;
         host.pump();
-        canvas.render(&host.list, 320, 200);
+        canvas.render_scene(Scene::whole(&host.list, 320, 200));
     }
     let (n, f) = (allocs() - before.0, frees() - before.1);
     assert_eq!(
@@ -497,11 +498,11 @@ fn a_frame_carrying_glass_allocates_nothing() {
     list.glass([110.0, 20.0, 180.0, 90.0], 8.0, Material { blur: 6.0, ..Material::default() });
 
     for _ in 0..5 {
-        canvas.render(&list, 200, 120);
+        canvas.render_scene(Scene::whole(&list, 200, 120));
     }
     let before = counters();
     for _ in 0..20 {
-        canvas.render(&list, 200, 120);
+        canvas.render_scene(Scene::whole(&list, 200, 120));
     }
     let (n, f) = (allocs() - before.0, frees() - before.1);
     assert_eq!(
@@ -572,7 +573,7 @@ fn an_animated_image_allocates_nothing() {
     for _ in 0..8 {
         host.tick(100.0);
         host.pump();
-        canvas.render(&host.list, 120, 80);
+        canvas.render_scene(Scene::whole(&host.list, 120, 80));
     }
 
     let mut changes = 0;
@@ -582,7 +583,7 @@ fn an_animated_image_allocates_nothing() {
             changes += 1;
         }
         host.pump();
-        canvas.render(&host.list, 120, 80);
+        canvas.render_scene(Scene::whole(&host.list, 120, 80));
     }
     let (n, f) = (allocs() - before.0, frees() - before.1);
     // Read after the counters, so the check's own formatting is outside.
@@ -1025,13 +1026,13 @@ mod shader {
         let mut list = DisplayList::new();
         for k in 0..5 {
             record(&mut list, k);
-            canvas.render(&list, 200, 120);
+            canvas.render_scene(fulgurite::Scene::whole(&list, 200, 120));
         }
         assert_eq!(list.uniforms.len(), 32, "setup: two brackets of 16 bytes each");
         let before = counters();
         for k in 0..20 {
             record(&mut list, k);
-            canvas.render(&list, 200, 120);
+            canvas.render_scene(fulgurite::Scene::whole(&list, 200, 120));
         }
         let (n, f) = (allocs() - before.0, frees() - before.1);
         println!("20 frames with two shader brackets: {n} allocs, {f} frees (bound 0, 0)");
@@ -1105,7 +1106,7 @@ mod truetype {
         for i in 0..WARM {
             host.app.count = 100_000 + i;
             host.pump_with(&mut m);
-            canvas.render(&host.list, 320, 200);
+            canvas.render_scene(fulgurite::Scene::whole(&host.list, 320, 200));
         }
         let resets = canvas.kept_run_stats().resets;
         assert!(resets >= 2, "setup: the kept runs reset {resets} times in {WARM} warm frames (want >= 2)");
@@ -1117,7 +1118,7 @@ mod truetype {
             let a = counters();
             host.pump_with(&mut m);
             let b = counters();
-            canvas.render(&host.list, 320, 200);
+            canvas.render_scene(fulgurite::Scene::whole(&host.list, 320, 200));
             let c = counters();
             pump = (pump.0 + b.0 - a.0, pump.1 + b.1 - a.1);
             raster = (raster.0 + c.0 - b.0, raster.1 + c.1 - b.1);
@@ -1177,7 +1178,7 @@ mod truetype {
         let mut canvas = Canvas::with_font(w, h, &f);
         let vp = [0.0, 0.0, w as f32, h as f32];
         host.pump_with(&mut m);
-        canvas.render(&host.list, w, h);
+        canvas.render_scene(fulgurite::Scene::whole(&host.list, w, h));
         host.take_damage_for_age(1);
         let mut step = |host: &mut Host<ListApp, Incremental>, canvas: &mut Canvas, k: usize| {
             // A text no frame has shown, so the row is laid out and not
@@ -1294,7 +1295,7 @@ mod truetype {
         host.pump_with(&mut m);
         key(&mut host, &mut m, Key::Tab);
         assert!(host.input.focus.is_some(), "setup: Tab focused nothing");
-        canvas.render(&host.list, w, h);
+        canvas.render_scene(fulgurite::Scene::whole(&host.list, w, h));
         host.take_damage_for_age(1);
         let mut failures = Vec::new();
         for (name, cycle) in CYCLES {
@@ -1429,7 +1430,7 @@ mod complex {
             host.app.ui.value.set_str(v);
             assert!(host.invalidate("value"), "setup: #value is not addressable");
             host.pump_with(&mut m);
-            canvas.render(&host.list, 320, 200);
+            canvas.render_scene(fulgurite::Scene::whole(&host.list, 320, 200));
         }
         let resets = canvas.kept_run_stats().resets;
         assert!(resets >= 2, "setup: the kept runs reset {resets} times in 400 warm frames (want >= 2)");
@@ -1444,7 +1445,7 @@ mod complex {
             let a = counters();
             host.pump_with(&mut m);
             let b = counters();
-            canvas.render(&host.list, 320, 200);
+            canvas.render_scene(fulgurite::Scene::whole(&host.list, 320, 200));
             let c = counters();
             pump = (pump.0 + b.0 - a.0, pump.1 + b.1 - a.1);
             raster = (raster.0 + c.0 - b.0, raster.1 + c.1 - b.1);
@@ -1479,7 +1480,7 @@ mod complex {
         for i in 0..400 {
             host.app.count = 100_000 + i;
             host.pump_with(&mut m);
-            canvas.render(&host.list, 320, 200);
+            canvas.render_scene(fulgurite::Scene::whole(&host.list, 320, 200));
         }
         let resets = canvas.kept_run_stats().resets;
         assert!(resets >= 2, "setup: the kept runs reset {resets} times in 400 warm frames (want >= 2)");
@@ -1490,7 +1491,7 @@ mod complex {
             let a = counters();
             host.pump_with(&mut m);
             let b = counters();
-            canvas.render(&host.list, 320, 200);
+            canvas.render_scene(fulgurite::Scene::whole(&host.list, 320, 200));
             let c = counters();
             pump = (pump.0 + b.0 - a.0, pump.1 + b.1 - a.1);
             raster = (raster.0 + c.0 - b.0, raster.1 + c.1 - b.1);
@@ -1564,7 +1565,7 @@ mod complex {
         let mut canvas = Canvas::with_font(320, 120, &f);
         canvas.clear(Color(255, 255, 255, 255));
         host.pump_with(&mut m);
-        canvas.render(&host.list, 320, 120);
+        canvas.render_scene(fulgurite::Scene::whole(&host.list, 320, 120));
         host.take_damage_for_age(1);
         let per_run: Vec<usize> = VALUES.iter().map(|v| bidi_allocs(v)).collect();
         assert!(per_run.iter().all(|&n| n == per_run[0] && n > 0), "setup: the two values cost bidi {per_run:?}");

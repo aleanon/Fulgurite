@@ -14,7 +14,7 @@
 //! the glyphs cross is the same row on every machine that runs it.
 #![cfg(feature = "fonts")]
 
-use fulgurite::display::{Color, DisplayList, Renderer};
+use fulgurite::display::{Color, DisplayList, Renderer, Scene};
 use fulgurite_shell::software::Canvas;
 use fulgurite_shell::text::FontStack;
 
@@ -45,11 +45,11 @@ fn partial_vs_full(damage: [f32; 4]) -> (usize, Option<[u32; 4]>, usize) {
 
     let mut full = Canvas::with_font(W, H, &font);
     full.clear(BG);
-    full.render(&after, W, H);
+    full.render_scene(Scene::whole(&after, W, H));
 
     let mut partial = Canvas::with_font(W, H, &font);
     partial.clear(BG);
-    partial.render(&before, W, H);
+    partial.render_scene(Scene::whole(&before, W, H));
     partial.clear_within(damage, BG);
     partial.render_within(&after, damage);
 
@@ -80,7 +80,7 @@ fn ink_in_row(y: u32) -> usize {
     let font = face().expect("pinned face");
     let mut full = Canvas::with_font(W, H, &font);
     full.clear(BG);
-    full.render(&frame("Hamburgefonts"), W, H);
+    full.render_scene(Scene::whole(&frame("Hamburgefonts"), W, H));
     (0..W)
         .filter(|&x| {
             let i = ((y * W + x) * 4) as usize;

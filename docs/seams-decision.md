@@ -984,9 +984,11 @@ premultiplied blur, and a surface that can present the result.
 ### Built — T92.46 (2026-11-19): `Renderer`'s new shape
 
 The frame value is `fulgurite::display::Scene`, and the trait's required
-method is `Renderer::render_scene`. `Renderer::render` stays as a
-provided shorthand for a whole frame with nothing lent, which is right
-for a wrapper because it calls the wrapper's own required method. What
+method is `Renderer::render_scene`. A provided three-argument shorthand
+for a whole frame with nothing lent was kept at first and removed by
+T92.47 (R-g-close-39): a wrapper that forwarded it dropped the damage,
+the page, the images and the painter and still compiled. A whole frame
+is `Scene::whole`, built at the call. What
 is as this section asked: damage, images, the text painter and the page
 arrive in one borrowed value, and no renderer has a setter in the trait.
 Three things it did not foresee:

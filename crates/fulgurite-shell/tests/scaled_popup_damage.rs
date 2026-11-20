@@ -34,7 +34,7 @@ fn a_fractional_damage_edge_through_text_repaints_like_a_full_frame() {
     list.text([10.0, 20.0, 190.0, 60.0], "19 Sept 2026", 28.0, INK);
     let (mut full, mut part) = (Canvas::with_font(w, h, &font), Canvas::with_font(w, h, &font));
     full.clear(BG);
-    fulgurite::Renderer::render(&mut full, &list, w, h);
+    fulgurite::Renderer::render_scene(&mut full, fulgurite::Scene::whole(&list, w, h));
     // Every row the text inks, as the damage's fractional bottom edge:
     // the defect needs that row to carry glyph coverage.
     let inked: Vec<u32> = (0..h)

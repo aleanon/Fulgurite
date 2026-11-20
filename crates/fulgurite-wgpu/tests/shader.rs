@@ -124,7 +124,7 @@ fn the_scissor_alone_bounds_the_pass() {
     let mut l = DisplayList::new();
     bracket(&mut l, RECT, 0, &uniforms(RED));
     g.clear(PAGE);
-    g.render(&l, W, H);
+    g.render_scene(fulgurite::Scene::whole(&l, W, H));
     let px = g.read_rgba();
     let (inside, _) = count(&px, RECT, RED);
     let (fallback, _) = count(&px, RECT, FALLBACK);
@@ -152,7 +152,7 @@ fn the_scissor_includes_the_clip_stack() {
     bracket(&mut l, RECT, 0, &uniforms(RED));
     l.pop_clip();
     g.clear(PAGE);
-    g.render(&l, W, H);
+    g.render_scene(fulgurite::Scene::whole(&l, W, H));
     let px = g.read_rgba();
     let (inside, _) = count(&px, clip, RED);
     let outside = ink_outside(&px, clip);
@@ -172,7 +172,7 @@ fn the_scissor_includes_the_damage_region() {
     let mut a = DisplayList::new();
     bracket(&mut a, RECT, 0, &uniforms(RED));
     g.clear(PAGE);
-    g.render(&a, W, H);
+    g.render_scene(fulgurite::Scene::whole(&a, W, H));
     let region = [50.0, 50.0, 100.0, 150.0];
     let mut b = DisplayList::new();
     bracket(&mut b, RECT, 0, &uniforms(BLUE));
@@ -223,11 +223,11 @@ struct U { a: vec4<f32>, b: vec4<f32> };
     bracket(&mut l, [20.0, 20.0, 120.0, 120.0], 0, &[]);
     bracket(&mut l, [160.0, 160.0, 260.0, 260.0], 1, &uniforms(RED));
     g.clear(PAGE);
-    g.render(&l, W, H);
+    g.render_scene(fulgurite::Scene::whole(&l, W, H));
     let gp = g.read_rgba();
     let mut c = Canvas::new(W, H);
     c.clear(PAGE);
-    c.render(&l, W, H);
+    c.render_scene(fulgurite::Scene::whole(&l, W, H));
     let differ = gp.chunks_exact(4).zip(c.pixels.chunks_exact(4)).filter(|(a, b)| (0..3).any(|k| a[k] != b[k])).count();
     let (fb, _) = count(&gp, [0.0, 0.0, W as f32, H as f32], FALLBACK);
     println!("refusal: fallback pixels {fb} (setup 20000), {differ} px differ from the canvas (bound 0)");
@@ -244,7 +244,7 @@ fn a_uniform_length_mismatch_draws_the_fallback_and_is_counted() {
     let mut l = DisplayList::new();
     bracket(&mut l, RECT, 0, &uniforms(RED)[..8]);
     g.clear(PAGE);
-    g.render(&l, W, H);
+    g.render_scene(fulgurite::Scene::whole(&l, W, H));
     let px = g.read_rgba();
     let (fb, _) = count(&px, RECT, FALLBACK);
     let (red, _) = count(&px, RECT, RED);
@@ -254,7 +254,7 @@ fn a_uniform_length_mismatch_draws_the_fallback_and_is_counted() {
     // Accept: the right length runs the pipeline on the same renderer.
     let mut ok = DisplayList::new();
     bracket(&mut ok, RECT, 0, &uniforms(RED));
-    g.render(&ok, W, H);
+    g.render_scene(fulgurite::Scene::whole(&ok, W, H));
     let (red, _) = count(&g.read_rgba(), RECT, RED);
     println!("mismatch accept: 16 bytes draw the shader colour on {red} px (10000)");
     assert_eq!(red, 10_000);
@@ -273,7 +273,7 @@ fn the_pipeline_cache_is_keyed_by_content() {
     let centre = |g: &mut Gpu, src: &'static str| {
         compiled(g, &[ShaderDesc::new("swapped", src, 0)]);
         g.clear(PAGE);
-        g.render(&l, W, H);
+        g.render_scene(fulgurite::Scene::whole(&l, W, H));
         let px = g.read_rgba();
         let i = ((100 * W + 100) * 4) as usize;
         Color(px[i], px[i + 1], px[i + 2], px[i + 3])
@@ -319,13 +319,13 @@ fn a_panel_over_a_shader_blurs_the_shader() {
     let soft = |l: &DisplayList| {
         let mut c = Canvas::new(W, H);
         c.clear(PAGE);
-        c.render(l, W, H);
+        c.render_scene(fulgurite::Scene::whole(l, W, H));
         at(&c.pixels)
     };
     let truth = soft(&scene(true));
     let over_page = soft(&scene(false));
     g.clear(PAGE);
-    g.render(&scene(true), W, H);
+    g.render_scene(fulgurite::Scene::whole(&scene(true), W, H));
     let got = at(&g.read_rgba());
     const BOUND: u8 = 8;
     println!(
@@ -387,7 +387,7 @@ fn a_shader_reads_its_local_coordinate_and_the_frame_uniform() {
     l.rect(rect, FALLBACK);
     l.shader_end();
     g.clear(PAGE);
-    g.render(&l, w, h);
+    g.render_scene(fulgurite::Scene::whole(&l, w, h));
     let px = g.read_rgba();
     let mut bad = Vec::new();
     for (x, y) in [(20, 40), (119, 40), (20, 219), (119, 219), (70, 130)] {
@@ -406,7 +406,7 @@ fn a_shader_reads_its_local_coordinate_and_the_frame_uniform() {
     l.rect(rect, FALLBACK);
     l.shader_end();
     g.clear(PAGE);
-    g.render(&l, w, h);
+    g.render_scene(fulgurite::Scene::whole(&l, w, h));
     let px = g.read_rgba();
     let quads = [
         ("rect.xyz", (45, 80), [20, 40, 120]),

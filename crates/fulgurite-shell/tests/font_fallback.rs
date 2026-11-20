@@ -13,7 +13,7 @@
 //! `FULGURITE_REQUIRE_FONTS=1`, which `just fonts` sets.
 #![cfg(feature = "fonts")]
 
-use fulgurite::display::{Color, DisplayList, Renderer};
+use fulgurite::display::{Color, DisplayList, Renderer, Scene};
 use fulgurite::TextMeasure;
 use fulgurite_shell::software::Canvas;
 use fulgurite_shell::text::{FontMetrics, FontStack};
@@ -53,7 +53,7 @@ fn paint(font: &FontStack, text: &str) -> (u64, Vec<u16>, f32) {
     list.text_weighted([4.0, 4.0, 4.0 + w, 40.0], text, 24.0, 400.0, Color(0, 0, 0, 255));
     let mut c = Canvas::with_font(200, 48, font);
     c.clear(Color(255, 255, 255, 255));
-    c.render(&list, 200, 48);
+    c.render_scene(Scene::whole(&list, 200, 48));
     let hash = c.pixels.iter().fold(0xcbf29ce484222325u64, |h, &b| (h ^ b as u64).wrapping_mul(0x100000001b3));
     let (placed, _) = font.place_run(text, 24.0, 400.0, f32::INFINITY);
     (hash, placed.iter().map(|p| p.key.index).collect(), w)
@@ -110,7 +110,7 @@ fn paint_at(font: &FontStack, text: &str, px: f32) -> (u64, Vec<u16>, f32) {
     list.text_weighted([4.0, 4.0, 4.0 + w, 44.0], text, px, 400.0, Color(0, 0, 0, 255));
     let mut c = Canvas::with_font(240, 48, font);
     c.clear(Color(255, 255, 255, 255));
-    c.render(&list, 240, 48);
+    c.render_scene(Scene::whole(&list, 240, 48));
     let hash = c.pixels.iter().fold(0xcbf29ce484222325u64, |h, &b| (h ^ b as u64).wrapping_mul(0x100000001b3));
     (hash, Vec::new(), w)
 }

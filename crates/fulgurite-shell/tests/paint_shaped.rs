@@ -21,7 +21,7 @@
 //! both `Complex` pins print the unshaped ids.
 #![cfg(all(feature = "shaping", feature = "fonts"))]
 
-use fulgurite::display::{Color, DisplayList, Renderer};
+use fulgurite::display::{Color, DisplayList, Renderer, Scene};
 use fulgurite::TextMeasure;
 use fulgurite_shell::software::Canvas;
 use fulgurite_shell::fonts::Shaping;
@@ -68,7 +68,7 @@ fn arabic_paints_the_shapers_glyphs_right_to_left_inside_its_box() {
     list.text_weighted(r, WORD, PX, 400.0, Color(0, 0, 0, 255));
     let mut canvas = Canvas::with_font(300, 100, &font);
     canvas.clear(Color(255, 255, 255, 255));
-    canvas.render(&list, 300, 100);
+    canvas.render_scene(Scene::whole(&list, 300, 100));
     let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0, 0);
     for y in 0..100u32 {
         for x in 0..300u32 {

@@ -30,7 +30,7 @@
 //! renderer that retains the backdrop turns this red and says the bound
 //! has become possible.
 
-use fulgurite::display::{glass_source, Color, DisplayList, Material};
+use fulgurite::display::{glass_source, Color, DisplayList, Material, Scene};
 use fulgurite::Renderer;
 use fulgurite_shell::software::Canvas;
 
@@ -57,12 +57,12 @@ fn differ(region: [f32; 4]) -> usize {
     let clear = Color(0, 0, 0, 255);
     let mut inc = Canvas::new(w, h);
     inc.clear(clear);
-    inc.render(&scene(0), w, h);
+    inc.render_scene(Scene::whole(&scene(0), w, h));
     inc.clear_within(region, clear);
     inc.render_within(&scene(1), region);
     let mut full = Canvas::new(w, h);
     full.clear(clear);
-    full.render(&scene(1), w, h);
+    full.render_scene(Scene::whole(&scene(1), w, h));
     inc.pixels.chunks_exact(4).zip(full.pixels.chunks_exact(4)).filter(|(a, b)| a != b).count()
 }
 

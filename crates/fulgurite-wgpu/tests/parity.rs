@@ -31,7 +31,7 @@
 //! FULGURITE_REQUIRE_GPU=1, under which a missing adapter fails
 //! (M43/T43.10), and `the_gpu_half_ran` prints the one that ran.
 
-use fulgurite::display::{Cmd, Color, DisplayList, GradKind, GradShape, ImageId, Renderer, Stops};
+use fulgurite::display::{Cmd, Color, DisplayList, GradKind, GradShape, ImageId, Renderer, Stops, Scene};
 use fulgurite::Point;
 use fulgurite_shell::software::Canvas;
 use fulgurite_wgpu::Gpu;
@@ -422,7 +422,7 @@ fn the_frame_uses_every_command() {
 fn the_gpu_path_draws_a_frame() {
     let Some(mut g) = gpu() else { return };
     g.clear(PAGE);
-    g.render(&frame(), W, H);
+    g.render_scene(Scene::whole(&frame(), W, H));
     let px = g.read_rgba();
     assert_eq!(px.len(), (W * H * 4) as usize);
 
@@ -454,9 +454,9 @@ fn every_region_is_within_its_own_bound() {
     let Some(mut g) = gpu() else { return };
     let mut c = canvas();
     c.clear(PAGE);
-    c.render(&frame(), W, H);
+    c.render_scene(Scene::whole(&frame(), W, H));
     g.clear(PAGE);
-    g.render(&frame(), W, H);
+    g.render_scene(Scene::whole(&frame(), W, H));
     let gp = g.read_rgba();
     let (class, base) = baseline_for(g.adapter());
     println!("adapter: {} -- baselines: {class}", g.adapter());
@@ -513,9 +513,9 @@ fn interiors_are_identical_not_merely_close() {
     let Some(mut g) = gpu() else { return };
     let mut c = canvas();
     c.clear(PAGE);
-    c.render(&frame(), W, H);
+    c.render_scene(Scene::whole(&frame(), W, H));
     g.clear(PAGE);
-    g.render(&frame(), W, H);
+    g.render_scene(Scene::whole(&frame(), W, H));
     let gp = g.read_rgba();
 
     for (x, y, what) in [
@@ -540,7 +540,7 @@ fn a_partial_redraw_is_bit_identical_to_a_full_one() {
 
     // Frame 1, the ground both later frames are compared from.
     g.clear(PAGE);
-    g.render(&frame(), W, H);
+    g.render_scene(Scene::whole(&frame(), W, H));
     let full_first = g.read_rgba();
 
     // The change, and the region it damaged.
@@ -567,7 +567,7 @@ fn a_partial_redraw_is_bit_identical_to_a_full_one() {
     let partial = g.read_rgba();
 
     g.clear(PAGE);
-    g.render(&second, W, H);
+    g.render_scene(Scene::whole(&second, W, H));
     let full = g.read_rgba();
 
     assert_ne!(partial, full_first, "the second frame changed nothing — the test proves nothing");
@@ -592,9 +592,9 @@ fn tolerance_is_bounded_at_fractional_edges() {
 
     let mut c = canvas();
     c.clear(PAGE);
-    c.render(&l, W, H);
+    c.render_scene(Scene::whole(&l, W, H));
     g.clear(PAGE);
-    g.render(&l, W, H);
+    g.render_scene(Scene::whole(&l, W, H));
     let gp = g.read_rgba();
 
     let at = |px: &[u8], x: u32, y: u32| px[((y * W + x) * 4) as usize];
@@ -629,9 +629,9 @@ fn tolerance_is_bounded_at_fractional_edges() {
     l.text([10.0, 100.0, 230.0, 109.4], "HHHHHHHHHHHHHHHHHHHH", 18.0, Color(0, 0, 0, 255));
     let mut c = canvas();
     c.clear(PAGE);
-    c.render(&l, W, H);
+    c.render_scene(Scene::whole(&l, W, H));
     g.clear(PAGE);
-    g.render(&l, W, H);
+    g.render_scene(Scene::whole(&l, W, H));
     let gp = g.read_rgba();
     // Each path's edge row or column, over 8 levels, and the worst delta.
     let row = |y: u32, x0: u32, x1: u32| region_over(&c.pixels, &gp, W, [x0, y, x1, y + 1], 8);
@@ -694,9 +694,9 @@ fn hairlines_through_scaled_agree_at_fractional_scales() {
         }
         let mut c = canvas();
         c.clear(PAGE);
-        c.render(&l, W, H);
+        c.render_scene(Scene::whole(&l, W, H));
         g.clear(PAGE);
-        g.render(&l, W, H);
+        g.render_scene(Scene::whole(&l, W, H));
         let (worst, over) = compare(&c.pixels, &g.read_rgba(), 8);
         // M51/T51.1: a region of its own, like every shape in `frame`.
         // The whole list is the region; its baseline is 0 on both adapter
@@ -771,9 +771,9 @@ fn radial_and_rounded_gradients_agree_across_backends() {
     let Some(mut g) = gpu() else { return };
     let mut c = canvas();
     c.clear(PAGE);
-    c.render(&l, W, H);
+    c.render_scene(Scene::whole(&l, W, H));
     g.clear(PAGE);
-    g.render(&l, W, H);
+    g.render_scene(Scene::whole(&l, W, H));
     let gp = g.read_rgba();
 
     let at = |px: &[u8], x: u32, y: u32| {
@@ -828,9 +828,9 @@ fn a_line_pitch_reaches_both_backends() {
     l.text_spaced([10.0, 20.0, 140.0, 100.0], "pitch\npitch", 14.0, 400.0, 24, Color(0, 0, 0, 255));
     let mut c = canvas();
     c.clear(PAGE);
-    c.render(&l, W, H);
+    c.render_scene(Scene::whole(&l, W, H));
     g.clear(PAGE);
-    g.render(&l, W, H);
+    g.render_scene(Scene::whole(&l, W, H));
     let gp = g.read_rgba();
     let bbox = [8, 18, 142, 102];
     let ink = |px: &[u8]| {
@@ -883,9 +883,9 @@ fn a_shaped_run_agrees_across_the_backends() {
     l.text([10.0, 20.0, 230.0, 44.0], "\u{5e9}\u{5dc}\u{5d5}\u{5dd} world 123", 16.0, Color(0, 0, 0, 255));
     let before = text_counters();
     c.clear(PAGE);
-    c.render(&l, W, H);
+    c.render_scene(Scene::whole(&l, W, H));
     g.clear(PAGE);
-    g.render(&l, W, H);
+    g.render_scene(Scene::whole(&l, W, H));
     let after = text_counters();
     let gp = g.read_rgba();
     let bbox = [8, 18, 232, 46];
@@ -976,12 +976,12 @@ fn atlas_case(scale: f32) -> Option<(fulgurite_wgpu::AtlasStats, usize, usize)> 
     let list = specimen(scale);
     let mut c = Canvas::with_font(AW, AH, &face);
     c.clear(PAGE);
-    c.render(&list, AW, AH);
+    c.render_scene(Scene::whole(&list, AW, AH));
     let mut per_frame = Vec::new();
     for _ in 0..2 {
         let before = g.atlas_stats();
         g.clear(PAGE);
-        g.render(&list, AW, AH);
+        g.render_scene(Scene::whole(&list, AW, AH));
         let after = g.atlas_stats();
         per_frame.push((
             after.resets - before.resets,
@@ -1100,9 +1100,9 @@ fn images_agree_across_the_backends() {
     let mut c = canvas();
     c.images = Some(Box::new(Card::new()));
     c.clear(PAGE);
-    c.render(&image_frame(), W, H);
+    c.render_scene(Scene::whole(&image_frame(), W, H));
     g.clear(PAGE);
-    g.render(&image_frame(), W, H);
+    g.render_scene(Scene::whole(&image_frame(), W, H));
     let gp = g.read_rgba();
     for (name, r, _) in image_cases() {
         let inner = [r[0].ceil() as u32 + 1, r[1].ceil() as u32 + 1, r[2].floor() as u32 - 1, r[3].floor() as u32 - 1];
@@ -1212,10 +1212,10 @@ fn paths_agree_across_backends() {
     assert_eq!(paths, 3, "setup: the scene must hold three paths");
     let mut c = canvas();
     c.clear(PAGE);
-    c.render(&l, W, H);
+    c.render_scene(Scene::whole(&l, W, H));
     let Some(mut g) = gpu() else { return };
     g.clear(PAGE);
-    g.render(&l, W, H);
+    g.render_scene(Scene::whole(&l, W, H));
     let gp = g.read_rgba();
     let (si, gi) = (inked(&c.pixels), inked(&gp));
     let (worst, over) = compare(&c.pixels, &gp, 1);
@@ -1245,9 +1245,9 @@ fn paths_agree_across_backends() {
             one.cmds.push(c1);
             let mut cc = canvas();
             cc.clear(PAGE);
-            cc.render(&one, W, H);
+            cc.render_scene(Scene::whole(&one, W, H));
             g.clear(PAGE);
-            g.render(&one, W, H);
+            g.render_scene(Scene::whole(&one, W, H));
             let gg = g.read_rgba();
             let (w1, o1) = compare(&cc.pixels, &gg, 1);
             alone.push((name, inked(&cc.pixels), w1, o1));
@@ -1266,7 +1266,7 @@ fn paths_agree_across_backends() {
     one.cmds.push(l.cmds[both]);
     let mut g = gpu().expect("the adapter above");
     g.clear(PAGE);
-    g.render(&one, W, H);
+    g.render_scene(Scene::whole(&one, W, H));
     let n = g.atlas_stats().path_masks;
     println!("a filled and stroked path rasterises {n} masks (want 2)");
     assert_eq!(n, 2, "one mask per paint");
@@ -1293,7 +1293,7 @@ fn path_masks_are_cached_and_survive_a_whole_pixel_scroll() {
     let frame = |g: &mut Gpu, l: &DisplayList| {
         let before = g.atlas_stats().path_masks;
         g.clear(PAGE);
-        g.render(l, W, H);
+        g.render_scene(Scene::whole(l, W, H));
         (g.atlas_stats().path_masks - before, g.read_rgba())
     };
     let (first, a) = frame(&mut g, &at(0.0, 44.0));
@@ -1349,7 +1349,7 @@ fn path_masks_are_cached_and_survive_a_whole_pixel_scroll() {
     let (grazed, gp) = frame(&mut g, &grazing);
     let mut c = canvas();
     c.clear(PAGE);
-    c.render(&grazing, W, H);
+    c.render_scene(Scene::whole(&grazing, W, H));
     let (over, worst) = region_over(&c.pixels, &gp, W, [8, 8, 24, 24], 8);
     let col = |px: &[u8]| px[((15 * W + 20) * 4) as usize];
     println!(
@@ -1380,7 +1380,7 @@ fn a_wide_path_is_drawn_in_tiles_without_a_reset() {
     l.path(&els, AFFINE_IDENTITY, PathPaint { fill: Color(40, 120, 220, 255), stroke: Color(0, 0, 0, 0), width: 0.0 });
     let Some(mut g) = gpu_sized(w, h) else { return };
     g.clear(PAGE);
-    g.render(&l, w, h);
+    g.render_scene(Scene::whole(&l, w, h));
     let px = g.read_rgba();
     let s = g.atlas_stats();
     let at = |x: u32, y: u32| {
@@ -1418,7 +1418,7 @@ fn readback_cost() {
     const RH: u32 = 1080;
     let Some(mut g) = gpu_sized(RW, RH) else { return };
     g.clear(PAGE);
-    g.render(&frame(), RW, RH);
+    g.render_scene(Scene::whole(&frame(), RW, RH));
     let mut ms = Vec::new();
     let mut px = Vec::new();
     for _ in 0..8 {
@@ -1502,12 +1502,12 @@ fn inked_on_either(g: &mut Gpu, what: &str, cmds: impl IntoIterator<Item = (&'st
         let cpu = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut c = canvas();
             c.clear(PAGE);
-            c.render(&l, W, H);
+            c.render_scene(Scene::whole(&l, W, H));
             page(&c.pixels)
         }));
         let gp = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             g.clear(PAGE);
-            g.render(&l, W, H);
+            g.render_scene(Scene::whole(&l, W, H));
             page(&g.read_rgba())
         }));
         let show = |r: &Result<usize, Box<dyn std::any::Any + Send>>| match r {
@@ -1620,11 +1620,11 @@ fn a_text_run_is_cut_at_its_rect_on_both_backends() {
         (out, ins)
     };
     g.clear(PAGE);
-    g.render(&list, W, H);
+    g.render_scene(Scene::whole(&list, W, H));
     let (g_out, g_in) = outside(&g.read_rgba(), W);
     let mut c = canvas();
     c.clear(PAGE);
-    <Canvas as fulgurite::Renderer>::render(&mut c, &list, W, H);
+    <Canvas as fulgurite::Renderer>::render_scene(&mut c, fulgurite::Scene::whole(&list, W, H));
     let (c_out, c_in) = outside(&c.pixels, W);
     println!(
         "a wrapping run in a 20 px rect: GPU {g_in} px inside, {g_out} outside; software {c_in} inside, {c_out} outside (bound 0)"
@@ -1656,7 +1656,7 @@ fn a_new_font_takes_its_own_cap_shift() {
     l.text([10.0, 20.0, 230.0, 70.0], "HEH", 32.0, Color(0, 0, 0, 255));
     let draw = |g: &mut Gpu| {
         g.clear(PAGE);
-        g.render(&l, W, H);
+        g.render_scene(Scene::whole(&l, W, H));
         g.read_rgba()
     };
     let Some(mut fresh) = gpu() else { return };
@@ -1691,7 +1691,7 @@ fn the_gpu_draws_blocks_again_when_told_there_is_no_face() {
     l.text([10.0, 20.0, 230.0, 70.0], "blocks or glyphs", 20.0, Color(0, 0, 0, 255));
     let draw = |g: &mut Gpu| {
         g.clear(PAGE);
-        g.render(&l, W, H);
+        g.render_scene(Scene::whole(&l, W, H));
         g.read_rgba()
     };
     let differ = |a: &[u8], b: &[u8]| a.chunks(4).zip(b.chunks(4)).filter(|(p, q)| p != q).count();
@@ -1751,9 +1751,9 @@ fn translucent_shapes_blend_once_on_both_backends() {
     let Some(mut g) = gpu() else { return };
     let mut c = canvas();
     c.clear(PAGE);
-    c.render(&l, W, H);
+    c.render_scene(Scene::whole(&l, W, H));
     g.clear(PAGE);
-    g.render(&l, W, H);
+    g.render_scene(Scene::whole(&l, W, H));
     let gp = g.read_rgba();
     let mut worst = 0;
     for (name, b, border) in cases {
@@ -1788,7 +1788,7 @@ fn translucent_shapes_blend_once_on_both_backends() {
         }
     }
     g.clear(PAGE);
-    g.render(&fills, W, H);
+    g.render_scene(Scene::whole(&fills, W, H));
     let filled = g.read_rgba();
     let mut bad = Vec::new();
     for (name, b, border) in cases {
@@ -1841,9 +1841,9 @@ fn every_snapped_path_agrees_across_backends_at_fractional_scales() {
         }
         let mut c = canvas();
         c.clear(PAGE);
-        c.render(&l, W, H);
+        c.render_scene(Scene::whole(&l, W, H));
         g.clear(PAGE);
-        g.render(&l, W, H);
+        g.render_scene(Scene::whole(&l, W, H));
         let (worst, over) = compare(&c.pixels, &g.read_rgba(), 8);
         println!("every snapped path at {scale}: {over} px over 8 (bound {HAIRLINE_BOUND}), worst {worst}; {} commands", l.cmds.len());
         worst_over = worst_over.max(over);
@@ -1889,7 +1889,7 @@ fn overlapping_damage_over_a_glass_panel_redraws_like_a_full_frame() {
         .all(|y| (src[0].max(0.0) as u32..src[2].min(OW as f32) as u32).all(|x| inside(x as f32 + 0.5, y as f32 + 0.5)));
     assert!(held, "setup: the damage {regions:?} does not hold the panel's source {src:?}");
     g.clear(PAGE);
-    g.render(&l, OW, OH);
+    g.render_scene(Scene::whole(&l, OW, OH));
     let full = g.read_rgba();
     assert!(full.len() == (OW * OH * 4) as usize, "setup: the readback is {} bytes", full.len());
     g.draw_regions(&l, &regions, Some(PAGE));

@@ -35,7 +35,7 @@
 mod pinned;
 
 use fontdue::{Font, FontSettings};
-use fulgurite::display::{Color, DisplayList, Renderer};
+use fulgurite::display::{Color, DisplayList, Renderer, Scene};
 use fulgurite_shell::software::Canvas;
 use fulgurite::text::pen_of;
 use fulgurite_shell::fonts::Shaping;
@@ -375,7 +375,7 @@ fn ink_cx(stack: &FontStack, text: &str, at: [f32; 2], px: f32) -> f32 {
     list.text_weighted([at[0], at[1], at[0] + 180.0, at[1] + 80.0], text, px, 400.0, Color(255, 255, 255, 255));
     let mut c = Canvas::with_font(200, 100, stack);
     c.clear(Color(0, 0, 0, 255));
-    c.render(&list, 200, 100);
+    c.render_scene(Scene::whole(&list, 200, 100));
     let (mut m, mut t) = (0.0f64, 0.0f64);
     for y in 0..c.height {
         for x in 0..c.width {
@@ -412,7 +412,7 @@ fn one_canvas_draws_three_phases_of_one_glyph() {
     let mut c = Canvas::with_font(200, 100, &stack);
     c.clear(Color(0, 0, 0, 255));
     let before = fulgurite_shell::text::text_counters().complex;
-    c.render(&list, 200, 100);
+    c.render_scene(Scene::whole(&list, 200, 100));
     let shaped = fulgurite_shell::text::text_counters().complex - before;
     let stats = c.glyph_cache_stats();
     let band = |k: u32| {
@@ -481,7 +481,7 @@ fn shaped_advances_land_on_more_than_one_phase() {
     list.text_weighted([origin, 10.0, origin + 150.0, 40.0], text, px, 400.0, Color(255, 255, 255, 255));
     let mut c = Canvas::with_font(200, 60, &stack);
     c.clear(Color(0, 0, 0, 255));
-    c.render(&list, 200, 60);
+    c.render_scene(Scene::whole(&list, 200, 60));
     let misses = c.glyph_cache_stats().misses;
     println!(
         "{text:?} at {px} px from x {origin}: {} glyphs, {fractional} on a fractional pen (setup > 0); phases {phases:?} \

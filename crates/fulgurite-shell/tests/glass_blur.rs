@@ -24,7 +24,7 @@ fn render(blur: f32) -> Canvas {
         0.0,
         Material { blur, tint: Color(0, 0, 0, 0), ..Material::FROSTED },
     );
-    fulgurite::Renderer::render(&mut c, &l, W, H);
+    fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&l, W, H));
     c
 }
 
@@ -156,7 +156,7 @@ fn translating_the_scene_by_k_translates_the_blur_exactly() {
             0.0,
             Material { blur: SIGMA, tint: Color(0, 0, 0, 0), ..Material::FROSTED },
         );
-        fulgurite::Renderer::render(&mut c, &l, BW, BH);
+        fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&l, BW, BH));
         c
     };
 
@@ -216,7 +216,7 @@ fn sliding_the_panel_by_one_pixel_does_not_change_the_blur() {
             0.0,
             Material { blur: SIGMA, tint: Color(0, 0, 0, 0), ..Material::FROSTED },
         );
-        fulgurite::Renderer::render(&mut c, &l, BW, BH);
+        fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&l, BW, BH));
         c
     };
 

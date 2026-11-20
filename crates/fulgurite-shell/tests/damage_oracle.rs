@@ -374,7 +374,7 @@ fn an_aged_buffer_redrawn_from_its_union_matches_a_full_render() {
 // stale pixel, and they assert that placement before they compare.
 // ---------------------------------------------------------------------
 
-use fulgurite::display::{DisplayList, Material, Painter, Rect, Renderer};
+use fulgurite::display::{DisplayList, Material, Painter, Rect, Renderer, Scene};
 use fulgurite::retain::{Incremental, Recording, Retention};
 
 const AW: u32 = 320;
@@ -422,7 +422,7 @@ fn aged(frames: &dyn Fn(usize) -> (Vec<(Rect, Color)>, Option<Rect>), n: usize) 
     let _ = ret.take_damage_for_age(1);
     let mut back = Canvas::new(AW, AH);
     back.clear(BG);
-    back.render(&l, AW, AH);
+    back.render_scene(Scene::whole(&l, AW, AH));
     let (mut each, mut aged) = (Vec::new(), Damage::None);
     let mut last = l;
     for k in 1..=n {
@@ -437,7 +437,7 @@ fn aged(frames: &dyn Fn(usize) -> (Vec<(Rect, Color)>, Option<Rect>), n: usize) 
     }
     let mut full = Canvas::new(AW, AH);
     full.clear(BG);
-    full.render(&last, AW, AH);
+    full.render_scene(Scene::whole(&last, AW, AH));
     for r in regions_of(aged) {
         back.clear_within(r, BG);
         back.render_within(&last, r);
@@ -576,12 +576,12 @@ fn overlapping_damage_over_a_glass_panel_redraws_like_a_full_frame() {
     let l = over_scene();
     let mut full = Canvas::new(OVER_W, OVER_H);
     full.clear(BG);
-    full.render(&l, OVER_W, OVER_H);
+    full.render_scene(Scene::whole(&l, OVER_W, OVER_H));
     // The buffer holds the same frame already; redrawing its damage must
     // change nothing.
     let mut back = Canvas::new(OVER_W, OVER_H);
     back.clear(BG);
-    back.render(&l, OVER_W, OVER_H);
+    back.render_scene(Scene::whole(&l, OVER_W, OVER_H));
     for r in &regions {
         back.clear_within(*r, BG);
         back.render_within(&l, *r);

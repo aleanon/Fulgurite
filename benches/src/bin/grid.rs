@@ -791,7 +791,7 @@ fn main() {
         let mut hw = host(&mut tm);
         let mut tc = Canvas::with_font(W, H, &face);
         for _ in 0..3 {
-            fulgurite::Renderer::render(&mut tc, &hw.list, W, H);
+            fulgurite::Renderer::render_scene(&mut tc, fulgurite::Scene::whole(&hw.list, W, H));
         }
         let _ = hw.take_damage_for_age(1);
         let warm = tc.glyph_cache_stats();

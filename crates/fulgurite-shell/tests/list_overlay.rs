@@ -28,6 +28,7 @@
 //!
 //! Each prints the rects and the counts beside their bounds.
 
+use fulgurite::Scene;
 use fulgurite::hatch::List;
 use fulgurite::prelude::*;
 use fulgurite::style::{Length, Patch, Rule, Selector};
@@ -123,7 +124,7 @@ fn sheet() -> [Rule; 2] {
 fn render<A: fulgurite::event::App>(h: &Host<A>) -> Vec<u8> {
     let mut c = Canvas::new(SIDE, SIDE);
     c.clear(CLEAR);
-    c.render(&h.list, SIDE, SIDE);
+    c.render_scene(Scene::whole(&h.list, SIDE, SIDE));
     c.pixels
 }
 

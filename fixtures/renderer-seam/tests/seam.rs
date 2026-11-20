@@ -92,11 +92,13 @@ fn differing(a: &[u8], b: &[u8]) -> usize {
 /// draw what a bare one draws.
 ///
 /// *Injection:* `Wrapping::render_scene` calls
-/// `self.0.render(scene.list, scene.width, scene.height)`, which is the
-/// method the trait had until T92.46 and what a wrapper that inherited a
-/// body would do. The renderer under it is then asked for the whole
-/// target and lent nothing, and every assertion below names what was
-/// lost.
+/// `self.0.render_scene(Scene::whole(scene.list, scene.width, scene.height))`,
+/// which is what a wrapper that rebuilt the frame instead of forwarding
+/// it would do. The renderer under it is then asked for the whole target
+/// and lent nothing, and every assertion below names what was lost.
+/// Until T92.47 the trait kept a provided `render(list, w, h)` that did
+/// exactly this in one call (R-g-close-39); it is gone, so the mistake
+/// now has to be written out.
 #[test]
 fn a_wrapper_forwards_the_scene_whole() {
     let l = list();

@@ -34,7 +34,7 @@ fn render(cmds: impl FnOnce(&mut DisplayList)) -> Canvas {
     cmds(&mut list);
     let mut c = Canvas::new(W, H);
     c.clear(CLEAR);
-    <Canvas as fulgurite::Renderer>::render(&mut c, &list, W, H);
+    <Canvas as fulgurite::Renderer>::render_scene(&mut c, fulgurite::Scene::whole(&list, W, H));
     c
 }
 
@@ -186,7 +186,7 @@ fn row(cmds: impl FnOnce(&mut DisplayList), y: u32, xs: core::ops::Range<u32>) -
     cmds(&mut list);
     let mut c = Canvas::new(W, H);
     c.clear(WHITE);
-    <Canvas as fulgurite::Renderer>::render(&mut c, &list, W, H);
+    <Canvas as fulgurite::Renderer>::render_scene(&mut c, fulgurite::Scene::whole(&list, W, H));
     xs.map(|x| c.pixels[((y * W + x) * 4) as usize]).collect()
 }
 

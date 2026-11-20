@@ -117,11 +117,11 @@ fn a_rendered_frame_is_byte_identical_to_the_reference_paths() {
 
     let mut a = Canvas::new(w, h);
     a.clear(Color(250, 250, 250, 255));
-    fulgurite::Renderer::render(&mut a, &list, w, h);
+    fulgurite::Renderer::render_scene(&mut a, fulgurite::Scene::whole(&list, w, h));
 
     let mut b = Canvas::new(w, h);
     reference_fill(&mut b.pixels, [250, 250, 250, 255]);
-    fulgurite::Renderer::render(&mut b, &list, w, h);
+    fulgurite::Renderer::render_scene(&mut b, fulgurite::Scene::whole(&list, w, h));
 
     assert_eq!(a.pixels, b.pixels, "the rasterised frame differs");
 

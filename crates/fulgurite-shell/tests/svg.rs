@@ -10,7 +10,7 @@
 //! does not compile here until it is placed, and each command must emit
 //! its own element.
 
-use fulgurite::display::{Cmd, Color, GradKind, GradShape, ImageId, Material, Renderer, Stops};
+use fulgurite::display::{Cmd, Color, GradKind, GradShape, ImageId, Material, Renderer, Stops, Scene};
 use fulgurite::{DisplayList, Point};
 use fulgurite_shell::svg::Svg;
 
@@ -20,7 +20,7 @@ fn render(f: impl FnOnce(&mut DisplayList)) -> String {
     let mut l = DisplayList::new();
     f(&mut l);
     let mut s = Svg::new();
-    s.render(&l, 100, 50);
+    s.render_scene(Scene::whole(&l, 100, 50));
     s.finish()
 }
 
@@ -135,7 +135,7 @@ fn the_whole_command_vocabulary_renders() {
         ]);
         l.cmds.extend(cmds.iter().copied());
         let mut s = Svg::new();
-        s.render(&l, 100, 50);
+        s.render_scene(Scene::whole(&l, 100, 50));
         let out = s.finish();
         if !out.contains(marker) {
             missing.push(name);
@@ -189,11 +189,11 @@ fn rendering_twice_does_not_accumulate() {
     let mut l = DisplayList::new();
     l.gradient([0.0, 0.0, 10.0, 10.0], Stops::two(RED, RED), GradShape::Linear { angle: 0.0 }, 0.0);
     let mut s = Svg::new();
-    s.render(&l, 100, 50);
+    s.render_scene(Scene::whole(&l, 100, 50));
     let first = s.finish();
     let mut s = Svg::new();
-    s.render(&l, 100, 50);
-    s.render(&l, 100, 50);
+    s.render_scene(Scene::whole(&l, 100, 50));
+    s.render_scene(Scene::whole(&l, 100, 50));
     assert_eq!(s.finish().len(), first.len(), "a second frame is the same size");
 }
 

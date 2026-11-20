@@ -15,7 +15,7 @@
 //! The GPU half of the first two is `fulgurite-wgpu/tests/parity.rs`,
 //! run by `just gpu`.
 
-use fulgurite::display::{Cmd, Color, DisplayList, GradKind, GradShape, Painter, Renderer, Scaled, Stops};
+use fulgurite::display::{Cmd, Color, DisplayList, GradKind, GradShape, Painter, Renderer, Scaled, Stops, Scene};
 use fulgurite::retain::{Incremental, Recording, Retention};
 use fulgurite_shell::software::Canvas;
 
@@ -34,7 +34,7 @@ const CENTER: [f32; 2] = [0.24609375, 0.4921875];
 fn render(list: &DisplayList) -> Canvas {
     let mut c = Canvas::new(W, H);
     c.clear(PAGE);
-    c.render(list, W, H);
+    c.render_scene(Scene::whole(list, W, H));
     c
 }
 

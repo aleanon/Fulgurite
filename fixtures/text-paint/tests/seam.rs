@@ -21,7 +21,7 @@ use std::time::Instant;
 
 use embedded::face::FACE;
 use fulgurite::cx::TextMeasure;
-use fulgurite::display::{Color, DisplayList};
+use fulgurite::display::{Color, DisplayList, Scene};
 use fulgurite::font::BakedFace;
 use fulgurite::text::{GlyphKey, Placement, TextPaint};
 use fulgurite::{Renderer, Size};
@@ -76,7 +76,7 @@ fn draw(paint: Box<dyn TextPaint + Send + Sync>, text: &str, rect_size: Size) ->
     let mut l = DisplayList::new();
     l.text([10.0, 10.0, 10.0 + rect_size.w, 10.0 + rect_size.h], text, PX, BLACK);
     c.clear(WHITE);
-    c.render(&l, 480, 200);
+    c.render_scene(Scene::whole(&l, 480, 200));
     c
 }
 
@@ -206,7 +206,7 @@ fn a_painter_that_changes_face_says_so_through_a_wrapper() {
     l.text([10.0, 10.0, 470.0, 60.0], text, PX, BLACK);
     let frame = |c: &mut Canvas| {
         c.clear(WHITE);
-        c.render(&l, 480, 200);
+        c.render_scene(Scene::whole(&l, 480, 200));
         c.pixels.clone()
     };
     let mut c = Canvas::with_painter(480, 200, Box::new(Forward(BakedPaint::new(f.clone()))));

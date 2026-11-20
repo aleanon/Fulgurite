@@ -49,7 +49,7 @@
 //! `dispersion: 255` against `dispersion: 0`, on each backend
 //! separately, which is dispersion's contribution and nothing else.
 
-use fulgurite::display::{Color, DisplayList, Material, Renderer};
+use fulgurite::display::{Color, DisplayList, Material, Renderer, Scene};
 use fulgurite_shell::software::Canvas;
 use fulgurite_wgpu::Gpu;
 
@@ -180,14 +180,14 @@ fn the_backdrop_filter_agrees_on_both_backends() {
     let soft = |d: u8| {
         let mut c = Canvas::new(W, H);
         c.clear(PAGE);
-        Renderer::render(&mut c, &frame(d), W, H);
+        Renderer::render_scene(&mut c, Scene::whole(&frame(d), W, H));
         c
     };
     let cpu_off = soft(0);
     let c = soft(255);
     let mut hard = |d: u8| {
         g.clear(PAGE);
-        g.render(&frame(d), W, H);
+        g.render_scene(Scene::whole(&frame(d), W, H));
         g.read_rgba()
     };
     let gpu_off = hard(0);
@@ -252,17 +252,17 @@ fn the_blur_scratch_is_made_on_the_first_glass_command() {
     plain.rect([10.0, 10.0, 100.0, 60.0], Color(200, 60, 60, 255));
 
     g.clear(PAGE);
-    g.render(&plain, W, H);
+    g.render_scene(Scene::whole(&plain, W, H));
     let built = g.scratch_bytes();
     eprintln!("no glass, after a frame: scratch {built} B (want 0)");
-    g.render(&plain, W + 40, H + 20);
+    g.render_scene(Scene::whole(&plain, W + 40, H + 20));
     let resized = g.scratch_bytes();
     eprintln!("no glass, after a resize: scratch {resized} B (want 0)");
-    g.render(&frame(255), W + 40, H + 20);
+    g.render_scene(Scene::whole(&frame(255), W + 40, H + 20));
     let first = g.scratch_bytes();
     let want = 2 * (W as u64 + 40) * (H as u64 + 20) * 4;
     eprintln!("one glass panel: scratch {first} B (want {want})");
-    g.render(&frame(255), W + 40, H + 20);
+    g.render_scene(Scene::whole(&frame(255), W + 40, H + 20));
     let again = g.scratch_bytes();
     eprintln!("a second glass frame: scratch {again} B (want {want}, unchanged)");
     assert_eq!((built, resized), (0, 0), "a frame with no glass paid for the blur scratch");
@@ -278,9 +278,9 @@ fn edge_scene(g: &mut Gpu, m: Material) -> (Vec<u8>, Vec<u8>) {
     l.glass(PANEL, 0.0, m);
     let mut c = Canvas::new(W, H);
     c.clear(PAGE);
-    Renderer::render(&mut c, &l, W, H);
+    Renderer::render_scene(&mut c, Scene::whole(&l, W, H));
     g.clear(PAGE);
-    g.render(&l, W, H);
+    g.render_scene(Scene::whole(&l, W, H));
     (c.pixels, g.read_rgba())
 }
 
@@ -383,9 +383,9 @@ fn a_panel_flush_with_the_window_edge_agrees_on_both_backends() {
         l.glass(rect, 0.0, m);
         let mut c = Canvas::new(W, H);
         c.clear(PAGE);
-        Renderer::render(&mut c, &l, W, H);
+        Renderer::render_scene(&mut c, Scene::whole(&l, W, H));
         g.clear(PAGE);
-        g.render(&l, W, H);
+        g.render_scene(Scene::whole(&l, W, H));
         let px = g.read_rgba();
         let (mut over, mut worst) = (0usize, 0u8);
         for y in rect[1] as usize..rect[3] as usize {

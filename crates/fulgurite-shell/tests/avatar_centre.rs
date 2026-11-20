@@ -10,7 +10,7 @@
 //! measures instead of skipping (M91/T91.1).
 #![cfg(feature = "fonts")]
 
-use fulgurite::display::{Color, DisplayList, Renderer};
+use fulgurite::display::{Color, DisplayList, Renderer, Scene};
 use fulgurite::{Constraints, LayoutCx, Node, NodeState, Point};
 use fulgurite_shell::software::Canvas;
 use fulgurite_shell::text::FontMetrics;
@@ -38,7 +38,7 @@ fn the_initials_sit_on_the_circles_centre() {
         a.paint(&st, 0, &mut list);
         let mut c = Canvas::with_font(100, 100, &font);
         c.clear(Color(0, 0, 0, 255));
-        c.render(&list, 100, 100);
+        c.render_scene(Scene::whole(&list, 100, 100));
         let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0, 0);
         for y in 0..100 {
             for x in 0..100 {

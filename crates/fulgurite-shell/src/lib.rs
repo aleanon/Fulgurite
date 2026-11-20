@@ -12,7 +12,7 @@
 use fulgurite::cx::{BlockMetrics, TextMeasure};
 use fulgurite::driver::mark_node;
 use fulgurite::desc::NodeState;
-use fulgurite::display::{Cmd, Color, DisplayList, Renderer};
+use fulgurite::display::{Cmd, Color, DisplayList, Renderer, Scene};
 use fulgurite::event::App;
 use fulgurite::invalidate::Invalidation;
 use fulgurite::retain::{Damage, Incremental, Retention};
@@ -2149,7 +2149,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// through `Scaled` — so a renderer needs to know nothing about the
     /// scale factor.
     pub fn render(&self, r: &mut dyn Renderer) {
-        r.render(&self.list, self.size.0, self.size.1);
+        r.render_scene(Scene::whole(&self.list, self.size.0, self.size.1));
     }
 
     /// Convenience: click at a point, as two ordinary queued events.

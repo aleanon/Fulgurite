@@ -67,7 +67,7 @@ fn main() {
     let workers = canvas.bands_for_list(&list, None);
     assert!(workers >= 2, "setup: a 1080p full redraw bands into {workers}");
     for _ in 0..20 {
-        canvas.render(&list, W, H);
+        canvas.render_scene(fulgurite::Scene::whole(&list, W, H));
     }
     let bytes = (W * H * 4) as usize;
     let mut own = vec![0u8; bytes];
@@ -77,7 +77,7 @@ fn main() {
     for _ in 0..8 {
         let t = Instant::now();
         for _ in 0..ITERS {
-            canvas.render(&list, W, H);
+            canvas.render_scene(fulgurite::Scene::whole(&list, W, H));
         }
         frame.push(t.elapsed().as_secs_f64() * 1e6 / ITERS as f64);
 

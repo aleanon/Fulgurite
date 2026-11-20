@@ -1833,7 +1833,9 @@ pub struct Scene<'a> {
 #[cfg(feature = "alloc")]
 impl<'a> Scene<'a> {
     /// The whole of `list`, drawn over what the target holds, with
-    /// nothing lent: what [`Renderer::render`] passes.
+    /// nothing lent: what a headless test or a shot hands
+    /// [`Renderer::render_scene`]. A wrapper never builds one: it
+    /// forwards the scene it was handed.
     pub fn whole(list: &'a DisplayList, width: u32, height: u32) -> Self {
         Scene { list, width, height, damage: Damage::All, page: None, images: None, text: None }
     }
@@ -1861,9 +1863,15 @@ pub fn lend_text<'a, 'b: 'a>(
 /// **[`render_scene`](Self::render_scene) is the trait**, and it is
 /// required (M92/T92.46): a renderer that inherited a body could ignore
 /// the damage and the resources and still compile, and a wrapper would
-/// act on itself. [`render`](Self::render) is a shorthand over it for a
-/// whole frame and is the one provided method, which is safe for a
-/// wrapper for that reason: it calls the wrapper's own `render_scene`.
+/// act on itself.
+///
+/// **There is no second method** (R-g-close-39). Until M92/T92.47 a
+/// provided three-argument shorthand drew a whole frame with nothing
+/// lent. It was right for a caller and wrong for a wrapper: one that
+/// forwarded it instead of the scene dropped the damage, the page, the
+/// images and the text painter, and still compiled
+/// (`fixtures/renderer-seam/tests/seam.rs` shows the pixels). A whole
+/// frame is [`Scene::whole`], said at the call.
 ///
 /// A window presents through it: the software backend and the GPU one
 /// both hand their renderer a [`Scene`], and
@@ -1877,12 +1885,6 @@ pub trait Renderer {
     /// Draw `scene`: its damage, cleared to its page, through its
     /// resources.
     fn render_scene(&mut self, scene: Scene<'_>);
-
-    /// All of `list`, over what the target holds: `render_scene` of
-    /// [`Scene::whole`]. Not for overriding.
-    fn render(&mut self, list: &DisplayList, width: u32, height: u32) {
-        self.render_scene(Scene::whole(list, width, height));
-    }
 }
 
 /// A [`Painter`] that multiplies everything by a scale factor and

@@ -45,6 +45,7 @@
 //! render actually holds the ink. The figures are recorded once, in
 //! `docs/results-layout-input.md` (T85.6).
 
+use fulgurite::Scene;
 use fulgurite::display::shadow_ink;
 use fulgurite::event::App as AppTrait;
 use fulgurite::hatch::List;
@@ -205,7 +206,7 @@ fn renders<A: AppTrait>(app: A) -> (Host<A>, Vec<u8>, Vec<u8>, usize, usize) {
         }
         let mut c = Canvas::new(SIDE, SIDE);
         c.clear(CLEAR);
-        c.render(&list, SIDE, SIDE);
+        c.render_scene(Scene::whole(&list, SIDE, SIDE));
         (c.pixels, list.cmds.len())
     };
     let (some, n_some) = paint(Some(SURFACE));

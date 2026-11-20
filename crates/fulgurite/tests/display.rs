@@ -107,7 +107,7 @@ fn a_renderer_plugs_in_at_the_consumption_site() {
 
     let mut r = CountingRenderer::default();
     let dynr: &mut dyn Renderer = &mut r;
-    dynr.render(&list, 400, 400);
+    dynr.render_scene(Scene::whole(&list, 400, 400));
     assert!(r.rects >= 1 && r.glyphs >= 3);
 }
 

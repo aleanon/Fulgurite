@@ -9,7 +9,7 @@
 //! documents (straight alpha over, `(s·a + d·(255 − a)) / 255`, with the
 //! tint multiplied in first) — not read back from a render.
 
-use fulgurite::display::{Color, DisplayList, ImageId, ImageSource, Renderer};
+use fulgurite::display::{Color, DisplayList, ImageId, ImageSource, Renderer, Scene};
 use fulgurite_shell::software::Canvas;
 
 const W: u32 = 200;
@@ -69,7 +69,7 @@ fn every_interior_pixel_of_an_image_is_the_texel_it_names() {
     let mut c = Canvas::new(W, H);
     c.images = Some(Box::new(card()));
     c.clear(PAGE);
-    c.render(&l, W, H);
+    c.render_scene(Scene::whole(&l, W, H));
 
     let m = |a: u8, b: u8| ((a as u32 * b as u32) / 255) as u8;
     for (name, (x0, y0), k, tint) in CASES {

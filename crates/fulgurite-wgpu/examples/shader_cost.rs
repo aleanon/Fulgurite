@@ -69,12 +69,12 @@ fn main() {
         assert_eq!(g.set_shaders(table), 0);
         // Warm: buffers grown, pipelines compiled.
         for _ in 0..3 {
-            g.render(&list, W, H);
+            g.render_scene(fulgurite::Scene::whole(&list, W, H));
             g.wait();
         }
         // **`wait`, or this times the queue submission** (`glass_cost.rs`).
         best_of(50, || {
-            g.render(&list, W, H);
+            g.render_scene(fulgurite::Scene::whole(&list, W, H));
             g.wait();
         })
     };

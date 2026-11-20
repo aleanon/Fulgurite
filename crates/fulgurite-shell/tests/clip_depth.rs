@@ -16,7 +16,7 @@
 //! drawn after an inner deep scope closes, while an outer deep scope is
 //! still open, is clipped by both until the outer one closes too.
 
-use fulgurite::display::{Color, DisplayList};
+use fulgurite::display::{Color, DisplayList, Scene};
 use fulgurite_shell::software::Canvas;
 use fulgurite::Renderer;
 
@@ -41,7 +41,7 @@ fn nested(depth: u32) -> (usize, usize) {
         list.pop_clip();
     }
     let mut c = Canvas::new(W, H);
-    c.render(&list, W, H);
+    c.render_scene(Scene::whole(&list, W, H));
     let side = (60 - 2 * (depth - 1)) as usize;
     (ink(&c), side * side)
 }
@@ -90,7 +90,7 @@ fn the_pop_that_matches_a_refused_push_pops_nothing() {
         list.pop_clip();
     }
     let mut c = Canvas::new(W, H);
-    c.render(&list, W, H);
+    c.render_scene(Scene::whole(&list, W, H));
     println!("after a refused push and its pop: {} px inked", ink(&c));
     assert_eq!(
         ink(&c),

@@ -151,7 +151,7 @@ fn a_banded_frame_allocates_only_its_spawns_on_any_thread() {
     assert!(bands >= 2, "setup: a {w}x{h} full redraw bands into {bands}, so this would measure one thread");
 
     for _ in 0..5 {
-        c.render(&list, w, h);
+        c.render_scene(fulgurite::Scene::whole(&list, w, h));
     }
     // Setup: the path inked rows across the whole frame, so every strip
     // the workers take rasterised part of it. The frame thread draws no
@@ -168,7 +168,7 @@ fn a_banded_frame_allocates_only_its_spawns_on_any_thread() {
     let mine0 = MINE.with(Cell::get);
     ARMED.store(true, Relaxed);
     for _ in 0..N {
-        c.render(&list, w, h);
+        c.render_scene(fulgurite::Scene::whole(&list, w, h));
     }
     ARMED.store(false, Relaxed);
     let (a, f) = (ALLOCS.load(Relaxed), FREES.load(Relaxed));

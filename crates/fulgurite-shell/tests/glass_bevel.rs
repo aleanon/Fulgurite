@@ -26,7 +26,7 @@ fn render(m: Material) -> Canvas {
     let mut l = DisplayList::new();
     l.rect([0.0, 0.0, W as f32, H as f32], Color(0x6a, 0x6a, 0x6a, 0xff));
     l.glass([40.0, 50.0, 200.0, 150.0], 30.0, m);
-    fulgurite::Renderer::render(&mut c, &l, W, H);
+    fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&l, W, H));
     c
 }
 
@@ -138,7 +138,7 @@ fn refraction_displaces_the_backdrop() {
             30.0,
             Material { refraction, specular: 0.0, tint: Color(0, 0, 0, 0), ..Material::LIQUID },
         );
-        fulgurite::Renderer::render(&mut c, &l, W, H);
+        fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&l, W, H));
         c
     };
     let flat = scene(0.0);
@@ -183,7 +183,7 @@ fn degenerate_geometry_stays_finite() {
         let mut l = DisplayList::new();
         l.rect([0.0, 0.0, W as f32, H as f32], Color(0x6a, 0x6a, 0x6a, 0xff));
         l.glass([40.0, 50.0, 200.0, 150.0], radius, Material { rim, refraction, ..liquid() });
-        fulgurite::Renderer::render(&mut c, &l, W, H);
+        fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&l, W, H));
         // A NaN reaching `as u8` saturates to 0, so a black panel is the
         // symptom. Assert the panel is not black and not blown out.
         let m = brightest(&c, 60, 180, 70, 130);

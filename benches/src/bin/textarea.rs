@@ -25,6 +25,7 @@
 //! painted line by the decision paint makes for it. `latin` (the default)
 //! is the document K81a was first measured on.
 
+use fulgurite::Scene;
 use std::time::Instant;
 
 use fulgurite::{App as DeriveApp, Event, Key, StaticTree};
@@ -148,7 +149,7 @@ fn paint_row(font: &FontStack, name: &str, kb: usize, mixed: bool) {
     h.pump_with(&mut m);
     h.post(Event::Key { key: Key::Tab, down: true });
     h.pump_with(&mut m);
-    canvas.render(&h.list, 480, 400);
+    canvas.render_scene(Scene::whole(&h.list, 480, 400));
     let n = if kb >= 512 { 5 } else { 21 };
     let before = text_counters();
     let mut t: Vec<f64> = (0..n)
@@ -157,7 +158,7 @@ fn paint_row(font: &FontStack, name: &str, kb: usize, mixed: bool) {
             let s = Instant::now();
             h.pump_with(&mut m);
             canvas.clear(Color(255, 255, 255, 255));
-            canvas.render(&h.list, 480, 400);
+            canvas.render_scene(Scene::whole(&h.list, 480, 400));
             s.elapsed().as_secs_f64() * 1e3
         })
         .collect();

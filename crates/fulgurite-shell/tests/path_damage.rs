@@ -176,7 +176,7 @@ fn a_rotated_path_scales_with_its_transform() {
         let (px, py) = ((tx * k) as usize, (ty * k) as usize);
         let mut cv = Canvas::new(256, 256);
         cv.clear(PAGE);
-        fulgurite::Renderer::render(&mut cv, &list, 256, 256);
+        fulgurite::Renderer::render_scene(&mut cv, fulgurite::Scene::whole(&list, 256, 256));
         let i = (py * 256 + px) * 4;
         let got = Color(cv.pixels[i], cv.pixels[i + 1], cv.pixels[i + 2], 255);
         println!("scale {k}: rotated tip pixel ({px}, {py}) = {got:?} (want {INK:?})");

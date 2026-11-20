@@ -4,7 +4,7 @@
 //!
 //! `cargo run -p fulgurite-wgpu --example compare -- /tmp`
 
-use fulgurite::display::{Color, DisplayList, Renderer, Stops};
+use fulgurite::display::{Color, DisplayList, Renderer, Stops, Scene};
 use fulgurite::Point;
 use fulgurite_shell::software::Canvas;
 use fulgurite_shell::text::FontStack;
@@ -50,7 +50,7 @@ fn main() {
         None => Canvas::new(W, H),
     };
     c.clear(PAGE);
-    c.render(&l, W, H);
+    c.render_scene(Scene::whole(&l, W, H));
 
     let Some(mut g) = Gpu::headless(W, H) else {
         eprintln!("no adapter; wrote the software arm only");
@@ -62,7 +62,7 @@ fn main() {
         g.set_font(Some(&f));
     }
     g.clear(PAGE);
-    g.render(&l, W, H);
+    g.render_scene(Scene::whole(&l, W, H));
     let gp = g.read_rgba();
 
     // The difference, amplified 4x so a one-level disagreement is

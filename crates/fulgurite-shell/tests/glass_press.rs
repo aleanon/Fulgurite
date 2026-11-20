@@ -63,7 +63,7 @@ fn host() -> Host<A> {
 fn shot(h: &Host<A>) -> Canvas {
     let mut c = Canvas::new(W, H);
     c.clear(Color(0x20, 0x28, 0x40, 0xff));
-    fulgurite::Renderer::render(&mut c, &h.list, W, H);
+    fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&h.list, W, H));
     c
 }
 

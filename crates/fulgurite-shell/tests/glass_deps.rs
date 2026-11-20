@@ -25,7 +25,7 @@
 //! the adapter: on this project's llvmpipe-only machine and on a real
 //! GPU it proves the same thing, which is the core retention's rule.
 
-use fulgurite::display::{Color, DisplayList, Material, Painter, Renderer};
+use fulgurite::display::{Color, DisplayList, Material, Painter, Renderer, Scene};
 use fulgurite::retain::{Damage, Incremental, Recording, Retention, MAX_DEPS};
 use fulgurite_shell::software::Canvas;
 
@@ -76,20 +76,20 @@ fn run_with<R: Retention>(n: usize) -> (usize, usize, usize) {
     let _ = ret.take_damage_for_age(1);
     for c in [&mut full, &mut inc] {
         c.clear(BG);
-        c.render(&l, w, H);
+        c.render_scene(Scene::whole(&l, w, H));
     }
     let (mut partial, mut all, mut worst) = (0, 0, 0);
     for step in 1..6 {
         let l = frame(&mut ret, n, step);
         let _ = ret.finish();
         full.clear(BG);
-        full.render(&l, w, H);
+        full.render_scene(Scene::whole(&l, w, H));
         match ret.take_damage_for_age(1) {
             Damage::None => {}
             Damage::All => {
                 all += 1;
                 inc.clear(BG);
-                inc.render(&l, w, H);
+                inc.render_scene(Scene::whole(&l, w, H));
             }
             d @ Damage::Regions(_) => {
                 partial += 1;

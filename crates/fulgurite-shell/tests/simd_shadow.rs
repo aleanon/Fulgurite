@@ -131,7 +131,7 @@ fn every_shape_matches_the_reference_pixel_for_pixel() {
 
         let mut got = Canvas::new(w, h);
         got.clear(GROUND);
-        fulgurite::Renderer::render(&mut got, &list, w, h);
+        fulgurite::Renderer::render_scene(&mut got, fulgurite::Scene::whole(&list, w, h));
 
         let (r, c) = shadow_cmd(rect, spread);
         let want = reference_shadow(w, h, r, c, radius, spread, GROUND);
@@ -155,7 +155,7 @@ fn the_shadow_actually_draws_something() {
     list.shadow([30.0, 24.0, 50.0, 36.0], 5.0, 24.0);
     let mut c = Canvas::new(w, h);
     c.clear(GROUND);
-    fulgurite::Renderer::render(&mut c, &list, w, h);
+    fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&list, w, h));
     let inked = c
         .pixels
         .chunks_exact(4)
@@ -174,7 +174,7 @@ fn the_vector_shadow_path_ran() {
     list.shadow([30.0, 24.0, 50.0, 36.0], 5.0, 24.0);
     let mut c = Canvas::new(80, 60);
     c.clear(GROUND);
-    fulgurite::Renderer::render(&mut c, &list, 80, 60);
+    fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&list, 80, 60));
     let n = fulgurite_shell::software::vector_path_counts()[2] - before;
     let compiled = cfg!(feature = "simd");
     println!("shadow_run: vector path compiled: {compiled}, invoked {n} times");

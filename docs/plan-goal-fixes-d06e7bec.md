@@ -1578,9 +1578,9 @@ accepts one.
   has the shape and where it differs from the sketch.
   - The trait: `Renderer::render_scene` takes a `Scene` (list, size,
     damage, page, the frame's image store, a text painter lent `&mut`)
-    and is required. `render` stays, provided, as the shorthand for a
-    whole frame with nothing lent; it calls the required method, so a
-    wrapper that inherits it is still right.
+    and is required. A provided `render(list, w, h)` was kept as the
+    shorthand for a whole frame with nothing lent; T92.47 removed it
+    (R-g-close-39), because a wrapper that forwards it is wrong.
   - **The window goes through it.** The software backend is a
     `Raster` (the shell's: `Renderer` plus `resize` and `rgba`) behind
     a softbuffer surface and lends the window's images and painter in

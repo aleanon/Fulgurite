@@ -8,7 +8,7 @@
 //! so this rasterises with the real faces.
 #![cfg(feature = "fonts")]
 
-use fulgurite::display::{Color, DisplayList, Renderer};
+use fulgurite::display::{Color, DisplayList, Renderer, Scene};
 use fulgurite::widget::{Node, Widget};
 use fulgurite::{Constraints, LayoutCx, NodeState, Point};
 use fulgurite_shell::software::Canvas;
@@ -42,7 +42,7 @@ fn ink(src: &str, font: FontStack) -> Vec<(u32, u32)> {
     md.paint(&st, 0, &mut list);
     let mut c = Canvas::with_font(W, H, &font);
     c.clear(Color(255, 255, 255, 255));
-    c.render(&list, W, H);
+    c.render_scene(Scene::whole(&list, W, H));
     let mut out = Vec::new();
     for y in 0..H {
         for x in 0..W {

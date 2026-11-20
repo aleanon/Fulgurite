@@ -1083,7 +1083,7 @@ fn press_shot(path: &str, entry: usize, which: usize) {
         None => Canvas::new(W, H),
     };
     c.clear(palette().page);
-    fulgurite::Renderer::render(&mut c, &host.list, W, H);
+    fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&host.list, W, H));
     // Centred on the control that is held, not on the stage's top —
     // the first version cropped y 150..270 while the buttons sit at 423
     // and produced three identical blank images.
@@ -1157,7 +1157,7 @@ fn seq_shot(stem: String) {
             None => Canvas::new(W, H),
         };
         c.clear(palette().page);
-        fulgurite::Renderer::render(&mut c, &host.list, W, H);
+        fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&host.list, W, H));
         let (cw, chh) = (400usize, 64usize);
         let x0 = ((x0c - 60.0).max(0.0) as usize).min(W as usize - cw);
         let y0 = ((y0c - chh as f32 / 2.0).max(0.0) as usize).min(H as usize - chh);
@@ -2132,7 +2132,7 @@ mod tests {
             let (mut full, mut part) = (Canvas::with_font(w, hh, &font), Canvas::with_font(w, hh, &font));
             for c in [&mut full, &mut part] {
                 c.clear(palette().page);
-                fulgurite::Renderer::render(c, &h.list, w, hh);
+                fulgurite::Renderer::render_scene(c, fulgurite::Scene::whole(&h.list, w, hh));
             }
             h.take_damage_for_age(1);
             // The trigger, found by part id under the demo.
@@ -2149,12 +2149,12 @@ mod tests {
                 h.post(Event::up(x, y));
                 h.pump_with(&mut m);
                 full.clear(palette().page);
-                fulgurite::Renderer::render(&mut full, &h.list, w, hh);
+                fulgurite::Renderer::render_scene(&mut full, fulgurite::Scene::whole(&h.list, w, hh));
                 match h.take_damage_for_age(1) {
                     Damage::None => {}
                     Damage::All => {
                         part.clear(palette().page);
-                        fulgurite::Renderer::render(&mut part, &h.list, w, hh);
+                        fulgurite::Renderer::render_scene(&mut part, fulgurite::Scene::whole(&h.list, w, hh));
                     }
                     d @ Damage::Regions(_) => {
                         partial += 1;

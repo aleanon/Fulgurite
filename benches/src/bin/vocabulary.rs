@@ -35,7 +35,7 @@
 
 use std::time::Instant;
 
-use fulgurite::display::{Cmd, Color, DisplayList, GradKind, GradShape, PathEl, PathPaint, Renderer, Stops, AFFINE_IDENTITY};
+use fulgurite::display::{Cmd, Color, DisplayList, GradKind, GradShape, PathEl, PathPaint, Renderer, Stops, AFFINE_IDENTITY, Scene};
 use fulgurite::Point;
 use fulgurite_shell::software::Canvas;
 
@@ -57,7 +57,7 @@ fn time(canvas: &mut Canvas, list: &DisplayList) -> (f64, f64) {
         .map(|_| {
             canvas.clear(Color(0, 0, 0, 255));
             let t = Instant::now();
-            canvas.render(list, SIDE, SIDE);
+            canvas.render_scene(Scene::whole(list, SIDE, SIDE));
             t.elapsed().as_nanos() as f64 / mpx
         })
         .collect();
@@ -151,7 +151,7 @@ fn vector_text() {
         Node::place(w, Point { x: 8.0, y: 8.0 }, &styles, &mut st, 0);
         let mut list = DisplayList::new();
         Node::paint(w, &st, 0, &mut list);
-        canvas.render(&list, 512, 512);
+        canvas.render_scene(Scene::whole(&list, 512, 512));
         let us = t.elapsed().as_nanos() as f64 / 1e3;
         let n = list.cmds.iter().filter(|c| matches!(c, Cmd::Path { .. })).count();
         assert_eq!(n, 1, "setup: a VectorText frame holds one path (the measurer had no outlines?)");

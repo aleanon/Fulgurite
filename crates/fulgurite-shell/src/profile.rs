@@ -90,7 +90,7 @@ pub fn profile<A: App, R: Retention, I: Invalidation>(
     eprintln!("{:<22} {:>8} us", "render(all)", median(|| host.render(canvas)));
     for (name, keep) in CLASSES {
         let sub = only(&host.list, keep);
-        let us = median(|| fulgurite::Renderer::render(canvas, &sub, w, h));
+        let us = median(|| fulgurite::Renderer::render_scene(canvas, fulgurite::Scene::whole(&sub, w, h)));
         eprintln!("  {name:<20} {us:>8} us  ({} cmds)", sub.cmds.len());
     }
     let mut buf = vec![0u32; (w * h) as usize];

@@ -117,7 +117,7 @@ fn render(w: u32, h: u32, damage: Option<[f32; 4]>) -> Vec<u8> {
     let l = scene(w, h);
     match damage {
         Some(d) => c.render_within(&l, d),
-        None => fulgurite::Renderer::render(&mut c, &l, w, h),
+        None => fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&l, w, h)),
     }
     c.pixels
 }
@@ -311,7 +311,7 @@ fn each_visible_run_is_shaped_once_per_frame() {
         // run is laid out, and the count is what banding does to it. A
         // second frame lays out none (M92/T92.15, below).
         let before = text_counters();
-        fulgurite::Renderer::render(&mut c, &l, w, h);
+        fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&l, w, h));
         let shaped = text_counters().shaped - before.shaped;
         let ratio = shaped as f64 / visible as f64;
         println!("{w}x{h}: bands {bands}, {shaped} runs shaped for {visible} visible runs = {ratio:.2} per run (bound 1.00)");
@@ -438,9 +438,9 @@ fn an_unchanged_run_is_not_laid_out_again() {
     // The pixels: the canvas that kept its placements against one that has
     // none, over the same frames in the same order.
     let frames = |c: &mut Canvas| {
-        fulgurite::Renderer::render(c, &l, w, h);
-        fulgurite::Renderer::render(c, &edited, w, h);
-        fulgurite::Renderer::render(c, &l, w, h);
+        fulgurite::Renderer::render_scene(c, fulgurite::Scene::whole(&l, w, h));
+        fulgurite::Renderer::render_scene(c, fulgurite::Scene::whole(&edited, w, h));
+        fulgurite::Renderer::render_scene(c, fulgurite::Scene::whole(&l, w, h));
         c.pixels.clone()
     };
     let kept = frames(&mut c);
@@ -448,7 +448,7 @@ fn an_unchanged_run_is_not_laid_out_again() {
     assert!(stats.hits > 0, "setup: the warm canvas found no kept run");
     let cold = {
         let mut cold = Canvas::with_font(w, h, &stack());
-        fulgurite::Renderer::render(&mut cold, &l, w, h);
+        fulgurite::Renderer::render_scene(&mut cold, fulgurite::Scene::whole(&l, w, h));
         cold.pixels.clone()
     };
     let differing = kept.iter().zip(&cold).filter(|(a, b)| a != b).count();
@@ -484,12 +484,12 @@ fn kept_placements_are_bounded_by_what_a_raster_reads() {
     };
     let mut c = Canvas::with_font(w, h, &FontStack::from_bytes(face(), None).expect("the pinned face parses"));
     let _one = one();
-    fulgurite::Renderer::render(&mut c, &frame(0), w, h);
+    fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&frame(0), w, h));
     let first = c.kept_run_stats();
     assert!(first.bytes > 0 && first.misses >= 2, "setup: the first frame kept nothing ({first:?})");
     let mut peak = first.bytes;
     for k in 1..2000 {
-        fulgurite::Renderer::render(&mut c, &frame(k), w, h);
+        fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&frame(k), w, h));
         peak = peak.max(c.kept_run_stats().bytes);
     }
     let last = c.kept_run_stats();

@@ -7,7 +7,7 @@
 //! Both arms render the *same* display list, and the GPU arm waits for
 //! the device — `draw` returns as soon as the work is queued, and timing
 //! that would report the queue submission as a render.
-use fulgurite::display::{Color, DisplayList, Material, Renderer};
+use fulgurite::display::{Color, DisplayList, Material, Renderer, Scene};
 use fulgurite_shell::software::Canvas;
 use fulgurite_wgpu::Gpu;
 use std::time::Instant;
@@ -52,13 +52,13 @@ fn main() {
         let mut soft = |l: &DisplayList| {
             best_of(5, || {
                 c.clear(Color(250, 250, 250, 255));
-                Renderer::render(&mut c, l, w, h);
+                Renderer::render_scene(&mut c, Scene::whole(l, w, h));
             })
         };
         let cpu = soft(&list) - soft(&bare);
         // Warm: the first frame compiles the pipeline and allocates.
         g.clear(Color(250, 250, 250, 255));
-        g.render(&list, w, h);
+        g.render_scene(Scene::whole(&list, w, h));
         // **`wait`, or this times the queue submission.** `draw`
         // returns as soon as the work is *queued* — which is the whole
         // point of a GPU — so without the poll every row below reads the
@@ -67,7 +67,7 @@ fn main() {
         let mut hard = |l: &DisplayList| {
             best_of(20, || {
                 g.clear(Color(250, 250, 250, 255));
-                g.render(l, w, h);
+                g.render_scene(Scene::whole(l, w, h));
                 g.wait();
             })
         };

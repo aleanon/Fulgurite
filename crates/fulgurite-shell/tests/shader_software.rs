@@ -24,7 +24,7 @@ const BIG: Rect = [20.0, 20.0, 90.0, 80.0];
 fn render(list: &DisplayList) -> Vec<u8> {
     let mut c = Canvas::new(W, H);
     c.clear(PAGE);
-    c.render(list, W, H);
+    c.render_scene(fulgurite::Scene::whole(list, W, H));
     c.pixels
 }
 

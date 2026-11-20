@@ -28,7 +28,7 @@ fn frame(radius: f32) -> Canvas {
     let mut list = DisplayList::new();
     list.rect([0.0, 0.0, W as f32, H as f32], Color(20, 24, 34, 255));
     list.rounded_rect([20.0, 16.0, 100.0, 64.0], Color(226, 232, 240, 255), radius);
-    c.render(&list, W, H);
+    c.render_scene(fulgurite::Scene::whole(&list, W, H));
     c
 }
 
@@ -160,7 +160,7 @@ fn a_three_stop_gradient_keeps_its_golden() {
     list.gradient([8.0, 8.0, 112.0, 72.0], stops, fulgurite::display::GradShape::Linear { angle: 0.0 }, 0.0);
     let grads = list.cmds.iter().filter(|c| matches!(c, fulgurite::Cmd::Gradient { .. })).count();
     assert_eq!(grads, 1, "setup: the frame must hold the gradient it pins");
-    c.render(&list, W, H);
+    c.render_scene(fulgurite::Scene::whole(&list, W, H));
 
     let want = std::fs::read(d.join("gradient3.ppm")).ok();
     let got = c.to_ppm();
@@ -179,7 +179,7 @@ fn white(w: u32, h: u32) -> Canvas {
     let mut c = Canvas::new(w, h);
     let mut list = DisplayList::new();
     list.rect([0.0, 0.0, w as f32, h as f32], Color(255, 255, 255, 255));
-    c.render(&list, w, h);
+    c.render_scene(fulgurite::Scene::whole(&list, w, h));
     c
 }
 

@@ -19,7 +19,7 @@
 //! Skips without an adapter under a plain `cargo test`; `just gpu` sets
 //! FULGURITE_REQUIRE_GPU=1, under which a missing adapter fails.
 
-use fulgurite::display::{Color, DisplayList, ImageId, ImageSource, Renderer};
+use fulgurite::display::{Color, DisplayList, ImageId, ImageSource, Renderer, Scene};
 use fulgurite_shell::software::Canvas;
 use fulgurite_wgpu::Gpu;
 
@@ -141,7 +141,7 @@ fn one_id_at_two_frames_in_one_list_draws_both() {
     g.draw(&l, None, Some((PAGE, full)));
     let gp = g.read_rgba();
     c.clear(PAGE);
-    c.render(&l, W, H);
+    c.render_scene(Scene::whole(&l, W, H));
     let (ga, gb) = (px(&gp, W, 24, 24), px(&gp, W, 72, 24));
     let (sa, sb) = (px(&c.pixels, W, 24, 24), px(&c.pixels, W, 72, 24));
     let s = g.atlas_stats();
@@ -435,7 +435,7 @@ fn an_image_larger_than_the_atlas_is_drawn_on_both_backends() {
         let mut c = Canvas::new(W, H);
         c.images = Some(Box::new(src()));
         c.clear(PAGE);
-        Renderer::render(&mut c, &l, W, H);
+        Renderer::render_scene(&mut c, Scene::whole(&l, W, H));
         g.draw(&l, None, Some((PAGE, full)));
         let img = g.read_rgba();
         let s = g.atlas_stats();
@@ -466,7 +466,7 @@ fn an_image_larger_than_the_atlas_is_drawn_on_both_backends() {
     let mut c = Canvas::new(W, H);
     c.images = Some(Box::new(Flat::new(&[(4, side, 1, navy)])));
     c.clear(PAGE);
-    Renderer::render(&mut c, &l, W, H);
+    Renderer::render_scene(&mut c, Scene::whole(&l, W, H));
     assert_eq!(px(&c.pixels, W, 500, 200), navy, "setup: the canvas did not draw the long strip");
     g.draw(&l, None, Some((PAGE, full)));
     let after = g.atlas_stats();

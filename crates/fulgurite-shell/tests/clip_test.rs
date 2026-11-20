@@ -79,7 +79,7 @@ fn ink_above_the_list() -> (f32, f32) {
     pass::paint(&ui, &st, &mut out);
     let mut c = Canvas::new(W, H);
     c.clear(CLEAR);
-    <Canvas as fulgurite::Renderer>::render(&mut c, &out, W, H);
+    <Canvas as fulgurite::Renderer>::render_scene(&mut c, fulgurite::Scene::whole(&out, W, H));
 
     // Inked fraction of the band above the list, and of the list itself.
     let band = |y0: u32, y1: u32| {
@@ -174,7 +174,7 @@ fn render_cmds(cmds: &[fulgurite::Cmd], w: u32, h: u32) -> Canvas {
     let mut c = Canvas::new(w, h);
     c.images = Some(Box::new(Checker));
     c.clear(CLEAR);
-    <Canvas as fulgurite::Renderer>::render(&mut c, &list, w, h);
+    <Canvas as fulgurite::Renderer>::render_scene(&mut c, fulgurite::Scene::whole(&list, w, h));
     c
 }
 
@@ -433,7 +433,7 @@ fn a_shadow_inside_a_scroll_view_stays_in_its_viewport_on_a_full_redraw() {
     let full = |list: &fulgurite::DisplayList| {
         let mut c = Canvas::new(PW, PH);
         c.clear(CLEAR);
-        <Canvas as fulgurite::Renderer>::render(&mut c, list, PW, PH);
+        <Canvas as fulgurite::Renderer>::render_scene(&mut c, fulgurite::Scene::whole(list, PW, PH));
         c
     };
     let mut unclipped = fulgurite::DisplayList::new();

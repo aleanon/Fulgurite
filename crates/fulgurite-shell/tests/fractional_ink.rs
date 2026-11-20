@@ -22,7 +22,7 @@
 //! Software only, so `just test` sees it. Its GPU twin is
 //! `crates/fulgurite-wgpu/tests/parity.rs`'s fractional-scale arm.
 
-use fulgurite::display::{Color, DisplayList, Painter, Renderer};
+use fulgurite::display::{Color, DisplayList, Painter, Renderer, Scene};
 use fulgurite::Scaled;
 use fulgurite_shell::software::Canvas;
 
@@ -58,7 +58,7 @@ fn render(scale: f32, paint: impl Fn(&mut dyn Painter)) -> Canvas {
     }
     let mut c = Canvas::new(w, h);
     c.clear(PAGE);
-    c.render(&list, w, h);
+    c.render_scene(Scene::whole(&list, w, h));
     c
 }
 

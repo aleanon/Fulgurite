@@ -640,7 +640,7 @@ fn shot(path: &str, w: u32, h: u32) {
     canvas.images = Some(Box::new(Wallpaper::new()));
     canvas.clear(PAGE);
     let t = std::time::Instant::now();
-    fulgurite::Renderer::render(&mut canvas, &host.list, w, h);
+    fulgurite::Renderer::render_scene(&mut canvas, fulgurite::Scene::whole(&host.list, w, h));
     let ms = t.elapsed().as_secs_f32() * 1000.0;
 
     let mut out = format!("P6\n{w} {h}\n255\n").into_bytes();
@@ -707,7 +707,7 @@ fn bench(w: u32, h: u32) {
     for _ in 0..8 {
         let t = std::time::Instant::now();
         canvas.clear(PAGE);
-        fulgurite::Renderer::render(&mut canvas, &host.list, w, h);
+        fulgurite::Renderer::render_scene(&mut canvas, fulgurite::Scene::whole(&host.list, w, h));
         best = best.min(t.elapsed().as_secs_f32() * 1000.0);
     }
     println!("software: {best:.1} ms a frame at {w}x{h}");
@@ -732,13 +732,13 @@ fn gpu_bench(host: &fulgurite_shell::Host<Home>, w: u32, h: u32) {
     g.set_images(Box::new(Wallpaper::new()));
     // Warm: the first frame compiles pipelines and allocates.
     g.clear(PAGE);
-    g.render(&host.list, w, h);
+    g.render_scene(fulgurite::Scene::whole(&host.list, w, h));
     g.wait();
     let mut best = f32::INFINITY;
     for _ in 0..20 {
         let t = std::time::Instant::now();
         g.clear(PAGE);
-        g.render(&host.list, w, h);
+        g.render_scene(fulgurite::Scene::whole(&host.list, w, h));
         // **`wait`, or this times the queue submission.** `draw` returns
         // as soon as the work is queued, which is what a GPU is for.
         g.wait();
@@ -948,7 +948,7 @@ mod tests {
             let mut c = Canvas::new(W, H);
             c.images = Some(Box::new(Wallpaper::new()));
             c.clear(PAGE);
-            fulgurite::Renderer::render(&mut c, &h.list, W, H);
+            fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&h.list, W, H));
             c
         };
         let host = host(W, H);
@@ -1003,7 +1003,7 @@ mod tests {
         let mut c = Canvas::new(W, H);
         c.images = Some(Box::new(Wallpaper::new()));
         c.clear(PAGE);
-        fulgurite::Renderer::render(&mut c, &host.list, W, H);
+        fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&host.list, W, H));
 
         let lum = |x: usize, y: usize| {
             let i = (y * W as usize + x) * 4;

@@ -20,7 +20,7 @@
 #![cfg(feature = "fonts")]
 
 use fontdue::layout::{CoordinateSystem, Layout, LayoutSettings, TextStyle};
-use fulgurite::display::{Color, DisplayList, Painter, Renderer};
+use fulgurite::display::{Color, DisplayList, Painter, Renderer, Scene};
 use fulgurite::retain::{Incremental, Recording, Retention};
 use fulgurite::{Cluster, GlyphSink, TextMeasure};
 use fulgurite_shell::software::Canvas;
@@ -139,7 +139,7 @@ fn paint(font: &FontStack, text: &str, lh: u8, canvas: &mut Canvas) -> [f32; 4] 
     let mut list = DisplayList::new();
     list.text_spaced(rect, text, PX, 400.0, lh, Color(0, 0, 0, 255));
     canvas.clear(Color(255, 255, 255, 255));
-    canvas.render(&list, W, H);
+    canvas.render_scene(Scene::whole(&list, W, H));
     rect
 }
 
@@ -238,7 +238,7 @@ fn the_canvas_paints_the_second_line_at_the_pitch() {
         canvas.clear(Color(255, 255, 255, 255));
         let mut list = DisplayList::new();
         list.text_spaced(rect, RUN, PX, 400.0, lh, Color(0, 0, 0, 255));
-        canvas.render(&list, W, H);
+        canvas.render_scene(Scene::whole(&list, W, H));
         let mut tops = Vec::new();
         let mut prev = false;
         for y in 0..H {
