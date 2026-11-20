@@ -2,6 +2,7 @@
 name = "fulgurite-shell"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "The fulgurite host: the frame loop, a software renderer and a session."
 repository.workspace = true

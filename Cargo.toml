@@ -56,6 +56,11 @@ exclude = ["experiments"]
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
+# The toolchain `rust-toolchain.toml` pins, stated to a consumer, whom the
+# pin does not reach (M92/T92.97, R-g-deps-8). Every member inherits it,
+# and `scripts/check_manifests.sh` holds it to the pin. No lower floor is
+# claimed for the `no_std` core: nothing builds it on an older compiler.
+rust-version = "1.94"
 # The texts are LICENSE-MIT and LICENSE-APACHE at the root; each crate under
 # crates/ links both, so a crate's package carries them (M92/T92.97,
 # R-g-deps-9). Publishing is not a goal of M92 (D10); a crate that is

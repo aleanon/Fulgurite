@@ -13,6 +13,9 @@
 #   * METADATA: each has a description and a repository;
 #   * VERSIONS: each normal or build dependency on another workspace crate
 #     carries a version beside its path.
+#   * MSRV (R-g-deps-8): every workspace package states a `rust-version`,
+#     and it is the major.minor `rust-toolchain.toml` pins, which reaches
+#     no consumer by itself.
 #
 # Prints each count beside its bound. Offline: `cargo metadata` and
 # `cargo package --list` resolve nothing over the network.
@@ -23,12 +26,18 @@ meta=$(cargo metadata --offline --format-version 1 --no-deps 2>/dev/null) || {
     echo "manifests: cargo metadata failed -- not a verdict" >&2
     exit 1
 }
-report=$(python3 -c '
-import json, sys
+pin=$(sed -nE 's/^channel = "([0-9]+\.[0-9]+)(\.[0-9]+)?"$/\1/p' rust-toolchain.toml)
+[ -n "$pin" ] || { echo "manifests: no channel read from rust-toolchain.toml -- not a verdict" >&2; exit 1; }
+report=$(PIN="$pin" python3 -c '
+import json, os, sys
 d = json.load(sys.stdin)
+pin = os.environ["PIN"]
 ws = {p["name"] for p in d["packages"]}
 libs = [p for p in d["packages"] if "/crates/" in p["manifest_path"]]
 bad = []
+for p in d["packages"]:
+    if p.get("rust_version") != pin:
+        bad.append("%s: rust-version %s, the pin is %s" % (p["name"], p.get("rust_version"), pin))
 for p in libs:
     for k in ("description", "repository"):
         if not p.get(k):
@@ -56,8 +65,9 @@ for c in $libs; do
     done
 done
 n_meta=$(grep -c . <<<"$problems" || true)
+jq_count() { python3 -c 'import json,sys; print(len(json.load(sys.stdin)["packages"]))' <<<"$meta"; }
 n_lic=$(wc -w <<<"$no_licence")
-echo "manifests: $n_libs library crates (bound >= 10); without a licence text in their package: $n_lic (bound 0); metadata or version problems: $n_meta (bound 0)"
+echo "manifests: $(jq_count) packages, MSRV pin $pin; $n_libs library crates (bound >= 10); without a licence text in their package: $n_lic (bound 0); metadata, version or MSRV problems: $n_meta (bound 0)"
 fail=0
 if [ "$n_libs" -lt 10 ]; then
     echo "manifests: read $n_libs library crates under crates/, expected at least 10 -- the read is blind" >&2

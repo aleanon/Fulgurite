@@ -2,6 +2,7 @@
 name = "fulgurite-text"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "Complex-script text for fulgurite: shaping and bidirectional runs."
 repository.workspace = true

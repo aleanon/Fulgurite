@@ -2,6 +2,7 @@
 name = "fulgurite-agent"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "The JSON-RPC agent protocol a fulgurite application answers: its tree, its input and its lints."
 repository.workspace = true

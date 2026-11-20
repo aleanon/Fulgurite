@@ -13,6 +13,7 @@
 name = "fulgurite-wgpu"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "A GPU renderer for fulgurite, on wgpu."
 repository.workspace = true

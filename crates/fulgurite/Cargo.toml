@@ -2,6 +2,7 @@
 name = "fulgurite"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "A GUI framework where the widget tree's shape lives in the type: the core, no_std with an alloc tier."
 repository.workspace = true
