@@ -32,10 +32,17 @@
 # it cannot be a desktop window left holding the port.
 #
 # THE SWITCH. An APK has no environment, so FULGURITE_AGENT_ADDR cannot be
-# set for it; the window reads `debug.fulgurite.agent` instead
-# (`fulgurite_winit::AGENT_PROPERTY`), and this sets it to `default`, the
-# program's own 127.0.0.1:9230. The manifest carries INTERNET, which a
-# socket needs even on loopback.
+# set for it; the window reads a property named for its own package
+# instead (`fulgurite_winit::agent_property`:
+# debug.fulgurite.agent.dev.fulgurite.mobile), and this sets it to
+# `default`, the program's own 127.0.0.1:9230, and CLEARS it on every
+# exit, so no later launch serves (R-g-close-56). The manifest carries
+# INTERNET, which a socket needs even on loopback.
+#
+# AND THE OTHER DIRECTION. After the drive the switch is cleared, and the
+# package is started again with the property of ANOTHER package, and the
+# old device-wide name, both set: it must open no listener and say "agent:
+# not served" (R-g-close-56's two showings, the second the old defect).
 set -uo pipefail
 cd "$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -92,7 +99,15 @@ if ! "$EMULATOR" -list-avds 2>/dev/null | grep -qx "$AVD"; then
 fi
 log=target/mobile-drive-emulator.log
 emu_pid=""
+PROP=debug.fulgurite.agent.$PACKAGE
+OTHER_PROP=debug.fulgurite.agent.dev.fulgurite.other
+LEGACY_PROP=debug.fulgurite.agent
 cleanup() {
+    if [ -n "$emu_pid" ] && kill -0 "$emu_pid" 2>/dev/null; then
+        for p in "$PROP" "$OTHER_PROP" "$LEGACY_PROP"; do
+            timeout 20 "$ADB" -s "$SERIAL" shell setprop "$p" "''" >/dev/null 2>&1 || true
+        done
+    fi
     if [ -n "$emu_pid" ] && kill -0 "$emu_pid" 2>/dev/null; then
         kids=$(pgrep -P "$emu_pid" 2>/dev/null || true)
         timeout 20 "$ADB" -s "$SERIAL" emu kill >/dev/null 2>&1 || true
@@ -139,7 +154,7 @@ echo "mobile-drive: settled ($last configuration changes, then none for ${SETTLE
 
 # --- install, switch the endpoint on, start ----------------------------
 adb install --no-incremental -r "$apk" >/dev/null || fail "adb install"
-adb shell setprop debug.fulgurite.agent default || fail "setprop"
+adb shell setprop "$PROP" default || fail "setprop"
 adb logcat -c
 adb shell am start -W -n "$PACKAGE/android.app.NativeActivity" >/dev/null || fail "am start"
 port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
@@ -155,6 +170,27 @@ anrs=$(grep -c "ANR in $PACKAGE" target/mobile-drive-logcat.log)
 relaunched=$(grep -c "wm_relaunch.*$PACKAGE" target/mobile-drive-events.log)
 echo "mobile-drive: app log: $panics panics, $anrs ANRs, $relaunched relaunches (target/mobile-drive-logcat.log, -events.log)"
 adb shell am force-stop "$PACKAGE" || true
+
+# --- the other direction: no listener without the package's own switch
+adb shell setprop "$PROP" "''" || fail "setprop (clear)"
+adb shell setprop "$OTHER_PROP" default || fail "setprop (other)"
+adb shell setprop "$LEGACY_PROP" default || fail "setprop (legacy)"
+echo "mobile-drive: switch cleared: $PROP='$(adb shell getprop "$PROP" | tr -d '\r')'; set: $OTHER_PROP, $LEGACY_PROP"
+adb logcat -c
+adb shell am start -W -n "$PACKAGE/android.app.NativeActivity" >/dev/null || fail "am start (second launch)"
+drawn=""
+for _ in $(seq 1 30); do
+    adb logcat -d | grep -q 'RustStdoutStderr: fulgurite: software' && { drawn=1; break; }
+    sleep 0.5
+done
+[ -n "$drawn" ] || fail "setup: the second launch never opened its window"
+listening=$(adb shell cat /proc/net/tcp /proc/net/tcp6 | awk '$4 == "0A" && $2 ~ /:240E$/' | wc -l)
+said=$(adb logcat -d | grep -c 'agent: not served')
+echo "mobile-drive: second launch, switch cleared and another package's set: $listening listeners on 9230 (want 0), 'agent: not served' $said times (want 1)"
+adb shell am force-stop "$PACKAGE" || true
+[ "$listening" -eq 0 ] || fail "the endpoint opened without its package's switch (R-g-close-56)"
+[ "$said" -ge 1 ] || fail "setup: the second launch did not say why it serves nothing"
+
 [ "$relaunched" -eq 0 ] || fail "the activity was relaunched during the drive, which hangs the window (R-g-close-55)"
 [ "$rc" -eq 0 ] || fail "the drive failed (exit $rc)"
 [ "$panics" -eq 0 ] || fail "the application panicked"

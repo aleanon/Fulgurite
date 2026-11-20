@@ -844,8 +844,8 @@ fn start(
 ///   says so.
 /// - anything else: that address.
 ///
-/// On Android, where a run has no environment, the property
-/// [`AGENT_PROPERTY`] is read in the variable's place (M92/T92.50).
+/// On Android, where a run has no environment, the package's own property
+/// ([`agent_property`]) is read in the variable's place (M92/T92.50).
 ///
 /// There is no build-profile gate, because the live gates drive release
 /// binaries. Launchers read `FULGURITE_AGENT` and the client read
@@ -873,21 +873,46 @@ fn agent_address(program: Option<String>) -> Option<String> {
 
 /// **The switch on Android, where a run has no environment** —
 /// M92/T92.50. An APK is started by the system, so nothing can set
-/// `FULGURITE_AGENT_ADDR` for it; the same values are read from the system
-/// property `debug.fulgurite.agent`, which `adb shell setprop` sets (a
-/// `debug.` property needs no root). Read only when the variable is unset,
-/// and the same rule applies: unset or empty, no endpoint.
+/// `FULGURITE_AGENT_ADDR` for it; the same values are read from a system
+/// property **named for this package** ([`agent_property`]), which `adb
+/// shell setprop` sets (a `debug.` property needs no root and does not
+/// survive a reboot). Read only when the variable is unset, and the same
+/// rule applies: unset or empty, no endpoint.
+///
+/// **Keyed on the package, not one name for the device** (R-g-close-56):
+/// a single `debug.fulgurite.agent` turned the unauthenticated endpoint on
+/// for every fulgurite application on the device and every launch until
+/// someone cleared it, and any installed application can reach a loopback
+/// port. The package is the process's own name, `/proc/self/cmdline`'s
+/// first field, which is what Android names an application's process.
 #[cfg(all(feature = "agent", target_os = "android"))]
 fn android_agent_property() -> Option<String> {
-    let out = std::process::Command::new("/system/bin/getprop").arg(AGENT_PROPERTY).output().ok()?;
+    let cmdline = std::fs::read("/proc/self/cmdline").ok()?;
+    let package = cmdline.split(|&b| b == 0).next().and_then(|p| std::str::from_utf8(p).ok())?;
+    let name = agent_property(package)?;
+    let out = std::process::Command::new("/system/bin/getprop").arg(&name).output().ok()?;
     let v = String::from_utf8(out.stdout).ok()?.trim().to_string();
     (!v.is_empty()).then_some(v)
 }
 
-/// The Android system property the window reads when
-/// `FULGURITE_AGENT_ADDR` is unset — M92/T92.50.
+/// The prefix of the Android system property the window reads when
+/// `FULGURITE_AGENT_ADDR` is unset — M92/T92.50; the package's name
+/// follows it ([`agent_property`]).
 #[cfg(feature = "agent")]
-pub const AGENT_PROPERTY: &str = "debug.fulgurite.agent";
+pub const AGENT_PROPERTY: &str = "debug.fulgurite.agent.";
+
+/// **The property that switches the endpoint on for `package`** —
+/// M92/T92.50 (R-g-close-56): [`AGENT_PROPERTY`] followed by the package's
+/// name, `debug.fulgurite.agent.dev.fulgurite.mobile` for
+/// `examples/mobile`. `None` for a name that is empty or holds a character
+/// a property name may not, so no process can name another's property by
+/// its own name.
+#[cfg(feature = "agent")]
+pub fn agent_property(package: &str) -> Option<String> {
+    let ok = !package.is_empty()
+        && package.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b':'));
+    ok.then(|| format!("{AGENT_PROPERTY}{package}"))
+}
 
 /// **Whether this run lets the agent read the system clipboard** —
 /// M92/T92.95 (R-g-robust-1): `FULGURITE_AGENT_CLIPBOARD=1`. Off, `app.copy`
@@ -3474,6 +3499,23 @@ pub mod hot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// M92/T92.50 (R-g-close-56): the Android switch is one property per
+    /// package, so a property set for one application turns no other's
+    /// endpoint on, and a name that could reach outside the `debug.`
+    /// namespace or name nothing has no property at all.
+    #[cfg(feature = "agent")]
+    #[test]
+    fn the_android_switch_is_named_for_the_package() {
+        let mine = agent_property("dev.fulgurite.mobile");
+        let other = agent_property("dev.fulgurite.other");
+        println!("dev.fulgurite.mobile -> {mine:?}; dev.fulgurite.other -> {other:?}");
+        assert_eq!(mine.as_deref(), Some("debug.fulgurite.agent.dev.fulgurite.mobile"));
+        assert_ne!(mine, other, "two packages share one switch");
+        for bad in ["", "a b", "a/b", "a\n", "x=y"] {
+            assert_eq!(agent_property(bad), None, "{bad:?} names a property");
+        }
+    }
 
     /// M92/T92.95 (R-g-robust-2): the program's address is a default, not
     /// a switch. A run with no `FULGURITE_AGENT_ADDR` serves nothing and

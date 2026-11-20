@@ -215,11 +215,16 @@ and delete works. **Composed input, such as CJK entry, does not reach the
 field**: it waits on winit's input-method support on Android or a text
 bridge through GameActivity.
 
-**The agent's switch is a system property.** An APK has no environment,
-so `FULGURITE_AGENT_ADDR` cannot be set for it; the window reads the
-property `debug.fulgurite.agent` in its place (`adb shell setprop
-debug.fulgurite.agent default`). The manifest needs INTERNET for the
-socket, even on loopback.
+**The agent's switch is a system property named for the package.** An
+APK has no environment, so `FULGURITE_AGENT_ADDR` cannot be set for it;
+the window reads `debug.fulgurite.agent.` followed by its own package
+name in its place (`adb shell setprop
+debug.fulgurite.agent.dev.fulgurite.mobile default`), so one property
+switches on one application's endpoint, never every one on the device.
+Clear it when the drive ends (`setprop ... "''"`); a `debug.` property
+does not survive a reboot. The manifest needs INTERNET for the socket,
+even on loopback. [The agent protocol](./agent.md) says what is exposed
+while it is set.
 
 **An activity relaunch hangs the window.** Android destroys and
 recreates an activity for some configuration changes, and waits in

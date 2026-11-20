@@ -157,6 +157,19 @@ endpoint behind a feature of their own (`--features agent`), and
 binds loopback only and has no authentication: any local process that
 can reach the port can drive the window.
 
+**On Android that is every installed application.** Loopback is shared
+by every app on a device, so while an endpoint is served any app with the
+INTERNET permission can connect to it and drive the window, read its
+tree and take screenshots. The switch there is a system property named
+for the package (`debug.fulgurite.agent.<package>`), so it opens one
+application's endpoint and no other's, and `just mobile-drive` clears it
+when it ends; but for as long as it is set, and the application runs,
+the exposure is that. Serve an agent build on a device only for a drive,
+on a device that holds nothing else of value, and never ship an APK built
+with `agent`. An abstract Unix socket with a peer-UID check would narrow
+it to `adb` (`adb forward tcp:N localabstract:<name>` reaches one); it is
+not built (R-g-close-56).
+
 **Steer** — `app.repaintAll` marks everything and repaints the whole
 frame, so a drive can compare the frame damage produced with a full
 repaint of the same state (M57/D6). `app.setPalette` swaps a running window's palette, by name

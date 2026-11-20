@@ -2066,8 +2066,17 @@ requires, and no entry point accepts one.
     no system image.
   - **What the plan did not foresee.** (a) T92.95 made the endpoint
     answer only for a run that sets `FULGURITE_AGENT_ADDR`, and an APK
-    has no environment, so on Android the window reads the system
-    property `debug.fulgurite.agent` (`AGENT_PROPERTY`) in its place.
+    has no environment, so on Android the window reads a system
+    property named for its own package (`agent_property`:
+    `AGENT_PROPERTY` and the package) in its place. The first version
+    read one device-wide name; a security review found that it switched
+    the unauthenticated endpoint on for every fulgurite application on
+    the device until cleared (R-g-close-56, fixed within this task).
+    The leg sets the package's property, clears it on every exit, and
+    then starts the package again with another package's property and
+    the old name set: 0 listeners on 9230 and "agent: not served"; with
+    the window reading the old name instead (the injection), 1 listener
+    and the leg fails by that id.
     (b) `adb forward` accepts on the host whether or not the device
     listens, so the leg waits for an answer, not a connection. (c) A
     fresh boot relaunches the foreground activity for a while, and **a
