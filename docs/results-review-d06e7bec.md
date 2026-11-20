@@ -1603,3 +1603,9 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: T92.44 put `TextInput`'s word movement, Shift selection, Home and End, select-all, multiple clicks and the clipboard behind the widgets crate's `editing` feature. `TextArea` is in the leaf tier too and keeps all of them, so a leaf tree with one links the word functions and the Unicode lookups the feature removes from a field.
 - Showing: A reading. No firmware holds a `TextArea`, so no gated binary shows it.
 - Fix: The same gate on `TextArea`'s arms, and the word functions in `crate::edit` behind the feature, which then has no leaf caller.
+
+**R-g-close-51: the core's docs do not build on the leaf tier**
+- Severity S4. Goal: embedded. Location: `crates/fulgurite/src/lib.rs`, `display.rs`, `retain.rs`, `pass.rs`, `desc.rs`, `event.rs`, `widget.rs`, `overlay.rs`. Task: none yet. Found by the coordinator while closing T92.96.
+- Claim: Rustdoc links name items the leaf tier (no `alloc`) does not have: the arena containers, the display list and others. The core's documentation then fails with warnings denied on that tier, and no recipe builds it. R-g-close-46 fixed the same thing on the alloc tier only.
+- Showing: `RUSTDOCFLAGS="-D warnings" cargo doc -p fulgurite --no-deps --no-default-features` at `dd499596`: 30 unresolved links in eight files, 12 of them in `display.rs`. The embedded fixture's one link of this kind is fixed (`dd499596`), and `check-extra` builds its docs.
+- Fix: name those items as code with the tier they live behind, as R-g-close-46 did, and add the tier to `check-extra`'s rustdoc lines.
