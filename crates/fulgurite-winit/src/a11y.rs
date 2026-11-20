@@ -56,6 +56,12 @@ pub fn action_of(req: &ActionRequest) -> Option<(u64, fulgurite::Action)> {
         Ak::Focus => Action::Focus,
         // M90/T90.3: a context request inside the target.
         Ak::ShowContextMenu => Action::ContextMenu,
+        // M92/T92.96 (R-g-close-35): a page along the scroller's axis,
+        // whatever unit the request names.
+        Ak::ScrollDown => Action::ScrollPage { dx: 0, dy: 1 },
+        Ak::ScrollUp => Action::ScrollPage { dx: 0, dy: -1 },
+        Ak::ScrollRight => Action::ScrollPage { dx: 1, dy: 0 },
+        Ak::ScrollLeft => Action::ScrollPage { dx: -1, dy: 0 },
         Ak::SetValue => match req.data {
             Some(ActionData::NumericValue(v)) => Action::SetValue(v as f32),
             _ => return None,

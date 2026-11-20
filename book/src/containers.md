@@ -269,6 +269,11 @@ the last layout, kept because `on_event` has no state array and must
 still know whether it is at an end, which is what decides whether a wheel
 event chains to the parent.
 
+To a screen reader it says that it clips, where it is in its range, and
+which way it can still move: a scroll request moves it a page, as
+PageDown does, and what lies outside its viewport is hidden from the
+reader until it is scrolled into view.
+
 ## The four escape hatches
 
 They exist because the type cannot know everything, and they share one

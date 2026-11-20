@@ -2996,11 +2996,19 @@ fn action_param(params: &Value) -> Result<fulgurite::Action, (i64, String, Value
         "focus" => Action::Focus,
         // M90/T90.4: a reader's "show context menu".
         "contextMenu" => Action::ContextMenu,
+        // M92/T92.96: a reader's scroll requests, a page each.
+        "scrollDown" => Action::ScrollPage { dx: 0, dy: 1 },
+        "scrollUp" => Action::ScrollPage { dx: 0, dy: -1 },
+        "scrollRight" => Action::ScrollPage { dx: 1, dy: 0 },
+        "scrollLeft" => Action::ScrollPage { dx: -1, dy: 0 },
         "setValue" => Action::SetValue(coord(f64_param(params, "value")?, "value")?),
         other => {
             return Err((
                 INVALID_PARAMS,
-                format!("unknown action `{other}`: default, increment, decrement, setValue, expand, collapse, focus, contextMenu"),
+                format!(
+                    "unknown action `{other}`: default, increment, decrement, setValue, expand, collapse, focus, \
+                     contextMenu, scrollDown, scrollUp, scrollRight, scrollLeft"
+                ),
                 Value::Null,
             ))
         }

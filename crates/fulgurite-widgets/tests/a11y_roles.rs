@@ -335,6 +335,11 @@ fn core_action(a: fulgurite::observe::accesskit::Action) -> Option<fulgurite::Ac
         Ak::Focus => Action::Focus,
         // M90/T90.4: a context menu's claim is checked like the rest.
         Ak::ShowContextMenu => Action::ContextMenu,
+        // M92/T92.96: a scroll view's scroll requests.
+        Ak::ScrollDown => Action::ScrollPage { dx: 0, dy: 1 },
+        Ak::ScrollUp => Action::ScrollPage { dx: 0, dy: -1 },
+        Ak::ScrollRight => Action::ScrollPage { dx: 1, dy: 0 },
+        Ak::ScrollLeft => Action::ScrollPage { dx: -1, dy: 0 },
         _ => return None,
     })
 }
@@ -350,8 +355,20 @@ fn core_action(a: fulgurite::observe::accesskit::Action) -> Option<fulgurite::Ac
 #[test]
 fn every_published_action_is_handled() {
     use fulgurite::observe::accesskit::Action as Ak;
-    const ALL: [Ak; 8] =
-        [Ak::Click, Ak::Increment, Ak::Decrement, Ak::SetValue, Ak::Expand, Ak::Collapse, Ak::Focus, Ak::ShowContextMenu];
+    const ALL: [Ak; 12] = [
+        Ak::Click,
+        Ak::Increment,
+        Ak::Decrement,
+        Ak::SetValue,
+        Ak::Expand,
+        Ak::Collapse,
+        Ak::Focus,
+        Ak::ShowContextMenu,
+        Ak::ScrollDown,
+        Ak::ScrollUp,
+        Ak::ScrollRight,
+        Ak::ScrollLeft,
+    ];
     let table = <Ui as Widget>::SUB_TABLE;
     let (mut total_p, mut total_h) = (0, 0);
     let mut bad = Vec::new();

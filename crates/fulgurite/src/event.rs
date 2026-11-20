@@ -516,6 +516,12 @@ pub enum Action {
     /// press is; a node with no consumer answers `false`. `Action` stays
     /// 8 B (`SetValue(f32)` is the largest).
     ContextMenu,
+    /// Scroll by a page along each axis, by sign: `dy: 1` is a reader's
+    /// "scroll down", `dx: -1` its "scroll left" — AccessKit's
+    /// `ScrollDown`, `ScrollUp`, `ScrollLeft` and `ScrollRight`, M92/T92.96
+    /// (R-g-close-35). A scroller takes it as it takes PageDown and PageUp,
+    /// along its own axis, and declines at an end.
+    ScrollPage { dx: i8, dy: i8 },
 }
 
 impl Event {

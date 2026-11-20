@@ -99,6 +99,7 @@ pub fn emit_root(
     let from = out.len();
     root.observe_walk(table, st, id_of, out);
     inherit_disabled(&mut out[from..]);
+    hide_clipped(&mut out[from..]);
 }
 
 /// **A disabled node's subtree is disabled** (M91, R-l-2), applied to a
@@ -132,6 +133,63 @@ fn inherit_disabled(nodes: &mut [(NodeId, AkNode)]) {
                 n.set_disabled();
                 stack.push(j);
             }
+        }
+    }
+}
+
+/// **What a clipping node clips away is hidden** — M92/T92.96
+/// (R-g-close-35), applied to a whole emitted tree as
+/// [`inherit_disabled`] is.
+///
+/// A node that says it clips its children (`set_clips_children`, which a
+/// `ScrollView` publishes) shows only what lies inside its bounds, so a
+/// descendant whose bounds miss them — a row scrolled out of view — is
+/// marked hidden, with its subtree: a screen reader skips it as the
+/// person does, and the scroll actions are how it is reached. Clips nest:
+/// a descendant is tested against every clip above it, intersected. A
+/// node with no bounds is left alone. Free when nothing clips: one scan.
+fn hide_clipped(nodes: &mut [(NodeId, AkNode)]) {
+    if !nodes.iter().any(|(_, n)| n.clips_children()) {
+        return;
+    }
+    let mut by_id: Vec<(u64, usize)> = nodes.iter().enumerate().map(|(k, (id, _))| (id.0, k)).collect();
+    by_id.sort_unstable();
+    let overlap = |a: Rect, b: Rect| Rect { x0: a.x0.max(b.x0), y0: a.y0.max(b.y0), x1: a.x1.min(b.x1), y1: a.y1.min(b.y1) };
+    // (node, the clip its children are tested against, whether it is
+    // already hidden by an ancestor), from every outermost clipper down.
+    let mut stack: Vec<(usize, Option<Rect>, bool)> = Vec::new();
+    let mut is_child = alloc::vec![false; nodes.len()];
+    for (_, n) in nodes.iter() {
+        for c in n.children() {
+            if let Ok(p) = by_id.binary_search_by_key(&c.0, |e| e.0) {
+                is_child[by_id[p].1] = true;
+            }
+        }
+    }
+    stack.extend(is_child.iter().enumerate().filter(|(_, c)| !**c).map(|(k, _)| (k, None, false)));
+    let mut kids: Vec<NodeId> = Vec::new();
+    while let Some((k, clip, hidden)) = stack.pop() {
+        let n = &nodes[k].1;
+        let mut clip = clip;
+        if n.clips_children() {
+            if let Some(b) = n.bounds() {
+                clip = Some(clip.map_or(b, |c| overlap(c, b)));
+            }
+        }
+        kids.clear();
+        kids.extend_from_slice(n.children());
+        for c in &kids {
+            let Ok(p) = by_id.binary_search_by_key(&c.0, |e| e.0) else { continue };
+            let j = by_id[p].1;
+            let out = hidden
+                || match (clip, nodes[j].1.bounds()) {
+                    (Some(c), Some(b)) => b.x1 <= c.x0 || b.x0 >= c.x1 || b.y1 <= c.y0 || b.y0 >= c.y1,
+                    _ => false,
+                };
+            if out {
+                nodes[j].1.set_hidden();
+            }
+            stack.push((j, clip, out));
         }
     }
 }
@@ -231,6 +289,7 @@ pub fn snapshot_focused<W: Widget>(
     let mut nodes = Vec::with_capacity(W::SUB_TABLE.len());
     emit_subtree(tree, st, &|i| (i + 1) as u64, &mut nodes);
     inherit_disabled(&mut nodes);
+    hide_clipped(&mut nodes);
     let focus = match focus {
         Some(i) if (i as usize) < W::SUB_TABLE.len() => NodeId(i as u64 + 1),
         _ => NodeId(1),
@@ -420,7 +479,7 @@ pub fn state_json(n: &AkNode, o: &mut serde_json::Map<String, serde_json::Value>
             o.insert(k.into(), true.into());
         }
     }
-    const ACTIONS: [(Action, &str); 9] = [
+    const ACTIONS: [(Action, &str); 13] = [
         (Action::Click, "click"),
         (Action::Focus, "focus"),
         (Action::Expand, "expand"),
@@ -430,6 +489,10 @@ pub fn state_json(n: &AkNode, o: &mut serde_json::Map<String, serde_json::Value>
         (Action::SetValue, "setValue"),
         (Action::ScrollIntoView, "scrollIntoView"),
         (Action::ShowContextMenu, "showContextMenu"),
+        (Action::ScrollDown, "scrollDown"),
+        (Action::ScrollUp, "scrollUp"),
+        (Action::ScrollRight, "scrollRight"),
+        (Action::ScrollLeft, "scrollLeft"),
     ];
     let actions: Vec<&str> = ACTIONS.iter().filter(|(a, _)| n.supports_action(*a)).map(|(_, s)| *s).collect();
     if !actions.is_empty() {

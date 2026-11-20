@@ -105,3 +105,121 @@ fn bounds_are_in_physical_pixels() {
     assert!((h - 2.0 * logical.size.h as f64).abs() < 0.5, "height {h} is not twice {}", logical.size.h);
     assert!((b.x0 - 2.0 * logical.pos.x as f64).abs() < 0.5, "x {} is not twice {}", b.x0, logical.pos.x);
 }
+
+// ---- a scroll view: M92/T92.96, R-g-close-35 -----------------------------
+
+/// Twelve 40 px rows in a scroller a 200 px window holds five of.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Rows {
+    #[widget_id("r0")]
+    r0: Label<String>,
+    r1: Label<String>,
+    r2: Label<String>,
+    r3: Label<String>,
+    r4: Label<String>,
+    r5: Label<String>,
+    r6: Label<String>,
+    r7: Label<String>,
+    r8: Label<String>,
+    r9: Label<String>,
+    r10: Label<String>,
+    #[widget_id("r11")]
+    r11: Label<String>,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Page {
+    #[widget_id("list")]
+    list: ScrollView<Rows>,
+}
+
+#[derive(fulgurite::App, Default)]
+struct Scroller {
+    #[tree]
+    ui: Page,
+}
+
+const ROWS_40: &[fulgurite::style::Rule] = &[fulgurite::style::Rule::new(
+    fulgurite::style::Selector::Kind("label"),
+    fulgurite::style::Patch::new().height(fulgurite::style::Length::Fixed(40.0)),
+)];
+
+fn scroller() -> Local<Scroller, Crashing> {
+    let program = application(|| {
+        let mut a = Scroller::default();
+        let rows = &mut a.ui.list.content;
+        for (k, l) in [
+            &mut rows.r0, &mut rows.r1, &mut rows.r2, &mut rows.r3, &mut rows.r4, &mut rows.r5,
+            &mut rows.r6, &mut rows.r7, &mut rows.r8, &mut rows.r9, &mut rows.r10, &mut rows.r11,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            l.set(format!("row {k}"));
+        }
+        a
+    })
+    .title("Scroller")
+    .size(320, 200)
+    .style(ROWS_40);
+    let mut s = Local::from_program(program, Crashing);
+    fulgurite_shell::fonts::lend(&mut s);
+    s.frame(0.0, 320, 200);
+    s.frame(0.0, 320, 200);
+    s
+}
+
+/// **A scroll view tells a reader what it clips, where it is, and how to
+/// move it** — M92/T92.96, R-g-close-35. It published a role and nothing
+/// else: no clip, no offset, no scroll action, and a row scrolled out of
+/// view was in the tree at bounds below the window, unhidden, so a screen
+/// reader read it out and could not scroll to it.
+///
+/// Read through the window's own path: `Session::a11y_tree`, and the
+/// request mapped by the adapter's `action_of` and routed by
+/// `Session::a11y_action`.
+#[test]
+fn a_scroll_view_publishes_its_clip_offset_and_scroll_actions() {
+    use fulgurite::observe::accesskit::{Action as Ak, ActionRequest, NodeId, TreeId};
+    let table = <Page as Widget>::SUB_TABLE;
+    let id = |wid: &str| fulgurite::style::index_of_wid(table, wid).unwrap() as u64 + 1;
+    let (list, first, last) = (id("list"), id("r0"), id("r11"));
+    let mut s = scroller();
+    let read = |s: &Local<Scroller, Crashing>, n: u64| {
+        let t = s.a11y_tree().unwrap().update;
+        t.nodes.into_iter().find(|(k, _)| k.0 == n).map(|(_, n)| n).expect("node in the tree")
+    };
+    let view = read(&s, list);
+    let (lo, hi) = (read(&s, first).is_hidden(), read(&s, last).is_hidden());
+    println!(
+        "scroll view: clips {}, scroll_y {:?} of {:?}..{:?}, ScrollDown {}, ScrollUp {}; row 0 hidden {lo}, row 11 hidden {hi}",
+        view.clips_children(),
+        view.scroll_y(),
+        view.scroll_y_min(),
+        view.scroll_y_max(),
+        view.supports_action(Ak::ScrollDown),
+        view.supports_action(Ak::ScrollUp)
+    );
+    assert!(s.host.states[list as usize - 1].size.h > 0.0, "setup: the scroll view was not laid out");
+    assert!(view.clips_children(), "the scroll view does not say it clips");
+    assert!(view.scroll_y_max().is_some_and(|m| m > 0.0), "the scroll view publishes no scroll range");
+    assert!(view.supports_action(Ak::ScrollDown) && !view.supports_action(Ak::ScrollUp), "at the top: down, not up");
+    assert!(!lo && hi, "row 0 is on screen and row 11 is scrolled out: hidden {lo} / {hi}, want false / true");
+
+    let req = ActionRequest { action: Ak::ScrollDown, target_tree: TreeId::ROOT, target_node: NodeId(list), data: None };
+    let (target, action) = fulgurite_winit::a11y::action_of(&req).expect("ScrollDown maps to an action");
+    let routed = s.a11y_action(target, action);
+    s.frame(0.0, 320, 200);
+    let after = read(&s, list);
+    println!(
+        "after ScrollDown: routed {routed}, scroll_y {:?}; row 0 hidden {}, ScrollUp {}",
+        after.scroll_y(),
+        read(&s, first).is_hidden(),
+        after.supports_action(Ak::ScrollUp)
+    );
+    assert!(routed, "the scroll request was not routed");
+    assert!(after.scroll_y().is_some_and(|y| y > 0.0), "a reader's ScrollDown did not scroll");
+    assert!(after.supports_action(Ak::ScrollUp), "scrolled down, the view does not offer ScrollUp");
+}

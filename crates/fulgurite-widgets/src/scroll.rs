@@ -532,6 +532,18 @@ impl<W: Widget> Node for ScrollView<W> {
                     _ => false,
                 }
             }
+            // **A reader's scroll request** (M92/T92.96, R-g-close-35): a
+            // page along this scroller's own axis, as PageDown and PageUp
+            // move it; the other axis's request is declined, so an outer
+            // scroller on that axis gets it.
+            Event::Action { action: fulgurite::Action::ScrollPage { dx, dy }, .. } => {
+                let page = 0.9 * main(Point { x: self.box_size.w, y: self.box_size.h }, self.axis);
+                let pages = match self.axis {
+                    Axis::Column => dy,
+                    Axis::Row => dx,
+                };
+                pages != 0 && self.scroll_by(f32::from(pages) * page)
+            }
             _ => false,
         }
     }
@@ -554,6 +566,15 @@ impl<W: Widget> Node for ScrollView<W> {
 
     fulgurite::a11y_items! {
     /// A scroll view — M54/T54.3; it reported `GenericContainer`.
+    ///
+    /// **It says it clips, where it is, and how to move it** (M92/T92.96,
+    /// R-g-close-35). Until then it published its role and nothing else:
+    /// content scrolled out of view sat in the tree at bounds outside the
+    /// viewport, unhidden, and could not be scrolled to. Now it publishes
+    /// `clips_children` (so the walk hides what lies outside it,
+    /// `fulgurite::observe`), its offset and range along its axis, and
+    /// the scroll actions that would move it: down (or right) unless at
+    /// the end, up (or left) unless at the start.
     fn observe(
         &self,
         _st: &[NodeState],
@@ -562,8 +583,31 @@ impl<W: Widget> Node for ScrollView<W> {
         node: &mut fulgurite::observe::accesskit::Node,
         _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        use fulgurite::observe::accesskit::Role;
+        use fulgurite::observe::accesskit::{Action as Ak, Role};
         node.set_role(Role::ScrollView);
+        node.set_clips_children();
+        let over = if self.measured_overflow.is_finite() { self.measured_overflow.max(0.0) } else { 0.0 };
+        let (at, max) = (f64::from(self.scroll.clamp(0.0, over)), f64::from(over));
+        let (back, forward) = match self.axis {
+            Axis::Column => {
+                node.set_scroll_y(at);
+                node.set_scroll_y_min(0.0);
+                node.set_scroll_y_max(max);
+                (Ak::ScrollUp, Ak::ScrollDown)
+            }
+            Axis::Row => {
+                node.set_scroll_x(at);
+                node.set_scroll_x_min(0.0);
+                node.set_scroll_x_max(max);
+                (Ak::ScrollLeft, Ak::ScrollRight)
+            }
+        };
+        if at > 0.0 {
+            node.add_action(back);
+        }
+        if at < max {
+            node.add_action(forward);
+        }
     }
     }
 }
