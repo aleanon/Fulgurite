@@ -3228,7 +3228,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-mem-3 | S2 | T92.10 | fixed | `ae56faae`; a program names its faces; no entry point before, pinned face measured and inked after |
 | R-g-mem-4 | S3 | T92.20 | fixed | `a1b38205`; the narrowest build listed 12 Wayland crates of 91; an X11-only build lists 0 of 54 |
 | R-g-mem-5 | S3 | T92.2 | fixed | `e2f4f28f`; the minimal window is sized per profile and gated |
-| R-g-mem-7 | S3 | T92.47 | open | memory-footprint |
+| R-g-mem-7 | S3 | T92.47 | measured | `93b1dfa9`; the same; on X11 softbuffer keeps one resident buffer, not two or three |
 | R-g-mem-9 | S3 | T92.71 | open | memory-footprint |
 | R-g-mem-10 | S3 | T92.70 | open | memory-footprint |
 | R-g-mem-11 | S3 | T92.2 | fixed | `e2f4f28f`; the shipping profiles exist and are measured |
@@ -3237,7 +3237,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-emb-5 | S3 | T92.30 | decided-against | `b4802955`; kill fired: the driver twin is +4,040 B over the completed hand twin (bound 550) and 152 B over the stack model; firmwares keep their loops, `Host` runs on the driver (`26353513`) |
 | R-g-emb-7 | S3 | T92.44 | open | embedded |
 | R-g-emb-9 | S3 | T92.2 | fixed | `e2f4f28f`; firmware built under the size profile; D15 switch is group 1 |
-| R-g-emb-10 | S4 | T92.42 | open | embedded |
+| R-g-emb-10 | S4 | T92.42 | fixed | `286e8898`; the baked face draws: under qemu 5,162 px inked, 520 of them text, fold equal to the host; no glyph ink outside its box |
 | R-g-emb-12 | S4 | T92.44 | open | embedded |
 | R-g-emb-13 | S4 | T92.45 | open | embedded |
 | R-g-mob-1 | S2 | T92.50 | open | mobile |
@@ -3263,7 +3263,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-desk-12 | S3 | T92.24 | fixed | `455e6130`, `04ea9a72`; Windows and macOS type-check in CI; the Wayland leg compares its canvas with a headless frame, 0 bytes differ, 13,234 under the injection |
 | R-g-desk-13 | S4 | T92.68 | open | desktop-shell-winit |
 | R-g-raster-2 | S3 | T92.65 | open | software-raster |
-| R-g-raster-3 | S3 | T92.47 | open | software-raster |
+| R-g-raster-3 | S3 | T92.47 | measured | `93b1dfa9`; the second framebuffer is 4 B a pixel, 7.91 of 66.8 MiB at 1080p; converting costs 13% of a whole frame; it stays, as the generic canvas did not ship |
 | R-g-raster-4 | S2 | T92.64 | open | software-raster |
 | R-g-raster-5 | S3 | T92.15 | fixed | `e143b026`; an unchanged run was laid out again on every raster (6, 4, 7, 10 runs), now 0; the canvas keeps placements, layout hands none over |
 | R-g-raster-6 | S3 | T92.65 | open | software-raster |
@@ -3325,7 +3325,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-text-8 | S3 | T92.13 | fixed | `781947a3`; face bytes held 2.06 file sizes above the parse under both text features, now 1.06 for a file and 0.06 for a shared buffer |
 | R-g-text-9 | S3 | T92.70 | open | text-stack |
 | R-g-text-10 | S3 | T92.69 | open | text-stack |
-| R-g-text-11 | S3 | T92.42 | open | text-stack |
+| R-g-text-11 | S3 | T92.42 | fixed | `286e8898`; the same; the glyph record is 16 B where it was 24, 752 B less read-only data on each firmware |
 | R-g-widgets-1 | S3 | T92.69 | open | widgets-crate |
 | R-g-widgets-2 | S3 | T92.69 | open | widgets-crate |
 | R-g-widgets-3 | S3 | T92.69 | open | widgets-crate |
@@ -3344,7 +3344,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-robust-4 | S3 | T92.45 | open | robustness-safety |
 | R-g-robust-5 | S3 | T92.96 | open | robustness-safety |
 | R-g-robust-6 | S3 | T92.71 | open | robustness-safety |
-| R-g-robust-7 | S4 | T92.48 | open | robustness-safety |
+| R-g-robust-7 | S4 | T92.48 | fixed | `9dde0daa`; a byte length wrapped on i686 and a 65536-wide canvas held 0 bytes on x86_64; refused where it wraps, checked at a 32-bit width |
 | R-g-robust-8 | S4 | T92.96 | open | robustness-safety |
 | R-g-robust-9 | S4 | T92.96 | open | robustness-safety |
 | R-g-robust-10 | S4 | T92.96 | open | robustness-safety |
@@ -3400,11 +3400,11 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-36 | S3 | T92.96 | open | T92.23: an accessibility action on a control in a repeater row is routed only when it is the default action |
 | R-g-close-37 | S4 | T92.96 | open | T92.23: the action mapping drops a text set-value and every scroll action; the instance id asserts in debug builds only |
 | R-g-close-38 | S3 | T92.96 | open | T92.99: a repeater's or a select's rows are invisible to the unwired lint and to every per-node audit |
-| R-g-close-39 | S3 | T92.47 | open | T92.46: the provided render shorthand lets a wrapper drop damage, page, images and text; about 300 call sites keep it alive |
+| R-g-close-39 | S3 | T92.47 | fixed | `7922d210`; a wrapper forwarding the old render was asked for 9,600 px where the region is 3,844; the trait has one method |
 | R-g-close-40 | S3 | T92.56 | open | T92.46: the shot variable draws with the shell canvas whatever renderer the program named |
 | R-g-close-41 | S3 | T92.96 | open | T92.40: the edit boundary walk panics on an offset inside a character on the alloc tier |
 | R-g-close-42 | S4 | T92.72 | open | T92.41: a pill shadow with a fractional centre blends one column twice on an inner row; the device canvas mirrors it |
-| R-g-close-43 | S3 | T92.100 | open | T92.41: the kernel move was judged under load 24 to 52; code size agrees to 39 B, a quiet timing is owed |
+| R-g-close-43 | S3 | T92.100 | measured | `8889b060`; re-timed three times; one row read one print unit over on a function with byte-identical code, ruled not a firing; every changed row inside |
 | R-g-close-44 | S4 | T92.94 | fixed | `5fd0aab7`, `083d6ada`; the stylesheet include follows a renamed core, and the sheet is read both ways |
 | R-g-close-45 | S4 | T92.96 | open | T92.25: a seventh environment variable, the frame report, is read by every window in every build |
 | R-g-close-46 | S4 | T92.94 | fixed | `a9c5fa0b`; the core docs build on the alloc tier, and a recipe builds them |

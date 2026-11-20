@@ -213,6 +213,15 @@ here; R-g-close-43 is reported to the coordinator with this table**, as
 the brief asks of a kill that fires, and stays open until it is ruled on.
 The quiet re-timing the finding asked for was not available after run A.
 
+**Ruled 2026-11-20 by the M92 coordinator: not a firing.** The kill
+exists to catch a cost the kernel move adds. A row whose function has
+byte-identical machine code in both binaries cannot carry that cost, so
+a one-unit difference on it is a fact about the arm (code placement and
+the print's resolution), the shape M26's Phase D recorded when two call
+sites of one quantity read 20x apart. Every row whose code the move did
+change is inside its parent's spread in all three runs. T92.41 stands
+as built, and R-g-close-43 closes as `measured`.
+
 ## What remains
 
 - **`blit_0rgb` is still 3.8–4.9× off a copy.** A byte shuffle is
