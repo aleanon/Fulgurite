@@ -257,6 +257,9 @@ which is not M.*
   answers `app.copy` itself: `session.copy()`, then `clipboard.set`,
   then `clipboard.get`, and replies `{"copied", "clipboard"}` so a drive
   sees what reached the system clipboard. Crate: `fulgurite-winit`.
+  *(Since M92/T92.95 it replies `{"copied", "matches"}`, and the text as
+  `clipboard` only for a run with `FULGURITE_AGENT_CLIPBOARD=1`
+  (R-g-robust-1).)*
   M88's rich clipboard may extend it; it does not depend on S1's
   `Request` queue, because the user, not a handler, starts a copy.
 - **S1 and S2.** M80 adds no platform request, so no `Request` variant.

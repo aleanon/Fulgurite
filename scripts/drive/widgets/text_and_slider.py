@@ -590,10 +590,13 @@ LABEL = ("Label", "#d_label_a", [
 # Read-only text a reader selects and copies. A drive's Ctrl+C reaches the
 # session as an `input.key`, never the window's clipboard shortcut, so the
 # copy is `app.copy`, which the window answers: the session's selection
-# onto the system clipboard, then read back. `copied` and `clipboard` must
-# both be the selection -- the X11 clipboard needs no external tool, so a
-# clipboard that does not read back fails here, with its error printed,
-# and is never a skip (D7).
+# onto the system clipboard, then read back. `copied` must be the
+# selection and `matches` true: the clipboard read back what was set. The
+# X11 clipboard needs no external tool, so a clipboard that does not read
+# back fails here, with its error printed, and is never a skip (D7). The
+# reply carries `matches`, not the clipboard's text, since M92/T92.95
+# (R-g-robust-1): the text is the desktop's, and only a run that sets
+# FULGURITE_AGENT_CLIPBOARD=1 is handed it.
 SEL = "#d_selectable_a"
 
 
@@ -631,14 +634,15 @@ def _drag_outside(c):
 
 def _copied_words(c, at_least):
     r = c._copy
-    copied, board, err = r.get("copied"), r.get("clipboard"), r.get("error")
+    copied, matches, err = r.get("copied"), r.get("matches"), r.get("error")
     value = c.value(SEL)
     words = len(copied.split()) if copied else 0
-    ok = (copied is not None and board == copied and err is None
+    ok = (copied is not None and matches is True and err is None
           and copied in value and words >= at_least)
     return ok, (f"copied {copied!r} ({len(copied) if copied else 0} chars, {words} words; "
-                f"want >= {at_least}, a substring of the text); clipboard {board!r} "
-                f"(must equal copied); error {err!r}; handled {c.__dict__.get('_handled')}")
+                f"want >= {at_least}, a substring of the text); matches {matches!r} "
+                f"(the clipboard read back what was copied: must be true); error {err!r}; "
+                f"handled {c.__dict__.get('_handled')}")
 
 
 def _double_click_word(c):
@@ -649,11 +653,11 @@ def _double_click_word(c):
 
 def _one_word(c):
     r = c._copy
-    copied, board, err = r.get("copied"), r.get("clipboard"), r.get("error")
+    copied, matches, err = r.get("copied"), r.get("matches"), r.get("error")
     ok = (copied is not None and re.fullmatch(r"\w+", copied) is not None
-          and board == copied and err is None and copied in c.value(SEL))
-    return ok, (f"copied {copied!r} (want one word of the text); clipboard {board!r} "
-                f"(must equal copied); error {err!r}")
+          and matches is True and err is None and copied in c.value(SEL))
+    return ok, (f"copied {copied!r} (want one word of the text); matches {matches!r} "
+                f"(must be true); error {err!r}")
 
 
 def _click_outside_copy(c):

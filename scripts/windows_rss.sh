@@ -141,7 +141,7 @@ fi
 LAUNCH="python3 scripts/live/launch.py --script windows-rss"
 $LAUNCH --display-only || exit $?
 
-cargo build --release -q -p two-windows --features gpu
+cargo build --release -q -p two-windows --features gpu,agent
 out=$(mktemp)
 trap 'rm -f "$out"' EXIT
 for backend in gpu software; do

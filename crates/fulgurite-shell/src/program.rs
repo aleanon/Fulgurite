@@ -1291,10 +1291,13 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
         self
     }
 
-    /// Where a window built with the `agent` feature serves its endpoint
-    /// **by default**: `FULGURITE_AGENT_ADDR` in the environment overrides it,
-    /// read by the window alone (M48/T48.11). An application does not read
-    /// the variable itself.
+    /// The address a window built with the `agent` feature serves its
+    /// endpoint on **when a run asks for it**: only `FULGURITE_AGENT_ADDR`
+    /// opens one, and its value `default` names this address; any other
+    /// value is the address itself (M92/T92.95, R-g-robust-2). A run
+    /// without the variable has no endpoint, so a shipped binary opens no
+    /// port because this was called. The window reads the variable, alone
+    /// (M48/T48.11); an application does not.
     pub fn agent(mut self, addr: impl Into<String>) -> Self {
         self.agent = Some(addr.into());
         self

@@ -41,7 +41,7 @@ if [ "${1:-}" = --windowing ]; then
         env -u WAYLAND_DISPLAY $LAUNCH --display-only || exit $?
         [ -n "${DISPLAY:-}" ] || { echo "live-gate-x11: skip -- no DISPLAY"; exit 77; }
     fi
-    exe=$(cargo build -q -p counter-window --no-default-features --features "$w,software" --message-format=json \
+    exe=$(cargo build -q -p counter-window --no-default-features --features "$w,software,agent" --message-format=json \
         | python3 -c 'import json, sys
 exe = [m["executable"] for m in map(json.loads, sys.stdin) if m.get("reason") == "compiler-artifact" and m.get("executable")]
 print(exe[-1])')
@@ -79,7 +79,7 @@ fi
 if [ "${1:-}" != --drive ]; then
     LAUNCH="python3 scripts/live/launch.py --script live-gate"
     $LAUNCH --display-only || exit $?
-    cargo build -q -p counter-window
+    cargo build -q -p counter-window --features agent
     exec $LAUNCH --exe target/debug/counter-window --stop quit \
         --expect-strategy Boundaries --expect-features "" \
         -- "$0" --drive

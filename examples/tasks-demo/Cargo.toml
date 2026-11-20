@@ -12,7 +12,7 @@ publish = false
 [dependencies]
 fulgurite = { path = "../../crates/fulgurite" }
 fulgurite-widgets = { path = "../../crates/fulgurite-widgets", features = ["observe"] }
-fulgurite-winit = { path = "../../crates/fulgurite-winit", features = ["agent"] }
+fulgurite-winit = { path = "../../crates/fulgurite-winit" }
 
 # So the drive script can run the same application under both
 # invalidation strategies. A compile-time choice, made in this crate's
@@ -20,6 +20,11 @@ fulgurite-winit = { path = "../../crates/fulgurite-winit", features = ["agent"] 
 # fulgurite-winit, whose `everything` feature changed every window in
 # the build graph.
 [features]
+# The agent endpoint (M92/T92.95, R-g-robust-2): its own feature, off by
+# default, as the showcase's is, so a release build of this example (or a
+# copy of it) links no endpoint. Every drive builds with it, and even then
+# a run serves only when FULGURITE_AGENT_ADDR is set.
+agent = ["fulgurite-winit/agent"]
 default = []
 everything = []
 # M88/T88.2: the GPU backend, for `just tasks-drive`'s GPU leg -- a

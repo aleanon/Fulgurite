@@ -1007,7 +1007,7 @@ tally:
 # One frame of the tally to a viewable image, at a given count --
 # `FULGURITE_SHOT`, the window crate's, from the program the window runs.
 tally-frame count="7":
-    FULGURITE_SHOT=target/tally.ppm cargo run -p counter-window -- {{ count }}
+    FULGURITE_SHOT=target/tally.ppm cargo run -p counter-window --features fulgurite-winit/test-hooks -- {{ count }}
 
 # Drive the tally through the agent surface and assert — rung 2 of the
 # verification ladder, above a screenshot. Then the same session through
@@ -1223,11 +1223,14 @@ hot-window-drive:
 reload-gating:
     ./scripts/reload_gating.sh
 
-# The tally window with the agent endpoint on 127.0.0.1:9230 (override with
-# FULGURITE_AGENT_ADDR). Drive it with scripts/agent_client.py — see
-# .claude/skills/verifying-apps/SKILL.md, rung 4.
+# The tally window with the agent endpoint on 127.0.0.1:9230, the
+# program's address (set FULGURITE_AGENT_ADDR to another). The endpoint is
+# the example's `agent` feature, and a run serves it only when
+# FULGURITE_AGENT_ADDR is set (M92/T92.95), so this sets it. Drive it with
+# scripts/agent_client.py — see .claude/skills/verifying-apps/SKILL.md,
+# rung 4.
 run-agent:
-    cargo run -p counter-window
+    FULGURITE_AGENT_ADDR="${FULGURITE_AGENT_ADDR:-default}" cargo run -p counter-window --features agent
 
 # The tally with the platform screen-reader adapter (T7.5). Default-off:
 # on Linux it pulls accesskit_unix and a D-Bus/async stack
@@ -1294,7 +1297,7 @@ live-gate:
 # belong in docs/results-frame-cost.md. `FULGURITE_PROFILE` is the window
 # crate's (M60/T60.4); the damaged frame is a click on `#inc`.
 profile:
-    FULGURITE_SHOT=target/tally.ppm FULGURITE_PROFILE=1 FULGURITE_PROFILE_CLICK=inc cargo run -q -p counter-window -- 12
+    FULGURITE_SHOT=target/tally.ppm FULGURITE_PROFILE=1 FULGURITE_PROFILE_CLICK=inc cargo run -q -p counter-window --features fulgurite-winit/test-hooks -- 12
 
 # The frame a popup opens on, damaged area against the window's
 # (M26/T26.0). `profile` above is fixed to the tally and takes no
@@ -1305,11 +1308,11 @@ profile-showcase:
 
 # The same frame with the rasteriser's SIMD path on (M17/T17.1).
 profile-simd:
-    FULGURITE_SHOT=target/tally.ppm FULGURITE_PROFILE=1 FULGURITE_PROFILE_CLICK=inc cargo run -q -p counter-window --features simd -- 12
+    FULGURITE_SHOT=target/tally.ppm FULGURITE_PROFILE=1 FULGURITE_PROFILE_CLICK=inc cargo run -q -p counter-window --features simd,fulgurite-winit/test-hooks -- 12
 
 # And with band-parallel rasterisation as well (M17/T17.4).
 profile-threads:
-    FULGURITE_SHOT=target/tally.ppm FULGURITE_PROFILE=1 FULGURITE_PROFILE_CLICK=inc cargo run -q -p counter-window --features simd,threads -- 12
+    FULGURITE_SHOT=target/tally.ppm FULGURITE_PROFILE=1 FULGURITE_PROFILE_CLICK=inc cargo run -q -p counter-window --features simd,threads,fulgurite-winit/test-hooks -- 12
 
 # ---------------------------------------------------------------------------
 # The book

@@ -23,8 +23,13 @@
 //!
 //! Ports 7812 and 7813 (the milestone's range is 7810–7819), and 7862
 //! and 7863 for M48/T48.4's and T48.12's windows (M48's range is
-//! 7860–7869). T48.12's children end themselves with
-//! `FULGURITE_FRAME_REPORT=3`, which prints how many frames were journaled.
+//! 7860–7869), and 7864 for M92/T92.95's opted-in window. T48.12's
+//! children end themselves with `FULGURITE_FRAME_REPORT=3`, which prints
+//! how many frames were journaled.
+//!
+//! **The clipboard case writes the display's clipboard** (M92/T92.95): a
+//! sentinel, held for the case and dropped after it. Under CI that is the
+//! Xephyr's; on a desktop it is yours.
 //!
 //! # A real window's journal (M48/T48.4, R13-F8)
 //!
@@ -112,15 +117,21 @@ impl fulgurite::event::App for Spin {
 }
 
 /// Run the spinning window as a child with `FULGURITE_FRAME_REPORT=3` and
-/// read back its "N frames drawn, M journaled" line.
-fn frame_report(endpoint: bool) -> (Option<u64>, String) {
-    let out = std::process::Command::new(std::env::current_exe().unwrap())
-        .env("FULGURITE_SPIN_CHILD", if endpoint { "endpoint" } else { "none" })
+/// read back its "N frames drawn, M journaled" line, and its stderr.
+///
+/// `which`: `"none"`, a program that names no address; `"named"`, one that
+/// names an address, run without `FULGURITE_AGENT_ADDR`; `"endpoint"`,
+/// the same program run with `FULGURITE_AGENT_ADDR=default` (M92/T92.95).
+fn frame_report(which: &str) -> (Option<u64>, String, String) {
+    let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
+    cmd.env("FULGURITE_SPIN_CHILD", which)
         .env("FULGURITE_FRAME_REPORT", "3")
         .env_remove("FULGURITE_AGENT_ADDR")
-        .env_remove("FULGURITE_AGENT")
-        .output()
-        .expect("spawn the spin child");
+        .env_remove("FULGURITE_AGENT");
+    if which == "endpoint" {
+        cmd.env("FULGURITE_AGENT_ADDR", "default");
+    }
+    let out = cmd.output().expect("spawn the spin child");
     let err = String::from_utf8_lossy(&out.stderr).into_owned();
     let line = err.lines().find(|l| l.contains("frames drawn")).unwrap_or("").to_string();
     let journaled = line
@@ -128,7 +139,33 @@ fn frame_report(endpoint: bool) -> (Option<u64>, String) {
         .nth(1)
         .and_then(|s| s.split_whitespace().next())
         .and_then(|n| n.parse().ok());
-    (journaled, line)
+    (journaled, line, err)
+}
+
+/// M48/T48.4's session window as a child, with `env` set and
+/// `FULGURITE_AGENT_ADDR` / `FULGURITE_AGENT_CLIPBOARD` cleared before it;
+/// and whether `addr` answered within 20 s.
+fn session_child(env: &[(&str, &str)], addr: &str) -> (std::process::Child, bool) {
+    let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
+    cmd.env("FULGURITE_SESSION_CHILD", "1")
+        .env_remove("FULGURITE_AGENT_ADDR")
+        .env_remove("FULGURITE_AGENT")
+        .env_remove("FULGURITE_AGENT_CLIPBOARD")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    let child = cmd.spawn().expect("spawn the session child");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut up = false;
+    while Instant::now() < deadline && !up {
+        up = rpc(addr, "ui.getTree", "{}").is_some();
+        if !up {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+    (child, up)
 }
 
 /// One JSON-RPC call on its own connection, or `None` on any failure.
@@ -394,20 +431,9 @@ fn drive(executed: Arc<AtomicUsize>) -> Vec<Outcome> {
 
     // M48/T48.4 (R13-F8): a real window's redraw feeds the journal.
     {
-        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
-            .env("FULGURITE_SESSION_CHILD", "1")
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .expect("spawn the session child");
-        let deadline = Instant::now() + Duration::from_secs(20);
-        let mut up = false;
-        while Instant::now() < deadline && !up {
-            up = rpc(SESSION, "ui.getTree", "{}").is_some();
-            if !up {
-                std::thread::sleep(Duration::from_millis(50));
-            }
-        }
+        // The program names SESSION; since M92/T92.95 only a run that sets
+        // FULGURITE_AGENT_ADDR serves it.
+        let (mut child, up) = session_child(&[("FULGURITE_AGENT_ADDR", "default")], SESSION);
         let (mut landed, mut changes, mut frame) = (false, 0usize, 0u64);
         if up {
             // The window's first frame seeds the journal; give it one.
@@ -440,20 +466,79 @@ fn drive(executed: Arc<AtomicUsize>) -> Vec<Outcome> {
     // M48/T48.12 (R14-F8): no endpoint, no journal -- and with one,
     // every frame journaled (the accept direction).
     {
-        let (none, line_none) = frame_report(false);
+        let (none, line_none, _) = frame_report("none");
         out.push(Outcome {
             name: "a window with no endpoint journals nothing".into(),
             green: none == Some(0),
             line: format!("journaled {none:?} / bound Some(0) -- \"{line_none}\""),
             red_until: None,
         });
-        let (some, line_some) = frame_report(true);
+        let (some, line_some, err_some) = frame_report("endpoint");
+        let listening = err_some.contains("agent: listening on");
         out.push(Outcome {
             name: "a window with an endpoint journals every frame".into(),
-            green: some == Some(3),
-            line: format!("journaled {some:?} / expected Some(3) -- \"{line_some}\""),
+            green: some == Some(3) && listening,
+            line: format!("journaled {some:?} / expected Some(3), served {listening} -- \"{line_some}\""),
             red_until: None,
         });
+        // M92/T92.95 (R-g-robust-2): a program that names an address,
+        // run without FULGURITE_AGENT_ADDR, as a shipped binary is: no
+        // listener, and one line on stderr says how to serve it.
+        let (named, line_named, err_named) = frame_report("named");
+        let served = err_named.contains("agent: listening on");
+        let note = err_named.lines().find(|l| l.contains("agent: not served")).unwrap_or("").to_string();
+        out.push(Outcome {
+            name: "a program's address is not served by a run that does not ask".into(),
+            green: named == Some(0) && !served && !note.is_empty(),
+            line: format!(
+                "journaled {named:?} / bound Some(0); served {served} / expected false; \
+                 note {note:?} -- \"{line_named}\""
+            ),
+            red_until: None,
+        });
+    }
+
+    // M92/T92.95 (R-g-robust-1): `app.copy` with nothing selected does not
+    // hand out the desktop's clipboard. This process puts a sentinel on it
+    // (an X11 owner must stay alive, so the handle is held to the end of
+    // the case) and asks the session window, which has no selection.
+    {
+        const SENTINEL: &str = "fulgurite-T92.95-sentinel-7f3a";
+        let mut board = fulgurite_winit::Clipboard::new();
+        let put = board.is_open() && board.set(SENTINEL) && board.get().as_deref() == Some(SENTINEL);
+        let (mut child, up) = session_child(&[("FULGURITE_AGENT_ADDR", SESSION)], SESSION);
+        let reply = if up { rpc(SESSION, "app.copy", "{}") } else { None };
+        let _ = child.kill();
+        let _ = child.wait();
+        let text = reply.as_ref().map(|r| r.to_string()).unwrap_or_default();
+        let r = reply.as_ref().map(|r| &r["result"]);
+        let leaked = text.contains(SENTINEL);
+        let copied_null = r.is_some_and(|r| r["copied"].is_null() && r["matches"].is_null());
+        out.push(Outcome {
+            name: "app.copy with nothing selected does not return the clipboard".into(),
+            green: put && up && reply.is_some() && copied_null && !leaked,
+            line: format!(
+                "sentinel on the clipboard {put}, window up {up}; reply {text}; \
+                 sentinel in the reply {leaked} / expected false"
+            ),
+            red_until: None,
+        });
+        // The accept direction: a run that opts in reads the clipboard
+        // back, on another port so the first child's cannot answer.
+        const OPTED: &str = "127.0.0.1:7864";
+        let (mut child, up) =
+            session_child(&[("FULGURITE_AGENT_ADDR", OPTED), ("FULGURITE_AGENT_CLIPBOARD", "1")], OPTED);
+        let reply = if up { rpc(OPTED, "app.copy", "{}") } else { None };
+        let _ = child.kill();
+        let _ = child.wait();
+        let got = reply.as_ref().and_then(|r| r["result"]["clipboard"].as_str().map(str::to_string));
+        out.push(Outcome {
+            name: "with FULGURITE_AGENT_CLIPBOARD=1, app.copy returns the clipboard".into(),
+            green: put && up && got.as_deref() == Some(SENTINEL),
+            line: format!("window up {up}; clipboard {got:?} / expected {SENTINEL:?}"),
+            red_until: None,
+        });
+        drop(board);
     }
 
     // Stop the loop through the endpoint itself.
@@ -473,7 +558,7 @@ fn main() {
     if let Ok(which) = std::env::var("FULGURITE_SPIN_CHILD") {
         // M48/T48.12's child: a spinning window, with or without an
         // endpoint; `FULGURITE_FRAME_REPORT` ends it after three frames.
-        let agent = (which == "endpoint").then(|| "127.0.0.1:7863".to_string());
+        let agent = (which != "none").then(|| "127.0.0.1:7863".to_string());
         fulgurite_winit::run(
             Spin::default(),
             fulgurite_winit::Config { agent, width: 120, height: 80, ..Default::default() },
@@ -482,7 +567,8 @@ fn main() {
         return;
     }
     if std::env::var("FULGURITE_SESSION_CHILD").is_ok() {
-        // M48/T48.4's child: the turnkey window, with its endpoint.
+        // M48/T48.4's child: the turnkey window, naming its endpoint,
+        // which the parent's FULGURITE_AGENT_ADDR serves or does not.
         let mut app = STally::default();
         app.ui.inc.on_click = Some(|t: &mut STally, _: &fulgurite::EventCtx| t.n += 1);
         fulgurite_winit::run(

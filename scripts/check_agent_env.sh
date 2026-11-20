@@ -12,6 +12,15 @@
 # bare `FULGURITE_AGENT` (not `FULGURITE_AGENT_ADDR`, `FULGURITE_AGENT_ALLOW_REMOTE`).
 # **Positive control**: it must find the shim inside the winit crate, or
 # it is blind and fails as such.
+#
+# M92/T92.95 (R-g-robust-2): and no example reaches the window crate's
+# `agent` feature except through a feature of its own. Five named it on
+# their `fulgurite-winit` dependency line, so the tally -- the example a
+# consumer copies -- linked an unauthenticated endpoint into every release
+# build, with no feature asked. An example's `agent` feature forwards it;
+# the dependency line names none. **Positive control**: at least one
+# example's own feature must forward `fulgurite-winit/agent`, or the parse
+# is blind.
 set -euo pipefail
 cd "$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -38,3 +47,31 @@ if [ "$bad" -ne 0 ]; then
     echo "agent-env: read FULGURITE_AGENT_ADDR through fulgurite-winit (Program::agent is the default)" >&2
     exit 1
 fi
+
+python3 - <<'PY'
+import glob, re, sys
+bad, forwarded, seen = 0, 0, 0
+for path in sorted(glob.glob("examples/*/Cargo.toml")):
+    section = ""
+    for n, line in enumerate(open(path, encoding="utf-8"), 1):
+        code = line.split("#", 1)[0]
+        m = re.match(r"\s*\[([^\]]+)\]", code)
+        if m:
+            section = m.group(1).strip()
+            continue
+        if re.match(r"\s*fulgurite-winit\s*=", code) and "dependencies" in section:
+            seen += 1
+            feats = re.search(r"features\s*=\s*\[([^\]]*)\]", code)
+            if feats and re.search(r'"agent"', feats.group(1)):
+                print(f"agent-env: {path}:{n}: the fulgurite-winit dependency turns on `agent` -- "
+                      f"forward it from a feature of the example's own")
+                bad += 1
+        if section == "features" and re.search(r'"fulgurite-winit/agent"', code):
+            forwarded += 1
+print(f"agent-env: {seen} examples' fulgurite-winit dependencies, {bad} turning on `agent` / bound 0; "
+      f"{forwarded} example feature(s) forwarding it (must be >= 1)")
+if forwarded < 1:
+    sys.exit("agent-env: no example forwards fulgurite-winit/agent from a feature -- the check is blind")
+if bad:
+    sys.exit("agent-env: an example must reach the agent endpoint only through a feature of its own (M92/T92.95)")
+PY

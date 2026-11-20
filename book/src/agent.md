@@ -62,9 +62,15 @@ with status 0 (every turnkey window since M48/T48.13); `app.reloads`
 counts hot swaps; `app.presents` counts frames presented and redraws
 that presented nothing because nothing changed (M53/T53.4), and asking
 does not draw a frame; `app.copy` copies the focused node's selection to
-the system clipboard and reads it back, replying `{copied, clipboard}`
+the system clipboard and reads it back, replying `{copied, matches}`
 (M80/T80.4) — a drive's `input.key` Ctrl+C reaches the session, not the
-window's clipboard shortcut, so this is how a drive copies;
+window's clipboard shortcut, so this is how a drive copies. `matches`
+says whether the clipboard read back what was copied, and is `null`
+with nothing selected; the clipboard's text itself is in the reply
+(`clipboard`) only for a run that sets `FULGURITE_AGENT_CLIPBOARD=1`
+(M92/T92.95), because it is the desktop's and not the window's, and an
+application's own clipboard read that an agent's input caused is
+refused without it;
 `app.imeArea` answers the IME cursor area the window last passed to the
 platform after a frame, in physical pixels, or `null` (M80/T80.5) — the
 focused field's caret, which is where an input method opens its
@@ -137,6 +143,18 @@ not parse and read the next, so a page's request body executed; what a
 real Firefox and Chrome send, and what each executed before and after,
 is `docs/results-agent-transport.md`. Pointing `curl` at the port gets
 a reply that says it is not HTTP.
+
+**When there is a port at all.** A window serves the endpoint only if it
+was built with the window crate's `agent` feature **and** the run sets
+`FULGURITE_AGENT_ADDR` (M92/T92.95). `Program::agent` names the
+program's address, which the value `default` selects; any other value is
+the address. A run without the variable opens nothing and says so in
+one stderr line, so a release binary that kept the feature is not a
+listening one because someone forgot to strip it. The examples keep the
+endpoint behind a feature of their own (`--features agent`), and
+`scripts/check_agent_env.sh` holds every example to that. The endpoint
+binds loopback only and has no authentication: any local process that
+can reach the port can drive the window.
 
 **Steer** — `app.repaintAll` marks everything and repaints the whole
 frame, so a drive can compare the frame damage produced with a full
@@ -338,9 +356,12 @@ side it usually bites from.
 ## What is gated, and what that costs
 
 The whole development surface is behind `observe`, which compiles to
-nothing in release. The const tables exist either way — only *exposure*
-is gated — which is what makes the release cost genuinely zero rather
-than small.
+nothing in a build that does not turn it on, in any profile: it is a
+cargo feature, not a build-profile switch, so a release binary that
+names it carries it. The const tables exist either way — only *exposure*
+is gated — which is what makes the cost of leaving it out genuinely zero
+rather than small. The endpoint is the window crate's `agent` feature on
+top of that, and opens only for a run that asks (above).
 
 **It is one feature, the core's.** A widget's `observe` impl is written
 inside `fulgurite::a11y_items!`, and its audit probe inside

@@ -82,10 +82,10 @@ for leg in everything boundaries; do
     echo "== tray-drive: examples/tray, $leg =="
     case "$leg" in
     everything)
-        cargo build --release -q -p tray --features tray,everything
+        cargo build --release -q -p tray --features tray,agent,everything
         strategy=Everything ;;
     boundaries)
-        cargo build --release -q -p tray --features tray
+        cargo build --release -q -p tray --features tray,agent
         strategy=Boundaries ;;
     esac
     # The drive's last step chooses Quit from the tray, so the process

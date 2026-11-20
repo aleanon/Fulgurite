@@ -67,7 +67,7 @@ $LAUNCH --leg gpu-resume --exe target/debug/glasswall \
 # multi-window drives are (scripts/drive_window.sh), in a subshell so the
 # glasswall legs keep their placement.
 echo "== two-windows-gpu =="
-cargo build -q -p two-windows --features gpu
+cargo build -q -p two-windows --features gpu,agent
 (
     . scripts/drive_window.sh
     $LAUNCH --leg two-windows-gpu --exe target/debug/two-windows \

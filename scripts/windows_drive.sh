@@ -49,10 +49,10 @@ for leg in everything boundaries; do
     echo "== phase 1: counter-window, one window, $leg =="
     case "$leg" in
     everything)
-        cargo build --release -q -p counter-window --features everything
+        cargo build --release -q -p counter-window --features agent,everything
         strategy=Everything ;;
     boundaries)
-        cargo build --release -q -p counter-window
+        cargo build --release -q -p counter-window --features agent
         strategy=Boundaries ;;
     esac
     $LAUNCH --leg "phase1-$leg" --exe target/release/counter-window \
@@ -64,10 +64,10 @@ for leg in everything boundaries; do
     echo "== phase 2: two-windows, $leg =="
     case "$leg" in
     everything)
-        cargo build --release -q -p two-windows --features reload,everything
+        cargo build --release -q -p two-windows --features agent,reload,everything
         strategy=Everything ;;
     boundaries)
-        cargo build --release -q -p two-windows --features reload
+        cargo build --release -q -p two-windows --features agent,reload
         strategy=Boundaries ;;
     esac
     # The drive's last step closes the primary, so the process exits by
@@ -82,10 +82,10 @@ for leg in everything boundaries; do
     echo "== phase 3: two-windows, posts, $leg =="
     case "$leg" in
     everything)
-        cargo build --release -q -p two-windows --features reload,everything
+        cargo build --release -q -p two-windows --features agent,reload,everything
         strategy=Everything ;;
     boundaries)
-        cargo build --release -q -p two-windows --features reload
+        cargo build --release -q -p two-windows --features agent,reload
         strategy=Boundaries ;;
     esac
     $LAUNCH --leg "phase3-$leg" --exe target/release/two-windows \
@@ -97,10 +97,10 @@ for leg in everything boundaries; do
     echo "== phase 4: two-windows, per-window answers, $leg =="
     case "$leg" in
     everything)
-        cargo build --release -q -p two-windows --features reload,everything
+        cargo build --release -q -p two-windows --features agent,reload,everything
         strategy=Everything ;;
     boundaries)
-        cargo build --release -q -p two-windows --features reload
+        cargo build --release -q -p two-windows --features agent,reload
         strategy=Boundaries ;;
     esac
     $LAUNCH --leg "phase4-$leg" --exe target/release/two-windows \
@@ -112,10 +112,10 @@ for leg in everything boundaries; do
     echo "== phase 5: daemon, no window, $leg =="
     case "$leg" in
     everything)
-        cargo build --release -q -p daemon --features everything
+        cargo build --release -q -p daemon --features agent,everything
         strategy=Everything ;;
     boundaries)
-        cargo build --release -q -p daemon
+        cargo build --release -q -p daemon --features agent
         strategy=Boundaries ;;
     esac
     # The daemon ends itself at tick 40 (`Request::Quit`): `--expect-exit 0`.

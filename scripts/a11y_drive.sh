@@ -35,7 +35,7 @@ if Atspi.get_desktop(0).get_child_count() == 0:
     print("a11y-drive: skip -- the AT-SPI desktop lists no applications"); sys.exit(77)
 EOF
 
-cargo build --release -q -p counter-window --features a11y
+cargo build --release -q -p counter-window --features a11y,agent
 $LAUNCH --leg counter-window --exe target/release/counter-window \
     -- python3 scripts/a11y_drive.py {port} --expect present --button "+1"
 
@@ -55,7 +55,7 @@ $LAUNCH --leg showcase --exe target/release/showcase --arg "$entry" \
 
 # M89/T89.3 gate 6: two windows of one process, each with its own adapter
 # -- a frame per window on the bus, each with its own window's buttons.
-cargo build --release -q -p two-windows --features a11y
+cargo build --release -q -p two-windows --features a11y,agent
 $LAUNCH --leg two-windows --exe target/release/two-windows --expect-features shaping \
     -- python3 scripts/a11y_drive.py {port} --expect present --open "#row2"
 

@@ -1182,6 +1182,19 @@ names what reopens it. Per vector, before and after:
 a non-loopback address is refused unless `FULGURITE_AGENT_ALLOW_REMOTE=1`,
 which binds it and warns that there is no authentication.
 
+**DECIDED 2026-11-20 (M92/T92.95, R-g-robust-1, R-g-robust-2): a run
+asks for the endpoint, and the clipboard is not the endpoint's.** A
+window built with `agent` serves only when `FULGURITE_AGENT_ADDR` is set
+for that run; `Program::agent` names the address its value `default`
+selects. No build-profile gate, because the live gates drive release
+binaries. The examples reach the window crate's `agent` only through a
+feature of their own (`scripts/check_agent_env.sh`). `app.copy` answers
+whether the copy read back (`matches`) and returns the clipboard's text,
+and the window answers an application's `ClipboardRead` that an agent's
+input caused, only when `FULGURITE_AGENT_CLIPBOARD=1`: the deferral of a
+token assumed a same-host peer's reach was bounded by UI control, and
+the desktop's clipboard is outside it. The token stays deferred.
+
 **DECIDED 2026-09-26 (M48/T48.7): a stand-in is recognised by
 structure.** `Node::node(i)` answers with an enclosing container inside a
 branch that is not laid out, and the agent must not paint or probe that

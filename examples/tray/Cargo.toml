@@ -25,10 +25,15 @@ required-features = ["tray"]
 [dependencies]
 fulgurite = { path = "../../crates/fulgurite" }
 fulgurite-widgets = { path = "../../crates/fulgurite-widgets", features = ["observe"] }
-fulgurite-winit = { path = "../../crates/fulgurite-winit", features = ["agent"] }
+fulgurite-winit = { path = "../../crates/fulgurite-winit" }
 fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["fonts"] }
 
 [features]
+# The agent endpoint (M92/T92.95, R-g-robust-2): its own feature, off by
+# default, as the showcase's is, so a release build of this example (or a
+# copy of it) links no endpoint. Every drive builds with it, and even then
+# a run serves only when FULGURITE_AGENT_ADDR is set.
+agent = ["fulgurite-winit/agent"]
 default = []
 # The Linux tray: fulgurite-winit's `tray` (`ksni` over D-Bus).
 tray = ["fulgurite-winit/tray"]

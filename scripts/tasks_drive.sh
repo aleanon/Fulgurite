@@ -44,6 +44,10 @@
 # `xclip -o -selection primary`; a second write (`C`) must leave primary
 # at `B`. **It writes the desktop's clipboard and primary selection.**
 #
+# Every leg's window runs with FULGURITE_AGENT_CLIPBOARD=1 (M92/T92.95,
+# R-g-robust-1): the clipboard phase reads the clipboard back through the
+# app's own `ClipboardRead`, which a window refuses to an agent's input
+# without it.
 # M88/T88.5 adds an IMAGE leg: tasks-demo built with `clipboard-image`
 # writes an 8x4 image through `Clip::Image` and reads it back as
 # `ClipFormat::Image`; it must read 8x4 with the written pixels' hash.
@@ -108,16 +112,16 @@ for leg in everything boundaries boundaries+oracle; do
     # diagnostic feature that selects the whole-tree walk.
     case "$leg" in
     everything)
-        cargo build --release -q -p tasks-demo --features everything
+        cargo build --release -q -p tasks-demo --features agent,everything
         expect=(--expect-strategy Everything --expect-features "") ;;
     boundaries)
-        cargo build --release -q -p tasks-demo
+        cargo build --release -q -p tasks-demo --features agent
         expect=(--expect-strategy Boundaries --expect-features "") ;;
     boundaries+oracle)
-        cargo build --release -q -p tasks-demo --features fulgurite-winit/shadow-oracle
+        cargo build --release -q -p tasks-demo --features agent,fulgurite-winit/shadow-oracle
         expect=(--expect-strategy Boundaries --expect-features shadow-oracle) ;;
     esac
-    $LAUNCH --leg "$leg" --exe target/release/tasks-demo "${expect[@]}" \
+    $LAUNCH --leg "$leg" --exe target/release/tasks-demo "${expect[@]}" --env FULGURITE_AGENT_CLIPBOARD=1 \
         -- env FULGURITE_TASKS_PID={pid} bash -c \
            'python3 scripts/tasks_drive.py "$1" "$2"; r=$?
             python3 scripts/live/shadow.py tasks-drive || exit 1; exit $r' \
@@ -126,17 +130,17 @@ done
 
 # M88/T88.5: the image round trip, on a build with `clipboard-image`.
 echo "== clipboard-image =="
-cargo build --release -q -p tasks-demo --features clipboard-image
-$LAUNCH --leg clipboard-image --exe target/release/tasks-demo \
+cargo build --release -q -p tasks-demo --features agent,clipboard-image
+$LAUNCH --leg clipboard-image --exe target/release/tasks-demo --env FULGURITE_AGENT_CLIPBOARD=1 \
     --expect-strategy Boundaries --expect-features "" \
     -- python3 scripts/tasks_drive.py {port} boundaries image
 
 # M88/T88.2: the pixel phases on wgpu. One strategy: what is checked is
 # the backend's readback, which the strategy does not reach.
 echo "== gpu =="
-cargo build --release -q -p tasks-demo --features gpu
+cargo build --release -q -p tasks-demo --features agent,gpu
 rc=0
-$LAUNCH --leg gpu --exe target/release/tasks-demo --env FULGURITE_BACKEND=gpu \
+$LAUNCH --leg gpu --exe target/release/tasks-demo --env FULGURITE_BACKEND=gpu --env FULGURITE_AGENT_CLIPBOARD=1 \
     --expect-strategy Boundaries --expect-features "" \
     -- python3 scripts/tasks_drive.py {port} boundaries gpu || rc=$?
 if [ "$rc" = 77 ]; then

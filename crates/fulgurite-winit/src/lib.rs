@@ -526,9 +526,13 @@ pub struct Config {
     /// window. It is not authenticated: any process running as the same
     /// user can connect (`docs/00-handoff-static-tree.md` §9).
     ///
-    /// **`FULGURITE_AGENT_ADDR` overrides it** (M48/T48.11): the window reads
-    /// the variable in one place, and a script sets it to choose a port;
-    /// this field is the program's default. With neither, no endpoint.
+    /// **Served only for a run that sets `FULGURITE_AGENT_ADDR`**
+    /// (M92/T92.95, R-g-robust-2): this field is the program's default
+    /// address, which the variable's value `default` selects; any other
+    /// value is the address. Without the variable there is no endpoint,
+    /// so a shipped binary built with `agent` opens no port, and one
+    /// stderr line says how to serve it. The window reads the variable in
+    /// one place (M48/T48.11).
     ///
     /// **Loopback only** (M39/T39.2): `127.0.0.1`, `[::1]` and `localhost`
     /// bind; `0.0.0.0` or any other non-loopback address is refused, with
@@ -756,28 +760,84 @@ fn start(session: Box<dyn Session>, config: Config, hot: Option<std::path::PathB
     win.failed.map_or(Ok(()), Err)
 }
 
-/// **Where the agent endpoint is served** — M48/T48.11 (R13-F10,
-/// `docs/plan-agent-truth.md` §2.5), read in this one place.
+/// **Where the agent endpoint is served, if anywhere** — M48/T48.11
+/// (R13-F10, `docs/plan-agent-truth.md` §2.5), read in this one place;
+/// and since M92/T92.95 (R-g-robust-2) **only for a run that asks**.
 ///
-/// `FULGURITE_AGENT_ADDR` wins, so a script can choose a port; the program's
-/// own address (`Program::agent`, `Config::agent`) is the default; with
-/// neither there is no endpoint. Launchers read `FULGURITE_AGENT` and the
-/// client read `FULGURITE_AGENT_ADDR` until then, so `FULGURITE_AGENT_ADDR=…
-/// showcase` bound one port while the client dialled another.
-/// `FULGURITE_AGENT` is honoured for one release, with a line on stderr.
+/// `FULGURITE_AGENT_ADDR` is the switch, so a binary built with the
+/// `agent` feature and shipped opens no port unless the environment of
+/// that run names one:
+///
+/// - unset or empty: **no endpoint**, whatever the program names. A
+///   program that named one (`Program::agent`) says so in one stderr
+///   line, with how to serve it.
+/// - [`AGENT_DEFAULT`] (`default`): the program's own address, the one
+///   `Program::agent` names. A program that names none serves nothing and
+///   says so.
+/// - anything else: that address.
+///
+/// There is no build-profile gate, because the live gates drive release
+/// binaries. Launchers read `FULGURITE_AGENT` and the client read
+/// `FULGURITE_AGENT_ADDR` until M48, so `FULGURITE_AGENT_ADDR=… showcase`
+/// bound one port while the client dialled another. `FULGURITE_AGENT` is
+/// honoured as the same switch, with a deprecation line on stderr.
 #[cfg(feature = "agent")]
 fn agent_address(program: Option<String>) -> Option<String> {
-    if let Some(a) = std::env::var("FULGURITE_AGENT_ADDR").ok().filter(|a| !a.is_empty()) {
-        return Some(a);
-    }
-    if let Some(a) = std::env::var("FULGURITE_AGENT").ok().filter(|a| !a.is_empty()) {
+    let asked = std::env::var("FULGURITE_AGENT_ADDR").ok().filter(|a| !a.is_empty()).or_else(|| {
+        let a = std::env::var("FULGURITE_AGENT").ok().filter(|a| !a.is_empty())?;
         eprintln!(
             "fulgurite: FULGURITE_AGENT is deprecated and will stop working next release -- \
              set FULGURITE_AGENT_ADDR={a} instead"
         );
-        return Some(a);
+        Some(a)
+    });
+    let (addr, note) = agent_choice(asked.as_deref(), program.as_deref());
+    if let Some(note) = note {
+        eprintln!("{note}");
     }
-    program
+    addr
+}
+
+/// **Whether this run lets the agent read the system clipboard** —
+/// M92/T92.95 (R-g-robust-1): `FULGURITE_AGENT_CLIPBOARD=1`. Off, `app.copy`
+/// answers whether the copy reached the clipboard (`matches`) and not the
+/// clipboard's text, and a `ClipboardRead` an agent's input caused is
+/// refused (`Refusal::Unsupported`). A drive that pastes, or checks the
+/// text a copy left, sets it.
+#[cfg(feature = "agent")]
+fn agent_reads_clipboard() -> bool {
+    std::env::var("FULGURITE_AGENT_CLIPBOARD").is_ok_and(|v| v == "1")
+}
+
+/// The value of `FULGURITE_AGENT_ADDR` that serves on the program's own
+/// address (`Program::agent`) — M92/T92.95.
+#[cfg(feature = "agent")]
+pub const AGENT_DEFAULT: &str = "default";
+
+/// [`agent_address`]'s rule with the environment read: `asked` is the
+/// variable's value, `program` the program's address. Answers the address
+/// to serve on, and the line to print, if any.
+#[cfg(feature = "agent")]
+fn agent_choice(asked: Option<&str>, program: Option<&str>) -> (Option<String>, Option<String>) {
+    match (asked, program) {
+        (None, None) => (None, None),
+        (None, Some(p)) => (
+            None,
+            Some(format!(
+                "agent: not served -- this program names {p}, and an endpoint opens only for a run \
+                 that sets FULGURITE_AGENT_ADDR (`{AGENT_DEFAULT}` serves {p}; an address serves that)"
+            )),
+        ),
+        (Some(a), Some(p)) if a == AGENT_DEFAULT => (Some(p.to_string()), None),
+        (Some(a), None) if a == AGENT_DEFAULT => (
+            None,
+            Some(format!(
+                "agent: not served -- FULGURITE_AGENT_ADDR={AGENT_DEFAULT}, and this program names no \
+                 address (Program::agent); set an address instead"
+            )),
+        ),
+        (Some(a), _) => (Some(a.to_string()), None),
+    }
 }
 
 /// **A time from a frame's start, on this loop's clock**: what only a
@@ -1151,7 +1211,7 @@ impl Win {
         // `pacing::next` is asked with `more_deferred`, which an applied answer
         // sets.
         let key = slot.key;
-        let windows = Self::serve_requests(&mut *slot.session, Some(&mut **backend), &mut self.clipboard);
+        let windows = Self::serve_requests(&mut *slot.session, Some(&mut **backend), &mut self.clipboard, true);
         // **Window requests, inside the same drain** (M89/T89.3): a window
         // is opened and its opener answered before this returns. A `Close`
         // from this window removes its slot, and the frame ends here.
@@ -1373,7 +1433,7 @@ impl Win {
         if slot.session.failed() {
             return;
         }
-        let windows = Self::serve_requests(&mut *slot.session, None, &mut self.clipboard);
+        let windows = Self::serve_requests(&mut *slot.session, None, &mut self.clipboard, true);
         self.apply_menu_state(windows::WINDOWLESS, mask);
         if !windows.is_empty() {
             let _opened = self.window_requests(event_loop, windows::WINDOWLESS, windows);
@@ -2356,10 +2416,20 @@ impl Win {
             // only what was asked for. `copied` is `null` with nothing
             // selected (the clipboard is then left alone); `error` names a
             // clipboard that did not read back what was set.
+            //
+            // **The clipboard's text is not in the reply** (M92/T92.95,
+            // R-g-robust-1): the endpoint has no authentication, and the
+            // desktop's clipboard is not the window's to hand out. `matches`
+            // says whether the read-back equals what was copied (`null`
+            // with nothing copied, when nothing is read); `clipboard`, the
+            // text itself, is added only for a run that set
+            // FULGURITE_AGENT_CLIPBOARD=1 ([`agent_reads_clipboard`]).
             "app.copy" => {
                 let copied = self.slots[i].session.copy();
                 let set = copied.as_deref().is_some_and(|t| self.clipboard.set(t));
-                let clipboard = self.clipboard.get();
+                let reads = agent_reads_clipboard();
+                let clipboard = if copied.is_some() || reads { self.clipboard.get() } else { None };
+                let matches = copied.as_deref().map(|t| clipboard.as_deref() == Some(t));
                 let error = match &copied {
                     Some(t) if clipboard.as_deref() != Some(t.as_str()) => Some(format!(
                         "the system clipboard did not read back what was set (set: {set}, read: {})",
@@ -2367,7 +2437,11 @@ impl Win {
                     )),
                     _ => None,
                 };
-                send(result(serde_json::json!({"copied": copied, "clipboard": clipboard, "set": set, "error": error})));
+                let mut r = serde_json::json!({"copied": copied, "matches": matches, "set": set, "error": error});
+                if reads {
+                    r["clipboard"] = serde_json::json!(clipboard);
+                }
+                send(result(r));
                 return;
             }
             _ => {}
@@ -2392,14 +2466,14 @@ impl Win {
                 // site: an `input.*` pumps and presents inside the request,
                 // so a handler's request is answered here, from the frame
                 // that call presented.
-                (text, Self::serve_requests(&mut *slot.session, Some(backend), clipboard))
+                (text, Self::serve_requests(&mut *slot.session, Some(backend), clipboard, agent_reads_clipboard()))
             }
             None if key == windows::WINDOWLESS => {
                 let session = &mut *slot.session;
                 let screen = windowless_screen
                     .get_or_insert_with(|| fulgurite_shell::session::Offscreen::for_session(1, 1, session));
                 let text = slot.session.agent(&rpc.req.to_string(), screen);
-                (text, Self::serve_requests(&mut *slot.session, None, clipboard))
+                (text, Self::serve_requests(&mut *slot.session, None, clipboard, agent_reads_clipboard()))
             }
             None => {
                 send(serde_json::json!({
@@ -2495,10 +2569,17 @@ impl Win {
     ///
     /// **`backend` is `None` for the windowless session** (M89/T89.6): it
     /// has no renderer, so its `Screenshot` is `Refused(Unsupported)`.
+    ///
+    /// `reads` is whether a `ClipboardRead` may be answered: `true` for
+    /// the frames the window pumps itself, and [`agent_reads_clipboard`]
+    /// for the requests an agent's call left (M92/T92.95, R-g-robust-1).
+    /// An input the agent sent must not paste the desktop's clipboard
+    /// into a field the agent then reads back, unless the run opted in.
     fn serve_requests(
         session: &mut dyn Session,
         mut backend: Option<&mut dyn Backend>,
         clipboard: &mut Clipboard,
+        reads: bool,
     ) -> Vec<fulgurite::request::Request> {
         use fulgurite::request::{Answer, ClipFormat, ClipKind, Refusal, Request};
         use fulgurite_shell::request::Payload;
@@ -2542,6 +2623,13 @@ impl Win {
                     session.answer(tag, a);
                 }
                 Request::ClipboardRead { tag, kind, format } => {
+                    if !reads {
+                        // An agent's input, and the run did not set
+                        // FULGURITE_AGENT_CLIPBOARD=1: the clipboard is not
+                        // this endpoint's to read.
+                        session.answer(tag, Answer::Refused(Refusal::Unsupported));
+                        continue;
+                    }
                     let primary = kind == ClipKind::Primary;
                     let unsupported = !Clipboard::BUILT
                         || (format == ClipFormat::Image && !Clipboard::HAS_IMAGE)
@@ -3234,6 +3322,30 @@ pub mod hot {
 mod tests {
     use super::*;
 
+    /// M92/T92.95 (R-g-robust-2): the program's address is a default, not
+    /// a switch. A run with no `FULGURITE_AGENT_ADDR` serves nothing and
+    /// says why; `default` serves the program's; an address serves that.
+    #[cfg(feature = "agent")]
+    #[test]
+    fn an_endpoint_opens_only_for_a_run_that_asks() {
+        let cases = [
+            (None, None, None),
+            (None, Some("127.0.0.1:9230"), None),
+            (Some("default"), Some("127.0.0.1:9230"), Some("127.0.0.1:9230")),
+            (Some("default"), None, None),
+            (Some("127.0.0.1:7001"), Some("127.0.0.1:9230"), Some("127.0.0.1:7001")),
+            (Some("127.0.0.1:7001"), None, Some("127.0.0.1:7001")),
+        ];
+        for (asked, program, want) in cases {
+            let (got, note) = agent_choice(asked, program);
+            println!("FULGURITE_AGENT_ADDR {asked:?}, Program::agent {program:?} -> {got:?}; {note:?}");
+            assert_eq!(got.as_deref(), want, "asked {asked:?}, program {program:?}");
+            // Whatever is not served, where something was named, is said.
+            let named = asked.is_some() || program.is_some();
+            assert_eq!(note.is_some(), got.is_none() && named, "asked {asked:?}, program {program:?}: {note:?}");
+        }
+    }
+
     /// A backend over a headless canvas: what `Software` does, minus the
     /// window. It is built at the surface's size, as `resumed` builds a
     /// real one from `window.inner_size()`, so its `resize` answers
@@ -3815,7 +3927,7 @@ mod tests {
             }
         }
 
-        let ask = |backend: &mut dyn Backend| {
+        let ask_with = |backend: &mut dyn Backend, reads: bool| {
             let host: Host<Ask, DefaultRetain> = Host::new(Ask::default(), 40, 40);
             let mut s = Local::from_host(host, "ask", Color(255, 255, 255, 255), Policy);
             for r in [
@@ -3827,10 +3939,11 @@ mod tests {
             ] {
                 assert!(s.host.app.requests.push(r), "setup: a request was refused");
             }
-            Win::serve_requests(&mut s, Some(backend), &mut Clipboard::closed());
+            Win::serve_requests(&mut s, Some(backend), &mut Clipboard::closed(), reads);
             let left = s.host.app.requests.len();
             (std::mem::take(&mut s.host.app.got), left)
         };
+        let ask = |backend: &mut dyn Backend| ask_with(backend, true);
         let unsupported = format!("{:?}", Answer::Refused(Refusal::Unsupported));
         let failed = format!("{:?}", Answer::Refused(Refusal::Failed));
         let (got, left) = ask(&mut Drawn([7; 16]));
@@ -3849,6 +3962,24 @@ mod tests {
              read), and HTML on the primary selection Unsupported"
         );
         assert_eq!(left, 0, "serve_requests left a request on the queue");
+        // M92/T92.95 (R-g-robust-1): the requests an agent's input left, in
+        // a run without FULGURITE_AGENT_CLIPBOARD=1. Every read is refused
+        // before the clipboard is asked (Unsupported, where a closed
+        // clipboard asked answers Failed); the write still goes.
+        let (got, _) = ask_with(&mut Drawn([7; 16]), false);
+        println!("an agent's requests, no clipboard opt-in: {got:?}");
+        let write = if Clipboard::BUILT { failed.clone() } else { unsupported.clone() };
+        assert_eq!(
+            got,
+            vec![
+                (1, "image 2x2 @1 16".to_string()),
+                (2, write),
+                (3, unsupported.clone()),
+                (4, unsupported.clone()),
+                (5, unsupported.clone())
+            ],
+            "a read an agent's input caused reached the clipboard"
+        );
         let shaders = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
         let mut blind = Fake { id: 0, log: std::rc::Rc::default(), shaders, images: None };
         let (got, _) = ask(&mut blind);

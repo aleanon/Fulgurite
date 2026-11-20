@@ -2787,6 +2787,34 @@ R-g-robust-2). It binds loopback only (M39), so this is local exposure.
 - Show: `agent_transport.rs` puts a sentinel on the clipboard, calls
   `app.copy` with nothing selected and asserts the reply lacks it (red
   today); a release tally started with no variable has no listener.
+- **Built 2026-11-20.**
+  - **(a)** `FULGURITE_AGENT_ADDR` is the switch: unset, no endpoint and
+    one stderr line naming the program's address; `default`, the
+    program's address (`Program::agent`); anything else, that address.
+    `agent_transport.rs`: a program naming an address, run without the
+    variable, journaled 3 frames and served at the parent commit, and
+    journals 0 with the note now. Live, on `:73`: a release tally built
+    `--features agent` and started with no variable owns no listener;
+    with an address, `scripts/agent_client.py` clicks and quits it; with
+    `default` it listens on 127.0.0.1:9230.
+  - **(b)** The five examples (`counter-window`, `daemon`, `tasks-demo`,
+    `tray`, `two-windows`) have an `agent` feature, off by default as the
+    showcase's is, and every drive that builds one names it. The check
+    read 5 dependency lines turning it on at the parent, 0 now, with a
+    plant. A tally that writes `FULGURITE_SHOT` names
+    `fulgurite-winit/test-hooks`, which the window crate's `agent` used
+    to bring.
+  - **(c)** `app.copy` answers `{copied, matches, set, error}`; the text
+    as `clipboard` only with `FULGURITE_AGENT_CLIPBOARD=1`. The sentinel
+    case was in the reply at the parent (`"clipboard":"fulgurite-T92.95-
+    sentinel-7f3a"`, `copied: null`) and is not now; with the variable it
+    reads back.
+  - **What the task did not list: the paste half.** An application's
+    `ClipboardRead` that an agent's input caused was answered from the
+    desktop's clipboard, which a drive could then read off the tree. The
+    window refuses it (`Unsupported`) without the same variable.
+    `tasks_drive.sh`'s windows set it; the widget drive checks `matches`
+    and needs no text.
 
 **T92.96 — robustness odds** (R-g-robust-5, R-g-robust-8, R-g-robust-9,
 R-g-robust-10).

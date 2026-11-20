@@ -66,5 +66,8 @@ One that adds or reorders a field shifts the offsets after it, and the
 swap reports it (M49/T49.11).
 
 The whole development surface is behind one cfg that compiles to nothing
-in release. The const tables exist either way; only *exposure* is gated,
-which is what makes the release cost genuinely zero rather than small.
+in a build that does not name it, release or debug: a feature, not a
+profile. The const tables exist either way; only *exposure* is gated,
+which is what makes the cost of leaving it out genuinely zero rather
+than small. A window that has it serves its endpoint only for a run that
+sets `FULGURITE_AGENT_ADDR` ([The agent protocol](./agent.md)).

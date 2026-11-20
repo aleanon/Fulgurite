@@ -13,11 +13,11 @@ set -euo pipefail
 cd "$(cd "$(dirname "$0")/.." && pwd)"
 LAUNCH="python3 scripts/live/launch.py --script idle-count"
 $LAUNCH --display-only || exit $?
-cargo build --release -q -p tasks-demo
+cargo build --release -q -p tasks-demo --features agent
 $LAUNCH --leg boundaries --exe target/release/tasks-demo \
     --expect-strategy Boundaries --expect-features "" \
     -- python3 scripts/idle_count.py {port} "${1:-60}"
-cargo build --release -q -p daemon
+cargo build --release -q -p daemon --features agent
 $LAUNCH --leg daemon-still --exe target/release/daemon --arg=--still \
     --expect-strategy Boundaries --expect-features "" \
     -- python3 scripts/idle_count.py {port} "${1:-60}" daemon-still

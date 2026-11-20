@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Client for the live-window agent endpoint.
 
-Newline-delimited JSON-RPC 2.0 over plain TCP — what `just tally` serves
-on FULGURITE_AGENT_ADDR (default 127.0.0.1:9230). Stdlib only. The protocol
+Newline-delimited JSON-RPC 2.0 over plain TCP — what `just run-agent`
+serves on FULGURITE_AGENT_ADDR (default 127.0.0.1:9230, the tally's own
+address, which the window's `FULGURITE_AGENT_ADDR=default` also names:
+M92/T92.95). Stdlib only. The protocol
 and this client's shape are Lumen's, so its `verifying-apps` skill
 applies here with the method set below.
 
@@ -50,7 +52,10 @@ import socket
 import sys
 import time
 
-DEFAULT_ADDR = os.environ.get("FULGURITE_AGENT_ADDR", "127.0.0.1:9230")
+# `default` tells the WINDOW to serve its program's address; for the tally
+# that is the address below, so the client dials it.
+_ENV_ADDR = os.environ.get("FULGURITE_AGENT_ADDR", "")
+DEFAULT_ADDR = _ENV_ADDR if _ENV_ADDR not in ("", "default") else "127.0.0.1:9230"
 
 
 def _split(addr: str) -> tuple[str, int]:

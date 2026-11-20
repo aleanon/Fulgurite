@@ -227,10 +227,15 @@ after `pump`, so a `layout` right after a `click` already sees the
 result — but write the check anyway; it is what makes the run a test.
 
 **Port lifecycle:** `FULGURITE_AGENT_ADDR` is **the one name** for the
-address (M48/T48.11): every turnkey window reads it in
-`fulgurite-winit`, overriding the program's own `Program::agent`
-default (showcase's is `127.0.0.1:7654`; with neither set there is no
-endpoint), and the client and drive scripts read it too. `FULGURITE_AGENT`
+address (M48/T48.11), and **the switch** (M92/T92.95): a window built
+with `agent` serves only for a run that sets it. Its value is the
+address, or `default` for the program's own `Program::agent` address
+(showcase's is `127.0.0.1:7654`, the tally's `127.0.0.1:9230`); unset,
+there is no endpoint and the window says so on stderr. The examples keep
+the endpoint behind their own `--features agent`. The client and drive
+scripts read the variable too. `app.copy` answers `matches`, not the
+clipboard's text, unless the window's run set
+`FULGURITE_AGENT_CLIPBOARD=1`. `FULGURITE_AGENT`
 still works for one release and prints a deprecation line.
 One window owns `FULGURITE_AGENT_ADDR` (default
 `127.0.0.1:9230`; the gate uses `:9231` so it never talks to your dev

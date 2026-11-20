@@ -201,13 +201,13 @@ if [[ " $LEGS " == *" windows-everything "* ]]; then windows_leg windows-everyth
 
 if [[ " $LEGS " == *" daemon "* ]]; then
     echo "== building examples/daemon's copy with hot, and the library it will swap to =="
-    (cd "$WS" && cargo build --release -q -p daemon --features hot)
-    (cd "$WS" && cargo rustc --release -q -p daemon --lib --crate-type cdylib --features hot \
+    (cd "$WS" && cargo build --release -q -p daemon --features hot,agent)
+    (cd "$WS" && cargo rustc --release -q -p daemon --lib --crate-type cdylib --features hot,agent \
         --target-dir "$WS/target/reload")
     # The drive waits for the first swap, then edits the copy: that build
     # lands with no agent call and no timer -- `--still` has none -- so only
     # the window scheduling a windowless step on `Built` can take the swap.
-    $LAUNCH --leg daemon --exe "$WS/target/release/daemon" --arg=--still --env FULGURITE_HOT_FEATURES=hot \
+    $LAUNCH --leg daemon --exe "$WS/target/release/daemon" --arg=--still --env FULGURITE_HOT_FEATURES=hot,agent \
         --expect-strategy Boundaries --expect-features reload \
         -- python3 scripts/hot_window_drive.py {port} --daemon "$WS/daemon/src/lib.rs"
 fi
