@@ -13,6 +13,10 @@
 #   * METADATA: each has a description and a repository;
 #   * VERSIONS: each normal or build dependency on another workspace crate
 #     carries a version beside its path.
+#   * SHARED VERSIONS (R-g-deps-11): an external dependency two or more
+#     manifests name is a `[workspace.dependencies]` entry, named with
+#     `workspace = true` -- except where SHARED_EXEMPT says why not -- and
+#     the coupled pairs are one version each in Cargo.lock (COUPLED).
 #   * MSRV (R-g-deps-8): every workspace package states a `rust-version`,
 #     and it is the major.minor `rust-toolchain.toml` pins, which reaches
 #     no consumer by itself.
@@ -22,6 +26,10 @@
 set -uo pipefail
 cd "$(cd "$(dirname "$0")/.." && pwd)"
 
+# The lock as committed, read before cargo runs: `cargo metadata` rewrites
+# a lock it can resolve differently, which would hide a second version of a
+# coupled crate from the check below.
+lock=$(cat Cargo.lock)
 meta=$(cargo metadata --offline --format-version 1 --no-deps 2>/dev/null) || {
     echo "manifests: cargo metadata failed -- not a verdict" >&2
     exit 1
@@ -64,10 +72,46 @@ for c in $libs; do
         grep -qx "$f" <<<"$list" || no_licence="$no_licence $c:$f"
     done
 done
+# winit: the window crate takes it without its default back ends
+# (M92/T92.20), and `examples/wake-gate` with them, on purpose.
+SHARED_EXEMPT='winit'
+COUPLED='accesskit ttf-parser'
+shared=$(SHARED_EXEMPT="$SHARED_EXEMPT" python3 - <<'PY'
+import glob, os, tomllib
+exempt = set(os.environ["SHARED_EXEMPT"].split())
+ws = tomllib.load(open("Cargo.toml", "rb"))
+members = ws["workspace"]["members"]
+names = {}
+for m in members:
+    d = tomllib.load(open(os.path.join(m, "Cargo.toml"), "rb"))
+    tables = [d.get(k, {}) for k in ("dependencies", "dev-dependencies", "build-dependencies")]
+    for t in d.get("target", {}).values():
+        tables += [t.get(k, {}) for k in ("dependencies", "dev-dependencies")]
+    for t in tables:
+        for name, v in t.items():
+            if isinstance(v, dict) and ("path" in v or v.get("workspace")):
+                continue
+            names.setdefault(name, []).append(m)
+for name, ms in sorted(names.items()):
+    if len(ms) > 1 and name not in exempt:
+        print("%s: its version is written in %d manifests (%s), not once in [workspace.dependencies]" % (name, len(ms), ", ".join(ms)))
+PY
+) || { echo "manifests: reading the members' manifests failed -- not a verdict" >&2; exit 1; }
+for c in $COUPLED; do
+    v=$(awk -v n="$c" '$0 == "name = \"" n "\"" { getline; print }' <<<"$lock" | sort -u)
+    k=$(grep -c . <<<"$v" || true)
+    if [ "$k" -ne 1 ]; then
+        shared="$shared${shared:+
+}$c: $k versions in Cargo.lock ($(tr '\n' ' ' <<<"$v")), want 1"
+    fi
+done
+problems="$problems${shared:+
+$shared}"
+problems=$(grep . <<<"$problems" || true)
 n_meta=$(grep -c . <<<"$problems" || true)
 jq_count() { python3 -c 'import json,sys; print(len(json.load(sys.stdin)["packages"]))' <<<"$meta"; }
 n_lic=$(wc -w <<<"$no_licence")
-echo "manifests: $(jq_count) packages, MSRV pin $pin; $n_libs library crates (bound >= 10); without a licence text in their package: $n_lic (bound 0); metadata, version or MSRV problems: $n_meta (bound 0)"
+echo "manifests: $(jq_count) packages, MSRV pin $pin; $n_libs library crates (bound >= 10); without a licence text in their package: $n_lic (bound 0); metadata, version, shared-version or MSRV problems: $n_meta (bound 0)"
 fail=0
 if [ "$n_libs" -lt 10 ]; then
     echo "manifests: read $n_libs library crates under crates/, expected at least 10 -- the read is blind" >&2

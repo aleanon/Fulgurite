@@ -36,7 +36,7 @@ fulgurite = { path = "../fulgurite", version = "0.1.0" }
 # Shaping proper: cluster-correct segmentation, Arabic joining, Indic
 # reordering. `unicode-bidi` orders the runs; rustybuzz shapes each.
 rustybuzz = "0.20"
-unicode-bidi = "0.3"
+unicode-bidi = { workspace = true }
 # UAX #14 line-break opportunities for `Shaper`'s greedy breaker
 # (M81/T81.2, docs/plan-shaped-paint.md "The shaper"): one crate, no
 # dependencies of its own. K81e's fallback, if the feature's price

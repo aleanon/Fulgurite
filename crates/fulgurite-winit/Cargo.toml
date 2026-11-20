@@ -327,8 +327,8 @@ fulgurite-agent = { path = "../fulgurite-agent", version = "0.1.0", optional = t
 # **Without its default features** (M92/T92.20): they turn `winit/x11` and
 # `winit/wayland` back on, which would put both display servers into an
 # X11-only `a11y` build. What is named is the rest of that default set.
-accesskit_winit = { version = "0.34", optional = true, default-features = false, features = ["accesskit_unix", "async-io", "rwh_06"] }
-serde_json = { version = "1", optional = true }
+accesskit_winit = { workspace = true, optional = true, features = ["accesskit_unix", "async-io", "rwh_06"] }
+serde_json = { workspace = true, optional = true }
 # M37/T37.2: a window that rebuilds its application as a library and swaps
 # to it (`hot`). The loader and its `unsafe` live in the reload crate.
 fulgurite-reload = { path = "../fulgurite-reload", version = "0.1.0", features = ["window"], optional = true }

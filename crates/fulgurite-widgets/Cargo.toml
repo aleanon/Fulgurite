@@ -14,7 +14,7 @@ fulgurite = { path = "../fulgurite", version = "0.1.0", default-features = false
 # takes neither — links none of its tables (docs/results-embedded.md).
 unicode-segmentation = { version = "1", optional = true, default-features = false }
 # Only under `reload`, exactly as `fulgurite` gates its own.
-serde_json = { version = "1", optional = true }
+serde_json = { workspace = true, optional = true }
 
 [features]
 default = ["std"]

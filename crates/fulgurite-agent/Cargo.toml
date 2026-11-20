@@ -34,7 +34,7 @@ name = "fulgurite_agent"
 # An agent without it is not the surface this crate exists to provide.
 # `docs/plan-review-fixes.md` F2.5.
 fulgurite = { path = "../fulgurite", version = "0.1.0", features = ["observe"] }
-serde_json = "1"
+serde_json = { workspace = true }
 
 [dev-dependencies]
 # `observe` is on because the tests read the roles and values widgets

@@ -24,4 +24,4 @@ fulgurite = { path = "../../crates/fulgurite", features = ["reload"] }
 fulgurite-widgets = { path = "../../crates/fulgurite-widgets", features = ["reload"] }
 fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["fonts", "reload"] }
 fulgurite-reload = { path = "../../crates/fulgurite-reload", features = ["window"] }
-serde = { version = "1", features = ["derive"] }
+serde = { workspace = true, features = ["derive"] }

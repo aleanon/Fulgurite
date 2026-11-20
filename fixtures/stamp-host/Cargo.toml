@@ -9,7 +9,7 @@ publish = false
 [dependencies]
 fulgurite = { path = "../../crates/fulgurite", features = ["reload"] }
 fulgurite-reload = { path = "../../crates/fulgurite-reload" }
-libloading = "0.8"
+libloading = { workspace = true }
 # M81/T81.1: compare with the shell's fields too (`session::abi_fields`),
 # as a window's loader does; `shaping` builds the loader with the shell's
 # shaper, for the accepting half of the pair.

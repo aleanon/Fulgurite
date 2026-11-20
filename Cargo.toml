@@ -68,6 +68,23 @@ rust-version = "1.94"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/aleanon/Fulgurite"
 
+# Versions two or more manifests share, and the coupled pairs, stated once
+# (M92/T92.97, R-g-deps-11). A member names one with `workspace = true` and
+# keeps its own `features` and `optional`. `accesskit` and `accesskit_winit`
+# move together (the adapter is built against one accesskit), as do
+# `ttf-parser` and fontdue's own; `scripts/check_manifests.sh` holds the
+# lock to one version of each. The two without default features are
+# declared without them, so a member that wants none keeps none.
+[workspace.dependencies]
+serde = "1"
+serde_json = "1"
+libloading = "0.8"
+fontdue = "0.9"
+unicode-bidi = "0.3"
+accesskit = "0.25"
+accesskit_winit = { version = "0.34", default-features = false }
+ttf-parser = { version = "0.25", default-features = false }
+
 [profile.bench-opt]
 inherits = "release"
 debug = true

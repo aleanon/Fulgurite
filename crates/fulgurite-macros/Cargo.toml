@@ -35,7 +35,7 @@ trybuild = "1"
 # the way a hot window library does (R5-F10).
 fulgurite-shell = { path = "../fulgurite-shell", features = ["fonts", "reload"] }
 fulgurite-reload = { path = "../fulgurite-reload", features = ["window"] }
-serde = { version = "1", features = ["derive"] }
+serde = { workspace = true, features = ["derive"] }
 
 [features]
 # Keep the generated accessor out of line: code size O(fields per

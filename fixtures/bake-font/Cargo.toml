@@ -10,7 +10,7 @@ publish = false
 # writes Rust source. `fontdue` is a std crate and stays on this side of
 # the line -- which is the whole reason M13/T13.7 exists.
 [dependencies]
-fontdue = "0.9"
+fontdue = { workspace = true }
 # For `Baked::leak`: a baked face as the core's own type, in a host
 # process, so a test or a desktop preview draws what the generated source
 # would. No features: the embedded fixture's tests depend on this crate

@@ -24,5 +24,5 @@ fulgurite = { path = "../../crates/fulgurite", features = ["observe"] }
 # The widgets' `observe` impls are gated on the widgets crate's own
 # feature, not core's (`docs/results-widget-crate.md`, "One feature seam").
 fulgurite-widgets = { path = "../../crates/fulgurite-widgets", features = ["observe"] }
-accesskit = "0.25"
-serde_json = "1"
+accesskit = { workspace = true }
+serde_json = { workspace = true }

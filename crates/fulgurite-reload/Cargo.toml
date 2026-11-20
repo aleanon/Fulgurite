@@ -20,7 +20,7 @@ fulgurite = { path = "../fulgurite", version = "0.1.0", features = ["reload"] }
 # a cycle; and the loader's `unsafe` lives here because nothing else in
 # `crates/` may hold any.
 fulgurite-shell = { path = "../fulgurite-shell", version = "0.1.0", features = ["fonts", "reload"], optional = true }
-libloading = { version = "0.8", optional = true }
+libloading = { workspace = true, optional = true }
 
 [features]
 window = ["dep:fulgurite-shell", "dep:libloading"]
@@ -28,7 +28,7 @@ window = ["dep:fulgurite-shell", "dep:libloading"]
 [dev-dependencies]
 # M49/T49.4: `tests/one_path.rs` builds a real application.
 fulgurite-widgets = { path = "../fulgurite-widgets", features = ["reload"] }
-serde = { version = "1", features = ["derive"] }
+serde = { workspace = true, features = ["derive"] }
 
 [[test]]
 name = "one_path"

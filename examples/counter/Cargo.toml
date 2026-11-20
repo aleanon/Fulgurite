@@ -11,4 +11,4 @@ fulgurite-widgets = { path = "../../crates/fulgurite-widgets", features = ["obse
 fulgurite = { path = "../../crates/fulgurite", features = ["observe"] }
 fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["lint"] }
 fulgurite-agent = { path = "../../crates/fulgurite-agent" }
-serde_json = "1"
+serde_json = { workspace = true }

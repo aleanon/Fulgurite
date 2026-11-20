@@ -22,7 +22,7 @@ fulgurite-winit = { path = "../../crates/fulgurite-winit", default-features = fa
 # the same `Session::agent` the window answers with.
 fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["fonts", "agent"] }
 fulgurite-agent = { path = "../../crates/fulgurite-agent" }
-serde_json = "1"
+serde_json = { workspace = true }
 
 [features]
 # The agent endpoint (M92/T92.95, R-g-robust-2): its own feature, off by

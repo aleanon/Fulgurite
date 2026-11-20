@@ -24,9 +24,9 @@ fulgurite-macros = { path = "../fulgurite-macros", version = "0.1.0", optional =
 # Dev-surface deps (S9: one gate, zero release cost). Hot reload (S7)
 # serializes keep-fields as JSON — debuggability and per-field fallback
 # beat compactness on a dev-only path.
-serde = { version = "1", features = ["derive"], optional = true }
-serde_json = { version = "1", optional = true }
-accesskit = { version = "0.25", optional = true }
+serde = { workspace = true, features = ["derive"], optional = true }
+serde_json = { workspace = true, optional = true }
+accesskit = { workspace = true, optional = true }
 
 [features]
 # Three tiers, all default-on, in the shape serde and hashbrown use
@@ -102,7 +102,7 @@ transitions = []
 # features itself; `just release-shape` builds with a cfg under which
 # core refuses to compile with `observe` or `reload` on.
 fulgurite-widgets = { path = "../fulgurite-widgets" }
-serde = { version = "1", features = ["derive"] }
+serde = { workspace = true, features = ["derive"] }
 
 [[test]]
 name = "reload"

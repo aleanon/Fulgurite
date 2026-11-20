@@ -8,4 +8,4 @@ publish = false
 
 [dependencies]
 fulgurite = { path = "../../crates/fulgurite", features = ["reload"] }
-libloading = "0.8"
+libloading = { workspace = true }

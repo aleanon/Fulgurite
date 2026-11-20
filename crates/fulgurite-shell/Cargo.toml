@@ -11,7 +11,7 @@ repository.workspace = true
 # Real glyph rasterization for the software renderer. Optional: the
 # headless oracle and every test work without it, on the block-metrics
 # stand-in. See src/text.rs.
-fontdue = { version = "0.9", optional = true }
+fontdue = { workspace = true, optional = true }
 # M86/T86.1: `transitions`, because this host is what writes
 # `NodeState::pointer_mix`, so it is what needs `ops::shaded` to read it.
 fulgurite = { path = "../fulgurite", version = "0.1.0", features = ["transitions"] }
@@ -26,7 +26,7 @@ wide = { version = "0.7", optional = true, default-features = false }
 # M37/T37.1: the agent's bridge to a session lives with the tree, so it
 # moved here from the window crate (`session::Live`). Behind `agent`.
 fulgurite-agent = { path = "../fulgurite-agent", version = "0.1.0", optional = true }
-serde_json = { version = "1", optional = true }
+serde_json = { workspace = true, optional = true }
 # M81/T81.1 (D1 a, docs/plan-shaped-paint.md): the shaper, behind
 # `shaping` below. The text crate names only `fulgurite` in its own
 # dependencies, so this edge forms no cycle.
@@ -35,7 +35,7 @@ fulgurite-text = { path = "../fulgurite-text", version = "0.1.0", optional = tru
 # below. The version and the two features fontdue 0.9 already builds it
 # with (`no-std-float`, `opentype-layout`, default features off), so the
 # graph gains no package and no feature: 0 new crates (C32).
-ttf-parser = { version = "0.25", optional = true, default-features = false, features = ["no-std-float", "opentype-layout"] }
+ttf-parser = { workspace = true, optional = true, features = ["no-std-float", "opentype-layout"] }
 # M83/T83.1 (D1 b, docs/plan-gpu-extension.md): `backend::BackendTarget`
 # carries the window as raw handles, so the shell can hold the `Backend`
 # trait without naming winit. Optional, enabled by `session` (where the
@@ -237,11 +237,11 @@ fulgurite-widgets = { path = "../fulgurite-widgets", features = ["reload", "obse
 fulgurite = { path = "../fulgurite", features = ["reload"] }
 # M49/T49.0: `tests/reload_schema.rs` keeps serde structs whose shape
 # changes between two builds.
-serde = { version = "1", features = ["derive"] }
+serde = { workspace = true, features = ["derive"] }
 # M81/T81.3: `tests/alloc_gate.rs` `mod complex` counts what one
 # `BidiInfo` costs, so a changing right-to-left label is held to exactly
 # that. The version the text crate's shaper uses, so it is one crate.
-unicode-bidi = "0.3"
+unicode-bidi = { workspace = true }
 
 # M34/T34.1: needs the oracle compiled in; `just test` runs it with the
 # feature (`dev-shape`).
