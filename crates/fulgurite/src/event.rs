@@ -463,7 +463,7 @@ pub enum Event {
     /// and to no node: it is addressed to the application, not to a
     /// widget. A **drawn** menu's choice never becomes this event; the
     /// host takes it from the row list that consumed the release
-    /// ([`Node::take_menu`](crate::widget::Node::take_menu)), and both end
+    /// (`Node::take_menu`, a method the `std` tier adds), and both end
     /// in the same hook. `Event` stays 16 B (`tests/modifiers.rs`).
     Menu { id: u32 },
 }
@@ -1341,7 +1341,7 @@ pub trait App: Sized {
     /// is applied on the spot through [`App::apply`], after dispatch and
     /// before [`App::update_marked`], so what it changed is on screen in
     /// the frame that drained it. `None` — the default — and the
-    /// descriptor is a job's: [`App::job_for`] and the spawner on `std`,
+    /// descriptor is a job's: `App::job_for` and the spawner on `std`,
     /// counted and dropped where there is neither.
     ///
     /// **This is how a timer reaches an application below `std`.** A job
@@ -1350,7 +1350,7 @@ pub trait App: Sized {
     /// for a firing that only changes state: no worker thread, and one
     /// frame sooner.
     ///
-    /// A static function, like [`App::job_for`]: the answer is decided
+    /// A static function, like `App::job_for` (which is `std`'s): the answer is decided
     /// by the build loaded when the descriptor is drained, and nothing
     /// is in flight afterwards, so a reload has nothing to carry
     /// (`docs/events-decision.md`, rule 3).

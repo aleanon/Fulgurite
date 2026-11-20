@@ -523,6 +523,12 @@ check-extra: floats thumb wire32 stack gpu simd threads book agent-symbols clipb
     # Release-shape rustdoc: `--workspace` hides broken links that point at
     # items which only exist behind `observe`/`reload`.
     RUSTDOCFLAGS="-D warnings" cargo doc -p fulgurite --no-deps
+    # M92/T92.94 (R-g-close-46): the alloc tier's docs. A link to an item
+    # only `std` has (`Node::take_menu`, `App::job_for`, the request
+    # queue) resolves in every build above and failed here: 5 unresolved
+    # links, and no recipe built this tier. The leaf tier is not held:
+    # it reads 35, mostly module docs naming the arena containers.
+    RUSTDOCFLAGS="-D warnings" cargo doc -p fulgurite --no-deps --no-default-features --features alloc
     cargo build --release -p binsize
     @ls -l target/release/binsize | awk '{print "binsize: " $5 " bytes"}'
 

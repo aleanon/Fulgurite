@@ -731,8 +731,8 @@ pub struct Refusals {
     /// Timer firings that came due with no room in the outbox, counted
     /// instead of delivered.
     pub coalesced: u64,
-    /// Platform requests a full [`Requests`](crate::request::Requests)
-    /// refused (M92/T92.91, R-g-close-20). Always 0 without `std`, where
+    /// Platform requests a full `Requests` queue (the `request` module,
+    /// which is `std`'s) refused (M92/T92.91, R-g-close-20). Always 0 without `std`, where
     /// no window drains the queue.
     pub requests: usize,
 }

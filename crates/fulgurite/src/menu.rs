@@ -11,7 +11,7 @@
 //!
 //! What a chosen entry *means* reaches the application as its `id`, one
 //! `u32`, through one hook, whichever route chose it: a drawn row taken
-//! with [`Node::take_menu`](crate::widget::Node::take_menu), or a native
+//! with `Node::take_menu` (a method the `std` tier adds), or a native
 //! activation posted as [`Event::Menu`](crate::event::Event::Menu). An
 //! id is data, so a hot swap keeps it meaningful where a captured closure
 //! would not (`docs/events-decision.md` rule 3).
