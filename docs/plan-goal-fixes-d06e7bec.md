@@ -1934,6 +1934,30 @@ R-g-emb-12).
   allocator and a repeater sized past it, recording what happens today
   (an abort). Whether frame-path growth degrades instead is filed as
   `R-g-close-n` with the measurement; it is not designed here.
+- **Built 2026-11-20.**
+  - R-g-emb-13: the book's embedded chapter ends with "What you must
+    bring, and what has been proven": one gated target, qemu only and
+    no board, the FPU assumed by the figures and not needed to build,
+    the frame loop hand-assembled from `pass::` because no firmware runs
+    on the driver (T92.30's +4,040 B against K4's 550; R-g-close-25's
+    1,052 B of gesture steps named), what the firmware brings, and what
+    has been shown under qemu. Its opening no longer calls embedded the
+    target the design is built around without that qualification. The
+    red was the contradiction, as written.
+  - R-g-close-1 and R-g-close-2 are cited there as built and linked,
+    never run, and not a claim of the ceiling.
+  - R-g-robust-4: `fixtures/embedded/tests/heap_exhaustion.rs`, in
+    `just thumb`. Under a 64 KB cap a 4,096-row window asks 786,768 B and
+    the child ends on SIGABRT, "memory allocation of 360448 bytes
+    failed"; a 16-row window peaks at 3,408 B and completes. Stated in
+    the core's manifest, the book's tier section and
+    `docs/results-embedded.md` ("When the heap runs out"). Degrading
+    instead is R-g-close-53.
+  - R-g-close-50, which T92.44 left here: fixed, since T92.96 had
+    landed and `crate::edit` could take the gate. `TextArea`'s desktop
+    keys and `edit::{WORD, JUMP, word_at, line_at}` are the `editing`
+    feature's; red by `tests/leaf_editing.rs`'s new case ("Ctrl+A was
+    consumed by the leaf tier's text area").
 
 **T92.49 — the embedded comparison arm** (R-g-critic-1's embedded
 half; D5). Last in the phase, because before T92.43 the firmware draws

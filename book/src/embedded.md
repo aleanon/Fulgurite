@@ -1,10 +1,12 @@
 # Embedded and `no_std`
 
-This is the target the whole design is built around, and the chapter is
+The design's constraints come from this target, and the chapter is
 short because most of the work shows up elsewhere: the escape hatches
 being explicit, `Style` being budgeted per byte, animation having no
 clock, images carrying an id rather than pixels. All of that is this
-chapter's constraint, spent early.
+chapter's constraint, spent early. What has been *shown* on a device is
+narrower than what the design was shaped for, and the last section says
+exactly what: read it before choosing the framework for a product.
 
 ## Three tiers, all additive
 
@@ -148,3 +150,51 @@ static shape buys. That check is on *depth*, through a model; a widget
 with a large local of its own overflows at any depth, so the stack a
 frame really uses is measured under qemu by `just stack`, and
 `docs/results-embedded.md` has the figures.
+
+## What you must bring, and what has been proven
+
+The device every figure here is measured for is `docs/plan-embedded.md`
+T13.0's: a Cortex-M4F (`thumbv7em-none-eabihf`) with 128 KB of RAM,
+512 KB of flash and a 320 by 240 panel with its own memory. Against that:
+
+- **What runs is a fixture under an emulator.** `fwq` runs under qemu's
+  `mps2-an386` board, the only firmware that runs at all. No board has
+  been brought up and no panel driven: there is no vector table for a
+  real part, no peripheral, no bus timing. Every stack and pixel figure is
+  qemu's, and none is a time.
+- **One target is gated.** The flash ceiling, the per-task budget and the
+  stack budget judge `thumbv7em-none-eabihf` at the leaf tier, on the
+  `size` profile. A Cortex-M0 class part without an FPU
+  (`thumbv6m-none-eabi`) and a RISC-V one (`riscv32imc-unknown-none-elf`)
+  build and link with no change, and nothing has run on either;
+  `docs/results-review-d06e7bec.md` §7 (R-g-close-1 and R-g-close-2) has
+  what each costs and why neither is a claim.
+- **The FPU is not required to build, and is assumed by the figures.**
+  The framework is `f32` throughout, so on a part without one every
+  coordinate goes through soft-float; the M0 build above is larger for
+  it, and no M0 figure is gated.
+- **The frame loop is yours.** A firmware calls the passes in order
+  itself (`pass::dispatch`, the bindings, `pass::layout_with`,
+  `pass::paint`), as `fixtures/embedded` does. The frame driver the
+  desktop host runs on (`fulgurite::driver`) is in the core and builds
+  for the target, but no firmware runs on it: carrying it cost the
+  interactive firmware 4,040 bytes over the hand-assembled loop, against
+  a per-task budget of 550, and 1,052 of them are its touch and gesture
+  steps, which are in the sequence whether a device has a touch panel or
+  not (`docs/results-embedded.md`, "The frame driver, on a firmware").
+- **You bring the panel, the input and the clock.** The framework hands
+  you rows of pixels to send (through `fulgurite-device`'s `Band`, in
+  RGB565 or a format of yours) and the region that changed; the bus
+  write, the panel's command set and flushing are the firmware's. Input
+  arrives as events you construct from your keypad or touch controller.
+  A timer needs a clock you read (`App::now`). A face is baked ahead of
+  time (`fixtures/bake-font`) and lives in flash.
+- **What it supplies, shown under qemu:** the tree, layout and events
+  with no allocator, bindings, retention over a fixed array, and a
+  partial update that sends only what changed: a label change sends 209
+  of the panel's 76,800 pixels, with 9,440 bytes of RAM for the tree,
+  the retention and the line buffer (`docs/results-embedded.md`,
+  "Partial update, assembled"). A caret appearing still sends the whole
+  panel, which that section explains.
+- **No other framework has been measured beside it on a device.**
+
