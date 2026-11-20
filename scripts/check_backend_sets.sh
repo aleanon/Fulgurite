@@ -97,12 +97,15 @@ N=--no-default-features
 row "1 X11 only"            $W "$N --features x11,software"            wayland=0 csd=0 drm=0 x11=+ softbuffer=+
 row "2 X11 only, a11y"      $W "$N --features x11,software,a11y"       wayland=0 csd=0 drm=0 x11=+
 row "3 Wayland only"        $W "$N --features wayland,software"        x11=0 csd=0 drm=0 wayland=+
-# The default set (decision D7): both display servers, no decoration
-# stack, no KMS. Also the positive control for `wayland` and `x11`.
-row "4 default"             $W ""                             wayland=+ x11=+ csd=0 drm=0 softbuffer=+
-# The positive controls for `csd` and `drm`: each feature brings its own.
-row "5 decorations on"      $W "--features wayland-csd-adwaita" csd=+ drm=0
-row "6 KMS on"              $W "--features kms"               drm=+ csd=0
+# The default set: both display servers and the Adwaita decorations
+# (the owner's decision of 2026-11-20, reversing D7's removal of them),
+# no KMS. Also the positive control for `wayland`, `x11` and `csd`.
+row "4 default"             $W ""                             wayland=+ x11=+ csd=+ drm=0 softbuffer=+
+# The same set without the decorations: the feature, and nothing else in
+# the default, brings tiny-skia and ab_glyph.
+row "5 default, decorations off" $W "$N --features clipboard,software,x11,x11-dlopen,wayland,wayland-dlopen" csd=0 drm=0
+# The positive control for `drm`: KMS brings its own.
+row "6 KMS on"              $W "--features kms"               drm=+
 # The named leaks.
 row "7 leak: clipboard"     $W "$N --features wayland,software,clipboard" x11=+
 row "8 leak: every GPU back end" $W "$N --features x11,gpu"   wayland=+

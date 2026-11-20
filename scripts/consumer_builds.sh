@@ -128,13 +128,11 @@ cmd_size() {
     build gpu-only --no-default-features --features desktop,gpu || return 1
     build gpu-only-vulkan --no-default-features --features desktop,gpu-vulkan || return 1
     echo "consumers: .text: gpu-only $(text "$OUT/minimal-gpu-only") B (gpu, with the software presenter: $(text "$OUT/minimal-gpu") B, so the presenter is $(( $(text "$OUT/minimal-gpu") - $(text "$OUT/minimal-gpu-only") )) B); gpu-only with gpu-vulkan $(text "$OUT/minimal-gpu-only-vulkan") B (with the presenter: $(text "$OUT/minimal-gpu-vulkan") B)"
-    # What the default set no longer carries (decision D7), each over the
-    # default: the Adwaita decoration stack, and softbuffer's KMS presenter.
-    build csd --features fulgurite-winit/wayland-csd-adwaita || return 1
+    # What the decorations cost (in the default since the owner's decision
+    # of 2026-11-20), and what softbuffer's KMS presenter would add.
+    build nocsd --no-default-features --features software,fulgurite-winit/clipboard,fulgurite-winit/x11-dlopen,fulgurite-winit/wayland-dlopen || return 1
     build kms --features fulgurite-winit/kms || return 1
-    # The default set as it was before T92.20, for the same-commit comparison.
-    build before --features fulgurite-winit/wayland-csd-adwaita,fulgurite-winit/kms || return 1
-    echo "consumers: .text over the default: wayland-csd-adwaita +$(( $(text "$OUT/minimal-csd") - $(text "$OUT/minimal-default") )) B, kms +$(( $(text "$OUT/minimal-kms") - $(text "$OUT/minimal-default") )) B; with both (the default set before T92.20) $(text "$OUT/minimal-before") B"
+    echo "consumers: .text: the default without wayland-csd-adwaita $(text "$OUT/minimal-nocsd") B, so the decorations are +$(( $(text "$OUT/minimal-default") - $(text "$OUT/minimal-nocsd") )) B; kms over the default +$(( $(text "$OUT/minimal-kms") - $(text "$OUT/minimal-default") )) B (the default set before T92.20)"
 }
 
 need_display() {

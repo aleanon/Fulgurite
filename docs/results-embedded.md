@@ -1341,7 +1341,7 @@ this row, either way:
 
 | | headline |
 |---|---:|
-| `examples/minimal` `.text` | **2,449,606 B** |
+| `examples/minimal` `.text` | **2,848,006 B** |
 
 The row was 2,811,158 B at M82/T82.7 and 2,828,326 B at M89
 (`docs/results-paint-vocabulary.md`, `docs/results-windows.md`), each
@@ -1355,7 +1355,10 @@ M92/T92.25**, inside the tolerance, so the gate did not fire and the row
 was moved by hand: the six test hooks left the default window
 (R-g-api-14), and with them the headless shot's copy of the frame path.
 2,487,862 B before that commit and 2,449,606 B after, the same build
-with `fulgurite-winit/test-hooks` 2,492,790 B. Shown red by its plant
+with `fulgurite-winit/test-hooks` 2,492,790 B. **And by +398,400 B
+(+16.26%) on 2026-11-20**, when the owner put the Adwaita decoration
+stack back in the default (D7 reversed, `docs/results-consumers.md`); the
+gate fired on it as it should, and the row was moved. Shown red by its plant
 (`scripts/selftest/plants/build/minimal-size-a11y.sh`): with
 `fulgurite-winit/a11y` in minimal's manifest `.text` is 5,772,950 B,
 +2,913,712 B (+101.91%) against the headline of its day, and the gate

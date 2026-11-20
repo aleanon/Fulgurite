@@ -1130,6 +1130,12 @@ found" section rather than silently replacing itself.
     - Its own tasks missed two things `just ci` refused, both visible
       only in a clean checkout: a log written into a directory that did
       not exist yet, and a launcher script missing from the live list.
+  - **D7 reversed by the owner, 2026-11-20:** the Adwaita decoration
+    stack is back in the window crate's default, so a default window on
+    GNOME's Wayland session has a frame. It also brings the tray's size
+    gate (K90c) back under its bound with the bound unchanged
+    (`docs/results-desktop-integration.md`, "K90c: the decorations
+    return").
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

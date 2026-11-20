@@ -33,6 +33,7 @@ desktop = [
     "fulgurite-winit/clipboard",
     "fulgurite-winit/x11-dlopen",
     "fulgurite-winit/wayland-dlopen",
+    "fulgurite-winit/wayland-csd-adwaita",
 ]
 # One display server each, and nothing else.
 x11 = ["fulgurite-winit/x11"]

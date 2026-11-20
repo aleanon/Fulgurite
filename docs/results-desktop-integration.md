@@ -767,6 +767,18 @@ and is still red.
    opt-in for the reasons given there. Removing `async-process` needs a
    change in zbus itself.
 
+### K90c: the decorations return (2026-11-20, M92, R-g-close-33)
+
+**The owner chose option 3 below**: the Adwaita decoration stack is in
+the window crate's default set again (and in `examples/minimal`'s and the
+showcase's, which spell the default out). The tray's two sides both link
+it, so the process-spawning code they share is counted on the plain side
+again. `just tray-symbols` then reads 5,786,656 B -> 9,068,424 B, a delta
+of **3,281,768 B against the bound of 3,300,000 B: 18,232 B under**, and
+passes. The bound is unchanged. `tray-no-tracing` reads 3,069,864 B and
+the size recipe 3,080,168 B. The default window pays +383,360 B of
+`.text` for its frame (`docs/results-consumers.md`).
+
 ### K90c: this repository has nothing to recover (2026-11-20, M92, R-g-close-33)
 
 **The gate is still red and is left red.** At `5749d946` `just

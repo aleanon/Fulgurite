@@ -24,7 +24,7 @@ fulgurite-widgets = { path = "../../crates/fulgurite-widgets" }
 # default feature below. So `--no-default-features --features agent,gpu`
 # is the showcase on the GPU alone, with no softbuffer and no fallback,
 # which `just present-rate` runs.
-fulgurite-winit = { path = "../../crates/fulgurite-winit", default-features = false, features = ["vector-text", "clipboard", "x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
+fulgurite-winit = { path = "../../crates/fulgurite-winit", default-features = false, features = ["vector-text", "clipboard", "x11", "x11-dlopen", "wayland", "wayland-dlopen", "wayland-csd-adwaita"] }
 # `image` (M84/T84.3): the Image demo's GIF is decoded at boot
 # (`catalog::spin`). Default-off in the shell, so this asks for it; the
 # window crate's default count does not move (docs/results-images.md T84.1).

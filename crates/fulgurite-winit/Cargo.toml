@@ -135,7 +135,7 @@ a11y = ["dep:accesskit_winit", "fulgurite-shell/a11y"]
 # its display server writes `default-features = false` and names what it
 # runs on **and what it draws with**: `software`, a `gpu` feature, or
 # both.
-default = ["clipboard", "software", "x11", "x11-dlopen", "wayland", "wayland-dlopen"]
+default = ["clipboard", "software", "x11", "x11-dlopen", "wayland", "wayland-dlopen", "wayland-csd-adwaita"]
 # **The software presenter** (M92/T92.22): softbuffer, and the `Software`
 # backend that blits the canvas through it. Default-ON. It is what a
 # window draws with when no GPU feature is on, and what a window falls
@@ -170,14 +170,20 @@ x11 = ["winit/x11", "softbuffer?/x11"]
 x11-dlopen = ["x11", "softbuffer?/x11-dlopen"]
 # `wayland`: a window on a Wayland compositor. **It draws no title bar of
 # its own**: where the compositor draws none either (GNOME's does not),
-# the window has no frame unless `wayland-csd-adwaita` is on.
+# the window has no frame unless `wayland-csd-adwaita` is on, which the
+# default set turns on.
 wayland = ["winit/wayland", "softbuffer?/wayland"]
 # libwayland loaded when the window opens instead of linked (see
 # `x11-dlopen`).
 wayland-dlopen = ["wayland", "winit/wayland-dlopen", "softbuffer?/wayland-dlopen"]
 # Client-side decorations in the Adwaita style, for a compositor that
-# draws none. **Default-OFF**: it links a second rasteriser and a second
-# font stack (tiny-skia, ab_glyph) beside the framework's own.
+# draws none. **Default-ON** (the owner's decision, 2026-11-20, reversing
+# T92.20's removal): a default window on GNOME's Wayland session has a
+# frame to drag and resize by. It links a second rasteriser and a second
+# font stack (tiny-skia, ab_glyph) beside the framework's own; a build for
+# a compositor that draws its own frames, or for X11 alone, names the
+# window crate's features without it (docs/results-consumers.md has the
+# cost).
 wayland-csd-adwaita = ["wayland", "winit/wayland-csd-adwaita"]
 # softbuffer's DRM/KMS presenter. **Default-OFF, and no window of this
 # crate reaches it**: winit has no KMS back end, so it serves only a

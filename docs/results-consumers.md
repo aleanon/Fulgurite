@@ -209,7 +209,15 @@ softbuffer's KMS presenter left it.
   their relatives: a second rasteriser and a second font stack), and
   `kms` **+21,392 B** and 7 crates. Together they are 404,624 B, 14.0%
   of the old default, and 16 crates.
-- **Why the decoration stack is out** (D7 left it to this measurement).
+- **The decoration stack is back in the default** (the owner's
+  decision of 2026-11-20, after reading the figures below): a default
+  window on GNOME's Wayland session has a frame again, and every default
+  window pays the +383,360 B. The table above was measured before that
+  decision, so its **default** row is the default without decorations;
+  `just consumers size` prints both today. What follows is the case
+  T92.20 made for leaving it out, kept as the record of what was
+  weighed.
+- **Why the decoration stack was out** (D7 left it to this measurement).
   It is 13.3% of the old default's `.text`, for code that runs only on a
   Wayland compositor that draws no title bar. It is one feature to put
   back. **The cost of leaving it out is real**: on such a compositor

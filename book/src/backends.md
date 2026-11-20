@@ -131,7 +131,7 @@ cargo build -p minimal --no-default-features --features desktop,gpu        # the
 |---|---|---|
 | `x11`, `x11-dlopen` | a window on an X server; the second loads libX11 at start instead of linking it | yes |
 | `wayland`, `wayland-dlopen` | a window on a Wayland compositor, likewise | yes |
-| `wayland-csd-adwaita` | a title bar and frame drawn by the window itself | no |
+| `wayland-csd-adwaita` | a title bar and frame drawn by the window itself | yes |
 | `kms` | softbuffer's DRM presenter, which no window of this crate uses | no |
 | `clipboard` | the system clipboard | yes |
 | `software` | softbuffer, and the software canvas put on screen through it | yes |
@@ -146,11 +146,12 @@ features. On Windows, macOS and Android there is one back end and no
 feature for it.
 
 **A Wayland window has no title bar unless the compositor draws one.**
-Some do, and GNOME's does not. An application meant for such a desktop
-turns `wayland-csd-adwaita` on. It is off by default because it links a
-second rasteriser and a second font stack to draw that frame, and
-`docs/results-consumers.md` ("The windowing sets") has what that costs
-beside every other set in this table.
+Some do, and GNOME's does not, so `wayland-csd-adwaita` is in the
+default set and the window draws its own frame there. It links a second
+rasteriser and a second font stack to do it, so a build for a compositor
+that draws its own frames, or for X11 alone, names the window crate's
+features without it; `docs/results-consumers.md` ("The windowing sets")
+has what that saves beside every other set in this table.
 
 **The dlopen forms are what make one binary run on both.** Without
 them the display server's libraries are linked, so a binary built for

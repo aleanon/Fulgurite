@@ -791,7 +791,8 @@ and `softbuffer` are taken with default features.
   - **D7's open half is decided on the measurement: the decoration
     stack leaves the default.** It is 383,360 B of `.text` (13.3% of the
     old default) and 9 crates. The cost is a Wayland window with no
-    title bar where the compositor draws none.
+    title bar where the compositor draws none. **Reversed by the owner
+    on 2026-11-20** (§4, D7): the decorations are in the default again.
   - The stop rule's gate is `scripts/check_backend_sets.sh`, in `just
     static`, with four plants. `just backends` (`check-extra`) builds,
     lints and links each set. `just live` runs the tally built for X11
@@ -3016,7 +3017,11 @@ are packages the owner installs, which T92.3's probes check for.
   second rasteriser, and KMS. **DECIDED 2026-11-17, as recommended: X11 and Wayland with their
   dlopen forms stay on; KMS leaves the default; the decoration stack's
   place is decided on T92.20's measured size, since a Wayland window
-  may have no title bar without it.**
+  may have no title bar without it.** T92.20 measured it and left it
+  out; **the owner reversed that on 2026-11-20 and put the decoration
+  stack back in the default**, after the tray gate (K90c) fired on the
+  smaller default (`docs/results-desktop-integration.md`, "K90c: the
+  decorations return"). KMS stays out.
 - **D8 — feature renames** (`truetype`, `agent` in the shell; T92.25).
   D4 settles how: outright, no alias. Only the names are open.
   **DECIDED 2026-11-17, as recommended: the names say what they gate, chosen in the task.**
@@ -3453,4 +3458,5 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-47 | S3 | T92.95 | fixed | `5f070714`; an agent press got the desktop clipboard back through the tree; with an endpoint served, application clipboard reads are refused unless the run opts in |
 | R-g-close-48 | S3 | T92.66 | open | T92.43: a caret shown on a device sends the whole panel: 19 px changed, 76,800 sent; the streaming retention answers a length change with all |
 | R-g-close-49 | S4 | T92.96 | fixed | `c52d8e95`, `f84a3cd4`; one node of 129 answered another kind than its seed; every node answers its seed's kind, and a test holds the crate to it |
+| R-g-close-50 | S4 | T92.45 | open | T92.44: a text area keeps desktop editing below alloc, where a text input no longer does; no firmware holds one |
 <!-- ledger:end -->
