@@ -115,11 +115,20 @@ sync_ws() {
 resolver = "2"
 members = ["fixtures/stamp-lib"]
 
-[workspace.package]
-version = "0.1.0"
-edition = "2021"
-license = "MIT OR Apache-2.0"
 TOML
+    # The root's [workspace.package] and [workspace.dependencies], copied
+    # rather than retyped: a member inherits keys from both (rust-version,
+    # repository, and the shared versions since M92/T92.97), and a copy
+    # here that lacked one failed to load every crate.
+    python3 - Cargo.toml >> "$WS/Cargo.toml" <<'PY'
+import re, sys
+s = open(sys.argv[1]).read()
+for name in ("workspace.package", "workspace.dependencies"):
+    m = re.search(r"^\[" + re.escape(name) + r"\]\n(.*?)(?=^\[)", s, re.M | re.S)
+    if not m:
+        sys.exit("abi_stamp: no [%s] in the root manifest" % name)
+    print("\n[%s]\n%s" % (name, m.group(1).rstrip()))
+PY
 }
 build_ws() {
     (cd "$WS" && cargo build --release -q -p stamp-lib --target-dir "$WS/target")
