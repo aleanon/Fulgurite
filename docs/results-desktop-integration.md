@@ -767,6 +767,78 @@ and is still red.
    opt-in for the reasons given there. Removing `async-process` needs a
    change in zbus itself.
 
+### K90c: this repository has nothing to recover (2026-11-20, M92, R-g-close-33)
+
+**The gate is still red and is left red.** At `5749d946` `just
+tray-symbols` prints 5,241,616 B -> 8,542,664 B, a delta of **3,301,048 B
+against 3,300,000**: 1,048 B over. The bound, the builds the gate
+compares and its judgement are unchanged. The task was to recover at
+least 8 KB from what only the tray build links, without touching any of
+those. **No honest change in this repository recovers a byte**, so no
+code was changed. What was measured, each on the gate's own two builds:
+
+| what was tried | delta (B) | against 3,301,048 |
+|---|---:|---:|
+| the tree as it is | 3,301,048 | — |
+| the item's title, tooltip, icon and menu removed, and the start error neither formatted nor printed: an upper bound, not a candidate | 3,301,048 | 0 |
+| the item's five methods kept out of line | 3,301,560 | +512 |
+| `ksni`'s async API, driven by a thread-parking loop in the window crate, instead of its blocking one | 3,315,000 | +13,952 |
+
+- **The window crate's own tray code is 2,650 B** of named functions in
+  the tray build (nine symbols: starting the service, applying a mask,
+  the icon conversion and drop glue). Removing most of it moved the
+  stripped file by 0 B and its sections by 8 B, because `ksni`'s generic
+  code is instantiated once for the item whatever the item's methods
+  hold. There is no second instantiation to merge: the gate's build
+  reaches one update closure, and the rebuild after a hot swap is not
+  linked without `hot`.
+- **Of the 2,458,331 B of named tray-only functions, 99.9% are the
+  dependencies'**: zbus 668,912, zvariant and its utilities 463,439,
+  `ksni` 255,530, tracing 58,967, the async crates about 212,000, and
+  most of the rest is `core`, `alloc` and `std` code instantiated for
+  their types. The other 0.84 MB has no symbol; the unwind and
+  landing-pad tables alone grow by 621,768 B.
+- **No dependency feature is left to turn off.** `ksni` is built with
+  `blocking` and `async-io` and nothing else, and `blocking` is an empty
+  feature that only exposes a module. `ksni` asks zbus for no default
+  features, so zbus has exactly what its `async-io` implies, and that
+  always includes `async-process`. zvariant has no default features and
+  gets only the `enumflags2` zbus asks for. zbus depends on tracing with
+  its default features, which no other crate can take away. No crate is
+  linked in two versions on the tray's side.
+- **The executor cannot be driven more cheaply from here.** The blocking
+  API runs the service on a thread of its own. The async API puts it on
+  the executor `ksni` already keeps for the connection, which is one
+  thread fewer and 13,952 B more, because the service loop is then
+  instantiated as a spawned task.
+- **The measured quantity moves by more than the overage when nothing is
+  added or removed.** The rows above differ by 512 B and 13,952 B for
+  the same behaviour. The delta fell from 3,321,832 B at `9e44592a` to
+  3,301,048 B with no change to the tray's code or to any locked
+  dependency. Between the gate's two builds winit's named functions are
+  11,355 B larger and wayland-backend's 11,282 B smaller, from how the
+  compiler partitions and inlines. A fix that landed within 1 KB of the
+  bound would not stay there.
+
+**The choices above, measured again at `5749d946`** (each row adds the
+features to both sides, as before):
+
+| both sides built with | plain (B) | with `tray` (B) | delta (B) |
+|---|---:|---:|---:|
+| the default set (what the gate measures) | 5,241,616 | 8,542,664 | **3,301,048** |
+| the default set and `wayland-csd-adwaita` | 5,737,816 | 9,005,272 | 3,267,456 |
+| the default set and `kms` | 5,278,664 | 8,577,480 | 3,298,816 |
+| the default set and both | 5,774,824 | 9,039,832 | 3,265,008 |
+
+Choice 1 now needs a bound of at least 3,301,048 B, plus whatever margin
+the owner wants over the movement described above. Choices 2 and 3 read
+as in this table. Choice 4 has three forms left, and none is this task's
+to take: the two opt-in ones (at this commit the gate printed
+3,089,168 B for `tray-no-tracing` and 3,125,560 B for the size recipe);
+a change in zbus that makes `async-process` optional; or serving the
+StatusNotifierItem and its menu on zbus directly, without `ksni`, which
+is a rewrite of the feature and was not measured.
+
 ### Gates
 
 | gate | measured | bound / accept |
