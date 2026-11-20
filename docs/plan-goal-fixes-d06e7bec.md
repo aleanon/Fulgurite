@@ -2910,6 +2910,32 @@ R-g-robust-10).
   measurer returning NaN in a release test; the frame is blank with no
   signal. Fix: sanitise at the seam and count repairs where the host
   can read them.
+- **Built 2026-11-20.** Each id in its own commit, red shown first.
+  - **R-g-robust-9, -8, -10 fixed.** An infinite `dt` is refused as NaN
+    was. The loader refuses a stamp or panic report over 1 MiB
+    (`raw::READ_CAP`) before allocating it. A measurer's answer is held
+    finite and non-negative in every build by `cx::Finite`, the measurer
+    `LayoutCx::text` now is, and each repair is counted
+    (`Host::layout_repairs`, `app.diagnostics`' `layout_repairs`). The
+    frame arm was not read: the load was 4 to 18 throughout.
+  - **R-g-robust-5 is open.** The handles' round trip is about thirty
+    lines in `hot::Hot`, but its showing needs a two-image harness: a
+    loader with a checking allocator that boots and drops a real window
+    library, with no frame in between, since every owned value a
+    `Session` method returns also crosses. No code can tell whether its
+    image's global allocator is `System`, so a stamp marker would be on
+    the consumer's word. Half a day.
+  - **The §7 ids this task owned.** R-g-close-27 (the video job takes a
+    `video::Clock`, and the gate steps one), -28, -35, -36, -37 (two
+    commits: the instance id, then the mapping, which moved into the core
+    as `observe::action_of` so the role table reads the window's own),
+    -41 and -45 are fixed. **R-g-close-38 is open**: the audit's findings
+    are keyed by main-table index, and nothing enumerates an arena's
+    materialized rows from outside the owner, so walking them needs a
+    seam on `Node` and a finding key with a row. About a day.
+  - **R-g-close-49**, filed here from T92.94's author, is fixed. Its check
+    over the role table's catalogue found `SearchField`'s field answering
+    `textinput` against a `searchinput` seed.
 
 **T92.97 — publishable** (R-g-api-13, R-g-deps-8, R-g-deps-9,
 R-g-deps-11, R-g-deps-4, R-g-deps-10). Whether to publish is D10; these
@@ -2924,6 +2950,23 @@ are worth doing either way.
 - R-g-deps-10 reopens `rfd`'s `gtk3` choice on changed facts (D12).
   Arm: the dependency and size delta of each dialog backend over a
   graph that already has `a11y` or the tray.
+- **Built 2026-11-20.** Four commits, held by `scripts/check_manifests.sh`
+  (new, in `just static`) and `scripts/check_deny.sh`, each with plants.
+  - The licence texts ship, and each crate under crates/ links both. Each
+    library crate has a description and a repository, and a version
+    beside every internal path. `counter.ppm` is untracked. No docs.rs
+    metadata was added (D10).
+  - `rust-version = "1.94"`, inherited by all 46 packages.
+  - `[workspace.dependencies]` for the eight shared crates. The feature
+    graph is unchanged, compared package by package against the parent.
+  - `deny.toml` now reads every feature of every member. It allows a
+    named list of licences, admits crates.io only, warns on duplicate
+    versions, and accepts the three gtk3 ids.
+  - **D12, measured:** the portal backend costs +37 crates over `a11y`
+    and +36 over the tray, against gtk3's +10, so gtk3 stays. The
+    figures are in the window crate's manifest, beside `dialogs`.
+  - **Not done:** R-g-deps-5's hosted jobs. Nothing here reaches a hosted
+    runner.
 
 **Close group 11: T92.94 to T92.97.**
 
