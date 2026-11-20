@@ -115,10 +115,15 @@ pub mod toggle;
 mod chart;
 #[cfg(feature = "alloc")]
 pub mod choose;
-#[cfg(feature = "alloc")]
+// M92/T92.44 (R-g-widgets-5): `Pagination` and `Tree` allocate nothing,
+// so `data` is in every tier and `DataGrid`, whose rows are a `Repeat`,
+// is `grid`'s; `RangeSlider` left `field` for `range` the same way.
 mod data;
 #[cfg(feature = "alloc")]
 mod field;
+#[cfg(feature = "alloc")]
+mod grid;
+mod range;
 mod indicator;
 mod nav;
 #[cfg(feature = "alloc")]
@@ -166,12 +171,12 @@ pub use chart::{fmt_num, nice_scale, BarChart, Chart, LineChart, PieChart, Serie
 pub use choose::{
     Chooser, Combobox, Menu, OptionList, PickList, COMBOBOX, MENU, PICKLIST,
 };
+pub use data::{Branch, PageLabel, PageSlot, Pagination, Tree, MAX_PAGES};
 #[cfg(feature = "alloc")]
-pub use data::{
-    Branch, DataGrid, PageLabel, PageSlot, Pagination, Tree, MAX_PAGES,
-};
+pub use field::{NumberInput, SearchField};
 #[cfg(feature = "alloc")]
-pub use field::{NumberInput, RangeSlider, SearchField};
+pub use grid::DataGrid;
+pub use range::RangeSlider;
 #[cfg(feature = "alloc")]
 pub use rich::{
     link_target, ImageRef, LinkedMarkdown, Markdown, MarkdownTheme, PaintBox, RichText, RichTextEditor, Span,

@@ -660,6 +660,22 @@ too gates the word functions themselves, in `crate::edit`, which M92/T92.96
 was editing at the time (R-g-close-50). A leaf tree with a `TextArea`
 links them; no firmware has one.
 
+**Three widgets reach the leaf tier** (R-g-widgets-5). `Tree`,
+`Pagination` and `RangeSlider` allocate in none of layout, paint or
+events, and were behind the widgets crate's `alloc` only because
+`DataGrid`, `NumberInput` and `SearchField` shared their modules. The
+first two stay in `data.rs`, now in every tier, with `DataGrid` moved to
+`grid.rs` behind `alloc`; `RangeSlider` is `range.rs`. A leaf tree naming
+the three (`fixtures/embedded`'s `DataUi`) did not compile before
+("could not find `Tree` in `fulgurite_widgets`", and the same for the
+other two); it lays out and paints now (`tests/data_widgets.rs`: 20
+commands, 26 glyphs, each with a box), and `firmware_data`, a record
+binary `just thumb` links, is **10,228 B** of `.text` on `size`. The
+six gated firmwares move +0 B (`just firmware-delta 0fd5714c`). Their
+accessible bodies were already the core's `a11y`'s, as every widget's
+is (`a11y_items!`). The pickers stay behind `alloc`: they format into a
+`String` in paint, and T92.72 rewrites that first.
+
 ### A timer, below std — M92/T92.31 (2026-11-18)
 
 `Timers`, `Outbox` and `Subs` were fixed arrays in a module gated on

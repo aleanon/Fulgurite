@@ -1910,6 +1910,11 @@ R-g-emb-12).
     host test is `clipboard.rs`'s, through a `Host` (the editor test the
     first one tried, `editor_keys.rs`, stayed green with the field's
     select-all arm compiled out: the editor's input is a `TextArea`).
+  - R-g-widgets-5: `DataGrid` moved to `grid.rs` (behind `alloc`) and
+    `RangeSlider` to `range.rs`, so `data.rs` and `range.rs` are in every
+    tier. Their accessible bodies were already behind the core's `a11y`.
+    The six gated firmwares +0 B; the leaf tree that names the three links
+    as `firmware_data` (10,228 B, a record). The pickers wait on T92.72.
 
 **T92.45 — say what the embedded tier is** (R-g-emb-13, R-g-robust-4).
 - Docs only. The red is the contradiction: the FPU requirement and

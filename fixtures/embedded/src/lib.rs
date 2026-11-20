@@ -2072,3 +2072,50 @@ pub fn partial_run() -> PartialRun {
     let mut line = [fulgurite_device::Rgb565(0); (SURFACE.0 * BAND_ROWS) as usize];
     partial_session(&mut p, &mut line, &mut |_, _, _| {})
 }
+
+// ---- the data widgets, on the leaf tier (M92/T92.44) -----------------------
+
+/// **Three widgets that needed `alloc` only by where they were written** —
+/// M92/T92.44 (R-g-widgets-5): a `Tree`, a `Pagination` and a
+/// `RangeSlider`, none of which allocates in layout, paint or events. They
+/// were behind the widgets crate's `alloc` because `DataGrid`, `NumberInput`
+/// and `SearchField` shared their modules, so this tree did not compile for
+/// a leaf build ("unresolved import"). `src/bin/firmware_data.rs` links it
+/// for the target, and `just thumb` builds that binary.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 4.0)]
+pub struct DataUi {
+    #[widget_id("tree")]
+    pub tree: fulgurite_widgets::Tree<4>,
+    #[widget_id("pages")]
+    pub pages: fulgurite_widgets::Pagination,
+    #[widget_id("range")]
+    pub range: fulgurite_widgets::RangeSlider,
+}
+
+/// [`DataUi`]'s node count.
+pub const DATA_NODES: usize = DataUi::NODE_COUNT;
+
+/// Fill [`DataUi`] in place: four rows, two of them nested, seven pages,
+/// a range of a fifth to three fifths.
+pub fn data_fill(ui: &mut DataUi) {
+    use fulgurite_widgets::Branch;
+    ui.tree = fulgurite_widgets::Tree::new([
+        Branch::new("device", 0),
+        Branch::new("panel", 1),
+        Branch::new("bus", 1),
+        Branch::new("power", 0),
+    ]);
+    ui.pages = fulgurite_widgets::Pagination::new(7);
+    ui.range = fulgurite_widgets::RangeSlider::new(0.2, 0.6);
+}
+
+/// One frame of [`DataUi`] into `out`, laid out by the baked face, over
+/// the caller's arrays.
+pub fn data_frame(ui: &mut DataUi, st: &mut [NodeState], sty: &mut [Style], out: &mut Checksum) {
+    pass::default_styles_into(ui, sty);
+    let mut face: BakedFace = face::FACE;
+    let mut cx = LayoutCx::new(&mut face);
+    pass::layout_with(ui, &mut cx, sty, st, VIEW);
+    pass::paint(ui, st, out);
+}

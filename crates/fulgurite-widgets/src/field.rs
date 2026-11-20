@@ -1,4 +1,6 @@
 //! M27/T27.5 — the fields: `NumberInput`, `RangeSlider`, `SearchField`.
+//! (`RangeSlider` is in `range.rs` since M92/T92.44: it needs no
+//! allocator, and this module is behind `alloc` for the other two.)
 //!
 //! All three are composites over things the core already has, which is
 //! what makes them the cheap tranche. What they add is the part nobody
@@ -40,6 +42,7 @@ use fulgurite::style::{Fields, Length, Seed, Style};
 use fulgurite::widget::{Node, Widget};
 use fulgurite::{Edges, LayoutCx};
 
+use crate::range::clamp_finite;
 use crate::trim::{Icon, Symbol};
 
 // ---- NumberInput -----------------------------------------------------
@@ -153,21 +156,6 @@ impl NumberInput {
     }
 }
 
-/// `clamp` that keeps a NaN out of the stored value.
-///
-/// `f32::clamp` panics when the bounds are unordered and returns NaN for
-/// a NaN input; a field whose value is NaN formats as "NaN" and never
-/// parses back, so it is a state with no way out. The last good value is
-/// the honest answer, and it is what this returns: `last` for a
-/// non-finite `v`. **That was not true until M55/T55.7** (R16-F11) -- it
-/// returned `lo`, so a NaN step reset a field to its minimum and a range
-/// handle to 0. A non-finite step is therefore no step.
-fn clamp_finite(v: f32, lo: f32, hi: f32, last: f32) -> f32 {
-    if !v.is_finite() {
-        return last;
-    }
-    fulgurite::num::clamp(v, lo, hi.max(lo))
-}
 
 /// `{:.n}` without `std`'s formatter — `alloc` has one, but the rounding
 /// has to be explicit anyway to keep the text and the value in step.
@@ -421,294 +409,6 @@ impl Node for NumberInput {
 }
 
 impl<S> fulgurite::event::Handlers<S> for NumberInput {
-    fn handler(
-        &self,
-        _sel: fulgurite::event::NodeSel,
-    ) -> Option<fn(&mut S, &EventCtx)> {
-        None
-    }
-}
-
-// ---- RangeSlider -----------------------------------------------------
-
-/// Two handles on one track: a low bound and a high one.
-///
-/// **They cannot cross**, and that is the whole widget. A pair of
-/// `Slider`s side by side is not a range: nothing stops the low one
-/// passing the high one, and the moment it does the filled span between
-/// them is inverted and the control lies about what it selects.
-///
-/// One node, like `Slider`, and for the same reason: two handles on one
-/// track is one thing to click, and splitting it would make the track a
-/// container whose children overlap — which is what `W1004` reports.
-pub struct RangeSlider {
-    low: f32,
-    high: f32,
-    /// How far an arrow key moves the focused handle. A range only
-    /// draggable by mouse is not an accessible range — `Slider::step`'s
-    /// argument, unchanged.
-    pub step: f32,
-    /// Which handle the keyboard and the current drag address.
-    high_active: bool,
-    /// Track width from the last layout; `on_event` sees only `local`.
-    /// `Slider::track_w` exists for exactly this and says why.
-    track_w: f32,
-    /// What a screen reader announces this control as — M54/T54.3
-    /// (R15-F3). Empty by default, and an empty one is not published: a
-    /// control with no visible text of its own needs its application to
-    /// say what it is for. A field rather than a relation to a sibling
-    /// `Label`, so it works inside a `Repeat` row.
-    ///
-    /// **Only with `a11y`**: a build nobody can read aloud — the firmware
-    /// — does not carry it (its `Ui` is a const-asserted size). Write it
-    /// through `set_label`, which every build has.
-    label: fulgurite::widget::SpokenName,
-}
-
-impl Default for RangeSlider {
-    fn default() -> Self {
-        RangeSlider { low: 0.0, high: 1.0, step: 0.05, high_active: false, track_w: 0.0,
-            label: fulgurite::widget::SpokenName::NONE,
-        }
-    }
-}
-
-impl RangeSlider {
-    /// A range from `low` to `high`, put in order once (M55/T55.7).
-    pub fn new(low: f32, high: f32) -> Self {
-        let (low, high) = if low > high { (high, low) } else { (low, high) };
-        let mut r = RangeSlider::default();
-        r.set_low(low);
-        r.set_high(high);
-        r
-    }
-
-    pub fn low(&self) -> f32 {
-        self.low
-    }
-
-    pub fn high(&self) -> f32 {
-        self.high
-    }
-
-    /// Set the low bound. Clamped to `0.0..=high`, so it can meet the
-    /// high handle but never pass it.
-    pub fn set_low(&mut self, v: f32) -> bool {
-        let v = clamp_finite(v, 0.0, self.high, self.low);
-        let changed = v != self.low;
-        self.low = v;
-        changed
-    }
-
-    /// Set the high bound. Clamped to `low..=1.0`.
-    pub fn set_high(&mut self, v: f32) -> bool {
-        let v = clamp_finite(v, self.low, 1.0, self.high);
-        let changed = v != self.high;
-        self.high = v;
-        changed
-    }
-
-    /// Which handle a press at `x` (a fraction of the track) should take.
-    ///
-    /// The nearer one, and the **high** one when they are equal — so a
-    /// range collapsed to a point can still be opened. Taking the low
-    /// one there would pin it: `set_low` clamps to `high`, so dragging
-    /// right would move nothing.
-    fn nearest(&self, at: f32) -> bool {
-        // **Collapsed, the side of the press decides** — M57/B25. Taking
-        // the high handle whenever the two were equal opened the range to
-        // the right only: `set_high` clamps to `low`, so a drag left moved
-        // nothing, and the low bound could never be reached again by
-        // pointer (`docs/widget-audit.md`, RangeSlider).
-        if self.low == self.high {
-            return at >= self.high;
-        }
-        let (dl, dh) = ((at - self.low).abs(), (at - self.high).abs());
-        dh <= dl
-    }
-
-    fn drag_to(&mut self, at: f32) -> bool {
-        if self.high_active {
-            self.set_high(at)
-        } else {
-            self.set_low(at)
-        }
-    }
-
-    fn nudge(&mut self, by: f32) -> bool {
-        if self.high_active {
-            self.set_high(self.high + by)
-        } else {
-            self.set_low(self.low + by)
-        }
-    }
-}
-
-impl Widget for RangeSlider {
-    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
-    const NODE_COUNT: usize = 1;
-    const DEPTH: usize = 1;
-    const IS_RIGID: bool = false;
-    const SUB_TABLE: &'static [NodeDesc] =
-        &[NodeDesc::new(0, NO_PARENT, 0, 0, NodeDesc::FOCUSABLE)];
-    const KIND: &'static str = "rangeslider";
-    const SEEDS: &'static [Seed] =
-        &[Seed::new(<RangeSlider as Widget>::KIND, <RangeSlider as Widget>::type_defaults, Fields::of(&[
-                Fields::WIDTH,
-                Fields::HEIGHT,
-                Fields::BACKGROUND,
-                Fields::BORDER,
-                Fields::COLOR,
-                Fields::FOCUS_RING,
-                Fields::CURSOR,
-                Fields::VISIBLE,
-            ])).with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Accent).background(fulgurite::style::Role::Track))];
-
-    fn type_defaults() -> Style {
-        Style {
-            width: Length::FILL,
-            height: Length::Fixed(24.0),
-            background: Color(0xd6, 0xdc, 0xe6, 0xff),
-            color: Color(0x2f, 0x6b, 0xff, 0xff),
-            ..Style::default()
-        }
-    }
-}
-
-impl Node for RangeSlider {
-    /// Arrows move a thumb, so they never leave this control
-    /// (M44/T44.1; [`Node::owns_arrows`]).
-    fn owns_arrows(&self) -> bool {
-        true
-    }
-
-    // `kind_name` and `defaults` come from `fulgurite::leaf_common!` below.
-    fn layout(
-        &mut self,
-        _cx: &mut LayoutCx,
-        limits: Constraints,
-        style: &[Style],
-        st: &mut [NodeState],
-        i: usize,
-    ) -> Size {
-        let me = style[i];
-        if !me.visible {
-            return fulgurite::ops::hide_subtree(st, i, limits, 1);
-        }
-        let s = fulgurite::ops::resolve_self(limits, &me, Size { w: limits.max_w, h: 24.0 });
-        self.track_w = s.w;
-        fulgurite::ops::record_painted(st, i, limits, s, &me)
-    }
-
-    fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
-        let s = &st[i];
-        let r = fulgurite::ops::rect_of(s);
-        let (w, h) = (r[2] - r[0], r[3] - r[1]);
-        if w <= 0.0 || h <= 0.0 {
-            return;
-        }
-        // `Slider`'s geometry, with the fill between the handles rather
-        // than from the left edge — which is the only visual difference
-        // and the one that says "range" rather than "amount".
-        let t = (h * 0.25).max(2.0);
-        let mid = r[1] + h / 2.0;
-        out.rounded_rect([r[0], mid - t / 2.0, r[2], mid + t / 2.0], s.bg, t / 2.0);
-        let (xl, xh) = (r[0] + w * self.low, r[0] + w * self.high);
-        if xh > xl {
-            out.rounded_rect([xl, mid - t / 2.0, xh, mid + t / 2.0], s.fg, t / 2.0);
-        }
-        let d = h * 0.75;
-        for (x, high) in [(xl, false), (xh, true)] {
-            // The handle the keyboard moves is drawn larger while focused
-            // (M57/B25): with two identical handles nothing said which.
-            let d = if s.focused && high == self.high_active { d * 1.25 } else { d };
-            let kx = fulgurite::num::clamp(x - d / 2.0, r[0], r[2] - d);
-            out.rounded_rect([kx, mid - d / 2.0, kx + d, mid + d / 2.0], s.fg, d / 2.0);
-        }
-    }
-
-    fn on_event(&mut self, ev: &Event, cx: &EventCtx) -> bool {
-        let at = |x: f32, w: f32| if w > 0.0 { fulgurite::num::clamp(x / w, 0.0, 1.0) } else { 0.0 };
-        match ev {
-            Event::PointerDown { .. } => {
-                let f = at(cx.local.x, self.track_w);
-                self.high_active = self.nearest(f);
-                self.drag_to(f);
-                true
-            }
-            // Only while a press is held: `dispatch` gives the captured
-            // node every move, and a range that followed an unpressed
-            // pointer would be unusable.
-            Event::PointerMove { .. } => self.drag_to(at(cx.local.x, self.track_w)),
-            Event::Key { key: Key::Right, down: true } => self.nudge(self.step),
-            Event::Key { key: Key::Left, down: true } => self.nudge(-self.step),
-            // A screen reader's step and set, on the active handle, as
-            // the arrow keys do (M54/T54.4).
-            Event::Action { action: fulgurite::Action::Increment, .. } => self.nudge(self.step),
-            Event::Action { action: fulgurite::Action::Decrement, .. } => self.nudge(-self.step),
-            Event::Action { action: fulgurite::Action::SetValue(v), .. } => self.drag_to(*v),
-            Event::Key { key: Key::Home, down: true } => {
-                self.high_active = false;
-                self.set_low(0.0)
-            }
-            Event::Key { key: Key::End, down: true } => {
-                self.high_active = true;
-                self.set_high(1.0)
-            }
-            // Arriving by Tab starts at the low handle, by Shift+Tab at the
-            // high one, so the next Tab has a stop left to take (M57/B25).
-            Event::Focus { gained: true } if cx.target == cx.node => {
-                self.high_active = cx.mods.has(fulgurite::event::Mods::SHIFT);
-                false
-            }
-            // **Tab moves between the two handles, then on** — M57/B25.
-            // The pass offers Tab to the focused widget first now; this arm
-            // was dead code while it did not. Forward from the low handle
-            // stops on the high one; backward from the high stops on the
-            // low; past either end the Tab is declined and focus moves.
-            Event::Key { key: Key::Tab, down: true } => {
-                let back = cx.mods.has(fulgurite::event::Mods::SHIFT);
-                if back == self.high_active {
-                    self.high_active = !back;
-                    true
-                } else {
-                    false
-                }
-            }
-            _ => false,
-        }
-    }
-
-    fulgurite::leaf_common!(RangeSlider, 0);
-
-    fulgurite::a11y_items! {
-    fn observe(
-        &self,
-        _st: &[NodeState],
-        _i: usize,
-        _id: u64,
-        node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
-    ) {
-        node.set_role(fulgurite::observe::accesskit::Role::Slider);
-        node.add_action(fulgurite::observe::accesskit::Action::Increment);
-        node.add_action(fulgurite::observe::accesskit::Action::Decrement);
-        node.add_action(fulgurite::observe::accesskit::Action::SetValue);
-        if !self.label.get().is_empty() {
-            node.set_label(self.label.get());
-        }
-        // Both bounds as a readable value, so a drive need not compare
-        // screenshots to see a handle move.
-        node.set_value(fulgurite::observe::alloc::format!("{:.2}..{:.2}", self.low, self.high));
-        node.set_numeric_value(self.low as f64);
-        node.set_min_numeric_value(0.0);
-        node.set_max_numeric_value(1.0);
-    }
-    }
-
-}
-
-impl<S> fulgurite::event::Handlers<S> for RangeSlider {
     fn handler(
         &self,
         _sel: fulgurite::event::NodeSel,
@@ -1073,21 +773,6 @@ impl<S> fulgurite::event::Handlers<S> for SearchField {
 }
 
 impl NumberInput {
-    /// Name this control for a screen reader (M54/T54.3). A no-op in a build without `a11y`, which
-    /// carries no name.
-    pub fn set_label(&mut self, label: &'static str) {
-        self.label = fulgurite::widget::SpokenName::new(label);
-    }
-
-    /// The name [`set_label`](Self::set_label) wrote. Empty when
-    /// nothing did, and in a build without the core's `a11y`, which
-    /// stores none (M92/T92.23, R-g-widgets-8).
-    pub fn label(&self) -> &'static str {
-        self.label.get()
-    }
-}
-
-impl RangeSlider {
     /// Name this control for a screen reader (M54/T54.3). A no-op in a build without `a11y`, which
     /// carries no name.
     pub fn set_label(&mut self, label: &'static str) {

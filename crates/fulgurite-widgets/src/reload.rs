@@ -209,7 +209,7 @@ impl Reloadable for crate::slider::Slider {
     }
 }
 
-impl Reloadable for crate::field::RangeSlider {
+impl Reloadable for crate::range::RangeSlider {
     fn save(&self) -> Value {
         json!({ "low": self.low(), "high": self.high() })
     }
@@ -253,7 +253,7 @@ impl<W: Widget + Reloadable> Reloadable for crate::scroll::ScrollView<W> {
 }
 
 /// The scroll, through `Repeat`'s own impl; the columns are code.
-impl<R: Widget + Default + 'static, D: 'static, const C: usize, H: fulgurite::text::TextStorage> Reloadable for crate::data::DataGrid<R, D, C, H> {
+impl<R: Widget + Default + 'static, D: 'static, const C: usize, H: fulgurite::text::TextStorage> Reloadable for crate::grid::DataGrid<R, D, C, H> {
     fn save(&self) -> Value {
         json!({ "rows": self.rows.save() })
     }

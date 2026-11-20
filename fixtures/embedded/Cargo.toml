@@ -114,6 +114,14 @@ name = "firmware_partial"
 path = "src/bin/firmware_partial.rs"
 required-features = ["firmware"]
 
+# M92/T92.44: a `Tree`, a `Pagination` and a `RangeSlider` on the leaf
+# tier, which they could not reach until then. A record, not gated: `just
+# thumb` builds it.
+[[bin]]
+name = "firmware_data"
+path = "src/bin/firmware_data.rs"
+required-features = ["firmware"]
+
 # M92/T92.91: `firmware`'s tree with wrappers in it and under one, and
 # the control with none. scripts/wrapper_tables.sh reads what a wrapper's
 # tables cost a flash image.

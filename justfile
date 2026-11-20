@@ -796,6 +796,10 @@ thumb:
     cargo check -p fulgurite --no-default-features --target thumbv7em-none-eabihf
     cargo clippy -p fulgurite --no-default-features --target thumbv7em-none-eabihf -- -D warnings
     cargo check -p embedded --lib --target thumbv7em-none-eabihf
+    # M92/T92.44 (R-g-widgets-5): a `Tree`, a `Pagination` and a
+    # `RangeSlider` on the leaf tier, linked for the target. A record
+    # binary, not one of the gated six (docs/results-embedded.md).
+    cargo build -q -p embedded --bin firmware_data --features firmware --target thumbv7em-none-eabihf --profile size
     # The fixture's host tests, built ALONE so core stays no_std: this is
     # the only run of core's no_std `#[bind]` branch (M43/T43.8). The
     # requirement refuses the std answer a unified build would give.
