@@ -611,3 +611,38 @@ fn nested_arenas_publish_one_id_per_node() {
         assert_eq!(r["result"]["value"].as_str(), Some(want), "`{sel}` did not reach its leaf: {r}");
     }
 }
+
+/// **Every field of an instance id is checked, in every build** —
+/// M92/T92.96, R-g-close-37. The container index was asserted with
+/// `debug_assert!` and the row and template fields not at all, so a row
+/// past 2^32 or a template node past 4,095 shifted into its neighbour's
+/// bits: `instance_id(4, 1 << 32, 0)` was `instance_id(5, 0, 0)`, and two
+/// nodes went to a platform adapter under one id. Each case must refuse
+/// (panic, naming the field); the accepting direction is the largest
+/// value each field holds.
+#[test]
+fn an_instance_id_refuses_a_field_it_cannot_hold() {
+    use fulgurite::observe::instance_id;
+    let quiet = std::panic::take_hook();
+    std::panic::set_hook(Box::new(|_| {}));
+    let refused = |f: fn() -> u64| std::panic::catch_unwind(f).is_err();
+    let cases: [(&str, fn() -> u64, fn() -> u64); 3] = [
+        ("row 2^32", || instance_id(4, 1 << 32, 0), || instance_id(5, 0, 0)),
+        ("template 4096", || instance_id(5, 0, 4096), || instance_id(5, 1, 0)),
+        ("container 2^18", || instance_id(1 << 18, 0, 0), || instance_id(0, 0, 0) | (1 << 62)),
+    ];
+    let mut bad = Vec::new();
+    for (name, over, neighbour) in cases {
+        let r = refused(over);
+        let collides = !r && over() == neighbour();
+        println!("{name}: refused {r} (want true); collides with its neighbour's id: {collides}");
+        if !r {
+            bad.push(name);
+        }
+    }
+    let fits = std::panic::catch_unwind(|| instance_id((1 << 18) - 1, u32::MAX as u64, 4095)).is_ok();
+    std::panic::set_hook(quiet);
+    println!("the largest container, row and template: accepted {fits} (want true)");
+    assert!(fits, "instance_id refused values every field holds");
+    assert!(bad.is_empty(), "instance_id accepted fields it cannot hold: {bad:?}");
+}

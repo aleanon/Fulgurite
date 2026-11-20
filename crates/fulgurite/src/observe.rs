@@ -440,7 +440,9 @@ pub fn state_json(n: &AkNode, o: &mut serde_json::Map<String, serde_json::Value>
 /// The synthetic AccessKit id for one node of one instance of an
 /// off-table container.
 ///
-/// `1<<63 | node<<44 | row<<12 | template`. The high bit marks the id as
+/// `1<<63 | node<<44 | row<<12 | template`: 18, 32 and 12 bits, each
+/// checked in every build (a value past its field panics, naming it). The
+/// high bit marks the id as
 /// synthetic; `node` is the owning container's table index (plus one,
 /// since AccessKit reserves 0); `row` is the instance the container
 /// chose to expose — a repeater's row, a list's item index, an
@@ -470,9 +472,17 @@ pub fn state_json(n: &AkNode, o: &mut serde_json::Map<String, serde_json::Value>
 #[inline]
 pub fn instance_id(container_node: u64, row: u64, template_node: usize) -> u64 {
     const SYNTH: u64 = 1 << 63;
+    // **Every field is checked, in every build** (M92/T92.96,
+    // R-g-close-37). A value past its field shifted into the neighbour's
+    // bits — row 2^32 of container 4 was row 0 of container 5, and
+    // template node 4,096 was row 1's node 0 — and two nodes reached a
+    // platform adapter under one id. The container was checked in debug
+    // builds only, the row and the template not at all.
+    assert!(template_node < 1 << 12, "template node {template_node} overflows instance_id's 12 bits");
     if container_node & SYNTH == 0 {
         // A table container: 18 bits, so bit 62 stays the nested flag.
-        debug_assert!(container_node < 1 << 18, "a table of {container_node} nodes overflows instance_id");
+        assert!(container_node < 1 << 18, "a table of {container_node} nodes overflows instance_id's 18 bits");
+        assert!(row < 1 << 32, "row {row} overflows instance_id's 32 bits");
         return SYNTH | (container_node << 44) | (row << 12) | template_node as u64;
     }
     let outer = container_node & (0x3_FFFF << 44);
