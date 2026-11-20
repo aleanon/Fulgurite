@@ -16,6 +16,7 @@
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
+// ANCHOR: imports
 use fulgurite::cx::LayoutCx;
 use fulgurite::desc::{Constraints, NodeDesc, NodeState, Size, NO_PARENT};
 use fulgurite::display::Painter;
@@ -23,6 +24,7 @@ use fulgurite::event::{EventCtx, Handlers, NodeSel};
 use fulgurite::ops::{rect_of, record_painted, resolve_self};
 use fulgurite::style::{Fields, Seed, Style};
 use fulgurite::widget::{Node, Widget};
+// ANCHOR_END: imports
 
 #[cfg(feature = "omit-node-count")]
 mod omitted;
@@ -48,6 +50,7 @@ pub fn muted() -> fulgurite_widgets::CheckBox<()> {
     }
 }
 
+// ANCHOR: widget
 /// A level between 0 and 1, drawn as a bar.
 #[derive(Default)]
 pub struct Meter {
@@ -79,6 +82,7 @@ impl Widget for Meter {
     // No `Repeat` or `List` row template beneath a leaf.
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
 }
+// ANCHOR_END: widget
 
 // ANCHOR: node
 impl Node for Meter {
@@ -123,9 +127,11 @@ impl Node for Meter {
 }
 // ANCHOR_END: node
 
+// ANCHOR: handlers
 /// A meter is shown, not pressed: it has no handler for any application.
 impl<S> Handlers<S> for Meter {
     fn handler(&self, _sel: NodeSel) -> Option<fn(&mut S, &EventCtx)> {
         None
     }
 }
+// ANCHOR_END: handlers

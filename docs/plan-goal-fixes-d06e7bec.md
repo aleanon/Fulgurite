@@ -2740,6 +2740,38 @@ R-g-raster-13).
   a one-child wrapper written from documented items only.
 - R-g-raster-13: docs only. `software.rs`'s header still calls the
   default backend a stand-in. The red is the quoted sentence.
+- **Built 2026-11-20.** Three §7 findings were filed against it and
+  closed with it (R-g-close-26, -44, -46, each in its own commit).
+  - **R-g-trait-9: the kit is `fulgurite::wrapper_tables!`**, which
+    writes both tables of a wrapper with one child and publishes them
+    through T92.91's `Fitted`, and six items that were
+    `#[doc(hidden)]` are documented as its parts (`splice_child`,
+    `splice_seeds`, `table_is_well_formed`, `hide_subtree`,
+    `within_own_size`, `inner_limits`). The flow helpers stay hidden:
+    several children along an axis is the derive's. `Pin` takes its
+    tables from the macro. The Show is `fixtures/widget-ext`'s `Framed`,
+    a one-child container held to the documented surface by
+    `scripts/check_extender_surface.sh`; written before the kit, it named
+    six hidden items.
+  - **What the finding did not list**: a hand-written container must
+    answer `kind_name` and `defaults` itself (`leaf_common!` writes them
+    for a leaf). The provided `"widget"` is half of how the agent tells a
+    node from a stand-in for its parent. `Framed` lacked both, and a test
+    that every node's instance kind is its seed's caught it.
+  - **R-g-api-12**: the custom-widget chapter builds the meter and the
+    frame by anchor from `fixtures/widget-ext`, compiled by `just book`;
+    the chapter's old signatures, copied into a crate and placed in a
+    derived tree, fail with E0046 (`node`, `node_mut`, `node_count`) and
+    E0277 (`Widget`, `Handlers<Demo>`). The containers chapter has a
+    tested three-screen enum switch, and a new chapter lists every
+    extension point with where each is implemented outside its crate.
+    README's two sentences are corrected.
+  - **R-g-close-44's commit left `just static` red**: its sheet,
+    `fixtures/renamed-dep/src/ui.lss`, was read one way only
+    (`check_lss_coverage.sh`). A test reads it both ways now.
+  - **Not built**: a derive for a hand-written container
+    (`#[widget(custom)]`, the finding's other option). `Pixel` has no
+    implementation outside `fulgurite-device`, and the chapter says so.
 
 **T92.95 — the agent endpoint in a shipped binary** (R-g-robust-1,
 R-g-robust-2). It binds loopback only (M39), so this is local exposure.

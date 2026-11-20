@@ -9,6 +9,7 @@
 //! this file named four of them, and its tables were thirty lines of
 //! const arithmetic that `fulgurite::wrapper_tables!` writes now.
 
+// ANCHOR: imports
 use fulgurite::cx::LayoutCx;
 use fulgurite::desc::{Constraints, NodeDesc, NodeState, Point, Size};
 use fulgurite::display::Painter;
@@ -16,7 +17,9 @@ use fulgurite::event::{EventCtx, Handlers, NodeSel};
 use fulgurite::ops::{hide_subtree, rect_of, record_painted, resolve_self, within_own_size};
 use fulgurite::style::{plain_style, Fields, Seed, Style};
 use fulgurite::widget::{ArenaNames, Node, Widget};
+// ANCHOR_END: imports
 
+// ANCHOR: type
 /// One child, inset by `inset` px on every side, inside a border.
 #[derive(Default)]
 pub struct Framed<W> {
@@ -24,7 +27,9 @@ pub struct Framed<W> {
     /// The gap between the border and the child, px.
     pub inset: f32,
 }
+// ANCHOR_END: type
 
+// ANCHOR: tables
 fulgurite::wrapper_tables! {
     /// `Framed`'s node table and seed table: its own entry, then its
     /// content's.
@@ -51,7 +56,9 @@ impl<W: Widget> Widget for Framed<W> {
     // reach `include_lss!`. No default: `NONE` would drop them in silence.
     const ARENA_NAMES: ArenaNames = ArenaNames::union(&[W::ARENA_NAMES]);
 }
+// ANCHOR_END: tables
 
+// ANCHOR: node
 impl<W: Widget> Node for Framed<W> {
     fulgurite::node_count!();
 
@@ -127,7 +134,9 @@ impl<W: Widget> Node for Framed<W> {
         }
     }
 }
+// ANCHOR_END: node
 
+// ANCHOR: handlers
 /// A frame has no handler of its own; its content owns every one. The
 /// derive asks this of every field, so a container without it cannot be
 /// placed in a tree that has an application.
@@ -139,3 +148,4 @@ impl<S, W: Widget + Handlers<S>> Handlers<S> for Framed<W> {
         self.content.handler(NodeSel { i: sel.i - 1, inner: sel.inner })
     }
 }
+// ANCHOR_END: handlers

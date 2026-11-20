@@ -67,6 +67,184 @@ and published through the same fitted tables a wrapper uses
 instantiation of more than 256 nodes fails to build and says so. A
 concrete struct has no such bound.
 
+## Navigation is an enum
+
+`#[derive(StaticTree)]` on an enum is a **variant switch**: one of
+several subtrees is showing, and which one is the enum's value. It is
+how an application moves between screens, and it has no cap: `Either`
+is two, an enum is as many variants as you write.
+
+Each variant holds one widget, usually a derived struct that is the
+screen. Every variant's nodes are on the table, each at its own range
+of indices, so an index means the same node whichever screen shows; the
+ones not showing are laid out with no size, as an empty `Option` is.
+The enum takes no axis and no id of its own: it is not a box, and its
+id and classes go on the field that holds it.
+
+Which screen shows is state, so a handler changes it the way it changes
+anything, by writing state. The tree follows in `after_update`, which
+runs after the handlers and before layout, so the press that navigates
+is drawn on the new screen in its own frame:
+
+```rust
+# extern crate fulgurite;
+# extern crate fulgurite_shell;
+# extern crate fulgurite_widgets;
+use fulgurite::prelude::*;
+use fulgurite_widgets::prelude::*;
+
+/// Where the application is. Plain data: a handler can write it, a
+/// reload can keep it.
+#[derive(Clone, Copy, PartialEq, Default)]
+enum Route {
+    #[default]
+    Home,
+    Settings,
+    About,
+}
+
+#[derive(Default)]
+struct Nav {
+    route: Route,
+}
+
+// Three screens, each an ordinary derived tree.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 8.0)]
+struct Home {
+    title: Label,
+    #[widget_id("to-settings")]
+    settings: Button<Nav>,
+    #[widget_id("to-about")]
+    about: Button<Nav>,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 8.0)]
+struct Settings {
+    title: Label,
+    #[widget_id("settings-back")]
+    back: Button<Nav>,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 8.0)]
+struct About {
+    title: Label,
+    #[widget_id("about-back")]
+    back: Button<Nav>,
+}
+
+/// The switch. One variant per screen, each holding its tree.
+#[derive(StaticTree)]
+enum Screen {
+    Home(Home),
+    Settings(Settings),
+    About(About),
+}
+
+impl Screen {
+    /// The screen for a route, built and wired. A screen is built when
+    /// it is entered, so it starts from its defaults each time.
+    fn of(route: Route) -> Screen {
+        fn go(label: &'static str, to: fn(&mut Nav, &EventCtx)) -> Button<Nav> {
+            let mut b = Button::default();
+            b.label = label;
+            b.on_click = Some(to);
+            b
+        }
+        let home = go("Back", |n, _| n.route = Route::Home);
+        match route {
+            Route::Home => Screen::Home(Home {
+                title: Label::new("Home"),
+                settings: go("Settings", |n, _| n.route = Route::Settings),
+                about: go("About", |n, _| n.route = Route::About),
+            }),
+            Route::Settings => Screen::Settings(Settings { title: Label::new("Settings"), back: home }),
+            Route::About => Screen::About(About { title: Label::new("About"), back: home }),
+        }
+    }
+
+    fn route(&self) -> Route {
+        match self {
+            Screen::Home(_) => Route::Home,
+            Screen::Settings(_) => Route::Settings,
+            Screen::About(_) => Route::About,
+        }
+    }
+}
+
+#[derive(StaticTree)]
+#[widget(column)]
+struct Ui {
+    screen: Screen,
+}
+
+#[derive(fulgurite::App)]
+#[app(after_update = Shell::navigate)]
+struct Shell {
+    #[tree]
+    ui: Ui,
+    #[state]
+    nav: Nav,
+}
+
+impl Shell {
+    fn new() -> Self {
+        Shell { ui: Ui { screen: Screen::of(Route::Home) }, nav: Nav::default() }
+    }
+
+    /// After the handlers: if the state names another screen, show it.
+    /// Answers whether it changed the tree, so an idle frame stays idle.
+    fn navigate(&mut self) -> bool {
+        if self.ui.screen.route() == self.nav.route {
+            return false;
+        }
+        self.ui.screen = Screen::of(self.nav.route);
+        true
+    }
+}
+
+# fn main() {
+// Every screen's nodes are on the table at once: the switch's own node,
+// then 4, 3 and 3. The column above it makes 12.
+assert_eq!(<Screen as Widget>::NODE_COUNT, 1 + 4 + 3 + 3);
+assert_eq!(<Ui as Widget>::NODE_COUNT, 12);
+
+let mut host: fulgurite_shell::Host<Shell> = fulgurite_shell::Host::new(Shell::new(), 240, 160);
+host.pump();
+let press = |host: &mut fulgurite_shell::Host<Shell>, wid: &str| {
+    let i = fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, wid).expect("the id is on the table");
+    let s = host.states[i];
+    assert!(s.size.w > 0.0, "#{wid} is not on the showing screen");
+    host.click(s.pos.x + s.size.w / 2.0, s.pos.y + s.size.h / 2.0);
+    host.pump()
+};
+
+// A screen that is not showing has no box: its button cannot be pressed.
+let back = fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, "settings-back").unwrap();
+assert_eq!(host.states[back].size.w, 0.0);
+
+assert!(press(&mut host, "to-settings"));
+assert!(matches!(host.app.ui.screen, Screen::Settings(_)));
+// Drawn on the frame the press landed in: the Settings screen has a box.
+assert!(host.states[back].size.w > 0.0);
+
+assert!(press(&mut host, "settings-back"));
+assert!(matches!(host.app.ui.screen, Screen::Home(_)));
+assert!(press(&mut host, "to-about"));
+assert!(matches!(host.app.ui.screen, Screen::About(_)));
+# }
+```
+
+Three things this shape decides. A screen that is left is dropped and
+one that is entered is built, so nothing of a screen survives leaving it
+unless the application keeps it in its state; an `Either` is the
+opposite trade, both branches resident. A generic enum is refused, as
+a lifetime parameter is. And an enum that derives `Reloadable` keeps its
+active variant across a hot swap, by the variant's name.
+`examples/showcase` routes its sixty-odd demos through one such enum.
+
 ## `ScrollView<W>`
 
 One node plus its content's subtree, both on the table. The content is a

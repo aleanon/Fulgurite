@@ -29,6 +29,7 @@
 - [Containers and escape hatches](./containers.md)
 - [Overlays](./overlays.md)
 - [Writing your own widget](./custom-widget.md)
+- [Every extension point](./extending.md)
 
 # Making it feel right
 
