@@ -3440,4 +3440,6 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-45 | S4 | T92.96 | open | T92.25: a seventh environment variable, the frame report, is read by every window in every build |
 | R-g-close-46 | S4 | T92.94 | fixed | `a9c5fa0b`; the core docs build on the alloc tier, and a recipe builds them |
 | R-g-close-47 | S3 | T92.95 | fixed | `5f070714`; an agent press got the desktop clipboard back through the tree; with an endpoint served, application clipboard reads are refused unless the run opts in |
+| R-g-close-48 | S3 | T92.66 | open | T92.43: a caret shown on a device sends the whole panel: 19 px changed, 76,800 sent; the streaming retention answers a length change with all |
+| R-g-close-49 | S4 | T92.96 | fixed | `c52d8e95`, `f84a3cd4`; one node of 129 answered another kind than its seed; every node answers its seed's kind, and a test holds the crate to it |
 <!-- ledger:end -->
