@@ -1622,3 +1622,9 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: Every growth on the frame path is infallible, so the `alloc` tier's answer to an exhausted heap is the allocation-error handler, a panic on a firmware. A repeater's window is capped by a constant, `Repeat::MAX_WINDOW` (4,096 rows), that a consumer cannot lower to fit the heap it has.
 - Showing: `fixtures/embedded/tests/heap_exhaustion.rs` under a 64 KB cap: a 16-row window peaks at 3,408 B and completes; a 4,096-row window of `Label<String>` asks 786,768 B and the child ends on SIGABRT, "memory allocation of 360448 bytes failed" (the arena's states, 4,096 x 88 B).
 - Fix: Not designed. The review's two shapes: frame-path growth through `try_reserve`, materialising what fits and counting the truncation where the host reads it; or the abort kept as the policy, with a window cap the consumer sets and a stated worst case per construct.
+
+**R-g-close-54: clippy with warnings denied fails on every Android target**
+- Severity S4. Goal: mobile. Location: `crates/fulgurite/src/bind.rs`, `reload.rs`; `crates/fulgurite-shell/src/recover.rs`, `software.rs`; `crates/fulgurite-reload/src/panic.rs`. Task: T92.50 (fixed there).
+- Claim: Every `thread_local!` here has a `const { .. }` initializer, and clippy 1.94 reports each as one that "can be made `const`" when the target is Android, from inside std's expansion of the macro for that target. No recipe runs clippy for a phone target, so nothing saw it.
+- Showing: `cargo clippy -p fulgurite --target aarch64-linux-android -- -D warnings` at `684f4382`: "initializer for `thread_local` value can be made `const`" at `bind.rs:67`; the same for `x86_64-linux-android`, and at `recover.rs:58` and `reload.rs:77` once the first is allowed. The desktop's clippy is clean.
+- Fix: `missing_const_for_thread_local` allowed on Android only, at the root of the three crates, with the reason beside it.

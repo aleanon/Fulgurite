@@ -134,6 +134,12 @@
 // Every crate but `fulgurite-reload` (the FFI shims) carries it;
 // `scripts/check_no_unsafe.sh` checks that it does.
 #![forbid(unsafe_code)]
+// **On Android, clippy 1.94 reports every `const { .. }` initializer of a
+// `thread_local!` as one that "can be made `const`"**, from inside std's
+// expansion of the macro for that target (M92/T92.50, R-g-close-54). The
+// lint is allowed there and nowhere else, so a real miss still fails the
+// desktop's clippy.
+#![cfg_attr(target_os = "android", allow(clippy::missing_const_for_thread_local))]
 
 // The release-shape tripwire (M43/T43.7). `just release-shape` builds with
 // `--cfg fulgurite_release_shape` in its own target directory; under it, core

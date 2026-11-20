@@ -15,6 +15,12 @@
 //! ```ignore
 //! fulgurite_reload::export_reloadable_app!(Session, Session::build);
 //! ```
+// **On Android, clippy 1.94 reports every `const { .. }` initializer of a
+// `thread_local!` as one that "can be made `const`"**, from inside std's
+// expansion of the macro for that target (M92/T92.50, R-g-close-54). The
+// lint is allowed there and nowhere else, so a real miss still fails the
+// desktop's clippy.
+#![cfg_attr(target_os = "android", allow(clippy::missing_const_for_thread_local))]
 
 /// Emit the `extern "C"` shims a reloadable app must export.
 ///
