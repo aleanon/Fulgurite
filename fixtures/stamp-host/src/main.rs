@@ -16,7 +16,7 @@ fn main() {
     let lib = unsafe { libloading::Library::new(path) }.expect("load");
     let f: libloading::Symbol<unsafe extern "C" fn(*mut u8, usize) -> usize> =
         unsafe { lib.get(symbols::ABI_STAMP) }.expect("the library exports no stamp");
-    let theirs = unsafe { fulgurite_reload::abi::read(*f) };
+    let theirs = unsafe { fulgurite_reload::abi::read(*f) }.expect("a stamp under the cap");
     #[cfg(not(feature = "shell-session"))]
     let mine = fulgurite_reload::abi::stamp(&[]);
     // M81/T81.1: with the shell's fields, as a window's loader compares.

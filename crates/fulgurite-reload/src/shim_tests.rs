@@ -94,7 +94,7 @@ fn a_real_round_trip_reaches_every_shim() {
     let stamp = crate::abi::stamp(&[]);
     let len = call("fulgurite_abi_stamp(null, 0)", || unsafe { fulgurite_abi_stamp(core::ptr::null_mut(), 0) });
     assert_eq!(len, stamp.len(), "the sizing call does not give the stamp's length");
-    let read = call("fulgurite_abi_stamp", || unsafe { crate::abi::read(fulgurite_abi_stamp) });
+    let read = call("fulgurite_abi_stamp", || unsafe { crate::abi::read(fulgurite_abi_stamp) }).expect("a stamp under the cap");
     assert_eq!(read, stamp, "the exported stamp is not this image's");
 
     call("hot_drop", || unsafe { hot_drop(p) });
@@ -133,4 +133,29 @@ fn drop_accepts_null() {
 fn save_refuses_a_null_application() {
     let n = unsafe { hot_save(core::ptr::null_mut(), core::ptr::null_mut(), 0) };
     assert_eq!(n, usize::MAX, "a null application has nothing to save");
+}
+
+/// **A library cannot make the loader allocate what it likes** —
+/// M92/T92.96, R-g-robust-8. The stamp is read before the stamp is
+/// checked, so its sizing answer comes from a library nobody has vetted
+/// yet. A sizing call that answers 1 GiB is refused without the writing
+/// call, which is the only place a buffer that size could be handed over:
+/// the test records the largest buffer the writing call was given.
+#[test]
+fn an_oversized_report_is_refused_before_anything_is_allocated() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static HANDED: AtomicUsize = AtomicUsize::new(0);
+    unsafe extern "C" fn huge(buf: *mut u8, cap: usize) -> usize {
+        if !buf.is_null() {
+            HANDED.fetch_max(cap, Ordering::SeqCst);
+        }
+        1 << 30
+    }
+    let read = unsafe { crate::raw::read(huge) };
+    let handed = HANDED.load(Ordering::SeqCst);
+    println!("a 1 GiB sizing answer: the writing call was handed {handed} B (cap {} B)", crate::raw::READ_CAP);
+    assert_eq!(handed, 0, "the loader allocated what an unchecked library asked for");
+    assert_eq!(read, Err(1 << 30), "an oversized answer must be refused with its size");
+    let under = unsafe { crate::raw::read(fulgurite_abi_stamp) }.expect("a real stamp is under the cap");
+    assert_eq!(under, crate::abi::stamp(&[]).into_bytes(), "the cap refused a real stamp");
 }

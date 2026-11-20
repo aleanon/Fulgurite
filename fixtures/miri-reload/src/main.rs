@@ -184,7 +184,7 @@ fn main() {
     hit("font_source() outlives its session");
 
     // `abi::read` against a stamp export.
-    assert_eq!(unsafe { raw::read(stamp) }, STAMP);
+    assert_eq!(unsafe { raw::read(stamp) }, Ok(STAMP.to_vec()));
     hit("read(stamp)");
 
     // `panic::guard` and `hot_take_panic`: a caught panic, a report that
@@ -196,7 +196,7 @@ fn main() {
     let need = unsafe { take_panic(tiny.as_mut_ptr(), tiny.len()) };
     assert!(need > 4, "the report is longer than four bytes: {need}");
     hit("take_panic(small)");
-    let report = String::from_utf8(unsafe { raw::read(take_panic) }).expect("utf-8");
+    let report = String::from_utf8(unsafe { raw::read(take_panic) }.expect("under the cap")).expect("utf-8");
     assert!(report.contains("caught in the library"), "{report}");
     assert_eq!(unsafe { take_panic(core::ptr::null_mut(), 0) }, 0, "the report drains once");
     hit("take_panic(read, then empty)");
@@ -209,7 +209,7 @@ fn main() {
     hit("fulgurite_boot(0, saved)");
     let p = unsafe { boot(9, core::ptr::null(), 0) };
     assert!(p.is_null(), "an unknown window program must answer null");
-    let report = String::from_utf8(unsafe { raw::read(take_panic) }).expect("utf-8");
+    let report = String::from_utf8(unsafe { raw::read(take_panic) }.expect("under the cap")).expect("utf-8");
     assert_eq!(report, "no window program 9", "{report}");
     hit("fulgurite_boot(9): refused");
 

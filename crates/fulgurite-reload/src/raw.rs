@@ -89,17 +89,28 @@ pub unsafe fn get_mut<'a, T>(p: *mut c_void) -> Option<&'a mut T> {
     unsafe { (p as *mut T).as_mut() }
 }
 
+/// The most [`read`] will allocate for one answer: 1 MiB. A stamp is a
+/// few hundred bytes and a panic report a few kilobytes; the stamp is read
+/// **before** it is checked, so this is the only bound on what an unvetted
+/// library can make the loader allocate (M92/T92.96, R-g-robust-8).
+pub const READ_CAP: usize = 1 << 20;
+
 /// The two-call protocol's reading half: size with `(null, 0)`, allocate,
 /// call again, and keep what was written — never more than was sized.
+/// **A size over [`READ_CAP`] is refused before anything is allocated**,
+/// as `Err(size)`, and the writing call is not made.
 ///
 /// # Safety
 /// `f` must follow the protocol: write at most `cap` bytes to `buf`.
-pub unsafe fn read(f: unsafe extern "C" fn(*mut u8, usize) -> usize) -> Vec<u8> {
+pub unsafe fn read(f: unsafe extern "C" fn(*mut u8, usize) -> usize) -> Result<Vec<u8>, usize> {
     // SAFETY: `(null, 0)` asks for the size only.
     let need = unsafe { f(core::ptr::null_mut(), 0) };
+    if need > READ_CAP {
+        return Err(need);
+    }
     let mut buf = alloc::vec![0u8; need];
     // SAFETY: `buf` holds `need` writable bytes.
     let wrote = unsafe { f(buf.as_mut_ptr(), buf.len()) };
     buf.truncate(wrote.min(need));
-    buf
+    Ok(buf)
 }
