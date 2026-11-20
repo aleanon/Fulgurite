@@ -307,9 +307,11 @@ pub use fulgurite_macros::{App, Reloadable, StaticTree};
 /// by kind, which `W1010` checks at run time (`docs/plan-lss.md` §2.3).
 ///
 /// Behind the default-on `derive` feature, with the derives (M92/T92.25).
-/// **It has no `crate = path`**: its expansion names this crate
-/// `::fulgurite`, so a consumer that renames the dependency writes its
-/// rules by hand, as `Rule::new(..)`.
+/// **A consumer that knows this crate by another name** says so in a last
+/// argument, `include_lss!(Page, "../app.lss", crate = ::lightning)`, after
+/// the sheet's name when there is one: the derives' `crate = path`, for a
+/// macro that has no attribute to carry it (M92/T92.94;
+/// `fixtures/renamed-dep` uses it).
 #[cfg(feature = "derive")]
 pub use fulgurite_macros::include_lss;
 

@@ -72,7 +72,9 @@
 //! or `#[reload(..)]` (M92/T92.25). Every expansion names the core
 //! `::fulgurite`, which resolves only where the dependency is called
 //! that; with a path given, that path stands in its place (`crate_path`,
-//! `in_crate`). `fixtures/renamed-dep` is a crate that renames it.
+//! `in_crate`). `include_lss!` takes the same argument last, since it has
+//! no attribute (M92/T92.94). `fixtures/renamed-dep` is a crate that
+//! renames it.
 #![forbid(unsafe_code)]
 
 mod lss;
@@ -109,7 +111,7 @@ enum Axis {
     Flow(Option<usize>),
 }
 
-/// `include_lss!(Tree, "file.lss" [, sheet])` — a `.lss` stylesheet as
+/// `include_lss!(Tree, "file.lss" [, sheet] [, crate = path])` — a `.lss` stylesheet as
 /// `const` rules, parsed while the crate compiles (M61,
 /// `docs/plan-lss.md`). The expansion and its guarantees are described in
 /// this crate's `lss` module; `fulgurite::include_lss`'s rustdoc is the

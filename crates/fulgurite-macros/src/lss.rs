@@ -4,7 +4,13 @@
 //! ```text
 //! include_lss!(Tree, "app.lss")         // the top-level rules
 //! include_lss!(Tree, "app.lss", pos)    // …then `@sheet pos`'s
+//! include_lss!(Tree, "app.lss", crate = ::lightning)   // the core, renamed
 //! ```
+//!
+//! `crate = path` is last, after the sheet's name when there is one. It is
+//! the derives' argument (M92/T92.25) for a macro with no attribute to
+//! carry it (M92/T92.94): every `::fulgurite` in the expansion becomes
+//! that path. `fixtures/renamed-dep` uses both forms.
 //!
 //! The expansion is a block whose value is a `&'static [Rule]` built from
 //! `Rule::new` / `Patch::new().setter(..)` — **the tokens a person writes
@@ -39,11 +45,16 @@ use syn::{LitStr, Token, Type};
 use fulgurite_lss::lower::{Edges, Length, Rule, Val};
 use fulgurite_lss::ast::Part;
 
-/// `Tree, "path"` and an optional `, sheet`.
+/// `Tree, "path"`, an optional `, sheet`, and an optional
+/// `, crate = path` last.
 struct Args {
     tree: Type,
     path: LitStr,
     sheet: Option<syn::Ident>,
+    /// Where the core is, for a consumer that renames it (M92/T92.94,
+    /// R-g-close-44): the derives' `crate = path`, as a macro argument
+    /// because a function-like macro has no attribute to carry it.
+    krate: Option<syn::Path>,
 }
 
 impl Parse for Args {
@@ -52,16 +63,37 @@ impl Parse for Args {
         input.parse::<Token![,]>()?;
         let path: LitStr = input.parse()?;
         let mut sheet = None;
-        if input.peek(Token![,]) {
+        let mut krate = None;
+        // Up to two more arguments, in this order, each optional, with an
+        // optional trailing comma.
+        while input.peek(Token![,]) {
             input.parse::<Token![,]>()?;
-            if !input.is_empty() {
-                sheet = Some(input.parse()?);
+            if input.is_empty() {
+                break;
+            }
+            if input.peek(Token![crate]) {
+                input.parse::<Token![crate]>()?;
+                input.parse::<Token![=]>()?;
+                krate = Some(input.call(syn::Path::parse_mod_style).map_err(|e| {
+                    syn::Error::new(
+                        e.span(),
+                        "expected a path to the core after `crate =`, as in `crate = ::my_facade::fulgurite`",
+                    )
+                })?);
                 if input.peek(Token![,]) {
                     input.parse::<Token![,]>()?;
                 }
+                if !input.is_empty() {
+                    return Err(input.error("`crate = path` is the last argument of `include_lss!`"));
+                }
+                break;
             }
+            if sheet.is_some() {
+                return Err(input.error("expected `crate = path` or the end of `include_lss!`'s arguments"));
+            }
+            sheet = Some(input.parse()?);
         }
-        Ok(Args { tree, path, sheet })
+        Ok(Args { tree, path, sheet, krate })
     }
 }
 
@@ -116,12 +148,20 @@ pub(crate) fn expand(input: Ts2, invoker: Option<std::path::PathBuf>) -> Ts2 {
     let absolute = absolute.to_string_lossy().into_owned();
     let rules: Vec<Ts2> = rules.iter().map(|r| rule(r)).collect();
     let checks = tree_checks(&args.tree, &sheet, &shown, span);
-    quote! {{
-        const _: &[u8] = ::core::include_bytes!(#absolute);
-        #(#checks)*
-        const __FULGURITE_LSS: &[::fulgurite::style::Rule] = &[#(#rules),*];
-        __FULGURITE_LSS
-    }}
+    // Every path below names the core `::fulgurite`; with `crate = path`
+    // given, that path stands in its place, by the rewrite the derives
+    // use (`in_crate`). The tree checks' error messages are string
+    // literals and the file's bytes are tracked by an absolute path, so
+    // neither holds a `::fulgurite` to rewrite.
+    crate::in_crate(
+        quote! {{
+            const _: &[u8] = ::core::include_bytes!(#absolute);
+            #(#checks)*
+            const __FULGURITE_LSS: &[::fulgurite::style::Rule] = &[#(#rules),*];
+            __FULGURITE_LSS
+        }},
+        args.krate.as_ref(),
+    )
 }
 
 /// `path` as an error should print it: `..` and `.` folded away, and
@@ -237,10 +277,12 @@ fn tree_checks(tree: &Type, sheet: &fulgurite_lss::Sheet, written: &str, span: S
 /// type mismatch they caused.
 fn errors_in_place(errors: Vec<(Span, String)>) -> Ts2 {
     let each = errors.iter().map(|(span, msg)| quote_spanned!(*span=> ::core::compile_error!(#msg);));
+    // An empty slice with no type named: the errors are the whole
+    // report, and a path to the core here would add an unresolved-crate
+    // error to each of them in a crate that renames it.
     quote! {{
         #(#each)*
-        const __FULGURITE_LSS: &[::fulgurite::style::Rule] = &[];
-        __FULGURITE_LSS
+        &[]
     }}
 }
 

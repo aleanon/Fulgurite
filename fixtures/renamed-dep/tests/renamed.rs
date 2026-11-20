@@ -68,3 +68,25 @@ fn a_renamed_core_derives_reloadable() {
     println!("the enum switch after restore: on Settings = {}", matches!(fresh.page, Page::Settings(_)));
     assert!(matches!(fresh.page, Page::Settings(_)), "the enum's active variant did not survive the swap");
 }
+
+/// `include_lss!` with `crate = path` (M92/T92.94, R-g-close-44): the
+/// rules are the file's, and they style the tree.
+#[test]
+fn a_renamed_core_includes_a_stylesheet() {
+    use lightning::display::Color;
+    use renamed_dep::{LIT, SHEET};
+    println!("SHEET has {} rules, LIT has {} (the file: two top-level, one in `@sheet lit`)", SHEET.len(), LIT.len());
+    assert_eq!(SHEET.len(), 2, "the top-level rules of ui.lss");
+    assert_eq!(LIT.len(), 3, "the top-level rules and `@sheet lit`'s one");
+
+    let mut host: Host<Tally> = Host::new(Tally::new(), 240, 160);
+    host.pump();
+    let (i, _) = rect(&host, "value");
+    let plain = host.states[i].fg;
+    host.set_stylesheet(SHEET);
+    host.pump();
+    let styled = host.states[i].fg;
+    println!("#value's colour: {plain:?} unstyled, {styled:?} under the included sheet");
+    assert_ne!(plain, styled, "setup: the rule's colour is the default, so it shows nothing");
+    assert_eq!(styled, Color(0xc8, 0x1e, 0x1e, 255), "`#value {{ color: #c81e1e }}` did not reach the label");
+}

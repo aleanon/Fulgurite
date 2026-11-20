@@ -1,0 +1,7 @@
+/* A stylesheet for a tree whose crate names the core `lightning`
+   (M92/T92.94, R-g-close-44). */
+#value { color: #c81e1e; }
+.readout { font-size: 20px; }
+@sheet lit {
+  #on { color: #1e78c8; }
+}

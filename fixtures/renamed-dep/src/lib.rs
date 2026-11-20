@@ -12,12 +12,13 @@
 //! What it covers: a struct container with ids and classes, a generic
 //! struct (M92/T92.98's lowering), an enum switch, a reloadable struct
 //! and enum, and an application with a format binding, a value binding
-//! and an `after_update` hook. `tests/renamed.rs` lays it out, clicks it
-//! and carries it across a save and restore.
+//! and an `after_update` hook, and a stylesheet read by `include_lss!`,
+//! which takes the path as its last argument. `tests/renamed.rs` lays it
+//! out, clicks it, styles it and carries it across a save and restore.
 #![forbid(unsafe_code)]
 
 use lightning::event::EventCtx;
-use lightning::{App, Reloadable, StaticTree};
+use lightning::{include_lss, App, Reloadable, StaticTree};
 use lightning_widgets::ops::{Button, Label};
 use lightning_widgets::Toggle;
 
@@ -116,3 +117,13 @@ pub struct Kept {
     #[reload(fresh)]
     pub scratch: u32,
 }
+
+/// The tree's stylesheet, parsed at compile time. `include_lss!` is not a
+/// derive, so it has no attribute to carry the path: it is the macro's
+/// last argument (M92/T92.94, R-g-close-44). Before that argument existed
+/// these two lines were E0433, "could not find `fulgurite` in the list of
+/// imported crates", fourteen times.
+pub const SHEET: &[lightning::Rule] = include_lss!(Ui, "ui.lss", crate = ::lightning);
+
+/// A named `@sheet` block, with the path after the block's name.
+pub const LIT: &[lightning::Rule] = include_lss!(Ui, "ui.lss", lit, crate = ::lightning);
