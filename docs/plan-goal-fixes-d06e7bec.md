@@ -3250,7 +3250,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-raster-9 | S3 | T92.65 | open | plausible; software-raster |
 | R-g-raster-11 | S4 | T92.22 | fixed | `df2c2ae5`; a GPU build listed softbuffer 1 against a bound of 0; without the presenter feature it lists 0 |
 | R-g-raster-12 | S4 | T92.41 | fixed | `96c056a2`; an opaque destination is a stated limit; a no_std device canvas paints 4,642 px under qemu, fold equal to the host, 0 px from the desktop canvas |
-| R-g-raster-13 | S4 | T92.94 | open | software-raster |
+| R-g-raster-13 | S4 | T92.94 | fixed | `672b0629`; the software renderer says what it is in its own module |
 | R-g-gpu-1 | S3 | T92.55 | open | plausible; gpu-backend |
 | R-g-gpu-2 | S2 | T92.80 | open | gpu-backend |
 | R-g-gpu-3 | S3 | T92.81 | open | gpu-backend |
@@ -3278,7 +3278,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-trait-6 | S3 | T92.35 | fixed | `d7c081f0`; pacing is on plain durations in the core; a headless second host on the driver records 25 frames in 3000 ms, 0 under the injection |
 | R-g-trait-7 | S3 | T92.32 | fixed | `ce76de0d`; a program carries its spawner and its retention; 3 spawns for 3 jobs, 0 with the install dropped |
 | R-g-trait-8 | S3 | T92.23 | fixed | `19744566`; seven enums are non-exhaustive, the paint command is not, with the reason; a missing cursor row fails by name |
-| R-g-trait-9 | S3 | T92.94 | open | trait-architecture |
+| R-g-trait-9 | S3 | T92.94 | fixed | `91af8d85`; a container written outside the framework used 6 hidden names, 0 with the wrapper kit; a static check holds it |
 | R-g-trait-10 | S3 | T92.20 | fixed | `a1b38205`, `5b117774`; windowing and GPU back ends are features; a Vulkan-only build lists 0 GLES and 0 web features |
 | R-g-trait-11 | S3 | T92.93 | fixed | `679c3e50`; a horizontal wheel line was lost; the event carries both axes in 16 B and a horizontal scroller reads its own |
 | R-g-trait-12 | S3 | T92.46 | fixed | `e8ff8a51`; a window presents through the renderer trait with damage and resources; a toy renderer outside the crates draws the window frame, 0 bytes from headless |
@@ -3291,7 +3291,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-api-8 | S3 | T92.32 | fixed | `ce76de0d`; a palette keyed on state: 288 px in the dark accent on the click frame, 0 with the key not asked |
 | R-g-api-10 | S3 | T92.20 | fixed | `a1b38205`, `df2c2ae5`, `598d9e15`; windowing, softbuffer and the font library are each a feature a consumer turns |
 | R-g-api-11 | S3 | T92.99 | fixed | `c2db9281`; every handler is an optional field, and a lint names the seven controls nobody wired; 0 in the showcase |
-| R-g-api-12 | S3 | T92.94 | open | public-api-consumer |
+| R-g-api-12 | S3 | T92.94 | fixed | `86ca797c`; the chapter's four signatures failed with 16 errors; the leaf and the frame are included from a fixture and compiled by the book |
 | R-g-api-13 | S4 | T92.97 | open | public-api-consumer |
 | R-g-api-14 | S3 | T92.25 | fixed | `576a3b20`; a release window wrote a shot for the variable; the six hooks are a feature, 0 symbols without it, and such a build refuses 6 of 6 by name |
 | R-g-text-1 | S2 | T92.10 | split | desktop half fixed at `ae56faae` (environment override found with fonts hidden); mobile paths fixed-unshown at `ae56faae`, first read is T92.50 |
@@ -3316,8 +3316,8 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-widgets-10 | S3 | T92.70 | open | widgets-crate |
 | R-g-widgets-12 | S4 | T92.72 | open | widgets-crate |
 | R-g-widgets-13 | S4 | T92.72 | open | widgets-crate |
-| R-g-robust-1 | S3 | T92.95 | open | robustness-safety |
-| R-g-robust-2 | S3 | T92.95 | open | robustness-safety |
+| R-g-robust-1 | S3 | T92.95 | fixed | `2f230292`; a program naming an address served 3 frames without asking; a run must set the variable, 0 frames otherwise |
+| R-g-robust-2 | S3 | T92.95 | fixed | `2f230292`; five examples turned the agent on by default, 0 now; the copy reply returned the clipboard, not without the opt-in |
 | R-g-robust-3 | S3 | T92.54 | open | robustness-safety |
 | R-g-robust-4 | S3 | T92.45 | open | robustness-safety |
 | R-g-robust-5 | S3 | T92.96 | open | robustness-safety |
@@ -3365,14 +3365,14 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-23 | S4 | T92.100 | open | T92.13: a static face copy lingers until the next call, and one per hot swap is never returned |
 | R-g-close-24 | S3 | T92.43 | open | T92.30: the recording wrapper keeps 1,446 B of hashing linked on a firmware whose retention observes nothing |
 | R-g-close-25 | S3 | T92.45 | open | T92.30: the driver cannot leave out its gesture steps, 1,052 B on a device with no touch |
-| R-g-close-26 | S3 | T92.94 | open | T92.32: the page colour is read once, so a palette switch leaves the clear colour; the OS theme change is not an event |
+| R-g-close-26 | S3 | T92.94 | fixed | `05036c93`; the page colour follows the state, and the desktop theme is an event |
 | R-g-close-27 | S4 | T92.96 | open | a video pacing test reads a wall clock; seen failing under load by three tasks (T92.35, T92.16, T92.99) |
 | R-g-close-28 | S4 | T92.96 | open | T92.35: the idle-count script compiles again between its legs, so a concurrent edit fails it mid-run |
 | R-g-close-29 | S3 | T92.100 | open | T92.16: the kill reading that let the text seam ship was taken at load 9 to 16, near the top of its parent range; a quiet re-run is owed |
 | R-g-close-30 | S4 | T92.99 | fixed | `ce8c9aee`; a wrapper publishing its padded slice passed; a static check with two plants names it |
 | R-g-close-31 | S4 | T92.60 | open | T92.90: the grid bench has no scroll row, though kills cite one; T92.90 read its grid kill under load |
 | R-g-close-32 | S4 | T92.99 | decided-against | `d5688e59`; intended, and an existing lint already fires on the strip's content; a test holds it |
-| R-g-close-33 | S2 | T92.25 | open | T92.20: the tray size gate (K90c) reads 3,301,056 B against 3,300,000 after T92.25, 1,056 B over; the owner decides, or the bytes are recovered |
+| R-g-close-33 | S2 | T92.25 | open | T92.20: the tray size gate (K90c) reads 3,301,048 B against 3,300,000; nothing in this repository can be recovered (`a1d83ecf`); the owner decides |
 | R-g-close-34 | S4 | T92.80 | open | T92.22: starting a window with no display still panics, though running one now returns an error |
 | R-g-close-35 | S3 | T92.96 | open | T92.23: a scroll view publishes a role and nothing else, so content scrolled out is unhidden and cannot be scrolled to by assistive technology |
 | R-g-close-36 | S3 | T92.96 | open | T92.23: an accessibility action on a control in a repeater row is routed only when it is the default action |
@@ -3383,7 +3383,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-41 | S3 | T92.96 | open | T92.40: the edit boundary walk panics on an offset inside a character on the alloc tier |
 | R-g-close-42 | S4 | T92.72 | open | T92.41: a pill shadow with a fractional centre blends one column twice on an inner row; the device canvas mirrors it |
 | R-g-close-43 | S3 | T92.100 | open | T92.41: the kernel move was judged under load 24 to 52; code size agrees to 39 B, a quiet timing is owed |
-| R-g-close-44 | S4 | T92.94 | open | T92.25: the stylesheet include macro has no crate path, so a consumer that renames the core cannot use it |
+| R-g-close-44 | S4 | T92.94 | fixed | `5fd0aab7`, `083d6ada`; the stylesheet include follows a renamed core, and the sheet is read both ways |
 | R-g-close-45 | S4 | T92.96 | open | T92.25: a seventh environment variable, the frame report, is read by every window in every build |
-| R-g-close-46 | S4 | T92.94 | open | T92.25: the core rustdoc fails on the alloc tier (a link to a method that tier lacks); no recipe builds those docs |
+| R-g-close-46 | S4 | T92.94 | fixed | `a9c5fa0b`; the core docs build on the alloc tier, and a recipe builds them |
 <!-- ledger:end -->
