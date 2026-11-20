@@ -1609,3 +1609,9 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: Rustdoc links name items the leaf tier (no `alloc`) does not have: the arena containers, the display list and others. The core's documentation then fails with warnings denied on that tier, and no recipe builds it. R-g-close-46 fixed the same thing on the alloc tier only.
 - Showing: `RUSTDOCFLAGS="-D warnings" cargo doc -p fulgurite --no-deps --no-default-features` at `dd499596`: 30 unresolved links in eight files, 12 of them in `display.rs`. The embedded fixture's one link of this kind is fixed (`dd499596`), and `check-extra` builds its docs.
 - Fix: name those items as code with the tier they live behind, as R-g-close-46 did, and add the tier to `check-extra`'s rustdoc lines.
+
+**R-g-close-52: seven live scripts build between their legs**
+- Severity S4. Goal: speed. Location: `scripts/`. Task: T92.100.
+- Claim: The a11y, resume, panic, GPU-parity, tasks, hot-window and windows drives compile again part-way through, so a concurrent edit fails a later leg, as R-g-close-28 did for idle-count.
+- Showing: A reading, made while fixing R-g-close-28. Not shown red.
+- Fix: Build every leg before the first one runs, as idle-count does since 4f5fe0fd.
