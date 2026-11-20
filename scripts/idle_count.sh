@@ -13,18 +13,21 @@ set -euo pipefail
 cd "$(cd "$(dirname "$0")/.." && pwd)"
 LAUNCH="python3 scripts/live/launch.py --script idle-count"
 $LAUNCH --display-only || exit $?
+# Every leg's binary is built before the first leg runs (M92/T92.96,
+# R-g-close-28): a build between legs compiled whatever the tree held by
+# then, so a source edit made during the run failed a later leg.
 cargo build --release -q -p tasks-demo --features agent
+cargo build --release -q -p daemon --features agent
+cargo build -q -p hot-window --features agent
 $LAUNCH --leg boundaries --exe target/release/tasks-demo \
     --expect-strategy Boundaries --expect-features "" \
     -- python3 scripts/idle_count.py {port} "${1:-60}"
-cargo build --release -q -p daemon --features agent
 $LAUNCH --leg daemon-still --exe target/release/daemon --arg=--still \
     --expect-strategy Boundaries --expect-features "" \
     -- python3 scripts/idle_count.py {port} "${1:-60}" daemon-still
 $LAUNCH --leg daemon-timer --exe target/release/daemon --arg=--steady \
     --expect-strategy Boundaries --expect-features "" \
     -- python3 scripts/idle_count.py {port} "${1:-60}" daemon-timer
-cargo build -q -p hot-window --features agent
 $LAUNCH --leg lss-still --exe target/debug/hot-window \
     --expect-strategy Boundaries --expect-features "" \
     -- python3 scripts/idle_count.py {port} "${1:-60}" lss-still
