@@ -3441,7 +3441,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-30 | S4 | T92.99 | fixed | `ce8c9aee`; a wrapper publishing its padded slice passed; a static check with two plants names it |
 | R-g-close-31 | S4 | T92.60 | open | T92.90: the grid bench has no scroll row, though kills cite one; T92.90 read its grid kill under load |
 | R-g-close-32 | S4 | T92.99 | decided-against | `d5688e59`; intended, and an existing lint already fires on the strip's content; a test holds it |
-| R-g-close-33 | S2 | T92.25 | open | T92.20: the tray size gate (K90c) reads 3,301,048 B against 3,300,000; nothing in this repository can be recovered (`a1d83ecf`); the owner decides |
+| R-g-close-33 | S2 | T92.25 | fixed | `8f68abd8`; the tray gate read 3,301,048 B against 3,300,000; the owner put the decorations back in the default, and it reads 3,281,768 B with the bound unchanged |
 | R-g-close-34 | S4 | T92.80 | open | T92.22: starting a window with no display still panics, though running one now returns an error |
 | R-g-close-35 | S3 | T92.96 | open | T92.23: a scroll view publishes a role and nothing else, so content scrolled out is unhidden and cannot be scrolled to by assistive technology |
 | R-g-close-36 | S3 | T92.96 | open | T92.23: an accessibility action on a control in a repeater row is routed only when it is the default action |
