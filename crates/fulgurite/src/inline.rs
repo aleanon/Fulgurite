@@ -67,6 +67,11 @@ impl<const N: usize> InlineText<N> {
         // bug degrades to empty text instead of taking the frame down,
         // and `debug_assert` so the bug is still loud where it matters.
         // Validating is O(len) on a buffer of at most `N` bytes.
+        // **It is not skipped** (M92/T92.44, R-g-emb-12): without
+        // `unsafe`, `from_utf8` is the only way from bytes to a `&str`, so
+        // an invariant kept at mutation is still proved here. What it
+        // costs a device frame is `docs/results-embedded.md`'s ("What a
+        // small tree pays for").
         let s = core::str::from_utf8(&self.buf[..self.len]);
         debug_assert!(s.is_ok(), "InlineText broke its own UTF-8 invariant");
         s.unwrap_or("")

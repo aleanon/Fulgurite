@@ -572,6 +572,9 @@ T92.43, confirmed by the owner 2026-11-17), each printed by
 | stack: one update, the label change | **2,168 B** | 4,096 B (the stack row) |
 | stack: one update, the caret shown (the whole panel) | **2,280 B** | 4,096 B |
 
+Measured at T92.43. Since R-g-close-49's field the tree is 8 B larger
+and so is the stack: 9,440 B of RAM, and 2,176 B and 2,288 B for the two
+updates (`just stack`, 2026-11-20); the five lines above are unchanged.
 `Streaming`'s 18 slots are the busiest frame's (the focused field's), and
 the test holds them equal: a frame longer than its slots answers
 `Damage::All`. On the host the RAM line reads 9,536 B, whose pointers
@@ -675,6 +678,25 @@ six gated firmwares move +0 B (`just firmware-delta 0fd5714c`). Their
 accessible bodies were already the core's `a11y`'s, as every widget's
 is (`a11y_items!`). The pickers stay behind `alloc`: they format into a
 `String` in paint, and T92.72 rewrites that first.
+
+**`InlineText` still validates on every read, and is decided against**
+(R-g-emb-12). The finding is true: `as_str` runs `core::str::from_utf8`
+over the buffer each time. Counted with a probe in `as_str` (not kept)
+on `Partial`'s device tree with a 41-byte field: **3 calls per band
+walk**, all of them the field's (41 bytes each), so 90 calls and
+3,690 bytes validated for a whole 30-band frame, 14 calls and 554 bytes
+for the label change's three bands, and 3 calls for a frame in which
+nothing changed. The validation is `core::str::converts::from_utf8`,
+368 B of `.text` on `size` in the two firmwares with a field. The fix
+the plan names cannot be built: with no `unsafe`, which the plan
+excludes, the only way from bytes to a `&str` is `from_utf8`, so an
+invariant kept "at mutation" still has to be proved again to be read,
+and a cached flag cannot stand in for the proof. What would remove it is
+the finding's own fallback, one audited `from_utf8_unchecked` in a
+crate of its own, which is an owner's decision this task does not take;
+reading the field once a walk instead of three times is the cheaper
+lever, and is `TextInput`'s, not the buffer's. Against the bus it is small: the same
+whole frame sends 76,800 px, 31 ms at 40 MHz (T13.0's figure).
 
 ### A timer, below std — M92/T92.31 (2026-11-18)
 

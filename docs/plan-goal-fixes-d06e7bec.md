@@ -1915,6 +1915,13 @@ R-g-emb-12).
     tier. Their accessible bodies were already behind the core's `a11y`.
     The six gated firmwares +0 B; the leaf tree that names the three links
     as `firmware_data` (10,228 B, a record). The pickers wait on T92.72.
+  - R-g-emb-12: **decided against; the fix as written cannot be built.**
+    Without `unsafe` the only way from bytes to a `&str` is
+    `core::str::from_utf8`, so "validated at mutation" still validates on
+    every read. Measured: 3 validations per band walk on the device tree
+    (90 calls, 3,690 B for a whole 30-band frame), and the validator is
+    368 B on `size`. The finding's fallback, one audited `unsafe` in a
+    crate of its own, is the owner's to allow.
 
 **T92.45 — say what the embedded tier is** (R-g-emb-13, R-g-robust-4).
 - Docs only. The red is the contradiction: the FPU requirement and
