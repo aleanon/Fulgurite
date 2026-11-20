@@ -385,12 +385,12 @@ pub enum RunError {
         /// What the window asked for.
         prefer: Prefer,
     },
-    /// One of the six test hooks ([`hooks::VARS`]) is set in the
+    /// One of the test hooks ([`hooks::VARS`]) is set in the
     /// environment, and this binary was built without the `test-hooks`
     /// feature, so it would not be read — M92/T92.25. No window was
     /// opened. The window says so on stderr before it returns this.
     TestHook {
-        /// The variable, the first of the six found.
+        /// The variable, the first of them found.
         name: &'static str,
     },
 }
@@ -947,8 +947,8 @@ struct Win {
     #[cfg(all(feature = "tray", target_os = "linux"))]
     tray: Option<tray::Tray>,
     /// `FULGURITE_FRAME_REPORT=N`: after N frames, print how many were
-    /// journaled and exit 0 — the diagnostic the T48.12 gate reads, since
-    /// a window with no endpoint has nothing else to ask.
+    /// journaled and exit 0 ([`hooks::frame_report`]; a test hook, so
+    /// `None` in a build without `test-hooks`).
     report_after: Option<u64>,
 }
 
@@ -991,7 +991,7 @@ impl Win {
             #[cfg(feature = "agent")]
             windowless_screen: None,
             wake_proxy: None,
-            report_after: std::env::var("FULGURITE_FRAME_REPORT").ok().and_then(|v| v.parse().ok()),
+            report_after: hooks::frame_report(),
             #[cfg(feature = "a11y")]
             proxy: None,
             #[cfg(all(feature = "tray", target_os = "linux"))]
@@ -2511,7 +2511,7 @@ impl Win {
         // **The window's own feature, beside the shell's** — M92/T92.25:
         // `process.features` is the session's list (the shell's `cfg!`
         // set, perhaps a hot library's), and whether this binary reads the
-        // six test hooks is the window crate's to say. The launcher
+        // test hooks is the window crate's to say. The launcher
         // requires it of every process it places (`scripts/live/launch.py`).
         if method == "app.diagnostics" && cfg!(feature = "test-hooks") {
             if let Some(f) = resp.pointer_mut("/result/process/features").and_then(|f| f.as_array_mut()) {

@@ -1,30 +1,35 @@
 //! **The test hooks a window reads from its environment** — M92/T92.25
 //! (R-g-api-14).
 //!
-//! Six variables drive a window from outside for this repository's gates:
-//! one headless frame instead of a window, its per-stage cost, where the
-//! window opens, whether it takes focus, and the display scale it lays out
-//! at ([`VARS`]). Until T92.25 every window read them, a shipped release
+//! Seven variables drive a window from outside for this repository's
+//! gates: one headless frame instead of a window, its per-stage cost, where
+//! the window opens, whether it takes focus, the display scale it lays out
+//! at, and a count of frames after which it exits ([`VARS`]; the seventh,
+//! `FULGURITE_FRAME_REPORT`, was still read by every window until
+//! M92/T92.96, R-g-close-45). Until T92.25 every window read them, a shipped release
 //! one included: `FULGURITE_SHOT=x.ppm` made any application write a file
 //! and exit 0 without opening, and the PPM writer and the stage profiler
 //! were linked into every window binary.
 //!
 //! They are behind the `test-hooks` feature now, which the `agent` feature
-//! turns on. **A build without it refuses to start when one of the six is
+//! turns on. **A build without it refuses to start when one of them is
 //! set**, naming the variable ([`RunError::TestHook`](crate::RunError)),
 //! and does not ignore it: a gate that set `FULGURITE_SCALE=2` against
 //! such a build would otherwise run at scale 1 and pass, which is the
 //! defect M91's R-scripts-gates-3 was. `FULGURITE_BACKEND` is not one of
 //! them. It is the end user's switch and every build reads it.
 
-/// The six variables, in the order a refusal looks for them.
-pub const VARS: [&str; 6] = [
+/// The seven variables, in the order a refusal looks for them.
+/// `scripts/release_window_shape.sh` reads this list from here, so a
+/// variable added to it is refused end to end without a second edit.
+pub const VARS: [&str; 7] = [
     "FULGURITE_SHOT",
     "FULGURITE_PROFILE",
     "FULGURITE_PROFILE_CLICK",
     "FULGURITE_WINDOW_POS",
     "FULGURITE_WINDOW_INACTIVE",
     "FULGURITE_SCALE",
+    "FULGURITE_FRAME_REPORT",
 ];
 
 /// The first of [`VARS`] that `set` says is in the environment. Set and
@@ -62,6 +67,20 @@ pub(crate) fn forced_scale() -> Option<f32> {
     {
         static FORCED: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
         *FORCED.get_or_init(|| parse_scale(std::env::var("FULGURITE_SCALE").ok().as_deref()))
+    }
+    #[cfg(not(feature = "test-hooks"))]
+    None
+}
+
+/// **Exit after N frames** — `FULGURITE_FRAME_REPORT=N`: print how many
+/// frames were drawn and journaled, and exit 0. The diagnostic M48/T48.12's
+/// gate reads (`tests/agent_transport.rs`), since a window with no
+/// endpoint has nothing else to ask. Always `None` in a build without
+/// `test-hooks`, which does not start with the variable set ([`refused`]).
+pub(crate) fn frame_report() -> Option<u64> {
+    #[cfg(feature = "test-hooks")]
+    {
+        std::env::var("FULGURITE_FRAME_REPORT").ok().and_then(|v| v.parse().ok())
     }
     #[cfg(not(feature = "test-hooks"))]
     None
@@ -187,7 +206,7 @@ mod tests {
         }
     }
 
-    /// M92/T92.25: each of the six is found when it alone is set, and an
+    /// M92/T92.25: each of the seven is found when it alone is set, and an
     /// environment with none of them (and the end user's
     /// `FULGURITE_BACKEND`) names nothing. The end-to-end half, a release
     /// window that exits non-zero naming the variable, is

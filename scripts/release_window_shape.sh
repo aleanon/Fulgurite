@@ -133,7 +133,7 @@ echo "release-window-shape: without reload: $n_off recover symbols ($b_off B) (b
 
 # ---- M92/T92.25: no test hooks in a default window ----------------------
 #
-# R-g-api-14: every release window read six variables that exist for this
+# R-g-api-14: every release window read variables that exist for this
 # repository's gates, and linked the PPM writer and the stage profiler to
 # serve two of them. They are behind the window crate's default-off
 # `test-hooks` now (crates/fulgurite-winit/src/hooks.rs). Two halves:
@@ -142,13 +142,23 @@ echo "release-window-shape: without reload: $n_off recover symbols ($b_off B) (b
 #     code; one built with `test-hooks` links more than 0, so the pattern
 #     is shown matching.
 #   * THE REFUSAL. A build without the feature does not ignore a hook: with
-#     any one of the six set it exits non-zero and names the variable,
-#     before it asks for a display. Six runs, one variable each, the other
-#     five unset whatever this script inherited. And the accepting
+#     any one of them set it exits non-zero and names the variable,
+#     before it asks for a display. One run per variable, the others unset
+#     whatever this script inherited. And the accepting
 #     direction: the `test-hooks` build, handed `FULGURITE_SHOT`, writes
 #     the frame and exits 0.
 HOOKS_RE='fulgurite_shell::profile::|fulgurite_shell::software::Canvas::to_ppm|fulgurite_winit::hooks::(shot|place|parse_scale)'
-HOOK_VARS="FULGURITE_SHOT FULGURITE_PROFILE FULGURITE_PROFILE_CLICK FULGURITE_WINDOW_POS FULGURITE_WINDOW_INACTIVE FULGURITE_SCALE"
+# The list is `hooks::VARS`, read from the source (M92/T92.96,
+# R-g-close-45): a copy here held six names while a seventh,
+# `FULGURITE_FRAME_REPORT`, was read by every window, so the refusal was
+# never asked about it. Fewer than seven names read is a parser that
+# stopped, and fails.
+HOOK_VARS=$(sed -n '/^pub const VARS/,/^];/p' crates/fulgurite-winit/src/hooks.rs | grep -oE '"FULGURITE_[A-Z_]+"' | tr -d '"' | tr '\n' ' ')
+n_vars=$(wc -w <<<"$HOOK_VARS")
+if [ "$n_vars" -lt 7 ]; then
+    echo "release-window-shape: read $n_vars test-hook names from hooks::VARS (want at least 7): $HOOK_VARS" >&2
+    exit 1
+fi
 unset_hooks=(); for v in $HOOK_VARS; do unset_hooks+=(-u "$v"); done
 n_hooks=$(nm -C "$off" | grep -cE "$HOOKS_RE" || true)
 hooks_bin=$(build --features fulgurite-winit/test-hooks) || exit 1
@@ -168,7 +178,7 @@ for v in $HOOK_VARS; do
         not_refused="$not_refused $v(exit $rc)"
     fi
 done
-echo "release-window-shape: default window: $n_hooks test-hook symbols (bound 0), .text $t_off B; with one of the six hook variables set it refused to start, naming it, $n_refused times of 6 (bound 6)"
+echo "release-window-shape: default window: $n_hooks test-hook symbols (bound 0), .text $t_off B; with one of the $n_vars hook variables set it refused to start, naming it, $n_refused times of $n_vars (bound $n_vars)"
 echo "release-window-shape: window with fulgurite-winit/test-hooks: $n_hooks_on test-hook symbols (bound > 0), .text $t_hooks_on B; FULGURITE_SHOT wrote $shot_bytes B and exited $shot_rc (bound: > 0 B, exit 0)"
 
 on=$(build --features fulgurite-winit/reload) || exit 1
@@ -214,7 +224,7 @@ if [ "$n_hooks_on" -eq 0 ]; then
     echo "matches nothing there, so the default's 0 proves nothing" >&2
     fail=1
 fi
-if [ "$n_refused" -ne 6 ]; then
+if [ "$n_refused" -ne "$n_vars" ]; then
     echo "release-window-shape: a default release window started with a test hook set, or did not name it:$not_refused" >&2
     echo "M92/T92.25: a hook that is set and ignored reads as a pass (a scale-2 leg at scale 1)." >&2
     fail=1
