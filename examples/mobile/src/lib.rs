@@ -3,11 +3,8 @@
 //! One program: a label counting taps, a button, and a text field. On
 //! Android it is a `cdylib` an APK loads, entered through `android_main`;
 //! on the desktop, `src/main.rs` runs the same [`program`].
-//!
-//! **It does not start on Android yet**: the window crate builds its event
-//! loop without the `AndroidApp` winit requires there, and no entry point
-//! takes one, so `android_main` can only call `run` and the loop's builder
-//! panics before the first frame.
+//! `scripts/mobile_drive.sh` (`just mobile-drive`) packages it, boots an
+//! emulator and drives it through the agent over a forwarded port.
 
 use fulgurite::prelude::*;
 use fulgurite_widgets::prelude::*;
@@ -49,11 +46,15 @@ pub fn program() -> Program<Mobile> {
     .agent("127.0.0.1:9230")
 }
 
-/// The entry an APK's NativeActivity calls.
+// ANCHOR: android_main
+/// The entry an APK's NativeActivity calls, with the activity winit
+/// needs to build its loop (M92/T92.50).
 #[cfg(target_os = "android")]
 #[no_mangle]
-fn android_main(app: winit::platform::android::activity::AndroidApp) {
-    let _ = app;
+fn android_main(app: fulgurite_winit::android::AndroidApp) {
     use fulgurite_winit::Run;
-    let _ = program().run();
+    if let Err(e) = program().run_android(app) {
+        eprintln!("mobile: {e}");
+    }
 }
+// ANCHOR_END: android_main

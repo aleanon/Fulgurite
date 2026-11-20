@@ -178,6 +178,56 @@ library into an X11-only build through GLES, which `gpu-vulkan` does
 not. Both are counted by the same gate that holds an X11-only build to
 no Wayland crate at all (`scripts/check_backend_sets.sh`).
 
+## On Android: `run_android`
+
+The same program runs on Android, started on an emulator by `just
+mobile-drive` (`docs/mobile-decision.md` has what that proves and what
+it does not). An Android application is a library the system loads,
+entered through `android_main`, which receives the activity. winit
+cannot build its event loop there without it, so the program is run with
+`run_android` and the activity it was given:
+
+```text
+{{#include ../../examples/mobile/src/lib.rs:android_main}}
+```
+
+`run` on Android opens nothing and returns `RunError::NoActivity`. Which
+activity winit is built for is the application's choice; the windowing
+crate's `android-native-activity` needs no Java, and a target-specific
+dependency names it for Android alone:
+
+```toml
+{{#include ../../examples/mobile/Cargo.toml:android}}
+```
+
+`cargo apk build --lib` packages it, from this metadata:
+
+```toml
+{{#include ../../examples/mobile/Cargo.toml:package}}
+```
+
+Three things differ from a desktop window.
+
+**Text arrives as keys.** winit's Android back end sends no input-method
+composition, so each character comes as a key event with its text: a
+hardware keyboard and `adb shell input text` type into a `TextInput`,
+and delete works. **Composed input, such as CJK entry, does not reach the
+field**: it waits on winit's input-method support on Android or a text
+bridge through GameActivity.
+
+**The agent's switch is a system property.** An APK has no environment,
+so `FULGURITE_AGENT_ADDR` cannot be set for it; the window reads the
+property `debug.fulgurite.agent` in its place (`adb shell setprop
+debug.fulgurite.agent default`). The manifest needs INTERNET for the
+socket, even on loopback.
+
+**An activity relaunch hangs the window.** Android destroys and
+recreates an activity for some configuration changes, and waits in
+`onDestroy` for `android_main` to return. winit 0.30 does not tell the
+application about the destroy, so the loop never ends and the activity
+stops responding. The emulator leg starts the package after the system
+has settled, and fails by name if a relaunch happens during it.
+
 ## Your own backend: `.backend_with`
 
 A program can build its window's backend itself. The factory is handed a

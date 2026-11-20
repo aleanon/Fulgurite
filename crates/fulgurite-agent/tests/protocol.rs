@@ -302,6 +302,7 @@ fn diagnostics_carries_the_hosts_process_block() {
     assert_eq!(p["features"], json!(["everything"]), "{told}");
     assert_eq!(p["pid"], std::process::id(), "{told}");
     assert!(p["exe"].as_str().is_some_and(|e| !e.is_empty()), "{told}");
+    assert_eq!(p["os"], std::env::consts::OS, "{told}");
     assert_eq!(told["result"]["nodes"], App::NODE_COUNT, "{told}");
     let _ = Hosted(&f, None);
 }

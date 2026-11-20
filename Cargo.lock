@@ -1897,7 +1897,6 @@ dependencies = [
  "fulgurite",
  "fulgurite-widgets",
  "fulgurite-winit",
- "winit",
 ]
 
 [[package]]

@@ -61,9 +61,9 @@ figure here. It is a record and not a gate.
 | | | RAM for the tree | 16.8 KB per 100 nodes (`docs/results-embedded.md`, headline table) | 24 KB per 100 nodes | yes |
 | | | stack, cold frame | 1,296 B (`docs/results-embedded.md`, headline table) | 4,096 B | yes |
 | | | pixels drawn | **draws no pixels** | no baseline | — |
-| Android app | nothing | package size | **does not start** | no baseline | — |
-| | | first frame | **does not start** | no baseline | — |
-| | | resident memory | **does not start** | no baseline | — |
+| Android app | `examples/mobile`, release, no agent (since T92.50, 2026-11-20; emulator, x86_64) | package size | 852,323 B | 869,369 B | yes |
+| | | first frame | 145 ms median; 145 to 156 ms (`am start -W` TotalTime; loaded machine) | 156 ms | yes |
+| | | resident memory | PSS 39,003 kB median; RSS 124,480 kB (`dumpsys meminfo`) | PSS 39,783 kB | yes |
 | X11-only kiosk | `examples/minimal --no-default-features --features x11` (since T92.20, 2026-11-19; `x11,software` since T92.22) | `.text` | 1,506,038 B | under 2,859,238 B | **yes** (−47.3%) |
 | | | crate count | 57 | under 99 | **yes** (−42) |
 | | | idle RSS | 16,256 kB (15.9 MB) | under 27,576 kB | **yes** |
@@ -98,13 +98,37 @@ sent per change are bounded by that task's kill: `docs/results-embedded.md`,
 
 ### Android app
 
-**It does not start.** The window's event loop is built without an
-Android application handle, and no entry point accepts one (R-g-mob-1). There is no
-package, so there is no size, no first frame and no resident memory.
-The nearest thing that exists is `just mobile-check`, which type-checks
-each crate for `aarch64-linux-android` and links nothing. T92.50's
-example is the artifact for this row. It has no baseline, so its
-ceilings are written when T92.50 first measures.
+**It did not start** until T92.50: the window's event loop was built
+without an Android application handle, and no entry point accepted one
+(R-g-mob-1). The row was "does not start" on all three quantities.
+
+**Measured 2026-11-20, T92.50.** `examples/mobile` (a label, a button and
+a text field), `cargo apk build -p mobile --lib --release --target
+x86_64-linux-android`, no agent, signed with the debug key. Three
+launches on an android-34 google_apis x86_64 emulator (AVD
+`fulgurite-mobile-drive`, `-gpu swiftshader_indirect`), each after a
+force-stop, the memory read 5 s after the launch. The machine's load was
+7 to 9, so the first-frame figure is the reading of a loaded machine.
+
+- **Package: 852,323 B**, of which the library is 2,246,904 B
+  uncompressed. The debug package the leg drives is 47 MB.
+- **First frame: 145 ms** median (145, 145, 156): `am start -W`'s
+  TotalTime, which the system measures from the launch to the window's
+  first drawn frame.
+- **Resident memory: PSS 39,003 kB** median (38,942 to 39,051) and RSS
+  124,480 kB. These are `dumpsys meminfo`'s quantities, **not
+  `/proc/<pid>/status`'s VmRSS**, so they do not join the desktop rows'
+  column (`docs/mobile-decision.md`, item 5). RSS counts the pages the
+  process shares with every app forked from zygote; PSS divides them.
+- **Ceilings, written here as T92.5 asks:** package size and PSS at the
+  baseline plus 2%, as the default desktop's are (869,369 B and
+  39,783 kB); first frame at the maximum of the runs, 156 ms.
+- **Every frame damages the whole surface** (2,592,000 px, the 1080×2400
+  screen, on every frame `app.perf` sampled in `just mobile-drive`):
+  softbuffer's Android back end reports buffer age 0, which is R-g-mob-6,
+  seen on the target. T92.55 owns it.
+- An emulator is not a phone: its CPU is the host's and its GPU is
+  swiftshader. `docs/mobile-decision.md` says what this proves.
 
 ### X11-only kiosk
 
@@ -424,12 +448,15 @@ Set in the commit that recorded the baseline, as T92.5 states.
   commit the default is 2,482,742 B, 83 crates and 17,268 kB, and the
   X11-only kiosk is under all three.
 - **The MCU row**: the thresholds `docs/results-embedded.md` states.
-- **Android**: no baseline. Written when T92.50 first measures.
+- **Android**: written by T92.50 from its first measurement (the Android
+  app section above): baseline plus 2% on package size and PSS, the run
+  maximum on the first frame.
 
 ## What this does not show
 
 - Nothing here ran on a device, a phone, a Wayland compositor that
-  paces presents, Windows or macOS. (Since T92.20 a Wayland-only build
+  paces presents, Windows or macOS. (Since T92.50 the Android row is
+  measured on an emulator, which is not a phone.) (Since T92.20 a Wayland-only build
   is run on a headless weston by `just live`; nothing is measured there.)
 - The latency is taken on a build with the agent compiled in, which is
   not the binary whose `.text` and RSS are in the same row.

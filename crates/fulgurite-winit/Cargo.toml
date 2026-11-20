@@ -190,6 +190,14 @@ wayland-csd-adwaita = ["wayland", "winit/wayland-csd-adwaita"]
 # consumer who drives softbuffer on a bare display themselves. It turns
 # `software` on, since it is softbuffer's and nothing else's.
 kms = ["software", "softbuffer/kms"]
+# **Android's NativeActivity** (M92/T92.50, R-g-mob-1): winit's
+# `android-native-activity`, forwarded so an Android application need not
+# depend on winit to choose it. winit builds for Android only with one of
+# its two activity features, and which one is the application's choice;
+# this is the one that needs no Java (`examples/mobile` uses it). An
+# application on GameActivity names `winit/android-game-activity` instead.
+# Off Android it does nothing. Default-OFF.
+android-native-activity = ["winit/android-native-activity"]
 # The agent endpoint: a JSON-RPC socket that drives the *running* window
 # (M23/T23.1c). Default-OFF and a feature rather than always-on, because
 # `fulgurite-agent` builds `fulgurite` with `observe`, which takes

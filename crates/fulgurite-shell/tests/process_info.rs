@@ -91,6 +91,7 @@ fn reports_its_process<I: fulgurite::invalidate::Invalidation>() {
     assert!(features.contains(&"agent"), "an `agent` build reports no `agent`: {features:?}");
     assert!(!features.contains(&"everything"), "the strategy is a type, not a feature: {features:?}");
     assert!(p["exe"].as_str().is_some_and(|e| !e.is_empty()), "no exe: {reply}");
+    assert_eq!(p["os"], std::env::consts::OS, "no os: {reply}");
 }
 
 #[test]

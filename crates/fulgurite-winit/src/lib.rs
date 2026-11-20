@@ -393,6 +393,13 @@ pub enum RunError {
         /// The variable, the first of them found.
         name: &'static str,
     },
+    /// **Android only**: the window was asked to run without the
+    /// `AndroidApp` the activity handed `android_main` — M92/T92.50
+    /// (R-g-mob-1). winit cannot build an event loop on Android without
+    /// one, and panicked there before the first frame; the entry that
+    /// takes it is `Run::run_android`, compiled for Android. No window was
+    /// opened.
+    NoActivity,
 }
 
 impl std::fmt::Display for RunError {
@@ -406,6 +413,10 @@ impl std::fmt::Display for RunError {
                 f,
                 "no backend for the window ({prefer:?} was asked for): no GPU backend started, and this binary was \
                  built without the `software` feature, so there is nothing to fall back to"
+            ),
+            RunError::NoActivity => f.write_str(
+                "no Android activity: on Android a window runs from `android_main`, through \
+                 `Run::run_android` with the `AndroidApp` it was given",
             ),
             RunError::TestHook { name } => write!(
                 f,
@@ -655,7 +666,43 @@ pub fn run<A: App + 'static>(app: A, config: Config) -> Result<(), RunError> {
     let mut host: Host<A, DefaultRetain, DefaultInval> = Host::new(app, config.width, config.height);
     host.set_palette(config.palette);
     let session = Local::from_host(host, config.title, config.page, Policy);
-    start(Box::new(session), config, None)
+    start(Box::new(session), config, None, Platform::default())
+}
+
+/// **What a window needs from the platform that a [`Config`] cannot
+/// carry** — M92/T92.50. On Android, the activity's `AndroidApp`, which
+/// winit must be given before it builds an event loop there; empty
+/// elsewhere. Private: `Run::run_android` is how an application hands it
+/// over.
+#[derive(Default)]
+struct Platform {
+    #[cfg(target_os = "android")]
+    app: Option<android::AndroidApp>,
+}
+
+/// **Android** — M92/T92.50 (R-g-mob-1, `docs/mobile-decision.md`).
+///
+/// An application is a `cdylib` whose `android_main` receives the
+/// activity and hands it to [`Run::run_android`]:
+///
+/// ```ignore
+/// #[no_mangle]
+/// fn android_main(app: fulgurite_winit::android::AndroidApp) {
+///     use fulgurite_winit::Run;
+///     let _ = program().run_android(app);
+/// }
+/// ```
+///
+/// Which activity winit is built for is the application's choice: this
+/// crate's `android-native-activity` forwards winit's, and needs no Java;
+/// `examples/mobile` is built with it and driven on an emulator by
+/// `just mobile-drive`. [`Run::run`] on Android answers
+/// [`RunError::NoActivity`] instead of a window.
+#[cfg(target_os = "android")]
+pub mod android {
+    /// The activity winit's Android back end runs in, as `android_main`
+    /// receives it.
+    pub use winit::platform::android::activity::AndroidApp;
 }
 
 /// **What a window says once at start when its rasteriser is a debug
@@ -678,7 +725,12 @@ fn dev_profile_hint(debug: bool) -> Option<&'static str> {
 
 /// Run a window around a session until it closes. `hot` is the
 /// application crate's directory when the window rebuilds it (M37).
-fn start(session: Box<dyn Session>, config: Config, hot: Option<std::path::PathBuf>) -> Result<(), RunError> {
+fn start(
+    session: Box<dyn Session>,
+    config: Config,
+    hot: Option<std::path::PathBuf>,
+    platform: Platform,
+) -> Result<(), RunError> {
     // **A test hook this build cannot honour is refused, not ignored** —
     // M92/T92.25. Before the loop exists, so it needs no display.
     if let Some(name) = hooks::refused() {
@@ -697,7 +749,23 @@ fn start(session: Box<dyn Session>, config: Config, hot: Option<std::path::PathB
     // consequence was that an ordinary build had no way to be woken from
     // another thread at all. `ControlFlow::Wait` then means a completion
     // posted by a worker waits for the user to move the mouse.
-    let event_loop = EventLoop::<UserEvent>::with_user_event().build().expect("event loop");
+    #[allow(unused_mut)] // mutated on Android only
+    let mut builder = EventLoop::<UserEvent>::with_user_event();
+    // **On Android the loop is built in the activity** — M92/T92.50
+    // (R-g-mob-1). winit's builder `expect`s an `AndroidApp` there, and
+    // without one this was a panic before the first frame.
+    #[cfg(target_os = "android")]
+    {
+        use winit::platform::android::EventLoopBuilderExtAndroid;
+        let Some(app) = platform.app else {
+            eprintln!("fulgurite: {}", RunError::NoActivity);
+            return Err(RunError::NoActivity);
+        };
+        builder.with_android_app(app);
+    }
+    #[cfg(not(target_os = "android"))]
+    let Platform {} = platform;
+    let event_loop = builder.build().expect("event loop");
     event_loop.set_control_flow(ControlFlow::Wait);
     #[cfg(feature = "agent")]
     let config = Config { agent: agent_address(config.agent.clone()), ..config };
@@ -776,6 +844,9 @@ fn start(session: Box<dyn Session>, config: Config, hot: Option<std::path::PathB
 ///   says so.
 /// - anything else: that address.
 ///
+/// On Android, where a run has no environment, the property
+/// [`AGENT_PROPERTY`] is read in the variable's place (M92/T92.50).
+///
 /// There is no build-profile gate, because the live gates drive release
 /// binaries. Launchers read `FULGURITE_AGENT` and the client read
 /// `FULGURITE_AGENT_ADDR` until M48, so `FULGURITE_AGENT_ADDR=… showcase`
@@ -791,12 +862,32 @@ fn agent_address(program: Option<String>) -> Option<String> {
         );
         Some(a)
     });
+    #[cfg(target_os = "android")]
+    let asked = asked.or_else(android_agent_property);
     let (addr, note) = agent_choice(asked.as_deref(), program.as_deref());
     if let Some(note) = note {
         eprintln!("{note}");
     }
     addr
 }
+
+/// **The switch on Android, where a run has no environment** —
+/// M92/T92.50. An APK is started by the system, so nothing can set
+/// `FULGURITE_AGENT_ADDR` for it; the same values are read from the system
+/// property `debug.fulgurite.agent`, which `adb shell setprop` sets (a
+/// `debug.` property needs no root). Read only when the variable is unset,
+/// and the same rule applies: unset or empty, no endpoint.
+#[cfg(all(feature = "agent", target_os = "android"))]
+fn android_agent_property() -> Option<String> {
+    let out = std::process::Command::new("/system/bin/getprop").arg(AGENT_PROPERTY).output().ok()?;
+    let v = String::from_utf8(out.stdout).ok()?.trim().to_string();
+    (!v.is_empty()).then_some(v)
+}
+
+/// The Android system property the window reads when
+/// `FULGURITE_AGENT_ADDR` is unset — M92/T92.50.
+#[cfg(feature = "agent")]
+pub const AGENT_PROPERTY: &str = "debug.fulgurite.agent";
 
 /// **Whether this run lets the agent read the system clipboard** —
 /// M92/T92.95 (R-g-robust-1): `FULGURITE_AGENT_CLIPBOARD=1`. Off, `app.copy`
@@ -3036,13 +3127,28 @@ pub use fulgurite_shell::tray::TraySpec;
 pub trait Run {
     /// `Ok` when the windows closed or the application quit;
     /// [`RunError`] when a window could not be opened (M92/T92.22).
+    ///
+    /// On Android it opens nothing and answers [`RunError::NoActivity`]:
+    /// a window there runs through `run_android`, which is compiled for
+    /// Android only.
     fn run(self) -> Result<(), RunError>;
+
+    /// **Run in an Android activity** — M92/T92.50 (R-g-mob-1): what
+    /// `android_main` calls with the [`android::AndroidApp`] it received.
+    /// Otherwise [`Run::run`]. See [`android`].
+    #[cfg(target_os = "android")]
+    fn run_android(self, app: android::AndroidApp) -> Result<(), RunError>;
 }
 
 #[cfg(not(feature = "hot"))]
 impl<A: App + 'static, I: Invalidation + 'static, R: Retention + 'static> Run for Program<A, I, R> {
     fn run(self) -> Result<(), RunError> {
-        run_program(self, |p| Box::new(Local::from_program(p, Policy)), None)
+        run_program(self, |p| Box::new(Local::from_program(p, Policy)), None, Platform::default())
+    }
+
+    #[cfg(target_os = "android")]
+    fn run_android(self, app: android::AndroidApp) -> Result<(), RunError> {
+        run_program(self, |p| Box::new(Local::from_program(p, Policy)), None, Platform { app: Some(app) })
     }
 }
 
@@ -3066,6 +3172,23 @@ impl<A: App + fulgurite::reload::Reloadable + 'static, I: Invalidation + 'static
                 )
             },
             dir,
+            Platform::default(),
+        )
+    }
+
+    /// A phone has no compiler to rebuild with, so this runs the static
+    /// application: hot reload is a desktop's.
+    #[cfg(target_os = "android")]
+    fn run_android(self, app: android::AndroidApp) -> Result<(), RunError> {
+        run_program(
+            self,
+            |p| {
+                Box::new(
+                    Local::from_program(p, Policy).with_saver(fulgurite_reload::hot::save::<A, I, R>),
+                )
+            },
+            None,
+            Platform { app: Some(app) },
         )
     }
 }
@@ -3074,6 +3197,7 @@ fn run_program<A: App + 'static, I: Invalidation + 'static, R: Retention + 'stat
     program: Program<A, I, R>,
     session: impl FnOnce(Program<A, I, R>) -> Box<dyn Session>,
     hot: Option<std::path::PathBuf>,
+    platform: Platform,
 ) -> Result<(), RunError> {
     // M61/T61.5: a `.lss` sheet is read from its file, and re-read when it
     // changes, in debug and `reload` builds — decided HERE, because the
@@ -3122,7 +3246,7 @@ fn run_program<A: App + 'static, I: Invalidation + 'static, R: Retention + 'stat
         // M90/T90.7: whether a tray exists is the static binary's, once.
         tray: program.has_tray(),
     };
-    start(session(program), config, hot)
+    start(session(program), config, hot, platform)
 }
 
 /// **A slot takes the fonts its session was just lent** — after a hot

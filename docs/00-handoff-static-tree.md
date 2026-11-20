@@ -1528,6 +1528,14 @@ The years go to:
   a phone. Linux/X11 and a headless Wayland are the only places a
   window is opened by a gate (`docs/results-consumers.md`,
   "Cross-target type-checks").
+  **Android runs on an emulator: DECIDED, M92/T92.50** (2026-11-20). An
+  application's `android_main` hands the activity to `Run::run_android`
+  (`run` answers `RunError::NoActivity` there), and `just mobile-drive`,
+  in `just live`, drives `examples/mobile` on an emulator it boots: a
+  tap, typing by key events, the endpoint proved to be the package's
+  process. No composition reaches a field on Android, and an activity
+  relaunch hangs the window (R-g-close-55); `docs/mobile-decision.md`
+  has what an emulator does not prove.
   **Multi-window: DECIDED, M89/T89.3** (`docs/plan-windows.md`;
   2026-10-06). A program carries a window table (`Program::windows`), a
   handler asks for one of its entries with `Request::OpenWindow`, and

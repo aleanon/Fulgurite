@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""The drive half of `just mobile-drive` (M92/T92.50): `examples/mobile`
+on an Android emulator, through the agent over `adb forward`.
+
+scripts/mobile_drive.sh boots the emulator, installs and starts the
+package and forwards the port; it runs this with FULGURITE_AGENT_ADDR at
+the forwarded port and MOBILE_ADB / MOBILE_SERIAL / MOBILE_PACKAGE naming
+the device. Each step prints the quantity beside what it must be.
+
+1. identity: the endpoint reports os "android" and the pid
+   `adb shell pidof` gives for the package;
+2. the first frame: a frame was presented, with pixels, and the label
+   reads its first value;
+3. a real tap, `adb shell input tap` at the button's centre in physical
+   pixels: the count moves by one (winit's touch, promoted by the host);
+4. typing: the field focused through the agent, `adb shell input text
+   hello` reads "hello", and one KEYCODE_DEL reads "hell". Text arrives as
+   key events: winit's Android back end sends no composition.
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
+from agent_client import AgentClient  # noqa: E402
+
+ADB = os.environ["MOBILE_ADB"]
+SERIAL = os.environ["MOBILE_SERIAL"]
+PACKAGE = os.environ["MOBILE_PACKAGE"]
+ADDR = os.environ["FULGURITE_AGENT_ADDR"]
+
+
+def adb(*args: str) -> str:
+    return subprocess.run([ADB, "-s", SERIAL, *args], check=True, capture_output=True, text=True, timeout=60).stdout
+
+
+def fail(msg: str) -> None:
+    print(f"mobile-drive: FAIL -- {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def nodes(c: AgentClient) -> dict[str, dict]:
+    tree = c.rpc("ui.getTree")
+    return {n["wid"]: n for n in tree["nodes"] if "wid" in n}
+
+
+def settle(c: AgentClient, want, read, what: str, timeout: float = 10.0):
+    """Live actions do not auto-wait: re-query until `read` gives `want`."""
+    deadline = time.time() + timeout
+    got = None
+    while time.time() < deadline:
+        got = read()
+        if got == want:
+            return got
+        time.sleep(0.2)
+    fail(f"{what}: read {got!r}, want {want!r} after {timeout} s")
+
+
+def connect(timeout: float = 60.0) -> AgentClient:
+    """The first answer, not the first connection: `adb forward` accepts a
+    connection on the host whether or not anything listens on the device,
+    so a port that accepts proves nothing. Every read is bounded (10 s), so
+    a window that stops answering fails the leg instead of hanging it."""
+    deadline = time.time() + timeout
+    last = None
+    while time.time() < deadline:
+        try:
+            c = AgentClient(ADDR)
+            c.sock.settimeout(10.0)
+            c.rpc("app.diagnostics")
+            return c
+        except (OSError, SystemExit, RuntimeError, ValueError) as e:
+            last = e
+            time.sleep(0.5)
+    fail(f"no answer from the agent at {ADDR} within {timeout} s: {last}")
+    raise AssertionError
+
+
+def main() -> None:
+    c = connect()
+
+    # 1. identity
+    proc = c.rpc("app.diagnostics")["process"]
+    print(f"mobile-drive: endpoint os {proc.get('os')!r} (want 'android'), pid {proc.get('pid')}, "
+          f"strategy {proc.get('strategy')}, features {proc.get('features')}, "
+          f"font {proc.get('fonts', {}).get('face')}")
+    if proc.get("os") != "android":
+        fail("the endpoint is not the Android process")
+    pid = adb("shell", "pidof", PACKAGE).strip()
+    print(f"mobile-drive: adb pidof {PACKAGE}: {pid} (want the endpoint's {proc.get('pid')})")
+    if str(proc.get("pid")) != pid:
+        fail("the endpoint's pid is not the package's")
+
+    # 2. the first frame
+    perf = c.rpc("app.perf")
+    px = perf["window"]["damaged_px"]
+    print(f"mobile-drive: first frame: frame {perf['frame']}, {px['n']} frames sampled, "
+          f"max {px['max']} px damaged (want >= 1 frame, > 0 px)")
+    if perf["frame"] < 1 or px["n"] < 1 or px["max"] <= 0:
+        fail("no frame was presented")
+    label = nodes(c)["value"].get("value")
+    print(f"mobile-drive: #value reads {label!r} (want 'tapped 0 times')")
+    if label != "tapped 0 times":
+        fail("the label is not the program's first value")
+
+    # 3. a real tap, through the platform's touch input
+    density = int(adb("shell", "wm", "density").split()[-1])
+    scale = density / 160.0
+    x, y, r, b = nodes(c)["tap"]["bounds"]
+    px_x, px_y = round((x + r) / 2 * scale), round((y + b) / 2 * scale)
+    print(f"mobile-drive: tap #tap at ({px_x}, {px_y}) px, density {density} (scale {scale})")
+    adb("shell", "input", "tap", str(px_x), str(px_y))
+    settle(c, "tapped 1 times", lambda: nodes(c)["value"].get("value"), "a tap on #tap")
+    print("mobile-drive: #value reads 'tapped 1 times' after the tap")
+
+    # 4. typing, by the platform's key events
+    r = c.rpc("input.invokeAction", selector="#field", action="focus")
+    if not r.get("handled"):
+        fail(f"focusing #field was not handled: {r}")
+    adb("shell", "input", "text", "hello")
+    settle(c, "hello", lambda: nodes(c)["field"].get("value"), "`input text hello` into #field")
+    print("mobile-drive: #field reads 'hello' (want 'hello')")
+    adb("shell", "input", "keyevent", "KEYCODE_DEL")
+    settle(c, "hell", lambda: nodes(c)["field"].get("value"), "one KEYCODE_DEL in #field")
+    print("mobile-drive: #field reads 'hell' after one delete (want 'hell')")
+    print("mobile-drive: drive: pass")
+
+
+if __name__ == "__main__":
+    main()

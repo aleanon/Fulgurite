@@ -26,8 +26,10 @@ fulgurite-winit = { path = "../../crates/fulgurite-winit", default-features = fa
 
 # Android: the activity winit is built for, which is the application's
 # choice. NativeActivity needs no Java.
+# ANCHOR: android
 [target.'cfg(target_os = "android")'.dependencies]
-winit = { version = "0.30", default-features = false, features = ["rwh_06", "android-native-activity"] }
+fulgurite-winit = { path = "../../crates/fulgurite-winit", default-features = false, features = ["software", "android-native-activity"] }
+# ANCHOR_END: android
 
 [features]
 # The agent endpoint, off by default as every example's is (M92/T92.95).
@@ -36,6 +38,7 @@ agent = ["fulgurite-winit/agent"]
 
 # What `cargo apk` packages. INTERNET is the agent's: a socket needs it on
 # Android even on loopback.
+# ANCHOR: package
 [package.metadata.android]
 package = "dev.fulgurite.mobile"
 build_targets = ["x86_64-linux-android"]
@@ -49,3 +52,4 @@ name = "android.permission.INTERNET"
 
 [package.metadata.android.application]
 label = "fulgurite mobile"
+# ANCHOR_END: package

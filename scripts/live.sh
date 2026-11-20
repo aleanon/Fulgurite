@@ -61,6 +61,9 @@ ALL=(
     # On its own bus with the stand-in watcher, so `just ci` never puts an
     # item in the user's panel; the desktop's watcher is `just tray-drive`.
     "tray-drive|./scripts/tray_drive.sh --private-bus"
+    # M92/T92.50: the window on an Android emulator it boots headless and
+    # stops; 77 without the SDK, the image or /dev/kvm. Last: about a minute.
+    "mobile-drive|./scripts/mobile_drive.sh"
 )
 
 # Every script that goes through the live launcher is a live gate and must

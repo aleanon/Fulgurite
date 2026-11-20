@@ -7,7 +7,40 @@ framework **on desktop, mobile and embedded**. Two of those are
 measured. This records what the third actually is today, and changes the
 claim rather than leaving it standing.
 
-## What exists
+## Started on an emulator (M92/T92.50, 2026-11-20)
+
+**The window starts on Android**, on an emulator: `examples/mobile` is a
+`cdylib` whose `android_main` hands the activity to `Run::run_android`,
+packaged as an APK by `cargo apk`, and `just mobile-drive` boots an
+android-34 x86_64 emulator headless, starts it and drives it through
+the agent over `adb forward`. Until then winit's loop builder panicked
+before the first frame, because no entry point took the `AndroidApp`
+(R-g-mob-1). Of the list below, items 1 to 3 are done and item 5 is
+followed (`docs/results-consumers.md`, "Android app", has the package,
+first-frame and memory figures, memory in `dumpsys meminfo`'s own
+column). **Item 4 is not**: an emulator's CPU is the host's and its GPU
+is swiftshader, so nothing here is a phone's figure, and the deferral's
+condition below still stands for a device.
+
+What the leg shows on the target:
+
+- the endpoint answers as the package's process (`os` "android", and
+  the pid `adb shell pidof` gives);
+- the first frame is presented, drawn with the system's Roboto
+  (`/system/fonts/Roboto-Regular.ttf`, T92.10's Android path, read here
+  for the first time);
+- a tap through the platform's touch input presses the button;
+- `adb shell input text hello` types into a `TextInput`, and a delete
+  key deletes. Text arrives as key events: winit's Android back end
+  sends no composition, so composed input (CJK) does not reach a field.
+
+What it found that is not fixed: an activity relaunch hangs the window
+(R-g-close-55, `docs/results-review-d06e7bec.md`); a tapped control
+keeps its hover shade (R-g-mob-8, T92.51); every frame damages the whole
+surface (R-g-mob-6); layout runs under the status bar (R-g-mob-5,
+T92.53).
+
+## What existed before it (2026-09-08)
 
 Nothing.
 

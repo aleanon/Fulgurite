@@ -9,8 +9,9 @@ components = ["rustfmt", "clippy"]
 # targets, M54/T54.0) type-checks for one Windows target, one Apple
 # desktop target, iOS and Android; `cargo check` links nothing, so no
 # linker, SDK or NDK is needed, only each target's std.
-# `x86_64-linux-android` is the Android emulator's ABI: declared for the
-# emulator leg (M92/T92.50), and type-checked by no recipe yet.
+# `x86_64-linux-android` is the Android emulator's ABI: `just
+# mobile-drive` (M92/T92.50) packages `examples/mobile` for it and runs it
+# on an emulator.
 # `just wire32` (M91/T91.8) runs the core's wire tests on a 32-bit `usize`;
 # the musl target links with rust-lld, so no 32-bit C toolchain is needed.
 targets = [

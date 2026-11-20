@@ -2040,6 +2040,52 @@ requires, and no entry point accepts one.
 - Built on whichever of the driver or `Host` the window runs on after
   T92.34.
 - If no emulator runs, the row closes `fixed-unshown` (D3).
+- **Built 2026-11-20. It ran on the emulator**, so R-g-mob-1 closes
+  `fixed`, not `fixed-unshown`.
+  - Red (`054075fc`, the package alone): `examples/mobile` started on an
+    android-34 x86_64 emulator, and logcat read "An `AndroidApp` as
+    passed to android_main() is required to create an `EventLoop` on
+    Android" 0.4 s after the process started; the task closed.
+  - The seam is `Run::run_android(app)`, compiled for Android, and
+    `fulgurite_winit::android::AndroidApp`. `run` on Android answers
+    `RunError::NoActivity` (a variant in every build) instead of the
+    panic. The window crate's `android-native-activity` forwards winit's.
+    Injection: `android_main` calling `run` again; the leg fails with "no
+    answer from the agent ... within 60 s" and logcat names the refusal.
+  - `just mobile-drive` (`scripts/mobile_drive.sh`, `mobile_drive.py`;
+    in `scripts/live.sh`'s list): about a minute, boot about 20 to 35 s.
+    It reads the endpoint's `os` "android" and its pid against
+    `adb shell pidof` (the process block gained `os`; a desktop
+    `examples/mobile` on `:73` is refused by name), a first frame of
+    2,592,000 px, a real `adb shell input tap` taking the count to 1, and
+    `input text hello` then one KEYCODE_DEL reading "hello" then
+    "hell". **The typing was not empty**, so `translate.rs` needed no
+    change: winit's Android back end gives each key its text.
+  - It exits 77 with the SDK hidden (`ANDROID_HOME=/nonexistent`, and
+    with no ANDROID_HOME and an empty home), and with an SDK that has
+    no system image.
+  - **What the plan did not foresee.** (a) T92.95 made the endpoint
+    answer only for a run that sets `FULGURITE_AGENT_ADDR`, and an APK
+    has no environment, so on Android the window reads the system
+    property `debug.fulgurite.agent` (`AGENT_PROPERTY`) in its place.
+    (b) `adb forward` accepts on the host whether or not the device
+    listens, so the leg waits for an answer, not a connection. (c) A
+    fresh boot relaunches the foreground activity for a while, and **a
+    relaunch hangs the window**: R-g-close-55, not fixed here; the leg
+    starts once the configuration has been still for 6 s and fails by
+    that id if one happens. (d) Clippy with warnings denied failed on
+    every Android target (R-g-close-54), fixed here. (e) cargo-apk 0.10
+    needs `--lib` beside a desktop binary, and `--no-incremental` on
+    install, which otherwise streams for minutes.
+  - On the target, beside the task: the system's Roboto is read (T92.10's
+    Android path, first read); every frame damages the whole 1080×2400
+    surface (R-g-mob-6); the keyboard is asked for at launch and Android
+    ignores the request because NativeActivity's view is not an editor
+    ("Ignoring showSoftInput() ... is not served", `mInputShown=false`),
+    which T92.52 should read before it decides what to show.
+  - The consumer row is measured (`docs/results-consumers.md`, "Android
+    app"), and the book's backends chapter has the entry and the
+    composition limit.
 
 **T92.51 — hover is cleared** (R-g-mob-8). A tapped control keeps its
 hover shade after the finger lifts, and so does a control the pointer

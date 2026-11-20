@@ -2344,7 +2344,7 @@ pub trait AgentHost {
 
     /// Which process this is — M42/T42.1, the `process` block of
     /// `app.diagnostics`: `{"supported": true, "strategy", "features",
-    /// "pid", "exe"}`, built by [`process_block`].
+    /// "pid", "exe", "os"}`, built by [`process_block`].
     ///
     /// **Provided**, with `{"supported": false}` as its default, and that
     /// is safe here for a reason the provided-method rule names: every
@@ -2420,6 +2420,11 @@ pub trait AgentHost {
 /// compiled with, and the pid and executable **as the process itself
 /// reports them** — which is the point: a label the drive script sets for
 /// itself proves nothing (M42/T42.1).
+///
+/// `os` is the target the binary was built for (`std::env::consts::OS`):
+/// a drive that reaches an endpoint through a forwarded port, as the
+/// Android leg does through `adb forward`, asserts it, so a desktop window
+/// left holding the port cannot answer for the phone's (M92/T92.50).
 pub fn process_block(strategy: &str, features: &[&str]) -> Value {
     json!({
         "supported": true,
@@ -2427,6 +2432,7 @@ pub fn process_block(strategy: &str, features: &[&str]) -> Value {
         "features": features,
         "pid": std::process::id(),
         "exe": std::env::current_exe().ok().map(|p| p.display().to_string()),
+        "os": std::env::consts::OS,
     })
 }
 

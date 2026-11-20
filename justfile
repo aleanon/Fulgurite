@@ -1323,6 +1323,15 @@ cross-check:
 mobile-check:
     ./scripts/cross_check.sh aarch64-linux-android aarch64-apple-ios
 
+# M92/T92.50 (R-g-mob-1): the window on Android. examples/mobile packaged
+# with `cargo apk`, an emulator of its own booted headless, and the window
+# driven through the agent over `adb forward`: the endpoint's OS and pid,
+# the first frame, a real tap, and text typed by the platform's input. It
+# resolves the SDK itself and exits 77 without the SDK, the image,
+# /dev/kvm or cargo-apk. In `check` through `live`.
+mobile-drive:
+    ./scripts/mobile_drive.sh
+
 # A window drawn by a program's own renderer (M92/T92.46, R-g-trait-12):
 # fixtures/renderer-seam, whose `Program::renderer_with` names a renderer
 # written against `Renderer` and `Raster` alone. Its first frame against
