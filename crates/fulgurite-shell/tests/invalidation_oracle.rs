@@ -778,9 +778,7 @@ fn a_lists_flexible_rows_follow_a_growing_offer_under_both_strategies() {
     let make = || {
         let mut a = ListApp::default();
         a.ui.lead = Fixed { w: 100.0, h: 200.0 };
-        let mut item = FlexPair::default();
-        item.a = Fixed { w: 100.0, h: 80.0 };
-        item.b = Fixed { w: 100.0, h: 400.0 };
+        let item = FlexPair { a: Fixed { w: 100.0, h: 80.0 }, b: Fixed { w: 100.0, h: 400.0 } };
         a.ui.pair.list = fulgurite::hatch::List::new(vec![item]);
         a
     };
