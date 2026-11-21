@@ -1148,6 +1148,20 @@ found" section rather than silently replacing itself.
       device-wide Android switch (R-g-close-56).
     - Open on an owner decision: R-g-close-55, an Android activity
       relaunch hangs the window, because winit drops the destroy event.
+  - **Groups 5 to 9 CLOSED: `just ci-verify --allow-skip c7ea1573`
+    green** (37 steps, 0 failed, 3 skipped), 2026-11-21. Mobile runs on
+    an Android emulator (`just mobile-drive`), the frame path, renderer,
+    window loop and text widgets did their work-proportional fixes, and
+    the GPU survives device loss and takes the program's device and
+    options. Every timing in groups 6 to 9 was taken loaded; the quiet
+    re-reads are rows for T92.100. Only group 12 is left.
+    - Two kills fired in group 6, two in group 7 and two in group 8,
+      each with its number in the plan; nothing past a kill shipped.
+    - The three CI runs before the green one found only stale tests:
+      a fixture that read the tick as rounded squares, a plant that
+      edited a manifest line T92.26 had changed, a process-wide counter
+      raced by parallel tests, and a drive action whose two clicks
+      cancelled out under load.
   - **D7 reversed by the owner, 2026-11-20:** the Adwaita decoration
     stack is back in the window crate's default, so a default window on
     GNOME's Wayland session has a frame. It also brings the tray's size
