@@ -634,7 +634,19 @@ while time.time() - t0 < 10.0:
     if last == "sip 9999":
         break
     time.sleep(0.005)
+# **The presents are waited for, the labels are not.** A tree read follows
+# the request's own pump, so it can be one frame ahead of what has been
+# presented, and under 64 busy loops the last label was read with that
+# frame still unpresented: "1 label across 0 presents" for a correct
+# window (docs/results-load-independence.md). Nothing else presents here
+# -- the subscription is off and the window idle -- so waiting for the
+# count cannot be met by another frame; a label no frame ever presents
+# still fails, at the ceiling.
+t_p = time.time()
 p1 = call("app.presents")
+while p1["presents"] - p0["presents"] < len(seen) and time.time() - t_p < 60:
+    time.sleep(0.02)
+    p1 = call("app.presents")
 presents = p1["presents"] - p0["presents"]
 print(f"  ..  sipper: label {last!r} after {(time.time() - t0) * 1000:.0f} ms (want 'sip 9999'); "
       f"distinct labels seen {len(seen)}, presents during the run {presents} "

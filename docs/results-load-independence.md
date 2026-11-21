@@ -141,6 +141,29 @@ driver is not loaded (`gpu-parity` skips 77).
 | `just live` before the changes | quiet (load 10 to 25 from other agents) | 21 of 23 passed, `gpu-parity` skipped; `consumers-rss` failed on a binary its own build no longer makes, which `6cbbc9eb` fixed beside this work |
 | `just live` with the script changes | 64 busy loops (load 64 to 110) | 17 passed: the two live-gate legs on this doc's own first proxy (all five clicks timed, itself a race, now at least one); `widget-drive` on one Menu lint read (W1001, see below); `hot-window-drive` while a second set of 64 loops ran by mistake (load 110), now a wait; `consumers-rss` as above |
 
+Before the last commit, at `5bbd1607` plus the tasks-drive change below:
+
+| check | quiet (load 3 to 30) | under 64 busy loops (load 58 to 78) |
+|---|---|---|
+| `just static` | pass | pass |
+| `just selftest` | pass | pass |
+| workspace nextest, `FULGURITE_REQUIRE_FONTS=1`, without the GPU crate | pass | pass |
+| `scripts/test_crates.sh` | pass | 10 of 11 crates; `fulgurite-wgpu`'s `downlevel` binary died on SIGSEGV once in its run, then 1 in 20 alone and 0 in 16 more (8 single-threaded): **open**, not shown to be ours |
+| `just fixtures` | pass | pass |
+| `just adversary-plant`, `just selftest-live` | pass (the planted weaknesses still caught) | not run |
+| `just live` | 22 of 23, `gpu-parity` skipped | 20 of 23: `tasks-drive` (the sipper, below), `mobile-drive` (the emulator relaunched the activity mid-drive, R-g-close-55's known hang: **open**), `gpu-parity` skipped |
+
+**tasks-drive's sipper check, under load.** It read the label before the
+presents counter caught up, and under load the last frame was still
+unpresented: fixed by waiting for the count, which nothing else can
+satisfy on that idle window. Three loaded runs after the fix: 2 passed,
+and one had **no present at all for 60 s** after the click (presents 0,
+skipped 1), with the label already reading "sip 9999". That is no longer
+the drive's race. A window whose state moved and that never presented it
+looks like a deferred present that nothing wakes, a framework defect the
+load exposes. It is **open**, reported for a finding id and not fixed
+here.
+
 ## What doing it found
 
 - **A long poll can be satisfied by the wrong event.** Replacing the
