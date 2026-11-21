@@ -713,12 +713,8 @@ impl<A: App> HostHooks<'_, A> {
     /// [`Changed::ALL`]: fulgurite::invalidate::Changed::ALL
     #[cfg(feature = "shadow-oracle")]
     fn shadow_check<I: Invalidation>(&mut self, cx: &mut Cx<'_, A, I>, metrics: &mut dyn TextMeasure, list: &DisplayList) {
-        let limits = fulgurite::Constraints {
-            min_w: 0.0,
-            max_w: cx.size.0 as f32 / cx.scale,
-            min_h: 0.0,
-            max_h: cx.size.1 as f32 / cx.scale,
-        };
+        // The frame's own area, insets and all (M92/T92.53).
+        let (origin, limits) = fulgurite::driver::area(cx.size, cx.scale, cx.insets);
         let table = <A::Tree as Widget>::SUB_TABLE;
         let mut sc = core::mem::take(self.shadow_scratch);
         // 1. The bounded widgets' own paint, before anything repairs it.
@@ -736,13 +732,13 @@ impl<A: App> HostHooks<'_, A> {
             let lcx = fulgurite::LayoutCx::with_changed(metrics, fulgurite::invalidate::Changed::ALL)
                 .with_palette(cx.palette)
                 .with_scale(cx.scale)
-                .with_viewport(fulgurite::Size { w: limits.max_w, h: limits.max_h });
+                .with_viewport(origin, fulgurite::Size { w: limits.max_w, h: limits.max_h });
             // As the frame did: the tree beside the state its row binds
             // read (M92/T92.90).
             let (tree, state) = cx.app.layout_parts();
             let mut lcx = lcx.with_state(state);
             tree.layout(&mut lcx, limits, &*cx.styles, &mut scratch, 0);
-            tree.place(fulgurite::Point::default(), &*cx.styles, &mut scratch, 0);
+            tree.place(origin, &*cx.styles, &mut scratch, 0);
         }
         sc.list.clear();
         sc.list.set_bounds(list.bounds);

@@ -238,6 +238,7 @@ macro_rules! parts {
             palette: &mut $s.palette,
             size: $s.size,
             scale: $s.scale,
+            insets: $s.insets,
         }
     };
 }
@@ -416,6 +417,9 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     /// 24-logical-pixel accessibility floor was measured against numbers
     /// twice too large.
     scale: f32,
+    /// What the platform covers at each edge, physical px — M92/T92.53
+    /// ([`Host::set_insets`]).
+    insets: [u32; 4],
     frame: u64,
     last_layout_ns: u64,
     last_place_ns: u64,
@@ -964,6 +968,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             driver: HostDriver::with_queue(fulgurite::InputRing::with_capacity(Self::INPUT_QUEUE)),
             size: (width, height),
             scale: 1.0,
+            insets: [0; 4],
             frame: 0,
             last_layout_ns: 0,
             last_place_ns: 0,
@@ -1447,6 +1452,29 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         }
         self.scale = scale;
         self.driver.reset();
+    }
+
+    /// **What the platform covers at each edge** — M92/T92.53
+    /// (R-g-mob-5): `[left, top, right, bottom]` in physical pixels, the
+    /// parts of the surface under a status bar, a cutout, a home
+    /// indicator or a soft keyboard. The root is laid out in the rest and
+    /// placed at its top-left corner, so a pointer, a caret, the agent's
+    /// bounds and a screen reader's all read positions that already
+    /// include the offset; a popup is kept inside the rest too. The page
+    /// colour fills what the insets cover. `[0; 4]` by default.
+    ///
+    /// Resets retention, as a resize does: every position moves.
+    pub fn set_insets(&mut self, insets: [u32; 4]) {
+        if self.insets == insets {
+            return;
+        }
+        self.insets = insets;
+        self.driver.reset();
+    }
+
+    /// The insets [`Host::set_insets`] last set.
+    pub fn insets(&self) -> [u32; 4] {
+        self.insets
     }
 
     /// Whether the last frame's drain hit its cap and more deferred

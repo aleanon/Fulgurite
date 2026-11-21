@@ -1100,6 +1100,9 @@ pub mod hot {
         fn resize(&mut self, width: u32, height: u32) {
             self.m().resize(width, height)
         }
+        fn set_insets(&mut self, insets: [u32; 4]) {
+            self.m().set_insets(insets)
+        }
         fn frame(&mut self, dt_ms: f32, width: u32, height: u32) -> bool {
             self.m().frame(dt_ms, width, height)
         }
@@ -1199,6 +1202,68 @@ pub mod hot {
         }
         fn start_carried(&mut self) {
             self.m().start_carried()
+        }
+    }
+
+    /// **`Hot` forwards what a window tells its session** — M92/T92.53,
+    /// §1 rule 4 of `docs/plan-goal-fixes-d06e7bec.md`: a new `Session`
+    /// method is required, and a wrapper that does not forward it is red
+    /// here. A `Hot` over a session in this process (no library: `drop`
+    /// takes the box back as `fulgurite_drop` would) is told the same as
+    /// a bare session, and must draw the same frame.
+    #[cfg(test)]
+    mod forwards {
+        use super::Hot;
+        use fulgurite::prelude::*;
+        use fulgurite::Color;
+        use fulgurite_shell::session::{Crashing, Local, Session};
+        use fulgurite_shell::Host;
+        use fulgurite_widgets::prelude::*;
+
+        #[derive(StaticTree, Default)]
+        #[widget(column)]
+        struct Ui {
+            first: Label,
+        }
+
+        #[derive(DeriveApp, Default)]
+        struct App {
+            #[tree]
+            ui: Ui,
+        }
+
+        unsafe extern "C" fn drop_here(p: *mut core::ffi::c_void) {
+            // SAFETY: `p` is `give::<Box<dyn Session>>`'s, from `hot` below.
+            drop(unsafe { crate::raw::take::<Box<dyn Session>>(p) });
+        }
+
+        fn local() -> Box<dyn Session> {
+            let mut app = App::default();
+            app.ui.first.set("first");
+            let host: Host<App> = Host::new(app, 200, 100);
+            Box::new(Local::from_host(host, "forwards", Color(255, 255, 255, 255), Crashing))
+        }
+
+        fn hot() -> Hot {
+            Hot { session: Some(local()), drop: drop_here }
+        }
+
+        /// The frame's command stream, folded.
+        fn drawn(s: &mut dyn Session) -> u64 {
+            s.frame(0.0, 200, 100);
+            s.list().hash_from(0)
+        }
+
+        #[test]
+        fn insets_reach_the_library_session() {
+            const INSETS: [u32; 4] = [0, 48, 0, 0];
+            let (mut bare, mut plain, mut wrapped) = (local(), local(), hot());
+            bare.set_insets(INSETS);
+            wrapped.set_insets(INSETS);
+            let (b, p, w) = (drawn(&mut *bare), drawn(&mut *plain), drawn(&mut wrapped));
+            println!("frame hash: insets set {b:#x}, none {p:#x}, through Hot {w:#x} (want the first)");
+            assert_ne!(b, p, "setup: the insets do not change the frame, so this cannot see a forward");
+            assert_eq!(w, b, "`Hot::set_insets` did not reach the session it wraps");
         }
     }
 }

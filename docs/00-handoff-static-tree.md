@@ -1533,7 +1533,9 @@ The years go to:
   (`run` answers `RunError::NoActivity` there), and `just mobile-drive`,
   in `just live`, drives `examples/mobile` on an emulator it boots: a
   tap, typing by key events, the endpoint proved to be the package's
-  process. No composition reaches a field on Android, and an activity
+  process. The root is laid out inside the platform's insets
+  (`Session::set_insets`, from `content_rect` on Android, M92/T92.53).
+  No composition reaches a field on Android, and an activity
   relaunch hangs the window (R-g-close-55); `docs/mobile-decision.md`
   has what an emulator does not prove.
   **Multi-window: DECIDED, M89/T89.3** (`docs/plan-windows.md`;

@@ -217,6 +217,17 @@ bridge through GameActivity. **The soft keyboard follows focus**
 (M92/T92.52): the window asks for it when a field takes focus and puts it
 away when focus leaves, and not at launch.
 
+**The surface runs under the status bar, and the layout does not**
+(M92/T92.53). A NativeActivity's surface covers the whole screen; the
+window reads the part the platform leaves it (winit's `content_rect`)
+before each frame and hands the rest to the session as insets
+(`Session::set_insets`, physical pixels). The root is laid out inside them
+and placed at their corner, so a pointer, a caret, the agent and a popup
+all see the moved positions, and the page colour fills under the bars.
+`examples/mobile` names a theme without an action bar, because a bar
+under the surface is never drawn and the content rect would start below
+it anyway.
+
 **The agent's switch is a system property named for the package.** An
 APK has no environment, so `FULGURITE_AGENT_ADDR` cannot be set for it;
 the window reads `debug.fulgurite.agent.` followed by its own package

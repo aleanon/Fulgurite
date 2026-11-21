@@ -102,6 +102,7 @@ impl HostOf {
             palette: &mut self.palette,
             size: SURFACE,
             scale: 1.0,
+            insets: [0; 4],
         };
         self.drv.frame(parts, &mut self.hooks, 16.0, &mut face, &mut self.out);
     }

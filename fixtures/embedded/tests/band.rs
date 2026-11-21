@@ -91,6 +91,7 @@ fn the_drivers_replay_paints_bands() {
                 palette: &mut palette,
                 size: SURFACE,
                 scale: 1.0,
+                insets: [0; 4],
             }
         };
     }

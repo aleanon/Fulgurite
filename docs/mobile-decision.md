@@ -43,10 +43,14 @@ What the leg shows on the target:
   was asked for at launch, and Android declined, because the view did not
   have focus yet ("Ignoring showSoftInput() ... is not served").
 
+- the root is laid out below the status bar (T92.53, R-g-mob-5): the
+  window's insets come from `content_rect()` ([0, 128, 0, 63] px on the
+  android-34 image's Pixel 6), and the first child's top is at the top
+  inset; until T92.53 it was at 0, under the bar.
+
 What it found that is not fixed: an activity relaunch hangs the window
 (R-g-close-55, `docs/results-review-d06e7bec.md`); every frame damages the whole
-surface (R-g-mob-6); layout runs under the status bar (R-g-mob-5,
-T92.53).
+surface (R-g-mob-6).
 
 ## What existed before it (2026-09-08)
 

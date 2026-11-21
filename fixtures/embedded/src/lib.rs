@@ -855,7 +855,7 @@ pub fn device_session_on_driver(
     fulgurite::style::cascade_deep_with(&mut dev.ui, SHEET, &palette, sty);
     macro_rules! parts {
         () => {
-            Parts { app: &mut *dev, styles: &mut *sty, states: &mut *st, input: &mut input, palette: &mut palette, size: SURFACE, scale: 1.0 }
+            Parts { app: &mut *dev, styles: &mut *sty, states: &mut *st, input: &mut input, palette: &mut palette, size: SURFACE, scale: 1.0, insets: [0; 4] }
         };
     }
     drv.frame(parts!(), &mut hooks, 0.0, &mut face, out);
@@ -909,7 +909,7 @@ pub fn device_session_by_hand(
         let mut cx = LayoutCx::with_changed(&mut face, inv.view())
             .with_palette(palette)
             .with_scale(1.0)
-            .with_viewport(fulgurite::Size { w: VIEW.max_w, h: VIEW.max_h });
+            .with_viewport(fulgurite::Point::default(), fulgurite::Size { w: VIEW.max_w, h: VIEW.max_h });
         pass::layout_with(&mut dev.ui, &mut cx, sty, st, VIEW);
         {
             let mut scaled = Scaled::new(out, 1.0);
@@ -1339,6 +1339,7 @@ pub fn deck_session(
                     palette: &mut palette,
                     size: SURFACE,
                     scale: 1.0,
+                    insets: [0; 4],
                 },
                 &mut hooks,
                 dt,
@@ -1371,6 +1372,7 @@ pub fn deck_session(
                 palette: &mut palette,
                 size: SURFACE,
                 scale: 1.0,
+                insets: [0; 4],
             },
             &mut hooks,
             0.0,

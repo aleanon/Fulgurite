@@ -2197,6 +2197,36 @@ the status bar, the cutout and the soft keyboard.
   the origin; the click test goes red.
 - On the emulator: the first child's top is at or below
   `content_rect().top`, which is above 0, both printed.
+- **Built 2026-11-21.** R-g-mob-5 is `fixed`, headless and on the
+  emulator.
+  - The core: `Parts::insets` and `Cx::insets` (physical, `[l, t, r, b]`),
+    `driver::area` (where the root is placed and what it is laid out
+    under), and `LayoutCx::viewport_at` beside `viewport`, which
+    `with_viewport(at, size)` now takes; `Popup` clamps to it. The shell:
+    `Host::set_insets` and the required `Session::set_insets`, forwarded
+    by `Hot` and carried across a swap; the shadow oracle lays out in the
+    same area. The window: `insets_from` and `platform_insets`, read at
+    open and before every frame (winit 0.30 drops Android's
+    content-rect change), and `insets` in `app.diagnostics`. `Style` does
+    not grow; `firmware_interactive` +4 B (`just firmware-delta`, `size`),
+    `just stack` green.
+  - Headless, `tests/insets.rs` at (0, 48, 0, 96) on 400 × 600: the root
+    at (0, 48) under limits 400 × 456; `#first`'s bounds [0, 48, 60, 88];
+    a click at the centre of where it must be drawn lands (1 click); the
+    caret at y 102; popups pinned to the window's top and bottom at y0 48
+    and y1 504; the pixel above the button in the top inset is the page,
+    and the button's colour without insets. Injections: the root placed at
+    the origin, "a click at the button's place below the inset did not
+    land" (0 clicks); the popup's corner left at the origin, "a popup
+    pinned to the window's top is drawn under the top inset" (y0 0).
+    `Hot` forwarding nothing: `hot::forwards`, "`Hot::set_insets` did not
+    reach the session it wraps".
+  - On the target (`just mobile-drive`): insets [0, 128, 0, 63] px, and
+    `#value`'s top at 128.0 px. With `Host::set_insets` ignoring them
+    (injection) the leg fails "its top 0.0 px is above the inset 128".
+    **The content rect started below the theme's action bar** ([0, 275,
+    0, 63]): NativeActivity's surface covers the whole window, so that bar
+    is never drawn; `examples/mobile` names a theme without one.
 
 **T92.54 — lifecycle, and errors instead of aborts** (R-g-mob-9,
 R-g-mob-12, R-g-desk-9, R-g-robust-3).

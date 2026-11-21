@@ -92,17 +92,39 @@ pub struct Parts<'a, A: App> {
     pub size: (u32, u32),
     /// Physical pixels per logical pixel.
     pub scale: f32,
+    /// **What the platform covers at each edge** — M92/T92.53
+    /// (R-g-mob-5): left, top, right and bottom, in physical pixels, of
+    /// the surface a status bar, a cutout or a soft keyboard sits over.
+    /// The root is laid out in what is left ([`Parts::limits`]) and placed
+    /// at its corner ([`Parts::origin`]); `[0; 4]` on a desktop, where the
+    /// window's surface is all the window's.
+    pub insets: [u32; 4],
+}
+
+/// **The area a frame lays out in** — M92/T92.53: where the root is
+/// placed, in logical pixels, and the limits it is laid out under. The
+/// surface, less `insets` (physical, `[left, top, right, bottom]`), over
+/// the scale; an inset wider than the surface leaves an empty area, never
+/// a negative one.
+pub fn area(size: (u32, u32), scale: f32, insets: [u32; 4]) -> (Point, Constraints) {
+    let [l, t, r, b] = insets;
+    let w = size.0.saturating_sub(l.saturating_add(r));
+    let h = size.1.saturating_sub(t.saturating_add(b));
+    let at = Point { x: l.min(size.0) as f32 / scale, y: t.min(size.1) as f32 / scale };
+    (at, Constraints { min_w: 0.0, max_w: w as f32 / scale, min_h: 0.0, max_h: h as f32 / scale })
 }
 
 impl<A: App> Parts<'_, A> {
-    /// The logical viewport: the physical surface divided by the scale.
+    /// The logical viewport: the physical surface less its insets, divided
+    /// by the scale.
     pub fn limits(&self) -> Constraints {
-        Constraints {
-            min_w: 0.0,
-            max_w: self.size.0 as f32 / self.scale,
-            min_h: 0.0,
-            max_h: self.size.1 as f32 / self.scale,
-        }
+        area(self.size, self.scale, self.insets).1
+    }
+
+    /// Where the root is placed, in logical pixels: the top-left inset
+    /// (M92/T92.53).
+    pub fn origin(&self) -> Point {
+        area(self.size, self.scale, self.insets).0
     }
 }
 
@@ -117,6 +139,8 @@ pub struct Cx<'a, A: App, I: Invalidation> {
     pub palette: &'a mut Palette,
     pub size: (u32, u32),
     pub scale: f32,
+    /// [`Parts::insets`] (M92/T92.53).
+    pub insets: [u32; 4],
 }
 
 /// What [`Hooks::deferred_in`] applied.
@@ -407,6 +431,7 @@ macro_rules! cx {
             palette: &mut *$p.palette,
             size: $p.size,
             scale: $p.scale,
+            insets: $p.insets,
         }
     };
 }
@@ -774,9 +799,9 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
         // on this frame. `App::now` first (M92/T92.31).
         let now_changed = {
             let (styles, states, input, inv) = (&mut *p.styles, &mut *p.states, &mut *p.input, &mut self.invalidation);
-            let (palette, size, scale) = (&mut *p.palette, p.size, p.scale);
+            let (palette, size, scale, insets) = (&mut *p.palette, p.size, p.scale, p.insets);
             crate::deferred::drain(p.app, |app, d| {
-                h.spawn(&mut Cx { app, styles, states, input, invalidation: inv, palette, size, scale }, d)
+                h.spawn(&mut Cx { app, styles, states, input, invalidation: inv, palette, size, scale, insets }, d)
             })
             .changed
         };
@@ -849,15 +874,16 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
         }
         h.stage(Stage::Cascade { styled });
 
-        let limits = p.limits();
+        let (origin, limits) = area(p.size, p.scale, p.insets);
         {
             let cx = LayoutCx::with_changed(metrics, self.invalidation.view())
                 .with_palette(p.palette)
                 // The measurer's answer depends on the scale, so the
                 // memo's key carries it (M26/T26.17 #12).
                 .with_scale(p.scale)
-                // The window, so a popup stays on it (M57/A18).
-                .with_viewport(Size { w: limits.max_w, h: limits.max_h });
+                // The window, so a popup stays on it (M57/A18): the part
+                // of it no inset covers (M92/T92.53).
+                .with_viewport(origin, Size { w: limits.max_w, h: limits.max_h });
             // The tree beside the state its row binds read (M92/T92.90).
             let (tree, state) = p.app.layout_parts();
             let mut cx = cx.with_state(state);
@@ -865,11 +891,15 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
             h.stage(Stage::Layout);
             // `place` takes no `Changed`: the same whole-tree walk
             // however clean the frame is.
-            tree.place(Point::default(), p.styles, p.states, 0);
+            // At the top-left inset (M92/T92.53), so every position a
+            // pointer, a caret, the agent or a screen reader reads is
+            // already the surface's.
+            tree.place(origin, p.styles, p.states, 0);
             self.layout_repairs = self.layout_repairs.saturating_add(cx.text.repairs());
         }
         h.stage(Stage::Place);
-        h.placed(&mut cx!(p, self.invalidation), [0.0, 0.0, limits.max_w, limits.max_h], sink);
+        let window = [origin.x, origin.y, origin.x + limits.max_w, origin.y + limits.max_h];
+        h.placed(&mut cx!(p, self.invalidation), window, sink);
         pass::debug_assert_finite(p.states);
 
         // 12. Logical geometry in, physical commands out, with retention
@@ -969,6 +999,7 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
             palette: &mut *p.palette,
             size: p.size,
             scale: p.scale,
+            insets: p.insets,
         };
         let mut f = self.pump(parts, h, metrics, sink);
         f.animating = p.app.tick(0.0);

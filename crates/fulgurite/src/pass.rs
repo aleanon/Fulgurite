@@ -31,6 +31,7 @@ pub fn layout_with<W: Node + ?Sized>(
     // (M57/A18: what a popup must stay inside).
     if !cx.viewport.w.is_finite() && limits.max_w.is_finite() && limits.max_h.is_finite() {
         cx.viewport = crate::desc::Size { w: limits.max_w, h: limits.max_h };
+        cx.viewport_at = Point::default();
     }
     tree.layout(cx, limits, style, st, 0);
     tree.place(Point::default(), style, st, 0);

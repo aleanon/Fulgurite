@@ -130,7 +130,7 @@ fn replay_paints_the_last_frame_unobserved() {
     fulgurite::style::cascade_deep_with(&mut deck.ui, SHEET, &palette, &mut sty);
     macro_rules! parts {
         () => {
-            Parts { app: &mut deck, styles: &mut sty, states: &mut st, input: &mut input, palette: &mut palette, size: SURFACE, scale: 1.0 }
+            Parts { app: &mut deck, styles: &mut sty, states: &mut st, input: &mut input, palette: &mut palette, size: SURFACE, scale: 1.0, insets: [0; 4] }
         };
     }
     // Steps 0 to 5: the last one opens the popup.

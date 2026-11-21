@@ -107,6 +107,7 @@ impl Headless {
                 palette: &mut self.palette,
                 size: SURFACE,
                 scale: 1.0,
+                insets: [0; 4],
             },
             &mut self.hooks,
             dt,

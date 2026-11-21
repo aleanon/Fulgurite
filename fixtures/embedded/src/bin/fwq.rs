@@ -319,6 +319,7 @@ fn driver_frame() -> usize {
                 palette: &mut palette,
                 size: embedded::SURFACE,
                 scale: 1.0,
+                insets: [0; 4],
             },
             &mut hooks,
             0.0,

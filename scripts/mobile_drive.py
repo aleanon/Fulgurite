@@ -18,6 +18,9 @@ the device. Each step prints the quantity beside what it must be.
    hello` reads "hello", and one KEYCODE_DEL reads "hell". Text arrives as
    key events: winit's Android back end sends no composition.
 
+Insets (T92.53): the top inset the window took from `content_rect()` is
+above 0, and the first child's top is at or below it.
+
 The input method (T92.52) is read at launch (not allowed, the system log
 names no `showSoftInput` and the keyboard is down), with the field
 focused (allowed, and `dumpsys input_method` reads the keyboard up), and
@@ -133,9 +136,29 @@ def main() -> None:
     if asked or shown:
         fail("the window asked for the soft keyboard at launch")
 
-    # 3. a real tap, through the platform's touch input
     density = int(adb("shell", "wm", "density").split()[-1])
     scale = density / 160.0
+
+    # 2c. insets (M92/T92.53, R-g-mob-5): the root is laid out below the
+    # status bar. The window sets the edges `content_rect()` leaves it as
+    # insets; the first child's top, in physical px, is at or below the
+    # top one, which is above 0. Until T92.53 it was at 0, under the bar.
+    def first_top():
+        return nodes(c)["value"]["bounds"][1] * scale
+    insets = settle(c, True, lambda: (c.rpc("app.diagnostics").get("insets") or [0, 0])[1] > 0,
+                    "a top inset above 0 (content_rect().top)") and c.rpc("app.diagnostics")["insets"]
+    top = first_top()
+    print(f"mobile-drive: insets {insets} px (content_rect, want top > 0); #value's top {top:.1f} px "
+          f"(want >= {insets[1]})")
+    # The screen as the device shows it, for a person to look at.
+    with open("target/mobile-drive-screen.png", "wb") as f:
+        subprocess.run([ADB, "-s", SERIAL, "exec-out", "screencap", "-p"], stdout=f, check=True, timeout=60)
+    # Half a pixel: the bound is in physical px, the bounds logical times a
+    # non-integer density.
+    if top < insets[1] - 0.5:
+        fail(f"the first child is laid out under the status bar: its top {top:.1f} px is above the inset {insets[1]}")
+
+    # 3. a real tap, through the platform's touch input
     x, y, r, b = nodes(c)["tap"]["bounds"]
     px_x, px_y = round((x + r) / 2 * scale), round((y + b) / 2 * scale)
     print(f"mobile-drive: tap #tap at ({px_x}, {px_y}) px, density {density} (scale {scale})")

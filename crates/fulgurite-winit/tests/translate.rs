@@ -414,3 +414,18 @@ fn the_pointer_leaving_the_window_is_a_pointer_left() {
     assert_eq!(got, vec![Event::PointerLeft], "the pointer leaving the window reaches the host as nothing");
     assert!(!t.is_input, "leaving the window is not input for the latency stamp");
 }
+
+/// **The platform's content rect, as insets** — M92/T92.53 (R-g-mob-5):
+/// a 1080 × 2400 surface whose content starts below a 63 px status bar
+/// and ends above a 126 px navigation bar. An all-zero rect, which Android
+/// reports before its first layout, is no insets, not the whole surface.
+#[test]
+fn a_content_rect_becomes_the_insets_around_it() {
+    use fulgurite_winit::insets_from;
+    let got = insets_from([0, 63, 1080, 2274], 1080, 2400);
+    println!("content [0, 63, 1080, 2274] of 1080 x 2400 -> {got:?} (want [0, 63, 0, 126])");
+    assert_eq!(got, [0, 63, 0, 126]);
+    assert_eq!(insets_from([0, 0, 0, 0], 1080, 2400), [0; 4], "an empty rect read as insets");
+    assert_eq!(insets_from([0, 0, 1080, 2400], 1080, 2400), [0; 4]);
+    assert_eq!(insets_from([-4, 0, 1200, 2400], 1080, 2400), [0; 4], "a rect past the surface read as negative insets");
+}

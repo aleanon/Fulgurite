@@ -424,3 +424,8 @@ required-features = ["image"]
 [[test]]
 name = "video"
 required-features = ["image"]
+
+# M92/T92.53: the root inside the platform's insets, read through the agent.
+[[test]]
+name = "insets"
+required-features = ["agent", "fonts"]

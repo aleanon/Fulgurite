@@ -230,6 +230,39 @@ fn fit_to_surface(backend: &mut dyn Backend, session: &mut dyn Session, w: u32, 
     session.resize(w, h);
 }
 
+/// **The edges of a `width × height` surface the platform covers** —
+/// M92/T92.53 (R-g-mob-5): `content` is the part it leaves the window,
+/// `[left, top, right, bottom]` in physical pixels, and the answer is the
+/// rest, as `Session::set_insets` takes it. An empty or inverted
+/// `content` is no insets: Android reports an all-zero rect until its
+/// first layout pass has run.
+pub fn insets_from(content: [i32; 4], width: u32, height: u32) -> [u32; 4] {
+    let [l, t, r, b] = content;
+    if r <= l || b <= t {
+        return [0; 4];
+    }
+    let (w, h) = (width as i64, height as i64);
+    let clamp = |v: i64| v.clamp(0, u32::MAX as i64) as u32;
+    [clamp(l as i64), clamp(t as i64), clamp(w - r as i64), clamp(h - b as i64)]
+}
+
+/// The insets `window`'s platform reports — M92/T92.53. On Android,
+/// winit's `content_rect` (winit 0.30 has no safe-area call, and drops the
+/// change notification, so the window asks at open and before each frame);
+/// nothing covers a desktop window's surface.
+#[cfg(target_os = "android")]
+fn platform_insets(window: &Window) -> [u32; 4] {
+    use winit::platform::android::WindowExtAndroid;
+    let r = window.content_rect();
+    let size = window.inner_size();
+    insets_from([r.left, r.top, r.right, r.bottom], size.width, size.height)
+}
+/// See the Android definition.
+#[cfg(not(target_os = "android"))]
+fn platform_insets(_window: &Window) -> [u32; 4] {
+    [0; 4]
+}
+
 /// The backend half of `resumed`: make a backend and hand it the images —
 /// extracted verbatim by M47/T47.0 so a unit test can drive it with a
 /// fake backend (R15-F6) — and the program's shaders (M83/T83.4).
@@ -1167,6 +1200,13 @@ impl Win {
         let size = window.inner_size();
         let (w, h) = (size.width.max(1), size.height.max(1));
         fit_to_surface(&mut **backend, &mut *slot.session, w, h);
+        // What the platform covers, before the frame it applies to
+        // (M92/T92.53).
+        let insets = platform_insets(&window);
+        if insets != slot.insets {
+            slot.insets = insets;
+            slot.session.set_insets(insets);
+        }
         // **A retry since the last frame** (M36, by R or by `app.retry`):
         // the store the screen did not draw may have been left mid-write,
         // and a backend that cached its pixels by `(id, frame)` must ask
@@ -1767,7 +1807,7 @@ impl Win {
             .map(|s| {
                 let geometry = s.window.as_ref().map(|w| {
                     let size = w.inner_size();
-                    (scale_of(w), size.width.max(1), size.height.max(1))
+                    (scale_of(w), size.width.max(1), size.height.max(1), s.insets)
                 });
                 (s.waker.clone(), geometry)
             })
@@ -1779,9 +1819,10 @@ impl Win {
             if let Some(waker) = waker.clone() {
                 s.set_waker(waker);
             }
-            if let Some((scale, w, h)) = *geometry {
+            if let Some((scale, w, h, insets)) = *geometry {
                 s.set_scale(scale);
                 s.resize(w, h);
+                s.set_insets(insets);
             }
         });
         if !swapped {
@@ -1945,7 +1986,7 @@ impl Win {
 /// slot's keyed waker, and its window's scale and physical size — `None`
 /// for the windowless session, which keeps its own.
 #[cfg(feature = "hot")]
-type Adopt = (Option<Arc<dyn fulgurite::inbox::Waker>>, Option<(f32, u32, u32)>);
+type Adopt = (Option<Arc<dyn fulgurite::inbox::Waker>>, Option<(f32, u32, u32, [u32; 4])>);
 
 impl WindowSlot {
     /// **The candidate window goes beside the caret** — M80/T80.5
@@ -2643,6 +2684,8 @@ impl Win {
         if method == "app.diagnostics" {
             if let Some(r) = resp.get_mut("result").and_then(|r| r.as_object_mut()) {
                 r.insert("ime_allowed".into(), serde_json::json!(self.slots[i].ime.allowed()));
+                // M92/T92.53: the insets the window last set, physical px.
+                r.insert("insets".into(), serde_json::json!(self.slots[i].insets));
             }
         }
         self.apply_menu_state(key, menu_mask);
@@ -2935,6 +2978,10 @@ impl Win {
             let size = window.inner_size();
             slot.session.resize(size.width.max(1), size.height.max(1));
         }
+        // And what the platform covers of it (M92/T92.53), for the same
+        // reason.
+        slot.insets = platform_insets(&window);
+        slot.session.set_insets(slot.insets);
         // The desktop's theme, where the platform says which it has
         // (M92/T92.94): before the first frame, so a program that follows
         // it (`Program::on_theme`) never draws one in the other theme.

@@ -255,6 +255,14 @@ pub trait Session: FrameSource {
     fn scale(&self) -> f32;
     fn to_logical(&self, x: f32, y: f32) -> (f32, f32);
     fn resize(&mut self, width: u32, height: u32);
+    /// **What the platform covers at each edge** — M92/T92.53
+    /// (R-g-mob-5): `[left, top, right, bottom]` in physical pixels
+    /// ([`Host::set_insets`]). The window reads them from the platform
+    /// (`content_rect` on Android) and sets them before the frame they
+    /// apply to; `[0; 4]` until it does. **Required**: `impl Session for
+    /// Hot` must forward it, or a swapped-in build lays out under the
+    /// status bar.
+    fn set_insets(&mut self, insets: [u32; 4]);
     /// **One frame's application code** — tick, pump, and a zero-`dt`
     /// tick that asks whether anything is still moving — or, when a
     /// panic is being shown, the panic screen at `width × height`.
@@ -1121,6 +1129,10 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session 
 
     fn resize(&mut self, width: u32, height: u32) {
         self.host.resize(width, height);
+    }
+
+    fn set_insets(&mut self, insets: [u32; 4]) {
+        self.host.set_insets(insets);
     }
 
     fn frame(&mut self, dt_ms: f32, width: u32, height: u32) -> bool {

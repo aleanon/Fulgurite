@@ -52,4 +52,9 @@ name = "android.permission.INTERNET"
 
 [package.metadata.android.application]
 label = "fulgurite mobile"
+# No action bar (M92/T92.53): NativeActivity's surface covers the whole
+# window, so a theme's action bar is never drawn, and the content rect it
+# reports -- the insets the window lays out inside -- would start below a
+# bar nobody sees.
+theme = "@android:style/Theme.DeviceDefault.Light.NoActionBar"
 # ANCHOR_END: package

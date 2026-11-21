@@ -597,6 +597,11 @@ pub struct LayoutCx<'a> {
     /// FilePicker). Infinite unless the caller knows the window: the host
     /// and [`crate::pass::layout_with`] set it from the root's limits.
     pub viewport: crate::desc::Size,
+    /// **Where the window's usable part starts**, in logical px — M92/T92.53
+    /// (R-g-mob-5): the top-left inset a status bar or a cutout leaves, so
+    /// a popup is kept inside `viewport_at .. viewport_at + viewport` and
+    /// not under the bar. The origin on a desktop.
+    pub viewport_at: crate::desc::Point,
     /// **The application's state, lent for the pass** — M92/T92.90
     /// (`docs/events-decision.md`, "A row bind is lent the state").
     ///
@@ -620,6 +625,7 @@ impl<'a> LayoutCx<'a> {
             changed: crate::invalidate::Changed::ALL,
             palette: &crate::style::Palette::LIGHT,
             viewport: crate::desc::Size { w: f32::INFINITY, h: f32::INFINITY },
+            viewport_at: crate::desc::Point { x: 0.0, y: 0.0 },
             state: &(),
         }
     }
@@ -646,8 +652,11 @@ impl<'a> LayoutCx<'a> {
         }
     }
 
-    /// The same context, knowing the window is `viewport` (M57/A18).
-    pub fn with_viewport(mut self, viewport: crate::desc::Size) -> Self {
+    /// The same context, knowing the window's usable part is `viewport`
+    /// with its top-left corner `at` (M57/A18; the corner since
+    /// M92/T92.53, where an inset moves it off the origin).
+    pub fn with_viewport(mut self, at: crate::desc::Point, viewport: crate::desc::Size) -> Self {
+        self.viewport_at = at;
         self.viewport = viewport;
         self
     }
@@ -696,6 +705,7 @@ impl<'a> LayoutCx<'a> {
             changed,
             palette: &crate::style::Palette::LIGHT,
             viewport: crate::desc::Size { w: f32::INFINITY, h: f32::INFINITY },
+            viewport_at: crate::desc::Point { x: 0.0, y: 0.0 },
             state: &(),
         }
     }

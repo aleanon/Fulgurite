@@ -90,6 +90,9 @@ pub struct Popup<W: Widget> {
     pub above_by: f32,
     /// The window, as the last layout saw it (`LayoutCx::viewport`).
     viewport: Size,
+    /// Its top-left corner (`LayoutCx::viewport_at`): off the origin by an
+    /// inset (M92/T92.53).
+    viewport_at: Point,
 }
 // ANCHOR_END: popup
 
@@ -104,6 +107,7 @@ impl<W: Widget + Default> Default for Popup<W> {
             measured: Size::default(),
             above_by: 0.0,
             viewport: Size { w: f32::INFINITY, h: f32::INFINITY },
+            viewport_at: Point { x: 0.0, y: 0.0 },
         }
     }
 }
@@ -128,6 +132,7 @@ impl<W: Widget> Popup<W> {
             measured: Size::default(),
             above_by: 0.0,
             viewport: Size { w: f32::INFINITY, h: f32::INFINITY },
+            viewport_at: Point { x: 0.0, y: 0.0 },
         }
     }
 }
@@ -223,6 +228,7 @@ impl<W: Widget> Node for Popup<W> {
         // on a 30 px button was given 30 px and wrapped into a column 174
         // px tall. Out of flow means the parent's width is not its limit.
         self.viewport = cx.viewport;
+        self.viewport_at = cx.viewport_at;
         let max_w = if cx.viewport.w.is_finite() { cx.viewport.w } else { limits.max_w };
         let loose = Constraints { min_w: 0.0, max_w, min_h: 0.0, max_h: cx.viewport.h };
         self.measured = self.content.layout(cx, loose, style, st, i + Self::AT);
@@ -248,8 +254,8 @@ impl<W: Widget> Node for Popup<W> {
             Anchor::Above => Point { x: at.x, y: above },
             Anchor::Over => at,
             Anchor::WindowBottom if self.viewport.w.is_finite() && self.viewport.h.is_finite() => Point {
-                x: (self.viewport.w - self.measured.w) / 2.0,
-                y: self.viewport.h - self.measured.h - 24.0,
+                x: self.viewport_at.x + (self.viewport.w - self.measured.w) / 2.0,
+                y: self.viewport_at.y + self.viewport.h - self.measured.h - 24.0,
             },
             Anchor::WindowBottom => at,
             Anchor::At { x, y } => Point { x: x as f32, y: y as f32 },
@@ -259,19 +265,23 @@ impl<W: Widget> Node for Popup<W> {
         // room above; then both axes are clamped inside. Before this a
         // tooltip by the right edge ran off it and a list near the bottom
         // ran off the screen (`docs/widget-audit.md`, Tooltip).
-        let (vw, vh) = (self.viewport.w, self.viewport.h);
-        if vh.is_finite() && matches!(self.anchor, Anchor::Below) && to.y + self.measured.h > vh {
-            let room_below = vh - at.y;
-            let room_above = at.y - self.above_by;
+        // **The usable part of it** (M92/T92.53): `[x0, x1) x [y0, y1)`,
+        // which an inset moves off the origin, so a menu is not drawn
+        // under a status bar or a soft keyboard.
+        let (x0, y0) = (self.viewport_at.x, self.viewport_at.y);
+        let (x1, y1) = (x0 + self.viewport.w, y0 + self.viewport.h);
+        if y1.is_finite() && matches!(self.anchor, Anchor::Below) && to.y + self.measured.h > y1 {
+            let room_below = y1 - at.y;
+            let room_above = at.y - self.above_by - y0;
             if room_above > room_below {
                 to.y = above;
             }
         }
-        if vw.is_finite() {
-            to.x = to.x.min(vw - self.measured.w).max(0.0);
+        if x1.is_finite() {
+            to.x = to.x.min(x1 - self.measured.w).max(x0);
         }
-        if vh.is_finite() {
-            to.y = to.y.min(vh - self.measured.h).max(0.0);
+        if y1.is_finite() {
+            to.y = to.y.min(y1 - self.measured.h).max(y0);
         }
         self.content.place(to, style, st, i + Self::AT);
     }
