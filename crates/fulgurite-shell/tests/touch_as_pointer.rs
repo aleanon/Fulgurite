@@ -273,9 +273,12 @@ fn a_tap_leaves_no_hover_behind() {
     assert_eq!(h.app.clicks, 1, "setup: the tap did not click, or the cancel did");
 }
 
+/// Show 3 of T92.51: the **pixels** under the finger, after the hover
+/// blend (M86) has run its course, under both invalidation strategies.
+/// Behind the shell's `session` feature, which gives `Offscreen`: `just
+/// dev-shape`'s `image`-only build of these tests has it off.
+#[cfg(feature = "session")]
 mod shade {
-    //! Show 3 of T92.51: the **pixels** under the finger, after the hover
-    //! blend (M86) has run its course, under both invalidation strategies.
     use super::*;
     use fulgurite::invalidate::Invalidation;
     use fulgurite::retain::Incremental;
