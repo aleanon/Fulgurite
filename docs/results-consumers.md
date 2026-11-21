@@ -17,6 +17,87 @@ plan's stop rule (§3) reads it.
 time and the input latency below, and the gpu build's `.text`. Every
 other figure is cited from the document that owns it, in the same row.
 
+## At M92's close (T92.100, 2026-11-21)
+
+**Re-measured 2026-11-21 at `cd910692`** by M92/T92.100, with the
+recipes this document names (`just consumers count size rss latency
+build`, `scripts/check_text.sh`, `just stack`, `just compare-embedded`),
+and the Android row by T92.50's method, by hand. The code measured is
+that of every later commit of the task, which changed docs and scripts
+only. **This section owns the figures in its table**, as "The table"
+below owns the baseline's; the baseline's table is kept as it was.
+
+**The load never fell under 1.0 for long.** The owner's desktop kept the
+one-minute load between 2 and 11 all session. Each clean build started
+under 1.0 (the consumers script waits for it), so the build times are
+quiet. **The input latency and the Android first frame are LOADED**: the
+latency ran at a load of 2.6 to 2.0 after ten minutes' wait, the Android
+launches at 8.5 to 11.3 (T92.50's own were at 7 to 9).
+
+| archetype | quantity | baseline (T92.5, or the task that first measured) | ceiling | at the close | holds |
+|---|---|---:|---:|---:|---|
+| small MCU UI | `.text`, `firmware_interactive`, `size` (the gated profile since D15) | 36,992 B (`docs/results-embedded.md`, "The proposed size-profile budget") | 47,104 B (46 KB) | 35,208 B | yes |
+| | `.text`, the same, `release` (the baseline's column; gates nothing since D15) | 64,504 B | 81,920 B | 56,706 B | yes |
+| | RAM for the tree | 16.8 KB per 100 nodes | 24 KB per 100 nodes | 16.8 KB (`Style` 84 B and `NodeState` 88 B, asserted by `crates/fulgurite/tests/cursor.rs`) | yes |
+| | stack, cold frame | 1,296 B (`release`) | 4,096 B | 1,288 B (`size`, `just stack`) | yes |
+| | pixels drawn | draws no pixels | 7,680 px sent for a label change (T92.43's bound, `docs/results-embedded.md`, "Partial update, assembled") | `firmware_partial` draws: 209 px sent for the label change, of a 76,800 px panel (`docs/results-competitive.md` §9) | yes |
+| Android app | package size | 852,323 B | 869,369 B | 864,611 B | yes |
+| | first frame | 145 ms | 156 ms | **178 ms** median; 153, 178, 208 (LOADED, 8.5 to 11.3) | **no** |
+| | resident memory | PSS 39,003 kB | PSS 39,783 kB | PSS 37,000 kB median (36,954 to 37,064); RSS 117,628 kB | yes |
+| X11-only kiosk (`x11,software`) | `.text` | 1,506,038 B | under the default, 2,865,142 B | 1,498,902 B (−47.7%) | yes |
+| | crate count | 57 | under 92 | 57 | yes |
+| | idle RSS | 16,256 kB | under 17,604 kB | 16,280 kB (16,276 / 16,404 / 16,280) | yes |
+| GPU-only desktop (`desktop,gpu`) | `.text` | 6,353,942 B | under the default, 2,865,142 B, as T92.5 wrote it; under the gpu build with the presenter, 6,838,598 B, as T92.22 asks | 6,679,030 B | no as written; **yes** against the gpu build (−159,568 B) |
+| | crate count | 118 | under 92 as written; under 130 against the gpu build | 126 | no as written; **yes** against the gpu build (−4) |
+| | idle RSS, GPU in use | not measured | the gpu build with the software presenter | **not measured** | — |
+| default desktop | `.text` | 2,859,238 B | 2,916,422 B | 2,865,142 B | yes |
+| | crate count | 99 | 99 | 92 | yes |
+| | idle RSS | 27,576 kB | 28,127 kB | 17,604 kB (17,604 / 17,640 / 17,484) | yes |
+| | clean build time | 10.2 s | no baseline | 10.2 s median; 9.8 to 10.3 s | — |
+| | input latency | 0.704 ms median; 0.860 ms max | 0.860 ms | 0.770 ms median; **2.460 ms** max (LOADED) | **no** |
+
+- **Two figures are over their ceilings, and both are timings taken
+  loaded.** By the plan's gate a figure over its ceiling is a stop that
+  goes to the owner; it is recorded here and no ceiling is changed. The
+  latency's eight launches read 0.939, 0.717, 0.749, 0.790, 0.637,
+  0.386, 2.460 and 0.871 ms: one launch carries the excess (two of its
+  five clicks at 2.46 and 2.38 ms), and its median is under the old
+  maximum. The first frame's three launches straddle the ceiling (153
+  under it). Neither has been re-read quiet, because the machine did not
+  get quiet; whether either is the code's is not known.
+- **The GPU-only row is judged against the gpu build with the presenter**,
+  as T92.22's note below asks, since no trimming can bring a build that
+  holds the GPU renderer under the software-only default. Its idle RSS
+  with the GPU in use is not measured: the NVIDIA driver was not loaded
+  (`nvidia-smi` fails), so only lavapipe enumerates, and a software
+  rasteriser's footprint is not recorded in the GPU's place. The gpu
+  build forced onto the software canvas idles at 18,200 kB (18,200 /
+  18,220 / 18,148), 596 kB over the default.
+- **The windowing sets' clean build times**, owed since T92.20
+  ("Clean build time, by windowing set" below): X11 only 8.1 s median
+  (8.1 to 8.4), Wayland only 8.3 s (8.1 to 8.3), both without the
+  clipboard 9.8 s (9.5 to 10.1), beside the default's 10.2 s. Three
+  builds each, each started under a load of 1.0.
+- **Other sets, the same commit:** Wayland only 1,660,806 B and 69
+  crates, both servers without the clipboard 2,290,678 B and 78 crates,
+  the default with `gpu-vulkan` 6,377,142 B and 128 crates, the gpu-only
+  build with `gpu-vulkan` 6,216,902 B and 124 crates. The decorations
+  cost +385,104 B over the default without them (2,480,038 B), and
+  `kms` +26,016 B. The default set before T92.20 (the default with
+  `kms`) idles at 17,576 kB.
+- **The default's idle RSS fell 36%** from the baseline, most of it
+  Phase A's font work (T92.11's and T92.12's figures are in
+  `docs/results-text.md`); "The X11-only kiosk" below has T92.20's own
+  comparison.
+- **The Android package** is `cargo apk build -p mobile --lib --release
+  --target x86_64-linux-android`, signed with the debug key
+  (cargo-apk's release-keystore variables), no agent: 864,611 B, the library
+  2,281,880 B uncompressed. Launches on the AVD `fulgurite-mobile-drive`
+  after a force-stop, `am start -W`'s TotalTime, `dumpsys meminfo` 5 s
+  after.
+- Measured on the machine whose `/proc/cpuinfo` names an i9-14900K, as
+  every figure M92 took (`docs/results-review-d06e7bec.md` §2).
+
 ## How each figure was taken
 
 `just consumers` (`scripts/consumer_builds.sh`) prints every desktop
@@ -390,6 +471,8 @@ D8.
   it, which `-D warnings` turns into an error.
 
 ### Clean build time, by windowing set
+
+*(Measured at M92's close, 2026-11-21: "At M92's close" above.)*
 
 **Not measured.** The task asks for the clean build time of the X11-only,
 the Wayland-only and the two-server set. A timing needs a quiet machine,

@@ -30,6 +30,50 @@ fixed, and none is queued.
 
 ## 2. Verdict against each goal
 
+**Re-written 2026-11-21 by M92/T92.101, from figures**
+(`docs/plan-goal-fixes-d06e7bec.md`). The review's verdicts were
+readings: no reviewer could build or measure anything (§1). Each verdict
+below is judged from figures a task recorded, each named beside it with
+the document that owns it, and no number is restated where another
+document owns it. A goal with no figure is "not judged", with the
+reason. The review's own readings follow, unchanged, as the record of
+what M92 started from.
+
+**Which figures are loaded.** The owner's desktop held the one-minute
+load between 2 and 11 for all of M92's close, and other agents' builds
+pushed it to 70 during the comparison. By the owner's instruction of
+2026-11-21 the closing timings were taken at once rather than waited
+for. **Loaded, and marked so where they are owned:** the comparison
+(`docs/results-competitive.md` §8, load 25 at its start and 72 at its
+end), the consumers' input latency and Android first frame
+(`docs/results-consumers.md`, "At M92's close"), T92.16's and T92.90's
+re-reads (R-g-close-29 and R-g-close-63, load 2.6 to 3.4), and every
+Phase F arm (T92.60, T92.64), which their tasks took at 4 to 8. Sizes,
+counts, pixels and the clean build times (each started under 1.0) are
+not timings and are not affected.
+
+**The machine (R-g-close-14).** Every figure M92 recorded, 2026-11-17 to
+2026-11-21, was taken on the machine whose `/proc/cpuinfo` reads
+"Intel(R) Core(TM) i9-14900K" (read again 2026-11-21), with its NVIDIA
+driver not loaded from 2026-11-18 on, so every GPU figure is lavapipe's
+and none is the reference GPU's. The results documents written before
+M92 name an i9-13900KF. **When the processor changed is not known, and
+the owner has not confirmed it.** A figure from before 2026-11-17 is
+compared with one of M92's only through a control taken in the same
+run, as `docs/results-competitive.md` §8 does with its pinned arms.
+
+| goal | verdict | judged from |
+|---|---|---|
+| **Speed** | **Met on the desktop arms measured; not judged on a device or a phone.** | The comparison at `a66707e2` (`docs/results-competitive.md` §8, LOADED): `Host::pump_with` against iced, Qt, masonry, egui and Lumen on one changed row and on a full frame, and the rasteriser against `vello_cpu` from 720p up. Work proportional to the change: a size change in a column measures 1 label where it measured 100 (T92.60, `docs/results-frame-cost.md`, "A size change in a column"); a caret's raster is its damage, not the window (T92.66, the same document, "Raster follows the frame's damage"); translucent spans, images and gradients blend by rows (T92.64, `docs/results-wide-stores.md`, "Blending by rows"), where glyphs and path masks fired their kill and stay per pixel. Against it: the hand-assembled frame rows cost more than in September while the pinned controls did not (R-g-close-13, §7). No time is measured under qemu or on the emulator (`docs/results-competitive.md` §9 says why). |
+| **Resource efficiency** | **Met on the software paths measured; the GPU's footprint is not judged.** | A second window parses no face and adds 0.0% font heap (T92.11, `docs/results-text.md`, "one stack per process"); a fallback question parses no face (T92.12, the same document, "a fallback question"); a measurer keeps no large document's layout (R-g-close-67, §7). The default desktop's idle RSS at the close and its baseline, the X11-only kiosk's and the Android PSS, each under its ceiling (`docs/results-consumers.md`, "At M92's close"). fulgurite's idle RSS beside the other frameworks' is not judged: theirs render through GL or wgpu and were not measured without the reference GPU (§8's last table). The GPU-only desktop's RSS with the GPU in use: not measured, for the same reason. |
+| **Embedded** | **Met on one MCU class, under emulation; time not judged.** | `firmware_partial` draws on a panel with no framebuffer, inside the 46 KB ceiling, and a label change sends its own box (T92.43, `docs/results-embedded.md`, "Partial update, assembled"; the closing figures in `docs/results-consumers.md`, "At M92's close"). Against LVGL v9.6.0 on the same scene and board: less flash without the face, less RAM and stack per update, fewer pixels for the label change, more for the caret (T92.49, `docs/results-competitive.md` §9). One target (`thumbv7em-none-eabihf`) under qemu, no board; the frame driver does not reach a firmware (T92.30's kill, `docs/results-embedded.md`, "The frame driver, on a firmware"). |
+| **Mobile** | **Partly met: Android starts and is driven on an emulator; no phone, and iOS is not run.** | T92.50 started `examples/mobile` on an android-34 emulator and drove a tap and typed text through the agent (R-g-mob-1 `fixed`, `docs/plan-goal-fixes-d06e7bec.md` T92.50). At the close its package size and PSS hold their ceilings and its first frame does not, LOADED (`docs/results-consumers.md`, "At M92's close"). iOS type-checks only (T92.24). An emulator's CPU is the host's (`docs/mobile-decision.md`). |
+| **Desktop** | **Met on Linux/X11; Wayland is run on one headless leg; Windows and macOS are not judged.** | X11 is driven live under both strategies by every live gate. T92.24's tier type-checks Windows, macOS, iOS and Android, every row ok (`docs/results-consumers.md`, "Cross-target type-checks"); a type-check links and runs nothing, and this machine has no Windows or Apple runner (`docs/plan-goal-fixes-d06e7bec.md` §0). The Wayland-only build runs on a headless weston in `just live`, a check and not a measurement (`docs/results-consumers.md`, "The windowing sets"). |
+| **Modularity through traits** | **Met on the host; the firmware does not run on the shared frame loop.** | A consumer's font source reaches a `Program` window (T92.10's Show 1, `crates/fulgurite-shell/tests/font_source.rs`); text paints through the core's `TextPaint`, with a second implementation over `BakedFace` (T92.16, `docs/results-text.md`, "a text seam on the paint side", its kill re-read in R-g-close-29); `Host` runs on the core's driver with every frame-arm row inside its parent's spread (T92.34, `docs/results-frame-cost.md`, "One frame loop"). The firmware's driver twin is over K4 by several times (T92.30, `docs/results-embedded.md`, "The frame driver, on a firmware"), so `firmware_interactive` keeps its hand-assembled loop. |
+| **Modularity through feature flags** | **Met for the windowing back ends, the presenter and the GPU back ends; a GPU build cannot come under the software default.** | The X11-only kiosk's `.text`, crate count and idle RSS under the default's, and the GPU-only desktop under the gpu build that keeps the presenter, at the close (`docs/results-consumers.md`, "At M92's close"); no Wayland crate in the X11-only graph and no softbuffer without `software`, held by `scripts/check_backend_sets.sh` in `just static` (`docs/results-consumers.md`, "The windowing sets", "Without the software presenter"). The GPU renderer alone is larger than the whole software default (the same document, "GPU-only desktop"). |
+
+### The review's readings (2026-11-13)
+
 - **Speed: partly met.** An idle frame costs nothing and an event costs
   its depth. Three things still scale with the window or the tree
   rather than the change: a size change in a column re-lays out every

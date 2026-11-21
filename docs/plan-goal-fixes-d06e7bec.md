@@ -3786,6 +3786,40 @@ are worth doing either way.
 - Re-run T92.1's comparison recipe and T92.49's arm at the same SHA.
   Both tables are kept in `docs/results-competitive.md`.
 - Gate: a figure over its ceiling is a stop that goes to the owner.
+- **Built 2026-11-21**, measured at `cd910692` (the code of every later
+  commit of the task; the comparison names `a66707e2`, which changed a
+  script only). `docs/results-consumers.md` ("At M92's close") owns the
+  consumer table, `docs/results-competitive.md` §8 and §9 the two
+  comparisons. **The machine never got quiet**: the owner's desktop held
+  the load at 2 to 11, and by the owner's instruction the last timings
+  were taken at once and marked LOADED; the comparison ran at 25 to 72.
+  - **The gate fired on two timings, both loaded**, and goes to the
+    owner with no ceiling changed: the default desktop's input latency,
+    2.460 ms at worst against 0.860 (one launch of eight carries it; the
+    median is 0.770), and the Android first frame, 178 ms median against
+    156. Every size, count and memory figure holds its ceiling. The
+    GPU-only row holds against the gpu build with the presenter, as
+    T92.22 asked, and not against the default as T92.5 wrote it; its
+    GPU-in-use RSS is not measured (the NVIDIA driver was not loaded).
+  - The windowing sets' clean build times, owed since T92.20, are taken,
+    each build started under a load of 1.0.
+  - **Fixed on the way**, one commit each: R-g-close-62 (`7aca0df5`,
+    clippy on every Android target, and `just mobile-clippy`),
+    R-g-close-51 (`c354df9a`, the core's leaf-tier docs, held in
+    `check-extra`), R-g-close-72 (`3cc32716`, a reply handed over before
+    the window ends reaches the wire), R-g-close-67 (`e119ecbe`, the
+    measurer drops a large document's layout), and R-g-close-73
+    (`a66707e2`, `just consumers rss` had been broken since the
+    decorations returned). R-g-close-65 is explained (`cd910692`): the
+    1,904 B is `compiler_builtins`' `memmove`, linked once.
+  - **The quiet re-reads, loaded (2.6 to 3.4):** T92.16's kill holds
+    (R-g-close-29; `docs/results-text.md`); T92.90's narrowed frames do
+    not reproduce as slower (R-g-close-63;
+    `docs/results-damage-precision.md`); the hand-assembled frame rows'
+    loss since September is confirmed and larger than §8 said
+    (R-g-close-13; `docs/results-competitive.md` §8, "Reading it"), and
+    is not bisected: another agent's busy loops held the load at 70 when
+    the bisect began.
 
 **T92.101 — the verdict table, from figures.** Docs only.
 - Re-write results §2's seven verdicts, each judged from figures a
@@ -3797,6 +3831,18 @@ are worth doing either way.
   driver's adoption.
 - A goal whose figure does not exist is written as "not judged", with
   the reason. No verdict is a reading.
+- **Built 2026-11-21.** `docs/results-review-d06e7bec.md` §2 holds the
+  seven, as a table, each with the figures and the document that owns
+  them; the review's readings are kept below it. Speed is met on the
+  desktop arms and not judged on a device or a phone; resources met on
+  the software paths, the GPU's footprint not judged; embedded met on
+  one MCU class under qemu, time not judged; mobile partly met (an
+  emulator, no phone, iOS not run); desktop met on Linux/X11, Wayland on
+  one headless leg, Windows and macOS not judged; traits met on the
+  host, not on the firmware; features met for the back ends and the
+  presenter. The section says which figures are LOADED, and names the
+  machine (R-g-close-14): an i9-14900K for every M92 figure, the change
+  from the i9-13900KF unconfirmed by the owner.
 
 **Close group 12: Phase I. This closes M92.**
 
