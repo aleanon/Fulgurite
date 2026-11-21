@@ -3636,4 +3636,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-51 | S4 | T92.100 | open | T92.97: the core rustdoc fails on the leaf tier, 30 unresolved links in eight files; no recipe holds it |
 | R-g-close-52 | S4 | T92.100 | open | T92.96: seven more live scripts build between their legs, the shape of R-g-close-28 |
 | R-g-close-53 | S3 | T92.100 | open | T92.45: a frame on the alloc tier that outgrows the heap aborts the program, and the repeater window size cannot be lowered by the consumer |
+| R-g-close-54 | S4 | T92.50 | fixed | `73b80c28`; clippy with warnings denied failed on every Android target inside std's thread-local expansion; allowed on Android only, with the reason |
+| R-g-close-55 | S2 | T92.54 | open | T92.50: an Android activity relaunch hangs the window; the loop must end on a destroy, and a recreated activity must find nothing of the first held |
+| R-g-close-56 | S2 | T92.50 | fixed | `4a087d52`; one device-wide property switched on the endpoint of every fulgurite app; one property per package, cleared by the drive |
 <!-- ledger:end -->
