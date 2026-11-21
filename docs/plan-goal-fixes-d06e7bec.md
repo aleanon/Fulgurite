@@ -2608,7 +2608,7 @@ R-g-api-3). Three items, each with its arm and its stop.
     found the polled value reaching the bar a frame late (the hook runs
     after the bindings; R-g-close-64). **The change notification is not
     built here, and R-g-api-3 stays open**: a `Slider` is not generic
-    over the state, so an `on_change: fn(&mut S, &EventCtx)` makes it
+    over the state, so a change handler typed `fn(&mut S, &EventCtx)` makes it
     `Slider<S>` at its 55 placements, and the five other widgets the
     finding names need their own action mapping; the route it would take,
     `Node::take_action`, is `std`-gated, so the `alloc` and `no_std`

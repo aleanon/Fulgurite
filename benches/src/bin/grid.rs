@@ -356,7 +356,7 @@ mod split {
 // ---- M92/T92.62 (c): a value widget polled in `after_update` --------
 
 /// **The split twin with a `Slider` beside the button** — R-g-api-3, the
-/// arm D14 reopens `Slider::on_change` on.
+/// arm D14 reopens a slider's change handler on (M57 recorded it not built).
 ///
 /// A split application's handler cannot read the tree, and a `Slider` has
 /// no handler at all (`Handlers::handler` answers `None`; the application
