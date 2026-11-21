@@ -1984,6 +1984,30 @@ one key, so `Ui` is **1,184 B** on `thumbv7em-none-eabihf` and **1,192 B**
 on the `alloc-tier` record build, both asserted. A saving, not a cost:
 32 B of RAM, and `PER_NODE_RAM` does not move (it is state and style).
 
+### M92 Phase F's firmware cost (T92.60 to T92.63, 2026-11-21)
+
+`scripts/firmware_delta.sh <commit> print` from the group's tip against
+each task's commits, on `size`; each task's figure is the difference of
+two. `.text` on `firmware_interactive` (K4's bound, 550 B), and on the
+binary that moved most:
+
+| task | `firmware_interactive` | the most moved |
+|---|---|---|
+| T92.60, the memo's key (`2c7c8b02`) | +20 | `firmware_partial` +78 |
+| T92.61, sorted marks (`a20d3c10`) | +240 | **`firmware_bind` +1,904** |
+| T92.62 (a), hover (`404c4046`) | 0 | 0 |
+| T92.62 (b), `Consumed::ran` (`998fe3d3`) | +20 | 0 elsewhere |
+| T92.63, the cascade (`551b6da5`) | −36 | 0 elsewhere |
+| T92.63, `List` (`7414bf3a`) | 0 | 0 (no list on the firmware) |
+
+`.rodata` did not move. Every task is inside K4. **`firmware_bind`'s
++1,904 B is unexplained**: the binary takes the same `Boundaries` the
+interactive one does, and neither moving `mark` out of line nor the
+search into one out-of-line body moved it (both +1,916 and +1,928). It
+is not gated, and it is recorded rather than chased
+(`docs/results-review-d06e7bec.md` §7, R-g-close-65). `just stack` at the
+tip: a cold frame 1,288 B, unchanged.
+
 ### K80b's fallback: the leaf tier reads `TextOverflow` as `Wrap` — M80/T80.3
 
 `just firmware-delta 3b99585 print` on the first build, with the cut in

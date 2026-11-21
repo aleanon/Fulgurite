@@ -1672,3 +1672,21 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: R-g-close-54 allowed `missing_const_for_thread_local` on Android at the three library roots only, so `--all-targets` on `x86_64-linux-android` or `aarch64-linux-android` still fails in every test file that declares a `thread_local!` with a `const` initializer ("initializer for `thread_local` value can be made `const`", from std's expansion for that target). `fulgurite-winit --all-targets` there also fails in android-activity ("file not found for module `activity_impl`") unless an activity feature is named. The libraries, the window crate with `android-native-activity` and `examples/mobile` are clean, which is what the plan's checks name.
 - Showing: `cargo clippy -p fulgurite --target x86_64-linux-android --all-targets -- -D warnings` at `4b946e49`: `tests/enum_alloc.rs:9`; the same for `fulgurite-shell` at `tests/textarea_visible.rs:58` and `tests/repeat_data.rs:54, 360`. Without `--all-targets`: clean. Not shown at the parent (a reading that it predates this task: none of those files changed).
 - Fix: the allow at each test crate's root on Android, or the lint allowed for Android in the workspace's lint table; and a recipe line that runs `--all-targets` for one Android triple with `android-native-activity`.
+
+**R-g-close-63: T92.90's narrowed frames read slower in paint, on a loaded machine**
+- Severity S4. Goal: speed. Location: `crates/fulgurite/src/repeat.rs` and the driver's lent state (`643d2336`). Task: T92.60 (R-g-close-31's re-read), found by it.
+- Claim: With the scroll row R-g-close-31 added, T92.90's kill read again (`0d58fcb0` against `643d2336`, eight interleaved invocations a side) holds on every layout row, and its narrowed frames do not: `handled/split` 40.48 µs median against a parent maximum of 39.58, `bound` and `narrowed` the same, `scroll/split` 55.65 against 54.93. The difference is in `paint` (31.3 → 34.3 µs a frame), which a lent state does not reach.
+- Showing: `docs/results-damage-precision.md`, "M92/T92.60", at a load of 7.6 to 8.2 (LOADED). Not re-read quiet: the machine was never under 1.0 that session. The shape is M26 Phase D's "two arms that disagree about one quantity" (code alignment), so it is not believed yet.
+- Fix: Re-read quiet; if it holds, bisect the paint walk's code between the two commits.
+
+**R-g-close-64: a value polled in `after_update` reaches a bound label a frame late**
+- Severity S3. Goal: speed. Location: `crates/fulgurite-macros/src/lib.rs` (the `App` derive's `update`: bindings, then the `after_update` hook). Task: T92.62 (c), found by its arm.
+- Claim: The hook runs after the bindings in the same `update`, so state it writes (the only place a split application can copy a `Slider`'s value into) is shown by the next frame's bindings, not this one's: the bar read "= 549" with the state at 552 after the last drag frame, and "= 552" one idle pump later. A drag shows its value a frame behind the knob.
+- Showing: `just grid`, the `slider/polled` row's printed line. Not a test yet.
+- Fix: Run the hook before the bindings, or bind again when the hook reports a change; or the change notification R-g-api-3 names, which removes the poll.
+
+**R-g-close-65: `firmware_bind` grew 1,904 B of `.text` with T92.61's sorted marks**
+- Severity S4. Goal: embedded. Location: `crates/fulgurite/src/invalidate.rs`, as linked into `fixtures/embedded`'s `firmware_bind`. Task: T92.61.
+- Claim: `firmware_interactive` moved +240 B (inside K4) and `firmware_bind` +1,904 B (unbounded). Moving `Boundaries::mark` out of line and the search into one out-of-line body did not move it (+1,916, +1,928), so the cause is not the search's inlining.
+- Showing: `docs/results-embedded.md`, "M92 Phase F's firmware cost". Not bisected.
+- Fix: Find what `firmware_bind` now links (`just firmware-size`'s symbol list against T92.60's); decide on the number.
