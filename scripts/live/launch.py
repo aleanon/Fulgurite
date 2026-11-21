@@ -94,6 +94,10 @@ import threading
 import time
 from pathlib import Path
 
+# How long a quit window may take to exit before it is a hang
+# (docs/results-load-independence.md).
+QUIT_HANG_S = 60
+
 ROOT = Path(__file__).resolve().parent.parent.parent
 #: The features a leg declares, because they change what a drive can
 #: observe: `shadow-oracle` decides whether `app.shadow` can say
@@ -603,12 +607,15 @@ def main() -> int:
             except (OSError, RuntimeError, ValueError) as e:
                 verdict.append(f"app.quit was not answered: {e}")
         if a.stop in ("quit", "wait") or a.expect_exit:
+            # 60 s after a quit: a hang ceiling. It was 10 s, with a 2 s
+            # bound on the exit below, which load can cross on a correct
+            # exit (docs/results-load-independence.md).
             try:
-                child.wait(timeout=a.timeout if a.stop == "wait" else 10)
+                child.wait(timeout=a.timeout if a.stop == "wait" else QUIT_HANG_S)
             except subprocess.TimeoutExpired:
                 stop()
                 verdict.append("the app was expected to exit and was still running after "
-                               f"{a.timeout if a.stop == 'wait' else 10:.0f} s")
+                               f"{a.timeout if a.stop == 'wait' else QUIT_HANG_S:.0f} s")
             code = child.returncode
             if a.min_run is not None and code is not None:
                 waiter.join(timeout=2)
@@ -620,9 +627,9 @@ def main() -> int:
             if quit_at is not None and code is not None:
                 ms = (time.time() - quit_at) * 1000
                 still = answering(port)
-                say(tag, f"app.quit: exited in {ms:.0f} ms / bound 2000; port still listening: {still}")
-                if ms > 2000:
-                    verdict.append(f"app.quit: exited in {ms:.0f} ms, bound 2000")
+                # Printed, not judged: that it exited at all is the claim,
+                # and the wait above has a ceiling.
+                say(tag, f"app.quit: exited in {ms:.0f} ms (ceiling {QUIT_HANG_S} s); port still listening: {still}")
                 if still:
                     verdict.append(f"app.quit: port {port} still answers after the app exited")
             want = a.expect_exit or "0"

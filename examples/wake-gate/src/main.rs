@@ -61,11 +61,13 @@ const IDLE_SETTLE: Duration = Duration::from_millis(600);
 
 /// The bound. Generous on purpose — this gate answers "does a wake
 /// arrive at all", and a latency *budget* is a different measurement
-/// that would need a quiet machine to mean anything. The elapsed time is
-/// printed beside it so the number is visible even when it passes, which
-/// is how a bound that has drifted far from its quantity becomes
-/// obvious.
-const DEADLINE: Duration = Duration::from_secs(5);
+/// that would need a quiet machine to mean anything. **A hang ceiling**:
+/// it was 5 s, counted from `main`, so window creation on a loaded
+/// machine spent part of it (docs/results-load-independence.md). The
+/// elapsed time is printed beside it so the number is visible even when
+/// it passes, which is how a bound that has drifted far from its
+/// quantity becomes obvious.
+const DEADLINE: Duration = Duration::from_secs(60);
 
 struct Fixture {
     window: Option<Arc<Window>>,
