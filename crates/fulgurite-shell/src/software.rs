@@ -714,7 +714,7 @@ impl Surface<'_> {
         if blur > 0.0 && d > 1 {
             for (l, r) in box_windows(d) {
                 box_rows(a, b, bw, bh, l, r);
-                box_cols(b, a, bw, bh, l, r);
+                box_cols(b, a, bw, bh, l, r, acc);
             }
         }
 
@@ -2688,55 +2688,204 @@ pub fn blur_plan(sigma: f32) -> (usize, i64, f32) {
 /// other honest rule and is what a GPU sampler does; this is the same
 /// answer without a branch per tap.
 fn box_rows(src: &[u16], dst: &mut [u16], w: usize, h: usize, left: usize, right: usize) {
+    // **The three channels in one sweep** (M92/T92.65, R-g-raster-9):
+    // a pixel's three samples are adjacent, so a row is read once, front
+    // to back, where a sweep per channel read it three times at a
+    // stride of three. The sums, the counts and the divides are the same
+    // ones in the same order, so the output is.
     for y in 0..h {
-        let row = y * w * 3;
-        for ch in 0..3 {
-            let mut sum: u32 = 0;
-            let mut n: u32 = 0;
-            for x in 0..(right + 1).min(w) {
-                sum += src[row + x * 3 + ch] as u32;
-                n += 1;
+        let row = &src[y * w * 3..(y + 1) * w * 3];
+        let out = &mut dst[y * w * 3..(y + 1) * w * 3];
+        let mut sum = [0u32; 3];
+        let mut n: u32 = 0;
+        for x in 0..(right + 1).min(w) {
+            for ch in 0..3 {
+                sum[ch] += row[x * 3 + ch] as u32;
             }
-            for x in 0..w {
-                dst[row + x * 3 + ch] = (sum / n.max(1)) as u16;
-                if x >= left {
-                    sum -= src[row + (x - left) * 3 + ch] as u32;
-                    n -= 1;
+            n += 1;
+        }
+        for x in 0..w {
+            let d = Div::new(n.max(1));
+            for ch in 0..3 {
+                out[x * 3 + ch] = d.of(sum[ch]);
+            }
+            if x >= left {
+                for ch in 0..3 {
+                    sum[ch] -= row[(x - left) * 3 + ch] as u32;
                 }
-                let add = x + right + 1;
-                if add < w {
-                    sum += src[row + add * 3 + ch] as u32;
-                    n += 1;
+                n -= 1;
+            }
+            let add = x + right + 1;
+            if add < w {
+                for ch in 0..3 {
+                    sum[ch] += row[add * 3 + ch] as u32;
                 }
+                n += 1;
             }
         }
     }
 }
 
 /// The same, down columns.
-fn box_cols(src: &[u16], dst: &mut [u16], w: usize, h: usize, left: usize, right: usize) {
-    for x in 0..w {
-        for ch in 0..3 {
-            let at = |y: usize| y * w * 3 + x * 3 + ch;
-            let mut sum: u32 = 0;
-            let mut n: u32 = 0;
-            for y in 0..(right + 1).min(h) {
-                sum += src[at(y)] as u32;
-                n += 1;
+///
+/// **Row-major, with a running sum per column** (M92/T92.65,
+/// R-g-raster-9). Walking each column top to bottom read and wrote one
+/// sample `w * 6` bytes from the last, a cache line a sample for any
+/// capture wider than about eleven pixels, three times a column. Here a
+/// whole row of `sums` moves down together, so every row of `src` and
+/// `dst` is touched front to back; `n` is the same for every column of a
+/// row. Each column's sums and divides are the ones the column walk made,
+/// so the output is the same, which `box_cols_match_the_column_walk`
+/// holds. `sums` is the glass scratch's accumulator, free once the
+/// capture is reduced (at least `w * 3` long).
+fn box_cols(src: &[u16], dst: &mut [u16], w: usize, h: usize, left: usize, right: usize, sums: &mut [u32]) {
+    let rw = w * 3;
+    let sums = &mut sums[..rw];
+    sums.fill(0);
+    let mut n: u32 = 0;
+    for y in 0..(right + 1).min(h) {
+        for (s, &v) in sums.iter_mut().zip(&src[y * rw..(y + 1) * rw]) {
+            *s += v as u32;
+        }
+        n += 1;
+    }
+    for y in 0..h {
+        let d = Div::new(n.max(1));
+        for (o, &s) in dst[y * rw..(y + 1) * rw].iter_mut().zip(sums.iter()) {
+            *o = d.of(s);
+        }
+        if y >= left {
+            for (s, &v) in sums.iter_mut().zip(&src[(y - left) * rw..(y - left + 1) * rw]) {
+                *s -= v as u32;
             }
-            for y in 0..h {
-                dst[at(y)] = (sum / n.max(1)) as u16;
-                if y >= left {
-                    sum -= src[at(y - left)] as u32;
-                    n -= 1;
-                }
-                let add = y + right + 1;
-                if add < h {
-                    sum += src[at(add)] as u32;
+            n -= 1;
+        }
+        let add = y + right + 1;
+        if add < h {
+            for (s, &v) in sums.iter_mut().zip(&src[add * rw..(add + 1) * rw]) {
+                *s += v as u32;
+            }
+            n += 1;
+        }
+    }
+}
+
+/// `s / n` for a box pass's sums, as a multiply and a shift — M92/T92.65.
+///
+/// `m = ceil(2³² / n)` and `(s · m) >> 32` is `s / n` exactly whenever
+/// `s ≤ 255 · n` and `n ≤ 512`, which a pass's sums are: every sample is
+/// a byte's average, so the sum of `n` of them is at most `255 · n`, and a
+/// window is a few dozen taps. Checked exhaustively over that domain by
+/// `the_reciprocal_divides_exactly`. Outside it, it divides.
+#[derive(Clone, Copy)]
+struct Div {
+    n: u32,
+    m: u64,
+}
+
+impl Div {
+    #[inline]
+    fn new(n: u32) -> Div {
+        Div { n, m: ((1u64 << 32) + n as u64 - 1) / n as u64 }
+    }
+
+    #[inline]
+    fn of(self, s: u32) -> u16 {
+        if self.n <= 512 && s <= 255 * self.n {
+            ((s as u64 * self.m) >> 32) as u16
+        } else {
+            (s / self.n) as u16
+        }
+    }
+}
+
+#[cfg(test)]
+mod box_pass_tests {
+    #[test]
+    fn the_reciprocal_divides_exactly() {
+        let mut checked = 0u64;
+        for n in 1..=512u32 {
+            let d = super::Div::new(n);
+            for s in 0..=255 * n {
+                assert_eq!(d.of(s), (s / n) as u16, "{s} / {n}");
+                checked += 1;
+            }
+        }
+        println!("reciprocal: {checked} quotients, each equal to the divide");
+    }
+
+    /// The passes as they stood before M92/T92.65: one channel at a time,
+    /// and one column at a time down the columns.
+    fn rows_ref(src: &[u16], dst: &mut [u16], w: usize, h: usize, left: usize, right: usize) {
+        for y in 0..h {
+            let row = y * w * 3;
+            for ch in 0..3 {
+                let (mut sum, mut n) = (0u32, 0u32);
+                for x in 0..(right + 1).min(w) {
+                    sum += src[row + x * 3 + ch] as u32;
                     n += 1;
+                }
+                for x in 0..w {
+                    dst[row + x * 3 + ch] = (sum / n.max(1)) as u16;
+                    if x >= left {
+                        sum -= src[row + (x - left) * 3 + ch] as u32;
+                        n -= 1;
+                    }
+                    if x + right + 1 < w {
+                        sum += src[row + (x + right + 1) * 3 + ch] as u32;
+                        n += 1;
+                    }
                 }
             }
         }
+    }
+
+    fn cols_ref(src: &[u16], dst: &mut [u16], w: usize, h: usize, left: usize, right: usize) {
+        for x in 0..w {
+            for ch in 0..3 {
+                let at = |y: usize| y * w * 3 + x * 3 + ch;
+                let (mut sum, mut n) = (0u32, 0u32);
+                for y in 0..(right + 1).min(h) {
+                    sum += src[at(y)] as u32;
+                    n += 1;
+                }
+                for y in 0..h {
+                    dst[at(y)] = (sum / n.max(1)) as u16;
+                    if y >= left {
+                        sum -= src[at(y - left)] as u32;
+                        n -= 1;
+                    }
+                    if y + right + 1 < h {
+                        sum += src[at(y + right + 1)] as u32;
+                        n += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Every window `box_windows` gives for d 1 to 12, on captures from
+    /// 1x1 to wider and taller than the window, of every byte value.
+    #[test]
+    fn box_cols_match_the_column_walk() {
+        let mut cases = 0;
+        for d in 1..=12i64 {
+            for (left, right) in super::box_windows(d) {
+                for (w, h) in [(1, 1), (1, 9), (9, 1), (3, 5), (17, 13), (40, 7), (7, 40)] {
+                    let src: Vec<u16> = (0..w * h * 3).map(|i| ((i * 2654435761usize) >> 7) as u16 % 256).collect();
+                    let (mut want, mut got) = (vec![0u16; w * h * 3], vec![0u16; w * h * 3]);
+                    let mut sums = vec![7u32; w * h * 4];
+                    cols_ref(&src, &mut want, w, h, left, right);
+                    super::box_cols(&src, &mut got, w, h, left, right, &mut sums);
+                    assert_eq!(got, want, "box_cols differs at {w}x{h}, window ({left}, {right})");
+                    rows_ref(&src, &mut want, w, h, left, right);
+                    super::box_rows(&src, &mut got, w, h, left, right);
+                    assert_eq!(got, want, "box_rows differs at {w}x{h}, window ({left}, {right})");
+                    cases += 1;
+                }
+            }
+        }
+        println!("box passes: {cases} cases, both passes equal to the per-channel walks");
     }
 }
 

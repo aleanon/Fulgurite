@@ -407,6 +407,36 @@ desktop canvas (bound 0)". **`tests/border_pixels.rs` stayed green under
 it**: it holds the double-blend and half-coverage cases it was written
 for, not every byte, so the byte gate for the ring is `blend_rows.rs`.
 
+### The blur's passes (R-g-raster-9)
+
+`benches --bin glass-cost`, the panel's cost at each requested sigma,
+eight interleaved pairs under the bench lock (load1 2.4 at the start,
+10.1 at the end: **loaded** by the end), median [min, max] in ms. The
+ceiling is the same binary with the box passes skipped (four pairs):
+what the passes cost at most.
+
+| σ | parent | passes skipped | row-major, reciprocal |
+|---|---|---|---|
+| 2 | 12.5 [12.2, 13.3] | 6.1 [5.9, 8.1] | 9.0 [9.0, 9.4] |
+| 4 | 12.7 [12.7, 13.4] | 5.9 [5.9, 7.7] | 9.3 [9.2, 9.7] |
+| 6 | 8.9 [8.7, 9.4] | 7.1 [7.1, 8.6] | 8.1 [7.9, 8.3] |
+| 8 | 8.9 [8.8, 9.3] | 7.2 [7.1, 8.6] | 8.1 [8.0, 8.2] |
+| 12 to 32 | 7.1 to 7.5 | 6.9 to 8.1 | 7.1 to 7.4 |
+
+At σ 2 and 4 (`k` 1, every pass at full resolution) the passes were
+about 6.6 ms of the panel's 12.5; the rewrite takes 3.5 of it, 1.39x on
+the panel. Above σ 5 the downsample has already made the passes small,
+and the rows sit inside their spread. Two changes, both exact:
+`box_cols` walks rows with a running sum per column (the glass
+scratch's accumulator, free once the capture is reduced), and
+`box_rows` sweeps the three channels together; both divide by a
+reciprocal, `(s · ⌈2³²/n⌉) >> 32`, which equals `s / n` for every sum a
+pass can hold. `box_cols_match_the_column_walk` holds both passes to
+the old walks over 252 windows and sizes, and
+`the_reciprocal_divides_exactly` checks 33,489,152 quotients; a
+floored reciprocal (injection) is red at "3 / 3", and a column sum that
+drops its oldest row one row late at "box_cols differs at 1x9".
+
 ## What remains
 
 - **`blit_0rgb` is still 3.8–4.9× off a copy.** A byte shuffle is
