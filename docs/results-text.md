@@ -1682,3 +1682,88 @@ build's source resolves to. The window's step is one function now
 GPU figures: the GPU crate's 44 tests and the shaped parity region (0 px
 over 8, bound 2) pass under lavapipe. The reference GPU's driver was not
 loaded, so nothing here is a GPU timing.
+
+## M92/T92.69 — text widgets that redo their work (2026-11-21)
+
+`docs/plan-goal-fixes-d06e7bec.md` T92.69: R-g-widgets-1, R-g-widgets-2,
+R-g-widgets-3, R-g-text-10 and R-g-close-22.
+
+### Seven widgets measured every label on every layout (R-g-widgets-1)
+
+A strip (`Tabs<5>`), a `Pagination` of 30 pages, a `BarChart` with its
+axes, a `MenuBar` of three titles, a `DataGrid`'s gutter and an
+end-aligned heading, a date pad and a `Toast` held no memo, so every
+layout asked the measurer again. Counted by
+`crates/fulgurite-widgets/tests/text_memo.rs`, measure calls over five
+still frames after the first, bound 0:
+
+| widget | parent | fixed |
+|---|---|---|
+| `Tabs<5>` | 25 | 0 |
+| `Pagination` (30 pages) | 45 | 0 |
+| `BarChart<4>`, axes | 25 | 0 |
+| `MenuBar`, 3 titles | 15 | 0 |
+| `DataGrid`, gutter and one end heading | 10 | 0 |
+| date pad | 10 | 0 |
+| `Toast` | 5 | 0 |
+
+The memo is the core's `text::FoldedKey`: the widget folds what its
+labels depend on (the texts through `hash_bytes`, which label is bold,
+a padding they are offset by, a chart's step and tick count) into a
+`text::Fold` and asks whether that and the `MeasureKey` it measures at
+moved; the widths stay in the widget's own arrays. The `Toast` holds a
+`FoldedText`, as `Badge` does. The miss side is held by the same file:
+a new selection, a new page, a new scale and a new toast text measure
+again (5, 9, 5 and 1 calls); with `stale` answering `false` once warm,
+the first of them is red by name ("a new selection was served from the
+memo").
+
+TIMING-A
+
+### A still document folded and placed every word (R-g-widgets-2)
+
+`RichText` (and so `Markdown`) hashed the whole text and every span on
+each layout, then placed every span, though nothing had changed. It
+counts its edits now (`push` and `clear`, which every parse goes
+through), folds only when the edit count, the font size, the scale or
+the measurer's generation moved, and keeps the placements of the last
+kept layout under the edit count, the inner width, the font size, the
+line height, the scale and the generation. A probe neither reads nor
+writes that memo.
+
+TIMING-B
+
+### Painting only the visible words was decided against (R-g-widgets-3, R-g-text-10)
+
+`--bin markdown -- 64`'s paint row puts the 64 KB document in a 600 px
+`ScrollView`, half way down, and paints it into a `DisplayList` bounded
+by the surface: **10,086 text commands against 224 visible spans**, on
+the parent and shipped. A cull in `RichText::draw` (two bisections of
+`placed`, which is in line order, against the bound) painted 224.
+
+**K92.69 fired**, by `crates/fulgurite-shell/tests/cull_damage.rs`'s
+method: a `Markdown` of 400 words in the 240 × 200 scroller, a label
+after it and a readout written every step, ten wheel steps of 7 px. With
+the cull, 5 of the 10 steps damaged 2,304 px more than without (the
+label after the scroller, which a changing command count charges, as it
+does after `List`); **979,200 px over the walk against 967,680**, the
+same under `Everything` and `Boundaries<256>`. The walk's document is
+400 words, not the 64 KB the kill names: what the cull costs is the
+damage after the scroller on a step whose count changes, which comes
+from where the scroller's window falls on line boundaries, not from the
+document's length. So the cull is not
+shipped, both findings close `measured`, and the test now holds the
+document to the same command count bounded or not (red with the cull:
+5 steps differ). The cost the cull would remove is the paint row's time,
+TIMING-C.
+
+### A character no face has (R-g-close-22)
+
+Measured, not built. `--bin bindings`'s two rows re-measure a nine-
+character label on every layout, one ending in U+E000, which no
+installed face covers, and one in a letter every face has: TIMING-D. The
+difference is what a miss memo could save **per measure of such a run**,
+and a still frame measures nothing (every text widget's memo,
+`tests/text_memo.rs`; paint keeps its placements since T92.15), so it is
+not a frame cost. Part of it is the substitution itself, which allocates
+the substituted text (`FontStack::prepare`).

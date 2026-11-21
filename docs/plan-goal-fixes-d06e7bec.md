@@ -2814,6 +2814,24 @@ R-g-widgets-2, R-g-widgets-3, R-g-text-10).
   unculled figure. A changing command count makes the retention answer
   `Damage::All`, which is why K85c decided container culling against.
   Then culling is not shipped and those rows close as `measured`.
+- **Built 2026-11-21.** `docs/results-text.md` ("M92/T92.69") owns the
+  figures.
+  - **R-g-widgets-1, fixed.** The seven widgets measured 5 to 45 times
+    over five still frames and measure 0 (`tests/text_memo.rs`, which the
+    plan's counting measurer is): the core's `text::FoldedKey` asks
+    whether a `text::Fold` of what the labels depend on, under the
+    `MeasureKey` they are measured at, moved, and the widths stay in the
+    widget. Arm (a)'s two `--bin bindings` rows are in the results doc.
+  - **R-g-widgets-2, fixed.** `RichText` counts its edits, folds only when
+    they, the size, the scale or the generation moved, and keeps the last
+    kept layout's placements under them and the inner width.
+  - **R-g-widgets-3 and R-g-text-10: `measured`, K92.69 fired.** The
+    paint row reads 10,086 text commands against 224 visible; a cull
+    painted 224, and under `cull_damage.rs`'s method 5 of 10 scroll steps
+    damaged 2,304 px more than without it. The cull is not shipped;
+    `cull_damage.rs` holds the document to one command count.
+  - **R-g-close-22: `measured`.** A miss costs a re-measure of such a
+    run, never a still frame; no miss memo.
 - Depends: T92.15's outcome, for the memo's shape.
 
 **T92.70 — a large document's bookkeeping** (R-g-text-9, R-g-widgets-10,

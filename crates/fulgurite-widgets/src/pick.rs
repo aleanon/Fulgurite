@@ -169,6 +169,8 @@ pub struct Pad<const KIND: u8, const N: usize, S: TextStorage = &'static str> {
     /// grid can centre numbers in their cells (M57/B17: they sat 4 px in
     /// from the left, a ragged column under each weekday heading).
     digit_w: (f32, f32),
+    /// What `digit_w` was measured under — M92/T92.69 (R-g-widgets-1).
+    digits_key: fulgurite::text::FoldedKey,
     /// The host's row density and the cell's height, as `layout` last
     /// resolved them (M92/T92.56): a cell is [`CELL_H`] by its kind's width
     /// at density 1.0, both scaled on a touch screen, so the hit test in
@@ -195,6 +197,7 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Default for Pad<KIND, N, S>
             hot: None,
             picked: false,
             digit_w: (0.0, 0.0),
+            digits_key: fulgurite::text::FoldedKey::new(),
             size: Size { w: 0.0, h: 0.0 },
             pad: Edges::all(8.0),
             density: 1.0,
@@ -619,7 +622,10 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Pad<KIND, N, S> {
         }
         self.density = cx.density();
         self.cell_h = crate::row_extent(CELL_H, cx, me.font_size);
-        if KIND == DATE || KIND == TIME {
+        // The digits are constants, so the key alone decides — M92/T92.69.
+        if (KIND == DATE || KIND == TIME)
+            && self.digits_key.stale(fulgurite::text::MeasureKey::new(cx, f32::INFINITY, 0.0, &me), 0)
+        {
             let mut m = |t: &str| cx.text.measure_weighted(t, me.font_size, me.font_weight, f32::INFINITY).w;
             self.digit_w = (m("8"), m("28"));
         }

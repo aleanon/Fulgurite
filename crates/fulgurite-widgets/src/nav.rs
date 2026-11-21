@@ -78,6 +78,9 @@ pub struct Strip<const KIND: u8, const N: usize, S: TextStorage = &'static str> 
     /// same trade `Popup::measured` and `ScrollView::measured_overflow`
     /// make, and for the same reason.
     widths: [f32; N],
+    /// What `widths` were measured under — M92/T92.69 (R-g-widgets-1):
+    /// the labels and which one is bold, so a still frame measures none.
+    measured: fulgurite::text::FoldedKey,
     /// The item under the pointer, for hover and press feedback — M57/B36.
     /// Paint ignored `hovered` and `pressed` entirely.
     hot: Option<usize>,
@@ -102,6 +105,7 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Default for Strip<KIND, N, 
             selected: 0,
             extent: 0.0,
             widths: [0.0; N],
+            measured: fulgurite::text::FoldedKey::new(),
             hot: None,
         }
     }
@@ -289,16 +293,25 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Strip<KIND, N, S> 
         if !me.visible {
             return fulgurite::ops::hide_subtree(st, i, limits, 1);
         }
-        for k in 0..self.count {
-            self.widths[k] = cx
-                .text
-                .measure_weighted(
-                    self.items[k].as_ref(),
-                    me.font_size,
-                    if k == self.selected { 600.0 } else { me.font_weight },
-                    limits.max_w,
-                )
-                .w;
+        // The selected label is measured bold, so the selection is in the
+        // fold beside the labels.
+        let fold = self.items[..self.count]
+            .iter()
+            .fold(fulgurite::text::Fold::new(), |f, t| f.text(t.as_ref()))
+            .word(self.selected as u64);
+        let key = fulgurite::text::MeasureKey::new(cx, limits.max_w, limits.max_h, &me);
+        if self.measured.stale(key, fold.finish()) {
+            for k in 0..self.count {
+                self.widths[k] = cx
+                    .text
+                    .measure_weighted(
+                        self.items[k].as_ref(),
+                        me.font_size,
+                        if k == self.selected { 600.0 } else { me.font_weight },
+                        limits.max_w,
+                    )
+                    .w;
+            }
         }
         let natural = if Self::vertical() {
             Size { w: 88.0, h: limits.max_h }
@@ -324,9 +337,9 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Strip<KIND, N, S> 
         st: &mut [NodeState],
         i: usize,
     ) -> Size {
-        let kept = (self.extent, self.widths);
+        let kept = (self.extent, self.widths, self.measured);
         let size = self.layout(cx, limits, style, st, i);
-        (self.extent, self.widths) = kept;
+        (self.extent, self.widths, self.measured) = kept;
         size
     }
     }

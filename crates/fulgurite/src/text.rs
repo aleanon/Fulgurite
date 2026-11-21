@@ -338,6 +338,87 @@ impl FoldedText {
     }
 }
 
+/// A memo for a widget that measures **several** texts in one layout and
+/// keeps the answers itself — M92/T92.69 (R-g-widgets-1).
+///
+/// [`FoldedText`] holds one text's size. A strip, a pagination, a chart's
+/// axes, a menu bar, a grid's gutter, a date pad: each measures a handful
+/// of labels and keeps the widths in its own arrays, because `paint`
+/// centres by them and cannot measure. Seven of them had no memo at all
+/// and measured every label on every layout (`tests/text_memo.rs` in
+/// the widgets crate counts it; `--bin bindings` prices it). So the memo
+/// is the *question* — has anything the widths depend on changed — and
+/// the widths stay where they were: the widget folds what its labels
+/// depend on into a [`Fold`] and asks [`stale`](Self::stale) under the
+/// [`MeasureKey`] it measures at.
+///
+/// The fold must cover everything a measured width depends on that the
+/// key does not: the texts, which item is drawn bold, a padding the
+/// widths are offset by. Leave one out and a still frame serves a stale
+/// width, which is the failure `FoldedText`'s identity note describes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FoldedKey {
+    cache: Option<(MeasureKey, u64)>,
+}
+
+impl FoldedKey {
+    pub const fn new() -> Self {
+        FoldedKey { cache: None }
+    }
+
+    /// Whether what was measured under `key` and `fold` must be measured
+    /// again — and when it must, `key` and `fold` are recorded as what
+    /// the widths about to be measured answer for.
+    #[inline]
+    pub fn stale(&mut self, key: MeasureKey, fold: u64) -> bool {
+        if self.cache == Some((key, fold)) {
+            return false;
+        }
+        self.cache = Some((key, fold));
+        true
+    }
+
+    /// Drop the memo, as [`FoldedText::invalidate`] does.
+    pub fn invalidate(&mut self) {
+        self.cache = None;
+    }
+}
+
+/// What a [`FoldedKey`] keys on: texts and words folded into one `u64`,
+/// each text through [`crate::display::hash_bytes`] (the one text
+/// identity) and each step through that hash's non-linear mix, so two
+/// label lists that differ in one label differ in the fold.
+#[derive(Clone, Copy, Debug)]
+pub struct Fold(u64);
+
+impl Default for Fold {
+    fn default() -> Self {
+        Fold::new()
+    }
+}
+
+impl Fold {
+    pub const fn new() -> Fold {
+        Fold(0x9E37_79B9_7F4A_7C15)
+    }
+
+    /// Fold a text in.
+    #[inline]
+    pub fn text(self, t: &str) -> Fold {
+        Fold(crate::display::mix(self.0, crate::display::hash_bytes(t.as_bytes())))
+    }
+
+    /// Fold a word in: an index, a count, a float's bits.
+    #[inline]
+    pub fn word(self, v: u64) -> Fold {
+        Fold(crate::display::mix(self.0, v))
+    }
+
+    pub fn finish(self) -> u64 {
+        self.0
+    }
+}
+
 /// What `TextInput<S>` and `TextArea<S>` use when the parameter is
 /// elided: `String` where there is an allocator, `InlineText<64>` where
 /// there is not (M13/T13.4).

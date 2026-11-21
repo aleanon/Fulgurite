@@ -153,3 +153,113 @@ fn a_still_rich_text_measures_nothing_and_a_new_one_does() {
     println!("after set_str: {} calls", m.calls.get());
     assert!(m.calls.get() > 0, "a changed text was not measured again");
 }
+
+/// Lay out a whole tree `n` times under its own default styles and answer
+/// how many calls the last `n - 1` made — `still_frames` for a widget of
+/// more than one node, whose parts each want their own defaults.
+fn still_tree<W: Widget>(w: &mut W, n: u32) -> u32 {
+    let styles = fulgurite::pass::default_styles(w);
+    let mut st = vec![NodeState::default(); <W as Widget>::NODE_COUNT];
+    let mut m = Counting::default();
+    {
+        let mut cx = fulgurite::LayoutCx::new(&mut m);
+        Node::layout(w, &mut cx, VIEW, &styles, &mut st, 0);
+    }
+    let cold = m.calls.get();
+    assert!(cold > 0, "setup: the first layout of {} measured nothing at all", core::any::type_name::<W>());
+    for _ in 1..n {
+        let mut cx = fulgurite::LayoutCx::new(&mut m);
+        Node::layout(w, &mut cx, VIEW, &styles, &mut st, 0);
+    }
+    m.calls.get() - cold
+}
+
+fn grid_row(_: &mut Label<&'static str>, _: usize, _: &()) {}
+
+static BAR: [fulgurite::menu::MenuSection; 3] = [
+    fulgurite::menu::MenuSection { title: "File", entries: &[] },
+    fulgurite::menu::MenuSection { title: "Edit", entries: &[] },
+    fulgurite::menu::MenuSection { title: "View", entries: &[] },
+];
+
+/// M92/T92.69 (R-g-widgets-1): the seven widgets that measured in every
+/// layout with no memo — a strip, a pagination, a chart's axes, a menu
+/// bar, a grid's gutter, a date pad and a toast. A still frame must ask
+/// the text stack nothing in any of them, as it asks nothing of the four
+/// above; each count is printed beside its bound, 0.
+#[test]
+fn a_still_frame_measures_nothing_in_the_label_holding_widgets() {
+    let mut tabs: fulgurite_widgets::Tabs<5> = fulgurite_widgets::Tabs::new(["One", "Two", "Three", "Four", "Five"]);
+    let mut pages = fulgurite_widgets::Pagination::new(30);
+    let mut chart: fulgurite_widgets::BarChart<4> = fulgurite_widgets::BarChart::new(&[1.0, 3.0, 2.0, 7.5]);
+    chart.axes = true;
+    let mut bar = fulgurite_widgets::MenuBar::new(&BAR);
+    let mut grid: fulgurite_widgets::DataGrid<Label<&'static str>, (), 2> =
+        fulgurite_widgets::DataGrid::new(["Name", "Size"], 40, 24.0, grid_row);
+    grid.align[1] = fulgurite::style::Align::End;
+    let mut date: fulgurite_widgets::Pad<{ fulgurite_widgets::DATE }, 0> = Default::default();
+    let mut toast: fulgurite_widgets::Toast = fulgurite_widgets::Toast::new("Saved");
+    let counts = [
+        ("Tabs", still_tree(&mut tabs, 6)),
+        ("Pagination", still_tree(&mut pages, 6)),
+        ("BarChart", still_tree(&mut chart, 6)),
+        ("MenuBar", still_tree(&mut bar, 6)),
+        ("DataGrid", still_tree(&mut grid, 6)),
+        ("DatePad", still_tree(&mut date, 6)),
+        ("Toast", still_tree(&mut toast, 6)),
+    ];
+    for (name, n) in counts {
+        println!("{name}: {n} measure calls on five still frames (bound 0)");
+    }
+    let asked: Vec<_> = counts.iter().filter(|c| c.1 > 0).collect();
+    assert!(asked.is_empty(), "measured on a still frame: {asked:?}");
+}
+
+/// Layout calls for one more layout of `w` under its defaults, with the
+/// node state `st` carried across.
+fn one_more<W: Widget>(w: &mut W, st: &mut [NodeState]) -> u32 {
+    let styles = fulgurite::pass::default_styles(w);
+    let mut m = Counting::default();
+    {
+        let mut cx = fulgurite::LayoutCx::new(&mut m);
+        Node::layout(w, &mut cx, VIEW, &styles, st, 0);
+    }
+    m.calls.get()
+}
+
+/// And each of the seven memos misses when what it measured changes: a
+/// new selection (drawn bold), a new page, new data, a new text. A memo
+/// that never misses has stopped answering.
+#[test]
+fn the_label_holding_widgets_measure_again_when_their_labels_change() {
+    let mut tabs: fulgurite_widgets::Tabs<5> = fulgurite_widgets::Tabs::new(["One", "Two", "Three", "Four", "Five"]);
+    let mut st = vec![NodeState::default(); 1];
+    one_more(&mut tabs, &mut st);
+    assert_eq!(one_more(&mut tabs, &mut st), 0, "setup: a still strip measured");
+    tabs.select(2);
+    let n = one_more(&mut tabs, &mut st);
+    println!("Tabs, selection moved: {n} calls (bound > 0)");
+    assert!(n > 0, "a new selection was served from the memo");
+
+    let mut pages = fulgurite_widgets::Pagination::new(30);
+    one_more(&mut pages, &mut st);
+    pages.go(7);
+    let n = one_more(&mut pages, &mut st);
+    println!("Pagination, page moved: {n} calls (bound > 0)");
+    assert!(n > 0, "a new page was served from the memo");
+
+    let mut chart: fulgurite_widgets::BarChart<4> = fulgurite_widgets::BarChart::new(&[1.0, 3.0, 2.0, 7.5]);
+    chart.axes = true;
+    one_more(&mut chart, &mut st);
+    chart.data = fulgurite_widgets::Series::new(&[1.0, 3.0, 2.0, 750.0]);
+    let n = one_more(&mut chart, &mut st);
+    println!("BarChart, scale moved: {n} calls (bound > 0)");
+    assert!(n > 0, "a new scale was served from the memo");
+
+    let mut toast: fulgurite_widgets::Toast<String> = fulgurite_widgets::Toast::new("Saved".into());
+    one_more(&mut toast, &mut st);
+    toast.text = "Saved, and then some".into();
+    let n = one_more(&mut toast, &mut st);
+    println!("Toast, text changed: {n} calls (bound > 0)");
+    assert!(n > 0, "a new toast text was served from the memo");
+}

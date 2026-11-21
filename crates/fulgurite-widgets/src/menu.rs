@@ -757,6 +757,8 @@ pub struct MenuBar {
     hot: Option<usize>,
     /// Each title's `[x0, x1)` from the bar's left, from layout.
     spans: Vec<(f32, f32)>,
+    /// What `spans` were measured under — M92/T92.69 (R-g-widgets-1).
+    measured: fulgurite::text::FoldedKey,
     /// The bar's top-left and height, from `place`/`layout`, so a menu
     /// hangs below its title.
     origin: Point,
@@ -793,6 +795,7 @@ impl MenuBar {
             title: 0,
             hot: None,
             spans: Vec::new(),
+            measured: fulgurite::text::FoldedKey::new(),
             origin: Point { x: 0.0, y: 0.0 },
             height: 0.0,
         }
@@ -967,13 +970,24 @@ impl Node for MenuBar {
         }
         // Each title's span, measured; the vector keeps its capacity, so a
         // steady frame allocates nothing.
-        self.spans.clear();
-        let mut x = me.padding.left;
-        for sec in self.sections {
-            let w = cx.text.measure_weighted(sec.title, me.font_size, me.font_weight, f32::INFINITY).w + 2.0 * TITLE_PAD;
-            self.spans.push((x, x + w));
-            x += w;
+        // M92/T92.69 (R-g-widgets-1): measured only when a title, the
+        // padding they start from or the key moved.
+        let key = fulgurite::text::MeasureKey::new(cx, f32::INFINITY, 0.0, &me);
+        let fold = self
+            .sections
+            .iter()
+            .fold(fulgurite::text::Fold::new(), |f, sec| f.text(sec.title))
+            .word(me.padding.left.to_bits() as u64);
+        if self.measured.stale(key, fold.finish()) {
+            self.spans.clear();
+            let mut x = me.padding.left;
+            for sec in self.sections {
+                let w = cx.text.measure_weighted(sec.title, me.font_size, me.font_weight, f32::INFINITY).w + 2.0 * TITLE_PAD;
+                self.spans.push((x, x + w));
+                x += w;
+            }
         }
+        let x = self.spans.last().map_or(me.padding.left, |s| s.1);
         let content = Size { w: x + me.padding.right, h: crate::row_extent(ROW_H, cx, me.font_size) + me.padding.vertical() };
         let s = fulgurite::ops::resolve_self(limits, &me, content);
         self.height = s.h;

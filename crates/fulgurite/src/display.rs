@@ -111,6 +111,14 @@ pub fn hash_bytes(bytes: &[u8]) -> u64 {
 /// wyhash's odd multiplier for the per-word step.
 const P: u64 = 0xe703_7ed1_a0b4_28db;
 
+/// One step of [`hash_bytes`]'s mix, for a caller folding several hashed
+/// texts and words into one key (`text::Fold`, M92/T92.69): the same
+/// non-linear step, so a second word cannot be computed to cancel a first.
+#[inline]
+pub(crate) fn mix(h: u64, v: u64) -> u64 {
+    folded_mul(h ^ v, P)
+}
+
 /// The low and high halves of the 128-bit product, xored. Unlike a
 /// 64-bit multiply this is not invertible, so the step does not map
 /// words one-to-one onto states.

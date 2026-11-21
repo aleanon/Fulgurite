@@ -102,11 +102,15 @@ pub struct Pagination {
     /// the control's own background: **the current page read as an empty
     /// lozenge** (M27/T27.11's review, finding 1).
     widths: [f32; MAX_PAGES],
+    /// What `widths` were measured under — M92/T92.69 (R-g-widgets-1):
+    /// the page count, the current page (drawn bold) and the window's
+    /// first page, which between them decide every slot's label.
+    measured: fulgurite::text::FoldedKey,
 }
 
 impl Default for Pagination {
     fn default() -> Self {
-        Pagination { pages: 1, page: 0, start: 2, hot: None, width: 0.0, widths: [0.0; MAX_PAGES] }
+        Pagination { pages: 1, page: 0, start: 2, hot: None, width: 0.0, widths: [0.0; MAX_PAGES], measured: fulgurite::text::FoldedKey::new() }
     }
 }
 
@@ -125,7 +129,7 @@ const GAP: &str = "…";
 
 impl Pagination {
     pub fn new(pages: usize) -> Self {
-        Pagination { pages: pages.max(1), page: 0, start: 2, hot: None, width: 0.0, widths: [0.0; MAX_PAGES] }
+        Pagination { pages: pages.max(1), page: 0, start: 2, hot: None, width: 0.0, widths: [0.0; MAX_PAGES], measured: fulgurite::text::FoldedKey::new() }
     }
 
     pub fn pages(&self) -> usize {
@@ -286,6 +290,11 @@ impl Node for Pagination {
             Size { w: limits.max_w, h: 36.0 },
         );
         self.width = s.w;
+        let fold = fulgurite::text::Fold::new().word(self.pages as u64).word(self.page as u64).word(self.start as u64);
+        let key = fulgurite::text::MeasureKey::new(cx, limits.max_w, limits.max_h, &me);
+        if !self.measured.stale(key, fold.finish()) {
+            return fulgurite::ops::record_painted(st, i, limits, s, &me);
+        }
         for k in 0..self.count() {
             let (text, current) = match self.slot(k) {
                 PageSlot::Page(p) => (PageLabel::new(p + 1), p == self.page),
@@ -317,9 +326,9 @@ impl Node for Pagination {
         st: &mut [NodeState],
         i: usize,
     ) -> Size {
-        let kept = (self.width, self.widths);
+        let kept = (self.width, self.widths, self.measured);
         let size = self.layout(cx, limits, style, st, i);
-        (self.width, self.widths) = kept;
+        (self.width, self.widths, self.measured) = kept;
         size
     }
     }

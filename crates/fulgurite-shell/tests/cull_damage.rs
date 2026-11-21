@@ -89,8 +89,8 @@ const STEPS: usize = 10;
 /// `[x0, y0, x1, y1]`.
 type Rect = [f32; 4];
 
-fn rect_of<I: Invalidation>(h: &Host<App, Incremental, I>, wid: &str) -> Rect {
-    let i = fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, wid).expect(wid);
+fn rect_of<A: Scene, I: Invalidation>(h: &Host<A, Incremental, I>, wid: &str) -> Rect {
+    let i = fulgurite::style::index_of_wid(<<A as fulgurite::event::App>::Tree as Widget>::SUB_TABLE, wid).expect(wid);
     let s = h.states[i];
     [s.pos.x, s.pos.y, s.pos.x + s.size.w, s.pos.y + s.size.h]
 }
@@ -142,8 +142,8 @@ struct Step {
 
 /// Repaint the host's laid-out tree into `list` with `bounds`, through
 /// `Recording` into `ret`, and close the frame.
-fn mirror<I: Invalidation>(
-    h: &Host<App, Incremental, I>,
+fn mirror<A: Scene, I: Invalidation>(
+    h: &Host<A, Incremental, I>,
     ret: &mut Incremental,
     list: &mut DisplayList,
     bounds: Option<Rect>,
@@ -155,17 +155,45 @@ fn mirror<I: Invalidation>(
         // scale of 1.0 still snaps every rect to the pixel grid.
         let mut rec = Recording::new(list, ret);
         let mut out = Scaled::new(&mut rec, 1.0);
-        fulgurite::pass::paint(&h.app.ui, &h.states, &mut out);
+        fulgurite::pass::paint(fulgurite::event::App::tree(&h.app), &h.states, &mut out);
     }
     (ret.finish(), list.cmds.len())
 }
 
-fn walk<I: Invalidation>(name: &str) -> Vec<Step> {
-    let mut app = App::default();
-    app.ui.side.label.set("after the list");
-    app.ui.scroll.content.list =
-        List::new((0..ROWS).map(|_| List::new(vec![Fixed { w: ROW.0, h: ROW.1 }])).collect());
-    let mut h: Host<App, Incremental, I> = Host::new(app, WINDOW.0, WINDOW.1);
+/// A tree the walk can scroll: a scroller, a label after it, and a
+/// readout after that which every step writes.
+trait Scene: fulgurite::event::App + Sized {
+    fn build() -> Self;
+    fn offset(&self) -> f32;
+    fn readout(&mut self, s: String);
+    /// The fewest commands the uncull arm can paint, or it did not paint
+    /// the whole content.
+    const MIN_CMDS: usize;
+    /// Whether the content culls, so its count must change.
+    const CULLS: bool;
+}
+
+impl Scene for App {
+    fn build() -> Self {
+        let mut app = App::default();
+        app.ui.side.label.set("after the list");
+        app.ui.scroll.content.list =
+            List::new((0..ROWS).map(|_| List::new(vec![Fixed { w: ROW.0, h: ROW.1 }])).collect());
+        app
+    }
+    fn offset(&self) -> f32 {
+        self.ui.scroll.scroll
+    }
+    fn readout(&mut self, s: String) {
+        self.ui.side.readout.set(s);
+    }
+    const MIN_CMDS: usize = ROWS;
+    const CULLS: bool = true;
+}
+
+fn walk<A: Scene, I: Invalidation>(name: &str) -> Vec<Step> {
+    let app = A::build();
+    let mut h: Host<A, Incremental, I> = Host::new(app, WINDOW.0, WINDOW.1);
     h.set_stylesheet(&[Rule::new(
         Selector::Id("scroll"),
         Patch::new().width(Length::Fixed(240.0)).height(Length::Fixed(200.0)),
@@ -185,7 +213,7 @@ fn walk<I: Invalidation>(name: &str) -> Vec<Step> {
     for k in 0..STEPS {
         // Something after the label changes every step, so a frame whose
         // length changed has a difference on each side of the label.
-        h.app.ui.side.readout.set(format!("step {k}"));
+        h.app.readout(format!("step {k}"));
         h.invalidate_all();
         h.post(Event::Scroll { x, y, dx: fulgurite::Pan::ZERO, dy: -WHEEL });
         let handled = h.pump();
@@ -204,7 +232,7 @@ fn walk<I: Invalidation>(name: &str) -> Vec<Step> {
             let (inside, outside) = pixels(d, sc);
             Arm { cmds, inside, outside, label: pixels(d, label).0 }
         };
-        let s = Step { handled, offset: h.app.ui.scroll.scroll, culled: arm(d, ns), none: arm(dn, nn) };
+        let s = Step { handled, offset: h.app.offset(), culled: arm(d, ns), none: arm(dn, nn) };
         println!(
             "  step {:>2}: handled {} offset {:>3} | culled: cmds {:>3}, px inside {:>5} outside {:>5} label {:>4} | none: cmds {:>3}, px inside {:>5} outside {:>5} label {:>4}",
             k + 1,
@@ -229,11 +257,13 @@ fn walk<I: Invalidation>(name: &str) -> Vec<Step> {
         assert!(s.handled, "{name} step {}: the wheel was not handled", k + 1);
         assert!(s.offset > last, "{name} step {}: the offset did not move ({} after {last})", k + 1, s.offset);
         last = s.offset;
-        assert!(s.none.cmds > ROWS, "{name} step {}: the uncull arm painted {} commands for {ROWS} rows", k + 1, s.none.cmds);
+        assert!(s.none.cmds > A::MIN_CMDS, "{name} step {}: the uncull arm painted {} commands for {} items", k + 1, s.none.cmds, A::MIN_CMDS);
     }
     let changed = steps.windows(2).filter(|w| w[0].culled.cmds != w[1].culled.cmds).count();
     println!("  steps whose culled count differs from the step before: {changed} of {}", STEPS - 1);
-    assert!(changed > 0, "{name}: the list's command count never changed -- nothing culled, so nothing can shift");
+    if A::CULLS {
+        assert!(changed > 0, "{name}: the list's command count never changed -- nothing culled, so nothing can shift");
+    }
     assert!(
         steps.iter().all(|s| s.none.cmds == steps[0].none.cmds),
         "{name}: the uncull arm's count changed, so it is not the arm with nothing shifted"
@@ -263,8 +293,72 @@ fn pin(name: &str, steps: &[Step]) {
 
 #[test]
 fn a_culled_list_charges_what_follows_it_when_its_count_changes() {
-    let e = walk::<Everything>("Everything");
+    let e = walk::<App, Everything>("Everything");
     pin("Everything", &e);
-    let b = walk::<Boundaries<256>>("Boundaries<256>");
+    let b = walk::<App, Boundaries<256>>("Boundaries<256>");
     pin("Boundaries<256>", &b);
+}
+
+// ---- M92/T92.69: a document does not cull (R-g-widgets-3, R-g-text-10) ----
+//
+// The same walk over a `Markdown` of 400 words in the scroller, where the
+// list was. The task built a cull in `RichText::draw` against the surface,
+// and wrote its kill first: damaged pixels per scroll step, culled,
+// exceeding the unculled figure. **It fired**: 5 of 10 steps damaged
+// 2,304 px more culled than not (the label after the scroller, as above),
+// 979,200 px over the walk against 967,680, under both strategies
+// (`docs/results-markdown.md`, M92/T92.69). So the cull is not shipped, and
+// this holds the document to painting the same commands whatever the
+// surface: a cull added back goes red here, by name.
+
+#[derive(StaticTree, Default)]
+#[widget(row, spacing = 0.0)]
+struct DocUi {
+    #[widget_id("scroll")]
+    scroll: ScrollView<fulgurite_widgets::Markdown>,
+    side: Side,
+}
+
+#[derive(DeriveApp, Default)]
+struct DocApp {
+    #[tree]
+    ui: DocUi,
+}
+
+/// Words in the document: enough lines to run several scrollers deep.
+const WORDS: usize = 400;
+
+impl Scene for DocApp {
+    fn build() -> Self {
+        let mut app = DocApp::default();
+        app.ui.side.label.set("after the document");
+        let words: Vec<&str> = (0..WORDS).map(|k| ["lorem", "ipsum", "dolor", "sit", "amet"][k % 5]).collect();
+        app.ui.scroll.content.set_str(&words.join(" "));
+        app
+    }
+    fn offset(&self) -> f32 {
+        self.ui.scroll.scroll
+    }
+    fn readout(&mut self, s: String) {
+        self.ui.side.readout.set(s);
+    }
+    const MIN_CMDS: usize = WORDS;
+    const CULLS: bool = false;
+}
+
+/// What K92.69 decided, held: the document paints the same commands at
+/// every offset whether the surface bounds it or not, so no step's damage
+/// differs between the two arms.
+#[test]
+fn a_document_paints_every_word_on_or_off_the_surface() {
+    for steps in [walk::<DocApp, Everything>("Markdown, Everything"), walk::<DocApp, Boundaries<256>>("Markdown, Boundaries<256>")] {
+        let culled: usize = steps.iter().map(|s| s.culled.inside + s.culled.outside).sum();
+        let none: usize = steps.iter().map(|s| s.none.inside + s.none.outside).sum();
+        let differ = steps.iter().filter(|s| s.culled.cmds != s.none.cmds).count();
+        println!("  damaged px over {STEPS} steps: bounded {culled}, unbounded {none}; steps whose count differs {differ} (bound 0)");
+        assert_eq!(
+            differ, 0,
+            "K92.69: the document culls against the surface again, which T92.69 measured costing retention ({culled} px against {none})"
+        );
+    }
 }

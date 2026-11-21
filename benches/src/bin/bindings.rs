@@ -255,6 +255,53 @@ fn main() {
                 "   the hit rows sit beside `short, memo warm (hit)` above since M26/T26.8; the miss rows are what it removed"
             );
 
+            // ---- the label-holding widgets — M92/T92.69 (R-g-widgets-1)
+            //
+            // A strip and a chart's axes measured every label on every
+            // layout with no memo; these rows are the arm the task built
+            // before the memo, read against the face as the rows above
+            // are. `tests/text_memo.rs` counts the same thing exactly.
+            let mut tabs: fulgurite_widgets::Tabs<5> =
+                fulgurite_widgets::Tabs::new(["One", "Two", "Three", "Four", "Five"]);
+            let tstyle = [<fulgurite_widgets::Tabs<5> as Node>::defaults(&tabs)];
+            let mut chart: fulgurite_widgets::BarChart<4> =
+                fulgurite_widgets::BarChart::new(&[1.0, 3.0, 2.0, 7.5]);
+            chart.axes = true;
+            let chstyle = [<fulgurite_widgets::BarChart<4> as Node>::defaults(&chart)];
+            for _ in 0..100 {
+                measure_node(&mut tabs, &mut real, &tstyle, &mut st, LIMITS);
+                measure_node(&mut chart, &mut real, &chstyle, &mut st, LIMITS);
+            }
+            bench("Tabs (5 items) layout, unchanged", 20_000, || {
+                measure_node(&mut tabs, &mut real, &tstyle, &mut st, LIMITS)
+            });
+            bench("Chart (axes) layout, unchanged", 20_000, || {
+                measure_node(&mut chart, &mut real, &chstyle, &mut st, LIMITS)
+            });
+
+            // ---- a character no face has — M92/T92.69 (R-g-close-22) ----
+            //
+            // A miss walks every fallback face's map, on each measure of a
+            // run that holds it. Two labels of nine characters re-measured
+            // on every layout (the text alternates, as `memo cold` does):
+            // one ends in U+E000, which no installed face covers, and one
+            // in a letter every face has. The difference is what a miss
+            // memo could save per measure.
+            let mut covered: Label<&'static str> = Label::new("count: 4a");
+            let mut uncovered: Label<&'static str> = Label::new("count: 4\u{E000}");
+            let lstyle = [<Label<&'static str> as Node>::defaults(&covered)];
+            let mut g = false;
+            bench("label re-measured, every face covers it", 20_000, || {
+                g = !g;
+                covered.set(if g { "count: 4a" } else { "count: 4b" });
+                measure_node(&mut covered, &mut real, &lstyle, &mut st, LIMITS)
+            });
+            bench("label re-measured, one character no face has", 20_000, || {
+                g = !g;
+                uncovered.set(if g { "count: 4\u{E000}" } else { "count: 5\u{E000}" });
+                measure_node(&mut uncovered, &mut real, &lstyle, &mut st, LIMITS)
+            });
+
             // ---- the text widgets' still frame — M26/T26.7 ------------
             //
             // **The arm the plan named could not move.** T26.7's Measure

@@ -83,6 +83,10 @@ pub struct DataGrid<R: Widget + Default + 'static, D: 'static, const C: usize, H
     pub row_numbers: bool,
     /// Each header's measured width, for an `End` header.
     header_w: [f32; C],
+    /// What the gutter and `header_w` were measured under — M92/T92.69
+    /// (R-g-widgets-1): the row count, whether numbers show, and every
+    /// heading with its alignment.
+    measured: fulgurite::text::FoldedKey,
     /// The active cell's column; its row is `rows.current`.
     col: usize,
     /// The gutter's width from layout, and the body's height, which the
@@ -160,6 +164,7 @@ impl<R: Widget + Default + 'static, D: 'static, const C: usize, H: TextStorage> 
             align: [fulgurite::style::Align::Start; C],
             row_numbers: true,
             header_w: [0.0; C],
+            measured: fulgurite::text::FoldedKey::new(),
             col: 0,
             gutter: 0.0,
             body_h: 0.0,
@@ -391,7 +396,17 @@ impl<R: Widget + Default + Node + 'static, D: 'static, const C: usize, H: TextSt
         );
         self.header = crate::row_extent(Self::HEADER, cx, me.font_size);
         // The gutter fits the largest row number, in the header's face.
-        self.gutter = if self.row_numbers {
+        let key = fulgurite::text::MeasureKey::new(cx, f32::INFINITY, 0.0, &me);
+        let fold = self.columns[..self.column_count]
+            .iter()
+            .zip(&self.align)
+            .fold(fulgurite::text::Fold::new(), |f, (c, a)| f.text(c.as_ref()).word(*a as u64))
+            .word(self.rows.count as u64)
+            .word(self.row_numbers as u64);
+        let stale = self.measured.stale(key, fold.finish());
+        self.gutter = if !stale {
+            self.gutter
+        } else if self.row_numbers {
             let mut buf = [0u8; 20];
             let widest = cx.text.measure_weighted(decimal(self.rows.count.max(1), &mut buf), me.font_size, me.font_weight, f32::INFINITY).w;
             // Whole pixels: the rows are placed at a snapped x (M57/A15),
@@ -409,7 +424,7 @@ impl<R: Widget + Default + Node + 'static, D: 'static, const C: usize, H: TextSt
         self.body_h = (s.h - self.header).max(0.0);
         let body = Constraints { min_w: inner, max_w: inner, min_h: 0.0, max_h: self.body_h };
         self.rows.layout(cx, body, style, st, i + Self::ROWS);
-        for k in 0..self.column_count {
+        for k in 0..if stale { self.column_count } else { 0 } {
             if self.align[k] == fulgurite::style::Align::End {
                 self.header_w[k] = cx.text.measure_weighted(self.columns[k].as_ref(), me.font_size, me.font_weight, f32::INFINITY).w;
             }

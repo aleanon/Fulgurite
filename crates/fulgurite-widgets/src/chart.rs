@@ -163,6 +163,11 @@ pub struct Chart<const KIND: u8, const N: usize> {
     gutter: f32,
     foot: f32,
     tip_w: f32,
+    /// What the gutter and the tip's width were measured under — M92/T92.69
+    /// (R-g-widgets-1): the scale's step and tick count, and the hovered
+    /// value, so a still frame measures no label.
+    axes_key: fulgurite::text::FoldedKey,
+    tip_key: fulgurite::text::FoldedKey,
     /// Its laid-out size, for turning a hover's local x into a value.
     size: Size,
 }
@@ -190,6 +195,8 @@ impl<const KIND: u8, const N: usize> Chart<KIND, N> {
             gutter: 0.0,
             foot: 0.0,
             tip_w: 0.0,
+            axes_key: fulgurite::text::FoldedKey::new(),
+            tip_key: fulgurite::text::FoldedKey::new(),
             size: Size { w: 0.0, h: 0.0 },
         }
     }
@@ -332,13 +339,17 @@ impl<const KIND: u8, const N: usize> Node for Chart<KIND, N> {
             self.step = step;
             self.ticks = ticks;
             let px = me.font_size;
-            let mut widest = 0.0f32;
-            for t in 0..=ticks {
-                let mut buf = [0u8; 16];
-                let label = fmt_num(step * t as f32, step, &mut buf);
-                widest = widest.max(cx.text.measure(label, px, f32::INFINITY).w);
+            let key = fulgurite::text::MeasureKey::new(cx, f32::INFINITY, 0.0, &me);
+            let fold = fulgurite::text::Fold::new().word(step.to_bits() as u64).word(ticks as u64);
+            if self.axes_key.stale(key, fold.finish()) {
+                let mut widest = 0.0f32;
+                for t in 0..=ticks {
+                    let mut buf = [0u8; 16];
+                    let label = fmt_num(step * t as f32, step, &mut buf);
+                    widest = widest.max(cx.text.measure(label, px, f32::INFINITY).w);
+                }
+                self.gutter = widest + 8.0;
             }
-            self.gutter = widest + 8.0;
             self.foot = if self.labels.is_empty() { 4.0 } else { px * 1.6 };
         } else {
             self.gutter = 0.0;
@@ -346,9 +357,15 @@ impl<const KIND: u8, const N: usize> Node for Chart<KIND, N> {
         }
         self.tip_w = match self.hot.and_then(|k| self.data.as_slice().get(k)) {
             Some(v) => {
-                let mut buf = [0u8; 16];
-                let label = fmt_num(*v, if self.step > 0.0 { self.step / 10.0 } else { 0.01 }, &mut buf);
-                cx.text.measure(label, me.font_size, f32::INFINITY).w
+                let key = fulgurite::text::MeasureKey::new(cx, f32::INFINITY, 0.0, &me);
+                let fold = fulgurite::text::Fold::new().word(v.to_bits() as u64).word(self.step.to_bits() as u64);
+                if self.tip_key.stale(key, fold.finish()) {
+                    let mut buf = [0u8; 16];
+                    let label = fmt_num(*v, if self.step > 0.0 { self.step / 10.0 } else { 0.01 }, &mut buf);
+                    cx.text.measure(label, me.font_size, f32::INFINITY).w
+                } else {
+                    self.tip_w
+                }
             }
             None => 0.0,
         };

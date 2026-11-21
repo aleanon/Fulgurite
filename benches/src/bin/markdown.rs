@@ -20,6 +20,18 @@
 //!   breaker, plus the fold of the whole text that decides the memo is
 //!   warm.
 //!
+//! Two more rows per size, M92/T92.69 (R-g-widgets-2, R-g-widgets-3,
+//! R-g-text-10):
+//!
+//! - **unchanged layout** — a third layout of the same text at the same
+//!   width, which nothing changed since the second: what a frame that
+//!   reaches a still document pays;
+//! - **paint** — the document inside a 600 px `ScrollView`, painted into
+//!   a `DisplayList` bounded by the surface, with the text commands it
+//!   wrote printed beside the spans the viewport can show. That count is
+//!   the primary quantity, which machine load cannot move; the time is
+//!   beside it.
+//!
 //! **The setup-did-not-happen check comes first**: the span count must
 //! equal the document's word count (printed), or no row is printed. Before
 //! T87.1 the span store kept 192 words, and a timing of it timed a
@@ -30,7 +42,7 @@ use std::time::Instant;
 use fulgurite::widget::{Node, Widget};
 use fulgurite::{Constraints, LayoutCx, NodeState, Point};
 use fulgurite_shell::text::{FontMetrics, FontStack};
-use fulgurite_widgets::Markdown;
+use fulgurite_widgets::{Markdown, ScrollView};
 
 /// Lines of Markdown: headings, bullets, bold and code words, prose. No
 /// blank lines, so every span is a word (a blank line is an empty span).
@@ -66,6 +78,9 @@ fn lay(m: &mut Markdown, metrics: &mut FontMetrics, styles: &[fulgurite::Style],
     }
     Node::place(m, Point { x: 0.0, y: 0.0 }, styles, st, 0);
 }
+
+/// The scroller's height in the paint row.
+const VIEW_H: f32 = 600.0;
 
 fn median(v: &mut [f64]) -> f64 {
     v.sort_by(f64::total_cmp);
@@ -119,6 +134,60 @@ fn main() {
             median(&mut parse),
             median(&mut measure),
             median(&mut place)
+        );
+
+        // ---- an unchanged layout — M92/T92.69 (R-g-widgets-2) ----
+        lay(&mut m, &mut metrics, &styles, &mut st);
+        let mut still = vec![];
+        for _ in 0..n {
+            let t0 = Instant::now();
+            lay(&mut m, &mut metrics, &styles, &mut st);
+            still.push(t0.elapsed().as_secs_f64() * 1e6);
+        }
+        let smin = still.iter().copied().fold(f64::INFINITY, f64::min);
+        println!("unchanged layout, {kb} KB: median {:.3} us  min {smin:.3} us  ({n} layouts)", median(&mut still));
+
+        // ---- paint inside a 600 px scroller — M92/T92.69 (R-g-widgets-3, R-g-text-10) ----
+        let mut sv = ScrollView::new(Markdown::new(&src));
+        let svs = fulgurite::pass::default_styles(&sv);
+        let mut svst = vec![NodeState::default(); <ScrollView<Markdown> as Widget>::NODE_COUNT];
+        let view = Constraints { min_w: 640.0, max_w: 640.0, min_h: VIEW_H, max_h: VIEW_H };
+        let lay_sv = |sv: &mut ScrollView<Markdown>, metrics: &mut FontMetrics, st: &mut [NodeState]| {
+            {
+                let mut cx = LayoutCx::new(metrics);
+                Node::layout(sv, &mut cx, view, &svs, st, 0);
+            }
+            Node::place(sv, Point { x: 0.0, y: 0.0 }, &svs, st, 0);
+        };
+        lay_sv(&mut sv, &mut metrics, &mut svst);
+        // Half way down, so spans lie both above and below the window.
+        sv.scroll = sv.content.rich().placed().last().map_or(0.0, |p| p.1) / 2.0;
+        lay_sv(&mut sv, &mut metrics, &mut svst);
+        let off = sv.scroll;
+        let visible = sv
+            .content
+            .rich()
+            .placed()
+            .iter()
+            .filter(|p| p.1 + 40.0 > off && p.1 < off + VIEW_H)
+            .count();
+        let surface = [0.0, 0.0, 640.0, VIEW_H];
+        let mut list = fulgurite::DisplayList::new();
+        let mut paint_t = vec![];
+        let mut texts = 0;
+        for _ in 0..n {
+            list.clear();
+            list.set_bounds(Some(surface));
+            let t0 = Instant::now();
+            fulgurite::pass::paint(&sv, &svst, &mut list);
+            paint_t.push(t0.elapsed().as_secs_f64() * 1e6);
+            texts = list.cmds.iter().filter(|c| matches!(c, fulgurite::display::Cmd::Text { .. })).count();
+        }
+        assert!(visible > 0 && off > 0.0, "setup: the scroller shows no span at offset {off}");
+        println!(
+            "paint in a {VIEW_H} px scroller, {kb} KB: painted {texts} text commands against {visible} visible spans \
+             (offset {off:.0} px); median {:.3} us",
+            median(&mut paint_t)
         );
     }
 }

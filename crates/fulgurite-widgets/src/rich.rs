@@ -115,6 +115,11 @@ impl Span {
     }
 }
 
+/// What a [`RichText`]'s kept placements were laid out under: its edit
+/// count, the inner width's bits, the font size's bits, the line height,
+/// the scale's bits and the measurer's generation.
+type PlacedUnder = (u32, u32, u32, u32, u32, u32);
+
 /// Wrapped, styled text.
 ///
 /// Its three per-word stores are `Vec`s sized when the text is parsed and
@@ -165,6 +170,20 @@ pub struct RichText {
     /// sized at parse time like the other stores; `RichText::new` pushes
     /// none.
     images: Vec<(ImageId, Size)>,
+    /// Bumped by every change to the spans — [`push`](Self::push) and
+    /// [`clear`](Self::clear), which every parse goes through — M92/T92.69
+    /// (R-g-widgets-2). A layout that finds it, the font size, the scale
+    /// and the measurer's generation where it left them does not fold the
+    /// document at all: until then every layout hashed every byte.
+    edits: u32,
+    /// The `(edits, font size, scale, generation)` the last fold was
+    /// taken under.
+    folded_at: Option<(u32, u32, u32, u32)>,
+    /// What the kept placements were laid out under — `edits`, the inner
+    /// width, the font size, the line height, the scale and the
+    /// generation — and the content height they came to. A layout under
+    /// the same places nothing (M92/T92.69, R-g-widgets-2).
+    placed_under: Option<(PlacedUnder, f32)>,
 }
 
 impl RichText {
@@ -262,12 +281,14 @@ impl RichText {
     /// which is a parse-time allocation, never a layout-time one
     /// (`fit` sizes the other two stores to match).
     pub fn push(&mut self, s: Span) {
+        self.edits = self.edits.wrapping_add(1);
         self.spans.push(s);
     }
 
     /// Forget every span (and every image), keeping the stores' capacity
     /// for the next parse.
     pub fn clear(&mut self) {
+        self.edits = self.edits.wrapping_add(1);
         self.spans.clear();
         self.images.clear();
     }
@@ -377,7 +398,7 @@ impl RichText {
     }
 
     fn split_plain(&mut self) {
-        self.spans.clear();
+        self.clear();
         let text = core::mem::take(&mut self.text);
         let mut at = 0usize;
         for w in text.split_whitespace() {
@@ -511,10 +532,33 @@ impl RichText {
         let inner = (limits.max_w - me.padding.horizontal()).max(0.0);
         self.fit();
         let count = self.spans.len();
-        let key = self.fold(me.font_size, cx.scale());
-        if key != self.measured_under {
-            self.remeasure(cx, me.font_size);
-            self.measured_under = key;
+        let at = (self.edits, me.font_size.to_bits(), cx.scale().to_bits(), cx.generation());
+        if self.folded_at != Some(at) {
+            let key = self.fold(me.font_size, cx.scale());
+            if key != self.measured_under {
+                self.remeasure(cx, me.font_size);
+                self.measured_under = key;
+            }
+            self.folded_at = Some(at);
+        }
+        // **A still document places nothing** (M92/T92.69): the words sit
+        // where the last kept layout put them while nothing they were
+        // placed by has moved. Only a kept layout is served, so a probe
+        // at the audit's width neither reads nor overwrites the memo.
+        let under = (at.0, inner.to_bits(), at.1, me.line_height as u32, at.2, at.3);
+        if keep {
+            if let Some((u, h)) = self.placed_under {
+                if u == under {
+                    self.pad = (me.padding.left, me.padding.top);
+                    let s = fulgurite::ops::resolve_self(
+                        limits,
+                        &me,
+                        Size { w: limits.max_w, h: h + me.padding.vertical() },
+                    );
+                    self.height = s.h;
+                    return fulgurite::ops::record_painted(st, i, limits, s, &me);
+                }
+            }
         }
         let (mut x, mut y) = (0.0f32, 0.0f32);
         // **A wrapped bullet hangs** (M57/B7): its continuation lines
@@ -573,6 +617,9 @@ impl RichText {
         }
         let content =
             Size { w: limits.max_w, h: if count == 0 { 0.0 } else { y + line_h } };
+        if keep {
+            self.placed_under = Some((under, content.h));
+        }
         let s = fulgurite::ops::resolve_self(
             limits,
             &me,
@@ -615,6 +662,11 @@ impl RichText {
         fulgurite::ops::border(st, i, out);
         out.push_clip(r);
         let (x0, y0) = (r[0] + s.pad.0, r[1] + s.pad.1);
+        // **Every word, on or off the surface** — M92/T92.69 decided a
+        // cull against (K92.69, `docs/results-markdown.md`): a changing
+        // command count costs `Incremental` the commands painted after
+        // this one, `List`'s gap in `tests/cull_damage.rs`, and a scroll
+        // step damaged more culled than unculled.
         let mut img = 0usize;
         for (k, (&sp, &(x, y, w))) in self.spans.iter().zip(&self.placed).enumerate() {
             if sp.kind == Span::IMAGE {

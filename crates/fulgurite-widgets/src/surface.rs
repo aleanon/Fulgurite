@@ -686,6 +686,8 @@ pub struct Toast<S: TextStorage = &'static str> {
     /// (R-widgets-other-2): a toast styled `padding-right: 40px` ignored
     /// a press on its ×.
     pad_right: f32,
+    /// The text's measured size — M92/T92.69 (R-g-widgets-1).
+    measured: fulgurite::text::FoldedText,
 }
 
 impl<S: TextStorage + Default> Default for Toast<S> {
@@ -699,7 +701,7 @@ impl<S: TextStorage> Toast<S> {
     pub const CLOSE_W: f32 = 20.0;
 
     pub fn new(text: S) -> Self {
-        Toast { text, closable: false, hidden: false, remaining: None, on_close: false, width: 0.0, pad_right: 0.0 }
+        Toast { text, closable: false, hidden: false, remaining: None, on_close: false, width: 0.0, pad_right: 0.0, measured: fulgurite::text::FoldedText::new() }
     }
 
     /// Show it — for `ms` milliseconds, or until hidden when `None`.
@@ -803,12 +805,13 @@ impl<S: TextStorage> Node for Toast<S> {
         if !me.visible || self.hidden {
             return fulgurite::ops::hide_subtree(st, i, limits, 1);
         }
-        let t = cx.text.measure_weighted(
-            self.text.as_ref(),
-            me.font_size,
-            me.font_weight,
-            limits.max_w,
-        );
+        // M92/T92.69 (R-g-widgets-1): its text is a public field, so the
+        // memo keys on the bytes, as `Badge`'s does.
+        let key = fulgurite::text::MeasureKey::new(cx, limits.max_w, limits.max_h, &me);
+        let text = self.text.as_ref();
+        let t = self.measured.get_or(key, text, || {
+            cx.text.measure_weighted(text, me.font_size, me.font_weight, limits.max_w)
+        });
         let content = Size { w: t.w + me.padding.horizontal() + self.extra(), h: t.h + me.padding.vertical() };
         let s = fulgurite::ops::resolve_self(limits, &me, content);
         self.width = s.w;
