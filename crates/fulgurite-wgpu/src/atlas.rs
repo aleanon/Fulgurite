@@ -79,9 +79,9 @@ impl<K: Eq + Hash> Atlas<K> {
     }
 
     /// The texels held by entries whose key satisfies `keep` — how the
-    /// renderer measures what path masks take of the glyph atlas they
-    /// share (M82/T82.6, K82d). Counted from the entries, so a reset
-    /// needs no bookkeeping to forget them.
+    /// renderer measures what path masks take of their atlas (M82/T82.6,
+    /// K82d; the glyph atlas they shared until M92/T92.82). Counted from
+    /// the entries, so a reset needs no bookkeeping to forget them.
     pub fn texels_where(&self, keep: impl Fn(&K) -> bool) -> u64 {
         self.map.iter().filter(|(k, _)| keep(k)).map(|(_, s)| s.w as u64 * s.h as u64).sum()
     }

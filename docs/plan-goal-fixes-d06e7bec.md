@@ -3074,6 +3074,35 @@ R-g-gpu-13). Ceiling first; rule 2's default kill on each.
 - Adaptive tint: the glass bench with and without it; `glass_parity`
   unchanged.
 - Two submissions a frame, and the 96 B instance: profile first.
+- **Built 2026-11-21, on lavapipe only** (the reference GPU's driver was
+  not loaded): the atlas half and R-g-close-61. The other rows follow
+  below.
+  - R-g-gpu-4 `fixed` in structure; its frame time is owed on the
+    reference GPU. The arm is `tests/atlas_churn.rs`: a label and an
+    image beside a moving 300×200 wave, 60 frames. These are counts, so
+    lavapipe's figures stand. Red: 8 resets, 192 glyph rasterisations and
+    8 image uploads (131,072 B). Green: 0 of each, and 8 path-atlas
+    resets. With the path overflow resetting the others too (injection):
+    192 and 8 again.
+  - The fix is the plan's: path masks get their own R8 atlas (binding 6,
+    `KIND_PATH`), made on the first path. Each atlas is reset alone, which
+    is the finding's "at minimum" as well. This is K82d's fallback, built
+    for another reason (`docs/plan-paint-vocabulary.md`).
+  - The kill: the frame arm (K3's `fulgurite-frame`) links no wgpu, so it
+    cannot move. A reset frame's GPU time is a reference-GPU figure and
+    was not taken.
+  - **R-g-close-61 `fixed`, and the cause was ours.** A debug build's
+    `InstanceFlags::DEBUG` makes naga write an OpSource instruction naming WGSL (10), and
+    the emulator's translator crashed on it. The GPU crate leaves the
+    flag out on Android. Red (`MOBILE_GPU=vulkan`, the flag kept): the
+    emulator segfaulted and its log named "Invalid source language" 2
+    times. Green: 0 times, no crash, and **the GPU renderer drew on
+    Android**: SwiftShader's Vulkan, the first frame, a tap's 6 frames
+    at 54,214 px, typing and the lifecycle. T92.55's "the GPU renderer
+    has not drawn a frame on Android here" is no longer true.
+    `examples/mobile` gains `gpu-vulkan`. `gpu` stays GLES alone because
+    of R-g-close-71: in 2 of 3 runs a tap after the HOME round trip did
+    not count.
 
 **T92.26 — a window without fontdue** (R-g-gpu-11).
 - Fix: the shell's `truetype` is split by T92.16 into its session half

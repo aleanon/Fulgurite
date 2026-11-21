@@ -137,8 +137,9 @@ python3 scripts/live/gpu_compare.py minimal "$tmp/gpu.xwd" "$tmp/cpu.xwd" || com
 # them to one blend's rounding; this leg holds the presented window to its
 # own measured baseline, by row and by column (M91/T91.63; until then 1% of
 # the window, 8,512 px, more than all of PaintBox's ink). The GPU
-# window logs K82d's number once -- path-mask texels as a share of the glyph
-# atlas's starting size (bound 25%) -- and the leg requires the line: a
+# window logs K82d's number once -- path-mask texels as a share of the path
+# atlas's starting size (bound 25%; the glyph atlas's until M92/T92.82 gave
+# paths their own) -- and the leg requires the line: a
 # window that drew no path mask has no number to give.
 cargo build --release -p showcase --features gpu,fulgurite-winit/test-hooks
 # M82/T82.8: and the VectorText entry (one run at 0, 30 and 90 degrees, its
@@ -165,9 +166,9 @@ if [ -z "$k82d" ]; then
 fi
 echo "gpu-parity: $name (entry $entry): ${k82d#fulgurite: }"
 python3 scripts/live/gpu_compare.py "$leg" "$tmp/pb-gpu.xwd" "$tmp/pb-cpu.xwd" || compare_failed=1
-share=$(echo "$k82d" | sed -nE 's/.* ([0-9.]+)% of the glyph atlas.*/\1/p')
+share=$(echo "$k82d" | sed -nE 's/.* ([0-9.]+)% of the path atlas.*/\1/p')
 if [ -z "$share" ] || awk -v s="$share" 'BEGIN { exit !(s + 0 > 25) }'; then
-    echo "gpu-parity: K82d fires or is unreadable: path masks take ${share:-?}% of the glyph atlas's start (bound 25%)" >&2
+    echo "gpu-parity: K82d fires or is unreadable: path masks take ${share:-?}% of the path atlas's start (bound 25%)" >&2
     exit 1
 fi
 done

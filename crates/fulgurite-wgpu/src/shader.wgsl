@@ -64,6 +64,8 @@ struct Mat {
     p3: vec4<f32>,
 };
 @group(0) @binding(5) var<storage, read> mats: array<Mat>;
+// M92/T92.82: path masks, in an atlas of their own (R-g-gpu-4).
+@group(0) @binding(6) var path_tex: texture_2d<f32>;
 
 // **Group 1 is the backdrop being read**, and it changes between passes
 // while group 0 does not: the frame is split at every glass command so
@@ -86,6 +88,8 @@ const KIND_IMAGE:   u32 = 5u;
 const KIND_BLUR:    u32 = 6u;
 const KIND_GLASS:   u32 = 7u;
 const KIND_STROKE:  u32 = 8u;
+// M92/T92.82: a path-mask tile, the glyph quad on `path_tex`.
+const KIND_PATH:    u32 = 9u;
 
 const LIGHT_Z: f32 = 0.62;
 const LIGHT_XY: f32 = 0.7845993;
@@ -339,6 +343,10 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
         case KIND_GLYPH: {
             let uv = mix(in.uv.xy, in.uv.zw, (p - in.rect.xy) / (in.rect.zw - in.rect.xy));
             cov = textureSampleLevel(glyph_tex, samp, uv, 0.0).r;
+        }
+        case KIND_PATH: {
+            let uv = mix(in.uv.xy, in.uv.zw, (p - in.rect.xy) / (in.rect.zw - in.rect.xy));
+            cov = textureSampleLevel(path_tex, samp, uv, 0.0).r;
         }
         case KIND_IMAGE: {
             let uv = mix(in.uv.xy, in.uv.zw, (p - in.rect.xy) / (in.rect.zw - in.rect.xy));

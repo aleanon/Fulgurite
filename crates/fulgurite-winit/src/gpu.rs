@@ -31,9 +31,11 @@ pub struct GpuBackend {
     gpu: Gpu,
     name: String,
     /// Whether K82d's line has been logged: the first frame that holds a
-    /// path mask says what share of the glyph atlas's starting size path
-    /// masks take (M82/T82.6, `docs/plan-paint-vocabulary.md`), once per
-    /// window; `just gpu-parity`'s PaintBox leg reads it.
+    /// path mask says what share of the atlas's starting size path masks
+    /// take (M82/T82.6, `docs/plan-paint-vocabulary.md`), once per window;
+    /// `just gpu-parity`'s PaintBox leg reads it. The atlas is the path
+    /// atlas since M92/T92.82, which built K82d's fallback (their own R8
+    /// atlas) for another reason: a moving path reset the glyphs.
     masks_logged: bool,
     /// The target read back by the last [`Backend::frame_rgba`] call —
     /// M88/T88.2. Owned here so the call can lend it out; **re-read on
@@ -255,7 +257,7 @@ impl Backend for GpuBackend {
             self.masks_logged = true;
             let start = fulgurite_wgpu::GLYPH_ATLAS as u64 * fulgurite_wgpu::GLYPH_ATLAS as u64;
             eprintln!(
-                "fulgurite: path masks {} texels in {} tile(s), {:.2}% of the glyph atlas's start ({}²) -- K82d, bound 25%",
+                "fulgurite: path masks {} texels in {} tile(s), {:.2}% of the path atlas's start ({}²) -- K82d, bound 25%",
                 stats.path_texels,
                 stats.path_masks,
                 stats.path_texels as f64 / start as f64 * 100.0,

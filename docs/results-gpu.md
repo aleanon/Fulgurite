@@ -530,6 +530,36 @@ already exceptional.
 > The injections and their red numbers are in
 > `docs/results-paint-vocabulary.md` T82.6.
 
+### A moving path resets only the path atlas — M92/T92.82, 2026-11-21
+
+Path masks shared the glyph atlas (M82/T82.6). They are keyed by content
+and the atlas has no per-key eviction, so a path whose geometry moved
+every frame filled it, and a full atlas reset **every** atlas: every
+glyph rasterised again and every image uploaded again (R-g-gpu-4). Path
+masks have their own R8 atlas now, made on the first path and growing
+like the glyph atlas, and each atlas is reset alone when it overflows.
+That is K82d's fallback (`docs/plan-paint-vocabulary.md`), built for this
+reason rather than its own.
+
+`tests/atlas_churn.rs`: a label, a 64×64 image and a 300×200 filled and
+stroked wave whose points move each frame, 60 frames, then 10 idle ones.
+These are counts, so lavapipe's figures are the structure's:
+
+| 60 moving frames | before | after |
+|---|---:|---:|
+| glyph and image atlas resets | 8 | 0 |
+| path atlas resets | — | 8 |
+| glyph rasterisations | 192 | **0** |
+| image uploads | 8 (131,072 B) | **0** |
+| path tiles | 240 | 256 |
+
+The 10 idle frames add 0 to every row, before and after. With the path
+atlas's overflow resetting the glyphs and images too (injection): 192
+glyphs and 8 uploads again, red by name. The path atlas costs 1 MB of R8
+once a program draws a path, and nothing before. **The frame time of a
+reset frame was not measured.** It is a reference-GPU figure, and the
+driver was not loaded.
+
 ## 5. What it costs, and why the CPU is still the default
 
 Three axes, measured today. The crate count is unique packages in
@@ -863,13 +893,26 @@ wgpu's uncaptured-error handler, which panics.
   accepted".
 - **Not built:** a data-texture path for such devices, which would let
   the GPU renderer run on them. They draw with the software canvas.
-- **The emulator's Vulkan path is not usable either**, for another
+- **The emulator's Vulkan path was not usable either**, for another
   reason: built with both back ends, wgpu took Vulkan, and the emulator
   process itself (host-side
   SwiftShader through gfxstream) segfaulted on the renderer's first shader
   module, after "SPIR-V ERROR: Invalid source language operand: 10"
-  (R-g-close-61). The application never answered; nothing of ours ran
-  after the shader was handed over.
+  (R-g-close-61). The application never answered.
+- **Fixed by M92/T92.82, and the cause was ours to change.** Operand 10
+  is WGSL as an OpSource instruction's language, which naga writes only under
+  `InstanceFlags::DEBUG`, wgpu's default in a debug build, and the
+  emulator's translator does not know it. The GPU crate leaves that flag
+  out on Android (its other half, object labels, is a debugger's). With
+  `examples/mobile`'s new `gpu-vulkan` (`MOBILE_GPU=vulkan just
+  mobile-drive`), the emulator's log names the error 0 times against 2
+  at the parent, the emulator does not crash, and **the GPU renderer
+  draws on Android**: "gpu (SwiftShader Device (Subzero) (Vulkan, Cpu))",
+  the first frame, a tap's 6 frames rasterising 54,214 px, typing, and
+  the lifecycle round trip.
+- In two of three runs a tap after the HOME round trip did not count
+  within the drive's 1 s (R-g-close-71). The third run passed whole.
+  `gpu` stays GLES alone until that is understood.
 
 ### Readback — `ui.screenshot` on the GPU, M88/T88.2, 2026-10-06
 

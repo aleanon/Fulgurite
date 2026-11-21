@@ -106,6 +106,9 @@ const KIND_IMAGE: u32 = 5;
 const KIND_BLUR: u32 = 6;
 const KIND_GLASS: u32 = 7;
 const KIND_STROKE: u32 = 8;
+/// A path-mask tile, from the path atlas (M92/T92.82): a glyph quad on
+/// another texture.
+const KIND_PATH: u32 = 9;
 /// The edge of one path-mask tile, in texels — M82/T82.6.
 ///
 /// A path's mask is uploaded in tiles of at most this square, each its
@@ -115,13 +118,20 @@ const KIND_STROKE: u32 = 8;
 /// atlas to grow (`tests/parity.rs`, `a_wide_path_is_drawn_in_tiles_without_a_reset`).
 pub const PATH_TILE: u32 = 256;
 
-/// What one entry of the glyph atlas holds — M82/T82.6
-/// (`docs/plan-paint-vocabulary.md`, Decisions, "The GPU draws path
-/// masks, not a stencil").
+/// What one entry of the glyph atlas, or of the path atlas, holds —
+/// M82/T82.6 (`docs/plan-paint-vocabulary.md`, Decisions, "The GPU draws
+/// path masks, not a stencil").
 ///
-/// **A path is an R8 coverage mask in the glyph atlas**, drawn by the
-/// `KIND_GLYPH` quads text already uses: there is no stencil attachment
-/// on this backend and no new pipeline, binding or texture. The coverage
+/// **A path is an R8 coverage mask in an atlas of its own** since
+/// M92/T92.82 (R-g-gpu-4), drawn by `KIND_PATH` quads, which are text's
+/// glyph quads on that texture: there is no stencil attachment on this
+/// backend and no new pipeline. Until T92.82 the masks shared the glyph
+/// atlas, and a path whose geometry moved every frame filled it, so every
+/// few frames all three atlases were reset and every glyph and image was
+/// sent again: 8 resets, 192 glyphs and 8 image uploads in 60 frames of a
+/// label beside a moving wave (`tests/atlas_churn.rs`). Now a full path
+/// atlas resets itself only, and what it costs is this frame's tiles. The
+/// coverage
 /// is rasterised on a miss by the software canvas's own
 /// `fulgurite_shell::software::rasterize_path`, from the same
 /// device-space elements and at the same mask origin, so the two
@@ -133,14 +143,15 @@ pub const PATH_TILE: u32 = 256;
 ///   hashes the same and is an atlas hit. A path translated by a
 ///   fraction is a different mask, which `frac` says too: the
 ///   fractional part of the ink origin, in 1/256 px.
-/// - `paint` is which coverage the mask is. A `KIND_GLYPH` quad draws one
+/// - `paint` is which coverage the mask is. A `KIND_PATH` quad draws one
 ///   texel times one colour, so a filled and stroked path is **two
 ///   masks under two keys**, never one key for both.
 /// - `tile` is the mask's [`PATH_TILE`] column and row.
 ///
-/// Masks reset with the atlas, as glyphs do; [`Gpu::atlas_stats`] counts
-/// what was rasterised ([`AtlasStats::path_masks`]) and what is resident
-/// ([`AtlasStats::path_texels`]).
+/// Masks reset with the path atlas; [`Gpu::atlas_stats`] counts what was
+/// rasterised ([`AtlasStats::path_masks`]), what is resident
+/// ([`AtlasStats::path_texels`]) and how often the path atlas was emptied
+/// ([`AtlasStats::path_resets`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MaskKey {
     /// One glyph bitmap, as since T15.12.
@@ -371,8 +382,13 @@ pub struct Gpu {
     linear: wgpu::Sampler,
 
     glyph_tex: wgpu::Texture,
-    /// Glyphs and, since M82/T82.6, path masks ([`MaskKey`]).
+    /// Glyphs ([`MaskKey::Glyph`]). Path masks shared it from M82/T82.6
+    /// until M92/T92.82.
     glyph_atlas: Atlas<MaskKey>,
+    /// Path-mask tiles ([`MaskKey::Path`]), R8 — M92/T92.82. A 1×1
+    /// placeholder until the first path, as the image atlas is.
+    path_tex: wgpu::Texture,
+    path_atlas: Atlas<MaskKey>,
     image_tex: wgpu::Texture,
     /// Images by [`ImageSlot`]: an id's own slot, and side slots for a
     /// second frame of one id within one draw.
@@ -496,9 +512,9 @@ pub struct AtlasStats {
     /// miss, so an idle frame adds 0 and a changed path adds one per tile
     /// per paint (M82/T82.6).
     pub path_masks: u64,
-    /// Texels path masks hold in the glyph atlas now: what K82d measures
-    /// as a share of the atlas's starting edge, [`GLYPH_ATLAS`] squared
-    /// (`docs/plan-paint-vocabulary.md`).
+    /// Texels path masks hold in the path atlas now (the glyph atlas's
+    /// until M92/T92.82): what K82d measures as a share of
+    /// [`GLYPH_ATLAS`] squared (`docs/plan-paint-vocabulary.md`).
     pub path_texels: u64,
     /// Image uploads since this renderer was made — M84/T84.2. One per
     /// `write_texture` into the image atlas: a first sight of an id, a
@@ -510,6 +526,17 @@ pub struct AtlasStats {
     pub image_uploads: u64,
     /// Bytes those uploads carried, `w × h × 4` each.
     pub image_upload_bytes: u64,
+    /// Times the path atlas was emptied to fit a frame's path tiles —
+    /// M92/T92.82. It touches no glyph and no image: [`AtlasStats::resets`]
+    /// counts those atlases' resets.
+    pub path_resets: u64,
+    /// The path atlas's edge, in texels: 0 until the first path, then
+    /// [`GLYPH_ATLAS`] or more, doubling to the device's limit.
+    pub path_size: u32,
+    /// Glyphs written into the glyph atlas since this renderer was made —
+    /// M92/T92.82 (R-g-gpu-4): one per miss, so an idle frame adds 0, and
+    /// a reset is paid for again by every glyph the next frame shows.
+    pub glyph_rasters: u64,
 }
 
 /// **Whose id** — the store that answered it and the id — M84/T84.6
@@ -632,6 +659,14 @@ pub fn has_backend() -> bool {
 fn instance(apis: GpuApis) -> Option<wgpu::Instance> {
     has_backend().then(|| {
         let mut d = wgpu::InstanceDescriptor::new_without_display_handle();
+        // **No shader source in the SPIR-V on Android** (M92/T92.82,
+        // R-g-close-61). A debug build's `InstanceFlags::DEBUG` makes naga
+        // emit an OpSource instruction with WGSL as the source language (10), which the
+        // Android emulator's Vulkan translator does not know: its process
+        // crashed on the first shader module. The flag's other half,
+        // object labels, is a debugger's, and a phone has none attached.
+        #[cfg(target_os = "android")]
+        d.flags.remove(wgpu::InstanceFlags::DEBUG);
         // `ALL` keeps wgpu's own default set, byte for byte.
         if apis != GpuApis::ALL {
             d.backends = backends(apis);
@@ -709,6 +744,8 @@ pub fn adapters() -> Vec<(String, wgpu::DeviceType)> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Overflow {
     Glyph,
+    /// The path atlas (M92/T92.82).
+    Path,
     Image,
     /// One image needs an image atlas of at least this edge (M91/T91.66).
     ImageSide(u32),
@@ -957,6 +994,7 @@ impl GpuContext {
                 sampler_entry(3),
                 storage_entry(4),
                 storage_entry(5),
+                texture_entry(6),
             ],
         });
         let src_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -1397,11 +1435,13 @@ impl Gpu {
         let placeholder = make_atlas_texture(&device, 1, TARGET_FORMAT)
             .create_view(&wgpu::TextureViewDescriptor::default());
         let glyph_tex = make_atlas_texture(&device, glyph_start, wgpu::TextureFormat::R8Unorm);
-        // A 1x1 placeholder until an image command asks for a real one.
+        // A 1x1 placeholder until an image command asks for a real one,
+        // and the path atlas's until a path does (M92/T92.82).
         let image_tex = make_atlas_texture(&device, 1, wgpu::TextureFormat::Rgba8Unorm);
+        let path_tex = make_atlas_texture(&device, 1, wgpu::TextureFormat::R8Unorm);
 
         let bind = make_bind(
-            &device, &ctx.bind_layout, &globals, &glyph_tex, &image_tex, &ctx.sampler, &grads, &mats,
+            &device, &ctx.bind_layout, &globals, &glyph_tex, &image_tex, &path_tex, &ctx.sampler, &grads, &mats,
         );
         let blit_bind = make_blit_bind(&device, &ctx.blit_layout, &target_view, &ctx.sampler);
         let src_binds =
@@ -1437,6 +1477,8 @@ impl Gpu {
             linear: ctx.linear.clone(),
             glyph_tex,
             glyph_atlas: Atlas::new(glyph_start),
+            path_tex,
+            path_atlas: Atlas::new(1),
             image_tex,
             image_atlas: Atlas::new(1),
             image_frames: HashMap::new(),
@@ -1511,7 +1553,7 @@ impl Gpu {
     /// atlas's edge — M51/T51.1 (R9-F1). A non-zero `give_ups` means a
     /// frame was drawn with glyphs or images missing.
     pub fn atlas_stats(&self) -> AtlasStats {
-        let path_texels = self.glyph_atlas.texels_where(|k| matches!(k, MaskKey::Path { .. }));
+        let path_texels = self.path_atlas.texels_where(|k| matches!(k, MaskKey::Path { .. }));
         AtlasStats { path_texels, ..self.atlas_stats }
     }
 
@@ -1794,7 +1836,8 @@ impl Gpu {
         // device's limit (M51/T51.1). Rebuilding is what keeps the frame
         // correct — the alternative is a frame with glyphs missing, which
         // is a rendering bug rather than a slow frame.
-        let mut attempt = 0u32;
+        // Which atlases this frame has emptied: glyph, path, image.
+        let mut reset = (false, false, false);
         loop {
             fr.quads.clear();
             fr.grads.clear();
@@ -1847,7 +1890,8 @@ impl Gpu {
                 let text = fulgurite::display::lend_text(lent.as_deref_mut());
                 if let Err(o) = self.collect(list, Some(r), fr, app, text) {
                     let rank = |o: &Result<(), Overflow>| match o {
-                        Err(Overflow::Glyph) => 3,
+                        Err(Overflow::Glyph) => 4,
+                        Err(Overflow::Path) => 3,
                         Err(Overflow::ImageSide(_)) => 2,
                         Err(Overflow::Image) => 1,
                         Ok(()) => 0,
@@ -1865,7 +1909,6 @@ impl Gpu {
                 }
                 Err(o) => o,
             };
-            attempt += 1;
             // One image larger than the image atlas: no reset can help,
             // and growing to hold it always can (`image_slot` refused it
             // already if the device cannot hold it). M91/T91.66.
@@ -1884,15 +1927,37 @@ impl Gpu {
             let futile = overflow == Overflow::Image
                 && self.image_gave_up
                 && self.image_atlas.len() == self.image_used.len();
-            if attempt == 1 && !futile {
-                // The atlas may only be full of glyphs earlier frames
-                // needed: empty it before concluding anything.
-                self.atlas_stats.resets += 1;
-                self.glyph_atlas.reset();
-                self.reset_images();
-                continue;
+            // **Only the atlas that overflowed is emptied** (M92/T92.82,
+            // R-g-gpu-4), once per frame: it may be full only of what
+            // earlier frames needed. Every atlas was reset on any overflow
+            // until T92.82, so a path that moved every frame re-sent every
+            // glyph and every image each time it filled the atlas it
+            // shared with the glyphs.
+            match overflow {
+                Overflow::Glyph if !reset.0 => {
+                    reset.0 = true;
+                    self.atlas_stats.resets += 1;
+                    self.glyph_atlas.reset();
+                    continue;
+                }
+                Overflow::Path if !reset.1 => {
+                    reset.1 = true;
+                    self.atlas_stats.path_resets += 1;
+                    self.path_atlas.reset();
+                    continue;
+                }
+                Overflow::Image if !reset.2 && !futile => {
+                    reset.2 = true;
+                    self.atlas_stats.resets += 1;
+                    self.reset_images();
+                    continue;
+                }
+                _ => {}
             }
             if overflow == Overflow::Glyph && self.grow_glyph_atlas() {
+                continue;
+            }
+            if overflow == Overflow::Path && self.grow_path_atlas() {
                 continue;
             }
             // Past the device's limit, or an image set larger than the
@@ -1911,6 +1976,13 @@ impl Gpu {
                         "fulgurite: a frame did not fit the glyph atlas at {}² texels (the device's \
                          limit is {}); drawn with what fitted. Counted in Gpu::atlas_stats.",
                         self.glyph_atlas.size(),
+                        self.max_atlas,
+                    );
+                } else if overflow == Overflow::Path {
+                    eprintln!(
+                        "fulgurite: a frame's path masks did not fit the path atlas at {}² texels (the \
+                         device's limit is {}); drawn with what fitted. Counted in Gpu::atlas_stats.",
+                        self.path_atlas.size(),
                         self.max_atlas,
                     );
                 } else {
@@ -1940,6 +2012,28 @@ impl Gpu {
         self.atlas_stats.growths += 1;
         self.atlas_stats.glyph_size = next;
         true
+    }
+
+    /// Double the path atlas, empty, as [`Gpu::grow_glyph_atlas`] does the
+    /// glyph atlas (M92/T92.82): a frame whose path tiles do not fit an
+    /// empty one.
+    fn grow_path_atlas(&mut self) -> bool {
+        let next = self.path_atlas.size().saturating_mul(2);
+        if next > self.max_atlas {
+            return false;
+        }
+        self.make_path_atlas(next);
+        self.atlas_stats.growths += 1;
+        true
+    }
+
+    /// A new, empty path atlas of edge `edge` (M92/T92.82): the texture is
+    /// replaced and the bind group rebuilt before the next draw.
+    fn make_path_atlas(&mut self, edge: u32) {
+        self.path_tex = make_atlas_texture(&self.device, edge, wgpu::TextureFormat::R8Unorm);
+        self.path_atlas = Atlas::new(edge);
+        self.atlas_stats.path_size = edge;
+        self.bind_dirty = true;
     }
 
     /// A new, empty image atlas of edge `edge`: the texture is replaced,
@@ -2307,11 +2401,12 @@ impl Gpu {
                         }
                     }
                 }
-                // **Masks in the glyph atlas** (M82/T82.6): each
-                // non-transparent paint is its own mask, rasterised on a
-                // miss by the software canvas's `rasterize_path` and drawn
-                // as `KIND_GLYPH` tiles ([`MaskKey`]). The paints are
-                // skipped exactly as `Canvas::path_within` skips them.
+                // **Masks in the path atlas** (M82/T82.6; the glyph
+                // atlas's until M92/T92.82): each non-transparent paint is
+                // its own mask, rasterised on a miss by the software
+                // canvas's `rasterize_path` and drawn as `KIND_PATH` tiles
+                // ([`MaskKey`]). The paints are skipped exactly as
+                // `Canvas::path_within` skips them.
                 Cmd::Path { rect, els, fill, stroke, width } => {
                     let Some(area) = clipped(*rect, clip) else { continue };
                     // A range outside the store draws nothing, as on the
@@ -2323,8 +2418,10 @@ impl Gpu {
                         if paint.3 == 0 || matches!(cover, PathCoverage::Stroke(v) if v.is_nan() || v <= 0.0) {
                             continue;
                         }
-                        if self.path_mask(els, *rect, area, paint, cover, path, out).is_err() {
-                            result = Err(Overflow::Glyph);
+                        if let Err(o) = self.path_mask(els, *rect, area, paint, cover, path, out) {
+                            if result != Err(Overflow::Glyph) {
+                                result = Err(o);
+                            }
                         }
                     }
                 }
@@ -2416,7 +2513,10 @@ impl Gpu {
                         // A key the painter has no glyph for draws nothing.
                         None => continue,
                         Some(None) => return Err(Overflow::Glyph),
-                        Some(Some(slot)) => slot.uv(self.glyph_atlas.size()),
+                        Some(Some(slot)) => {
+                            self.atlas_stats.glyph_rasters += 1;
+                            slot.uv(self.glyph_atlas.size())
+                        }
                     }
                 }
             };
@@ -2484,20 +2584,24 @@ impl Gpu {
                     continue;
                 }
                 let key = MaskKey::Path { hash, paint, frac, tile: [tx as u16, ty as u16], size: [tw as u16, th as u16] };
-                let uv = match self.glyph_atlas.get(&key) {
-                    Some(slot) => slot.uv(self.glyph_atlas.size()),
+                let uv = match self.path_atlas.get(&key) {
+                    Some(slot) => slot.uv(self.path_atlas.size()),
                     None => {
-                        let Some(slot) = self.glyph_atlas.insert(key, tw, th) else {
-                            return Err(Overflow::Glyph);
+                        // The first path makes the atlas (M92/T92.82).
+                        if self.path_atlas.size() == 1 {
+                            self.make_path_atlas(GLYPH_ATLAS.min(self.max_atlas));
+                        }
+                        let Some(slot) = self.path_atlas.insert(key, tw, th) else {
+                            return Err(Overflow::Path);
                         };
                         let origin = [ix as i32 + x0 as i32, iy as i32 + y0 as i32];
                         let mask = rasterize_path(els, cover, origin, tw as usize, th as usize, scratch);
                         self.atlas_stats.path_masks += 1;
-                        write_texture(&self.queue, &self.glyph_tex, slot, mask, 1);
-                        slot.uv(self.glyph_atlas.size())
+                        write_texture(&self.queue, &self.path_tex, slot, mask, 1);
+                        slot.uv(self.path_atlas.size())
                     }
                 };
-                out.push(Quad { rect: dst, clip: r, color: col, params: [0.0; 4], uv, kind: KIND_GLYPH, _pad: [0; 3] });
+                out.push(Quad { rect: dst, clip: r, color: col, params: [0.0; 4], uv, kind: KIND_PATH, _pad: [0; 3] });
             }
         }
         Ok(())
@@ -2635,6 +2739,7 @@ impl Gpu {
                 &self.globals,
                 &self.glyph_tex,
                 &self.image_tex,
+                &self.path_tex,
                 &self.sampler,
                 &self.grads,
                 &self.mats,
@@ -3307,12 +3412,14 @@ fn make_bind(
     globals: &wgpu::Buffer,
     glyph: &wgpu::Texture,
     image: &wgpu::Texture,
+    path: &wgpu::Texture,
     sampler: &wgpu::Sampler,
     grads: &wgpu::Buffer,
     mats: &wgpu::Buffer,
 ) -> wgpu::BindGroup {
     let gv = glyph.create_view(&wgpu::TextureViewDescriptor::default());
     let iv = image.create_view(&wgpu::TextureViewDescriptor::default());
+    let pv = path.create_view(&wgpu::TextureViewDescriptor::default());
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("fulgurite binds"),
         layout,
@@ -3323,6 +3430,7 @@ fn make_bind(
             wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(sampler) },
             wgpu::BindGroupEntry { binding: 4, resource: grads.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 5, resource: mats.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::TextureView(&pv) },
         ],
     })
 }

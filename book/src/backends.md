@@ -273,7 +273,8 @@ storage buffers: a GLES 3.0 or WebGL2-class device has none, and is
 refused before a device is made, so the program draws with the software
 canvas instead of failing (M92/T92.55, `docs/results-gpu.md` §6). The
 emulator's GLES translator is such a device, so on the emulator a `gpu`
-build draws with the software canvas.
+build draws with the software canvas, and one with `gpu-vulkan` too draws
+with the GPU renderer on the emulator's Vulkan (M92/T92.82).
 
 **Rows a finger can hit** (M92/T92.56). A tree's rows, an option list's
 and a menu's, a date picker's cells and a data grid's header are fixed

@@ -952,6 +952,11 @@ crosses.*
   measured as a share of the glyph atlas's start size (printed). Above
   25%, paths get their own R8 atlas and binding. Decided on that
   number, not in advance.
+  **Built anyway by M92/T92.82** (R-g-gpu-4), for another reason: a
+  path whose geometry moved every frame filled the shared atlas, and the
+  reset that followed sent every glyph and image again
+  (`docs/results-gpu.md` §4, "A moving path resets only the path
+  atlas"). K82d's line measures the path atlas's share since.
 - **K82e — software vector text is too slow.** `benches --bin
   vocabulary`, a 24-glyph `VectorText` at 32 px, uncached, under
   `just bench-lock`. Above **250 µs a frame**, the software canvas
