@@ -380,6 +380,33 @@ than this row and was not built. The clear alone is about 60 µs of a
 530 to 620 µs full redraw on this window (1120x760, loaded, load1 8),
 and is not removable without a cover.
 
+### The border ring (R-g-raster-7)
+
+`raster_rows`'s `stroke` row (40 borders, 1000x40, radius 8, width 1)
+against `rounded` (the same boxes filled): eight interleaved pairs,
+**loaded** (load1 8.9), median [min, max] in µs.
+
+| row | parent | flat runs |
+|---|---|---|
+| `stroke` | 2543.2 [2416.9, 2544.3] | 123.8 [117.5, 123.9] |
+| `rounded` | 165.7 [163.4, 170.1] | 163.9 [152.0, 170.0] |
+
+The ceiling was the whole gap: a ring inking a twentieth of the box cost
+15x the box filled, because its top and bottom bands, `bw + rad_i` rows
+each, ran two square roots per pixel through a `&mut dyn Iterator`. A
+corner row is now its two corner column ranges through the distance
+field and one span between them (`flat_run`): where `qx ≤ min(0, qy)`,
+`raster::sd_round_box` reads the same value at every column to the bit,
+so the run's coverage is computed once. 20.5x, and the ring is now
+cheaper than the fill it borders. Bytes: `tests/blend_rows.rs` draws two
+border kinds through the per-pixel loop and the flat runs (6,488 cases,
+0 differing), and the device canvas's `tests/parity.rs` holds it at 0 px.
+Widening the run by one column (injection) is red in both: 1,871 bytes,
+"Stroked alpha 1 width 7", and "curved commands ... 8 px differ from the
+desktop canvas (bound 0)". **`tests/border_pixels.rs` stayed green under
+it**: it holds the double-blend and half-coverage cases it was written
+for, not every byte, so the byte gate for the ring is `blend_rows.rs`.
+
 ## What remains
 
 - **`blit_0rgb` is still 3.8–4.9× off a copy.** A byte shuffle is

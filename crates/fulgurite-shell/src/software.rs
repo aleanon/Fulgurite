@@ -543,20 +543,47 @@ impl Surface<'_> {
         let left_end = (inner[0].ceil() as i64) + 1;
         let right_start = (inner[2].floor() as i64) - 1;
 
+        #[cfg(feature = "raster-counters")]
+        let per_pixel = self.per_pixel;
+        #[cfg(not(feature = "raster-counters"))]
+        let per_pixel = false;
+        let ring = |px: f32, py: f32| rr_cov(px, py, r, rad_o) - if hollow { rr_cov(px, py, inner, rad_i) } else { 0.0 };
         for y in y0..y1 {
             let py = y as f32 + 0.5;
             // The right edge's range starts no earlier than the left's
             // ends: a box narrower than its border's two widths puts a
             // column in both, and a translucent border blended it twice
             // (M91/T91.31, R-shell-raster-5; `border_pixels.rs`).
-            let scan: &mut dyn Iterator<Item = i64> = if y >= mid_top && y < mid_bot {
-                &mut (x0..x1.min(left_end)).chain(x0.max(right_start).max(x1.min(left_end))..x1)
+            //
+            // Two plain ranges, not a `&mut dyn Iterator` over a `Chain`
+            // (M92/T92.65, R-g-raster-7): a corner row is the two corner
+            // column ranges, run through the distance field, and the flat
+            // run between them, whose coverage is one value.
+            let (a, b) = if y >= mid_top && y < mid_bot {
+                (x1.min(left_end), x0.max(right_start).max(x1.min(left_end)))
+            } else if per_pixel {
+                (x1, x1)
             } else {
-                &mut (x0..x1)
+                let (fa, fb) = flat_run(py, r, rad_o, x0, x1);
+                let (fa, fb) = if hollow {
+                    let (ia, ib) = flat_run(py, inner, rad_i, x0, x1);
+                    (fa.max(ia), fb.min(ib))
+                } else {
+                    (fa, fb)
+                };
+                if fa < fb {
+                    let cov = ring(fa as f32 + 0.5, py);
+                    if cov > 0.0 {
+                        self.span(y, fa, fb, raster::under(c, (cov.min(1.0) * 255.0) as u8));
+                    }
+                    (fa, fb)
+                } else {
+                    (x1, x1)
+                }
             };
-            for x in scan {
+            for x in (x0..a).chain(b..x1) {
                 let px = x as f32 + 0.5;
-                let cov = rr_cov(px, py, r, rad_o) - if hollow { rr_cov(px, py, inner, rad_i) } else { 0.0 };
+                let cov = ring(px, py);
                 if cov > 0.0 {
                     self.blend_cov(x, y, c, (cov.min(1.0) * 255.0) as u8);
                 }
@@ -2887,6 +2914,55 @@ fn shadow_run_scalar(
             blend_px(row, x as usize, Color(c.0, c.1, c.2, a));
         }
     }
+}
+
+/// The columns of `[x0, x1)` where a rounded box's coverage on the row
+/// at `py` does not depend on x — M92/T92.65 (R-g-raster-7).
+///
+/// In `raster::sd_round_box`, a pixel whose `qx` is at most `min(0, qy)`
+/// has `qx.max(0.0)` 0 and `qx.max(qy)` equal to `qy`, so its distance,
+/// and its coverage, is the row's and not the column's: the same value to
+/// the bit, not an approximation. `qx` is computed here with that
+/// function's own expressions, and it is monotone in `|px - cx|`, so the
+/// set is one run around the centre, found by bisection on each side.
+/// Empty when the row has no such column.
+fn flat_run(py: f32, r: [f32; 4], rad: f32, x0: i64, x1: i64) -> (i64, i64) {
+    let (cx, cy) = ((r[0] + r[2]) * 0.5, (r[1] + r[3]) * 0.5);
+    let (hx, hy) = ((r[2] - r[0]) * 0.5 - rad, (r[3] - r[1]) * 0.5 - rad);
+    let qy = (py - cy).abs() - hy;
+    let flat = |x: i64| {
+        let qx = (x as f32 + 0.5 - cx).abs() - hx;
+        qx <= 0.0 && qx <= qy
+    };
+    if x0 >= x1 || !cx.is_finite() {
+        return (x1, x1);
+    }
+    let mid = (cx.floor() as i64).clamp(x0, x1 - 1);
+    if !flat(mid) {
+        return (x1, x1);
+    }
+    // The first flat column at or left of `mid`, and one past the last at
+    // or right of it.
+    let (mut lo, mut hi) = (x0, mid);
+    while lo < hi {
+        let m = lo + (hi - lo) / 2;
+        if flat(m) {
+            hi = m;
+        } else {
+            lo = m + 1;
+        }
+    }
+    let start = lo;
+    let (mut lo, mut hi) = (mid, x1 - 1);
+    while lo < hi {
+        let m = lo + (hi - lo + 1) / 2;
+        if flat(m) {
+            lo = m;
+        } else {
+            hi = m - 1;
+        }
+    }
+    (start, lo + 1)
 }
 
 /// Coverage of a rounded rect at a pixel centre, 0..=1: the core's

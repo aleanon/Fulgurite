@@ -110,10 +110,22 @@ enum Kind {
     Gradient,
     GradientRound,
     Path,
+    /// T92.65's border ring: its flat runs are spans since then.
+    Stroked,
+    StrokedThick,
 }
 
-const KINDS: [Kind; 7] =
-    [Kind::Rect, Kind::Text, Kind::ImageWhite, Kind::ImageTint, Kind::Gradient, Kind::GradientRound, Kind::Path];
+const KINDS: [Kind; 9] = [
+    Kind::Rect,
+    Kind::Text,
+    Kind::ImageWhite,
+    Kind::ImageTint,
+    Kind::Gradient,
+    Kind::GradientRound,
+    Kind::Path,
+    Kind::Stroked,
+    Kind::StrokedThick,
+];
 
 fn command(l: &mut DisplayList, kind: Kind, r: [f32; 4], a: u8) {
     let c = Color(30, 140, 220, a);
@@ -134,6 +146,8 @@ fn command(l: &mut DisplayList, kind: Kind, r: [f32; 4], a: u8) {
             GradShape::Radial { center: [0.3, 0.6], radius: 1.0 },
             3.0,
         ),
+        Kind::Stroked => l.stroked_rect(r, c, 3.0, 1.0),
+        Kind::StrokedThick => l.stroked_rect([r[0], r[1], r[2] + 14.0, r[3] + 6.0], c, 6.5, 2.5),
         Kind::Path => {
             let p = |x: f32, y: f32| Point { x, y };
             let els = [
