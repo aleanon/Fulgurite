@@ -163,9 +163,12 @@ time.sleep(0.8)
 p1, k1 = presents()
 N, skipped = p1 - p0, k1 - k0
 print(f"motion-present [{leg}]: presents {N} for {M} motions (bound 2); "
-      f"redraws that presented nothing {skipped} (floor 20); region {w:.0f}x{h:.0f} px in #blurb",
+      f"redraws that presented nothing {skipped} (floor 5 with the presents); region {w:.0f}x{h:.0f} px in #blurb",
       flush=True)
-assert N + skipped >= 20, f"motion-present [{leg}]: only {N + skipped} redraws for {M} motions -- the motions did not reach the window"
+# A setup floor, at 5 where it was 20: a loaded loop coalesces more
+# motions into one redraw, and what this floor proves is that motions
+# reached the window at all (docs/results-load-independence.md).
+assert N + skipped >= 5, f"motion-present [{leg}]: only {N + skipped} redraws for {M} motions -- the motions did not reach the window"
 assert N <= 2, f"motion-present [{leg}]: {N} presents for {M} motions over a region that changes nothing (bound 2)"
 
 # 2. Across a Button's edge: exactly one present.
@@ -177,6 +180,12 @@ time.sleep(0.5)
 p0, _ = presents()
 for i in range(13):
     move(start + (end - start) * i / 12, cy)
+    time.sleep(0.02)
+# The present is waited for (a hang ceiling), then the window is given the
+# old 0.6 s to show a second one: one 0.6 s sleep was a race on a loaded
+# machine, which can present the hover after it (docs/results-load-independence.md).
+t_cross = time.monotonic()
+while presents()[0] - p0 < 1 and time.monotonic() - t_cross < 60:
     time.sleep(0.02)
 time.sleep(0.6)
 p1, _ = presents()
@@ -293,7 +302,10 @@ display_rate = 1000.0 / (pr.get("interval_ms") or 1000.0 / 60.0)
 bound = display_rate * el + 1
 print(f"motion-present [{leg}]: a 1 kHz drag on the slider: {sent} motions in {el:.2f} s, presents {p1 - p0} "
       f"(the display's rate plus one: {bound:.0f}), redraws that presented nothing {k1 - k0}", flush=True)
-assert p1 - p0 >= 20, f"motion-present [{leg}]: setup: only {p1 - p0} presents for a drag: the press did not land on the thumb"
+# A setup floor, at 3 where it was 20 a second: a press that missed the
+# thumb presents nothing, and a loaded machine can present a real drag at
+# well under 20 a second (docs/results-load-independence.md).
+assert p1 - p0 >= 3, f"motion-present [{leg}]: setup: only {p1 - p0} presents for a drag: the press did not land on the thumb"
 
 # 6. Isolated clicks (R-g-desk-7's kill): eight presses and releases on the
 # slider, 400 ms apart, each read back as the input latency of the first

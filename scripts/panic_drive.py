@@ -97,6 +97,19 @@ app_page = corner()
 # told its input method `false` at open, `true` once #fuse (a field) has
 # focus, and `false` again on a button -- `ime_allowed` in app.diagnostics
 # is what it last sent. It was `true` from open, whatever had focus.
+
+# How long a wait may take before it is a hang (docs/results-load-independence.md).
+HANG_S = 60
+
+
+def until(ready, value):
+    """Poll `ready` until it holds or HANG_S passes; answer `value()`."""
+    t0 = time.time()
+    while not ready() and time.time() - t0 < HANG_S:
+        time.sleep(0.02)
+    return value()
+
+
 def ime_allowed():
     return call("app.diagnostics")["ime_allowed"]
 
@@ -159,8 +172,8 @@ for site in SITES:
     else:
         got, want = (loc["file"], loc["line"]), ("fixtures/panic-app/src/lib.rs", line_of[site])
         assert got == want, f"site {site}: location {got} != {want}"
-    time.sleep(0.2)
-    px = corner()
+    # Waited for, not slept on (docs/results-load-independence.md).
+    px = until(lambda: corner() == PANIC_PAGE, corner)
     assert px == PANIC_PAGE, f"site {site}: the corner is {px}, not the panic screen's {PANIC_PAGE}"
     refused = rpc("input.click", {"selector": "#go"})
     assert "error" in refused, f"site {site}: input was accepted while the screen was up: {refused!r}"
@@ -169,11 +182,10 @@ for site in SITES:
     # T92.52: the screen takes no text, so the input method is not allowed under it.
     assert ime_allowed() is not True, f"site {site}: the input method is allowed while the panic screen is up"
     assert call("app.retry")["retried"] is True
-    time.sleep(0.2)
-    after = call("app.failure")["failure"]
+    after = until(lambda: call("app.failure")["failure"] is None, lambda: call("app.failure")["failure"])
     assert after is None, f"site {site}: still failed after retry: {after!r}"
     assert "nodes" in call("ui.getTree"), f"site {site}: the tree did not answer after retry"
-    px = corner()
+    px = until(lambda: corner() == app_page, corner)
     assert px == app_page, f"site {site}: after retry the corner is {px}, not the app's {app_page}"
     print(f"  ok  site {site}: {loc['file']}:{loc['line']}, screen drawn, input refused, retried")
 
@@ -199,19 +211,19 @@ def loop_wakes():
     import os
     pid = os.environ["FULGURITE_LIVE_PID"]
     st = open(f"/proc/{pid}/task/{pid}/status").read()
-    return sum(int(l.split()[1]) for l in st.splitlines()
-               if l.startswith(("voluntary_ctxt_switches", "nonvoluntary_ctxt_switches")))
+    # **Voluntary switches only** (M92/T92.0's rule, idle_count.py): a
+    # wake is the thread blocking again; an involuntary switch is the
+    # scheduler taking the core, which counts how busy the machine is.
+    return sum(int(l.split()[1]) for l in st.splitlines() if l.startswith("voluntary_ctxt_switches"))
 
 
 PERIOD, UP_S = 120, 2.0
 call("input.click", {"selector": "#timer"})
-time.sleep(0.5)
+until(lambda: ticks() >= 2, ticks)
 assert ticks() >= 2, f"panic-drive [{strategy}]: setup: the timer is not ticking ({ticks()})"
 call("input.click", {"selector": "#arm1"})
 rpc("input.click", {"selector": "#go"})
-deadline = time.time() + 5
-while time.time() < deadline and not call("app.failure")["failure"]:
-    time.sleep(0.05)
+until(lambda: bool(call("app.failure")["failure"]), lambda: None)
 assert call("app.failure")["failure"], f"panic-drive [{strategy}]: timer step: site 1 never failed"
 t_fail = ticks()
 time.sleep(0.2)  # the read's own frame, and anything it set off
@@ -226,8 +238,10 @@ assert woke <= WAKE_BOUND, (f"panic-drive [{strategy}]: the loop woke {woke} tim
                             f"while the timers are frozen")
 frozen = ticks()
 assert frozen == t_fail, f"panic-drive [{strategy}]: the timer ran while the screen was up ({t_fail} -> {frozen})"
-assert call("app.retry")["retried"] is True
+# The clock starts before the retry, so the ticks its own reply's delay
+# lets fire are counted as due, not as extra.
 t0 = time.time()
+assert call("app.retry")["retried"] is True
 time.sleep(0.25)
 after = ticks()
 x = (time.time() - t0) * 1000

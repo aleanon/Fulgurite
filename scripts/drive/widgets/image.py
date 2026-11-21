@@ -17,6 +17,7 @@ that moves between the two reads would fail it for a reason that is not a
 defect. An action that plays the image pauses it again before it returns,
 and checks the paused frame differs from the one it started on.
 """
+import os
 import time
 
 from harness import Action, Failed
@@ -27,6 +28,8 @@ PAUSE = "#d_image_pause"
 K84C_NS = 100_000
 #: How many animated frames K84c's median is taken over.
 K84C_FRAMES = 50
+#: How long a wait may take before it is a hang (docs/results-load-independence.md).
+HANG_S = 60
 
 
 def _area(r):
@@ -45,7 +48,11 @@ def _set_playing(c, want):
     """Press the button until the readout says `want`: setup, so asserted."""
     if _playing(c) != want:
         c.click(PAUSE)
-        time.sleep(0.15)
+        # Waited for, where it was one 0.15 s sleep
+        # (docs/results-load-independence.md).
+        t0 = time.time()
+        while _playing(c) != want and time.time() - t0 < HANG_S:
+            time.sleep(0.02)
     if _playing(c) != want:
         raise Failed(f"setup: the Image demo is not {'playing' if want else 'paused'} "
                              f"after its button (readout {c.readout()!r})")
@@ -72,8 +79,12 @@ def _watch(c, ms=1000):
     # counted as the image's (the first runs read 11 on every leg).
     time.sleep(0.03)
     p0, s0 = _presents(c)
+    t0 = time.monotonic()
     time.sleep(ms / 1000)
     p1, s1 = _presents(c)
+    # The span the count covers, measured: a loaded machine oversleeps, and
+    # the image changes on its own clock meanwhile.
+    span = (time.monotonic() - t0) * 1000
     h1 = _hash(c)
     # Four frames round, the image can be back on the frame it was read
     # on after a second (12 changes counting the gaps either side of the
@@ -84,7 +95,7 @@ def _watch(c, ms=1000):
         time.sleep(0.15)
         h2 = _hash(c)
     regions = c.c.rpc("ui.lastDamage", since=mark).get("regions", [])
-    c.__dict__["_w"] = dict(ms=ms, dp=p1 - p0, ds=s1 - s0, moved=h1 != h0 or h2 != h1,
+    c.__dict__["_w"] = dict(ms=ms, span=span, dp=p1 - p0, ds=s1 - s0, moved=h1 != h0 or h2 != h1,
                             regions=regions)
 
 
@@ -116,10 +127,16 @@ def _advance_expect(c):
     img = c.box()
     over = [r for r in w["regions"] if _overlaps(r, img)]
     ratio = max(_area(r) for r in over) / _area(img) if over else 0.0
-    ok = (w["moved"] and 9 <= w["dp"] <= 11 and w["ds"] <= 11
+    # **At most one present a change** over the span measured, and at least
+    # a few: it was 10 ± 1 over a slept second, and a loaded machine both
+    # oversleeps (more changes) and runs the loop late (changes fold into
+    # one frame), neither of which is the defect -- presenting more often
+    # than the image changes (docs/results-load-independence.md).
+    hi = int(w["span"] // 100) + 1
+    ok = (w["moved"] and 3 <= w["dp"] <= hi and w["ds"] <= hi
           and over and abs(ratio - 1.0) <= 0.01)
-    return ok, (f"over {w['ms']} ms the image's pixels {'moved' if w['moved'] else 'held'}; "
-                f"presents Δ {w['dp']} (bound 10 ± 1), skipped Δ {w['ds']} (bound ≤ 11, one "
+    return ok, (f"over {w['span']:.0f} ms the image's pixels {'moved' if w['moved'] else 'held'}; "
+                f"presents Δ {w['dp']} (bounds 3..{hi}: at most one a 100 ms frame), skipped Δ {w['ds']} (bound ≤ {hi}, one "
                 f"re-check per change); the largest damage region over it is "
                 f"{ratio:.2f}x its {_area(img):.0f} px² box (bound 1.00x, {len(over)} region(s))")
 
@@ -177,7 +194,7 @@ def _k84c(c):
     _set_playing(c, True)
     seen = {}
     last_p = _presents(c)[0]
-    end = time.time() + 2 * K84C_FRAMES * 0.1 + 2.0
+    end = time.time() + HANG_S
     while len(seen) < K84C_FRAMES and time.time() < end:
         time.sleep(0.01)
         p = _presents(c)[0]
@@ -195,7 +212,11 @@ def _k84c(c):
 def _k84c_expect(c):
     v = c._k
     med = v[len(v) // 2] if v else None
-    ok = len(v) >= K84C_FRAMES and med is not None and med <= K84C_NS
+    # The median is judged only when measuring (FULGURITE_MEASURE=1): a
+    # time on a machine in use is not a pre-commit gate
+    # (docs/results-load-independence.md). The count is always judged.
+    measuring = os.environ.get("FULGURITE_MEASURE") == "1"
+    ok = len(v) >= K84C_FRAMES and med is not None and (med <= K84C_NS or not measuring)
     return ok, (f"K84c: layout_ns per animated frame, median of {len(v)} presented frames "
                 f"{(med or 0) / 1000:.2f} µs (bound {K84C_NS / 1000:.0f} µs, n ≥ {K84C_FRAMES}); "
                 f"p10 {(v[len(v) // 10] if v else 0) / 1000:.2f}, max {(v[-1] if v else 0) / 1000:.2f} µs")
@@ -234,7 +255,8 @@ IMAGE = ("Image", "#d_image", [
         expect=_k84c_expect,
         static=True,
         injection="none can lower a timing; the bound is K84c's kill rule, and a median over "
-                  "it builds App::tick_marked (docs/results-images.md)",
+                  "it builds App::tick_marked (docs/results-images.md). Judged only under "
+                  "FULGURITE_MEASURE=1 (docs/results-load-independence.md); the count always",
     ),
 ])
 

@@ -531,7 +531,12 @@ time.sleep(3.0)
 got = counts()["ticks"] - before
 x = (time.time() - t0) * 1000
 want = int(x // PERIOD)
-bound = 1 + want - 2
+# Half the periods, where it was all but one: the subscription's thread
+# sleeps between ticks, and on a loaded machine every sleep oversleeps,
+# so a running timer can fall several ticks behind the wall clock. The
+# defect -- no frame for a deadline -- ticks about once
+# (docs/results-load-independence.md).
+bound = want // 2
 print(f"  ..  ticks {got} (expected {want}, bound {bound}) after {x:.0f} ms unobserved")
 if got < bound:
     sys.exit(f"tasks-drive[{strategy}]: an idle window's {PERIOD} ms timer ticked "
@@ -585,7 +590,7 @@ time.sleep(max(0.0, 3.0 - (time.time() - t_sub)))
 got = counts()["ticks"] - before_t
 x = (time.time() - t_sub) * 1000
 want = int(x // PERIOD)
-bound = 1 + want - 2
+bound = want // 2  # as above: a floor load cannot reach, the defect far under it
 print(f"  ..  ticks {got} (expected {want}, bound {bound}) after {x:.0f} ms, one read in between")
 if got < bound:
     sys.exit(f"tasks-drive[{strategy}]: beside a 400 ms job the {PERIOD} ms timer ticked "

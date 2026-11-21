@@ -541,10 +541,19 @@ def windows_step():
         f"(3) the panel lays out at {box}, not its own size {inner} -- adopted with another window's size"
     time.sleep(0.6)
     a1, a2 = presents(1), presents(2)
-    time.sleep(1.2)
-    b1, b2 = presents(1), presents(2)
-    print(f"hot-window-drive [windows {leg}]: (3) over 1.2 s: panel presents {a2[0]} -> {b2[0]} (want growing), "
-          f"primary redraws {sum(a1)} -> {sum(b1)} (want unchanged)")
+    # Three panel presents waited for (a hang ceiling), where it was what
+    # landed in 1.2 s: at 4x oversubscription the panel's tick jobs did not
+    # land in that window at all, 16 redraws presenting nothing
+    # (docs/results-load-independence.md). The primary is held unchanged
+    # over the same span, however long it took.
+    t3 = time.monotonic()
+    b2 = presents(2)
+    while b2[0] - a2[0] < 3 and time.monotonic() - t3 < 60:
+        time.sleep(0.05)
+        b2 = presents(2)
+    b1 = presents(1)
+    print(f"hot-window-drive [windows {leg}]: (3) over {time.monotonic() - t3:.1f} s: panel presents {a2[0]} -> {b2[0]} "
+          f"(want 3 more), primary redraws {sum(a1)} -> {sum(b1)} (want unchanged)")
     assert b2[0] - a2[0] >= 3, f"(3) the panel's timer did not redraw it: presents {a2} -> {b2}"
     assert sum(b1) == sum(a1), f"(3) the panel's timer redrew the primary: {a1} -> {b1} -- adopted with its waker"
 

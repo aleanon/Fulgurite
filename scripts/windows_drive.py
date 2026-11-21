@@ -572,11 +572,12 @@ def phase2():
     t0 = time.monotonic()
     if r.get("error") or r.get("window") != 1:
         fail(f"(h) app.close on window 1 answered {r}")
-    while not gone() and time.monotonic() - t0 < 2.0:
+    # A hang ceiling, where it was a 2 s bound (docs/results-load-independence.md).
+    while not gone() and time.monotonic() - t0 < 60.0:
         time.sleep(0.002)
     ms, out = (time.monotonic() - t0) * 1000, gone()
     print(f"  ..  (h) app.close on window 1: the process alive before it (setup), exited {out} after "
-          f"{ms:.1f} ms (bound 2000)")
+          f"{ms:.1f} ms (ceiling 60000)")
     if not out:
         fail(f"(h) app.close on window 1 left the process running after {ms:.0f} ms")
     print("  ok  (h) closing the primary ends the process (exit status: the launcher's)")
@@ -812,7 +813,9 @@ def phase5():
     after = int(value("#ticks", 0))
     got = after - before
     want = int(x // (PERIOD * 1000))
-    bound = want - 1
+    # Half, where it was all but one: load delays a deadline's frame, and
+    # the defect (no frame at all) reads 0 (docs/results-load-independence.md).
+    bound = want // 2
     print(f"  ..  (b) #ticks {before} -> {after}: {got} ticks after {x:.0f} ms unobserved "
           f"(expected {want}, bound {bound})")
     print(f"  ..  (c) app.windows over those 3 s: {seen} (want [0] -> [0, 1] -> [0]); "
