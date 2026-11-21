@@ -1104,6 +1104,9 @@ struct Win {
     /// address paid for both on every frame, for answers nothing could
     /// ask for.
     journal: bool,
+    /// The loop runs on X11, the one back end whose expose a frame of our
+    /// own can swallow (M92/T92.67, R-g-desk-10): set at `resumed`.
+    x11: bool,
     /// `app.quit` was answered: leave the loop at the next
     /// `about_to_wait`, which has it in hand (M48/T48.13).
     quit: bool,
@@ -1174,6 +1177,7 @@ impl Win {
             #[cfg(feature = "hot")]
             hot: None,
             journal: false,
+            x11: false,
             quit: false,
             frames: (0, 0),
             next_key: first + 1,
@@ -3041,6 +3045,7 @@ impl Win {
     /// windows are back, so a hook that asks for a frame gets one. Not at
     /// launch, which is not a resume.
     fn resumed_impl(&mut self, event_loop: &ActiveEventLoop) {
+        self.x11 = on_x11(event_loop);
         for i in 0..self.slots.len() {
             if self.slots[i].window.is_none() && self.slots[i].key != windows::WINDOWLESS {
                 self.open_window(event_loop, i);
@@ -3298,13 +3303,22 @@ impl Win {
                 // changed nothing, skipped its present, and left the
                 // uncovered area as the server cleared it
                 // (`just motion-present`'s expose case, first run).
-                if matches!(
-                    event,
-                    WindowEvent::CursorEntered { .. }
-                        | WindowEvent::CursorLeft { .. }
-                        | WindowEvent::Focused(_)
-                        | WindowEvent::Moved(_)
-                ) {
+                //
+                // **Only on X11, and only the two that ask a frame
+                // themselves** (M92/T92.67, R-g-desk-10). It forced a
+                // whole-window present on every move, focus change and
+                // crossing on every platform. A compositor (Wayland,
+                // macOS, Windows) loses no window's pixels, and on X11 an
+                // expose that comes alone is the platform's own redraw,
+                // which presents (`pacing::present_needed`): only an event
+                // that asks a frame of its own can fold the expose into it.
+                // A move asks none (it posts nothing), nor does an
+                // occlusion, and a pointer leaving goes with a cover, not
+                // an uncover. `just motion-present` moves the window ten
+                // times and asks for no present.
+                if self.x11
+                    && matches!(event, WindowEvent::CursorEntered { .. } | WindowEvent::Focused(_))
+                {
                     slot.must_present = true;
                     if let Some(w) = &slot.window {
                         w.request_redraw();
@@ -3329,6 +3343,21 @@ impl Win {
                 }
             }
         }
+    }
+}
+
+/// **Whether the loop is on X11** (M92/T92.67): winit's own answer where
+/// it is built with X11, and false everywhere else.
+fn on_x11(event_loop: &ActiveEventLoop) -> bool {
+    #[cfg(all(feature = "x11", unix, not(any(target_os = "macos", target_os = "ios", target_os = "android", target_os = "redox"))))]
+    {
+        use winit::platform::x11::ActiveEventLoopExtX11;
+        event_loop.is_x11()
+    }
+    #[cfg(not(all(feature = "x11", unix, not(any(target_os = "macos", target_os = "ios", target_os = "android", target_os = "redox")))))]
+    {
+        let _ = event_loop;
+        false
     }
 }
 

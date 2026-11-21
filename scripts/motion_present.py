@@ -18,6 +18,9 @@ without drawing a frame, so reading it does not move it.
    and goes away; the surface read back from the server must then equal
    the canvas. Under a compositor there is no expose at all, and the
    check still holds.
+4. **Ten moves** (M92/T92.67, R-g-desk-10): ten synthetic
+   ConfigureNotify events, as a window manager sends for a move, present
+   nothing (bound 0), and the surface is still the canvas.
 
 Usage: motion_present.py PORT LEG
 """
@@ -202,4 +205,49 @@ surface, canvas = sha("surface"), sha(None)
 print(f"motion-present [{leg}]: covered and uncovered: {p1 - p0} present(s), {k1 - k0} redraw(s) skipped; "
       f"surface {'==' if surface == canvas else '!='} canvas", flush=True)
 assert surface == canvas, f"motion-present [{leg}]: after an expose the surface does not show the window's frame"
+
+# 4. Ten moves (M92/T92.67, R-g-desk-10): a window moved loses none of its
+# pixels, so a move presents nothing. The forced present a move took was
+# the X11 expose workaround's, applied to every event in its list on
+# every platform. **Synthetic**, as a window manager's are: winit reports
+# `Moved` only for a synthetic ConfigureNotify (a real one, with no
+# window manager to send the other, is relative to the parent and moves
+# nothing), and that is the event a moved window gets on a desktop. The
+# pointer is put off the window first, so no hover change presents; the
+# surface must still be the canvas after.
+from Xlib.protocol import event as xevent
+sc = d.screen()
+xtest.fake_input(d, X.MotionNotify, x=sc.width_in_pixels - 2, y=sc.height_in_pixels - 2)
+d.sync()
+time.sleep(0.6)
+over = over_us()
+# One synthetic ConfigureNotify where the window already is, before
+# anything is counted: winit answers the first one it sees with a
+# `Resized` of the same size (its state had no synthetic position yet),
+# which presents, as a resize must. A desktop's window manager sends that
+# one when it maps the window; the moves after it are what is counted.
+def configure(x):
+    e = xevent.ConfigureNotify(window=win, event=win, x=x, y=oy, width=g.width, height=g.height,
+                               border_width=0, above_sibling=X.NONE, override=False)
+    win.send_event(e, event_mask=X.StructureNotifyMask, propagate=False)
+    d.sync()
+
+
+configure(ox)
+time.sleep(0.6)
+q0, _ = presents()
+time.sleep(1.5)
+p0, k0 = presents()
+for i in range(10):
+    configure(ox + 10 * (i + 1))
+    time.sleep(0.15)
+time.sleep(0.8)
+p1, k1 = presents()
+surface, canvas = sha("surface"), sha(None)
+assert not over, f"motion-present [{leg}]: setup: the pointer is still over the window"
+print(f"motion-present [{leg}]: ten synthetic moves, the pointer off the window: {p1 - p0} present(s) "
+      f"(bound 0), {k1 - k0} redraw(s) skipped; {p0 - q0} in the 1.5 s before them; surface "
+      f"{'==' if surface == canvas else '!='} canvas", flush=True)
+assert p1 - p0 == 0, f"motion-present [{leg}]: moving the window presented {p1 - p0} frames: a move is not an expose (R-g-desk-10)"
+assert surface == canvas, f"motion-present [{leg}]: after the moves the surface does not show the window's frame"
 print(f"motion-present [{leg}]: pass", flush=True)

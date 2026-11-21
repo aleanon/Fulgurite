@@ -460,6 +460,17 @@ on a private Xephyr display; counts from the window's `app.presents`.
   12 motions presents exactly **1** frame (the hover shade; 12 with every
   frame presented); a window covered and uncovered by another presents
   (3 frames) and the surface read back from the server equals the canvas.
+- **A move presents nothing** (M92/T92.67, R-g-desk-10). The expose
+  workaround forced a whole-window present on every `Moved`, `Focused`,
+  `CursorEntered` and `CursorLeft`, on every platform. It keeps only the
+  two that ask a frame of their own, on X11, where an expose can fold into
+  that frame; an expose that comes alone is a platform redraw and
+  presents anyway. Case 4 sends ten synthetic ConfigureNotify events, as
+  a window manager does for a move (winit reports `Moved` for no other),
+  with the pointer off the window: **10** presents before, **0** after,
+  both strategies, the surface still the canvas; and the cover case
+  above still equal. The reduction on Wayland, macOS and Windows, where
+  the forced presents also went, is not on this machine.
 
 ### While the panic screen is up
 
