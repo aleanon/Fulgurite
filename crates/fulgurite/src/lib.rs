@@ -107,10 +107,10 @@
 //! `#[bind]` keeps the two in agreement, and the frame loop runs it
 //! between input and layout so it cannot be forgotten.
 //!
-//! Off-table constructs — [`Repeat`](repeat::Repeat),
-//! [`List`], [`Either`], [`Dyn`] —
+//! Off-table constructs — `Repeat`,
+//! `List`, [`Either`], `Dyn` —
 //! keep their instances outside the table's parallel arrays, in an
-//! [`Arena`](arena::Arena). A stylesheet reaches inside them by template
+//! `Arena` (all but `Either` are behind `alloc`). A stylesheet reaches inside them by template
 //! (`style::cascade_deep`); per-instance styling does not exist.
 //!
 //! # Design record

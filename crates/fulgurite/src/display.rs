@@ -8,8 +8,8 @@
 //! `docs/plan-agent-parity.md`'s appendix).
 //!
 //! **There are two seams here, not one.** [`Painter`] is where a widget
-//! *writes*; [`Renderer`] is where a frame is *read*. Until M10a a
-//! widget wrote into a concrete [`DisplayList`] and the two were
+//! *writes*; `Renderer` (behind `alloc`) is where a frame is *read*. Until M10a a
+//! widget wrote into a concrete `DisplayList` (behind `alloc`) and the two were
 //! conflated — which meant painting required an allocator whether or not
 //! anything wanted a list. Collecting into a `DisplayList` is now one
 //! implementation of `Painter` among others.
@@ -68,7 +68,7 @@ const K: u64 = 0x9E37_79B9_7F4A_7C15;
 
 /// A 64-bit hash of a byte string: **the one text identity** in this
 /// crate (M46/T46.1). `Recording::text_spaced` (retention),
-/// [`DisplayList::hash_from`] (the agent journal's signatures) and
+/// `DisplayList::hash_from` (the agent journal's signatures, behind `alloc`) and
 /// `FoldedText::fold_of` (the `Button`/`Badge`/`Chip` memo key) all call
 /// it, so the three cannot disagree about when two strings are the same.
 ///
@@ -182,7 +182,7 @@ fn has_area(r: Rect) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Cmd {
     Rect { rect: Rect, color: Color },
-    /// `text` indexes [`DisplayList::text`].
+    /// `text` indexes `DisplayList::text` (behind `alloc`).
     ///
     /// `line_height` is the run's line pitch in **sixteenths of `size`**
     /// (16 = 1.0×, 24 = 1.5×), and `0` means the face's own spacing —
@@ -301,7 +301,7 @@ pub enum Cmd {
     /// (`docs/plan-paint-vocabulary.md`, Decisions).
     ///
     /// **The elements live in the list, as `Text`'s bytes do**: `els` is
-    /// `(offset, len)` into [`DisplayList::paths`], already through the
+    /// `(offset, len)` into `DisplayList::paths` (behind `alloc`), already through the
     /// path's transform (and [`Scaled`]'s scale), so a renderer reads
     /// device coordinates and never sees an [`Affine`]. `rect` is the ink:
     /// the transformed control-point box grown by `width / 2`, which
@@ -314,7 +314,7 @@ pub enum Cmd {
     /// under the 56 B payload that sets `Cmd`'s size.
     ///
     /// [`Cmd::hash_into`] folds `els.1` and **never the offset** — the
-    /// M27/T27.3 rule `Text` follows — and [`DisplayList::hash_from`]
+    /// M27/T27.3 rule `Text` follows — and `DisplayList::hash_from`
     /// folds the elements themselves.
     Path { rect: Rect, els: (u32, u32), fill: Color, stroke: Color, width: f32 },
     /// Opens a **custom-shader bracket** over `rect` — M83/T83.3
@@ -971,7 +971,7 @@ pub struct PathPaint {
 
 /// The box of every point of `els` through `xf`, control points
 /// included, **not** grown by any stroke: `None` when there is no point,
-/// or one is not finite. [`DisplayList::path`] and `Recording::path` both
+/// or one is not finite. `DisplayList::path` (behind `alloc`) and `Recording::path` both
 /// call it, so the list's ink and retention's cannot disagree about where
 /// a path is.
 pub fn path_bounds(els: &[PathEl], xf: &Affine) -> Option<Rect> {
@@ -993,7 +993,7 @@ pub fn path_bounds(els: &[PathEl], xf: &Affine) -> Option<Rect> {
 
 /// A content hash of a path's elements — M82/T82.5: each element's tag
 /// and every coordinate's bits, seeded with the count. What
-/// [`DisplayList::hash_from`] folds for a [`Cmd::Path`] (whose own
+/// `DisplayList::hash_from` (behind `alloc`) folds for a [`Cmd::Path`] (whose own
 /// [`Cmd::hash_into`] sees only the count) and what `Recording::path`
 /// folds, so retention and the journal agree about when two paths are the
 /// same.
@@ -1234,10 +1234,10 @@ impl Cmd {
 /// Where a widget's `paint` puts what it draws — M10a.
 ///
 /// `Node::paint` writes through this rather than into a concrete
-/// [`DisplayList`], so the **caller owns the storage**. That is the
+/// `DisplayList` (behind `alloc`), so the **caller owns the storage**. That is the
 /// shape this crate has now chosen four times, for the same reason each
 /// time: [`crate::TextMeasure`] (T5.2), [`crate::GlyphSink`] (T7.2b),
-/// [`Renderer`], and this. A desktop host collects into a
+/// `Renderer`, and this. A desktop host collects into a
 /// `DisplayList`; a host with no allocator implements this directly on
 /// a rasteriser and builds no list at all.
 ///
@@ -1248,7 +1248,7 @@ impl Cmd {
 /// (`docs/plan-architecture-v2.md` M10a).
 ///
 /// **Text arrives as `&str`, not as a range.** `Cmd::Text` carries a
-/// `(offset, len)` into [`DisplayList::text`], which only a collector
+/// `(offset, len)` into `DisplayList::text`, which only a collector
 /// can assign; an immediate-mode implementation has nowhere to intern
 /// it. So the trait takes the bytes and `DisplayList`'s impl does the
 /// interning it already did.
@@ -1377,7 +1377,7 @@ pub trait Painter {
     /// forwards its inner painter's answer; a leaf with no table (the
     /// firmware's `Checksum`, a test sink) answers `&[]` and paints the
     /// flat background alone. `DisplayList` answers what the host gave
-    /// [`DisplayList::set_fills`]. Accepted firmware growth by owner
+    /// `DisplayList::set_fills` (behind `alloc`). Accepted firmware growth by owner
     /// decision D6 (`docs/plan-iced-roadmap.md`).
     fn fills(&self) -> &[crate::style::Fill];
 

@@ -84,7 +84,7 @@ impl NodeDesc {
     /// its item's table as a `const` (`crate::widget::table_has_flag`):
     /// only an item type that can defer is painted with
     /// [`crate::display::Painter::in_arena`] around it, and only its
-    /// [`crate::widget::Node::arena_node`] resolves a node. For any other
+    /// `Node::arena_node` (behind `alloc`) resolves a node. For any other
     /// item both compile away. That is not a nicety: resolving a node
     /// hands out `&dyn Node`, which instantiates a vtable for the item
     /// type, and in the frame arm a `List<Label>` whose labels gained one
@@ -181,7 +181,7 @@ pub const NO_PARENT: u32 = u32::MAX;
 
 /// Deepest recursion the framework accepts. A tree deeper than this
 /// fails to compile (the derive asserts `DEPTH <= MAX_DEPTH`) — with
-/// [`crate::hatch::Dyn`] the documented exception, since type erasure
+/// `Dyn` (behind `alloc`) the documented exception, since type erasure
 /// hides its content's depth from that arithmetic.
 ///
 /// **This is a runaway-recursion backstop, not a stack budget**, and

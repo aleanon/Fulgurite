@@ -82,7 +82,7 @@
 //! # Why a type parameter and not a feature
 //!
 //! `docs/plan-architecture-v2.md` T8b.0. Briefly: [`Rebuild`] must stay
-//! alive as the oracle [`Incremental`] is tested against — "same pixels
+//! alive as the oracle `Incremental` (behind `alloc`) is tested against — "same pixels
 //! for the same input" is not a test a cargo feature lets you write,
 //! because the two would never be in one binary. Memory is not the
 //! argument; correctness surface is.
@@ -404,7 +404,7 @@ impl Iterator for RegionIter {
 /// How much of the previous frame a host keeps.
 ///
 /// Implemented four times: [`Rebuild`] keeps nothing and always
-/// reports [`Damage::All`]; [`Incremental`] keeps one `(hash, ink)` per
+/// reports [`Damage::All`]; `Incremental` keeps one `(hash, ink)` per
 /// command in a `Vec`; [`Streaming`] keeps the same in a fixed array,
 /// for a host with no allocator; and [`crate::driver::Digest`] folds the
 /// stream so two hosts can be compared.
@@ -862,7 +862,7 @@ impl Retention for Incremental {
 }
 
 /// Retain `(hash, ink)` for up to `N` commands in a fixed array — the
-/// allocator-free half of [`Incremental`] (M13/T13.8).
+/// allocator-free half of `Incremental` (behind `alloc`) (M13/T13.8).
 ///
 /// `N` commands cost `N * 24` bytes and no heap at all: `Streaming<256>`
 /// is **6,680 B**, against the 128 KB the M13 device has
@@ -876,7 +876,7 @@ impl Retention for Incremental {
 /// derived.
 ///
 /// **And this strategy keeps *one* buffer, deliberately.**
-/// [`Incremental`] gained a second in T26.11 so it can align two
+/// `Incremental` gained a second in T26.11 so it can align two
 /// streams whose lengths differ, which is what stops a popup repainting
 /// the window. Doing the same here would take `Streaming<256>` to
 /// 13 KB — a tenth of the M13 device's RAM — for a strategy whose whole
@@ -886,7 +886,7 @@ impl Retention for Incremental {
 /// R-g-close-48): a command at a position the previous frame did not
 /// reach is new, and the positions a shorter frame left are damaged with
 /// the ink their slots still hold. So a command inserted at position `k`
-/// damages every command after it, where [`Incremental`]'s alignment
+/// damages every command after it, where `Incremental`'s alignment
 /// damages only the insertion, and a caret shown at the end of a field
 /// costs the field and what follows it, not the panel. Until T92.66 any
 /// length change answered [`Damage::All`]. It still does after a frame

@@ -887,7 +887,7 @@ pub type InputQueue<const CAP: usize> = InputRing<[Event; CAP]>;
 ///
 /// [`InputQueue<CAP>`] is this over an inline array, which is the form a
 /// device uses and the only one below `alloc`. A host with an allocator
-/// can hold its slots in a `Vec` instead ([`InputRing::with_capacity`]),
+/// can hold its slots in a `Vec` instead (`InputRing::with_capacity`, behind `alloc`),
 /// so its capacity is a number the program gives rather than a type
 /// parameter of everything that holds the host. The std host's queue was
 /// a constant 64 for want of this.
@@ -1274,7 +1274,7 @@ pub trait App: Sized {
     /// (`docs/events-decision.md`, "A row bind is lent the state").
     ///
     /// Layout borrows the tree mutably, and a
-    /// [`Repeat`](crate::repeat::Repeat)'s bind runs inside layout, so
+    /// `Repeat`'s bind runs inside layout, so
     /// the state a bind reads has to be lent in the same borrow. The
     /// frame driver calls this once per layout and puts the second half
     /// on [`LayoutCx`](crate::cx::LayoutCx), where a `Repeat<Row, S>`

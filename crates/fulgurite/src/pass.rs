@@ -91,7 +91,7 @@ pub fn default_styles<W: Widget>(tree: &W) -> Vec<Style> {
 
 /// Write a tree's default styles into caller-owned storage.
 ///
-/// The alloc-free half of [`default_styles`], and the reason M13's
+/// The alloc-free half of `default_styles` (behind `alloc`), and the reason M13's
 /// static path is reachable at all: `default_styles` returning a `Vec`
 /// was the only way to build a style array, so an app that owned its
 /// own `[Style; N]` still had to allocate one to fill it
@@ -142,7 +142,7 @@ pub fn measure<W: Node + ?Sized>(
 /// Paint the whole tree into `out`.
 ///
 /// `out` is a [`crate::Painter`], so this is equally the entry point
-/// for a host that collects a [`crate::DisplayList`] and for one that
+/// for a host that collects a `DisplayList` (behind `alloc`) and for one that
 /// rasterises immediately and keeps nothing.
 pub fn paint<W: Node + ?Sized>(tree: &W, st: &[NodeState], out: &mut dyn Painter) {
     tree.paint(st, 0, out);
@@ -204,7 +204,7 @@ pub fn paint_overlaid<W: Node + ?Sized, O: crate::overlay::OverlaySink>(
 ///
 /// A main-table deferral is `tree.node(i)` over `st` at `i`. One made
 /// inside an arena ([`Deferred::inner`](crate::overlay::Deferred)) is the
-/// owner's [`Node::arena_node`]: the
+/// owner's `Node::arena_node` (behind `alloc`): the
 /// item's node over the item's states at its item-local index. `None`
 /// when the row is no longer materialized. Phase 2, the overlay hit test
 /// and the pass's dismissals all go through this, so the three cannot

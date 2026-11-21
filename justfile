@@ -529,12 +529,13 @@ check-extra: floats thumb wire32 index32 stack gpu simd threads book agent-symbo
     # M92/T92.94 (R-g-close-46): the alloc tier's docs. A link to an item
     # only `std` has (`Node::take_menu`, `App::job_for`, the request
     # queue) resolves in every build above and failed here: 5 unresolved
-    # links, and no recipe built this tier. The core's leaf tier is not
-    # held: it reads 30, mostly module docs naming the arena containers
-    # and the display list (R-g-close-51). The firmware fixture is, on the
-    # leaf tier it builds on (M92/T92.96): it linked the core's
-    # `DisplayList`, which that tier lacks.
+    # links, and no recipe built this tier. The firmware fixture's leaf
+    # tier is held too (M92/T92.96): it linked the core's `DisplayList`,
+    # which that tier lacks. And the core's own leaf tier (M92/T92.100,
+    # R-g-close-51): 30 unresolved links in eight files, module docs
+    # naming the arena containers, the display list and `Incremental`.
     RUSTDOCFLAGS="-D warnings" cargo doc -p fulgurite --no-deps --no-default-features --features alloc
+    RUSTDOCFLAGS="-D warnings" cargo doc -p fulgurite --no-deps --no-default-features
     RUSTDOCFLAGS="-D warnings" cargo doc -p embedded --no-deps
     cargo build --release -p binsize
     @ls -l target/release/binsize | awk '{print "binsize: " $5 " bytes"}'

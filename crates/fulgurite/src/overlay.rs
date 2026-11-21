@@ -60,7 +60,7 @@ pub const MAX_ROUNDS: usize = 4;
 /// `inner` = the row and the item-local node — exactly the pair a hit
 /// inside that item answers, so [`Handlers`](crate::event::Handlers)
 /// routes a press on the overlay the way it routes one on the row.
-/// [`Node::arena_node`](crate::widget::Node::arena_node) resolves it.
+/// `Node::arena_node` (behind `alloc`) resolves it.
 ///
 /// One level, as `Hit::inner` is: an arena inside an arena's item is
 /// refused (the popup paints inline, clipped), for the reason an inner

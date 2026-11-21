@@ -64,7 +64,7 @@ pub trait Node {
     ///
     /// `&mut dyn Painter`, not `&mut DisplayList`, since M10a: a widget
     /// describes *what* to draw and does not name where it goes. A
-    /// desktop host collects into a [`crate::DisplayList`]; a host with
+    /// desktop host collects into a `DisplayList` (behind `alloc`); a host with
     /// no allocator implements [`crate::Painter`] on a rasteriser and
     /// no list is ever built. The renderer likewise never appears in a
     /// widget signature — it consumes the list afterwards.
@@ -734,7 +734,7 @@ pub trait Widget: Node {
     /// [`crate::desc::MAX_DEPTH`] by the derive, so a statically-typed
     /// tree that could overflow the stack does not compile.
     ///
-    /// **One exception:** [`crate::hatch::Dyn`] erases its content's
+    /// **One exception:** `Dyn` (behind `alloc`) erases its content's
     /// type, so the content's depth cannot reach this arithmetic. `Dyn`
     /// reports a constant and checks its content at construction
     /// instead; a shallow island nested deeply is not caught. See its
