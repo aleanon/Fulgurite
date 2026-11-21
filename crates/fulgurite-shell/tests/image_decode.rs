@@ -18,6 +18,8 @@
 // the reason is at the library root's attribute, R-g-close-54).
 #![cfg_attr(target_os = "android", allow(clippy::missing_const_for_thread_local))]
 
+#[path = "support/patience.rs"]
+mod patience;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::borrow::Cow;
 use std::cell::Cell;
@@ -333,7 +335,7 @@ fn a_huge_screen_is_refused_before_its_canvas_is_allocated() {
         if let Ok(r) = rx.try_recv() {
             break Some(r);
         }
-        if REFUSED.load(SeqCst) || t.elapsed() > Duration::from_secs(10) {
+        if REFUSED.load(SeqCst) || t.elapsed() > patience::HANG {
             break None;
         }
         std::thread::sleep(Duration::from_millis(1));

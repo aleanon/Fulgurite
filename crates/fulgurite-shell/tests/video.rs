@@ -11,6 +11,8 @@
 //! live half is
 //! `scripts/drive/widgets/video.py` (`just widget-drive Video`).
 
+#[path = "support/patience.rs"]
+mod patience;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -82,7 +84,7 @@ impl Clock for Stepped {
     }
     fn sleep(d: Duration) {
         let k = SLEPT.fetch_add(1, Ordering::SeqCst) + 1;
-        let give_up = Instant::now() + Duration::from_secs(5);
+        let give_up = Instant::now() + patience::HANG;
         while APPLIED.load(Ordering::SeqCst) < k && Instant::now() < give_up {
             std::thread::sleep(Duration::from_micros(200));
         }
@@ -287,7 +289,7 @@ fn a_feed_is_paced_to_its_pts() {
     let key = VideoKey { source: 0, seek: 1, start_ms: 0 }.pack();
     h.app.st.subs.declare(KIND, key);
     // A wall-clock bound on the setup only: nothing below is judged by it.
-    let end = Instant::now() + Duration::from_secs(20);
+    let end = Instant::now() + patience::HANG;
     while h.app.st.arrived.len() < 21 && Instant::now() < end {
         h.pump();
         std::thread::sleep(Duration::from_millis(1));

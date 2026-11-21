@@ -16,10 +16,12 @@
 //! `tests/outbox.rs` has the host's own reading (`Host::refusals`), and
 //! `fixtures/embedded/tests/timer.rs` the tables without `std`.
 
+#[path = "support/patience.rs"]
+mod patience;
 use std::collections::HashSet;
 use std::sync::Mutex;
 use std::thread::ThreadId;
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 
 use fulgurite::deferred::{AnyOutbox, AnySubs, AnyTimers, Descriptor, Outbox, Subs, Timers};
 use fulgurite::event::App;
@@ -59,10 +61,27 @@ struct Tight {
 /// Which threads ran a [`place`] job. A static because a job is a
 /// non-capturing `fn`; one test uses this kind.
 static RAN_ON: Mutex<Vec<ThreadId>> = Mutex::new(Vec::new());
+/// When set, a [`place`] job waits until two have run at once: the
+/// overlap the many-worker arm needs, made an order rather than left to
+/// two 30 ms sleeps happening to coincide (docs/results-load-independence.md).
+static OVERLAP: AtomicBool = AtomicBool::new(false);
+/// [`place`] bodies running now, and the most at once.
+static RUNNING: AtomicUsize = AtomicUsize::new(0);
+static PEAK: AtomicUsize = AtomicUsize::new(0);
 
 fn place(d: Descriptor, tx: &fulgurite::inbox::Sender<u64>) {
     RAN_ON.lock().unwrap().push(std::thread::current().id());
-    std::thread::sleep(Duration::from_millis(30));
+    PEAK.fetch_max(RUNNING.fetch_add(1, SeqCst) + 1, SeqCst);
+    if OVERLAP.load(SeqCst) {
+        // A pool that runs one job at a time never gets here twice at
+        // once; the hang ceiling then ends the job and the run fails on
+        // its thread count.
+        if patience::within(patience::HANG / 2, || PEAK.load(SeqCst) >= 2).is_none() {
+            // Once is enough to fail the run; the rest do not wait again.
+            OVERLAP.store(false, SeqCst);
+        }
+    }
+    RUNNING.fetch_sub(1, SeqCst);
     let _ = tx.send(d.payload);
 }
 
@@ -188,9 +207,10 @@ fn the_agent_publishes_what_each_table_refused() {
     assert_eq!(repairs, serde_json::json!(0), "the session does not forward `layout_repairs`");
 }
 
-/// **`Program::workers` sizes the window's pool.** Six 30 ms jobs asked
-/// for in one frame run on one thread under `workers(1, 0)` and on
-/// three under `workers(3, 0)`; the pool was "the machine's parallelism,
+/// **`Program::workers` sizes the window's pool.** Six jobs asked for
+/// two a frame run on one thread under `workers(1, 0)`, and on more than
+/// one under `workers(3, 0)`, where each job waits until two have run at
+/// once (so the overlap is set up, not a race of 30 ms sleeps); the pool was "the machine's parallelism,
 /// between 2 and 4" for every program, so one worker could not be asked
 /// for.
 ///
@@ -201,6 +221,8 @@ fn a_programs_workers_are_the_pool_its_window_installs() {
     let mut seen = Vec::new();
     for cap in [1usize, 3] {
         RAN_ON.lock().unwrap().clear();
+        PEAK.store(0, SeqCst);
+        OVERLAP.store(cap > 1, SeqCst);
         let program = application(Tight::default).size(200, 100).workers(cap, 0);
         let mut s = Local::from_program(program, Crashing);
         s.frame(0.0, 200, 100);
@@ -210,12 +232,11 @@ fn a_programs_workers_are_the_pool_its_window_installs() {
             }
             s.frame(0.0, 200, 100);
         }
-        let t0 = Instant::now();
-        while s.host.app.landed < 6 {
-            assert!(t0.elapsed() < Duration::from_secs(10), "setup: only {} of 6 jobs landed", s.host.app.landed);
-            std::thread::sleep(Duration::from_millis(5));
+        let landed = patience::within(patience::HANG, || {
             s.frame(5.0, 200, 100);
-        }
+            s.host.app.landed >= 6
+        });
+        assert!(landed.is_some(), "setup: only {} of 6 jobs landed", s.host.app.landed);
         let ran: HashSet<ThreadId> = RAN_ON.lock().unwrap().iter().copied().collect();
         println!("workers({cap}, 0): 6 jobs ran on {} thread(s) (bound {cap})", ran.len());
         seen.push(ran.len());

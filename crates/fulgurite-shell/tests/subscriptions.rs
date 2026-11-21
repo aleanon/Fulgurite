@@ -16,6 +16,8 @@
 //! what it sent (`Host::stopped_dropped`). T84.5 pinned the gap green;
 //! T84.7 flipped it (`docs/plan-images-in-motion.md`).
 
+#[path = "support/patience.rs"]
+mod patience;
 use fulgurite::event::App;
 use fulgurite::prelude::*;
 use fulgurite_widgets::prelude::*;
@@ -109,8 +111,9 @@ static STUBBORN_RELEASE: std::sync::atomic::AtomicBool = std::sync::atomic::Atom
 
 fn hold(_d: Descriptor, tx: &fulgurite::inbox::Sender<u64>) {
     HOLDING.fetch_add(1, Ordering::SeqCst);
-    // A ceiling, so a worker nobody stops still ends: 10 s.
-    for _ in 0..5_000 {
+    // A ceiling, so a worker nobody stops still ends: 2 min, past any
+    // wait in this file (docs/results-load-independence.md).
+    for _ in 0..60_000 {
         if tx.is_stopped() {
             break;
         }
@@ -123,8 +126,8 @@ fn stubborn(_d: Descriptor, _tx: &fulgurite::inbox::Sender<u64>) {
     STUBBORN_STARTED.fetch_add(1, Ordering::SeqCst);
     let now = STUBBORN_LIVE.fetch_add(1, Ordering::SeqCst) + 1;
     STUBBORN_PEAK.fetch_max(now, Ordering::SeqCst);
-    // Never asks `is_stopped`. A 30 s ceiling so a failed run still ends.
-    for _ in 0..15_000 {
+    // Never asks `is_stopped`. A 2 min ceiling so a failed run still ends.
+    for _ in 0..60_000 {
         if STUBBORN_RELEASE.load(Ordering::SeqCst) {
             break;
         }
@@ -304,12 +307,10 @@ fn ticking(app: Work, key: u64) -> Host<Work, Rebuild> {
     h.set_spawner(Box::new(Threads::new(4, 32)));
     h.pump();
     h.app.subs.declare(TICKER, key);
-    let begun = std::time::Instant::now();
-    while h.app.landed.is_empty() {
-        assert!(begun.elapsed().as_secs() < 5, "setup: the ticker's first message never landed");
+    patience::until("setup: the ticker's first message landing", || {
         h.pump();
-        std::thread::sleep(std::time::Duration::from_millis(1));
-    }
+        !h.app.landed.is_empty()
+    });
     h
 }
 
@@ -322,10 +323,12 @@ fn ticking(app: Work, key: u64) -> Host<Work, Rebuild> {
 /// "After the stop" is from the frame whose diff stops it: that frame's
 /// drain runs after its diff (`Host::pump_with`), so a message it applies
 /// was applied after the stop, and the drain sees the flag the diff just
-/// set. **The test waits 35 ms before that frame**, so the ticker has
-/// sent into the inbox meanwhile and the drain's drop has something to
-/// drop — without the wait the stopping frame finds the queue empty and
-/// a drain that ignored the flag would pass. That something was waiting
+/// set. **The test waits before that frame until the ticker has sent
+/// into the inbox again**, so the drain's drop has something to drop —
+/// without the wait the stopping frame finds the queue empty and a drain
+/// that ignored the flag would pass. It was a 35 ms sleep, which a loaded
+/// machine can spend without running the ticker at all
+/// (docs/results-load-independence.md). That something was waiting
 /// (iterations before the stop exceed what landed) is asserted as setup
 /// for that reason, and `stopped_dropped` must account for it.
 #[test]
@@ -335,7 +338,8 @@ fn a_stopped_subscription_stops() {
     assert!(h.app.subs.as_slice().is_empty(), "setup: the application did not un-declare its subscription");
     assert_eq!(h.subscription_counts(), (1, 0), "setup: stopped before the next frame's diff");
 
-    std::thread::sleep(std::time::Duration::from_millis(35));
+    let landed0 = h.app.landed.len();
+    patience::until("setup: the ticker sending again before the stop", || ticks(KEY) > landed0);
     // The frame that stops it, and everything from it on.
     let landed_at_stop = h.app.landed.len();
     let ticks_at_stop = ticks(KEY);
@@ -390,16 +394,11 @@ fn a_stopped_subscription_stops() {
 fn a_declared_subscription_keeps_delivering() {
     const KEY: u64 = 2;
     let mut h = ticking(Work::default(), KEY);
-    let begun = std::time::Instant::now();
-    while h.app.landed.len() < TICKER_LIMIT as usize {
-        assert!(
-            begun.elapsed().as_secs() < 5,
-            "a declared subscription stopped delivering at {} of {TICKER_LIMIT}",
-            h.app.landed.len()
-        );
-        std::thread::sleep(std::time::Duration::from_millis(2));
+    let all = patience::within(patience::HANG, || {
         h.pump();
-    }
+        h.app.landed.len() >= TICKER_LIMIT as usize
+    });
+    assert!(all.is_some(), "a declared subscription stopped delivering at {} of {TICKER_LIMIT}", h.app.landed.len());
     println!(
         "declared throughout: {} of {TICKER_LIMIT} messages applied, {} iterations, {} dropped as stopped",
         h.app.landed.len(),
@@ -422,11 +421,18 @@ fn a_rekeyed_subscription_delivers_only_the_new_key() {
     let mut h = ticking(Work { rekey_after_first: Some(NEW), ..Work::default() }, OLD);
     assert_eq!(h.app.subs.as_slice(), &[(TICKER, NEW)], "setup: the application did not re-key");
 
-    std::thread::sleep(std::time::Duration::from_millis(35));
+    let landed0 = h.app.landed.len();
+    patience::until("setup: the old key's ticker sending again before the change", || ticks(OLD) > landed0);
     let landed_at_change = h.app.landed.len();
     let old_ticks_at_change = ticks(OLD);
     h.pump();
     assert_eq!(h.subscription_counts(), (2, 1), "setup: the diff did not stop the old key and start the new");
+    // The new key delivers when its job runs, which a loaded machine
+    // may take a while to do: waited for, not assumed within 200 ms.
+    let _ = patience::within(patience::HANG, || {
+        h.pump();
+        h.app.landed[landed_at_change..].iter().any(|m| *m / 1000 == NEW)
+    });
     for _ in 0..20 {
         std::thread::sleep(std::time::Duration::from_millis(10));
         h.pump();
@@ -463,7 +469,6 @@ fn a_rekeyed_subscription_delivers_only_the_new_key() {
 /// set, and the pool is the two-worker one the finding names.
 #[test]
 fn two_endless_subscriptions_leave_a_timer_room_on_a_two_worker_pool() {
-    use std::time::{Duration, Instant};
     let pool = Threads::new(2, 32);
     assert_eq!(pool.cap(), 2, "setup: a two-worker pool");
     let mut h: Host<Work, Rebuild> = Host::new(Work::default(), 100, 50);
@@ -472,38 +477,39 @@ fn two_endless_subscriptions_leave_a_timer_room_on_a_two_worker_pool() {
     h.app.subs.declare(HOLD, 1);
     h.app.subs.declare(HOLD, 2);
     h.pump();
-    let begun = Instant::now();
-    while HOLDING.load(Ordering::SeqCst) < 2 {
-        assert!(begun.elapsed() < Duration::from_secs(2), "setup: both subscriptions never started");
-        std::thread::sleep(Duration::from_millis(1));
-    }
+    patience::until("setup: both subscriptions starting", || HOLDING.load(Ordering::SeqCst) >= 2);
     assert_eq!(h.subscriptions_running(), 2, "setup: two subscriptions running");
 
-    // A 20 ms timer for 400 ms of real time: about twenty firings.
+    // A 20 ms timer over twenty stepped periods, each pumped until its
+    // result lands: a pool the subscriptions hold never lands one, and
+    // the period's wait gives up. It was 400 ms of wall clock with a
+    // bound of 5 landings (docs/results-load-independence.md).
+    const PERIODS: usize = 20;
     assert!(h.app.timers.every(TICK, 1, 20.0), "setup: the timer was accepted");
-    let mut last = Instant::now();
-    let run = Instant::now();
-    while run.elapsed() < Duration::from_millis(400) {
-        std::thread::sleep(Duration::from_millis(5));
-        let dt = last.elapsed().as_secs_f32() * 1e3;
-        last = Instant::now();
-        h.tick(dt);
-        h.pump();
+    let tick_count = |h: &Host<Work, Rebuild>| h.app.landed.iter().filter(|m| **m >= TICK_MARK).count();
+    for k in 1..=PERIODS {
+        h.tick(20.0);
+        let landed = patience::within(patience::HANG / 4, || {
+            h.pump();
+            tick_count(&h) >= k
+        });
+        if landed.is_none() {
+            break;
+        }
     }
-    let fired = h.app.landed.iter().filter(|m| **m >= TICK_MARK).count();
+    let fired = tick_count(&h);
 
     // Then stop the timer: what is in flight must settle.
     h.app.timers.cancel(TICK, 1);
-    let settling = Instant::now();
     let mut unsettled = h.in_flight_unsubscribed();
-    while unsettled > 0 && settling.elapsed() < Duration::from_millis(500) {
-        std::thread::sleep(Duration::from_millis(2));
+    let _ = patience::within(patience::HANG, || {
         h.pump();
         unsettled = h.in_flight_unsubscribed();
-    }
+        unsettled == 0
+    });
     println!(
         "two endless subscriptions on a 2-worker pool, holding {}: a 20 ms timer landed {fired} \
-         times in 400 ms (bound >= 5); in flight less subscriptions after 500 ms: {unsettled} (want 0)",
+         of {PERIODS} stepped periods (want all); in flight less subscriptions after the wait: {unsettled} (want 0)",
         HOLDING.load(Ordering::SeqCst)
     );
 
@@ -511,9 +517,9 @@ fn two_endless_subscriptions_leave_a_timer_room_on_a_two_worker_pool() {
     h.app.subs.clear();
     h.pump();
 
-    assert!(
-        fired >= 5,
-        "a timer landed {fired} times in 400 ms beside two endless subscriptions: \
+    assert_eq!(
+        fired, PERIODS,
+        "a timer landed {fired} of {PERIODS} periods beside two endless subscriptions: \
          the subscriptions hold every worker (R-core-data-3)"
     );
     assert_eq!(unsettled, 0, "waitSettled never settles: {unsettled} jobs still in flight");
@@ -534,7 +540,7 @@ fn two_endless_subscriptions_leave_a_timer_room_on_a_two_worker_pool() {
 /// their threads are given back and a new subscription starts.
 #[test]
 fn a_stop_ignoring_subscription_cannot_grow_threads_past_the_bound() {
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
     const MAX_LONG: usize = 6;
     const CYCLES: usize = MAX_LONG + 8;
     let mut h: Host<Work, Rebuild> = Host::new(Work::default(), 100, 50);
@@ -547,12 +553,9 @@ fn a_stop_ignoring_subscription_cannot_grow_threads_past_the_bound() {
         h.pump();
     }
     // Let every thread that was started reach its body.
-    let begun = Instant::now();
-    while STUBBORN_STARTED.load(Ordering::SeqCst) < MAX_LONG.min(CYCLES)
-        && begun.elapsed() < Duration::from_secs(2)
-    {
-        std::thread::sleep(Duration::from_millis(1));
-    }
+    let _ = patience::within(patience::HANG, || STUBBORN_STARTED.load(Ordering::SeqCst) >= MAX_LONG.min(CYCLES));
+    // Room for a thread past the bound to show itself. Only the red
+    // direction leans on this; a correct pool starts no more.
     std::thread::sleep(Duration::from_millis(50));
     let (started_subs, stopped_subs) = h.subscription_counts();
     let started = STUBBORN_STARTED.load(Ordering::SeqCst);
@@ -575,21 +578,29 @@ fn a_stop_ignoring_subscription_cannot_grow_threads_past_the_bound() {
 
     // Accept: release them, and a new subscription gets a thread.
     STUBBORN_RELEASE.store(true, Ordering::SeqCst);
-    let begun = Instant::now();
-    while STUBBORN_LIVE.load(Ordering::SeqCst) > 0 && begun.elapsed() < Duration::from_secs(2) {
-        std::thread::sleep(Duration::from_millis(1));
-    }
+    let _ = patience::within(patience::HANG, || STUBBORN_LIVE.load(Ordering::SeqCst) == 0);
     assert_eq!(STUBBORN_LIVE.load(Ordering::SeqCst), 0, "setup: the released bodies ended");
-    std::thread::sleep(Duration::from_millis(20)); // the slots are given back after the body
+    // A slot is given back after its body returns, on that thread, so a
+    // declaration made too soon is refused: retried until one starts,
+    // where a 20 ms sleep guessed at it (docs/results-load-independence.md).
     let before = STUBBORN_STARTED.load(Ordering::SeqCst);
-    h.app.subs.declare(STUBBORN, 999);
-    h.pump();
-    let begun = Instant::now();
-    while STUBBORN_STARTED.load(Ordering::SeqCst) == before && begun.elapsed() < Duration::from_secs(2) {
-        std::thread::sleep(Duration::from_millis(1));
-    }
+    let mut key = 999;
+    let mut tries = 0;
+    let started_one = patience::within(patience::HANG, || {
+        let refused = h.unmodelled_failures();
+        h.app.subs.declare(STUBBORN, key);
+        h.pump();
+        if h.unmodelled_failures() > refused {
+            h.app.subs.clear();
+            h.pump();
+            key += 1;
+            tries += 1;
+            return false;
+        }
+        patience::within(patience::HANG, || STUBBORN_STARTED.load(Ordering::SeqCst) > before).is_some()
+    });
     let after = STUBBORN_STARTED.load(Ordering::SeqCst) - before;
-    println!("after the release: a new subscription started {after} body (want 1)");
+    println!("after the release: a new subscription started {after} body (want 1) after {tries} refused tries, {started_one:?}");
     assert_eq!(after, 1, "a freed bound must let a new subscription start");
     h.app.subs.clear();
     h.pump();

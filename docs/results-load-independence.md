@@ -50,19 +50,19 @@ on. Line numbers are at `cd910692`.
 | widgets `markdown_m69.rs` `set_str_is_linear` | parsing is linear | the same shape | T | fixed |
 | shell `ledger.rs` `a_slow_job_does_not_hold_a_quick_one_back` | a busy worker does not hold a second job | a 400 ms sleep beside a 1 ms job and a 300 ms bound | O | fixed |
 | shell `ledger.rs` `threads_jobs_leave_the_ledger_when_they_land` | the ledger empties | a 5 s ceiling | C | fixed |
-| shell `timers.rs` `a_huge_dt_returns_within_the_watchdog` | a stalled `dt` does not hang the catch-up | a 200 ms watchdog, and `took < 200 ms` asserted | C | open |
-| shell `timers.rs` `twenty_firings_create_at_most_the_pool` | the pool caps threads | a 5 s wait for the firings | C | open |
-| shell `capacities.rs` `a_programs_workers_are_the_pool_its_window_installs` | a program's worker count is its pool | overlap of 30 ms sleeps decides "more than one thread"; a 10 s ceiling | O, C | open |
-| shell `failure.rs` (two tests) | a panicking job delivers a failure, and is counted | 500 pumps 1 ms apart, about 0.5 s | C | open |
-| shell `spawner.rs` `threads_arrives_within_a_bounded_number_of_pumps` | a threaded result arrives | 200 pumps 1 ms apart | C | open |
-| shell `batch.rs` `a_batch_promises_arrival_not_order` | three results arrive | 500 pumps 1 ms apart | C | open |
-| shell `agent_settled.rs` | a job in flight is not settled; a subscription is not waited on | a 100 ms job must still be running when asked; a 30 s subscription must outlive the binary's tests | O | open |
-| shell `sipper.rs` `no_sipper_blocks_while_nothing_drains` | `progress` never blocks with nothing draining | bodies must return in 50 ms; timer ticks over 3 s of wall clock, plus or minus 1 | T, W | open |
-| shell `subscriptions.rs` stop, re-key, declared | a stopped subscription stops | a 35 ms sleep must let the ticker send; 200 ms for the new key to deliver; 5 s ceilings | W | open |
-| shell `subscriptions.rs` `two_endless_subscriptions_leave_a_timer_room_on_a_two_worker_pool` | endless subscriptions leave a timer room | a 20 ms timer over 400 ms of wall clock, at least 5 landings | T | open |
-| shell `boot_jobs_wake.rs` | a boot job's result wakes the window | 10 s ceilings | C | open |
-| shell `image_decode.rs` gif screen | a decode's limit holds | a 10 s ceiling | C | open |
-| shell `video.rs` `a_feed_is_paced_to_its_pts` | a feed is paced | the stepped clock's 5 s give-up; a 20 s setup ceiling | C | open |
+| shell `timers.rs` `a_huge_dt_returns_within_the_watchdog` | a stalled `dt` does not hang the catch-up | a 200 ms watchdog, and `took < 200 ms` asserted | C | fixed |
+| shell `timers.rs` `twenty_firings_create_at_most_the_pool` | the pool caps threads | a 5 s wait for the firings | C | fixed |
+| shell `capacities.rs` `a_programs_workers_are_the_pool_its_window_installs` | a program's worker count is its pool | overlap of 30 ms sleeps decides "more than one thread"; a 10 s ceiling | O, C | fixed |
+| shell `failure.rs` (two tests) | a panicking job delivers a failure, and is counted | 500 pumps 1 ms apart, about 0.5 s | C | fixed |
+| shell `spawner.rs` `threads_arrives_within_a_bounded_number_of_pumps` | a threaded result arrives | 200 pumps 1 ms apart | C | fixed |
+| shell `batch.rs` `a_batch_promises_arrival_not_order` | three results arrive | 500 pumps 1 ms apart | C | fixed |
+| shell `agent_settled.rs` | a job in flight is not settled; a subscription is not waited on | a 100 ms job must still be running when asked; a 30 s subscription must outlive the binary's tests | O | fixed |
+| shell `sipper.rs` `no_sipper_blocks_while_nothing_drains` | `progress` never blocks with nothing draining | bodies must return in 50 ms; timer ticks over 3 s of wall clock, plus or minus 1 | T, W | fixed |
+| shell `subscriptions.rs` stop, re-key, declared, stop-ignoring | a stopped subscription stops | a 35 ms sleep must let the ticker send; 200 ms for the new key to deliver; a 20 ms sleep before a freed slot is reused; 2 to 5 s ceilings | W | fixed |
+| shell `subscriptions.rs` `two_endless_subscriptions_leave_a_timer_room_on_a_two_worker_pool` | endless subscriptions leave a timer room | a 20 ms timer over 400 ms of wall clock, at least 5 landings | T | fixed |
+| shell `boot_jobs_wake.rs` | a boot job's result wakes the window | 10 s ceilings | C | fixed |
+| shell `image_decode.rs` gif screen | a decode's limit holds | a 10 s ceiling | C | fixed |
+| shell `video.rs` `a_feed_is_paced_to_its_pts` | a feed is paced | the stepped clock's 5 s give-up; a 20 s setup ceiling | C | fixed |
 | shell `font_heap.rs` coverage | a coverage question parses nothing | timings printed only | — | no verdict |
 | agent `transport.rs` `a_reply_is_not_held_for_an_ack` | a reply is one write, not held by Nagle | median round trip under 10 ms | T or M | open |
 | agent `transport.rs` `a_dripping_client_does_not_hold_a_refusal` | a refusal ends on a deadline | open for under 1 s against a 250 ms deadline | C | open |
@@ -110,3 +110,15 @@ The load average is printed beside each run.
 | `a_keystroke_scales_linearly_with_the_document` | `line_of` searches every line: ratio 104.2 against 25 | pass, ratio 14.5 at load 25 | 5/5, ratio 10.0 to 10.5 at load 32 to 39 |
 | `set_str_is_linear` | each line's offset re-scanned from byte 0: ratio 44.1 | pass, ratio 10.4 | 5/5 |
 | `a_slow_job_does_not_hold_a_quick_one_back` | the pool starts one worker: the quick job never lands, and the wait fails at 60 s | pass | 5/5 |
+| `a_programs_workers_are_the_pool_its_window_installs` | `Threads` starts one worker: "with room for three, six overlapping jobs used more than one (1)" | pass | 5/5 |
+| `a_task_in_flight_is_not_settled_until_its_result_is_applied` | `settled` ignores pending tasks: "settled with a job in flight" | pass | 5/5 |
+| `no_sipper_blocks_while_nothing_drains` | `progress` waits for its slot to drain: "progress blocked" | pass | 5/5 |
+| `two_endless_subscriptions_leave_a_timer_room_on_a_two_worker_pool` | a long job takes a pool worker: 0 of 20 periods landed | pass | 5/5 |
+
+The rest of the shell batch (timers, failure, spawner, batch,
+boot_jobs_wake, image_decode, video, the other subscription tests) only
+had a ceiling raised or a sleep replaced by a wait; each still fails
+under the injection it was committed with, because the injection is a
+hang or a missing result, which no ceiling hides. Every binary in the
+batch: 3/3 quiet, 5/5 under 64 busy loops (load average 48 to 81 with
+other agents' builds beside it).

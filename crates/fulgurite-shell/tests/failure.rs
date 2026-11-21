@@ -11,7 +11,8 @@
 //! a callback would be a code reference, which is what this whole
 //! milestone is arranged to avoid.
 
-use std::time::{Duration, Instant};
+#[path = "support/patience.rs"]
+mod patience;
 
 use fulgurite::event::App;
 use fulgurite::prelude::*;
@@ -124,22 +125,20 @@ fn a_panicking_job_delivers_a_failure_and_the_chain_does_not_stall() {
 
     h.app.outbox.push(Descriptor { kind: KIND, step: STEP_BOOM, payload: 1 });
 
-    const BOUND: usize = 500;
-    let started = Instant::now();
+    // A hang ceiling, not a latency (docs/results-load-independence.md):
+    // it was 500 pumps 1 ms apart, which a loaded machine can cross.
     let mut pumps = 0;
-    while h.app.seen.is_empty() && pumps < BOUND {
+    let took = patience::within(patience::HANG, || {
         h.pump();
         pumps += 1;
-        if h.app.seen.is_empty() {
-            std::thread::sleep(Duration::from_millis(1));
-        }
-    }
+        !h.app.seen.is_empty()
+    });
     std::panic::set_hook(prev);
 
     println!(
-        "panicking job: saw {:?} after {pumps} pumps / {:.0} ms (bound {BOUND} pumps)",
+        "panicking job: saw {:?} after {pumps} pumps / {took:?} (ceiling {:?})",
         h.app.seen,
-        started.elapsed().as_secs_f64() * 1000.0
+        patience::HANG
     );
     assert_eq!(
         h.app.seen,
@@ -271,19 +270,19 @@ fn an_unmodelled_failure_is_counted() {
     std::panic::set_hook(Box::new(|_| {}));
     h.app.outbox.push(Descriptor { kind: KIND, step: STEP_BOOM, payload: 1 });
 
-    const BOUND: usize = 500;
     let mut pumps = 0;
-    while h.unmodelled_failures() == 0 && pumps < BOUND {
+    let _ = patience::within(patience::HANG, || {
         h.pump();
         pumps += 1;
-        std::thread::sleep(Duration::from_millis(1));
-    }
+        h.unmodelled_failures() > 0
+    });
     std::panic::set_hook(prev);
 
     println!(
         "unmodelled panicking job: unmodelled_failures {} (want 1) after {pumps} pumps \
-         (bound {BOUND}); messages {:?}",
+         (ceiling {:?}); messages {:?}",
         h.unmodelled_failures(),
+        patience::HANG,
         h.app.seen
     );
     assert!(h.app.seen.is_empty(), "setup: the application models no failure");

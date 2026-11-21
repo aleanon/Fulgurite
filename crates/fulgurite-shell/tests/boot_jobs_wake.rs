@@ -14,9 +14,10 @@
 //! drained by the window's first frame and proves nothing here.
 #![cfg(feature = "fonts")]
 
+#[path = "support/patience.rs"]
+mod patience;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use fulgurite::event::App;
 use fulgurite::inbox::Waker;
@@ -67,10 +68,7 @@ static SENDING: AtomicBool = AtomicBool::new(false);
 
 fn load(d: Descriptor, tx: &fulgurite::inbox::Sender<u64>) {
     STARTED.store(true, Ordering::SeqCst);
-    let until = Instant::now() + Duration::from_secs(10);
-    while !RELEASED.load(Ordering::SeqCst) && Instant::now() < until {
-        std::thread::sleep(Duration::from_millis(1));
-    }
+    let _ = patience::within(patience::HANG, || RELEASED.load(Ordering::SeqCst));
     SENDING.store(true, Ordering::SeqCst);
     let _ = tx.send(d.payload);
 }
@@ -85,14 +83,7 @@ impl Waker for Counting {
 }
 
 fn wait_for(what: impl Fn() -> bool) -> bool {
-    let until = Instant::now() + Duration::from_secs(10);
-    while !what() {
-        if Instant::now() > until {
-            return false;
-        }
-        std::thread::sleep(Duration::from_millis(1));
-    }
-    true
+    patience::within(patience::HANG, what).is_some()
 }
 
 #[test]

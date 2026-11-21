@@ -16,7 +16,8 @@
 //!
 //! Asserting an order under `Threads` would be asserting the scheduler.
 
-use std::time::Duration;
+#[path = "support/patience.rs"]
+mod patience;
 
 use fulgurite::event::App;
 use fulgurite::prelude::*;
@@ -126,18 +127,17 @@ fn a_batch_promises_arrival_not_order() {
         assert!(h.app.outbox.push(Descriptor::new(KIND, p)));
     }
 
-    const BOUND: usize = 500;
+    // A hang ceiling, not 500 pumps 1 ms apart
+    // (docs/results-load-independence.md).
     let mut pumps = 0;
-    while h.app.landed.len() < 3 && pumps < BOUND {
+    let _ = patience::within(patience::HANG, || {
         h.pump();
         pumps += 1;
-        if h.app.landed.len() < 3 {
-            std::thread::sleep(Duration::from_millis(1));
-        }
-    }
+        h.app.landed.len() >= 3
+    });
 
     let mut got = h.app.landed.clone();
     got.sort_unstable();
-    println!("threads batch: arrived {:?} after {pumps} pumps (bound {BOUND})", h.app.landed);
+    println!("threads batch: arrived {:?} after {pumps} pumps (ceiling {:?})", h.app.landed, patience::HANG);
     assert_eq!(got, vec![1, 2, 3], "all three arrived, in whatever order the scheduler chose");
 }

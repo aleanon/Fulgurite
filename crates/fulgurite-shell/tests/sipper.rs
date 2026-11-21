@@ -25,6 +25,8 @@
 //! Every run that could hang under an injection (a `progress` that
 //! blocks) runs on a watchdog thread, so it fails by name instead.
 
+#[path = "support/patience.rs"]
+mod patience;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -183,7 +185,7 @@ fn run(spawn: Spawn, body: JobFn<u64>, n: u64) -> Run {
 
     let mut per_pump_max = 0;
     let mut pumps = 0;
-    let until = Instant::now() + Duration::from_secs(20);
+    let until = Instant::now() + patience::HANG;
     // At least one pump, then until the ledger is empty.
     loop {
         let before = h.app.landed.len();
@@ -211,7 +213,7 @@ fn run(spawn: Spawn, body: JobFn<u64>, n: u64) -> Run {
 }
 
 fn check_sipper(spawn: Spawn) {
-    let r = watchdog(&format!("sipper under {spawn:?}"), 30, move || run(spawn, sip, 10_000));
+    let r = watchdog(&format!("sipper under {spawn:?}"), 120, move || run(spawn, sip, 10_000));
     println!(
         "sipper ({spawn:?}): in flight before the first pump {} (want 1); 10000 progress calls over {} pumps; per-pump max {} (bound 1), \
          value 9999 applied {} time(s) (bound 1), refused {} (bound 0); applied {} + coalesced {} = {} (want 10000)",
@@ -250,7 +252,7 @@ fn a_sipper_under_threads_delivers_its_last_value_once() {
 /// three values still gets all three, in order.
 #[test]
 fn a_job_that_sends_still_gets_every_value() {
-    let r = watchdog("send x3", 30, || run(Spawn::Immediate, stream, 3));
+    let r = watchdog("send x3", 120, || run(Spawn::Immediate, stream, 3));
     println!("send accept: 3 sends; applied {} (want 3), refused {} (bound 0)", r.applied, r.refused);
     assert_eq!((r.applied, r.refused), (3, 0));
 }
@@ -360,60 +362,66 @@ fn timed_sip(d: Descriptor, tx: &Sender<u64>) {
     RUNS.fetch_add(1, Ordering::Relaxed);
 }
 
-/// Three seconds: two sippers spawned at once on a two-worker pool and a
-/// 120 ms timer, **no pump for the first second**, then a tick and a pump
-/// every few milliseconds. Returns the ticks applied.
-fn no_drain_run(sippers: bool) -> u32 {
+/// Timer periods driven after the bodies have returned.
+const PERIODS: u32 = 25;
+
+/// Two sippers spawned at once on a two-worker pool beside a 120 ms
+/// timer, and **no pump until both bodies have returned** -- the panic
+/// screen, or a swap in progress. Then [`PERIODS`] periods on a stepped
+/// clock, each pumped until its tick lands. Returns (whether the bodies
+/// returned with nothing draining, the ticks applied).
+///
+/// **No clock decides it** (docs/results-load-independence.md). It was a
+/// second of wall clock with no pump, a 50 ms bound on each body and the
+/// ticks of three real seconds within one of a control run's, all of
+/// which a loaded machine moves. A `progress` that blocks while nothing
+/// drains never returns at all, so "returned before any drain" is the
+/// claim without the 50 ms; and a pool the sippers held would never land
+/// a tick, so each period waits for its own.
+fn no_drain_run(sippers: bool) -> (bool, u32) {
     let mut h: Host<Stream, Rebuild> = Host::new(Stream::default(), 100, 50);
     h.pump();
     h.set_spawner(Box::new(Threads::new(2, 32)));
     assert!(h.app.timers.every(KIND_TICK, 1, 120.0), "setup: the timer is armed");
-    let t0 = Instant::now();
+    let mut returned = true;
     if sippers {
+        let base = RUNS.load(Ordering::Relaxed);
         for slot in 0..2u64 {
             assert!(h.spawn(Job { desc: Descriptor::new(9, slot), job: timed_sip, on_fail: None, long: false }));
         }
+        // Nothing drains meanwhile: no pump, no tick.
+        returned = patience::within(patience::HANG / 4, || RUNS.load(Ordering::Relaxed) >= base + 2).is_some();
     }
-    // Nothing drains: the panic screen, or a swap in progress.
-    std::thread::sleep(Duration::from_secs(1));
-    let mut last = Instant::now();
-    h.tick(last.duration_since(t0).as_secs_f32() * 1000.0);
-    h.pump();
-    while t0.elapsed() < Duration::from_secs(3) {
-        std::thread::sleep(Duration::from_millis(4));
-        let now = Instant::now();
-        h.tick(now.duration_since(last).as_secs_f32() * 1000.0);
-        last = now;
-        h.pump();
+    for k in 1..=PERIODS {
+        h.tick(120.0);
+        let landed = patience::within(patience::HANG / 4, || {
+            h.pump();
+            h.app.ticks >= k
+        });
+        if landed.is_none() {
+            break;
+        }
     }
-    h.app.ticks
+    (returned, h.app.ticks)
 }
 
 #[test]
 fn no_sipper_blocks_while_nothing_drains() {
-    let control = watchdog("control run", 20, || no_drain_run(false));
-    let with = watchdog("sipper run", 20, || no_drain_run(true));
+    let (_, control) = watchdog("control run", 120, || no_drain_run(false));
+    let (returned, with) = watchdog("sipper run", 120, || no_drain_run(true));
     let el: Vec<u64> = ELAPSED.iter().map(|e| e.load(Ordering::Relaxed)).collect();
-    let ms = |e: u64| if e == u64::MAX { "never (still blocked at 3 s)".to_string() } else { format!("{:.2} ms", e as f64 / 1000.0) };
+    let ms = |e: u64| if e == u64::MAX { "never (still blocked)".to_string() } else { format!("{:.2} ms", e as f64 / 1000.0) };
     println!(
-        "no drain for 1 s: sipper bodies returned in {} and {} (bound 50 ms each; {} of 2 returned); \
-         timer ticks {with} with sippers, {control} in the control (bound +-1; control must be >= 20)",
+        "no drain: sipper bodies returned in {} and {} with nothing draining (printed, not judged; {} of 2 returned); \
+         timer ticks {with} with sippers, {control} in the control (want {PERIODS} each, one per stepped period); load {}",
         ms(el[0]),
         ms(el[1]),
         RUNS.load(Ordering::Relaxed),
+        patience::load()
     );
-    assert!(control >= 20, "setup: the control run's timer ticked only {control} times");
-    for (i, e) in el.iter().enumerate() {
-        assert!(
-            *e <= 50_000,
-            "sipper {i}'s body returned in {} with nothing draining (bound 50 ms): progress blocked",
-            ms(*e)
-        );
-    }
-    assert!(
-        with.abs_diff(control) <= 1,
-        "the timer ticked {with} times beside two sippers and {control} without (bound +-1): the sippers held the pool"
-    );
+    assert_eq!(control, PERIODS, "setup: the control run's timer ticked {control} of {PERIODS} periods");
+    assert!(returned, "a sipper's body did not return with nothing draining: progress blocked");
+    assert_eq!(with, control, "the timer ticked {with} times beside two sippers and {control} without: the sippers held the pool");
 }
 
 // ---- progress after stop (M84/T84.7 landed first; M11) ----------------

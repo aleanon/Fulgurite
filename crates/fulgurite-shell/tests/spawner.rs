@@ -16,7 +16,8 @@
 //! first draft found T28.5 asking for that property with neither
 //! spawner able to give it.
 
-use std::time::{Duration, Instant};
+#[path = "support/patience.rs"]
+mod patience;
 
 use fulgurite::event::App;
 use fulgurite::prelude::*;
@@ -127,26 +128,20 @@ fn threads_arrives_within_a_bounded_number_of_pumps() {
     // That 100x gap would be the "bound computed from the wrong
     // quantity" smell if the bound were claiming anything about typical
     // latency — it is not, and tightening it would only make the test
-    // flaky on a loaded machine. The count prints beside the bound so
+    // flaky on a loaded machine. Since 2026-11-21 the ceiling is time
+    // (`patience::HANG`), not 200 pumps 1 ms apart, which was itself
+    // about 200 ms of wall clock (docs/results-load-independence.md).
+    // The count prints beside the bound so
     // the gap is visible rather than inferred, which is the part of the
     // rule that applies here.
-    const BOUND: usize = 200;
-    let started = Instant::now();
     let mut pumps = 0;
-    while h.app.landed.is_empty() && pumps < BOUND {
+    let took = patience::within(patience::HANG, || {
         h.pump();
         pumps += 1;
-        if h.app.landed.is_empty() {
-            // A real thread needs wall clock; this is the one place a
-            // sleep is honest, because the claim IS about a thread.
-            std::thread::sleep(Duration::from_millis(1));
-        }
-    }
-    println!(
-        "threads: result arrived after {pumps} pumps ({:.0} ms), bound {BOUND}",
-        started.elapsed().as_secs_f64() * 1000.0
-    );
-    assert_eq!(h.app.landed, vec![42], "the job's result arrived within {BOUND} pumps");
+        !h.app.landed.is_empty()
+    });
+    println!("threads: result arrived after {pumps} pumps ({took:?}), ceiling {:?}", patience::HANG);
+    assert_eq!(h.app.landed, vec![42], "the job's result never arrived");
 }
 
 /// A spawn with no spawner is **refused and counted**, not queued.

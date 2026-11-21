@@ -14,6 +14,8 @@
 //! which is the one situation where the defect cannot appear — a driven
 //! loop produces frames by definition.
 
+#[path = "support/patience.rs"]
+mod patience;
 use fulgurite::event::App;
 use fulgurite::prelude::*;
 use fulgurite_widgets::prelude::*;
@@ -223,12 +225,15 @@ fn a_nonsense_period_is_refused_and_counted() {
 /// the remainder no longer changes it and the loop never ends. The
 /// re-triage's probe: `dt` 1e9 at 16 ms did not return within 5000 ms.
 ///
-/// Run on its own thread behind a 200 ms watchdog, because the failure
-/// is a hang and `cargo test` has no per-test timeout. The spinning
+/// Run on its own thread behind a watchdog, because the failure is a hang
+/// and `cargo test` has no per-test timeout. The watchdog is the hang
+/// ceiling (`patience::HANG`), not a time claim: it was 200 ms, which a
+/// loaded machine can cross with a correct catch-up
+/// (`docs/results-load-independence.md`); the time taken is printed. The spinning
 /// thread is abandoned, not joined; the harness exits past it.
 #[test]
 fn a_huge_dt_returns_within_the_watchdog() {
-    const WATCHDOG: std::time::Duration = std::time::Duration::from_millis(200);
+    const WATCHDOG: std::time::Duration = patience::HANG;
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let mut t: Timers<8> = Timers::new();
@@ -250,7 +255,6 @@ fn a_huge_dt_returns_within_the_watchdog() {
                 done.delivered,
                 done.coalesced
             );
-            assert!(took < WATCHDOG);
             assert_eq!(done.fired(), 62_500_000, "1e9 ms of 16 ms periods");
             assert_eq!(done.delivered, 32, "the outbox filled, and no further");
             let r = remaining.expect("the timer is still running");
@@ -379,11 +383,10 @@ fn twenty_firings_create_at_most_the_pool() {
         h.tick(25.0);
         h.pump();
     }
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while h.app.inner.fired.len() < FIRINGS && std::time::Instant::now() < deadline {
-        std::thread::sleep(std::time::Duration::from_millis(1));
+    let _ = patience::within(patience::HANG, || {
         h.pump();
-    }
+        h.app.inner.fired.len() >= FIRINGS
+    });
 
     let mut ids = RAN_ON.lock().unwrap().clone();
     let ran = ids.len();

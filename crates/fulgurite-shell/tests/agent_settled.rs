@@ -4,11 +4,15 @@
 //! It was `Ok({"settled": true})` under a comment saying no animation
 //! scheduler existed, which stopped being true when `App::tick` and the
 //! task inbox landed. Two cases, each carrying one term of the answer:
-//! an animation that runs for 200 ms, and a job that sleeps 100 ms on the
-//! window's own `Threads` spawner. Each is asked while it is moving, and
+//! an animation that runs for 200 ms, and a job on the window's own
+//! `Threads` spawner that runs until the test releases it (it slept
+//! 100 ms, so a loaded machine could finish it before it was asked
+//! about: docs/results-load-independence.md). Each is asked while it is moving, and
 //! again once it has stopped — the "after" is the accept direction.
 
-use std::time::{Duration, Instant};
+#[path = "support/patience.rs"]
+mod patience;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 
 use fulgurite::event::App;
 use fulgurite::prelude::*;
@@ -45,12 +49,16 @@ struct Fx {
     landed: u64,
 }
 
-fn feed(_d: Descriptor, _tx: &fulgurite::inbox::Sender<u64>) {
-    std::thread::sleep(Duration::from_secs(30));
+/// Runs until it is stopped: a subscription longer than any test.
+fn feed(_d: Descriptor, tx: &fulgurite::inbox::Sender<u64>) {
+    let _ = patience::within(patience::HANG, || tx.is_stopped());
 }
 
+/// Set by the test once it has asked about the job in flight.
+static SLOW_RELEASE: AtomicBool = AtomicBool::new(false);
+
 fn slow(d: Descriptor, tx: &fulgurite::inbox::Sender<u64>) {
-    std::thread::sleep(Duration::from_millis(100));
+    let _ = patience::within(patience::HANG, || SLOW_RELEASE.load(SeqCst));
     let _ = tx.send(d.payload);
 }
 
@@ -167,12 +175,13 @@ fn a_task_in_flight_is_not_settled_until_its_result_is_applied() {
     assert_eq!(s.host.app.landed, 0, "setup: the job finished before it was asked about");
     assert_eq!(during["settled"], false, "settled with a job in flight: {during}");
     assert_eq!(during["pending_tasks"], 1, "the reply does not count the job: {during}");
-    let t0 = Instant::now();
-    while s.host.app.landed == 0 {
-        assert!(t0.elapsed() < Duration::from_secs(5), "setup: the job's result never arrived");
-        std::thread::sleep(Duration::from_millis(10));
+    SLOW_RELEASE.store(true, SeqCst);
+    let took = patience::within(patience::HANG, || {
         s.frame(10.0, 300, 200);
-    }
+        s.host.app.landed != 0
+    });
+    println!("  the released job landed after {took:?}");
+    assert!(took.is_some(), "setup: the job's result never arrived");
     let after = settled(&mut s, "result applied");
     assert_eq!(after["settled"], true, "still unsettled after the result was applied: {after}");
     assert_eq!(after["pending_tasks"], 0, "{after}");
