@@ -3707,14 +3707,14 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-mob-3 | S2 | T92.10 | fixed-unshown | `ae56faae`; shown headlessly; no Android or iOS path on this machine, T92.50 reads it |
 | R-g-mob-4 | S3 | T92.52 | fixed | `977284d2`, `0c5e736c`; typing reaches a field on the emulator, and the soft keyboard rises when a field takes focus and not at launch |
 | R-g-mob-5 | S3 | T92.53 | fixed | `38119288`; layout ran under the status bar; the root sits inside the platform insets, at 128 px on the emulator |
-| R-g-mob-6 | S3 | T92.55 | open | mobile |
+| R-g-mob-6 | S3 | T92.55 | fixed | `ce4319c1`, `f2aa3a67`; on the emulator a tap rasterised 5,184,000 px over 6 frames; 54,214 now |
 | R-g-mob-7 | S3 | T92.24 | fixed-unshown | `455e6130`; the iOS default graph listed 2 X11 crates, now 0; a graph read and a type-check, nothing ran on iOS |
 | R-g-mob-8 | S3 | T92.51 | fixed | `7f43c391`, `8368bdc9`; a tapped control kept its hover; a lifted finger and a pointer leaving the window clear it, both strategies and on the emulator |
 | R-g-mob-9 | S3 | T92.54 | fixed | `e411cc46`; suspend, resume and a memory warning reached nobody; the application is told, and on the emulator a HOME round trip reads 1 and 1 |
-| R-g-mob-10 | S3 | T92.55 | open | plausible; mobile |
-| R-g-mob-11 | S4 | T92.56 | open | mobile |
+| R-g-mob-10 | S3 | T92.55 | fixed | `f2aa3a67`; the emulator adapter (0 storage buffers) panicked the app; it is refused and the window falls back to software |
+| R-g-mob-11 | S4 | T92.56 | fixed | `4b946e49`; the scroll bar width and the frame wait without a rate are the program's; unit level only, no GPU frame on the emulator |
 | R-g-mob-12 | S3 | T92.54 | fixed | `e411cc46`; the present path's half: a failed present drops the frame instead of aborting |
-| R-g-desk-1 | S2 | T92.66 | open | desktop-shell-winit |
+| R-g-desk-1 | S2 | T92.66 | fixed | `ce4319c1`; a caret at age 0 rastered 28,000 px where its damage is 1,995; raster follows the damage and the copy follows the age, 1,995 at every age; macOS and Wayland unshown |
 | R-g-desk-2 | S2 | T92.11 | fixed | `15999616`; second window parsed 2-3 faces and 100% of the font heap, now 0 and 0%; hot: each face parsed once over 6 swaps |
 | R-g-desk-4 | S2 | T92.52 | fixed | `0c5e736c`; the window allowed an input method with nothing focused (calls true, false, true); it follows focus, false, true, false |
 | R-g-desk-5 | S3 | T92.20 | fixed | `a1b38205`; the narrowest build listed 12 Wayland crates of 91; an X11-only build lists 0 of 54 |
@@ -3736,7 +3736,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-raster-11 | S4 | T92.22 | fixed | `df2c2ae5`; a GPU build listed softbuffer 1 against a bound of 0; without the presenter feature it lists 0 |
 | R-g-raster-12 | S4 | T92.41 | fixed | `96c056a2`; an opaque destination is a stated limit; a no_std device canvas paints 4,642 px under qemu, fold equal to the host, 0 px from the desktop canvas |
 | R-g-raster-13 | S4 | T92.94 | fixed | `672b0629`; the software renderer says what it is in its own module |
-| R-g-gpu-1 | S3 | T92.55 | open | plausible; gpu-backend |
+| R-g-gpu-1 | S3 | T92.55 | fixed | `f2aa3a67`; every creation sits under a validation scope; a downlevel adapter is refused headless and on the emulator |
 | R-g-gpu-2 | S2 | T92.80 | open | gpu-backend |
 | R-g-gpu-3 | S3 | T92.81 | open | gpu-backend |
 | R-g-gpu-4 | S3 | T92.82 | open | gpu-backend |
@@ -3795,7 +3795,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-widgets-4 | S3 | T92.92 | fixed | `40daaa34`; a pick list of 20 held 16 in silence; capacity is the type's, and what does not fit is counted and linted |
 | R-g-widgets-5 | S3 | T92.44 | fixed | `ae73aa30`; a leaf tree naming the tree, pagination and range slider did not build; it does, and a record firmware links |
 | R-g-widgets-6 | S3 | T92.72 | open | widgets-crate |
-| R-g-widgets-7 | S3 | T92.56 | open | widgets-crate |
+| R-g-widgets-7 | S3 | T92.56 | fixed | `4b946e49`; rows were 26 to 30 px against a 44 px touch target; at touch density 1.75 every row is over 44 |
 | R-g-widgets-8 | S3 | T92.23 | fixed | `e2e8da51`; a widget literal built with one feature set and not the other; the same answer both ways (fields private with setters, not as the plan wrote it) |
 | R-g-widgets-9 | S3 | T92.72 | open | widgets-crate |
 | R-g-widgets-10 | S3 | T92.70 | open | widgets-crate |
@@ -3864,7 +3864,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-37 | S4 | T92.96 | fixed | `6b7916c5`, `facad252`, `6e86c7f8`; two instance ids collided in both builds and 50 of 55 nodes took a text set-value; ids assert every field in every build, 55 of 55 |
 | R-g-close-38 | S3 | T92.96 | open | T92.96: the audit keys findings by main-table index and nothing can list an arena's rows; needs a seam on Node and a row-carrying key, about a day |
 | R-g-close-39 | S3 | T92.47 | fixed | `7922d210`; a wrapper forwarding the old render was asked for 9,600 px where the region is 3,844; the trait has one method |
-| R-g-close-40 | S3 | T92.56 | open | T92.46: the shot variable draws with the shell canvas whatever renderer the program named |
+| R-g-close-40 | S3 | T92.56 | fixed | `4b946e49`; the shot drew with the shell canvas; it draws with the program's renderer, 0 of 51,200 px differ |
 | R-g-close-41 | S3 | T92.96 | fixed | `e2800751`; the edit walk panicked inside the segmentation crate; the offset is snapped to its character |
 | R-g-close-42 | S4 | T92.72 | open | T92.41: a pill shadow with a fractional centre blends one column twice on an inner row; the device canvas mirrors it |
 | R-g-close-43 | S3 | T92.100 | measured | `8889b060`; re-timed three times; one row read one print unit over on a function with byte-identical code, ruled not a firing; every changed row inside |
@@ -3872,7 +3872,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-45 | S4 | T92.96 | fixed | `12872ba8`; a release window with the frame-report variable panicked; it refuses it, 7 of 7 variables |
 | R-g-close-46 | S4 | T92.94 | fixed | `a9c5fa0b`; the core docs build on the alloc tier, and a recipe builds them |
 | R-g-close-47 | S3 | T92.95 | fixed | `5f070714`; an agent press got the desktop clipboard back through the tree; with an endpoint served, application clipboard reads are refused unless the run opts in |
-| R-g-close-48 | S3 | T92.66 | open | T92.43: a caret shown on a device sends the whole panel: 19 px changed, 76,800 sent; the streaming retention answers a length change with all |
+| R-g-close-48 | S3 | T92.66 | fixed | `aac701c8`, `feaca709`; a caret on a device sent 76,800 px; the streaming retention aligns a length change, 7,653 (bound 7,680) |
 | R-g-close-49 | S4 | T92.96 | fixed | `c52d8e95`, `f84a3cd4`; one node of 129 answered another kind than its seed; every node answers its seed's kind, and a test holds the crate to it |
 | R-g-close-50 | S4 | T92.45 | fixed | `927973ca`; a leaf text area took the desktop keys; behind the editing feature, 3,094 B of text and 2,188 B of read-only data off a one-area firmware |
 | R-g-close-51 | S4 | T92.100 | open | T92.97: the core rustdoc fails on the leaf tier, 30 unresolved links in eight files; no recipe holds it |
@@ -3884,4 +3884,6 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-57 | S2 | T92.95 | fixed | `50ff01f3`; under load a journal read queued behind a click answered from the frame before it (12 of 40 reads empty); reads draw the owed frame first, 0 of 40 |
 | R-g-close-58 | S4 | T92.100 | open | a sheet body was laid out 12 px below its parent once, in a loaded drive; not recurred, not shown red |
 | R-g-close-59 | S4 | T92.53 | fixed | `38119288`; the content rect began under an invisible action bar (275 px against 128); the example names a theme without one |
+| R-g-close-61 | S4 | T92.82 | open | T92.55: with Vulkan built in, wgpu takes the emulator's Vulkan adapter and the emulator itself segfaults on the first shader; the example names GLES only |
+| R-g-close-62 | S4 | T92.100 | open | T92.55: clippy on all targets for an Android triple fails in test files and in the window crate without an activity feature |
 <!-- ledger:end -->
