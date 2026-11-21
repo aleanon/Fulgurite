@@ -45,7 +45,10 @@ window with no fallback", below), or the platform refusing
 `examples/minimal` prints why and exits 1 instead of panicking. A
 software surface that fails while the window runs (a buffer it cannot
 acquire, a present that does not land) drops that frame and draws the
-next one whole; `app.presents` counts the drops.
+next one whole; `app.presents` counts the drops. A GPU device lost while the
+window runs (a driver reset, a GPU switched or unplugged) moves every
+window on it to the software canvas, and a build without `software`
+returns `RunError::DeviceLost` (`docs/results-gpu.md` §6, M92/T92.80).
 
 A program that must know when the platform takes its window away adds
 `Program::on_lifecycle(hook)`: the hook gets the state and a

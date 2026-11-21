@@ -49,6 +49,20 @@
 //! backdrop passes (M22/T22.6), and, under this crate's `shader` feature,
 //! a custom shader's scissored pass (M83/T83.5, `Gpu::set_shaders`).
 //!
+//! # A lost device
+//!
+//! A driver reset, a GPU unplugged or switched, or memory exhausted ends
+//! the device under a running window (M92/T92.80, R-g-gpu-2). The context
+//! installs wgpu's device-lost callback and its uncaptured-error handler,
+//! and each only sets a flag: both may run on another thread, and the
+//! context is shared by `Rc` between every window's surface, so **a loss
+//! is the context's, and every surface on it answers it**
+//! ([`Gpu::lost`]). Drawing on a lost device does nothing, a readback
+//! answers no pixels, and [`Gpu::present`] answers [`DeviceLost`], which
+//! is what the window crate moves every window on it to the software
+//! canvas by. Before T92.80 the default handler panicked at the first
+//! readback after a loss, and a window presented a dead target forever.
+//!
 //! # No `unsafe`
 //!
 //! Like the rest of `crates/*/src`, checked by `scripts/check_no_unsafe.sh`.
@@ -66,9 +80,11 @@ pub use custom::ShaderStats;
 /// without a second, possibly different, `wgpu` in its manifest.
 pub use wgpu;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use fulgurite::display::{Cmd, Color, DisplayList, ImageId, ImageSource, Renderer, Scene, Stops};
 use fulgurite_shell::image::{ImageChain, ImageOrigin};
@@ -646,6 +662,52 @@ enum Overflow {
     ImageSide(u32),
 }
 
+/// **The device this renderer drew with is gone** — M92/T92.80
+/// (R-g-gpu-2): wgpu's device-lost callback ran, or its uncaptured-error
+/// handler did (an out-of-memory or validation error outside any scope,
+/// after which nothing the device holds can be trusted). `reason` is
+/// what wgpu said, the first time.
+///
+/// Answered by [`Gpu::present`] and [`Gpu::lost`]. Nothing drawn on such
+/// a device reaches the target, so the caller's only way on is another
+/// renderer: the window crate's is the software canvas, for every window
+/// on the context.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeviceLost {
+    /// What wgpu reported, with which of the two hooks heard it.
+    pub reason: String,
+}
+
+impl std::fmt::Display for DeviceLost {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "the GPU device was lost: {}", self.reason)
+    }
+}
+
+impl std::error::Error for DeviceLost {}
+
+/// What the two hooks write and the frame reads (M92/T92.80). `Send` and
+/// `Sync`, because wgpu may call either hook on another thread; the
+/// context that reads it is not.
+#[derive(Default)]
+struct LostFlag {
+    lost: AtomicBool,
+    /// The first report, for [`DeviceLost::reason`].
+    reason: Mutex<Option<String>>,
+}
+
+impl LostFlag {
+    /// Mark the device lost, keeping the first reason, and say so once.
+    fn set(&self, reason: String) {
+        let mut first = self.reason.lock().unwrap_or_else(|e| e.into_inner());
+        if first.is_none() {
+            eprintln!("fulgurite: the GPU device is lost ({reason}); nothing more is drawn on it");
+            *first = Some(reason);
+        }
+        self.lost.store(true, Ordering::Release);
+    }
+}
+
 /// **One wgpu device, shared by every window's surface** — M89b/T89.10
 /// (`docs/plan-windows.md`, "M89b: one wgpu device, a surface per window").
 ///
@@ -683,6 +745,15 @@ pub struct GpuContext {
     linear: wgpu::Sampler,
     /// The largest glyph atlas this device can hold.
     max_atlas: u32,
+    /// Set by the device-lost callback and the uncaptured-error handler
+    /// (M92/T92.80); every surface on the context reads it.
+    lost: Arc<LostFlag>,
+    /// **A fault switch** — M92/T92.80, like `FULGURITE_GPU_DROP_FIRST`:
+    /// the device is destroyed after this many more presents of any
+    /// surface on it, which fires the lost callback as a driver reset
+    /// would. `FULGURITE_GPU_LOSE_AFTER=n` in a debug build, or
+    /// [`Gpu::lose_after`].
+    lose_after: Cell<Option<u32>>,
 }
 
 impl GpuContext {
@@ -738,6 +809,19 @@ impl GpuContext {
             ..Default::default()
         }))
         .ok()?;
+
+        // **A lost device is a flag, not a panic** (M92/T92.80, R-g-gpu-2).
+        // Both hooks may run on another thread and the context is not
+        // `Send`, so each only marks the flag every surface reads. wgpu's
+        // default uncaptured-error handler panics, and it was what a loss
+        // reached first: the next readback's map of an invalid buffer.
+        let lost = Arc::new(LostFlag::default());
+        let on_lost = lost.clone();
+        device.set_device_lost_callback(move |why, msg| {
+            on_lost.set(if msg.is_empty() { format!("{why:?}") } else { format!("{why:?}: {msg}") })
+        });
+        let on_error = lost.clone();
+        device.on_uncaptured_error(Arc::new(move |e: wgpu::Error| on_error.set(format!("uncaptured error: {e}"))));
 
         // **Every creation below is under a validation scope** (M92/T92.55,
         // R-g-gpu-1). An error in one went to wgpu's uncaptured-error
@@ -859,6 +943,11 @@ impl GpuContext {
         }
 
         Some(GpuContext {
+            lost,
+            #[cfg(debug_assertions)]
+            lose_after: Cell::new(std::env::var("FULGURITE_GPU_LOSE_AFTER").ok().and_then(|v| v.parse().ok())),
+            #[cfg(not(debug_assertions))]
+            lose_after: Cell::new(None),
             instance,
             adapter,
             device_type: info.device_type,
@@ -880,6 +969,41 @@ impl GpuContext {
     /// Which device this is — the name every surface on it reports.
     pub fn adapter(&self) -> &str {
         &self.adapter_name
+    }
+
+    /// **Whether the device is gone**, and what wgpu said — M92/T92.80.
+    /// One answer for every surface on the context.
+    pub fn lost(&self) -> Option<DeviceLost> {
+        if !self.lost.lost.load(Ordering::Acquire) {
+            return None;
+        }
+        let reason = self.lost.reason.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        Some(DeviceLost { reason: reason.unwrap_or_default() })
+    }
+
+    /// The cheap half of [`GpuContext::lost`], for the frame's guards.
+    fn is_lost(&self) -> bool {
+        self.lost.lost.load(Ordering::Acquire)
+    }
+
+    /// One present of a surface on this context: the fault switch counts
+    /// it, and destroys the device on the last (M92/T92.80).
+    fn count_present(&self) {
+        if let Some(n) = self.lose_after.get() {
+            if n <= 1 {
+                self.lose_after.set(None);
+                eprintln!("fulgurite: FULGURITE_GPU_LOSE_AFTER: destroying the device");
+                self.device.destroy();
+                // `destroy` only marks the device; wgpu calls the lost
+                // callback from the next maintenance, once the queue is
+                // empty. A real loss reported by the driver calls it inside
+                // the failing call instead, so the frame path polls nothing:
+                // this switch does it for itself.
+                let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+            } else {
+                self.lose_after.set(Some(n - 1));
+            }
+        }
     }
 
     /// The surface formats blit pipelines have been built for, in the order
@@ -1177,6 +1301,28 @@ impl Gpu {
         &self.adapter_name
     }
 
+    /// **Whether the device this surface draws with is gone** — M92/T92.80
+    /// (R-g-gpu-2). The context's answer ([`GpuContext::lost`]), so every
+    /// window sharing the device answers it at once, whichever of them
+    /// presented when it went. Once it is `Some`, drawing does nothing,
+    /// [`Gpu::read_rgba`] answers no pixels and [`Gpu::present`] answers
+    /// the error: the renderer cannot come back, and a caller moves to
+    /// another one.
+    pub fn lost(&self) -> Option<DeviceLost> {
+        self.ctx.lost()
+    }
+
+    /// **Destroy the device after `n` more presents** of any surface on
+    /// this context — M92/T92.80's fault switch, which a debug build also
+    /// takes from `FULGURITE_GPU_LOSE_AFTER=n`. `wgpu::Device::destroy`
+    /// is what a driver reset looks like to wgpu: the lost callback fires
+    /// and every object on the device becomes invalid. For tests; not for
+    /// applications.
+    #[doc(hidden)]
+    pub fn lose_after(&self, n: u32) {
+        self.ctx.lose_after.set(Some(n.max(1)));
+    }
+
     /// The limits the device was made with — for the test that asks for a
     /// WebGL2-class device on this machine's adapter (M92/T92.55).
     #[doc(hidden)]
@@ -1294,6 +1440,10 @@ impl Gpu {
     /// monitors; a new renderer that large is refused instead
     /// ([`Gpu::headless`], [`Gpu::for_window`]).
     pub fn resize(&mut self, width: u32, height: u32) {
+        // Nothing can be made on a lost device (M92/T92.80).
+        if self.ctx.is_lost() {
+            return;
+        }
         let limit = self.device.limits().max_texture_dimension_2d;
         let past = width > limit || height > limit;
         let (width, height) = (width.clamp(1, limit), height.clamp(1, limit));
@@ -1469,6 +1619,12 @@ impl Gpu {
         app: Option<&dyn ImageSource>,
         mut lent: Option<&mut (dyn TextPaint + Send + Sync)>,
     ) {
+        // **A lost device draws nothing** (M92/T92.80): its every object
+        // is invalid, and the frame is the next renderer's. Every draw,
+        // `Renderer::render_scene` included, comes through here.
+        if self.ctx.is_lost() {
+            return;
+        }
         // An atlas that fills is reset and the frame is built again from
         // an empty one; a glyph set that does not fit an empty glyph
         // atlas grows it and is built again, once per doubling, up to the
@@ -2465,8 +2621,16 @@ impl Gpu {
     /// "is what every other backend does here too", which was false —
     /// softbuffer panics — and an idle window, which asks for no further
     /// frame, stayed unpainted until input arrived.
-    pub fn present(&mut self) -> bool {
-        let Some(surface) = &self.surface else { return true };
+    ///
+    /// **[`DeviceLost`] when the device is gone** (M92/T92.80, R-g-gpu-2),
+    /// headless or not: no later frame can reach a screen through this
+    /// renderer, which a dropped frame's retry would keep trying.
+    pub fn present(&mut self) -> Result<bool, DeviceLost> {
+        if let Some(lost) = self.ctx.lost() {
+            return Err(lost);
+        }
+        self.ctx.count_present();
+        let Some(surface) = &self.surface else { return Ok(true) };
         #[cfg(debug_assertions)]
         if self.drop_first > 0 {
             // The Outdated arm below, taken on purpose (FULGURITE_GPU_DROP_FIRST).
@@ -2475,7 +2639,7 @@ impl Gpu {
             self.drop_first -= 1;
             eprintln!("fulgurite: FULGURITE_GPU_DROP_FIRST: present dropped ({} left)", self.drop_first);
             surface.configure(&self.device, &self.config);
-            return false;
+            return Ok(false);
         }
         use wgpu::CurrentSurfaceTexture as Cst;
         let frame = match surface.get_current_texture() {
@@ -2486,9 +2650,11 @@ impl Gpu {
                 // The window changed under us. Reconfigure, and tell the
                 // caller the frame did not reach the screen.
                 surface.configure(&self.device, &self.config);
-                return false;
+                return Ok(false);
             }
-            _ => return false,
+            // A device destroyed under the surface answers here before the
+            // lost callback has necessarily run.
+            _ => return self.ctx.lost().map_or(Ok(false), Err),
         };
         let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
         let mut enc = self
@@ -2517,7 +2683,7 @@ impl Gpu {
         }
         self.queue.submit([enc.finish()]);
         self.queue.present(frame);
-        true
+        Ok(true)
     }
 
     /// The target, as RGBA8 — the same layout as
@@ -2533,6 +2699,13 @@ impl Gpu {
     ///
     /// [`software::Canvas::pixels`]: fulgurite_shell::software::Canvas::pixels
     pub fn read_rgba(&mut self) -> Vec<u8> {
+        // **A lost device has no pixels to give** (M92/T92.80): the map of a
+        // buffer made on it is invalid, which wgpu's default handler
+        // turned into a panic here.
+        if let Some(lost) = self.ctx.lost() {
+            eprintln!("fulgurite: readback: {lost}; answering no pixels");
+            return Vec::new();
+        }
         let (w, h) = self.size;
         // Copies out of a texture are row-aligned to 256 bytes, so the
         // staging buffer is padded and unpadded here rather than at

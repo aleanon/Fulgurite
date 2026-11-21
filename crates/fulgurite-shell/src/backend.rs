@@ -303,6 +303,19 @@ pub trait Backend {
     /// guessed rate, and one that inherited `true` would spin a software
     /// window.
     fn vsync(&self) -> bool;
+
+    /// **Whether the device this backend draws with is gone** — M92/T92.80
+    /// (R-g-gpu-2): a driver reset, a GPU unplugged or switched, memory
+    /// exhausted. Nothing it draws reaches the screen again, so the window
+    /// asks after every present and moves **every** window whose backend
+    /// answers `true` to the software canvas, taking their images back
+    /// first; without the window crate's `software` feature, `run` returns
+    /// the loss instead. The GPU backend answers for the device all its
+    /// windows share, so one window's present moves them all.
+    ///
+    /// **Required**: a wrapper that inherited `false` around a GPU backend
+    /// would keep a window on a dead device, presenting nothing, forever.
+    fn lost(&self) -> bool;
 }
 
 /// **A renderer that draws into memory it owns**, which is all a window's

@@ -230,7 +230,10 @@ impl Backend for GpuBackend {
         // the content, which the application's own damage knows nothing
         // about.
         let t = Instant::now();
-        let presented = self.gpu.present();
+        // A lost device is not a dropped frame: no retry can present it.
+        // `Backend::lost` says so to the window, which moves this window
+        // to another backend (M92/T92.80).
+        let presented = self.gpu.present().unwrap_or(true);
         let present_ns = t.elapsed().as_nanos() as u64;
 
         let stats = self.gpu.atlas_stats();
@@ -310,6 +313,12 @@ impl Backend for GpuBackend {
     /// present waits for the refresh where the platform delivers one.
     fn vsync(&self) -> bool {
         true
+    }
+    /// **The shared context's answer** (M92/T92.80, R-g-gpu-2): every
+    /// window on the device says `true` once any of them saw it go, so the
+    /// window moves them all, the idle ones included.
+    fn lost(&self) -> bool {
+        self.gpu.lost().is_some()
     }
 }
 

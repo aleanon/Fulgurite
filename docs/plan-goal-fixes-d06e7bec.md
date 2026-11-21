@@ -2881,6 +2881,46 @@ back to the software canvas.
   names the software backend.
 - Without the `software` feature (T92.22), `run` returns the error.
 - Depends: T92.22, T92.54.
+- **Built 2026-11-21, on lavapipe only** (the reference GPU's driver was
+  not loaded). R-g-gpu-2 `fixed`; R-g-close-34 was already fixed by
+  T92.54 (`examples/minimal` with no display exits 1 with "the platform
+  refused the event loop", re-run here). `docs/results-gpu.md` §6 ("A
+  lost device moves every window") owns the figures.
+  - The hooks: the context installs the device-lost callback and the
+    uncaptured-error handler, each setting one flag (`Gpu::lost`,
+    `GpuContext::lost`). The switch is `FULGURITE_GPU_LOSE_AFTER=n` in a
+    debug build, or `Gpu::lose_after`: `destroy` after n presents of any
+    surface on the context.
+  - **Drawing does not return an error, and the plan said it would.**
+    120 call sites draw, the window's through the core's
+    `Renderer::render_scene`, which returns nothing. A lost device draws
+    nothing instead, a readback answers no pixels, and `present` answers
+    `Result<bool, DeviceLost>` (D4).
+  - Red (only the switch added): draw and present answered `true`, and
+    the readback panicked in wgpu's default handler ("In
+    Buffer::map_async / Buffer with 'readback' label is invalid"). Green
+    (`tests/device_lost.rs`): `Err(DeviceLost { reason: "Destroyed" })`,
+    0 bytes, no panic. Injection, the callback not installed: "the lost
+    callback set nothing".
+  - **`destroy` does not run the callback**: wgpu runs it from the next
+    maintenance. A loss the driver reports runs it inside the failing
+    call, so the frame path polls nothing, and the switch polls for itself.
+  - The window: a required `Backend::lost`, asked after each present.
+    Every window whose backend answers it moves to the software canvas,
+    images first (`Win::move_off_lost_device`), and every window opened
+    later starts there. Rule 4: `fixtures/text-paint`'s wrapper, red by
+    name when it answers `false` for itself.
+  - Live (`just device-lost`, in `just live`, on `:73` under lavapipe):
+    `examples/two-windows`, two surfaces on one context, the switch at 40
+    presents. It fired after 34 clicks. Both windows then read
+    `software (softbuffer)` in `app.presents`, the idle detail included.
+    Each is 12-20% inked with its own `#swatch` colour, and a click
+    changes 91 px. With the window's check removed (injection): 0 windows
+    moved, both still on the GPU, and the click changed 0 px.
+  - A GPU-only debug showcase (no `software`), the switch at 2: exit 1,
+    "the GPU device under the window was lost (...), and this binary was
+    built without the `software` feature".
+  - Not shown on the reference GPU, and not with a real driver reset.
 
 **T92.81 — the consumer's device and settings** (R-g-gpu-3, R-g-gpu-5,
 R-g-gpu-12).

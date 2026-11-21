@@ -885,6 +885,41 @@ one distinct pixel value", could not go red: with every present dropped
 the window read back 2,578 distinct values, the X server's pixels under
 it, so the step compares against the real frame instead.
 
+### A lost device moves every window to the software canvas — M92/T92.80, 2026-11-21
+
+Until T92.80 the fallback existed only when a window opened: nothing
+installed wgpu's device-lost callback or its uncaptured-error handler,
+and `pick_backend` was reached from `resumed` alone (R-g-gpu-2). The
+context now installs both, each setting a flag every surface on it reads
+(`Gpu::lost`); a lost device draws nothing, reads back nothing and
+answers `DeviceLost` from `present`; and `Backend::lost`, asked after
+every present, moves each window whose backend answers it to the software
+canvas, images taken back first. A build without `software` ends the loop
+with `RunError::DeviceLost`. The fault switch is
+`FULGURITE_GPU_LOSE_AFTER=n` in a debug build (or `Gpu::lose_after`):
+`wgpu::Device::destroy` after n presents of any surface on the context,
+which is how a driver reset looks to wgpu.
+
+All of it was shown on **lavapipe** (llvmpipe's Vulkan, `Cpu`), the only
+adapter while the reference GPU's driver was not loaded; nothing here is
+a reference-GPU figure.
+
+| | before T92.80 | after |
+|---|---|---|
+| headless, after `destroy` (`tests/device_lost.rs`) | draw and present answer `true`; the readback **panics** in wgpu's default handler ("Buffer with 'readback' label is invalid") | present `Err(DeviceLost { reason: "Destroyed" })`, readback 0 bytes, no panic |
+| live, `examples/two-windows`, both windows on one context, the switch at 40 presents (`just device-lost`) | (the window side removed, injection) neither window moves, both stay on the GPU, and a click changes 0 px of the list | both windows on `software (softbuffer)`, the idle detail included; each 12-20% inked, its `#swatch` its own program's colour; a click changes 91 px |
+| live, a GPU-only debug showcase, the switch at 2 | — | exits 1: "the GPU device under the window was lost (…), and this binary was built without the `software` feature" |
+
+Injection on the headless half: the lost callback not installed reads
+"the device was destroyed and the renderer does not say it is lost". Note
+that `destroy` only marks the device, and wgpu runs the callback from the
+next maintenance; a loss the driver reports runs it inside the failing
+call. So the frame path polls nothing, and the switch polls for itself.
+
+A window that moved stays on the software canvas for the rest of the
+run, and so does every window opened after it: no attempt is made to
+open a second device.
+
 ## 7. What has not been done
 
 - **No layer tree, and no second thread.** Handoff §2's item 4 — "the GPU

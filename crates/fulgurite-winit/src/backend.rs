@@ -150,6 +150,10 @@ impl Backend for Software {
     fn vsync(&self) -> bool {
         false
     }
+    /// Memory it owns and a softbuffer surface: no device to lose.
+    fn lost(&self) -> bool {
+        false
+    }
 }
 
 /// A backend, as the [`Screen`] a session's agent presents to and reads

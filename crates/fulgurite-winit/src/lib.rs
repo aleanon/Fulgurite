@@ -465,6 +465,15 @@ pub enum RunError {
         /// What the platform answered.
         reason: String,
     },
+    /// **The GPU device under a window was lost and nothing could take its
+    /// place** — M92/T92.80 (R-g-gpu-2): the window moves every window on a
+    /// lost device to the software canvas, and a build without the
+    /// `software` feature has none. `backend` is the lost one's
+    /// [`Backend::name`]; the loss itself is on stderr.
+    DeviceLost {
+        /// The backend whose device went.
+        backend: String,
+    },
 }
 
 impl std::fmt::Display for RunError {
@@ -484,6 +493,11 @@ impl std::fmt::Display for RunError {
                  `Run::run_android` with the `AndroidApp` it was given",
             ),
             RunError::Platform { call, reason } => write!(f, "the platform refused the {call}: {reason}"),
+            RunError::DeviceLost { backend } => write!(
+                f,
+                "the GPU device under the window was lost ({backend}), and this binary was built without the \
+                 `software` feature, so there is nothing to move the window to"
+            ),
             RunError::TestHook { name } => write!(
                 f,
                 "`{name}` is set, and this binary was built without the window crate's `test-hooks` feature, \
@@ -1089,6 +1103,10 @@ struct Win {
     /// The windows were taken away by a `suspended` and not yet given
     /// back (M92/T92.54): the next `resumed` tells the sessions so.
     suspended: bool,
+    /// **A GPU device was lost under this process** — M92/T92.80: every
+    /// window opened after it, a resume's included, takes the software
+    /// canvas ([`Win::move_off_lost_device`]).
+    gpu_lost: bool,
     /// **A test hook, debug builds only** — M47/T47.7. With
     /// `FULGURITE_TEST_RESUME=<ms>` set, the loop runs its own `suspended`
     /// and `resumed` once, `<ms>` after it starts, so a live drive can
@@ -1169,6 +1187,7 @@ impl Win {
             gpu_share: GpuShare::default(),
             failed: None,
             suspended: false,
+            gpu_lost: false,
             #[cfg(debug_assertions)]
             test_resume: std::env::var("FULGURITE_TEST_RESUME")
                 .ok()
@@ -1400,6 +1419,14 @@ impl Win {
             // (M53/T53.4).
             slot.must_present = true;
             window.request_redraw();
+        }
+        // **A lost device moves every window on it** (M92/T92.80,
+        // R-g-gpu-2). Asked after the present, which is where a loss shows;
+        // the other windows on the device answer it too, and move with this
+        // one whether or not they are drawing.
+        if backend.lost() {
+            self.move_off_lost_device(event_loop);
+            return;
         }
         if slot.session.failed() {
             slot.ime.clear_area();
@@ -3016,6 +3043,55 @@ impl Win {
         }
     }
 
+    /// **Every window whose backend's device is lost, onto the software
+    /// canvas** — M92/T92.80 (R-g-gpu-2). Each such backend gives its images
+    /// back and is dropped, which drops the shared context once the last
+    /// one goes; the window keeps its winit window and its session, and is
+    /// given a software backend for the same target (`Prefer::Software`, so
+    /// neither a program's factory nor the GPU is asked) and a forced
+    /// present, which the new surface draws whole. Windows opened later
+    /// take the software canvas too ([`Win::gpu_lost`]).
+    ///
+    /// **Without the `software` feature there is nothing to move to**: the
+    /// loop ends and `run` answers [`RunError::DeviceLost`].
+    fn move_off_lost_device(&mut self, event_loop: &ActiveEventLoop) {
+        self.gpu_lost = true;
+        for slot in self.slots.iter_mut() {
+            if !slot.backend.as_ref().is_some_and(|b| b.lost()) {
+                continue;
+            }
+            let Some(old) = slot.backend.take() else { continue };
+            let was = old.name().to_string();
+            suspend_backend(&mut slot.images, old);
+            let Some(window) = slot.window.clone() else { continue };
+            let size = window.inner_size();
+            let target = BackendTarget {
+                window,
+                width: size.width,
+                height: size.height,
+                font: slot.font.clone(),
+                accept_cpu: false,
+            };
+            match pick_backend(&target, Prefer::Software, None, None, &mut self.gpu_share) {
+                Some(b) => {
+                    let b = resume_backend(&mut slot.images, slot.session.shaders(), || b);
+                    eprintln!("fulgurite: the GPU device was lost under {was}; the window moves to:");
+                    eprintln!("fulgurite: {}", b.name());
+                    slot.backend = Some(b);
+                    slot.must_present = true;
+                    slot.ask_redraw();
+                }
+                None => {
+                    let e = RunError::DeviceLost { backend: was };
+                    eprintln!("fulgurite: {e}");
+                    self.failed.get_or_insert(e);
+                    event_loop.exit();
+                    return;
+                }
+            }
+        }
+    }
+
     /// **Tell every session a lifecycle step** — M92/T92.54 (R-g-mob-9):
     /// `Session::lifecycle`, which runs the program's hook at once; a hook
     /// that changed something asks its window for a frame. The windowless
@@ -3124,7 +3200,9 @@ impl Win {
             slot.session.post(translate::theme_event(theme));
         }
 
-        let prefer = Prefer::from_env(backend);
+        // After a lost device every window takes the software canvas
+        // (M92/T92.80), a resume's and a new one's alike.
+        let prefer = if self.gpu_lost { Prefer::Software } else { Prefer::from_env(backend) };
         // **The target, built once from the window** (M83/T83.1): its raw
         // handles, its physical size and the slot's face. Every
         // constructor reads it and nothing else of the window.
@@ -3937,6 +4015,9 @@ mod tests {
         fn vsync(&self) -> bool {
             false
         }
+        fn lost(&self) -> bool {
+            false
+        }
     }
 
     /// **A build whose fonts resolve to nothing reaches the backend** —
@@ -4006,6 +4087,9 @@ mod tests {
                 "told"
             }
             fn vsync(&self) -> bool {
+                false
+            }
+            fn lost(&self) -> bool {
                 false
             }
         }
@@ -4381,6 +4465,9 @@ mod tests {
         fn vsync(&self) -> bool {
             false
         }
+        fn lost(&self) -> bool {
+            false
+        }
     }
 
     /// **R15-F6: a second `resumed` must still have the images.**
@@ -4491,6 +4578,9 @@ mod tests {
                 "drawn"
             }
             fn vsync(&self) -> bool {
+                false
+            }
+            fn lost(&self) -> bool {
                 false
             }
         }

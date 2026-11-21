@@ -841,6 +841,9 @@ mod counting {
         fn vsync(&self) -> bool {
             self.inner.vsync()
         }
+        fn lost(&self) -> bool {
+            self.inner.lost()
+        }
     }
     // ANCHOR_END: factory
 }

@@ -1053,7 +1053,10 @@ Adwaita decoration stack and KMS are opt-in
 the default was decided on). **The software presenter is a feature too,
 `software` (M92/T92.22)**: a build without it links no softbuffer and has
 no fallback from a GPU that does not start, which `run` reports as
-`RunError::NoBackend` instead of opening the window. A widget crate never names
+`RunError::NoBackend` instead of opening the window. **A GPU device lost
+while the window runs moves every window on it to the software presenter —
+DECIDED 2026-11-21 (M92/T92.80, `docs/results-gpu.md` §6)**; a build without
+it returns `RunError::DeviceLost`. A widget crate never names
 one of these, because none of them changes a type a widget sees.
 `scripts/check_backend_sets.sh` holds an X11-only graph to no Wayland
 crate, and a graph without `software` to no softbuffer.

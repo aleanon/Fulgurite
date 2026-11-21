@@ -49,6 +49,7 @@ ALL=(
     "hot-window-drive|./scripts/hot_window_drive.sh"
     "gpu-parity|./scripts/gpu_parity.sh"
     "resume-drive|./scripts/resume_drive.sh"
+    "device-lost|./scripts/device_lost.sh"
     "windows-rss|./scripts/windows_rss.sh"
     "shader-drive|./scripts/shader_drive.sh"
     # 15 s windows, not the 60 s `just idle-count` measures the Idle

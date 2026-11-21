@@ -1123,6 +1123,14 @@ idle-count seconds="60":
 resume-drive:
     ./scripts/resume_drive.sh
 
+# M92/T92.80 (R-g-gpu-2): a GPU device lost under a running window moves
+# every window on it to the software canvas -- examples/two-windows on the
+# GPU with the debug fault switch FULGURITE_GPU_LOSE_AFTER, read back with
+# xwd -- and a GPU-only build returns `RunError::DeviceLost`. Needs a
+# display and an adapter (lavapipe will do).
+device-lost:
+    ./scripts/device_lost.sh
+
 # M89b/T89.9: what each window costs resident -- examples/two-windows,
 # release, VmRSS with one window and with two, median of three launches
 # (docs/results-gpu.md §5's method), on the GPU and the software canvas.

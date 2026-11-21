@@ -350,6 +350,9 @@ impl Backend for Headless {
     fn vsync(&self) -> bool {
         false
     }
+    fn lost(&self) -> bool {
+        false
+    }
 }
 
 /// A backend that wraps another and forwards to it: the shape a
@@ -389,6 +392,9 @@ impl<B: Backend> Backend for Wrapping<B> {
     }
     fn vsync(&self) -> bool {
         self.0.vsync()
+    }
+    fn lost(&self) -> bool {
+        self.0.lost()
     }
 }
 
@@ -432,6 +438,48 @@ fn a_wrapper_backend_forwards_the_fonts_it_is_told() {
     assert_eq!(differing(&none, &blocks), 0, "told there is no face, the wrapper's backend did not go back to blocks");
 }
 
+/// A backend whose `vsync` and `lost` answer as it was built: `(inner,
+/// vsync, lost)`. What the two forwarding tests below wrap.
+struct Answering(Headless, bool, bool);
+impl Backend for Answering {
+    fn resize(&mut self, width: u32, height: u32) -> bool {
+        self.0.resize(width, height)
+    }
+    fn present(&mut self, src: &mut dyn FrameSource, page: Color, start: Instant) -> Frame {
+        self.0.present(src, page, start)
+    }
+    fn fetch_rgba(&mut self) -> Option<(u32, u32, Vec<u8>)> {
+        self.0.fetch_rgba()
+    }
+    fn set_images(&mut self, images: Box<dyn fulgurite::ImageSource>) {
+        self.0.set_images(images)
+    }
+    fn take_images(&mut self) -> Option<Box<dyn fulgurite::ImageSource>> {
+        self.0.take_images()
+    }
+    fn invalidate_images(&mut self) {
+        self.0.invalidate_images()
+    }
+    fn set_font(&mut self, fonts: Option<Arc<dyn Fonts>>) {
+        self.0.set_font(fonts)
+    }
+    fn set_shaders(&mut self, table: ShaderTable<'_>) -> usize {
+        self.0.set_shaders(table)
+    }
+    fn frame_rgba(&mut self) -> Option<(u32, u32, &[u8])> {
+        self.0.frame_rgba()
+    }
+    fn name(&self) -> &str {
+        "answering"
+    }
+    fn vsync(&self) -> bool {
+        self.1
+    }
+    fn lost(&self) -> bool {
+        self.2
+    }
+}
+
 /// **A wrapper backend forwards whether its present waits for the
 /// display** — M92/T92.56 (R-g-mob-11), rule 4. `Backend::vsync` is read
 /// where the platform reports no refresh rate (Android): a wrapper that
@@ -443,45 +491,26 @@ fn a_wrapper_backend_forwards_the_fonts_it_is_told() {
 /// false where the backend it wraps said true".
 #[test]
 fn a_wrapper_backend_forwards_its_vsync() {
-    struct Vsynced(Headless, bool);
-    impl Backend for Vsynced {
-        fn resize(&mut self, width: u32, height: u32) -> bool {
-            self.0.resize(width, height)
-        }
-        fn present(&mut self, src: &mut dyn FrameSource, page: Color, start: Instant) -> Frame {
-            self.0.present(src, page, start)
-        }
-        fn fetch_rgba(&mut self) -> Option<(u32, u32, Vec<u8>)> {
-            self.0.fetch_rgba()
-        }
-        fn set_images(&mut self, images: Box<dyn fulgurite::ImageSource>) {
-            self.0.set_images(images)
-        }
-        fn take_images(&mut self) -> Option<Box<dyn fulgurite::ImageSource>> {
-            self.0.take_images()
-        }
-        fn invalidate_images(&mut self) {
-            self.0.invalidate_images()
-        }
-        fn set_font(&mut self, fonts: Option<Arc<dyn Fonts>>) {
-            self.0.set_font(fonts)
-        }
-        fn set_shaders(&mut self, table: ShaderTable<'_>) -> usize {
-            self.0.set_shaders(table)
-        }
-        fn frame_rgba(&mut self) -> Option<(u32, u32, &[u8])> {
-            self.0.frame_rgba()
-        }
-        fn name(&self) -> &str {
-            "vsynced"
-        }
-        fn vsync(&self) -> bool {
-            self.1
-        }
-    }
     for inner in [true, false] {
-        let w = Wrapping(Vsynced(Headless(Offscreen::new(8, 8, None)), inner));
+        let w = Wrapping(Answering(Headless(Offscreen::new(8, 8, None)), inner, false));
         println!("inner vsync {inner}: the wrapper says {}", w.vsync());
         assert_eq!(w.vsync(), inner, "the wrapper said {} where the backend it wraps said {inner}", w.vsync());
+    }
+}
+
+/// **A wrapper backend forwards whether its device is lost** — M92/T92.80
+/// (R-g-gpu-2), rule 4. The window asks every backend after a present and
+/// moves each that answers `true` to the software canvas: a wrapper that
+/// answered for itself around a GPU backend would keep its window on a
+/// dead device, presenting nothing, for the rest of the run.
+///
+/// *Injection:* `Wrapping::lost` answering `false` -- "the wrapper said
+/// false where the backend it wraps said true".
+#[test]
+fn a_wrapper_backend_forwards_its_loss() {
+    for inner in [true, false] {
+        let w = Wrapping(Answering(Headless(Offscreen::new(8, 8, None)), false, inner));
+        println!("inner lost {inner}: the wrapper says {}", w.lost());
+        assert_eq!(w.lost(), inner, "the wrapper said {} where the backend it wraps said {inner}", w.lost());
     }
 }
