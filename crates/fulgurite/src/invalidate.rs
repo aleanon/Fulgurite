@@ -83,6 +83,10 @@
 
 use core::ops::Range;
 
+/// How many marked ranges [`Changed::is_clean`] scans rather than
+/// halves — M92/T92.61.
+const LINEAR_RANGES: usize = 8;
+
 /// The **read** side of a frame's dirty set, borrowed.
 ///
 /// [`Invalidation`] carries an associated const, which makes it not
@@ -117,13 +121,29 @@ impl Changed<'_> {
     /// containment: a mark on an ancestor dirties its descendants, and a
     /// mark on a descendant dirties every ancestor whose size may depend
     /// on it.
+    ///
+    /// **A binary search, not a scan, past a few ranges** — M92/T92.61
+    /// (R-g-frame-2). The ranges are disjoint and kept sorted by start, so
+    /// their ends are sorted too: the first range ending after `r.start`
+    /// is the only one that can meet `r`. Every clean container asks this once a layout,
+    /// and the scan it replaces made a frame with many marks cost each of
+    /// them one compare per mark: 128 marks laid Ten10 out slower than the
+    /// whole walk (`benches --bin invalidation`, `docs/results-frame-cost.md`,
+    /// "Many marks").
     #[inline]
     pub fn is_clean(&self, r: Range<usize>) -> bool {
         if self.all || r.start >= r.end {
             return false;
         }
         let (s, e) = (r.start as u32, r.end as u32);
-        !self.ranges.iter().any(|&(rs, re)| rs < e && s < re)
+        // A few ranges are scanned: the frame arm's one-change frame read
+        // the search 2.5 µs slower than the scan it replaced, whose loop
+        // over one or two ranges is cheaper than halving them.
+        if self.ranges.len() <= LINEAR_RANGES {
+            return !self.ranges.iter().any(|&(rs, re)| rs < e && s < re);
+        }
+        let k = self.ranges.partition_point(|&(_, re)| re <= s);
+        !matches!(self.ranges.get(k), Some(&(rs, _)) if rs < e)
     }
 
     /// The view to hand content laid out in an **arena** owned by node
@@ -346,32 +366,40 @@ impl<const N: usize> Invalidation for Boundaries<N> {
     /// in: marking 2..10 and then 3..4 leaves 2..10 dirty. Deleting the
     /// `max` passed the whole dev-shape suite until M41/T41.0 (R18-F6);
     /// `tests/invalidate_model.rs` checks it against a bitset now.
+    ///
+    /// **The stored ranges stay sorted by start** (M92/T92.61), which is
+    /// what lets [`Changed::is_clean`] binary-search them. The ranges this
+    /// one overlaps are a contiguous run of the sorted array, found by two
+    /// searches; they are replaced by their union and the tail is moved
+    /// to close the gap, or opened by one to insert a range that overlaps
+    /// nothing.
     fn mark(&mut self, r: Range<usize>) {
         if self.all || r.start >= r.end {
             return;
         }
         let (mut s, mut e) = (r.start as u32, r.end as u32);
-        // Absorb every range this one touches, then store the union.
-        // Two subtrees either nest or are disjoint, so a merged range is
-        // still exactly a subtree — but the arithmetic does not depend
-        // on that and stays correct for any range a caller invents.
-        let mut w = 0;
-        for k in 0..self.len {
-            let (rs, re) = self.ranges[k];
-            if rs < e && s < re {
-                s = s.min(rs);
-                e = e.max(re);
-            } else {
-                self.ranges[w] = (rs, re);
-                w += 1;
-            }
-        }
-        if w >= N {
+        // The run that overlaps `s..e`: from the first range ending after
+        // `s` to the first starting at or after `e`. Two subtrees either
+        // nest or are disjoint, so a merged range is still exactly a
+        // subtree — but the arithmetic does not depend on that and stays
+        // correct for any range a caller invents.
+        let len = self.len;
+        let lo = self.ranges[..len].partition_point(|&(_, re)| re <= s);
+        let hi = lo + self.ranges[lo..len].partition_point(|&(rs, _)| rs < e);
+        if hi > lo {
+            s = s.min(self.ranges[lo].0);
+            e = e.max(self.ranges[hi - 1].1);
+        } else if len >= N {
+            // Nothing to absorb and no room for one more.
             self.mark_all();
             return;
         }
-        self.ranges[w] = (s, e);
-        self.len = w + 1;
+        // One slot for the union where `hi - lo` were: the tail moves by
+        // `1 - (hi - lo)`.
+        let new_len = len + 1 - (hi - lo);
+        self.ranges.copy_within(hi..len, lo + 1);
+        self.ranges[lo] = (s, e);
+        self.len = new_len;
     }
 
     fn mark_all(&mut self) {

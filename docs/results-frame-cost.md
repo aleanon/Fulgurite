@@ -810,3 +810,46 @@ against the parent's 52.0 / 54.6 / 57.7; `ALL rows: +paint` 1,237.4 /
 1,244.1 / 1,589.2 against 1,236.6 / 1,247.6 / 1,259.0; `+render (damage)`
 70.2 / 72.9 / 74.4 against 69.5 / 72.4 / 145.9. No median above its
 parent's maximum.
+
+### Many marks (T92.61, R-g-frame-2)
+
+`Changed::is_clean` answered with a linear scan of the marked ranges,
+and every clean container asks it once a layout. `benches --bin
+invalidation` has the arm: k disjoint leaves of Ten10 marked under the
+shipped `Boundaries<256>`, layout only, the range count printed beside
+each row (it equals k, asserted). µs, min of 2,000 a run; parent is
+T92.60's tree, load 3.8 to 4.3 for the first pair and 9.1 to 11.6 for
+the shipped form's:
+
+| marks | parent | binary search | shipped (scan to 8, then search) |
+|---|---|---|---|
+| `Everything` | 7.53 / 7.56 / 7.82 | 7.53 / 7.67 / 7.84 | 7.58 / 7.79 / 7.93 |
+| 1 | 0.08 / 0.08 / 0.09 | 0.08 / 0.08 / 0.08 | 0.08 / 0.08 / 0.13 |
+| 16 | 1.98 / 1.99 / 1.99 | 1.53 / 1.54 / 1.55 | 1.54 / 1.54 / 1.60 |
+| 64 | 7.13 / 7.18 / 7.24 | 4.48 / 4.58 / 4.61 | 4.56 / 4.64 / 4.68 |
+| 128 | 10.28 / 10.88 / 10.97 | 7.14 / 7.22 / 7.38 | 7.24 / 7.42 / 7.46 |
+| 255 | 11.69 / 12.09 / 12.35 | 6.61 / 6.69 / 6.90 | 6.67 / 6.89 / 6.93 |
+
+**The crossover existed below the cap**, between 64 and 128 marks
+(0.95x and 1.44x the whole walk), which is the kill's condition for
+building. With the ranges kept sorted it is gone: 128 marks are 0.95x
+and 255 are 0.88x.
+
+**The first form read slower on the frame arm**, and the shipped one is
+the response. A binary search on every `is_clean` put `+render
+(damage)`, a frame with one change, at 72.9 / 75.2 / 75.8 µs against
+the parent's 72.9 / 73.2 / 73.5, and again at 74.9 / 75.4 / 75.8 against
+72.7 / 72.9 / 79.6 on a re-read (load 2.5): halving one or two ranges
+costs more than scanning them. So up to eight ranges are scanned and
+more are halved; `mark` keeps them sorted either way. The shipped form:
+`idle (floor)` 52.7 / 53.3 / 69.1 against 52.4 / 55.2 / 96.4, `ALL
+rows: +paint` 1,238.5 / 1,248.3 / 1,408.9 against 1,186.6 / 1,246.5 /
+1,332.2, `+render (damage)` 70.3 / 73.2 / 75.0 against 69.2 / 72.9 /
+73.4, every median inside its parent's spread (loaded, 9.1 to 11.6).
+
+`tests/invalidate_model.rs` gates it: the bitset model it had ran a set
+of six, which never reaches the search, and an injection that searched
+by start instead of end left it green. A second model of thirty-two
+slots over 200 nodes holds up to 30 ranges (asserted at nine or more)
+and went red under that injection with 1,333,993 disagreements of
+20,100,000; an insertion that did not keep the order went red in both.

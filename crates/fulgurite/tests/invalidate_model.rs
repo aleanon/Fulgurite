@@ -47,33 +47,51 @@ impl Lcg {
 /// bitset does; one that has must answer "dirty" to all of them.
 #[test]
 fn boundaries_matches_a_bitset_model() {
-    const LEN: usize = 40;
+    model::<6>(40, 12, 1);
+}
+
+/// **The same model past the scan** — M92/T92.61. `Changed::is_clean`
+/// scans up to eight ranges and binary-searches more, which needs `mark`
+/// to keep them sorted; a set of six never reaches the search. Thirty-two
+/// slots and up to sixty short marks over 200 nodes do, and the setup
+/// asserts that some sequence held more than eight ranges.
+#[test]
+fn boundaries_past_the_scan_matches_a_bitset_model() {
+    model::<32>(200, 60, 9);
+}
+
+fn model<const N: usize>(len: usize, most: u64, searched_at: usize) {
     let mut rng = Lcg(0x4d41_4e59_4d41_524b);
+    let mut deepest = 0usize;
     let (mut disagreements, mut collapsed, mut queries) = (0usize, 0usize, 0usize);
     let mut first: Option<String> = None;
     for seq in 0..1000 {
         // A capacity of six, so some sequences overflow and the collapse
         // to "everything" is exercised as well as the merge.
-        let mut b: Boundaries<6> = Boundaries::default();
+        let mut b: Boundaries<N> = Boundaries::default();
         b.clear();
-        assert!(b.is_clean(0..LEN), "setup: a cleared set must be clean");
-        let mut model = [false; LEN];
+        assert!(b.is_clean(0..len), "setup: a cleared set must be clean");
+        let mut model = vec![false; len];
         let mut marks = vec![];
-        for _ in 0..rng.below(12) + 1 {
-            let s = rng.below(LEN as u64);
+        for _ in 0..rng.below(most) + 1 {
+            let s = rng.below(len as u64);
             // Short and long ranges alike: long ones nest and merge,
-            // short ones stay apart and fill the six slots.
-            let span = if rng.below(2) == 0 { 4 } else { LEN - s };
-            let e = s + rng.below(span.min(LEN - s) as u64 + 1);
+            // short ones stay apart and fill the slots. Past the scan,
+            // long ranges are rarer, or every set collapses into one.
+            let long = if N > 8 { rng.below(8) == 0 } else { rng.below(2) != 0 };
+            let span = if long { len - s } else { 4 };
+            let e = s + rng.below(span.min(len - s) as u64 + 1);
             b.mark(s..e);
             marks.push(s..e);
             model[s..e].iter_mut().for_each(|d| *d = true);
         }
         if b.is_all() {
             collapsed += 1;
+        } else {
+            deepest = deepest.max(b.len());
         }
-        for s in 0..LEN {
-            for e in s + 1..=LEN {
+        for s in 0..len {
+            for e in s + 1..=len {
                 queries += 1;
                 let want_clean = !b.is_all() && !model[s..e].iter().any(|d| *d);
                 if b.is_clean(s..e) != want_clean {
@@ -86,11 +104,13 @@ fn boundaries_matches_a_bitset_model() {
         }
     }
     println!(
-        "sequences 1000, queries {queries}, collapsed to all {collapsed}, disagreements {disagreements} (bound: 0)"
+        "Boundaries<{N}>: sequences 1000, queries {queries}, collapsed to all {collapsed}, most ranges held {deepest}, \
+         disagreements {disagreements} (bound: 0)"
     );
     if let Some(f) = &first {
         println!("first: {f}");
     }
     assert!(collapsed < 1000, "setup: every sequence collapsed, so no merge was checked");
+    assert!(deepest >= searched_at, "setup: no set held {searched_at} ranges (most {deepest}), so the search was never asked");
     assert_eq!(disagreements, 0, "Boundaries disagreed with the bitset: {first:?}");
 }

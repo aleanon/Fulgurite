@@ -2547,6 +2547,17 @@ to 256 unsorted ranges per clean container.
   marks against the `Everything` row, the range count printed.
 - Kill: build only if a crossover exists below the cap.
   `tests/invalidate_model.rs` gates either fix.
+- **Built 2026-11-21.** `docs/results-frame-cost.md` ("Many marks") owns
+  the figures. The crossover existed (64 marks 0.95x the whole walk, 128
+  marks 1.44x), so the sorted form was built: `mark` keeps the disjoint
+  ranges sorted, and `is_clean` halves them past eight and scans up to
+  eight. **The search alone read 2.5 µs slower on the frame arm's
+  one-change row**, twice, so the scan below eight is the response, and
+  with it every frame-arm median is inside its parent's spread. 128
+  marks are 0.95x the walk now and 255 are 0.88x. The model test gained
+  a set large enough to reach the search; the six-slot one could not
+  see an injection there.
+
 **T92.62 — an event that changes nothing** (R-g-frame-3, R-g-frame-4,
 R-g-api-3). Three items, each with its arm and its stop.
 - (a) Hover (R-g-frame-3). Show: two plain Labels; moving between them
