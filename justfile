@@ -506,6 +506,14 @@ install-hooks:
     git config core.hooksPath scripts/hooks
     @echo "install-hooks: core.hooksPath=scripts/hooks (pre-commit runs just static)"
 
+# K88c, the GPU readback's kill rule (docs/plan-platform-requests.md),
+# judged: a measurement, not a gate, since a time on a machine in use is
+# not a pre-commit check (docs/results-load-independence.md). `just gpu`
+# runs the same test for its setup and prints the time unjudged. Release,
+# as docs/results-gpu.md's figure was taken; wait for a quiet machine.
+readback-cost:
+    FULGURITE_MEASURE=1 FULGURITE_REQUIRE_GPU=1 cargo test --release -p fulgurite-wgpu --test parity readback_cost -- --nocapture
+
 # Run a timing under the one bench lock every worktree shares, with
 # `uptime` before and after, marked LOADED when the load average says the
 # machine was busy (scripts/bench_lock.sh). M44, M45, M46 and M55 cite it.

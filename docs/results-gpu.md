@@ -938,6 +938,7 @@ Nothing is read back on a frame nobody asked about. `fetch_rgba` stays
 |---|---|---|---|
 | `readback_cost` (`tests/parity.rs`), 1920×1080, median of 8, release | **1.66 ms** (min 0.82, max 6.70) | K88c: 100 ms | not fired |
 | the same, debug (`just gpu`'s build) | 1.89 ms (min 0.96, max 6.31) | 100 ms | not fired |
+| since 2026-11-21, judged by `just readback-cost` only; `just gpu` prints it unjudged (docs/results-load-independence.md) | | | |
 | `just resume-drive` GPU leg: canvas vs `xwd`, 460×997 | worst channel delta **0**, 0 px over | 1 (`just gpu-parity`'s) | |
 | the software still leg, the same comparison | 0 | 0 | the accept direction |
 

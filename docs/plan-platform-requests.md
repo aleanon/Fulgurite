@@ -706,7 +706,8 @@ section replaces that design.*
   the design already intends, and is re-measured. If it is still
   outside, T88.1 stops and the finding is recorded.
 - **K88c — the GPU readback.** `readback_cost` at 1920×1080 is judged
-  against 100 ms. Above that, `Win` answers GPU `Screenshot` requests
+  against 100 ms, by `just readback-cost` (a measurement since
+  2026-11-21, not a CI step: docs/results-load-independence.md). Above that, `Win` answers GPU `Screenshot` requests
   `Refused(Unsupported)`, `ui.screenshot` keeps its "does not render"
   answer on the GPU, and the figure is recorded in
   `docs/results-gpu.md`.

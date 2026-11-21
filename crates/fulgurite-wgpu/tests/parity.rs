@@ -1408,6 +1408,11 @@ fn a_wide_path_is_drawn_in_tiles_without_a_reset() {
 /// would keep its "does not render" answer. The figure lives in
 /// `docs/results-gpu.md`, "Readback".
 ///
+/// **Judged only by `just readback-cost`** (`FULGURITE_MEASURE=1`): a time
+/// on a machine in use is not a pre-commit gate
+/// (docs/results-load-independence.md). Under `just gpu` it checks its
+/// setup, which is the load-independent half, and prints the time.
+///
 /// Setup landed: the readback is the whole frame (its length) and holds
 /// the frame's red rect, so the timing is of a read that read something.
 /// Injection (T88.2's commit): read back a 1×1 target; the length check
@@ -1437,7 +1442,11 @@ fn readback_cost() {
         ms[7],
         g.adapter()
     );
-    assert!(median <= 100.0, "K88c fired: a {RW}x{RH} readback costs {median:.2} ms (bound 100)");
+    if std::env::var("FULGURITE_MEASURE").as_deref() == Ok("1") {
+        assert!(median <= 100.0, "K88c fired: a {RW}x{RH} readback costs {median:.2} ms (bound 100)");
+    } else {
+        println!("readback_cost: K88c not judged (a measurement: `just readback-cost`)");
+    }
 }
 
 /// **An inverted rect panics neither backend and draws nothing on

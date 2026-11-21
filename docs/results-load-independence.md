@@ -64,12 +64,12 @@ on. Line numbers are at `cd910692`.
 | shell `image_decode.rs` gif screen | a decode's limit holds | a 10 s ceiling | C | fixed |
 | shell `video.rs` `a_feed_is_paced_to_its_pts` | a feed is paced | the stepped clock's 5 s give-up; a 20 s setup ceiling | C | fixed |
 | shell `font_heap.rs` coverage | a coverage question parses nothing | timings printed only | — | no verdict |
-| agent `transport.rs` `a_reply_is_not_held_for_an_ack` | a reply is one write, not held by Nagle | median round trip under 10 ms | T or M | open |
-| agent `transport.rs` `a_dripping_client_does_not_hold_a_refusal` | a refusal ends on a deadline | open for under 1 s against a 250 ms deadline | C | open |
-| agent `transport.rs` idle client, seventeenth connection, flood, bind | various | 1 to 2 s read timeouts; a 100 ms sleep before a freed slot is reused; a child given 2 s to start | C, W | open |
-| winit `agent_transport.rs` | the window serves through the transport | 2 s timeouts; 200 and 300 ms waits for the first frame and the redraw | C, W | open |
-| wgpu `parity.rs` `readback_cost` | K88c: a 1080p readback costs at most 100 ms | a median time | M | open |
-| lss `hostile.rs` | every input terminates | a 2 s no-progress deadline on the wall clock; the harness's own test needs input 0 to finish within 200 ms | T | open |
+| agent `transport.rs` `a_reply_is_not_held_for_an_ack` | a reply is one write, not held by Nagle | median round trip under 10 ms | T: the least of 16 round trips, since the stall is a 40 ms floor | fixed |
+| agent `transport.rs` `a_dripping_client_does_not_hold_a_refusal` | a refusal ends on a deadline | open for under 1 s against a 250 ms deadline | C | fixed |
+| agent `transport.rs` idle client, seventeenth connection, flood, bind | various | 1 to 2 s read timeouts; a 100 ms sleep before a freed slot is reused; a child given 2 s to start | C, W | fixed |
+| winit `agent_transport.rs` | the window serves through the transport | 2 s timeouts; 200 and 300 ms waits for the first frame and the redraw; the clipboard cases' wait for a label that already matched | C, W | fixed |
+| wgpu `parity.rs` `readback_cost` | K88c: a 1080p readback costs at most 100 ms | a median time | M: `just readback-cost`; `just gpu` keeps the setup checks | fixed |
+| lss `hostile.rs` | every input terminates | a 2 s no-progress deadline on the wall clock; the harness's own test needs input 0 to finish within 200 ms | T | fixed |
 | winit `surface_drop.rs` timing | — | printed only | — | no verdict |
 | driver-gate `pacing.rs`, embedded `timer.rs`, `timers.rs` fake-clock tests | — | already on a stepped clock | — | load-independent |
 
@@ -122,3 +122,36 @@ under the injection it was committed with, because the injection is a
 hang or a missing result, which no ceiling hides. Every binary in the
 batch: 3/3 quiet, 5/5 under 64 busy loops (load average 48 to 81 with
 other agents' builds beside it).
+| `a_reply_is_not_held_for_an_ack` | the reply written in pieces: least 40.47 ms against 10 (median 41.08) | pass, least 0.12 ms | 8/8 |
+| `a_dripping_client_does_not_hold_a_refusal` | the deadline reset on every read (R-agent-6's defect): open 15,009 ms against 10,000 | pass, 351 ms | 8/8 |
+| `a_seventeenth_connection_is_refused_and_sixteen_answer` | a slot never given back: "slots were not given back", at the 30 s ceiling | pass | 8/8 |
+| `the_harness_names_a_parse_past_the_deadline` | the worker's CPU clock frozen: "want the CPU deadline on input 1, got Deadline { input: 1, blocked: true }" | pass | 8/8 |
+| winit `agent_transport.rs` journal case | no redraw asked and no catch-up: 0 changes | pass | 8/8 |
+| winit `agent_transport.rs` clipboard cases | the press never asks for the read: both cases fail; under the old wait the refusal case passed | pass | 8/8 |
+| `readback_cost` | a bound of 0 under `FULGURITE_MEASURE=1`: "K88c fired"; unset, the same test passes | lavapipe only (the NVIDIA driver is not loaded) | not judged under `just gpu` |
+
+## What doing it found
+
+- **A long poll can be satisfied by the wrong event.** Replacing the
+  journal case's 300 ms sleep with a 60 s poll made it green under the
+  injection it exists for (no redraw requested): some later frame from
+  elsewhere fed the journal within the minute. The fix was no wait at
+  all, because since R-g-close-57 a journal read draws the frame it is
+  owed. A wait for a condition is only as strong as the condition: if
+  something other than the mechanism can make it true, the ceiling turns
+  a race into a vacuous pass.
+- **A condition that is already true is no wait.** The clipboard cases
+  waited for the label to contain "pasted", and its first text is
+  "nothing pasted", so the wait ended on the first read. Under load the
+  read came first, and one case's "the read was answered" held for a
+  read that had not been. Found as 1 failure in 8 loaded runs.
+- **A process-wide cap shared between tests.** `transport::MAX_REFUSALS`
+  counts refusals for the whole process, and the drip tests' refusals,
+  still alive beside the seventeenth-connection test, filled it; its
+  refusal was dropped unanswered (3 of 5 loaded runs). The framework is
+  right to cap per process; the tests now take turns.
+- **The Nagle stall is a floor, so a minimum keeps it.** Load only ever
+  adds to a round trip, so the least of sixteen is load-independent
+  where the median was not. The first four are skipped because Linux
+  acknowledges a new connection's first segments at once, and the first
+  request read 1.66 ms even with the defect in place.
