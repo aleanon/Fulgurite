@@ -177,8 +177,10 @@ of 6–8× was right after all; T17.4's 2.17× was measuring a defect.
 - **The GPU crossover**, still 3–5%: 1–10% of a 1080p surface is
   0.02–0.2 Mpx, all below the threshold, so nothing in that sweep
   threads.
-- **Frames with images**, which stay single-threaded because
-  `&dyn ImageSource` has no `Sync` bound.
+- **Frames that draw an image**, which stay single-threaded because
+  `&dyn ImageSource` has no `Sync` bound. Until M92/T92.65 it was every
+  frame with a store registered, image or not
+  (`docs/results-wide-stores.md`, "The smaller costs").
 
 ### What the gate can and cannot catch
 

@@ -629,6 +629,8 @@ threads:
     # M50/T50.0: shaping per visible run when banded (R8-F2), and a banded
     # frame's allocations on every thread (R18-F4), in its own binary.
     cargo test -q -p fulgurite-shell --features threads,fonts --test banded
+    # M92/T92.65: a store with no image drawn still bands, counted.
+    cargo test -q -p fulgurite-shell --features threads,fonts,raster-counters --test banded a_store_with_no_image_drawn_still_bands -- --nocapture
     cargo test -q -p fulgurite-shell --features threads,fonts,raster-counters --test alloc_gate_threads -- --nocapture
     # M92/T92.64: the row kernels against the per-pixel reference, banded.
     cargo test -q -p fulgurite-shell --features threads,fonts,raster-counters --test blend_rows -- --nocapture

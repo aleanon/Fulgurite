@@ -1978,14 +1978,15 @@ impl Canvas {
     ///
     /// Always 1 without `threads`, which is the truth for that build.
     /// [`Canvas::bands_for`], but for a specific list — 1 when the list
-    /// contains a backdrop filter, which cannot be banded (M19/T19.5).
+    /// contains a backdrop filter, which cannot be banded (M19/T19.5), or
+    /// an image, which a band is not handed a store for (M92/T92.65).
     ///
     /// Exists so `tests/banded.rs` can **assert** the decline rather
     /// than infer it from pixels that happen to match. Shares
-    /// `has_glass` with the splitter, so the predicate a test pins
+    /// `unbandable` with the splitter, so the predicate a test pins
     /// cannot drift from the decision the renderer makes.
     pub fn bands_for_list(&self, list: &DisplayList, damage: Option<[f32; 4]>) -> usize {
-        if has_glass(list) {
+        if unbandable(list) {
             return 1;
         }
         self.bands_for(damage)
@@ -2112,7 +2113,7 @@ impl Canvas {
             let chain = crate::image::ImageChain { app, window: window.as_deref() };
             let images: Option<&dyn fulgurite::ImageSource> = if chain.is_empty() { None } else { Some(&chain) };
             #[cfg(feature = "threads")]
-            let split = self.render_banded(list, damage, paint.as_deref(), images);
+            let split = self.render_banded(list, damage, paint.as_deref());
             #[cfg(not(feature = "threads"))]
             let split = false;
 
@@ -2172,16 +2173,18 @@ impl Canvas {
         list: &DisplayList,
         damage: Option<[f32; 4]>,
         font: Option<&(dyn TextPaint + Send + Sync)>,
-        images: Option<&dyn fulgurite::ImageSource>,
     ) -> bool {
-        // `&dyn ImageSource` carries no `Sync` bound, so a frame with
-        // images -- the window's store or, since M84/T84.6, the frame's
-        // (`ImageChain`) -- renders on one thread. Adding the bound would
+        // `&dyn ImageSource` carries no `Sync` bound, so a frame that
+        // draws an image renders on one thread. Adding the bound would
         // change a core trait, and images are not what a large repaint is
-        // made of.
-        if images.is_some() {
-            return false;
-        }
+        // made of. **The frame's list decides, not the store's presence**
+        // (M92/T92.65, R-g-raster-2): with a store registered -- the
+        // window's, or the frame's since M84/T84.6 (`ImageChain`) -- every
+        // frame ran on one thread, whether or not it drew an image; a 1080p
+        // frame of 120 cards read 4.47 ms on one thread against 1.08
+        // banded (`docs/results-wide-stores.md`, "The smaller costs"). A
+        // banded frame draws no image, so its bands are handed no store
+        // and the splitter is not handed one either.
         // **A backdrop filter cannot run in a band** — M19/T19.5.
         //
         // A band owns disjoint rows and that is the whole safety
@@ -2201,7 +2204,7 @@ impl Canvas {
         // `tests/banded.rs` asserts the decline through
         // [`Canvas::bands_for_list`], so this cannot silently start
         // threading.
-        if has_glass(list) {
+        if unbandable(list) {
             return false;
         }
         let stride = (self.width * 4) as usize;
@@ -2258,6 +2261,8 @@ impl Canvas {
                         // drawing one.
                         let next = queue.lock().map(|mut q| q.next()).unwrap_or(None);
                         let Some((k, chunk)) = next else { break };
+                        #[cfg(feature = "raster-counters")]
+                        STRIPS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                         let y0 = (y_lo + k * strip_rows) as i64;
                         let nrows = (chunk.len() / stride) as i64;
                         // **One scratch per worker, kept across frames.**
@@ -2325,6 +2330,18 @@ thread_local! {
     /// Set as a band worker's closure starts — M50/T50.4.
     static IN_WORKER: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
 }
+
+/// Strips band workers have drawn in this process — M92/T92.65
+/// (R-g-raster-2). `tests/banded.rs` reads it around one render, so "a
+/// band worker ran" is a count and not an inference from pixels, which
+/// are the same either way. Test-only (`raster-counters`).
+#[cfg(all(feature = "threads", feature = "raster-counters"))]
+pub fn band_strips_drawn() -> u64 {
+    STRIPS.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+#[cfg(all(feature = "threads", feature = "raster-counters"))]
+static STRIPS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 /// Whether the calling thread is running a band worker's own code — for
 /// `tests/alloc_gate_threads.rs`'s allocator, which must tell a worker's
@@ -2488,11 +2505,22 @@ fn sign_of(v: f32) -> f32 {
     }
 }
 
-/// Whether a list contains a backdrop filter.
+/// Whether a list cannot be banded: it holds a backdrop filter, or an
+/// image (M92/T92.65).
 ///
 /// One place, shared by the splitter and by
 /// [`Canvas::bands_for_list`] — a predicate a test asserts on must be
 /// the predicate the renderer decides with, or the test pins nothing.
+/// The image half asked whether a *store* was registered until
+/// M92/T92.65 (R-g-raster-2), which the list predicate did not, so a
+/// frame with a store and no image ran on one thread while this said it
+/// would band.
+fn unbandable(list: &DisplayList) -> bool {
+    has_glass(list) || list.cmds.iter().any(|c| matches!(c, fulgurite::Cmd::Image { .. }))
+}
+
+/// Whether a list contains a backdrop filter: the half of [`unbandable`]
+/// M19/T19.5 added.
 fn has_glass(list: &DisplayList) -> bool {
     list.cmds.iter().any(|c| matches!(c, fulgurite::Cmd::Glass { .. }))
 }

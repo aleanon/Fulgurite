@@ -241,6 +241,51 @@ fn a_list_with_glass_is_not_banded() {
     assert_eq!(bands, 1, "a list with a backdrop filter was banded into {bands}");
 }
 
+/// **A store with no image drawn does not keep a frame on one thread**
+/// — M92/T92.65 (R-g-raster-2).
+///
+/// The splitter declined whenever a store was registered at all (the
+/// canvas's or the frame's), whatever the list held, while
+/// [`Canvas::bands_for_list`] answered the worker count: an application
+/// that returned a store from `App::images` rendered every frame on one
+/// thread and the predicate said otherwise. Both now ask the list. The
+/// workers' strips are counted (`band_strips_drawn`, test-only), so the
+/// claim is that a worker ran, printed beside what the predicate said;
+/// and a list that does draw an image is still declined, both ways.
+#[cfg(all(feature = "threads", feature = "raster-counters"))]
+#[test]
+fn a_store_with_no_image_drawn_still_bands() {
+    use fulgurite_shell::software::band_strips_drawn;
+    struct Empty;
+    impl fulgurite::ImageSource for Empty {
+        fn image(&self, _: fulgurite::display::ImageId, _: u32) -> Option<(u32, u32, &[u8])> {
+            None
+        }
+    }
+    let _one = one();
+    let (w, h) = (1920u32, 1080u32);
+    let mut c = Canvas::new(w, h);
+    c.images = Some(Box::new(Empty));
+    let plain = scene(w, h);
+    let said = c.bands_for_list(&plain, None);
+    let before = band_strips_drawn();
+    fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&plain, w, h));
+    let ran = band_strips_drawn() - before;
+    println!("no image drawn, a store registered: bands_for_list {said}, strips drawn by workers {ran} (bound above 0)");
+    assert!(said >= 2, "bands_for_list declined a list with no image: {said}");
+    assert!(ran > 0, "a registered store kept a frame with no image on one thread: {ran} strips by workers");
+
+    let mut drawn = scene(w, h);
+    drawn.image([10.0, 10.0, 60.0, 60.0], fulgurite::display::ImageId(1), Color(255, 255, 255, 255), 0);
+    let said = c.bands_for_list(&drawn, None);
+    let before = band_strips_drawn();
+    fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&drawn, w, h));
+    let ran = band_strips_drawn() - before;
+    println!("an image drawn: bands_for_list {said} (bound 1), strips drawn by workers {ran} (bound 0)");
+    assert_eq!(said, 1, "bands_for_list would band a list that draws an image");
+    assert_eq!(ran, 0, "a list that draws an image was banded");
+}
+
 #[test]
 fn print_checksums_for_cross_build_comparison() {
     let mut out = String::new();

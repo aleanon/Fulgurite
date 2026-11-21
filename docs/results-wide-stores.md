@@ -322,6 +322,41 @@ on no row: `+paint` 38.0 [37.8, 38.9] against 38.1, `+render (damage)`
 1295.3] against 1248.5. Its tree draws no translucent fill, image or
 gradient.
 
+## The smaller costs — M92/T92.65 (2026-11-21)
+
+Each row's ceiling first, as T92.63's are: what removing the cost could
+save at most, on an arm that can show it.
+
+### A registered image store kept every frame on one thread (R-g-raster-2)
+
+`render_banded` declined whenever a store was registered, and
+`Canvas::bands_for_list` did not ask, so it answered the worker count for
+a frame the splitter then drew on one thread. The arm is `raster_rows`
+built `--features threads`: `cards` (120 cards, no image) on the canvas
+holding the image store, and `cards, no store` on one without. Eight
+interleaved pairs under the bench lock, load1 5.1 to 5.5, median [min,
+max] in µs:
+
+| row | parent | list decides |
+|---|---|---|
+| `cards` | 4465.0 [4452.2, 4698.3] | 1081.1 [985.0, 1267.5] |
+| `cards, no store` | 1193.5 [919.1, 1289.8] | 1188.1 [930.4, 1318.7] |
+
+The ceiling is the second row: 4.47 ms on one thread against 1.19
+banded. The fix is the review's first: the list decides (`unbandable`, a
+glass or an image command), and `bands_for_list` asks the same
+predicate. A frame that draws an image still renders on one thread; the
+review's "better" fix, resolving images on the frame thread so their
+frames band too, is not built. `tests/banded.rs`'s
+`a_store_with_no_image_drawn_still_bands` counts the strips the workers
+drew (`band_strips_drawn`, test-only): red at the parent,
+"bands_for_list 8, strips drawn by workers 0"; green, 32 strips, and a
+list that draws an image reads 1 band and 0 strips. With
+`bands_for_list` asking only for glass (injection) the second half is
+red: "bands_for_list would band a list that draws an image". The frame
+arm is unaffected by construction: the splitter is compiled only with
+`threads`, which K3's arm is built without.
+
 ## What remains
 
 - **`blit_0rgb` is still 3.8–4.9× off a copy.** A byte shuffle is
