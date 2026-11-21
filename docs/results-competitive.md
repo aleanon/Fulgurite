@@ -1011,24 +1011,24 @@ within a pixel of the other's, each way.
 <!-- Written by `just compare-embedded` (benches-competitive/lvgl/run.sh) from one
      measurement. Do not edit between the markers: re-run the recipe. -->
 
-**Measured 2026-11-20 at `2b4b6e63`**, by `just compare-embedded`: fulgurite's `firmware_partial` and `fwq` on the `size` profile, LVGL v9.6.0 with arm-none-eabi-gcc 13.2.1 at `-Os -flto`, both under qemu 8.2.2 `-M mps2-an386`. Bytes, except the pixel rows.
+**Measured 2026-11-21 at `87f0ffae`**, by `just compare-embedded`: fulgurite's `firmware_partial` and `fwq` on the `size` profile, LVGL v9.6.0 with arm-none-eabi-gcc 13.2.1 at `-Os -flto`, both under qemu 8.2.2 `-M mps2-an386`. Bytes, except the pixel rows.
 
 | | fulgurite | LVGL 9.6.0 | LVGL / fulgurite |
 |---|---:|---:|---:|
-| flash: `.text` | 37,332 | 95,216 | 2.55 |
+| flash: `.text` | 37,696 | 95,216 | 2.53 |
 | flash: `.rodata` | 12,456 | 11,226 | 0.90 |
-| **flash: the image** | 49,804 | 106,450 | 2.14 |
+| **flash: the image** | 50,168 | 106,450 | 2.12 |
 | the face, in it | 10,530 | 9,866 | 0.94 |
-| **flash less the face** | 39,274 | 96,584 | 2.46 |
+| **flash less the face** | 39,638 | 96,584 | 2.44 |
 | **RAM the session holds** | 9,432 | 10,952 | 1.16 |
-| stack: the label change | 2,176 | 2,784 | 1.28 |
-| stack: the caret shown | 2,288 | 2,980 | 1.30 |
+| stack: the label change | 2,200 | 2,784 | 1.27 |
+| stack: the caret shown | 2,312 | 2,980 | 1.29 |
 | **px sent: the label change** | 209 | 378 | 1.81 |
-| px sent: the caret shown | 76,800 | 496 | 0.01 |
+| px sent: the caret shown | 7,653 | 496 | 0.06 |
 | px sent: the first frame | 76,800 | 76,800 | 1.00 |
 | px sent: nothing changed | 0 | 0 | - |
 
-fulgurite's RAM is the tree 3,360 B, `Streaming<18>` 952 B and the line buffer 5,120 B, with no statics and no heap. LVGL's is its pool's high-water mark 5,180 B (4,412 B still held after the session, of a 32,768 B pool the configuration reserves), 652 B of other statics and the line buffer 5,120 B. LVGL's start (`lv_init`, the display and the tree) uses 1,196 B of stack and its first frame 4,000 B; fulgurite's cold frame of the same tree is 1,288 B. After the session fulgurite's panel holds 0 px of ink with none of LVGL's within a pixel, and LVGL's 0 px with none of fulgurite's (bound 16 each way); 856 px differ exactly, most of them glyphs placed at different sub-pixel pens, and fulgurite inked 5,148 px to LVGL's 5,113.
+fulgurite's RAM is the tree 3,360 B, `Streaming<18>` 952 B and the line buffer 5,120 B, with no statics and no heap. LVGL's is its pool's high-water mark 5,180 B (4,412 B still held after the session, of a 32,768 B pool the configuration reserves), 652 B of other statics and the line buffer 5,120 B. LVGL's start (`lv_init`, the display and the tree) uses 1,196 B of stack and its first frame 4,000 B; fulgurite's cold frame of the same tree is 1,296 B. After the session fulgurite's panel holds 0 px of ink with none of LVGL's within a pixel, and LVGL's 0 px with none of fulgurite's (bound 16 each way); 856 px differ exactly, most of them glyphs placed at different sub-pixel pens, and fulgurite inked 5,148 px to LVGL's 5,113.
 <!-- embedded:end -->
 
 ### Reading it
@@ -1055,12 +1055,15 @@ Each row's ratio is in the table; this says what is behind the rows.
 - **Pixels.** Both send the whole panel once and nothing for a frame in
   which nothing changed. For the label change fulgurite sends fewer: its
   retention sends the changed command's box, LVGL its refresh area for
-  the label. **The caret is the one row LVGL wins outright**, and it is
-  a known defect of fulgurite's: showing it adds a command, and
-  `Streaming` answers any change in a frame's length with the whole panel
-  (R-g-close-48, `docs/results-review-d06e7bec.md` §7), where LVGL
-  invalidates the field's own area. It is the row to re-read when
-  R-g-close-48 is fixed.
+  the label. **The caret is the one row LVGL wins outright.** Showing it
+  adds a command, and `Streaming` answered any change in a frame's length
+  with the whole panel until M92/T92.66 (R-g-close-48,
+  `docs/results-review-d06e7bec.md` §7): 76,800 px at `2b4b6e63`. It
+  compares position by position now, so the caret costs every command
+  after it in the stream, about a tenth of the panel, where LVGL
+  invalidates the field's own area. Alignment as `Incremental` does it
+  would send the caret's box and double `Streaming`'s slots, which its
+  rustdoc refuses for RAM.
 - **What it does not say.** Nothing about time, nothing about a board, a
   themed LVGL or LVGL's other draw back ends, and nothing about another
   scene. One scene of ten widgets is the size of a status screen; a
