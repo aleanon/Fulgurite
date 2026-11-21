@@ -3115,18 +3115,18 @@ impl Win {
                 accept_cpu: false,
                 gpu: self.config.gpu,
             };
-            match pick_backend(&target, Prefer::Software, None, None, &mut self.gpu_share) {
+            match pick_backend(&target, Prefer::Software, None, None, &mut self.gpu_share, self.config.diagnostic) {
                 Some(b) => {
                     let b = resume_backend(&mut slot.images, slot.session.shaders(), || b);
-                    eprintln!("fulgurite: the GPU device was lost under {was}; the window moves to:");
-                    eprintln!("fulgurite: {}", b.name());
+                    say!(self.config.diagnostic, "fulgurite: the GPU device was lost under {was}; the window moves to:");
+                    say!(self.config.diagnostic, "fulgurite: {}", b.name());
                     slot.backend = Some(b);
                     slot.must_present = true;
                     slot.ask_redraw();
                 }
                 None => {
                     let e = RunError::DeviceLost { backend: was };
-                    eprintln!("fulgurite: {e}");
+                    say!(self.config.diagnostic, "fulgurite: {e}");
                     self.failed.get_or_insert(e);
                     event_loop.exit();
                     return;
