@@ -12,7 +12,8 @@ the device. Each step prints the quantity beside what it must be.
 2. the first frame: a frame was presented, with pixels, and the label
    reads its first value;
 3. a real tap, `adb shell input tap` at the button's centre in physical
-   pixels: the count moves by one (winit's touch, promoted by the host);
+   pixels: the count moves by one (winit's touch, promoted by the host),
+   and the button is not left hovered once the finger lifts (T92.51);
 4. typing: the field focused through the agent, `adb shell input text
    hello` reads "hello", and one KEYCODE_DEL reads "hell". Text arrives as
    key events: winit's Android back end sends no composition.
@@ -116,6 +117,12 @@ def main() -> None:
     adb("shell", "input", "tap", str(px_x), str(px_y))
     settle(c, "tapped 1 times", lambda: nodes(c)["value"].get("value"), "a tap on #tap")
     print("mobile-drive: #value reads 'tapped 1 times' after the tap")
+    # The finger lifted: nothing is hovered (M92/T92.51, R-g-mob-8). A tap
+    # used to leave the button in its hover shade until the next touch.
+    def tap_state():
+        return c.rpc("ui.getAppliedStyles", selector="#tap")["state"].get("hovered")
+    settle(c, False, tap_state, "#tap's hovered state after the finger lifted")
+    print("mobile-drive: #tap hovered False after the finger lifted (want False)")
 
     # 4. typing, by the platform's key events
     r = c.rpc("input.invokeAction", selector="#field", action="focus")

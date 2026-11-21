@@ -339,6 +339,11 @@ pub fn mark_node<I: Invalidation>(inv: &mut I, table: &[NodeDesc], i: Option<u32
 /// The pointer events the primary touch stands for (M44/T44.4). A
 /// **spent** touch — one whose long press asked for a context menu
 /// (M90/T90.3) — ends in a `PointerCancel`, not a release.
+///
+/// **A lifted finger is over nothing** (M92/T92.51, R-g-mob-8): its
+/// release or cancel is followed by `PointerLeft`, so the control it
+/// tapped does not keep its hover shade until the next touch lands
+/// elsewhere.
 fn promote_touch(primary: &mut Option<u32>, spent: &mut bool, ev: &Event) -> [Option<Event>; 2] {
     let Event::Touch { id, x, y, phase } = *ev else { return [None, None] };
     match phase {
@@ -351,14 +356,14 @@ fn promote_touch(primary: &mut Option<u32>, spent: &mut bool, ev: &Event) -> [Op
         TouchPhase::End if *primary == Some(id) => {
             *primary = None;
             if core::mem::take(spent) {
-                return [Some(Event::PointerCancel { x, y }), None];
+                return [Some(Event::PointerCancel { x, y }), Some(Event::PointerLeft)];
             }
-            [Some(Event::up(x, y)), None]
+            [Some(Event::up(x, y)), Some(Event::PointerLeft)]
         }
         TouchPhase::Cancel if *primary == Some(id) => {
             *primary = None;
             *spent = false;
-            [Some(Event::PointerCancel { x, y }), None]
+            [Some(Event::PointerCancel { x, y }), Some(Event::PointerLeft)]
         }
         _ => [None, None],
     }
@@ -660,7 +665,7 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
             }
             // A move restarts the wait for hover intent on whatever the
             // pointer is over now.
-            if let Event::PointerMove { .. } = ev {
+            if let Event::PointerMove { .. } | Event::PointerLeft = ev {
                 self.linger = p.input.hovered.map(|n| (n, crate::event::LINGER_MS));
             }
             // A wheel someone took: its gesture ends when no other comes

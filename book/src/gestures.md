@@ -37,6 +37,12 @@ a `Button` although no widget handles touch itself. A `Cancel` becomes
 `Event::PointerCancel`, which ends the gesture and activates nothing: a
 cancelled tap is not a click. Other fingers never drive the pointer.
 
+**A lifted finger is over nothing.** After the release, or the cancel,
+the host posts `Event::PointerLeft`, the event a pointer leaving the
+window sends, so the control the finger tapped loses its hover and its
+hover shade (M92/T92.51). Before it, a tapped button stayed shaded
+until the next touch landed somewhere else.
+
 ## The one recogniser the host owns: a held touch
 
 There is one exception to "an application owns its recognisers"

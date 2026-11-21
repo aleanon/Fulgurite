@@ -2109,6 +2109,30 @@ left the window over.
 - Show 3: a pixel check on the shade, taken after the hover blend's
   duration (M86), under both strategies.
 - `size_of::<Event>()` stays 16 B, asserted.
+- **Built 2026-11-21.** R-g-mob-8 is `fixed`, shown headless and on the
+  emulator.
+  - The input is `Event::PointerLeft`, no payload (`Event` is still 16 B;
+    `tests/modifiers.rs` and `tests/gesture.rs` assert it). Dispatch turns
+    it into the hovered node's `Event::Leave` through the path a move off
+    a node takes (`track_hover`, whose pointer is now an `Option`); a
+    captured pointer keeps its hover until the capture ends. The window
+    translates `CursorLeft` to it (not input for latency), and
+    `promote_touch` follows the primary touch's release or cancel with it.
+  - Red at the parent, each assertion by name: Show 1 (`touch_as_pointer.rs`
+    `a_tap_leaves_no_hover_behind`) "hovered Some(1) (want None), the
+    button's bit true"; Show 2 (`hover_leave.rs`
+    `a_trees_highlight_clears_when_the_pointer_leaves_the_window`) "hovered
+    now Some(1), the tree's bit true", 9 commands against 8 at rest, and
+    `translate.rs` "CursorLeft -> [] (want [PointerLeft])"; Show 3, the
+    fill 300 ms after a tap (the 150 ms blend run out), [32, 96, 160]
+    against the rest [40, 120, 200] under both `Boundaries<256>` and
+    `Everything`. Green: None, false, 8 commands, [PointerLeft], and the
+    rest under both.
+  - On the target: `just mobile-drive` reads `#tap`'s hovered state after
+    the real tap: False. With the release's `PointerLeft` removed
+    (injection) the leg fails "read True, want False after 10.0 s".
+  - K4: `firmware_interactive` +270 B of `.text` against 550, the other
+    five +0 (`just firmware-delta`, `size`).
 
 **T92.52 — the input method follows focus** (R-g-desk-4, R-g-mob-4).
 The window calls `set_ime_allowed(true)` once at open, so a shortcut

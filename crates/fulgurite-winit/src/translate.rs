@@ -176,6 +176,11 @@ pub fn window_event(
             }
         }
 
+        // The pointer left the window (M92/T92.51, R-g-mob-8): the host's
+        // `PointerLeft`, which clears the hover and tells the node it was
+        // on. Not input for latency: nobody pressed anything.
+        WindowEvent::CursorLeft { .. } => Translated { events: [Some(Event::PointerLeft), None], is_input: false },
+
         WindowEvent::KeyboardInput { event, .. } => keyboard(
             &event.logical_key,
             event.text.as_deref(),

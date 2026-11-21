@@ -398,7 +398,7 @@ fn overlaid<S: crate::event::App, O: crate::overlay::OverlaySink>(
 
     // A cancel is not a press or a release anywhere: it goes to the
     // capture, never to what an overlay has under the point (T44.4).
-    if matches!(ev, Event::PointerCancel { .. }) {
+    if matches!(ev, Event::PointerCancel { .. } | Event::PointerLeft) {
         return dispatch_at(state, style, st, input, ev, None, consumed);
     }
 
@@ -644,7 +644,7 @@ fn secondary<S: crate::event::App, O: crate::overlay::OverlaySink>(
     };
     let hit = hit_test_overlaid(state.tree(), st, ov, x, y);
     if input.capture.is_none() {
-        track_hover(state, st, Hover::of(input), hit, Point { x, y }, consumed);
+        track_hover(state, st, Hover::of(input), hit, Some(Point { x, y }), consumed);
     }
     #[cfg(feature = "std")]
     if matches!(*ev, Event::PointerDown { button: PointerButton::Right, .. }) {
@@ -664,6 +664,8 @@ fn secondary<S: crate::event::App, O: crate::overlay::OverlaySink>(
 /// **The pointer is over `hit` now** — the hover state a move updates
 /// (C6, M44/T44.6, M57/B50): `input.hovered` and its bit, the pointer,
 /// and [`Event::Leave`](crate::event::Event::Leave) to the node it left.
+/// `p` is `None` when the pointer is over nothing of the window
+/// ([`Event::PointerLeft`](crate::event::Event::PointerLeft), M92/T92.51).
 ///
 /// Takes the fields it writes rather than the whole `InputState`, so
 /// [`dispatch_at`] can call it while it holds `focus` and `capture`.
@@ -672,7 +674,7 @@ fn track_hover<S: crate::event::App>(
     st: &mut [NodeState],
     hover: Hover<'_>,
     hit: Option<crate::hit::Hit>,
-    p: Point,
+    p: Option<Point>,
     consumed: &mut Consumed,
 ) {
     use crate::event::{Event, EventCtx};
@@ -680,7 +682,7 @@ fn track_hover<S: crate::event::App>(
     let was = *hover.hovered;
     *hover.hovered = hit.map(|h| h.node);
     *hover.inner = hit.and_then(|h| h.inner);
-    *hover.pointer = Some(p);
+    *hover.pointer = p;
     hover.writes.add(set_hovered(st, was, *hover.hovered));
     if let Some(l) = was.filter(|&l| Some(l) != *hover.hovered && (l as usize) < table.len()) {
         let lctx = EventCtx::for_event_with(l, Event::Leave, hover.mods);
@@ -987,6 +989,19 @@ fn dispatch_at<S: crate::event::App>(
             consumed.push(cap);
         }
         return taken;
+    }
+    // **The pointer is over nothing** — M92/T92.51 (R-g-mob-8). The
+    // pointer left the window, or the finger lifted: the hover clears and
+    // the node it was on is told, through the path a move off it takes.
+    // A captured pointer keeps its hover until the capture ends, as a move
+    // under capture does not re-hover. Handled when a node took the leave.
+    if let Event::PointerLeft = *ev {
+        if input.capture.is_some() {
+            return false;
+        }
+        let took = consumed.nodes().len();
+        track_hover(state, st, Hover::of(input), None, None, consumed);
+        return consumed.nodes().len() > took;
     }
     // **An assistive technology's action** — M54/T54.4. Its target must
     // be on screen, as focus must (C5): a node in a hidden branch is not
@@ -1336,7 +1351,7 @@ fn dispatch_at<S: crate::event::App>(
                         writes: &mut input.state_writes,
                         mods,
                     };
-                    track_hover(state, st, hover, hit, p, consumed);
+                    track_hover(state, st, hover, hit, Some(p), consumed);
                 }
                 Event::PointerDown { .. } => {
                     // Through `track_hover`, as a move is — M91/T91.13,
@@ -1351,7 +1366,7 @@ fn dispatch_at<S: crate::event::App>(
                         writes: &mut input.state_writes,
                         mods,
                     };
-                    track_hover(state, st, hover, hit, p, consumed);
+                    track_hover(state, st, hover, hit, Some(p), consumed);
                     // A press with one still held (a second pointer)
                     // lets the first go, so no bit is left behind.
                     release_press(st, &mut input.pressed, &mut input.state_writes);

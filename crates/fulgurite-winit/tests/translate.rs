@@ -398,3 +398,19 @@ fn a_theme_change_becomes_the_core_event_and_is_not_input() {
         assert!(!t.is_input, "a theme change is not a press: it must not stamp input latency");
     }
 }
+
+/// **The pointer leaving the window is an input** — M92/T92.51
+/// (R-g-mob-8). `CursorLeft` had no arm, so a control under a pointer that
+/// left the window kept its hover shade. It is the host's
+/// `Event::PointerLeft`, which dispatch turns into the hovered node's
+/// `Event::Leave`. Not input for latency: nobody pressed anything.
+#[test]
+fn the_pointer_leaving_the_window_is_a_pointer_left() {
+    let mut c = Cursor::default();
+    let left = WindowEvent::CursorLeft { device_id: unsafe_device_id() };
+    let t = window_event(&left, &mut c, &mut ClickCounter::default(), Mods::NONE, logical);
+    let got: Vec<_> = t.iter().collect();
+    println!("CursorLeft -> {got:?} (want [PointerLeft]), is_input {}", t.is_input);
+    assert_eq!(got, vec![Event::PointerLeft], "the pointer leaving the window reaches the host as nothing");
+    assert!(!t.is_input, "leaving the window is not input for the latency stamp");
+}

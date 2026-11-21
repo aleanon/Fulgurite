@@ -261,6 +261,19 @@ pub enum Event {
     /// the whole difference from `PointerUp`. The host synthesises it
     /// from the primary touch's `Cancel`.
     PointerCancel { x: f32, y: f32 },
+    /// **The pointer is over nothing of this window any more** —
+    /// M92/T92.51 (R-g-mob-8). A host posts it when the pointer leaves the
+    /// window (winit's `CursorLeft`), and a `Host` synthesises it after the
+    /// primary touch's release or cancel, because a lifted finger is over
+    /// nothing.
+    ///
+    /// `dispatch` clears the hover and sends [`Event::Leave`] to the node
+    /// that was hovered, as a move off it does; a captured pointer keeps
+    /// its hover until the capture ends. Until it existed `input.hovered`
+    /// was written only by a move, so a tapped control kept its hover
+    /// shade after the finger lifted, and a control under a pointer that
+    /// left the window kept it too. No payload, so `Event` stays 16 bytes.
+    PointerLeft,
     /// The pointer is **over** this node, and nothing is captured.
     ///
     /// **A separate event, not a flag on the move** (M27/T27.11,
@@ -575,6 +588,7 @@ impl Event {
             | Event::Action { .. }
             | Event::Focus { .. }
             | Event::Leave
+            | Event::PointerLeft
             | Event::ScrollEnd
             | Event::Linger
             | Event::Visibility { .. }

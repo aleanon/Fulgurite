@@ -39,6 +39,7 @@ PointerDown { x, y, button, clicks }
 PointerUp   { x, y, button }
 PointerMove { x, y }
 PointerCancel { x, y }
+PointerLeft
 Scroll      { x, y, dx, dy }
 Key         { key, down }
 Text        { ch }
@@ -46,6 +47,11 @@ Touch       { id, x, y, phase }
 Modifiers   { .. }
 Action      { node, action }
 ```
+
+`PointerLeft` is the pointer leaving the window, and a lifted finger
+(M92/T92.51): the hover clears, and the node it was on gets
+`Event::Leave`, as a move off it would give. It carries nothing, so
+`Event` stays at its 16 bytes.
 
 `Action` is what an assistive technology asks of a node — `Default`,
 `Increment`, `Decrement`, `SetValue(f32)`, `Expand`, `Collapse`, `Focus`

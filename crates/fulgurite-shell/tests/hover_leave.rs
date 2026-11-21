@@ -91,3 +91,41 @@ fn a_trees_highlight_clears_when_a_press_lands_elsewhere() {
     assert_ne!(h.input.hovered, Some(i as u32), "setup: the press did not move hover off the tree");
     assert_eq!(after, before, "the highlight stayed after a press elsewhere moved hover off the tree");
 }
+
+/// **The pointer leaving the window clears it too** — M92/T92.51
+/// (R-g-mob-8). The host's `Event::PointerLeft` (winit's `CursorLeft`, and
+/// a lifted finger) is turned by dispatch into `Event::Leave` for the
+/// hovered node, as a move off it is. Until it existed nothing reached the
+/// host when the pointer left, so the row stayed lit and `hovered` stayed
+/// set. Both halves are asserted: the hover landed first, then it is gone
+/// from the input state and from the paint.
+#[test]
+fn a_trees_highlight_clears_when_the_pointer_leaves_the_window() {
+    let mut app = App::default();
+    app.ui.tree = Tree::new(ROWS);
+    let mut h: Host<App> = Host::new(app, 300, 300);
+    h.set_stylesheet(&[fulgurite::style::Rule::new(
+        fulgurite::style::Selector::Id("tree"),
+        fulgurite::style::Patch::new().width(fulgurite::style::Length::Fixed(200.0)),
+    )]);
+    h.pump();
+    let before = (h.list.len(), h.list.hash_from(0));
+    let i = fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, "tree").unwrap();
+    let s = h.states[i];
+    h.post(Event::PointerMove { x: s.pos.x + 20.0, y: s.pos.y + 12.0 });
+    h.pump();
+    let hovered = (h.list.len(), h.list.hash_from(0));
+    assert_ne!(hovered, before, "setup: hovering a row painted nothing different");
+    assert_eq!(h.input.hovered, Some(i as u32), "setup: the move did not hover the tree");
+    h.post(Event::PointerLeft);
+    h.pump();
+    let after = (h.list.len(), h.list.hash_from(0));
+    println!(
+        "commands: before {}, hovered {}, after the pointer left the window {}; hovered now {:?} (want None), \
+         the tree's bit {} (want false)",
+        before.0, hovered.0, after.0, h.input.hovered, h.states[i].hovered
+    );
+    assert_eq!(h.input.hovered, None, "the pointer left the window and the tree is still hovered");
+    assert!(!h.states[i].hovered, "the tree's hovered bit survived the pointer leaving");
+    assert_eq!(after, before, "the highlight stayed after the pointer left the window");
+}

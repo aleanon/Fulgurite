@@ -242,3 +242,134 @@ fn a_touch_held_across_a_panic_does_not_outlive_the_retry() {
     assert_eq!(h.app.clicks, 1, "a tap after the retry clicked nothing: the held touch is still primary");
     assert_eq!(deadline, None, "the held touch's long press survived the panic: {deadline:?} ms to a context menu");
 }
+
+/// **A tap leaves no hover behind** — M92/T92.51 (R-g-mob-8). A touch's
+/// `Begin` is a move and a press, so it hovers what it lands on; its `End`
+/// was a release and nothing else, so the control stayed hovered after the
+/// finger lifted, and painted its hover shade until the next touch landed
+/// elsewhere. A lifted finger is over nothing: the host follows the
+/// release with `Event::PointerLeft`. The hover is asserted to land first,
+/// so a tap that never hovered cannot pass, and a cancelled touch is held
+/// to the same.
+#[test]
+fn a_tap_leaves_no_hover_behind() {
+    let mut h = host();
+    let (x, y) = point(&h, "button");
+    let button = fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, "button").unwrap();
+    for (id, end) in [(11, TouchPhase::End), (12, TouchPhase::Cancel)] {
+        touch(&mut h, id, x, y, TouchPhase::Begin);
+        h.pump();
+        assert_eq!(h.input.hovered, Some(button as u32), "setup: the touch did not hover the button");
+        assert!(h.states[button].hovered, "setup: the button's hovered bit is not set under the finger");
+        touch(&mut h, id, x, y, end);
+        h.pump();
+        println!(
+            "Begin then {end:?} on the button: hovered {:?} (want None), the button's bit {} (want false), clicks {}",
+            h.input.hovered, h.states[button].hovered, h.app.clicks
+        );
+        assert_eq!(h.input.hovered, None, "the finger lifted ({end:?}) and the button is still hovered");
+        assert!(!h.states[button].hovered, "the button's hovered bit survived the finger lifting ({end:?})");
+    }
+    assert_eq!(h.app.clicks, 1, "setup: the tap did not click, or the cancel did");
+}
+
+mod shade {
+    //! Show 3 of T92.51: the **pixels** under the finger, after the hover
+    //! blend (M86) has run its course, under both invalidation strategies.
+    use super::*;
+    use fulgurite::invalidate::Invalidation;
+    use fulgurite::retain::Incremental;
+    use fulgurite::Color;
+    use fulgurite_shell::session::{Offscreen, Screen};
+
+    const W: u32 = 320;
+    const H: u32 = 200;
+    const PAGE: Color = Color(255, 255, 255, 255);
+
+    fn host<I: Invalidation + Default>() -> Host<App, Incremental, I> {
+        let mut app = App::default();
+        app.ui.button.label = "tap";
+        app.ui.button.on_click = Some(|a: &mut App, _: &EventCtx| a.clicks += 1);
+        let mut h: Host<App, Incremental, I> = Host::new(app, W, H);
+        h.set_stylesheet(&[Rule::new(
+            Selector::Id("button"),
+            Patch::new()
+                .width(Length::Fixed(120.0))
+                .height(Length::Fixed(40.0))
+                .background(Color(40, 120, 200, 255))
+                .hover_dim(0.2)
+                .transition_ms(150),
+        )]);
+        h.pump();
+        h.pump();
+        h
+    }
+
+    /// Run the clock past the 150 ms blend, a frame at a time, and present.
+    fn settle<I: Invalidation>(h: &mut Host<App, Incremental, I>, screen: &mut Offscreen) {
+        for _ in 0..6 {
+            h.tick(50.0);
+            h.pump();
+            screen.present(h, PAGE);
+        }
+    }
+
+    /// A pixel of the button's own fill: a tenth of the way in, at
+    /// mid-height, clear of the label and the corners.
+    fn fill<I: Invalidation>(h: &Host<App, Incremental, I>, screen: &Offscreen, i: usize) -> [u8; 4] {
+        let s = h.states[i];
+        let (x, y) = ((s.pos.x + s.size.w * 0.1) as u32, (s.pos.y + s.size.h / 2.0) as u32);
+        let p = ((y * W + x) * 4) as usize;
+        screen.canvas.pixels[p..p + 4].try_into().unwrap()
+    }
+
+    fn tap_and_read<I: Invalidation + Default>() {
+        let strategy = std::any::type_name::<I>();
+        let mut h = host::<I>();
+        let mut screen = Offscreen::new(W, H, None);
+        screen.present(&mut h, PAGE);
+        let button = fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, "button").unwrap();
+        let rest = fill(&h, &screen, button);
+        // The shade, shown by a hover alone, so the bound below is a
+        // difference this frame can exhibit.
+        let s = h.states[button];
+        let (x, y) = (s.pos.x + s.size.w / 2.0, s.pos.y + s.size.h / 2.0);
+        h.post(Event::PointerMove { x, y });
+        h.pump();
+        settle(&mut h, &mut screen);
+        let shaded = fill(&h, &screen, button);
+        // Off it by a move, onto the background: the path that already
+        // cleared a hover, so the blend's way back is shown to reach rest.
+        h.post(Event::PointerMove { x: W as f32 - 4.0, y: H as f32 - 4.0 });
+        h.pump();
+        settle(&mut h, &mut screen);
+        assert_ne!(shaded, rest, "setup ({strategy}): a hover paints no shade, so the check cannot fail");
+        assert_eq!(fill(&h, &screen, button), rest, "setup ({strategy}): a move off did not restore the fill");
+        // The tap.
+        h.post(Event::Touch { id: 21, x, y, phase: TouchPhase::Begin });
+        h.pump();
+        settle(&mut h, &mut screen);
+        assert_eq!(h.input.hovered, Some(button as u32), "setup ({strategy}): the touch did not hover the button");
+        h.post(Event::Touch { id: 21, x, y, phase: TouchPhase::End });
+        h.pump();
+        settle(&mut h, &mut screen);
+        let after = fill(&h, &screen, button);
+        println!(
+            "{strategy}: the button's fill at rest {rest:?}, hovered {shaded:?}, 300 ms after a tap {after:?} \
+             (want the rest); clicks {}",
+            h.app.clicks
+        );
+        assert_eq!(h.app.clicks, 1, "setup ({strategy}): the tap did not click");
+        assert_eq!(after, rest, "{strategy}: the button still shows its hover shade after the finger lifted");
+    }
+
+    #[test]
+    fn a_tapped_button_returns_to_its_resting_fill_under_boundaries() {
+        tap_and_read::<fulgurite::Boundaries<256>>();
+    }
+
+    #[test]
+    fn a_tapped_button_returns_to_its_resting_fill_under_everything() {
+        tap_and_read::<fulgurite::Everything>();
+    }
+}

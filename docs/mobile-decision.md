@@ -30,13 +30,15 @@ What the leg shows on the target:
   (`/system/fonts/Roboto-Regular.ttf`, T92.10's Android path, read here
   for the first time);
 - a tap through the platform's touch input presses the button;
+- the tapped button is not left hovered once the finger lifts (T92.51,
+  R-g-mob-8: it was, until the host followed a lifted finger with
+  `Event::PointerLeft`);
 - `adb shell input text hello` types into a `TextInput`, and a delete
   key deletes. Text arrives as key events: winit's Android back end
   sends no composition, so composed input (CJK) does not reach a field.
 
 What it found that is not fixed: an activity relaunch hangs the window
-(R-g-close-55, `docs/results-review-d06e7bec.md`); a tapped control
-keeps its hover shade (R-g-mob-8, T92.51); every frame damages the whole
+(R-g-close-55, `docs/results-review-d06e7bec.md`); every frame damages the whole
 surface (R-g-mob-6); layout runs under the status bar (R-g-mob-5,
 T92.53).
 
