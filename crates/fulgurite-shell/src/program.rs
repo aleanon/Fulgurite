@@ -679,6 +679,11 @@ pub struct Program<A: App, I: Invalidation = DefaultInval, R: Retention = Defaul
     /// is on by default for desktop; `false` turns the adapter off at run
     /// time without a rebuild. Inert in a build without the feature.
     pub accessible: bool,
+    /// **Where the window's diagnostics go** — M92/T92.68 (R-g-desk-13):
+    /// a backend that fell back, a dropped post, a present that kept
+    /// failing, a reload. [`stderr_diagnostic`] by default;
+    /// [`Program::on_diagnostic`] sets it.
+    pub diagnostic: fn(&str),
     /// How the window, its session's measurer, the agent's audit and every
     /// headless frame of this program lay text out — M81/T81.4
     /// (`docs/plan-shaped-paint.md`, "Choosing is a `Program` setting").
@@ -778,6 +783,7 @@ where
         windowless: false,
         strategy: core::marker::PhantomData,
         accessible: cfg!(feature = "a11y"),
+        diagnostic: stderr_diagnostic,
         #[cfg(feature = "session")]
         shaping: crate::fonts::Shaping::Basic,
         #[cfg(feature = "session")]
@@ -895,6 +901,7 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
             source_root: self.source_root,
             strategy: core::marker::PhantomData,
             accessible: self.accessible,
+            diagnostic: self.diagnostic,
             #[cfg(feature = "session")]
             shaping: self.shaping,
             #[cfg(feature = "session")]
@@ -1545,6 +1552,17 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
         self
     }
 
+    /// **Send the window's diagnostics to `hook`** instead of stderr —
+    /// M92/T92.68 (R-g-desk-13). One line each, without a trailing
+    /// newline, prefixed `fulgurite: ` as stderr shows them. The window
+    /// crate's own lines go here; what the shell prints once while it
+    /// resolves a font source does not, since it is said before any
+    /// program is running.
+    pub fn on_diagnostic(mut self, hook: fn(&str)) -> Self {
+        self.diagnostic = hook;
+        self
+    }
+
     /// Whether a screen reader can see this window — M54/T54.2
     /// (`docs/plan-a11y-platform.md` §2.2). On by default wherever the
     /// window crate has `a11y`; `false` builds no adapter.
@@ -1871,6 +1889,12 @@ impl<A: WindowApp + 'static, I: Invalidation + 'static, R: Retention + 'static> 
 /// window `n` (from 1) runs, or `None`. Set with [`Program::windows`].
 #[cfg(feature = "session")]
 pub type WindowTable = fn(u16) -> Option<Box<dyn OpenProgram>>;
+
+/// **The default for [`Program::on_diagnostic`]**: the line on stderr, as
+/// the window always printed it.
+pub fn stderr_diagnostic(line: &str) {
+    eprintln!("{line}");
+}
 
 #[cfg(test)]
 mod tests {

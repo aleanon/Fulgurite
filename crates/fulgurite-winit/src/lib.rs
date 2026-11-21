@@ -78,6 +78,15 @@ use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 
+/// **One diagnostic line, through the program's hook** — M92/T92.68
+/// (R-g-desk-13): `Program::on_diagnostic`, carried on [`Config::diagnostic`].
+/// The window printed every one of these straight to stderr.
+macro_rules! say {
+    ($hook:expr, $($fmt:tt)*) => {
+        ($hook)(&format!($($fmt)*))
+    };
+}
+
 #[cfg(feature = "agent")]
 pub mod agent;
 #[cfg(feature = "a11y")]
@@ -354,6 +363,7 @@ fn pick_backend(
     custom: Option<&mut BackendFactory>,
     raster: Option<&mut RasterFactory>,
     share: &mut GpuShare,
+    say: fn(&str),
 ) -> Option<Box<dyn Backend>> {
     // A program's backend, then its renderer behind the software surface
     // (M92/T92.46). Both are the program's own, so both stand where
@@ -366,7 +376,7 @@ fn pick_backend(
                 match Software::with_raster(target, made) {
                     Ok(s) => Some(Box::new(s) as Box<dyn Backend>),
                     Err(e) => {
-                        eprintln!("fulgurite: the program's renderer is not used: {e}");
+                        say!(say, "fulgurite: the program's renderer is not used: {e}");
                         None
                     }
                 }
@@ -374,7 +384,7 @@ fn pick_backend(
             #[cfg(not(feature = "software"))]
             {
                 drop(made);
-                eprintln!("fulgurite: the program's renderer is not used: this binary was built without the `software` feature, which is the surface it is presented through");
+                say!(say, "fulgurite: the program's renderer is not used: this binary was built without the `software` feature, which is the surface it is presented through");
                 None
             }
         })
@@ -385,9 +395,9 @@ fn pick_backend(
             .map(|g| Box::new(g) as Box<dyn Backend>);
         if g.is_none() {
             if cfg!(feature = "software") {
-                eprintln!("no usable GPU adapter — falling back to the software canvas");
+                say!(say, "no usable GPU adapter — falling back to the software canvas");
             } else {
-                eprintln!("no usable GPU adapter, and this binary was built without the `software` feature");
+                say!(say, "no usable GPU adapter, and this binary was built without the `software` feature");
             }
         }
         g
@@ -398,7 +408,7 @@ fn pick_backend(
     let gpu = |accept_cpu: bool| {
         // `accept_cpu` is `prefer == Prefer::Gpu`: the GPU was asked for.
         if accept_cpu {
-            eprintln!("gpu requested, but this binary was built without the `gpu` feature");
+            say!(say, "gpu requested, but this binary was built without the `gpu` feature");
         }
         None
     };
@@ -408,7 +418,7 @@ fn pick_backend(
         // M92/T92.54 (R-g-desk-9): softbuffer refused the window, which
         // was a panic; now no backend, which `open_window` reports.
         Err(e) => {
-            eprintln!("fulgurite: {e}");
+            say!(say, "fulgurite: {e}");
             None
         }
     };
@@ -659,6 +669,9 @@ pub struct Config {
     /// the `tray` feature, on Linux; without it the window says once on
     /// stderr that it shows none.
     pub tray: bool,
+    /// Where the window's diagnostics go — M92/T92.68:
+    /// `Program::on_diagnostic`, stderr by default.
+    pub diagnostic: fn(&str),
 }
 
 impl Default for Config {
@@ -679,6 +692,7 @@ impl Default for Config {
             windows: None,
             daemon: false,
             tray: false,
+            diagnostic: fulgurite_shell::program::stderr_diagnostic,
         }
     }
 }
@@ -819,15 +833,16 @@ fn start(
     hot: Option<std::path::PathBuf>,
     platform: Platform,
 ) -> Result<(), RunError> {
+    let diag = config.diagnostic;
     // **A test hook this build cannot honour is refused, not ignored** —
     // M92/T92.25. Before the loop exists, so it needs no display.
     if let Some(name) = hooks::refused() {
         let refusal = RunError::TestHook { name };
-        eprintln!("fulgurite: {refusal}");
+        say!(diag, "fulgurite: {refusal}");
         return Err(refusal);
     }
     if let Some(hint) = dev_profile_hint(fulgurite_shell::DEBUG_ASSERTIONS) {
-        eprintln!("fulgurite: {hint}");
+        say!(diag, "fulgurite: {hint}");
     }
     // **Always a user-event loop** — M28/T28.1.
     //
@@ -846,7 +861,7 @@ fn start(
     {
         use winit::platform::android::EventLoopBuilderExtAndroid;
         let Some(app) = platform.app else {
-            eprintln!("fulgurite: {}", RunError::NoActivity);
+            say!(diag, "fulgurite: {}", RunError::NoActivity);
             return Err(RunError::NoActivity);
         };
         builder.with_android_app(app);
@@ -859,13 +874,13 @@ fn start(
         Ok(l) => l,
         Err(e) => {
             let refusal = RunError::Platform { call: "event loop", reason: e.to_string() };
-            eprintln!("fulgurite: {refusal}");
+            say!(diag, "fulgurite: {refusal}");
             return Err(refusal);
         }
     };
     event_loop.set_control_flow(ControlFlow::Wait);
     #[cfg(feature = "agent")]
-    let config = Config { agent: agent_address(config.agent.clone()), ..config };
+    let config = Config { agent: agent_address(config.agent.clone(), diag), ..config };
     #[cfg(feature = "agent")]
     if let Some(addr) = config.agent.clone() {
         let proxy = event_loop.create_proxy();
@@ -895,7 +910,7 @@ fn start(
     if let Some(dir) = hot {
         match hot::crate_at(&dir) {
             Ok(krate) => {
-                eprintln!(
+                say!(diag, 
                     "fulgurite: hot reload of `{}` (features `{}`) into {}",
                     krate.name,
                     krate.features,
@@ -904,7 +919,7 @@ fn start(
                 let build = hot::builder(krate, event_loop.create_proxy());
                 let watcher = hot::watch(&dir, build.clone());
                 if watcher.is_none() {
-                    eprintln!("fulgurite: could not watch {}/src — reload by restarting", dir.display());
+                    say!(diag, "fulgurite: could not watch {}/src — reload by restarting", dir.display());
                 }
                 // The first build starts at once: the static application
                 // runs until it lands (§2.1), so there is no start-up wait.
@@ -916,7 +931,7 @@ fn start(
                     _watcher: watcher,
                 });
             }
-            Err(e) => eprintln!("fulgurite: no hot reload: {e}"),
+            Err(e) => say!(diag, "fulgurite: no hot reload: {e}"),
         }
     }
     #[cfg(not(feature = "hot"))]
@@ -952,10 +967,10 @@ fn start(
 /// bound one port while the client dialled another. `FULGURITE_AGENT` is
 /// honoured as the same switch, with a deprecation line on stderr.
 #[cfg(feature = "agent")]
-fn agent_address(program: Option<String>) -> Option<String> {
+fn agent_address(program: Option<String>, diag: fn(&str)) -> Option<String> {
     let asked = std::env::var("FULGURITE_AGENT_ADDR").ok().filter(|a| !a.is_empty()).or_else(|| {
         let a = std::env::var("FULGURITE_AGENT").ok().filter(|a| !a.is_empty())?;
-        eprintln!(
+        say!(diag, 
             "fulgurite: FULGURITE_AGENT is deprecated and will stop working next release -- \
              set FULGURITE_AGENT_ADDR={a} instead"
         );
@@ -965,7 +980,7 @@ fn agent_address(program: Option<String>) -> Option<String> {
     let asked = asked.or_else(android_agent_property);
     let (addr, note) = agent_choice(asked.as_deref(), program.as_deref());
     if let Some(note) = note {
-        eprintln!("{note}");
+        say!(diag, "{note}");
     }
     addr
 }
@@ -1419,7 +1434,7 @@ impl Win {
         slot.presents.2 += presented.dropped as u64;
         let retry = pacing::present_retry(presented.dropped, &mut slot.present_drops);
         if slot.present_drops == pacing::MAX_PRESENT_RETRIES + 1 {
-            eprintln!("fulgurite: {} presents dropped in a row; waiting for the next event", slot.present_drops);
+            say!(self.config.diagnostic, "fulgurite: {} presents dropped in a row; waiting for the next event", slot.present_drops);
         }
         if retry {
             // The pending damage went with the dropped present, so the
@@ -1514,7 +1529,7 @@ impl Win {
             self.frames.1 += 1;
         }
         if self.report_after.is_some_and(|n| self.frames.0 >= n) {
-            eprintln!(
+            say!(self.config.diagnostic, 
                 "fulgurite: {} frames drawn, {} journaled (endpoint: {})",
                 self.frames.0,
                 self.frames.1,
@@ -1772,7 +1787,7 @@ impl Win {
                 self.answer_window(to, fulgurite::request::UNSOLICITED, a);
             }
             for &to in &routed.dropped {
-                eprintln!("fulgurite: a post from window {from} to window {to} was dropped -- no open window has that key");
+                say!(self.config.diagnostic, "fulgurite: a post from window {from} to window {to} was dropped -- no open window has that key");
             }
             self.posts.0 += routed.deliver.len() as u64;
             self.posts.1 += routed.dropped.len() as u64;
@@ -1798,7 +1813,7 @@ impl Win {
             return None;
         };
         if let Some(addr) = &spec.agent {
-            eprintln!(
+            say!(self.config.diagnostic, 
                 "fulgurite: window program {program} asks for an agent endpoint on {addr}; ignored -- \
                  one port, the primary program's, addresses every window by its `window` member"
             );
@@ -1848,7 +1863,7 @@ impl Win {
             match hot.reloader.open(program) {
                 Some(Ok(session)) => {
                     let spec = spec.unwrap_or_else(|| {
-                        eprintln!(
+                        say!(self.config.diagnostic, 
                             "fulgurite: window program {program} is the loaded build's and not this binary's -- \
                              it opens at the default size; restart to give it its own"
                         );
@@ -1865,7 +1880,7 @@ impl Win {
                     return Some((session, spec));
                 }
                 Some(Err(report)) => {
-                    eprintln!("fulgurite: the loaded build could not open window program {program}: {report}");
+                    say!(self.config.diagnostic, "fulgurite: the loaded build could not open window program {program}: {report}");
                     return None;
                 }
                 None => return Some((entry?.hot(None), spec?)),
@@ -1932,12 +1947,12 @@ impl Win {
             }
             return;
         }
-        eprintln!("fulgurite: reloaded ({}), {} session(s)", hot.reloader.reloads, self.slots.len());
+        say!(self.config.diagnostic, "fulgurite: reloaded ({}), {} session(s)", hot.reloader.reloads, self.slots.len());
         // M49/T49.10: at least once — a job with a side effect that was
         // running at the swap may perform it twice.
         let r = hot.reloader.reissued;
         if r.spawned + r.unknown > 0 {
-            eprintln!(
+            say!(self.config.diagnostic, 
                 "fulgurite: {} task(s) in flight re-issued to the new build, {} dropped (no job for them)",
                 r.spawned, r.unknown
             );
@@ -1973,7 +1988,7 @@ impl Win {
                     metrics = Some(slot.font.as_ref().map(|f| f.measurer(1.0)));
                 }
                 slot.session.repaint_all();
-                eprintln!(
+                say!(self.config.diagnostic, 
                     "fulgurite: the new build's text is {} (window {})",
                     slot.font
                         .as_ref()
@@ -2048,7 +2063,7 @@ impl Win {
             // Once per process: `resumed` may come again after a suspend.
             static NOTED: std::sync::Once = std::sync::Once::new();
             NOTED.call_once(|| {
-                eprintln!(
+                say!(self.config.diagnostic, 
                     "fulgurite: the program declares a tray, and this window was built without \
                      fulgurite-winit's `tray` feature (Linux only) -- no tray is shown"
                 )
@@ -2067,7 +2082,7 @@ impl Win {
             let model = self.slots[i].session.tray_model();
             if let (Some(model), Some(t)) = (model, self.tray.as_mut()) {
                 if t.rebuild(model) {
-                    eprintln!("fulgurite: the new build's tray differs; rebuilt");
+                    say!(self.config.diagnostic, "fulgurite: the new build's tray differs; rebuilt");
                 }
             }
         }
@@ -2200,7 +2215,7 @@ impl ApplicationHandler<UserEvent> for Win {
             if key == windows::WINDOWLESS {
                 if !self.quit_noted {
                     self.quit_noted = true;
-                    eprintln!(
+                    say!(self.config.diagnostic, 
                         "fulgurite: the daemon's key or menu hook answered KeyOutcome::Quit; ignored -- its session has \
                          no window to close, and a daemon ends with Request::Quit"
                     );
@@ -2222,7 +2237,7 @@ impl ApplicationHandler<UserEvent> for Win {
         if let Some(at) = self.test_resume {
             if Instant::now() >= at {
                 self.test_resume = None;
-                eprintln!("fulgurite: FULGURITE_TEST_RESUME: suspend and resume");
+                say!(self.config.diagnostic, "fulgurite: FULGURITE_TEST_RESUME: suspend and resume");
                 self.suspended(event_loop);
                 self.resumed_impl(event_loop);
             } else {
@@ -3193,7 +3208,7 @@ impl Win {
             Ok(w) => Arc::new(w),
             Err(e) => {
                 let refusal = RunError::Platform { call: "window", reason: e.to_string() };
-                eprintln!("fulgurite: {refusal}");
+                say!(self.config.diagnostic, "fulgurite: {refusal}");
                 self.failed.get_or_insert(refusal);
                 event_loop.exit();
                 return;
@@ -3250,15 +3265,15 @@ impl Win {
         // `software` feature can get here. The window just made is dropped
         // unshown, the loop ends, and `start` hands the error to `run`'s
         // caller. Before `resume_backend`, so the images stay in the slot.
-        let Some(backend) = pick_backend(&target, prefer, custom, raster, share) else {
+        let Some(backend) = pick_backend(&target, prefer, custom, raster, share, self.config.diagnostic) else {
             let e = RunError::NoBackend { prefer };
-            eprintln!("fulgurite: {e}");
+            say!(self.config.diagnostic, "fulgurite: {e}");
             self.failed.get_or_insert(e);
             event_loop.exit();
             return;
         };
         let backend = resume_backend(&mut slot.images, slot.session.shaders(), || backend);
-        eprintln!("fulgurite: {}", backend.name());
+        say!(self.config.diagnostic, "fulgurite: {}", backend.name());
         slot.backend = Some(backend);
         // **Nothing is focused yet, so no input method** — M92/T92.52
         // (R-g-desk-4, R-g-mob-4). This was `set_ime_allowed(true)` for
@@ -3579,7 +3594,7 @@ impl<A: App + fulgurite::reload::Reloadable + 'static, I: Invalidation + 'static
     fn run(self) -> Result<(), RunError> {
         let dir = self.source_root().and_then(hot::locate);
         if dir.is_none() {
-            eprintln!("fulgurite: cannot find the application's crate — running without hot reload");
+            say!(self.diagnostic, "fulgurite: cannot find the application's crate — running without hot reload");
         }
         run_program(
             self,
@@ -3664,6 +3679,7 @@ fn run_program<A: App + 'static, I: Invalidation + 'static, R: Retention + 'stat
         daemon: program.is_daemon(),
         // M90/T90.7: whether a tray exists is the static binary's, once.
         tray: program.has_tray(),
+        diagnostic: program.diagnostic,
     };
     start(session(program), config, hot, platform)
 }

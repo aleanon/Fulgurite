@@ -417,6 +417,13 @@ name = "agent_transport"
 harness = false
 required-features = ["agent"]
 
+# M92/T92.68: the window's diagnostics through the program's hook, in a
+# child with no display. Its own `main`, because winit wants the main
+# thread.
+[[test]]
+name = "diagnostic_hook"
+harness = false
+
 # M92/T92.54: the software present path over a swap chain in memory.
 [[test]]
 name = "surface_drop"

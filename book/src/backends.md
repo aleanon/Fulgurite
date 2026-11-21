@@ -56,6 +56,12 @@ A program that must know when the platform takes its window away adds
 or `LowMemory` — at once, in the window's handler, because a suspended
 phone process may be killed with no frame to come.
 
+What the window has to say — no display, a backend that fell back, a
+present that kept failing, a reload — is one line each through
+`Program::on_diagnostic(hook)`, stderr unless a program sets it
+(M92/T92.68). A program embedded in another's process, or with a log of
+its own, hands the lines there instead.
+
 The shape is iced's `application()`. `boot` may be a closure that
 captures: `examples/showcase` opens on an entry read from its arguments.
 
