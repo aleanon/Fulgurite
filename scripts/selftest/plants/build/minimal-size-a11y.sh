@@ -8,6 +8,6 @@ CHECK='./scripts/check_minimal_size.sh'
 EXPECT='minimal-size: the release window.s \.text is [0-9.]+% off the headline in docs/results-embedded\.md, over the 2% tolerance'
 plant() {
     replace examples/minimal/Cargo.toml \
-        'fulgurite-winit = { path = "../../crates/fulgurite-winit", default-features = false }' \
-        'fulgurite-winit = { path = "../../crates/fulgurite-winit", default-features = false, features = ["a11y"] }'
+        'fulgurite-winit = { path = "../../crates/fulgurite-winit", default-features = false, features = ["fonts"] }' \
+        'fulgurite-winit = { path = "../../crates/fulgurite-winit", default-features = false, features = ["fonts", "a11y"] }'
 }
