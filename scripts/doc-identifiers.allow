@@ -159,3 +159,4 @@ HIGH_CONTRAST        # promised by docs/plan-lss-selectors.md T62.3 (Palette::HI
 AboutTab                       # removed by M91/T91.57 (R-examples-7, examples/form); the M91 review and plan name it
 MAX_WORKERS                    # removed by M92/T92.36 (Threads::new takes its caps; Program::workers sets them); the M88 plan and the M92 plan and review name it
 kms                            # a cargo feature of fulgurite-winit (softbuffer's DRM/KMS presenter, M92/T92.20); a manifest key, so no Rust source names it
+vsync                          # Backend::vsync, removed by R-g-close-66 (M92); the comments that say why and T92.56's text name it
