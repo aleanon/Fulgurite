@@ -113,10 +113,21 @@ struct Words {
     words: [&'static str; 3],
 }
 
-static BINDS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+// Per thread, not a `static`: `cargo test` runs this file's tests on
+// parallel threads in one process, and the should-panic tests below bind
+// through the same `fn`, so a shared counter counted their binds as this
+// test's (4 runs in 200 red under `scripts/test_crates.sh`; nextest runs
+// each test in its own process and never saw it).
+thread_local! {
+    static BINDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn binds() -> usize {
+    BINDS.with(std::cell::Cell::get)
+}
 
 fn bind_word(r: &mut Row, i: usize, s: &Words) {
-    BINDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    BINDS.with(|b| b.set(b.get() + 1));
     r.cell.set(s.words[i % 3].into());
 }
 
@@ -149,19 +160,18 @@ fn texts(list: &Repeat<Row, Words>) -> Vec<String> {
 /// that lays a node out between frames and has no application to borrow.
 #[test]
 fn a_pass_lent_no_state_keeps_the_rows_the_last_one_bound() {
-    use std::sync::atomic::Ordering::Relaxed;
     let mut list = Repeat::new(3, ROW_H, bind_word);
     let mut st = [NodeState::default()];
     let a = Words { words: ["ada", "bo", "cy"] };
-    BINDS.store(0, Relaxed);
+    BINDS.with(|b| b.set(0));
     lay(&mut list, &mut st, Some(&a));
-    let bound = BINDS.load(Relaxed);
+    let bound = binds();
     assert!(bound >= 3, "setup: the lent pass bound {bound} rows, fewer than the three shown");
     assert_eq!(texts(&list), ["ada", "bo", "cy"], "the lent state did not reach the bind");
 
     lay(&mut list, &mut st, None);
-    println!("binds: {bound} on the lent pass, {} more on the pass lent nothing (bound 0)", BINDS.load(Relaxed) - bound);
-    assert_eq!(BINDS.load(Relaxed), bound, "a pass lent no state ran the bind");
+    println!("binds: {bound} on the lent pass, {} more on the pass lent nothing (bound 0)", binds() - bound);
+    assert_eq!(binds(), bound, "a pass lent no state ran the bind");
     assert_eq!(texts(&list), ["ada", "bo", "cy"], "the rows changed on a pass that bound nothing");
 
     // A moved generation waits for a pass that can bind: it is not
