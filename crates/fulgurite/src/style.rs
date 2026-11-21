@@ -1649,6 +1649,11 @@ pub fn cascade_with(
 }
 
 /// [`cascade_with`], restricted to a range of the table.
+/// How many `Kind`, `Class` and `Any` rules [`cascade_range`] lists so a
+/// node need not step over the `Id` rules to reach them (M92/T92.63): 64
+/// B of stack. A sheet with more walks every rule at every level.
+const LOW_RULES: usize = 32;
+
 fn cascade_range(
     table: &[NodeDesc],
     seeds: &[Seed],
@@ -1675,15 +1680,58 @@ fn cascade_range(
     // out. Per sheet, like `levels`, so a clean sheet applies its patches
     // as written and pays nothing per node for the repair.
     let mut repair = false;
-    for r in sheet {
+    // **A node with no id meets no `Id` rule** — M92/T92.63
+    // (R-g-frame-9). An `Id` rule matches only the nodes carrying its id,
+    // and most nodes carry none, yet each was tested against every `Id`
+    // rule: a sheet of 97 `Id` rules cost Ten10 about five times its three
+    // `Kind` rules (`benches --bin cascade`, `docs/results-frame-cost.md`,
+    // "The cascade"). So the `Id` level is skipped for a node without an
+    // id, and the `Class` level for one without classes — exactly, since
+    // neither can match there, unless the sheet holds an `Id("")`, which
+    // matches every unnamed node and keeps the level.
+    //
+    // **And a node walks the `Kind`, `Class` and `Any` rules alone** for
+    // those levels: their positions in the sheet are listed once, in
+    // declaration order, so the `Id` rules (most of a real sheet) are not
+    // stepped over at every other level. Up to [`LOW_RULES`]; a sheet with
+    // more walks the whole sheet at every level, as before.
+    let mut empty_id = false;
+    let mut low = [0u16; LOW_RULES];
+    let mut n_low = 0usize;
+    for (k, r) in sheet.iter().enumerate() {
         levels |= 1 << r.selector.specificity();
         repair |= r.patch.needs_repair();
+        empty_id |= matches!(r.selector, Selector::Id(""));
+        if r.selector.specificity() < 3 {
+            if n_low < LOW_RULES && k <= u16::MAX as usize {
+                low[n_low] = k as u16;
+            }
+            n_low += 1;
+        }
     }
+    let listed = n_low <= LOW_RULES;
     for (i, d) in table.iter().enumerate().skip(range.start).take(range.len()) {
         let mut s = seeds[i].style(palette);
         let kind = seeds[i].kind;
+        // The levels this node can meet.
+        let mut here = levels;
+        if d.wid.is_empty() && !empty_id {
+            here &= !(1 << 3);
+        }
+        if d.classes.is_empty() {
+            here &= !(1 << 2);
+        }
         for spec in 0..=3u8 {
-            if levels & (1 << spec) == 0 {
+            if here & (1 << spec) == 0 {
+                continue;
+            }
+            if spec < 3 && listed {
+                for &k in &low[..n_low] {
+                    let r = &sheet[k as usize];
+                    if r.selector.specificity() == spec && matches(&r.selector, d, kind) {
+                        r.patch.apply_to(&mut s, palette);
+                    }
+                }
                 continue;
             }
             for r in sheet {

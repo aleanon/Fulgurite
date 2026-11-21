@@ -111,3 +111,53 @@ fn an_empty_sheet_changes_nothing() {
         assert_eq!(got.font_size, want.font_size, "node {i} moved off its defaults");
     }
 }
+
+// ---- M92/T92.63: what a node can meet (R-g-frame-9) -------------------
+//
+// The cascade skips the `Id` level for a node with no id and the `Class`
+// level for one with no classes, and walks a listed subset of the sheet
+// for the lower levels so `Id` rules are not stepped over. Each of the
+// three tests below is what one of those could get wrong.
+
+/// `Id("")` matches every node without an id, so for a sheet holding one
+/// the unnamed nodes keep the `Id` level.
+#[test]
+fn an_empty_id_rule_still_reaches_every_unnamed_node() {
+    let sheet = [
+        Rule::new(Selector::Kind("label"), Patch::new().font_size(20.0)),
+        Rule::new(Selector::Id(""), Patch::new().font_size(50.0)),
+    ];
+    let got = sizes(&sheet);
+    println!("Id(\"\") over named, classed, plain: {got:?} (want [20, 50, 50])");
+    assert_eq!(got, vec![20.0, 50.0, 50.0], "an `Id(\"\")` rule did not reach the unnamed nodes");
+}
+
+/// Many `Id` rules before and after the lower ones: the lower rules still
+/// apply in source order, and the one `Id` rule that names a node still
+/// lands on it.
+#[test]
+fn lower_rules_among_many_id_rules_apply_in_source_order() {
+    let mut sheet: Vec<Rule> = (0..40)
+        .map(|k| {
+            let id: &'static str = Box::leak(format!("nobody{k}").into_boxed_str());
+            Rule::new(Selector::Id(id), Patch::new().font_size(99.0))
+        })
+        .collect();
+    sheet.insert(10, Rule::new(Selector::Kind("label"), Patch::new().font_size(20.0)));
+    sheet.insert(30, Rule::new(Selector::Class("boxed"), Patch::new().font_size(30.0)));
+    sheet.push(Rule::new(Selector::Kind("label"), Patch::new().font_size(21.0)));
+    sheet.push(Rule::new(Selector::Id("named"), Patch::new().font_size(40.0)));
+    let got = sizes(&sheet);
+    println!("{} rules: {got:?} (want [40, 30, 21])", sheet.len());
+    assert_eq!(got, vec![40.0, 30.0, 21.0], "a lower rule among many id rules was lost or reordered");
+}
+
+/// More lower-level rules than the cascade lists: it walks the whole
+/// sheet, and the last of them still wins.
+#[test]
+fn a_sheet_with_more_lower_rules_than_are_listed_still_resolves() {
+    let sheet: Vec<Rule> = (0..80).map(|k| Rule::new(Selector::Kind("label"), Patch::new().font_size(k as f32))).collect();
+    let got = sizes(&sheet);
+    println!("80 kind rules: {got:?} (want the last, 79, on every label)");
+    assert_eq!(got, vec![79.0, 79.0, 79.0], "past the listed count a kind rule was dropped");
+}
