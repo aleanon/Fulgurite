@@ -4192,17 +4192,17 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-raster-12 | S4 | T92.41 | fixed | `96c056a2`; an opaque destination is a stated limit; a no_std device canvas paints 4,642 px under qemu, fold equal to the host, 0 px from the desktop canvas |
 | R-g-raster-13 | S4 | T92.94 | fixed | `672b0629`; the software renderer says what it is in its own module |
 | R-g-gpu-1 | S3 | T92.55 | fixed | `f2aa3a67`; every creation sits under a validation scope; a downlevel adapter is refused headless and on the emulator |
-| R-g-gpu-2 | S2 | T92.80 | open | gpu-backend |
-| R-g-gpu-3 | S3 | T92.81 | open | gpu-backend |
-| R-g-gpu-4 | S3 | T92.82 | open | gpu-backend |
-| R-g-gpu-5 | S3 | T92.81 | open | gpu-backend |
+| R-g-gpu-2 | S2 | T92.80 | fixed | `ede28008`; a lost device panicked in the readback; present answers device-lost and every window moves to the software canvas, under lavapipe and live |
+| R-g-gpu-3 | S3 | T92.81 | fixed | `14a16764`; a program could not draw into its own device; the renderer draws into the caller's texture, 0 px off its own readback |
+| R-g-gpu-4 | S3 | T92.82 | fixed | `bac37f04`; a moving path reset every atlas, 192 glyph rasterisations and 8 uploads over 60 frames; only its own atlas, 0 and 0; the reset frame's time is owed on the reference GPU |
+| R-g-gpu-5 | S3 | T92.81 | fixed | `14a16764`; the program sets APIs, power, memory hints, present mode and latency; reference-GPU memory figures owed |
 | R-g-gpu-6 | S3 | T92.21 | fixed | `5b117774`; the default graph listed GLES, EGL and the web features; a Vulkan-only build lists 0 of each in 67 crates |
-| R-g-gpu-8 | S3 | T92.82 | open | gpu-backend |
-| R-g-gpu-9 | S3 | T92.82 | open | gpu-backend |
-| R-g-gpu-10 | S4 | T92.82 | open | gpu-backend |
-| R-g-gpu-11 | S4 | T92.26 | split | softbuffer half fixed at `df2c2ae5`; font library half open, T92.26 |
-| R-g-gpu-12 | S4 | T92.81 | open | plausible; gpu-backend |
-| R-g-gpu-13 | S4 | T92.82 | open | gpu-backend |
+| R-g-gpu-8 | S3 | T92.82 | open | T92.82 armed it at `f2850b59`: 66,355,200 B of scratch for one 240 by 60 panel at 4K; the capture-sized scratch needs a viewport offset per pass |
+| R-g-gpu-9 | S3 | T92.82 | open | T92.82: its arm is GPU time, owed on the reference GPU (the NVIDIA driver is not loaded) |
+| R-g-gpu-10 | S4 | T92.82 | open | T92.82: its arm is GPU time, owed on the reference GPU |
+| R-g-gpu-11 | S4 | T92.26 | fixed | `f2aa3a67`, `0c3fe1c3`, `d43c8aef`; a window without fontdue lists 0 font crates (bound 0), and a baked-face window's shot is 0 bytes off its frame |
+| R-g-gpu-12 | S4 | T92.81 | fixed | `14a16764`; frame latency defaults to 1, read live from both surfaces |
+| R-g-gpu-13 | S4 | T92.82 | open | T92.82: its arm is GPU time, owed on the reference GPU |
 | R-g-feat-2 | S3 | T92.20 | fixed | `a1b38205`; the narrowest build listed 12 Wayland crates of 91; an X11-only build lists 0 of 54 |
 | R-g-feat-4 | S3 | T92.23 | fixed | `e2e8da51`; an impl without a node count built in one feature set and not the other; E0046 both ways |
 | R-g-feat-5 | S3 | T92.25 | fixed | `0f3b6ddb`; a consumer dev build cleared in 468 to 533 us, 4 to 6 with the profile lines (ratios; taken loaded); the shell is tested with debug assertions on |
@@ -4313,7 +4313,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-31 | S4 | T92.60 | fixed | `705c7a63`; the grid bench has scroll rows; T92.90's layout rows re-read inside the spread |
 | R-g-close-32 | S4 | T92.99 | decided-against | `d5688e59`; intended, and an existing lint already fires on the strip's content; a test holds it |
 | R-g-close-33 | S2 | T92.25 | fixed | `8f68abd8`; the tray gate read 3,301,048 B against 3,300,000; the owner put the decorations back in the default, and it reads 3,281,768 B with the bound unchanged |
-| R-g-close-34 | S4 | T92.80 | open | T92.22: starting a window with no display still panics, though running one now returns an error |
+| R-g-close-34 | S4 | T92.80 | fixed | `e411cc46`; a window with no display exits 1 with the platform's reason; no standing gate |
 | R-g-close-35 | S3 | T92.96 | fixed | `e1bf8162`; the scroll view published no clip, offset or action and left row 11 unhidden; it publishes all three, hides row 11, and a scroll request scrolls |
 | R-g-close-36 | S3 | T92.96 | fixed | `549a85b5`; rows advertised 12 actions and 2 were routed; rows advertise only what is routed, 2 of 2 |
 | R-g-close-37 | S4 | T92.96 | fixed | `6b7916c5`, `facad252`, `6e86c7f8`; two instance ids collided in both builds and 50 of 55 nodes took a text set-value; ids assert every field in every build, 55 of 55 |
@@ -4339,7 +4339,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-57 | S2 | T92.95 | fixed | `50ff01f3`; under load a journal read queued behind a click answered from the frame before it (12 of 40 reads empty); reads draw the owed frame first, 0 of 40 |
 | R-g-close-58 | S4 | T92.100 | open | a sheet body was laid out 12 px below its parent once, in a loaded drive; not recurred, not shown red |
 | R-g-close-59 | S4 | T92.53 | fixed | `38119288`; the content rect began under an invisible action bar (275 px against 128); the example names a theme without one |
-| R-g-close-61 | S4 | T92.82 | open | T92.55: with Vulkan built in, wgpu takes the emulator's Vulkan adapter and the emulator itself segfaults on the first shader; the example names GLES only |
+| R-g-close-61 | S4 | T92.82 | fixed | `bac37f04`; the cause was ours: a debug flag put the WGSL source language into SPIR-V; dropped on Android, and the GPU draws on the emulator |
 | R-g-close-62 | S4 | T92.100 | open | T92.55: clippy on all targets for an Android triple fails in test files and in the window crate without an activity feature |
 | R-g-close-63 | S4 | T92.100 | open | T92.60: T92.90's narrowed frames read slower in paint, 40.48 against a parent maximum of 39.58, loaded; a quiet re-read is owed |
 | R-g-close-64 | S3 | T92.72 | fixed | `8ffec13f`; a polled value reached its label a frame late; the bindings run again when the hook says it changed |
@@ -4348,6 +4348,6 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-68 | S3 | T92.72 | fixed | `8ffec13f`; an arrow key consumed by the focused node never reached the action route; it does |
 | R-g-close-69 | S3 | T92.72 | fixed | `60f108f5`; GIF offsets were u32 and wrapped (byte 2,105,032,700 for 6,399,999,996); usize, and an image too large to index is refused |
 | R-g-close-70 | S3 | T92.81 | open | T92.81: a window that refuses a CPU adapter keeps the refused GPU instance's memory |
-| R-g-close-66 | S3 | T92.82 | open | T92.67: the GPU leg of present-rate reads 216.5 presents a second (bound 75) on llvmpipe under Xephyr, because a vsynced backend with no rate waits 0; ruled: every backend waits the fallback interval |
+| R-g-close-66 | S3 | T92.82 | fixed | `5cd816a5`, `489c3e75`; the GPU leg read 208.5 presents a second (bound 75); with no rate every backend waits 60 Hz, 55.4 |
 | R-g-close-71 | S3 | T92.82 | open | T92.82: on the emulator's Vulkan GPU, a tap after the HOME round trip sometimes does not count; not attributed |
 <!-- ledger:end -->
