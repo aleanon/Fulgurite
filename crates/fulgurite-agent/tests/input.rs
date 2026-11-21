@@ -319,7 +319,7 @@ impl fulgurite::TextMeasure for Clustered {
         let adv = size * 0.5;
         let per_line = if max_w.is_finite() && max_w > 0.0 { (max_w / adv).floor().max(1.0) as usize } else { usize::MAX };
         // Lines break at `\n` and wrap at `per_line` columns.
-        let (mut line, mut col) = (0u16, 0usize);
+        let (mut line, mut col) = (0 as fulgurite::LineIx, 0usize);
         for (b, ch) in text.char_indices().chain(core::iter::once((text.len(), ' '))) {
             if col >= per_line {
                 line += 1;

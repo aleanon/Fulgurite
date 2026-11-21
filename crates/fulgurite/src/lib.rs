@@ -251,7 +251,7 @@ pub use invalidate::{Boundaries, Everything, Invalidation};
 #[cfg(feature = "alloc")]
 pub use hatch::{Dyn, List, NodeFor};
 pub use hit::{Hit, Inner};
-pub use cx::{BlockMetrics, Cluster, GlyphSink, LayoutCx, LineCount, NoSink, PathSink, TextMeasure};
+pub use cx::{BlockMetrics, Cluster, GlyphSink, LayoutCx, LineCount, LineIx, NoSink, PathSink, TextMeasure};
 // T13.8 removed the `&DisplayList` from `Retention`, so retention is
 // available with no allocator: `Streaming<N>` keeps `(hash, ink)` in a
 // fixed array. Only `Incremental`, whose buffer grows, needs `alloc`.
@@ -269,7 +269,7 @@ pub use display::{DisplayList, Renderer, Scene};
 pub use display::{ShaderId, MAX_UNIFORMS};
 pub use style::{Align, Edges, Length, Patch, Rule, Selector, Style, TextOverflow};
 pub use inline::{InlineClusters, InlineText};
-pub use text::{ClusterBuf, Dirty, Fold, FoldedKey, MeasureKey, Measured, TextBuffer, TextStorage};
+pub use text::{ClusterBuf, Dirty, Fold, FoldedKey, MeasureKey, Measured, NoClusters, TextBuffer, TextStorage};
 #[cfg(feature = "reload")]
 pub use text::TextRestore;
 pub use event::{Action, Event, EventCtx, InputQueue, InputRing, Key, Mods, Pan, PointerButton, TouchPhase};

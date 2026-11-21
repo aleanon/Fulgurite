@@ -279,12 +279,17 @@ fn hebrew_takes_the_sources_fallback_face_and_a_bold_run_its_bold_face() {
     assert!(!bold.is_empty() && bold.iter().all(|&f| f == 1), "a 700 run did not take the bold face: {bold:?}");
 }
 
-/// **`Cluster` stays 12 bytes**: `rtl` takes padding after `line`.
+/// **`Cluster` is 12 bytes on the inline tier** — `rtl` takes padding
+/// after `line` — **and 16 where there is an allocator**, whose line
+/// index is a `u32` since M92/T92.70 (`fulgurite::cx::LineIx`). This
+/// crate is built over the allocator tier, so it holds the 16; the leaf's
+/// 12 is `fixtures/embedded/tests/leaf_editing.rs`'s.
 #[test]
-fn a_cluster_is_still_twelve_bytes() {
+fn a_cluster_is_twelve_bytes_inline_and_sixteen_with_a_heap() {
     let n = core::mem::size_of::<Cluster>();
-    println!("size_of::<Cluster>() = {n} (bound: 12)");
-    assert_eq!(n, 12);
+    let want = if core::mem::size_of::<fulgurite_text::LineIx>() == 4 { 16 } else { 12 };
+    println!("size_of::<Cluster>() = {n} (bound: {want})");
+    assert_eq!(n, want);
 }
 
 /// A Latin run builds no bidi levels, and a substitute keeps its source

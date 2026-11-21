@@ -46,7 +46,7 @@ impl fulgurite::TextMeasure for Chars {
     }
     fn shape(&mut self, t: &str, size: f32, _w: f32, _max_w: f32, sink: &mut dyn fulgurite::cx::GlyphSink) -> Size {
         use fulgurite::cx::Cluster;
-        let (mut x, mut line, mut w) = (0.0f32, 0u16, 0.0f32);
+        let (mut x, mut line, mut w) = (0.0f32, 0 as fulgurite::LineIx, 0.0f32);
         for (b, c) in t.char_indices() {
             sink.cluster(Cluster { byte: b as u32, x, line, rtl: false });
             if c == '\n' {

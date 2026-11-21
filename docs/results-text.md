@@ -1767,3 +1767,62 @@ and a still frame measures nothing (every text widget's memo,
 `tests/text_memo.rs`; paint keeps its placements since T92.15), so it is
 not a frame cost. Part of it is the substitution itself, which allocates
 the substituted text (`FontStack::prepare`).
+
+## M92/T92.70 — a large document's bookkeeping (2026-11-21)
+
+`docs/plan-goal-fixes-d06e7bec.md` T92.70: R-g-text-6, R-g-mem-10,
+R-g-text-9 and R-g-widgets-10. R-g-frame-7's open half is in
+`docs/results-frame-cost.md` ("A marked list's rows").
+
+### The line index (R-g-text-6, R-g-mem-10)
+
+`Cluster::line` was a `u16`, filled with `as` by the fontdue path and
+the area's reline, saturated by the shaper and incremented by
+`BakedFace`. Read on the parent:
+
+| check | parent | fixed |
+|---|---|---|
+| `FontMetrics::shape` of `"a\n"` × 70,000: the last cluster's line (`crates/fulgurite-shell/tests/shaping.rs`) | 4,464, one descent | 70,000, no descent |
+| a `TextArea` holding it, caret at the end: `caret_line` | 4,464 | 70,000 |
+| `BakedFace::shape` of the same, debug build (`fixtures/embedded/tests/wrap.rs`) | panic, "attempt to add with overflow" | 65,535, saturated, no descent |
+
+The index is `cx::LineIx`: a `u32` where the core has `alloc`, a `u16`
+on the inline tier, and every producer saturates it (`cx::line_ix`).
+An inline store holds far fewer clusters than 65,535 lines need and
+refuses the rest (`GlyphSink::is_full`), so no stored cluster carries
+the saturated line. **`Cluster` is 16 B where there is an allocator**
+(12 before) and stays 12 B on the leaf tier
+(`crates/fulgurite-text/tests/shaper.rs` and
+`fixtures/embedded/tests/leaf_editing.rs` print each). The group's
+firmware cost is `docs/results-embedded.md`'s ("M92 group 8's firmware
+cost").
+
+### One buffer of clusters (R-g-text-9, R-g-widgets-10)
+
+A `TextArea` kept a second cluster buffer of its storage's own type,
+swapped in and kept warm, filled only when the measurer says a painted
+line lays out other than the document (`TextMeasure::lines_differ`, a
+mixed document under `Shaping::Complex`). It is
+`TextBuffer::Scratch` now: a `Vec` copied into the clusters and freed
+after each reline, and `text::NoClusters`, zero bytes, on the inline
+tier, whose storage is then not relined (no measurer without an
+allocator differs by line).
+
+Live bytes the area holds after two layouts, less its text, per byte of
+text, in cluster sizes (`crates/fulgurite-shell/tests/font_heap.rs`,
+pinned face, bound 1.5):
+
+| document | parent | fixed |
+|---|---|---|
+| 880 KB Latin, `Basic` | 1.23 | 1.23 |
+| 55 KB mixed (one Hebrew word), `Complex` | 2.39 | 1.23 |
+
+The 1.23 is a `Vec`'s growth over one cluster per byte. And
+`size_of::<TextArea<InlineText<64>>>()` against a `TextInput` of the
+same storage, leaf tier: **968 B** against 984 B; with the scratch
+injected back as `InlineClusters<64>`, 1,744 B (+776 B, one array).
+
+**Found on the way (R-g-close-66).** The measurer itself keeps
+fontdue's layout of the last text it shaped, a glyph record per
+character, and never gives it back: 184,025,068 B after laying out the
+880 KB document, 209 B per byte, still held once the text area is gone.

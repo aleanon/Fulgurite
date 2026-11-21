@@ -267,3 +267,106 @@ fn a_clean_list_keeps_its_box_and_a_pushed_row_is_laid_out() {
     assert_eq!(h2, h1 + 4.0 + 30.0, "a pushed row was not laid out");
     assert_eq!(h3, h2, "a clean list under the same limits was laid out again");
 }
+
+// ---- M92/T92.70: a named row is the only one laid out (R-g-frame-7) ----
+
+/// A row that counts its own layouts, so "how many rows did the frame lay
+/// out" is a count and not a timing. `h` is its height.
+#[derive(Default)]
+struct Counted {
+    w: f32,
+    h: f32,
+    layouts: core::cell::Cell<u32>,
+}
+
+impl Widget for Counted {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
+    const NODE_COUNT: usize = 1;
+    const DEPTH: usize = 1;
+    const IS_RIGID: bool = false;
+    const SUB_TABLE: &'static [fulgurite::desc::NodeDesc] =
+        &[fulgurite::desc::NodeDesc::new(0, fulgurite::desc::NO_PARENT, 0, 0, 0)];
+    const KIND: &'static str = "counted";
+    const SEEDS: &'static [fulgurite::style::Seed] =
+        &[fulgurite::style::Seed::unlinted("counted", <Counted as Widget>::type_defaults)];
+
+    fn type_defaults() -> fulgurite::style::Style {
+        fulgurite::style::Style::default()
+    }
+}
+
+impl fulgurite::widget::Node for Counted {
+    fn layout(
+        &mut self,
+        _cx: &mut fulgurite::LayoutCx,
+        limits: Constraints,
+        style: &[fulgurite::style::Style],
+        st: &mut [NodeState],
+        i: usize,
+    ) -> fulgurite::Size {
+        self.layouts.set(self.layouts.get() + 1);
+        let s = fulgurite::ops::resolve_self(limits, &style[i], fulgurite::Size { w: self.w, h: self.h });
+        fulgurite::ops::record_painted(st, i, limits, s, &style[i])
+    }
+
+    fn paint(&self, _st: &[NodeState], _i: usize, _out: &mut dyn fulgurite::Painter) {}
+
+    fulgurite::leaf_common!(Counted, 0);
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct CountedList {
+    #[widget_id("list")]
+    list: List<Counted>,
+}
+
+/// One row of 10,000 changed, the list marked and the row named: the
+/// frame lays out that row and no other, and the list follows it. A
+/// marked list with no row named still lays out every row, which is what
+/// a list without names must keep doing. **A named row that changes
+/// height moves what every row after it is offered** (a list offers each
+/// row the height left), so those rows are laid out too: counted here,
+/// bounded by the rows below it.
+#[test]
+fn a_named_row_is_the_only_row_laid_out() {
+    use fulgurite::invalidate::{Boundaries, Invalidation};
+    const N: usize = 10_000;
+    let mut ui = CountedList { list: List::new((0..N).map(|_| Counted { w: 40.0, h: 10.0, ..Default::default() }).collect()) };
+    let mut st = [NodeState::default(); CountedList::NODE_COUNT];
+    let styles = pass::default_styles(&ui);
+    let lay = |ui: &mut CountedList, st: &mut [NodeState]| -> u32 {
+        for r in &ui.list.items {
+            r.layouts.set(0);
+        }
+        let mut b: Boundaries<16> = Boundaries::default();
+        b.clear();
+        b.mark(0..2);
+        let mut m = fulgurite::BlockMetrics;
+        let mut cx = fulgurite::LayoutCx::with_changed(&mut m, b.view());
+        fulgurite::widget::Node::layout(ui, &mut cx, TALL, &styles, st, 0);
+        ui.list.items.iter().map(|r| r.layouts.get()).sum()
+    };
+    lay(&mut ui, &mut st);
+    ui.list.items[N / 2].w = 80.0;
+    let all = lay(&mut ui, &mut st);
+    let w1 = st[1].size.w;
+    ui.list.items[N / 2].w = 120.0;
+    ui.list.mark_row(N / 2);
+    let named = lay(&mut ui, &mut st);
+    let w2 = st[1].size.w;
+    let h0 = st[1].size.h;
+    ui.list.items[N / 2].h = 30.0;
+    ui.list.mark_row(N / 2);
+    let taller = lay(&mut ui, &mut st);
+    let h1 = st[1].size.h;
+    println!(
+        "{N} rows: marked {all} row layouts (a list with no names), named {named} (bound 1), named and taller {taller} (bound {}); width {w1} -> {w2}, height {h0} -> {h1}",
+        N - N / 2
+    );
+    assert_eq!(all as usize, N, "a marked list with no row named did not lay out every row");
+    assert_eq!(named, 1, "a named row's frame laid out {named} rows");
+    assert_eq!(w2, 120.0, "the named row's new width did not reach the list");
+    assert!(taller as usize <= N - N / 2, "a taller named row laid out {taller} rows, more than it and the rows below it");
+    assert_eq!(h1, h0 + 20.0, "the named row's new height did not reach the list");
+}

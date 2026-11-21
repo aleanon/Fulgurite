@@ -2844,6 +2844,27 @@ R-g-mem-10, R-g-text-6).
 - The duplicate cluster buffer. Arm: live bytes around a 1 MB Latin
   layout, and `size_of` of an inline text area against a text input in
   the embedded size test. Kill: default.
+- **Built 2026-11-21.** `docs/results-text.md` ("M92/T92.70") and
+  `docs/results-frame-cost.md` ("A marked list's rows") own the figures.
+  - **R-g-text-6, R-g-mem-10: fixed.** The last of 70,000 lines read
+    4,464 and reads 70,000, the area's caret with it; `BakedFace`
+    panicked in debug and saturates. The index is `cx::LineIx`, a `u32`
+    with the core's `alloc` and a saturating `u16` without; an inline
+    store refuses clusters long before the saturation, which is the count
+    T92.36's rule asks for. `Cluster` is 16 B on the heap tier, 12 B on
+    the leaf.
+  - **R-g-text-9, R-g-widgets-10: fixed.** The reline's buffer is
+    `TextBuffer::Scratch`, freed after use and zero-sized inline: a mixed
+    document under `Complex` held 2.39 cluster sizes per byte and holds
+    1.23, and an inline text area is 776 B smaller. The "keep only line
+    starts" redesign the finding also names is not built: it is the
+    keystroke-reshape decision's, not this task's.
+  - **R-g-frame-7's open half: fixed.** `List::mark_row(k)`: one row of
+    10,000 changed and named lays out 1 row (10,000 with none named); a
+    named row that grows lays out the rows below it, whose offer moved.
+  - **Found: R-g-close-66** (the measurer keeps fontdue's layout of the
+    last text, 184 MB after 880 KB), filed, not fixed.
+
 
 **T92.71 — caches with a knob** (R-g-text-7, R-g-mem-9, R-g-robust-6).
 Under T92.36's rule: the limit is the consumer's, on the store or on

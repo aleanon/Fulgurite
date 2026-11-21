@@ -143,3 +143,18 @@ fn a_newline_is_a_hard_break() {
     assert_eq!(line_of(&cl, 8), Some((1, 0.0)), "\"cccc\" starts line 1");
     assert!(s.w <= 80.0);
 }
+
+/// M92/T92.70 (R-g-text-6): the baked face counted its line in a `u16`
+/// with `+= 1`, which panicked in a debug build past 65,535 lines. On the
+/// inline tier (this fixture's: no allocator in the core) the index
+/// saturates instead; an inline sink holds far fewer clusters than that,
+/// so no stored cluster's line is ever the saturated one.
+#[test]
+fn a_text_past_65535_lines_does_not_overflow_the_line_count() {
+    let text = "a\n".repeat(70_000);
+    let (_, cl) = shape(&text, 400.0);
+    let last = cl.last().expect("clusters").line as u64;
+    let descents = cl.windows(2).filter(|w| w[0].line > w[1].line).count();
+    println!("70,000 lines on the leaf tier: last cluster's line {last} (saturates at {}), {descents} descents (bound 0)", u16::MAX);
+    assert_eq!(descents, 0, "a cluster's line fell below the one before it");
+}

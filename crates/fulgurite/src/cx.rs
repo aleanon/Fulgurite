@@ -43,8 +43,10 @@ use crate::desc::Size;
 /// wanting one place per offset takes the **last** cluster with that
 /// byte; a run that never changes direction reports no pair.
 ///
-/// 12 bytes: `rtl` takes a byte of what was padding after `line`
-/// (`docs/results-embedded.md`, M81/T81.2, prints the size).
+/// 12 bytes on the inline tier, where `rtl` takes a byte of what was
+/// padding after `line`; 16 where there is an allocator, whose `line` is
+/// a `u32` (M92/T92.70; `docs/results-embedded.md`, M81/T81.2, prints the
+/// size).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cluster {
     /// Byte offset into the source string. Always on a `char` boundary.
@@ -53,13 +55,39 @@ pub struct Cluster {
     /// left edge when `rtl` is clear, its right edge when it is set.
     pub x: f32,
     /// Which line the cluster landed on, 0-based. Multiply by
-    /// [`TextMeasure::line_height`] for its y.
-    pub line: u16,
+    /// [`TextMeasure::line_height`] for its y. A [`LineIx`]: wide where
+    /// there is an allocator, a `u16` that saturates on the inline tier.
+    pub line: LineIx,
     /// Whether the cluster sits in a right-to-left run, so `x` is its
     /// right edge and its trailing edge lies to the left. The trailing
     /// insertion point (`byte` = the text's length) carries the
     /// paragraph's direction.
     pub rtl: bool,
+}
+
+/// A [`Cluster`]'s line index — M92/T92.70 (R-g-text-6, R-g-mem-10).
+///
+/// A `u32` where the core has an allocator: a cluster store there is
+/// heap-backed, and a text area holding a log of more than 65,535 short
+/// lines numbered line 65,536 as 0 when this was a `u16` filled with
+/// `as`. On the inline tier it stays a `u16`, and every producer
+/// **saturates** it: an inline store holds a few hundred clusters at
+/// most and refuses the rest (`GlyphSink::is_full`), so no stored
+/// cluster is past the saturation, and the clusters it refused are what
+/// the store counts. T92.36's rule, applied: the width follows the
+/// storage, and nothing wraps silently.
+#[cfg(feature = "alloc")]
+pub type LineIx = u32;
+/// A [`Cluster`]'s line index: a `u16` on the inline tier, which every
+/// producer saturates (see the `alloc` tier's definition).
+#[cfg(not(feature = "alloc"))]
+pub type LineIx = u16;
+
+/// A line index from a wider count, saturating: what every producer that
+/// counts lines in a `usize` or a `u32` writes a [`Cluster`] with.
+#[inline]
+pub fn line_ix(n: usize) -> LineIx {
+    LineIx::try_from(n).unwrap_or(LineIx::MAX)
 }
 
 /// Receives cluster boundaries from [`TextMeasure::shape`].

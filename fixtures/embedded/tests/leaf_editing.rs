@@ -161,3 +161,24 @@ fn the_leaf_text_area_ignores_the_desktop_keys() {
     assert!(send(&mut app, &mut st, &mut input, Event::Key { key: Key::Down, down: true }), "Shift+Down did not move");
     assert_eq!(app.ui.note.selected_str(), None, "Shift+Down selected on the leaf tier");
 }
+
+/// **An inline text area carries one cluster array** — M92/T92.70
+/// (R-g-widgets-10). It carried two: the second, where a reline is built,
+/// was the storage's own `InlineClusters<N>`, which no measurer without
+/// an allocator ever fills. Its scratch is `NoClusters` now, zero bytes,
+/// so the area's size over the field's is what an area adds, and on the
+/// leaf tier a cluster is 12 bytes (its line index a `u16`, M92/T92.70).
+#[test]
+fn an_inline_text_area_carries_one_cluster_array() {
+    use fulgurite::text::TextBuffer;
+    let area = core::mem::size_of::<TextArea<InlineText<64>>>();
+    let field = core::mem::size_of::<fulgurite_widgets::TextInput<InlineText<64>>>();
+    let cluster = core::mem::size_of::<fulgurite::Cluster>();
+    let scratch = core::mem::size_of::<<InlineText<64> as TextBuffer>::Scratch>();
+    let array = core::mem::size_of::<<InlineText<64> as TextBuffer>::Clusters>();
+    println!("TextArea<InlineText<64>> {area} B, TextInput<InlineText<64>> {field} B: the area adds {} B; its scratch {scratch} B (bound 0) beside one array of {array} B; a cluster {cluster} B", area as isize - field as isize);
+    assert_eq!(scratch, 0, "an inline text area carries a second cluster array");
+    if required() {
+        assert_eq!(cluster, 12, "a leaf-tier cluster is not 12 bytes");
+    }
+}

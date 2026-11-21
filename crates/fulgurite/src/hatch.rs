@@ -477,6 +477,9 @@ pub struct List<W: Widget> {
     /// gap changed without a mark is laid out rather than painted from an
     /// arena that does not hold it.
     laid: (usize, u32),
+    /// The rows [`mark_row`](List::mark_row) named since the last layout,
+    /// sorted — M92/T92.70 (R-g-frame-7's open half).
+    rows: Vec<usize>,
 }
 
 /// The arena refusal for a [`List`] item — M85/T85.4
@@ -496,7 +499,7 @@ impl<W: Widget> Default for List<W> {
     #[track_caller]
     fn default() -> Self {
         refuse_watched_item::<W>();
-        List { items: Vec::new(), spacing: 0.0, arena: crate::arena::Arena::new(W::NODE_COUNT), laid: (usize::MAX, 0) }
+        List { items: Vec::new(), spacing: 0.0, arena: crate::arena::Arena::new(W::NODE_COUNT), laid: (usize::MAX, 0), rows: Vec::new() }
     }
 }
 
@@ -513,11 +516,39 @@ impl<W: Widget> List<W> {
     #[track_caller]
     pub fn new(items: Vec<W>) -> Self {
         refuse_watched_item::<W>();
-        List { items, spacing: 0.0, arena: crate::arena::Arena::new(W::NODE_COUNT), laid: (usize::MAX, 0) }
+        List { items, spacing: 0.0, arena: crate::arena::Arena::new(W::NODE_COUNT), laid: (usize::MAX, 0), rows: Vec::new() }
     }
 
     pub fn len(&self) -> usize {
         self.items.len()
+    }
+
+    /// Say that row `k`'s content changed — M92/T92.70 (R-g-frame-7).
+    ///
+    /// A mark on the list tells every row that everything changed, so one
+    /// row's new text re-laid all of them: 261 µs at 10,000 rows
+    /// (`docs/results-frame-cost.md`, "The rest of the frame path").
+    /// **With rows named, the next layout of a marked list tells those rows
+    /// everything changed and the rest nothing**, which leaves each of the
+    /// others to its own constraint check. The list itself must still be
+    /// marked — by the binding or the host's invalidation that marked it
+    /// before — since a clean list is not laid out at all; a list marked
+    /// with no row named re-lays every row, as it always did. The names
+    /// are spent by that layout. An index past the end is ignored.
+    ///
+    /// **A named row that changes height moves the rows after it**: a list
+    /// offers each row the height left above it, so those rows are offered
+    /// something new and are laid out (each a constraint check and its own
+    /// memos); a row that keeps its height costs the frame that row alone
+    /// (`crates/fulgurite/tests/hatch_containment.rs` counts both).
+    /// Naming a row that did not change is harmless; *not* naming one that
+    /// did keeps its old box, as an unmarked derived container does.
+    pub fn mark_row(&mut self, k: usize) {
+        if k < self.items.len() {
+            if let Err(at) = self.rows.binary_search(&k) {
+                self.rows.insert(at, k);
+            }
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -674,6 +705,9 @@ impl<W: Widget> Node for List<W> {
         {
             return st[i].size;
         }
+        // A frame that marks everything is not a row's change: the names
+        // are spent either way, and only a narrowed frame reads them.
+        let named = core::mem::take(&mut self.rows);
         self.ensure();
         self.laid = (self.items.len(), self.spacing.to_bits());
         let n = W::NODE_COUNT;
@@ -692,7 +726,9 @@ impl<W: Widget> Node for List<W> {
         // everything changed; an unmarked one tells them nothing did,
         // which leaves each to its own constraint check.
         let frame = cx.changed;
-        cx.changed = crate::invalidate::Changed::arena_view(frame, i);
+        let view = crate::invalidate::Changed::arena_view(frame, i);
+        let by_row = frame.can_skip() && !named.is_empty();
+        cx.changed = view;
         for (k, item) in items.iter_mut().enumerate() {
             let cc = Constraints {
                 min_w: 0.0,
@@ -700,11 +736,32 @@ impl<W: Widget> Node for List<W> {
                 min_h: 0.0,
                 max_h: (limits.max_h - sum).max(0.0),
             };
-            let s = item.layout(cx, cc, istyle, &mut states[k * n..(k + 1) * n], 0);
+            let s = if by_row {
+                // A row nobody named, offered what it was offered last
+                // time, has the box it had: the boundary its own layout
+                // would draw under `Changed::NONE`, without the call.
+                if named.binary_search(&k).is_ok() {
+                    cx.changed = crate::invalidate::Changed::ALL;
+                } else if states[k * n].constraints == cc {
+                    let s = states[k * n].size;
+                    sum += s.h + if k < last { spacing } else { 0.0 };
+                    mx = mx.max(s.w);
+                    continue;
+                } else {
+                    cx.changed = crate::invalidate::Changed::NONE;
+                }
+                item.layout(cx, cc, istyle, &mut states[k * n..(k + 1) * n], 0)
+            } else {
+                item.layout(cx, cc, istyle, &mut states[k * n..(k + 1) * n], 0)
+            };
             sum += s.h + if k < last { spacing } else { 0.0 };
             mx = mx.max(s.w);
         }
         cx.changed = frame;
+        // Kept for its capacity: a list that names a row a frame
+        // allocates for it once.
+        self.rows = named;
+        self.rows.clear();
         let size = crate::ops::resolve_self(limits, &style[i], Size { w: mx, h: sum });
         st[i].constraints = limits;
         st[i].size = size;

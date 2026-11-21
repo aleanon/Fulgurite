@@ -146,7 +146,7 @@ fn up_and_down_move_by_geometry_when_the_measurer_reports_lines() {
                 sink.cluster(fulgurite::Cluster {
                     byte: b as u32,
                     x: (i % per) as f32 * 8.0,
-                    line: (i / per) as u16,
+                    line: fulgurite::cx::line_ix(i / per),
                     rtl: false,
                 });
             }

@@ -760,3 +760,69 @@ fn vector_text_keeps_one_copy_of_each_face() {
     assert!(kept <= (files + k) as isize, "the stack kept {kept} B above its faces, over one copy of each ({files} B) + 64 KiB");
     drop(stack);
 }
+
+/// What a laid-out text area keeps — M92/T92.70 (R-g-text-9,
+/// R-g-widgets-10): live bytes after one layout of `text`, less the text
+/// itself, per byte of text, with the cluster size printed beside it.
+fn area_bytes(metrics: &mut fulgurite_shell::text::FontMetrics, text: &str) -> (usize, f64) {
+    let base = LIVE.load(Relaxed);
+    let mut area: fulgurite_widgets::TextArea<String> = fulgurite_widgets::TextArea::new(text);
+    let styles = fulgurite::pass::default_styles(&area);
+    let mut st = vec![fulgurite::NodeState::default(); 1];
+    let limits = fulgurite::Constraints { min_w: 0.0, max_w: 640.0, min_h: 0.0, max_h: 600.0 };
+    for _ in 0..2 {
+        // Twice, with the text changed between, so a scratch buffer kept
+        // warm across layouts is in the figure.
+        let mut cx = fulgurite::LayoutCx::new(metrics);
+        fulgurite::widget::Node::layout(&mut area, &mut cx, limits, &styles, &mut st, 0);
+        drop(cx);
+        let mut t = area.as_str().to_string();
+        t.push('x');
+        area.set_str(&t);
+    }
+    let with = LIVE.load(Relaxed);
+    drop(area);
+    // What the area held: the measurer keeps its own scratch (fontdue's
+    // layout, a glyph record per character), which outlives the area and
+    // is not what this asks about; it is printed apart.
+    let kept = with - LIVE.load(Relaxed) - text.len();
+    println!("  the measurer keeps {} B after the area is gone", LIVE.load(Relaxed) - base);
+    (kept, kept as f64 / text.len() as f64)
+}
+
+/// The one buffer of clusters a text area needs — M92/T92.70. A text area
+/// kept its clusters and a second buffer of the same shape, swapped in
+/// whenever the measurer says a painted line lays out other than the
+/// document (`TextMeasure::lines_differ`: a mixed document under
+/// `Shaping::Complex`). Bound: under 1.5 cluster sizes per byte of text
+/// on both documents, which one buffer of one cluster per byte meets and
+/// two do not.
+#[test]
+fn a_text_area_keeps_one_buffer_of_clusters() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let cluster = core::mem::size_of::<fulgurite::Cluster>() as f64;
+    let latin: String = "the quick brown fox jumps over the lazy dog 0123456789\n".repeat(1 << 20 >> 6);
+    let stack = FontStack::from_static(pinned::bytes(), None).expect("the pinned face parses");
+    let mut basic = fulgurite_shell::text::FontMetrics::new(stack.clone());
+    let (kept, per) = area_bytes(&mut basic, &latin);
+    println!(
+        "Basic, {} KB Latin: {kept} B kept, {per:.2} B per byte of text ({:.2} clusters of {cluster} B; bound 1.5)",
+        latin.len() >> 10,
+        per / cluster
+    );
+    assert!(per / cluster < 1.5, "a Latin text area keeps {:.2} cluster sizes per byte", per / cluster);
+    #[cfg(feature = "shaping")]
+    {
+        let mixed = format!("שלום world\n{}", &latin[..latin.len() / 16]);
+        let mut complex = fulgurite_shell::text::FontMetrics::new(stack.with_shaping(fulgurite_shell::fonts::Shaping::Complex));
+        use fulgurite::TextMeasure;
+        assert!(complex.lines_differ(&mixed), "setup: the mixed document does not ask for a reline");
+        let (kept, per) = area_bytes(&mut complex, &mixed);
+        println!(
+            "Complex, {} KB mixed: {kept} B kept, {per:.2} B per byte of text ({:.2} clusters of {cluster} B; bound 1.5)",
+            mixed.len() >> 10,
+            per / cluster
+        );
+        assert!(per / cluster < 1.5, "a mixed text area keeps {:.2} cluster sizes per byte: two buffers", per / cluster);
+    }
+}

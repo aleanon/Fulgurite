@@ -261,7 +261,7 @@ struct LineInk {
     dog_left: f32,
     ink_right: f32,
     /// The end caret's line.
-    line: u16,
+    line: fulgurite::LineIx,
 }
 
 /// Render both areas in a window `aw` wide (logical; the areas fill it,
@@ -370,7 +370,7 @@ fn line_ink(font: &FontStack, scale: f32, wid: &str, aw: f32) -> LineInk {
 fn caret_on_glyphs(font: &FontStack, mode: &str) -> Vec<String> {
     let mut off = Vec::new();
     for scale in [1.0f32, 2.0] {
-        for (wid, w, want_line) in [("latin", 480.0, 0u16), ("area", 480.0, 1), ("area", 380.0, 2)] {
+        for (wid, w, want_line) in [("latin", 480.0, 0 as fulgurite::LineIx), ("area", 480.0, 1), ("area", 380.0, 2)] {
             let l = line_ink(font, scale, wid, w);
             let d_dog = l.before_dog - l.dog_left;
             let d_end = l.end - l.ink_right;
@@ -478,7 +478,7 @@ fn every_basic_caret_is_a_pen_inside_its_box() {
 /// at the offer and wraps at 200. The quantities are the end caret's
 /// right edge against the area's box, and the painted rows of ink against
 /// the lines the clusters say the text has, under both strategies.
-fn fixed_width_area<I: fulgurite::invalidate::Invalidation>(font: &FontStack) -> (f32, f32, u16, usize, f32) {
+fn fixed_width_area<I: fulgurite::invalidate::Invalidation>(font: &FontStack) -> (f32, f32, fulgurite::LineIx, usize, f32) {
     let mut app = AreaPage::default();
     app.ui.latin = TextArea::new(LATIN);
     app.ui.latin.caret_color = Some(Color(255, 255, 255, 255));

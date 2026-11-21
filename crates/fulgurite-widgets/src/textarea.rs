@@ -101,11 +101,18 @@ pub struct TextArea<S: TextBuffer = fulgurite::text::DefaultTextStorage> {
     clusters: S::Clusters,
     /// Where `layout` rebuilds `clusters` line by line, when the measurer
     /// says the document and its lines may lay out differently
-    /// (M91/T91.28, [`TextMeasure::lines_differ`]); swapped in, so neither
-    /// buffer is reallocated once warm.
+    /// (M91/T91.28, [`TextMeasure::lines_differ`]). **Empty between
+    /// layouts** since M92/T92.70 (R-g-text-9, R-g-widgets-10): it was the
+    /// storage's own cluster type, swapped in and kept warm, so a mixed
+    /// document under `Shaping::Complex` held two buffers of clusters and
+    /// an inline text area carried a second array the default measurer
+    /// never fills. It is [`TextBuffer::Scratch`] now, copied into
+    /// `clusters` and freed, and zero bytes on the inline tier
+    /// (`docs/results-text.md`, "a large document's bookkeeping").
     ///
     /// [`TextMeasure::lines_differ`]: fulgurite::TextMeasure::lines_differ
-    relined: S::Clusters,
+    /// [`TextBuffer::Scratch`]: fulgurite::text::TextBuffer::Scratch
+    relined: S::Scratch,
     /// What `clusters` was shaped from: the text's length beside the
     /// [`MeasureKey`](fulgurite::text::MeasureKey) every text memo
     /// builds (M45/T45.2), with the *inner* width as its limit — a text
@@ -156,7 +163,7 @@ impl<S: TextBuffer> Default for TextArea<S> {
             preedit: None,
             scroll: 0.0,
             clusters: S::Clusters::default(),
-            relined: S::Clusters::default(),
+            relined: S::Scratch::default(),
             shaped_key: None,
             shaped_h: 0.0,
             line_h: 0.0,
@@ -183,7 +190,7 @@ impl<S: TextBuffer> TextArea<S> {
     }
 
     /// Which visual line the caret is on, from the last shaping.
-    pub fn caret_line(&self) -> u16 {
+    pub fn caret_line(&self) -> fulgurite::cx::LineIx {
         self.cluster_at(self.caret).map(|c| c.line).unwrap_or(0)
     }
 
@@ -409,7 +416,7 @@ impl<S: TextBuffer> TextArea<S> {
         if want < 0 {
             return false;
         }
-        let want = want as u16;
+        let want = fulgurite::cx::line_ix(want as usize);
         let mut best: Option<(f32, u32)> = None;
         for c in self.clusters.as_slice() {
             if c.line != want {
@@ -623,25 +630,29 @@ impl<S: TextBuffer> TextArea<S> {
         struct Shifted<'a, B> {
             out: &'a mut B,
             byte: u32,
-            line: u16,
+            line: fulgurite::cx::LineIx,
             /// A soft wrap's own end, dropped.
             skip_end: Option<u32>,
             last: Option<Cluster>,
-            lines: u16,
+            lines: fulgurite::cx::LineIx,
         }
         impl<B: fulgurite::cx::GlyphSink> fulgurite::cx::GlyphSink for Shifted<'_, B> {
             fn cluster(&mut self, c: Cluster) {
-                self.lines = self.lines.max(c.line + 1);
+                self.lines = self.lines.max(c.line.saturating_add(1));
                 if self.skip_end == Some(c.byte) {
                     return;
                 }
-                let c = Cluster { byte: c.byte + self.byte, line: c.line + self.line, ..c };
+                let c = Cluster { byte: c.byte + self.byte, line: c.line.saturating_add(self.line), ..c };
                 self.last = Some(c);
                 self.out.cluster(c);
             }
             fn is_full(&self) -> bool {
                 self.out.is_full()
             }
+        }
+        // A storage with no scratch keeps the document's clusters.
+        if fulgurite::cx::GlyphSink::is_full(&self.relined) {
+            return 0;
         }
         let text = self.text.as_ref();
         let cl = self.clusters.as_slice();
@@ -661,7 +672,7 @@ impl<S: TextBuffer> TextArea<S> {
             // for nothing (K81a, `docs/results-text.md` M91/T91.28).
             if cx.text.lines_differ(run) {
                 for c in &cl[k..next] {
-                    fulgurite::cx::GlyphSink::cluster(&mut self.relined, Cluster { line: (c.line as u32 + extra) as u16, ..*c });
+                    fulgurite::cx::GlyphSink::cluster(&mut self.relined, Cluster { line: fulgurite::cx::line_ix(c.line as usize + extra as usize), ..*c });
                 }
                 k = next;
                 continue;
@@ -670,7 +681,7 @@ impl<S: TextBuffer> TextArea<S> {
             let mut sink = Shifted {
                 out: &mut self.relined,
                 byte: start as u32,
-                line: (line as u32 + extra) as u16,
+                line: fulgurite::cx::line_ix(line as usize + extra as usize),
                 skip_end: soft.then_some(run.len() as u32),
                 last: None,
                 lines: 0,
@@ -686,7 +697,12 @@ impl<S: TextBuffer> TextArea<S> {
             extra += (sink.lines.max(1) - 1) as u32;
             k = next;
         }
-        core::mem::swap(&mut self.clusters, &mut self.relined);
+        // Copied in and freed: the scratch holds nothing between layouts.
+        self.clusters.clear();
+        for c in self.relined.as_slice() {
+            fulgurite::cx::GlyphSink::cluster(&mut self.clusters, *c);
+        }
+        self.relined = S::Scratch::default();
         extra
     }
 
@@ -701,7 +717,7 @@ impl<S: TextBuffer> TextArea<S> {
     /// selected x, which over `abc שלום` tinted the unselected letters
     /// between the two parts. A line's last cluster ends where it starts
     /// (its trailing edge is on no cluster of the line), as before.
-    fn selection_runs(&self, sel: &core::ops::Range<usize>, mut f: impl FnMut(f32, f32, u16)) {
+    fn selection_runs(&self, sel: &core::ops::Range<usize>, mut f: impl FnMut(f32, f32, fulgurite::cx::LineIx)) {
         crate::caret::spans(self.clusters.as_slice(), sel.clone(), &[], &mut f);
     }
 
@@ -733,7 +749,7 @@ impl<S: TextBuffer> TextArea<S> {
     /// (M91/T91.25): a press never lands inside a flag or before an
     /// accent.
     fn offset_at(&self, x: f32, y: f32) -> usize {
-        let line = if self.line_h > 0.0 { (y / self.line_h).max(0.0) as u16 } else { 0 };
+        let line = if self.line_h > 0.0 { fulgurite::cx::line_ix((y / self.line_h).max(0.0) as usize) } else { 0 };
         let cl = self.clusters.as_slice();
         let len = self.text.as_ref().len();
         let mut best = (f32::INFINITY, len);

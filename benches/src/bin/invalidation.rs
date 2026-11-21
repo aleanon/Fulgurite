@@ -217,6 +217,18 @@ fn main() {
             b.mark(list_at..list_at + 1);
             lay(&mut lapp, &mut lst, b.view());
         });
+        // M92/T92.70 (R-g-frame-7's open half): the same change, with the
+        // row named (`List::mark_row`), so the other rows are told nothing
+        // changed. The row above is the baseline it is read against.
+        let named = best(200, || {
+            flip = !flip;
+            lapp.ui.list.items[rows / 2].a.set(if flip { "changed".to_owned() } else { format!("row {}", rows / 2) });
+            lapp.ui.list.mark_row(rows / 2);
+            let mut b: Boundaries<16> = Boundaries::default();
+            b.clear();
+            b.mark(list_at..list_at + 1);
+            lay(&mut lapp, &mut lst, b.view());
+        });
         let beside = best(200, || {
             let mut b: Boundaries<16> = Boundaries::default();
             b.clear();
@@ -234,6 +246,10 @@ fn main() {
         println!(
             "{:<34}{marked:9.2} us   one row changed, the list marked ({rows} rows)",
             format!("List<{rows}>, marked")
+        );
+        println!(
+            "{:<34}{named:9.2} us   the same, the row named (List::mark_row)",
+            format!("List<{rows}>, row marked")
         );
         println!("{:<34}{beside:9.2} us   a label beside it marked", format!("List<{rows}>, sibling marked"));
         println!("{:<34}{hit:9.2} us   PointerMove over the last row", format!("List<{rows}>, dispatch"));

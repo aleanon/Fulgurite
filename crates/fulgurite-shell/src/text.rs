@@ -1535,12 +1535,12 @@ impl FontStack {
         // glyph in no line reports line 0, as the search did.
         let lines = layout.lines().map_or(&[][..], |l| l.as_slice());
         let mut li = 0usize;
-        let mut line_of = |gi: usize| -> u16 {
+        let mut line_of = |gi: usize| -> fulgurite::cx::LineIx {
             while li < lines.len() && gi > lines[li].glyph_end {
                 li += 1;
             }
             match lines.get(li) {
-                Some(l) if gi >= l.glyph_start => li as u16,
+                Some(l) if gi >= l.glyph_start => fulgurite::cx::line_ix(li),
                 _ => 0,
             }
         };
@@ -1555,8 +1555,8 @@ impl FontStack {
         // edge ("Wall": 36.45 in a 36 px box). The pen is rebuilt here
         // the same way: from each line's start, by `ceil(advance)`,
         // nothing for a control character.
-        let mut end = (0.0f32, 0u16);
-        let mut last_line = 0u16;
+        let mut end = (0.0f32, 0 as fulgurite::cx::LineIx);
+        let mut last_line = 0 as fulgurite::cx::LineIx;
         let mut pen = 0.0f32;
         for (gi, g) in layout.glyphs().iter().enumerate() {
             let line = line_of(gi);
@@ -1583,7 +1583,7 @@ impl FontStack {
         // the end of a field left the caret to the right of the last
         // character. The `Complex` path already answered this way.
         if ends_in_break(layout) {
-            end = (0.0, last_line + 1);
+            end = (0.0, last_line.saturating_add(1));
         }
         // The insertion point after the last character.
         if !sink.is_full() {
@@ -1693,7 +1693,7 @@ impl FontStack {
             let p = line_height as f32 / 16.0 * px;
             (p, (nls - p).max(0.0))
         };
-        let dy = |line: u16| {
+        let dy = |line: fulgurite_text::LineIx| {
             if line_height == 0 {
                 0.0
             } else {

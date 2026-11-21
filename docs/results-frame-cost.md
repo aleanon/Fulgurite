@@ -1085,3 +1085,23 @@ The frame arm, the same session: `idle (floor)` 52.95 µs against a
 parent maximum of 80.90, `ALL rows: +paint` 1,256.7 against 1,429.1, `+render (damage)` 72.35
 against 74.60, `+paint (culled)` 18.80 against 20.90 (a `List` row: the
 halved cull).
+
+### A marked list's rows (T92.70, R-g-frame-7's open half)
+
+T92.63 left one row open: a marked `List` told every row everything
+changed, so one row's new text re-laid all of them, and an application
+could mark only the list. `List::mark_row(k)` names the row; the next
+layout of the marked list tells the named rows everything changed and
+skips every other row offered what it was offered before, without the
+call. Counted by `crates/fulgurite/tests/hatch_containment.rs`, 10,000
+rows:
+
+| frame | rows laid out |
+|---|---|
+| the list marked, no row named (every list before this) | 10,000 |
+| the list marked, the changed row named, its height kept | **1** |
+| the same, the row 20 px taller | 5,000: it and every row below, whose offer moved |
+
+With the names ignored (the row view never consulted), the second line
+reads 10,000 and the test is red by name. `benches --bin invalidation`,
+the two-label rows T92.63 measured: TIMING-F.

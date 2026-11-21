@@ -167,7 +167,7 @@ impl TextMeasure for Lined {
         max_w: f32,
         sink: &mut dyn fulgurite::GlyphSink,
     ) -> Size {
-        let mut line = 0u16;
+        let mut line: fulgurite::LineIx = 0;
         for (b, ch) in text.char_indices() {
             sink.cluster(fulgurite::Cluster { byte: b as u32, x: 0.0, line, rtl: false });
             if ch == '\n' {

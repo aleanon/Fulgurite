@@ -48,8 +48,8 @@ fn nls(font: &FontStack) -> f32 {
 }
 
 /// Lines the run breaks into, from the clusters the measurer reports.
-fn lines_of(font: &FontStack, text: &str) -> u16 {
-    struct Lines(u16);
+fn lines_of(font: &FontStack, text: &str) -> fulgurite::LineIx {
+    struct Lines(fulgurite::LineIx);
     impl GlyphSink for Lines {
         fn cluster(&mut self, c: Cluster) {
             self.0 = self.0.max(c.line + 1);
@@ -354,7 +354,7 @@ fn ink_line_tops(canvas: &Canvas, x0: u32, x1: u32) -> Vec<u32> {
 fn a_label_at_a_line_height_measures_and_paints_three_pitches() {
     let font = stack();
     let lines = {
-        struct Lines(u16);
+        struct Lines(fulgurite::LineIx);
         impl GlyphSink for Lines {
             fn cluster(&mut self, c: Cluster) {
                 self.0 = self.0.max(c.line + 1);

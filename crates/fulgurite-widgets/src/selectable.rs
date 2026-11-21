@@ -151,7 +151,7 @@ impl<S: TextStorage> Selectable<S> {
         let (pitch, top) = self.rows;
         let max_line = last.line;
         let line = if pitch > 0.0 { ((y - top) / pitch).max(0.0) as u32 } else { 0 };
-        let line = (line.min(max_line as u32)) as u16;
+        let line = fulgurite::cx::line_ix(line.min(max_line as u32) as usize);
         let len = self.label.shown().0.len();
         let mut best = (f32::INFINITY, len);
         let text = self.label.shown().0;
@@ -188,7 +188,7 @@ impl<S: TextStorage> Selectable<S> {
     /// first selected offset's x to the last's, which over a mixed run
     /// tinted the unselected letters between the parts. A row's last
     /// character ends at its `line_ends` entry.
-    fn tint_rows(&self, sel: core::ops::Range<usize>, mut f: impl FnMut(f32, f32, u16)) {
+    fn tint_rows(&self, sel: core::ops::Range<usize>, mut f: impl FnMut(f32, f32, fulgurite::cx::LineIx)) {
         crate::caret::spans(&self.clusters, sel, &self.line_ends, &mut f);
     }
 }

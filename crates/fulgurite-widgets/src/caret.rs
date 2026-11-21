@@ -60,7 +60,7 @@ const TOUCH: f32 = 0.5;
 /// Not generic, on purpose: `TextInput` is in every firmware binary and
 /// paints its selection and its composing underline through this, so one
 /// copy serves all three widgets (`docs/results-embedded.md` M81/T81.5).
-pub(crate) fn spans(cl: &[Cluster], sel: core::ops::Range<usize>, ends: &[f32], f: &mut dyn FnMut(f32, f32, u16)) {
+pub(crate) fn spans(cl: &[Cluster], sel: core::ops::Range<usize>, ends: &[f32], f: &mut dyn FnMut(f32, f32, fulgurite::cx::LineIx)) {
     // `cur` grows in source order; a finished one waits in `held` one
     // step, so a run that ends against the span before it (a whole word
     // selected after its neighbour) still joins it.
@@ -109,7 +109,7 @@ pub(crate) fn spans(cl: &[Cluster], sel: core::ops::Range<usize>, ends: &[f32], 
 
 /// One span of tint: x from, x to, line.
 #[derive(Clone, Copy)]
-struct Span(f32, f32, u16);
+struct Span(f32, f32, fulgurite::cx::LineIx);
 
 impl Span {
     /// On one line, meeting or overlapping.
@@ -121,7 +121,7 @@ impl Span {
         Span(self.0.min(o.0), self.1.max(o.1), self.2)
     }
 
-    fn emit(&self, f: &mut dyn FnMut(f32, f32, u16)) {
+    fn emit(&self, f: &mut dyn FnMut(f32, f32, fulgurite::cx::LineIx)) {
         if self.1 > self.0 {
             f(self.0, self.1, self.2)
         }

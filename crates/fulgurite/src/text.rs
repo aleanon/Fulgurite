@@ -475,6 +475,26 @@ impl ClusterBuf for Vec<crate::cx::Cluster> {
     }
 }
 
+/// A cluster store that holds nothing and refuses everything: the
+/// inline tier's [`TextBuffer::Scratch`] — M92/T92.70. Zero bytes, so a
+/// text area over inline storage carries one cluster array, not two.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoClusters;
+
+impl crate::cx::GlyphSink for NoClusters {
+    fn cluster(&mut self, _: crate::cx::Cluster) {}
+    fn is_full(&self) -> bool {
+        true
+    }
+}
+
+impl ClusterBuf for NoClusters {
+    fn clear(&mut self) {}
+    fn as_slice(&self) -> &[crate::cx::Cluster] {
+        &[]
+    }
+}
+
 /// Storage that a hot reload can rebuild from saved bytes.
 ///
 /// Behind `reload` because that is the only caller: restoring is a
@@ -511,6 +531,18 @@ pub trait TextBuffer: TextStorage {
     /// Where this storage's shaped cluster positions live (B9).
     type Clusters: ClusterBuf;
 
+    /// Where a text area re-shapes its painted lines one by one before
+    /// they replace [`Clusters`](Self::Clusters) — M92/T92.70
+    /// (R-g-text-9, R-g-widgets-10). A heap buffer where there is a heap,
+    /// filled only while a reline runs and freed after it, so a text area
+    /// holds one buffer of clusters between layouts where it held two;
+    /// [`NoClusters`] on the inline tier, which costs a text area nothing
+    /// and refuses every cluster. A storage whose scratch refuses is not
+    /// relined: its clusters are the document's, which is what every
+    /// measurer that runs without an allocator answers anyway (only the
+    /// shell's `Shaping::Complex` says a line lays out differently).
+    type Scratch: ClusterBuf;
+
     /// Replace the contents from a borrowed string, reusing the existing
     /// allocation where the storage can.
     fn set_from_str(&mut self, s: &str);
@@ -545,6 +577,7 @@ impl TextRestore for String {
 #[cfg(feature = "alloc")]
 impl TextBuffer for String {
     type Clusters = Vec<crate::cx::Cluster>;
+    type Scratch = Vec<crate::cx::Cluster>;
 
     /// Keeps the capacity: steady-state binding updates allocate on no
     /// frame but the first for any given length.
@@ -574,6 +607,7 @@ impl TextRestore for Cow<'static, str> {
 #[cfg(feature = "alloc")]
 impl TextBuffer for Cow<'static, str> {
     type Clusters = Vec<crate::cx::Cluster>;
+    type Scratch = Vec<crate::cx::Cluster>;
 
     fn insert_str(&mut self, at: usize, s: &str) -> bool {
         self.to_mut().insert_str(at, s);

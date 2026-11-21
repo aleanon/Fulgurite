@@ -317,7 +317,7 @@ impl TextMeasure for BakedFace {
         // line finished by a wrap is as wide as its words, not its
         // trailing space. `widest` is updated only when a line finishes,
         // so a word that moves to the next line never widens this one.
-        let (mut x, mut ink, mut line, mut widest) = (0.0f32, 0.0f32, 0u16, 0.0f32);
+        let (mut x, mut ink, mut line, mut widest) = (0.0f32, 0.0f32, 0 as crate::cx::LineIx, 0.0f32);
         let mut prev_space = true;
 
         let mut chars = text.char_indices();
@@ -334,7 +334,7 @@ impl TextMeasure for BakedFace {
                 widest = widest.max(x);
                 x = 0.0;
                 ink = 0.0;
-                line += 1;
+                line = line.saturating_add(1);
                 prev_space = true;
                 continue;
             }
@@ -366,7 +366,7 @@ impl TextMeasure for BakedFace {
                     widest = widest.max(ink);
                     x = 0.0;
                     ink = 0.0;
-                    line += 1;
+                    line = line.saturating_add(1);
                 }
             }
             if !sink.is_full() {

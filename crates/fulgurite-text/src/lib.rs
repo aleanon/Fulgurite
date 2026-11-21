@@ -55,6 +55,7 @@
 #![forbid(unsafe_code)]
 
 use fulgurite::cx::{Cluster, GlyphSink, TextMeasure};
+pub use fulgurite::cx::LineIx;
 use fulgurite::desc::Size;
 use fulgurite::text::GlyphKey;
 use rustybuzz::{Direction, Script, ShapePlan, UnicodeBuffer};
@@ -104,7 +105,7 @@ pub struct ShapedGlyph {
     pub key: GlyphKey,
     pub x: f32,
     pub y: f32,
-    pub line: u16,
+    pub line: LineIx,
 }
 
 /// One laid-out line of a [`ShapedRun`].
@@ -220,7 +221,7 @@ struct Para {
 struct LineAt {
     units: (usize, usize),
     soft: bool,
-    line: u16,
+    line: LineIx,
 }
 
 /// A text shaper over a [`FaceSource`] — M81/T81.2
@@ -352,7 +353,7 @@ impl Shaper {
             unicode_linebreak::linebreaks(text).map(|(b, o)| (b as u32, matches!(o, BreakOpportunity::Mandatory))),
         );
 
-        let mut line: u16 = 0;
+        let mut line: LineIx = 0;
         let mut last_rtl = false;
         let mut closing = core::mem::take(&mut self.closing);
         closing.clear();
@@ -541,7 +542,7 @@ impl Shaper {
         max_w: f32,
         para: Para,
         bidi: Option<&BidiInfo<'_>>,
-        line: &mut u16,
+        line: &mut LineIx,
         out: &mut ShapedRun,
         closing: &mut Vec<Cluster>,
     ) {

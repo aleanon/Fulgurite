@@ -159,3 +159,33 @@ fn a_character_no_face_has_is_substituted() {
          in FontStack::prepare did not run"
     );
 }
+
+/// M92/T92.70 (R-g-text-6, R-g-mem-10): a text of more lines than a
+/// `u16` counts. `Cluster::line` was a `u16` the measurer filled with
+/// `as`, so line 65,536 read 0 and the last of 70,000 read 4,464; a text
+/// area's caret then sat 65,536 lines above its text. Every line is
+/// numbered now, and the caret of a text area holding it is on the last.
+#[test]
+fn a_text_past_65535_lines_numbers_every_line() {
+    let mut m = metrics();
+    let text = "a\n".repeat(70_000);
+    let mut out: Vec<Cluster> = Vec::new();
+    m.shape(&text, 16.0, 400.0, 400.0, &mut out);
+    let last = out.last().expect("clusters").line as u64;
+    let descents = out.windows(2).filter(|w| w[0].line > w[1].line).count();
+    println!("70,000 lines: last cluster's line {last} (bound 70,000), {descents} descents (bound 0)");
+    assert_eq!(descents, 0, "a cluster's line fell below the one before it");
+    assert_eq!(last, 70_000, "the last line is not numbered 70,000");
+
+    let mut area: fulgurite_widgets::TextArea<String> = fulgurite_widgets::TextArea::new("");
+    area.set_str(&text);
+    let styles = fulgurite::pass::default_styles(&area);
+    let mut st = vec![fulgurite::NodeState::default(); 1];
+    {
+        let mut cx = fulgurite::LayoutCx::new(&mut m);
+        let limits = fulgurite::Constraints { min_w: 0.0, max_w: 400.0, min_h: 0.0, max_h: 600.0 };
+        fulgurite::widget::Node::layout(&mut area, &mut cx, limits, &styles, &mut st, 0);
+    }
+    println!("text area, caret at the end: line {} (bound 70,000)", area.caret_line());
+    assert_eq!(area.caret_line() as u64, 70_000, "the caret is not on the last line");
+}

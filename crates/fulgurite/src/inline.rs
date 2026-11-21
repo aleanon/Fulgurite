@@ -125,6 +125,8 @@ impl<const N: usize> TextBuffer for InlineText<N> {
     /// the run's width. `N + 1` would need a const expression stable
     /// Rust does not have.
     type Clusters = InlineClusters<N>;
+    /// Nothing: an inline text area is not relined (`TextBuffer::Scratch`).
+    type Scratch = crate::text::NoClusters;
 
     /// Replace the contents, **truncating** at a `char` boundary if `s`
     /// is longer than `N`.
