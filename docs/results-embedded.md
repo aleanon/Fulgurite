@@ -2011,6 +2011,21 @@ is not gated, and it is recorded rather than chased
 (`docs/results-review-d06e7bec.md` §7, R-g-close-65). `just stack` at the
 tip: a cold frame 1,288 B, unchanged.
 
+**Explained 2026-11-21 (M92/T92.100, R-g-close-65).** Both sides rebuilt
+on `size` with symbols kept (`--config profile.size.strip=false`), at
+`a20d3c10` and its parent `4a3cbb4a`: `firmware_bind` reads 19,830 and
+21,734 B, the same +1,904. By `nm --size-sort`, **1,560 B of it is
+`compiler_builtins::mem::memmove`**, linked for the first time: the
+sorted insert shifts its tail with `copy_within`
+(`crates/fulgurite/src/invalidate.rs`, `Boundaries::mark`), and nothing
+else this binary links moved memory. `_start` (everything inlined into
+the frame) grew 252 B, `Changed::is_clean` 70 B, and 22 B is the
+`__aeabi_memmove4` shim and an index check. `firmware_interactive`
+already linked the same `memmove` at the parent, which is why it moved
+only +240 B. So the figure is a library routine's one-time cost, paid
+once by any firmware that moves memory at all, and not a cost per mark;
+it closes as `measured`, with no change.
+
 ### M92 group 8's firmware cost (T92.69 to T92.72, 2026-11-21)
 
 `scripts/firmware_delta.sh <commit> print` from the group's tip against
