@@ -2757,6 +2757,31 @@ R-g-desk-7, R-g-desk-10).
   every move and focus event, on every platform. Show: presents
   counted across ten synthetic moves. Fix: only where it is needed.
 - Depends: T92.35.
+- **Built 2026-11-21.** `docs/results-frame-cost.md` ("Covered", "A
+  pointer moving over nothing", "A drag at 1 kHz") owns the figures.
+  - R-g-desk-6 `fixed` on X11 (live, Xephyr), `fixed-unshown` for a
+    minimised X11 window and for Wayland, which report nothing.
+    `pacing::Asked` and `present_needed` carry `visible`; covered, a
+    moving frame waits for its deadline only and nothing presents.
+    `present-rate`'s software leg: 293 presents in 5 s covered before, 0
+    after (occlusions 1, asserted), 58.9 a second uncovered and the first
+    present the whole surface. `idle-count` runs its 120 ms timer phase
+    covered too. `scripts/live/xcover.py` is the cover.
+  - R-g-desk-10 `fixed` on X11; the platforms where the saving is larger
+    are not on this machine. The force is kept for `CursorEntered` and
+    `Focused`, on X11 only. **The show needed synthetic events**: winit
+    reports `Moved` only for a synthetic ConfigureNotify, which no window
+    manager sends on Xephyr, so `motion-present` sends ten, as a window
+    manager does: 10 presents before, 0 after.
+  - R-g-desk-7 was plausible and is **confirmed and `fixed`**: a 1 kHz
+    drag presented 844 to 956 times a second against a bound of 61;
+    `pacing::input_wait` paces a pointer's frames by the last present,
+    and it reads 60. The kill (an isolated click's latency) did not fire
+    in two interleaved rounds a side, loaded.
+  - **Found on the way: R-g-close-66.** `present-rate`'s GPU leg fails at
+    this task's parent (216.5 presents a second on llvmpipe, bound 75):
+    T92.56 gives a vsynced backend with no refresh rate no wait, and
+    Xephyr sends no vblank.
 
 **T92.68 — the window loop's own costs** (R-g-desk-11, R-g-desk-13).
 - The per-frame allocation is in the window's event-loop callback,
