@@ -1776,3 +1776,9 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: The window hands its quit reply to the transport thread and then sets the quit flag, so the process can exit before the reply is written; the client reads a closed connection, though the app exits with status 0.
 - Showing: Seen 2 of 35 loaded widget-drive runs and 0 of 10 quiet ones while fixing the Accordion action. The mechanism is a reading, not confirmed.
 - Fix: Wait for the transport thread to write the reply before the loop exits.
+
+**R-g-close-73: `just consumers rss` asked for a build `size` no longer makes**
+- Severity S4. Goal: modularity through features. Location: `scripts/consumer_builds.sh` (`cmd_rss`). Task: T92.100 (fixed there, `6cbbc9eb`).
+- Claim: `8f68abd8` (the decorations back in the default) renamed the builds `size` makes to `minimal-kms` and `minimal-nocsd` and left `rss` launching `minimal-before`, so the record T92.5 and T92.100 re-run failed on its third leg.
+- Showing: `DISPLAY=:73 just consumers rss` at `cd910692`: "No such file or directory: 'target/consumers/minimal-before'", then "consumers: rss default-before-T92.20 launch 1 failed", exit 1. After: all four legs print, the GPU legs NOT MEASURED by name.
+- Fix: the leg reads `minimal-kms`, the default set before T92.20.

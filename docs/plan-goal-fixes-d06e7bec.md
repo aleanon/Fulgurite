@@ -4338,8 +4338,8 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-10 | S4 | T92.49 | measured | `3b470a9a`; T92.3 probe, clean: fwq runs under qemu |
 | R-g-close-11 | S4 | T92.50 | measured | `3b470a9a`; T92.3 probe, clean: KVM usable, SDK complete, not on PATH |
 | R-g-close-12 | S4 | T92.24 | measured | `3b470a9a`; T92.3 probe, clean: mdbook and lavapipe present |
-| R-g-close-13 | S3 | T92.100 | open | T92.1: hand-assembled frame rows read 10-19% slower than 2026-09-22 while pinned controls read faster; not bisected |
-| R-g-close-14 | S4 | T92.101 | open | T92.1: the machine reports an i9-14900K; the results docs name an i9-13900KF |
+| R-g-close-13 | S3 | T92.100 | open | T92.100 confirmed it at `2d64e727`: layout 13.00 to 19.00 us and paint 29.40 to 38.25 since cb00b43e, spreads apart; the bisect (about 10 steps) needs a machine without synthetic load |
+| R-g-close-14 | S4 | T92.101 | fixed | `e31243a2`; every M92 verdict names the machine its figures were taken on (an i9-14900K); the owner has not confirmed when it changed |
 | R-g-close-15 | S3 | T92.30 | fixed | `b4802955`; a wrapper that did not forward read 1842 px differing; the hook is required, the wrapper no longer compiles |
 | R-g-close-16 | S3 | T92.43 | fixed | `74c17130`; both walks paint under the scale wrapper and the stream goes through recording |
 | R-g-close-17 | S3 | T92.16 | fixed | `ad9e66e7`; a backend told nothing kept its face (320 px against 298); the setter takes an option |
@@ -4354,7 +4354,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-26 | S3 | T92.94 | fixed | `05036c93`; the page colour follows the state, and the desktop theme is an event |
 | R-g-close-27 | S4 | T92.96 | fixed | `d5e657a5`; with a 23 ms host delay the wall-clock gaps failed; the video job takes a clock, and on the stepped clock every gap is 100.000 ms |
 | R-g-close-28 | S4 | T92.96 | fixed | `4f5fe0fd`; two builds ran after the first leg; 0, every leg built first |
-| R-g-close-29 | S3 | T92.100 | open | T92.16: the kill reading that let the text seam ship was taken at load 9 to 16, near the top of its parent range; a quiet re-run is owed |
+| R-g-close-29 | S3 | T92.100 | measured | `2d64e727`; re-read at load 2.6 to 3.4 (LOADED): the text seam's damage row 69.85 inside its parent's 67.50 to 74.90; the kill holds |
 | R-g-close-30 | S4 | T92.99 | fixed | `ce8c9aee`; a wrapper publishing its padded slice passed; a static check with two plants names it |
 | R-g-close-31 | S4 | T92.60 | fixed | `705c7a63`; the grid bench has scroll rows; T92.90's layout rows re-read inside the spread |
 | R-g-close-32 | S4 | T92.99 | decided-against | `d5688e59`; intended, and an existing lint already fires on the strip's content; a test holds it |
@@ -4376,7 +4376,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-48 | S3 | T92.66 | fixed | `aac701c8`, `feaca709`; a caret on a device sent 76,800 px; the streaming retention aligns a length change, 7,653 (bound 7,680) |
 | R-g-close-49 | S4 | T92.96 | fixed | `c52d8e95`, `f84a3cd4`; one node of 129 answered another kind than its seed; every node answers its seed's kind, and a test holds the crate to it |
 | R-g-close-50 | S4 | T92.45 | fixed | `927973ca`; a leaf text area took the desktop keys; behind the editing feature, 3,094 B of text and 2,188 B of read-only data off a one-area firmware |
-| R-g-close-51 | S4 | T92.100 | open | T92.97: the core rustdoc fails on the leaf tier, 30 unresolved links in eight files; no recipe holds it |
+| R-g-close-51 | S4 | T92.100 | fixed | `c354df9a`; the core rustdoc on the leaf tier had 30 unresolved links; 0, and check-extra builds it |
 | R-g-close-52 | S4 | T92.100 | open | T92.96: seven more live scripts build between their legs, the shape of R-g-close-28 |
 | R-g-close-53 | S3 | T92.100 | open | T92.45: a frame on the alloc tier that outgrows the heap aborts the program, and the repeater window size cannot be lowered by the consumer |
 | R-g-close-54 | S4 | T92.50 | fixed | `73b80c28`; clippy with warnings denied failed on every Android target inside std's thread-local expansion; allowed on Android only, with the reason |
@@ -4386,15 +4386,16 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-58 | S4 | T92.100 | open | a sheet body was laid out 12 px below its parent once, in a loaded drive; not recurred, not shown red |
 | R-g-close-59 | S4 | T92.53 | fixed | `38119288`; the content rect began under an invisible action bar (275 px against 128); the example names a theme without one |
 | R-g-close-61 | S4 | T92.82 | fixed | `bac37f04`; the cause was ours: a debug flag put the WGSL source language into SPIR-V; dropped on Android, and the GPU draws on the emulator |
-| R-g-close-62 | S4 | T92.100 | open | T92.55: clippy on all targets for an Android triple fails in test files and in the window crate without an activity feature |
-| R-g-close-63 | S4 | T92.100 | open | T92.60: T92.90's narrowed frames read slower in paint, 40.48 against a parent maximum of 39.58, loaded; a quiet re-read is owed |
+| R-g-close-62 | S4 | T92.100 | fixed | `7aca0df5`; clippy on the Android test targets read 10 errors; 0, and a recipe holds it |
+| R-g-close-63 | S4 | T92.100 | not-reproduced | `2d64e727`; re-read LOADED: the narrowed frame 37.95 against 38.80, paint 31.07 against 31.92 |
 | R-g-close-64 | S3 | T92.72 | fixed | `8ffec13f`; a polled value reached its label a frame late; the bindings run again when the hook says it changed |
-| R-g-close-65 | S4 | T92.100 | open | T92.61: the bind firmware grew 1,904 B of text with the sorted marks; not gated, unexplained |
-| R-g-close-67 | S3 | T92.100 | open | T92.69: the measurer keeps the layout of the last text it shaped, 184 MB after an 880 KB document, after the text area is dropped |
+| R-g-close-65 | S4 | T92.100 | measured | `cd910692`; the 1,904 B is the memmove the copy links for the first time, plus 252 B of start code; nothing to change |
+| R-g-close-67 | S3 | T92.100 | fixed | `e119ecbe`; the measurer kept 184,025,068 B after its text area was dropped; 172 B, or 253,924 B under complex shaping |
 | R-g-close-68 | S3 | T92.72 | fixed | `8ffec13f`; an arrow key consumed by the focused node never reached the action route; it does |
 | R-g-close-69 | S3 | T92.72 | fixed | `60f108f5`; GIF offsets were u32 and wrapped (byte 2,105,032,700 for 6,399,999,996); usize, and an image too large to index is refused |
 | R-g-close-70 | S3 | T92.81 | open | T92.81: a window that refuses a CPU adapter keeps the refused GPU instance's memory |
 | R-g-close-66 | S3 | T92.82 | fixed | `5cd816a5`, `489c3e75`; the GPU leg read 208.5 presents a second (bound 75); with no rate every backend waits 60 Hz, 55.4 |
 | R-g-close-71 | S3 | T92.82 | open | T92.82: on the emulator's Vulkan GPU, a tap after the HOME round trip sometimes does not count; not attributed |
-| R-g-close-72 | S4 | T92.100 | open | app.quit is sometimes not answered before the process exits: 2 of 35 loaded runs; mechanism read, not confirmed |
+| R-g-close-72 | S4 | T92.100 | fixed | `3cc32716`; a reply handed over as the window ended reached the wire as 0 B; the transport is drained, the full reply arrives |
+| R-g-close-73 | S4 | T92.100 | fixed | `6cbbc9eb`; the consumers record launched a build that size no longer made; it reads the build that exists |
 <!-- ledger:end -->
