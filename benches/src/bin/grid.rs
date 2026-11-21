@@ -353,6 +353,99 @@ mod split {
     }
 }
 
+// ---- M92/T92.62 (c): a value widget polled in `after_update` --------
+
+/// **The split twin with a `Slider` beside the button** — R-g-api-3, the
+/// arm D14 reopens `Slider::on_change` on.
+///
+/// A split application's handler cannot read the tree, and a `Slider` has
+/// no handler at all (`Handlers::handler` answers `None`; the application
+/// reads `value()`), so the only place its value can be copied into state
+/// is `#[app(after_update)]` — and a hook that reports a change marks the
+/// whole tree. The button beside it writes the same field through
+/// `#[bind]` from a click. Both rows run on this one application, so the
+/// two frames differ in who wrote the field and nothing else.
+mod polled {
+    use super::*;
+    use fulgurite_widgets::Slider;
+
+    #[derive(StaticTree, Default)]
+    #[widget(row, spacing = 4.0)]
+    pub struct TopBar {
+        #[widget_id("formula")]
+        pub formula: Label<String>,
+        #[widget_id("status")]
+        pub status: Label<String>,
+        #[widget_id("bump")]
+        pub bump: Button<split::Cell>,
+        #[widget_id("knob")]
+        pub knob: Slider,
+    }
+
+    #[derive(StaticTree, Default)]
+    #[widget(column, spacing = 2.0)]
+    pub struct Ui {
+        pub top: TopBar,
+        #[widget_id("sheet")]
+        pub sheet: Sheet,
+        #[widget_id("body")]
+        pub body: Repeat<BodyRow, ()>,
+    }
+
+    #[derive(DeriveApp, Default)]
+    #[app(after_update = poll)]
+    pub struct Grid {
+        #[tree]
+        pub ui: Ui,
+        #[state]
+        #[bind(ui.top.formula, value, "= {}")]
+        pub cell: split::Cell,
+        /// The slider's value the hook last copied, so a click's write to
+        /// `cell` is not undone by the next poll.
+        pub seen: i64,
+    }
+
+    /// Copy the slider's value into the state when it moved. Whether it
+    /// did, which marks the whole tree.
+    fn poll(g: &mut Grid) -> bool {
+        let v = (g.ui.top.knob.value() * 1000.0) as i64;
+        if v == g.seen {
+            return false;
+        }
+        g.seen = v;
+        g.cell.value = v;
+        true
+    }
+
+    pub fn app() -> Grid {
+        let mut g = Grid::default();
+        g.ui.top.status.set("Sheet1".into());
+        g.ui.top.bump.label = "+";
+        g.ui.top.bump.on_click = Some(|c: &mut split::Cell, _: &EventCtx| c.value += 1);
+        g.ui.body = Repeat::new(ROWS, ROW_H, bind_body);
+        fill_sheet(&mut g.ui.sheet);
+        g
+    }
+}
+
+type BoundedPolled = Host<polled::Grid, fulgurite::Incremental, fulgurite::Boundaries<16>>;
+
+fn host_polled(m: &mut dyn TextMeasure) -> BoundedPolled {
+    let mut h: BoundedPolled = Host::new(polled::app(), W, H);
+    let mut rules = sheet_rules();
+    rules.push(Rule::new(Selector::Id("knob"), Patch::new().width(Length::Fixed(400.0))));
+    h.set_stylesheet(&rules);
+    h.pump_with(m);
+    h.pump_with(m);
+    h
+}
+
+/// The centre of `#wid` in the polled twin.
+fn polled_centre(h: &BoundedPolled, wid: &str) -> (f32, f32) {
+    let s = h.states[fulgurite::style::index_of_wid(<polled::Ui as Widget>::SUB_TABLE, wid).expect("the polled twin's id")];
+    (s.pos.x + s.size.w / 2.0, s.pos.y + s.size.h / 2.0)
+}
+
 // The twin is split, checked where it costs nothing.
 const _: () = assert!(<split::Grid as fulgurite::event::App>::STATE_IS_SPLIT);
 
@@ -1022,6 +1115,54 @@ fn main() {
         gap_check(&mut over, "handled/split", run, &r);
     }
     println!();
+
+    // **M92/T92.62 (c): a slider polled in `after_update`, against a
+    // click that writes the same field through `#[bind]`** (R-g-api-3,
+    // D14). The drag presses the knob once and moves one pixel a frame
+    // under capture, so every frame changes the value; the setup asserts
+    // that it did and that the formula bar shows it. The click row is the
+    // narrowed frame on the same application.
+    for (arm, drag) in [("slider/polled", true), ("button/bound", false)] {
+        for run in 0..RUNS {
+            let mut h = host_polled(m);
+            let (kx, ky) = polled_centre(&h, "knob");
+            let bump = polled_centre(&h, "bump");
+            let mut x = kx;
+            if drag {
+                h.post(fulgurite::Event::down(kx, ky));
+                pump(&mut h, m);
+            }
+            let (v0, c0) = (h.app.ui.top.knob.value(), h.app.cell.value);
+            let r = measure(&mut h, ITERS, m, |h, m| {
+                if drag {
+                    x += 1.0;
+                    h.post(fulgurite::Event::PointerMove { x, y: ky });
+                    pump(h, m);
+                } else {
+                    h.click(bump.0, bump.1);
+                    pump(h, m);
+                }
+            });
+            if drag {
+                assert!(h.app.ui.top.knob.value() > v0, "setup: the drag did not move the slider ({v0} -> {})", h.app.ui.top.knob.value());
+                assert_eq!(h.app.cell.value, h.app.seen, "setup: the hook did not copy the slider into the state");
+                // **A frame late**: the hook runs after the bindings, so
+                // the bar shows the value the hook copied one frame ago,
+                // and an idle pump brings it level. Printed, once.
+                let shown = h.app.ui.top.formula.as_str().to_owned();
+                pump(&mut h, m);
+                if run == 0 {
+                    println!("slider/polled: after the last drag frame the bar read {shown:?} with the state at {}; one pump later {:?}", h.app.cell.value, h.app.ui.top.formula.as_str());
+                }
+            } else {
+                assert_eq!(h.app.cell.value, c0 + ITERS as i64, "setup: the clicks did not all reach the handler");
+            }
+            assert_eq!(h.app.ui.top.formula.as_str(), format!("= {}", h.app.cell.value), "setup: the binding did not show the field");
+            r.print(arm);
+            gap_check(&mut over, arm, run, &r);
+        }
+        println!();
+    }
 
     // **M92/T92.60 (R-g-close-31): a scroll.** T92.90's kill named a scroll
     // row of this bench, and there was none. One wheel notch of one row

@@ -903,3 +903,24 @@ same session (against T92.61's tree): `idle (floor)` 52.95 (a) and 52.80
 (b) against a parent maximum of 58.20; `ALL rows: +paint` 1,246.6 and
 1,249.1 against 1,275.3; `+render (damage)` 73.15 and 73.15 against
 73.80. No median above its parent's maximum.
+
+**(c) A value widget polled in `after_update`** (R-g-api-3, D14). `just
+grid` has the arm: the split twin with a `Slider` beside the button,
+whose value an `#[app(after_update)]` hook copies into the state the
+formula bar is bound to (`slider/polled`: a drag of one pixel a frame),
+against a click writing the same field through `#[bind]`
+(`button/bound`), on one application. µs, eight interleaved invocations
+with T92.62 (b), load 7.1 to 14.6 (LOADED):
+
+| row | layout | frame |
+|---|---|---|
+| `slider/polled` | 20.02 / 20.15 / 20.68 | 84.16 / 84.79 / 86.44 |
+| `button/bound` | 1.75 / 1.81 / 1.87 | 39.05 / 39.25 / 40.28 |
+
+**Outside the spread, so D14's condition to reopen `Slider::on_change`
+holds**: the hook that reports a change marks the whole tree, and the
+polled frame costs what an unsplit click did before T29.6. The arm found
+a second cost: the hook runs after the bindings, so the bar shows the
+value a frame late ("= 549" with the state at 552 after the last drag
+frame, level one idle pump later). The change notification is not
+built; the plan says why.

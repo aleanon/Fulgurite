@@ -2600,6 +2600,20 @@ R-g-api-3). Three items, each with its arm and its stop.
     marks nothing and is an idle frame; a wheel marks the scroller; a
     click with a handler still marks everything. The grid's unsplit
     scroll frame fell from 94.9 to 54.6 µs, what a split one costs.
+  - **(c), the arm only.** `just grid`'s `slider/polled` row (the split
+    twin with a `Slider` an `after_update` hook copies into state) reads
+    84.2–86.4 µs a frame against `button/bound`'s 39.1–40.3, the same
+    field written through `#[bind]` on the same application. **Outside
+    the spread, so D14 reopens `Slider::on_change` and B8.** The arm also
+    found the polled value reaching the bar a frame late (the hook runs
+    after the bindings; R-g-close-63). **The change notification is not
+    built here, and R-g-api-3 stays open**: a `Slider` is not generic
+    over the state, so an `on_change: fn(&mut S, &EventCtx)` makes it
+    `Slider<S>` at its 55 placements, and the five other widgets the
+    finding names need their own action mapping; the route it would take,
+    `Node::take_action`, is `std`-gated, so the `alloc` and `no_std`
+    tiers would get no notification and keep polling. That is a task of
+    its own, with D14's condition now met.
 
 **T92.63 — the rest of the frame path** (R-g-frame-6, R-g-frame-7,
 R-g-frame-9). Each gets a ceiling by M26 Phase D's method: what
