@@ -619,6 +619,24 @@ fn arm_c(h: &mut Bounded, at: (f32, f32), m: &mut dyn TextMeasure) {
     pump(h, m);
 }
 
+/// One wheel notch of one row down over the body — M92/T92.60
+/// (R-g-close-31): the content moves against `dy`, so `-ROW_H` shows the
+/// next row.
+fn arm_s<A: fulgurite::event::App>(
+    h: &mut Host<A, fulgurite::Incremental, fulgurite::Boundaries<16>>,
+    at: (f32, f32),
+    m: &mut dyn TextMeasure,
+) {
+    h.post(fulgurite::Event::Scroll { x: at.0, y: at.1, dx: fulgurite::event::Pan::ZERO, dy: -ROW_H });
+    pump(h, m);
+}
+
+/// The centre of `#body`, from the laid-out state.
+fn body_centre(st: &[fulgurite::NodeState], table: &[fulgurite::desc::NodeDesc]) -> (f32, f32) {
+    let s = st[fulgurite::style::index_of_wid(table, "body").expect("#body must be on the table")];
+    (s.pos.x + s.size.w / 2.0, s.pos.y + s.size.h / 2.0)
+}
+
 /// The value the truetype pass's edit `k` writes: one to six digits, the
 /// length changing every edit. **Not `1000 + k`**, which is what this pass
 /// wrote until M81/T81.8: this face's digits share one advance, so twenty
@@ -1004,6 +1022,36 @@ fn main() {
         gap_check(&mut over, "handled/split", run, &r);
     }
     println!();
+
+    // **M92/T92.60 (R-g-close-31): a scroll.** T92.90's kill named a scroll
+    // row of this bench, and there was none. One wheel notch of one row
+    // over the body each frame: the repeater consumes it, re-deals its
+    // window and binds the rows that came into view, which is the frame a
+    // scrolled spreadsheet produces. Unsplit, a consumed event marks the
+    // whole tree (R-g-frame-4); split, only the repeater. The setup is
+    // asserted: forty notches must move the window forty rows.
+    for (arm, split) in [("scroll", false), ("scroll/split", true)] {
+        for run in 0..RUNS {
+            let r = if split {
+                let mut h = host_split(m);
+                let at = body_centre(&h.states, <split::Ui as Widget>::SUB_TABLE);
+                let first = h.app.ui.body.first_row();
+                let r = measure(&mut h, ITERS, m, |h, m| arm_s(h, at, m));
+                assert_eq!(h.app.ui.body.first_row(), first + ITERS, "setup: the scroll did not move the split body");
+                r
+            } else {
+                let mut h = host(m);
+                let at = body_centre(&h.states, <Ui as Widget>::SUB_TABLE);
+                let first = h.app.ui.body.first_row();
+                let r = measure(&mut h, ITERS, m, |h, m| arm_s(h, at, m));
+                assert_eq!(h.app.ui.body.first_row(), first + ITERS, "setup: the scroll did not move the body");
+                r
+            };
+            r.print(arm);
+            gap_check(&mut over, arm, run, &r);
+        }
+        println!();
+    }
 
     println!(
         "   `layout` is the only stage a narrower mark can help. `place` takes no\n   \

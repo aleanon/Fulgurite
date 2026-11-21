@@ -271,13 +271,15 @@ fn a_bounded_walk_produces_the_same_frames_as_the_whole_tree_walk() {
 fn same(oracle: &[(Vec<fulgurite::NodeState>, u64, usize)], bounded: &[(Vec<fulgurite::NodeState>, u64, usize)]) {
     assert_eq!(oracle.len(), bounded.len(), "the two sessions took different numbers of steps");
     for (step, (a, b)) in oracle.iter().zip(bounded).enumerate() {
-        assert_eq!(a.2, b.2, "step {step}: different command counts");
-        assert_eq!(a.1, b.1, "step {step}: the display lists differ");
+        // Sizes before the list's hash, so a stale box is reported as the
+        // size it kept (M92/T92.60's legs print the differing size).
         assert_eq!(a.0.len(), b.0.len(), "step {step}: different node counts");
         for (i, (sa, sb)) in a.0.iter().zip(&b.0).enumerate() {
-            assert_eq!(sa.size, sb.size, "step {step}, node {i}: size");
+            assert_eq!(sa.size, sb.size, "step {step}, node {i}: size (left the oracle's, right the bounded walk's)");
             assert_eq!(sa.pos, sb.pos, "step {step}, node {i}: position");
         }
+        assert_eq!(a.2, b.2, "step {step}: different command counts");
+        assert_eq!(a.1, b.1, "step {step}: the display lists differ");
     }
 }
 
@@ -530,4 +532,257 @@ fn a_scrollers_fill_content_follows_its_viewport_under_both_strategies() {
         (after_e.pos, after_e.size),
         "the footer kept the old viewport's Fill share under Boundaries"
     );
+}
+
+// ---- M92/T92.60: a size change in a column --------------------------
+//
+// A derived column offers each later child what earlier siblings left, so
+// one size change hands every later sibling a different maximum (R-g-frame-1).
+// The first draft of T92.60's fix skipped a clean subtree whose cached size
+// was strictly under both the old and the new maximum on the axis that
+// moved. That rule is unsound, and these three legs are its three
+// counterexamples (`docs/plan-goal-fixes-d06e7bec.md` T92.60). Each one
+// changes a leading sibling, marks only it, and holds `Boundaries` to
+// `Everything` frame for frame; each asserts its setup: the subtree behind
+// the change really did lay out to a different size, from a cached size
+// under both maxima, so the naive skip would have served it stale.
+
+use fulgurite::cx::TextMeasure;
+use fulgurite_widgets::ops::Fixed;
+
+/// 8 px a byte at any size, wrapped greedily at spaces, so a wrapped line
+/// is narrower than its maximum, as a real face's is. `BlockMetrics` wraps
+/// by character count to exactly the maximum, which no counterexample here
+/// can be built on.
+struct Words;
+
+impl TextMeasure for Words {
+    fn measure(&mut self, text: &str, size: f32, max_w: f32) -> fulgurite::Size {
+        let (mut lines, mut line, mut widest) = (1u32, 0.0f32, 0.0f32);
+        for word in text.split(' ') {
+            let w = 8.0 * word.len() as f32;
+            let with = if line > 0.0 { line + 8.0 + w } else { w };
+            if line > 0.0 && max_w > 0.0 && with > max_w {
+                widest = widest.max(line);
+                lines += 1;
+                line = w;
+            } else {
+                line = with;
+            }
+        }
+        fulgurite::Size { w: widest.max(line), h: size * lines as f32 }
+    }
+}
+
+/// Leg 1: two `Flexible` children in a nested column whose offer grows.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct FlexPair {
+    #[widget_id("fa")]
+    a: Fixed,
+    #[widget_id("fb")]
+    b: Fixed,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct FlexUi {
+    #[widget_id("lead")]
+    lead: Fixed,
+    #[widget_id("pair")]
+    pair: FlexPair,
+}
+
+#[derive(DeriveApp, Default)]
+struct FlexApp {
+    #[tree]
+    ui: FlexUi,
+}
+
+/// Leg 2: a row whose first child shrinks beside a column of wrapping
+/// labels.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct TextCol {
+    a: Label,
+    b: Label,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(row, spacing = 0.0)]
+struct WrapUi {
+    #[widget_id("lead")]
+    lead: Fixed,
+    #[widget_id("pair")]
+    text: TextCol,
+}
+
+#[derive(DeriveApp, Default)]
+struct WrapApp {
+    #[tree]
+    ui: WrapUi,
+}
+
+/// Leg 3: a wrap container whose offer grows.
+#[derive(StaticTree, Default)]
+#[widget(wrap, spacing = 0.0)]
+struct Three {
+    a: Fixed,
+    b: Fixed,
+    c: Fixed,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(row, spacing = 0.0)]
+struct FlowUi {
+    #[widget_id("lead")]
+    lead: Fixed,
+    #[widget_id("pair")]
+    flow: Three,
+}
+
+#[derive(DeriveApp, Default)]
+struct FlowApp {
+    #[tree]
+    ui: FlowUi,
+}
+
+/// The subtree behind `#lead`, its size before and after the change, and
+/// the offer it was laid out under each time; and every frame.
+type Leg = (fulgurite::Size, fulgurite::Size, fulgurite::Constraints, fulgurite::Constraints, Vec<(Vec<NodeState>, u64, usize)>);
+
+/// One leg: build the app, pump, run `change` on it (which moves `#lead`),
+/// mark `#lead` alone, pump. The frames before and after are recorded.
+fn leg<A, I>(app: A, w: u32, h: u32, sheet: &[Rule], change: fn(&mut A)) -> Leg
+where
+    A: fulgurite::event::App,
+    I: Invalidation,
+{
+    let mut host: Host<A, fulgurite::Incremental, I> = Host::new(app, w, h);
+    host.set_stylesheet(sheet);
+    let table = A::Tree::SUB_TABLE;
+    let pair = fulgurite::style::index_of_wid(table, "pair").expect("#pair exists");
+    let mut out = Vec::new();
+    host.pump_with(&mut Words);
+    host.pump_with(&mut Words);
+    out.push((host.states.clone(), host.list.hash_from(0), host.list.len()));
+    let (before, offer0) = (host.states[pair].size, host.states[pair].constraints);
+    change(&mut host.app);
+    assert!(host.invalidate("lead"), "#lead exists");
+    host.pump_with(&mut Words);
+    out.push((host.states.clone(), host.list.hash_from(0), host.list.len()));
+    (before, host.states[pair].size, offer0, host.states[pair].constraints, out)
+}
+
+use fulgurite::Widget as _;
+
+/// Both strategies through one leg, the setup asserted on the oracle's
+/// side: the subtree's size moved, on the axis whose maximum moved, from a
+/// size strictly under both maxima.
+fn hold_leg<A: fulgurite::event::App>(name: &str, make: fn() -> A, w: u32, h: u32, sheet: &[Rule], change: fn(&mut A), vertical: bool) {
+    let (b0, b1, o0, o1, oracle) = leg::<A, Everything>(make(), w, h, sheet, change);
+    let (main0, main1, max0, max1) = if vertical { (b0.h, b1.h, o0.max_h, o1.max_h) } else { (b0.w, b1.w, o0.max_w, o1.max_w) };
+    println!("{name}: the subtree was {main0} px under a maximum of {max0}, and is {main1} px under {max1}");
+    assert!(main0 != main1, "{name}: setup: the subtree did not change size, so a stale skip is the right answer");
+    assert!(main0 < max0 && main0 < max1, "{name}: setup: {main0} px is not under both maxima ({max0}, {max1})");
+    let (.., bounded) = leg::<A, Boundaries<16>>(make(), w, h, sheet, change);
+    let (.., shipped) = leg::<A, Boundaries<256>>(make(), w, h, sheet, change);
+    same(&oracle, &bounded);
+    same(&oracle, &shipped);
+}
+
+/// A derived container fills its main axis by default, which would make
+/// the subtree as wide as its offer and the counterexample vacuous.
+fn shrink() -> Vec<Rule> {
+    vec![Rule::new(Selector::Id("pair"), Patch::new().width(Length::Shrink))]
+}
+
+#[test]
+fn two_flexible_children_follow_a_growing_offer_under_both_strategies() {
+    let sheet = vec![
+        Rule::new(Selector::Id("fa"), Patch::new().height(Length::Flexible(1))),
+        Rule::new(Selector::Id("fb"), Patch::new().height(Length::Flexible(1))),
+    ];
+    // [Flexible 80, Flexible 400] is 80/150 in 300 px and 80/200 in 400.
+    let make = || {
+        let mut a = FlexApp::default();
+        a.ui.lead = Fixed { w: 100.0, h: 200.0 };
+        a.ui.pair.a = Fixed { w: 100.0, h: 80.0 };
+        a.ui.pair.b = Fixed { w: 100.0, h: 400.0 };
+        a
+    };
+    hold_leg("flexible", make, 200, 500, &sheet, |a: &mut FlexApp| a.ui.lead.h = 100.0, true);
+}
+
+#[test]
+fn wrapping_labels_follow_a_shrinking_sibling_under_both_strategies() {
+    let make = || {
+        let mut a = WrapApp::default();
+        a.ui.lead = Fixed { w: 300.0, h: 20.0 };
+        // 240 px on one line: 128 px in two under 200, 240 in one under 400.
+        a.ui.text.a.set("alpha beta gamma delta epsilon");
+        a.ui.text.b.set("zeta");
+        a
+    };
+    hold_leg("wrap width", make, 500, 400, &shrink(), |a: &mut WrapApp| a.ui.lead.w = 100.0, false);
+}
+
+#[test]
+fn a_wrap_container_follows_a_growing_offer_under_both_strategies() {
+    // Three 40 px items: 80 px wide under 100, 120 under 130.
+    let make = || {
+        let mut a = FlowApp::default();
+        a.ui.lead = Fixed { w: 130.0, h: 20.0 };
+        for f in [&mut a.ui.flow.a, &mut a.ui.flow.b, &mut a.ui.flow.c] {
+            *f = Fixed { w: 40.0, h: 20.0 };
+        }
+        a
+    };
+    hold_leg("wrap break", make, 230, 400, &shrink(), |a: &mut FlowApp| a.ui.lead.w = 100.0, false);
+}
+
+/// Leg 4: the first leg's pair, as the item of a `List` — content **off
+/// the table**, in an arena. Added when T92.60's candidate was built: a
+/// skip decided from what the state array recorded cannot see an arena's
+/// nodes, and a `Flexible` child inside one is laid out against the list's
+/// maximum while the list's own box sits under both.
+/// The list inside a derived container, which is where a skip is decided:
+/// a `List` has no relayout boundary of its own.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct ListBox {
+    list: fulgurite::hatch::List<FlexPair>,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct ListUi {
+    #[widget_id("lead")]
+    lead: Fixed,
+    #[widget_id("pair")]
+    pair: ListBox,
+}
+
+#[derive(DeriveApp, Default)]
+struct ListApp {
+    #[tree]
+    ui: ListUi,
+}
+
+#[test]
+fn a_lists_flexible_rows_follow_a_growing_offer_under_both_strategies() {
+    let sheet = vec![
+        Rule::new(Selector::Id("fa"), Patch::new().height(Length::Flexible(1))),
+        Rule::new(Selector::Id("fb"), Patch::new().height(Length::Flexible(1))),
+    ];
+    let make = || {
+        let mut a = ListApp::default();
+        a.ui.lead = Fixed { w: 100.0, h: 200.0 };
+        let mut item = FlexPair::default();
+        item.a = Fixed { w: 100.0, h: 80.0 };
+        item.b = Fixed { w: 100.0, h: 400.0 };
+        a.ui.pair.list = fulgurite::hatch::List::new(vec![item]);
+        a
+    };
+    hold_leg("list", make, 200, 500, &sheet, |a: &mut ListApp| a.ui.lead.h = 100.0, true);
 }
