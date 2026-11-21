@@ -1073,8 +1073,9 @@ found" section rather than silently replacing itself.
 
 - **M92 — `docs/plan-goal-fixes-d06e7bec.md`** (T92.0–T92.101): the plan
   for that review, built around its root causes rather than its 146
-  findings one by one. **Written, reviewed and revised 2026-11-16; group 0
-  closed 2026-11-18.** The review's 93 findings (14 blocking,
+  findings one by one. **Written, reviewed and revised 2026-11-16; all
+  thirteen groups built and green by 2026-11-21 (`just ci-verify
+  --allow-skip c2f8a505`).** The review's 93 findings (14 blocking,
   `docs/results-plan-review-m92.md`) are each applied or applied in
   part, and the plan's §6 records what each one changed.
   - **Order:** measure and design first (Phase 0: the comparison, the
@@ -1148,6 +1149,21 @@ found" section rather than silently replacing itself.
       device-wide Android switch (R-g-close-56).
     - Open on an owner decision: R-g-close-55, an Android activity
       relaunch hangs the window, because winit drops the destroy event.
+  - **Group 12 (Phase I) built and green: `just ci-verify --allow-skip
+    c2f8a505`** (38 steps, 0 failed, 3 skipped), 2026-11-21. The five
+    consumers, the desktop comparison and the LVGL arm are measured at
+    the close (`docs/results-consumers.md`, `docs/results-competitive.md`
+    §8 and §9), and results §2's seven verdicts are rewritten from those
+    figures. **M92 is not closed**: T92.100's gate stopped on two closing
+    figures over their ceilings, both taken on a loaded machine (the
+    default desktop's worst input latency, the Android first frame), and
+    they wait for the owner. Of 220 findings, 159 are fixed, 22 measured,
+    6 decided against, 2 not reproduced, 3 fixed but unshown, 10 split
+    and 18 open, each with its reason in the plan's appendix. Owed when
+    the NVIDIA driver is back: a run without `--allow-skip`, T92.82's
+    GPU-time arms and the reference GPU's memory figures.
+    - **The pre-commit gates no longer depend on an idle machine** (the
+      owner's rule, 2026-11-21; `docs/results-load-independence.md`).
   - **Groups 5 to 9 CLOSED: `just ci-verify --allow-skip c7ea1573`
     green** (37 steps, 0 failed, 3 skipped), 2026-11-21. Mobile runs on
     an Android emulator (`just mobile-drive`), the frame path, renderer,
