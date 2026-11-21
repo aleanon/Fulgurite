@@ -72,9 +72,12 @@ fn the_panel_is_the_frame_after_every_partial_update() {
     assert_eq!((label.damage, label.regions), (1, 1), "the label change was not one region: {label:?}");
     println!("label change: {} px sent in {} bands, bound {bound} (10% of {panel})", label.px, label.bands);
     assert!(label.px <= bound, "the label change sent {} px, over 10% of the panel ({bound})", label.px);
-    // The caret: recorded, not bounded. A command more answers `All`
-    // under `Streaming` (R-g-close-48).
-    println!("caret toggle: damage {}, {} px sent of {panel}", caret.damage, caret.px);
+    // The caret: a command more, which `Streaming` answered with `All`
+    // until M92/T92.66 (R-g-close-48): 76,800 px for 19 px of caret. It
+    // compares position by position now, and is held to the label's bound.
+    println!("caret toggle: damage {}, {} px sent of {panel} in {} bands, bound {bound} (10%)", caret.damage, caret.px, caret.bands);
+    assert_eq!(caret.damage, 1, "the caret's frame was not a set of regions: {caret:?}");
+    assert!(caret.px <= bound, "the caret toggle sent {} px, over 10% of the panel ({bound})", caret.px);
     // Retention's slots hold the busiest frame, or it answers `All`.
     let busiest = steps.iter().map(|s| s.cmds).max().unwrap();
     println!("busiest frame {busiest} commands, {PARTIAL_SLOTS} slots");

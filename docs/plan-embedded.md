@@ -730,7 +730,8 @@ firmware linked `Recording` or `Streaming` (R-g-emb-4). It runs on the
 device now, in the gated `firmware_partial` and in `fwq` under qemu, and
 a label change sends 209 px of the panel's 76,800:
 `docs/results-embedded.md`, "Partial update, assembled". A caret shown
-sends all of them, R-g-close-48.)*
+sent all of them, R-g-close-48, until T92.66; it sends about a tenth of
+them now.)*
 
 Four findings the measurement produced that this plan did not predict:
 

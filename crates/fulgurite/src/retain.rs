@@ -595,7 +595,10 @@ impl Diffing {
             self.overflow = true;
             return;
         };
-        if self.seeded && slot.0 != hash {
+        // **A position the previous frame did not reach is new** (M92/T92.66,
+        // R-g-close-48): its slot holds an older frame's command, or none,
+        // so an equal hash there says nothing.
+        if self.seeded && (self.n > self.len || slot.0 != hash) {
             self.frame = self.frame.union(Damage::rect(slot.1)).union(Damage::rect(ink));
         }
         *slot = (hash, ink);
@@ -674,10 +677,8 @@ impl Diffing {
     /// than slot-by-slot as it goes, because aligning them needs both
     /// (M26/T26.11). This is how it hands the result back.
     ///
-    /// `alloc`-gated with its only caller: `Streaming` keeps one buffer
-    /// and has nothing to hand back, so on a no-alloc build this is
-    /// dead code and `-D warnings` says so.
-    #[cfg(feature = "alloc")]
+    /// [`Streaming`] hands back the ink of the positions a shorter frame
+    /// left, which its one buffer still holds (M92/T92.66).
     fn add(&mut self, d: Damage) {
         self.frame = self.frame.union(d);
     }
@@ -685,12 +686,14 @@ impl Diffing {
     /// Close the frame and return its damage.
     ///
     /// **A length change is `Damage::All` only where the strategy
-    /// cannot align two streams.** [`Streaming`] keeps one fixed array
-    /// and answers `All`; [`Incremental`] keeps the previous frame as
-    /// well and aligns, so it passes `lengths_align = true` and this
-    /// takes the damage it computed instead. Before M26/T26.11 nothing
-    /// could align, so every popup open and close repainted the window
-    /// on the strategy the desktop shell defaults to.
+    /// cannot account for it.** [`Incremental`] keeps the previous frame
+    /// as well and aligns the two streams; [`Streaming`] compares position
+    /// by position and adds the positions one frame has and the other
+    /// lacks (M92/T92.66). Both pass `lengths_align = true`, and this
+    /// takes the damage they computed. Before M26/T26.11 nothing could
+    /// align, so every popup open and close repainted the window on the
+    /// strategy the desktop shell defaults to; before T92.66 a caret
+    /// shown on a device sent the whole panel (R-g-close-48).
     fn finish_aligned(&mut self, lengths_align: bool) -> Damage {
         let d = if !self.seeded || self.overflow || (!lengths_align && self.n != self.len) {
             Damage::All
@@ -704,11 +707,6 @@ impl Diffing {
         self.seeded = true;
         self.pending = self.pending.union(d);
         d
-    }
-
-    /// The un-aligned form: a length change is [`Damage::All`].
-    fn finish(&mut self) -> Damage {
-        self.finish_aligned(false)
     }
 
     fn take_damage_for_age(&mut self, age: u8) -> Damage {
@@ -882,9 +880,17 @@ impl Retention for Incremental {
 /// streams whose lengths differ, which is what stops a popup repainting
 /// the window. Doing the same here would take `Streaming<256>` to
 /// 13 KB — a tenth of the M13 device's RAM — for a strategy whose whole
-/// purpose is a bounded, allocation-free footprint. A length change
-/// still answers [`Damage::All`] here, and an embedded frame is both
-/// simpler and rarer to restructure.
+/// purpose is a bounded, allocation-free footprint.
+///
+/// **A length change is compared position by position** (M92/T92.66,
+/// R-g-close-48): a command at a position the previous frame did not
+/// reach is new, and the positions a shorter frame left are damaged with
+/// the ink their slots still hold. So a command inserted at position `k`
+/// damages every command after it, where [`Incremental`]'s alignment
+/// damages only the insertion, and a caret shown at the end of a field
+/// costs the field and what follows it, not the panel. Until T92.66 any
+/// length change answered [`Damage::All`]. It still does after a frame
+/// longer than `N`, whose commands past the array were never kept.
 #[derive(Debug)]
 pub struct Streaming<const N: usize> {
     slots: [(u64, Rect); N],
@@ -909,7 +915,17 @@ impl<const N: usize> Retention for Streaming<N> {
     }
 
     fn finish(&mut self) -> Damage {
-        self.d.finish()
+        // The positions a shorter frame left: their slots still hold the
+        // previous frame's ink. Past `N` nothing was kept, so a frame that
+        // follows one longer than the array answers `All` on a change of
+        // length, as every length change did before T92.66.
+        let (n, len) = (self.d.n, self.d.len);
+        if self.d.seeded && n < len && len <= N {
+            for slot in &self.slots[n..len] {
+                self.d.add(Damage::rect(slot.1));
+            }
+        }
+        self.d.finish_aligned(len <= N)
     }
 
     fn take_damage_for_age(&mut self, age: u8) -> Damage {

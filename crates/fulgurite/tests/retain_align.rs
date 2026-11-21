@@ -15,7 +15,7 @@
 //! compare covered area against the viewport's and print both.
 
 use fulgurite::display::{Color, Painter, Rect};
-use fulgurite::retain::{Damage, Incremental, Recording, Retention};
+use fulgurite::retain::{Damage, Incremental, Recording, Retention, Streaming};
 
 const VIEW: Rect = [0.0, 0.0, 400.0, 300.0];
 
@@ -40,7 +40,7 @@ impl Painter for Null {
 }
 
 /// Paint one frame of `rects` and return its damage.
-fn frame(ret: &mut Incremental, rects: &[Rect]) -> Damage {
+fn frame<R: Retention>(ret: &mut R, rects: &[Rect]) -> Damage {
     let mut null = Null;
     {
         let mut rec = Recording::new(&mut null, ret);
@@ -210,4 +210,72 @@ fn a_line_height_change_damages_the_run() {
     println!("line_height 16 -> 24: damaged {got} px² against the rect's {want} px² (bound: equal); unchanged frame {same} px²");
     assert_eq!(same, 0.0, "setup: an unchanged frame reported damage, so the baseline is not still");
     assert_eq!(got, want, "a line_height change damaged {got} px², not the run's {want} px²");
+}
+
+/// **`Streaming` across a length change** — M92/T92.66 (R-g-close-48). Its
+/// one buffer cannot align two streams, so it answered every length change
+/// with `Damage::All`, and a caret shown on a device sent the whole panel.
+/// It compares position by position now. Three frames: a tail command, the
+/// tail gone, and the tail back:
+///
+/// - the shrink must damage the command that left, whose ink only its slot
+///   still holds;
+/// - the grow must damage the command that came back, though its slot
+///   holds the same hash from two frames ago: a position the previous frame
+///   did not reach is new.
+///
+/// Neither may be `All`, and neither may cover more than the tail.
+#[test]
+fn streaming_damages_what_left_and_what_came_back() {
+    let mut ret = Streaming::<8>::default();
+    let tail: Rect = [100.0, 100.0, 180.0, 140.0];
+    let mut with = chrome();
+    with.push(tail);
+    frame(&mut ret, &with);
+    frame(&mut ret, &with);
+    let want = (tail[2] - tail[0]) * (tail[3] - tail[1]);
+    let gone = frame(&mut ret, &chrome());
+    let back = frame(&mut ret, &with);
+    let (g, b) = (area(&gone), area(&back));
+    println!(
+        "Streaming: the tail gone {gone:?}, {g} px²; back {back:?}, {b} px² (want {want} px² each, of {VIEW_AREA})"
+    );
+    assert!(gone != Damage::All && back != Damage::All, "a length change answered All");
+    assert_eq!(g, want, "the command that left was not damaged ({g} px² where it is {want})");
+    assert_eq!(b, want, "the command that came back was not damaged ({b} px² where it is {want})");
+}
+
+/// An insertion in the middle damages every command after it under
+/// `Streaming` (positions shift), and no more: here the popup and the
+/// chrome's bottom bar, against `Incremental`'s popup alone.
+#[test]
+fn streaming_damages_an_insertion_and_what_follows_it() {
+    let mut ret = Streaming::<8>::default();
+    let base = chrome();
+    frame(&mut ret, &base);
+    frame(&mut ret, &base);
+    let popup: Rect = [100.0, 100.0, 180.0, 140.0];
+    let mut opened = base.clone();
+    opened.insert(1, popup);
+    let d = frame(&mut ret, &opened);
+    let got = area(&d);
+    let bar = base[1];
+    let want = (popup[2] - popup[0]) * (popup[3] - popup[1]) + (bar[2] - bar[0]) * (bar[3] - bar[1]);
+    println!("Streaming, popup inserted: {d:?}, {got} px² (want {want}: the popup and the bar after it; of {VIEW_AREA})");
+    assert!(d != Damage::All, "an insertion answered All");
+    assert_eq!(got, want, "an insertion damaged {got} px², not the popup and what follows it ({want})");
+}
+
+/// A frame longer than the array kept nothing past it, so the next length
+/// change still answers `All`.
+#[test]
+fn streaming_after_an_overflowing_frame_answers_all() {
+    let mut ret = Streaming::<2>::default();
+    let mut long = chrome();
+    long.push([100.0, 100.0, 180.0, 140.0]);
+    frame(&mut ret, &long);
+    frame(&mut ret, &long);
+    let d = frame(&mut ret, &chrome());
+    println!("Streaming<2> after a 3-command frame, back to 2: {d:?} (want All)");
+    assert_eq!(d, Damage::All, "a shrink after an overflow claimed regions it could not know");
 }

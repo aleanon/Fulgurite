@@ -556,7 +556,8 @@ region (`Band::within`), cleared to the page and painted under the same
 scale wrapper. Only those rows are sent. The panel's memory is its own,
 so it is a buffer one present old, always. The session is four steps;
 under qemu on `size`, and the same five lines from the host build of the
-same `no_std` crates (`just stack` holds them equal):
+same `no_std` crates (`just stack` holds them equal), at T92.43 (the
+caret's row is a tenth of this since T92.66, below):
 
 | step | damage | bands | px sent of 76,800 | commands |
 |---|---|---:|---:|---:|
@@ -594,14 +595,30 @@ are twice the target's; the gate reads the target's. The update's stack
 is the layout, the observed walk and a band's walk, against 1,264 B for
 the hand-assembled cold frame and 1,256 B for one band's walk alone.
 
-**The caret is the whole panel.** Showing it adds one command (a rect),
-and `Streaming` keeps one buffer and answers a length change with
-`Damage::All` (its rustdoc says why: aligning two streams would double
-its slots). So 19 px of caret cost 76,800 px sent, 367 times the label
-change. The plan recorded this and filed it rather than fixing it here:
-R-g-close-48 (`docs/results-review-d06e7bec.md` §7). A blink drawn as a
-colour change, with the rect always present, would keep the count and
-send the caret's own box; the framework has no blink to draw so.
+**The caret was the whole panel.** Showing it adds one command (a rect),
+and `Streaming` keeps one buffer and answered a length change with
+`Damage::All` (its rustdoc says why it does not align two streams: that
+would double its slots). So 19 px of caret cost 76,800 px sent, 367
+times the label change. The plan recorded this and filed it rather than
+fixing it here: R-g-close-48 (`docs/results-review-d06e7bec.md` §7). A
+blink drawn as a colour change, with the rect always present, would keep
+the count and send the caret's own box; the framework has no blink to
+draw so.
+
+**Since M92/T92.66 it is a tenth of it.** `Streaming` compares a frame
+of another length position by position, with its one buffer: a position
+the previous frame did not reach is new, and the positions a shorter
+frame left are damaged with the ink their slots still hold. The caret
+then costs itself and every command after it, **7,653 px in 3 regions
+and 27 bands** under qemu (`just stack`, which now holds it to the same
+10% bound as the label: 7,680), and the panel is still the frame painted
+whole (0 px, `partial.rs`). Fold of every row sent `0x10caab90d17f6a2e`.
+The update's stack is 2,200 B for the label and 2,312 B for the caret
+(bound 4,096); `firmware_partial` grew 356 B of `.text` on `size`
+(`just firmware-delta ce4319c1`), the other five +0. After a frame longer
+than its slots a length change still answers `Damage::All`, because
+nothing past the array was kept. Pinned in
+`crates/fulgurite/tests/retain_align.rs` (`streaming_*`).
 
 **Flash.** `firmware_partial` was **36,978 B** of `.text` on `size` at
 T92.43, under the 47,104 B ceiling with 10,126 B left, and 63,744 B on

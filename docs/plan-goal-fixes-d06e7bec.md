@@ -2339,6 +2339,13 @@ the canvas and the copy to the buffer.
     (always age 1) and the headless screens. `tests/surface_drop.rs`'s
     T92.54 case now asks the copy, not the raster, to be whole after a
     dropped frame.
+  - R-g-close-48 (the appendix maps it here) is the core's `Streaming`,
+    not the window: it answered a length change with `Damage::All`, so a
+    caret shown on a device sent 76,800 px for 19. It compares position
+    by position now, with its one buffer, and the caret sends 7,653 px,
+    held to the label's 10% bound by `partial.rs` and `just stack`
+    (`docs/results-embedded.md`, "Partial update, assembled").
+    `firmware_partial` +356 B; the other five +0.
 
 **T92.55 — the backend on a phone** (R-g-mob-6, R-g-mob-10, R-g-gpu-1).
 - R-g-mob-6. Show: a backend wrapper that reports age 0 every frame

@@ -218,8 +218,9 @@ fi
 #     sixth line, which the host's pointers would double), at most the
 #     24 KB RAM row of docs/results-embedded.md;
 #   * each update's stack, by the `stack:` lines above, at most 4 KB.
-# The caret toggle is printed and not bounded: a command more is
-# `Damage::All` under `Streaming` (docs/results-embedded.md).
+#   * the caret toggle, one command more, the same 10% (M92/T92.66,
+#     R-g-close-48: `Streaming` answered a length change with
+#     `Damage::All`, the whole panel, until then).
 part_dev=$(printf '%s\n' "$out" | grep -E '^partial: ' | head -5)
 part_host=$(printf '%s\n' "$host_out" | grep -E '^partial: ' | head -5)
 part_ram=$(printf '%s\n' "$out" | sed -nE 's/^partial: RAM .* = ([0-9]+) B \(bound ([0-9]+)\)$/\1 \2/p')
@@ -241,6 +242,16 @@ else
         [ "$lkind" = regions ] || fail "the label change's damage was '$lkind', not a set of regions"
         [ "$lpx" -gt 0 ] || fail "the label change sent no pixel -- the setup did not happen"
         [ "$lpx" -le "$lbound" ] || fail "the label change sent $lpx px, over 10% of the panel ($lbound): T92.43's kill"
+    fi
+    caret_px=$(printf '%s\n' "$part_dev" | sed -nE 's/^partial: caret toggle: damage ([a-z]+), .* bands, ([0-9]+) px sent of ([0-9]+), .*/\1 \2 \3/p')
+    read -r ckind cpx cpanel <<<"$caret_px"
+    if [ -z "${cpx:-}" ]; then
+        fail "no 'partial: caret toggle' line to read"
+    else
+        cbound=$((cpanel / 10))
+        echo "stack: partial update: the caret shown sent $cpx px of $cpanel, damage $ckind (bound $cbound, 10% of the panel)"
+        [ "$ckind" = regions ] || fail "the caret's damage was '$ckind', not a set of regions (R-g-close-48)"
+        [ "$cpx" -le "$cbound" ] || fail "the caret shown sent $cpx px, over 10% of the panel ($cbound) (R-g-close-48)"
     fi
 fi
 if [ -z "$part_ram" ]; then
