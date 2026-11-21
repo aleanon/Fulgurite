@@ -47,8 +47,12 @@ want=(a_widget_with_no_feature_of_its_own_speaks_when_the_core_does
 cargo test -q -p widget-ext --test speaks -- --nocapture >"$log" 2>&1 \
     || fail "a widget is silent in a graph with the core's a11y on: $(grep -m1 -E 'published no role|assertion' "$log" || true)"
 for t in "${want[@]}"; do
-    grep -qE "^speaks: $t: role " "$log" || fail "the test $t did not run (no 'speaks: $t' line)"
-    echo "feature-seam: $(grep -m1 -E "^speaks: $t: role " "$log")"
+    # `-q` prints a dot per finished test, and with two tests running at
+    # once a dot can land at the start of the other's printed line
+    # (".speaks: ..."), which a plain `^speaks` missed (`just ci 43b19152`,
+    # selftest-build's seam-node-count-gated plant red for that reason).
+    grep -qE "^\.*speaks: $t: role " "$log" || fail "the test $t did not run (no 'speaks: $t' line)"
+    echo "feature-seam: $(grep -m1 -E "^\.*speaks: $t: role " "$log" | sed 's/^\.*//')"
 done
 
 # 3 and 4. `omit-node-count` turns on an impl that leaves the line out.

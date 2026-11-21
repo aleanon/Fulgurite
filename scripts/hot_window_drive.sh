@@ -85,12 +85,21 @@ cat > "$WS/Cargo.toml" <<TOML
 [workspace]
 resolver = "2"
 members = ["app", "daemon"]
-
-[workspace.package]
-version = "0.1.0"
-edition = "2021"
-license = "MIT OR Apache-2.0"
 TOML
+# The root's [workspace.package] and [workspace.dependencies], copied rather
+# than retyped, as scripts/abi_stamp.sh does: both members inherit keys
+# from them (rust-version since M92/T92.97, and the shared versions), and
+# the retyped table lacked rust-version, so neither member loaded
+# (`just ci 43b19152`, hot-window-drive).
+python3 - Cargo.toml >> "$WS/Cargo.toml" <<'PY'
+import re, sys
+s = open(sys.argv[1]).read()
+for name in ("workspace.package", "workspace.dependencies"):
+    m = re.search(r"^\[" + re.escape(name) + r"\]\n(.*?)(?=^\[)", s, re.M | re.S)
+    if not m:
+        sys.exit("hot_window_drive: no [%s] in the root manifest" % name)
+    print("\n[%s]\n%s" % (name, m.group(1).rstrip()))
+PY
 [ -f "$WS/Cargo.lock" ] || cp Cargo.lock "$WS/Cargo.lock"
 
 build_hot() { # [FEATURES]
