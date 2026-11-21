@@ -490,7 +490,7 @@ fn a_gifs_peak_is_held_to_its_limit() {
     }
     let frame = SIDE as usize * SIDE as usize * 4;
     let (peak, r) = peak_of(|| decode_gif(&bytes, MAX_DECODED_BYTES).map(|d| d.frames.len()));
-    println!("gif: 3 frames of {SIDE}x{SIDE} ({} MiB of answer) at {} MiB: peak {peak} B; answer {r:?}", 3 * frame >> 20, MAX_DECODED_BYTES >> 20);
+    println!("gif: 3 frames of {SIDE}x{SIDE} ({} MiB of answer) at {} MiB: peak {peak} B; answer {r:?}", (3 * frame) >> 20, MAX_DECODED_BYTES >> 20);
     assert!(matches!(r, Err(ImageError::TooLarge { .. })), "a GIF whose peak is over the limit decoded: {r:?}");
     assert!(peak <= MAX_DECODED_BYTES + (1 << 20), "the refused decode peaked at {peak} B");
     let room = 5 * frame + frame / 4;

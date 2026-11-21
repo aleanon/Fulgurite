@@ -773,9 +773,10 @@ fn area_bytes(metrics: &mut fulgurite_shell::text::FontMetrics, text: &str) -> (
     for _ in 0..2 {
         // Twice, with the text changed between, so a scratch buffer kept
         // warm across layouts is in the figure.
-        let mut cx = fulgurite::LayoutCx::new(metrics);
-        fulgurite::widget::Node::layout(&mut area, &mut cx, limits, &styles, &mut st, 0);
-        drop(cx);
+        {
+            let mut cx = fulgurite::LayoutCx::new(metrics);
+            fulgurite::widget::Node::layout(&mut area, &mut cx, limits, &styles, &mut st, 0);
+        }
         let mut t = area.as_str().to_string();
         t.push('x');
         area.set_str(&t);

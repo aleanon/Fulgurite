@@ -1104,7 +1104,15 @@ rows:
 
 With the names ignored (the row view never consulted), the second line
 reads 10,000 and the test is red by name. `benches --bin invalidation`,
-the two-label rows T92.63 measured: TIMING-F.
+the two-label rows T92.63 measured: µs, min / median / max of eight invocations, load 0.80:
+
+| row | the list marked | the row named |
+|---|---|---|
+| 100 rows | 2.29 / 2.37 / 2.44 | 0.25 / 0.26 / 0.27 |
+| 10,000 rows | 249.61 / 257.38 / 268.52 | **17.13 / 18.56 / 19.20** |
+
+What is left at 10,000 is the walk that sums the rows' heights and
+compares their offers, under 2 ns a row..
 
 ### Widget odds (T92.72)
 
@@ -1138,7 +1146,17 @@ paint and hit test; one row-list core for those is not built.
 **A tick is two strokes** (R-g-widgets-13). `CheckBox`'s tick was
 thirteen rounded squares; it is two `Painter::line`s, whose ends are
 round on both canvases. `just firmware-delta` against the parent, with
-the rest of group 8: TIMING-G.
+the rest of group 8: `docs/results-embedded.md`, "M92 group 8's firmware cost".
+
+**A pill's shadow blends each column once** (R-g-close-42). On an inner
+row the shadow is two runs either side of the shape's hole; for a pill
+with a fractional centre the hole's edges cross (`ceil` past `floor`)
+and the column between them was blended by both runs, on the desktop
+canvas and the device canvas that mirrors it. The second run starts
+where the first ends now, in both at once. `crates/fulgurite-shell/tests/simd_shadow.rs`
+gains a pill 2.4 px wide at centre 11.2 with radius 1.2: **84 bytes off
+the per-pixel reference** on the parent, scalar and SIMD alike, **0**
+fixed; `crates/fulgurite-device/tests/parity.rs` stays at 0 px.
 
 **A value the hook writes is bound the frame it is written**
 (R-g-close-64). The derive runs the bindings again when
@@ -1155,9 +1173,20 @@ press, a drag, a key or a reader's action moves it, through
 `crates/fulgurite/tests/slider.rs`: a press, two moves of which one
 moved it, and an arrow key run it three times, with the values in
 order; an unwired slider runs nothing. **The arrow key was the defect
-it found (R-g-close-67)**: the pass offers an arrow to the focused node
+it found (R-g-close-68)**: the pass offers an arrow to the focused node
 first, and that path never asked `take_action`, so a value an arrow
 produced reached no handler; `Video`'s seek track, the route's first
 user, takes its arrows on the same path and was not checked.
 `just grid`, the polled arm's application with the hook replaced by the
-handler (`slider/on_change`), one invocation of eight runs: TIMING-H.
+handler (`slider/on_change`), one invocation of eight runs: µs, min / median / max of its eight runs, load 2.5 (quiet by the lock's
+bound):
+
+| row | layout | frame |
+|---|---|---|
+| `slider/polled` | 19.96 / 20.16 / 20.31 | 83.72 / 84.32 / 84.58 |
+| `button/bound` | 1.68 / 1.70 / 1.73 | 39.70 / 39.81 / 40.11 |
+| `slider/on_change` | 1.74 / 1.78 / 1.81 | **43.80 / 44.63 / 45.18** |
+
+The handler's frame is the narrowed one; the 4.8 µs over the click is
+the slider's own repaint. And `slider/polled`'s bar now reads "= 552"
+with the state at 552 after the last drag frame (R-g-close-64)..

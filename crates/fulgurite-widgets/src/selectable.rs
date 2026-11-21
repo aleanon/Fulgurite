@@ -151,7 +151,7 @@ impl<S: TextStorage> Selectable<S> {
         let (pitch, top) = self.rows;
         let max_line = last.line;
         let line = if pitch > 0.0 { ((y - top) / pitch).max(0.0) as u32 } else { 0 };
-        let line = fulgurite::cx::line_ix(line.min(max_line as u32) as usize);
+        let line = fulgurite::cx::line_ix(line.min(fulgurite::cx::line_u32(max_line)) as usize);
         let len = self.label.shown().0.len();
         let mut best = (f32::INFINITY, len);
         let text = self.label.shown().0;
@@ -307,7 +307,7 @@ impl<S: TextStorage> Node for Selectable<S> {
                 }
                 self.line_ends.push(if c.rtl { c.x - w } else { c.x + w });
             }
-            let lines = self.clusters.last().map_or(0, |c| c.line as u32 + 1);
+            let lines = self.clusters.last().map_or(0, |c| fulgurite::cx::line_u32(c.line) + 1);
             self.rows = if lines == 0 {
                 (0.0, 0.0)
             } else if s.line_height != 0 {

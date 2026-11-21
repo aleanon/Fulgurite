@@ -26,7 +26,7 @@ use alloc::string::String;
 use core::fmt::Write as _;
 
 /// The longest trigger text a colour, date or time formats to, in bytes:
-/// `#rrggbb`, a year to `-yyyyy-mm-dd`, `hh:mm`.
+/// a hash and six hex digits, a date of a five-digit year, hours and minutes.
 const TRIGGER: usize = 24;
 
 use fulgurite::desc::{Constraints, NodeDesc, NodeState, Point, Size, NO_PARENT};

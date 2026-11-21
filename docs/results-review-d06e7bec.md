@@ -1691,6 +1691,24 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Showing: `docs/results-embedded.md`, "M92 Phase F's firmware cost". Not bisected.
 - Fix: Find what `firmware_bind` now links (`just firmware-size`'s symbol list against T92.60's); decide on the number.
 
+**R-g-close-67: the measurer keeps the layout of the last text it shaped**
+- Severity S3. Goal: resources. Location: `crates/fulgurite-shell/src/text.rs` (`FontMetrics`, fontdue's `Layout`). Task: T92.70, found by its arm.
+- Claim: `FontMetrics` lays a text out in a fontdue `Layout` it keeps and never shrinks, a glyph record per character, so a large document's layout stays on the heap after the widget that asked for it is gone.
+- Showing: `crates/fulgurite-shell/tests/font_heap.rs`, `a_text_area_keeps_one_buffer_of_clusters`, prints it: 184,025,068 B kept by the measurer after laying out an 880 KB document, 209 B per byte of text, with the text area dropped.
+- Fix: Shrink or drop the layout's buffers past a size after a measure, or lay large texts out by paragraph. Not built.
+
+**R-g-close-68: an arrow key the focused node consumed never reached `take_action`**
+- Severity S3. Goal: correctness. Location: `crates/fulgurite/src/pass.rs` (the arrow keys' focused-node branch). Task: T92.72, found by building `Slider::on_change`; fixed there.
+- Claim: The pass offers an arrow to the focused node before moving focus, and that branch returned without asking the node for a pending action, so a value an arrow produced reached no handler until some later consumed event took it.
+- Showing: `crates/fulgurite/tests/slider.rs`, `a_moved_value_runs_on_change_with_the_new_value`: two runs where three were due (the arrow's missing) before the fix, three after.
+- Fix: The branch calls `run_taken`, as the ordinary walk and the captured path do. `Video`'s seek track takes arrows on the same path and was not checked separately.
+
+**R-g-close-69: the GIF compositor's pixel offsets were `u32`**
+- Severity S3. Goal: correctness. Location: `crates/fulgurite-shell/src/image.rs` (`decode_gif`). Task: T92.72, filed by the coordinator from an automated review of T92.71; fixed there.
+- Claim: With the decode limit the caller's (T92.71), nothing kept a frame under 2³⁰ pixels, and each pixel's offset was `((y * w + x) * 4) as usize` in `u32`, which wraps there: a panic, or a pixel written in the wrong place.
+- Showing: a unit test in `image.rs` at the arithmetic, since a whole decode that reaches it needs a frame of more than 4 GiB: the last pixel of a 40000 × 40000 frame is at byte 6,399,999,996, which the `u32` form put at 2,105,032,700 (red with that form injected).
+- Fix: Offsets in `usize` (`decode::px_at`), and a screen or a frame whose bytes do not fit a `usize` is refused before anything is indexed (`byte_len`).
+
 **R-g-close-70: a window that refuses a CPU adapter keeps the refused GPU instance's memory**
 - Severity S3. Goal: resources. Location: `crates/fulgurite-winit/src/lib.rs` (`pick_backend`, `Prefer::Auto`) and `crates/fulgurite-wgpu/src/lib.rs` (`GpuContext::open`). Task: T92.81, found by its measurement.
 - Claim: under `Prefer::Auto` on a machine whose only adapter is a CPU rasteriser, the GPU backend opens a wgpu instance, refuses llvmpipe (M51/T51.2), and the window draws on the software canvas; the instance and adapter are dropped, and the process holds 136.4 MB `VmRSS` against 19.1 MB for the same build with `FULGURITE_BACKEND=software` (median of 3, release `examples/minimal --features gpu`, on `:73`, 2026-11-21). With `GpuApis::VULKAN` the same refusal holds 76.7 MB, so about 60 MB of it is the GLES back end's initialisation and the rest Vulkan's. `docs/results-gpu.md` §5 ("The program's device and surface options") has the rows.

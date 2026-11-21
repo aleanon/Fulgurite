@@ -85,6 +85,9 @@ unicode-bidi = "0.3"
 accesskit = "0.25"
 accesskit_winit = { version = "0.34", default-features = false }
 ttf-parser = { version = "0.25", default-features = false }
+# The image feature's GIF decoder, and the bench that encodes its input
+# (M92/T92.71): one version for both.
+gif = { version = "0.14", default-features = false, features = ["std"] }
 
 [profile.bench-opt]
 inherits = "release"

@@ -588,8 +588,8 @@ impl<S: TextBuffer> TextArea<S> {
         let last = fulgurite::num::ceil((self.scroll + (inner[3] - inner[1])) / lh).max(0.0) as u32;
         // Clusters are in byte order, and so in line order: the first of
         // a line is found by bisection, not by a walk from the top.
-        let mut k = cl.partition_point(|c| (c.line as u32) < first);
-        while k < cl.len() && (cl[k].line as u32) <= last {
+        let mut k = cl.partition_point(|c| fulgurite::cx::line_u32(c.line) < first);
+        while k < cl.len() && fulgurite::cx::line_u32(cl[k].line) <= last {
             let line = cl[k].line;
             let start = cl[k].byte as usize;
             let next = k + cl[k..].partition_point(|c| c.line == line);
@@ -885,7 +885,7 @@ impl<S: TextBuffer> Node for TextArea<S> {
             // `lines × pitch` (plus the deficit below the face's spacing,
             // as `Label` measures it).
             if me.line_height != 0 {
-                let lines = self.clusters.as_slice().iter().map(|c| c.line as u32 + 1).max().unwrap_or(0);
+                let lines = self.clusters.as_slice().iter().map(|c| fulgurite::cx::line_u32(c.line) + 1).max().unwrap_or(0);
                 if lines > 0 {
                     let k = cx.scale();
                     let nls = fulgurite::num::ceil(self.line_h * k) / k;

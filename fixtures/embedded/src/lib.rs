@@ -1520,10 +1520,16 @@ pub mod sizes {
     // 2026-11-21** (M92/T92.60): `MeasureKey` holds a wrap width and a
     // height in place of the four limits, 36 -> 28 B, on each of the four
     // memo-holding widgets (`docs/results-embedded.md`, "`Ui` re-budgeted").
+    //
+    // **The alloc tier re-budgeted 1,192 -> 1,448 on 2026-11-21**
+    // (M92/T92.70, R-g-mem-10): a cluster's line index is a `u32` where
+    // the core has `alloc`, so `Cluster` is 16 B there, and the field's 64
+    // inline clusters are 256 B more. The leaf tier keeps the `u16`, and
+    // 1,184 (`docs/results-embedded.md`, "M92 group 8's firmware cost").
     #[cfg(all(target_pointer_width = "32", not(feature = "alloc-tier")))]
     const _: () = assert!(UI == 1184, "Ui is no longer 1184 B on the target; re-budget docs/results-frame-and-types.md");
     #[cfg(all(target_pointer_width = "32", feature = "alloc-tier"))]
-    const _: () = assert!(UI == 1192, "the alloc-tier Ui is no longer 1192 B on the target; re-budget docs/results-embedded.md");
+    const _: () = assert!(UI == 1448, "the alloc-tier Ui is no longer 1448 B on the target; re-budget docs/results-embedded.md");
 
     // **A depth backstop, not the stack budget's measurement** — M52/T52.6.
     //

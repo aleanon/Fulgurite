@@ -181,8 +181,7 @@ fn timed_wake(a: &Timed) -> Option<f32> {
 /// and draws a frame whenever `tick` asks for one. Answers the loop's
 /// wakes, the frames drawn and whether the toast went away.
 fn countdown(deadline: bool) -> (u32, u32, bool) {
-    let mut app = Timed::default();
-    app.deadline = deadline;
+    let mut app = Timed { deadline, ..Default::default() };
     app.ui.t = Toast::new("Saved");
     app.ui.t.show(Some(3000.0));
     let mut h: Host<Timed> = Host::new(app, W, H);

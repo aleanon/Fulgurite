@@ -83,6 +83,15 @@ pub type LineIx = u32;
 #[cfg(not(feature = "alloc"))]
 pub type LineIx = u16;
 
+/// A [`LineIx`] widened to a `u32` whichever tier it is from: a no-op
+/// where there is an allocator, which is why the lint is allowed here,
+/// once.
+#[allow(clippy::useless_conversion)]
+#[inline]
+pub fn line_u32(l: LineIx) -> u32 {
+    u32::from(l)
+}
+
 /// A line index from a wider count, saturating: what every producer that
 /// counts lines in a `usize` or a `u32` writes a [`Cluster`] with.
 #[inline]
@@ -199,7 +208,7 @@ impl LineCount {
 
 impl GlyphSink for LineCount {
     fn cluster(&mut self, c: Cluster) {
-        let n = c.line as u32 + 1;
+        let n = line_u32(c.line) + 1;
         if n > self.lines {
             self.lines = n;
         }

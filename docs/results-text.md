@@ -1718,7 +1718,16 @@ again (5, 9, 5 and 1 calls); with `stale` answering `false` once warm,
 the first of them is red by name ("a new selection was served from the
 memo").
 
-TIMING-A
+`--bin bindings`, against the face (ns; min / median / max of eight
+interleaved invocations a side, quiet, load 0.80):
+
+| row | parent | fixed |
+|---|---|---|
+| `Tabs (5 items) layout, unchanged` | 771.32 / 815.11 / 842.93 | 14.17 / 14.29 / 14.99 |
+| `Chart (axes) layout, unchanged` | 376.23 / 396.68 / 401.34 | 11.81 / 11.87 / 12.50 |
+
+Each fixed maximum is under its parent's minimum, so the default kill
+(rule 2) holds.
 
 ### A still document folded and placed every word (R-g-widgets-2)
 
@@ -1731,7 +1740,10 @@ kept layout under the edit count, the inner width, the font size, the
 line height, the scale and the generation. A probe neither reads nor
 writes that memo.
 
-TIMING-B
+`--bin markdown -- 64`, the same session (µs; min / median / max of
+eight a side, load 0.80): the unchanged layout **186.42 / 192.97 /
+193.11 → 0.03 / 0.03 / 0.04**. K87's append row is a guard here and
+holds: 0.53 ms median on both sides (maxima 0.64 and 0.71).
 
 ### Painting only the visible words was decided against (R-g-widgets-3, R-g-text-10)
 
@@ -1755,13 +1767,15 @@ document's length. So the cull is not
 shipped, both findings close `measured`, and the test now holds the
 document to the same command count bounded or not (red with the cull:
 5 steps differ). The cost the cull would remove is the paint row's time,
-TIMING-C.
+67.75 / 78.17 / 78.46 µs a paint on the parent and 67.11 / 78.50 / 78.92
+shipped (the same session).
 
 ### A character no face has (R-g-close-22)
 
 Measured, not built. `--bin bindings`'s two rows re-measure a nine-
 character label on every layout, one ending in U+E000, which no
-installed face covers, and one in a letter every face has: TIMING-D. The
+installed face covers, and one in a letter every face has: 342.53 / 348.23 / 368.79 ns covered against 1,002.14 / 1,008.06 /
+1,063.80 ns with the missing character (eight invocations, load 0.80). The
 difference is what a miss memo could save **per measure of such a run**,
 and a still frame measures nothing (every text widget's memo,
 `tests/text_memo.rs`; paint keeps its placements since T92.15), so it is
@@ -1822,7 +1836,7 @@ The 1.23 is a `Vec`'s growth over one cluster per byte. And
 same storage, leaf tier: **968 B** against 984 B; with the scratch
 injected back as `InlineClusters<64>`, 1,744 B (+776 B, one array).
 
-**Found on the way (R-g-close-66).** The measurer itself keeps
+**Found on the way (R-g-close-67).** The measurer itself keeps
 fontdue's layout of the last text it shaped, a glyph record per
 character, and never gives it back: 184,025,068 B after laying out the
 880 KB document, 209 B per byte, still held once the text area is gone.

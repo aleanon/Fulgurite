@@ -19,7 +19,7 @@ fulgurite-shell = { path = "../crates/fulgurite-shell", features = ["fonts"] }
 fulgurite-widgets = { path = "../crates/fulgurite-widgets" }
 # M92/T92.71: `--bin gif_playback` encodes its GIF with the decoder's own
 # crate, already in the graph through the shell's `image`.
-gif = { version = "0.14", optional = true, default-features = false, features = ["std"] }
+gif = { workspace = true, optional = true }
 
 [features]
 # M50/T50.4: `--bin banded_pool` measures the threaded rasteriser.

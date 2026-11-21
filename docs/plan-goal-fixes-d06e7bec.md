@@ -2862,7 +2862,7 @@ R-g-mem-10, R-g-text-6).
   - **R-g-frame-7's open half: fixed.** `List::mark_row(k)`: one row of
     10,000 changed and named lays out 1 row (10,000 with none named); a
     named row that grows lays out the rows below it, whose offer moved.
-  - **Found: R-g-close-66** (the measurer keeps fontdue's layout of the
+  - **Found: R-g-close-67** (the measurer keeps fontdue's layout of the
     last text, 184 MB after 880 KB), filed, not fixed.
 
 **T92.71 — caches with a knob** (R-g-text-7, R-g-mem-9, R-g-robust-6).
@@ -2894,7 +2894,7 @@ Under T92.36's rule: the limit is the consumer's, on the store or on
     frames fit but whose peak did not is refused.
   - **R-g-mem-9: `decided-against`, K92.71 fired** on `--bin
     gif_playback`'s playback row: decoding on demand costs at least
-    143 µs a 480 × 270 frame against 6.5 ns from the frames decoded whole
+    170 µs a 480 × 270 frame against 6.5 ns from the frames decoded whole
     (62,208,000 B). Not built; the limit now bounds what the whole decode
     may hold.
 
@@ -2939,9 +2939,16 @@ R-g-widgets-13).
     tiers the field does not exist and an application reads `value()`.
     `RangeSlider`, `Strip`, `Chooser`, `Picker` and `TextInput` keep
     their polling and stay open under R-g-api-3. Building it found
-    **R-g-close-67**: an arrow key consumed by the focused node never
+    **R-g-close-68**: an arrow key consumed by the focused node never
     reached `take_action`, now fixed.
-  - **R-g-close-42: see the results doc.**
+  - **R-g-close-42: fixed.** A pill's shadow row blended a column twice
+    in both canvases; the second run now starts where the first ends.
+    `tests/simd_shadow.rs`'s pill case read 84 bytes off its per-pixel
+    reference, scalar and SIMD, and reads 0; the device's parity stays 0.
+  - **Filed by the coordinator: R-g-close-69, fixed.** With the decode
+    limit the caller's, the GIF compositor's pixel offsets were `u32`
+    and wrapped past 2³⁰ pixels; they are `usize` now and an image whose
+    bytes do not fit a `usize` is refused (`docs/results-images.md`).
 
 **Close group 8: T92.69 to T92.72.**
 

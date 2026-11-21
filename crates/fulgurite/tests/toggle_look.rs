@@ -13,8 +13,9 @@ use fulgurite_widgets::{CheckBox, Switch};
 const RED: Color = Color(200, 30, 30, 255);
 const WHITE: Color = Color(255, 255, 255, 255);
 
-/// The colours of every rounded rect a toggle paints, in order: the body,
-/// then the mark.
+/// The colours of every rounded rect and line a toggle paints, in order:
+/// the body, then the mark (a checkbox's tick is two lines since
+/// M92/T92.72).
 fn painted<N: Node>(w: &mut N) -> Vec<Color> {
     let style = [w.defaults(); 1];
     let mut st = [NodeState::default(); 1];
@@ -28,7 +29,7 @@ fn painted<N: Node>(w: &mut N) -> Vec<Color> {
     l.cmds
         .iter()
         .filter_map(|c| match c {
-            Cmd::RoundedRect { color, .. } => Some(*color),
+            Cmd::RoundedRect { color, .. } | Cmd::Line { color, .. } => Some(*color),
             _ => None,
         })
         .collect()

@@ -243,7 +243,7 @@ struct Placer<'a> {
 
 impl GlyphSink for Placer<'_> {
     fn cluster(&mut self, c: Cluster) {
-        self.lines = self.lines.max(c.line as u32 + 1);
+        self.lines = self.lines.max(crate::cx::line_u32(c.line) + 1);
         // The end-of-text cluster has no character; a glyph the face
         // lacks, or one with no ink, has nothing to place.
         let Some(ch) = self.text.get(c.byte as usize..).and_then(|s| s.chars().next()) else { return };

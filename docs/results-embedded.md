@@ -55,7 +55,7 @@ that produces real sections.
 
 | | Threshold | Measured (`size`, gated) | `release` (recorded, not gated) | |
 |---|---:|---:|---:|---|
-| `.text` | ≤ 46 KB | **17,358 B** (17.0 KB) | 33,482 B | **pass**, at 36.9% of budget; re-measured 2026-11-20 at M92/T92.96's close. It was 17,092 B (`release` 31,770) at the D15 switch, 2026-11-18. The growth is T92.96's: +668 B when a measurer's answers were first held finite (`fbc650a5`), +348 B with those checks out of line (`2ee97456`, K4 below), and 0 B for `TextInput`'s kind once it became a type (`701e84f7`). The `release` figure is T92.44's, taken before the checks moved out of line, and was not re-measured |
+| `.text` | ≤ 46 KB | **16,978 B** (16.6 KB) | 32,110 B | **pass**, at 36.0% of budget; re-measured 2026-11-21 at M92 group 8 (T92.69 to T92.72; "M92 group 8's firmware cost" below has what moved it). It was 17,358 B (`release` 33,482) at M92/T92.96's close, 2026-11-20. It was 17,092 B (`release` 31,770) at the D15 switch, 2026-11-18. The growth is T92.96's: +668 B when a measurer's answers were first held finite (`fbc650a5`), +348 B with those checks out of line (`2ee97456`, K4 below), and 0 B for `TextInput`'s kind once it became a type (`701e84f7`). The `release` figure is T92.44's, taken before the checks moved out of line, and was not re-measured |
 | `.bss` + `.data` | zero framework symbols | **1 symbol, 4 B, exempted** | the same | **pass** — the fixture's own `SINK` (`scripts/bss.allow`) |
 | `.data` | 0 B | **0 B** in all six binaries | 0 B | **pass**; asserted by `scripts/check_bss.sh` since M52/T52.3 — the interactive and bind-only builds had 4 B, one binding's cache (F-NEW-1) |
 | `.rodata` | — | 11,480 B | 13,336 B | of which the baked face is most: 9,010 B of coverage (T13.7) and 95 records of 16 B. The `size` figure is M92/T92.42's ("The baked face draws" below: the record was 24 B and the section 12,236 B); the `release` one is the D15 switch's and was not re-measured |
@@ -99,14 +99,17 @@ attributed further. T92.43's sixth binary moved +354 B over its own
 figure. Against `6e86c7f8`, the commit before T92.43, the five read
 +0 to +4 B, so T92.43 moved none of them.
 
+Re-measured 2026-11-21 at M92 group 8's tip; what each of its tasks moved
+is "M92 group 8's firmware cost" below.
+
 | binary | `size` (gated) | of 46 KB | left under 47,104 B | `release` (recorded) |
 |---|---:|---:|---:|---:|
-| `firmware` | **17,358** | 36.9% | 29,746 | 33,482 |
-| `firmware_interactive` | **34,808** | 73.9% | 12,296 | 57,782 |
-| `firmware_bind` | **19,922** | 42.3% | 27,182 | 36,818 |
-| `firmware_cascade` | **19,390** | 41.2% | 27,714 | 35,678 |
-| `firmware_timer` | **21,158** | 44.9% | 25,946 | 39,482 |
-| `firmware_partial` | **37,332** | 79.3% | 9,772 | 65,372 |
+| `firmware` | **16,978** | 36.0% | 30,126 | 32,110 |
+| `firmware_interactive` | **35,208** | 74.7% | 11,896 | 56,706 |
+| `firmware_bind` | **21,356** | 45.3% | 25,748 | 37,234 |
+| `firmware_cascade` | **19,072** | 40.5% | 28,032 | 34,378 |
+| `firmware_timer` | **20,684** | 43.9% | 26,420 | 38,154 |
+| `firmware_partial` | **37,896** | 80.5% | 9,208 | 65,984 |
 
 ### `node_count` in every build — M92/T92.23 (2026-11-19)
 
