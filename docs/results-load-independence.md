@@ -81,21 +81,22 @@ by one.
 
 | leg | check | what depends on load | class | status |
 |---|---|---|---|---|
-| launcher `scripts/live/launch.py` | `app.quit` exits within 2000 ms | wall-clock exit time; every `--stop quit` leg | C | open |
-| `live-gate` (all three), `ui_check.py` | click-to-present latency at most 100 ms; frame p95 at most 16 ms | measured latencies | M | open |
-| `wake-gate` | a send wakes an idle window within 5 s | the 5 s counts from process start, so it includes window creation | W | open |
-| `tasks-drive` | ticks, cancels, settles | tick counts against wall clock; a cancel or a settle read must land inside a 400 ms job; 4 s settles | O, W | open |
-| `panic-drive` | a panic screen does not spin | wakes counted as voluntary plus involuntary switches, bound 4 in 2 s | R | open |
-| `windows-drive` | window lifecycle, a daemon's timer | a closed window must reap in 2 s; tick counts against wall clock; one present after fixed sleeps | W, R | open |
-| `motion-present` | motion coalesces, presents follow frames | at least 20 presents in a 1 s drag; exact present counts after fixed sleeps | R, W | open |
-| `present-rate` | an animation presents about once a display interval | rate between 0.5 and 1.25 times the display rate | R | open |
-| `widget-drive` image, video, surface, nav | animation and playback actions | presents per second for a 10 fps image (9 to 11); first change within 250 ms; K84c layout median at most 100 µs; scrub position within one frame while playing | R, M | open |
-| `hot-window-drive` | a swap lands | 2 s polls; a pending build with no swap for 3 s | C | open |
+| launcher `scripts/live/launch.py` | `app.quit` exits within 2000 ms | wall-clock exit time; every `--stop quit` leg | C: the exit within 60 s (`QUIT_HANG_S`), its time printed | fixed |
+| `live-gate` (all three), `ui_check.py` | click-to-present latency at most 100 ms; frame p95 at most 16 ms | measured latencies | M: judged under `FULGURITE_MEASURE=1` (`just ui-budgets`); the gate keeps "every click's frame carried its latency" and "the frames were timed" | fixed |
+| `wake-gate` | a send wakes an idle window | a 5 s deadline counted from process start, so it includes window creation | C: 60 s, the launcher's 120 s | fixed |
+| `tasks-drive` | ticks, cancels, settles | tick counts within one of the wall clock's periods; a cancel or a settle read must land inside a 400 ms job; 4 s settles | R: the tick floors are half the periods (the defect reads about one); the 400 ms-job reads stay, see below | fixed in part |
+| `panic-drive` | a panic screen does not spin; a retry is not handed the screen's time | wakes counted as voluntary plus involuntary switches; 0.2 to 0.5 s sleeps before pixel and tick checks; the retry's clock started after its reply | R: voluntary only (T92.0's rule); W: each check waited for; the clock starts before the retry | fixed |
+| `windows-drive` | window lifecycle, a daemon's timer | a closed window must reap in 2 s; tick counts within one of the wall clock's; one present after fixed sleeps | C: 60 s; R: half the periods | fixed in part |
+| `motion-present` | motion coalesces, presents follow frames | setup floors of 20 redraws and 20 presents a second; exactly one present after one 0.6 s sleep | R: floors 5 and 3, which only prove the input landed; W: the present is waited for, then the old 0.6 s for a second | fixed |
+| `present-rate` | an animation presents at most 1.25 times the display rate | a setup floor of half the display rate, which load can push a running spinner under | R: the floor is a tenth; the ceiling, which load cannot cross, is unchanged | fixed |
+| `widget-drive` image, video, surface, nav | animation and playback actions | presents for a 10 fps image 9 to 11 over a slept second; first change within 250 ms; K84c layout median at most 100 µs; scrub position within one frame while playing; 0.15 s setup sleeps | R: at most one present a 100 ms frame over the span measured, at least 3; W: the first change waited for (the press that must not play keeps 250 ms); the scrub bound carries the reads' own time; M: K84c's median under `FULGURITE_MEASURE=1` only | fixed |
+| `widget-drive` harness (`scripts/drive/harness.py`) | `ui.lint` gains nothing; D6, the damaged frame equals a full repaint | the lint read and D6's settle (3 s at most, then the last read) could land mid-transition: W1001, W1003, W1005 and one Toast D6 diff, 1 to 5 actions of 185 a Boundaries leg under 64 busy loops, none quiet | W: on the failing path only, settle with the 60 s ceiling and read again; a finding the settled frame still has is the action's | fixed |
+| `hot-window-drive` | a swap lands; a panel's timer redraws it and not the primary | 2 s polls; three panel presents within one 1.2 s sleep, which failed at 4x oversubscription (16 redraws that presented nothing) | W: the three presents waited for, the primary held unchanged over the same span; the 2 s polls stay, open | fixed in part |
 | `gpu-parity` | parity, drop switch | 3 s settles; 4 to 8 retries in 3 s idle | W, R | open |
 | `resume-drive` | resume reloads images | a fixed-clock hook at 4 and 8 s from process start; a slow launch puts the first shot after it | W | open |
 | `shader-drive` | shader resume | a hook at 10 s from process start | W | open |
-| `idle-count 15` | an idle window does not wake | the timer floor is one frame per 120 ms period with no slack | R | open |
-| `a11y-drive`, `tray-drive`, `device-lost`, `windows-rss`, `mobile-drive` | various | 3 to 10 s polls; the tray's Quit must exit in 2 s | C | open |
+| `idle-count 15` | an idle window does not wake; a timer keeps drawing | the timer floor is one frame per 120 ms period | counts, already (T92.0); the floor has 2x headroom: under 64 busy loops the timer read 250 frames for 125 periods, covered 252 | measured, unchanged |
+| `a11y-drive`, `tray-drive`, `device-lost`, `windows-rss`, `mobile-drive` | various | 3 to 10 s polls; the tray's Quit must exit in 2 s | C: the tray's exit within 60 s; the 3 to 10 s polls stay, open | fixed in part |
 | `consumers-rss` | idle memory | values printed, not judged; the quiet-machine wait is in the timed modes only | — | no verdict |
 
 ## Measured under load
@@ -130,6 +131,16 @@ other agents' builds beside it).
 | winit `agent_transport.rs` clipboard cases | the press never asks for the read: both cases fail; under the old wait the refusal case passed | pass | 8/8 |
 | `readback_cost` | a bound of 0 under `FULGURITE_MEASURE=1`: "K88c fired"; unset, the same test passes | lavapipe only (the NVIDIA driver is not loaded) | not judged under `just gpu` |
 
+## The live legs, quiet and loaded
+
+`DISPLAY=:73` (Xephyr), `FULGURITE_ALLOW_SKIP=1` because the NVIDIA
+driver is not loaded (`gpu-parity` skips 77).
+
+| run | load | result |
+|---|---|---|
+| `just live` before the changes | quiet (load 10 to 25 from other agents) | 21 of 23 passed, `gpu-parity` skipped; `consumers-rss` failed on a binary its own build no longer makes, which `6cbbc9eb` fixed beside this work |
+| `just live` with the script changes | 64 busy loops (load 64 to 110) | 17 passed: the two live-gate legs on this doc's own first proxy (all five clicks timed, itself a race, now at least one); `widget-drive` on one Menu lint read (W1001, see below); `hot-window-drive` while a second set of 64 loops ran by mistake (load 110), now a wait; `consumers-rss` as above |
+
 ## What doing it found
 
 - **A long poll can be satisfied by the wrong event.** Replacing the
@@ -145,6 +156,14 @@ other agents' builds beside it).
   "nothing pasted", so the wait ended on the first read. Under load the
   read came first, and one case's "the read was answered" held for a
   read that had not been. Found as 1 failure in 8 loaded runs.
+- **A transient read as a finding.** The widget drive's lint and its D6
+  full-repaint check read the window as it stands, and under load the
+  read came mid-transition: a sheet sliding in outside its parent, a
+  field mid-resize, a toast mid-slide. Quiet runs never saw them because
+  the transitions had ended by the time the read came. Now each is read
+  again on a settled window before it fails, which keeps a persistent
+  finding red and drops a transient one. Settling every action that long
+  would not work, because a looping animation never settles.
 - **A process-wide cap shared between tests.** `transport::MAX_REFUSALS`
   counts refusals for the whole process, and the drip tests' refusals,
   still alive beside the seventeenth-connection test, filled it; its

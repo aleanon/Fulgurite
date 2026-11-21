@@ -289,7 +289,12 @@ class Ctx:
         return self.c.rpc("input.hover", selector=sel or self.sel)
 
 
-def _settled_hash(c: AgentClient, rect) -> dict:
+#: How long a re-check on the failing path waits for the window to settle
+#: before it is a hang (docs/results-load-independence.md).
+HANG_S = 60
+
+
+def _settled_hash(c: AgentClient, rect, ceiling: float = 3.0) -> dict:
     """The rect's hash once two reads agree, with a `ui.waitSettled`
     between them -- which pumps, so a frame the last input scheduled is
     drawn before the second read; at most 3 s. It polled every 100 ms,
@@ -299,7 +304,7 @@ def _settled_hash(c: AgentClient, rect) -> dict:
     hold still, and waiting for `settled` waited the toast away (the
     scale-2 leg at 59c32d3)."""
     import time
-    end = time.time() + 3.0
+    end = time.time() + ceiling
     prev = c.rpc("ui.regionHash", rect=rect)
     while time.time() < end:
         c.rpc("ui.waitSettled")
@@ -801,6 +806,19 @@ def run_widget(c: AgentClient, widget: str, sel: str, actions: list[Action],
             if c.rpc("app.repaintAll").get("repainted"):
                 h1 = c.rpc("ui.regionHash", rect=win)
                 if h0.get("hash") != h1.get("hash"):
+                    # **Once more, settled for as long as it takes.** The
+                    # settle above gives up after 3 s, so on a loaded
+                    # machine its frame could still be in flight (a toast
+                    # sliding in) when the repaint drew a later state: one
+                    # Toast action of 185 under 64 busy loops. A seam left
+                    # by a damage rect persists across a settle; a frame in
+                    # flight does not (docs/results-load-independence.md).
+                    s0 = c.rpc("ui.screenshot")
+                    h0 = _settled_hash(c, win, HANG_S)
+                    s0 = c.rpc("ui.screenshot")
+                    c.rpc("app.repaintAll")
+                    h1 = c.rpc("ui.regionHash", rect=win)
+                if h0.get("hash") != h1.get("hash"):
                     where = _dump_diff(widget, a.name, s0, c.rpc("ui.screenshot"))
                     raise Failed(f"{widget}/{a.name}: the damaged frame differs from a full "
                                  f"repaint of the same state, over the window {win}; {where}")
@@ -904,6 +922,17 @@ def run_widget(c: AgentClient, widget: str, sel: str, actions: list[Action],
 
         # lint stays clean
         after = c.lint().get("findings", [])
+        if len(after) > before_lint and [f for f in after[before_lint:] if f.get("code") not in a.expects_lint]:
+            # **Read again once the window has settled** (on the failing
+            # path only). The auditor reads the frame as it stands, and on
+            # a loaded machine the read landed mid-transition: a sheet
+            # sliding in outside its parent (W1003), a field mid-resize
+            # (W1005), a menu's trigger mid-close (W1001) -- three actions
+            # of 185 under 64 busy loops, none in a quiet run. A finding
+            # the settled frame still has is the action's
+            # (docs/results-load-independence.md).
+            _settled_hash(c, _region_rect(ctx, "window"), HANG_S)
+            after = c.lint().get("findings", [])
         if len(after) > before_lint:
             # **Name the findings that are new, by key** — M55. The list
             # is ordered by node index, not by age, so `after[before:]`
