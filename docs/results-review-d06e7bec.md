@@ -1691,6 +1691,12 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Showing: `docs/results-embedded.md`, "M92 Phase F's firmware cost". Not bisected.
 - Fix: Find what `firmware_bind` now links (`just firmware-size`'s symbol list against T92.60's); decide on the number.
 
+**R-g-close-66: a GPU window with no refresh rate presents as fast as the loop goes under Xephyr**
+- Severity S3. Goal: resources. Location: `crates/fulgurite/src/pacing.rs` (`interval`), `scripts/present_rate.sh`'s GPU leg. Task: T92.56 (its pacing half), found by T92.67.
+- Claim: `pacing::interval(None, true)` is zero, on the reasoning that a vsynced backend's present waits for the refresh. A swapchain's FIFO waits only for the vblanks the server sends, and Xephyr sends none (R-close-7's finding), so a moving frame on the GPU backend there asks at once again: `just present-rate`'s GPU leg fails, and the bound it fails is the one T91.85 set for exactly this case.
+- Showing: `just present-rate` on llvmpipe (the NVIDIA driver not loaded), at the parent of T92.67 (`da0faa04`): "216.5 presents per second, past 75.0", with about 3,600 redraws a second that presented nothing and `interval_ms` 0. With T92.67 the same, 211.9. `docs/results-frame-cost.md`, "Covered".
+- Fix: Not designed. The two shapes: keep `FALLBACK_INTERVAL` as the bound when no rate is reported and let only a platform that reports its rate go faster; or decide "vsynced" from a present that is seen to wait (its time), not from the backend kind.
+
 **R-g-close-67: the measurer keeps the layout of the last text it shaped**
 - Severity S3. Goal: resources. Location: `crates/fulgurite-shell/src/text.rs` (`FontMetrics`, fontdue's `Layout`). Task: T92.70, found by its arm.
 - Claim: `FontMetrics` lays a text out in a fontdue `Layout` it keeps and never shrinks, a glyph record per character, so a large document's layout stays on the heap after the widget that asked for it is gone.
