@@ -977,7 +977,8 @@ impl<W: Widget, S: TextStorage> TooltipTable<W, S> {
     const ARRAY: [NodeDesc; MAX_SURFACE_NODES] = {
         assert!(Self::N <= MAX_SURFACE_NODES, "Tooltip exceeds MAX_SURFACE_NODES");
         let mut t = [NodeDesc::EMPTY; MAX_SURFACE_NODES];
-        t[0] = NodeDesc::new(1, NO_PARENT, 0, 2, NodeDesc::CONTAINER);
+        // It opens from its content's `hovered` bit (M92/T92.62).
+        t[0] = NodeDesc::new(1, NO_PARENT, 0, 2, NodeDesc::CONTAINER | NodeDesc::READS_HOVER);
         fulgurite::widget::splice_child(&mut t, 1, W::SUB_TABLE, 0);
         let tip_at = 1 + W::NODE_COUNT;
         fulgurite::widget::splice_child(

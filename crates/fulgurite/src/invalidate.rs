@@ -80,6 +80,11 @@
 //! shade was resolved. [`Everything`] lays out every node regardless,
 //! which is why the oracle, whose session never hovered, did not see it
 //! (`docs/plan-appearance.md` T25.0).
+//!
+//! **A hover only where something shows it** (M92/T92.62): a node whose
+//! style dims or blends on hover, a container, or one under an ancestor
+//! carrying `NodeDesc::READS_HOVER` (`crate::driver::shows_hover`). A
+//! hover between two plain labels marks nothing and the frame is idle.
 
 use core::ops::Range;
 

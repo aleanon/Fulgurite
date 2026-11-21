@@ -354,6 +354,39 @@ impl PointerFocus {
             focus_visible: input.focus_visible,
         }
     }
+
+    /// Everything but the hover, for the idle skip: a hover that
+    /// [`shows_hover`] says nothing shows marks nothing, and the skip's
+    /// own check of the marks covers one that does (M92/T92.62).
+    fn except_hover(self) -> Self {
+        PointerFocus { hovered: None, ..self }
+    }
+}
+
+/// Whether a change of node `n`'s `hovered` bit can change what is drawn
+/// — M92/T92.62 (R-g-frame-3): its style dims or blends on hover
+/// (`hover_dim`, `transition`), it is a container (its hit may have
+/// landed on content off the table, a repeater's row), or it or an
+/// ancestor carries [`NodeDesc::READS_HOVER`]. `None`, or an index the
+/// table no longer has, shows nothing.
+pub fn shows_hover(table: &[NodeDesc], styles: &[Style], n: Option<u32>) -> bool {
+    let Some(n) = n.map(|n| n as usize).filter(|&n| n < table.len() && n < styles.len()) else {
+        return false;
+    };
+    let s = &styles[n];
+    if s.hover_dim > 0.0 || s.transition > 0 || table[n].flags & NodeDesc::CONTAINER != 0 {
+        return true;
+    }
+    let mut k = n;
+    loop {
+        if table[k].flags & NodeDesc::READS_HOVER != 0 {
+            return true;
+        }
+        match table[k].parent {
+            p if (p as usize) < table.len() => k = p as usize,
+            _ => return false,
+        }
+    }
 }
 
 /// Mark the subtree rooted at node `i`, if there is one and it is still
@@ -776,14 +809,26 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
     /// shade, and `Everything` hid it. Marked precisely, because unlike
     /// a handler the blast radius is known: a pointer-state bit changes
     /// what exactly one node paints.
-    fn mark_pointer_focus<A: App>(&mut self, input: &InputState, before: PointerFocus) -> PointerFocus {
+    ///
+    /// **A hover is marked only where something shows it** — M92/T92.62
+    /// (R-g-frame-3). Most nodes paint nothing different when the pointer
+    /// is over them (a plain `Label` has `hover_dim` 0), and marking them
+    /// cost the frame a whole place and paint for no pixel. So the old and
+    /// the new hovered node are marked when [`shows_hover`] says one of
+    /// them can show it, and otherwise the bit moves in the state array
+    /// (where dispatch wrote it, and where the agent reads it) and the
+    /// frame is idle.
+    fn mark_pointer_focus<A: App>(&mut self, input: &InputState, styles: &[Style], before: PointerFocus) -> PointerFocus {
         let after = PointerFocus::of(input);
         if after != before {
             let table = <A::Tree as Widget>::SUB_TABLE;
             let inv = &mut self.invalidation;
             if after.hovered != before.hovered {
-                mark_node(inv, table, before.hovered);
-                mark_node(inv, table, after.hovered);
+                for n in [before.hovered, after.hovered] {
+                    if shows_hover(table, styles, n) {
+                        mark_node(inv, table, n);
+                    }
+                }
             }
             if after.pressed != before.pressed {
                 mark_node(inv, table, before.pressed);
@@ -811,7 +856,7 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
         if handled {
             self.mark_handled::<A>(&consumed);
         }
-        self.mark_pointer_focus::<A>(p.input, before);
+        self.mark_pointer_focus::<A>(p.input, p.styles, before);
         handled
     }
 
@@ -850,7 +895,7 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
         if handled {
             self.mark_handled::<A>(&consumed);
         }
-        let after = self.mark_pointer_focus::<A>(p.input, before);
+        let after = self.mark_pointer_focus::<A>(p.input, p.styles, before);
 
         // 7. Deferred results, before `update`, so a message and the
         // bindings that present it settle in one frame (M28/T28.2).
@@ -884,7 +929,7 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
         // that can skip.
         if I::CAN_SKIP
             && !handled
-            && after == before
+            && after.except_hover() == before.except_hover()
             && !applied_changed
             && !self.arenas_dirty
             && self.invalidation.marks() == Marks::default()

@@ -95,6 +95,18 @@ impl NodeDesc {
     /// inside an arena its deferral names a main-table node again — the
     /// defect this exists to fix.
     pub const DEFERS: u8 = 1 << 5;
+    /// **This node's layout or paint reads a descendant's `hovered` bit**
+    /// — M92/T92.62 (R-g-frame-3).
+    ///
+    /// The host marks a node whose hover bit moved only where something
+    /// can show it: the node's own style dims or blends on hover, or the
+    /// node is a container, or an ancestor carries this bit. Otherwise a
+    /// hover is a frame that changes no pixel, and the idle skip takes it.
+    /// `Tooltip` sets it on its own entry, because it opens from its
+    /// content's bit. **A widget that reads the bit without it** keeps
+    /// last frame's look under `Boundaries` while `Everything` shows the
+    /// new one, which the shadow oracle reports.
+    pub const READS_HOVER: u8 = 1 << 6;
 
     /// Placeholder for const table construction; every slot is overwritten.
     pub const EMPTY: NodeDesc = NodeDesc::new(0, NO_PARENT, 0, 0, 0);

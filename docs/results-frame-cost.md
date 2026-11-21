@@ -853,3 +853,30 @@ by start instead of end left it green. A second model of thirty-two
 slots over 200 nodes holds up to 30 ranges (asserted at nine or more)
 and went red under that injection with 1,333,993 disagreements of
 20,100,000; an insertion that did not keep the order went red in both.
+
+### An event that changes nothing (T92.62, R-g-frame-3, R-g-frame-4)
+
+**(a) A hover nothing shows** (R-g-frame-3). The host marked the old and
+the new hovered node whenever the pointer crossed from one to another,
+so the frame laid out, placed and painted. Counts, not clocks
+(`crates/fulgurite-shell/tests/idle_pump.rs`): a move between two plain
+labels ran **1 place and 1 paint, 0 skipped** on the parent, and runs
+**0, 0 and 1** with the fix. A hovered node is marked only where
+something shows it (`driver::shows_hover`): its style dims or blends on
+hover, it is a container, or it or an ancestor carries
+`NodeDesc::READS_HOVER`, which `Tooltip` sets. The four accepting legs
+each paint once under `Boundaries` and agree with `Everything` frame for
+frame: two buttons (the shade moves, 226 → 198 grey), a label with a
+transition, a tooltip's plain content (it opens after a rest and closes
+when the pointer leaves, the same under both), and the agent reading
+the hover after a skipped frame (`crates/fulgurite-agent/tests/hover_skipped.rs`).
+Each goes red by name under its own injection: no `READS_HOVER` ("a
+hover onto a tooltip's content was not laid out", 0 paints), no
+`transition` (0 paints), nothing shows (node 1's shade differs from the
+oracle's), dispatch not clearing the old bit (the agent reads both
+hovered).
+
+The frame arm (K3), against T92.61's tree (eight interleaved
+invocations, load 3.1 to 3.7): `idle (floor)` 52.95 µs against a parent
+maximum of 58.20; `ALL rows: +paint` 1,246.6 against 1,275.3; `+render
+(damage)` 73.15 against 73.80.

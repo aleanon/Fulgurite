@@ -95,6 +95,10 @@ host compares that state before and after the queue drains and marks
 exactly the node the pointer or focus left and the one it reached. Before
 M25/T25.0 nothing marked it, and a host that skips clean subtrees painted
 a hovered button in its resting colour (`docs/plan-appearance.md` T25.0).
+A hover is marked only where something can show it (M92/T92.62): a style
+that dims or blends on hover, a container, or an ancestor that reads the
+bit (`NodeDesc::READS_HOVER`, which a tooltip carries). A pointer moving
+between two plain labels is an idle frame.
 
 And a frame with nothing to do does nothing: `format_into` compares
 before it writes, so a frame in which no binding changed anything is
