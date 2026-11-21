@@ -168,6 +168,77 @@ fn main() {
         );
     }
 
+    // ---- a `List` is O(N) — M92/T92.63 (R-g-frame-7) --------------------
+    //
+    // A `List` lays out, hits and culls every row on every pass that
+    // reaches it, and a mark on it tells every row that everything
+    // changed. Three rows, each at 100 and 10,000 rows of a two-label row,
+    // so the scaling is read from the pair rather than inferred: the list
+    // marked (one row's text changed, which is how an application must say
+    // it, with no per-row mark); a label beside a clean list marked (the
+    // list is laid out because its parent is, and asks every row); and a
+    // `PointerMove` over the last row through `pass::dispatch` (the hit
+    // walks the rows from the first).
+    for rows in [100usize, 10_000] {
+        let mut lapp = ListApp::default();
+        lapp.ui.list = fulgurite::hatch::List::new(
+            (0..rows)
+                .map(|k| {
+                    let mut r = ListRow::default();
+                    r.a.set(format!("row {k}"));
+                    r.b.set("ok".to_owned());
+                    r
+                })
+                .collect(),
+        );
+        let lstyles: Vec<Style> = pass::default_styles(&lapp.ui);
+        let mut lst = vec![NodeState::default(); ListUi::NODE_COUNT];
+        let tall = Constraints { min_w: 0.0, max_w: 800.0, min_h: 0.0, max_h: 1.0e7 };
+        let lay = |lapp: &mut ListApp, lst: &mut [NodeState], changed: Changed<'_>| {
+            let mut m = BlockMetrics;
+            let mut cx = LayoutCx::with_changed(&mut m, changed);
+            lapp.ui.layout(&mut cx, tall, &lstyles, lst, 0);
+        };
+        for _ in 0..3 {
+            lay(&mut lapp, &mut lst, Changed::ALL);
+        }
+        lapp.ui.place(fulgurite::Point::default(), &lstyles, &mut lst, 0);
+        let ltable = <ListUi as Widget>::SUB_TABLE;
+        let list_at = fulgurite::style::index_of_wid(ltable, "list").expect("#list");
+        let side_at = fulgurite::style::index_of_wid(ltable, "side").expect("#side");
+        let h = lst[list_at].size.h;
+        assert!(h > rows as f32 * 10.0, "setup: the list is {h} px tall for {rows} rows; it did not lay its rows out");
+        let mut flip = false;
+        let marked = best(200, || {
+            flip = !flip;
+            lapp.ui.list.items[rows / 2].a.set(if flip { "changed".to_owned() } else { format!("row {}", rows / 2) });
+            let mut b: Boundaries<16> = Boundaries::default();
+            b.clear();
+            b.mark(list_at..list_at + 1);
+            lay(&mut lapp, &mut lst, b.view());
+        });
+        let beside = best(200, || {
+            let mut b: Boundaries<16> = Boundaries::default();
+            b.clear();
+            b.mark(side_at..side_at + 1);
+            lay(&mut lapp, &mut lst, b.view());
+        });
+        lapp.ui.place(fulgurite::Point::default(), &lstyles, &mut lst, 0);
+        let last = lapp.ui.list.item_state(rows - 1, 0);
+        let mv = fulgurite::Event::PointerMove { x: last.pos.x + 4.0, y: last.pos.y + last.size.h / 2.0 };
+        let mut linput = fulgurite::event::InputState::default();
+        let hit = best(2000, || {
+            let _ = pass::dispatch(&mut lapp, &lstyles, &mut lst, &mut linput, &mv);
+        });
+        assert_eq!(linput.hovered, Some(list_at as u32), "setup: the move over the last row did not land on the list");
+        println!(
+            "{:<34}{marked:9.2} us   one row changed, the list marked ({rows} rows)",
+            format!("List<{rows}>, marked")
+        );
+        println!("{:<34}{beside:9.2} us   a label beside it marked", format!("List<{rows}>, sibling marked"));
+        println!("{:<34}{hit:9.2} us   PointerMove over the last row", format!("List<{rows}>, dispatch"));
+    }
+
     // ---- place and dispatch — M26/T26.0 --------------------------------
     //
     // Measured after the rows above so the tree is laid out, which is the
@@ -291,6 +362,29 @@ struct ClickTen10App {
     ui: ClickTen10,
     #[state]
     clicks: u64,
+}
+
+/// One row of the `List` arms (M92/T92.63).
+#[derive(fulgurite::StaticTree, Default)]
+#[widget(row, spacing = 4.0)]
+struct ListRow {
+    a: fulgurite_widgets::ops::Label<String>,
+    b: fulgurite_widgets::ops::Label<String>,
+}
+
+#[derive(fulgurite::StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct ListUi {
+    #[widget_id("side")]
+    side: fulgurite_widgets::ops::Label,
+    #[widget_id("list")]
+    list: fulgurite::hatch::List<ListRow>,
+}
+
+#[derive(fulgurite::App, Default)]
+struct ListApp {
+    #[tree]
+    ui: ListUi,
 }
 
 /// Two nodes: the smallest tree a pointer can hover — M44/T44.6.

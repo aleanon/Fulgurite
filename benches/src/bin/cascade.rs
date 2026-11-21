@@ -101,6 +101,38 @@ fn main() {
         styles.len() as u64
     });
 
+    // ---- M92/T92.63: the sheet swept (R-g-frame-9) ---------------------
+    //
+    // `cascade_range` tests every rule against every node, so a sheet of R
+    // rules costs about nodes x R. Real sheets are mostly `Id` rules (the
+    // showcase's `.lss` has 111), and an `Id` rule can match only the
+    // nodes carrying its id, so bucketing them by id would leave each one
+    // to the nodes it names. **The ceiling** is what the `Id` rules cost
+    // here: `Ten10` carries no ids, so a bucketed cascade would pay them
+    // nothing, and the `Kind`-only row (the showcase sheet's three `Kind`
+    // rules) is that floor. Each row is the showcase shape scaled: R - 3
+    // `Id` rules, then the three `Kind` rules.
+    let kinds: Vec<Rule> = showcase[24..].to_vec();
+    assert_eq!(kinds.len(), 3, "setup: the showcase sheet's Kind rules");
+    bench("cascade_deep (3 Kind rules, the floor)", 20_000, || {
+        fulgurite::style::cascade_deep(&mut app, &kinds, &mut styles);
+        styles.len() as u64
+    });
+    for r in [10usize, 50, 100, 400] {
+        let mut sheet: Vec<Rule> = (0..r - 3)
+            .map(|k| {
+                let id: &'static str = Box::leak(format!("id{k}").into_boxed_str());
+                Rule::new(Selector::Id(id), Patch::new().padding(Edges::all(4.0)).font_size(13.0))
+            })
+            .collect();
+        sheet.extend(kinds.iter().copied());
+        assert_eq!(sheet.len(), r, "setup: the sweep's sheet has {} rules, not {r}", sheet.len());
+        bench(&format!("cascade_deep ({r} rules, {} Id)", r - 3), 20_000, || {
+            fulgurite::style::cascade_deep(&mut app, &sheet, &mut styles);
+            styles.len() as u64
+        });
+    }
+
     // ---- the sheet lint — M26/T26.0 ------------------------------------
     //
     // `lint_sheet_deep` runs on the same event the rows above do: a host
