@@ -286,3 +286,52 @@ fn a_binding_names_the_users_items_not_the_derives_locals() {
     assert_eq!(h.ui.projected.as_str(), "3 42", "`with = changed` did not reach the user's fn");
     assert_eq!(h.ui.formatted.as_str(), "3 42", "`changed()` did not reach the user's fn");
 }
+
+// ---- M92/T92.72 (R-g-close-64): a hook's write is bound in the same update ----
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct PolledUi {
+    #[widget_id("knob")]
+    knob: Fixed,
+    #[widget_id("readout")]
+    readout: Label<String>,
+}
+
+/// A value read off the tree by the hook, the one place a split
+/// application can read a widget's value, and shown through a binding.
+#[derive(AppDerive, Default)]
+#[app(after_update = poll)]
+struct Polled {
+    #[tree]
+    ui: PolledUi,
+    #[bind(ui.readout, "= {}")]
+    value: u32,
+}
+
+fn poll(p: &mut Polled) -> bool {
+    let v = p.ui.knob.w as u32;
+    let changed = v != p.value;
+    p.value = v;
+    changed
+}
+
+/// The hook runs after the bindings, so the value it copied reached the
+/// label one update late: the label read the previous value until the
+/// next update. With the bindings run again when the hook wrote, one
+/// update shows it.
+#[test]
+fn a_value_the_hook_writes_is_bound_in_the_same_update() {
+    use fulgurite::event::App;
+    let mut p = Polled::default();
+    p.ui.knob.w = 549.0;
+    p.update();
+    assert_eq!(p.ui.readout.as_str(), "= 549", "the first update's hook write was not bound");
+    p.ui.knob.w = 552.0;
+    p.update();
+    println!("after one update: state {}, label {:?} (want \"= 552\")", p.value, p.ui.readout.as_str());
+    assert_eq!(p.ui.readout.as_str(), "= 552", "the hook's write reached the label a frame late");
+    // A hook that wrote nothing binds once, as before.
+    p.update();
+    assert_eq!(p.ui.readout.as_str(), "= 552");
+}

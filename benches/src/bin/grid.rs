@@ -441,6 +441,74 @@ fn host_polled(m: &mut dyn TextMeasure) -> BoundedPolled {
 }
 
 /// The centre of `#wid` in the polled twin.
+/// **The same application with the slider's change handler** — M92/T92.72
+/// (R-g-api-3): `Slider::on_change` writes the state's field, which the
+/// binding presents narrowed. No hook. The arm `slider/polled` is read
+/// against.
+mod wired {
+    use super::*;
+    use fulgurite_widgets::Slider;
+
+    #[derive(StaticTree, Default)]
+    #[widget(row, spacing = 4.0)]
+    pub struct TopBar {
+        #[widget_id("formula")]
+        pub formula: Label<String>,
+        #[widget_id("status")]
+        pub status: Label<String>,
+        #[widget_id("bump")]
+        pub bump: Button<split::Cell>,
+        #[widget_id("knob")]
+        pub knob: Slider<split::Cell>,
+    }
+
+    #[derive(StaticTree, Default)]
+    #[widget(column, spacing = 2.0)]
+    pub struct Ui {
+        pub top: TopBar,
+        #[widget_id("sheet")]
+        pub sheet: Sheet,
+        #[widget_id("body")]
+        pub body: Repeat<BodyRow, ()>,
+    }
+
+    #[derive(DeriveApp, Default)]
+    pub struct Grid {
+        #[tree]
+        pub ui: Ui,
+        #[state]
+        #[bind(ui.top.formula, value, "= {}")]
+        pub cell: split::Cell,
+    }
+
+    pub fn app() -> Grid {
+        let mut g = Grid::default();
+        g.ui.top.status.set("Sheet1".into());
+        g.ui.top.bump.label = "+";
+        g.ui.top.bump.on_click = Some(|c: &mut split::Cell, _: &EventCtx| c.value += 1);
+        g.ui.top.knob.on_change = Some(|c: &mut split::Cell, cx: &EventCtx| {
+            if let Some(v) = fulgurite_widgets::slider::changed_to(cx) {
+                c.value = (v * 1000.0) as i64;
+            }
+        });
+        g.ui.body = Repeat::new(ROWS, ROW_H, bind_body);
+        fill_sheet(&mut g.ui.sheet);
+        g
+    }
+}
+
+type BoundedWired = Host<wired::Grid, fulgurite::Incremental, fulgurite::Boundaries<16>>;
+
+fn host_wired(m: &mut dyn TextMeasure) -> BoundedWired {
+    let mut h: BoundedWired = Host::new(wired::app(), W, H);
+    let mut rules = sheet_rules();
+    rules.push(Rule::new(Selector::Id("knob"), Patch::new().width(Length::Fixed(400.0))));
+    h.set_stylesheet(&rules);
+    h.pump_with(m);
+    h.pump_with(m);
+    h
+}
+
 fn polled_centre(h: &BoundedPolled, wid: &str) -> (f32, f32) {
     let s = h.states[fulgurite::style::index_of_wid(<polled::Ui as Widget>::SUB_TABLE, wid).expect("the polled twin's id")];
     (s.pos.x + s.size.w / 2.0, s.pos.y + s.size.h / 2.0)
@@ -1146,9 +1214,10 @@ fn main() {
             if drag {
                 assert!(h.app.ui.top.knob.value() > v0, "setup: the drag did not move the slider ({v0} -> {})", h.app.ui.top.knob.value());
                 assert_eq!(h.app.cell.value, h.app.seen, "setup: the hook did not copy the slider into the state");
-                // **A frame late**: the hook runs after the bindings, so
-                // the bar shows the value the hook copied one frame ago,
-                // and an idle pump brings it level. Printed, once.
+                // **Not a frame late since M92/T92.72** (R-g-close-64):
+                // the hook runs after the bindings, and the bindings run
+                // again when it wrote, so the bar shows the value the hook
+                // copied this frame. Printed, once, beside an idle pump.
                 let shown = h.app.ui.top.formula.as_str().to_owned();
                 pump(&mut h, m);
                 if run == 0 {
@@ -1163,6 +1232,33 @@ fn main() {
         }
         println!();
     }
+
+    // **M92/T92.72 (R-g-api-3): the same drag through `on_change`.** The
+    // knob's handler writes the field the bar binds, so the frame is the
+    // narrowed one and the bar shows the value the frame it moved.
+    for run in 0..RUNS {
+        let mut h = host_wired(m);
+        let at = |h: &BoundedWired, wid: &str| {
+            let s = h.states[fulgurite::style::index_of_wid(<wired::Ui as Widget>::SUB_TABLE, wid).expect("the wired twin's id")];
+            (s.pos.x + s.size.w / 2.0, s.pos.y + s.size.h / 2.0)
+        };
+        let (kx, ky) = at(&h, "knob");
+        let mut x = kx;
+        h.post(fulgurite::Event::down(kx, ky));
+        pump(&mut h, m);
+        let v0 = h.app.ui.top.knob.value();
+        let r = measure(&mut h, ITERS, m, |h, m| {
+            x += 1.0;
+            h.post(fulgurite::Event::PointerMove { x, y: ky });
+            pump(h, m);
+        });
+        assert!(h.app.ui.top.knob.value() > v0, "setup: the drag did not move the slider");
+        assert_eq!(h.app.cell.value, (h.app.ui.top.knob.value() * 1000.0) as i64, "setup: on_change did not write the state");
+        assert_eq!(h.app.ui.top.formula.as_str(), format!("= {}", h.app.cell.value), "the bar did not show the value the frame it moved");
+        r.print("slider/on_change");
+        gap_check(&mut over, "slider/on_change", run, &r);
+    }
+    println!();
 
     // **M92/T92.60 (R-g-close-31): a scroll.** T92.90's kill named a scroll
     // row of this bench, and there was none. One wheel notch of one row

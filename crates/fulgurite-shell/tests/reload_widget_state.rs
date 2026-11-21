@@ -127,7 +127,7 @@ fn rows() -> Vec<Row> {
         Row { name: "Pagination.page", logs_as: "Pagination", read: |p| p.ui.pages.page().to_string(), change: |p| { p.ui.pages.go(4); } },
         Row { name: "Picker.color", logs_as: "Picker", read: |p| p.ui.color.pad.content.color.to_string(), change: |p| p.ui.color.pad.content.color = 3 },
         Row { name: "RichTextEditor.text", logs_as: "RichTextEditor", read: |p| p.ui.editor.input.as_str().to_string(), change: |p| { p.ui.editor.input.set_str("# notes"); } },
-        Row { name: "enum variant + state", logs_as: "Page", read: |p| match &p.ui.page { Page::Home(_) => "Home".into(), Page::Settings(s) => format!("Settings {}", s.value()) }, change: |p| { let mut s = Slider::default(); s.set_value(0.25); p.ui.page = Page::Settings(s); } },
+        Row { name: "enum variant + state", logs_as: "Page", read: |p| match &p.ui.page { Page::Home(_) => "Home".into(), Page::Settings(s) => format!("Settings {}", s.value()) }, change: |p| { let s = Slider::new(0.25); p.ui.page = Page::Settings(s); } },
     ]
 }
 

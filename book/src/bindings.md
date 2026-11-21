@@ -49,7 +49,7 @@ Four declarations, four jobs:
 | `#[bind(ui.value, "count: {}")]` | formats this field into that label, every frame |
 | `#[bind(ui.ratio, "{} of {}", self.total)]` | same, with extra arguments — **the annotated field is always the first** |
 | `#[bind(ui.shout, with = shout)]` | hands it to a `fn(&mut Target, &Source)` instead of formatting |
-| `#[app(after_update = recompute)]` | a `fn(&mut Self) -> bool` run once after all the bindings |
+| `#[app(after_update = recompute)]` | a `fn(&mut Self) -> bool` run once after all the bindings, which run again when it answers `true` |
 
 A field may carry more than one `#[bind]`. The tally in
 `examples/counter-window/src/app.rs` puts two on its single `count`: one
@@ -96,7 +96,10 @@ after every binding has been applied.
 
 The order is the point. Bindings first, then the hook, then layout — so
 the hook sees a tree that already agrees with the state, and nothing
-downstream can see the intermediate frame. *What a frame does* — the
+downstream can see the intermediate frame. **A hook that answers `true`
+runs the bindings again** before layout (M92/T92.72), so state it wrote,
+such as a value copied off a slider, reaches its bound label in the same
+frame rather than the next. *What a frame does* — the
 next part of the book — is the whole sequence.
 
 ## Handlers are plain functions

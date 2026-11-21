@@ -23,7 +23,7 @@ fn the_arrow_driven_widgets_own_their_arrows() {
         ("TextInput", owns(&TextInput::<String>::default())),
         ("TextArea", owns(&TextArea::<String>::default())),
         ("NumberInput", owns(&NumberInput::default())),
-        ("Slider", owns(&Slider::default())),
+        ("Slider", owns(&Slider::<()>::default())),
         ("RangeSlider", owns(&RangeSlider::default())),
         ("SplitPane", owns(&SplitPane::<Label, Label>::default())),
         ("PaneGrid", owns(&PaneGrid::<Label, Label, Label, Label>::default())),

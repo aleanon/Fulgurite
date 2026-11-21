@@ -99,7 +99,7 @@ fn every_leaf_agrees_with_its_seed() {
     n += agrees!(CheckBox<()>, CheckBox::default());
     n += agrees!(Switch<()>, Switch::default());
     n += agrees!(Radio<()>, Radio::default());
-    n += agrees!(Slider, Slider::default());
+    n += agrees!(Slider, Slider::<()>::default());
     n += agrees!(TextInput<String>, TextInput::default());
     n += agrees!(fulgurite_widgets::textarea::TextArea<String>, Default::default());
     n += agrees!(fulgurite_widgets::image::Image, Default::default());

@@ -1139,3 +1139,25 @@ paint and hit test; one row-list core for those is not built.
 thirteen rounded squares; it is two `Painter::line`s, whose ends are
 round on both canvases. `just firmware-delta` against the parent, with
 the rest of group 8: TIMING-G.
+
+**A value the hook writes is bound the frame it is written**
+(R-g-close-64). The derive runs the bindings again when
+`#[app(after_update)]` answers `true`
+(`crates/fulgurite/tests/derive_app.rs`): the label read "= 549" over a
+state of 552 after one update on the parent and reads "= 552"; with the
+second run left out, the first update's write is not bound ("= 0" for
+549). An application with no hook, or no binding, emits nothing more.
+
+**`Slider::on_change`** (R-g-api-3, D14). `Slider<S>` (`S` is `()` for
+a slider nobody handles) runs `on_change` with the new value whenever a
+press, a drag, a key or a reader's action moves it, through
+`Node::take_action`; `slider::changed_to` reads the value. Counted by
+`crates/fulgurite/tests/slider.rs`: a press, two moves of which one
+moved it, and an arrow key run it three times, with the values in
+order; an unwired slider runs nothing. **The arrow key was the defect
+it found (R-g-close-67)**: the pass offers an arrow to the focused node
+first, and that path never asked `take_action`, so a value an arrow
+produced reached no handler; `Video`'s seek track, the route's first
+user, takes its arrows on the same path and was not checked.
+`just grid`, the polled arm's application with the hook replaced by the
+handler (`slider/on_change`), one invocation of eight runs: TIMING-H.

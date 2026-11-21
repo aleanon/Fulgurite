@@ -2901,6 +2901,7 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
         })
         .collect();
 
+    let rebind = if binds.is_empty() { quote! {} } else { quote! { #(#binds)* } };
     let after = after_update.map(|p| {
         quote! {
             // Typed through a binding so a wrong signature is reported
@@ -2921,6 +2922,14 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
             if #hook(self) {
                 #changed = true;
                 #all = true;
+                // **And the bindings run again** — M92/T92.72
+                // (R-g-close-64). The hook runs after them, so state it
+                // wrote (a value copied off a widget, the one place a
+                // split application can read it) reached its bound label
+                // a frame late: the bar read "= 549" over a state of 552.
+                // Only when the hook says it wrote, and only in an
+                // application with both.
+                #rebind
             }
         }
     });

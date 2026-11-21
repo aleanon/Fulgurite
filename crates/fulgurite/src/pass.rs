@@ -1202,6 +1202,11 @@ fn dispatch_at<S: crate::event::App>(
                 let cx = crate::event::EventCtx::for_event_with(f, *ev, mods);
                 if state.tree_mut().node_mut(f as usize).on_event(ev, &cx) {
                     consumed.push(f as usize);
+                    // What the arrow produced, as every other consuming
+                    // path hands it over (M92/T92.72: a slider's
+                    // `on_change` missed its arrow keys).
+                    #[cfg(feature = "std")]
+                    run_taken(state, f as usize, &cx, consumed);
                     return true;
                 }
             }

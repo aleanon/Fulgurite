@@ -171,3 +171,81 @@ fn it_meets_the_pointer_target_floor() {
     let f = F::new();
     assert!(f.st[1].size.h >= 24.0, "{:?}", f.st[1].size);
 }
+
+// ---- M92/T92.72 (R-g-api-3): `on_change` ---------------------------------
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct WiredUi {
+    #[widget_id("vol")]
+    vol: Slider<Wired>,
+}
+
+/// An application whose handler writes the slider's value into its state.
+#[derive(Default)]
+struct Wired {
+    ui: WiredUi,
+    /// Every value `on_change` was run with.
+    seen: Vec<f32>,
+}
+
+impl fulgurite::event::App for Wired {
+    type State = Self;
+    fn state_mut(&mut self) -> &mut Self::State {
+        self
+    }
+    type Msg = fulgurite::event::Never;
+    fn apply(_: &mut Self, m: Self::Msg) -> bool {
+        match m {}
+    }
+    type Tree = WiredUi;
+    fn tree(&self) -> &WiredUi {
+        &self.ui
+    }
+    fn tree_mut(&mut self) -> &mut WiredUi {
+        &mut self.ui
+    }
+}
+
+fn record(w: &mut Wired, cx: &fulgurite::EventCtx) {
+    w.seen.push(fulgurite_widgets::slider::changed_to(cx).expect("on_change ran without a value"));
+}
+
+/// **A moved value runs `on_change` with it** — a press on the track, a
+/// drag under capture, a key; a move that leaves the value where it was
+/// runs nothing, and neither does an unwired slider. Until M92/T92.72 the
+/// slider answered no handler at all and the application polled
+/// `value()` in a hook that marks the whole tree.
+#[test]
+fn a_moved_value_runs_on_change_with_the_new_value() {
+    let mut app = Wired::default();
+    let mut styles = pass::default_styles(&app.ui);
+    fulgurite::style::cascade_deep(
+        &mut WiredUi::default(),
+        &[Rule::new(Selector::Id("vol"), Patch::new().width(Length::Fixed(100.0)))],
+        &mut styles,
+    );
+    let mut st = [NodeState::default(); WiredUi::NODE_COUNT];
+    let mut input = fulgurite::event::InputState::default();
+    pass::layout(&mut app.ui, &styles, &mut st, VIEW);
+    let s = st[1];
+    let (x, y) = (s.pos.x + s.size.w * 0.5, s.pos.y + s.size.h / 2.0);
+    let mut send = |app: &mut Wired, ev: Event| pass::dispatch(app, &styles, &mut st, &mut input, &ev);
+
+    // Unwired: the value moves and nothing runs.
+    assert!(send(&mut app, Event::down(x, y)), "setup: the press was not consumed");
+    send(&mut app, Event::up(x, y));
+    assert!(app.seen.is_empty() && app.ui.vol.value() > 0.4, "an unwired slider ran something");
+
+    app.ui.vol.on_change = Some(record);
+    app.ui.vol.set_value(0.0);
+    send(&mut app, Event::down(x, y));
+    send(&mut app, Event::PointerMove { x: x + 20.0, y });
+    send(&mut app, Event::PointerMove { x: x + 20.0, y });
+    send(&mut app, Event::up(x + 20.0, y));
+    send(&mut app, Event::Key { key: Key::Right, down: true });
+    println!("on_change ran with {:?}; value {}", app.seen, app.ui.vol.value());
+    assert_eq!(app.seen.len(), 3, "a press, one move that moved it, a key: three changes, and the still move none");
+    assert!((app.seen[0] - 0.5).abs() < 0.05 && app.seen[1] > app.seen[0] && app.seen[2] > app.seen[1], "the values handed over: {:?}", app.seen);
+    assert_eq!(*app.seen.last().unwrap(), app.ui.vol.value(), "the last value handed over is not the slider's");
+}

@@ -12,6 +12,27 @@
 //! The rule is the same in both cases and only *looks* opposite:
 //! whoever can invalidate the derived state owns the storage.
 //!
+//! # And it says when the value moved — M92/T92.72 (R-g-api-3)
+//!
+//! **`on_change`**, T92.99's convention (`on_` and the event, an
+//! `Option<fn(&mut S, &EventCtx)>`, `None` until assigned), runs with the
+//! new value whenever a drag, a key or a reader's action moves it, so the
+//! application writes it into its state where a `#[bind]` presents it
+//! narrowed. Until then the only place a split application could copy the
+//! value was `#[app(after_update)]`, and a hook that reports a change
+//! marks the whole tree: `just grid`'s polled slider frame cost twice the
+//! bound one (`docs/results-frame-cost.md`, "An event that changes
+//! nothing"). This reopens M57's "`Slider::on_change`, not built" and B8
+//! of `docs/text-and-scrolling-decisions.md`, on D14's condition.
+//!
+//! **Behind `std`.** The value reaches the handler through
+//! `Node::take_action`, the core's route for a value a gesture produced,
+//! which is `std`'s (the firmware dispatches presses and links none of
+//! it). On the `alloc` and leaf tiers the field does not exist and the
+//! application reads `value()`, as before. Unwired, a slider still moves:
+//! it is not one of the controls `W1014` reports, whose press does
+//! nothing without a handler.
+//!
 //! # Why this needed a routing change
 //!
 //! A drag has to keep reaching the control it started on after the
@@ -37,7 +58,22 @@ use fulgurite::widget::{Node, Widget};
 use fulgurite::{Constraints, LayoutCx, Point, Size};
 
 /// A value in `0.0..=1.0`, dragged or stepped.
-pub struct Slider {
+///
+/// `S` is the state its change handler writes; `()` for a slider nobody
+/// handles, which every tree's handlers accept (the impl of `Handlers`
+/// below says how).
+pub struct Slider<S: 'static = ()> {
+    /// Run when the value moved, with the new value in `ctx.event`
+    /// ([`changed_to`] reads it) — M92/T92.72. `std` only (the module's
+    /// docs say why).
+    #[cfg(feature = "std")]
+    pub on_change: Option<fn(&mut S, &EventCtx)>,
+    /// A value moved by the event `on_event` just consumed, for
+    /// `take_action`.
+    #[cfg(feature = "std")]
+    pending: bool,
+    #[cfg(not(feature = "std"))]
+    _state: core::marker::PhantomData<fn(&mut S)>,
     value: f32,
     /// How far an arrow key moves it. A slider only draggable by mouse
     /// is not an accessible slider.
@@ -71,16 +107,43 @@ pub struct Slider {
     grab: f32,
 }
 
-impl Default for Slider {
+impl<S: 'static> Default for Slider<S> {
     fn default() -> Self {
-        Slider { value: 0.0, step: 0.05, track_w: 0.0, knob: 0.0, grab: 0.0,
+        Slider {
+            #[cfg(feature = "std")]
+            on_change: None,
+            #[cfg(feature = "std")]
+            pending: false,
+            #[cfg(not(feature = "std"))]
+            _state: core::marker::PhantomData,
+            value: 0.0, step: 0.05, track_w: 0.0, knob: 0.0, grab: 0.0,
             label: fulgurite::widget::SpokenName::NONE,
         }
     }
 }
 
+/// The value a slider's `on_change` was run with: what `take_action`
+/// handed over, `0.0..=1.0` — M92/T92.72. `None` for any other event.
+pub fn changed_to(ctx: &EventCtx) -> Option<f32> {
+    match ctx.event {
+        Event::Action { action: fulgurite::Action::SetValue(v), .. } if v.is_finite() => Some(clamp01(v)),
+        _ => None,
+    }
+}
+
 impl Slider {
+    /// A slider at `value`, clamped, that nobody handles.
+    /// [`with_value`](Slider::with_value) builds one whose `on_change`
+    /// writes a state `S`: a default type parameter is not inferred in an
+    /// expression, so this one names `()`.
     pub fn new(value: f32) -> Self {
+        Slider::with_value(value)
+    }
+}
+
+impl<S: 'static> Slider<S> {
+    /// A slider at `value`, clamped, for state `S`.
+    pub fn with_value(value: f32) -> Self {
         Slider { value: clamp01(value), ..Slider::default() }
     }
 
@@ -111,6 +174,65 @@ impl Slider {
     fn knob_x(&self) -> f32 {
         self.knob / 2.0 + (self.track_w - self.knob).max(0.0) * self.value
     }
+
+    /// What an event does to the value — `on_event`'s answer, before it
+    /// decides whether `on_change` runs.
+    fn respond(&mut self, ev: &Event, cx: &EventCtx) -> bool {
+        match ev {
+            Event::PointerDown { .. } => {
+                // On the knob: keep where it was grabbed. On the track:
+                // jump the knob's centre there.
+                let off = cx.local.x - self.knob_x();
+                self.grab = if off.abs() <= self.knob / 2.0 { off } else { 0.0 };
+                self.set_value(self.at(cx.local.x));
+                // Consumed even when the value did not move: the press
+                // still claims the gesture, and returning false here
+                // would hand the drag to an ancestor.
+                true
+            }
+            Event::PointerMove { .. } => self.set_value(self.at(cx.local.x)),
+            Event::Key { key: Key::Left, down: true } => {
+                let v = self.value - self.step;
+                self.set_value(v)
+            }
+            Event::Key { key: Key::Right, down: true } => {
+                let v = self.value + self.step;
+                self.set_value(v)
+            }
+            // Up/Down as well as Left/Right, and a page is ten steps —
+            // M57/B14; only the horizontal arrows moved it.
+            Event::Key { key: Key::Up, down: true } => {
+                let v = self.value + self.step;
+                self.set_value(v)
+            }
+            Event::Key { key: Key::Down, down: true } => {
+                let v = self.value - self.step;
+                self.set_value(v)
+            }
+            Event::Key { key: Key::PageUp, down: true } => {
+                let v = self.value + self.step * 10.0;
+                self.set_value(v)
+            }
+            Event::Key { key: Key::PageDown, down: true } => {
+                let v = self.value - self.step * 10.0;
+                self.set_value(v)
+            }
+            Event::Key { key: Key::Home, down: true } => self.set_value(0.0),
+            Event::Key { key: Key::End, down: true } => self.set_value(1.0),
+            // What a screen reader asks (M54/T54.4), one step as an arrow
+            // key takes, and published in `observe` — each one here.
+            Event::Action { action: fulgurite::Action::Increment, .. } => {
+                let v = self.value + self.step;
+                self.set_value(v)
+            }
+            Event::Action { action: fulgurite::Action::Decrement, .. } => {
+                let v = self.value - self.step;
+                self.set_value(v)
+            }
+            Event::Action { action: fulgurite::Action::SetValue(v), .. } => self.set_value(*v),
+            _ => false,
+        }
+    }
 }
 
 /// `0.0..=1.0`, with NaN mapped to 0.0.
@@ -133,7 +255,7 @@ fn clamp01(v: f32) -> f32 {
     }
 }
 
-impl Widget for Slider {
+impl<S: 'static> Widget for Slider<S> {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
@@ -177,7 +299,7 @@ impl Widget for Slider {
 /// Logical pixels; 24 is the WCAG 2.5.8 pointer-target floor.
 const H: f32 = 24.0;
 
-impl Node for Slider {
+impl<S: 'static> Node for Slider<S> {
     fulgurite::node_count!();
     /// Arrows move a value, so they never leave this control
     /// (M44/T44.1; [`Node::owns_arrows`]).
@@ -250,60 +372,22 @@ impl Node for Slider {
     /// the ones after the pointer has left the control, which is the
     /// half a plain hit test cannot do.
     fn on_event(&mut self, ev: &Event, cx: &EventCtx) -> bool {
-        match ev {
-            Event::PointerDown { .. } => {
-                // On the knob: keep where it was grabbed. On the track:
-                // jump the knob's centre there.
-                let off = cx.local.x - self.knob_x();
-                self.grab = if off.abs() <= self.knob / 2.0 { off } else { 0.0 };
-                self.set_value(self.at(cx.local.x));
-                // Consumed even when the value did not move: the press
-                // still claims the gesture, and returning false here
-                // would hand the drag to an ancestor.
-                true
-            }
-            Event::PointerMove { .. } => self.set_value(self.at(cx.local.x)),
-            Event::Key { key: Key::Left, down: true } => {
-                let v = self.value - self.step;
-                self.set_value(v)
-            }
-            Event::Key { key: Key::Right, down: true } => {
-                let v = self.value + self.step;
-                self.set_value(v)
-            }
-            // Up/Down as well as Left/Right, and a page is ten steps —
-            // M57/B14; only the horizontal arrows moved it.
-            Event::Key { key: Key::Up, down: true } => {
-                let v = self.value + self.step;
-                self.set_value(v)
-            }
-            Event::Key { key: Key::Down, down: true } => {
-                let v = self.value - self.step;
-                self.set_value(v)
-            }
-            Event::Key { key: Key::PageUp, down: true } => {
-                let v = self.value + self.step * 10.0;
-                self.set_value(v)
-            }
-            Event::Key { key: Key::PageDown, down: true } => {
-                let v = self.value - self.step * 10.0;
-                self.set_value(v)
-            }
-            Event::Key { key: Key::Home, down: true } => self.set_value(0.0),
-            Event::Key { key: Key::End, down: true } => self.set_value(1.0),
-            // What a screen reader asks (M54/T54.4), one step as an arrow
-            // key takes, and published in `observe` — each one here.
-            Event::Action { action: fulgurite::Action::Increment, .. } => {
-                let v = self.value + self.step;
-                self.set_value(v)
-            }
-            Event::Action { action: fulgurite::Action::Decrement, .. } => {
-                let v = self.value - self.step;
-                self.set_value(v)
-            }
-            Event::Action { action: fulgurite::Action::SetValue(v), .. } => self.set_value(*v),
-            _ => false,
+        let before = self.value;
+        let consumed = self.respond(ev, cx);
+        // A value that moved is handed to `on_change` (M92/T92.72): the
+        // pass takes it once, after this answers.
+        #[cfg(feature = "std")]
+        if self.value != before && self.on_change.is_some() {
+            self.pending = true;
         }
+        #[cfg(not(feature = "std"))]
+        let _ = before;
+        consumed
+    }
+
+    #[cfg(feature = "std")]
+    fn take_action(&mut self) -> Option<(u32, fulgurite::Action)> {
+        core::mem::take(&mut self.pending).then_some((0, fulgurite::Action::SetValue(self.value)))
     }
 
     fn node(&self, _i: usize) -> &dyn Node {
@@ -313,6 +397,7 @@ impl Node for Slider {
     fn node_mut(&mut self, _i: usize) -> &mut dyn Node {
         self
     }
+
 
     fulgurite::a11y_items! {
     fn observe(
@@ -341,15 +426,28 @@ impl Node for Slider {
     }
 }
 
-impl<S> fulgurite::event::Handlers<S> for Slider {
-    /// None: a slider is not activated, it is *dragged*, and everything
-    /// it does it does in `on_event`. The application reads `value()`.
-    fn handler(&self, _sel: fulgurite::event::NodeSel) -> Option<fn(&mut S, &EventCtx)> {
+/// **`on_change`, for the state it was typed against** — M92/T92.72.
+///
+/// A slider is not activated, it is dragged, so its one handler runs only
+/// through `take_action` with the new value. A tree asks every node for
+/// a handler of *its* state type; a `Slider` (`Slider<()>`, nobody's
+/// handler) sits in any tree and answers `None`, and a `Slider<S>` answers
+/// its `on_change` to a tree whose state is `S`. The two cases are told
+/// apart by type identity, which the compiler folds to a constant per
+/// pair of types; nothing here runs at a frame's cost.
+impl<S: 'static, T: 'static> fulgurite::event::Handlers<T> for Slider<S> {
+    fn handler(&self, sel: fulgurite::event::NodeSel) -> Option<fn(&mut T, &EventCtx)> {
+        #[cfg(feature = "std")]
+        if sel.i == 0 {
+            let h: &dyn core::any::Any = &self.on_change;
+            return h.downcast_ref::<Option<fn(&mut T, &EventCtx)>>().copied().flatten();
+        }
+        let _ = sel;
         None
     }
 }
 
-impl Slider {
+impl<S: 'static> Slider<S> {
     /// Name this control for a screen reader (M54/T54.3). A no-op in a build without `a11y`, which
     /// carries no name.
     pub fn set_label(&mut self, label: &'static str) {

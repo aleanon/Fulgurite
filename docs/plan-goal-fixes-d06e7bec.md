@@ -2865,7 +2865,6 @@ R-g-mem-10, R-g-text-6).
   - **Found: R-g-close-66** (the measurer keeps fontdue's layout of the
     last text, 184 MB after 880 KB), filed, not fixed.
 
-
 **T92.71 — caches with a knob** (R-g-text-7, R-g-mem-9, R-g-robust-6).
 Under T92.36's rule: the limit is the consumer's, on the store or on
 `Program`.
@@ -2899,7 +2898,6 @@ Under T92.36's rule: the limit is the consumer's, on the store or on
     (62,208,000 B). Not built; the limit now bounds what the whole decode
     may hold.
 
-
 **T92.72 — widget odds** (R-g-widgets-6, R-g-widgets-9, R-g-widgets-12,
 R-g-widgets-13).
 - R-g-widgets-6: pickers allocate in paint. Show: an `alloc_gate.rs`
@@ -2916,6 +2914,34 @@ R-g-widgets-13).
 - R-g-widgets-13: a tick drawn as thirteen rects. Fix: two lines with
   round caps. Kill: the firmware has no line rasteriser worth its
   bytes (`just firmware-delta` over K4); then `decided-against`.
+- **Built 2026-11-21.** `docs/results-frame-cost.md` ("Widget odds")
+  owns the figures.
+  - **R-g-widgets-6: fixed.** An open `DatePicker` allocated 33 times a
+    frame and allocates 0; the file table was already the file kind's
+    (T92.92). The pickers still allocate in `text()`, which answers a
+    `String`, so they stay behind `alloc` (T92.44's row).
+  - **R-g-widgets-9: fixed.** `Toast::remaining_ms`: 180 wakes to count
+    three seconds down become 1. The showcase uses it.
+  - **R-g-widgets-12: fixed in part.** One stepping rule, `step_rows`,
+    for the three dropdowns; a keyboard step allocates 0 (80 over forty
+    steps before). Their layout, paint and hit tests stay three.
+  - **R-g-widgets-13: fixed; the kill did not fire.** Two strokes; the
+    firmware's `.text` fell (the figures are in the results doc).
+  - **R-g-close-64: fixed.** The bindings run again when the hook
+    answers `true`; a hook's write is bound in the same update.
+  - **R-g-api-3: fixed for `Slider`.** `Slider<S>` with
+    `on_change: Option<fn(&mut S, &EventCtx)>` (T92.99's shape; not a
+    `W1014` control, since an unwired slider still moves), run through
+    `Node::take_action` with the value, which `slider::changed_to` reads.
+    `S` defaults to `()`, which every tree's handlers accept, so the
+    placements did not move; a slider wired to state `S` is `Slider<S>`.
+    **`std` only**: the route is `std`'s, so on the `alloc` and leaf
+    tiers the field does not exist and an application reads `value()`.
+    `RangeSlider`, `Strip`, `Chooser`, `Picker` and `TextInput` keep
+    their polling and stay open under R-g-api-3. Building it found
+    **R-g-close-67**: an arrow key consumed by the focused node never
+    reached `take_action`, now fixed.
+  - **R-g-close-42: see the results doc.**
 
 **Close group 8: T92.69 to T92.72.**
 
