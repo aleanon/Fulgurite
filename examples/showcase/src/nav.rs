@@ -124,7 +124,7 @@ impl<S> NavRow<S> {
 impl<S: 'static> Node for NavRow<S> {
     fn layout(&mut self, cx: &mut LayoutCx, limits: Constraints, style: &[Style], st: &mut [NodeState], i: usize) -> Size {
         let (px, weight) = (style[i].font_size, style[i].font_weight);
-        let key = MeasureKey::new(cx, limits, &style[i]);
+        let key = MeasureKey::new(cx, limits.max_w, limits.max_h, &style[i]);
         let label = self.label;
         let text = self.measured.get_or(key, label, || cx.text.measure_weighted(label, px, weight, limits.max_w));
         let content = Size { w: text.w + 2.0 * (INSET + TEXT_X), h: text.h };

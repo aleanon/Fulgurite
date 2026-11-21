@@ -2507,6 +2507,39 @@ relayout boundary and the text memo both miss.
   unchanged-frame row above its parent's maximum. It ships only if
   re-measured siblings on the first arm row fall to those whose own
   text changed.
+- **Built 2026-11-21. The memo ships; the boundary's candidate was
+  built, its kill fired, and it is not shipped.**
+  `docs/results-frame-cost.md` ("A size change in a column") owns the
+  figures.
+  - **The arm** is `benches --bin growth`, its four rows (`tall`,
+    `fold`, `buttons`, and `rows`, a column of two-label rows, added
+    because the first three hold leaves only and no boundary could move
+    them). The machine was loaded (4.1 to 4.4) for every reading.
+  - **The memo**: `MeasureKey::new(cx, wrap_w, max_h, style)` keys on
+    the width the text wraps at, and on the maximum height only where
+    the style clips or elides. Every call site names its width, and two
+    named the wrong one: `Labelled` measured in the room beside its
+    control and keyed on the whole offer, and `Avatar` measured at no
+    width at all. The first arm row's measure calls fall from 100 to
+    **1**, the label whose text changed, which is the ship condition.
+  - **The boundary's candidate** skipped a clean subtree whose every
+    node sat under its own maximum by the amount the offer shrank, with
+    no `Fill` or `Flexible` height in it. It needed no flag bit: both
+    facts are in the state and style arrays. It held the three legs and
+    took 2 µs off the `rows` row, and **a fourth leg went red**: the
+    first leg's pair inside a `List`, whose arena the state array does
+    not hold (330 px where the oracle laid out 380). The plan's flag,
+    set by the derive for table nodes, is blind there too. So the skip
+    is not shipped; the four legs stay in the invalidation oracle as
+    its gate.
+  - **Kill**: legs green under both strategies with the memo; K4,
+    `just stack`, and the unchanged-frame rows below their parent's
+    maxima (`Boundaries` 0.01 µs both, `Everything` faster).
+  - **R-g-close-31**: `just grid` has `scroll` and `scroll/split` rows.
+    T92.90's kill read again with them was loaded too (7.6 to 8.2); the
+    layout rows hold, and the narrowed frames read outside the parent's
+    spread in `paint`, which is recorded rather than believed
+    (`docs/results-damage-precision.md`, "M92/T92.60").
 
 **T92.61 — many marks** (R-g-frame-2, plausible). `is_clean` scans up
 to 256 unsorted ranges per clean container.
@@ -2514,7 +2547,6 @@ to 256 unsorted ranges per clean container.
   marks against the `Everything` row, the range count printed.
 - Kill: build only if a crossover exists below the cap.
   `tests/invalidate_model.rs` gates either fix.
-
 **T92.62 — an event that changes nothing** (R-g-frame-3, R-g-frame-4,
 R-g-api-3). Three items, each with its arm and its stop.
 - (a) Hover (R-g-frame-3). Show: two plain Labels; moving between them

@@ -23,7 +23,7 @@ use alloc::string::String;
 #[cfg(feature = "alloc")]
 use alloc::vec::Vec;
 
-use crate::desc::{Constraints, Size};
+use crate::desc::Size;
 use crate::style::Style;
 
 /// A value plus a dirty bit. Reads are transparent; every mutable access
@@ -138,9 +138,17 @@ impl<T> core::ops::Deref for Dirty<T> {
 /// (`crates/fulgurite/tests/measure_key.rs`, both cases).
 /// Four bytes on every memo-holding widget, 32 → 36; the embedded `Ui`
 /// re-budget attributes them (`docs/results-embedded.md` M80/T80.2).
+///
+/// # A wrap width, not four limits — M92/T92.60
+///
+/// The four limits became a wrap width and, where the style clips or
+/// elides, a maximum height (see [`MeasureKey::new`]): 36 → 28 bytes on
+/// every memo-holding widget. The minima were never read by any closure a
+/// memo guards, and the maximum height only moved the key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MeasureKey {
-    limits: [u32; 4],
+    wrap: u32,
+    max_h: u32,
     px: u32,
     weight: u32,
     scale: u32,
@@ -149,9 +157,22 @@ pub struct MeasureKey {
 }
 
 impl MeasureKey {
-    /// The key for text measured under `limits` and `style` by the
-    /// measurer `cx` holds, at the scale `cx` holds — **the one
+    /// The key for text wrapped at `wrap_w` and measured under `style` by
+    /// the measurer `cx` holds, at the scale `cx` holds — **the one
     /// constructor** every text memo builds its key from (M45/T45.2).
+    ///
+    /// **A wrap width, not the limits** — M92/T92.60 (R-g-frame-1). The
+    /// key held all four limits, and a derived column offers each later
+    /// child what the earlier ones left, so one label gaining a line moved
+    /// every later sibling's maximum height and every one of them shaped
+    /// its text again, though text wraps on its width and nothing else
+    /// (`benches --bin growth`, `docs/results-frame-cost.md`, "A size
+    /// change in a column"). `max_h` is in the key **only where the style
+    /// clips or elides**, the one place a height could decide what is
+    /// shown; under `Wrap` it is dropped. So `wrap_w` is the width the
+    /// measurement wraps at, which is what the closure behind the memo must
+    /// read: a widget that measures at `limits.max_w` passes that, one
+    /// that measures in the room left beside a control passes the room.
     ///
     /// **Required, not defaulted.** The same reasoning that made this
     /// constructor take the whole [`Style`] rather than a size: a
@@ -162,8 +183,8 @@ impl MeasureKey {
     /// on goes here, once, and not into every widget's tuple.
     ///
     /// Bit patterns, not values: see the type's docs.
-    pub fn new(cx: &crate::LayoutCx, limits: Constraints, style: &Style) -> MeasureKey {
-        MeasureKey::of(limits, style, cx.scale(), cx.generation())
+    pub fn new(cx: &crate::LayoutCx, wrap_w: f32, max_h: f32, style: &Style) -> MeasureKey {
+        MeasureKey::of(wrap_w, max_h, style, cx.scale(), cx.generation())
     }
 
     /// [`MeasureKey::new`] with the scale and the measurer's generation
@@ -171,9 +192,11 @@ impl MeasureKey {
     /// asking whether a memo is warm, a bench building a key.
     ///
     /// [`LayoutCx`]: crate::LayoutCx
-    pub fn of(limits: Constraints, style: &Style, scale: f32, generation: u32) -> MeasureKey {
+    pub fn of(wrap_w: f32, max_h: f32, style: &Style, scale: f32, generation: u32) -> MeasureKey {
+        let cut = style.overflow != crate::style::TextOverflow::Wrap;
         MeasureKey {
-            limits: [limits.min_w.to_bits(), limits.max_w.to_bits(), limits.min_h.to_bits(), limits.max_h.to_bits()],
+            wrap: wrap_w.to_bits(),
+            max_h: if cut { max_h.to_bits() } else { 0 },
             px: style.font_size.to_bits(),
             weight: style.font_weight.to_bits(),
             scale: scale.to_bits(),

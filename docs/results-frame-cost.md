@@ -739,3 +739,74 @@ The 901-node row now costs what the 2-node row does, within its spread:
 the per-node term was the sweep. The plan named a 1,685-node arm; the
 bench's existing table is 901 nodes and the count gate uses 1,728, so no
 third table was added for the clock.
+
+## Work proportional to the change — M92 Phase F (2026-11-21)
+
+`docs/plan-goal-fixes-d06e7bec.md` T92.60 to T92.63. Every timing here is
+eight interleaved invocations a side under `scripts/bench_lock.sh`, each
+invocation's figure, printed as minimum / median / maximum. **The
+machine was never quiet**: other users' work held the one-minute load at
+3 to 9 through the session, and each table says what it was read at. A
+count does not move with load, and the counts are what the gates hold.
+
+### A size change in a column (T92.60, R-g-frame-1)
+
+A derived column offers each later child what the earlier ones left, so
+one label gaining a line moved every later sibling's maximum height, and
+every text memo keyed on all four limits re-shaped its text.
+`benches --bin growth` is the arm: a column of 100 labels whose first
+alternates between one line and three, under a real face, and the
+layout time a frame (the median of 1,000 pairs, since the two frames of
+a pair cost different amounts). Its rows print the siblings whose limits
+changed (from the state array) and the measure calls one frame makes
+(counted in the measurer).
+
+| row | siblings whose limits changed | measure calls, parent | measure calls, with the fix |
+|---|---|---|---|
+| `tall` (4,000 px: the last label's offer exceeds its own before and after) | 99 of 99 | 100 | **1** |
+| `fold` (600 px: the labels past the fold are offered 0 both times) | 27 of 99 | 28 | **1** |
+| `buttons` (a column of 100 `Button`s) | 99 of 99 | 100 | **1** |
+| `rows` (a column of 100 rows of two labels) | 99 of 99 | 200 | **2** (the first row's two) |
+
+Layout a frame, µs, parent `35c2be74` against the fix, load 4.1 to 4.4:
+
+| row | Boundaries, parent | Boundaries, fix | Everything, parent | Everything, fix | unchanged frame, Boundaries | unchanged frame, Everything |
+|---|---|---|---|---|---|---|
+| `tall` | 72.20 / 72.46 / 74.66 | 4.90 / 4.97 / 8.38 | 72.11 / 72.62 / 74.69 | 4.90 / 4.98 / 5.04 | 0.01 both | 0.95 / 0.96 / 1.03 → 0.85 / 0.90 / 0.91 |
+| `fold` | 22.55 / 23.25 / 24.36 | 4.88 / 4.97 / 5.41 | 22.38 / 23.56 / 35.62 | 4.89 / 4.99 / 5.16 | 0.01 both | 0.92 / 0.97 / 1.88 → 0.90 / 0.90 / 0.91 |
+| `buttons` | 72.35 / 75.96 / 79.21 | 4.95 / 5.05 / 5.20 | 74.72 / 75.55 / 80.44 | 4.86 / 5.08 / 5.24 | 0.01 both | 1.14 / 1.15 / 1.18 → 1.02 / 1.06 / 1.06 |
+| `rows` | 63.60 / 64.52 / 67.73 | 6.94 / 6.96 / 7.17 | 63.56 / 63.94 / 67.39 | 6.86 / 6.88 / 7.09 | 0.01 both | 2.99 / 3.12 / 3.15 → 2.81 / 2.84 / 2.91 |
+
+**The fix is the memo's half**: `MeasureKey` holds the width the text
+wraps at, and a maximum height only where the style clips or elides, so
+every later sibling's memo hits. What is left of a frame is the one
+label's own shaping and the walk. The key is 28 B where it was 36, so
+`Label<&'static str>` is 72 B (80 before) and `Label<String>` 80 (88).
+
+**The boundary's half was built and is not shipped: its kill fired.**
+The candidate skipped a clean subtree offered only a different maximum
+height when every node in it sat strictly under its own maximum (by the
+amount an offer shrank) and none had a `Fill` or `Flexible` height. It
+held the plan's three counterexamples (two `Flexible` children whose
+offer grows, a row of wrapping labels whose sibling shrinks, a wrap
+whose offer grows), and moved the `rows` row from 6.9–7.2 µs to 4.6–5.2
+(the walk of the 99 rows the change cannot reach; loaded, three runs).
+**A fourth leg, written when it was built, went red**: the first leg's
+pair as the item of a `List` (`crates/fulgurite-shell/tests/invalidation_oracle.rs`,
+`a_lists_flexible_rows_follow_a_growing_offer_under_both_strategies`).
+The list's box sat under both maxima while a `Flexible` child inside its
+arena was laid out against them, and the skip served 330 px where the
+oracle laid out 380. An arena's nodes are not in the state array the
+skip reads, and the plan's flag bit would have been blind to them the
+same way: it is set by the derive for table nodes. Skipping safely
+needs every arena holder (`List`, `Repeat`, `Dyn`) to report what its
+content consumed, which is a design of its own.
+
+`benches --bin grid` moved too, on the rows that lay the sheet out
+(`docs/results-damage-precision.md`, "M92/T92.60").
+
+The frame arm (K3), the same runs: `idle (floor)` 52.4 / 52.9 / 96.6 µs
+against the parent's 52.0 / 54.6 / 57.7; `ALL rows: +paint` 1,237.4 /
+1,244.1 / 1,589.2 against 1,236.6 / 1,247.6 / 1,259.0; `+render (damage)`
+70.2 / 72.9 / 74.4 against 69.5 / 72.4 / 145.9. No median above its
+parent's maximum.

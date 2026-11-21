@@ -262,7 +262,7 @@ impl<S: TextStorage> Node for Badge<S> {
     ) -> Size {
         let me = style[i];
         let text = self.text.as_ref();
-        let key = fulgurite::text::MeasureKey::new(cx, limits, &me);
+        let key = fulgurite::text::MeasureKey::new(cx, limits.max_w, limits.max_h, &me);
         let m = self.measured.get_or(key, text, || {
             cx.text.measure_weighted(text, me.font_size, me.font_weight, limits.max_w)
         });
@@ -468,7 +468,7 @@ impl<T: TextStorage, S: 'static> Node for Chip<T, S> {
     ) -> Size {
         let me = style[i];
         let text = self.text.as_ref();
-        let key = fulgurite::text::MeasureKey::new(cx, limits, &me);
+        let key = fulgurite::text::MeasureKey::new(cx, limits.max_w, limits.max_h, &me);
         let m = self.measured.get_or(key, text, || {
             cx.text.measure_weighted(text, me.font_size, me.font_weight, limits.max_w)
         });
@@ -662,7 +662,7 @@ impl<S: TextStorage> Node for Avatar<S> {
         let me = style[i];
         let size = resolve_self(limits, &me, Size { w: AVATAR, h: AVATAR });
         // Measured so paint can centre them (M57/B3).
-        let key = fulgurite::text::MeasureKey::new(cx, limits, &me);
+        let key = fulgurite::text::MeasureKey::new(cx, f32::INFINITY, limits.max_h, &me);
         let s = self.initials.as_ref();
         let shown = match s.char_indices().nth(2) {
             Some((at, _)) => &s[..at],

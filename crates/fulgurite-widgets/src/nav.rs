@@ -786,11 +786,7 @@ impl<S: fulgurite::text::TextStorage, L: Widget, A: Widget> AppBar<S, L, A> {
     /// title's fold, so a still frame measures nothing.
     fn fit_title(&mut self, cx: &mut LayoutCx, room: f32, me: &Style) {
         let t = self.title.as_ref();
-        let key = fulgurite::text::MeasureKey::new(
-            cx,
-            Constraints { min_w: 0.0, max_w: room, min_h: 0.0, max_h: 0.0 },
-            me,
-        );
+        let key = fulgurite::text::MeasureKey::new(cx, room, 0.0, me);
         let fit = &mut self.fit;
         self.fit_key.get_or(key, t, || {
             let mark = me.overflow != fulgurite::style::TextOverflow::Clip;

@@ -837,7 +837,7 @@ impl<S: TextBuffer> Node for TextArea<S> {
         let px = me.font_size;
         let inner_w = own_inner_w(limits, &me);
         let key = (
-            fulgurite::text::MeasureKey::new(cx, Constraints { min_w: 0.0, max_w: inner_w, min_h: 0.0, max_h: 0.0 }, &me),
+            fulgurite::text::MeasureKey::new(cx, inner_w, 0.0, &me),
             self.text.as_ref().len() as u32,
         );
         // Shaped against the *box*, unlike `TextInput` — wrapping is the
@@ -927,7 +927,7 @@ impl<S: TextBuffer> Node for TextArea<S> {
         let px = me.font_size;
         let inner_w = own_inner_w(limits, &me);
         let key = (
-            fulgurite::text::MeasureKey::new(cx, Constraints { min_w: 0.0, max_w: inner_w, min_h: 0.0, max_h: 0.0 }, &me),
+            fulgurite::text::MeasureKey::new(cx, inner_w, 0.0, &me),
             self.text.as_ref().len() as u32,
         );
         let h = if self.shaped_key == Some(key) {

@@ -283,7 +283,7 @@ impl<S: TextStorage> Node for Selectable<S> {
         let room = crate::ops::text_room(limits, s);
         let tl = Constraints { max_w: room, ..limits };
         let shown = self.label.shown().0;
-        let key = (MeasureKey::new(cx, tl, s), shown.len() as u32);
+        let key = (MeasureKey::new(cx, tl.max_w, tl.max_h, s), shown.len() as u32);
         if dirty || self.shaped != Some(key) {
             let (px, wt) = (s.font_size, s.font_weight);
             self.clusters.clear();

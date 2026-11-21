@@ -1513,10 +1513,15 @@ pub mod sizes {
     // R-g-close-49): `TextInput`'s kind, briefly a `&'static str` that made
     // this 1,224 (`docs/results-embedded.md`, "`Ui` re-budgeted"), is a
     // zero-sized type parameter (`InputKind`) now, so it costs no byte.
+    //
+    // **Re-budgeted 1,216 -> 1,184 (alloc tier 1,224 -> 1,192) on
+    // 2026-11-21** (M92/T92.60): `MeasureKey` holds a wrap width and a
+    // height in place of the four limits, 36 -> 28 B, on each of the four
+    // memo-holding widgets (`docs/results-embedded.md`, "`Ui` re-budgeted").
     #[cfg(all(target_pointer_width = "32", not(feature = "alloc-tier")))]
-    const _: () = assert!(UI == 1216, "Ui is no longer 1216 B on the target; re-budget docs/results-frame-and-types.md");
+    const _: () = assert!(UI == 1184, "Ui is no longer 1184 B on the target; re-budget docs/results-frame-and-types.md");
     #[cfg(all(target_pointer_width = "32", feature = "alloc-tier"))]
-    const _: () = assert!(UI == 1224, "the alloc-tier Ui is no longer 1224 B on the target; re-budget docs/results-embedded.md");
+    const _: () = assert!(UI == 1192, "the alloc-tier Ui is no longer 1192 B on the target; re-budget docs/results-embedded.md");
 
     // **A depth backstop, not the stack budget's measurement** — M52/T52.6.
     //

@@ -180,8 +180,10 @@ impl<W: Widget> Node for Labelled<W> {
         let loose = Constraints { min_w: 0.0, min_h: 0.0, ..limits };
         let c = self.control.layout(cx, loose, style, st, i + Self::AT);
         let text = self.label;
-        let key = fulgurite::text::MeasureKey::new(cx, limits, &me);
         let room = (limits.max_w - c.w - me.spacing).max(0.0);
+        // Keyed on the room it measures in, which moves with the control's
+        // width under the same limits (M92/T92.60).
+        let key = fulgurite::text::MeasureKey::new(cx, room, limits.max_h, &me);
         let m = self.measured.get_or(key, text, || cx.text.measure_weighted(text, me.font_size, me.font_weight, room));
         self.gap = if text.is_empty() { 0.0 } else { me.spacing };
         let content = Size { w: c.w + self.gap + if text.is_empty() { 0.0 } else { m.w }, h: c.h.max(m.h) };

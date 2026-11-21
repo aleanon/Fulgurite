@@ -14,7 +14,7 @@
 //! - **rows**: the tint's row on each line sits where that line's ink is,
 //!   at `line_height` 0 and 24 — measured as line k's (ink top − tint top)
 //!   against line 1's, so the glyphs' own offset inside a row cancels.
-//! - **sizes**: `size_of::<Label>()` is what T80.3 left it.
+//! - **sizes**: `size_of::<Label>()` is what M92/T92.60 left it (T80.3's, less 8 B of memo key).
 //! - **the bind seam**: a bind that shortens the text clamps the selection.
 //!
 //! Ctrl+X degrading to copy is gated in `fulgurite-winit`'s
@@ -229,13 +229,15 @@ fn the_tint_rows_land_on_the_painted_lines() {
 }
 
 /// The paint split is `pub(crate)` and adds no field: a `Label` is the
-/// size T80.3 left it (80 B for `Label<&'static str>`, 88 B for
-/// `Label<String>` on a 64-bit host; `docs/results-text.md` M80/T80.3).
+/// size T80.3 left it, less the 8 B M92/T92.60 took off its memo's key
+/// (a wrap width and a height in place of four limits): 72 B for
+/// `Label<&'static str>`, 80 B for `Label<String>` on a 64-bit host
+/// (`docs/results-text.md` M80/T80.3 had 80 and 88).
 #[test]
 fn a_label_is_the_size_t80_3_left_it() {
     let (a, b) = (core::mem::size_of::<Label<&'static str>>(), core::mem::size_of::<Label<String>>());
-    println!("size_of Label<&str> {a} (T80.3: 80), Label<String> {b} (T80.3: 88)");
-    assert_eq!((a, b), (80, 88));
+    println!("size_of Label<&str> {a} (T92.60: 72), Label<String> {b} (T92.60: 80)");
+    assert_eq!((a, b), (72, 80));
 }
 
 /// **A bind that replaces the text clamps the selection** — the

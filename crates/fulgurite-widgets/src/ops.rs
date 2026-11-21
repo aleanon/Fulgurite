@@ -133,9 +133,10 @@ pub(crate) fn text_room(limits: Constraints, style: &Style) -> f32 {
     (own - style.padding.left - style.padding.right).max(0.0)
 }
 
-/// The limits the memo keys on: the offer, with its width replaced by the
-/// room the text gets, so a padding or width restyle under the same offer
-/// re-measures.
+/// The offer, with its width replaced by the room the text gets. The memo
+/// keys on that width (and the height only where the label clips or
+/// elides, M92/T92.60), so a padding or width restyle under the same offer
+/// re-measures and a later sibling's moved maximum height does not.
 fn text_limits(limits: Constraints, style: &Style) -> Constraints {
     Constraints { max_w: text_room(limits, style), ..limits }
 }
@@ -342,7 +343,7 @@ impl<S: TextStorage> Label<S> {
     /// stand-in).
     pub fn measure_is_warm(&self, limits: Constraints, style: &Style, scale: f32, generation: u32) -> bool {
         !self.text.is_dirty()
-            && self.measure.is_warm(MeasureKey::of(text_limits(limits, style), style, scale, generation))
+            && self.measure.is_warm(MeasureKey::of(text_room(limits, style), limits.max_h, style, scale, generation))
     }
 }
 
@@ -409,7 +410,7 @@ impl<S: TextStorage> Node for Label<S> {
         let text = self.text.get().as_ref();
         let dirty = self.text.is_dirty();
         let tl = text_limits(limits, &style[i]);
-        let key = MeasureKey::new(cx, tl, &style[i]);
+        let key = MeasureKey::new(cx, tl.max_w, tl.max_h, &style[i]);
         #[cfg(feature = "alloc")]
         let fit = &mut self.fit;
         let content = self.measure.get_or(key, dirty, || {
@@ -746,7 +747,7 @@ impl<S: 'static, T: TextStorage, const ROW: bool> Node for Button<S, T, ROW> {
         let label = self.label.as_ref();
         let px = style[i].font_size;
         let weight = style[i].font_weight;
-        let key = MeasureKey::new(cx, limits, &style[i]);
+        let key = MeasureKey::new(cx, limits.max_w, limits.max_h, &style[i]);
         // The fold stands in for the dirty bit a `Label` has and a
         // `Button` does not — in `FoldedText` since M26/T26.8, because
         // `Badge` and `Chip` needed the same thing and had none.

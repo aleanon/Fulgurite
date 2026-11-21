@@ -1975,6 +1975,15 @@ build at the branch tip; M92/T92.44 measured and re-budgeted it.
 parameter (`InputKind`), the field is gone, and `Ui` is 1,216 B again
 (1,224 B on the `alloc-tier` build), asserted by the fixture.
 
+### `Ui` re-budgeted 1,216 → 1,184 B on the target — M92/T92.60 (2026-11-21)
+
+`MeasureKey` holds a wrap width and a maximum height in place of the four
+limits (R-g-frame-1, `docs/results-frame-cost.md`, "A size change in a
+column"): 36 → 28 B. The fixture's four memo-holding widgets each carry
+one key, so `Ui` is **1,184 B** on `thumbv7em-none-eabihf` and **1,192 B**
+on the `alloc-tier` record build, both asserted. A saving, not a cost:
+32 B of RAM, and `PER_NODE_RAM` does not move (it is state and style).
+
 ### K80b's fallback: the leaf tier reads `TextOverflow` as `Wrap` — M80/T80.3
 
 `just firmware-delta 3b99585 print` on the first build, with the cut in

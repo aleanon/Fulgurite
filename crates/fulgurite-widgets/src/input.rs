@@ -788,7 +788,7 @@ impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
             return fulgurite::ops::hide_subtree(st, i, limits, 1);
         }
         let px = me.font_size;
-        let key = (fulgurite::text::MeasureKey::new(cx, SINGLE_LINE, &me), self.text.as_ref().len() as u32);
+        let key = (fulgurite::text::MeasureKey::new(cx, SINGLE_LINE.max_w, SINGLE_LINE.max_h, &me), self.text.as_ref().len() as u32);
         // A single line: shaped against no width limit, because wrapping
         // is what a field does not do (B7) and clamping the shape to the
         // box would move the clusters every time the field scrolled.
@@ -851,7 +851,7 @@ impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
             return fulgurite::ops::hide_subtree(st, i, limits, 1);
         }
         let px = me.font_size;
-        let key = (fulgurite::text::MeasureKey::new(cx, SINGLE_LINE, &me), self.text.as_ref().len() as u32);
+        let key = (fulgurite::text::MeasureKey::new(cx, SINGLE_LINE.max_w, SINGLE_LINE.max_h, &me), self.text.as_ref().len() as u32);
         let warm = self.shaped_key == Some(key);
         let content = if warm {
             Size { w: self.shaped_size.0, h: self.shaped_size.1 }

@@ -597,3 +597,58 @@ The allocation half of the kill is a count and is not affected by load:
 it is lent and stays at 0 allocations and 0 frees a frame, and with its
 bind written as `set(format!(..))` it reads 21 of each over a 21-row
 window.
+
+## M92/T92.60 — the grid's scroll row, and the memo's key (2026-11-21)
+
+**The scroll row** (R-g-close-31). T92.90's kill named a scroll row of
+this bench, and it had none. `scroll` and `scroll/split` are one wheel
+notch of one row over the body each frame: the repeater consumes it,
+re-deals its window and binds the rows that came into view. Unsplit, a
+consumed event marked the whole tree until T92.62 (R-g-frame-4); split,
+only the repeater. Forty notches must move the window forty rows, which
+is asserted.
+
+**T92.90's kill, read again with it**, against T92.90's parent
+`0d58fcb0`, eight interleaved invocations a side, each invocation's
+median (µs, minimum / median / maximum). The machine was not quiet: the
+load was 7.6 to 8.2, and the lock marked the run LOADED.
+
+| arm | column | `0d58fcb0` | T92.90 (`643d2336`) |
+|---|---|---|---|
+| `handled` | layout | 23.66 / 25.13 / 25.48 | 24.56 / 24.70 / 26.00 |
+| | frame | 80.28 / 83.68 / 85.84 | 82.84 / 84.41 / 85.92 |
+| `handled/split` | layout | 1.60 / 1.66 / 1.70 | 1.58 / 1.69 / 1.72 |
+| | frame | 37.23 / 38.64 / 39.58 | 38.93 / 40.48 / 41.10 |
+| `scroll` | layout | 24.55 / 25.22 / 25.70 | 24.01 / 25.22 / 25.73 |
+| | frame | 95.59 / 98.39 / 99.41 | 95.43 / 99.75 / 101.17 |
+| `scroll/split` | layout | 2.71 / 2.80 / 2.85 | 2.67 / 2.78 / 2.84 |
+| | frame | 51.90 / 53.98 / 54.93 | 53.55 / 55.65 / 56.13 |
+
+Every layout median is inside the parent's spread, the scroll rows'
+included, so the claim T92.90 made about layout holds with the row it
+lacked. **The narrowed frames are not**: `handled/split`'s median frame
+is 40.48 µs against a parent maximum of 39.58, `bound` and `narrowed`
+read the same, and `scroll/split` 55.65 against 54.93. The difference is
+in `paint` (31.3 → 34.3 µs a frame on `handled/split`), which a lent
+state cannot reach; it is the shape M26's Phase D recorded for two arms
+that disagree about one quantity, and it was read loaded, so it is
+recorded and not believed. A quiet re-read is owed
+(`docs/results-review-d06e7bec.md` §7 has the candidate).
+
+**With T92.60's memo key**, against its parent `35c2be74`, load 4.1 to
+4.4:
+
+| arm | column | parent | with the key |
+|---|---|---|---|
+| `mark_all` | layout | 24.70 / 25.46 / 32.51 | 19.86 / 20.40 / 37.97 |
+| | frame | 83.12 / 85.11 / 117.13 | 76.44 / 78.27 / 154.78 |
+| `handled` | layout | 24.71 / 24.86 / 25.83 | 19.45 / 20.36 / 38.77 |
+| | frame | 83.81 / 84.08 / 85.91 | 75.48 / 78.22 / 151.54 |
+| `handled/split` | frame | 39.28 / 39.50 / 41.64 | 36.95 / 38.20 / 72.55 |
+| `scroll` | layout | 25.09 / 25.32 / 26.25 | 20.59 / 20.98 / 22.03 |
+| | frame | 98.31 / 98.88 / 102.20 | 91.39 / 93.27 / 98.10 |
+| `scroll/split` | frame | 54.86 / 55.34 / 56.17 | 53.20 / 53.64 / 55.62 |
+
+The rows that lay the whole sheet out are about 5 µs faster: the key is
+28 B where it was 36 and a `Label` 8 B smaller, and the sheet is 2,200
+labels. No row's median rose.

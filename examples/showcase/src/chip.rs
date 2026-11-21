@@ -84,7 +84,7 @@ impl Node for StatusChip {
             return record_painted(st, i, limits, Size::default(), &style[i]);
         }
         let (px, weight) = (style[i].font_size, style[i].font_weight);
-        let key = MeasureKey::new(cx, limits, &style[i]);
+        let key = MeasureKey::new(cx, limits.max_w, limits.max_h, &style[i]);
         let text = &self.text;
         let m = self.measured.get_or(key, text, || cx.text.measure_weighted(text, px, weight, limits.max_w));
         let pad = style[i].padding;
