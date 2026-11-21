@@ -1726,3 +1726,9 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: with `examples/mobile`'s `gpu-vulkan` (`MOBILE_GPU=vulkan just mobile-drive`, the GPU renderer on "SwiftShader Device (Subzero) (Vulkan, Cpu)"), every step of the drive passes up to the round trip, and the lifecycle counts 1 suspended and 1 resumed; then in 2 of 3 runs (2026-11-21) the first tap after the window is focused again does not count within the drive's 1 s, and the log names no dropped touch. The third run passed whole, the tap counting at frame 45. On the software canvas the same step passes.
 - Showing: `scripts/mobile_drive.py`'s "a tap after the round trip reached the window and did not count (attempt 1)", twice. The logcat is cleared before each tap, so it holds nothing from the resume.
 - Fix: Unknown. First keep the logcat across the resume, and time the GPU context's re-creation on SwiftShader (its shaders compile on the CPU); a tap delivered before the new backend's first present may be the one lost.
+
+**R-g-close-72: app.quit is sometimes not answered before the process exits**
+- Severity S4. Goal: desktop. Location: `crates/fulgurite-winit/src/lib.rs`. Task: T92.100.
+- Claim: The window hands its quit reply to the transport thread and then sets the quit flag, so the process can exit before the reply is written; the client reads a closed connection, though the app exits with status 0.
+- Showing: Seen 2 of 35 loaded widget-drive runs and 0 of 10 quiet ones while fixing the Accordion action. The mechanism is a reading, not confirmed.
+- Fix: Wait for the transport thread to write the reply before the loop exits.

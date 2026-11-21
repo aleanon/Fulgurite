@@ -4350,4 +4350,5 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-70 | S3 | T92.81 | open | T92.81: a window that refuses a CPU adapter keeps the refused GPU instance's memory |
 | R-g-close-66 | S3 | T92.82 | fixed | `5cd816a5`, `489c3e75`; the GPU leg read 208.5 presents a second (bound 75); with no rate every backend waits 60 Hz, 55.4 |
 | R-g-close-71 | S3 | T92.82 | open | T92.82: on the emulator's Vulkan GPU, a tap after the HOME round trip sometimes does not count; not attributed |
+| R-g-close-72 | S4 | T92.100 | open | app.quit is sometimes not answered before the process exits: 2 of 35 loaded runs; mechanism read, not confirmed |
 <!-- ledger:end -->
