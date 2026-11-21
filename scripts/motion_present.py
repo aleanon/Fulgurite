@@ -21,6 +21,11 @@ without drawing a frame, so reading it does not move it.
 4. **Ten moves** (M92/T92.67, R-g-desk-10): ten synthetic
    ConfigureNotify events, as a window manager sends for a move, present
    nothing (bound 0), and the surface is still the canvas.
+5. **A 1 kHz drag** (M92/T92.67, R-g-desk-7's arm): a Slider dragged
+   with one motion a millisecond for a second; its presents are printed
+   beside the display's rate plus one.
+6. **Isolated clicks** (R-g-desk-7's kill): the input latency of eight
+   clicks on the slider, 400 ms apart, from `app.perf`.
 
 Usage: motion_present.py PORT LEG
 """
@@ -250,4 +255,71 @@ print(f"motion-present [{leg}]: ten synthetic moves, the pointer off the window:
       f"{'==' if surface == canvas else '!='} canvas", flush=True)
 assert p1 - p0 == 0, f"motion-present [{leg}]: moving the window presented {p1 - p0} frames: a move is not an expose (R-g-desk-10)"
 assert surface == canvas, f"motion-present [{leg}]: after the moves the surface does not show the window's frame"
+
+# 5. A drag at 1 kHz (M92/T92.67, R-g-desk-7, plausible): the arm. A
+# Slider's thumb pressed and dragged back and forth, one XTest motion a
+# millisecond for a second, every motion a new value: the presents it
+# made, against the display's rate plus one. Input-driven frames are not
+# paced (only a moving frame waits an interval), so this is what a drag
+# costs; the plan builds the fix only if it is over the bound.
+call("input.click", {"selector": "~=Slider"})
+time.sleep(0.5)
+sb = bounds("#d_slider_a")
+cy = (sb[1] + sb[3]) / 2
+x_lo, x_hi = sb[0] + 4, sb[2] - 4
+move(x_lo, cy)
+time.sleep(0.3)
+raise_window()
+xtest.fake_input(d, X.ButtonPress, 1)
+d.sync()
+time.sleep(0.2)
+pr = call("app.presents")
+p0, k0 = pr["presents"], pr["skipped"]
+t0 = time.monotonic()
+sent = 0
+while time.monotonic() - t0 < 1.0:
+    k = sent % 200
+    frac = k / 100 if k < 100 else (200 - k) / 100
+    move(x_lo + (x_hi - x_lo) * frac, cy)
+    sent += 1
+    target = t0 + sent * 0.001
+    while time.monotonic() < target:
+        pass
+el = time.monotonic() - t0
+p1, k1 = presents()
+xtest.fake_input(d, X.ButtonRelease, 1)
+d.sync()
+display_rate = 1000.0 / (pr.get("interval_ms") or 1000.0 / 60.0)
+bound = display_rate * el + 1
+print(f"motion-present [{leg}]: a 1 kHz drag on the slider: {sent} motions in {el:.2f} s, presents {p1 - p0} "
+      f"(the display's rate plus one: {bound:.0f}), redraws that presented nothing {k1 - k0}", flush=True)
+assert p1 - p0 >= 20, f"motion-present [{leg}]: setup: only {p1 - p0} presents for a drag: the press did not land on the thumb"
+
+# 6. Isolated clicks (R-g-desk-7's kill): eight presses and releases on the
+# slider, 400 ms apart, each read back as the input latency of the first
+# frame after a read that consumed input -- the press's (`app.perf`'s
+# `since`).
+time.sleep(0.5)
+lat = []
+for k in range(8):
+    move(x_lo + (x_hi - x_lo) * (0.2 + 0.08 * k), cy)
+    time.sleep(0.2)
+    f0 = call("app.perf")["frame"]
+    time.sleep(0.1)
+    xtest.fake_input(d, X.ButtonPress, 1)
+    d.sync()
+    time.sleep(0.03)
+    xtest.fake_input(d, X.ButtonRelease, 1)
+    d.sync()
+    time.sleep(0.4)
+    # The press's frame: the first frame since the read that consumed input.
+    got = call("app.perf", {"since": f0})["since"].get("input_latency_ns") or []
+    if got:
+        lat.append(got[0] / 1000.0)
+lat.sort()
+med = (lat[len(lat) // 2 - 1] + lat[len(lat) // 2]) / 2 if len(lat) % 2 == 0 and lat else (lat[len(lat) // 2] if lat else None)
+print(f"motion-present [{leg}]: isolated clicks: input latency {med if med is None else round(med, 1)} us median "
+      f"[{lat[0] if lat else None:.1f}, {lat[-1] if lat else None:.1f}] over {len(lat)} of 8 clicks; load1 "
+      f"{os.getloadavg()[0]:.2f}", flush=True)
+assert len(lat) >= 6, f"motion-present [{leg}]: setup: only {len(lat)} of 8 clicks reported a latency"
 print(f"motion-present [{leg}]: pass", flush=True)

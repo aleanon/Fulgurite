@@ -644,18 +644,28 @@ impl Agent {
             let n = self.frame.saturating_sub(since).min(self.perf.len() as u64) as usize;
             let len = self.perf.len();
             let (mut px, mut measured) = (0u64, 0usize);
+            let mut latency = Vec::new();
             for k in 0..n {
                 let t = &self.perf[(self.perf_next + len - 1 - k) % len];
                 if let Some(d) = t.damaged_px {
                     px += d;
                     measured += 1;
                 }
+                if let Some(l) = t.input_latency_ns {
+                    latency.push(l);
+                }
             }
+            // Oldest first, as the frames were drawn.
+            latency.reverse();
             out["since"] = json!({
                 "since": since,
                 "frames": n,
                 "truncated": self.frame.saturating_sub(since) > n as u64,
                 "damaged_px": if measured > 0 { json!(px) } else { Value::Null },
+                // M92/T92.67: the input latency of each of those frames
+                // that consumed input, so a drive can time one action's
+                // input where `last` may be a later, idle frame.
+                "input_latency_ns": latency,
             });
         }
         out

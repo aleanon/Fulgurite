@@ -472,6 +472,26 @@ on a private Xephyr display; counts from the window's `app.presents`.
   above still equal. The reduction on Wayland, macOS and Windows, where
   the forced presents also went, is not on this machine.
 
+### A drag at 1 kHz (M92/T92.67, R-g-desk-7, 2026-11-21)
+
+Input-driven frames had no pacing: every motion's redraw was a pump, a
+raster and a present, whatever the display's rate. `just motion-present`
+case 5 drags `#d_slider_a` with one XTest motion a millisecond for a
+second; case 6 is the kill's quantity, the input latency of eight
+isolated clicks on the slider, read as the first frame after a read that
+consumed input (`app.perf`'s `since` lists each frame's latency since
+T92.67). On the private Xephyr inside `:73` (a 60 Hz interval),
+median [min, max]:
+
+| | `Everything` | `Boundaries` |
+|---|---|---|
+| presents for 1,000 motions in 1 s, before | 928 | 943 |
+| bound (the display's rate plus one) | 61 | 61 |
+| isolated click latency, before (µs) | 777.3 [402.7, 1613.9], load1 5.8 | 974.8 [465.4, 1586.5], load1 4.1 |
+
+The plausible finding is confirmed: 15x the bound, so the fix is built
+(below).
+
 ### While the panic screen is up
 
 T47.1 arms no deadline while a panic is shown, because the timers' clock
