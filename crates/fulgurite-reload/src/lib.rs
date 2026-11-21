@@ -415,6 +415,8 @@ pub mod abi {
                 ("Arc", "alloc::sync::Arc"),
                 ("Color", type_name::<fulgurite::Color>()),
                 ("Composition", type_name::<fulgurite::event::Composition<'static>>()),
+                // M92/T92.68: `Session::title`, borrowed when constant.
+                ("Cow", "alloc::borrow::Cow"),
                 ("Cursor", type_name::<fulgurite::style::Cursor>()),
                 ("Damage", type_name::<fulgurite::retain::Damage>()),
                 ("DisplayList", type_name::<fulgurite::DisplayList>()),

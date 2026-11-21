@@ -20,6 +20,7 @@
 //! library** when recovery is on (M36): a hot library has its own std,
 //! and a panic must not unwind across into the loader's.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use fulgurite::display::{Color, DisplayList};
@@ -294,7 +295,7 @@ pub trait Session: FrameSource {
     /// allocation on every frame of every window (`tests/alloc_gate.rs`,
     /// `session_after_frame`). A title that is a function of the state is
     /// computed each time and may own its text.
-    fn title(&self) -> std::borrow::Cow<'static, str>;
+    fn title(&self) -> Cow<'static, str>;
     fn cursor(&self) -> Cursor;
     /// What the window waits on after a frame: the host's soonest
     /// deadline, the application's `App::wake_in_ms` among them, asked
@@ -1208,10 +1209,10 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session 
         false
     }
 
-    fn title(&self) -> std::borrow::Cow<'static, str> {
+    fn title(&self) -> Cow<'static, str> {
         match &self.program {
-            Some(p) => self.caught(std::borrow::Cow::Borrowed("(the title panicked)"), |h| p.title_of(&h.app)),
-            None => std::borrow::Cow::Borrowed(self.title),
+            Some(p) => self.caught(Cow::Borrowed("(the title panicked)"), |h| p.title_of(&h.app)),
+            None => Cow::Borrowed(self.title),
         }
     }
 
