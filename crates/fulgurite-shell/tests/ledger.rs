@@ -11,7 +11,11 @@
 //! M49/T49.10 (re-issue what was in flight across a swap) read, so a
 //! wrong answer here is a wrong answer in both.
 
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::time::Duration;
+
+#[path = "support/patience.rs"]
+mod patience;
 
 use fulgurite::event::App;
 use fulgurite::prelude::*;
@@ -61,6 +65,18 @@ fn silent(_d: Descriptor, _tx: &fulgurite::inbox::Sender<u64>) {}
 /// Sleeps for `payload` ms, then answers with it.
 fn slow(d: Descriptor, tx: &fulgurite::inbox::Sender<u64>) {
     std::thread::sleep(Duration::from_millis(d.payload));
+    let _ = tx.send(d.payload);
+}
+
+/// [`held`] is running, and may return: set by the job and by the test.
+static HELD_RUNNING: AtomicBool = AtomicBool::new(false);
+static HELD_RELEASE: AtomicBool = AtomicBool::new(false);
+
+/// Runs until the test releases it, then answers with `payload`: a slow
+/// job whose slowness is the test's to end, not the clock's.
+fn held(d: Descriptor, tx: &fulgurite::inbox::Sender<u64>) {
+    HELD_RUNNING.store(true, SeqCst);
+    patience::until("the held job's release", || HELD_RELEASE.load(SeqCst));
     let _ = tx.send(d.payload);
 }
 
@@ -152,11 +168,11 @@ fn threads_jobs_leave_the_ledger_when_they_land() {
     let listed: Vec<u64> = h.ledger().descriptors().map(|d| d.payload).collect();
     let at_spawn = h.in_flight();
 
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while h.in_flight() > 0 && Instant::now() < deadline {
+    let took = patience::within(patience::HANG, || {
         h.pump();
-        std::thread::sleep(Duration::from_millis(1));
-    }
+        h.in_flight() == 0
+    });
+    println!("Threads: the ledger emptied after {took:?} (ceiling {:?})", patience::HANG);
     let mut landed = h.app.landed.clone();
     landed.sort();
     println!(
@@ -171,34 +187,42 @@ fn threads_jobs_leave_the_ledger_when_they_land() {
 }
 
 /// **A busy worker does not hold a second job back** — the risk §5 of
-/// `docs/plan-timers-wake.md` names for a pool. A 400 ms job is started,
-/// then a 1 ms one; the second must land long before the first, which a
-/// pool of one worker cannot do.
+/// `docs/plan-timers-wake.md` names for a pool. A job that runs until the
+/// test releases it is started, then a quick one; the quick one must land
+/// while the first is still running, which a pool of one worker cannot do.
+///
+/// **No clock decides it** (`docs/results-load-independence.md`): it was
+/// a 400 ms sleep beside a 1 ms one and a 300 ms bound, which a loaded
+/// machine can cross with a correct pool. Now the first job cannot end
+/// until the quick one has landed, so "landed first" is an order, not a
+/// race; a pool that holds the quick one back never lands it, and the
+/// wait fails at its hang ceiling.
 #[test]
 fn a_slow_job_does_not_hold_a_quick_one_back() {
     let mut h = host();
     let pool = Threads::new(4, 32);
     let cap = pool.cap();
     h.set_spawner(Box::new(pool));
-    let started = Instant::now();
-    h.spawn(job(slow, 400));
-    std::thread::sleep(Duration::from_millis(20)); // the slow one is running
+    h.spawn(job(held, 400));
+    patience::until("setup: the held job never started", || HELD_RUNNING.load(SeqCst));
     h.spawn(job(slow, 1));
 
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !h.app.landed.contains(&1) && Instant::now() < deadline {
+    let quick = patience::within(patience::HANG, || {
         h.pump();
-        std::thread::sleep(Duration::from_millis(1));
-    }
-    let quick = started.elapsed();
-    const BOUND: Duration = Duration::from_millis(300);
+        h.app.landed.contains(&1)
+    });
+    let still_running = !HELD_RELEASE.load(SeqCst) && h.in_flight() == 1;
     println!(
-        "quick job landed after {:.0} ms beside a 400 ms one (bound {} ms, pool cap {cap}); \
-         landed {:?}",
-        quick.as_secs_f64() * 1e3,
-        BOUND.as_millis(),
+        "quick job landed after {quick:?} beside a job held running (pool cap {cap}); landed {:?}; \
+         the held job still in flight {still_running}",
         h.app.landed
     );
+    HELD_RELEASE.store(true, SeqCst);
+    assert!(quick.is_some(), "a held job kept a 1 ms one from landing for {:?}: the pool ran one job at a time", patience::HANG);
     assert_eq!(h.app.landed, vec![1], "the quick job landed first, and alone");
-    assert!(quick < BOUND, "a 400 ms job held a 1 ms one back for {quick:?}");
+    assert!(still_running, "setup: the held job was not in flight when the quick one landed");
+    patience::until("the held job's result after its release", || {
+        h.pump();
+        h.app.landed.contains(&400)
+    });
 }

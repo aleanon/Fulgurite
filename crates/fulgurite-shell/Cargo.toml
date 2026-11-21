@@ -224,6 +224,9 @@ shader = ["fulgurite/shader"]
 image = ["dep:png", "dep:gif"]
 
 [dev-dependencies]
+# The thread CPU clock of `tests/support/patience.rs` (shell), which timing
+# tests read instead of the wall clock: docs/results-load-independence.md.
+libc = { workspace = true }
 # `observe` since M48/T48.9: the tests built with `agent` turn the
 # core's `observe` on through the agent, and the widgets crate now refuses
 # to compile with the core's on and its own off -- which is what these

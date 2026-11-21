@@ -1165,6 +1165,7 @@ dependencies = [
  "fulgurite-text",
  "fulgurite-widgets",
  "gif",
+ "libc",
  "png",
  "raw-window-handle",
  "serde",
@@ -1201,6 +1202,7 @@ version = "0.1.0"
 dependencies = [
  "fulgurite",
  "fulgurite-shell",
+ "libc",
  "serde_json",
  "unicode-segmentation",
 ]

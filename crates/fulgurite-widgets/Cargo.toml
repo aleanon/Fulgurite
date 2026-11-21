@@ -74,6 +74,9 @@ reload = ["std", "dep:serde_json", "fulgurite/reload"]
 shader = ["fulgurite/shader"]
 
 [dev-dependencies]
+# The thread CPU clock of `tests/support/patience.rs` (shell), which timing
+# tests read instead of the wall clock: docs/results-load-independence.md.
+libc = { workspace = true }
 # M54/T54.0: `tests/text_contrast.rs` measures the catalogue's painted
 # text with `fulgurite_shell::contrast`, the one WCAG implementation.
 # The harness itself is headless and needs no face; `fonts` is for

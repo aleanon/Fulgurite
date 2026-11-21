@@ -89,6 +89,9 @@ ttf-parser = { version = "0.25", default-features = false }
 # The image feature's GIF decoder, and the bench that encodes its input
 # (M92/T92.71): one version for both.
 gif = { version = "0.14", default-features = false, features = ["std"] }
+# The thread CPU clock the load-independent timing tests read
+# (`crates/fulgurite-shell/tests/support/patience.rs`); dev-only.
+libc = "0.2"
 
 [profile.bench-opt]
 inherits = "release"

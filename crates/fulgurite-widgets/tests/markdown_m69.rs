@@ -24,7 +24,10 @@
 //! is the shell's `tests/markdown_images.rs`, which needs a `Host`.
 //! And T87.6's: `append_matches_full_parse`, the gate for K87's build.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+#[path = "../../fulgurite-shell/tests/support/patience.rs"]
+mod patience;
 
 use fulgurite::display::{Cmd, DisplayList, ImageId};
 use fulgurite::widget::{Node, Widget};
@@ -79,39 +82,62 @@ fn lines40(bytes: usize) -> String {
     s
 }
 
-/// The minimum of five `set_str` timings.
-fn parse_min(src: &str) -> Duration {
-    let mut m = Markdown::new("");
-    let mut best = Duration::MAX;
-    for _ in 0..5 {
-        let t = Instant::now();
-        m.set_str(src);
-        best = best.min(t.elapsed());
+/// Parses per size; the least of each is compared.
+const PARSES: usize = 7;
+
+/// A `Markdown` that `src` is parsed into, keeping its least CPU time.
+struct Arm<'a> {
+    m: Markdown,
+    src: &'a str,
+    best: Duration,
+}
+
+impl<'a> Arm<'a> {
+    fn new(src: &'a str) -> Self {
+        Arm { m: Markdown::new(""), src, best: Duration::MAX }
     }
-    assert_eq!(m.rich().as_str().len(), src.len(), "setup: set_str did not take the text");
-    assert!(!m.rich().spans().is_empty(), "setup: set_str parsed nothing");
-    best
+
+    fn parse(&mut self) {
+        let t = patience::cpu();
+        self.m.set_str(self.src);
+        self.best = self.best.min(patience::cpu() - t);
+    }
+
+    fn landed(&self) {
+        assert_eq!(self.m.rich().as_str().len(), self.src.len(), "setup: set_str did not take the text");
+        assert!(!self.m.rich().spans().is_empty(), "setup: set_str parsed nothing");
+    }
 }
 
 /// Gate 2. Ten times the text costs about 10 when linear and about 100
 /// when it is lines × bytes; the bound is 25, `textarea_scale.rs`'s. The
 /// self-ratio (the small size against itself) is printed beside it, so
-/// noise on a loaded machine is visible next to the number it could
-/// spoil. **Flipped by T87.1 to `≤ 25`**: T87.0 pinned it above 25,
+/// noise is visible next to the number it could spoil. **Load-
+/// independent** as `textarea_scale.rs` is: the thread's CPU time, the
+/// three arms parsed alternately (`docs/results-load-independence.md`).
+/// **Flipped by T87.1 to `≤ 25`**: T87.0 pinned it above 25,
 /// because `line_start` re-scanned from byte 0 for every line (T45.10's
 /// quadratic again); `Markdown::set_str` carries the offset now.
 #[test]
 fn set_str_is_linear() {
     let (small, large) = (lines40(6_400), lines40(64_000));
-    let self_a = parse_min(&small).as_secs_f64();
-    let ta = parse_min(&small).as_secs_f64();
-    let tb = parse_min(&large).as_secs_f64();
+    let (mut self_a, mut a, mut b) = (Arm::new(&small), Arm::new(&small), Arm::new(&large));
+    for _ in 0..PARSES {
+        self_a.parse();
+        a.parse();
+        b.parse();
+    }
+    for arm in [&self_a, &a, &b] {
+        arm.landed();
+    }
+    let (self_a, ta, tb) = (self_a.best.as_secs_f64(), a.best.as_secs_f64(), b.best.as_secs_f64());
     let r = tb / ta;
     println!(
-        "set_str_is_linear: 6.4KB={:.3} ms 64KB={:.3} ms ratio={r:.1} (bound 25), self-ratio {:.2}",
+        "set_str_is_linear: CPU 6.4KB={:.3} ms 64KB={:.3} ms ratio={r:.1} (bound 25), self-ratio {:.2}; load {}",
         ta * 1e3,
         tb * 1e3,
-        ta / self_a
+        ta / self_a,
+        patience::load()
     );
     assert!(r <= 25.0, "set_str grows faster than its text: ratio {r:.1}, bound 25");
 }

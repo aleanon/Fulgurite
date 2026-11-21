@@ -1,0 +1,112 @@
+# Load independence: which gates read the clock, and what each became
+
+*2026-11-21. The owner's rule: none of the tests run before a commit may
+depend on the machine being idle. The reference machine is a desktop in
+use, with a 1-minute load of 5 to 10 from its owner's own programs, and
+`just ci` runs on it.*
+
+This is an inventory of every check in a `just ci` step that reads
+wall-clock time or depends on scheduling, and what each was changed to.
+Rows still marked **open** have not been changed yet, and each one says
+what it depends on. Nothing in a measurement recipe is listed
+(`just compare`, `just consumers`'s timings, the bench-locked benches,
+kill-rule readings); `scripts/bench_lock.sh` is reached by no CI step
+(checked: only the `bench-lock`, `compare` and `a11y-cost` recipes call
+it, and none is in the `check` closure or the ci-only list in `scripts/ci.sh`).
+
+## How a check is made load-independent
+
+Five forms, strongest first. The class column below uses these letters.
+
+- **T, time to work.** The claim is about work, so count the work, or
+  time it on the thread's own CPU clock (`CLOCK_THREAD_CPUTIME_ID`, which
+  preemption does not move), with the arms interleaved so a burst of
+  load lands on all of them. A complexity claim keeps its ratio and its
+  bound. The helper is `crates/fulgurite-shell/tests/support/patience.rs`.
+- **O, an order instead of a race.** A job that "takes 400 ms" becomes
+  a job that runs until the test releases it, so "the quick one landed
+  first" is an order the test sets up, not a race the scheduler decides.
+- **W, a wait for the condition.** A fixed sleep before a check becomes
+  a poll of the state the test is about, with a ceiling that only catches
+  a hang (60 s, `patience::HANG`), and the time it took printed.
+- **C, a hang ceiling.** A timeout on something that always finishes is
+  raised to a ceiling load cannot reach, and the real time is printed.
+  A ceiling that decides only a test that would otherwise wait for ever
+  is not a time claim.
+- **M, moved out.** A genuine time claim that cannot be made
+  load-independent leaves the gate for a measurement recipe, and the gate
+  keeps a load-independent proxy where one exists.
+
+## The inventory
+
+Status `fixed` names the commit; `open` says what the row still depends
+on. Line numbers are at `cd910692`.
+
+### Rust tests (`dev-shape`, `test-crates`, `fixtures`)
+
+| test | claim | what depended on load | class | status |
+|---|---|---|---|---|
+| shell `textarea_scale.rs` `a_keystroke_scales_linearly_with_the_document` | a keystroke costs its text, not its text squared | wall-clock minima, one size timed after the other; failed at load 42 | T | fixed |
+| widgets `markdown_m69.rs` `set_str_is_linear` | parsing is linear | the same shape | T | fixed |
+| shell `ledger.rs` `a_slow_job_does_not_hold_a_quick_one_back` | a busy worker does not hold a second job | a 400 ms sleep beside a 1 ms job and a 300 ms bound | O | fixed |
+| shell `ledger.rs` `threads_jobs_leave_the_ledger_when_they_land` | the ledger empties | a 5 s ceiling | C | fixed |
+| shell `timers.rs` `a_huge_dt_returns_within_the_watchdog` | a stalled `dt` does not hang the catch-up | a 200 ms watchdog, and `took < 200 ms` asserted | C | open |
+| shell `timers.rs` `twenty_firings_create_at_most_the_pool` | the pool caps threads | a 5 s wait for the firings | C | open |
+| shell `capacities.rs` `a_programs_workers_are_the_pool_its_window_installs` | a program's worker count is its pool | overlap of 30 ms sleeps decides "more than one thread"; a 10 s ceiling | O, C | open |
+| shell `failure.rs` (two tests) | a panicking job delivers a failure, and is counted | 500 pumps 1 ms apart, about 0.5 s | C | open |
+| shell `spawner.rs` `threads_arrives_within_a_bounded_number_of_pumps` | a threaded result arrives | 200 pumps 1 ms apart | C | open |
+| shell `batch.rs` `a_batch_promises_arrival_not_order` | three results arrive | 500 pumps 1 ms apart | C | open |
+| shell `agent_settled.rs` | a job in flight is not settled; a subscription is not waited on | a 100 ms job must still be running when asked; a 30 s subscription must outlive the binary's tests | O | open |
+| shell `sipper.rs` `no_sipper_blocks_while_nothing_drains` | `progress` never blocks with nothing draining | bodies must return in 50 ms; timer ticks over 3 s of wall clock, plus or minus 1 | T, W | open |
+| shell `subscriptions.rs` stop, re-key, declared | a stopped subscription stops | a 35 ms sleep must let the ticker send; 200 ms for the new key to deliver; 5 s ceilings | W | open |
+| shell `subscriptions.rs` `two_endless_subscriptions_leave_a_timer_room_on_a_two_worker_pool` | endless subscriptions leave a timer room | a 20 ms timer over 400 ms of wall clock, at least 5 landings | T | open |
+| shell `boot_jobs_wake.rs` | a boot job's result wakes the window | 10 s ceilings | C | open |
+| shell `image_decode.rs` gif screen | a decode's limit holds | a 10 s ceiling | C | open |
+| shell `video.rs` `a_feed_is_paced_to_its_pts` | a feed is paced | the stepped clock's 5 s give-up; a 20 s setup ceiling | C | open |
+| shell `font_heap.rs` coverage | a coverage question parses nothing | timings printed only | — | no verdict |
+| agent `transport.rs` `a_reply_is_not_held_for_an_ack` | a reply is one write, not held by Nagle | median round trip under 10 ms | T or M | open |
+| agent `transport.rs` `a_dripping_client_does_not_hold_a_refusal` | a refusal ends on a deadline | open for under 1 s against a 250 ms deadline | C | open |
+| agent `transport.rs` idle client, seventeenth connection, flood, bind | various | 1 to 2 s read timeouts; a 100 ms sleep before a freed slot is reused; a child given 2 s to start | C, W | open |
+| winit `agent_transport.rs` | the window serves through the transport | 2 s timeouts; 200 and 300 ms waits for the first frame and the redraw | C, W | open |
+| wgpu `parity.rs` `readback_cost` | K88c: a 1080p readback costs at most 100 ms | a median time | M | open |
+| lss `hostile.rs` | every input terminates | a 2 s no-progress deadline on the wall clock; the harness's own test needs input 0 to finish within 200 ms | T | open |
+| winit `surface_drop.rs` timing | — | printed only | — | no verdict |
+| driver-gate `pacing.rs`, embedded `timer.rs`, `timers.rs` fake-clock tests | — | already on a stepped clock | — | load-independent |
+
+### Live legs (`live`, `selftest-live`, `adversary-plant`)
+
+From a full read of every script `scripts/live.sh` lists and what they
+import. Short ceilings (class C) are listed per script rather than one
+by one.
+
+| leg | check | what depends on load | class | status |
+|---|---|---|---|---|
+| launcher `scripts/live/launch.py` | `app.quit` exits within 2000 ms | wall-clock exit time; every `--stop quit` leg | C | open |
+| `live-gate` (all three), `ui_check.py` | click-to-present latency at most 100 ms; frame p95 at most 16 ms | measured latencies | M | open |
+| `wake-gate` | a send wakes an idle window within 5 s | the 5 s counts from process start, so it includes window creation | W | open |
+| `tasks-drive` | ticks, cancels, settles | tick counts against wall clock; a cancel or a settle read must land inside a 400 ms job; 4 s settles | O, W | open |
+| `panic-drive` | a panic screen does not spin | wakes counted as voluntary plus involuntary switches, bound 4 in 2 s | R | open |
+| `windows-drive` | window lifecycle, a daemon's timer | a closed window must reap in 2 s; tick counts against wall clock; one present after fixed sleeps | W, R | open |
+| `motion-present` | motion coalesces, presents follow frames | at least 20 presents in a 1 s drag; exact present counts after fixed sleeps | R, W | open |
+| `present-rate` | an animation presents about once a display interval | rate between 0.5 and 1.25 times the display rate | R | open |
+| `widget-drive` image, video, surface, nav | animation and playback actions | presents per second for a 10 fps image (9 to 11); first change within 250 ms; K84c layout median at most 100 µs; scrub position within one frame while playing | R, M | open |
+| `hot-window-drive` | a swap lands | 2 s polls; a pending build with no swap for 3 s | C | open |
+| `gpu-parity` | parity, drop switch | 3 s settles; 4 to 8 retries in 3 s idle | W, R | open |
+| `resume-drive` | resume reloads images | a fixed-clock hook at 4 and 8 s from process start; a slow launch puts the first shot after it | W | open |
+| `shader-drive` | shader resume | a hook at 10 s from process start | W | open |
+| `idle-count 15` | an idle window does not wake | the timer floor is one frame per 120 ms period with no slack | R | open |
+| `a11y-drive`, `tray-drive`, `device-lost`, `windows-rss`, `mobile-drive` | various | 3 to 10 s polls; the tray's Quit must exit in 2 s | C | open |
+| `consumers-rss` | idle memory | values printed, not judged; the quiet-machine wait is in the timed modes only | — | no verdict |
+
+## Measured under load
+
+Each changed test was run quiet and under synthetic load: 64 busy-loop
+processes (`while :; do :; done`) on the 32-thread reference machine,
+twice its core count, as the R-g-close-57 investigation did with 40.
+The load average is printed beside each run.
+
+| test | injection (red) | quiet | under load |
+|---|---|---|---|
+| `a_keystroke_scales_linearly_with_the_document` | `line_of` searches every line: ratio 104.2 against 25 | pass, ratio 14.5 at load 25 | 5/5, ratio 10.0 to 10.5 at load 32 to 39 |
+| `set_str_is_linear` | each line's offset re-scanned from byte 0: ratio 44.1 | pass, ratio 10.4 | 5/5 |
+| `a_slow_job_does_not_hold_a_quick_one_back` | the pool starts one worker: the quick job never lands, and the wait fails at 60 s | pass | 5/5 |
