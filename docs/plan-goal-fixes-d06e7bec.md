@@ -2227,6 +2227,12 @@ the status bar, the cutout and the soft keyboard.
     **The content rect started below the theme's action bar** ([0, 275,
     0, 63]): NativeActivity's surface covers the whole window, so that bar
     is never drawn; `examples/mobile` names a theme without one.
+  - **Not covered: the soft keyboard.** With the keyboard up
+    (`mInputShown=true`, T92.52's step) the content rect still reads
+    [0, 128, 0, 63]: NativeActivity's content rect does not shrink for the
+    keyboard on this image, so a field under it is not moved into view.
+    winit 0.30 drops android-activity's insets event as well; a keyboard
+    inset waits on that or a JNI call.
 
 **T92.54 — lifecycle, and errors instead of aborts** (R-g-mob-9,
 R-g-mob-12, R-g-desk-9, R-g-robust-3).
