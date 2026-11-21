@@ -515,6 +515,24 @@ against 844 to 956 at the parent in the same rounds; with `input_wait`
 answering at once (injection) the pacing unit test is red, "input
 Some(5ms) after a present".
 
+### The clipboard (M92/T92.68, R-g-desk-11, 2026-11-21)
+
+**Opened on first use.** Every window opened arboard's clipboard at
+start-up, and on X11 that is a second connection to the server and a
+thread to serve it. `examples/minimal`, release, on `:73`, its threads
+counted after 2 s (`/proc/<pid>/task`), three launches each: **2** at the
+parent, **1** with the clipboard opened lazily. Once opened it stays open:
+on X11 what the window copied is served from that thread.
+
+**A read from an owner that never answers still blocks the loop (open).**
+A python-xlib client takes CLIPBOARD and answers no SelectionRequest; a
+Ctrl+V into the showcase's `#d_textinput_a` (XTest, the window given the
+input focus) blocked the event loop: the agent's next reply came **24.01
+s** later. `app.perf` cannot show it: the read is in the key handler, not
+in a frame, and the frames on either side read 9.8 to 24.5 ms. The fix the
+review names, a read on a worker answered through the request path, is
+not built (the plan's R-g-desk-11 row says why).
+
 ### While the panic screen is up
 
 T47.1 arms no deadline while a panic is shown, because the timers' clock
