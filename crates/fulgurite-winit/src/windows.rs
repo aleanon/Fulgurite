@@ -149,9 +149,9 @@ pub struct WindowSlot {
     pub(crate) journal_owed: bool,
     /// Whether the last frame ended on M36's screen (M84/T84.6).
     pub(crate) was_failed: bool,
-    /// Frames presented, and redraws that presented nothing —
-    /// `app.presents` (M53/T53.4).
-    pub(crate) presents: (u64, u64),
+    /// Frames presented, redraws that presented nothing (M53/T53.4), and
+    /// presents the surface dropped (M92/T92.54) — `app.presents`.
+    pub(crate) presents: (u64, u64, u64),
     /// The display interval this window last paced by — `app.presents`'
     /// `interval_ms` (M91/T91.41).
     pub(crate) interval: std::time::Duration,
@@ -204,7 +204,7 @@ impl WindowSlot {
             must_present: false,
             journal_owed: false,
             was_failed: false,
-            presents: (0, 0),
+            presents: (0, 0, 0),
             interval: std::time::Duration::from_micros(16_667),
             input_at: None,
             ime: Default::default(),

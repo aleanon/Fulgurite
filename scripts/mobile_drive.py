@@ -21,6 +21,9 @@ the device. Each step prints the quantity beside what it must be.
 Insets (T92.53): the top inset the window took from `content_rect()` is
 above 0, and the first child's top is at or below it.
 
+The lifecycle (T92.54): HOME, then the activity started again, tells the
+session one Suspended and one Resumed, and a tap still counts after it.
+
 The input method (T92.52) is read at launch (not allowed, the system log
 names no `showSoftInput` and the keyboard is down), with the field
 focused (allowed, and `dumpsys input_method` reads the keyboard up), and
@@ -179,7 +182,8 @@ def main() -> None:
     # The field has focus: the window asks for the keyboard (T92.52).
     settle(c, True, lambda: c.rpc("app.diagnostics").get("ime_allowed"), "ime_allowed with #field focused")
     settle(c, True, keyboard_shown, "the soft keyboard (dumpsys input_method mInputShown) with #field focused")
-    print("mobile-drive: #field focused: ime_allowed True (want True), mInputShown true (want true)")
+    print("mobile-drive: #field focused: ime_allowed True (want True), mInputShown true (want true); "
+          f"insets with the keyboard up {c.rpc('app.diagnostics').get('insets')} (a record)")
     adb("shell", "input", "text", "hello")
     settle(c, "hello", lambda: nodes(c)["field"].get("value"), "`input text hello` into #field")
     print("mobile-drive: #field reads 'hello' (want 'hello')")
@@ -192,6 +196,58 @@ def main() -> None:
     settle(c, False, lambda: c.rpc("app.diagnostics").get("ime_allowed"), "ime_allowed after the tap moved focus to #tap")
     settle(c, False, keyboard_shown, "the soft keyboard (mInputShown) after focus left #field")
     print("mobile-drive: focus on #tap: ime_allowed False (want False), mInputShown false (want false)")
+
+    # 5. the lifecycle (M92/T92.54, R-g-mob-9): HOME takes the window's
+    # surface away and starting the activity again gives it back, without
+    # relaunching the activity. The session is told one Suspended and one
+    # Resumed, and nothing at launch; the window draws and answers after
+    # it. The window told the session nothing until T92.54.
+    life = c.rpc("app.diagnostics").get("lifecycle")
+    print(f"mobile-drive: lifecycle before HOME {life} (want 0 suspended, 0 resumed)")
+    if not life or life["suspended"] or life["resumed"]:
+        fail(f"the session was told a lifecycle before any: {life}")
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    # With no window the session's methods are refused ("no window yet"):
+    # wait for the refusal, which says the surface went.
+    def suspended_now():
+        try:
+            c.rpc("app.diagnostics")
+            return False
+        except RuntimeError as e:
+            return "no window" in str(e)
+    settle(c, True, suspended_now, "the window's surface gone after HOME")
+    adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/android.app.NativeActivity")
+    def resumed():
+        try:
+            return c.rpc("app.diagnostics")["lifecycle"]["resumed"]
+        except RuntimeError:
+            return None
+    settle(c, 1, resumed, "Resumed told after the activity came back")
+    life = c.rpc("app.diagnostics")["lifecycle"]
+    print(f"mobile-drive: lifecycle after HOME and a start {life} (want 1 suspended, 1 resumed)")
+    if (life["suspended"], life["resumed"]) != (1, 1):
+        fail(f"the round trip was told {life}")
+    # A tap the system delivers before the window has focus again goes to
+    # nobody (the first run's tap did): wait until it is the focused one.
+    settle(c, True, lambda: any(PACKAGE in l for l in adb("shell", "dumpsys", "window").splitlines()
+                                if "mCurrentFocus" in l), "the window focused again after the start")
+    # And a tap after it counts. While the activity's opening transition
+    # runs, the system drops a touch under the launcher's animating window
+    # ("Dropping untrusted touch event" in its log) before the window ever
+    # sees it, so a tap the log says was dropped is sent again; one the
+    # log does not name must count.
+    for attempt in range(1, 6):
+        adb("logcat", "-c")
+        adb("shell", "input", "tap", str(px_x), str(px_y))
+        time.sleep(1.0)
+        if nodes(c)["value"].get("value") == "tapped 3 times":
+            break
+        if "Dropping untrusted touch event" not in adb("logcat", "-d"):
+            fail(f"a tap after the round trip reached the window and did not count (attempt {attempt})")
+        print(f"mobile-drive: tap {attempt} after the round trip dropped by the system during the transition; again")
+    settle(c, "tapped 3 times", lambda: nodes(c)["value"].get("value"), "a tap after the round trip")
+    perf = c.rpc("app.perf")
+    print(f"mobile-drive: after the round trip a tap counts ('tapped 3 times'), frame {perf['frame']}")
     print("mobile-drive: drive: pass")
 
 

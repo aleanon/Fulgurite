@@ -482,6 +482,11 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     page: Option<fulgurite::Color>,
     /// [`program::Program::on_theme`]'s hook — M92/T92.94.
     on_theme: Option<program::ThemeHook<A>>,
+    /// [`program::Program::on_lifecycle`]'s hook — M92/T92.54.
+    on_lifecycle: Option<program::LifecycleHook<A>>,
+    /// How many of each [`program::Lifecycle`] this host was told:
+    /// suspended, resumed, low memory ([`Host::lifecycle_seen`]).
+    lifecycle_seen: [u32; 3],
     /// [`program::Program::on_key`]'s hook — M60/T60.1.
     on_key: Option<program::KeyHook<A>>,
     /// [`program::Program::on_menu`]'s hook — M90/T90.4. `None` means no
@@ -603,6 +608,46 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// [`Event::Theme`] changes nothing.
     pub fn set_on_theme(&mut self, hook: program::ThemeHook<A>) {
         self.on_theme = Some(hook);
+    }
+
+    /// The hook the lifecycle runs — M92/T92.54, installed by
+    /// [`program::Program::on_lifecycle`].
+    pub fn set_on_lifecycle(&mut self, hook: program::LifecycleHook<A>) {
+        self.on_lifecycle = Some(hook);
+    }
+
+    /// **Tell the application where it is in its lifecycle** —
+    /// M92/T92.54 (R-g-mob-9). Counted ([`Host::lifecycle_seen`]), then
+    /// handed to the program's hook, now, with the state. Whether to draw
+    /// again: the hook answered `Handled` or `Quit`, and everything is
+    /// marked, because a hook may write any state; `false` with no hook.
+    pub fn lifecycle(&mut self, l: program::Lifecycle) -> bool {
+        let k = match l {
+            program::Lifecycle::Suspended => 0,
+            program::Lifecycle::Resumed => 1,
+            program::Lifecycle::LowMemory => 2,
+        };
+        self.lifecycle_seen[k] = self.lifecycle_seen[k].saturating_add(1);
+        let Some(hook) = self.on_lifecycle else { return false };
+        match hook(self.app.state_mut(), l) {
+            program::KeyOutcome::Ignored => false,
+            program::KeyOutcome::Handled => {
+                self.invalidate_all();
+                true
+            }
+            program::KeyOutcome::Quit => {
+                self.quit = true;
+                self.invalidate_all();
+                true
+            }
+        }
+    }
+
+    /// How many times this host was told each [`program::Lifecycle`]:
+    /// `[suspended, resumed, low memory]` — `lifecycle` in
+    /// `app.diagnostics`.
+    pub fn lifecycle_seen(&self) -> [u32; 3] {
+        self.lifecycle_seen
     }
 
     /// The hook for a key press no widget consumed — M60/T60.1,
@@ -989,6 +1034,8 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             page_key: None,
             page: None,
             on_theme: None,
+            on_lifecycle: None,
+            lifecycle_seen: [0; 3],
             on_key: None,
             on_menu: None,
             tray: None,

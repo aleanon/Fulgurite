@@ -2248,6 +2248,56 @@ R-g-mob-12, R-g-desk-9, R-g-robust-3).
   forwards nothing; the hot-window leg reads 0. The new method bumps
   the ABI stamp.
 - R-g-mob-12's gate half is T92.24's tier and T92.50's leg.
+- **Built 2026-11-21.** R-g-desk-9, R-g-robust-3, R-g-mob-9 and
+  R-g-mob-12's present-path half are `fixed`; R-g-close-55 stays `open`.
+  - The seam: `surface::PresentSurface` and `PresentBuffer` (resize, the
+    next buffer, its age, the present, each a `Result`), `Softbuffer` the
+    window's, and `Surface<S>` over either; `tests/surface_drop.rs`'s
+    swap chain in memory is the second. A failed call drops the frame
+    (`Frame::dropped`, one stderr line a streak) and the next frame is
+    drawn whole (age 0); `app.presents` counts drops (`dropped`), the
+    window's counter beside `presents`. `Software::new`/`with_raster` and
+    `Surface::new` answer `SurfaceError`. Red (the parent's `expect` put
+    back): "acquire surface buffer: SurfaceError { call: \"buffer\", .. }"
+    panics. Green, for a failed buffer and a failed present: dropped, then
+    20,000 of 20,000 px damaged into a buffer two presents old, holding
+    the whole frame. With the drop's age-0 forgotten (injection): 3,416 px,
+    "the next frame was not drawn whole".
+  - `run`: `RunError::Platform { call, reason }` (no longer `Copy`) for an
+    event loop, a window or `run_app` the platform refuses. With no display
+    `examples/minimal` exits 1 with the reason; with the parent's `expect`
+    put back, 101.
+  - Lifecycle: `program::Lifecycle`, `Program::on_lifecycle`,
+    `Host::lifecycle`/`lifecycle_seen`, the required `Session::lifecycle`
+    (guarded; forwarded by `Hot`), `lifecycle` in `app.diagnostics`. The
+    window tells it from `suspended` (before the backends go),
+    `memory_warning` (winit's, which the handler dropped) and the
+    `resumed` after a suspend (never at launch). The unit test
+    (`the_lifecycle_reaches_the_program_hook`): [0, 0, 0] at launch,
+    [1, 0, 0] after a suspend, [1, 1, 0] after two resumes, [1, 1, 1] after
+    a memory warning; with the suspend telling nobody, "a suspend did not
+    reach the program's hook". `hot::forwards`: with `Hot::lifecycle`
+    forwarding nothing, told 0 of 3. **The hot-window leg could not carry
+    the injection**: its builds are release and `FULGURITE_TEST_RESUME` is
+    a debug hook, so `Hot` is held to it in process. `fixtures/miri-reload`
+    has its own stand-in trait, not the shell's, and no new pointer shape
+    to exercise.
+  - Live, `resume-drive`'s two software legs on `:73`: `lifecycle`
+    {suspended 1, resumed 1} after the round trip, {0, 0} on the still leg.
+  - On the target (`just mobile-drive`): HOME, then the activity started
+    again, tells the session 1 and 1, and a tap counts after it; with
+    `tell_lifecycle` doing nothing (injection) the leg fails "Resumed told
+    after the activity came back: read 0". `LowMemory` is not shown on the
+    emulator (nothing in `am` calls onLowMemory); the unit test is its
+    showing. The test hook was not split (R-g-mob-12's third clause): the
+    emulator's HOME round trip delivers real events between the two.
+  - **R-g-close-55 is not fixed, and needs a dependency decision.** winit
+    0.30.13 and winit's master (read 2026-11-21) both drop
+    android-activity's destroy event with the same TODO, and android-activity exposes
+    no destroy flag; a JNI call on the activity would need `unsafe`, which
+    only the reload crate may hold. A patched or forked winit (D1 allows
+    crates; no fork was vendored) or GameActivity are what remain. The
+    leg's 6 s settle and its failure by that id stay.
 
 **T92.66 — raster follows our damage, not the buffer's age**
 (R-g-desk-1). The canvas is the framework's own retained frame, yet one

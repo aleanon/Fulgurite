@@ -1652,3 +1652,15 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: In one loaded widget-drive run the sheet's scrim action gained a W1003 warning: its body at y 583 to 708 against its parent's bottom edge at 696.
 - Showing: Seen once while fixing R-g-close-57; three loaded runs of the sheet alone and every unloaded run were clean. Not shown red.
 - Fix: Reproduce under load before anything else.
+
+
+**R-g-close-59: NativeActivity's content rect started below an action bar nobody sees**
+- Severity S4. Goal: mobile. Location: `examples/mobile/Cargo.toml`. Task: T92.53 (fixed there, `38119288`). Found by T92.53's emulator leg.
+- Claim: the default theme gives the activity an action bar; NativeActivity's surface covers the whole window, so the bar is never drawn, but `content_rect()` is measured below it: [0, 275, 0, 63] px on the android-34 Pixel 6 image, against [0, 128, 0, 63] for the status bar alone, so an application's insets left 147 px of blank page under the status bar.
+- Showing: the leg's screenshot (`target/mobile-drive-screen.png`) with the first label at 275 px and nothing above it but the page.
+- Fix: the example names `@android:style/Theme.DeviceDefault.Light.NoActionBar`; the book's Android section says why. A program packaged with an action-bar theme gets the bar's height as an inset, which is what the platform reports.
+**R-g-close-60: the feature-seam check reads a test's line that the runner's progress dot can prefix**
+- Severity S4. Goal: modularity. Location: `scripts/check_feature_seam.sh` (step 2). Task: none; found while running `just dev-shape` for T92.54.
+- Claim: step 2 runs `cargo test -q -p widget-ext --test speaks -- --nocapture` and requires a line matching `^speaks: <test>: role`. Under `-q` the runner prints a `.` per finished test on the same stream, so when one test finishes before the other prints, its dot begins the other's line (".speaks: a_widget_with_no_feature_of_its_own_speaks_when_the_core_does: ...") and the anchored match fails with "the test ... did not run", though both tests ran and passed.
+- Showing: `./scripts/check_feature_seam.sh` three times in a row at `38119288`'s successor: exit 1, 0, 1; the failing log shows both `speaks:` lines, one prefixed by `.`.
+- Fix: not made (outside T92.54's files). Match without the anchor, or run the two tests with `--test-threads=1`, and keep the "did not run" refusal for a line that is absent.

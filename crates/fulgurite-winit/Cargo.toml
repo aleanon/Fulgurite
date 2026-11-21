@@ -416,3 +416,8 @@ fulgurite-widgets = { path = "../fulgurite-widgets", features = ["observe"] }
 name = "agent_transport"
 harness = false
 required-features = ["agent"]
+
+# M92/T92.54: the software present path over a swap chain in memory.
+[[test]]
+name = "surface_drop"
+required-features = ["software"]

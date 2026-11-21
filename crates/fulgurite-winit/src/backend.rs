@@ -61,25 +61,32 @@ impl Software {
     /// a painter of `target.font`, which must be the fonts object the
     /// session measures with.
     /// `accept_cpu` is the GPU's question and is not read here.
-    pub fn new(target: &BackendTarget) -> Self {
+    ///
+    /// **An error where the platform gives no surface** (M92/T92.54,
+    /// R-g-desk-9): softbuffer's context or surface refused, which was a
+    /// panic before the first frame.
+    pub fn new(target: &BackendTarget) -> Result<Self, crate::surface::SurfaceError> {
         let canvas = Canvas::new(target.width.max(1), target.height.max(1));
-        let mut s = Self::with_raster(target, Box::new(canvas));
+        let mut s = Self::with_raster(target, Box::new(canvas))?;
         s.name = "software (softbuffer)".into();
-        s
+        Ok(s)
     }
 
     /// A program's own renderer behind the same surface — M92/T92.46
     /// (`Program::renderer_with`). It is resized to the target before its
-    /// first scene.
-    pub fn with_raster(target: &BackendTarget, mut raster: Box<dyn Raster>) -> Self {
+    /// first scene. An error as [`Software::new`]'s.
+    pub fn with_raster(
+        target: &BackendTarget,
+        mut raster: Box<dyn Raster>,
+    ) -> Result<Self, crate::surface::SurfaceError> {
         raster.resize(target.width.max(1), target.height.max(1));
-        Software {
-            surface: crate::Surface::new(target.window.clone()),
+        Ok(Software {
+            surface: crate::Surface::new(target.window.clone())?,
             raster,
             images: None,
             paint: target.font.as_deref().map(|f| f.painter()),
             name: "software (softbuffer), the program's renderer".into(),
-        }
+        })
     }
 }
 

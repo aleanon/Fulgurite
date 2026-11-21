@@ -810,6 +810,11 @@ impl Agent {
                 // M44/T44.5: input the host's queue lost for want of
                 // room, ever; `null` from a host that cannot say.
                 result["dropped_inputs"] = json!(host.dropped_inputs());
+                // M92/T92.54: the lifecycle the window told the host.
+                result["lifecycle"] = match host.lifecycle_seen() {
+                    Some([s, r, m]) => json!({ "suspended": s, "resumed": r, "low_memory": m }),
+                    None => Value::Null,
+                };
                 // M92/T92.36: what the application's own tables (its
                 // outbox, timers, subscription set and, since T92.91,
                 // its request queue, each at a capacity it chose) have
@@ -2368,6 +2373,14 @@ pub trait AgentHost {
     /// for a host that cannot say, which the replies report as `null`
     /// rather than as zero.
     fn dropped_inputs(&self) -> Option<u32> {
+        None
+    }
+
+    /// How many times the host was told each lifecycle step —
+    /// M92/T92.54, `[suspended, resumed, low memory]`, the `lifecycle`
+    /// block of `app.diagnostics`. `None` by default, for a host that
+    /// cannot say, which the reply reports as `null`.
+    fn lifecycle_seen(&self) -> Option<[u32; 3]> {
         None
     }
 

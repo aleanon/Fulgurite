@@ -803,7 +803,7 @@ mod counting {
         move |target| {
             made += 1;
             let name = format!("counting (software) #{made}");
-            Some(Box::new(Counting { inner: Software::new(target), name }))
+            Some(Box::new(Counting { inner: Software::new(target).ok()?, name }))
         }
     }
 

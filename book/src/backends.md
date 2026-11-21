@@ -39,8 +39,19 @@ application(boot)          // a function that builds the application
 ```
 
 `run` returns when the window closes, and what it returns is a `Result`.
-The error is a window that could not be opened, which a default build
-cannot meet: see "A window with no fallback", below.
+The error is a window that could not be opened: no backend (see "A
+window with no fallback", below), or the platform refusing
+(`RunError::Platform`, M92/T92.54) — with no display server,
+`examples/minimal` prints why and exits 1 instead of panicking. A
+software surface that fails while the window runs (a buffer it cannot
+acquire, a present that does not land) drops that frame and draws the
+next one whole; `app.presents` counts the drops.
+
+A program that must know when the platform takes its window away adds
+`Program::on_lifecycle(hook)`: the hook gets the state and a
+`Lifecycle` — `Suspended`, `Resumed` (after a suspend, never at launch)
+or `LowMemory` — at once, in the window's handler, because a suspended
+phone process may be killed with no frame to come.
 
 The shape is iced's `application()`. `boot` may be a closure that
 captures: `examples/showcase` opens on an entry read from its arguments.
@@ -238,6 +249,10 @@ Clear it when the drive ends (`setprop ... "''"`); a `debug.` property
 does not survive a reboot. The manifest needs INTERNET for the socket,
 even on loopback. [The agent protocol](./agent.md) says what is exposed
 while it is set.
+
+**HOME and back is a suspend and a resume** (M92/T92.54): the surface
+goes and comes back, the window remakes its backend, and the program's
+`on_lifecycle` hook is told both; the emulator leg drives it.
 
 **An activity relaunch hangs the window.** Android destroys and
 recreates an activity for some configuration changes, and waits in

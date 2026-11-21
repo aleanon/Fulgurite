@@ -60,8 +60,9 @@ consumed it, and a `"middle"` press reaches nothing.
 **The window's own** — `app.quit` replies and then exits the process
 with status 0 (every turnkey window since M48/T48.13); `app.reloads`
 counts hot swaps; `app.presents` counts frames presented and redraws
-that presented nothing because nothing changed (M53/T53.4), and asking
-does not draw a frame; `app.copy` copies the focused node's selection to
+that presented nothing because nothing changed (M53/T53.4), and presents
+the surface dropped (`dropped`, M92/T92.54), and asking does not draw a
+frame; `app.copy` copies the focused node's selection to
 the system clipboard and reads it back, replying `{copied, matches}`
 (M80/T80.4) — a drive's `input.key` Ctrl+C reaches the session, not the
 window's clipboard shortcut, so this is how a drive copies. `matches`

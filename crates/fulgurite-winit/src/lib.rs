@@ -358,7 +358,13 @@ fn pick_backend(
             let made = raster.and_then(|f| f(target))?;
             #[cfg(feature = "software")]
             {
-                Some(Box::new(Software::with_raster(target, made)) as Box<dyn Backend>)
+                match Software::with_raster(target, made) {
+                    Ok(s) => Some(Box::new(s) as Box<dyn Backend>),
+                    Err(e) => {
+                        eprintln!("fulgurite: the program's renderer is not used: {e}");
+                        None
+                    }
+                }
             }
             #[cfg(not(feature = "software"))]
             {
@@ -392,7 +398,15 @@ fn pick_backend(
         None
     };
     #[cfg(feature = "software")]
-    let software = || Some(Box::new(Software::new(target)) as Box<dyn Backend>);
+    let software = || match Software::new(target) {
+        Ok(s) => Some(Box::new(s) as Box<dyn Backend>),
+        // M92/T92.54 (R-g-desk-9): softbuffer refused the window, which
+        // was a panic; now no backend, which `open_window` reports.
+        Err(e) => {
+            eprintln!("fulgurite: {e}");
+            None
+        }
+    };
     #[cfg(not(feature = "software"))]
     let software = || None;
     choose_backend(prefer, custom, gpu, software)
@@ -401,20 +415,26 @@ fn pick_backend(
 /// **Why [`run`] ended without its windows closing** — M92/T92.22.
 ///
 /// Returned by [`run`] and [`Run::run`] in every build, so a caller's
-/// code does not change shape with a feature. In a build with the
-/// `software` feature (the default) no window can fail this way: the
-/// software canvas is the last constructor asked, and it cannot refuse.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// code does not change shape with a feature.
+///
+/// **The platform's refusals are errors too** (M92/T92.54, R-g-robust-3):
+/// an event loop that cannot be built (no display), a window the platform
+/// will not create and a software surface it will not give were
+/// `expect`s, so `examples/minimal` with no display exited 101 with a
+/// panic; it answers [`RunError::Platform`] now. Not `Copy` since then,
+/// because the platform's reason is text.
+#[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum RunError {
     /// No backend could be made for a window, so it was not opened and
     /// the loop ended.
     ///
-    /// The build has no `software` feature, and neither the program's own
-    /// factory (`Program::backend_with`) nor the GPU made one: no adapter
-    /// opened, the build has no GPU feature, or `prefer` was
-    /// [`Prefer::Software`], which asks neither. `prefer` is what the
-    /// window asked for after `FULGURITE_BACKEND` was read.
+    /// Neither the program's own factory (`Program::backend_with`), the
+    /// GPU, nor the software canvas made one: no adapter opened, the build
+    /// has no GPU feature, or `prefer` was [`Prefer::Software`], which asks
+    /// neither; and the build has no `software` feature, or softbuffer
+    /// refused the window (said on stderr, M92/T92.54). `prefer` is what
+    /// the window asked for after `FULGURITE_BACKEND` was read.
     NoBackend {
         /// What the window asked for.
         prefer: Prefer,
@@ -434,6 +454,15 @@ pub enum RunError {
     /// takes it is `Run::run_android`, compiled for Android. No window was
     /// opened.
     NoActivity,
+    /// **The platform refused** — M92/T92.54 (R-g-robust-3): `call` is
+    /// what was asked of it (`event loop`, `window`, `run`), `reason` what
+    /// winit said. With no display server this is the event loop.
+    Platform {
+        /// What the window asked the platform for.
+        call: &'static str,
+        /// What the platform answered.
+        reason: String,
+    },
 }
 
 impl std::fmt::Display for RunError {
@@ -452,6 +481,7 @@ impl std::fmt::Display for RunError {
                 "no Android activity: on Android a window runs from `android_main`, through \
                  `Run::run_android` with the `AndroidApp` it was given",
             ),
+            RunError::Platform { call, reason } => write!(f, "the platform refused the {call}: {reason}"),
             RunError::TestHook { name } => write!(
                 f,
                 "`{name}` is set, and this binary was built without the window crate's `test-hooks` feature, \
@@ -799,7 +829,16 @@ fn start(
     }
     #[cfg(not(target_os = "android"))]
     let Platform {} = platform;
-    let event_loop = builder.build().expect("event loop");
+    // **Refused, not a panic** (M92/T92.54, R-g-robust-3): with no display
+    // server this is where a window ends, and it exited 101.
+    let event_loop = match builder.build() {
+        Ok(l) => l,
+        Err(e) => {
+            let refusal = RunError::Platform { call: "event loop", reason: e.to_string() };
+            eprintln!("fulgurite: {refusal}");
+            return Err(refusal);
+        }
+    };
     event_loop.set_control_flow(ControlFlow::Wait);
     #[cfg(feature = "agent")]
     let config = Config { agent: agent_address(config.agent.clone()), ..config };
@@ -858,7 +897,9 @@ fn start(
     }
     #[cfg(not(feature = "hot"))]
     let _ = hot;
-    event_loop.run_app(&mut win).expect("run");
+    if let Err(e) = event_loop.run_app(&mut win) {
+        win.failed.get_or_insert(RunError::Platform { call: "run", reason: e.to_string() });
+    }
     win.failed.map_or(Ok(()), Err)
 }
 
@@ -1043,6 +1084,9 @@ struct Win {
     /// `open_window` whose `pick_backend` made nothing. The loop exits at
     /// once and `start` returns it.
     failed: Option<RunError>,
+    /// The windows were taken away by a `suspended` and not yet given
+    /// back (M92/T92.54): the next `resumed` tells the sessions so.
+    suspended: bool,
     /// **A test hook, debug builds only** — M47/T47.7. With
     /// `FULGURITE_TEST_RESUME=<ms>` set, the loop runs its own `suspended`
     /// and `resumed` once, `<ms>` after it starts, so a live drive can
@@ -1119,6 +1163,7 @@ impl Win {
             clipboard: Clipboard::new(),
             gpu_share: GpuShare::default(),
             failed: None,
+            suspended: false,
             #[cfg(debug_assertions)]
             test_resume: std::env::var("FULGURITE_TEST_RESUME")
                 .ok()
@@ -1329,6 +1374,7 @@ impl Win {
         // rendered and did not reach the screen, and nothing else will ask
         // on an idle window. Before the failure check, so a panic screen
         // whose present was dropped is shown too.
+        slot.presents.2 += presented.dropped as u64;
         let retry = pacing::present_retry(presented.dropped, &mut slot.present_drops);
         if slot.present_drops == pacing::MAX_PRESENT_RETRIES + 1 {
             eprintln!("fulgurite: {} presents dropped in a row; waiting for the next event", slot.present_drops);
@@ -2045,16 +2091,14 @@ impl ApplicationHandler<UserEvent> for Win {
     /// half of a lifecycle; surface recreation on Android stays with
     /// `docs/mobile-decision.md`.
     fn suspended(&mut self, _e: &ActiveEventLoop) {
-        for slot in &mut self.slots {
-            if let Some(backend) = slot.backend.take() {
-                suspend_backend(&mut slot.images, backend);
-            }
-            slot.window = None;
-            #[cfg(feature = "a11y")]
-            {
-                slot.a11y = None;
-            }
-        }
+        self.suspend_slots();
+    }
+
+    /// **A memory warning reaches the application** — M92/T92.54
+    /// (R-g-mob-9): Android's onLowMemory and iOS's warning, which winit
+    /// sends and this handler dropped (the trait's default).
+    fn memory_warning(&mut self, _e: &ActiveEventLoop) {
+        self.tell_lifecycle(fulgurite_shell::program::Lifecycle::LowMemory);
     }
     fn window_event(&mut self, e: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         Win::window_event_impl(self, e, id, event);
@@ -2524,6 +2568,9 @@ impl Win {
                 send(result(serde_json::json!({
                     "presents": s.presents.0,
                     "skipped": s.presents.1,
+                    // M92/T92.54: presents the surface dropped, on either
+                    // backend (the software one dropped none: it panicked).
+                    "dropped": s.presents.2,
                     "backend": s.backend.as_ref().map(|b| b.name().to_string()),
                     "interval_ms": s.interval.as_secs_f64() * 1000.0,
                 })));
@@ -2923,15 +2970,63 @@ impl Win {
         t
     }
 
+    /// **`suspended`, without the event loop** (M92/T92.54), so a unit
+    /// test drives what the platform's suspend does: each session is told
+    /// [`Lifecycle::Suspended`](fulgurite_shell::program::Lifecycle) while
+    /// its window is still there, then every slot's backend and window go.
+    fn suspend_slots(&mut self) {
+        self.tell_lifecycle(fulgurite_shell::program::Lifecycle::Suspended);
+        self.suspended = true;
+        for slot in &mut self.slots {
+            if let Some(backend) = slot.backend.take() {
+                suspend_backend(&mut slot.images, backend);
+            }
+            slot.window = None;
+            #[cfg(feature = "a11y")]
+            {
+                slot.a11y = None;
+            }
+        }
+    }
+
+    /// **Tell every session a lifecycle step** — M92/T92.54 (R-g-mob-9):
+    /// `Session::lifecycle`, which runs the program's hook at once; a hook
+    /// that changed something asks its window for a frame. The windowless
+    /// session is told too, and steps.
+    fn tell_lifecycle(&mut self, l: fulgurite_shell::program::Lifecycle) {
+        for i in 0..self.slots.len() {
+            if self.slots[i].session.lifecycle(l) {
+                if self.slots[i].key == windows::WINDOWLESS {
+                    self.windowless_due = true;
+                } else {
+                    self.slots[i].ask_redraw();
+                }
+            }
+        }
+    }
+
+    /// The sessions are told [`Lifecycle::Resumed`](fulgurite_shell::program::Lifecycle)
+    /// once after a suspend, and never at launch (M92/T92.54).
+    fn after_resume(&mut self) {
+        if core::mem::take(&mut self.suspended) {
+            self.tell_lifecycle(fulgurite_shell::program::Lifecycle::Resumed);
+        }
+    }
+
     /// Open every slot's window that is not open — the first `resumed`,
     /// and every one after a `suspended` (M47/T47.7).
     /// The windowless session (key 0, M89/T89.6) never gets one.
+    ///
+    /// **After a suspend, the sessions are told** (M92/T92.54): once the
+    /// windows are back, so a hook that asks for a frame gets one. Not at
+    /// launch, which is not a resume.
     fn resumed_impl(&mut self, event_loop: &ActiveEventLoop) {
         for i in 0..self.slots.len() {
             if self.slots[i].window.is_none() && self.slots[i].key != windows::WINDOWLESS {
                 self.open_window(event_loop, i);
             }
         }
+        self.after_resume();
         // M90/T90.7: the tray, once, at the first resume.
         self.start_tray();
     }
@@ -2960,7 +3055,18 @@ impl Win {
         // platform adapter must be built before the window is first shown.
         #[cfg(feature = "a11y")]
         let attrs = a11y::attributes(attrs, self.proxy.is_some());
-        let window = Arc::new(event_loop.create_window(attrs).expect("create window"));
+        // **Refused, not a panic** (M92/T92.54): the loop ends and `run`
+        // answers why.
+        let window = match event_loop.create_window(attrs) {
+            Ok(w) => Arc::new(w),
+            Err(e) => {
+                let refusal = RunError::Platform { call: "window", reason: e.to_string() };
+                eprintln!("fulgurite: {refusal}");
+                self.failed.get_or_insert(refusal);
+                event_loop.exit();
+                return;
+            }
+        };
         let slot = &mut self.slots[i];
         #[cfg(feature = "a11y")]
         if let Some(proxy) = self.proxy.clone() {
@@ -3597,6 +3703,64 @@ pub mod hot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **The lifecycle reaches the application** — M92/T92.54
+    /// (R-g-mob-9). A program with `on_lifecycle`, in the window's handler
+    /// with no event loop: a launch tells it nothing, a suspend tells it
+    /// `Suspended`, the resume after it `Resumed` once (a second resume
+    /// with no suspend between says nothing), and the memory warning
+    /// `LowMemory`. The counts are the hook's own, kept outside the
+    /// application because a hook is a `fn`. Injection (recorded in the
+    /// commit): `suspended` handing nothing to the sessions, as before
+    /// T92.54.
+    #[test]
+    fn the_lifecycle_reaches_the_program_hook() {
+        use fulgurite::prelude::*;
+        use fulgurite_shell::program::{application, KeyOutcome, Lifecycle};
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static SEEN: [AtomicU32; 3] = [AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0)];
+
+        #[derive(StaticTree, Default)]
+        #[widget(column)]
+        struct Ui {
+            first: fulgurite_widgets::Label,
+        }
+        #[derive(DeriveApp, Default)]
+        struct App {
+            #[tree]
+            ui: Ui,
+        }
+        fn hook(_: &mut App, l: Lifecycle) -> KeyOutcome {
+            let k = match l {
+                Lifecycle::Suspended => 0,
+                Lifecycle::Resumed => 1,
+                Lifecycle::LowMemory => 2,
+            };
+            SEEN[k].fetch_add(1, Ordering::SeqCst);
+            KeyOutcome::Handled
+        }
+        let seen = || SEEN.each_ref().map(|a| a.load(Ordering::SeqCst));
+        let program = application(App::default).on_lifecycle(hook);
+        let mut win = Win::new(Box::new(Local::from_program(program, Policy)), Config::default());
+        win.after_resume();
+        let launch = seen();
+        win.suspend_slots();
+        let suspended = seen();
+        win.after_resume();
+        win.after_resume();
+        let resumed = seen();
+        win.tell_lifecycle(Lifecycle::LowMemory);
+        let low = seen();
+        println!(
+            "[suspended, resumed, low memory] at launch {launch:?} (want [0, 0, 0]), after a suspend {suspended:?} \
+             (want [1, 0, 0]), after two resumes {resumed:?} (want [1, 1, 0]), after a memory warning {low:?} \
+             (want [1, 1, 1])"
+        );
+        assert_eq!(launch, [0, 0, 0], "a launch was told as a resume");
+        assert_eq!(suspended, [1, 0, 0], "a suspend did not reach the program's hook");
+        assert_eq!(resumed, [1, 1, 0], "the resume after a suspend was not told once");
+        assert_eq!(low, [1, 1, 1], "a memory warning did not reach the program's hook");
+    }
 
     /// M92/T92.50 (R-g-close-56): the Android switch is one property per
     /// package, so a property set for one application turns no other's

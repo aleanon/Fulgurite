@@ -134,6 +134,14 @@ print(f"  ..  round trips {hooks} (want {int(resume)}), backends made {backends}
       f"(want {1 + int(resume)})")
 if (hooks, backends) != (int(resume), 1 + int(resume)):
     sys.exit(f"resume-drive[{leg}]: setup: the round trip did not happen as asked")
+# M92/T92.54 (R-g-mob-9): the session is told the round trip -- one
+# Suspended, then one Resumed -- and nothing at launch, which is not a
+# resume. The window told the session nothing until T92.54.
+life = call("app.diagnostics").get("lifecycle")
+want = {"suspended": int(resume), "resumed": int(resume), "low_memory": 0}
+print(f"  ..  lifecycle told to the session {life} (want {want})")
+if life != want:
+    sys.exit(f"resume-drive[{leg}]: the session was told the lifecycle {life}, not {want}")
 if custom:
     named = [l.split("fulgurite: ", 1)[1] for l in log.splitlines()
              if l.startswith("fulgurite: ") and "(" in l and "FULGURITE_TEST_RESUME" not in l]

@@ -48,6 +48,13 @@ What the leg shows on the target:
   android-34 image's Pixel 6), and the first child's top is at the top
   inset; until T92.53 it was at 0, under the bar.
 
+- HOME and a start again is a suspend and a resume (T92.54, R-g-mob-9):
+  the session is told one `Suspended` and one `Resumed` (nothing at
+  launch), the window remakes its backend, and a tap counts after it.
+  While the activity's opening transition runs, the system drops a touch
+  under the launcher's animating window ("Dropping untrusted touch
+  event"), so the leg sends a tap the log says was dropped again.
+
 What it found that is not fixed: an activity relaunch hangs the window
 (R-g-close-55, `docs/results-review-d06e7bec.md`); every frame damages the whole
 surface (R-g-mob-6).

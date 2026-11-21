@@ -83,6 +83,30 @@ pub type MenuHook<A> = fn(&mut <A as App>::State, u32) -> KeyOutcome;
 /// answers a [`KeyOutcome`] read as the key hook's is.
 pub type ThemeHook<A> = fn(&mut <A as App>::State, bool) -> KeyOutcome;
 
+/// **Where the application is in its platform's lifecycle** — M92/T92.54
+/// (R-g-mob-9): what the window tells the session
+/// (`Session::lifecycle`) and the session tells the application's hook
+/// ([`Program::on_lifecycle`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lifecycle {
+    /// The window's surface was taken away: an Android activity sent to
+    /// the background, an iOS application suspended, the test hook
+    /// `FULGURITE_TEST_RESUME`. **The last word before the process may be
+    /// killed without another**, so a hook persists what it must here.
+    Suspended,
+    /// A surface is back after [`Lifecycle::Suspended`]. Not sent at
+    /// launch.
+    Resumed,
+    /// The platform asked the process to give memory back (Android's
+    /// onLowMemory, iOS's memory warning).
+    LowMemory,
+}
+
+/// An application's hook for [`Lifecycle`] — [`Program::on_lifecycle`],
+/// M92/T92.54. It gets the state, and answers a [`KeyOutcome`] read as the
+/// key hook's is: `Handled` redraws, `Quit` closes the window.
+pub type LifecycleHook<A> = fn(&mut <A as App>::State, Lifecycle) -> KeyOutcome;
+
 /// Which of a program's menu entries are enabled, from its state —
 /// [`Program::menu`], M90/T90.5. Bit *n* is the *n*-th entry of the
 /// sections in flattened order.
@@ -472,6 +496,8 @@ pub struct Program<A: App, I: Invalidation = DefaultInval, R: Retention = Defaul
     page_key: Option<PageKeyMaker<A>>,
     /// [`Program::on_theme`]'s hook — M92/T92.94.
     on_theme: Option<ThemeHook<A>>,
+    /// [`Program::on_lifecycle`]'s hook — M92/T92.54.
+    on_lifecycle: Option<LifecycleHook<A>>,
     /// [`Program::spawner`]'s maker — M92/T92.32. `None`: the session
     /// installs the thread pool.
     spawner: Option<SpawnerMaker<A>>,
@@ -597,6 +623,7 @@ where
         palette_key: None,
         page_key: None,
         on_theme: None,
+        on_lifecycle: None,
         spawner: None,
         on_key: None,
         on_menu: None,
@@ -710,6 +737,7 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
             palette_key: self.palette_key,
             page_key: self.page_key,
             on_theme: self.on_theme,
+            on_lifecycle: self.on_lifecycle,
             spawner: self.spawner,
             on_key: self.on_key,
             on_menu: self.on_menu,
@@ -1083,6 +1111,32 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     /// is; a headless host is told a theme by posting the event.
     pub fn on_theme(mut self, hook: ThemeHook<A>) -> Self {
         self.on_theme = Some(hook);
+        self
+    }
+
+    /// **The application's hook for its lifecycle** — M92/T92.54
+    /// (R-g-mob-9): suspended, resumed and low memory, as the window hears
+    /// them from the platform ([`Lifecycle`]). Called **synchronously**, in
+    /// the window's handler and not in a later frame: on Android a
+    /// suspended process may be killed with no frame to come, so a hook
+    /// that must save state saves it here.
+    ///
+    /// ```
+    /// # use fulgurite_shell::program::{KeyOutcome, Lifecycle};
+    /// # #[derive(Default)] struct State { away: bool }
+    /// fn lifecycle(s: &mut State, l: Lifecycle) -> KeyOutcome {
+    ///     s.away = l == Lifecycle::Suspended;
+    ///     KeyOutcome::Handled
+    /// }
+    /// // application(boot).on_lifecycle(lifecycle)
+    /// # let mut s = State::default();
+    /// # assert!(matches!(lifecycle(&mut s, Lifecycle::Suspended), KeyOutcome::Handled) && s.away);
+    /// ```
+    ///
+    /// Installed by [`Program::host`], as `on_key` is; a headless host is
+    /// told one with [`Host::lifecycle`].
+    pub fn on_lifecycle(mut self, hook: LifecycleHook<A>) -> Self {
+        self.on_lifecycle = Some(hook);
         self
     }
 
@@ -1528,6 +1582,9 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
         }
         if let Some(hook) = self.on_theme {
             host.set_on_theme(hook);
+        }
+        if let Some(hook) = self.on_lifecycle {
+            host.set_on_lifecycle(hook);
         }
         if let Some(make) = &self.page_key {
             host.set_page_key(make());

@@ -263,6 +263,14 @@ pub trait Session: FrameSource {
     /// Hot` must forward it, or a swapped-in build lays out under the
     /// status bar.
     fn set_insets(&mut self, insets: [u32; 4]);
+    /// **Where the application is in its platform's lifecycle** —
+    /// M92/T92.54 (R-g-mob-9): the window calls it from its own
+    /// `suspended`, `resumed` (after a suspend, not at launch) and
+    /// `memory_warning`, and the session hands it to the program's hook
+    /// (`Program::on_lifecycle`) at once, guarded. Whether to draw again.
+    /// **Required**: a `Hot` that does not forward it leaves a swapped-in
+    /// build deaf to its lifecycle.
+    fn lifecycle(&mut self, l: crate::program::Lifecycle) -> bool;
     /// **One frame's application code** — tick, pump, and a zero-`dt`
     /// tick that asks whether anything is still moving — or, when a
     /// panic is being shown, the panic screen at `width × height`.
@@ -1135,6 +1143,15 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session 
         self.host.set_insets(insets);
     }
 
+    fn lifecycle(&mut self, l: crate::program::Lifecycle) -> bool {
+        // Application code: guarded, so a hook that panics raises M36's
+        // screen; nothing is told while one is shown.
+        if self.failed() {
+            return false;
+        }
+        self.guarded(|h, _| h.lifecycle(l)).unwrap_or(true)
+    }
+
     fn frame(&mut self, dt_ms: f32, width: u32, height: u32) -> bool {
         // **A panic is being shown** (M36): the screen, and no
         // application code — running it would be an automatic retry.
@@ -1642,6 +1659,11 @@ impl<A: App, P: RecoverPolicy, I: Invalidation, R: Retention> fulgurite_agent::A
 
     fn dropped_inputs(&self) -> Option<u32> {
         Some(self.host.dropped_inputs())
+    }
+
+    /// M92/T92.54: [`Host::lifecycle_seen`](crate::Host::lifecycle_seen).
+    fn lifecycle_seen(&self) -> Option<[u32; 3]> {
+        Some(self.host.lifecycle_seen())
     }
 
     /// M92/T92.96: [`Host::layout_repairs`](crate::Host::layout_repairs).

@@ -429,6 +429,8 @@ pub mod abi {
                 ("Fonts", type_name::<dyn fulgurite_shell::fonts::Fonts>()),
                 ("FrameSource", type_name::<dyn fulgurite_shell::session::FrameSource>()),
                 ("FrameTimes", type_name::<fulgurite_shell::session::FrameTimes>()),
+                // M92/T92.54: `Session::lifecycle`'s argument, a shell enum.
+                ("Lifecycle", type_name::<fulgurite_shell::program::Lifecycle>()),
                 ("ImageSource", type_name::<dyn fulgurite::ImageSource>()),
                 ("MenuMask", type_name::<fulgurite::menu::MenuMask>()),
                 ("Option", "core::option::Option"),
@@ -1103,6 +1105,9 @@ pub mod hot {
         fn set_insets(&mut self, insets: [u32; 4]) {
             self.m().set_insets(insets)
         }
+        fn lifecycle(&mut self, l: fulgurite_shell::program::Lifecycle) -> bool {
+            self.m().lifecycle(l)
+        }
         fn frame(&mut self, dt_ms: f32, width: u32, height: u32) -> bool {
             self.m().frame(dt_ms, width, height)
         }
@@ -1264,6 +1269,27 @@ pub mod hot {
             println!("frame hash: insets set {b:#x}, none {p:#x}, through Hot {w:#x} (want the first)");
             assert_ne!(b, p, "setup: the insets do not change the frame, so this cannot see a forward");
             assert_eq!(w, b, "`Hot::set_insets` did not reach the session it wraps");
+        }
+
+        /// M92/T92.54: the lifecycle reaches the hook of the program the
+        /// library's session runs.
+        #[test]
+        fn the_lifecycle_reaches_the_library_session() {
+            use fulgurite_shell::program::{application, KeyOutcome, Lifecycle};
+            use std::sync::atomic::{AtomicU32, Ordering};
+            static TOLD: AtomicU32 = AtomicU32::new(0);
+            fn hook(_: &mut App, _: Lifecycle) -> KeyOutcome {
+                TOLD.fetch_add(1, Ordering::SeqCst);
+                KeyOutcome::Handled
+            }
+            let program = application(App::default).on_lifecycle(hook);
+            let mut wrapped =
+                Hot { session: Some(Box::new(Local::from_program(program, Crashing))), drop: drop_here };
+            let redraw = [Lifecycle::Suspended, Lifecycle::Resumed, Lifecycle::LowMemory].map(|l| wrapped.lifecycle(l));
+            let told = TOLD.load(Ordering::SeqCst);
+            println!("through Hot: the hook was told {told} times (want 3), redraw asked {redraw:?} (want all true)");
+            assert_eq!(told, 3, "`Hot::lifecycle` did not reach the session it wraps");
+            assert_eq!(redraw, [true; 3]);
         }
     }
 }

@@ -1535,6 +1535,10 @@ The years go to:
   tap, typing by key events, the endpoint proved to be the package's
   process. The root is laid out inside the platform's insets
   (`Session::set_insets`, from `content_rect` on Android, M92/T92.53).
+  Suspend, resume and low memory reach the session
+  (`Session::lifecycle`) and the program (`Program::on_lifecycle`), and
+  a platform refusal or a failed software surface is a `RunError` or a
+  dropped frame, not a panic (M92/T92.54).
   No composition reaches a field on Android, and an activity
   relaunch hangs the window (R-g-close-55); `docs/mobile-decision.md`
   has what an emulator does not prove.

@@ -113,9 +113,10 @@ checked against both by `scripts/check_agent_methods.sh`, M48/T48.14):
 `app.diagnostics` `app.logs` `app.perf` `app.setPalette` `app.repaintAll` `app.shadow`
 `app.failure` `app.retry` · the window's own: `app.quit` (every turnkey
 window since M48/T48.13; the reply comes first, then the process exits 0),
-`app.reloads`, and `app.presents` (`{presents, skipped}`: frames
-presented, and redraws that presented nothing because nothing changed —
-M53/T53.4; answered without drawing a frame), and `app.copy` (the
+`app.reloads`, and `app.presents` (`{presents, skipped, dropped}`: frames
+presented, redraws that presented nothing because nothing changed —
+M53/T53.4 — and presents the surface dropped, M92/T92.54; answered
+without drawing a frame), and `app.copy` (the
 focused node's selection onto the system clipboard and read back,
 `{copied, clipboard, set, error}` — what a real Ctrl+C does, which a
 drive's `input.key` cannot reach; M80/T80.4), and `app.imeArea`
