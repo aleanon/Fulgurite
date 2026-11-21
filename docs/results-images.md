@@ -575,3 +575,40 @@ half of the live Image drive and the retry's `Backend::invalidate_images`
 call reopen with a GPU-readable `ui.regionHash` (M88/T88.2) and a GPU leg
 of the panic drive (T84.3, T84.6); `fulgurite-video` reopens on the
 condition T84.10 writes.
+
+## M92/T92.71 — what a decode may hold (2026-11-21)
+
+`docs/plan-goal-fixes-d06e7bec.md` T92.71: R-g-robust-6 and R-g-mem-9.
+
+### The limit is the caller's, and it bounds the peak (R-g-robust-6)
+
+`decode_png` and `decode_gif` take the bytes a decode may hold, where a
+256 MiB constant bounded the frames they answered. Peak live bytes the
+decoding thread reaches (`crates/fulgurite-shell/tests/image_decode.rs`,
+a counting allocator):
+
+| input | limit | parent | fixed |
+|---|---|---|---|
+| 8192 × 8192 RGB PNG of one colour, 997,497 B encoded | 256 MiB | 470,043,796 B (448 MiB), decoded | 268,848,248 B, decoded |
+| the same | 256 MiB − 1 B | — | 150,648 B, refused `TooLarge` |
+| three 4096 × 4096 GIF frames (192 MiB of answer) | 256 MiB | decoded (the frames alone were under it) | 218,141,164 B, refused `TooLarge` at frame 2 |
+| the same | 336 MiB | — | 352,358,892 B, decoded |
+
+The PNG decodes into one buffer of the RGBA size and is widened in
+place from the back. The GIF reads each frame into one reused buffer
+after its size is checked against what the frames, the canvas, the
+decoder's own buffers (its RGBA frame and its palette indices) and a
+`Previous` disposal's copy leave of the limit. The 413 KB over the
+limit at the PNG's peak is the decoder's own working memory, which the
+test allows 1 MiB.
+
+### Decoding a GIF on demand was not built (R-g-mem-9)
+
+`benches --features image --bin gif_playback`: 120 frames of 480 × 270,
+80,104 B encoded, decoded whole **holds 62,208,000 B**; a player that
+decoded on demand would hold one 518,400 B canvas. **K92.71 fired** on
+its playback row: stepping to the next frame costs TIMING-E. The
+on-demand row is a lower bound (the whole decode per frame, its frame
+copies subtracted), so the measured gap is the least such a player
+costs. Frames decoded whole stay the only animated path, and the bytes
+they hold are now bounded by the limit the application passes.

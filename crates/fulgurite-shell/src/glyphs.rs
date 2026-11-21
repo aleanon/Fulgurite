@@ -42,6 +42,13 @@ pub struct CacheStats {
     pub uncached: u64,
     /// Times the cache emptied itself to make room.
     pub resets: u64,
+    /// Glyphs a band drew straight from the painter because the cache did
+    /// not hold them — M92/T92.71 (R-g-text-7): the `uncached` ones, and
+    /// every glyph a reset in the middle of a frame dropped after it was
+    /// filled. Allocates for the fontdue stack, like `uncached`; it was
+    /// counted nowhere, so a frame over the cache's capacity rasterised
+    /// glyphs twice and every count but `resets` read 0.
+    pub fallbacks: u64,
 }
 
 /// The software canvas's coverage cache — M50/T50.2, R8-F1.
@@ -66,27 +73,60 @@ pub(crate) struct GlyphCache {
     index: std::collections::HashMap<GlyphKey, (u32, u16, u16), GlyphHash>,
     arena: Vec<u8>,
     stats: CacheStats,
+    /// Glyphs the index holds before it resets, and coverage bytes the
+    /// arena does — M92/T92.71: the consumer's, by
+    /// `Canvas::set_glyph_capacity`, [`GlyphCache::ENTRIES`] and
+    /// [`GlyphCache::BYTES`] until set.
+    cap: (usize, usize),
+    /// The bands' fallbacks ([`CacheStats::fallbacks`]), counted through
+    /// the shared `&` the bands hold.
+    fallbacks: core::sync::atomic::AtomicU64,
 }
 
 impl Default for GlyphCache {
     fn default() -> Self {
-        GlyphCache { index: std::collections::HashMap::with_hasher(GlyphHash), arena: Vec::new(), stats: CacheStats::default() }
+        GlyphCache {
+            index: std::collections::HashMap::with_hasher(GlyphHash),
+            arena: Vec::new(),
+            stats: CacheStats::default(),
+            cap: (Self::ENTRIES, Self::BYTES),
+            fallbacks: core::sync::atomic::AtomicU64::new(0),
+        }
     }
 }
 
 impl GlyphCache {
-    /// Glyphs the index holds before it resets.
-    const ENTRIES: usize = 4096;
-    /// Coverage bytes the arena holds before it resets: at 16 px a Latin
-    /// glyph is about 150 bytes, so this is several thousand glyphs at
-    /// body sizes and still dozens at display sizes.
-    const BYTES: usize = 2 << 20;
+    /// Glyphs the index holds before it resets, until a canvas is given
+    /// its own capacity.
+    pub(crate) const ENTRIES: usize = 4096;
+    /// Coverage bytes the arena holds before it resets, until a canvas is
+    /// given its own: at 16 px a Latin glyph is about 150 bytes, so this
+    /// is several thousand glyphs at body sizes and still dozens at
+    /// display sizes.
+    pub(crate) const BYTES: usize = 2 << 20;
+
     /// A glyph larger than this is drawn without being kept, so one huge
-    /// glyph cannot empty the cache for everything else.
-    const MAX_GLYPH: usize = Self::BYTES / 8;
+    /// glyph cannot empty the cache for everything else: an eighth of the
+    /// arena.
+    fn max_glyph(&self) -> usize {
+        self.cap.1 / 8
+    }
 
     pub(crate) fn stats(&self) -> CacheStats {
-        self.stats
+        CacheStats { fallbacks: self.fallbacks.load(core::sync::atomic::Ordering::Relaxed), ..self.stats }
+    }
+
+    /// Give the cache room for `entries` glyphs and `bytes` of coverage —
+    /// emptied, and sized again on its next use (M92/T92.71).
+    pub(crate) fn set_capacity(&mut self, entries: usize, bytes: usize) {
+        self.cap = (entries.max(1), bytes.max(1));
+        self.arena = Vec::new();
+        self.index = std::collections::HashMap::with_hasher(GlyphHash);
+    }
+
+    /// A band drew a glyph the cache did not hold.
+    pub(crate) fn count_fallback(&self) {
+        self.fallbacks.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     }
 
     /// Forget every glyph: the painter's generation changed, so a kept
@@ -114,20 +154,21 @@ impl GlyphCache {
     #[cold]
     #[inline(never)]
     fn fill_miss(&mut self, paint: &dyn TextPaint, key: GlyphKey) {
+        let (max_glyph, (entries, bytes)) = (self.max_glyph(), self.cap);
         let (arena, index, stats) = (&mut self.arena, &mut self.index, &mut self.stats);
         paint.coverage(key, &mut |w, h, cov| {
             let (w, h) = (w as usize, h as usize);
             let n = w * h;
-            if n > Self::MAX_GLYPH || w > u16::MAX as usize || h > u16::MAX as usize || cov.len() < n {
+            if n > max_glyph || w > u16::MAX as usize || h > u16::MAX as usize || cov.len() < n {
                 stats.uncached += 1;
                 return;
             }
             if arena.capacity() == 0 {
                 // First use: size both once. Nothing after this grows either.
-                arena.reserve_exact(Self::BYTES);
-                index.reserve(Self::ENTRIES);
+                arena.reserve_exact(bytes);
+                index.reserve(entries);
             }
-            if arena.len() + n > Self::BYTES || index.len() >= Self::ENTRIES {
+            if arena.len() + n > bytes || index.len() >= entries {
                 arena.clear();
                 index.clear();
                 stats.resets += 1;

@@ -21,7 +21,11 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::time::{Duration, Instant};
 
 use fulgurite::display::{ImageId, ImageSource};
-use fulgurite_shell::image::{decode_gif, decode_png, ImageError, ImageStore, MAX_DECODED_BYTES};
+use fulgurite_shell::image::{decode_gif, decode_png, ImageError, ImageStore};
+
+/// The limit every decode here is given: 256 MiB, the constant the
+/// decoders held until M92/T92.71 made it the caller's.
+const MAX_DECODED_BYTES: usize = 256 << 20;
 
 /// A 7 × 5 RGBA pattern in which every channel of every pixel differs,
 /// alpha included, so a dropped or reordered channel shows.
@@ -55,7 +59,7 @@ fn png_of(w: u32, h: u32, px: &[u8]) -> Vec<u8> {
 #[test]
 fn a_png_round_trips_to_the_bytes_it_was_encoded_from() {
     let (w, h, px) = pattern();
-    let d = decode_png(&png_of(w, h, &px)).expect("a well-formed PNG decodes");
+    let d = decode_png(&png_of(w, h, &px), MAX_DECODED_BYTES).expect("a well-formed PNG decodes");
     let len = d.frames.first().map_or(0, Vec::len);
     println!(
         "png: {}x{} ({} frame), {len} bytes (want {w}x{h}, {} bytes)",
@@ -115,7 +119,7 @@ fn px(frame: &[u8], x: usize, y: usize) -> [u8; 4] {
 
 #[test]
 fn a_gif_frame_that_covers_part_of_the_screen_keeps_what_was_under_it() {
-    let d = decode_gif(&four_frame_gif()).expect("a well-formed GIF decodes");
+    let d = decode_gif(&four_frame_gif(), MAX_DECODED_BYTES).expect("a well-formed GIF decodes");
     println!(
         "gif: {}x{}, {} frames, delays {:?} (bound [100; 4])",
         d.w,
@@ -147,8 +151,8 @@ fn every_truncation_is_an_error_and_never_a_panic() {
     let (w, h, p) = pattern();
     let png = png_of(w, h, &p);
     let cases: [(&str, &[u8], Dec, bool); 2] = [
-        ("gif", &gif, |b| decode_gif(b).map(|d| d.frames), true),
-        ("png", &png, |b| decode_png(b).map(|d| d.frames), false),
+        ("gif", &gif, |b| decode_gif(b, MAX_DECODED_BYTES).map(|d| d.frames), true),
+        ("png", &png, |b| decode_png(b, MAX_DECODED_BYTES).map(|d| d.frames), false),
     ];
     for (name, bytes, dec, strict) in cases {
         let whole = dec(bytes).expect("setup: the whole file does not decode");
@@ -196,7 +200,7 @@ fn every_truncation_is_an_error_and_never_a_panic() {
 
 #[test]
 fn a_store_holds_what_it_was_given_and_answers_the_frame_asked_for() {
-    let d = decode_gif(&four_frame_gif()).unwrap();
+    let d = decode_gif(&four_frame_gif(), MAX_DECODED_BYTES).unwrap();
     let mut s = ImageStore::new();
     assert!(s.insert_decoded(ImageId(3), d.clone()), "a decoded GIF is refused");
     let (w, h, first) = s.image(ImageId(3), 0).expect("the id is held");
@@ -238,9 +242,24 @@ static REFUSED: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
     static ARMED: Cell<bool> = const { Cell::new(false) };
+    /// Live and peak bytes this thread allocated while armed — M92/T92.71
+    /// (R-g-robust-6): the peak a decode reaches, not only its largest
+    /// request.
+    static LIVE_T: Cell<isize> = const { Cell::new(0) };
+    static PEAK_T: Cell<isize> = const { Cell::new(0) };
+}
+
+fn live(delta: isize) {
+    if ARMED.try_with(Cell::get).unwrap_or(false) {
+        let _ = LIVE_T.try_with(|l| {
+            l.set(l.get() + delta);
+            let _ = PEAK_T.try_with(|p| p.set(p.get().max(l.get())));
+        });
+    }
 }
 
 fn record(size: usize) {
+    live(size as isize);
     if ARMED.try_with(Cell::get).unwrap_or(false) {
         LARGEST.fetch_max(size, SeqCst);
         if size > MAX_DECODED_BYTES {
@@ -265,9 +284,11 @@ unsafe impl GlobalAlloc for Largest {
     }
     unsafe fn realloc(&self, p: *mut u8, l: Layout, new: usize) -> *mut u8 {
         record(new);
+        live(-(l.size() as isize));
         unsafe { System.realloc(p, l, new) }
     }
     unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+        live(-(l.size() as isize));
         unsafe { System.dealloc(p, l) }
     }
 }
@@ -299,7 +320,7 @@ fn a_huge_screen_is_refused_before_its_canvas_is_allocated() {
     let input = bytes.clone();
     std::thread::spawn(move || {
         ARMED.with(|a| a.set(true));
-        let r = decode_gif(&input);
+        let r = decode_gif(&input, MAX_DECODED_BYTES);
         ARMED.with(|a| a.set(false));
         let _ = tx.send(r);
     });
@@ -323,7 +344,7 @@ fn a_huge_screen_is_refused_before_its_canvas_is_allocated() {
         "the decoder asked for {largest} B, over the {MAX_DECODED_BYTES} B limit, before refusing"
     );
     let r = r.expect("the decode neither answered nor crossed the limit in 10 s");
-    assert_eq!(r.err(), Some(ImageError::TooLarge { w: 65535, h: 65535, frames: 1 }), "the answer");
+    assert_eq!(r.err(), Some(ImageError::TooLarge { w: 65535, h: 65535, frames: 1, limit: MAX_DECODED_BYTES }), "the answer");
     assert!(largest <= MAX_DECODED_BYTES, "largest request {largest} B over the limit");
 }
 
@@ -349,7 +370,7 @@ fn a_frame_between_the_gif_crates_default_limit_and_ours_decodes() {
         };
         enc.write_frame(&f).unwrap();
     }
-    let r = decode_gif(&bytes);
+    let r = decode_gif(&bytes, MAX_DECODED_BYTES);
     println!(
         "gif: {SIDE}x{SIDE}, one frame, {rgba} B of RGBA (gif's default limit 50000000, ours {MAX_DECODED_BYTES}); answer {:?}",
         r.as_ref().map(|d| (d.w, d.h, d.frames.len())).map_err(|e| e.to_string())
@@ -379,11 +400,102 @@ fn a_frame_over_the_limit_is_too_large_not_malformed() {
         };
         enc.write_lzw_pre_encoded_frame(&f).unwrap();
     }
-    let r = decode_gif(&bytes);
+    let r = decode_gif(&bytes, MAX_DECODED_BYTES);
     println!("gif: an 8x8 screen with one 65535x65535 frame, {} bytes; answer {:?}", bytes.len(), r.as_ref().map(|d| (d.w, d.h)));
     assert_eq!(
         r.err(),
-        Some(ImageError::TooLarge { w: 65535, h: 65535, frames: 1 }),
+        Some(ImageError::TooLarge { w: 65535, h: 65535, frames: 1, limit: MAX_DECODED_BYTES }),
         "a frame over the limit must answer TooLarge with the frame's size"
     );
+}
+
+/// **A decode's limit bounds its peak** — M92/T92.71 (R-g-robust-6). The
+/// limit was a constant, `MAX_DECODED_BYTES`, and it bounded the frames a
+/// decode answered: an 8192 × 8192 RGB PNG of one colour, a few hundred
+/// KB on disk, held the decoder's RGB buffer and then built the RGBA one
+/// beside it, about 448 MiB at the peak against a documented 256 MiB. The
+/// peak this thread reaches is printed beside the limit.
+#[test]
+fn a_decodes_peak_is_held_to_its_limit() {
+    const SIDE: u32 = 8192;
+    let mut bytes = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut bytes, SIDE, SIDE);
+        enc.set_color(png::ColorType::Rgb);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.set_compression(png::Compression::Fast);
+        let mut w = enc.write_header().unwrap();
+        w.write_image_data(&vec![90u8; (SIDE * SIDE * 3) as usize]).unwrap();
+    }
+    let limit = MAX_DECODED_BYTES;
+    LIVE_T.with(|l| l.set(0));
+    PEAK_T.with(|p| p.set(0));
+    ARMED.with(|a| a.set(true));
+    let r = decode_png(&bytes, MAX_DECODED_BYTES);
+    ARMED.with(|a| a.set(false));
+    let peak = PEAK_T.with(Cell::get) as usize;
+    let rgba = (SIDE * SIDE * 4) as usize;
+    println!(
+        "png: {SIDE}x{SIDE} RGB, {} B encoded; peak {peak} B ({:.0} MiB) against the limit {limit} B ({} MiB); answer {:?}",
+        bytes.len(),
+        peak as f64 / (1 << 20) as f64,
+        limit >> 20,
+        r.as_ref().map(|d| (d.w, d.h, d.frames[0].len())).map_err(|e| e.to_string())
+    );
+    let d = r.expect("an image exactly at the limit decodes");
+    assert_eq!(d.frames[0].len(), rgba, "setup: the frame is not {SIDE}x{SIDE} RGBA");
+    assert_eq!(d.frames[0][rgba - 4..], [90, 90, 90, 255], "the last pixel");
+    // The decoder's own working memory (its zlib window and rows) is
+    // allowed beside the limit: 1 MiB.
+    assert!(peak <= limit + (1 << 20), "the decode's peak {peak} B is over its {limit} B limit");
+    // And the other direction: a byte less is refused, before the frame's
+    // buffer is asked for.
+    let (peak, r) = peak_of(|| decode_png(&bytes, rgba - 1).map(|_| ()));
+    println!("png: the same at a limit of {} B: peak {peak} B; answer {r:?}", rgba - 1);
+    assert_eq!(r.err(), Some(ImageError::TooLarge { w: SIDE, h: SIDE, frames: 1, limit: rgba - 1 }));
+    assert!(peak < 1 << 20, "a refused decode held {peak} B");
+}
+
+/// The peak this thread reaches running `f`, and its answer.
+fn peak_of<T>(f: impl FnOnce() -> T) -> (usize, T) {
+    LIVE_T.with(|l| l.set(0));
+    PEAK_T.with(|p| p.set(0));
+    ARMED.with(|a| a.set(true));
+    let r = f();
+    ARMED.with(|a| a.set(false));
+    (PEAK_T.with(Cell::get) as usize, r)
+}
+
+/// The same for a GIF — M92/T92.71: three 4096 × 4096 frames are 192 MiB
+/// of answer, under 256 MiB, which is all the old check counted; held
+/// with the canvas, the decoder's frame buffer and its index buffer they
+/// peak at 336 MiB.
+/// At 256 MiB that is refused now, and at a limit that holds the peak it
+/// decodes with its peak inside it.
+#[test]
+fn a_gifs_peak_is_held_to_its_limit() {
+    const SIDE: u16 = 4096;
+    let mut bytes = Vec::new();
+    {
+        let mut enc = gif::Encoder::new(&mut bytes, SIDE, SIDE, &PALETTE).unwrap();
+        for k in 0..3u8 {
+            let f = gif::Frame {
+                width: SIDE,
+                height: SIDE,
+                buffer: Cow::Owned(vec![k; SIDE as usize * SIDE as usize]),
+                ..gif::Frame::default()
+            };
+            enc.write_frame(&f).unwrap();
+        }
+    }
+    let frame = SIDE as usize * SIDE as usize * 4;
+    let (peak, r) = peak_of(|| decode_gif(&bytes, MAX_DECODED_BYTES).map(|d| d.frames.len()));
+    println!("gif: 3 frames of {SIDE}x{SIDE} ({} MiB of answer) at {} MiB: peak {peak} B; answer {r:?}", 3 * frame >> 20, MAX_DECODED_BYTES >> 20);
+    assert!(matches!(r, Err(ImageError::TooLarge { .. })), "a GIF whose peak is over the limit decoded: {r:?}");
+    assert!(peak <= MAX_DECODED_BYTES + (1 << 20), "the refused decode peaked at {peak} B");
+    let room = 5 * frame + frame / 4;
+    let (peak, r) = peak_of(|| decode_gif(&bytes, room).map(|d| d.frames.len()));
+    println!("gif: the same at {} MiB: peak {peak} B ({} MiB); answer {r:?}", room >> 20, peak >> 20);
+    assert_eq!(r, Ok(3), "a GIF inside its limit did not decode");
+    assert!(peak <= room + (1 << 20), "the decode's peak {peak} B is over its {room} B limit");
 }

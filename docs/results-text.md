@@ -1826,3 +1826,24 @@ injected back as `InlineClusters<64>`, 1,744 B (+776 B, one array).
 fontdue's layout of the last text it shaped, a glyph record per
 character, and never gives it back: 184,025,068 B after laying out the
 880 KB document, 209 B per byte, still held once the text area is gone.
+
+## M92/T92.71 — the glyph cache's capacity (2026-11-21)
+
+`docs/plan-goal-fixes-d06e7bec.md` T92.71, R-g-text-7. One frame of the
+pinned face's printable ASCII at 49 sizes, 12 to 60 px, 1,600 × 32,000,
+rendered twice (`crates/fulgurite-shell/tests/banded.rs`):
+
+| cache | cold frame kept | warm frame rasterised | warm frame resets | band fallbacks, warm |
+|---|---|---|---|---|
+| default, 4,096 entries and 2 MiB | 4,606 | +4,606 | +1 | +3,586 |
+| `Canvas::set_glyph_capacity(16_384, 32 << 20)` | 4,606 | +0 | +0 | +0 |
+
+The fallbacks are `CacheStats::fallbacks`, new: a glyph a band drew
+straight from the painter because the cache did not hold it, which
+before this counted nowhere (`uncached` counts only a glyph too large to
+keep). Injected, the count left out reads 0 and the test is red by name;
+the capacity ignored, the large cache's warm frame rasterises 4,606
+again. The reset-everything policy is unchanged (a recorded decision,
+`docs/plan-raster-allocation.md` §2.1): eviction by frame was not built,
+since no arm here shows it cheaper. A window's canvas takes a capacity
+by being built in `Program::renderer_with`'s factory.

@@ -440,6 +440,7 @@ dependencies = [
  "fulgurite-agent",
  "fulgurite-shell",
  "fulgurite-widgets",
+ "gif",
 ]
 
 [[package]]

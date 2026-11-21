@@ -236,18 +236,20 @@ impl ImageSource for ImageChain<'_> {
 }
 
 #[cfg(feature = "image")]
-pub use decode::{decode_gif, decode_png, DecodedImage, ImageError, MAX_DECODED_BYTES};
+pub use decode::{decode_gif, decode_png, DecodedImage, ImageError};
 
 #[cfg(feature = "image")]
 mod decode {
     use std::fmt;
 
-    /// The most bytes one decode may produce across all of its frames:
-    /// 256 MiB. A GIF's frames are composited to full canvases, so a
-    /// small file of many frames over a large screen asks for
-    /// `frames × w × h × 4`; past this it answers
-    /// [`ImageError::TooLarge`] instead of allocating it.
-    pub const MAX_DECODED_BYTES: usize = 256 << 20;
+    // **The limit is the caller's** — M92/T92.71 (R-g-robust-6). It was
+    // `MAX_DECODED_BYTES`, a 256 MiB constant, and it bounded the frames
+    // a decode answered and not what the decode held on the way: an
+    // 8192 x 8192 RGB PNG peaked at 448 MiB. Both decoders take the limit
+    // now, and it bounds the bytes the decode itself allocates for
+    // pixels, at their peak (`tests/image_decode.rs`; the figures are
+    // `docs/results-images.md`, M92/T92.71). A phone, a 32-bit target or
+    // a capped desktop passes what it can spare.
 
     /// What a decoder answers: full-size RGBA8 frames, straight alpha,
     /// and how long each is shown.
@@ -275,10 +277,11 @@ mod decode {
         Malformed(String),
         /// Well-formed, in a form this decoder does not turn into RGBA8.
         Unsupported(&'static str),
-        /// The decoded frames would exceed [`MAX_DECODED_BYTES`].
-        /// Or, with `frames: 1` and a size that is not the screen's, one
-        /// GIF frame's own buffer would.
-        TooLarge { w: u32, h: u32, frames: usize },
+        /// The pixels the decode would hold, at their peak, would exceed
+        /// `limit`, the bytes the caller allowed. Or, with `frames: 1` and
+        /// a size that is not the screen's, one GIF frame's own buffer
+        /// would.
+        TooLarge { w: u32, h: u32, frames: usize, limit: usize },
     }
 
     impl fmt::Display for ImageError {
@@ -286,8 +289,8 @@ mod decode {
             match self {
                 ImageError::Malformed(m) => write!(f, "malformed image: {m}"),
                 ImageError::Unsupported(m) => write!(f, "unsupported image: {m}"),
-                ImageError::TooLarge { w, h, frames } => {
-                    write!(f, "image too large: {frames} frame(s) of {w}x{h} exceed {MAX_DECODED_BYTES} bytes")
+                ImageError::TooLarge { w, h, frames, limit } => {
+                    write!(f, "image too large: {frames} frame(s) of {w}x{h} exceed {limit} bytes")
                 }
             }
         }
@@ -295,9 +298,9 @@ mod decode {
 
     impl std::error::Error for ImageError {}
 
-    fn too_large(w: u32, h: u32, frames: usize) -> bool {
-        (w as usize).saturating_mul(h as usize).saturating_mul(4).saturating_mul(frames)
-            > MAX_DECODED_BYTES
+    /// Whether `frames` RGBA frames of `w × h` exceed `limit` bytes.
+    fn too_large(w: u32, h: u32, frames: usize, limit: usize) -> bool {
+        (w as usize).saturating_mul(h as usize).saturating_mul(4).saturating_mul(frames) > limit
     }
 
     /// Decode a PNG to one RGBA8 frame.
@@ -306,7 +309,13 @@ mod decode {
     /// channel (`png::Transformations::normalize_to_color8`), then grey,
     /// grey-alpha and RGB are widened to RGBA with an opaque alpha. An
     /// animated PNG decodes to its default image only.
-    pub fn decode_png(bytes: &[u8]) -> Result<DecodedImage, ImageError> {
+    ///
+    /// **At most `limit` bytes of pixels, at the peak** (M92/T92.71): one
+    /// buffer of the RGBA size, which the decoder fills with its own rows
+    /// and which is widened to RGBA in place, from the back, so a narrower
+    /// source never holds a second copy. Past `limit` the answer is
+    /// [`ImageError::TooLarge`] and nothing of that size is allocated.
+    pub fn decode_png(bytes: &[u8], limit: usize) -> Result<DecodedImage, ImageError> {
         let mal = |e: png::DecodingError| ImageError::Malformed(e.to_string());
         let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
         dec.set_transformations(png::Transformations::normalize_to_color8());
@@ -315,37 +324,48 @@ mod decode {
             let i = reader.info();
             (i.width, i.height)
         };
-        if too_large(w, h, 1) {
-            return Err(ImageError::TooLarge { w, h, frames: 1 });
+        let big = ImageError::TooLarge { w, h, frames: 1, limit };
+        if too_large(w, h, 1, limit) {
+            return Err(big);
         }
-        let size = reader.output_buffer_size().ok_or(ImageError::TooLarge { w, h, frames: 1 })?;
-        let mut buf = vec![0; size];
-        let out = reader.next_frame(&mut buf).map_err(mal)?;
+        let n = w as usize * h as usize;
+        let size = reader.output_buffer_size().ok_or(big.clone())?;
+        // One buffer, the larger of the decoder's rows and the RGBA frame.
+        let mut buf = vec![0; size.max(n * 4)];
+        if buf.len() > limit {
+            return Err(big);
+        }
+        let out = reader.next_frame(&mut buf[..size]).map_err(mal)?;
         if out.bit_depth != png::BitDepth::Eight {
             return Err(ImageError::Unsupported("a bit depth other than 8 after normalisation"));
         }
-        let src = &buf[..out.buffer_size()];
-        let n = w as usize * h as usize;
-        let rgba: Vec<u8> = match out.color_type {
-            png::ColorType::Rgba => src.to_vec(),
-            png::ColorType::Rgb => {
-                src.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect()
-            }
-            png::ColorType::GrayscaleAlpha => {
-                src.chunks_exact(2).flat_map(|p| [p[0], p[0], p[0], p[1]]).collect()
-            }
-            png::ColorType::Grayscale => src.iter().flat_map(|&g| [g, g, g, 255]).collect(),
+        let channels = match out.color_type {
+            png::ColorType::Rgba => 4,
+            png::ColorType::Rgb => 3,
+            png::ColorType::GrayscaleAlpha => 2,
+            png::ColorType::Grayscale => 1,
             png::ColorType::Indexed => {
                 return Err(ImageError::Unsupported("an indexed image after normalisation"))
             }
         };
-        if rgba.len() != n * 4 {
-            return Err(ImageError::Malformed(format!(
-                "{} bytes of pixels for {w}x{h}",
-                rgba.len()
-            )));
+        if out.buffer_size() != n * channels {
+            return Err(ImageError::Malformed(format!("{} bytes of pixels for {w}x{h}", out.buffer_size())));
         }
-        Ok(DecodedImage { w, h, frames: vec![rgba], delays_ms: vec![0] })
+        // Widened in place from the last pixel back: pixel `i`'s RGBA
+        // ends at or after its source's end, so no source byte is written
+        // before it is read.
+        for i in (0..n).rev() {
+            let s = i * channels;
+            let px = match channels {
+                3 => [buf[s], buf[s + 1], buf[s + 2], 255],
+                2 => [buf[s], buf[s], buf[s], buf[s + 1]],
+                1 => [buf[s], buf[s], buf[s], 255],
+                _ => break,
+            };
+            buf[i * 4..i * 4 + 4].copy_from_slice(&px);
+        }
+        buf.truncate(n * 4);
+        Ok(DecodedImage { w, h, frames: vec![buf], delays_ms: vec![0] })
     }
 
     /// Decode a GIF to every frame, **composited** to the logical
@@ -359,20 +379,29 @@ mod decode {
     /// `Previous` restores the canvas as it was before the frame. A frame
     /// partly outside the screen is clipped to it.
     ///
-    /// One frame's own buffer is held to [`MAX_DECODED_BYTES`] too, and a
-    /// frame over it answers [`ImageError::TooLarge`] with that frame's
-    /// size (M91/R-l-39).
-    pub fn decode_gif(bytes: &[u8]) -> Result<DecodedImage, ImageError> {
+    /// **At most `limit` bytes of pixels, at the peak** (M92/T92.71): the
+    /// frames answered, the canvas they are composited on, the copy a
+    /// `Previous` disposal keeps, and the decoder's own buffer for the
+    /// frame it reads, which `gif` is told it may make only as large as
+    /// what is left. A frame over it answers [`ImageError::TooLarge`] with
+    /// that frame's size (M91/R-l-39).
+    pub fn decode_gif(bytes: &[u8], limit: usize) -> Result<DecodedImage, ImageError> {
         let mal = |e: gif::DecodingError| ImageError::Malformed(e.to_string());
         let mut opts = gif::DecodeOptions::new();
         opts.set_color_output(gif::ColorOutput::RGBA);
-        // **One limit, ours** (M91/R-l-39). `gif` caps each frame's
-        // buffer on its own, at 50 MB unless told otherwise, so a
+        // **One limit, the caller's** (M91/R-l-39). `gif` caps each
+        // frame's buffer on its own, at 50 MB unless told otherwise, so a
         // well-formed 3700 x 3700 frame was refused as `Malformed` far
-        // under `MAX_DECODED_BYTES`.
-        opts.set_memory_limit(match core::num::NonZeroU64::new(MAX_DECODED_BYTES as u64) {
+        // under the limit. It is told what is left once the canvas is
+        // held (M92/T92.71), so its buffer is inside the peak.
+        // The logical screen's size, from the header (bytes 6 to 9, little
+        // endian), so the limit can be set before the decoder reads it; a
+        // header too short is the decoder's error to report.
+        let side = |at: usize| bytes.get(at..at + 2).map_or(0, |b| u16::from_le_bytes([b[0], b[1]]) as usize);
+        let canvas_bytes = side(6).saturating_mul(side(8)).saturating_mul(4);
+        opts.set_memory_limit(match core::num::NonZeroU64::new(limit.saturating_sub(canvas_bytes) as u64) {
             Some(n) => gif::MemoryLimit::Bytes(n),
-            None => gif::MemoryLimit::Unlimited,
+            None => gif::MemoryLimit::Bytes(core::num::NonZeroU64::MIN),
         });
         let mut dec = opts.read_info(bytes).map_err(mal)?;
         let (w, h) = (dec.width() as u32, dec.height() as u32);
@@ -383,15 +412,21 @@ mod decode {
         // frame is read: check it first, as `decode_png` does. A few
         // dozen bytes naming a 65535 x 65535 screen asked for 17 GB here
         // (M91/T91.5, R-shell-raster-3).
-        if too_large(w, h, 1) {
-            return Err(ImageError::TooLarge { w, h, frames: 1 });
+        if too_large(w, h, 1, limit) {
+            return Err(ImageError::TooLarge { w, h, frames: 1, limit });
         }
-        let mut canvas = vec![0u8; w as usize * h as usize * 4];
+        let n = w as usize * h as usize * 4;
+        let mut canvas = vec![0u8; n];
         let mut frames = Vec::new();
         let mut delays_ms = Vec::new();
+        // The decoder's frame is read into this, one buffer reused, after
+        // the frame's size is known and checked against what is left
+        // (M92/T92.71): `read_next_frame` allocated the frame's buffer
+        // before anything here could ask whether it fit.
+        let mut scratch: Vec<u8> = Vec::new();
         loop {
-            let f = match dec.read_next_frame() {
-                Ok(Some(f)) => f,
+            let (fx, fy, fw, fh, dispose, delay) = match dec.next_frame_info() {
+                Ok(Some(f)) => (f.left as u32, f.top as u32, f.width as u32, f.height as u32, f.dispose, f.delay),
                 Ok(None) => break,
                 // The decoder's refusal of a frame's buffer is a size
                 // limit, not a broken file, and it names the frame's own
@@ -399,20 +434,31 @@ mod decode {
                 // over its limit, and `MemoryLimit` for the LZW one).
                 Err(gif::DecodingError::OutOfMemory | gif::DecodingError::MemoryLimit) => {
                     let (fw, fh) = dec.current_frame_info().map_or((w, h), |f| (f.width as u32, f.height as u32));
-                    return Err(ImageError::TooLarge { w: fw, h: fh, frames: 1 });
+                    return Err(ImageError::TooLarge { w: fw, h: fh, frames: 1, limit });
                 }
                 Err(e) => return Err(mal(e)),
             };
             // ANCHOR: composite
-            if too_large(w, h, frames.len() + 1) {
-                return Err(ImageError::TooLarge { w, h, frames: frames.len() + 1 });
+            // Held once this frame is read: the frames answered, the
+            // canvas, the frame's own buffer and the decoder's buffer of
+            // its palette indices (a byte a pixel), the frame about to be
+            // answered and, for `Previous`, the canvas's copy.
+            let frame_bytes = (fw as usize).saturating_mul(fh as usize).saturating_mul(5);
+            if frame_bytes.saturating_add(n) > limit {
+                return Err(ImageError::TooLarge { w: fw, h: fh, frames: 1, limit });
             }
-            let saved = (f.dispose == gif::DisposalMethod::Previous).then(|| canvas.clone());
-            let (fx, fy, fw, fh) = (f.left as u32, f.top as u32, f.width as u32, f.height as u32);
-            if f.buffer.len() < fw as usize * fh as usize * 4 {
+            let previous = dispose == gif::DisposalMethod::Previous;
+            let held = n.saturating_mul(frames.len() + 2 + usize::from(previous)).saturating_add(frame_bytes);
+            if held > limit {
+                return Err(ImageError::TooLarge { w, h, frames: frames.len() + 1, limit });
+            }
+            scratch.resize(dec.buffer_size(), 0);
+            dec.read_into_buffer(&mut scratch).map_err(mal)?;
+            let saved = previous.then(|| canvas.clone());
+            if scratch.len() < fw as usize * fh as usize * 4 {
                 return Err(ImageError::Malformed(format!(
                     "a frame of {} bytes for {fw}x{fh}",
-                    f.buffer.len()
+                    scratch.len()
                 )));
             }
             let visible = |x: u32, y: u32| x < w && y < h;
@@ -420,15 +466,15 @@ mod decode {
                 for x in 0..fw {
                     let (cx, cy) = (fx + x, fy + y);
                     let s = ((y * fw + x) * 4) as usize;
-                    if visible(cx, cy) && f.buffer[s + 3] != 0 {
+                    if visible(cx, cy) && scratch[s + 3] != 0 {
                         let d = ((cy * w + cx) * 4) as usize;
-                        canvas[d..d + 4].copy_from_slice(&f.buffer[s..s + 4]);
+                        canvas[d..d + 4].copy_from_slice(&scratch[s..s + 4]);
                     }
                 }
             }
             frames.push(canvas.clone());
-            delays_ms.push(f.delay as u32 * 10);
-            match f.dispose {
+            delays_ms.push(delay as u32 * 10);
+            match dispose {
                 gif::DisposalMethod::Background => {
                     for y in fy..(fy + fh).min(h) {
                         for x in fx..(fx + fw).min(w) {

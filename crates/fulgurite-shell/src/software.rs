@@ -386,6 +386,7 @@ impl Surface<'_> {
     #[cold]
     #[inline(never)]
     fn draw_uncached(&mut self, paint: &(dyn TextPaint + Send + Sync), key: fulgurite::text::GlyphKey, gx: f32, gy: f32, r: [f32; 4], color: Color) {
+        self.text.cache.count_fallback();
         paint.coverage(key, &mut |w, h, cov| {
             self.blit_glyph(cov, w as usize, h as usize, gx, gy, r, color);
         });
@@ -1839,6 +1840,18 @@ impl Canvas {
     /// ([`crate::glyphs::CacheStats`]).
     pub fn glyph_cache_stats(&self) -> crate::glyphs::CacheStats {
         self.text.cache.stats()
+    }
+
+    /// Give this canvas's glyph cache room for `entries` glyphs and
+    /// `bytes` of coverage — M92/T92.71 (R-g-text-7). Until called it
+    /// holds 4,096 glyphs and 2 MiB, reserved whole on first use; a frame
+    /// that needs more empties it in the middle of the frame and every
+    /// frame after, which `glyph_cache_stats` reports as `resets` and
+    /// `fallbacks`. The cache is emptied and sized again on its next use.
+    /// A window's canvas is given one by building it in
+    /// `Program::renderer_with`'s factory, which the window then presents.
+    pub fn set_glyph_capacity(&mut self, entries: usize, bytes: usize) {
+        self.text.cache.set_capacity(entries, bytes);
     }
 
     /// Resize the pixel buffer **in place**, keeping everything else.

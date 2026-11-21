@@ -2881,6 +2881,24 @@ Under T92.36's rule: the limit is the consumer's, on the store or on
   allocator; peak bytes printed beside the documented 256 MiB. Fix:
   the limit is an argument, and it bounds the peak, not only the
   output.
+- **Built 2026-11-21.** `docs/results-text.md` ("M92/T92.71") and
+  `docs/results-images.md` ("M92/T92.71") own the figures.
+  - **R-g-text-7: fixed.** `Canvas::set_glyph_capacity` (a window's
+    canvas through `Program::renderer_with`) and
+    `CacheStats::fallbacks`, the bands' glyphs drawn from the painter.
+    The default cache over a 4,606-glyph frame: the warm frame rasterises
+    4,606 again and its bands fall back 3,586 times, counted now; given
+    room, 0. The reset policy stays.
+  - **R-g-robust-6: fixed.** Both decoders take the limit (D4: no
+    constant remains) and it bounds the peak: the 8192 × 8192 PNG peaked
+    at 448 MiB and peaks at 256 MiB plus the decoder's 413 KB; a GIF whose
+    frames fit but whose peak did not is refused.
+  - **R-g-mem-9: `decided-against`, K92.71 fired** on `--bin
+    gif_playback`'s playback row: decoding on demand costs at least
+    143 µs a 480 × 270 frame against 6.5 ns from the frames decoded whole
+    (62,208,000 B). Not built; the limit now bounds what the whole decode
+    may hold.
+
 
 **T92.72 — widget odds** (R-g-widgets-6, R-g-widgets-9, R-g-widgets-12,
 R-g-widgets-13).

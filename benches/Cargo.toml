@@ -17,6 +17,9 @@ fulgurite-shell = { path = "../crates/fulgurite-shell", features = ["fonts"] }
 # (M26/T26.8), and the memo arms live here — so the widgets that lack one
 # have to be measurable beside the ones that have it.
 fulgurite-widgets = { path = "../crates/fulgurite-widgets" }
+# M92/T92.71: `--bin gif_playback` encodes its GIF with the decoder's own
+# crate, already in the graph through the shell's `image`.
+gif = { version = "0.14", optional = true, default-features = false, features = ["std"] }
 
 [features]
 # M50/T50.4: `--bin banded_pool` measures the threaded rasteriser.
@@ -30,7 +33,7 @@ shaping = ["fulgurite-shell/shaping"]
 vector-text = ["fulgurite-shell/vector-text"]
 # M84/T84.8: K84e's `--bin video_rate` plays a `GifFeed`, which is behind
 # the shell's default-off `image`.
-image = ["fulgurite-shell/image"]
+image = ["fulgurite-shell/image", "dep:gif"]
 # **Default-on, and optional since M35/T35.0** (`docs/plan-observe-cost.md`).
 # It was unconditional, so no bench here could be built without the
 # widgets' observability compiled in — and `--bin grid` could not say what
@@ -95,6 +98,14 @@ path = "src/bin/spawn.rs"
 [[bin]]
 name = "video_rate"
 path = "src/bin/video_rate.rs"
+required-features = ["image"]
+
+# M92/T92.71 (R-g-mem-9): what an animated image holds decoded whole, and
+# what playing it by decoding on demand would cost a frame -- the kill's
+# playback row (docs/results-images.md, M92/T92.71).
+[[bin]]
+name = "gif_playback"
+path = "src/bin/gif_playback.rs"
 required-features = ["image"]
 
 [[bin]]

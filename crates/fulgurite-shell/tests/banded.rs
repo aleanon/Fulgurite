@@ -548,3 +548,78 @@ fn kept_placements_are_bounded_by_what_a_raster_reads() {
     assert!(last.resets >= 1, "setup: 2000 changing frames never emptied the store ({last:?})");
     assert!(peak <= bound, "the kept placements reached {peak} B over a {} B frame (bound {bound})", first.bytes);
 }
+
+/// One frame drawing more distinct glyphs than the glyph cache's default
+/// 4,096 entries: the pinned face's printable ASCII at 49 sizes, 12 to
+/// 60 px, each size on rows of its own.
+#[cfg(feature = "fonts")]
+fn many_glyphs(w: u32, h: u32) -> DisplayList {
+    let ascii: String = (' '..='~').collect();
+    let mut l = DisplayList::new();
+    l.rect([0.0, 0.0, w as f32, h as f32], GROUND);
+    let mut y = 0.0f32;
+    for px in 12..=60 {
+        let px = px as f32;
+        for chunk in ascii.as_bytes().chunks(24) {
+            let s = core::str::from_utf8(chunk).expect("ascii");
+            l.text([0.0, y, w as f32, y + px * 1.4], s, px, Color(20, 20, 30, 255));
+            y += px * 1.4;
+        }
+    }
+    l
+}
+
+/// **The glyph cache's capacity is the consumer's** — M92/T92.71
+/// (R-g-text-7). It was 4,096 entries and 2 MiB, private constants: a
+/// frame needing more emptied the cache mid-frame, every frame, and the
+/// warm frame rasterised again, while the glyphs the bands then drew
+/// straight from the painter were counted nowhere (`uncached` counts only
+/// a glyph too large to keep). The reset-everything policy stays (a
+/// recorded decision, `docs/plan-raster-allocation.md` §2.1); what is new
+/// is that the bands' fallbacks are counted, `fallbacks`, and that a
+/// canvas can be given room: with it, the warm frame rasterises nothing.
+#[cfg(feature = "fonts")]
+#[test]
+fn a_frame_over_the_glyph_cache_is_counted_and_a_larger_cache_holds_it() {
+    use fulgurite_shell::text::FontStack;
+    let (w, h) = (1600u32, 32_000u32);
+    let frame = many_glyphs(w, h);
+    let stack = FontStack::from_bytes(face(), None).expect("the pinned face parses");
+    let _one = one();
+    let twice = |c: &mut Canvas| {
+        fulgurite::Renderer::render_scene(c, fulgurite::Scene::whole(&frame, w, h));
+        let cold = c.glyph_cache_stats();
+        fulgurite::Renderer::render_scene(c, fulgurite::Scene::whole(&frame, w, h));
+        let warm = c.glyph_cache_stats();
+        (cold, warm)
+    };
+    let mut small = Canvas::with_font(w, h, &stack);
+    let (cold, warm) = twice(&mut small);
+    println!(
+        "default cache: cold frame {} kept, {} resets, {} band fallbacks; warm frame +{} rasterised, +{} resets, +{} band fallbacks",
+        cold.misses,
+        cold.resets,
+        cold.fallbacks,
+        warm.misses - cold.misses,
+        warm.resets - cold.resets,
+        warm.fallbacks - cold.fallbacks
+    );
+    assert!(cold.misses > 4096, "setup: the frame drew {} distinct glyphs, not more than the default cache holds", cold.misses);
+    assert!(warm.resets > cold.resets, "setup: the warm frame did not empty the default cache");
+    assert!(warm.fallbacks > cold.fallbacks, "the bands drew glyphs the cache lost and nothing counted them");
+
+    let mut large = Canvas::with_font(w, h, &stack);
+    large.set_glyph_capacity(16_384, 32 << 20);
+    let (cold, warm) = twice(&mut large);
+    println!(
+        "16,384 entries, 32 MiB: warm frame +{} rasterised (bound 0), +{} resets (bound 0), +{} band fallbacks (bound 0)",
+        warm.misses - cold.misses,
+        warm.resets - cold.resets,
+        warm.fallbacks - cold.fallbacks
+    );
+    assert_eq!(
+        (warm.misses - cold.misses, warm.resets - cold.resets, warm.fallbacks),
+        (0, 0, 0),
+        "a cache given room for the frame still lost glyphs"
+    );
+}

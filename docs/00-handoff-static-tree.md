@@ -1794,7 +1794,12 @@ remains** — which is why §10 Step 1 is the kill criterion.
    the default window's crate count against the parent commit's
    (`scripts/check_default_crates.sh`), and it is not in the ABI stamp.
    JPEG and WebP are not decoded. Numbers in `docs/results-images.md`
-   T84.1.
+   T84.1. **The decode limit is the caller's since M92/T92.71**: both
+   decoders take the bytes a decode may hold, and it bounds the pixels
+   the decode allocates at their peak, not only the frames it answers
+   (`docs/results-images.md`, M92/T92.71). Decoding a GIF on demand
+   instead of whole was measured and not built: K92.71's playback row
+   fired.
 
    **An image's version is in the command — DECIDED, M84/T84.2,
    2026-10-06** (`docs/plan-images-in-motion.md`). `Cmd::Image` carries

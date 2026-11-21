@@ -1137,11 +1137,16 @@ pub const SPIN: fulgurite::display::ImageId = fulgurite::display::ImageId(1);
 /// needs no file beside it.
 const SPIN_GIF: &[u8] = include_bytes!("../assets/spin.gif");
 
+/// What the showcase lets the GIF's decode hold — M92/T92.71: the limit is
+/// the application's. Four 96 px frames and the canvas are 184,320 B; a
+/// MiB is room to spare without letting a replaced asset take the heap.
+const SPIN_LIMIT: usize = 1 << 20;
+
 /// The decoded GIF, once: `program()` registers its frames and `build()`
 /// reads its delays for the `Playback` (M84/T84.3).
 pub fn spin() -> &'static fulgurite_shell::image::DecodedImage {
     static ONCE: std::sync::OnceLock<fulgurite_shell::image::DecodedImage> = std::sync::OnceLock::new();
-    ONCE.get_or_init(|| fulgurite_shell::image::decode_gif(SPIN_GIF).expect("assets/spin.gif decodes"))
+    ONCE.get_or_init(|| fulgurite_shell::image::decode_gif(SPIN_GIF, SPIN_LIMIT).expect("assets/spin.gif decodes"))
 }
 
 /// The program's image store: [`SPIN`]'s frames. The window reads it once
