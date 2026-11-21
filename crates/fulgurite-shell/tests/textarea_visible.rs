@@ -25,6 +25,10 @@
 //! allocator and bounded by twice the glyph bound. Zero since T50.2, whose
 //! arms in `alloc_gate.rs` assert that; this keeps its bound because it is
 //! the bound this file was written with.
+// A test target is its own crate root, so the library's Android allow of
+// `missing_const_for_thread_local` does not reach it (R-g-close-62;
+// the reason is at the library root's attribute, R-g-close-54).
+#![cfg_attr(target_os = "android", allow(clippy::missing_const_for_thread_local))]
 #![cfg(feature = "fonts")]
 
 use std::alloc::{GlobalAlloc, Layout, System};

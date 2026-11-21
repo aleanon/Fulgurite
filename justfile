@@ -522,7 +522,7 @@ bench-lock +cmd:
 # decision CI gets to make.
 
 # Release-shape rustdoc, binsize, and the exhaustive f32 check.
-check-extra: floats thumb wire32 index32 stack gpu simd threads book agent-symbols clipboard-image-symbols tray-symbols release-window-shape backends cross-check compare-smoke compare-embedded-smoke shell-debug-assertions
+check-extra: floats thumb wire32 index32 stack gpu simd threads book agent-symbols clipboard-image-symbols tray-symbols release-window-shape backends cross-check mobile-clippy compare-smoke compare-embedded-smoke shell-debug-assertions
     # Release-shape rustdoc: `--workspace` hides broken links that point at
     # items which only exist behind `observe`/`reload`.
     RUSTDOCFLAGS="-D warnings" cargo doc -p fulgurite --no-deps
@@ -1337,6 +1337,15 @@ cross-check:
 # hand; M92/T92.24 put it in the tier and added iOS).
 mobile-check:
     ./scripts/cross_check.sh aarch64-linux-android aarch64-apple-ios
+
+# M92/T92.100 (R-g-close-62): clippy on every target of the crates an
+# Android build compiles, for one Android triple, warnings denied. A test
+# target is its own crate root, so an allow at a library's root does not
+# reach a test's `thread_local!` there; this is the line that sees the next
+# one. The window crate needs an activity feature on Android, or
+# android-activity itself does not build. In `check-extra`.
+mobile-clippy:
+    cargo clippy --keep-going -p fulgurite -p fulgurite-shell -p fulgurite-lss -p fulgurite-widgets -p fulgurite-wgpu -p fulgurite-winit --features fulgurite-winit/android-native-activity --target aarch64-linux-android --all-targets -- -D warnings
 
 # M92/T92.50 (R-g-mob-1): the window on Android. examples/mobile packaged
 # with `cargo apk`, an emulator of its own booted headless, and the window

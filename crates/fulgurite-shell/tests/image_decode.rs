@@ -13,6 +13,10 @@
 //! freezing the decoding thread inside the allocator (an allocator may
 //! not unwind, and null aborts the process), so the test names it and
 //! the binary survives.
+// A test target is its own crate root, so the library's Android allow of
+// `missing_const_for_thread_local` does not reach it (R-g-close-62;
+// the reason is at the library root's attribute, R-g-close-54).
+#![cfg_attr(target_os = "android", allow(clippy::missing_const_for_thread_local))]
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::borrow::Cow;

@@ -28,6 +28,10 @@
 //! otherwise tax every other test. Counters are read outside any
 //! formatting — an earlier ad-hoc version measured a `println!` from the
 //! previous probe leaking into the window.
+// A test target is its own crate root, so the library's Android allow of
+// `missing_const_for_thread_local` does not reach it (R-g-close-62;
+// the reason is at the library root's attribute, R-g-close-54).
+#![cfg_attr(target_os = "android", allow(clippy::missing_const_for_thread_local))]
 
 use fulgurite::Scene;
 use std::alloc::{GlobalAlloc, Layout, System};
