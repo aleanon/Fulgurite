@@ -124,6 +124,50 @@ fn main() {
          a resize defeats it by design, which is what `Everything` measures."
     );
 
+    // ---- many marks — M92/T92.61 (R-g-frame-2) -------------------------
+    //
+    // `Changed::is_clean` answers with a linear scan of the marked ranges,
+    // and every clean container asks it once a layout. So a frame with k
+    // marks costs each clean container k compares, and the review asked
+    // whether that crosses the whole walk below the shipped cap of 256.
+    // k disjoint leaves, spread over the tree and never adjacent (adjacent
+    // ranges merge), under the shipped `Boundaries<256>`; the range count
+    // the view holds is printed beside each row, because a row whose marks
+    // merged would be pricing fewer than it says.
+    let leaves: Vec<usize> = (1..table.len()).filter(|&k| table[k].child_count == 0).collect();
+    println!("\n{:<34}{full:9.2} us   (the row each count is read against)", "Everything");
+    for k in [1usize, 16, 64, 128, 255] {
+        let step = leaves.len() / k;
+        let mut picks: Vec<usize> = Vec::with_capacity(k);
+        for &l in leaves.iter().step_by(step.max(1)) {
+            if picks.len() == k {
+                break;
+            }
+            if picks.last().is_none_or(|&p| l > p + 1) {
+                picks.push(l);
+            }
+        }
+        let mut b: Boundaries<256> = Boundaries::default();
+        b.clear();
+        for &l in &picks {
+            b.mark(l..l + 1);
+        }
+        let ranges = b.view().ranges().map_or(0, |r| r.count());
+        assert_eq!(ranges, k, "setup: {k} marks became {ranges} ranges (picked {})", picks.len());
+        // Layout only: the marks are made once, outside the timing, as the
+        // host makes them before it lays out.
+        let t = best(2000, || {
+            let mut m = BlockMetrics;
+            let mut cx = LayoutCx::with_changed(&mut m, b.view());
+            app.layout(&mut cx, VIEW, &styles, &mut st, 0);
+        });
+        println!(
+            "{:<34}{t:9.2} us   {:.2}x Everything   ({ranges} ranges)",
+            format!("Boundaries<256>, {k} marks"),
+            t / full
+        );
+    }
+
     // ---- place and dispatch — M26/T26.0 --------------------------------
     //
     // Measured after the rows above so the tree is laid out, which is the
