@@ -120,6 +120,7 @@ impl Headless {
             deadline: pacing::deadline(self.driver.deadline_ms(&mut self.clock, None)),
             poll,
             interval: INTERVAL,
+            visible: true,
         });
         self.frame_at = next.frame_in.map(|d| self.frame_start + d);
         self.poll_at = next.poll_in.map(|d| self.frame_start + d);

@@ -400,6 +400,38 @@ the monitors were in DPMS Off: FIFO then waits on vblanks that do not
 come, about a second a present, and the leg's setup check (at least half
 the display rate) refused the run.
 
+### Covered (M92/T92.67, 2026-11-21)
+
+R-g-desk-6: pacing ignored visibility, so an animating window kept
+ticking, rastering and presenting at the display's rate while another
+window covered it. `just present-rate`'s software leg now covers the
+Spinner with an override-redirect window 8 px past every edge
+(`scripts/live/xcover.py`), on the private Xephyr inside `:73`, and asks
+`app.presents`, which since T92.67 says how many occlusions the window was
+told of and what the first present after the last one copied:
+
+| | occlusions told | presents in 5 s covered | uncovered, a second | first present after |
+|---|---:|---:|---:|---|
+| before T92.67 | (not reported) | **293** | | |
+| after | 1 | **0** | 58.9 | 851,200 px of 851,200 |
+| injection: the window passes `visible: true` to both decisions | 1 | 293 | 59.0 | 851,200 of 851,200 |
+
+Covered, a moving frame waits only for its deadline and no frame
+presents; seen again, the window repaints all and presents it, which is
+the whole surface. **The timers still fire covered**: `just idle-count`'s
+tasks-demo leg runs its 120 ms timer phase a second time under the cover
+and holds it to the same floor, with no present. A minimised X11 window
+is unmapped and told nothing, and Wayland reports no occlusion at all, so
+both close unshown (`fixed-unshown` in the plan).
+
+**The GPU leg was red at the parent**, unrelated to this change: on
+llvmpipe under Xephyr it presents 216.5 a second against a bound of 75
+(211.9 with T92.67), with about 3,600 redraws a second that presented
+nothing. `app.presents` reports an interval of 0: T92.56's
+`pacing::interval` gives a vsynced backend with no refresh rate no wait,
+and a swapchain's FIFO on a server that sends no vblank does not wait
+either, which is R-close-7's case again. Recorded as R-g-close-66.
+
 ### A pointer moving over nothing (M53/T53.4, 2026-09-27)
 
 R7-F6: every `CursorMoved` asked for a redraw, the redraw ran a whole

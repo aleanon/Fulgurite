@@ -17,9 +17,22 @@ GPU leg read 110.7 presents a second there until T91.85 (R-close-7) put
 every backend on the same display-interval deadline. Both legs hold the
 same bound.
 
+**Covered, on the software leg** (M92/T92.67, R-g-desk-6). An
+override-redirect window is mapped over the whole of the animating one, as
+R-g-close-7 found Xephyr reports (a VisibilityNotify, fully obscured,
+which winit turns into `Occluded(true)`). The setup is asserted first:
+`app.presents` counts the occlusions the window received. Then
+
+    covered: presents N in S s (bound 0)
+
+and, with the cover gone, the presents resume at the display's rate and
+the first one copies the whole surface (`uncover_copied_px` against
+`window_px`). Before T92.67 pacing ignored visibility and the covered
+window presented at the display rate.
+
 Usage: present_rate.py PORT LEG
 """
-import json, socket, sys, time
+import json, os, socket, sys, time
 
 port, leg = int(sys.argv[1]), sys.argv[2]
 SPAN = 2.0
@@ -77,4 +90,50 @@ if presented < 0.5 * display * el:
 if rate > bound:
     sys.exit(f"present-rate [{leg}]: {rate:.1f} presents per second, past {bound:.1f}: a tick-driven "
              f"animation presents as fast as the loop can go (R-winit-5)")
+
+
+def covered_leg():
+    """Cover the window, count, uncover, count again."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "live"))
+    from xcover import Cover
+    cover = Cover(int(os.environ["FULGURITE_LIVE_PID"]))
+    cover.on()
+    time.sleep(1.0)
+    a = call("app.presents")
+    occ = a.get("occlusions")
+    print(f"present-rate [{leg}]: covered: occlusions the window received {occ if occ is not None else 'absent'} "
+          f"(setup: at least 1), visible {a.get('visible')}", flush=True)
+    span = 5.0
+    t0 = time.monotonic()
+    time.sleep(span)
+    b = call("app.presents")
+    el = time.monotonic() - t0
+    covered = b["presents"] - a["presents"]
+    print(f"present-rate [{leg}]: covered: presents {covered} in {el:.2f} s (bound 0); "
+          f"skipped {b['skipped'] - a['skipped']}", flush=True)
+    cover.off()
+    time.sleep(1.0)
+    c = call("app.presents")
+    t1 = time.monotonic()
+    time.sleep(SPAN)
+    e = call("app.presents")
+    back = (e["presents"] - c["presents"]) / (time.monotonic() - t1)
+    print(f"present-rate [{leg}]: uncovered: presents per second {back:.1f} (floor {0.5 * display:.1f}); "
+          f"the first present copied {e.get('uncover_copied_px')} px of the window's {e.get('window_px')} "
+          f"(want all)", flush=True)
+    if occ is None or occ < 1:
+        sys.exit(f"present-rate [{leg}]: setup: the window did not report an occlusion while covered, so the "
+                 f"covered count proves nothing")
+    if covered > 0:
+        sys.exit(f"present-rate [{leg}]: a covered window presented {covered} frames in {el:.2f} s: pacing ignores "
+                 f"visibility (R-g-desk-6)")
+    if back < 0.5 * display:
+        sys.exit(f"present-rate [{leg}]: uncovered, the window presented {back:.1f} a second: it did not resume")
+    if e.get("uncover_copied_px") != e.get("window_px"):
+        sys.exit(f"present-rate [{leg}]: the first present after the cover went copied "
+                 f"{e.get('uncover_copied_px')} px of {e.get('window_px')}: not the whole surface")
+
+
+if leg == "software":
+    covered_leg()
 print(f"present-rate [{leg}]: ok")

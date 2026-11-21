@@ -382,7 +382,10 @@ sketch has them:
   window prints its one line when the streak passes the bound.
 
 `present_needed`, `present_retry` and `take_own` moved unchanged
-otherwise, and their unit tests with them.
+otherwise, and their unit tests with them. **Since M92/T92.67 `Asked` and `present_needed`
+carry `visible`** (R-g-desk-6): a surface the platform says is covered
+paces no motion and presents nothing (`docs/results-frame-cost.md`,
+"Covered").
 
 ## 2. The stream two hosts must agree on
 

@@ -258,6 +258,28 @@ if r["frames"] < lo:
 if r["frames"] > hi:
     bad.append(f"the 120 ms timer drew {r['frames']} frames in {r['fperiods']} periods, bound {hi}: "
                "more than a deadline frame and its result's frame each period")
+# **The timer, covered** (M92/T92.67, R-g-desk-6): a window another covers
+# entirely stops its animation and presents nothing, but its timers still
+# fire. The setup is asserted: the window says it was told it is covered.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "live"))
+from xcover import Cover
+cover = Cover(int(pid))
+cover.on()
+time.sleep(1.0)
+seen = call("app.presents")
+r = phase("timer covered", 120, settle=1.0)
+after = call("app.presents")
+cover.off()
+print(f"idle-count [timer covered]: occlusions {seen.get('occlusions')} (setup: at least 1), visible "
+      f"{seen.get('visible')}; frames {r['frames']} for {r['fperiods']} periods (floor {lo}); presents "
+      f"{after['presents'] - seen['presents']} (bound 0)")
+if not seen.get("occlusions"):
+    bad.append("the covered timer leg's window was not told it is covered: the count below proves nothing")
+if r["frames"] < r["fperiods"]:
+    bad.append(f"covered, the 120 ms timer drew {r['frames']} frames in {r['fperiods']} periods: a hidden "
+               "window's timer must keep firing (R-g-desk-6)")
+if after["presents"] - seen["presents"] > 0:
+    bad.append(f"covered, the window presented {after['presents'] - seen['presents']} frames")
 call("input.click", {"selector": "#toggle-sub"})
 if bad:
     sys.exit("idle-count: " + "\nidle-count: ".join(bad))

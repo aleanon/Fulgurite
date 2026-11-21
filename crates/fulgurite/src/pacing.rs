@@ -53,6 +53,12 @@ pub struct Asked {
     pub poll: Option<Duration>,
     /// One refresh of the display: what a moving frame waits.
     pub interval: Duration,
+    /// **Whether anyone can see the surface** — M92/T92.67 (R-g-desk-6):
+    /// false while the platform says it is fully covered or minimised. A
+    /// hidden surface's moving frame waits for nothing but its deadline,
+    /// so an animation stops and a timer keeps firing; and
+    /// [`present_needed`] presents none of its frames.
+    pub visible: bool,
 }
 
 /// What the host does next: [`next`]'s answer. Both times are from the
@@ -106,9 +112,13 @@ pub enum Wake {
 ///   before the deadline applied everywhere (R-winit-5, R-close-7).
 ///
 /// Nothing moving and nothing deferred leaves the deadline as the next
-/// frame.
+/// frame. **Nor does a hidden surface's motion** (M92/T92.67,
+/// R-g-desk-6): until then an animating window covered by another, or
+/// minimised, ticked, rastered and presented at the display's rate for
+/// nobody. Its timers still wake it, through the deadline.
 pub fn next(a: Asked) -> Next {
-    let frame_in = if a.moving && !a.deferred { sooner(a.deadline, Some(a.interval)) } else { a.deadline };
+    let paced = a.moving && !a.deferred && a.visible;
+    let frame_in = if paced { sooner(a.deadline, Some(a.interval)) } else { a.deadline };
     Next { frame_now: a.deferred, frame_in, poll_in: a.poll }
 }
 
@@ -231,8 +241,12 @@ pub fn present_retry(dropped: bool, streak: &mut u32) -> bool {
 /// `damage` is `None` is skipped; every frame the platform asked for
 /// presents, because it may be an expose, and an expose means the
 /// server lost the pixels.
-pub fn present_needed(own: bool, forced: bool, damage: Damage) -> bool {
-    !own || forced || damage != Damage::None
+///
+/// **A hidden surface presents nothing** (M92/T92.67, R-g-desk-6), forced
+/// or not: its damage stays pending, and the host presents the whole
+/// surface on the frame it is seen again.
+pub fn present_needed(own: bool, forced: bool, damage: Damage, visible: bool) -> bool {
+    visible && (!own || forced || damage != Damage::None)
 }
 
 /// **Whose frame this is** — a surface's two flags, taken at the start
@@ -258,7 +272,32 @@ mod tests {
     const IV: Duration = Duration::from_micros(16_667);
 
     fn asked(moving: bool, deferred: bool, deadline: Option<Duration>) -> Asked {
-        Asked { moving, deferred, deadline, poll: None, interval: IV }
+        Asked { moving, deferred, deadline, poll: None, interval: IV, visible: true }
+    }
+
+    /// **A hidden surface stops its animation and keeps its timers** —
+    /// M92/T92.67 (R-g-desk-6). Covered or minimised, a moving frame with
+    /// no deadline asks for nothing, one with a timer waits for the timer
+    /// (not for the interval, which is sooner), a backlog still drains,
+    /// and no frame presents, whatever forced it. Seen again, the same
+    /// frames are paced and presented as before. The injection is
+    /// `visible` ignored: the hidden spinner waits one interval.
+    #[test]
+    fn a_hidden_surface_stops_its_animation_and_keeps_its_timers() {
+        let hidden = |deadline, deferred| next(Asked { visible: false, ..asked(true, deferred, deadline) });
+        let timer = Duration::from_millis(120);
+        let spin = hidden(None, false);
+        println!("hidden, moving, no timer: next frame in {:?} (want None)", spin.frame_in);
+        assert_eq!(spin.frame_in, None, "a hidden animation still asked for a frame each interval");
+        let t = hidden(Some(timer), false);
+        println!("hidden, moving, a 120 ms timer: next frame in {:?} (want 120 ms)", t.frame_in);
+        assert_eq!(t.frame_in, Some(timer), "a hidden window lost its timer, or kept its interval");
+        let backlog = hidden(None, true);
+        assert!(backlog.frame_now, "a hidden window's deferred backlog must still drain");
+        for (own, forced, damage) in [(true, false, Damage::All), (false, false, Damage::None), (true, true, Damage::None)] {
+            assert!(!present_needed(own, forced, damage, false), "a hidden frame presented: own {own} forced {forced} {damage:?}");
+        }
+        assert_eq!(next(asked(true, false, None)).frame_in, Some(IV), "a visible animation is paced as before");
     }
 
     /// **With no refresh rate, a vsynced backend paces itself** —
@@ -279,7 +318,7 @@ mod tests {
         ];
         for (rate, vsync, want) in cases {
             let iv = interval(rate, vsync);
-            let n = next(Asked { moving: true, deferred: false, deadline: None, poll: None, interval: iv });
+            let n = next(Asked { moving: true, deferred: false, deadline: None, poll: None, interval: iv, visible: true });
             println!("rate {rate:?}, vsync {vsync}: interval {iv:?}, the next frame in {:?} (want {want:?})", n.frame_in);
             assert_eq!(n.frame_in, Some(want), "rate {rate:?}, vsync {vsync}: a moving frame waited {:?}", n.frame_in);
         }
@@ -317,7 +356,7 @@ mod tests {
     #[test]
     fn the_sooner_wake_is_slept_to_and_named() {
         let ms = Duration::from_millis;
-        let n = next(Asked { moving: false, deferred: false, deadline: Some(ms(120)), poll: Some(ms(50)), interval: IV });
+        let n = next(Asked { moving: false, deferred: false, deadline: Some(ms(120)), poll: Some(ms(50)), interval: IV, visible: true });
         println!("deadline 120 ms, poll 50 ms: sleep {:?} (want 50 ms)", n.sleep());
         assert_eq!(n.sleep(), Some(ms(50)));
         assert_eq!(woke(n.frame_in, n.poll_in, ms(49)), None, "a wake before either time asked for something");
@@ -366,7 +405,7 @@ mod tests {
         ];
         for (own, forced, damage, want) in cases {
             println!("own {own}, forced {forced}, damage {damage:?} -> present {want}");
-            assert_eq!(present_needed(own, forced, damage), want, "own {own} forced {forced} {damage:?}");
+            assert_eq!(present_needed(own, forced, damage, true), want, "own {own} forced {forced} {damage:?}");
         }
     }
 

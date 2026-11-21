@@ -1347,7 +1347,7 @@ impl Win {
         let overlay = bar.is_some();
         #[cfg(not(feature = "hot"))]
         let overlay = false;
-        let skipped = !pacing::present_needed(own, slot.session.failed() || overlay, slot.session.damage());
+        let skipped = !pacing::present_needed(own, slot.session.failed() || overlay, slot.session.damage(), slot.visible);
         // **Asked at every present** (M92/T92.94, R-g-close-26): a program
         // may key its page on state (`Program::page_by`). The spec's copy
         // was read once, so a theme switch left the clear colour.
@@ -1370,6 +1370,12 @@ impl Win {
             };
             #[cfg(not(feature = "hot"))]
             let presented = backend.present(&mut *slot.session, page, start);
+            // The first present since the window was seen again
+            // (M92/T92.67): what it copied, beside the window, for
+            // `app.presents`.
+            if core::mem::take(&mut slot.uncovered) {
+                slot.uncover_px = Some((presented.copied_px, w as u64 * h as u64));
+            }
             presented
         };
         // **A dropped present asks again** (M47/T47.4): the frame was
@@ -1499,6 +1505,7 @@ impl Win {
             deadline,
             poll,
             interval,
+            visible: slot.visible,
         });
         slot.wait = at(start, next.frame_in);
         if next.frame_now {
@@ -1657,6 +1664,9 @@ impl Win {
             deadline,
             poll: None,
             interval: std::time::Duration::from_micros(16_667),
+            // A windowless session has nothing to be seen through; its
+            // motion is paced as it always was.
+            visible: true,
         });
         slot.wait = at(start, next.frame_in);
         if next.frame_now {
@@ -2575,6 +2585,14 @@ impl Win {
                     "dropped": s.presents.2,
                     "backend": s.backend.as_ref().map(|b| b.name().to_string()),
                     "interval_ms": s.interval.as_secs_f64() * 1000.0,
+                    // M92/T92.67: whether the platform says the window can
+                    // be seen, how many times it said it could not, and
+                    // what the first present after the last uncover
+                    // copied, beside the window's pixels.
+                    "visible": s.visible,
+                    "occlusions": s.occlusions,
+                    "uncover_copied_px": s.uncover_px.map(|p| p.0),
+                    "window_px": s.uncover_px.map(|p| p.1),
                 })));
                 return;
             }
@@ -3221,6 +3239,32 @@ impl Win {
                 }
             }
 
+            // **Covered, or seen again** (M92/T92.67, R-g-desk-6). While
+            // the platform says the window is fully covered, pacing stops
+            // its animation (its timers still wake it) and no frame is
+            // presented (`pacing::next`, `present_needed`): until then an
+            // animating window presented at the display's rate for
+            // nobody. Seen again, the whole surface is repainted and
+            // presented, since what was presented last may be what the
+            // server cleared. X11 reports it for a mapped window another
+            // covers entirely, macOS and Windows for one occluded or
+            // minimised; an X11 window minimised is unmapped and told
+            // nothing, and Wayland reports nothing at all.
+            WindowEvent::Occluded(covered) => {
+                let slot = &mut self.slots[i];
+                slot.visible = !covered;
+                if covered {
+                    slot.occlusions += 1;
+                } else {
+                    slot.session.repaint_all();
+                    slot.must_present = true;
+                    slot.uncovered = true;
+                    if let Some(w) = &slot.window {
+                        w.request_redraw();
+                    }
+                }
+            }
+
             // A resize is the platform's: the surface was reallocated and
             // must be presented whatever the damage says (M53/T53.4).
             WindowEvent::Resized(_) => {
@@ -3259,7 +3303,6 @@ impl Win {
                     WindowEvent::CursorEntered { .. }
                         | WindowEvent::CursorLeft { .. }
                         | WindowEvent::Focused(_)
-                        | WindowEvent::Occluded(_)
                         | WindowEvent::Moved(_)
                 ) {
                     slot.must_present = true;

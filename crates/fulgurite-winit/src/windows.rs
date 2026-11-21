@@ -157,6 +157,17 @@ pub struct WindowSlot {
     pub(crate) interval: std::time::Duration,
     /// When the oldest input not yet on screen arrived (M60/T60.3).
     pub(crate) input_at: Option<Instant>,
+    /// Whether the platform says this window can be seen (M92/T92.67):
+    /// `WindowEvent::Occluded`, read by the pacing and the present.
+    pub(crate) visible: bool,
+    /// Times the platform said it could not — `app.presents`.
+    pub(crate) occlusions: u64,
+    /// Seen again since the last present: the next one records
+    /// `uncover_px`.
+    pub(crate) uncovered: bool,
+    /// What the first present after the last uncover copied, and the
+    /// window's pixels — `app.presents`.
+    pub(crate) uncover_px: Option<(u64, u64)>,
     /// What this window last told its input method, and the caret area
     /// and focus it last placed (M80/T80.5, M91/T91.27, M92/T92.52) —
     /// `app.imeArea`, and `ime_allowed` in `app.diagnostics`.
@@ -206,6 +217,10 @@ impl WindowSlot {
             was_failed: false,
             presents: (0, 0, 0),
             interval: std::time::Duration::from_micros(16_667),
+            visible: true,
+            occlusions: 0,
+            uncovered: false,
+            uncover_px: None,
             input_at: None,
             ime: Default::default(),
             insets: [0; 4],
