@@ -59,6 +59,9 @@ shadow-oracle = ["fulgurite-winit/shadow-oracle"]
 # and `--demo` alike (`program()` sets it, `stack_of` follows it). Forwards
 # the shell's default-off `shaping` (docs/plan-shaped-paint.md).
 shaping = ["fulgurite-winit/shaping", "fulgurite-shell/shaping"]
+# M92/T92.65: `--overdraw` prints the pixels a full redraw writes. Test-
+# only: the shell's counters are in its hot loops.
+raster-counters = ["fulgurite-shell/raster-counters"]
 # M83/T83.6: the `ShaderView` demo and the program's shader table
 # (`catalog::SHADERS`). The window crate's half forwards to the GPU backend
 # in a `gpu` build, which runs the shader; the default software backend,

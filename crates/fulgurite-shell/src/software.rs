@@ -1433,6 +1433,7 @@ impl Surface<'_> {
         if x < 0 || y < self.y0 || x >= self.width as i64 || y >= self.y_hi() || c.3 == 0 {
             return;
         }
+        count_written(1);
         let i = (((y - self.y0) as u32 * self.width + x as u32) * 4) as usize;
         for (k, src) in [c.0, c.1, c.2].into_iter().enumerate() {
             self.px[i + k] = raster::blend8(src, self.px[i + k], c.3);
@@ -2907,6 +2908,7 @@ fn rr_cov(px: f32, py: f32, r: [f32; 4], rad: f32) -> f32 {
 /// stop paying: the shadow's runs since T17.1, and the translucent span,
 /// the image and the gradient since M92/T92.64.
 fn blend_px(row: &mut [u8], x: usize, c: Color) {
+    count_written(1);
     let i = x * 4;
     let px = &mut row[i..i + 4];
     px[0] = raster::blend8(c.0, px[0], c.3);
@@ -2923,7 +2925,10 @@ fn blend_px(row: &mut [u8], x: usize, c: Color) {
 fn blend_px_skip(row: &mut [u8], x: usize, c: Color) {
     match c.3 {
         0 => {}
-        255 => row[x * 4..x * 4 + 4].copy_from_slice(&[c.0, c.1, c.2, 255]),
+        255 => {
+            count_written(1);
+            row[x * 4..x * 4 + 4].copy_from_slice(&[c.0, c.1, c.2, 255]);
+        }
         _ => blend_px(row, x, c),
     }
 }
@@ -2937,6 +2942,7 @@ fn blend_px_skip(row: &mut [u8], x: usize, c: Color) {
 /// to check.
 #[inline]
 fn blend_run(dst: &mut [u8], c: Color) {
+    count_written(dst.len() as u64 / 4);
     let a = c.3 as u32;
     let inv = 255 - a;
     let (s0, s1, s2) = (c.0 as u32 * a, c.1 as u32 * a, c.2 as u32 * a);
@@ -2960,6 +2966,24 @@ static ROWS: [core::sync::atomic::AtomicU64; 3] = [const { core::sync::atomic::A
 fn count_row(_kind: usize) {
     #[cfg(feature = "raster-counters")]
     ROWS[_kind].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+}
+
+#[cfg(feature = "raster-counters")]
+static WRITTEN: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+#[inline(always)]
+fn count_written(_n: u64) {
+    #[cfg(feature = "raster-counters")]
+    WRITTEN.fetch_add(_n, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// Pixels the canvas has written in this process, every store and every
+/// blend counted once — M92/T92.65 (R-g-raster-6). Beside a frame's
+/// damaged pixels it is the frame's overdraw: `examples/showcase
+/// --overdraw` prints the two. Test-only (`raster-counters`).
+#[cfg(feature = "raster-counters")]
+pub fn pixels_written() -> u64 {
+    WRITTEN.load(core::sync::atomic::Ordering::Relaxed)
 }
 
 /// Rows each row kernel has drawn in this process: `[translucent span,
@@ -2993,6 +3017,7 @@ pub fn row_kernel_counts() -> [u64; 3] {
 /// pixels, so the remainder is at most three pixels.
 #[inline]
 fn fill_px(dst: &mut [u8], p: [u8; 4]) {
+    count_written(dst.len() as u64 / 4);
     let mut pat = [0u8; 16];
     for k in 0..4 {
         pat[k * 4..k * 4 + 4].copy_from_slice(&p);

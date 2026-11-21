@@ -357,6 +357,29 @@ red: "bands_for_list would band a list that draws an image". The frame
 arm is unaffected by construction: the splitter is compiled only with
 `threads`, which K3's arm is built without.
 
+### Overdraw: no rect covers a whole region (R-g-raster-6, measured)
+
+`examples/showcase --overdraw N` (with `--features raster-counters`
+for the counts) renders entry N's full redraw headlessly and prints the
+pixels the canvas wrote, every store and blend counted once by the
+test-only `pixels_written`, against the pixels the frame damaged. Over
+seventeen entries (every third of 0 to 50) it is **2.96x to 3.00x**:
+2,548,861 written for 851,200 damaged on entry 0, the clear included.
+With the opaque store left uncounted (injection) the same frame reads
+0.06x, so the count is the stores'.
+
+The review's fix starts the walk at the last opaque rect that covers the
+whole region at clip depth 0 and drops the clear under it. **No frame
+has one**: on all 53 entries probed the last such rect is `None`, since
+the chrome is a sidebar, a header and a canvas card, each covering part
+of the window, over a page that is the clear itself. So the fix's
+ceiling is 0 pixels and the row closes `measured`. What the 2x past the
+clear is made of is cards over the page and text over cards, which a
+per-region occlusion pass would have to find; that is a larger design
+than this row and was not built. The clear alone is about 60 µs of a
+530 to 620 µs full redraw on this window (1120x760, loaded, load1 8),
+and is not removable without a cover.
+
 ## What remains
 
 - **`blit_0rgb` is still 3.8–4.9× off a copy.** A byte shuffle is

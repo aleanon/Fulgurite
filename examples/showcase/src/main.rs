@@ -820,6 +820,99 @@ fn render_app(c: &mut fulgurite_shell::software::Canvas, host: &fulgurite_shell:
     c.render_within_from(&host.list, [0.0, 0.0, W as f32, H as f32], fulgurite::event::App::images(&host.app));
 }
 
+/// **What a full redraw writes, against what it damages** — M92/T92.65
+/// (R-g-raster-6), the ceiling of an occlusion skip.
+///
+/// The skip the review proposed starts the walk at the last opaque rect
+/// that covers the whole region at clip depth 0, and drops the clear
+/// under it; everything before it is overwritten. This prints where that
+/// rect is and what the commands before it write, and times the frame
+/// whole against the frame started there, with no clear: the most the
+/// skip could save. With `--features raster-counters` it also prints the
+/// pixels the canvas wrote against the pixels it damaged.
+fn overdraw(entry: usize) {
+    use fulgurite::display::Cmd;
+    use fulgurite_shell::software::Canvas;
+    use fulgurite_shell::text::FontMetrics;
+    let p = program(entry, false);
+    let stack = stack_of(&p);
+    let mut host: fulgurite_shell::Host<Show> = p.host();
+    let mut metrics = stack.clone().map(FontMetrics::new);
+    for _ in 0..2 {
+        match metrics.as_mut() {
+            Some(m) => host.pump_with(m),
+            None => host.pump(),
+        };
+    }
+    let mut c = match stack {
+        Some(f) => Canvas::with_font(W, H, &f),
+        None => Canvas::new(W, H),
+    };
+    c.images = Some(Box::new(catalog::images()));
+    let whole = [0.0, 0.0, W as f32, H as f32];
+    let list = &host.list;
+    // The last opaque rect over the whole window at clip depth 0.
+    let mut depth = 0i32;
+    let mut cover = None;
+    for (k, cmd) in list.cmds.iter().enumerate() {
+        match cmd {
+            Cmd::PushClip { .. } => depth += 1,
+            Cmd::PopClip => depth -= 1,
+            Cmd::Rect { rect, color } if depth == 0 && color.3 == 255 => {
+                if rect[0] <= 0.0 && rect[1] <= 0.0 && rect[2] >= W as f32 && rect[3] >= H as f32 {
+                    cover = Some(k);
+                }
+            }
+            _ => {}
+        }
+    }
+    let k = cover.unwrap_or(0);
+    let mut rest = list.clone();
+    rest.cmds.drain(..k);
+    let app = fulgurite::event::App::images(&host.app);
+    let time = |c: &mut Canvas, l: &fulgurite::display::DisplayList, clear: bool| {
+        let mut lo = f64::INFINITY;
+        for i in 0..23 {
+            let t = std::time::Instant::now();
+            if clear {
+                c.clear(palette().page);
+            }
+            c.render_within_from(l, whole, app);
+            if i >= 3 {
+                lo = lo.min(t.elapsed().as_secs_f64() * 1e6);
+            }
+        }
+        lo
+    };
+    #[cfg(feature = "raster-counters")]
+    {
+        let before = fulgurite_shell::software::pixels_written();
+        c.clear(palette().page);
+        render_app(&mut c, &host);
+        let all = fulgurite_shell::software::pixels_written() - before;
+        let mut prefix = list.clone();
+        prefix.cmds.truncate(k);
+        let before = fulgurite_shell::software::pixels_written();
+        c.render_within_from(&prefix, whole, app);
+        let skipped = fulgurite_shell::software::pixels_written() - before;
+        let damaged = (W * H) as u64;
+        println!(
+            "overdraw: pixels written {all} (clear included) against {damaged} damaged, {:.2}x; \
+             the {k} commands before the cover write {skipped}",
+            all as f64 / damaged as f64
+        );
+    }
+    let full = time(&mut c, list, true);
+    let from = time(&mut c, &rest, false);
+    println!(
+        "overdraw: entry {entry} ({}), {} commands, the last opaque full-window rect at {:?}; \
+         full redraw {full:.1} us, from it with no clear {from:.1} us (min of 20)",
+        CATALOG[entry].name,
+        list.cmds.len(),
+        cover
+    );
+}
+
 /// One frame, headless — what the tests and the screenshots use.
 fn shot(path: &str, entry: usize, open: bool) {
     use fulgurite_shell::software::Canvas;
@@ -1208,6 +1301,11 @@ fn main() {
         let entry: usize = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
         let path = args.get(2).cloned().unwrap_or_else(|| "demo.ppm".into());
         demo_shot(&path, entry.min(CATALOG.len() - 1));
+        return;
+    }
+    if args.first().map(String::as_str) == Some("--overdraw") {
+        let entry: usize = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+        overdraw(entry.min(CATALOG.len() - 1));
         return;
     }
     if args.first().map(String::as_str) == Some("--profile") {
