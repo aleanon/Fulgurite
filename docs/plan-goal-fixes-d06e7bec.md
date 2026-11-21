@@ -4017,7 +4017,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-frame-3 | S3 | T92.62 | fixed | `c003cb65`; a hover between two plain labels placed and painted a frame; 0 and 0, skipped |
 | R-g-frame-4 | S3 | T92.62 | fixed | `a389b405`; a modifier key and a wheel marked everything in an unsplit app; nothing and one range; the grid's scroll frame 94.9 to 54.6 us |
 | R-g-frame-6 | S3 | T92.63 | measured | `00165102`; the paint sink's dynamic dispatch is at most 254 ns a frame of 2,000 commands, the spreads overlap; it stays dyn |
-| R-g-frame-7 | S3 | T92.63 | split | clean list fixed at `67be9eeb` (10,000 rows: a sibling-marked frame 30.08 to 0.03 us, a dispatch 13.25 to 0.04); a marked list still lays every row, open, T92.70 |
+| R-g-frame-7 | S3 | T92.63 | fixed | `67be9eeb`, `2ad89023`; a clean list keeps its box, and a named changed row lays out 1 row of 10,000 (257.38 to 18.56 us) |
 | R-g-frame-9 | S3 | T92.63 | fixed | `6ee58339`; a cascade of 100 rules 114.6 to 18.9 us, 400 rules 365 to 20.2; this moves M62's K62 baselines |
 | R-g-mem-1 | S2 | T92.11 | fixed | `15999616`; second window parsed 2-3 faces and 100% of the font heap, now 0 and 0%; hot: each face parsed once over 6 swaps |
 | R-g-mem-2 | S2 | T92.12 | fixed | `06b5b559`; a system label parsed 10 fallback faces and 479 MB, now the 2 that draw it and 128 MB |
@@ -4025,8 +4025,8 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-mem-4 | S3 | T92.20 | fixed | `a1b38205`; the narrowest build listed 12 Wayland crates of 91; an X11-only build lists 0 of 54 |
 | R-g-mem-5 | S3 | T92.2 | fixed | `e2f4f28f`; the minimal window is sized per profile and gated |
 | R-g-mem-7 | S3 | T92.47 | measured | `93b1dfa9`; the same; on X11 softbuffer keeps one resident buffer, not two or three |
-| R-g-mem-9 | S3 | T92.71 | open | memory-footprint |
-| R-g-mem-10 | S3 | T92.70 | open | memory-footprint |
+| R-g-mem-9 | S3 | T92.71 | decided-against | `b4de9765`; decoding on demand costs at least 169,896 ns a frame against 6.5 ns played from whole frames; the kill fired |
+| R-g-mem-10 | S3 | T92.70 | fixed | `2ad89023`; the baked face panicked past 65,535 in debug builds; it saturates |
 | R-g-mem-11 | S3 | T92.2 | fixed | `e2f4f28f`; the shipping profiles exist and are measured |
 | R-g-emb-3 | S2 | T92.40 | fixed | `907595c1`; the interactive firmware linked 6 str-panic symbols against a bound of 0; 0 now; 140 B on the gated column, 3,598 B on release |
 | R-g-emb-4 | S2 | T92.43 | fixed | `74c17130`; no gated firmware linked retention, the scale wrapper or the device canvas; a gated partial firmware sends 209 of 76,800 px for a label change under qemu (bound 7,680) |
@@ -4103,7 +4103,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-trait-13 | S4 | T92.25 | fixed | `d10cb86c`; a renamed dependency gave 9 errors; the derives take a crate path and are a default feature of the core |
 | R-g-api-1 | S2 | T92.90 | fixed | `643d2336`; two hosts of one program read each other's rows through a thread-local; a row bind is lent the state; the grid kill was read under load |
 | R-g-api-2 | S3 | T92.98 | fixed | `4caccd8a`; the derive refused a generic struct; a row generic over state builds under two types, +8 B over its concrete twin |
-| R-g-api-3 | S3 | T92.62 | open | T92.62 armed it at `f7651365`: a polled slider costs 84.2 to 86.4 us a frame against 39.1 to 40.3 bound; D14's condition holds, so the change handler is reopened, for T92.72 |
+| R-g-api-3 | S3 | T92.62 | split | slider fixed at `8ffec13f` (a change handler, the frame 44.63 us against 84.32 polled, std tier only); range slider, strip, chooser, picker and text input still poll, open, T92.100 |
 | R-g-api-4 | S3 | T92.92 | fixed | `40daaa34`; options read at run time did not build (E0597); a file picker lists three names read from a directory |
 | R-g-api-7 | S2 | T92.23 | fixed | `e2e8da51`; a default showcase published 0 named tabs and a generic container; 18 tabs and a label now, with no widget-crate feature to forget |
 | R-g-api-8 | S3 | T92.32 | fixed | `ce76de0d`; a palette keyed on state: 288 px in the dark accent on the click frame, 0 with the key not asked |
@@ -4116,30 +4116,30 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-text-2 | S2 | T92.12 | fixed | `06b5b559`; three coverage questions parsed 3 faces and 57 MB, now 0 and 21 KB |
 | R-g-text-3 | S2 | T92.11 | fixed | `15999616`; second window parsed 2-3 faces and 100% of the font heap, now 0 and 0%; hot: each face parsed once over 6 swaps |
 | R-g-text-4 | S3 | T92.16 | fixed | `ad9e66e7`; a shell build without a font library exists: 9 crates, no fontdue |
-| R-g-text-6 | S3 | T92.70 | open | text-stack |
-| R-g-text-7 | S3 | T92.71 | open | text-stack |
+| R-g-text-6 | S3 | T92.70 | fixed | `2ad89023`; the last of 70,000 lines read line 4,464; it reads 70,000 and the caret follows |
+| R-g-text-7 | S3 | T92.71 | fixed | `b4de9765`; a glyph cache too small reset and fell back 3,586 times uncounted; its capacity is the program's and both are counted |
 | R-g-text-8 | S3 | T92.13 | fixed | `781947a3`; face bytes held 2.06 file sizes above the parse under both text features, now 1.06 for a file and 0.06 for a shared buffer |
-| R-g-text-9 | S3 | T92.70 | open | text-stack |
-| R-g-text-10 | S3 | T92.69 | open | text-stack |
+| R-g-text-9 | S3 | T92.70 | fixed | `2ad89023`; a mixed document held 2.39 cluster sizes per byte; 1.23 |
+| R-g-text-10 | S3 | T92.69 | measured | `d5221a27`; the same measurement as R-g-widgets-3 |
 | R-g-text-11 | S3 | T92.42 | fixed | `286e8898`; the same; the glyph record is 16 B where it was 24, 752 B less read-only data on each firmware |
-| R-g-widgets-1 | S3 | T92.69 | open | widgets-crate |
-| R-g-widgets-2 | S3 | T92.69 | open | widgets-crate |
-| R-g-widgets-3 | S3 | T92.69 | open | widgets-crate |
+| R-g-widgets-1 | S3 | T92.69 | fixed | `d5221a27`; seven widgets re-measured their text on still frames (Tabs 25, Pagination 45 calls); 0, through a folded-key memo |
+| R-g-widgets-2 | S3 | T92.69 | fixed | `d5221a27`; a still 64 KB Markdown laid out in 192.97 us; 0.03 us |
+| R-g-widgets-3 | S3 | T92.69 | measured | `d5221a27`; a paint draws 10,086 text commands for 224 visible spans, but culling them damaged 2,304 px more on half the steps; the kill fired, reverted |
 | R-g-widgets-4 | S3 | T92.92 | fixed | `40daaa34`; a pick list of 20 held 16 in silence; capacity is the type's, and what does not fit is counted and linted |
 | R-g-widgets-5 | S3 | T92.44 | fixed | `ae73aa30`; a leaf tree naming the tree, pagination and range slider did not build; it does, and a record firmware links |
-| R-g-widgets-6 | S3 | T92.72 | open | widgets-crate |
+| R-g-widgets-6 | S3 | T92.72 | fixed | `773fd412`; an open date picker allocated 33 times a frame; 0 |
 | R-g-widgets-7 | S3 | T92.56 | fixed | `4b946e49`; rows were 26 to 30 px against a 44 px touch target; at touch density 1.75 every row is over 44 |
 | R-g-widgets-8 | S3 | T92.23 | fixed | `e2e8da51`; a widget literal built with one feature set and not the other; the same answer both ways (fields private with setters, not as the plan wrote it) |
-| R-g-widgets-9 | S3 | T92.72 | open | widgets-crate |
-| R-g-widgets-10 | S3 | T92.70 | open | widgets-crate |
-| R-g-widgets-12 | S4 | T92.72 | open | widgets-crate |
-| R-g-widgets-13 | S4 | T92.72 | open | widgets-crate |
+| R-g-widgets-9 | S3 | T92.72 | fixed | `773fd412`; a toast counting down three seconds woke the loop 180 times; once |
+| R-g-widgets-10 | S3 | T92.70 | fixed | `2ad89023`; an inline text area kept a second buffer, 1,744 B; 968 B |
+| R-g-widgets-12 | S4 | T92.72 | split | stepping rule fixed at `773fd412` (one rule for the three dropdowns, 0 allocations a step against 80); their layout, paint and hit tests stay three, open, T92.100 |
+| R-g-widgets-13 | S4 | T92.72 | fixed | `773fd412`; the tick is two lines, and firmware text fell |
 | R-g-robust-1 | S3 | T92.95 | fixed | `2f230292`; a program naming an address served 3 frames without asking; a run must set the variable, 0 frames otherwise |
 | R-g-robust-2 | S3 | T92.95 | fixed | `2f230292`; five examples turned the agent on by default, 0 now; the copy reply returned the clipboard, not without the opt-in |
 | R-g-robust-3 | S3 | T92.54 | fixed | `e411cc46`; a window with no display exited 101; it returns a platform error and exits 1 with the reason |
 | R-g-robust-4 | S3 | T92.45 | fixed | `36c5d3bc`, `2b4b6e63`; the alloc tier's answer to an exhausted heap is recorded and stated: an abort, shown under a 64 KB cap |
 | R-g-robust-5 | S3 | T92.96 | open | T92.96: the fix is about 30 lines, but showing it needs a two-image harness with a checking allocator (about half a day); left for T92.100 |
-| R-g-robust-6 | S3 | T92.71 | open | robustness-safety |
+| R-g-robust-6 | S3 | T92.71 | fixed | `b4de9765`; an 8192 square PNG peaked at 448 MiB; the limit is an argument and bounds the peak, 256 MiB |
 | R-g-robust-7 | S4 | T92.48 | fixed | `9dde0daa`; a byte length wrapped on i686 and a 65536-wide canvas held 0 bytes on x86_64; refused where it wraps, checked at a 32-bit width |
 | R-g-robust-8 | S4 | T92.96 | fixed | `d3655fdc`; a 1 GiB read was handed to the writing call; anything over 1 MiB is refused as oversized |
 | R-g-robust-9 | S4 | T92.96 | fixed | `f4c0f161`; after an infinite dt the deadline read 0 ms and the next tick moved nothing; 70 ms, and the next tick shows a frame |
@@ -4179,7 +4179,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-19 | S4 | T92.100 | open | T92.11: the windows fixture is not same-content, and its recorded prose rests on the old software delta |
 | R-g-close-20 | S3 | T92.91 | fixed | `605b5ca1`, `a84cf264`; the request queue and the std host input queue are the program's: a burst of 200 lost 136 at the fixed 64, 0 at 256 |
 | R-g-close-21 | S3 | T92.99 | fixed | `d23711b0`; the derive refused a timer key; a derived application applies a 120 ms timer 25 times in 3000 ms |
-| R-g-close-22 | S4 | T92.69 | open | T92.12: a character no face has walks every fallback map on every run that holds it; unmeasured as a frame cost |
+| R-g-close-22 | S4 | T92.69 | measured | `d5221a27`; a missing codepoint costs 1,008 ns to re-measure against 348, and a still frame measures neither; no memo built |
 | R-g-close-23 | S4 | T92.100 | open | T92.13: a static face copy lingers until the next call, and one per hot swap is never returned |
 | R-g-close-24 | S3 | T92.43 | decided-against | `74c17130`; the one firmware that paints through the wrapper retains with streaming and needs every observation; the others link none |
 | R-g-close-25 | S3 | T92.45 | open | T92.30: the driver cannot leave out its gesture steps, 1,052 B on a device with no touch |
@@ -4199,7 +4199,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-39 | S3 | T92.47 | fixed | `7922d210`; a wrapper forwarding the old render was asked for 9,600 px where the region is 3,844; the trait has one method |
 | R-g-close-40 | S3 | T92.56 | fixed | `4b946e49`; the shot drew with the shell canvas; it draws with the program's renderer, 0 of 51,200 px differ |
 | R-g-close-41 | S3 | T92.96 | fixed | `e2800751`; the edit walk panicked inside the segmentation crate; the offset is snapped to its character |
-| R-g-close-42 | S4 | T92.72 | open | T92.41: a pill shadow with a fractional centre blends one column twice on an inner row; the device canvas mirrors it |
+| R-g-close-42 | S4 | T92.72 | fixed | `60a83899`; a pill shadow read 84 bytes off the reference in both canvases; 0, and the device parity stays 0 |
 | R-g-close-43 | S3 | T92.100 | measured | `8889b060`; re-timed three times; one row read one print unit over on a function with byte-identical code, ruled not a firing; every changed row inside |
 | R-g-close-44 | S4 | T92.94 | fixed | `5fd0aab7`, `083d6ada`; the stylesheet include follows a renamed core, and the sheet is read both ways |
 | R-g-close-45 | S4 | T92.96 | fixed | `12872ba8`; a release window with the frame-report variable panicked; it refuses it, 7 of 7 variables |
@@ -4220,6 +4220,10 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-61 | S4 | T92.82 | open | T92.55: with Vulkan built in, wgpu takes the emulator's Vulkan adapter and the emulator itself segfaults on the first shader; the example names GLES only |
 | R-g-close-62 | S4 | T92.100 | open | T92.55: clippy on all targets for an Android triple fails in test files and in the window crate without an activity feature |
 | R-g-close-63 | S4 | T92.100 | open | T92.60: T92.90's narrowed frames read slower in paint, 40.48 against a parent maximum of 39.58, loaded; a quiet re-read is owed |
-| R-g-close-64 | S3 | T92.72 | open | T92.62: after_update runs after the bindings, so a polled value reaches a bound label a frame late |
+| R-g-close-64 | S3 | T92.72 | fixed | `8ffec13f`; a polled value reached its label a frame late; the bindings run again when the hook says it changed |
 | R-g-close-65 | S4 | T92.100 | open | T92.61: the bind firmware grew 1,904 B of text with the sorted marks; not gated, unexplained |
+| R-g-close-67 | S3 | T92.100 | open | T92.69: the measurer keeps the layout of the last text it shaped, 184 MB after an 880 KB document, after the text area is dropped |
+| R-g-close-68 | S3 | T92.72 | fixed | `8ffec13f`; an arrow key consumed by the focused node never reached the action route; it does |
+| R-g-close-69 | S3 | T92.72 | fixed | `60f108f5`; GIF offsets were u32 and wrapped (byte 2,105,032,700 for 6,399,999,996); usize, and an image too large to index is refused |
+| R-g-close-70 | S3 | T92.81 | open | T92.81: a window that refuses a CPU adapter keeps the refused GPU instance's memory |
 <!-- ledger:end -->
