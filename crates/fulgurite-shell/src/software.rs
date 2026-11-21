@@ -1187,9 +1187,14 @@ impl Surface<'_> {
             let row = &mut self.px[(y - self.y0) as usize * stride..((y - self.y0) as usize + 1) * stride];
             if inner_row {
                 // The interior contributes nothing, so the row is two
-                // runs with a hole between them.
-                shadow_run(row, x0, x1.min(ix0), qy, cx, hx, rad, spread, c);
-                shadow_run(row, x0.max(ix1), x1, qy, cx, hx, rad, spread, c);
+                // runs with a hole between them. **The second starts no
+                // earlier than the first ends** (M92/T92.72,
+                // R-g-close-42): a pill whose centre is fractional has
+                // `ix1 < ix0`, and the column between them was blended
+                // by both runs.
+                let a_end = x1.min(ix0);
+                shadow_run(row, x0, a_end, qy, cx, hx, rad, spread, c);
+                shadow_run(row, x0.max(ix1).max(a_end), x1, qy, cx, hx, rad, spread, c);
             } else {
                 shadow_run(row, x0, x1, qy, cx, hx, rad, spread, c);
             }

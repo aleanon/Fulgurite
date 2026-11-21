@@ -566,7 +566,10 @@ impl<'a, P: Pixel, T: TextPaint> Band<'a, P, T> {
             let qy = (y as f32 + 0.5 - cy).abs() - hy;
             // An inner row is two runs with a hole between them, exactly
             // as the shell's canvas cuts them.
-            let (a_end, b_start) = if skip && y >= iy0 && y < iy1 { (x1.min(ix0), x0.max(ix1)) } else { (x1, x1) };
+            // The second run starts no earlier than the first ends: a
+            // pill with a fractional centre has `ix1 < ix0` (M92/T92.72,
+            // R-g-close-42, fixed in both canvases at once).
+            let (a_end, b_start) = if skip && y >= iy0 && y < iy1 { (x1.min(ix0), x0.max(ix1).max(x1.min(ix0))) } else { (x1, x1) };
             for x in (x0..a_end).chain(b_start..x1) {
                 let qx = (x as f32 + 0.5 - cx).abs() - hx;
                 let a = raster::shadow_alpha::<Soft>(qx, qy, rad, spread, c.3);

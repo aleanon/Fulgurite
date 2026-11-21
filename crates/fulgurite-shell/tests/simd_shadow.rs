@@ -122,6 +122,10 @@ fn every_shape_matches_the_reference_pixel_for_pixel() {
         (37, 21, [6.0, 4.0, 30.0, 17.0], 0.0, 6.0),
         // a big spread, so the reach dwarfs the shape
         (80, 60, [30.0, 24.0, 50.0, 36.0], 5.0, 24.0),
+        // M92/T92.72 (R-g-close-42): a pill 2.4 px wide, its centre at
+        // 11.2 and its radius 1.2, so the hole's two edges cross (ceil
+        // 12 against floor 11) and column 11, at d -0.9, is inked
+        (24, 50, [10.0, 8.0, 12.4, 40.0], 1.2, 3.0),
     ];
 
     for &(w, h, rect, radius, spread) in cases {
