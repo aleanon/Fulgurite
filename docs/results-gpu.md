@@ -714,6 +714,15 @@ was read.
   The refused instance's libraries stay loaded. With `apis: VULKAN` the
   same refusal holds 76.7 MB.
 
+### The glass scratch on a 4K target — M92/T92.82, 2026-11-21
+
+One 240×60 FROSTED panel on a 3840×2160 headless target leaves
+**66,355,200 B** of blur scratch (`Gpu::scratch_bytes`). That is two
+whole targets, against the panel's own 115,200 B before the blur's reach.
+Read on lavapipe; it is arithmetic on the descriptors, so any adapter
+reads the same. A capture-sized scratch was not built (R-g-gpu-8, open):
+`docs/plan-goal-fixes-d06e7bec.md` T92.82 says what it needs.
+
 ## 5b. When the GPU *loses* — the crossover
 
 **Added 2026-09-08 (M16/T16.5), because §1 on its own reads more

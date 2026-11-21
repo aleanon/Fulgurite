@@ -3137,6 +3137,27 @@ R-g-gpu-13). Ceiling first; rule 2's default kill on each.
     `examples/mobile` gains `gpu-vulkan`. `gpu` stays GLES alone because
     of R-g-close-71: in 2 of 3 runs a tap after the HOME round trip did
     not count.
+  - **R-g-gpu-8 stays `open`.** The arm, on lavapipe (bytes, so it is the
+    structure's): one 240×60 FROSTED panel on a 3840×2160 headless target
+    leaves 66,355,200 B of scratch, two whole targets, where the panel's
+    own pixels are 115,200 B before the blur's reach.
+    `glass_parity.rs`'s `the_blur_scratch_is_made_on_the_first_glass_command`
+    already pins "two surface-sized targets". The fix was not built. A
+    capture-sized scratch needs each pass mapped to it: every pass shares
+    one `globals.viewport` and samples its source at `q / viewport`. So
+    the writes need a viewport offset, and each panel's source needs its
+    own origin and size, a dynamic-offset uniform in group 1 per panel.
+    `glass_parity` must then hold every material unchanged. It is owed,
+    with its VRAM figure on the reference GPU.
+  - **R-g-gpu-9, R-g-gpu-10 and R-g-gpu-13 stay `open`**: each arm is
+    GPU time. Those are the glass bench with `adapt` 190 against 0, a
+    profile of the two submissions and the blit, and a profile of the
+    96 B instance. Lavapipe's timings are not recorded (§1's rule and
+    K83a's ruling), and the reference GPU's driver was not loaded. No fix
+    was built ahead of its arm (rule 1). The structure is known by
+    reading: a presented frame is two `queue.submit`s, `draw`'s and
+    `present`'s blit, and 36 extra backdrop taps a fragment with `adapt`
+    set.
 
 **T92.26 — a window without fontdue** (R-g-gpu-11).
 - Fix: the shell's `truetype` is split by T92.16 into its session half
