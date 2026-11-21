@@ -126,6 +126,14 @@ pub struct Canvas {
     /// wants and costs it one `Option` check per image command — of
     /// which it has none.
     pub images: Option<Box<dyn fulgurite::ImageSource>>,
+    /// **Test-only: draw every row-kernel command one pixel at a time**,
+    /// through the bounds-checked [`Surface::blend`] the kernels replaced
+    /// (M92/T92.64). The reference `tests/blend_rows.rs` holds the row
+    /// kernels byte-identical to, as `tests/simd_shadow.rs` holds the
+    /// shadow's vector form to its scalar loop. `raster-counters` only:
+    /// a shipped build has neither the field nor the branch.
+    #[cfg(feature = "raster-counters")]
+    pub per_pixel: bool,
 }
 
 /// A horizontal band of a [`Canvas`], and the only thing that draws.
@@ -302,6 +310,9 @@ struct Surface<'a> {
     /// — read-only, because the frame thread filled both before any band
     /// started (`TextState::prepare`, M50/T50.3).
     text: &'a TextState,
+    /// [`Canvas::per_pixel`], lent to the band (test-only).
+    #[cfg(feature = "raster-counters")]
+    per_pixel: bool,
 }
 
 impl Surface<'_> {
@@ -411,6 +422,15 @@ impl Surface<'_> {
             }
         }
         crate::glyphs::count_drawn(1);
+    }
+
+    /// Absolute row `y` of this band, whole. The caller has clamped `y`
+    /// to the band.
+    #[inline]
+    fn row(&mut self, y: i64) -> &mut [u8] {
+        let stride = self.width as usize * 4;
+        let at = (y - self.y0) as usize * stride;
+        &mut self.px[at..at + stride]
     }
 
     /// Fill `bounds`, rounding against `shape`'s corners with
@@ -1169,9 +1189,19 @@ impl Surface<'_> {
             let end = ((r0 * self.width + x1 as u32) * 4) as usize;
             fill_px(&mut self.px[start..end], [c.0, c.1, c.2, 255]);
         } else {
-            for x in x0..x1 {
-                self.blend(x, y, c);
+            #[cfg(feature = "raster-counters")]
+            if self.per_pixel {
+                for x in x0..x1 {
+                    self.blend(x, y, c);
+                }
+                return;
             }
+            // **The translucent row kernel** (M92/T92.64, R-g-raster-4):
+            // one slice for the run, `src * a` once per channel. The
+            // arithmetic is `raster::blend8`'s, so the bytes are its.
+            let (x0, x1) = (x0.max(0) as usize, (x1 as usize).min(self.width as usize));
+            blend_run(&mut self.row(y)[x0 * 4..x1 * 4], c);
+            count_row(ROW_RECT);
         }
     }
 
@@ -1222,20 +1252,56 @@ impl Surface<'_> {
         // does; past that `sd_round_box` would describe no box at all.
         let rad = corner.min((dst[2] - dst[0]) / 2.0).min((dst[3] - dst[1]) / 2.0);
         let rounded = rad > 0.0;
-        for y in (area[1].floor() as i64).max(self.y0)..(area[3].ceil() as i64).min(self.y_hi()) {
-            for x in area[0].floor().max(0.0) as i64..(area[2].ceil() as i64).min(self.width as i64)
-            {
-                let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
-                let c = stops.sample(axis.t(px, py));
-                if rounded {
-                    let cov = rr_cov(px, py, dst, rad);
-                    if cov > 0.0 {
-                        self.blend_cov(x, y, c, (cov * 255.0) as u8);
+        let (x0, x1) = (area[0].floor().max(0.0) as i64, (area[2].ceil() as i64).min(self.width as i64));
+        #[cfg(feature = "raster-counters")]
+        if self.per_pixel {
+            for y in (area[1].floor() as i64).max(self.y0)..(area[3].ceil() as i64).min(self.y_hi()) {
+                for x in x0..x1 {
+                    let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+                    let c = stops.sample(axis.t(px, py));
+                    if rounded {
+                        let cov = rr_cov(px, py, dst, rad);
+                        if cov > 0.0 {
+                            self.blend_cov(x, y, c, (cov * 255.0) as u8);
+                        }
+                    } else {
+                        self.blend(x, y, c);
                     }
-                } else {
-                    self.blend(x, y, c);
                 }
             }
+            return;
+        }
+        if x0 >= x1 {
+            return;
+        }
+        // **The sample is memoised on the parameter's bits** (M92/T92.64,
+        // R-g-raster-8). `Stops::sample` is a pure function of `t`, so a
+        // pixel whose `t` is the previous pixel's to the bit has its colour
+        // already; a vertical gradient's row is one `t` (or a handful, since
+        // `cos(π/2)` is not 0), and a horizontal one pays one compare.
+        // Byte-identical by construction: nothing is approximated.
+        let mut memo = (f32::NAN.to_bits(), Color(0, 0, 0, 0));
+        for y in (area[1].floor() as i64).max(self.y0)..(area[3].ceil() as i64).min(self.y_hi()) {
+            let py = y as f32 + 0.5;
+            let row = self.row(y);
+            for x in x0..x1 {
+                let px = x as f32 + 0.5;
+                let t = axis.t(px, py);
+                if t.to_bits() != memo.0 {
+                    memo = (t.to_bits(), stops.sample(t));
+                }
+                let c = if rounded {
+                    let cov = rr_cov(px, py, dst, rad);
+                    if cov <= 0.0 {
+                        continue;
+                    }
+                    raster::under(memo.1, (cov * 255.0) as u8)
+                } else {
+                    memo.1
+                };
+                blend_px_skip(row, x as usize, c);
+            }
+            count_row(ROW_GRADIENT);
         }
     }
 
@@ -1312,25 +1378,54 @@ impl Surface<'_> {
             (area[2].ceil() as i64).min(self.width as i64),
             (area[3].ceil() as i64).min(self.y_hi()),
         );
+        // Tint multiplies, so `Color::WHITE` is untinted and one
+        // monochrome asset can serve several colours.
+        let m = |a: u8, b: u8| ((a as u32 * b as u32) / 255) as u8;
+        #[cfg(feature = "raster-counters")]
+        if self.per_pixel {
+            for y in y0..y1 {
+                let v = ((y as f32 + 0.5 - dst[1]) / dh * ih as f32) as i64;
+                if v < 0 || v >= ih as i64 {
+                    continue;
+                }
+                for x in x0..x1 {
+                    let u = ((x as f32 + 0.5 - dst[0]) / dw * iw as f32) as i64;
+                    if u < 0 || u >= iw as i64 {
+                        continue;
+                    }
+                    let o = (v as usize * iw as usize + u as usize) * 4;
+                    let s = &px[o..o + 4];
+                    self.blend(x, y, Color(m(s[0], tint.0), m(s[1], tint.1), m(s[2], tint.2), m(s[3], tint.3)));
+                }
+            }
+            return;
+        }
+        // `m(a, 255)` is `a` exactly, so a white tint is skipped, not
+        // multiplied (M92/T92.64, R-g-raster-8).
+        let white = tint == Color(255, 255, 255, 255);
         for y in y0..y1 {
             let v = ((y as f32 + 0.5 - dst[1]) / dh * ih as f32) as i64;
             if v < 0 || v >= ih as i64 {
                 continue;
             }
+            // In `usize`: the guard above holds `iw × ih × 4` to
+            // one, and in `u32` an image past 2³⁰ pixels wrapped.
+            let texels = &px[v as usize * iw as usize * 4..(v as usize + 1) * iw as usize * 4];
+            let row = self.row(y);
             for x in x0..x1 {
                 let u = ((x as f32 + 0.5 - dst[0]) / dw * iw as f32) as i64;
                 if u < 0 || u >= iw as i64 {
                     continue;
                 }
-                // In `usize`: the guard above holds `iw × ih × 4` to
-                // one, and in `u32` an image past 2³⁰ pixels wrapped.
-                let o = (v as usize * iw as usize + u as usize) * 4;
-                let s = &px[o..o + 4];
-                // Tint multiplies, so `Color::WHITE` is untinted and one
-                // monochrome asset can serve several colours.
-                let m = |a: u8, b: u8| ((a as u32 * b as u32) / 255) as u8;
-                self.blend(x, y, Color(m(s[0], tint.0), m(s[1], tint.1), m(s[2], tint.2), m(s[3], tint.3)));
+                let s = &texels[u as usize * 4..u as usize * 4 + 4];
+                let c = if white {
+                    Color(s[0], s[1], s[2], s[3])
+                } else {
+                    Color(m(s[0], tint.0), m(s[1], tint.1), m(s[2], tint.2), m(s[3], tint.3))
+                };
+                blend_px_skip(row, x as usize, c);
             }
+            count_row(ROW_IMAGE);
         }
     }
 
@@ -1646,6 +1741,8 @@ impl Canvas {
             paint: None,
             text: TextState::default(),
             images: None,
+            #[cfg(feature = "raster-counters")]
+            per_pixel: false,
         }
     }
 
@@ -1974,6 +2071,8 @@ impl Canvas {
             glass: &mut self.glass,
             paths: &mut self.paths,
             text: &self.text,
+            #[cfg(feature = "raster-counters")]
+            per_pixel: self.per_pixel,
         }
     }
 
@@ -2121,6 +2220,8 @@ impl Canvas {
             self.bands.resize_with(workers, Default::default);
         }
         let text = &self.text;
+        #[cfg(feature = "raster-counters")]
+        let per_pixel = self.per_pixel;
         let slice = &mut self.pixels[y_lo * stride..y_hi * stride];
 
         // **A shared queue, not a fixed partition** -- M17/T17.5.
@@ -2175,6 +2276,8 @@ impl Canvas {
                             glass: &mut *scratch,
                             paths: &mut *paths,
                             text,
+                            #[cfg(feature = "raster-counters")]
+                            per_pixel,
                         };
                         band.render(list, damage, font, None);
                     }
@@ -2757,12 +2860,6 @@ fn shadow_run_scalar(
     }
 }
 
-/// Source-over one pixel into a row, with no coordinate check.
-///
-/// The caller has already clamped the run to the surface, so the only
-/// bound left is the slice's own. `Canvas::blend` re-checks four
-/// comparisons per pixel, which is what a row-oriented loop exists to
-/// stop paying.
 /// Coverage of a rounded rect at a pixel centre, 0..=1: the core's
 /// kernel (`fulgurite::raster::rr_cov`, shared with the device canvas
 /// since M92/T92.41) on the standard library's square root.
@@ -2774,6 +2871,13 @@ fn rr_cov(px: f32, py: f32, r: [f32; 4], rad: f32) -> f32 {
     raster::rr_cov::<Std>(px, py, r, rad)
 }
 
+/// Source-over one pixel into a row, with no coordinate check.
+///
+/// The caller has already clamped the run to the surface, so the only
+/// bound left is the slice's own. `Surface::blend` re-checks four
+/// comparisons per pixel, which is what a row-oriented loop exists to
+/// stop paying: the shadow's runs since T17.1, and the translucent span,
+/// the image and the gradient since M92/T92.64.
 fn blend_px(row: &mut [u8], x: usize, c: Color) {
     let i = x * 4;
     let px = &mut row[i..i + 4];
@@ -2781,6 +2885,64 @@ fn blend_px(row: &mut [u8], x: usize, c: Color) {
     px[1] = raster::blend8(c.1, px[1], c.3);
     px[2] = raster::blend8(c.2, px[2], c.3);
     px[3] = 255;
+}
+
+/// [`blend_px`] with [`Surface::blend`]'s two shortcuts, which the row
+/// kernels must keep to stay its bytes (M92/T92.64): alpha 0 writes
+/// nothing (not even the alpha byte), and alpha 255 is a store, since
+/// `blend8` at 255 is `src` exactly.
+#[inline]
+fn blend_px_skip(row: &mut [u8], x: usize, c: Color) {
+    match c.3 {
+        0 => {}
+        255 => row[x * 4..x * 4 + 4].copy_from_slice(&[c.0, c.1, c.2, 255]),
+        _ => blend_px(row, x, c),
+    }
+}
+
+/// `c` at alpha `0 < c.3 < 255` over every pixel of `dst`, a run of
+/// whole pixels — the translucent span (M92/T92.64, R-g-raster-4).
+///
+/// `src * a` is taken once for the run and the rest is `raster::blend8`'s
+/// expression, `(src·a + dst·(255 − a)) / 255`, so the bytes are the
+/// per-pixel blend's. The loop over `chunks_exact_mut(4)` has no index
+/// to check.
+#[inline]
+fn blend_run(dst: &mut [u8], c: Color) {
+    let a = c.3 as u32;
+    let inv = 255 - a;
+    let (s0, s1, s2) = (c.0 as u32 * a, c.1 as u32 * a, c.2 as u32 * a);
+    for px in dst.chunks_exact_mut(4) {
+        px[0] = ((s0 + px[0] as u32 * inv) / 255) as u8;
+        px[1] = ((s1 + px[1] as u32 * inv) / 255) as u8;
+        px[2] = ((s2 + px[2] as u32 * inv) / 255) as u8;
+        px[3] = 255;
+    }
+}
+
+/// Which row kernel ran, for [`row_kernel_counts`].
+const ROW_RECT: usize = 0;
+const ROW_IMAGE: usize = 1;
+const ROW_GRADIENT: usize = 2;
+
+#[cfg(feature = "raster-counters")]
+static ROWS: [core::sync::atomic::AtomicU64; 3] = [const { core::sync::atomic::AtomicU64::new(0) }; 3];
+
+#[inline(always)]
+fn count_row(_kind: usize) {
+    #[cfg(feature = "raster-counters")]
+    ROWS[_kind].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// Rows each row kernel has drawn in this process: `[translucent span,
+/// image, gradient]` — M92/T92.64. For
+/// `tests/blend_rows.rs`, which prints them beside its byte count, so a
+/// differential test whose cases never reached a kernel reads 0 there
+/// rather than passing. Test-only (`raster-counters`).
+#[cfg(feature = "raster-counters")]
+pub fn row_kernel_counts() -> [u64; 3] {
+    let r = core::sync::atomic::Ordering::Relaxed;
+    [ROWS[0].load(r), ROWS[1].load(r), ROWS[2].load(r)]
 }
 
 /// Write one RGBA pixel value across `dst`, wide.

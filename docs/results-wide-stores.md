@@ -222,18 +222,6 @@ sites of one quantity read 20x apart. Every row whose code the move did
 change is inside its parent's spread in all three runs. T92.41 stands
 as built, and R-g-close-43 closes as `measured`.
 
-## What remains
-
-- **`blit_0rgb` is still 3.8–4.9× off a copy.** A byte shuffle is
-  exactly what SIMD is for, and this is the clearest candidate after the
-  blend loop.
-- **`Canvas::blend`** — `(src·a + dst·inv)/255` per channel, one pixel
-  at a time — is untouched and is most of what is left in
-  `render(all)`. T17.1.
-- **`clear` at 1080p is 1.61× off its floor** while at 4K it is 1.00×.
-  Not chased; the absolute is 0.1 ms and the 4K case says the code is
-  right.
-
 ## Blending by rows — M92/T92.64 and T92.65 (2026-11-21)
 
 The arm is `benches --bin raster_rows`: one scene per row at 1920x1080,
@@ -269,3 +257,81 @@ opaque image 52.9x, and a vertical two-stop gradient 128x. `gradient`
 barely moves under the injection: its cost is the per-pixel sample, not
 the blend. `stroke` (R-g-raster-7) is 14.6x `rounded` for a ring that
 inks about a twentieth of the box's pixels.
+
+### The row kernels, and two kinds the kill kept per-pixel
+
+Parent (the arm's commit) against the row kernels, eight interleaved
+pairs under the bench lock, **loaded** (load1 7.75 at the start, 4.63 at
+the end). T92.64's kill, per command kind: the kind ships only if the
+candidate's eight runs lie wholly under the parent's (its maximum under
+the parent's minimum).
+
+| row | parent | row kernels | | verdict |
+|---|---|---|---:|---|
+| `rect a128` | 4705.1 [4683.3, 4869.6] | 2078.6 [2078.4, 2188.1] | 2.26x | ships |
+| `image 1:1` | 7995.4 [7960.0, 8027.7] | 2478.5 [2464.9, 2555.9] | 3.23x | ships |
+| `image tint` | 7976.0 [7958.5, 8006.6] | 4814.6 [4795.5, 5035.4] | 1.66x | ships |
+| `gradient` | 19373.7 [19355.7, 19635.9] | 1982.7 [1979.9, 2049.4] | 9.77x | ships |
+| `gradient a160` | 19411.2 [19356.9, 19462.3] | 3933.7 [3918.5, 3962.9] | 4.93x | ships |
+| `text` | 611.1 [606.4, 642.1] | 588.7 [583.5, 623.2] | 1.04x | **kill fires** |
+| `path` | 2232.4 [2221.5, 2315.5] | 2175.9 [2171.3, 2288.6] | 1.03x | **kill fires** |
+| `rect a255` | 154.9 [153.4, 160.9] | 154.2 [152.9, 158.0] | | untouched |
+| `stroke`, `rounded` | 2531.4, 160.7 | 2437.1, 163.6 | | untouched |
+
+The two that fired were re-read once, as a kill under load must be (8
+pairs each, load1 3.9): `text` 640.0 [605.5, 643.5] against 615.2
+[584.5, 617.2], `path` 2310.5 [2215.4, 2321.5] against 2204.1 [2173.5,
+2288.0]. Both fire again, so the glyph and path-mask row kernels were
+reverted and both kinds keep the per-pixel `blend_cov`: what a glyph or
+a path costs is not its blend. A glyph is about ten pixels wide, so its
+row is mostly the per-glyph work around it (the placement, the clip, the
+cache lookup); a path's is the mask `rasterize_path` builds.
+
+The shipped kernels, each byte-identical to `Surface::blend`:
+
+- **The translucent span** (`blend_run`): one row slice, `src * a`
+  taken once, `chunks_exact_mut(4)`. The same expression as
+  `raster::blend8`. Two variants that tried to widen it — sixteen
+  bytes against a four-pixel pattern, in `u32` and in `u16` with an
+  exact shift-and-add `/ 255` — compiled to scalar code on the default
+  x86-64 target and read 2163 to 2189 µs, no faster; not kept.
+- **The image**: a texel row sliced once per row, the tint skipped when
+  it is white (`m(a, 255)` is `a`), and an opaque texel stored, not
+  blended (`blend8` at 255 is `src`). The column map is still computed
+  per pixel, so `image 1:1` stays 16x the opaque store.
+- **The gradient**: the stop sample is memoised on the parameter's bits.
+  A vertical gradient's row has one `t` (a handful, since `cos(π/2)` is
+  not 0), so the 2 Mpx of `Stops::sample` become about one a row.
+
+`tests/blend_rows.rs` renders every case both ways (`Canvas::per_pixel`,
+test-only): the arm's scenes, a translucent gradient, a tinted scaled
+image and a stroked path at scales 1 and 1.5, whole and in three damage
+strips, and seven command kinds at alpha 0, 1, 128, 254 and 255, widths
+0 to 9, across every canvas edge, under a cutting clip and a cutting
+damage rect, on a ground whose alpha byte varies: `cases 5048, rows
+through the row kernels [2537, 4607, 5114] [span, image, gradient],
+differing bytes 0 (bound 0)`, and under `threads` 2 scenes banded. Each
+injection is red by name: the span ending one pixel short (8,396 bytes),
+its rounding changed to nearest (116,128), the gradient's memo never
+refreshed (418,367), every opaque tint taken as white (2,605), and the
+alpha-0 skip removed (14,159).
+
+The frame arm (K3, `fulgurite-frame`, eight pairs, the same load) moves
+on no row: `+paint` 38.0 [37.8, 38.9] against 38.1, `+render (damage)`
+72.3 [72.0, 72.6] against 72.2, `ALL rows: +paint` 1246.6 [1241.3,
+1295.3] against 1248.5. Its tree draws no translucent fill, image or
+gradient.
+
+## What remains
+
+- **`blit_0rgb` is still 3.8–4.9× off a copy.** A byte shuffle is
+  exactly what SIMD is for, and this is the clearest candidate after the
+  blend loop.
+- **`Surface::blend`** — `(src·a + dst·inv)/255` per channel, one pixel
+  at a time — is what glyphs, path masks, corners, lines and borders
+  still blend through. The translucent span, the image and the gradient
+  left it in M92/T92.64 ("Blending by rows" above); the glyph and the
+  path-mask row kernels were measured and not kept.
+- **`clear` at 1080p is 1.61× off its floor** while at 4K it is 1.00×.
+  Not chased; the absolute is 0.1 ms and the 4K case says the code is
+  right.

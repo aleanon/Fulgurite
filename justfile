@@ -611,6 +611,8 @@ shell-debug-assertions:
 simd:
     cargo test -p fulgurite-shell --features simd,raster-counters --test simd_shadow -- --nocapture
     cargo test -p fulgurite-shell --features simd,raster-counters --test wide_stores -- --nocapture
+    # M92/T92.64: the row kernels against the per-pixel reference.
+    cargo test -p fulgurite-shell --features simd,fonts,raster-counters --test blend_rows -- --nocapture
     cargo test -p fulgurite-shell --features simd --test damage_oracle
     cargo clippy -p fulgurite-shell --features simd --all-targets -- -D warnings
 
@@ -628,6 +630,8 @@ threads:
     # frame's allocations on every thread (R18-F4), in its own binary.
     cargo test -q -p fulgurite-shell --features threads,fonts --test banded
     cargo test -q -p fulgurite-shell --features threads,fonts,raster-counters --test alloc_gate_threads -- --nocapture
+    # M92/T92.64: the row kernels against the per-pixel reference, banded.
+    cargo test -q -p fulgurite-shell --features threads,fonts,raster-counters --test blend_rows -- --nocapture
     # M50/T50.5: reachable from the window crate (R6-F5).
     cargo test -q -p fulgurite-winit --features threads --test raster_features -- --nocapture
 

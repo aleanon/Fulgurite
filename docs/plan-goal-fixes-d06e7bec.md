@@ -2676,6 +2676,29 @@ for shadows.
   path and is recorded as `measured`. The verifier expects about the
   shadow's 1.26x, not more.
 - `just gpu-parity` stays in `just ci` as it is; it is not this rule.
+- **Built 2026-11-21.** `docs/results-wide-stores.md` ("Blending by
+  rows") owns the figures; all were taken loaded (load1 4 to 8) and are
+  marked so.
+  - The arm is `benches --bin raster_rows`, one scene per command kind
+    at 1080p; it moves under its own injection (`Surface::blend`
+    computing every channel twice) on every row that blends, and not on
+    the opaque fill.
+  - Shipped: row kernels for the translucent span, the image (a texel
+    row a row, a white tint skipped, an opaque texel stored) and the
+    gradient (the stop sample memoised on the parameter's bits). The
+    rect at alpha 128 is 2.26x faster, an unscaled opaque image 3.23x, a
+    vertical gradient 9.77x.
+  - **The kill fired for glyphs and path masks**, and again on the
+    re-read: their candidate's runs overlap the parent's. Both kinds keep
+    the per-pixel path and close that half as `measured`; their cost is
+    the per-glyph work and the mask, not the blend.
+  - The reference is `Canvas::per_pixel` under `raster-counters`, and
+    `tests/blend_rows.rs` the differential test (`just simd`, `just
+    threads`): 5,048 cases, 0 differing bytes, every kernel's row count
+    above 0, and both injections red by name (the span one pixel short,
+    its rounding to nearest), with three more on the image and the
+    gradient. The verifier's "about 1.26x" was low for the span and the
+    gradient, whose cost was the per-pixel sample, not the blend.
 
 **T92.65 — the renderer's smaller costs** (R-g-raster-2, R-g-raster-6,
 R-g-raster-7, R-g-raster-9). Ceiling first, as in T92.63; each row

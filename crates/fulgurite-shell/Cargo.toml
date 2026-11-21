@@ -340,6 +340,12 @@ required-features = ["agent", "fonts"]
 name = "alloc_gate_threads"
 required-features = ["threads", "raster-counters"]
 
+# M92/T92.64: the row kernels against the per-pixel reference, which only
+# `raster-counters` compiles; `just simd` and `just threads` run it.
+[[test]]
+name = "blend_rows"
+required-features = ["fonts", "raster-counters"]
+
 # M60/T60.1-T60.2: the program hooks through `Session::agent`.
 [[test]]
 name = "agent_hooks"
