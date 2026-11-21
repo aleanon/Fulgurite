@@ -288,7 +288,13 @@ pub trait Session: FrameSource {
     /// Clear a shown panic so the next frame runs again, and empty the
     /// input queue (M91/T91.37). Whether this build can recover at all.
     fn retry(&mut self) -> bool;
-    fn title(&self) -> String;
+    /// The window's title now. **Borrowed when it is a constant**
+    /// (M92/T92.68, R-g-desk-13): the window asks after every frame and
+    /// sets it only when it changed, and an owned `String` here was a heap
+    /// allocation on every frame of every window (`tests/alloc_gate.rs`,
+    /// `session_after_frame`). A title that is a function of the state is
+    /// computed each time and may own its text.
+    fn title(&self) -> std::borrow::Cow<'static, str>;
     fn cursor(&self) -> Cursor;
     /// What the window waits on after a frame: the host's soonest
     /// deadline, the application's `App::wake_in_ms` among them, asked
@@ -1202,10 +1208,10 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session 
         false
     }
 
-    fn title(&self) -> String {
+    fn title(&self) -> std::borrow::Cow<'static, str> {
         match &self.program {
-            Some(p) => self.caught(String::from("(the title panicked)"), |h| p.title_of(&h.app).into_owned()),
-            None => self.title.to_string(),
+            Some(p) => self.caught(std::borrow::Cow::Borrowed("(the title panicked)"), |h| p.title_of(&h.app)),
+            None => std::borrow::Cow::Borrowed(self.title),
         }
     }
 

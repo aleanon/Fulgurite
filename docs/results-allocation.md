@@ -300,6 +300,29 @@ What it may cost is bounded instead, by
 amortised doubling and nothing shrank (R8-F7). softbuffer's own buffer
 is outside this crate and not measured here.
 
+## What a window asks after each frame — M92/T92.68 (2026-11-21)
+
+R-g-desk-13: the window's event-loop callback, which no headless test
+enters, re-asked the session's title after every frame as an owned
+`String`. `tests/alloc_gate.rs`'s `session_after_frame` drives a
+`Session` through the calls the window makes around each frame (the
+frame, the title, the cursor, the next deadline and the poll, the
+backlog, the requests, the damage) for 100 still frames of a program
+with a constant title:
+
+| | allocs | frees | bound |
+|---|---:|---:|---:|
+| before: `Session::title` an owned `String` | **200** (2.00 a frame) | 200 | 0 |
+| after: `Cow<'static, str>`, borrowed when constant | **0** | 0 | 0 |
+| injection: the owned copy restored | 100 | 100 | 0 |
+
+Two allocations a frame, not one: the title's copy, and the fallback
+string `caught` was handed, built on every call whether or not the
+title panicked. The window compares the borrowed title with the one it
+shows in place and builds a `String` only when it changed
+(`Win::title_changed`). A title that is a function of the state is
+computed each time, as it always was.
+
 ## What is *not* covered
 
 Construction. `Host::new` allocates the two parallel arrays, `Either`

@@ -1689,3 +1689,86 @@ mod complex {
 mod truetype_lock {
     pub static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 }
+
+/// **What the window asks a session after each frame allocates nothing**
+/// — M92/T92.68 (R-g-desk-13).
+///
+/// The window's event-loop callback is entered by no headless test, so its
+/// per-frame allocation (the title, re-asked after every frame as an owned
+/// `String`) was never counted. This drives a `Session` through the calls
+/// the window makes around each frame, in its order: the frame, the
+/// title, the cursor, the next deadline and the poll, the backlog, the
+/// requests and the damage, for 100 still frames of a program with a
+/// constant title. The bound is zero, and the count is printed beside it.
+#[cfg(feature = "session")]
+mod session_after_frame {
+    use super::counters;
+    use fulgurite::prelude::*;
+    use fulgurite_shell::program::{application, OpenProgram};
+    use fulgurite_widgets::prelude::*;
+
+    #[derive(StaticTree, Default)]
+    #[widget(column, spacing = 0.0)]
+    struct StillUi {
+        shown: Label,
+    }
+
+    #[derive(Default, fulgurite::Reloadable)]
+    struct Still {
+        #[reload(fresh)]
+        ui: StillUi,
+    }
+
+    impl App for Still {
+        type State = Self;
+        fn state_mut(&mut self) -> &mut Self {
+            self
+        }
+        type Tree = StillUi;
+        type Msg = ();
+        fn tree(&self) -> &StillUi {
+            &self.ui
+        }
+        fn tree_mut(&mut self) -> &mut StillUi {
+            &mut self.ui
+        }
+        fn apply(_: &mut Self, _: ()) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn the_calls_a_window_makes_after_a_still_frame_allocate_nothing() {
+        let p = application(Still::default).title("still").size(320, 200);
+        let mut s = (Box::new(p) as Box<dyn OpenProgram>).session(false, None);
+        // Warm: the first frames lay out and fill every cache.
+        for _ in 0..5 {
+            s.frame(16.0, 320, 200);
+            let _ = s.title();
+            let _ = s.take_requests();
+        }
+        let shown: String = s.title().to_string();
+        let before = counters();
+        let mut same = 0;
+        for _ in 0..100 {
+            s.frame(16.0, 320, 200);
+            let title = s.title();
+            same += usize::from(title == shown.as_str());
+            core::hint::black_box(s.cursor());
+            core::hint::black_box(s.next_deadline_ms());
+            core::hint::black_box(s.poll_ms());
+            core::hint::black_box(s.more_deferred());
+            core::hint::black_box(s.take_requests().len());
+            core::hint::black_box(s.damage());
+        }
+        let after = counters();
+        let (allocs, frees) = (after.0 - before.0, after.1 - before.1);
+        println!(
+            "100 still frames and the calls after each: allocs {allocs} ({:.2} a frame), frees {frees} (bound 0 each); \
+             the title read {shown:?} every time: {same} of 100",
+            allocs as f64 / 100.0
+        );
+        assert_eq!(same, 100, "setup: the title changed under a constant program");
+        assert_eq!((allocs, frees), (0, 0), "what the window asks after a still frame touched the allocator");
+    }
+}

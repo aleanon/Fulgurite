@@ -1482,12 +1482,12 @@ impl Win {
         // A title that is a function of the state is re-asked after every
         // frame and set only when it changed (`docs/plan-program.md`
         // §2.1). A constant one compares equal every time.
-        let title = self.title_now(i);
-        let slot = &mut self.slots[i];
-        if title != slot.title_shown {
+        if self.title_changed(i) {
+            let title = self.title_now(i);
             window.set_title(&title);
-            slot.title_shown = title;
+            self.slots[i].title_shown = title;
         }
+        let slot = &mut self.slots[i];
         // After the frame: the hover bit is set by dispatch and the
         // shape is read from the resolved style, both of which the pump
         // above has just brought up to date (T14.6).
@@ -3023,13 +3023,32 @@ impl Win {
 
     fn title_now(&self, i: usize) -> String {
         let t = self.slots[i].session.title();
-        let t = if t.is_empty() { self.config.title.to_string() } else { t };
-        // hot_ice's convention: the title says a build is running.
+        let t: &str = if t.is_empty() { self.config.title } else { &t };
+        match self.title_prefix() {
+            "" => t.to_string(),
+            pre => format!("{pre}{t}"),
+        }
+    }
+
+    /// What goes before the session's title: hot_ice's convention, the
+    /// title says a build is running.
+    fn title_prefix(&self) -> &'static str {
         #[cfg(feature = "hot")]
         if self.hot.as_ref().is_some_and(|h| h.reloader.building) {
-            return format!("Reloading… {t}");
+            return "Reloading… ";
         }
-        t
+        ""
+    }
+
+    /// **Whether slot `i`'s title changed**, asked after every frame without
+    /// building it (M92/T92.68, R-g-desk-13): the session's title is
+    /// borrowed when it is a constant, and compared in place with what the
+    /// window shows. Only a change allocates, in [`Win::title_now`].
+    fn title_changed(&self, i: usize) -> bool {
+        let t = self.slots[i].session.title();
+        let t: &str = if t.is_empty() { self.config.title } else { &t };
+        let shown = &self.slots[i].title_shown;
+        shown.strip_prefix(self.title_prefix()) != Some(t)
     }
 
     /// **`suspended`, without the event loop** (M92/T92.54), so a unit

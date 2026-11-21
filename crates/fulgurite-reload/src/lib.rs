@@ -1117,7 +1117,7 @@ pub mod hot {
         fn retry(&mut self) -> bool {
             self.m().retry()
         }
-        fn title(&self) -> String {
+        fn title(&self) -> std::borrow::Cow<'static, str> {
             self.s().title()
         }
         fn cursor(&self) -> fulgurite::style::Cursor {
