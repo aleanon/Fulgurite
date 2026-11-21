@@ -181,6 +181,7 @@ pub(crate) fn shot<A, I, R>(
             height: h,
             font: font.clone().map(|f| f as std::sync::Arc<dyn fulgurite_shell::fonts::Fonts>),
             accept_cpu: false,
+            gpu: fulgurite_shell::program::GpuOptions::DEFAULT,
         };
         f(&target)
     });

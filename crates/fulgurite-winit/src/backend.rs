@@ -175,3 +175,6 @@ impl Screen for AsScreen<'_> {
 /// Which backend a window should try for. Part of the program's
 /// description since M32, so it lives in the shell; re-exported here.
 pub use fulgurite_shell::program::Prefer;
+/// M92/T92.81: the GPU backend's device and surface options, part of the
+/// program's description like [`Prefer`]; re-exported here.
+pub use fulgurite_shell::program::{GpuApis, GpuMemory, GpuOptions, GpuPower, GpuPresent};

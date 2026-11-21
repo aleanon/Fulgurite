@@ -48,6 +48,9 @@ pub struct GpuBackend {
     /// windows of `just resume-drive`'s `two-windows-gpu` leg came back
     /// one flat colour (100% of their pixels differing).
     fresh: bool,
+    /// Whether the surface's present mode waits for the refresh
+    /// (`Backend::vsync`): the program's `GpuOptions::present`, M92/T92.81.
+    vsync: bool,
 }
 
 impl GpuBackend {
@@ -65,7 +68,7 @@ impl GpuBackend {
     /// that wants one surface on one device and nothing shared.
     pub fn new(target: &BackendTarget) -> Option<Self> {
         let (w, h) = (target.width.max(1), target.height.max(1));
-        let mut gpu = Gpu::for_window(target.window.clone(), w, h, target.accept_cpu)?;
+        let mut gpu = Gpu::for_window(target.window.clone(), w, h, target.accept_cpu, &target.gpu)?;
         gpu.set_font(target.font.as_deref());
         let name = format!("gpu ({})", gpu.adapter());
         Some(GpuBackend {
@@ -74,6 +77,7 @@ impl GpuBackend {
             masks_logged: false,
             shot: Vec::new(),
             fresh: true,
+            vsync: waits(target.gpu.present),
         })
     }
 
@@ -90,20 +94,22 @@ impl GpuBackend {
     /// many surfaces the context holds counting this one, and the format
     /// this surface was configured with (second review P11): `gpu (NVIDIA
     /// GeForce RTX 4070 (Vulkan, DiscreteGpu)), shared context (2
-    /// surfaces), surface Bgra8Unorm`. The image atlas and its
+    /// surfaces), surface Bgra8Unorm, AutoVsync, latency 1`; the present
+    /// mode and the latency since M92/T92.81. The image atlas and its
     /// `ImageSource` stay this surface's: two programs' `ImageId(0)` are
     /// different images (P25).
     pub fn shared(target: &BackendTarget, share: &mut std::rc::Weak<GpuContext>) -> Option<Self> {
         let (w, h) = (target.width.max(1), target.height.max(1));
         let mut gpu = match share.upgrade() {
-            Some(ctx) => Gpu::for_window_in(&ctx, target.window.clone(), w, h, target.accept_cpu)?,
-            None => Gpu::for_window(target.window.clone(), w, h, target.accept_cpu)?,
+            Some(ctx) => Gpu::for_window_in(&ctx, target.window.clone(), w, h, target.accept_cpu, &target.gpu)?,
+            None => Gpu::for_window(target.window.clone(), w, h, target.accept_cpu, &target.gpu)?,
         };
         *share = std::rc::Rc::downgrade(gpu.context());
         gpu.set_font(target.font.as_deref());
         let surfaces = std::rc::Rc::strong_count(gpu.context());
+        let (mode, latency) = gpu.surface_present();
         let name = format!(
-            "gpu ({}), shared context ({surfaces} surface{}), surface {:?}",
+            "gpu ({}), shared context ({surfaces} surface{}), surface {:?}, {mode:?}, latency {latency}",
             gpu.adapter(),
             if surfaces == 1 { "" } else { "s" },
             gpu.surface_format()
@@ -114,12 +120,20 @@ impl GpuBackend {
             masks_logged: false,
             shot: Vec::new(),
             fresh: true,
+            vsync: waits(target.gpu.present),
         })
     }
 
     pub fn gpu_mut(&mut self) -> &mut Gpu {
         &mut self.gpu
     }
+}
+
+/// Whether a present in `mode` waits for the display's refresh: the two
+/// vsynced modes do; mailbox replaces a queued frame instead of waiting,
+/// and the others do not wait.
+fn waits(mode: crate::GpuPresent) -> bool {
+    matches!(mode, crate::GpuPresent::AutoVsync | crate::GpuPresent::Fifo)
 }
 
 impl Backend for GpuBackend {
@@ -309,10 +323,12 @@ impl Backend for GpuBackend {
         &self.name
     }
 
-    /// A window surface is configured `AutoVsync` (`fulgurite_wgpu`), so a
-    /// present waits for the refresh where the platform delivers one.
+    /// A window surface is configured `AutoVsync` by default
+    /// (`fulgurite_wgpu`), so a present waits for the refresh where the
+    /// platform delivers one; a program's `GpuOptions::present` may say
+    /// otherwise (M92/T92.81), and then this does.
     fn vsync(&self) -> bool {
-        true
+        self.vsync
     }
     /// **The shared context's answer** (M92/T92.80, R-g-gpu-2): every
     /// window on the device says `true` once any of them saw it go, so the

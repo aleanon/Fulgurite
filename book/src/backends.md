@@ -116,6 +116,15 @@ FULGURITE_BACKEND=software   # or =gpu
 A driver bug on one machine should not need a rebuild to work around. An
 unrecognised value is ignored rather than fatal.
 
+How the GPU backend opens its device is the program's too:
+`Program::gpu(GpuOptions { .. })` names the graphics APIs an adapter may
+come from, the power preference, the allocator's memory hints, the
+present mode and how many frames a surface may queue, which is 1 by
+default. A program with a wgpu scene of its own builds the renderer on
+its device instead (`GpuContext::from_device`, `Gpu::on_context`) and
+draws the frame into its own texture (`Gpu::blit_to`).
+`docs/results-gpu.md` §5 has what the options were measured to save.
+
 ## Choosing what is linked
 
 A window needs a display server to talk to and a way to put pixels on

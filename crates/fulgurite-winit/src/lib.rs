@@ -187,7 +187,10 @@ pub mod panic_screen;
 pub mod hooks;
 pub mod ime;
 
-pub use backend::{Backend, BackendFactory, BackendTarget, Frame, Prefer, Raster, RasterFactory, ShaderTable, WindowHandles};
+pub use backend::{
+    Backend, BackendFactory, BackendTarget, Frame, GpuApis, GpuMemory, GpuOptions, GpuPower, GpuPresent, Prefer, Raster,
+    RasterFactory, ShaderTable, WindowHandles,
+};
 #[cfg(feature = "software")]
 pub use backend::Software;
 #[cfg(feature = "shader")]
@@ -563,6 +566,10 @@ pub struct Config {
     /// crate was built with the `gpu` feature and an adapter exists,
     /// and the software canvas otherwise.
     pub backend: Prefer,
+    /// How the GPU backend opens its device and configures each surface
+    /// (`Program::gpu`, M92/T92.81), handed to every backend in its
+    /// [`BackendTarget`].
+    pub gpu: GpuOptions,
     /// The palette the stylesheet's roles resolve against (M25/T25.11),
     /// set before the sheet is applied so the first frame is already in
     /// it. `Palette::LIGHT` by default; a running window swaps it with
@@ -662,6 +669,7 @@ impl Default for Config {
             height: 480,
             page: Color(255, 255, 255, 255),
             backend: Prefer::Auto,
+            gpu: GpuOptions::DEFAULT,
             palette: fulgurite::style::Palette::LIGHT,
             images: None,
             backend_with: None,
@@ -3071,6 +3079,7 @@ impl Win {
                 height: size.height,
                 font: slot.font.clone(),
                 accept_cpu: false,
+                gpu: self.config.gpu,
             };
             match pick_backend(&target, Prefer::Software, None, None, &mut self.gpu_share) {
                 Some(b) => {
@@ -3213,6 +3222,7 @@ impl Win {
             height: size.height,
             font: slot.font.clone(),
             accept_cpu: prefer == Prefer::Gpu,
+            gpu: self.config.gpu,
         };
         let custom = self.config.backend_with.as_mut();
         let raster = self.config.renderer_with.as_mut();
@@ -3621,6 +3631,7 @@ fn run_program<A: App + 'static, I: Invalidation + 'static, R: Retention + 'stat
         height: program.height,
         page: program.page,
         backend: program.backend,
+        gpu: program.gpu,
         palette: program.palette,
         images: program.images.take(),
         // M83/T83.2: taken once, here, from the static binary's program;

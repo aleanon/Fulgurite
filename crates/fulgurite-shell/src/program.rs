@@ -371,6 +371,125 @@ impl Prefer {
     }
 }
 
+/// **How the GPU backend opens its device and configures each surface** —
+/// M92/T92.81 (R-g-gpu-5, R-g-gpu-12), set with [`Program::gpu`].
+///
+/// Every wgpu choice was fixed inside the GPU crate. These are the ones a
+/// consumer decides: which graphics APIs the adapter may come from, the
+/// power preference, the allocator's memory hints, the present mode and
+/// the frame latency. Named here without wgpu's types, because the shell
+/// names no wgpu (`scripts/check_shell_headless.sh`); `fulgurite-wgpu`
+/// converts them.
+///
+/// **Read when a device is made**: the first GPU window's, and the first
+/// after a suspend dropped them all. A window opened while another holds
+/// the shared context draws on that context's device, made with the
+/// options it was made with; the present mode and the latency are each
+/// surface's own and apply to every window.
+///
+/// The defaults are wgpu's, except the latency: **1**, not wgpu's 2 (D4 of
+/// `docs/plan-goal-fixes-d06e7bec.md`): a UI that redraws on input wants
+/// the frame it just drew on screen, not queued behind another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GpuOptions {
+    /// The graphics APIs an adapter may be taken from.
+    pub apis: GpuApis,
+    /// Which adapter to ask for where there is more than one.
+    pub power: GpuPower,
+    /// What the device's memory allocator favours.
+    pub memory: GpuMemory,
+    /// How a surface presents.
+    pub present: GpuPresent,
+    /// How many frames a surface may queue ahead of the display, 1 or
+    /// more (wgpu's `desired_maximum_frame_latency`).
+    pub max_frame_latency: u32,
+}
+
+impl GpuOptions {
+    /// wgpu's choices, with a latency of 1.
+    pub const DEFAULT: GpuOptions = GpuOptions {
+        apis: GpuApis::ALL,
+        power: GpuPower::Default,
+        memory: GpuMemory::Performance,
+        present: GpuPresent::AutoVsync,
+        max_frame_latency: 1,
+    };
+}
+
+impl Default for GpuOptions {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+/// A set of graphics APIs, for [`GpuOptions::apis`]. An API this build
+/// did not compile in (the GPU crate's `vulkan`, `gles`, `metal`, `dx12`)
+/// finds no adapter whatever the set says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GpuApis(u8);
+
+impl GpuApis {
+    pub const VULKAN: GpuApis = GpuApis(1);
+    pub const GLES: GpuApis = GpuApis(2);
+    pub const METAL: GpuApis = GpuApis(4);
+    pub const DX12: GpuApis = GpuApis(8);
+    /// Every one of them: wgpu's default.
+    pub const ALL: GpuApis = GpuApis(15);
+
+    /// Whether `other`'s every API is in this set.
+    pub const fn contains(self, other: GpuApis) -> bool {
+        self.0 & other.0 == other.0
+    }
+}
+
+impl core::ops::BitOr for GpuApis {
+    type Output = GpuApis;
+    fn bitor(self, rhs: GpuApis) -> GpuApis {
+        GpuApis(self.0 | rhs.0)
+    }
+}
+
+/// [`GpuOptions::power`]: wgpu's `PowerPreference`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GpuPower {
+    /// wgpu's default: no preference.
+    #[default]
+    Default,
+    /// An integrated adapter where there is one.
+    LowPower,
+    /// A discrete adapter where there is one.
+    HighPerformance,
+}
+
+/// [`GpuOptions::memory`]: wgpu's `MemoryHints`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GpuMemory {
+    /// Large allocator blocks, wgpu's default.
+    #[default]
+    Performance,
+    /// Smaller blocks, less memory held.
+    MemoryUsage,
+}
+
+/// [`GpuOptions::present`]: wgpu's `PresentMode`. A mode the surface does
+/// not offer is answered by wgpu's own fallback for the two `Auto` modes;
+/// the others are taken only where the surface lists them, and AutoVsync
+/// otherwise.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GpuPresent {
+    /// Vsync, the window's default since T15.12.
+    #[default]
+    AutoVsync,
+    /// No vsync where the surface allows it.
+    AutoNoVsync,
+    /// First in, first out: vsync, never tearing.
+    Fifo,
+    /// Vsync, the newest frame replacing a queued one.
+    Mailbox,
+    /// No wait, and it may tear.
+    Immediate,
+}
+
 /// Which invalidation strategy a window's host runs, when the
 /// application does not say — the default of [`Program`]'s `I`, and of
 /// the shell's `Local` and `Live` sessions, as it is [`Host`]'s.
@@ -523,6 +642,9 @@ pub struct Program<A: App, I: Invalidation = DefaultInval, R: Retention = Defaul
     /// M82/T82.3 ([`Program::fills`]).
     pub fills: &'static [fulgurite::style::Fill],
     pub backend: Prefer,
+    /// [`Program::gpu`]'s options — M92/T92.81. Moved into the window's
+    /// `Config` by `run`, and handed to every backend it makes.
+    pub gpu: GpuOptions,
     /// Where `Cmd::Image` gets its pixels. Moved into the window's
     /// `Config` by `run`, which hands it to each backend it makes and
     /// takes it back on suspend (M47/T47.7), so one source serves every
@@ -639,6 +761,7 @@ where
         palette: Palette::LIGHT,
         fills: &[],
         backend: Prefer::Auto,
+        gpu: GpuOptions::DEFAULT,
         images: None,
         #[cfg(feature = "session")]
         backend_with: None,
@@ -754,6 +877,7 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
             palette: self.palette,
             fills: self.fills,
             backend: self.backend,
+            gpu: self.gpu,
             images: self.images,
             #[cfg(feature = "session")]
             backend_with: self.backend_with,
@@ -1250,6 +1374,15 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
 
     pub fn backend(mut self, prefer: Prefer) -> Self {
         self.backend = prefer;
+        self
+    }
+
+    /// **How the GPU backend opens its device and configures each
+    /// surface** — M92/T92.81 (R-g-gpu-5): [`GpuOptions`]. Read once, into
+    /// the window's `Config`, like [`Program::backend`]; the loader's
+    /// across a hot swap.
+    pub fn gpu(mut self, options: GpuOptions) -> Self {
+        self.gpu = options;
         self
     }
 

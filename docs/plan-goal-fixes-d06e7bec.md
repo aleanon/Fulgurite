@@ -2934,6 +2934,43 @@ R-g-gpu-12).
 - Measure, by `docs/results-gpu.md` §5's method: idle RSS under three
   separate one-line changes (memory hints, one backend, low power). A
   default changes only if it saves memory with the frame arm unmoved.
+- **Built 2026-11-21, on lavapipe only** (the reference GPU's driver was
+  not loaded). R-g-gpu-3, R-g-gpu-5 and R-g-gpu-12 `fixed`.
+  `docs/results-gpu.md` §5 ("The program's device and surface options")
+  owns the figures.
+  - `Program::gpu` takes the shell's `GpuOptions`: APIs, power, memory
+    hints, present mode and frame latency, in the shell's own names (the
+    shell names no wgpu). It reaches the GPU constructors in
+    `BackendTarget::gpu`. The device options are read when a context is
+    made, and the present options per surface.
+  - **The latency is 1 by default** (D4). Live, in `just device-lost`'s
+    setup: both surfaces read `AutoVsync, latency 1` in their backend
+    lines. With the option not applied (injection), `latency 2`, wgpu's,
+    which is the parent's.
+  - The caller's device: `GpuContext::from_device`, `Gpu::on_context` and
+    `Gpu::blit_to`. It installs no lost callback on a caller's device,
+    because that slot is the caller's. The Show is a test, not an example
+    (`tests/own_device.rs`), so `just gpu` runs it. Red: it did not
+    compile at the parent (no such constructor). Green: 1,024 red and
+    1,600 blue px in the caller's texture, and 0 px differ from the
+    renderer's readback. With `blit_to` drawing nothing (injection),
+    0 red px.
+  - `the_options_choose_the_graphics_api`: Vulkan alone gives a Vulkan
+    adapter and GLES alone a GL one. GLES finds none in a Vulkan-only
+    build. With the set ignored (injection), "asked for GpuApis(2) alone
+    and got ... (Vulkan, Cpu)".
+  - Measured, lavapipe's figures and none of the reference GPU's: idle
+    RSS 198.2 MB, memory hints 198.0, low power 198.0, Vulkan alone
+    166.9. **No default changed**: two of the changes are inside the
+    spread, and the third is a platform choice. The frame arm was not
+    read, since nothing moved. RSS and committed VRAM on the reference
+    GPU are owed.
+  - Not done: R-g-gpu-3's last clause, the window's shared context handed
+    to a `BackendFactory`. The verifier recorded that as a decided design
+    (`docs/plan-windows.md`, M13).
+  - **R-g-close-70**, found by the measurement: under `Prefer::Auto` on
+    this machine, a window that refuses llvmpipe and draws in software
+    holds 136.4 MB. With `FULGURITE_BACKEND=software` it holds 19.1 MB.
 
 **T92.82 — GPU costs** (R-g-gpu-4, R-g-gpu-8, R-g-gpu-9, R-g-gpu-10,
 R-g-gpu-13). Ceiling first; rule 2's default kill on each.

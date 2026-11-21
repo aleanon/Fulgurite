@@ -90,6 +90,7 @@ use fulgurite::display::{Cmd, Color, DisplayList, ImageId, ImageSource, Renderer
 use fulgurite_shell::image::{ImageChain, ImageOrigin};
 use fulgurite::text::{GlyphKey, TextPaint};
 use fulgurite_shell::fonts::Fonts;
+use fulgurite_shell::program::{GpuApis, GpuMemory, GpuOptions, GpuPower, GpuPresent};
 
 use atlas::Atlas;
 
@@ -628,8 +629,59 @@ pub fn has_backend() -> bool {
 /// `wgpu::Instance::new` **panics** in such a build; every constructor
 /// here answers "no adapter" instead, which is what a window falls back
 /// to the software canvas on.
-fn instance() -> Option<wgpu::Instance> {
-    has_backend().then(|| wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle()))
+fn instance(apis: GpuApis) -> Option<wgpu::Instance> {
+    has_backend().then(|| {
+        let mut d = wgpu::InstanceDescriptor::new_without_display_handle();
+        // `ALL` keeps wgpu's own default set, byte for byte.
+        if apis != GpuApis::ALL {
+            d.backends = backends(apis);
+        }
+        wgpu::Instance::new(d)
+    })
+}
+
+/// [`GpuApis`] as wgpu's `Backends` (M92/T92.81).
+fn backends(apis: GpuApis) -> wgpu::Backends {
+    let mut b = wgpu::Backends::empty();
+    for (ours, theirs) in [
+        (GpuApis::VULKAN, wgpu::Backends::VULKAN),
+        (GpuApis::GLES, wgpu::Backends::GL),
+        (GpuApis::METAL, wgpu::Backends::METAL),
+        (GpuApis::DX12, wgpu::Backends::DX12),
+    ] {
+        if apis.contains(ours) {
+            b |= theirs;
+        }
+    }
+    b
+}
+
+/// [`GpuPower`] as wgpu's `PowerPreference`.
+fn power(p: GpuPower) -> wgpu::PowerPreference {
+    match p {
+        GpuPower::Default => wgpu::PowerPreference::default(),
+        GpuPower::LowPower => wgpu::PowerPreference::LowPower,
+        GpuPower::HighPerformance => wgpu::PowerPreference::HighPerformance,
+    }
+}
+
+/// [`GpuMemory`] as wgpu's `MemoryHints`.
+fn memory(m: GpuMemory) -> wgpu::MemoryHints {
+    match m {
+        GpuMemory::Performance => wgpu::MemoryHints::Performance,
+        GpuMemory::MemoryUsage => wgpu::MemoryHints::MemoryUsage,
+    }
+}
+
+/// [`GpuPresent`] as wgpu's `PresentMode`.
+fn present_mode(p: GpuPresent) -> wgpu::PresentMode {
+    match p {
+        GpuPresent::AutoVsync => wgpu::PresentMode::AutoVsync,
+        GpuPresent::AutoNoVsync => wgpu::PresentMode::AutoNoVsync,
+        GpuPresent::Fifo => wgpu::PresentMode::Fifo,
+        GpuPresent::Mailbox => wgpu::PresentMode::Mailbox,
+        GpuPresent::Immediate => wgpu::PresentMode::Immediate,
+    }
 }
 
 /// Every adapter this process can see, as `(name, device type)` — for a
@@ -637,7 +689,7 @@ fn instance() -> Option<wgpu::Instance> {
 /// what `Prefer::Auto` does there.
 #[doc(hidden)]
 pub fn adapters() -> Vec<(String, wgpu::DeviceType)> {
-    let Some(instance) = instance() else { return Vec::new() };
+    let Some(instance) = instance(GpuApis::ALL) else { return Vec::new() };
     pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all()))
         .into_iter()
         .map(|a| {
@@ -770,6 +822,7 @@ impl GpuContext {
         accept_cpu: bool,
         limits: Option<wgpu::Limits>,
         check: bool,
+        options: &GpuOptions,
     ) -> Option<GpuContext> {
         // `None` here is the whole CPU-fallback story: no adapter, no
         // GPU renderer, and the caller keeps its software canvas. A
@@ -782,7 +835,7 @@ impl GpuContext {
         // adapter wgpu finds is llvmpipe; `request_adapter` does not say
         // so, so its device type is checked below by `accept_adapter`.
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::default(),
+            power_preference: power(options.power),
             force_fallback_adapter: false,
             compatible_surface: surface,
             apply_limit_buckets: false,
@@ -806,9 +859,58 @@ impl GpuContext {
             // asking too much; `accept_adapter` has checked them against
             // what the pipeline below binds.
             required_limits: limits,
+            // M92/T92.81 (R-g-gpu-5): the program's, wgpu's `Performance`
+            // by default.
+            memory_hints: memory(options.memory),
             ..Default::default()
         }))
         .ok()?;
+        Self::assemble(instance, adapter, device, queue, true)
+    }
+
+    /// **A context on a device the caller made** — M92/T92.81 (R-g-gpu-3).
+    /// The shapes pipeline, the layouts and the samplers are built on
+    /// `device`, and every [`Gpu`] made on the answer
+    /// ([`Gpu::on_context`], [`Gpu::for_window_in`]) draws with it and
+    /// submits to `queue`. `adapter` is what the device came from (a
+    /// surface asks it for its capabilities), and `instance` what a surface
+    /// is made on.
+    ///
+    /// `None` when the device cannot run the shapes pipeline: fewer than
+    /// [`STORAGE_BUFFERS_NEEDED`] fragment storage buffers, or a creation
+    /// that failed under the validation scope.
+    ///
+    /// **The device's lost callback and uncaptured-error handler stay the
+    /// caller's**: this installs neither (each is one slot on the device,
+    /// and taking it would silence the caller's), so [`GpuContext::lost`]
+    /// answers `None` on it and the device's loss is the caller's to see
+    /// (M92/T92.80).
+    pub fn from_device(
+        instance: &wgpu::Instance,
+        adapter: &wgpu::Adapter,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+    ) -> Option<Rc<GpuContext>> {
+        let info = adapter.get_info();
+        if let Err(why) = accept_adapter(info.device_type, &device.limits(), true) {
+            eprintln!("fulgurite: not using the caller's device on {} ({:?}): {why}", info.name, info.backend);
+            return None;
+        }
+        Self::assemble(instance.clone(), adapter.clone(), device.clone(), queue.clone(), false).map(Rc::new)
+    }
+
+    /// What every context holds, built on `device`: the pipeline, the
+    /// layouts, the samplers. `hooks`: install the lost callback and the
+    /// uncaptured-error handler (M92/T92.80), which a caller's device keeps
+    /// as its own.
+    fn assemble(
+        instance: wgpu::Instance,
+        adapter: wgpu::Adapter,
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+        hooks: bool,
+    ) -> Option<GpuContext> {
+        let info = adapter.get_info();
 
         // **A lost device is a flag, not a panic** (M92/T92.80, R-g-gpu-2).
         // Both hooks may run on another thread and the context is not
@@ -816,12 +918,14 @@ impl GpuContext {
         // default uncaptured-error handler panics, and it was what a loss
         // reached first: the next readback's map of an invalid buffer.
         let lost = Arc::new(LostFlag::default());
-        let on_lost = lost.clone();
-        device.set_device_lost_callback(move |why, msg| {
-            on_lost.set(if msg.is_empty() { format!("{why:?}") } else { format!("{why:?}: {msg}") })
-        });
-        let on_error = lost.clone();
-        device.on_uncaptured_error(Arc::new(move |e: wgpu::Error| on_error.set(format!("uncaptured error: {e}"))));
+        if hooks {
+            let on_lost = lost.clone();
+            device.set_device_lost_callback(move |why, msg| {
+                on_lost.set(if msg.is_empty() { format!("{why:?}") } else { format!("{why:?}: {msg}") })
+            });
+            let on_error = lost.clone();
+            device.on_uncaptured_error(Arc::new(move |e: wgpu::Error| on_error.set(format!("uncaptured error: {e}"))));
+        }
 
         // **Every creation below is under a validation scope** (M92/T92.55,
         // R-g-gpu-1). An error in one went to wgpu's uncaptured-error
@@ -1063,14 +1167,31 @@ impl Gpu {
     /// `None` with no adapter, and for a size past the device's texture
     /// limit (M91/T91.67): see [`Gpu::max_texture_side`].
     pub fn headless(width: u32, height: u32) -> Option<Gpu> {
-        Self::build(width, height, None, true)
+        Self::build(width, height, None, true, &GpuOptions::DEFAULT)
+    }
+
+    /// [`Gpu::headless`], its device opened with `options` (M92/T92.81):
+    /// the APIs, the power preference and the memory hints. A headless
+    /// renderer has no surface, so the present mode and the latency are not
+    /// read.
+    pub fn headless_with(width: u32, height: u32, options: &GpuOptions) -> Option<Gpu> {
+        Self::build(width, height, None, true, options)
+    }
+
+    /// **A renderer with no window on a context that exists** — M92/T92.81
+    /// (R-g-gpu-3): on a caller's device ([`GpuContext::from_device`]), or
+    /// beside a window's surface on the window's. It draws into a target of
+    /// its own, which [`Gpu::read_rgba`] reads back and [`Gpu::blit_to`]
+    /// draws into a caller's texture.
+    pub fn on_context(ctx: &Rc<GpuContext>, width: u32, height: u32) -> Option<Gpu> {
+        Self::on(ctx.clone(), None, width, height, &GpuOptions::DEFAULT)
     }
 
     /// [`Gpu::headless`], refusing a CPU adapter unless `accept_cpu` —
     /// the window's rule without a window, for the test that proves it.
     #[doc(hidden)]
     pub fn headless_accepting(width: u32, height: u32, accept_cpu: bool) -> Option<Gpu> {
-        Self::build(width, height, None, accept_cpu)
+        Self::build(width, height, None, accept_cpu, &GpuOptions::DEFAULT)
     }
 
     /// [`Gpu::headless`] on a device asked for `limits` instead of the
@@ -1079,8 +1200,8 @@ impl Gpu {
     /// [`accept_adapter`], so the pipeline's error scope is what answers.
     #[doc(hidden)]
     pub fn headless_limited(width: u32, height: u32, limits: wgpu::Limits, check: bool) -> Option<Gpu> {
-        let ctx = Rc::new(GpuContext::open(instance()?, None, true, Some(limits), check)?);
-        Self::on(ctx, None, width, height)
+        let ctx = Rc::new(GpuContext::open(instance(GpuApis::ALL)?, None, true, Some(limits), check, &GpuOptions::DEFAULT)?);
+        Self::on(ctx, None, width, height, &GpuOptions::DEFAULT)
     }
 
     /// A renderer that owns a swapchain on `window`.
@@ -1093,11 +1214,15 @@ impl Gpu {
     /// ([`accept_adapter`]). `fulgurite-winit` passes it for
     /// `Prefer::Gpu` only, so `Prefer::Auto` on a Mesa-only machine gets
     /// `None` and keeps the software canvas.
-    pub fn for_window<W>(window: W, width: u32, height: u32, accept_cpu: bool) -> Option<Gpu>
+    ///
+    /// `options` (M92/T92.81, `Program::gpu`): the APIs, power preference
+    /// and memory hints the device is opened with, and the present mode
+    /// and frame latency the surface is configured with.
+    pub fn for_window<W>(window: W, width: u32, height: u32, accept_cpu: bool, options: &GpuOptions) -> Option<Gpu>
     where
         W: wgpu::DisplayAndWindowHandle + 'static,
     {
-        Self::build(width, height, Some(Box::new(window)), accept_cpu)
+        Self::build(width, height, Some(Box::new(window)), accept_cpu, options)
     }
 
     /// [`Gpu::for_window`] and [`Gpu::headless`]: a new context, then one
@@ -1107,14 +1232,15 @@ impl Gpu {
         height: u32,
         window: Option<Box<dyn wgpu::DisplayAndWindowHandle>>,
         accept_cpu: bool,
+        options: &GpuOptions,
     ) -> Option<Gpu> {
-        let instance = instance()?;
+        let instance = instance(options.apis)?;
         let surface = match window {
             Some(w) => Some(instance.create_surface(wgpu::SurfaceTarget::DisplayAndWindow(w)).ok()?),
             None => None,
         };
-        let ctx = Rc::new(GpuContext::open(instance, surface.as_ref(), accept_cpu, None, true)?);
-        Self::on(ctx, surface, width, height)
+        let ctx = Rc::new(GpuContext::open(instance, surface.as_ref(), accept_cpu, None, true, options)?);
+        Self::on(ctx, surface, width, height, options)
     }
 
     /// **A surface on a context that already exists** — M89b/T89.10. What a
@@ -1130,7 +1256,16 @@ impl Gpu {
     /// is cloned for that, because the first surface made from it is
     /// dropped. `None` when the context's adapter is a CPU rasteriser and
     /// `accept_cpu` is false ([`accept_adapter`]), as for a new context.
-    pub fn for_window_in<W>(ctx: &Rc<GpuContext>, window: W, width: u32, height: u32, accept_cpu: bool) -> Option<Gpu>
+    /// Of `options`, the present mode and the latency are this surface's;
+    /// the device is `ctx`'s, made with the options it was made with.
+    pub fn for_window_in<W>(
+        ctx: &Rc<GpuContext>,
+        window: W,
+        width: u32,
+        height: u32,
+        accept_cpu: bool,
+        options: &GpuOptions,
+    ) -> Option<Gpu>
     where
         W: wgpu::DisplayAndWindowHandle + Clone + 'static,
     {
@@ -1148,9 +1283,9 @@ impl Gpu {
                 ctx.adapter_name
             );
             drop(surface);
-            return Self::for_window(window, width, height, accept_cpu);
+            return Self::for_window(window, width, height, accept_cpu, options);
         }
-        Self::on(ctx.clone(), Some(surface), width, height)
+        Self::on(ctx.clone(), Some(surface), width, height, options)
     }
 
     /// The context this surface draws with — for a window layer that
@@ -1165,6 +1300,13 @@ impl Gpu {
         self.config.format
     }
 
+    /// The present mode and the frame latency the surface was configured
+    /// with (M92/T92.81): the program's `GpuOptions`, or what the surface
+    /// fell back to. For a headless renderer, the defaults, unused.
+    pub fn surface_present(&self) -> (wgpu::PresentMode, u32) {
+        (self.config.present_mode, self.config.desired_maximum_frame_latency)
+    }
+
     /// One surface's state on `ctx`: its configuration (from **its own**
     /// capabilities), the blit pipeline for its format (the context's cache),
     /// and everything per window.
@@ -1174,7 +1316,13 @@ impl Gpu {
     /// `create_texture` past `max_texture_dimension_2d`. The limit is read
     /// from the device, with one line on stderr naming it; a window then
     /// keeps the software canvas, which has none.
-    fn on(ctx: Rc<GpuContext>, surface: Option<wgpu::Surface<'static>>, width: u32, height: u32) -> Option<Gpu> {
+    fn on(
+        ctx: Rc<GpuContext>,
+        surface: Option<wgpu::Surface<'static>>,
+        width: u32,
+        height: u32,
+        options: &GpuOptions,
+    ) -> Option<Gpu> {
         let (width, height) = (width.max(1), height.max(1));
         let limit = ctx.device.limits().max_texture_dimension_2d;
         if width > limit || height > limit {
@@ -1198,11 +1346,26 @@ impl Gpu {
                 if let Some(f) = caps.formats.iter().copied().find(|f| !f.is_srgb()) {
                     c.format = f;
                 }
-                // Vsync. A UI that renders faster than the display
-                // refreshes is spending power on frames nobody sees, and
-                // the frame loop is already "redraw when something
-                // changed".
-                c.present_mode = wgpu::PresentMode::AutoVsync;
+                // Vsync by default. A UI that renders faster than the
+                // display refreshes is spending power on frames nobody
+                // sees, and the frame loop is already "redraw when
+                // something changed". **The program's choice since
+                // M92/T92.81** (`Program::gpu`): an `Auto` mode is wgpu's
+                // to resolve, and any other is taken only where the
+                // surface offers it.
+                let wanted = present_mode(options.present);
+                c.present_mode = match wanted {
+                    wgpu::PresentMode::AutoVsync | wgpu::PresentMode::AutoNoVsync => wanted,
+                    m if caps.present_modes.contains(&m) => m,
+                    m => {
+                        eprintln!("fulgurite: the surface does not offer {m:?}; presenting AutoVsync");
+                        wgpu::PresentMode::AutoVsync
+                    }
+                };
+                // **One frame queued, not wgpu's two** (M92/T92.81,
+                // R-g-gpu-12; D4): a frame drawn for an input is shown at
+                // the next refresh, not behind another.
+                c.desired_maximum_frame_latency = options.max_frame_latency.max(1);
                 s.configure(&device, &c);
                 c
             }
@@ -2686,6 +2849,45 @@ impl Gpu {
         Ok(true)
     }
 
+    /// **Draw the target into a caller's texture** — M92/T92.81
+    /// (R-g-gpu-3): what [`Gpu::present`] does to a swapchain image, into
+    /// `view`, whose texture is `format` and was made with
+    /// `RENDER_ATTACHMENT` on this renderer's device. The blit pipeline for
+    /// `format` is the context's, made on first use. One encoder and one
+    /// submission; nothing waits.
+    ///
+    /// For a program that owns its device ([`GpuContext::from_device`]) and
+    /// composes the frame into its own scene. Nothing is drawn on a lost
+    /// device.
+    pub fn blit_to(&mut self, view: &wgpu::TextureView, format: wgpu::TextureFormat) {
+        if self.ctx.is_lost() {
+            return;
+        }
+        let pipeline = self.ctx.blit_for(format);
+        let mut enc = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("blit to a caller's view") });
+        {
+            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("blit to a caller's view"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    resolve_target: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
+                    depth_slice: None,
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&pipeline);
+            pass.set_bind_group(0, &self.blit_bind, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        self.queue.submit([enc.finish()]);
+    }
+
     /// The target, as RGBA8 — the same layout as
     /// [`software::Canvas::pixels`], so a test can subtract one from the
     /// other.
@@ -3046,7 +3248,7 @@ fn default_config(width: u32, height: u32) -> wgpu::SurfaceConfiguration {
         present_mode: wgpu::PresentMode::AutoVsync,
         alpha_mode: wgpu::CompositeAlphaMode::Auto,
         view_formats: vec![],
-        desired_maximum_frame_latency: 2,
+        desired_maximum_frame_latency: GpuOptions::DEFAULT.max_frame_latency,
     }
 }
 

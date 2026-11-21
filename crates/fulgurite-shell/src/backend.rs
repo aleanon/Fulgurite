@@ -146,6 +146,10 @@ pub struct BackendTarget {
     /// Whether a CPU rasteriser such as llvmpipe counts as an adapter
     /// (M51/T51.2): `true` under `Prefer::Gpu` only.
     pub accept_cpu: bool,
+    /// The program's GPU options (`Program::gpu`, M92/T92.81): what the
+    /// GPU backend opens its device and configures its surface with. A
+    /// backend that opens no device ignores them.
+    pub gpu: crate::program::GpuOptions,
 }
 
 /// One way of getting a frame onto a window.

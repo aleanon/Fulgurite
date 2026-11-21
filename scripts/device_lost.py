@@ -8,6 +8,8 @@ FULGURITE_GPU_LOSE_AFTER=40: the list (window 1) opens the detail
 switch destroys the device (each click presents the list). After the
 loss:
 
+- each surface was configured with a frame latency of 1, the default
+  since T92.81 (R-g-gpu-12), as its backend line says;
 - the log says each window moved, two lines, and the switch fired once;
 - `app.presents` names the software backend for **both** windows, the
   detail included, which presented nothing when the device went (a loss
@@ -146,6 +148,12 @@ print(f"  ..  setup: backends before the loss {before_backends}")
 for k, b in before_backends.items():
     if not (b or "").startswith("gpu ("):
         fail(f"setup: window {k} is not on the GPU before the loss: {b!r}")
+# M92/T92.81 (R-g-gpu-12): each surface queues one frame, not wgpu's two.
+for k, b in before_backends.items():
+    lat = (b or "").rsplit("latency ", 1)[-1] if "latency " in (b or "") else None
+    print(f"  ..  window {k}'s surface: frame latency {lat} (want 1, the default since T92.81)")
+    if lat != "1":
+        bad.append(f"window {k}'s surface queues {lat} frames, not the default 1: {b!r}")
 if "(2 surfaces)" not in (before_backends[2] or ""):
     fail(f"setup: window 2 is not the second surface on the list's context: {before_backends[2]!r}")
 if "destroying the device" in log():

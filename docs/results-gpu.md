@@ -643,6 +643,47 @@ table above is from 2026-09-07 and was not re-run.
 - Not measured: anything on the reference GPU. Its driver was not
   loaded on 2026-11-19, so the Vulkan-only build ran on lavapipe only.
 
+### The program's device and surface options — M92/T92.81, 2026-11-21
+
+Every wgpu choice was fixed in the GPU crate (R-g-gpu-5, R-g-gpu-12).
+`Program::gpu` takes a `GpuOptions` now: the graphics APIs an adapter may
+come from, the power preference, the memory hints, the present mode and
+the frame latency. The defaults are wgpu's except the latency, which is
+**1** (D4); wgpu's `get_default_config` gives 2. A program that owns its
+device builds a context on it (`GpuContext::from_device`), a renderer on
+that (`Gpu::on_context`), and draws the frame into its own texture
+(`Gpu::blit_to`, R-g-gpu-3).
+
+The plan's measurement, this section's method (release `examples/minimal
+--features gpu`, `VmRSS` 4 s after start, median of three, each change
+one line in `program()`), **on lavapipe**, the only adapter while the
+reference GPU's driver was not loaded. These are lavapipe's figures, in
+system memory; none of them is the reference GPU's, and no committed VRAM
+was read.
+
+| `FULGURITE_BACKEND=gpu`, llvmpipe (Vulkan, Cpu) | idle `VmRSS`, median of 3 | runs (KiB) |
+|---|---:|---|
+| the defaults | 198.2 MB | 200,776 197,924 198,224 |
+| `memory: MemoryUsage` | 198.0 MB | 197,976 198,016 197,880 |
+| `apis: VULKAN` | **166.9 MB** | 166,860 166,816 166,900 |
+| `power: LowPower` | 198.0 MB | 197,940 198,016 198,188 |
+| `FULGURITE_BACKEND=software`, for scale | 19.1 MB | 19,208 19,100 19,144 |
+
+- **No default changes.** Memory hints and power preference are inside
+  the defaults' own spread here. Vulkan alone saves 31.3 MB, because the
+  GLES back end is never initialised. That saving is a build's choice
+  (`gpu-vulkan`, T92.21) or a program's (`GpuApis::VULKAN`), and is not
+  a default: a platform without Vulkan needs GLES.
+- **The frame arm was not read.** The rule is that a default changes
+  only if it saves memory with the frame arm unmoved, and no default
+  moved. The figures owed on the reference GPU are idle RSS and committed
+  VRAM (`nvidia-smi`) under the same three changes.
+- **Found on the way (R-g-close-70):** under `Prefer::Auto` on this
+  machine, a window that refuses llvmpipe and draws on the software canvas
+  holds **136.4 MB**, against 19.1 MB with `FULGURITE_BACKEND=software`.
+  The refused instance's libraries stay loaded. With `apis: VULKAN` the
+  same refusal holds 76.7 MB.
+
 ## 5b. When the GPU *loses* — the crossover
 
 **Added 2026-09-08 (M16/T16.5), because §1 on its own reads more
