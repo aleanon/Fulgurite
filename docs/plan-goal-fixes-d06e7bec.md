@@ -3598,22 +3598,22 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-emb-13 | S4 | T92.45 | fixed | `d9576d2e`; the book says what the embedded tier is: one gated target, run under qemu, a hand-assembled loop |
 | R-g-mob-1 | S2 | T92.50 | fixed | `977284d2`; the packaged window panicked before its first frame; it starts on the emulator, and a real tap counts, driven by `just mobile-drive` |
 | R-g-mob-3 | S2 | T92.10 | fixed-unshown | `ae56faae`; shown headlessly; no Android or iOS path on this machine, T92.50 reads it |
-| R-g-mob-4 | S3 | T92.52 | split | typing half fixed at `977284d2` (adb text reads hello, one delete hell, on the emulator); the soft keyboard half open, T92.52 |
-| R-g-mob-5 | S3 | T92.53 | open | mobile |
+| R-g-mob-4 | S3 | T92.52 | fixed | `977284d2`, `0c5e736c`; typing reaches a field on the emulator, and the soft keyboard rises when a field takes focus and not at launch |
+| R-g-mob-5 | S3 | T92.53 | fixed | `38119288`; layout ran under the status bar; the root sits inside the platform insets, at 128 px on the emulator |
 | R-g-mob-6 | S3 | T92.55 | open | mobile |
 | R-g-mob-7 | S3 | T92.24 | fixed-unshown | `455e6130`; the iOS default graph listed 2 X11 crates, now 0; a graph read and a type-check, nothing ran on iOS |
 | R-g-mob-8 | S3 | T92.51 | fixed | `7f43c391`, `8368bdc9`; a tapped control kept its hover; a lifted finger and a pointer leaving the window clear it, both strategies and on the emulator |
-| R-g-mob-9 | S3 | T92.54 | open | mobile |
+| R-g-mob-9 | S3 | T92.54 | fixed | `e411cc46`; suspend, resume and a memory warning reached nobody; the application is told, and on the emulator a HOME round trip reads 1 and 1 |
 | R-g-mob-10 | S3 | T92.55 | open | plausible; mobile |
 | R-g-mob-11 | S4 | T92.56 | open | mobile |
-| R-g-mob-12 | S3 | T92.54 | open | mobile; gate half is T92.24 and T92.50 |
+| R-g-mob-12 | S3 | T92.54 | fixed | `e411cc46`; the present path's half: a failed present drops the frame instead of aborting |
 | R-g-desk-1 | S2 | T92.66 | open | desktop-shell-winit |
 | R-g-desk-2 | S2 | T92.11 | fixed | `15999616`; second window parsed 2-3 faces and 100% of the font heap, now 0 and 0%; hot: each face parsed once over 6 swaps |
-| R-g-desk-4 | S2 | T92.52 | open | desktop-shell-winit |
+| R-g-desk-4 | S2 | T92.52 | fixed | `0c5e736c`; the window allowed an input method with nothing focused (calls true, false, true); it follows focus, false, true, false |
 | R-g-desk-5 | S3 | T92.20 | fixed | `a1b38205`; the narrowest build listed 12 Wayland crates of 91; an X11-only build lists 0 of 54 |
 | R-g-desk-6 | S2 | T92.67 | open | desktop-shell-winit |
 | R-g-desk-7 | S3 | T92.67 | open | plausible; desktop-shell-winit |
-| R-g-desk-9 | S3 | T92.54 | open | desktop-shell-winit |
+| R-g-desk-9 | S3 | T92.54 | fixed | `e411cc46`; a failed surface buffer panicked; the frame is dropped and the next one damages the whole buffer |
 | R-g-desk-10 | S4 | T92.67 | open | desktop-shell-winit |
 | R-g-desk-11 | S3 | T92.68 | open | desktop-shell-winit |
 | R-g-desk-12 | S3 | T92.24 | fixed | `455e6130`, `04ea9a72`; Windows and macOS type-check in CI; the Wayland leg compares its canvas with a headless frame, 0 bytes differ, 13,234 under the injection |
@@ -3696,7 +3696,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-widgets-13 | S4 | T92.72 | open | widgets-crate |
 | R-g-robust-1 | S3 | T92.95 | fixed | `2f230292`; a program naming an address served 3 frames without asking; a run must set the variable, 0 frames otherwise |
 | R-g-robust-2 | S3 | T92.95 | fixed | `2f230292`; five examples turned the agent on by default, 0 now; the copy reply returned the clipboard, not without the opt-in |
-| R-g-robust-3 | S3 | T92.54 | open | robustness-safety |
+| R-g-robust-3 | S3 | T92.54 | fixed | `e411cc46`; a window with no display exited 101; it returns a platform error and exits 1 with the reason |
 | R-g-robust-4 | S3 | T92.45 | fixed | `36c5d3bc`, `2b4b6e63`; the alloc tier's answer to an exhausted heap is recorded and stated: an abort, shown under a 64 KB cap |
 | R-g-robust-5 | S3 | T92.96 | open | T92.96: the fix is about 30 lines, but showing it needs a two-image harness with a checking allocator (about half a day); left for T92.100 |
 | R-g-robust-6 | S3 | T92.71 | open | robustness-safety |
@@ -3772,8 +3772,9 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-52 | S4 | T92.100 | open | T92.96: seven more live scripts build between their legs, the shape of R-g-close-28 |
 | R-g-close-53 | S3 | T92.100 | open | T92.45: a frame on the alloc tier that outgrows the heap aborts the program, and the repeater window size cannot be lowered by the consumer |
 | R-g-close-54 | S4 | T92.50 | fixed | `73b80c28`; clippy with warnings denied failed on every Android target inside std's thread-local expansion; allowed on Android only, with the reason |
-| R-g-close-55 | S2 | T92.54 | open | T92.50: an Android activity relaunch hangs the window; the loop must end on a destroy, and a recreated activity must find nothing of the first held |
+| R-g-close-55 | S2 | T92.54 | open | T92.50, T92.54: an Android activity relaunch hangs the window; winit 0.30 and its master drop the destroy event; needs the owner's decision on a patched winit or GameActivity |
 | R-g-close-56 | S2 | T92.50 | fixed | `4a087d52`; one device-wide property switched on the endpoint of every fulgurite app; one property per package, cleared by the drive |
 | R-g-close-57 | S2 | T92.95 | fixed | `50ff01f3`; under load a journal read queued behind a click answered from the frame before it (12 of 40 reads empty); reads draw the owed frame first, 0 of 40 |
 | R-g-close-58 | S4 | T92.100 | open | a sheet body was laid out 12 px below its parent once, in a loaded drive; not recurred, not shown red |
+| R-g-close-59 | S4 | T92.53 | fixed | `38119288`; the content rect began under an invisible action bar (275 px against 128); the example names a theme without one |
 <!-- ledger:end -->
