@@ -6,7 +6,7 @@ its column count. Both are static claims and say so, which is what the
 `static` flag is for. `Layout` (M85/T85.1) is the same kind of claim
 about a length, `Flexible`, rather than a widget.
 """
-from harness import Action
+from harness import Action, Failed
 
 
 def _rows(c, ids):
@@ -175,6 +175,14 @@ def _click_header(c):
     return c.c.rpc("input.click", x=(b[0] + b[2]) / 2, y=b[1] + 20)
 
 
+def _open_second(c):
+    """Open the second section, and refuse to go on unless it is open."""
+    if c.value() != "expanded":
+        c.click()
+    if c.value() != "expanded":
+        raise Failed(f"setup: the second section did not open (state {c.value()!r})")
+
+
 ACCORDION = ("Accordion", "#d_acc_b", [
     Action(
         visible=True,
@@ -227,7 +235,21 @@ ACCORDION = ("Accordion", "#d_acc_b", [
         region="#demo",
         name="opening one closes the one that was open",
         needs="three sections, the second open",
-        do=lambda c: (c.click(), c.click("#d_acc_c")),
+        # **The second section is opened in `prep`, not in `do`.** `do`
+        # was both clicks, and the section this widget's subtree holds
+        # opens on the first and closes on the second -- no net change
+        # in `[first, end)`, so check (1) saw the press only in the
+        # frame between them. Two inputs answered before one redraw land
+        # in one frame (`Agent::reply_frame`), and on a loaded machine
+        # the second is served before the first one's frame is drawn:
+        # 4 runs in 10 under 40 busy
+        # threads read "changed in subtree 0", at a303c5f7 and at
+        # 82afda73 alike. The open section is asserted here, observed;
+        # the press that opens the third is the action, and the third
+        # is its subject, so the rule's absence fails `expect` by name.
+        prep=lambda c: _open_second(c),
+        subject="#d_acc_c",
+        do=lambda c: c.click("#d_acc_c"),
         expect=lambda c: (
             c.value("#d_acc_c") == "expanded" and c.value() == "collapsed"
             and c.value("#d_acc_a") == "collapsed",
