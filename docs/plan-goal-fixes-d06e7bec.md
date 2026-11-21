@@ -3775,13 +3775,13 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 <!-- ledger:start -->
 | finding | severity | task | status | note |
 |---|---|---|---|---|
-| R-g-frame-1 | S2 | T92.60 | open | core-frame-path |
-| R-g-frame-2 | S3 | T92.61 | open | plausible; core-frame-path |
-| R-g-frame-3 | S3 | T92.62 | open | core-frame-path |
-| R-g-frame-4 | S3 | T92.62 | open | core-frame-path |
-| R-g-frame-6 | S3 | T92.63 | open | core-frame-path |
-| R-g-frame-7 | S3 | T92.63 | open | core-frame-path |
-| R-g-frame-9 | S3 | T92.63 | open | core-frame-path |
+| R-g-frame-1 | S2 | T92.60 | split | memo half fixed at `e0a2a02b` (a size change in a column measured 100 times, 1 now, and layout 72.46 to 4.97 us, loaded); boundary half decided-against, its kill fired: a List holding the pair drew 330 against 380 px |
+| R-g-frame-2 | S3 | T92.61 | fixed | `10df4e75`; past 64 marks the scan cost more than everything (1.44x at 128); sorted, scanned to 8 and halved past, 0.95x at 128; the search-only form fired its kill |
+| R-g-frame-3 | S3 | T92.62 | fixed | `c003cb65`; a hover between two plain labels placed and painted a frame; 0 and 0, skipped |
+| R-g-frame-4 | S3 | T92.62 | fixed | `a389b405`; a modifier key and a wheel marked everything in an unsplit app; nothing and one range; the grid's scroll frame 94.9 to 54.6 us |
+| R-g-frame-6 | S3 | T92.63 | measured | `00165102`; the paint sink's dynamic dispatch is at most 254 ns a frame of 2,000 commands, the spreads overlap; it stays dyn |
+| R-g-frame-7 | S3 | T92.63 | split | clean list fixed at `67be9eeb` (10,000 rows: a sibling-marked frame 30.08 to 0.03 us, a dispatch 13.25 to 0.04); a marked list still lays every row, open, T92.70 |
+| R-g-frame-9 | S3 | T92.63 | fixed | `6ee58339`; a cascade of 100 rules 114.6 to 18.9 us, 400 rules 365 to 20.2; this moves M62's K62 baselines |
 | R-g-mem-1 | S2 | T92.11 | fixed | `15999616`; second window parsed 2-3 faces and 100% of the font heap, now 0 and 0%; hot: each face parsed once over 6 swaps |
 | R-g-mem-2 | S2 | T92.12 | fixed | `06b5b559`; a system label parsed 10 fallback faces and 479 MB, now the 2 that draw it and 128 MB |
 | R-g-mem-3 | S2 | T92.10 | fixed | `ae56faae`; a program names its faces; no entry point before, pinned face measured and inked after |
@@ -3866,7 +3866,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-trait-13 | S4 | T92.25 | fixed | `d10cb86c`; a renamed dependency gave 9 errors; the derives take a crate path and are a default feature of the core |
 | R-g-api-1 | S2 | T92.90 | fixed | `643d2336`; two hosts of one program read each other's rows through a thread-local; a row bind is lent the state; the grid kill was read under load |
 | R-g-api-2 | S3 | T92.98 | fixed | `4caccd8a`; the derive refused a generic struct; a row generic over state builds under two types, +8 B over its concrete twin |
-| R-g-api-3 | S3 | T92.62 | open | public-api-consumer; item (c); waits on D14 |
+| R-g-api-3 | S3 | T92.62 | open | T92.62 armed it at `f7651365`: a polled slider costs 84.2 to 86.4 us a frame against 39.1 to 40.3 bound; D14's condition holds, so the change handler is reopened, for T92.72 |
 | R-g-api-4 | S3 | T92.92 | fixed | `40daaa34`; options read at run time did not build (E0597); a file picker lists three names read from a directory |
 | R-g-api-7 | S2 | T92.23 | fixed | `e2e8da51`; a default showcase published 0 named tabs and a generic container; 18 tabs and a label now, with no widget-crate feature to forget |
 | R-g-api-8 | S3 | T92.32 | fixed | `ce76de0d`; a palette keyed on state: 288 px in the dark accent on the click frame, 0 with the key not asked |
@@ -3951,7 +3951,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-28 | S4 | T92.96 | fixed | `4f5fe0fd`; two builds ran after the first leg; 0, every leg built first |
 | R-g-close-29 | S3 | T92.100 | open | T92.16: the kill reading that let the text seam ship was taken at load 9 to 16, near the top of its parent range; a quiet re-run is owed |
 | R-g-close-30 | S4 | T92.99 | fixed | `ce8c9aee`; a wrapper publishing its padded slice passed; a static check with two plants names it |
-| R-g-close-31 | S4 | T92.60 | open | T92.90: the grid bench has no scroll row, though kills cite one; T92.90 read its grid kill under load |
+| R-g-close-31 | S4 | T92.60 | fixed | `705c7a63`; the grid bench has scroll rows; T92.90's layout rows re-read inside the spread |
 | R-g-close-32 | S4 | T92.99 | decided-against | `d5688e59`; intended, and an existing lint already fires on the strip's content; a test holds it |
 | R-g-close-33 | S2 | T92.25 | fixed | `8f68abd8`; the tray gate read 3,301,048 B against 3,300,000; the owner put the decorations back in the default, and it reads 3,281,768 B with the bound unchanged |
 | R-g-close-34 | S4 | T92.80 | open | T92.22: starting a window with no display still panics, though running one now returns an error |
@@ -3982,4 +3982,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-59 | S4 | T92.53 | fixed | `38119288`; the content rect began under an invisible action bar (275 px against 128); the example names a theme without one |
 | R-g-close-61 | S4 | T92.82 | open | T92.55: with Vulkan built in, wgpu takes the emulator's Vulkan adapter and the emulator itself segfaults on the first shader; the example names GLES only |
 | R-g-close-62 | S4 | T92.100 | open | T92.55: clippy on all targets for an Android triple fails in test files and in the window crate without an activity feature |
+| R-g-close-63 | S4 | T92.100 | open | T92.60: T92.90's narrowed frames read slower in paint, 40.48 against a parent maximum of 39.58, loaded; a quiet re-read is owed |
+| R-g-close-64 | S3 | T92.72 | open | T92.62: after_update runs after the bindings, so a polled value reaches a bound label a frame late |
+| R-g-close-65 | S4 | T92.100 | open | T92.61: the bind firmware grew 1,904 B of text with the sorted marks; not gated, unexplained |
 <!-- ledger:end -->
