@@ -92,10 +92,32 @@ app_page = corner()
 # Site 8's setup, before it is armed: the window places an IME area for
 # the focused field at all, so "null while the screen is up" below is the
 # screen's doing and not a window that never places one (M80/T80.5).
+#
+# M92/T92.52 (R-g-desk-4): **the input method follows focus**. The window
+# told its input method `false` at open, `true` once #fuse (a field) has
+# focus, and `false` again on a button -- `ime_allowed` in app.diagnostics
+# is what it last sent. It was `true` from open, whatever had focus.
+def ime_allowed():
+    return call("app.diagnostics")["ime_allowed"]
+
+
+at_open = ime_allowed()
+print(f"  ..  T92.52: ime_allowed at launch {at_open} (want False: nothing focused)")
+assert at_open is False, f"panic-drive [{strategy}]: T92.52: the input method is allowed with nothing focused: {at_open!r}"
 call("input.click", {"selector": "#fuse"})
 ime = call("app.imeArea")["area"]
 assert ime is not None, f"panic-drive [{strategy}]: setup: focusing #fuse placed no IME area"
 print(f"  ..  site 8 setup: #fuse focused, app.imeArea {ime}")
+on_field = ime_allowed()
+call("input.click", {"selector": "#go"})
+focus = call("ui.getAppliedStyles", {"selector": "#go"})["state"]["focused"]
+assert focus, f"panic-drive [{strategy}]: T92.52 setup: the click did not focus #go"
+on_button = ime_allowed()
+print(f"  ..  T92.52: ime_allowed on #fuse {on_field} (want True), on #go {on_button} (want False)")
+assert on_field is True, f"panic-drive [{strategy}]: T92.52: a focused field did not allow the input method: {on_field!r}"
+assert on_button is False, f"panic-drive [{strategy}]: T92.52: focus on a button left the input method allowed: {on_button!r}"
+call("input.click", {"selector": "#fuse"})
+assert ime_allowed() is True, f"panic-drive [{strategy}]: T92.52: #fuse focused again did not allow the input method"
 
 for site in SITES:
     # The arming click must land: an arm button laid out past the window's
@@ -144,6 +166,8 @@ for site in SITES:
     assert "error" in refused, f"site {site}: input was accepted while the screen was up: {refused!r}"
     ime = call("app.imeArea")["area"]
     assert ime is None, f"site {site}: app.imeArea is {ime} while the panic screen is up"
+    # T92.52: the screen takes no text, so the input method is not allowed under it.
+    assert ime_allowed() is not True, f"site {site}: the input method is allowed while the panic screen is up"
     assert call("app.retry")["retried"] is True
     time.sleep(0.2)
     after = call("app.failure")["failure"]

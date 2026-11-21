@@ -116,6 +116,10 @@ Selection, IME composition and clipboard are `TextInput`'s and
 `TextArea`'s, and so is telling an input method where to open its
 candidate window: each answers `Node::caret_rect` with the caret it
 paints, and the window passes that on after every frame (M80/T80.5;
-`docs/results-text.md` has the gate). If you write your own text-bearing
+`docs/results-text.md` has the gate). The same answer decides whether the
+platform's input method is allowed at all (M92/T92.52): only while a
+node with a caret has focus, so a composing engine does not capture a
+shortcut typed at a button, and a phone's soft keyboard rises when a
+field takes focus and goes away when focus leaves it. If you write your own text-bearing
 widget you inherit none of it, which is the honest reason [What it costs](./costs.md) says the
 years in a GUI project go to text.

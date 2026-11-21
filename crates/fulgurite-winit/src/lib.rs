@@ -185,6 +185,7 @@ pub mod translate;
 pub mod keys;
 pub mod panic_screen;
 pub mod hooks;
+pub mod ime;
 
 pub use backend::{Backend, BackendFactory, BackendTarget, Frame, Prefer, Raster, RasterFactory, ShaderTable, WindowHandles};
 #[cfg(feature = "software")]
@@ -1300,7 +1301,7 @@ impl Win {
             window.request_redraw();
         }
         if slot.session.failed() {
-            slot.ime_area = None;
+            slot.ime.clear_area();
             // **The default arrow over the panic screen** (M91/R-l-17).
             // This branch returns before the frame's own `cursor::apply`
             // below, so the pointer kept the shape of whatever control it
@@ -1948,49 +1949,20 @@ type Adopt = (Option<Arc<dyn fulgurite::inbox::Waker>>, Option<(f32, u32, u32)>)
 
 impl WindowSlot {
     /// **The candidate window goes beside the caret** — M80/T80.5
-    /// (`docs/plan-text-fit.md`). After each frame, the focused node's
-    /// caret in physical pixels (`Session::caret_rect`, guarded) is passed
-    /// to this window's `set_ime_cursor_area` if it changed, and kept for
+    /// (`docs/plan-text-fit.md`), **and the input method follows focus** —
+    /// M92/T92.52 ([`ime::Ime::place`]). After each frame, the focused
+    /// node's caret in physical pixels (`Session::caret_rect`, guarded)
+    /// decides whether the input method is allowed, and is passed to this
+    /// window's `set_ime_cursor_area` if it changed, and kept for
     /// `app.imeArea`. Called after the window's own frames and after an
     /// agent request, which pumps a frame of its own, so a drive that
     /// focuses a field over the agent reads the area that frame placed.
     ///
-    /// Nothing focused, or a node with no caret, passes nothing: winit has
-    /// no call that clears an area, and the platform keeps the last one
-    /// until a field takes focus again. A caret that panicked raised M36's
-    /// screen inside the session; this asks for the frame that draws it.
-    ///
-    /// **Focus leaving a node with a caret resets the input method** —
-    /// M91/T91.27 (D1). The field commits its composition on blur, but the
-    /// platform's input method is enabled once for the window and never
-    /// sees focus move between nodes, so it kept composing, and its next
-    /// `Commit` could deliver the same text again into the field focus
-    /// moved to. Disabling and enabling it drops its composition. Not
-    /// checked against a real input method (IBus, fcitx) on the reference
-    /// machine (`docs/plan-review-fixes-26ff183.md` T91.27).
+    /// A caret that panicked raised M36's screen inside the session; this
+    /// asks for the frame that draws it.
     fn place_ime(&mut self, window: &Window) {
-        let area = self.session.caret_rect();
-        if self.session.failed() {
-            self.ime_area = None;
+        if self.ime.place(&mut *self.session, window) {
             self.ask_redraw();
-            return;
-        }
-        let focus = self.session.focus();
-        if focus != self.ime_focus {
-            if self.ime_area.is_some() {
-                window.set_ime_allowed(false);
-                window.set_ime_allowed(true);
-            }
-            self.ime_focus = focus;
-        }
-        if area != self.ime_area {
-            if let Some(r) = area {
-                window.set_ime_cursor_area(
-                    winit::dpi::PhysicalPosition::new(r[0] as f64, r[1] as f64),
-                    winit::dpi::PhysicalSize::new((r[2] - r[0]).max(1.0) as f64, (r[3] - r[1]).max(1.0) as f64),
-                );
-            }
-            self.ime_area = area;
         }
     }
 
@@ -2011,7 +1983,7 @@ impl WindowSlot {
     fn ask_menu_state(&mut self) -> Option<fulgurite::menu::MenuMask> {
         let changed = self.session.menu_state();
         if self.session.failed() && self.window.is_some() {
-            self.ime_area = None;
+            self.ime.clear_area();
             self.ask_redraw();
         }
         changed
@@ -2546,7 +2518,7 @@ impl Win {
             // window can say what reached the platform. Answered without a
             // frame, from the slot the request names (second review G24).
             "app.imeArea" => {
-                send(result(serde_json::json!({"area": self.slots[i].ime_area})));
+                send(result(serde_json::json!({"area": self.slots[i].ime.area()})));
                 return;
             }
             // **`app.copy` is the window's** — M80/T80.4. A drive's Ctrl+C
@@ -2636,7 +2608,7 @@ impl Win {
         // `app.imeArea` reads it (M80/T80.5).
         if let Some(window) = slot.window.clone() {
             if slot.session.failed() {
-                slot.ime_area = None;
+                slot.ime.clear_area();
             } else {
                 slot.place_ime(&window);
                 menu_mask = slot.ask_menu_state();
@@ -2661,6 +2633,16 @@ impl Win {
         if method == "app.diagnostics" && cfg!(feature = "test-hooks") {
             if let Some(f) = resp.pointer_mut("/result/process/features").and_then(|f| f.as_array_mut()) {
                 f.push("test-hooks".into());
+            }
+        }
+        // **What the window last told its input method** — M92/T92.52:
+        // `ime_allowed`, `null` before the window opened (and for a
+        // daemon's windowless session). The call is the window's, made
+        // outside the session, so only the window can say what reached the
+        // platform.
+        if method == "app.diagnostics" {
+            if let Some(r) = resp.get_mut("result").and_then(|r| r.as_object_mut()) {
+                r.insert("ime_allowed".into(), serde_json::json!(self.slots[i].ime.allowed()));
             }
         }
         self.apply_menu_state(key, menu_mask);
@@ -2990,10 +2972,13 @@ impl Win {
         let backend = resume_backend(&mut slot.images, slot.session.shaders(), || backend);
         eprintln!("fulgurite: {}", backend.name());
         slot.backend = Some(backend);
-        // Tell the platform this window accepts composed input, or an
-        // IME never starts and CJK entry is impossible rather than
-        // merely awkward (T14.8).
-        window.set_ime_allowed(true);
+        // **Nothing is focused yet, so no input method** — M92/T92.52
+        // (R-g-desk-4, R-g-mob-4). This was `set_ime_allowed(true)` for
+        // the window's whole life (T14.8), which let an active engine
+        // compose over a focused button and, on Android and iOS, asked for
+        // the soft keyboard at launch. `place_ime` allows it while a node
+        // with a caret has focus.
+        slot.ime.open(&*window);
         // Ask for the first frame explicitly: nothing else will.
         window.request_redraw();
         slot.window = Some(window);

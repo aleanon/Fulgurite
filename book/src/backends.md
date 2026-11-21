@@ -213,7 +213,9 @@ composition, so each character comes as a key event with its text: a
 hardware keyboard and `adb shell input text` type into a `TextInput`,
 and delete works. **Composed input, such as CJK entry, does not reach the
 field**: it waits on winit's input-method support on Android or a text
-bridge through GameActivity.
+bridge through GameActivity. **The soft keyboard follows focus**
+(M92/T92.52): the window asks for it when a field takes focus and puts it
+away when focus leaves, and not at launch.
 
 **The agent's switch is a system property named for the package.** An
 APK has no environment, so `FULGURITE_AGENT_ADDR` cannot be set for it;

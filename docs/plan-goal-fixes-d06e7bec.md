@@ -2154,6 +2154,31 @@ is the call.
   method is needed for that.
 - A read-only field's answer is asserted as current behaviour, both
   ways (the widget drive already checks its area is null).
+- **Built 2026-11-21.** R-g-desk-4 is `fixed` (headless and live under
+  Xephyr) and R-g-mob-4's soft-keyboard half is `fixed`, on the emulator.
+  - The seam is `fulgurite_winit::ime`: `ime_wanted`, `Ime` (the last
+    value sent, the area and the focus) and `ImeWindow`, which winit's
+    `Window` and the test's recorder implement. `open_window` sends
+    `false`; `place_ime` is `Ime::place`, which sends on a change only.
+    The T91.27 reset runs only between two fields, and not on Android or
+    iOS (`RESET_BETWEEN_FIELDS`).
+  - Red at the parent's behaviour (the old open and reset put back in
+    `Ime`): `tests/ime_focus.rs` "the window allowed an input method
+    with nothing focused", calls `[true, false, true]` against `[false,
+    true, false]` (the T91.27 toggle, on focus leaving the field). Green:
+    `[false, true, false]`, a read-only field `false` with nothing sent,
+    and one area placed.
+  - Live (`just panic-drive`, both strategies, `:73`): `ime_allowed`
+    false at launch, true on `#fuse`, false on `#go`, and not true under
+    the panic screen. It reads `null` at the parent, which has no field.
+  - On the target (`just mobile-drive`): at launch `ime_allowed` false,
+    `showSoftInput` 0 times in the system log, `mInputShown` false; with
+    `#field` focused `mInputShown=true`; after a tap on `#tap`, false.
+    With the old open put back (injection) the log names `showSoftInput`
+    once at launch and the leg fails. **What T92.50 read was not a limit
+    of NativeActivity**: the request at launch was declined because no
+    view had focus yet ("not served"); asked when a field takes focus,
+    the keyboard rises.
 
 **T92.53 — insets** (R-g-mob-5). Layout fills the whole screen, under
 the status bar, the cutout and the soft keyboard.

@@ -35,7 +35,13 @@ What the leg shows on the target:
   `Event::PointerLeft`);
 - `adb shell input text hello` types into a `TextInput`, and a delete
   key deletes. Text arrives as key events: winit's Android back end
-  sends no composition, so composed input (CJK) does not reach a field.
+  sends no composition, so composed input (CJK) does not reach a field;
+- the soft keyboard follows focus (T92.52, R-g-mob-4): at launch the
+  window has not asked for it (`ime_allowed` false, no `showSoftInput` in
+  the system log, `mInputShown=false`); with the field focused it is up
+  (`mInputShown=true`); a tap on the button puts it away. Until T92.52 it
+  was asked for at launch, and Android declined, because the view did not
+  have focus yet ("Ignoring showSoftInput() ... is not served").
 
 What it found that is not fixed: an activity relaunch hangs the window
 (R-g-close-55, `docs/results-review-d06e7bec.md`); every frame damages the whole

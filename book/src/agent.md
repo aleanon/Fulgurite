@@ -75,7 +75,9 @@ lands where the agent can read it;
 `app.imeArea` answers the IME cursor area the window last passed to the
 platform after a frame, in physical pixels, or `null` (M80/T80.5) — the
 focused field's caret, which is where an input method opens its
-candidate window. `app.fonts` answers which stack the window draws with
+candidate window; `ime_allowed` in `app.diagnostics` is what the window
+last told the platform's input method (M92/T92.52): `true` exactly while
+a node with a caret has focus, `null` before the window opened. `app.fonts` answers which stack the window draws with
 (`face`, or `null` for block glyphs), every face the process has parsed
 with its count, and how many windows hold that stack (M92/T92.11); what
 the session measures with is `process.fonts` in `app.diagnostics`, which

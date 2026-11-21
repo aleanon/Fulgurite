@@ -157,13 +157,10 @@ pub struct WindowSlot {
     pub(crate) interval: std::time::Duration,
     /// When the oldest input not yet on screen arrived (M60/T60.3).
     pub(crate) input_at: Option<Instant>,
-    /// The IME cursor area last passed to this window's
-    /// `set_ime_cursor_area`, physical pixels (M80/T80.5) — `app.imeArea`.
-    pub(crate) ime_area: Option<[f32; 4]>,
-    /// The focused node when the IME area was last placed — M91/T91.27:
-    /// a move away from a node that had a caret resets the platform's
-    /// input method (`WindowSlot::place_ime`).
-    pub(crate) ime_focus: Option<u32>,
+    /// What this window last told its input method, and the caret area
+    /// and focus it last placed (M80/T80.5, M91/T91.27, M92/T92.52) —
+    /// `app.imeArea`, and `ime_allowed` in `app.diagnostics`.
+    pub(crate) ime: crate::ime::Ime,
     /// Whether this window's last frame drew the reload bar (M37).
     #[cfg(feature = "hot")]
     pub(crate) bar_shown: bool,
@@ -207,8 +204,7 @@ impl WindowSlot {
             presents: (0, 0),
             interval: std::time::Duration::from_micros(16_667),
             input_at: None,
-            ime_area: None,
-            ime_focus: None,
+            ime: Default::default(),
             #[cfg(feature = "hot")]
             bar_shown: false,
             #[cfg(feature = "a11y")]

@@ -17,6 +17,11 @@ the device. Each step prints the quantity beside what it must be.
 4. typing: the field focused through the agent, `adb shell input text
    hello` reads "hello", and one KEYCODE_DEL reads "hell". Text arrives as
    key events: winit's Android back end sends no composition.
+
+The input method (T92.52) is read at launch (not allowed, the system log
+names no `showSoftInput` and the keyboard is down), with the field
+focused (allowed, and `dumpsys input_method` reads the keyboard up), and
+after a tap moves focus to the button (not allowed, the keyboard down).
 """
 from __future__ import annotations
 
@@ -59,6 +64,12 @@ def settle(c: AgentClient, want, read, what: str, timeout: float = 10.0):
             return got
         time.sleep(0.2)
     fail(f"{what}: read {got!r}, want {want!r} after {timeout} s")
+
+
+def keyboard_shown() -> bool:
+    """Whether the system's input method window is up: `mInputShown` in
+    `dumpsys input_method`."""
+    return any("mInputShown=true" in l for l in adb("shell", "dumpsys", "input_method").splitlines())
 
 
 def connect(timeout: float = 60.0) -> AgentClient:
@@ -108,6 +119,20 @@ def main() -> None:
     if label != "tapped 0 times":
         fail("the label is not the program's first value")
 
+    # 2b. the input method at launch (M92/T92.52, R-g-mob-4): nothing is
+    # focused, so the window has not asked for the soft keyboard. It asked
+    # at open until T92.52 (`set_ime_allowed(true)`, which winit answers
+    # on Android with `showSoftInput`), and Android logged declining it.
+    allowed = c.rpc("app.diagnostics").get("ime_allowed")
+    asked = adb("logcat", "-d").count("showSoftInput")
+    shown = keyboard_shown()
+    print(f"mobile-drive: at launch ime_allowed {allowed} (want False), the system log names showSoftInput "
+          f"{asked} times (want 0), mInputShown {shown} (want False)")
+    if allowed is not False:
+        fail(f"the window allowed the input method with nothing focused: {allowed!r}")
+    if asked or shown:
+        fail("the window asked for the soft keyboard at launch")
+
     # 3. a real tap, through the platform's touch input
     density = int(adb("shell", "wm", "density").split()[-1])
     scale = density / 160.0
@@ -128,12 +153,22 @@ def main() -> None:
     r = c.rpc("input.invokeAction", selector="#field", action="focus")
     if not r.get("handled"):
         fail(f"focusing #field was not handled: {r}")
+    # The field has focus: the window asks for the keyboard (T92.52).
+    settle(c, True, lambda: c.rpc("app.diagnostics").get("ime_allowed"), "ime_allowed with #field focused")
+    settle(c, True, keyboard_shown, "the soft keyboard (dumpsys input_method mInputShown) with #field focused")
+    print("mobile-drive: #field focused: ime_allowed True (want True), mInputShown true (want true)")
     adb("shell", "input", "text", "hello")
     settle(c, "hello", lambda: nodes(c)["field"].get("value"), "`input text hello` into #field")
     print("mobile-drive: #field reads 'hello' (want 'hello')")
     adb("shell", "input", "keyevent", "KEYCODE_DEL")
     settle(c, "hell", lambda: nodes(c)["field"].get("value"), "one KEYCODE_DEL in #field")
     print("mobile-drive: #field reads 'hell' after one delete (want 'hell')")
+    # Focus leaves the field for the button: the window puts it away.
+    adb("shell", "input", "tap", str(px_x), str(px_y))
+    settle(c, "tapped 2 times", lambda: nodes(c)["value"].get("value"), "a second tap on #tap")
+    settle(c, False, lambda: c.rpc("app.diagnostics").get("ime_allowed"), "ime_allowed after the tap moved focus to #tap")
+    settle(c, False, keyboard_shown, "the soft keyboard (mInputShown) after focus left #field")
+    print("mobile-drive: focus on #tap: ime_allowed False (want False), mInputShown false (want false)")
     print("mobile-drive: drive: pass")
 
 
