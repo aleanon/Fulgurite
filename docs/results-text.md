@@ -1624,6 +1624,23 @@ T92.14's arm beside them, same invocations: full frame 597.6 against
 606.4 us, one region 55.3 against 56.4, four regions 92.7 against 94.1,
 each inside its parent's range.
 
+**Read again 2026-11-21 by M92/T92.100 (R-g-close-29), and the kill
+still does not fire.** The seam as it landed is `ad9e66e7`, whose
+parent after the rebase is `643d2336`, not `e143b026`; the re-read is
+that pair, eight interleaved invocations a side of the arm's binary
+(min / median / max, µs). The machine was not under 1.0 in 30 minutes
+of waiting: the load was 3.4 falling to 2.6, so these are **LOADED** by
+this plan's rule, though below the bench lock's own bound of 8.
+
+| row | parent `643d2336` | the seam `ad9e66e7` | verdict |
+|---|---:|---:|---|
+| `idle (floor)` | 49.40 / 51.95 / 57.50 | 51.90 / 52.80 / 57.70 | inside |
+| `ALL rows: +paint` | 1179.8 / 1239.9 / 1244.8 | 1232.3 / 1234.6 / 1240.7 | inside |
+| `+render (damage)` | 67.50 / 71.00 / 74.90 | 67.80 / 69.85 / 72.00 | inside |
+
+The row that decided the task reads below its parent's median, not near
+the top of its range, so T92.16's Fallback does not apply.
+
 **The two shapes that fired**, and what each cost:
 
 | shape | `+render (damage)`, us | parent's range | the cause |

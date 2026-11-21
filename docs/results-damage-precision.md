@@ -635,6 +635,25 @@ that disagree about one quantity, and it was read loaded, so it is
 recorded and not believed. A quiet re-read is owed
 (`docs/results-review-d06e7bec.md` §7 has the candidate).
 
+**Read again 2026-11-21 by M92/T92.100 (R-g-close-63): it does not
+reproduce.** The same two binaries, eight interleaved invocations a side,
+each invocation's median (µs), at a load of 3.4 falling to 2.6 (LOADED
+by the plan's rule of 1.0, which 30 minutes of waiting did not reach;
+under the bench lock's bound of 8):
+
+| arm | column | `0d58fcb0` | T92.90 (`643d2336`) |
+|---|---|---|---|
+| `handled/split` | paint | 30.84 / 31.92 / 53.97 | 29.66 / 31.07 / 31.17 |
+| | frame | 37.59 / 38.80 / 60.98 | 36.20 / 37.95 / 38.03 |
+| `bound` | frame | 37.49 / 38.71 / 39.19 | 36.06 / 37.94 / 38.28 |
+| `narrowed` | frame | 36.91 / 38.53 / 54.42 | 36.33 / 37.94 / 38.39 |
+| `handled` | frame | 79.56 / 82.39 / 85.59 | 78.88 / 82.45 / 83.16 |
+
+Every narrowed frame's median is under its parent's, and `paint` reads
+31.07 against 31.92. The 40.48 above was the load's. These binaries are
+each commit's own `grid`, which has no scroll row, so `scroll/split` was
+not re-read.
+
 **With T92.60's memo key**, against its parent `35c2be74`, load 4.1 to
 4.4:
 
