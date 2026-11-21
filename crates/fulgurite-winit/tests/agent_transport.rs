@@ -40,6 +40,13 @@
 //! `since = reply.frame - 1` is non-empty. That holds only if the redraw
 //! `answer_agent` requests ran and fed the journal; deleting it (the
 //! review's `1beed32`) left every live drive green.
+//!
+//! **That case waits 300 ms between the two**, and so never saw what a
+//! client that does not wait meets (R-g-close-57): winit serves every
+//! queued request before any redraw, so a read queued behind the click
+//! was answered from the frame before it. A second case, on the same
+//! window, pipelines the read behind the click with every core kept
+//! busy, and counts the reads that came back empty.
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -244,6 +251,65 @@ fn rpc(addr: &str, method: &str, params: &str) -> Option<serde_json::Value> {
         }
     }
     serde_json::from_slice(&line).ok()
+}
+
+/// How many click-then-read pairs [`stale_reads`] pipelines.
+const PIPELINED: usize = 40;
+
+/// R-g-close-57: `PIPELINED` times, on one connection, a `ui.lastChange`
+/// for the mark and then an `input.click` on `#inc` and a
+/// `ui.lastChange` since the mark **written together**, so the read is
+/// queued before the click's reply leaves. Every core is kept busy
+/// meanwhile, by threads that stop when this returns. Answers how many
+/// clicks were handled and how many of the reads after them reported no
+/// change -- a journal behind the click it was asked about.
+fn stale_reads(n: usize) -> Option<(usize, usize)> {
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let cores = std::thread::available_parallelism().map_or(4, |c| c.get());
+    let spinners: Vec<_> = (0..cores + cores / 4)
+        .map(|_| {
+            let stop = stop.clone();
+            std::thread::spawn(move || {
+                let mut x = 0u64;
+                while !stop.load(Ordering::Relaxed) {
+                    x = std::hint::black_box(x.wrapping_mul(6364136223846793005).wrapping_add(1));
+                }
+            })
+        })
+        .collect();
+    let run = || -> Option<(usize, usize)> {
+        let mut s = TcpStream::connect(SESSION).ok()?;
+        s.set_read_timeout(Some(Duration::from_secs(10))).ok()?;
+        let mut r = std::io::BufReader::new(s.try_clone().ok()?);
+        let mut line = String::new();
+        let mut next = |r: &mut std::io::BufReader<TcpStream>| -> Option<serde_json::Value> {
+            line.clear();
+            std::io::BufRead::read_line(r, &mut line).ok()?;
+            serde_json::from_str(&line).ok()
+        };
+        let (mut landed, mut stale) = (0, 0);
+        for k in 0..n {
+            s.write_all(format!("{{\"jsonrpc\":\"2.0\",\"id\":{k},\"method\":\"ui.lastChange\",\"params\":{{}}}}\n").as_bytes()).ok()?;
+            let mark = next(&mut r)?["result"]["frame"].as_u64()?;
+            s.write_all(
+                format!(
+                    "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"input.click\",\"params\":{{\"selector\":\"#inc\"}}}}\n\
+                     {{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ui.lastChange\",\"params\":{{\"since\":{mark}}}}}\n"
+                )
+                .as_bytes(),
+            )
+            .ok()?;
+            landed += usize::from(next(&mut r)?["result"]["handled"] == true);
+            stale += usize::from(next(&mut r)?["result"]["changed"].as_array().is_none_or(|a| a.is_empty()));
+        }
+        Some((landed, stale))
+    };
+    let out = run();
+    stop.store(true, Ordering::Relaxed);
+    for t in spinners {
+        let _ = t.join();
+    }
+    out
 }
 
 // ---- a counting allocator: live bytes, and the peak since a reset -----------
@@ -509,8 +575,29 @@ fn drive(executed: Arc<AtomicUsize>) -> Vec<Outcome> {
                 changes = lc["result"]["changed"].as_array().map_or(0, |a| a.len());
             }
         }
+        // **R-g-close-57: and with no wait at all.** The wait above is
+        // the only thing this case had ever exercised, and it is the
+        // one ordering a real client does not promise: winit serves every
+        // queued request before any redraw, so a client whose next
+        // request is queued first reads the journal from the frame
+        // *before* its click. `just widget-drive` met it on a loaded
+        // machine as "the input did not reach the widget" for clicks that
+        // had landed. Here the read is pipelined behind the click on one
+        // connection, with every core kept busy for the case, which is
+        // what made the drive lose the race about half the time.
+        let pipelined = if up { stale_reads(PIPELINED) } else { None };
         let _ = child.kill();
         let _ = child.wait();
+        let (landed_n, stale) = pipelined.unwrap_or((0, PIPELINED));
+        out.push(Outcome {
+            name: "a journal read pipelined behind a click sees the click".into(),
+            green: up && landed_n == PIPELINED && stale == 0,
+            line: format!(
+                "{landed_n} of {PIPELINED} clicks landed; {stale} of {PIPELINED} pipelined \
+                 `ui.lastChange` reads answered from the frame before the click (bound 0)"
+            ),
+            red_until: None,
+        });
         out.push(Outcome {
             name: "a session window's redraw feeds the journal".into(),
             green: up && landed && changes >= 1,

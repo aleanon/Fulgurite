@@ -141,6 +141,12 @@ pub struct WindowSlot {
     /// The next frame presents whatever its damage says: a resize, or a
     /// dropped present's retry.
     pub(crate) must_present: bool,
+    /// An agent request since this window's last frame asked for the
+    /// redraw that journals it (R-g-close-57). A request that reads the
+    /// journal takes that frame first ([`crate::reads_journal`]): the
+    /// loop serves every queued request before any redraw, so under load
+    /// `ui.lastChange` was answered from the frame before a click's.
+    pub(crate) journal_owed: bool,
     /// Whether the last frame ended on M36's screen (M84/T84.6).
     pub(crate) was_failed: bool,
     /// Frames presented, and redraws that presented nothing —
@@ -196,6 +202,7 @@ impl WindowSlot {
             present_drops: 0,
             own_redraw: false,
             must_present: false,
+            journal_owed: false,
             was_failed: false,
             presents: (0, 0),
             interval: std::time::Duration::from_micros(16_667),

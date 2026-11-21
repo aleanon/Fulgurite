@@ -1161,6 +1161,8 @@ impl Win {
         // frame is for the next one. **The slot's own flag, cleared on
         // the slot's frame** (M89/T89.1).
         let own = pacing::take_own(&mut slot.own_redraw, &mut slot.must_present);
+        // Whatever an agent request left unjournaled, this frame journals.
+        slot.journal_owed = false;
         let size = window.inner_size();
         let (w, h) = (size.width.max(1), size.height.max(1));
         fit_to_surface(&mut **backend, &mut *slot.session, w, h);
@@ -2348,7 +2350,30 @@ impl Win {
                 return;
             }
         };
-        let i = self.slot_keyed(key).expect("window_named answered an open key");
+        let mut i = self.slot_keyed(key).expect("window_named answered an open key");
+        // **A read of the journal waits for the frame an earlier request
+        // asked for** (R-g-close-57). Every request below ends by asking
+        // for a frame, and that frame is what journals it; but winit
+        // serves every queued user event before any redraw, so a client
+        // whose next request was queued before the loop got round to the
+        // redraw -- any client on a loaded machine -- read `ui.lastChange`
+        // from the frame *before* its click: the reply said frame N+1,
+        // the journal answered N with nothing changed, and `just
+        // widget-drive` reported "the input did not reach the widget" for
+        // a click that had landed. The frame is drawn here instead, and
+        // the redraw still queued finds nothing to present.
+        if reads_journal(&method) {
+            self.catch_up_journal(event_loop, i);
+            match self.slot_keyed(key) {
+                Some(j) => i = j,
+                None => {
+                    let _ = rpc.reply.send(serde_json::json!({
+                        "jsonrpc": "2.0", "id": id, "error": {"code": -32603, "message": "the window closed"}
+                    }));
+                    return;
+                }
+            }
+        }
         // The reply, with the answering window named on it.
         let send = |mut v: serde_json::Value| {
             if let Some(o) = v.as_object_mut() {
@@ -2622,7 +2647,11 @@ impl Win {
         // inside this drain, and **the reply says so**: `"opened"` lists
         // the keys this call's drain opened. It is the one observation
         // that can tell "inside the drain" from "later" — every read after
-        // the reply converges, because the loop idles between the two.
+        // the reply converges: a read of the tree or the pixels because
+        // this request already pumped, and a read of the journal because
+        // it first takes the frame asked for below (R-g-close-57). The
+        // loop does not idle between the two: a request queued behind
+        // this one is served before any redraw.
         let mut resp = resp;
         // **The window's own feature, beside the shell's** — M92/T92.25:
         // `process.features` is the session's list (the shell's `cfg!`
@@ -2644,8 +2673,45 @@ impl Win {
         send(resp);
         if let Some(i) = self.slot_keyed(key) {
             self.ask_frame(i);
+            self.slots[i].journal_owed = self.journal;
         }
     }
+
+    /// **Draw now the frame an agent request asked for** and has not had
+    /// (R-g-close-57): slot `i`'s redraw, or the windowless step, taken
+    /// before a request that reads the journal ([`reads_journal`]).
+    /// The redraw that was asked for is still queued, so it is marked as
+    /// this window's own again: with nothing changed it presents nothing
+    /// (M53/T53.4), as it would have had it come first.
+    fn catch_up_journal(&mut self, event_loop: &ActiveEventLoop, i: usize) {
+        if self.slots[i].key == windows::WINDOWLESS {
+            if self.windowless_due {
+                self.step_windowless(event_loop);
+            }
+            return;
+        }
+        if !self.slots[i].journal_owed {
+            return;
+        }
+        let key = self.slots[i].key;
+        self.redraw(event_loop, i);
+        if let Some(j) = self.slot_keyed(key) {
+            self.slots[j].own_redraw = true;
+        }
+    }
+}
+
+/// **The agent methods answered from the journal** -- what the frames
+/// did, as opposed to what the tree or the screen holds now
+/// (R-g-close-57). `ui.lastChange` and `ui.lastDamage` read the changes
+/// and damage the journal recorded, `ui.waitSettled` whether the last
+/// frame was still moving, and `app.perf` the frames' timings: each is
+/// stale until the frame an earlier request asked for has been drawn.
+/// Everything else reads the tree or the presented pixels, which a
+/// request's own pump has already brought up to date.
+#[cfg(feature = "agent")]
+fn reads_journal(method: &str) -> bool {
+    matches!(method, "ui.lastChange" | "ui.lastDamage" | "ui.waitSettled" | "app.perf")
 }
 
 impl Win {
