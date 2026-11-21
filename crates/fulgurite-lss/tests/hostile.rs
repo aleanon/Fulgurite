@@ -20,7 +20,15 @@
 //!   the refusal the test can observe. The frozen thread keeps what it
 //!   holds (at most the ceiling) until the binary exits.
 //! - **The deadline** catches a loop that does not allocate: no progress
-//!   on one input for that long, and the input is named.
+//!   on one input for that long, and the input is named. It is counted in
+//!   **the worker's own CPU time** (`/proc/self/task/<tid>/schedstat`),
+//!   so a worker the scheduler has not run makes no progress towards it;
+//!   on the wall clock, a loaded machine could starve a correct parse
+//!   past 2 s, and the harness's own control needed an instant input to
+//!   finish within 200 ms of wall clock
+//!   (docs/results-load-independence.md). A worker that blocks instead of
+//!   spinning accrues nothing, so 60 s of wall clock without progress is a
+//!   deadline too.
 //!
 //! Both are shown to fire on a control before they are trusted
 //! (`the_harness_names_*`), and the corpus test asserts it parsed every
@@ -42,14 +50,30 @@
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// What one armed parse may allocate in total.
 const CEILING: usize = 64 << 20;
-/// How long one input may go without finishing.
+/// How much CPU time one input may take without finishing.
 const DEADLINE: Duration = Duration::from_secs(2);
+/// How long, on the wall clock, a worker may make no progress and run
+/// no CPU either: a blocked worker, not a slow one.
+const BLOCKED: Duration = Duration::from_secs(60);
+
+/// The calling thread's id, from `/proc/thread-self` (`<pid>/task/<tid>`).
+fn tid() -> Option<u64> {
+    let link = std::fs::read_link("/proc/thread-self").ok()?;
+    link.file_name()?.to_str()?.parse().ok()
+}
+
+/// CPU time thread `tid` of this process has run, or `None` where there
+/// is no `/proc` (the deadline is then the wall clock's).
+fn cpu_of(tid: u64) -> Option<Duration> {
+    let s = std::fs::read_to_string(format!("/proc/self/task/{tid}/schedstat")).ok()?;
+    s.split_whitespace().next()?.parse().ok().map(Duration::from_nanos)
+}
 
 /// One worker's budget. Leaked, so the allocator can hold it as `'static`.
 struct Guard {
@@ -103,8 +127,9 @@ enum Outcome {
     Done(Vec<usize>),
     /// Input `input` crossed the ceiling.
     Ceiling { input: usize },
-    /// Input `input` made no progress for the deadline.
-    Deadline { input: usize },
+    /// Input `input` made no progress for the deadline; `blocked` when it
+    /// was the wall-clock backstop that fired, not the worker's CPU time.
+    Deadline { input: usize, blocked: bool },
     /// Input `input` panicked (the hook has printed the message).
     Panicked { input: usize },
 }
@@ -117,8 +142,10 @@ fn run(inputs: &[String], ceiling: usize, deadline: Duration, f: fn(&str) -> usi
     let inputs: Arc<Vec<String>> = Arc::new(inputs.to_vec());
     let results: Arc<Mutex<Vec<usize>>> = Arc::new(Mutex::new(Vec::with_capacity(inputs.len())));
     let progress = Arc::new(AtomicUsize::new(0));
-    let (w_inputs, w_results, w_progress) = (inputs.clone(), results.clone(), progress.clone());
+    let worker_tid = Arc::new(AtomicU64::new(0));
+    let (w_inputs, w_results, w_progress, w_tid) = (inputs.clone(), results.clone(), progress.clone(), worker_tid.clone());
     let worker = std::thread::spawn(move || {
+        w_tid.store(tid().unwrap_or(0), SeqCst);
         for (i, s) in w_inputs.iter().enumerate() {
             guard.spent.store(0, SeqCst);
             ARMED.with(|a| a.set(Some(guard)));
@@ -130,6 +157,12 @@ fn run(inputs: &[String], ceiling: usize, deadline: Duration, f: fn(&str) -> usi
     });
     let mut seen = 0;
     let mut since = Instant::now();
+    // The worker's CPU time at the last progress; `None` until it is known.
+    let cpu = || match worker_tid.load(SeqCst) {
+        0 => None,
+        t => cpu_of(t),
+    };
+    let mut since_cpu = cpu();
     loop {
         std::thread::sleep(Duration::from_millis(1));
         let at = progress.load(SeqCst);
@@ -144,11 +177,26 @@ fn run(inputs: &[String], ceiling: usize, deadline: Duration, f: fn(&str) -> usi
         if worker.is_finished() && progress.load(SeqCst) < inputs.len() {
             return Outcome::Panicked { input: at };
         }
+        let now_cpu = cpu();
         if at != seen {
             seen = at;
             since = Instant::now();
-        } else if since.elapsed() > deadline {
-            return Outcome::Deadline { input: at };
+            since_cpu = now_cpu;
+        } else {
+            let ran = match (since_cpu, now_cpu) {
+                (Some(a), Some(b)) => b.saturating_sub(a),
+                // No thread clock: the wall clock is all there is.
+                _ => since.elapsed(),
+            };
+            if since_cpu.is_none() {
+                since_cpu = now_cpu;
+            }
+            if ran > deadline {
+                return Outcome::Deadline { input: at, blocked: false };
+            }
+            if since.elapsed() > BLOCKED.max(deadline) {
+                return Outcome::Deadline { input: at, blocked: true };
+            }
         }
     }
 }
@@ -198,7 +246,7 @@ fn every_corpus_input_terminates_with_an_error() {
         Outcome::Ceiling { input } => {
             panic!("ceiling: {} allocated over {CEILING} B -- {:?}", names[input], inputs[input])
         }
-        Outcome::Deadline { input } => {
+        Outcome::Deadline { input, .. } => {
             panic!("deadline: {} ran past {DEADLINE:?} -- {:?}", names[input], inputs[input])
         }
         Outcome::Panicked { input } => panic!("panicked: {} -- {:?}", names[input], inputs[input]),
@@ -237,7 +285,9 @@ fn the_harness_names_a_parse_past_the_deadline() {
     let out = run(&["a".into(), "b".into()], CEILING, Duration::from_millis(200), |s| if s == "b" { spin(s) } else { 0 });
     STOP.store(true, SeqCst);
     println!("{out:?}");
-    assert!(matches!(out, Outcome::Deadline { input: 1 }), "want the deadline on input 1, got {out:?}");
+    // The CPU deadline, not the backstop: a thread clock that never moved
+    // would still end the spin, 60 s later, by the wall clock.
+    assert!(matches!(out, Outcome::Deadline { input: 1, blocked: false }), "want the CPU deadline on input 1, got {out:?}");
 }
 
 // --- the seeded mutator -------------------------------------------------
@@ -344,7 +394,7 @@ fn a_seeded_fuzz_run_terminates_on_every_input() {
             assert!(errs.len() >= FLOOR, "{} inputs parsed, under the floor of {FLOOR}", errs.len());
         }
         Outcome::Ceiling { input } => panic!("ceiling: fuzz input {input} -- {:?}", inputs[input]),
-        Outcome::Deadline { input } => panic!("deadline: fuzz input {input} -- {:?}", inputs[input]),
+        Outcome::Deadline { input, .. } => panic!("deadline: fuzz input {input} -- {:?}", inputs[input]),
         Outcome::Panicked { input } => panic!("panicked: fuzz input {input} -- {:?}", inputs[input]),
     }
 }
@@ -396,7 +446,7 @@ fn regenerate(dir: &str) {
     while from < inputs.len() {
         match run(&inputs[from..], REGEN_CEILING, REGEN_DEADLINE, compile_errors) {
             Outcome::Done(_) => break,
-            Outcome::Ceiling { input } | Outcome::Deadline { input } | Outcome::Panicked { input } => {
+            Outcome::Ceiling { input } | Outcome::Deadline { input, .. } | Outcome::Panicked { input } => {
                 failing.push(inputs[from + input].clone());
                 from += input + 1;
             }
