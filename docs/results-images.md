@@ -607,8 +607,25 @@ test allows 1 MiB.
 `benches --features image --bin gif_playback`: 120 frames of 480 × 270,
 80,104 B encoded, decoded whole **holds 62,208,000 B**; a player that
 decoded on demand would hold one 518,400 B canvas. **K92.71 fired** on
-its playback row: stepping to the next frame costs TIMING-E. The
+its playback row: stepping to the next frame costs **6.3 to 6.6 ns from the frames decoded whole against at least
+169,896 ns decoding on demand** (two invocations, quiet, load 0.80;
+143.5 µs in a first, loaded reading). The
 on-demand row is a lower bound (the whole decode per frame, its frame
 copies subtracted), so the measured gap is the least such a player
 costs. Frames decoded whole stay the only animated path, and the bytes
 they hold are now bounded by the limit the application passes.
+
+### Pixel offsets in `usize` (R-g-close-69)
+
+With the limit the caller's, nothing kept a GIF frame under 2³⁰ pixels,
+and the compositor computed each pixel's offset as
+`((y * w + x) * 4) as usize` in `u32`, which wraps there: a panic, or a
+pixel written in the wrong place. The offsets are `usize` now
+(`decode::px_at`), and a screen or a frame whose bytes do not fit a
+`usize` is refused before anything is indexed (`byte_len`, T92.48's).
+The whole decode that would reach it needs a frame of more than 4 GiB,
+so the showing is at the arithmetic, a unit test in `image.rs`: the last
+pixel of a 40000 × 40000 frame is at byte 6,399,999,996, which the
+`u32` form put at 2,105,032,700 (the assertion is red by name with the
+`u32` form injected). On a 32-bit target `byte_len` refuses such a frame
+first.

@@ -298,6 +298,18 @@ mod decode {
 
     impl std::error::Error for ImageError {}
 
+    /// The byte offset of pixel `(x, y)` in an RGBA buffer `w` pixels
+    /// wide — **in `usize`** (M92/T92.72, R-g-close-69). It was
+    /// `((y * w + x) * 4) as usize` in `u32`, which wraps once a frame
+    /// passes 2³⁰ pixels (a 40000 × 40000 GIF frame, which a caller's
+    /// limit may now allow): a panic, or a pixel written at the wrong
+    /// place. The caller has checked the buffer's size with `byte_len`,
+    /// so the offset of a pixel inside it cannot overflow.
+    #[inline]
+    pub(super) fn px_at(x: u32, y: u32, w: u32) -> usize {
+        (y as usize * w as usize + x as usize) * 4
+    }
+
     /// Whether `frames` RGBA frames of `w × h` exceed `limit` bytes.
     fn too_large(w: u32, h: u32, frames: usize, limit: usize) -> bool {
         (w as usize).saturating_mul(h as usize).saturating_mul(4).saturating_mul(frames) > limit
@@ -415,13 +427,18 @@ mod decode {
         if too_large(w, h, 1, limit) {
             return Err(ImageError::TooLarge { w, h, frames: 1, limit });
         }
-        let n = w as usize * h as usize * 4;
+        // Both sizes are refused before anything is indexed if their bytes
+        // do not fit a `usize` (M92/T92.72, R-g-close-69), so every offset
+        // `px_at` computes inside them fits one too.
+        let Some(n) = super::byte_len(w, h) else {
+            return Err(ImageError::TooLarge { w, h, frames: 1, limit });
+        };
         let mut canvas = vec![0u8; n];
         let mut frames = Vec::new();
         let mut delays_ms = Vec::new();
         // The decoder's frame is read into this, one buffer reused, after
         // the frame's size is known and checked against what is left
-        // (M92/T92.71): `read_next_frame` allocated the frame's buffer
+        // (M92/T92.71): the decoder's own frame read allocated the frame's buffer
         // before anything here could ask whether it fit.
         let mut scratch: Vec<u8> = Vec::new();
         loop {
@@ -443,7 +460,10 @@ mod decode {
             // canvas, the frame's own buffer and the decoder's buffer of
             // its palette indices (a byte a pixel), the frame about to be
             // answered and, for `Previous`, the canvas's copy.
-            let frame_bytes = (fw as usize).saturating_mul(fh as usize).saturating_mul(5);
+            let Some(frame_rgba) = super::byte_len(fw, fh) else {
+                return Err(ImageError::TooLarge { w: fw, h: fh, frames: 1, limit });
+            };
+            let frame_bytes = frame_rgba.saturating_add(frame_rgba / 4);
             if frame_bytes.saturating_add(n) > limit {
                 return Err(ImageError::TooLarge { w: fw, h: fh, frames: 1, limit });
             }
@@ -455,7 +475,7 @@ mod decode {
             scratch.resize(dec.buffer_size(), 0);
             dec.read_into_buffer(&mut scratch).map_err(mal)?;
             let saved = previous.then(|| canvas.clone());
-            if scratch.len() < fw as usize * fh as usize * 4 {
+            if scratch.len() < frame_rgba {
                 return Err(ImageError::Malformed(format!(
                     "a frame of {} bytes for {fw}x{fh}",
                     scratch.len()
@@ -465,9 +485,9 @@ mod decode {
             for y in 0..fh {
                 for x in 0..fw {
                     let (cx, cy) = (fx + x, fy + y);
-                    let s = ((y * fw + x) * 4) as usize;
+                    let s = px_at(x, y, fw);
                     if visible(cx, cy) && scratch[s + 3] != 0 {
-                        let d = ((cy * w + cx) * 4) as usize;
+                        let d = px_at(cx, cy, w);
                         canvas[d..d + 4].copy_from_slice(&scratch[s..s + 4]);
                     }
                 }
@@ -478,7 +498,7 @@ mod decode {
                 gif::DisposalMethod::Background => {
                     for y in fy..(fy + fh).min(h) {
                         for x in fx..(fx + fw).min(w) {
-                            let d = ((y * w + x) * 4) as usize;
+                            let d = px_at(x, y, w);
                             canvas[d..d + 4].fill(0);
                         }
                     }
@@ -492,5 +512,24 @@ mod decode {
             return Err(ImageError::Malformed("a GIF with no frames".into()));
         }
         Ok(DecodedImage { w, h, frames, delays_ms })
+    }
+}
+
+/// M92/T92.72 (R-g-close-69): a pixel's offset past 2³⁰ pixels. The
+/// whole decode that reaches it needs a frame of more than 4 GiB, which a
+/// test cannot hold, so the arithmetic is held here: the last pixel of a
+/// 40000 × 40000 frame (GIF sides go to 65,535) is at byte 6,399,999,996,
+/// which the `u32` form wrapped to 2,105,032,700.
+#[cfg(all(test, feature = "image"))]
+mod offsets {
+    #[test]
+    fn a_pixel_offset_past_two_to_the_thirty_does_not_wrap() {
+        let (x, y, w) = (39_999u32, 39_999u32, 40_000u32);
+        let got = super::decode::px_at(x, y, w);
+        let wrapped = (y.wrapping_mul(w).wrapping_add(x)).wrapping_mul(4) as usize;
+        println!("pixel ({x}, {y}) of a {w}-wide frame: byte {got}, the u32 form's {wrapped}");
+        assert_eq!(got, 6_399_999_996usize, "the offset wrapped");
+        assert_ne!(got, wrapped, "setup: the u32 form does not wrap here");
+        assert_eq!(super::byte_len(w, w), Some(6_400_000_000), "setup: the frame's bytes fit a usize");
     }
 }
