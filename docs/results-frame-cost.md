@@ -626,6 +626,26 @@ matter.
   buffer that holds nothing known. On Android that is softbuffer's own
   per-pixel swizzle as well, which is not this crate's code (T92.55).
 
+**Timed, and loaded.** The `#[ignore]`d arm in the same test file: a
+1920 x 1080 window whose buffers are always age 0, 200 frames that each
+show or hide a field's caret, the median of the present call (raster and
+copy). Eight interleaved runs a side, the parent's one answer (the
+injection's build) against T92.66's, `--release`, under
+`scripts/bench_lock.sh`. The machine did not fall under a load of 1.0 in
+a twenty-minute wait; the run read **LOADED** (load 9.68 before, 11.71
+after), so these are a record, not a ruling (the task has no kill).
+
+| side | px rastered a frame | medians of the eight runs, µs |
+|---|---:|---|
+| before (raster at the buffer's age) | 2,073,600 | 1,117.7, 1,179.7, 1,801.3, 1,118.9, 1,149.5, 1,182.7, 1,223.7, 1,094.7 |
+| T92.66 | 3,004 | 1,084.5, 1,197.7, 1,033.0, 1,058.0, 1,015.3, 4,767.0, 945.9, 1,011.6 |
+
+- The scene is a sparse one (three widgets on a page), so a whole raster
+  is mostly the clear, and the frame is dominated by the whole copy that
+  age 0 still needs: about a tenth is saved here, at a raster 690 times
+  smaller. A scene with more to draw saves its whole raster; the copy is
+  what stays, and on Android softbuffer's swizzle beside it (T92.55).
+
 ## One frame loop — M92/T92.34 (2026-11-18)
 
 `Host::pump_with` and `Host::tick` are `fulgurite::driver::Driver`'s
