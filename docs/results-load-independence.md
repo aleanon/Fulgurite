@@ -81,7 +81,7 @@ by one.
 
 | leg | check | what depends on load | class | status |
 |---|---|---|---|---|
-| launcher `scripts/live/launch.py` | `app.quit` exits within 2000 ms | wall-clock exit time; every `--stop quit` leg | C: the exit within 60 s (`QUIT_HANG_S`), its time printed | fixed |
+| launcher `scripts/live/launch.py` | `app.quit` exits within 2000 ms | wall-clock exit time; every `--stop quit` leg | C: the exit within 60 s (the launcher's quit ceiling), its time printed | fixed |
 | `live-gate` (all three), `ui_check.py` | click-to-present latency at most 100 ms; frame p95 at most 16 ms | measured latencies | M: judged under `FULGURITE_MEASURE=1` (`just ui-budgets`); the gate keeps "every click's frame carried its latency" and "the frames were timed" | fixed |
 | `wake-gate` | a send wakes an idle window | a 5 s deadline counted from process start, so it includes window creation | C: 60 s, the launcher's 120 s | fixed |
 | `tasks-drive` | ticks, cancels, settles | tick counts within one of the wall clock's periods; a cancel or a settle read must land inside a 400 ms job; 4 s settles | R: the tick floors are half the periods (the defect reads about one); the 400 ms-job reads stay, see below | fixed in part |
