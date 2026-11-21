@@ -838,9 +838,6 @@ mod counting {
         fn name(&self) -> &str {
             &self.name
         }
-        fn vsync(&self) -> bool {
-            self.inner.vsync()
-        }
         fn lost(&self) -> bool {
             self.inner.lost()
         }

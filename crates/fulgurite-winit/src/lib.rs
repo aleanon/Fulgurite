@@ -300,16 +300,15 @@ fn resume_backend(
 
 /// One refresh of the monitor `window` is on — what [`pacing::next`]
 /// paces a moving frame by. When the platform does not say (winit's
-/// Android back end never does), a vsynced backend's present paces it and
-/// any other is paced at 60 Hz: [`pacing::interval`] (M92/T92.56,
-/// R-g-mob-11).
-fn display_interval(window: &Window, vsync: bool) -> std::time::Duration {
+/// Android back end never does, nor Xephyr), 60 Hz on every backend:
+/// [`pacing::interval`] (M92/T92.56, R-g-mob-11; R-g-close-66).
+fn display_interval(window: &Window) -> std::time::Duration {
     let rate = window
         .current_monitor()
         .and_then(|m| m.refresh_rate_millihertz())
         .filter(|&mhz| mhz > 0)
         .map(|mhz| std::time::Duration::from_micros(1_000_000_000 / mhz as u64));
-    pacing::interval(rate, vsync)
+    pacing::interval(rate)
 }
 
 /// The backend half of `suspended`: take the images back, then drop the
@@ -1554,7 +1553,7 @@ impl Win {
         // since M91/T91.41, and one presented on any backend since
         // T91.85, because a GPU swapchain's FIFO is not paced on a server
         // that sends no vblank.
-        let interval = display_interval(&window, slot.backend.as_ref().is_some_and(|b| b.vsync()));
+        let interval = display_interval(&window);
         slot.interval = interval;
         let next = pacing::next(pacing::Asked {
             moving: animating,
@@ -4058,9 +4057,6 @@ mod tests {
         fn name(&self) -> &str {
             "offscreen"
         }
-        fn vsync(&self) -> bool {
-            false
-        }
         fn lost(&self) -> bool {
             false
         }
@@ -4131,9 +4127,6 @@ mod tests {
             }
             fn name(&self) -> &str {
                 "told"
-            }
-            fn vsync(&self) -> bool {
-                false
             }
             fn lost(&self) -> bool {
                 false
@@ -4508,9 +4501,6 @@ mod tests {
         fn name(&self) -> &str {
             "fake"
         }
-        fn vsync(&self) -> bool {
-            false
-        }
         fn lost(&self) -> bool {
             false
         }
@@ -4622,9 +4612,6 @@ mod tests {
             }
             fn name(&self) -> &str {
                 "drawn"
-            }
-            fn vsync(&self) -> bool {
-                false
             }
             fn lost(&self) -> bool {
                 false

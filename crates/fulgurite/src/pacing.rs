@@ -145,20 +145,19 @@ pub fn input_wait(since_present: Option<Duration>, interval: Duration) -> Option
 ///
 /// `rate` is one refresh of the display, when the platform reports one:
 /// that is the interval, on every backend ([`next`]). With no rate,
-/// `vsync` says whether the backend's present waits for the refresh
-/// itself: then nothing is waited here (`ZERO`) and the present paces the
-/// frame; otherwise [`FALLBACK_INTERVAL`], 60 Hz's, which pinned every
-/// Android window to 60 Hz before T92.56 whatever its display or backend.
-pub fn interval(rate: Option<Duration>, vsync: bool) -> Duration {
-    match rate {
-        Some(r) => r,
-        None if vsync => Duration::ZERO,
-        None => FALLBACK_INTERVAL,
-    }
+/// [`FALLBACK_INTERVAL`], 60 Hz's, **on every backend** (M92/T92.80's
+/// close, R-g-close-66): T92.56 let a backend that said its present waits
+/// for the refresh pace itself (`ZERO`), and on a server that sends no
+/// vblank (Xephyr) the GPU's FIFO did not wait, so a moving frame
+/// presented 208.5 times a second against a bound of 75. A backend's
+/// claim to wait for vblank is not trusted for pacing, as M91's
+/// R-close-7 ruled for the deadline.
+pub fn interval(rate: Option<Duration>) -> Duration {
+    rate.unwrap_or(FALLBACK_INTERVAL)
 }
 
-/// The interval a moving frame waits when the platform reports no rate
-/// and the backend does not wait for one: 60 Hz's.
+/// The interval a moving frame waits when the platform reports no rate:
+/// 60 Hz's.
 pub const FALLBACK_INTERVAL: Duration = Duration::from_micros(16_667);
 
 /// A deadline in milliseconds, as a [`Duration`]: the frame clocks'
@@ -318,27 +317,22 @@ mod tests {
         assert_eq!(next(asked(true, false, None)).frame_in, Some(IV), "a visible animation is paced as before");
     }
 
-    /// **With no refresh rate, a vsynced backend paces itself** —
-    /// M92/T92.56 (R-g-mob-11). A moving frame with no deadline: on a
-    /// display that reports 120 Hz it waits 8.3 ms on any backend; with no
-    /// rate, a vsynced backend's frame is asked at once (its present
-    /// blocks to the refresh) and any other waits 60 Hz's. Before T92.56
-    /// the window answered 16.667 ms for every frame with no rate, which
-    /// is the injection: `interval` ignoring `vsync`.
+    /// **The display's rate paces a moving frame, and 60 Hz's without
+    /// one** — M92/T92.56 (R-g-mob-11), revised by R-g-close-66. A moving
+    /// frame with no deadline waits 8.3 ms on a display that reports
+    /// 120 Hz, and with no rate 60 Hz's, whatever the backend. T92.56's
+    /// rule asked a vsynced backend's frame at once with no rate, and a
+    /// GPU window on Xephyr presented 208.5 times a second; that rule is
+    /// the injection (`interval` answering `ZERO` with no rate): "a moving
+    /// frame waited Some(0ns)".
     #[test]
-    fn with_no_rate_a_vsynced_backend_paces_itself() {
+    fn with_no_rate_a_moving_frame_waits_sixty_hertz() {
         let hz120 = Duration::from_micros(8_333);
-        let cases = [
-            (Some(hz120), true, hz120),
-            (Some(hz120), false, hz120),
-            (None, true, Duration::ZERO),
-            (None, false, FALLBACK_INTERVAL),
-        ];
-        for (rate, vsync, want) in cases {
-            let iv = interval(rate, vsync);
+        for (rate, want) in [(Some(hz120), hz120), (None, FALLBACK_INTERVAL)] {
+            let iv = interval(rate);
             let n = next(Asked { moving: true, deferred: false, deadline: None, poll: None, interval: iv, visible: true });
-            println!("rate {rate:?}, vsync {vsync}: interval {iv:?}, the next frame in {:?} (want {want:?})", n.frame_in);
-            assert_eq!(n.frame_in, Some(want), "rate {rate:?}, vsync {vsync}: a moving frame waited {:?}", n.frame_in);
+            println!("rate {rate:?}: interval {iv:?}, the next frame in {:?} (want {want:?})", n.frame_in);
+            assert_eq!(n.frame_in, Some(want), "rate {rate:?}: a moving frame waited {:?}", n.frame_in);
         }
     }
 
@@ -416,7 +410,8 @@ mod tests {
     /// — M92/T92.67 (R-g-desk-7). Input 5 ms after a present waits the
     /// other 11.667; input a whole interval or more after one, or on a
     /// surface that never presented, draws at once; and with no interval
-    /// (a vsynced backend with no rate) nothing waits. The injection is the
+    /// nothing waits (no window asks for one since R-g-close-66; the case
+    /// stays, for the function's own contract). The injection is the
     /// window before T92.67: always at once.
     #[test]
     fn input_waits_out_the_interval_of_the_last_present() {

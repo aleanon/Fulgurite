@@ -50,9 +50,6 @@ pub struct GpuBackend {
     /// windows of `just resume-drive`'s `two-windows-gpu` leg came back
     /// one flat colour (100% of their pixels differing).
     fresh: bool,
-    /// Whether the surface's present mode waits for the refresh
-    /// (`Backend::vsync`): the program's `GpuOptions::present`, M92/T92.81.
-    vsync: bool,
 }
 
 impl GpuBackend {
@@ -79,7 +76,6 @@ impl GpuBackend {
             masks_logged: false,
             shot: Vec::new(),
             fresh: true,
-            vsync: waits(target.gpu.present),
         })
     }
 
@@ -122,20 +118,12 @@ impl GpuBackend {
             masks_logged: false,
             shot: Vec::new(),
             fresh: true,
-            vsync: waits(target.gpu.present),
         })
     }
 
     pub fn gpu_mut(&mut self) -> &mut Gpu {
         &mut self.gpu
     }
-}
-
-/// Whether a present in `mode` waits for the display's refresh: the two
-/// vsynced modes do; mailbox replaces a queued frame instead of waiting,
-/// and the others do not wait.
-fn waits(mode: crate::GpuPresent) -> bool {
-    matches!(mode, crate::GpuPresent::AutoVsync | crate::GpuPresent::Fifo)
 }
 
 impl Backend for GpuBackend {
@@ -325,13 +313,6 @@ impl Backend for GpuBackend {
         &self.name
     }
 
-    /// A window surface is configured `AutoVsync` by default
-    /// (`fulgurite_wgpu`), so a present waits for the refresh where the
-    /// platform delivers one; a program's `GpuOptions::present` may say
-    /// otherwise (M92/T92.81), and then this does.
-    fn vsync(&self) -> bool {
-        self.vsync
-    }
     /// **The shared context's answer** (M92/T92.80, R-g-gpu-2): every
     /// window on the device says `true` once any of them saw it go, so the
     /// window moves them all, the idle ones included.

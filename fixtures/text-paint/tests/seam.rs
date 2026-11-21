@@ -347,9 +347,6 @@ impl Backend for Headless {
     fn name(&self) -> &str {
         "headless"
     }
-    fn vsync(&self) -> bool {
-        false
-    }
     fn lost(&self) -> bool {
         false
     }
@@ -389,9 +386,6 @@ impl<B: Backend> Backend for Wrapping<B> {
     }
     fn name(&self) -> &str {
         self.0.name()
-    }
-    fn vsync(&self) -> bool {
-        self.0.vsync()
     }
     fn lost(&self) -> bool {
         self.0.lost()
@@ -438,9 +432,11 @@ fn a_wrapper_backend_forwards_the_fonts_it_is_told() {
     assert_eq!(differing(&none, &blocks), 0, "told there is no face, the wrapper's backend did not go back to blocks");
 }
 
-/// A backend whose `vsync` and `lost` answer as it was built: `(inner,
-/// vsync, lost)`. What the two forwarding tests below wrap.
-struct Answering(Headless, bool, bool);
+/// A backend whose `lost` answers as it was built: `(inner, lost)`. What
+/// the forwarding test below wraps. It held `vsync` too until
+/// R-g-close-66 removed the vsync method: pacing trusts no backend's claim
+/// to wait for the display.
+struct Answering(Headless, bool);
 impl Backend for Answering {
     fn resize(&mut self, width: u32, height: u32) -> bool {
         self.0.resize(width, height)
@@ -472,29 +468,8 @@ impl Backend for Answering {
     fn name(&self) -> &str {
         "answering"
     }
-    fn vsync(&self) -> bool {
-        self.1
-    }
     fn lost(&self) -> bool {
-        self.2
-    }
-}
-
-/// **A wrapper backend forwards whether its present waits for the
-/// display** — M92/T92.56 (R-g-mob-11), rule 4. `Backend::vsync` is read
-/// where the platform reports no refresh rate (Android): a wrapper that
-/// answered for itself would pace a phone's GPU at a guessed 60 Hz, or
-/// spin a software window. Both answers are wrapped, so an injection that
-/// returns either constant fails one of them.
-///
-/// *Injection:* `Wrapping::vsync` answering `false` -- "the wrapper said
-/// false where the backend it wraps said true".
-#[test]
-fn a_wrapper_backend_forwards_its_vsync() {
-    for inner in [true, false] {
-        let w = Wrapping(Answering(Headless(Offscreen::new(8, 8, None)), inner, false));
-        println!("inner vsync {inner}: the wrapper says {}", w.vsync());
-        assert_eq!(w.vsync(), inner, "the wrapper said {} where the backend it wraps said {inner}", w.vsync());
+        self.1
     }
 }
 
@@ -509,7 +484,7 @@ fn a_wrapper_backend_forwards_its_vsync() {
 #[test]
 fn a_wrapper_backend_forwards_its_loss() {
     for inner in [true, false] {
-        let w = Wrapping(Answering(Headless(Offscreen::new(8, 8, None)), false, inner));
+        let w = Wrapping(Answering(Headless(Offscreen::new(8, 8, None)), inner));
         println!("inner lost {inner}: the wrapper says {}", w.lost());
         assert_eq!(w.lost(), inner, "the wrapper said {} where the backend it wraps said {inner}", w.lost());
     }

@@ -2450,6 +2450,19 @@ R-g-mob-11). Row and cell metrics are private constants under a 44 to
     T92.35 has no moving frame to pace, so the showing is
     `pacing::tests::with_no_rate_a_vsynced_backend_paces_itself`, red with
     `vsync` ignored ("a moving frame waited Some(16.667ms)").
+  - **Reversed 2026-11-21 (R-g-close-66, the coordinator's ruling after
+    M91's R-close-7).** Trusting a backend to pace itself was wrong: on
+    Xephyr, which reports no rate and sends no vblank, `present-rate`'s
+    GPU leg presented 208.5 times a second against its bound of 75.
+    `pacing::interval` takes the rate alone, and with none every backend
+    waits `FALLBACK_INTERVAL`. `Backend::vsync` and its implementors are
+    gone (D4), since nothing but pacing read it. The window's fixture's
+    vsync test went with it. The pacing test is
+    `with_no_rate_a_moving_frame_waits_sixty_hertz`, red with T92.56's
+    rule put back ("a moving frame waited Some(0ns)"). Live
+    (`just present-rate`, `:73`, llvmpipe's Vulkan): 208.5 presents a
+    second, then 55.4. On a phone with no reported rate the GPU now paces
+    at 60 Hz, which R-g-mob-11's device half has to re-read.
   - R-g-close-40: `FULGURITE_SHOT` asks the program's renderer, handed a
     target with no window, and the canvas draws only when there is none
     or it answers `None`. `fixtures/renderer-seam/tests/shot.rs`: 0 of

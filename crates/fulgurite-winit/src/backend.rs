@@ -146,10 +146,6 @@ impl Backend for Software {
         &self.name
     }
 
-    /// softbuffer's present does not wait for the display.
-    fn vsync(&self) -> bool {
-        false
-    }
     /// Memory it owns and a softbuffer surface: no device to lose.
     fn lost(&self) -> bool {
         false

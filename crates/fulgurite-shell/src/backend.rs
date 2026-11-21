@@ -296,17 +296,11 @@ pub trait Backend {
     /// should not have to guess which renderer they got.
     fn name(&self) -> &str;
 
-    /// **Whether a present waits for the display's refresh** — M92/T92.56
-    /// (R-g-mob-11): a vsynced swapchain's. Read only where the platform
-    /// reports no refresh rate (winit's Android back end reports none):
-    /// there a vsynced backend paces a moving frame by its present, and
-    /// any other is paced at 60 Hz (`fulgurite::pacing::interval`). Where a
-    /// rate is reported the deadline paces every backend, because a FIFO
-    /// on a server that sends no vblank is not paced (T91.85). **Required**:
-    /// a wrapper that inherited `false` would pace a phone's GPU at the
-    /// guessed rate, and one that inherited `true` would spin a software
-    /// window.
-    fn vsync(&self) -> bool;
+    // No `vsync` since R-g-close-66 (M92): T92.56 paced a backend that
+    // said its present waits for the refresh by that present, and a GPU
+    // window on a server that sends no vblank presented 208.5 times a
+    // second. Every backend is paced by the display's rate, or 60 Hz's
+    // without one (`fulgurite::pacing::interval`).
 
     /// **Whether the device this backend draws with is gone** — M92/T92.80
     /// (R-g-gpu-2): a driver reset, a GPU unplugged or switched, memory
