@@ -235,3 +235,109 @@ fn an_applied_message_marks_everything() {
     assert_eq!(h.app.got, 9, "setup: the message did not land");
     assert_eq!(h.last_marks(), ALL, "path 5: an applied message still marks everything");
 }
+
+// ---- M92/T92.62 (b): handled, with no application code run -----------
+//
+// R-g-frame-4. An unsplit application marked everything for any handled
+// event, and dispatch reports one bool for "a node took it", "dispatch
+// took it for itself" and "an application handler ran". Only the last
+// can write anything outside the consuming nodes. Since T92.62 the pass
+// says which (`Consumed::ran`): a modifier key, which dispatch takes and
+// no node consumes, marks nothing and the frame is idle; a wheel a
+// `ScrollView` takes marks the scroller; a click whose handler runs still
+// marks everything (the accepting leg, `a_handled_event_narrows_only_for_a_split_application`
+// above).
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Rows {
+    a: Fixed,
+    b: Fixed,
+    c: Fixed,
+    d: Fixed,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct WUi {
+    #[widget_id("scroll")]
+    scroll: ScrollView<Rows>,
+    #[widget_id("label")]
+    label: Label,
+    #[widget_id("go")]
+    go: Button<Wheel>,
+}
+
+/// Unsplit, with a handler, so a consumed event used to mark it all.
+#[derive(DeriveApp, Default)]
+struct Wheel {
+    #[tree]
+    ui: WUi,
+    clicks: u32,
+}
+
+fn wheel<I: Invalidation>() -> Host<Wheel, Incremental, I> {
+    let mut w = Wheel::default();
+    for f in [&mut w.ui.scroll.content.a, &mut w.ui.scroll.content.b, &mut w.ui.scroll.content.c, &mut w.ui.scroll.content.d] {
+        *f = Fixed { w: 100.0, h: 60.0 };
+    }
+    w.ui.label.set("beside");
+    w.ui.go.label = "go";
+    w.ui.go.on_click = Some(|a: &mut Wheel, _: &EventCtx| a.clicks += 1);
+    let mut h: Host<Wheel, Incremental, I> = Host::new(w, 200, 300);
+    h.set_stylesheet(&[fulgurite::style::Rule::new(
+        fulgurite::style::Selector::Id("scroll"),
+        fulgurite::style::Patch::new().height(fulgurite::style::Length::Fixed(100.0)),
+    )]);
+    h.pump();
+    h.pump();
+    h
+}
+
+#[test]
+fn a_modifier_key_marks_nothing_in_an_unsplit_application() {
+    let mut h: Host<Wheel, Incremental, Boundaries<16>> = wheel();
+    let before = h.pass_counts();
+    h.post(fulgurite::Event::Modifiers(fulgurite::event::Mods::SHIFT));
+    let handled = h.pump();
+    let d = h.pass_counts().since(before);
+    println!("shift, unsplit: handled {handled}, marks {:?}, skipped {} (want all false and 1 skipped)", h.last_marks(), d.skipped);
+    assert!(handled, "setup: dispatch did not take the modifier change, so nothing here was handled");
+    assert!(!h.last_marks().all, "a modifier key marked an unsplit application's whole tree");
+    assert_eq!(d.skipped, 1, "a modifier key's frame was not idle");
+}
+
+#[test]
+fn a_wheel_a_scroller_takes_marks_the_scroller_in_an_unsplit_application() {
+    let mut h: Host<Wheel, Incremental, Boundaries<16>> = wheel();
+    let mut e: Host<Wheel, Incremental, Everything> = wheel();
+    let i = fulgurite::style::index_of_wid(<WUi as Widget>::SUB_TABLE, "scroll").unwrap();
+    let s = h.states[i];
+    let (x, y) = (s.pos.x + s.size.w / 2.0, s.pos.y + s.size.h / 2.0);
+    let first = h.states[i + 2].pos.y;
+    let ev = fulgurite::Event::Scroll { x, y, dx: fulgurite::event::Pan::ZERO, dy: -30.0 };
+    h.post(ev);
+    e.post(ev);
+    let handled = h.pump();
+    e.pump();
+    let moved = first - h.states[i + 2].pos.y;
+    println!("wheel over the scroller, unsplit: handled {handled}, moved {moved} px, marks {:?} (want one range)", h.last_marks());
+    assert!(handled && moved > 0.0, "setup: the scroller did not take the wheel ({moved} px)");
+    assert_eq!(h.last_marks(), Marks { all: false, ranges: 1 }, "a wheel the scroller took marked more than the scroller");
+    for (k, (a, b)) in h.states.iter().zip(&e.states).enumerate() {
+        assert_eq!((a.size, a.pos), (b.size, b.pos), "node {k}: the narrowed frame differs from Everything's");
+    }
+    assert_eq!(h.list.hash_from(0), e.list.hash_from(0), "the narrowed frame's list differs from Everything's");
+}
+
+#[test]
+fn a_click_whose_handler_runs_still_marks_everything_unsplit() {
+    let mut h: Host<Wheel, Incremental, Boundaries<16>> = wheel();
+    let i = fulgurite::style::index_of_wid(<WUi as Widget>::SUB_TABLE, "go").unwrap();
+    let s = h.states[i];
+    h.click(s.pos.x + s.size.w / 2.0, s.pos.y + s.size.h / 2.0);
+    h.pump();
+    assert_eq!(h.app.clicks, 1, "setup: the click did not land");
+    println!("click with a handler, unsplit: marks {:?}", h.last_marks());
+    assert_eq!(h.last_marks(), ALL, "a handler that ran in an unsplit application did not mark everything");
+}

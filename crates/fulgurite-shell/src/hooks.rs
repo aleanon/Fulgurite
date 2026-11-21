@@ -236,23 +236,29 @@ impl<A: App> HostHooks<'_, A> {
     /// is take-once, so asking again is free of effect. On overflow the
     /// whole table is walked once. **Nothing is asked without a hook**,
     /// which is what K90b measures.
-    fn take_menus(&mut self, app: &mut A, consumed: &pass::Consumed) {
+    /// Whether the menu hook ran for an entry chosen (M92/T92.62: an
+    /// application handler, which an unsplit application marks whole).
+    fn take_menus(&mut self, app: &mut A, consumed: &pass::Consumed) -> bool {
         if self.on_menu.is_none() {
-            return;
+            return false;
         }
+        let mut ran = false;
         if consumed.overflowed() {
             for n in 0..<A::Tree as Widget>::NODE_COUNT {
                 if let Some(id) = fulgurite::widget::Node::node_mut(app.tree_mut(), n).take_menu() {
                     self.menu_hook(app, id);
+                    ran = true;
                 }
             }
         } else {
             for &n in consumed.nodes() {
                 if let Some(id) = fulgurite::widget::Node::node_mut(app.tree_mut(), n as usize).take_menu() {
                     self.menu_hook(app, id);
+                    ran = true;
                 }
             }
         }
+        ran
     }
 
     /// Start what appeared, stop what vanished, leave the rest alone.
@@ -379,10 +385,8 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
     /// A drawn menu's choice, from the node that consumed it — asked
     /// only with a hook installed (K90b: the test is here, at the call,
     /// so a program with no menus never makes the call).
-    fn claimed(&mut self, cx: &mut Cx<'_, A, I>, by: &pass::Consumed) {
-        if self.on_menu.is_some() {
-            self.take_menus(cx.app, by);
-        }
+    fn claimed(&mut self, cx: &mut Cx<'_, A, I>, by: &pass::Consumed) -> bool {
+        self.on_menu.is_some() && self.take_menus(cx.app, by)
     }
 
     /// **A key press nothing took is the application's** — M60/T60.1

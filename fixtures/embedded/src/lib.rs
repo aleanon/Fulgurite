@@ -763,7 +763,9 @@ impl<A: fulgurite::App, I: fulgurite::Invalidation, S: Painter> fulgurite::drive
     fn app_event(&mut self, _: &mut fulgurite::driver::Cx<'_, A, I>, _: &Event) -> bool {
         false
     }
-    fn claimed(&mut self, _: &mut fulgurite::driver::Cx<'_, A, I>, _: &pass::Consumed) {}
+    fn claimed(&mut self, _: &mut fulgurite::driver::Cx<'_, A, I>, _: &pass::Consumed) -> bool {
+        false
+    }
     fn unclaimed(&mut self, _: &mut fulgurite::driver::Cx<'_, A, I>, _: &Event) -> bool {
         false
     }

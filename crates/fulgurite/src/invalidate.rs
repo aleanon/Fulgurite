@@ -85,6 +85,9 @@
 //! style dims or blends on hover, a container, or one under an ancestor
 //! carrying `NodeDesc::READS_HOVER` (`crate::driver::shows_hover`). A
 //! hover between two plain labels marks nothing and the frame is idle.
+//! And **a handled event marks the whole tree only when application code
+//! ran** (`crate::pass::Consumed::ran`): a wheel a scroller took marks the
+//! scroller, split or not.
 
 use core::ops::Range;
 

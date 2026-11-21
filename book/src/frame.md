@@ -85,6 +85,13 @@ bindings that run next say what else changed (M29/T29.6). On the grid fixture th
 frame on the narrowed figure instead of the whole-tree one
 (`docs/results-damage-precision.md` T29.6).
 
+**An event no handler answered marks only what consumed it, split or
+not** (M92/T92.62). A widget's `on_event` has only `&mut self`, so a
+wheel a scroller took changed the scroller; a modifier key dispatch took
+for itself changed nothing. The pass says when application code ran
+(`Consumed::ran`), and only that marks an unsplit application's whole
+tree.
+
 So an unsplit application degrades to a whole-tree walk rather than to a
 wrong frame, and a split one does not have to.
 

@@ -308,11 +308,18 @@ pub fn dispatch_overlaid<S: crate::event::App, O: crate::overlay::OverlaySink>(
 /// open overlay), possibly none (a focus move, which T25.0's marks
 /// cover). Fixed capacity; past it the set **overflows**, and the host
 /// answers with everything rather than drop a node.
+///
+/// **And whether an application handler ran** — M92/T92.62 (R-g-frame-4).
+/// A widget's `on_event` has only `&mut self`, so what it changed is its
+/// own node; an application handler may write anything in an unsplit
+/// application. The host marks everything only for the second
+/// ([`Consumed::ran`]), and the consuming nodes for the first.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Consumed {
     nodes: [u32; Consumed::CAP],
     len: usize,
     overflow: bool,
+    ran: bool,
 }
 
 impl Consumed {
@@ -337,6 +344,20 @@ impl Consumed {
     /// Whether a node was dropped for want of room: mark everything.
     pub fn overflowed(&self) -> bool {
         self.overflow
+    }
+
+    /// Whether an application handler ran for an event recorded here —
+    /// M92/T92.62. Set by the pass wherever it calls one (activation, a
+    /// gesture's action, a radio's arrow, a dismissed overlay's owner),
+    /// and by a host for its own (a menu, a key hook, a visibility
+    /// handler: [`Consumed::note_ran`]).
+    pub fn ran(&self) -> bool {
+        self.ran
+    }
+
+    /// Record that an application handler ran.
+    pub fn note_ran(&mut self) {
+        self.ran = true;
     }
 }
 
@@ -429,7 +450,7 @@ fn overlaid<S: crate::event::App, O: crate::overlay::OverlaySink>(
                 input.focus = back;
             }
             consumed.push(top);
-            tell_owner(state, at, ev, input);
+            tell_owner(state, at, ev, input, consumed);
             return true;
         }
     }
@@ -500,7 +521,7 @@ fn overlaid<S: crate::event::App, O: crate::overlay::OverlaySink>(
         }
         if consumes && overlay_dismiss(state.tree_mut(), at) {
             consumed.push(top);
-            tell_owner(state, at, ev, input);
+            tell_owner(state, at, ev, input, consumed);
             input.focus = take_return(state, style, st, input, top as u32);
             // The closed menu is still laid out until the next frame, so
             // the walk steps over its nodes rather than into them.
@@ -596,7 +617,7 @@ fn dismiss_outside<S: crate::event::App, O: crate::overlay::OverlaySink>(
         if overlay_dismiss(state.tree_mut(), at) {
             consumes_press |= consumes;
             consumed.push(i);
-            tell_owner(state, at, ev, input);
+            tell_owner(state, at, ev, input, consumed);
             back = take_return(state, style, st, input, i as u32);
         }
     }
@@ -897,7 +918,7 @@ pub fn deliver<S: crate::event::App>(
 /// `std`, as the hook is.
 #[cfg(feature = "std")]
 #[inline(never)]
-fn run_taken<S: crate::event::App>(state: &mut S, i: usize, ctx: &crate::event::EventCtx) {
+fn run_taken<S: crate::event::App>(state: &mut S, i: usize, ctx: &crate::event::EventCtx, consumed: &mut Consumed) {
     use crate::event::Handlers;
     let table = <S::Tree as crate::widget::Widget>::SUB_TABLE;
     let Some((k, action)) = state.tree_mut().node_mut(i).take_action() else { return };
@@ -910,6 +931,7 @@ fn run_taken<S: crate::event::App>(state: &mut S, i: usize, ctx: &crate::event::
     ctx.event = crate::event::Event::Action { node: node as u32, action };
     if let Some(h) = state.tree().handler(crate::event::NodeSel { i: node, inner: None }) {
         h(state.state_mut(), &ctx);
+        consumed.note_ran();
     }
 }
 
@@ -1237,6 +1259,7 @@ fn dispatch_at<S: crate::event::App>(
                                 if let Some(h) = state.tree().handler(sel) {
                                     let cx = crate::event::EventCtx::for_event_with(to, *ev, mods);
                                     h(state.state_mut(), &cx);
+                                    consumed.note_ran();
                                 }
                             }
                             return true;
@@ -1306,7 +1329,7 @@ fn dispatch_at<S: crate::event::App>(
                     consumed.push(cap);
                     // A drag's value reaches the application (M84/T84.8).
                     #[cfg(feature = "std")]
-                    run_taken(state, cap, &cx);
+                    run_taken(state, cap, &cx, consumed);
                 }
                 if matches!(ev, Event::PointerUp { .. }) {
                     *capture = None;
@@ -1564,7 +1587,7 @@ fn dispatch_at<S: crate::event::App>(
                 // What the gesture produced, for the application's
                 // handler (M84/T84.8; `Node::take_action`).
                 #[cfg(feature = "std")]
-                run_taken(state, i, &ctx);
+                run_taken(state, i, &ctx, consumed);
                 return true;
             }
             if table[i].parent == crate::desc::NO_PARENT {
@@ -1675,6 +1698,7 @@ fn dispatch_at<S: crate::event::App>(
             // unless it named a `#[state]` field. When it did, the tree
             // is not reachable from here at all.
             h(state.state_mut(), &ctx);
+            consumed.note_ran();
             return true;
         }
         if table[i].parent == crate::desc::NO_PARENT {
@@ -1852,6 +1876,7 @@ fn tell_owner<S: crate::event::App>(
     at: crate::overlay::Deferred,
     ev: &crate::event::Event,
     input: &crate::event::InputState,
+    consumed: &mut Consumed,
 ) {
     // **Not for an overlay inside an arena** (M85/T85.6). Its owner is
     // item-local, and the dismissal question rides in `NodeSel::inner`,
@@ -1884,6 +1909,7 @@ fn tell_owner<S: crate::event::App>(
             mods: input.mods,
         };
         h(state.state_mut(), &ctx);
+        consumed.note_ran();
     }
 }
 

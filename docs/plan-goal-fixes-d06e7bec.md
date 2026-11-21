@@ -2581,8 +2581,8 @@ R-g-api-3). Three items, each with its arm and its stop.
   what the `alloc` and `no_std` tiers get, since the route it would use
   is std-gated. Inside the arm's spread it closes as `measured`.
 - Depends: T92.34's outcome (it says where the marks are made).
-- **Built 2026-11-21, (a).** `docs/results-frame-cost.md` ("An event
-  that changes nothing") owns the counts.
+- **Built 2026-11-21, (a) and (b).** `docs/results-frame-cost.md` ("An
+  event that changes nothing") owns the counts and the grid's rows.
   - **(a)**: the driver marks a hovered node only where
     `driver::shows_hover` says something shows it, and the idle skip
     compares the pointer state without the hover. A hover between two
@@ -2591,6 +2591,16 @@ R-g-api-3). Three items, each with its arm and its stop.
     ancestor's `NodeDesc::READS_HOVER` (new; `Tooltip` sets it) is
     the declaration the plan named. All four accepting legs hold under
     both strategies, each red by name under its own injection.
+  - **(b)**: `pass::Consumed::ran` says an application handler ran, and
+    only then is an unsplit application's whole tree marked. The pass
+    sets it at activation, a gesture's action, a radio's arrow and a
+    dismissed overlay's owner; the driver for a key hook, a menu
+    (`Hooks::claimed` answers whether one ran, a break, D4), an
+    application event and what `after_dispatch` ran. A modifier key
+    marks nothing and is an idle frame; a wheel marks the scroller; a
+    click with a handler still marks everything. The grid's unsplit
+    scroll frame fell from 94.9 to 54.6 µs, what a split one costs.
+
 **T92.63 — the rest of the frame path** (R-g-frame-6, R-g-frame-7,
 R-g-frame-9). Each gets a ceiling by M26 Phase D's method: what
 removing it could save at most, on a probe that can exhibit the effect,

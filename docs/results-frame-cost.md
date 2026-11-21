@@ -876,7 +876,30 @@ hover onto a tooltip's content was not laid out", 0 paints), no
 oracle's), dispatch not clearing the old bit (the agent reads both
 hovered).
 
-The frame arm (K3), against T92.61's tree (eight interleaved
-invocations, load 3.1 to 3.7): `idle (floor)` 52.95 µs against a parent
-maximum of 58.20; `ALL rows: +paint` 1,246.6 against 1,275.3; `+render
-(damage)` 73.15 against 73.80.
+**(b) Handled, with no application code run** (R-g-frame-4). An unsplit
+application marked everything for any handled event, and dispatch
+reported one bool for "a node took it", "dispatch took it" and "a
+handler ran". `pass::Consumed::ran` says the last, set wherever the pass
+calls a handler and by the host's hooks for theirs (`Hooks::claimed`
+answers whether a menu ran). `crates/fulgurite-shell/tests/conservative_marks.rs`:
+a modifier key in an unsplit application read **all** on the parent and
+reads no mark and an idle frame; a wheel a `ScrollView` takes read
+**all** and reads one range, the scroller's, and agrees with
+`Everything`; a click whose handler runs still reads all (dropping the
+note at activation turns that red: one range).
+
+The grid's unsplit `scroll` row is where it shows on a real frame (µs,
+eight interleaved invocations, load 3.1 to 3.7, against (a)'s tree):
+
+| row | column | before (b) | with (b) |
+|---|---|---|---|
+| `scroll` (unsplit) | layout | 20.38 / 20.81 / 21.12 | **2.78 / 2.82 / 2.94** |
+| | frame | 94.72 / 94.94 / 97.51 | **54.30 / 54.58 / 56.49** |
+| `scroll/split` | frame | 54.75 / 55.09 / 82.84 | 54.32 / 54.53 / 56.33 |
+| `handled` (a click whose handler runs) | frame | 79.56 / 80.19 / 145.55 | 77.78 / 78.84 / 81.91 |
+
+An unsplit wheel now costs what a split one does. The frame arm, the
+same session (against T92.61's tree): `idle (floor)` 52.95 (a) and 52.80
+(b) against a parent maximum of 58.20; `ALL rows: +paint` 1,246.6 and
+1,249.1 against 1,275.3; `+render (damage)` 73.15 and 73.15 against
+73.80. No median above its parent's maximum.

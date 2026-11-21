@@ -206,7 +206,9 @@ pub trait Hooks<A: App, I: Invalidation> {
     /// A node took the event just dispatched, so it counts as handled;
     /// `by` is every node that has consumed one this pump. Where a host
     /// asks those nodes for what they chose (a drawn menu's entry).
-    fn claimed(&mut self, cx: &mut Cx<'_, A, I>, by: &Consumed);
+    /// **Whether an application handler ran** (a menu's), which an
+    /// unsplit application marks as everything (M92/T92.62).
+    fn claimed(&mut self, cx: &mut Cx<'_, A, I>, by: &Consumed) -> bool;
     /// No node took `ev`: the application's own keys. Whether one did.
     fn unclaimed(&mut self, cx: &mut Cx<'_, A, I>, ev: &Event) -> bool;
     /// Every queued event has been dispatched. What a host delivers
@@ -736,19 +738,26 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
             // A native menu activation is the application's (M90/T90.4),
             // and so is the desktop's theme (M92/T92.94).
             if let Event::Menu { .. } | Event::Theme { .. } = ev {
-                *handled |= h.app_event(&mut cx!(p, self.invalidation), &ev);
+                if h.app_event(&mut cx!(p, self.invalidation), &ev) {
+                    *handled = true;
+                    consumed.note_ran();
+                }
                 continue;
             }
             let took_before = consumed.nodes().len();
             let took = self.dispatch_now(p, &ev, consumed);
             // A key nothing took is the application's (M60/T60.1), and a
-            // node that took one may have chosen a menu entry.
-            *handled |= if took {
-                h.claimed(&mut cx!(p, self.invalidation), consumed);
-                true
+            // node that took one may have chosen a menu entry. Either is
+            // an application handler (`Consumed::ran`, M92/T92.62).
+            let ran = if took {
+                h.claimed(&mut cx!(p, self.invalidation), consumed)
             } else {
                 h.unclaimed(&mut cx!(p, self.invalidation), &ev)
             };
+            if ran {
+                consumed.note_ran();
+            }
+            *handled |= took || ran;
             // The primary touch drives the pointer (M44/T44.4). The raw
             // `Touch` went first, so a recogniser still sees every
             // finger; the long press sees every touch (M90/T90.3).
@@ -756,7 +765,9 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
                 self.long_press.feed(&ev);
                 for synth in promote_touch(&mut self.primary_touch, &mut self.touch_spent, &ev).into_iter().flatten() {
                     if self.dispatch_now(p, &synth, consumed) {
-                        h.claimed(&mut cx!(p, self.invalidation), consumed);
+                        if h.claimed(&mut cx!(p, self.invalidation), consumed) {
+                            consumed.note_ran();
+                        }
                         *handled = true;
                     }
                 }
@@ -787,14 +798,26 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
     /// (M29/T29.6): its handlers cannot reach the tree, so what changed
     /// is the nodes that consumed the event, plus what the bindings
     /// mark.
+    ///
+    /// **Only a handler that ran, for an unsplit application** —
+    /// M92/T92.62 (R-g-frame-4). An event can be handled with no
+    /// application code running at all: a widget consumed it (a scroller
+    /// took a wheel, a field a character), and its `on_event` has only
+    /// `&mut self`; or dispatch took it for itself (a modifier change, a
+    /// focus move). Those change the consuming nodes, which are marked;
+    /// [`Consumed::ran`] is what says application code ran, and only
+    /// then is an unsplit application's whole tree marked.
     pub fn mark_handled<A: App>(&mut self, consumed: &Consumed) {
-        if A::STATE_IS_SPLIT && !consumed.overflowed() {
-            self.mark_consumed::<A>(consumed, 0);
-        } else {
+        if consumed.overflowed() || (consumed.ran() && !A::STATE_IS_SPLIT) {
             self.invalidation.mark_all();
+        } else {
+            self.mark_consumed::<A>(consumed, 0);
         }
-        // Owed either way, and paid only inside the marks (M53/T53.2).
-        self.arenas_dirty = true;
+        // Owed either way, and paid only inside the marks (M53/T53.2);
+        // not for an event nothing consumed and no handler answered.
+        if consumed.ran() || consumed.overflowed() || !consumed.nodes().is_empty() {
+            self.arenas_dirty = true;
+        }
     }
 
     /// Mark the nodes whose pointer or focus bits moved since `before`,
@@ -876,8 +899,12 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
         let before = PointerFocus::of(p.input);
         self.intake(p, h, &mut handled, &mut consumed);
 
-        // 4. What the host delivers between input and the outbox.
-        handled |= h.after_dispatch(&mut cx!(p, self.invalidation), &mut consumed);
+        // 4. What the host delivers between input and the outbox. A
+        // handler it ran is the application's.
+        if h.after_dispatch(&mut cx!(p, self.invalidation), &mut consumed) {
+            handled = true;
+            consumed.note_ran();
+        }
 
         // 5. The outbox, drained after dispatch (M28/T28.4): a
         // descriptor a handler pushed this frame is answered or spawned
@@ -928,7 +955,7 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
         // and paint what the sink already holds. Only under a strategy
         // that can skip.
         if I::CAN_SKIP
-            && !handled
+            && !(consumed.ran() || consumed.overflowed() || !consumed.nodes().is_empty())
             && after.except_hover() == before.except_hover()
             && !applied_changed
             && !self.arenas_dirty
