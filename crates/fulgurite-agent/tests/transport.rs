@@ -63,6 +63,28 @@ unsafe impl std::alloc::GlobalAlloc for Counting {
 #[global_allocator]
 static GLOBAL: Counting = Counting;
 
+/// How long a read waits before it calls the server silent: a hang
+/// ceiling, never reached by a server that answers.
+const HANG: Duration = Duration::from_secs(30);
+
+/// **The refusal tests take turns.** Refusal threads are capped for the
+/// whole process ([`transport::MAX_REFUSALS`]), so the drip tests' refusals,
+/// alive beside the seventeenth-connection test, filled the cap and its
+/// refusal was dropped unanswered: 3 of 5 runs under load
+/// (docs/results-load-independence.md). Each holds this, and starts once
+/// no refusal from an earlier one is alive.
+static REFUSALS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn refusals_alone() -> std::sync::MutexGuard<'static, ()> {
+    let g = REFUSALS.lock().unwrap_or_else(|e| e.into_inner());
+    let t = Instant::now();
+    while transport::refusing() > 0 && t.elapsed() < HANG {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(transport::refusing(), 0, "setup: an earlier test's refusals are still alive after {HANG:?}");
+    g
+}
+
 /// A server on an ephemeral loopback port whose handler counts.
 fn server() -> (SocketAddr, Arc<AtomicUsize>) {
     let listener = transport::bind("127.0.0.1:0").expect("bind");
@@ -92,12 +114,14 @@ fn fixtures() -> Vec<(String, Vec<u8>)> {
 }
 
 /// Write `bytes` with the write side left open — a browser's is, while
-/// it waits — and read until the server closes or 2 s pass.
+/// it waits — and read until the server closes or 30 s pass (a hang
+/// ceiling: a server that closes does so at once, and it was 2 s, which
+/// load can reach: docs/results-load-independence.md).
 fn play(addr: SocketAddr, bytes: &[u8]) -> (Vec<Value>, bool, Duration) {
     let mut s = TcpStream::connect(addr).unwrap();
     let t = Instant::now();
     s.write_all(bytes).unwrap();
-    s.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+    s.set_read_timeout(Some(HANG)).unwrap();
     let mut got = Vec::new();
     let mut buf = [0u8; 4096];
     let closed = loop {
@@ -163,7 +187,13 @@ fn a_line_client_is_answered() {
 }
 
 /// **A reply costs a round trip, not a delayed ACK.** Twenty requests in
-/// turn on one connection; the median is the figure. A reply written in
+/// turn on one connection; **the least round trip after the first four**
+/// is the figure. The stall is a floor, not noise: with the reply written
+/// in pieces every request after the connection's quick-ACK start waited
+/// 40.7 to 43.9 ms, so the least of sixteen is at least 40 ms however
+/// idle the machine, and load only ever adds to a round trip. It was the
+/// median, which load can push past 10 ms with the fix in place
+/// (docs/results-load-independence.md); the median is printed beside it. A reply written in
 /// pieces -- `writeln!` on the bare stream sends a `Value`'s `Display`
 /// output piece by piece and the newline apart -- leaves its tail to
 /// Nagle, which holds it until the client's delayed ACK: about 40 ms on
@@ -186,10 +216,17 @@ fn a_reply_is_not_held_for_an_ack() {
         let v: Value = serde_json::from_str(&line).unwrap();
         assert_eq!(v["id"], id, "{v}");
     }
+    // The first replies are acknowledged at once (Linux's quick-ACK at a
+    // connection's start), so they cannot show the stall.
+    let least = ms[4..].iter().copied().fold(f64::MAX, f64::min);
     ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
     let median = ms[ms.len() / 2];
-    println!("round trip: median {median:.2} ms, max {:.2} ms / bound 10 ms", ms[ms.len() - 1]);
-    assert!(median < 10.0, "a reply waited {median:.2} ms: it is written in pieces and Nagle holds the last one");
+    println!(
+        "round trip: least of requests 4..20 {least:.2} ms / bound 10 ms (a held reply's floor is 40 ms); \
+         median {median:.2} ms, max {:.2} ms",
+        ms[ms.len() - 1]
+    );
+    assert!(least < 10.0, "every reply waited at least {least:.2} ms: it is written in pieces and Nagle holds the last one");
 }
 
 /// A malformed line ends the session, and says why — including to a
@@ -268,12 +305,13 @@ fn an_idle_client_does_not_block_a_second() {
     let (addr, _) = server();
     let _idle = TcpStream::connect(addr).unwrap();
     std::thread::sleep(Duration::from_millis(100));
+    // A server serving one connection at a time never answers while the
+    // idle one is open, so the wait is a hang ceiling, not a latency.
     let t = Instant::now();
-    let (_b, reply) = ask(addr, 21, Duration::from_millis(1000));
+    let (_b, reply) = ask(addr, 21, HANG);
     let ms = t.elapsed().as_millis();
-    println!("answered: {} in {ms} ms / bound 1000 ms", reply.is_some());
+    println!("answered: {} in {ms} ms / ceiling {} s", reply.is_some(), HANG.as_secs());
     assert_eq!(reply.map(|r| r["id"].clone()), Some(json!(21)), "the second client was not answered");
-    assert!(ms < 1000);
 }
 
 /// **R14-F3.** A line with no newline is refused at the cap rather than
@@ -296,7 +334,7 @@ fn a_line_without_newline_is_capped() {
             Err(_) => break,
         }
     }
-    s.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+    s.set_read_timeout(Some(HANG)).unwrap();
     let mut rest = Vec::new();
     let closed = match s.read_to_end(&mut rest) {
         Ok(_) => true,
@@ -312,7 +350,7 @@ fn a_line_without_newline_is_capped() {
     assert!(grew < 2 << 20, "grew {} KiB", grew >> 10);
     assert_eq!(executed.load(Ordering::SeqCst), 0);
     // Accept: a fresh connection is still answered.
-    let (_c, reply) = ask(addr, 22, Duration::from_millis(1000));
+    let (_c, reply) = ask(addr, 22, HANG);
     assert_eq!(reply.map(|r| r["id"].clone()), Some(json!(22)), "a fresh client after the flood");
 }
 
@@ -320,10 +358,11 @@ fn a_line_without_newline_is_capped() {
 /// all answered, and the seventeenth gets one `-32000` line.
 #[test]
 fn a_seventeenth_connection_is_refused_and_sixteen_answer() {
+    let _alone = refusals_alone();
     let (addr, _) = server();
     let held: Vec<TcpStream> = (0..transport::MAX_CONNECTIONS).map(|_| TcpStream::connect(addr).unwrap()).collect();
     std::thread::sleep(Duration::from_millis(100));
-    let (_extra, reply) = ask(addr, 99, Duration::from_millis(1000));
+    let (_extra, reply) = ask(addr, 99, HANG);
     let code = reply.as_ref().map(|r| r["error"]["code"].clone());
     println!("17th connection -> {reply:?}");
     assert_eq!(code, Some(json!(-32000)), "the 17th connection was not refused");
@@ -331,7 +370,7 @@ fn a_seventeenth_connection_is_refused_and_sixteen_answer() {
     for (k, s) in held.iter().enumerate() {
         let mut w = s.try_clone().unwrap();
         writeln!(w, r#"{{"jsonrpc":"2.0","id":{k},"method":"ui.getTree"}}"#).unwrap();
-        s.set_read_timeout(Some(Duration::from_millis(1000))).unwrap();
+        s.set_read_timeout(Some(HANG)).unwrap();
         let mut line = String::new();
         if BufReader::new(s.try_clone().unwrap()).read_line(&mut line).is_ok_and(|n| n > 0) {
             answered += 1;
@@ -339,10 +378,22 @@ fn a_seventeenth_connection_is_refused_and_sixteen_answer() {
     }
     println!("held connections answered: {answered} / {}", transport::MAX_CONNECTIONS);
     assert_eq!(answered, transport::MAX_CONNECTIONS);
-    // And a slot comes back when one closes.
+    // And a slot comes back when one closes: a connection's thread gives
+    // its slot back when it sees the close, so a request made before that
+    // is refused. Asked again until answered, where a 100 ms sleep
+    // guessed at how long that takes (docs/results-load-independence.md).
     drop(held);
-    std::thread::sleep(Duration::from_millis(100));
-    let (_d, again) = ask(addr, 100, Duration::from_millis(1000));
+    let t = Instant::now();
+    let mut again = None;
+    while t.elapsed() < HANG {
+        let (_d, r) = ask(addr, 100, HANG);
+        if r.as_ref().is_some_and(|r| r["id"] == json!(100)) {
+            again = r;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    println!("a freed slot answered after {:?}", t.elapsed());
     assert_eq!(again.map(|r| r["id"].clone()), Some(json!(100)), "slots were not given back");
 }
 
@@ -360,7 +411,7 @@ fn a_seventeenth_connection_is_refused_and_sixteen_answer() {
 fn a_failed_bind_exits_3() {
     if let Ok(addr) = std::env::var("FULGURITE_BIND_CHILD") {
         std::thread::spawn(move || transport::serve_addr(&addr, |_req: Value| None));
-        std::thread::sleep(Duration::from_secs(10));
+        std::thread::sleep(Duration::from_secs(120));
         return;
     }
     let held = transport::bind("127.0.0.1:0").expect("bind");
@@ -377,10 +428,12 @@ fn a_failed_bind_exits_3() {
         if let Some(s) = child.try_wait().unwrap() {
             break s;
         }
-        if t0.elapsed() > Duration::from_secs(2) {
+        // A hang ceiling: a child that exits does so as soon as it has
+        // started, which a loaded machine can take seconds to do.
+        if t0.elapsed() > Duration::from_secs(60) {
             let _ = child.kill();
             let _ = child.wait();
-            panic!("child still running after 2 s: a bind on {addr}, which this test holds, did not exit");
+            panic!("child still running after 60 s: a bind on {addr}, which this test holds, did not exit");
         }
         std::thread::sleep(Duration::from_millis(20));
     };
@@ -407,7 +460,7 @@ fn a_bind_on_a_free_port_serves() {
         std::thread::spawn(move || {
             transport::serve_addr(&addr, |req: Value| Some(json!({ "jsonrpc": "2.0", "id": req["id"], "result": 1 })))
         });
-        std::thread::sleep(Duration::from_secs(10));
+        std::thread::sleep(Duration::from_secs(120));
         return;
     }
     for attempt in 1..=5 {
@@ -428,7 +481,7 @@ fn a_bind_on_a_free_port_serves() {
             }
             match TcpStream::connect(&addr) {
                 Ok(s) => break Some(s),
-                Err(_) if t0.elapsed() < Duration::from_secs(2) => std::thread::sleep(Duration::from_millis(10)),
+                Err(_) if t0.elapsed() < Duration::from_secs(60) => std::thread::sleep(Duration::from_millis(10)),
                 Err(e) => {
                     let _ = child.kill();
                     let _ = child.wait();
@@ -441,9 +494,9 @@ fn a_bind_on_a_free_port_serves() {
             continue;
         };
         // Whatever took the port may accept and never answer: a reply
-        // must come within 2 s, and none from a child that exited 3 is a
-        // lost port, not a failure.
-        s.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        // must come within the hang ceiling, and none from a child that
+        // exited 3 is a lost port, not a failure.
+        s.set_read_timeout(Some(HANG)).unwrap();
         s.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"x\"}\n").unwrap();
         let mut line = String::new();
         let read = BufReader::new(s).read_line(&mut line);
@@ -492,7 +545,11 @@ fn drip(clients: &mut [TcpStream], for_: Duration) -> (Vec<Duration>, usize) {
     (open.into_iter().map(|o| o.unwrap_or(t.elapsed())).collect(), peak)
 }
 
-/// **A refusal ends on a wall-clock deadline** — M91, R-agent-6.
+/// **A refusal ends on a wall-clock deadline** — M91, R-agent-6. The
+/// bound is 10 s against a 250 ms deadline ([`transport::REFUSE_FOR`]):
+/// the defect held a refusal for hours, and 10 s is past anything load
+/// adds to a quarter-second sleep, where 1 s was not
+/// (docs/results-load-independence.md).
 /// `refuse` drains what the peer is still sending before it drops the
 /// socket, so the reply is not lost to a reset; it bounded each *read* at
 /// 250 ms and the total at 64 KiB, so a client sending a byte every 50 ms
@@ -500,11 +557,16 @@ fn drip(clients: &mut [TcpStream], for_: Duration) -> (Vec<Duration>, usize) {
 /// sent one request and read, which ends the drain at once.
 #[test]
 fn a_dripping_client_does_not_hold_a_refusal() {
+    let _alone = refusals_alone();
     let (addr, _held) = full_server();
     let mut c = [TcpStream::connect(addr).unwrap()];
-    let (open, _) = drip(&mut c, Duration::from_secs(3));
-    println!("a refused connection dripping a byte per 50 ms stayed open {} ms / bound 1000 ms", open[0].as_millis());
-    assert!(open[0] < Duration::from_secs(1), "a dripping client held its refusal for {} ms", open[0].as_millis());
+    let (open, _) = drip(&mut c, Duration::from_secs(15));
+    println!(
+        "a refused connection dripping a byte per 50 ms stayed open {} ms / bound 10000 ms (deadline {} ms)",
+        open[0].as_millis(),
+        transport::REFUSE_FOR.as_millis()
+    );
+    assert!(open[0] < Duration::from_secs(10), "a dripping client held its refusal for {} ms", open[0].as_millis());
 }
 
 /// **Refusal threads are capped** — M91, R-agent-6. Every connection
@@ -513,6 +575,7 @@ fn a_dripping_client_does_not_hold_a_refusal() {
 /// connections.
 #[test]
 fn refusal_threads_are_capped() {
+    let _alone = refusals_alone();
     let (addr, _held) = full_server();
     let mut clients: Vec<TcpStream> = (0..48).map(|_| TcpStream::connect(addr).unwrap()).collect();
     let (_, peak) = drip(&mut clients, Duration::from_millis(1500));
