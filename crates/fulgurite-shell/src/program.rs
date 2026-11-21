@@ -658,6 +658,10 @@ pub struct Program<A: App, I: Invalidation = DefaultInval, R: Retention = Defaul
     /// window's `Config` by `run`, once, as `backend_with` is.
     #[cfg(feature = "session")]
     pub renderer_with: Option<crate::backend::RasterFactory>,
+    /// [`Program::fonts_with`]'s lender — M92/T92.26. Moved into the
+    /// window's `Config` by `run`, once, as `backend_with` is.
+    #[cfg(feature = "session")]
+    pub fonts_with: Option<crate::fonts::FontLender>,
     /// [`Program::shaders`]' table — M83/T83.4. Installed in every host
     /// [`Program::host`] builds.
     #[cfg(feature = "shader")]
@@ -772,6 +776,8 @@ where
         backend_with: None,
         #[cfg(feature = "session")]
         renderer_with: None,
+        #[cfg(feature = "session")]
+        fonts_with: None,
         #[cfg(feature = "shader")]
         shaders: &[],
         density: 1.0,
@@ -889,6 +895,8 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
             backend_with: self.backend_with,
             #[cfg(feature = "session")]
             renderer_with: self.renderer_with,
+            #[cfg(feature = "session")]
+            fonts_with: self.fonts_with,
             #[cfg(feature = "shader")]
             shaders: self.shaders,
             density: self.density,
@@ -1620,6 +1628,32 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     #[cfg(feature = "session")]
     pub fn fonts(mut self, source: crate::fonts::FontSource) -> Self {
         self.fonts = source;
+        self
+    }
+
+    /// **Build the window's fonts object yourself** — M92/T92.26
+    /// (R-g-gpu-11): `lender` is handed the program's source
+    /// ([`Program::font_source`]) wherever the window lends a session its
+    /// fonts (`fonts::lend_with`): at launch, for every window it opens and
+    /// after a hot swap. What it answers is what the session measures with
+    /// and what the backend draws with, through its painter; `None` is the
+    /// block stand-in.
+    ///
+    /// The window crate's `fonts` feature is the shell's fontdue stack,
+    /// which a program without a lender gets. **A window built without it
+    /// links no font library**, and a lender over a face of its own (a
+    /// baked face, a platform's text API) is then how it draws text at all
+    /// (`fixtures/baked-window`).
+    ///
+    /// | setting | side | read | across a swap |
+    /// |---|---|---|---|
+    /// | `fonts_with` | window | once, into `Config`; called per lend | the loader's; a hot library's is ignored |
+    #[cfg(feature = "session")]
+    pub fn fonts_with(
+        mut self,
+        lender: impl FnMut(&crate::fonts::FontSource) -> Option<std::sync::Arc<dyn crate::fonts::Fonts>> + 'static,
+    ) -> Self {
+        self.fonts_with = Some(Box::new(lender));
         self
     }
 

@@ -611,6 +611,11 @@ pub struct Config {
     /// choice, under the same rules. What it answers is presented by
     /// `Software`, so a build without the `software` feature skips it.
     pub renderer_with: Option<RasterFactory>,
+    /// A program's own fonts lender (`Program::fonts_with`, M92/T92.26),
+    /// asked wherever a session is lent its fonts: at launch, per window
+    /// and after a hot swap. `None`: the shell's fontdue stack under this
+    /// crate's `fonts`, the block stand-in without it.
+    pub fonts_with: Option<fulgurite_shell::fonts::FontLender>,
     /// Where to serve the agent endpoint, with `--features agent`.
     ///
     /// `Some("127.0.0.1:7654")` opens a JSON-RPC socket that drives this
@@ -686,6 +691,7 @@ impl Default for Config {
             images: None,
             backend_with: None,
             renderer_with: None,
+            fonts_with: None,
             agent: None,
             accessible: cfg!(feature = "a11y"),
             windows: None,
@@ -1200,7 +1206,7 @@ impl Win {
         // **A daemon's session is windowless** (M89/T89.6): key 0, which
         // opens no window; its table's windows take keys from 1.
         let first = if config.daemon { windows::WINDOWLESS } else { windows::PRIMARY };
-        let mut primary = WindowSlot::new(first, session, images);
+        let mut primary = WindowSlot::new(first, session, images, config.fonts_with.as_mut());
         primary.spec = (config.width, config.height, config.page, config.backend);
         Win {
             slots: vec![primary],
@@ -1819,7 +1825,7 @@ impl Win {
         }
         let key = self.next_key;
         self.next_key += 1;
-        let mut slot = WindowSlot::new(key, session, spec.images);
+        let mut slot = WindowSlot::new(key, session, spec.images, self.config.fonts_with.as_mut());
         slot.program = program;
         slot.opener = Some((from, tag));
         slot.spec = (spec.width, spec.height, spec.page, spec.backend);
@@ -1978,7 +1984,7 @@ impl Win {
             // already holds, and nothing is parsed (M92/T92.11); a
             // different one reaches this slot's backend, and only this
             // slot is repainted.
-            let font = fulgurite_shell::fonts::lend(&mut *slot.session);
+            let font = fulgurite_shell::fonts::lend_with(&mut *slot.session, self.config.fonts_with.as_mut());
             // A build whose source resolves to no face is passed on too
             // (M92/T92.16, R-g-close-17): its session measures with the
             // block stand-in, and its backend is told to draw it.
@@ -2670,7 +2676,7 @@ impl Win {
                     .count();
                 send(result(serde_json::json!({
                     "face": s.font.as_ref().map(|f| f.describe()),
-                    "parsed": fulgurite_shell::text::faces_parsed(),
+                    "parsed": parsed_faces(),
                     "windows_sharing": holders,
                 })));
                 return;
@@ -2748,9 +2754,12 @@ impl Win {
                 (text, Self::serve_requests(&mut *slot.session, Some(backend), clipboard, reads))
             }
             None if key == windows::WINDOWLESS => {
-                let session = &mut *slot.session;
+                // Over the fonts the slot lent its session (M92/T92.26: by
+                // the program's lender, or the shell's stack), so the
+                // screen draws with what the session measures with.
+                let font = slot.font.clone();
                 let screen = windowless_screen
-                    .get_or_insert_with(|| fulgurite_shell::session::Offscreen::for_session(1, 1, session));
+                    .get_or_insert_with(|| fulgurite_shell::session::Offscreen::new(1, 1, font.as_deref()));
                 let text = slot.session.agent(&rpc.req.to_string(), screen);
                 (text, Self::serve_requests(&mut *slot.session, None, clipboard, reads))
             }
@@ -3652,7 +3661,8 @@ fn run_program<A: App + 'static, I: Invalidation + 'static, R: Retention + 'stat
     if let Ok(path) = std::env::var("FULGURITE_SHOT") {
         let (w, h, page) = (program.width, program.height, program.page);
         let mut renderer = program.renderer_with.take();
-        hooks::shot(program.host::<R, I>(), w, h, page, &program.font_source(), renderer.as_mut(), &path);
+        let font = fulgurite_shell::fonts::fonts_for(&program.font_source(), program.fonts_with.as_mut());
+        hooks::shot(program.host::<R, I>(), w, h, page, font, renderer.as_mut(), &path);
         return Ok(());
     }
     // **The same `host()` a `--shot` calls** — `Local::from_program` boots
@@ -3672,6 +3682,8 @@ fn run_program<A: App + 'static, I: Invalidation + 'static, R: Retention + 'stat
         backend_with: program.backend_with.take(),
         // M92/T92.46: the same, for a program's own renderer.
         renderer_with: program.renderer_with.take(),
+        // M92/T92.26: the same, for a program's own fonts lender.
+        fonts_with: program.fonts_with.take(),
         agent: program.agent.take(),
         accessible: program.accessible,
         windows: program.window_table(),
@@ -3681,6 +3693,21 @@ fn run_program<A: App + 'static, I: Invalidation + 'static, R: Retention + 'stat
         diagnostic: program.diagnostic,
     };
     start(session(program), config, hot, platform)
+}
+
+/// The faces this process has parsed, for `app.fonts` — the shell's
+/// fontdue stack's count, and nothing in a build without `fonts`, which
+/// parses no face (M92/T92.26).
+#[cfg(feature = "agent")]
+fn parsed_faces() -> serde_json::Value {
+    #[cfg(feature = "fonts")]
+    {
+        serde_json::json!(fulgurite_shell::text::faces_parsed())
+    }
+    #[cfg(not(feature = "fonts"))]
+    {
+        serde_json::json!([])
+    }
 }
 
 /// **A slot takes the fonts its session was just lent** — after a hot

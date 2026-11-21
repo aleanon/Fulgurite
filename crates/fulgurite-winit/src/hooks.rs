@@ -130,14 +130,15 @@ pub(crate) fn place(attrs: winit::window::WindowAttributes, _step: i32) -> winit
 /// **With the program's faces in its mode** (`Program::font_source`;
 /// M81/T81.4, M92/T92.10), as the window's own stack is, so a shot of a
 /// program that ships a face, or of a `Complex` one, is the frame its
-/// window draws.
+/// window draws: `font` is the object the window would lend, from the
+/// program's lender when it names one (M92/T92.26).
 #[cfg(feature = "test-hooks")]
 pub(crate) fn shot<A, I, R>(
     mut host: fulgurite_shell::Host<A, R, I>,
     w: u32,
     h: u32,
     page: fulgurite::Color,
-    source: &fulgurite_shell::fonts::FontSource,
+    font: Option<std::sync::Arc<dyn fulgurite_shell::fonts::Fonts>>,
     renderer: Option<&mut fulgurite_shell::backend::RasterFactory>,
     path: &str,
 ) where
@@ -146,17 +147,19 @@ pub(crate) fn shot<A, I, R>(
     R: fulgurite::retain::Retention,
 {
     use fulgurite_shell::software::Canvas;
-    use fulgurite_shell::text::{FontMetrics, FontStack};
-    let font = FontStack::shared(source);
+    // **The window's fonts object, not the fontdue stack** (M92/T92.26):
+    // the caller resolves it as the window does (`fonts::fonts_for`, the
+    // program's lender or the shell's stack), so a window built without
+    // `fonts` shoots its own face, and this names no font library.
     let mut canvas = match font.as_deref() {
         Some(f) => Canvas::with_font(w, h, f),
         None => Canvas::new(w, h),
     };
-    let mut metrics = font.as_deref().cloned().map(FontMetrics::new);
+    let mut metrics = font.as_deref().map(|f| f.measurer(1.0));
     for _ in 0..2 {
         match metrics.as_mut() {
             Some(m) => {
-                host.pump_with(m);
+                host.pump_with(&mut **m);
             }
             None => {
                 host.pump();
@@ -179,7 +182,7 @@ pub(crate) fn shot<A, I, R>(
             window: std::sync::Arc::new(NoWindow),
             width: w,
             height: h,
-            font: font.clone().map(|f| f as std::sync::Arc<dyn fulgurite_shell::fonts::Fonts>),
+            font: font.clone(),
             accept_cpu: false,
             gpu: fulgurite_shell::program::GpuOptions::DEFAULT,
         };
@@ -187,7 +190,6 @@ pub(crate) fn shot<A, I, R>(
     });
     let bytes = match made {
         Some(mut raster) => {
-            use fulgurite_shell::fonts::Fonts;
             raster.resize(w, h);
             let mut paint = font.as_deref().map(|f| f.painter());
             raster.render_scene(fulgurite::Scene {
@@ -217,7 +219,7 @@ pub(crate) fn shot<A, I, R>(
         let click = std::env::var("FULGURITE_PROFILE_CLICK").ok();
         let mut block = fulgurite::cx::BlockMetrics;
         let m: &mut dyn fulgurite::TextMeasure = match metrics.as_mut() {
-            Some(m) => m,
+            Some(m) => &mut **m,
             None => &mut block,
         };
         fulgurite_shell::profile::profile(&mut host, &mut canvas, m, page, click.as_deref());

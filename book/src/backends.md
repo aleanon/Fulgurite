@@ -188,6 +188,15 @@ X11 and Wayland would refuse to start on a machine with only one of
 them installed. A build for one display server can leave its dlopen
 feature off.
 
+**A window with no font library.** `fonts` is the shell's fontdue
+stack, which a window lends its sessions and backends unless the program
+names a lender of its own (`Program::fonts_with`). It is in the default
+set. A build that leaves it out links no font library at all, and draws
+text with what its lender returns, such as a baked face or a platform's
+text API, or with the block stand-in if it has none. `fixtures/
+baked-window` is such a window, and `scripts/check_backend_sets.sh` holds
+its graph to no font crate.
+
 **A window with no fallback.** `software` is what a window draws with
 when it has no GPU feature, and what it falls back to when it has one
 and no adapter opens. A build that names a GPU feature and leaves

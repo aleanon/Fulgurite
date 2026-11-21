@@ -278,6 +278,45 @@ pub trait Fonts: Send + Sync {
     fn painter(&self) -> Box<dyn fulgurite::text::TextPaint + Send + Sync>;
 }
 
+/// **What builds a fonts object for a source, in place of the shell's
+/// fontdue stack** — M92/T92.26 (R-g-gpu-11): `Program::fonts_with`'s,
+/// asked by [`lend_with`] with the session's
+/// [`Session::font_source`](crate::session::Session::font_source).
+/// `None` is the block stand-in. A window built without the window
+/// crate's `fonts` links no font library, and draws text only through one
+/// of these.
+pub type FontLender = Box<dyn FnMut(&FontSource) -> Option<Arc<dyn Fonts>>>;
+
+/// **`lend`, with a lender** — M92/T92.26: the object `lender` builds
+/// for the session's source, or with none, the shell's fontdue stack
+/// under `fonts` and the block stand-in without it. Lent to the session
+/// ([`Session::set_fonts`](crate::session::Session::set_fonts)) and
+/// returned, for the renderer to draw with. What the window crate calls,
+/// so a window without `fonts` has a path to a face at all.
+pub fn lend_with(
+    session: &mut dyn crate::session::Session,
+    lender: Option<&mut FontLender>,
+) -> Option<Arc<dyn Fonts>> {
+    let fonts = fonts_for(&session.font_source(), lender);
+    session.set_fonts(fonts.clone());
+    fonts
+}
+
+/// **The fonts object for `source`** — [`lend_with`]'s choice, without a
+/// session to lend it to (M92/T92.26): what `lender` builds, or with none
+/// the shell's fontdue stack under `fonts` and the block stand-in
+/// (`None`) without it. A headless frame of a window's program (its shot)
+/// is drawn with it.
+pub fn fonts_for(source: &FontSource, lender: Option<&mut FontLender>) -> Option<Arc<dyn Fonts>> {
+    match lender {
+        Some(f) => f(source),
+        #[cfg(feature = "fonts")]
+        None => crate::text::FontStack::shared(source).map(|s| s as Arc<dyn Fonts>),
+        #[cfg(not(feature = "fonts"))]
+        None => None,
+    }
+}
+
 /// **Find or build the stack `session` asks for, and lend it** — the
 /// three steps every driver of a session takes
 /// (`docs/seams-decision.md` §4, "One path, hot or not"): ask
@@ -302,9 +341,7 @@ pub trait Fonts: Send + Sync {
 /// [`Session::set_fonts`](crate::session::Session::set_fonts) itself.
 #[cfg(feature = "fonts")]
 pub fn lend(session: &mut dyn crate::session::Session) -> Option<Arc<dyn Fonts>> {
-    let fonts = crate::text::FontStack::shared(&session.font_source()).map(|s| s as Arc<dyn Fonts>);
-    session.set_fonts(fonts.clone());
-    fonts
+    lend_with(session, None)
 }
 
 /// Whether two lent objects are one: the same allocation, not merely

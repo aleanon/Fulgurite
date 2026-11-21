@@ -1056,7 +1056,10 @@ no fallback from a GPU that does not start, which `run` reports as
 `RunError::NoBackend` instead of opening the window. **A GPU device lost
 while the window runs moves every window on it to the software presenter —
 DECIDED 2026-11-21 (M92/T92.80, `docs/results-gpu.md` §6)**; a build without
-it returns `RunError::DeviceLost`. A widget crate never names
+it returns `RunError::DeviceLost`. **And the font library is a feature too,
+`fonts` (M92/T92.26)**: without it a window links no fontdue, and draws
+text through a fonts object the program lends (`Program::fonts_with`), or
+through the block stand-in. A widget crate never names
 one of these, because none of them changes a type a widget sees.
 `scripts/check_backend_sets.sh` holds an X11-only graph to no Wayland
 crate, and a graph without `software` to no softbuffer.

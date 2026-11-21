@@ -16,7 +16,9 @@ fulgurite = { path = "../../crates/fulgurite" }
 # `--no-default-features --features desktop,gpu` is the GPU-only desktop:
 # no softbuffer, and no fallback (M92/T92.22).
 # ANCHOR: dependency
-fulgurite-winit = { path = "../../crates/fulgurite-winit", default-features = false }
+# `fonts` always (M92/T92.26): the window crate's fontdue stack is a feature
+# since then, and this application draws its text with it in every set.
+fulgurite-winit = { path = "../../crates/fulgurite-winit", default-features = false, features = ["fonts"] }
 # ANCHOR_END: dependency
 
 # Passed straight through, so the same 24-line application can be built

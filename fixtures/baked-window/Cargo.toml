@@ -1,0 +1,24 @@
+[package]
+name = "baked-window"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+# A window with no font library in its graph (M92/T92.26, R-g-gpu-11):
+# the window crate without its `fonts`, a program that lends its sessions
+# a baked face (`Program::fonts_with`, over `fixtures/text-paint`'s
+# `BakedFonts`), and the software presenter drawing that face's glyphs
+# through the painter the window lends it. `scripts/check_backend_sets.sh`
+# holds this package's graph to 0 fontdue and 0 ttf-parser; `tests/shot.rs`
+# holds its frame to the baked face's.
+[dependencies]
+fulgurite = { path = "../../crates/fulgurite" }
+fulgurite-widgets = { path = "../../crates/fulgurite-widgets" }
+fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["session"] }
+# X11 and the software presenter, and the shot hook the test drives; no
+# `fonts`, which is the point.
+fulgurite-winit = { path = "../../crates/fulgurite-winit", default-features = false, features = ["x11", "software", "test-hooks"] }
+text-paint = { path = "../text-paint" }
+embedded = { path = "../embedded" }

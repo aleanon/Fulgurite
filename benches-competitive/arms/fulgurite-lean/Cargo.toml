@@ -14,4 +14,4 @@ fulgurite = { path = "../../../crates/fulgurite" }
 # The window crate's default set without `clipboard` (M92/T92.20: with no
 # default features a Linux build must name its display servers, and since
 # T92.22 what it draws with).
-fulgurite-winit = { path = "../../../crates/fulgurite-winit", default-features = false, features = ["software", "x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
+fulgurite-winit = { path = "../../../crates/fulgurite-winit", default-features = false, features = ["fonts", "software", "x11", "x11-dlopen", "wayland", "wayland-dlopen"] }

@@ -135,7 +135,15 @@ a11y = ["dep:accesskit_winit", "fulgurite-shell/a11y"]
 # its display server writes `default-features = false` and names what it
 # runs on **and what it draws with**: `software`, a `gpu` feature, or
 # both.
-default = ["clipboard", "software", "x11", "x11-dlopen", "wayland", "wayland-dlopen", "wayland-csd-adwaita"]
+default = ["clipboard", "fonts", "software", "x11", "x11-dlopen", "wayland", "wayland-dlopen", "wayland-csd-adwaita"]
+# **The shell's fontdue stack** (M92/T92.26, R-g-gpu-11): what a window lends
+# its sessions when the program names no lender (`Program::fonts_with`).
+# Default-ON. Without it the window links no font library: a program
+# draws text through its own lender over a face of its own
+# (`fixtures/baked-window`), and with none through the block stand-in.
+# The shipped GPU renderer draws through the same lent object, so it
+# needs no font library of its own (M92/T92.16).
+fonts = ["fulgurite-shell/fonts"]
 # **The software presenter** (M92/T92.22): softbuffer, and the `Software`
 # backend that blits the canvas through it. Default-ON. It is what a
 # window draws with when no GPU feature is on, and what a window falls
@@ -331,7 +339,8 @@ tray-no-tracing = ["tray", "dep:tracing", "tracing/release_max_level_off"]
 
 [dependencies]
 fulgurite = { path = "../fulgurite", version = "0.1.0" }
-fulgurite-shell = { path = "../fulgurite-shell", version = "0.1.0", features = ["fonts"] }
+# `session` only (M92/T92.26): the fontdue half is this crate's `fonts`.
+fulgurite-shell = { path = "../fulgurite-shell", version = "0.1.0", features = ["session"] }
 # Both without their default features (M92/T92.20): the back ends are this
 # crate's `x11`, `wayland`, `kms` and their relatives above. softbuffer is
 # optional, behind `software` (M92/T92.22). `rwh_06` is
@@ -408,6 +417,10 @@ tracing = { version = "0.1", optional = true, default-features = false }
 # with `agent`, which turns the core's `observe` on, and the widgets crate
 # refuses to build with the core's on and its own off.
 fulgurite-widgets = { path = "../fulgurite-widgets", features = ["observe"] }
+# M92/T92.26: the tests measure with the shell's fontdue stack in every
+# feature set, `fonts` on or off; the library's own graph is what that
+# feature decides (`scripts/check_backend_sets.sh`, row 26).
+fulgurite-shell = { path = "../fulgurite-shell", features = ["fonts"] }
 
 # M39/T39.0: the agent endpoint through a real event loop. Its own `main`,
 # because winit wants the main thread; needs a display, and says so when

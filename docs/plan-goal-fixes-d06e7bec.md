@@ -3149,6 +3149,44 @@ R-g-gpu-13). Ceiling first; rule 2's default kill on each.
 - Fallback: if T92.16 closed `decided-against`, so does this row, with
   the same measurement.
 - Depends: T92.16, T92.22.
+- **Built 2026-11-21.** R-g-gpu-11's font-library half `fixed`. The
+  softbuffer half was already fixed at `df2c2ae5`.
+  - The window crate takes the shell with `session` alone, and its new
+    `fonts` feature (default-on) is the shell's fontdue stack. A program
+    lends its own fonts object with `Program::fonts_with` (the shell's
+    `fonts::FontLender`). The window lends through `fonts::lend_with` at
+    launch, per window and after a hot swap, and the shot through
+    `fonts::fonts_for`. So the shot names no `FontStack` and no
+    `FontMetrics` now (T92.16's note). The windowless agent screen draws
+    with the slot's lent object.
+  - **Not "a fixture backend", and the plan's wording was looser than the
+    seam.** No new backend was needed: the software backend draws with
+    the painter of whatever object was lent (T92.16). `fixtures/
+    baked-window` is the window crate without `fonts`, and a program
+    lending `fixtures/text-paint`'s `BakedFonts` over the embedded baked
+    face.
+  - Gate: `scripts/check_backend_sets.sh` (`just static`, so `just ci`).
+    Rows 26 and 27 count fontdue, ttf-parser and rustybuzz: the window
+    without `fonts` reads 0 / bound 0, and `baked-window` 0 / bound 0.
+    Row 28, the default window, reads 2 (above 0), the positive control.
+    Red: before T92.26 the window named the shell's `fonts`
+    unconditionally. That is the plant
+    `backend-sets-window-names-fonts`, which reads "2 fontlib crates in
+    baked-window [], bound 0: fontdue ttf-parser".
+  - Show (`fixtures/baked-window/tests/shot.rs`): the window's own shot
+    (`FULGURITE_SHOT`) is the baked face's frame, with 0 bytes differing,
+    against 3,015 for the block stand-in's. With the window ignoring the
+    program's lender (injection, `fonts_for` answering `None`), 3,015
+    differ and it is red by name.
+  - Found on the way: `examples/minimal` and `examples/mobile` took the
+    window crate without its defaults and drew with fontdue only through
+    the dependency line T92.26 narrowed. They lost every face, 0 fontdue
+    in their graphs, which no test caught. Both name `fonts` on that line
+    now, so the consumer rows stay like for like. So does
+    `benches-competitive`'s lean arm.
+  - The shipped `Gpu` backend still draws through a fontdue stack only
+    because the window lends one. The GPU crate's own graph holds none
+    (T92.16).
 
 **Close group 9: Phase G.**
 

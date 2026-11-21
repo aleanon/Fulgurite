@@ -193,8 +193,15 @@ impl WindowSlot {
     /// backend exists (M81/T81.4, second review T24; M92/T92.10): the slot
     /// builds none of its own. A source with no face says so once, on
     /// stderr (`FontStack::shared`), and through the agent.
-    pub(crate) fn new(key: u32, mut session: Box<dyn Session>, images: Option<Box<dyn fulgurite::ImageSource>>) -> Self {
-        let font = fulgurite_shell::fonts::lend(&mut *session);
+    pub(crate) fn new(
+        key: u32,
+        mut session: Box<dyn Session>,
+        images: Option<Box<dyn fulgurite::ImageSource>>,
+        lender: Option<&mut fulgurite_shell::fonts::FontLender>,
+    ) -> Self {
+        // The program's lender when it names one (`Program::fonts_with`,
+        // M92/T92.26), the shell's stack otherwise.
+        let font = fulgurite_shell::fonts::lend_with(&mut *session, lender);
         WindowSlot {
             key,
             program: 0,

@@ -58,6 +58,7 @@ RE_softbuffer='^softbuffer '
 RE_arboard='^arboard '
 RE_rfd='^rfd '
 RE_macros='^(fulgurite-macros|fulgurite-lss|syn|quote|proc-macro2|unicode-ident) '
+RE_fontlib='^(fontdue|ttf-parser|rustybuzz) '
 
 fail=0
 # row LABEL PACKAGE "CARGO ARGS" FAMILY=BOUND...   BOUND is `0` or `+` (above 0)
@@ -147,6 +148,14 @@ row "22 the host has the pickers"  $W "--features dialogs"                      
 row "23 the core without derive"    fulgurite          "$N --features alloc" macros=0
 row "24 the widgets without derive" fulgurite-widgets  "$N --features alloc" macros=0
 row "25 the core's default derives" fulgurite          ""                    macros=+
+
+# M92/T92.26 (R-g-gpu-11): a window with no font library. The window crate
+# without its `fonts`, and fixtures/baked-window, which draws a baked face
+# through `Program::fonts_with` on that window: 0 fontdue, ttf-parser or
+# rustybuzz. Row 28 is the positive control: the default window has them.
+row "26 a window without fonts" $W "$N --features x11,software"          fontlib=0
+row "27 a window drawing a baked face" baked-window ""                     fontlib=0
+row "28 the default window's fonts"   $W ""                                fontlib=+
 
 # wgpu's web back ends are not forwarded (decision D6). A feature is not a
 # crate on a native target, so this row reads the feature graph.

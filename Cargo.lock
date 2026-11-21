@@ -433,6 +433,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "baked-window"
+version = "0.1.0"
+dependencies = [
+ "embedded",
+ "fulgurite",
+ "fulgurite-shell",
+ "fulgurite-widgets",
+ "fulgurite-winit",
+ "text-paint",
+]
+
+[[package]]
 name = "benches"
 version = "0.1.0"
 dependencies = [
