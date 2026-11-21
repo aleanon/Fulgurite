@@ -163,10 +163,14 @@ rss_leg() {
 
 cmd_rss() {
     need_display
-    [ -x "$OUT/minimal-default" ] && [ -x "$OUT/minimal-gpu" ] && [ -x "$OUT/minimal-x11" ] && [ -x "$OUT/minimal-before" ] && [ -x "$OUT/minimal-gpu-only" ] || cmd_size || return 1
+    [ -x "$OUT/minimal-default" ] && [ -x "$OUT/minimal-gpu" ] && [ -x "$OUT/minimal-x11" ] && [ -x "$OUT/minimal-kms" ] && [ -x "$OUT/minimal-gpu-only" ] || cmd_size || return 1
     rss_leg default "$OUT/minimal-default" '^fulgurite: software' || return 1
     rss_leg x11-only "$OUT/minimal-x11" '^fulgurite: software' || return 1
-    rss_leg default-before-T92.20 "$OUT/minimal-before" '^fulgurite: software' || return 1
+    # The default set before T92.20 is today's default with `kms` (the
+    # decorations are back in the default since 2026-11-20); `size` builds
+    # it as `minimal-kms`. Until T92.100 this leg named `minimal-before`,
+    # which `size` stopped building with that decision, so `rss` failed.
+    rss_leg default-before-T92.20 "$OUT/minimal-kms" '^fulgurite: software' || return 1
     rss_leg gpu-forced-software "$OUT/minimal-gpu" '^fulgurite: software' FULGURITE_BACKEND=software || return 1
     # The reference GPU or nothing: a software rasteriser's timing or
     # footprint is not the GPU's.
