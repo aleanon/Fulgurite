@@ -88,11 +88,18 @@ pub struct Frame {
     /// them as physical, so it was short by the scale squared on a HiDPI
     /// display.
     pub damaged_px: u64,
+    /// Pixels copied from the renderer's own frame into the surface's
+    /// buffer, which follows the buffer's age while `damaged_px` follows
+    /// the frame's damage (the window crate's `Surface::present`,
+    /// M92/T92.66): a buffer of age 0 is copied whole and rastered only
+    /// where something changed. 0 from a backend that draws into its
+    /// target directly (the GPU's), and for a frame not presented.
+    pub copied_px: u64,
     /// The frame was rendered and **did not reach the screen** — the
     /// surface was outdated, lost or timed out (M47/T47.4, R7-F7). The
     /// window asks for another frame on it, a bounded number of times in
-    /// a row (the window crate's `present_retry`). Always `false` from
-    /// softbuffer, which panics rather than dropping.
+    /// a row (the window crate's `present_retry`). From softbuffer too since
+    /// M92/T92.54, when a call it makes fails.
     pub dropped: bool,
     /// How many frames the GPU renderer has drawn with glyphs or images
     /// missing because an atlas could not hold them, since it was made
@@ -291,10 +298,12 @@ pub trait Backend {
 ///
 /// The window crate's `Software` backend is this trait and a softbuffer
 /// surface: it hands the renderer each frame as a
-/// [`Scene`](fulgurite::Scene) (the damage for the buffer's age, the
-/// page, the session's image store before the window's, the text painter
-/// of the session's fonts) and copies the damaged rows of
-/// [`rgba`](Self::rgba) to the screen. The shell's
+/// [`Scene`](fulgurite::Scene) (the damage since it last drew, the page,
+/// the session's image store before the window's, the text painter of the
+/// session's fonts) and copies the rows of [`rgba`](Self::rgba) the
+/// buffer's age says it lacks to the screen (M92/T92.66). **So a renderer
+/// keeps its pixels between scenes**: they are the window's retained
+/// frame, and a buffer of age 0 is filled from them, not redrawn. The shell's
 /// [`Canvas`](crate::software::Canvas) is one implementor and the default;
 /// a program supplies another with `Program::renderer_with`
 /// (`fixtures/renderer-seam` does).

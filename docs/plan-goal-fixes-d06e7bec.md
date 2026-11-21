@@ -2321,6 +2321,24 @@ the canvas and the copy to the buffer.
   M91/T91.2's host-level gate stays, and does not cover the copy.
 - Kill: none; this is a correctness split with a cost showing.
 - Depends: T92.54, and T92.47's outcome.
+- **Built 2026-11-21.** R-g-desk-1 is `fixed` headlessly, through the
+  function the window presents with; macOS and Wayland, where the ages are
+  0 and 2, are not on this machine. `docs/results-frame-cost.md` ("Raster
+  follows the frame's damage") owns the figures.
+  - `Surface::present` rasters the host's age-1 answer (age 0 the first
+    time it draws through its renderer, or at a new size) and copies the
+    union of this frame's damage and the `age - 1` presents before it,
+    which the surface keeps itself; age 0, past four or after a drop is a
+    whole copy. `Frame::copied_px` reports the copy.
+  - Red (the parent's one answer put back in `Surface::present` only): a
+    caret at age 0 rastered 28,000 px of 28,000 where its damage is 1,995;
+    at age 3, 3,915. Green: 1,995 at every age, every presented buffer
+    byte-equal to a full render. The copy following the raster at age 2:
+    1,264 px stale.
+  - Not the core's retention: the host's ring stays, for the GPU backend
+    (always age 1) and the headless screens. `tests/surface_drop.rs`'s
+    T92.54 case now asks the copy, not the raster, to be whole after a
+    dropped frame.
 
 **T92.55 — the backend on a phone** (R-g-mob-6, R-g-mob-10, R-g-gpu-1).
 - R-g-mob-6. Show: a backend wrapper that reports age 0 every frame

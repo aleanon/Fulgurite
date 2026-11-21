@@ -261,6 +261,9 @@ impl Backend for GpuBackend {
                 .iter()
                 .map(|a| ((a[2] - a[0]) as f64 * (a[3] - a[1]) as f64).max(0.0) as u64)
                 .sum(),
+            // It draws into its own target and blits that as a draw, not
+            // a copy into a surface buffer (M92/T92.66).
+            copied_px: 0,
             // M47/T47.4: the window asks for another frame on this.
             dropped: !presented,
             // M51/T51.1: reported through `app.perf` as `atlas_give_ups`.

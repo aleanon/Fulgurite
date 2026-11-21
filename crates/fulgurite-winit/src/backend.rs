@@ -33,8 +33,11 @@ pub use fulgurite_shell::shader::ShaderDesc;
 /// then it held a `Canvas` and drove it by the canvas's own partial-redraw
 /// methods, so the core's `Renderer` was a trait no window went through.
 /// Each present hands the renderer one [`Scene`](fulgurite::Scene): the
-/// damage for the buffer softbuffer handed back, the page, the session's
-/// image store before the window's, and a painter of the session's fonts.
+/// damage since the renderer last drew (not the buffer's, whose age
+/// decides only the copy, M92/T92.66), the page, the session's image
+/// store before the window's, and a painter of the session's fonts.
+/// **So the renderer must keep its pixels** between scenes: a renderer
+/// that forgets them is drawn into only where the frame changed.
 /// The images and the painter are **this backend's**, lent per frame, so
 /// a renderer has no setter a wrapper could forget to forward.
 ///

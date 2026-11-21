@@ -1299,9 +1299,10 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     /// [`Renderer`](fulgurite::Renderer) that draws into memory it owns.
     /// The window crate presents it through its `Software` backend, which
     /// hands it every frame as a [`Scene`](fulgurite::Scene) — the damage
-    /// for the buffer it is about to show, the page, the session's image
-    /// store before [`Program::images`], and the text painter of the
-    /// session's fonts — and copies the damaged rows to the screen. So a
+    /// since it last drew, the page, the session's image store before
+    /// [`Program::images`], and the text painter of the session's fonts —
+    /// and copies the rows the buffer it is about to show lacks to the
+    /// screen (M92/T92.66), so the renderer keeps its pixels. So a
     /// renderer written against the core's trait gets a window, partial
     /// redraw, images and text without implementing
     /// [`Backend`](crate::backend::Backend), which is the surface half and

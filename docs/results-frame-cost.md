@@ -576,6 +576,56 @@ waits. Median, then the minimum and maximum of the eight, in µs.
 work to one frame's damage while the surface's buffers age, and the
 read-back path for screenshots, glass and the byte-identity gates.
 
+## Raster follows the frame's damage — M92/T92.66 (2026-11-21)
+
+R-g-desk-1 and R-g-mob-6: a software window asked the host one question,
+`take_damage_for_age(buf.age())`, and used the answer for both the raster
+into its canvas and the copy into softbuffer's buffer. The canvas is the
+framework's own retained frame (the section above), so it needs only what
+changed since it last drew; only the buffer depends on its age. softbuffer
+reports age 0 for every buffer on Android and on macOS, so there every
+frame re-rasterised the whole window, and a Wayland buffer of age 2
+rasterised two frames' damage.
+
+**The fix** (`crates/fulgurite-winit/src/surface.rs`, `Surface::present`):
+the raster takes the host's age-1 answer (age 0 the first time this
+surface draws through its renderer, or after the renderer's size changes);
+the copy is the union of this frame's damage and the damage of the
+`age - 1` presents before it, which the surface keeps itself, four deep as
+the core's retention is. A buffer of age 0, past four, or after a dropped
+frame is copied whole. The union needs no dilation for glass, because it
+copies finished pixels. `Frame::copied_px` reports the copy beside
+`damaged_px`, which is now the raster's.
+
+**The gate**, `crates/fulgurite-winit/tests/surface_drop.rs`, on T92.54's
+surface seam: a swap chain in memory of one, two and three buffers, and
+one whose buffers are always age 0, through the function
+`Software::present` calls. Three changes (a click that rewrites a label,
+a text field focused so its caret shows, a second click), each followed
+by a quiet frame. A 200 x 140 surface, 28,000 px; counts, so load does not
+matter.
+
+| change | rastered at age 1 | at age 0 before | at age 0 | copied at age 0 | rastered at age 3 before | at age 3 |
+|---|---:|---:|---:|---:|---:|---:|
+| label rewritten | 3,416 | 28,000 | 3,416 | 28,000 | 3,416 | 3,416 |
+| caret shown | 1,995 | 28,000 | 1,995 | 28,000 | 3,915 | 1,995 |
+| label rewritten again | 3,915 | 28,000 | 3,915 | 28,000 | (not reached) | 3,915 |
+
+- Every presented buffer, at every age, is byte-equal to the frame
+  rendered whole into a canvas of its own: 0 px differ in every step.
+- *Injections.* The raster taking the buffer's age again (the parent's one
+  answer, in `Surface::present` only): "change 0 at age 0 rastered 28000
+  px, not its own damage's 3416", and with three buffers "change 1 at age
+  3 rastered 3915 px, not its own damage's 1995". The copy following the
+  raster at age 2: "2 buffer(s), step 3: the buffer presented at age 2 is
+  not the frame rendered whole (a stale buffer)", 1,264 px.
+- M91/T91.2's host-level gate (`damage_oracle.rs`) stays as it was: it
+  holds `take_damage_for_age` to its contract and does not cover the copy,
+  which is this one's.
+- What stays whole at age 0 is the copy: 4 B a pixel converted into a
+  buffer that holds nothing known. On Android that is softbuffer's own
+  per-pixel swizzle as well, which is not this crate's code (T92.55).
+
 ## One frame loop — M92/T92.34 (2026-11-18)
 
 `Host::pump_with` and `Host::tick` are `fulgurite::driver::Driver`'s

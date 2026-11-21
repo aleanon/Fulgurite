@@ -177,15 +177,42 @@ impl PresentBuffer for softbuffer::Buffer<'_, Arc<dyn WindowHandles>, Arc<dyn Wi
 /// and in a test any other, so the present path the window takes is the
 /// one a test drives. A call that fails drops the frame instead of
 /// panicking, and the frame after a drop is drawn whole.
+///
+/// **Two questions, two answers** (M92/T92.66, R-g-desk-1): what the
+/// raster draws into the renderer's own pixels is what changed since it
+/// last drew, which the host answers at age 1; what is copied into the
+/// buffer softbuffer hands back is what changed since *that buffer* was
+/// presented, which its age decides. The renderer's pixels are the
+/// framework's retained frame, so a buffer of age 0 (every buffer on
+/// Android and macOS, R-g-mob-6) costs a whole copy, not a whole raster.
 #[cfg(feature = "software")]
 pub struct Surface<S: PresentSurface = Softbuffer> {
     surface: S,
     /// The last present failed, so no buffer is known to hold anything:
-    /// the next frame is drawn whole, whatever age its buffer reports.
+    /// the next frame is copied whole, whatever age its buffer reports.
     lost: bool,
     /// Failures in a row, so the reason is printed once per streak.
     failing: u32,
+    /// The renderer's size when this surface last had it draw, or `None`
+    /// before the first frame: a renderer this surface has not drawn
+    /// through, or one resized since, holds no frame of the host's, so
+    /// it is drawn whole.
+    drawn: Option<(u32, u32)>,
+    /// What the renderer's pixels changed by at each of the last
+    /// [`COPY_AGES`] presents, newest first: a buffer `n` presents old
+    /// needs this frame's damage and the `n - 1` before it copied in.
+    /// `All` for a present that failed, whose buffer holds nothing known.
+    copies: [Damage; COPY_AGES],
 }
+
+/// How many presents of copy damage a [`Surface`] keeps. As the core's
+/// retention keeps four (`fulgurite::retain`): triple buffering is the
+/// deepest in normal use, and an older buffer is copied whole.
+#[cfg(feature = "software")]
+const COPY_AGES: usize = 4;
+
+#[cfg(feature = "software")]
+use fulgurite::retain::Damage;
 
 #[cfg(feature = "software")]
 impl Surface<Softbuffer> {
@@ -223,7 +250,7 @@ impl<S: PresentSurface> Surface<S> {
     /// A surface over `surface`: softbuffer's in a window
     /// ([`Surface::new`]), any other in a test.
     pub fn over(surface: S) -> Self {
-        Surface { surface, lost: false, failing: 0 }
+        Surface { surface, lost: false, failing: 0, drawn: None, copies: [Damage::All; COPY_AGES] }
     }
 
     /// The surface it presents to.
@@ -279,17 +306,34 @@ impl<S: PresentSurface> Surface<S> {
             Err(e) => return dropped(&mut self.lost, &mut self.failing, e),
         };
 
-        // What *this buffer* needs redrawn, which is not `host.damage()`.
+        // **What the renderer draws, which is not what this buffer needs**
+        // (M92/T92.66, R-g-desk-1). The renderer's pixels persist across
+        // frames, so they need what changed since it last drew: the host's
+        // age-1 answer, or everything when this surface has not drawn
+        // through it at this size. Until T92.66 one answer, taken from the
+        // buffer's age, sized both the raster and the copy, so a buffer of
+        // age 0 -- every buffer on Android and macOS -- re-rastered the
+        // whole window for a caret, and a Wayland buffer of age 2 rastered
+        // two frames' damage. The buffer's age decides the copy below.
+        let viewport = [0.0, 0.0, width as f32, height as f32];
+        let fresh = self.drawn != Some((width, height));
+        let damage = host.take_damage_for_age(if fresh { 0 } else { 1 });
+        self.drawn = Some((width, height));
+        // What *this buffer* needs copied, which is not `damage` either.
         // The surface is multi-buffered, and the one just handed back may
         // hold the frame from two presents ago or nothing at all. It says
-        // which through `age`, and drawing one frame's difference onto a
+        // which through `age`, and copying one frame's difference onto a
         // two-frame-old base is the classic double-buffered smear
-        // (`crates/fulgurite/src/retain.rs`).
-        let viewport = [0.0, 0.0, width as f32, height as f32];
-        // After a dropped frame no buffer is known to hold anything: age 0
-        // is "draw it all" (M92/T92.54).
-        let age = if self.lost { 0 } else { buf.age() };
-        let damage = host.take_damage_for_age(age);
+        // (`crates/fulgurite/src/retain.rs`). After a dropped frame no
+        // buffer is known to hold anything: age 0, a whole copy
+        // (M92/T92.54). The union needs no dilation for glass: it copies
+        // finished pixels and re-blurs nothing.
+        let age = if self.lost { 0 } else { buf.age() } as usize;
+        let copy = if age == 0 || age > COPY_AGES {
+            Damage::All
+        } else {
+            self.copies[..age - 1].iter().fold(damage, |d, older| d.union(*older))
+        };
 
         // Render only what changed — but *always* present.
         //
@@ -326,7 +370,7 @@ impl<S: PresentSurface> Surface<S> {
             .regions(viewport)
             .map(|area| ((area[2] - area[0]) as f64 * (area[3] - area[1]) as f64).max(0.0) as u64)
             .sum();
-        let rendered = damage != fulgurite::retain::Damage::None;
+        let rendered = damage != Damage::None;
         // The frame's store first, then the window's (M84/T84.6).
         let chain = fulgurite_shell::image::ImageChain { app: host.images(), window };
         let images: Option<&dyn fulgurite::ImageSource> = if chain.is_empty() { None } else { Some(&chain) };
@@ -346,24 +390,30 @@ impl<S: PresentSurface> Surface<S> {
         let render_ns = if rendered { t.elapsed().as_nanos() as u64 } else { 0 };
 
         let t = Instant::now();
-        // Blit only what changed, but present all of it. The two halves
-        // answer different questions: the *buffer* only needs the damage
-        // written into it, because at `age >= 1` it already holds the
-        // frame presented last — and at age 0 the damage is `All` by
-        // construction, so this is a full blit anyway. The *present* has
-        // to be whole, because this redraw may be an expose and the
-        // display server has lost everything.
+        // Copy only what this buffer lacks, but present all of it. The two
+        // halves answer different questions: the *buffer* only needs
+        // `copy` written into it, because at `age >= 1` it already holds
+        // the frame presented `age` presents ago -- and at age 0 `copy`
+        // is `All`, a whole copy of pixels the raster did not redraw. The
+        // *present* has to be whole, because this redraw may be an expose
+        // and the display server has lost everything.
         let (rw, rh, pixels) = raster.rgba();
-        for area in damage.regions(viewport) {
+        let copied_px: u64 = copy.regions(viewport).map(|area| ((area[2] - area[0]) as f64 * (area[3] - area[1]) as f64).max(0.0) as u64).sum();
+        for area in copy.regions(viewport) {
             fulgurite_shell::software::blit_0rgb_within(pixels, rw, rh, &mut buf[..], area);
         }
+        // This present's entry, newest first: the canvas's change, or
+        // `All` when the present fails and the buffer holds nothing known.
+        self.copies.rotate_right(1);
+        self.copies[0] = damage;
         // `present`, not `present_with_damage`: the partial form would
         // tell the server to copy only the damaged rows, which is exactly
         // wrong when the redraw is an expose. (`present` is itself
         // `present_with_damage` over the full rect in every softbuffer
         // backend, so only the hint is given up.)
         if let Err(e) = buf.present() {
-            return Frame { render_ns, damaged_px, ..dropped(&mut self.lost, &mut self.failing, e) };
+            self.copies[0] = Damage::All;
+            return Frame { render_ns, damaged_px, copied_px, ..dropped(&mut self.lost, &mut self.failing, e) };
         }
         self.lost = false;
         self.failing = 0;
@@ -378,6 +428,7 @@ impl<S: PresentSurface> Surface<S> {
             // The sum over regions, so an overlap is counted twice --
             // which is what it costs.
             damaged_px,
+            copied_px,
             dropped: false,
             atlas_give_ups: None,
         }
