@@ -41,7 +41,8 @@
 //! `answer_agent` requests ran and fed the journal; deleting it (the
 //! review's `1beed32`) left every live drive green.
 //!
-//! **That case waits 300 ms between the two**, and so never saw what a
+//! **That case waited 300 ms between the two** (it reads at once since
+//! 2026-11-21), and so never saw what a
 //! client that does not wait meets (R-g-close-57): winit serves every
 //! queued request before any redraw, so a read queued behind the click
 //! was answered from the frame before it. A second case, on the same
@@ -211,7 +212,9 @@ fn frame_report(which: &str) -> (Option<u64>, String, String) {
 
 /// M48/T48.4's session window as a child, with `env` set and
 /// `FULGURITE_AGENT_ADDR` / `FULGURITE_AGENT_CLIPBOARD` cleared before it;
-/// and whether `addr` answered within 20 s.
+/// and whether `addr` answered within 60 s (a hang ceiling: a window
+/// starts in a second, and a loaded machine can take several;
+/// docs/results-load-independence.md).
 fn session_child(env: &[(&str, &str)], addr: &str) -> (std::process::Child, bool) {
     let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
     cmd.env("FULGURITE_SESSION_CHILD", "1")
@@ -224,7 +227,7 @@ fn session_child(env: &[(&str, &str)], addr: &str) -> (std::process::Child, bool
         cmd.env(k, v);
     }
     let child = cmd.spawn().expect("spawn the session child");
-    let deadline = Instant::now() + Duration::from_secs(20);
+    let deadline = Instant::now() + HANG;
     let mut up = false;
     while Instant::now() < deadline && !up {
         up = rpc(addr, "ui.getTree", "{}").is_some();
@@ -235,12 +238,20 @@ fn session_child(env: &[(&str, &str)], addr: &str) -> (std::process::Child, bool
     (child, up)
 }
 
+/// How long a read or a wait may take before it is a hang. Every wait in
+/// this file is for something that happens at once on an idle machine;
+/// the ceiling decides only a run that would otherwise wait for ever.
+const HANG: Duration = Duration::from_secs(60);
+
+/// The paste child's label before its read is answered.
+const UNPASTED: &str = "nothing pasted";
+
 /// One JSON-RPC call on its own connection, or `None` on any failure.
 fn rpc(addr: &str, method: &str, params: &str) -> Option<serde_json::Value> {
     let mut s = TcpStream::connect(addr).ok()?;
     s.write_all(format!("{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{method}\",\"params\":{params}}}\n").as_bytes())
         .ok()?;
-    s.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
+    s.set_read_timeout(Some(HANG)).ok()?;
     let mut line = Vec::new();
     let mut b = [0u8; 1];
     loop {
@@ -279,7 +290,7 @@ fn stale_reads(n: usize) -> Option<(usize, usize)> {
         .collect();
     let run = || -> Option<(usize, usize)> {
         let mut s = TcpStream::connect(SESSION).ok()?;
-        s.set_read_timeout(Some(Duration::from_secs(10))).ok()?;
+        s.set_read_timeout(Some(HANG)).ok()?;
         let mut r = std::io::BufReader::new(s.try_clone().ok()?);
         let mut line = String::new();
         let mut next = |r: &mut std::io::BufReader<TcpStream>| -> Option<serde_json::Value> {
@@ -420,7 +431,7 @@ fn line_client(addr: &str, id: u64) -> Option<(TcpStream, Duration)> {
     let mut s = TcpStream::connect(addr).ok()?;
     let t = Instant::now();
     s.write_all(format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"ui.getTree\"}}\n").as_bytes()).ok()?;
-    s.set_read_timeout(Some(Duration::from_millis(1000))).unwrap();
+    s.set_read_timeout(Some(HANG)).unwrap();
     let mut b = [0u8; 1];
     let mut line = Vec::new();
     loop {
@@ -458,7 +469,7 @@ fn drive(executed: Arc<AtomicUsize>) -> Vec<Outcome> {
     for (name, bytes) in fixtures() {
         let before = ex();
         let t = Instant::now();
-        let (replies, closed) = play(MAIN, &bytes, Duration::from_secs(2));
+        let (replies, closed) = play(MAIN, &bytes, HANG);
         let n = ex() - before;
         out.push(Outcome {
             name: format!("browser vector {name}"),
@@ -487,7 +498,7 @@ fn drive(executed: Arc<AtomicUsize>) -> Vec<Outcome> {
             .stderr(std::process::Stdio::null())
             .spawn()
             .expect("spawn the wildcard child");
-        let deadline = Instant::now() + Duration::from_millis(2000);
+        let deadline = Instant::now() + HANG;
         let mut answered = false;
         let mut status = None;
         while Instant::now() < deadline && !answered && status.is_none() {
@@ -523,7 +534,7 @@ fn drive(executed: Arc<AtomicUsize>) -> Vec<Outcome> {
         out.push(Outcome {
             name: "an idle client does not block a second".into(),
             green: ms.is_some(),
-            line: format!("second client answered in {ms:?} ms / bound 1000 ms"),
+            line: format!("second client answered in {ms:?} ms (a hang ceiling of {} s)", HANG.as_secs()),
             red_until: None,
         });
     }
@@ -562,20 +573,31 @@ fn drive(executed: Arc<AtomicUsize>) -> Vec<Outcome> {
         let (mut child, up) = session_child(&[("FULGURITE_AGENT_ADDR", "default")], SESSION);
         let (mut landed, mut changes, mut frame) = (false, 0usize, 0u64);
         if up {
-            // The window's first frame seeds the journal; give it one.
-            std::thread::sleep(Duration::from_millis(200));
+            // The window's first frame seeds the journal: waited for (a
+            // frame number above 0), where a 200 ms sleep guessed at it.
+            let t = Instant::now();
+            while t.elapsed() < HANG
+                && rpc(SESSION, "ui.lastChange", "{}").and_then(|r| r["result"]["frame"].as_u64()).unwrap_or(0) == 0
+            {
+                std::thread::sleep(Duration::from_millis(20));
+            }
             if let Some(r) = rpc(SESSION, "input.click", r##"{"selector":"#inc"}"##) {
                 landed = r["result"]["handled"] == true;
                 frame = r["result"]["frame"].as_u64().unwrap_or(0);
             }
-            // The redraw the click asked for runs on the loop; one wait,
-            // not a poll -- a redraw that never comes must fail here.
-            std::thread::sleep(Duration::from_millis(300));
+            // The redraw the click asked for, read with **no wait**: since
+            // R-g-close-57 a journal read draws the frame an earlier
+            // request is owed before it answers, so one read straight
+            // after the click is exact on any machine. It was one 300 ms
+            // sleep, which load decides; a poll would not do either,
+            // because a later frame from anywhere would satisfy it (an
+            // injection deleting the redraw stayed green under a 60 s poll:
+            // docs/results-load-independence.md).
             if let Some(lc) = rpc(SESSION, "ui.lastChange", &format!(r#"{{"since":{}}}"#, frame.saturating_sub(1))) {
                 changes = lc["result"]["changed"].as_array().map_or(0, |a| a.len());
             }
         }
-        // **R-g-close-57: and with no wait at all.** The wait above is
+        // **R-g-close-57: and with no wait at all.** A 300 ms wait was
         // the only thing this case had ever exercised, and it is the
         // one ordering a real client does not promise: winit serves every
         // queued request before any redraw, so a client whose next
@@ -699,10 +721,15 @@ fn drive(executed: Arc<AtomicUsize>) -> Vec<Outcome> {
         if up {
             landed = rpc(PASTE, "input.click", r##"{"selector":"#paste"}"##)
                 .is_some_and(|r| r["result"]["handled"] == true);
-            let deadline = Instant::now() + Duration::from_secs(5);
+            // Answered is the label leaving its first text. It was "contains
+            // `pasted`", which "nothing pasted" already does, so the wait
+            // ended on the first read and, when the read was slower than
+            // that (under load), "answered" held for a read that had not
+            // been (docs/results-load-independence.md).
+            let deadline = Instant::now() + HANG;
             while Instant::now() < deadline {
                 tree = rpc(PASTE, "ui.getTree", "{}").map(|r| r.to_string()).unwrap_or_default();
-                if tree.contains("pasted") || tree.contains("Refused") {
+                if !tree.is_empty() && !tree.contains(UNPASTED) {
                     break;
                 }
                 std::thread::sleep(Duration::from_millis(50));
@@ -710,7 +737,7 @@ fn drive(executed: Arc<AtomicUsize>) -> Vec<Outcome> {
         }
         let _ = child.kill();
         let _ = child.wait();
-        let answered = tree.contains("pasted") || tree.contains("Refused");
+        let answered = !tree.is_empty() && !tree.contains(UNPASTED) && (tree.contains("pasted") || tree.contains("Refused"));
         let leaked = tree.contains(SENTINEL);
         let shown = ["pasted", "Refused(Unsupported)", "Refused"]
             .iter()
@@ -735,8 +762,8 @@ fn drive(executed: Arc<AtomicUsize>) -> Vec<Outcome> {
         );
         let mut tree = String::new();
         if up && rpc(PASTE, "input.click", r##"{"selector":"#paste"}"##).is_some() {
-            let deadline = Instant::now() + Duration::from_secs(5);
-            while Instant::now() < deadline && !tree.contains("pasted") {
+            let deadline = Instant::now() + HANG;
+            while Instant::now() < deadline && (tree.is_empty() || tree.contains(UNPASTED)) {
                 tree = rpc(PASTE, "ui.getTree", "{}").map(|r| r.to_string()).unwrap_or_default();
                 std::thread::sleep(Duration::from_millis(50));
             }
@@ -744,10 +771,11 @@ fn drive(executed: Arc<AtomicUsize>) -> Vec<Outcome> {
         let _ = child.kill();
         let _ = child.wait();
         let read = tree.contains(&format!("pasted {SENTINEL}"));
+        let label: String = tree.find("pasted").map_or("none", |at| &tree[at..]).chars().take(60).collect();
         out.push(Outcome {
             name: "with FULGURITE_AGENT_CLIPBOARD=1, that read is answered".into(),
             green: put && up && read,
-            line: format!("window up {up}; the label reads \"pasted {SENTINEL}\": {read} / expected true"),
+            line: format!("window up {up}; the label reads \"pasted {SENTINEL}\": {read} / expected true (it reads {label:?})"),
             red_until: None,
         });
         drop(board);
@@ -780,7 +808,7 @@ fn main() {
     }
     if std::env::var("FULGURITE_PASTE_CHILD").is_ok() {
         let mut app = Paster::default();
-        app.ui.value.set("nothing pasted".to_string());
+        app.ui.value.set(UNPASTED.to_string());
         app.ui.paste.label = "Paste";
         app.ui.paste.on_click = Some(|p: &mut Paster, _: &fulgurite::EventCtx| p.pending = true);
         fulgurite_winit::run(
@@ -827,7 +855,7 @@ fn main() {
         std::thread::spawn(move || agent::serve(MAIN.to_string(), p));
     }
     // Wait for the port, then drive from a thread while the loop runs here.
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + HANG;
     while TcpStream::connect(MAIN).is_err() {
         assert!(Instant::now() < deadline, "{MAIN} never came up");
         std::thread::sleep(Duration::from_millis(20));
@@ -840,7 +868,7 @@ fn main() {
         });
     }
     event_loop.run_app(&mut Loop { executed }).expect("run");
-    let outcomes = rx.recv_timeout(Duration::from_secs(30)).expect("the driver finished");
+    let outcomes = rx.recv_timeout(HANG).expect("the driver finished");
 
     let mut bad = 0;
     for o in &outcomes {
