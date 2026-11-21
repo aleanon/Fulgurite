@@ -2011,6 +2011,29 @@ is not gated, and it is recorded rather than chased
 (`docs/results-review-d06e7bec.md` §7, R-g-close-65). `just stack` at the
 tip: a cold frame 1,288 B, unchanged.
 
+### M92 group 8's firmware cost (T92.69 to T92.72, 2026-11-21)
+
+`scripts/firmware_delta.sh <commit> print` from the group's tip against
+each task's commits, on `size`; each task's figure is the difference of
+two. `.text` (`.rodata` did not move on any binary):
+
+| task | `firmware_interactive` | the others |
+|---|---|---|
+| T92.69, text memos (`e15c4ab0`) | 0 | 0 |
+| T92.70, the line index and the scratch (`38cc317d`) | +4 | +4 each (a saturating add) |
+| T92.71, the glyph cache and decoding (`e238e66f`) | 0 | 0 (nothing of it is linked) |
+| T92.72, widget odds (`29f56839`) | −110 | `firmware` −348, `firmware_bind` −382, `firmware_cascade` −498, `firmware_timer` −384, `firmware_partial` −104: the tick's two lines |
+| T92.72, the rebind and `on_change` (`02f115bd`) | 0 | 0 |
+| T92.72, R-g-close-42 and -69 | 0 | 0 |
+
+Every task is inside K4. **R-g-widgets-13's kill did not fire**: the
+fixture's painter records a line as a command, and no firmware links the
+device's line rasteriser; a device that turns on `fulgurite-device`'s
+`line` pays for it there. The leaf `Ui` stays 1,184 B; the alloc-tier
+record's is **1,448 B** (1,192 before), a 16 B cluster on that tier
+(`fixtures/embedded/src/lib.rs`). `just stack` at the tip: a cold frame
+1,288 B, unchanged.
+
 ### K80b's fallback: the leaf tier reads `TextOverflow` as `Wrap` — M80/T80.3
 
 `just firmware-delta 3b99585 print` on the first build, with the cut in
