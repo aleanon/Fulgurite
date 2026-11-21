@@ -506,6 +506,14 @@ install-hooks:
     git config core.hooksPath scripts/hooks
     @echo "install-hooks: core.hooksPath=scripts/hooks (pre-commit runs just static)"
 
+# The live gate's time budgets, judged: click-to-present latency at most
+# 100 ms and frame p95 at most 16 ms (scripts/ui_check.py). A measurement,
+# not a gate: `just live-gate` keeps the checks load cannot move (every
+# click's frame timed) and prints these unjudged
+# (docs/results-load-independence.md). Wait for a quiet machine.
+ui-budgets:
+    FULGURITE_MEASURE=1 ./scripts/live_gate.sh
+
 # K88c, the GPU readback's kill rule (docs/plan-platform-requests.md),
 # judged: a measurement, not a gate, since a time on a machine in use is
 # not a pre-commit check (docs/results-load-independence.md). `just gpu`
