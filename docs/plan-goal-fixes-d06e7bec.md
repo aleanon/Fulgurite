@@ -3485,13 +3485,13 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-emb-10 | S4 | T92.42 | fixed | `286e8898`; the baked face draws: under qemu 5,162 px inked, 520 of them text, fold equal to the host; no glyph ink outside its box |
 | R-g-emb-12 | S4 | T92.44 | decided-against | `17957982`; true (90 validations a whole frame), but without unsafe the only route from bytes to str validates; an audited unsafe is the owner's call |
 | R-g-emb-13 | S4 | T92.45 | fixed | `d9576d2e`; the book says what the embedded tier is: one gated target, run under qemu, a hand-assembled loop |
-| R-g-mob-1 | S2 | T92.50 | open | mobile |
+| R-g-mob-1 | S2 | T92.50 | fixed | `977284d2`; the packaged window panicked before its first frame; it starts on the emulator, and a real tap counts, driven by `just mobile-drive` |
 | R-g-mob-3 | S2 | T92.10 | fixed-unshown | `ae56faae`; shown headlessly; no Android or iOS path on this machine, T92.50 reads it |
-| R-g-mob-4 | S3 | T92.52 | open | mobile; typing on Android is in T92.50 |
+| R-g-mob-4 | S3 | T92.52 | split | typing half fixed at `977284d2` (adb text reads hello, one delete hell, on the emulator); the soft keyboard half open, T92.52 |
 | R-g-mob-5 | S3 | T92.53 | open | mobile |
 | R-g-mob-6 | S3 | T92.55 | open | mobile |
 | R-g-mob-7 | S3 | T92.24 | fixed-unshown | `455e6130`; the iOS default graph listed 2 X11 crates, now 0; a graph read and a type-check, nothing ran on iOS |
-| R-g-mob-8 | S3 | T92.51 | open | mobile |
+| R-g-mob-8 | S3 | T92.51 | fixed | `7f43c391`, `8368bdc9`; a tapped control kept its hover; a lifted finger and a pointer leaving the window clear it, both strategies and on the emulator |
 | R-g-mob-9 | S3 | T92.54 | open | mobile |
 | R-g-mob-10 | S3 | T92.55 | open | plausible; mobile |
 | R-g-mob-11 | S4 | T92.56 | open | mobile |
