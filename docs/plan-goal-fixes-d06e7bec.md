@@ -3273,17 +3273,17 @@ lands on `main` by compare-and-swap, as in M91.
 | Group | Tasks | Depends on | Close |
 |---|---|---|---|
 | 0 | T92.0 to T92.5 | — | `just ci-verify --allow-skip 31aaee0c` green, 2026-11-18: 32 steps, 0 failed, 3 skipped. The skips are the GPU legs (the NVIDIA driver is not loaded) and the two allowed zero-test binaries. A run without `--allow-skip` is owed when the driver is back |
-| 1 | A: T92.10 to T92.16 | 0 | not started |
-| 2 | B: T92.20 to T92.25 | 0; D7 for T92.20's default | not started |
-| 3 | C: T92.31, T92.36, T92.30, T92.34, T92.35, T92.32, T92.33 | 0; D13 for T92.33 | not started |
-| 4 | D: T92.40, T92.46, T92.41, T92.47, T92.48, T92.42 to T92.45, T92.49 | 0, 1, 3; D16 for T92.49 | not started |
+| 1 | A: T92.10 to T92.16 | 0 | `just ci-verify --allow-skip a303c5f7` green, 2026-11-21: 37 steps, 0 failed, 3 skipped (the GPU step and leg, the NVIDIA driver not loaded; the allowed zero-test binaries). A run without `--allow-skip` is owed when the driver is back |
+| 2 | B: T92.20 to T92.25 | 0; D7 for T92.20's default | `just ci-verify --allow-skip a303c5f7` green, 2026-11-21: 37 steps, 0 failed, 3 skipped (the GPU step and leg, the NVIDIA driver not loaded; the allowed zero-test binaries). A run without `--allow-skip` is owed when the driver is back |
+| 3 | C: T92.31, T92.36, T92.30, T92.34, T92.35, T92.32, T92.33 | 0; D13 for T92.33 | `just ci-verify --allow-skip a303c5f7` green, 2026-11-21: 37 steps, 0 failed, 3 skipped (the GPU step and leg, the NVIDIA driver not loaded; the allowed zero-test binaries). A run without `--allow-skip` is owed when the driver is back |
+| 4 | D: T92.40, T92.46, T92.41, T92.47, T92.48, T92.42 to T92.45, T92.49 | 0, 1, 3; D16 for T92.49 | `just ci-verify --allow-skip a303c5f7` green, 2026-11-21: 37 steps, 0 failed, 3 skipped (the GPU step and leg, the NVIDIA driver not loaded; the allowed zero-test binaries). A run without `--allow-skip` is owed when the driver is back |
 | 5 | E: T92.50 to T92.54, T92.66, T92.55, T92.56 | 1, 2, 3, 4 | not started |
 | 6 | F: T92.60 to T92.63 | 3; D14 for T92.62 (c) | not started |
 | 7 | F: T92.64, T92.65, T92.67, T92.68 | 3, 4 | not started |
 | 8 | F: T92.69 to T92.72 | 1, 3 | not started |
 | 9 | G: T92.80 to T92.82, T92.26 | 1, 2, 5 | not started |
-| 10 | H: T92.90 to T92.93, T92.98, T92.99 | 3 | not started |
-| 11 | H: T92.94 to T92.97 | 2, 10 | not started |
+| 10 | H: T92.90 to T92.93, T92.98, T92.99 | 3 | `just ci-verify --allow-skip a303c5f7` green, 2026-11-21: 37 steps, 0 failed, 3 skipped (the GPU step and leg, the NVIDIA driver not loaded; the allowed zero-test binaries). A run without `--allow-skip` is owed when the driver is back |
+| 11 | H: T92.94 to T92.97 | 2, 10 | `just ci-verify --allow-skip a303c5f7` green, 2026-11-21: 37 steps, 0 failed, 3 skipped (the GPU step and leg, the NVIDIA driver not loaded; the allowed zero-test binaries). A run without `--allow-skip` is owed when the driver is back |
 | 12 | I: T92.100, T92.101 | all | not started |
 
 - No group depends on a later one. The order is 0 to 12.
@@ -3297,6 +3297,14 @@ lands on `main` by compare-and-swap, as in M91.
   decision is still open at its close leaves that task's rows `open`
   and says so in its row.
 - T92.4's record is written in group 0, before any seam is built.
+
+**Read after group 3, 2026-11-21: no gate missed, so the plan goes on
+unrevised.** (1) T92.11's sharing gate and T92.12's heap bound are green
+in `just ci a303c5f7` (`just fonts`). (2) `scripts/check_backend_sets.sh`
+row 1 lists 0 Wayland crates for the X11-only build and row 14 0
+softbuffer for the build without `software`. (3) T92.10's Show 1 passes,
+and `Host` runs on the driver (T92.34); the firmware's kill fired with
+its number recorded (T92.30), which the rule counts as no miss.
 
 **Stop rule for the whole plan.** After group 3 these are read, each
 from a gate a task already made. Any one missed, the plan is revised

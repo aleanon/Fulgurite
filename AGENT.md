@@ -1130,6 +1130,24 @@ found" section rather than silently replacing itself.
     - Its own tasks missed two things `just ci` refused, both visible
       only in a clean checkout: a log written into a directory that did
       not exist yet, and a launcher script missing from the live list.
+  - **Groups 1, 2, 3, 4, 10 and 11 CLOSED: `just ci-verify --allow-skip
+    a303c5f7` green** (37 steps, 0 failed, 3 skipped: the GPU step and
+    leg, and the allowed zero-test binaries), 2026-11-21. The stop rule
+    read after group 3 found no gate missed. The plan's appendix owns the
+    status of every finding.
+    - **Closing them found a defect older than M92:** under load, a
+      journal read pipelined behind an agent's click answered from the
+      frame before it, so the widget drive's legs failed about thirty
+      actions on a busy machine (R-g-close-57, fixed at `50ff01f3`).
+    - Two kills fired and were taken: no firmware runs on the frame
+      driver (T92.30, +4,040 B against 550), and the text seam shipped
+      on its third shape after two fired (T92.16; a quiet re-read is
+      owed, R-g-close-29).
+    - The automated security review found two endpoint leaks, both
+      fixed: an agent-driven clipboard read (R-g-close-47) and a
+      device-wide Android switch (R-g-close-56).
+    - Open on an owner decision: R-g-close-55, an Android activity
+      relaunch hangs the window, because winit drops the destroy event.
   - **D7 reversed by the owner, 2026-11-20:** the Adwaita decoration
     stack is back in the window crate's default, so a default window on
     GNOME's Wayland session has a frame. It also brings the tray's size
