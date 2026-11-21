@@ -58,8 +58,12 @@ fn hook(line: &str) {
 const CHILD: &str = "FULGURITE_DIAGNOSTIC_HOOK_CHILD";
 
 fn main() {
+    // nextest lists twice, the second time with `--ignored`: the test is
+    // not an ignored one, so that list is empty, or nextest skips it.
     if std::env::args().any(|a| a == "--list") {
-        println!("a_program_s_hook_takes_the_window_s_diagnostics: test");
+        if !std::env::args().any(|a| a == "--ignored") {
+            println!("a_program_s_hook_takes_the_window_s_diagnostics: test");
+        }
         return;
     }
     if std::env::var(CHILD).is_ok() {
