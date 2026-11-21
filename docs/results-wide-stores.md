@@ -327,6 +327,13 @@ gradient.
 Each row's ceiling first, as T92.63's are: what removing the cost could
 save at most, on an arm that can show it.
 
+**The frame arm** (K3, `fulgurite-frame`), the three rows' code against
+T92.64's, eight pairs, loaded (load1 17 to 20): `layout` read 18.6
+against a parent maximum of 18.2, on code the task does not touch (the
+canvas is not in it). Re-read once at load1 8.5: 18.2 [17.7, 18.7]
+against 18.0 [17.5, 18.3], and no row's median is above its parent's
+maximum (`+render (damage)` 70.7 against [68.8, 72.6]). Not a firing.
+
 ### A registered image store kept every frame on one thread (R-g-raster-2)
 
 `render_banded` declined whenever a store was registered, and
