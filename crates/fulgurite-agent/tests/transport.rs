@@ -519,3 +519,78 @@ fn refusal_threads_are_capped() {
     println!("48 dripping refused connections: at most {peak} refusal threads at once / bound {}", transport::MAX_REFUSALS);
     assert!(peak <= transport::MAX_REFUSALS, "{peak} refusal threads at once");
 }
+
+/// **A reply handed over just before the process ends still arrives** —
+/// M92/T92.100, R-g-close-72. The window answers `app.quit`, leaves its
+/// loop and returns from `main`; the reply is written by the connection's
+/// thread, after the handler returns, so an exit in between lost it (2 of
+/// 35 loaded drives read a closed connection from a process that exited
+/// 0). The window calls [`transport::drain`] before it ends.
+///
+/// Deterministic, where the drives were not: the child's one reply is
+/// 16 MiB, more than loopback's socket buffers hold, and this side reads
+/// nothing for half a second, so the write is still blocked when the
+/// child's handler has returned and its `main` would end. Without the
+/// drain the child is gone and this reads a short reply.
+#[test]
+fn a_reply_handed_over_before_the_process_ends_arrives() {
+    use std::process::{Command, Stdio};
+    const LEN: usize = 16 << 20;
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "quit_child", "--include-ignored", "--nocapture", "--test-threads=1"])
+        .env("FULGURITE_TEST_QUIT_CHILD", "1")
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut out = BufReader::new(child.stdout.take().unwrap());
+    let port = loop {
+        let mut line = String::new();
+        assert!(out.read_line(&mut line).unwrap() > 0, "the child printed no port");
+        // libtest prints "test quit_child ... " with no newline first.
+        if let Some(at) = line.find("quit-child: port ") {
+            break line[at + "quit-child: port ".len()..].trim().parse::<u16>().unwrap();
+        }
+    };
+    let s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let mut w = s.try_clone().unwrap();
+    w.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"app.quit\"}\n").unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    let mut reply = Vec::new();
+    let _ = BufReader::new(s).read_to_end(&mut reply);
+    let mut rest = String::new();
+    let _ = out.read_to_string(&mut rest);
+    let status = child.wait().unwrap();
+    println!("reply: {} B of a {LEN} B result; child: {status}, said {:?}", reply.len(), rest.trim());
+    assert!(rest.contains("quit-child: answered"), "the child's handler never ran: {rest:?}");
+    assert!(status.success(), "the child failed: {status}");
+    let v: Value = serde_json::from_slice(&reply)
+        .unwrap_or_else(|e| panic!("the reply was cut short at {} B: the process ended before it was written ({e})", reply.len()));
+    assert_eq!(v["result"]["pad"].as_str().map(str::len), Some(LEN));
+}
+
+/// The child of the test above: one answer, then the process ends as the
+/// window's does after `app.quit`.
+#[test]
+#[ignore = "the child process of a_reply_handed_over_before_the_process_ends_arrives"]
+fn quit_child() {
+    if std::env::var_os("FULGURITE_TEST_QUIT_CHILD").is_none() {
+        return;
+    }
+    let listener = transport::bind("127.0.0.1:0").expect("bind");
+    println!("quit-child: port {}", listener.local_addr().unwrap().port());
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        transport::serve(listener, move |req: Value| {
+            let pad = "x".repeat(16 << 20);
+            let _ = tx.send(());
+            Some(json!({ "jsonrpc": "2.0", "id": req["id"], "result": { "ok": true, "pad": pad } }))
+        })
+    });
+    rx.recv().unwrap();
+    println!("quit-child: answered");
+    // The handler has returned; its reply is the connection thread's now.
+    std::thread::sleep(Duration::from_millis(50));
+    let drained = transport::drain(Duration::from_secs(5));
+    println!("quit-child: drained {drained}");
+    std::process::exit(0);
+}

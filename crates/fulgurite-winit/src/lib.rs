@@ -944,6 +944,16 @@ fn start(
     if let Err(e) = event_loop.run_app(&mut win) {
         win.failed.get_or_insert(RunError::Platform { call: "run", reason: e.to_string() });
     }
+    // **The last replies reach the wire before the process can end**
+    // (M92/T92.100, R-g-close-72): `app.quit` is answered and then the
+    // loop leaves, and the reply is written by the connection's thread, so
+    // a `main` that returned at once could end before it -- the client
+    // read a closed connection from a process that exited 0. Bounded, so
+    // a client that stops reading cannot hold the exit.
+    #[cfg(feature = "agent")]
+    if win.config.agent.is_some() {
+        fulgurite_agent::transport::drain(std::time::Duration::from_secs(2));
+    }
     win.failed.map_or(Ok(()), Err)
 }
 

@@ -156,6 +156,49 @@ pub fn refusing() -> usize {
 
 static REFUSING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
+/// Requests read and not yet answered on the wire, across every server in
+/// the process: counted from the line read to its reply's last byte
+/// written, or to the handler's `None`.
+static ANSWERING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Holds one request in [`ANSWERING`] however its connection's turn ends.
+struct Answering;
+impl Answering {
+    fn start() -> Self {
+        ANSWERING.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Answering
+    }
+}
+impl Drop for Answering {
+    fn drop(&mut self) {
+        ANSWERING.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// **Wait for every reply already handed over to reach the wire**, up to
+/// `within` (M92/T92.100, R-g-close-72). `true` when none is left.
+///
+/// A handler's reply is written by the connection's thread after the
+/// handler returns, so a process that ends right after answering -- the
+/// window answering `app.quit` and leaving its loop -- could end before
+/// that write: the client read a closed connection, though the process
+/// exited 0 (2 of 35 loaded drives). A process that serves the agent
+/// calls this before it ends. A request whose answerer has gone (the
+/// loop exited, so the handler returns `None`) counts as finished, so
+/// this does not wait on clients that are only connected.
+pub fn drain(within: std::time::Duration) -> bool {
+    let until = std::time::Instant::now() + within;
+    loop {
+        if ANSWERING.load(std::sync::atomic::Ordering::SeqCst) == 0 {
+            return true;
+        }
+        if std::time::Instant::now() >= until {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+
 /// Serve an already-bound listener: **a thread per connection**, up to
 /// [`MAX_CONNECTIONS`] at once (M39/T39.3).
 ///
@@ -249,10 +292,12 @@ fn connection(stream: TcpStream, mut handler: impl Handler) {
                 return;
             }
         };
+        let answering = Answering::start();
         let Some(resp) = handler(req) else { return };
         if send_line(&mut out, &resp).is_err() {
             return;
         }
+        drop(answering);
     }
 }
 
