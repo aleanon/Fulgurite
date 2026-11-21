@@ -247,6 +247,11 @@ pub unsafe extern "C" fn hot_set_check(p: *mut c_void) {
 /// Read off a laid-out and painted frame, not off the look, so it is what
 /// the screen would show. It does not count as a frame: `cache_hits` is
 /// untouched, because the host asserts on it.
+///
+/// The tick is the last `Cmd::Line` inside the checkbox's box: since
+/// M92/T92.72 (R-g-widgets-13) `Toggle` draws it as two lines, and the
+/// last `RoundedRect` there is the box itself, filled in the palette's
+/// accent whichever build is loaded.
 #[no_mangle]
 pub unsafe extern "C" fn hot_check_mark(p: *mut c_void) -> u32 {
     let s = unsafe { session(p) };
@@ -260,16 +265,16 @@ pub unsafe extern "C" fn hot_check_mark(p: *mut c_void) -> u32 {
         return 0;
     };
     let b = st[i];
-    let inside = |r: &[f32; 4]| {
-        r[0] >= b.pos.x - 0.5
-            && r[2] <= b.pos.x + b.size.w + 0.5
-            && r[1] >= b.pos.y - 0.5
-            && r[3] <= b.pos.y + b.size.h + 0.5
+    let inside = |p: &fulgurite::Point| {
+        p.x >= b.pos.x - 0.5
+            && p.x <= b.pos.x + b.size.w + 0.5
+            && p.y >= b.pos.y - 0.5
+            && p.y <= b.pos.y + b.size.h + 0.5
     };
     out.cmds
         .iter()
         .filter_map(|c| match c {
-            Cmd::RoundedRect { rect, color, .. } if inside(rect) => Some(*color),
+            Cmd::Line { a, b: end, color, .. } if inside(a) && inside(end) => Some(*color),
             _ => None,
         })
         .next_back()
