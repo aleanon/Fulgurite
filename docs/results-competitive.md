@@ -804,7 +804,7 @@ was 858.
 <!-- Written by `just compare` (benches-competitive/compare_render.py) from one
      measurement. Do not edit between the markers: re-run the recipe. -->
 
-**Measured 2026-11-21 at `a66707e2`**, by `just compare`. Intel(R) Core(TM) i9-14900K, governor `powersave`, GTK 4.14.5, Qt 6.4.2, display `:73`. One-minute load 25.29 at the start, 15.91 after the fulgurite arms and 72.00 at the end.
+**Measured 2026-11-21 at `6cbbc9eb`**, by `just compare`. Intel(R) Core(TM) i9-14900K, governor `powersave`, GTK 4.14.5, Qt 6.4.2, display `:73`. One-minute load 25.29 at the start, 15.91 after the fulgurite arms and 72.00 at the end.
 
 Each cell is microseconds: the lowest of the arm's runs, with the highest in brackets. fulgurite's arms have 8 runs, interleaved; every other arm has 8. A run is a minimum of 200 iterations (fulgurite, GTK, Qt, Slint) or criterion's median of 20 samples (iced, masonry, egui, Lumen).
 
@@ -949,6 +949,7 @@ re-run cannot leave this prose behind.
   time the bisect began, another agent's busy loops held the load at 70,
   and its first step read 39 µs for a row that is 19 quiet. The loss
   stands as recorded and is not attributed.
+- **The block's SHA was rewritten by hand once**: the run measured `a66707e2`, which was rebased to `6cbbc9eb` before it landed, onto commits that changed no code the arms build (`git diff --stat` of `crates/*/src`, `fixtures`, `examples` and `benches-competitive` between them is empty).
 - **This run is the most loaded in this document.** The one-minute load
   was 25 at its start and 72 at its end, from other work on the machine
   (on the owner's instruction the run was not held for a quiet machine).

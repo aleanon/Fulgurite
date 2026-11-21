@@ -3787,7 +3787,7 @@ are worth doing either way.
   Both tables are kept in `docs/results-competitive.md`.
 - Gate: a figure over its ceiling is a stop that goes to the owner.
 - **Built 2026-11-21**, measured at `cd910692` (the code of every later
-  commit of the task; the comparison names `a66707e2`, which changed a
+  commit of the task; the comparison names `6cbbc9eb`, which changed a
   script only). `docs/results-consumers.md` ("At M92's close") owns the
   consumer table, `docs/results-competitive.md` §8 and §9 the two
   comparisons. **The machine never got quiet**: the owner's desktop held
@@ -3809,7 +3809,7 @@ are worth doing either way.
     `check-extra`), R-g-close-72 (`3cc32716`, a reply handed over before
     the window ends reaches the wire), R-g-close-67 (`e119ecbe`, the
     measurer drops a large document's layout), and R-g-close-73
-    (`a66707e2`, `just consumers rss` had been broken since the
+    (`6cbbc9eb`, `just consumers rss` had been broken since the
     decorations returned). R-g-close-65 is explained (`cd910692`): the
     1,904 B is `compiler_builtins`' `memmove`, linked once.
   - **The quiet re-reads, loaded (2.6 to 3.4):** T92.16's kill holds
