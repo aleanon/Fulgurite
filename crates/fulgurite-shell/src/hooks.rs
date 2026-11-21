@@ -66,6 +66,10 @@ pub(crate) struct HostHooks<'a, A: App> {
     /// The frame's number, for the oracle's report.
     #[cfg(feature = "shadow-oracle")]
     pub frame: u64,
+    /// The driver's row density, so the oracle lays out as the frame did
+    /// (M92/T92.56).
+    #[cfg(feature = "shadow-oracle")]
+    pub density: f32,
 }
 
 /// Keep `sheet` as the one in force, and lint it for the agent.
@@ -732,6 +736,7 @@ impl<A: App> HostHooks<'_, A> {
             let lcx = fulgurite::LayoutCx::with_changed(metrics, fulgurite::invalidate::Changed::ALL)
                 .with_palette(cx.palette)
                 .with_scale(cx.scale)
+                .with_density(self.density)
                 .with_viewport(origin, fulgurite::Size { w: limits.max_w, h: limits.max_h });
             // As the frame did: the tree beside the state its row binds
             // read (M92/T92.90).

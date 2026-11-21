@@ -169,6 +169,12 @@ pub struct Pad<const KIND: u8, const N: usize, S: TextStorage = &'static str> {
     /// grid can centre numbers in their cells (M57/B17: they sat 4 px in
     /// from the left, a ragged column under each weekday heading).
     digit_w: (f32, f32),
+    /// The host's row density and the cell's height, as `layout` last
+    /// resolved them (M92/T92.56): a cell is [`CELL_H`] by its kind's width
+    /// at density 1.0, both scaled on a touch screen, so the hit test in
+    /// `on_event` agrees with the paint.
+    density: f32,
+    cell_h: f32,
 }
 
 impl<const KIND: u8, const N: usize, S: TextStorage> Default for Pad<KIND, N, S> {
@@ -191,6 +197,8 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Default for Pad<KIND, N, S>
             digit_w: (0.0, 0.0),
             size: Size { w: 0.0, h: 0.0 },
             pad: Edges::all(8.0),
+            density: 1.0,
+            cell_h: CELL_H,
         }
     }
 }
@@ -231,19 +239,35 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Pad<KIND, N, S> {
     /// a swatch, and a popup as wide as its widest kind would make the
     /// colour grid four times too wide.
     pub fn cell_w(&self) -> f32 {
-        match KIND {
+        let w = match KIND {
             COLOR => 32.0,
             DATE => 30.0,
             TIME => 34.0,
             _ => 168.0,
-        }
+        };
+        w * self.density
+    }
+
+    /// A cell's height: 26 px at the host's density, a line of the
+    /// face at least (M92/T92.56).
+    pub fn cell_h(&self) -> f32 {
+        self.cell_h
+    }
+
+    /// The month header's height, and how far in from each end a press
+    /// pages the month, at the host's density.
+    fn head(&self) -> f32 {
+        HEAD_H * self.density
+    }
+    fn arrow_hit(&self) -> f32 {
+        ARROW_HIT * self.density
     }
 
     /// The header above the grid — a month's `‹ name year ›`, and
     /// nothing for the other three.
     pub fn head_h(&self) -> f32 {
         if KIND == DATE {
-            HEAD_H + DOW_H
+            self.head() + DOW_H
         } else {
             0.0
         }
@@ -471,7 +495,7 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Pad<KIND, N, S> {
         if gx < 0.0 || gy < 0.0 {
             return None;
         }
-        let (c, r) = ((gx / self.cell_w()) as usize, (gy / CELL_H) as usize);
+        let (c, r) = ((gx / self.cell_w()) as usize, (gy / self.cell_h) as usize);
         if c >= self.cols() || r >= self.rows() {
             return None;
         }
@@ -593,13 +617,15 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Pad<KIND, N, S> {
         if !me.visible {
             return fulgurite::ops::hide_subtree(st, i, limits, 1);
         }
+        self.density = cx.density();
+        self.cell_h = crate::row_extent(CELL_H, cx, me.font_size);
         if KIND == DATE || KIND == TIME {
             let mut m = |t: &str| cx.text.measure_weighted(t, me.font_size, me.font_weight, f32::INFINITY).w;
             self.digit_w = (m("8"), m("28"));
         }
         let content = Size {
             w: self.cols() as f32 * self.cell_w() + me.padding.horizontal(),
-            h: self.head_h() + self.rows() as f32 * CELL_H + me.padding.vertical(),
+            h: self.head_h() + self.rows() as f32 * self.cell_h + me.padding.vertical(),
         };
         let s = fulgurite::ops::resolve_self(limits, &me, content);
         self.size = s;
@@ -639,7 +665,7 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Pad<KIND, N, S> {
             let (year, month) = self.shown_month();
             let m = MONTHS[(month.clamp(1, 12) - 1) as usize];
             out.text_weighted(
-                [x0, y0 + 4.0, x0 + 14.0, y0 + HEAD_H],
+                [x0, y0 + 4.0, x0 + 14.0, y0 + self.head()],
                 "<",
                 s.font_size,
                 700.0,
@@ -647,14 +673,14 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Pad<KIND, N, S> {
             );
             let title = alloc::format!("{m} {year}");
             out.text_weighted(
-                [x0 + 20.0, y0 + 4.0, r[2] - s.pad.2 - 20.0, y0 + HEAD_H],
+                [x0 + 20.0, y0 + 4.0, r[2] - s.pad.2 - 20.0, y0 + self.head()],
                 &title,
                 s.font_size,
                 700.0,
                 s.fg,
             );
             out.text_weighted(
-                [r[2] - s.pad.2 - 14.0, y0 + 4.0, r[2] - s.pad.2, y0 + HEAD_H],
+                [r[2] - s.pad.2 - 14.0, y0 + 4.0, r[2] - s.pad.2, y0 + self.head()],
                 ">",
                 s.font_size,
                 700.0,
@@ -671,7 +697,7 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Pad<KIND, N, S> {
             for (c, d) in DOW.iter().enumerate() {
                 let x = x0 + c as f32 * self.cell_w();
                 out.text_weighted(
-                    [x + 6.0, y0 + HEAD_H + 2.0, x + self.cell_w(), y0 + HEAD_H + DOW_H],
+                    [x + 6.0, y0 + self.head() + 2.0, x + self.cell_w(), y0 + self.head() + DOW_H],
                     d,
                     s.font_size - 2.0,
                     600.0,
@@ -686,15 +712,15 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Pad<KIND, N, S> {
         // directly above `:00 :05 :10`, with nothing saying the two rows
         // mean different things.
         if KIND == TIME {
-            let y = gy + 4.0 * CELL_H;
+            let y = gy + 4.0 * self.cell_h;
             out.rect([x0, y - 1.0, x0 + self.cols() as f32 * self.cell_w(), y],
                      Color(s.fg.0, s.fg.1, s.fg.2, 0x33));
         }
         for k in 0..self.cells() {
             let (c, row) = (k % self.cols(), k / self.cols());
             let x = x0 + c as f32 * self.cell_w();
-            let y = gy + row as f32 * CELL_H;
-            let cell = [x, y, x + self.cell_w(), y + CELL_H];
+            let y = gy + row as f32 * self.cell_h;
+            let cell = [x, y, x + self.cell_w(), y + self.cell_h];
             let selected = self.is_selected(k);
             if KIND == COLOR {
                 // **A ring, a gap, then the swatch** — M57/B16. The ring
@@ -732,7 +758,7 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Pad<KIND, N, S> {
                 _ => cell[0] + 4.0,
             };
             out.text_weighted(
-                [tx, y + CELL_H / 2.0 - s.font_size * 0.6, cell[2] - 4.0, cell[3]],
+                [tx, y + self.cell_h / 2.0 - s.font_size * 0.6, cell[2] - 4.0, cell[3]],
                 &text,
                 s.font_size,
                 s.font_weight,
@@ -753,7 +779,7 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Pad<KIND, N, S> {
             // sideways pan arrives with `dy` 0, and the row count below
             // is at least one, so it scrolled the list up a row.
             Event::Scroll { dy, .. } if KIND == FILE && *dy != 0.0 => {
-                let rows = (fulgurite::num::round(dy.abs() / CELL_H) as usize).max(1);
+                let rows = (fulgurite::num::round(dy.abs() / self.cell_h) as usize).max(1);
                 let last = self.file_count.saturating_sub(FILE_ROWS);
                 let to = if *dy < 0.0 { (self.first + rows).min(last) } else { self.first.saturating_sub(rows) };
                 core::mem::replace(&mut self.first, to) != to
@@ -767,16 +793,16 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Pad<KIND, N, S> {
             // the same reason `OptionList` does (T27.9): a press that
             // drags off the cell must not choose it.
             Event::PointerUp { .. } => {
-                if KIND == DATE && cx.local.y - pad.top < HEAD_H {
+                if KIND == DATE && cx.local.y - pad.top < self.head() {
                     // **Only the arrows page** — M57/B17. Any press in the
                     // header paged, split at the middle, so the right half
                     // of "Oct 2026" went forward and the left half back.
                     // The arrows are drawn 14 px wide at each end; their
                     // targets are 28 px, and the title between does nothing.
                     let x = cx.local.x;
-                    if x < pad.left + ARROW_HIT {
+                    if x < pad.left + self.arrow_hit() {
                         self.shift_month(-1);
-                    } else if x > self.size.w - pad.right - ARROW_HIT {
+                    } else if x > self.size.w - pad.right - self.arrow_hit() {
                         self.shift_month(1);
                     }
                     return true;

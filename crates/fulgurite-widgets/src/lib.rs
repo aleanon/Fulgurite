@@ -202,6 +202,19 @@ pub use video::{seek_fraction, SeekTrack, Video};
 #[cfg(feature = "std")]
 pub use menu::{CommandList, ContextMenu, MenuBar};
 
+/// **A row or cell's extent, resolved at layout** — M92/T92.56
+/// (R-g-widgets-7): `base`, the desktop metric, times the host's
+/// [`LayoutCx::density`](fulgurite::LayoutCx::density), and never less
+/// than one line of `font_size` with 3 px above and below, so a larger
+/// face does not overlap the next row. A widget keeps the answer for its
+/// hit test, which runs in `on_event`, where there is no layout context.
+/// At density 1.0 and the default 14 px face this is `base` for every
+/// metric here (26 to 30 px over a 22.8 px line), so a desktop frame is
+/// unchanged.
+pub(crate) fn row_extent(base: f32, cx: &fulgurite::LayoutCx, font_size: f32) -> f32 {
+    (base * cx.density()).max(font_size * 1.2 + 6.0)
+}
+
 /// Fill a fixed array from an iterator: the first `N` entries are kept
 /// and the rest **counted**, never dropped in silence (M92/T92.92, under
 /// T92.36's rule). Answers `(kept, dropped)`. Slots past `kept` are reset

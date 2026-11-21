@@ -540,6 +540,9 @@ pub struct Program<A: App, I: Invalidation = DefaultInval, R: Retention = Defaul
     /// [`Program::host`] builds.
     #[cfg(feature = "shader")]
     pub shaders: &'static [crate::shader::ShaderDesc],
+    /// [`Program::density`]'s row density — M92/T92.56. Installed in every
+    /// host [`Program::host`] builds.
+    pub density: f32,
     /// Where to serve the agent endpoint, when the window crate was
     /// built with its `agent` feature. Inert otherwise.
     pub agent: Option<String>,
@@ -643,6 +646,7 @@ where
         renderer_with: None,
         #[cfg(feature = "shader")]
         shaders: &[],
+        density: 1.0,
         agent: None,
         workers: None,
         input_queue: None,
@@ -757,6 +761,7 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
             renderer_with: self.renderer_with,
             #[cfg(feature = "shader")]
             shaders: self.shaders,
+            density: self.density,
             agent: self.agent,
             workers: self.workers,
             input_queue: self.input_queue,
@@ -1233,6 +1238,16 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
         self
     }
 
+    /// **Rows a finger can hit** — M92/T92.56 (R-g-widgets-7): lay every
+    /// row-metric widget out `density` times its desktop size, in every
+    /// host this program builds, the window's and every headless one
+    /// ([`Host::set_density`]). [`TOUCH_DENSITY`](fulgurite::cx::TOUCH_DENSITY)
+    /// is a touch screen's; `1.0`, the default, is a desktop's.
+    pub fn density(mut self, density: f32) -> Self {
+        self.density = density;
+        self
+    }
+
     pub fn backend(mut self, prefer: Prefer) -> Self {
         self.backend = prefer;
         self
@@ -1556,6 +1571,7 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
         let mut host = Host::new(app, self.width, self.height);
         host.set_boot(Rc::clone(&self.boot));
         host.set_palette(self.palette);
+        host.set_density(self.density);
         // Before the sheet, which is cascaded under the palette in force.
         if let Some(make) = &self.palette_key {
             host.set_palette_key(make());

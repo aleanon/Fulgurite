@@ -286,16 +286,18 @@ fn resume_backend(
     backend
 }
 
-/// One refresh of the monitor `window` is on, or 60 Hz's when the
-/// platform does not say — what [`pacing::next`] paces a moving frame by.
-fn display_interval(window: &Window) -> std::time::Duration {
-    window
+/// One refresh of the monitor `window` is on — what [`pacing::next`]
+/// paces a moving frame by. When the platform does not say (winit's
+/// Android back end never does), a vsynced backend's present paces it and
+/// any other is paced at 60 Hz: [`pacing::interval`] (M92/T92.56,
+/// R-g-mob-11).
+fn display_interval(window: &Window, vsync: bool) -> std::time::Duration {
+    let rate = window
         .current_monitor()
         .and_then(|m| m.refresh_rate_millihertz())
         .filter(|&mhz| mhz > 0)
-        .map_or(std::time::Duration::from_micros(16_667), |mhz| {
-            std::time::Duration::from_micros(1_000_000_000 / mhz as u64)
-        })
+        .map(|mhz| std::time::Duration::from_micros(1_000_000_000 / mhz as u64));
+    pacing::interval(rate, vsync)
 }
 
 /// The backend half of `suspended`: take the images back, then drop the
@@ -1489,7 +1491,7 @@ impl Win {
         // since M91/T91.41, and one presented on any backend since
         // T91.85, because a GPU swapchain's FIFO is not paced on a server
         // that sends no vblank.
-        let interval = display_interval(&window);
+        let interval = display_interval(&window, slot.backend.as_ref().is_some_and(|b| b.vsync()));
         slot.interval = interval;
         let next = pacing::next(pacing::Asked {
             moving: animating,
@@ -3449,7 +3451,8 @@ fn run_program<A: App + 'static, I: Invalidation + 'static, R: Retention + 'stat
     #[cfg(feature = "test-hooks")]
     if let Ok(path) = std::env::var("FULGURITE_SHOT") {
         let (w, h, page) = (program.width, program.height, program.page);
-        hooks::shot(program.host::<R, I>(), w, h, page, &program.font_source(), &path);
+        let mut renderer = program.renderer_with.take();
+        hooks::shot(program.host::<R, I>(), w, h, page, &program.font_source(), renderer.as_mut(), &path);
         return Ok(());
     }
     // **The same `host()` a `--shot` calls** — `Local::from_program` boots
@@ -3852,6 +3855,9 @@ mod tests {
         fn name(&self) -> &str {
             "offscreen"
         }
+        fn vsync(&self) -> bool {
+            false
+        }
     }
 
     /// **A build whose fonts resolve to nothing reaches the backend** —
@@ -3919,6 +3925,9 @@ mod tests {
             }
             fn name(&self) -> &str {
                 "told"
+            }
+            fn vsync(&self) -> bool {
+                false
             }
         }
 
@@ -4290,6 +4299,9 @@ mod tests {
         fn name(&self) -> &str {
             "fake"
         }
+        fn vsync(&self) -> bool {
+            false
+        }
     }
 
     /// **R15-F6: a second `resumed` must still have the images.**
@@ -4398,6 +4410,9 @@ mod tests {
             }
             fn name(&self) -> &str {
                 "drawn"
+            }
+            fn vsync(&self) -> bool {
+                false
             }
         }
 

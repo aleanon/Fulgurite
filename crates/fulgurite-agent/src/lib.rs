@@ -553,6 +553,15 @@ impl Agent {
         self.auditor.measure = measure;
     }
 
+    /// **The host's row density** — M92/T92.56: the audit's probe lays a
+    /// leaf out again to restore what it disturbed, and a widget keeps its
+    /// row extent from layout, so the probe must lay out at the density
+    /// the frame did or it leaves desktop rows behind it. The host calls
+    /// this before each frame it records; `1.0` until then.
+    pub fn set_density(&mut self, density: f32) {
+        self.auditor.density = density;
+    }
+
     /// The most recent frame's timings.
     pub fn last_timing(&self) -> FrameTiming {
         if self.perf.is_empty() {

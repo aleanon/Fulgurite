@@ -287,6 +287,11 @@ pub struct Driver<R: Retention, I: Invalidation, O: OverlaySink, Q> {
     /// The last frame left work for another: a capped drain, or an
     /// overlay settled after paint.
     more: bool,
+    /// The row density layout runs at (M92/T92.56,
+    /// [`LayoutCx::density`]): `1.0` unless the host set one. Only with
+    /// `alloc`, as the context's field is.
+    #[cfg(feature = "alloc")]
+    density: f32,
 }
 
 impl<R: Retention, I: Invalidation + Default, O: OverlaySink + Default, Q> Default for Driver<R, I, O, Q>
@@ -324,6 +329,8 @@ impl<R: Retention, I: Invalidation + Default, O: OverlaySink + Default, Q> Drive
             last_arenas_owed: false,
             layout_repairs: 0,
             more: false,
+            #[cfg(feature = "alloc")]
+            density: 1.0,
         }
     }
 }
@@ -496,6 +503,39 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
     /// Whether the last frame owed the arenas a cascade (M29/T29.4).
     pub fn last_arenas_owed(&self) -> bool {
         self.last_arenas_owed
+    }
+
+    /// **Lay interactive rows out `density` times their desktop size** —
+    /// M92/T92.56 (R-g-widgets-7): [`crate::cx::TOUCH_DENSITY`] on a touch
+    /// screen. Whether it changed; a host that changes it marks everything,
+    /// since every row-metric widget lays out again. A non-finite or
+    /// non-positive value is `1.0`. Below `alloc` it is ignored and
+    /// [`Driver::density`] stays `1.0`: no leaf tree has such a widget.
+    pub fn set_density(&mut self, density: f32) -> bool {
+        let d = if density.is_finite() && density > 0.0 { density } else { 1.0 };
+        #[cfg(feature = "alloc")]
+        {
+            let changed = self.density != d;
+            self.density = d;
+            changed
+        }
+        #[cfg(not(feature = "alloc"))]
+        {
+            let _ = d;
+            false
+        }
+    }
+
+    /// The row density layout runs at.
+    pub fn density(&self) -> f32 {
+        #[cfg(feature = "alloc")]
+        {
+            self.density
+        }
+        #[cfg(not(feature = "alloc"))]
+        {
+            1.0
+        }
     }
 
     /// How many measurer answers layout has repaired, ever — M92/T92.96
@@ -881,6 +921,8 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
                 // The measurer's answer depends on the scale, so the
                 // memo's key carries it (M26/T26.17 #12).
                 .with_scale(p.scale)
+                // Rows a finger can hit, where the host asked (M92/T92.56).
+                .with_density(self.density())
                 // The window, so a popup stays on it (M57/A18): the part
                 // of it no inset covers (M92/T92.53).
                 .with_viewport(origin, Size { w: limits.max_w, h: limits.max_h });

@@ -112,6 +112,27 @@ pub fn next(a: Asked) -> Next {
     Next { frame_now: a.deferred, frame_in, poll_in: a.poll }
 }
 
+/// **One display interval, as a moving frame waits it** — M92/T92.56
+/// (R-g-mob-11).
+///
+/// `rate` is one refresh of the display, when the platform reports one:
+/// that is the interval, on every backend ([`next`]). With no rate,
+/// `vsync` says whether the backend's present waits for the refresh
+/// itself: then nothing is waited here (`ZERO`) and the present paces the
+/// frame; otherwise [`FALLBACK_INTERVAL`], 60 Hz's, which pinned every
+/// Android window to 60 Hz before T92.56 whatever its display or backend.
+pub fn interval(rate: Option<Duration>, vsync: bool) -> Duration {
+    match rate {
+        Some(r) => r,
+        None if vsync => Duration::ZERO,
+        None => FALLBACK_INTERVAL,
+    }
+}
+
+/// The interval a moving frame waits when the platform reports no rate
+/// and the backend does not wait for one: 60 Hz's.
+pub const FALLBACK_INTERVAL: Duration = Duration::from_micros(16_667);
+
 /// A deadline in milliseconds, as a [`Duration`]: the frame clocks'
 /// unit ([`crate::driver::Driver::deadline_ms`]) into the pacing's.
 ///
@@ -238,6 +259,30 @@ mod tests {
 
     fn asked(moving: bool, deferred: bool, deadline: Option<Duration>) -> Asked {
         Asked { moving, deferred, deadline, poll: None, interval: IV }
+    }
+
+    /// **With no refresh rate, a vsynced backend paces itself** —
+    /// M92/T92.56 (R-g-mob-11). A moving frame with no deadline: on a
+    /// display that reports 120 Hz it waits 8.3 ms on any backend; with no
+    /// rate, a vsynced backend's frame is asked at once (its present
+    /// blocks to the refresh) and any other waits 60 Hz's. Before T92.56
+    /// the window answered 16.667 ms for every frame with no rate, which
+    /// is the injection: `interval` ignoring `vsync`.
+    #[test]
+    fn with_no_rate_a_vsynced_backend_paces_itself() {
+        let hz120 = Duration::from_micros(8_333);
+        let cases = [
+            (Some(hz120), true, hz120),
+            (Some(hz120), false, hz120),
+            (None, true, Duration::ZERO),
+            (None, false, FALLBACK_INTERVAL),
+        ];
+        for (rate, vsync, want) in cases {
+            let iv = interval(rate, vsync);
+            let n = next(Asked { moving: true, deferred: false, deadline: None, poll: None, interval: iv });
+            println!("rate {rate:?}, vsync {vsync}: interval {iv:?}, the next frame in {:?} (want {want:?})", n.frame_in);
+            assert_eq!(n.frame_in, Some(want), "rate {rate:?}, vsync {vsync}: a moving frame waited {:?}", n.frame_in);
+        }
     }
 
     /// **A moving frame waits an interval** (the M56 merge): a deferred

@@ -145,6 +145,11 @@ impl Backend for Software {
     fn name(&self) -> &str {
         &self.name
     }
+
+    /// softbuffer's present does not wait for the display.
+    fn vsync(&self) -> bool {
+        false
+    }
 }
 
 /// A backend, as the [`Screen`] a session's agent presents to and reads

@@ -263,6 +263,15 @@ canvas instead of failing (M92/T92.55, `docs/results-gpu.md` §6). The
 emulator's GLES translator is such a device, so on the emulator a `gpu`
 build draws with the software canvas.
 
+**Rows a finger can hit** (M92/T92.56). A tree's rows, an option list's
+and a menu's, a date picker's cells and a data grid's header are fixed
+metrics a mouse can hit and a finger cannot; `Program::density` (or
+`Host::set_density`) lays them out larger, and `TOUCH_DENSITY` takes
+every one past 44 px. A row also never gets shorter than a line of its
+face, at any density. With no refresh rate from the platform, as on
+Android, a vsynced GPU backend's present paces an animation, and the
+software one is paced at 60 Hz.
+
 **HOME and back is a suspend and a resume** (M92/T92.54): the surface
 goes and comes back, the window remakes its backend, and the program's
 `on_lifecycle` hook is told both; the emulator leg drives it.

@@ -315,13 +315,14 @@ fonts:
     # linted and documented; and the text-paint seam's second
     # implementation run as its own package, where nothing unifies
     # `fonts` in: a painter over a baked face, through the canvas, a
-    # session and a wrapper backend. Refused at fewer than five tests, and
-    # if a font library is in its graph.
+    # session and a wrapper backend (and since M92/T92.56 the wrapper's
+    # vsync). Refused at fewer than six tests, and if a font library is in
+    # its graph.
     cargo clippy -q -p fulgurite-shell --features session --all-targets -- -D warnings
     RUSTDOCFLAGS="-D warnings" cargo doc -q -p fulgurite-shell --no-deps --features session
     out=$(cargo test -q -p text-paint --test seam -- --nocapture 2>&1) || { echo "$out"; exit 1; }
     echo "$out" | grep -a 'baked face, \|a wrapper told\|face changed under\|#label '
-    echo "$out" | grep -q '^test result: ok. 5 passed' || { echo "fonts: FAIL -- text-paint's seam did not run its five tests"; exit 1; }
+    echo "$out" | grep -q '^test result: ok. 6 passed' || { echo "fonts: FAIL -- text-paint's seam did not run its six tests"; exit 1; }
     # ... and the GPU renderer's own graph, which named the stack until
     # T92.16 and names the fonts object now.
     for p in text-paint fulgurite-wgpu; do

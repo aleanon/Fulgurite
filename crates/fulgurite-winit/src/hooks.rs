@@ -138,6 +138,7 @@ pub(crate) fn shot<A, I, R>(
     h: u32,
     page: fulgurite::Color,
     source: &fulgurite_shell::fonts::FontSource,
+    renderer: Option<&mut fulgurite_shell::backend::RasterFactory>,
     path: &str,
 ) where
     A: fulgurite::event::App,
@@ -164,9 +165,50 @@ pub(crate) fn shot<A, I, R>(
     }
     // The page the booted state names, when the program keyed one
     // (`Program::page_by`, M92/T92.94), as the window's present asks.
-    canvas.clear(host.page().unwrap_or(page));
-    host.render(&mut canvas);
-    std::fs::write(path, canvas.to_ppm()).expect("FULGURITE_SHOT: write frame");
+    let page_now = host.page().unwrap_or(page);
+    // **The program's own renderer, when it names one** (M92/T92.46's
+    // `Program::renderer_with`; R-g-close-40, fixed by M92/T92.56): the
+    // shot is the window's frame, and the window draws with that
+    // renderer. It drew with the shell's canvas whatever the program
+    // named. The factory is handed a target with no window behind it
+    // ([`NoWindow`]): a renderer that draws into memory has no use for
+    // one, and one that needs a window answers `None` and the canvas
+    // draws.
+    let made = renderer.and_then(|f| {
+        let target = fulgurite_shell::backend::BackendTarget {
+            window: std::sync::Arc::new(NoWindow),
+            width: w,
+            height: h,
+            font: font.clone().map(|f| f as std::sync::Arc<dyn fulgurite_shell::fonts::Fonts>),
+            accept_cpu: false,
+        };
+        f(&target)
+    });
+    let bytes = match made {
+        Some(mut raster) => {
+            use fulgurite_shell::fonts::Fonts;
+            raster.resize(w, h);
+            let mut paint = font.as_deref().map(|f| f.painter());
+            raster.render_scene(fulgurite::Scene {
+                page: Some(page_now),
+                images: fulgurite_shell::session::FrameSource::images(&host),
+                text: fulgurite::display::lend_text(paint.as_deref_mut()),
+                ..fulgurite::Scene::whole(&host.list, w, h)
+            });
+            let (rw, rh, px) = raster.rgba();
+            let mut out = format!("P6\n{rw} {rh}\n255\n").into_bytes();
+            for p in px.chunks_exact(4) {
+                out.extend_from_slice(&p[..3]);
+            }
+            out
+        }
+        None => {
+            canvas.clear(page_now);
+            host.render(&mut canvas);
+            canvas.to_ppm()
+        }
+    };
+    std::fs::write(path, bytes).expect("FULGURITE_SHOT: write frame");
     // `FULGURITE_PROFILE=1` beside it: what each stage of that frame costs
     // (M60/T60.4; `fulgurite_shell::profile`). `FULGURITE_PROFILE_CLICK`
     // names the node whose click the partial path measures.
@@ -178,6 +220,25 @@ pub(crate) fn shot<A, I, R>(
             None => &mut block,
         };
         fulgurite_shell::profile::profile(&mut host, &mut canvas, m, page, click.as_deref());
+    }
+}
+
+/// **A target with no window behind it**, for a shot's renderer — both
+/// handles answer `Unavailable` (M92/T92.56, R-g-close-40).
+#[cfg(feature = "test-hooks")]
+struct NoWindow;
+
+#[cfg(feature = "test-hooks")]
+impl winit::raw_window_handle::HasWindowHandle for NoWindow {
+    fn window_handle(&self) -> Result<winit::raw_window_handle::WindowHandle<'_>, winit::raw_window_handle::HandleError> {
+        Err(winit::raw_window_handle::HandleError::Unavailable)
+    }
+}
+
+#[cfg(feature = "test-hooks")]
+impl winit::raw_window_handle::HasDisplayHandle for NoWindow {
+    fn display_handle(&self) -> Result<winit::raw_window_handle::DisplayHandle<'_>, winit::raw_window_handle::HandleError> {
+        Err(winit::raw_window_handle::HandleError::Unavailable)
     }
 }
 

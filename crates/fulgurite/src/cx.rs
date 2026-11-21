@@ -612,7 +612,23 @@ pub struct LayoutCx<'a> {
     /// a hand-built context sets it with [`LayoutCx::with_state`]. `&()`
     /// otherwise, which is the state of a repeater whose bind reads none.
     state: &'a dyn core::any::Any,
+    /// **How much larger an interactive row or cell is drawn** — M92/T92.56
+    /// (R-g-widgets-7): `1.0` on a desktop, [`TOUCH_DENSITY`] where a finger
+    /// is the pointer. A widget whose rows are fixed metrics (a tree, an
+    /// option list, a menu, a picker's cells, a grid's header) multiplies
+    /// them by it at layout and keeps the result for its hit test, which
+    /// runs where there is no context. Set by the host
+    /// ([`LayoutCx::with_density`]; `Host::set_density`). **Only with
+    /// `alloc`**: no firmware tree has such a widget, so a leaf build keeps
+    /// no field and [`LayoutCx::density`] answers `1.0`.
+    #[cfg(feature = "alloc")]
+    density: f32,
 }
+
+/// The density a touch screen asks for: a 26 px tree row is 45.5 px, over
+/// the 44 px a finger needs (WCAG 2.5.5; Apple's 44 pt, Material's 48 dp
+/// are the same order) — M92/T92.56.
+pub const TOUCH_DENSITY: f32 = 1.75;
 
 impl<'a> LayoutCx<'a> {
     pub fn new(text: &'a mut dyn TextMeasure) -> Self {
@@ -627,6 +643,8 @@ impl<'a> LayoutCx<'a> {
             viewport: crate::desc::Size { w: f32::INFINITY, h: f32::INFINITY },
             viewport_at: crate::desc::Point { x: 0.0, y: 0.0 },
             state: &(),
+            #[cfg(feature = "alloc")]
+            density: 1.0,
         }
     }
 
@@ -670,6 +688,32 @@ impl<'a> LayoutCx<'a> {
         self
     }
 
+    /// The same context, drawing interactive rows `density` times their
+    /// desktop size (M92/T92.56). A non-finite or non-positive value is
+    /// `1.0`. A no-op below `alloc`, where [`LayoutCx::density`] is `1.0`.
+    #[cfg_attr(not(feature = "alloc"), allow(unused_mut))]
+    pub fn with_density(mut self, density: f32) -> Self {
+        #[cfg(feature = "alloc")]
+        {
+            self.density = if density.is_finite() && density > 0.0 { density } else { 1.0 };
+        }
+        #[cfg(not(feature = "alloc"))]
+        let _ = density;
+        self
+    }
+
+    /// The row density in force: `1.0` unless a host set one.
+    pub fn density(&self) -> f32 {
+        #[cfg(feature = "alloc")]
+        {
+            self.density
+        }
+        #[cfg(not(feature = "alloc"))]
+        {
+            1.0
+        }
+    }
+
     /// The display scale in force — [`MeasureKey::new`](crate::text::MeasureKey::new)
     /// reads it.
     pub fn scale(&self) -> f32 {
@@ -707,6 +751,8 @@ impl<'a> LayoutCx<'a> {
             viewport: crate::desc::Size { w: f32::INFINITY, h: f32::INFINITY },
             viewport_at: crate::desc::Point { x: 0.0, y: 0.0 },
             state: &(),
+            #[cfg(feature = "alloc")]
+            density: 1.0,
         }
     }
 

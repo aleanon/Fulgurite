@@ -151,3 +151,53 @@ fn a_press_inside_the_text_places_the_caret_after_the_audit() {
     println!("caret after a press 24 px in: {} of {len}", f.page.field.caret());
     assert!(f.page.field.caret() < len, "the caret went to the end: the field's clusters were the audit's");
 }
+
+#[derive(StaticTree, Default)]
+#[widget(column)]
+struct Rows {
+    #[widget_id("tree")]
+    tree: fulgurite_widgets::Tree<4>,
+}
+
+/// **The audit lays out at the frame's row density** — M92/T92.56. A tree
+/// keeps its row extent from layout for its hit test, and the probe lays
+/// a leaf out again to put back what it disturbed: at density 1.0 that
+/// would leave desktop rows behind it under a touch frame, so the next
+/// paint draws 26 px rows where the frame laid out 45.5 px ones.
+///
+/// *Injection:* the audit's re-layout without `with_density` -- the
+/// paint after the audit differs from the frame's.
+#[test]
+fn the_audit_keeps_a_touch_frames_rows() {
+    use fulgurite_widgets::Branch;
+    let mut rows = Rows { tree: fulgurite_widgets::Tree::new([Branch::new("a", 0), Branch::new("b", 0), Branch::new("c", 0)]) };
+    let styles = fulgurite::pass::default_styles(&rows);
+    let mut st = vec![NodeState::default(); Rows::NODE_COUNT];
+    let mut m = Monospace;
+    {
+        let mut cx = LayoutCx::new(&mut m).with_density(fulgurite::cx::TOUCH_DENSITY);
+        fulgurite::pass::layout_with(&mut rows, &mut cx, &styles, &mut st, VIEW);
+    }
+    let paint = |rows: &Rows, st: &[NodeState]| {
+        let mut list = DisplayList::new();
+        fulgurite::pass::paint(rows, st, &mut list);
+        list
+    };
+    rows.tree.selected = Some(2);
+    let before = paint(&rows, &st);
+    let mut agent = Agent::new();
+    agent.set_density(fulgurite::cx::TOUCH_DENSITY);
+    {
+        let mut tree = TreeMut::of_root(&mut rows, &styles, &st);
+        agent.frame_done_measured(&mut tree, fulgurite_agent::FrameTiming::default(), &mut Monospace, 1.0);
+    }
+    let after = paint(&rows, &st);
+    let sel = |l: &DisplayList| {
+        l.cmds.iter().find_map(|c| match c {
+            fulgurite::display::Cmd::RoundedRect { rect, .. } if rect[1] > 0.0 => Some(rect[1]),
+            _ => None,
+        })
+    };
+    println!("the selected row's fill at y {:?} before the audit, {:?} after", sel(&before), sel(&after));
+    assert_eq!(before.hash_from(0), after.hash_from(0), "the audit left the tree's rows at another density");
+}

@@ -89,6 +89,8 @@ pub struct DataGrid<R: Widget + Default + 'static, D: 'static, const C: usize, H
     /// keyboard scrolls against.
     gutter: f32,
     body_h: f32,
+    /// The header's height as `layout` last resolved it (M92/T92.56).
+    header: f32,
     /// Its own width from layout: `on_event` has no state array, and the
     /// column under a press is this width's arithmetic.
     width: f32,
@@ -120,7 +122,8 @@ fn decimal(mut n: usize, buf: &mut [u8; 20]) -> &str {
 
 impl<R: Widget + Default + 'static, D: 'static, const C: usize, H: TextStorage> DataGrid<R, D, C, H> {
     const ROWS: usize = 1;
-    /// The header's height.
+    /// The header's height on a desktop: the base [`crate::row_extent`]
+    /// scales (M92/T92.56); `header` holds what layout resolved.
     const HEADER: f32 = 28.0;
     /// How far a cell's text sits from its column's rule — the header's,
     /// and what a row's cell should use for its own (see the type's docs).
@@ -160,6 +163,7 @@ impl<R: Widget + Default + 'static, D: 'static, const C: usize, H: TextStorage> 
             col: 0,
             gutter: 0.0,
             body_h: 0.0,
+            header: Self::HEADER,
             width: 0.0,
             drag: None,
         };
@@ -385,6 +389,7 @@ impl<R: Widget + Default + Node + 'static, D: 'static, const C: usize, H: TextSt
             &me,
             Size { w: limits.max_w, h: limits.max_h },
         );
+        self.header = crate::row_extent(Self::HEADER, cx, me.font_size);
         // The gutter fits the largest row number, in the header's face.
         self.gutter = if self.row_numbers {
             let mut buf = [0u8; 20];
@@ -401,7 +406,7 @@ impl<R: Widget + Default + Node + 'static, D: 'static, const C: usize, H: TextSt
         // has to respect too or the repeater cannot scroll.
         let inner = (s.w - self.gutter - Self::SCROLLBAR_W).max(0.0);
         self.width = s.w;
-        self.body_h = (s.h - Self::HEADER).max(0.0);
+        self.body_h = (s.h - self.header).max(0.0);
         let body = Constraints { min_w: inner, max_w: inner, min_h: 0.0, max_h: self.body_h };
         self.rows.layout(cx, body, style, st, i + Self::ROWS);
         for k in 0..self.column_count {
@@ -415,7 +420,7 @@ impl<R: Widget + Default + Node + 'static, D: 'static, const C: usize, H: TextSt
     fn place(&mut self, origin: Point, style: &[Style], st: &mut [NodeState], i: usize) {
         st[i].pos = origin;
         self.rows.place(
-            Point { x: origin.x + self.gutter, y: origin.y + Self::HEADER },
+            Point { x: origin.x + self.gutter, y: origin.y + self.header },
             style,
             st,
             i + Self::ROWS,
@@ -432,7 +437,7 @@ impl<R: Widget + Default + Node + 'static, D: 'static, const C: usize, H: TextSt
         let accent = |a: u8| Color(s.border_color.0, s.border_color.1, s.border_color.2, a);
         let rule = tint(0x33);
         let each = self.column_width(r[2] - r[0]);
-        let (c0, body_top) = (r[0] + self.gutter, r[1] + Self::HEADER);
+        let (c0, body_top) = (r[0] + self.gutter, r[1] + self.header);
         // A column boundary, snapped as the cells' own positions are.
         let edge = |k: usize| fulgurite::num::round(c0 + each * k as f32);
         let right = edge(self.column_count);
@@ -466,8 +471,8 @@ impl<R: Widget + Default + Node + 'static, D: 'static, const C: usize, H: TextSt
                 x = c0 + each * (k + 1) as f32 - Self::CELL_INSET - self.header_w[k];
             }
             out.text_weighted(
-                [x, r[1] + Self::HEADER / 2.0 - s.font_size * 0.6,
-                 x + each, r[1] + Self::HEADER],
+                [x, r[1] + self.header / 2.0 - s.font_size * 0.6,
+                 x + each, r[1] + self.header],
                 self.columns[k].as_ref(),
                 s.font_size,
                 s.font_weight,
@@ -580,10 +585,10 @@ impl<R: Widget + Default + Node + 'static, D: 'static, const C: usize, H: TextSt
             // the drag follows the pointer off the strip.
             Event::PointerDown { .. }
                 if cx.local.x >= self.gutter + self.column_width(w) * self.column_count as f32
-                    && cx.local.y >= Self::HEADER =>
+                    && cx.local.y >= self.header =>
             {
                 let Some((at, len)) = self.thumb() else { return false };
-                let y = cx.local.y - Self::HEADER;
+                let y = cx.local.y - self.header;
                 if y >= at && y <= at + len {
                     self.drag = Some(y - at);
                 } else {
@@ -594,7 +599,7 @@ impl<R: Widget + Default + Node + 'static, D: 'static, const C: usize, H: TextSt
             }
             Event::PointerMove { .. } if self.drag.is_some() => {
                 let grab = self.drag.unwrap_or(0.0);
-                self.scroll_thumb_to(cx.local.y - Self::HEADER - grab)
+                self.scroll_thumb_to(cx.local.y - self.header - grab)
             }
             Event::PointerUp { .. } if self.drag.is_some() => {
                 self.drag = None;
@@ -606,7 +611,7 @@ impl<R: Widget + Default + Node + 'static, D: 'static, const C: usize, H: TextSt
             // under the header and is scrolled by the rows' offset.
             Event::PointerDown { .. } => {
                 let Some(col) = self.column_at(cx.local.x, w) else { return false };
-                if cx.local.y < Self::HEADER {
+                if cx.local.y < self.header {
                     // A heading: that column, in the active row (or the first).
                     let row = self.rows.current.unwrap_or(0);
                     return self.go_to(row, col);
@@ -621,7 +626,7 @@ impl<R: Widget + Default + Node + 'static, D: 'static, const C: usize, H: TextSt
                 // below the pointer after the body gained ten rows.
                 let (rows, body) = (&self.rows, self.rows.viewport());
                 let offset = fulgurite::num::clamp(rows.scroll, 0.0, rows.max_scroll(body));
-                let row = ((cx.local.y - Self::HEADER + offset) / ext) as usize;
+                let row = ((cx.local.y - self.header + offset) / ext) as usize;
                 if row >= rows.reachable_rows() {
                     return false;
                 }

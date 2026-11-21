@@ -84,6 +84,9 @@ pub struct CommandList {
     height: f32,
     /// The top padding, for the same conversion.
     pad_top: f32,
+    /// A row's extent as `layout` last resolved it ([`crate::row_extent`]
+    /// of [`ROW_H`]), so the hit test agrees with the paint (M92/T92.56).
+    row_h: f32,
 }
 
 impl Default for CommandList {
@@ -98,6 +101,7 @@ impl Default for CommandList {
             done: false,
             height: 0.0,
             pad_top: 0.0,
+            row_h: ROW_H,
         }
     }
 }
@@ -173,7 +177,7 @@ impl CommandList {
         if self.entries.is_empty() || y < 0.0 {
             return None;
         }
-        let k = (y / ROW_H) as usize;
+        let k = (y / self.row_h) as usize;
         (k < self.entries.len()).then_some(k)
     }
 
@@ -302,7 +306,7 @@ impl Widget for CommandList {
 impl Node for CommandList {
     fn layout(
         &mut self,
-        _cx: &mut LayoutCx,
+        cx: &mut LayoutCx,
         limits: Constraints,
         style: &[Style],
         st: &mut [NodeState],
@@ -312,7 +316,8 @@ impl Node for CommandList {
         if !me.visible {
             return fulgurite::ops::hide_subtree(st, i, limits, 1);
         }
-        let content = Size { w: limits.max_w, h: self.entries.len() as f32 * ROW_H + me.padding.vertical() };
+        self.row_h = crate::row_extent(ROW_H, cx, me.font_size);
+        let content = Size { w: limits.max_w, h: self.entries.len() as f32 * self.row_h + me.padding.vertical() };
         let s = fulgurite::ops::resolve_self(limits, &me, content);
         self.height = s.h;
         self.pad_top = me.padding.top;
@@ -335,19 +340,19 @@ impl Node for CommandList {
         let muted = Color(s.fg.0, s.fg.1, s.fg.2, 0xa0);
         out.push_clip(r);
         for (k, e) in self.entries.iter().enumerate() {
-            let y = r[1] + p.1 + ROW_H * k as f32;
+            let y = r[1] + p.1 + self.row_h * k as f32;
             if y > r[3] {
                 break;
             }
             let on = self.enabled.enabled(k);
             let lit = on && (Some(k) == self.hot || Some(k) == self.highlight);
             if lit {
-                out.rounded_rect([r[0] + 4.0, y, r[2] - 4.0, y + ROW_H], s.fg, 6.0);
+                out.rounded_rect([r[0] + 4.0, y, r[2] - 4.0, y + self.row_h], s.fg, 6.0);
             }
             // A disabled row is dimmed, never hidden: what the menu can do
             // is still worth reading.
             let col = if lit { s.bg } else if on { s.fg } else { muted };
-            let text = [r[0] + p.0, y + ROW_H / 2.0 - s.font_size * 0.6, r[2] - p.2, y + ROW_H];
+            let text = [r[0] + p.0, y + self.row_h / 2.0 - s.font_size * 0.6, r[2] - p.2, y + self.row_h];
             out.text_weighted(text, e.label, s.font_size, s.font_weight, col);
             let accel = self.accels.get(k).map_or("", String::as_str);
             if !accel.is_empty() {
@@ -969,7 +974,7 @@ impl Node for MenuBar {
             self.spans.push((x, x + w));
             x += w;
         }
-        let content = Size { w: x + me.padding.right, h: ROW_H + me.padding.vertical() };
+        let content = Size { w: x + me.padding.right, h: crate::row_extent(ROW_H, cx, me.font_size) + me.padding.vertical() };
         let s = fulgurite::ops::resolve_self(limits, &me, content);
         self.height = s.h;
         // Flipping above clears the bar (M57/A18).

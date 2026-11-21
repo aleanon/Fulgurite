@@ -79,6 +79,11 @@ pub struct ScrollView<W: Widget> {
     /// The scrollbar's thumb colour; the text colour when `None` —
     /// M25/T25.10.
     pub thumb: Option<fulgurite::display::Color>,
+    /// **Thickness of the scrollbar**, in logical px: 8 by default. A
+    /// field since M92/T92.56 (R-g-mob-11): on a touch screen the bar is
+    /// the only pointer affordance a scroller draws, and a finger wants a
+    /// wider one than a mouse.
+    pub bar: f32,
     /// The viewport's size at the last layout, for `on_event`, which has
     /// no state array: the bar's geometry and a page's length both come
     /// from it (M44/T44.10).
@@ -116,6 +121,7 @@ impl<W: Widget> ScrollView<W> {
             measured_overflow: 0.0,
             track: None,
             thumb: None,
+            bar: 8.0,
             box_size: Size { w: 0.0, h: 0.0 },
             grab: None,
             // No viewport is negative, so the first layout publishes.
@@ -138,8 +144,6 @@ impl<W: Widget> ScrollView<W> {
         ScrollView { axis: Axis::Row, ..ScrollView::new(content) }
     }
 
-    /// Thickness of the scrollbar, in logical px.
-    pub const BAR: f32 = 8.0;
     /// Shortest a thumb may get, so a very long list still has one a
     /// person can see and grab.
     pub const MIN_THUMB: f32 = 24.0;
@@ -169,13 +173,13 @@ impl<W: Widget> ScrollView<W> {
                 let frac = fulgurite::num::clamp(vh / (vh + over), 0.0, 1.0);
                 let thumb_h = fulgurite::num::clamp(vh * frac, Self::MIN_THUMB.min(vh), vh);
                 let y = r[1] + (vh - thumb_h) * pos;
-                ([r[2] - Self::BAR, r[1], r[2], r[3]], [r[2] - Self::BAR, y, r[2], y + thumb_h])
+                ([r[2] - self.bar, r[1], r[2], r[3]], [r[2] - self.bar, y, r[2], y + thumb_h])
             }
             Axis::Row => {
                 let frac = fulgurite::num::clamp(vw / (vw + over), 0.0, 1.0);
                 let thumb_w = fulgurite::num::clamp(vw * frac, Self::MIN_THUMB.min(vw), vw);
                 let x = r[0] + (vw - thumb_w) * pos;
-                ([r[0], r[3] - Self::BAR, r[2], r[3]], [x, r[3] - Self::BAR, x + thumb_w, r[3]])
+                ([r[0], r[3] - self.bar, r[2], r[3]], [x, r[3] - self.bar, x + thumb_w, r[3]])
             }
         })
     }

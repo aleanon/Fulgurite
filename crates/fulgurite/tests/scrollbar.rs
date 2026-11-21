@@ -74,7 +74,7 @@ fn overflow_paints_a_track_and_a_thumb() {
     let view = st[1];
     let right = view.pos.x + view.size.w;
     assert_eq!(track[2], right, "the track is at the right edge");
-    assert_eq!(track[2] - track[0], ScrollView::<Tall>::BAR);
+    assert_eq!(track[2] - track[0], ScrollView::<Tall>::default().bar);
     assert_eq!(track[3] - track[1], view.size.h, "the track spans the viewport");
 
     let thumb_h = thumb[3] - thumb[1];

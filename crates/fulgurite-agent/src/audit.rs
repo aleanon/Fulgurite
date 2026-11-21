@@ -432,6 +432,9 @@ pub(crate) struct Auditor {
     /// What the intrinsic probe measures text with. The block stand-in
     /// unless the host installs its own — see `natural`.
     pub(crate) measure: Box<dyn fulgurite::TextMeasure>,
+    /// The host's row density (M92/T92.56): the probe's re-layout restores
+    /// a widget's row extent, so it lays out at the density the frame did.
+    pub(crate) density: f32,
     /// Scratch state array for the intrinsic probe. Kept across frames so
     /// it stops allocating after the first.
     scratch: Vec<NodeState>,
@@ -467,6 +470,7 @@ impl Default for Auditor {
         Auditor {
             current: Vec::new(),
             measure: Box::new(fulgurite::BlockMetrics),
+            density: 1.0,
             scratch: Vec::new(),
             log: VecDeque::new(),
             dropped: 0,
@@ -665,6 +669,7 @@ impl Auditor {
         scratch: &mut [NodeState],
         measure: &mut dyn fulgurite::TextMeasure,
         scale: f32,
+        density: f32,
         i: usize,
     ) -> Natural {
         // Measured with the host's own text stack (`Agent::
@@ -673,7 +678,7 @@ impl Auditor {
         // stand-in while the window laid out with a real face reported
         // every button of the live tally as truncated — the block's
         // 0.5 em advance is wider than any real digit.
-        let mut cx = fulgurite::LayoutCx::new(measure).with_scale(scale);
+        let mut cx = fulgurite::LayoutCx::new(measure).with_scale(scale).with_density(density);
         let real = scratch[i].constraints;
         let a = root.node_mut(i).probe(&mut cx, PROBE_A, styles, scratch, i);
         let b = root.node_mut(i).probe(&mut cx, PROBE_B, styles, scratch, i);
@@ -715,6 +720,7 @@ impl Auditor {
     ) {
         // The host's own measure and scale for this frame when it passed
         // them (M57/A3), the installed one otherwise.
+        let density = self.density;
         let (measure, scale): (&mut dyn fulgurite::TextMeasure, f32) = match host {
             Some((m, s)) => (m, s),
             None => (&mut *self.measure, 1.0),
@@ -788,7 +794,7 @@ impl Auditor {
             // with content and no room is `W1001`, which must still
             // fire, and gating on area turned that lint off.
             if leaf && live[i] && !absent[i] {
-                let nat = Self::natural(tree.root, tree.styles, &mut self.scratch, &mut *measure, scale, i);
+                let nat = Self::natural(tree.root, tree.styles, &mut self.scratch, &mut *measure, scale, density, i);
                 let has_content = nat.intrinsic && nat.size.w > 0.0 && nat.size.h > 0.0;
 
                 if has_content && a > 0.0 {

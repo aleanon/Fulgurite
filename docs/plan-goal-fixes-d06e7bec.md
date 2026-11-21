@@ -2409,6 +2409,52 @@ R-g-mob-11). Row and cell metrics are private constants under a 44 to
 - R-g-mob-11's pacing half: where the platform reports no refresh
   rate, pacing takes the backend's vsync. Show: T92.35's fake-clock
   host with no rate. Unshown on a device unless the emulator runs.
+- **Built 2026-11-21.** R-g-widgets-7 `fixed`; R-g-mob-11 `fixed` in
+  headless and unit form (its device half needs a GPU frame on Android,
+  which the emulator cannot give: T92.55); R-g-close-40 (the appendix
+  maps it here) `fixed`.
+  - The density: `LayoutCx::with_density`/`density`, `Driver::set_density`,
+    `Host::set_density`, `Program::density`, and
+    `fulgurite::cx::TOUCH_DENSITY` (1.75). Only with `alloc`: a leaf build
+    keeps no field and answers 1.0, so the firmwares cannot move. Each
+    row-metric widget resolves its extent at layout (`row_extent`: the
+    desktop metric times the density, never under a line of the face plus
+    6 px) and keeps it for `on_event`: `Tree`, `OptionList` (and its
+    choosers), `CommandList` and the menu bar, the pickers' cells, header
+    and month arrows (a cell's width scales too), `DataGrid`'s header (its
+    body rows are the application's `row_extent`). The audit's probe
+    (`Agent::set_density`) and the shadow oracle lay out at the frame's
+    density, or they would leave desktop rows behind them.
+  - Show (`crates/fulgurite-shell/tests/touch_density.rs`): at 1.75 the
+    tree row 45.5, option row 52.5, grid header 49.0, date cell 45.5 x
+    52.5, each bound 44; a press at the centre of tree row 3 chooses 3 and
+    a release on option row 2 picks 2. Red with `row_extent` answering the
+    constant: "rows under a finger's 44 px at the touch density: tree row
+    26.0, option row 30.0, grid header 28.0, date cell height 26.0", and
+    the tree at font size 28 overlaps its rows' text by 3.8 px (now -2.4,
+    bound 0). With the tree's hit test on the constant: "a press at row
+    3's centre chose another row" (None). Density 1.0: 26, 30, 28, 26, 30,
+    the desktop metrics. The audit (`crates/fulgurite-agent/tests/
+    probe_restores.rs`): without the density the selected row's fill moves
+    from y 99 to 60 after the probe.
+  - The bar and the slops: `ScrollView::bar` is a field (8 by default),
+    replacing the `BAR` constant. The drag slops already were fields
+    (`Drag::threshold`, `LongPress::slop`); the window's multi-click slop
+    stays its constant.
+  - Pacing: `fulgurite::pacing::interval(rate, vsync)` and a required
+    `Backend::vsync` (software false, GPU true; the glasswall wrapper and
+    the text-paint fixture's forward it, and the fixture's
+    `a_wrapper_backend_forwards_its_vsync` fails by name when one answers
+    for itself). With no rate a vsynced backend's frame waits 0 and any
+    other 16.667 ms; with a rate, the rate on both. The fake-clock host of
+    T92.35 has no moving frame to pace, so the showing is
+    `pacing::tests::with_no_rate_a_vsynced_backend_paces_itself`, red with
+    `vsync` ignored ("a moving frame waited Some(16.667ms)").
+  - R-g-close-40: `FULGURITE_SHOT` asks the program's renderer, handed a
+    target with no window, and the canvas draws only when there is none
+    or it answers `None`. `fixtures/renderer-seam/tests/shot.rs`: 0 of
+    51,200 px differ from the renderer's frame; with no factory handed
+    over (injection) 795.
 
 **Close group 5: Phase E.** If D3 leaves no emulator, the group closes
 with T92.50 and the on-device halves of T92.53 and T92.55 as

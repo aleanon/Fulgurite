@@ -305,5 +305,11 @@ impl Backend for GpuBackend {
     fn name(&self) -> &str {
         &self.name
     }
+
+    /// A window surface is configured `AutoVsync` (`fulgurite_wgpu`), so a
+    /// present waits for the refresh where the platform delivers one.
+    fn vsync(&self) -> bool {
+        true
+    }
 }
 

@@ -291,6 +291,18 @@ pub trait Backend {
     /// What to print in a startup line. A user reporting "it is slow"
     /// should not have to guess which renderer they got.
     fn name(&self) -> &str;
+
+    /// **Whether a present waits for the display's refresh** — M92/T92.56
+    /// (R-g-mob-11): a vsynced swapchain's. Read only where the platform
+    /// reports no refresh rate (winit's Android back end reports none):
+    /// there a vsynced backend paces a moving frame by its present, and
+    /// any other is paced at 60 Hz (`fulgurite::pacing::interval`). Where a
+    /// rate is reported the deadline paces every backend, because a FIFO
+    /// on a server that sends no vblank is not paced (T91.85). **Required**:
+    /// a wrapper that inherited `false` would pace a phone's GPU at the
+    /// guessed rate, and one that inherited `true` would spin a software
+    /// window.
+    fn vsync(&self) -> bool;
 }
 
 /// **A renderer that draws into memory it owns**, which is all a window's

@@ -515,9 +515,13 @@ pub struct Tree<const N: usize, S: TextStorage = &'static str> {
     /// The padding `layout` last resolved, so a hit test agrees with
     /// what `paint` drew whatever a stylesheet set.
     pad: Edges,
+    /// A row's extent as `layout` last resolved it ([`crate::row_extent`]:
+    /// [`TREE_ROW_H`] at the host's density, a line of the face at least),
+    /// so the hit test agrees with what `paint` drew (M92/T92.56).
+    row_h: f32,
 }
 
-/// A tree row's height.
+/// A tree row's height on a desktop: the base [`crate::row_extent`] scales.
 const TREE_ROW_H: f32 = 26.0;
 /// How far each level is indented.
 const INDENT: f32 = 18.0;
@@ -534,6 +538,7 @@ impl<const N: usize, S: TextStorage> Default for Tree<N, S> {
             chosen: false,
             height: 0.0,
             pad: Edges::all(8.0),
+            row_h: TREE_ROW_H,
         }
     }
 }
@@ -653,7 +658,7 @@ impl<const N: usize, S: TextStorage> Tree<N, S> {
         if self.height <= 0.0 || y < 0.0 {
             return None;
         }
-        let k = (y / TREE_ROW_H) as usize;
+        let k = (y / self.row_h) as usize;
         (0..self.count).filter(|&i| self.is_visible(i)).nth(k)
     }
 
@@ -799,7 +804,7 @@ impl<const N: usize, S: TextStorage> Widget for Tree<N, S> {
 impl<const N: usize, S: TextStorage> Node for Tree<N, S> {
     fn layout(
         &mut self,
-        _cx: &mut LayoutCx,
+        cx: &mut LayoutCx,
         limits: Constraints,
         style: &[Style],
         st: &mut [NodeState],
@@ -809,9 +814,10 @@ impl<const N: usize, S: TextStorage> Node for Tree<N, S> {
         if !me.visible {
             return fulgurite::ops::hide_subtree(st, i, limits, 1);
         }
+        self.row_h = crate::row_extent(TREE_ROW_H, cx, me.font_size);
         let content = Size {
             w: limits.max_w,
-            h: self.visible() as f32 * TREE_ROW_H + me.padding.vertical(),
+            h: self.visible() as f32 * self.row_h + me.padding.vertical(),
         };
         let s = fulgurite::ops::resolve_self(limits, &me, content);
         self.height = s.h;
@@ -840,25 +846,26 @@ impl<const N: usize, S: TextStorage> Node for Tree<N, S> {
         // and by the same two calls.
         out.push_clip(r);
         let p = s.pad;
+        let rh = self.row_h;
         let mut k = 0usize;
         for idx in 0..self.count {
             if !self.is_visible(idx) {
                 continue;
             }
-            let y = r[1] + p.1 + TREE_ROW_H * k as f32;
+            let y = r[1] + p.1 + rh * k as f32;
             let x = r[0] + p.0 + INDENT * self.rows[idx].depth as f32;
             // **Selection is the strong fill, hover a tint** — M57/B50:
             // the hover *was* the strong fill, and there was no selection.
             let selected = Some(idx) == self.selected;
             if selected {
-                out.rounded_rect([r[0] + 4.0, y, r[2] - 4.0, y + TREE_ROW_H], s.fg, 5.0);
+                out.rounded_rect([r[0] + 4.0, y, r[2] - 4.0, y + rh], s.fg, 5.0);
             } else if Some(idx) == self.hot {
-                out.rounded_rect([r[0] + 4.0, y, r[2] - 4.0, y + TREE_ROW_H], Color(s.fg.0, s.fg.1, s.fg.2, 0x1c), 5.0);
+                out.rounded_rect([r[0] + 4.0, y, r[2] - 4.0, y + rh], Color(s.fg.0, s.fg.1, s.fg.2, 0x1c), 5.0);
             }
             let col = if selected { s.bg } else { s.fg };
             // A chevron only where there is something to expand.
             if self.has_children(idx) {
-                let (cx0, mid, t) = (x + 5.0, y + TREE_ROW_H / 2.0, 3.5);
+                let (cx0, mid, t) = (x + 5.0, y + rh / 2.0, 3.5);
                 if self.open[idx] {
                     out.line(Point { x: cx0 - t, y: mid - t / 2.0 },
                              Point { x: cx0, y: mid + t / 2.0 }, 2.0, col);
@@ -872,7 +879,7 @@ impl<const N: usize, S: TextStorage> Node for Tree<N, S> {
                 }
             }
             out.text_weighted(
-                [x + 16.0, y + TREE_ROW_H / 2.0 - s.font_size * 0.6, r[2] - p.2, y + TREE_ROW_H],
+                [x + 16.0, y + rh / 2.0 - s.font_size * 0.6, r[2] - p.2, y + rh],
                 self.rows[idx].label.as_ref(),
                 s.font_size,
                 s.font_weight,

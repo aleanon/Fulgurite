@@ -838,6 +838,9 @@ mod counting {
         fn name(&self) -> &str {
             &self.name
         }
+        fn vsync(&self) -> bool {
+            self.inner.vsync()
+        }
     }
     // ANCHOR_END: factory
 }

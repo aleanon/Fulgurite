@@ -82,6 +82,9 @@ pub struct OptionList<const N: usize, S: TextStorage = &'static str> {
     scroll: f32,
     /// The rows' full height, padding included, for the scroll clamp.
     content_h: f32,
+    /// A row's extent as `layout` last resolved it ([`crate::row_extent`]
+    /// of [`ROW_H`]), so the hit test agrees with the paint (M92/T92.56).
+    row_h: f32,
     /// The resolved top padding, kept from `layout`: `paint` offsets the
     /// rows by it, so `on_event` has to turn a y into a row by it too. A
     /// literal 6 px stood here until M91 (R-widgets-other-2), and with
@@ -105,6 +108,7 @@ impl<const N: usize, S: TextStorage> Default for OptionList<N, S> {
             scroll: 0.0,
             content_h: 0.0,
             pad_top: 0.0,
+            row_h: ROW_H,
         }
     }
 }
@@ -243,9 +247,9 @@ impl<const N: usize, S: TextStorage> OptionList<N, S> {
         let Some(k) = (0..self.shown_count).find(|&k| self.nth_shown(k) == Some(h)) else { return };
         // The padding the rows sit inside: what `content_h` holds beyond
         // the rows themselves.
-        let rows_h = self.shown_count as f32 * ROW_H;
+        let rows_h = self.shown_count as f32 * self.row_h;
         let pad_bottom = (self.content_h - rows_h - self.pad_top).max(0.0);
-        let (top, bottom) = (self.pad_top + k as f32 * ROW_H, self.pad_top + (k + 1) as f32 * ROW_H);
+        let (top, bottom) = (self.pad_top + k as f32 * self.row_h, self.pad_top + (k + 1) as f32 * self.row_h);
         // Clear of the padding at either end, as a scroll of zero is.
         let lo = bottom + pad_bottom - self.height;
         let hi = top - self.pad_top;
@@ -315,7 +319,7 @@ impl<const N: usize, S: TextStorage> OptionList<N, S> {
         if y < 0.0 {
             return None;
         }
-        let k = (y / ROW_H) as usize;
+        let k = (y / self.row_h) as usize;
         self.nth_shown(k.min(self.shown_count - 1))
     }
 }
@@ -376,7 +380,7 @@ impl<const N: usize, S: TextStorage> Widget for OptionList<N, S> {
 impl<const N: usize, S: TextStorage> Node for OptionList<N, S> {
     fn layout(
         &mut self,
-        _cx: &mut LayoutCx,
+        cx: &mut LayoutCx,
         limits: Constraints,
         style: &[Style],
         st: &mut [NodeState],
@@ -386,11 +390,12 @@ impl<const N: usize, S: TextStorage> Node for OptionList<N, S> {
         if !me.visible {
             return fulgurite::ops::hide_subtree(st, i, limits, 1);
         }
+        self.row_h = crate::row_extent(ROW_H, cx, me.font_size);
         // One row for "No matches" when a filter hid every option (B22).
         let rows = if self.shown_count == 0 && self.count > 0 { 1 } else { self.shown_count };
         let content = Size {
             w: limits.max_w,
-            h: rows as f32 * ROW_H + me.padding.vertical(),
+            h: rows as f32 * self.row_h + me.padding.vertical(),
         };
         let s = fulgurite::ops::resolve_self(limits, &me, content);
         self.height = s.h;
@@ -445,18 +450,18 @@ impl<const N: usize, S: TextStorage> Node for OptionList<N, S> {
             if !self.shown[idx] {
                 continue;
             }
-            let y = r[1] + p.1 + ROW_H * k as f32 - self.scroll;
-            if y + ROW_H < r[1] || y > r[3] {
+            let y = r[1] + p.1 + self.row_h * k as f32 - self.scroll;
+            if y + self.row_h < r[1] || y > r[3] {
                 k += 1;
                 continue;
             }
             let lit = Some(idx) == self.hot || Some(idx) == self.highlight;
             if lit {
-                out.rounded_rect([r[0] + 4.0, y, r[2] - 4.0, y + ROW_H], s.fg, 6.0);
+                out.rounded_rect([r[0] + 4.0, y, r[2] - 4.0, y + self.row_h], s.fg, 6.0);
             } else if Some(idx) == self.current {
                 // The chosen option, when the list opens again (M57/B20).
                 out.rounded_rect(
-                    [r[0] + 4.0, y, r[2] - 4.0, y + ROW_H],
+                    [r[0] + 4.0, y, r[2] - 4.0, y + self.row_h],
                     fulgurite::display::Color(s.fg.0, s.fg.1, s.fg.2, 0x1f),
                     6.0,
                 );
@@ -464,12 +469,12 @@ impl<const N: usize, S: TextStorage> Node for OptionList<N, S> {
             let col = if lit { s.bg } else { s.fg };
             if Some(idx) == self.current {
                 // A tick at the row's right, in the text's colour.
-                let (tx, ty) = (r[2] - p.2 - 12.0, y + ROW_H / 2.0);
+                let (tx, ty) = (r[2] - p.2 - 12.0, y + self.row_h / 2.0);
                 out.line(fulgurite::desc::Point { x: tx, y: ty }, fulgurite::desc::Point { x: tx + 3.5, y: ty + 3.5 }, 2.0, col);
                 out.line(fulgurite::desc::Point { x: tx + 3.5, y: ty + 3.5 }, fulgurite::desc::Point { x: tx + 10.0, y: ty - 4.0 }, 2.0, col);
             }
             out.text_weighted(
-                [r[0] + p.0, y + ROW_H / 2.0 - s.font_size * 0.6, r[2] - p.2, y + ROW_H],
+                [r[0] + p.0, y + self.row_h / 2.0 - s.font_size * 0.6, r[2] - p.2, y + self.row_h],
                 self.options[idx].as_ref(),
                 s.font_size,
                 s.font_weight,
@@ -482,7 +487,7 @@ impl<const N: usize, S: TextStorage> Node for OptionList<N, S> {
         if self.shown_count == 0 && self.count > 0 {
             let y = r[1] + p.1;
             out.text_weighted(
-                [r[0] + p.0, y + ROW_H / 2.0 - s.font_size * 0.6, r[2] - p.2, y + ROW_H],
+                [r[0] + p.0, y + self.row_h / 2.0 - s.font_size * 0.6, r[2] - p.2, y + self.row_h],
                 "No matches",
                 s.font_size,
                 s.font_weight,

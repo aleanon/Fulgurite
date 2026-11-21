@@ -283,6 +283,8 @@ macro_rules! hooks {
             shadow_scratch: &mut $s.shadow_scratch,
             #[cfg(feature = "shadow-oracle")]
             frame: $s.frame,
+            #[cfg(feature = "shadow-oracle")]
+            density: $s.driver.density(),
         }
     };
 }
@@ -1522,6 +1524,26 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// The insets [`Host::set_insets`] last set.
     pub fn insets(&self) -> [u32; 4] {
         self.insets
+    }
+
+    /// **Lay interactive rows out `density` times their desktop size** —
+    /// M92/T92.56 (R-g-widgets-7). A tree's rows, an option list's and a
+    /// menu's, a picker's cells and arrows and a grid's header are fixed
+    /// metrics under a finger's 44 px; at
+    /// [`TOUCH_DENSITY`](fulgurite::cx::TOUCH_DENSITY) every one is over
+    /// it. `1.0` by default, at which every frame is the one it was before
+    /// T92.56. `Program::density` sets it for every host a program builds.
+    ///
+    /// Resets retention, as a resize does: every row moves.
+    pub fn set_density(&mut self, density: f32) {
+        if self.driver.set_density(density) {
+            self.driver.reset();
+        }
+    }
+
+    /// The density [`Host::set_density`] last set.
+    pub fn density(&self) -> f32 {
+        self.driver.density()
     }
 
     /// Whether the last frame's drain hit its cap and more deferred
