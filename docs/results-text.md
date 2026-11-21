@@ -1840,6 +1840,11 @@ injected back as `InlineClusters<64>`, 1,744 B (+776 B, one array).
 fontdue's layout of the last text it shaped, a glyph record per
 character, and never gives it back: 184,025,068 B after laying out the
 880 KB document, 209 B per byte, still held once the text area is gone.
+*(Fixed 2026-11-21 by M92/T92.100: a run past
+`ShapeScratch::KEEP_GLYPHS`, 16,384 glyphs, is not kept warm. The same
+test asserts it: the measurer keeps 172 B after the area is gone under
+`Basic`, and 253,924 B under `Complex` on the 55 KB document, its
+shaper's own state; bound 1 MiB each.)*
 
 ## M92/T92.71 — the glyph cache's capacity (2026-11-21)
 

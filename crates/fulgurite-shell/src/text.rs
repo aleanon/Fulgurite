@@ -2197,6 +2197,32 @@ impl ShapeScratch {
     pub fn placed(&self) -> &[Placement] {
         &self.placed
     }
+
+    /// Glyphs past which a run's layout is not kept warm (M92/T92.100,
+    /// R-g-close-67). fontdue's `Layout` keeps a glyph record per
+    /// character and never shrinks, so one measure of a large document
+    /// held its layout for as long as the measurer lived: 184,025,068 B
+    /// after an 880 KB document, with the text area gone
+    /// (`tests/font_heap.rs`). A run this long allocates its own layout
+    /// whatever is kept, so dropping it costs a run that size nothing it
+    /// did not already pay, and a label's run stays allocation-free.
+    pub const KEEP_GLYPHS: usize = 16 * 1024;
+
+    /// Drop what the last run grew past [`ShapeScratch::KEEP_GLYPHS`].
+    fn trim(&mut self) {
+        if self.layout.glyphs().len() > Self::KEEP_GLYPHS {
+            self.layout = Layout::new(CoordinateSystem::PositiveYDown);
+        }
+        if self.placed.capacity() > Self::KEEP_GLYPHS {
+            self.placed = Vec::new();
+        }
+        // The shaper's run under `Shaping::Complex`: the same per-glyph
+        // and per-cluster records, kept the same way.
+        #[cfg(feature = "shaping")]
+        if self.shaped.run.glyphs.capacity().max(self.shaped.run.clusters.capacity()) > Self::KEEP_GLYPHS {
+            self.shaped.run = fulgurite_text::ShapedRun::new();
+        }
+    }
 }
 
 /// [`cap_shift`]'s answers, per (face, size) — M50/T50.2.
@@ -2346,6 +2372,7 @@ impl TextMeasure for FontMetrics {
         let k = self.scale;
         // `measure_run`, not `glyphs`: measuring must not rasterise.
         let s = self.stack.measure_run(text, size * k, weight, max_w * k, &mut self.scratch);
+        self.scratch.trim();
         Size { w: s.w / k, h: s.h / k }
     }
 
@@ -2367,6 +2394,7 @@ impl TextMeasure for FontMetrics {
         let k = self.scale;
         let mut scaled = LogicalClusters { inner: sink, scale: k };
         let s = self.stack.shape_into(text, size * k, weight, max_w * k, &mut scaled, &mut self.scratch);
+        self.scratch.trim();
         Size { w: s.w / k, h: s.h / k }
     }
 
