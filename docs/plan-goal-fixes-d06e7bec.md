@@ -2795,6 +2795,27 @@ R-g-desk-7, R-g-desk-10).
   count of `examples/minimal` before first use, one fewer. A read from
   an owner that never answers blocks the loop for about 4 s today;
   show it with `app.perf`, then answer through the request path.
+- **Built 2026-11-21.** `docs/results-allocation.md` ("What a window
+  asks after each frame") and `docs/results-frame-cost.md` ("The
+  clipboard") own the figures.
+  - R-g-desk-13 `fixed`. The arm is `tests/alloc_gate.rs`'s
+    `session_after_frame`: 100 still frames through the calls the window
+    makes after each read **200** allocations (two a frame: the title's
+    copy and `caught`'s fallback string, built on every call), 0 with
+    `Session::title` a `Cow<'static, str>` and the window comparing in
+    place; the owned copy restored reads 100. Diagnostics go through
+    `Program::on_diagnostic` (stderr by default, on `Config::diagnostic`),
+    shown by `tests/diagnostic_hook.rs` in a child with no display; one
+    line each in `surface.rs`, `gpu.rs` and `tray.rs` still prints
+    directly.
+  - R-g-desk-11, its start-up half `fixed`: the clipboard opens on first
+    use, and `examples/minimal` runs 1 thread where it ran 2. **The read
+    half is `open`**: shown, not fixed. A CLIPBOARD owner that never
+    answers blocks the loop on Ctrl+V for 24.01 s (the next agent reply);
+    `app.perf` cannot show it, because the read is in the key handler and
+    no frame contains it, so the plan's "show it with `app.perf`" does
+    not hold. The worker read answered through the request path, with a
+    paste delivered by a loop wake, is not built.
 
 **Close group 7: T92.64, T92.65, T92.67, T92.68.**
 
