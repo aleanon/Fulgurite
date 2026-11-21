@@ -4398,4 +4398,6 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-71 | S3 | T92.82 | open | T92.82: on the emulator's Vulkan GPU, a tap after the HOME round trip sometimes does not count; not attributed |
 | R-g-close-72 | S4 | T92.100 | fixed | `3cc32716`; a reply handed over as the window ended reached the wire as 0 B; the transport is drained, the full reply arrives |
 | R-g-close-73 | S4 | T92.100 | fixed | `6cbbc9eb`; the consumers record launched a build that size no longer made; it reads the build that exists |
+| R-g-close-74 | S3 | T92.100 | open | load work: under load a window presented nothing for 60 s after a click whose state had changed; a deferred present nothing wakes, not attributed |
+| R-g-close-75 | S4 | T92.100 | open | load work: the GPU downlevel test died on SIGSEGV twice in about 40 runs; not shown to be ours |
 <!-- ledger:end -->

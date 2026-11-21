@@ -1246,6 +1246,15 @@ repository so far, and none of them looks wrong when you read it:**
   binary that lists zero tests must say why, and every live leg checks
   the pid, strategy and features of the process it drove.
 
+**No pre-commit test may depend on wall-clock time or an idle machine**
+(the owner's rule, 2026-11-21). Count the work, or time it on the
+thread's CPU clock with the arms interleaved; make a race an order the
+test sets up; wait for the condition with a hang ceiling, never a fixed
+sleep, and check that nothing but the mechanism can make that condition
+true; a genuine time claim goes in a measurement recipe, not in `just
+ci`. Show it under synthetic load (twice the core count of busy loops)
+as well as quiet (`docs/results-load-independence.md`).
+
 **And the injection itself can be wrong.** A `#[no_mangle] pub static`
 added to prove the `.bss` gate fires was dropped by the linker, so the
 test proved linker GC and nothing else (M15). An awk locale probe

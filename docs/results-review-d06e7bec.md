@@ -1782,3 +1782,15 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: `8f68abd8` (the decorations back in the default) renamed the builds `size` makes to `minimal-kms` and `minimal-nocsd` and left `rss` launching `minimal-before`, so the record T92.5 and T92.100 re-run failed on its third leg.
 - Showing: `DISPLAY=:73 just consumers rss` at `cd910692`: "No such file or directory: 'target/consumers/minimal-before'", then "consumers: rss default-before-T92.20 launch 1 failed", exit 1. After: all four legs print, the GPU legs NOT MEASURED by name.
 - Fix: the leg reads `minimal-kms`, the default set before T92.20.
+
+**R-g-close-74: a deferred present that nothing wakes**
+- Severity S3. Goal: desktop. Location: `crates/fulgurite-winit/src/lib.rs`. Task: T92.100.
+- Claim: Under load, a window whose state had already changed presented nothing for 60 s after a click: presents 0, skipped 1, while the tree read "sip 9999". A present deferred by the frame pacing seems to wait for a wake that never comes.
+- Showing: tasks-drive, 1 of 3 runs under 64 busy loops (load 48 to 110), found by the load-independence work (`8d864d0c` makes the gate fail on exactly this). Not shown red in a test.
+- Fix: Find what defers the present and what should wake it; a test on a stepped clock.
+
+**R-g-close-75: the GPU downlevel test crashed once**
+- Severity S4. Goal: speed. Location: `crates/fulgurite-wgpu/tests/downlevel.rs`. Task: T92.100.
+- Claim: The test binary died on SIGSEGV under load once, and once in 20 runs alone; 0 in 16 further runs.
+- Showing: Seen during the load-independence runs. Possibly the lavapipe driver fault `docs/results-ci-time.md` names, or the machine; not shown to be ours.
+- Fix: Capture a core dump the next time it happens.
