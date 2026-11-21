@@ -2712,6 +2712,28 @@ keeps its bytes.
   `tests/border_pixels.rs` holds the bytes, which `gpu-parity` shares.
 - The blur's column pass: the sigma 2 and 4 rows of the glass cost
   bench, with identical output.
+- **Built 2026-11-21.** `docs/results-wide-stores.md` ("The smaller
+  costs") owns every figure; each ceiling was taken before its fix, all
+  under the bench lock and most loaded.
+  - R-g-raster-2 `fixed`: the list decides (`unbandable`, a glass or an
+    image command) for the splitter and `bands_for_list` alike. Ceiling
+    4.47 ms on one thread against 1.19 banded for 120 cards with a store
+    and no image; with the fix 1.08. `banded.rs`'s new case counts the
+    workers' strips (`band_strips_drawn`, test-only): red "strips drawn
+    by workers 0" beside "bands_for_list 8".
+  - R-g-raster-6 `measured`: `examples/showcase --overdraw` writes 2.96x
+    to 3.00x the damaged pixels on a full redraw, but no frame of the 53
+    probed has an opaque rect over the whole region, so the review's
+    backward scan has a ceiling of 0. A per-region occlusion pass is not
+    designed.
+  - R-g-raster-7 `fixed`: a corner row is two corner ranges and one span
+    (`flat_run`), exact to the bit; `stroke` 2543 to 124 µs, 20.5x.
+    **`tests/border_pixels.rs` stayed green when the run was widened by
+    one column**; the bytes are held by `tests/blend_rows.rs` (which
+    draws the ring both ways) and the device parity test, both red.
+  - R-g-raster-9 `fixed`: row-major column sums and an exact reciprocal;
+    σ 2 12.5 to 9.0 ms and σ 4 12.7 to 9.3 on the panel, of a ceiling of
+    about 6.6 ms in the passes.
 
 **T92.67 — pacing knows whether anyone is looking** (R-g-desk-6,
 R-g-desk-7, R-g-desk-10).

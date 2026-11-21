@@ -2786,7 +2786,7 @@ struct Div {
 impl Div {
     #[inline]
     fn new(n: u32) -> Div {
-        Div { n, m: ((1u64 << 32) + n as u64 - 1) / n as u64 }
+        Div { n, m: (1u64 << 32).div_ceil(n as u64) }
     }
 
     #[inline]
