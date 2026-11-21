@@ -924,3 +924,78 @@ a second cost: the hook runs after the bindings, so the bar shows the
 value a frame late ("= 549" with the state at 552 after the last drag
 frame, level one idle pump later). The change notification is not
 built; the plan says why.
+
+### The rest of the frame path (T92.63, R-g-frame-6, R-g-frame-7, R-g-frame-9)
+
+Each row got its ceiling first, by M26 Phase D's method. Eight
+interleaved invocations a side, against T92.62's tree, load 7.1 to 14.6
+(LOADED).
+
+**Three nested `dyn Painter` wrappers** (R-g-frame-6), `benches --bin
+paint_sink`, 2,000 commands. The probe is three forwarding wrappers that
+do no work of their own, composed through `dyn` and statically, so the
+two differ in the indirect calls alone; ns:
+
+| stack | min / median / max |
+|---|---|
+| one `dyn` (the list) | 6,394.6 / 6,509.4 / 9,015.2 |
+| three `dyn` wrappers | 6,567.2 / 6,792.1 / 6,949.0 |
+| three static wrappers | 6,403.7 / 6,538.1 / 6,828.0 |
+| the host's `Deferring(Scaled(Recording(list)))` | 15,397.2 / 15,570.5 / 16,205.8 |
+
+**The ceiling is inside the spread**: 254 ns a frame of 2,000 commands
+(0.13 ns a command) at the medians, with the static stack's maximum above
+the `dyn` stack's minimum. The wrappers' own work, a hash and a
+multiply, is the other 8.8 µs of the host's stack. Closed `measured`; the
+wrappers stay `dyn`.
+
+**A `List` is O(N)** (R-g-frame-7), `benches --bin invalidation`, a list
+of two-label rows; µs:
+
+| row | parent | with the fix |
+|---|---|---|
+| 100 rows, the list marked | 2.33 / 2.42 / 2.78 | 2.36 / 2.40 / 4.50 |
+| 100 rows, a label beside it marked | 0.33 / 0.34 / 0.39 | 0.03 / 0.03 / 0.04 |
+| 100 rows, a `PointerMove` over the last | 0.17 / 0.17 / 0.20 | 0.04 / 0.04 / 0.05 |
+| 10,000 rows, the list marked | 261.86 / 264.25 / 287.57 | 254.02 / 260.83 / 281.47 |
+| 10,000 rows, a label beside it marked | 29.42 / 30.08 / 32.97 | **0.03 / 0.03 / 0.04** |
+| 10,000 rows, a `PointerMove` over the last | 13.01 / 13.25 / 14.52 | **0.04 / 0.04 / 0.06** |
+
+Each ceiling was the row itself, so each was outside its spread. The fix
+gives `List` the derive's relayout boundary (clean, the same limits, and
+the item count and gap it last laid out, so a pushed row is still laid
+out) and halves to the first row in `hit` and in the paint cull. **The
+marked row is not fixed**: one row's change still re-lays all 10,000,
+because a list has no per-row mark and an application can only mark the
+list. That needs an API (a row mark, or a generation per item, as
+`Repeat`'s slots have) and is left open.
+
+**The cascade** (R-g-frame-9), `benches --bin cascade`, the showcase
+sheet's three `Kind` rules and R − 3 `Id` rules over Ten10, which
+carries no ids; ns:
+
+| sheet | parent | with the fix |
+|---|---|---|
+| 3 `Kind` rules (the floor) | 19,444.8 / 19,777.7 / 20,445.5 | 18,266.6 / 18,534.1 / 19,144.5 |
+| 10 rules | 27,103.0 / 27,344.3 / 27,800.6 | 18,534.5 / 18,663.5 / 19,360.0 |
+| 50 rules | 64,623.6 / 65,434.5 / 69,219.5 | 18,624.9 / 18,828.4 / 19,131.8 |
+| 100 rules | 114,237.9 / 114,601.1 / 117,513.5 | 18,836.7 / 18,944.8 / 19,376.3 |
+| 400 rules | 363,081.8 / 365,272.0 / 375,178.9 | 20,007.1 / 20,217.3 / 21,261.2 |
+| the showcase-shaped sheet (27 rules) | 47,085.3 / 48,596.1 / 48,980.4 | 18,503.6 / 18,626.8 / 35,239.4 |
+| `cascade_deep` (2 `Kind` rules) | 15,505.2 / 15,592.7 / 15,807.4 | 14,753.5 / 15,421.4 / 29,286.6 |
+
+The ceiling (the `Id` rules' share, the rows less the floor) was 7.6 to
+345 µs. The fix skips the `Id` level for a node without an id and the
+`Class` level for one without classes, and walks a node through a list
+of the sheet's lower rules (up to 32, 64 B of stack) instead of
+stepping over the `Id` rules at every level. A node that has an id still
+tests every `Id` rule; bucketing them by id would need the sheet indexed
+per cascade, and the rows above leave nothing for it on a tree of
+unnamed nodes. **This moves M62's K62 baselines**: K62.1 to K62.3 read
+the cascade against today's figure, and today's figure is the column on
+the right.
+
+The frame arm, the same session: `idle (floor)` 52.95 µs against a
+parent maximum of 80.90, `ALL rows: +paint` 1,256.7 against 1,429.1, `+render (damage)` 72.35
+against 74.60, `+paint (culled)` 18.80 against 20.90 (a `List` row: the
+halved cull).

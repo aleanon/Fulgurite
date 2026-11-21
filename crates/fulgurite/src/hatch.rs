@@ -471,6 +471,12 @@ pub struct List<W: Widget> {
     /// Gap between items along the column.
     pub spacing: f32,
     arena: crate::arena::Arena,
+    /// The item count and the spacing's bits at the last layout that
+    /// walked the items — M92/T92.63: the relayout boundary skips only a
+    /// list whose rows are the ones it laid out, so an item pushed or a
+    /// gap changed without a mark is laid out rather than painted from an
+    /// arena that does not hold it.
+    laid: (usize, u32),
 }
 
 /// The arena refusal for a [`List`] item — M85/T85.4
@@ -490,7 +496,7 @@ impl<W: Widget> Default for List<W> {
     #[track_caller]
     fn default() -> Self {
         refuse_watched_item::<W>();
-        List { items: Vec::new(), spacing: 0.0, arena: crate::arena::Arena::new(W::NODE_COUNT) }
+        List { items: Vec::new(), spacing: 0.0, arena: crate::arena::Arena::new(W::NODE_COUNT), laid: (usize::MAX, 0) }
     }
 }
 
@@ -507,7 +513,7 @@ impl<W: Widget> List<W> {
     #[track_caller]
     pub fn new(items: Vec<W>) -> Self {
         refuse_watched_item::<W>();
-        List { items, spacing: 0.0, arena: crate::arena::Arena::new(W::NODE_COUNT) }
+        List { items, spacing: 0.0, arena: crate::arena::Arena::new(W::NODE_COUNT), laid: (usize::MAX, 0) }
     }
 
     pub fn len(&self) -> usize {
@@ -537,6 +543,24 @@ impl<W: Widget> List<W> {
 
     fn slice(&self, k: usize) -> &[NodeState] {
         self.arena.slice(k)
+    }
+
+    /// The first item whose box ends below `y` (M92/T92.63): the rows are
+    /// laid out down the list, so with a gap that is not negative their
+    /// bottoms do not decrease, and the answer is a partition point.
+    fn first_ending_below(&self, y: f32) -> usize {
+        let n = self.items.len().min(self.arena.len());
+        let (mut lo, mut hi) = (0usize, n);
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            let s = &self.slice(mid)[0];
+            if s.pos.y + s.size.h <= y {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        lo
     }
 
     /// Whether an item can ask for the overlay phase — M85/T85.6
@@ -634,7 +658,24 @@ impl<W: Widget> Node for List<W> {
         st: &mut [NodeState],
         i: usize,
     ) -> Size {
+        // **The relayout boundary** — M92/T92.63 (R-g-frame-7), the
+        // derive's: a list nothing marked, offered what it was offered
+        // last time, has the rows it had. Without it a list was laid out,
+        // every row asked, whenever its parent was: a label beside a clean
+        // list of 10,000 rows cost the frame a walk of all of them
+        // (`benches --bin invalidation`, `docs/results-frame-cost.md`,
+        // "The rest of the frame path"). `laid` holds what the last walk
+        // laid out, so a list whose items or gap moved without a mark is
+        // still laid out.
+        if cx.changed.can_skip()
+            && cx.changed.is_clean(i..i + 1)
+            && st[i].constraints == limits
+            && self.laid == (self.items.len(), self.spacing.to_bits())
+        {
+            return st[i].size;
+        }
         self.ensure();
+        self.laid = (self.items.len(), self.spacing.to_bits());
         let n = W::NODE_COUNT;
         let spacing = self.spacing;
         let List { items, arena, .. } = self;
@@ -705,8 +746,24 @@ impl<W: Widget> Node for List<W> {
         // more than it may. `None` (a bare `DisplayList`, every test
         // and every benchmark arm that does not opt in) culls nothing
         // and emits exactly what it emitted before.
+        //
+        // **From the first row the surface can show** (M92/T92.63): rows
+        // are stacked down the list in order, so with a gap that is not
+        // negative their tops and bottoms only grow, and the first row
+        // ending below the surface's top is found by halving rather than
+        // by testing the rows above it one by one. The walk stops at the
+        // first row starting at or below the surface's bottom.
         let bounds = out.clip_bounds();
-        for k in 0..self.items.len() {
+        let (from, sorted) = match bounds {
+            Some(b) if self.spacing >= 0.0 => (self.first_ending_below(b[1]), true),
+            _ => (0, false),
+        };
+        for k in from..self.items.len() {
+            if let (Some(b), true) = (bounds, sorted) {
+                if self.slice(k)[0].pos.y >= b[3] {
+                    break;
+                }
+            }
             if let Some(b) = bounds {
                 let r = crate::ops::rect_of(&self.slice(k)[0]);
                 // Half-open in both axes, and `>=` rather than `>`: a
@@ -734,7 +791,19 @@ impl<W: Widget> Node for List<W> {
         if !crate::hit::contains(&st[i], x, y) {
             return None;
         }
-        for k in 0..self.items.len() {
+        // **Halved to the row under `y`** (M92/T92.63), for the reason
+        // paint is: a list of 10,000 rows tested every row above the
+        // pointer on every move. An item claims no point outside its own
+        // box (a derived item declines one, `contains`), so the rows that
+        // can hold `y` start at the first ending below it and stop at the
+        // first starting below it. A negative gap overlaps the rows, and
+        // is walked whole.
+        let sorted = self.spacing >= 0.0;
+        let from = if sorted { self.first_ending_below(y) } else { 0 };
+        for k in from..self.items.len() {
+            if sorted && self.slice(k)[0].pos.y > y {
+                break;
+            }
             if let Some(h) = self.items[k].hit(self.slice(k), 0, x, y) {
                 return Some(Hit {
                     node: i as u32,

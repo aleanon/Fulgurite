@@ -2628,6 +2628,26 @@ eight runs.
   50, 100 and 400 rules.
 - Kill: a ceiling inside its arm's spread closes that row as
   `measured`. A fix that ships changes M62's K62 baselines, and says so.
+- **Built 2026-11-21.** `docs/results-frame-cost.md` ("The rest of the
+  frame path") owns the figures; every reading was loaded (7.1 to 14.6).
+  - **Paint sink: `measured`.** The probe composes three forwarding
+    wrappers through `dyn` and statically, so the two differ in the
+    indirect calls alone: 254 ns a frame of 2,000 commands at the
+    medians, inside the spread (the static maximum above the `dyn`
+    minimum). The wrappers stay `dyn`.
+  - **`List`: two of three fixed.** A label beside a clean 10,000-row
+    list cost 30 µs and costs 0.03 (the derive's relayout boundary, with
+    the item count and gap it last laid out so a pushed row is laid
+    out); a move over its last row cost 13 µs and costs 0.04 (`hit` and
+    the paint cull halve to the first row). **A marked list still re-lays
+    every row** (261 µs at 10,000): an application can mark only the
+    list, and a row mark is an API this task does not add.
+  - **The cascade ships.** A node with no id skips the `Id` level and
+    one with no classes the `Class` level, and the lower rules are
+    walked from a list of their positions: 100 rules 114.6 → 18.9 µs on
+    Ten10, 400 rules 365 → 20.2. It changes M62's K62 baselines, which
+    read the cascade against today's figure.
+  - The frame arm: no median above its parent's maximum.
 
 **Close group 6: T92.60 to T92.63.**
 
