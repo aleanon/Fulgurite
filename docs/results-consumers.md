@@ -123,10 +123,12 @@ force-stop, the memory read 5 s after the launch. The machine's load was
 - **Ceilings, written here as T92.5 asks:** package size and PSS at the
   baseline plus 2%, as the default desktop's are (869,369 B and
   39,783 kB); first frame at the maximum of the runs, 156 ms.
-- **Every frame damages the whole surface** (2,592,000 px, the 1080×2400
+- **Every frame damaged the whole surface** (2,592,000 px, the 1080×2400
   screen, on every frame `app.perf` sampled in `just mobile-drive`):
   softbuffer's Android back end reports buffer age 0, which is R-g-mob-6,
-  seen on the target. T92.55 owns it.
+  seen on the target. Since M92/T92.66 the raster follows the frame's
+  damage and only the copy is whole: a tap's frames rasterise 54,214 px
+  in all, against 5,184,000 at the parent (T92.55's leg).
 - An emulator is not a phone: its CPU is the host's and its GPU is
   swiftshader. `docs/mobile-decision.md` says what this proves.
 

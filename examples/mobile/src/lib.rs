@@ -44,7 +44,16 @@ pub fn program() -> Program<Mobile> {
     .title("fulgurite mobile")
     .size(360, 640)
     .agent("127.0.0.1:9230")
+    .backend(BACKEND)
 }
+
+/// The software canvas unless built with `gpu`, which asks for the GPU
+/// renderer on any adapter (M92/T92.55): an emulator's is a CPU one, which
+/// `Prefer::Auto` refuses.
+#[cfg(feature = "gpu")]
+const BACKEND: fulgurite_winit::Prefer = fulgurite_winit::Prefer::Gpu;
+#[cfg(not(feature = "gpu"))]
+const BACKEND: fulgurite_winit::Prefer = fulgurite_winit::Prefer::Auto;
 
 // ANCHOR: android_main
 /// The entry an APK's NativeActivity calls, with the activity winit

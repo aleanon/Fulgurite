@@ -35,6 +35,14 @@ fulgurite-winit = { path = "../../crates/fulgurite-winit", default-features = fa
 # The agent endpoint, off by default as every example's is (M92/T92.95).
 # The drive builds with it.
 agent = ["fulgurite-winit/agent"]
+# The GPU renderer, preferred over the software canvas on any adapter
+# (M92/T92.55): what the backends chapter recommends for a phone.
+# `MOBILE_GPU=1 just mobile-drive` packages with it. GLES alone: with
+# Vulkan as well wgpu takes the emulator's Vulkan adapter, and the
+# emulator's own process crashes on the first shader (R-g-close-61). The
+# emulator's GLES translator has no fragment storage buffers, so it is
+# refused and the software canvas draws (R-g-mob-10).
+gpu = ["fulgurite-winit/gpu-gles"]
 
 # What `cargo apk` packages. INTERNET is the agent's: a socket needs it on
 # Android even on loopback.

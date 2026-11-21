@@ -162,6 +162,7 @@ def main() -> None:
         fail(f"the first child is laid out under the status bar: its top {top:.1f} px is above the inset {insets[1]}")
 
     # 3. a real tap, through the platform's touch input
+    before = c.rpc("app.perf")["frame"]
     x, y, r, b = nodes(c)["tap"]["bounds"]
     px_x, px_y = round((x + r) / 2 * scale), round((y + b) / 2 * scale)
     print(f"mobile-drive: tap #tap at ({px_x}, {px_y}) px, density {density} (scale {scale})")
@@ -174,6 +175,20 @@ def main() -> None:
         return c.rpc("ui.getAppliedStyles", selector="#tap")["state"].get("hovered")
     settle(c, False, tap_state, "#tap's hovered state after the finger lifted")
     print("mobile-drive: #tap hovered False after the finger lifted (want False)")
+    # What the tap's frames rasterised (M92/T92.55, R-g-mob-6): softbuffer
+    # hands every buffer back at age 0 on Android, and until T92.66 the
+    # raster followed that age, so every frame drew the whole screen. The
+    # raster follows the frame's damage now; only the copy is whole.
+    screen = px["max"]
+    since = c.rpc("app.perf", since=before)["since"]
+    drawn = since["damaged_px"] or 0
+    backend = c.rpc("app.presents").get("backend")
+    print(f"mobile-drive: the tap's {since['frames']} frames rasterised {drawn} px in all on {backend!r} "
+          f"(bound: under one screen, {screen} px; each frame was a whole screen before T92.66)")
+    if since["frames"] < 1 or drawn <= 0:
+        fail("setup: the tap drew no frame")
+    if drawn >= screen:
+        fail(f"the tap's frames rasterised {drawn} px, a whole screen or more (R-g-mob-6)")
 
     # 4. typing, by the platform's key events
     r = c.rpc("input.invokeAction", selector="#field", action="focus")

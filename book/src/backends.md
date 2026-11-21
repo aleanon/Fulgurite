@@ -250,6 +250,19 @@ does not survive a reboot. The manifest needs INTERNET for the socket,
 even on loopback. [The agent protocol](./agent.md) says what is exposed
 while it is set.
 
+**Which backend on a phone.** The software canvas works, and since
+M92/T92.66 it rasterises only what changed; but softbuffer hands every
+buffer back on Android holding nothing (age 0), so every frame is copied
+and converted whole, one pixel at a time, inside softbuffer
+(`docs/results-frame-cost.md`, "Raster follows the frame's damage"). The
+GPU renderer has no such copy, so `gpu-gles` or `gpu-vulkan` on the
+windowing crate is the backend for a phone. It needs fragment-stage
+storage buffers: a GLES 3.0 or WebGL2-class device has none, and is
+refused before a device is made, so the program draws with the software
+canvas instead of failing (M92/T92.55, `docs/results-gpu.md` §6). The
+emulator's GLES translator is such a device, so on the emulator a `gpu`
+build draws with the software canvas.
+
 **HOME and back is a suspend and a resume** (M92/T92.54): the surface
 goes and comes back, the window remakes its backend, and the program's
 `on_lifecycle` hook is told both; the emulator leg drives it.

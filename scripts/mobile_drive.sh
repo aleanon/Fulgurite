@@ -81,7 +81,11 @@ echo "mobile-drive: SDK $SDK, NDK $(basename "$NDK"), image $IMAGE, AVD $AVD"
 
 # --- build first, so a later edit cannot fail a later step (R-g-close-52)
 apk=target/debug/apk/mobile.apk
-timeout "$STEP_TIMEOUT" cargo apk build -q -p mobile --lib --features agent --target "$TARGET" >target/mobile-drive-build.log 2>&1 \
+# MOBILE_GPU=1 packages the GPU renderer, preferred on any adapter
+# (M92/T92.55): the emulator's is its own software GPU.
+features=agent
+[ "${MOBILE_GPU:-}" = 1 ] && features=agent,gpu
+timeout "$STEP_TIMEOUT" cargo apk build -q -p mobile --lib --features "$features" --target "$TARGET" >target/mobile-drive-build.log 2>&1 \
     || { tail -20 target/mobile-drive-build.log >&2; fail "cargo apk build"; }
 [ -f "$apk" ] || fail "cargo apk build wrote no $apk"
 echo "mobile-drive: packaged $apk ($(stat -c %s "$apk") B)"
@@ -169,6 +173,11 @@ panics=$(grep -c 'RustPanic' target/mobile-drive-logcat.log)
 anrs=$(grep -c "ANR in $PACKAGE" target/mobile-drive-logcat.log)
 relaunched=$(grep -c "wm_relaunch.*$PACKAGE" target/mobile-drive-events.log)
 echo "mobile-drive: app log: $panics panics, $anrs ANRs, $relaunched relaunches (target/mobile-drive-logcat.log, -events.log)"
+# Which renderer the window opened on, and why not the GPU when it asked
+# (M92/T92.55): the emulator's GLES translator has no fragment storage
+# buffers, so a `gpu` build is refused and draws with the software canvas.
+grep -E 'RustStdoutStderr: (fulgurite: (not using|gpu|software)|no usable GPU)' target/mobile-drive-logcat.log \
+    | sed -E 's/.*RustStdoutStderr: /mobile-drive: window: /' | head -3
 adb shell am force-stop "$PACKAGE" || true
 
 # --- the other direction: no listener without the package's own switch
@@ -180,7 +189,7 @@ adb logcat -c
 adb shell am start -W -n "$PACKAGE/android.app.NativeActivity" >/dev/null || fail "am start (second launch)"
 drawn=""
 for _ in $(seq 1 30); do
-    adb logcat -d | grep -q 'RustStdoutStderr: fulgurite: software' && { drawn=1; break; }
+    adb logcat -d | grep -Eq 'RustStdoutStderr: fulgurite: (software|gpu)' && { drawn=1; break; }
     sleep 0.5
 done
 [ -n "$drawn" ] || fail "setup: the second launch never opened its window"

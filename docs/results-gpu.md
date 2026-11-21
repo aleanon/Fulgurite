@@ -787,6 +787,49 @@ Answering with the pre-present texture would make
 `ui.screenshot { source: "surface" }` report that a frame reached the
 screen when it did not. `None` means "not checkable", which is true.
 
+### A device with no fragment storage buffers is refused — M92/T92.55, 2026-11-21
+
+R-g-mob-10 and R-g-gpu-1: the shapes pipeline's fragment stage reads
+gradient stops and glass materials from two read-only storage buffers
+(`STORAGE_BUFFERS_NEEDED`), which a GLES 3.0 or WebGL2-class device does
+not have. `accept_adapter` looked only at the device type, the device was
+asked for the adapter's own limits, and nothing was under an error scope,
+so on such a device the bind group layout's validation error reached
+wgpu's uncaptured-error handler, which panics.
+
+- **Shown on a real adapter of that class.** The android-34 emulator's
+  GLES translator, "Android Emulator OpenGL ES Translator (Google
+  SwiftShader)", offers 0 storage buffers per stage. `examples/mobile`
+  built with `gpu` (GLES only) under `Prefer::Gpu`, at the parent's
+  behaviour (the check and the scope removed), logcat's RustPanic tag: "In
+  Device::create_bind_group_layout, label = 'fulgurite binds': Too many
+  bindings of type StorageBuffers in Stage ShaderStages(FRAGMENT), limit
+  is 0, count was 2". With the fix: "not using Android Emulator OpenGL ES
+  Translator (Google SwiftShader) (Gl): fewer storage buffers per shader
+  stage than the shapes pipeline reads", "no usable GPU adapter — falling
+  back to the software canvas", and `just mobile-drive` passes on the
+  software canvas (`MOBILE_GPU=1`).
+- **Headless** (`crates/fulgurite-wgpu/tests/downlevel.rs`, under
+  lavapipe, "llvmpipe (LLVM 20.1.2, 256 bits) (Vulkan, Cpu)", which offers
+  48): a device asked for `Limits::downlevel_webgl2_defaults()` is refused
+  before it is made; with the check skipped, the error scope that now
+  wraps every creation in `GpuContext::open` answers `None` with wgpu's
+  message, where without the scope the same test panics with it. At the
+  adapter's own limits the same constructor draws (200, 30, 30 inside a
+  red rect). The unit test holds 0 and 1 storage buffers refused and the
+  default limits' 8 accepted, for every device type; with the limit check
+  removed it fails "DiscreteGpu with no fragment storage buffers was
+  accepted".
+- **Not built:** a data-texture path for such devices, which would let
+  the GPU renderer run on them. They draw with the software canvas.
+- **The emulator's Vulkan path is not usable either**, for another
+  reason: built with both back ends, wgpu took Vulkan, and the emulator
+  process itself (host-side
+  SwiftShader through gfxstream) segfaulted on the renderer's first shader
+  module, after "SPIR-V ERROR: Invalid source language operand: 10"
+  (R-g-close-61). The application never answered; nothing of ours ran
+  after the shader was handed over.
+
 ### Readback — `ui.screenshot` on the GPU, M88/T88.2, 2026-10-06
 
 What was rendered is `Backend::frame_rgba`'s to answer, and until

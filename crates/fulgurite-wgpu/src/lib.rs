@@ -571,7 +571,20 @@ enum Split {
 /// Every other device type is accepted, `Other` and `VirtualGpu`
 /// included: a virtualised GPU that reports an odd type is a GPU, and
 /// the once-per-session backend line says which one was taken.
-pub fn accept_adapter(device: wgpu::DeviceType, accept_cpu: bool) -> Result<(), &'static str> {
+///
+/// **And only a device that can run the shapes pipeline** (M92/T92.55,
+/// R-g-mob-10, R-g-gpu-1): its fragment stage reads gradient stops and
+/// glass materials from [`STORAGE_BUFFERS_NEEDED`] read-only storage
+/// buffers, which a GLES 3.0 or WebGL2-class device does not have
+/// (`max_storage_buffers_per_shader_stage` 0). Such an adapter is refused
+/// here, before a device is made, so the window keeps the software canvas
+/// instead of meeting a validation error in the pipeline's creation. A
+/// data-texture path for them is not built.
+pub fn accept_adapter(device: wgpu::DeviceType, limits: &wgpu::Limits, accept_cpu: bool) -> Result<(), &'static str> {
+    if limits.max_storage_buffers_per_shader_stage < STORAGE_BUFFERS_NEEDED {
+        return Err("fewer storage buffers per shader stage than the shapes pipeline reads (a GLES 3.0 or \
+                    WebGL2-class device): the software canvas draws instead");
+    }
     match device {
         wgpu::DeviceType::Cpu if !accept_cpu => Err(
             "a CPU rasteriser, not a GPU: under Prefer::Auto the software canvas is faster \
@@ -580,6 +593,11 @@ pub fn accept_adapter(device: wgpu::DeviceType, accept_cpu: bool) -> Result<(), 
         _ => Ok(()),
     }
 }
+
+/// How many read-only storage buffers the shapes pipeline's fragment stage
+/// binds (`shader.wgsl`'s gradient stops and glass materials): the least an
+/// adapter must offer per shader stage for [`accept_adapter`] to take it.
+pub const STORAGE_BUFFERS_NEEDED: u32 = 2;
 
 /// Whether this build has a GPU back end for the platform it runs on
 /// (M92/T92.21). The back ends are this crate's `vulkan`, `gles`, `metal`
@@ -670,7 +688,18 @@ pub struct GpuContext {
 impl GpuContext {
     /// The adapter, the device and the shared objects, on `instance` —
     /// compatible with `surface` when there is one.
-    fn open(instance: wgpu::Instance, surface: Option<&wgpu::Surface<'static>>, accept_cpu: bool) -> Option<GpuContext> {
+    ///
+    /// `limits` is what the device is asked for: the adapter's own, except
+    /// in the test that asks for a WebGL2-class device on any adapter
+    /// ([`Gpu::headless_limited`]), where `check` false skips the
+    /// acceptance check so that the error scope is what answers.
+    fn open(
+        instance: wgpu::Instance,
+        surface: Option<&wgpu::Surface<'static>>,
+        accept_cpu: bool,
+        limits: Option<wgpu::Limits>,
+        check: bool,
+    ) -> Option<GpuContext> {
         // `None` here is the whole CPU-fallback story: no adapter, no
         // GPU renderer, and the caller keeps its software canvas. A
         // machine with no driver, a container with no `/dev/dri`, a
@@ -689,7 +718,9 @@ impl GpuContext {
         }))
         .ok()?;
         let info = adapter.get_info();
-        if let Err(why) = accept_adapter(info.device_type, accept_cpu) {
+        let limits = limits.unwrap_or_else(|| adapter.limits());
+        let accepted = if check { accept_adapter(info.device_type, &limits, accept_cpu) } else { Ok(()) };
+        if let Err(why) = accepted {
             // Before a device is made, so a refused adapter costs no
             // context. Once per construction, which is once per window
             // (and per resume): the caller's fallback line says what it
@@ -701,12 +732,19 @@ impl GpuContext {
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("fulgurite"),
             // The adapter's own limits, so the request cannot fail for
-            // asking too much. Nothing here needs more than a texture
-            // and a vertex buffer.
-            required_limits: adapter.limits(),
+            // asking too much; `accept_adapter` has checked them against
+            // what the pipeline below binds.
+            required_limits: limits,
             ..Default::default()
         }))
         .ok()?;
+
+        // **Every creation below is under a validation scope** (M92/T92.55,
+        // R-g-gpu-1). An error in one went to wgpu's uncaptured-error
+        // handler, which panics, so a device the acceptance check above
+        // did not foresee ended the program instead of answering `None`,
+        // which is the software canvas.
+        let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
 
         // Name, backend **and device type** (M51 §0 rule 1): llvmpipe is
         // an adapter for parity and not evidence about a discrete GPU, so
@@ -801,6 +839,11 @@ impl GpuContext {
             multiview_mask: None,
             cache: None,
         });
+
+        if let Some(e) = pollster::block_on(scope.pop()) {
+            eprintln!("fulgurite: not using {adapter_name}: its pipeline could not be made: {e}");
+            return None;
+        }
 
         #[allow(unused_mut)]
         let mut max_atlas = device.limits().max_texture_dimension_2d;
@@ -906,6 +949,16 @@ impl Gpu {
         Self::build(width, height, None, accept_cpu)
     }
 
+    /// [`Gpu::headless`] on a device asked for `limits` instead of the
+    /// adapter's — M92/T92.55, for the test that requests a WebGL2-class
+    /// device on whatever adapter the machine has. `check` false skips
+    /// [`accept_adapter`], so the pipeline's error scope is what answers.
+    #[doc(hidden)]
+    pub fn headless_limited(width: u32, height: u32, limits: wgpu::Limits, check: bool) -> Option<Gpu> {
+        let ctx = Rc::new(GpuContext::open(instance()?, None, true, Some(limits), check)?);
+        Self::on(ctx, None, width, height)
+    }
+
     /// A renderer that owns a swapchain on `window`.
     ///
     /// `window` must be `Send + Sync` and outlive the renderer, which is
@@ -936,7 +989,7 @@ impl Gpu {
             Some(w) => Some(instance.create_surface(wgpu::SurfaceTarget::DisplayAndWindow(w)).ok()?),
             None => None,
         };
-        let ctx = Rc::new(GpuContext::open(instance, surface.as_ref(), accept_cpu)?);
+        let ctx = Rc::new(GpuContext::open(instance, surface.as_ref(), accept_cpu, None, true)?);
         Self::on(ctx, surface, width, height)
     }
 
@@ -957,7 +1010,7 @@ impl Gpu {
     where
         W: wgpu::DisplayAndWindowHandle + Clone + 'static,
     {
-        if let Err(why) = accept_adapter(ctx.device_type, accept_cpu) {
+        if let Err(why) = accept_adapter(ctx.device_type, &ctx.device.limits(), accept_cpu) {
             eprintln!("fulgurite: not using {}: {why}", ctx.adapter_name);
             return None;
         }
@@ -1122,6 +1175,13 @@ impl Gpu {
     /// benchmark that must say what it measured.
     pub fn adapter(&self) -> &str {
         &self.adapter_name
+    }
+
+    /// The limits the device was made with — for the test that asks for a
+    /// WebGL2-class device on this machine's adapter (M92/T92.55).
+    #[doc(hidden)]
+    pub fn device_limits(&self) -> wgpu::Limits {
+        self.ctx.device.limits()
     }
 
     pub fn size(&self) -> (u32, u32) {
@@ -2910,8 +2970,30 @@ fn make_blit_bind(
 
 #[cfg(test)]
 mod tests {
-    use super::accept_adapter;
+    use super::{accept_adapter, STORAGE_BUFFERS_NEEDED};
     use wgpu::DeviceType as D;
+
+    #[test]
+    fn an_adapter_with_no_fragment_storage_buffers_is_refused() {
+        // M92/T92.55 (R-g-mob-10): GLES 3.0 and WebGL2 have none; the
+        // shapes pipeline binds two. Refused for every device type, and
+        // the accept direction at the default limits.
+        let gles = wgpu::Limits::downlevel_webgl2_defaults();
+        let one = wgpu::Limits { max_storage_buffers_per_shader_stage: 1, ..wgpu::Limits::default() };
+        for device in [D::DiscreteGpu, D::IntegratedGpu, D::Cpu] {
+            let none = accept_adapter(device, &gles, true);
+            let short = accept_adapter(device, &one, true);
+            let enough = accept_adapter(device, &wgpu::Limits::default(), true);
+            println!(
+                "{device:?}: {} storage buffers {none:?}, 1 {short:?}, {} {enough:?} (need {STORAGE_BUFFERS_NEEDED})",
+                gles.max_storage_buffers_per_shader_stage,
+                wgpu::Limits::default().max_storage_buffers_per_shader_stage
+            );
+            assert!(none.is_err(), "{device:?} with no fragment storage buffers was accepted");
+            assert!(short.is_err(), "{device:?} with one fragment storage buffer was accepted");
+            assert!(enough.is_ok(), "{device:?} at the default limits was refused");
+        }
+    }
 
     /// M51 (R9-F6): every device type wgpu defines, under `Auto` (a CPU
     /// adapter not acceptable) and under `Gpu` (acceptable), with the
@@ -2932,7 +3014,7 @@ mod tests {
         ];
         let mut wrong = Vec::new();
         for (device, accept_cpu, want) in table {
-            let got = accept_adapter(device, accept_cpu);
+            let got = accept_adapter(device, &wgpu::Limits::default(), accept_cpu);
             println!("{device:?}, accept_cpu {accept_cpu}: {got:?} (want accepted: {want})");
             if got.is_ok() != want {
                 wrong.push((device, accept_cpu));

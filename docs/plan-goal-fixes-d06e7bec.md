@@ -2364,6 +2364,34 @@ the canvas and the copy to the buffer.
 - The GPU half on the emulator is tried with the emulator's software
   GPU mode before it is called unshown.
 - Depends: T92.66.
+- **Built 2026-11-21.** All three rows `fixed`, each shown on the
+  emulator as well as headless.
+  - R-g-mob-6: T92.66 is the fix (the raster follows the frame's damage);
+    its age-0 swap chain in `tests/surface_drop.rs` is this task's
+    wrapper. On the target `just mobile-drive` now reads what a tap's
+    frames rasterised: 54,214 px in all over 6 frames, bound one screen
+    (2,592,000); with T92.66's split reverted in `Surface::present`
+    (injection) 5,184,000 and the leg fails by that id. softbuffer's own
+    whole-buffer swizzle stays, recorded in the book's backends chapter,
+    which names the GPU renderer as the backend for a phone.
+  - R-g-mob-10 and R-g-gpu-1: `accept_adapter` takes the limits and
+    refuses fewer than `STORAGE_BUFFERS_NEEDED` (2) fragment storage
+    buffers; `GpuContext::open` puts every creation under a validation
+    scope. Headless under lavapipe (`tests/downlevel.rs`, a device asked
+    for WebGL2's limits): refused; with the check skipped, `None` from the
+    scope; with the scope removed too, wgpu's panic. Unit test: 0 and 1
+    refused, 8 accepted, red by name with the check removed.
+  - The emulator's GPU, tried as the task asks (`-gpu
+    swiftshader_indirect`; `examples/mobile`'s new `gpu` feature under
+    `Prefer::Gpu`, `MOBILE_GPU=1 just mobile-drive`): its GLES adapter,
+    "Android Emulator OpenGL ES Translator (Google SwiftShader) (Gl)",
+    has 0 storage buffers per stage. At the parent's behaviour (check and
+    scope removed) the application panics in `create_bind_group_layout`
+    ("limit is 0, count was 2"); with the fix it is refused, falls back,
+    and the drive passes on the software canvas. With Vulkan built in
+    too the emulator process segfaulted on the first shader:
+    R-g-close-61, not ours, recorded. So the GPU renderer has not drawn a
+    frame on Android here.
 
 **T92.56 — touch sizes, and two phone constants** (R-g-widgets-7,
 R-g-mob-11). Row and cell metrics are private constants under a 44 to
