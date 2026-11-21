@@ -168,6 +168,10 @@ pub struct WindowSlot {
     /// What the first present after the last uncover copied, and the
     /// window's pixels — `app.presents`.
     pub(crate) uncover_px: Option<(u64, u64)>,
+    /// When this window last presented (M92/T92.67): an input that
+    /// comes within an interval of it waits for the rest
+    /// (`fulgurite::pacing::input_wait`).
+    pub(crate) last_present: Option<Instant>,
     /// What this window last told its input method, and the caret area
     /// and focus it last placed (M80/T80.5, M91/T91.27, M92/T92.52) —
     /// `app.imeArea`, and `ime_allowed` in `app.diagnostics`.
@@ -221,6 +225,7 @@ impl WindowSlot {
             occlusions: 0,
             uncovered: false,
             uncover_px: None,
+            last_present: None,
             input_at: None,
             ime: Default::default(),
             insets: [0; 4],
@@ -246,6 +251,22 @@ impl WindowSlot {
     pub(crate) fn set_waker(&mut self, waker: Arc<dyn fulgurite::inbox::Waker>) {
         self.session.set_waker(waker.clone());
         self.waker = Some(waker);
+    }
+
+    /// **Ask for the frame input wants** — M92/T92.67 (R-g-desk-7): at
+    /// once, unless the window presented less than an interval ago, when
+    /// the frame is put on the window's wait for the rest of it
+    /// (`fulgurite::pacing::input_wait`); the loop wakes then, and the
+    /// wake is a frame of the window's own. The input was posted already.
+    pub(crate) fn ask_input_redraw(&mut self, now: Instant) {
+        let since = self.last_present.map(|t| now.saturating_duration_since(t));
+        match fulgurite::pacing::input_wait(since, self.interval) {
+            None => self.ask_redraw(),
+            Some(d) => {
+                let due = now + d;
+                self.wait = Some(self.wait.map_or(due, |w| w.min(due)));
+            }
+        }
     }
 
     /// Ask for a frame of this window's own — M53/T53.4. The frame it

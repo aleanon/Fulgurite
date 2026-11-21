@@ -122,6 +122,24 @@ pub fn next(a: Asked) -> Next {
     Next { frame_now: a.deferred, frame_in, poll_in: a.poll }
 }
 
+/// **When a frame input asked for is drawn** — M92/T92.67 (R-g-desk-7).
+///
+/// `since_present` is how long ago the surface last presented, `None`
+/// for never. Input that comes within one `interval` of a present waits
+/// for the rest of it; anything later draws at once (`None`). So a drag
+/// or a hover sweep presents at most once an interval, as an animation
+/// does ([`next`]), and an isolated click, which follows no recent
+/// present, is not delayed at all. The events themselves are posted when
+/// they come: only the frame waits. Until T92.67 every motion's frame was
+/// drawn and presented, and a 1 kHz drag presented 928 times a second on
+/// a 60 Hz display (`docs/results-frame-cost.md`, "A drag at 1 kHz").
+pub fn input_wait(since_present: Option<Duration>, interval: Duration) -> Option<Duration> {
+    match since_present {
+        Some(s) if s < interval => Some(interval - s),
+        _ => None,
+    }
+}
+
 /// **One display interval, as a moving frame waits it** — M92/T92.56
 /// (R-g-mob-11).
 ///
@@ -392,6 +410,30 @@ mod tests {
         assert_eq!(part, Duration::from_micros(16_500), "a fraction of a millisecond was lost");
         assert_eq!(deadline(Some(-5.0)), Some(Duration::ZERO), "an overdue deadline is due now");
         assert_eq!(deadline(None), None, "no timer must wait without a deadline");
+    }
+
+    /// **Input waits out the interval of the last present, and no more**
+    /// — M92/T92.67 (R-g-desk-7). Input 5 ms after a present waits the
+    /// other 11.667; input a whole interval or more after one, or on a
+    /// surface that never presented, draws at once; and with no interval
+    /// (a vsynced backend with no rate) nothing waits. The injection is the
+    /// window before T92.67: always at once.
+    #[test]
+    fn input_waits_out_the_interval_of_the_last_present() {
+        let ms = Duration::from_millis;
+        let cases = [
+            (Some(ms(5)), IV, Some(IV - ms(5))),
+            (Some(Duration::ZERO), IV, Some(IV)),
+            (Some(IV), IV, None),
+            (Some(ms(400)), IV, None),
+            (None, IV, None),
+            (Some(ms(5)), Duration::ZERO, None),
+        ];
+        for (since, iv, want) in cases {
+            let got = input_wait(since, iv);
+            println!("last present {since:?} ago, interval {iv:?}: input's frame waits {got:?} (want {want:?})");
+            assert_eq!(got, want, "input {since:?} after a present, interval {iv:?}");
+        }
     }
 
     /// **The present decision** (M53/T53.4).

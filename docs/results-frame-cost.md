@@ -489,8 +489,31 @@ median [min, max]:
 | bound (the display's rate plus one) | 61 | 61 |
 | isolated click latency, before (µs) | 777.3 [402.7, 1613.9], load1 5.8 | 974.8 [465.4, 1586.5], load1 4.1 |
 
-The plausible finding is confirmed: 15x the bound, so the fix is built
-(below).
+The plausible finding is confirmed: 15x the bound, so the fix is built.
+**The fix** (`pacing::input_wait`): a pointer's frame within one
+interval of the window's last present waits for the rest of it, on the
+window's wait, so the loop wakes for it; anything later draws at once.
+The events are posted when they come. The kill, an isolated click's
+latency rising, was read in two interleaved rounds a side under the bench
+lock (load1 3.7 to 9.5, loaded), eight clicks a run, median [min, max]
+in µs:
+
+| run | `Everything` | `Boundaries` |
+|---|---|---|
+| parent, round 1 | 853.0 [279.1, 1545.7] | 1134.4 [382.4, 1628.3] |
+| paced, round 1 | 948.1 [277.8, 3877.0] | 1113.5 [515.0, 1481.4] |
+| parent, round 2 | 1023.9 [304.8, 1594.4] | 1332.5 [495.7, 1727.4] |
+| paced, round 2 | 1088.3 [347.9, 1291.3] | 1168.1 [330.5, 2505.4] |
+
+**The kill did not fire**: no paced median is above the parent maximum
+in its round, and `Boundaries` reads lower in both. `Everything`'s
+medians read 65 to 95 µs higher, inside spreads of more than 1 ms; an
+isolated click takes the same path as before (no present within an
+interval, so `input_wait` answers at once), plus one clock read. The drag
+reads **60** presents for 1,000 motions on both strategies (bound 61),
+against 844 to 956 at the parent in the same rounds; with `input_wait`
+answering at once (injection) the pacing unit test is red, "input
+Some(5ms) after a present".
 
 ### While the panic screen is up
 

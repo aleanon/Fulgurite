@@ -1380,6 +1380,9 @@ impl Win {
             if core::mem::take(&mut slot.uncovered) {
                 slot.uncover_px = Some((presented.copied_px, w as u64 * h as u64));
             }
+            if !presented.dropped {
+                slot.last_present = Some(Instant::now());
+            }
             presented
         };
         // **A dropped present asks again** (M47/T47.4): the frame was
@@ -3338,8 +3341,12 @@ impl Win {
                 for ev in t.iter() {
                     slot.session.post(ev);
                 }
+                // **Paced like an animation** (M92/T92.67, R-g-desk-7): a
+                // pointer's frame within an interval of the last present
+                // waits for the rest of it, so a 1 kHz drag presents at the
+                // display's rate and an isolated click at once.
                 if any {
-                    slot.ask_redraw();
+                    slot.ask_input_redraw(Instant::now());
                 }
             }
         }
