@@ -233,3 +233,39 @@ as built, and R-g-close-43 closes as `measured`.
 - **`clear` at 1080p is 1.61× off its floor** while at 4K it is 1.00×.
   Not chased; the absolute is 0.1 ms and the 4K case says the code is
   right.
+
+## Blending by rows — M92/T92.64 and T92.65 (2026-11-21)
+
+The arm is `benches --bin raster_rows`: one scene per row at 1920x1080,
+rendered whole onto a cleared canvas with the pinned face (DejaVu Sans)
+and a 1920x1080 opaque image in the store, the render timed without the
+clear, the minimum of 50 a run. Eight interleaved runs a side under
+`just bench-lock`; median [min, max] of the eight, in µs.
+
+### The baseline, and the arm moving under its own injection
+
+At the arm's commit, against the same code with `Surface::blend` made to
+compute every channel twice (the second result `black_box`ed). Taken
+**loaded**: the one-minute load was 5.1 to 7.8 throughout (no quiet
+window came; the bench lock's own bound, 8, was not crossed).
+
+| row | arm | `blend` twice |
+|---|---|---|
+| `rect a255` | 155.4 [153.2, 276.2] | 155.0 [146.4, 155.6] |
+| `rect a128` | 4791.8 [4625.9, 5060.6] | 7475.9 [7109.9, 7493.0] |
+| `text` | 637.5 [607.0, 653.0] | 1032.5 [979.9, 1038.3] |
+| `image 1:1` | 8202.5 [7964.0, 8888.4] | 12352.0 [12050.3, 12678.5] |
+| `image tint` | 8269.6 [7980.5, 8458.3] | 12263.8 [12075.3, 12767.5] |
+| `gradient` | 19888.7 [19364.8, 20408.5] | 20720.5 [20325.3, 21410.6] |
+| `gradient a160` | 19832.7 [19373.6, 20863.9] | 20888.3 [20267.3, 21391.1] |
+| `path` | 2295.6 [2212.1, 2362.4] | 3690.8 [3576.6, 3801.8] |
+| `stroke` | 2532.1 [2457.2, 2643.4] | 2767.7 [2647.0, 2771.3] |
+| `rounded` | 172.9 [159.2, 176.5] | 192.1 [178.1, 194.1] |
+
+Every row that blends moves out of its own spread; `rect a255`, the wide
+store, does not, and is the row the others are read against. A
+half-alpha full-window fill is **30.9x** the opaque one, an unscaled
+opaque image 52.9x, and a vertical two-stop gradient 128x. `gradient`
+barely moves under the injection: its cost is the per-pixel sample, not
+the blend. `stroke` (R-g-raster-7) is 14.6x `rounded` for a ring that
+inks about a twentieth of the box's pixels.
