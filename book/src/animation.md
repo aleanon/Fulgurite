@@ -102,6 +102,11 @@ and the wake, which a derived application supplies with
 {{#include ../../examples/showcase/src/main.rs:image_wake}}
 ```
 
+The same wake answers the Toast entry's countdown: `Toast::remaining_ms`
+is the time left, so the window sleeps until the toast is due and draws
+the frame it goes away in, where ticking at the display rate drew 180
+frames to count down three seconds (`docs/results-frame-cost.md`, "Widget odds").
+
 The pixels for every frame are the host's: the showcase decodes its GIF
 once into an `ImageStore` and hands it to the window, and each frame's
 command names the frame it draws. What one frame costs, and what the

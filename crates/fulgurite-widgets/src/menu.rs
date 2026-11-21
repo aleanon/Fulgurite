@@ -194,18 +194,11 @@ impl CommandList {
     /// at the ends; from nothing, down starts at the first and up at the
     /// last.
     fn step(&mut self, d: i32) -> bool {
-        let on: Vec<usize> = (0..self.entries.len()).filter(|&k| self.enabled.enabled(k)).collect();
-        if on.is_empty() {
+        let Some(next) = crate::step_rows(self.entries.len(), self.highlight, d, |k| self.enabled.enabled(k)) else {
             return false;
-        }
-        let at = self.highlight.and_then(|h| on.iter().position(|&k| k == h));
-        let next = match at {
-            Some(p) => (p as i32 + d).clamp(0, on.len() as i32 - 1) as usize,
-            None if d >= 0 => 0,
-            None => on.len() - 1,
         };
         let was = self.highlight;
-        self.highlight = Some(on[next]);
+        self.highlight = Some(next);
         was != self.highlight
     }
 

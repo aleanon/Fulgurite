@@ -394,6 +394,66 @@ fn a_markdown_hover_frame_allocates_nothing() {
     assert_eq!((a, f), (0.0, 0.0), "a Markdown frame touched the allocator: {a:.2} allocs/frame, {f:.2} frees/frame");
 }
 
+/// **An open picker paints without the allocator** — M92/T92.72
+/// (R-g-widgets-6). A picker's paint formatted its trigger and, open, its
+/// month title and every day into a `String` each: about thirty
+/// allocations a frame for a date pad. Ten frames of a `DatePicker` held
+/// open with the pointer crossing its cells, under `Everything` so each
+/// frame paints it.
+#[test]
+fn an_open_date_picker_allocates_nothing() {
+    #[derive(StaticTree, Default)]
+    #[widget(column, spacing = 0.0)]
+    struct PickUi {
+        date: fulgurite_widgets::DatePicker,
+    }
+    #[derive(DeriveApp, Default)]
+    struct PickApp {
+        #[tree]
+        ui: PickUi,
+    }
+    let mut host: Whole<_> = Host::new(PickApp::default(), 400, 480);
+    host.app.ui.date.pad.open = true;
+    host.invalidate_all();
+    for k in 0..5 {
+        host.post(fulgurite::Event::PointerMove { x: 20.0 + 9.0 * k as f32, y: 120.0 });
+        host.pump();
+    }
+    let texts = host.list.cmds.iter().filter(|c| matches!(c, fulgurite::Cmd::Text { .. })).count();
+    let before = counters();
+    for k in 0..10 {
+        host.post(fulgurite::Event::PointerMove { x: 20.0 + 30.0 * (k % 7) as f32, y: 110.0 + 26.0 * (k / 2) as f32 });
+        host.pump();
+    }
+    let after = counters();
+    let (a, f) = ((after.0 - before.0) as f64 / 10.0, (after.1 - before.1) as f64 / 10.0);
+    println!("an open DatePicker, 10 frames: {a:.2} allocs/frame, {f:.2} frees/frame (bound 0), {texts} text commands a frame");
+    assert!(host.app.ui.date.is_open() && texts >= 30, "setup: the pad is not open and painted ({texts} text commands)");
+    assert_eq!((a, f), (0.0, 0.0), "an open picker's frame touched the allocator: {a:.2} allocs/frame, {f:.2} frees/frame");
+}
+
+/// **A keyboard step in a dropdown allocates nothing** — M92/T92.72
+/// (R-g-widgets-12). The three dropdown lists each collected their
+/// admitted rows into a `Vec` on every Up and Down; they share one
+/// stepping rule now (`step_rows`), which scans. A pick list's rows,
+/// stepped down and back 40 times.
+#[test]
+fn a_dropdown_keyboard_step_allocates_nothing() {
+    let mut pick: fulgurite_widgets::PickList<16> =
+        fulgurite_widgets::PickList::new(["one", "two", "three", "four", "five", "six"]);
+    pick.open();
+    let rows = &mut pick.list.content;
+    assert!(rows.key(fulgurite::Key::Down), "setup: a step down did nothing");
+    let before = counters();
+    for k in 0..40 {
+        rows.key(if k % 10 < 5 { fulgurite::Key::Down } else { fulgurite::Key::Up });
+    }
+    let after = counters();
+    let (a, f) = (after.0 - before.0, after.1 - before.1);
+    println!("40 keyboard steps through a pick list: {a} allocs, {f} frees (bound 0), highlight now {:?}", rows.highlight());
+    assert_eq!((a, f), (0, 0), "a keyboard step allocated: {a} allocs, {f} frees");
+}
+
 #[test]
 fn the_retention_seam_allocates_nothing_in_either_mode() {
     // Both halves of the M8b type parameter, on the same tree, so a

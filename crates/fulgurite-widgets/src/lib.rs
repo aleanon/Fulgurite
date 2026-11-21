@@ -244,6 +244,69 @@ where
     (kept, dropped)
 }
 
+/// **The row a keyboard step lands on** — M92/T92.72 (R-g-widgets-12):
+/// the one stepping rule the three dropdown lists share (`OptionList`'s
+/// shown options, `CommandList`'s enabled entries, `Select`'s rows).
+///
+/// Among the rows `on` admits, of `n`, the one `d` steps from `from`,
+/// stopping at the ends; from nothing, or from a row `on` does not admit,
+/// a step down starts at the first and a step up at the last. `None` when
+/// no row is admitted. It scans from `from` rather than collecting the
+/// admitted rows: each of the three built a `Vec` of them on every key.
+#[cfg(feature = "alloc")]
+pub(crate) fn step_rows(n: usize, from: Option<usize>, d: i32, on: impl Fn(usize) -> bool) -> Option<usize> {
+    let first = (0..n).find(|&k| on(k))?;
+    let at = match from.filter(|&k| k < n && on(k)) {
+        Some(k) => k,
+        None if d >= 0 => return Some(first),
+        None => return (0..n).rev().find(|&k| on(k)),
+    };
+    let mut k = at;
+    for _ in 0..d.unsigned_abs() {
+        let next = if d > 0 { (k + 1..n).find(|&j| on(j)) } else { (0..k).rev().find(|&j| on(j)) };
+        match next {
+            Some(j) => k = j,
+            None => break,
+        }
+    }
+    Some(k)
+}
+
+/// A short text formatted on the stack — M92/T92.72 (R-g-widgets-6): a
+/// picker's day, hour, month title and trigger, which its paint built as
+/// a `String` each, one heap allocation a cell a frame. `write!` into it;
+/// a text longer than `N` bytes is cut at the last whole write that fit,
+/// which every caller here sizes so that none is.
+#[cfg(feature = "alloc")]
+pub(crate) struct StackText<const N: usize> {
+    buf: [u8; N],
+    len: usize,
+}
+
+#[cfg(feature = "alloc")]
+impl<const N: usize> StackText<N> {
+    pub(crate) const fn new() -> Self {
+        StackText { buf: [0; N], len: 0 }
+    }
+
+    pub(crate) fn as_str(&self) -> &str {
+        core::str::from_utf8(&self.buf[..self.len]).unwrap_or("")
+    }
+}
+
+#[cfg(feature = "alloc")]
+impl<const N: usize> core::fmt::Write for StackText<N> {
+    fn write_str(&mut self, s: &str) -> core::fmt::Result {
+        let end = self.len + s.len();
+        if end > N {
+            return Err(core::fmt::Error);
+        }
+        self.buf[self.len..end].copy_from_slice(s.as_bytes());
+        self.len = end;
+        Ok(())
+    }
+}
+
 /// Everything in this crate, for a `use` that keeps up.
 pub mod prelude {
     // M30: the former core widgets. An application that used
@@ -273,4 +336,41 @@ pub mod prelude {
     pub use crate::ShaderView;
     #[cfg(feature = "std")]
     pub use crate::{CommandList, ContextMenu, MenuBar, Video};
+}
+
+/// `step_rows` against the rule it replaced — M92/T92.72: collect the
+/// admitted rows, find `from` among them, step and clamp. Every admitted
+/// set of seven rows, every start and both directions, and a step of
+/// three, answer what the collecting version answers.
+#[cfg(all(test, feature = "alloc"))]
+mod step_rows_tests {
+    fn collected(n: usize, from: Option<usize>, d: i32, on: impl Fn(usize) -> bool) -> Option<usize> {
+        let rows: alloc::vec::Vec<usize> = (0..n).filter(|&k| on(k)).collect();
+        if rows.is_empty() {
+            return None;
+        }
+        let at = from.and_then(|h| rows.iter().position(|&k| k == h));
+        let next = match at {
+            Some(p) => (p as i32 + d).clamp(0, rows.len() as i32 - 1) as usize,
+            None if d >= 0 => 0,
+            None => rows.len() - 1,
+        };
+        Some(rows[next])
+    }
+
+    #[test]
+    fn step_rows_answers_what_collecting_the_rows_answered() {
+        let n = 7;
+        let mut cases = 0;
+        for mask in 0u32..(1 << n) {
+            let on = |k: usize| mask & (1 << k) != 0;
+            for from in core::iter::once(None).chain((0..n + 1).map(Some)) {
+                for d in [-3, -1, 1, 3] {
+                    assert_eq!(super::step_rows(n, from, d, on), collected(n, from, d, on), "mask {mask:07b}, from {from:?}, d {d}");
+                    cases += 1;
+                }
+            }
+        }
+        assert!(cases > 4000, "setup: {cases} cases");
+    }
 }

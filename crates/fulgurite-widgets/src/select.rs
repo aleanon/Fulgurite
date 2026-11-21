@@ -353,18 +353,15 @@ impl<S: 'static, D: 'static> Node for Select<S, D> {
     fn on_event(&mut self, ev: &Event, _cx: &EventCtx) -> bool {
         match ev {
             Event::Key { key: k @ (Key::Down | Key::Up), down: true } if self.menu.open => {
-                let n = self.menu.content.count;
-                if n == 0 {
-                    return false;
-                }
-                let d: i64 = if *k == Key::Down { 1 } else { -1 };
+                let d = if *k == Key::Down { 1 } else { -1 };
                 let from = self.highlight.or(self.current);
-                self.highlight = Some(match from {
-                    Some(h) => (h as i64 + d).clamp(0, n as i64 - 1) as usize,
-                    None if d > 0 => 0,
-                    None => n - 1,
-                });
-                true
+                match crate::step_rows(self.menu.content.count, from, d, |_| true) {
+                    Some(h) => {
+                        self.highlight = Some(h);
+                        true
+                    }
+                    None => false,
+                }
             }
             _ => false,
         }

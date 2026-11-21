@@ -1105,3 +1105,37 @@ rows:
 With the names ignored (the row view never consulted), the second line
 reads 10,000 and the test is red by name. `benches --bin invalidation`,
 the two-label rows T92.63 measured: TIMING-F.
+
+### Widget odds (T92.72)
+
+**Pickers paint without the allocator** (R-g-widgets-6).
+`crates/fulgurite-shell/tests/alloc_gate.rs`, a `DatePicker` held open
+under `Everything` with the pointer crossing its cells, ten frames:
+**33.00 allocations and 33.00 frees a frame** on the parent (the
+trigger's text, the month title and each day, a `String` apiece), **0
+and 0** with the text formatted on the stack. A file name is drawn as
+the `&str` it is. The 64-name table T92.92 already moved to the file
+kind (`Pad<KIND, N>`, `N` 0 for the others).
+
+**A toast's countdown is one wake** (R-g-widgets-9).
+`crates/fulgurite-shell/tests/toast.rs`, a 3,000 ms toast in a host
+ticked the way a window ticks it: kept alive by `tick` answering `true`,
+**180 wakes and 180 frames** at 16.67 ms; woken at
+`Toast::remaining_ms` through `App::wake_in_ms`, **1 wake and 1 frame**.
+With `remaining_ms` answering `None` the second reads 180 wakes and is
+red by name. The showcase's Toast entry wakes this way now.
+
+**One stepping rule for the three dropdowns** (R-g-widgets-12).
+`OptionList`, `CommandList` and `Select` each collected their admitted
+rows into a `Vec` on every Up and Down; they share `step_rows`, which
+scans, and answers what the collecting rule answered on every admitted
+set of seven rows, every start and steps of 1 and 3 (4,096 cases, a unit
+test in the widgets crate). Forty steps through a `PickList`: **80
+allocations and 80 frees** with the collecting rule put back, **0** with
+the scan (`alloc_gate.rs`). The three widgets keep their own layout,
+paint and hit test; one row-list core for those is not built.
+
+**A tick is two strokes** (R-g-widgets-13). `CheckBox`'s tick was
+thirteen rounded squares; it is two `Painter::line`s, whose ends are
+round on both canvases. `just firmware-delta` against the parent, with
+the rest of group 8: TIMING-G.

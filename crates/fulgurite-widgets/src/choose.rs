@@ -218,18 +218,11 @@ impl<const N: usize, S: TextStorage> OptionList<N, S> {
     /// Move the keyboard's row by `d` among the shown options, stopping at
     /// the ends; from nothing, down starts at the first and up at the last.
     pub fn move_highlight(&mut self, d: i32) -> bool {
-        let shown: alloc::vec::Vec<usize> = (0..self.count).filter(|&k| self.shown[k]).collect();
-        if shown.is_empty() {
+        let Some(next) = crate::step_rows(self.count, self.highlight, d, |k| self.shown[k]) else {
             return false;
-        }
-        let at = self.highlight.and_then(|h| shown.iter().position(|&k| k == h));
-        let next = match at {
-            Some(p) => (p as i32 + d).clamp(0, shown.len() as i32 - 1) as usize,
-            None if d >= 0 => 0,
-            None => shown.len() - 1,
         };
         let was = self.highlight;
-        self.highlight = Some(shown[next]);
+        self.highlight = Some(next);
         self.reveal();
         was != self.highlight
     }

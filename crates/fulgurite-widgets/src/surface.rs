@@ -720,9 +720,20 @@ impl<S: TextStorage> Toast<S> {
         !self.hidden
     }
 
-    /// Whether a countdown is running — a host should keep ticking.
+    /// Whether a countdown is running.
     pub fn is_counting(&self) -> bool {
         !self.hidden && self.remaining.is_some()
+    }
+
+    /// **Milliseconds until the countdown hides it**, or `None` when none
+    /// runs — M92/T92.72 (R-g-widgets-9). Hand it to `App::wake_in_ms`
+    /// (`#[app(wake = ..)]`) and answer `tick`'s `true` only when the
+    /// toast went away: the window then sleeps until the instant it is
+    /// due and draws one frame there, where an application that could only
+    /// keep ticking drew about 180 to count down three seconds at 60 Hz
+    /// (`crates/fulgurite-shell/tests/toast.rs` counts both).
+    pub fn remaining_ms(&self) -> Option<f32> {
+        if self.hidden { None } else { self.remaining }
     }
 
     /// Advance the countdown by `dt_ms`. Answers whether the toast just

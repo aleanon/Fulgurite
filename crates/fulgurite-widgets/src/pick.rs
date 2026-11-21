@@ -23,6 +23,11 @@
 //! draws page numbers and `Strip` draws its items.
 
 use alloc::string::String;
+use core::fmt::Write as _;
+
+/// The longest trigger text a colour, date or time formats to, in bytes:
+/// `#rrggbb`, a year to `-yyyyy-mm-dd`, `hh:mm`.
+const TRIGGER: usize = 24;
 
 use fulgurite::desc::{Constraints, NodeDesc, NodeState, Point, Size, NO_PARENT};
 use fulgurite::display::{Color, Painter};
@@ -677,10 +682,11 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Pad<KIND, N, S> {
                 700.0,
                 s.fg,
             );
-            let title = alloc::format!("{m} {year}");
+            let mut title = crate::StackText::<24>::new();
+            let _ = write!(title, "{m} {year}");
             out.text_weighted(
                 [x0 + 20.0, y0 + 4.0, r[2] - s.pad.2 - 20.0, y0 + self.head()],
-                &title,
+                title.as_str(),
                 s.font_size,
                 700.0,
                 s.fg,
@@ -741,14 +747,26 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Pad<KIND, N, S> {
                 out.rounded_rect(sw, SWATCHES[k.min(SWATCHES.len() - 1)], 5.0);
                 continue;
             }
-            let text = match KIND {
+            // On the stack, or the name itself: nothing here allocates
+            // (M92/T92.72, R-g-widgets-6; `tests/alloc_gate.rs` counts it).
+            let mut num = crate::StackText::<8>::new();
+            let text: &str = match KIND {
                 DATE => match self.day_at(k) {
-                    Some(d) => alloc::format!("{d}"),
+                    Some(d) => {
+                        let _ = write!(num, "{d}");
+                        num.as_str()
+                    }
                     None => continue,
                 },
-                TIME if k < 24 => alloc::format!("{k}"),
-                TIME => alloc::format!(":{:02}", (k - 24) * 5),
-                _ => String::from(self.file_at(k + self.first)),
+                TIME if k < 24 => {
+                    let _ = write!(num, "{k}");
+                    num.as_str()
+                }
+                TIME => {
+                    let _ = write!(num, ":{:02}", (k - 24) * 5);
+                    num.as_str()
+                }
+                _ => self.file_at(k + self.first),
             };
             if selected {
                 out.rounded_rect(cell, s.fg, 6.0);
@@ -765,7 +783,7 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Pad<KIND, N, S> {
             };
             out.text_weighted(
                 [tx, y + self.cell_h / 2.0 - s.font_size * 0.6, cell[2] - 4.0, cell[3]],
-                &text,
+                text,
                 s.font_size,
                 s.font_weight,
                 col,
@@ -937,16 +955,30 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Picker<KIND, N, S> {
     /// (M92/T92.99): a picker holds a colour, a date, a time or an index,
     /// and this formats one, so it answers an owned `String`.
     pub fn text(&self) -> String {
+        let mut t = crate::StackText::<TRIGGER>::new();
+        String::from(self.trigger_text(&mut t))
+    }
+
+    /// What the trigger reads, formatted into `buf` — or, for a file
+    /// picker, the chosen name itself. [`text`](Self::text) without the
+    /// `String`: paint draws the trigger every frame, and built one each
+    /// time (M92/T92.72, R-g-widgets-6).
+    fn trigger_text<'a>(&'a self, buf: &'a mut crate::StackText<TRIGGER>) -> &'a str {
         let c = &self.pad.content;
         match KIND {
             COLOR => {
                 let s = SWATCHES[c.color.min(SWATCHES.len() - 1)];
-                alloc::format!("#{:02x}{:02x}{:02x}", s.0, s.1, s.2)
+                let _ = write!(buf, "#{:02x}{:02x}{:02x}", s.0, s.1, s.2);
             }
-            DATE => alloc::format!("{}-{:02}-{:02}", c.year, c.month, c.day),
-            TIME => alloc::format!("{:02}:{:02}", c.hour, c.minute),
-            _ => String::from(c.file_at(c.file)),
+            DATE => {
+                let _ = write!(buf, "{}-{:02}-{:02}", c.year, c.month, c.day);
+            }
+            TIME => {
+                let _ = write!(buf, "{:02}:{:02}", c.hour, c.minute);
+            }
+            _ => return c.file_at(c.file),
         }
+        buf.as_str()
     }
 }
 
@@ -1144,10 +1176,11 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Picker<KIND, N, S>
             // Centred on the line box, as a button centres its label —
             // the renderer puts the capitals in its middle (M57/B19: it
             // was placed from a 0.6 em guess and sat high).
-            let text = self.text();
+            let mut buf = crate::StackText::<TRIGGER>::new();
+            let text = self.trigger_text(&mut buf);
             let y = (r[1] + r[3] - self.line_h) / 2.0;
             let chev = 16.0;
-            out.text_weighted([x, y, r[2] - s.pad.2 - chev, y + self.line_h], &text, s.font_size, s.font_weight, s.fg);
+            out.text_weighted([x, y, r[2] - s.pad.2 - chev, y + self.line_h], text, s.font_size, s.font_weight, s.fg);
             // A chevron: this opens (M57/B16).
             let (cx, cy, d) = (r[2] - s.pad.2 - chev / 2.0, (r[1] + r[3]) / 2.0, 3.5);
             out.line(Point { x: cx - d, y: cy - d / 2.0 }, Point { x: cx, y: cy + d / 2.0 }, 1.5, s.fg);

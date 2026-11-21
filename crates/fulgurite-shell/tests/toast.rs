@@ -146,3 +146,72 @@ fn the_x_follows_a_styled_right_padding() {
     );
     assert!(!h.app.ui.pop.content.t.is_shown(), "a press on the drawn × did not close the toast");
 }
+
+/// An application holding a toast, ticked by a window loop: `deadline`
+/// says whether it answers the toast's remaining time from `wake_in_ms`
+/// (the pattern `Toast::remaining_ms` exists for) or keeps answering
+/// `true` from `tick` while the countdown runs (all it could do before).
+#[derive(StaticTree, Default)]
+#[widget(column)]
+struct TimedUi {
+    #[widget_id("toast")]
+    t: Toast,
+}
+
+#[derive(DeriveApp, Default)]
+#[app(tick = timed_tick, wake = timed_wake)]
+struct Timed {
+    #[tree]
+    ui: TimedUi,
+    #[state]
+    deadline: bool,
+}
+
+fn timed_tick(a: &mut Timed, dt: f32) -> bool {
+    let hid = a.ui.t.tick(dt);
+    if a.deadline { hid } else { hid || a.ui.t.is_counting() }
+}
+
+fn timed_wake(a: &Timed) -> Option<f32> {
+    if a.deadline { a.ui.t.remaining_ms() } else { None }
+}
+
+/// Frames a window draws while a 3,000 ms toast counts down: it waits on
+/// the host's deadline when there is one and steps 16.67 ms otherwise,
+/// and draws a frame whenever `tick` asks for one. Answers the loop's
+/// wakes, the frames drawn and whether the toast went away.
+fn countdown(deadline: bool) -> (u32, u32, bool) {
+    let mut app = Timed::default();
+    app.deadline = deadline;
+    app.ui.t = Toast::new("Saved");
+    app.ui.t.show(Some(3000.0));
+    let mut h: Host<Timed> = Host::new(app, W, H);
+    h.pump();
+    let (mut wakes, mut frames, mut t) = (0u32, 0u32, 0.0f32);
+    while h.app.ui.t.is_shown() && t < 10_000.0 {
+        let dt = h.next_deadline_ms().unwrap_or(1000.0 / 60.0).max(0.0);
+        t += dt;
+        wakes += 1;
+        if h.tick(dt) {
+            frames += 1;
+            h.pump();
+        }
+    }
+    (wakes, frames, !h.app.ui.t.is_shown())
+}
+
+/// **A toast's countdown is one frame** — M92/T92.72 (R-g-widgets-9).
+/// With nothing to tell the window when the toast was due, an application
+/// kept `tick` answering `true` and the window drew every display frame
+/// for three seconds; with `remaining_ms` as its wake it sleeps until the
+/// instant and draws the frame the toast goes away in.
+#[test]
+fn a_toasts_countdown_is_one_frame_with_its_deadline() {
+    let (wakes, polled, gone) = countdown(false);
+    println!("3,000 ms toast, ticked at 16.67 ms: {wakes} wakes, {polled} frames drawn");
+    assert!(gone && polled > 150, "setup: the polled toast did not count down over the display's frames ({polled})");
+    let (wakes, woken, gone) = countdown(true);
+    println!("the same, woken at its remaining_ms: {wakes} wakes (bound 1), {woken} frames drawn (bound 1)");
+    assert!(gone, "the toast woken at its deadline never went away");
+    assert_eq!((wakes, woken), (1, 1), "a toast woken at its deadline woke the window {wakes} times and drew {woken} frames");
+}

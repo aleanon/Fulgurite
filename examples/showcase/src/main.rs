@@ -683,12 +683,14 @@ fn advance(s: &mut Show, dt_ms: f32) -> bool {
     if let Demo::Video(_) = &s.ui.main.stage.row.demo {
         return false;
     }
-    // A toast's countdown runs on this clock, animated entry or not: a
-    // widget has none of its own (M57/B34, `Toast::tick`).
+    // A toast's countdown runs on this clock: a widget has none of its
+    // own (M57/B34, `Toast::tick`). `wake` answers its remaining time, so
+    // the window sleeps until it is due and draws the one frame it goes
+    // away in (M92/T92.72, R-g-widgets-9); it drew every display frame
+    // for the three seconds before.
     if let Demo::Toast(d) = &mut s.ui.main.stage.row.demo {
         if d.a.content.t.is_counting() {
-            d.a.content.t.tick(dt_ms);
-            return true;
+            return d.a.content.t.tick(dt_ms);
         }
     }
     let e = &CATALOG[s.store.selected];
@@ -706,13 +708,14 @@ fn advance(s: &mut Show, dt_ms: f32) -> bool {
 
 /// **When the next frame is due** — `App::wake_in_ms`, through
 /// `#[app(wake = wake)]` (M84/T84.3): the Image demo's next frame change
-/// while it plays, and nothing otherwise. A paused image, and every other
-/// demo, asks for no frame; the per-frame demos answer `true` from
-/// `advance` instead.
+/// while it plays, a counting toast's remaining time (M92/T92.72), and
+/// nothing otherwise. A paused image, and every other demo, asks for no
+/// frame; the per-frame demos answer `true` from `advance` instead.
 // ANCHOR: image_wake
 fn wake(s: &Show) -> Option<f32> {
     match &s.ui.main.stage.row.demo {
         Demo::Image(_) => s.store.spin.next_change_ms(),
+        Demo::Toast(d) => d.a.content.t.remaining_ms(),
         _ => None,
     }
 }

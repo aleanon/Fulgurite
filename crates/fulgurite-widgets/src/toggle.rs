@@ -325,34 +325,21 @@ impl<S: 'static, const SHAPE: u8> Node for Toggle<S, SHAPE> {
     }
 }
 
-/// A checkmark, stepped along its two diagonals.
+/// A checkmark: two strokes, down-right to the corner, then up-right.
 ///
-/// The display list has no path command and no rotation — `Cmd` is
-/// rects, text, a shadow and clips — so a diagonal is a staircase of
-/// small squares. At a 24 px control that reads as a tick; it is a
-/// genuine consequence of the vocabulary, and the first version of this
-/// function drew the two strokes as one horizontal and one vertical
-/// bar, which read as a blob and is why this comment exists.
-///
-/// Adding a path command for one glyph would be the wrong trade — but
-/// it is the same missing vocabulary an icon needs, and
-/// `docs/plan-widgets.md` records that as an unscheduled gap rather
-/// than pretending rects are enough for everything.
+/// **Two lines with round caps** since M92/T92.72 (R-g-widgets-13). It
+/// was a staircase of thirteen rounded squares, from when the display
+/// list had no line command; `Painter::line` draws a stroke whose ends
+/// are round on both canvases, so the two strokes meet in a round joint
+/// at the corner. On a device canvas a line is the `line` feature's
+/// rasteriser; a tier without it counts the tick as uncarried.
 fn tick(out: &mut dyn Painter, r: fulgurite::display::Rect, mark: Color) {
     let (w, h) = (r[2] - r[0], r[3] - r[1]);
     let t = (w * 0.13).max(1.5);
-    // Normalised: down-right to the corner, then up-right.
-    let pts = [(0.26, 0.50), (0.44, 0.68), (0.76, 0.32)];
-    let seg = |out: &mut dyn Painter, a: (f32, f32), b: (f32, f32), steps: usize| {
-        for k in 0..=steps {
-            let f = k as f32 / steps as f32;
-            let x = r[0] + (a.0 + (b.0 - a.0) * f) * w;
-            let y = r[1] + (a.1 + (b.1 - a.1) * f) * h;
-            out.rounded_rect([x - t / 2.0, y - t / 2.0, x + t / 2.0, y + t / 2.0], mark, t / 2.0);
-        }
-    };
-    seg(out, pts[0], pts[1], 4);
-    seg(out, pts[1], pts[2], 7);
+    let at = |(x, y): (f32, f32)| fulgurite::Point { x: r[0] + x * w, y: r[1] + y * h };
+    let (a, b, c) = (at((0.26, 0.50)), at((0.44, 0.68)), at((0.76, 0.32)));
+    out.line(a, b, t, mark);
+    out.line(b, c, t, mark);
 }
 
 impl<S: 'static, const SHAPE: u8> fulgurite::event::Handlers<S> for Toggle<S, SHAPE> {
