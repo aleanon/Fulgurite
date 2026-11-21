@@ -4101,21 +4101,21 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-desk-2 | S2 | T92.11 | fixed | `15999616`; second window parsed 2-3 faces and 100% of the font heap, now 0 and 0%; hot: each face parsed once over 6 swaps |
 | R-g-desk-4 | S2 | T92.52 | fixed | `0c5e736c`; the window allowed an input method with nothing focused (calls true, false, true); it follows focus, false, true, false |
 | R-g-desk-5 | S3 | T92.20 | fixed | `a1b38205`; the narrowest build listed 12 Wayland crates of 91; an X11-only build lists 0 of 54 |
-| R-g-desk-6 | S2 | T92.67 | open | desktop-shell-winit |
-| R-g-desk-7 | S3 | T92.67 | open | plausible; desktop-shell-winit |
+| R-g-desk-6 | S2 | T92.67 | split | X11 fixed at `699c2186` (a covered window presented 293 times in 5 s, 0 now); a minimised X11 window and Wayland report nothing, fixed-unshown at `699c2186` |
+| R-g-desk-7 | S3 | T92.67 | fixed | `191f0ab8`, `206660ee`; a 1 kHz drag presented 844 to 956 times a second (bound 61); 60, and an isolated click is not delayed |
 | R-g-desk-9 | S3 | T92.54 | fixed | `e411cc46`; a failed surface buffer panicked; the frame is dropped and the next one damages the whole buffer |
-| R-g-desk-10 | S4 | T92.67 | open | desktop-shell-winit |
-| R-g-desk-11 | S3 | T92.68 | open | desktop-shell-winit |
+| R-g-desk-10 | S4 | T92.67 | fixed | `e41c41b2`; ten synthetic moves presented 10 times on X11; 0 |
+| R-g-desk-11 | S3 | T92.68 | split | start-up half fixed at `d65136e3` (the clipboard opens on first use, one thread instead of two); a clipboard owner that never answers blocks the loop 24 s on paste, open, T92.100 |
 | R-g-desk-12 | S3 | T92.24 | fixed | `455e6130`, `04ea9a72`; Windows and macOS type-check in CI; the Wayland leg compares its canvas with a headless frame, 0 bytes differ, 13,234 under the injection |
-| R-g-desk-13 | S4 | T92.68 | open | desktop-shell-winit |
-| R-g-raster-2 | S3 | T92.65 | open | software-raster |
+| R-g-desk-13 | S4 | T92.68 | fixed | `5abc652f`, `366937f2`, `f644a1ef`, `5d07d252`; a still frame allocated the title twice, 0 now; the window's diagnostics go through the program's hook |
+| R-g-raster-2 | S3 | T92.65 | fixed | `2e2ea557`; a frame banded only when a store was registered (0 worker strips); the list decides, 32 strips, 4.47 to 1.08 ms |
 | R-g-raster-3 | S3 | T92.47 | measured | `93b1dfa9`; the second framebuffer is 4 B a pixel, 7.91 of 66.8 MiB at 1080p; converting costs 13% of a whole frame; it stays, as the generic canvas did not ship |
-| R-g-raster-4 | S2 | T92.64 | open | software-raster |
+| R-g-raster-4 | S2 | T92.64 | split | spans, images and gradients fixed at `e4ecb7aa` (a translucent rect 2.26x, an image 3.23x, a gradient 9.77x faster, loaded); glyphs and path masks measured, their kill fired twice |
 | R-g-raster-5 | S3 | T92.15 | fixed | `e143b026`; an unchanged run was laid out again on every raster (6, 4, 7, 10 runs), now 0; the canvas keeps placements, layout hands none over |
-| R-g-raster-6 | S3 | T92.65 | open | software-raster |
-| R-g-raster-7 | S3 | T92.65 | open | software-raster |
-| R-g-raster-8 | S3 | T92.64 | open | software-raster |
-| R-g-raster-9 | S3 | T92.65 | open | plausible; software-raster |
+| R-g-raster-6 | S3 | T92.65 | measured | `25ec3e35`; overdraw reads about 3x, but no showcase entry has an opaque rect covering the window, so the backward scan's ceiling is 0 |
+| R-g-raster-7 | S3 | T92.65 | fixed | `60f237fa`; a border ring blended per pixel, 2,543 us; two corners and a span, 124 us, bytes unchanged |
+| R-g-raster-8 | S3 | T92.64 | split | the same: rows fixed at `e4ecb7aa` for spans, images and gradients; glyphs and path masks measured on a fired kill |
+| R-g-raster-9 | S3 | T92.65 | fixed | `5ccd494a`; the blur walked columns and divided per pixel, 12.5 ms at sigma 2; rows and a reciprocal, 9.0 ms, outputs identical |
 | R-g-raster-11 | S4 | T92.22 | fixed | `df2c2ae5`; a GPU build listed softbuffer 1 against a bound of 0; without the presenter feature it lists 0 |
 | R-g-raster-12 | S4 | T92.41 | fixed | `96c056a2`; an opaque destination is a stated limit; a no_std device canvas paints 4,642 px under qemu, fold equal to the host, 0 px from the desktop canvas |
 | R-g-raster-13 | S4 | T92.94 | fixed | `672b0629`; the software renderer says what it is in its own module |
@@ -4276,4 +4276,6 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-68 | S3 | T92.72 | fixed | `8ffec13f`; an arrow key consumed by the focused node never reached the action route; it does |
 | R-g-close-69 | S3 | T92.72 | fixed | `60f108f5`; GIF offsets were u32 and wrapped (byte 2,105,032,700 for 6,399,999,996); usize, and an image too large to index is refused |
 | R-g-close-70 | S3 | T92.81 | open | T92.81: a window that refuses a CPU adapter keeps the refused GPU instance's memory |
+| R-g-close-66 | S3 | T92.82 | open | T92.67: the GPU leg of present-rate reads 216.5 presents a second (bound 75) on llvmpipe under Xephyr, because a vsynced backend with no rate waits 0; ruled: every backend waits the fallback interval |
+| R-g-close-71 | S3 | T92.82 | open | T92.82: on the emulator's Vulkan GPU, a tap after the HOME round trip sometimes does not count; not attributed |
 <!-- ledger:end -->
