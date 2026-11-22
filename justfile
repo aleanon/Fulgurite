@@ -690,10 +690,12 @@ gpu:
     # nothing; FULGURITE_REQUIRE_CPU_ONLY=1 makes a visible GPU a failure
     # rather than "not run". Without lavapipe installed the step cannot
     # happen, which is a refusal unless FULGURITE_ALLOW_SKIP=1.
+    # M93/T93.2 (R-g-close-70): and Auto's refusal starts no GL back end,
+    # counted by the instances it opened.
     lvp=/usr/share/vulkan/icd.d/lvp_icd.json
     if [ -f "$lvp" ]; then
         VK_ICD_FILENAMES="$lvp" VK_DRIVER_FILES="$lvp" __EGL_VENDOR_LIBRARY_FILENAMES=/nonexistent.json FULGURITE_REQUIRE_CPU_ONLY=1 \
-            cargo test -q -p fulgurite-winit --features gpu --test cpu_adapter -- --nocapture 2>&1 | grep -E '^(Auto:|adapters:|test result)'
+            cargo test -q -p fulgurite-winit --features gpu --test cpu_adapter -- --nocapture 2>&1 | grep -E "^(Auto:|Auto's refusal|adapters:|test result)"
     elif [ "${FULGURITE_ALLOW_SKIP:-}" = 1 ]; then echo "gpu: no lavapipe ($lvp) -- the CPU-only step skipped"
     else echo "gpu: no lavapipe ($lvp): cannot make a CPU-only machine (FULGURITE_ALLOW_SKIP=1 to skip)"; exit 1; fi
     # M81/T81.3: both backends paint shaped -- the `Complex` parity region.

@@ -638,6 +638,66 @@ pub fn accept_adapter(device: wgpu::DeviceType, limits: &wgpu::Limits, accept_cp
     }
 }
 
+/// **Whether a Vulkan-only look says there is no GPU to open** — M93/T93.2
+/// (R-g-close-70). Asked before an instance with every back end is
+/// opened for a renderer that refuses a CPU rasteriser (`Prefer::Auto`).
+///
+/// An instance's back ends stay loaded after it is dropped: on a machine
+/// whose only adapter was llvmpipe, a window that refused it kept the
+/// Vulkan and the GL back ends' memory, about half of it GL's
+/// (`docs/results-gpu.md` §5). So Vulkan is asked first, alone, and when
+/// every adapter it lists is one [`accept_adapter`] refuses, the other
+/// back ends are not started and the caller keeps the software canvas.
+///
+/// **No look, or a look that finds a usable adapter, opens as before**:
+/// `apis` without Vulkan or with Vulkan only (the instance itself is then
+/// the look), a build without the `vulkan` back end, and a Vulkan with no
+/// adapter at all (no driver: the GPU may be GL's, Metal's or DX12's).
+/// What this gives up is a GPU only GL can drive on a machine that also
+/// has a Vulkan CPU rasteriser, an older GPU with Mesa's lavapipe
+/// installed: under `Auto` it gets the software canvas, and
+/// `FULGURITE_BACKEND=gpu` still takes it.
+fn only_a_cpu_on_vulkan(apis: GpuApis) -> bool {
+    if apis == GpuApis::VULKAN
+        || !apis.contains(GpuApis::VULKAN)
+        || !wgpu::Instance::enabled_backend_features().contains(wgpu::Backends::VULKAN)
+    {
+        return false;
+    }
+    let Some(look) = instance(GpuApis::VULKAN) else { return false };
+    let found: Vec<_> = pollster::block_on(look.enumerate_adapters(wgpu::Backends::VULKAN))
+        .into_iter()
+        .map(|a| {
+            let i = a.get_info();
+            (i.name, i.device_type, a.limits())
+        })
+        .collect();
+    let refused = vulkan_shows_no_gpu(found.iter().map(|(_, t, l)| (*t, l)));
+    if refused {
+        let names: Vec<&str> = found.iter().map(|(n, ..)| n.as_str()).collect();
+        eprintln!(
+            "fulgurite: not using {} (Vulkan): a CPU rasteriser, not a GPU, and the only adapter Vulkan lists; \
+             the other back ends were not started (FULGURITE_BACKEND=gpu takes it anyway)",
+            names.join(", ")
+        );
+    }
+    refused
+}
+
+/// [`only_a_cpu_on_vulkan`]'s decision, on what Vulkan listed: true when
+/// it listed adapters and [`accept_adapter`] refuses every one under
+/// `Prefer::Auto`.
+fn vulkan_shows_no_gpu<'a>(adapters: impl Iterator<Item = (wgpu::DeviceType, &'a wgpu::Limits)>) -> bool {
+    let mut any = false;
+    for (device, limits) in adapters {
+        any = true;
+        if accept_adapter(device, limits, false).is_ok() {
+            return false;
+        }
+    }
+    any
+}
+
 /// How many read-only storage buffers the shapes pipeline's fragment stage
 /// binds (`shader.wgsl`'s gradient stops and glass materials): the least an
 /// adapter must offer per shader stage for [`accept_adapter`] to take it.
@@ -671,8 +731,41 @@ fn instance(apis: GpuApis) -> Option<wgpu::Instance> {
         if apis != GpuApis::ALL {
             d.backends = backends(apis);
         }
+        count_instance(d.backends & wgpu::Instance::enabled_backend_features());
         wgpu::Instance::new(d)
     })
+}
+
+/// Instances opened in this process, by the API each was asked to start —
+/// `[Vulkan, GL, Metal, DX12]`, an instance counted once under every API
+/// it named and this build has. For [`instances_with`].
+static INSTANCES: [std::sync::atomic::AtomicUsize; 4] = [const { std::sync::atomic::AtomicUsize::new(0) }; 4];
+
+fn count_instance(b: wgpu::Backends) {
+    for (i, api) in [wgpu::Backends::VULKAN, wgpu::Backends::GL, wgpu::Backends::METAL, wgpu::Backends::DX12]
+        .into_iter()
+        .enumerate()
+    {
+        if b.contains(api) {
+            INSTANCES[i].fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
+
+/// **How many wgpu instances this process has opened with `api` among
+/// their back ends** — M93/T93.2 (R-g-close-70), for the test that asks
+/// which back ends a refusal started. `api` is one of [`GpuApis`]'
+/// single flags; a set answers its first.
+///
+/// A count and not a reading of memory, because what an instance costs is
+/// what its back ends load, and that is decided by which ones it is asked
+/// to start: a refused CPU adapter cost a window 117 MB of resident memory
+/// on a CPU-only machine, about half of it the GL back end's
+/// (`docs/results-gpu.md` §5).
+#[doc(hidden)]
+pub fn instances_with(api: GpuApis) -> usize {
+    let i = [GpuApis::VULKAN, GpuApis::GLES, GpuApis::METAL, GpuApis::DX12].iter().position(|&a| api.contains(a));
+    i.map_or(0, |i| INSTANCES[i].load(Ordering::Relaxed))
 }
 
 /// [`GpuApis`] as wgpu's `Backends` (M92/T92.81).
@@ -1251,7 +1344,9 @@ impl Gpu {
     /// `accept_cpu`: whether a CPU rasteriser counts as an adapter
     /// ([`accept_adapter`]). `fulgurite-winit` passes it for
     /// `Prefer::Gpu` only, so `Prefer::Auto` on a Mesa-only machine gets
-    /// `None` and keeps the software canvas.
+    /// `None` and keeps the software canvas. Without it, Vulkan is asked
+    /// alone first, and a list of CPU rasterisers starts no other back end
+    /// (`only_a_cpu_on_vulkan`, M93/T93.2).
     ///
     /// `options` (M92/T92.81, `Program::gpu`): the APIs, power preference
     /// and memory hints the device is opened with, and the present mode
@@ -1272,6 +1367,9 @@ impl Gpu {
         accept_cpu: bool,
         options: &GpuOptions,
     ) -> Option<Gpu> {
+        if !accept_cpu && only_a_cpu_on_vulkan(options.apis) {
+            return None;
+        }
         let instance = instance(options.apis)?;
         let surface = match window {
             Some(w) => Some(instance.create_surface(wgpu::SurfaceTarget::DisplayAndWindow(w)).ok()?),
@@ -3453,7 +3551,7 @@ fn make_blit_bind(
 
 #[cfg(test)]
 mod tests {
-    use super::{accept_adapter, STORAGE_BUFFERS_NEEDED};
+    use super::{accept_adapter, vulkan_shows_no_gpu, STORAGE_BUFFERS_NEEDED};
     use wgpu::DeviceType as D;
 
     #[test]
@@ -3504,5 +3602,32 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "wrong answers: {wrong:?}");
+    }
+
+    /// **M93/T93.2 (R-g-close-70): what a Vulkan-only look decides.** Only
+    /// a list of adapters every one of which `Auto` refuses stops the
+    /// other back ends from starting; an empty list (no Vulkan driver) and
+    /// any usable adapter open every back end as before. The live half,
+    /// that the refusal on a CPU-only machine starts no GL, is
+    /// `fulgurite-winit`'s `tests/cpu_adapter.rs`.
+    #[test]
+    fn only_a_list_of_cpu_rasterisers_starts_no_other_back_end() {
+        let ok = wgpu::Limits::default();
+        let gles30 = wgpu::Limits { max_storage_buffers_per_shader_stage: 0, ..wgpu::Limits::default() };
+        let rows: [(&[(D, &wgpu::Limits)], bool); 6] = [
+            (&[], false),
+            (&[(D::Cpu, &ok)], true),
+            (&[(D::Cpu, &ok), (D::Cpu, &ok)], true),
+            (&[(D::Cpu, &ok), (D::DiscreteGpu, &ok)], false),
+            (&[(D::IntegratedGpu, &ok)], false),
+            // A GPU the shapes pipeline cannot run on is no GPU here either.
+            (&[(D::Cpu, &ok), (D::IntegratedGpu, &gles30)], true),
+        ];
+        for (list, want) in rows {
+            let got = vulkan_shows_no_gpu(list.iter().copied());
+            let types: Vec<D> = list.iter().map(|(t, _)| *t).collect();
+            println!("Vulkan lists {types:?}: no GPU {got} (want {want})");
+            assert_eq!(got, want, "Vulkan listed {types:?}");
+        }
     }
 }

@@ -73,6 +73,20 @@ software build, beside its bound), read under lavapipe, which is
 exactly the machine the finding is about. A figure that wall-clock
 noise could move does not gate.
 
+*Built 2026-11-22: fixed in part.* Under `Auto` the GPU crate lists
+Vulkan's adapters on a Vulkan-only instance first, and when every one is
+an adapter `Auto` refuses, it starts no other back end. The gate is a
+count of the instances opened with each API (`instances_with`), in
+`cpu_adapter.rs`'s live half under `just gpu`'s lavapipe-only loader:
+"Vulkan 1, with GL 1 (want 0)" at the parent, Vulkan 1 and GL 0 after.
+Resident memory under `Auto` went from 136.5 to 76.4 MB (software 18.9),
+which is GL's half. The rest is the look itself, because listing
+Vulkan's adapters loads lavapipe and dropping the instance does not
+unload it. What it gives up: a GPU only GL can drive, on a machine that
+also has lavapipe, gets the software canvas under `Auto`.
+`docs/results-gpu.md` §5 ("A refusal starts only Vulkan") has the
+figures.
+
 **T93.3 — R-g-close-53: a frame on the `alloc` tier that outgrows the
 heap ends the program.** Choose between the finding's two shapes, a
 fallible frame-path growth that materialises what fits and counts the
@@ -110,6 +124,13 @@ AGENT.md's queue. M62 starts after it.
   Tightening the test's text allowance to the text the rows actually hold
   found a fourth inexact buffer, the style row, which `Vec`'s minimum
   capacity put 252 B past the bound.
+
+- **T93.2: a library that is loaded stays loaded.** Dropping a wgpu
+  instance did not give its back ends' memory back, so the only saving
+  was not to start one, and the only way to know a back end has nothing
+  worth starting is to start it. The fix trades one back end's memory
+  for a GPU only the other can drive, which is a default's trade and is
+  written down beside the figures.
 
 - **T93.0: a counter that missed half the presents read as a window
   that presented nothing.** The finding was filed as a pacing defect

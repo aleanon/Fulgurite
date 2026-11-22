@@ -111,7 +111,11 @@ either backend; its size and idle-memory rows are the software build's.
 a GPU adapter exists, and the software canvas otherwise. A CPU rasteriser
 such as Mesa's llvmpipe, which is all a machine with no working driver
 may offer, does not count: the software canvas is faster there
-(`docs/results-gpu.md` §6). `Prefer::Gpu` takes it anyway. And there is an
+(`docs/results-gpu.md` §6). Vulkan is asked first, alone, and when all it
+lists is such a rasteriser the other graphics APIs are not started, since
+what a refused one loads stays resident (§5 of the same file has the
+figures, and what this gives up: a GPU only GL can drive, on a machine
+that also has lavapipe). `Prefer::Gpu` takes it anyway. And there is an
 escape hatch for the person *running* the program rather than the person
 who wrote it:
 

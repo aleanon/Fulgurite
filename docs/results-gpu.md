@@ -712,7 +712,50 @@ was read.
   machine, a window that refuses llvmpipe and draws on the software canvas
   holds **136.4 MB**, against 19.1 MB with `FULGURITE_BACKEND=software`.
   The refused instance's libraries stay loaded. With `apis: VULKAN` the
-  same refusal holds 76.7 MB.
+  same refusal holds 76.7 MB. M93/T93.2 takes the GL half away (below).
+
+### A refusal starts only Vulkan — M93/T93.2, 2026-11-22
+
+R-g-close-70. Under `Prefer::Auto` the GPU crate now asks a Vulkan-only
+instance which adapters it lists before it opens one with every back end
+(`only_a_cpu_on_vulkan` in `crates/fulgurite-wgpu/src/lib.rs`). When
+every adapter listed is one `accept_adapter` refuses, nothing else is
+started and the window keeps the software canvas; no adapter at all (no
+Vulkan driver) or a usable one opens every back end, as before.
+
+The same method as the section above (release `examples/minimal
+--features gpu`, `VmRSS` 4 s after start, three launches, on `:73`, with
+the machine's own loaders: lavapipe for Vulkan, Mesa's llvmpipe for GL;
+the NVIDIA driver was not loaded, so this is the CPU-only machine the
+finding describes). Sizes, so load does not move them.
+
+| build, `Prefer::Auto` unless named | idle `VmRSS`, median of 3 | runs (KiB) |
+|---|---:|---|
+| before the change | 136.5 MB | 136,468 136,468 136,344 |
+| with the Vulkan look | **76.4 MB** | 76,448 76,296 76,492 |
+| `FULGURITE_BACKEND=software`, for scale | 18.9 MB | 18,960 18,920 18,880 |
+| `FULGURITE_BACKEND=gpu`, unchanged by it | 197.7 MB | 197,516 197,768 197,696 |
+
+- **60.0 MB less**, the GL back end's, which is no longer started.
+- **57.5 MB over the software canvas stay**: the look itself. Listing
+  Vulkan's adapters loads lavapipe, and dropping the instance does not
+  unload it. Without starting Vulkan there is no way to know the adapter
+  is a CPU rasteriser, so that half is the price of asking.
+- **What it gives up**: a GPU only GL can drive, on a machine that also
+  has lavapipe, gets the software canvas under `Auto`.
+  `FULGURITE_BACKEND=gpu` still takes it.
+- **The gate is a count** (`fulgurite_wgpu::instances_with`), not this
+  table: `crates/fulgurite-winit/tests/cpu_adapter.rs`'s live half, under
+  `just gpu`'s lavapipe-only loader, asks how many instances `Auto`'s
+  refusal opened with each API. At the parent: "Vulkan 1 (want 1: the
+  probe), with GL 1 (want 0)". With the look: Vulkan 1, GL 0. The pure
+  decision has its own table in the GPU crate's unit tests, which an
+  injection that ignores a usable adapter fails ("Vulkan listed [Cpu,
+  DiscreteGpu]").
+- **Not read on the reference GPU.** With its driver loaded the look
+  finds the discrete adapter and opens every back end as before, at the
+  cost of one more Vulkan instance at start; that start-up time is not
+  measured.
 
 ### The glass scratch on a 4K target — M92/T92.82, 2026-11-21
 

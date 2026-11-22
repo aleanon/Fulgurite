@@ -163,11 +163,24 @@ fn on_a_cpu_only_machine_auto_keeps_the_software_canvas() {
     }
     let open = |accept_cpu: bool| Gpu::headless_accepting(64, 64, accept_cpu).map(|g| format!("gpu ({})", g.adapter()));
     let software = || Some("software".to_string());
+    // M93/T93.2 (R-g-close-70): which back ends the refusal started,
+    // counted, since what a refused instance leaves resident is what its
+    // back ends loaded. `adapters()` above opened every one, so the counts
+    // are taken across the `Auto` decision alone.
+    use fulgurite_winit::GpuApis;
+    let (vk0, gl0) = (fulgurite_wgpu::instances_with(GpuApis::VULKAN), fulgurite_wgpu::instances_with(GpuApis::GLES));
     let auto = choose_backend(Prefer::Auto, |_| None, open, software).expect("the software constructor answers");
+    let (vk, gl) = (
+        fulgurite_wgpu::instances_with(GpuApis::VULKAN) - vk0,
+        fulgurite_wgpu::instances_with(GpuApis::GLES) - gl0,
+    );
     let asked = choose_backend(Prefer::Gpu, |_| None, open, software).expect("the software constructor answers");
     println!("Auto: {auto}; Gpu: {asked}");
+    println!("Auto's refusal opened instances with Vulkan {vk} (want 1: the probe), with GL {gl} (want 0)");
     assert_eq!(auto, "software", "Prefer::Auto opened a CPU rasteriser");
     assert!(asked.starts_with("gpu ("), "Prefer::Gpu must still take the CPU adapter, got {asked}");
+    assert_eq!(vk, 1, "Prefer::Auto's refusal did not ask Vulkan, once, whether a GPU exists");
+    assert_eq!(gl, 0, "Prefer::Auto opened the GL back end to refuse a CPU rasteriser Vulkan had already shown");
 }
 
 #[cfg(feature = "gpu-core")]
