@@ -1795,3 +1795,9 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: The test binary died on SIGSEGV under load once, and once in 20 runs alone; 0 in 16 further runs.
 - Showing: Seen during the load-independence runs. Possibly the lavapipe driver fault `docs/results-ci-time.md` names, or the machine; not shown to be ours.
 - Fix: Capture a core dump the next time it happens.
+
+**R-g-close-76: no deterministic gate covers the window's own wait for the quit reply**
+- Severity S4. Goal: desktop. Location: `crates/fulgurite-winit/src/lib.rs` (`run`, its `transport::drain` call). Task: T93.1.
+- Claim: The transport's drain is shown by `a_reply_handed_over_before_the_process_ends_arrives`, but with the window's call to it deleted nothing goes red deterministically; only `scripts/live/launch.py`'s "app.quit was not answered" checks a real window, and it fails only when the race is lost, since the reply is a few bytes.
+- Showing: A reading by M93/T93.1, not injected.
+- Fix: A window test that holds the transport's write (as the transport test does) across `app.quit`.
