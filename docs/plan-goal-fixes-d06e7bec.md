@@ -4395,7 +4395,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-50 | S4 | T92.45 | fixed | `927973ca`; a leaf text area took the desktop keys; behind the editing feature, 3,094 B of text and 2,188 B of read-only data off a one-area firmware |
 | R-g-close-51 | S4 | T92.100 | fixed | `c354df9a`; the core rustdoc on the leaf tier had 30 unresolved links; 0, and check-extra builds it |
 | R-g-close-52 | S4 | T92.100 | open | T92.96: seven more live scripts build between their legs, the shape of R-g-close-28 |
-| R-g-close-53 | S3 | T92.100 | open | T92.45: a frame on the alloc tier that outgrows the heap aborts the program, and the repeater window size cannot be lowered by the consumer |
+| R-g-close-53 | S3 | T92.100 | fixed | `61d44a5a` (M93/T93.3): the consumer caps the window (`Repeat::with_window_cap`) and reads its exact worst case (`Repeat::heap_bound`); 4,096 rows aborted, capped at 170 rows the frame completes at 31,364 B, the bound to the byte; uncapped still aborts, the policy |
 | R-g-close-54 | S4 | T92.50 | fixed | `73b80c28`; clippy with warnings denied failed on every Android target inside std's thread-local expansion; allowed on Android only, with the reason |
 | R-g-close-55 | S2 | T92.54 | open | T92.50, T92.54: an Android activity relaunch hangs the window; winit 0.30 and its master drop the destroy event; the owner decided on 2026-11-22 to leave it documented for now, neither a patched winit nor GameActivity |
 | R-g-close-56 | S2 | T92.50 | fixed | `4a087d52`; one device-wide property switched on the endpoint of every fulgurite app; one property per package, cleared by the drive |
@@ -4415,6 +4415,6 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-71 | S3 | T92.82 | open | T92.82: on the emulator's Vulkan GPU, a tap after the HOME round trip sometimes does not count; not attributed |
 | R-g-close-72 | S4 | T92.100 | fixed | `3cc32716`; a reply handed over as the window ended reached the wire as 0 B; the transport is drained, the full reply arrives |
 | R-g-close-73 | S4 | T92.100 | fixed | `6cbbc9eb`; the consumers record launched a build that size no longer made; it reads the build that exists |
-| R-g-close-74 | S3 | T92.100 | open | load work: under load a window presented nothing for 60 s after a click whose state had changed; a deferred present nothing wakes, not attributed |
+| R-g-close-74 | S3 | T92.100 | fixed | `a0df46bb` (M93/T93.0): nothing was deferred; the click presented inside its own agent request, which `app.presents` did not count; red: "in the request 0 (want 1)" on a quiet machine; it counts `in_requests` now |
 | R-g-close-75 | S4 | T92.100 | open | load work: the GPU downlevel test died on SIGSEGV twice in about 40 runs; not shown to be ours |
 <!-- ledger:end -->
