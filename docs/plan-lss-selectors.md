@@ -14,6 +14,14 @@
 > compound selectors, combinators, and `:state` for the states the
 > framework already tracks.
 >
+> **Re-checked again 2026-11-22 against `ea5dce3b`, 606 commits after
+> the first re-check; read §7 first, then §6, then §1.** M91 and M92
+> landed in between, and M93 (`docs/plan-m92-cleanup.md`) is now queued
+> ahead of this milestone. The largest change is M92/T92.63's cascade,
+> which assumes four single-part specificity levels: T62.5 cannot keep it
+> as written. T62.6 and T62.7 meet arenas, which the plan never named,
+> and every K62 baseline has moved.
+>
 > **Re-checked 2026-10-12 against `95ac01f`, 231 commits later; read
 > §6 before §1.** M57 and M80–M90 landed in between. §1's
 > inventory is stale, most of T62.4 already exists, and T62.4 as
@@ -304,3 +312,323 @@ with `Program::palette`. `StateSet`, `Node::style_state` and
 `Palette::HIGH_CONTRAST` are still unbuilt, and still allow-listed as
 promised names. The `cascade_deep` arm and `scripts/check_lss_parity.sh`
 exist, and so does `/mnt/Utvikling-linux/Lumen/crates/lumen-style`.
+
+## 7. Re-checked 2026-11-22, against `ea5dce3b`
+
+Checked against the code at `ea5dce3b`, on branch `review-26ff183`,
+which contains `main`. M91 (`docs/plan-review-fixes-26ff183.md`) and M92
+(`docs/plan-goal-fixes-d06e7bec.md`) landed after §6. The cascade
+(`crates/fulgurite/src/style.rs`), the `.lss` crate, `include_lss!`
+(`crates/fulgurite-macros/src/lss.rs`) and the run-time reader
+(`crates/fulgurite-shell/src/lss.rs`) were each read. The sections
+above, §6 included, are left as written.
+
+### 7.1 The prerequisites
+
+1. **M91 Phase H on `main` before M62: holds.** Group 4 (Phases G and
+   H) closed on `just ci-verify f08a4df`, and `f08a4df` is an ancestor
+   of `main`. Phase H's three tasks are in the code: T91.42 (row-template
+   names, `ARENA_NAMES`), T91.43 (a live `.lss` poll on a deadline) and
+   T91.44 (negative padding refused, duplicate tokens refused, resolved
+   paths in errors).
+2. **There is a new prerequisite. M93 (`docs/plan-m92-cleanup.md`,
+   T93.0–T93.3) is queued ahead of M62**, and AGENT.md says "M62 starts
+   after it closes" (`ea5dce3b`). M93 touches no `.lss` or cascade code.
+   Its T93.3 does change the `alloc` tier's firmware, though, so the
+   firmware baselines of §7.2 item 4 are taken after M93 closes.
+3. **M92's D4 makes API breaks free.** §2.1 keeps `Selector`'s four
+   variants "so every existing sheet orders exactly as before". That
+   was a compatibility constraint, and under D4 it no longer binds. Only
+   the ordering claim still binds, and T62.5's gate tests it.
+   `Selector` is not `#[non_exhaustive]` (T92.23 left it out), so a
+   variant can be added or the enum replaced outright. Every match site
+   is in this workspace: `matches`, `Selector::specificity`,
+   `cascade_range`, the macro's emitter and tree check, and the run-time
+   reader's `rule`.
+
+### 7.2 §0 and the kill rules
+
+4. **§0's first bullet states two different claims, and only one of
+   them is K1.** M61's K1 is *parity*: an `include_lss!` sheet and the
+   same sheet written by hand link byte-identical firmware
+   (`scripts/check_lss_parity.sh`, still in `just firmware`). §0 and
+   T62.1 also claim that a sheet without M62's features links the same
+   firmware *as before M62*. K1 cannot see that claim, because both of
+   its sides change together.
+   - `matches` gaining a compound or chain arm grows every firmware
+     that cascades, whatever its sheet uses, unless the linker can
+     prove the arm dead. It cannot, because a sheet is data.
+   - So each Part B task reads `just firmware-delta <parent>` on the
+     `size` profile (M92's D15). It is judged by K4 (550 B per task)
+     unless the task writes its own bound. This is M92 §1's rule that
+     every change gets a kill rule, with K4 as the default.
+   - Each Part B task also reads `just stack`. `cascade_range` already
+     keeps 64 B of rule indices on the stack (`LOW_RULES`), and M85's
+     lesson was that emitted or out-of-line code can add stack to every
+     level.
+5. **Every K62 baseline has moved, and K62.1's comparison point is a
+   different loop.** M92/T92.63 (`6ee58339`, R-g-frame-9) rebuilt
+   `cascade_range`, and its commit says it "moves M62's K62 baselines"
+   (`docs/results-frame-cost.md`, "The cascade"). Three things changed:
+   - a node without an id skips the `Id` level, unless the sheet holds
+     an `Id("")`;
+   - a node without classes skips the `Class` level;
+   - the `Kind`, `Class` and `Any` rules are walked from a list of up
+     to `LOW_RULES` indices.
+
+   `cascade_deep` (2 `Kind` rules) went from 15,592.7 to 15,421.4 ns at
+   the median, and the showcase-shaped arm from 48,596.1 to 18,626.8.
+   Both were read under load (7.1 to 14.6). T62.0 records every K62
+   baseline at the commit M62 starts from, after M93, on a quiet
+   machine.
+6. **K62.1 and K62.2's arms run on a tree that can no longer exhibit
+   what they bound.** `benches --bin cascade` times `Ten10`, and
+   `Ten10` carries no ids and no classes. Since T92.63 such a node
+   skips the `Id` and `Class` levels outright. A compound or combinator
+   rule whose subject has a class or an id part would then be skipped
+   for every node, so the arm would time the skip, not the matcher. This
+   is the "setup silently did not happen" shape. T62.0 builds the arm on
+   a tree whose nodes carry ids and classes, at the showcase's density.
+   It prints how many nodes each new rule matched, beside the timing, as
+   the existing arm already prints for its `Kind` rules.
+7. **K62.2's fallback is not O(1) as stated.** "Restricted to `>`
+   (O(1) per candidate)" holds for a two-part chain only. A chain of k
+   child steps is O(k), which is still bounded by the selector and not
+   by the tree's depth. The kill rule still stands. Only its parenthesis
+   is wrong.
+8. **K2 has 30 ms of margin, not 56.** At M91/T91.42 the showcase's
+   `include_lss!` added +70 ms against a bound of 100
+   (`docs/results-lss.md`, "Re-measured for M91/T91.42"). M62 adds
+   checks:
+   - T62.5 adds one per part of a compound;
+   - T62.6 adds whatever a combinator's tree check costs;
+   - T62.7 adds a check per `:state` name.
+   Each of T62.5–T62.7 re-measures K2 with `scripts/lss_build_cost.sh`
+   under `just bench-lock`, 8 runs a side, as T91.42 did. T62.0 records
+   the baseline at M62's starting commit, because the showcase has
+   changed since `654b278`.
+9. **The timings must follow the load rule (2026-11-21).** No K62 rule
+   is a pre-commit gate, so wall-clock time is allowed. But `benches`'
+   `bench` helper reads `Instant`, and T92.63 measured loaded. Each K62
+   reading interleaves its two arms, as T92.63's did, and states the
+   load. K62.3 is a whole-pump comparison and is the most exposed. It
+   reads both arms on the thread's CPU clock, or it is not a reading.
+
+### 7.3 Part A
+
+10. **T62.1 — re-scope the representation; the behaviour holds.**
+    - `Patch.padding` is still `Option<Edges>`, and `Patch::padding`
+      still takes an `Edges`.
+    - Four `Option<f32>` would grow every rule's `Patch` by about 12 B
+      (20 B to 32 B for the field), so every firmware's `.rodata` would
+      grow whether or not its sheet uses a longhand. T62.1's gate,
+      "the firmware is byte-identical for sheets without longhands",
+      could not hold. An `Edges` plus a four-bit mask of the sides set
+      keeps the field near its present size, and composes in
+      declaration order just as well. T62.1 measures both shapes with
+      `just firmware-delta` and takes the smaller.
+    - **Two M91 gates must be kept for the longhands.** R-lss-5
+      (`220530f8`) refuses a negative padding at build time in
+      `Takes::Edges`, so a longhand's value kind refuses it too. The
+      shorthand's `.stderr` pin gets a longhand twin. The cascade's
+      run-time repair (`Patch::needs_repair`, `repair_style`) must also
+      see a longhand's non-finite value.
+    - `scripts/check_lss_setters.sh` holds every `Patch` setter to an
+      `.lss` declaration, so the four setters and the four properties
+      land in one commit.
+11. **T62.2 — holds, with one mechanism stale.**
+    - `.lss` still has no colour function. `Value::Function` and
+      `Unit::Percent` are parsed already, and R-lss-1 (`5e774447`)
+      fixed the argument loop, so the parser needs no change. The work
+      is lowering.
+    - **"Reported as a warning in the macro's output" has no mechanism
+      on the pinned toolchain.** The toolchain is stable 1.94, where a
+      proc macro cannot emit a warning, because
+      `proc_macro::Diagnostic` is unstable. T62.2 picks a way and pins
+      it. One is to emit a call to a deprecated item whose note names
+      the clamp, which rustc then reports. The other is to make an
+      out-of-gamut value an error with the clamped value as its
+      suggestion. The second fits M61's "errors at build time" better.
+      The run-time reader prints its warning either way.
+    - `include_lss!` takes `crate = path` since M92/T92.94
+      (`5fd0aab7`). A lowered colour is a literal, so this needs no
+      core path, but `fixtures/renamed-dep` should carry one colour
+      function to hold that.
+12. **T62.3 — holds, with three things to add.**
+    - **Program-side selection exists now.** `Program::palette_by`
+      (M92/T92.32) picks a palette from a key of the state every pump.
+      A `@theme` block lowers to a `Palette` const that a
+      `palette_by` function returns. T62.3 does not build its own
+      selector.
+    - **The page is not in the palette's path.** `Palette` has a
+      `page` field, but the window clears with `Program::page` or
+      `Program::page_by` (T92.94). A theme that sets `page` changes no
+      cleared pixel unless T62.3 also hands it to `page_by`. The
+      `FULGURITE_SHOT` gate compares a region that includes bare page,
+      so this case is visible.
+    - **The agent's names are a literal match.** `app.setPalette` in
+      `crates/fulgurite-agent/src/lib.rs` accepts `"light"` and
+      `"dark"` and lists them in `known`. A third theme, or an `.lss`
+      theme by its own name, needs the host to publish its palettes by
+      name. T62.3's gate cannot select "high-contrast" otherwise.
+    - "M54's contrast helper" is `crates/fulgurite-shell/src/contrast.rs`
+      (`luminance`, `text_contrast`). `Palette` has fifteen roles, and
+      `scrim` is translucent, so the gate names the pairs it holds at
+      ≥ 7:1. Not every role pair is a text pair.
+    - `HIGH_CONTRAST` is still unbuilt, and still allow-listed.
+13. **T62.4 — holds as §6 re-scoped it.** `ALIASES` is still the same
+    six rows. Lumen's `properties.rs` still has its CSS_ALIASES table and
+    `no_alias_shadows_a_real_property`. §6 item 3's `box-shadow` case
+    stands. M63's T63.2 and T63.4 each delete a row, so the ported
+    test must stay in `just test` until M63 is done.
+
+### 7.4 Part B
+
+14. **T62.5 — re-scope: the specificity tuple does not fit T92.63's
+    loop.**
+    - `cascade_range` orders rules by running one pass per level, with
+      levels drawn from a `u8` bitmask built by
+      `1 << r.selector.specificity()`.
+    - It skips level 3 for a node without an id and level 2 for a node
+      without classes.
+    - It lists the rules with `specificity() < 3` in `LOW_RULES`.
+    - All three assume that a rule's level is its only part. A tuple
+      `(ids, classes + states, kinds)` has unboundedly many levels, and
+      a compound `#card.wide` is both an id rule and a class rule.
+
+    So T62.5 states, before it is built:
+    - **how the order is computed.** Either the levels are the distinct
+      tuples a sheet holds, sorted once per cascade, or `include_lss!`
+      emits rules already stably sorted. The second does not cover a
+      hand-written sheet.
+    - **when a node may skip a rule.** A rule with an id part needs the
+      node to have an id. A rule with a class part needs classes.
+    - **what `LOW_RULES` lists** once "low" is no longer a level.
+
+    T92.63's three injection tests in `tests/cascade_levels.rs` are kept
+    and must stay red under their injections. The rewrite needs two more
+    things:
+    - an injection where a compound with an id part is skipped for a
+      node that has the id, but whose other part fails;
+    - K62.1 measured against item 5's new baseline.
+
+    Three more things move with T62.5:
+    - The gate's "identical `NodeState`s" means identical `Style`s. The
+      cascade writes `Style`.
+    - The run-time reader interns each string to `'static` with
+      `intern`. A compound needs a `'static` slice too, which is one
+      more leak per reload. The hostile-input test
+      (`crates/fulgurite-lss/tests/hostile.rs`) and the shell's refusal
+      parity (`tests/lss_parity.rs`) both gain compound cases.
+    - `lint_sheet_deep` (`W1010`) calls `matches`, so a compound that
+      matches nothing is reported for free. The compile-time tree check
+      (`lss.rs`, which pairs `is_id` with a name) must check every
+      id and class part. A kind part stays with `W1010`.
+    - The refusal rows in `crates/fulgurite-lss/src/tests.rs`
+      ("compound", "compound id") and the `.stderr` pin
+      `fail_compound` become accepting tests. They are not deleted.
+      `scripts/check_derive_errors.sh` keeps the pin set honest.
+15. **T62.6 — re-scope: a combinator cannot see past an arena.**
+    `cascade_arenas` styles each arena with `cascade_with` over the
+    arena's **own** table. So a `Repeat` or `List` row's `parent`
+    chain ends at the row's root and never reaches the main table.
+    Arenas nested in an arena's template are not styled at all (its own
+    comment says so). Since M91/T91.42, `include_lss!` accepts a name
+    that only a row template carries (`ARENA_NAMES`, `ArenaNames`). So
+    `#card .row` with `.row` on a repeater row would compile and never
+    match. T91.42 refused exactly that shape: a rule that styles
+    nothing. T62.6 picks one of two answers:
+    - pass the arena's ancestor chain into the arena cascade;
+    - or refuse at build time a combinator whose subject is a template
+      name. `ArenaNames` knows which names those are.
+
+    Either way the gate adds a repeater case. The rest holds:
+    - `NodeDesc::parent` is still a `u32` per node, so a chain walk
+      stays in the table;
+    - a scoped re-cascade (`cascade_subtree_with`) stays correct,
+      because an ancestor's match reads only static fields.
+16. **T62.7 — re-scope to main-table nodes for v1, or plan arenas
+    explicitly.**
+    - `InputState` has `hovered`, `pressed`, `capture`, `focus` and
+      `focus_visible`, as §6 said. It also has `hover_inner` (M44/T44.8,
+      an `Inner` of row and template node). So the pointer over a
+      repeater row is the *virtualizer's* main-table index plus a row.
+    - §2.4's host asks `style_state` by main-table index, and
+      `cascade_subtree_with` re-cascades a main-table subtree. Neither
+      reaches a `Repeat` row. A `Select` is a `Repeat` of rows
+      (`crates/fulgurite-widgets/src/select.rs`), and the choosers
+      paint their options as parts, so §2.3's `.row:selected` and
+      `:hovered` on a list row are out of reach as written. T62.7
+      either limits v1 to main-table nodes, and refuses a state rule on
+      a template name at build time (as item 15 does), or plans an
+      arena re-cascade keyed by `hover_inner`.
+    - **The debug witness runs a full cascade on every call.**
+      `cascade_subtree`'s rustdoc says debug builds compare the
+      re-cascaded range against a full cascade. Hovering would then
+      cost one full cascade per hover change in a debug build. The
+      witness must also read the same state source as the scoped pass,
+      or it reports every state rule as a divergence. K62.3 is read in
+      release. The debug cost is printed, not judged.
+    - `observe` is a core feature since M92/T92.23, and M35's observe
+      walk is table-driven. So `style_state` must not be behind
+      `observe`, and deriving the agent's `toggled` from it touches each
+      widget's observe impl, not a central serialiser.
+    - The widget set holds. `Toggle`, `Switch` and `Radio` are in
+      `toggle.rs`, `Collapsible` is in `split.rs`, `Tree` is in
+      `data.rs`, and `Chooser` is in `choose.rs`.
+    - `:disabled` still has §6 item 5's problem, because `Style`'s
+      `disabled` is still a field the cascade writes.
+    - `StateSet` is still unbuilt, and still allow-listed.
+
+### 7.5 Impacts on M63 (`docs/plan-style-capabilities.md`), not edited here
+
+- **K63.2's cascade timings start from T92.63's loop.** If T62.5
+  rebuilds the loop, they start from T62.5's. T63.0 records its
+  baselines after M62 closes, not at `7d58aad` or `95ac01f`.
+- **T63.2's margin longhands should take T62.1's shape** (an `Edges`
+  with a mask, or four options), so that `Patch` has one representation
+  for per-side values. They also need the same build-time refusal of
+  negative values that R-lss-5 gave padding.
+- **Every new `Patch` field is `.rodata` in every rule of every
+  firmware**, separately from K63.1's `Style` RAM. `just firmware-delta`
+  on the `size` profile (D15) reads it, with K4's 550 B as the default.
+- **`Style` is still 84 B, and `crates/fulgurite/tests/cursor.rs`
+  asserts it exactly**, at 172 B per node with `NodeState`'s 88. The
+  iced roadmap's D4 lets both grow if each task prints the size against
+  24 KB per 100 nodes, which leaves about 73 B per node. K63.1's ≤ 24 B
+  fits, but every M63 task edits that exact assert.
+- **T63.5 no longer depends on T62.2** if T63.0 drops it, as M63 §7
+  item 4 allows. If it stays, as a fill table written in `.lss`, its
+  stops use T62.2's colour functions.
+- **`ALIASES`'s `margin` and `opacity` rows** are still present, so M63
+  §7 item 5 stands, and the test T62.4 ports is what catches a row left
+  behind.
+
+### 7.6 Recommended order
+
+M93 first. Then:
+
+1. **T62.0**, with item 6's arms and item 5's and item 8's baselines.
+2. **T62.4**, which is nearly built and has no cascade risk.
+3. **T62.1**, which settles the per-side `Patch` shape M63 inherits.
+4. **T62.2**, then **T62.3**. T62.3 is the only one that reaches the
+   agent and the window, so its gate is the slowest to write.
+5. **T62.5**, with item 14's level design written into the task first.
+6. **T62.6**, after item 15's arena answer.
+7. **T62.7**, after item 16's scope decision.
+
+T62.7 is the largest. It is the one that may be split, with input
+states on main-table nodes first and widget states second.
+
+Checked and unchanged:
+- `.lss` takes the same 23 properties as at §6;
+- the parser still refuses compounds, combinators, `:state` and
+  `@theme` by name;
+- `Selector`'s four variants and `Patch.padding`;
+- `cascade_subtree`, `Host::restyle_subtree` (now over every node
+  carrying the id, `cascade_wid_with`, M46/T46.2) and `Event::Action`;
+- `Palette::LIGHT`/`DARK` and `Program::palette`;
+- the `transitions` feature and `NodeState::pointer_mix` (§6 item 6
+  stands);
+- `scripts/check_lss_parity.sh`, `scripts/lss_build_cost.sh`,
+  `cascade_deep`, and `/mnt/Utvikling-linux/Lumen/crates/lumen-style`.
