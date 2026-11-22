@@ -159,6 +159,7 @@ pub struct WindowSlot {
     /// in `presents.1`; until T93.0 nothing counted the present that put
     /// the input's frame on screen, and a drive that bounded what it read
     /// by `presents.0` failed a window that had presented everything.
+    #[cfg(feature = "agent")]
     pub(crate) request_presents: u64,
     /// The display interval this window last paced by — `app.presents`'
     /// `interval_ms` (M91/T91.41).
@@ -235,6 +236,7 @@ impl WindowSlot {
             journal_owed: false,
             was_failed: false,
             presents: (0, 0, 0),
+            #[cfg(feature = "agent")]
             request_presents: 0,
             interval: std::time::Duration::from_micros(16_667),
             visible: true,
