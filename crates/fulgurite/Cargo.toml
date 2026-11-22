@@ -41,9 +41,11 @@ accesskit = { workspace = true, optional = true }
 # R-g-robust-4). Every growth on it is an infallible allocation (a
 # repeater's window, an arena's states, a `String` row), so a frame that
 # asks for more than the heap has calls the allocation-error handler: a
-# panic on a `no_std` firmware, an abort under `std`. Nothing degrades or
-# reports a truncation; docs/results-embedded.md ("When the heap runs
-# out") has what one frame asked for.
+# panic on a `no_std` firmware, an abort under `std`. Nothing degrades;
+# that is the policy (M93/T93.3, R-g-close-53), and a consumer bounds a
+# repeater with `Repeat::with_window_cap` and reads the stated worst case
+# from `Repeat::heap_bound`. docs/results-embedded.md ("When the heap
+# runs out") has what one frame asked for, capped and uncapped.
 default = ["std", "derive"]
 std = ["alloc"]
 alloc = []

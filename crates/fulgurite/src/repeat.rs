@@ -199,6 +199,9 @@ pub struct Repeat<T: Widget + Default + 'static, S: 'static> {
     pub select_rows: bool,
     hot: Option<usize>,
     selected_now: bool,
+    /// The most rows this repeater materializes: [`Repeat::MAX_WINDOW`]
+    /// unless the consumer lowered it ([`Repeat::with_window_cap`]).
+    window_cap: usize,
 }
 
 impl<T: Widget + Default, S: 'static> Default for Repeat<T, S> {
@@ -250,7 +253,65 @@ impl<T: Widget + Default, S: 'static> Repeat<T, S> {
             select_rows: false,
             hot: None,
             selected_now: false,
+            window_cap: Self::MAX_WINDOW,
         }
+    }
+
+    /// **The consumer's window cap** — M93/T93.3 (R-g-close-53): this
+    /// repeater materializes at most `rows` rows in a frame, whatever its
+    /// viewport and extent ask, so its heap is bounded by
+    /// [`Repeat::heap_bound`]. Clamped to [`Repeat::MAX_WINDOW`], which
+    /// stays the ceiling for input nobody chose (a hot reload's saved
+    /// state).
+    ///
+    /// **The `alloc` tier's policy on an exhausted heap is to end the
+    /// program**: every growth is infallible, so a frame that asks for
+    /// more than the heap has reaches the allocation-error handler (the
+    /// firmware's panic handler on a device). This cap is how a consumer
+    /// with a fixed heap keeps a repeater inside it: a viewport that
+    /// would show more rows shows the first `rows` of them, and the rest
+    /// of the viewport is left unpainted. Fallible growth that degrades
+    /// instead was measured and decided against
+    /// (`docs/results-embedded.md`, "When the heap runs out").
+    ///
+    /// A builder, set before the first layout, because nothing is held
+    /// then: lowering the cap on a repeater that had already grown would
+    /// leave its buffers at the old size.
+    #[must_use]
+    pub fn with_window_cap(mut self, rows: usize) -> Self {
+        self.window_cap = rows.min(Self::MAX_WINDOW);
+        self
+    }
+
+    /// The most rows this repeater materializes in a frame (see
+    /// [`Repeat::with_window_cap`]).
+    pub fn window_cap(&self) -> usize {
+        self.window_cap
+    }
+
+    /// The heap one materialized row holds, in the repeater's own
+    /// buffers: the row's instance (`size_of::<T>()`), its
+    /// `T::NODE_COUNT` arena states, and the slot's row index. **Not**
+    /// what the row's own fields allocate — a `Label<String>`'s text is
+    /// the row's, and its bind decides it.
+    pub const HEAP_PER_ROW: usize = core::mem::size_of::<T>()
+        + T::NODE_COUNT * core::mem::size_of::<NodeState>()
+        + core::mem::size_of::<usize>();
+
+    /// **The stated worst case** of this repeater's own heap — M93/T93.3:
+    /// `window_cap() * HEAP_PER_ROW`, plus the template's style row
+    /// (`T::NODE_COUNT` styles). Exact, not amortized: the window, the
+    /// arena, the slot table and the style row each reserve exactly what
+    /// is laid out, so a buffer's capacity is the largest window this
+    /// repeater has had, and a full window meets this figure to the byte
+    /// (`fixtures/embedded/tests/heap_exhaustion.rs`). Two things sit
+    /// outside it, and a heap budget leaves room for both: what each
+    /// row's own fields allocate (see
+    /// [`Repeat::HEAP_PER_ROW`]), and, while a window grows, the old
+    /// buffer beside the new one for the copy, so the transient peak of
+    /// a growth is below twice this.
+    pub fn heap_bound(&self) -> usize {
+        self.window_cap * Self::HEAP_PER_ROW + T::NODE_COUNT * core::mem::size_of::<Style>()
     }
 
     /// The row a press selected since the last call — and clears it.
@@ -354,6 +415,12 @@ impl<T: Widget + Default, S: 'static> Repeat<T, S> {
     /// the division are attacker-controlled in the reload path — 40 bytes
     /// of JSON asking for 600 million rows is not a frame anyone wants
     /// attempted.
+    ///
+    /// **It is a ceiling, not a heap budget**: a window this large of a
+    /// `Label<String>` holds many times a device's heap
+    /// (`docs/results-embedded.md`, "When the heap runs out"). A
+    /// consumer with a fixed heap lowers it per repeater with
+    /// [`Repeat::with_window_cap`] (M93/T93.3).
     pub const MAX_WINDOW: usize = 4096;
 
     /// The largest `count * item_extent` this can address to the row.
@@ -477,7 +544,7 @@ impl<T: Widget + Default, S: 'static> Repeat<T, S> {
         let vis = (crate::num::ceil(viewport_h / self.item_extent) as usize)
             .saturating_add(1)
             .min(count - first)
-            .min(Self::MAX_WINDOW);
+            .min(self.window_cap);
         (first, vis)
     }
 
@@ -689,7 +756,11 @@ impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
         let s = crate::ops::resolve_self(limits, &style[i], content);
         let (first, vis) = self.visible_range(s.h);
         self.first = first;
+        // Exactly, so `heap_bound` is a bound and not half of one
+        // (M93/T93.3): `resize_with` alone grows by doubling.
+        self.window.reserve_exact(vis.saturating_sub(self.window.len()));
         self.window.resize_with(vis, T::default);
+        self.arena.reserve_exact(vis);
         // **The seeds style every row**, and building a `T::default()`
         // per frame to be asked for them is what M26/T26.10 deleted.
         // `Node::defaults` depends on the type and not the instance
@@ -773,8 +844,9 @@ impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
         let len = window.len();
         if slot_rows.len() != len {
             // A new length re-deals every row to a new slot.
-            slot_rows.clear();
-            slot_rows.resize(len, usize::MAX);
+            // A fresh table rather than `resize`, which grows by
+            // doubling: this one holds exactly `len` (`heap_bound`).
+            *slot_rows = alloc::vec![usize::MAX; len];
         }
         let frame = cx.changed;
         // The active row wears the focus ring, and only while this

@@ -94,6 +94,20 @@ impl Arena {
         self.ensure_style(seeds);
     }
 
+    /// Reserve room for exactly `items` instances, and no more.
+    ///
+    /// For an owner whose instance count has a stated ceiling
+    /// ([`Repeat`](crate::repeat::Repeat)'s window cap, M93/T93.3):
+    /// [`Arena::ensure`] grows by `Vec`'s amortized doubling, which can
+    /// hold up to twice the instances asked for, and a heap bound stated
+    /// per row would then be wrong by that factor. A [`List`](crate::hatch::List)
+    /// does not call this: its count is its data's, and an exact
+    /// reservation per pushed item would copy the arena on every push.
+    pub fn reserve_exact(&mut self, items: usize) {
+        let want = items * self.node_count;
+        self.states.reserve_exact(want.saturating_sub(self.states.len()));
+    }
+
     /// Drop every instance, keeping the allocation and the style row.
     pub fn clear_instances(&mut self) {
         self.states.clear();
@@ -131,6 +145,10 @@ impl Arena {
     pub fn ensure_style(&mut self, seeds: &'static [Seed]) {
         if self.style.len() != self.node_count {
             self.style.clear();
+            // Exactly: `extend` alone rounds a small row up to `Vec`'s
+            // minimum capacity, four `Style`s, which put a one-node
+            // repeater 252 B past its stated `heap_bound` (M93/T93.3).
+            self.style.reserve_exact(self.node_count);
             self.style
                 .extend((0..self.node_count).map(|j| seeds[j.min(seeds.len() - 1)].style(&crate::style::Palette::LIGHT)));
         }

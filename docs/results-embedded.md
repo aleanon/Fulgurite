@@ -766,6 +766,60 @@ growth should degrade instead (fewer rows, a dropped frame with whole
 damage, a count the host reads) is filed as R-g-close-53
 (`docs/results-review-d06e7bec.md` §7), not designed here.
 
+*(Re-read 2026-11-22, at `cfccd985`, before T93.3 changed anything: the
+uncapped frame peaks at 754,000 B, and the request refused is 327,680 B,
+the window's 4,096 row instances at 80 B each, which are now allocated
+before the arena's states. The 16-row frame peaks at 3,280 B. The
+figures above are T92.45's, kept as measured.)*
+
+**Decided by M93/T93.3 (R-g-close-53): the abort stays the policy, and
+the window's cap is the consumer's.** Two shapes were prototyped and
+linked for `thumbv7em-none-eabihf` on the `size` profile, in a scratch
+probe binary (one frame of a `Repeat<Label<String>>` at the `alloc` tier,
+the fixture's refusing allocator, not committed): no gated firmware links
+a repeater, so `just firmware-delta` reads +0 B on all six for either
+shape, and K4 cannot tell them apart.
+
+| the probe's `.text` on `size` | not used by the tree | used |
+|---|---:|---:|
+| before T93.3 | 14,036 B | |
+| **(b) consumer cap + stated bound, as shipped** | 14,270 B (+234) | 14,294 B (+258) |
+| (b) without the exact reservations | 14,040 B (+4) | 14,060 B (+24) |
+| (a) fallible growth: `try_reserve_exact` on the window, the arena and the slot table, halving until all three fit, and a truncation count | 14,540 B (+504) | 14,544 B (+508) |
+
+(a) costs about twice what (b) does, and it is not the whole of a
+fallible frame either: a row's own allocations (a `Label<String>`'s text
+through its bind) and every other growth stay infallible, so a window
+that reserved just under the heap still ends the program in the bind.
+So (b) ships. The exact reservations are most of its cost, and they are
+what makes the bound a bound: `Vec`'s doubling would hold up to twice
+the rows, and a one-node row's style row rounded up to four `Style`s.
+
+What ships: `Repeat::with_window_cap` (clamped to `MAX_WINDOW`, which
+stays the ceiling for reload input), `Repeat::HEAP_PER_ROW` (the row's
+instance, its arena states, its slot index) and `Repeat::heap_bound`
+(`window_cap * HEAP_PER_ROW` plus the style row). The window, the arena's
+states, the slot table and the style row each reserve exactly, so a
+full window meets the bound to the byte. Outside it: a row's own fields,
+and, while a window grows, the old buffer beside the new for the copy
+(below twice the bound).
+
+`fixtures/embedded/tests/heap_exhaustion.rs` holds it, under the same
+64 KB cap, at `HEAP_PER_ROW` = 176 B on the host:
+
+| one frame in the 240 px panel | rows | heap at the peak | bound (`heap_bound` + the rows' text) | under a 64 KB cap |
+|---|---:|---:|---:|---|
+| 100,000 rows of 0.05 px, uncapped | 4,096 | 754,000 B (disarmed) | | **SIGABRT**: "memory allocation of 327680 bytes failed" |
+| the same, capped at (64 KB / 2) / (176 + 16) B = 170 rows | 170 | 31,364 B | 31,364 B | completes |
+| grown from 115 rows to the 170-row cap | 170 | 31,364 B held | 31,364 B | |
+| 1,000 rows of 16 px, uncapped | 16 | 3,028 B | | completes |
+
+Each injection fires by name: the cap ignored (the code before T93.3)
+aborts the capped child; any one of the window's, the arena's or the
+slot table's exact reservation undone leaves the grown window holding
+36,164, 36,644 or 31,844 B against 31,364; the style row's undone puts the
+capped peak at 31,616 B.
+
 ### A timer, below std — M92/T92.31 (2026-11-18)
 
 `Timers`, `Outbox` and `Subs` were fixed arrays in a module gated on

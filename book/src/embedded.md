@@ -57,11 +57,14 @@ hatches](./containers.md).
 growth there is an infallible allocation (a repeater's rows and their
 states, owned text), so a frame that asks for more than the heap holds
 calls Rust's allocation-error handler, which on a `no_std` firmware is
-your panic handler. Nothing degrades to fewer rows or reports a
-truncation. Size the heap for the largest window a repeater can show:
+your panic handler. Nothing degrades to fewer rows; that is the policy,
+and degrading instead was measured and decided against. What you get is
+a bound: cap each repeater's window with `Repeat::with_window_cap`, and
+`Repeat::heap_bound` states, to the byte, the heap the repeater's own
+buffers can hold at that cap. Budget the rows' own text beside it.
 `docs/results-embedded.md` ("When the heap runs out") has one frame that
-asked for 786,768 bytes and the request that a 64 KB heap refused. The
-leaf tier allocates nothing, so it cannot reach this.
+a 64 KB heap refused uncapped and completed capped. The leaf tier
+allocates nothing, so it cannot reach this.
 
 ## The gate that keeps it true
 

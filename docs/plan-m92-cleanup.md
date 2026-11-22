@@ -82,6 +82,17 @@ K4 (`just firmware-delta <parent>`, 550 B on the `size` profile), and
 extend `fixtures/embedded/tests/heap_exhaustion.rs` so the 4,096-row
 case no longer aborts.
 
+*Built 2026-11-22: shape (b), the consumer's cap.* Both shapes were
+prototyped and linked for thumb on `size`. K4 reads +0 B for either on
+all six gated firmwares, because none links a repeater, so they were
+judged on a scratch probe that does: (b) +234 B (+258 B used), (a)
++504 B (+508 B used), and (a) leaves a row's own allocations infallible.
+`Repeat::with_window_cap` and `Repeat::heap_bound` ship, and the bound is
+exact, because four buffers now reserve exactly. The 4,096-row ask
+completes once the consumer caps it. Uncapped, it still aborts, since
+that is the policy, and the test still records it.
+`docs/results-embedded.md` ("When the heap runs out") has the figures.
+
 ## 2. Close
 
 M93 closes on a green `just ci-verify` for its last commit (with
@@ -91,6 +102,14 @@ AGENT.md's queue. M62 starts after it.
 ## 3. What building found
 
 *(Filled in as the tasks land.)*
+
+- **T93.3: K4 cannot judge a construct that no gated firmware links.**
+  `just firmware-delta` read +0 B for both shapes. The choice was made on
+  a probe binary, and its method is in `docs/results-embedded.md`. Making
+  the bound exact cost more than the cap itself: about 230 B of the +234.
+  Tightening the test's text allowance to the text the rows actually hold
+  found a fourth inexact buffer, the style row, which `Vec`'s minimum
+  capacity put 252 B past the bound.
 
 - **T93.0: a counter that missed half the presents read as a window
   that presented nothing.** The finding was filed as a pacing defect

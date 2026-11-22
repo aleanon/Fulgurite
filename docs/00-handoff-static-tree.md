@@ -1089,9 +1089,13 @@ arena's states, a `String` row) is infallible, so a frame that outgrows
 the heap reaches Rust's allocation-error handler: the firmware's panic
 handler on a device, an abort under `std`. The leaf tier allocates nothing.
 `docs/results-embedded.md` ("When the heap runs out") has the frame that
-asked. **OPEN (R-g-close-53, `docs/results-review-d06e7bec.md` §7):
-whether frame-path growth should degrade instead**, and whether the
-window's cap (`Repeat::MAX_WINDOW`) becomes the consumer's.
+asked. **DECIDED 2026-11-22 (M93/T93.3, R-g-close-53): the abort stays
+the policy, and the window's cap is the consumer's.**
+`Repeat::with_window_cap` lowers a repeater's window below
+`Repeat::MAX_WINDOW`, and `Repeat::heap_bound` states its own heap at
+that cap exactly. Fallible growth that materializes what fits cost about
+twice as much on a thumb build that links a repeater and could not cover
+a row's own allocations; `docs/results-embedded.md` has both figures.
 
 ### Type-level axes
 
