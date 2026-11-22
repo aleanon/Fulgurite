@@ -3820,6 +3820,23 @@ are worth doing either way.
     (R-g-close-13; `docs/results-competitive.md` §8, "Reading it"), and
     is not bisected: another agent's busy loops held the load at 70 when
     the bisect began.
+  - **2026-11-22, the owner's ruling on the two stops: judge a timing by
+    its median and p90, not its maximum.** `docs/results-consumers.md`
+    ("The timing rule") owns the rule and the figures. Every click and
+    every launch is kept (`just consumers latency`, 80 clicks; the new
+    `just consumers first-frame`, 20 launches), and each ceiling is the
+    baseline commit's own figure, re-measured beside `c2f8a505`
+    interleaved in one session, plus 10% on the median and 25% on the
+    p90. Both sessions LOADED (7.8 to 20.2). **Both timings hold**:
+    latency median 0.4145 ms against 0.433 and p90 0.778 against 0.931
+    (`aaa8fb8e` beside: 0.394, 0.745); first frame median 172.5 ms
+    against 199 and p90 203 against 250 (`977284d2` beside: 181, 200).
+    No bisect was owed. The baseline commits themselves read over the old
+    ceilings on the same day (a worst click of 3.424 ms against 0.860; a
+    median first frame of 181 ms against 156), so those were facts about
+    the day they were taken. Each judgement was shown red under a fixed
+    delay (1 ms in the click handler; 60 ms in the mobile boot) and green
+    without it.
 
 **T92.101 — the verdict table, from figures.** Docs only.
 - Re-write results §2's seven verdicts, each judged from figures a

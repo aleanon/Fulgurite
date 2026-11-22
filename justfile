@@ -765,9 +765,13 @@ profile-sizes *profiles:
 
 # The desktop rows of docs/results-consumers.md (M92/T92.5): crate count,
 # `.text`, idle RSS, input latency and clean build time of
-# `examples/minimal`, default and `--features gpu`. A record. `rss` and
-# `latency` open windows on DISPLAY; the two timings wait for a quiet
-# machine. `just consumers count size` runs a subset.
+# `examples/minimal`, default and `--features gpu`. A record, except that
+# the timings are judged by that document's "The timing rule" (median and
+# p90 against ceilings, the maximum printed). `rss` and `latency` open
+# windows on DISPLAY; the timings wait for a quiet machine.
+# `just consumers first-frame` is the Android row's first frame, on an
+# emulator (77 without the SDK); it is not in the default list.
+# `just consumers count size` runs a subset.
 consumers *what:
     ./scripts/consumer_builds.sh {{ what }}
 

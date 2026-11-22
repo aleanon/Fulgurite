@@ -42,7 +42,7 @@ launches at 8.5 to 11.3 (T92.50's own were at 7 to 9).
 | | stack, cold frame | 1,296 B (`release`) | 4,096 B | 1,288 B (`size`, `just stack`) | yes |
 | | pixels drawn | draws no pixels | 7,680 px sent for a label change (T92.43's bound, `docs/results-embedded.md`, "Partial update, assembled") | `firmware_partial` draws: 209 px sent for the label change, of a 76,800 px panel (`docs/results-competitive.md` §9) | yes |
 | Android app | package size | 852,323 B | 869,369 B | 864,611 B | yes |
-| | first frame | 145 ms | 156 ms | **178 ms** median; 153, 178, 208 (LOADED, 8.5 to 11.3) | **no** |
+| | first frame, by the timing rule (2026-11-22) | `977284d2` beside it: median 181 ms, p90 200 ms | median 199 ms, p90 250 ms | at `c2f8a505`: median 172.5 ms, p90 203 ms; max 376 ms, not judged (LOADED, 7.8 to 20.2) | **yes** |
 | | resident memory | PSS 39,003 kB | PSS 39,783 kB | PSS 37,000 kB median (36,954 to 37,064); RSS 117,628 kB | yes |
 | X11-only kiosk (`x11,software`) | `.text` | 1,506,038 B | under the default, 2,865,142 B | 1,498,902 B (−47.7%) | yes |
 | | crate count | 57 | under 92 | 57 | yes |
@@ -54,17 +54,22 @@ launches at 8.5 to 11.3 (T92.50's own were at 7 to 9).
 | | crate count | 99 | 99 | 92 | yes |
 | | idle RSS | 27,576 kB | 28,127 kB | 17,604 kB (17,604 / 17,640 / 17,484) | yes |
 | | clean build time | 10.2 s | no baseline | 10.2 s median; 9.8 to 10.3 s | — |
-| | input latency | 0.704 ms median; 0.860 ms max | 0.860 ms | 0.770 ms median; **2.460 ms** max (LOADED) | **no** |
+| | input latency, by the timing rule (2026-11-22) | `aaa8fb8e` beside it: median 0.394 ms, p90 0.745 ms | median 0.433 ms, p90 0.931 ms | at `c2f8a505`: median 0.4145 ms, p90 0.778 ms; max 1.895 ms, not judged (LOADED, 9.5 to 11.5) | **yes** |
 
-- **Two figures are over their ceilings, and both are timings taken
-  loaded.** By the plan's gate a figure over its ceiling is a stop that
-  goes to the owner; it is recorded here and no ceiling is changed. The
-  latency's eight launches read 0.939, 0.717, 0.749, 0.790, 0.637,
-  0.386, 2.460 and 0.871 ms: one launch carries the excess (two of its
-  five clicks at 2.46 and 2.38 ms), and its median is under the old
-  maximum. The first frame's three launches straddle the ceiling (153
-  under it). Neither has been re-read quiet, because the machine did not
-  get quiet; whether either is the code's is not known.
+- **The two timings are judged by the timing rule since 2026-11-22**
+  ("The timing rule", below), on the owner's instruction, and both hold.
+  The two rows above replaced these, which are kept as the history: at
+  `cd910692` the input latency read 0.770 ms median and **2.460 ms** max
+  of eight launches' worst clicks (LOADED) against a ceiling of 0.860 ms,
+  the baseline's single worst click; and the first frame **178 ms**
+  median of three launches (153, 178, 208; LOADED, 8.5 to 11.3) against
+  156 ms, T92.50's largest of three. **Both were over, and the gate went
+  to the owner.** The latency's eight launches read 0.939, 0.717, 0.749,
+  0.790, 0.637, 0.386, 2.460 and 0.871 ms: one launch carried the excess
+  (two of its five clicks at 2.46 and 2.38 ms). **Re-measured beside
+  their baseline commits, the baseline commits themselves read over both
+  old ceilings**, so those ceilings were facts about the day they were
+  taken, not about the code.
 - **The GPU-only row is judged against the gpu build with the presenter**,
   as T92.22's note below asks, since no trimming can bring a build that
   holds the GPU renderer under the software-only default. Its idle RSS
@@ -94,9 +99,113 @@ launches at 8.5 to 11.3 (T92.50's own were at 7 to 9).
   (cargo-apk's release-keystore variables), no agent: 864,611 B, the library
   2,281,880 B uncompressed. Launches on the AVD `fulgurite-mobile-drive`
   after a force-stop, `am start -W`'s TotalTime, `dumpsys meminfo` 5 s
-  after.
+  after. The first frame's row is `just consumers first-frame` since
+  2026-11-22, the same package and quantity over twenty launches.
 - Measured on the machine whose `/proc/cpuinfo` names an i9-14900K, as
   every figure M92 took (`docs/results-review-d06e7bec.md` §2).
+
+## The timing rule (2026-11-22)
+
+**The rule.** A timing in this document is judged on two figures of
+every sample it takes: the **median** and the **90th percentile**
+(nearest rank: the ⌈0.9 n⌉-th smallest of n). Each has its own ceiling,
+set from the **baseline commit re-measured beside the commit judged**,
+interleaved launch by launch in one session: the median at the
+baseline's median **plus 10%**, the p90 at the baseline's p90 **plus
+25%**. The maximum is printed beside them and **never judged**. A judged
+figure over its ceiling fails the recipe by name, with the amount.
+
+**Why.** The two ceilings it replaced were each one extreme value: the
+latency's was the baseline's single worst click of forty, and the first
+frame's the largest of three launches. A ceiling that is a maximum is
+exceeded by the next session's one slow sample, which on this machine's
+desktop is a scheduler event and not the code: at M92's close one launch
+of eight carried the whole latency excess. A median moves with the code
+and barely with one sample; a p90 still watches the tail, which is why
+it is judged at all. The tail is noisier than the middle, so its
+tolerance is wider (25% against 10%). **Interleaving is what makes a
+loaded comparison fair**: both commits meet the same load, launch by
+launch, so neither is compared with a quieter hour than the other.
+
+**The recipes.** `just consumers latency` keeps every click: ten a
+launch over eight launches, 80 samples (T92.5 kept the worst of five a
+launch). `just consumers first-frame` is the Android row's, and is new:
+`am start -W`'s TotalTime of the release package (no agent, the debug
+key) on the AVD `fulgurite-mobile-drive`, twenty launches, each after an
+install and a force-stop, so that an interleaved run and a lone one
+launch the same way; it exits 77 without the SDK, the image, an NDK,
+`/dev/kvm`, cargo-apk, the target or the AVD, and stops its emulator and
+its adb server by their pids. Twenty and not eight because with fewer
+than ten samples the nearest-rank p90 *is* the maximum. Each takes a
+build to run beside it (CONSUMERS_LATENCY_BESIDE with that commit's
+launcher, CONSUMERS_FIRST_FRAME_BESIDE; `scripts/consumer_builds.sh`
+says how); **with one, the ceilings are that build's own figures in the
+session plus the tolerances**, and without one, the recorded ceilings
+below. The rule's own instruction is the first: a lone run is judged
+against a session it did not share.
+
+**The baseline commits, re-measured beside the closing one, 2026-11-22.**
+The desktop's is T92.5's `aaa8fb8e`, `examples/minimal` with
+`fulgurite-winit/agent,fulgurite-widgets/observe` as T92.5 built it,
+driven by its own commit's launcher (this tree's refuses a build older
+than the window crate's `test-hooks`); Android's is T92.50's `977284d2`,
+whose package reads 852,323 B, T92.50's own size. The closing commit is
+`c2f8a505`. **Both sessions are LOADED**: the owner's desktop held the
+one-minute load at 2 to 20 and the recipe's ten minutes' wait for 1.0
+ran out each time.
+
+| timing | commit | samples | median | p90 | max (not judged) | load |
+|---|---|---:|---:|---:|---:|---|
+| input latency | `aaa8fb8e` (baseline) | 80 | 0.394 ms | 0.745 ms | 3.424 ms | 9.5 to 11.1, LOADED |
+| | `c2f8a505` (closing) | 80 | 0.4145 ms | 0.778 ms | 1.895 ms | 9.5 to 11.5, LOADED |
+| first frame | `977284d2` (baseline) | 20 | 181 ms | 200 ms | 258 ms | 7.8 to 20.2, LOADED |
+| | `c2f8a505` (closing) | 20 | 172.5 ms | 203 ms | 376 ms | 7.8 to 20.2, LOADED |
+
+- **The ceilings, by the rule:** input latency median 0.394 × 1.10 =
+  **0.433 ms**, p90 0.745 × 1.25 = **0.931 ms**; first frame median
+  181 × 1.10 = **199 ms**, p90 200 × 1.25 = **250 ms** (each rounded
+  down, as the size ceilings are).
+- **The closing commit holds all four**: latency median 0.4145 ms against
+  0.433 (+5.2% over its baseline), p90 0.778 against 0.931 (+4.4%); first
+  frame median 172.5 ms against 199 (−4.7%), p90 203 against 250
+  (+1.5%). No bisect was owed.
+- **A second interleaved latency session**, an hour later at a load of
+  8.3 to 13.0, judged against its own baseline's figures as the recipe
+  does with a build beside: `aaa8fb8e` median 0.300 ms, p90 0.651 (max
+  3.435); `c2f8a505` median 0.311 against 0.330 (+3.7%), p90 0.726
+  against 0.814 (+11.5%), max 2.718; holds.
+- **The baseline commits read over the old ceilings, on today's
+  machine.** By the old method the baseline desktop's worst click is
+  3.424 ms against 0.860 (the closing commit's, in the same session, is
+  1.895), and the median of its eight launches' worst clicks (of ten
+  each) 0.970 ms; the
+  baseline Android's first three launches read 188, 179 and 192 ms,
+  median 188 against 156, and its twenty 181. **The old ceilings were a
+  fact about the day they were taken, not about the code.**
+- **A lone run moves more between sessions than the tolerance allows**,
+  which is the reason the beside build sets the ceilings when one is
+  given. The closing build alone, an hour later at a load of 14 to 18,
+  read a latency median of **0.172 ms** and p90 0.414 ms (max 3.802),
+  against 0.4145 and 0.778 beside its baseline. The recorded ceilings are
+  this session's and are what a lone run is held to; a reading near one
+  of them is re-run beside the baseline before it is called a
+  regression.
+- **Shown both ways** (the rule's judgement, not the code's figure). A
+  1 ms sleep in the button's click handler of the closing build: median
+  **1.526 ms** against 0.433 (OVER by 1.093 ms, +252.4%), p90 **1.957**
+  against 0.931 (OVER by 1.026 ms, +110.2%), exit 1; without it, median
+  0.172 against 0.433 and p90 0.414 against 0.931, holds, exit 0. A
+  60 ms sleep in the mobile program's boot closure, ten launches: median
+  **233 ms** against 199 (OVER by 34 ms, +17.1%), p90 **258** against
+  250 (OVER by 8 ms, +3.2%), exit 1, at a load of 17 to 21; without it,
+  twenty launches at a load of 21 to 26: median 172.5 against 199 and
+  p90 206 against 250 (max 459, not judged), holds, exit 0. Both lone
+  runs, against the recorded ceilings. The p90 fired by only 8 ms
+  because its tolerance is 50 ms wide: a delay under about 50 ms shows
+  in the median alone, which is the figure the rule trusts most.
+- The percentiles are of clicks and of launches, not of launches'
+  worst clicks, so they are not comparable with the 0.704 ms "median"
+  T92.5 recorded, which was the median of eight maxima.
 
 ## How each figure was taken
 
@@ -116,14 +225,16 @@ figure here. It is a record and not a gate.
   `fulgurite-winit` (96).
 - **Idle RSS** is `VmRSS` four seconds after start, the median of three
   launches, which is `docs/results-gpu.md` §5's method.
-- **Input latency** is `app.perf`'s `last.input_latency_ns`, the maximum
-  over five clicks in one launch (the quantity `scripts/ui_check.py`
-  judges), over eight launches. A default build has no agent endpoint,
+- **Input latency** is `app.perf`'s `last.input_latency_ns` (the
+  quantity `scripts/ui_check.py` judges). At the baseline it was the
+  maximum over five clicks in one launch, over eight launches; since
+  2026-11-22 every click is kept, ten a launch, and judged by "The timing
+  rule" above. A default build has no agent endpoint,
   so this one figure is read from `examples/minimal` built with
   `fulgurite-winit/agent` and `fulgurite-widgets/observe`. Each launch
-  asserts that all five clicks landed (the label reads "clicked 5
-  times"); with the click aimed at the label instead, that assertion
-  fires by name.
+  asserts that all its clicks landed (the label reads "clicked 5
+  times" at the baseline, "clicked 10 times" now); with the click aimed
+  at the label instead, that assertion fires by name.
 - **Clean build time** is the wall time of `cargo build --release -p
   minimal` into an empty target directory, 32 jobs, three times.
 - **The display** was an Xephyr server (`DISPLAY=:73`) inside a headless
@@ -203,7 +314,8 @@ force-stop, the memory read 5 s after the launch. The machine's load was
   process shares with every app forked from zygote; PSS divides them.
 - **Ceilings, written here as T92.5 asks:** package size and PSS at the
   baseline plus 2%, as the default desktop's are (869,369 B and
-  39,783 kB); first frame at the maximum of the runs, 156 ms.
+  39,783 kB); first frame at the maximum of the runs, 156 ms, which "The
+  timing rule" replaced on 2026-11-22.
 - **Every frame damaged the whole surface** (2,592,000 px, the 1080×2400
   screen, on every frame `app.perf` sampled in `just mobile-drive`):
   softbuffer's Android back end reports buffer age 0, which is R-g-mob-6,
@@ -285,8 +397,9 @@ All five quantities are measured. `.text` is the row
 `scripts/check_minimal_size.sh` already holds to 2% either way, and the
 ceiling here is that gate's upper edge.
 
-The latency is 0.86 ms at worst over 40 clicks. The first click of a
-launch was the slowest in six of the eight launches.
+At the baseline the latency was 0.86 ms at worst over 40 clicks, and
+the first click of a launch was the slowest in six of the eight
+launches. It is judged by "The timing rule" since 2026-11-22.
 
 ## The windowing sets (T92.20) and the GPU back ends (T92.21)
 
@@ -522,7 +635,9 @@ Set in the commit that recorded the baseline, as T92.5 states.
 
 - **Default desktop.** `.text` and idle RSS at the baseline plus 2%,
   rounded down: 2,916,422 B and 28,127 kB. Input latency at its
-  eight-run maximum: 0.860 ms.
+  eight-run maximum, 0.860 ms, until 2026-11-22; **replaced** by "The
+  timing rule": median 0.433 ms and p90 0.931 ms, from `aaa8fb8e`
+  re-measured beside the closing commit.
 - **Crate count: 99**, the baseline. The task names no ceiling for it. A
   count has no spread, so its ceiling is the count.
 - **Clean build time: no baseline is set as a ceiling.** The task names
@@ -535,7 +650,9 @@ Set in the commit that recorded the baseline, as T92.5 states.
 - **The MCU row**: the thresholds `docs/results-embedded.md` states.
 - **Android**: written by T92.50 from its first measurement (the Android
   app section above): baseline plus 2% on package size and PSS, the run
-  maximum on the first frame.
+  maximum on the first frame (156 ms) until 2026-11-22; that one is
+  **replaced** by "The timing rule": median 199 ms and p90 250 ms, from
+  `977284d2` re-measured beside the closing commit.
 
 ## What this does not show
 

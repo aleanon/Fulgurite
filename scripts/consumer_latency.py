@@ -1,21 +1,28 @@
 #!/usr/bin/env python3
 """One launch's input latency for `scripts/consumer_builds.sh latency`
-(M92/T92.5): five clicks on `examples/minimal`'s button, `app.perf`'s
-`last.input_latency_ns` after each, and the maximum printed as
-`latency: max <ms> ms of [..] count <n>`.
+(M92/T92.5): CONSUMERS_CLICKS clicks (default 10; T92.5 took five) on
+`examples/minimal`'s button, `app.perf`'s `last.input_latency_ns` after
+each, printed as `latency: max <ms> ms of [<every click, in order>] count <n>`.
+
+**Every click is a sample.** Since 2026-11-22 the recipe keeps all the
+clicks of all its launches and judges their median and 90th percentile;
+the maximum is printed and not judged (docs/results-consumers.md, "The
+timing rule"). The launch's maximum stays first on the line only so a log
+taken before then reads the same.
 
 It is `scripts/ui_check.py`'s `check_latency` quantity, read without that
-check's budgets, because this is a record: the ceiling lives in
-docs/results-consumers.md. Three things are asserted so a launch in which
-nothing happened cannot print a figure: every click was handled, every
-click produced a latency, and the counter the clicks drive reads 5.
+check's budgets, because the ceilings live in docs/results-consumers.md.
+Two things are asserted so a launch in which nothing happened cannot
+print a figure: every click produced a latency, and the counter the
+clicks drive reads the number of clicks.
 """
+import os
 import sys
 import time
 
 from agent_client import AgentClient, DEFAULT_ADDR, wait_for_port
 
-CLICKS = 5
+CLICKS = int(os.environ.get("CONSUMERS_CLICKS", "10"))
 
 
 def main() -> int:
