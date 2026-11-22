@@ -113,6 +113,12 @@ M93 closes on a green `just ci-verify` for its last commit (with
 `--allow-skip` while the NVIDIA driver is not loaded), cited here and in
 AGENT.md's queue. M62 starts after it.
 
+**CLOSED 2026-11-23: `just ci-verify --allow-skip 194263d4` green** (38
+steps, 0 failed, 3 skipped: the GPU step and leg, the NVIDIA driver not
+loaded, and the allowed zero-test binaries). R-g-close-74 and -53 are
+fixed, -70 is split (the GL half fixed, the Vulkan half measured), -72
+was already fixed in M92, and T93.1 filed R-g-close-76.
+
 ## 3. What building found
 
 *(Filled in as the tasks land.)*

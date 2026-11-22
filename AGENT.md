@@ -1191,7 +1191,11 @@ found" section rather than silently replacing itself.
   defects M92 left open that a user can meet, R-g-close-74 (a deferred
   present nothing wakes), -72 (a lost quit reply), -70 (a refused CPU
   adapter's memory) and -53 (heap exhaustion on the `alloc` tier).
-  Started 2026-11-22 on the owner's word; **M62 starts after it closes.**
+  **DONE 2026-11-23: `just ci-verify --allow-skip 194263d4` green** (38
+  steps, 0 failed, 3 skipped). -74 was a counter that missed the frames
+  an agent request presents; -72 was already fixed in M92; -70's GL half
+  is fixed (136.5 to 76.4 MB idle) and its Vulkan half measured; -53
+  ships a consumer cap with an exact heap bound. M62 is next.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
