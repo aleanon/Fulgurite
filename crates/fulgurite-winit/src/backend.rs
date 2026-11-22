@@ -154,11 +154,20 @@ impl Backend for Software {
 
 /// A backend, as the [`Screen`] a session's agent presents to and reads
 /// pixels back from (M37: the agent lives with the tree, in the session).
-pub struct AsScreen<'a>(pub &'a mut dyn Backend);
+///
+/// **It counts what it presents** (M93/T93.0, R-g-close-74): the second
+/// field is `(presented, dropped)`, added to on every present, which the
+/// window reports as `app.presents`' `in_requests` and `dropped`. A
+/// request's input is drawn here, inside the request, so the loop's own
+/// count never saw it.
+pub struct AsScreen<'a>(pub &'a mut dyn Backend, pub &'a mut (u64, u64));
 
 impl Screen for AsScreen<'_> {
     fn present(&mut self, src: &mut dyn FrameSource, page: Color) -> FrameTimes {
-        crate::frame_times(&self.0.present(src, page, Instant::now()))
+        let f = self.0.present(src, page, Instant::now());
+        self.1 .0 += 1;
+        self.1 .1 += f.dropped as u64;
+        crate::frame_times(&f)
     }
     fn frame_rgba(&mut self) -> Option<(u32, u32, &[u8])> {
         self.0.frame_rgba()

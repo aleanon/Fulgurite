@@ -113,8 +113,10 @@ checked against both by `scripts/check_agent_methods.sh`, M48/T48.14):
 `app.diagnostics` `app.logs` `app.perf` `app.setPalette` `app.repaintAll` `app.shadow`
 `app.failure` `app.retry` · the window's own: `app.quit` (every turnkey
 window since M48/T48.13; the reply comes first, then the process exits 0),
-`app.reloads`, and `app.presents` (`{presents, skipped, dropped}`: frames
-presented, redraws that presented nothing because nothing changed —
+`app.reloads`, and `app.presents` (`{presents, in_requests, skipped, dropped}`: frames
+the loop presented, frames an agent request presented itself — an
+`input.*` draws inside the request, M93/T93.0, so add the two for what
+reached the screen — redraws that presented nothing because nothing changed —
 M53/T53.4 — and presents the surface dropped, M92/T92.54; answered
 without drawing a frame), and `app.copy` (the
 focused node's selection onto the system clipboard and read back,

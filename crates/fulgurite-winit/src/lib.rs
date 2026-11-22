@@ -2647,10 +2647,16 @@ impl Win {
             // Since M91/T91.41 it also names the backend and the interval
             // the window paces by, so `scripts/present_rate.sh` can say
             // what it measured.
+            //
+            // **`presents` is the loop's; `in_requests` the agent's**
+            // (M93/T93.0, R-g-close-74): an `input.*` presents its frame
+            // inside the request, and the redraw after it is a `skipped`.
+            // A drive that bounds what it saw on screen adds the two.
             "app.presents" => {
                 let s = &self.slots[i];
                 send(result(serde_json::json!({
                     "presents": s.presents.0,
+                    "in_requests": s.request_presents,
                     "skipped": s.presents.1,
                     // M92/T92.54: presents the surface dropped, on either
                     // backend (the software one dropped none: it panicked).
@@ -2756,7 +2762,13 @@ impl Win {
         }
         let (text, windows) = match slot.backend.as_deref_mut() {
             Some(backend) => {
-                let text = slot.session.agent(&rpc.req.to_string(), &mut backend::AsScreen(backend));
+                // What the request presents is counted (M93/T93.0,
+                // R-g-close-74): `app.presents`' `in_requests`, and its
+                // dropped presents with the loop's.
+                let mut counted = (0, 0);
+                let text = slot.session.agent(&rpc.req.to_string(), &mut backend::AsScreen(backend, &mut counted));
+                slot.request_presents += counted.0;
+                slot.presents.2 += counted.1;
                 // **The requests the call left** — M88/T88.3, the agent
                 // site: an `input.*` pumps and presents inside the request,
                 // so a handler's request is answered here, from the frame

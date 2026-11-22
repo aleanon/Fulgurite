@@ -26,6 +26,21 @@ after a click. Find what defers the present and what should wake it,
 and show it red on a stepped clock or an order the test sets up, not on
 load. Fix in `crates/fulgurite-winit`.
 
+*Built 2026-11-22: the premise was false, and nothing was deferred.* The
+window had presented the state, inside the agent request: `input.click`
+pumps and presents there (`Live::present_counted`), and its one pump both
+spawns the sipper and, a few microseconds later, drains its progress
+slot. Under load the worker ran all 10,000 values in between, so the
+click's own present showed "sip 9999" and the loop's redraw after it had
+no damage: "presents 0, skipped 1". `app.presents` counted only the
+loop's presents. The order the test sets up is any click whose
+consequence lands in its own pump: tasks-drive's swatch click read "in
+the request 0 (want 1), the loop's 0, skipped 1" at the parent, on a
+quiet machine. `app.presents` now counts a request's presents as
+`in_requests` (and its dropped ones in `dropped`), and the sipper's
+bound adds them. The sipper's own order needs the load: under 64 busy
+loops, one run in three met it again and passed.
+
 **T93.1 — R-g-close-72: app.quit is sometimes not answered.** The window
 hands the reply to the transport thread and then quits, so the process
 can exit before the reply is written. Show it red with an order (hold
@@ -59,3 +74,11 @@ AGENT.md's queue. M62 starts after it.
 ## 3. What building found
 
 *(Filled in as the tasks land.)*
+
+- **T93.0: a counter that missed half the presents read as a window
+  that presented nothing.** The finding was filed as a pacing defect
+  from a gate's number, and the number was the gate's: `app.presents`
+  counted the loop's presents and not the ones an agent request makes
+  itself. A count a gate bounds by must cover every path that does the
+  thing it counts, and the first question about an impossible reading
+  is which path the counter does not see.

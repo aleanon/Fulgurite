@@ -17,7 +17,8 @@
 # occupies one of the pool's workers. M88/T88.1 adds a sipper: a click on
 # `#sip` streams 10,000 values through `Sender::progress`, the label
 # must reach `sip 9999`, and the distinct labels read must not outnumber
-# the frames `app.presents` counted across the run.
+# the frames `app.presents` counted across the run, the loop's and the
+# requests' own (`in_requests`, M93/T93.0).
 #
 # M88/T88.2 adds a 16x16 swatch at the window's origin and a GPU leg:
 # `ui.screenshot`, a click on `#swatch`, a second `ui.screenshot`, and

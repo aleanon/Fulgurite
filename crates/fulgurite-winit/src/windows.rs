@@ -152,6 +152,14 @@ pub struct WindowSlot {
     /// Frames presented, redraws that presented nothing (M53/T53.4), and
     /// presents the surface dropped (M92/T92.54) — `app.presents`.
     pub(crate) presents: (u64, u64, u64),
+    /// Frames an agent request presented itself (M93/T93.0,
+    /// R-g-close-74) — `app.presents`' `in_requests`. An `input.*` pumps
+    /// and presents inside the request (`Live::present_counted`), so the
+    /// loop's redraw after it usually finds nothing left and is counted
+    /// in `presents.1`; until T93.0 nothing counted the present that put
+    /// the input's frame on screen, and a drive that bounded what it read
+    /// by `presents.0` failed a window that had presented everything.
+    pub(crate) request_presents: u64,
     /// The display interval this window last paced by — `app.presents`'
     /// `interval_ms` (M91/T91.41).
     pub(crate) interval: std::time::Duration,
@@ -227,6 +235,7 @@ impl WindowSlot {
             journal_owed: false,
             was_failed: false,
             presents: (0, 0, 0),
+            request_presents: 0,
             interval: std::time::Duration::from_micros(16_667),
             visible: true,
             occlusions: 0,

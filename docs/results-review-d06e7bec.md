@@ -1788,6 +1788,7 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: Under load, a window whose state had already changed presented nothing for 60 s after a click: presents 0, skipped 1, while the tree read "sip 9999". A present deferred by the frame pacing seems to wait for a wake that never comes.
 - Showing: tasks-drive, 1 of 3 runs under 64 busy loops (load 48 to 110), found by the load-independence work (`8d864d0c` makes the gate fail on exactly this). Not shown red in a test.
 - Fix: Find what defers the present and what should wake it; a test on a stepped clock.
+- Attributed by M93/T93.0 (`docs/plan-m92-cleanup.md`): nothing was deferred. The click's own pump drained the whole stream and presented it inside the agent request, which `app.presents` did not count; it now reports those as `in_requests`, and tasks-drive's swatch click shows the count on any machine.
 
 **R-g-close-75: the GPU downlevel test crashed once**
 - Severity S4. Goal: speed. Location: `crates/fulgurite-wgpu/tests/downlevel.rs`. Task: T92.100.

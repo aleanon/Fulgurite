@@ -164,6 +164,21 @@ looks like a deferred present that nothing wakes, a framework defect the
 load exposes. It is **open**, reported for a finding id and not fixed
 here.
 
+**Attributed and fixed by M93/T93.0 (R-g-close-74, 2026-11-22): nothing
+was deferred, and the window had presented.** `input.click` pumps and
+presents inside the request, and the click's pump spawns the sipper (the
+outbox drain) and then drains its progress slot (the deferred drain) a
+few microseconds later. Under load the window thread was descheduled
+between the two while the worker ran all 10,000 values, so the click's
+own present showed "sip 9999", and the loop's redraw after it found no
+damage and skipped: "presents 0, skipped 1". `app.presents` counted only
+the loop's presents. It now counts a request's own as `in_requests`, and
+the sipper bounds what it read by both. The mechanism is shown on every
+machine by tasks-drive's swatch click (red at the parent: "in the request
+0 (want 1), the loop's 0, skipped 1"); the sipper's order needs the load,
+and under 64 busy loops one of three runs met it again and passed
+("the loop's 0, in requests 1, skipped 1").
+
 ## What doing it found
 
 - **A long poll can be satisfied by the wrong event.** Replacing the

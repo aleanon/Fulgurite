@@ -157,10 +157,27 @@ def swatch_phase():
         sys.exit(f"tasks-drive[{leg}]: setup: the swatch is not the 16x16 box at the origin: {rect}")
     size1, px1 = screenshot_px(4, 4)
     h1 = call("ui.regionHash", {"rect": rect})
+    q0 = call("app.presents")
     r = call("input.click", {"selector": "#swatch"})
+    q1 = call("app.presents")
     print(f"  ..  click on #swatch: handled={r.get('handled')}")
     if r.get("handled") is not True:
         sys.exit(f"tasks-drive[{leg}]: setup: the click on #swatch was not handled: {r}")
+    # **The present that showed the click is counted** (M93/T93.0,
+    # R-g-close-74). An `input.*` pumps and presents its frame inside the
+    # request, and the loop's redraw after it finds nothing left: until
+    # T93.0 `app.presents` counted only the loop's, so this click read
+    # "presents 0, skipped 1" on every machine, and the sipper's bound
+    # below failed a correct window whenever the whole stream landed in
+    # the click's own pump (a loaded machine's order). The two reads
+    # straddle the one request, and only a request presents into
+    # `in_requests`, so nothing but the click can make it 1.
+    req = q1.get("in_requests", 0) - q0.get("in_requests", 0)
+    print(f"  ..  presents across the click: in the request {req} (want 1), "
+          f"the loop's {q1['presents'] - q0['presents']}, skipped {q1['skipped'] - q0['skipped']}")
+    if req != 1:
+        sys.exit(f"tasks-drive[{leg}]: the click on #swatch was presented inside its request, and "
+                 f"app.presents counted {req} such presents (want 1): the present that showed it is not counted")
     size2, px2 = screenshot_px(4, 4)
     h2 = call("ui.regionHash", {"rect": rect})
     print(f"  ..  swatch hash before {h1['hash']} ({h1['pixels']} px), after {h2['hash']} "
@@ -642,15 +659,28 @@ while time.time() - t0 < 10.0:
 # -- the subscription is off and the window idle -- so waiting for the
 # count cannot be met by another frame; a label no frame ever presents
 # still fails, at the ceiling.
+#
+# **The click's own present is one of them** (M93/T93.0, R-g-close-74):
+# `input.click` pumps and presents inside the request, and when the
+# worker's whole stream lands before that pump drains the slot -- the
+# order a loaded machine produced, "presents 0, skipped 1" with the label
+# at "sip 9999" -- that present is the only one, and the loop's redraw
+# after it has nothing left to draw. It is `in_requests`. The bound is
+# looser by that one present, which may have shown 'sip -'.
+def shown_since(a, b):
+    return (b["presents"] - a["presents"]) + (b["in_requests"] - a["in_requests"])
+
+
 t_p = time.time()
 p1 = call("app.presents")
-while p1["presents"] - p0["presents"] < len(seen) and time.time() - t_p < 60:
+while shown_since(p0, p1) < len(seen) and time.time() - t_p < 60:
     time.sleep(0.02)
     p1 = call("app.presents")
-presents = p1["presents"] - p0["presents"]
+presents = shown_since(p0, p1)
 print(f"  ..  sipper: label {last!r} after {(time.time() - t0) * 1000:.0f} ms (want 'sip 9999'); "
       f"distinct labels seen {len(seen)}, presents during the run {presents} "
-      f"(skipped {p1['skipped'] - p0['skipped']}; seen must be <= presents)")
+      f"(the loop's {p1['presents'] - p0['presents']}, in requests {p1['in_requests'] - p0['in_requests']}, "
+      f"skipped {p1['skipped'] - p0['skipped']}; seen must be <= presents)")
 if last != "sip 9999":
     sys.exit(f"tasks-drive[{strategy}]: the sipper's last value never reached the window: {last!r}")
 if len(seen) > presents:
