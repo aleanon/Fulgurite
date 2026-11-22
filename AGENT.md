@@ -1073,9 +1073,9 @@ found" section rather than silently replacing itself.
 
 - **M92 — `docs/plan-goal-fixes-d06e7bec.md`** (T92.0–T92.101): the plan
   for that review, built around its root causes rather than its 146
-  findings one by one. **Written, reviewed and revised 2026-11-16; all
-  thirteen groups built and green by 2026-11-21 (`just ci-verify
-  --allow-skip c2f8a505`).** The review's 93 findings (14 blocking,
+  findings one by one. **DONE 2026-11-22: `just ci-verify --allow-skip
+  c3c9e02e` green** (38 steps, 0 failed, 3 skipped: the GPU step and leg,
+  the NVIDIA driver not loaded, and the allowed zero-test binaries). The review's 93 findings (14 blocking,
   `docs/results-plan-review-m92.md`) are each applied or applied in
   part, and the plan's §6 records what each one changed.
   - **Order:** measure and design first (Phase 0: the comparison, the
@@ -1154,10 +1154,12 @@ found" section rather than silently replacing itself.
     consumers, the desktop comparison and the LVGL arm are measured at
     the close (`docs/results-consumers.md`, `docs/results-competitive.md`
     §8 and §9), and results §2's seven verdicts are rewritten from those
-    figures. **M92 is not closed**: T92.100's gate stopped on two closing
-    figures over their ceilings, both taken on a loaded machine (the
-    default desktop's worst input latency, the Android first frame), and
-    they wait for the owner. Of 220 findings, 159 are fixed, 22 measured,
+    figures. T92.100's gate first stopped on two closing timings judged
+    on a single worst value and a three-launch sample; on the owner's
+    instruction they are judged by the median and p90 against ceilings
+    re-measured beside their baseline commits (`c3c9e02e`), and both
+    hold: re-measured, the baseline commits themselves failed the old
+    ceilings, which described that day's machine. Of 220 findings, 159 are fixed, 22 measured,
     6 decided against, 2 not reproduced, 3 fixed but unshown, 10 split
     and 18 open, each with its reason in the plan's appendix. Owed when
     the NVIDIA driver is back: a run without `--allow-skip`, T92.82's

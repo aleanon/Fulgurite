@@ -137,7 +137,7 @@ were added on 2026-10-15 to make the index whole; each plan's state is
 | [`plan-windows.md`](plan-windows.md) | more than one window, and none at all (uses S1 and D1 move d) | **done** (M89); closed with K89b fired |
 | [`plan-desktop-integration.md`](plan-desktop-integration.md) | desktop integration: context menus, the menu bar (D2), the tray | **done** (M90) |
 | [`plan-review-fixes-26ff183.md`](plan-review-fixes-26ff183.md) | verifying and fixing what the 26ff183 review found | **done** (M91, closed 2026-11-16, nothing open); its appendix is the per-finding ledger |
-| [`plan-goal-fixes-d06e7bec.md`](plan-goal-fixes-d06e7bec.md) | M92: the plan for the goal review's 146 findings, by root cause | **built**; twelve groups closed, group 12 green and stopped on two loaded figures for the owner (2026-11-21) |
+| [`plan-goal-fixes-d06e7bec.md`](plan-goal-fixes-d06e7bec.md) | M92: the plan for the goal review's 146 findings, by root cause | **done** 2026-11-22, `just ci-verify --allow-skip c3c9e02e`; the appendix holds every finding's status |
 | [`results-plan-review-m92.md`](results-plan-review-m92.md) | Seven-lens review of the M92 plan: 93 findings, 14 blocking | **applied** 2026-11-16; the plan's §6 records each finding's disposition |
 | [`seams-decision.md`](seams-decision.md) | M92/T92.4: the frame driver and its hooks, the stream two hosts hash, timers below std, fonts across a reload, the text-paint trait, the device canvas, and the order they impose | **live**, decided 2026-11-17; §1 and §2 built 2026-11-18 (T92.30's kill fired, T92.34 and T92.35 shipped), §3 by T92.31; each other decision carries its building task's kill | n/a |
 
