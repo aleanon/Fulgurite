@@ -1187,6 +1187,12 @@ found" section rather than silently replacing itself.
     (`docs/results-desktop-integration.md`, "K90c: the decorations
     return").
 
+- **M93 — `docs/plan-m92-cleanup.md`** (T93.0–T93.3): the four
+  defects M92 left open that a user can meet, R-g-close-74 (a deferred
+  present nothing wakes), -72 (a lost quit reply), -70 (a refused CPU
+  adapter's memory) and -53 (heap exhaustion on the `alloc` tier).
+  Started 2026-11-22 on the owner's word; **M62 starts after it closes.**
+
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
 `fulgurite_agent::harness::TestApp`) and T12.2 (golden images with a
