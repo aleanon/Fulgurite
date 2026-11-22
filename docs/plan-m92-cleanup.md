@@ -47,6 +47,23 @@ can exit before the reply is written. Show it red with an order (hold
 the transport's write until the loop has exited), then make the loop
 wait for the reply to be written, with a hang ceiling.
 
+*Checked 2026-11-22: the premise is false at `ea5dce3b`, and the task
+was stopped there.* `3cc32716` (M92/T92.100) fixed it, and M92's ledger
+row says so: the transport counts every request from its line read to
+its reply's last byte written (`ANSWERING`), and `run` calls
+`fulgurite_agent::transport::drain` with a 2 s ceiling after `run_app`
+returns. The showing is the one this task asks for, an order:
+`crates/fulgurite-agent/tests/transport.rs`,
+`a_reply_handed_over_before_the_process_ends_arrives`, holds the write
+with a 16 MiB reply its reader does not read for 500 ms (red at 0 B with
+the drain answering at once). It passes at `a0df46bb`. What that test
+does not reach is the window's own call: with the `drain` call in `run`
+deleted, nothing goes red deterministically (read, not injected).
+`scripts/live/launch.py`'s "app.quit was not answered" is the only check
+of a real window's quit reply, and it fails only when the race is lost,
+because an `app.quit` reply is a few bytes and fits the socket's
+buffers. That gap is reported, not built here.
+
 **T93.2 — R-g-close-70: a refused CPU adapter keeps the GPU instance's
 memory.** Under `Prefer::Auto` on a machine with only a CPU rasteriser,
 the window keeps about 117 MB more resident than a software build. Ask
