@@ -960,8 +960,11 @@ re-run cannot leave this prose behind.
   quoted.
 - **The machine line changed.** `/proc/cpuinfo` named an i9-14900K on
   2026-11-18. The method section above, and every other results
-  document, says i9-13900KF. The control arms are what makes the two
-  runs comparable at all, and they are why the table exists.
+  document, says i9-13900KF. The owner confirmed on 2026-11-22 that the
+  CPU was replaced a few days before, so every figure from 2026-11-18 on
+  is the i9-14900K's and every earlier one the i9-13900KF's. The control
+  arms are what makes the two runs comparable at all, and they are why
+  the table exists.
 - **Slint's row is large, and has had no second reader.** Its cost grows
   with N on a one-row change, so it is layout and not the raster of one
   row. A Slint application would use its virtualised list, which this

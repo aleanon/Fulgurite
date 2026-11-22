@@ -4397,7 +4397,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-52 | S4 | T92.100 | open | T92.96: seven more live scripts build between their legs, the shape of R-g-close-28 |
 | R-g-close-53 | S3 | T92.100 | open | T92.45: a frame on the alloc tier that outgrows the heap aborts the program, and the repeater window size cannot be lowered by the consumer |
 | R-g-close-54 | S4 | T92.50 | fixed | `73b80c28`; clippy with warnings denied failed on every Android target inside std's thread-local expansion; allowed on Android only, with the reason |
-| R-g-close-55 | S2 | T92.54 | open | T92.50, T92.54: an Android activity relaunch hangs the window; winit 0.30 and its master drop the destroy event; needs the owner's decision on a patched winit or GameActivity |
+| R-g-close-55 | S2 | T92.54 | open | T92.50, T92.54: an Android activity relaunch hangs the window; winit 0.30 and its master drop the destroy event; the owner decided on 2026-11-22 to leave it documented for now, neither a patched winit nor GameActivity |
 | R-g-close-56 | S2 | T92.50 | fixed | `4a087d52`; one device-wide property switched on the endpoint of every fulgurite app; one property per package, cleared by the drive |
 | R-g-close-57 | S2 | T92.95 | fixed | `50ff01f3`; under load a journal read queued behind a click answered from the frame before it (12 of 40 reads empty); reads draw the owed frame first, 0 of 40 |
 | R-g-close-58 | S4 | T92.100 | open | a sheet body was laid out 12 px below its parent once, in a loaded drive; not recurred, not shown red |
