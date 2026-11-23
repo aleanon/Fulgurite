@@ -553,14 +553,14 @@ fn measure(iters: usize, f: &mut impl FnMut() -> u64) -> (f64, f64, f64) {
     (blocks[BLOCKS / 2], blocks[0], blocks[BLOCKS - 1])
 }
 
-/// [`bench`], timed on **the thread's CPU clock** rather than the wall
+/// [`bench()`], timed on **the thread's CPU clock** rather than the wall
 /// clock — M62/T62.0 (`docs/plan-lss-selectors.md` §7.2 item 9).
 ///
 /// A preempted thread accrues no CPU time, so the load of a machine in
 /// use (the owner's rule of 2026-11-21, `docs/results-load-independence.md`)
 /// moves a block far less than it moves `Instant`. Each block is still a
 /// window over `iters / BLOCKS` calls, so the clock's own cost is
-/// amortised as in [`bench`]. Prints the 1-minute load beside the row.
+/// amortised as in [`bench()`]. Prints the 1-minute load beside the row.
 /// Returns `(median, min, max)` in ns per call, so a caller can
 /// interleave two arms and compare them.
 pub fn bench_cpu(label: &str, iters: usize, mut f: impl FnMut() -> u64) -> (f64, f64, f64) {
