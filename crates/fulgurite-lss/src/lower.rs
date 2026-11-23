@@ -278,16 +278,74 @@ pub const PROPERTIES: &[Property] = &[
     Property { name: "transition-duration", setter: "transition_ms", role_setter: None, takes: Takes::Millis },
 ];
 
-/// Names a CSS writer reaches for that v1 spells differently, or does
-/// not have: a hint the edit distance cannot find.
-const ALIASES: &[(&str, &str)] = &[
-    ("gap", "did you mean `spacing`?"),
-    ("radius", "did you mean `border-radius`?"),
-    ("background-color", "did you mean `background`?"),
-    ("shadow", "did you mean `box-shadow`?"),
-    ("margin", "v1 has no margin: `padding` on the parent, or `spacing` between siblings"),
-    ("opacity", "v1 has no opacity"),
+/// What an alias tells the author — M62/T62.4.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Alias {
+    /// The property `.lss` spells it as: `did you mean `…`?`.
+    Use(&'static str),
+    /// `.lss` has no such property; the hint says what to do instead.
+    Missing(&'static str),
+}
+
+/// **Names a CSS (or Lumen) writer reaches for that `.lss` spells
+/// differently, or does not have** — a hint the edit distance cannot find.
+/// Lumen's CSS alias table (`lumen-style/src/properties.rs`), adopted
+/// by M62/T62.4 and turned the right way round where the two disagree:
+/// Lumen's property is `shadow` and its alias `box-shadow`, so its row
+/// `box-shadow → shadow` would refuse a property this table accepts
+/// (`docs/plan-lss-selectors.md` §6 item 3). **An alias is an error with a
+/// suggestion, never accepted** — Lumen's reasoning, and it keeps one
+/// spelling per property. A misspelt alias is followed too:
+/// `background-colour` is near `background-color`, so it suggests
+/// `background`.
+///
+/// Two tests hold the table, ported from Lumen's: every `Use` names a
+/// property in [`PROPERTIES`], and no alias is itself a property, which is
+/// what catches a row left behind when a property lands (M63's `margin`
+/// and `opacity`).
+pub const ALIASES: &[(&str, Alias)] = &[
+    ("gap", Alias::Use("spacing")),
+    ("radius", Alias::Use("border-radius")),
+    ("background-color", Alias::Use("background")),
+    ("shadow", Alias::Use("box-shadow")),
+    ("margin", Alias::Missing("v1 has no margin: `padding` on the parent, or `spacing` between siblings")),
+    ("opacity", Alias::Missing("v1 has no opacity")),
+    // Lumen's physical inset longhands (its `inset-left` and so on): no
+    // positioning here, so the hint says that, rather than send the
+    // author to a Lumen name that is refused too.
+    ("left", Alias::Missing("v1 has no positioning: a node is placed by its parent's layout")),
+    ("top", Alias::Missing("v1 has no positioning: a node is placed by its parent's layout")),
+    ("right", Alias::Missing("v1 has no positioning: a node is placed by its parent's layout")),
+    ("bottom", Alias::Missing("v1 has no positioning: a node is placed by its parent's layout")),
+    ("inset", Alias::Missing("v1 has no positioning: a node is placed by its parent's layout")),
+    // Lumen's `mix-blend-mode → blend-mode`; neither exists here.
+    ("mix-blend-mode", Alias::Missing("v1 has no blend mode")),
+    ("blend-mode", Alias::Missing("v1 has no blend mode")),
 ];
+
+impl Alias {
+    fn hint(self) -> String {
+        match self {
+            Alias::Use(p) => format!("did you mean `{p}`?"),
+            Alias::Missing(h) => h.to_string(),
+        }
+    }
+}
+
+/// The hint for an unknown property: its alias, else the nearest
+/// property, else the nearest alias's hint — M62/T62.4. A property and an
+/// alias equally near go to the property.
+fn property_hint(name: &str) -> Option<String> {
+    if let Some((_, a)) = ALIASES.iter().find(|(n, _)| *n == name) {
+        return Some(a.hint());
+    }
+    let mut names: Vec<&str> = PROPERTIES.iter().map(|p| p.name).collect();
+    let n_props = names.len();
+    names.extend(ALIASES.iter().map(|(n, _)| *n));
+    let near = did_you_mean(name, &names)?;
+    let k = names.iter().position(|n| *n == near)?;
+    Some(if k < n_props { format!("did you mean `{near}`?") } else { ALIASES[k - n_props].1.hint() })
+}
 
 /// Parse and lower `src`: every error, or the sheet.
 pub fn compile(src: &str) -> Result<Sheet, Vec<Error>> {
@@ -429,15 +487,7 @@ impl<'a> Lower<'a> {
 
     fn declaration(&mut self, d: &ast::Declaration) -> Option<Setter> {
         let Some(prop) = PROPERTIES.iter().find(|p| p.name == d.property) else {
-            let hint = ALIASES
-                .iter()
-                .find(|(n, _)| *n == d.property)
-                .map(|(_, h)| h.to_string())
-                .or_else(|| {
-                    let names: Vec<&str> = PROPERTIES.iter().map(|p| p.name).collect();
-                    did_you_mean(&d.property, &names).map(|n| format!("did you mean `{n}`?"))
-                });
-            let msg = match hint {
+            let msg = match property_hint(&d.property) {
                 Some(h) => format!("unknown property `{}`; {h}", d.property),
                 None => format!("unknown property `{}`", d.property),
             };

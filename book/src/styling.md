@@ -340,6 +340,13 @@ error: app.lss:1:1: compound selector `.value.pos`: v1 takes one simple selector
 error[E0080]: evaluation panicked: app.lss:2:1: `#titel` names no node -- there is no `#[widget_id("titel")]` in `Ui` ...
 ```
 
+A CSS name `.lss` spells differently is refused with the spelling it
+wants, never accepted: `gap` suggests `spacing`, `background-color`
+suggests `background`, and a misspelling of one of those is followed to
+the same place (`background-colour` suggests `background`). A CSS name
+`.lss` has no property for (`margin`, `opacity`, `left`) says so. One
+spelling per property is the point.
+
 Everything Lumen's grammar has beyond v1 — compound selectors,
 combinators, `:state`, `@media`, `@keyframes`, `@theme` — is **refused
 with its own message, not ignored**: a sheet that silently dropped a rule

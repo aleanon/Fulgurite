@@ -288,6 +288,12 @@ fn comma_lists_and_sheets_lower_in_declaration_order() {
 const REFUSED_LOWERING: &[(&str, &str, &str, u32, u32)] = &[
     ("unknown property", "#t {\n    colour: #ffffff;\n}", "unknown property `colour`; did you mean `color`?", 2, 5),
     ("css alias", "#t { gap: 4px; }", "unknown property `gap`; did you mean `spacing`?", 1, 6),
+    // M62/T62.4: Lumen's rows, and a misspelt alias followed to its target.
+    ("misspelt alias", "#t { background-colour: #fff000; }", "unknown property `background-colour`; did you mean `background`?", 1, 6),
+    ("lumen's shadow", "#t { shadow: 4px; }", "unknown property `shadow`; did you mean `box-shadow`?", 1, 6),
+    ("inset longhand", "#t { left: 4px; }", "unknown property `left`; v1 has no positioning", 1, 6),
+    ("blend mode", "#t { mix-blend-mode: multiply; }", "unknown property `mix-blend-mode`; v1 has no blend mode", 1, 6),
+    ("missing, misspelt", "#t { margn: 4px; }", "unknown property `margn`; v1 has no margin", 1, 6),
     ("colour given px", "#t { color: 12px; }", "`color` takes a colour", 1, 13),
     ("length keyword", "#t { width: wide; }", "`width` takes a length", 1, 13),
     ("px without unit", "#t { font-size: 12; }", "`font-size` takes a length in px", 1, 17),
@@ -395,14 +401,57 @@ fn t62_3_a_theme_block_is_accepted() {
     assert!(r.is_ok(), "{:?}", r.err().map(|e| e.iter().map(|e| e.at("t.lss")).collect::<Vec<_>>()));
 }
 
-/// T62.4: a misspelt alias is followed to the property it names.
+/// T62.4: a misspelt alias is followed to the property it names, and
+/// the properties an alias points at still parse.
 #[test]
-#[ignore = "red until T62.4"]
 fn t62_4_a_misspelt_alias_suggests_the_property() {
     let e = compile("#t { background-colour: #ffffff; }").expect_err("an unknown property");
     let shown: Vec<String> = e.iter().map(|e| e.at("t.lss")).collect();
+    println!("{shown:?}");
     assert!(
         e.iter().any(|e| e.msg.contains("did you mean `background`?")),
         "no suggestion of `background`: {shown:?}"
     );
+    // The accepting direction: the real spellings parse, `box-shadow`
+    // first, because Lumen's table has it the other way round.
+    let s = lowered("#t { border-radius: 4px; box-shadow: 12px; background: #ffffff; spacing: 2px; }");
+    assert_eq!(
+        s.base[0].setters.iter().map(|x| x.method).collect::<Vec<_>>(),
+        ["radius", "shadow", "background", "spacing"]
+    );
+}
+
+// Ported from Lumen's `properties.rs` (M62/T62.4, `docs/plan-lss-selectors.md`
+// §6 item 3): the alias table points only at real properties, and never
+// shadows one. M63 adds `margin` and `opacity`; the second test is what
+// makes it delete their rows.
+
+/// Every `Use` alias names a real property, or the hint sends the author
+/// somewhere that is refused too.
+#[test]
+fn every_alias_targets_a_known_property() {
+    use crate::lower::{Alias, ALIASES};
+    let mut checked = 0;
+    for (alias, a) in ALIASES {
+        if let Alias::Use(p) = a {
+            checked += 1;
+            assert!(PROPERTIES.iter().any(|q| q.name == *p), "`{alias}` suggests `{p}`, which is not a property");
+        }
+    }
+    println!("{checked} of {} aliases name a property", ALIASES.len());
+    assert!(checked >= 4, "setup: only {checked} `Use` aliases were checked");
+}
+
+/// No alias is a real property: a row left behind when the property lands
+/// would refuse a declaration that works.
+#[test]
+fn no_alias_shadows_a_real_property() {
+    use crate::lower::ALIASES;
+    for (alias, _) in ALIASES {
+        assert!(
+            !PROPERTIES.iter().any(|p| p.name == *alias),
+            "`{alias}` is a real property now -- remove it from ALIASES"
+        );
+    }
+    println!("{} aliases, none a property", ALIASES.len());
 }

@@ -203,6 +203,19 @@ keeps one spelling per property.
 **Gate:** `background-colour` suggests `background`, and
 `border-radius` still parses. **Injection:** return no suggestion.
 
+**Built 2026-11-23.** `ALIASES` (`crates/fulgurite-lss/src/lower.rs`)
+became a table of `Alias::Use(property)` and `Alias::Missing(hint)`,
+with Lumen's rows added: its four inset longhands, `inset` and its
+blend mode, each as a `Missing` row because neither exists here, and its
+`background-color` row, already present. Its `box-shadow` row was not
+copied, as §6 item 3 says. An unknown name is matched by edit distance
+against the properties and then the aliases, and an alias match gives
+that alias's hint. Lumen's two tests are ported:
+`every_alias_targets_a_known_property` and
+`no_alias_shadows_a_real_property`. With no suggestion returned, the
+gate and 7 of 36 refusal rows fail. With Lumen's `box-shadow` row copied
+verbatim, both ported tests fail by name.
+
 ### Part B — the cascade
 
 #### T62.5 — compound selectors
