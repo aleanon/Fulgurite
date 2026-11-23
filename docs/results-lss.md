@@ -315,6 +315,25 @@ order check (`Stylesheet::new`) is evaluated in the firmwares' `const`
 sheet and links nothing: `.rodata` did not move, and K1's parity holds
 (`fixtures/embedded`'s `SHEET` is a `const Stylesheet` both ways).
 
+### K2 — build time
+
+`just bench-lock ./scripts/lss_build_cost.sh 8` at `fb0e7b5c`, LOADED
+(load 7.45 before, 7.35 after):
+
+| crate | hand | const | macro | `include_lss!` adds | of which checks | of which the macro |
+|---|---:|---:|---:|---:|---:|---:|
+| tally (30 checks) | 536 ms (502–568) | 538 ms (491–635) | 544 ms (506–636) | +8 ms | +2 | +6 |
+| showcase (58 checks) | 1,556 ms (1,497–1,615) | 1,602 ms (1,556–1,711) | 1,603 ms (1,566–1,638) | **+47 ms** | +46 | +0 |
+
+**K2 holds** at +47 ms of 100, inside the M62-start reading's +60 and its
+spread: the showcase's sheet has no compound, so the per-part loop adds
+no assertion, and the order assert the expansion now carries
+(`Stylesheet::new` over the emitted rules, once per `include_lss!`) is
+not visible at this resolution. The co-occurrence check the design record
+allowed if K2 had margin was not added: it needs a table walk per
+compound in `const` evaluation, the showcase has no compound to price it
+on, and `W1010` reports the case.
+
 ### The stack
 
 `just stack`, `size` profile: every row identical to the baseline above
