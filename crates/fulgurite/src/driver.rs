@@ -237,7 +237,7 @@ pub trait Hooks<A: App, I: Invalidation> {
     /// **Also asked whenever the pointer, the press or the focus moves**
     /// (M62/T62.7a), for the state re-cascade, so it should not walk the
     /// rules: a `const` sheet is one already, and a host that owns its
-    /// rules keeps them in a [`SheetBuf`](crate::style::SheetBuf).
+    /// rules keeps them in a `style::SheetBuf` (an `alloc` type, so not linked from the leaf tier).
     fn sheet(&self) -> crate::style::Stylesheet<'_>;
     /// The tree is laid out and placed, and paint is next: `window` is
     /// the logical viewport, and `sink` is about to receive the frame —

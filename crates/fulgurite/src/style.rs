@@ -1222,7 +1222,7 @@ impl StateSet {
 ///
 /// **And the widget states the styles were cascaded under** (M62/T62.7b):
 /// a borrowed snapshot, sorted by node, of every main-table node a
-/// widget-state compound names ([`WidgetStates`], which the host keeps).
+/// widget-state compound names (`WidgetStates`, which the host keeps on the `alloc` tier).
 /// The matcher reads the snapshot and never the tree, so a cascade entry
 /// takes no tree for it, and a sheet with no widget state never meets it.
 /// [`Interaction::of`] has none; [`Interaction::with_widgets`] lends one.
