@@ -358,7 +358,7 @@ impl<R: Retention> Rig<R> {
         app.ui.rows.items = items;
         let mut styles = pass::default_styles(&app.ui);
         // The same sheet the host gets, cascaded once: table and arenas.
-        fulgurite::style::cascade_deep(&mut app.ui, &sheet(), &mut styles);
+        fulgurite::style::cascade_deep(&mut app.ui, fulgurite::style::Stylesheet::new(&sheet()), &mut styles);
         Rig {
             styles,
             states: vec![NodeState::default(); <Ui as Widget>::NODE_COUNT],
@@ -406,7 +406,7 @@ impl<R: Retention> Rig<R> {
         if wrote {
             fulgurite::style::cascade_arenas_deep(
                 &mut self.app.ui,
-                &sheet(),
+                fulgurite::style::Stylesheet::new(&sheet()),
                 &fulgurite::style::Palette::LIGHT,
             );
         }

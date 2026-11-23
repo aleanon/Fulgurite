@@ -252,7 +252,9 @@ fn main() {
     let mut styles = pass::default_styles(&ui);
     fulgurite::style::cascade_deep(
         &mut ui,
-        &[
+        // Two `Kind` rules: equal specificity, so already in the order a
+        // `Stylesheet` checks (M62/T62.5).
+        fulgurite::style::Stylesheet::new(&[
             // The **list node**, not its parent: `List::paint` clips to
             // `rect_of(&st[i])` on its own state, so pinning the column
             // above it leaves the content-dependent width in place. Pinning
@@ -261,7 +263,7 @@ fn main() {
             // until this line named the right node.
             Rule::new(Selector::Kind("list"), Patch::new().width(Length::Fixed(W as f32))),
             Rule::new(Selector::Kind("Ui"), Patch::new().width(Length::Fixed(W as f32))),
-        ],
+        ]),
         &mut styles,
     );
     let mut st = vec![fulgurite::NodeState::default(); Ui::NODE_COUNT];
