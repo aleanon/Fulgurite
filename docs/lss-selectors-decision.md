@@ -26,7 +26,7 @@ and `shell/` is `crates/fulgurite-shell/src/`.
 | T62.6 | a combinator across a `Repeat`/`List` row | **pass the arena owner's position into the arena cascade** (option a), so the chain continues from the template's root to the owner and up the main table | option (a) over (b): 0 B on every gated firmware, +36 to +56 B on the `alloc` tier (a record), +50 ns per template cascade; the chain matcher itself is +224 B (K4: 550 B); a descendant sheet ×1.42–1.49 (K62.2: 2×) |
 | T62.7 | `:state` on rows | **v1 is main-table nodes only**, split as planned: input states (T62.7a), then widget states (T62.7b). A state rule whose subject names only a row template is refused at build time | an arena's style row is per *template*, so a row's state cannot be a style without per-instance rows: 84 B × template nodes × materialized rows, against 84 B × template nodes today |
 
-Three owner questions are in §4. Two findings made on the way, both
+Three owner questions are in §4, all answered on 2026-11-23. Two findings made on the way, both
 about gates, are in §5.
 
 ## 0. The probes
@@ -419,10 +419,22 @@ is M64's to plan (§4, Q3).
   bit `pressed_dim` reads, so K62.3 compares like with like. `capture`
   is a drag's hold, and it outlives the press shade on a slider dragged
   off its track.
-- **`:hovered` is the hit node only**, the node `hover_dim` shades. It
-  is not its ancestors, as in CSS. A hover move would otherwise
-  re-cascade every ancestor's subtree, which is the whole path to the
-  root (§4, Q2).
+- **`:hovered` is the hit node and every ancestor of it, as in CSS**
+  (the owner, 2026-11-23, §4 Q2). This record first said:
+
+  > **`:hovered` is the hit node only**, the node `hover_dim` shades. It
+  > is not its ancestors, as in CSS. A hover move would otherwise
+  > re-cascade every ancestor's subtree, which is the whole path to the
+  > root (§4, Q2).
+
+  The owner overturned it, and its cost argument was wrong. A move
+  changes the hovered bit only on the nodes that enter or leave the
+  hovered path, which are the ancestors below the old and new hit nodes'
+  common ancestor. Of those, only a node that some `:hovered` compound
+  names (in its subject or in an ancestor step) can change its style or
+  a descendant's. So only those nodes' subtrees are re-cascaded, and a
+  move within a card re-cascades nothing above the card. The trigger
+  below re-cascades exactly that set.
 - **The trigger.** Where `track_hover`, `release_press` and the focus
   publish change a bit, the old and new indices are already in hand.
   After dispatch, a host whose sheet uses an input-state bit re-cascades
@@ -510,6 +522,10 @@ Those fields are M63's to budget (K63.1), not M62's.
 
 ## 4. Questions for the owner
 
+*All three were answered by the owner on 2026-11-23: Q1 yes (it is
+covered by M92's D4, so API breaks are free, and every call site moves
+in the same commit), Q2 the other way (CSS behaviour), Q3 yes.*
+
 - **Q1 (T62.5).** May T62.5 make specificity order a property of the
   sheet? `include_lss!` and the reader sort, and a hand-written sheet out
   of order is refused when it is built. It is an API break over every
@@ -517,15 +533,23 @@ Those fields are M63's to budget (K63.1), not M62's.
   yes (O4).** The alternative is O3: no break, a cold exact fallback for
   an unsorted sheet that ran ×5.7 on a 111-rule sheet, and +208 B more
   firmware.
+  **Taken 2026-11-23: yes (O4).** M92's D4 makes the break free.
 - **Q2 (T62.7a).** May `:hovered` match the hit node only, the node
   `hover_dim` shades, rather than its ancestors as in CSS? **Recommended:
   yes for v1.** Ancestor hover means a re-cascade of every ancestor's
   subtree per move, which is the whole path to the root, and K62.3 would
   judge exactly that.
+  **Taken 2026-11-23, the other way: CSS behaviour.** The hit node and
+  all its ancestors are hovered. The cost argument above was wrong:
+  only nodes whose hovered bit changed and that a `:hovered` compound
+  names are re-cascaded (§3.3). T62.5's and T62.6's matcher tests a
+  compound at any position on the ancestor path, so a state part on an
+  ancestor step reads that ancestor's bit.
 - **Q3 (T62.7).** May state rules on `Repeat`/`List` rows be deferred to
   M64, with rows keeping their widget-painted selection and hover?
   **Recommended: yes.** Rows need per-instance style rows or a paint-time
   lowering, and either is a design of its own (§3.2).
+  **Taken 2026-11-23: yes.**
 
 ## 5. Found on the way
 
