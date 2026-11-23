@@ -15,9 +15,7 @@
 // `std` feature is off (M13/T13.1), and absent entirely without the
 // `alloc` feature (T13.4).
 #[cfg(feature = "alloc")]
-// The cascade witness (debug + alloc) is the only user now that the
-// arena walk is gated.
-#[cfg(all(debug_assertions, feature = "alloc"))]
+// The cascade witness (debug + alloc) and `SheetBuf` (M62/T62.7a) use it.
 use alloc::vec::Vec;
 
 use crate::desc::NodeDesc;
@@ -1069,7 +1067,9 @@ impl Default for Palette {
 
 /// What a rule matches on: id, class and kind, the three axes Lumen's
 /// `.lss` cascade uses too, all static per node, so matching is a table
-/// scan with no allocation.
+/// scan with no allocation; and, in a compound, a state
+/// ([`Simple::State`], M62/T62.7a), read from the [`Interaction`] the
+/// cascade is handed.
 ///
 /// The four simple variants are one part each. [`Selector::Complex`] is a
 /// compound of several (`#card.wide`, `button.primary`), held by
@@ -1102,13 +1102,195 @@ pub enum Selector {
 }
 
 /// One part of a [`Complex`] selector: [`Selector`]'s four simple
-/// variants.
+/// variants, and a [`StateSet`] (M62/T62.7a).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Simple {
     Id(&'static str),
     Class(&'static str),
     Kind(&'static str),
     Any,
+    /// `:hovered`, `:pressed`, `:focused`, `:focus-visible`: every state
+    /// in the set holds on the node, as the cascade's [`Interaction`]
+    /// says. Counts as a class in the specificity, as in CSS. **Main-table
+    /// nodes only**: an arena's template is styled once for every row, so
+    /// the arena cascade treats every state as unmet
+    /// (`docs/lss-selectors-decision.md` §3).
+    State(StateSet),
+}
+
+/// **The states a `:state` part names** — M62/T62.7a
+/// (`docs/lss-selectors-decision.md` §3.3). A bitset, so one part can name
+/// several and a sheet can say, once, which it uses at all
+/// ([`Stylesheet::states`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct StateSet(u16);
+
+impl StateSet {
+    /// No state.
+    pub const NONE: StateSet = StateSet(0);
+    /// `:hovered` — the pointer is over the node **or over a descendant
+    /// of it**, as CSS's `:hover` (the owner, 2026-11-23): the hit node
+    /// and every ancestor of it.
+    pub const HOVERED: StateSet = StateSet(1);
+    /// `:pressed` — the node holds the press latch
+    /// ([`InputState::pressed`](crate::event::InputState::pressed), the
+    /// index of [`NodeState::pressed`](crate::desc::NodeState::pressed)'s
+    /// bit). The node only, not its ancestors, and not `capture`: a drag
+    /// that leaves its track keeps the capture and drops the press shade.
+    pub const PRESSED: StateSet = StateSet(2);
+    /// `:focused` — the node holds keyboard focus. The node only, as
+    /// CSS's `:focus`; the ancestor form (`:focus-within`) is not built.
+    pub const FOCUSED: StateSet = StateSet(4);
+    /// `:focus-visible` — focused, and the focus came from the keyboard
+    /// ([`InputState::focus_visible`](crate::event::InputState::focus_visible)).
+    pub const FOCUS_VISIBLE: StateSet = StateSet(8);
+    /// The input states, which the host re-cascades on
+    /// ([`restyle_states`]).
+    pub const INPUT: StateSet = StateSet(1 | 2 | 4 | 8);
+
+    /// The raw bits.
+    pub const fn bits(self) -> u16 {
+        self.0
+    }
+    pub const fn union(self, other: StateSet) -> StateSet {
+        StateSet(self.0 | other.0)
+    }
+    pub const fn intersects(self, other: StateSet) -> bool {
+        self.0 & other.0 != 0
+    }
+    pub const fn contains(self, other: StateSet) -> bool {
+        self.0 & other.0 == other.0
+    }
+    pub const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+    /// How many states: what the set adds to a selector's specificity.
+    pub const fn len(self) -> u16 {
+        self.0.count_ones() as u16
+    }
+}
+
+/// **Where the pointer, the press and the focus are**, as the cascade
+/// reads them for a `:state` part — M62/T62.7a
+/// (`docs/lss-selectors-decision.md` §3.3). Main-table indices, from
+/// [`InputState`](crate::event::InputState) ([`Interaction::of`]).
+///
+/// A host cascades under the interaction in force, so a sheet set or a
+/// palette changed while the pointer is over a `:hovered` node keeps that
+/// node's hovered style; the driver re-cascades what a change of it
+/// reaches ([`restyle_states`]). [`Interaction::NONE`] is a tree nothing
+/// has touched: every state unmet, which is what a cascade with no input
+/// (a firmware's first frame, a test) means.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Interaction {
+    // `u32::MAX` for none: 16 B where three `Option<u32>` were 28, and the
+    // firmware links this as a constant (`docs/results-lss.md`,
+    // "M62/T62.7a").
+    hovered: u32,
+    pressed: u32,
+    focus: u32,
+    focus_visible: bool,
+    /// Every state holds on every node: the sheet lint's question, "can
+    /// this rule match anything", which no single interaction answers.
+    all: bool,
+}
+
+/// [`Interaction`]'s "no node".
+const NO_NODE: u32 = u32::MAX;
+
+const fn node_or_none(n: Option<u32>) -> u32 {
+    match n {
+        Some(n) => n,
+        None => NO_NODE,
+    }
+}
+
+const fn some_node(n: u32) -> Option<u32> {
+    if n == NO_NODE {
+        None
+    } else {
+        Some(n)
+    }
+}
+
+impl Default for Interaction {
+    fn default() -> Self {
+        Interaction::NONE
+    }
+}
+
+impl Interaction {
+    /// Nothing hovered, pressed or focused.
+    pub const NONE: Interaction = Interaction::new(None, None, None, false);
+    /// Every state holds — the lint's (`lint_sheet_deep`).
+    const ALL: Interaction = Interaction { all: true, ..Interaction::NONE };
+
+    /// The hit node, the press latch's node, the focused node, and whether
+    /// focus is the keyboard's.
+    pub const fn new(hovered: Option<u32>, pressed: Option<u32>, focus: Option<u32>, focus_visible: bool) -> Interaction {
+        Interaction {
+            hovered: node_or_none(hovered),
+            pressed: node_or_none(pressed),
+            focus: node_or_none(focus),
+            focus_visible,
+            all: false,
+        }
+    }
+
+    /// The interaction `input` holds.
+    pub fn of(input: &crate::event::InputState) -> Interaction {
+        Interaction::new(input.hovered, input.pressed, input.focus, input.focus_visible)
+    }
+
+    pub const fn hovered(&self) -> Option<u32> {
+        some_node(self.hovered)
+    }
+    pub const fn pressed(&self) -> Option<u32> {
+        some_node(self.pressed)
+    }
+    pub const fn focus(&self) -> Option<u32> {
+        some_node(self.focus)
+    }
+    pub const fn focus_visible(&self) -> bool {
+        self.focus_visible
+    }
+
+    /// Whether every state of `set` holds on node `i` of `table`, the
+    /// main table. `:hovered` walks up from the hit node: `i` is hovered
+    /// when it is the hit node or an ancestor of it. A table is in
+    /// pre-order, so a parent's index is below its child's, and the walk
+    /// stops once it passes under `i`.
+    fn holds(&self, set: StateSet, table: &[NodeDesc], i: usize) -> bool {
+        if self.all {
+            return true;
+        }
+        // `i` is an index into a table, so it is never `NO_NODE`.
+        let at = i as u32;
+        if set.intersects(StateSet::PRESSED) && self.pressed != at {
+            return false;
+        }
+        if set.intersects(StateSet::FOCUSED.union(StateSet::FOCUS_VISIBLE)) && self.focus != at {
+            return false;
+        }
+        if set.intersects(StateSet::FOCUS_VISIBLE) && !self.focus_visible {
+            return false;
+        }
+        if set.intersects(StateSet::HOVERED) {
+            let mut k = self.hovered as usize;
+            if k >= table.len() {
+                return false;
+            }
+            while k > i {
+                let p = table[k].parent;
+                if p == crate::desc::NO_PARENT {
+                    return false;
+                }
+                k = p as usize;
+            }
+            return k == i;
+        }
+        true
+    }
 }
 
 /// How a [`Step`] reaches its node from the one after it: the parent
@@ -1167,6 +1349,9 @@ pub struct Complex {
     ancestors: &'static [Step],
     key: u16,
     needs: u8,
+    /// Every state any part names, the subject's and the steps' — what
+    /// [`Stylesheet::states`] unions (M62/T62.7a).
+    states: StateSet,
 }
 
 /// The key bits of one id, class and kind part: five bits each,
@@ -1199,7 +1384,8 @@ impl Complex {
     /// with no combinator has no steps: `Complex::new(&[..], &[])`.
     ///
     /// The specificity is the count of id, class and kind parts over the
-    /// whole selector, steps included, as in CSS, five bits each and
+    /// whole selector, steps included, as in CSS — a state counts as a
+    /// class, one per state (M62/T62.7a) — five bits each and
     /// **saturating at 31** — the `.lss` lowering refuses a selector with
     /// more than 31 parts of one class, so only a hand-written selector can
     /// saturate. What a node must carry to match ([`Selector`]'s skip) is
@@ -1209,10 +1395,10 @@ impl Complex {
             panic!("a selector has at most 8 steps (`style::MAX_STEPS`): the matcher recurses once per step");
         }
         let mut counts = [0u16; 3];
-        count_parts(subject, &mut counts);
+        let mut states = count_parts(subject, &mut counts);
         let mut k = 0;
         while k < ancestors.len() {
-            count_parts(ancestors[k].parts, &mut counts);
+            states = states.union(count_parts(ancestors[k].parts, &mut counts));
             k += 1;
         }
         let mut needs = 0u8;
@@ -1225,12 +1411,12 @@ impl Complex {
                     }
                 }
                 Simple::Class(_) => needs |= NEEDS_CLASS,
-                Simple::Kind(_) | Simple::Any => {}
+                Simple::Kind(_) | Simple::Any | Simple::State(_) => {}
             }
             i += 1;
         }
         let key = sat(counts[0]) * KEY_ID + sat(counts[1]) * KEY_CLASS + sat(counts[2]) * KEY_KIND;
-        Complex { subject, ancestors, key, needs }
+        Complex { subject, ancestors, key, needs, states }
     }
 
     /// The subject's parts, in the order written.
@@ -1242,10 +1428,17 @@ impl Complex {
     pub const fn ancestors(&self) -> &'static [Step] {
         self.ancestors
     }
+
+    /// Every state a part names, in the subject or in a step.
+    pub const fn states(&self) -> StateSet {
+        self.states
+    }
 }
 
-/// Add `parts`' id, class and kind counts to `counts`.
-const fn count_parts(parts: &[Simple], counts: &mut [u16; 3]) {
+/// Add `parts`' id, class and kind counts to `counts` — a state counts as
+/// a class, one per state, as in CSS — and answer the states they name.
+const fn count_parts(parts: &[Simple], counts: &mut [u16; 3]) -> StateSet {
+    let mut states = StateSet::NONE;
     let mut i = 0;
     while i < parts.len() {
         match parts[i] {
@@ -1253,9 +1446,14 @@ const fn count_parts(parts: &[Simple], counts: &mut [u16; 3]) {
             Simple::Class(_) => counts[1] += 1,
             Simple::Kind(_) => counts[2] += 1,
             Simple::Any => {}
+            Simple::State(s) => {
+                counts[1] += s.len();
+                states = states.union(s);
+            }
         }
         i += 1;
     }
+    states
 }
 
 impl Selector {
@@ -1454,7 +1652,7 @@ impl Patch {
 
     /// The padding edges this patch sets, as `(bit, value)` in
     /// left, right, top, bottom order — what the repair checks read.
-    fn padding_set(&self) -> [(bool, f32); 4] {
+    const fn padding_set(&self) -> [(bool, f32); 4] {
         let (m, e) = (self.padding_sides, self.padding);
         [
             (m & Patch::LEFT != 0, e.left),
@@ -1716,7 +1914,7 @@ pub fn sixteenths(ratio: f32) -> u8 {
 
 /// A length that can be laid out (M55/T55.5).
 #[inline]
-fn ok(v: f32) -> bool {
+const fn ok(v: f32) -> bool {
     v.is_finite()
 }
 
@@ -1724,7 +1922,7 @@ fn ok(v: f32) -> bool {
 /// is no negative-margin model, and hit testing assumes a child lies
 /// inside its parent.
 #[inline]
-fn ok_edge(v: f32) -> bool {
+const fn ok_edge(v: f32) -> bool {
     v.is_finite() && v >= 0.0
 }
 
@@ -1770,14 +1968,29 @@ impl Patch {
     /// it is linked into every build that cascades, firmware included,
     /// and the field names `repairs` reports are the lint's, not the
     /// frame's (`scripts/check_text.sh` bounds what a stylesheet costs).
-    pub fn needs_repair(&self) -> bool {
-        let len = |l: Option<Length>| matches!(l, Some(Length::Fixed(x)) if !ok(x));
-        let val = |v: Option<f32>| matches!(v, Some(x) if !ok(x));
+    ///
+    /// A `const fn` since M62/T62.7a: a [`Stylesheet`] asks it once per
+    /// rule when it is built, so a `const` sheet answers at compile time
+    /// and the cascade never asks per call.
+    pub const fn needs_repair(&self) -> bool {
+        const fn len(l: Option<Length>) -> bool {
+            matches!(l, Some(Length::Fixed(x)) if !ok(x))
+        }
+        const fn val(v: Option<f32>) -> bool {
+            matches!(v, Some(x) if !ok(x))
+        }
+        // Only the sides the patch sets (M62/T62.1): an unset side is 0.0
+        // and never applied.
+        let sides = self.padding_set();
+        let mut bad_side = false;
+        let mut k = 0;
+        while k < sides.len() {
+            bad_side |= sides[k].0 && !ok_edge(sides[k].1);
+            k += 1;
+        }
         len(self.width)
             || len(self.height)
-            // Only the sides the patch sets (M62/T62.1): an unset side
-            // is 0.0 and never applied.
-            || self.padding_set().iter().any(|&(set, v)| set && !ok_edge(v))
+            || bad_side
             // Negative too, as a padding edge (M91, R-core-style-3): a
             // gap below zero places each child back over the one before
             // it, and the last outside its parent.
@@ -1942,11 +2155,20 @@ impl Rule {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stylesheet<'a> {
     rules: &'a [Rule],
+    /// Every state a rule names (M62/T62.7a), found by the walk that checks
+    /// the order: what tells a host whether an interaction can restyle
+    /// anything at all, without asking the rules.
+    states: StateSet,
+    /// Whether any rule carries a length the cascade repairs
+    /// ([`Patch::needs_repair`]), found by the same walk (M62/T62.7a): the
+    /// cascade asked every rule this on every call, which a re-cascade of
+    /// one node paid in full.
+    repair: bool,
 }
 
 impl Stylesheet<'static> {
     /// No rules.
-    pub const EMPTY: Stylesheet<'static> = Stylesheet { rules: &[] };
+    pub const EMPTY: Stylesheet<'static> = Stylesheet { rules: &[], states: StateSet::NONE, repair: false };
 }
 
 impl<'a> Stylesheet<'a> {
@@ -1954,18 +2176,19 @@ impl<'a> Stylesheet<'a> {
     /// the first two rules out of order — at build time when evaluated in
     /// a `const`. A sheet whose order is not known: [`Stylesheet::sort`].
     pub const fn new(rules: &'a [Rule]) -> Stylesheet<'a> {
-        if let Some(k) = out_of_order(rules) {
+        let (disorder, states, repair) = scan(rules);
+        if let Some(k) = disorder {
             disorder_panic(rules, k);
         }
-        Stylesheet { rules }
+        Stylesheet { rules, states, repair }
     }
 
     /// `rules` when they are in order, or the index of the first rule
     /// that is less specific than the one before it.
     pub const fn checked(rules: &'a [Rule]) -> Result<Stylesheet<'a>, usize> {
-        match out_of_order(rules) {
-            Some(k) => Err(k),
-            None => Ok(Stylesheet { rules }),
+        match scan(rules) {
+            (Some(k), _, _) => Err(k),
+            (None, states, repair) => Ok(Stylesheet { rules, states, repair }),
         }
     }
 
@@ -1981,12 +2204,20 @@ impl<'a> Stylesheet<'a> {
                 j -= 1;
             }
         }
-        Stylesheet { rules }
+        let (_, states, repair) = scan(rules);
+        Stylesheet { rules, states, repair }
     }
 
     /// The rules, in cascade order.
     pub const fn rules(&self) -> &'a [Rule] {
         self.rules
+    }
+
+    /// **Every state any rule names** — M62/T62.7a. Empty for a sheet
+    /// with no `:state` part, which is what lets a host skip the state
+    /// re-cascade outright ([`restyle_states`]).
+    pub const fn states(&self) -> StateSet {
+        self.states
     }
 }
 
@@ -1997,16 +2228,78 @@ impl core::ops::Deref for Stylesheet<'_> {
     }
 }
 
-/// The first `k` with `rules[k]` less specific than `rules[k - 1]`.
-const fn out_of_order(rules: &[Rule]) -> Option<usize> {
-    let mut k = 1;
+/// **A stylesheet a host owns**: the rules, sorted when they are taken,
+/// and what [`Stylesheet`] learns of them — M62/T62.7a.
+///
+/// [`Stylesheet::new`] checks the order and asks every rule what it names
+/// and whether it needs repair, which for a `const` sheet happens at
+/// compile time and for a run-time one on every call. A host asked for its
+/// sheet on every pointer move (the driver's state re-cascade,
+/// [`restyle_states`]) paid that walk each time — 0.8 µs on the
+/// showcase's 132 rules (`docs/results-lss.md`, "M62/T62.7a"). This keeps
+/// the answers beside the rules, so [`SheetBuf::sheet`] is a copy, and
+/// the only way to change the rules ([`SheetBuf::set`]) walks them again.
+#[cfg(feature = "alloc")]
+#[derive(Clone, Debug, PartialEq)]
+pub struct SheetBuf {
+    rules: Vec<Rule>,
+    states: StateSet,
+    repair: bool,
+}
+
+#[cfg(feature = "alloc")]
+impl Default for SheetBuf {
+    fn default() -> Self {
+        SheetBuf { rules: Vec::new(), states: StateSet::NONE, repair: false }
+    }
+}
+
+#[cfg(feature = "alloc")]
+impl SheetBuf {
+    /// No rules.
+    pub fn new() -> SheetBuf {
+        SheetBuf::default()
+    }
+
+    /// Take `rules`, in any order: copied, and put in ascending
+    /// specificity by [`Stylesheet::sort`].
+    pub fn set(&mut self, rules: &[Rule]) {
+        self.rules.clear();
+        self.rules.extend_from_slice(rules);
+        let s = Stylesheet::sort(&mut self.rules);
+        (self.states, self.repair) = (s.states, s.repair);
+    }
+
+    /// The sheet, in cascade order, without walking it.
+    pub fn sheet(&self) -> Stylesheet<'_> {
+        Stylesheet { rules: &self.rules, states: self.states, repair: self.repair }
+    }
+
+    /// The rules, in cascade order.
+    pub fn rules(&self) -> &[Rule] {
+        &self.rules
+    }
+}
+
+/// The first `k` with `rules[k]` less specific than `rules[k - 1]`, every
+/// state the rules name, and whether any needs the cascade's repair: one
+/// walk.
+const fn scan(rules: &[Rule]) -> (Option<usize>, StateSet, bool) {
+    let mut disorder = None;
+    let mut states = StateSet::NONE;
+    let mut repair = false;
+    let mut k = 0;
     while k < rules.len() {
-        if rules[k].selector.specificity() < rules[k - 1].selector.specificity() {
-            return Some(k);
+        if disorder.is_none() && k > 0 && rules[k].selector.specificity() < rules[k - 1].selector.specificity() {
+            disorder = Some(k);
         }
+        if let Selector::Complex(c) = rules[k].selector {
+            states = states.union(c.states);
+        }
+        repair |= rules[k].patch.needs_repair();
         k += 1;
     }
-    None
+    (disorder, states, repair)
 }
 
 /// The panic for a sheet out of order, naming both rules. Built into a
@@ -2075,6 +2368,18 @@ impl Msg {
             Simple::Class(s) => self.push(".").push(s),
             Simple::Kind(s) => self.push(s),
             Simple::Any => self.push("*"),
+            Simple::State(set) => {
+                let mut m = self;
+                let names = [":hovered", ":pressed", ":focused", ":focus-visible"];
+                let mut b = 0;
+                while b < names.len() {
+                    if set.bits() & (1 << b) != 0 {
+                        m = m.push(names[b]);
+                    }
+                    b += 1;
+                }
+                m
+            }
         }
     }
 
@@ -2120,6 +2425,10 @@ pub(crate) struct Pos<'a> {
     seeds: &'a [Seed],
     i: usize,
     outer: Option<&'a Outer<'a>>,
+    /// What a `:state` part reads (M62/T62.7a): the host's interaction on
+    /// the main table, [`Interaction::NONE`] in an arena, where every state
+    /// is unmet, and [`Interaction::ALL`] for the lint.
+    live: &'a Interaction,
 }
 
 /// The table an arena hangs from, and the node that owns it: where a
@@ -2143,13 +2452,15 @@ impl<'a> Pos<'a> {
         if p != crate::desc::NO_PARENT {
             return Some(Pos { i: p as usize, ..*self });
         }
-        self.outer.map(|o| Pos { table: o.table, seeds: o.seeds, i: o.owner, outer: None })
+        // Onto the owner with the arena's interaction, which is none: an
+        // arena's chain meets no state, its owner's included (§3.3).
+        self.outer.map(|o| Pos { table: o.table, seeds: o.seeds, i: o.owner, outer: None, live: self.live })
     }
 
     /// Every part on this node.
     #[inline]
     fn holds(&self, parts: &[Simple]) -> bool {
-        compound_matches(parts, &self.table[self.i], self.seeds[self.i].kind)
+        compound_matches(parts, &self.table[self.i], self.seeds[self.i].kind, self)
     }
 }
 
@@ -2161,7 +2472,7 @@ fn matches(sel: &Selector, d: &NodeDesc, kind: &str, at: &Pos<'_>) -> bool {
         Selector::Id(id) => d.wid == *id,
         Selector::Class(c) => d.classes.contains(c),
         Selector::Complex(c) => {
-            compound_matches(c.subject, d, kind) && (c.ancestors.is_empty() || steps_from(c.ancestors, at))
+            compound_matches(c.subject, d, kind, at) && (c.ancestors.is_empty() || steps_from(c.ancestors, at))
         }
     }
 }
@@ -2178,9 +2489,22 @@ fn steps_from(steps: &[Step], at: &Pos<'_>) -> bool {
 /// compound never calls it. One out-of-line call doing both the subject
 /// and the walk read K62.2 at ×1.98 against this shape's ×1.7
 /// (`docs/results-lss.md`, "M62/T62.6").
-fn compound_matches(parts: &[Simple], d: &NodeDesc, kind: &str) -> bool {
+fn compound_matches(parts: &[Simple], d: &NodeDesc, kind: &str, at: &Pos<'_>) -> bool {
     parts.iter().all(|p| match p {
         Simple::Any => true,
+        Simple::Kind(k) => kind == *k,
+        Simple::Id(id) => d.wid == *id,
+        Simple::Class(c) => d.classes.contains(c),
+        Simple::State(set) => at.live.holds(*set, at.table, at.i),
+    })
+}
+
+/// Every part of a compound but its states on one node — whether a state
+/// change on the node could change what the compound says
+/// ([`restyle_states`]).
+fn holds_but_states(parts: &[Simple], d: &NodeDesc, kind: &str) -> bool {
+    parts.iter().all(|p| match p {
+        Simple::Any | Simple::State(_) => true,
         Simple::Kind(k) => kind == *k,
         Simple::Id(id) => d.wid == *id,
         Simple::Class(c) => d.classes.contains(c),
@@ -2222,12 +2546,15 @@ fn steps_match(steps: &[Step], at: Pos<'_>) -> bool {
 /// still walks the table linearly, and it re-runs only when the sheet or
 /// the tree changes, not every frame.
 /// **When to call this.** Not per frame. The result depends only on the
-/// stylesheet, the table, and each kind's `defaults()` — and
+/// stylesheet, the table, each kind's `defaults()` and, for a sheet with a
+/// `:state` part, the [`Interaction`] — and
 /// [`Node::defaults`](crate::widget::Node::defaults) is required to
 /// depend on the type alone, never on instance state. So the computed
 /// styles change only when the sheet is replaced, the palette its roles
-/// name is (M25/T25.11), or the tree's shape is (a hot reload), which is
-/// exactly when
+/// name is (M25/T25.11), the tree's shape is (a hot reload), or the
+/// pointer, press or focus moves under a state rule, which the driver
+/// re-cascades in part ([`restyle_states`]); the first three are exactly
+/// when
 /// [`Host::set_stylesheet`](../../fulgurite_shell/struct.Host.html),
 /// `Host::set_palette` and `Host::new` run it.
 ///
@@ -2241,19 +2568,22 @@ fn steps_match(steps: &[Step], at: Pos<'_>) -> bool {
 /// A rule's palette roles resolve against [`Palette::LIGHT`]; a host with
 /// a palette of its own calls [`cascade_with`].
 pub fn cascade(table: &[NodeDesc], seeds: &[Seed], sheet: Stylesheet, out: &mut [Style]) {
-    cascade_with(table, seeds, sheet, &Palette::LIGHT, out);
+    cascade_with(table, seeds, sheet, &Palette::LIGHT, &Interaction::NONE, out);
 }
 
 /// [`cascade`], resolving the sheet's palette roles against `palette`
-/// (M25/T25.11).
+/// (M25/T25.11), and its `:state` parts against `live` (M62/T62.7a): a
+/// host passes the interaction in force ([`Interaction::of`]), so a node
+/// the pointer is over keeps its `:hovered` style through a full cascade.
 pub fn cascade_with(
     table: &[NodeDesc],
     seeds: &[Seed],
     sheet: Stylesheet,
     palette: &Palette,
+    live: &Interaction,
     out: &mut [Style],
 ) {
-    cascade_range(table, seeds, sheet, palette, out, 0..table.len(), None);
+    cascade_range(table, seeds, sheet, palette, out, 0..table.len(), None, live);
 }
 
 /// How many rules that need no id [`cascade_range`] lists, so a node
@@ -2262,6 +2592,7 @@ pub fn cascade_with(
 const LOW_RULES: usize = 32;
 
 /// [`cascade_with`], restricted to a range of the table.
+#[allow(clippy::too_many_arguments)]
 fn cascade_range(
     table: &[NodeDesc],
     seeds: &[Seed],
@@ -2270,6 +2601,68 @@ fn cascade_range(
     out: &mut [Style],
     range: core::ops::Range<usize>,
     outer: Option<&Outer<'_>>,
+    live: &Interaction,
+) {
+    let prep = Prepared::of(sheet, |_, _| {});
+    cascade_nodes(table, seeds, sheet, &prep, palette, out, range, outer, live);
+}
+
+/// What [`cascade_nodes`] needs of a sheet before it meets a node, found
+/// once per call rather than once per node. `each` sees every rule on the
+/// same walk, which [`restyle_states`] lists its state rules from
+/// (M62/T62.7a); the cascade's is empty.
+struct Prepared {
+    low: [u16; LOW_RULES],
+    n_low: usize,
+    any_class: u8,
+}
+
+impl Prepared {
+    #[inline(always)]
+    fn of(sheet: Stylesheet, mut each: impl FnMut(usize, &Rule)) -> Self {
+        // **A node with no id meets no rule that needs one** — M92/T92.63
+        // (R-g-frame-9). Most nodes carry no id and most of a real sheet is
+        // `Id` rules: a sheet of 97 cost Ten10 about five times its three
+        // `Kind` rules when every node tested every one
+        // (`docs/results-frame-cost.md`, "The cascade"). So the rules that
+        // need no id are listed once, in sheet order, and a node without an
+        // id walks that list alone. Up to [`LOW_RULES`]; a sheet with more
+        // walks the whole sheet for every node. `Id("")` needs no id — it
+        // matches every unnamed node — so it is on the list. A rule that
+        // needs a class is passed over for a node without classes, by one
+        // byte test. A rule *needs* what its subject carries; an ancestor's
+        // parts do not count.
+        let mut p = Prepared { low: [0u16; LOW_RULES], n_low: 0, any_class: 0 };
+        for (k, r) in sheet.iter().enumerate() {
+            // Whether any rule needs a class: a sheet with none never tests
+            // for one, as a sheet with no `Class` rule skipped that level
+            // before.
+            p.any_class |= r.selector.needs() & NEEDS_CLASS;
+            if r.selector.needs() & NEEDS_ID == 0 {
+                if p.n_low < LOW_RULES && k <= u16::MAX as usize {
+                    p.low[p.n_low] = k as u16;
+                }
+                p.n_low += 1;
+            }
+            each(k, r);
+        }
+        p
+    }
+}
+
+/// The cascade over `range`, with the sheet [`Prepared`].
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn cascade_nodes(
+    table: &[NodeDesc],
+    seeds: &[Seed],
+    sheet: Stylesheet,
+    prep: &Prepared,
+    palette: &Palette,
+    out: &mut [Style],
+    range: core::ops::Range<usize>,
+    outer: Option<&Outer<'_>>,
+    live: &Interaction,
 ) {
     debug_assert_eq!(table.len(), out.len());
     debug_assert_eq!(table.len(), seeds.len());
@@ -2281,38 +2674,7 @@ fn cascade_range(
     // (M26/T26.6). A compound selector has more levels than four, and
     // `#card.wide` is an id rule and a class rule at once, so the order
     // became the sheet's property instead of the loop's.
-    //
-    // M55/T55.5: whether any rule carries a length that cannot be laid
-    // out. Per sheet, so a clean sheet applies its patches as written and
-    // pays nothing per node for the repair.
-    let mut repair = false;
-    // **A node with no id meets no rule that needs one** — M92/T92.63
-    // (R-g-frame-9). Most nodes carry no id and most of a real sheet is
-    // `Id` rules: a sheet of 97 cost Ten10 about five times its three
-    // `Kind` rules when every node tested every one
-    // (`docs/results-frame-cost.md`, "The cascade"). So the rules that
-    // need no id are listed once, in sheet order, and a node without an
-    // id walks that list alone. Up to [`LOW_RULES`]; a sheet with more
-    // walks the whole sheet for every node. `Id("")` needs no id — it
-    // matches every unnamed node — so it is on the list. A rule that
-    // needs a class is passed over for a node without classes, by one
-    // byte test. A rule *needs* what its subject carries; an ancestor's
-    // parts do not count.
-    let mut low = [0u16; LOW_RULES];
-    let mut n_low = 0usize;
-    // Whether any rule needs a class: a sheet with none never tests for
-    // one, as a sheet with no `Class` rule skipped that level before.
-    let mut any_class = 0u8;
-    for (k, r) in sheet.iter().enumerate() {
-        repair |= r.patch.needs_repair();
-        any_class |= r.selector.needs() & NEEDS_CLASS;
-        if r.selector.needs() & NEEDS_ID == 0 {
-            if n_low < LOW_RULES && k <= u16::MAX as usize {
-                low[n_low] = k as u16;
-            }
-            n_low += 1;
-        }
-    }
+    let (low, n_low, any_class) = (&prep.low, prep.n_low, prep.any_class);
     let listed = n_low <= LOW_RULES;
     for (i, d) in table.iter().enumerate().skip(range.start).take(range.len()) {
         let mut s = seeds[i].style(palette);
@@ -2323,7 +2685,7 @@ fn cascade_range(
         // `k62.2`'s row when it was paid for every rule
         // (`docs/results-lss.md`, "T62.5").
         let lacks = if d.classes.is_empty() { any_class } else { 0 };
-        let at = Pos { table, seeds, i, outer };
+        let at = Pos { table, seeds, i, outer, live };
         if d.wid.is_empty() && listed {
             apply_matching(low[..n_low].iter().map(|&k| &sheet[k as usize]), lacks, d, kind, &at, &mut s, palette);
         } else {
@@ -2331,10 +2693,15 @@ fn cascade_range(
         }
         out[i] = s;
     }
-    // Its own pass rather than a branch in the loop above, so a clean
-    // sheet runs exactly the loop it ran before M55 (the branch measured
-    // outside `cascade_deep`'s spread — `docs/results-derive-dx.md`).
-    if repair {
+    // M55/T55.5: whether any rule carries a length that cannot be laid
+    // out. Per sheet, so a clean sheet applies its patches as written and
+    // pays nothing per node for the repair; and found when the sheet was
+    // built (M62/T62.7a), because asking each rule here, per call, was
+    // most of what re-cascading one node cost (`docs/results-lss.md`,
+    // "M62/T62.7a"). Its own pass rather than a branch in the loop above,
+    // so a clean sheet runs exactly the loop it ran before M55 (the branch
+    // measured outside `cascade_deep`'s spread — `docs/results-derive-dx.md`).
+    if sheet.repair {
         for i in range {
             repair_style(&mut out[i]);
         }
@@ -2449,6 +2816,11 @@ pub struct SheetFinding {
 /// reported as unmatched. Conservative in the wrong direction for that
 /// one shape, and stated rather than hidden.
 ///
+/// **A `:state` part may hold on any main-table node**, since whether it
+/// does depends on where the pointer will be, and **holds on no arena
+/// node**, as in the arena cascade (M62/T62.7a): a state rule that matches
+/// only inside a row template styles nothing, and is reported unmatched.
+///
 /// O(rules × nodes), with no allocation. Not per frame: a host runs it
 /// when a sheet is set.
 #[cfg_attr(not(feature = "alloc"), allow(unused_variables))]
@@ -2501,8 +2873,11 @@ pub fn lint_sheet_deep<W: crate::widget::Widget + ?Sized>(
                 read = read.union(seed.reads);
             }
         };
+        // On the main table every state may hold (M62/T62.7a): whether a
+        // `:hovered` rule matches depends on where the pointer will be, so
+        // the lint asks whether it can match at all.
         for i in 0..W::SUB_TABLE.len() {
-            visit(Pos { table: W::SUB_TABLE, seeds: W::SEEDS, i, outer: None });
+            visit(Pos { table: W::SUB_TABLE, seeds: W::SEEDS, i, outer: None, live: &Interaction::ALL });
         }
         #[cfg(feature = "alloc")]
         for i in 0..W::SUB_TABLE.len() {
@@ -2521,8 +2896,12 @@ pub fn lint_sheet_deep<W: crate::widget::Widget + ?Sized>(
                 // (M62/T62.6): a chain crossing into the template matches
                 // here as it does there, and is not reported unmatched.
                 let outer = Outer { table: W::SUB_TABLE, seeds: W::SEEDS, owner: i };
+                // In an arena every state is unmet, as the arena cascade
+                // has it (M62/T62.7a): a state rule matching only a row
+                // template styles nothing, so it is not counted a match,
+                // and `W1010` reports it.
                 for k in 0..arena.table.len() {
-                    visit(Pos { table: arena.table, seeds: arena.seeds, i: k, outer: Some(&outer) });
+                    visit(Pos { table: arena.table, seeds: arena.seeds, i: k, outer: Some(&outer), live: &Interaction::NONE });
                 }
             }
         }
@@ -2825,14 +3204,17 @@ macro_rules! wid_index {
 
 /// Re-cascade one subtree: the node at `root` and its descendants.
 ///
-/// **Sound because every [`Selector`] reads only static facts.** `Id`,
-/// `Class`, `Kind`, `Any` and a compound of them (M62/T62.5) read the
-/// node's own descriptor and kind; a combinator (T62.6) reads its
-/// ancestors' too, and those are as static as the node's. None reads a
-/// sibling, a state or a position. So a node's resolved style is a
-/// function of that node, its ancestors and the sheet, and re-resolving a
-/// contiguous range cannot disagree with re-resolving the table — the
-/// matcher walks the whole table above the range, not the range.
+/// **Sound because every [`Selector`] reads only static facts and the
+/// interaction it is handed.** `Id`, `Class`, `Kind`, `Any` and a compound
+/// of them (M62/T62.5) read the node's own descriptor and kind; a
+/// combinator (T62.6) reads its ancestors' too, and those are as static as
+/// the node's; a `:state` part (T62.7a) reads the [`Interaction`] the call
+/// is given, which is the one the rest of `out` must have been cascaded
+/// under. None reads a sibling or a position. So a node's resolved style is
+/// a function of that node, its ancestors, the sheet and the interaction,
+/// and re-resolving a contiguous range cannot disagree with re-resolving
+/// the table — the matcher walks the whole table above the range, not the
+/// range. A change of interaction is [`restyle_states`]'s.
 /// **There is no sibling combinator, and this argument needs there to be
 /// none**: one would make a node's style read a node outside its
 /// ancestry, which a re-cascaded range does not hold
@@ -2852,21 +3234,22 @@ pub fn cascade_subtree<W: crate::widget::Widget + ?Sized>(
     out: &mut [Style],
     root: usize,
 ) {
-    cascade_subtree_with(tree, sheet, &Palette::LIGHT, out, root);
+    cascade_subtree_with(tree, sheet, &Palette::LIGHT, &Interaction::NONE, out, root);
 }
 
-/// [`cascade_subtree`], resolving roles against `palette` (M25/T25.11).
-/// The palette must be the one the rest of `out` was cascaded against,
-/// for the same reason the sheet must: the debug check compares with a
-/// full cascade under it.
+/// [`cascade_subtree`], resolving roles against `palette` (M25/T25.11)
+/// and states against `live` (M62/T62.7a). Both must be the ones the rest
+/// of `out` was cascaded against, for the same reason the sheet must: the
+/// debug check compares with a full cascade under them.
 pub fn cascade_subtree_with<W: crate::widget::Widget + ?Sized>(
     tree: &mut W,
     sheet: Stylesheet,
     palette: &Palette,
+    live: &Interaction,
     out: &mut [Style],
     root: usize,
 ) {
-    cascade_roots(tree, sheet, palette, out, core::iter::once(root));
+    cascade_roots(tree, sheet, palette, live, out, core::iter::once(root));
 }
 
 /// [`cascade_subtree_with`] for **every** node carrying `#[widget_id(wid)]`
@@ -2884,6 +3267,7 @@ pub fn cascade_wid_with<W: crate::widget::Widget + ?Sized>(
     tree: &mut W,
     sheet: Stylesheet,
     palette: &Palette,
+    live: &Interaction,
     out: &mut [Style],
     wid: &str,
 ) -> usize {
@@ -2891,7 +3275,7 @@ pub fn cascade_wid_with<W: crate::widget::Widget + ?Sized>(
     let roots = WidMatches { table, wid, at: 0 };
     let n = roots.clone().count();
     if n > 0 {
-        cascade_roots(tree, sheet, palette, out, roots);
+        cascade_roots(tree, sheet, palette, live, out, roots);
     }
     n
 }
@@ -2928,6 +3312,196 @@ impl Iterator for WidMatches<'_> {
     }
 }
 
+/// What [`restyle_states`] re-cascaded: how many subtrees, and how many
+/// nodes in them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Restyled {
+    pub roots: u32,
+    pub nodes: u32,
+}
+
+/// The most state rules [`restyle_states`] lists before it asks a node
+/// whether one names it; a sheet with more asks every rule (64 B of stack).
+const STATE_RULES: usize = 32;
+
+/// **Re-cascade what a change of interaction can restyle, and mark it** —
+/// M62/T62.7a (`docs/lss-selectors-decision.md` §3.3).
+///
+/// A state on node *i* can change only *i*'s style and its descendants':
+/// a selector reads a node's ancestors and never its siblings. So the
+/// subtrees re-cascaded are those of the nodes whose state changed **and**
+/// which some rule's compound naming that state could match — its other
+/// parts hold on the node — in its subject or in a step:
+///
+/// - **`:hovered`** is the hit node and every ancestor (CSS's `:hover`).
+///   A move changes it on the nodes between the old and the new hit node
+///   and their common ancestor, and on no other; of each side the topmost
+///   named node is re-cascaded, whose subtree holds the rest of that side.
+///   So a move between two children of `#card` re-cascades nothing at or
+///   above `#card`, and a pointer entering the window re-cascades nothing
+///   at the root unless a `:hovered` compound names the root.
+/// - **`:pressed`**, **`:focused`** and **`:focus-visible`** are the node
+///   only, so the old node and the new one.
+///
+/// A sheet with no `:state` part ([`Stylesheet::states`] empty), or an
+/// interaction that did not change, does nothing. The arenas are not
+/// touched: their cascade meets no state. `mark` is handed each
+/// re-cascaded range, for the host's invalidation.
+///
+/// `out` must have been cascaded under `was`, against this sheet and
+/// palette; debug `alloc` builds check the result against a full cascade
+/// under `now`, as [`cascade_subtree`] does, at one full cascade per call.
+#[cfg_attr(not(all(debug_assertions, feature = "alloc")), allow(unused_variables))]
+pub fn restyle_states<W: crate::widget::Widget + ?Sized>(
+    sheet: Stylesheet,
+    palette: &Palette,
+    out: &mut [Style],
+    was: &Interaction,
+    now: &Interaction,
+    mark: &mut dyn FnMut(core::ops::Range<usize>),
+) -> Restyled {
+    let used = sheet.states();
+    if used.is_empty() || was == now {
+        return Restyled::default();
+    }
+    let (table, seeds) = (W::SUB_TABLE, W::SEEDS);
+    // The sheet's facts for the cascade below and the state rules, in one
+    // walk: a node is asked against the state rules alone.
+    let mut listed = [0u16; STATE_RULES];
+    let mut n_listed = 0usize;
+    let prep = Prepared::of(sheet, |k, r| {
+        if let Selector::Complex(c) = r.selector {
+            if !c.states.is_empty() {
+                if n_listed < STATE_RULES && k <= u16::MAX as usize {
+                    listed[n_listed] = k as u16;
+                }
+                n_listed += 1;
+            }
+        }
+    });
+    let names = |i: usize, set: StateSet| -> bool {
+        let (d, kind) = (&table[i], seeds[i].kind);
+        let names_in = |parts: &[Simple]| {
+            parts.iter().any(|p| matches!(p, Simple::State(s) if s.intersects(set))) && holds_but_states(parts, d, kind)
+        };
+        let rule_names = |r: &Rule| match r.selector {
+            Selector::Complex(c) if c.states.intersects(set) => {
+                names_in(c.subject) || c.ancestors.iter().any(|s| names_in(s.parts))
+            }
+            _ => false,
+        };
+        if n_listed <= STATE_RULES {
+            listed[..n_listed].iter().any(|&k| rule_names(&sheet[k as usize]))
+        } else {
+            sheet.iter().any(rule_names)
+        }
+    };
+    let valid = |x: u32| Some(x as usize).filter(|&v| v < table.len());
+    let mut roots = [0usize; 6];
+    let mut n = 0usize;
+    let mut push = |r: usize| {
+        if n < roots.len() {
+            roots[n] = r;
+            n += 1;
+        }
+    };
+    if used.intersects(StateSet::HOVERED) && was.hovered != now.hovered {
+        let (a, b) = (valid(was.hovered), valid(now.hovered));
+        let stop = match (a, b) {
+            (Some(a), Some(b)) => common_ancestor(table, a, b),
+            _ => None,
+        };
+        for from in [a, b].into_iter().flatten() {
+            // Up from the hit node to the common ancestor, which stays
+            // hovered: the topmost named node's subtree holds the rest.
+            let (mut k, mut top) = (Some(from), None);
+            while let Some(x) = k.filter(|&x| Some(x) != stop) {
+                if names(x, StateSet::HOVERED) {
+                    top = Some(x);
+                }
+                k = parent_of(table, x);
+            }
+            if let Some(t) = top {
+                push(t);
+            }
+        }
+    }
+    if used.intersects(StateSet::PRESSED) && was.pressed != now.pressed {
+        for x in [valid(was.pressed), valid(now.pressed)].into_iter().flatten() {
+            if names(x, StateSet::PRESSED) {
+                push(x);
+            }
+        }
+    }
+    let focus = StateSet::FOCUSED.union(StateSet::FOCUS_VISIBLE);
+    if used.intersects(focus) && (was.focus != now.focus || was.focus_visible != now.focus_visible) {
+        for x in [valid(was.focus), valid(now.focus)].into_iter().flatten() {
+            if names(x, focus) {
+                push(x);
+            }
+        }
+    }
+    let roots = &roots[..n];
+
+    #[cfg(all(debug_assertions, feature = "alloc"))]
+    let witness: Vec<Style> = {
+        let mut full = out.to_vec();
+        cascade_with(table, seeds, sheet, palette, now, &mut full);
+        full
+    };
+
+    let mut done = Restyled::default();
+    for (k, &r) in roots.iter().enumerate() {
+        // A root inside another's subtree, or a second copy of one, is
+        // re-cascaded with it.
+        let covered = roots.iter().enumerate().any(|(j, &q)| {
+            (q != r && subtree_range(table, q).contains(&r)) || (q == r && j < k)
+        });
+        if covered {
+            continue;
+        }
+        let range = subtree_range(table, r);
+        cascade_nodes(table, seeds, sheet, &prep, palette, out, range.clone(), None, now);
+        done.roots += 1;
+        done.nodes += range.len() as u32;
+        mark(range);
+    }
+
+    #[cfg(all(debug_assertions, feature = "alloc"))]
+    for (i, w) in witness.iter().enumerate() {
+        if out[i] != *w {
+            panic!(
+                "restyle_states left node {i} disagreeing with a full cascade under the new interaction \
+                 ({now:?}, re-cascaded roots {roots:?}): either the state change reached a node outside \
+                 the subtrees it re-cascaded, or `out` was not cascaded under the interaction it was \
+                 handed as `was`\n  scoped: {:?}\n  full:   {w:?}",
+                out[i]
+            );
+        }
+    }
+    done
+}
+
+/// The parent of `i` on `table`, if it has one.
+fn parent_of(table: &[NodeDesc], i: usize) -> Option<usize> {
+    let p = table[i].parent;
+    (p != crate::desc::NO_PARENT).then_some(p as usize)
+}
+
+/// The nearest node that is `a` or an ancestor of it and `b` or an
+/// ancestor of it. In pre-order a parent's index is below its child's, so
+/// the larger index steps up until the two meet.
+fn common_ancestor(table: &[NodeDesc], mut a: usize, mut b: usize) -> Option<usize> {
+    while a != b {
+        if a > b {
+            a = parent_of(table, a)?;
+        } else {
+            b = parent_of(table, b)?;
+        }
+    }
+    Some(a)
+}
+
 /// The scoped cascade over one or more roots, then the debug witness
 /// over the union of their ranges.
 #[cfg_attr(not(feature = "alloc"), allow(unused_variables))]
@@ -2935,6 +3509,7 @@ fn cascade_roots<W: crate::widget::Widget + ?Sized>(
     tree: &mut W,
     sheet: Stylesheet,
     palette: &Palette,
+    live: &Interaction,
     out: &mut [Style],
     roots: impl Iterator<Item = usize> + Clone,
 ) {
@@ -2950,13 +3525,13 @@ fn cascade_roots<W: crate::widget::Widget + ?Sized>(
     #[cfg(all(debug_assertions, feature = "alloc"))]
     let witness: Vec<Style> = {
         let mut full = out.to_vec();
-        cascade_with(table, W::SEEDS, sheet, palette, &mut full);
+        cascade_with(table, W::SEEDS, sheet, palette, live, &mut full);
         full
     };
 
     for root in roots.clone() {
         let range = subtree_range(table, root);
-        cascade_range(table, W::SEEDS, sheet, palette, out, range.clone(), None);
+        cascade_range(table, W::SEEDS, sheet, palette, out, range.clone(), None, live);
         // Only where arenas exist (M52/T52.4): see `cascade_deep_with`.
         #[cfg(feature = "alloc")]
         for i in range {
@@ -3022,7 +3597,7 @@ pub fn cascade_deep<W: crate::widget::Widget + ?Sized>(
     sheet: Stylesheet,
     out: &mut [Style],
 ) {
-    cascade_deep_with(tree, sheet, &Palette::LIGHT, out);
+    cascade_deep_with(tree, sheet, &Palette::LIGHT, &Interaction::NONE, out);
 }
 
 /// [`cascade_deep`], resolving the sheet's palette roles against
@@ -3043,9 +3618,10 @@ pub fn cascade_deep_with<W: crate::widget::Widget + ?Sized>(
     tree: &mut W,
     sheet: Stylesheet,
     palette: &Palette,
+    live: &Interaction,
     out: &mut [Style],
 ) {
-    cascade_with(W::SUB_TABLE, W::SEEDS, sheet, palette, out);
+    cascade_with(W::SUB_TABLE, W::SEEDS, sheet, palette, live, out);
     #[cfg(feature = "alloc")]
     for i in 0..W::SUB_TABLE.len() {
         cascade_arenas(tree.node_mut(i), sheet, palette, Outer { table: W::SUB_TABLE, seeds: W::SEEDS, owner: i });
@@ -3166,7 +3742,9 @@ fn cascade_arenas(node: &mut dyn crate::widget::Node, sheet: Stylesheet, palette
         // Every arena carries its seeds (M26/T26.10); the
         // instance-reading fallback this used to have is deleted.
         let n = arena.table.len();
-        cascade_range(arena.table, arena.seeds, sheet, palette, arena.style, 0..n, Some(&outer));
+        // Every state unmet (M62/T62.7a): a template's style is every
+        // row's, and no interaction is every row's.
+        cascade_range(arena.table, arena.seeds, sheet, palette, arena.style, 0..n, Some(&outer), &Interaction::NONE);
         done += 1;
     }
     // Arenas nested inside an arena's template are not reached: the

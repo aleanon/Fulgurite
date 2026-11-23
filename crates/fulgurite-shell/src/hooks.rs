@@ -35,7 +35,7 @@ pub(crate) struct HostHooks<'a, A: App> {
     pub running: &'a mut Vec<(u64, u64)>,
     pub sub_started: &'a mut usize,
     pub sub_stopped: &'a mut usize,
-    pub sheet: &'a mut Vec<Rule>,
+    pub sheet: &'a mut fulgurite::style::SheetBuf,
     #[cfg(feature = "lint")]
     pub sheet_findings: &'a mut Vec<fulgurite::style::SheetFinding>,
     pub sheet_source: &'a Option<std::rc::Rc<dyn program::Sheet<A>>>,
@@ -79,24 +79,22 @@ pub(crate) struct HostHooks<'a, A: App> {
 /// (M25/T25.11), which has nothing to do with the agent.
 pub(crate) fn keep_sheet<A: App>(
     app: &mut A,
-    kept: &mut Vec<Rule>,
+    kept: &mut fulgurite::style::SheetBuf,
     #[cfg(feature = "lint")] findings: &mut Vec<fulgurite::style::SheetFinding>,
     sheet: &[Rule],
 ) {
-    kept.clear();
-    kept.extend_from_slice(sheet);
     // **Sorted where the host takes it** (M62/T62.5): the cascade walks a
     // sheet in its order, which must be ascending specificity, and a
     // sheet handed to a host may have been built in any order. A stable
     // sort, so equal rules keep their declaration order. The lint's
-    // indices, and `Host::stylesheet`, are into the sorted sheet.
-    fulgurite::style::Stylesheet::sort(kept);
+    // indices, and `Host::stylesheet`, are into the sorted sheet. What the
+    // sheet names is kept beside it, so a pointer move is handed the sheet
+    // without a walk (`SheetBuf`, M62/T62.7a).
+    kept.set(sheet);
     #[cfg(feature = "lint")]
     {
         findings.clear();
-        fulgurite::style::lint_sheet_deep(app.tree_mut(), fulgurite::style::Stylesheet::new(kept), &mut |f| {
-            findings.push(f)
-        });
+        fulgurite::style::lint_sheet_deep(app.tree_mut(), kept.sheet(), &mut |f| findings.push(f));
     }
     #[cfg(not(feature = "lint"))]
     let _ = app;
@@ -105,12 +103,14 @@ pub(crate) fn keep_sheet<A: App>(
 /// Apply a stylesheet: [`crate::Host::set_stylesheet`]'s body, over the
 /// fields it uses, so the hook that re-asks a keyed sheet mid-frame runs
 /// the same cascade.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn apply_sheet<A: App, I: Invalidation>(
     app: &mut A,
     styles: &mut [Style],
     palette: &fulgurite::style::Palette,
+    live: &fulgurite::style::Interaction,
     invalidation: &mut I,
-    kept: &mut Vec<Rule>,
+    kept: &mut fulgurite::style::SheetBuf,
     #[cfg(feature = "lint")] findings: &mut Vec<fulgurite::style::SheetFinding>,
     sheet: &[Rule],
 ) {
@@ -126,7 +126,9 @@ pub(crate) fn apply_sheet<A: App, I: Invalidation>(
         findings,
         sheet,
     );
-    fulgurite::style::cascade_deep_with(app.tree_mut(), fulgurite::style::Stylesheet::new(kept), palette, styles);
+    // Under the interaction in force (M62/T62.7a), so a node the pointer
+    // is over keeps its `:hovered` style through the new sheet.
+    fulgurite::style::cascade_deep_with(app.tree_mut(), kept.sheet(), palette, live, styles);
     // A stylesheet can change any node's size, so nothing is known to be
     // clean any more.
     invalidation.mark_all();
@@ -564,6 +566,7 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
                         cx.app,
                         cx.styles,
                         cx.palette,
+                        &fulgurite::style::Interaction::of(cx.input),
                         cx.invalidation,
                         self.sheet,
                         #[cfg(feature = "lint")]
@@ -577,8 +580,9 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
         if recascade {
             fulgurite::style::cascade_deep_with(
                 cx.app.tree_mut(),
-                fulgurite::style::Stylesheet::new(self.sheet),
+                self.sheet.sheet(),
                 cx.palette,
+                &fulgurite::style::Interaction::of(cx.input),
                 cx.styles,
             );
             cx.invalidation.mark_all();
@@ -586,8 +590,9 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
     }
 
     fn sheet(&self) -> fulgurite::style::Stylesheet<'_> {
-        // Kept sorted by `keep_sheet`, so this check is a walk that holds.
-        fulgurite::style::Stylesheet::new(self.sheet)
+        // Kept sorted, with what it names, by `keep_sheet` (`SheetBuf`):
+        // no walk, which a pointer move asks for (M62/T62.7a).
+        self.sheet.sheet()
     }
 
     fn placed(&mut self, cx: &mut Cx<'_, A, I>, window: fulgurite::display::Rect, list: &mut DisplayList) {

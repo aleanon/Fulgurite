@@ -400,6 +400,9 @@ fn ref_part(p: &Simple, wid: &str, classes: &[&str], kind: &str) -> bool {
         Simple::Class(c) => classes.contains(&c),
         Simple::Kind(k) => kind == k,
         Simple::Any => true,
+        // The random sheets name no state, and the cascade here runs under
+        // no interaction (M62/T62.7a), where every state is unmet.
+        Simple::State(_) => false,
     }
 }
 
@@ -425,7 +428,9 @@ fn ref_key(sel: &Selector) -> (usize, usize, usize) {
     let mut parts = ref_parts(sel);
     parts.extend(ref_steps(sel).iter().flat_map(|s| s.parts().iter().copied()));
     let n = |f: fn(&Simple) -> bool| parts.iter().filter(|p| f(p)).count();
-    (n(|p| matches!(p, Simple::Id(_))), n(|p| matches!(p, Simple::Class(_))), n(|p| matches!(p, Simple::Kind(_))))
+    // A state counts as a class, one per state (M62/T62.7a).
+    let states: usize = parts.iter().map(|p| if let Simple::State(s) = p { s.len() as usize } else { 0 }).sum();
+    (n(|p| matches!(p, Simple::Id(_))), n(|p| matches!(p, Simple::Class(_))) + states, n(|p| matches!(p, Simple::Kind(_))))
 }
 
 /// **The crate's cascade agrees with an independent one on 4,000 random
@@ -499,7 +504,7 @@ fn random_sheets_cascade_as_an_independent_reference_does() {
         // The crate.
         let mut sorted = sheet.clone();
         let mut got = vec![Style::default(); table.len()];
-        cascade_with(table, seeds, Stylesheet::sort(&mut sorted), &palette, &mut got);
+        cascade_with(table, seeds, Stylesheet::sort(&mut sorted), &palette, &fulgurite::style::Interaction::NONE, &mut got);
         for i in 0..table.len() {
             assert_eq!(
                 got[i].font_size, want[i].font_size,
@@ -526,6 +531,7 @@ fn random_sheets_cascade_as_an_independent_reference_does() {
 // ---- M62/T62.6: combinators (`docs/lss-selectors-decision.md` §2.4) ---
 
 use fulgurite::style::Step;
+use fulgurite::style::{restyle_states, Interaction, Restyled, StateSet};
 
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 0.0)]
@@ -659,4 +665,216 @@ fn a_chain_counts_every_compound_in_its_specificity() {
     ]);
     assert_eq!(got[ROW_DEEP], 42.0, "`#card .row` must beat `.row`, written after it");
     assert_eq!(got[ROW_STRAY], 30.0);
+}
+
+// ---------------------------------------------------------------------
+// M62/T62.7a (`docs/lss-selectors-decision.md` §3.3): `:state` parts.
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct HoverCard {
+    #[widget_id("a")]
+    #[widget_class("title")]
+    a: Label,
+    #[widget_id("b")]
+    #[widget_class("title")]
+    b: Label,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct HoverPage {
+    #[widget_id("card")]
+    card: HoverCard,
+    #[widget_id("other")]
+    other: Label,
+}
+
+/// `HoverPage`'s table: 0 the root, 1 `#card`, 2 `#a`, 3 `#b`, 4 `#other`.
+const H_ROOT: u32 = 0;
+const H_CARD: u32 = 1;
+const H_A: u32 = 2;
+const H_B: u32 = 3;
+const H_OTHER: u32 = 4;
+
+fn hover_setup() {
+    let t = <HoverPage as Widget>::SUB_TABLE;
+    let wids: Vec<&str> = t.iter().map(|d| d.wid).collect();
+    assert_eq!(wids, ["", "card", "a", "b", "other"], "setup: the table's order");
+    assert_eq!((t[2].parent, t[3].parent, t[4].parent), (H_CARD, H_CARD, H_ROOT), "setup: the parents");
+}
+
+/// A `Selector::Complex` as a `const`, so its parts are `'static` where
+/// a test builds one inline.
+macro_rules! state {
+    ($parts:expr, $steps:expr) => {{
+        const S: Selector = Selector::Complex(&Complex::new($parts, $steps));
+        S
+    }};
+}
+
+const CARD_HOVERED_TITLE: Selector =
+    state!(&[Simple::Class("title")], &[Step::descendant(&[Simple::Id("card"), Simple::State(StateSet::HOVERED)])]);
+
+/// The styles `sheet` gives `HoverPage` under `live`, sorted as a host
+/// sorts a sheet.
+fn under(sheet: &[Rule], live: Interaction) -> Vec<Style> {
+    let mut sorted = sheet.to_vec();
+    let mut styles = vec![Style::default(); <HoverPage as Widget>::SUB_TABLE.len()];
+    cascade_with(
+        <HoverPage as Widget>::SUB_TABLE,
+        <HoverPage as Widget>::SEEDS,
+        Stylesheet::sort(&mut sorted),
+        &Palette::LIGHT,
+        &live,
+        &mut styles,
+    );
+    styles
+}
+
+fn hovering(n: Option<u32>) -> Interaction {
+    Interaction::new(n, None, None, false)
+}
+
+/// **`:hovered` is the hit node and every ancestor of it**, as CSS's
+/// `:hover` (the owner, 2026-11-23): with the pointer on `#a`,
+/// `#card:hovered .title` styles both titles, and `.title:hovered` only
+/// `#a`. On `#other`, or on nothing, neither.
+#[test]
+fn a_hovered_part_holds_on_the_hit_node_and_every_ancestor() {
+    hover_setup();
+    let sheet = [
+        Rule::new(CARD_HOVERED_TITLE, Patch::new().font_size(30.0)),
+        Rule::new(state!(&[Simple::Class("title"), Simple::State(StateSet::HOVERED)], &[]), Patch::new().font_weight(700.0)),
+    ];
+    let rest = Style::default();
+    let on_a = under(&sheet, hovering(Some(H_A)));
+    let sizes: Vec<f32> = on_a.iter().map(|s| s.font_size).collect();
+    println!("pointer on #a: sizes {sizes:?}, weights {:?}", on_a.iter().map(|s| s.font_weight).collect::<Vec<_>>());
+    assert_eq!(on_a[H_B as usize].font_size, 30.0, "`#card:hovered .title` must style `#b` while the pointer is on its sibling `#a`: an ancestor of the hit node is hovered");
+    assert_eq!(on_a[H_A as usize].font_size, 30.0, "`#card:hovered .title` must style `#a`, the hit node, under `#card`");
+    assert_eq!(on_a[H_A as usize].font_weight, 700.0, "`.title:hovered` must style the hit node");
+    assert_eq!(on_a[H_B as usize].font_weight, rest.font_weight, "`.title:hovered` styled `#b`, which is not hovered");
+    for (n, why) in [(Some(H_OTHER), "on `#other`"), (Some(H_ROOT), "on the root"), (None, "over nothing")] {
+        let s = under(&sheet, hovering(n));
+        assert_eq!(
+            (s[H_A as usize].font_size, s[H_B as usize].font_size),
+            (rest.font_size, rest.font_size),
+            "with the pointer {why}, `#card` is not hovered"
+        );
+    }
+    // An index the table does not have hovers nothing.
+    let s = under(&sheet, hovering(Some(99)));
+    assert_eq!(s[H_A as usize].font_size, rest.font_size);
+}
+
+/// **`:pressed`, `:focused` and `:focus-visible` are the node only** —
+/// the decision record's §3.3: `#card:pressed .title` does not hold with
+/// the press on `#a`, only on `#card` itself; `:focus-visible` needs the
+/// keyboard's focus.
+#[test]
+fn pressed_and_focused_parts_hold_on_the_node_only() {
+    hover_setup();
+    let sheet = [
+        Rule::new(
+            state!(&[Simple::Class("title")], &[Step::descendant(&[Simple::Id("card"), Simple::State(StateSet::PRESSED)])]),
+            Patch::new().font_size(31.0),
+        ),
+        Rule::new(state!(&[Simple::Class("title"), Simple::State(StateSet::FOCUSED)], &[]), Patch::new().font_weight(650.0)),
+        Rule::new(state!(&[Simple::State(StateSet::FOCUS_VISIBLE)], &[]), Patch::new().focus_ring(3)),
+    ];
+    let a = H_A as usize;
+    let s = under(&sheet, Interaction::new(None, Some(H_A), None, false));
+    assert_ne!(s[a].font_size, 31.0, "`#card:pressed .title` held with the press on `#a`: `:pressed` is the node only");
+    let s = under(&sheet, Interaction::new(None, Some(H_CARD), None, false));
+    assert_eq!((s[a].font_size, s[H_B as usize].font_size), (31.0, 31.0), "`#card:pressed .title` with `#card` pressed");
+    let s = under(&sheet, Interaction::new(None, None, Some(H_A), false));
+    assert_eq!(s[a].font_weight, 650.0, "`.title:focused` on the focused title");
+    assert_ne!(s[H_B as usize].font_weight, 650.0, "`.title:focused` on a title without focus");
+    assert_ne!(s[a].focus_ring, 3, "`:focus-visible` held on a pointer's focus");
+    let s = under(&sheet, Interaction::new(None, None, Some(H_A), true));
+    assert_eq!(s[a].focus_ring, 3, "`:focus-visible` with the keyboard's focus");
+    assert_ne!(s[H_CARD as usize].focus_ring, 3, "`:focus-visible` on an ancestor of the focused node");
+}
+
+/// The marks [`restyle_states`] made, as (start, end) pairs.
+fn restyle(sheet: &[Rule], styles: &mut [Style], was: Interaction, now: Interaction) -> (Restyled, Vec<(usize, usize)>) {
+    let mut marked = Vec::new();
+    let got = restyle_states::<HoverPage>(Stylesheet::new(sheet), &Palette::LIGHT, styles, &was, &now, &mut |r| {
+        marked.push((r.start, r.end))
+    });
+    println!("{:?} -> {:?}: {got:?}, marked {marked:?}", was.hovered(), now.hovered());
+    (got, marked)
+}
+
+/// **Only the named nodes whose hovered bit changed are re-cascaded**
+/// (the owner, 2026-11-23). With `#card:hovered .title` alone:
+///
+/// - entering on `#a` changes the bit on `#a`, `#card` and the root; only
+///   `#card` is named, so `#card`'s subtree (3 nodes) is re-cascaded, and
+///   nothing at the root;
+/// - moving from `#a` to `#b`, two children of `#card`, changes neither
+///   `#card` nor anything above it: nothing is re-cascaded;
+/// - leaving `#b` for `#other` re-cascades `#card`'s subtree again, and
+///   not `#other`, which no rule names;
+/// - entering on `#other` re-cascades nothing at all, the root included;
+///   with a rule naming the root (`HoverPage:hovered .title`), the root's
+///   whole subtree.
+///
+/// Debug builds check each call against a full cascade
+/// (`restyle_states`' witness), so a set too small panics here as well.
+#[test]
+fn a_hover_move_re_cascades_only_named_nodes_whose_bit_changed() {
+    hover_setup();
+    let sheet = [Rule::new(CARD_HOVERED_TITLE, Patch::new().font_size(30.0))];
+    let mut styles = under(&sheet, Interaction::NONE);
+    let none = Interaction::NONE;
+    let card = (H_CARD as usize, H_OTHER as usize);
+    let (got, marked) = restyle(&sheet, &mut styles, none, hovering(Some(H_A)));
+    assert_eq!((got, marked), (Restyled { roots: 1, nodes: 3 }, vec![card]), "entering on `#a`: `#card`'s subtree");
+    assert_eq!(styles[H_B as usize].font_size, 30.0, "setup: the re-cascade restyled `#b`");
+    let (got, marked) = restyle(&sheet, &mut styles, hovering(Some(H_A)), hovering(Some(H_B)));
+    assert_eq!(got, Restyled::default(), "a move between two children of `#card` re-cascaded {marked:?}: nothing at or above `#card` changed");
+    let (got, marked) = restyle(&sheet, &mut styles, hovering(Some(H_B)), hovering(Some(H_OTHER)));
+    assert_eq!((got, marked), (Restyled { roots: 1, nodes: 3 }, vec![card]), "leaving `#card` for `#other`");
+    assert_eq!(styles[H_B as usize].font_size, Style::default().font_size, "setup: the re-cascade reverted `#b`");
+    let (got, marked) = restyle(&sheet, &mut styles, none, hovering(Some(H_OTHER)));
+    assert_eq!(got, Restyled::default(), "entering on `#other`, with no rule naming the root, re-cascaded {marked:?}");
+    // A rule naming the root: entering anywhere restyles the root's subtree.
+    let rooted = [Rule::new(
+        state!(&[Simple::Class("title")], &[Step::descendant(&[Simple::Kind("HoverPage"), Simple::State(StateSet::HOVERED)])]),
+        Patch::new().font_size(32.0),
+    )];
+    let mut styles = under(&rooted, Interaction::NONE);
+    let (got, marked) = restyle(&rooted, &mut styles, none, hovering(Some(H_OTHER)));
+    assert_eq!((got, marked), (Restyled { roots: 1, nodes: 5 }, vec![(0, 5)]), "a rule naming the root, entering on `#other`");
+    assert_eq!(styles[H_A as usize].font_size, 32.0);
+    // A sheet with no state re-cascades nothing, whatever moved.
+    let plain = [Rule::new(Selector::Class("title"), Patch::new().font_size(33.0))];
+    let mut styles = under(&plain, Interaction::NONE);
+    let (got, _) = restyle(&plain, &mut styles, none, hovering(Some(H_A)));
+    assert_eq!(got, Restyled::default(), "a sheet with no `:state` part");
+}
+
+/// The press and the focus re-cascade the old node and the new one, when
+/// a rule names them; a `:focus-visible` rule reacts to the keyboard flag
+/// alone.
+#[test]
+fn a_press_or_focus_move_re_cascades_the_named_old_and_new_nodes() {
+    hover_setup();
+    let sheet = [
+        Rule::new(state!(&[Simple::Class("title"), Simple::State(StateSet::PRESSED)], &[]), Patch::new().font_size(34.0)),
+        Rule::new(state!(&[Simple::Id("other"), Simple::State(StateSet::FOCUS_VISIBLE)], &[]), Patch::new().focus_ring(3)),
+    ];
+    let mut styles = under(&sheet, Interaction::NONE);
+    let press = |n| Interaction::new(None, Some(n), None, false);
+    let (got, marked) = restyle(&sheet, &mut styles, press(H_A), press(H_B));
+    assert_eq!((got.roots, marked), (2, vec![(2, 3), (3, 4)]), "the press moved from `#a` to `#b`");
+    let (got, _) = restyle(&sheet, &mut styles, press(H_B), press(H_CARD));
+    assert_eq!(got.roots, 1, "`#card` is no `.title`: only `#b` is re-cascaded");
+    let focus = |v| Interaction::new(None, Some(H_CARD), Some(H_OTHER), v);
+    let mut styles = under(&sheet, focus(false));
+    let (got, marked) = restyle(&sheet, &mut styles, focus(false), focus(true));
+    assert_eq!((got.roots, marked), (1, vec![(4, 5)]), "the keyboard flag on `#other`'s focus");
+    assert_eq!(styles[H_OTHER as usize].focus_ring, 3);
 }

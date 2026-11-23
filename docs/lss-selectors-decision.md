@@ -459,6 +459,43 @@ is M64's to plan (§4, Q3).
   the same `transitions` setting, the core's default (off), and the
   reading says so (§6 item 6).
 
+**Built 2026-11-23 (T62.7a)**, and where building it moved this
+section (`docs/results-lss.md`, "M62/T62.7a", owns every figure):
+
+- **The source is the input state's indices, not the `NodeState`
+  bits.** `style::Interaction` holds the hit node, the press latch's
+  node (`InputState::pressed`, which indexes `NodeState::pressed`'s bit,
+  so `:pressed` is still the latch and never `capture`), the focused
+  node and the keyboard flag, and the cascade is handed one. Ancestor
+  hover needs the hit node's index anyway, and the bits are those
+  indices' shadow; reading the indices keeps the cascade free of the
+  state array's length. Every `_with` cascade entry takes one
+  (`Interaction::NONE` for a tree nothing has touched), and the host
+  passes the one in force, so a sheet or palette set mid-hover keeps
+  the hovered style.
+- **`:pressed`, `:focused` and `:focus-visible` are the node only**, as
+  CSS's `:focus` is; the ancestor form of focus (`:focus-within`) is not
+  built, and the lowering refuses it as an unknown state. `:hovered` is
+  the hit node and every ancestor, as decided in §4 Q2.
+- **The trigger is the driver's**, after the hover, press and focus marks
+  (step 6), and it diffs against the interaction the styles were last
+  cascaded under, not the pump's first one, so a move made between pumps
+  is restyled by the next. `style::restyle_states` does the named-node
+  selection above, at most six roots, deduplicated by containment.
+- **The sheet carries what the trigger asks.** `Stylesheet::states`
+  (the union, found by the walk that checks the order) lets a sheet with
+  no state part skip all of it. The first build read **K62.3 ×2.00**:
+  two one-node re-cascades cost a hover frame again, because
+  `cascade_range` asked every rule `Patch::needs_repair` on every call,
+  and the host's `Hooks::sheet` re-walked its 132 rules. So
+  `needs_repair` became a `const fn` whose answer the sheet carries, the
+  shell keeps its sheet in a `SheetBuf` (rules sorted when taken, the
+  answers beside them, so `sheet()` walks nothing), and the re-cascade
+  shares one preparation across its roots. K62.3 then read ×1.32, and
+  the fallback (§3.4) was not needed.
+- **The witness** is `restyle_states`' own, a full cascade under the new
+  interaction compared with every node, in debug `alloc` builds.
+
 **T62.7b — widget states.**
 - `:checked`, `:unchecked`, `:mixed`, `:selected`, `:expanded` and
   `:collapsed` come from a provided `Node` method that returns the state

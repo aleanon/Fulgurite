@@ -125,7 +125,8 @@ fn rule(r: &lower::Rule) -> Rule {
         Some(Part::Class(s)) => Selector::Class(intern(s)),
         Some(Part::Kind(s)) => Selector::Kind(intern(s)),
         Some(Part::Any) => Selector::Any,
-        None => Selector::Complex(intern_complex(&r.selector)),
+        // `Sel::simple` answers a lone state as a compound.
+        Some(Part::State(_)) | None => Selector::Complex(intern_complex(&r.selector)),
     };
     let patch = r.setters.iter().fold(Patch::new(), |p, s| set(p, s.method, s.value));
     Rule::new(selector, patch)
@@ -253,6 +254,20 @@ fn simple(p: &Part) -> Simple {
         Part::Class(s) => Simple::Class(intern(s)),
         Part::Kind(s) => Simple::Kind(intern(s)),
         Part::Any => Simple::Any,
+        Part::State(name) => Simple::State(state(name)),
+    }
+}
+
+/// A v1 state by its `.lss` name (M62/T62.7a); the lowering has refused
+/// every other, so the table is `lower::STATES`'s, constant for constant.
+fn state(name: &str) -> fulgurite::style::StateSet {
+    use fulgurite::style::StateSet;
+    match fulgurite_lss::lower::state_const(name) {
+        Some("HOVERED") => StateSet::HOVERED,
+        Some("PRESSED") => StateSet::PRESSED,
+        Some("FOCUSED") => StateSet::FOCUSED,
+        Some("FOCUS_VISIBLE") => StateSet::FOCUS_VISIBLE,
+        other => unreachable!("the lowering refuses `:{name}` ({other:?})"),
     }
 }
 

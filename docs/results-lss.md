@@ -437,3 +437,112 @@ budget: **616 B** of 4,096, the rule landing on the 2 buttons it should.
 With a 512 B local injected into the walk it read 1,656 B (+1,040, two
 levels of recursion), and the other rows did not move, which is why the
 line was needed. Every other row is identical to the baseline.
+
+## M62/T62.7a — input states (2026-11-23)
+
+`docs/lss-selectors-decision.md` §3.3 is the design, as amended at
+`a9682c4c` (`:hovered` is the hit node and every ancestor) and as its
+"Built" paragraph records. **LOADED** throughout: the 1-minute load was
+1.8 at the first reading below and 3 to 17 after it, other agents
+building. Every timing is on the thread's CPU clock.
+
+### K62.3 — the showcase's hover frame, on the real path
+
+`mod k62_hover`'s second arm is no longer T62.0's proxy: the host's sheet
+is the program's plus `#d_button_a:hovered` and `#d_button_b:hovered`
+rules that recolour the button, every timed move leaves one and enters
+the other, and the arm asserts the two re-cascaded roots per move and the
+colour. µs per frame, the medians of three invocations under `just
+bench-lock` (8 rounds of 200, interleaved; load 4.1):
+
+| arm | 1 | 2 | 3 |
+|---|---:|---:|---:|
+| `hover-dim` | 2.26 | 2.24 | 2.25 |
+| `:hovered` | 2.98 | 2.97 | 2.99 |
+| ratio (bound 1.5) | **1.32** | **1.32** | **1.33** |
+
+**K62.3 holds at ×1.32. It fired on the first build, at ×2.00**, which is
+the proxy's ×1.97 again. A probe in the same binary (since removed) timed
+`style::restyle_states` alone for one such move: 2,276 ns, against a
+whole hover frame of 2,250. Three changes, each read on its own build,
+ratio of the medians:
+
+| build | `restyle_states` per move | `Stylesheet::new`, 132 rules | K62.3 |
+|---|---:|---:|---:|
+| first | 2,276 ns | 240 ns | 2.00 |
+| `Patch::needs_repair` asked when the sheet is built, not on every cascade call | 1,804 ns (of which the sheet's walk, below) | 793 ns | 1.84 |
+| the shell's sheet in a `SheetBuf`, so `Hooks::sheet` walks nothing | 1,127 ns | — | 1.51 |
+| one preparation of the sheet shared by every root | 767–787 ns | — | 1.29–1.32 |
+
+`cascade_range` had asked every rule `needs_repair` on every call — about
+5 ns a rule, 0.7 µs of a one-node re-cascade on this sheet — and the host
+re-built its `Stylesheet` (the order walk) each time the driver asked for
+it. Both moved to when the sheet is set. The fallback (colour-only state
+rules lowered to paint-time dims) was not taken.
+
+**The debug cost, printed and not judged** (§3.3): the same arms in a
+debug build read 19.5 µs (`hover-dim`) and 362.6 µs (`:hovered`), ×18.6 —
+`restyle_states`' witness, a full cascade of the 293-node table under the
+new interaction, on every move.
+
+### K62.1 and K62.2 — `benches --bin cascade`, interleaved with the parent
+
+The parent (`a099bc8d`, built from `git archive` in a scratch directory)
+and the work tree, run in turn eight times each under `just bench-lock`
+(load 3.2 to 10.2), ns per cascade, min / median / max of the eight
+medians:
+
+| row | parent | T62.7a | ratio |
+|---|---:|---:|---:|
+| `k62.1 Ten10 2 Kind` | 14,123.0 / 14,441.2 / 14,745.6 | 14,030.8 / 14,290.5 / 14,523.7 | 0.99 |
+| `k62.1 Ten10 showcase-shaped` | 16,556.7 / 16,641.2 / 16,795.4 | 16,151.3 / 16,396.7 / 16,520.1 | 0.99 |
+| `k62.1 Named10 6 simple` | 21,970.6 / 22,125.7 / 22,356.6 | 21,032.1 / 21,387.3 / 21,820.3 | 0.97 |
+| `k62.2 Named10 111 simple` | 104,692.5 / 105,179.3 / 106,902.8 | 102,012.5 / 102,728.3 / 103,087.3 | 0.98 |
+| `k62.2 Named10 111 descendant` | 180,175.4 / 180,956.4 / 181,736.3 | 182,234.9 / 183,903.2 / 184,627.0 | 1.02 |
+
+**K62.1 holds**, every simple row at or under the parent's, and so under
+T62.0's baseline. **K62.2 reads ×1.79** (descendant over simple, same
+binary; T62.6 read ×1.70), against 2: the descendant row +2% and the
+simple row −2%, the ±8% code placement T62.6 recorded between builds that
+do not change a line either runs.
+
+### K4 — the firmwares
+
+`just firmware-delta a099bc8d`, `size` profile, B:
+
+| firmware | `.text` | `.rodata` |
+|---|---:|---:|
+| `firmware_interactive` | 35,760 → 35,434 (**−326**, bound 550) | 14,100 → 14,128 (**+28**) |
+| `firmware_cascade` | 19,622 → 19,268 (−354) | 12,280 → 12,308 (+28) |
+| the other four | +0 | +0 |
+
+By symbol (`llvm-nm -S`, the two `firmware_interactive` images, read on
+the build before `Interaction` shrank): `_start` −460, the cascade's per-call repair walk gone now that
+the `const` sheet answers at compile time; `compound_matches` +132, the
+state arm. **`.rodata` is not +0**, which T62.5 and T62.6 were: that
+build read +40 B, and shrinking `Interaction` from 28 B (three
+`Option<u32>`) to 16 B (`u32::MAX` for none) took 12 of it, so 16 B is the
+`Interaction::NONE` constant the firmware's `cascade_deep_with` is handed.
+The other 12 B are not attributed. K1's parity is unaffected: both of its
+sides call the same entry.
+
+### K2 — build time
+
+`just bench-lock ./scripts/lss_build_cost.sh 8`, before the change (at
+`a099bc8d`, load 1.78 before, 6.14 after — the builds raise it) and after
+it (load 6.3 → 7.7):
+
+| crate | before | after |
+|---|---:|---:|
+| tally (30 checks) | +0 ms (checks +20, the macro −20) | +25 ms (checks −7, the macro +32) |
+| showcase (58 checks) | +68 ms (checks +86, the macro −17) | **+78 ms** (checks +58, the macro +20) |
+
+**K2 holds.** Neither sheet has a state rule, so T62.7a adds no assertion
+to either (the counts are unchanged); the movement is the arm's spread,
+which T62.6's two loaded runs put at +74 to +92.
+
+### The stack
+
+`just stack`, `size` profile: `stack: cascade, a chain sheet` 616 → **648
+B** of 4,096 (the matcher's position carries the interaction, one pointer
+more per level of the walk); every other row unchanged.

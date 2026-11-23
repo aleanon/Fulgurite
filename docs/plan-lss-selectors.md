@@ -406,6 +406,27 @@ gate is red under that injection too.
 Boundaries leg paints the old colour. The oracle must name the node.
 **K62.3** is measured here.
 
+**T62.7a built 2026-11-23** to `docs/lss-selectors-decision.md` §3.3 as
+amended at `a9682c4c` (`:hovered` is CSS's: the hit node and every
+ancestor). `Simple::State(StateSet)`, a `style::Interaction` every `_with`
+cascade entry takes, and `style::restyle_states`, which the driver runs
+after its hover, press and focus marks: it re-cascades and marks only the
+subtrees of nodes whose state changed and that a state rule's compound
+names. `:pressed`, `:focused` and `:focus-visible` are the node only.
+`.lss` parses `:name` in any compound, lowers v1's four, counts a state as
+a class, and refuses the rest by name (the widget states until T62.7b,
+`:disabled` and the others to M64); a state rule's names are checked
+against the tree's own table alone. Measured (`docs/results-lss.md`,
+"M62/T62.7a"): **K62.3 fired on the first build at ×2.00** — every
+re-cascade asked each rule whether it needs repair, and the host re-walked
+its sheet — and holds at **×1.32** after both moved to when the sheet is
+built (`Patch::needs_repair` const, `SheetBuf` in the shell), so the
+fallback was not taken; K62.1 ×0.97–0.99 of the parent; K62.2 ×1.79; K4
+`firmware_interactive` `.text` −326 B, `.rodata` +28 B; K2 +78 ms of 100
+(LOADED), no assertion added to either sheet; `just stack`'s chain line
+616 → 648 B. **T62.7b is not started**; this agent stopped after T62.7a
+(the report says why).
+
 ## 4. Boundaries of this plan
 
 - No new style properties or layout, paint or text capabilities: that

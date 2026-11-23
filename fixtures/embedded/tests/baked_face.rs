@@ -234,7 +234,7 @@ fn a_title_at_18_px_is_drawn_inside_its_laid_out_box() {
     let mut st = [NodeState::default(); DEVICE_NODES];
     let mut sty = [Style::default(); DEVICE_NODES];
     pass::default_styles_into(&dev.ui, &mut sty);
-    fulgurite::style::cascade_deep_with(&mut dev.ui, SHEET, &fulgurite::style::Palette::LIGHT, &mut sty);
+    fulgurite::style::cascade_deep_with(&mut dev.ui, SHEET, &fulgurite::style::Palette::LIGHT, &fulgurite::style::Interaction::NONE, &mut sty);
     let mut face = FACE;
     let mut cx = LayoutCx::new(&mut face);
     pass::layout_with(&mut dev.ui, &mut cx, &sty, &mut st, VIEW);

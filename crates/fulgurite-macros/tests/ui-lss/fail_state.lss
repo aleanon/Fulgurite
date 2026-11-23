@@ -1,1 +1,3 @@
-#title:hovered { color: #ffffffff; }
+/* M62/T62.7a: `:hovered` is accepted now (pass_state); a state the plan
+   defers is refused, saying where it goes. */
+#title:disabled { color: #ffffffff; }

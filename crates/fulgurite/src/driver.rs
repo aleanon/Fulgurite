@@ -45,7 +45,8 @@
 //!        D long-press feed, touch promotion, linger and wheel-end arming
 //!  4. H  after_dispatch
 //!  5. D  drain the outbox: App::now first, H spawn for the rest
-//!  6. D  mark what was handled; mark hover, press and focus moves
+//!  6. D  mark what was handled; mark hover, press and focus moves, and
+//!        re-cascade and mark what they restyle (H sheet; M62/T62.7a)
 //!  7. H  deferred_in; D marks for what it applied
 //!  8. D  App::update_marked
 //!  9. H  after_update
@@ -71,7 +72,7 @@ use crate::invalidate::{Invalidation, Marks};
 use crate::overlay::OverlaySink;
 use crate::pass::{self, Consumed};
 use crate::retain::{Damage, Retention};
-use crate::style::{subtree_range, Palette, Style};
+use crate::style::{subtree_range, Interaction, Palette, Restyled, Style};
 use crate::widget::{Node, Widget};
 
 /// What a host lends the driver for one call. The host owns all of it.
@@ -224,6 +225,11 @@ pub trait Hooks<A: App, I: Invalidation> {
     fn after_update(&mut self, cx: &mut Cx<'_, A, I>);
     /// The sheet the arena cascade reads. Asked after
     /// [`Hooks::after_update`], which may have replaced it.
+    ///
+    /// **Also asked whenever the pointer, the press or the focus moves**
+    /// (M62/T62.7a), for the state re-cascade, so it should not walk the
+    /// rules: a `const` sheet is one already, and a host that owns its
+    /// rules keeps them in a [`SheetBuf`](crate::style::SheetBuf).
     fn sheet(&self) -> crate::style::Stylesheet<'_>;
     /// The tree is laid out and placed, and paint is next: `window` is
     /// the logical viewport, and `sink` is about to receive the frame —
@@ -289,6 +295,12 @@ pub struct Driver<R: Retention, I: Invalidation, O: OverlaySink, Q> {
     /// The last frame left work for another: a capped drain, or an
     /// overlay settled after paint.
     more: bool,
+    /// The interaction the styles were last cascaded under (M62/T62.7a):
+    /// what [`crate::style::restyle_states`] diffs against, so a move made
+    /// outside a pump is restyled by the next one.
+    styled: Interaction,
+    /// What the last state re-cascade did ([`Driver::last_restyled`]).
+    last_restyled: Restyled,
     /// The row density layout runs at (M92/T92.56,
     /// [`LayoutCx::density`]): `1.0` unless the host set one. Only with
     /// `alloc`, as the context's field is.
@@ -331,6 +343,8 @@ impl<R: Retention, I: Invalidation + Default, O: OverlaySink + Default, Q> Drive
             last_arenas_owed: false,
             layout_repairs: 0,
             more: false,
+            styled: Interaction::NONE,
+            last_restyled: Restyled::default(),
             #[cfg(feature = "alloc")]
             density: 1.0,
         }
@@ -865,6 +879,50 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
         after
     }
 
+    /// **Re-cascade what the interaction's change can restyle, and mark
+    /// it** — M62/T62.7a: [`crate::style::restyle_states`] between the
+    /// interaction the styles were cascaded under and the one in force,
+    /// against the host's sheet. A sheet with no `:state` part
+    /// ([`Stylesheet::states`](crate::style::Stylesheet::states)) does
+    /// nothing, and neither does an unchanged interaction.
+    fn restyle_states<A: App, H: Hooks<A, I>>(&mut self, p: &mut Parts<'_, A>, h: &H) {
+        let now = Interaction::of(p.input);
+        self.last_restyled = Restyled::default();
+        if now == self.styled {
+            return;
+        }
+        let sheet = h.sheet();
+        if sheet.states().intersects(crate::style::StateSet::INPUT) {
+            let inv = &mut self.invalidation;
+            self.last_restyled = crate::style::restyle_states::<A::Tree>(
+                sheet,
+                p.palette,
+                p.styles,
+                &self.styled,
+                &now,
+                &mut |r| inv.mark(r),
+            );
+        }
+        self.styled = now;
+    }
+
+    /// **What the last state re-cascade did** — M62/T62.7a: how many
+    /// subtrees, and how many nodes, the pointer's, the press's or the
+    /// focus's last move re-cascaded ([`crate::style::restyle_states`]).
+    /// Zero when nothing moved, or the sheet names no state.
+    pub fn last_restyled(&self) -> Restyled {
+        self.last_restyled
+    }
+
+    /// **The styles were cascaded whole, under `live`** — what a host
+    /// says after a full cascade outside the frame (a sheet set, a
+    /// palette changed), so the next pump diffs against the interaction
+    /// that cascade read. Saying nothing is safe — the next pump then
+    /// re-cascades what the difference reaches, once more — but costs it.
+    pub fn styled_under(&mut self, live: Interaction) {
+        self.styled = live;
+    }
+
     /// **Input outside a pump**, with the marks a pump would make for
     /// it (M91/T91.9): what a host runs before it applies a composition
     /// step or a paste, so input queued earlier lands first. Whether
@@ -880,6 +938,7 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
             self.mark_handled::<A>(&consumed);
         }
         self.mark_pointer_focus::<A>(p.input, p.styles, before);
+        self.restyle_states(&mut p, h);
         handled
     }
 
@@ -923,6 +982,7 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
             self.mark_handled::<A>(&consumed);
         }
         let after = self.mark_pointer_focus::<A>(p.input, p.styles, before);
+        self.restyle_states(p, h);
 
         // 7. Deferred results, before `update`, so a message and the
         // bindings that present it settle in one frame (M28/T28.2).

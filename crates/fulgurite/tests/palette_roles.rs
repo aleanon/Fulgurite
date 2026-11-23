@@ -31,7 +31,7 @@ const INK: Color = Color(90, 10, 10, 255);
 fn cascaded(sheet: &[Rule], palette: &Palette) -> (Vec<Style>, Style) {
     let mut ui = Ui { rows: Repeat::new(2, 10.0, bind), ..Default::default() };
     let mut out = vec![Style::default(); <Ui as Widget>::NODE_COUNT];
-    cascade_deep_with(&mut ui, Stylesheet::new(sheet), palette, &mut out);
+    cascade_deep_with(&mut ui, Stylesheet::new(sheet), palette, &fulgurite::style::Interaction::NONE, &mut out);
     let row = ui.rows.arena_mut(0).expect("setup: a repeater has an arena").style[0];
     (out, row)
 }

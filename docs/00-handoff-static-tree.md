@@ -998,7 +998,15 @@ the child and descendant combinators, matched right to left with
 backtracking, at most eight steps; a chain crosses from a template's root
 to its arena's owner, so `#list > Row` styles a repeater's rows (option
 (a), §2 of the record); there is no sibling combinator, which the scoped
-cascade's soundness needs.
+cascade's soundness needs. **AMENDED 2026-11-23 (M62/T62.7a):** the input
+states `:hovered` (the hit node and every ancestor, as CSS's `:hover`),
+`:pressed`, `:focused` and `:focus-visible` (the node only) are parts of a
+compound, read from the `Interaction` every cascade is handed; when one
+moves, the driver re-cascades and marks only the subtrees of the nodes
+whose state changed and that a state rule names (`style::restyle_states`);
+state rules reach main-table nodes only, and one naming only a row
+template is a build error (§3 of the record; K62.3 ×1.32,
+`docs/results-lss.md`). The widget states (T62.7b) are not built.
 
 **DECIDED 2026-09-24 (M36): a panic is caught, located and survived in
 development builds.** One guard, `Host::guard`, covers every path that

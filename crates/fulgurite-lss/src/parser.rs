@@ -4,7 +4,7 @@
 //! Recursive descent over [`crate::lexer`]'s tokens, collecting every
 //! error it can find rather than stopping at the first, each with the
 //! `line:col` it starts at. **What v1 does not have is refused, not
-//! skipped**: a `:state`, a nested
+//! skipped**: a nested
 //! `&`, `!important`, `@media` and `@keyframes` each get their
 //! own message naming the plan's §4. A stylesheet that silently dropped a
 //! rule would be the vacuous-gate shape in another medium.
@@ -51,11 +51,6 @@ struct Parser {
     errors: Vec<Error>,
 }
 
-/// A selector part as written, before v1 decides whether it may have it.
-enum Raw {
-    Part(Part),
-    State(String),
-}
 
 impl Parser {
     fn cur(&self) -> &Tk {
@@ -406,58 +401,53 @@ impl Parser {
         matches!(self.cur(), Tk::Hash(_) | Tk::Dot | Tk::Colon | Tk::Star | Tk::Ident(_))
     }
 
-    fn raw_part(&mut self) -> Option<Raw> {
+    fn raw_part(&mut self) -> Option<Part> {
         match self.cur().clone() {
             Tk::Hash(s) => {
                 self.bump();
-                Some(Raw::Part(Part::Id(s)))
+                Some(Part::Id(s))
             }
             Tk::Dot => {
                 self.bump();
                 match self.cur().clone() {
                     Tk::Ident(s) => {
                         self.bump();
-                        Some(Raw::Part(Part::Class(s)))
+                        Some(Part::Class(s))
                     }
-                    _ => Some(Raw::Part(Part::Class(String::new()))),
+                    _ => Some(Part::Class(String::new())),
                 }
             }
+            // A state, by name (M62/T62.7a); whether v1 has it is the
+            // lowering's question, where the list of names is.
             Tk::Colon => {
                 self.bump();
                 match self.cur().clone() {
-                    Tk::Ident(s) => {
+                    Tk::Ident(s) if !self.ws_before() => {
                         self.bump();
-                        Some(Raw::State(s))
+                        Some(Part::State(s))
                     }
-                    _ => Some(Raw::State(String::new())),
+                    _ => Some(Part::State(String::new())),
                 }
             }
             Tk::Star => {
                 self.bump();
-                Some(Raw::Part(Part::Any))
+                Some(Part::Any)
             }
             Tk::Ident(s) => {
                 self.bump();
-                Some(Raw::Part(Part::Kind(s)))
+                Some(Part::Kind(s))
             }
             _ => None,
         }
     }
 
     /// One compound: simple parts with no whitespace between them, from
-    /// the current token. `None` when none starts here. States are
-    /// collected beside the parts so the caller can refuse them by name.
-    fn compound(&mut self, states: &mut Vec<String>) -> Option<Vec<Part>> {
-        let first = self.raw_part()?;
-        let mut parts = Vec::new();
-        match first {
-            Raw::State(s) => states.push(s),
-            Raw::Part(p) => parts.push(p),
-        }
+    /// the current token. `None` when none starts here.
+    fn compound(&mut self) -> Option<Vec<Part>> {
+        let mut parts = vec![self.raw_part()?];
         while self.starts_part() && !self.ws_before() {
             match self.raw_part() {
-                Some(Raw::State(s)) => states.push(s),
-                Some(Raw::Part(p)) => parts.push(p),
+                Some(p) => parts.push(p),
                 None => break,
             }
         }
@@ -465,12 +455,10 @@ impl Parser {
     }
 
     /// One selector: compounds joined by combinators, `>` or whitespace
-    /// (M62/T62.5, T62.6). A state is refused here, by name, and the rest
-    /// of the selector is consumed.
+    /// (M62/T62.5, T62.6), each of which may carry states (T62.7a).
     fn selector(&mut self) -> Option<Selector> {
         let span = self.span();
-        let mut states = Vec::new();
-        let Some(first) = self.compound(&mut states) else {
+        let Some(first) = self.compound() else {
             let msg = format!(
                 "expected a selector (`#id`, `.class`, a kind or `*`), found {}",
                 describe(self.cur())
@@ -498,7 +486,7 @@ impl Parser {
                 Combinator::Descendant
             };
             written.last_mut().expect("one compound at least").1 = Some(combinator);
-            match self.compound(&mut states) {
+            match self.compound() {
                 Some(c) => written.push((c, None)),
                 None => {
                     self.err(self.span(), format!("expected a selector, found {}", describe(self.cur())));
@@ -507,15 +495,8 @@ impl Parser {
                 }
             }
         }
-        if !states.is_empty() {
-            self.err(
-                span,
-                format!(
-                    "`:{}` is a state selector, which v1 does not have -- for hover and press, the \
-                     declarations are `hover-dim` and `pressed-dim` ({SCOPE})",
-                    states[0]
-                ),
-            );
+        if written.iter().any(|(c, _)| c.iter().any(|p| matches!(p, Part::State(s) if s.is_empty()))) {
+            self.err(span, "expected a state name after `:`, as in `:hovered`");
             return None;
         }
         if written.iter().any(|(c, _)| c.iter().any(|p| matches!(p, Part::Class(c) if c.is_empty()))) {

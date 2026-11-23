@@ -1,0 +1,5 @@
+error[E0080]: evaluation panicked: $DIR/tests/ui-lss/tree_fail_state_row.lss:5:1: `#cell` is in a rule with a state, and names no node of `Ui`'s own table -- state rules reach main-table nodes; a row template's style is shared by every row (docs/lss-selectors-decision.md §3.3)
+  --> tests/ui-lss/tree_fail_state_row.rs:25:52
+   |
+25 | const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "tree_fail_state_row.lss");
+   |                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `SHEET::_` failed here

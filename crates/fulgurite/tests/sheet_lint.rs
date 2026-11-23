@@ -342,3 +342,32 @@ fn a_chain_into_a_template_is_quiet_and_one_from_nowhere_is_unmatched() {
     let found = lint(&[Rule::new(CHILD, w), Rule::new(DESC, w), Rule::new(NOWHERE, w)]);
     assert_eq!(found, vec![SheetFinding { rule: 2, issue: SheetIssue::Unmatched }], "only `#nothere fixed` matches nothing");
 }
+
+/// **M62/T62.7a**: a state rule that matches only inside a row template
+/// styles nothing — the arena cascade meets no state, because a template's
+/// style is every row's — so the lint counts no arena match for it, and
+/// reports it `Unmatched` (`W1010`). The build-time refusal cannot see this
+/// one: its subject is a kind. On the main table a state rule is a match,
+/// whatever the pointer is doing, since it can hold.
+#[test]
+fn a_state_rule_matching_only_inside_a_template_is_unmatched() {
+    use fulgurite::style::{Complex, Simple, StateSet, Step};
+    const ROW_HOVERED: Selector = Selector::Complex(&Complex::new(
+        &[Simple::Kind("fixed"), Simple::State(StateSet::HOVERED)],
+        &[Step::child(&[Simple::Id("rows")])],
+    ));
+    const ROW: Selector = Selector::Complex(&Complex::new(&[Simple::Kind("fixed")], &[Step::child(&[Simple::Id("rows")])]));
+    const CARD_HOVERED: Selector = Selector::Complex(&Complex::new(
+        &[Simple::Kind("fixed"), Simple::State(StateSet::HOVERED)],
+        &[Step::descendant(&[Simple::Id("card")])],
+    ));
+    let w = Patch::new().width(Length::Fixed(10.0));
+    // Setup: without the state, the template's rule matches its rows.
+    assert!(lint(&[Rule::new(ROW, w)]).is_empty(), "setup: `#rows > fixed` reaches the template");
+    let found = lint(&[Rule::new(ROW_HOVERED, w), Rule::new(CARD_HOVERED, w)]);
+    assert_eq!(
+        found,
+        vec![SheetFinding { rule: 0, issue: SheetIssue::Unmatched }],
+        "`#rows > fixed:hovered` matches only inside a template and must be reported; `#card fixed:hovered`, on the main table, must not"
+    );
+}

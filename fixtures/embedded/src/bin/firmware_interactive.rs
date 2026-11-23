@@ -53,7 +53,7 @@ pub extern "C" fn _start() -> ! {
     let mut input = InputState::default();
     let table = DeviceUi::SUB_TABLE;
 
-    cascade_deep_with(&mut dev.ui, SHEET, &Palette::LIGHT, &mut sty);
+    cascade_deep_with(&mut dev.ui, SHEET, &Palette::LIGHT, &fulgurite::style::Interaction::NONE, &mut sty);
     // A fresh `Boundaries` is "everything", so the first frame is whole.
     frame_changed(&mut dev.ui, &mut st, &sty, inv.view(), &mut out);
     inv.clear();

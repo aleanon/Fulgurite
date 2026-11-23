@@ -384,7 +384,7 @@ finding at run time:
 
 ```text
 error: app.lss:3:5: unknown property `colour`; did you mean `color`?
-error: app.lss:1:1: `:hovered` is a state selector, which v1 does not have -- for hover and press, ...
+error: app.lss:1:1: `:hover` is not a state; did you mean `:hovered`? v1's states are ...
 error[E0080]: evaluation panicked: app.lss:2:1: `#titel` names no node -- there is no `#[widget_id("titel")]` in `Ui` ...
 ```
 
@@ -415,11 +415,24 @@ combinators, because the matcher recurses once per step. There is no
 sibling combinator. `include_lss!` emits the rules sorted into the
 cascade's order.
 
-Everything else Lumen's grammar has beyond v1 — `:state`,
-`@media`, `@keyframes` — is **refused
-with its own message, not ignored**: a sheet that silently dropped a rule
-would be worse than no sheet. Hover and press are the `hover-dim` and
-`pressed-dim` declarations, because that is what the cascade applies.
+**A state** — `:hovered`, `:pressed`, `:focused`, `:focus-visible` — is a
+part of a compound since M62/T62.7a, in the subject or in a step, and
+counts as a class: `#card:hovered .title` recolours the titles while the
+pointer is anywhere inside `#card`, because `:hovered` is the node under
+the pointer and every ancestor of it, as CSS's `:hover` is. `:pressed`,
+`:focused` and `:focus-visible` are the node alone. When the pointer, the
+press or the focus moves, the host re-cascades only the subtrees of the
+nodes whose state changed and that some state rule names, and marks them
+(`docs/results-lss.md`, "M62/T62.7a", owns what that costs). A state rule
+reaches main-table nodes only: a `Repeat`'s or a `List`'s rows share one
+style, so a state rule naming only a row template is a build error, and
+one whose subject is a kind that only a template carries is `W1010`'s.
+`hover-dim` and `pressed-dim` still shade at paint time, for free.
+
+Everything else Lumen's grammar has beyond v1 — the widget states
+(`:checked` and the rest), `:disabled`, `@media`, `@keyframes` — is
+**refused with its own message, not ignored**: a sheet that silently
+dropped a rule would be worse than no sheet.
 
 **Names in a row template count.** A `Repeat`'s or a `List`'s rows are
 styled from their template, so `#cell` on a field of `Repeat<Row, S>`'s

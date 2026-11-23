@@ -118,7 +118,7 @@ impl core::fmt::Display for Selector {
     }
 }
 
-/// The four simple selectors the cascade matches on — `fulgurite::Simple`'s
+/// The simple selectors the cascade matches on — `fulgurite::Simple`'s
 /// variants.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Part {
@@ -131,6 +131,9 @@ pub enum Part {
     Kind(String),
     /// `*`.
     Any,
+    /// `:name` — a state (M62/T62.7a), by its name as written; the
+    /// lowering says whether v1 has it (`lower::STATES`).
+    State(String),
 }
 
 impl core::fmt::Display for Part {
@@ -140,6 +143,7 @@ impl core::fmt::Display for Part {
             Part::Class(s) => write!(f, ".{s}"),
             Part::Kind(s) => f.write_str(s),
             Part::Any => f.write_str("*"),
+            Part::State(s) => write!(f, ":{s}"),
         }
     }
 }

@@ -90,7 +90,9 @@ const REFUSED: &[(&str, &str, &str, u32, u32)] = &[
     // `#title label` and `#title > label` were refused here until
     // M62/T62.6 (`combinators_parse_nearest_first_and_lower_in_order`).
     ("dangling child", "#title > { color: #ffffff; }", "expected a selector after `>`", 1, 8),
-    ("state", "#title:hovered { color: #ffffff; }", "`:hovered` is a state selector", 1, 1),
+    // `#title:hovered` was refused here until M62/T62.7a; a state is
+    // the lowering's to judge now (`states_lower_as_classes_and_v1_has_four`).
+    ("empty state", "#title: { color: #ffffff; }", "expected a state name after `:`", 1, 1),
     ("nested", "#title {\n    &:hovered { color: #000000; }\n}", "nested rule `&`", 2, 5),
     ("media", "@media (width > 400px) { #t { font-size: 20px; } }", "`@media` is not in v1", 1, 1),
     ("keyframes", "@keyframes pulse { 0% { color: #ffffff; } }", "`@keyframes` is not in v1", 1, 1),
@@ -141,10 +143,10 @@ fn every_refusal_is_an_error_naming_its_reason_at_its_line_and_column() {
 /// rules around it still parse — and still report their own errors.
 #[test]
 fn a_refusal_drops_its_rule_and_keeps_parsing() {
-    let (sheet, errs) = parse(".a:busy { color: #ffffff; }\n#ok { color: #000000; }\n#t { color: #1234; }");
+    let (sheet, errs) = parse(".a: { color: #ffffff; }\n#ok { color: #000000; }\n#t { color: #1234; }");
     let msgs: Vec<String> = errs.iter().map(|e| e.at("t.lss")).collect();
     println!("{msgs:?}");
-    assert_eq!(errs.len(), 2, "the state and the bad colour: {msgs:?}");
+    assert_eq!(errs.len(), 2, "the nameless state and the bad colour: {msgs:?}");
     // The state rule is gone; `#t` keeps its selector and loses the
     // declaration that was refused. (A sheet with any error is rejected
     // whole by every consumer, so this is only about finding the rest.)
@@ -314,6 +316,51 @@ fn compounds_parse_and_lower_in_specificity_order() {
         [".primary", ".row", "button.primary", ".value.pos", "#card", "button#go", "#card.wide"],
         "ascending (ids, classes, kinds), stable"
     );
+}
+
+/// **M62/T62.7a**: a state is a part of a compound, in the subject or a
+/// step; it counts as a class in the order; v1 has four, and every other
+/// name the plan lists is refused saying when it comes, and a near miss
+/// says what was meant.
+#[test]
+fn states_lower_as_classes_and_v1_has_four() {
+    let s = lowered(
+        "#card:hovered .title { width: 1px; }\n.title { width: 2px; }\n:focus-visible { width: 3px; }\n\
+         button:pressed:focused { width: 4px; }\n#card { width: 5px; }",
+    );
+    let ordered: Vec<(String, u16)> = s
+        .select(None)
+        .expect("base")
+        .iter()
+        .map(|r| (shown(&r.selector), crate::lower::specificity(&r.selector)))
+        .collect();
+    println!("in order: {ordered:?}");
+    assert_eq!(
+        ordered,
+        [
+            (".title".to_string(), 32),
+            (":focus-visible".to_string(), 32),
+            ("button:pressed:focused".to_string(), 65),
+            ("#card".to_string(), 1024),
+            ("#card:hovered .title".to_string(), 1088),
+        ],
+        "a state counts as a class, one per state"
+    );
+    let lone = s.base.iter().find(|r| shown(&r.selector) == ":focus-visible").expect("the lone state");
+    assert_eq!(lone.selector.simple(), None, "a lone state is a compound, not a simple selector");
+    assert!(lone.selector.has_state() && !s.base[1].selector.has_state());
+    for (src, want) in [
+        (".a:checked { width: 1px; }", "`:checked` is not in v1: a widget state, which T62.7b adds"),
+        (".a:disabled { width: 1px; }", "`:disabled` is not in v1: deferred to M64"),
+        (".a:busy { width: 1px; }", "`:busy` is not in v1: deferred to M64"),
+        (".a:hover { width: 1px; }", "`:hover` is not a state; did you mean `:hovered`?"),
+        ("#x:hovered > .a:focussed { width: 1px; }", "`:focussed` is not a state; did you mean `:focused`?"),
+    ] {
+        let errs = compile(src).expect_err(src);
+        let shown: Vec<String> = errs.iter().map(|e| e.at("t.lss")).collect();
+        println!("{shown:?}");
+        assert!(shown.iter().any(|m| m.starts_with("t.lss:1:1:") && m.contains(want)), "{src}: {shown:?}");
+    }
 }
 
 /// A compound with more than 31 parts of one class is refused: the

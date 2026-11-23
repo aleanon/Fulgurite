@@ -106,10 +106,10 @@ pub fn assert_same_as_tiers(what: &str, table: &[NodeDesc], seeds: &[Seed], shee
     tier_cascade(table, seeds, sheet, palette, &mut old);
     let mut sorted = sheet.to_vec();
     let mut new = vec![Style::default(); table.len()];
-    fulgurite::style::cascade_with(table, seeds, Stylesheet::sort(&mut sorted), palette, &mut new);
+    fulgurite::style::cascade_with(table, seeds, Stylesheet::sort(&mut sorted), palette, &fulgurite::style::Interaction::NONE, &mut new);
     let moved = sheet.iter().filter(|r| r.selector != Selector::Any).count();
     let mut defaults = vec![Style::default(); table.len()];
-    fulgurite::style::cascade_with(table, seeds, Stylesheet::EMPTY, palette, &mut defaults);
+    fulgurite::style::cascade_with(table, seeds, Stylesheet::EMPTY, palette, &fulgurite::style::Interaction::NONE, &mut defaults);
     let styled = (0..table.len()).filter(|&i| old[i] != defaults[i]).count();
     let reordered = sorted.iter().zip(sheet).filter(|(a, b)| a != b).count();
     println!(

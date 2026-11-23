@@ -2549,6 +2549,8 @@ mod tests {
                         Simple::Kind(k) => k == kind,
                         Simple::Class(c) => classes.contains(&c),
                         Simple::Any => true,
+                        // At rest: nothing hovered, pressed or focused.
+                        Simple::State(_) => false,
                     }),
                 })
                 .max_by_key(|r| r.selector.specificity())
@@ -4001,19 +4003,20 @@ mod flip {
     }
 }
 
-/// **K62.3's arms — M62/T62.0** (`docs/plan-lss-selectors.md` §5, §7.2):
-/// a hover frame on the showcase's Button demo, as whole pump time, **on
-/// the thread's CPU clock**, the two arms interleaved round by round.
+/// **K62.3's arms — M62/T62.0, the real path since T62.7a**
+/// (`docs/plan-lss-selectors.md` §5, §7.2): a hover frame on the
+/// showcase's Button demo, as whole pump time, **on the thread's CPU
+/// clock**, the two arms interleaved round by round.
 ///
 /// - **hover-dim**: the pointer moves between `#d_button_a` and
 ///   `#d_button_b`, whose sheet rules set `hover-dim: 0.07`, and the host
 ///   pumps. Today's mechanism: a paint-time dim, nothing re-cascaded.
-/// - **re-cascade**: the same moves, plus what T62.7's `:hovered` rule
-///   would add before the pump — a scoped re-cascade of each node whose
-///   hover changed (`style::cascade_wid_with`) against a sheet carrying a
-///   rule that recolours the hovered button, and a mark of each
-///   (`Host::invalidate`). A **proxy** until `:hovered` exists: T62.7
-///   re-reads this row with its real path. K62.3's bound is 1.5x.
+/// - **:hovered**: the same moves against the program's sheet plus
+///   `#d_button_a:hovered` and `#d_button_b:hovered` rules that recolour
+///   the button, so the driver re-cascades and marks each move's change
+///   (`style::restyle_states`). T62.0 timed a proxy here (a scoped
+///   re-cascade by id and `Host::invalidate`); this is the path T62.7a
+///   built. K62.3's bound is 1.5x.
 ///
 /// Both arms run in this one binary, so they share the core's
 /// `transitions` setting, which `fulgurite-shell` enables (M86/T86.1):
@@ -4023,7 +4026,7 @@ mod flip {
 #[cfg(test)]
 mod k62_hover {
     use super::*;
-    use fulgurite::style::{Patch, Selector};
+    use fulgurite::style::{Complex, Patch, Selector, Simple, StateSet};
     use fulgurite_shell::text::{FontMetrics, FontStack};
     use fulgurite_shell::Host;
 
@@ -4045,7 +4048,8 @@ mod k62_hover {
     const HOVER_BG: Color = Color(200, 30, 30, 255);
 
     /// One batch of `ITERS` hover frames; the median CPU ns per frame.
-    fn batch(h: &mut Host<Show>, m: &mut FontMetrics, recascade: Option<&[Vec<StyleRule>; 2]>) -> f64 {
+    /// `states` is whether the host's sheet carries the `:hovered` rules.
+    fn batch(h: &mut Host<Show>, m: &mut FontMetrics, states: bool) -> f64 {
         let table = <Screen as fulgurite::Widget>::SUB_TABLE;
         let ids = ["d_button_a", "d_button_b"];
         let at = |h: &Host<Show>, wid: &str| {
@@ -4059,25 +4063,17 @@ mod k62_hover {
             let (x, y) = at(h, ids[to]);
             let t0 = cpu_ns();
             h.post(fulgurite::Event::PointerMove { x, y });
-            if let Some(sheets) = recascade {
-                for wid in ids {
-                    let n = fulgurite::style::cascade_wid_with(
-                        h.app.tree_mut(),
-                        fulgurite::style::Stylesheet::new(&sheets[to]),
-                        &palette(),
-                        &mut h.styles,
-                        wid,
-                    );
-                    assert_eq!(n, 1, "setup: `#{wid}` is one node");
-                    assert!(h.invalidate(wid), "setup: `#{wid}` was not marked");
-                }
-            }
             h.pump_with(m);
             v.push((cpu_ns() - t0) as f64);
             let i = fulgurite::style::index_of_wid(table, ids[to]).unwrap();
             assert!(h.states[i].hovered, "setup: the pointer is not over `#{}`", ids[to]);
-            if recascade.is_some() {
-                assert_eq!(h.styles[i].background, HOVER_BG, "setup: the re-cascade did not restyle `#{}`", ids[to]);
+            if states {
+                let left = fulgurite::style::index_of_wid(table, ids[1 - to]).unwrap();
+                assert_eq!(h.styles[i].background, HOVER_BG, "setup: `:hovered` did not restyle `#{}`", ids[to]);
+                assert_ne!(h.styles[left].background, HOVER_BG, "setup: `#{}` kept `:hovered`", ids[1 - to]);
+                assert_eq!(h.driver.last_restyled().roots, 2, "setup: the move re-cascaded {:?}", h.driver.last_restyled());
+            } else {
+                assert_eq!(h.driver.last_restyled().roots, 0, "setup: the hover-dim arm re-cascaded");
             }
         }
         v.sort_by(|a, b| a.partial_cmp(b).unwrap());
@@ -4108,20 +4104,28 @@ mod k62_hover {
             table.iter().filter(|d| !d.classes.is_empty()).count(),
             base.len()
         );
-        // The sheet in force while the pointer is over button `k`: the
-        // program's, and one rule recolouring that button.
-        let over = |wid: &'static str| {
-            let mut s = base.clone();
-            s.push(StyleRule::new(Selector::Id(wid), Patch::new().background(HOVER_BG)));
-            // In the cascade's order, as the host keeps `base` (M62/T62.5).
-            fulgurite::style::Stylesheet::sort(&mut s);
-            s
-        };
-        let sheets = [over("d_button_a"), over("d_button_b")];
+        // The program's sheet, and a `:hovered` rule recolouring each
+        // button; the host sorts it (M62/T62.5).
+        const A_HOVERED: Selector =
+            Selector::Complex(&Complex::new(&[Simple::Id("d_button_a"), Simple::State(StateSet::HOVERED)], &[]));
+        const B_HOVERED: Selector =
+            Selector::Complex(&Complex::new(&[Simple::Id("d_button_b"), Simple::State(StateSet::HOVERED)], &[]));
+        let mut with = base.clone();
+        with.push(StyleRule::new(A_HOVERED, Patch::new().background(HOVER_BG)));
+        with.push(StyleRule::new(B_HOVERED, Patch::new().background(HOVER_BG)));
+        b.set_stylesheet(&with);
+        // Both start over `#d_button_b`, so every timed move leaves one
+        // button and enters the other: two subtrees re-cascaded per move.
+        for h in [&mut a, &mut b] {
+            let i = fulgurite::style::index_of_wid(table, "d_button_b").unwrap();
+            let s = h.states[i];
+            h.post(fulgurite::Event::PointerMove { x: s.pos.x + s.size.w / 2.0, y: s.pos.y + s.size.h / 2.0 });
+            h.pump_with(&mut m);
+        }
         let (mut da, mut db) = (Vec::new(), Vec::new());
         for _ in 0..ROUNDS {
-            da.push(batch(&mut a, &mut m, None));
-            db.push(batch(&mut b, &mut m, Some(&sheets)));
+            da.push(batch(&mut a, &mut m, false));
+            db.push(batch(&mut b, &mut m, true));
         }
         let f = |v: &mut Vec<f64>| {
             v.sort_by(|x, y| x.partial_cmp(y).unwrap());
@@ -4130,7 +4134,7 @@ mod k62_hover {
         let (a0, a1, a2) = f(&mut da);
         let (b0, b1, b2) = f(&mut db);
         println!("k62.3 hover-dim    us/frame min {a0:.2} median {a1:.2} max {a2:.2}  (cpu, {ROUNDS} rounds x {ITERS}, load {})", load1());
-        println!("k62.3 re-cascade   us/frame min {b0:.2} median {b1:.2} max {b2:.2}  (cpu, interleaved)");
+        println!("k62.3 :hovered     us/frame min {b0:.2} median {b1:.2} max {b2:.2}  (cpu, interleaved)");
         println!("k62.3 ratio of medians {:.3} (bound 1.5)", b1 / a1);
     }
 }

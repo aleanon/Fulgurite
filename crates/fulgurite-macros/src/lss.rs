@@ -29,6 +29,9 @@
 //!   tree or one of its `Repeat`/`List` row templates has it (T61.4 and
 //!   M91/T91.42, `docs/plan-lss.md` §2.3). A name only a `Dyn`'s content
 //!   carries is refused: its type is erased, so the build cannot know it.
+//!   **A rule with a `:state` part is checked against the tree's own
+//!   table alone** (M62/T62.7a): the arena cascade meets no state, so a
+//!   state rule naming only a row template would style nothing.
 //!
 //! **The path is relative to the invoking source file**, as
 //! `include_bytes!`'s is — not to `CARGO_MANIFEST_DIR`, which §2.2 first
@@ -325,22 +328,35 @@ fn shown_path(path: &std::path::Path) -> String {
 fn tree_checks(tree: &Type, sheet: &fulgurite_lss::Sheet, written: &str, span: Span) -> Vec<Ts2> {
     let tree_name = quote!(#tree).to_string().replace(' ', "");
     let table = quote_spanned!(span=> <#tree as ::fulgurite::widget::Widget>::SUB_TABLE);
-    let mut seen: Vec<(bool, &str)> = Vec::new();
+    let mut seen: Vec<(bool, &str, bool)> = Vec::new();
     let mut out = Vec::new();
     for r in sheet.all_rules() {
+        // **A state rule's names must be on the main table** (M62/T62.7a,
+        // `docs/lss-selectors-decision.md` §3.3): a row template's style is
+        // every row's, so the arena cascade meets no state, and a state rule
+        // naming a template would style nothing. So no `ARENA_NAMES`
+        // fallback for it.
+        let main_only = r.selector.has_state();
         for part in r.selector.all_parts() {
             let (is_id, name) = match part {
                 Part::Id(s) => (true, s.as_str()),
                 Part::Class(s) => (false, s.as_str()),
-                Part::Kind(_) | Part::Any => continue,
+                Part::Kind(_) | Part::Any | Part::State(_) => continue,
             };
-            if seen.contains(&(is_id, name)) {
+            if seen.contains(&(is_id, name, main_only)) {
                 continue;
             }
-            seen.push((is_id, name));
+            seen.push((is_id, name, main_only));
             let at = format!("{written}:{}:{}", r.span.line, r.span.col);
+            let sigil = if is_id { '#' } else { '.' };
             // A format string under edition 2021's `assert!`: braces doubled.
-            let msg = if is_id {
+            let msg = if main_only {
+                format!(
+                    "{at}: `{sigil}{name}` is in a rule with a state, and names no node of `{tree_name}`'s own \
+                     table -- state rules reach main-table nodes; a row template's style is shared by every \
+                     row (docs/lss-selectors-decision.md §3.3)"
+                )
+            } else if is_id {
                 format!(
                     "{at}: `#{name}` names no node -- there is no `#[widget_id(\"{name}\")]` in `{tree_name}` \
                      or in a row template it holds; a `Dyn`'s content is not known at build time \
@@ -359,13 +375,19 @@ fn tree_checks(tree: &Type, sheet: &fulgurite_lss::Sheet, written: &str, span: S
             // The main table first; the row templates (`Widget::ARENA_NAMES`,
             // M91/T91.42) only for a name it lacks -- `||` is lazy in `const`
             // evaluation too, so a sheet naming only table nodes walks nothing
-            // more than it did (K2).
-            out.push(quote_spanned! {span=>
-                const _: () = ::core::assert!(
-                    ::fulgurite::style::names_contain(&#list, #name)
-                        || <#tree as ::fulgurite::widget::Widget>::ARENA_NAMES.contains(#name, #is_id),
-                    #msg
-                );
+            // more than it did (K2). A state rule's names, the table alone.
+            out.push(if main_only {
+                quote_spanned! {span=>
+                    const _: () = ::core::assert!(::fulgurite::style::names_contain(&#list, #name), #msg);
+                }
+            } else {
+                quote_spanned! {span=>
+                    const _: () = ::core::assert!(
+                        ::fulgurite::style::names_contain(&#list, #name)
+                            || <#tree as ::fulgurite::widget::Widget>::ARENA_NAMES.contains(#name, #is_id),
+                        #msg
+                    );
+                }
             });
         }
     }
@@ -373,13 +395,13 @@ fn tree_checks(tree: &Type, sheet: &fulgurite_lss::Sheet, written: &str, span: S
         return out;
     }
     let mut lists = Vec::new();
-    if seen.iter().any(|(id, _)| *id) {
+    if seen.iter().any(|(id, _, _)| *id) {
         lists.push(quote_spanned! {span=>
             const __FULGURITE_LSS_IDS: [&str; ::fulgurite::style::wid_count(#table)] =
                 ::fulgurite::style::wids_of::<{ ::fulgurite::style::wid_count(#table) }>(#table);
         });
     }
-    if seen.iter().any(|(id, _)| !*id) {
+    if seen.iter().any(|(id, _, _)| !*id) {
         lists.push(quote_spanned! {span=>
             const __FULGURITE_LSS_CLASSES: [&str; ::fulgurite::style::class_count(#table)] =
                 ::fulgurite::style::classes_of::<{ ::fulgurite::style::class_count(#table) }>(#table);
@@ -414,6 +436,11 @@ fn rule(r: &Rule) -> Ts2 {
             Part::Class(s) => quote!(::fulgurite::style::Simple::Class(#s)),
             Part::Kind(s) => quote!(::fulgurite::style::Simple::Kind(#s)),
             Part::Any => quote!(::fulgurite::style::Simple::Any),
+            Part::State(name) => {
+                let c = fulgurite_lss::lower::state_const(name).expect("the lowering refuses a state v1 lacks");
+                let c = syn::Ident::new(c, Span::call_site());
+                quote!(::fulgurite::style::Simple::State(::fulgurite::style::StateSet::#c))
+            }
         });
         quote!(&[#(#each),*])
     }
@@ -422,6 +449,7 @@ fn rule(r: &Rule) -> Ts2 {
         Some(Part::Class(s)) => quote!(::fulgurite::style::Selector::Class(#s)),
         Some(Part::Kind(s)) => quote!(::fulgurite::style::Selector::Kind(#s)),
         Some(Part::Any) => quote!(::fulgurite::style::Selector::Any),
+        Some(Part::State(_)) => unreachable!("`Sel::simple` answers a state as a compound"),
         None => {
             let subject = parts(&r.selector.subject);
             let steps = r.selector.ancestors.iter().map(|s| {

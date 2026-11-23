@@ -1,5 +1,7 @@
 //! M61/T61.0 gate 2 (`docs/plan-lss.md`): `fail_state.lss` is refused, and the
-//! message names the file, line and column.
+//! message names the file, line and column. Since M62/T62.7a the refused
+//! state is one v1 defers (`:disabled`, M64), not `:hovered`, which
+//! `pass_state` accepts.
 use fulgurite::{include_lss, StaticTree};
 use fulgurite_widgets::ops::Label;
 

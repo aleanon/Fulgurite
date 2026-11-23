@@ -85,9 +85,19 @@ impl Sel {
     /// variants take.
     pub fn simple(&self) -> Option<&Part> {
         match (self.subject.as_slice(), self.ancestors.is_empty()) {
+            // A state alone is a compound: the core has no simple state
+            // selector, and `:hovered` is `*:hovered`.
+            ([Part::State(_)], true) => None,
             ([p], true) => Some(p),
             _ => None,
         }
+    }
+
+    /// Whether any part, in the subject or a step, is a state: a rule the
+    /// arena cascade never matches (M62/T62.7a), so its names must be on
+    /// the main table.
+    pub fn has_state(&self) -> bool {
+        self.all_parts().any(|p| matches!(p, Part::State(_)))
     }
 
     /// Every part, the subject's and every step's: what the tree checks
@@ -502,7 +512,37 @@ pub const MAX_STEPS: usize = 8;
 /// time; the shell's parity test compares the two sheets by value.
 pub fn specificity(sel: &Sel) -> u16 {
     let count = |f: fn(&Part) -> bool| sel.all_parts().filter(|p| f(p)).count().min(MAX_PARTS) as u16;
-    count(|p| matches!(p, Part::Id(_))) * 1024 + count(|p| matches!(p, Part::Class(_))) * 32 + count(|p| matches!(p, Part::Kind(_)))
+    // A state counts as a class, as in CSS (M62/T62.7a).
+    count(|p| matches!(p, Part::Id(_))) * 1024
+        + count(|p| matches!(p, Part::Class(_) | Part::State(_))) * 32
+        + count(|p| matches!(p, Part::Kind(_)))
+}
+
+/// **The states v1 has** (M62/T62.7a, `docs/lss-selectors-decision.md`
+/// §3.3), by `.lss` name, with the core's `fulgurite::style::StateSet`
+/// constant for each.
+pub const STATES: &[(&str, &str)] =
+    &[("hovered", "HOVERED"), ("pressed", "PRESSED"), ("focused", "FOCUSED"), ("focus-visible", "FOCUS_VISIBLE")];
+
+/// States the plan names that v1 does not have yet, and why — each a named
+/// error rather than an unknown word.
+const LATER_STATES: &[(&str, &str)] = &[
+    ("checked", "a widget state, which T62.7b adds"),
+    ("unchecked", "a widget state, which T62.7b adds"),
+    ("mixed", "a widget state, which T62.7b adds"),
+    ("selected", "a widget state, which T62.7b adds"),
+    ("expanded", "a widget state, which T62.7b adds"),
+    ("collapsed", "a widget state, which T62.7b adds"),
+    ("disabled", "deferred to M64: `Style::disabled` is a field the cascade writes, so the cascade cannot match on it"),
+    ("readonly", "deferred to M64: no widget models it yet"),
+    ("required", "deferred to M64: no widget models it yet"),
+    ("invalid", "deferred to M64: no widget models it yet"),
+    ("busy", "deferred to M64: no widget models it yet"),
+];
+
+/// The `fulgurite::style::StateSet` constant a v1 state lowers to.
+pub fn state_const(name: &str) -> Option<&'static str> {
+    STATES.iter().find(|(n, _)| *n == name).map(|(_, c)| *c)
 }
 
 impl Sheet {
@@ -703,9 +743,29 @@ impl<'a> Lower<'a> {
                 .map(|s| ast::Step { combinator: s.combinator, parts: cleaned(&s.parts) })
                 .collect(),
         };
+        for p in out.all_parts() {
+            let Part::State(name) = p else { continue };
+            if state_const(name).is_some() {
+                continue;
+            }
+            let msg = match LATER_STATES.iter().find(|(n, _)| n == name) {
+                Some((_, why)) => format!("`:{name}` is not in v1: {why}"),
+                None => {
+                    let names: Vec<&str> = STATES.iter().map(|(n, _)| *n).collect();
+                    let hint = did_you_mean(name, &names).map(|n| format!("did you mean `:{n}`? ")).unwrap_or_default();
+                    format!(
+                        "`:{name}` is not a state; {hint}v1's states are `:hovered`, `:pressed`, `:focused` and \
+                         `:focus-visible`"
+                    )
+                }
+            };
+            self.err(sel.span, msg);
+            return None;
+        }
         for (what, f) in [
             ("id", (|p: &Part| matches!(p, Part::Id(_))) as fn(&Part) -> bool),
-            ("class", |p: &Part| matches!(p, Part::Class(_))),
+            // States count as classes, in the specificity and here.
+            ("class", |p: &Part| matches!(p, Part::Class(_) | Part::State(_))),
             ("kind", |p: &Part| matches!(p, Part::Kind(_))),
         ] {
             let n = out.all_parts().filter(|p| f(p)).count();

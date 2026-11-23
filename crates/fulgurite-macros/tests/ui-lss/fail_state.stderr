@@ -1,5 +1,5 @@
-error: $DIR/tests/ui-lss/fail_state.lss:1:1: `:hovered` is a state selector, which v1 does not have -- for hover and press, the declarations are `hover-dim` and `pressed-dim` (docs/plan-lss.md §4)
-  --> tests/ui-lss/fail_state.rs:13:52
+error: $DIR/tests/ui-lss/fail_state.lss:3:1: `:disabled` is not in v1: deferred to M64: `Style::disabled` is a field the cascade writes, so the cascade cannot match on it
+  --> tests/ui-lss/fail_state.rs:15:52
    |
-13 | const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "fail_state.lss");
+15 | const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "fail_state.lss");
    |                                                    ^^^^^^^^^^^^^^^^

@@ -677,7 +677,7 @@ const _: () = assert!(
 /// read, its seeds for the defaults and its node table for the rules'
 /// selectors, as a styled device's are.
 pub fn frame_of<W: Wrapping>(ui: &mut W, st: &mut [NodeState], sty: &mut [Style], out: &mut Checksum) {
-    fulgurite::style::cascade_deep_with(ui, SHEET, &fulgurite::style::Palette::LIGHT, sty);
+    fulgurite::style::cascade_deep_with(ui, SHEET, &fulgurite::style::Palette::LIGHT, &fulgurite::style::Interaction::NONE, sty);
     let mut face: BakedFace = face::FACE;
     let mut cx = LayoutCx::new(&mut face);
     pass::layout_with(ui, &mut cx, sty, st, VIEW);
@@ -856,7 +856,7 @@ pub fn device_session_on_driver(
     let mut hooks: Quiet<Checksum> = Quiet::default();
     let mut face: BakedFace = face::FACE;
     let mut palette = fulgurite::style::Palette::LIGHT;
-    fulgurite::style::cascade_deep_with(&mut dev.ui, SHEET, &palette, sty);
+    fulgurite::style::cascade_deep_with(&mut dev.ui, SHEET, &palette, &fulgurite::style::Interaction::NONE, sty);
     macro_rules! parts {
         () => {
             Parts { app: &mut *dev, styles: &mut *sty, states: &mut *st, input: &mut input, palette: &mut palette, size: SURFACE, scale: 1.0, insets: [0; 4] }
@@ -896,7 +896,7 @@ pub fn device_session_by_hand(
     let mut input = fulgurite::event::InputState::default();
     let palette = fulgurite::style::Palette::LIGHT;
     let table = DeviceUi::SUB_TABLE;
-    fulgurite::style::cascade_deep_with(&mut dev.ui, SHEET, &palette, sty);
+    fulgurite::style::cascade_deep_with(&mut dev.ui, SHEET, &palette, &fulgurite::style::Interaction::NONE, sty);
 
     // One frame's tail: layout over what is marked, paint through the
     // scale wrapper with the focus ring, clear the marks, settle.
@@ -1319,7 +1319,7 @@ pub fn deck_session(
     let mut hooks: Quiet<Checksum> = Quiet::default();
     let mut face: BakedFace = face::FACE;
     let mut palette = fulgurite::style::Palette::LIGHT;
-    fulgurite::style::cascade_deep_with(&mut deck.ui, SHEET, &palette, sty);
+    fulgurite::style::cascade_deep_with(&mut deck.ui, SHEET, &palette, &fulgurite::style::Interaction::NONE, sty);
     let mut run = DeckRun::default();
     let mut last = 0u64;
     let mut k = 0;

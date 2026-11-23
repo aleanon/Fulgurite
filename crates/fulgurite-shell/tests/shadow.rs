@@ -9,7 +9,7 @@
 //! replacing the scratch layout with a clone of the states — an oracle
 //! comparing the frame with itself — left it green.
 //!
-//! Four cases, each printing `divergence at frame F, node N ("wid"),
+//! The cases, each printing `divergence at frame F, node N ("wid"),
 //! field X`:
 //!
 //! - a correct session is compared and quiet (the accept direction). A
@@ -23,6 +23,9 @@
 //! - a direct write to a label, with no mark, is named.
 //! - a tick that writes on a zero `dt`, against `App::tick`'s contract,
 //!   is named on that frame.
+//! - since M62/T62.7a, a `:hovered` rule on a container is compared and
+//!   quiet; with the driver's mark after its state re-cascade removed,
+//!   the oracle names the stale title, field `colour`.
 //!
 //! Since M53/T53.3 a pump with nothing marked is skipped — no layout,
 //! place or paint — and an unmarked write is exactly what such a pump
@@ -374,4 +377,76 @@ fn an_action_frame_is_compared_and_quiet() {
     assert!(r.compared > 0, "the shadow oracle never ran");
     assert!(r.first.is_none(), "an action frame diverged: {:?}", r.first);
     assert!(h.states[i].size.h > before, "setup: Expand did not open the section");
+}
+
+// ---------------------------------------------------------------------
+// M62/T62.7a (`docs/lss-selectors-decision.md` §3.4): a `:hovered` rule,
+// judged by the oracle. The re-cascade a hover makes is only half of it;
+// the other half is the mark, without which a bounded frame lays out
+// nothing and paints last frame's colour. The accept direction is quiet;
+// with the driver's mark after `style::restyle_states` removed, the
+// oracle names the hovered card.
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 4.0)]
+struct HoverCard {
+    #[widget_class("title")]
+    a: Label<String>,
+    #[widget_class("title")]
+    b: Label<String>,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 8.0)]
+struct HoverUi {
+    #[widget_id("card")]
+    card: HoverCard,
+    #[widget_id("other")]
+    other: Label<String>,
+}
+
+#[derive(DeriveApp, Default)]
+struct HoverApp {
+    #[tree]
+    ui: HoverUi,
+}
+
+#[test]
+fn a_hovered_rule_is_compared_and_quiet() {
+    use fulgurite::style::{Complex, Length, Simple, StateSet, Step};
+    const CARD_HOVERED: Selector =
+        Selector::Complex(&Complex::new(&[Simple::Id("card"), Simple::State(StateSet::HOVERED)], &[]));
+    const CARD_HOVERED_TITLE: Selector = Selector::Complex(&Complex::new(
+        &[Simple::Class("title")],
+        &[Step::descendant(&[Simple::Id("card"), Simple::State(StateSet::HOVERED)])],
+    ));
+    let mut h: Host<HoverApp, Incremental, Boundaries<16>> = Host::new(HoverApp::default(), 300, 200);
+    h.set_stylesheet(&[
+        Rule::new(Selector::Class("title"), Patch::new().width(Length::Fixed(120.0)).height(Length::Fixed(20.0))),
+        Rule::new(Selector::Id("other"), Patch::new().width(Length::Fixed(120.0)).height(Length::Fixed(20.0))),
+        Rule::new(CARD_HOVERED, Patch::new().background(fulgurite::Color(200, 30, 30, 255))),
+        Rule::new(CARD_HOVERED_TITLE, Patch::new().color(fulgurite::Color(250, 250, 0, 255))),
+    ]);
+    h.pump();
+    h.pump();
+    let table = <HoverUi as Widget>::SUB_TABLE;
+    let at = |h: &Host<HoverApp, Incremental, Boundaries<16>>, i: usize| {
+        let s = h.states[i];
+        (s.pos.x + s.size.w / 2.0, s.pos.y + s.size.h / 2.0)
+    };
+    let card = fulgurite::style::index_of_wid(table, "card").unwrap();
+    let title = card + 1;
+    let other = fulgurite::style::index_of_wid(table, "other").unwrap();
+    for (to, why) in [(title, "into `#card`"), (title + 1, "within `#card`"), (other, "out of `#card`")] {
+        let (x, y) = at(&h, to);
+        h.post(Event::PointerMove { x, y });
+        h.pump();
+        assert_eq!(h.input.hovered, Some(to as u32), "setup: the move {why} did not land");
+        println!("{why}: re-cascaded {:?}, card paints {:?}", h.driver.last_restyled(), h.states[card].bg);
+    }
+    let r = h.shadow_report();
+    let named = r.first.map(|d| (d.node, table[d.node as usize].wid, d.field));
+    println!("compared {} frames, first divergence {:?} {named:?}", r.compared, r.first);
+    assert!(r.compared > 0, "the shadow oracle never ran");
+    assert!(r.first.is_none(), "a `:hovered` session diverged: {:?} {named:?}", r.first);
 }

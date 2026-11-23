@@ -149,6 +149,8 @@ fn named_matches(sel: &Selector) -> usize {
                 Simple::Class(c) => d.classes.contains(&c),
                 Simple::Kind(k) => s.kind == k,
                 Simple::Any => true,
+                // Under no interaction, as the arms cascade.
+                Simple::State(_) => false,
             }),
         })
         .count()
@@ -498,7 +500,7 @@ mod tests {
         let palette = fulgurite::style::Palette::LIGHT;
         let run = |mut sheet: Vec<Rule>| {
             let mut out = vec![Style::default(); table.len()];
-            fulgurite::style::cascade_with(table, seeds, Stylesheet::sort(&mut sheet), &palette, &mut out);
+            fulgurite::style::cascade_with(table, seeds, Stylesheet::sort(&mut sheet), &palette, &fulgurite::style::Interaction::NONE, &mut out);
             out
         };
         let twin = k62_showcase_descendant();

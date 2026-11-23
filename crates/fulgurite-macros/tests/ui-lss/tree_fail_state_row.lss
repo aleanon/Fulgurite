@@ -1,0 +1,5 @@
+/* M62/T62.7a: `#cell` is only in a row template. A plain rule on it works
+   (pass_arena_names); with a state it would style nothing, because a
+   template's style is every row's and the arena cascade meets no state. */
+#cell { width: fill; }
+#cell:hovered { color: #ff0000ff; }

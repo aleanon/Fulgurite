@@ -1,0 +1,6 @@
+/* M62/T62.7a: the four input states, in a subject and in a step. */
+#card:hovered .title { color: #ff0000ff; }
+.title { color: #000000ff; }
+button:pressed { background: #00ff00ff; }
+:focus-visible { border-width: 2px; }
+#go:focused { font-weight: 600; }

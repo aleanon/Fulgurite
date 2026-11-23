@@ -431,7 +431,7 @@ fn run() -> ! {
     // descendant steps, which the matcher places by recursion.
     let mut csty = [Style::default(); DEVICE_NODES];
     let chained = measure(&mut || {
-        fulgurite::style::cascade_deep_with(&mut dev.ui, black_box(CHAIN_SHEET), &fulgurite::style::Palette::LIGHT, &mut csty)
+        fulgurite::style::cascade_deep_with(&mut dev.ui, black_box(CHAIN_SHEET), &fulgurite::style::Palette::LIGHT, &fulgurite::style::Interaction::NONE, &mut csty)
     });
     say(format_args!("stack: cascade, a chain sheet {chained} B / 4096 (model {model})"));
     let chain_hit = csty.iter().filter(|s| s.radius == CHAIN_RADIUS).count();

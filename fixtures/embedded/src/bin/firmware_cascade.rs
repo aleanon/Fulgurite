@@ -33,7 +33,7 @@ pub extern "C" fn _start() -> ! {
     let mut sty = [Style::default(); NODES];
     let mut out = Checksum::default();
 
-    cascade_deep_with(&mut panel.ui, SHEET, &Palette::LIGHT, &mut sty);
+    cascade_deep_with(&mut panel.ui, SHEET, &Palette::LIGHT, &fulgurite::style::Interaction::NONE, &mut sty);
     frame_changed(&mut panel.ui, &mut st, &sty, Changed::ALL, &mut out);
 
     let folded = (out.hash ^ (out.hash >> 32)) as u32 ^ out.glyphs;

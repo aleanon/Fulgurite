@@ -127,7 +127,7 @@ fn replay_paints_the_last_frame_unobserved() {
     let mut hooks: Quiet<Checksum> = Quiet::default();
     let mut face = embedded::face::FACE;
     let mut palette = fulgurite::style::Palette::LIGHT;
-    fulgurite::style::cascade_deep_with(&mut deck.ui, SHEET, &palette, &mut sty);
+    fulgurite::style::cascade_deep_with(&mut deck.ui, SHEET, &palette, &fulgurite::style::Interaction::NONE, &mut sty);
     macro_rules! parts {
         () => {
             Parts { app: &mut deck, styles: &mut sty, states: &mut st, input: &mut input, palette: &mut palette, size: SURFACE, scale: 1.0, insets: [0; 4] }

@@ -435,7 +435,11 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     /// Kept because the cascade consumes a sheet and keeps only its
     /// answer, so nothing afterwards could say which rule did nothing.
     /// `Rule` is `Copy`, and a sheet is set, not pumped.
-    sheet: Vec<Rule>,
+    ///
+    /// A `SheetBuf` since M62/T62.7a: sorted when it is taken, with what
+    /// it names beside it, so the driver is handed it on a pointer move
+    /// without a walk.
+    sheet: fulgurite::style::SheetBuf,
     /// What [`fulgurite::style::lint_sheet_deep`] found in `sheet`:
     /// rules whose selector matches nothing, or that set only fields no
     /// matched node reads. The agent reports them as `W1010`.
@@ -1055,7 +1059,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             last_paint_ns: 0,
             passes: frame_cost::PassCounts::default(),
             stages: frame_cost::StageTimes::default(),
-            sheet: Vec::new(),
+            sheet: fulgurite::style::SheetBuf::new(),
             #[cfg(feature = "lint")]
             sheet_findings: Vec::new(),
             palette: fulgurite::style::Palette::LIGHT,
@@ -1123,12 +1127,15 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         if page_moved {
             self.repaint_all();
         }
+        // Under the interaction in force (M62/T62.7a), as `set_stylesheet`.
         fulgurite::style::cascade_deep_with(
             self.app.tree_mut(),
-            fulgurite::style::Stylesheet::new(&self.sheet),
+            self.sheet.sheet(),
             &self.palette,
+            &fulgurite::style::Interaction::of(&self.input),
             &mut self.styles,
         );
+        self.driver.styled_under(fulgurite::style::Interaction::of(&self.input));
         // M82/T82.3: a fill's role-named stops resolve against the palette
         // too. Marked by the line below whether or not they moved.
         self.resolve_fills();
@@ -1209,7 +1216,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// The last stylesheet applied (M25/T25.2), in the cascade's order:
     /// sorted by specificity, as [`Host::set_stylesheet`] keeps it.
     pub fn stylesheet(&self) -> &[Rule] {
-        &self.sheet
+        self.sheet.rules()
     }
 
     /// Rules in the last stylesheet that cannot change the frame
@@ -1281,17 +1288,25 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// ascending specificity, stably (M62/T62.5,
     /// [`Stylesheet`](fulgurite::style::Stylesheet)), and
     /// [`Host::stylesheet`] and the lint's indices are into that copy.
+    ///
+    /// **Cascaded under the interaction in force** (M62/T62.7a,
+    /// [`fulgurite::style::Interaction`]): a node the pointer is over keeps
+    /// its `:hovered` style through a new sheet, and the driver is told so,
+    /// so the next pointer move re-cascades only what it changes.
     pub fn set_stylesheet(&mut self, sheet: &[Rule]) {
+        let live = fulgurite::style::Interaction::of(&self.input);
         hooks::apply_sheet(
             &mut self.app,
             &mut self.styles,
             &self.palette,
+            &live,
             &mut self.driver.invalidation,
             &mut self.sheet,
             #[cfg(feature = "lint")]
             &mut self.sheet_findings,
             sheet,
         );
+        self.driver.styled_under(live);
     }
 
     /// Re-cascade the subtree under every node carrying `#[widget_id(wid)]`.
@@ -1324,6 +1339,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             self.app.tree_mut(),
             fulgurite::style::Stylesheet::sort(&mut sorted),
             &self.palette,
+            &fulgurite::style::Interaction::of(&self.input),
             &mut self.styles,
             wid,
         );
