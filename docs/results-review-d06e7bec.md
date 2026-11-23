@@ -1807,3 +1807,15 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: The test reads process-wide parse counters while a sibling test in the same binary builds font stacks in parallel, so a sibling's parse can land inside its window.
 - Showing: Failed once in the full `--features fonts` suite during M62 Part A, passed alone 4 of 4; the mechanism is a reading.
 - Fix: Count per stack (or per thread) rather than per process, or serialise the counting tests, the way M92 fixed the process-wide counter raced by parallel tests.
+
+**R-g-close-78: the showcase fails clippy with its agent feature**
+- Severity S4. Goal: modularity through features. Location: `examples/showcase/src/main.rs`. Task: M62/T62.6.
+- Claim: A `needless_range_loop` since `c2db9281` (2026-11-19); no recipe runs clippy on the showcase with `agent`, so nothing saw it.
+- Showing: `cargo clippy -p showcase --all-targets --features agent -- -D warnings` fails at main.rs:3711.
+- Fix: Fix the loop, and add the showcase's agent set to a recipe that runs clippy.
+
+**R-g-close-79: the core's all-features clippy cannot build its text test**
+- Severity S4. Goal: modularity through features. Location: `crates/fulgurite/tests/text.rs`. Task: M62/T62.6.
+- Claim: With `--all-features` the core enables `reload` but the widgets crate's reload feature is not unified, so `Label` has no `save`/`restore` and the test does not compile.
+- Showing: `cargo clippy -p fulgurite --all-targets --all-features` fails to build tests/text.rs; predates M62.
+- Fix: Forward the reload feature to the widgets dev-dependency, or gate the test on it.

@@ -4419,4 +4419,6 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-75 | S4 | T92.100 | open | load work: the GPU downlevel test died on SIGSEGV twice in about 40 runs; not shown to be ours |
 | R-g-close-76 | S4 | T93.1 | open | M93/T93.1: the window's call to the drain has no deterministic gate; read, not injected |
 | R-g-close-77 | S4 | T62.0 | open | M62 Part A: one failure in the full fonts suite, 0 of 4 alone; a process-wide counter read beside a parallel sibling |
+| R-g-close-78 | S4 | T62.6 | open | M62/T62.6: showcase with agent fails clippy since c2db9281; no recipe runs it |
+| R-g-close-79 | S4 | T62.6 | open | M62/T62.6: core --all-features cannot build tests/text.rs; reload not unified into the widgets dev-dependency |
 <!-- ledger:end -->
