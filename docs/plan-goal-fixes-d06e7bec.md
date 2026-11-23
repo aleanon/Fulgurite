@@ -4418,4 +4418,5 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-74 | S3 | T92.100 | fixed | `a0df46bb` (M93/T93.0): nothing was deferred; the click presented inside its own agent request, which `app.presents` did not count; red: "in the request 0 (want 1)" on a quiet machine; it counts `in_requests` now |
 | R-g-close-75 | S4 | T92.100 | open | load work: the GPU downlevel test died on SIGSEGV twice in about 40 runs; not shown to be ours |
 | R-g-close-76 | S4 | T93.1 | open | M93/T93.1: the window's call to the drain has no deterministic gate; read, not injected |
+| R-g-close-77 | S4 | T62.0 | open | M62 Part A: one failure in the full fonts suite, 0 of 4 alone; a process-wide counter read beside a parallel sibling |
 <!-- ledger:end -->

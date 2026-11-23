@@ -1801,3 +1801,9 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: The transport's drain is shown by `a_reply_handed_over_before_the_process_ends_arrives`, but with the window's call to it deleted nothing goes red deterministically; only `scripts/live/launch.py`'s "app.quit was not answered" checks a real window, and it fails only when the race is lost, since the reply is a few bytes.
 - Showing: A reading by M93/T93.1, not injected.
 - Fix: A window test that holds the transport's write (as the transport test does) across `app.quit`.
+
+**R-g-close-77: a font-coverage test reads process-wide counters that a parallel sibling moves**
+- Severity S4. Goal: speed. Location: `crates/fulgurite-shell/tests/font_coverage.rs` (`a_stack_parses_no_fallback_it_does_not_draw_from`). Task: M62/T62.0.
+- Claim: The test reads process-wide parse counters while a sibling test in the same binary builds font stacks in parallel, so a sibling's parse can land inside its window.
+- Showing: Failed once in the full `--features fonts` suite during M62 Part A, passed alone 4 of 4; the mechanism is a reading.
+- Fix: Count per stack (or per thread) rather than per process, or serialise the counting tests, the way M92 fixed the process-wide counter raced by parallel tests.
