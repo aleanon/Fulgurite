@@ -1,0 +1,28 @@
+error[E0080]: evaluation panicked: a selector has at most 8 steps (`style::MAX_STEPS`): the matcher recurses once per step
+ --> tests/ui/fail_nine_steps.rs:7:43
+  |
+7 | const NINE: Selector = Selector::Complex(&Complex::new(&[Simple::Kind("label")], &[ANY, ANY, ANY, ANY, ANY, ANY, ANY, ANY, ANY]));
+  |                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `NINE` failed inside this call
+  |
+note: inside `fulgurite::Complex::new`
+ --> $RUST/core/src/panic.rs
+  |
+  |         $crate::panicking::panic_fmt($crate::const_format_args!($($t)+));
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the failure occurred here
+  |
+ ::: $WORKSPACE/crates/fulgurite/src/style.rs
+  |
+  |             panic!("a selector has at most 8 steps (`style::MAX_STEPS`): the matcher recurses once per step");
+  |             ------------------------------------------------------------------------------------------------- in this macro invocation
+
+note: erroneous constant encountered
+ --> tests/ui/fail_nine_steps.rs:7:42
+  |
+7 | const NINE: Selector = Selector::Complex(&Complex::new(&[Simple::Kind("label")], &[ANY, ANY, ANY, ANY, ANY, ANY, ANY, ANY, ANY]));
+  |                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+note: erroneous constant encountered
+  --> tests/ui/fail_nine_steps.rs:10:13
+   |
+10 |     let _ = NINE;
+   |             ^^^^

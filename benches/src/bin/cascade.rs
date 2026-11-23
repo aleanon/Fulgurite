@@ -201,6 +201,41 @@ fn k62_showcase() -> Vec<Rule> {
     sheet
 }
 
+/// **K62.2's other arm** (M62/T62.6): [`k62_showcase`] with each matching
+/// rule's subject behind a descendant step that holds on every node it
+/// matched — `.block X` for a rule matching inside a block, `Named10 X`
+/// for one matching a block itself — so the two sheets style the same
+/// nodes the same way (`the_descendant_twin_styles_as_the_simple_sheet`)
+/// and differ only in the matcher. The 77 rules that match nothing stay
+/// simple, as they are in a real sheet's screens that are not showing.
+fn k62_showcase_descendant() -> Vec<Rule> {
+    use fulgurite::style::{Complex, Step};
+    let leak_parts = |p: Simple| -> &'static [Simple] { Box::leak(vec![p].into_boxed_slice()) };
+    let block: &'static [Step] = Box::leak(vec![Step::descendant(&[Simple::Class("block")])].into_boxed_slice());
+    let root: &'static [Step] = Box::leak(vec![Step::descendant(&[Simple::Kind("Named10")])].into_boxed_slice());
+    k62_showcase()
+        .into_iter()
+        .map(|r| {
+            if named_matches(&r.selector) == 0 {
+                return r;
+            }
+            let part = match r.selector {
+                Selector::Id(s) => Simple::Id(s),
+                Selector::Class(s) => Simple::Class(s),
+                Selector::Kind(s) => Simple::Kind(s),
+                Selector::Any => Simple::Any,
+                Selector::Complex(_) => unreachable!("k62_showcase is simple"),
+            };
+            // A block itself is under the root; everything else, under a block.
+            let on_block = matches!(r.selector, Selector::Class("block") | Selector::Kind("NBlock"))
+                || matches!(r.selector, Selector::Id(s) if s.starts_with('b') && s.len() == 2);
+            let steps = if on_block { root } else { block };
+            let c: &'static Complex = Box::leak(Box::new(Complex::new(leak_parts(part), steps)));
+            Rule::new(Selector::Complex(c), r.patch)
+        })
+        .collect()
+}
+
 /// Print what each rule of `sheet` matched on `Named10`, or a summary
 /// for a long sheet, so an arm whose rules match nothing is visible.
 fn print_matches(name: &str, sheet: &[Rule], each: bool) {
@@ -396,8 +431,10 @@ fn main() {
     let mut nstyles: Vec<Style> = pass::default_styles(&named);
     let mut small = k62_small();
     let mut big = k62_showcase();
+    let mut chained = k62_showcase_descendant();
     Stylesheet::sort(&mut small);
     Stylesheet::sort(&mut big);
+    Stylesheet::sort(&mut chained);
     print_matches("k62 small", &small, true);
     print_matches("k62 showcase-sized", &big, false);
     bench_cpu("k62.1 Ten10 2 Kind", 20_000, || {
@@ -414,6 +451,14 @@ fn main() {
     });
     bench_cpu("k62.2 Named10 111 simple", 20_000, || {
         fulgurite::style::cascade_deep(&mut named, Stylesheet::new(&big), &mut nstyles);
+        nstyles.len() as u64
+    });
+    // M62/T62.6: K62.2's other arm, the same styling through 34
+    // descendant steps (`k62_showcase_descendant`).
+    let behind = chained.iter().filter(|r| matches!(r.selector, Selector::Complex(_))).count();
+    println!("   k62 descendant twin: {behind} of {} rules behind a descendant step", chained.len());
+    bench_cpu("k62.2 Named10 111 descendant", 20_000, || {
+        fulgurite::style::cascade_deep(&mut named, Stylesheet::new(&chained), &mut nstyles);
         nstyles.len() as u64
     });
 }
@@ -442,6 +487,27 @@ mod tests {
                 &palette,
             );
             assert!(styled > 100, "setup: {name} styled only {styled} nodes");
+        }
+    }
+
+    /// K62.2's two arms style `Named10` identically, so the ratio between
+    /// them is the matcher's and nothing else (M62/T62.6).
+    #[test]
+    fn the_descendant_twin_styles_as_the_simple_sheet() {
+        let (table, seeds) = (<Named10 as Widget>::SUB_TABLE, <Named10 as Widget>::SEEDS);
+        let palette = fulgurite::style::Palette::LIGHT;
+        let run = |mut sheet: Vec<Rule>| {
+            let mut out = vec![Style::default(); table.len()];
+            fulgurite::style::cascade_with(table, seeds, Stylesheet::sort(&mut sheet), &palette, &mut out);
+            out
+        };
+        let twin = k62_showcase_descendant();
+        let behind = twin.iter().filter(|r| matches!(r.selector, Selector::Complex(_))).count();
+        println!("{behind} of {} rules behind a descendant step", twin.len());
+        assert_eq!(behind, 34, "setup: every matching rule is behind a step");
+        let (simple, chained) = (run(k62_showcase()), run(twin));
+        for i in 0..table.len() {
+            assert_eq!(chained[i], simple[i], "node {i} (`{}`) styles differently under the descendant twin", table[i].wid);
         }
     }
 }

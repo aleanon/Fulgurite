@@ -1,10 +1,12 @@
 //! M8c/T8c.4: re-cascading a subtree agrees with re-cascading the table.
 //!
-//! The property that makes it sound is that every `Selector` is
-//! node-local — no combinator reads an ancestor — so a node's resolved
-//! style is a function of that node and the sheet. These tests pin that
-//! property rather than the implementation: if a descendant combinator
-//! is ever added, `a_scoped_cascade_equals_a_full_one` is what fails.
+//! The property that makes it sound was that every `Selector` is
+//! node-local, so a node's resolved style is a function of that node and
+//! the sheet. Since M62/T62.6 a selector reads its ancestors too, which
+//! are static, so a node's style is a function of the node, its ancestors
+//! and the sheet, and a scoped cascade still cannot disagree with a full
+//! one — `a_chain_whose_ancestors_lie_outside_the_range_still_agrees` pins
+//! that, with every rule's ancestor outside the re-cascaded range.
 
 use fulgurite_widgets::ops::{Fixed, Label, Spacer};
 use fulgurite::style::{cascade_deep, cascade_subtree, index_of_wid, subtree_range, Length, Patch, Rule, Selector, Stylesheet};
@@ -145,4 +147,37 @@ fn scoping_a_sheet_that_changes_the_outside_is_caught_in_debug() {
     wrong.push(Rule::new(Selector::Id("head"), Patch::new().font_size(99.0)));
     let card = index_of_wid(Page::SUB_TABLE, "card").unwrap();
     cascade_subtree(&mut app, Stylesheet::new(&wrong), &mut out, card);
+}
+
+/// M62/T62.6: re-cascading `#value` alone, against a sheet whose new rule
+/// reaches it through `#card` and `Page` — both outside the range — gives
+/// what a full cascade gives. A chain walk that stopped at the range's
+/// root would not see either ancestor, and leave `#value` on the old size.
+#[test]
+fn a_chain_whose_ancestors_lie_outside_the_range_still_agrees() {
+    use fulgurite::style::{Complex, Simple, Step};
+    const CARD_VALUE: Selector =
+        Selector::Complex(&Complex::new(&[Simple::Id("value")], &[Step::child(&[Simple::Id("card")])]));
+    const PAGE_INC: Selector =
+        Selector::Complex(&Complex::new(&[Simple::Id("inc")], &[Step::descendant(&[Simple::Kind("Page")])]));
+    // Two toggles, each changing only inside the subtree it re-cascades:
+    // `#card > #value` (2, 0, 0) for `#value`, then `Page #inc` (1, 0, 1).
+    let mut one = base();
+    one.push(Rule::new(CARD_VALUE, Patch::new().font_size(77.0)));
+    let mut two = one.clone();
+    two.insert(3, Rule::new(PAGE_INC, Patch::new().width(Length::Fixed(31.0))));
+    let full = styled(&two);
+    let t = Page::SUB_TABLE;
+    let (value, inc) = (index_of_wid(t, "value").unwrap(), index_of_wid(t, "inc").unwrap());
+    assert_eq!(full[value].font_size, 77.0, "setup: the chain reaches `#value` in a full cascade");
+    assert_eq!(full[inc].width, Length::Fixed(31.0), "setup: the chain reaches `#inc` in a full cascade");
+    let mut app = Page::default();
+    let mut scoped = pass::default_styles(&app);
+    cascade_deep(&mut app, Stylesheet::new(&base()), &mut scoped);
+    assert_ne!(scoped[value].font_size, 77.0, "setup: the base sheet does not");
+    cascade_subtree(&mut app, Stylesheet::new(&one), &mut scoped, value);
+    cascade_subtree(&mut app, Stylesheet::new(&two), &mut scoped, inc);
+    for i in 0..t.len() {
+        assert_eq!(scoped[i], full[i], "node {i} (`{}`): the scoped cascade disagrees with a full one", t[i].wid);
+    }
 }

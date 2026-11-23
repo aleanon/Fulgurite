@@ -4,7 +4,7 @@
 //! Recursive descent over [`crate::lexer`]'s tokens, collecting every
 //! error it can find rather than stopping at the first, each with the
 //! `line:col` it starts at. **What v1 does not have is refused, not
-//! skipped**: a combinator, a `:state`, a nested
+//! skipped**: a `:state`, a nested
 //! `&`, `!important`, `@media` and `@keyframes` each get their
 //! own message naming the plan's §4. A stylesheet that silently dropped a
 //! rule would be the vacuous-gate shape in another medium.
@@ -444,37 +444,11 @@ impl Parser {
         }
     }
 
-    /// The source text of tokens `from..self.pos`, for a message.
-    fn text(&self, from: usize) -> String {
-        let mut s = String::new();
-        for (i, t) in self.toks[from..self.pos].iter().enumerate() {
-            if i > 0 && t.ws_before {
-                s.push(' ');
-            }
-            s.push_str(&token_text(&t.kind));
-        }
-        s
-    }
-
-    /// One selector: a compound of simple parts (M62/T62.5). A state and
-    /// a combinator are refused here, by kind, and the rest of the
-    /// selector is consumed.
-    fn selector(&mut self) -> Option<Selector> {
-        let span = self.span();
-        let start = self.pos;
-        let first = match self.raw_part() {
-            Some(r) => r,
-            None => {
-                let msg = format!(
-                    "expected a selector (`#id`, `.class`, a kind or `*`), found {}",
-                    describe(self.cur())
-                );
-                self.err(span, msg);
-                return None;
-            }
-        };
-        // A compound: more parts with no whitespace between them.
-        let mut states = Vec::new();
+    /// One compound: simple parts with no whitespace between them, from
+    /// the current token. `None` when none starts here. States are
+    /// collected beside the parts so the caller can refuse them by name.
+    fn compound(&mut self, states: &mut Vec<String>) -> Option<Vec<Part>> {
+        let first = self.raw_part()?;
         let mut parts = Vec::new();
         match first {
             Raw::State(s) => states.push(s),
@@ -487,7 +461,52 @@ impl Parser {
                 None => break,
             }
         }
-        let mut refused = false;
+        Some(parts)
+    }
+
+    /// One selector: compounds joined by combinators, `>` or whitespace
+    /// (M62/T62.5, T62.6). A state is refused here, by name, and the rest
+    /// of the selector is consumed.
+    fn selector(&mut self) -> Option<Selector> {
+        let span = self.span();
+        let mut states = Vec::new();
+        let Some(first) = self.compound(&mut states) else {
+            let msg = format!(
+                "expected a selector (`#id`, `.class`, a kind or `*`), found {}",
+                describe(self.cur())
+            );
+            self.err(span, msg);
+            return None;
+        };
+        // Left to right: each compound, and the combinator after it.
+        let mut written: Vec<(Vec<Part>, Option<Combinator>)> = vec![(first, None)];
+        loop {
+            let child = self.at(&Tk::Gt);
+            if !(child || (self.ws_before() && self.starts_part())) {
+                break;
+            }
+            let combinator = if child {
+                let at = self.span();
+                self.bump();
+                if !self.starts_part() {
+                    self.err(at, format!("expected a selector after `>`, found {}", describe(self.cur())));
+                    self.skip_to_selector_end();
+                    return None;
+                }
+                Combinator::Child
+            } else {
+                Combinator::Descendant
+            };
+            written.last_mut().expect("one compound at least").1 = Some(combinator);
+            match self.compound(&mut states) {
+                Some(c) => written.push((c, None)),
+                None => {
+                    self.err(self.span(), format!("expected a selector, found {}", describe(self.cur())));
+                    self.skip_to_selector_end();
+                    return None;
+                }
+            }
+        }
         if !states.is_empty() {
             self.err(
                 span,
@@ -497,39 +516,26 @@ impl Parser {
                     states[0]
                 ),
             );
-            refused = true;
-        }
-        // A combinator: `>`, or whitespace and another part.
-        let child = self.at(&Tk::Gt);
-        if child || (self.ws_before() && self.starts_part()) {
-            while !matches!(self.cur(), Tk::LBrace | Tk::Comma | Tk::Eof) {
-                self.bump();
-            }
-            let whole = self.text(start);
-            let msg = if child {
-                format!(
-                    "child combinator `>` in `{whole}`: v1 matches a node by its own id, class or \
-                     kind, not by its parent ({SCOPE})"
-                )
-            } else {
-                format!(
-                    "descendant combinator in `{whole}`: v1 matches a node by its own id, class or \
-                     kind, not by its ancestors ({SCOPE})"
-                )
-            };
-            if !refused {
-                self.err(span, msg);
-            }
             return None;
         }
-        if refused {
-            return None;
-        }
-        if parts.iter().any(|p| matches!(p, Part::Class(c) if c.is_empty())) {
+        if written.iter().any(|(c, _)| c.iter().any(|p| matches!(p, Part::Class(c) if c.is_empty()))) {
             self.err(span, "expected a class name after `.`");
             return None;
         }
-        Some(Selector { parts, span })
+        let (parts, _) = written.pop().expect("one compound at least");
+        let ancestors = written
+            .into_iter()
+            .rev()
+            .map(|(parts, c)| Step { combinator: c.expect("a combinator follows every compound but the last"), parts })
+            .collect();
+        Some(Selector { parts, ancestors, span })
+    }
+
+    /// Consume the rest of a refused selector, to its `{` or `,`.
+    fn skip_to_selector_end(&mut self) {
+        while !matches!(self.cur(), Tk::LBrace | Tk::Comma | Tk::Eof) {
+            self.bump();
+        }
     }
 
     fn declaration(&mut self) -> Option<Declaration> {

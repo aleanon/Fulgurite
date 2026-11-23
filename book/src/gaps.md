@@ -39,10 +39,11 @@ submenus, and check or radio entries.
 
 **Most of a style language.** Since M61 a sheet can be a `.lss` file,
 parsed at compile time ([Styling](./styling.md)), but only the part of
-Lumen's grammar this cascade can apply. No combinators, no `:state`,
-`@media` or `@keyframes`, and no classes that change at run time — each
-is a compile error that says so (`docs/plan-lss.md` §4). `@theme` and
-compound selectors arrived with M62.
+Lumen's grammar this cascade can apply. No `:state`, `@media` or
+`@keyframes`, no sibling combinator, and no classes that change at run
+time — each is a compile error that says so (`docs/plan-lss.md` §4).
+`@theme`, compound selectors and the child and descendant combinators
+arrived with M62.
 
 **Italic, and rich text beyond weight and colour.** `RichText` and
 `Markdown` (M27/T27.12) put a bold word inside a sentence, and since M87

@@ -1,0 +1,4 @@
+#card .row { width: 10px; }
+#card > .row { height: 20px; }
+.x > .y .z { font-size: 15px; }
+Ui > * > label { font-weight: 600; }

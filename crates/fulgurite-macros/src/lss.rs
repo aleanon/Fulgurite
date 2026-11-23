@@ -25,7 +25,7 @@
 //!   (`scripts/lss_tracking.sh`). A `const _`, never a `static`: the bytes
 //!   are only an input, and must not be linked.
 //! - one `const` assertion per `#id` and `.class` part the file names, in
-//!   every compound (M62/T62.5), that the
+//!   every compound and every step of a selector (M62/T62.5, T62.6), that the
 //!   tree or one of its `Repeat`/`List` row templates has it (T61.4 and
 //!   M91/T91.42, `docs/plan-lss.md` §2.3). A name only a `Dyn`'s content
 //!   carries is refused: its type is erased, so the build cannot know it.
@@ -46,7 +46,7 @@ use syn::parse::{Parse, ParseStream};
 use syn::{LitStr, Token, Type};
 
 use fulgurite_lss::lower::{Edges, Length, Rule, Theme, Val};
-use fulgurite_lss::ast::Part;
+use fulgurite_lss::ast::{Combinator, Part};
 
 /// `Tree, "path"`, an optional `, sheet`, and an optional
 /// `, crate = path` last.
@@ -328,7 +328,7 @@ fn tree_checks(tree: &Type, sheet: &fulgurite_lss::Sheet, written: &str, span: S
     let mut seen: Vec<(bool, &str)> = Vec::new();
     let mut out = Vec::new();
     for r in sheet.all_rules() {
-        for part in &r.selector {
+        for part in r.selector.all_parts() {
             let (is_id, name) = match part {
                 Part::Id(s) => (true, s.as_str()),
                 Part::Class(s) => (false, s.as_str()),
@@ -403,23 +403,35 @@ fn errors_in_place(errors: Vec<(Span, String)>) -> Ts2 {
     }}
 }
 
-/// `Rule::new(selector, Patch::new().a(..).b(..))`. A compound is
-/// `Selector::Complex(&Complex::new(&[Simple::..]))`, which the core's
-/// `const` constructor keys (M62/T62.5).
+/// `Rule::new(selector, Patch::new().a(..).b(..))`. A compound, or a
+/// selector with combinators, is
+/// `Selector::Complex(&Complex::new(&[Simple::..], &[Step::child(..), ..]))`,
+/// which the core's `const` constructor keys (M62/T62.5, T62.6).
 fn rule(r: &Rule) -> Ts2 {
-    let sel = match r.selector.as_slice() {
-        [Part::Id(s)] => quote!(::fulgurite::style::Selector::Id(#s)),
-        [Part::Class(s)] => quote!(::fulgurite::style::Selector::Class(#s)),
-        [Part::Kind(s)] => quote!(::fulgurite::style::Selector::Kind(#s)),
-        [Part::Any] => quote!(::fulgurite::style::Selector::Any),
-        parts => {
-            let parts = parts.iter().map(|p| match p {
-                Part::Id(s) => quote!(::fulgurite::style::Simple::Id(#s)),
-                Part::Class(s) => quote!(::fulgurite::style::Simple::Class(#s)),
-                Part::Kind(s) => quote!(::fulgurite::style::Simple::Kind(#s)),
-                Part::Any => quote!(::fulgurite::style::Simple::Any),
+    fn parts(ps: &[Part]) -> Ts2 {
+        let each = ps.iter().map(|p| match p {
+            Part::Id(s) => quote!(::fulgurite::style::Simple::Id(#s)),
+            Part::Class(s) => quote!(::fulgurite::style::Simple::Class(#s)),
+            Part::Kind(s) => quote!(::fulgurite::style::Simple::Kind(#s)),
+            Part::Any => quote!(::fulgurite::style::Simple::Any),
+        });
+        quote!(&[#(#each),*])
+    }
+    let sel = match r.selector.simple() {
+        Some(Part::Id(s)) => quote!(::fulgurite::style::Selector::Id(#s)),
+        Some(Part::Class(s)) => quote!(::fulgurite::style::Selector::Class(#s)),
+        Some(Part::Kind(s)) => quote!(::fulgurite::style::Selector::Kind(#s)),
+        Some(Part::Any) => quote!(::fulgurite::style::Selector::Any),
+        None => {
+            let subject = parts(&r.selector.subject);
+            let steps = r.selector.ancestors.iter().map(|s| {
+                let ps = parts(&s.parts);
+                match s.combinator {
+                    Combinator::Child => quote!(::fulgurite::style::Step::child(#ps)),
+                    Combinator::Descendant => quote!(::fulgurite::style::Step::descendant(#ps)),
+                }
             });
-            quote!(::fulgurite::style::Selector::Complex(&::fulgurite::style::Complex::new(&[#(#parts),*])))
+            quote!(::fulgurite::style::Selector::Complex(&::fulgurite::style::Complex::new(#subject, &[#(#steps),*])))
         }
     };
     let calls = r.setters.iter().map(|s| {

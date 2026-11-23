@@ -132,3 +132,52 @@ fn a_rule_that_matches_nothing_changes_nothing() {
     pass::layout(&mut ui, &styles, &mut st, VIEW);
     assert_ne!(ui.list.instance_state(0, 1).size.w, 99.0);
 }
+
+// ---- M62/T62.6: a chain crosses into a template (`docs/lss-selectors-decision.md` §2)
+
+use fulgurite::style::{Complex, Simple, Step};
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct NamedRepeat {
+    #[widget_id("list")]
+    list: Repeat<Row, ()>,
+    #[widget_id("other")]
+    other: Label,
+}
+
+/// `#list > Row` — the template's root is a child of the repeater —
+/// styles every row, and `#list .chip` reaches a node inside the template.
+/// The chain walks off the template's root onto its owner on the main
+/// table, which `cascade_arenas` is handed (option (a) of the record).
+#[test]
+fn a_chain_reaches_into_a_repeaters_rows_from_the_main_table() {
+    const ROW_UNDER_LIST: Selector =
+        Selector::Complex(&Complex::new(&[Simple::Kind("Row")], &[Step::child(&[Simple::Id("list")])]));
+    const CHIP_UNDER_LIST: Selector =
+        Selector::Complex(&Complex::new(&[Simple::Class("chip")], &[Step::descendant(&[Simple::Id("list")])]));
+    const CHIP_UNDER_OTHER: Selector =
+        Selector::Complex(&Complex::new(&[Simple::Class("chip")], &[Step::descendant(&[Simple::Id("other")])]));
+    let mut ui = NamedRepeat { list: Repeat::new(12, 24.0, noop_bind), ..Default::default() };
+    let mut styles = pass::default_styles(&ui);
+    cascade_deep(
+        &mut ui,
+        Stylesheet::new(&[
+            Rule::new(ROW_UNDER_LIST, Patch::new().width(Length::Fixed(222.0))),
+            Rule::new(CHIP_UNDER_OTHER, Patch::new().height(Length::Fixed(5.0))),
+            Rule::new(CHIP_UNDER_LIST, Patch::new().width(Length::Fixed(19.0))),
+        ]),
+        &mut styles,
+    );
+    let mut st = [NodeState::default(); NamedRepeat::NODE_COUNT];
+    pass::layout(&mut ui, &styles, &mut st, VIEW);
+    let rows = ui.list.window_len();
+    println!("{rows} rows materialized");
+    assert!(rows > 1, "setup: more than one row materialized");
+    for k in 0..rows {
+        let (row, chip) = (ui.list.instance_state(k, 0), ui.list.instance_state(k, 1));
+        assert_eq!(row.size.w, 222.0, "row {k}: `#list > Row` did not reach the template's root");
+        assert_eq!(chip.size.w, 19.0, "row {k}: `#list .chip` did not reach the chip inside the template");
+        assert_ne!(chip.size.h, 5.0, "row {k}: `#other .chip` reached a chip that is not under `#other`");
+    }
+}

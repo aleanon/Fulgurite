@@ -1,0 +1,5 @@
+error[E0080]: evaluation panicked: $DIR/tests/ui-lss/tree_fail_step_class.lss:2:1: `.missing` names no node -- there is no `#[widget_class("missing")]` in `Ui` or in a row template it holds; a `Dyn`'s content is not known at build time (docs/plan-lss.md §2.3)
+  --> tests/ui-lss/tree_fail_step_class.rs:13:52
+   |
+13 | const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "tree_fail_step_class.lss");
+   |                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `SHEET::_` failed here

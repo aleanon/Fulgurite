@@ -21,16 +21,16 @@ const SHEET: &[Rule] = include_lss!(Ui, "pass_compound.lss");
 const BY_HAND: Stylesheet = Stylesheet::new(&[
     Rule::new(Selector::Class("value"), Patch::new().font_weight(600.0)),
     Rule::new(
-        Selector::Complex(&Complex::new(&[Simple::Kind("label"), Simple::Class("value")])),
+        Selector::Complex(&Complex::new(&[Simple::Kind("label"), Simple::Class("value")], &[])),
         Patch::new().font_size(15.0),
     ),
     Rule::new(
-        Selector::Complex(&Complex::new(&[Simple::Class("value"), Simple::Class("pos")])),
+        Selector::Complex(&Complex::new(&[Simple::Class("value"), Simple::Class("pos")], &[])),
         Patch::new().color(Color(0xff, 0xff, 0xff, 0xff)),
     ),
     Rule::new(Selector::Id("card"), Patch::new().width(Length::Fixed(20.0))),
     Rule::new(
-        Selector::Complex(&Complex::new(&[Simple::Id("card"), Simple::Class("wide")])),
+        Selector::Complex(&Complex::new(&[Simple::Id("card"), Simple::Class("wide")], &[])),
         Patch::new().width(Length::Fixed(10.0)),
     ),
 ]);

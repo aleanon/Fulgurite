@@ -70,22 +70,51 @@ pub struct Rule {
     pub declarations: Vec<Declaration>,
 }
 
-/// One selector and where it starts: a **compound**, the parts written
-/// with nothing between them (`#card.wide`, `button.primary`), all of
-/// which must hold on one node — M62/T62.5. One part is a simple
-/// selector.
+/// One selector and where it starts. `parts` is the **subject**, a
+/// compound: the parts written with nothing between them (`#card.wide`,
+/// `button.primary`), all of which must hold on one node — M62/T62.5. One
+/// part is a simple selector. `ancestors` are the compounds to its left,
+/// **nearest first**, each with the combinator written to its right —
+/// M62/T62.6: `.x > .y .z` is the subject `.z`, then `.y` (descendant),
+/// then `.x` (child).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Selector {
     pub parts: Vec<Part>,
+    pub ancestors: Vec<Step>,
     pub span: Span,
+}
+
+/// One compound to the left of a selector's subject.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Step {
+    pub combinator: Combinator,
+    pub parts: Vec<Part>,
+}
+
+/// `>` or whitespace.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Combinator {
+    /// `a > b`: the parent.
+    Child,
+    /// `a b`: any ancestor.
+    Descendant,
+}
+
+/// A compound as written.
+pub fn compound(parts: &[Part]) -> String {
+    parts.iter().map(|p| p.to_string()).collect()
 }
 
 impl core::fmt::Display for Selector {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        for p in &self.parts {
-            write!(f, "{p}")?;
+        for s in self.ancestors.iter().rev() {
+            f.write_str(&compound(&s.parts))?;
+            f.write_str(match s.combinator {
+                Combinator::Child => " > ",
+                Combinator::Descendant => " ",
+            })?;
         }
-        Ok(())
+        f.write_str(&compound(&self.parts))
     }
 }
 

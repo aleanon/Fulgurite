@@ -1096,7 +1096,8 @@ pub enum Selector {
     /// Several parts on one node, every one of which must hold
     /// (M62/T62.5). Build one with [`Complex::new`], whose `const`
     /// constructor computes the specificity once:
-    /// `Selector::Complex(&Complex::new(&[Simple::Id("card"), Simple::Class("wide")]))`.
+    /// `Selector::Complex(&Complex::new(&[Simple::Id("card"), Simple::Class("wide")], &[]))`;
+    /// with steps to its left, a selector with combinators (M62/T62.6).
     Complex(&'static Complex),
 }
 
@@ -1110,13 +1111,60 @@ pub enum Simple {
     Any,
 }
 
-/// A compound selector: parts that must all hold on one node
-/// (M62/T62.5). Its fields are private, so the specificity key and the
-/// skip flags cannot disagree with the parts: [`Complex::new`] computes
-/// them.
+/// How a [`Step`] reaches its node from the one after it: the parent
+/// (`a > b`) or any ancestor (`a b`) — M62/T62.6.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Combinator {
+    /// `>`: the parent.
+    Child,
+    /// Whitespace: any ancestor.
+    Descendant,
+}
+
+/// One compound to the left of a selector's subject, and how it is
+/// reached — M62/T62.6. A [`Complex`] holds its steps **nearest ancestor
+/// first**: `.x > .y .z` is the subject `.z`, then a descendant step `.y`,
+/// then a child step `.x`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Step {
+    combinator: Combinator,
+    parts: &'static [Simple],
+}
+
+impl Step {
+    /// `parts > …`: the compound on the parent.
+    pub const fn child(parts: &'static [Simple]) -> Step {
+        Step { combinator: Combinator::Child, parts }
+    }
+
+    /// `parts …`: the compound on some ancestor.
+    pub const fn descendant(parts: &'static [Simple]) -> Step {
+        Step { combinator: Combinator::Descendant, parts }
+    }
+
+    pub const fn combinator(&self) -> Combinator {
+        self.combinator
+    }
+
+    pub const fn parts(&self) -> &'static [Simple] {
+        self.parts
+    }
+}
+
+/// The most steps a [`Complex`] may have. The matcher recurses once per
+/// step, so this bounds its stack on every target; `Complex::new` panics
+/// past it and the `.lss` lowering refuses it at `file:line:col`.
+pub const MAX_STEPS: usize = 8;
+
+/// A compound selector and the steps to its left (M62/T62.5, T62.6): the
+/// subject's parts must all hold on the node, and each step's on the
+/// ancestor its combinator reaches. Its fields are private, so the
+/// specificity key and the skip flags cannot disagree with the parts:
+/// [`Complex::new`] computes them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Complex {
     subject: &'static [Simple],
+    ancestors: &'static [Step],
     key: u16,
     needs: u8,
 }
@@ -1146,40 +1194,67 @@ const NEEDS_ID: u8 = 1;
 const NEEDS_CLASS: u8 = 2;
 
 impl Complex {
-    /// A compound of `subject`'s parts, all on one node.
+    /// `subject`'s parts, all on one node, below `ancestors` — nearest
+    /// first, at most [`MAX_STEPS`] (a `const` panic past it). A compound
+    /// with no combinator has no steps: `Complex::new(&[..], &[])`.
     ///
-    /// The specificity is the count of id, class and kind parts, as in
-    /// CSS, five bits each and **saturating at 31** — the `.lss` lowering
-    /// refuses a selector with more than 31 parts of one class, so only a
-    /// hand-written selector can saturate.
-    pub const fn new(subject: &'static [Simple]) -> Complex {
-        let (mut ids, mut classes, mut kinds) = (0u16, 0u16, 0u16);
+    /// The specificity is the count of id, class and kind parts over the
+    /// whole selector, steps included, as in CSS, five bits each and
+    /// **saturating at 31** — the `.lss` lowering refuses a selector with
+    /// more than 31 parts of one class, so only a hand-written selector can
+    /// saturate. What a node must carry to match ([`Selector`]'s skip) is
+    /// read from the subject alone: `#card .row` needs a class, not an id.
+    pub const fn new(subject: &'static [Simple], ancestors: &'static [Step]) -> Complex {
+        if ancestors.len() > MAX_STEPS {
+            panic!("a selector has at most 8 steps (`style::MAX_STEPS`): the matcher recurses once per step");
+        }
+        let mut counts = [0u16; 3];
+        count_parts(subject, &mut counts);
+        let mut k = 0;
+        while k < ancestors.len() {
+            count_parts(ancestors[k].parts, &mut counts);
+            k += 1;
+        }
         let mut needs = 0u8;
         let mut i = 0;
         while i < subject.len() {
             match subject[i] {
                 Simple::Id(s) => {
-                    ids += 1;
                     if !s.is_empty() {
                         needs |= NEEDS_ID;
                     }
                 }
-                Simple::Class(_) => {
-                    classes += 1;
-                    needs |= NEEDS_CLASS;
-                }
-                Simple::Kind(_) => kinds += 1,
-                Simple::Any => {}
+                Simple::Class(_) => needs |= NEEDS_CLASS,
+                Simple::Kind(_) | Simple::Any => {}
             }
             i += 1;
         }
-        let key = sat(ids) * KEY_ID + sat(classes) * KEY_CLASS + sat(kinds) * KEY_KIND;
-        Complex { subject, key, needs }
+        let key = sat(counts[0]) * KEY_ID + sat(counts[1]) * KEY_CLASS + sat(counts[2]) * KEY_KIND;
+        Complex { subject, ancestors, key, needs }
     }
 
-    /// The parts, in the order written.
+    /// The subject's parts, in the order written.
     pub const fn subject(&self) -> &'static [Simple] {
         self.subject
+    }
+
+    /// The steps to the subject's left, nearest ancestor first.
+    pub const fn ancestors(&self) -> &'static [Step] {
+        self.ancestors
+    }
+}
+
+/// Add `parts`' id, class and kind counts to `counts`.
+const fn count_parts(parts: &[Simple], counts: &mut [u16; 3]) {
+    let mut i = 0;
+    while i < parts.len() {
+        match parts[i] {
+            Simple::Id(_) => counts[0] += 1,
+            Simple::Class(_) => counts[1] += 1,
+            Simple::Kind(_) => counts[2] += 1,
+            Simple::Any => {}
+        }
+        i += 1;
     }
 }
 
@@ -2003,6 +2078,16 @@ impl Msg {
         }
     }
 
+    const fn parts(self, parts: &[Simple]) -> Msg {
+        let mut m = self;
+        let mut i = 0;
+        while i < parts.len() {
+            m = m.simple(&parts[i]);
+            i += 1;
+        }
+        m
+    }
+
     const fn sel(self, s: &Selector) -> Msg {
         match *s {
             Selector::Id(x) => self.simple(&Simple::Id(x)),
@@ -2011,31 +2096,88 @@ impl Msg {
             Selector::Any => self.simple(&Simple::Any),
             Selector::Complex(c) => {
                 let mut m = self;
-                let mut i = 0;
-                while i < c.subject.len() {
-                    m = m.simple(&c.subject[i]);
-                    i += 1;
+                let mut k = c.ancestors.len();
+                while k > 0 {
+                    k -= 1;
+                    m = m.parts(c.ancestors[k].parts);
+                    m = match c.ancestors[k].combinator {
+                        Combinator::Child => m.push(" > "),
+                        Combinator::Descendant => m.push(" "),
+                    };
                 }
-                m
+                m.parts(c.subject)
             }
         }
     }
 }
 
+/// Where a node is, for a selector that reads its ancestors: its table,
+/// that table's seeds, its index, and — for a node in an arena's
+/// template — the arena's owner on the table above (M62/T62.6).
+#[derive(Clone, Copy)]
+pub(crate) struct Pos<'a> {
+    table: &'a [NodeDesc],
+    seeds: &'a [Seed],
+    i: usize,
+    outer: Option<&'a Outer<'a>>,
+}
+
+/// The table an arena hangs from, and the node that owns it: where a
+/// chain continues when it walks off a template's root (M62/T62.6,
+/// `docs/lss-selectors-decision.md` §2.3). One level only: an arena nested
+/// inside a template is not cascaded at all (`cascade_arenas`), so an
+/// outer position's own outer is none.
+#[derive(Clone, Copy)]
+pub(crate) struct Outer<'a> {
+    pub(crate) table: &'a [NodeDesc],
+    pub(crate) seeds: &'a [Seed],
+    pub(crate) owner: usize,
+}
+
+impl<'a> Pos<'a> {
+    /// The parent, in the same table, or the arena's owner when this is a
+    /// template's root.
+    #[inline]
+    fn parent(&self) -> Option<Pos<'a>> {
+        let p = self.table[self.i].parent;
+        if p != crate::desc::NO_PARENT {
+            return Some(Pos { i: p as usize, ..*self });
+        }
+        self.outer.map(|o| Pos { table: o.table, seeds: o.seeds, i: o.owner, outer: None })
+    }
+
+    /// Every part on this node.
+    #[inline]
+    fn holds(&self, parts: &[Simple]) -> bool {
+        compound_matches(parts, &self.table[self.i], self.seeds[self.i].kind)
+    }
+}
+
 #[inline]
-fn matches(sel: &Selector, d: &NodeDesc, kind: &str) -> bool {
+fn matches(sel: &Selector, d: &NodeDesc, kind: &str, at: &Pos<'_>) -> bool {
     match sel {
         Selector::Any => true,
         Selector::Kind(k) => kind == *k,
         Selector::Id(id) => d.wid == *id,
         Selector::Class(c) => d.classes.contains(c),
-        Selector::Complex(c) => compound_matches(c.subject, d, kind),
+        Selector::Complex(c) => {
+            compound_matches(c.subject, d, kind) && (c.ancestors.is_empty() || steps_from(c.ancestors, at))
+        }
     }
 }
 
-/// Every part of a compound on one node. Out of line: a sheet with no
-/// compound never calls it, and the four simple arms stay inline.
+/// The walk up, out of line, and only for a subject that holds: most
+/// nodes fail the subject. A sheet with no combinator never calls it.
 #[inline(never)]
+fn steps_from(steps: &[Step], at: &Pos<'_>) -> bool {
+    steps_match(steps, *at)
+}
+
+/// Every part of a compound on one node. Out of line, so the four simple
+/// arms of `matches` stay small where they are inlined; a sheet with no
+/// compound never calls it. One out-of-line call doing both the subject
+/// and the walk read K62.2 at ×1.98 against this shape's ×1.7
+/// (`docs/results-lss.md`, "M62/T62.6").
 fn compound_matches(parts: &[Simple], d: &NodeDesc, kind: &str) -> bool {
     parts.iter().all(|p| match p {
         Simple::Any => true,
@@ -2043,6 +2185,33 @@ fn compound_matches(parts: &[Simple], d: &NodeDesc, kind: &str) -> bool {
         Simple::Id(id) => d.wid == *id,
         Simple::Class(c) => d.classes.contains(c),
     })
+}
+
+/// `steps`, nearest first, from the node at `at`: **right to left, with
+/// backtracking** (`docs/lss-selectors-decision.md` §2.3). A child step
+/// tests the parent alone; a descendant step tries each ancestor whose
+/// compound holds and recurses on the rest from there, because the
+/// nearest such ancestor need not be the one the rest matches from —
+/// `.x > .y .z` where only a farther `.y` has an `.x` parent. Recursion is
+/// one level per step, at most [`MAX_STEPS`].
+fn steps_match(steps: &[Step], at: Pos<'_>) -> bool {
+    let Some((step, rest)) = steps.split_first() else { return true };
+    let mut up = at.parent();
+    match step.combinator {
+        Combinator::Child => match up {
+            Some(p) => p.holds(step.parts) && steps_match(rest, p),
+            None => false,
+        },
+        Combinator::Descendant => {
+            while let Some(p) = up {
+                if p.holds(step.parts) && steps_match(rest, p) {
+                    return true;
+                }
+                up = p.parent();
+            }
+            false
+        }
+    }
 }
 
 /// Resolve every node's style: kind defaults first, then the sheet's
@@ -2084,7 +2253,7 @@ pub fn cascade_with(
     palette: &Palette,
     out: &mut [Style],
 ) {
-    cascade_range(table, seeds, sheet, palette, out, 0..table.len());
+    cascade_range(table, seeds, sheet, palette, out, 0..table.len(), None);
 }
 
 /// How many rules that need no id [`cascade_range`] lists, so a node
@@ -2100,6 +2269,7 @@ fn cascade_range(
     palette: &Palette,
     out: &mut [Style],
     range: core::ops::Range<usize>,
+    outer: Option<&Outer<'_>>,
 ) {
     debug_assert_eq!(table.len(), out.len());
     debug_assert_eq!(table.len(), seeds.len());
@@ -2153,10 +2323,11 @@ fn cascade_range(
         // `k62.2`'s row when it was paid for every rule
         // (`docs/results-lss.md`, "T62.5").
         let lacks = if d.classes.is_empty() { any_class } else { 0 };
+        let at = Pos { table, seeds, i, outer };
         if d.wid.is_empty() && listed {
-            apply_matching(low[..n_low].iter().map(|&k| &sheet[k as usize]), lacks, d, kind, &mut s, palette);
+            apply_matching(low[..n_low].iter().map(|&k| &sheet[k as usize]), lacks, d, kind, &at, &mut s, palette);
         } else {
-            apply_matching(sheet.iter(), lacks, d, kind, &mut s, palette);
+            apply_matching(sheet.iter(), lacks, d, kind, &at, &mut s, palette);
         }
         out[i] = s;
     }
@@ -2180,18 +2351,19 @@ fn apply_matching<'r>(
     lacks: u8,
     d: &NodeDesc,
     kind: &str,
+    at: &Pos<'_>,
     s: &mut Style,
     palette: &Palette,
 ) {
     if lacks == 0 {
         for r in rules {
-            if matches(&r.selector, d, kind) {
+            if matches(&r.selector, d, kind, at) {
                 r.patch.apply_to(s, palette);
             }
         }
     } else {
         for r in rules {
-            if r.selector.needs() & lacks == 0 && matches(&r.selector, d, kind) {
+            if r.selector.needs() & lacks == 0 && matches(&r.selector, d, kind, at) {
                 r.patch.apply_to(s, palette);
             }
         }
@@ -2322,14 +2494,15 @@ pub fn lint_sheet_deep<W: crate::widget::Widget + ?Sized>(
     for (r, rule) in sheet.iter().enumerate() {
         let mut matched = false;
         let mut read = Fields::NONE;
-        let mut visit = |d: &NodeDesc, kind: &str, reads: Fields| {
-            if matches(&rule.selector, d, kind) {
+        let mut visit = |at: Pos<'_>| {
+            let (d, seed) = (&at.table[at.i], &at.seeds[at.i]);
+            if matches(&rule.selector, d, seed.kind, &at) {
                 matched = true;
-                read = read.union(reads);
+                read = read.union(seed.reads);
             }
         };
-        for (i, d) in W::SUB_TABLE.iter().enumerate() {
-            visit(d, W::SEEDS[i].kind, W::SEEDS[i].reads);
+        for i in 0..W::SUB_TABLE.len() {
+            visit(Pos { table: W::SUB_TABLE, seeds: W::SEEDS, i, outer: None });
         }
         #[cfg(feature = "alloc")]
         for i in 0..W::SUB_TABLE.len() {
@@ -2344,8 +2517,12 @@ pub fn lint_sheet_deep<W: crate::widget::Widget + ?Sized>(
                 // island had no seeds to consult — so `Unread` could
                 // not fire for anything inside one. Every arena carries
                 // its seeds now.
-                for (k, d) in arena.table.iter().enumerate() {
-                    visit(d, arena.seeds[k].kind, arena.seeds[k].reads);
+                // Below its owner, as the arena cascade sees it
+                // (M62/T62.6): a chain crossing into the template matches
+                // here as it does there, and is not reported unmatched.
+                let outer = Outer { table: W::SUB_TABLE, seeds: W::SEEDS, owner: i };
+                for k in 0..arena.table.len() {
+                    visit(Pos { table: arena.table, seeds: arena.seeds, i: k, outer: Some(&outer) });
                 }
             }
         }
@@ -2648,14 +2825,18 @@ macro_rules! wid_index {
 
 /// Re-cascade one subtree: the node at `root` and its descendants.
 ///
-/// **Sound because every [`Selector`] is node-local.** `Id`, `Class`,
-/// `Kind`, `Any` and a compound of them (M62/T62.5) all read the node's
-/// own descriptor and kind; none reads an ancestor, a sibling or a
-/// position. So a node's resolved
-/// style is a function of that node and the sheet, and re-resolving a
-/// contiguous range cannot disagree with re-resolving the table. A
-/// descendant combinator would end that property, and adding one means
-/// revisiting this function in the same commit.
+/// **Sound because every [`Selector`] reads only static facts.** `Id`,
+/// `Class`, `Kind`, `Any` and a compound of them (M62/T62.5) read the
+/// node's own descriptor and kind; a combinator (T62.6) reads its
+/// ancestors' too, and those are as static as the node's. None reads a
+/// sibling, a state or a position. So a node's resolved style is a
+/// function of that node, its ancestors and the sheet, and re-resolving a
+/// contiguous range cannot disagree with re-resolving the table — the
+/// matcher walks the whole table above the range, not the range.
+/// **There is no sibling combinator, and this argument needs there to be
+/// none**: one would make a node's style read a node outside its
+/// ancestry, which a re-cascaded range does not hold
+/// (`tests/scoped_cascade.rs`).
 ///
 /// **The caller's contract:** `sheet` must differ from the one last
 /// cascaded only in rules that match *inside* the subtree. It is the one
@@ -2775,11 +2956,11 @@ fn cascade_roots<W: crate::widget::Widget + ?Sized>(
 
     for root in roots.clone() {
         let range = subtree_range(table, root);
-        cascade_range(table, W::SEEDS, sheet, palette, out, range.clone());
+        cascade_range(table, W::SEEDS, sheet, palette, out, range.clone(), None);
         // Only where arenas exist (M52/T52.4): see `cascade_deep_with`.
         #[cfg(feature = "alloc")]
         for i in range {
-            cascade_arenas(tree.node_mut(i), sheet, palette);
+            cascade_arenas(tree.node_mut(i), sheet, palette, Outer { table, seeds: W::SEEDS, owner: i });
         }
     }
 
@@ -2827,6 +3008,9 @@ fn cascade_roots<W: crate::widget::Widget + ?Sized>(
 ///
 /// Recursion is by *template*: an arena's instances share one style row,
 /// so a rule matching inside a template applies to every instance of it.
+/// A selector with combinators reaches into a template from the main table
+/// (`#list > Row`, M62/T62.6): the chain walks off the template's root onto
+/// the arena's owner, which is one node for every instance.
 /// Per-instance styling would need per-instance rows and a selector
 /// vocabulary that can name a row; neither exists, and this does not
 /// pretend otherwise.
@@ -2864,7 +3048,7 @@ pub fn cascade_deep_with<W: crate::widget::Widget + ?Sized>(
     cascade_with(W::SUB_TABLE, W::SEEDS, sheet, palette, out);
     #[cfg(feature = "alloc")]
     for i in 0..W::SUB_TABLE.len() {
-        cascade_arenas(tree.node_mut(i), sheet, palette);
+        cascade_arenas(tree.node_mut(i), sheet, palette, Outer { table: W::SUB_TABLE, seeds: W::SEEDS, owner: i });
     }
 }
 
@@ -2941,13 +3125,13 @@ pub fn cascade_arenas_marked<W: crate::widget::Widget + ?Sized>(
         match changed.ranges() {
             None => {
                 for i in 0..n {
-                    done += cascade_arenas(tree.node_mut(i), sheet, palette);
+                    done += cascade_arenas(tree.node_mut(i), sheet, palette, Outer { table: W::SUB_TABLE, seeds: W::SEEDS, owner: i });
                 }
             }
             Some(ranges) => {
                 for r in ranges {
                     for i in r.start..r.end.min(n) {
-                        done += cascade_arenas(tree.node_mut(i), sheet, palette);
+                        done += cascade_arenas(tree.node_mut(i), sheet, palette, Outer { table: W::SUB_TABLE, seeds: W::SEEDS, owner: i });
                     }
                 }
             }
@@ -2967,14 +3151,22 @@ pub fn cascade_arenas_marked<W: crate::widget::Widget + ?Sized>(
 /// out and the loop left in, a style-only leaf firmware linked every
 /// widget's `on_event` and `hit` for nothing (R12-F4,
 /// `docs/results-embedded.md`).
+///
+/// **Below its owner** (M62/T62.6, `docs/lss-selectors-decision.md` §2):
+/// `outer` is the table the node is on and its index there, so a chain
+/// that walks off a template's root continues at the owner and up that
+/// table — `#list > .row` reaches every row of `#list`'s repeater. Sound
+/// per template, because every instance of a template has the same owner,
+/// and a template is the grain an arena is styled at.
 #[cfg(feature = "alloc")]
-fn cascade_arenas(node: &mut dyn crate::widget::Node, sheet: Stylesheet, palette: &Palette) -> usize {
+fn cascade_arenas(node: &mut dyn crate::widget::Node, sheet: Stylesheet, palette: &Palette, outer: Outer<'_>) -> usize {
     let mut done = 0;
     for a in 0..node.arena_count() {
         let Some(arena) = node.arena_mut(a) else { continue };
         // Every arena carries its seeds (M26/T26.10); the
         // instance-reading fallback this used to have is deleted.
-        cascade_with(arena.table, arena.seeds, sheet, palette, arena.style);
+        let n = arena.table.len();
+        cascade_range(arena.table, arena.seeds, sheet, palette, arena.style, 0..n, Some(&outer));
         done += 1;
     }
     // Arenas nested inside an arena's template are not reached: the

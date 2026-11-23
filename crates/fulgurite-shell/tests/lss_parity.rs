@@ -45,6 +45,32 @@ struct Compound {
     value: Label,
 }
 
+/// The tree `pass_combinators.lss` names (M62/T62.6).
+mod chains {
+    use fulgurite::StaticTree;
+    use fulgurite_widgets::ops::Label;
+
+    #[derive(StaticTree, Default)]
+    #[widget(column, spacing = 0.0)]
+    pub struct Inner {
+        #[widget_class("z")]
+        z: Label,
+    }
+    #[derive(StaticTree, Default)]
+    #[widget(column, spacing = 0.0)]
+    pub struct Inner2 {
+        #[widget_class("row", "y")]
+        row: Inner,
+    }
+    #[derive(StaticTree, Default)]
+    #[widget(column, spacing = 0.0)]
+    pub struct Ui {
+        #[widget_id("card")]
+        #[widget_class("x")]
+        card: Inner2,
+    }
+}
+
 /// The row templates `pass_arena_names.lss` names (M91/T91.42): ids that
 /// exist only in a `Repeat`'s, a `List`'s, and a `Repeat`'s under a
 /// `ScrollView` and under a `Popup`.
@@ -115,7 +141,17 @@ fn same(what: &str, compiled: &[Rule], read: &[Rule]) -> Vec<String> {
 fn include_lss_and_load_agree_on_every_sheet_here() {
     // Each sheet's path is on a line of its own, beside the `include_lss!`
     // of it: `scripts/check_lss_coverage.sh` reads this file for both.
-    let cases: [(&str, &[Rule], Option<&str>); 7] = [
+    let cases: [(&str, &[Rule], Option<&str>); 9] = [
+        (
+            "crates/fulgurite-macros/tests/ui-lss/pass_eight_steps.lss",
+            include_lss!(Ui, "../../fulgurite-macros/tests/ui-lss/pass_eight_steps.lss"),
+            None,
+        ),
+        (
+            "crates/fulgurite-macros/tests/ui-lss/pass_combinators.lss",
+            include_lss!(chains::Ui, "../../fulgurite-macros/tests/ui-lss/pass_combinators.lss"),
+            None,
+        ),
         (
             "crates/fulgurite-macros/tests/ui-lss/pass_compound.lss",
             include_lss!(Compound, "../../fulgurite-macros/tests/ui-lss/pass_compound.lss"),

@@ -49,7 +49,10 @@ counts in that order:
 Ties break on declaration order — later wins.
 
 A **compound** is several parts that must all hold on one node, built
-with `Complex::new`, a `const fn` that counts its parts once. **The
+with `Complex::new`, a `const fn` that counts its parts once; its second
+argument is the steps to its left, nearest ancestor first —
+`Step::child(&[..])` for `>`, `Step::descendant(&[..])` for whitespace —
+and is empty for a compound alone. **The
 order is the sheet's**: a `Stylesheet` holds its rules in ascending
 specificity, and the cascade applies them in that order. A host sorts
 the sheet it is handed (stably, so ties keep their order); a sheet you
@@ -60,7 +63,7 @@ one out of order, at build time when it is a `const`:
 # extern crate fulgurite;
 use fulgurite::style::{Complex, Patch, Rule, Selector, Simple, Stylesheet};
 
-const WIDE: Selector = Selector::Complex(&Complex::new(&[Simple::Id("card"), Simple::Class("wide")]));
+const WIDE: Selector = Selector::Complex(&Complex::new(&[Simple::Id("card"), Simple::Class("wide")], &[]));
 
 // Ascending: `#card` (1, 0, 0) before `#card.wide` (1, 1, 0).
 const SHEET: Stylesheet = Stylesheet::new(&[
@@ -381,7 +384,7 @@ finding at run time:
 
 ```text
 error: app.lss:3:5: unknown property `colour`; did you mean `color`?
-error: app.lss:1:1: descendant combinator in `#card .row`: v1 matches a node by its own id, class or kind ...
+error: app.lss:1:1: `:hovered` is a state selector, which v1 does not have -- for hover and press, ...
 error[E0080]: evaluation panicked: app.lss:2:1: `#titel` names no node -- there is no `#[widget_id("titel")]` in `Ui` ...
 ```
 
@@ -401,12 +404,18 @@ or `palette_by`. A theme's `page` reaches the cleared pixels only under
 `Program::page_from_palette`, because the window clears with the
 program's page, which is no role.
 
-**A compound** (`#card.wide`, `button.primary`) is accepted since M62:
-each of its `#id` and `.class` parts is checked against the tree, and a
-compound whose parts never meet on one node is `W1010`'s. `include_lss!`
-emits the rules sorted into the cascade's order.
+**A compound** (`#card.wide`, `button.primary`) and **a combinator**
+(`#card > .row`, a child; `#card .row`, any descendant) are accepted
+since M62: each `#id` and `.class` part of every compound is checked
+against the tree, and a selector whose parts never meet is `W1010`'s.
+A chain crosses into a `Repeat`'s or a `List`'s rows — `#list > Row`
+styles every row, since a template's root hangs from the repeater — and
+counts every compound in its specificity, as CSS does. At most eight
+combinators, because the matcher recurses once per step. There is no
+sibling combinator. `include_lss!` emits the rules sorted into the
+cascade's order.
 
-Everything else Lumen's grammar has beyond v1 — combinators, `:state`,
+Everything else Lumen's grammar has beyond v1 — `:state`,
 `@media`, `@keyframes` — is **refused
 with its own message, not ignored**: a sheet that silently dropped a rule
 would be worse than no sheet. Hover and press are the `hover-dim` and

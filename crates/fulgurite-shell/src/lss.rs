@@ -23,18 +23,18 @@
 //! point into. Each distinct id, class and kind is leaked once and reused
 //! (`intern`), so what a session leaks is bounded by the distinct names
 //! it ever styled — not by how many times the file was saved. A compound
-//! selector (M62/T62.5) needs a `'static` slice of parts and a `'static`
-//! `Complex` too; each distinct compound is leaked once the same way
-//! (`intern_complex`), so the bound is the distinct selectors, not the
-//! saves. Recorded, not hidden (§2.4).
+//! or a combinator (M62/T62.5, T62.6) needs `'static` slices of parts and
+//! steps and a `'static` `Complex` too; each distinct selector is leaked
+//! once the same way (`intern_complex`), so the bound is the distinct
+//! selectors, not the saves. Recorded, not hidden (§2.4).
 
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 
 use fulgurite::display::Color;
-use fulgurite::style::{Align, Complex, Cursor, Edges, Length, Patch, Role, Rule, Selector, Simple, TextOverflow};
-use fulgurite_lss::ast::Part;
+use fulgurite::style::{self, Align, Complex, Cursor, Edges, Length, Patch, Role, Rule, Selector, Simple, Step, TextOverflow};
+use fulgurite_lss::ast::{Combinator, Part};
 use fulgurite_lss::lower::{self, Val};
 
 /// Why a sheet could not be read: every error, as `file:line:col: message`.
@@ -120,12 +120,12 @@ pub fn load_theme_str(file: &str, src: &str, name: &str) -> Result<fulgurite::st
 }
 
 fn rule(r: &lower::Rule) -> Rule {
-    let selector = match r.selector.as_slice() {
-        [Part::Id(s)] => Selector::Id(intern(s)),
-        [Part::Class(s)] => Selector::Class(intern(s)),
-        [Part::Kind(s)] => Selector::Kind(intern(s)),
-        [Part::Any] => Selector::Any,
-        parts => Selector::Complex(intern_complex(parts.iter().map(simple).collect())),
+    let selector = match r.selector.simple() {
+        Some(Part::Id(s)) => Selector::Id(intern(s)),
+        Some(Part::Class(s)) => Selector::Class(intern(s)),
+        Some(Part::Kind(s)) => Selector::Kind(intern(s)),
+        Some(Part::Any) => Selector::Any,
+        None => Selector::Complex(intern_complex(&r.selector)),
     };
     let patch = r.setters.iter().fold(Patch::new(), |p, s| set(p, s.method, s.value));
     Rule::new(selector, patch)
@@ -256,18 +256,44 @@ fn simple(p: &Part) -> Simple {
     }
 }
 
-/// A compound as a `&'static Complex`, leaked the first time its parts
-/// are seen and reused after, as [`intern`] does for a name. A list
-/// searched by value: it holds the distinct compounds a session styled,
-/// and a sheet is read only when its file changes.
-fn intern_complex(parts: Vec<Simple>) -> &'static Complex {
+/// A selector as a `&'static Complex`, leaked the first time it is seen
+/// and reused after, as [`intern`] does for a name: its subject's parts,
+/// each step's parts, the step slice and the value. A list searched by
+/// value: it holds the distinct selectors a session styled, and a sheet is
+/// read only when its file changes.
+fn intern_complex(sel: &lower::Sel) -> &'static Complex {
     static KEPT: OnceLock<Mutex<Vec<&'static Complex>>> = OnceLock::new();
+    let subject: Vec<Simple> = sel.subject.iter().map(simple).collect();
+    let steps: Vec<(Combinator, Vec<Simple>)> =
+        sel.ancestors.iter().map(|s| (s.combinator, s.parts.iter().map(simple).collect())).collect();
+    let same = |c: &Complex| {
+        c.subject() == subject.as_slice()
+            && c.ancestors().len() == steps.len()
+            && c.ancestors().iter().zip(&steps).all(|(a, (k, ps))| {
+                a.parts() == ps.as_slice()
+                    && matches!(
+                        (a.combinator(), k),
+                        (style::Combinator::Child, Combinator::Child) | (style::Combinator::Descendant, Combinator::Descendant)
+                    )
+            })
+    };
     let mut kept = KEPT.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(&c) = kept.iter().find(|c| c.subject() == parts.as_slice()) {
+    if let Some(&c) = kept.iter().find(|c| same(c)) {
         return c;
     }
-    let subject: &'static [Simple] = Box::leak(parts.into_boxed_slice());
-    let c: &'static Complex = Box::leak(Box::new(Complex::new(subject)));
+    let subject: &'static [Simple] = Box::leak(subject.into_boxed_slice());
+    let steps: Vec<Step> = steps
+        .into_iter()
+        .map(|(k, ps)| {
+            let ps: &'static [Simple] = Box::leak(ps.into_boxed_slice());
+            match k {
+                Combinator::Child => Step::child(ps),
+                Combinator::Descendant => Step::descendant(ps),
+            }
+        })
+        .collect();
+    let steps: &'static [Step] = Box::leak(steps.into_boxed_slice());
+    let c: &'static Complex = Box::leak(Box::new(Complex::new(subject, steps)));
     kept.push(c);
     c
 }

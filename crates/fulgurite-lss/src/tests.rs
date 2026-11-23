@@ -87,8 +87,9 @@ const REFUSED: &[(&str, &str, &str, u32, u32)] = &[
     // `.value.pos` and `button#go` were refused here until M62/T62.5;
     // they are accepted now (`compounds_parse_and_lower_in_specificity_order`).
     ("empty class in a compound", "#t. { color: #ffffff; }", "expected a class name after `.`", 1, 1),
-    ("descendant", "#title label { color: #ffffff; }", "descendant combinator in `#title label`", 1, 1),
-    ("child", "#title > label { color: #ffffff; }", "child combinator `>` in `#title > label`", 1, 1),
+    // `#title label` and `#title > label` were refused here until
+    // M62/T62.6 (`combinators_parse_nearest_first_and_lower_in_order`).
+    ("dangling child", "#title > { color: #ffffff; }", "expected a selector after `>`", 1, 8),
     ("state", "#title:hovered { color: #ffffff; }", "`:hovered` is a state selector", 1, 1),
     ("nested", "#title {\n    &:hovered { color: #000000; }\n}", "nested rule `&`", 2, 5),
     ("media", "@media (width > 400px) { #t { font-size: 20px; } }", "`@media` is not in v1", 1, 1),
@@ -285,8 +286,8 @@ fn a_decimal_is_the_f32_a_person_would_type() {
     assert_eq!(bits, [0.07f32.to_bits(), 0.15f32.to_bits(), 13.3f32.to_bits()]);
 }
 
-fn shown(parts: &[Part]) -> String {
-    parts.iter().map(|p| p.to_string()).collect()
+fn shown(sel: &crate::lower::Sel) -> String {
+    sel.to_string()
 }
 
 /// M62/T62.5: a compound parses as its parts, lowers to them with a `*`
@@ -325,6 +326,41 @@ fn a_compound_past_the_part_count_is_refused() {
     let shown: Vec<String> = errs.iter().map(|e| e.at("t.lss")).collect();
     println!("{shown:?}");
     assert!(shown.iter().any(|m| m.starts_with("t.lss:1:1:") && m.contains("has 32 class parts")), "{shown:?}");
+    // Across the steps too: the core counts every compound (T62.6).
+    let steps = format!("{} .c {{ width: 1px; }}", ".c".repeat(31));
+    assert!(compile(&steps).is_err(), "31 classes in a step and one in the subject are 32");
+}
+
+/// M62/T62.6: combinators parse into the subject and its steps, nearest
+/// first, each with the combinator to its right; they lower with `*`
+/// dropped beside other parts, and order by every compound's parts.
+#[test]
+fn combinators_parse_nearest_first_and_lower_in_order() {
+    let (sheet, errs) = parse(".x > .y .z { width: 1px; }\n#card .row, #card>.row { width: 2px; }");
+    assert!(errs.is_empty(), "{errs:?}");
+    let Item::Rule(r) = &sheet.items[0] else { panic!() };
+    let s = &r.selectors[0];
+    assert_eq!(s.parts, [Part::Class("z".into())], "the subject is the rightmost compound");
+    let steps: Vec<(Combinator, Vec<Part>)> = s.ancestors.iter().map(|a| (a.combinator, a.parts.clone())).collect();
+    assert_eq!(
+        steps,
+        [(Combinator::Descendant, vec![Part::Class("y".into())]), (Combinator::Child, vec![Part::Class("x".into())])],
+        "nearest first, each with the combinator written to its right"
+    );
+    assert_eq!(s.to_string(), ".x > .y .z");
+    let Item::Rule(r) = &sheet.items[1] else { panic!() };
+    assert_eq!(r.selectors[1].to_string(), "#card > .row", "`>` with no whitespace is a child step");
+    let low = lowered("* > .a *.b { width: 1px; }\n.x > .y .z { width: 2px; }\n#card .row { width: 3px; }");
+    let ordered: Vec<String> = low.select(None).expect("base").iter().map(|r| shown(&r.selector)).collect();
+    println!("in order: {ordered:?}");
+    assert_eq!(ordered, ["* > .a .b", ".x > .y .z", "#card .row"], "(0,2,0), (0,3,0), (1,1,0)");
+    let nine = format!("{} > label {{ width: 1px; }}", ["*"; 9].join(" > "));
+    let errs = compile(&nine).expect_err("nine steps");
+    let shown: Vec<String> = errs.iter().map(|e| e.at("t.lss")).collect();
+    println!("{shown:?}");
+    assert!(shown.iter().any(|m| m.starts_with("t.lss:1:1:") && m.contains("has 9 combinators")), "{shown:?}");
+    let eight = format!("{} > label {{ width: 1px; }}", ["*"; 8].join(" > "));
+    assert!(compile(&eight).is_ok(), "eight steps are the limit, not past it");
 }
 
 #[test]

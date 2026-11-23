@@ -27,7 +27,9 @@ struct Ui {
     #[widget_id("field")]
     field: fulgurite_widgets::input::TextInput<alloc::string::String>,
     /// A kind that exists only in an arena's template: a rule for it
-    /// matches, even though the main table has no `fixed`.
+    /// matches, even though the main table has no `fixed`. Named since
+    /// M62/T62.6, so a chain can cross from it into the template.
+    #[widget_id("rows")]
     rows: Repeat<Fixed, ()>,
     /// A control that paints text and does not read `line_height`
     /// (M80/T80.2): its label is one centred line.
@@ -318,9 +320,25 @@ fn a_negative_spacing_is_repaired_so_no_child_leaves_its_parent() {
 #[test]
 fn a_compound_whose_parts_never_meet_is_unmatched_and_one_that_does_is_quiet() {
     use fulgurite::style::{Complex, Simple};
-    const TITLE_CHECKBOX: Selector = Selector::Complex(&Complex::new(&[Simple::Kind("checkbox"), Simple::Id("title")]));
-    const TITLE_LABEL: Selector = Selector::Complex(&Complex::new(&[Simple::Kind("label"), Simple::Id("title")]));
+    const TITLE_CHECKBOX: Selector = Selector::Complex(&Complex::new(&[Simple::Kind("checkbox"), Simple::Id("title")], &[]));
+    const TITLE_LABEL: Selector = Selector::Complex(&Complex::new(&[Simple::Kind("label"), Simple::Id("title")], &[]));
     let found = lint(&[Rule::new(TITLE_CHECKBOX, Patch::new().color(INK))]);
     assert_eq!(found, vec![SheetFinding { rule: 0, issue: SheetIssue::Unmatched }]);
     assert!(lint(&[Rule::new(TITLE_LABEL, Patch::new().color(INK))]).is_empty());
+}
+
+/// M62/T62.6: a chain that crosses from the main table into a template
+/// matches, so the lint is quiet on it — the lint visits an arena's nodes
+/// below their owner, as the arena cascade does — and a chain whose
+/// ancestor is nowhere is still `Unmatched`.
+#[test]
+fn a_chain_into_a_template_is_quiet_and_one_from_nowhere_is_unmatched() {
+    use fulgurite::style::{Complex, Simple, Step};
+    const CHILD: Selector = Selector::Complex(&Complex::new(&[Simple::Kind("fixed")], &[Step::child(&[Simple::Id("rows")])]));
+    const DESC: Selector = Selector::Complex(&Complex::new(&[Simple::Kind("fixed")], &[Step::descendant(&[Simple::Id("rows")])]));
+    const NOWHERE: Selector =
+        Selector::Complex(&Complex::new(&[Simple::Kind("fixed")], &[Step::descendant(&[Simple::Id("nothere")])]));
+    let w = Patch::new().width(Length::Fixed(10.0));
+    let found = lint(&[Rule::new(CHILD, w), Rule::new(DESC, w), Rule::new(NOWHERE, w)]);
+    assert_eq!(found, vec![SheetFinding { rule: 2, issue: SheetIssue::Unmatched }], "only `#nothere fixed` matches nothing");
 }

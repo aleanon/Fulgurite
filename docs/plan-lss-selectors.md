@@ -369,6 +369,20 @@ see it).
 and `#card .row` does. **Injection:** treat `>` as descendant.
 **K62.2** is measured here.
 
+**Built 2026-11-23** to `docs/lss-selectors-decision.md` §2, option (a):
+`Step::child` and `Step::descendant` to a `Complex`'s left, nearest first,
+at most eight; the matcher walks right to left with backtracking, and
+off a template's root onto the arena's owner, which `cascade_arenas` and
+the lint are handed. `.lss` parses `>` and whitespace and checks every
+step's names. Measured (`docs/results-lss.md`, "M62/T62.6"): **K62.2
+×1.70** of 2 (the first shape read ×1.87, and two more read ×1.97 and
+×1.98 before this one); K4 +460 B on
+`firmware_interactive`, every byte of it the walk's, by the symbol
+table; `just stack` gained the cascade line §5 item 1 of the record asked
+for (616 B). The random-sheet reference's first tree had two levels, so a
+greedy walk passed it; it has three now, and the dedicated backtracking
+gate is red under that injection too.
+
 #### T62.7 — `:state`
 
 §2.3 and §2.4:

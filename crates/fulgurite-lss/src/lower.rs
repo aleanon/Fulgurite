@@ -58,17 +58,56 @@ pub struct Block {
 /// A comma list lowers to one of these per selector, in order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rule {
-    /// The compound's parts (M62/T62.5): one part is a simple selector,
-    /// `fulgurite::Selector::Id` and the rest; more is a
-    /// `fulgurite::Selector::Complex`. A `*` beside other parts is dropped
-    /// by the lowering, since it adds nothing, so `*.row` is `.row`.
-    pub selector: Vec<Part>,
+    /// The selector: its subject compound and the steps to its left.
+    pub selector: Sel,
     /// The setters, in declaration order — which is the order they are
     /// called in, so `color: #fff; color: $text;` ends as the role, as
     /// the two setter calls would.
     pub setters: Vec<Setter>,
     /// Where the selector starts.
     pub span: Span,
+}
+
+/// A lowered selector (M62/T62.5, T62.6): the subject compound's parts
+/// and the steps to its left, nearest first. A subject of one part and no
+/// steps is a simple selector, `fulgurite::Selector::Id` and the rest;
+/// anything more is a `fulgurite::Selector::Complex`. A `*` beside other
+/// parts of a compound is dropped by the lowering, since it adds nothing,
+/// so `*.row` is `.row`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sel {
+    pub subject: Vec<Part>,
+    pub ancestors: Vec<ast::Step>,
+}
+
+impl Sel {
+    /// One simple part with no steps, the form the core's four simple
+    /// variants take.
+    pub fn simple(&self) -> Option<&Part> {
+        match (self.subject.as_slice(), self.ancestors.is_empty()) {
+            ([p], true) => Some(p),
+            _ => None,
+        }
+    }
+
+    /// Every part, the subject's and every step's: what the tree checks
+    /// assert names of.
+    pub fn all_parts(&self) -> impl Iterator<Item = &Part> {
+        self.subject.iter().chain(self.ancestors.iter().flat_map(|s| s.parts.iter()))
+    }
+}
+
+impl core::fmt::Display for Sel {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        for s in self.ancestors.iter().rev() {
+            f.write_str(&ast::compound(&s.parts))?;
+            f.write_str(match s.combinator {
+                ast::Combinator::Child => " > ",
+                ast::Combinator::Descendant => " ",
+            })?;
+        }
+        f.write_str(&ast::compound(&self.subject))
+    }
 }
 
 /// One `Patch` setter call.
@@ -452,13 +491,17 @@ pub fn lower(sheet: &ast::Stylesheet) -> Result<Sheet, Vec<Error>> {
 /// the core packs each count into five bits (`fulgurite::Selector::specificity`).
 pub const MAX_PARTS: usize = 31;
 
-/// A compound's specificity, as the core computes it
-/// (`fulgurite::Selector::specificity`): ids, classes and kinds, five bits
-/// each. The sort below must agree with the core, or `include_lss!`'s
-/// emitted sheet fails the core's order check at build time; the shell's
-/// parity test compares the two sheets by value.
-pub fn specificity(parts: &[Part]) -> u16 {
-    let count = |f: fn(&Part) -> bool| parts.iter().filter(|p| f(p)).count().min(MAX_PARTS) as u16;
+/// The most steps a selector may have: the core's matcher recurses once
+/// per step (`fulgurite::style::MAX_STEPS`).
+pub const MAX_STEPS: usize = 8;
+
+/// A selector's specificity, as the core computes it
+/// (`fulgurite::Selector::specificity`): ids, classes and kinds over every
+/// compound, five bits each. The sort below must agree with the core, or
+/// `include_lss!`'s emitted sheet fails the core's order check at build
+/// time; the shell's parity test compares the two sheets by value.
+pub fn specificity(sel: &Sel) -> u16 {
+    let count = |f: fn(&Part) -> bool| sel.all_parts().filter(|p| f(p)).count().min(MAX_PARTS) as u16;
     count(|p| matches!(p, Part::Id(_))) * 1024 + count(|p| matches!(p, Part::Class(_))) * 32 + count(|p| matches!(p, Part::Kind(_)))
 }
 
@@ -624,38 +667,60 @@ impl<'a> Lower<'a> {
             }
         }
         for sel in &r.selectors {
-            if let Some(parts) = self.compound(sel) {
-                out.push(Rule { selector: parts, setters: setters.clone(), span: sel.span });
+            if let Some(selector) = self.selector(sel) {
+                out.push(Rule { selector, setters: setters.clone(), span: sel.span });
             }
         }
     }
 
-    /// A compound's parts as the core takes them: `*` dropped beside
-    /// other parts, and refused past [`MAX_PARTS`] of one class, which
-    /// would saturate the core's specificity.
-    fn compound(&mut self, sel: &ast::Selector) -> Option<Vec<Part>> {
-        let mut parts: Vec<Part> = sel.parts.iter().filter(|p| **p != Part::Any).cloned().collect();
-        if parts.is_empty() {
-            parts.push(Part::Any);
+    /// A selector as the core takes it: `*` dropped beside other parts of
+    /// a compound, and refused past [`MAX_PARTS`] of one class (which
+    /// would saturate the core's specificity) or past [`MAX_STEPS`] steps.
+    fn selector(&mut self, sel: &ast::Selector) -> Option<Sel> {
+        fn cleaned(parts: &[Part]) -> Vec<Part> {
+            let mut out: Vec<Part> = parts.iter().filter(|p| **p != Part::Any).cloned().collect();
+            if out.is_empty() {
+                out.push(Part::Any);
+            }
+            out
         }
+        if sel.ancestors.len() > MAX_STEPS {
+            self.err(
+                sel.span,
+                format!(
+                    "`{sel}` has {} combinators: a selector takes at most {MAX_STEPS}, which bounds the \
+                     matcher's stack",
+                    sel.ancestors.len()
+                ),
+            );
+            return None;
+        }
+        let out = Sel {
+            subject: cleaned(&sel.parts),
+            ancestors: sel
+                .ancestors
+                .iter()
+                .map(|s| ast::Step { combinator: s.combinator, parts: cleaned(&s.parts) })
+                .collect(),
+        };
         for (what, f) in [
             ("id", (|p: &Part| matches!(p, Part::Id(_))) as fn(&Part) -> bool),
             ("class", |p: &Part| matches!(p, Part::Class(_))),
             ("kind", |p: &Part| matches!(p, Part::Kind(_))),
         ] {
-            let n = parts.iter().filter(|p| f(p)).count();
+            let n = out.all_parts().filter(|p| f(p)).count();
             if n > MAX_PARTS {
                 self.err(
                     sel.span,
                     format!(
-                        "`{sel}` has {n} {what} parts: a compound takes at most {MAX_PARTS} of each kind, the \
+                        "`{sel}` has {n} {what} parts: a selector takes at most {MAX_PARTS} of each kind, the \
                          most its specificity can count"
                     ),
                 );
                 return None;
             }
         }
-        Some(parts)
+        Some(out)
     }
 
     fn declaration(&mut self, d: &ast::Declaration) -> Option<Setter> {

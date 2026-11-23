@@ -1,0 +1,5 @@
+error: $DIR/tests/ui-lss/fail_nine_steps.lss:1:1: `* > * > * > * > * > * > * > * > * > label` has 9 combinators: a selector takes at most 8, which bounds the matcher's stack
+  --> tests/ui-lss/fail_nine_steps.rs:14:52
+   |
+14 | const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "fail_nine_steps.lss");
+   |                                                    ^^^^^^^^^^^^^^^^^^^^^

@@ -993,7 +993,12 @@ specificity is CSS's (ids, classes, kinds) tuple; **the cascade's order
 is the sheet's**: a `Stylesheet` is in ascending specificity, checked by
 a `const fn` at build time for a hand-written sheet and sorted, stably,
 where a host takes one, and the cascade walks it once per node
-(`docs/lss-selectors-decision.md` §1).
+(`docs/lss-selectors-decision.md` §1). **AMENDED 2026-11-23 (M62/T62.6):**
+the child and descendant combinators, matched right to left with
+backtracking, at most eight steps; a chain crosses from a template's root
+to its arena's owner, so `#list > Row` styles a repeater's rows (option
+(a), §2 of the record); there is no sibling combinator, which the scoped
+cascade's soundness needs.
 
 **DECIDED 2026-09-24 (M36): a panic is caught, located and survived in
 development builds.** One guard, `Host::guard`, covers every path that

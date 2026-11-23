@@ -36,6 +36,14 @@
 //! holds its lines equal to the host build's and the label change to
 //! 10% of the panel.
 //!
+//! **And a cascade over a chain, since M62/T62.6**: the device tree styled
+//! by a sheet whose rule is a selector with two descendant steps, so the
+//! chain matcher's recursion is on the measured stack — before it, no
+//! measured call cascaded a sheet at all, and the stack could not see the
+//! cascade (`docs/lss-selectors-decision.md` §5 item 1). The `stack:
+//! cascade` line is held to the budget like the others, and `landed:`
+//! says whether the rule reached the buttons.
+//!
 //! **Calibrated first**: a function with a known 2,000 B local must
 //! measure 2,000–2,100 B, so a broken painting method fails loudly
 //! instead of reading 0 (or 64 KB).
@@ -64,6 +72,20 @@ use fulgurite::event::InputState;
 use fulgurite::invalidate::{Boundaries, Changed, Invalidation};
 use fulgurite::prelude::*;
 use fulgurite::{pass, stack_bytes, wid_index, NodeState, Style};
+
+/// The chain [`run`] cascades (M62/T62.6): `DeviceUi * button`, a kind
+/// two descendant steps below the root.
+const CHAIN_RADIUS: f32 = 7.25;
+const CHAIN_SHEET: fulgurite::Stylesheet<'static> = fulgurite::Stylesheet::new(&[fulgurite::Rule::new(
+    fulgurite::Selector::Complex(&fulgurite::Complex::new(
+        &[fulgurite::Simple::Kind("button")],
+        &[
+            fulgurite::Step::descendant(&[fulgurite::Simple::Any]),
+            fulgurite::Step::descendant(&[fulgurite::Simple::Kind("DeviceUi")]),
+        ],
+    )),
+    fulgurite::Patch::new().radius(CHAIN_RADIUS),
+)]);
 
 // ---- the machine: vector table, reset, semihosting ----------------------
 
@@ -405,10 +427,30 @@ fn run() -> ! {
     let bind = measure(&mut || wrote = dev.update_marked(&mut |r| inv.mark(r)));
     say(format_args!("stack: bound update {bind} B / 4096 (model {model})"));
 
+    // The cascade over a chain (M62/T62.6): `DeviceUi * button`, two
+    // descendant steps, which the matcher places by recursion.
+    let mut csty = [Style::default(); DEVICE_NODES];
+    let chained = measure(&mut || {
+        fulgurite::style::cascade_deep_with(&mut dev.ui, black_box(CHAIN_SHEET), &fulgurite::style::Palette::LIGHT, &mut csty)
+    });
+    say(format_args!("stack: cascade, a chain sheet {chained} B / 4096 (model {model})"));
+    let chain_hit = csty.iter().filter(|s| s.radius == CHAIN_RADIUS).count();
+    // What it should reach: every `button` with a grandparent.
+    let table = <DeviceUi as fulgurite::Widget>::SUB_TABLE;
+    let seeds = <DeviceUi as fulgurite::Widget>::SEEDS;
+    let chain_want = (0..DEVICE_NODES)
+        .filter(|&i| {
+            let p = table[i].parent;
+            seeds[i].kind == "button" && p != fulgurite::desc::NO_PARENT && table[p as usize].parent != fulgurite::desc::NO_PARENT
+        })
+        .count();
+
     // The setup must have happened, or the figures above priced no-ops.
-    let landed = typed && dev.ui.field.as_str() == "q" && matches!(wrote, fulgurite::event::Wrote::Marked);
+    let landed =
+        typed && dev.ui.field.as_str() == "q" && matches!(wrote, fulgurite::event::Wrote::Marked) && chain_want > 0 && chain_hit == chain_want;
     say(format_args!(
-        "landed: typed {typed} (field {:?}), bind wrote {wrote:?} ({} ranges marked), {} cmds painted",
+        "landed: typed {typed} (field {:?}), bind wrote {wrote:?} ({} ranges marked), {} cmds painted, the chain \
+         rule styled {chain_hit} nodes (want the {chain_want} buttons below the root's children)",
         dev.ui.field.as_str(),
         inv.marks().ranges,
         out.cmds

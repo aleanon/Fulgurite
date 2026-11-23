@@ -341,3 +341,78 @@ on, and `W1010` reports the case.
 1,504 / 1,792 / 2,016). As the design record's §5 item 1 says, `fwq`'s
 measured frames cascade no sheet, so this reading cannot move for T62.5;
 T62.6 gives it one.
+
+## M62/T62.6 — combinators (2026-11-23)
+
+`docs/lss-selectors-decision.md` §2 is the design: option (a), the arena
+cascade handed its owner's position. **LOADED** throughout (1-minute load
+1.4 to 2.4 during the timing below, up to 11 around it).
+
+### K62.2 — the descendant twin, against its simple sheet
+
+`k62.2 Named10 111 descendant` is `k62.2 Named10 111 simple` with each of
+its 34 matching rules behind a descendant step that holds on every node
+it matched (`.block #name`, `Named10 #b0`, …); the two style `Named10`
+identically (`the_descendant_twin_styles_as_the_simple_sheet`). Eight
+invocations under `just bench-lock`, interleaved with T62.5's binary
+(`8073ae84`), ns per cascade, min / median / max:
+
+| row | T62.5 | T62.6 | median ratio |
+|---|---:|---:|---:|
+| `k62.1 Ten10 2 Kind` | 13,059.6 / 13,367.6 / 16,588.5 | 13,886.7 / 14,188.5 / 14,520.6 | 1.06 |
+| `k62.1 Ten10 showcase-shaped` | 16,370.5 / 16,528.7 / 19,172.2 | 16,624.6 / 16,741.5 / 17,096.6 | 1.01 |
+| `k62.1 Named10 6 simple` | 20,559.4 / 20,860.7 / 21,075.6 | 22,021.2 / 22,244.0 / 22,470.7 | 1.07 |
+| `k62.2 Named10 111 simple` | 102,206.0 / 103,054.9 / 103,780.3 | 104,671.1 / 105,789.1 / 107,349.0 | 1.03 |
+| `k62.2 Named10 111 descendant` | — | 179,288.3 / 180,276.4 / 182,103.6 | |
+
+**K62.2 holds: ×1.70** (descendant over simple, same binary; per
+invocation 1.68–1.72), against a bound of 2. The probe read ×1.42–1.49 on
+its own tree.
+
+**K62.1 still holds** against its baseline (T62.0's, read beside T62.5's
+parent above): every simple row is under the parent's (×0.84, ×0.89,
+×0.94, ×0.87). T62.6 itself costs the simple rows +1–7% over T62.5: the
+matcher now takes the node's position, for a chain to walk up from.
+
+**Three shapes were measured before this one**, because the first read
+K62.2 near its bound (the first eight runs a side, the others two):
+
+| shape | `111 simple` | `111 descendant` | ratio |
+|---|---:|---:|---:|
+| the position passed by value, the subject and walk in one call | 118.6 µs | 221.3 µs | 1.87 |
+| by reference, the subject and walk in one call | 107.1–107.7 µs | 211.4 µs | 1.97 |
+| by reference, one out-of-line call for subject and walk, the walk skipped for a chainless compound | 99.3 µs | 196.1–196.7 µs | 1.98 |
+| by reference, the subject's test out of line and the walk a second call (shipped) | 106.4–107.4 µs | 180.7–181.7 µs | 1.70 |
+
+The simple row moves by ±8% between these builds although none of them
+changes a line it runs: code placement, the effect M26's Phase D found
+between two call sites. The ratio is the reading; the table above is its
+interleaved form.
+
+### K4 — the firmwares
+
+`just firmware-delta 8073ae84`, `size` profile, B:
+
+| firmware | `.text` | `.rodata` |
+|---|---:|---:|
+| `firmware_interactive` | 35,300 → 35,760 (**+460**, bound 550) | +0 |
+| `firmware_cascade` | 19,154 → 19,622 (+468) | +0 |
+| the other four | +0 | +0 |
+
+The probe predicted +224 B. The symbol table says where it went, and
+none of it is the outliner's noise (`llvm-nm -S`, the two
+`firmware_interactive` images): `steps_match` +144, `Pos::parent` +90,
+`Pos::holds` +74, `matches` +56 net, the inlined cascade loop in `_start`
++84, `steps_from` +12; the outlined fragments net 0 and `Patch::apply_to`
+and `needs` only moved between instances. The no-`alloc` firmwares have
+no arenas, but the matcher cannot know an owner is never there, so the
+walk's arm for one is linked.
+
+### The stack
+
+`fwq` now cascades the device tree by `DeviceUi * button` (two descendant
+steps), and `just stack` holds `stack: cascade, a chain sheet` to the
+budget: **616 B** of 4,096, the rule landing on the 2 buttons it should.
+With a 512 B local injected into the walk it read 1,656 B (+1,040, two
+levels of recursion), and the other rows did not move, which is why the
+line was needed. Every other row is identical to the baseline.

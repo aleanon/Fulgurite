@@ -1,5 +1,5 @@
-//! M61/T61.0 gate 2 (`docs/plan-lss.md`): `fail_descendant.lss` is refused, and the
-//! message names the file, line and column.
+//! M62/T62.6: eight combinators, the most a selector takes, compile;
+//! `fail_nine_steps.rs` is nine.
 use fulgurite::{include_lss, StaticTree};
 use fulgurite_widgets::ops::Label;
 
@@ -10,7 +10,7 @@ struct Ui {
     title: Label,
 }
 
-const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "fail_descendant.lss");
+const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "pass_eight_steps.lss");
 
 fn main() {
     let _ = SHEET;

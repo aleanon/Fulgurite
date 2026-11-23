@@ -566,6 +566,10 @@ in the same commit), Q2 the other way (CSS behaviour), Q3 yes.*
    cascade over a sheet holding a chain rule, so the matcher's deepest
    path is on the measured stack. T62.6's 8-step cap bounds that
    recursion either way.
+   **Done at T62.6:** `fwq` cascades the device tree by `DeviceUi * button`
+   and prints `stack: cascade, a chain sheet`, which `just stack` holds
+   to the budget; it read 616 B, and 1,656 B with a 512 B local injected
+   into the walk (`docs/results-lss.md`, "M62/T62.6").
 2. **K4 reads layout noise at ±a few hundred bytes.** The `size`
    profile's machine outliner and LTO move code that did not change. In
    one O2 diff, the two `Toggle::paint` instances grew by 128 B and
