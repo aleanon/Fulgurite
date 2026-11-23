@@ -408,6 +408,27 @@ and `needs` only moved between instances. The no-`alloc` firmwares have
 no arenas, but the matcher cannot know an owner is never there, so the
 walk's arm for one is linked.
 
+### K2 — build time
+
+`just bench-lock ./scripts/lss_build_cost.sh 8` at `868e9ccb`, twice,
+LOADED (load 4.6 → 9.1, then 8.4 → 4.3):
+
+| crate | run | hand | const | macro | `include_lss!` adds | checks | the macro |
+|---|---|---:|---:|---:|---:|---:|---:|
+| tally | 1 | 541 ms (478–610) | 526 ms (494–551) | 548 ms (497–649) | +6 ms | −16 | +22 |
+| tally | 2 | 561 ms (531–632) | 582 ms (509–674) | 602 ms (516–642) | +42 ms | +22 | +20 |
+| showcase | 1 | 1,566 ms (1,501–1,610) | 1,616 ms (1,561–1,660) | 1,658 ms (1,573–1,717) | **+92 ms** | +49 | +43 |
+| showcase | 2 | 1,596 ms (1,484–1,685) | 1,658 ms (1,562–1,765) | 1,669 ms (1,607–1,782) | **+74 ms** | +62 | +11 |
+
+**K2 holds, on a thinner margin than it reads.** Neither sheet has a
+combinator, so T62.6 adds no assertion to either (the showcase's 58, the
+tally's 30, as at T62.5), and the per-step loop in the macro walks empty
+step lists. The difference from T62.5's +47 is the arm's spread under
+load — the macro's own share moved 0 → 43 → 11 ms between three runs of
+the same expansion — but two readings at +74 and +92 leave the bound
+close enough that a quiet re-read is owed before T62.7 adds its
+state-subject checks (§6 of the record).
+
 ### The stack
 
 `fwq` now cascades the device tree by `DeviceUi * button` (two descendant
