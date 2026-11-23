@@ -116,7 +116,7 @@ fn main() {
         Rule::new(Selector::Kind("fixed"), Patch::new().line_height(1.5)),
     ];
     let mut found = Vec::new();
-    lint_sheet_deep(&mut Ui::default(), &sheet, &mut |f| found.push((f.rule, f.issue)));
+    lint_sheet_deep(&mut Ui::default(), Stylesheet::new(&sheet), &mut |f| found.push((f.rule, f.issue)));
     // Rule 1 changes nothing and is named; rule 0 is a rule that works.
     assert_eq!(found, [(1, SheetIssue::Unread(Fields::LINE_HEIGHT))]);
 

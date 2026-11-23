@@ -16,7 +16,7 @@
 use fulgurite::event::InputState;
 use fulgurite::overlay::OverlaySink;
 use fulgurite::pass::Consumed;
-use fulgurite::style::{Length, Patch, Rule, Selector};
+use fulgurite::style::{Length, Patch, Rule, Selector, Stylesheet};
 use fulgurite::{pass, Constraints, DisplayList, Event, EventCtx, Key, NodeState, Overlays, StaticTree, Widget};
 use fulgurite_widgets::ops::Button;
 use fulgurite_widgets::{Anchor, Popup};
@@ -82,7 +82,7 @@ impl F {
             Rule::new(Selector::Id("b_btn"), Patch::new().width(Length::Fixed(80.0)).height(Length::Fixed(30.0))),
         ];
         let mut sty = vec![fulgurite::Style::default(); Ui::NODE_COUNT];
-        fulgurite::style::cascade_deep(&mut app.ui, &sheet, &mut sty);
+        fulgurite::style::cascade_deep(&mut app.ui, Stylesheet::new(&sheet), &mut sty);
         let mut f = F { app, sty, st: [NodeState::default(); Ui::NODE_COUNT], ov: Overlays::default(), input: InputState::default() };
         f.frame();
         f

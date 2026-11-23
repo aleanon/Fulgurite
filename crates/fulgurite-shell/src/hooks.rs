@@ -85,10 +85,18 @@ pub(crate) fn keep_sheet<A: App>(
 ) {
     kept.clear();
     kept.extend_from_slice(sheet);
+    // **Sorted where the host takes it** (M62/T62.5): the cascade walks a
+    // sheet in its order, which must be ascending specificity, and a
+    // sheet handed to a host may have been built in any order. A stable
+    // sort, so equal rules keep their declaration order. The lint's
+    // indices, and `Host::stylesheet`, are into the sorted sheet.
+    fulgurite::style::Stylesheet::sort(kept);
     #[cfg(feature = "lint")]
     {
         findings.clear();
-        fulgurite::style::lint_sheet_deep(app.tree_mut(), sheet, &mut |f| findings.push(f));
+        fulgurite::style::lint_sheet_deep(app.tree_mut(), fulgurite::style::Stylesheet::new(kept), &mut |f| {
+            findings.push(f)
+        });
     }
     #[cfg(not(feature = "lint"))]
     let _ = app;
@@ -111,7 +119,6 @@ pub(crate) fn apply_sheet<A: App, I: Invalidation>(
     // the table (`docs/plan-review-fixes.md` F4.5). Against the host's
     // palette, so a role in the sheet resolves to the theme in force
     // rather than the light default (M25/T25.11).
-    fulgurite::style::cascade_deep_with(app.tree_mut(), sheet, palette, styles);
     keep_sheet(
         app,
         kept,
@@ -119,6 +126,7 @@ pub(crate) fn apply_sheet<A: App, I: Invalidation>(
         findings,
         sheet,
     );
+    fulgurite::style::cascade_deep_with(app.tree_mut(), fulgurite::style::Stylesheet::new(kept), palette, styles);
     // A stylesheet can change any node's size, so nothing is known to be
     // clean any more.
     invalidation.mark_all();
@@ -567,13 +575,19 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
             }
         }
         if recascade {
-            fulgurite::style::cascade_deep_with(cx.app.tree_mut(), self.sheet, cx.palette, cx.styles);
+            fulgurite::style::cascade_deep_with(
+                cx.app.tree_mut(),
+                fulgurite::style::Stylesheet::new(self.sheet),
+                cx.palette,
+                cx.styles,
+            );
             cx.invalidation.mark_all();
         }
     }
 
-    fn sheet(&self) -> &[Rule] {
-        self.sheet
+    fn sheet(&self) -> fulgurite::style::Stylesheet<'_> {
+        // Kept sorted by `keep_sheet`, so this check is a walk that holds.
+        fulgurite::style::Stylesheet::new(self.sheet)
     }
 
     fn placed(&mut self, cx: &mut Cx<'_, A, I>, window: fulgurite::display::Rect, list: &mut DisplayList) {

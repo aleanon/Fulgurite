@@ -211,6 +211,11 @@ pub fn sheet_block(sign: i64) -> Option<&'static str> {
 /// through the program alone, which is what lets the window be the
 /// framework's: a headless `Program::host()` pumps exactly as the window
 /// and the agent do.
+/// The cascade before M62/T62.5, frozen, for the sheet-order gate below.
+#[cfg(test)]
+#[path = "../../../crates/fulgurite/tests/support/tiers.rs"]
+mod tiers;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -300,6 +305,24 @@ mod tests {
 
     const SIGNS: [i64; 3] = [-1, 0, 1];
 
+    /// **The tally's sheets style it as they did before M62/T62.5**
+    /// (`docs/lss-selectors-decision.md` §1.4): the hand-written sheet, in
+    /// the order it is written, against the frozen tier loop.
+    #[test]
+    fn the_sheets_cascade_as_the_tier_loop_did() {
+        use fulgurite::Widget;
+        for sign in SIGNS {
+            let styled = super::tiers::assert_same_as_tiers(
+                &format!("tally sign {sign}"),
+                <Page as Widget>::SUB_TABLE,
+                <Page as Widget>::SEEDS,
+                &hand::stylesheet_for(sign),
+                &fulgurite::style::Palette::DARK,
+            );
+            assert!(styled > 5, "setup: sign {sign} styled only {styled} nodes");
+        }
+    }
+
     /// `app.lss` is the hand-written sheet, rule for rule, for every sign
     /// — through `include_lss!` (what a release window draws with) and
     /// through `lss::load` (what a debug window reads), so the pair
@@ -309,7 +332,10 @@ mod tests {
         let mut differ = Vec::new();
         for sign in SIGNS {
             let compiled = stylesheet_for(sign);
-            let hand = hand::stylesheet_for(sign);
+            // In the cascade's order, as `include_lss!` emits it and a
+            // host keeps it (M62/T62.5): a stable sort by specificity.
+            let mut hand = hand::stylesheet_for(sign);
+            fulgurite::style::Stylesheet::sort(&mut hand);
             let read = fulgurite_shell::lss::load(SHEET_PATH, sheet_block(sign)).unwrap_or_else(|e| panic!("{e}"));
             println!(
                 "sign {sign:>2}: include_lss! {} rules, hand-written {}, lss::load {}",

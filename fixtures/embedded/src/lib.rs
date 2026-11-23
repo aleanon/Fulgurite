@@ -688,8 +688,10 @@ pub fn frame_of<W: Wrapping>(ui: &mut W, st: &mut [NodeState], sty: &mut [Style]
 pub const DEVICE_NODES: usize = DeviceUi::NODE_COUNT;
 
 /// A three-rule sheet — an id, a kind and a class-free `Any` — for the
-/// firmwares that cascade (M52/T52.1). Three specificity levels, so
-/// `cascade_range`'s level scan has more than one pass to run.
+/// firmwares that cascade (M52/T52.1). Three specificity levels, in
+/// ascending order as a [`Stylesheet`](fulgurite::Stylesheet) must be; the
+/// order is checked in the `const`, at build time (M62/T62.5), so the
+/// firmware links no check.
 ///
 /// **Written twice, on purpose** (M61/T61.0, kill rule K1 of
 /// `docs/plan-lss.md`): by hand here, and as `sheet.lss` under
@@ -697,7 +699,7 @@ pub const DEVICE_NODES: usize = DeviceUi::NODE_COUNT;
 /// is not a feature). `scripts/check_lss_parity.sh` links the firmwares both
 /// ways and requires their `.text` and `.rodata` to be byte-identical.
 #[cfg(not(fulgurite_lss_sheet))]
-pub const SHEET: &[fulgurite::Rule] = &[
+pub const SHEET: fulgurite::Stylesheet<'static> = fulgurite::Stylesheet::new(&[
     fulgurite::Rule::new(
         fulgurite::Selector::Any,
         fulgurite::Patch::new().spacing(5.0),
@@ -710,12 +712,12 @@ pub const SHEET: &[fulgurite::Rule] = &[
         fulgurite::Selector::Id("title"),
         fulgurite::Patch::new().font_size(18.0),
     ),
-];
+]);
 
 /// [`SHEET`], authored as `.lss` and parsed while this crate compiles —
 /// the other side of K1's comparison (`docs/plan-lss.md` §5).
 #[cfg(fulgurite_lss_sheet)]
-pub const SHEET: &[fulgurite::Rule] = fulgurite::include_lss!(Ui, "sheet.lss");
+pub const SHEET: fulgurite::Stylesheet<'static> = fulgurite::Stylesheet::new(fulgurite::include_lss!(Ui, "sheet.lss"));
 
 /// Lay out and paint over styles the caller already has — the cascade's
 /// output, which [`frame`] would overwrite with the defaults — laying out
@@ -779,7 +781,7 @@ impl<A: fulgurite::App, I: fulgurite::Invalidation, S: Painter> fulgurite::drive
         fulgurite::driver::Applied::default()
     }
     fn after_update(&mut self, _: &mut fulgurite::driver::Cx<'_, A, I>) {}
-    fn sheet(&self) -> &[fulgurite::Rule] {
+    fn sheet(&self) -> fulgurite::Stylesheet<'_> {
         SHEET
     }
     fn placed(&mut self, _: &mut fulgurite::driver::Cx<'_, A, I>, _: Rect, _: &mut S) {}

@@ -53,7 +53,7 @@ fn sheet(border: bool) -> Vec<Rule> {
 fn painted(border: bool) -> (DisplayList, Vec<NodeState>) {
     let mut ui = Ui::default();
     let mut styles = vec![Style::default(); Ui::NODE_COUNT];
-    cascade_deep(&mut ui, &sheet(border), &mut styles);
+    cascade_deep(&mut ui, fulgurite::style::Stylesheet::new(&sheet(border)), &mut styles);
     let mut st = vec![NodeState::default(); Ui::NODE_COUNT];
     let mut m = fulgurite::cx::BlockMetrics;
     let mut cx = fulgurite::LayoutCx::new(&mut m);

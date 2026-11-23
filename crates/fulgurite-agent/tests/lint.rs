@@ -246,7 +246,7 @@ fn w1003_fires_on_escape_without_clip() {
     app.row.b.set("bbb");
     let sheet = [Rule::new(Selector::Kind("NarrowRow"), Patch::new().width(Length::Fixed(50.0)))];
     let mut styles = pass::default_styles(&app);
-    fulgurite::style::cascade_deep(&mut app, &sheet, &mut styles);
+    fulgurite::style::cascade_deep(&mut app, fulgurite::style::Stylesheet::new(&sheet), &mut styles);
     let mut st = vec![NodeState::default(); Narrow::NODE_COUNT];
     pass::layout(&mut app, &styles, &mut st, Constraints { min_w: 0.0, max_w: 200.0, min_h: 0.0, max_h: 100.0 });
     // Both labels past the row's right edge, as an escaping node leaves them.
@@ -504,7 +504,7 @@ fn a_stylesheet_rule_that_does_nothing_is_w1010_and_its_working_twin_is_not() {
         Rule::new(Selector::Kind("label"), Patch::new().color(ink)),
     ];
     let mut found = Vec::new();
-    lint_sheet_deep(&mut f.app, &sheet, &mut |x| found.push(x));
+    lint_sheet_deep(&mut f.app, fulgurite::style::Stylesheet::new(&sheet), &mut |x| found.push(x));
 
     let tree = TreeRef::of_root(&f.app, &f.styles, &f.states).with_sheet(&sheet, &found);
     let resp = f.agent.dispatch(
@@ -631,7 +631,7 @@ fn w1012_of(sheet: &[fulgurite::Rule]) -> Vec<Value> {
     let mut f = Fixture::healthy();
     f.frame();
     let mut found = Vec::new();
-    lint_sheet_deep(&mut f.app, sheet, &mut |x| found.push(x));
+    lint_sheet_deep(&mut f.app, fulgurite::style::Stylesheet::new(sheet), &mut |x| found.push(x));
     let tree = TreeRef::of_root(&f.app, &f.styles, &f.states).with_sheet(sheet, &found);
     let resp = f.agent.dispatch(
         &tree,
@@ -953,7 +953,7 @@ fn strip_page(below_h: f32) -> StripPage {
 /// window, as the ids they are on, and the strip's laid-out height.
 fn strip_findings(page: &mut StripPage, sheet: &[fulgurite::style::Rule]) -> (Vec<String>, f32) {
     let mut styles = pass::default_styles(page);
-    fulgurite::style::cascade_deep(page, sheet, &mut styles);
+    fulgurite::style::cascade_deep(page, fulgurite::style::Stylesheet::new(sheet), &mut styles);
     let mut st = vec![NodeState::default(); StripPage::NODE_COUNT];
     pass::layout(page, &styles, &mut st, Constraints { min_w: 0.0, max_w: 120.0, min_h: 0.0, max_h: 100.0 });
     let strip = fulgurite::style::index_of_wid(StripPage::SUB_TABLE, "strip").expect("strip");

@@ -13,7 +13,7 @@
 
 use fulgurite::display::{Cmd, Color, DisplayList, Painter, Rect};
 use fulgurite_widgets::ops::Fixed;
-use fulgurite::style::{Length, Patch, Rule, Selector, Style};
+use fulgurite::style::{Length, Patch, Rule, Selector, Style, Stylesheet};
 use fulgurite::widget::{Node, Widget};
 use fulgurite::{Constraints, NodeState, Point, StaticTree};
 
@@ -87,7 +87,7 @@ const VIEW: Constraints = Constraints { min_w: 0.0, max_w: 200.0, min_h: 0.0, ma
 fn painted(sheet: &[Rule]) -> Counting {
     let mut ui = Ui::default();
     let mut styles = vec![Style::default(); Ui::NODE_COUNT];
-    fulgurite::style::cascade_deep(&mut ui, sheet, &mut styles);
+    fulgurite::style::cascade_deep(&mut ui, Stylesheet::new(sheet), &mut styles);
     let mut st = vec![NodeState::default(); Ui::NODE_COUNT];
     let mut m = fulgurite::cx::BlockMetrics;
     {
@@ -183,7 +183,7 @@ fn a_transparent_container_keeps_no_retention_slot() {
     )];
     let mut ui = Ui::default();
     let mut styles = vec![Style::default(); Ui::NODE_COUNT];
-    fulgurite::style::cascade_deep(&mut ui, &sheet, &mut styles);
+    fulgurite::style::cascade_deep(&mut ui, Stylesheet::new(&sheet), &mut styles);
     let mut st = vec![NodeState::default(); Ui::NODE_COUNT];
     let mut m = fulgurite::cx::BlockMetrics;
     {

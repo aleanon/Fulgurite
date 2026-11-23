@@ -33,6 +33,18 @@ struct Ui {
     note: Label,
 }
 
+/// The tree `pass_compound.lss` names (M62/T62.5): compounds of an id and
+/// a class, and of two classes.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Compound {
+    #[widget_id("card")]
+    #[widget_class("wide")]
+    card: Label,
+    #[widget_class("value", "pos")]
+    value: Label,
+}
+
 /// The row templates `pass_arena_names.lss` names (M91/T91.42): ids that
 /// exist only in a `Repeat`'s, a `List`'s, and a `Repeat`'s under a
 /// `ScrollView` and under a `Popup`.
@@ -103,7 +115,12 @@ fn same(what: &str, compiled: &[Rule], read: &[Rule]) -> Vec<String> {
 fn include_lss_and_load_agree_on_every_sheet_here() {
     // Each sheet's path is on a line of its own, beside the `include_lss!`
     // of it: `scripts/check_lss_coverage.sh` reads this file for both.
-    let cases: [(&str, &[Rule], Option<&str>); 6] = [
+    let cases: [(&str, &[Rule], Option<&str>); 7] = [
+        (
+            "crates/fulgurite-macros/tests/ui-lss/pass_compound.lss",
+            include_lss!(Compound, "../../fulgurite-macros/tests/ui-lss/pass_compound.lss"),
+            None,
+        ),
         (
             "crates/fulgurite-macros/tests/ui-lss/pass_arena_names.lss",
             include_lss!(rows::Rows, "../../fulgurite-macros/tests/ui-lss/pass_arena_names.lss"),

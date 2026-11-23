@@ -37,7 +37,7 @@ use fulgurite::display::DisplayList;
 use fulgurite_widgets::ops::{Button, Fixed, Label, Spacer};
 use fulgurite::repeat::Repeat;
 use fulgurite_widgets::select::Select;
-use fulgurite::style::{Cursor, Fields, Seed, TextOverflow};
+use fulgurite::style::{Cursor, Fields, Seed, Stylesheet, TextOverflow};
 use fulgurite::{pass, Align, Color, Constraints, Dyn, Edges, Either, ImageId, Length, List, Node, NodeState, Patch, Point, Rule, Selector, Size, StaticTree, Widget};
 use fulgurite_widgets::{CheckBox, Glass, Image, Popup, Radio, ScrollView, Slider, Switch, TextArea, TextInput};
 use fulgurite_widgets::prelude::*;
@@ -143,7 +143,7 @@ fn render<R: Widget + Node + Default>(setup: fn(&mut R), sheet: &[Rule], sc: Sce
     let mut root = R::default();
     setup(&mut root);
     let mut styles = pass::default_styles(&root);
-    fulgurite::style::cascade_deep(&mut root, sheet, &mut styles);
+    fulgurite::style::cascade_deep(&mut root, Stylesheet::new(sheet), &mut styles);
     let i = probe_index::<R>();
     let mut st = vec![NodeState::default(); R::NODE_COUNT];
     match sc {
@@ -245,7 +245,7 @@ fn check_one<R: Widget + Node + Default>(setup: fn(&mut R)) -> Fields {
     setup(&mut root);
     let mut styles = pass::default_styles(&root);
     let rule = Rule::new(Selector::Id("probe"), BASE.visible(false));
-    fulgurite::style::cascade_deep(&mut root, &[rule], &mut styles);
+    fulgurite::style::cascade_deep(&mut root, Stylesheet::new(&[rule]), &mut styles);
     let i = probe_index::<R>();
     assert!(
         !styles[i].visible && styles[i].width == Length::Fixed(200.0),
@@ -274,7 +274,7 @@ fn hides_its_subtree<R: Widget + Node + Default>(setup: fn(&mut R)) {
     setup(&mut root);
     let mut styles = pass::default_styles(&root);
     let rule = Rule::new(Selector::Id("probe"), BASE.visible(false));
-    fulgurite::style::cascade_deep(&mut root, &[rule], &mut styles);
+    fulgurite::style::cascade_deep(&mut root, Stylesheet::new(&[rule]), &mut styles);
     let i = probe_index::<R>();
     let mut st = vec![NodeState::default(); R::NODE_COUNT];
     pass::layout(&mut root, &styles, &mut st, LIMITS);

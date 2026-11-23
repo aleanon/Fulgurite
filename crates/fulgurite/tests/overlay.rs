@@ -711,7 +711,7 @@ mod overlay_activation {
             ),
         ];
         let mut sty = vec![fulgurite::Style::default(); Ui::NODE_COUNT];
-        fulgurite::style::cascade_deep(&mut a.ui, &sheet, &mut sty);
+        fulgurite::style::cascade_deep(&mut a.ui, fulgurite::style::Stylesheet::new(&sheet), &mut sty);
         let mut st = [NodeState::default(); Ui::NODE_COUNT];
         pass::layout(&mut a.ui, &sty, &mut st, VIEW);
         let mut list = DisplayList::new();

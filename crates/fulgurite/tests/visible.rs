@@ -18,7 +18,7 @@
 //! `docs/plan-review-fixes.md` F1.6.
 
 use fulgurite_widgets::ops::{Fixed, Label};
-use fulgurite::style::{Patch, Rule, Selector};
+use fulgurite::style::{Patch, Rule, Selector, Stylesheet};
 use fulgurite::{pass, Cmd, Constraints, DisplayList, NodeState, StaticTree, Style, Widget};
 
 #[derive(StaticTree, Default)]
@@ -65,7 +65,7 @@ fn frame(hide: Option<&'static str>) -> Frame {
         fulgurite::style::cascade(
             <Ui as Widget>::SUB_TABLE,
             <Ui as Widget>::SEEDS,
-            &sheet,
+            Stylesheet::new(&sheet),
             &mut styles,
         );
     }
@@ -194,7 +194,7 @@ struct EnumUi {
 
 fn styled<W: Widget + fulgurite::Node>(w: &mut W, sheet: &[Rule]) -> Vec<Style> {
     let mut styles: Vec<Style> = pass::default_styles(w);
-    fulgurite::style::cascade(<W as Widget>::SUB_TABLE, <W as Widget>::SEEDS, sheet, &mut styles);
+    fulgurite::style::cascade(<W as Widget>::SUB_TABLE, <W as Widget>::SEEDS, Stylesheet::new(sheet), &mut styles);
     styles
 }
 

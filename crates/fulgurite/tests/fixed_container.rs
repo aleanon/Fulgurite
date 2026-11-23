@@ -16,7 +16,7 @@
 //! everything it was offered, and a `Fixed` larger than the offer is
 //! clamped to it rather than widening its children past the parent.
 
-use fulgurite::style::{Edges, Length, Patch, Rule, Selector, Style};
+use fulgurite::style::{Edges, Length, Patch, Rule, Selector, Style, Stylesheet};
 use fulgurite::widget::{Node, Widget};
 use fulgurite::{Constraints, NodeState, Point, StaticTree};
 use fulgurite_widgets::ops::Spacer;
@@ -46,7 +46,7 @@ fn sizes(patch: Patch) -> ((f32, f32), (f32, f32)) {
     ];
     let mut ui = Ui::default();
     let mut styles = vec![Style::default(); Ui::NODE_COUNT];
-    fulgurite::style::cascade_deep(&mut ui, &sheet, &mut styles);
+    fulgurite::style::cascade_deep(&mut ui, Stylesheet::new(&sheet), &mut styles);
     let mut st = vec![NodeState::default(); Ui::NODE_COUNT];
     let mut m = fulgurite::cx::BlockMetrics;
     {
@@ -140,7 +140,7 @@ fn a_fixed_containers_grandchildren_divide_its_width_not_the_offer() {
     ];
     let mut ui = Outer::default();
     let mut styles = vec![Style::default(); Outer::NODE_COUNT];
-    fulgurite::style::cascade_deep(&mut ui, &sheet, &mut styles);
+    fulgurite::style::cascade_deep(&mut ui, Stylesheet::new(&sheet), &mut styles);
     let mut st = vec![NodeState::default(); Outer::NODE_COUNT];
     let mut m = fulgurite::cx::BlockMetrics;
     {

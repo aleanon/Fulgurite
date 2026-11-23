@@ -1,0 +1,22 @@
+error[E0080]: evaluation panicked: stylesheet out of specificity order: rule 2 (`.note`) is less specific than rule 1 (`#title`) before it -- a sheet is in ascending specificity (id > class > kind > any; a compound counts each part), or is built with `Stylesheet::sort`
+  --> tests/ui/fail_unsorted_sheet.rs:6:27
+   |
+ 6 |   const SHEET: Stylesheet = Stylesheet::new(&[
+   |  ___________________________^
+ 7 | |     Rule::new(Selector::Kind("label"), Patch::new().font_size(12.0)),
+ 8 | |     Rule::new(Selector::Id("title"), Patch::new().font_size(18.0)),
+ 9 | |     Rule::new(Selector::Class("note"), Patch::new().font_size(14.0)),
+10 | | ]);
+   | |__^ evaluation of `SHEET` failed inside this call
+   |
+note: inside `Stylesheet::<'_>::new`
+  --> $WORKSPACE/crates/fulgurite/src/style.rs
+   |
+   |             disorder_panic(rules, k);
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^ the failure occurred here
+
+note: erroneous constant encountered
+  --> tests/ui/fail_unsorted_sheet.rs:13:13
+   |
+13 |     let _ = SHEET;
+   |             ^^^^^

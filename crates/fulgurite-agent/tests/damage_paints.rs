@@ -12,7 +12,7 @@
 //! 1.00x. The move is still a change (`ui.lastChange` reports it); it is
 //! no longer damage.
 
-use fulgurite::style::{Length, Patch, Rule, Selector};
+use fulgurite::style::{Length, Patch, Rule, Selector, Stylesheet};
 use fulgurite::{Constraints, NodeState, StaticTree, Widget};
 use fulgurite_agent::{Agent, TreeMut, TreeRef};
 use fulgurite_widgets::ops::{Label, Spacer};
@@ -64,7 +64,7 @@ impl Fixture {
             Rule::new(Selector::Id("gap"), Patch::new().width(Length::FILL).height(Length::Fixed(gap_h))),
             Rule::new(Selector::Id("line"), Patch::new().width(Length::FILL)),
         ];
-        fulgurite::style::cascade_deep(&mut self.app, &sheet, &mut self.styles);
+        fulgurite::style::cascade_deep(&mut self.app, Stylesheet::new(&sheet), &mut self.styles);
         fulgurite::pass::layout(&mut self.app, &self.styles, &mut self.states, VIEW);
         let mut tree = TreeMut::of_root(&mut self.app, &self.styles, &self.states);
         self.agent.frame_done(&mut tree, fulgurite_agent::FrameTiming::passes(1000, 500));

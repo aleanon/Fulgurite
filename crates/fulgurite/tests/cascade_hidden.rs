@@ -15,7 +15,7 @@
 
 use fulgurite::prelude::*;
 use fulgurite_widgets::prelude::*;
-use fulgurite::style::{cascade_deep, Length, Patch, Rule, Selector, Style};
+use fulgurite::style::{cascade_deep, Length, Patch, Rule, Selector, Style, Stylesheet};
 use fulgurite::widget::{Node, Widget};
 
 #[derive(StaticTree, Default)]
@@ -50,7 +50,7 @@ impl Default for Pick {
 /// live tree.
 fn resolved<W: Widget>(tree: &mut W, sheet: &[Rule]) -> Vec<Style> {
     let mut out = vec![Style::default(); W::SUB_TABLE.len()];
-    cascade_deep(tree, sheet, &mut out);
+    cascade_deep(tree, Stylesheet::new(sheet), &mut out);
     out
 }
 

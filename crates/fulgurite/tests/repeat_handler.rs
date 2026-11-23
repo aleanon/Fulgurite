@@ -19,7 +19,7 @@
 use fulgurite::event::{Handlers, NodeSel};
 use fulgurite::prelude::*;
 use fulgurite::repeat::Repeat;
-use fulgurite::style::{cascade_deep, Length, Patch, Rule, Selector};
+use fulgurite::style::{cascade_deep, Length, Patch, Rule, Selector, Stylesheet};
 use fulgurite::widget::Node;
 use fulgurite::{Constraints, EventCtx, NodeState, Point};
 use fulgurite_widgets::prelude::*;
@@ -67,7 +67,7 @@ fn a_scrolled_repeater_asks_the_pressed_rows_own_handler() {
         Patch::new().width(Length::Fixed(300.0)).height(Length::Fixed(300.0)),
     )];
     let mut styles = vec![Style::default(); Ui::NODE_COUNT];
-    cascade_deep(&mut ui, &sheet, &mut styles);
+    cascade_deep(&mut ui, Stylesheet::new(&sheet), &mut styles);
     let mut st = vec![NodeState::default(); Ui::NODE_COUNT];
     relayout(&mut ui, &styles, &mut st);
 

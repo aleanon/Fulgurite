@@ -1,0 +1,5 @@
+.value.pos { color: #ffffffff; }
+#card.wide { width: 10px; }
+#card { width: 20px; }
+label.value { font-size: 15px; }
+*.value { font-weight: 600; }

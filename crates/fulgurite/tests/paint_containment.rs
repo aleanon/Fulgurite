@@ -27,7 +27,7 @@
 use fulgurite::hatch::{Dyn, Either, List, Side};
 use fulgurite_widgets::ops::{Fixed, Label, Spacer};
 use fulgurite::repeat::{noop_bind, Repeat};
-use fulgurite::style::{Length, Patch, Rule, Selector};
+use fulgurite::style::{Length, Patch, Rule, Selector, Stylesheet};
 use fulgurite::widget::Node;
 use fulgurite::{pass, Cmd, Constraints, DisplayList, NodeState, StaticTree, Widget};
 
@@ -212,7 +212,7 @@ fn run<T: Widget + Node + Default>(
         fulgurite::style::cascade(
             T::SUB_TABLE,
             T::SEEDS,
-            &sheet,
+            Stylesheet::new(&sheet),
             &mut styles,
         );
     }

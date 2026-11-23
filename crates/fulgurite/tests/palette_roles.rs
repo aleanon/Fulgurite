@@ -10,9 +10,7 @@
 use fulgurite::display::Color;
 use fulgurite_widgets::ops::{Fixed, Label};
 use fulgurite::repeat::Repeat;
-use fulgurite::style::{
-    cascade_deep, cascade_deep_with, Fields, Palette, Patch, Role, Rule, Selector, Style,
-};
+use fulgurite::style::{cascade_deep, cascade_deep_with, Fields, Palette, Patch, Role, Rule, Selector, Style, Stylesheet};
 use fulgurite::widget::Node;
 use fulgurite::{StaticTree, Widget};
 
@@ -33,7 +31,7 @@ const INK: Color = Color(90, 10, 10, 255);
 fn cascaded(sheet: &[Rule], palette: &Palette) -> (Vec<Style>, Style) {
     let mut ui = Ui { rows: Repeat::new(2, 10.0, bind), ..Default::default() };
     let mut out = vec![Style::default(); <Ui as Widget>::NODE_COUNT];
-    cascade_deep_with(&mut ui, sheet, palette, &mut out);
+    cascade_deep_with(&mut ui, Stylesheet::new(sheet), palette, &mut out);
     let row = ui.rows.arena_mut(0).expect("setup: a repeater has an arena").style[0];
     (out, row)
 }
@@ -77,7 +75,7 @@ fn the_palette_free_cascade_resolves_against_light() {
     let sheet = [Rule::new(Selector::Id("title"), Patch::new().background_role(Role::Surface))];
     let mut ui = Ui { rows: Repeat::new(2, 10.0, bind), ..Default::default() };
     let mut out = vec![Style::default(); <Ui as Widget>::NODE_COUNT];
-    cascade_deep(&mut ui, &sheet, &mut out);
+    cascade_deep(&mut ui, Stylesheet::new(&sheet), &mut out);
     assert_eq!(out[TITLE].background, Palette::LIGHT.surface);
 }
 

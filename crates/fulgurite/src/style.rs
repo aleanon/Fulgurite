@@ -1067,9 +1067,15 @@ impl Default for Palette {
 
 // ---- selectors and rules ----------------------------------------------
 
-/// What a rule matches on. Deliberately small: id, class and kind are the
-/// three axes Lumen's `.lss` cascade uses too, and they are all static
-/// per node, so matching is a table scan with no allocation.
+/// What a rule matches on: id, class and kind, the three axes Lumen's
+/// `.lss` cascade uses too, all static per node, so matching is a table
+/// scan with no allocation.
+///
+/// The four simple variants are one part each. [`Selector::Complex`] is a
+/// compound of several (`#card.wide`, `button.primary`), held by
+/// reference so that `Selector` stays the size of a simple one and a sheet
+/// without a compound links the same bytes (M62/T62.5,
+/// `docs/lss-selectors-decision.md` §1.3).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Selector {
     /// `#save` — an author id.
@@ -1087,17 +1093,130 @@ pub enum Selector {
     Kind(&'static str),
     /// Everything.
     Any,
+    /// Several parts on one node, every one of which must hold
+    /// (M62/T62.5). Build one with [`Complex::new`], whose `const`
+    /// constructor computes the specificity once:
+    /// `Selector::Complex(&Complex::new(&[Simple::Id("card"), Simple::Class("wide")]))`.
+    Complex(&'static Complex),
+}
+
+/// One part of a [`Complex`] selector: [`Selector`]'s four simple
+/// variants.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Simple {
+    Id(&'static str),
+    Class(&'static str),
+    Kind(&'static str),
+    Any,
+}
+
+/// A compound selector: parts that must all hold on one node
+/// (M62/T62.5). Its fields are private, so the specificity key and the
+/// skip flags cannot disagree with the parts: [`Complex::new`] computes
+/// them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Complex {
+    subject: &'static [Simple],
+    key: u16,
+    needs: u8,
+}
+
+/// The key bits of one id, class and kind part: five bits each,
+/// (ids, classes, kinds) from the top, so the integer order is the
+/// tuple's order and the simple selectors keep id > class > kind > any.
+const KEY_ID: u16 = 1 << 10;
+const KEY_CLASS: u16 = 1 << 5;
+const KEY_KIND: u16 = 1;
+/// A part count past this saturates its field. The `.lss` lowering
+/// refuses such a selector, so only a hand-written one can reach it.
+const KEY_FIELD_MAX: u16 = 31;
+
+/// `n`, saturated at [`KEY_FIELD_MAX`].
+const fn sat(n: u16) -> u16 {
+    if n > KEY_FIELD_MAX {
+        KEY_FIELD_MAX
+    } else {
+        n
+    }
+}
+
+/// A rule that matches only a node carrying an id ([`Selector::needs`]).
+const NEEDS_ID: u8 = 1;
+/// A rule that matches only a node carrying a class.
+const NEEDS_CLASS: u8 = 2;
+
+impl Complex {
+    /// A compound of `subject`'s parts, all on one node.
+    ///
+    /// The specificity is the count of id, class and kind parts, as in
+    /// CSS, five bits each and **saturating at 31** — the `.lss` lowering
+    /// refuses a selector with more than 31 parts of one class, so only a
+    /// hand-written selector can saturate.
+    pub const fn new(subject: &'static [Simple]) -> Complex {
+        let (mut ids, mut classes, mut kinds) = (0u16, 0u16, 0u16);
+        let mut needs = 0u8;
+        let mut i = 0;
+        while i < subject.len() {
+            match subject[i] {
+                Simple::Id(s) => {
+                    ids += 1;
+                    if !s.is_empty() {
+                        needs |= NEEDS_ID;
+                    }
+                }
+                Simple::Class(_) => {
+                    classes += 1;
+                    needs |= NEEDS_CLASS;
+                }
+                Simple::Kind(_) => kinds += 1,
+                Simple::Any => {}
+            }
+            i += 1;
+        }
+        let key = sat(ids) * KEY_ID + sat(classes) * KEY_CLASS + sat(kinds) * KEY_KIND;
+        Complex { subject, key, needs }
+    }
+
+    /// The parts, in the order written.
+    pub const fn subject(&self) -> &'static [Simple] {
+        self.subject
+    }
 }
 
 impl Selector {
-    /// Specificity, highest wins: id > class > kind > any.
+    /// **Specificity, highest wins**: (ids, classes, kinds), compared as a
+    /// tuple, packed five bits each into one integer so it compares as
+    /// one (M62/T62.5). `Id` is `1 << 10`, `Class` `1 << 5`, `Kind` 1 and
+    /// `Any` 0, so the simple selectors keep id > class > kind > any; a
+    /// compound adds its parts' bits (see [`Complex::new`]).
     #[inline]
-    pub fn specificity(&self) -> u8 {
+    pub const fn specificity(&self) -> u16 {
         match self {
-            Selector::Id(_) => 3,
-            Selector::Class(_) => 2,
-            Selector::Kind(_) => 1,
+            Selector::Id(_) => KEY_ID,
+            Selector::Class(_) => KEY_CLASS,
+            Selector::Kind(_) => KEY_KIND,
             Selector::Any => 0,
+            Selector::Complex(c) => c.key,
+        }
+    }
+
+    /// What a node must carry for this selector to match it: an id, a
+    /// class, both or neither — so the cascade can pass over a rule
+    /// without testing it. `Id("")` needs no id: it matches every
+    /// unnamed node.
+    #[inline]
+    const fn needs(&self) -> u8 {
+        match self {
+            Selector::Id(s) => {
+                if s.is_empty() {
+                    0
+                } else {
+                    NEEDS_ID
+                }
+            }
+            Selector::Class(_) => NEEDS_CLASS,
+            Selector::Kind(_) | Selector::Any => 0,
+            Selector::Complex(c) => c.needs,
         }
     }
 }
@@ -1415,10 +1534,12 @@ impl Patch {
     }
 
     #[inline]
-    /// Apply the fields this patch sets, as written. The cascade repairs
-    /// the result when the sheet carries a length that cannot be laid out
-    /// ([`Patch::needs_repair`], M55/T55.5).
-    fn apply_to(&self, s: &mut Style, palette: &Palette) {
+    /// Apply the fields this patch sets, as written, its roles resolved
+    /// against `palette`. The cascade repairs the result when the sheet
+    /// carries a length that cannot be laid out ([`Patch::needs_repair`],
+    /// M55/T55.5); this does not. Public since M62/T62.5, for a test that
+    /// cascades by another loop and compares (`tests/support/tiers.rs`).
+    pub fn apply_to(&self, s: &mut Style, palette: &Palette) {
         if let Some(v) = self.width {
             s.width = v;
         }
@@ -1721,21 +1842,212 @@ impl Rule {
     }
 }
 
-/// A stylesheet is just a slice of rules — a `.lss` parser (parity Phase
-/// C) would produce one.
-pub type Stylesheet<'a> = &'a [Rule];
+/// **A stylesheet: rules in ascending specificity** (M62/T62.5,
+/// `docs/lss-selectors-decision.md` §1.3).
+///
+/// The cascade walks a node's rules once, in sheet order, and the last
+/// rule to set a field wins. So the order *is* the cascade's precedence:
+/// a sheet is sorted by [`Selector::specificity`], and rules of equal
+/// specificity keep their declaration order. For a sheet of simple
+/// selectors that is the order the cascade always applied, one pass per
+/// specificity level, so putting one in order changes no style.
+///
+/// - **A hand-written sheet is checked when it is built.**
+///   [`Stylesheet::new`] is a `const fn` that panics on a sheet out of
+///   order, naming the two rules, so a sheet in a `const` fails to
+///   compile at the line that builds it:
+///   `const SHEET: Stylesheet = Stylesheet::new(&[..]);`.
+/// - **A sheet built at run time is sorted**, by [`Stylesheet::sort`]
+///   (a stable sort, in place, no allocation). `Host::set_stylesheet`
+///   and the program's sheets sort what they are given.
+/// - `include_lss!` emits its rules already sorted, and asserts that with
+///   [`Stylesheet::new`] at build time.
+///
+/// `Deref`s to the rules. Copy: it is a reference.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stylesheet<'a> {
+    rules: &'a [Rule],
+}
 
+impl Stylesheet<'static> {
+    /// No rules.
+    pub const EMPTY: Stylesheet<'static> = Stylesheet { rules: &[] };
+}
+
+impl<'a> Stylesheet<'a> {
+    /// `rules`, which must be in ascending specificity. **Panics** naming
+    /// the first two rules out of order — at build time when evaluated in
+    /// a `const`. A sheet whose order is not known: [`Stylesheet::sort`].
+    pub const fn new(rules: &'a [Rule]) -> Stylesheet<'a> {
+        if let Some(k) = out_of_order(rules) {
+            disorder_panic(rules, k);
+        }
+        Stylesheet { rules }
+    }
+
+    /// `rules` when they are in order, or the index of the first rule
+    /// that is less specific than the one before it.
+    pub const fn checked(rules: &'a [Rule]) -> Result<Stylesheet<'a>, usize> {
+        match out_of_order(rules) {
+            Some(k) => Err(k),
+            None => Ok(Stylesheet { rules }),
+        }
+    }
+
+    /// Put `rules` in ascending specificity, keeping declaration order
+    /// among equals, and take them as a sheet. An insertion sort: a sheet
+    /// is short, sorted once when it is set, and `core` has no stable sort
+    /// that does not allocate.
+    pub fn sort(rules: &'a mut [Rule]) -> Stylesheet<'a> {
+        for i in 1..rules.len() {
+            let mut j = i;
+            while j > 0 && rules[j - 1].selector.specificity() > rules[j].selector.specificity() {
+                rules.swap(j - 1, j);
+                j -= 1;
+            }
+        }
+        Stylesheet { rules }
+    }
+
+    /// The rules, in cascade order.
+    pub const fn rules(&self) -> &'a [Rule] {
+        self.rules
+    }
+}
+
+impl core::ops::Deref for Stylesheet<'_> {
+    type Target = [Rule];
+    fn deref(&self) -> &[Rule] {
+        self.rules
+    }
+}
+
+/// The first `k` with `rules[k]` less specific than `rules[k - 1]`.
+const fn out_of_order(rules: &[Rule]) -> Option<usize> {
+    let mut k = 1;
+    while k < rules.len() {
+        if rules[k].selector.specificity() < rules[k - 1].selector.specificity() {
+            return Some(k);
+        }
+        k += 1;
+    }
+    None
+}
+
+/// The panic for a sheet out of order, naming both rules. Built into a
+/// buffer, because a `const` panic formats only a `&str`.
+#[cold]
+#[track_caller]
+const fn disorder_panic(rules: &[Rule], k: usize) -> ! {
+    let mut m = Msg { buf: [0; 240], len: 0 };
+    m = m.push("stylesheet out of specificity order: rule ");
+    m = m.num(k);
+    m = m.push(" (`");
+    m = m.sel(&rules[k].selector);
+    m = m.push("`) is less specific than rule ");
+    m = m.num(k - 1);
+    m = m.push(" (`");
+    m = m.sel(&rules[k - 1].selector);
+    m = m.push("`) before it -- a sheet is in ascending specificity (id > class > kind > any; a compound counts \
+                each part), or is built with `Stylesheet::sort`");
+    let (bytes, _) = m.buf.split_at(m.len);
+    match core::str::from_utf8(bytes) {
+        Ok(s) => panic!("{}", s),
+        Err(_) => panic!("stylesheet out of specificity order"),
+    }
+}
+
+/// A fixed buffer a `const fn` can write a message into; truncates.
+struct Msg {
+    buf: [u8; 240],
+    len: usize,
+}
+
+impl Msg {
+    const fn push(mut self, s: &str) -> Msg {
+        let b = s.as_bytes();
+        let mut i = 0;
+        while i < b.len() && self.len < self.buf.len() {
+            self.buf[self.len] = b[i];
+            self.len += 1;
+            i += 1;
+        }
+        self
+    }
+
+    const fn num(mut self, mut n: usize) -> Msg {
+        let mut digits = [0u8; 20];
+        let mut d = 0;
+        loop {
+            digits[d] = b'0' + (n % 10) as u8;
+            d += 1;
+            n /= 10;
+            if n == 0 {
+                break;
+            }
+        }
+        while d > 0 && self.len < self.buf.len() {
+            d -= 1;
+            self.buf[self.len] = digits[d];
+            self.len += 1;
+        }
+        self
+    }
+
+    const fn simple(self, p: &Simple) -> Msg {
+        match *p {
+            Simple::Id(s) => self.push("#").push(s),
+            Simple::Class(s) => self.push(".").push(s),
+            Simple::Kind(s) => self.push(s),
+            Simple::Any => self.push("*"),
+        }
+    }
+
+    const fn sel(self, s: &Selector) -> Msg {
+        match *s {
+            Selector::Id(x) => self.simple(&Simple::Id(x)),
+            Selector::Class(x) => self.simple(&Simple::Class(x)),
+            Selector::Kind(x) => self.simple(&Simple::Kind(x)),
+            Selector::Any => self.simple(&Simple::Any),
+            Selector::Complex(c) => {
+                let mut m = self;
+                let mut i = 0;
+                while i < c.subject.len() {
+                    m = m.simple(&c.subject[i]);
+                    i += 1;
+                }
+                m
+            }
+        }
+    }
+}
+
+#[inline]
 fn matches(sel: &Selector, d: &NodeDesc, kind: &str) -> bool {
     match sel {
         Selector::Any => true,
         Selector::Kind(k) => kind == *k,
         Selector::Id(id) => d.wid == *id,
         Selector::Class(c) => d.classes.contains(c),
+        Selector::Complex(c) => compound_matches(c.subject, d, kind),
     }
 }
 
-/// Resolve every node's style: kind defaults first, then rules in
-/// ascending specificity, then declaration order within a specificity.
+/// Every part of a compound on one node. Out of line: a sheet with no
+/// compound never calls it, and the four simple arms stay inline.
+#[inline(never)]
+fn compound_matches(parts: &[Simple], d: &NodeDesc, kind: &str) -> bool {
+    parts.iter().all(|p| match p {
+        Simple::Any => true,
+        Simple::Kind(k) => kind == *k,
+        Simple::Id(id) => d.wid == *id,
+        Simple::Class(c) => d.classes.contains(c),
+    })
+}
+
+/// Resolve every node's style: kind defaults first, then the sheet's
+/// rules in its order, which is ascending specificity and declaration
+/// order within a specificity ([`Stylesheet`]).
 ///
 /// One flat pass over the table — the cascade is the only place that
 /// still walks the table linearly, and it re-runs only when the sheet or
@@ -1775,12 +2087,12 @@ pub fn cascade_with(
     cascade_range(table, seeds, sheet, palette, out, 0..table.len());
 }
 
-/// [`cascade_with`], restricted to a range of the table.
-/// How many `Kind`, `Class` and `Any` rules [`cascade_range`] lists so a
-/// node need not step over the `Id` rules to reach them (M92/T92.63): 64
-/// B of stack. A sheet with more walks every rule at every level.
+/// How many rules that need no id [`cascade_range`] lists, so a node
+/// without an id need not step over the rules that need one (M92/T92.63):
+/// 64 B of stack. A sheet with more walks every rule for every node.
 const LOW_RULES: usize = 32;
 
+/// [`cascade_with`], restricted to a range of the table.
 fn cascade_range(
     table: &[NodeDesc],
     seeds: &[Seed],
@@ -1791,45 +2103,40 @@ fn cascade_range(
 ) {
     debug_assert_eq!(table.len(), out.len());
     debug_assert_eq!(table.len(), seeds.len());
-    // **Which specificity levels this sheet actually has** (M26/T26.6).
+    // **One walk per node, in sheet order** (M62/T62.5,
+    // `docs/lss-selectors-decision.md` §1.3). A [`Stylesheet`] is in
+    // ascending specificity, so the rule that lands last is the most
+    // specific, and among equals the last declared — the order the
+    // cascade applied before, when it ran one pass per specificity level
+    // (M26/T26.6). A compound selector has more levels than four, and
+    // `#card.wide` is an id rule and a class rule at once, so the order
+    // became the sheet's property instead of the loop's.
     //
-    // The loop below runs four passes per node so that a rule of higher
-    // specificity always lands last — the cascade's whole ordering
-    // rule. Three of those four are usually empty: every sheet in this
-    // workspace uses `Id` and `Kind` and neither `Class` nor `Any`, so
-    // half the passes scanned every rule to match nothing, per node.
-    //
-    // A property of the *sheet*, so it is computed once here rather
-    // than re-derived per node. The pass order is untouched: this skips
-    // empty passes, it does not reorder or merge them.
-    let mut levels = 0u8;
     // M55/T55.5: whether any rule carries a length that cannot be laid
-    // out. Per sheet, like `levels`, so a clean sheet applies its patches
-    // as written and pays nothing per node for the repair.
+    // out. Per sheet, so a clean sheet applies its patches as written and
+    // pays nothing per node for the repair.
     let mut repair = false;
-    // **A node with no id meets no `Id` rule** — M92/T92.63
-    // (R-g-frame-9). An `Id` rule matches only the nodes carrying its id,
-    // and most nodes carry none, yet each was tested against every `Id`
-    // rule: a sheet of 97 `Id` rules cost Ten10 about five times its three
-    // `Kind` rules (`benches --bin cascade`, `docs/results-frame-cost.md`,
-    // "The cascade"). So the `Id` level is skipped for a node without an
-    // id, and the `Class` level for one without classes — exactly, since
-    // neither can match there, unless the sheet holds an `Id("")`, which
-    // matches every unnamed node and keeps the level.
-    //
-    // **And a node walks the `Kind`, `Class` and `Any` rules alone** for
-    // those levels: their positions in the sheet are listed once, in
-    // declaration order, so the `Id` rules (most of a real sheet) are not
-    // stepped over at every other level. Up to [`LOW_RULES`]; a sheet with
-    // more walks the whole sheet at every level, as before.
-    let mut empty_id = false;
+    // **A node with no id meets no rule that needs one** — M92/T92.63
+    // (R-g-frame-9). Most nodes carry no id and most of a real sheet is
+    // `Id` rules: a sheet of 97 cost Ten10 about five times its three
+    // `Kind` rules when every node tested every one
+    // (`docs/results-frame-cost.md`, "The cascade"). So the rules that
+    // need no id are listed once, in sheet order, and a node without an
+    // id walks that list alone. Up to [`LOW_RULES`]; a sheet with more
+    // walks the whole sheet for every node. `Id("")` needs no id — it
+    // matches every unnamed node — so it is on the list. A rule that
+    // needs a class is passed over for a node without classes, by one
+    // byte test. A rule *needs* what its subject carries; an ancestor's
+    // parts do not count.
     let mut low = [0u16; LOW_RULES];
     let mut n_low = 0usize;
+    // Whether any rule needs a class: a sheet with none never tests for
+    // one, as a sheet with no `Class` rule skipped that level before.
+    let mut any_class = 0u8;
     for (k, r) in sheet.iter().enumerate() {
-        levels |= 1 << r.selector.specificity();
         repair |= r.patch.needs_repair();
-        empty_id |= matches!(r.selector, Selector::Id(""));
-        if r.selector.specificity() < 3 {
+        any_class |= r.selector.needs() & NEEDS_CLASS;
+        if r.selector.needs() & NEEDS_ID == 0 {
             if n_low < LOW_RULES && k <= u16::MAX as usize {
                 low[n_low] = k as u16;
             }
@@ -1840,32 +2147,16 @@ fn cascade_range(
     for (i, d) in table.iter().enumerate().skip(range.start).take(range.len()) {
         let mut s = seeds[i].style(palette);
         let kind = seeds[i].kind;
-        // The levels this node can meet.
-        let mut here = levels;
-        if d.wid.is_empty() && !empty_id {
-            here &= !(1 << 3);
-        }
-        if d.classes.is_empty() {
-            here &= !(1 << 2);
-        }
-        for spec in 0..=3u8 {
-            if here & (1 << spec) == 0 {
-                continue;
-            }
-            if spec < 3 && listed {
-                for &k in &low[..n_low] {
-                    let r = &sheet[k as usize];
-                    if r.selector.specificity() == spec && matches(&r.selector, d, kind) {
-                        r.patch.apply_to(&mut s, palette);
-                    }
-                }
-                continue;
-            }
-            for r in sheet {
-                if r.selector.specificity() == spec && matches(&r.selector, d, kind) {
-                    r.patch.apply_to(&mut s, palette);
-                }
-            }
+        // A node without classes passes over a rule that needs one, by
+        // one byte test; a node with classes skips the test, which is
+        // most of a real tree's named nodes and measured at a sixth of
+        // `k62.2`'s row when it was paid for every rule
+        // (`docs/results-lss.md`, "T62.5").
+        let lacks = if d.classes.is_empty() { any_class } else { 0 };
+        if d.wid.is_empty() && listed {
+            apply_matching(low[..n_low].iter().map(|&k| &sheet[k as usize]), lacks, d, kind, &mut s, palette);
+        } else {
+            apply_matching(sheet.iter(), lacks, d, kind, &mut s, palette);
         }
         out[i] = s;
     }
@@ -1875,6 +2166,34 @@ fn cascade_range(
     if repair {
         for i in range {
             repair_style(&mut out[i]);
+        }
+    }
+}
+
+/// Apply each of `rules` that matches the node, in order — the cascade's
+/// inner walk. `lacks` is [`NEEDS_CLASS`] for a node without classes, so
+/// a rule needing one is passed over without being tested, and 0
+/// otherwise, when the test is skipped entirely.
+#[inline(always)]
+fn apply_matching<'r>(
+    rules: impl Iterator<Item = &'r Rule>,
+    lacks: u8,
+    d: &NodeDesc,
+    kind: &str,
+    s: &mut Style,
+    palette: &Palette,
+) {
+    if lacks == 0 {
+        for r in rules {
+            if matches(&r.selector, d, kind) {
+                r.patch.apply_to(s, palette);
+            }
+        }
+    } else {
+        for r in rules {
+            if r.selector.needs() & lacks == 0 && matches(&r.selector, d, kind) {
+                r.patch.apply_to(s, palette);
+            }
         }
     }
 }
@@ -2330,8 +2649,9 @@ macro_rules! wid_index {
 /// Re-cascade one subtree: the node at `root` and its descendants.
 ///
 /// **Sound because every [`Selector`] is node-local.** `Id`, `Class`,
-/// `Kind` and `Any` all read the node's own descriptor and kind; none
-/// reads an ancestor, a sibling or a position. So a node's resolved
+/// `Kind`, `Any` and a compound of them (M62/T62.5) all read the node's
+/// own descriptor and kind; none reads an ancestor, a sibling or a
+/// position. So a node's resolved
 /// style is a function of that node and the sheet, and re-resolving a
 /// contiguous range cannot disagree with re-resolving the table. A
 /// descendant combinator would end that property, and adding one means

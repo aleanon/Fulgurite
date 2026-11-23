@@ -8,7 +8,7 @@
 
 use fulgurite::event::Event;
 use fulgurite::hatch::{Either, Side};
-use fulgurite::style::{Length, Patch, Rule, Selector};
+use fulgurite::style::{Length, Patch, Rule, Selector, Stylesheet};
 use fulgurite::{pass, Constraints, NodeState, StaticTree, Widget};
 use fulgurite_widgets::ops::Label;
 use fulgurite_widgets::slider::Slider;
@@ -62,7 +62,7 @@ impl F {
         let mut styles = pass::default_styles(&app.ui);
         fulgurite::style::cascade_deep(
             &mut app.ui,
-            &[Rule::new(Selector::Kind("slider"), Patch::new().width(Length::Fixed(100.0)))],
+            Stylesheet::new(&[Rule::new(Selector::Kind("slider"), Patch::new().width(Length::Fixed(100.0)))]),
             &mut styles,
         );
         let mut f = F { app, styles, st: [NodeState::default(); Ui::NODE_COUNT], input: Default::default() };

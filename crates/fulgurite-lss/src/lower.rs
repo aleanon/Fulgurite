@@ -58,7 +58,11 @@ pub struct Block {
 /// A comma list lowers to one of these per selector, in order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rule {
-    pub selector: Part,
+    /// The compound's parts (M62/T62.5): one part is a simple selector,
+    /// `fulgurite::Selector::Id` and the rest; more is a
+    /// `fulgurite::Selector::Complex`. A `*` beside other parts is dropped
+    /// by the lowering, since it adds nothing, so `*.row` is `.row`.
+    pub selector: Vec<Part>,
     /// The setters, in declaration order — which is the order they are
     /// called in, so `color: #fff; color: $text;` ends as the role, as
     /// the two setter calls would.
@@ -444,6 +448,20 @@ pub fn lower(sheet: &ast::Stylesheet) -> Result<Sheet, Vec<Error>> {
     }
 }
 
+/// The most parts of one class (ids, classes, kinds) a compound may have:
+/// the core packs each count into five bits (`fulgurite::Selector::specificity`).
+pub const MAX_PARTS: usize = 31;
+
+/// A compound's specificity, as the core computes it
+/// (`fulgurite::Selector::specificity`): ids, classes and kinds, five bits
+/// each. The sort below must agree with the core, or `include_lss!`'s
+/// emitted sheet fails the core's order check at build time; the shell's
+/// parity test compares the two sheets by value.
+pub fn specificity(parts: &[Part]) -> u16 {
+    let count = |f: fn(&Part) -> bool| parts.iter().filter(|p| f(p)).count().min(MAX_PARTS) as u16;
+    count(|p| matches!(p, Part::Id(_))) * 1024 + count(|p| matches!(p, Part::Class(_))) * 32 + count(|p| matches!(p, Part::Kind(_)))
+}
+
 impl Sheet {
     /// The `@theme` block `name` names, or why there is none.
     pub fn theme(&self, name: &str) -> Result<&Theme, String> {
@@ -458,9 +476,12 @@ impl Sheet {
     }
 
     /// The rules of the sheet `block` names — the top-level rules and
-    /// then the block's — or the top-level rules alone for `None`. The
-    /// order is the cascade's declaration order, so a block's rule wins a
-    /// tie of specificity with a top-level one.
+    /// then the block's — or the top-level rules alone for `None`, **in the
+    /// cascade's order**: stably sorted by [`specificity`] (M62/T62.5), so
+    /// a `fulgurite::Stylesheet` can take them as they are. Declaration
+    /// order breaks ties, and the block's rules come after the top-level
+    /// ones, so a block's rule wins a tie of specificity with a top-level
+    /// one.
     pub fn select(&self, block: Option<&str>) -> Result<Vec<&Rule>, String> {
         let mut rules: Vec<&Rule> = self.base.iter().collect();
         if let Some(name) = block {
@@ -476,6 +497,7 @@ impl Sheet {
                 }
             }
         }
+        rules.sort_by_key(|r| specificity(&r.selector));
         Ok(rules)
     }
 
@@ -602,8 +624,38 @@ impl<'a> Lower<'a> {
             }
         }
         for sel in &r.selectors {
-            out.push(Rule { selector: sel.part.clone(), setters: setters.clone(), span: sel.span });
+            if let Some(parts) = self.compound(sel) {
+                out.push(Rule { selector: parts, setters: setters.clone(), span: sel.span });
+            }
         }
+    }
+
+    /// A compound's parts as the core takes them: `*` dropped beside
+    /// other parts, and refused past [`MAX_PARTS`] of one class, which
+    /// would saturate the core's specificity.
+    fn compound(&mut self, sel: &ast::Selector) -> Option<Vec<Part>> {
+        let mut parts: Vec<Part> = sel.parts.iter().filter(|p| **p != Part::Any).cloned().collect();
+        if parts.is_empty() {
+            parts.push(Part::Any);
+        }
+        for (what, f) in [
+            ("id", (|p: &Part| matches!(p, Part::Id(_))) as fn(&Part) -> bool),
+            ("class", |p: &Part| matches!(p, Part::Class(_))),
+            ("kind", |p: &Part| matches!(p, Part::Kind(_))),
+        ] {
+            let n = parts.iter().filter(|p| f(p)).count();
+            if n > MAX_PARTS {
+                self.err(
+                    sel.span,
+                    format!(
+                        "`{sel}` has {n} {what} parts: a compound takes at most {MAX_PARTS} of each kind, the \
+                         most its specificity can count"
+                    ),
+                );
+                return None;
+            }
+        }
+        Some(parts)
     }
 
     fn declaration(&mut self, d: &ast::Declaration) -> Option<Setter> {

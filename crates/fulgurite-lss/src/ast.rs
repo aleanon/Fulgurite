@@ -1,8 +1,9 @@
 //! The `.lss` syntax tree — v1's grammar (`docs/plan-lss.md` §2.1).
 //!
 //! Adopted from Lumen's `lumen-style` (`ast.rs`) and trimmed to what the
-//! cascade here can apply: a rule has a list of **simple** selectors and
-//! no nested rules, and the only at-rules are `@tokens` and `@sheet`.
+//! cascade here can apply: a rule has a list of selectors, each a
+//! compound of simple parts (M62/T62.5), and no nested rules; the only
+//! at-rules are `@tokens`, `@sheet` and `@theme`.
 //! Everything Lumen's grammar adds beyond that is refused by the parser
 //! with a message, not represented here.
 
@@ -62,21 +63,33 @@ pub struct Binding {
 }
 
 /// `selector, selector { declarations }`. A comma list is several rules
-/// with one patch — each selector still one simple part.
+/// with one patch.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rule {
     pub selectors: Vec<Selector>,
     pub declarations: Vec<Declaration>,
 }
 
-/// One simple selector and where it starts.
+/// One selector and where it starts: a **compound**, the parts written
+/// with nothing between them (`#card.wide`, `button.primary`), all of
+/// which must hold on one node — M62/T62.5. One part is a simple
+/// selector.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Selector {
-    pub part: Part,
+    pub parts: Vec<Part>,
     pub span: Span,
 }
 
-/// The four selectors the cascade matches on — `fulgurite::Selector`'s
+impl core::fmt::Display for Selector {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        for p in &self.parts {
+            write!(f, "{p}")?;
+        }
+        Ok(())
+    }
+}
+
+/// The four simple selectors the cascade matches on — `fulgurite::Simple`'s
 /// variants.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Part {

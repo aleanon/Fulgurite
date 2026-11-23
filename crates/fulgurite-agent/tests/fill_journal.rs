@@ -15,7 +15,7 @@
 //! report damage at 1.00x its own box.
 
 use fulgurite::display::{Color, GradShape, Stops};
-use fulgurite::style::{Fill, Length, Palette, Patch, Role, Rule, Selector};
+use fulgurite::style::{Fill, Length, Palette, Patch, Role, Rule, Selector, Stylesheet};
 use fulgurite::{pass, Constraints, NodeState, StaticTree, Widget};
 use fulgurite_agent::{Agent, TreeMut, TreeRef};
 use fulgurite_widgets::ops::{Button, Label};
@@ -63,7 +63,7 @@ impl Fixture {
         let sheet = [Rule::new(Selector::Id("panel"), filled), Rule::new(Selector::Id("go"), filled)];
         let mut app = Root::default();
         let mut styles = vec![fulgurite::Style::default(); Root::NODE_COUNT];
-        fulgurite::style::cascade_deep(&mut app, &sheet, &mut styles);
+        fulgurite::style::cascade_deep(&mut app, Stylesheet::new(&sheet), &mut styles);
         let mut f = Fixture {
             app,
             states: [NodeState::default(); Root::NODE_COUNT],

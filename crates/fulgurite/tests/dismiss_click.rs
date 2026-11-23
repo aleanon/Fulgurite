@@ -9,7 +9,7 @@
 //! up still activated whatever it landed on.
 
 use fulgurite::prelude::*;
-use fulgurite::style::{cascade_deep, Length, Patch, Rule, Selector, Style};
+use fulgurite::style::{cascade_deep, Length, Patch, Rule, Selector, Style, Stylesheet};
 use fulgurite::widget::{Node, Widget};
 use fulgurite::{pass, Constraints, Event, EventCtx, NodeState};
 use fulgurite::overlay::OverlaySink;
@@ -55,11 +55,12 @@ fn bind(r: &mut Row<App>, i: usize, _: &()) {
     r.label = format!("option {i}");
 }
 
+/// In ascending specificity, as a `Stylesheet` must be (M62/T62.5).
 fn sheet() -> Vec<Rule> {
     vec![
+        Rule::new(Selector::Kind("repeat"), Patch::new().width(Length::Fixed(100.0)).height(Length::Fixed(80.0))),
         Rule::new(Selector::Id("pick"), Patch::new().width(Length::Fixed(100.0))),
         Rule::new(Selector::Id("under"), Patch::new().width(Length::Fixed(100.0)).height(Length::Fixed(20.0))),
-        Rule::new(Selector::Kind("repeat"), Patch::new().width(Length::Fixed(100.0)).height(Length::Fixed(80.0))),
     ]
 }
 
@@ -69,7 +70,7 @@ fn a_click_that_dismisses_a_menu_does_not_also_press_what_is_under_it() {
     app.ui.sel = Select::new(3, 20.0, bind);
     app.ui.btn.on_click = Some(|s: &mut App, _: &EventCtx| s.pressed += 1);
     let mut styles = vec![Style::default(); Ui::NODE_COUNT];
-    cascade_deep(&mut app.ui, &sheet(), &mut styles);
+    cascade_deep(&mut app.ui, Stylesheet::new(&sheet()), &mut styles);
     let mut st = vec![NodeState::default(); Ui::NODE_COUNT];
     let mut input = fulgurite::event::InputState::default();
     let mut ov: fulgurite::overlay::Overlays<8> = Default::default();

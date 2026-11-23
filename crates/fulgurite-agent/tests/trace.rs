@@ -2,7 +2,7 @@
 //! inviting a re-run.
 
 use fulgurite_widgets::ops::{Button, Label};
-use fulgurite::style::{Patch, Rule, Selector};
+use fulgurite::style::{Patch, Rule, Selector, Stylesheet};
 use fulgurite::{pass, Constraints, NodeState, StaticTree, Widget};
 use fulgurite_agent::trace::Trace;
 use fulgurite_agent::{Agent, TreeRef};
@@ -26,7 +26,7 @@ fn fixture(hide_save: bool) -> (Ui, Vec<fulgurite::Style>, [NodeState; Ui::NODE_
     if hide_save {
         fulgurite::style::cascade_deep(
             &mut ui,
-            &[Rule::new(Selector::Id("save"), Patch::new().visible(false))],
+            Stylesheet::new(&[Rule::new(Selector::Id("save"), Patch::new().visible(false))]),
             &mut styles,
         );
     }

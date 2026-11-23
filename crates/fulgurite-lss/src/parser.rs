@@ -4,7 +4,7 @@
 //! Recursive descent over [`crate::lexer`]'s tokens, collecting every
 //! error it can find rather than stopping at the first, each with the
 //! `line:col` it starts at. **What v1 does not have is refused, not
-//! skipped**: a compound selector, a combinator, a `:state`, a nested
+//! skipped**: a combinator, a `:state`, a nested
 //! `&`, `!important`, `@media` and `@keyframes` each get their
 //! own message naming the plan's §4. A stylesheet that silently dropped a
 //! rule would be the vacuous-gate shape in another medium.
@@ -456,8 +456,9 @@ impl Parser {
         s
     }
 
-    /// One selector. v1 takes exactly one simple part; anything more is
-    /// refused here, by kind, and the rest of the selector is consumed.
+    /// One selector: a compound of simple parts (M62/T62.5). A state and
+    /// a combinator are refused here, by kind, and the rest of the
+    /// selector is consumed.
     fn selector(&mut self) -> Option<Selector> {
         let span = self.span();
         let start = self.pos;
@@ -474,18 +475,18 @@ impl Parser {
         };
         // A compound: more parts with no whitespace between them.
         let mut states = Vec::new();
-        let mut parts = 1;
-        if let Raw::State(s) = &first {
-            states.push(s.clone());
+        let mut parts = Vec::new();
+        match first {
+            Raw::State(s) => states.push(s),
+            Raw::Part(p) => parts.push(p),
         }
         while self.starts_part() && !self.ws_before() {
             match self.raw_part() {
                 Some(Raw::State(s)) => states.push(s),
-                Some(Raw::Part(_)) => parts += 1,
+                Some(Raw::Part(p)) => parts.push(p),
                 None => break,
             }
         }
-        let compound = self.text(start);
         let mut refused = false;
         if !states.is_empty() {
             self.err(
@@ -494,15 +495,6 @@ impl Parser {
                     "`:{}` is a state selector, which v1 does not have -- for hover and press, the \
                      declarations are `hover-dim` and `pressed-dim` ({SCOPE})",
                     states[0]
-                ),
-            );
-            refused = true;
-        } else if parts > 1 {
-            self.err(
-                span,
-                format!(
-                    "compound selector `{compound}`: v1 takes one simple selector per rule -- `#id`, \
-                     `.class`, a kind or `*` ({SCOPE})"
                 ),
             );
             refused = true;
@@ -533,12 +525,11 @@ impl Parser {
         if refused {
             return None;
         }
-        let Raw::Part(part) = first else { unreachable!("a state was refused above") };
-        if matches!(&part, Part::Class(c) if c.is_empty()) {
+        if parts.iter().any(|p| matches!(p, Part::Class(c) if c.is_empty())) {
             self.err(span, "expected a class name after `.`");
             return None;
         }
-        Some(Selector { part, span })
+        Some(Selector { parts, span })
     }
 
     fn declaration(&mut self) -> Option<Declaration> {
@@ -780,7 +771,7 @@ impl core::fmt::Display for Stylesheet {
     /// back.
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         fn rule(f: &mut core::fmt::Formatter<'_>, r: &Rule, indent: &str) -> core::fmt::Result {
-            let sels: Vec<String> = r.selectors.iter().map(|s| s.part.to_string()).collect();
+            let sels: Vec<String> = r.selectors.iter().map(|s| s.to_string()).collect();
             writeln!(f, "{indent}{} {{", sels.join(", "))?;
             for d in &r.declarations {
                 writeln!(f, "{indent}    {}: {};", d.property, d.value)?;

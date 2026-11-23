@@ -10,7 +10,7 @@
 use fulgurite::assemble::Assembled;
 use fulgurite::hatch::{Dyn, List};
 use fulgurite_widgets::ops::Fixed;
-use fulgurite::style::{Length, Patch, Rule, Selector};
+use fulgurite::style::{Length, Patch, Rule, Selector, Stylesheet};
 use fulgurite::{pass, Cmd, Constraints, NodeState, StaticTree, Widget};
 
 const VIEW: Constraints = Constraints { min_w: 0.0, max_w: 400.0, min_h: 0.0, max_h: 400.0 };
@@ -27,7 +27,7 @@ fn lay<T: Widget>(ui: &mut T, states: &mut [NodeState], id: &'static str) {
     fulgurite::style::cascade(
         T::SUB_TABLE,
         T::SEEDS,
-        &sheet,
+        Stylesheet::new(&sheet),
         &mut styles,
     );
     pass::layout(ui, &styles, states, VIEW);
@@ -210,7 +210,7 @@ fn a_lists_paint_culls_to_the_rows_a_walk_of_every_row_keeps() {
     fulgurite::style::cascade(
         LongList::SUB_TABLE,
         LongList::SEEDS,
-        &[Rule::new(Selector::Kind("fixed"), Patch::new().background(fulgurite::Color(1, 2, 3, 255)))],
+        Stylesheet::new(&[Rule::new(Selector::Kind("fixed"), Patch::new().background(fulgurite::Color(1, 2, 3, 255)))]),
         &mut styles,
     );
     pass::layout(&mut ui, &styles, &mut st, TALL);

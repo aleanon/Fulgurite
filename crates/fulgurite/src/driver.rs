@@ -71,7 +71,7 @@ use crate::invalidate::{Invalidation, Marks};
 use crate::overlay::OverlaySink;
 use crate::pass::{self, Consumed};
 use crate::retain::{Damage, Retention};
-use crate::style::{subtree_range, Palette, Rule, Style};
+use crate::style::{subtree_range, Palette, Style};
 use crate::widget::{Node, Widget};
 
 /// What a host lends the driver for one call. The host owns all of it.
@@ -224,7 +224,7 @@ pub trait Hooks<A: App, I: Invalidation> {
     fn after_update(&mut self, cx: &mut Cx<'_, A, I>);
     /// The sheet the arena cascade reads. Asked after
     /// [`Hooks::after_update`], which may have replaced it.
-    fn sheet(&self) -> &[Rule];
+    fn sheet(&self) -> crate::style::Stylesheet<'_>;
     /// The tree is laid out and placed, and paint is next: `window` is
     /// the logical viewport, and `sink` is about to receive the frame —
     /// a sink that keeps commands is cleared here, since a skipped frame

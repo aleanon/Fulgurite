@@ -17,7 +17,7 @@
 
 use fulgurite::hatch::Dyn;
 use fulgurite_widgets::ops::Label;
-use fulgurite::style::{lint_sheet_deep, Fields, SheetFinding, SheetIssue};
+use fulgurite::style::{lint_sheet_deep, Fields, SheetFinding, SheetIssue, Stylesheet};
 use fulgurite::{Color, Length, Patch, Rule, Selector, StaticTree};
 
 #[derive(StaticTree, Default)]
@@ -32,7 +32,7 @@ const INK: Color = Color(20, 20, 20, 255);
 fn lint(sheet: &[Rule]) -> Vec<SheetFinding> {
     let mut ui = Island { boxed: Dyn::new(Label::new("hello")) };
     let mut out = Vec::new();
-    lint_sheet_deep(&mut ui, sheet, &mut |f| out.push(f));
+    lint_sheet_deep(&mut ui, Stylesheet::new(sheet), &mut |f| out.push(f));
     println!("{sheet:?}\n  -> {out:?}");
     out
 }

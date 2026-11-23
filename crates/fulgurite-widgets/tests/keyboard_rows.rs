@@ -265,7 +265,7 @@ impl G {
             fulgurite::style::Patch::new().height(fulgurite::style::Length::Fixed(128.0)),
         )];
         let mut sty = pass::default_styles(&app.ui);
-        fulgurite::style::cascade_deep(&mut app.ui, &sheet, &mut sty);
+        fulgurite::style::cascade_deep(&mut app.ui, fulgurite::style::Stylesheet::new(&sheet), &mut sty);
         let mut g = G { app, sty, st: vec![NodeState::default(); OtherUi::NODE_COUNT], input: InputState::default(), ov: Overlays::default() };
         g.frame();
         g

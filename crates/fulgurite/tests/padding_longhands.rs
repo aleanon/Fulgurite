@@ -8,7 +8,7 @@
 //! applied — the cascade's half of the gate, which the `.lss` lowering's
 //! (`t62_1_*` in `fulgurite-lss`) cannot see.
 
-use fulgurite::style::{cascade, Edges, Patch, Rule, Selector};
+use fulgurite::style::{cascade, Edges, Patch, Rule, Selector, Stylesheet};
 use fulgurite::{pass, StaticTree, Style, Widget};
 use fulgurite_widgets::ops::Label;
 
@@ -24,7 +24,7 @@ struct Ui {
 fn styled(sheet: &[Rule]) -> Vec<Style> {
     let ui = Ui::default();
     let mut out = pass::default_styles(&ui);
-    cascade(<Ui as Widget>::SUB_TABLE, <Ui as Widget>::SEEDS, sheet, &mut out);
+    cascade(<Ui as Widget>::SUB_TABLE, <Ui as Widget>::SEEDS, Stylesheet::new(sheet), &mut out);
     out
 }
 

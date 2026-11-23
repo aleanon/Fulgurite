@@ -22,15 +22,18 @@
 //! `&'static str`, and a sheet read at run time has no `'static` text to
 //! point into. Each distinct id, class and kind is leaked once and reused
 //! (`intern`), so what a session leaks is bounded by the distinct names
-//! it ever styled — not by how many times the file was saved. Recorded,
-//! not hidden (§2.4).
+//! it ever styled — not by how many times the file was saved. A compound
+//! selector (M62/T62.5) needs a `'static` slice of parts and a `'static`
+//! `Complex` too; each distinct compound is leaked once the same way
+//! (`intern_complex`), so the bound is the distinct selectors, not the
+//! saves. Recorded, not hidden (§2.4).
 
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 
 use fulgurite::display::Color;
-use fulgurite::style::{Align, Cursor, Edges, Length, Patch, Role, Rule, Selector, TextOverflow};
+use fulgurite::style::{Align, Complex, Cursor, Edges, Length, Patch, Role, Rule, Selector, Simple, TextOverflow};
 use fulgurite_lss::ast::Part;
 use fulgurite_lss::lower::{self, Val};
 
@@ -117,11 +120,12 @@ pub fn load_theme_str(file: &str, src: &str, name: &str) -> Result<fulgurite::st
 }
 
 fn rule(r: &lower::Rule) -> Rule {
-    let selector = match &r.selector {
-        Part::Id(s) => Selector::Id(intern(s)),
-        Part::Class(s) => Selector::Class(intern(s)),
-        Part::Kind(s) => Selector::Kind(intern(s)),
-        Part::Any => Selector::Any,
+    let selector = match r.selector.as_slice() {
+        [Part::Id(s)] => Selector::Id(intern(s)),
+        [Part::Class(s)] => Selector::Class(intern(s)),
+        [Part::Kind(s)] => Selector::Kind(intern(s)),
+        [Part::Any] => Selector::Any,
+        parts => Selector::Complex(intern_complex(parts.iter().map(simple).collect())),
     };
     let patch = r.setters.iter().fold(Patch::new(), |p, s| set(p, s.method, s.value));
     Rule::new(selector, patch)
@@ -241,6 +245,31 @@ fn intern(s: &str) -> &'static str {
     let kept: &'static str = Box::leak(s.to_owned().into_boxed_str());
     names.insert(kept);
     kept
+}
+
+fn simple(p: &Part) -> Simple {
+    match p {
+        Part::Id(s) => Simple::Id(intern(s)),
+        Part::Class(s) => Simple::Class(intern(s)),
+        Part::Kind(s) => Simple::Kind(intern(s)),
+        Part::Any => Simple::Any,
+    }
+}
+
+/// A compound as a `&'static Complex`, leaked the first time its parts
+/// are seen and reused after, as [`intern`] does for a name. A list
+/// searched by value: it holds the distinct compounds a session styled,
+/// and a sheet is read only when its file changes.
+fn intern_complex(parts: Vec<Simple>) -> &'static Complex {
+    static KEPT: OnceLock<Mutex<Vec<&'static Complex>>> = OnceLock::new();
+    let mut kept = KEPT.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(&c) = kept.iter().find(|c| c.subject() == parts.as_slice()) {
+        return c;
+    }
+    let subject: &'static [Simple] = Box::leak(parts.into_boxed_slice());
+    let c: &'static Complex = Box::leak(Box::new(Complex::new(subject)));
+    kept.push(c);
+    c
 }
 
 /// A file's modification time, `None` when it cannot be read — the key

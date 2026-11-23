@@ -987,7 +987,13 @@ compose with the shorthand in declaration order, through a `Patch` that
 holds an `Edges` and a mask of the sides it sets, which is smaller in
 every firmware than the `Option<Edges>` it replaced. A CSS name `.lss`
 spells differently is refused with its spelling, never accepted
-(`docs/plan-lss-selectors.md`).
+(`docs/plan-lss-selectors.md`). **AMENDED 2026-11-23 (M62/T62.5):** a
+selector may be a compound (`#card.wide`, `button.primary`), whose
+specificity is CSS's (ids, classes, kinds) tuple; **the cascade's order
+is the sheet's**: a `Stylesheet` is in ascending specificity, checked by
+a `const fn` at build time for a hand-written sheet and sorted, stably,
+where a host takes one, and the cascade walks it once per node
+(`docs/lss-selectors-decision.md` §1).
 
 **DECIDED 2026-09-24 (M36): a panic is caught, located and survived in
 development builds.** One guard, `Host::guard`, covers every path that

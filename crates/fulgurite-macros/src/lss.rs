@@ -15,14 +15,17 @@
 //! The expansion is a block whose value is a `&'static [Rule]` built from
 //! `Rule::new` / `Patch::new().setter(..)` — **the tokens a person writes
 //! by hand**, as a `const`, so a sheet authored this way links to the same
-//! bytes (kill rule K1, `scripts/check_lss_parity.sh`). Beside it:
+//! bytes (kill rule K1, `scripts/check_lss_parity.sh`). The rules are in
+//! ascending specificity, as `Stylesheet::new` requires, and a `const _`
+//! of that check asserts it (M62/T62.5). Beside it:
 //!
 //! - `const _: &[u8] = include_bytes!("<absolute path>");` — a proc macro
 //!   that reads a file is invisible to cargo, and this is what makes rustc
 //!   record the file as an input, so an edited `.lss` rebuilds the crate
 //!   (`scripts/lss_tracking.sh`). A `const _`, never a `static`: the bytes
 //!   are only an input, and must not be linked.
-//! - one `const` assertion per `#id` and `.class` the file names, that the
+//! - one `const` assertion per `#id` and `.class` part the file names, in
+//!   every compound (M62/T62.5), that the
 //!   tree or one of its `Repeat`/`List` row templates has it (T61.4 and
 //!   M91/T91.42, `docs/plan-lss.md` §2.3). A name only a `Dyn`'s content
 //!   carries is refused: its type is erased, so the build cannot know it.
@@ -158,6 +161,11 @@ pub(crate) fn expand(input: Ts2, invoker: Option<std::path::PathBuf>) -> Ts2 {
             const _: &[u8] = ::core::include_bytes!(#absolute);
             #(#checks)*
             const __FULGURITE_LSS: &[::fulgurite::style::Rule] = &[#(#rules),*];
+            // The rules are in the cascade's order (`Sheet::select` sorts
+            // them, M62/T62.5), and the core's own check says so at build
+            // time: a sort here that disagreed with the core's specificity
+            // would fail to compile rather than cascade wrongly.
+            const _: ::fulgurite::style::Stylesheet<'static> = ::fulgurite::style::Stylesheet::new(__FULGURITE_LSS);
             __FULGURITE_LSS
         }},
         args.krate.as_ref(),
@@ -287,7 +295,7 @@ fn shown_path(path: &std::path::Path) -> String {
 
 /// **Ids and classes are checked against the tree type** (T61.4,
 /// `docs/plan-lss.md` §2.3): one `const` assertion per distinct `#id` and
-/// `.class` in the whole file — every block, not only the one selected —
+/// `.class` part in the whole file — every part of a compound, M62/T62.5 — — every block, not only the one selected —
 /// that some node of `Tree` carries it, **or some row template does**:
 /// a `Repeat`'s or a `List`'s rows are off the table and styled from their
 /// template, and `Widget::ARENA_NAMES` publishes those templates' names
@@ -303,6 +311,12 @@ fn shown_path(path: &std::path::Path) -> String {
 /// walked the whole table per id, and in `const` evaluation that was 88 ms
 /// of a warm build for the showcase's 42 names (`docs/results-lss.md`, K2).
 ///
+/// **Not checked: that a compound's parts meet on one node.** That needs a
+/// table walk per compound in `const` evaluation, the cost the lists above
+/// exist to avoid; `W1010` reports such a compound as unmatched on the
+/// first sheet set, since the lint calls the cascade's own matcher
+/// (`docs/lss-selectors-decision.md` §1.3).
+///
 /// **Kinds are not checked**: `NodeDesc` carries no kind, which is
 /// `Node::kind_name`, a run-time method. A kind selector is left to
 /// `W1010` at run time (`fulgurite-agent`'s `tests/lss_kind.rs` pins
@@ -314,44 +328,46 @@ fn tree_checks(tree: &Type, sheet: &fulgurite_lss::Sheet, written: &str, span: S
     let mut seen: Vec<(bool, &str)> = Vec::new();
     let mut out = Vec::new();
     for r in sheet.all_rules() {
-        let (is_id, name) = match &r.selector {
-            Part::Id(s) => (true, s.as_str()),
-            Part::Class(s) => (false, s.as_str()),
-            Part::Kind(_) | Part::Any => continue,
-        };
-        if seen.contains(&(is_id, name)) {
-            continue;
+        for part in &r.selector {
+            let (is_id, name) = match part {
+                Part::Id(s) => (true, s.as_str()),
+                Part::Class(s) => (false, s.as_str()),
+                Part::Kind(_) | Part::Any => continue,
+            };
+            if seen.contains(&(is_id, name)) {
+                continue;
+            }
+            seen.push((is_id, name));
+            let at = format!("{written}:{}:{}", r.span.line, r.span.col);
+            // A format string under edition 2021's `assert!`: braces doubled.
+            let msg = if is_id {
+                format!(
+                    "{at}: `#{name}` names no node -- there is no `#[widget_id(\"{name}\")]` in `{tree_name}` \
+                     or in a row template it holds; a `Dyn`'s content is not known at build time \
+                     (docs/plan-lss.md §2.3)"
+                )
+            } else {
+                format!(
+                    "{at}: `.{name}` names no node -- there is no `#[widget_class(\"{name}\")]` in \
+                     `{tree_name}` or in a row template it holds; a `Dyn`'s content is not known at build \
+                     time (docs/plan-lss.md §2.3)"
+                )
+            }
+            .replace('{', "{{")
+            .replace('}', "}}");
+            let list = if is_id { quote!(__FULGURITE_LSS_IDS) } else { quote!(__FULGURITE_LSS_CLASSES) };
+            // The main table first; the row templates (`Widget::ARENA_NAMES`,
+            // M91/T91.42) only for a name it lacks -- `||` is lazy in `const`
+            // evaluation too, so a sheet naming only table nodes walks nothing
+            // more than it did (K2).
+            out.push(quote_spanned! {span=>
+                const _: () = ::core::assert!(
+                    ::fulgurite::style::names_contain(&#list, #name)
+                        || <#tree as ::fulgurite::widget::Widget>::ARENA_NAMES.contains(#name, #is_id),
+                    #msg
+                );
+            });
         }
-        seen.push((is_id, name));
-        let at = format!("{written}:{}:{}", r.span.line, r.span.col);
-        // A format string under edition 2021's `assert!`: braces doubled.
-        let msg = if is_id {
-            format!(
-                "{at}: `#{name}` names no node -- there is no `#[widget_id(\"{name}\")]` in `{tree_name}` \
-                 or in a row template it holds; a `Dyn`'s content is not known at build time \
-                 (docs/plan-lss.md §2.3)"
-            )
-        } else {
-            format!(
-                "{at}: `.{name}` names no node -- there is no `#[widget_class(\"{name}\")]` in \
-                 `{tree_name}` or in a row template it holds; a `Dyn`'s content is not known at build \
-                 time (docs/plan-lss.md §2.3)"
-            )
-        }
-        .replace('{', "{{")
-        .replace('}', "}}");
-        let list = if is_id { quote!(__FULGURITE_LSS_IDS) } else { quote!(__FULGURITE_LSS_CLASSES) };
-        // The main table first; the row templates (`Widget::ARENA_NAMES`,
-        // M91/T91.42) only for a name it lacks -- `||` is lazy in `const`
-        // evaluation too, so a sheet naming only table nodes walks nothing
-        // more than it did (K2).
-        out.push(quote_spanned! {span=>
-            const _: () = ::core::assert!(
-                ::fulgurite::style::names_contain(&#list, #name)
-                    || <#tree as ::fulgurite::widget::Widget>::ARENA_NAMES.contains(#name, #is_id),
-                #msg
-            );
-        });
     }
     if out.is_empty() {
         return out;
@@ -387,13 +403,24 @@ fn errors_in_place(errors: Vec<(Span, String)>) -> Ts2 {
     }}
 }
 
-/// `Rule::new(selector, Patch::new().a(..).b(..))`.
+/// `Rule::new(selector, Patch::new().a(..).b(..))`. A compound is
+/// `Selector::Complex(&Complex::new(&[Simple::..]))`, which the core's
+/// `const` constructor keys (M62/T62.5).
 fn rule(r: &Rule) -> Ts2 {
-    let sel = match &r.selector {
-        Part::Id(s) => quote!(::fulgurite::style::Selector::Id(#s)),
-        Part::Class(s) => quote!(::fulgurite::style::Selector::Class(#s)),
-        Part::Kind(s) => quote!(::fulgurite::style::Selector::Kind(#s)),
-        Part::Any => quote!(::fulgurite::style::Selector::Any),
+    let sel = match r.selector.as_slice() {
+        [Part::Id(s)] => quote!(::fulgurite::style::Selector::Id(#s)),
+        [Part::Class(s)] => quote!(::fulgurite::style::Selector::Class(#s)),
+        [Part::Kind(s)] => quote!(::fulgurite::style::Selector::Kind(#s)),
+        [Part::Any] => quote!(::fulgurite::style::Selector::Any),
+        parts => {
+            let parts = parts.iter().map(|p| match p {
+                Part::Id(s) => quote!(::fulgurite::style::Simple::Id(#s)),
+                Part::Class(s) => quote!(::fulgurite::style::Simple::Class(#s)),
+                Part::Kind(s) => quote!(::fulgurite::style::Simple::Kind(#s)),
+                Part::Any => quote!(::fulgurite::style::Simple::Any),
+            });
+            quote!(::fulgurite::style::Selector::Complex(&::fulgurite::style::Complex::new(&[#(#parts),*])))
+        }
     };
     let calls = r.setters.iter().map(|s| {
         let m = syn::Ident::new(s.method, Span::call_site());

@@ -341,6 +341,28 @@ the repo cascades to identical `NodeState`s, compared before and after.
 **Injection:** match a compound on any one of its parts, and the
 both-classes case fails. **K62.1** is measured here.
 
+**Built 2026-11-23** to `docs/lss-selectors-decision.md` §1 (O4, the
+owner's Q1). `Selector::Complex(&Complex)` holds a compound; specificity
+is a `u16` packing (ids, classes, kinds); `Stylesheet` is a type, not an
+alias, whose `const fn new` refuses a sheet out of order and whose `sort`
+puts one in order, which every host does with the sheet it is handed;
+the cascade walks the sheet once per node. `include_lss!` and the reader
+sort the rules and assert the order against the core's. What was
+measured (`docs/results-lss.md`, "M62/T62.5"): **K62.1 fired on the first
+build** (the 111-rule row ×1.17, from a per-rule class-skip test) and
+holds after it was removed where it cannot fail (×0.78–0.90 on every
+row); K4 +196 B on `firmware_interactive`; `just stack` unmoved, as §5
+item 1 of the record predicted. Moving the call sites reordered three
+tests' sheets by hand and the cascade bench's; the hosts sort what they
+are given, and the firmware's sheet was already in order. Two findings: the gate "a compound
+with an id part on a node that has the id" passed with the matcher
+answering on the id alone, because its node had no class and the class
+skip answered first (fixed with a `#card.narrow` node); and the
+existing-sheets gate cannot see the sort's stability, because no sheet in
+the repository has two rules of one specificity that set one field on one
+node (the random-sheet test and `within_one_level_the_later_rule_wins`
+see it).
+
 #### T62.6 — combinators
 
 §2.2. **Gate:** `#card > .row` does not match a `.row` nested two deep,
@@ -675,7 +697,7 @@ above, §6 included, are left as written.
       id and class part. A kind part stays with `W1010`.
     - The refusal rows in `crates/fulgurite-lss/src/tests.rs`
       ("compound", "compound id") and the `.stderr` pin
-      `fail_compound` become accepting tests. They are not deleted.
+      fail_compound become accepting tests (it is `pass_compound` since T62.5). They are not deleted.
       `scripts/check_derive_errors.sh` keeps the pin set honest.
 15. **T62.6 — re-scope: a combinator cannot see past an arena.**
     `cascade_arenas` styles each arena with `cascade_with` over the

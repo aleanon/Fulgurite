@@ -2020,9 +2020,37 @@ fn stylesheet_with(c: Chrome) -> Vec<StyleRule> {
 #[path = "../../../crates/fulgurite-shell/tests/fonts/pinned.rs"]
 mod pinned;
 
+/// The cascade before M62/T62.5, frozen, for the sheet-order gate below.
+#[cfg(test)]
+#[path = "../../../crates/fulgurite/tests/support/tiers.rs"]
+mod tiers;
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **The showcase's sheet styles its tree as it did before M62/T62.5**
+    /// (`docs/lss-selectors-decision.md` §1.4): the cascade's sorted single
+    /// walk against the frozen tier loop (`tests/support/tiers.rs`), for
+    /// the light and the dark chrome, under each palette.
+    #[test]
+    fn the_sheet_cascades_as_the_tier_loop_did() {
+        let table = <Screen as Widget>::SUB_TABLE;
+        let seeds = <Screen as Widget>::SEEDS;
+        for (name, chrome, palette) in [
+            ("light", CHROME_LIGHT, fulgurite::style::Palette::LIGHT),
+            ("dark", CHROME_DARK, fulgurite::style::Palette::DARK),
+        ] {
+            let styled = super::tiers::assert_same_as_tiers(
+                &format!("showcase {name}"),
+                table,
+                seeds,
+                &stylesheet_with(chrome),
+                &palette,
+            );
+            assert!(styled > 50, "setup: the {name} sheet styled only {styled} nodes");
+        }
+    }
 
     /// **The showcase's sheet as `.lss`** — M61/T61.4
     /// (`docs/plan-lss.md`). `showcase.lss` mirrors [`stylesheet`] rule
@@ -2036,10 +2064,13 @@ mod tests {
         const LSS: &[StyleRule] = fulgurite::include_lss!(Screen, "../showcase.lss");
         // M83/T83.6: the `ShaderView` demo's kind rule exists only with the
         // `shader` feature, and the mirror is the default build's sheet.
-        let hand: Vec<StyleRule> = stylesheet()
+        let mut hand: Vec<StyleRule> = stylesheet()
             .into_iter()
             .filter(|r| !(cfg!(feature = "shader") && r.selector == Selector::Kind("DShaderView")))
             .collect();
+        // In the cascade's order, as `include_lss!` emits it and a host
+        // keeps it (M62/T62.5): a stable sort by specificity.
+        fulgurite::style::Stylesheet::sort(&mut hand);
         println!("showcase.lss: {} rules; stylesheet(): {} rules", LSS.len(), hand.len());
         let differ: Vec<String> = LSS
             .iter()
@@ -2436,7 +2467,7 @@ mod tests {
     /// table alone would miss most of the sheet.
     #[test]
     fn every_role_rule_follows_the_palette() {
-        use fulgurite::style::{Fields, Role, Rule};
+        use fulgurite::style::{Fields, Role, Rule, Simple};
         use fulgurite::widget::Node as _;
 
         const ROLES: [Role; 15] = [
@@ -2513,6 +2544,12 @@ mod tests {
                     Selector::Kind(k) => k == kind,
                     Selector::Class(c) => classes.contains(&c),
                     Selector::Any => true,
+                    Selector::Complex(c) => c.subject().iter().all(|p| match *p {
+                        Simple::Id(id) => id == wid,
+                        Simple::Kind(k) => k == kind,
+                        Simple::Class(c) => classes.contains(&c),
+                        Simple::Any => true,
+                    }),
                 })
                 .max_by_key(|r| r.selector.specificity())
         }
@@ -4026,7 +4063,7 @@ mod k62_hover {
                 for wid in ids {
                     let n = fulgurite::style::cascade_wid_with(
                         h.app.tree_mut(),
-                        &sheets[to],
+                        fulgurite::style::Stylesheet::new(&sheets[to]),
                         &palette(),
                         &mut h.styles,
                         wid,
@@ -4076,6 +4113,8 @@ mod k62_hover {
         let over = |wid: &'static str| {
             let mut s = base.clone();
             s.push(StyleRule::new(Selector::Id(wid), Patch::new().background(HOVER_BG)));
+            // In the cascade's order, as the host keeps `base` (M62/T62.5).
+            fulgurite::style::Stylesheet::sort(&mut s);
             s
         };
         let sheets = [over("d_button_a"), over("d_button_b")];

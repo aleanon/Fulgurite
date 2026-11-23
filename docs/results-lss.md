@@ -252,3 +252,73 @@ sides.
 update 2,200 / 2,312 (bound 4,096 each); the depth sweep 1,216 / 1,504 /
 1,792 / 2,016 B at depths 3 to 6. Each Part B task reads both against
 these (§7.2 item 4).
+
+## M62/T62.5 — compound selectors, and the sheet's order (2026-11-23)
+
+`docs/lss-selectors-decision.md` §1 is the design (O4: the sheet is in
+ascending specificity, and the cascade walks it once per node). Figures
+are against the baselines above, read again beside the change rather than
+quoted, because the machine was loaded throughout (**LOADED**: 1-minute
+load 1.7 to 4.4 during the timing below, 2 to 13 around it).
+
+### K62.1 — the simple sheets, interleaved with the parent
+
+The parent (`a9682c4c`) and the work tree built side by side, the two
+`benches --bin cascade` binaries run in turn eight times each under
+`just bench-lock`, each row `bench_cpu`'s median (thread CPU clock). ns per
+cascade, min / median / max of the eight medians:
+
+| row | parent | T62.5 | median ratio |
+|---|---:|---:|---:|
+| `k62.1 Ten10 2 Kind` | 14,905.0 / 15,091.9 / 15,306.1 | 13,194.0 / 13,521.8 / 13,877.6 | 0.90 |
+| `k62.1 Ten10 showcase-shaped` | 18,668.0 / 18,744.7 / 19,082.9 | 16,316.8 / 16,556.6 / 17,180.8 | 0.88 |
+| `k62.1 Named10 6 simple` | 26,141.0 / 26,394.7 / 26,996.4 | 20,394.3 / 20,503.3 / 20,678.7 | 0.78 |
+| `k62.2 Named10 111 simple` | 120,775.2 / 121,080.9 / 121,580.1 | 102,653.6 / 102,898.5 / 103,379.9 | 0.85 |
+
+**K62.1 holds**: every simple sheet is faster, outside the parent's
+spread on the fast side, which the rule does not forbid (it reads
+one-sided as a stop, as K82c was read). The probe's ×0.78–0.84 is
+reproduced.
+
+**The first build fired it, on the 111-rule row.** With the class skip
+tested per rule for every node — `needs() & lacks == 0`, a byte test —
+`k62.2 Named10 111 simple` read 141,727.5 ns against the parent's
+121,248.1 (×1.17, eight a side; the parent's max 121,614.8 under the new
+minimum 141,157.0), while the three `k62.1` rows read ×0.89–0.96. The
+fallback K62.1 names (a fast path for simple sheets) did not need taking:
+the cost was the test itself, paid on every rule for the 740 classed
+nodes that can never fail it. Two changes, each measured on its own
+build, interleaved with the parent:
+
+- skip the test for a node that has classes: the 111-rule row 142.3 →
+  101.5–101.9 µs, but `Ten10 showcase-shaped` 18.7 → 20.3–21.2 µs (its
+  nodes have no classes, so they still paid the test);
+- and skip it for every node when no rule in the sheet needs a class, as
+  the tier loop skipped an empty `Class` level: the table above.
+
+`#[inline(always)]` on the matcher and the test changed nothing (142.3,
+142.4), and the inner walk not forced inline read 159.9–160.3 µs.
+
+### K4 — the firmwares
+
+`just firmware-delta a9682c4c`, `size` profile (D15), B:
+
+| firmware | `.text` | `.rodata` |
+|---|---:|---:|
+| `firmware_interactive` | 35,104 → 35,300 (**+196**, bound 550) | 14,100 → 14,100 (+0) |
+| `firmware_cascade` | 18,984 → 19,154 (+170) | 12,280 → 12,280 (+0) |
+| the other four | +0 | +0 |
+
+The probe predicted +132 B for O4 with the compound matcher. The first
+build read +34 / +26; the class-skip changes above are the rest. The
+order check (`Stylesheet::new`) is evaluated in the firmwares' `const`
+sheet and links nothing: `.rodata` did not move, and K1's parity holds
+(`fixtures/embedded`'s `SHEET` is a `const Stylesheet` both ways).
+
+### The stack
+
+`just stack`, `size` profile: every row identical to the baseline above
+(cold frame 1,288 B ... partial update 2,200 / 2,312; the sweep 1,216 /
+1,504 / 1,792 / 2,016). As the design record's §5 item 1 says, `fwq`'s
+measured frames cascade no sheet, so this reading cannot move for T62.5;
+T62.6 gives it one.

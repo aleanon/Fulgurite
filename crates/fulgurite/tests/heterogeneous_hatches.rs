@@ -41,7 +41,7 @@ fn frame<T: Widget + Node>(ui: &mut T, st: &mut [NodeState]) -> Vec<fulgurite::S
     fulgurite::style::cascade(
         T::SUB_TABLE,
         T::SEEDS,
-        &[],
+        fulgurite::style::Stylesheet::EMPTY,
         &mut styles,
     );
     pass::layout(ui, &styles, st, VIEW);

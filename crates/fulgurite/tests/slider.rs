@@ -7,7 +7,7 @@
 
 use fulgurite::event::{Event, Key};
 use fulgurite_widgets::slider::Slider;
-use fulgurite::style::{Length, Patch, Rule, Selector};
+use fulgurite::style::{Length, Patch, Rule, Selector, Stylesheet};
 use fulgurite::{pass, Constraints, NodeState, StaticTree, Widget};
 
 const VIEW: Constraints = Constraints { min_w: 0.0, max_w: 100.0, min_h: 0.0, max_h: 60.0 };
@@ -59,7 +59,7 @@ impl F {
         let mut styles = pass::default_styles(&app.ui);
         fulgurite::style::cascade_deep(
             &mut App::default().ui,
-            &[Rule::new(Selector::Id("vol"), Patch::new().width(Length::Fixed(100.0)))],
+            Stylesheet::new(&[Rule::new(Selector::Id("vol"), Patch::new().width(Length::Fixed(100.0)))]),
             &mut styles,
         );
         let mut f =
@@ -222,7 +222,7 @@ fn a_moved_value_runs_on_change_with_the_new_value() {
     let mut styles = pass::default_styles(&app.ui);
     fulgurite::style::cascade_deep(
         &mut WiredUi::default(),
-        &[Rule::new(Selector::Id("vol"), Patch::new().width(Length::Fixed(100.0)))],
+        Stylesheet::new(&[Rule::new(Selector::Id("vol"), Patch::new().width(Length::Fixed(100.0)))]),
         &mut styles,
     );
     let mut st = [NodeState::default(); WiredUi::NODE_COUNT];

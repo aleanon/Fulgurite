@@ -23,7 +23,7 @@
 
 use fulgurite::display::Color;
 use fulgurite_widgets::ops::Label;
-use fulgurite::style::{Length, Patch, Rule, Selector};
+use fulgurite::style::{Length, Patch, Rule, Selector, Stylesheet};
 use fulgurite::{pass, Constraints, NodeState, StaticTree, Widget};
 use fulgurite_agent::{Agent, TreeMut, TreeRef};
 use serde_json::{json, Value};
@@ -84,7 +84,7 @@ impl Fixture {
         app.mid.inner.leaf.set("hello");
         app.mid.inner.sibling.set("after");
         let mut styles = vec![fulgurite::Style::default(); Root::NODE_COUNT];
-        fulgurite::style::cascade_deep(&mut app, sheet, &mut styles);
+        fulgurite::style::cascade_deep(&mut app, Stylesheet::new(sheet), &mut styles);
         let mut f = Fixture {
             app,
             states: [NodeState::default(); Root::NODE_COUNT],
@@ -224,7 +224,7 @@ fn a_containers_own_background_change_is_reported() {
         Selector::Id("mid"),
         Patch::new().background(Color(200, 40, 40, 255)).width(Length::FILL),
     )];
-    fulgurite::style::cascade_deep(&mut f.app, &sheet2, &mut f.styles);
+    fulgurite::style::cascade_deep(&mut f.app, Stylesheet::new(&sheet2), &mut f.styles);
     f.frame();
 
     let wids = f.changed_wids();
@@ -242,7 +242,7 @@ fn a_containers_own_border_change_is_reported() {
     let mut f = Fixture::new(&[Rule::new(Selector::Id("mid"), base)]);
     let sheet2 =
         [Rule::new(Selector::Id("mid"), base.border_width(2).border_color(Color(9, 9, 9, 255)))];
-    fulgurite::style::cascade_deep(&mut f.app, &sheet2, &mut f.styles);
+    fulgurite::style::cascade_deep(&mut f.app, Stylesheet::new(&sheet2), &mut f.styles);
     f.frame();
     assert!(
         f.changed_wids().contains(&"mid".to_string()),
@@ -368,7 +368,7 @@ impl CutFixture {
         let patch = Patch::new().width(Length::Fixed(80.0)).overflow(overflow);
         let sheet = [Rule::new(Selector::Id("first"), patch), Rule::new(Selector::Id("second"), patch)];
         let mut styles = vec![fulgurite::Style::default(); Cuts::NODE_COUNT];
-        fulgurite::style::cascade_deep(&mut app, &sheet, &mut styles);
+        fulgurite::style::cascade_deep(&mut app, Stylesheet::new(&sheet), &mut styles);
         let mut f = CutFixture { app, states: [NodeState::default(); Cuts::NODE_COUNT], styles, agent: Agent::new() };
         f.frame();
         f

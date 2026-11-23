@@ -5,7 +5,7 @@ use fulgurite::hatch::Either;
 use fulgurite_widgets::ops::{Fixed, Label, Spacer};
 use fulgurite::repeat::{noop_bind, Repeat};
 use fulgurite_widgets::scroll::ScrollView;
-use fulgurite::style::{Length, Patch, Rule, Selector};
+use fulgurite::style::{Length, Patch, Rule, Selector, Stylesheet};
 use fulgurite::widget::Node;
 use fulgurite::{pass, Cmd, Constraints, DisplayList, NodeState, StaticTree, Widget};
 
@@ -44,7 +44,7 @@ fn laid<W: Widget + Node>(w: &mut W, sheet: &[Rule]) -> Vec<NodeState> {
     let mut st = vec![NodeState::default(); W::NODE_COUNT];
     let mut sty = pass::default_styles(w);
     if !sheet.is_empty() {
-        fulgurite::style::cascade_deep(w, sheet, &mut sty);
+        fulgurite::style::cascade_deep(w, Stylesheet::new(sheet), &mut sty);
     }
     pass::layout(w, &sty, &mut st, VIEW);
     st
@@ -342,7 +342,7 @@ fn pan(n: &mut Nested, dx: f32, dy: f32) -> bool {
     // its content no height to fill: the strip is given one.
     let sheet = [Rule::new(Selector::Id("strip"), Patch::new().height(Length::Fixed(40.0)))];
     let mut sty = pass::default_styles(&n.ui);
-    fulgurite::style::cascade_deep(&mut n.ui, &sheet, &mut sty);
+    fulgurite::style::cascade_deep(&mut n.ui, Stylesheet::new(&sheet), &mut sty);
     let mut st = vec![NodeState::default(); <ScrollView<Stack> as Widget>::NODE_COUNT];
     pass::layout(&mut n.ui, &sty, &mut st, VIEW);
     let strip = fulgurite::style::index_of_wid(<ScrollView<Stack> as Widget>::SUB_TABLE, "strip").unwrap();
@@ -536,7 +536,7 @@ impl Sc {
             Rule::new(Selector::Id("sv"), Patch::new().height(Length::Fixed(100.0)).width(Length::Fixed(200.0))),
         ];
         let mut sty = pass::default_styles(&app.ui);
-        fulgurite::style::cascade_deep(&mut app.ui, &sheet, &mut sty);
+        fulgurite::style::cascade_deep(&mut app.ui, Stylesheet::new(&sheet), &mut sty);
         let mut f = Sc { app, sty, st: vec![NodeState::default(); ScUi::NODE_COUNT], input: Default::default() };
         f.frame();
         f

@@ -1,0 +1,5 @@
+error: $DIR/tests/ui-lss/fail_compound_count.lss:1:1: `.c.c.c.c.c.c.c.c.c.c.c.c.c.c.c.c.c.c.c.c.c.c.c.c.c.c.c.c.c.c.c.c` has 32 class parts: a compound takes at most 31 of each kind, the most its specificity can count
+  --> tests/ui-lss/fail_compound_count.rs:13:52
+   |
+13 | const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "fail_compound_count.lss");
+   |                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^

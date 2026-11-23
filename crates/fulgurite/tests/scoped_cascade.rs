@@ -7,9 +7,7 @@
 //! is ever added, `a_scoped_cascade_equals_a_full_one` is what fails.
 
 use fulgurite_widgets::ops::{Fixed, Label, Spacer};
-use fulgurite::style::{
-    cascade_deep, cascade_subtree, index_of_wid, subtree_range, Length, Patch, Rule, Selector,
-};
+use fulgurite::style::{cascade_deep, cascade_subtree, index_of_wid, subtree_range, Length, Patch, Rule, Selector, Stylesheet};
 use fulgurite::{pass, StaticTree, Style, Widget};
 
 #[derive(StaticTree, Default)]
@@ -62,7 +60,7 @@ fn toggled() -> Vec<Rule> {
 fn styled(sheet: &[Rule]) -> Vec<Style> {
     let mut app = Page::default();
     let mut out = pass::default_styles(&app);
-    cascade_deep(&mut app, sheet, &mut out);
+    cascade_deep(&mut app, Stylesheet::new(sheet), &mut out);
     out
 }
 
@@ -94,10 +92,10 @@ fn a_scoped_cascade_equals_a_full_one() {
     // card, scoped; compare against cascading the whole table with it.
     let mut app = Page::default();
     let mut scoped = pass::default_styles(&app);
-    cascade_deep(&mut app, &base(), &mut scoped);
+    cascade_deep(&mut app, Stylesheet::new(&base()), &mut scoped);
 
     let card = index_of_wid(Page::SUB_TABLE, "card").unwrap();
-    cascade_subtree(&mut app, &toggled(), &mut scoped, card);
+    cascade_subtree(&mut app, Stylesheet::new(&toggled()), &mut scoped, card);
 
     assert_eq!(scoped, styled(&toggled()), "scoped and full cascades disagree");
 }
@@ -106,7 +104,7 @@ fn a_scoped_cascade_equals_a_full_one() {
 fn scoping_to_a_leaf_restyles_only_it() {
     let mut app = Page::default();
     let mut out = pass::default_styles(&app);
-    cascade_deep(&mut app, &base(), &mut out);
+    cascade_deep(&mut app, Stylesheet::new(&base()), &mut out);
     let before = out.clone();
 
     // A sheet that changes only `#value` — the contract for scoping to
@@ -116,7 +114,7 @@ fn scoping_to_a_leaf_restyles_only_it() {
     only_value.push(Rule::new(Selector::Id("value"), Patch::new().font_size(76.0)));
 
     let value = index_of_wid(Page::SUB_TABLE, "value").unwrap();
-    cascade_subtree(&mut app, &only_value, &mut out, value);
+    cascade_subtree(&mut app, Stylesheet::new(&only_value), &mut out, value);
 
     assert_eq!(out[value].font_size, 76.0, "the scoped node took the new rule");
     for (i, s) in out.iter().enumerate() {
@@ -141,10 +139,10 @@ fn scoping_a_sheet_that_changes_the_outside_is_caught_in_debug() {
     // differ from a full cascade.
     let mut app = Page::default();
     let mut out = pass::default_styles(&app);
-    cascade_deep(&mut app, &base(), &mut out);
+    cascade_deep(&mut app, Stylesheet::new(&base()), &mut out);
 
     let mut wrong = toggled();
     wrong.push(Rule::new(Selector::Id("head"), Patch::new().font_size(99.0)));
     let card = index_of_wid(Page::SUB_TABLE, "card").unwrap();
-    cascade_subtree(&mut app, &wrong, &mut out, card);
+    cascade_subtree(&mut app, Stylesheet::new(&wrong), &mut out, card);
 }

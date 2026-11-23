@@ -16,7 +16,7 @@
 
 use fulgurite::event::{Event, EventCtx, PointerButton};
 use fulgurite::overlay::OverlaySink;
-use fulgurite::style::{cascade_deep, Length, Patch, Rule, Selector, Style};
+use fulgurite::style::{cascade_deep, Length, Patch, Rule, Selector, Style, Stylesheet};
 use fulgurite::widget::{Node, Widget};
 use fulgurite::{pass, Constraints, NodeState, Point, Size, StaticTree};
 use fulgurite_widgets::ops::Button;
@@ -120,11 +120,12 @@ fn bind(r: &mut Row<App>, i: usize, _: &()) {
     r.on_click = Some(|s: &mut App, _: &EventCtx| s.chosen += 1);
 }
 
+/// In ascending specificity, as a `Stylesheet` must be (M62/T62.5).
 fn sheet() -> Vec<Rule> {
     vec![
+        Rule::new(Selector::Kind("repeat"), Patch::new().width(Length::Fixed(100.0)).height(Length::Fixed(60.0))),
         Rule::new(Selector::Id("pick"), Patch::new().width(Length::Fixed(100.0))),
         Rule::new(Selector::Id("under"), Patch::new().width(Length::Fixed(300.0)).height(Length::Fixed(200.0))),
-        Rule::new(Selector::Kind("repeat"), Patch::new().width(Length::Fixed(100.0)).height(Length::Fixed(60.0))),
     ]
 }
 
@@ -142,7 +143,7 @@ impl Rig {
         app.ui.sel = Select::new(3, 20.0, bind);
         app.ui.btn.on_click = Some(|s: &mut App, _: &EventCtx| s.pressed += 1);
         let mut styles = vec![Style::default(); Ui::NODE_COUNT];
-        cascade_deep(&mut app.ui, &sheet(), &mut styles);
+        cascade_deep(&mut app.ui, Stylesheet::new(&sheet()), &mut styles);
         let mut r = Rig {
             app,
             styles,

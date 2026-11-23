@@ -11,7 +11,7 @@
 use fulgurite::hatch::{Either, List, Side};
 use fulgurite_widgets::ops::{Fixed, Label};
 use fulgurite::repeat::{noop_bind, Repeat};
-use fulgurite::style::{cascade_deep, Length, Patch, Rule, Selector};
+use fulgurite::style::{cascade_deep, Length, Patch, Rule, Selector, Stylesheet};
 use fulgurite::{pass, Constraints, NodeState, StaticTree, Widget};
 
 #[derive(StaticTree, Default)]
@@ -49,7 +49,7 @@ fn an_id_rule_reaches_a_repeater_template_row() {
     let mut styles = pass::default_styles(&ui);
     cascade_deep(
         &mut ui,
-        &[Rule::new(Selector::Id("icon"), Patch::new().width(Length::Fixed(33.0)))],
+        Stylesheet::new(&[Rule::new(Selector::Id("icon"), Patch::new().width(Length::Fixed(33.0)))]),
         &mut styles,
     );
     let mut st = [NodeState::default(); WithRepeat::NODE_COUNT];
@@ -71,7 +71,7 @@ fn a_class_rule_reaches_a_template_too() {
     let mut styles = pass::default_styles(&ui);
     cascade_deep(
         &mut ui,
-        &[Rule::new(Selector::Class("chip"), Patch::new().width(Length::Fixed(17.0)))],
+        Stylesheet::new(&[Rule::new(Selector::Class("chip"), Patch::new().width(Length::Fixed(17.0)))]),
         &mut styles,
     );
     let mut st = [NodeState::default(); WithRepeat::NODE_COUNT];
@@ -85,7 +85,7 @@ fn a_rule_reaches_list_items() {
     let mut styles = pass::default_styles(&ui);
     cascade_deep(
         &mut ui,
-        &[Rule::new(Selector::Id("icon"), Patch::new().width(Length::Fixed(21.0)))],
+        Stylesheet::new(&[Rule::new(Selector::Id("icon"), Patch::new().width(Length::Fixed(21.0)))]),
         &mut styles,
     );
     let mut st = [NodeState::default(); WithList::NODE_COUNT];
@@ -104,7 +104,7 @@ fn a_rule_reaches_both_either_branches() {
     let mut styles = pass::default_styles(&ui);
     cascade_deep(
         &mut ui,
-        &[Rule::new(Selector::Id("icon"), Patch::new().width(Length::Fixed(9.0)))],
+        Stylesheet::new(&[Rule::new(Selector::Id("icon"), Patch::new().width(Length::Fixed(9.0)))]),
         &mut styles,
     );
     let mut st = [NodeState::default(); WithEither::NODE_COUNT];
@@ -124,7 +124,7 @@ fn a_rule_that_matches_nothing_changes_nothing() {
     let before = styles.clone();
     cascade_deep(
         &mut ui,
-        &[Rule::new(Selector::Id("nonesuch"), Patch::new().width(Length::Fixed(99.0)))],
+        Stylesheet::new(&[Rule::new(Selector::Id("nonesuch"), Patch::new().width(Length::Fixed(99.0)))]),
         &mut styles,
     );
     assert_eq!(styles, before, "the main table is untouched");

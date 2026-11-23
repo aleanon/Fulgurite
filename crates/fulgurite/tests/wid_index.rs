@@ -124,7 +124,7 @@ fn a_duplicated_id_still_styles_every_node_that_carries_it() {
     cascade(
         <Duplicated as Widget>::SUB_TABLE,
         <Duplicated as Widget>::SEEDS,
-        &sheet,
+        fulgurite::style::Stylesheet::new(&sheet),
         &mut styles,
     );
     let hit = styles.iter().filter(|s| s.width == Length::Fixed(17.0)).count();

@@ -11,7 +11,7 @@ use fulgurite::display::{Cmd, Color, DisplayList};
 use fulgurite::prelude::*;
 use fulgurite_widgets::prelude::*;
 use fulgurite::repeat::Repeat;
-use fulgurite::style::{cascade_deep, Length, Patch, Rule, Selector, Style};
+use fulgurite::style::{cascade_deep, Length, Patch, Rule, Selector, Style, Stylesheet};
 use fulgurite::widget::{Node, Widget};
 use fulgurite::{Constraints, NodeState, Point};
 
@@ -56,7 +56,7 @@ fn laid_out() -> (Ui, Vec<Style>, Vec<NodeState>, DisplayList) {
         Rule::new(Selector::Id("cell"), Patch::new().width(Length::FILL).height(Length::Fixed(ROW_H))),
     ];
     let mut styles = vec![Style::default(); Ui::NODE_COUNT];
-    cascade_deep(&mut ui, &sheet, &mut styles);
+    cascade_deep(&mut ui, Stylesheet::new(&sheet), &mut styles);
     let mut st = vec![NodeState::default(); Ui::NODE_COUNT];
     let mut m = fulgurite::cx::BlockMetrics;
     let mut cx = fulgurite::LayoutCx::new(&mut m);

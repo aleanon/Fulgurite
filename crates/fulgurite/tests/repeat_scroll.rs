@@ -23,7 +23,7 @@
 use fulgurite::prelude::*;
 use fulgurite_widgets::prelude::*;
 use fulgurite::repeat::Repeat;
-use fulgurite::style::{cascade_deep, Length, Patch, Rule, Selector};
+use fulgurite::style::{cascade_deep, Length, Patch, Rule, Selector, Stylesheet};
 use fulgurite::widget::Node;
 use fulgurite::{Constraints, EventCtx, NodeState, Point};
 
@@ -59,7 +59,7 @@ fn laid_out() -> (Ui, Vec<Style>, Vec<NodeState>) {
         Patch::new().width(Length::Fixed(300.0)).height(Length::Fixed(PANEL_H)),
     )];
     let mut styles = vec![Style::default(); Ui::NODE_COUNT];
-    cascade_deep(&mut ui, &sheet, &mut styles);
+    cascade_deep(&mut ui, Stylesheet::new(&sheet), &mut styles);
     let mut st = vec![NodeState::default(); Ui::NODE_COUNT];
     relayout(&mut ui, &styles, &mut st);
     (ui, styles, st)
@@ -158,7 +158,7 @@ fn a_list_that_fits_declines_everything() {
         Patch::new().width(Length::Fixed(300.0)).height(Length::Fixed(PANEL_H)),
     )];
     let mut styles = vec![Style::default(); Ui::NODE_COUNT];
-    cascade_deep(&mut ui, &sheet, &mut styles);
+    cascade_deep(&mut ui, Stylesheet::new(&sheet), &mut styles);
     let mut st = vec![NodeState::default(); Ui::NODE_COUNT];
     relayout(&mut ui, &styles, &mut st);
     assert_eq!(ui.list.max_scroll(st[1].size.h), 0.0, "3 rows in {PANEL_H} px should not scroll");
@@ -194,7 +194,7 @@ fn a_measuring_pass_does_not_move_the_offset() {
     let mut ui = Ui { list: Repeat::new(ROWS, ROW_H, bind) };
     let sheet = [Rule::new(Selector::Id("list"), Patch::new().height(Length::FILL))];
     let mut styles = vec![Style::default(); Ui::NODE_COUNT];
-    cascade_deep(&mut ui, &sheet, &mut styles);
+    cascade_deep(&mut ui, Stylesheet::new(&sheet), &mut styles);
     let mut st = vec![NodeState::default(); Ui::NODE_COUNT];
     let panel = Constraints { max_h: PANEL_H, ..VIEW };
     let relay = |ui: &mut Ui, st: &mut Vec<NodeState>| {

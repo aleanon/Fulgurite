@@ -59,7 +59,7 @@ fn host_arm() -> (DeckRun, Vec<DeckStep>, Host<Deck, Digest, Boundaries<16>>) {
     let mut deck = Deck::default();
     deck.arm();
     let mut host: Host<Deck, Digest, Boundaries<16>> = Host::new(deck, embedded::SURFACE.0, embedded::SURFACE.1);
-    host.set_stylesheet(embedded::SHEET);
+    host.set_stylesheet(embedded::SHEET.rules());
     let mut face = embedded::face::FACE;
     let mut run = DeckRun::default();
     let mut steps = Vec::new();

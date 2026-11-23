@@ -22,7 +22,7 @@
 
 use fulgurite::invalidate::{Boundaries, Invalidation};
 use fulgurite::repeat::Repeat;
-use fulgurite::style::{cascade_deep, Length, Patch, Rule, Selector};
+use fulgurite::style::{cascade_deep, Length, Patch, Rule, Selector, Stylesheet};
 use fulgurite::widget::Node;
 use fulgurite::{Constraints, EventCtx, LayoutCx, NodeState, Point, StaticTree, Style, Widget};
 use fulgurite_widgets::prelude::*;
@@ -75,7 +75,7 @@ fn a_scrolled_row_is_laid_out_for_its_new_text() {
     let mut ui = Ui { list: Repeat::new(ROWS, ROW_H, bind), ..Default::default() };
     let sheet = [Rule::new(Selector::Id("list"), Patch::new().width(Length::Fixed(300.0)).height(Length::Fixed(240.0)))];
     let mut styles = vec![Style::default(); Ui::NODE_COUNT];
-    cascade_deep(&mut ui, &sheet, &mut styles);
+    cascade_deep(&mut ui, Stylesheet::new(&sheet), &mut styles);
     let mut st = vec![NodeState::default(); Ui::NODE_COUNT];
     let li = list_index();
     assert!(li >= Row::NODE_COUNT, "setup: the list at {li} overlaps a row's local range 0..{}", Row::NODE_COUNT);

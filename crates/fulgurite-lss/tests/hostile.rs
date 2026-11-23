@@ -299,6 +299,8 @@ const SEEDS: &[&str] = &[
     ".note { color: $muted; background: #16202c; padding: 4px 8px 2px 1px; }",
     "@sheet loud { #title { font-size: 24px; color: $accent; } }",
     "label { width: fill(2); hover-dim: 0.07; transition-duration: 120ms; }",
+    // M62/T62.5: compounds, and one at the part count's limit.
+    "#card.wide, button.primary, *.row { width: 10px; }\n.a.b.c.d.e.f.g.h.i.j.k.l.m.n.o.p.q.r.s.t.u.v.w.x.y.z.a.b.c.d.e { color: #fff; }",
 ];
 
 /// Fragments the mutator inserts: every punctuator, and the shapes the

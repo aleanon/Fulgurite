@@ -1,7 +1,7 @@
 //! M11/T11.1: checkbox, radio and switch.
 
 use fulgurite::event::{Event, EventCtx, Key};
-use fulgurite::style::{Patch, Rule, Selector};
+use fulgurite::style::{Patch, Rule, Selector, Stylesheet};
 use fulgurite_widgets::toggle::{CheckBox, Radio, Switch};
 use fulgurite::widget::Node;
 use fulgurite::{pass, Cmd, Constraints, DisplayList, NodeState, StaticTree, Widget};
@@ -190,10 +190,10 @@ fn a_stylesheet_reaches_them_by_kind_and_by_id() {
     let mut styles = pass::default_styles(&app.ui);
     fulgurite::style::cascade_deep(
         &mut app.ui,
-        &[
+        Stylesheet::new(&[
             Rule::new(Selector::Kind("switch"), Patch::new().radius(3.0)),
             Rule::new(Selector::Id("check"), Patch::new().radius(9.0)),
-        ],
+        ]),
         &mut styles,
     );
     assert_eq!(styles[1].radius, 9.0, "#check by id");

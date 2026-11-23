@@ -8,7 +8,7 @@
 //! probe-vs-click class of bug, one layer up.
 
 use fulgurite_widgets::ops::{Button, Fixed, Label};
-use fulgurite::style::{Length, Patch, Rule, Selector};
+use fulgurite::style::{Length, Patch, Rule, Selector, Stylesheet};
 use fulgurite::{pass, Constraints, NodeState, StaticTree, Style, Widget};
 use fulgurite_agent::{Agent, TreeRef};
 use serde_json::{json, Value};
@@ -39,7 +39,7 @@ impl F {
         ui.save.label = "save";
         let mut styles = pass::default_styles(&ui);
         if !sheet.is_empty() {
-            fulgurite::style::cascade_deep(&mut ui, sheet, &mut styles);
+            fulgurite::style::cascade_deep(&mut ui, Stylesheet::new(sheet), &mut styles);
         }
         let mut f = F { ui, styles, states: [NodeState::default(); Ui::NODE_COUNT] };
         pass::layout(&mut f.ui, &f.styles, &mut f.states, VIEW);

@@ -267,7 +267,7 @@ pub use display::{DisplayList, Renderer, Scene};
 // M83/T83.3: custom shaders, behind the core's `shader` (D3).
 #[cfg(feature = "shader")]
 pub use display::{ShaderId, MAX_UNIFORMS};
-pub use style::{Align, Edges, Length, Patch, Rule, Selector, Style, TextOverflow};
+pub use style::{Align, Complex, Edges, Length, Patch, Rule, Selector, Simple, Style, Stylesheet, TextOverflow};
 pub use inline::{InlineClusters, InlineText};
 pub use text::{ClusterBuf, Dirty, Fold, FoldedKey, MeasureKey, Measured, NoClusters, TextBuffer, TextStorage};
 #[cfg(feature = "reload")]
@@ -398,7 +398,7 @@ pub mod prelude {
     pub use crate::hatch::{Dyn, List};
     #[cfg(feature = "alloc")]
     pub use crate::repeat::Repeat;
-    pub use crate::style::{Align, Edges, Length, Patch, Rule, Selector, Style, Stylesheet};
+    pub use crate::style::{Align, Complex, Edges, Length, Patch, Rule, Selector, Simple, Style, Stylesheet};
     pub use crate::widget::{Node, Widget};
     pub use crate::pass;
     #[cfg(feature = "derive")]

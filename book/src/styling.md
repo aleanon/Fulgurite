@@ -33,16 +33,51 @@ the cascaded value alone**, so rules compose instead of overwriting: a
 kind rule can set the padding and an id rule can set the weight, and both
 survive.
 
-Specificity decides who wins, highest first:
+Specificity decides who wins, highest first. It is CSS's: count the
+ids, the classes and the kinds a selector names, and compare the three
+counts in that order:
 
-| selector | writes as | specificity |
+| selector | writes as | (ids, classes, kinds) |
 |---|---|---|
-| `Selector::Id("save")` | `#save` | 3 |
-| `Selector::Class("row")` | `.row` | 2 |
-| `Selector::Kind("label")` | `label` | 1 |
-| `Selector::Any` | `*` | 0 |
+| `Selector::Complex(..)` of `Id` and `Class` | `#card.wide` | (1, 1, 0) |
+| `Selector::Id("save")` | `#save` | (1, 0, 0) |
+| `Selector::Complex(..)` of `Kind` and `Class` | `button.primary` | (0, 1, 1) |
+| `Selector::Class("row")` | `.row` | (0, 1, 0) |
+| `Selector::Kind("label")` | `label` | (0, 0, 1) |
+| `Selector::Any` | `*` | (0, 0, 0) |
 
 Ties break on declaration order — later wins.
+
+A **compound** is several parts that must all hold on one node, built
+with `Complex::new`, a `const fn` that counts its parts once. **The
+order is the sheet's**: a `Stylesheet` holds its rules in ascending
+specificity, and the cascade applies them in that order. A host sorts
+the sheet it is handed (stably, so ties keep their order); a sheet you
+hand the cascade yourself goes through `Stylesheet::new`, which refuses
+one out of order, at build time when it is a `const`:
+
+```rust
+# extern crate fulgurite;
+use fulgurite::style::{Complex, Patch, Rule, Selector, Simple, Stylesheet};
+
+const WIDE: Selector = Selector::Complex(&Complex::new(&[Simple::Id("card"), Simple::Class("wide")]));
+
+// Ascending: `#card` (1, 0, 0) before `#card.wide` (1, 1, 0).
+const SHEET: Stylesheet = Stylesheet::new(&[
+    Rule::new(Selector::Id("card"), Patch::new().font_size(20.0)),
+    Rule::new(WIDE, Patch::new().font_size(30.0)),
+]);
+
+fn main() {
+    assert!(WIDE.specificity() > Selector::Id("card").specificity());
+    // The other order is refused, by index.
+    let backwards = [SHEET[1], SHEET[0]];
+    assert_eq!(Stylesheet::checked(&backwards), Err(1));
+    // ...and a sheet whose order is not known is sorted into it.
+    let mut sorted = backwards;
+    assert_eq!(Stylesheet::sort(&mut sorted).rules(), SHEET.rules());
+}
+```
 
 ## Borders
 
@@ -346,7 +381,7 @@ finding at run time:
 
 ```text
 error: app.lss:3:5: unknown property `colour`; did you mean `color`?
-error: app.lss:1:1: compound selector `.value.pos`: v1 takes one simple selector per rule ...
+error: app.lss:1:1: descendant combinator in `#card .row`: v1 matches a node by its own id, class or kind ...
 error[E0080]: evaluation panicked: app.lss:2:1: `#titel` names no node -- there is no `#[widget_id("titel")]` in `Ui` ...
 ```
 
@@ -366,8 +401,13 @@ or `palette_by`. A theme's `page` reaches the cleared pixels only under
 `Program::page_from_palette`, because the window clears with the
 program's page, which is no role.
 
-Everything else Lumen's grammar has beyond v1 — compound selectors,
-combinators, `:state`, `@media`, `@keyframes` — is **refused
+**A compound** (`#card.wide`, `button.primary`) is accepted since M62:
+each of its `#id` and `.class` parts is checked against the tree, and a
+compound whose parts never meet on one node is `W1010`'s. `include_lss!`
+emits the rules sorted into the cascade's order.
+
+Everything else Lumen's grammar has beyond v1 — combinators, `:state`,
+`@media`, `@keyframes` — is **refused
 with its own message, not ignored**: a sheet that silently dropped a rule
 would be worse than no sheet. Hover and press are the `hover-dim` and
 `pressed-dim` declarations, because that is what the cascade applies.

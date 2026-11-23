@@ -1125,7 +1125,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         }
         fulgurite::style::cascade_deep_with(
             self.app.tree_mut(),
-            &self.sheet,
+            fulgurite::style::Stylesheet::new(&self.sheet),
             &self.palette,
             &mut self.styles,
         );
@@ -1206,7 +1206,8 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         true
     }
 
-    /// The last stylesheet applied (M25/T25.2).
+    /// The last stylesheet applied (M25/T25.2), in the cascade's order:
+    /// sorted by specificity, as [`Host::set_stylesheet`] keeps it.
     pub fn stylesheet(&self) -> &[Rule] {
         &self.sheet
     }
@@ -1275,6 +1276,11 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// Apply a stylesheet. Re-runs the cascade, which is the only pass
     /// that walks the table linearly and the only one that does not run
     /// every frame.
+    ///
+    /// **`sheet` may be in any order**: the host keeps a copy sorted into
+    /// ascending specificity, stably (M62/T62.5,
+    /// [`Stylesheet`](fulgurite::style::Stylesheet)), and
+    /// [`Host::stylesheet`] and the lint's indices are into that copy.
     pub fn set_stylesheet(&mut self, sheet: &[Rule]) {
         hooks::apply_sheet(
             &mut self.app,
@@ -1312,9 +1318,11 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
                   true means every node carrying it was"]
     pub fn restyle_subtree(&mut self, sheet: &[Rule], wid: &str) -> bool {
         let table = <A::Tree as Widget>::SUB_TABLE;
+        // Sorted as `set_stylesheet` sorts (M62/T62.5).
+        let mut sorted = sheet.to_vec();
         let n = fulgurite::style::cascade_wid_with(
             self.app.tree_mut(),
-            sheet,
+            fulgurite::style::Stylesheet::sort(&mut sorted),
             &self.palette,
             &mut self.styles,
             wid,

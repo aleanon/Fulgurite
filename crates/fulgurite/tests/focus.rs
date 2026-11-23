@@ -7,7 +7,7 @@
 
 use fulgurite::event::InputState;
 use fulgurite_widgets::ops::{Button, Label};
-use fulgurite::style::{Patch, Rule, Selector};
+use fulgurite::style::{Patch, Rule, Selector, Stylesheet};
 use fulgurite::{pass, Cmd, Constraints, DisplayList, Event, Key, Mods, NodeState, StaticTree, Widget};
 use fulgurite_widgets::{TextInput};
 
@@ -182,7 +182,7 @@ fn a_stylesheet_can_turn_the_ring_off() {
     assert_eq!(ring_cmds(&f, 3).len(), 1, "setup: the default draws a ring");
 
     let sheet = [Rule::new(Selector::Id("a"), Patch::new().focus_ring(0))];
-    fulgurite::style::cascade_deep(&mut f.app.ui, &sheet, &mut f.styles);
+    fulgurite::style::cascade_deep(&mut f.app.ui, Stylesheet::new(&sheet), &mut f.styles);
     pass::layout(&mut f.app.ui, &f.styles, &mut f.st, VIEW);
     assert!(ring_cmds(&f, 3).is_empty(), "a rule turned it off, as a rule should");
 }

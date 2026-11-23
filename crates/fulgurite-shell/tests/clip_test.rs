@@ -14,7 +14,7 @@
 
 use fulgurite_widgets::ops::{Fixed, Spacer};
 use fulgurite::repeat::Repeat;
-use fulgurite::style::{Length, Patch, Rule, Selector};
+use fulgurite::style::{Length, Patch, Rule, Selector, Stylesheet};
 use fulgurite::{pass, Constraints, NodeState, StaticTree, Widget};
 use fulgurite_shell::software::Canvas;
 use fulgurite_shell::CLEAR;
@@ -62,7 +62,7 @@ fn ink_above_the_list() -> (f32, f32) {
     fulgurite::style::cascade(
         <Ui as Widget>::SUB_TABLE,
         <Ui as Widget>::SEEDS,
-        &sheet,
+        Stylesheet::new(&sheet),
         &mut styles,
     );
 
@@ -413,7 +413,7 @@ fn a_shadow_inside_a_scroll_view_stays_in_its_viewport_on_a_full_redraw() {
         Rule::new(Selector::Id("card-b"), shaded),
         Rule::new(Selector::Id("card-c"), shaded),
     ];
-    fulgurite::style::cascade(<View as Widget>::SUB_TABLE, <View as Widget>::SEEDS, &sheet, &mut styles);
+    fulgurite::style::cascade(<View as Widget>::SUB_TABLE, <View as Widget>::SEEDS, Stylesheet::new(&sheet), &mut styles);
 
     let mut st = [NodeState::default(); View::NODE_COUNT];
     let view = Constraints { min_w: 0.0, max_w: PW as f32, min_h: 0.0, max_h: PH as f32 };

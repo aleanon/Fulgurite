@@ -55,11 +55,11 @@ fn every_accepted_construct_parses_and_round_trips() {
     assert_eq!(tokens[0].value, Value::Color([0xf1, 0xf5, 0xfb, 0xff]));
     assert_eq!(tokens[1].value, Value::Number("6".into(), Unit::Px));
     let Item::Rule(any) = &sheet.items[1] else { panic!() };
-    assert_eq!(any.selectors[0].part, Part::Any);
+    assert_eq!(any.selectors[0].parts, [Part::Any]);
     assert_eq!(any.declarations[0].value, Value::Var("gap".into()));
     let Item::Rule(list) = &sheet.items[4] else { panic!() };
     assert_eq!(
-        list.selectors.iter().map(|s| s.part.clone()).collect::<Vec<_>>(),
+        list.selectors.iter().map(|s| s.parts[0].clone()).collect::<Vec<_>>(),
         [Part::Id("title".into()), Part::Id("badge".into()), Part::Kind("Page".into())]
     );
     assert_eq!(list.selectors[1].span, Span { line: 13, col: 9 }, "a selector's span is where it starts");
@@ -84,8 +84,9 @@ fn every_accepted_construct_parses_and_round_trips() {
 
 /// `(what, source, the message must contain, line, col)`.
 const REFUSED: &[(&str, &str, &str, u32, u32)] = &[
-    ("compound", ".value.pos { color: #ffffff; }", "compound selector `.value.pos`", 1, 1),
-    ("compound id", "\n  button#go { color: #ffffff; }", "compound selector `button#go`", 2, 3),
+    // `.value.pos` and `button#go` were refused here until M62/T62.5;
+    // they are accepted now (`compounds_parse_and_lower_in_specificity_order`).
+    ("empty class in a compound", "#t. { color: #ffffff; }", "expected a class name after `.`", 1, 1),
     ("descendant", "#title label { color: #ffffff; }", "descendant combinator in `#title label`", 1, 1),
     ("child", "#title > label { color: #ffffff; }", "child combinator `>` in `#title > label`", 1, 1),
     ("state", "#title:hovered { color: #ffffff; }", "`:hovered` is a state selector", 1, 1),
@@ -139,18 +140,18 @@ fn every_refusal_is_an_error_naming_its_reason_at_its_line_and_column() {
 /// rules around it still parse — and still report their own errors.
 #[test]
 fn a_refusal_drops_its_rule_and_keeps_parsing() {
-    let (sheet, errs) = parse(".a.b { color: #ffffff; }\n#ok { color: #000000; }\n#t { color: #1234; }");
+    let (sheet, errs) = parse(".a:busy { color: #ffffff; }\n#ok { color: #000000; }\n#t { color: #1234; }");
     let msgs: Vec<String> = errs.iter().map(|e| e.at("t.lss")).collect();
     println!("{msgs:?}");
-    assert_eq!(errs.len(), 2, "the compound and the bad colour: {msgs:?}");
-    // The compound rule is gone; `#t` keeps its selector and loses the
+    assert_eq!(errs.len(), 2, "the state and the bad colour: {msgs:?}");
+    // The state rule is gone; `#t` keeps its selector and loses the
     // declaration that was refused. (A sheet with any error is rejected
     // whole by every consumer, so this is only about finding the rest.)
     let kept: Vec<(String, usize)> = sheet
         .items
         .iter()
         .map(|i| match i {
-            Item::Rule(r) => (r.selectors[0].part.to_string(), r.declarations.len()),
+            Item::Rule(r) => (r.selectors[0].to_string(), r.declarations.len()),
             other => panic!("{other:?}"),
         })
         .collect();
@@ -284,15 +285,61 @@ fn a_decimal_is_the_f32_a_person_would_type() {
     assert_eq!(bits, [0.07f32.to_bits(), 0.15f32.to_bits(), 13.3f32.to_bits()]);
 }
 
+fn shown(parts: &[Part]) -> String {
+    parts.iter().map(|p| p.to_string()).collect()
+}
+
+/// M62/T62.5: a compound parses as its parts, lowers to them with a `*`
+/// beside other parts dropped, and `select` orders the rules by the
+/// core's specificity — (ids, classes, kinds) — with declaration order
+/// breaking ties.
+#[test]
+fn compounds_parse_and_lower_in_specificity_order() {
+    let s = lowered(
+        "#card.wide { width: 10px; }\n#card { width: 20px; }\nbutton.primary { width: 30px; }\n\
+         .primary { width: 40px; }\n*.row { width: 50px; }\n.value.pos { width: 60px; }\n\
+         button#go { width: 70px; }",
+    );
+    let written: Vec<String> = s.base.iter().map(|r| shown(&r.selector)).collect();
+    println!("as written: {written:?}");
+    assert_eq!(written, ["#card.wide", "#card", "button.primary", ".primary", ".row", ".value.pos", "button#go"]);
+    let keys: Vec<(String, u16)> =
+        s.base.iter().map(|r| (shown(&r.selector), crate::lower::specificity(&r.selector))).collect();
+    println!("keys: {keys:?}");
+    let ordered: Vec<String> = s.select(None).expect("base").iter().map(|r| shown(&r.selector)).collect();
+    println!("in order: {ordered:?}");
+    assert_eq!(
+        ordered,
+        [".primary", ".row", "button.primary", ".value.pos", "#card", "button#go", "#card.wide"],
+        "ascending (ids, classes, kinds), stable"
+    );
+}
+
+/// A compound with more than 31 parts of one class is refused: the
+/// core's specificity packs each count into five bits.
+#[test]
+fn a_compound_past_the_part_count_is_refused() {
+    let at = |n: usize| format!("{} {{ width: 1px; }}", ".c".repeat(n));
+    assert!(compile(&at(31)).is_ok(), "31 classes fit");
+    let errs = compile(&at(32)).expect_err("32 classes do not");
+    let shown: Vec<String> = errs.iter().map(|e| e.at("t.lss")).collect();
+    println!("{shown:?}");
+    assert!(shown.iter().any(|m| m.starts_with("t.lss:1:1:") && m.contains("has 32 class parts")), "{shown:?}");
+}
+
 #[test]
 fn comma_lists_and_sheets_lower_in_declaration_order() {
     let s = lowered(
         "* { spacing: 5px; }\n#a, .b, label { font-size: 12px; }\n@sheet big { #a { font-size: 24px; } }",
     );
-    let sels: Vec<String> = s.base.iter().map(|r| r.selector.to_string()).collect();
+    let sels: Vec<String> = s.base.iter().map(|r| shown(&r.selector)).collect();
     assert_eq!(sels, ["*", "#a", ".b", "label"]);
     let big: Vec<&LRule> = s.select(Some("big")).expect("big");
     assert_eq!(big.len(), 5, "the four base rules, then the block's");
+    // `select` puts them in the cascade's order (M62/T62.5): ascending
+    // specificity, the block's `#a` after the base's.
+    let order: Vec<String> = big.iter().map(|r| shown(&r.selector)).collect();
+    assert_eq!(order, ["*", "label", ".b", "#a", "#a"]);
     assert_eq!(big[4].setters, vec![set("font_size", Val::F32(24.0))]);
     assert_eq!(s.select(None).expect("base").len(), 4);
     let err = s.select(Some("small")).expect_err("no such block");

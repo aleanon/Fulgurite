@@ -1,7 +1,7 @@
 //! What a runtime stylesheet swap costs, at scale — the operation a
 //! class toggle performs (M8c T8c.4).
 use benches::{bench, bench_cpu, Ten10};
-use fulgurite::style::{Edges, Length, Patch, Rule, Selector};
+use fulgurite::style::{Edges, Length, Patch, Rule, Selector, Simple, Stylesheet};
 use fulgurite::{pass, Color, StaticTree, Style, Widget};
 use fulgurite_widgets::ops::{Fixed, Label, Spacer};
 use fulgurite_widgets::Markdown;
@@ -144,6 +144,12 @@ fn named_matches(sel: &Selector) -> usize {
             Selector::Class(c) => d.classes.contains(c),
             Selector::Kind(k) => s.kind == *k,
             Selector::Any => true,
+            Selector::Complex(c) => c.subject().iter().all(|p| match *p {
+                Simple::Id(id) => d.wid == id,
+                Simple::Class(c) => d.classes.contains(&c),
+                Simple::Kind(k) => s.kind == k,
+                Simple::Any => true,
+            }),
         })
         .count()
 }
@@ -222,9 +228,14 @@ fn main() {
     ];
     let mut app = Ten10::default();
     let mut styles: Vec<Style> = pass::default_styles(&app);
+    // Every sheet below is put in the cascade's order once, outside the
+    // timed loop (M62/T62.5), so `Stylesheet::new`'s check holds and
+    // costs one walk of the rules per call, as a host's does.
+    let mut sheet = sheet;
+    Stylesheet::sort(&mut sheet);
     println!("cascade: a runtime stylesheet swap, {} nodes\n", Ten10::NODE_COUNT);
     bench("cascade_deep (whole table)", 20_000, || {
-        fulgurite::style::cascade_deep(&mut app, &sheet, &mut styles);
+        fulgurite::style::cascade_deep(&mut app, Stylesheet::new(&sheet), &mut styles);
         styles.len() as u64
     });
 
@@ -241,7 +252,7 @@ fn main() {
         .expect("a container below the root");
     let span = fulgurite::style::subtree_range(table, root).len();
     bench(&format!("cascade_subtree ({span} of {} nodes)", table.len()), 20_000, || {
-        fulgurite::style::cascade_subtree(&mut app, &sheet, &mut styles, root);
+        fulgurite::style::cascade_subtree(&mut app, Stylesheet::new(&sheet), &mut styles, root);
         span as u64
     });
     println!("   the scoped form is what a `#[widget_id]` toggle should call");
@@ -277,6 +288,8 @@ fn main() {
         Selector::Kind("Block"),
         Patch::new().padding(Edges::all(8.0)).background(Color(250, 250, 252, 255)).radius(8.0),
     ));
+    // The three `Kind` rules first, as a `Stylesheet` holds them.
+    Stylesheet::sort(&mut showcase);
     let matched = table.iter().enumerate().filter(|(i, _)| {
         matches!(<Ten10 as Widget>::SEEDS[*i].kind, "label" | "fixed" | "Block")
     });
@@ -287,7 +300,7 @@ fn main() {
         table.len()
     );
     bench("cascade_deep (showcase-shaped sheet)", 20_000, || {
-        fulgurite::style::cascade_deep(&mut app, &showcase, &mut styles);
+        fulgurite::style::cascade_deep(&mut app, Stylesheet::new(&showcase), &mut styles);
         styles.len() as u64
     });
 
@@ -301,11 +314,12 @@ fn main() {
     // here: `Ten10` carries no ids, so a bucketed cascade would pay them
     // nothing, and the `Kind`-only row (the showcase sheet's three `Kind`
     // rules) is that floor. Each row is the showcase shape scaled: R - 3
-    // `Id` rules, then the three `Kind` rules.
-    let kinds: Vec<Rule> = showcase[24..].to_vec();
+    // `Id` rules and the three `Kind` rules, in the cascade's order (the
+    // `Kind` rules first, M62/T62.5).
+    let kinds: Vec<Rule> = showcase[..3].to_vec();
     assert_eq!(kinds.len(), 3, "setup: the showcase sheet's Kind rules");
     bench("cascade_deep (3 Kind rules, the floor)", 20_000, || {
-        fulgurite::style::cascade_deep(&mut app, &kinds, &mut styles);
+        fulgurite::style::cascade_deep(&mut app, Stylesheet::new(&kinds), &mut styles);
         styles.len() as u64
     });
     for r in [10usize, 50, 100, 400] {
@@ -315,10 +329,10 @@ fn main() {
                 Rule::new(Selector::Id(id), Patch::new().padding(Edges::all(4.0)).font_size(13.0))
             })
             .collect();
-        sheet.extend(kinds.iter().copied());
+        sheet.splice(0..0, kinds.iter().copied());
         assert_eq!(sheet.len(), r, "setup: the sweep's sheet has {} rules, not {r}", sheet.len());
         bench(&format!("cascade_deep ({r} rules, {} Id)", r - 3), 20_000, || {
-            fulgurite::style::cascade_deep(&mut app, &sheet, &mut styles);
+            fulgurite::style::cascade_deep(&mut app, Stylesheet::new(&sheet), &mut styles);
             styles.len() as u64
         });
     }
@@ -332,7 +346,7 @@ fn main() {
     let mut found = 0u64;
     bench("lint_sheet_deep (showcase-shaped sheet)", 20_000, || {
         found = 0;
-        fulgurite::style::lint_sheet_deep(&mut app, &showcase, &mut |_| found += 1);
+        fulgurite::style::lint_sheet_deep(&mut app, Stylesheet::new(&showcase), &mut |_| found += 1);
         found
     });
     println!(
@@ -346,6 +360,7 @@ fn main() {
     // T87.1's commit, the parts tripped K87c and were withdrawn, so the
     // two part rules match nothing; they stay, so the row is the one K87c
     // was judged on.
+    // Three `Kind` rules: in order as written.
     let md_sheet: Vec<Rule> = vec![
         Rule::new(Selector::Kind("markdown"), Patch::new().font_size(15.0)),
         Rule::new(Selector::Kind("markdown-link"), Patch::new().color(Color(37, 99, 235, 255))),
@@ -356,7 +371,7 @@ fn main() {
     println!("\nmarkdown x16: NODE_COUNT {} (expected {MD16_NODES})", Md16::NODE_COUNT);
     assert_eq!(Md16::NODE_COUNT, MD16_NODES, "setup: the arm's tree is not the one K87c names");
     bench("cascade_deep (markdown x16)", 20_000, || {
-        fulgurite::style::cascade_deep(&mut md, &md_sheet, &mut md_styles);
+        fulgurite::style::cascade_deep(&mut md, Stylesheet::new(&md_sheet), &mut md_styles);
         md_styles.len() as u64
     });
 
@@ -379,24 +394,54 @@ fn main() {
     assert!(with_id > 0 && with_class > 0, "setup: Named10 carries ids and classes");
     let mut named = Named10::default();
     let mut nstyles: Vec<Style> = pass::default_styles(&named);
-    let small = k62_small();
-    let big = k62_showcase();
+    let mut small = k62_small();
+    let mut big = k62_showcase();
+    Stylesheet::sort(&mut small);
+    Stylesheet::sort(&mut big);
     print_matches("k62 small", &small, true);
     print_matches("k62 showcase-sized", &big, false);
     bench_cpu("k62.1 Ten10 2 Kind", 20_000, || {
-        fulgurite::style::cascade_deep(&mut app, &sheet, &mut styles);
+        fulgurite::style::cascade_deep(&mut app, Stylesheet::new(&sheet), &mut styles);
         styles.len() as u64
     });
     bench_cpu("k62.1 Ten10 showcase-shaped", 20_000, || {
-        fulgurite::style::cascade_deep(&mut app, &showcase, &mut styles);
+        fulgurite::style::cascade_deep(&mut app, Stylesheet::new(&showcase), &mut styles);
         styles.len() as u64
     });
     bench_cpu("k62.1 Named10 6 simple", 20_000, || {
-        fulgurite::style::cascade_deep(&mut named, &small, &mut nstyles);
+        fulgurite::style::cascade_deep(&mut named, Stylesheet::new(&small), &mut nstyles);
         nstyles.len() as u64
     });
     bench_cpu("k62.2 Named10 111 simple", 20_000, || {
-        fulgurite::style::cascade_deep(&mut named, &big, &mut nstyles);
+        fulgurite::style::cascade_deep(&mut named, Stylesheet::new(&big), &mut nstyles);
         nstyles.len() as u64
     });
+}
+
+/// The cascade before M62/T62.5, frozen, for the sheet-order gate below.
+#[cfg(test)]
+#[path = "../../../crates/fulgurite/tests/support/tiers.rs"]
+mod tiers;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// **K62's sheets style `Named10` as they did before M62/T62.5**
+    /// (`docs/lss-selectors-decision.md` §1.4): the arms time the same
+    /// styling the cascade produced when their baselines were taken.
+    #[test]
+    fn the_bench_sheets_cascade_as_the_tier_loop_did() {
+        let palette = fulgurite::style::Palette::LIGHT;
+        for (name, sheet) in [("k62_small", k62_small()), ("k62_showcase", k62_showcase())] {
+            let styled = tiers::assert_same_as_tiers(
+                name,
+                <Named10 as Widget>::SUB_TABLE,
+                <Named10 as Widget>::SEEDS,
+                &sheet,
+                &palette,
+            );
+            assert!(styled > 100, "setup: {name} styled only {styled} nodes");
+        }
+    }
 }

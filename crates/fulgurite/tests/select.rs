@@ -17,7 +17,7 @@
 use fulgurite::display::{Cmd, DisplayList};
 use fulgurite::prelude::*;
 use fulgurite_widgets::select::{Row, Select};
-use fulgurite::style::{cascade_deep, Length, Patch, Rule, Selector, Style};
+use fulgurite::style::{cascade_deep, Length, Patch, Rule, Selector, Style, Stylesheet};
 use fulgurite::widget::{Node, Widget};
 use fulgurite::{pass, Constraints, Event, EventCtx, NodeState};
 
@@ -81,11 +81,12 @@ fn bind(r: &mut Row<App>, i: usize, _: &()) {
 }
 // ANCHOR_END: row
 
+/// In ascending specificity, as a `Stylesheet` must be (M62/T62.5).
 fn sheet() -> Vec<Rule> {
     vec![
-        Rule::new(Selector::Id("pick"), Patch::new().width(Length::Fixed(160.0))),
         Rule::new(Selector::Kind("repeat"), Patch::new().width(Length::Fixed(160.0)).height(Length::Fixed(200.0))),
         Rule::new(Selector::Kind("button"), Patch::new().height(Length::Fixed(ROW_H))),
+        Rule::new(Selector::Id("pick"), Patch::new().width(Length::Fixed(160.0))),
     ]
 }
 
@@ -109,7 +110,7 @@ impl Fx {
         });
         // ANCHOR_END: wire
         let mut styles = vec![Style::default(); Ui::NODE_COUNT];
-        cascade_deep(&mut app.ui, &sheet(), &mut styles);
+        cascade_deep(&mut app.ui, Stylesheet::new(&sheet()), &mut styles);
         let mut f = Fx {
             app,
             styles,

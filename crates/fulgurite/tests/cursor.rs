@@ -1,6 +1,6 @@
 //! T14.6: the pointer shape as a style property.
 
-use fulgurite::style::{Cursor, Patch, Rule, Selector};
+use fulgurite::style::{Cursor, Patch, Rule, Selector, Stylesheet};
 use fulgurite::{pass, Style};
 
 /// **The budget this design was gated on.** `Style` is resolved per
@@ -204,7 +204,7 @@ fn a_stylesheet_rule_sets_it() {
     let ui = Ui::default();
     let mut styles = pass::default_styles(&ui);
     let sheet = [Rule::new(Selector::Id("grabbable"), Patch::new().cursor(Cursor::Grab))];
-    fulgurite::style::cascade_deep(&mut Ui::default(), &sheet, &mut styles);
+    fulgurite::style::cascade_deep(&mut Ui::default(), Stylesheet::new(&sheet), &mut styles);
 
     assert_eq!(styles[1].cursor, Cursor::Grab, "the rule reached it");
     assert_eq!(styles[2].cursor, Cursor::Default, "and nothing else");

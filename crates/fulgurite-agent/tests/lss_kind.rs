@@ -36,7 +36,7 @@ fn a_wrong_case_kind_compiles_and_w1010_names_it() {
     agent.frame_done(&mut tree, fulgurite_agent::FrameTiming::passes(10, 10));
 
     let mut found = Vec::new();
-    lint_sheet_deep(&mut ui, SHEET, &mut |x| found.push(x));
+    lint_sheet_deep(&mut ui, fulgurite::style::Stylesheet::new(SHEET), &mut |x| found.push(x));
     let tree = TreeRef::of_root(&ui, &styles, &states).with_sheet(SHEET, &found);
     let resp = agent.dispatch(&tree, &json!({ "jsonrpc": "2.0", "id": 1, "method": "ui.lint", "params": {} }));
     let w1010: Vec<&Value> = resp["result"]["findings"]

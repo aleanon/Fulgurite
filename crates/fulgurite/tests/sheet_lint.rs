@@ -8,7 +8,7 @@ extern crate alloc;
 
 use fulgurite_widgets::ops::{Fixed, Label};
 use fulgurite::repeat::Repeat;
-use fulgurite::style::{lint_sheet_deep, Fields, SheetFinding, SheetIssue};
+use fulgurite::style::{lint_sheet_deep, Fields, SheetFinding, SheetIssue, Stylesheet};
 use fulgurite::{Color, Length, Patch, Rule, Selector, StaticTree};
 use fulgurite_widgets::{CheckBox};
 
@@ -43,7 +43,7 @@ fn bind(_: &mut Fixed, _: usize, _: &()) {}
 fn lint(sheet: &[Rule]) -> Vec<SheetFinding> {
     let mut ui = Ui { rows: Repeat::new(3, 10.0, bind), ..Default::default() };
     let mut out = Vec::new();
-    lint_sheet_deep(&mut ui, sheet, &mut |f| out.push(f));
+    lint_sheet_deep(&mut ui, Stylesheet::new(sheet), &mut |f| out.push(f));
     println!("{sheet:?}\n  -> {out:?}");
     out
 }
@@ -259,7 +259,7 @@ fn a_spacing_rule_on_a_stack_is_reported_and_on_a_row_is_not() {
         Rule::new(Selector::Kind("Strip"), Patch::new().spacing(12.0)),
     ];
     let mut found = Vec::new();
-    lint_sheet_deep(&mut ui, &sheet, &mut |f| found.push(f));
+    lint_sheet_deep(&mut ui, Stylesheet::new(&sheet), &mut |f| found.push(f));
     println!("{found:?}");
     assert_eq!(
         found,
@@ -283,12 +283,12 @@ fn a_negative_spacing_is_repaired_so_no_child_leaves_its_parent() {
     let mut ui = Stacked { a: Fixed { w: 40.0, h: 20.0 }, b: Fixed { w: 40.0, h: 20.0 } };
     let sheet = [Rule::new(Selector::Kind("Stacked"), Patch::new().spacing(-50.0))];
     let mut found = Vec::new();
-    lint_sheet_deep(&mut ui, &sheet, &mut |f| found.push(f));
+    lint_sheet_deep(&mut ui, Stylesheet::new(&sheet), &mut |f| found.push(f));
     let mut styles = fulgurite::pass::default_styles(&ui);
     fulgurite::style::cascade(
         <Stacked as fulgurite::Widget>::SUB_TABLE,
         <Stacked as fulgurite::Widget>::SEEDS,
-        &sheet,
+        Stylesheet::new(&sheet),
         &mut styles,
     );
     let mut st = [fulgurite::NodeState::default(); 3];
@@ -308,4 +308,19 @@ fn a_negative_spacing_is_repaired_so_no_child_leaves_its_parent() {
     );
     assert_eq!(styles[0].spacing, 0.0, "a negative spacing reached the node's style");
     assert!(b.pos.y >= parent.pos.y, "the second child is placed above its parent");
+}
+
+/// M62/T62.5: a compound whose parts never meet on one node is unmatched,
+/// though each part names a node — `include_lss!` checks each name, not
+/// that they co-occur, and leaves this to the lint
+/// (`docs/lss-selectors-decision.md` §1.3). Its quiet twin is the same
+/// compound on a node that has both.
+#[test]
+fn a_compound_whose_parts_never_meet_is_unmatched_and_one_that_does_is_quiet() {
+    use fulgurite::style::{Complex, Simple};
+    const TITLE_CHECKBOX: Selector = Selector::Complex(&Complex::new(&[Simple::Kind("checkbox"), Simple::Id("title")]));
+    const TITLE_LABEL: Selector = Selector::Complex(&Complex::new(&[Simple::Kind("label"), Simple::Id("title")]));
+    let found = lint(&[Rule::new(TITLE_CHECKBOX, Patch::new().color(INK))]);
+    assert_eq!(found, vec![SheetFinding { rule: 0, issue: SheetIssue::Unmatched }]);
+    assert!(lint(&[Rule::new(TITLE_LABEL, Patch::new().color(INK))]).is_empty());
 }

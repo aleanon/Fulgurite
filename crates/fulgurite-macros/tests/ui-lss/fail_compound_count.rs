@@ -1,5 +1,5 @@
-//! M61/T61.0 gate 2 (`docs/plan-lss.md`): `fail_compound.lss` is refused, and the
-//! message names the file, line and column.
+//! M62/T62.5 (`docs/lss-selectors-decision.md` §1.3): a compound of more than
+//! 31 parts of one class is refused, at its line and column.
 use fulgurite::{include_lss, StaticTree};
 use fulgurite_widgets::ops::Label;
 
@@ -10,7 +10,7 @@ struct Ui {
     title: Label,
 }
 
-const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "fail_compound.lss");
+const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "fail_compound_count.lss");
 
 fn main() {
     let _ = SHEET;

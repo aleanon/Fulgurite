@@ -9,7 +9,7 @@
 //! These are its first uses (`docs/plan-review-fixes.md` F1.5).
 
 use fulgurite_widgets::ops::{Fixed, Label};
-use fulgurite::style::{Length, Patch, Rule, Selector};
+use fulgurite::style::{Length, Patch, Rule, Selector, Stylesheet};
 use fulgurite::{pass, Constraints, NodeState, StaticTree, Widget};
 
 #[derive(StaticTree, Default)]
@@ -46,7 +46,7 @@ fn a_class_rule_matches_every_member_and_nothing_else() {
     fulgurite::style::cascade(
         <Ui as Widget>::SUB_TABLE,
         <Ui as Widget>::SEEDS,
-        &sheet,
+        Stylesheet::new(&sheet),
         &mut styles,
     );
     let mut st = [NodeState::default(); Ui::NODE_COUNT];
@@ -70,7 +70,7 @@ fn a_second_class_on_the_same_node_is_matched_independently() {
     fulgurite::style::cascade(
         <Ui as Widget>::SUB_TABLE,
         <Ui as Widget>::SEEDS,
-        &sheet,
+        Stylesheet::new(&sheet),
         &mut styles,
     );
     let mut st = [NodeState::default(); Ui::NODE_COUNT];

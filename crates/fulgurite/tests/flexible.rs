@@ -14,7 +14,7 @@
 use std::cell::Cell;
 
 use fulgurite::ops::{record_painted, resolve_self};
-use fulgurite::style::{Length, Patch, Rule, Selector, Style};
+use fulgurite::style::{Length, Patch, Rule, Selector, Style, Stylesheet};
 use fulgurite::widget::{Node, Widget};
 use fulgurite::{Constraints, LayoutCx, NodeState, Point, Size, StaticTree};
 
@@ -101,7 +101,7 @@ fn lay<T: Node + Widget>(
     count: impl Fn(&T, &str) -> u32,
 ) -> (f32, Vec<Child>) {
     let mut styles = vec![Style::default(); T::NODE_COUNT];
-    fulgurite::style::cascade_deep(tree, sheet, &mut styles);
+    fulgurite::style::cascade_deep(tree, Stylesheet::new(sheet), &mut styles);
     // The row itself takes its whole offer, so "the row is 300 px" is the
     // setup and not an accident of its content.
     styles[0].width = Length::FILL;

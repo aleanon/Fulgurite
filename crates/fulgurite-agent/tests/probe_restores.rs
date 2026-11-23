@@ -15,7 +15,7 @@
 //! and the paint of the same frame after the audit has run over it.
 
 use fulgurite::event::{Event, EventCtx};
-use fulgurite::style::{Length, Patch, Rule, Selector};
+use fulgurite::style::{Length, Patch, Rule, Selector, Stylesheet};
 use fulgurite::{
     Cluster, Constraints, DisplayList, GlyphSink, LayoutCx, Node, NodeState, Size, StaticTree, TextMeasure, Widget,
 };
@@ -88,7 +88,7 @@ fn fixture() -> F {
         Rule::new(Selector::Id("field"), Patch::new().width(Length::Fixed(240.0))),
         Rule::new(Selector::Id("tabs"), Patch::new().width(Length::Fixed(360.0))),
     ];
-    fulgurite::style::cascade_deep(&mut page, &sheet, &mut styles);
+    fulgurite::style::cascade_deep(&mut page, Stylesheet::new(&sheet), &mut styles);
     let mut st = vec![NodeState::default(); Page::NODE_COUNT];
     let mut m = Monospace;
     let mut cx = LayoutCx::new(&mut m);
