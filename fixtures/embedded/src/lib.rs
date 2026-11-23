@@ -689,7 +689,7 @@ pub const DEVICE_NODES: usize = DeviceUi::NODE_COUNT;
 
 /// A three-rule sheet — an id, a kind and a class-free `Any` — for the
 /// firmwares that cascade (M52/T52.1). Three specificity levels, in
-/// ascending order as a [`Stylesheet`](fulgurite::Stylesheet) must be; the
+/// ascending order as a [`Stylesheet`] must be; the
 /// order is checked in the `const`, at build time (M62/T62.5), so the
 /// firmware links no check.
 ///
