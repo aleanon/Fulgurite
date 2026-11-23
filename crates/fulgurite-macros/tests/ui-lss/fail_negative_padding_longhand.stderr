@@ -1,0 +1,5 @@
+error: $DIR/tests/ui-lss/fail_negative_padding_longhand.lss:1:38: `padding-left` takes a length in px, not negative, like `4px`, not `-2px`
+  --> tests/ui-lss/fail_negative_padding_longhand.rs:13:52
+   |
+13 | const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "fail_negative_padding_longhand.lss");
+   |                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

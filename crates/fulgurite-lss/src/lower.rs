@@ -182,6 +182,11 @@ pub enum Takes {
     Edges,
     /// An `f32` in px: `12px`.
     Px,
+    /// One padding edge: an `f32` in px, not negative — M62/T62.1. Not
+    /// [`Takes::Px`], because the core repairs a negative edge
+    /// (`style::ok_edge`), so a longhand refuses one as the shorthand does
+    /// (M91/T91.44, R-lss-5).
+    Edge,
     /// A bare `f32`: `600`, `0.07`.
     Number,
     /// A `u8` in px: `2px`.
@@ -211,6 +216,7 @@ impl Takes {
                 "one to four lengths in px, none negative, in CSS order: `4px`, `4px 8px`, `4px 8px 2px 1px`"
             }
             Takes::Px => "a length in px, like `12px`",
+            Takes::Edge => "a length in px, not negative, like `4px`",
             Takes::Number => "a bare number, like `600` or `0.5`",
             Takes::Byte => "a whole number of px from 0 to 255, like `2px`",
             Takes::Index => "a whole number from 0 to 255, no unit, like `1`",
@@ -248,6 +254,12 @@ pub const PROPERTIES: &[Property] = &[
     Property { name: "width", setter: "width", role_setter: None, takes: Takes::Length },
     Property { name: "height", setter: "height", role_setter: None, takes: Takes::Length },
     Property { name: "padding", setter: "padding", role_setter: None, takes: Takes::Edges },
+    // M62/T62.1: the longhands, composing with `padding` in declaration
+    // order; refused below zero, as the shorthand is (R-lss-5).
+    Property { name: "padding-top", setter: "padding_top", role_setter: None, takes: Takes::Edge },
+    Property { name: "padding-right", setter: "padding_right", role_setter: None, takes: Takes::Edge },
+    Property { name: "padding-bottom", setter: "padding_bottom", role_setter: None, takes: Takes::Edge },
+    Property { name: "padding-left", setter: "padding_left", role_setter: None, takes: Takes::Edge },
     Property { name: "spacing", setter: "spacing", role_setter: None, takes: Takes::Px },
     Property { name: "align", setter: "align", role_setter: None, takes: Takes::Align },
     Property { name: "visible", setter: "visible", role_setter: None, takes: Takes::Bool },
@@ -603,6 +615,7 @@ fn contains_var(v: &Value) -> bool {
 fn typed(takes: Takes, v: &Value) -> Option<Val> {
     match takes {
         Takes::Px => px(v).map(Val::F32),
+        Takes::Edge => px(v).filter(|x| *x >= 0.0).map(Val::F32),
         Takes::Number => match v {
             Value::Number(n, Unit::None) => f32_of(n).map(Val::F32),
             _ => None,

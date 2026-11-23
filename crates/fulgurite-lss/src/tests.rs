@@ -180,6 +180,7 @@ fn every_property_lowers_to_its_setter() {
          }
          #b { width: fill; height: shrink; padding: 1px 2px 3px; color: #10203040; }
          #c { width: fill(3); padding: 1px 2px 3px 4px; }
+         #e { padding-top: 1px; padding-right: 2px; padding-bottom: 3px; padding-left: 0px; }
          #d { width: flexible; height: flexible(2); }",
     );
     let want_a = vec![
@@ -224,9 +225,19 @@ fn every_property_lowers_to_its_setter() {
             set("padding", Val::Edges(Edges { left: 4.0, right: 2.0, top: 1.0, bottom: 3.0 })),
         ]
     );
-    // M85/T85.1: `flexible` is `flexible(1)`, beside `fill`'s two spellings.
+    // M62/T62.1: the longhands, each its own setter; `0px` is accepted.
     assert_eq!(
         s.base[3].setters,
+        vec![
+            set("padding_top", Val::F32(1.0)),
+            set("padding_right", Val::F32(2.0)),
+            set("padding_bottom", Val::F32(3.0)),
+            set("padding_left", Val::F32(0.0)),
+        ]
+    );
+    // M85/T85.1: `flexible` is `flexible(1)`, beside `fill`'s two spellings.
+    assert_eq!(
+        s.base[4].setters,
         vec![
             set("width", Val::Length(Length::Flexible(1))),
             set("height", Val::Length(Length::Flexible(2))),
@@ -319,6 +330,9 @@ const REFUSED_LOWERING: &[(&str, &str, &str, u32, u32)] = &[
     // refuses it in one.
     ("token in two blocks", "@tokens { x: 1px; }\n@tokens { x: 2px; }\n#t { padding: $x; }", "token `$x` is defined twice (first at 1:11)", 2, 11),
     ("negative edge", "#t { padding: 4px -1px; }", "`padding` takes one to four lengths in px, none negative", 1, 15),
+    // M62/T62.1: a longhand refuses a negative edge too, and takes one.
+    ("negative longhand", "#t { padding-left: -2px; }", "`padding-left` takes a length in px, not negative", 1, 20),
+    ("two-value longhand", "#t { padding-top: 1px 2px; }", "`padding-top` takes a length in px, not negative", 1, 19),
     ("align", "#t { align: middle; }", "`align` takes `start`, `center`, `end` or `fill`", 1, 13),
     ("cursor", "#t { cursor: hand; }", "`cursor` takes `default`", 1, 14),
     ("bool", "#t { visible: yes; }", "`visible` takes `true` or `false`", 1, 15),
@@ -375,7 +389,6 @@ fn every_value_refusal_is_an_error_naming_its_reason_at_the_value() {
 /// order, as in CSS. (The cascade's half — the order resolving to
 /// `(8, 8, 8, 20)` and `(8, 8, 8, 8)` — is the core's gate.)
 #[test]
-#[ignore = "red until T62.1"]
 fn t62_1_padding_longhands_lower_in_declaration_order() {
     let s = compile("#a { padding: 8px; padding-left: 20px; }\n#b { padding-left: 20px; padding: 8px; }");
     let s = s.unwrap_or_else(|e| panic!("{:?}", e.iter().map(|e| e.at("t.lss")).collect::<Vec<_>>()));

@@ -308,7 +308,10 @@ What v1 accepts:
   rule.
 * **Declarations**, one per `Patch` setter: `width`, `height` (`12px`,
   `fixed(12px)`, `fill`, `fill(2)`, `flexible`, `flexible(n)`, `shrink`),
-  `padding` (one to four lengths, none negative, in CSS order), `spacing`, `align`,
+  `padding` (one to four lengths, none negative, in CSS order),
+  `padding-top`, `padding-right`, `padding-bottom`, `padding-left` (one
+  side, composing with `padding` in declaration order, as in CSS:
+  `padding: 8px; padding-left: 20px` leaves the left at 20), `spacing`, `align`,
   `visible`, `disabled`, `cursor`,
   `focus-ring`, `color`, `background`, `border-width`, `border-color`,
   `border-radius`, `font-size`, `font-weight`, `box-shadow`, `hover-dim`,

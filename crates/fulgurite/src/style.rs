@@ -1062,7 +1062,17 @@ impl Selector {
 pub struct Patch {
     pub width: Option<Length>,
     pub height: Option<Length>,
-    pub padding: Option<Edges>,
+    /// The padding edges this patch sets — **only the sides named in
+    /// [`Patch::padding_sides`]**; the others are 0.0 and not applied.
+    /// M62/T62.1: an `Edges` and a side mask rather than an
+    /// `Option<Edges>`, so a longhand (`padding-left`) composes with the
+    /// shorthand in declaration order, as in CSS, and the field is no
+    /// larger than before (`docs/plan-lss-selectors.md` T62.1). Set it
+    /// through the setters, which keep the two in step.
+    pub padding: Edges,
+    /// Which of [`Patch::padding`]'s sides this patch sets:
+    /// [`Patch::LEFT`], [`Patch::RIGHT`], [`Patch::TOP`], [`Patch::BOTTOM`].
+    pub padding_sides: u8,
     pub spacing: Option<f32>,
     pub align: Option<Align>,
     pub cursor: Option<Cursor>,
@@ -1105,7 +1115,8 @@ impl Patch {
         Patch {
             width: None,
             height: None,
-            padding: None,
+            padding: Edges::ZERO,
+            padding_sides: 0,
             spacing: None,
             align: None,
             cursor: None,
@@ -1146,9 +1157,61 @@ impl Patch {
         self.height = Some(l);
         self
     }
+    /// [`Patch::padding_sides`]' bit for the left edge — M62/T62.1.
+    pub const LEFT: u8 = 1 << 0;
+    /// The right edge's bit.
+    pub const RIGHT: u8 = 1 << 1;
+    /// The top edge's bit.
+    pub const TOP: u8 = 1 << 2;
+    /// The bottom edge's bit.
+    pub const BOTTOM: u8 = 1 << 3;
+
+    /// All four padding edges: overrides any longhand set before it, and
+    /// is overridden by one set after (`padding-left` after `padding`).
     pub const fn padding(mut self, e: Edges) -> Self {
-        self.padding = Some(e);
+        self.padding = e;
+        self.padding_sides = Patch::LEFT | Patch::RIGHT | Patch::TOP | Patch::BOTTOM;
         self
+    }
+
+    /// The top edge alone — `.lss` `padding-top` (M62/T62.1).
+    pub const fn padding_top(mut self, v: f32) -> Self {
+        self.padding.top = v;
+        self.padding_sides |= Patch::TOP;
+        self
+    }
+
+    /// The right edge alone — `.lss` `padding-right`.
+    pub const fn padding_right(mut self, v: f32) -> Self {
+        self.padding.right = v;
+        self.padding_sides |= Patch::RIGHT;
+        self
+    }
+
+    /// The bottom edge alone — `.lss` `padding-bottom`.
+    pub const fn padding_bottom(mut self, v: f32) -> Self {
+        self.padding.bottom = v;
+        self.padding_sides |= Patch::BOTTOM;
+        self
+    }
+
+    /// The left edge alone — `.lss` `padding-left`.
+    pub const fn padding_left(mut self, v: f32) -> Self {
+        self.padding.left = v;
+        self.padding_sides |= Patch::LEFT;
+        self
+    }
+
+    /// The padding edges this patch sets, as `(bit, value)` in
+    /// left, right, top, bottom order — what the repair checks read.
+    fn padding_set(&self) -> [(bool, f32); 4] {
+        let (m, e) = (self.padding_sides, self.padding);
+        [
+            (m & Patch::LEFT != 0, e.left),
+            (m & Patch::RIGHT != 0, e.right),
+            (m & Patch::TOP != 0, e.top),
+            (m & Patch::BOTTOM != 0, e.bottom),
+        ]
     }
     pub const fn spacing(mut self, v: f32) -> Self {
         self.spacing = Some(v);
@@ -1306,8 +1369,20 @@ impl Patch {
         if let Some(v) = self.height {
             s.height = v;
         }
-        if let Some(v) = self.padding {
-            s.padding = v;
+        if self.padding_sides != 0 {
+            let (m, e) = (self.padding_sides, self.padding);
+            if m & Patch::LEFT != 0 {
+                s.padding.left = e.left;
+            }
+            if m & Patch::RIGHT != 0 {
+                s.padding.right = e.right;
+            }
+            if m & Patch::TOP != 0 {
+                s.padding.top = e.top;
+            }
+            if m & Patch::BOTTOM != 0 {
+                s.padding.bottom = e.bottom;
+            }
         }
         if let Some(v) = self.spacing {
             s.spacing = v;
@@ -1448,9 +1523,9 @@ impl Patch {
         let val = |v: Option<f32>| matches!(v, Some(x) if !ok(x));
         len(self.width)
             || len(self.height)
-            || self.padding.is_some_and(|e| {
-                !(ok_edge(e.left) && ok_edge(e.right) && ok_edge(e.top) && ok_edge(e.bottom))
-            })
+            // Only the sides the patch sets (M62/T62.1): an unset side
+            // is 0.0 and never applied.
+            || self.padding_set().iter().any(|&(set, v)| set && !ok_edge(v))
             // Negative too, as a padding edge (M91, R-core-style-3): a
             // gap below zero places each child back over the one before
             // it, and the last outside its parent.
@@ -1475,12 +1550,8 @@ impl Patch {
                 }
             }
         }
-        if let Some(p) = self.padding {
-            if let Some(v) =
-                [p.left, p.right, p.top, p.bottom].into_iter().find(|v| !ok_edge(*v))
-            {
-                bad("padding", v);
-            }
+        if let Some(&(_, v)) = self.padding_set().iter().find(|&&(set, v)| set && !ok_edge(v)) {
+            bad("padding", v);
         }
         if let Some(v) = self.spacing.filter(|v| !ok_edge(*v)) {
             bad("spacing", v);
@@ -1513,7 +1584,7 @@ impl Patch {
         if self.height.is_some() {
             f |= Fields::HEIGHT.0;
         }
-        if self.padding.is_some() {
+        if self.padding_sides != 0 {
             f |= Fields::PADDING.0;
         }
         if self.spacing.is_some() {

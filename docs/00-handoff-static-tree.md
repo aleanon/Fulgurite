@@ -977,7 +977,12 @@ the window crate because the shell is built without debug assertions;
 window),
 and a release window without `reload` links none of it (K3). A cascade
 at compile time is **deferred** (`docs/plan-lss.md` §4). This was
-`docs/plan-lumen-parity.md` Phase C's first half.
+`docs/plan-lumen-parity.md` Phase C's first half. **AMENDED 2026-11-23 (M62/T62.1, T62.4):** the padding longhands
+compose with the shorthand in declaration order, through a `Patch` that
+holds an `Edges` and a mask of the sides it sets, which is smaller in
+every firmware than the `Option<Edges>` it replaced. A CSS name `.lss`
+spells differently is refused with its spelling, never accepted
+(`docs/plan-lss-selectors.md`).
 
 **DECIDED 2026-09-24 (M36): a panic is caught, located and survived in
 development builds.** One guard, `Host::guard`, covers every path that

@@ -167,6 +167,36 @@ and the reverse order resolves to (8, 8, 8, 8). **Injection:** let the
 shorthand ignore a longhand already set, and the second case fails.
 **K1:** the firmware is byte-identical for sheets without longhands.
 
+**Built 2026-11-23.** The shape is an `Edges` plus a four-bit side mask
+(`Patch::padding_sides`, with `Patch::LEFT` and the other three side
+bits). `padding(e)` sets all four sides and the mask, and each longhand
+sets its side and its bit. The cascade applies only the sides set, so a
+later rule's longhand lands over an earlier rule's shorthand, and inside
+one rule the setters run in declaration order. Both shapes were measured
+with `just firmware-delta 47939c6b`, `size` profile, on the two
+firmwares that cascade (`firmware_interactive`, `firmware_cascade`):
+
+| shape | `.text` | `.rodata` |
+|---|---:|---:|
+| `Edges` + mask (shipped) | −104 / −88 B | **−12 / −12 B** |
+| four `Option<f32>` | −40 / −44 B | +36 / +36 B |
+
+The other four firmwares are identical under either shape. "Byte-identical
+for sheets without longhands" cannot hold for any change of
+representation, because every rule's `Patch` is `.rodata`. What holds
+is the claim that matters, "no larger": `Patch` is 128 B on a 64-bit
+host, against 132 before, and `crates/fulgurite/tests/padding_longhands.rs`
+bounds it at 132. The longhands take `Takes::Edge`, which refuses a
+negative value as the shorthand does (R-lss-5); its `.stderr` twin is
+`fail_negative_padding_longhand`. The repair (`needs_repair`,
+`repairs`) reads only the sides set.
+
+Injections, each red by name: the plan's own (the shorthand keeps a set
+longhand) fails "`padding-left: 20px; padding: 8px` is (8, 8, 8, 8)";
+the cascade applying all four sides fails "the id rule's two sides over
+the kind rule's four"; and the repair ignoring the mask fails "a side the
+patch does not set was judged".
+
 #### T62.2 — colour functions
 
 `rgb()`, `rgba()`, `oklch()` and `color()`, evaluated at compile time
