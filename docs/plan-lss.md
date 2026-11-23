@@ -317,7 +317,9 @@ a new results doc, `results-lss.md` (promised; written by T61.7), with K1–K3's
 - **Not Lumen's full grammar.** Compound selectors, combinators,
   `:state`, `@media`, `@keyframes`, `@theme` and run-time classes each
   need cascade machinery this framework does not have; each is a named
-  compile error until it does (§2.1).
+  compile error until it does (§2.1). **SUPERSEDED for `@theme` by
+  M62/T62.3** (`docs/plan-lss-selectors.md`), which lowers it to a
+  `Palette` rather than to cascade machinery.
 - **Not compile-time kind checks.** They need a `const KIND` on
   `Widget` (§2.3); if wanted, that is its own task with a forwarding
   gate.

@@ -256,6 +256,57 @@ M54's contrast helper.
 after `app.setPalette { name: "dark" }`, pixel-checked through
 `FULGURITE_SHOT`. **Injection:** swap two roles in the lowering.
 
+**Built 2026-11-23.**
+
+- **`.lss`.** `@theme light | dark | high-contrast { role: colour; }`
+  parses into `Item::Theme` and lowers to `Sheet::themes`. A value is a
+  hex colour, a colour function or a token. It is never another role,
+  because the theme is what roles resolve against. An unknown role, a
+  theme with any other name, or a role set twice is an error.
+- **The macro.** `include_lss_theme!("app.lss", "dark")` emits
+  `Palette::DARK.with(Role::Accent, Color(..))…` as a `const`. The core
+  gained `Palette::with` for this. The run-time twin is
+  `fulgurite_shell::lss::load_theme`.
+- **The core.** `Palette::HIGH_CONTRAST` is black on white, and
+  `Palette::NAMED` lists the three palettes.
+- **The 7:1 gate** is `crates/fulgurite-shell/tests/palette_contrast.rs`.
+  It names 15 pairs: each text role on each ground it is set on, each
+  mark on its fill, and the edges and marks seen on the page. The lowest
+  is 7.95:1, accent on surface. `track`, `placeholder` and `scrim` are
+  left out, and the test says why. Its control is light's muted on
+  surface at 4.59:1, so the bound can fail. With light's muted
+  substituted, it fails at 5.05:1. `palette_defaults.rs` (the widgets'
+  4.5:1 and 3:1) runs under the high-contrast palette too.
+- **The agent.** `app.setPalette` takes its names from the host
+  (`AgentHost::palettes`, by default `Palette::NAMED`). The shell's
+  session answers `Host::palettes`, which `Program::palettes` sets. So a
+  `.lss` theme and `high-contrast` are selectable, and a refusal lists
+  the host's names.
+- **The page.** `Program::page_from_palette` makes the page the palette
+  in force's `page` role. A palette whose page differs repaints the
+  whole surface. Without it, a theme's `page` reaches no cleared pixel,
+  and a test shows exactly that.
+
+**The gate is headless rather than `FULGURITE_SHOT`.**
+`FULGURITE_SHOT` renders the booted state and exits, so there is no
+point at which an agent could call `app.setPalette` before the shot.
+`crates/fulgurite-shell/tests/lss_theme.rs` drives the window's path
+instead: `Local::from_program`, requests through `Session::agent`, and
+frames presented into an `Offscreen`, which is what `ui.screenshot`
+reads. Pixels are compared with the colours as written in
+`lss_theme.lss`, so a lowering that swaps roles cannot agree with
+itself. Each injection failed by name:
+
+| injection | failure |
+|---|---|
+| accent and on-accent swapped in the lowering (the plan's) | "dark: the chip is not in the theme's accent (10 of 2400 px)" |
+| the agent back to its literal light/dark match | the same, at 0 of 2400 |
+| the page not following the palette | "dark: the cleared page is not the theme's" |
+| the session not forwarding `palettes` (the wrapper injection, M92 §1 rule 4) | "0 of 2400" |
+
+No live leg was run, and live reloading of a theme is not wired:
+`Program::live_lss` re-reads rules and not themes.
+
 #### T62.4 — did-you-mean and CSS aliases for properties
 
 Adopt Lumen's CSS_ALIASES table (`box-shadow`, `left` →

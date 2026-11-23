@@ -5,7 +5,7 @@
 //! error it can find rather than stopping at the first, each with the
 //! `line:col` it starts at. **What v1 does not have is refused, not
 //! skipped**: a compound selector, a combinator, a `:state`, a nested
-//! `&`, `!important`, `@media`, `@keyframes` and `@theme` each get their
+//! `&`, `!important`, `@media` and `@keyframes` each get their
 //! own message naming the plan's §4. A stylesheet that silently dropped a
 //! rule would be the vacuous-gate shape in another medium.
 //!
@@ -126,6 +126,7 @@ impl Parser {
     fn stylesheet(&mut self) -> Stylesheet {
         let mut items = Vec::new();
         let mut sheets: Vec<(String, Span)> = Vec::new();
+        let mut themes: Vec<(String, Span)> = Vec::new();
         while !self.eof() {
             let before = self.pos;
             if let Tk::At(kw) = self.cur().clone() {
@@ -142,6 +143,21 @@ impl Parser {
                             } else {
                                 sheets.push((b.name.clone(), b.span));
                                 items.push(Item::Sheet(b));
+                            }
+                        }
+                    }
+                    // M62/T62.3.
+                    "theme" => {
+                        if let Some(t) = self.theme_block() {
+                            if let Some((_, first)) = themes.iter().find(|(n, _)| *n == t.name) {
+                                let msg = format!(
+                                    "`@theme {}` is defined twice (first at {}:{})",
+                                    t.name, first.line, first.col
+                                );
+                                self.err(t.span, msg);
+                            } else {
+                                themes.push((t.name.clone(), t.span));
+                                items.push(Item::Theme(t));
                             }
                         }
                     }
@@ -171,12 +187,7 @@ impl Parser {
             "media" | "keyframes" => format!(
                 "`@{kw}` is not in v1: it needs cascade machinery this framework does not have ({SCOPE})"
             ),
-            "theme" => format!(
-                "`@theme` is not in v1: a colour that follows the theme is a palette role -- \
-                 `$page`, `$surface`, `$text`, `$accent` ... -- which `Host::set_palette` \
-                 re-resolves ({SCOPE})"
-            ),
-            _ => format!("unknown at-rule `@{kw}`: v1 has `@tokens` and `@sheet`"),
+            _ => format!("unknown at-rule `@{kw}`: v1 has `@tokens`, `@sheet` and `@theme`"),
         };
         self.err(span, msg);
         self.bump();
@@ -185,10 +196,18 @@ impl Parser {
 
     fn tokens_block(&mut self) -> Vec<Binding> {
         self.bump(); // @tokens
-        let mut out: Vec<Binding> = Vec::new();
         if !self.expect_open("`@tokens`") {
-            return out;
+            return Vec::new();
         }
+        self.bindings("token", "$")
+    }
+
+    /// `name: value;` up to the closing `}`, which it consumes — the body
+    /// of `@tokens` (a `noun` of "token", quoted as `$name`) and of
+    /// `@theme` (a palette role, quoted bare). A name given twice is
+    /// refused at the second.
+    fn bindings(&mut self, noun: &str, sigil: &str) -> Vec<Binding> {
+        let mut out: Vec<Binding> = Vec::new();
         while !self.at(&Tk::RBrace) && !self.eof() {
             let span = self.span();
             let name = match self.cur().clone() {
@@ -197,26 +216,26 @@ impl Parser {
                     s
                 }
                 other => {
-                    self.err(span, format!("expected a token name, found {}", describe(&other)));
+                    self.err(span, format!("expected a {noun} name, found {}", describe(&other)));
                     self.skip_statement();
                     continue;
                 }
             };
             if !self.at(&Tk::Colon) {
                 let (s, found) = (self.span(), describe(self.cur()));
-                self.err(s, format!("expected `:` after the token name `{name}`, found {found}"));
+                self.err(s, format!("expected `:` after the {noun} name `{name}`, found {found}"));
                 self.skip_statement();
                 continue;
             }
             self.bump();
-            let Some(value) = self.value(&format!("`${name}`"), false) else {
+            let Some(value) = self.value(&format!("`{sigil}{name}`"), false) else {
                 self.skip_statement();
                 continue;
             };
             self.end_declaration();
             if let Some(first) = out.iter().find(|b| b.name == name) {
                 let msg = format!(
-                    "token `${name}` is defined twice (first at {}:{})",
+                    "{noun} `{sigil}{name}` is defined twice (first at {}:{})",
                     first.span.line, first.span.col
                 );
                 self.err(span, msg);
@@ -226,6 +245,30 @@ impl Parser {
         }
         self.expect_close();
         out
+    }
+
+    /// `@theme name { role: colour; … }` — M62/T62.3. Whether the name is
+    /// a theme and each binding a role is the lowering's.
+    fn theme_block(&mut self) -> Option<ThemeBlock> {
+        let span = self.span();
+        self.bump(); // @theme
+        let name = match self.cur().clone() {
+            Tk::Ident(s) => {
+                self.bump();
+                s
+            }
+            other => {
+                let s = self.span();
+                self.err(s, format!("expected a name after `@theme`, found {}", describe(&other)));
+                self.skip_statement();
+                return None;
+            }
+        };
+        if !self.expect_open(&format!("`@theme {name}`")) {
+            return None;
+        }
+        let roles = self.bindings("role", "");
+        Some(ThemeBlock { name, roles, span })
     }
 
     fn sheet_block(&mut self) -> Option<SheetBlock> {
@@ -252,7 +295,7 @@ impl Parser {
             if let Tk::At(kw) = self.cur().clone() {
                 let s = self.span();
                 match kw.as_str() {
-                    "tokens" | "sheet" => {
+                    "tokens" | "sheet" | "theme" => {
                         self.err(s, format!("`@{kw}` belongs at the top level, not inside `@sheet {name}`"));
                         self.bump();
                         self.skip_statement();
@@ -758,6 +801,13 @@ impl core::fmt::Display for Stylesheet {
                     writeln!(f, "@sheet {} {{", s.name)?;
                     for r in &s.rules {
                         rule(f, r, "    ")?;
+                    }
+                    writeln!(f, "}}")?;
+                }
+                Item::Theme(t) => {
+                    writeln!(f, "@theme {} {{", t.name)?;
+                    for b in &t.roles {
+                        writeln!(f, "    {}: {};", b.name, b.value)?;
                     }
                     writeln!(f, "}}")?;
                 }

@@ -166,7 +166,9 @@ fn every_colour_a_widget_paints_with_is_a_role() {
 #[test]
 fn every_widget_reads_in_both_palettes() {
     let mut fails = Vec::new();
-    for (name, p) in [("light", Palette::LIGHT), ("dark", Palette::DARK)] {
+    // M62/T62.3: and in the high-contrast palette, at the same bounds;
+    // its own 7:1 pairs are `fulgurite-shell`'s `palette_contrast.rs`.
+    for (name, p) in [("light", Palette::LIGHT), ("dark", Palette::DARK), ("hc", Palette::HIGH_CONTRAST)] {
         for k in kinds().into_iter().chain(parts()) {
             let s = k.seed.style(&p);
             for &(a, b, bound, why) in k.pairs {

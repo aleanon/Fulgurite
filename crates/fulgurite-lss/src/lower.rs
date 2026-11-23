@@ -25,7 +25,26 @@ use crate::parser::Error;
 pub struct Sheet {
     pub base: Vec<Rule>,
     pub blocks: Vec<Block>,
+    /// Each `@theme` block, lowered — M62/T62.3.
+    pub themes: Vec<Theme>,
 }
+
+/// `@theme name { role: colour; … }`, lowered — M62/T62.3: the core
+/// palette of the same name (`fulgurite::style::Palette::NAMED`), with
+/// these roles set over it, in the order written. `include_lss_theme!`
+/// emits it as `Palette::DARK.with(Role::Accent, Color(..))…`, and
+/// `fulgurite_shell::lss::load_theme` builds the same value at run time.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Theme {
+    /// `light`, `dark` or `high-contrast` — and so the base palette.
+    pub name: String,
+    pub roles: Vec<(Role, [u8; 4])>,
+    pub span: Span,
+}
+
+/// The names a theme may have: the core's palettes, which each starts
+/// from (`Palette::NAMED`'s names, held to them by the shell's parity test).
+pub const THEMES: &[&str] = &["light", "dark", "high-contrast"];
 
 /// `@sheet name { … }`, lowered.
 #[derive(Clone, Debug, PartialEq)]
@@ -389,7 +408,7 @@ pub fn lower(sheet: &ast::Stylesheet) -> Result<Sheet, Vec<Error>> {
             }
         }
     }
-    let mut out = Sheet { base: Vec::new(), blocks: Vec::new() };
+    let mut out = Sheet { base: Vec::new(), blocks: Vec::new(), themes: Vec::new() };
     for item in &sheet.items {
         match item {
             Item::Rule(r) => cx.rule(r, &mut out.base),
@@ -410,6 +429,11 @@ pub fn lower(sheet: &ast::Stylesheet) -> Result<Sheet, Vec<Error>> {
                 }
                 out.blocks.push(Block { name: s.name.clone(), rules, span: s.span });
             }
+            Item::Theme(t) => {
+                if let Some(theme) = cx.theme(t) {
+                    out.themes.push(theme);
+                }
+            }
             Item::Tokens(_) => {}
         }
     }
@@ -421,6 +445,18 @@ pub fn lower(sheet: &ast::Stylesheet) -> Result<Sheet, Vec<Error>> {
 }
 
 impl Sheet {
+    /// The `@theme` block `name` names, or why there is none.
+    pub fn theme(&self, name: &str) -> Result<&Theme, String> {
+        self.themes.iter().find(|t| t.name == name).ok_or_else(|| {
+            let have: Vec<String> = self.themes.iter().map(|t| format!("`{}`", t.name)).collect();
+            if have.is_empty() {
+                format!("no `@theme {name}`: the file has no `@theme` blocks")
+            } else {
+                format!("no `@theme {name}`: the file has {}", have.join(", "))
+            }
+        })
+    }
+
     /// The rules of the sheet `block` names — the top-level rules and
     /// then the block's — or the top-level rules alone for `None`. The
     /// order is the cascade's declaration order, so a block's rule wins a
@@ -487,6 +523,75 @@ impl<'a> Lower<'a> {
             return;
         }
         self.tokens.insert(&b.name, b);
+    }
+
+    /// `@theme`: each binding a role, each value a colour — M62/T62.3.
+    fn theme(&mut self, t: &'a ast::ThemeBlock) -> Option<Theme> {
+        if !THEMES.contains(&t.name.as_str()) {
+            let hint = did_you_mean(&t.name, THEMES).map(|n| format!("did you mean `{n}`? ")).unwrap_or_default();
+            self.err(
+                t.span,
+                format!(
+                    "`@theme {}`: {hint}a theme is `light`, `dark` or `high-contrast`, and sets roles over the \
+                     core palette of that name",
+                    t.name
+                ),
+            );
+            return None;
+        }
+        let mut roles = Vec::new();
+        let mut ok = true;
+        for b in &t.roles {
+            let Some(role) = Role::from_keyword(&b.name) else {
+                let names: Vec<&str> = Role::ALL.iter().map(|r| r.keyword()).collect();
+                let msg = match did_you_mean(&b.name, &names) {
+                    Some(n) => format!("`{}` is not a palette role; did you mean `{n}`?", b.name),
+                    None => format!("`{}` is not a palette role", b.name),
+                };
+                self.err(b.span, msg);
+                ok = false;
+                continue;
+            };
+            // A role is a colour, so a role's value is one: a hex colour,
+            // a colour function, or a token holding either. Not another
+            // role: the theme is what roles resolve against.
+            let prop = Property { name: role.keyword(), setter: "", role_setter: None, takes: Takes::Colour };
+            let value = match self.resolve(&b.value, b.span, &prop) {
+                Resolved::Value(v) => v,
+                Resolved::Role(r) => {
+                    self.err(
+                        b.span,
+                        format!(
+                            "`{}: ${}`: a theme's role is a colour, not another role -- the theme is what roles \
+                             resolve against",
+                            b.name,
+                            r.keyword()
+                        ),
+                    );
+                    ok = false;
+                    continue;
+                }
+                Resolved::Failed => {
+                    ok = false;
+                    continue;
+                }
+            };
+            let colour = match &value {
+                Value::Color(c) => Ok(*c),
+                Value::Function(name, args) if crate::colour::is_colour_function(name) => {
+                    crate::colour::evaluate(name, args).map_err(|m| format!("`{}`: {m}", b.name))
+                }
+                other => Err(format!("`{}` takes {}, not `{other}`", b.name, Takes::Colour.describe())),
+            };
+            match colour {
+                Ok(c) => roles.push((role, c)),
+                Err(m) => {
+                    self.err(b.span, m);
+                    ok = false;
+                }
+            }
+        }
+        ok.then(|| Theme { name: t.name.clone(), roles, span: t.span })
     }
 
     fn rule(&mut self, r: &ast::Rule, out: &mut Vec<Rule>) {

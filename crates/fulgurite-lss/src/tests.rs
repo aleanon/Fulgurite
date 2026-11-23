@@ -92,7 +92,11 @@ const REFUSED: &[(&str, &str, &str, u32, u32)] = &[
     ("nested", "#title {\n    &:hovered { color: #000000; }\n}", "nested rule `&`", 2, 5),
     ("media", "@media (width > 400px) { #t { font-size: 20px; } }", "`@media` is not in v1", 1, 1),
     ("keyframes", "@keyframes pulse { 0% { color: #ffffff; } }", "`@keyframes` is not in v1", 1, 1),
-    ("theme", "@theme dark { ink: #ffffff; }", "`@theme` is not in v1", 1, 1),
+    // M62/T62.3: `@theme` parses (its lowering refuses what is not a
+    // theme); only its block's shape is the parser's.
+    ("theme twice", "@theme dark { }\n@theme dark { }", "`@theme dark` is defined twice (first at 1:1)", 2, 1),
+    ("theme in sheet", "@sheet a { @theme dark { } }", "`@theme` belongs at the top level", 1, 12),
+    ("theme role twice", "@theme dark { accent: #000000; accent: #ffffff; }", "role `accent` is defined twice (first at 1:15)", 1, 32),
     ("unknown at-rule", "@import \"x.lss\";", "unknown at-rule `@import`", 1, 1),
     ("important", "#t { color: #ffffff !important; }", "`!important` is not in v1", 1, 21),
     // M91/T91.4, R-lss-1: inside a function's parentheses this looped the
@@ -346,6 +350,13 @@ const REFUSED_LOWERING: &[(&str, &str, &str, u32, u32)] = &[
     ("token of the wrong type", "@tokens { gap: 6px; }\n#t { color: $gap; }", "not `$gap` (`$gap` is `6px`)", 2, 13),
     ("token names a token", "@tokens { a: 1px; b: $a; }", "token `$b`: a token's value cannot name another token", 1, 19),
     ("sheet name", "@sheet on-accent { }", "a sheet's name must be a Rust identifier", 1, 1),
+    // M62/T62.3: what a theme's lowering refuses.
+    ("theme name", "@theme brand { accent: #000000; }", "`@theme brand`: a theme is `light`, `dark` or `high-contrast`", 1, 1),
+    ("theme name misspelt", "@theme drak { }", "`@theme drak`: did you mean `dark`?", 1, 1),
+    ("theme role", "@theme dark {\n    acent: #000000;\n}", "`acent` is not a palette role; did you mean `accent`?", 2, 5),
+    ("theme role is a role", "@theme dark { focus: $accent; }", "`focus: $accent`: a theme's role is a colour, not another role", 1, 15),
+    ("theme value", "@theme dark { page: 12px; }", "`page` takes a colour", 1, 15),
+    ("theme gamut", "@theme dark { accent: oklch(0.7 0.4 150); }", "`accent`: `oklch(0.7 0.4 150)` is outside sRGB", 1, 15),
     // M62/T62.2: the colour functions' refusals, at the value.
     ("rgb two channels", "#t { color: rgb(255 0); }", "`color`: `rgb()` takes three channels and an optional alpha, not 2", 1, 13),
     ("rgb out of range", "#t { color: rgb(300 0 0); }", "`rgb()`'s red channel `300` is outside 0 to 255", 1, 13),
@@ -468,12 +479,28 @@ fn t62_2_a_colour_outside_srgb_is_refused_with_the_clamped_colour() {
     }
 }
 
-/// T62.3: `@theme` is a block of palette roles, not a refusal.
+/// T62.3: `@theme` is a block of palette roles, not a refusal: each
+/// role set to a colour, a colour function or a token, in order.
 #[test]
-#[ignore = "red until T62.3"]
 fn t62_3_a_theme_block_is_accepted() {
     let r = compile("@theme dark { accent: #4d7cfeff; page: #101418ff; }");
     assert!(r.is_ok(), "{:?}", r.err().map(|e| e.iter().map(|e| e.at("t.lss")).collect::<Vec<_>>()));
+    let s = lowered(
+        "@tokens { brand: #123456; }\n\
+         @theme high-contrast { accent: $brand; on-accent: rgb(255 255 255); }\n\
+         @theme dark { accent: #4d7cfeff; page: #101418ff; }\n#a { color: $accent; }",
+    );
+    println!("{:?}", s.themes);
+    assert_eq!(s.base.len(), 1, "a theme is not a rule");
+    let hc = s.theme("high-contrast").expect("high-contrast");
+    assert_eq!(hc.roles, [(Role::Accent, [0x12, 0x34, 0x56, 0xff]), (Role::OnAccent, [255, 255, 255, 255])]);
+    let dark = s.theme("dark").expect("dark");
+    assert_eq!(dark.roles, [(Role::Accent, [0x4d, 0x7c, 0xfe, 0xff]), (Role::Page, [0x10, 0x14, 0x18, 0xff])]);
+    assert_eq!(s.theme("light").expect_err("none"), "no `@theme light`: the file has `high-contrast`, `dark`");
+    // Printed back as written.
+    let printed = ok("@theme dark { accent: #4d7cfeff; }").to_string();
+    assert_eq!(ok(&printed).to_string(), printed);
+    assert!(printed.starts_with("@theme dark {"), "{printed}");
 }
 
 /// T62.4: a misspelt alias is followed to the property it names, and

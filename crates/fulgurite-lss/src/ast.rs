@@ -31,6 +31,18 @@ pub enum Item {
     /// (`include_lss!(Tree, "f.lss", name)`). Not CSS: it stands in for
     /// the run-time classes this framework does not have (§2.1).
     Sheet(SheetBlock),
+    /// `@theme name { role: colour; … }` — M62/T62.3: palette roles, over
+    /// the core palette of the same name (`light`, `dark`,
+    /// `high-contrast`).
+    Theme(ThemeBlock),
+}
+
+/// `@theme name { … }`: one binding per role it sets.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ThemeBlock {
+    pub name: String,
+    pub roles: Vec<Binding>,
+    pub span: Span,
 }
 
 /// `@sheet name { … }`.

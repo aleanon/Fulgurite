@@ -121,6 +121,14 @@ pub fn include_lss(input: TokenStream) -> TokenStream {
     lss::expand(input.into(), proc_macro::Span::call_site().local_file()).into()
 }
 
+/// `include_lss_theme!("file.lss", "dark" [, crate = path])` — the file's
+/// `@theme dark` block as a `const` `Palette` (M62/T62.3). The user's page
+/// is `fulgurite::include_lss_theme`'s rustdoc.
+#[proc_macro]
+pub fn include_lss_theme(input: TokenStream) -> TokenStream {
+    lss::expand_theme(input.into(), proc_macro::Span::call_site().local_file()).into()
+}
+
 #[proc_macro_derive(StaticTree, attributes(widget, widget_id, widget_class))]
 pub fn derive_static_tree(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);

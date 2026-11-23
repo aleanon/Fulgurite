@@ -42,7 +42,7 @@ use quote::{quote, quote_spanned};
 use syn::parse::{Parse, ParseStream};
 use syn::{LitStr, Token, Type};
 
-use fulgurite_lss::lower::{Edges, Length, Rule, Val};
+use fulgurite_lss::lower::{Edges, Length, Rule, Theme, Val};
 use fulgurite_lss::ast::Part;
 
 /// `Tree, "path"`, an optional `, sheet`, and an optional
@@ -162,6 +162,107 @@ pub(crate) fn expand(input: Ts2, invoker: Option<std::path::PathBuf>) -> Ts2 {
         }},
         args.krate.as_ref(),
     )
+}
+
+/// `"path", theme` and an optional `, crate = path` — `include_lss_theme!`.
+struct ThemeArgs {
+    path: LitStr,
+    theme: LitStr,
+    krate: Option<syn::Path>,
+}
+
+impl Parse for ThemeArgs {
+    fn parse(input: ParseStream) -> syn::Result<Self> {
+        let path: LitStr = input.parse()?;
+        input.parse::<Token![,]>()?;
+        // A string, because `high-contrast` is not a Rust identifier.
+        let theme: LitStr = input.parse()?;
+        let mut krate = None;
+        if input.peek(Token![,]) {
+            input.parse::<Token![,]>()?;
+            if input.peek(Token![crate]) {
+                input.parse::<Token![crate]>()?;
+                input.parse::<Token![=]>()?;
+                krate = Some(input.call(syn::Path::parse_mod_style)?);
+                if input.peek(Token![,]) {
+                    input.parse::<Token![,]>()?;
+                }
+            }
+        }
+        if !input.is_empty() {
+            return Err(input.error("`include_lss_theme!(\"file.lss\", \"dark\" [, crate = path])`"));
+        }
+        Ok(ThemeArgs { path, theme, krate })
+    }
+}
+
+/// **`include_lss_theme!("app.lss", "dark")`** — M62/T62.3: the file's
+/// `@theme dark` block as a `const` `Palette`, the core's palette of that
+/// name with each role the block sets laid over it, in order:
+/// `Palette::DARK.with(Role::Accent, Color(..))…`. The whole file is
+/// lowered, so a mistake anywhere in it is an error here too, and the file
+/// is tracked as `include_lss!`'s is.
+pub(crate) fn expand_theme(input: Ts2, invoker: Option<std::path::PathBuf>) -> Ts2 {
+    let args: ThemeArgs = match syn::parse2(input) {
+        Ok(a) => a,
+        Err(e) => return e.to_compile_error(),
+    };
+    let written = args.path.value();
+    let span = args.path.span();
+    let base = invoker
+        .as_deref()
+        .and_then(|f| f.parent())
+        .map(|d| d.to_path_buf())
+        .or_else(|| std::env::var_os("CARGO_MANIFEST_DIR").map(Into::into))
+        .unwrap_or_default();
+    let path = base.join(&written);
+    let src = match std::fs::read_to_string(&path) {
+        Ok(s) => s,
+        Err(e) => {
+            let msg = format!(
+                "include_lss_theme!: cannot read `{written}` ({}): {e} -- the path is relative to the file \
+                 that invokes the macro",
+                path.display()
+            );
+            return errors_in_place(vec![(span, msg)]);
+        }
+    };
+    let shown = shown_path(&path);
+    let sheet = match fulgurite_lss::compile(&src) {
+        Ok(s) => s,
+        Err(errors) => return errors_in_place(errors.iter().map(|e| (span, e.at(&shown))).collect()),
+    };
+    let theme = match sheet.theme(&args.theme.value()) {
+        Ok(t) => t,
+        Err(msg) => return errors_in_place(vec![(args.theme.span(), format!("include_lss_theme!: {shown}: {msg}"))]),
+    };
+    let absolute = std::fs::canonicalize(&path).unwrap_or(path);
+    let absolute = absolute.to_string_lossy().into_owned();
+    let palette = theme_palette(theme);
+    crate::in_crate(
+        quote! {{
+            const _: &[u8] = ::core::include_bytes!(#absolute);
+            const __FULGURITE_THEME: ::fulgurite::style::Palette = #palette;
+            __FULGURITE_THEME
+        }},
+        args.krate.as_ref(),
+    )
+}
+
+/// `Palette::<BASE>.with(Role::R, Color(..))…` for a lowered theme.
+fn theme_palette(t: &Theme) -> Ts2 {
+    let base = match t.name.as_str() {
+        "light" => quote!(LIGHT),
+        "dark" => quote!(DARK),
+        "high-contrast" => quote!(HIGH_CONTRAST),
+        other => unreachable!("the lowering refuses `@theme {other}`"),
+    };
+    let calls = t.roles.iter().map(|(role, c)| {
+        let r = variant(quote!(Role), role.variant());
+        let c = val(&Val::Color(*c));
+        quote!(.with(#r, #c))
+    });
+    quote!(::fulgurite::style::Palette::#base #(#calls)*)
 }
 
 /// `path` as an error should print it: `..` and `.` folded away, and

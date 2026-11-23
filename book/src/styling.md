@@ -357,8 +357,17 @@ the same place (`background-colour` suggests `background`). A CSS name
 `.lss` has no property for (`margin`, `opacity`, `left`) says so. One
 spelling per property is the point.
 
-Everything Lumen's grammar has beyond v1 — compound selectors,
-combinators, `:state`, `@media`, `@keyframes`, `@theme` — is **refused
+**`@theme light | dark | high-contrast { role: colour; }`** (M62) sets
+palette roles over the core palette of that name.
+`include_lss_theme!("app.lss", "dark")` is that palette as a `const`.
+A program hands its themes to `Program::palettes`, which makes them the
+names the agent's `app.setPalette` selects, and to `Program::palette`
+or `palette_by`. A theme's `page` reaches the cleared pixels only under
+`Program::page_from_palette`, because the window clears with the
+program's page, which is no role.
+
+Everything else Lumen's grammar has beyond v1 — compound selectors,
+combinators, `:state`, `@media`, `@keyframes` — is **refused
 with its own message, not ignored**: a sheet that silently dropped a rule
 would be worse than no sheet. Hover and press are the `hover-dim` and
 `pressed-dim` declarations, because that is what the cascade applies.

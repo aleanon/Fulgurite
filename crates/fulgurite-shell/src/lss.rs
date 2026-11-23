@@ -89,6 +89,33 @@ pub fn load_str(file: &str, src: &str, block: Option<&str>) -> Result<Vec<Rule>,
     Ok(rules.into_iter().map(rule).collect())
 }
 
+/// The file's `@theme name` block as a [`Palette`](fulgurite::style::Palette)
+/// — M62/T62.3: what `include_lss_theme!(path, name)` emits, as a value.
+/// The core palette of the same name with each role the block sets laid
+/// over it, in order. The whole file is lowered, so a mistake anywhere in
+/// it is an error here too, as at build time.
+pub fn load_theme(path: impl AsRef<Path>, name: &str) -> Result<fulgurite::style::Palette, LssError> {
+    let path = path.as_ref();
+    let file = path.display().to_string();
+    let src = std::fs::read_to_string(path)
+        .map_err(|e| LssError { messages: vec![format!("{file}: cannot read: {e}")] })?;
+    load_theme_str(&file, &src, name)
+}
+
+/// [`load_theme`], from text already in hand. `file` is only for the
+/// messages.
+pub fn load_theme_str(file: &str, src: &str, name: &str) -> Result<fulgurite::style::Palette, LssError> {
+    let sheet = fulgurite_lss::compile(src)
+        .map_err(|errors| LssError { messages: errors.iter().map(|e| e.at(file)).collect() })?;
+    let theme = sheet.theme(name).map_err(|m| LssError { messages: vec![format!("{file}: {m}")] })?;
+    let base = fulgurite::style::Palette::NAMED
+        .iter()
+        .find(|(n, _)| *n == theme.name)
+        .map(|(_, p)| *p)
+        .unwrap_or_else(|| panic!("fulgurite_shell::lss: the lowering accepted `@theme {}`", theme.name));
+    Ok(theme.roles.iter().fold(base, |p, (r, c)| p.with(role(*r), colour(*c))))
+}
+
 fn rule(r: &lower::Rule) -> Rule {
     let selector = match &r.selector {
         Part::Id(s) => Selector::Id(intern(s)),

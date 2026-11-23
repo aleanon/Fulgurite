@@ -1,5 +1,6 @@
 //! M61/T61.0 gate 2 (`docs/plan-lss.md`): `fail_theme.lss` is refused, and the
-//! message names the file, line and column.
+//! message names the file, line and column. Since M62/T62.3 `@theme` parses,
+//! and this one is refused because `ink` is not a palette role.
 use fulgurite::{include_lss, StaticTree};
 use fulgurite_widgets::ops::Label;
 

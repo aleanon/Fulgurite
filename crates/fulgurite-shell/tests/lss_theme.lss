@@ -1,0 +1,26 @@
+/* M62/T62.3 (docs/plan-lss-selectors.md): a sheet with a theme of each
+ * name, read by tests/lss_theme.rs both ways (`include_lss_theme!` and
+ * `lss::load_theme`) and selected through the agent's `app.setPalette`.
+ * The colours are hex on purpose: the test checks pixels against the
+ * bytes written here, not against either lowering's output, so a swap
+ * inside the lowering cannot agree with itself. */
+@tokens {
+    brand: #2a6df4ff;
+}
+
+@theme light {
+    accent: $brand;
+    on-accent: #ffffffff;
+}
+
+@theme dark {
+    page: #101418ff;
+    accent: #5b8cffff;
+    on-accent: #0a0e18ff;
+}
+
+@theme high-contrast {
+    accent: rgb(0 48 160);
+}
+
+#chip { background: $accent; color: $on-accent; width: 80px; height: 30px; }

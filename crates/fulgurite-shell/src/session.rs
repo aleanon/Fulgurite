@@ -1691,6 +1691,12 @@ impl<A: App, P: RecoverPolicy, I: Invalidation, R: Retention> fulgurite_agent::A
         true
     }
 
+    /// The host's, which its program names (`Program::palettes`,
+    /// M62/T62.3).
+    fn palettes(&self) -> &[(&'static str, fulgurite::style::Palette)] {
+        self.host.palettes()
+    }
+
     /// The window's own route (`Session::compose`): `Host::compose`,
     /// guarded, with the session's measurer untouched — M48/T48.13.
     fn compose(&mut self, c: fulgurite::event::Composition<'_>) -> Option<bool> {

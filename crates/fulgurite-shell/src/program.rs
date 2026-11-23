@@ -638,6 +638,12 @@ pub struct Program<A: App, I: Invalidation = DefaultInval, R: Retention = Defaul
     pub page: Color,
     /// The palette a stylesheet's roles resolve against (M25/T25.11).
     pub palette: Palette,
+    /// The palettes the agent's `app.setPalette` selects by name —
+    /// M62/T62.3 ([`Program::palettes`]).
+    pub palettes: &'static [(&'static str, Palette)],
+    /// Whether the page is the palette's `page` role — M62/T62.3
+    /// ([`Program::page_from_palette`]).
+    pub page_from_palette: bool,
     /// The fill table a node's `Style::background_fill` indexes —
     /// M82/T82.3 ([`Program::fills`]).
     pub fills: &'static [fulgurite::style::Fill],
@@ -769,6 +775,8 @@ where
         page: Color(255, 255, 255, 255),
         palette: Palette::LIGHT,
         fills: &[],
+        palettes: Palette::NAMED,
+        page_from_palette: false,
         backend: Prefer::Auto,
         gpu: GpuOptions::DEFAULT,
         images: None,
@@ -888,6 +896,8 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
             page: self.page,
             palette: self.palette,
             fills: self.fills,
+            palettes: self.palettes,
+            page_from_palette: self.page_from_palette,
             backend: self.backend,
             gpu: self.gpu,
             images: self.images,
@@ -1281,6 +1291,42 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     /// told one with [`Host::lifecycle`].
     pub fn on_lifecycle(mut self, hook: LifecycleHook<A>) -> Self {
         self.on_lifecycle = Some(hook);
+        self
+    }
+
+    /// **The palettes this program answers to by name** — M62/T62.3: the
+    /// names the agent's `app.setPalette { name }` accepts, and the
+    /// palette each selects. [`Palette::NAMED`] (`light`, `dark`,
+    /// `high-contrast`) until a program names its own, which is how a
+    /// `.lss` `@theme` reaches the agent:
+    ///
+    /// ```text
+    /// const THEMES: &[(&str, Palette)] = &[
+    ///     ("light", include_lss_theme!("../app.lss", "light")),
+    ///     ("dark", include_lss_theme!("../app.lss", "dark")),
+    /// ];
+    /// // application(boot).palettes(THEMES)
+    /// ```
+    ///
+    /// It changes which palette is in force only when something selects
+    /// one: the program's own palette ([`Program::palette`],
+    /// [`Program::palette_by`]) is unchanged by it.
+    pub fn palettes(mut self, palettes: &'static [(&'static str, Palette)]) -> Self {
+        self.palettes = palettes;
+        self
+    }
+
+    /// **The page is the palette's `page` role** — M62/T62.3. The window
+    /// clears with [`Program::page`] (or [`Program::page_by`]'s answer),
+    /// which no palette moves, so a theme that sets `page` changed the
+    /// role and not one cleared pixel. With this, the page is whatever the
+    /// palette in force calls `page`, however it came to be in force — the
+    /// program's palette, its key, or the agent's `app.setPalette` — and a
+    /// palette whose page differs repaints the whole surface. It replaces
+    /// [`Program::page_by`]'s key, which it would contradict.
+    pub fn page_from_palette(mut self) -> Self {
+        self.page_from_palette = true;
+        self.page_key = None;
         self
     }
 
@@ -1755,6 +1801,8 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
         let (app, jobs) = (self.boot)();
         let mut host = Host::new(app, self.width, self.height);
         host.set_boot(Rc::clone(&self.boot));
+        host.set_palettes(self.palettes);
+        host.set_page_from_palette(self.page_from_palette);
         host.set_palette(self.palette);
         host.set_density(self.density);
         // Before the sheet, which is cascaded under the palette in force.

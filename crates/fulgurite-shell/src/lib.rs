@@ -482,6 +482,11 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     page_key: Option<Box<dyn program::PageKey<A>>>,
     /// What that key last answered: [`Host::page`].
     page: Option<fulgurite::Color>,
+    /// [`Host::set_palettes`]: the palettes `app.setPalette` selects by
+    /// name — M62/T62.3.
+    palettes: &'static [(&'static str, fulgurite::style::Palette)],
+    /// [`Host::set_page_from_palette`] — M62/T62.3.
+    page_from_palette: bool,
     /// [`program::Program::on_theme`]'s hook — M92/T92.94.
     on_theme: Option<program::ThemeHook<A>>,
     /// [`program::Program::on_lifecycle`]'s hook — M92/T92.54.
@@ -589,7 +594,35 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// session at every present, so a theme switch reaches the clear
     /// colour on the frame that made it.
     pub fn page(&self) -> Option<fulgurite::Color> {
+        if self.page_from_palette {
+            return Some(self.palette.page);
+        }
         self.page
+    }
+
+    /// The palettes this host answers to by name — M62/T62.3, what the
+    /// agent's `app.setPalette { name }` selects from;
+    /// [`fulgurite::style::Palette::NAMED`] until
+    /// [`Host::set_palettes`] (`Program::palettes`) names others.
+    pub fn palettes(&self) -> &'static [(&'static str, fulgurite::style::Palette)] {
+        self.palettes
+    }
+
+    /// Name the palettes `app.setPalette` selects from — M62/T62.3,
+    /// installed by `Program::palettes`. Changes no palette in force.
+    pub fn set_palettes(&mut self, palettes: &'static [(&'static str, fulgurite::style::Palette)]) {
+        self.palettes = palettes;
+    }
+
+    /// **The page is the palette's `page` role** — M62/T62.3, installed by
+    /// `Program::page_from_palette`: [`Host::page`] answers
+    /// the palette in force's `page`, and [`Host::set_palette`] owes the
+    /// whole surface when that changes, as a keyed page does.
+    pub fn set_page_from_palette(&mut self, on: bool) {
+        self.page_from_palette = on;
+        if on {
+            self.page_key = None;
+        }
     }
 
     /// Ask the page's key, and owe the whole surface when it answers a
@@ -1035,6 +1068,8 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             palette_key: None,
             page_key: None,
             page: None,
+            palettes: fulgurite::style::Palette::NAMED,
+            page_from_palette: false,
             on_theme: None,
             on_lifecycle: None,
             lifecycle_seen: [0; 3],
@@ -1081,7 +1116,13 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         if palette == self.palette {
             return;
         }
+        // M62/T62.3: a page that is the palette's moved, and the page is
+        // no node's damage.
+        let page_moved = self.page_from_palette && palette.page != self.palette.page;
         self.palette = palette;
+        if page_moved {
+            self.repaint_all();
+        }
         fulgurite::style::cascade_deep_with(
             self.app.tree_mut(),
             &self.sheet,

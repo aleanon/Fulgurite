@@ -977,7 +977,10 @@ the window crate because the shell is built without debug assertions;
 window),
 and a release window without `reload` links none of it (K3). A cascade
 at compile time is **deferred** (`docs/plan-lss.md` §4). This was
-`docs/plan-lumen-parity.md` Phase C's first half. **AMENDED 2026-11-23 (M62/T62.1, T62.2, T62.4):** the colour functions
+`docs/plan-lumen-parity.md` Phase C's first half. **AMENDED 2026-11-23 (M62/T62.1–T62.4):** an `@theme` block lowers to a
+`Palette` over the core one of its name (`include_lss_theme!`), which a
+program publishes by name for `app.setPalette`
+(`Program::palettes`); the colour functions
 are evaluated at build time, and a colour outside sRGB is an error that
 names the nearest one in it, never clamped in silence; the padding longhands
 compose with the shorthand in declaration order, through a `Patch` that

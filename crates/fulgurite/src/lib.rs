@@ -321,6 +321,32 @@ pub use fulgurite_macros::{App, Reloadable, StaticTree};
 #[cfg(feature = "derive")]
 pub use fulgurite_macros::include_lss;
 
+/// **A `.lss` file's `@theme` block as a `const` [`Palette`](style::Palette)**
+/// — M62/T62.3 (`docs/plan-lss-selectors.md`).
+///
+/// ```text
+/// const DARK: Palette = include_lss_theme!("../app.lss", "dark");
+/// const HC: Palette = include_lss_theme!("../app.lss", "high-contrast");
+/// ```
+///
+/// `@theme dark { accent: #4d7cfe; page: oklch(0.2 0.02 260); }` is the
+/// core's [`Palette::DARK`](style::Palette::DARK) with those two roles set
+/// over it, in order, through [`Palette::with`](style::Palette::with); a
+/// theme is named `light`, `dark` or `high-contrast`, and starts from the
+/// core palette of that name. Each value is a colour — a hex colour, a
+/// colour function or a token — and never another role, since the theme is
+/// what roles resolve against. The name is a string because
+/// `high-contrast` is not an identifier. The path, the tracking and the
+/// errors are [`include_lss!`]'s, and `crate = path` is its last argument
+/// in the same way. **A theme reaches the window two ways**: as the
+/// program's palette (`Program::palette`, `palette_by`), and by name
+/// through the agent's `app.setPalette`, which takes the names the program
+/// publishes (`Program::palettes`). A theme that sets `page` reaches the
+/// cleared pixels only when the program's page follows its palette
+/// (`Program::page_from_palette`).
+#[cfg(feature = "derive")]
+pub use fulgurite_macros::include_lss_theme;
+
 /// **What `#[derive(Reloadable)]` expands through** — M49/T49.9, R5-F8.
 ///
 /// The derive and its `#[reload(..)]` attribute are always registered, so

@@ -151,3 +151,92 @@ fn an_unknown_palette_is_refused_not_ignored() {
     assert_eq!(r["error"]["code"], -32602, "expected invalid params: {r}");
     assert_eq!(h.palette, Some(Palette::LIGHT), "a refused palette still changed the host");
 }
+
+/// A host that publishes palettes of its own — M62/T62.3, as the shell's
+/// session does for a program's `Program::palettes`.
+const BRAND: Palette = Palette::DARK.with(fulgurite::style::Role::Accent, fulgurite::display::Color(1, 2, 3, 255));
+const OWN: &[(&str, Palette)] = &[("light", Palette::LIGHT), ("brand", BRAND)];
+
+struct Themed(Host);
+
+impl AgentHost for Themed {
+    fn input_capacity(&self) -> usize {
+        64
+    }
+    fn tree(&self) -> TreeRef<'_> {
+        self.0.tree()
+    }
+    fn enqueue(&mut self, ev: Event) {
+        self.0.enqueue(ev)
+    }
+    fn pump(&mut self) -> (u64, bool) {
+        self.0.pump()
+    }
+    fn set_palette(&mut self, p: Palette) -> bool {
+        self.0.set_palette(p)
+    }
+    fn palettes(&self) -> &[(&'static str, Palette)] {
+        OWN
+    }
+}
+
+/// A forwarder over another host: `fwd` says whether it forwards
+/// `palettes` — the method a wrapper must not leave to its default.
+struct Forward<'a> {
+    inner: &'a mut dyn AgentHost,
+    fwd: bool,
+}
+
+impl AgentHost for Forward<'_> {
+    fn input_capacity(&self) -> usize {
+        self.inner.input_capacity()
+    }
+    fn tree(&self) -> TreeRef<'_> {
+        self.inner.tree()
+    }
+    fn enqueue(&mut self, ev: Event) {
+        self.inner.enqueue(ev)
+    }
+    fn pump(&mut self) -> (u64, bool) {
+        self.inner.pump()
+    }
+    fn set_palette(&mut self, p: Palette) -> bool {
+        self.inner.set_palette(p)
+    }
+    fn palettes(&self) -> &[(&'static str, Palette)] {
+        if self.fwd {
+            self.inner.palettes()
+        } else {
+            Palette::NAMED
+        }
+    }
+}
+
+/// **The names are the host's** (M62/T62.3): a host's own palette is
+/// selected by its own name, the core's `high-contrast` by default, and a
+/// forwarder that does not forward the list loses the host's names.
+#[test]
+fn set_palette_selects_from_the_palettes_the_host_publishes() {
+    let mut h = Themed(Host::new(Some(Palette::LIGHT)));
+    let r = call(&mut h, "app.setPalette", json!({ "name": "brand" }));
+    println!("brand: {r}");
+    assert_eq!(r["result"]["applied"], true, "{r}");
+    assert_eq!(h.0.palette, Some(BRAND), "the host's own palette was not the one set");
+    let r = call(&mut h, "app.setPalette", json!({ "name": "dark" }));
+    assert_eq!(r["error"]["data"]["known"], json!(["light", "brand"]), "the refusal does not list the host's names: {r}");
+
+    // The default list is the core's three.
+    let mut d = Host::new(Some(Palette::LIGHT));
+    let r = call(&mut d, "app.setPalette", json!({ "name": "high-contrast" }));
+    assert_eq!(r["result"]["applied"], true, "{r}");
+    assert_eq!(d.palette, Some(Palette::HIGH_CONTRAST));
+
+    // Through a forwarder: forwarded, the host's name works; not
+    // forwarded, it is unknown.
+    let mut inner = Themed(Host::new(Some(Palette::LIGHT)));
+    let r = call(&mut Forward { inner: &mut inner, fwd: true }, "app.setPalette", json!({ "name": "brand" }));
+    assert_eq!(r["result"]["applied"], true, "a forwarding host lost the inner host's names: {r}");
+    let r = call(&mut Forward { inner: &mut inner, fwd: false }, "app.setPalette", json!({ "name": "brand" }));
+    println!("unforwarded: {r}");
+    assert_eq!(r["error"]["code"], -32602, "a host that does not forward `palettes` still found `brand`: {r}");
+}

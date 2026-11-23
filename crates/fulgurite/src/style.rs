@@ -906,6 +906,62 @@ impl Palette {
         on_danger: crate::display::Color(0x1a, 0x0a, 0x0a, 255),
     };
 
+    /// **The high-contrast palette** — M62/T62.3: black on white, every
+    /// pair a user reads at **7:1 or more** (WCAG 1.4.6, AAA), where
+    /// [`Palette::LIGHT`] and [`Palette::DARK`] hold 4.5:1. Which pairs are
+    /// read, and their ratios, are a gate:
+    /// `crates/fulgurite-shell/tests/palette_contrast.rs` names each pair
+    /// and measures it with the shell's contrast helper. `track`,
+    /// `placeholder` and the translucent `scrim` are no text's ground and
+    /// are not held to it.
+    pub const HIGH_CONTRAST: Palette = Palette {
+        page: crate::display::Color(0xff, 0xff, 0xff, 255),
+        surface: crate::display::Color(0xf2, 0xf2, 0xf2, 255),
+        control: crate::display::Color(0x3b, 0x3b, 0x3b, 255),
+        text: crate::display::Color(0x00, 0x00, 0x00, 255),
+        muted: crate::display::Color(0x33, 0x33, 0x33, 255),
+        accent: crate::display::Color(0x00, 0x40, 0xb0, 255),
+        on_accent: crate::display::Color(0xff, 0xff, 0xff, 255),
+        focus: crate::display::Color(0x00, 0x00, 0x00, 255),
+        raised: crate::display::Color(0xff, 0xff, 0xff, 255),
+        border: crate::display::Color(0x00, 0x00, 0x00, 255),
+        track: crate::display::Color(0xbd, 0xbd, 0xbd, 255),
+        placeholder: crate::display::Color(0xd9, 0xd9, 0xd9, 255),
+        scrim: crate::display::Color(0, 0, 0, 170),
+        danger: crate::display::Color(0xa1, 0x00, 0x00, 255),
+        on_danger: crate::display::Color(0xff, 0xff, 0xff, 255),
+    };
+
+    /// **The core's palettes by name** — M62/T62.3: what a host publishes
+    /// for the agent's `app.setPalette` when its program names none of
+    /// its own (`Program::palettes`), and the base each `.lss` `@theme`
+    /// block of the same name starts from.
+    pub const NAMED: &'static [(&'static str, Palette)] =
+        &[("light", Palette::LIGHT), ("dark", Palette::DARK), ("high-contrast", Palette::HIGH_CONTRAST)];
+
+    /// This palette with `role` set to `c` — M62/T62.3, what a `.lss`
+    /// `@theme` block lowers to, one call per role it names.
+    pub const fn with(mut self, role: Role, c: crate::display::Color) -> Palette {
+        match role {
+            Role::Page => self.page = c,
+            Role::Surface => self.surface = c,
+            Role::Control => self.control = c,
+            Role::Text => self.text = c,
+            Role::Muted => self.muted = c,
+            Role::Accent => self.accent = c,
+            Role::OnAccent => self.on_accent = c,
+            Role::Focus => self.focus = c,
+            Role::Raised => self.raised = c,
+            Role::Border => self.border = c,
+            Role::Track => self.track = c,
+            Role::Placeholder => self.placeholder = c,
+            Role::Scrim => self.scrim = c,
+            Role::Danger => self.danger = c,
+            Role::OnDanger => self.on_danger = c,
+        }
+        self
+    }
+
     /// The colour this palette gives `role`.
     pub const fn get(&self, role: Role) -> crate::display::Color {
         match role {

@@ -889,21 +889,18 @@ impl Agent {
             // spell; `applied: false` from a host that cannot, so a caller
             // does not mistake "unsupported" for "done".
             "app.setPalette" => {
+                // **The names are the host's** (M62/T62.3): a program
+                // publishes its palettes (`Program::palettes`), so a `.lss`
+                // theme and `high-contrast` are selectable; this was a
+                // literal match on `light` and `dark`.
+                let known: Vec<&str> = host.palettes().iter().map(|(n, _)| *n).collect();
                 let name = params.get("name").and_then(Value::as_str).ok_or((
                     INVALID_PARAMS,
                     "missing `name`".into(),
-                    json!({ "known": ["light", "dark"] }),
+                    json!({ "known": known }),
                 ))?;
-                let palette = match name {
-                    "light" => fulgurite::style::Palette::LIGHT,
-                    "dark" => fulgurite::style::Palette::DARK,
-                    other => {
-                        return Err((
-                            INVALID_PARAMS,
-                            format!("unknown palette `{other}`"),
-                            json!({ "known": ["light", "dark"] }),
-                        ))
-                    }
+                let Some(&(_, palette)) = host.palettes().iter().find(|(n, _)| *n == name) else {
+                    return Err((INVALID_PARAMS, format!("unknown palette `{name}`"), json!({ "known": known })));
                 };
                 let applied = host.set_palette(palette);
                 let host_frame = host.pump().0;
@@ -2306,6 +2303,17 @@ pub trait AgentHost {
     /// agent comes to believe a window changed when it did not.
     fn set_palette(&mut self, _palette: fulgurite::style::Palette) -> bool {
         false
+    }
+
+    /// **The palettes `app.setPalette` selects from, by name** —
+    /// M62/T62.3. [`Palette::NAMED`](fulgurite::style::Palette::NAMED) by
+    /// default, the core's three, so a host with no list of its own
+    /// answers the names it always did and `high-contrast` besides. A host
+    /// whose program names its palettes answers those: the shell's session
+    /// returns `Host::palettes`. **A forwarding host must forward this**,
+    /// or the agent selects the core's palette under a theme's name.
+    fn palettes(&self) -> &[(&'static str, fulgurite::style::Palette)] {
+        fulgurite::style::Palette::NAMED
     }
 
     /// Route one input-method step to the focused node — M48/T48.13, the
