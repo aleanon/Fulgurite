@@ -151,3 +151,104 @@ swapped in `app.lss` — 6,768 px apart at −3, 3,994 at 7, 0 at 0.
 
 Non-test `app.rs`: 249 → 209 lines, plus `app.lss` at 80 (most of it the
 header that says where it differs from Lumen's, and why).
+
+## M62 — the baselines (T62.0, 2026-11-23)
+
+`docs/plan-lss-selectors.md` owns M62's kill rules (§5, as §7.2 re-scoped
+them); this section owns their baselines, taken at `235c84bd` (M93 closed
+at `194263d4`; the code is `2839cacd`'s, plus the arms). **Every timing
+below was taken LOADED or near it**: other agents were building
+throughout, and the machine never went under a 1-minute load of 5. Each
+row says its load. The cascade and hover rows are on the thread's CPU
+clock, which preemption does not move; K2 is a wall-clock build time and
+is the most exposed.
+
+### K62.1 and K62.2 — `benches --bin cascade`, the `k62.*` rows
+
+`bench_cpu` (`CLOCK_THREAD_CPUTIME_ID`), 21 blocks of about 950 calls,
+the median of each invocation; eight invocations under `just bench-lock`
+(load 7.8 before, 7.3 after; per-row loads 4.9 to 8.0). ns per cascade,
+min / median / max of the eight medians:
+
+| row | tree | sheet | min | median | max |
+|---|---|---|---:|---:|---:|
+| `k62.1 Ten10 2 Kind` | Ten10 (no ids, no classes) | 2 `Kind` | 15,330.4 | **15,620.4** | 18,563.4 |
+| `k62.1 Ten10 showcase-shaped` | Ten10 | 24 `Id` + 3 `Kind` | 19,665.8 | **20,239.9** | 21,511.1 |
+| `k62.1 Named10 6 simple` | Named10 | 2 `Id`, 2 `Class`, 2 `Kind` | 28,083.1 | **28,609.8** | 28,884.6 |
+| `k62.2 Named10 111 simple` | Named10 | 90 `Id`, 16 `Class`, 5 `Kind` | 124,693.3 | **125,750.2** | 126,852.3 |
+
+`Named10` is Ten10's shape node for node (901 nodes) with ids and
+classes: 580 nodes carry an id (64%; the showcase's table is 189 of 293,
+65%) and 740 a class (the showcase has 9 classed nodes; denser on
+purpose, so a class part is tested and not skipped). The six-rule sheet's
+rules each match nodes (370, 40, 160, 50, 160 and 10 of 901); of the 111,
+34 match, for 2,308 (node, rule) matches — the other 77 name ids and
+classes the tree lacks, as a real sheet styles screens that are not
+showing. The bench prints both, so an arm whose rules match nothing is
+visible.
+
+**What the arm can see** (injection, `235c84bd`'s commit body): 64
+`black_box` per `Id`/`Class` test in `style::matches` moves the Named10
+rows +40% and 3.8x and the two Ten10 rows +9% and +10%, because a Ten10
+node skips those levels. Eight `black_box` moved the 111-rule row +9% and
+left the six-rule row inside its spread: that row resolves about a 10%
+change.
+
+### K62.3 — the showcase's hover frame (`showcase`, `mod k62_hover`)
+
+The Button demo, the pointer moving between `#d_button_a` and
+`#d_button_b`, whole pump time on the CPU clock, the two arms interleaved
+round by round (8 rounds of 200 frames, median per round, three
+invocations under `just bench-lock`, load 7.1 to 7.4). Both arms are one
+binary, so they share the core's `transitions` setting, which
+`fulgurite-shell` enables: the shade blends in both. µs per frame:
+
+| arm | invocation 1 | 2 | 3 |
+|---|---:|---:|---:|
+| `hover-dim` (today: a paint-time dim) | 2.30 | 2.28 | 2.35 |
+| `re-cascade` (proxy: `cascade_wid_with` on both buttons against the 130-rule sheet plus a recolouring rule, and `Host::invalidate`) | 4.57 | 4.48 | 4.57 |
+| ratio of medians (bound 1.5) | **1.99** | **1.97** | **1.95** |
+
+**A proxy, not a firing**: `:hovered` does not exist yet, and K62.3 is
+judged at T62.7 on the path it builds. What the proxy says is that the
+naive mechanism — a scoped re-cascade of each node whose hover changed,
+against the whole sheet — costs about one hover frame again on this
+sheet, so T62.7 should expect §2.3's fallback (colour-only state rules
+lower to the paint-time dims) unless its re-cascade walks only the
+sheet's state rules.
+
+### K2 — build time, at M62's start
+
+`just bench-lock ./scripts/lss_build_cost.sh 8`, LOADED (load 8.9
+before, 8.0 after):
+
+| crate | hand | const | macro | `include_lss!` adds | of which checks | of which the macro |
+|---|---:|---:|---:|---:|---:|---:|
+| tally (30 checks) | 576 ms (502–640) | 545 ms (512–616) | 549 ms (523–583) | −28 ms | −32 | +4 |
+| showcase (58 checks) | 1,584 ms (1,534–1,669) | 1,651 ms (1,588–1,755) | 1,645 ms (1,613–1,693) | **+60 ms** | +66 | −6 |
+
+**K2 holds at +60 ms of 100**, so T62.5–T62.7's added checks have about
+40 ms between them on the showcase (T91.42 read +70, quiet; this is a
+loaded reading inside that one's spread). The tally's delta is inside
+every arm's spread. Absolute times are about 1.7x T91.42's: the load.
+
+### The firmwares and the stack, at M62's start
+
+`just firmware-delta 2839cacd print`, the `size` profile (D15), the work
+tree at `235c84bd` (its changes touch no firmware): B, identical on both
+sides.
+
+| firmware | `.text` | `.rodata` |
+|---|---:|---:|
+| `firmware` | 16,978 | 11,476 |
+| `firmware_interactive` | 35,208 | 14,112 |
+| `firmware_bind` | 21,356 | 12,152 |
+| `firmware_cascade` | 19,072 | 12,292 |
+| `firmware_timer` | 20,684 | 11,736 |
+| `firmware_partial` | 37,896 | 12,456 |
+
+`just stack`, `size` profile: cold frame 1,288 B, warm 1,120, typed char
+820, bound update 576, timer session 1,440, band walk 1,256, partial
+update 2,200 / 2,312 (bound 4,096 each); the depth sweep 1,216 / 1,504 /
+1,792 / 2,016 B at depths 3 to 6. Each Part B task reads both against
+these (§7.2 item 4).

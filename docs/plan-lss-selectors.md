@@ -132,6 +132,27 @@ Committed ignored (`red until T62.n`), with their red output. One per
 task below, plus K62.1–K62.3's arms in `benches --bin cascade`, with
 baselines recorded at `7d58aad`.
 
+**Built 2026-11-23** (`235c84bd`; the baselines are in
+`docs/results-lss.md`, "M62 — the baselines"):
+
+- **The arms.** K62.1's and K62.2's are `benches --bin cascade`'s `k62.*`
+  rows, on `Named10`, a 901-node tree with ids and classes (§7.2 item
+  6), timed on the thread's CPU clock and printing what each rule
+  matched. K62.3's is in the showcase, not the cascade bench, because it
+  is a whole-pump reading on the showcase (`mod k62_hover`, release,
+  ignored). Until `:hovered` exists its second arm is a **proxy**, a
+  scoped re-cascade of the two hovered buttons against the whole sheet;
+  it reads about 1.97x against K62.3's 1.5. That is not a firing, but
+  T62.7 should know it before it builds.
+- **The gates.** Part A's four are in `crates/fulgurite-lss/src/tests.rs`
+  as `t62_*`, ignored with their red, and each task removes its own
+  `#[ignore]`. T62.2's red found that the parser refuses `,` inside a
+  function, so §7.3 item 11's "the parser needs no change" holds only
+  for the space-separated form. **No gates were written for T62.5 to
+  T62.7.** Their design record is being written separately, and writing
+  their gates before it settles §7.4's questions would fix answers it
+  has not given.
+
 ### Part A — syntax over what exists
 
 #### T62.1 — padding longhands
