@@ -1,0 +1,568 @@
+# Decision: M62 Part B — compound selectors, combinators, `:state`
+
+*2026-11-23. The design record `docs/plan-lss-selectors.md` §7.4 asks
+for before T62.5, T62.6 and T62.7 are built. Written from the code at
+`2839cacd`. It changes no crate code. Its numbers come from throwaway
+probes built in a scratch copy of that commit (§0), and each task below
+says which of them its build must take again under the plan's own rules.
+T62.0 (`235c84bd`, `9289dfbc`) and T62.4 (`47939c6b`) landed while it
+was being written. Their baselines agree with the probe's HEAD row (§0),
+and §3.4 and §6 cite T62.0's K62.3 proxy and K2 margin.*
+
+**Names.** A name that does not exist in the code yet appears only
+inside a fenced `text` block or in plain words, never in backticks
+(`scripts/check_doc_identifiers.sh`). The building task picks the final
+names.
+
+**Paths are shortened.** `core/` is `crates/fulgurite/src/`, `macros/`
+is `crates/fulgurite-macros/src/`, `lss/` is `crates/fulgurite-lss/src/`
+and `shell/` is `crates/fulgurite-shell/src/`.
+
+## The decisions in brief
+
+| task | question | decision | the number it rests on |
+|---|---|---|---|
+| T62.5 | how the cascade orders and skips multi-part rules | **specificity is resolved when the sheet is built.** A sheet is in ascending specificity, stably, and the cascade walks it once per node in order. `include_lss!` and the run-time reader sort. A hand-written sheet out of order is refused when it is built | firmware_interactive +132 B (K4: 550 B); the simple-sheet cascade ×0.78–0.84 of today's |
+| T62.6 | a combinator across a `Repeat`/`List` row | **pass the arena owner's position into the arena cascade** (option a), so the chain continues from the template's root to the owner and up the main table | option (a) over (b): 0 B on every gated firmware, +36 to +56 B on the `alloc` tier (a record), +50 ns per template cascade; the chain matcher itself is +224 B (K4: 550 B); a descendant sheet ×1.42–1.49 (K62.2: 2×) |
+| T62.7 | `:state` on rows | **v1 is main-table nodes only**, split as planned: input states (T62.7a), then widget states (T62.7b). A state rule whose subject names only a row template is refused at build time | an arena's style row is per *template*, so a row's state cannot be a style without per-instance rows: 84 B × template nodes × materialized rows, against 84 B × template nodes today |
+
+Three owner questions are in §4. Two findings made on the way, both
+about gates, are in §5.
+
+## 0. The probes
+
+A copy of `2839cacd` (`git archive`) in the session's scratch
+directory, with a separate target directory. `core/style.rs` was edited
+there to add a complex-selector variant, a matcher for compounds and
+child and descendant chains, and four designs for the ordering loop
+(§1.2). A random-sheet test and a timing binary went beside it. Nothing
+of it is in the repository.
+
+- **Firmware.** `.text` and `.rodata` of the six gated firmwares, on the
+  `size` profile (M92's D15), with `scripts/lib/firmware.sh`'s own
+  `firmware_build`, plus `firmware_cascade` and `firmware_interactive`
+  built with `alloc-tier` as a record. Only `firmware_interactive` and
+  `firmware_cascade` cascade. The other four (`firmware`,
+  `firmware_bind`, `firmware_timer`, `firmware_partial`) read the same
+  bytes as HEAD in every variant. `.rodata` moved by 0 B, or by +8 B
+  where a design added a table: the complex variant holds a
+  `&'static` pointer, so `Selector` stays 24 B on the host and 12 B on
+  the target, and no simple rule grows.
+- **Ordering.** 4,000 random sheets of 1 to 40 rules, mixing the four
+  simple selectors with compounds and chains of up to two steps, on a
+  two-level tree with repeated ids and classes. The reference is
+  independent of the crate: rules stably sorted by specificity, and a
+  matcher that searches the ancestor list position by position. The
+  test asserts the reference and the crate's matcher agree on every
+  rule and node, and that the final style agrees. It exercised 55,031
+  complex matches, 35,267 of them at a key equal to a simple
+  selector's (asserted above 1,000 and 100). Five injections each went
+  red: dropping the class-skip exception (case 8), dropping the id-skip
+  exception (case 0), treating `>` as descendant (case 1, by the
+  matcher assertion), walking the band between two tiers in declaration
+  order (case 15), and classing every complex rule as a band (case 4).
+  The crate's own `cascade_levels`, `cascade_deep`, `cascade_hidden`,
+  `duplicate_id_cascade`, `scoped_cascade` and `sheet_lint` tests passed
+  on every variant.
+- **Timing.** One binary, with HEAD's `cascade_range` copied in beside
+  the new one, so the arms share a process and a tree. A 741-node tree
+  of ten blocks of cards of rows, with ids and classes at every level.
+  Each arm runs in blocks on the thread's CPU clock, the arms
+  interleaved block by block, 41 blocks, median taken. **The machine was
+  loaded** (1-minute load 8 to 15, other agents building) through all
+  three runs. So the figures below are ratios between interleaved arms
+  on the CPU clock, which agreed across the three runs to within 0.02.
+  They are a design's evidence and not a kill rule's reading: K62.1,
+  K62.2 and K62.3 are still read by their tasks on a quiet machine
+  (§7.2 item 9).
+
+## 1. T62.5 — compound selectors
+
+### 1.1 The facts
+
+`cascade_range` (`core/style.rs`) runs one pass per specificity level
+over a `u8` bitmask built from `Selector::specificity`, which is 0 to 3.
+It drops the `Id` pass for a node without an id unless the sheet holds
+an `Id("")`, and the `Class` pass for a node without classes. The rules
+of the three lower levels are listed once in `LOW_RULES` (32 indices,
+64 B of stack), so a node walks them without stepping over the `Id`
+rules. All three rely on a rule having exactly one part. A compound
+`#card.wide` is both an id rule and a class rule, and a tuple of
+(ids, classes, kinds) has more than four values.
+
+### 1.2 The options, and what each cost
+
+Every option uses the same representation (§1.3) and the same matcher.
+They differ only in how a node meets the rules in order.
+
+| | design | firmware_interactive `.text` | firmware_cascade `.text` | simple-sheet cascade |
+|---|---|---|---|---|
+| HEAD | four tiers | 35,208 B | 19,072 B | 1.00 |
+| O1 | the sheet's distinct keys, sorted into a 16-entry array per cascade, with per-level skip flags | +692 B (levels alone), **+852 B** with the compound matcher | +894 B, **+1,042 B** | not timed |
+| O2 | today's four tiers kept; complex keys between two tiers walked by a cold function after each tier, ascending by scan | +592 B, **+744 B** | +492 B, **+640 B** | not timed |
+| O3 | the sheet is walked in order when it is sorted; an unsorted sheet takes an exact cold fallback that scans for each next key | +180 B, **+340 B** | +182 B, **+330 B** | sorted ×0.78 (6 rules), ×0.84 (111 rules); **unsorted ×5.67–5.73** |
+| O4 | the sheet is walked in order, and an unsorted sheet is refused when it is built | −28 B, **+132 B** | −50 B, **+98 B** | ×0.78 (6 rules), ×0.84 (111 rules) |
+
+The bold figure is T62.5's whole cost: the ordering, the variant and
+the compound matcher. A single-loop variant of O2, which walks one key
+at a time, read +560 and +712 B and is not a separate option.
+
+**Thresholds.** K4 is 550 B per task on `firmware_interactive`, unless
+a task writes its own bound (plan §7.2 item 4). K62.1 is a sheet with no
+compound, combinator or state "within its own run-to-run spread of the
+baseline".
+
+**Verdict.** O1 and O2 exceed K4 with the compound matcher alone,
+before T62.6 adds the chain (+224 B more in every design). O3 and O4
+fit. O4 is the smaller by 208 B and has no slow path. Both run a simple
+sheet faster than today, because a node walks the sheet once rather
+than once per tier. That is a speed-up, which K62.1 does not forbid: it
+reads one-sided as a stop, as K82c was read. **O4 is the decision**,
+with O3 as the fallback if the owner refuses the break (§4, Q1).
+
+The noise in these bytes is real, and §5 item 2 records it.
+
+### 1.3 The design a builder follows
+
+**Representation.** `Selector` keeps its four variants and gains one
+holding a `&'static` reference to a complex selector:
+
+```text
+Selector::Complex(&'static Complex)
+Complex { subject: &'static [Simple], ancestors: &'static [Step], key: u16, needs: u8 }
+Simple  = Id(&str) | Class(&str) | Kind(&str) | Any          (and State(u16) at T62.7)
+Step    { combinator: Child | Descendant, parts: &'static [Simple] }   nearest ancestor first
+Complex::new(subject, ancestors)  — a const fn that computes key and needs
+```
+
+- The reference keeps `Selector` at its present size, so a sheet
+  without a compound links the same `.rodata` (K1's "as before" claim,
+  §7.2 item 4). The probe read 0 B.
+- `key` and `needs` are computed by the const constructor, never per
+  node. The fields are private, so a hand-written selector cannot carry
+  a key that disagrees with its parts. `include_lss!` emits
+  `Selector::Complex(&Complex::new(&[..], &[..]))` inside its `const`.
+  The probe compiled that form in a `const` sheet.
+- A compound of one part lowers to the simple variant, and `*` inside a
+  compound of other parts is dropped by the lowering. So K1's parity
+  and every sheet written today are untouched.
+
+**Specificity.** `key` packs (ids, classes and states, kinds) at five
+bits each, saturating at 31: `Id` is `1 << 10`, `Class` is `1 << 5`,
+`Kind` is 1 and `Any` is 0. So the integer order is the tuple's order,
+and the four simple selectors keep today's relative order. The
+lowering refuses a selector with more than 31 parts of one class, so
+saturation can reach only a hand-written selector, and its rustdoc says
+so. `Selector::specificity` returns the key, and its one caller outside
+the core (`examples/showcase`, `max_by_key`) is unaffected.
+
+**Ordering is a property of the sheet.**
+- The cascade walks a node's rules in sheet order. A sheet is in
+  ascending key, and rules of equal key keep their declaration order.
+  For a simple sheet this is exactly today's order, which is a stable
+  sort by tier. So putting a sheet in order is a stable re-sort that
+  changes no style, and the gate below proves that for every sheet in
+  the repository.
+- `include_lss!` sorts the selected block's rules (top-level rules,
+  then the `@sheet` block's, then a stable sort), so a block rule tied
+  with a top-level one still wins, as `lss/lower.rs` promises. The
+  run-time reader runs the same sort, and the two stay equal by value
+  (`crates/fulgurite-lss/tests/lss_parity.rs`).
+- A hand-written sheet passes through a constructor that checks the
+  order, as a `const fn`. Out of order it panics, so a `const` sheet
+  fails to compile at the line that builds it, naming the two rules
+  out of order. A sheet built at run time is sorted where a host takes
+  it (`Host::set_stylesheet` and the `style_by` sheets). The type change
+  makes every cascade entry take the checked form. `Stylesheet` is
+  today an alias for `&[Rule]`, which has no place to hold a check. D4
+  makes the break free. There are 553 `Rule::new` calls in 144 files.
+  The compiler lists every unsorted `const` one, and the
+  existing-sheets gate compares the rest.
+
+**Skipping, and what `LOW_RULES` lists.**
+- A rule *needs an id* when its **subject** compound has a non-empty
+  `Id` part, and *needs a class* when its subject has a `Class` part.
+  An ancestor's parts do not count: `#card .row` needs a class and no
+  id.
+- `LOW_RULES` lists the rules that need no id, in sheet order, up to
+  32. That is today's list, plus any complex rule that needs no id.
+- A node without an id walks that list, and any other node walks the
+  whole sheet. A sheet with more than 32 such rules walks the whole
+  sheet for every node, as today.
+- Within either walk, a rule that needs a class is passed over for a
+  node without classes, by one byte test.
+- `Id("")` needs no id, so it is on the list and still matches every
+  unnamed node, which is the reason `empty_id` exists today.
+- The `levels` mask and the per-level skip go: their job (never testing
+  an `Id` rule against an unnamed node) is the list's.
+
+**Matching.** `matches` keeps its four simple arms inline. The complex
+arm calls an out-of-line matcher: all subject parts on the node, then
+the steps right to left, with backtracking for a descendant step
+(§2.3). The matcher takes the node's position, not its descriptor,
+because a chain reads its ancestors' descriptors and seeds:
+
+```text
+Pos { table: &[NodeDesc], seeds: &[Seed], i: usize, outer: Option<&Outer> }   (outer: §2.3)
+```
+
+**The run-time reader** (`shell/lss.rs`) interns a complex selector as
+it interns a name. Its parts, its steps' part slices, the step slice
+and the complex value are each leaked once and kept in a set keyed by
+value, so a session leaks what its distinct selectors need, not what
+its saves need. The module note says so. `crates/fulgurite-lss/tests/hostile.rs`
+gains compound and chain cases, including the part-count refusal, and
+the shell's refusal-parity test gains the same.
+
+**The compile-time tree check** (`macros/lss.rs`, `tree_checks`)
+asserts every `#id` and `.class` part of every compound and every step
+against the lists it already builds (`wids_of`, `classes_of`, then
+`ARENA_NAMES`). It adds one list read per distinct name and no table
+walk, so K2's cost grows by the distinct names, as T91.42's did. It
+does not check that a compound's parts meet on one node. That needs a
+table walk per compound in `const` evaluation, which is the cost
+T61.4's lists were built to avoid, and `W1010` reports it anyway: the
+lint calls `matches`, so a compound whose parts never co-occur is
+`Unmatched` on the first set sheet. A kind part stays with `W1010`, as
+today. T62.5 re-measures K2 (§7.2 item 8), and if the check fits the
+margin it may add the co-occurrence assertion. It must not add the
+assertion without that measurement.
+
+### 1.4 The gate, and the injections it must survive
+
+These extend the gates that exist (protocol rule 1). They go in
+`crates/fulgurite/tests/cascade_levels.rs` unless marked otherwise.
+
+| gate | injection that must turn it red |
+|---|---|
+| `.value.pos` matches only the node with both classes | match a compound on any one part |
+| `#card.wide` beats `#card` in either declaration order, and `button.primary` beats `.primary` | compute the key from the first part only |
+| a compound with an id part, on a node that has the id and lacks its other part, does not apply (§7.4 item 14) | match a keyed compound on its id part alone |
+| the random-sheet reference test of §0, ported: an independent matcher and a stable sort, asserting its setup counts | each of §0's five injections, which went red in the probe |
+| T92.63's three injection tests stay red under their own injections | as written |
+| every sheet the repository builds (showcase, tally, `fixtures/embedded`, the benches' and tests' sheets reachable from one list) cascades to identical `Style`s under the new loop and under a copy of HEAD's tier loop frozen into the test | the copy and the new loop share code (the copy is HEAD's, in the test file, and calls nothing the new loop calls) |
+| an unsorted `const` sheet fails to compile, naming both rules; the same rules sorted compile (both directions, a `.stderr` pin) | make the constructor's check accept anything |
+| `fail_compound.stderr` becomes an accepting test, and a compound naming an absent class fails at `file:line:col` | drop the per-part loop in `tree_checks` |
+
+`scripts/check_derive_errors.sh` keeps the pin set honest.
+**K62.1** is read here, on T62.0's `k62.*` rows of `benches --bin cascade`
+(the 901-node `Named10`), against the baselines in `docs/results-lss.md`,
+"M62 — the baselines". **K4** is read with `just firmware-delta` on the
+`size` profile, and the probe predicts +132 B. `just stack` is §5 item 1.
+
+## 2. T62.6 — combinators
+
+### 2.1 The facts
+
+`cascade_arenas` cascades each arena with `cascade_with` over the
+arena's own table, so a row's `parent` chain ends at the template's
+root (`NO_PARENT`). An arena's style row is one per *template*
+(`Arena::ensure_style`), and every instance of a template has the same
+owner. So the chain from a template node through its owner and up the
+main table is the same for every row. A combinator that crosses the
+boundary is therefore sound per template, which is the only grain an
+arena is styled at. Arenas nested inside a template are not cascaded
+at all, which is the existing limit `cascade_arenas` records, and this
+decision does not change it.
+
+`include_lss!` accepts a name only a template carries (`ARENA_NAMES`,
+M91/T91.42). So `#list > .row`, with `.row` on a row template and
+`#list` on the `Repeat`, compiles today's checks and would never match
+under an arena-local chain. That is the shape T91.42 refused: a rule
+that styles nothing.
+
+### 2.2 The options, and what each cost
+
+- **(a) Pass the owner's position into the arena cascade.**
+  `cascade_arenas` already runs inside a loop that knows the owner's
+  main-table index `i` (`cascade_deep_with`, `cascade_arenas_marked`,
+  `cascade_roots`), and the lint's arena loop knows it too. The arena's
+  cascade gets the owner's table, seeds and index. When a chain walks
+  off the template's root, it continues at the owner.
+- **(b) Refuse at build time a combinator whose subject is a template
+  name and whose steps reach outside it.** This needs a new `const`
+  check per chain rule that evaluates the chain inside each template's
+  table. It cannot see a kind part, because `NodeDesc` carries no kind,
+  and it cannot see a hand-written or run-time sheet. `W1010` would
+  catch the rest at run time, as `Unmatched`.
+
+| | gated firmwares | `alloc`-tier `firmware_cascade` / `firmware_interactive` | arena template cascade (4 nodes, 3 rules, owner at depth 3) |
+|---|---|---|---|
+| chain matcher alone, over the compound (both options) | +224 B `firmware_interactive`, +228 B `firmware_cascade` (O4) | +228 B / +226 B | — |
+| (a) over (b) | **0 B on all six** | +36 B / +40 B (O4); +40 to +56 B in the other designs | 103–105 ns → 153–156 ns, **+50 ns per template cascade** |
+
+The gated firmwares are the leaf tier, where there are no arenas, so the
+owner parameter is never anything but none and folds away. The arena
+cascade runs when a sheet is set and when an arena is new (M53/T53.2),
+never per frame. So +50 ns is paid per template per sheet change, not
+per frame.
+
+The descendant sheet, K62.2's shape on the probe tree, ran at ×1.49 with
+`.block #id` and ×1.42–1.45 with `.card #id`. The sheet was 111 rules,
+with every live id rule behind one descendant step, against the same
+sheet simple. The two sheets styled the tree identically (asserted).
+
+**Thresholds.** K4, 550 B. K62.2, 2×. No written bound for the `alloc`
+tier, which `scripts/check_text.sh` records and does not gate.
+
+**Verdict: (a).** It is the only answer under which a rule that looks
+right works. It costs nothing a gated firmware can see. It needs no new
+build-time check, so K2 does not move. And it makes the arena half of
+the lint correct for free. (b) would refuse a rule a reader expects to
+work, and it could refuse only the part of the problem the build can see.
+
+### 2.3 The design a builder follows
+
+- The probe's position type carries an optional outer position:
+  `Outer { table, seeds, owner }`. Its parent step returns the parent in
+  the same table, or the owner when the parent is `NO_PARENT` and there
+  is an outer position. The outer position's own outer is none, which
+  is the nested-arena limit, stated in the rustdoc.
+- `cascade_arenas` takes the owner's table, seeds and index from its
+  callers. The arena cascade runs `cascade_range` with that outer
+  position. The main-table cascade passes none.
+- `lint_sheet_deep` visits arena nodes with the same outer position.
+  Otherwise it reports a crossing rule as `Unmatched`, which is a
+  `W1010` false positive.
+- **Matching is right to left with backtracking.** For each step, walk
+  up from the current node: a child step tests the parent only, and a
+  descendant step tries each ancestor whose compound matches and
+  recurses on the rest. A greedy walk is wrong for `.x > .y .z` when the
+  nearest `.y` ancestor has no `.x` parent and a farther one does.
+- **A chain has at most 8 steps.** Recursion depth is the step count, so
+  the cap bounds the matcher's stack on every target. The lowering
+  refuses a ninth step at `file:line:col`, and the const constructor
+  panics on one.
+- `cascade_subtree`'s rustdoc says it is sound because every selector is
+  node-local. With combinators that changes: a node's style reads its
+  ancestors' ids, classes and kinds, which are static. So a scoped
+  re-cascade of a contiguous range still cannot disagree with a full
+  one, as §7.4 item 15 says. The rustdoc changes in the same commit, as
+  it demands. There is no sibling combinator, and the argument needs
+  there to be none, so the rustdoc says that too.
+- The tree check asserts every step's names, as in §1.3.
+
+### 2.4 The gate, and the injections it must survive
+
+| gate | injection |
+|---|---|
+| `#card > .row` does not match a `.row` two deep, and `#card .row` does | treat `>` as descendant (red in the probe, case 1) |
+| `.x > .y .z`, where only a farther `.y` has an `.x` parent, matches | a greedy walk that stops at the first matching ancestor |
+| `#list > .row` styles every row of a `Repeat`, and `#list .cell` styles a node inside the row template (`crates/fulgurite/tests/cascade_deep.rs`) | pass no owner into `cascade_arenas` |
+| the lint is silent on those two rules (`crates/fulgurite/tests/sheet_lint.rs`), and reports `#nothere .row` as `Unmatched` | visit arenas without the owner in `lint_sheet_deep` |
+| a `cascade_subtree` of a range whose rules' ancestors lie outside it agrees with the debug witness (`crates/fulgurite/tests/scoped_cascade.rs`) | stop the chain walk at the range's root |
+| 8 steps compile and 9 are refused, with a `.stderr` pin | drop the cap |
+
+**K62.2** is read here, on T62.0's `Named10` 111-rule row and its
+descendant twin, which T62.6 adds. **K4**: the probe predicts +224 B.
+
+## 3. T62.7 — `:state`
+
+### 3.1 The facts
+
+- **A row's style is its template's.** `Arena::ensure_style` keeps one
+  `Style` per template node, shared by every instance, and
+  `cascade_deep`'s rustdoc says per-instance styling "would need
+  per-instance rows … neither exists". So `.row:hovered` cannot be a
+  style for one row. Hover on a row is `InputState::hover_inner`, an
+  `Inner` of row and template node, and nothing in the cascade can key a
+  style on it.
+- **Input states already have per-node bits on the main table.**
+  `NodeState` carries `hovered`, `pressed` and `focused`. `set_hovered`,
+  `release_press` and the focus publish write them, at most two writes
+  each (M44/T44.6), and `InputState::focus_visible` says whether the
+  focus came from the keyboard. These are the bits `hover_dim` and
+  `pressed_dim` shade from (`ops::shaded`).
+- **`NodeState` has no spare byte.** Its fields add up to its 88 B, and
+  88 B is the budget (D4), so a widget-state bitset cannot live there.
+- **The debug witness.** `cascade_roots` runs a full `cascade_with` in
+  debug `alloc` builds on every scoped call, and compares every style
+  outside the range.
+- **`observe` is a core feature** with serde dependencies. A state
+  query the cascade reads cannot be behind it.
+
+### 3.2 The options
+
+- **Main-table v1.** State rules match main-table nodes only, and a state
+  rule whose subject names only a row template is refused at build time.
+- **Rows planned explicitly.** Per-instance style rows for arenas, and a
+  re-cascade keyed by `hover_inner`. The price is structural, not a
+  probe figure:
+  - each materialized row holds its own styles, 84 B × template nodes
+    per row, where today a template holds 84 B × template nodes in all.
+    For illustration, a 4-node row in a 19-row window is 6,384 B against
+    336 B;
+  - `Arena::ensure_style`'s per-template invariant goes;
+  - `cascade_arenas_marked`'s argument goes with it. That argument is
+    that an arena needs the cascade only when it is new, so a scrolled
+    repeater does not re-cascade. With per-instance rows, every newly
+    materialized row would need one.
+
+**Verdict: main-table v1, split as the plan allows.** The rows' own
+selection and hover shading stay what they are today, painted by the
+widgets (`Select`, the choosers). The way to rows later is K62.3's own
+fallback: lower a colour-only state rule on a row to the paint-time
+per-instance shading that `NodeState` already does per instance. That
+is M64's to plan (§4, Q3).
+
+### 3.3 The design a builder follows
+
+**T62.7a — input states, main table.**
+- `:hovered`, `:pressed`, `:focused` and `:focus-visible` lower to a
+  state part: a bit of a `u16` set, with its specificity in the classes
+  field, as in CSS.
+- The cascade reads them from the `NodeState` array, which every host
+  and every firmware already holds. `:focus-visible` is `focused` and
+  `InputState::focus_visible` together. No new storage.
+- **`:pressed` reads `NodeState::pressed`**, the press-shade latch that
+  `InputState::pressed` indexes (§6 item 4), not `capture`. It is the
+  bit `pressed_dim` reads, so K62.3 compares like with like. `capture`
+  is a drag's hold, and it outlives the press shade on a slider dragged
+  off its track.
+- **`:hovered` is the hit node only**, the node `hover_dim` shades. It
+  is not its ancestors, as in CSS. A hover move would otherwise
+  re-cascade every ancestor's subtree, which is the whole path to the
+  root (§4, Q2).
+- **The trigger.** Where `track_hover`, `release_press` and the focus
+  publish change a bit, the old and new indices are already in hand.
+  After dispatch, a host whose sheet uses an input-state bit re-cascades
+  the subtree of each node whose bit changed and marks it. The sheet's
+  union of state bits is computed once, when the sheet is set. A
+  subtree is enough because a state on node *i* can reach only *i* and
+  its descendants: a combinator reads ancestors and never siblings.
+- **The arena cascade treats every state part as unmet.** States are
+  main-table facts.
+- **The witness** reads the same `NodeState` array, so it agrees with
+  the scoped pass. It costs one full cascade per state change in a debug
+  `alloc` build. K62.3 is read in release, and the debug cost is printed
+  beside it, not judged (§7.4 item 16).
+- **The build-time refusal.** For a state rule's subject, `tree_checks`
+  asserts the name against the main-table lists alone, without the
+  `ARENA_NAMES` fallback, and the message says why ("state rules reach
+  main-table nodes; a row template's style is shared by every row").
+  A kind-only subject cannot be checked at build time, so the lint does
+  not count a state rule's arena matches as matches, and `W1010` reports
+  it.
+- **Transitions.** A state rule snaps in v1. K62.3's two arms build with
+  the same `transitions` setting, the core's default (off), and the
+  reading says so (§6 item 6).
+
+**T62.7b — widget states.**
+- `:checked`, `:unchecked`, `:mixed`, `:selected`, `:expanded` and
+  `:collapsed` come from a provided `Node` method that returns the state
+  bitset, empty by default. The toggles, `Collapsible`, `Tree` and the
+  choosers override it.
+- The cascade asks it through `Widget::node` (a shared borrow), and only
+  for a node whose other parts already matched. A state the cascade
+  never needs is never asked.
+- **The trigger is the marked ranges.** A widget's state changes only
+  through a write to the tree, and a write the frame knows about is
+  marked, which is the completeness `Boundaries` already stands on (M41)
+  and the argument `cascade_arenas_marked` uses. So a host whose sheet
+  uses a widget-state bit re-cascades every marked range after update.
+  It keeps no cache and has no second source to fall out of step.
+- The method is not behind `observe`. Each widget's observe impl derives
+  its agent strings (`toggled` and the rest) from it, so the agent, the
+  accessibility tree and the cascade read one source (§2.4).
+- **It is a new seam** (protocol rule 6). Its second implementation
+  outside the core is the widgets crate. The host asks by table index,
+  so a wrapper is never the receiver. The gate is a toggle inside a
+  wrapper widget, and the injection asks the wrapper's index instead of
+  the toggle's.
+- `:disabled` stays deferred, for §6 item 5's reason.
+
+### 3.4 The gate, and the injections it must survive
+
+These are the plan's gates, with what the scope decision adds.
+
+| gate | injection |
+|---|---|
+| a `:hovered` rule repaints on the hover frame and reverts on leave, both strategies, M41's oracle judging `Boundaries` and naming the node | skip the mark after the state re-cascade |
+| `:pressed` follows the press latch and clears on release; a slider dragged off its track drops it | read `capture` instead of `pressed` |
+| `:checked` follows a click (T62.7b) | re-cascade only the event's own node, not the marked ranges |
+| a toggle inside a wrapper reports its state (T62.7b) | ask the wrapper's index |
+| the agent's `toggled` and the cascade agree on every drivable widget (T62.7b) | derive one of the two from a different field |
+| a state rule naming only a row template is refused at `file:line:col` (`.stderr` pin), and the same rule on a main-table name compiles | restore the `ARENA_NAMES` fallback for state subjects |
+| the lint reports a kind-only state rule that matches only inside an arena | count arena matches for state rules |
+| the debug witness agrees after a hover re-cascade | let the witness read cleared state bits |
+
+**K62.3** is read here, on T62.0's showcase arm (`mod k62_hover`), as
+whole pump time on the CPU clock. **T62.0's proxy already reads 1.95–1.99×
+against the bound of 1.5** (`docs/results-lss.md`, "K62.3"). The proxy
+re-cascades both buttons against the 131-rule sheet on every frame, with
+`cascade_wid_with` and `Host::invalidate`. The design here removes some
+of that work and none of the rest:
+- it removes the table scans by id, because the indices come from the
+  hover change;
+- it re-cascades only the two nodes whose bit changed;
+- under §1's O4 a node with an id walks the sheet once, not once per
+  tier (×0.84 on the probe's 111-rule cascade);
+- it still marks the re-styled node and lays it out again, which a
+  paint-time dim never does.
+
+Whether that brings the frame under 1.5× is K62.3's reading to make, and
+this record does not predict it. **If K62.3 fires, the plan's fallback
+applies as §2.3 wrote it.** A state rule whose only effect is a dim
+lowers to `hover_dim` and `pressed_dim`. A rule that recolours, which is
+what the proxy times, still re-cascades and pays the measured cost,
+because a recolour has no paint-time home without new `Style` fields.
+Those fields are M63's to budget (K63.1), not M62's.
+
+## 4. Questions for the owner
+
+- **Q1 (T62.5).** May T62.5 make specificity order a property of the
+  sheet? `include_lss!` and the reader sort, and a hand-written sheet out
+  of order is refused when it is built. It is an API break over every
+  hand-written sheet, a stable re-sort that changes no style. **Recommended:
+  yes (O4).** The alternative is O3: no break, a cold exact fallback for
+  an unsorted sheet that ran ×5.7 on a 111-rule sheet, and +208 B more
+  firmware.
+- **Q2 (T62.7a).** May `:hovered` match the hit node only, the node
+  `hover_dim` shades, rather than its ancestors as in CSS? **Recommended:
+  yes for v1.** Ancestor hover means a re-cascade of every ancestor's
+  subtree per move, which is the whole path to the root, and K62.3 would
+  judge exactly that.
+- **Q3 (T62.7).** May state rules on `Repeat`/`List` rows be deferred to
+  M64, with rows keeping their widget-painted selection and hover?
+  **Recommended: yes.** Rows need per-instance style rows or a paint-time
+  lowering, and either is a design of its own (§3.2).
+
+## 5. Found on the way
+
+1. **`just stack` cannot see a Part B change as it stands.** `fwq`'s
+   measured frames style with `pass::default_styles_into` and no sheet,
+   and no session it measures holds a compound, a chain or a state rule.
+   Its `size`-profile output was identical line by line between HEAD and
+   the probe with O4, the chain matcher and the owner parameter. So
+   §7.2 item 4's "each Part B task also reads `just stack`" reads a
+   figure none of the three tasks can move, and T62.0's baseline of it
+   inherits that. That is the "gate never runs" shape: the figure is
+   real, but it is not the cascade's. A `R-g-close` candidate. The fix
+   belongs to T62.6, before the recursion exists: give `fwq` a measured
+   cascade over a sheet holding a chain rule, so the matcher's deepest
+   path is on the measured stack. T62.6's 8-step cap bounds that
+   recursion either way.
+2. **K4 reads layout noise at ±a few hundred bytes.** The `size`
+   profile's machine outliner and LTO move code that did not change. In
+   one O2 diff, the two `Toggle::paint` instances grew by 128 B and
+   136 B, and `resolve_self` by 68 B, with no change to any of them. A
+   task within a few hundred bytes of 550 B can pass or fail on where
+   the outliner lands. O4's +132 B and +224 B are far enough below 550 B
+   that this does not decide anything here. A task that lands near the
+   bound should diff the symbol table before reading the number as its
+   own.
+
+## 6. What this does not settle
+
+- **The K62 readings.** All three are read by their tasks on T62.0's
+  arms, against T62.0's baselines, on a quiet machine. The ratios in
+  §1.2 and §2.2 were taken under load (§0).
+- **K2.** §1.3's tree check adds one list read per distinct name, and
+  T62.7's refusal one more per state subject. T62.0 left about 40 ms of
+  K2's 100 on the showcase (+60 ms, loaded; `docs/results-lss.md`, "K2 —
+  build time, at M62's start"). Each task re-measures it with
+  `scripts/lss_build_cost.sh`, eight runs a side under `just bench-lock`.
+- **The exact firmware figures.** The probe measured `2839cacd`, which
+  T62.0's firmware table matches byte for byte. T62.1 to T62.3 land
+  first and may move it, and `just firmware-delta` against each task's
+  parent is the reading.
