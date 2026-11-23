@@ -453,6 +453,7 @@ dependencies = [
  "fulgurite-shell",
  "fulgurite-widgets",
  "gif",
+ "libc",
 ]
 
 [[package]]
@@ -3010,6 +3011,7 @@ dependencies = [
  "fulgurite-shell",
  "fulgurite-widgets",
  "fulgurite-winit",
+ "libc",
 ]
 
 [[package]]

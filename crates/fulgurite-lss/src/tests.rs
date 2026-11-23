@@ -357,3 +357,52 @@ fn every_value_refusal_is_an_error_naming_its_reason_at_the_value() {
         failures.join("\n")
     );
 }
+
+// ---- M62/T62.0: Part A's gates, ignored until their task --------------
+//
+// `docs/plan-lss-selectors.md` §3, T62.0: each Part A task's gate, written
+// before the task, committed ignored with its red. Each task removes its
+// `#[ignore]` and must leave the gate green. Spelled with strings and the
+// types that exist today, so each compiles before its task does.
+
+/// T62.1: a padding longhand composes with the shorthand in declaration
+/// order, as in CSS. (The cascade's half — the order resolving to
+/// `(8, 8, 8, 20)` and `(8, 8, 8, 8)` — is the core's gate.)
+#[test]
+#[ignore = "red until T62.1"]
+fn t62_1_padding_longhands_lower_in_declaration_order() {
+    let s = compile("#a { padding: 8px; padding-left: 20px; }\n#b { padding-left: 20px; padding: 8px; }");
+    let s = s.unwrap_or_else(|e| panic!("{:?}", e.iter().map(|e| e.at("t.lss")).collect::<Vec<_>>()));
+    let methods = |k: usize| s.base[k].setters.iter().map(|x| x.method).collect::<Vec<_>>();
+    assert_eq!(methods(0), ["padding", "padding_left"]);
+    assert_eq!(methods(1), ["padding_left", "padding"]);
+}
+
+/// T62.2: a colour function is a colour, evaluated at build time.
+#[test]
+#[ignore = "red until T62.2"]
+fn t62_2_a_colour_function_lowers_to_a_colour() {
+    let s = compile("#a { color: rgb(255 0 0); background: rgba(0, 0, 255, 50%); }");
+    let s = s.unwrap_or_else(|e| panic!("{:?}", e.iter().map(|e| e.at("t.lss")).collect::<Vec<_>>()));
+    assert_eq!(s.base[0].setters[0].value, Val::Color([255, 0, 0, 255]));
+}
+
+/// T62.3: `@theme` is a block of palette roles, not a refusal.
+#[test]
+#[ignore = "red until T62.3"]
+fn t62_3_a_theme_block_is_accepted() {
+    let r = compile("@theme dark { accent: #4d7cfeff; page: #101418ff; }");
+    assert!(r.is_ok(), "{:?}", r.err().map(|e| e.iter().map(|e| e.at("t.lss")).collect::<Vec<_>>()));
+}
+
+/// T62.4: a misspelt alias is followed to the property it names.
+#[test]
+#[ignore = "red until T62.4"]
+fn t62_4_a_misspelt_alias_suggests_the_property() {
+    let e = compile("#t { background-colour: #ffffff; }").expect_err("an unknown property");
+    let shown: Vec<String> = e.iter().map(|e| e.at("t.lss")).collect();
+    assert!(
+        e.iter().any(|e| e.msg.contains("did you mean `background`?")),
+        "no suggestion of `background`: {shown:?}"
+    );
+}

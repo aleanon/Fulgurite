@@ -72,3 +72,6 @@ shader = ["fulgurite-widgets/shader", "fulgurite-shell/shader", "fulgurite-winit
 # The sheet lint is behind `lint` (M26/T26.6); this crate's tests assert
 # that every rule in its stylesheet does something, so they need it.
 fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["fonts", "lint"] }
+# M62/T62.0: K62.3's arms time a hover frame on the thread's CPU clock
+# (`mod k62_hover`, docs/plan-lss-selectors.md §7.2 item 9).
+libc = { workspace = true }

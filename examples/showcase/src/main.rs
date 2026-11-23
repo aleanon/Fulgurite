@@ -3964,6 +3964,138 @@ mod flip {
     }
 }
 
+/// **K62.3's arms — M62/T62.0** (`docs/plan-lss-selectors.md` §5, §7.2):
+/// a hover frame on the showcase's Button demo, as whole pump time, **on
+/// the thread's CPU clock**, the two arms interleaved round by round.
+///
+/// - **hover-dim**: the pointer moves between `#d_button_a` and
+///   `#d_button_b`, whose sheet rules set `hover-dim: 0.07`, and the host
+///   pumps. Today's mechanism: a paint-time dim, nothing re-cascaded.
+/// - **re-cascade**: the same moves, plus what T62.7's `:hovered` rule
+///   would add before the pump — a scoped re-cascade of each node whose
+///   hover changed (`style::cascade_wid_with`) against a sheet carrying a
+///   rule that recolours the hovered button, and a mark of each
+///   (`Host::invalidate`). A **proxy** until `:hovered` exists: T62.7
+///   re-reads this row with its real path. K62.3's bound is 1.5x.
+///
+/// Both arms run in this one binary, so they share the core's
+/// `transitions` setting, which `fulgurite-shell` enables (M86/T86.1):
+/// the shade blends in both. Release only:
+/// `cargo test --release -p showcase --bin showcase k62_3 -- --ignored --nocapture`.
+/// A measurement, not a gate.
+#[cfg(test)]
+mod k62_hover {
+    use super::*;
+    use fulgurite::style::{Patch, Selector};
+    use fulgurite_shell::text::{FontMetrics, FontStack};
+    use fulgurite_shell::Host;
+
+    const ROUNDS: usize = 8;
+    const ITERS: usize = 200;
+
+    fn cpu_ns() -> u64 {
+        let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+        // SAFETY: a valid, writable timespec and a constant clock id.
+        let rc = unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut ts) };
+        assert_eq!(rc, 0, "clock_gettime(CLOCK_THREAD_CPUTIME_ID) failed");
+        ts.tv_sec as u64 * 1_000_000_000 + ts.tv_nsec as u64
+    }
+
+    fn load1() -> String {
+        std::fs::read_to_string("/proc/loadavg").map_or_else(|_| "?".into(), |s| s.split(' ').next().unwrap_or("?").to_owned())
+    }
+
+    const HOVER_BG: Color = Color(200, 30, 30, 255);
+
+    /// One batch of `ITERS` hover frames; the median CPU ns per frame.
+    fn batch(h: &mut Host<Show>, m: &mut FontMetrics, recascade: Option<&[Vec<StyleRule>; 2]>) -> f64 {
+        let table = <Screen as fulgurite::Widget>::SUB_TABLE;
+        let ids = ["d_button_a", "d_button_b"];
+        let at = |h: &Host<Show>, wid: &str| {
+            let i = fulgurite::style::index_of_wid(table, wid).unwrap();
+            let s = h.states[i];
+            (s.pos.x + s.size.w / 2.0, s.pos.y + s.size.h / 2.0)
+        };
+        let mut v = Vec::with_capacity(ITERS);
+        for k in 0..ITERS {
+            let to = k % 2;
+            let (x, y) = at(h, ids[to]);
+            let t0 = cpu_ns();
+            h.post(fulgurite::Event::PointerMove { x, y });
+            if let Some(sheets) = recascade {
+                for wid in ids {
+                    let n = fulgurite::style::cascade_wid_with(
+                        h.app.tree_mut(),
+                        &sheets[to],
+                        &palette(),
+                        &mut h.styles,
+                        wid,
+                    );
+                    assert_eq!(n, 1, "setup: `#{wid}` is one node");
+                    assert!(h.invalidate(wid), "setup: `#{wid}` was not marked");
+                }
+            }
+            h.pump_with(m);
+            v.push((cpu_ns() - t0) as f64);
+            let i = fulgurite::style::index_of_wid(table, ids[to]).unwrap();
+            assert!(h.states[i].hovered, "setup: the pointer is not over `#{}`", ids[to]);
+            if recascade.is_some() {
+                assert_eq!(h.styles[i].background, HOVER_BG, "setup: the re-cascade did not restyle `#{}`", ids[to]);
+            }
+        }
+        v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        v[v.len() / 2]
+    }
+
+    #[test]
+    #[ignore]
+    fn k62_3_hover_frame_arms() {
+        let Some(face) = FontStack::system() else {
+            println!("k62.3: no system face, no reading");
+            return;
+        };
+        let mut m = FontMetrics::new(face);
+        let e = CATALOG.iter().position(|x| x.name == "Button").unwrap();
+        let mut a: Host<Show> = program(e, false).host();
+        let mut b: Host<Show> = program(e, false).host();
+        for _ in 0..3 {
+            a.pump_with(&mut m);
+            b.pump_with(&mut m);
+        }
+        let table = <Screen as fulgurite::Widget>::SUB_TABLE;
+        let base = sheet_for((false, false));
+        println!(
+            "showcase: {} nodes, {} carry an id, {} a class; its sheet {} rules",
+            table.len(),
+            table.iter().filter(|d| !d.wid.is_empty()).count(),
+            table.iter().filter(|d| !d.classes.is_empty()).count(),
+            base.len()
+        );
+        // The sheet in force while the pointer is over button `k`: the
+        // program's, and one rule recolouring that button.
+        let over = |wid: &'static str| {
+            let mut s = base.clone();
+            s.push(StyleRule::new(Selector::Id(wid), Patch::new().background(HOVER_BG)));
+            s
+        };
+        let sheets = [over("d_button_a"), over("d_button_b")];
+        let (mut da, mut db) = (Vec::new(), Vec::new());
+        for _ in 0..ROUNDS {
+            da.push(batch(&mut a, &mut m, None));
+            db.push(batch(&mut b, &mut m, Some(&sheets)));
+        }
+        let f = |v: &mut Vec<f64>| {
+            v.sort_by(|x, y| x.partial_cmp(y).unwrap());
+            (v[0] / 1000.0, v[v.len() / 2] / 1000.0, v[v.len() - 1] / 1000.0)
+        };
+        let (a0, a1, a2) = f(&mut da);
+        let (b0, b1, b2) = f(&mut db);
+        println!("k62.3 hover-dim    us/frame min {a0:.2} median {a1:.2} max {a2:.2}  (cpu, {ROUNDS} rounds x {ITERS}, load {})", load1());
+        println!("k62.3 re-cascade   us/frame min {b0:.2} median {b1:.2} max {b2:.2}  (cpu, interleaved)");
+        println!("k62.3 ratio of medians {:.3} (bound 1.5)", b1 / a1);
+    }
+}
+
 /// **M37/T37.0 — what a byte boundary would cost per frame**
 /// (`docs/plan-window-reload.md` §2.3). The kill rule, written before
 /// this ran: if copying showcase's display list costs less than the frame

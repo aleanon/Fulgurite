@@ -1,8 +1,9 @@
 //! What a runtime stylesheet swap costs, at scale — the operation a
 //! class toggle performs (M8c T8c.4).
-use benches::{bench, Ten10};
+use benches::{bench, bench_cpu, Ten10};
 use fulgurite::style::{Edges, Length, Patch, Rule, Selector};
 use fulgurite::{pass, Color, StaticTree, Style, Widget};
+use fulgurite_widgets::ops::{Fixed, Label, Spacer};
 use fulgurite_widgets::Markdown;
 
 /// **Sixteen `Markdown`s in a derived column** — K87c's arm (M87/T87.1,
@@ -24,6 +25,195 @@ struct Md16 {
 /// The `Markdown` table's node count this arm expects: 17, one node per
 /// `Markdown` (49 while T87.2's withdrawn parts were built).
 const MD16_NODES: usize = 17;
+
+// ---- M62/T62.0: a tree that carries ids and classes -------------------
+//
+// `Ten10` carries no id and no class, and since M92/T92.63 such a node
+// skips the cascade's `Id` and `Class` levels outright. A compound or a
+// combinator whose subject has an id or a class part would be skipped for
+// every node of it, so a K62 arm on `Ten10` would time the skip and not
+// the matcher (`docs/plan-lss-selectors.md` §7.2 item 6). `Named10` is
+// `Ten10`'s shape node for node (901 nodes, the same five-node rows, the
+// same nesting) with ids and classes on it. Ids repeat across the copies
+// of a composite, as a type's field ids do in every real tree, so an `Id`
+// rule matches many nodes.
+
+/// Five nodes, `Item`'s shape: two of them carry an id, three a class.
+#[derive(StaticTree, Default)]
+#[widget(row, spacing = 4.0)]
+struct NRow {
+    #[widget_class(icon)]
+    icon: Fixed,
+    #[widget_id("name")]
+    #[widget_class(label, primary)]
+    name: Label,
+    gap: Spacer,
+    #[widget_id("size")]
+    #[widget_class(label)]
+    size: Label,
+}
+
+/// 22 nodes, `Card`'s shape.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 2.0)]
+struct NCard {
+    #[widget_id("title")]
+    #[widget_class(heading)]
+    title: Label,
+    #[widget_id("r1")]
+    #[widget_class(row)]
+    r1: NRow,
+    #[widget_id("r2")]
+    #[widget_class(row, alt)]
+    r2: NRow,
+    #[widget_id("r3")]
+    #[widget_class(row)]
+    r3: NRow,
+    #[widget_id("r4")]
+    #[widget_class(row, alt)]
+    r4: NRow,
+}
+
+/// 90 nodes, `Block`'s shape.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct NBlock {
+    #[widget_id("btitle")]
+    #[widget_class(heading)]
+    title: Label,
+    #[widget_id("c1")]
+    #[widget_class(card)]
+    c1: NCard,
+    #[widget_id("c2")]
+    #[widget_class(card)]
+    c2: NCard,
+    #[widget_id("c3")]
+    #[widget_class(card, wide)]
+    c3: NCard,
+    #[widget_id("c4")]
+    #[widget_class(card)]
+    c4: NCard,
+}
+
+/// 901 nodes, `Ten10`'s shape: ten `NBlock`s under a root.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Named10 {
+    #[widget_id("b0")]
+    #[widget_class(block)]
+    a: NBlock,
+    #[widget_id("b1")]
+    #[widget_class(block)]
+    b: NBlock,
+    #[widget_id("b2")]
+    #[widget_class(block)]
+    c: NBlock,
+    #[widget_id("b3")]
+    #[widget_class(block)]
+    d: NBlock,
+    #[widget_id("b4")]
+    #[widget_class(block)]
+    e: NBlock,
+    #[widget_id("b5")]
+    #[widget_class(block)]
+    f: NBlock,
+    #[widget_id("b6")]
+    #[widget_class(block)]
+    g: NBlock,
+    #[widget_id("b7")]
+    #[widget_class(block)]
+    h: NBlock,
+    #[widget_id("b8")]
+    #[widget_class(block)]
+    i: NBlock,
+    #[widget_id("b9")]
+    #[widget_class(block)]
+    j: NBlock,
+}
+
+/// How many nodes of `Named10` the selector matches — `style::matches`'s
+/// rule, restated so the arm can print what each rule did.
+fn named_matches(sel: &Selector) -> usize {
+    let table = <Named10 as Widget>::SUB_TABLE;
+    let seeds = <Named10 as Widget>::SEEDS;
+    table
+        .iter()
+        .zip(seeds)
+        .filter(|(d, s)| match sel {
+            Selector::Id(id) => d.wid == *id,
+            Selector::Class(c) => d.classes.contains(c),
+            Selector::Kind(k) => s.kind == *k,
+            Selector::Any => true,
+        })
+        .count()
+}
+
+/// K62.1's sheet on `Named10`: six simple rules, two per level that has
+/// a skip (`Id`, `Class`) and two `Kind`, each matching nodes.
+fn k62_small() -> Vec<Rule> {
+    vec![
+        Rule::new(Selector::Kind("label"), Patch::new().color(Color(20, 24, 34, 255)).font_size(14.0)),
+        Rule::new(Selector::Kind("NCard"), Patch::new().radius(6.0)),
+        Rule::new(Selector::Class("row"), Patch::new().padding(Edges::all(4.0))),
+        Rule::new(Selector::Class("heading"), Patch::new().font_weight(600.0)),
+        Rule::new(Selector::Id("name"), Patch::new().font_size(15.0)),
+        Rule::new(Selector::Id("c2"), Patch::new().background(Color(250, 250, 252, 255))),
+    ]
+}
+
+/// K62.2's sheet on `Named10`, **showcase-sized**: 111 rules, as many as
+/// `examples/showcase/showcase.lss` lowers to, in its proportions — mostly
+/// `Id` rules, a few `Class` and `Kind` rules. 20 of the `Id` rules name
+/// an id the tree carries; the other 70 name ids it does not, as a real
+/// sheet styles screens that are not showing. Every rule here is simple.
+/// **K62.2's other arm (T62.6) is this sheet with each matching rule's
+/// subject behind a descendant step that holds on every node it matched**
+/// (`.block .name` for `#name`, and so on), so the two arms style the
+/// same nodes the same way and differ only in the matcher.
+fn k62_showcase() -> Vec<Rule> {
+    let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
+    let mut ids: Vec<&'static str> = vec!["name", "size", "title", "btitle", "r1", "r2", "r3", "r4", "c1", "c2", "c3", "c4"];
+    ids.extend((0..10).map(|k| leak(format!("b{k}"))).take(8));
+    assert_eq!(ids.len(), 20, "setup: 20 matching ids");
+    let mut sheet: Vec<Rule> = ids
+        .iter()
+        .map(|id| Rule::new(Selector::Id(id), Patch::new().padding(Edges::all(4.0)).font_size(13.0).font_weight(600.0)))
+        .collect();
+    sheet.extend((0..70).map(|k| {
+        Rule::new(Selector::Id(leak(format!("off{k}"))), Patch::new().padding(Edges::all(2.0)).font_size(12.0))
+    }));
+    for c in ["row", "alt", "card", "wide", "block", "heading", "label", "primary", "icon"] {
+        sheet.push(Rule::new(Selector::Class(c), Patch::new().background(Color(226, 232, 240, 255)).radius(6.0)));
+    }
+    for k in 0..7 {
+        sheet.push(Rule::new(Selector::Class(leak(format!("offc{k}"))), Patch::new().radius(3.0)));
+    }
+    for k in ["label", "fixed", "NRow", "NCard", "NBlock"] {
+        sheet.push(Rule::new(Selector::Kind(k), Patch::new().color(Color(20, 24, 34, 255)).font_size(14.0)));
+    }
+    assert_eq!(sheet.len(), 111, "setup: the showcase-sized sheet has {} rules, not 111", sheet.len());
+    sheet
+}
+
+/// Print what each rule of `sheet` matched on `Named10`, or a summary
+/// for a long sheet, so an arm whose rules match nothing is visible.
+fn print_matches(name: &str, sheet: &[Rule], each: bool) {
+    let table = <Named10 as Widget>::SUB_TABLE;
+    let counts: Vec<usize> = sheet.iter().map(|r| named_matches(&r.selector)).collect();
+    if each {
+        for (r, n) in sheet.iter().zip(&counts) {
+            println!("   {:?} matched {n} of {} nodes", r.selector, table.len());
+        }
+    }
+    let live = counts.iter().filter(|n| **n > 0).count();
+    let pairs: usize = counts.iter().sum();
+    println!(
+        "   {name}: {} rules, {live} match at least one node, {pairs} (node, rule) matches over {} nodes",
+        sheet.len(),
+        table.len()
+    );
+    assert!(live > 0, "setup: no rule of {name} matches a node of Named10");
+}
 
 fn main() {
     let sheet: Vec<Rule> = vec![
@@ -168,5 +358,45 @@ fn main() {
     bench("cascade_deep (markdown x16)", 20_000, || {
         fulgurite::style::cascade_deep(&mut md, &md_sheet, &mut md_styles);
         md_styles.len() as u64
+    });
+
+    // ---- M62/T62.0: K62.1 and K62.2's arms, on the thread's CPU clock --
+    //
+    // `docs/plan-lss-selectors.md` §5 and §7.2: K62.1 holds a sheet that
+    // uses no compound, combinator or state to its own spread of these
+    // rows; K62.2 bounds the showcase-sized sheet with descendant
+    // combinators at 2x its simple twin, `k62.2 Named10 111 simple`.
+    // Timed on the CPU clock (`bench_cpu`), because a K62 reading is
+    // taken beside other work and must say so (§7.2 item 9).
+    let ntable = <Named10 as Widget>::SUB_TABLE;
+    let with_id = ntable.iter().filter(|d| !d.wid.is_empty()).count();
+    let with_class = ntable.iter().filter(|d| !d.classes.is_empty()).count();
+    println!(
+        "\nNamed10: {} nodes, {with_id} carry an id, {with_class} carry a class (Ten10: 0 and 0)",
+        ntable.len()
+    );
+    assert_eq!(Named10::NODE_COUNT, Ten10::NODE_COUNT, "setup: Named10 is Ten10's shape");
+    assert!(with_id > 0 && with_class > 0, "setup: Named10 carries ids and classes");
+    let mut named = Named10::default();
+    let mut nstyles: Vec<Style> = pass::default_styles(&named);
+    let small = k62_small();
+    let big = k62_showcase();
+    print_matches("k62 small", &small, true);
+    print_matches("k62 showcase-sized", &big, false);
+    bench_cpu("k62.1 Ten10 2 Kind", 20_000, || {
+        fulgurite::style::cascade_deep(&mut app, &sheet, &mut styles);
+        styles.len() as u64
+    });
+    bench_cpu("k62.1 Ten10 showcase-shaped", 20_000, || {
+        fulgurite::style::cascade_deep(&mut app, &showcase, &mut styles);
+        styles.len() as u64
+    });
+    bench_cpu("k62.1 Named10 6 simple", 20_000, || {
+        fulgurite::style::cascade_deep(&mut named, &small, &mut nstyles);
+        nstyles.len() as u64
+    });
+    bench_cpu("k62.2 Named10 111 simple", 20_000, || {
+        fulgurite::style::cascade_deep(&mut named, &big, &mut nstyles);
+        nstyles.len() as u64
     });
 }

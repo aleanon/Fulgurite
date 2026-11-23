@@ -20,6 +20,10 @@ fulgurite-widgets = { path = "../crates/fulgurite-widgets" }
 # M92/T92.71: `--bin gif_playback` encodes its GIF with the decoder's own
 # crate, already in the graph through the shell's `image`.
 gif = { workspace = true, optional = true }
+# M62/T62.0: `bench_cpu` reads the thread's CPU clock, so a timing taken
+# beside other work is not a reading of that work (docs/plan-lss-selectors.md
+# §7.2 item 9).
+libc = { workspace = true }
 
 [features]
 # M50/T50.4: `--bin banded_pool` measures the threaded rasteriser.

@@ -553,6 +553,52 @@ fn measure(iters: usize, f: &mut impl FnMut() -> u64) -> (f64, f64, f64) {
     (blocks[BLOCKS / 2], blocks[0], blocks[BLOCKS - 1])
 }
 
+/// [`bench`], timed on **the thread's CPU clock** rather than the wall
+/// clock — M62/T62.0 (`docs/plan-lss-selectors.md` §7.2 item 9).
+///
+/// A preempted thread accrues no CPU time, so the load of a machine in
+/// use (the owner's rule of 2026-11-21, `docs/results-load-independence.md`)
+/// moves a block far less than it moves `Instant`. Each block is still a
+/// window over `iters / BLOCKS` calls, so the clock's own cost is
+/// amortised as in [`bench`]. Prints the 1-minute load beside the row.
+/// Returns `(median, min, max)` in ns per call, so a caller can
+/// interleave two arms and compare them.
+pub fn bench_cpu(label: &str, iters: usize, mut f: impl FnMut() -> u64) -> (f64, f64, f64) {
+    let per_block = (iters / BLOCKS).max(1);
+    for _ in 0..per_block.max(3) {
+        std::hint::black_box(f());
+    }
+    let mut blocks: Vec<f64> = Vec::with_capacity(BLOCKS);
+    for _ in 0..BLOCKS {
+        let t0 = thread_cpu_ns();
+        for _ in 0..per_block {
+            std::hint::black_box(f());
+        }
+        blocks.push((thread_cpu_ns() - t0) as f64 / per_block as f64);
+    }
+    blocks.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let (med, min, max) = (blocks[BLOCKS / 2], blocks[0], blocks[BLOCKS - 1]);
+    println!("{label:<36} median {med:>11.2} ns   min {min:>11.2}   max {max:>11.2}   (cpu, load {})", load1());
+    (med, min, max)
+}
+
+/// The calling thread's CPU time in ns (`CLOCK_THREAD_CPUTIME_ID`).
+pub fn thread_cpu_ns() -> u64 {
+    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: `ts` is a valid, writable timespec and the clock id is a
+    // constant the C library defines. `benches` is outside `crates/`, so
+    // `scripts/check_no_unsafe.sh` does not cover it, as for the shell's
+    // `tests/support/patience.rs`.
+    let rc = unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut ts) };
+    assert_eq!(rc, 0, "clock_gettime(CLOCK_THREAD_CPUTIME_ID) failed");
+    ts.tv_sec as u64 * 1_000_000_000 + ts.tv_nsec as u64
+}
+
+/// The 1-minute load average, as `/proc/loadavg` prints it.
+pub fn load1() -> String {
+    std::fs::read_to_string("/proc/loadavg").map_or_else(|_| "?".into(), |s| s.split(' ').next().unwrap_or("?").to_owned())
+}
+
 fn print_floor_once() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
