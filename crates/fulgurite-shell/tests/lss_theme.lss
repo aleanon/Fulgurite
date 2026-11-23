@@ -1,5 +1,5 @@
 /* M62/T62.3 (docs/plan-lss-selectors.md): a sheet with a theme of each
- * name, read by tests/lss_theme.rs both ways (`include_lss_theme!` and
+ * core name and two of its own, read by tests/lss_theme.rs both ways (`include_lss_theme!` and
  * `lss::load_theme`) and selected through the agent's `app.setPalette`.
  * The colours are hex on purpose: the test checks pixels against the
  * bytes written here, not against either lowering's output, so a swap
@@ -21,6 +21,18 @@
 
 @theme high-contrast {
     accent: rgb(0 48 160);
+}
+
+/* Themes of the program's own names (2026-11-23): `ocean` starts from the
+ * file's `dark` above, not the core's, so it keeps that page; `deep-ocean`
+ * is a chain two deep, keeping `ocean`'s accent and setting its own page. */
+@theme ocean extends dark {
+    accent: #0f8ba0ff;
+}
+
+@theme deep-ocean extends ocean {
+    page: #001820ff;
+    on-accent: #e0fbffff;
 }
 
 #chip { background: $accent; color: $on-accent; width: 80px; height: 30px; }

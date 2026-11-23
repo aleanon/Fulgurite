@@ -34,14 +34,19 @@ pub enum Item {
     Sheet(SheetBlock),
     /// `@theme name { role: colour; … }` — M62/T62.3: palette roles, over
     /// the core palette of the same name (`light`, `dark`,
-    /// `high-contrast`).
+    /// `high-contrast`); or `@theme name extends base { … }`, a name of
+    /// the program's own over a core palette or a theme defined above it
+    /// (2026-11-23, `docs/plan-lss-selectors.md` T62.3).
     Theme(ThemeBlock),
 }
 
-/// `@theme name { … }`: one binding per role it sets.
+/// `@theme name [extends base] { … }`: one binding per role it sets.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ThemeBlock {
     pub name: String,
+    /// The theme named after `extends`, and where that name is written.
+    /// Whether it may be there, and what it names, is the lowering's.
+    pub extends: Option<(String, Span)>,
     pub roles: Vec<Binding>,
     pub span: Span,
 }

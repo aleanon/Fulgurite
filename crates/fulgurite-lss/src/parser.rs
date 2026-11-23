@@ -242,8 +242,10 @@ impl Parser {
         out
     }
 
-    /// `@theme name { role: colour; … }` — M62/T62.3. Whether the name is
-    /// a theme and each binding a role is the lowering's.
+    /// `@theme name [extends base] { role: colour; … }` — M62/T62.3, and
+    /// `extends` since 2026-11-23. Whether the name may be a theme, what
+    /// the base names, and whether each binding is a role is the
+    /// lowering's.
     fn theme_block(&mut self) -> Option<ThemeBlock> {
         let span = self.span();
         self.bump(); // @theme
@@ -259,11 +261,31 @@ impl Parser {
                 return None;
             }
         };
-        if !self.expect_open(&format!("`@theme {name}`")) {
+        let mut extends = None;
+        if matches!(self.cur(), Tk::Ident(k) if k == "extends") {
+            self.bump();
+            let s = self.span();
+            match self.cur().clone() {
+                Tk::Ident(base) => {
+                    self.bump();
+                    extends = Some((base, s));
+                }
+                other => {
+                    self.err(s, format!("expected a theme to extend after `@theme {name} extends`, found {}", describe(&other)));
+                    self.skip_statement();
+                    return None;
+                }
+            }
+        }
+        let head = match &extends {
+            Some((base, _)) => format!("`@theme {name} extends {base}`"),
+            None => format!("`@theme {name}`"),
+        };
+        if !self.expect_open(&head) {
             return None;
         }
         let roles = self.bindings("role", "");
-        Some(ThemeBlock { name, roles, span })
+        Some(ThemeBlock { name, extends, roles, span })
     }
 
     fn sheet_block(&mut self) -> Option<SheetBlock> {
@@ -783,7 +805,10 @@ impl core::fmt::Display for Stylesheet {
                     writeln!(f, "}}")?;
                 }
                 Item::Theme(t) => {
-                    writeln!(f, "@theme {} {{", t.name)?;
+                    match &t.extends {
+                        Some((base, _)) => writeln!(f, "@theme {} extends {base} {{", t.name)?,
+                        None => writeln!(f, "@theme {} {{", t.name)?,
+                    }
                     for b in &t.roles {
                         writeln!(f, "    {}: {};", b.name, b.value)?;
                     }

@@ -1,0 +1,7 @@
+@theme dark {
+    accent: #5b8cffff;
+}
+
+@theme ocean {
+    accent: #0f8ba0ff;
+}

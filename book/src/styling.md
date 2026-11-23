@@ -398,6 +398,13 @@ spelling per property is the point.
 **`@theme light | dark | high-contrast { role: colour; }`** (M62) sets
 palette roles over the core palette of that name.
 `include_lss_theme!("app.lss", "dark")` is that palette as a `const`.
+A theme can have a name of the program's own, and then says what it
+starts from: `@theme ocean extends dark { accent: #0f8ba0; }`. The base
+is a core palette or a theme defined above it in the same file, whose
+roles apply first, so themes chain. If the file defines `@theme dark`,
+`extends dark` means that theme rather than the core one. A custom name
+without `extends`, a base defined further down, and `extends` on a core
+name are all build errors.
 A program hands its themes to `Program::palettes`, which makes them the
 names the agent's `app.setPalette` selects, and to `Program::palette`
 or `palette_by`. A theme's `page` reaches the cleared pixels only under

@@ -1,8 +1,10 @@
 //! **A `.lss` theme is the palette the program shows** — M62/T62.3
 //! (`docs/plan-lss-selectors.md`).
 //!
-//! `lss_theme.lss` has a `@theme` of each name. The program publishes the
-//! three as its palettes (`Program::palettes`), and its page follows the
+//! `lss_theme.lss` has a `@theme` of each core name, and two of names of
+//! its own (`ocean extends dark`, `deep-ocean extends ocean`, 2026-11-23).
+//! The program publishes the five as its palettes (`Program::palettes`),
+//! which takes any name with no change to the host, and its page follows the
 //! palette (`Program::page_from_palette`). The agent's `app.setPalette`
 //! then selects each by name, the way a window's agent does:
 //! `Local::from_program`, requests through `Session::agent`, frames
@@ -46,6 +48,8 @@ const THEMES: &[(&str, Palette)] = &[
     ("light", include_lss_theme!("lss_theme.lss", "light")),
     ("dark", include_lss_theme!("lss_theme.lss", "dark")),
     ("high-contrast", include_lss_theme!("lss_theme.lss", "high-contrast")),
+    ("ocean", include_lss_theme!("lss_theme.lss", "ocean")),
+    ("deep-ocean", include_lss_theme!("lss_theme.lss", "deep-ocean")),
 ];
 
 fn program() -> Program<Themed> {
@@ -93,6 +97,10 @@ fn written(name: &str) -> (Color, Color) {
         "light" => (Palette::LIGHT.page, Color(0x2a, 0x6d, 0xf4, 0xff)),
         "dark" => (Color(0x10, 0x14, 0x18, 0xff), Color(0x5b, 0x8c, 0xff, 0xff)),
         "high-contrast" => (Palette::HIGH_CONTRAST.page, Color(0, 48, 160, 255)),
+        // `extends dark` is the file's dark, so its page; its own accent.
+        "ocean" => (Color(0x10, 0x14, 0x18, 0xff), Color(0x0f, 0x8b, 0xa0, 0xff)),
+        // Its own page; the accent two themes up the chain.
+        "deep-ocean" => (Color(0x00, 0x18, 0x20, 0xff), Color(0x0f, 0x8b, 0xa0, 0xff)),
         other => panic!("{other}"),
     }
 }
@@ -102,7 +110,7 @@ fn each_theme_is_the_palette_the_program_shows_after_set_palette() {
     let mut s = Local::from_program(program(), Crashing);
     let mut screen = Offscreen::for_session(W, H, &mut s);
     s.frame(0.0, W, H);
-    for name in ["dark", "high-contrast", "light"] {
+    for name in ["dark", "high-contrast", "ocean", "deep-ocean", "light"] {
         let r = ask(&mut s, &mut screen, "app.setPalette", &format!(r#"{{"name":"{name}"}}"#));
         assert_eq!(r["result"]["applied"], true, "{name}: {r}");
         s.frame(0.0, W, H);
@@ -118,7 +126,12 @@ fn each_theme_is_the_palette_the_program_shows_after_set_palette() {
     }
     let r = ask(&mut s, &mut screen, "app.setPalette", r#"{"name":"brand"}"#);
     println!("unknown: {r}");
-    assert_eq!(r["error"]["data"]["known"], serde_json::json!(["light", "dark", "high-contrast"]), "{r}");
+    // The names are the program's, a theme of its own name among them.
+    assert_eq!(
+        r["error"]["data"]["known"],
+        serde_json::json!(["light", "dark", "high-contrast", "ocean", "deep-ocean"]),
+        "{r}"
+    );
 }
 
 /// The page follows the palette only when the program says so: without
@@ -170,6 +183,41 @@ fn include_lss_theme_and_load_theme_agree_and_so_do_the_rules() {
     // A theme starts from the core palette of its name.
     assert_eq!(THEMES[1].1.surface, Palette::DARK.surface, "the dark theme did not start from Palette::DARK");
     assert_eq!(THEMES[2].1.text, Palette::HIGH_CONTRAST.text);
+    // A theme of its own name, two deep: the core dark, then the file's
+    // dark, then ocean, then deep-ocean, by hand.
+    let deep = THEMES.iter().find(|(n, _)| *n == "deep-ocean").expect("deep-ocean").1;
+    assert_eq!(
+        deep,
+        Palette::DARK
+            .with(Role::Page, Color(0x00, 0x18, 0x20, 0xff))
+            .with(Role::Accent, Color(0x0f, 0x8b, 0xa0, 0xff))
+            .with(Role::OnAccent, Color(0xe0, 0xfb, 0xff, 0xff)),
+        "`@theme deep-ocean extends ocean` is not its chain's roles over Palette::DARK"
+    );
+    let ocean = THEMES.iter().find(|(n, _)| *n == "ocean").expect("ocean").1;
+    assert_eq!(ocean.page, Color(0x10, 0x14, 0x18, 0xff), "`extends dark` did not start from the file's dark");
+    assert_eq!(ocean.on_accent, Color(0x0a, 0x0e, 0x18, 0xff), "ocean lost the file's dark's on-accent");
     let e = fulgurite_shell::lss::load_theme(path, "brand").expect_err("no such theme");
-    assert!(e.messages[0].contains("no `@theme brand`: the file has `light`, `dark`, `high-contrast`"), "{e}");
+    assert!(
+        e.messages[0].contains(
+            "no `@theme brand`: the file has `light`, `dark`, `high-contrast`, `ocean`, `deep-ocean`"
+        ),
+        "{e}"
+    );
+}
+
+/// The core palettes the lowering knows (`fulgurite_lss::lower::Base`) are
+/// the core's (`Palette::NAMED`), name for name and value for value: an
+/// empty theme of each name is that palette.
+#[test]
+fn the_lowerings_core_palettes_are_palette_named() {
+    use fulgurite_lss::lower::Base;
+    assert_eq!(Palette::NAMED.len(), Base::ALL.len(), "a core palette the lowering cannot start from");
+    for b in Base::ALL {
+        let named = Palette::NAMED.iter().find(|(n, _)| *n == b.name()).map(|(_, p)| *p);
+        let src = format!("@theme {} {{ }}", b.name());
+        let name = b.name();
+        let loaded = fulgurite_shell::lss::load_theme_str("t.lss", &src, name).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(Some(loaded), named, "`@theme {}` does not start from Palette::NAMED's", b.name());
+    }
 }

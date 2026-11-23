@@ -327,13 +327,22 @@ pub use fulgurite_macros::include_lss;
 /// ```text
 /// const DARK: Palette = include_lss_theme!("../app.lss", "dark");
 /// const HC: Palette = include_lss_theme!("../app.lss", "high-contrast");
+/// const OCEAN: Palette = include_lss_theme!("../app.lss", "ocean");
 /// ```
 ///
 /// `@theme dark { accent: #4d7cfe; page: oklch(0.2 0.02 260); }` is the
 /// core's [`Palette::DARK`](style::Palette::DARK) with those two roles set
-/// over it, in order, through [`Palette::with`](style::Palette::with); a
-/// theme is named `light`, `dark` or `high-contrast`, and starts from the
-/// core palette of that name. Each value is a colour — a hex colour, a
+/// over it, in order, through [`Palette::with`](style::Palette::with): a
+/// theme named `light`, `dark` or `high-contrast` starts from the core
+/// palette of that name. **A theme of the program's own name says what it
+/// starts from** (2026-11-23): `@theme ocean extends dark { accent: #0f8ba0; }`
+/// is a core palette or a theme defined *above* it in the same file, whose
+/// roles apply first; a name the file defines is the file's theme, so
+/// `extends dark` starts from the file's `@theme dark` when it has one.
+/// Without `extends` such a name is an error, as is a base defined below
+/// (so a chain cannot loop) and `extends` on a core name. Asking for a
+/// name the file does not define is an error naming the ones it does.
+/// Each value is a colour — a hex colour, a
 /// colour function or a token — and never another role, since the theme is
 /// what roles resolve against. The name is a string because
 /// `high-contrast` is not an identifier. The path, the tracking and the

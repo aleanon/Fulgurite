@@ -101,6 +101,10 @@ const REFUSED: &[(&str, &str, &str, u32, u32)] = &[
     ("theme twice", "@theme dark { }\n@theme dark { }", "`@theme dark` is defined twice (first at 1:1)", 2, 1),
     ("theme in sheet", "@sheet a { @theme dark { } }", "`@theme` belongs at the top level", 1, 12),
     ("theme role twice", "@theme dark { accent: #000000; accent: #ffffff; }", "role `accent` is defined twice (first at 1:15)", 1, 32),
+    // A theme of its own name (2026-11-23): defined twice like any other,
+    // whatever it extends, and `extends` must name something.
+    ("own theme twice", "@theme ocean extends dark { }\n@theme ocean extends light { }", "`@theme ocean` is defined twice (first at 1:1)", 2, 1),
+    ("extends nothing", "@theme ocean extends { }", "expected a theme to extend after `@theme ocean extends`", 1, 22),
     ("unknown at-rule", "@import \"x.lss\";", "unknown at-rule `@import`", 1, 1),
     ("important", "#t { color: #ffffff !important; }", "`!important` is not in v1", 1, 21),
     // M91/T91.4, R-lss-1: inside a function's parentheses this looped the
@@ -164,7 +168,9 @@ fn a_refusal_drops_its_rule_and_keeps_parsing() {
 // ---- T61.2: lowering -------------------------------------------------
 
 use crate::compile;
-use crate::lower::{Align, Cursor, Edges, Length, Role, Rule as LRule, Setter, TextOverflow, Val, PROPERTIES};
+use crate::lower::{
+    Align, Base, Cursor, Edges, Length, Role, Rule as LRule, Setter, TextOverflow, Val, PROPERTIES, THEMES,
+};
 
 fn lowered(src: &str) -> crate::Sheet {
     compile(src).unwrap_or_else(|e| panic!("{:#?}", e.iter().map(|e| e.at("t.lss")).collect::<Vec<_>>()))
@@ -491,8 +497,17 @@ const REFUSED_LOWERING: &[(&str, &str, &str, u32, u32)] = &[
     ("token names a token", "@tokens { a: 1px; b: $a; }", "token `$b`: a token's value cannot name another token", 1, 19),
     ("sheet name", "@sheet on-accent { }", "a sheet's name must be a Rust identifier", 1, 1),
     // M62/T62.3: what a theme's lowering refuses.
-    ("theme name", "@theme brand { accent: #000000; }", "`@theme brand`: a theme is `light`, `dark` or `high-contrast`", 1, 1),
-    ("theme name misspelt", "@theme drak { }", "`@theme drak`: did you mean `dark`?", 1, 1),
+    // A theme of its own name must say what it starts from (2026-11-23);
+    // one near a core name is probably that name misspelt.
+    ("theme name", "@theme brand { accent: #000000; }", "`@theme brand`: a theme of its own name says what it starts from -- write `@theme brand extends <base>`, where the base is `light`, `dark`, `high-contrast` or a theme defined above it", 1, 1),
+    ("theme name misspelt", "@theme drak { }", "`@theme drak`: did you mean `dark`? a theme of its own name", 1, 1),
+    ("core theme extends", "@theme dark extends light { }", "`@theme dark extends light`: `dark` is a core palette's name, and a core theme starts from its own palette", 1, 21),
+    ("unknown base", "@theme ocean extends drak { }", "`@theme ocean extends drak`: no theme `drak` to extend; did you mean `dark`?", 1, 22),
+    ("unknown base near the file's", "@theme ocean extends dark { }\n@theme reef extends ocaen { }", "no theme `ocaen` to extend; did you mean `ocean`? a base is a core palette or a theme defined above it: `light`, `dark`, `high-contrast`, `ocean`", 2, 21),
+    ("base below", "@theme reef extends ocean { }\n@theme ocean extends dark { }", "`@theme reef extends ocean`: `@theme ocean` is defined below it (at 2:1)", 1, 21),
+    ("core-named base below", "@theme ocean extends dark { }\n@theme dark { }", "`@theme dark` is defined below it (at 2:1)", 1, 22),
+    ("cycle", "@theme a extends b { }\n@theme b extends a { }", "`@theme a extends b`: `@theme b` is defined below it (at 2:1)", 1, 18),
+    ("extends itself", "@theme a extends a { }", "`@theme a extends a`: a theme cannot extend itself", 1, 18),
     ("theme role", "@theme dark {\n    acent: #000000;\n}", "`acent` is not a palette role; did you mean `accent`?", 2, 5),
     ("theme role is a role", "@theme dark { focus: $accent; }", "`focus: $accent`: a theme's role is a colour, not another role", 1, 15),
     ("theme value", "@theme dark { page: 12px; }", "`page` takes a colour", 1, 15),
@@ -641,6 +656,77 @@ fn t62_3_a_theme_block_is_accepted() {
     let printed = ok("@theme dark { accent: #4d7cfeff; }").to_string();
     assert_eq!(ok(&printed).to_string(), printed);
     assert!(printed.starts_with("@theme dark {"), "{printed}");
+}
+
+/// T62.3's addendum (2026-11-23): a theme of the program's own name
+/// extends a core palette or a theme above it, and lowers to its chain's
+/// core base with every role up the chain flattened, farthest first. A
+/// base the file defines is the file's theme, not the core palette of
+/// that name.
+#[test]
+fn t62_3_a_theme_of_its_own_name_extends_a_base() {
+    let src = "@theme dark { accent: #111111; page: #222222; }\n\
+               @theme ocean extends dark { accent: #333333; }\n\
+               @theme deep_2 extends ocean { muted: #444444; }\n\
+               @theme paper extends light { }\n\
+               @theme hc-2 extends high-contrast { focus: #555555; }";
+    let s = lowered(src);
+    for t in &s.themes {
+        println!("{}: base {:?}, extends {:?}, roles {:?}", t.name, t.base, t.extends, t.roles);
+    }
+    let c = |v: u8| [v, v, v, 0xff];
+    let dark = s.theme("dark").expect("dark");
+    assert_eq!((dark.base, &dark.extends), (Base::Dark, &None));
+    let ocean = s.theme("ocean").expect("ocean");
+    assert_eq!((ocean.base, ocean.extends.as_deref()), (Base::Dark, Some("dark")), "ocean extends the file's dark");
+    assert_eq!(ocean.roles, [(Role::Accent, c(0x11)), (Role::Page, c(0x22)), (Role::Accent, c(0x33))]);
+    let deep = s.theme("deep_2").expect("deep_2");
+    assert_eq!((deep.base, deep.extends.as_deref()), (Base::Dark, Some("ocean")), "a chain keeps its core base");
+    assert_eq!(
+        deep.roles,
+        [(Role::Accent, c(0x11)), (Role::Page, c(0x22)), (Role::Accent, c(0x33)), (Role::Muted, c(0x44))],
+        "the chain, flattened farthest first"
+    );
+    let paper = s.theme("paper").expect("paper");
+    assert_eq!((paper.base, &paper.extends, paper.roles.len()), (Base::Light, &None, 0), "a core base directly");
+    let hc = s.theme("hc-2").expect("hc-2");
+    assert_eq!((hc.base, hc.roles.as_slice()), (Base::HighContrast, &[(Role::Focus, c(0x55))][..]));
+    // Asking for a theme the file lacks names the ones it has.
+    assert_eq!(
+        s.theme("brand").expect_err("none"),
+        "no `@theme brand`: the file has `dark`, `ocean`, `deep_2`, `paper`, `hc-2`"
+    );
+    // Without a file's `dark`, `extends dark` is the core palette.
+    let core = lowered("@theme ocean extends dark { accent: #333333; }");
+    let ocean = core.theme("ocean").expect("ocean");
+    assert_eq!((ocean.base, &ocean.extends, ocean.roles.as_slice()), (Base::Dark, &None, &[(Role::Accent, c(0x33))][..]));
+    // Printed back as written.
+    let printed = ok(src).to_string();
+    println!("{printed}");
+    assert_eq!(ok(&printed).to_string(), printed);
+    assert!(printed.contains("@theme deep_2 extends ocean {"), "{printed}");
+}
+
+/// A base whose own block was refused is not refused again under every
+/// theme that extends it: one mistake, one error.
+#[test]
+fn a_refused_base_is_reported_once() {
+    let errs = compile("@theme ocean extends dark { acent: #000000; }\n@theme deep extends ocean { }")
+        .expect_err("a bad role");
+    let shown: Vec<String> = errs.iter().map(|e| e.at("t.lss")).collect();
+    println!("{shown:?}");
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    assert!(shown[0].contains("`acent` is not a palette role"), "{shown:?}");
+}
+
+/// `THEMES` is `Base`'s names, in order: the names did-you-mean offers are
+/// the palettes a theme can start from.
+#[test]
+fn themes_are_the_bases_names() {
+    assert_eq!(Base::ALL.map(Base::name), THEMES);
+    for b in Base::ALL {
+        assert_eq!(Base::from_name(b.name()), Some(b));
+    }
 }
 
 /// T62.4: a misspelt alias is followed to the property it names, and

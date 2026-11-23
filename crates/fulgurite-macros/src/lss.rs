@@ -210,7 +210,9 @@ impl Parse for ThemeArgs {
 /// **`include_lss_theme!("app.lss", "dark")`** — M62/T62.3: the file's
 /// `@theme dark` block as a `const` `Palette`, the core's palette of that
 /// name with each role the block sets laid over it, in order:
-/// `Palette::DARK.with(Role::Accent, Color(..))…`. The whole file is
+/// `Palette::DARK.with(Role::Accent, Color(..))…`. A theme of the
+/// program's own name (`@theme ocean extends dark`) is its chain's core
+/// palette with every role up the chain laid over it, farthest first. The whole file is
 /// lowered, so a mistake anywhere in it is an error here too, and the file
 /// is tracked as `include_lss!`'s is.
 pub(crate) fn expand_theme(input: Ts2, invoker: Option<std::path::PathBuf>) -> Ts2 {
@@ -260,14 +262,11 @@ pub(crate) fn expand_theme(input: Ts2, invoker: Option<std::path::PathBuf>) -> T
     )
 }
 
-/// `Palette::<BASE>.with(Role::R, Color(..))…` for a lowered theme.
+/// `Palette::<BASE>.with(Role::R, Color(..))…` for a lowered theme: its
+/// core base, and the roles of its whole `extends` chain, which the
+/// lowering has already flattened, farthest first.
 fn theme_palette(t: &Theme) -> Ts2 {
-    let base = match t.name.as_str() {
-        "light" => quote!(LIGHT),
-        "dark" => quote!(DARK),
-        "high-contrast" => quote!(HIGH_CONTRAST),
-        other => unreachable!("the lowering refuses `@theme {other}`"),
-    };
+    let base = quote::format_ident!("{}", t.base.constant());
     let calls = t.roles.iter().map(|(role, c)| {
         let r = variant(quote!(Role), role.variant());
         let c = val(&Val::Color(*c));

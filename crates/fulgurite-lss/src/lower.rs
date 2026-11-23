@@ -29,21 +29,78 @@ pub struct Sheet {
     pub themes: Vec<Theme>,
 }
 
-/// `@theme name { role: colour; … }`, lowered — M62/T62.3: the core
-/// palette of the same name (`fulgurite::style::Palette::NAMED`), with
-/// these roles set over it, in the order written. `include_lss_theme!`
-/// emits it as `Palette::DARK.with(Role::Accent, Color(..))…`, and
+/// `@theme name [extends base] { role: colour; … }`, lowered — M62/T62.3:
+/// a core palette ([`Base`], `fulgurite::style::Palette::NAMED`), with
+/// [`Theme::roles`] set over it in order. `include_lss_theme!` emits it as
+/// `Palette::DARK.with(Role::Accent, Color(..))…`, and
 /// `fulgurite_shell::lss::load_theme` builds the same value at run time.
+///
+/// **A theme of the program's own name** (2026-11-23,
+/// `docs/plan-lss-selectors.md` T62.3's addendum) names its base:
+/// `@theme ocean extends dark { … }`. The base is a core palette or a theme
+/// the file defines **above** it, and a name the file defines is the
+/// file's theme, not the core palette of that name — so
+/// `@theme ocean extends dark` starts from the file's `@theme dark` when
+/// there is one. Only a theme above may be extended, which is what makes
+/// a chain unable to loop. A core-named theme takes no `extends`: it
+/// starts from its own palette.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Theme {
-    /// `light`, `dark` or `high-contrast` — and so the base palette.
+    /// The name written after `@theme`, which `include_lss_theme!` and
+    /// `load_theme` select by.
     pub name: String,
+    /// The core palette the chain starts from: the theme's own for a
+    /// core name, its base's otherwise.
+    pub base: Base,
+    /// The file's theme it extends, if it extends one (`None` for a core
+    /// name, and for a theme that extends a core palette directly).
+    pub extends: Option<String>,
+    /// **Flattened**: the roles of every theme up the chain, the farthest
+    /// first, then this block's own, each in the order written. Laid over
+    /// [`Theme::base`] in this order, a later setting of a role wins, as
+    /// the `with` calls would.
     pub roles: Vec<(Role, [u8; 4])>,
     pub span: Span,
 }
 
-/// The names a theme may have: the core's palettes, which each starts
-/// from (`Palette::NAMED`'s names, held to them by the shell's parity test).
+/// The core palette a theme starts from: `fulgurite::style::Palette`'s
+/// `LIGHT`, `DARK` and `HIGH_CONTRAST`. An enum, so each consumer's match
+/// on it is exhaustive and no name reaches one unresolved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Base {
+    Light,
+    Dark,
+    HighContrast,
+}
+
+impl Base {
+    pub const ALL: [Base; 3] = [Base::Light, Base::Dark, Base::HighContrast];
+
+    /// The `.lss` name, which is `Palette::NAMED`'s.
+    pub fn name(self) -> &'static str {
+        match self {
+            Base::Light => "light",
+            Base::Dark => "dark",
+            Base::HighContrast => "high-contrast",
+        }
+    }
+
+    /// The `fulgurite::style::Palette` constant.
+    pub fn constant(self) -> &'static str {
+        match self {
+            Base::Light => "LIGHT",
+            Base::Dark => "DARK",
+            Base::HighContrast => "HIGH_CONTRAST",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Base> {
+        Base::ALL.into_iter().find(|b| b.name() == name)
+    }
+}
+
+/// The core palettes' names, [`Base::name`] of each: what a theme named
+/// for one starts from, and what a theme of its own name may extend.
 pub const THEMES: &[&str] = &["light", "dark", "high-contrast"];
 
 /// `@sheet name { … }`, lowered.
@@ -462,6 +519,18 @@ pub fn lower(sheet: &ast::Stylesheet) -> Result<Sheet, Vec<Error>> {
         }
     }
     let mut out = Sheet { base: Vec::new(), blocks: Vec::new(), themes: Vec::new() };
+    // Every theme the file defines, for a base named before it is defined;
+    // and the ones lowered so far, which are the only ones a theme may
+    // extend (`None` for one that failed, whose errors are already said).
+    let defined: Vec<(&str, Span)> = sheet
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            Item::Theme(t) => Some((t.name.as_str(), t.span)),
+            _ => None,
+        })
+        .collect();
+    let mut above: Vec<(&str, Option<Theme>)> = Vec::new();
     for item in &sheet.items {
         match item {
             Item::Rule(r) => cx.rule(r, &mut out.base),
@@ -483,9 +552,11 @@ pub fn lower(sheet: &ast::Stylesheet) -> Result<Sheet, Vec<Error>> {
                 out.blocks.push(Block { name: s.name.clone(), rules, span: s.span });
             }
             Item::Theme(t) => {
-                if let Some(theme) = cx.theme(t) {
-                    out.themes.push(theme);
+                let theme = cx.theme(t, &above, &defined);
+                if let Some(theme) = &theme {
+                    out.themes.push(theme.clone());
                 }
+                above.push((&t.name, theme));
             }
             Item::Tokens(_) => {}
         }
@@ -639,21 +710,80 @@ impl<'a> Lower<'a> {
         self.tokens.insert(&b.name, b);
     }
 
-    /// `@theme`: each binding a role, each value a colour — M62/T62.3.
-    fn theme(&mut self, t: &'a ast::ThemeBlock) -> Option<Theme> {
-        if !THEMES.contains(&t.name.as_str()) {
-            let hint = did_you_mean(&t.name, THEMES).map(|n| format!("did you mean `{n}`? ")).unwrap_or_default();
-            self.err(
-                t.span,
-                format!(
-                    "`@theme {}`: {hint}a theme is `light`, `dark` or `high-contrast`, and sets roles over the \
-                     core palette of that name",
-                    t.name
-                ),
-            );
-            return None;
-        }
-        let mut roles = Vec::new();
+    /// `@theme`: its base resolved, each binding a role, each value a
+    /// colour — M62/T62.3. `above` is the themes lowered before this one,
+    /// `defined` every theme the file has.
+    fn theme(
+        &mut self,
+        t: &'a ast::ThemeBlock,
+        above: &[(&str, Option<Theme>)],
+        defined: &[(&str, Span)],
+    ) -> Option<Theme> {
+        let name = t.name.as_str();
+        let (base, extends, mut roles) = match (Base::from_name(name), &t.extends) {
+            (Some(b), None) => (b, None, Vec::new()),
+            (Some(_), Some((e, span))) => {
+                self.err(
+                    *span,
+                    format!(
+                        "`@theme {name} extends {e}`: `{name}` is a core palette's name, and a core theme starts \
+                         from its own palette -- drop `extends {e}`, or give the theme a name of its own"
+                    ),
+                );
+                return None;
+            }
+            (None, None) => {
+                let hint = did_you_mean(name, THEMES).map(|n| format!("did you mean `{n}`? ")).unwrap_or_default();
+                self.err(
+                    t.span,
+                    format!(
+                        "`@theme {name}`: {hint}a theme of its own name says what it starts from -- write \
+                         `@theme {name} extends <base>`, where the base is `light`, `dark`, `high-contrast` or a \
+                         theme defined above it"
+                    ),
+                );
+                return None;
+            }
+            (None, Some((e, span))) => {
+                let e = e.as_str();
+                if let Some((_, prior)) = above.iter().find(|(n, _)| *n == e) {
+                    // The file's theme, which wins over a core palette of
+                    // the same name.
+                    let prior = prior.as_ref()?;
+                    (prior.base, Some(e.to_string()), prior.roles.clone())
+                } else if e == name {
+                    self.err(*span, format!("`@theme {name} extends {name}`: a theme cannot extend itself"));
+                    return None;
+                } else if let Some((_, at)) = defined.iter().find(|(n, _)| *n == e) {
+                    self.err(
+                        *span,
+                        format!(
+                            "`@theme {name} extends {e}`: `@theme {e}` is defined below it (at {}:{}), and a theme \
+                             extends only a core palette or a theme defined above it, so a chain cannot loop -- \
+                             move `@theme {e}` above `@theme {name}`",
+                            at.line, at.col
+                        ),
+                    );
+                    return None;
+                } else if let Some(b) = Base::from_name(e) {
+                    (b, None, Vec::new())
+                } else {
+                    let mut names: Vec<&str> = THEMES.to_vec();
+                    names.extend(above.iter().map(|(n, _)| *n).filter(|n| !THEMES.contains(n)));
+                    let hint = did_you_mean(e, &names).map(|n| format!("did you mean `{n}`? ")).unwrap_or_default();
+                    let have: Vec<String> = names.iter().map(|n| format!("`{n}`")).collect();
+                    self.err(
+                        *span,
+                        format!(
+                            "`@theme {name} extends {e}`: no theme `{e}` to extend; {hint}a base is a core palette or \
+                             a theme defined above it: {}",
+                            have.join(", ")
+                        ),
+                    );
+                    return None;
+                }
+            }
+        };
         let mut ok = true;
         for b in &t.roles {
             let Some(role) = Role::from_keyword(&b.name) else {
@@ -705,7 +835,7 @@ impl<'a> Lower<'a> {
                 }
             }
         }
-        ok.then(|| Theme { name: t.name.clone(), roles, span: t.span })
+        ok.then(|| Theme { name: t.name.clone(), base, extends, roles, span: t.span })
     }
 
     fn rule(&mut self, r: &ast::Rule, out: &mut Vec<Rule>) {

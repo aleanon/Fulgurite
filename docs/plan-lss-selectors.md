@@ -319,6 +319,77 @@ itself. Each injection failed by name:
 No live leg was run, and live reloading of a theme is not wired:
 `Program::live_lss` re-reads rules and not themes.
 
+**Addendum, 2026-11-23, after the close: themes of the program's own
+names** (the owner: "yes I want custom names"). The design was decided
+by the coordinator. Building it settled one point the request left
+open.
+
+- **Syntax.** `@theme NAME extends BASE { role: colour; … }`. NAME is
+  an identifier, the lexer's (a letter or `_`, then letters, digits,
+  `-`, `_`). BASE is a core palette (`light`, `dark`, `high-contrast`)
+  or a theme defined **above** it in the same file. A core-named theme
+  keeps the old form and takes no `extends`.
+- **Settled in the build: a name the file defines is the file's
+  theme.** So `@theme ocean extends dark` starts from the file's
+  `@theme dark` when there is one, and from `Palette::DARK` otherwise.
+  The other reading would drop the file's own dark roles without a
+  word. It follows that a core-named base defined *below* is a forward
+  reference, and is refused like any other.
+- **Lowering.** `lower::Theme` carries its core palette as
+  `lower::Base`, an enum, so the macro's and the shell's matches on it
+  are exhaustive and the macro's `unreachable!` is gone. It also carries
+  `extends`, and `roles` **flattened**: the chain's roles farthest
+  first, then the block's own. `include_lss_theme!` emits
+  `Palette::DARK.with(..)…` over the whole chain, and `load_theme` folds
+  the same list.
+- **Errors**, each at the line and column of the name or the base:
+  - a custom name without `extends` says to add `extends <base>` and
+    lists the core names, with did-you-mean kept (`@theme drak` still
+    suggests `dark`);
+  - `extends` on a core name;
+  - an unknown base, with did-you-mean over the core names and the
+    themes above;
+  - a base defined below, citing where it is, which also covers a
+    cycle, since a cycle needs one;
+  - a theme that extends itself;
+  - a name defined twice, which is the parser's existing refusal and
+    cites the first definition's line and column.
+
+  A base whose own block was refused adds no second error under the
+  themes that extend it. Asking `include_lss_theme!` or `load_theme`
+  for a name the file lacks names the themes it has.
+- **The host needed no change.** `Program::palettes` and the agent's
+  `app.setPalette` already take any name. `tests/lss_theme.rs` now
+  publishes five themes, `ocean extends dark` and
+  `deep-ocean extends ocean` among them. It selects each through the
+  agent and checks the pixels against the colours written in the file.
+
+**Gates.** In `fulgurite-lss`: `t62_3_a_theme_of_its_own_name_extends_a_base`,
+`a_refused_base_is_reported_once`, `themes_are_the_bases_names`, nine
+new rows in the lowering's refusal table, and two in the parser's. In
+the shell: `lss_theme.rs` extended with both custom themes, the
+macro/run-time parity over all five, and a hand-written `deep-ocean`
+palette. `the_lowerings_core_palettes_are_palette_named` holds `Base`
+to `Palette::NAMED`. The macro has a new refusal case,
+`ui-lss/fail_theme_extends`, which `lss_parity.rs` compares with
+`load` (23 refused sheets, previously 22). Each injection failed by
+name:
+
+| injection | failure |
+|---|---|
+| the base's roles dropped from the flattening | lss: `ocean` roles `[(Accent, 0x33)]` against the chain's three; shell: "`@theme deep-ocean extends ocean` is not its chain's roles over Palette::DARK", and "ocean: the cleared page is not the theme's" |
+| a custom name accepted without `extends` (base `light`) | "2 of 59 refusals wrong: theme name: compiled … theme name misspelt: compiled" |
+| a forward reference resolved (accepted) | "3 of 59 refusals wrong": base below, core-named base below, cycle |
+| `extends` on a core name ignored | "1 of 59 refusals wrong: core theme extends: compiled" |
+| the core palette preferred over the file's theme of that name | lss: "ocean extends the file's dark"; shell: "`extends dark` did not start from the file's dark" (page 0f121a against 101418), and the cleared-page check |
+| the parser's duplicate-name check removed | "2 of 24 refusals wrong": theme twice, own theme twice |
+| the macro lays the chain over in reverse | "include_lss_theme! and lss::load_theme disagree on `ocean`", and "ocean: the chip is not in the theme's accent (0 of 2400 px)" |
+| the shell maps `Base::Dark` to `Palette::LIGHT` | "`@theme dark` does not start from Palette::NAMED's" |
+
+K1 holds: `.lss` adds no bytes to any firmware, since no firmware names
+`include_lss_theme!`. `just firmware` reads the same at this commit as
+at its parent. A live re-read of a theme is still not wired.
+
 #### T62.4 — did-you-mean and CSS aliases for properties
 
 Adopt Lumen's CSS_ALIASES table (`box-shadow`, `left` →

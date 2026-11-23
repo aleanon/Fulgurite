@@ -1304,9 +1304,14 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     /// const THEMES: &[(&str, Palette)] = &[
     ///     ("light", include_lss_theme!("../app.lss", "light")),
     ///     ("dark", include_lss_theme!("../app.lss", "dark")),
+    ///     ("ocean", include_lss_theme!("../app.lss", "ocean")),
     /// ];
     /// // application(boot).palettes(THEMES)
     /// ```
+    ///
+    /// A name is any string, so a `.lss` theme of the program's own name
+    /// (`@theme ocean extends dark`) is selectable as it is
+    /// (`tests/lss_theme.rs`).
     ///
     /// It changes which palette is in force only when something selects
     /// one: the program's own palette ([`Program::palette`],

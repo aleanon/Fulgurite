@@ -94,8 +94,10 @@ pub fn load_str(file: &str, src: &str, block: Option<&str>) -> Result<Vec<Rule>,
 
 /// The file's `@theme name` block as a [`Palette`](fulgurite::style::Palette)
 /// — M62/T62.3: what `include_lss_theme!(path, name)` emits, as a value.
-/// The core palette of the same name with each role the block sets laid
-/// over it, in order. The whole file is lowered, so a mistake anywhere in
+/// The core palette the theme starts from (its own name's, or its
+/// `extends` chain's) with every role up the chain laid over it, farthest
+/// first, in order. A name the file does not define is an error naming
+/// the themes it does. The whole file is lowered, so a mistake anywhere in
 /// it is an error here too, as at build time.
 pub fn load_theme(path: impl AsRef<Path>, name: &str) -> Result<fulgurite::style::Palette, LssError> {
     let path = path.as_ref();
@@ -111,11 +113,12 @@ pub fn load_theme_str(file: &str, src: &str, name: &str) -> Result<fulgurite::st
     let sheet = fulgurite_lss::compile(src)
         .map_err(|errors| LssError { messages: errors.iter().map(|e| e.at(file)).collect() })?;
     let theme = sheet.theme(name).map_err(|m| LssError { messages: vec![format!("{file}: {m}")] })?;
-    let base = fulgurite::style::Palette::NAMED
-        .iter()
-        .find(|(n, _)| *n == theme.name)
-        .map(|(_, p)| *p)
-        .unwrap_or_else(|| panic!("fulgurite_shell::lss: the lowering accepted `@theme {}`", theme.name));
+    use fulgurite::style::Palette;
+    let base = match theme.base {
+        lower::Base::Light => Palette::LIGHT,
+        lower::Base::Dark => Palette::DARK,
+        lower::Base::HighContrast => Palette::HIGH_CONTRAST,
+    };
     Ok(theme.roles.iter().fold(base, |p, (r, c)| p.with(role(*r), colour(*c))))
 }
 
