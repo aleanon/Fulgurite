@@ -1,6 +1,18 @@
 # M62 — `.lss` catches up: cheap syntax, and selectors the cascade can match
 
-> **Written 2026-09-29, not started.** The first two of four steps
+> **CLOSED 2026-11-23: `just ci-verify --allow-skip 37d8f21a` green**
+> (38 steps, 0 failed, 3 skipped: the GPU step and leg, the NVIDIA driver
+> not loaded, and the allowed zero-test binaries). All of T62.0–T62.7b is
+> built; each task's "Built" note below has its figures, and
+> `docs/results-lss.md` owns them. The kill rules hold: K62.1 at the
+> parent, K62.2 ×1.84 against 2, K62.3 ×1.31–1.38 against 1.5. The
+> closing run first failed on four things no task's own run builds (two
+> leaf-tier rustdoc links, the competitive bench's `Stylesheet` call
+> sites, and the cascade firmware 62 B over its bound, recovered to
+> 2,206 of 2,304 B at `d8533955`). `:selected`, `:mixed` and per-row
+> states wait for M64.
+>
+> **Written 2026-09-29.** The first two of four steps
 > towards Lumen's `.lss` feature set, after M61 (`docs/plan-lss.md`)
 > made `.lss` a compile-time format with v1's grammar. This milestone
 > does the parts that are **syntax and cascade only**. It adds no new

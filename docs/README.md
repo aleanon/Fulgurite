@@ -122,8 +122,8 @@ were added on 2026-10-15 to make the index whole; each plan's state is
 | [`plan-widget-fixes.md`](plan-widget-fixes.md) | fix what the widget audit found | **done** 2026-09-27, every A, B, C and D item |
 | [`plan-tally-slim.md`](plan-tally-slim.md) | the tally on the framework: two hooks, and no event loop of its own | **done** 2026-09-28, T60.0–T60.5 |
 | [`plan-lss.md`](plan-lss.md) | `.lss` stylesheets, parsed at compile time | **done** 2026-09-28, T61.0–T61.7 |
-| [`plan-lss-selectors.md`](plan-lss-selectors.md) | `.lss` catches up: cheap syntax, and selectors the cascade can match | **queue**, not started; re-checked 2026-10-12 (its §6) |
-| [`lss-selectors-decision.md`](lss-selectors-decision.md) | M62 Part B's design before it is built: how compound selectors order and skip, a combinator across a row template, and where `:state` reaches | **live**, decided 2026-11-23 from probes at `2839cacd`; T62.5–T62.7 not built |
+| [`plan-lss-selectors.md`](plan-lss-selectors.md) | `.lss` catches up: cheap syntax, and selectors the cascade can match | **done** 2026-11-23, `just ci-verify --allow-skip 37d8f21a` |
+| [`lss-selectors-decision.md`](lss-selectors-decision.md) | M62 Part B's design before it is built: how compound selectors order and skip, a combinator across a row template, and where `:state` reaches | **live**, decided 2026-11-23 from probes at `2839cacd`; built in M62 (closed at `37d8f21a`) |
 | [`plan-style-capabilities.md`](plan-style-capabilities.md) | style capabilities the framework does not have yet | **queue**, after M62; re-checked 2026-10-12 (its §7) |
 | [`plan-iced-roadmap.md`](plan-iced-roadmap.md) | what iced's roadmap to 1.0 has that this framework does not | **done**, the M80–M90 index |
 | [`plan-text-fit.md`](plan-text-fit.md) | text that fits: line height, ellipsis, read-only selection, IME placement | **done** (M80) |

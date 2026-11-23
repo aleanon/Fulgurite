@@ -859,7 +859,15 @@ found" section rather than silently replacing itself.
   regenerated from the merged `stylesheet()`, 111 rules held equal by
   value.
 - **M62 — `docs/plan-lss-selectors.md`** (T62.0–T62.7): `.lss` catches
-  up, part 1. Not started (2026-09-29).
+  up, part 1. **DONE 2026-11-23: `just ci-verify --allow-skip
+  37d8f21a` green** (38 steps, 0 failed, 3 skipped). Compound selectors,
+  `>` and descendant steps (a chain crosses a row template into its
+  arena's owner), `:hovered` with CSS's meaning (the hit node and its
+  ancestors), `:pressed`/`:focused`/`:focus-visible`, and the widget
+  states `:checked`/`:unchecked`/`:expanded`/`:collapsed`; `:selected`,
+  `:mixed` and per-row states wait for M64. K62.1 holds, K62.2 ×1.84
+  (bound 2), K62.3 ×1.31–1.38 (bound 1.5). The cascade firmware sits
+  98 B under its bound. M63 is next.
   - **Part A** is syntax over capabilities that already exist: padding
     longhands, colour functions evaluated at compile time, `@theme` onto
     `Palette` (plus a high-contrast palette), and did-you-mean with
