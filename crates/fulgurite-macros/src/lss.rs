@@ -237,17 +237,17 @@ pub(crate) fn expand_theme(input: Ts2, invoker: Option<std::path::PathBuf>) -> T
                  that invokes the macro",
                 path.display()
             );
-            return errors_in_place(vec![(span, msg)]);
+            return theme_errors_in_place(vec![(span, msg)]);
         }
     };
     let shown = shown_path(&path);
     let sheet = match fulgurite_lss::compile(&src) {
         Ok(s) => s,
-        Err(errors) => return errors_in_place(errors.iter().map(|e| (span, e.at(&shown))).collect()),
+        Err(errors) => return theme_errors_in_place(errors.iter().map(|e| (span, e.at(&shown))).collect()),
     };
     let theme = match sheet.theme(&args.theme.value()) {
         Ok(t) => t,
-        Err(msg) => return errors_in_place(vec![(args.theme.span(), format!("include_lss_theme!: {shown}: {msg}"))]),
+        Err(msg) => return theme_errors_in_place(vec![(args.theme.span(), format!("include_lss_theme!: {shown}: {msg}"))]),
     };
     let absolute = std::fs::canonicalize(&path).unwrap_or(path);
     let absolute = absolute.to_string_lossy().into_owned();
@@ -414,13 +414,24 @@ fn tree_checks(tree: &Type, sheet: &fulgurite_lss::Sheet, written: &str, span: S
 /// expansion's type — so the author reads the sheet's errors and not a
 /// type mismatch they caused.
 fn errors_in_place(errors: Vec<(Span, String)>) -> Ts2 {
+    errors_then(errors, quote!(&[]))
+}
+
+/// `include_lss_theme!`'s errors in place. Its expression is a `Palette`,
+/// so `&[]` would add a mismatched-types error to every report; `!`
+/// coerces to it, and names no path to the core either.
+fn theme_errors_in_place(errors: Vec<(Span, String)>) -> Ts2 {
+    errors_then(errors, quote!(loop {}))
+}
+
+fn errors_then(errors: Vec<(Span, String)>, tail: Ts2) -> Ts2 {
     let each = errors.iter().map(|(span, msg)| quote_spanned!(*span=> ::core::compile_error!(#msg);));
-    // An empty slice with no type named: the errors are the whole
-    // report, and a path to the core here would add an unresolved-crate
-    // error to each of them in a crate that renames it.
+    // An expression with no type named: the errors are the whole report,
+    // and a path to the core here would add an unresolved-crate error to
+    // each of them in a crate that renames it.
     quote! {{
         #(#each)*
-        &[]
+        #tail
     }}
 }
 

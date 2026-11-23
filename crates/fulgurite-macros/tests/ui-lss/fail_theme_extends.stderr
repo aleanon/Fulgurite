@@ -3,13 +3,3 @@ error: $DIR/tests/ui-lss/fail_theme_extends.lss:5:1: `@theme ocean`: a theme of 
   |
 6 | const DARK: Palette = include_lss_theme!("fail_theme_extends.lss", "dark");
   |                                          ^^^^^^^^^^^^^^^^^^^^^^^^
-
-error[E0308]: mismatched types
- --> tests/ui-lss/fail_theme_extends.rs:6:23
-  |
-6 | const DARK: Palette = include_lss_theme!("fail_theme_extends.lss", "dark");
-  |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Palette`, found `&[_; 0]`
-  |
-  = note: expected struct `Palette`
-          found reference `&[_; 0]`
-  = note: this error originates in the macro `include_lss_theme` (in Nightly builds, run with -Z macro-backtrace for more info)
