@@ -424,8 +424,19 @@ built (`Patch::needs_repair` const, `SheetBuf` in the shell), so the
 fallback was not taken; K62.1 ×0.97–0.99 of the parent; K62.2 ×1.79; K4
 `firmware_interactive` `.text` −326 B, `.rodata` +28 B; K2 +78 ms of 100
 (LOADED), no assertion added to either sheet; `just stack`'s chain line
-616 → 648 B. **T62.7b is not started**; this agent stopped after T62.7a
-(the report says why).
+616 → 648 B.
+
+**T62.7b is not started** (2026-11-23), and nothing in T62.7a's numbers
+forbids it: it is stopped on its size, not a budget. Three things make it
+its own task. The matcher reads a table and seeds and never the tree, so
+asking `Node::style_state` from inside the cascade puts the tree (or a
+state lookup by index) into every cascade entry T62.7a just changed; the
+query is a new seam, which ships with its second implementation and its
+wrapper injection (plan §1 rule 6) across the toggles, `Collapsible`,
+`Tree` and the choosers, each of whose `observe` strings must then derive
+from it; and its last gate, the agent's `toggled` against the cascade on
+every drivable widget, is a catalogue-wide drive. `NodeState` still has
+no spare byte (88 of 88), so the record's no-storage design stands.
 
 ## 4. Boundaries of this plan
 
