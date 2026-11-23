@@ -26,6 +26,9 @@
 //! - since M62/T62.7a, a `:hovered` rule on a container is compared and
 //!   quiet; with the driver's mark after its state re-cascade removed,
 //!   the oracle names the stale title, field `colour`.
+//! - since M62/T62.7b, an `:expanded` rule on a disclosure opened by a
+//!   write no mark records is compared and quiet; with the driver's mark
+//!   after its widget-state re-cascade removed, the oracle names it.
 //!
 //! Since M53/T53.3 a pump with nothing marked is skipped — no layout,
 //! place or paint — and an unmarked write is exactly what such a pump
@@ -449,4 +452,62 @@ fn a_hovered_rule_is_compared_and_quiet() {
     println!("compared {} frames, first divergence {:?} {named:?}", r.compared, r.first);
     assert!(r.compared > 0, "the shadow oracle never ran");
     assert!(r.first.is_none(), "a `:hovered` session diverged: {:?} {named:?}", r.first);
+}
+
+// ---------------------------------------------------------------------
+// M62/T62.7b (`docs/lss-selectors-decision.md` §3.4): a widget state,
+// judged by the oracle. Opened by a write no mark records — every event
+// and binding path marks the node anyway, so only this frame shows the
+// re-cascade's own mark. The accept direction is quiet; with the driver's
+// mark after `style::restyle_widget_states` removed, the oracle names
+// `#sec`.
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 4.0)]
+struct SecBody {
+    #[widget_class("hint")]
+    hint: Label<String>,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 8.0)]
+struct SecUi {
+    #[widget_id("sec")]
+    sec: fulgurite_widgets::Collapsible<SecBody>,
+    #[widget_id("other")]
+    other: Label<String>,
+}
+
+#[derive(DeriveApp, Default)]
+struct SecApp {
+    #[tree]
+    ui: SecUi,
+}
+
+#[test]
+fn an_expanded_rule_is_compared_and_quiet() {
+    use fulgurite::style::{Complex, Length, Simple, StateSet};
+    const SEC_EXPANDED: Selector =
+        Selector::Complex(&Complex::new(&[Simple::Id("sec"), Simple::State(StateSet::EXPANDED)], &[]));
+    let mut h: Host<SecApp, Incremental, Boundaries<16>> = Host::new(SecApp::default(), 300, 200);
+    h.set_stylesheet(&[
+        Rule::new(Selector::Id("sec"), Patch::new().width(Length::Fixed(200.0))),
+        Rule::new(Selector::Class("hint"), Patch::new().width(Length::Fixed(120.0)).height(Length::Fixed(20.0))),
+        Rule::new(SEC_EXPANDED, Patch::new().background(fulgurite::Color(255, 200, 0, 255))),
+    ]);
+    h.pump();
+    h.pump();
+    let table = <SecUi as Widget>::SUB_TABLE;
+    let sec = fulgurite::style::index_of_wid(table, "sec").unwrap();
+    for open in [true, false, true] {
+        assert!(h.app.ui.sec.set_open(open), "setup: the write did not move `#sec`");
+        h.pump();
+        println!("open {open}: re-cascaded {:?}, `#sec` paints {:?}", h.driver.last_widget_restyled(), h.states[sec].bg);
+        assert_eq!(h.driver.last_widget_restyled().roots, 1, "setup: the write was not re-cascaded");
+    }
+    let r = h.shadow_report();
+    let named = r.first.map(|d| (d.node, table[d.node as usize].wid, d.field));
+    println!("compared {} frames, first divergence {:?} {named:?}", r.compared, r.first);
+    assert!(r.compared > 0, "the shadow oracle never ran");
+    assert!(r.first.is_none(), "an `:expanded` session diverged: {:?} {named:?}", r.first);
 }

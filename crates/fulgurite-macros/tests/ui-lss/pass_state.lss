@@ -1,6 +1,9 @@
-/* M62/T62.7a: the four input states, in a subject and in a step. */
+/* M62/T62.7a: the four input states, in a subject and in a step;
+   T62.7b: two widget states, likewise. */
 #card:hovered .title { color: #ff0000ff; }
 .title { color: #000000ff; }
 button:pressed { background: #00ff00ff; }
 :focus-visible { border-width: 2px; }
 #go:focused { font-weight: 600; }
+#go:checked { color: #0000ffff; }
+#card:expanded .title { font-size: 20px; }

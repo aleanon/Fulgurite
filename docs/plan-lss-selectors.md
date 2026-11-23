@@ -426,7 +426,7 @@ fallback was not taken; K62.1 ×0.97–0.99 of the parent; K62.2 ×1.79; K4
 (LOADED), no assertion added to either sheet; `just stack`'s chain line
 616 → 648 B.
 
-**T62.7b is not started** (2026-11-23), and nothing in T62.7a's numbers
+**T62.7b was not started with T62.7a** (2026-11-23), and nothing in T62.7a's numbers
 forbids it: it is stopped on its size, not a budget. Three things make it
 its own task. The matcher reads a table and seeds and never the tree, so
 asking `Node::style_state` from inside the cascade puts the tree (or a
@@ -437,6 +437,26 @@ wrapper injection (plan §1 rule 6) across the toggles, `Collapsible`,
 from it; and its last gate, the agent's `toggled` against the cascade on
 every drivable widget, is a catalogue-wide drive. `NodeState` still has
 no spare byte (88 of 88), so the record's no-storage design stands.
+
+**T62.7b built 2026-11-23** to `docs/lss-selectors-decision.md` §3.3,
+"Built (T62.7b)", which records where building moved the record. Four
+widget states, not six: `:checked`, `:unchecked`, `:expanded` and
+`:collapsed`, answered by `Node::style_state` on the toggles, a pressable
+`Chip`, `Collapsible`, the choosers, `Select` and the pickers; `:selected`
+and `:mixed` are refused to M64 (no main-table node has either), and
+`Tree` does not answer (its states are its rows'). The cascade reads a
+snapshot the host keeps (`style::WidgetStates`, lent through the
+`Interaction`), never the tree, so no cascade entry takes one; the driver
+asks every watched node after `update` and at the frame's end, and
+re-cascades and marks only the subtrees whose answer changed. The agent's
+`toggled` and `expanded` are published from the same answer, and
+`ui.resolve` reports it as `styleState`. The record's slider claim was
+wrong: a slider dragged off its track keeps the press latch and the capture
+until the release. Measured (`docs/results-lss.md`, "M62/T62.7b"; LOADED):
+K62.1 ×0.99–1.01 of the parent, K62.2 ×1.75, K4 `firmware_interactive`
+`.text` +116 B and `.rodata` +52 B, K2 +46 ms of 100 on the showcase,
+`just stack`'s chain line 648 → 656 B, `NodeState` and `Style` unchanged.
+No kill fired.
 
 ## 4. Boundaries of this plan
 

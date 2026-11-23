@@ -670,6 +670,12 @@ impl<W: Widget, S: TextStorage> Node for Collapsible<W, S> {
         }
     }
 
+    /// `:expanded` when open, `:collapsed` when shut (M62/T62.7b) — what
+    /// `observe` publishes as `expanded`.
+    fn style_state(&self) -> fulgurite::style::StateSet {
+        fulgurite::style::StateSet::expanded(self.open)
+    }
+
     fn node(&self, k: usize) -> &dyn Node {
         if k == 0 {
             self
@@ -697,9 +703,13 @@ impl<W: Widget, S: TextStorage> Node for Collapsible<W, S> {
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::DisclosureTriangle);
         node.set_label(self.title.as_ref());
-        node.set_expanded(self.open);
-        node.add_action(if self.open { fulgurite::observe::accesskit::Action::Collapse } else { fulgurite::observe::accesskit::Action::Expand });
-        node.set_value(if self.open { "expanded" } else { "collapsed" });
+        // From `style_state` (M62/T62.7b): `expanded`, the value and a
+        // stylesheet's `:expanded` are one answer.
+        let s = self.style_state();
+        let open = s.contains(fulgurite::style::StateSet::EXPANDED);
+        fulgurite::observe::publish_style_state(node, s);
+        node.add_action(if open { fulgurite::observe::accesskit::Action::Collapse } else { fulgurite::observe::accesskit::Action::Expand });
+        node.set_value(if open { "expanded" } else { "collapsed" });
     }
     }
 }

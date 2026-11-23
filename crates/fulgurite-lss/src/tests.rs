@@ -91,7 +91,7 @@ const REFUSED: &[(&str, &str, &str, u32, u32)] = &[
     // M62/T62.6 (`combinators_parse_nearest_first_and_lower_in_order`).
     ("dangling child", "#title > { color: #ffffff; }", "expected a selector after `>`", 1, 8),
     // `#title:hovered` was refused here until M62/T62.7a; a state is
-    // the lowering's to judge now (`states_lower_as_classes_and_v1_has_four`).
+    // the lowering's to judge now (`states_lower_as_classes_and_v1_has_eight`).
     ("empty state", "#title: { color: #ffffff; }", "expected a state name after `:`", 1, 1),
     ("nested", "#title {\n    &:hovered { color: #000000; }\n}", "nested rule `&`", 2, 5),
     ("media", "@media (width > 400px) { #t { font-size: 20px; } }", "`@media` is not in v1", 1, 1),
@@ -318,16 +318,25 @@ fn compounds_parse_and_lower_in_specificity_order() {
     );
 }
 
-/// **M62/T62.7a**: a state is a part of a compound, in the subject or a
-/// step; it counts as a class in the order; v1 has four, and every other
+/// **M62/T62.7a, T62.7b**: a state is a part of a compound, in the subject or a
+/// step; it counts as a class in the order; v1 has eight, and every other
 /// name the plan lists is refused saying when it comes, and a near miss
 /// says what was meant.
 #[test]
-fn states_lower_as_classes_and_v1_has_four() {
+fn states_lower_as_classes_and_v1_has_eight() {
     let s = lowered(
         "#card:hovered .title { width: 1px; }\n.title { width: 2px; }\n:focus-visible { width: 3px; }\n\
          button:pressed:focused { width: 4px; }\n#card { width: 5px; }",
     );
+    // The widget states (T62.7b) lower too, each a state part, and count
+    // as classes as the input states do.
+    let w = lowered(
+        "#a:checked { width: 1px; }\n#b:unchecked { width: 1px; }\n#c:expanded .d { width: 1px; }\n\
+         #e:collapsed { width: 1px; }",
+    );
+    let keys: Vec<u16> = w.base.iter().map(|r| crate::lower::specificity(&r.selector)).collect();
+    assert_eq!(keys, [1056, 1056, 1088, 1056], "a widget state counts as a class");
+    assert!(w.base.iter().all(|r| r.selector.has_state()));
     let ordered: Vec<(String, u16)> = s
         .select(None)
         .expect("base")
@@ -350,7 +359,8 @@ fn states_lower_as_classes_and_v1_has_four() {
     assert_eq!(lone.selector.simple(), None, "a lone state is a compound, not a simple selector");
     assert!(lone.selector.has_state() && !s.base[1].selector.has_state());
     for (src, want) in [
-        (".a:checked { width: 1px; }", "`:checked` is not in v1: a widget state, which T62.7b adds"),
+        (".a:mixed { width: 1px; }", "`:mixed` is not in v1: deferred to M64: no widget models a mixed state"),
+        (".a:selected { width: 1px; }", "`:selected` is not in v1: deferred to M64: a selection is a row's"),
         (".a:disabled { width: 1px; }", "`:disabled` is not in v1: deferred to M64"),
         (".a:busy { width: 1px; }", "`:busy` is not in v1: deferred to M64"),
         (".a:hover { width: 1px; }", "`:hover` is not a state; did you mean `:hovered`?"),

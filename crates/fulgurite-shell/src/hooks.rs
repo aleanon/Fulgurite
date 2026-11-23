@@ -111,6 +111,7 @@ pub(crate) fn apply_sheet<A: App, I: Invalidation>(
     live: &fulgurite::style::Interaction,
     invalidation: &mut I,
     kept: &mut fulgurite::style::SheetBuf,
+    widgets: &mut fulgurite::style::WidgetStates,
     #[cfg(feature = "lint")] findings: &mut Vec<fulgurite::style::SheetFinding>,
     sheet: &[Rule],
 ) {
@@ -126,9 +127,13 @@ pub(crate) fn apply_sheet<A: App, I: Invalidation>(
         findings,
         sheet,
     );
+    // The nodes the new sheet's widget states name, and what each answers
+    // (M62/T62.7b): the snapshot the cascade below reads them from.
+    widgets.watch(app.tree(), kept.sheet());
     // Under the interaction in force (M62/T62.7a), so a node the pointer
-    // is over keeps its `:hovered` style through the new sheet.
-    fulgurite::style::cascade_deep_with(app.tree_mut(), kept.sheet(), palette, live, styles);
+    // is over keeps its `:hovered` style through the new sheet; and under
+    // the widget states just read.
+    fulgurite::style::cascade_deep_with(app.tree_mut(), kept.sheet(), palette, &live.with_widgets(widgets.as_slice()), styles);
     // A stylesheet can change any node's size, so nothing is known to be
     // clean any more.
     invalidation.mark_all();
@@ -569,6 +574,7 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
                         &fulgurite::style::Interaction::of(cx.input),
                         cx.invalidation,
                         self.sheet,
+                        cx.widgets,
                         #[cfg(feature = "lint")]
                         self.sheet_findings,
                         &sheet,
@@ -582,7 +588,7 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
                 cx.app.tree_mut(),
                 self.sheet.sheet(),
                 cx.palette,
-                &fulgurite::style::Interaction::of(cx.input),
+                &fulgurite::style::Interaction::of(cx.input).with_widgets(cx.widgets.as_slice()),
                 cx.styles,
             );
             cx.invalidation.mark_all();

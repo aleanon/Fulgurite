@@ -47,6 +47,30 @@ use accesskit::{ActionRequest, Rect, Role, TreeId, TreeInfo, TreeUpdate};
 use crate::desc::{NodeDesc, NodeState};
 use crate::widget::{Node, Widget};
 
+/// **Publish a node's widget states** — M62/T62.7b: `toggled` from
+/// `:checked`/`:unchecked`, `expanded` from `:expanded`/`:collapsed`, and
+/// nothing for a state the set does not carry.
+///
+/// What a widget that overrides
+/// [`Node::style_state`] calls from its
+/// `observe`, with that answer, so the agent and a screen reader read the
+/// state the stylesheet matches on, from one place
+/// (`docs/lss-selectors-decision.md` §3.3). `tests/style_state_agrees.rs`
+/// in the widgets crate holds the two equal on every widget that answers.
+pub fn publish_style_state(node: &mut AkNode, s: crate::style::StateSet) {
+    use crate::style::StateSet;
+    if s.intersects(StateSet::CHECKED) {
+        node.set_toggled(accesskit::Toggled::True);
+    } else if s.intersects(StateSet::UNCHECKED) {
+        node.set_toggled(accesskit::Toggled::False);
+    }
+    if s.intersects(StateSet::EXPANDED) {
+        node.set_expanded(true);
+    } else if s.intersects(StateSet::COLLAPSED) {
+        node.set_expanded(false);
+    }
+}
+
 fn bounds_of(st: &NodeState) -> Rect {
     Rect {
         x0: st.pos.x as f64,

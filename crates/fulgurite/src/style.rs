@@ -1109,9 +1109,10 @@ pub enum Simple {
     Class(&'static str),
     Kind(&'static str),
     Any,
-    /// `:hovered`, `:pressed`, `:focused`, `:focus-visible`: every state
-    /// in the set holds on the node, as the cascade's [`Interaction`]
-    /// says. Counts as a class in the specificity, as in CSS. **Main-table
+    /// `:hovered`, `:pressed`, `:focused`, `:focus-visible`, and the widget
+    /// states `:checked`, `:unchecked`, `:expanded`, `:collapsed`
+    /// (M62/T62.7b): every state in the set holds on the node, as the
+    /// cascade's [`Interaction`] says. Counts as a class in the specificity, as in CSS. **Main-table
     /// nodes only**: an arena's template is styled once for every row, so
     /// the arena cascade treats every state as unmet
     /// (`docs/lss-selectors-decision.md` §3).
@@ -1135,8 +1136,10 @@ impl StateSet {
     /// `:pressed` — the node holds the press latch
     /// ([`InputState::pressed`](crate::event::InputState::pressed), the
     /// index of [`NodeState::pressed`](crate::desc::NodeState::pressed)'s
-    /// bit). The node only, not its ancestors, and not `capture`: a drag
-    /// that leaves its track keeps the capture and drops the press shade.
+    /// bit). The node only, not its ancestors, and not `capture`: a button
+    /// latches the press and takes no capture. A slider dragged off its
+    /// track keeps both until the release (M62/T62.7b checked it:
+    /// `fulgurite-shell/tests/state_rules.rs`).
     pub const PRESSED: StateSet = StateSet(2);
     /// `:focused` — the node holds keyboard focus. The node only, as
     /// CSS's `:focus`; the ancestor form (`:focus-within`) is not built.
@@ -1147,6 +1150,21 @@ impl StateSet {
     /// The input states, which the host re-cascades on
     /// ([`restyle_states`]).
     pub const INPUT: StateSet = StateSet(1 | 2 | 4 | 8);
+    /// `:checked` — a checkbox, switch, radio or chip that is on
+    /// (M62/T62.7b). From the widget, through
+    /// [`Node::style_state`](crate::widget::Node::style_state).
+    pub const CHECKED: StateSet = StateSet(16);
+    /// `:unchecked` — the same controls, off. A node that is not a
+    /// two-state control is neither.
+    pub const UNCHECKED: StateSet = StateSet(32);
+    /// `:expanded` — a disclosure or a picker whose list is open.
+    pub const EXPANDED: StateSet = StateSet(64);
+    /// `:collapsed` — the same, shut.
+    pub const COLLAPSED: StateSet = StateSet(128);
+    /// The widget states: what a widget answers for itself
+    /// ([`Node::style_state`](crate::widget::Node::style_state)), and what
+    /// the host keeps a snapshot of ([`Watched`]) — M62/T62.7b.
+    pub const WIDGET: StateSet = StateSet(16 | 32 | 64 | 128);
 
     /// The raw bits.
     pub const fn bits(self) -> u16 {
@@ -1154,6 +1172,26 @@ impl StateSet {
     }
     pub const fn union(self, other: StateSet) -> StateSet {
         StateSet(self.0 | other.0)
+    }
+    /// The states in both.
+    pub const fn and(self, other: StateSet) -> StateSet {
+        StateSet(self.0 & other.0)
+    }
+    /// [`StateSet::CHECKED`] or [`StateSet::UNCHECKED`], as `on` says.
+    pub const fn checked(on: bool) -> StateSet {
+        if on {
+            StateSet::CHECKED
+        } else {
+            StateSet::UNCHECKED
+        }
+    }
+    /// [`StateSet::EXPANDED`] or [`StateSet::COLLAPSED`], as `open` says.
+    pub const fn expanded(open: bool) -> StateSet {
+        if open {
+            StateSet::EXPANDED
+        } else {
+            StateSet::COLLAPSED
+        }
     }
     pub const fn intersects(self, other: StateSet) -> bool {
         self.0 & other.0 != 0
@@ -1181,10 +1219,17 @@ impl StateSet {
 /// reaches ([`restyle_states`]). [`Interaction::NONE`] is a tree nothing
 /// has touched: every state unmet, which is what a cascade with no input
 /// (a firmware's first frame, a test) means.
+///
+/// **And the widget states the styles were cascaded under** (M62/T62.7b):
+/// a borrowed snapshot, sorted by node, of every main-table node a
+/// widget-state compound names ([`WidgetStates`], which the host keeps).
+/// The matcher reads the snapshot and never the tree, so a cascade entry
+/// takes no tree for it, and a sheet with no widget state never meets it.
+/// [`Interaction::of`] has none; [`Interaction::with_widgets`] lends one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Interaction {
-    // `u32::MAX` for none: 16 B where three `Option<u32>` were 28, and the
-    // firmware links this as a constant (`docs/results-lss.md`,
+pub struct Interaction<'a> {
+    // `u32::MAX` for none: three `u32` where three `Option<u32>` were 28 B,
+    // and the firmware links this as a constant (`docs/results-lss.md`,
     // "M62/T62.7a").
     hovered: u32,
     pressed: u32,
@@ -1193,6 +1238,29 @@ pub struct Interaction {
     /// Every state holds on every node: the sheet lint's question, "can
     /// this rule match anything", which no single interaction answers.
     all: bool,
+    /// The widget states, sorted by node (M62/T62.7b).
+    widgets: &'a [Watched],
+}
+
+/// **One node a widget-state rule names, and its state** — M62/T62.7b:
+/// an entry of the snapshot [`Interaction`] lends the matcher.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Watched {
+    /// The main-table index.
+    pub node: u32,
+    /// What [`Node::style_state`](crate::widget::Node::style_state)
+    /// answered, within [`StateSet::WIDGET`].
+    pub state: StateSet,
+    /// Changed since the styles were cascaded: [`restyle_widget_states`]'s
+    /// own note between its two passes, false outside it.
+    changed: bool,
+}
+
+impl Watched {
+    /// Node `node`, in state `state`.
+    pub const fn new(node: u32, state: StateSet) -> Watched {
+        Watched { node, state, changed: false }
+    }
 }
 
 /// [`Interaction`]'s "no node".
@@ -1213,33 +1281,81 @@ const fn some_node(n: u32) -> Option<u32> {
     }
 }
 
-impl Default for Interaction {
+impl Default for Interaction<'_> {
     fn default() -> Self {
         Interaction::NONE
     }
 }
 
-impl Interaction {
-    /// Nothing hovered, pressed or focused.
-    pub const NONE: Interaction = Interaction::new(None, None, None, false);
+impl Interaction<'static> {
+    /// Nothing hovered, pressed or focused, and no widget state.
+    pub const NONE: Interaction<'static> = Interaction::new(None, None, None, false);
     /// Every state holds — the lint's (`lint_sheet_deep`).
-    const ALL: Interaction = Interaction { all: true, ..Interaction::NONE };
+    const ALL: Interaction<'static> = Interaction { all: true, ..Interaction::NONE };
 
     /// The hit node, the press latch's node, the focused node, and whether
-    /// focus is the keyboard's.
-    pub const fn new(hovered: Option<u32>, pressed: Option<u32>, focus: Option<u32>, focus_visible: bool) -> Interaction {
+    /// focus is the keyboard's; no widget state.
+    pub const fn new(hovered: Option<u32>, pressed: Option<u32>, focus: Option<u32>, focus_visible: bool) -> Interaction<'static> {
         Interaction {
             hovered: node_or_none(hovered),
             pressed: node_or_none(pressed),
             focus: node_or_none(focus),
             focus_visible,
             all: false,
+            widgets: &[],
         }
     }
 
-    /// The interaction `input` holds.
-    pub fn of(input: &crate::event::InputState) -> Interaction {
+    /// The interaction `input` holds; no widget state.
+    pub fn of(input: &crate::event::InputState) -> Interaction<'static> {
         Interaction::new(input.hovered, input.pressed, input.focus, input.focus_visible)
+    }
+}
+
+impl<'a> Interaction<'a> {
+    /// This interaction with `widgets` as its widget states (M62/T62.7b):
+    /// the snapshot the host keeps beside its styles, sorted by node.
+    pub const fn with_widgets<'b>(&self, widgets: &'b [Watched]) -> Interaction<'b> {
+        Interaction {
+            hovered: self.hovered,
+            pressed: self.pressed,
+            focus: self.focus,
+            focus_visible: self.focus_visible,
+            all: self.all,
+            widgets,
+        }
+    }
+
+    /// The input part alone: what a driver keeps between pumps, whose
+    /// widget states live in a snapshot of their own.
+    pub const fn input(&self) -> Interaction<'static> {
+        Interaction { widgets: &[], ..Interaction::NONE }.with_input(self)
+    }
+
+    const fn with_input(self, from: &Interaction<'_>) -> Interaction<'a> {
+        Interaction {
+            hovered: from.hovered,
+            pressed: from.pressed,
+            focus: from.focus,
+            focus_visible: from.focus_visible,
+            all: from.all,
+            widgets: self.widgets,
+        }
+    }
+
+    /// Whether the input parts agree: the hit node, the press, the focus
+    /// and its flag. The widget states are not compared.
+    pub const fn same_input(&self, other: &Interaction<'_>) -> bool {
+        self.hovered == other.hovered
+            && self.pressed == other.pressed
+            && self.focus == other.focus
+            && self.focus_visible == other.focus_visible
+            && self.all == other.all
+    }
+
+    /// The widget states lent with this interaction.
+    pub const fn widgets(&self) -> &'a [Watched] {
+        self.widgets
     }
 
     pub const fn hovered(&self) -> Option<u32> {
@@ -1274,6 +1390,15 @@ impl Interaction {
         }
         if set.intersects(StateSet::FOCUS_VISIBLE) && !self.focus_visible {
             return false;
+        }
+        // The widget states, from the snapshot (M62/T62.7b): a node it does
+        // not list meets none of them.
+        let widget = set.and(StateSet::WIDGET);
+        if !widget.is_empty() {
+            match self.widgets.binary_search_by_key(&at, |w| w.node) {
+                Ok(k) if self.widgets[k].state.contains(widget) => {}
+                _ => return false,
+            }
         }
         if set.intersects(StateSet::HOVERED) {
             let mut k = self.hovered as usize;
@@ -2180,6 +2305,15 @@ impl<'a> Stylesheet<'a> {
         if let Some(k) = disorder {
             disorder_panic(rules, k);
         }
+        // A widget state is read from the host's snapshot (M62/T62.7b),
+        // which a build without `alloc` does not keep: refused here, at
+        // build time for a `const` sheet, rather than never matching.
+        if !cfg!(feature = "alloc") && states.intersects(StateSet::WIDGET) {
+            panic!(
+                "a widget state (`:checked`, `:unchecked`, `:expanded`, `:collapsed`) needs the `alloc` feature: \
+                 the host keeps the snapshot the cascade reads it from (`style::WidgetStates`)"
+            );
+        }
         Stylesheet { rules, states, repair }
     }
 
@@ -2370,7 +2504,7 @@ impl Msg {
             Simple::Any => self.push("*"),
             Simple::State(set) => {
                 let mut m = self;
-                let names = [":hovered", ":pressed", ":focused", ":focus-visible"];
+                let names = [":hovered", ":pressed", ":focused", ":focus-visible", ":checked", ":unchecked", ":expanded", ":collapsed"];
                 let mut b = 0;
                 while b < names.len() {
                     if set.bits() & (1 << b) != 0 {
@@ -2428,7 +2562,7 @@ pub(crate) struct Pos<'a> {
     /// What a `:state` part reads (M62/T62.7a): the host's interaction on
     /// the main table, [`Interaction::NONE`] in an arena, where every state
     /// is unmet, and [`Interaction::ALL`] for the lint.
-    live: &'a Interaction,
+    live: &'a Interaction<'a>,
 }
 
 /// The table an arena hangs from, and the node that owns it: where a
@@ -3361,7 +3495,7 @@ pub fn restyle_states<W: crate::widget::Widget + ?Sized>(
     mark: &mut dyn FnMut(core::ops::Range<usize>),
 ) -> Restyled {
     let used = sheet.states();
-    if used.is_empty() || was == now {
+    if !used.intersects(StateSet::INPUT) || was.same_input(now) {
         return Restyled::default();
     }
     let (table, seeds) = (W::SUB_TABLE, W::SEEDS);
@@ -3381,19 +3515,10 @@ pub fn restyle_states<W: crate::widget::Widget + ?Sized>(
     });
     let names = |i: usize, set: StateSet| -> bool {
         let (d, kind) = (&table[i], seeds[i].kind);
-        let names_in = |parts: &[Simple]| {
-            parts.iter().any(|p| matches!(p, Simple::State(s) if s.intersects(set))) && holds_but_states(parts, d, kind)
-        };
-        let rule_names = |r: &Rule| match r.selector {
-            Selector::Complex(c) if c.states.intersects(set) => {
-                names_in(c.subject) || c.ancestors.iter().any(|s| names_in(s.parts))
-            }
-            _ => false,
-        };
         if n_listed <= STATE_RULES {
-            listed[..n_listed].iter().any(|&k| rule_names(&sheet[k as usize]))
+            listed[..n_listed].iter().any(|&k| rule_names(&sheet[k as usize], d, kind, set))
         } else {
-            sheet.iter().any(rule_names)
+            sheet.iter().any(|r| rule_names(r, d, kind, set))
         }
     };
     let valid = |x: u32| Some(x as usize).filter(|&v| v < table.len());
@@ -3479,6 +3604,171 @@ pub fn restyle_states<W: crate::widget::Widget + ?Sized>(
             );
         }
     }
+    done
+}
+
+/// Whether `r` has a compound that names a state of `set` and whose other
+/// parts hold on node `d` of kind `kind`, in its subject or in a step: a
+/// change of that state on the node can change what `r` says about the
+/// node or a descendant of it.
+fn rule_names(r: &Rule, d: &NodeDesc, kind: &str, set: StateSet) -> bool {
+    let names_in = |parts: &[Simple]| {
+        parts.iter().any(|p| matches!(p, Simple::State(s) if s.intersects(set))) && holds_but_states(parts, d, kind)
+    };
+    match r.selector {
+        Selector::Complex(c) if c.states.intersects(set) => {
+            names_in(c.subject) || c.ancestors.iter().any(|s| names_in(s.parts))
+        }
+        _ => false,
+    }
+}
+
+/// What node `i` of `tree` answers for its widget states.
+#[cfg(feature = "alloc")]
+fn ask<W: crate::widget::Widget + ?Sized>(tree: &W, i: usize) -> StateSet {
+    tree.node(i).style_state().and(StateSet::WIDGET)
+}
+
+/// **The widget states the styles were cascaded under** — M62/T62.7b
+/// (`docs/lss-selectors-decision.md` §3.3, "Built"): one entry per
+/// main-table node that some widget-state compound of the sheet names (its
+/// other parts hold on the node, in the subject or in a step), with what
+/// the node answered ([`Node::style_state`](crate::widget::Node::style_state)).
+///
+/// The cascade reads this, lent through [`Interaction::with_widgets`], and
+/// never the tree: a cascade entry takes no tree for a widget state, and a
+/// node no rule names is never asked. A host keeps one beside its styles
+/// (the driver's, [`crate::driver::Driver::widgets`]), re-lists it with
+/// [`WidgetStates::watch`] whenever its sheet changes, and the driver
+/// compares it with the tree every pump ([`restyle_widget_states`]).
+///
+/// Only with `alloc`: a firmware without one keeps no snapshot, and
+/// [`Stylesheet::new`] refuses a widget state there.
+#[cfg(feature = "alloc")]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WidgetStates {
+    at: Vec<Watched>,
+}
+
+#[cfg(feature = "alloc")]
+impl WidgetStates {
+    /// Watching nothing.
+    pub fn new() -> WidgetStates {
+        WidgetStates::default()
+    }
+
+    /// The snapshot, sorted by node: what [`Interaction::with_widgets`]
+    /// takes.
+    pub fn as_slice(&self) -> &[Watched] {
+        &self.at
+    }
+
+    /// **List the nodes `sheet`'s widget-state compounds name, and ask
+    /// each its state** — what a host runs when it takes a sheet, before
+    /// it cascades. O(nodes × rules), once per sheet; a sheet that names
+    /// no widget state lists nothing and asks nothing.
+    pub fn watch<W: crate::widget::Widget + ?Sized>(&mut self, tree: &W, sheet: Stylesheet) {
+        self.at.clear();
+        if !sheet.states().intersects(StateSet::WIDGET) {
+            return;
+        }
+        let seeds = W::SEEDS;
+        for (i, d) in W::SUB_TABLE.iter().enumerate() {
+            if sheet.iter().any(|r| rule_names(r, d, seeds[i].kind, StateSet::WIDGET)) {
+                self.at.push(Watched { node: i as u32, state: ask(tree, i), changed: false });
+            }
+        }
+    }
+}
+
+/// **Re-cascade the nodes whose widget state changed, and mark them** —
+/// M62/T62.7b (`docs/lss-selectors-decision.md` §3.3, "Built").
+///
+/// Every node `widgets` watches is asked its state
+/// ([`Node::style_state`](crate::widget::Node::style_state), by table index,
+/// so a wrapper is never the receiver); each one whose answer differs from
+/// the snapshot has its subtree re-cascaded and handed to `mark`, and the
+/// snapshot takes the new answer. A state on a node reaches only the node
+/// and its descendants, as an input state does ([`restyle_states`]), so a
+/// toggle flipping under `#form:checked .hint` re-cascades `#form`'s
+/// subtree and nothing else, and a node no widget-state compound names is
+/// never asked.
+///
+/// **Every watched node, not the marked ones**: a widget may change its own
+/// state in its own layout (a chooser closes on a choice there), which no
+/// mark records. The driver runs this before layout, for
+/// what input and the bindings changed, and again after the frame, for
+/// what layout did, which then lands on the next frame.
+///
+/// `out` must have been cascaded under `input` and `widgets`; debug builds
+/// check the result against a full cascade under the new snapshot. A sheet
+/// with no widget state does nothing and asks nothing. No allocation.
+#[cfg(feature = "alloc")]
+#[allow(clippy::too_many_arguments)]
+pub fn restyle_widget_states<W: crate::widget::Widget + ?Sized>(
+    tree: &W,
+    sheet: Stylesheet,
+    palette: &Palette,
+    input: &Interaction<'_>,
+    widgets: &mut WidgetStates,
+    out: &mut [Style],
+    mark: &mut dyn FnMut(core::ops::Range<usize>),
+) -> Restyled {
+    if widgets.at.is_empty() || !sheet.states().intersects(StateSet::WIDGET) {
+        return Restyled::default();
+    }
+    let mut any = false;
+    for w in widgets.at.iter_mut() {
+        let now = ask(tree, w.node as usize);
+        if now != w.state {
+            w.state = now;
+            w.changed = true;
+            any = true;
+        }
+    }
+    if !any {
+        return Restyled::default();
+    }
+    let (table, seeds) = (W::SUB_TABLE, W::SEEDS);
+    let live = input.with_widgets(&widgets.at);
+
+    #[cfg(debug_assertions)]
+    let witness: Vec<Style> = {
+        let mut full = out.to_vec();
+        cascade_with(table, seeds, sheet, palette, &live, &mut full);
+        full
+    };
+
+    let prep = Prepared::of(sheet, |_, _| {});
+    let mut done = Restyled::default();
+    // The snapshot is in table order, so a changed node inside the last
+    // re-cascaded subtree is covered by it.
+    let mut end = 0usize;
+    for w in widgets.at.iter().filter(|w| w.changed) {
+        let r = w.node as usize;
+        if r < end {
+            continue;
+        }
+        let range = subtree_range(table, r);
+        end = range.end;
+        cascade_nodes(table, seeds, sheet, &prep, palette, out, range.clone(), None, &live);
+        done.roots += 1;
+        done.nodes += range.len() as u32;
+        mark(range);
+    }
+
+    #[cfg(debug_assertions)]
+    for (i, w) in witness.iter().enumerate() {
+        if out[i] != *w {
+            panic!(
+                "restyle_widget_states left node {i} disagreeing with a full cascade under the new widget \
+                 states ({:?}): the state change reached a node outside the subtrees it re-cascaded, or \
+                 `out` was not cascaded under the snapshot it was handed\n  scoped: {:?}\n  full:   {w:?}",
+                live.widgets, out[i]
+            );
+        }
+    }
+    widgets.at.iter_mut().for_each(|w| w.changed = false);
     done
 }
 

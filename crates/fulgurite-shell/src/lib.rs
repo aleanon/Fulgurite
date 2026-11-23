@@ -1132,7 +1132,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             self.app.tree_mut(),
             self.sheet.sheet(),
             &self.palette,
-            &fulgurite::style::Interaction::of(&self.input),
+            &fulgurite::style::Interaction::of(&self.input).with_widgets(self.driver.widgets.as_slice()),
             &mut self.styles,
         );
         self.driver.styled_under(fulgurite::style::Interaction::of(&self.input));
@@ -1302,6 +1302,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             &live,
             &mut self.driver.invalidation,
             &mut self.sheet,
+            &mut self.driver.widgets,
             #[cfg(feature = "lint")]
             &mut self.sheet_findings,
             sheet,
@@ -1335,11 +1336,15 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         let table = <A::Tree as Widget>::SUB_TABLE;
         // Sorted as `set_stylesheet` sorts (M62/T62.5).
         let mut sorted = sheet.to_vec();
+        let sorted = fulgurite::style::Stylesheet::sort(&mut sorted);
+        // The sheet is the one in force from here, so its widget states are
+        // the ones watched (M62/T62.7b), before the cascade reads them.
+        self.driver.widgets.watch(self.app.tree(), sorted);
         let n = fulgurite::style::cascade_wid_with(
             self.app.tree_mut(),
-            fulgurite::style::Stylesheet::sort(&mut sorted),
+            sorted,
             &self.palette,
-            &fulgurite::style::Interaction::of(&self.input),
+            &fulgurite::style::Interaction::of(&self.input).with_widgets(self.driver.widgets.as_slice()),
             &mut self.styles,
             wid,
         );

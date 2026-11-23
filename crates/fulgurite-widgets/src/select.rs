@@ -387,6 +387,12 @@ impl<S: 'static, D: 'static> Node for Select<S, D> {
         self.menu.arena_mut(a)
     }
 
+    /// `:expanded` while its menu is open, `:collapsed` while it is not
+    /// (M62/T62.7b) — what `observe` publishes as `expanded`.
+    fn style_state(&self) -> fulgurite::style::StateSet {
+        fulgurite::style::StateSet::expanded(self.menu.open)
+    }
+
     fn node(&self, i: usize) -> &dyn Node {
         if i == 0 {
             self
@@ -424,7 +430,8 @@ impl<S: 'static, D: 'static> Node for Select<S, D> {
             node.set_label(self.label.get());
         }
         node.set_value(self.trigger.label.as_str());
-        node.set_expanded(self.menu.open);
+        // From `style_state` (M62/T62.7b).
+        fulgurite::observe::publish_style_state(node, self.style_state());
     }
     }
 }

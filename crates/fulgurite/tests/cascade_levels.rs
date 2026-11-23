@@ -732,7 +732,7 @@ fn under(sheet: &[Rule], live: Interaction) -> Vec<Style> {
     styles
 }
 
-fn hovering(n: Option<u32>) -> Interaction {
+fn hovering(n: Option<u32>) -> Interaction<'static> {
     Interaction::new(n, None, None, false)
 }
 
@@ -877,4 +877,193 @@ fn a_press_or_focus_move_re_cascades_the_named_old_and_new_nodes() {
     let (got, marked) = restyle(&sheet, &mut styles, focus(false), focus(true));
     assert_eq!((got.roots, marked), (1, vec![(4, 5)]), "the keyboard flag on `#other`'s focus");
     assert_eq!(styles[H_OTHER as usize].focus_ring, 3);
+}
+
+// ---------------------------------------------------------------------
+// M62/T62.7b (`docs/lss-selectors-decision.md` §3.3): widget states.
+
+use fulgurite::style::{restyle_widget_states, Watched, WidgetStates};
+use fulgurite_widgets::{CheckBox, Collapsible, Labelled};
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct SecBody {
+    #[widget_class("hint")]
+    hint: Label,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Prefs {
+    #[widget_id("ok")]
+    ok: CheckBox<()>,
+    /// A wrapper that adds no node: its index is the toggle's.
+    #[widget_id("maybe")]
+    maybe: Option<CheckBox<()>>,
+    /// A wrapper that has a node of its own, the toggle one below it.
+    labelled: Labelled<CheckBox<()>>,
+    #[widget_id("sec")]
+    sec: Collapsible<SecBody>,
+    #[widget_id("plain")]
+    plain: Label,
+}
+
+/// `Prefs`' table, found rather than assumed: the indices of `#ok`,
+/// `#maybe`, the labelled toggle, `#sec`, its `.hint` and `#plain`.
+fn prefs_at() -> (usize, usize, usize, usize, usize, usize) {
+    let t = <Prefs as Widget>::SUB_TABLE;
+    let by_id = |w: &str| t.iter().position(|d| d.wid == w).unwrap_or_else(|| panic!("setup: no `#{w}`"));
+    let seeds = <Prefs as Widget>::SEEDS;
+    let hint = t.iter().position(|d| d.classes == ["hint"]).expect("setup: a `.hint`");
+    let kinds: Vec<&str> = seeds.iter().map(|s| s.kind).collect();
+    // The labelled toggle is the `Toggle` whose parent is not the root.
+    let inner = (0..t.len())
+        .find(|&i| kinds[i] == kinds[by_id("ok")] && t[i].parent != 0)
+        .expect("setup: the toggle inside `Labelled`");
+    println!("Prefs: kinds {kinds:?}, the labelled toggle {inner}, under {}", t[inner].parent);
+    (by_id("ok"), by_id("maybe"), inner, by_id("sec"), hint, by_id("plain"))
+}
+
+const OK_CHECKED: Selector = state!(&[Simple::Id("ok"), Simple::State(StateSet::CHECKED)], &[]);
+const SEC_EXPANDED_HINT: Selector =
+    state!(&[Simple::Class("hint")], &[Step::descendant(&[Simple::Id("sec"), Simple::State(StateSet::EXPANDED)])]);
+const ANY_CHECKED: Selector = state!(&[Simple::State(StateSet::CHECKED)], &[]);
+
+/// `ui` cascaded whole under `sheet`, with its widget states watched — what
+/// a host does when it takes a sheet.
+fn prefs_styled(ui: &Prefs, sheet: Stylesheet, widgets: &mut WidgetStates) -> Vec<Style> {
+    widgets.watch(ui, sheet);
+    let mut styles = vec![Style::default(); <Prefs as Widget>::SUB_TABLE.len()];
+    cascade_with(
+        <Prefs as Widget>::SUB_TABLE,
+        <Prefs as Widget>::SEEDS,
+        sheet,
+        &Palette::LIGHT,
+        &Interaction::NONE.with_widgets(widgets.as_slice()),
+        &mut styles,
+    );
+    styles
+}
+
+/// **A widget state is read from the snapshot, and only there**: the
+/// matcher holds `#ok:checked` on node `ok` when the snapshot says
+/// `CHECKED`, not when it says `UNCHECKED` or does not list the node, and
+/// `:unchecked` never holds on a node that is no two-state control.
+#[test]
+fn a_widget_state_part_reads_the_snapshot_and_never_the_tree() {
+    let (ok, _, _, _, _, plain) = prefs_at();
+    let sheet = [
+        Rule::new(OK_CHECKED, Patch::new().font_size(40.0)),
+        Rule::new(state!(&[Simple::Id("plain"), Simple::State(StateSet::UNCHECKED)], &[]), Patch::new().font_size(44.0)),
+    ];
+    let mut sorted = sheet.to_vec();
+    let sheet = Stylesheet::sort(&mut sorted);
+    let run = |snap: &[Watched]| {
+        let mut s = vec![Style::default(); <Prefs as Widget>::SUB_TABLE.len()];
+        let live = Interaction::NONE.with_widgets(snap);
+        cascade_with(<Prefs as Widget>::SUB_TABLE, <Prefs as Widget>::SEEDS, sheet, &Palette::LIGHT, &live, &mut s);
+        s
+    };
+    let on = run(&[Watched::new(ok as u32, StateSet::CHECKED)]);
+    let off = run(&[Watched::new(ok as u32, StateSet::UNCHECKED)]);
+    let unlisted = run(&[]);
+    println!("#ok: on {}, off {}, unlisted {}", on[ok].font_size, off[ok].font_size, unlisted[ok].font_size);
+    assert_eq!(on[ok].font_size, 40.0, "`#ok:checked` with the snapshot saying CHECKED");
+    assert_ne!(off[ok].font_size, 40.0, "`#ok:checked` held with the snapshot saying UNCHECKED");
+    assert_ne!(unlisted[ok].font_size, 40.0, "`#ok:checked` held on a node the snapshot does not list");
+    assert_ne!(on[plain].font_size, 44.0, "`#plain:unchecked` held on a label");
+    assert_eq!(sheet.states(), StateSet::CHECKED.union(StateSet::UNCHECKED));
+}
+
+/// **`watch` lists the nodes a widget-state compound names, and asks each
+/// by table index**: `#ok:checked` lists `#ok` alone; `:checked` every node
+/// (a kind-free compound names them all); `#sec:expanded .hint` lists
+/// `#sec`, named in a step; a sheet with no widget state lists nothing.
+///
+/// And **a wrapper is never the receiver**: the toggle in `Option` answers
+/// through it (the `Option` adds no node), and the toggle in `Labelled` at
+/// its own index, one below the wrapper's.
+#[test]
+fn watch_lists_the_named_nodes_and_asks_each_by_index() {
+    let (ok, maybe, inner, sec, _, _) = prefs_at();
+    let mut ui = Prefs { maybe: Some(CheckBox::default()), ..Prefs::default() };
+    ui.maybe.as_mut().expect("setup").on = true;
+    ui.labelled.control.on = true;
+    ui.sec.set_open(true);
+    let listed = |rules: &[Rule]| {
+        let mut sorted = rules.to_vec();
+        let mut w = WidgetStates::new();
+        w.watch(&ui, Stylesheet::sort(&mut sorted));
+        let got: Vec<(usize, u16)> = w.as_slice().iter().map(|x| (x.node as usize, x.state.bits())).collect();
+        println!("{got:?}");
+        got
+    };
+    let (c, u, e) = (StateSet::CHECKED.bits(), StateSet::UNCHECKED.bits(), StateSet::EXPANDED.bits());
+    assert_eq!(listed(&[Rule::new(OK_CHECKED, Patch::new())]), [(ok, u)], "`#ok:checked` watches `#ok`, unchecked");
+    let all = listed(&[Rule::new(ANY_CHECKED, Patch::new())]);
+    assert_eq!(all.len(), <Prefs as Widget>::SUB_TABLE.len(), "`:checked` names every node");
+    assert!(all.contains(&(maybe, c)), "the toggle inside `Option` answered through it: {all:?}");
+    assert!(all.contains(&(inner, c)), "the toggle inside `Labelled` answered at its own index: {all:?}");
+    assert!(all.contains(&(sec, e)), "`#sec` answered expanded: {all:?}");
+    assert_eq!(listed(&[Rule::new(SEC_EXPANDED_HINT, Patch::new())]), [(sec, e)], "a step names `#sec`");
+    assert!(listed(&[Rule::new(Selector::Id("ok"), Patch::new())]).is_empty(), "a sheet with no widget state");
+}
+
+/// **A flip re-cascades only the named node whose state changed** — the
+/// count gate, as T62.7a's hover gate. Under `CheckBox:checked` and
+/// `#sec:expanded .hint`, with three checkboxes and `#sec` watched:
+///
+/// - nothing changed: nothing re-cascaded;
+/// - `#ok` flips: `#ok`'s subtree (1 node), and the style follows;
+/// - `#sec` opens: `#sec`'s subtree (`#sec`, its body and `.hint`);
+/// - both at once: two roots.
+///
+/// Debug builds check each call against a full cascade under the new
+/// snapshot, so a set too small panics here as well.
+#[test]
+fn a_flip_re_cascades_only_the_named_node_whose_state_changed() {
+    let (ok, _, _, sec, hint, _) = prefs_at();
+    let t = <Prefs as Widget>::SUB_TABLE;
+    let kind = <Prefs as Widget>::SEEDS[ok].kind;
+    assert_eq!(kind, "checkbox", "setup: a checkbox's kind");
+    let rules = [
+        Rule::new(state!(&[Simple::Kind("checkbox"), Simple::State(StateSet::CHECKED)], &[]), Patch::new().font_size(40.0)),
+        Rule::new(SEC_EXPANDED_HINT, Patch::new().font_size(41.0)),
+    ];
+    let mut sorted = rules.to_vec();
+    let sheet = Stylesheet::sort(&mut sorted);
+    let mut ui = Prefs { maybe: Some(CheckBox::default()), ..Prefs::default() };
+    let mut widgets = WidgetStates::new();
+    let mut styles = prefs_styled(&ui, sheet, &mut widgets);
+    println!("watched: {:?}", widgets.as_slice());
+    assert_eq!(widgets.as_slice().len(), 4, "setup: three checkboxes and `#sec` watched");
+    let mut step = |ui: &Prefs, styles: &mut Vec<Style>| {
+        let mut marked = Vec::new();
+        let got = restyle_widget_states(ui, sheet, &Palette::LIGHT, &Interaction::NONE, &mut widgets, styles, &mut |r| {
+            marked.push((r.start, r.end))
+        });
+        println!("{got:?}, marked {marked:?}");
+        (got, marked)
+    };
+    let (got, _) = step(&ui, &mut styles);
+    assert_eq!(got, Restyled::default(), "nothing changed, so nothing is re-cascaded");
+    ui.ok.on = true;
+    let (got, marked) = step(&ui, &mut styles);
+    assert_eq!((got, marked), (Restyled { roots: 1, nodes: 1 }, vec![(ok, ok + 1)]), "`#ok` flipped: its subtree alone");
+    assert_eq!(styles[ok].font_size, 40.0, "`checkbox:checked` follows the flip");
+    ui.sec.set_open(true);
+    let sec_end = fulgurite::style::subtree_range(t, sec).end;
+    let (got, marked) = step(&ui, &mut styles);
+    assert_eq!(
+        (got, marked),
+        (Restyled { roots: 1, nodes: (sec_end - sec) as u32 }, vec![(sec, sec_end)]),
+        "`#sec` opened: its subtree alone"
+    );
+    assert_eq!(styles[hint].font_size, 41.0, "`#sec:expanded .hint` follows the open");
+    ui.ok.on = false;
+    ui.sec.set_open(false);
+    let (got, _) = step(&ui, &mut styles);
+    assert_eq!(got.roots, 2, "two flips, two roots");
+    assert_ne!(styles[hint].font_size, 41.0, "the close reverted `.hint`");
+    assert_ne!(styles[ok].font_size, 40.0, "the uncheck reverted `#ok`");
 }

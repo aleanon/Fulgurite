@@ -1,4 +1,4 @@
-//! M62/T62.7a (`docs/lss-selectors-decision.md` §3.3): a `:state` is
+//! M62/T62.7a and T62.7b (`docs/lss-selectors-decision.md` §3.3): a `:state` is
 //! accepted -- `fail_state` refused `:hovered` until T62.7a -- and lowers
 //! to the rules a person writes by hand, a state counting as a class:
 //! `#card:hovered .title` lands after `#card`-free rules of one class.
@@ -38,6 +38,11 @@ const BY_HAND: Stylesheet = Stylesheet::new(&[
         Selector::Complex(&Complex::new(&[Simple::Id("go"), Simple::State(StateSet::FOCUSED)], &[])),
         Patch::new().font_weight(600.0),
     ),
+    // T62.7b: a widget state, in the subject and in a step.
+    Rule::new(
+        Selector::Complex(&Complex::new(&[Simple::Id("go"), Simple::State(StateSet::CHECKED)], &[])),
+        Patch::new().color(Color(0, 0, 0xff, 0xff)),
+    ),
     Rule::new(
         Selector::Complex(&Complex::new(
             &[Simple::Class("title")],
@@ -45,10 +50,21 @@ const BY_HAND: Stylesheet = Stylesheet::new(&[
         )),
         Patch::new().color(Color(0xff, 0, 0, 0xff)),
     ),
+    Rule::new(
+        Selector::Complex(&Complex::new(
+            &[Simple::Class("title")],
+            &[Step::descendant(&[Simple::Id("card"), Simple::State(StateSet::EXPANDED)])],
+        )),
+        Patch::new().font_size(20.0),
+    ),
 ]);
 
 fn main() {
     assert_eq!(format!("{SHEET:?}"), format!("{:?}", BY_HAND.rules()));
     assert_eq!(SHEET, BY_HAND.rules());
-    assert_eq!(BY_HAND.states(), StateSet::INPUT, "the sheet names all four states");
+    assert_eq!(
+        BY_HAND.states(),
+        StateSet::INPUT.union(StateSet::CHECKED).union(StateSet::EXPANDED),
+        "the sheet names all four input states and two widget states"
+    );
 }

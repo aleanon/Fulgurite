@@ -518,21 +518,30 @@ pub fn specificity(sel: &Sel) -> u16 {
         + count(|p| matches!(p, Part::Kind(_)))
 }
 
-/// **The states v1 has** (M62/T62.7a, `docs/lss-selectors-decision.md`
-/// §3.3), by `.lss` name, with the core's `fulgurite::style::StateSet`
-/// constant for each.
-pub const STATES: &[(&str, &str)] =
-    &[("hovered", "HOVERED"), ("pressed", "PRESSED"), ("focused", "FOCUSED"), ("focus-visible", "FOCUS_VISIBLE")];
+/// **The states v1 has** (M62/T62.7a and T62.7b,
+/// `docs/lss-selectors-decision.md` §3.3), by `.lss` name, with the core's
+/// `fulgurite::style::StateSet` constant for each: the four input states,
+/// then the four widget states a main-table node answers for itself.
+pub const STATES: &[(&str, &str)] = &[
+    ("hovered", "HOVERED"),
+    ("pressed", "PRESSED"),
+    ("focused", "FOCUSED"),
+    ("focus-visible", "FOCUS_VISIBLE"),
+    ("checked", "CHECKED"),
+    ("unchecked", "UNCHECKED"),
+    ("expanded", "EXPANDED"),
+    ("collapsed", "COLLAPSED"),
+];
 
 /// States the plan names that v1 does not have yet, and why — each a named
 /// error rather than an unknown word.
 const LATER_STATES: &[(&str, &str)] = &[
-    ("checked", "a widget state, which T62.7b adds"),
-    ("unchecked", "a widget state, which T62.7b adds"),
-    ("mixed", "a widget state, which T62.7b adds"),
-    ("selected", "a widget state, which T62.7b adds"),
-    ("expanded", "a widget state, which T62.7b adds"),
-    ("collapsed", "a widget state, which T62.7b adds"),
+    ("mixed", "deferred to M64: no widget models a mixed state yet"),
+    (
+        "selected",
+        "deferred to M64: a selection is a row's or a part's (a list row, a tab), never a main-table node's, and \
+         state rules on rows are M64's",
+    ),
     ("disabled", "deferred to M64: `Style::disabled` is a field the cascade writes, so the cascade cannot match on it"),
     ("readonly", "deferred to M64: no widget models it yet"),
     ("required", "deferred to M64: no widget models it yet"),
@@ -754,8 +763,8 @@ impl<'a> Lower<'a> {
                     let names: Vec<&str> = STATES.iter().map(|(n, _)| *n).collect();
                     let hint = did_you_mean(name, &names).map(|n| format!("did you mean `:{n}`? ")).unwrap_or_default();
                     format!(
-                        "`:{name}` is not a state; {hint}v1's states are `:hovered`, `:pressed`, `:focused` and \
-                         `:focus-visible`"
+                        "`:{name}` is not a state; {hint}v1's states are `:hovered`, `:pressed`, `:focused`, \
+                         `:focus-visible`, `:checked`, `:unchecked`, `:expanded` and `:collapsed`"
                     )
                 }
             };

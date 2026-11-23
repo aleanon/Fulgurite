@@ -429,8 +429,20 @@ style, so a state rule naming only a row template is a build error, and
 one whose subject is a kind that only a template carries is `W1010`'s.
 `hover-dim` and `pressed-dim` still shade at paint time, for free.
 
-Everything else Lumen's grammar has beyond v1 — the widget states
-(`:checked` and the rest), `:disabled`, `@media`, `@keyframes` — is
+**A widget state** — `:checked`, `:unchecked`, `:expanded`, `:collapsed` —
+is a state the widget answers for itself, since M62/T62.7b: a checkbox,
+switch, radio or pressable chip is checked or unchecked, and a
+`Collapsible`, a chooser, a `Select` or a picker is expanded while its list
+is open. `#prefs:expanded .hint` shows the hints only while the section is
+open. The host keeps a snapshot of the nodes some widget-state rule names
+and what each answered, the cascade reads that and never the tree, and
+each frame re-cascades only the subtrees of the named nodes whose answer
+changed. The agent's `toggled` and `expanded` come from the same answer.
+`:selected` and `:mixed` are refused: no main-table node has either, since
+a selection is a list row's or a tab's.
+
+Everything else Lumen's grammar has beyond v1 — `:selected`, `:mixed`,
+`:disabled`, `@media`, `@keyframes` — is
 **refused with its own message, not ignored**: a sheet that silently
 dropped a rule would be worse than no sheet.
 

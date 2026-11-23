@@ -49,13 +49,15 @@
 //!        re-cascade and mark what they restyle (H sheet; M62/T62.7a)
 //!  7. H  deferred_in; D marks for what it applied
 //!  8. D  App::update_marked
-//!  9. H  after_update
+//!  9. H  after_update; D re-cascade and mark what a widget's own state
+//!        change restyles (H sheet; M62/T62.7b)
 //! 10. D  the idle skip; on a skip, H finished and return
 //! 11. D  arena cascade (H sheet); layout; place; H placed
 //! 12. D  paint: Scaled(Recording(sink, retain)), overlays, focus ring
 //! 13. D  focus owed; Retention::finish
 //! 14. H  finished
-//! 15. D  remember and clear the marks; settle overlays
+//! 15. D  remember and clear the marks; settle overlays; a widget state
+//!        layout changed, re-cascaded and marked for the next frame
 //! 16. D  the tick(0) query
 //! ```
 //!
@@ -142,6 +144,12 @@ pub struct Cx<'a, A: App, I: Invalidation> {
     pub scale: f32,
     /// [`Parts::insets`] (M92/T92.53).
     pub insets: [u32; 4],
+    /// The driver's widget-state snapshot ([`Driver::widgets`],
+    /// M62/T62.7b): a hook that takes a new sheet re-lists it
+    /// ([`WidgetStates::watch`](crate::style::WidgetStates::watch)) before
+    /// it cascades, and every cascade it runs reads it.
+    #[cfg(feature = "alloc")]
+    pub widgets: &'a mut crate::style::WidgetStates,
 }
 
 /// What [`Hooks::deferred_in`] applied.
@@ -298,9 +306,21 @@ pub struct Driver<R: Retention, I: Invalidation, O: OverlaySink, Q> {
     /// The interaction the styles were last cascaded under (M62/T62.7a):
     /// what [`crate::style::restyle_states`] diffs against, so a move made
     /// outside a pump is restyled by the next one.
-    styled: Interaction,
+    styled: Interaction<'static>,
     /// What the last state re-cascade did ([`Driver::last_restyled`]).
     last_restyled: Restyled,
+    /// **The widget states the styles were cascaded under** (M62/T62.7b,
+    /// [`crate::style::WidgetStates`]): what the cascade reads a
+    /// `:checked` or an `:expanded` from, and what each pump compares with
+    /// the tree. A host that takes a sheet re-lists it
+    /// ([`WidgetStates::watch`](crate::style::WidgetStates::watch)) and
+    /// cascades under it (`Interaction::with_widgets`). Only with `alloc`.
+    #[cfg(feature = "alloc")]
+    pub widgets: crate::style::WidgetStates,
+    /// What the last widget-state re-cascade did
+    /// ([`Driver::last_widget_restyled`]).
+    #[cfg(feature = "alloc")]
+    last_widget_restyled: Restyled,
     /// The row density layout runs at (M92/T92.56,
     /// [`LayoutCx::density`]): `1.0` unless the host set one. Only with
     /// `alloc`, as the context's field is.
@@ -345,6 +365,10 @@ impl<R: Retention, I: Invalidation + Default, O: OverlaySink + Default, Q> Drive
             more: false,
             styled: Interaction::NONE,
             last_restyled: Restyled::default(),
+            #[cfg(feature = "alloc")]
+            widgets: crate::style::WidgetStates::new(),
+            #[cfg(feature = "alloc")]
+            last_widget_restyled: Restyled::default(),
             #[cfg(feature = "alloc")]
             density: 1.0,
         }
@@ -477,17 +501,19 @@ pub fn paint_focus_ring<A: App>(
 
 /// Reborrow a [`Parts`] and the driver's marks as a hook's [`Cx`].
 macro_rules! cx {
-    ($p:expr, $inv:expr) => {
+    ($p:expr, $d:expr) => {
         Cx {
             app: &mut *$p.app,
             styles: &mut *$p.styles,
             states: &mut *$p.states,
             input: &mut *$p.input,
-            invalidation: &mut $inv,
+            invalidation: &mut $d.invalidation,
             palette: &mut *$p.palette,
             size: $p.size,
             scale: $p.scale,
             insets: $p.insets,
+            #[cfg(feature = "alloc")]
+            widgets: &mut $d.widgets,
         }
     };
 }
@@ -752,7 +778,7 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
             // A native menu activation is the application's (M90/T90.4),
             // and so is the desktop's theme (M92/T92.94).
             if let Event::Menu { .. } | Event::Theme { .. } = ev {
-                if h.app_event(&mut cx!(p, self.invalidation), &ev) {
+                if h.app_event(&mut cx!(p, self), &ev) {
                     *handled = true;
                     consumed.note_ran();
                 }
@@ -764,9 +790,9 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
             // node that took one may have chosen a menu entry. Either is
             // an application handler (`Consumed::ran`, M92/T92.62).
             let ran = if took {
-                h.claimed(&mut cx!(p, self.invalidation), consumed)
+                h.claimed(&mut cx!(p, self), consumed)
             } else {
-                h.unclaimed(&mut cx!(p, self.invalidation), &ev)
+                h.unclaimed(&mut cx!(p, self), &ev)
             };
             if ran {
                 consumed.note_ran();
@@ -779,7 +805,7 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
                 self.long_press.feed(&ev);
                 for synth in promote_touch(&mut self.primary_touch, &mut self.touch_spent, &ev).into_iter().flatten() {
                     if self.dispatch_now(p, &synth, consumed) {
-                        if h.claimed(&mut cx!(p, self.invalidation), consumed) {
+                        if h.claimed(&mut cx!(p, self), consumed) {
                             consumed.note_ran();
                         }
                         *handled = true;
@@ -894,16 +920,50 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
         let sheet = h.sheet();
         if sheet.states().intersects(crate::style::StateSet::INPUT) {
             let inv = &mut self.invalidation;
-            self.last_restyled = crate::style::restyle_states::<A::Tree>(
-                sheet,
-                p.palette,
-                p.styles,
-                &self.styled,
-                &now,
-                &mut |r| inv.mark(r),
-            );
+            // Under the widget states the styles hold (M62/T62.7b), on
+            // both sides: an input change restyles nothing a widget did.
+            #[cfg(feature = "alloc")]
+            let (was, now) = (self.styled.with_widgets(self.widgets.as_slice()), now.with_widgets(self.widgets.as_slice()));
+            #[cfg(not(feature = "alloc"))]
+            let was = self.styled;
+            self.last_restyled =
+                crate::style::restyle_states::<A::Tree>(sheet, p.palette, p.styles, &was, &now, &mut |r| inv.mark(r));
         }
-        self.styled = now;
+        self.styled = now.input();
+    }
+
+    /// **Re-cascade what a widget's own state change can restyle, and mark
+    /// it** — M62/T62.7b: [`crate::style::restyle_widget_states`] over the
+    /// snapshot ([`Driver::widgets`]) against the host's sheet. A sheet
+    /// that names no widget state, or a snapshot that agrees with the
+    /// tree, does nothing. Whether anything was re-cascaded.
+    #[cfg(feature = "alloc")]
+    fn restyle_widgets<A: App, H: Hooks<A, I>>(&mut self, p: &mut Parts<'_, A>, h: &H) -> bool {
+        self.last_widget_restyled = Restyled::default();
+        let sheet = h.sheet();
+        if !sheet.states().intersects(crate::style::StateSet::WIDGET) {
+            return false;
+        }
+        let inv = &mut self.invalidation;
+        self.last_widget_restyled = crate::style::restyle_widget_states(
+            p.app.tree(),
+            sheet,
+            p.palette,
+            &self.styled,
+            &mut self.widgets,
+            p.styles,
+            &mut |r| inv.mark(r),
+        );
+        self.last_widget_restyled.roots > 0
+    }
+
+    /// **What the last widget-state re-cascade did** — M62/T62.7b: how
+    /// many subtrees, and how many nodes, a widget's own state change
+    /// re-cascaded on the last pump ([`crate::style::restyle_widget_states`]),
+    /// summed over its two points (before layout, and after the frame).
+    #[cfg(feature = "alloc")]
+    pub fn last_widget_restyled(&self) -> Restyled {
+        self.last_widget_restyled
     }
 
     /// **What the last state re-cascade did** — M62/T62.7a: how many
@@ -919,8 +979,8 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
     /// palette changed), so the next pump diffs against the interaction
     /// that cascade read. Saying nothing is safe — the next pump then
     /// re-cascades what the difference reaches, once more — but costs it.
-    pub fn styled_under(&mut self, live: Interaction) {
-        self.styled = live;
+    pub fn styled_under(&mut self, live: Interaction<'_>) {
+        self.styled = live.input();
     }
 
     /// **Input outside a pump**, with the marks a pump would make for
@@ -960,7 +1020,7 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
 
         // 4. What the host delivers between input and the outbox. A
         // handler it ran is the application's.
-        if h.after_dispatch(&mut cx!(p, self.invalidation), &mut consumed) {
+        if h.after_dispatch(&mut cx!(p, self), &mut consumed) {
             handled = true;
             consumed.note_ran();
         }
@@ -971,8 +1031,25 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
         let now_changed = {
             let (styles, states, input, inv) = (&mut *p.styles, &mut *p.states, &mut *p.input, &mut self.invalidation);
             let (palette, size, scale, insets) = (&mut *p.palette, p.size, p.scale, p.insets);
+            #[cfg(feature = "alloc")]
+            let widgets = &mut self.widgets;
             crate::deferred::drain(p.app, |app, d| {
-                h.spawn(&mut Cx { app, styles, states, input, invalidation: inv, palette, size, scale, insets }, d)
+                h.spawn(
+                    &mut Cx {
+                        app,
+                        styles,
+                        states,
+                        input,
+                        invalidation: inv,
+                        palette,
+                        size,
+                        scale,
+                        insets,
+                        #[cfg(feature = "alloc")]
+                        widgets,
+                    },
+                    d,
+                )
             })
             .changed
         };
@@ -986,7 +1063,7 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
 
         // 7. Deferred results, before `update`, so a message and the
         // bindings that present it settle in one frame (M28/T28.2).
-        let applied = h.deferred_in(&mut cx!(p, self.invalidation));
+        let applied = h.deferred_in(&mut cx!(p, self));
         let applied_changed = applied.changed | now_changed;
         if applied_changed {
             // A split application's `apply` received only the state, so
@@ -1007,7 +1084,11 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
         }
 
         // 9. A sheet keyed on state (M60/T60.2).
-        h.after_update(&mut cx!(p, self.invalidation));
+        h.after_update(&mut cx!(p, self));
+        // 9b. What a widget's own state change restyles (M62/T62.7b), under
+        // the sheet `after_update` left.
+        #[cfg(feature = "alloc")]
+        self.restyle_widgets(p, h);
         h.stage(Stage::Input);
 
         // 10. An idle pump does nothing (M53/T53.3): nothing marked,
@@ -1028,7 +1109,7 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
             let f = Frame { handled, skipped: true, damage: self.last_damage, animating: false, more: self.more() };
             // Judged like a painted frame: what the sink holds is what
             // is on screen.
-            h.finished(&mut cx!(p, self.invalidation), &f, metrics, sink);
+            h.finished(&mut cx!(p, self), &f, metrics, sink);
             return f;
         }
 
@@ -1073,7 +1154,7 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
         }
         h.stage(Stage::Place);
         let window = [origin.x, origin.y, origin.x + limits.max_w, origin.y + limits.max_h];
-        h.placed(&mut cx!(p, self.invalidation), window, sink);
+        h.placed(&mut cx!(p, self), window, sink);
         pass::debug_assert_finite(p.states);
 
         // 12. Logical geometry in, physical commands out, with retention
@@ -1100,7 +1181,7 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
 
         // 14. The frame is closed.
         let mut f = Frame { handled, skipped: false, damage: self.last_damage, animating: false, more: false };
-        h.finished(&mut cx!(p, self.invalidation), &f, metrics, sink);
+        h.finished(&mut cx!(p, self), &f, metrics, sink);
 
         // 15. The marks describe what changed since the last frame, so
         // they are spent once layout has read them.
@@ -1118,6 +1199,20 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
                 mark_node(&mut self.invalidation, table, p.input.focus);
             }
             self.more = true;
+        }
+        // A widget that changed its own state in layout (M62/T62.7b): a
+        // chooser closes on a choice there, which no mark records.
+        // Re-cascaded and marked after the clear, like the settle above, so
+        // the next frame lays it out, and asked for.
+        #[cfg(feature = "alloc")]
+        {
+            let before = self.last_widget_restyled;
+            if self.restyle_widgets(p, h) {
+                self.more = true;
+            }
+            let after = self.last_widget_restyled;
+            self.last_widget_restyled =
+                Restyled { roots: before.roots + after.roots, nodes: before.nodes + after.nodes };
         }
         h.stage(Stage::Finish);
         f.more = self.more();

@@ -418,7 +418,12 @@ is M64's to plan (§4, Q3).
   `InputState::pressed` indexes (§6 item 4), not `capture`. It is the
   bit `pressed_dim` reads, so K62.3 compares like with like. `capture`
   is a drag's hold, and it outlives the press shade on a slider dragged
-  off its track.
+  off its track. **Not so, checked at T62.7b**: a captured move never
+  releases the latch, so a slider dragged off its track keeps both until
+  the release, which ends both
+  (`fulgurite-shell/tests/state_rules.rs`, red when a captured move off
+  the node releases the press). The two differ on a button, which
+  latches the press and takes no capture.
 - **`:hovered` is the hit node and every ancestor of it, as in CSS**
   (the owner, 2026-11-23, §4 Q2). This record first said:
 
@@ -520,6 +525,63 @@ section (`docs/results-lss.md`, "M62/T62.7a", owns every figure):
   the toggle's.
 - `:disabled` stays deferred, for §6 item 5's reason.
 
+**Built 2026-11-23 (T62.7b)**, and where building it moved this section
+(`docs/results-lss.md`, "M62/T62.7b", owns every figure):
+
+- **Four states, not six.** `:checked`, `:unchecked`, `:expanded` and
+  `:collapsed` are built. **`:selected` and `:mixed` are refused**,
+  deferred to M64: no main-table node has either. A selection is a list
+  row's or a tab's, which are rows and parts (§3.2, Q3), and no widget
+  models a mixed state. **`Tree` does not answer**: its expansion and its
+  selection are per row, parts of one leaf node, so a node-level answer
+  would be a claim about none of them. The toggles (all three shapes),
+  a pressable `Chip`, `Collapsible`, the three choosers, `Select` and the
+  four pickers answer.
+- **The cascade reads a snapshot, never the tree.** Asking
+  `Node::style_state` from inside the cascade would hand the tree to every
+  cascade entry. Instead the host keeps `style::WidgetStates`: one entry per
+  main-table node some widget-state compound names (its other parts hold
+  on the node, in the subject or a step), with the node's answer. It is lent
+  to the matcher through the `Interaction` (`Interaction::with_widgets`),
+  which grew a borrowed slice (16 → 32 B, passed by reference, so the
+  matcher's position did not grow); the matcher looks a node up by binary
+  search, only in a state part's arm, so a sheet with no widget state never
+  meets it. The host re-lists it whenever it takes a sheet
+  (`WidgetStates::watch`, O(nodes × rules), once). It lives in the driver
+  (`Driver::widgets`) and is lent to the hooks (`Cx::widgets`).
+- **The trigger asks every watched node, not the marked ranges.** The
+  marked-ranges argument above holds for every write an event or a binding
+  makes, but **a widget may change its own state in its own layout**: a
+  chooser closes on a choice there (`Chooser::layout` takes the picked
+  row), which no mark records. So after `update` (step 9b) the driver asks each watched node
+  (`style::restyle_widget_states`), and re-cascades and marks the subtree
+  of each whose answer differs from the snapshot; and again at the end of
+  the frame, after the marks are spent, for what layout changed, which is
+  then marked for the next frame and asks for it (the shape of the overlay
+  settle beside it). So a chooser a choice closed in layout is restyled
+  by the end of that pump, not one input later; without the second check
+  it is not, which `state_rules.rs` shows.
+- **The mark is the re-cascade's own, and only an unmarked change shows
+  it.** Every shipped widget's own change arrives with its subtree marked
+  (a consumed event, a binding), so skipping the mark left the click gates
+  green under `Boundaries`. The gate that shows it is a write no mark
+  records (a host opening a `Collapsible` between frames): without the
+  mark the pump is skipped as idle and the disclosure keeps its shut
+  colour, and M41's oracle names the node.
+- **The agent reads the same answer.** Each overriding widget publishes
+  `toggled` and `expanded` through `observe::publish_style_state`, and
+  `ui.resolve` reports the answer itself as `styleState`, which the widget
+  drive holds against them after every action. A catalogue gate
+  (`fulgurite-widgets/tests/style_state_agrees.rs`) holds the two equal on
+  every node of one of every `Node` impl, closed and open.
+- **Without `alloc` there is no snapshot**, so `Stylesheet::new` refuses a
+  widget state there, at build time for a `const` sheet.
+- **The seam's second implementation** is the widgets crate's nine
+  overrides; the core defines it and its default. The wrapper gate is a
+  toggle inside `Labelled` (its own node) and inside `Option` (no node of
+  its own); asking the parent's index, or an `Option` that does not
+  forward `node`, turns it red.
+
 ### 3.4 The gate, and the injections it must survive
 
 These are the plan's gates, with what the scope decision adds.
@@ -527,8 +589,8 @@ These are the plan's gates, with what the scope decision adds.
 | gate | injection |
 |---|---|
 | a `:hovered` rule repaints on the hover frame and reverts on leave, both strategies, M41's oracle judging `Boundaries` and naming the node | skip the mark after the state re-cascade |
-| `:pressed` follows the press latch and clears on release; a slider dragged off its track drops it | read `capture` instead of `pressed` |
-| `:checked` follows a click (T62.7b) | re-cascade only the event's own node, not the marked ranges |
+| `:pressed` follows the press latch and clears on release; a slider dragged off its track keeps it until the release (corrected at T62.7b) | read `capture` instead of `pressed`; release the press on a captured move off the node |
+| `:checked` follows a click (T62.7b), and a state no mark records is restyled and laid out | ask only the watched nodes inside the marked ranges; skip the mark after the widget re-cascade |
 | a toggle inside a wrapper reports its state (T62.7b) | ask the wrapper's index |
 | the agent's `toggled` and the cascade agree on every drivable widget (T62.7b) | derive one of the two from a different field |
 | a state rule naming only a row template is refused at `file:line:col` (`.stderr` pin), and the same rule on a main-table name compiles | restore the `ARENA_NAMES` fallback for state subjects |

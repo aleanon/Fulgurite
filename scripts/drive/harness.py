@@ -457,6 +457,25 @@ def _overlaps(a, b) -> bool:
 IME_ROLES = {"TextInput", "MultilineTextInput", "SpinButton"}
 
 
+def style_state_agrees(node: dict) -> tuple[bool, str] | None:
+    """M62/T62.7b: whether a node's published `toggled` and `expanded`
+    are what its `styleState` -- `Node::style_state`, the answer a
+    stylesheet's `:checked` and `:expanded` read -- says. `None` for a
+    node that publishes neither and answers neither.
+
+    A widget publishes the two from that answer
+    (`observe::publish_style_state`), so a disagreement is a widget that
+    publishes one of them from another field."""
+    ss = set(node.get("styleState", []))
+    t, e = node.get("toggled"), node.get("expanded")
+    if not ss and t is None and e is None:
+        return None
+    want_t = "true" if "checked" in ss else "false" if "unchecked" in ss else None
+    want_e = True if "expanded" in ss else False if "collapsed" in ss else None
+    got = f"styleState {sorted(ss)}, toggled {t!r} (want {want_t!r}), expanded {e!r} (want {want_e!r})"
+    return (t == want_t and e == want_e), got
+
+
 def _ime_check(c: AgentClient, first: int, end: int) -> str | None:
     """**The IME area is the painted caret** — M80/T80.5.
 
@@ -779,6 +798,17 @@ def run_widget(c: AgentClient, widget: str, sel: str, actions: list[Action],
         out.append(f"    {a.name}: {measured}")
         if not ok:
             raise Failed(f"{widget}/{a.name}: {measured} (injection: {a.injection})")
+
+        # (2b) the agent and the stylesheet read one answer (M62/T62.7b):
+        # the driven node's `toggled` and `expanded` against its
+        # `styleState`, after every action, so a state the action moved is
+        # compared in both of its values.
+        agree = style_state_agrees(c.rpc("ui.resolve", selector=root or sel))
+        if agree is not None:
+            ok, measured = agree
+            out.append(f"      style state: {measured}")
+            if not ok:
+                raise Failed(f"{widget}/{a.name}: the agent and the cascade disagree: {measured}")
 
         # (2-ime) a focused text field's IME area is its painted caret
         # (M80/T80.5).

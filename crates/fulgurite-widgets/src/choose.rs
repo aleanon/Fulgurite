@@ -1109,6 +1109,13 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Chooser<KIND, N, S
         }
     }
 
+    /// `:expanded` while its list is open, `:collapsed` while it is not,
+    /// for all three kinds (M62/T62.7b) — what `observe` publishes as
+    /// `expanded`.
+    fn style_state(&self) -> fulgurite::style::StateSet {
+        fulgurite::style::StateSet::expanded(self.list.open)
+    }
+
     fn node(&self, k: usize) -> &dyn Node {
         match k {
             0 => self,
@@ -1144,7 +1151,9 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Chooser<KIND, N, S
         if !self.label.get().is_empty() {
             node.set_label(self.label.get());
         }
-        node.set_expanded(self.list.open);
+        // From `style_state` (M62/T62.7b): `expanded` and `:expanded` are
+        // one answer.
+        fulgurite::observe::publish_style_state(node, self.style_state());
         // Exactly the one that would change something (M54/T54.4) — and
         // none on a node with no area: dispatch refuses an action on a node
         // that is not on screen, and a `Menu`'s own node is laid out at

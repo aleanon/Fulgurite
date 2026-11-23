@@ -1006,7 +1006,16 @@ moves, the driver re-cascades and marks only the subtrees of the nodes
 whose state changed and that a state rule names (`style::restyle_states`);
 state rules reach main-table nodes only, and one naming only a row
 template is a build error (§3 of the record; K62.3 ×1.32,
-`docs/results-lss.md`). The widget states (T62.7b) are not built.
+`docs/results-lss.md`). **AMENDED 2026-11-23 (M62/T62.7b):** the widget
+states `:checked`, `:unchecked`, `:expanded` and `:collapsed` are parts too,
+answered by `Node::style_state` (asked by table index, so a wrapper is
+never the receiver) and read by the cascade from a snapshot the host keeps
+of the nodes some widget-state rule names (`style::WidgetStates`, lent
+through the `Interaction`), never from the tree; each pump the driver asks
+every watched node and re-cascades and marks only the subtrees of those
+whose answer changed (`style::restyle_widget_states`); a widget publishes
+`toggled` and `expanded` from the same answer. `:selected` and `:mixed` are
+refused, deferred to M64 (§3 of the record, "Built (T62.7b)").
 
 **DECIDED 2026-09-24 (M36): a panic is caught, located and survived in
 development builds.** One guard, `Host::guard`, covers every path that

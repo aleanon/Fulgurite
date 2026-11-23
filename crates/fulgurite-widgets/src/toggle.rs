@@ -278,6 +278,12 @@ impl<S: 'static, const SHAPE: u8> Node for Toggle<S, SHAPE> {
         SHAPE == RADIO
     }
 
+    /// `:checked` when on, `:unchecked` when off, for all three shapes
+    /// (M62/T62.7b) — what `observe` publishes as `toggled`.
+    fn style_state(&self) -> fulgurite::style::StateSet {
+        fulgurite::style::StateSet::checked(self.on)
+    }
+
     fn node(&self, _i: usize) -> &dyn Node {
         self
     }
@@ -302,7 +308,7 @@ impl<S: 'static, const SHAPE: u8> Node for Toggle<S, SHAPE> {
         node: &mut fulgurite::observe::accesskit::Node,
         _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        use fulgurite::observe::accesskit::{Role, Toggled};
+        use fulgurite::observe::accesskit::Role;
         node.set_role(match SHAPE {
             RADIO => Role::RadioButton,
             SWITCH => Role::Switch,
@@ -313,7 +319,9 @@ impl<S: 'static, const SHAPE: u8> Node for Toggle<S, SHAPE> {
         // `toggled` in both states and the name are checked off the
         // emitted node by `tests/a11y_roles.rs` (M54/T54.3), which went red
         // by name when the role line was deleted.
-        node.set_toggled(if self.on { Toggled::True } else { Toggled::False });
+        // From `style_state` (M62/T62.7b), so the agent's `toggled` and a
+        // stylesheet's `:checked` are one answer.
+        fulgurite::observe::publish_style_state(node, self.style_state());
         if !self.label.get().is_empty() {
             node.set_label(self.label.get());
         }

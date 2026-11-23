@@ -258,7 +258,7 @@ fn simple(p: &Part) -> Simple {
     }
 }
 
-/// A v1 state by its `.lss` name (M62/T62.7a); the lowering has refused
+/// A v1 state by its `.lss` name (M62/T62.7a, T62.7b); the lowering has refused
 /// every other, so the table is `lower::STATES`'s, constant for constant.
 fn state(name: &str) -> fulgurite::style::StateSet {
     use fulgurite::style::StateSet;
@@ -267,6 +267,10 @@ fn state(name: &str) -> fulgurite::style::StateSet {
         Some("PRESSED") => StateSet::PRESSED,
         Some("FOCUSED") => StateSet::FOCUSED,
         Some("FOCUS_VISIBLE") => StateSet::FOCUS_VISIBLE,
+        Some("CHECKED") => StateSet::CHECKED,
+        Some("UNCHECKED") => StateSet::UNCHECKED,
+        Some("EXPANDED") => StateSet::EXPANDED,
+        Some("COLLAPSED") => StateSet::COLLAPSED,
         other => unreachable!("the lowering refuses `:{name}` ({other:?})"),
     }
 }

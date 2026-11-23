@@ -2639,6 +2639,26 @@ impl<'a> Index<'a> {
             // indices — rather than anywhere in the frame (M42/T42.6).
             o.insert("subtree".into(), json!([i, subtree_end(self.tree.table, i)]));
             o.insert("kind".into(), self.tree.seeds[i].kind.into());
+            // **What a stylesheet's widget states read** — M62/T62.7b:
+            // `Node::style_state`, asked of the node itself rather than
+            // through `observe`, so a drive can hold it against the
+            // `toggled` and `expanded` above, which a widget publishes from
+            // it (`observe::publish_style_state`). Present only when the
+            // node answers one.
+            let s = self.tree.root.node(i).style_state();
+            let names: Vec<&str> = [
+                (fulgurite::style::StateSet::CHECKED, "checked"),
+                (fulgurite::style::StateSet::UNCHECKED, "unchecked"),
+                (fulgurite::style::StateSet::EXPANDED, "expanded"),
+                (fulgurite::style::StateSet::COLLAPSED, "collapsed"),
+            ]
+            .iter()
+            .filter(|(b, _)| s.intersects(*b))
+            .map(|(_, n)| *n)
+            .collect();
+            if !names.is_empty() {
+                o.insert("styleState".into(), names.into());
+            }
             if !d.wid.is_empty() {
                 o.insert("wid".into(), d.wid.into());
             }

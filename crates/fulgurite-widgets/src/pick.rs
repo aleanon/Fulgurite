@@ -1268,6 +1268,13 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Picker<KIND, N, S>
         }
     }
 
+    /// `:expanded` while its pad is open, `:collapsed` while it is not
+    /// (M62/T62.7b) — what `observe` publishes as `expanded`. **Its trigger
+    /// answers the same**: `node(1)` is the picker itself, which draws it.
+    fn style_state(&self) -> fulgurite::style::StateSet {
+        fulgurite::style::StateSet::expanded(self.pad.open)
+    }
+
     fn node(&self, k: usize) -> &dyn Node {
         match k {
             0 | 1 => self,
@@ -1296,7 +1303,8 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Picker<KIND, N, S>
             node.set_label(self.label.get());
         }
         node.set_value(self.text());
-        node.set_expanded(self.pad.open);
+        // From `style_state` (M62/T62.7b).
+        fulgurite::observe::publish_style_state(node, self.style_state());
         node.add_action(if self.pad.open { fulgurite::observe::accesskit::Action::Collapse } else { fulgurite::observe::accesskit::Action::Expand });
     }
     }

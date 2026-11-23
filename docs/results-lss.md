@@ -546,3 +546,84 @@ which T62.6's two loaded runs put at +74 to +92.
 `just stack`, `size` profile: `stack: cascade, a chain sheet` 616 → **648
 B** of 4,096 (the matcher's position carries the interaction, one pointer
 more per level of the walk); every other row unchanged.
+
+## M62/T62.7b — widget states (2026-11-23)
+
+`docs/lss-selectors-decision.md` §3.3, "Built 2026-11-23 (T62.7b)", is the
+design. **LOADED** throughout: the 1-minute load was 3.5 to 9.9, other
+agents building. Parent `c87b652f`.
+
+### K62.1 and K62.2 — `benches --bin cascade`, interleaved with the parent
+
+The parent, built from `git archive c87b652f` in a scratch directory, and
+the work tree, run in turn eight times each under `just bench-lock` (load
+5.8 before, 9.6 after), ns per cascade, min / median / max of the eight
+medians:
+
+| row | parent | T62.7b | ratio |
+|---|---:|---:|---:|
+| `k62.1 Ten10 2 Kind` | 14,053.5 / 14,091.3 / 14,651.8 | 13,875.4 / 14,014.6 / 14,254.9 | 0.99 |
+| `k62.1 Ten10 showcase-shaped` | 16,062.5 / 16,288.1 / 16,706.4 | 16,372.8 / 16,488.3 / 16,696.3 | 1.01 |
+| `k62.1 Named10 6 simple` | 21,137.6 / 21,296.3 / 21,797.2 | 20,877.2 / 21,012.2 / 21,239.0 | 0.99 |
+| `k62.2 Named10 111 simple` | 102,272.4 / 102,657.1 / 103,693.4 | 103,032.8 / 103,591.9 / 103,905.8 | 1.01 |
+| `k62.2 Named10 111 descendant` | 183,662.0 / 184,187.9 / 184,870.2 | 180,698.7 / 181,193.8 / 182,039.8 | 0.98 |
+
+**K62.1 holds**: every simple row's median is inside the parent's own
+spread. The matcher's change is one branch in a state part's arm, which a
+sheet with no state never reaches, and the `Interaction` it reads is
+passed by reference. **K62.2 reads ×1.75** (descendant over simple, same
+binary; T62.7a ×1.79), against 2.
+
+### K4 — the firmwares
+
+`just firmware-delta c87b652f`, `size` profile, B:
+
+| firmware | `.text` | `.rodata` |
+|---|---:|---:|
+| `firmware_interactive` | 35,434 → 35,550 (**+116**, bound 550) | 14,128 → 14,180 (**+52**) |
+| `firmware_cascade` | 19,268 → 19,344 (+76) | 12,308 → 12,316 (+8) |
+| the other four | +0 | +0 |
+
+**K4 holds.** The `.text` is the widget-state arm of `Interaction::holds`
+(a binary search over the snapshot, which a firmware's is always empty);
+16 B of `firmware_interactive`'s `.rodata` is `Interaction::NONE`, which
+grew from 16 to 32 B with the snapshot's slice. The rest is not attributed:
+`docs/lss-selectors-decision.md` §5 item 2 puts the outliner's noise at a
+few hundred bytes. No firmware keeps a snapshot (they build without
+`alloc`), and `Stylesheet::new` refuses a widget state there.
+
+### K2 — build time
+
+`just bench-lock ./scripts/lss_build_cost.sh 8`, before the change (load
+4.1 → 8.0) and after it (load 9.9 → 7.1):
+
+| crate | before | after |
+|---|---:|---:|
+| tally (30 checks) | +8 ms (checks +30, the macro −22) | −3 ms (checks +2, the macro −6) |
+| showcase (58 checks) | +83 ms (checks +62, the macro +21) | **+46 ms** (checks +80, the macro −34) |
+
+**K2 holds.** Neither sheet has a state rule, so the assertion counts are
+unchanged and both movements are the arm's loaded spread (T62.6's two
+loaded runs put the showcase at +74 to +92; this pair reads +83 and +46).
+
+### The stack and the sizes
+
+`just stack`, `size` profile: `stack: cascade, a chain sheet` 648 → **656
+B** of 4,096; every row under its bound. `Style` 84 B and `NodeState` 88 B,
+unchanged: the snapshot is the host's, not the node's.
+
+### The counts the gates assert
+
+What one change re-cascades, `Driver::last_widget_restyled`
+(`fulgurite-shell/tests/state_rules.rs`, `Boundaries<16>`): a button
+elsewhere checking a bound toggle, **1 root, 1 node**; a disclosure's
+header opening it, **1 root, 3 nodes** (its subtree); an idle pump, 0.
+With "re-cascade every watched node" injected, the core's count gate
+(`tests/cascade_levels.rs`) fails on the first flip. The catalogue gate
+(`fulgurite-widgets/tests/style_state_agrees.rs`) compares 133 emitted
+nodes, 19 answering a widget state, 0 expanded as built and 13 opened (a
+picker's trigger is the picker, so each picker counts twice).
+
+**Not measured:** the per-pump cost of asking every watched node, which a
+sheet with no widget state does not pay (the driver returns on
+`Stylesheet::states`); no shipped sheet has one.

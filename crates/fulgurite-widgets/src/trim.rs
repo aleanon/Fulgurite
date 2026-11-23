@@ -479,6 +479,17 @@ impl<T: TextStorage, S: 'static> Node for Chip<T, S> {
         record_painted(st, i, limits, size, &me)
     }
 
+    /// `:checked` or `:unchecked` for a chip that can be on — one with
+    /// `on_click`, or one `selected` — and nothing for a static one
+    /// (M62/T62.7b): exactly when `observe` publishes `toggled`, from this.
+    fn style_state(&self) -> fulgurite::style::StateSet {
+        if self.on_click.is_some() || self.selected {
+            fulgurite::style::StateSet::checked(self.selected)
+        } else {
+            fulgurite::style::StateSet::NONE
+        }
+    }
+
     fulgurite::a11y_items! {
     /// What a screen reader and the agent are told — M57/A17
     /// (`docs/plan-widget-fixes.md`). This published nothing at all
@@ -505,9 +516,9 @@ impl<T: TextStorage, S: 'static> Node for Chip<T, S> {
         if self.on_click.is_some() {
             node.add_action(ak::Action::Click);
         }
-        if self.on_click.is_some() || self.selected {
-            node.set_toggled(if self.selected { ak::Toggled::True } else { ak::Toggled::False });
-        }
+        // From `style_state` (M62/T62.7b): `toggled` and `:checked` are one
+        // answer.
+        fulgurite::observe::publish_style_state(node, self.style_state());
     }
     }
 

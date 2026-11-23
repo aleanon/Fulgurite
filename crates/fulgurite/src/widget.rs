@@ -391,6 +391,28 @@ pub trait Node {
         false
     }
 
+    /// **This node's widget states**, for a stylesheet's `:checked`,
+    /// `:unchecked`, `:expanded` and `:collapsed` — M62/T62.7b
+    /// (`docs/lss-selectors-decision.md` §3.3). Within
+    /// [`StateSet::WIDGET`](crate::style::StateSet::WIDGET); empty by
+    /// default, which matches none of them.
+    ///
+    /// **One source for the cascade and the agent**: a widget that
+    /// overrides this publishes `toggled` and `expanded` from it
+    /// (`fulgurite::observe::publish_style_state`), so a screen reader and
+    /// a stylesheet cannot be told two different things.
+    ///
+    /// Asked by **table index** (`tree.node(i)`), of a node a widget-state
+    /// rule names, never of the tree: it is a leaf's answer and never a
+    /// wrapper's to forward — an `Option` around a toggle resolves to the
+    /// toggle. The trap is a composite whose `node(i)` resolves to itself
+    /// for an inner index (a `Picker`'s trigger), which then answers with
+    /// the composite's state. Not behind `observe`: the cascade reads it in
+    /// every build with `alloc` (`style::WidgetStates`).
+    fn style_state(&self) -> crate::style::StateSet {
+        crate::style::StateSet::NONE
+    }
+
     /// The cursor at `local` (from this node's origin), where it depends
     /// on the point — M57/B48. A pane grid shows a column-resize cursor
     /// over its vertical divider and a row-resize one over the others;
