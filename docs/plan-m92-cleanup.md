@@ -83,7 +83,8 @@ Resident memory under `Auto` went from 136.5 to 76.4 MB (software 18.9),
 which is GL's half. The rest is the look itself, because listing
 Vulkan's adapters loads lavapipe and dropping the instance does not
 unload it. What it gives up: a GPU only GL can drive, on a machine that
-also has lavapipe, gets the software canvas under `Auto`.
+also has lavapipe, gets the software canvas under `Auto`; the owner
+accepted that trade on 2026-11-23.
 `docs/results-gpu.md` §5 ("A refusal starts only Vulkan") has the
 figures.
 

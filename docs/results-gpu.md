@@ -743,7 +743,8 @@ finding describes). Sizes, so load does not move them.
   is a CPU rasteriser, so that half is the price of asking.
 - **What it gives up**: a GPU only GL can drive, on a machine that also
   has lavapipe, gets the software canvas under `Auto`.
-  `FULGURITE_BACKEND=gpu` still takes it.
+  `FULGURITE_BACKEND=gpu` still takes it. **Accepted by the owner,
+  2026-11-23** ("keep the GL-only trade, it's fine").
 - **The gate is a count** (`fulgurite_wgpu::instances_with`), not this
   table: `crates/fulgurite-winit/tests/cpu_adapter.rs`'s live half, under
   `just gpu`'s lavapipe-only loader, asks how many instances `Auto`'s
