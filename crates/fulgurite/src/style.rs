@@ -1225,7 +1225,7 @@ impl StateSet {
 /// widget-state compound names (`WidgetStates`, which the host keeps on the `alloc` tier).
 /// The matcher reads the snapshot and never the tree, so a cascade entry
 /// takes no tree for it, and a sheet with no widget state never meets it.
-/// [`Interaction::of`] has none; [`Interaction::with_widgets`] lends one.
+/// [`Interaction::of`] has none; `Interaction::with_widgets` (`alloc`) lends one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Interaction<'a> {
     // `u32::MAX` for none: three `u32` where three `Option<u32>` were 28 B,
@@ -1314,7 +1314,11 @@ impl Interaction<'static> {
 
 impl<'a> Interaction<'a> {
     /// This interaction with `widgets` as its widget states (M62/T62.7b):
-    /// the snapshot the host keeps beside its styles, sorted by node.
+    /// the snapshot the host keeps beside its styles, sorted by node. Only
+    /// with `alloc`, where the host keeps one (`WidgetStates`); below it a
+    /// widget state is unmet, and [`Stylesheet::new`] refuses a sheet that
+    /// names one.
+    #[cfg(feature = "alloc")]
     pub const fn with_widgets<'b>(&self, widgets: &'b [Watched]) -> Interaction<'b> {
         Interaction {
             hovered: self.hovered,
@@ -1394,11 +1398,19 @@ impl<'a> Interaction<'a> {
         // The widget states, from the snapshot (M62/T62.7b): a node it does
         // not list meets none of them.
         let widget = set.and(StateSet::WIDGET);
+        #[cfg(feature = "alloc")]
         if !widget.is_empty() {
             match self.widgets.binary_search_by_key(&at, |w| w.node) {
                 Ok(k) if self.widgets[k].state.contains(widget) => {}
                 _ => return false,
             }
+        }
+        // Without `alloc` no snapshot can be lent (`Interaction::with_widgets`
+        // is `alloc`-only), so the list is always empty and the search is
+        // not linked into a firmware (M62, `scripts/check_text.sh`).
+        #[cfg(not(feature = "alloc"))]
+        if !widget.is_empty() {
+            return false;
         }
         if set.intersects(StateSet::HOVERED) {
             let mut k = self.hovered as usize;
@@ -2558,6 +2570,12 @@ pub(crate) struct Pos<'a> {
     table: &'a [NodeDesc],
     seeds: &'a [Seed],
     i: usize,
+    /// The arena's owner, for a template's node. Only an arena cascade or
+    /// the lint's arena walk builds one, and both need `alloc`, so below it
+    /// this is always `None` and [`Pos::parent`] does not read it: the
+    /// owner hop is not linked into a firmware (`scripts/check_text.sh`'s
+    /// cascade delta, M62).
+    #[cfg_attr(not(feature = "alloc"), allow(dead_code))]
     outer: Option<&'a Outer<'a>>,
     /// What a `:state` part reads (M62/T62.7a): the host's interaction on
     /// the main table, [`Interaction::NONE`] in an arena, where every state
@@ -2571,6 +2589,7 @@ pub(crate) struct Pos<'a> {
 /// inside a template is not cascaded at all (`cascade_arenas`), so an
 /// outer position's own outer is none.
 #[derive(Clone, Copy)]
+#[cfg_attr(not(feature = "alloc"), allow(dead_code))]
 pub(crate) struct Outer<'a> {
     pub(crate) table: &'a [NodeDesc],
     pub(crate) seeds: &'a [Seed],
@@ -2587,14 +2606,18 @@ impl<'a> Pos<'a> {
             return Some(Pos { i: p as usize, ..*self });
         }
         // Onto the owner with the arena's interaction, which is none: an
-        // arena's chain meets no state, its owner's included (§3.3).
-        self.outer.map(|o| Pos { table: o.table, seeds: o.seeds, i: o.owner, outer: None, live: self.live })
+        // arena's chain meets no state, its owner's included (§3.3). Only
+        // with `alloc`, where arenas exist (see `outer`).
+        #[cfg(feature = "alloc")]
+        return self.outer.map(|o| Pos { table: o.table, seeds: o.seeds, i: o.owner, outer: None, live: self.live });
+        #[cfg(not(feature = "alloc"))]
+        None
     }
 
     /// Every part on this node.
     #[inline]
     fn holds(&self, parts: &[Simple]) -> bool {
-        compound_matches(parts, &self.table[self.i], self.seeds[self.i].kind, self)
+        compound_matches(parts, self)
     }
 }
 
@@ -2606,7 +2629,7 @@ fn matches(sel: &Selector, d: &NodeDesc, kind: &str, at: &Pos<'_>) -> bool {
         Selector::Id(id) => d.wid == *id,
         Selector::Class(c) => d.classes.contains(c),
         Selector::Complex(c) => {
-            compound_matches(c.subject, d, kind, at) && (c.ancestors.is_empty() || steps_from(c.ancestors, at))
+            compound_matches(c.subject, at) && (c.ancestors.is_empty() || steps_from(c.ancestors, at))
         }
     }
 }
@@ -2623,7 +2646,8 @@ fn steps_from(steps: &[Step], at: &Pos<'_>) -> bool {
 /// compound never calls it. One out-of-line call doing both the subject
 /// and the walk read K62.2 at ×1.98 against this shape's ×1.7
 /// (`docs/results-lss.md`, "M62/T62.6").
-fn compound_matches(parts: &[Simple], d: &NodeDesc, kind: &str, at: &Pos<'_>) -> bool {
+fn compound_matches(parts: &[Simple], at: &Pos<'_>) -> bool {
+    let (d, kind) = (&at.table[at.i], at.seeds[at.i].kind);
     parts.iter().all(|p| match p {
         Simple::Any => true,
         Simple::Kind(k) => kind == *k,

@@ -542,7 +542,8 @@ section (`docs/results-lss.md`, "M62/T62.7a", owns every figure):
   cascade entry. Instead the host keeps `style::WidgetStates`: one entry per
   main-table node some widget-state compound names (its other parts hold
   on the node, in the subject or a step), with the node's answer. It is lent
-  to the matcher through the `Interaction` (`Interaction::with_widgets`),
+  to the matcher through the `Interaction` (`Interaction::with_widgets`,
+  `alloc`-only since the cascade firmware's recovery, `docs/results-lss.md`),
   which grew a borrowed slice (16 → 32 B, passed by reference, so the
   matcher's position did not grow); the matcher looks a node up by binary
   search, only in a state part's arm, so a sheet with no widget state never

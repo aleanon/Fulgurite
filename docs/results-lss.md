@@ -627,3 +627,68 @@ picker's trigger is the picker, so each picker counts twice).
 **Not measured:** the per-pump cost of asking every watched node, which a
 sheet with no widget state does not pay (the driver returns on
 `Stylesheet::states`); no shipped sheet has one.
+
+## M62 — the cascade firmware's delta, recovered (2026-11-23)
+
+`just ci` at `a68e5181` failed `just firmware`: "cascade firmware: .text
+19344 is 2366 B over the paint-only 16978, bound 2304 -- a stylesheet
+costs more than the cascade (R12-F4)" (`scripts/check_text.sh`). Every task had run `just firmware-delta`, whose K4
+bounds `firmware_interactive` only, and none ran this gate. The bytes are
+recovered, not re-budgeted.
+
+**Where they came from**, `firmware_cascade` `.text` on `size`, each
+commit built by `scripts/firmware_delta.sh` (paint-only 16,978 B
+throughout):
+
+| commit | `.text` | delta (bound 2,304) |
+|---|---:|---:|
+| `194263d4` (M93's close, M62's base) | 19,072 | 2,094 |
+| `0dee9abe` (T62.3) | 18,984 | 2,006 |
+| `fb0e7b5c` (T62.5, compounds) | 19,154 | 2,176 |
+| `3a25fb7b` (T62.6, combinators) | 19,622 | 2,644 |
+| `f6d08701` (T62.7a, input states) | 19,268 | 2,290 |
+| `a68e5181` (T62.7b, widget states) | 19,344 | **2,366** |
+| after this change | **19,184** | **2,206** |
+
+By symbol, `194263d4` against `a68e5181` (`nm -S`): the matcher's new
+functions `compound_matches` +292, `steps_match` +136, `Pos::parent`
++104, `Pos::holds` +78, slice `contains` +54, the low-rule iterator +46,
+`Selector::needs` +40, `matches` +50, `steps_from` +12, against `_start`
+−592 (the one-walk cascade). T62.6 recorded that "the matcher cannot know
+an owner is never there, so the walk's arm for one is linked"; T62.7b
+that the snapshot's binary search is linked though a firmware's is always
+empty.
+
+**Two changes, each read on its own build:**
+
+| change | `firmware_cascade` | `firmware_interactive` |
+|---|---:|---:|
+| the arena-owner hop in `Pos::parent` and the widget-state search in `Interaction::holds` compiled only with `alloc` (no arena and no snapshot exist below it; `Interaction::with_widgets` is `alloc`-only now, so nothing can lend one) | −96 | |
+| `compound_matches` reads the node and its kind from the position it is handed, so `Pos::holds` is a call and not a second body | −64 | |
+| both, `just firmware-delta f70290a6` | **−160** (19,344 → 19,184) | **−162** (35,550 → 35,388) |
+
+The other four firmwares +0, `.rodata` +0 everywhere; K1's parity holds
+(`check_lss_parity.sh`, every pair identical). `just stack`: `cascade, a
+chain sheet` 656 → **608 B**.
+
+**The kill rules, re-read** (LOADED: 1-minute load 3.5 → 2.9 over the
+cascade runs, 4.7 over the hover runs). Only the second change reaches a
+desktop build, and only a compound's arm. `benches --bin cascade`, the
+parent `f70290a6` (built from `git archive`) and the work tree in turn,
+eight times each under `just bench-lock`, ns per cascade, min / median /
+max of the eight medians:
+
+| row | parent | work | ratio |
+|---|---:|---:|---:|
+| `k62.1 Ten10 2 Kind` | 14,051.0 / 14,215.4 / 14,575.4 | 14,026.9 / 14,176.7 / 15,609.5 | 1.00 |
+| `k62.1 Ten10 showcase-shaped` | 16,430.3 / 16,589.8 / 16,923.8 | 17,051.1 / 17,183.6 / 17,996.8 | 1.04 |
+| `k62.1 Named10 6 simple` | 21,059.4 / 21,188.4 / 21,313.9 | 21,439.8 / 21,643.7 / 22,139.6 | 1.02 |
+| `k62.2 Named10 111 simple` | 102,733.7 / 103,098.3 / 104,270.0 | 99,139.5 / 99,644.4 / 100,010.7 | 0.97 |
+| `k62.2 Named10 111 descendant` | 179,772.6 / 181,212.9 / 182,463.5 | 183,251.1 / 183,692.1 / 189,336.0 | 1.01 |
+
+**K62.1 holds** against its baseline (T62.0's, `7d58aad`: 15,620.4,
+20,239.9 and 28,609.8): every simple row is under it. Two simple rows
+moved +2% and +4% against the parent, and one −3%: a simple sheet never
+calls `compound_matches`, so that is the code placement T62.6 put at
+±8%. **K62.2 reads ×1.84** (T62.7b ×1.75), against 2. **K62.3 holds**,
+`k62_3` three times: ×1.32, ×1.38, ×1.31 (T62.7a ×1.32), against 1.5.
