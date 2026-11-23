@@ -209,7 +209,7 @@ impl Parser {
                 continue;
             }
             self.bump();
-            let Some(value) = self.value(&format!("`${name}`")) else {
+            let Some(value) = self.value(&format!("`${name}`"), false) else {
                 self.skip_statement();
                 continue;
             };
@@ -519,7 +519,7 @@ impl Parser {
         }
         self.bump();
         let value_span = self.span();
-        let value = self.value(&format!("`{property}`"));
+        let value = self.value(&format!("`{property}`"), false);
         if self.at(&Tk::Bang) {
             let s = self.span();
             self.err(s, format!("`!important` is not in v1: specificity and source order decide ({SCOPE})"));
@@ -553,13 +553,28 @@ impl Parser {
     }
 
     /// A value: a run of atoms up to `;`, `}`, `!` or `)`.
-    fn value(&mut self, of: &str) -> Option<Value> {
+    ///
+    /// **Inside a function's parentheses** (`in_args`) a `,` ends one
+    /// argument rather than being refused, and a `/` is an atom of its
+    /// own, kept as the keyword `/` — M62/T62.2, for the colour functions'
+    /// two CSS forms, `rgba(0, 0, 255, 50%)` and `rgb(0 0 255 / 50%)`.
+    /// Anywhere else a `,` is still refused: a property's list is
+    /// separated by spaces.
+    fn value(&mut self, of: &str, in_args: bool) -> Option<Value> {
         let span = self.span();
         let mut atoms = Vec::new();
         let mut ok = true;
         loop {
             if matches!(self.cur(), Tk::Semi | Tk::RBrace | Tk::Bang | Tk::RParen | Tk::Eof) {
                 break;
+            }
+            if in_args && self.at(&Tk::Comma) {
+                break;
+            }
+            if in_args && self.at(&Tk::Other('/')) {
+                self.bump();
+                atoms.push(Value::Keyword("/".into()));
+                continue;
             }
             if self.at(&Tk::Comma) {
                 let s = self.span();
@@ -636,7 +651,7 @@ impl Parser {
                     // R-lss-1). The `!` is then refused by `declaration`.
                     while !matches!(self.cur(), Tk::RParen | Tk::Semi | Tk::RBrace | Tk::Bang | Tk::Eof) {
                         let before = self.pos;
-                        match self.value(&format!("`{name}(..)`")) {
+                        match self.value(&format!("`{name}(..)`"), true) {
                             Some(v) => args.push(v),
                             None => ok = false,
                         }

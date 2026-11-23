@@ -66,3 +66,7 @@
 #badge { font-weight: 600; box-shadow: 12px; pressed-dim: 0.15; hover-dim: 0.07; line-height: 1.5; }
 .note { background-fill: 1; transition-duration: 150ms; }
 #title { color: #f1f5fb; background: #16202cff; border-color: #33445580; }
+/* M62/T62.2: each colour function and both of rgb()'s spellings, held to
+ * both lowerings like every other value. */
+#badge { color: oklch(0.62796 0.25768 29.2339); background: rgba(0, 0, 255, 50%); }
+.note { color: rgb(100% 50% 0% / 0.25); border-color: color(display-p3 0.4 0.4 0.4); }

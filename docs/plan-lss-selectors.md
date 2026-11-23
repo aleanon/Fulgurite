@@ -210,6 +210,40 @@ values), and a malformed call as an error at `file:line:col`.
 **Injection:** drop `oklch`'s gamut clamp, and the out-of-gamut case
 fails.
 
+**Built 2026-11-23.** The functions are in `crates/fulgurite-lss/src/colour.rs`.
+Each takes CSS Color 4's two spellings, `rgb(255 0 0 / 50%)` and
+`rgba(255, 0, 0, 0.5)`. `color()` takes `srgb`, `srgb-linear` and
+`display-p3`. The maths is in `f64` and rounds once, to the byte. Three
+things differ from the text above.
+
+- **The parser changed after all**, against §7.3 item 11. It refused
+  `,` inside a function (T62.0's red), so `rgba(0, 0, 255, 50%)` could
+  not parse. Now, inside a function's parentheses, a `,` ends an
+  argument and a `/` is an atom of its own. Everywhere else a `,` is
+  refused as before. The printer already joined a function's arguments
+  with `, `, so round trips hold.
+- **The gamut route is an error with the clamped colour as its
+  suggestion** (§7.3 item 11's second option). A proc macro on stable
+  cannot warn. A `#[deprecated]` call would be reported at the macro's
+  call site rather than at the sheet's `line:col`, and an
+  `#[allow(deprecated)]` above it would silence it. An error at the
+  value is what M61 does with every value the framework would not apply
+  as written (R-lss-5). The run-time reader refuses the file with the
+  same message, so the parity gate holds, through the new `.stderr` pin
+  `fail_colour_gamut`. A channel that is outside the range only by half
+  a step of the encoding is accepted, because it rounds into range.
+- **Lumen's tests do not give absolute values**: its colour tests are
+  relative, from one `oklch` to another. The known values are instead
+  Ottosson's OkLCh coordinates for the sRGB primaries, which CSS Color
+  4 cites, plus white and black. `rgb()`'s values are checked by
+  arithmetic, and `color()`'s by a grey that each space must keep.
+
+Injection: the gamut check removed. `oklch(0.7 0.4 150)` then lowers to
+`[0, 214, 0, 255]`, the gamut test fails, and the shell's refusal parity
+fails with "fail_colour_gamut.lss: load accepted it". The rows in
+`fixtures/renamed-dep/src/ui.lss` and `lss_every_variant.lss` hold both
+lowerings to a colour function.
+
 #### T62.3 — `@theme`
 
 `@theme light | dark | high-contrast { role: value; }` sets palette

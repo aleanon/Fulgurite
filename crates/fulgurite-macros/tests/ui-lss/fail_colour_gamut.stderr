@@ -1,0 +1,5 @@
+error: $DIR/tests/ui-lss/fail_colour_gamut.lss:1:17: `color`: `oklch(0.7 0.4 150)` is outside sRGB (red -0.604, green 0.839, blue -0.327 of 0 to 1); the nearest colour in it is `#00d600` -- write that, or lower the chroma
+  --> tests/ui-lss/fail_colour_gamut.rs:13:52
+   |
+13 | const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "fail_colour_gamut.lss");
+   |                                                    ^^^^^^^^^^^^^^^^^^^^^^^

@@ -321,6 +321,13 @@ What v1 accepts:
   press shade take to move, in `ms`, a multiple of 10 up to `2550ms`;
   `0ms`, the default, is instant). A setter added to `Patch` without a declaration here
   fails `just static`.
+* **Colours**: `#rrggbb`, `#rrggbbaa`, and the functions `rgb()` and
+  `rgba()` (0 to 255 or a percentage), `oklch(L C H)` and
+  `color(srgb | srgb-linear | display-p3 ..)`, each in CSS's two
+  spellings, `rgb(255 0 0 / 50%)` and `rgba(255, 0, 0, 0.5)`. A function
+  is evaluated while the sheet compiles, so it costs what a hex colour
+  costs. A colour outside sRGB is an error that names the nearest one
+  inside it, and is never clamped in silence.
 * **`@tokens { name: value; }`**, used as `$name`.
 * **Palette roles as tokens**: `$page`, `$surface`, `$control`, `$text`,
   `$muted`, `$accent`, `$on-accent`, `$focus`, `$raised`, `$border`,

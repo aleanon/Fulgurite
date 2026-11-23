@@ -195,7 +195,9 @@ pub enum Takes {
     /// (`background-fill`). Not [`Takes::Byte`], which is a length in px:
     /// `background-fill: 1px` would mean nothing.
     Index,
-    /// A `Color`, or a palette role (the property's `role` setter).
+    /// A `Color` — a hex colour, or a colour function evaluated here
+    /// (`colour.rs`, M62/T62.2) — or a palette role (the property's `role`
+    /// setter).
     Colour,
     Align,
     Cursor,
@@ -220,7 +222,9 @@ impl Takes {
             Takes::Number => "a bare number, like `600` or `0.5`",
             Takes::Byte => "a whole number of px from 0 to 255, like `2px`",
             Takes::Index => "a whole number from 0 to 255, no unit, like `1`",
-            Takes::Colour => "a colour: `#rrggbb`, `#rrggbbaa`, or a palette role like `$accent`",
+            Takes::Colour => {
+                "a colour: `#rrggbb`, `#rrggbbaa`, `rgb(..)`, `rgba(..)`, `oklch(..)`, `color(..)`, or a palette role like `$accent`"
+            }
             Takes::Align => "`start`, `center`, `end` or `fill`",
             Takes::Cursor => {
                 "`default`, `text`, `pointer`, `grab`, `grabbing`, `col-resize`, `row-resize` or `not-allowed`"
@@ -528,6 +532,19 @@ impl<'a> Lower<'a> {
             }
             Resolved::Failed => return None,
         };
+        // M62/T62.2: a colour function, evaluated here, with its own
+        // refusals (`colour.rs`).
+        if let (Takes::Colour, Value::Function(name, args)) = (prop.takes, &value) {
+            if crate::colour::is_colour_function(name) {
+                return match crate::colour::evaluate(name, args) {
+                    Ok(c) => Some(Setter { method: prop.setter, value: Val::Color(c) }),
+                    Err(m) => {
+                        self.err(d.value_span, format!("`{}`: {m}", prop.name));
+                        None
+                    }
+                };
+            }
+        }
         match typed(prop.takes, &value) {
             Some(v) => Some(Setter { method: prop.setter, value: v }),
             None => {

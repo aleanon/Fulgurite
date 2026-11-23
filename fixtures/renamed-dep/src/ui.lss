@@ -1,7 +1,9 @@
 /* A stylesheet for a tree whose crate names the core `lightning`
    (M92/T92.94, R-g-close-44). */
 #value { color: #c81e1e; }
-.readout { font-size: 20px; }
+/* M62/T62.2: a colour function lowers to a literal, so it needs no core
+   path through `crate = path`; this holds that. */
+.readout { font-size: 20px; color: rgb(30 120 200 / 90%); }
 @sheet lit {
   #on { color: #1e78c8; }
 }

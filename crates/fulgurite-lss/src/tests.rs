@@ -346,6 +346,15 @@ const REFUSED_LOWERING: &[(&str, &str, &str, u32, u32)] = &[
     ("token of the wrong type", "@tokens { gap: 6px; }\n#t { color: $gap; }", "not `$gap` (`$gap` is `6px`)", 2, 13),
     ("token names a token", "@tokens { a: 1px; b: $a; }", "token `$b`: a token's value cannot name another token", 1, 19),
     ("sheet name", "@sheet on-accent { }", "a sheet's name must be a Rust identifier", 1, 1),
+    // M62/T62.2: the colour functions' refusals, at the value.
+    ("rgb two channels", "#t { color: rgb(255 0); }", "`color`: `rgb()` takes three channels and an optional alpha, not 2", 1, 13),
+    ("rgb out of range", "#t { color: rgb(300 0 0); }", "`rgb()`'s red channel `300` is outside 0 to 255", 1, 13),
+    ("alpha out of range", "#t { color: rgb(1 2 3 / 2); }", "`rgb()`'s alpha `2` is outside 0 to 1", 1, 13),
+    ("hue in percent", "#t { color: oklch(0.5 0.1 50%); }", "`oklch()`'s hue is a bare number of degrees", 1, 13),
+    ("unknown space", "#t { color: color(lab 1 2 3); }", "the colour spaces are `srgb`, `srgb-linear` and `display-p3`", 1, 13),
+    ("mixed separators", "#t { color: rgba(1 2, 3, 4); }", "separate its values with spaces or with commas, not both", 1, 13),
+    ("colour fn for a length", "#t { width: rgb(1 2 3); }", "`width` takes a length", 1, 13),
+    ("two slashes", "#t { color: rgb(1 2 3 / 0.5 / 0.5); }", "one alpha after the `/`", 1, 13),
 ];
 
 #[test]
@@ -397,13 +406,66 @@ fn t62_1_padding_longhands_lower_in_declaration_order() {
     assert_eq!(methods(1), ["padding_left", "padding"]);
 }
 
-/// T62.2: a colour function is a colour, evaluated at build time.
+/// T62.2: a colour function is a colour, evaluated at build time —
+/// against known conversions: the sRGB primaries' OkLCh coordinates
+/// (Björn Ottosson's, the reference CSS Color 4 cites), white and black,
+/// both of `rgb()`'s spellings, and `color()`'s three spaces.
 #[test]
-#[ignore = "red until T62.2"]
 fn t62_2_a_colour_function_lowers_to_a_colour() {
-    let s = compile("#a { color: rgb(255 0 0); background: rgba(0, 0, 255, 50%); }");
-    let s = s.unwrap_or_else(|e| panic!("{:?}", e.iter().map(|e| e.at("t.lss")).collect::<Vec<_>>()));
-    assert_eq!(s.base[0].setters[0].value, Val::Color([255, 0, 0, 255]));
+    let cases: &[(&str, [u8; 4])] = &[
+        ("rgb(255 0 0)", [255, 0, 0, 255]),
+        ("rgba(0, 0, 255, 50%)", [0, 0, 255, 128]),
+        ("rgb(100% 50% 0% / 0.25)", [255, 128, 0, 64]),
+        ("rgba(10, 20, 30)", [10, 20, 30, 255]),
+        ("rgb(10 20 30 / 0)", [10, 20, 30, 0]),
+        ("oklch(0.62796 0.25768 29.2339)", [255, 0, 0, 255]),
+        ("oklch(0.86644 0.29483 142.4953)", [0, 255, 0, 255]),
+        ("oklch(0.45201 0.31321 264.052)", [0, 0, 255, 255]),
+        ("oklch(1 0 0)", [255, 255, 255, 255]),
+        ("oklch(0% 0 0 / 50%)", [0, 0, 0, 128]),
+        ("color(srgb 1 0.5 0)", [255, 128, 0, 255]),
+        ("color(srgb-linear 0.5 0.5 0.5)", [188, 188, 188, 255]),
+        ("color(display-p3 0.4 0.4 0.4 / 1)", [102, 102, 102, 255]),
+    ];
+    let mut wrong = Vec::new();
+    for (f, want) in cases {
+        let src = format!("#a {{ color: {f}; }}");
+        match compile(&src) {
+            Ok(s) => {
+                let got = s.base[0].setters[0].value;
+                println!("{f:>34} -> {got:?}");
+                if got != Val::Color(*want) {
+                    wrong.push(format!("{f}: {got:?}, want {want:?}"));
+                }
+            }
+            Err(e) => wrong.push(format!("{f}: {:?}", e.iter().map(|e| e.at("t.lss")).collect::<Vec<_>>())),
+        }
+    }
+    assert!(wrong.is_empty(), "{} of {} conversions wrong:\n{}", wrong.len(), cases.len(), wrong.join("\n"));
+    // Through a token, and printed back as written.
+    let s = lowered("@tokens { brand: oklch(1 0 0); }\n#a { border-color: $brand; }");
+    assert_eq!(s.base[0].setters[0].value, Val::Color([255, 255, 255, 255]));
+    for src in ["#a { color: rgb(255 0 0 / 50%); }", "#a { color: rgba(0, 0, 255, 0.5); }"] {
+        let printed = ok(src).to_string();
+        assert_eq!(ok(&printed).to_string(), printed, "{src} does not round-trip");
+        assert!(printed.contains(&src[12..src.len() - 3]), "{src} printed as {printed}");
+    }
+}
+
+/// T62.2's gamut clamp: a colour outside sRGB is refused, naming the
+/// nearest colour in it, and one that only rounds out is accepted.
+#[test]
+fn t62_2_a_colour_outside_srgb_is_refused_with_the_clamped_colour() {
+    for (f, near) in [("oklch(0.7 0.4 150)", "#00"), ("color(display-p3 1 0 0)", "#ff0000")] {
+        let e = compile(&format!("#a {{ color: {f}; }}")).expect_err(f);
+        let shown: Vec<String> = e.iter().map(|e| e.at("t.lss")).collect();
+        println!("{shown:?}");
+        assert!(
+            e.iter().any(|e| e.msg.contains("is outside sRGB") && e.msg.contains(&format!("is `{near}"))),
+            "{f}: no gamut refusal naming `{near}..`: {shown:?}"
+        );
+        assert_eq!((e[0].span.line, e[0].span.col), (1, 13), "{f}: the refusal is not at the value");
+    }
 }
 
 /// T62.3: `@theme` is a block of palette roles, not a refusal.

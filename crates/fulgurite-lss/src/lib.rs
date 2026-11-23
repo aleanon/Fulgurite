@@ -15,6 +15,7 @@
 #![forbid(unsafe_code)]
 
 pub mod ast;
+pub mod colour;
 pub mod lexer;
 pub mod lower;
 pub mod parser;
