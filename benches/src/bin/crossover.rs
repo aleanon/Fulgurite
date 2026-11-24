@@ -9,8 +9,66 @@ use std::hint::black_box;
 use benches::{bench, d_assembled, d_ten, Card, DynWidget, EitherCard, Ten};
 use fulgurite::assemble::Assembled;
 use fulgurite::{pass, Constraints, NodeState, Point, Widget};
+use fulgurite_widgets::ops::{Fixed, Label};
 
 const ROOT_C: Constraints = Constraints { min_w: 0.0, max_w: 1920.0, min_h: 0.0, max_h: 100_000.0 };
+
+// ---- M63/T63.0: the axes `Ten` and `Card` do not have -------------------
+//
+// Every other shape here is a derived `row` or `column`, so the `wrap`,
+// `grid` and `stack` code M63/T63.2's margin changes was in no row of this
+// bench (`docs/plan-style-capabilities.md` §8.2 item 12). K63.2 judges that
+// task on `1k/wrap+grid+stack`, a slab of [`Axes`].
+
+/// A wrap of nine leaves, `Ten`'s children.
+#[derive(fulgurite::StaticTree, Default)]
+#[widget(wrap, spacing = 2.0)]
+struct Flow {
+    l1: Label,
+    f1: Fixed,
+    l2: Label,
+    f2: Fixed,
+    l3: Label,
+    f3: Fixed,
+    l4: Label,
+    f4: Fixed,
+    l5: Label,
+}
+
+/// A three-column grid of the same nine.
+#[derive(fulgurite::StaticTree, Default)]
+#[widget(grid, columns = 3, spacing = 2.0)]
+struct Cells {
+    l1: Label,
+    f1: Fixed,
+    l2: Label,
+    f2: Fixed,
+    l3: Label,
+    f3: Fixed,
+    l4: Label,
+    f4: Fixed,
+    l5: Label,
+}
+
+/// A stack of three.
+#[derive(fulgurite::StaticTree, Default)]
+#[widget(stack)]
+struct Layers {
+    back: Fixed,
+    mid: Label,
+    front: Fixed,
+}
+
+/// 36 nodes: a column holding one of each, and a second wrap.
+#[derive(fulgurite::StaticTree, Default)]
+#[widget(column, spacing = 2.0)]
+struct Axes {
+    title: Label,
+    flow: Flow,
+    cells: Cells,
+    layers: Layers,
+    flow2: Flow,
+}
 
 fn static_root<W: Widget + Default>(label: &str, iters: usize) {
     let mut w = W::default();
@@ -67,6 +125,12 @@ fn main() {
 
     static_slab::<Card>("100k/static", 300, 4545);
     dyn_arm("100k/dyn", 300, d_assembled(4545));
+    println!();
+
+    // M63/T63.0: 28 x 36 = 1,008 nodes, so the row is comparable with
+    // `1k/static`. The setup is asserted: the slab holds the axes it is for.
+    assert_eq!(Axes::NODE_COUNT, 36, "setup: Axes is not the shape the row is named for");
+    static_slab::<Axes>("1k/wrap+grid+stack", 20_000, 28);
 
     drain_rows();
 }
