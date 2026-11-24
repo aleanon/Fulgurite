@@ -83,6 +83,46 @@ fn a_length_is_eight_bytes() {
     assert_eq!(l, 8, "Length grew; Style carries two of them");
 }
 
+/// **K63.1, M63's whole budget** (`docs/plan-style-capabilities.md` §0
+/// and §8.2 items 4–9): over the milestone `Style` grows by at most
+/// 24 B per node, from the 84 B it had when M63 started (`69e85811`).
+///
+/// The exact asserts above still hold every byte, so each M63 task that
+/// grows a struct edits them and prints its size; this bound is the one
+/// they cannot creep past one task at a time. `NodeState` and `Patch`
+/// are printed beside it with no bound, because K63.1 names neither and
+/// their bounds are the owner's (§8.6 Q2, Q3); so is the RAM per 100
+/// nodes, which the exact asserts and `fixtures/embedded` hold. Until the owner reads D4
+/// (§8.6 Q1), the exact asserts are the stricter reading and win.
+#[test]
+fn k63_1_style_grows_at_most_24_bytes_over_m63() {
+    const BASE_STYLE: usize = 84;
+    const BASE_STATE: usize = 88;
+    const BASE_PATCH_64: usize = 128;
+    const K63_1: usize = 24;
+    let (style, state, patch) =
+        (core::mem::size_of::<Style>(), core::mem::size_of::<fulgurite::NodeState>(), core::mem::size_of::<Patch>());
+    println!(
+        "K63.1: Style {style} B, {:+} over M63's base of {BASE_STYLE} (bound +{K63_1}); \
+         NodeState {state} B, {:+} over {BASE_STATE} (no bound, Q2); \
+         Patch {patch} B{} (no bound, Q3); {:.1} KB per 100 nodes (bound 24 KB)",
+        style as isize - BASE_STYLE as isize,
+        state as isize - BASE_STATE as isize,
+        if cfg!(target_pointer_width = "64") {
+            format!(", {:+} over {BASE_PATCH_64}", patch as isize - BASE_PATCH_64 as isize)
+        } else {
+            String::new()
+        },
+        (style + state) as f32 * 100.0 / 1024.0
+    );
+    assert!(
+        style <= BASE_STYLE + K63_1,
+        "K63.1 fired: Style is {style} B, {} B over M63's base of {BASE_STYLE}, bound {K63_1} -- \
+         take the fallback (docs/plan-style-capabilities.md §0, §8.2 item 8)",
+        style - BASE_STYLE
+    );
+}
+
 /// The sum of `Style`'s field sizes, without padding — M82/T82.3.
 fn style_used_bytes() -> usize {
     use core::mem::size_of_val as z;
