@@ -23,7 +23,7 @@
 //! hidden: laying several children out along an axis is the derive's.
 
 use crate::desc::{Constraints, NodeState, Size};
-use crate::style::{Align, Length, Style};
+use crate::style::{Align, Length, Limits, Style};
 
 /// Zero a whole subtree's geometry and return the zero size.
 ///
@@ -244,8 +244,19 @@ impl Axis {
 /// container computes what it offers its content from this, never from
 /// `limits`. Four wrappers were found laying out across their offer
 /// before it was the rule (`docs/plan-widget-fixes.md`, B26).
+///
+/// **And the node's own [`Limits`]** (M63/T63.1): a `max_w` narrows what
+/// the content is offered, a `min_w` raises it, and an aspect ratio makes
+/// the open axis tight once the other is decided — the same answer
+/// [`resolve_self`] reaches afterwards, so a `max-width: 200px` `Fill`
+/// column offered 400 px gives its `Fill` child 200 px, not 400
+/// (`crates/fulgurite/tests/size_limits.rs`). A node with no limits — every
+/// node by default — takes the branch to the code below and nothing else.
 #[inline]
 pub fn within_own_size(limits: Constraints, style: &Style) -> Constraints {
+    if HONOURS_LIMITS && !style.limits.is_none() {
+        return limited_offer(limits.min_w, limits.max_w, limits.min_h, limits.max_h, style);
+    }
     let mut c = limits;
     if let Length::Fixed(v) = style.width {
         let w = limits.clamp(Size { w: v, h: 0.0 }).w;
@@ -471,6 +482,12 @@ pub fn resolve_self(limits: Constraints, style: &Style, content: Size) -> Size {
     if !style.visible {
         return Size::default();
     }
+    // M63/T63.1: the node's own limits and ratio, out of line, so a node
+    // with none pays one byte compare (`Limits::is_none`); the offer goes
+    // as scalars (`limited_offer` says why).
+    if HONOURS_LIMITS && !style.limits.is_none() {
+        return limited_box(limits.min_w, limits.max_w, limits.min_h, limits.max_h, style, content);
+    }
     // An unbounded axis is a scroll region's (A5). `Fill` there cannot
     // mean the maximum — it is infinite — so it means the content, and
     // the enclosing scroller's viewport reaches the *children* through
@@ -491,6 +508,233 @@ pub fn resolve_self(limits: Constraints, style: &Style, content: Size) -> Size {
         Length::FillPortion(_) => limits.max_h,
     };
     limits.clamp(Size { w, h })
+}
+
+/// Whether this build honours [`Limits`] — the core's `rich-style` feature
+/// (M63/T63.1), which `std` implies. Without it a node's limits are stored
+/// and not applied, and the no_std firmware links none of the code below:
+/// with it, the interactive firmware grew 1,950 B against K4's 550
+/// (`docs/plan-style-capabilities.md` T63.1). A `const`, so a widget's own
+/// check folds away too (`text_room` in `fulgurite-widgets`).
+pub const HONOURS_LIMITS: bool = cfg!(feature = "rich-style");
+
+/// Whether the derive's emitted bodies borrow a node's own `Style` rather
+/// than copy it (M63/T63.1): with `std`, yes. **Measured both ways, and
+/// the two targets want opposite answers.** On a host the copy made every
+/// container's layout pay for `Style`'s size — eight bytes no code read
+/// cost `crossover`'s `10/static` 4.3% and `1k/wrap+grid+stack` 2.6% —
+/// and borrowing removed that (the same eight bytes, borrowed: −4.5% and
+/// +0.4%). On the `size`-profile firmware the borrow grew the cascade
+/// fixture 540 B under fat LTO's inlining and the copy does not, so a
+/// build without `std` copies (`docs/plan-style-capabilities.md` T63.1).
+#[doc(hidden)]
+pub const BORROW_OWN_STYLE: bool = cfg!(feature = "std");
+
+/// The offer narrowed by a node's own [`Limits`] — M63/T63.1.
+///
+/// **The offer's maximum wins over every limit; a limit's maximum wins
+/// over the offer's minimum; a minimum wins over a maximum.** So a node is
+/// never wider than its parent offers, but a `max-height` `Fill` child of
+/// a column takes 120 px of a 400 px share rather than the share — the
+/// share is a tight offer (`fill_child`), and CSS's flex item stops at its
+/// maximum too; its parent counts the size the child returns.
+#[inline]
+fn narrowed(c: Constraints, l: &Limits) -> Constraints {
+    let one = |lo: f32, hi: f32, min: u16, max: u16| {
+        let hi2 = if max != 0 && (max as f32) < hi { max as f32 } else { hi };
+        let lo2 = if lo > hi2 { hi2 } else { lo };
+        let lo2 = if min != 0 && (min as f32) > lo2 { if (min as f32) < hi { min as f32 } else { hi } } else { lo2 };
+        (lo2, if lo2 > hi2 { lo2 } else { hi2 })
+    };
+    let (min_w, max_w) = one(c.min_w, c.max_w, l.min_w(), l.max_w());
+    let (min_h, max_h) = one(c.min_h, c.max_h, l.min_h(), l.max_h());
+    Constraints { min_w, max_w, min_h, max_h }
+}
+
+/// [`within_own_size`] for a node with [`Limits`], out of line — M63/T63.1.
+///
+/// The offer narrowed by the limits, then the `Fixed` lengths clamped into
+/// that, then — with a ratio — the open axis made tight at the decided
+/// one through it, as [`limited_box`] will resolve it. An axis is decided
+/// when it is `Fixed`, `Fill` under a finite offer, or already tight.
+///
+/// **The offer arrives as four `f32`s, not a `Constraints`** (M63/T63.1,
+/// the shape [`round_limits`] took in M85). Passed as a struct, a caller
+/// that tested for limits had to hold the whole offer in memory for this
+/// call, and loaded it with one 16-byte read right after the caller's
+/// caller had stored it field by field: a store-forwarding stall on every
+/// node, limits or not, which was 48% of `text_limits`' cycles and the
+/// `grid` bench's layout 20.40 → 30.48 µs. Four scalars travel in
+/// registers (`docs/plan-style-capabilities.md` T63.1).
+#[inline(never)]
+#[cold]
+#[doc(hidden)]
+pub fn limited_offer(min_w: f32, max_w: f32, min_h: f32, max_h: f32, style: &Style) -> Constraints {
+    let (width, height, l) = (style.width, style.height, style.limits);
+    let mut c = narrowed(Constraints { min_w, max_w, min_h, max_h }, &l);
+    if let Length::Fixed(v) = width {
+        let w = c.clamp(Size { w: v, h: 0.0 }).w;
+        c.min_w = w;
+        c.max_w = w;
+    }
+    if let Length::Fixed(v) = height {
+        let h = c.clamp(Size { w: 0.0, h: v }).h;
+        c.min_h = h;
+        c.max_h = h;
+    }
+    if let [rw @ 1..=255, rh @ 1..=255] = l.ratio() {
+        let (rw, rh) = (rw as f32, rh as f32);
+        let decided = |l: Length, lo: f32, hi: f32| {
+            matches!(l, Length::Fixed(_)) || (l.is_fill() && hi.is_finite()) || lo == hi
+        };
+        let (w_set, h_set) = (decided(width, c.min_w, c.max_w), decided(height, c.min_h, c.max_h));
+        // As `limited_box` resolves it: when a limit cuts the derived axis,
+        // the decided one follows it, so the content is offered the box.
+        if w_set && !h_set {
+            let want = c.max_w * rh / rw;
+            let h = crate::num::clamp(want, c.min_h, c.max_h);
+            if h != want {
+                let w = crate::num::clamp(h * rw / rh, c.min_w, c.max_w);
+                c.min_w = w;
+                c.max_w = w;
+            }
+            c.min_h = h;
+            c.max_h = h;
+        } else if h_set && !w_set {
+            let want = c.max_h * rw / rh;
+            let w = crate::num::clamp(want, c.min_w, c.max_w);
+            if w != want {
+                let h = crate::num::clamp(w * rh / rw, c.min_h, c.max_h);
+                c.min_h = h;
+                c.max_h = h;
+            }
+            c.min_w = w;
+            c.max_w = w;
+        }
+    }
+    c
+}
+
+/// [`resolve_self`] for a node with [`Limits`], out of line — M63/T63.1.
+///
+/// Each axis resolves as `resolve_self` resolves it, inside the narrowed
+/// offer; then the ratio fills in an open axis from the decided one (the
+/// height from the width when both are open), and when a limit cuts the
+/// derived axis the other follows it, so the ratio holds whenever a box
+/// inside both axes' limits has it. `limits` is the offer, as for
+/// `resolve_self`: whether `Fill` means the maximum is the offer's
+/// question, and a `max_w` does not make an unbounded scroll axis bounded.
+/// The offer is four scalars for [`limited_offer`]'s reason.
+#[inline(never)]
+#[cold]
+#[doc(hidden)]
+pub fn limited_box(min_w: f32, max_w: f32, min_h: f32, max_h: f32, style: &Style, content: Size) -> Size {
+    let limits = Constraints { min_w, max_w, min_h, max_h };
+    let (width, height, l) = (style.width, style.height, style.limits);
+    let c = narrowed(limits, &l);
+    let w = match width {
+        Length::Fixed(v) => v,
+        Length::Shrink | Length::Flexible(_) => content.w,
+        Length::FillPortion(_) if !limits.max_w.is_finite() => content.w,
+        Length::FillPortion(_) => c.max_w,
+    };
+    let h = match height {
+        Length::Fixed(v) => v,
+        Length::Shrink | Length::Flexible(_) => content.h,
+        Length::FillPortion(_) if !limits.max_h.is_finite() => content.h,
+        Length::FillPortion(_) => c.max_h,
+    };
+    let Size { mut w, mut h } = c.clamp(Size { w, h });
+    if let [rw @ 1..=255, rh @ 1..=255] = l.ratio() {
+        let (rw, rh) = (rw as f32, rh as f32);
+        let open = |l: Length, lo: f32, hi: f32, unbounded: bool| {
+            !(matches!(l, Length::Fixed(_)) || (l.is_fill() && !unbounded) || lo == hi)
+        };
+        let w_open = open(width, c.min_w, c.max_w, !limits.max_w.is_finite());
+        let h_open = open(height, c.min_h, c.max_h, !limits.max_h.is_finite());
+        // The derived axis through the ratio's two whole numbers, so 320
+        // wide at 16 / 9 is 180 exactly; the other axis is recomputed only
+        // when a limit cut the derived one.
+        if h_open {
+            let want = w * rh / rw;
+            h = crate::num::clamp(want, c.min_h, c.max_h);
+            if h != want {
+                w = crate::num::clamp(h * rw / rh, c.min_w, c.max_w);
+            }
+        } else if w_open {
+            let want = h * rw / rh;
+            w = crate::num::clamp(want, c.min_w, c.max_w);
+            if w != want {
+                h = crate::num::clamp(w * rh / rw, c.min_h, c.max_h);
+            }
+        }
+    }
+    Size { w, h }
+}
+
+/// A child's box after its container stretches a cross-`Fill` child to
+/// the extent it settled on — the step a derived row's or column's `place`
+/// takes, for a visible child whose cross length is `Fill` (the caller
+/// asks that first, so a build without `rich-style` emits what it did
+/// before M63).
+///
+/// **The stretch honours the child's own [`Limits`]** (M63/T63.1): a
+/// `max-width` `Fill` child of a column is stretched to its maximum, not to
+/// the column, or `place` undoes what [`resolve_self`] clamped
+/// (`crates/fulgurite/tests/size_limits.rs`). A child with an aspect ratio
+/// is not stretched at all: its layout already decided that axis from what
+/// it was offered, and the other from the ratio.
+#[inline(always)]
+#[doc(hidden)]
+pub fn stretch_cross(axis: Axis, cs: &Style, size: Size, extent: f32) -> Size {
+    match axis {
+        Axis::Row => {
+            let h = if HONOURS_LIMITS && !cs.limits.is_none() { stretched(cs.limits, extent, false, size.h) } else { extent };
+            Size { w: size.w, h }
+        }
+        Axis::Column => {
+            let w = if HONOURS_LIMITS && !cs.limits.is_none() { stretched(cs.limits, extent, true, size.w) } else { extent };
+            Size { w, h: size.h }
+        }
+    }
+}
+
+/// [`stretch_cross`]'s and [`stretch_stack`]'s answer for a child with
+/// [`Limits`], out of line: `extent` clamped by the limits of the axis
+/// (`horizontal` for the width), the minimum winning but never past the
+/// extent; `current` for a child with a ratio.
+#[inline(never)]
+#[cold]
+#[doc(hidden)]
+pub fn stretched(l: Limits, extent: f32, horizontal: bool, current: f32) -> f32 {
+    if l.ratio()[0] != 0 && l.ratio()[1] != 0 {
+        return current;
+    }
+    let (min, max) = if horizontal { (l.min_w(), l.max_w()) } else { (l.min_h(), l.max_h()) };
+    let hi = if max != 0 && (max as f32) < extent { max as f32 } else { extent };
+    let lo = if (min as f32) < extent { min as f32 } else { extent };
+    if lo > hi {
+        lo
+    } else {
+        hi
+    }
+}
+
+/// A visible stack child's box after its container stretches it to the
+/// box it settled on, on each axis whose length is `Fill` — a stack's
+/// [`stretch_cross`], on both axes because a stack has none. Honours the
+/// child's [`Limits`] the same way.
+#[inline(always)]
+#[doc(hidden)]
+pub fn stretch_stack(cs: &Style, size: Size, inner_w: f32, inner_h: f32) -> Size {
+    let (fw, fh) = (cs.width.is_fill(), cs.height.is_fill());
+    if HONOURS_LIMITS && !cs.limits.is_none() {
+        return Size {
+            w: if fw { stretched(cs.limits, inner_w, true, size.w) } else { size.w },
+            h: if fh { stretched(cs.limits, inner_h, false, size.h) } else { size.h },
+        };
+    }
+    Size { w: if fw { inner_w } else { size.w }, h: if fh { inner_h } else { size.h } }
 }
 
 /// Limits for a child of a `stack` container — M11/T11.6.
@@ -541,6 +785,33 @@ pub fn record(st: &mut [NodeState], i: usize, limits: Constraints, size: Size) -
     st[i].constraints = limits;
     st[i].size = size;
     size
+}
+
+/// [`record_painted`] of [`resolve_self`]'s box — the tail of a layout
+/// whose box is its content resolved against the offer (M63/T63.1).
+///
+/// **The same answer, with the limits' call moved to the tail.** A leaf
+/// such as `Fixed` ends in a tail call to `record_painted`; with the
+/// limits' cold call inlined into the middle of it through `resolve_self`,
+/// the function had to save four registers on entry to keep its arguments
+/// across a call that never happens, which every node paid
+/// (`docs/plan-style-capabilities.md` T63.1). Here both arms end in a call,
+/// so the hot one saves nothing. The derive's containers and the widgets
+/// whose layout ends in `record_painted(resolve_self(..))` use it.
+#[inline(always)]
+pub fn settle(st: &mut [NodeState], i: usize, limits: Constraints, content: Size, style: &Style) -> Size {
+    if HONOURS_LIMITS && !style.limits.is_none() {
+        return settle_limited(st, i, limits.min_w, limits.max_w, limits.min_h, limits.max_h, content, style);
+    }
+    record_painted(st, i, limits, resolve_self(limits, style, content), style)
+}
+
+#[inline(never)]
+#[cold]
+#[allow(clippy::too_many_arguments)]
+fn settle_limited(st: &mut [NodeState], i: usize, min_w: f32, max_w: f32, min_h: f32, max_h: f32, content: Size, style: &Style) -> Size {
+    let limits = Constraints { min_w, max_w, min_h, max_h };
+    record_painted(st, i, limits, resolve_self(limits, style, content), style)
 }
 
 /// `record`, plus the resolved paint attributes.

@@ -29,7 +29,7 @@ use alloc::vec::Vec;
 use fulgurite::cx::LayoutCx;
 use fulgurite::desc::{Constraints, NodeDesc, NodeState, Size, NO_PARENT};
 use fulgurite::display::{path_bounds, Affine, Color, Painter, PathEl, PathPaint, AFFINE_IDENTITY};
-use fulgurite::ops::{border, fill, record_painted, rect_of, resolve_self};
+use fulgurite::ops::{border, fill, rect_of};
 use fulgurite::style::{Fields, Seed, Style};
 use fulgurite::text::TextStorage;
 use fulgurite::widget::{Node, Widget};
@@ -233,7 +233,7 @@ impl<S: TextStorage> Node for VectorText<S> {
         let content = self.content(m.run, m.drawn);
         let pad = me.padding;
         let boxed = Size { w: content.w + pad.horizontal(), h: content.h + pad.vertical() };
-        record_painted(st, i, limits, resolve_self(limits, me, boxed), me)
+        fulgurite::ops::settle(st, i, limits, boxed, me)
     }
 
     fulgurite::observe_items! {
@@ -256,7 +256,7 @@ impl<S: TextStorage> Node for VectorText<S> {
         let content = self.content(run, drawn);
         let pad = me.padding;
         let boxed = Size { w: content.w + pad.horizontal(), h: content.h + pad.vertical() };
-        record_painted(st, i, limits, resolve_self(limits, me, boxed), me)
+        fulgurite::ops::settle(st, i, limits, boxed, me)
     }
     }
 

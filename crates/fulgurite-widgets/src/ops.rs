@@ -18,7 +18,7 @@ use fulgurite::cx::LayoutCx;
 use fulgurite::desc::{Constraints, NodeDesc, NodeState, Size, NO_PARENT};
 use fulgurite::display::{Color, Painter};
 use fulgurite::event::{EventCtx, Handlers, NodeSel};
-use fulgurite::ops::{border, fill, record_painted, rect_of, resolve_self};
+use fulgurite::ops::{border, fill, rect_of};
 use fulgurite::style::{Length, Seed, Style};
 use fulgurite::text::{Dirty, MeasureKey, Measured, TextStorage};
 use fulgurite::widget::{Node, Widget};
@@ -124,8 +124,18 @@ fn cut_places(mark: f32) -> (f32, Option<f32>) {
 ///
 /// `pub(crate)` for `Selectable` (M80/T80.4), which shapes its clusters
 /// against the same room so a cluster's line is the painted run's.
+///
+/// **A label with size limits asks the kit** (M63/T63.1): a `max-width`
+/// narrows the room as a `Fixed` width does, or the label wraps at its
+/// offer and its box clips the text. That is
+/// [`fulgurite::ops::within_own_size`]'s width, behind the same compare it
+/// makes, so a label with no limits pays what it paid before
+/// (`crates/fulgurite/tests/size_limits.rs`).
 #[inline]
 pub(crate) fn text_room(limits: Constraints, style: &Style) -> f32 {
+    if fulgurite::ops::HONOURS_LIMITS && !style.limits.is_none() {
+        return limited_room(limits.min_w, limits.max_w, limits.min_h, limits.max_h, style);
+    }
     let own = match style.width {
         Length::Fixed(v) => fulgurite::num::clamp(v, limits.min_w, limits.max_w),
         _ => limits.max_w,
@@ -133,10 +143,29 @@ pub(crate) fn text_room(limits: Constraints, style: &Style) -> f32 {
     (own - style.padding.left - style.padding.right).max(0.0)
 }
 
+/// [`text_room`] for a label with size limits, out of line and cold, so
+/// the room of a label without them stays the few instructions it was.
+/// **The offer goes as four scalars** for `ops::limited_offer`'s reason:
+/// passed as a `Constraints`, the label copied its whole offer with one
+/// 16-byte load the caller had just stored field by field, and that
+/// store-forwarding stall was the `grid` bench's layout 20.40 → 30.48 µs
+/// (`docs/plan-style-capabilities.md` T63.1).
+#[inline(never)]
+#[cold]
+fn limited_room(min_w: f32, max_w: f32, min_h: f32, max_h: f32, style: &Style) -> f32 {
+    let pad = style.padding.left + style.padding.right;
+    (fulgurite::ops::limited_offer(min_w, max_w, min_h, max_h, style).max_w - pad).max(0.0)
+}
+
 /// The offer, with its width replaced by the room the text gets. The memo
 /// keys on that width (and the height only where the label clips or
 /// elides, M92/T92.60), so a padding or width restyle under the same offer
 /// re-measures and a later sibling's moved maximum height does not.
+///
+/// **Always inlined** (M63/T63.1): out of line it took its offer by
+/// pointer and read it back with one wide load — the stall
+/// [`limited_room`] describes — once per label per layout.
+#[inline(always)]
 fn text_limits(limits: Constraints, style: &Style) -> Constraints {
     Constraints { max_w: text_room(limits, style), ..limits }
 }
@@ -424,7 +453,7 @@ impl<S: TextStorage> Node for Label<S> {
         self.text.clear_dirty();
         let pad = style[i].padding;
         let boxed = Size { w: content.w + pad.horizontal(), h: content.h + pad.vertical() };
-        record_painted(st, i, limits, resolve_self(limits, &style[i], boxed), &style[i])
+        fulgurite::ops::settle(st, i, limits, boxed, &style[i])
     }
 
     fulgurite::observe_items! {
@@ -447,7 +476,7 @@ impl<S: TextStorage> Node for Label<S> {
         let (content, _cut) = measure_label(cx, text, &style[i], text_room(limits, &style[i]));
         let pad = style[i].padding;
         let boxed = Size { w: content.w + pad.horizontal(), h: content.h + pad.vertical() };
-        record_painted(st, i, limits, resolve_self(limits, &style[i], boxed), &style[i])
+        fulgurite::ops::settle(st, i, limits, boxed, &style[i])
     }
     }
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
@@ -512,7 +541,7 @@ impl Node for Fixed {
         i: usize,
     ) -> Size {
         let content = Size { w: self.w, h: self.h };
-        record_painted(st, i, limits, resolve_self(limits, &style[i], content), &style[i])
+        fulgurite::ops::settle(st, i, limits, content, &style[i])
     }
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
         out.rect(rect_of(&st[i]), st[i].fg);
@@ -574,7 +603,7 @@ impl Node for Spacer {
     ) -> Size {
         // A spacer is filler by default; its style says so, and
         // `resolve_self` turns that into "take the whole limit".
-        record_painted(st, i, limits, resolve_self(limits, &style[i], Size::default()), &style[i])
+        fulgurite::ops::settle(st, i, limits, Size::default(), &style[i])
     }
     fn paint(&self, _st: &[NodeState], _i: usize, _out: &mut dyn Painter) {
         // A spacer is empty space; it draws nothing.
@@ -756,7 +785,7 @@ impl<S: 'static, T: TextStorage, const ROW: bool> Node for Button<S, T, ROW> {
         });
         let pad = style[i].padding;
         let content = Size { w: text.w + pad.horizontal(), h: text.h + pad.vertical() };
-        record_painted(st, i, limits, resolve_self(limits, &style[i], content), &style[i])
+        fulgurite::ops::settle(st, i, limits, content, &style[i])
     }
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
         // **A zero-area button draws nothing** — M91, R-close-3. The label
@@ -804,7 +833,7 @@ impl<S: 'static, T: TextStorage, const ROW: bool> Node for Button<S, T, ROW> {
         );
         let pad = style[i].padding;
         let content = Size { w: text.w + pad.horizontal(), h: text.h + pad.vertical() };
-        record_painted(st, i, limits, resolve_self(limits, &style[i], content), &style[i])
+        fulgurite::ops::settle(st, i, limits, content, &style[i])
     }
     }
     fulgurite::leaf_common!(Button<S, T, ROW>, NodeDesc::FOCUSABLE);

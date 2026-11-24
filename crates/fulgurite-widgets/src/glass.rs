@@ -39,7 +39,7 @@
 use fulgurite::desc::{Constraints, NodeDesc, NodeState, Point, Size, NO_PARENT};
 use fulgurite::display::{Material, Painter};
 use fulgurite::hit::Hit;
-use fulgurite::ops::{inner_limits, rect_of, resolve_self};
+use fulgurite::ops::{inner_limits, rect_of};
 use fulgurite::style::{Length, Seed, Style};
 use fulgurite::widget::{Node, Widget};
 use fulgurite::LayoutCx;
@@ -256,7 +256,7 @@ impl<W: Widget> Node for Glass<W> {
         let content = self.content.layout(cx, inner, style, st, i + Self::AT);
         let padded =
             Size { w: content.w + me.padding.horizontal(), h: content.h + me.padding.vertical() };
-        fulgurite::ops::record_painted(st, i, limits, resolve_self(limits, &me, padded), &me)
+        fulgurite::ops::settle(st, i, limits, padded, &me)
     }
 
     fn place(&mut self, at: Point, style: &[Style], st: &mut [NodeState], i: usize) {

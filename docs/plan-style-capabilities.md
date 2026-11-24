@@ -176,17 +176,22 @@ aspect-ratio`.
 **Injection:** apply the clamp after children are laid out; the
 children's constraints are then wrong, and the gate names them.
 
-**Built 2026-11-24, then reverted on K63.2 (below).** `Style::limits` (`style::Limits`): `min_w`, `max_w`,
-`min_h`, `max_h` as whole-px `u16`s with `0` for none, and the ratio as
-`[w, h]`, two whole numbers up to 255 (`Limits::ratio_of` picks the
-nearest fraction, so `16 / 9` is exact). `Patch` carries them in that
-encoding with a five-bit `limits_set` mask, T62.1's shape. The figures,
+**Built 2026-11-24, reverted on K63.2, then profiled to its cause and
+re-landed 2026-11-25 (the last two items below).** `Style::limits`
+(`style::Limits`): `min_w`, `max_w`, `min_h`, `max_h` as whole-px `u16`s
+with `0` for none, the ratio as `[w, h]`, two whole numbers up to 255 (`Limits::ratio_of` picks the
+nearest fraction, so `16 / 9` is exact), and since the re-landing a
+one-byte mask of which are present, behind private fields. `Patch`
+carries them in that encoding with a five-bit `limits_set` mask, T62.1's
+shape. The figures,
 until T63.7's results doc exists (the coordinator's), are here and in
 `docs/results-embedded.md`:
 
-- **Sizes (K63.1, Q2, Q3):** `Style` 84 → **92 B** (92 used, bound 108),
-  `NodeState` **88 B** (bound 96), `Patch` 128 → **140 B** on the host
-  (bound 168); **180 B per node, 17.6 KB per 100 nodes** against 24 KB.
+- **Sizes (K63.1, Q2, Q3), as re-landed:** `Style` 84 → **96 B** (94
+  used, bound 108), `NodeState` **88 B** (bound 96), `Patch` 128 →
+  **144 B** on the host (bound 168); **184 B per node, 18.0 KB per 100
+  nodes** against 24 KB. The first build was 92 / 140 B; the mask byte
+  took `Style` to 96, and leaves three tail bytes for the tasks after.
 - **Where the clamp is:** in `ops::within_own_size` and
   `ops::resolve_self` (out of line, in `ops::limited_offer` and
   `ops::limited_box`, behind one compare), **and in the derive's
@@ -237,10 +242,11 @@ until T63.7's results doc exists (the coordinator's), are here and in
   A first gated build was +260 B on `firmware`: an unconditional store
   in the emitted `place` changed two inlining decisions, and keeping the
   stretch's condition at the call site recovered it.
-- `just stack`: cold frame 1,288 → 1,304 B, warm 1,120 → 1,136, chain
-  sheet 608 → 616, timer session 1,440 → 1,456, the rest unchanged.
-- **K63.2 fired, and T63.1 is reverted** (the code is in history at `69936c2d`,
-  reverted by the commit after it). Eight runs a side under
+- `just stack` (first build): cold frame 1,288 → 1,304 B, warm 1,120 →
+  1,136, chain sheet 608 → 616, timer session 1,440 → 1,456, the rest
+  unchanged. As re-landed, the last item below.
+- **K63.2 fired, and T63.1 was reverted** (the code is in history at `69936c2d`,
+  reverted by `a8228374`). Eight runs a side under
   `just bench-lock`, the parent's binaries interleaved run by run, 1-minute
   load 1.7–7.2 (LOADED by the brief's rule; the 1.0 threshold never came).
   Median of run medians, spread over runs:
@@ -274,14 +280,123 @@ until T63.7's results doc exists (the coordinator's), are here and in
   bodies, which this machine cannot profile (`perf_event_paranoid` is 4,
   and there is no valgrind). §5's rule is "fixed before the next task
   starts, or reverted"; the fix is not known, so it is reverted.
-- **What the owner must decide before T63.1 is rebuilt:** either (a) an
-  opt-in `rich-style` that no default build enables, so the default
-  tree pays nothing ("off" above) and an application that enables it
-  pays the table's "on" column, or (b) a design whose hot path has no
-  per-node branch, which needs the attribution this machine could not
-  measure. T63.2 (margin) is read by the parent for **every child** in
-  the same emitted bodies, so it meets the same cost and was not
-  started.
+- **The owner's decision, 2026-11-25:** profile the cost to its cause and
+  recover it; only if it cannot be recovered, make `rich-style` opt-in.
+  `perf` was enabled for this (`perf_event_paranoid` 1).
+- **Profiled 2026-11-25: four causes, none of them the branches.** Read
+  with `perf stat` and `perf record`/`perf annotate` on the user-mode
+  `cpu_core` counters, the process pinned to one P-core, on the rows
+  alone (`GRID_LOOP` and `BENCH_ONLY`, `56f4b136`): instruction counts do
+  not move with the load, which stayed 3–35 for the whole session.
+  The parent (`a8228374`), `69936c2d`, and the re-landing, for 20,001
+  forced `mark_all` frames of `grid`:
+
+  | | instructions | cycles | branch misses | L1i misses |
+  |---|---|---|---|---|
+  | parent | 37.16 G | 9.13 G | 27.8 M | 30.2 M |
+  | `69936c2d` | 39.25 G (+5.6%) | 10.18 G (**+11.6%**) | 28.5 M | 32.8 M |
+  | re-landed | 37.42 G (+0.7%) | 8.88 G (−2.7%) | 24.2 M | 31.0 M |
+
+  and for `crossover`'s rows (instructions; cycles in brackets):
+
+  | row, iterations | parent | `69936c2d` | re-landed |
+  |---|---|---|---|
+  | `10/static`, 2 M | 7.48 G (1.57 G) | 8.16 G, +9.0% (1.74 G) | 7.64 G, +2.1% (1.63 G) |
+  | `1k/static`, 50 k | 18.42 G (4.06 G) | 20.31 G, +10.3% (4.48 G) | 18.78 G, +2.0% (4.03 G) |
+  | `1k/wrap+grid+stack`, 50 k | 17.62 G (3.87 G) | 19.34 G, +9.8% (4.28 G) | 17.77 G, +0.9% (3.73 G) |
+
+  1. **A store-forwarding stall, half the cost.** `text_room`'s new
+     branch un-inlined `fulgurite_widgets::ops::text_limits`, which took
+     the offer by pointer and, because the cold call needed it in memory,
+     copied it with one 16-byte load right after its caller had stored it
+     field by field. That load cannot be forwarded: 48.9% of
+     `text_limits`' cycle samples sat on the instruction after it, and
+     `text_limits` was 7,315 of 51,278 samples, about 2,800 calls a
+     frame at ~26 cycles each. Inlining it (the previous session's
+     `#[inline(always)]` variant) moved the same 16-byte copy into
+     `Label::layout` (40% of its samples), and passing `&Constraints`
+     kept it. **Passing the offer to every cold helper as four `f32`s**
+     (`ops::limited_offer`, `ops::limited_box`, the label's
+     `limited_room`; M85's `ops::round_limits` shape) took `grid` from
+     10.16 G to 9.07 G cycles against the parent's 9.05 G.
+  2. **The derive's per-node copy of `Style`.** `let me = style[i]`
+     copied 92 B with overlapping 16-byte stores (at +0x40 and +0x4c),
+     and the next read of `limits` was an 8-byte load the two split: a
+     second stall, 12.7% of a `GridRow::layout`'s samples. And **the copy
+     makes every container pay for `Style`'s size whatever reads it**:
+     the parent with eight unread bytes on `Style` (92 B, no new code)
+     read `crossover` `10/static` ×1.043 and `1k/wrap+grid+stack` ×1.026,
+     and with twelve (96 B) `1k/wrap+grid+stack` ×1.042. Borrowed
+     (`let me = &style[i]`), the same eight bytes read ×0.955 and ×1.004.
+     **The firmware wants the opposite**: borrowed, `firmware_cascade`
+     grew 538 B under `size`'s fat LTO (its cascade delta 2,808 B
+     against 2,304) while the paint-only firmware shrank 64. So the
+     derive borrows where `std` is (`ops::BORROW_OWN_STYLE`) and copies
+     on the firmware.
+  3. **`Limits::is_none` as written was twelve instructions per node**
+     — an 8-byte vector load, two shuffles, two ORs and two byte loads,
+     not the two scalar loads its comment promised. A private one-byte
+     mask, kept by `Limits::with` and `Limits::with_ratio`, makes it one
+     compare. An `is_none` reading one `u16` (the floor of any check)
+     had cut `1k/wrap+grid+stack`'s instructions from +5.1% to +1.5%.
+  4. **A cold call in the middle of a leaf's layout cost four register
+     saves on every call.** `Fixed::layout` ends in a tail call to
+     `record_painted`; with `limited_box` inlined into its middle through
+     `resolve_self`, it pushed and popped `r12`–`r15` around a call that
+     never happens. `ops::settle` is `record_painted(resolve_self(..))`
+     with the limits' call at the tail, so the hot arm saves nothing; the
+     derive's containers and the eleven widget call sites whose layout
+     ends that way use it.
+
+  The previous session's six variants each changed one of these and left
+  the others, which is why none recovered it, and why "the presence of
+  the branches" read true: a trivial body still needed the offer in
+  memory. What is left is a byte compare and a predicted branch per node
+  at each site (+0.9% to +2.1% instructions on `crossover`, +0.7% on
+  `grid`), and the timing arms cannot see it.
+- **K63.2 holds as re-landed.** Eight runs a side, the parent's binaries
+  interleaved run by run, 1-minute load 5.5–7.6 (LOADED; the 1.0 never
+  came). Median of run medians, spread over
+  runs:
+
+  | row | parent | spread | re-landed | spread | ratio |
+  |---|---|---|---|---|---|
+  | `crossover` `10/static` | 137.69 ns | 135.05–140.16 | 135.00 | 134.07–135.54 | 0.980 |
+  | `crossover` `either45/static` | 334.89 ns | 333.30–347.56 | 325.36 | 323.86–341.17 | 0.972 |
+  | `crossover` `1k/static` | 13,411.84 ns | 13,341.97–13,681.41 | 13,200.88 | 13,111.27–13,792.59 | 0.984 |
+  | `crossover` `100k/static` | 1,698,823 ns | 1,580,532–2,061,970 | 1,648,361 | 1,581,502–1,981,956 | 0.970 |
+  | `crossover` `1k/wrap+grid+stack` | 12,728.42 ns | 12,643.37–14,327.31 | 12,940.96 | 12,729.18–13,987.45 | 1.017 |
+  | `grid` `mark_all` layout | 20.78 µs | 20.27–20.95 | 20.13 | 19.75–22.37 | 0.969 |
+  | `grid` `mark_all` pump | 79.70 µs | 79.44–82.75 | 78.22 | 77.55–86.70 | 0.981 |
+  | `cascade` `k62.2 Named10 111 simple` (cpu) | 109,043 ns | 106,459–120,797 | 101,350 | 99,654–104,934 | 0.929 |
+
+  Every re-landed median is inside the parent's spread or below it. A
+  second interleaved run read `1k/wrap+grid+stack` at ×0.997. The
+  `cascade` run (load 6.2–12.5) also read `k62.1 Ten10 showcase-shaped`
+  at ×1.051, a row T63.0 found blind to a `Patch` field's apply cost
+  and not one of K63.2's; it is recorded, not judged. **`rich-style`
+  stays on with `std`; the fallback is not taken.**
+- **The size gates as re-landed**, on `size` against `a8228374`:
+  `firmware` +100 B, `firmware_interactive` **+212 B** (K4, bound 550),
+  `firmware_bind` +40, `firmware_cascade` +168 (its delta 2,274 B of
+  2,304, so `scripts/check_text.sh`'s bound did not move), `firmware_timer`
+  +20, `firmware_partial` −124; `.rodata` +48 B on the two firmwares with
+  a sheet, +0 on the rest; the paint-only headline 0.59% off (tolerance
+  1%). The copy written as `ops::BORROW_OWN_STYLE`'s `else` arm costs the
+  firmware 86 B more than a plain `let me = style[i]` (interactive +126);
+  it is kept for one emitted body on both targets. `just stack`: cold
+  frame 1,288 → 1,312 B, warm 1,120 → 1,144, chain sheet 608 → 624,
+  timer session 1,440 → 1,472, the rest unchanged (bound 4,096 each).
+  `scripts/check_bss.sh` green.
+- **Injections, re-run on the re-landing.** `Limits::with` that never
+  sets the mask: "max-width did not win over Fill: the box is (500.0,
+  40.0)", "the label's box is not its max-width" (200.0) and "max-width
+  did not win over Fixed" (300.0), 3 of `size_limits.rs`' 6. `settle`'s
+  cold arm resolving without the limits: 4 of 6 ("the minimum did not
+  win over Shrink", "max-height did not win over Fill" (40.0, 400.0), "the
+  ratio did not hold" (320.0, 90.0)), and `style_reads.rs` "12 ignore it"
+  of 70 axes. `69936c2d`'s I1 (no clamp in `within_own_size`) and I3 (no
+  limits in the stretch) still fire by name.
 
 ### T63.2 — margin
 
@@ -675,6 +790,22 @@ plan; each is taken up below.
       misspelt" in `crates/fulgurite-lss/src/tests.rs` expects `margn`
       to answer "v1 has no margin". `ALIASES`'s `margin` row must go in
       the same commit, which `no_alias_shadows_a_real_property` holds.
+    - **What T63.1 cost to learn, for every per-node field after it**
+      (T63.1's "Profiled 2026-11-25"). A check per node per site is
+      about +1–2% of `crossover`'s instructions, and that is all it
+      should cost; everything above it in T63.1's first build came from
+      the shape around the check. So: the presence test is one byte
+      (a mask, as `Limits::is_none`); a cold helper takes the offer as
+      four `f32`s, never a `Constraints` by value or by reference, or the
+      caller copies it with a wide load the caller's caller stored
+      narrow; the cold call sits at a tail (`ops::settle`), or a leaf
+      saves registers on every call; and `Style` growing is itself a cost
+      wherever it is copied per node, which the derive no longer does on
+      a host (`ops::BORROW_OWN_STYLE`). Margin is read by the parent for
+      every child, in the derive's per-child bodies, so all four apply.
+      **Read the counters before a timing**: `BENCH_ONLY=<row> perf stat
+      -e instructions` and `GRID_LOOP` do not move with the load, and the
+      arms moved ±4% from `Style`'s size alone with no new code.
 16. **T63.3 — text alignment only, and it must say where alignment is
     applied, because the injection depends on it.**
     - `Label::paint_run` hands the renderer its content box, and the

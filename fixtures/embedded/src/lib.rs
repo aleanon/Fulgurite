@@ -1461,11 +1461,15 @@ pub mod sizes {
     // mirror). `docs/plan-iced-roadmap.md` §2.1 budgeted it;
     // `docs/results-embedded.md` M82/T82.3 records it. `NodeState`'s copy
     // took its last spare byte and did not grow (84/84).
-    const _: () = assert!(STYLE == 84, "Style grew; re-budget docs/results-embedded.md");
-    // **172 since M86/T86.1** (84 + 88): K1's end-of-plan maximum,
-    // 16.8 KB per 100 nodes against 24 KB. `Style` took `transition` in
-    // its padding and stayed 84.
-    const _: () = assert!(PER_NODE_RAM == 172, "per-node RAM changed");
+    //
+    // **96 since M63/T63.1** — `Style::limits`, the four size limits as
+    // whole-px `u16`s, the aspect ratio as two bytes and a one-byte mask of
+    // which are present (12 B with its pad), under K63.1's 108 B
+    // (`docs/plan-style-capabilities.md` T63.1). 94 of the 96 are used.
+    const _: () = assert!(STYLE == 96, "Style grew; re-budget docs/results-embedded.md");
+    // **184 since M63/T63.1** (96 + 88): 18.0 KB per 100 nodes against
+    // 24 KB. It was 172 since M86/T86.1 (84 + 88).
+    const _: () = assert!(PER_NODE_RAM == 184, "per-node RAM changed");
     // 32 on a 32-bit target, 48 on a 64-bit host: this one is
     // deliberately checked only where the budget applies.
     #[cfg(target_pointer_width = "32")]

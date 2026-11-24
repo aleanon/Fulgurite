@@ -125,6 +125,22 @@ The four properties that produce the performance, in rough order of importance:
    positions the child. No node reads its own final position during layout.
    This is what makes it linear rather than iterative reflow.
 
+   **DECIDED 2026-11-24 (M63/T63.1): size limits and an aspect ratio
+   clamp a node's own box in all three places a box is decided** —
+   `ops::within_own_size` (what the content is offered),
+   `ops::resolve_self` (the box from the content) and the derive's
+   cross-`Fill` stretch in `place` (`ops::stretch_cross`,
+   `ops::stretch_stack`) — so a `max-width` `Fill` row lays its `Fill`
+   child out inside the limit and `place` does not stretch it back. Still
+   single-pass: the ratio fills in an open axis from a decided one, never
+   by iterating. `docs/plan-style-capabilities.md` T63.1,
+   `crates/fulgurite/tests/size_limits.rs`. **Re-landed 2026-11-25** after
+   K63.2 fired and was profiled to four causes in the shape around the
+   check, not the check: a node with no limits pays one byte compare per
+   site (`Limits::is_none`), the offer reaches a cold helper as scalars,
+   a leaf's tail is `ops::settle`, and the derive borrows a node's own
+   `Style` on a host (`ops::BORROW_OWN_STYLE`).
+
 3. **Stages skip independently.** Dirty-for-paint-but-not-layout skips layout.
    A node that only moved skips both and gets a new transform on its cached
    layer. A transform-only animation frame reaches the GPU with no structural

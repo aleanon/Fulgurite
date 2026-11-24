@@ -861,7 +861,7 @@ impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
         };
         let padded =
             Size { w: content.w + me.padding.horizontal(), h: content.h + me.padding.vertical() };
-        fulgurite::ops::record_painted(st, i, limits, resolve_self(limits, &me, padded), &me)
+        fulgurite::ops::settle(st, i, limits, padded, &me)
     }
     }
 

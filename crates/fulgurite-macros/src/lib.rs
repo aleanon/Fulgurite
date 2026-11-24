@@ -1063,12 +1063,13 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                             // back to the container's extent would leave
                             // a hidden node reporting real geometry to
                             // the journal, the audit and the agent.
+                            //
+                            // `stretch_cross` honours the child's own size
+                            // limits (M63/T63.1), so `place` cannot undo a
+                            // `max-width` its layout clamped.
                             if style[at].visible && axis.cross_len(&style[at]).is_fill() {
                                 let s = st[at].size;
-                                st[at].size = match axis {
-                                    Axis::Row => ::fulgurite::Size { w: s.w, h: cross_extent },
-                                    Axis::Column => ::fulgurite::Size { w: cross_extent, h: s.h },
-                                };
+                                st[at].size = ::fulgurite::ops::stretch_cross(axis, &style[at], s, cross_extent);
                             }
                             let size = st[at].size;
                             let off = align_offset(me.align, cross_extent, axis.cross(size));
@@ -1103,12 +1104,11 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     // non-iterative limit. A hidden child is left alone:
                     // `layout` zeroed its subtree and stretching it back
                     // would have a hidden node reporting real geometry.
+                    // `stretch_stack` honours the child's size limits
+                    // (M63/T63.1).
                     if style[at].visible {
                         let s = st[at].size;
-                        st[at].size = ::fulgurite::Size {
-                            w: if style[at].width.is_fill() { inner_w } else { s.w },
-                            h: if style[at].height.is_fill() { inner_h } else { s.h },
-                        };
+                        st[at].size = ::fulgurite::ops::stretch_stack(&style[at], s, inner_w, inner_h);
                     }
                     let size = st[at].size;
                     let p = ::fulgurite::Point {
@@ -1136,7 +1136,8 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                 min_h: 0.0,
                 max_h: (st[i].size.h - p.vertical()).max(0.0),
             };
-            let me = style[i];
+            let me_copy: ::fulgurite::Style;
+            let me: &::fulgurite::Style = if ::fulgurite::ops::BORROW_OWN_STYLE { &style[i] } else { me_copy = style[i]; &me_copy };
             // **Pass 1: each line's width, and a grid's column widths** —
             // M57/A19. A grid placed each cell after the previous one on
             // its line, so a column's x depended on the widths of the cells
@@ -1583,7 +1584,17 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     {
                         return st[i].size;
                     }
-                    let me = style[i];
+                    // **Borrowed on a host, copied on the firmware**
+                    // (`ops::BORROW_OWN_STYLE`, M63/T63.1). A copy made
+                    // every container's layout pay for `Style`'s size:
+                    // eight unread bytes on `Style` cost `crossover`'s
+                    // `10/static` 4.3%, and the copy's overlapping 16-byte
+                    // stores stalled the next read of a field they split.
+                    // Borrowed, the firmware's cascade build grew 540 B
+                    // under `size`'s inlining, so it keeps the copy
+                    // (`docs/plan-style-capabilities.md` T63.1).
+                    let me_copy: ::fulgurite::Style;
+                    let me: &::fulgurite::Style = if ::fulgurite::ops::BORROW_OWN_STYLE { &style[i] } else { me_copy = style[i]; &me_copy };
                     if !me.visible {
                         // The whole subtree, not just this node. Zeroing
                         // only `i` left descendants holding last frame's
@@ -1604,9 +1615,9 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     let offered = limits;
                     let limits = ::fulgurite::ops::within_own_size(offered, &me);
                     #layout_body
-                    ::fulgurite::ops::record_painted(
-                        st, i, offered, resolve_self(offered, &me, padded), &me,
-                    )
+                    // `record_painted(resolve_self(..))`, with the size
+                    // limits' cold call at the tail (`ops::settle`).
+                    ::fulgurite::ops::settle(st, i, offered, padded, me)
                 }
 
                 fn place(
@@ -1618,7 +1629,8 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                 ) {
                     #place_use
                     st[i].pos = at_pos;
-                    let me = style[i];
+                    let me_copy: ::fulgurite::Style;
+                    let me: &::fulgurite::Style = if ::fulgurite::ops::BORROW_OWN_STYLE { &style[i] } else { me_copy = style[i]; &me_copy };
                     if !me.visible {
                         // Collapse descendant positions too, so nothing
                         // downstream can read a stale one.
@@ -2316,7 +2328,8 @@ fn expand_enum(
                     st: &mut [::fulgurite::desc::NodeState],
                     i: usize,
                 ) -> ::fulgurite::Size {
-                    let me = style[i];
+                    let me_copy: ::fulgurite::Style;
+                    let me: &::fulgurite::Style = if ::fulgurite::ops::BORROW_OWN_STYLE { &style[i] } else { me_copy = style[i]; &me_copy };
                     // **A hidden enum hides its whole span**, the active
                     // variant included, as the struct derive does — M91,
                     // R-macros-1. This read nothing of `me.visible`, so
