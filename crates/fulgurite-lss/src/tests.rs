@@ -864,7 +864,8 @@ fn t63_4_opacity_lowers() {
 
 /// T63.6: `box-shadow` takes an offset, a blur and a colour, negative
 /// offsets included, and today's one-length form still lowers (as the
-/// blur; `t62_4` holds it as `shadow`).
+/// blur; `t62_4_a_misspelt_alias_suggests_the_property` holds it as
+/// `shadow`).
 #[test]
 #[ignore = "red until T63.6"]
 fn t63_6_box_shadow_takes_an_offset_and_a_colour() {
