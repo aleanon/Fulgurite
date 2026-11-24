@@ -885,7 +885,7 @@ found" section rather than silently replacing itself.
   new framework capabilities with `.lss` properties. **Started
   2026-11-24.** Re-checked against `69e85811` (plan §8); T63.0's gates
   are built. The owner's answers (§8.6): `Style` at most 108 B,
-  `NodeState` 96 B, `Patch` 168 B, `CASCADE_DELTA` 2,604 B over the
+  `NodeState` 96 B, `Patch` 168 B, the cascade firmware delta 2,604 B over the
   milestone; T63.5 is dropped to M64.
   - Size limits and `aspect-ratio`, a non-negative margin, text
     alignment and ellipsis, opacity (colour-multiply, not a layer),
