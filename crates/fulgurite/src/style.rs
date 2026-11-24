@@ -113,6 +113,115 @@ impl Edges {
     }
 }
 
+/// A node's size limits and aspect ratio — M63/T63.1
+/// (`docs/plan-style-capabilities.md` §2.3, §8.3 item 14).
+///
+/// **They clamp the node's own box everywhere a box is decided**:
+/// [`crate::ops::within_own_size`], which turns them into the limits the
+/// content is offered, [`crate::ops::resolve_self`], which resolves the
+/// box from the content, and the derive's cross-`Fill` stretch in `place`.
+/// A clamp in `resolve_self` alone gives a `max-width` row's `Fill` child
+/// the whole offer, which is M56's `Fixed` defect again; one the stretch
+/// ignores is undone by `place` (`crates/fulgurite/tests/size_limits.rs`).
+///
+/// - **The offer's maximum wins over every limit, a limit's maximum over
+///   the offer's minimum, and a minimum over a maximum**: a node is never
+///   wider than its parent offers, a `max-height` `Fill` child of a column
+///   stops at its maximum inside its tight share, and a `min_w` above
+///   `max_w` raises the maximum to it, as CSS's `min-width` beats
+///   `max-width`. A limit beats the node's own `Length`: `Fixed(300)`
+///   under `max_w: 200` is 200 wide.
+/// - **The ratio fills in an axis the node leaves to its content**: with
+///   one axis `Shrink` or `Flexible` and the other decided (`Fixed`,
+///   `Fill` under a finite offer, or a tight offer), the open axis is the
+///   decided one through the ratio; with both open, the height follows the
+///   width, as in CSS. With neither open it is ignored. When a limit cuts
+///   the derived axis, the other follows it, so the ratio holds whenever a
+///   box inside both axes' limits has it.
+///
+/// **Honoured only with the core's `rich-style` feature**, which `std`
+/// implies ([`crate::ops::HONOURS_LIMITS`]): the no_std firmware stores a
+/// limit and applies none, because the code that honours them cost
+/// the interactive firmware 1,950 B against K4's 550
+/// (`docs/plan-style-capabilities.md` T63.1).
+///
+/// **Compact, because `Style` is per node** (K63.1, §8.2 item 7): whole
+/// logical px as `u16`, with `0` meaning **no limit** for all four —
+/// `min_w: 0` is no minimum, which is the same thing, and a zero maximum
+/// is spelled `width: 0px` (`.lss` refuses `max-width: 0px`). The ratio is
+/// `width : height` as two whole numbers up to 255, `[0, 0]` for none, so
+/// `16 / 9` is exact. 10 B; `Style` grew 84 → 92 B for it
+/// (`tests/cursor.rs`). Set through [`Patch::min_width`] and its siblings,
+/// which round to whole px, and [`Patch::aspect_ratio`]. Judged by the
+/// sheet lint as a width or a height ([`Patch::fields`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[repr(C)]
+pub struct Limits {
+    pub min_w: u16,
+    pub max_w: u16,
+    pub min_h: u16,
+    pub max_h: u16,
+    /// `width : height`; a zero in either is no ratio.
+    pub ratio: [u8; 2],
+}
+
+impl Limits {
+    /// No limit and no ratio: what every node has by default.
+    pub const NONE: Limits = Limits { min_w: 0, max_w: 0, min_h: 0, max_h: 0, ratio: [0, 0] };
+
+    /// Whether this is [`Limits::NONE`]: one OR of every field and one
+    /// branch, because it is asked of every node in every layout. A derived
+    /// `!=` compiled to a call per node there, and the `grid` bench's layout
+    /// read 20.4 µs → 30.6 µs (`docs/plan-style-capabilities.md` T63.1).
+    ///
+    /// **Written so it is two loads**: `#[repr(C)]` puts the four limits in
+    /// eight consecutive bytes and the ratio in the next two, and the shifts
+    /// are the pattern the optimiser combines into one 8-byte and one 2-byte
+    /// load, where an OR of the six fields was six.
+    #[inline(always)]
+    pub const fn is_none(&self) -> bool {
+        let lim = self.min_w as u64
+            | (self.max_w as u64) << 16
+            | (self.min_h as u64) << 32
+            | (self.max_h as u64) << 48;
+        let ratio = self.ratio[0] as u16 | (self.ratio[1] as u16) << 8;
+        (lim | ratio as u64) == 0
+    }
+
+    /// A length in px as a limit: whole px, saturating at 65,535, with a
+    /// negative value or a NaN as `0`, no limit. `as` saturates and maps NaN
+    /// to 0, which is exactly the rule.
+    pub const fn px(v: f32) -> u16 {
+        (v + 0.5) as u16
+    }
+
+    /// A ratio as `[w, h]`: the nearest fraction of two whole numbers up to
+    /// 255, the smallest denominator on a tie, so `16.0 / 9.0` is `[16, 9]`
+    /// and `1.5` is `[3, 2]`. Not finite, or not above zero, is `[0, 0]`,
+    /// no ratio. Evaluated once per rule, when the sheet is built (at
+    /// compile time for a `const` sheet), never per node.
+    pub const fn ratio_of(r: f32) -> [u8; 2] {
+        if !(r.is_finite() && r > 0.0) {
+            return [0, 0];
+        }
+        let mut best = [0u8, 0u8];
+        let mut err = f32::INFINITY;
+        let mut den = 1u32;
+        while den <= 255 {
+            let n = r * den as f32 + 0.5;
+            let num = if n < 1.0 { 1 } else if n > 255.0 { 255 } else { n as u32 };
+            let e = num as f32 / den as f32 - r;
+            let e = if e < 0.0 { -e } else { e };
+            if e < err {
+                err = e;
+                best = [num as u8, den as u8];
+            }
+            den += 1;
+        }
+        best
+    }
+}
+
 /// Cross-axis alignment of a container's children.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub enum Align {
@@ -248,6 +357,11 @@ pub struct Style {
     /// (M55/T55.5): there is no negative-margin model, and hit testing
     /// assumes a child lies inside its parent.
     pub padding: Edges,
+    /// Size limits and an aspect ratio — M63/T63.1 ([`Limits`]). Clamp the
+    /// node's own box, in [`crate::ops::within_own_size`],
+    /// [`crate::ops::resolve_self`] and the derive's stretch alike;
+    /// [`Limits::NONE`] by default.
+    pub limits: Limits,
     /// Gap between a container's children.
     pub spacing: f32,
     /// Text colour.
@@ -435,6 +549,7 @@ impl Default for Style {
             width: Length::Shrink,
             height: Length::Shrink,
             padding: Edges::ZERO,
+            limits: Limits::NONE,
             spacing: 0.0,
             color: crate::display::Color::BLACK,
             background: crate::display::Color::TRANSPARENT,
@@ -1658,6 +1773,15 @@ pub struct Patch {
     /// Which of [`Patch::padding`]'s sides this patch sets:
     /// [`Patch::LEFT`], [`Patch::RIGHT`], [`Patch::TOP`], [`Patch::BOTTOM`].
     pub padding_sides: u8,
+    /// The size limits and ratio this patch sets — **only those named in
+    /// [`Patch::limits_set`]** — M63/T63.1, in the stored encoding
+    /// ([`Limits`]), so a rule carries 10 B and a mask rather than five
+    /// `Option`s. Set it through the setters, which keep the two in step.
+    pub limits: Limits,
+    /// Which of [`Patch::limits`] this patch sets: [`Patch::MIN_WIDTH`],
+    /// [`Patch::MAX_WIDTH`], [`Patch::MIN_HEIGHT`], [`Patch::MAX_HEIGHT`],
+    /// [`Patch::ASPECT_RATIO`].
+    pub limits_set: u8,
     pub spacing: Option<f32>,
     pub align: Option<Align>,
     pub cursor: Option<Cursor>,
@@ -1702,6 +1826,8 @@ impl Patch {
             height: None,
             padding: Edges::ZERO,
             padding_sides: 0,
+            limits: Limits::NONE,
+            limits_set: 0,
             spacing: None,
             align: None,
             cursor: None,
@@ -1784,6 +1910,57 @@ impl Patch {
     pub const fn padding_left(mut self, v: f32) -> Self {
         self.padding.left = v;
         self.padding_sides |= Patch::LEFT;
+        self
+    }
+
+    /// [`Patch::limits_set`]' bit for `min_w` — M63/T63.1.
+    pub const MIN_WIDTH: u8 = 1 << 0;
+    /// The bit for `max_w`.
+    pub const MAX_WIDTH: u8 = 1 << 1;
+    /// The bit for `min_h`.
+    pub const MIN_HEIGHT: u8 = 1 << 2;
+    /// The bit for `max_h`.
+    pub const MAX_HEIGHT: u8 = 1 << 3;
+    /// The bit for the ratio.
+    pub const ASPECT_RATIO: u8 = 1 << 4;
+
+    /// The smallest width the node's box may have, in logical px — `.lss`
+    /// `min-width` (M63/T63.1, [`Limits`]). Rounded to whole px; `0`, a
+    /// negative value or a NaN is no minimum.
+    pub const fn min_width(mut self, px: f32) -> Self {
+        self.limits.min_w = Limits::px(px);
+        self.limits_set |= Patch::MIN_WIDTH;
+        self
+    }
+
+    /// The largest width — `.lss` `max-width`. Rounded to whole px; `0`, a
+    /// negative value or a NaN is **no maximum**, not a zero one.
+    pub const fn max_width(mut self, px: f32) -> Self {
+        self.limits.max_w = Limits::px(px);
+        self.limits_set |= Patch::MAX_WIDTH;
+        self
+    }
+
+    /// The smallest height — `.lss` `min-height`.
+    pub const fn min_height(mut self, px: f32) -> Self {
+        self.limits.min_h = Limits::px(px);
+        self.limits_set |= Patch::MIN_HEIGHT;
+        self
+    }
+
+    /// The largest height — `.lss` `max-height`; `0` is no maximum.
+    pub const fn max_height(mut self, px: f32) -> Self {
+        self.limits.max_h = Limits::px(px);
+        self.limits_set |= Patch::MAX_HEIGHT;
+        self
+    }
+
+    /// The box's `width / height` — `.lss` `aspect-ratio: 16 / 9` or
+    /// `1.5` (M63/T63.1). Stored as the nearest fraction of two whole
+    /// numbers up to 255 ([`Limits::ratio_of`]); `0.0` or a NaN is no ratio.
+    pub const fn aspect_ratio(mut self, ratio: f32) -> Self {
+        self.limits.ratio = Limits::ratio_of(ratio);
+        self.limits_set |= Patch::ASPECT_RATIO;
         self
     }
 
@@ -1969,6 +2146,26 @@ impl Patch {
             }
             if m & Patch::BOTTOM != 0 {
                 s.padding.bottom = e.bottom;
+            }
+        }
+        // Behind `rich-style` (`ops::HONOURS_LIMITS`), as the layout that
+        // reads them is: the firmware applies no limit it cannot honour.
+        if crate::ops::HONOURS_LIMITS && self.limits_set != 0 {
+            let (m, l) = (self.limits_set, self.limits);
+            if m & Patch::MIN_WIDTH != 0 {
+                s.limits.min_w = l.min_w;
+            }
+            if m & Patch::MAX_WIDTH != 0 {
+                s.limits.max_w = l.max_w;
+            }
+            if m & Patch::MIN_HEIGHT != 0 {
+                s.limits.min_h = l.min_h;
+            }
+            if m & Patch::MAX_HEIGHT != 0 {
+                s.limits.max_h = l.max_h;
+            }
+            if m & Patch::ASPECT_RATIO != 0 {
+                s.limits.ratio = l.ratio;
             }
         }
         if let Some(v) = self.spacing {
@@ -2184,6 +2381,18 @@ impl Patch {
             f |= Fields::WIDTH.0;
         }
         if self.height.is_some() {
+            f |= Fields::HEIGHT.0;
+        }
+        // **A limit is judged as the axis it limits** (M63/T63.1): every
+        // kind that resolves its box through the kit honours both, so a
+        // kind that reads its width reads a width limit, and the ratio
+        // moves both axes. `style_reads.rs` holds every kind declaring
+        // `WIDTH` or `HEIGHT` to honouring the limits, so the bits need no
+        // field of their own.
+        if self.limits_set & (Patch::MIN_WIDTH | Patch::MAX_WIDTH | Patch::ASPECT_RATIO) != 0 {
+            f |= Fields::WIDTH.0;
+        }
+        if self.limits_set & (Patch::MIN_HEIGHT | Patch::MAX_HEIGHT | Patch::ASPECT_RATIO) != 0 {
             f |= Fields::HEIGHT.0;
         }
         if self.padding_sides != 0 {

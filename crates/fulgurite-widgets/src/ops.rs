@@ -124,13 +124,33 @@ fn cut_places(mark: f32) -> (f32, Option<f32>) {
 ///
 /// `pub(crate)` for `Selectable` (M80/T80.4), which shapes its clusters
 /// against the same room so a cluster's line is the painted run's.
+///
+/// **A label with size limits asks the kit** (M63/T63.1): a `max-width`
+/// narrows the room as a `Fixed` width does, or the label wraps at its
+/// offer and its box clips the text. That is
+/// [`fulgurite::ops::within_own_size`]'s width, behind the same compare it
+/// makes, so a label with no limits pays what it paid before
+/// (`crates/fulgurite/tests/size_limits.rs`).
 #[inline]
 pub(crate) fn text_room(limits: Constraints, style: &Style) -> f32 {
+    if fulgurite::ops::HONOURS_LIMITS && !style.limits.is_none() {
+        return limited_room(limits, style.width, style.height, style.limits, style.padding.left + style.padding.right);
+    }
     let own = match style.width {
         Length::Fixed(v) => fulgurite::num::clamp(v, limits.min_w, limits.max_w),
         _ => limits.max_w,
     };
     (own - style.padding.left - style.padding.right).max(0.0)
+}
+
+/// [`text_room`] for a label with size limits, out of line and cold, so
+/// the room of a label without them stays the few instructions it was
+/// (M63/T63.1: inline, it un-inlined `text_limits` and the `grid` bench's
+/// layout lost several µs).
+#[inline(never)]
+#[cold]
+fn limited_room(limits: Constraints, width: Length, height: Length, l: fulgurite::Limits, pad: f32) -> f32 {
+    (fulgurite::ops::limited_offer(limits, width, height, l).max_w - pad).max(0.0)
 }
 
 /// The offer, with its width replaced by the room the text gets. The memo

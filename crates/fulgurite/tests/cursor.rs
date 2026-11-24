@@ -46,14 +46,16 @@ fn the_cursor_costs_nothing() {
     // **M86/T86.1**: `transition` takes `Style`'s byte 82 (still 84), and
     // `pointer_mix` grows `NodeState` 84 -> 88 (parent: 84 / 84,
     // 168 B/node, 16.4 KB per 100 nodes).
+    // **M63/T63.1**: `limits` (10 B: four `u16` limits and a two-byte
+    // ratio) grows `Style` 84 -> 92, all of it used, under K63.1 below.
     let (style, state) = (core::mem::size_of::<Style>(), core::mem::size_of::<fulgurite::NodeState>());
     let (style_used, state_used) = (style_used_bytes(), state_used_bytes());
     println!(
-        "Style {style} B (bound 84; {style_used} B used, bound 82), NodeState {state} B (bound 88; {state_used} B used, bound 88): {} B/node (bound 172), {:.1} KB per 100 nodes (bound 24 KB)",
+        "Style {style} B (bound 92; {style_used} B used, bound 92), NodeState {state} B (bound 88; {state_used} B used, bound 88): {} B/node (bound 180), {:.1} KB per 100 nodes (bound 24 KB)",
         style + state,
         (style + state) as f32 * 100.0 / 1024.0
     );
-    assert_eq!(core::mem::size_of::<Style>(), 84, "Style grew; every node grew with it");
+    assert_eq!(core::mem::size_of::<Style>(), 92, "Style grew; every node grew with it");
     assert_eq!(core::mem::size_of::<fulgurite::NodeState>(), 88);
     // K1: neither is per node, and M86 moves neither.
     let (cmd, event) = (core::mem::size_of::<fulgurite::Cmd>(), core::mem::size_of::<fulgurite::Event>());
@@ -65,7 +67,7 @@ fn the_cursor_costs_nothing() {
     // `u8` beside `background_fill` still pads to 84 — so the fields are
     // summed too. The destructuring names every field, so a new one is a
     // compile error here before it is a number.
-    assert_eq!(style_used, 82, "Style's fields grew into its padding; that is a byte every node pays for");
+    assert_eq!(style_used, 92, "Style's fields grew into its padding; that is a byte every node pays for");
     // 88: `pointer_mix` is a `u32` so the struct has no padding (see its
     // rustdoc; a `u16` would read 86 here and cost the firmware 142 B).
     assert_eq!(state_used, 88, "NodeState's fields changed");
@@ -89,23 +91,26 @@ fn a_length_is_eight_bytes() {
 ///
 /// The exact asserts above still hold every byte, so each M63 task that
 /// grows a struct edits them and prints its size; this bound is the one
-/// they cannot creep past one task at a time. `NodeState` and `Patch`
-/// are printed beside it with no bound, because K63.1 names neither and
-/// their bounds are the owner's (§8.6 Q2, Q3); so is the RAM per 100
-/// nodes, which the exact asserts and `fixtures/embedded` hold. Until the owner reads D4
-/// (§8.6 Q1), the exact asserts are the stricter reading and win.
+/// they cannot creep past one task at a time. **The owner's answers of
+/// 2026-11-24** (§8.6 Q2, Q3) bound the other two, asserted here since
+/// M63/T63.1: `NodeState` at most 96 B (8 over its base), and `Patch` at
+/// most 168 B on a 64-bit host (40 over), where it is measured; the RAM per
+/// 100 nodes is printed against the 24 KB row the exact asserts and
+/// `fixtures/embedded` hold.
 #[test]
 fn k63_1_style_grows_at_most_24_bytes_over_m63() {
     const BASE_STYLE: usize = 84;
     const BASE_STATE: usize = 88;
     const BASE_PATCH_64: usize = 128;
     const K63_1: usize = 24;
+    const Q2_STATE: usize = 8;
+    const Q3_PATCH_64: usize = 40;
     let (style, state, patch) =
         (core::mem::size_of::<Style>(), core::mem::size_of::<fulgurite::NodeState>(), core::mem::size_of::<Patch>());
     println!(
         "K63.1: Style {style} B, {:+} over M63's base of {BASE_STYLE} (bound +{K63_1}); \
-         NodeState {state} B, {:+} over {BASE_STATE} (no bound, Q2); \
-         Patch {patch} B{} (no bound, Q3); {:.1} KB per 100 nodes (bound 24 KB)",
+         NodeState {state} B, {:+} over {BASE_STATE} (bound +{Q2_STATE}); \
+         Patch {patch} B{} (bound +{Q3_PATCH_64} on a 64-bit host); {:.1} KB per 100 nodes (bound 24 KB)",
         style as isize - BASE_STYLE as isize,
         state as isize - BASE_STATE as isize,
         if cfg!(target_pointer_width = "64") {
@@ -121,6 +126,18 @@ fn k63_1_style_grows_at_most_24_bytes_over_m63() {
          take the fallback (docs/plan-style-capabilities.md §0, §8.2 item 8)",
         style - BASE_STYLE
     );
+    assert!(
+        state <= BASE_STATE + Q2_STATE,
+        "Q2 fired: NodeState is {state} B, bound {} B (docs/plan-style-capabilities.md §8.6)",
+        BASE_STATE + Q2_STATE
+    );
+    if cfg!(target_pointer_width = "64") {
+        assert!(
+            patch <= BASE_PATCH_64 + Q3_PATCH_64,
+            "Q3 fired: Patch is {patch} B, bound {} B (docs/plan-style-capabilities.md §8.6)",
+            BASE_PATCH_64 + Q3_PATCH_64
+        );
+    }
 }
 
 /// The sum of `Style`'s field sizes, without padding — M82/T82.3.
@@ -130,6 +147,7 @@ fn style_used_bytes() -> usize {
         width,
         height,
         padding,
+        limits,
         spacing,
         color,
         background,
@@ -154,6 +172,7 @@ fn style_used_bytes() -> usize {
     z(&width)
         + z(&height)
         + z(&padding)
+        + z(&limits)
         + z(&spacing)
         + z(&color)
         + z(&background)

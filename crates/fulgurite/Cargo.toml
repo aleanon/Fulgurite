@@ -47,7 +47,7 @@ accesskit = { workspace = true, optional = true }
 # from `Repeat::heap_bound`. docs/results-embedded.md ("When the heap
 # runs out") has what one frame asked for, capped and uncapped.
 default = ["std", "derive"]
-std = ["alloc"]
+std = ["alloc", "rich-style"]
 alloc = []
 # The three derives (`StaticTree`, `App`, `Reloadable`) and
 # `include_lss!`: the proc-macro crate, and with it syn, quote and
@@ -97,6 +97,16 @@ shader = ["alloc"]
 # level; the firmware does not, writes no level, and so links no blend
 # (K86a). Without it `shaded` ignores the field -- "no transition".
 transitions = []
+# M63 (docs/plan-style-capabilities.md T63.1): the layout code that honours
+# a node's size limits and aspect ratio (`Style::limits`), in
+# `ops::within_own_size`, `ops::resolve_self` and the derive's stretch, and
+# the cascade's arm that applies them. K63.1's named fallback, taken for K4:
+# with it, `firmware_interactive` grew 1,950 B against K4's 550. **The
+# fields exist either way**, as `transitions`' do, so every build sizes the
+# same and a widget crate compiles the same; without it a limit is stored
+# and not applied. `std` implies it, so every host build has it and the
+# no_std firmware links none of it.
+rich-style = []
 
 [dev-dependencies]
 # **M30.** The widgets moved out; core's own tests and doctests still

@@ -418,6 +418,15 @@ macro_rules! kinds {
         fn all_kinds() -> Vec<(&'static str, Fields, Fields)> {
             vec![$( check::<$root>(&[$($setup),+]) ),*]
         }
+
+        /// Every kind's size limits, measured (M63/T63.1): the kinds that
+        /// declare a width or a height and do not honour its limit.
+        fn all_limits() -> (usize, Vec<String>) {
+            let mut wrong = Vec::new();
+            let mut probed = 0;
+            $( probed += limits_honoured::<$root>(&[$($setup),+], &mut wrong); )*
+            (probed, wrong)
+        }
     };
 }
 
@@ -499,6 +508,48 @@ fn wrapping_label_probes_wrap() {
         println!("{name}: probe text at {room} px -> {lines} lines under Wrap (one line {one} px; bound > 1)");
         assert!(lines > 1.0, "{name}: the probe text fits one line, so `overflow` has nothing to cut");
     }
+}
+
+/// **A size limit is judged as the axis it limits** (M63/T63.1,
+/// `Patch::fields`), so no `Fields` bit of its own is declared, and this is
+/// what holds that true: every kind declaring `WIDTH` must move under a
+/// `max-width` below both bases' widths, and every kind declaring `HEIGHT`
+/// under a `max-height`, in at least one setup and base. A kind that reads
+/// its width without going through `ops::within_own_size` and
+/// `ops::resolve_self` fails here, and the lint would otherwise stay silent
+/// on a limit that does nothing. Answers how many axes it probed.
+fn limits_honoured<R: Widget + Node + Default>(setups: &[fn(&mut R)], wrong: &mut Vec<String>) -> usize {
+    let seed: Seed = R::SEEDS[probe_index::<R>()];
+    let mut probed = 0;
+    for (field, limit, name) in [
+        (Fields::WIDTH, Patch::new().max_width(120.0), "max-width"),
+        (Fields::HEIGHT, Patch::new().max_height(30.0), "max-height"),
+    ] {
+        if !seed.reads.contains(field) {
+            continue;
+        }
+        probed += 1;
+        let moved = setups.iter().any(|setup| {
+            [BASE, BASE_SHRINK].into_iter().any(|base| {
+                let base = Rule::new(Selector::Id("probe"), base);
+                let a = render(*setup, &[base], Scenario::Plain);
+                let b = render(*setup, &[base, Rule::new(Selector::Id("probe"), limit)], Scenario::Plain);
+                (a.0, a.1, &a.2) != (b.0, b.1, &b.2)
+            })
+        });
+        if !moved {
+            wrong.push(format!("{}: declares {} and a `{name}` rule changes nothing", seed.kind, names(field)));
+        }
+    }
+    probed
+}
+
+#[test]
+fn every_kind_that_reads_its_size_honours_its_size_limits() {
+    let (probed, wrong) = all_limits();
+    println!("{probed} declared axes probed under a limit; {} ignore it (bound 0)", wrong.len());
+    assert!(probed > 40, "setup: only {probed} axes were probed");
+    assert!(wrong.is_empty(), "a kind ignores its size limits:\n{}", wrong.join("\n"));
 }
 
 fn names(f: Fields) -> String {

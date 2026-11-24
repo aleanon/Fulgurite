@@ -176,6 +176,113 @@ aspect-ratio`.
 **Injection:** apply the clamp after children are laid out; the
 children's constraints are then wrong, and the gate names them.
 
+**Built 2026-11-24, then reverted on K63.2 (below).** `Style::limits` (`style::Limits`): `min_w`, `max_w`,
+`min_h`, `max_h` as whole-px `u16`s with `0` for none, and the ratio as
+`[w, h]`, two whole numbers up to 255 (`Limits::ratio_of` picks the
+nearest fraction, so `16 / 9` is exact). `Patch` carries them in that
+encoding with a five-bit `limits_set` mask, T62.1's shape. The figures,
+until T63.7's results doc exists (the coordinator's), are here and in
+`docs/results-embedded.md`:
+
+- **Sizes (K63.1, Q2, Q3):** `Style` 84 → **92 B** (92 used, bound 108),
+  `NodeState` **88 B** (bound 96), `Patch` 128 → **140 B** on the host
+  (bound 168); **180 B per node, 17.6 KB per 100 nodes** against 24 KB.
+- **Where the clamp is:** in `ops::within_own_size` and
+  `ops::resolve_self` (out of line, in `ops::limited_offer` and
+  `ops::limited_box`, behind one compare), **and in the derive's
+  cross-`Fill` stretch in `place`** (`ops::stretch_cross`,
+  `ops::stretch_stack`), which §8.3 item 14 did not name: `place`
+  stretched a `max-width` `Fill` child of a column back to the column's
+  width. `Label`'s `text_room` asks `within_own_size` when a label has
+  limits.
+- **Semantics settled by building:** the offer's *maximum* wins over a
+  limit, but a limit's maximum wins over the offer's *minimum*, or a
+  `max-height` `Fill` child of a column could never be shorter than its
+  tight share (`fill_child`); a minimum wins over a maximum, as in CSS. A
+  ratio fills in an axis left to the content from a decided one
+  (`Fixed`, `Fill` under a finite offer, or a tight offer), the height
+  from the width when both are open, and a limit that cuts the derived
+  axis pulls the other with it. A child with a ratio is not stretched.
+- **The plan's injection is half right.** Clamping in `resolve_self`
+  only leaves a *row's* `Fill` child 500 px wide in a 200 px `max-width`
+  row, and a column's 400 px tall under `max-height: 120px`, and the
+  gate names `#fill`. But a column's width is its cross axis, and `place`
+  re-stretches a cross-`Fill` child to the column's settled width, which
+  repairs the child itself (not what it laid out inside), so the width
+  case as §8.3 item 14 wrote it stays green; the gate carries the row.
+- **`aspect-ratio`'s grammar:** `16 / 9`, a bare number or `auto`; the
+  parser now takes `/` outside a function too, and `width: 16 / 9` is
+  refused for its value. A ratio no fraction up to 255 matches within
+  0.1% is refused. A limit is whole px from 1 to 65,535 or `none`;
+  `0px` and fractions are refused, because the core stores `0` as none.
+- **The lint judges a limit as the axis it limits** (`Patch::fields`),
+  so `Fields` gained no bit; `style_reads.rs` now holds every kind that
+  declares `WIDTH` or `HEIGHT` to moving under a `max-width` or
+  `max-height` (70 axes, all honour it; 55 of 70 went red with the
+  clamps removed).
+- **K4 fired, and K63.1's fallback was taken for it.** With the clamps
+  linked, `firmware_interactive` grew **1,950 B** against 550
+  (`ops::limited_box` 450 B, `limited_offer` 444, `narrowed` 192,
+  `stretched` 104, and the derived `place` bodies). So the code that
+  honours the limits is behind a core feature, **`rich-style`**, which
+  `std` implies and no firmware enables, M86's `transitions` shape: the
+  fields exist in every build, so sizes do not depend on it, and without
+  it a limit is stored and not applied (the cascade's arm is gated too).
+  No D3 mechanism was needed, because the derive emits calls to core
+  functions whose bodies the feature decides. Without it, on `size`:
+  `firmware` +76 B, `firmware_interactive` **+28 B** (bound 550),
+  `firmware_bind` +66, `firmware_cascade` +36 (its cascade delta
+  2,166 B of 2,304), `firmware_timer` +66, `firmware_partial` −42;
+  `.rodata` +36 B on the two firmwares with a sheet, +0 on the others.
+  A first gated build was +260 B on `firmware`: an unconditional store
+  in the emitted `place` changed two inlining decisions, and keeping the
+  stretch's condition at the call site recovered it.
+- `just stack`: cold frame 1,288 → 1,304 B, warm 1,120 → 1,136, chain
+  sheet 608 → 616, timer session 1,440 → 1,456, the rest unchanged.
+- **K63.2 fired, and T63.1 is reverted** (the code is in history at the
+  `feat(T63.1)` commit, reverted by the next). Eight runs a side under
+  `just bench-lock`, the parent's binaries interleaved run by run, 1-minute
+  load 1.7–7.2 (LOADED by the brief's rule; the 1.0 threshold never came).
+  Median of run medians, spread over runs:
+
+  | row | parent | spread | `rich-style` on | spread | ratio | `rich-style` off | spread | ratio |
+  |---|---|---|---|---|---|---|---|---|
+  | `crossover` `10/static` | 133.77 ns | 132.07–135.92 | 150.37 | 147.97–183.58 | 1.124 | 134.66 | 131.97–137.77 | 1.002 |
+  | `crossover` `1k/static` | 13,263 ns | 13,214–13,499 | 15,839 | 15,602–16,020 | 1.194 | 13,411 | 13,134–13,823 | 1.008 |
+  | `crossover` `1k/wrap+grid+stack` | 12,701 ns | 12,621–12,986 | 14,362 | 14,200–14,449 | 1.131 | 12,713 | 12,594–13,283 | 0.991 |
+  | `grid` `mark_all` layout | 20.40 µs | 20.23–21.00 | 30.48 | 30.38–30.75 | **1.494** | 20.56 | 20.14–21.08 | 1.008 |
+  | `grid` `mark_all` pump | 78.14 µs | 77.06–79.94 | 88.24 | 87.84–88.64 | 1.129 | 79.97 | 78.34–81.27 | 1.028 |
+  | `cascade` `k62.2` (cpu) | 99,821 ns | 99,401–102,011 | 99,600 | 98,808–100,723 | 0.998 | 107,232 | 106,090–109,266 | 1.076 |
+
+  ("Off" is the same tree with `ops::HONOURS_LIMITS` forced false, so
+  only `Style`'s eight bytes remain; the parent and "off" columns are a
+  second interleaved run, which is why the parent figures differ. Its
+  `k62.2` ratio is the reverse of "on"'s and the last two runs of that
+  pass were taken at load 7.2 and 5.7; it is not read as a finding.)
+  **A tree that sets no limit pays up to 49% of its layout** with the
+  clamps linked. Six variants were measured on `grid` (3–4 runs a side)
+  to find why, and none recovered it: the struct compare as one OR
+  (`Limits::is_none`, then as two combined loads), the helpers marked
+  `#[cold]`, their arguments passed by value rather than `&Style`, the
+  label's room moved out of line, the kit functions forced
+  `#[inline(always)]` (30.5–31.6 µs each), and an `is_none` that answers
+  `true` from a `black_box` without reading the fields (31.2 µs). With
+  every branch's body made trivial the layout still read 26.0 µs, and
+  with the branches compiled out 21.0. So it is **the presence of the
+  branches and of the calls, not the work in them** — consistent with
+  code placement or register allocation across the derive's per-child
+  bodies, which this machine cannot profile (`perf_event_paranoid` is 4,
+  and there is no valgrind). §5's rule is "fixed before the next task
+  starts, or reverted"; the fix is not known, so it is reverted.
+- **What the owner must decide before T63.1 is rebuilt:** either (a) an
+  opt-in `rich-style` that no default build enables, so the default
+  tree pays nothing ("off" above) and an application that enables it
+  pays the table's "on" column, or (b) a design whose hot path has no
+  per-node branch, which needs the attribution this machine could not
+  measure. T63.2 (margin) is read by the parent for **every child** in
+  the same emitted bodies, so it meets the same cost and was not
+  started.
+
 ### T63.2 — margin
 
 §2.2, and `.lss`: `margin` and `margin-top/-right/-bottom/-left`.

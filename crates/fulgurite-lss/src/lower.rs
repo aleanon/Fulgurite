@@ -333,6 +333,18 @@ pub enum Takes {
     /// `wrap`, `clip` or `ellipsis` — M80/T80.3.
     Overflow,
     Bool,
+    /// A size limit — M63/T63.1: a whole number of px from 1 to 65,535, or
+    /// `none`, for `Patch::min_width` and its siblings. **`0px` is refused**:
+    /// the core stores a limit as whole px with `0` meaning none
+    /// (`fulgurite::style::Limits`), so `max-width: 0px` would mean no
+    /// maximum; `none` says that, and `width: 0px` says the other. A
+    /// fraction is refused rather than rounded, as `Takes::Millis` is.
+    Limit,
+    /// An aspect ratio — M63/T63.1: `16 / 9`, a positive number (`1.5`),
+    /// or `auto` for none. Refused when no fraction of two whole numbers up
+    /// to 255 is within 0.1% of it, because the core stores the ratio as
+    /// that fraction (`fulgurite::style::Limits::ratio_of`).
+    Ratio,
     /// A duration in ms, a multiple of 10 from 0 to 2,550: `150ms` —
     /// M86/T86.1. Refused rather than rounded, because the setter would
     /// round it to tens of ms and the sheet would not say what it does.
@@ -361,6 +373,8 @@ impl Takes {
             Takes::Overflow => "`wrap`, `clip` or `ellipsis`",
             Takes::Bool => "`true` or `false`",
             Takes::Millis => "a duration in ms, a multiple of 10 from 0 to 2550, like `150ms`",
+            Takes::Limit => "a whole number of px from 1 to 65535, like `320px`, or `none`",
+            Takes::Ratio => "a ratio: `16 / 9`, a positive number like `1.5`, or `auto`",
         }
     }
 }
@@ -393,6 +407,12 @@ pub const PROPERTIES: &[Property] = &[
     Property { name: "padding-right", setter: "padding_right", role_setter: None, takes: Takes::Edge },
     Property { name: "padding-bottom", setter: "padding_bottom", role_setter: None, takes: Takes::Edge },
     Property { name: "padding-left", setter: "padding_left", role_setter: None, takes: Takes::Edge },
+    // M63/T63.1: the size limits and the ratio, clamping the node's own box.
+    Property { name: "min-width", setter: "min_width", role_setter: None, takes: Takes::Limit },
+    Property { name: "max-width", setter: "max_width", role_setter: None, takes: Takes::Limit },
+    Property { name: "min-height", setter: "min_height", role_setter: None, takes: Takes::Limit },
+    Property { name: "max-height", setter: "max_height", role_setter: None, takes: Takes::Limit },
+    Property { name: "aspect-ratio", setter: "aspect_ratio", role_setter: None, takes: Takes::Ratio },
     Property { name: "spacing", setter: "spacing", role_setter: None, takes: Takes::Px },
     Property { name: "align", setter: "align", role_setter: None, takes: Takes::Align },
     Property { name: "visible", setter: "visible", role_setter: None, takes: Takes::Bool },
@@ -1080,6 +1100,28 @@ fn typed(takes: Takes, v: &Value) -> Option<Val> {
             Value::Color(c) => Some(Val::Color(*c)),
             _ => None,
         },
+        // `none` is the setter's 0.0, which the core reads as no limit.
+        Takes::Limit => match v {
+            Value::Keyword(k) if k == "none" => Some(Val::F32(0.0)),
+            _ => px(v).filter(|p| p.fract() == 0.0 && (1.0..=65535.0).contains(p)).map(Val::F32),
+        },
+        Takes::Ratio => {
+            let r = match v {
+                Value::Keyword(k) if k == "auto" => return Some(Val::F32(0.0)),
+                Value::Number(n, Unit::None) => f32_of(n)?,
+                Value::List(items) => match items.as_slice() {
+                    [Value::Number(w, Unit::None), Value::Keyword(slash), Value::Number(h, Unit::None)]
+                        if slash == "/" =>
+                    {
+                        let (w, h) = (f32_of(w)?, f32_of(h)?);
+                        (h > 0.0).then(|| w / h)?
+                    }
+                    _ => return None,
+                },
+                _ => return None,
+            };
+            (r > 0.0 && ratio_fits(r)).then_some(Val::F32(r))
+        }
         Takes::Length => length(v).map(Val::Length),
         Takes::Edges => {
             let items: Vec<&Value> = match v {
@@ -1108,6 +1150,16 @@ fn typed(takes: Takes, v: &Value) -> Option<Val> {
             _ => None,
         },
     }
+}
+
+/// Whether a fraction of two whole numbers up to 255 is within 0.1% of
+/// `r` — what the core can store (`fulgurite::style::Limits::ratio_of`,
+/// whose search this repeats, since the core is not a dependency here).
+fn ratio_fits(r: f32) -> bool {
+    (1..=255u32).any(|den| {
+        let num = (r * den as f32).round().clamp(1.0, 255.0);
+        ((num / den as f32 - r) / r).abs() <= 0.001
+    })
 }
 
 fn keyword(v: &Value) -> Option<&str> {

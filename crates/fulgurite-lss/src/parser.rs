@@ -598,11 +598,12 @@ impl Parser {
     /// A value: a run of atoms up to `;`, `}`, `!` or `)`.
     ///
     /// **Inside a function's parentheses** (`in_args`) a `,` ends one
-    /// argument rather than being refused, and a `/` is an atom of its
-    /// own, kept as the keyword `/` — M62/T62.2, for the colour functions'
-    /// two CSS forms, `rgba(0, 0, 255, 50%)` and `rgb(0 0 255 / 50%)`.
-    /// Anywhere else a `,` is still refused: a property's list is
-    /// separated by spaces.
+    /// argument rather than being refused — M62/T62.2, for the colour
+    /// functions' two CSS forms, `rgba(0, 0, 255, 50%)` and
+    /// `rgb(0 0 255 / 50%)`. Anywhere else a `,` is still refused: a
+    /// property's list is separated by spaces. A `/` is an atom of its own,
+    /// kept as the keyword `/`, inside a function (M62/T62.2) and, since
+    /// M63/T63.1, outside one too, for `aspect-ratio: 16 / 9`.
     fn value(&mut self, of: &str, in_args: bool) -> Option<Value> {
         let span = self.span();
         let mut atoms = Vec::new();
@@ -614,7 +615,9 @@ impl Parser {
             if in_args && self.at(&Tk::Comma) {
                 break;
             }
-            if in_args && self.at(&Tk::Other('/')) {
+            // And outside a function since M63/T63.1, for `aspect-ratio:
+            // 16 / 9`; a property that takes no `/` refuses the keyword.
+            if self.at(&Tk::Other('/')) {
                 self.bump();
                 atoms.push(Value::Keyword("/".into()));
                 continue;
