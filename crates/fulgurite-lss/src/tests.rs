@@ -783,3 +783,111 @@ fn no_alias_shadows_a_real_property() {
     }
     println!("{} aliases, none a property", ALIASES.len());
 }
+
+// ---- M63/T63.0: the `.lss` gates, ignored until their task -------------
+//
+// `docs/plan-style-capabilities.md` §8.4 item 21, following M62's T62.0:
+// each task's `.lss` gate, written before the task and committed ignored
+// with its red. Each task removes its `#[ignore]` and must leave the gate
+// green; a task that settles a name differently (a setter, a value form)
+// edits the gate in the same commit and says why. The layout, paint and
+// damage gates need setters that do not exist yet, so they are each
+// task's own. T63.5 has none (§8.3 item 18: recommended dropped).
+
+/// The methods each rule lowered to, in order — or every error, shown.
+fn t63_methods(src: &str) -> Vec<Vec<&'static str>> {
+    let s = compile(src).unwrap_or_else(|e| panic!("{:?}", e.iter().map(|e| e.at("t.lss")).collect::<Vec<_>>()));
+    s.base.iter().map(|r| r.setters.iter().map(|x| x.method).collect()).collect()
+}
+
+/// A refusal of `src` that names the value, not the property: an
+/// "unknown property" (an alias's "v1 has no …" hint included) is the
+/// property not existing yet, which is not the refusal the gate asks for.
+fn t63_refused_for_its_value(src: &str) {
+    let e = compile(src).expect_err(src);
+    let shown: Vec<String> = e.iter().map(|e| e.at("t.lss")).collect();
+    println!("{src}: {shown:?}");
+    assert!(
+        !e.iter().any(|e| e.msg.contains("unknown property")),
+        "{src}: refused because the property does not exist, not for its value: {shown:?}"
+    );
+}
+
+/// T63.1: the four size limits and the aspect ratio lower to their
+/// setters, and a negative limit is refused at build time.
+#[test]
+#[ignore = "red until T63.1"]
+fn t63_1_size_limits_and_aspect_ratio_lower() {
+    let m = t63_methods(
+        "#a { min-width: 40px; max-width: 200px; min-height: 10px; max-height: 80px; aspect-ratio: 1.5; }",
+    );
+    assert_eq!(m[0], ["min_width", "max_width", "min_height", "max_height", "aspect_ratio"]);
+    t63_refused_for_its_value("#a { min-width: -4px; }");
+}
+
+/// T63.2: `margin` and its longhands lower in declaration order, in
+/// T62.1's shape, and a negative margin is refused at build time (§2.2).
+#[test]
+#[ignore = "red until T63.2"]
+fn t63_2_margin_and_its_longhands_lower_in_declaration_order() {
+    let m = t63_methods(
+        "#a { margin: 4px 8px; margin-left: 2px; }\n\
+         #b { margin-top: 1px; margin-right: 2px; margin-bottom: 3px; margin-left: 4px; }",
+    );
+    assert_eq!(m[0], ["margin", "margin_left"]);
+    assert_eq!(m[1], ["margin_top", "margin_right", "margin_bottom", "margin_left"]);
+    t63_refused_for_its_value("#a { margin: -4px; }");
+    t63_refused_for_its_value("#a { margin-top: -1px; }");
+}
+
+/// T63.3: `text-align` takes `start`, `center` and `end`, and refuses a
+/// keyword it does not have.
+#[test]
+#[ignore = "red until T63.3"]
+fn t63_3_text_align_lowers() {
+    let m = t63_methods("#a { text-align: start; }\n#b { text-align: center; }\n#c { text-align: end; }");
+    assert_eq!(m, [["text_align"], ["text_align"], ["text_align"]]);
+    t63_refused_for_its_value("#a { text-align: justify; }");
+}
+
+/// T63.4: `opacity` takes a number from 0 to 1 or a percentage, the two
+/// spellings lowering to one value, and refuses one outside the range.
+#[test]
+#[ignore = "red until T63.4"]
+fn t63_4_opacity_lowers() {
+    let s = compile("#a { opacity: 0.5; }\n#b { opacity: 50%; }")
+        .unwrap_or_else(|e| panic!("{:?}", e.iter().map(|e| e.at("t.lss")).collect::<Vec<_>>()));
+    assert_eq!(s.base[0].setters[0].method, "opacity");
+    assert_eq!(s.base[0].setters[0].value, s.base[1].setters[0].value, "0.5 and 50% differ");
+    t63_refused_for_its_value("#a { opacity: 1.5; }");
+}
+
+/// T63.6: `box-shadow` takes an offset, a blur and a colour, negative
+/// offsets included, and today's one-length form still lowers (as the
+/// blur; `t62_4` holds it as `shadow`).
+#[test]
+#[ignore = "red until T63.6"]
+fn t63_6_box_shadow_takes_an_offset_and_a_colour() {
+    for src in [
+        "#a { box-shadow: 0px 4px 8px rgb(0 0 0 / 30%); }",
+        "#a { box-shadow: -2px -2px 6px #000000; }",
+        "#a { box-shadow: 12px; }",
+    ] {
+        let m = t63_methods(src);
+        println!("{src}: {:?}", m[0]);
+        assert!(!m[0].is_empty(), "{src}: lowered to no setter");
+    }
+}
+
+/// The refusal half of the `t63_*` gates, both ways, so it is not
+/// vacuous while they are ignored: a negative padding is refused for its
+/// value and passes; a property that does not exist fails it, with or
+/// without an alias's hint.
+#[test]
+fn t63_the_refusal_check_tells_a_value_from_a_missing_property() {
+    t63_refused_for_its_value("#a { padding: -4px; }");
+    for src in ["#a { no-such-property: 1px; }", "#a { mix-blend-mode: 1px; }"] {
+        let caught = std::panic::catch_unwind(|| t63_refused_for_its_value(src));
+        assert!(caught.is_err(), "{src}: a missing property passed as a refused value");
+    }
+}
