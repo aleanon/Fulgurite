@@ -131,6 +131,35 @@ are §8.2 item 13, at `69e85811`):
   emulator's qemu and the desktop. A task that needs a K63.2 reading
   takes the parent's baseline in the same interleaved run, so nothing
   waits on this.
+- **Taken 2026-11-24 at `a46be964`, LOADED** (1-minute load 1.9–4.8 over
+  the runs; it never fell under 1.0). Eight runs a side under `just
+  bench-lock`, the parent's binaries interleaved run by run with a build
+  that adds a 16-step `black_box` loop to `ops::resolve_self` and to
+  `Patch::apply_to`. Median of run medians, spread over runs:
+
+  | row | `a46be964` | spread | injected | spread | ratio |
+  |---|---|---|---|---|---|
+  | `crossover` `10/static` | 135.45 ns | 133.05–162.31 | 140.25 | 138.78–145.42 | 1.035 |
+  | `crossover` `1k/static` | 13,221.94 ns | 13,172.52–13,395.75 | 14,350.52 | 14,186.07–15,115.24 | 1.085 |
+  | `crossover` `1k/wrap+grid+stack` | 12,664.12 ns | 12,591.30–12,754.09 | 14,104.42 | 13,984.49–14,141.61 | 1.114 |
+  | `crossover` `100k/static` | 1,553,160.54 ns | 1,539,730.14–1,594,848.64 | 1,673,232.29 | 1,661,494.36–1,777,645.93 | 1.077 |
+  | `cascade` `cascade_deep (whole table)` | 14,318.11 ns | 14,153.35–14,489.79 | 14,214.15 | 14,109.93–14,682.41 | 0.993 |
+  | `cascade` `k62.1 Ten10 2 Kind` (cpu) | 14,099.92 ns | 14,029.91–14,213.75 | 14,419.01 | 14,155.51–14,631.60 | 1.023 |
+  | `cascade` `k62.1 Named10 6 simple` (cpu) | 21,689.81 ns | 21,373.54–22,010.74 | 21,788.94 | 21,549.06–22,107.84 | 1.005 |
+  | `cascade` `k62.2 Named10 111 simple` (cpu) | 98,987.25 ns | 98,446.78–99,410.10 | 104,346.41 | 103,746.57–104,547.99 | 1.054 |
+  | `grid` `mark_all` cascade | 21.54 µs | 21.04–21.87 | 21.62 | 21.30–22.21 | 1.004 |
+  | `grid` `mark_all` layout | 20.13 µs | 20.02–20.70 | 22.05 | 21.85–22.63 | 1.095 |
+  | `grid` `mark_all` pump | 77.29 µs | 76.62–77.84 | 79.52 | 78.66–80.40 | 1.029 |
+
+  Every `crossover` row, the `grid` layout and pump, and `k62.2` move
+  outside their spread under the injection, so they can judge K63.2.
+  **`cascade_deep (whole table)`, `k62.1 Named10 6 simple` and the
+  `grid` pump's cascade column do not**: they are dominated by matching
+  and apply a patch to few nodes, so a new `Patch` field's apply cost is
+  invisible to them. A task adding a `Patch` field is judged on `k62.2`
+  (2,308 matches per cascade) and on `firmware_cascade`'s `.text`. The
+  script is the run's only tool and is not committed: it runs each binary
+  and reads its rows.
 
 ### T63.1 — size limits and aspect ratio
 
