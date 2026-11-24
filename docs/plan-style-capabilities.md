@@ -105,6 +105,33 @@ from the clamped box, as `Fixed` does today.
 One red gate per task below, plus K63.1's RAM rows and K63.2's
 benchmark arms, with baselines at `7d58aad`.
 
+**Built 2026-11-24, in part** (§8.4 item 21 re-scoped it; the baselines
+are §8.2 item 13, at `69e85811`):
+
+- **The `.lss` gates.** `t63_1`, `t63_2`, `t63_3`, `t63_4` and `t63_6` in
+  `crates/fulgurite-lss/src/tests.rs`, ignored with their red: "unknown
+  property" for every name, and for `box-shadow` "takes a length in px
+  … not `0px 4px 8px rgb(0 0 0 / 30%)`". Their refusal halves go through
+  one check that a refusal is for the value and not for a missing
+  property, held both ways by a test that runs now. The layout, paint and
+  damage gates need setters that do not exist, so they are each task's.
+  T63.4's wait for its design record, and T63.5 has none (§8.6 Q5).
+- **K63.1's row.** `k63_1_style_grows_at_most_24_bytes_over_m63` in
+  `crates/fulgurite/tests/cursor.rs`: `Style` at most 84 + 24 B, with
+  `NodeState` and `Patch` printed unbounded until §8.6 Q2 and Q3 are
+  answered. It fired at 112 B under an injected 28 B field and passed at
+  108 B.
+- **K63.2's arm.** `crossover`'s `1k/wrap+grid+stack` row, 28 × 36 =
+  1,008 nodes, reaches the derive's flow layout and `ops::stack_child`.
+  A panic injected in each fired at that row and no earlier one.
+- **Owed: every timing baseline**, which is `crossover`, the `grid` pump
+  and `cascade`, and each timing arm's proof under a cost injection. The
+  brief takes wall-clock readings only below a 1-minute load of 1.0, and
+  the load stayed between 5.8 and 14.8 for the whole session, from an
+  emulator's qemu and the desktop. A task that needs a K63.2 reading
+  takes the parent's baseline in the same interleaved run, so nothing
+  waits on this.
+
 ### T63.1 — size limits and aspect ratio
 
 §2.3, and `.lss`: `min-width max-width min-height max-height
