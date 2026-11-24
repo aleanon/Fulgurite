@@ -12,6 +12,15 @@
 > M64 and is not started until M62 and this milestone are done.** §6
 > lists every item, where it came from and why it waits.
 >
+> **Re-checked again 2026-11-24 against `69e85811`, 642 commits after
+> the first re-check; read §8 first, then §7, then §1.** M91, M92, M93
+> and M62 landed in between. None of them built a field this plan adds,
+> but every budget it is judged by has moved or been found missing: K63.1
+> needs a `NodeState` term and an owner reading of D4, `Patch` and the
+> cascade firmware's 98 B margin are unbounded by K63, and `crossover`
+> cannot see the `wrap` and `grid` code margin changes. T63.5 is
+> recommended dropped. §8.6 lists the five owner questions.
+>
 > **Re-checked 2026-10-12 against `95ac01f`; read §7 before §1.** The
 > iced roadmap (M80–M90) built two of the six tasks while this plan
 > waited. Ellipsis (half of T63.3) came from M80/T80.3, and gradient
@@ -317,3 +326,356 @@ cascade's existing repair warning (`Patch::repairs`, M55/T55.5), so
 §2.2 reuses it as intended. `scripts/check_text.sh`, `scripts/ui_check.py`,
 `fixtures/embedded`, and the `crossover`, `grid` and `cascade` arms
 all exist.
+
+## 8. Re-checked 2026-11-24, against `69e85811`
+
+Checked against the code at `69e85811`, on branch `review-26ff183`,
+which is `main`. M91 (`docs/plan-review-fixes-26ff183.md`), M92
+(`docs/plan-goal-fixes-d06e7bec.md`), M93 (`docs/plan-m92-cleanup.md`)
+and M62 (`docs/plan-lss-selectors.md`, closed at `37d8f21a`) landed after
+§7, 642 commits. `Style`, `Patch` and the cascade
+(`crates/fulgurite/src/style.rs`), the layout kit
+(`crates/fulgurite/src/ops.rs`), `Painter` and the display list
+(`crates/fulgurite/src/display.rs`), `Label`
+(`crates/fulgurite-widgets/src/ops.rs`), the `.lss` lowering
+(`crates/fulgurite-lss/src/lower.rs`), the size asserts
+(`crates/fulgurite/tests/cursor.rs`, `fixtures/embedded/src/lib.rs`) and
+the firmware gates (`scripts/check_text.sh`, `scripts/firmware_delta.sh`,
+`scripts/check_stack.sh`) were each read. The sections above, §7
+included, are left as written. M62's §7.5 listed six impacts on this
+plan; each is taken up below.
+
+### 8.1 The prerequisites
+
+1. **M62 closed: holds.** `just ci-verify --allow-skip 37d8f21a` green.
+   M64 still waits on this milestone (§6's decision stands).
+2. **Nothing in M91, M92, M93 or M62 built a field this plan adds.**
+   `Style` has the same 23 fields as at §7 item 1: no margin, opacity,
+   size limit, aspect ratio, text alignment or shadow offset. The only
+   `opacity` in the crates is the SVG rasteriser's attribute
+   (`crates/fulgurite-shell/src/svg.rs`). `Cmd::Shadow` is still
+   `{ rect, color, radius, spread }`.
+3. **API breaks are free (M92's D4).** Every task below that changes a
+   signature (`Painter::shadow`, `Painter::text_spaced`,
+   `resolve_self`, the box-shadow value grammar) takes the break and
+   moves every call site in the same commit.
+
+### 8.2 §0 and the kill rules
+
+4. **`Style` is 84 B with 82 used; `NodeState` is 88 B with 88 used.**
+   `crates/fulgurite/tests/cursor.rs` asserts both sizes and both
+   used-byte sums exactly, and `fixtures/embedded/src/lib.rs`'s `sizes`
+   module asserts 84, 88 and 172 B per node on the target (16.8 KB per
+   100 nodes against the 24 KB row of `docs/results-embedded.md`). So
+   `Style` has two spare tail bytes and `NodeState` none.
+5. **K63.1 and D4: they conflict only on AGENT.md's wording, and the
+   owner must say which reading binds** (§8.6 Q1).
+   - AGENT.md's summary of the M80–M90 index says "D4 `Style` 84 /
+     `NodeState` 88 at most". Read that way, M63 may not add a byte to
+     either struct, and T63.1, T63.2, T63.4 and T63.6 cannot be built.
+   - The decision itself (`docs/plan-iced-roadmap.md`, owner decisions,
+     D4) says the two structs "grow as needed, and every task that grows
+     either prints the new size and the RAM per 100 nodes against the
+     24 KB ceiling". 84 and 88 were that programme's planned end points
+     (its §2.1 byte inventory), not a ceiling on later milestones.
+   - Under that reading K63.1 is the stricter rule and both hold:
+     `Style` may reach 108 B over M63.
+6. **K63.1 bounds only `Style`, but paint reads `NodeState`.** Paint
+   has no `&[Style]`; `ops::record_painted` copies what paint needs
+   (`docs/plan-iced-roadmap.md` §2.1: "a style field that paint must see
+   costs a byte in both structs"). Opacity, a shadow's colour and
+   offset, and text alignment if it is applied at paint, each need a
+   copy, and `NodeState` has no spare byte. So any one of them grows
+   `NodeState` by 4 B. K63.1 needs a `NodeState` term (§8.6 Q2).
+7. **K63.1's 24 B does not fit the fields at `f32` width.** Margin as an
+   `Edges` (16 B), four `f32` limits (16 B), an `f32` aspect ratio
+   (4 B), a shadow colour (4 B) and offset (8 B), plus a byte each for
+   opacity and alignment, is about 50 B. Compact encodings fit: margin as
+   four `u8` (4 B), the limits as four `u16` (8 B), the ratio as a `u16`
+   (2 B), the colour (4 B), the offset as two `i8` (2 B), and the two
+   bytes. That is 22 B, of which 2 land in the tail padding, so `Style`
+   ends at 104 B. A third option is M82's: a shadow as an index into a
+   program table, as `background_fill` indexes the fill table, which
+   costs `Style` one byte and lets the shadow's colour follow a palette
+   by `Role`. Each task measures the shape it picks against its share.
+8. **K63.1's fallback, a style feature off for the embedded profile,
+   has a cost the plan did not name.** M86 kept `pointer_mix`
+   unconditional so "every build sizes the same"
+   (`docs/results-transitions.md` K86d). A gated `Style` field makes the
+   size depend on the build. Derive-emitted layout code that reads it
+   also needs the D3 mechanism (`cfg(fulgurite_shader)`-style, handed to
+   dependents by the core's build script), because emitted code cannot
+   name the core's own feature. The fallback stands, but a task taking
+   it uses that mechanism and says so.
+9. **`Patch` grows too, and nothing in K63 bounds it.** `Patch` is
+   128 B on a 64-bit host. `crates/fulgurite/tests/padding_longhands.rs`
+   bounds it at 132 B ("no larger than before the longhands"), so the
+   first M63 field fails that test. Every rule of every sheet is a
+   `Patch` in `.rodata`, and `scripts/firmware_delta.sh` prints
+   `.rodata` without bounding it (K4 bounds `.text`). §8.6 Q3 asks for a
+   bound. Margin longhands take T62.1's shape (item 15), which keeps
+   their share to about 20 B.
+10. **The cascade firmware's margin is 98 B.** `scripts/check_text.sh`
+    holds `firmware_cascade`'s `.text` within CASCADE_DELTA (2,304 B)
+    of the paint-only firmware, and it reads 2,206 B
+    (`docs/results-lss.md`, "the cascade firmware's delta, recovered").
+    Every new `Patch` field adds an arm to the cascade's apply, and
+    `firmware_cascade` links it whatever its sheet sets. Five tasks add
+    about a dozen fields, so M63 will likely pass 98 B. M62's tasks ran
+    `just firmware-delta` only, and the closing run failed on exactly
+    this gate. **So every M63 task runs `scripts/check_text.sh` beside
+    `just firmware-delta`.** §8.6 Q4 asks whether the bound may move.
+11. **K63.2's firmware arm is three bounds, not one.**
+    - The paint-only `firmware` against `docs/results-embedded.md`'s
+      headline, 1% (170 B), which is the one K63.2 names;
+    - K4's 550 B on `firmware_interactive` (`just firmware-delta`,
+      `size` profile, D15), M92 §1's default for every change;
+    - item 10's cascade delta.
+    `just stack` is a fourth, for T63.1 and T63.2, which change emitted
+    layout code. M85's lesson was +72 B a derived level from one
+    out-of-line helper (AGENT.md, M85).
+12. **K63.2's timing arms cannot see every task.**
+    - `benches --bin crossover` lays out and paints `Ten`, `Card` and
+      the `Assembled` slabs. Every one is a derived `row` or `column`,
+      so the `wrap`, `grid` and `stack` code that T63.2 changes is not in
+      it. That is the "setup silently did not happen" shape. T63.0 adds a
+      `wrap`-and-`grid` row.
+    - `crossover` styles every node with `pass::default_styles`, so its
+      rows run no cascade. A new `Patch` field's apply cost shows only in
+      `benches --bin cascade` (`cascade_deep`, and the `k62.*` rows on
+      `Named10`) and in the `grid` pump, which §5's per-task rule names
+      already.
+    - `bench` reads `Instant`. These are measurement recipes, not
+      pre-commit gates, so wall-clock time is allowed, but only on a
+      quiet machine (load under 1.0, printed beside the figure), with the
+      parent's and the child's binaries interleaved run by run, as M62's
+      readings were (`docs/plan-lss-selectors.md` §7.2 item 9).
+13. **The baselines at `69e85811`** (size figures, which load does not
+    move; they are stated here until T63.7's results doc exists, which
+    then owns them):
+    - firmwares, `size` profile, `.text` / `.rodata` B: `firmware`
+      16,978 / 11,476; `firmware_interactive` 35,388 / 14,180;
+      `firmware_bind` 21,356 / 12,152; `firmware_cascade` 19,184 /
+      12,316 (delta 2,206 of 2,304); `firmware_timer` 20,684 / 11,736;
+      `firmware_partial` 37,896 / 12,456, which is 80.5% of the 47,104 B
+      ceiling;
+    - `just stack`: cold frame 1,288 B, warm 1,120, typed char 820,
+      bound update 576, the chain sheet 608, timer session 1,440, band
+      walk 1,256, partial update 2,200 / 2,312 (bound 4,096 each);
+    - `Style` 84 B (82 used), `NodeState` 88 B (88 used), `Patch` 128 B
+      on the host.
+    The timing baselines are taken on a quiet machine, or are owed.
+
+### 8.3 Part by part
+
+14. **T63.1 — holds, with §2.3's "one place" now two.**
+    - Since M56 and M92/T92.94, a node's box is decided twice. Before
+      its children, `ops::within_own_size` turns a `Fixed` length into
+      the limits the content gets (the wrapper kit). After them,
+      `ops::resolve_self` resolves the box from the content. A clamp in
+      `resolve_self` alone gives a `max-width` container's `Fill` child
+      the whole offer, which is M56's `Fixed` defect again.
+    - So the limits clamp in both, through one helper, and the
+      injection is concrete: clamp in `resolve_self` only. A
+      `max-width: 200px` `Fill` column offered 400 px then lays its
+      `Fill` child out 400 px wide, and the gate names the child.
+    - `Label`'s `text_room` reads only a `Fixed` width. It must read the
+      limits too, or a `max-width` label wraps at its offer.
+    - A seed declares the field (`Fields` is a `u32` with 21 bits used),
+      so `W1010` reports a limit on a kind that never calls the kit.
+    - **`aspect-ratio` needs a grammar decision.** CSS writes `16 / 9`.
+      The parser accepts `/` only inside a function's arguments
+      (`parser.rs`), so v1 takes either a number or a parser change.
+      T63.1 picks one and pins it in its gate.
+15. **T63.2 — holds, with four things to add.**
+    - **The shape is T62.1's.** An `Edges` and a four-bit side mask on
+      `Patch`: its own side mask beside `padding_sides`, with the same
+      bits (`Patch::LEFT`, `Patch::RIGHT`, `Patch::TOP`,
+      `Patch::BOTTOM`), so `Patch` has one representation for per-side
+      values (M62 §7.5).
+      `Takes::Edges` and `Takes::Edge` already refuse a negative value
+      at build time (R-lss-5), which is §2.2's `.lss` half, and
+      `Patch::repairs` reports `W1012`, which is its Rust half.
+    - **`W1010` cannot judge it as it judges every other field.**
+      Margin is read by the *parent's* layout, but a seed declares what
+      its own kind reads. A `Label` in a derived row honours a margin,
+      and the same `Label` in a hand-written container does not. T63.2
+      states which containers honour it: the derived axes and the
+      wrapper kit. It also states what the lint reports for a rule
+      whose subject sits in any other container.
+    - **`stack` is a derive axis too** (`#[widget(stack)]`, M11/T11.6),
+      and the plan names row, column, wrap and grid only. So T63.2 also
+      decides what a margin means in a stack, where children share a
+      box: an inset is the natural reading. `Repeat` rows are laid out
+      by their own template and need a case in the gate.
+    - **Two existing tests move with it.** The refusal row "missing,
+      misspelt" in `crates/fulgurite-lss/src/tests.rs` expects `margn`
+      to answer "v1 has no margin". `ALIASES`'s `margin` row must go in
+      the same commit, which `no_alias_shadows_a_real_property` holds.
+16. **T63.3 — text alignment only, and it must say where alignment is
+    applied, because the injection depends on it.**
+    - `Label::paint_run` hands the renderer its content box, and the
+      renderer places every line at the box's left. A wrapped label's
+      lines differ in width, so centring the block is not centring its
+      lines.
+    - Per-line alignment belongs in the renderer. It needs an alignment
+      byte on `Cmd::Text` and a parameter on `Painter::text_spaced`.
+      `Cmd` stays 60 B: `Text` uses 37 B of the payload, and the byte
+      sits beside `line_height`. That changes every `Painter` impl and
+      every text renderer: `DisplayList`, `Scaled`, `Recording`,
+      `Deferring`, `fulgurite-device`'s `Band`, the embedded fixture's
+      `Checksum`, the software and GPU text paths.
+    - If alignment is applied in paint or in the renderer, the measured
+      box does not depend on it, and §3's injection ("leave alignment
+      out of the memo key") cannot fire: there is no stale position to
+      serve. The memo-key injection applies only if layout computes an
+      offset, as `Label`'s `fit` does for the ellipsis. So T63.3 picks
+      the mechanism first and writes the injection that breaks it. For
+      the renderer path, that is a renderer which drops the byte.
+    - `start` and `end` under right-to-left. `i18n::mirror_styles`
+      mirrors a horizontal `align` and the padding (R-l-5), and no host
+      calls it, because direction was withdrawn as a claim (M92's D13). T63.3 says whether
+      `start` means left or the run's start, and does not claim RTL
+      beyond what D13 left.
+    - The ±0.5 px gate stands. `scripts/ui_check.py centring` is still
+      ±2 px (its own usage line), so the gate measures its own ink.
+17. **T63.4 — §2.1 holds, but it needs a design record before its
+    gate, as M62's T62.5–T62.7 did.**
+    - `Painter` has 20 methods: 9 required and 11 provided
+      (`text_weighted`, `line`, `gradient`, `image`, `glass`, `shader`,
+      `shader_end`, `text`, `clip_bounds`, `defer`, `in_arena`). An
+      opacity wrapper overrides all 20, which is §2.1's `Deferring`
+      lesson. The gate's injection, one method left provided, stands.
+    - **"A `Painter` wrapper like `Scaled`" does not say who wraps.**
+      `Scaled` wraps the whole list once, at the root. A subtree's
+      opacity has to be pushed by the container that paints the
+      subtree, which is derive-emitted paint in every container. Then
+      every firmware pays for the branch, whatever its sheet sets.
+      There are three alternatives, and the record compares them with
+      `just firmware-delta`:
+      - fade the node's own colours in `record_painted`, as `disabled`
+        does (M57/A16). That costs no wrapper, but it misses every
+        colour a widget chooses in its own paint, and images and paths;
+      - push and pop an alpha on `Painter`, as `push_clip` does. That is
+        a required method on every renderer, so it is D6-style accepted
+        growth only if the owner accepts it;
+      - the wrapper, emitted only under a feature, through D3's
+        mechanism.
+    - **Two command kinds cannot simply be multiplied.** `Cmd::Glass`
+      samples what lies under it, and `Cmd::Shader` is a program the
+      framework cannot see into. The record says what each does under
+      opacity, and the gate's "every `Cmd` kind" lists them.
+    - Retention replays a clean subtree's commands. A change of an
+      ancestor's opacity must reach them, and the gate needs a case
+      where only the ancestor changed.
+    - `ALIASES`'s `opacity` row goes in the same commit (§7 item 5).
+18. **T63.5 — drop it (§8.6 Q5).** M82/T82.3 shipped gradient
+    backgrounds as `background-fill: <index>` into `Program::fills`, and
+    T63.5's `linear-gradient(…)` would overload `background`, which
+    `docs/plan-iced-roadmap.md` §2.4 forbids (§7 item 4). What is left
+    is writing the fill table itself in `.lss`, for example an `@fills`
+    block lowered to a `Fill` const as T62.3's `@theme` lowers to a
+    `Palette` const. That is new sheet-level data rather than a missing
+    capability, so it belongs in §6.2's list for M64. If the owner keeps
+    it, its stops use T62.2's colour functions, which exist now.
+19. **T63.6 — holds, but `Cmd::Shadow` is not where the work is, and the
+    injection needs rewriting.**
+    - `Painter::shadow(rect, radius, spread)` takes **no colour**, and
+      `DisplayList`'s impl pushes `Color(0, 0, 0, 80)`. So "`Cmd::Shadow`
+      already takes a colour" is true of the command, but nothing above
+      the list can set it. `Painter::shadow` gains the colour and the
+      offset, and is required, so all six impls change (`DisplayList`,
+      `Scaled`, `Recording`, `Deferring`, `Band`, the fixture's
+      `Checksum`), and so do the seven paint call sites: `surface.rs`
+      twice, `repeat.rs`, `glass.rs`, `nav.rs`, `pick.rs` and
+      `choose.rs`.
+    - **Every shadow is already offset**, by 0.35 × its spread downward
+      (`display::shadow_drop`). M57/A14 made `display::shadow_ink` the
+      one function that both the list and retention's damage use, so
+      the two cannot drift. A style offset replaces that fixed drop
+      inside `shadow_drop`. §3's injection, "leave the offset out of the
+      damage rect", becomes: `Recording` damages from a rect computed
+      without the offset rather than from `shadow_ink`. That is M57/A14's
+      defect, and the stale rows it leaves are what M40's oracle names.
+    - **`radius` is the corner, and `spread` is the blur.** CSS's
+      `<x> <y> <blur> <spread> <color>` has a fifth term, `spread`, that
+      grows the box before blurring, which the renderer does not have.
+      T63.6 either drops CSS's spread (`<x> <y> <blur> <color>`) or adds
+      it. Today's `box-shadow: 8px` (one length, `Takes::Px`) keeps
+      lowering, as the blur.
+    - The colour and offset reach paint through `NodeState` (item 6), or
+      through a table index (item 7).
+20. **T63.7 — holds.** `book/src/styling.md`, `docs/00-handoff-static-tree.md`
+    and `docs/competitive-feature-gaps.md` exist. The results doc does
+    not, and a new doc needs its `docs/README.md` entry in the same
+    commit (`scripts/check_docs_index.sh`). Until then item 13 and each
+    task's "Built" note carry the figures, and T63.7 moves them.
+
+### 8.4 What T63.0 builds
+
+21. Following M62's T62.0 (`235c84bd`, `9289dfbc`):
+    - **The `.lss` gates**, committed ignored in
+      `crates/fulgurite-lss/src/tests.rs` as `t63_*`, each with its red.
+      There is one for T63.1, T63.2, T63.3, T63.4 and T63.6. The layout,
+      paint and damage gates need setters and fields that do not exist
+      yet, so they cannot compile before their task and are each task's
+      own. T63.4's wait for its design record (item 17), and T63.5 has
+      none unless the owner keeps it.
+    - **K63.1's RAM row**: `tests/cursor.rs` gains M63's cumulative
+      bound, `Style` at most 84 + 24 B, and prints `NodeState`'s and
+      `Patch`'s growth since M63's base beside it. The exact asserts stay
+      as they are, so the stricter reading of D4 holds until the owner
+      answers Q1.
+    - **K63.2's arms**: `crossover` gains a `wrap` and `grid` row
+      (item 12). The baselines of item 13 are recorded, and the timing
+      rows (`crossover`, `cascade`, the `grid` pump) are taken on a quiet
+      machine, each arm shown to move under an injection, or owed.
+
+### 8.5 Recommended order
+
+T63.0, then the owner's answers to Q1–Q4, then:
+
+1. **T63.1**, which changes the wrapper kit that T63.2 builds on.
+2. **T63.2**, after its container list and lint answer (item 15).
+3. **T63.6**, a signature break with a known damage path.
+4. **T63.3**, after it picks where alignment is applied.
+5. **T63.4**, after its design record. It is the one most likely to
+   fire K4 or item 10, since it reaches every container's paint.
+6. **T63.7.**
+
+### 8.6 Questions only the owner can answer
+
+- **Q1. Does D4 cap `Style` at 84 B and `NodeState` at 88 B beyond
+  M80–M90?** *Recommended: no.* Read D4 as its own text: grow as needed,
+  printing the size and the RAM per 100 nodes against 24 KB. K63.1 then
+  binds M63. AGENT.md's "at most" is corrected to say the 84 and 88 were
+  M80–M90's end points. If the answer is yes, T63.1, T63.2, T63.4 and
+  T63.6 cannot be built, and M63 shrinks to T63.3 and T63.7.
+- **Q2. What may `NodeState` grow by in M63?** *Recommended: at most
+  8 B (88 → 96),* for opacity, alignment and a shadow's colour and
+  offset as compact copies. With K63.1's `Style` at 108 B, that is
+  204 B per node, 19.9 KB per 100 nodes against the 24 KB row.
+- **Q3. A bound on `Patch` for M63?** *Recommended: at most 40 B over
+  128 on the host (168 B),* checked where `padding_longhands.rs` checks
+  132 now, with each task printing every firmware's `.rodata` delta.
+  Compact `Option`s keep it there.
+- **Q4. May CASCADE_DELTA rise for M63's apply arms?** *Recommended:
+  yes, by at most 300 B over M63 (2,304 → 2,604),* each task printing
+  its figure and trying a recovery first, as `d8533955` did. The bound
+  exists to catch a linked vtable (13 KB, R12-F4), and new apply arms
+  are the cascade's own cost, not that.
+- **Q5. Drop T63.5?** *Recommended: yes.* Gradient backgrounds exist
+  (M82/T82.3); a fill table written in `.lss` moves to §6.2's list for
+  M64.
+
+Checked and unchanged:
+- §2.2's premise. There is no margin model, and `Style::padding`'s
+  rustdoc still says hit testing assumes a child lies inside its parent.
+- `W1012` is `Patch::repairs`; it now covers spacing (M91, R-core-style-3)
+  and the padding longhands (T62.1).
+- `ALIASES` still answers `margin` and `opacity` with "v1 has no …".
+- `TextOverflow` is unchanged, and ellipsis stays built (§7 item 3).
+- `Length` is still 8 B (`a_length_is_eight_bytes`).
+- `scripts/ui_check.py`, `fixtures/embedded`, `scripts/check_lss_setters.sh`,
+  the run-time reader and its parity test (`fulgurite-shell`'s
+  `lss_parity.rs`), and the `crossover`, `grid` and `cascade` arms.
