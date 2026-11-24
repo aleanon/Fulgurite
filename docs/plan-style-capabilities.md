@@ -695,6 +695,14 @@ T63.0, then the owner's answers to Q1–Q4, then:
   (M82/T82.3); a fill table written in `.lss` moves to §6.2's list for
   M64.
 
+**Answered by the owner 2026-11-24, each as recommended.** Q1: D4 is
+read as its own text, so `Style` and `NodeState` may grow, and K63.1
+binds M63 (`Style` at most 108 B). Q2: `NodeState` at most 96 B. Q3:
+`Patch` at most 168 B on the host, every firmware's `.rodata` delta
+printed per task. Q4: `CASCADE_DELTA` may rise to at most 2,604 B over
+M63, each task printing its figure and trying a recovery first. Q5:
+T63.5 is dropped; a fill table written in `.lss` joins §6.2's list.
+
 Checked and unchanged:
 - §2.2's premise. There is no margin model, and `Style::padding`'s
   rustdoc still says hit testing assumes a child lies inside its parent.

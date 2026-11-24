@@ -745,7 +745,7 @@ found" section rather than silently replacing itself.
   - **Owner decisions, binding (index header):** D1 no new crate, four
     moves; D2 a drawn menu bar on Linux, native `muda` deferred;
     D3 `shader` gated at every use site (`cfg(fulgurite_shader)` outside
-    the core); D4 `Style` 84 / `NodeState` 88 at most; D5 the firmware
+    the core); D4 `Style` and `NodeState` grow as needed, each task printing the RAM per 100 nodes against 24 KB (84 / 88 B were M80–M90's planned end points, not a ceiling; the owner's reading, 2026-11-24); D5 the firmware
     ceiling is **80 KB** (raised from 64 KB; 19,998 B left on
     `firmware_interactive`; superseded 2026-11-18 by M92's D15: 46 KB on
     the `size` profile, `docs/results-embedded.md`); D6 `text_spaced` and `fills` are accepted
@@ -882,7 +882,11 @@ found" section rather than silently replacing itself.
     refuse `box-shadow` if copied as-is. K62.3 must account for M86's
     hover blending.
 - **M63 — `docs/plan-style-capabilities.md`** (T63.0–T63.7), after M62:
-  new framework capabilities with `.lss` properties.
+  new framework capabilities with `.lss` properties. **Started
+  2026-11-24.** Re-checked against `69e85811` (plan §8); T63.0's gates
+  are built. The owner's answers (§8.6): `Style` at most 108 B,
+  `NodeState` 96 B, `Patch` 168 B, `CASCADE_DELTA` 2,604 B over the
+  milestone; T63.5 is dropped to M64.
   - Size limits and `aspect-ratio`, a non-negative margin, text
     alignment and ellipsis, opacity (colour-multiply, not a layer),
     gradient backgrounds, and a shadow with offset and colour.
