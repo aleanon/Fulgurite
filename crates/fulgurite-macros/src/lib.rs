@@ -1063,13 +1063,12 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                             // back to the container's extent would leave
                             // a hidden node reporting real geometry to
                             // the journal, the audit and the agent.
-                            //
-                            // `stretch_cross` honours the child's own size
-                            // limits (M63/T63.1), so `place` cannot undo a
-                            // `max-width` its layout clamped.
                             if style[at].visible && axis.cross_len(&style[at]).is_fill() {
                                 let s = st[at].size;
-                                st[at].size = ::fulgurite::ops::stretch_cross(axis, &style[at], s, cross_extent);
+                                st[at].size = match axis {
+                                    Axis::Row => ::fulgurite::Size { w: s.w, h: cross_extent },
+                                    Axis::Column => ::fulgurite::Size { w: cross_extent, h: s.h },
+                                };
                             }
                             let size = st[at].size;
                             let off = align_offset(me.align, cross_extent, axis.cross(size));
@@ -1104,11 +1103,12 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     // non-iterative limit. A hidden child is left alone:
                     // `layout` zeroed its subtree and stretching it back
                     // would have a hidden node reporting real geometry.
-                    // `stretch_stack` honours the child's size limits
-                    // (M63/T63.1).
                     if style[at].visible {
                         let s = st[at].size;
-                        st[at].size = ::fulgurite::ops::stretch_stack(&style[at], s, inner_w, inner_h);
+                        st[at].size = ::fulgurite::Size {
+                            w: if style[at].width.is_fill() { inner_w } else { s.w },
+                            h: if style[at].height.is_fill() { inner_h } else { s.h },
+                        };
                     }
                     let size = st[at].size;
                     let p = ::fulgurite::Point {

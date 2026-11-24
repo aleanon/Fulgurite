@@ -349,11 +349,7 @@ What v1 accepts:
   `padding` (one to four lengths, none negative, in CSS order),
   `padding-top`, `padding-right`, `padding-bottom`, `padding-left` (one
   side, composing with `padding` in declaration order, as in CSS:
-  `padding: 8px; padding-left: 20px` leaves the left at 20),
-  `min-width`, `max-width`, `min-height`, `max-height` (whole px, or
-  `none`; they clamp the node's own box, and a minimum wins over a
-  maximum), `aspect-ratio` (`16 / 9`, `1.5` or `auto`: an axis the node
-  leaves to its content follows the other through it), `spacing`, `align`,
+  `padding: 8px; padding-left: 20px` leaves the left at 20), `spacing`, `align`,
   `visible`, `disabled`, `cursor`,
   `focus-ring`, `color`, `background`, `border-width`, `border-color`,
   `border-radius`, `font-size`, `font-weight`, `box-shadow`, `hover-dim`,

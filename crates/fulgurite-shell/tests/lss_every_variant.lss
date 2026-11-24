@@ -70,7 +70,3 @@
  * both lowerings like every other value. */
 #badge { color: oklch(0.62796 0.25768 29.2339); background: rgba(0, 0, 255, 50%); }
 .note { color: rgb(100% 50% 0% / 0.25); border-color: color(display-p3 0.4 0.4 0.4); }
-/* M63/T63.1: the size limits and the ratio, in both of the ratio's
- * spellings and with `none`. */
-#title { min-width: 40px; max-width: 200px; min-height: 10px; max-height: 80px; aspect-ratio: 16 / 9; }
-#badge { max-width: none; aspect-ratio: 1.5; }

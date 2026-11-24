@@ -239,8 +239,8 @@ until T63.7's results doc exists (the coordinator's), are here and in
   stretch's condition at the call site recovered it.
 - `just stack`: cold frame 1,288 → 1,304 B, warm 1,120 → 1,136, chain
   sheet 608 → 616, timer session 1,440 → 1,456, the rest unchanged.
-- **K63.2 fired, and T63.1 is reverted** (the code is in history at the
-  `feat(T63.1)` commit, reverted by the next). Eight runs a side under
+- **K63.2 fired, and T63.1 is reverted** (the code is in history at `69936c2d`,
+  reverted by the commit after it). Eight runs a side under
   `just bench-lock`, the parent's binaries interleaved run by run, 1-minute
   load 1.7–7.2 (LOADED by the brief's rule; the 1.0 threshold never came).
   Median of run medians, spread over runs:
@@ -254,7 +254,7 @@ until T63.7's results doc exists (the coordinator's), are here and in
   | `grid` `mark_all` pump | 78.14 µs | 77.06–79.94 | 88.24 | 87.84–88.64 | 1.129 | 79.97 | 78.34–81.27 | 1.028 |
   | `cascade` `k62.2` (cpu) | 99,821 ns | 99,401–102,011 | 99,600 | 98,808–100,723 | 0.998 | 107,232 | 106,090–109,266 | 1.076 |
 
-  ("Off" is the same tree with `ops::HONOURS_LIMITS` forced false, so
+  ("Off" is the same tree with the limit checks forced false, so
   only `Style`'s eight bytes remain; the parent and "off" columns are a
   second interleaved run, which is why the parent figures differ. Its
   `k62.2` ratio is the reverse of "on"'s and the last two runs of that

@@ -204,14 +204,12 @@ fn the_ring_costs_no_bytes_per_node() {
     // prints the used bytes, 82 of 84 since M86/T86.1's `transition`).
     // `NodeState` is **88 since M86/T86.1**, for `pointer_mix`, the
     // transition level — a `u16`, not the ring (`docs/results-transitions.md`).
-    // `Style` is **92 since M63/T63.1**, for its size limits
-    // (`Style::limits`), not the ring.
     let (style, state) = (core::mem::size_of::<fulgurite::Style>(), core::mem::size_of::<NodeState>());
     println!(
-        "Style {style} B (bound 92), NodeState {state} B (bound 88): {:.1} KB per 100 nodes",
+        "Style {style} B (bound 84), NodeState {state} B (bound 88): {:.1} KB per 100 nodes",
         (style + state) as f32 * 100.0 / 1024.0
     );
-    assert_eq!(style, 92);
+    assert_eq!(style, 84);
     assert_eq!(state, 88);
     assert_eq!(core::mem::size_of::<fulgurite::Cmd>(), 60, "Cmd changed");
     assert_eq!(core::mem::size_of::<fulgurite::Event>(), 16, "Event changed");
