@@ -879,6 +879,18 @@ fn main() {
     black_box(());
     let table = <Ui as Widget>::NODE_COUNT;
     let m = &mut *metrics();
+    // **`GRID_LOOP=<n>`: `n` forced `mark_all` frames on one host and
+    // nothing else**, for a counter (`perf stat -e instructions`) on the
+    // arm alone — M63/T63.1, whose cost was found this way
+    // (`docs/plan-style-capabilities.md` T63.1).
+    if let Some(n) = std::env::var("GRID_LOOP").ok().and_then(|v| v.parse::<usize>().ok()) {
+        let mut h = host(m);
+        for i in 0..n {
+            arm_forced(&mut h, i as i64 + 1, m);
+        }
+        black_box(&h);
+        return;
+    }
 
     // ---- T29.0: the fixture asserts its own shape ---------------------
     //

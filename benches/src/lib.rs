@@ -530,7 +530,23 @@ const BLOCKS: usize = 21;
 /// median is what to quote. The first call in a process also prints the
 /// harness floor — an empty closure through this same path — so that a
 /// result within a small multiple of it is recognisable as noise.
+///
+/// **`BENCH_ONLY=<label>` runs that one row as a plain loop** and times
+/// nothing — `BENCH_N` times, or `iters` — so a counter can be read on it
+/// alone: `BENCH_ONLY=1k/static perf stat -e instructions ./crossover`
+/// (M63/T63.1). Every other row is skipped. An instruction count does not
+/// move with the machine's load, which a timing does; that is how T63.1's
+/// cost was attributed (`docs/plan-style-capabilities.md` T63.1).
 pub fn bench(label: &str, iters: usize, mut f: impl FnMut() -> u64) {
+    if let Ok(only) = std::env::var("BENCH_ONLY") {
+        if only == label {
+            let n = std::env::var("BENCH_N").ok().and_then(|v| v.parse().ok()).unwrap_or(iters);
+            for _ in 0..n {
+                std::hint::black_box(f());
+            }
+        }
+        return;
+    }
     print_floor_once();
     let (med, min, max) = measure(iters, &mut f);
     println!("{label:<36} median {med:>11.2} ns   min {min:>11.2}   max {max:>11.2}");
