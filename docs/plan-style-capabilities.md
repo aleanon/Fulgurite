@@ -529,8 +529,9 @@ longhand composes with the shorthand in declaration order.
   of `Style`'s four bytes, which K63.1 budgets and the owner accepted
   (§8.6 Q1); the margin-on build, with the same struct, reads the cascade
   ×0.98, so how much four bytes cost depends on code placement. **The
-  owner should confirm the opt-in**, or rule that the field's own cost
-  stops it; either is one commit.
+  owner confirmed the opt-in on 2026-11-25** ("Opt-in for now"): `margin`
+  stays off by default, and a later recovery that brings the default
+  build under K63.2 may flip it.
 - **Injections, each red by name and restored green** (on the shipped
   shape, `--features margin`): the plan's — offset without reserving
   (`lay_in_margin` offering the whole room and `outer_by` adding nothing):
