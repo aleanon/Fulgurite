@@ -301,8 +301,15 @@ impl<O: OverlaySink> crate::display::Painter for Deferring<'_, O> {
     ) {
         self.inner.stroked_rect(rect, color, radius, width);
     }
-    fn shadow(&mut self, rect: crate::display::Rect, radius: f32, spread: f32) {
-        self.inner.shadow(rect, radius, spread);
+    fn shadow(
+        &mut self,
+        rect: crate::display::Rect,
+        radius: f32,
+        spread: f32,
+        offset: Option<crate::desc::Point>,
+        color: crate::display::Color,
+    ) {
+        self.inner.shadow(rect, radius, spread, offset, color);
     }
     // The four below are `Painter`'s *provided* methods, and forwarding
     // them is not optional -- **it was omitted, and the default bodies

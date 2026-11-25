@@ -499,6 +499,10 @@ fn deferring_forwards_every_command() {
         // M80/T80.1: the required text body, with a line pitch a wrong
         // forward (through `inner.text_weighted`) would drop.
         p.text_spaced([0.0, 0.0, 40.0, 30.0], "two\nlines", 12.0, 400.0, 24, Color(4, 5, 6, 255));
+        // M63/T63.6: a required method whose colour and offset are its
+        // own parameters, so a forward that dropped either (the old
+        // hard-coded 30% black, or the drop) changes the stream.
+        p.shadow([2.0, 2.0, 30.0, 20.0], 4.0, 6.0, Some(Point { x: -3.0, y: 5.0 }), Color(200, 10, 10, 120));
         // M82/T82.5: a required method, with a transform that is not the
         // identity, so a forward that dropped the path or rebuilt `xf`
         // changes the stream.
@@ -526,8 +530,8 @@ fn deferring_forwards_every_command() {
 
     // Assert the setup happened before comparing: two empty lists are
     // equal, and that is the vacuous shape `AGENT.md` names.
-    println!("deferring: {} commands in, {} out (want 7)", direct.cmds.len(), wrapped.cmds.len());
-    assert_eq!(direct.cmds.len(), 7, "the unwrapped painter dropped something itself");
+    println!("deferring: {} commands in, {} out (want 8)", direct.cmds.len(), wrapped.cmds.len());
+    assert_eq!(direct.cmds.len(), 8, "the unwrapped painter dropped something itself");
     // The first command that differs, named, so a forward that keeps the
     // count and drops a field (the line pitch through `text_weighted`)
     // says which command it changed.
@@ -567,7 +571,7 @@ fn deferring_forwards_every_command() {
         ) {
         }
         fn rounded_rect(&mut self, _: fulgurite::display::Rect, _: Color, _: f32) {}
-        fn shadow(&mut self, _: fulgurite::display::Rect, _: f32, _: f32) {}
+        fn shadow(&mut self, _: fulgurite::display::Rect, _: f32, _: f32, _: Option<fulgurite::desc::Point>, _: fulgurite::display::Color) {}
         fn stroked_rect(
             &mut self,
             _: fulgurite::display::Rect,
@@ -642,6 +646,63 @@ fn scaled_and_recording_forward_the_line_height() {
     println!("Recording: {n} command(s), line_height {lh} (want 24)");
     assert_eq!(n, 1, "Recording dropped or split the run");
     assert_eq!(lh, 24, "Recording did not forward the line pitch");
+}
+
+/// **`Scaled` and `Recording` forward a shadow's colour and offset** —
+/// M63/T63.6, the same shape of check as the line pitch above.
+/// `Painter::shadow` is required, so a wrapper that drops either compiles
+/// only by passing something else: the drop (`None`) or the old 30% black.
+/// This reads both off the inner list, and that `Scaled` scales the offset
+/// with the rect while leaving the drop to the list it wraps.
+#[test]
+fn scaled_and_recording_forward_the_shadows_colour_and_offset() {
+    use fulgurite::display::{shadow_drop, Cmd, Color, Painter, Scaled, SHADOW_COLOR};
+    use fulgurite::retain::{Incremental, Recording};
+    use fulgurite::Point;
+
+    const RED: Color = Color(200, 10, 10, 120);
+    fn shadow_of(list: &DisplayList) -> ([f32; 4], Color, f32) {
+        assert_eq!(list.cmds.len(), 1, "the wrapper dropped or split the shadow");
+        match list.cmds[0] {
+            Cmd::Shadow { rect, color, spread, .. } => (rect, color, spread),
+            ref c => panic!("not a shadow: {c:?}"),
+        }
+    }
+    let rect = [10.0, 20.0, 50.0, 60.0];
+    let off = Some(Point { x: -3.0, y: 5.0 });
+    let run = |p: &mut dyn Painter, offset: Option<Point>| p.shadow(rect, 4.0, 6.0, offset, RED);
+
+    let mut list = DisplayList::new();
+    run(&mut Scaled::new(&mut list, 2.0), off);
+    let (r, c, spread) = shadow_of(&list);
+    println!("Scaled at 2.0: rect {r:?} (want [14, 50, 94, 130]), colour {c:?}, spread {spread}");
+    assert_eq!(spread, 12.0, "setup: Scaled did not scale the spread, so this is not a scaled shadow");
+    assert_eq!(c, RED, "Scaled did not forward the shadow's colour");
+    assert_eq!(r, [14.0, 50.0, 94.0, 130.0], "Scaled did not move the shadow by its offset, scaled");
+    // **The drop is the list's, from the spread it was handed.** A spread
+    // of 7 at 1.5x is a case where dropping the logical spread and then
+    // scaling (`7 × 0.35 × 1.5`) is not the same `f32` as dropping the
+    // scaled one (`10.5 × 0.35`), which is what every shadow did before
+    // the offset existed: at 2x the two agree and the check could not tell.
+    let mut list = DisplayList::new();
+    // At y = 0, so the top edge is the drop itself and no addition
+    // rounds the difference away.
+    Scaled::new(&mut list, 1.5).shadow([10.0, 0.0, 50.0, 40.0], 4.0, 7.0, None, RED);
+    let (r, _, _) = shadow_of(&list);
+    let want = shadow_drop([15.0, 0.0, 75.0, 60.0], 10.5, None);
+    let before = 7.0f32 * 0.35 * 1.5;
+    println!("Scaled at 1.5, the drop: rect {r:?} (want {want:?}; dropped before scaling, the top would be {before:?})");
+    assert_ne!(before, want[1], "setup: the two ways of dropping agree here, so this cannot tell them apart");
+    assert_eq!(r, want, "Scaled did not leave the drop to the list, from the scaled spread");
+
+    let mut list = DisplayList::new();
+    let mut ret = Incremental::default();
+    run(&mut Recording::new(&mut list, &mut ret), off);
+    let (r, c, _) = shadow_of(&list);
+    println!("Recording: rect {r:?} (want [7, 25, 47, 65]), colour {c:?}");
+    assert_eq!(c, RED, "Recording did not forward the shadow's colour");
+    assert_ne!(c, SHADOW_COLOR);
+    assert_eq!(r, [7.0, 25.0, 47.0, 65.0], "Recording did not forward the shadow's offset");
 }
 
 // ---- M24/T24.2: activation inside an overlay -------------------------

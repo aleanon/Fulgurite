@@ -105,7 +105,11 @@ transitions = []
 # fields exist either way**, as `transitions`' do, so every build sizes the
 # same and a widget crate compiles the same; without it a limit is stored
 # and not applied. `std` implies it, so every host build has it and the
-# no_std firmware links none of it.
+# no_std firmware links none of it. **Since M63/T63.6 it also honours a
+# shadow's colour and offset** (`Style::shadow_color`,
+# `Style::shadow_offset`, `ops::HONOURS_SHADOW_LOOK`): with them honoured
+# the paint-only firmware grew 196 B, past K63.2's 1% of its headline, so
+# without the feature a shadow is dropped and 30% black, as before M63.
 rich-style = []
 # M63/T63.2 (docs/plan-style-capabilities.md T63.2): the layout code that
 # honours a child's margin (`Style::margin`) in the derived axes, and the

@@ -361,7 +361,7 @@ fn opening_damage<I: Invalidation>(strategy: &str) {
     h.pump();
     let l = rect(&h, list_index());
     // The list's ink: its box and its shadow, as retention damages it.
-    let ink = fulgurite::display::shadow_ink(l, h.states[list_index()].shadow);
+    let ink = fulgurite::display::shadow_ink(l, h.states[list_index()].shadow, h.states[list_index()].shadow_offset.point());
     let regions: Vec<[f32; 4]> = match h.damage() {
         Damage::Regions(r) => r.as_slice().to_vec(),
         Damage::None => Vec::new(),

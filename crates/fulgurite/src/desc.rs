@@ -311,6 +311,14 @@ pub struct NodeState {
     pub font_size: f32,
     pub font_weight: f32,
     pub shadow: f32,
+    /// `Style::shadow_color` and `Style::shadow_offset`, resolved —
+    /// M63/T63.6, for the reason `fg` is here: `paint` has no `&[Style]`,
+    /// and a shadow's look is handed to [`crate::Painter::shadow`] by
+    /// [`crate::ops::shadow`]. Six bytes: `NodeState` grew 88 → 96 B
+    /// (`tests/cursor.rs`), with two left.
+    pub shadow_color: crate::display::Color,
+    /// See [`NodeState::shadow_color`].
+    pub shadow_offset: crate::style::ShadowOffset,
     /// Resolved padding as (left, top, right, bottom), so `paint` can
     /// inset content without `&[Style]`.
     pub pad: (f32, f32, f32, f32),

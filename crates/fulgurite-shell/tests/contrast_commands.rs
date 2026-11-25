@@ -91,7 +91,7 @@ fn samples() -> Vec<fn(&mut DisplayList)> {
         |l| l.text(AREA, "under", 14.0, Color(30, 30, 200, 255)),
         |l| l.rounded_rect(AREA, Color(20, 60, 140, 255), 8.0),
         |l| l.stroked_rect(AREA, Color(10, 10, 10, 255), 4.0, 2.0),
-        |l| l.shadow(AREA, 8.0, 6.0),
+        |l| l.shadow(AREA, 8.0, 6.0, None, fulgurite::display::SHADOW_COLOR),
         |l| l.line(Point { x: 0.0, y: 50.0 }, Point { x: 100.0, y: 50.0 }, 4.0, Color(10, 10, 10, 255)),
         |l| {
             let c = Color(10, 120, 10, 255);

@@ -114,7 +114,7 @@ fn cards(l: &mut DisplayList) {
     for k in 0..120 {
         let (x, y) = (12.0 + (k % 12) as f32 * 158.0, 12.0 + (k / 12) as f32 * 106.0);
         let r = [x, y, x + 146.0, y + 94.0];
-        l.shadow(r, 8.0, 6.0);
+        l.shadow(r, 8.0, 6.0, None, fulgurite::display::SHADOW_COLOR);
         l.rounded_rect(r, Color(255, 255, 255, 255), 8.0);
         l.stroked_rect(r, Color(200, 205, 215, 255), 8.0, 1.0);
         l.text([x + 10.0, y + 10.0, x + 140.0, y + 30.0], "Card title", 16.0, Color(30, 34, 44, 255));

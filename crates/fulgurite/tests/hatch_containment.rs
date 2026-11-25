@@ -178,8 +178,8 @@ impl fulgurite::Painter for Window {
     fn rounded_rect(&mut self, r: [f32; 4], c: fulgurite::Color, radius: f32) {
         self.0.rounded_rect(r, c, radius)
     }
-    fn shadow(&mut self, r: [f32; 4], radius: f32, spread: f32) {
-        self.0.shadow(r, radius, spread)
+    fn shadow(&mut self, r: [f32; 4], radius: f32, spread: f32, offset: Option<fulgurite::desc::Point>, color: fulgurite::display::Color) {
+        self.0.shadow(r, radius, spread, offset, color)
     }
     fn stroked_rect(&mut self, r: [f32; 4], c: fulgurite::Color, radius: f32, width: f32) {
         self.0.stroked_rect(r, c, radius, width)

@@ -130,7 +130,7 @@ fn every_shape_matches_the_reference_pixel_for_pixel() {
 
     for &(w, h, rect, radius, spread) in cases {
         let mut list = DisplayList::new();
-        list.shadow(rect, radius, spread);
+        list.shadow(rect, radius, spread, None, fulgurite::display::SHADOW_COLOR);
         assert_eq!(list.cmds.len(), 1, "the command must have been recorded");
 
         let mut got = Canvas::new(w, h);
@@ -156,7 +156,7 @@ fn the_shadow_actually_draws_something() {
     // is the shape of vacuous test AGENT.md's rule exists for.
     let (w, h) = (80u32, 60u32);
     let mut list = DisplayList::new();
-    list.shadow([30.0, 24.0, 50.0, 36.0], 5.0, 24.0);
+    list.shadow([30.0, 24.0, 50.0, 36.0], 5.0, 24.0, None, fulgurite::display::SHADOW_COLOR);
     let mut c = Canvas::new(w, h);
     c.clear(GROUND);
     fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&list, w, h));
@@ -175,7 +175,7 @@ fn the_shadow_actually_draws_something() {
 fn the_vector_shadow_path_ran() {
     let before = fulgurite_shell::software::vector_path_counts()[2];
     let mut list = DisplayList::new();
-    list.shadow([30.0, 24.0, 50.0, 36.0], 5.0, 24.0);
+    list.shadow([30.0, 24.0, 50.0, 36.0], 5.0, 24.0, None, fulgurite::display::SHADOW_COLOR);
     let mut c = Canvas::new(80, 60);
     c.clear(GROUND);
     fulgurite::Renderer::render_scene(&mut c, fulgurite::Scene::whole(&list, 80, 60));

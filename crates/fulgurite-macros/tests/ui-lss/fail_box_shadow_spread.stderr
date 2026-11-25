@@ -1,0 +1,5 @@
+error: $DIR/tests/ui-lss/fail_box_shadow_spread.lss:1:22: `box-shadow` takes no spread (CSS's fourth length): the renderer grows no box before blurring, and its spread is CSS's blur, so write `<x> <y> <blur> <colour>`, not `0px 4px 8px 2px rgb(0 0 0 / 30%)`
+  --> tests/ui-lss/fail_box_shadow_spread.rs:13:52
+   |
+13 | const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "fail_box_shadow_spread.lss");
+   |                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -206,14 +206,15 @@ fn the_ring_costs_no_bytes_per_node() {
     // transition level — a `u16`, not the ring (`docs/results-transitions.md`).
     // `Style` is **96 since M63/T63.1**, for its size limits
     // (`Style::limits`), and **100 since M63/T63.2** for its margin
-    // (`Style::margin`), not the ring.
+    // (`Style::margin`), not the ring; **104 and `NodeState` 96 since
+    // M63/T63.6** for the shadow's colour and offset.
     let (style, state) = (core::mem::size_of::<fulgurite::Style>(), core::mem::size_of::<NodeState>());
     println!(
-        "Style {style} B (bound 100), NodeState {state} B (bound 88): {:.1} KB per 100 nodes",
+        "Style {style} B (bound 104), NodeState {state} B (bound 96): {:.1} KB per 100 nodes",
         (style + state) as f32 * 100.0 / 1024.0
     );
-    assert_eq!(style, 100);
-    assert_eq!(state, 88);
+    assert_eq!(style, 104);
+    assert_eq!(state, 96);
     assert_eq!(core::mem::size_of::<fulgurite::Cmd>(), 60, "Cmd changed");
     assert_eq!(core::mem::size_of::<fulgurite::Event>(), 16, "Event changed");
 }

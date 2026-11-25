@@ -1833,6 +1833,25 @@ remains** — which is why §10 Step 1 is the kill criterion.
    act on the background) do not show on a fill alone; that is recorded,
    not fixed.
 
+   **An offset, coloured shadow is two `Style` fields — DECIDED
+   2026-11-25 (M63/T63.6).** `Style.shadow_color` and
+   `Style.shadow_offset` (`style::ShadowOffset`: whole px, ±127 an axis,
+   or the **drop**, 0.35 × the spread downward, which is the default and
+   what every shadow did before), copied to `NodeState` for paint and
+   handed to `Painter::shadow`, which now takes both and is required; the
+   display list's hard-coded 30% black is `display::SHADOW_COLOR`, the
+   default. `Cmd::Shadow` did not change: it always carried a colour and
+   the dropped rect. A `None` offset reaches the list, which drops from the
+   spread it was handed, so a scaled tree drops as it did to the bit.
+   `display::shadow_ink` takes the offset, so paint and retention's damage
+   still agree, and retention signs the colour and offset. `.lss` spells it
+   CSS's `box-shadow: <x> <y> <blur> [<colour>]`, three setters; CSS's
+   spread term is refused by name, because the renderer's `spread` is the
+   blur. Honoured behind `rich-style`, as size limits are: the firmware
+   stores the look and paints the drop. `Style` 100 → 104 B, `NodeState`
+   88 → 96 B (`docs/results-embedded.md`, `docs/plan-style-capabilities.md`
+   T63.6, `crates/fulgurite-shell/tests/shadow_damage.rs`).
+
    **The vector half is SUPERSEDED in part — `Cmd::Path`, M82/T82.5,
    2026-10-04.** The measured reason behind "not in `Cmd`" was that box
    styling must not become paths (`docs/results-vello.md`: 2.3–2.9× on one

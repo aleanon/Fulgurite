@@ -241,8 +241,9 @@ fn two_flexibles_never_share_their_leftover() {
 /// `Length` bound stays.
 /// **`Style` is 96 since M63/T63.1** (`Style::limits`) and 100 since
 /// M63/T63.2 (`Style::margin`), not this test's claim either, so the pin
-/// moves with it.
-const AT_PARENT: (usize, usize) = (100, 88);
+/// moves with it; 104 and `NodeState` 96 since M63/T63.6 (the shadow's
+/// colour and offset).
+const AT_PARENT: (usize, usize) = (104, 96);
 
 #[test]
 fn flexible_moves_no_struct() {

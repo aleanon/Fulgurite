@@ -1700,13 +1700,9 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                 ) {
                     // A container's own shadow and fill, before its
                     // children. This is what makes a card a card.
-                    if st[i].shadow > 0.0 {
-                        out.shadow(
-                            ::fulgurite::ops::rect_of(&st[i]),
-                            st[i].radius,
-                            st[i].shadow,
-                        );
-                    }
+                    // Its spread, colour and offset as the node's style
+                    // resolved them (M63/T63.6).
+                    ::fulgurite::ops::shadow(st, i, out);
                     // M82/T82.3: the node's fill table entry, if it has
                     // one, under the flat `bg` so a background colour
                     // still covers it.

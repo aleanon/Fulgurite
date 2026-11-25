@@ -110,6 +110,55 @@ pub fn border(st: &[NodeState], i: usize, out: &mut dyn crate::Painter) {
     out.stroked_rect(rect_of(s), s.border_color, s.radius, s.border_width as f32);
 }
 
+/// Draw `i`'s own drop shadow, if it has one — M63/T63.6
+/// (`docs/plan-style-capabilities.md`).
+///
+/// The spread, colour and offset are the node's resolved
+/// [`NodeState::shadow`], [`NodeState::shadow_color`] and
+/// [`NodeState::shadow_offset`], so a shadow looks as its style says
+/// wherever it is painted from. Every container that draws a shadow under
+/// its own box calls this, before its fill and its children: the derive's
+/// emitted `paint`, `Repeat`, and the widgets that paint a panel. One out-of-line
+/// call per container rather than the five arguments at every site.
+///
+/// **`#[inline(always)]`, measured**: out of line it cost the paint-only
+/// firmware 46 B more `.text` than inlined (the derive's call sites lose
+/// their constant node index, and `paint` had inlined the old guard and
+/// call at each one), `docs/plan-style-capabilities.md` T63.6.
+#[inline(always)]
+pub fn shadow(st: &[NodeState], i: usize, out: &mut dyn crate::Painter) {
+    let s = &st[i];
+    if s.shadow > 0.0 {
+        let (offset, color) = shadow_look(s);
+        out.shadow(rect_of(s), s.radius, s.shadow, offset, color);
+    }
+}
+
+/// The offset and colour node `s`'s shadow is painted with — M63/T63.6:
+/// its style's ([`NodeState::shadow_offset`], [`NodeState::shadow_color`])
+/// where the build honours them ([`HONOURS_SHADOW_LOOK`]), and otherwise
+/// the drop and [`crate::display::SHADOW_COLOR`], what every shadow was
+/// before. For a widget that paints a shadow of its own spread
+/// (`Surface`'s elevation) as well as [`shadow`].
+#[inline]
+pub fn shadow_look(s: &NodeState) -> (Option<crate::desc::Point>, crate::display::Color) {
+    if HONOURS_SHADOW_LOOK {
+        (s.shadow_offset.point(), s.shadow_color)
+    } else {
+        (None, crate::display::SHADOW_COLOR)
+    }
+}
+
+/// Copy `style`'s shadow colour and offset into node `i`'s state, for
+/// [`shadow_look`] at paint — M63/T63.6. [`record_painted`] does this for a
+/// node whose style has a shadow; a widget that paints a shadow of its own
+/// spread whatever its style says (`Card`'s elevation) calls this after it.
+#[inline]
+pub fn stamp_shadow_look(st: &mut [NodeState], i: usize, style: &Style) {
+    st[i].shadow_color = style.shadow_color;
+    st[i].shadow_offset = style.shadow_offset;
+}
+
 /// Draw `i`'s fill, if it has one — M82/T82.3
 /// (`docs/plan-paint-vocabulary.md`).
 ///
@@ -528,6 +577,17 @@ pub const HONOURS_LIMITS: bool = cfg!(feature = "rich-style");
 /// instructions and +3–7% of its cycles for the per-child checks
 /// (`docs/plan-style-capabilities.md` T63.2).
 pub const HONOURS_MARGIN: bool = cfg!(feature = "margin");
+
+/// Whether this build honours a shadow's colour and offset
+/// ([`crate::style::Style::shadow_color`],
+/// [`crate::style::Style::shadow_offset`]) — M63/T63.6, behind
+/// `rich-style` as [`HONOURS_LIMITS`] is. Without it both are stored and
+/// not applied, and every shadow is painted as before M63: dropped by
+/// 0.35 × its spread, in [`crate::display::SHADOW_COLOR`]. Gated because
+/// materialising the offset cost the paint-only firmware +196 B of
+/// `.text`, past K63.2's 1% of its headline, though no firmware sets one
+/// (`docs/plan-style-capabilities.md` T63.6).
+pub const HONOURS_SHADOW_LOOK: bool = cfg!(feature = "rich-style");
 
 /// An offer less a margin on both axes — M63/T63.2. An unbounded axis
 /// stays unbounded.
@@ -965,7 +1025,8 @@ fn settle_limited(st: &mut [NodeState], i: usize, min_w: f32, max_w: f32, min_h:
 ///
 /// **Which fields it derives**: `fg`, `bg`, `border_color`, `radius`,
 /// `focus_ring`, `border_width`, `font_size`, `font_weight`,
-/// `line_height`, `fill`, `shadow`, `pad` and `disabled`, all from
+/// `line_height`, `fill`, `shadow` (with its colour and offset), `pad`
+/// and `disabled`, all from
 /// `style`. `bg` is [`shaded`]'s answer, so it follows the node's
 /// `pressed` and `hovered` bits and, while a transition runs, its
 /// [`NodeState::pointer_mix`] level (M86/T86.1). It reads `pointer_mix`
@@ -995,6 +1056,9 @@ pub fn record_painted(
         // M82/T82.3: the index; `ops::fill` fades the stops it resolves.
         st[i].fill = style.background_fill;
         st[i].shadow = style.shadow;
+        if HONOURS_SHADOW_LOOK && style.shadow > 0.0 {
+            stamp_shadow_look(st, i, style);
+        }
         st[i].pad = (style.padding.left, style.padding.top, style.padding.right, style.padding.bottom);
         return record(st, i, limits, size);
     }
@@ -1015,6 +1079,16 @@ pub fn record_painted(
     // M82/T82.3: the fill table index, for `ops::fill` at paint.
     st[i].fill = style.background_fill;
     st[i].shadow = style.shadow;
+    // M63/T63.6: the shadow's look, for `ops::shadow` at paint, where the
+    // build honours it — and **only for a node that has a shadow**, which
+    // `ops::shadow` is the only reader of. Copied for every node, the six
+    // bytes cost `crossover` +2.2–2.6% of its instructions, past K63.2's 2%;
+    // behind the spread, −0.2–0.4% (`docs/plan-style-capabilities.md`
+    // T63.6). A widget that paints a shadow its style does not have stamps
+    // the look itself ([`stamp_shadow_look`]).
+    if HONOURS_SHADOW_LOOK && style.shadow > 0.0 {
+        stamp_shadow_look(st, i, style);
+    }
     st[i].pad = (style.padding.left, style.padding.top, style.padding.right, style.padding.bottom);
     record(st, i, limits, size)
 }

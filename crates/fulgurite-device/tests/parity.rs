@@ -77,7 +77,7 @@ fn curved(p: &mut dyn Painter) {
 
 /// The capability features' commands.
 fn extras(p: &mut dyn Painter) {
-    p.shadow([20.0, 16.0, 100.0, 60.0], 8.0, 10.0);
+    p.shadow([20.0, 16.0, 100.0, 60.0], 8.0, 10.0, None, fulgurite::display::SHADOW_COLOR);
     p.rounded_rect([20.0, 16.0, 100.0, 60.0], Color(255, 255, 255, 255), 8.0);
     p.line(fulgurite::desc::Point { x: 10.0, y: 80.0 }, fulgurite::desc::Point { x: 150.0, y: 110.0 }, 3.0, INK);
     p.line(fulgurite::desc::Point { x: 120.0, y: 10.0 }, fulgurite::desc::Point { x: 120.0, y: 70.0 }, 1.0, RED);

@@ -918,17 +918,42 @@ fn t63_4_opacity_lowers() {
 /// offsets included, and today's one-length form still lowers (as the
 /// blur; `t62_4_a_misspelt_alias_suggests_the_property` holds it as
 /// `shadow`).
+///
+/// **The full form is three setters** (`lower::ALSO`): the blur through
+/// the row's `shadow`, then `shadow_offset` and `shadow_color`. The one
+/// length stays one `shadow`, so a sheet written before T63.6 keeps the
+/// drop of 0.35 × its blur. CSS's fourth length, the spread, is refused by
+/// name, and so is an offset the core cannot store.
 #[test]
-#[ignore = "red until T63.6"]
 fn t63_6_box_shadow_takes_an_offset_and_a_colour() {
-    for src in [
-        "#a { box-shadow: 0px 4px 8px rgb(0 0 0 / 30%); }",
-        "#a { box-shadow: -2px -2px 6px #000000; }",
-        "#a { box-shadow: 12px; }",
+    use crate::lower::Val;
+    let m = t63_methods(
+        "#a { box-shadow: 0px 4px 8px rgb(0 0 0 / 30%); }\n\
+         #b { box-shadow: -2px -2px 6px #000000; }\n\
+         #c { box-shadow: 12px; }\n\
+         #d { box-shadow: 3px 5px 7px; }\n\
+         #e { box-shadow: none; }",
+    );
+    println!("box-shadow lowers to {m:?}");
+    let full = ["shadow", "shadow_offset", "shadow_color"];
+    assert_eq!(m, [&full[..], &full[..], &["shadow"][..], &["shadow", "shadow_offset"][..], &["shadow"][..]]);
+    let s = compile("#a { box-shadow: -2px 4px 8px rgb(0 0 0 / 30%); }").expect("compiles");
+    let v: Vec<Val> = s.base[0].setters.iter().map(|x| x.value).collect();
+    println!("values {v:?}");
+    assert_eq!(v, [Val::F32(8.0), Val::Pair(-2.0, 4.0), Val::Color([0, 0, 0, 77])], "the terms went to the wrong setters");
+    for (src, says) in [
+        ("#a { box-shadow: 0px 4px 8px 2px #000000; }", "takes no spread"),
+        ("#a { box-shadow: 0.5px 4px 8px #000000; }", "whole px from -127 to 127"),
+        ("#a { box-shadow: 0px 128px 8px #000000; }", "whole px from -127 to 127"),
+        ("#a { box-shadow: 0px 4px -8px #000000; }", "not negative"),
+        ("#a { box-shadow: 0px 4px; }", "takes a blur in px"),
+        ("#a { box-shadow: inset 0px 4px 8px #000000; }", "no `inset`"),
+        ("#a { box-shadow: 0px 4px 8px $accent; }", "palette role"),
+        ("#a { box-shadow: 0px 4px 8px 2px; }", "takes no spread"),
     ] {
-        let m = t63_methods(src);
-        println!("{src}: {:?}", m[0]);
-        assert!(!m[0].is_empty(), "{src}: lowered to no setter");
+        t63_refused_for_its_value(src);
+        let e = compile(src).expect_err(src);
+        assert!(e.iter().any(|e| e.msg.contains(says)), "{src}: refused, but not saying {says:?}: {:?}", e.iter().map(|e| &e.msg).collect::<Vec<_>>());
     }
 }
 

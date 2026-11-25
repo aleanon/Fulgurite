@@ -107,7 +107,7 @@ fn a_rendered_frame_is_byte_identical_to_the_reference_paths() {
     let mut list = fulgurite::DisplayList::new();
     list.rect([3.0, 5.0, 190.0, 20.0], Color(200, 60, 60, 255));
     list.rounded_rect([7.0, 25.0, 180.0, 70.0], Color(40, 90, 200, 255), 9.0);
-    list.shadow([20.0, 30.0, 150.0, 60.0], 6.0, 5.0);
+    list.shadow([20.0, 30.0, 150.0, 60.0], 6.0, 5.0, None, fulgurite::display::SHADOW_COLOR);
     list.gradient(
         [5.0, 72.0, 195.0, 92.0],
         fulgurite::display::Stops::two(Color(255, 200, 0, 255), Color(0, 120, 255, 255)),

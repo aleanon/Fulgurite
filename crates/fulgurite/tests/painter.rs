@@ -31,8 +31,8 @@ impl Painter for Echo {
     fn rounded_rect(&mut self, r: [f32; 4], c: Color, radius: f32) {
         self.calls.push(format!("round {r:?} {c:?} {radius}"));
     }
-    fn shadow(&mut self, r: [f32; 4], radius: f32, spread: f32) {
-        self.calls.push(format!("shadow {r:?} {radius} {spread}"));
+    fn shadow(&mut self, r: [f32; 4], radius: f32, spread: f32, offset: Option<fulgurite::desc::Point>, c: Color) {
+        self.calls.push(format!("shadow {r:?} {radius} {spread} {offset:?} {c:?}"));
     }
     fn stroked_rect(&mut self, r: [f32; 4], c: Color, radius: f32, width: f32) {
         self.calls.push(format!("stroke {r:?} {c:?} {radius} {width}"));
@@ -52,7 +52,7 @@ fn draw(p: &mut dyn Painter) {
     p.push_clip(R);
     p.rect(R, RED);
     p.rounded_rect(R, RED, 4.0);
-    p.shadow(R, 4.0, 8.0);
+    p.shadow(R, 4.0, 8.0, None, fulgurite::display::SHADOW_COLOR);
     p.text(R, "hi", 16.0, RED);
     p.text_weighted(R, "bold", 16.0, 700.0, RED);
     p.pop_clip();
@@ -88,7 +88,7 @@ fn collecting_through_the_trait_equals_collecting_directly() {
     direct.push_clip(R);
     direct.rect(R, RED);
     direct.rounded_rect(R, RED, 4.0);
-    direct.shadow(R, 4.0, 8.0);
+    direct.shadow(R, 4.0, 8.0, None, fulgurite::display::SHADOW_COLOR);
     direct.text(R, "hi", 16.0, RED);
     direct.text_weighted(R, "bold", 16.0, 700.0, RED);
     direct.pop_clip();

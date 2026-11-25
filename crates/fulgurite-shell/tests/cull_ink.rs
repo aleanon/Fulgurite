@@ -257,7 +257,7 @@ fn rect_at<A: AppTrait>(h: &Host<A>, i: usize) -> Rect {
 /// it, and the band of the card above that the ink covers. Answers the
 /// band.
 fn card_setup(what: &str, rect: Rect, shadow: f32) -> Rect {
-    let ink = shadow_ink(rect, shadow);
+    let ink = shadow_ink(rect, shadow, None);
     println!("{what}: card rect {rect:?}, shadow {shadow}, ink {ink:?}, surface {SURFACE:?}");
     assert!(shadow > 0.0, "setup ({what}): the card casts no shadow");
     assert!(!meets(rect, SURFACE), "setup ({what}): the card's rect {rect:?} is on the surface");

@@ -195,7 +195,14 @@ impl<W: Widget> Node for Card<W> {
         let content =
             Size { w: c.w + me.padding.horizontal(), h: c.h + me.padding.vertical() };
         let s = fulgurite::ops::resolve_self(limits, &me, content);
-        fulgurite::ops::record_painted(st, i, limits, s, &me)
+        let s = fulgurite::ops::record_painted(st, i, limits, s, &me);
+        // An elevation paints a shadow whatever the style's spread is, so
+        // the look is stamped here: `record_painted` stamps it only for a
+        // node whose style has a shadow (M63/T63.6).
+        if self.elevation.is_some() {
+            fulgurite::ops::stamp_shadow_look(st, i, &me);
+        }
+        s
     }
 
     fn place(&mut self, origin: Point, style: &[Style], st: &mut [NodeState], i: usize) {
@@ -219,7 +226,10 @@ impl<W: Widget> Node for Card<W> {
             None => st[i].shadow,
         };
         if shadow > 0.0 {
-            out.shadow(r, st[i].radius, shadow);
+            // The elevation chooses the spread; the colour and offset are
+            // still the style's (M63/T63.6).
+            let (offset, color) = fulgurite::ops::shadow_look(&st[i]);
+            out.shadow(r, st[i].radius, shadow, offset, color);
         }
         fulgurite::ops::fill(st, i, out);
         out.rounded_rect(r, st[i].bg, st[i].radius);
@@ -835,9 +845,7 @@ impl<S: TextStorage> Node for Toast<S> {
             return;
         }
         let r = fulgurite::ops::rect_of(&st[i]);
-        if st[i].shadow > 0.0 {
-            out.shadow(r, st[i].radius, st[i].shadow);
-        }
+        fulgurite::ops::shadow(st, i, out);
         fulgurite::ops::fill(st, i, out);
         out.rounded_rect(r, st[i].bg, st[i].radius);
         fulgurite::ops::border(st, i, out);

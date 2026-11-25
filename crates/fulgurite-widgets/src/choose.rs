@@ -429,9 +429,7 @@ impl<const N: usize, S: TextStorage> Node for OptionList<N, S> {
         if r[2] <= r[0] || r[3] <= r[1] {
             return;
         }
-        if s.shadow > 0.0 {
-            out.shadow(r, s.radius, s.shadow);
-        }
+        fulgurite::ops::shadow(st, i, out);
         fulgurite::ops::fill(st, i, out);
         out.rounded_rect(r, s.bg, s.radius);
         fulgurite::ops::border(st, i, out);

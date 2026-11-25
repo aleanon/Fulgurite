@@ -293,6 +293,11 @@ fn the_every_variant_sheet_sets_every_variant_the_lowering_maps() {
             want(format!("setter {m} ({})", p.name), seen.iter().any(|(s, _)| *s == m));
         }
     }
+    // M63/T63.6: the setters a declaration calls beside its row's.
+    for a in lower::ALSO {
+        wanted += 1;
+        want(format!("setter {} ({})", a.also_setter, a.property), seen.iter().any(|(s, _)| *s == a.also_setter));
+    }
     println!("every-variant sheet: {} effective setters; {} of {wanted} wanted values set", seen.len(), wanted - missing.len());
     assert!(wanted >= 60, "setup: only {wanted} values wanted -- the mirrors or the table read empty");
     assert!(missing.is_empty(), "the every-variant sheet does not set: {}", missing.join(", "));

@@ -378,6 +378,70 @@ impl Margin {
     }
 }
 
+/// Where a node's drop shadow sits under its box — M63/T63.6
+/// (`docs/plan-style-capabilities.md`).
+///
+/// **[`ShadowOffset::DROP`] by default, which is what every shadow did
+/// before the field existed**: no horizontal offset and a downward drop of
+/// 0.35 × the shadow's spread, computed by the display list from the
+/// spread it is handed ([`crate::display::shadow_drop`]), so a tree that
+/// sets no offset paints the bytes it painted before, at every scale. Any
+/// other value is an offset in whole logical px, `-127` to `127` on each
+/// axis, which `.lss` spells as CSS's `box-shadow: <x> <y> <blur>
+/// <colour>`.
+///
+/// **Two bytes, because `Style` and [`crate::NodeState`] are per node**
+/// (K63.1): an `i8` per axis, with `y == i8::MIN` reserved as the drop.
+/// [`ShadowOffset::px`] rounds to whole px and saturates at ±127, so no
+/// value written in Rust reaches the reserved one; the `.lss` lowering
+/// refuses a fraction and a value past 127 at build time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShadowOffset {
+    x: i8,
+    y: i8,
+}
+
+impl Default for ShadowOffset {
+    fn default() -> Self {
+        ShadowOffset::DROP
+    }
+}
+
+impl ShadowOffset {
+    /// The drop every shadow had before M63/T63.6: 0.35 × the spread,
+    /// downward, resolved by the display list.
+    pub const DROP: ShadowOffset = ShadowOffset { x: 0, y: i8::MIN };
+
+    /// An offset of `x`, `y` logical px, each rounded to whole px and
+    /// saturating at ±127; a NaN is 0.
+    pub const fn px(x: f32, y: f32) -> ShadowOffset {
+        const fn one(v: f32) -> i8 {
+            // `as` saturates and maps NaN to 0; the clamp keeps `-128`, the
+            // drop's reserved `y`, out of reach.
+            let r = (if v >= 0.0 { v + 0.5 } else { v - 0.5 }) as i32;
+            (if r > 127 { 127 } else if r < -127 { -127 } else { r }) as i8
+        }
+        ShadowOffset { x: one(x), y: one(y) }
+    }
+
+    /// Whether this is [`ShadowOffset::DROP`].
+    #[inline]
+    pub const fn is_drop(&self) -> bool {
+        self.y == i8::MIN
+    }
+
+    /// The offset in logical px, or `None` for the drop — what
+    /// [`crate::Painter::shadow`] takes.
+    #[inline]
+    pub fn point(self) -> Option<crate::desc::Point> {
+        if self.is_drop() {
+            None
+        } else {
+            Some(crate::desc::Point { x: self.x as f32, y: self.y as f32 })
+        }
+    }
+}
+
 /// Cross-axis alignment of a container's children.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub enum Align {
@@ -534,8 +598,20 @@ pub struct Style {
     pub font_size: f32,
     /// Text weight, CSS-style: 400 regular, 700 bold.
     pub font_weight: f32,
-    /// Drop shadow spread in pixels; 0 is none.
+    /// Drop shadow spread in pixels — its blur, how far the falloff
+    /// reaches past the box; 0 is none.
     pub shadow: f32,
+    /// The shadow's colour — M63/T63.6. `Color(0, 0, 0, 80)` by default,
+    /// the colour every shadow had before the field existed; a transparent
+    /// one draws no shadow. Copied to [`crate::NodeState::shadow_color`]
+    /// for paint.
+    pub shadow_color: crate::display::Color,
+    /// Where the shadow sits — M63/T63.6 ([`ShadowOffset`]):
+    /// [`ShadowOffset::DROP`], today's 0.35 × spread downward, by default.
+    /// Copied to [`crate::NodeState::shadow_offset`] for paint. With
+    /// `shadow_color`, six bytes: `Style` grew 100 → 104 B
+    /// (`tests/cursor.rs`).
+    pub shadow_offset: ShadowOffset,
     /// How much darker this node's background goes while the pointer is
     /// down on it, 0.0–1.0 (C6). 0 is no feedback.
     ///
@@ -718,6 +794,8 @@ impl Default for Style {
             font_size: 16.0,
             font_weight: 400.0,
             shadow: 0.0,
+            shadow_color: crate::display::SHADOW_COLOR,
+            shadow_offset: ShadowOffset::DROP,
             pressed_dim: 0.0,
             hover_dim: 0.0,
             align: Align::Start,
@@ -1984,6 +2062,19 @@ pub struct Patch {
     pub font_size: Option<f32>,
     pub font_weight: Option<f32>,
     pub shadow: Option<f32>,
+    /// [`Style::shadow_color`] — M63/T63.6, applied only when
+    /// [`Patch::shadow_set`] has [`Patch::SHADOW_COLOR`]. A colour and a
+    /// bit, not an `Option<Color>`, and the offset beside it the same way,
+    /// so the two cost `Patch` seven bytes against `Patch`'s 168 B bound
+    /// (`tests/padding_longhands.rs`). Set it through the setters, which
+    /// keep the two in step.
+    pub shadow_color: crate::display::Color,
+    /// [`Style::shadow_offset`], applied only under
+    /// [`Patch::SHADOW_OFFSET`]; already whole px ([`ShadowOffset::px`]).
+    pub shadow_offset: ShadowOffset,
+    /// Which of [`Patch::shadow_color`] and [`Patch::shadow_offset`] this
+    /// patch sets.
+    pub shadow_set: u8,
     pub pressed_dim: Option<f32>,
     pub hover_dim: Option<f32>,
     pub border_width: Option<u8>,
@@ -2028,6 +2119,9 @@ impl Patch {
             font_size: None,
             font_weight: None,
             shadow: None,
+            shadow_color: crate::display::SHADOW_COLOR,
+            shadow_offset: ShadowOffset::DROP,
+            shadow_set: 0,
             pressed_dim: None,
             hover_dim: None,
             border_width: None,
@@ -2295,8 +2389,36 @@ impl Patch {
         self
     }
 
+    /// The drop shadow's spread — how far its falloff reaches past the
+    /// box, which CSS calls the blur. `.lss` `box-shadow: 12px`, or the
+    /// third length of `box-shadow: <x> <y> <blur> <colour>` (M63/T63.6).
     pub const fn shadow(mut self, spread: f32) -> Self {
         self.shadow = Some(spread);
+        self
+    }
+
+    /// [`Patch::shadow_set`]'s bit for the colour — M63/T63.6.
+    pub const SHADOW_COLOR: u8 = 1 << 0;
+    /// Its bit for the offset.
+    pub const SHADOW_OFFSET: u8 = 1 << 1;
+
+    /// The shadow's colour — M63/T63.6 ([`Style::shadow_color`]). Records
+    /// [`Fields::SHADOW`]. `.lss` spells it as the last term of
+    /// `box-shadow: <x> <y> <blur> <colour>`.
+    pub const fn shadow_color(mut self, c: crate::display::Color) -> Self {
+        self.shadow_color = c;
+        self.shadow_set |= Patch::SHADOW_COLOR;
+        self
+    }
+
+    /// The shadow's offset in logical px, rounded to whole px and saturating
+    /// at ±127 ([`ShadowOffset::px`]) — M63/T63.6, replacing the drop of
+    /// 0.35 × its spread. Records [`Fields::SHADOW`]. `.lss` spells it as
+    /// the first two terms of `box-shadow: <x> <y> <blur> <colour>`, and
+    /// refuses a fraction or a value past 127 rather than round it.
+    pub const fn shadow_offset(mut self, x: f32, y: f32) -> Self {
+        self.shadow_offset = ShadowOffset::px(x, y);
+        self.shadow_set |= Patch::SHADOW_OFFSET;
         self
     }
 
@@ -2460,6 +2582,16 @@ impl Patch {
         }
         if let Some(v) = self.shadow {
             s.shadow = v;
+        }
+        // Behind `rich-style` (`ops::HONOURS_SHADOW_LOOK`), as the paint
+        // that reads them is (M63/T63.6).
+        if crate::ops::HONOURS_SHADOW_LOOK && self.shadow_set != 0 {
+            if self.shadow_set & Patch::SHADOW_COLOR != 0 {
+                s.shadow_color = self.shadow_color;
+            }
+            if self.shadow_set & Patch::SHADOW_OFFSET != 0 {
+                s.shadow_offset = self.shadow_offset;
+            }
         }
         if let Some(v) = self.line_height {
             s.line_height = sixteenths(v);
@@ -2689,7 +2821,9 @@ impl Patch {
         if self.font_weight.is_some() {
             f |= Fields::FONT_WEIGHT.0;
         }
-        if self.shadow.is_some() {
+        // The colour and offset are the shadow's too (M63/T63.6): a kind
+        // that paints no shadow reads none of the three.
+        if self.shadow.is_some() || self.shadow_set != 0 {
             f |= Fields::SHADOW.0;
         }
         if self.pressed_dim.is_some() {

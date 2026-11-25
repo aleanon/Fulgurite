@@ -213,7 +213,7 @@ fn frame() -> DisplayList {
     // A quarter-pixel short of the card at the bottom, so the dropped
     // box's interior threshold (d = -1) falls on no pixel centre
     // (M91/T91.64, R-wgpu-16; `BASE_DISCRETE` says why).
-    l.shadow([160.0, 70.0, 230.0, 109.75], 8.0, 10.0);
+    l.shadow([160.0, 70.0, 230.0, 109.75], 8.0, 10.0, None, fulgurite::display::SHADOW_COLOR);
     l.rounded_rect([160.0, 70.0, 230.0, 110.0], Color(30, 38, 54, 255), 8.0);
     l.line(Point { x: 12.0, y: 90.0 }, Point { x: 70.0, y: 130.0 }, 3.0, Color(20, 160, 90, 255));
     l.gradient([80.0, 88.0, 140.0, 128.0], Stops::two(Color(255, 200, 0, 255), Color(200, 0, 120, 255)), GradShape::Linear { angle: 0.0 }, 0.0);
@@ -850,6 +850,49 @@ fn a_line_pitch_reaches_both_backends() {
     assert!(over <= bound(text), "the backends disagree on a pitched run: {over} px over 8");
 }
 
+
+/// **An offset, coloured shadow agrees across the backends** — M63/T63.6.
+///
+/// `Cmd::Shadow` did not change: the offset moves its rect in the display
+/// list and the colour was always the command's, so this sees a backend
+/// that ignores the command's colour (the 30% black every shadow had
+/// before T63.6) or draws at a rect of its own. The shadow region's own
+/// bound applies, and the GPU's ink is read as red over green at the
+/// offset side, so a grey shadow on one backend fails by name.
+#[test]
+fn an_offset_coloured_shadow_agrees_across_backends() {
+    let Some(mut g) = gpu() else { return };
+    let red = Color(210, 30, 30, 150);
+    let mut l = DisplayList::new();
+    l.shadow([40.0, 40.0, 120.0, 100.0], 8.0, 10.0, Some(Point { x: 14.0, y: -8.0 }), red);
+    let Cmd::Shadow { rect, color, .. } = l.cmds[0] else { panic!("setup: no shadow recorded") };
+    println!("setup: the shadow's rect {rect:?} (want [54, 32, 134, 92]), colour {color:?}");
+    assert_eq!((rect, color), ([54.0, 32.0, 134.0, 92.0], red), "setup: the list did not move or colour the shadow");
+    let mut c = canvas();
+    c.clear(PAGE);
+    c.render_scene(Scene::whole(&l, W, H));
+    g.clear(PAGE);
+    g.render_scene(Scene::whole(&l, W, H));
+    let gp = g.read_rgba();
+    let bbox = [40, 18, 150, 106];
+    let (over, worst) = region_over(&c.pixels, &gp, W, bbox, 8);
+    let shadow = REGIONS.iter().position(|r| r.name == "shadow").expect("a shadow region");
+    // The ring's right edge, past the box's own: (140, 62) is 6 px out.
+    let hue = |px: &[u8]| {
+        let i = ((62 * W + 139) * 4) as usize;
+        px[i] as i32 - px[i + 1] as i32
+    };
+    println!(
+        "offset shadow: {over} px over 8 (bound {}, the shadow region's), worst {worst}; red over green at (139, 62): cpu {}, gpu {} (page {})",
+        bound(shadow),
+        hue(&c.pixels),
+        hue(&gp),
+        PAGE.0 as i32 - PAGE.1 as i32
+    );
+    assert!(hue(&c.pixels) > 10, "setup: the canvas did not ink the shadow red where the offset puts it");
+    assert!(hue(&gp) > 10, "the GPU did not ink the shadow in its colour where the offset puts it");
+    assert!(over <= bound(shadow), "the backends disagree on an offset, coloured shadow: {over} px over 8");
+}
 
 /// **Both backends paint shaped** — M81/T81.3 (`docs/plan-shaped-paint.md`).
 ///

@@ -1041,13 +1041,23 @@ impl<R: Retention> Painter for Recording<'_, R> {
     /// A shadow inks past its own rect: the falloff reaches `spread`
     /// beyond it, and repainting only the rect would leave a ring of the
     /// old shadow behind.
-    fn shadow(&mut self, rect: Rect, radius: f32, spread: f32) {
+    ///
+    /// The colour and the offset are signed with it (M63/T63.6): before
+    /// they were the style's, every shadow was the same 30% black, and a
+    /// node whose shadow changed colour or moved would have re-signed as
+    /// clean and kept its old pixels.
+    fn shadow(&mut self, rect: Rect, radius: f32, spread: f32, offset: Option<crate::desc::Point>, color: Color) {
         let mut h = h_rect(fold(0, 4), rect);
         h = fold(h, radius.to_bits() as u64);
         h = fold(h, spread.to_bits() as u64);
-        // The drop included — M57/A14 (`crate::display::shadow_ink`).
-        self.ret.observe(h, crate::display::shadow_ink(rect, spread));
-        self.inner.shadow(rect, radius, spread);
+        h = fold(h, u32::from_be_bytes([color.0, color.1, color.2, color.3]) as u64);
+        if let Some(o) = offset {
+            h = fold(h, ((o.x.to_bits() as u64) << 32) | o.y.to_bits() as u64);
+        }
+        // The drop or the offset included — M57/A14, M63/T63.6
+        // (`crate::display::shadow_ink`).
+        self.ret.observe(h, crate::display::shadow_ink(rect, spread, offset));
+        self.inner.shadow(rect, radius, spread, offset, color);
     }
 
     fn line(

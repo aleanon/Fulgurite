@@ -175,6 +175,8 @@ fn set(p: Patch, method: &str, v: Val) -> Patch {
         ("font_size", Val::F32(x)) => p.font_size(x),
         ("font_weight", Val::F32(x)) => p.font_weight(x),
         ("shadow", Val::F32(x)) => p.shadow(x),
+        ("shadow_offset", Val::Pair(x, y)) => p.shadow_offset(x, y),
+        ("shadow_color", Val::Color(c)) => p.shadow_color(colour(c)),
         ("pressed_dim", Val::F32(x)) => p.pressed_dim(x),
         ("hover_dim", Val::F32(x)) => p.hover_dim(x),
         ("line_height", Val::F32(x)) => p.line_height(x),

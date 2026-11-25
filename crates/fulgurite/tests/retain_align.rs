@@ -32,7 +32,7 @@ impl Painter for Null {
     fn rect(&mut self, _: Rect, _: Color) {}
     fn text_spaced(&mut self, _: Rect, _: &str, _: f32, _: f32, _: u8, _: Color) {}
     fn rounded_rect(&mut self, _: Rect, _: Color, _: f32) {}
-    fn shadow(&mut self, _: Rect, _: f32, _: f32) {}
+    fn shadow(&mut self, _: Rect, _: f32, _: f32, _: Option<fulgurite::desc::Point>, _: fulgurite::display::Color) {}
     fn stroked_rect(&mut self, _: Rect, _: Color, _: f32, _: f32) {}
     fn push_clip(&mut self, _: Rect) {}
     fn pop_clip(&mut self) {}

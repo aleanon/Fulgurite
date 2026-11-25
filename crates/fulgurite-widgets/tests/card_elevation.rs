@@ -38,3 +38,33 @@ fn each_level_draws_its_own_elevation() {
     assert_eq!((got[2].0, got[3].0, got[4].0), (Some(4.0), Some(8.0), Some(16.0)), "levels 1..=3");
     assert!(got[2..].iter().all(|g| g.1 == 0), "a raised card is outlined too");
 }
+
+/// **An elevation paints in the style's shadow colour even where the
+/// style has no shadow of its own** — M63/T63.6. `record_painted` stamps a
+/// shadow's colour and offset only for a node whose style has a spread
+/// (`ops::stamp_shadow_look`, which K63.2 asked for), and a card's
+/// elevation draws a spread its style does not have: so the card stamps
+/// the look itself, or a `shadow: 0` card at elevation 2 paints with the
+/// state's empty colour, which the list drops as transparent.
+#[test]
+fn an_elevation_paints_its_styles_shadow_colour_without_a_style_shadow() {
+    let mut c = Card::new(Label::<&'static str>::default());
+    c.elevation = Some(2);
+    let red = fulgurite::Color(200, 0, 0, 90);
+    let mut styles: Vec<_> = <Card<Label> as Widget>::SEEDS.iter().map(|s| s.style(&fulgurite::style::Palette::LIGHT)).collect();
+    styles[0].shadow = 0.0;
+    styles[0].shadow_color = red;
+    let mut st = vec![NodeState::default(); <Card<Label> as Widget>::NODE_COUNT];
+    let mut m = fulgurite::cx::BlockMetrics;
+    let mut cx = fulgurite::LayoutCx::new(&mut m);
+    c.layout(&mut cx, Constraints { min_w: 0.0, max_w: 300.0, min_h: 0.0, max_h: 200.0 }, &styles, &mut st, 0);
+    c.place(Point { x: 20.0, y: 20.0 }, &styles, &mut st, 0);
+    let mut list = DisplayList::new();
+    c.paint(&st, 0, &mut list);
+    let shadow = list.cmds.iter().find_map(|c| match c {
+        Cmd::Shadow { spread, color, .. } => Some((*spread, *color)),
+        _ => None,
+    });
+    println!("style shadow 0, elevation 2: {shadow:?} (want spread 8 in {red:?})");
+    assert_eq!(shadow, Some((8.0, red)), "the elevation's shadow was dropped or lost its style's colour");
+}

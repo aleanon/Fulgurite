@@ -495,6 +495,11 @@ fn val(v: &Val) -> Ts2 {
             quote!(#l)
         }
         Val::Bool(b) => quote!(#b),
+        // M63/T63.6: a two-argument setter, `.shadow_offset(x, y)`.
+        Val::Pair(x, y) => {
+            let (x, y) = (f32_lit(x), f32_lit(y));
+            quote!(#x, #y)
+        }
         Val::Millis(x) => {
             let l = Literal::u16_suffixed(x);
             quote!(#l)

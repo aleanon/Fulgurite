@@ -1231,6 +1231,36 @@ impl Cmd {
     }
 }
 
+/// The colour every shadow had before M63/T63.6, and still has by
+/// default ([`crate::style::Style::shadow_color`]): about 30% black.
+pub const SHADOW_COLOR: Color = Color(0, 0, 0, 80);
+
+/// The rect a shadow of `spread` under `rect` is drawn around: moved by
+/// `offset` when the node's style gave one (M63/T63.6), and otherwise
+/// **dropped by a third of its spread**, like light from above — what every
+/// shadow did before, computed here from the spread this painter was
+/// handed, so a scaled list drops it exactly as it always did.
+pub fn shadow_drop(rect: Rect, spread: f32, offset: Option<Point>) -> Rect {
+    match offset {
+        None => [rect[0], rect[1] + spread * 0.35, rect[2], rect[3] + spread * 0.35],
+        Some(o) => [rect[0] + o.x, rect[1] + o.y, rect[2] + o.x, rect[3] + o.y],
+    }
+}
+
+/// **Everything a shadow of `spread` under `rect` can touch** — M57/A14.
+///
+/// The drop or the offset above (M63/T63.6), then the spread on every
+/// side. Retention's damage for a shadow was the *undropped* rect inflated by the spread, so the lowest
+/// third of every shadow was outside it: a popup that shrank left the
+/// bottom of its old shadow on screen as a few grey rows
+/// (`docs/widget-audit.md`, Combobox). One function, used by both the
+/// list that draws the shadow and the recording that damages it, so the
+/// two cannot drift apart again.
+pub fn shadow_ink(rect: Rect, spread: f32, offset: Option<Point>) -> Rect {
+    let r = shadow_drop(rect, spread, offset);
+    [r[0] - spread, r[1] - spread, r[2] + spread, r[3] + spread]
+}
+
 /// Where a widget's `paint` puts what it draws — M10a.
 ///
 /// `Node::paint` writes through this rather than into a concrete
@@ -1252,26 +1282,6 @@ impl Cmd {
 /// can assign; an immediate-mode implementation has nowhere to intern
 /// it. So the trait takes the bytes and `DisplayList`'s impl does the
 /// interning it already did.
-/// The rect a shadow of `spread` under `rect` is drawn around: dropped
-/// by a third of its spread, like light from above.
-pub fn shadow_drop(rect: Rect, spread: f32) -> Rect {
-    [rect[0], rect[1] + spread * 0.35, rect[2], rect[3] + spread * 0.35]
-}
-
-/// **Everything a shadow of `spread` under `rect` can touch** — M57/A14.
-///
-/// The drop above, then the spread on every side. Retention's damage for
-/// a shadow was the *undropped* rect inflated by the spread, so the lowest
-/// third of every shadow was outside it: a popup that shrank left the
-/// bottom of its old shadow on screen as a few grey rows
-/// (`docs/widget-audit.md`, Combobox). One function, used by both the
-/// list that draws the shadow and the recording that damages it, so the
-/// two cannot drift apart again.
-pub fn shadow_ink(rect: Rect, spread: f32) -> Rect {
-    let r = shadow_drop(rect, spread);
-    [r[0] - spread, r[1] - spread, r[2] + spread, r[3] + spread]
-}
-
 pub trait Painter {
     fn rect(&mut self, rect: Rect, color: Color);
     /// A text run at a line pitch of `line_height` sixteenths of `size`,
@@ -1294,7 +1304,17 @@ pub trait Painter {
         self.text_spaced(rect, s, size, weight, 0, color);
     }
     fn rounded_rect(&mut self, rect: Rect, color: Color, radius: f32);
-    fn shadow(&mut self, rect: Rect, radius: f32, spread: f32);
+    /// A drop shadow under `rect`: `spread` px of falloff (the blur),
+    /// corners of `radius`, in `color`, moved by `offset` — or, for `None`,
+    /// dropped by 0.35 × `spread` ([`shadow_drop`]) — M63/T63.6.
+    ///
+    /// **Required, and the colour and offset are its own parameters**, for
+    /// [`Painter::stroked_rect`]'s reason: before M63 this took neither and
+    /// the list hard-coded 30% black, so nothing above it could set them. A
+    /// wrapper forwards all five; one that scales (`Scaled`) scales the
+    /// offset with the rect, and leaves `None` for the list it wraps to
+    /// drop from the spread it scaled.
+    fn shadow(&mut self, rect: Rect, radius: f32, spread: f32, offset: Option<Point>, color: Color);
     /// A border: an inset stroked rounded rect (M27/T27.1).
     ///
     /// **Required, deliberately, and this is the one design note worth
@@ -1682,14 +1702,18 @@ impl DisplayList {
     /// stepping outward, darkest nearest the box. Cheap, and reads as a
     /// blur at the sizes a card uses; a renderer with a real blur may
     /// collapse these later.
-    pub fn shadow(&mut self, rect: Rect, radius: f32, spread: f32) {
-        if !has_area(rect) || spread <= 0.0 {
+    ///
+    /// Moved by `offset`, or for `None` dropped a little, like light from
+    /// above ([`shadow_drop`]); `color` at the edge — [`SHADOW_COLOR`], about
+    /// 30% black, unless the style chose one (M63/T63.6). A transparent
+    /// colour records nothing, as [`DisplayList::stroked_rect`] does. The
+    /// renderer owns the falloff curve.
+    pub fn shadow(&mut self, rect: Rect, radius: f32, spread: f32, offset: Option<Point>, color: Color) {
+        if !has_area(rect) || spread <= 0.0 || color.3 == 0 {
             return;
         }
-        // Dropped a little, like light from above; ~30% black at the
-        // edge. The renderer owns the falloff curve.
-        let r = shadow_drop(rect, spread);
-        self.cmds.push(Cmd::Shadow { rect: r, color: Color(0, 0, 0, 80), radius, spread });
+        let r = shadow_drop(rect, spread, offset);
+        self.cmds.push(Cmd::Shadow { rect: r, color, radius, spread });
     }
 
     /// A backdrop filter, dropped only when it has **no area**.
@@ -2128,10 +2152,14 @@ impl Painter for Scaled<'_> {
         // 2x display would be half as thick as everything around it.
         self.inner.stroked_rect(r, color, radius * self.scale, width * self.scale);
     }
-    fn shadow(&mut self, rect: Rect, radius: f32, spread: f32) {
+    fn shadow(&mut self, rect: Rect, radius: f32, spread: f32, offset: Option<Point>, color: Color) {
         let r = self.r(rect);
         let (radius, spread) = (radius * self.scale, spread * self.scale);
-        self.inner.shadow(r, radius, spread);
+        // The offset is a length and scales; the drop is left to the list,
+        // which drops from the spread scaled here, as it always did.
+        let k = self.scale;
+        let offset = offset.map(|o| Point { x: o.x * k, y: o.y * k });
+        self.inner.shadow(r, radius, spread, offset, color);
     }
     fn line(&mut self, a: Point, b: Point, width: f32, color: Color) {
         let k = self.scale;
@@ -2253,8 +2281,8 @@ impl Painter for DisplayList {
     fn stroked_rect(&mut self, rect: Rect, color: Color, radius: f32, width: f32) {
         DisplayList::stroked_rect(self, rect, color, radius, width)
     }
-    fn shadow(&mut self, rect: Rect, radius: f32, spread: f32) {
-        DisplayList::shadow(self, rect, radius, spread)
+    fn shadow(&mut self, rect: Rect, radius: f32, spread: f32, offset: Option<Point>, color: Color) {
+        DisplayList::shadow(self, rect, radius, spread, offset, color)
     }
     fn line(&mut self, a: Point, b: Point, width: f32, color: Color) {
         DisplayList::line(self, a, b, width, color)

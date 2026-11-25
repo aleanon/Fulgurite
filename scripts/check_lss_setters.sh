@@ -30,7 +30,9 @@ def block(src, start):
 
 rc = 0
 setters = set(re.findall(r"pub const fn (\w+)\(mut self", block(style, "impl Patch {")))
-table = set(re.findall(r'\bsetter: "(\w+)"', lower)) | set(re.findall(r'role_setter: Some\("(\w+)"\)', lower))
+# M63/T63.6: `ALSO`'s rows, the setters a declaration calls beside its own.
+table = (set(re.findall(r'\bsetter: "(\w+)"', lower)) | set(re.findall(r'role_setter: Some\("(\w+)"\)', lower))
+         | set(re.findall(r'\balso_setter: "(\w+)"', lower)))
 missing, extra = sorted(setters - table), sorted(table - setters)
 print(f"lss-setters: Patch has {len(setters)} setters, the .lss table names {len(table)}; "
       f"without a declaration: {missing} (bound []), naming no setter: {extra} (bound [])")

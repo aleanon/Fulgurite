@@ -607,6 +607,118 @@ damage includes the offset shadow, which M40's damage oracle checks.
 **Injection:** leave the offset out of the damage rect; a moved card
 leaves a stale shadow, and the oracle names it.
 
+**Built 2026-11-25.** `Style::shadow_color` and `Style::shadow_offset`
+(`style::ShadowOffset`: an `i8` an axis, whole px from -127 to 127, with
+`y == i8::MIN` reserved as **the drop**, today's 0.35 × spread downward,
+which is the default), copied to `NodeState` for paint and handed to
+`Painter::shadow(rect, radius, spread, offset, color)`, now required, with
+the offset as `Option<Point>`: `None` reaches the list, which drops from
+the spread it was handed, so `Scaled` drops as it always did to the bit
+(at 1.5× the logical drop scaled is a different `f32`, and the gate pins
+it). `display::SHADOW_COLOR` is the old hard-coded 30% black;
+`display::shadow_drop` and `display::shadow_ink` take the offset, so paint
+and retention's damage still share one function, and `Recording` signs
+the colour and offset. `Cmd::Shadow` did not change, so neither renderer
+did: a GPU parity case under lavapipe holds the canvas and the GPU to the
+shadow region's bound (0 px over 8). `ops::shadow` paints a node's own
+shadow for the derive, `Repeat` and the six widget paints with a panel; `Card`'s
+elevation stamps the look itself (`ops::stamp_shadow_look`).
+
+- **`.lss`:** `box-shadow: 12px` lowers as before, to `shadow` alone, as the
+  blur, so a sheet written before T63.6 keeps the drop; `box-shadow: <x>
+  <y> <blur> [<colour>]` lowers to `shadow`, `shadow_offset` and
+  `shadow_color`, the two extra setters through a second table beside
+  `PROPERTIES` (`lower::ALSO`, `also_setter:` rows that
+  `scripts/check_lss_setters.sh` reads, with a plant), and `none` to
+  `shadow(0)`. **The blur is the renderer's `spread`**, how far the falloff
+  reaches; CSS's fourth length, which grows the box before blurring, is
+  refused by name ("takes no spread (CSS's fourth length)"), and so are a
+  fractional or out-of-range offset, a negative blur, `inset` and a palette
+  role (there is no role setter for the colour; the `Patch` had 8 B left).
+- **Sizes (K63.1, Q2, Q3):** `Style` 100 → **104 B** (104 used, bound 108),
+  `NodeState` 88 → **96 B** (94 used, bound 96), `Patch` 160 → **168 B** on
+  the host (bound 168: a colour, an offset and a mask byte in the 2 B of
+  tail padding and 8 B left); 200 B per node, 19.5 KB per 100 nodes against
+  24 KB. **T63.3 and T63.4 have 4 B of `Style`, 2 of `NodeState` and none
+  of `Patch` left**: a `Patch` field for either must be recovered from an
+  existing one.
+- **The firmware arm fired first, and is behind `rich-style` for it**
+  (`ops::HONOURS_SHADOW_LOOK`, T63.1's mechanism): with the look honoured,
+  the paint-only firmware grew +196 B, 1.76% off its headline against
+  K63.2's 1%, though no firmware sets an offset. Gated, the firmware stores
+  the look and paints the drop in 30% black, and the fixture's `Checksum`
+  folds an offset only where one can arrive (folding a `None` cost 70 B).
+  `ops::shadow` is `#[inline(always)]`: out of line it cost the paint-only
+  firmware 46 B more. On `size` against `87ac905c`: `firmware` +30 B
+  (headline 0.78% off), `firmware_interactive` **+122** (K4, bound 550),
+  `firmware_bind` +334, `firmware_cascade` +12 (its delta 2,262 B of 2,304,
+  so `scripts/check_text.sh`'s bound did not move), `firmware_timer` +182,
+  `firmware_partial` +264; `.rodata` +24 B on the two firmwares with a
+  sheet, +0 on the rest. A control with the same bytes on the three structs
+  and no code reads +32, +88, +276, −82, +120 and +72: the bind and timer
+  growth is the structs' size. `just stack`: cold frame 1,320 → 1,328 B,
+  warm 1,152 → 1,160, chain sheet 624 → 632, timer session 1,472 → 1,488
+  (bound 4,096). `scripts/check_bss.sh` green.
+- **K63.2 on the counters (§8.6's reading): holds, after one recovery.**
+  Copying the look for every node in `record_painted` cost `crossover`
+  +2.23% (`10/static`), +2.34% (`either45/static`), +2.41% (`1k/static`)
+  and +2.59% (`1k/wrap+grid+stack`) of its instructions, past the 2% — more
+  than the control's +1.2–1.5% from the bytes alone. The copy is now behind
+  the node's spread, and `ops::shadow` is its only reader. User-mode
+  `cpu_core`, pinned, ASLR off, the minimum of two runs (the counts repeat
+  to the instruction):
+
+  | row, iterations | parent | control (bytes, no code) | T63.6 |
+  |---|---:|---:|---:|
+  | `crossover` `10/static`, 2 M | 7.551 G | 7.639 G, +1.17% | 7.519 G, **−0.42%** |
+  | `crossover` `either45/static`, 1 M | 9.101 G | 9.222 G, +1.33% | 9.084 G, **−0.18%** |
+  | `crossover` `1k/static`, 50 k | 18.655 G | 18.907 G, +1.35% | 18.611 G, **−0.24%** |
+  | `crossover` `1k/wrap+grid+stack`, 50 k | 17.687 G | 17.943 G, +1.45% | 17.641 G, **−0.26%** |
+  | `grid`, 20,001 forced `mark_all` frames | 37.262 G | 37.544 G, +0.76% | 37.269 G, **+0.02%** |
+  | `cascade` `k62.2 Named10 111 simple`, 20 k | 146.598 G | 147.037 G, +0.30% | 147.739 G, **+0.78%** |
+
+- **The timings, printed beside the control, move where the counts do
+  not** (eight runs a side, the three builds interleaved run by run under
+  `just bench-lock`, 1-minute load 7.0–16.5, LOADED). Median (spread) and
+  ratio to the parent:
+
+  | row | parent | control | T63.6 |
+  |---|---|---|---|
+  | `crossover` `10/static` | 144.71 (142.52–147.72) | 143.52, ×0.992 | 148.73, ×1.028 |
+  | `crossover` `either45/static` | 343.53 (333.72–553.32) | 343.03, ×0.999 | 363.61, **×1.058** |
+  | `crossover` `1k/static` | 13,707 (13,388–32,351) | 13,531, ×0.987 | 14,371, ×1.048 |
+  | `crossover` `1k/wrap+grid+stack` | 13,372 (13,098–16,169) | 13,426, ×1.004 | 13,680, ×1.023 |
+  | `grid` `mark_all` layout (µs) | 20.79 (20.34–38.52) | 20.77, ×0.999 | 21.07, ×1.013 |
+  | `grid` `mark_all` pump (µs) | 82.79 (80.43–149.40) | 82.88, ×1.001 | 82.17, ×0.992 |
+  | `cascade` `k62.2` | 113,655 (112,230–140,731) | 111,328, ×0.980 | 110,431, ×0.972 |
+
+  `perf stat`'s cycles agree (+2.0% `10/static`, +5.6% `either45`, +2.8%
+  `1k/static`, the control −1.3% to +0.3%) with 0.2–0.4% fewer
+  instructions: T63.2's front-end shape again, the derived bodies' code
+  placed differently. By §8.6's reading this is not a firing, and it is
+  recorded for the coordinator rather than judged.
+- **Injections, each red by name and restored green.** `Recording`
+  damaging without the offset: `a_shrinking_offset_shadow_leaves_nothing_behind`
+  "height 120: the old shadow was left behind" (2,968 px); not signing the
+  colour, or the offset: "a shadow that changed its colour (its offset) was
+  not repainted"; the list dropping the offset: the ink "moved by (0.000,
+  0.000)" for (14, -9), and 572 stale px; the list hard-coding the colour:
+  "does not ink in its style's colour: red -1.9, default -1.9" (48.5 when
+  right); `Deferring` forwarding the drop and 30% black: "first difference
+  at Some(6)"; `Scaled` not scaling the offset: `[17, 45, 97, 125]` for
+  `[14, 50, 94, 130]`; `Scaled` resolving the drop itself: 3.6750002 for
+  3.675; `record_painted` not stamping: the setup's "inked 0"; not stamping
+  the offset alone, or `apply_to` ignoring the mask: "moved by (0.000,
+  0.000)"; `Card` not stamping: `None` for `Some((8.0, red))`; the GPU
+  hard-coding 30% black: "the GPU did not ink the shadow in its colour";
+  the run-time reader swapping `x` and `y`: `lss_parity.rs` "rule 60
+  differs"; the every-variant sheet without the full form: "does not set:
+  setter shadow_offset (box-shadow), setter shadow_color"; the lowering
+  taking an offset past 127: `t63_6` red on `0px 128px`; the `ALSO` row
+  dropped: the plant `lss-also-setter-dropped`. The ink gate measures its
+  own centroid within ±0.5 px: (+0.000, +0.000), (+0.046, +0.000) and
+  (+0.000, +0.000) for its three offsets.
+
 ### T63.7 — docs
 
 - The book's styling chapter (each property by anchor).

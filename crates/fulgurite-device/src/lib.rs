@@ -686,22 +686,23 @@ impl<P: Pixel, T: TextPaint> Painter for Band<'_, P, T> {
         }
     }
 
-    fn shadow(&mut self, rect: Rect, radius: f32, spread: f32) {
-        if !has_area(rect) || spread <= 0.0 {
+    fn shadow(&mut self, rect: Rect, radius: f32, spread: f32, offset: Option<Point>, color: Color) {
+        if !has_area(rect) || spread <= 0.0 || color.3 == 0 {
             return;
         }
         #[cfg(feature = "shadow")]
         {
-            // Dropped and coloured as the display list records it.
-            let shape = fulgurite::display::shadow_drop(rect, spread);
+            // Moved (or dropped) and coloured as the display list records
+            // it (M63/T63.6).
+            let shape = fulgurite::display::shadow_drop(rect, spread, offset);
             let reach = [shape[0] - spread, shape[1] - spread, shape[2] + spread, shape[3] + spread];
             if let Some(r) = clipped(reach, self.clip.as_slice()) {
-                self.shadow_within(shape, r, Color(0, 0, 0, 80), radius, spread);
+                self.shadow_within(shape, r, color, radius, spread);
             }
         }
         #[cfg(not(feature = "shadow"))]
         {
-            let _ = radius;
+            let _ = (radius, offset);
             self.uncarried += 1;
         }
     }

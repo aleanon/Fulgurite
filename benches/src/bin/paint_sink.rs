@@ -58,8 +58,8 @@ impl<P: Painter + ?Sized> Painter for Fwd<'_, P> {
     fn rounded_rect(&mut self, rect: Rect, color: Color, radius: f32) {
         self.0.rounded_rect(rect, color, radius)
     }
-    fn shadow(&mut self, rect: Rect, radius: f32, spread: f32) {
-        self.0.shadow(rect, radius, spread)
+    fn shadow(&mut self, rect: Rect, radius: f32, spread: f32, offset: Option<fulgurite::desc::Point>, color: fulgurite::display::Color) {
+        self.0.shadow(rect, radius, spread, offset, color)
     }
     fn stroked_rect(&mut self, rect: Rect, color: Color, radius: f32, width: f32) {
         self.0.stroked_rect(rect, color, radius, width)

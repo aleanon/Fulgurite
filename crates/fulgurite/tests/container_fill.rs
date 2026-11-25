@@ -51,8 +51,8 @@ impl Painter for Counting {
         self.rounded_calls += 1;
         self.list.rounded_rect(rect, color, radius);
     }
-    fn shadow(&mut self, rect: Rect, radius: f32, spread: f32) {
-        self.list.shadow(rect, radius, spread);
+    fn shadow(&mut self, rect: Rect, radius: f32, spread: f32, offset: Option<fulgurite::desc::Point>, color: fulgurite::display::Color) {
+        self.list.shadow(rect, radius, spread, offset, color);
     }
     fn stroked_rect(&mut self, rect: Rect, color: Color, radius: f32, width: f32) {
         self.list.stroked_rect(rect, color, radius, width);

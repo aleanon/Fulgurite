@@ -363,7 +363,11 @@ What v1 accepts:
   lint as doing nothing when it does not), `spacing`, `align`,
   `visible`, `disabled`, `cursor`,
   `focus-ring`, `color`, `background`, `border-width`, `border-color`,
-  `border-radius`, `font-size`, `font-weight`, `box-shadow`, `hover-dim`,
+  `border-radius`, `font-size`, `font-weight`, `box-shadow` (one length,
+  the blur, dropped below the box as every shadow is by default; or CSS's
+  `<x> <y> <blur> <colour>`, the offset in whole px from -127 to 127 and
+  the colour optional; `none`; CSS's fourth length, the spread, is
+  refused, because the blur is what this renderer spreads), `hover-dim`,
   `pressed-dim`, `line-height` (a bare ratio, `1.5`), `text-overflow`
   (`wrap`, `clip` or `ellipsis`), `background-fill` (a fill table index,
   a bare number, `1`), `transition-duration` (how long the hover and

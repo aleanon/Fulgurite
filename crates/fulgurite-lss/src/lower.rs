@@ -203,6 +203,9 @@ pub enum Val {
     /// `transition-duration` — M86/T86.1: whole milliseconds, a multiple
     /// of 10 from 0 to 2,550, for `Patch::transition_ms`.
     Millis(u16),
+    /// Two `f32`s for a two-argument setter — M63/T63.6: a shadow's
+    /// `x` and `y` offset in whole px, for `Patch::shadow_offset`.
+    Pair(f32, f32),
 }
 
 /// `fulgurite::style::Length`.
@@ -357,6 +360,17 @@ pub enum Takes {
     /// M86/T86.1. Refused rather than rounded, because the setter would
     /// round it to tens of ms and the sheet would not say what it does.
     Millis,
+    /// `box-shadow` — M63/T63.6: one length (`12px`, the blur, with
+    /// today's drop of 0.35 × it), `none`, or CSS's `<x> <y> <blur>
+    /// [<colour>]`. The second form lowers to three setters, not one
+    /// ([`ALSO`]): `shadow` for the blur, `shadow_offset`, and
+    /// `shadow_color` when a colour is written. **CSS's fourth length, the
+    /// spread, is refused by name**: the renderer grows no box before
+    /// blurring, and its `spread` is CSS's blur. The offsets are whole px
+    /// from -127 to 127, which is what the core stores
+    /// (`fulgurite::style::ShadowOffset`); the blur is not negative; the
+    /// colour is a literal or a colour function, not a palette role.
+    BoxShadow,
 }
 
 impl Takes {
@@ -387,6 +401,10 @@ impl Takes {
             Takes::Millis => "a duration in ms, a multiple of 10 from 0 to 2550, like `150ms`",
             Takes::Limit => "a whole number of px from 1 to 65535, like `320px`, or `none`",
             Takes::Ratio => "a ratio: `16 / 9`, a positive number like `1.5`, or `auto`",
+            Takes::BoxShadow => {
+                "a blur in px, like `12px`, `none`, or `<x> <y> <blur> <colour>`: whole px from -127 to 127 for \
+                 the offset, a blur not negative, like `0px 4px 8px rgb(0 0 0 / 30%)`"
+            }
         }
     }
 }
@@ -444,7 +462,9 @@ pub const PROPERTIES: &[Property] = &[
     Property { name: "border-radius", setter: "radius", role_setter: None, takes: Takes::Px },
     Property { name: "font-size", setter: "font_size", role_setter: None, takes: Takes::Px },
     Property { name: "font-weight", setter: "font_weight", role_setter: None, takes: Takes::Number },
-    Property { name: "box-shadow", setter: "shadow", role_setter: None, takes: Takes::Px },
+    // M63/T63.6: one length (the blur, dropped as before) or CSS's
+    // `<x> <y> <blur> <colour>`, which also calls `ALSO`'s setters.
+    Property { name: "box-shadow", setter: "shadow", role_setter: None, takes: Takes::BoxShadow },
     Property { name: "pressed-dim", setter: "pressed_dim", role_setter: None, takes: Takes::Number },
     Property { name: "hover-dim", setter: "hover_dim", role_setter: None, takes: Takes::Number },
     Property { name: "disabled", setter: "disabled", role_setter: None, takes: Takes::Bool },
@@ -460,6 +480,30 @@ pub const PROPERTIES: &[Property] = &[
     // M86/T86.1: CSS's name. One duration for hover, press and the focus
     // ring alike; there is no `transition-property` or timing function.
     Property { name: "transition-duration", setter: "transition_ms", role_setter: None, takes: Takes::Millis },
+];
+
+/// A setter a property calls **beside** its own [`Property::setter`] —
+/// M63/T63.6.
+#[derive(Clone, Copy, Debug)]
+pub struct Also {
+    /// The `.lss` name, a [`PROPERTIES`] row's.
+    pub property: &'static str,
+    /// The further `Patch` setter it may call.
+    pub also_setter: &'static str,
+}
+
+/// **The setters a declaration calls beyond its row's one** — M63/T63.6.
+///
+/// [`PROPERTIES`] maps a property to one setter, and every other property
+/// lowers to exactly that call. `box-shadow`'s full form sets three
+/// fields, so its blur goes through the row's `shadow` and its offset and
+/// colour through these. One entry per line in this exact shape:
+/// `scripts/check_lss_setters.sh` reads the `also_setter:` strings beside
+/// the table's, and `tests/lss_parity.rs` requires the every-variant sheet
+/// to set each one.
+pub const ALSO: &[Also] = &[
+    Also { property: "box-shadow", also_setter: "shadow_offset" },
+    Also { property: "box-shadow", also_setter: "shadow_color" },
 ];
 
 /// What an alias tells the author — M62/T62.4.
@@ -879,9 +923,7 @@ impl<'a> Lower<'a> {
     fn rule(&mut self, r: &ast::Rule, out: &mut Vec<Rule>) {
         let mut setters = Vec::new();
         for d in &r.declarations {
-            if let Some(s) = self.declaration(d) {
-                setters.push(s);
-            }
+            setters.extend(self.declaration(d));
         }
         for sel in &r.selectors {
             if let Some(selector) = self.selector(sel) {
@@ -960,21 +1002,21 @@ impl<'a> Lower<'a> {
         Some(out)
     }
 
-    fn declaration(&mut self, d: &ast::Declaration) -> Option<Setter> {
+    fn declaration(&mut self, d: &ast::Declaration) -> Vec<Setter> {
         let Some(prop) = PROPERTIES.iter().find(|p| p.name == d.property) else {
             let msg = match property_hint(&d.property) {
                 Some(h) => format!("unknown property `{}`; {h}", d.property),
                 None => format!("unknown property `{}`", d.property),
             };
             self.err(d.span, msg);
-            return None;
+            return Vec::new();
         };
         // `$name`: a token's value, or a palette role.
         let value = match self.resolve(&d.value, d.value_span, prop) {
             Resolved::Value(v) => v,
             Resolved::Role(role) => {
                 return match prop.role_setter {
-                    Some(method) => Some(Setter { method, value: Val::Role(role) }),
+                    Some(method) => vec![Setter { method, value: Val::Role(role) }],
                     None => {
                         self.err(
                             d.value_span,
@@ -985,27 +1027,38 @@ impl<'a> Lower<'a> {
                                 prop.takes.describe()
                             ),
                         );
-                        None
+                        Vec::new()
                     }
                 };
             }
-            Resolved::Failed => return None,
+            Resolved::Failed => return Vec::new(),
         };
         // M62/T62.2: a colour function, evaluated here, with its own
         // refusals (`colour.rs`).
         if let (Takes::Colour, Value::Function(name, args)) = (prop.takes, &value) {
             if crate::colour::is_colour_function(name) {
                 return match crate::colour::evaluate(name, args) {
-                    Ok(c) => Some(Setter { method: prop.setter, value: Val::Color(c) }),
+                    Ok(c) => vec![Setter { method: prop.setter, value: Val::Color(c) }],
                     Err(m) => {
                         self.err(d.value_span, format!("`{}`: {m}", prop.name));
-                        None
+                        Vec::new()
                     }
                 };
             }
         }
+        // M63/T63.6: the one declaration that may lower to more than one
+        // setter (`ALSO`).
+        if prop.takes == Takes::BoxShadow {
+            return match box_shadow(&value) {
+                Ok(setters) => setters,
+                Err(m) => {
+                    self.err(d.value_span, format!("`{}` {m}, not `{}`", prop.name, d.value));
+                    Vec::new()
+                }
+            };
+        }
         match typed(prop.takes, &value) {
-            Some(v) => Some(Setter { method: prop.setter, value: v }),
+            Some(v) => vec![Setter { method: prop.setter, value: v }],
             None => {
                 let via = match &d.value {
                     Value::Var(v) => format!(" (`${v}` is `{value}`)"),
@@ -1015,7 +1068,7 @@ impl<'a> Lower<'a> {
                     d.value_span,
                     format!("`{}` takes {}, not `{}`{via}", prop.name, prop.takes.describe(), d.value),
                 );
-                None
+                Vec::new()
             }
         }
     }
@@ -1155,7 +1208,58 @@ fn typed(takes: Takes, v: &Value) -> Option<Val> {
             "false" => Some(Val::Bool(false)),
             _ => None,
         },
+        // Lowered by `box_shadow`, which may answer more than one setter.
+        Takes::BoxShadow => None,
     }
+}
+
+/// `box-shadow`'s value as its setters — M63/T63.6 ([`Takes::BoxShadow`]).
+/// The error is the sentence after the property's name.
+fn box_shadow(v: &Value) -> Result<Vec<Setter>, String> {
+    let set = |method: &'static str, value: Val| Setter { method, value };
+    let items: Vec<&Value> = match v {
+        Value::Keyword(k) if k == "none" => return Ok(vec![set("shadow", Val::F32(0.0))]),
+        // Today's form: one length, the blur, any sign as before.
+        Value::Number(_, Unit::Px) => return px(v).map(|b| vec![set("shadow", Val::F32(b))]).ok_or_else(takes),
+        Value::List(items) => items.iter().collect(),
+        _ => return Err(takes()),
+    };
+    if items.iter().any(|i| matches!(i, Value::Keyword(k) if k == "inset")) {
+        return Err("has no `inset` shadow: a shadow is drawn under its box, never inside it".into());
+    }
+    let lengths = items.iter().take_while(|i| matches!(i, Value::Number(_, Unit::Px))).count();
+    let colour = &items[lengths..];
+    if lengths == 4 {
+        return Err("takes no spread (CSS's fourth length): the renderer grows no box before blurring, and \
+                    its spread is CSS's blur, so write `<x> <y> <blur> <colour>`"
+            .into());
+    }
+    if lengths != 3 || colour.len() > 1 {
+        return Err(takes());
+    }
+    let n = |i: usize| px(items[i]).ok_or_else(takes);
+    let (x, y, blur) = (n(0)?, n(1)?, n(2)?);
+    let whole = |o: f32| o.fract() == 0.0 && (-127.0..=127.0).contains(&o);
+    if !whole(x) || !whole(y) {
+        return Err("takes an offset of whole px from -127 to 127, which is what the core stores".into());
+    }
+    if blur < 0.0 {
+        return Err("takes a blur that is not negative".into());
+    }
+    let mut out = vec![set("shadow", Val::F32(blur)), set("shadow_offset", Val::Pair(x, y))];
+    match colour.first() {
+        None => {}
+        Some(Value::Color(c)) => out.push(set("shadow_color", Val::Color(*c))),
+        Some(Value::Function(name, args)) if crate::colour::is_colour_function(name) => {
+            out.push(set("shadow_color", Val::Color(crate::colour::evaluate(name, args)?)))
+        }
+        Some(_) => return Err(takes()),
+    }
+    Ok(out)
+}
+
+fn takes() -> String {
+    format!("takes {}", Takes::BoxShadow.describe())
 }
 
 /// One to four px lengths in CSS order, each passing `ok`, as left, right,

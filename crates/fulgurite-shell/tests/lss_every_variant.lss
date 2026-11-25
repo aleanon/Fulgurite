@@ -78,3 +78,6 @@
  * order as the padding's do. */
 #title { margin: 4px 8px; margin-left: 2px; }
 #badge { margin-top: 1px; margin-right: 2px; margin-bottom: 3px; margin-left: 255px; }
+/* M63/T63.6: the full `box-shadow`, its three setters, with a negative
+ * offset and a colour function. */
+#title { box-shadow: -3px 6px 9px rgb(10 20 30 / 50%); }

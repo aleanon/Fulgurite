@@ -232,7 +232,7 @@ fn run(n: usize) {
             fn text_spaced(&mut self, _: [f32; 4], _: &str, _: f32, _: f32, _: u8, _: Color) {}
             fn rounded_rect(&mut self, _: [f32; 4], _: Color, _: f32) {}
             fn stroked_rect(&mut self, _: [f32; 4], _: Color, _: f32, _: f32) {}
-            fn shadow(&mut self, _: [f32; 4], _: f32, _: f32) {}
+            fn shadow(&mut self, _: [f32; 4], _: f32, _: f32, _: Option<fulgurite::desc::Point>, _: fulgurite::display::Color) {}
             fn push_clip(&mut self, _: [f32; 4]) {}
             fn pop_clip(&mut self) {}
             fn path(&mut self, _: &[fulgurite::display::PathEl], _: fulgurite::display::Affine, _: fulgurite::display::PathPaint) {}

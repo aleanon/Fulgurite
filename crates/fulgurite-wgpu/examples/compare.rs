@@ -32,7 +32,7 @@ fn main() {
     let mut l = DisplayList::new();
     l.rect([20.0, 20.0, 140.0, 80.0], Color(200, 60, 60, 255));
     l.rounded_rect([160.0, 20.0, 300.0, 90.0], Color(40, 90, 200, 255), 16.0);
-    l.shadow([180.0, 120.0, 320.0, 200.0], 12.0, 14.0);
+    l.shadow([180.0, 120.0, 320.0, 200.0], 12.0, 14.0, None, fulgurite::display::SHADOW_COLOR);
     l.rounded_rect([180.0, 120.0, 320.0, 200.0], Color(30, 38, 54, 255), 12.0);
     l.line(Point { x: 24.0, y: 120.0 }, Point { x: 140.0, y: 200.0 }, 4.0, Color(20, 160, 90, 255));
     l.gradient(

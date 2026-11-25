@@ -955,9 +955,7 @@ impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
         // and then painted nothing. Found when a menu panel came out
         // transparent (M24/T24.2).
         let r = crate::ops::rect_of(&st[i]);
-        if st[i].shadow > 0.0 {
-            out.shadow(r, st[i].radius, st[i].shadow);
-        }
+        crate::ops::shadow(st, i, out);
         crate::ops::fill(st, i, out);
         out.rounded_rect(r, st[i].bg, st[i].radius);
         crate::ops::border(st, i, out);

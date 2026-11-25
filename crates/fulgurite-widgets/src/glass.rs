@@ -274,9 +274,7 @@ impl<W: Widget> Node for Glass<W> {
 
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
         let r = rect_of(&st[i]);
-        if st[i].shadow > 0.0 {
-            out.shadow(r, st[i].radius, st[i].shadow);
-        }
+        fulgurite::ops::shadow(st, i, out);
         // **The panel, then its content on top.** No `rounded_rect` for
         // `st[i].bg`: see the module note — a fill under the glass is
         // what the blur would read, and an opaque backdrop blurs to

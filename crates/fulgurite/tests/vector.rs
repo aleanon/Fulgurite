@@ -83,7 +83,7 @@ fn a_painter_without_gradients_falls_back_to_a_flat_fill() {
         fn rounded_rect(&mut self, _: [f32; 4], c: Color, radius: f32) {
             self.0.push((c, radius));
         }
-        fn shadow(&mut self, _: [f32; 4], _: f32, _: f32) {}
+        fn shadow(&mut self, _: [f32; 4], _: f32, _: f32, _: Option<fulgurite::desc::Point>, _: fulgurite::display::Color) {}
         fn stroked_rect(&mut self, _: [f32; 4], _: Color, _: f32, _: f32) {}
         fn push_clip(&mut self, _: [f32; 4]) {}
         fn pop_clip(&mut self) {}

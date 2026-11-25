@@ -494,8 +494,22 @@ impl Painter for Checksum {
         self.r(3, rect, &[radius]);
         self.color(color);
     }
-    fn shadow(&mut self, rect: Rect, radius: f32, spread: f32) {
+    fn shadow(&mut self, rect: Rect, radius: f32, spread: f32, offset: Option<fulgurite::desc::Point>, color: Color) {
+        // M63/T63.6: the offset in the one fold, the drop as a NaN `y`
+        // (no offset the style can give is one), so the checksum sees both.
         self.r(4, rect, &[radius, spread]);
+        // M63/T63.6: the colour as every method folds one, and the
+        // offset where the build can hand one over at all: without
+        // `rich-style` (`ops::HONOURS_SHADOW_LOOK`) every shadow arrives
+        // with the drop, and folding a `None` cost the paint-only firmware
+        // 70 B of `.text` for nothing.
+        if fulgurite::ops::HONOURS_SHADOW_LOOK {
+            if let Some(o) = offset {
+                self.fold(&o.x.to_bits().to_le_bytes());
+                self.fold(&o.y.to_bits().to_le_bytes());
+            }
+        }
+        self.color(color);
     }
     fn stroked_rect(&mut self, rect: Rect, color: Color, radius: f32, width: f32) {
         self.r(7, rect, &[radius, width]);
@@ -1447,7 +1461,11 @@ pub mod sizes {
     // The firmware never writes it and does not enable `transitions`, but
     // the field is unconditional so every build sizes the same
     // (`docs/results-transitions.md` K86d, `docs/results-embedded.md`).
-    const _: () = assert!(NODE_STATE == 88, "NodeState grew; re-budget docs/results-embedded.md");
+    //
+    // **96 since M63/T63.6** — the shadow's colour and offset, copied for
+    // paint as `Style`'s are (`docs/plan-style-capabilities.md` T63.6):
+    // 94 of 96 used, under §8.6 Q2's 96 B.
+    const _: () = assert!(NODE_STATE == 96, "NodeState grew; re-budget docs/results-embedded.md");
     // **80, not 72, since M27/T27.1** — `Style` gained `border_width: u8`
     // and `border_color: Color`. It had *no* spare tail padding: `align`,
     // `focus_ring`, `cursor` and `visible` fill one 4-byte slot exactly,
@@ -1470,10 +1488,15 @@ pub mod sizes {
     // **100 since M63/T63.2** — `Style::margin`, four whole-px `u8`s
     // (`docs/plan-style-capabilities.md` T63.2). 98 of the 100 are used.
     // The firmware stores a margin and applies none (`rich-style` is off).
-    const _: () = assert!(STYLE == 100, "Style grew; re-budget docs/results-embedded.md");
-    // **188 since M63/T63.2** (100 + 88): 18.4 KB per 100 nodes against
-    // 24 KB. It was 184 at T63.1, and 172 since M86/T86.1 (84 + 88).
-    const _: () = assert!(PER_NODE_RAM == 188, "per-node RAM changed");
+    //
+    // **104 since M63/T63.6** — `Style::shadow_color` and
+    // `Style::shadow_offset` (6 B; `docs/plan-style-capabilities.md`
+    // T63.6). All 104 are used.
+    const _: () = assert!(STYLE == 104, "Style grew; re-budget docs/results-embedded.md");
+    // **200 since M63/T63.6** (104 + 96): 19.5 KB per 100 nodes against
+    // 24 KB. It was 188 at T63.2, 184 at T63.1, and 172 since M86/T86.1
+    // (84 + 88).
+    const _: () = assert!(PER_NODE_RAM == 200, "per-node RAM changed");
     // 32 on a 32-bit target, 48 on a 64-bit host: this one is
     // deliberately checked only where the budget applies.
     #[cfg(target_pointer_width = "32")]
@@ -1720,7 +1743,7 @@ impl Painter for Unseen {
     fn rounded_rect(&mut self, _: Rect, _: Color, _: f32) {
         self.cmds += 1;
     }
-    fn shadow(&mut self, _: Rect, _: f32, _: f32) {
+    fn shadow(&mut self, _: Rect, _: f32, _: f32, _: Option<fulgurite::desc::Point>, _: Color) {
         self.cmds += 1;
     }
     fn stroked_rect(&mut self, _: Rect, _: Color, _: f32, _: f32) {
