@@ -196,7 +196,8 @@ fn every_property_lowers_to_its_setter() {
          #c { width: fill(3); padding: 1px 2px 3px 4px; }
          #e { padding-top: 1px; padding-right: 2px; padding-bottom: 3px; padding-left: 0px; }
          #d { width: flexible; height: flexible(2); }
-         #f { min-width: 40px; max-width: 200px; min-height: 10px; max-height: 80px; aspect-ratio: 16 / 9; }",
+         #f { min-width: 40px; max-width: 200px; min-height: 10px; max-height: 80px; aspect-ratio: 16 / 9; }
+         #g { margin: 1px 2px; margin-top: 0px; margin-right: 3px; margin-bottom: 255px; margin-left: 4px; }",
     );
     let want_a = vec![
         set("width", Val::Length(Length::Fixed(12.0))),
@@ -267,6 +268,18 @@ fn every_property_lowers_to_its_setter() {
             set("min_height", Val::F32(10.0)),
             set("max_height", Val::F32(80.0)),
             set("aspect_ratio", Val::F32(16.0 / 9.0)),
+        ]
+    );
+    // M63/T63.2: the margin and its longhands, `0px` and `255px` at either
+    // end of the range.
+    assert_eq!(
+        s.base[6].setters,
+        vec![
+            set("margin", Val::Edges(Edges { left: 2.0, right: 2.0, top: 1.0, bottom: 1.0 })),
+            set("margin_top", Val::F32(0.0)),
+            set("margin_right", Val::F32(3.0)),
+            set("margin_bottom", Val::F32(255.0)),
+            set("margin_left", Val::F32(4.0)),
         ]
     );
     // Every property in the table was exercised above.
@@ -466,7 +479,11 @@ const REFUSED_LOWERING: &[(&str, &str, &str, u32, u32)] = &[
     ("lumen's shadow", "#t { shadow: 4px; }", "unknown property `shadow`; did you mean `box-shadow`?", 1, 6),
     ("inset longhand", "#t { left: 4px; }", "unknown property `left`; v1 has no positioning", 1, 6),
     ("blend mode", "#t { mix-blend-mode: multiply; }", "unknown property `mix-blend-mode`; v1 has no blend mode", 1, 6),
-    ("missing, misspelt", "#t { margn: 4px; }", "unknown property `margn`; v1 has no margin", 1, 6),
+    // M63/T63.2: `margin` is a property now, so a misspelling of it is
+    // answered by the edit distance, not by the alias's "v1 has no margin".
+    ("misspelt property", "#t { margn: 4px; }", "unknown property `margn`; did you mean `margin`?", 1, 6),
+    ("margin fraction", "#t { margin: 4.5px; }", "`margin` takes one to four whole numbers of px from 0 to 255", 1, 14),
+    ("margin too big", "#t { margin-left: 256px; }", "`margin-left` takes a whole number of px from 0 to 255", 1, 19),
     ("colour given px", "#t { color: 12px; }", "`color` takes a colour", 1, 13),
     ("length keyword", "#t { width: wide; }", "`width` takes a length", 1, 13),
     ("px without unit", "#t { font-size: 12; }", "`font-size` takes a length in px", 1, 17),
@@ -864,7 +881,6 @@ fn t63_1_size_limits_and_aspect_ratio_lower() {
 /// T63.2: `margin` and its longhands lower in declaration order, in
 /// T62.1's shape, and a negative margin is refused at build time (§2.2).
 #[test]
-#[ignore = "red until T63.2"]
 fn t63_2_margin_and_its_longhands_lower_in_declaration_order() {
     let m = t63_methods(
         "#a { margin: 4px 8px; margin-left: 2px; }\n\

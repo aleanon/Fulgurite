@@ -74,3 +74,7 @@
  * spellings and with `none`. */
 #title { min-width: 40px; max-width: 200px; min-height: 10px; max-height: 80px; aspect-ratio: 16 / 9; }
 #badge { max-width: none; aspect-ratio: 1.5; }
+/* M63/T63.2: the margin and its longhands, composing in declaration
+ * order as the padding's do. */
+#title { margin: 4px 8px; margin-left: 2px; }
+#badge { margin-top: 1px; margin-right: 2px; margin-bottom: 3px; margin-left: 255px; }

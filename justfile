@@ -113,6 +113,11 @@ dev-shape:
     cargo test --doc --workspace --exclude fulgurite-wgpu
     # M34/T34.1: the shadow oracle is a feature, so its test needs it on.
     cargo test -p fulgurite-shell --features shadow-oracle --test shadow
+    # M63/T63.2: margin is the core's opt-in `margin` feature, which no
+    # workspace crate enables, so its gate and the seed-mask probe run with it
+    # here; without it both compile to the plain layout and prove nothing.
+    cargo test -p fulgurite --features margin --test margin
+    cargo test -p fulgurite-widgets --features fulgurite/margin --test style_reads
     # M91/T91.3: what a relayout between frames hides from the oracle, in
     # three arms, and the ground truth without it.
     cargo test -p fulgurite-shell --features shadow-oracle,agent,fonts --test shadow_masking

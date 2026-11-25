@@ -239,9 +239,10 @@ fn two_flexibles_never_share_their_leftover() {
 /// level; `docs/results-transitions.md`), which is not this test's claim:
 /// the claim is about `Length`, so the pin moves with the struct and the
 /// `Length` bound stays.
-/// **`Style` is 96 since M63/T63.1** (`Style::limits`), not this test's
-/// claim either, so the pin moves with it.
-const AT_PARENT: (usize, usize) = (96, 88);
+/// **`Style` is 96 since M63/T63.1** (`Style::limits`) and 100 since
+/// M63/T63.2 (`Style::margin`), not this test's claim either, so the pin
+/// moves with it.
+const AT_PARENT: (usize, usize) = (100, 88);
 
 #[test]
 fn flexible_moves_no_struct() {

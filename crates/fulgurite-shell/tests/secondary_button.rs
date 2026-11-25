@@ -343,14 +343,15 @@ fn the_sizes_m90_must_not_move() {
     let (ev, action, key) = (size_of::<Event>(), size_of::<fulgurite::Action>(), size_of::<fulgurite::Key>());
     let (style, state) = (size_of::<fulgurite::Style>(), size_of::<fulgurite::NodeState>());
     println!(
-        "Event {ev} B (bound 16), Action {action} B (8), Key {key} B (8), Style {style} B (96), NodeState {state} B (88), \
+        "Event {ev} B (bound 16), Action {action} B (8), Key {key} B (8), Style {style} B (100), NodeState {state} B (88), \
          per node {} B",
         style + state
     );
     assert_eq!(ev, 16, "Event grew past K1's 16 B");
     assert_eq!(action, 8, "Action moved from its size at T90.0");
     assert_eq!(key, 8, "Key moved from its size at T90.0");
-    // 96 since M63/T63.1 (`Style::limits`), a later milestone's field.
-    assert_eq!(style, 96, "Style moved from its size at M63/T63.1");
+    // 96 since M63/T63.1 (`Style::limits`) and 100 since M63/T63.2
+    // (`Style::margin`), a later milestone's fields.
+    assert_eq!(style, 100, "Style moved from its size at M63/T63.2");
     assert_eq!(state, 88, "NodeState moved from its size at T90.0");
 }

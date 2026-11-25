@@ -518,6 +518,135 @@ pub fn resolve_self(limits: Constraints, style: &Style, content: Size) -> Size {
 /// check folds away too (`text_room` in `fulgurite-widgets`).
 pub const HONOURS_LIMITS: bool = cfg!(feature = "rich-style");
 
+/// Whether this build honours [`crate::style::Margin`] — the core's
+/// **opt-in** `margin` feature (M63/T63.2), which `std` does not imply.
+/// Without it a margin is stored and not applied, the derive's per-child
+/// margin code folds away to what it emitted before M63/T63.2, and the
+/// derived seeds do not declare [`crate::style::Fields::MARGIN`], so the
+/// lint reports a margin rule. Opt-in because K63.2 fired with it on by
+/// default: a tree with no margin paid +1.2–3.8% of its layout's
+/// instructions and +3–7% of its cycles for the per-child checks
+/// (`docs/plan-style-capabilities.md` T63.2).
+pub const HONOURS_MARGIN: bool = cfg!(feature = "margin");
+
+/// An offer less a margin on both axes — M63/T63.2. An unbounded axis
+/// stays unbounded.
+///
+/// **Every margin helper here is out of line and `#[cold]`** behind one
+/// compare ([`crate::style::Margin::is_none`]), so the compiler can neither
+/// hoist the work into the hot path as branch-free selects (it did, with
+/// the sums inline: `crossover`'s `1k/static` +13% instructions) nor keep a
+/// `Constraints` in memory for it ([`limited_offer`]'s store-forwarding
+/// stall); an offer goes as four `f32`s.
+#[inline]
+#[doc(hidden)]
+pub fn less_margin(min_w: f32, max_w: f32, min_h: f32, max_h: f32, m: crate::style::Margin) -> Constraints {
+    let (h, v) = (m.horizontal(), m.vertical());
+    Constraints {
+        min_w: (min_w - h).max(0.0),
+        max_w: (max_w - h).max(0.0),
+        min_h: (min_h - v).max(0.0),
+        max_h: (max_h - v).max(0.0),
+    }
+}
+
+/// Lay a child with a margin out: offered `min_w`…`max_h` less its
+/// margin, answering its box plus the margin — M63/T63.2, the cold arm of
+/// every layout site in the derive, which emits
+/// `if HONOURS_MARGIN && !style[at].margin.is_none() { lay_in_margin(..) }
+/// else { d.layout(..) }`, so a child with none costs **one compare and a
+/// branch** beside the call it always made.
+///
+/// **A child that takes no space takes no margin** (`shown`, the caller's
+/// [`takes_space`]), or a hidden child would keep a gap the size of its
+/// margin. The offer arrives as four `f32`s for [`limited_offer`]'s reason.
+#[inline(never)]
+#[cold]
+#[doc(hidden)]
+#[allow(clippy::too_many_arguments)]
+pub fn lay_in_margin(
+    d: &mut dyn crate::widget::Node,
+    cx: &mut crate::LayoutCx,
+    min_w: f32,
+    max_w: f32,
+    min_h: f32,
+    max_h: f32,
+    style: &[Style],
+    st: &mut [NodeState],
+    at: usize,
+    shown: bool,
+) -> Size {
+    let m = style[at].margin;
+    let s = d.layout(cx, less_margin(min_w, max_w, min_h, max_h, m), style, st, at);
+    if shown {
+        with_margin(s.w, s.h, m)
+    } else {
+        s
+    }
+}
+
+/// A child's margin as its container's `place` reads it: loaded once per
+/// child, and [`crate::style::Margin::NONE`] in a build that does not
+/// honour margins, so [`outer_by`] and [`inset_margin`] fold away there.
+#[inline(always)]
+#[doc(hidden)]
+pub fn margin_of(cs: &Style) -> crate::style::Margin {
+    if HONOURS_MARGIN {
+        cs.margin
+    } else {
+        crate::style::Margin::NONE
+    }
+}
+
+/// A child's box `s` plus its margin `m` — what it takes along its
+/// container's line, and what is aligned. A test of a register for a child
+/// with none. `place` asks it of a hidden child too, whose box is 0×0 and
+/// whose advance the caller already skips ([`takes_space`]).
+#[inline(always)]
+#[doc(hidden)]
+pub fn outer_by(m: crate::style::Margin, s: Size) -> Size {
+    if !m.is_none() {
+        return with_margin(s.w, s.h, m);
+    }
+    s
+}
+
+/// [`outer_by`]'s answer for a child with a margin, out of line.
+#[inline(never)]
+#[cold]
+#[doc(hidden)]
+pub fn with_margin(w: f32, h: f32, m: crate::style::Margin) -> Size {
+    Size { w: w + m.horizontal(), h: h + m.vertical() }
+}
+
+/// Where a derived container places a child with margin `m` whose margin
+/// box starts at `p`: inset by its left and top margin — M63/T63.2.
+#[inline(always)]
+#[doc(hidden)]
+pub fn inset_margin(p: crate::Point, m: crate::style::Margin) -> crate::Point {
+    if !m.is_none() {
+        return inset_margin_by(p.x, p.y, m);
+    }
+    p
+}
+
+/// [`inset_margin`]'s answer for a child with a margin, out of line.
+#[inline(never)]
+#[cold]
+#[doc(hidden)]
+pub fn inset_margin_by(x: f32, y: f32, m: crate::style::Margin) -> crate::Point {
+    crate::Point { x: x + m.left() as f32, y: y + m.top() as f32 }
+}
+
+/// `extent` less a child's margin on the axis `horizontal` names, for a
+/// stretch — M63/T63.2, out of line for [`less_margin`]'s reason.
+#[inline(never)]
+#[cold]
+#[doc(hidden)]
+pub fn less_side(extent: f32, m: crate::style::Margin, horizontal: bool) -> f32 {
+    (extent - if horizontal { m.horizontal() } else { m.vertical() }).max(0.0)
+}
+
 /// Whether the derive's emitted bodies borrow a node's own `Style` rather
 /// than copy it (M63/T63.1): with `std`, yes. **Measured both ways, and
 /// the two targets want opposite answers.** On a host the copy made every
@@ -684,9 +813,17 @@ pub fn limited_box(min_w: f32, max_w: f32, min_h: f32, max_h: f32, style: &Style
 /// (`crates/fulgurite/tests/size_limits.rs`). A child with an aspect ratio
 /// is not stretched at all: its layout already decided that axis from what
 /// it was offered, and the other from the ratio.
+///
+/// **And its margin** (M63/T63.2): `extent` is the container's, and a
+/// child stretches to it less its own cross-axis margin.
 #[inline(always)]
 #[doc(hidden)]
 pub fn stretch_cross(axis: Axis, cs: &Style, size: Size, extent: f32) -> Size {
+    let extent = if HONOURS_MARGIN && !cs.margin.is_none() {
+        less_side(extent, cs.margin, matches!(axis, Axis::Column))
+    } else {
+        extent
+    };
     match axis {
         Axis::Row => {
             let h = if HONOURS_LIMITS && !cs.limits.is_none() { stretched(cs.limits, extent, false, size.h) } else { extent };
@@ -723,11 +860,17 @@ pub fn stretched(l: Limits, extent: f32, horizontal: bool, current: f32) -> f32 
 /// A visible stack child's box after its container stretches it to the
 /// box it settled on, on each axis whose length is `Fill` — a stack's
 /// [`stretch_cross`], on both axes because a stack has none. Honours the
-/// child's [`Limits`] the same way.
+/// child's [`Limits`] the same way, and its margin.
 #[inline(always)]
 #[doc(hidden)]
 pub fn stretch_stack(cs: &Style, size: Size, inner_w: f32, inner_h: f32) -> Size {
     let (fw, fh) = (cs.width.is_fill(), cs.height.is_fill());
+    // Less the child's margin (M63/T63.2): a stack insets each child.
+    let (inner_w, inner_h) = if HONOURS_MARGIN && !cs.margin.is_none() {
+        (less_side(inner_w, cs.margin, true), less_side(inner_h, cs.margin, false))
+    } else {
+        (inner_w, inner_h)
+    };
     if HONOURS_LIMITS && !cs.limits.is_none() {
         return Size {
             w: if fw { stretched(cs.limits, inner_w, true, size.w) } else { size.w },

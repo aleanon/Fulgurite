@@ -316,6 +316,14 @@ pub enum Takes {
     /// (`style::ok_edge`), so a longhand refuses one as the shorthand does
     /// (M91/T91.44, R-lss-5).
     Edge,
+    /// One to four margin edges — M63/T63.2: whole px from 0 to 255, in
+    /// CSS order. Not [`Takes::Edges`], because the core stores a margin as
+    /// a byte of whole px (`fulgurite::style::Margin`), so a fraction or a
+    /// side past 255 is refused rather than rounded, as [`Takes::Byte`]
+    /// refuses one; a negative side is refused as a padding edge is.
+    MarginEdges,
+    /// One margin edge, the same way: `margin-left: 8px`.
+    MarginEdge,
     /// A bare `f32`: `600`, `0.07`.
     Number,
     /// A `u8` in px: `2px`.
@@ -360,6 +368,10 @@ impl Takes {
             }
             Takes::Px => "a length in px, like `12px`",
             Takes::Edge => "a length in px, not negative, like `4px`",
+            Takes::MarginEdges => {
+                "one to four whole numbers of px from 0 to 255, in CSS order: `4px`, `4px 8px`, `4px 8px 2px 1px`"
+            }
+            Takes::MarginEdge => "a whole number of px from 0 to 255, like `8px`",
             Takes::Number => "a bare number, like `600` or `0.5`",
             Takes::Byte => "a whole number of px from 0 to 255, like `2px`",
             Takes::Index => "a whole number from 0 to 255, no unit, like `1`",
@@ -407,6 +419,13 @@ pub const PROPERTIES: &[Property] = &[
     Property { name: "padding-right", setter: "padding_right", role_setter: None, takes: Takes::Edge },
     Property { name: "padding-bottom", setter: "padding_bottom", role_setter: None, takes: Takes::Edge },
     Property { name: "padding-left", setter: "padding_left", role_setter: None, takes: Takes::Edge },
+    // M63/T63.2: the space the parent leaves around a node, in T62.1's
+    // shape; whole px from 0 to 255, which is what the core stores.
+    Property { name: "margin", setter: "margin", role_setter: None, takes: Takes::MarginEdges },
+    Property { name: "margin-top", setter: "margin_top", role_setter: None, takes: Takes::MarginEdge },
+    Property { name: "margin-right", setter: "margin_right", role_setter: None, takes: Takes::MarginEdge },
+    Property { name: "margin-bottom", setter: "margin_bottom", role_setter: None, takes: Takes::MarginEdge },
+    Property { name: "margin-left", setter: "margin_left", role_setter: None, takes: Takes::MarginEdge },
     // M63/T63.1: the size limits and the ratio, clamping the node's own box.
     Property { name: "min-width", setter: "min_width", role_setter: None, takes: Takes::Limit },
     Property { name: "max-width", setter: "max_width", role_setter: None, takes: Takes::Limit },
@@ -473,7 +492,6 @@ pub const ALIASES: &[(&str, Alias)] = &[
     ("radius", Alias::Use("border-radius")),
     ("background-color", Alias::Use("background")),
     ("shadow", Alias::Use("box-shadow")),
-    ("margin", Alias::Missing("v1 has no margin: `padding` on the parent, or `spacing` between siblings")),
     ("opacity", Alias::Missing("v1 has no opacity")),
     // Lumen's physical inset longhands (its `inset-left` and so on): no
     // positioning here, so the hint says that, rather than send the
@@ -1074,6 +1092,7 @@ fn typed(takes: Takes, v: &Value) -> Option<Val> {
     match takes {
         Takes::Px => px(v).map(Val::F32),
         Takes::Edge => px(v).filter(|x| *x >= 0.0).map(Val::F32),
+        Takes::MarginEdge => px(v).filter(|x| margin_px(*x)).map(Val::F32),
         Takes::Number => match v {
             Value::Number(n, Unit::None) => f32_of(n).map(Val::F32),
             _ => None,
@@ -1123,24 +1142,11 @@ fn typed(takes: Takes, v: &Value) -> Option<Val> {
             (r > 0.0 && ratio_fits(r)).then_some(Val::F32(r))
         }
         Takes::Length => length(v).map(Val::Length),
-        Takes::Edges => {
-            let items: Vec<&Value> = match v {
-                Value::List(items) => items.iter().collect(),
-                one => vec![one],
-            };
-            // **None negative** (M91/T91.44, R-lss-5): the core defines a
-            // negative edge as invalid (`style::ok_edge`) and repairs it at
-            // run time, so a sheet that wrote one would not do what it says.
-            let e: Vec<f32> = items.iter().map(|i| px(i).filter(|x| *x >= 0.0)).collect::<Option<_>>()?;
-            let (top, right, bottom, left) = match e.as_slice() {
-                [a] => (*a, *a, *a, *a),
-                [v, h] => (*v, *h, *v, *h),
-                [t, h, b] => (*t, *h, *b, *h),
-                [t, r, b, l] => (*t, *r, *b, *l),
-                _ => return None,
-            };
-            Some(Val::Edges(Edges { left, right, top, bottom }))
-        }
+        // **None negative** (M91/T91.44, R-lss-5): the core defines a
+        // negative edge as invalid (`style::ok_edge`) and repairs it at run
+        // time, so a sheet that wrote one would not do what it says.
+        Takes::Edges => edges(v, |x| x >= 0.0),
+        Takes::MarginEdges => edges(v, margin_px),
         Takes::Align => keyword(v).and_then(Align::from_keyword).map(Val::Align),
         Takes::Cursor => keyword(v).and_then(Cursor::from_keyword).map(Val::Cursor),
         Takes::Overflow => keyword(v).and_then(TextOverflow::from_keyword).map(Val::TextOverflow),
@@ -1150,6 +1156,30 @@ fn typed(takes: Takes, v: &Value) -> Option<Val> {
             _ => None,
         },
     }
+}
+
+/// One to four px lengths in CSS order, each passing `ok`, as left, right,
+/// top and bottom.
+fn edges(v: &Value, ok: fn(f32) -> bool) -> Option<Val> {
+    let items: Vec<&Value> = match v {
+        Value::List(items) => items.iter().collect(),
+        one => vec![one],
+    };
+    let e: Vec<f32> = items.iter().map(|i| px(i).filter(|x| ok(*x))).collect::<Option<_>>()?;
+    let (top, right, bottom, left) = match e.as_slice() {
+        [a] => (*a, *a, *a, *a),
+        [v, h] => (*v, *h, *v, *h),
+        [t, h, b] => (*t, *h, *b, *h),
+        [t, r, b, l] => (*t, *r, *b, *l),
+        _ => return None,
+    };
+    Some(Val::Edges(Edges { left, right, top, bottom }))
+}
+
+/// A margin side the core stores as written: whole px from 0 to 255
+/// (`fulgurite::style::Margin`, M63/T63.2).
+fn margin_px(x: f32) -> bool {
+    x.fract() == 0.0 && (0.0..=255.0).contains(&x)
 }
 
 /// Whether a fraction of two whole numbers up to 255 is within 0.1% of

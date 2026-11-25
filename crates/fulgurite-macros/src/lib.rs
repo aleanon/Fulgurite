@@ -834,7 +834,17 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                                 let avail = (axis.main_of(inner) - used).max(0.0);
                                 #mut_calls
                                 #opaque_stmt
-                                let s = d.layout(cx, loose_child(axis, inner, avail, me.align), style, st, at);
+                                // M63/T63.2: offered its room less its
+                                // margin, and taking its box plus it.
+                                // The plain arm is the call this site always made, with its
+                                // offer inline: a named temporary moved the firmware's stack
+                                // slots and grew its cold frame 336 B (T63.2).
+                                let s = if ::fulgurite::ops::HONOURS_MARGIN && !style[at].margin.is_none() {
+                                    let lim = loose_child(axis, inner, avail, me.align);
+                                    ::fulgurite::ops::lay_in_margin(d, cx, lim.min_w, lim.max_w, lim.min_h, lim.max_h, style, st, at, ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]))
+                                } else {
+                                    d.layout(cx, loose_child(axis, inner, avail, me.align), style, st, at)
+                                };
                                 used += axis.main(s);
                                 // A child that stretches across the
                                 // container conforms to it; it must not
@@ -900,7 +910,15 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                             if ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]) && round.takes(&style[at]) {
                                 #mut_calls
                                 #opaque_stmt
-                                let s = d.layout(cx, round.limits(&style[at]), style, st, at);
+                                // The plain arm is the call this site always made, with its
+                                // offer inline: a named temporary moved the firmware's stack
+                                // slots and grew its cold frame 336 B (T63.2).
+                                let s = if ::fulgurite::ops::HONOURS_MARGIN && !style[at].margin.is_none() {
+                                    let lim = round.limits(&style[at]);
+                                    ::fulgurite::ops::lay_in_margin(d, cx, lim.min_w, lim.max_w, lim.min_h, lim.max_h, style, st, at, ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]))
+                                } else {
+                                    d.layout(cx, round.limits(&style[at]), style, st, at)
+                                };
                                 used += axis.main(s);
                                 flex_used += round.flexible_took(axis.main(s));
                                 if !axis.cross_len(&style[at]).is_fill() {
@@ -944,7 +962,16 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                 {
                     #mut_calls
                     #opaque_stmt
-                    let s = d.layout(cx, kid, style, st, at);
+                    // M63/T63.2: inset by its margin in the shared box.
+                    // The plain arm is the call this site always made, with its
+                    // offer inline: a named temporary moved the firmware's stack
+                    // slots and grew its cold frame 336 B (T63.2).
+                    let s = if ::fulgurite::ops::HONOURS_MARGIN && !style[at].margin.is_none() {
+                        let lim = kid;
+                        ::fulgurite::ops::lay_in_margin(d, cx, lim.min_w, lim.max_w, lim.min_h, lim.max_h, style, st, at, ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]))
+                    } else {
+                        d.layout(cx, kid, style, st, at)
+                    };
                     cw = cw.max(s.w);
                     ch = ch.max(s.h);
                     at += <#field_ty as ::fulgurite::widget::Widget>::NODE_COUNT;
@@ -988,7 +1015,16 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                 {
                     #mut_calls
                     #opaque_stmt
-                    let s = d.layout(cx, loose, style, st, at);
+                    // M63/T63.2: a cell or item is its box plus its margin.
+                    // The plain arm is the call this site always made, with its
+                    // offer inline: a named temporary moved the firmware's stack
+                    // slots and grew its cold frame 336 B (T63.2).
+                    let s = if ::fulgurite::ops::HONOURS_MARGIN && !style[at].margin.is_none() {
+                        let lim = loose;
+                        ::fulgurite::ops::lay_in_margin(d, cx, lim.min_w, lim.max_w, lim.min_h, lim.max_h, style, st, at, ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]))
+                    } else {
+                        d.layout(cx, loose, style, st, at)
+                    };
                     // A hidden child is laid out (its own `layout` zeroes
                     // it) and then left out of the flow: no gap, no line
                     // slot, no grid column (M91, R-macros-3). `place`
@@ -1071,14 +1107,17 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                                 let s = st[at].size;
                                 st[at].size = ::fulgurite::ops::stretch_cross(axis, &style[at], s, cross_extent);
                             }
-                            let size = st[at].size;
+                            // The child's margin box (M63/T63.2): what it
+                            // takes along the line and what is aligned.
+                            let m = ::fulgurite::ops::margin_of(&style[at]);
+                            let size = ::fulgurite::ops::outer_by(m, st[at].size);
                             let off = align_offset(me.align, cross_extent, axis.cross(size));
                             let p = match axis {
                                 Axis::Row => ::fulgurite::Point { x: main, y: cross0 + off },
                                 Axis::Column => ::fulgurite::Point { x: cross0 + off, y: main },
                             };
                             #mut_calls
-                            d.place(p, style, st, at);
+                            d.place(::fulgurite::ops::inset_margin(p, m), style, st, at);
                             // No gap after a hidden child (R-macros-3).
                             if ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]) {
                                 main += axis.main(size) + me.spacing;
@@ -1110,13 +1149,14 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                         let s = st[at].size;
                         st[at].size = ::fulgurite::ops::stretch_stack(&style[at], s, inner_w, inner_h);
                     }
-                    let size = st[at].size;
+                    let m = ::fulgurite::ops::margin_of(&style[at]);
+                    let size = ::fulgurite::ops::outer_by(m, st[at].size);
                     let p = ::fulgurite::Point {
                         x: x0 + align_offset(me.align, inner_w, size.w),
                         y: y0 + align_offset(me.align, inner_h, size.h),
                     };
                     #mut_calls
-                    d.place(p, style, st, at);
+                    d.place(::fulgurite::ops::inset_margin(p, m), style, st, at);
                     at += <#field_ty as ::fulgurite::widget::Widget>::NODE_COUNT;
                 }
             )*
@@ -1152,7 +1192,7 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                 let mut line: usize = 0;
                 #(
                     {
-                        let s = st[at].size;
+                        let s = ::fulgurite::ops::outer_by(::fulgurite::ops::margin_of(&style[at]), st[at].size);
                         // Left out of the flow, as `layout` left it out.
                         if ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]) {
                             if #flow_break {
@@ -1185,7 +1225,8 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
             let mut line: usize = 0;
             #(
                 {
-                    let s = st[at].size;
+                    let m = ::fulgurite::ops::margin_of(&style[at]);
+                    let s = ::fulgurite::ops::outer_by(m, st[at].size);
                     // A hidden child is placed where the next visible one
                     // would go and takes none of the line (R-macros-3);
                     // its own `place` collapses its subtree there.
@@ -1213,10 +1254,13 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                         line_off(line_w[line]) + cur
                     };
                     d.place(
-                        ::fulgurite::Point {
-                            x: at_pos.x + p.left + x,
-                            y: at_pos.y + p.top + line_y,
-                        },
+                        ::fulgurite::ops::inset_margin(
+                            ::fulgurite::Point {
+                                x: at_pos.x + p.left + x,
+                                y: at_pos.y + p.top + line_y,
+                            },
+                            m,
+                        ),
                         style,
                         st,
                         at,
@@ -1271,6 +1315,10 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
     // every child the same box and never reads `spacing`, so declaring it
     // kept W1010 silent on a `spacing` rule that does nothing there.
     // `style_reads.rs` measures all five modes and holds each mask to it.
+    // Every mode declares `Fields::MARGIN_HONOURED` (M63/T63.2): on a seed
+    // the bit means "honours its *children's* margins", which all five
+    // modes do through `ops::lay_in_margin`, `ops::outer_by` and
+    // `ops::inset_margin`, and the lint judges a margin rule by the parent's seed.
     let spacing_read = match axis {
         Axis::Stack => quote! {},
         Axis::Row | Axis::Column | Axis::Flow(_) => quote! { ::fulgurite::style::Fields::SPACING, },
@@ -1323,7 +1371,7 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
     let seeds_fill = quote! {
                 s[0] = ::fulgurite::style::Seed::new(
                     <#self_ty as ::fulgurite::widget::Widget>::KIND,
-                    <#self_ty as ::fulgurite::widget::Widget>::type_defaults, ::fulgurite::style::Fields::of(&[::fulgurite::style::Fields::WIDTH, ::fulgurite::style::Fields::HEIGHT, ::fulgurite::style::Fields::PADDING, #spacing_read ::fulgurite::style::Fields::ALIGN, ::fulgurite::style::Fields::CURSOR, ::fulgurite::style::Fields::VISIBLE, ::fulgurite::style::Fields::BACKGROUND, ::fulgurite::style::Fields::BORDER, ::fulgurite::style::Fields::BACKGROUND_FILL, ::fulgurite::style::Fields::RADIUS, ::fulgurite::style::Fields::SHADOW, ::fulgurite::style::Fields::PRESSED_DIM, ::fulgurite::style::Fields::HOVER_DIM, ::fulgurite::style::Fields::TRANSITION])) #align_axis;
+                    <#self_ty as ::fulgurite::widget::Widget>::type_defaults, ::fulgurite::style::Fields::of(&[::fulgurite::style::Fields::WIDTH, ::fulgurite::style::Fields::HEIGHT, ::fulgurite::style::Fields::PADDING, #spacing_read ::fulgurite::style::Fields::ALIGN, ::fulgurite::style::Fields::CURSOR, ::fulgurite::style::Fields::VISIBLE, ::fulgurite::style::Fields::BACKGROUND, ::fulgurite::style::Fields::BORDER, ::fulgurite::style::Fields::BACKGROUND_FILL, ::fulgurite::style::Fields::RADIUS, ::fulgurite::style::Fields::SHADOW, ::fulgurite::style::Fields::PRESSED_DIM, ::fulgurite::style::Fields::HOVER_DIM, ::fulgurite::style::Fields::TRANSITION, ::fulgurite::style::Fields::MARGIN_HONOURED])) #align_axis;
                 let mut at: usize = 1;
                 #(
                     ::fulgurite::widget::splice_seeds(

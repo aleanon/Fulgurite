@@ -24,6 +24,14 @@
 //! read exactly when either dim was measured as read — a kind with no
 //! shade has nothing to move.
 //!
+//! `margin` is read by the layout *around* a node (M63/T63.2), so on a
+//! seed `Fields::MARGIN` means "honours its children's margins", and it is
+//! measured that way: a kind reads it exactly when a margin on its first
+//! table child moves anything (`honours_margin`). A kind with no table
+//! child reads it never. **Only meaningful with the core's opt-in `margin`
+//! feature**, which `dev-shape` turns on for this binary: without it no kind
+//! honours a margin and none declares one, so the two agree trivially.
+//!
 //! **Why every render sets a base background, colour and size.** A
 //! transparent background hides `radius`, `shadow` and both dims; a
 //! shrink-wrapped container hides `align`. The base makes each field
@@ -197,7 +205,7 @@ fn measured<R: Widget + Node + Default>(setup: fn(&mut R)) -> Fields {
                 }
                 continue;
             }
-            if name == "transition" {
+            if name == "transition" || name == "margin" {
                 continue;
             }
             let with = [base, Rule::new(Selector::Id("probe"), patch_for(name))];
@@ -255,7 +263,48 @@ fn check_one<R: Widget + Node + Default>(setup: fn(&mut R)) -> Fields {
     if R::SEEDS[i].reads.contains(Fields::VISIBLE) {
         hides_its_subtree::<R>(setup);
     }
-    measured(setup)
+    let read = measured(setup);
+    if honours_margin::<R>(setup) {
+        read.union(Fields::MARGIN)
+    } else {
+        read
+    }
+}
+
+/// **Whether the probed kind honours its children's margins** — M63/T63.2:
+/// whether a margin on its first table child changes the frame or any
+/// node's geometry, under either base. The margin is written into the
+/// child's style row after the cascade, because no selector reaches that
+/// child alone (the probe root's `tail` is a label too).
+fn honours_margin<R: Widget + Node + Default>(setup: fn(&mut R)) -> bool {
+    let i = probe_index::<R>();
+    let d = R::SUB_TABLE[i];
+    if d.child_count == 0 {
+        return false;
+    }
+    let child = d.first_child as usize;
+    let margin = fulgurite::style::Margin::NONE.with(
+        Patch::LEFT | Patch::RIGHT | Patch::TOP | Patch::BOTTOM,
+        Edges { left: 5.0, right: 6.0, top: 7.0, bottom: 8.0 },
+    );
+    let frame = |base: Patch, with: bool| {
+        let mut root = R::default();
+        setup(&mut root);
+        let mut styles = pass::default_styles(&root);
+        let sheet = [Rule::new(Selector::Id("probe"), base)];
+        fulgurite::style::cascade_deep(&mut root, Stylesheet::new(&sheet), &mut styles);
+        if with {
+            styles[child].margin = margin;
+        }
+        let mut st = vec![NodeState::default(); R::NODE_COUNT];
+        pass::layout(&mut root, &styles, &mut st, LIMITS);
+        let mut list = DisplayList::new();
+        list.set_fills(&PROBE_FILLS);
+        pass::paint(&root, &st, &mut list);
+        let geometry: Vec<(Size, Point)> = st.iter().map(|s| (s.size, s.pos)).collect();
+        (list.hash_from(0), list.len(), geometry)
+    };
+    [BASE, BASE_SHRINK].into_iter().any(|base| frame(base, false) != frame(base, true))
 }
 
 /// **A kind that declares `visible` hides its whole subtree** — M91,

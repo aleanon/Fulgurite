@@ -1466,10 +1466,14 @@ pub mod sizes {
     // whole-px `u16`s, the aspect ratio as two bytes and a one-byte mask of
     // which are present (12 B with its pad), under K63.1's 108 B
     // (`docs/plan-style-capabilities.md` T63.1). 94 of the 96 are used.
-    const _: () = assert!(STYLE == 96, "Style grew; re-budget docs/results-embedded.md");
-    // **184 since M63/T63.1** (96 + 88): 18.0 KB per 100 nodes against
-    // 24 KB. It was 172 since M86/T86.1 (84 + 88).
-    const _: () = assert!(PER_NODE_RAM == 184, "per-node RAM changed");
+    //
+    // **100 since M63/T63.2** — `Style::margin`, four whole-px `u8`s
+    // (`docs/plan-style-capabilities.md` T63.2). 98 of the 100 are used.
+    // The firmware stores a margin and applies none (`rich-style` is off).
+    const _: () = assert!(STYLE == 100, "Style grew; re-budget docs/results-embedded.md");
+    // **188 since M63/T63.2** (100 + 88): 18.4 KB per 100 nodes against
+    // 24 KB. It was 184 at T63.1, and 172 since M86/T86.1 (84 + 88).
+    const _: () = assert!(PER_NODE_RAM == 188, "per-node RAM changed");
     // 32 on a 32-bit target, 48 on a 64-bit host: this one is
     // deliberately checked only where the budget applies.
     #[cfg(target_pointer_width = "32")]

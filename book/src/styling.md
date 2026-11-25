@@ -353,7 +353,14 @@ What v1 accepts:
   `min-width`, `max-width`, `min-height`, `max-height` (whole px, or
   `none`; they clamp the node's own box, and a minimum wins over a
   maximum), `aspect-ratio` (`16 / 9`, `1.5` or `auto`: an axis the node
-  leaves to its content follows the other through it), `spacing`, `align`,
+  leaves to its content follows the other through it), `margin` and
+  `margin-top`, `margin-right`, `margin-bottom`, `margin-left` (whole px
+  from 0 to 255, composing as the padding longhands do: space the
+  **parent** leaves around the node, which a derived `row`, `column`,
+  `wrap`, `grid` or `stack` honours and any other container does not, so
+  the sheet lint reports a margin there; honoured only when the
+  application enables `fulgurite`'s `margin` feature, and reported by the
+  lint as doing nothing when it does not), `spacing`, `align`,
   `visible`, `disabled`, `cursor`,
   `focus-ring`, `color`, `background`, `border-width`, `border-color`,
   `border-radius`, `font-size`, `font-weight`, `box-shadow`, `hover-dim`,
@@ -396,7 +403,7 @@ A CSS name `.lss` spells differently is refused with the spelling it
 wants, never accepted: `gap` suggests `spacing`, `background-color`
 suggests `background`, and a misspelling of one of those is followed to
 the same place (`background-colour` suggests `background`). A CSS name
-`.lss` has no property for (`margin`, `opacity`, `left`) says so. One
+`.lss` has no property for (`opacity`, `left`) says so. One
 spelling per property is the point.
 
 **`@theme light | dark | high-contrast { role: colour; }`** (M62) sets

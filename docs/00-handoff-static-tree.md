@@ -141,6 +141,23 @@ The four properties that produce the performance, in rough order of importance:
    a leaf's tail is `ops::settle`, and the derive borrows a node's own
    `Style` on a host (`ops::BORROW_OWN_STYLE`).
 
+   **DECIDED 2026-11-25 (M63/T63.2): a margin is space the parent leaves,
+   and only the derived axes leave it.** A derived `row`, `column`,
+   `wrap`, `grid` and `stack` offer a child its room less its margin,
+   count its box plus its margin, and place it inset by its left and top
+   margin; the child's own box is unchanged, so it still lies inside its
+   parent and a click in its margin reaches the parent. Non-negative
+   (`W1012` from Rust, a build error in `.lss`), whole px up to 255 in
+   `Style` (`style::Margin`), and **opt-in**: the core's `margin` feature,
+   which `std` does not imply, because K63.2 fired with it on by default
+   (a check per child per layout site cost a tree with no margin +1.2–3.8%
+   of its instructions). The
+   sheet lint judges a margin by the matched node's **parent**
+   (`Fields::MARGIN` on a seed means "honours its children's"), so a
+   margin under a hand-written container, an `Either` or a `Repeat` row's
+   root is a `W1010` finding. `docs/plan-style-capabilities.md` T63.2,
+   `crates/fulgurite/tests/margin.rs`.
+
 3. **Stages skip independently.** Dirty-for-paint-but-not-layout skips layout.
    A node that only moved skips both and gets a new transform on its cached
    layer. A transform-only animation frame reaches the GPU with no structural

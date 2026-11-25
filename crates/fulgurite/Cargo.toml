@@ -107,6 +107,17 @@ transitions = []
 # and not applied. `std` implies it, so every host build has it and the
 # no_std firmware links none of it.
 rich-style = []
+# M63/T63.2 (docs/plan-style-capabilities.md T63.2): the layout code that
+# honours a child's margin (`Style::margin`) in the derived axes, and the
+# cascade's arm that applies one. **Opt-in, and not implied by `std`**:
+# K63.2 fired with it on by default -- a check per child per layout site
+# cost a tree with no margin +1.2-3.8% of its instructions and +3-7% of its
+# cycles, and three shapes did not recover it -- so the owner's ruling for
+# T63.1's case (recover it, or make it opt-in) is applied. The field exists
+# either way, so every build sizes the same; without the feature a margin
+# is stored and not applied, the derived seeds do not declare
+# `Fields::MARGIN`, and the sheet lint reports a margin rule.
+margin = []
 
 [dev-dependencies]
 # **M30.** The widgets moved out; core's own tests and doctests still
@@ -127,6 +138,12 @@ serde = { workspace = true, features = ["derive"] }
 [[test]]
 name = "reload"
 required-features = ["reload"]
+
+# M63/T63.2: margin is honoured only under `margin`; without it every case
+# would fail rather than skip. `dev-shape` runs it with the feature.
+[[test]]
+name = "margin"
+required-features = ["margin"]
 
 [[test]]
 name = "text"

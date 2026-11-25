@@ -408,6 +408,149 @@ and a click in the margin reaches the parent, not the child.
 parent reserving it; the child then overlaps its sibling, and the gate
 fails by pixel count.
 
+**Built 2026-11-25; K63.2 fired, and margin ships behind an opt-in core
+feature, `margin`** (the last items below). `Style::margin` (`style::Margin`): four whole-px
+sides packed in a `u32`; `Patch` carries `margin: Edges` and
+`margin_sides`, T62.1's shape with the same `Patch::LEFT`… bits, so a
+longhand composes with the shorthand in declaration order.
+
+- **Who honours it: the five derived axes, and nothing else** (§8.3 item
+  15). A `row`, `column`, `wrap`, `grid` or `stack` offers a child its
+  room less its margin, counts its box plus its margin, places it inset
+  by its left and top margin, and stretches a cross-`Fill` child to its
+  extent less the margin (`ops::lay_in_margin`, `ops::outer_by`,
+  `ops::inset_margin`, inside `ops::stretch_cross` and `ops::stretch_stack`). A
+  **stack insets** each child inside the box they share, which is §8.3's
+  "natural reading". A hand-written container (the wrapper kit's users:
+  `ScrollView`, `Glass`, `Popup`…), an `Either`, `List`, `Dyn` and a
+  `Repeat` row's *root* lay their content out as before — a repeater lays
+  rows at a fixed stride — while a margin *inside* a row template, under a
+  derived container, is honoured (the gate's repeater case). The plan's
+  "the wrapper kit" is not among them: the kit is functions a hand-written
+  container calls on its own box, and honouring a child's margin would be
+  a change to every such container, not to the kit.
+- **The lint judges a margin by the matched node's parent.** On a seed,
+  `Fields::MARGIN` means "honours its children's margins"; the derived
+  seeds declare it (`Fields::MARGIN_HONOURED`, nothing without
+  `rich-style`), `lint_sheet_deep` drops the matched node's own bit and
+  asks its parent's, and a margin under any other container, or on a root,
+  is `W1010` naming `margin`. `style_reads.rs` measures the bit as that:
+  whether a margin on the kind's first table child moves anything.
+- **A hidden child takes no margin**, as it takes no gap; a negative or
+  non-finite side, or one past 255 px, is reported as `W1012` and stored as
+  0 or 255 (`Margin::px`); `.lss` refuses a negative side, a fraction and
+  one past 255 at build time (`Takes::MarginEdges`, `Takes::MarginEdge`).
+  The `ALIASES` row is gone and `margn` now suggests `margin`.
+- **Behind the core's `margin` feature** (`ops::HONOURS_MARGIN`), which
+  nothing implies: without it a margin is stored and not applied, the
+  derive's margin code folds to what it emitted before, its seeds do not
+  declare the bit, and the lint reports a margin rule. `dev-shape` runs
+  `tests/margin.rs` and `style_reads.rs` with it, since no workspace crate
+  enables it.
+- **Sizes (K63.1, Q2, Q3):** `Style` 96 → **100 B** (98 used, bound 108),
+  `NodeState` **88 B** (bound 96), `Patch` 144 → **160 B** on the host
+  (bound 168, so **8 B are left for T63.3, T63.4 and T63.6's `Patch`
+  fields**); 188 B per node, 18.4 KB per 100 nodes against 24 KB.
+- **Firmware, on `size` against `c6fa9caa`:** `firmware` +2 B,
+  `firmware_interactive` −30 B (K4, bound 550), `firmware_bind` −20,
+  `firmware_cascade` +8 (its delta 2,280 B of 2,304, so
+  `scripts/check_text.sh`'s bound did not move), `firmware_timer` −16,
+  `firmware_partial` −76; `.rodata` +48 B on the two firmwares with a
+  sheet, +0 on the rest; the paint-only headline 0.60% off (tolerance 1%).
+  `just stack`: cold frame 1,312 → 1,320 B, warm 1,144 → 1,152, the rest
+  unchanged (bound 4,096). **One shape cost the firmware 518 B and the cold
+  frame 336 B with every margin path folded away**: the derive's layout
+  sites named the offer (`let lim = ..;`) before choosing between the
+  margin call and the plain one, and under `size`'s fat LTO that moved
+  `_start`'s stack slots and inlining; with the offer written inline in the
+  plain arm, as the site always had it, the firmware is back to +2 B.
+- **What it costs a tree with no margin**, read on the counters first
+  (T63.1's method; user-mode `cpu_core`, pinned, ASLR off with
+  `setarch -R`, which made the counts repeat to the instruction). The
+  derive checks each child's margin once per layout site (one four-byte
+  compare and a branch, the work in `#[cold]` helpers) and loads it once
+  per `place` site:
+
+  | row | parent instructions | T63.2 | Δ |
+  |---|---:|---:|---:|
+  | `crossover` `10/static`, 2 M | 7.636 G | 7.729 G | +1.2% |
+  | `crossover` `either45/static`, 1 M | 9.159 G | 9.285 G | +1.4% |
+  | `crossover` `1k/static`, 50 k | 18.781 G | 19.063 G | +1.5% |
+  | `crossover` `1k/wrap+grid+stack`, 50 k | 17.774 G | 18.448 G | +3.8% |
+  | `grid`, 20,001 forced `mark_all` frames | 37.421 G | 37.684 G | +0.7% |
+
+  The flow row pays most because a `wrap`'s and a `grid`'s `place` walk
+  their children twice. **Cycles moved more than instructions on the
+  small trees** — `either45/static` +5–7%, `10/static` +3–6% (minimum of
+  five interleaved runs each, at 1-minute loads of 11–18) — and topdown
+  puts it in the front end (`tma_frontend_bound` 16.5% → 21.2% on
+  `either45`): the derived bodies are larger, with the cold arms' call
+  set-up placed after their hot paths. **Three shapes were measured and
+  not taken**: the first, with the sides as `[u8; 4]` and the work inline
+  (`crossover`'s `1k/static` +13.4% instructions: the compiler split the
+  compare into four byte loads and turned the margin's arithmetic into
+  branch-free selects on the hot path); one cold helper per check with the
+  margin loaded once (`either45` +2.2% instructions, cycles no better);
+  and a plain body and a margin body per container, chosen once on the OR
+  of the children's margins (`10/static` +5.1% instructions: both bodies
+  call every child, and the children stopped being inlined). Two
+  hypotheses were tested and are not the cause: a 100 B `Style` row splits
+  more loads across cache lines (`mem_inst_retired.split_loads` 2.3 M →
+  9.4 M on `either45` with four unused bytes on the parent's `Style`, which
+  read no slower), and aligning `Style` to 8 or 16 B recovered nothing.
+- **K63.2 fired with margin on by default, so it is opt-in** — the
+  owner's ruling for T63.1's case (recover the cost, or make the feature
+  opt-in), applied here. Eight runs a side, the parent's binaries (`c6fa9caa`)
+  interleaved run by run under `just bench-lock`, every read LOADED
+  (1-minute load 4–20). Median (parent's spread) → median:
+
+  | row | margin on, read 1 | margin on, re-read | `margin` off (default), read 1 | off, re-read (quiet by the lock) |
+  |---|---|---|---|---|
+  | `crossover` `10/static` | 136.22 (133.80–444.67) → 149.02, ×1.094 | 138.37 (133.42–149.37) → 145.34, ×1.050 | 138.56 (133.06–165.59) → 141.06, ×1.018 | — |
+  | `crossover` `either45/static` | 329.65 (324.05–619.07) → 347.77, ×1.055 | 332.42 (322.06–344.20) → **354.53, ×1.067** | 329.81 (325.33–501.17) → 330.87, ×1.003 | — |
+  | `crossover` `1k/static` | 13,496.83 (13,108.44–22,105.76) → 14,117.37, ×1.046 | 13,488.41 (13,137.20–15,587.39) → 15,244.94, ×1.130 | 13,373.94 (13,047.87–16,880.57) → 13,461.85, ×1.007 | — |
+  | `crossover` `1k/wrap+grid+stack` | 12,975.88 (12,672.98–13,468.48) → **13,606.55, ×1.049** | 13,330.10 (12,789.91–14,881.11) → 13,488.44, ×1.012 | 12,970.17 (12,798.12–13,919.13) → 13,108.60, ×1.011 | — |
+  | `grid` `mark_all` layout (µs) | 20.13 (19.86–20.71) → 20.30, ×1.009 | — | 20.13 (19.81–20.72) → 19.87, ×0.987 | 20.00 (19.65–20.29) → 19.91, ×0.996 |
+  | `grid` `mark_all` pump (µs) | 79.76 (77.88–82.33) → 79.98, ×1.003 | — | 79.84 (77.81–99.97) → 78.26, ×0.980 | 78.41 (78.05–79.90) → 78.11, ×0.996 |
+  | `cascade` `k62.2 Named10 111 simple` | 101,323.77 (98,640.12–103,439.06) → 99,242.39, ×0.979 | — | 102,785.49 (98,659.94–109,156.39) → **110,818.12, ×1.078** | 99,078.54 (98,048.83–102,357.22) → **109,904.70, ×1.109** |
+
+  (An earlier build of the same shape, before the firmware fix above, read
+  every row inside the parent's spread twice; it is not the shape shipped.)
+  **With margin on, K63.2 fired on a read and on its re-read**, on
+  different rows, as the counters predict for a real +1.2–3.8% of
+  instructions. **With it off, the layout rows hold and `k62.2` fires** —
+  and that is not margin code, which the off build does not contain: its
+  instruction counts are the parent's with four unused bytes on `Style`
+  to the instruction (`crossover` −0.4% to −1.1%, the whole `cascade`
+  bench +0.3%), and a control built from the parent with exactly that
+  (`Style` 100 B, a `[u8; 4]` no code reads) reads the `cascade` bench
+  +6–8% of its cycles, as the off build does (64.0–65.3 G against the
+  parent's 60.4–60.5 G, ASLR off). So the off build's residue is the cost
+  of `Style`'s four bytes, which K63.1 budgets and the owner accepted
+  (§8.6 Q1); the margin-on build, with the same struct, reads the cascade
+  ×0.98, so how much four bytes cost depends on code placement. **The
+  owner should confirm the opt-in**, or rule that the field's own cost
+  stops it; either is one commit.
+- **Injections, each red by name and restored green** (on the shipped
+  shape, `--features margin`): the plan's — offset without reserving
+  (`lay_in_margin` offering the whole room and `outer_by` adding nothing):
+  6 of `margin.rs`' 12, "#b overlaps its siblings or leaves its parent by
+  345 px²" (row, column, wrap; 100 px² for the grid, whose `#b` overruns
+  its box rather than a sibling), "the stack did not reserve #b's margin"
+  (40, 20) and "the Fill child's share did not leave its margin" (50,
+  120); no inset: 9 of 12, the click "did not reach the row" (`Some(2)`)
+  and the repeater's cell at 40 not 49; a hidden child keeping its margin:
+  "a hidden child's margin was reserved" (91 against 80); the stretches
+  ignoring it: "a cross-Fill child was not stretched to the column less
+  its margin" (`[10, 20, 50, 40]`) and the stack's `Fill` child at 205×107;
+  the lint asking the node's own seed: "a margin on a derived row's child
+  was reported"; the repair dropped: "a negative margin was not reported";
+  the derive's seeds without the bit: `style_reads.rs` "omits read
+  [margin]" for all four derived kinds; the `ALIASES` row kept:
+  `no_alias_shadows_a_real_property`; `.lss` taking a fraction: "margin
+  fraction: compiled"; the runtime reader without `margin_left`:
+  `lss_parity.rs` red.
+
 ### T63.3 — text alignment and ellipsis
 
 `text-align: start | center | end` inside the text's box, and

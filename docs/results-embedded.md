@@ -60,7 +60,7 @@ that produces real sections.
 | `.data` | 0 B | **0 B** in all six binaries | 0 B | **pass**; asserted by `scripts/check_bss.sh` since M52/T52.3 — the interactive and bind-only builds had 4 B, one binding's cache (F-NEW-1) |
 | `.rodata` | — | 11,480 B | 13,336 B | of which the baked face is most: 9,010 B of coverage (T13.7) and 95 records of 16 B. The `size` figure is M92/T92.42's ("The baked face draws" below: the record was 24 B and the section 12,236 B); the `release` one is the D15 switch's and was not re-measured |
 | Flash image (`.text` + `.rodata` + `.ARM.exidx`) | ≤ 512 KB flash | **29,222 B** (28.5 KB) | 46,146 B | 5.6% of the part; re-measured 2026-11-20 (29,308 B at T92.42). `size -A`'s own total, which this row carried until D15 (44,167 B at M82/T82.7, on `release`), also counts `.comment`, `.ARM.attributes` and, in the gates' unstripped `size` build, 30.6 KB of `.debug_*` that never reaches the device |
-| RAM, 100 nodes | ≤ 24 KB | **18.0 KB** state + style | the same | **pass**; measured at M63/T63.1 (2026-11-25), below — `Style` 96 B, `NodeState` 88 B; a type's size, which no profile moves |
+| RAM, 100 nodes | ≤ 24 KB | **18.4 KB** state + style | the same | **pass**; measured at M63/T63.2 (2026-11-25), below — `Style` 100 B, `NodeState` 88 B; a type's size, which no profile moves |
 | Stack | ≤ 4 KB | **1,288 B** a cold frame (model 1,328), read by `just stack` at M92/T92.96's close (2026-11-20, not attributed to a commit; 1,232 B before) | 1,296 B | **pass**, measured under qemu by `just stack` since M52/T52.6, on `size` since D15 (2026-11-18), and 8 B more since M92/T92.90, the state `LayoutCx` lends a row bind (1,224 B before it); the `release` figure is M92/T92.2's ("The profile a consumer ships" below; it read 1,216 B at the T85.1 stack fix, 2026-10-06, and 1,408 B before that fix, over the model); dev 6,996 B at M52, recorded not gated — below |
 | `f64` in the frame path | zero | **0 soft-f64 symbols**, and 0 float-formatting | the same | in all six binaries (the timer firmware's arithmetic included, since M92/T92.31, and the partial update's since M92/T92.43), counted by `scripts/check_text.sh` (M52/T52.2) in both builds; the only `f64` is `observe`'s accesskit call, which needs `std` |
 | Fixture builds and runs | yes | **yes** | yes | links for the target; runs on the host with an aborting allocator |
@@ -2201,6 +2201,35 @@ fat LTO. `just stack`: cold frame 1,288 → 1,312 B, warm 1,120 → 1,144,
 chain sheet 608 → 624, timer session 1,440 → 1,472, the rest unchanged
 (bound 4,096 each). `tests/cursor.rs` asserts 96 / 88 and the used bytes;
 `fixtures/embedded` asserts `STYLE == 96` and `PER_NODE_RAM == 184` on
+the target.
+
+### RAM: `Style` 96 → 100 B, `NodeState` stays 88 — M63/T63.2
+
+| | before | after | Δ |
+|---|---:|---:|---:|
+| `Style` | 96 B (94 used) | **100 B** (98 used) | +4 |
+| `NodeState` | 88 B (88 used) | **88 B** (88 used) | 0 |
+| **per node** (`PER_NODE_RAM`) | 184 B | **188 B** | **+4 (+2.2%)** |
+| 100 nodes | 18.0 KB | **18.4 KB** | +0.4 KB, against 24 KB |
+| the partial firmware's tree, `Streaming<18>` and line buffer (`cargo run -p embedded --bin embedded`'s `partial: RAM` line) | 9,640 B (3,552 + 968 + 5,120) | **9,688 B** (3,600 + 968 + 5,120) | +48, against 24,576 |
+
+`Style.margin` (`docs/plan-style-capabilities.md` T63.2): four whole-px
+sides packed in a `u32`, so the per-child check is one four-byte compare
+and needs no mask byte. The layout code that honours a margin is behind
+the core's opt-in `margin` feature, which no firmware enables (nor `std`,
+because K63.2 fired with it on by default), so the firmware stores a
+margin and applies none. **On `size`, against `c6fa9caa`**: `firmware` +2 B,
+`firmware_interactive` −30 B (bound 550), `firmware_bind` −20,
+`firmware_cascade` +8 (its delta over the paint-only firmware 2,280 B,
+bound 2,304), `firmware_timer` −16, `firmware_partial` −76; `.rodata`
++48 B on `firmware_interactive` and `firmware_cascade`, the two with a
+sheet (`Patch` 144 → 160 B on the host: an `Edges` and a side mask), and
++0 on the rest. `just stack`: cold frame 1,312 → 1,320 B, warm 1,144 →
+1,152, the rest unchanged (bound 4,096 each). A shape that named the
+offer before the derive's margin branch cost `firmware` 518 B and the
+cold frame 336 B with every margin path folded away; the plan has it.
+`tests/cursor.rs` asserts 100 / 88 and the used bytes;
+`fixtures/embedded` asserts `STYLE == 100` and `PER_NODE_RAM == 188` on
 the target.
 
 ### `Selectable` costs the firmware nothing — M80/T80.4

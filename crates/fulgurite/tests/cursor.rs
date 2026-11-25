@@ -51,14 +51,17 @@ fn the_cursor_costs_nothing() {
     // plus `Limits`' own pad byte) grows `Style` 84 -> 96, 94 of it used,
     // under K63.1 below. The mask is the byte that took 92 to 96: a 93rd
     // byte pads to the next four (`docs/plan-style-capabilities.md` T63.1).
+    // **M63/T63.2**: `margin` (4 B, whole px per side, and no mask byte:
+    // `Margin::is_none` is one four-byte compare) grows `Style` 96 -> 100,
+    // 98 of it used.
     let (style, state) = (core::mem::size_of::<Style>(), core::mem::size_of::<fulgurite::NodeState>());
     let (style_used, state_used) = (style_used_bytes(), state_used_bytes());
     println!(
-        "Style {style} B (bound 96; {style_used} B used, bound 94), NodeState {state} B (bound 88; {state_used} B used, bound 88): {} B/node (bound 184), {:.1} KB per 100 nodes (bound 24 KB)",
+        "Style {style} B (bound 100; {style_used} B used, bound 98), NodeState {state} B (bound 88; {state_used} B used, bound 88): {} B/node (bound 188), {:.1} KB per 100 nodes (bound 24 KB)",
         style + state,
         (style + state) as f32 * 100.0 / 1024.0
     );
-    assert_eq!(core::mem::size_of::<Style>(), 96, "Style grew; every node grew with it");
+    assert_eq!(core::mem::size_of::<Style>(), 100, "Style grew; every node grew with it");
     assert_eq!(core::mem::size_of::<fulgurite::NodeState>(), 88);
     // K1: neither is per node, and M86 moves neither.
     let (cmd, event) = (core::mem::size_of::<fulgurite::Cmd>(), core::mem::size_of::<fulgurite::Event>());
@@ -70,7 +73,7 @@ fn the_cursor_costs_nothing() {
     // `u8` beside `background_fill` still pads to 84 — so the fields are
     // summed too. The destructuring names every field, so a new one is a
     // compile error here before it is a number.
-    assert_eq!(style_used, 94, "Style's fields grew into its padding; that is a byte every node pays for");
+    assert_eq!(style_used, 98, "Style's fields grew into its padding; that is a byte every node pays for");
     // 88: `pointer_mix` is a `u32` so the struct has no padding (see its
     // rustdoc; a `u16` would read 86 here and cost the firmware 142 B).
     assert_eq!(state_used, 88, "NodeState's fields changed");
@@ -171,6 +174,7 @@ fn style_used_bytes() -> usize {
         transition,
         visible,
         disabled,
+        margin,
     } = Style::default();
     z(&width)
         + z(&height)
@@ -196,6 +200,7 @@ fn style_used_bytes() -> usize {
         + z(&transition)
         + z(&visible)
         + z(&disabled)
+        + z(&margin)
 }
 
 /// The same for `NodeState`.

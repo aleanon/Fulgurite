@@ -266,6 +266,118 @@ impl Limits {
     }
 }
 
+/// The space a node's **parent** leaves around it — M63/T63.2
+/// (`docs/plan-style-capabilities.md` §2.2, §8.3 item 15).
+///
+/// **Read by the parent's layout, never by the node's own.** A derived
+/// `row`, `column`, `wrap` or `grid` offers a child its share less the
+/// child's margin, counts the child's box plus its margin as what the
+/// child takes, and places the child inset by its left and top margin; a
+/// `stack` insets each child inside the box its children share. So the
+/// margin is space in the parent, the child's own box is unchanged, and
+/// **a child still lies inside its parent**: hit testing's one assumption
+/// holds, and a click in a child's margin reaches the parent
+/// (`crates/fulgurite/tests/margin.rs`).
+///
+/// - **Which containers honour it**: the five derived axes, and nothing
+///   else. A hand-written container (`ScrollView`, `Glass`, a `Button`'s
+///   label), an enum's active variant, `List`, `Dyn` and a `Repeat` row's
+///   root lay their content out as before; a margin on a node *inside* a
+///   row template, under a derived container, is honoured as anywhere.
+///   Each derived seed declares [`Fields::MARGIN`], meaning "honours its
+///   children's margins", and the sheet lint judges a margin rule by the
+///   matched node's **parent**, so a margin under any other container is a
+///   `W1010` finding ([`lint_sheet_deep`]).
+/// - **A hidden child takes no margin**, as it takes no gap
+///   ([`crate::ops::takes_space`]).
+/// - **Non-negative**: a negative or non-finite margin from Rust becomes 0
+///   and is reported as `W1012` ([`Patch::repairs`]); `.lss` refuses one
+///   at build time.
+///
+/// **Honoured only with the core's opt-in `margin` feature**
+/// ([`crate::ops::HONOURS_MARGIN`]), which `std` does not imply, because
+/// K63.2 fired with it on by default (`docs/plan-style-capabilities.md`
+/// T63.2). Without it a margin is stored and not applied, the derived seeds
+/// do not declare the bit, and the lint reports a margin rule as doing
+/// nothing.
+///
+/// **Compact, because `Style` is per node** (K63.1, §8.2 item 7): four
+/// whole logical px of a byte each, left, right, top, bottom, so 4 B where
+/// an [`Edges`] is 16. A value is rounded to whole px and saturates at 255
+/// ([`Margin::px`]). [`Margin::is_none`] — asked of every child at every
+/// site of every derived layout — is **one four-byte compare**: the sides
+/// are packed in a `u32`, because as a `[u8; 4]` the compiler split the
+/// test into four byte loads and three ORs it then reused for the sums, and
+/// if-converted the work into the hot path, which cost `crossover`'s
+/// `1k/static` +13% of its instructions (`docs/plan-style-capabilities.md`
+/// T63.2). No mask byte is needed for the compare to be one instruction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct Margin(u32);
+
+impl Margin {
+    /// No margin on any side: every node's default.
+    pub const NONE: Margin = Margin(0);
+
+    /// Whether every side is 0: **one four-byte compare**.
+    #[inline(always)]
+    pub const fn is_none(&self) -> bool {
+        self.0 == 0
+    }
+
+    /// The left margin in whole px.
+    pub const fn left(&self) -> u8 {
+        self.0 as u8
+    }
+    /// The right margin.
+    pub const fn right(&self) -> u8 {
+        (self.0 >> 8) as u8
+    }
+    /// The top margin.
+    pub const fn top(&self) -> u8 {
+        (self.0 >> 16) as u8
+    }
+    /// The bottom margin.
+    pub const fn bottom(&self) -> u8 {
+        (self.0 >> 24) as u8
+    }
+
+    /// Left plus right, in px.
+    #[inline]
+    pub fn horizontal(&self) -> f32 {
+        (self.left() as u16 + self.right() as u16) as f32
+    }
+
+    /// Top plus bottom, in px.
+    #[inline]
+    pub fn vertical(&self) -> f32 {
+        (self.top() as u16 + self.bottom() as u16) as f32
+    }
+
+    /// This margin with the sides `bits` names ([`Patch::LEFT`],
+    /// [`Patch::RIGHT`], [`Patch::TOP`], [`Patch::BOTTOM`]) taken from `e`,
+    /// each through [`Margin::px`].
+    pub const fn with(self, bits: u8, e: Edges) -> Margin {
+        let mut v = self.0;
+        let sides = [(Patch::LEFT, e.left, 0), (Patch::RIGHT, e.right, 8), (Patch::TOP, e.top, 16), (Patch::BOTTOM, e.bottom, 24)];
+        let mut k = 0;
+        while k < sides.len() {
+            let (bit, x, at) = sides[k];
+            if bits & bit != 0 {
+                v = (v & !(0xff << at)) | ((Margin::px(x) as u32) << at);
+            }
+            k += 1;
+        }
+        Margin(v)
+    }
+
+    /// A length in px as a margin: whole px, saturating at 255, with a
+    /// negative value or a NaN as 0. `as` saturates and maps NaN to 0, which
+    /// is exactly the rule, so a repaired margin needs no repair pass.
+    pub const fn px(v: f32) -> u8 {
+        (v + 0.5) as u8
+    }
+}
+
 /// Cross-axis alignment of a container's children.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub enum Align {
@@ -406,6 +518,10 @@ pub struct Style {
     /// [`crate::ops::resolve_self`] and the derive's stretch alike;
     /// [`Limits::NONE`] by default.
     pub limits: Limits,
+    /// The space the parent leaves around this node — M63/T63.2
+    /// ([`Margin`]). Read by the **parent's** layout, the derived axes'
+    /// only; [`Margin::NONE`] by default.
+    pub margin: Margin,
     /// Gap between a container's children.
     pub spacing: f32,
     /// Text colour.
@@ -594,6 +710,7 @@ impl Default for Style {
             height: Length::Shrink,
             padding: Edges::ZERO,
             limits: Limits::NONE,
+            margin: Margin::NONE,
             spacing: 0.0,
             color: crate::display::Color::BLACK,
             background: crate::display::Color::TRANSPARENT,
@@ -883,11 +1000,25 @@ impl Fields {
     /// the shade those fields give, so a kind with no shade has nothing to
     /// move and a rule setting it there is a `W1010` finding.
     pub const TRANSITION: Fields = Fields(1 << 20);
+    /// [`Style::margin`] — M63/T63.2, the next free bit when it landed, and
+    /// **the one bit with another meaning on a seed**. A [`Patch`] sets it
+    /// when it sets a margin; a [`Seed`] declares it when its kind *honours
+    /// its children's margins*, because a margin is read by the layout
+    /// around a node, not by the node. So [`lint_sheet_deep`] judges a
+    /// margin rule by the matched node's parent, and the derived axes
+    /// declare it ([`Fields::MARGIN_HONOURED`]).
+    pub const MARGIN: Fields = Fields(1 << 21);
+    /// [`Fields::MARGIN`] in a build that honours margins
+    /// ([`crate::ops::HONOURS_MARGIN`]), and nothing in one that does not —
+    /// what the derive's seeds declare, so the firmware's lint reports a
+    /// margin that its layout ignores.
+    pub const MARGIN_HONOURED: Fields =
+        if crate::ops::HONOURS_MARGIN { Fields::MARGIN } else { Fields::NONE };
     pub const ALL: Fields = Fields(u32::MAX);
 
     /// Every field with its name, for reports and for the tests that
     /// measure a mask field by field.
-    pub const EACH: [(Fields, &'static str); 21] = [
+    pub const EACH: [(Fields, &'static str); 22] = [
         (Fields::WIDTH, "width"),
         (Fields::HEIGHT, "height"),
         (Fields::PADDING, "padding"),
@@ -909,6 +1040,7 @@ impl Fields {
         (Fields::OVERFLOW, "overflow"),
         (Fields::BACKGROUND_FILL, "background_fill"),
         (Fields::TRANSITION, "transition"),
+        (Fields::MARGIN, "margin"),
     ];
 
     /// The union of a list — how a widget spells its mask at the
@@ -1826,6 +1958,15 @@ pub struct Patch {
     /// [`Patch::MAX_WIDTH`], [`Patch::MIN_HEIGHT`], [`Patch::MAX_HEIGHT`],
     /// [`Patch::ASPECT_RATIO`].
     pub limits_set: u8,
+    /// The margin edges this patch sets — **only the sides named in
+    /// [`Patch::margin_sides`]** — M63/T63.2, in [`Patch::padding`]'s shape
+    /// (an `Edges` and a side mask, the same [`Patch::LEFT`]… bits), so a
+    /// longhand (`margin-left`) composes with the shorthand in declaration
+    /// order. As written: the cascade stores each side as whole px
+    /// ([`Margin::px`]), and [`Patch::repairs`] reports a negative one.
+    pub margin: Edges,
+    /// Which of [`Patch::margin`]'s sides this patch sets.
+    pub margin_sides: u8,
     pub spacing: Option<f32>,
     pub align: Option<Align>,
     pub cursor: Option<Cursor>,
@@ -1872,6 +2013,8 @@ impl Patch {
             padding_sides: 0,
             limits: Limits::NONE,
             limits_set: 0,
+            margin: Edges::ZERO,
+            margin_sides: 0,
             spacing: None,
             align: None,
             cursor: None,
@@ -2008,10 +2151,57 @@ impl Patch {
         self
     }
 
+    /// All four margin edges — `.lss` `margin` (M63/T63.2, [`Margin`]):
+    /// space the **parent** leaves around the node. Overrides any longhand
+    /// set before it, as [`Patch::padding`] does. Stored as whole px up to
+    /// 255; a negative or non-finite side becomes 0 and is reported
+    /// (`W1012`).
+    pub const fn margin(mut self, e: Edges) -> Self {
+        self.margin = e;
+        self.margin_sides = Patch::LEFT | Patch::RIGHT | Patch::TOP | Patch::BOTTOM;
+        self
+    }
+
+    /// The top margin alone — `.lss` `margin-top` (M63/T63.2).
+    pub const fn margin_top(mut self, v: f32) -> Self {
+        self.margin.top = v;
+        self.margin_sides |= Patch::TOP;
+        self
+    }
+
+    /// The right margin alone — `.lss` `margin-right`.
+    pub const fn margin_right(mut self, v: f32) -> Self {
+        self.margin.right = v;
+        self.margin_sides |= Patch::RIGHT;
+        self
+    }
+
+    /// The bottom margin alone — `.lss` `margin-bottom`.
+    pub const fn margin_bottom(mut self, v: f32) -> Self {
+        self.margin.bottom = v;
+        self.margin_sides |= Patch::BOTTOM;
+        self
+    }
+
+    /// The left margin alone — `.lss` `margin-left`.
+    pub const fn margin_left(mut self, v: f32) -> Self {
+        self.margin.left = v;
+        self.margin_sides |= Patch::LEFT;
+        self
+    }
+
     /// The padding edges this patch sets, as `(bit, value)` in
     /// left, right, top, bottom order — what the repair checks read.
     const fn padding_set(&self) -> [(bool, f32); 4] {
-        let (m, e) = (self.padding_sides, self.padding);
+        Patch::sides_set(self.padding_sides, self.padding)
+    }
+
+    /// The same for the margin (M63/T63.2).
+    const fn margin_set(&self) -> [(bool, f32); 4] {
+        Patch::sides_set(self.margin_sides, self.margin)
+    }
+
+    const fn sides_set(m: u8, e: Edges) -> [(bool, f32); 4] {
         [
             (m & Patch::LEFT != 0, e.left),
             (m & Patch::RIGHT != 0, e.right),
@@ -2212,6 +2402,11 @@ impl Patch {
                 s.limits = s.limits.with_ratio(l.ratio);
             }
         }
+        // Behind the `margin` feature (`ops::HONOURS_MARGIN`), as the layout
+        // that reads it is (M63/T63.2).
+        if crate::ops::HONOURS_MARGIN && self.margin_sides != 0 {
+            s.margin = s.margin.with(self.margin_sides, self.margin);
+        }
         if let Some(v) = self.spacing {
             s.spacing = v;
         }
@@ -2304,6 +2499,14 @@ const fn ok_edge(v: f32) -> bool {
     v.is_finite() && v >= 0.0
 }
 
+/// A margin side that is stored as written, near enough: finite, not
+/// negative, and at most 255 px, which is what [`Margin`]'s byte holds
+/// (M63/T63.2). A fraction is rounded, not reported.
+#[inline]
+const fn ok_margin(v: f32) -> bool {
+    ok_edge(v) && v < 255.5
+}
+
 /// One value a patch carries that the cascade will not apply as written
 /// — M55/T55.5. Reported by the sheet lint as [`SheetIssue::Repaired`],
 /// and by the agent as `W1012`.
@@ -2359,11 +2562,15 @@ impl Patch {
         }
         // Only the sides the patch sets (M62/T62.1): an unset side is 0.0
         // and never applied.
-        let sides = self.padding_set();
+        // The margin too (M63/T63.2), which its encoding repairs by itself
+        // (`Margin::px`); asked here so this stays the same test as
+        // `repairs`.
+        let (sides, margin) = (self.padding_set(), self.margin_set());
         let mut bad_side = false;
         let mut k = 0;
         while k < sides.len() {
             bad_side |= sides[k].0 && !ok_edge(sides[k].1);
+            bad_side |= margin[k].0 && !ok_margin(margin[k].1);
             k += 1;
         }
         len(self.width)
@@ -2395,6 +2602,9 @@ impl Patch {
         }
         if let Some(&(_, v)) = self.padding_set().iter().find(|&&(set, v)| set && !ok_edge(v)) {
             bad("padding", v);
+        }
+        if let Some(&(_, v)) = self.margin_set().iter().find(|&&(set, v)| set && !ok_margin(v)) {
+            bad("margin", v);
         }
         if let Some(v) = self.spacing.filter(|v| !ok_edge(*v)) {
             bad("spacing", v);
@@ -2441,6 +2651,11 @@ impl Patch {
         }
         if self.padding_sides != 0 {
             f |= Fields::PADDING.0;
+        }
+        // Judged by the matched node's *parent* (M63/T63.2,
+        // `lint_sheet_deep`): a margin is read by the layout around it.
+        if self.margin_sides != 0 {
+            f |= Fields::MARGIN.0;
         }
         if self.spacing.is_some() {
             f |= Fields::SPACING.0;
@@ -3281,7 +3496,17 @@ pub fn lint_sheet_deep<W: crate::widget::Widget + ?Sized>(
             let (d, seed) = (&at.table[at.i], &at.seeds[at.i]);
             if matches(&rule.selector, d, seed.kind, &at) {
                 matched = true;
-                read = read.union(seed.reads);
+                // **A margin is the parent's to read** (M63/T63.2): the
+                // node's own `MARGIN` bit says it honours its *children's*,
+                // so it is dropped here and the parent's is asked instead.
+                // A root has no parent in its table, and neither the host
+                // nor an arena's owner honours one, so a margin there is
+                // unread too.
+                read = read.union(seed.reads.minus(Fields::MARGIN));
+                let p = d.parent;
+                if p != crate::desc::NO_PARENT && at.seeds[p as usize].reads.contains(Fields::MARGIN) {
+                    read = read.union(Fields::MARGIN);
+                }
             }
         };
         // On the main table every state may hold (M62/T62.7a): whether a
