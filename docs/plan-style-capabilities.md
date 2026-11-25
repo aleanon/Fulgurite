@@ -1114,6 +1114,20 @@ printed per task. Q4: the cascade firmware delta (`scripts/check_text.sh`) may r
 M63, each task printing its figure and trying a recovery first. Q5:
 T63.5 is dropped; a fill table written in `.lss` joins §6.2's list.
 
+**2026-11-25: the rest of M63, and how K63.2 is read.** The owner chose
+to build all three remaining capabilities: T63.6 (shadow offset and
+colour), T63.3 (`text-align`) and T63.4 (opacity, after its design
+record). From T63.6 on, K63.2 is judged on `perf stat` instruction
+counts with ASLR off (`setarch -R`, the `BENCH_ONLY`/`GRID_LOOP` loop
+modes): a tree that does not use the feature may cost at most +2% on
+each arm. The interleaved timings are still printed beside a control
+build that adds the same bytes to `Style` and no code, and a timing move
+the control shows too is not a firing. T63.2 found the arms moving ±7%
+from struct size and code placement alone with flat instruction counts,
+so a spread on time could not be met by any growth K63.1 allows. This
+reading was the coordinator's recommendation, taken when the owner chose
+the tasks and left the rule open; the owner may change it.
+
 Checked and unchanged:
 - §2.2's premise. There is no margin model, and `Style::padding`'s
   rustdoc still says hit testing assumes a child lies inside its parent.
