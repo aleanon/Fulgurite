@@ -136,9 +136,9 @@ Three things it is not, by design (`docs/plan-style-capabilities.md`
 
 **It is applied only when the application enables `fulgurite`'s
 `opacity` feature**, which nothing turns on for you: checking every
-child's opacity as it is painted cost a tree that sets none about 2.5% of
-its instructions, over this framework's 2% bound for a feature nobody
-uses. Without it a host build keeps the value (the agent reports it) and
+child's opacity as it is painted cost a tree that sets none more than
+this framework's 2% bound for a feature nobody uses
+(`docs/results-style-capabilities.md` §8.2 owns the figures). Without it a host build keeps the value (the agent reports it) and
 paints the node opaque, and the sheet lint reports the rule as doing
 nothing; the firmware stores none. A popup inside
 a faded subtree is faded in the overlay phase too: the deferral carries

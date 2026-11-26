@@ -242,10 +242,16 @@ stale, but the *shape* of the gap is unchanged. Present in
   to one simple selector per rule, `@tokens`, palette roles and `@sheet`
   blocks, parsed at compile time by `include_lss!` into the same `const`
   rules as hand-written Rust, and re-read at run time in debug windows
-  (`docs/plan-lss.md`, `docs/results-lss.md`). What is still Lumen's
-  alone: compound selectors, combinators, `:state`, `@media`,
-  `@keyframes`, `@theme` and run-time classes — each a named compile
-  error here, because the cascade has no machinery for them.
+  (`docs/plan-lss.md`, `docs/results-lss.md`). M62 (2026-11-23) added
+  compound selectors, the `>` and descendant combinators, `@theme`, and
+  the `:state`s the framework tracks (`docs/plan-lss-selectors.md`); M63
+  added size limits, `aspect-ratio`, `margin`, a `box-shadow` offset and
+  colour, `text-align` and `opacity`, with `margin` and `opacity` applied
+  only under their opt-in features (`docs/plan-style-capabilities.md`,
+  `docs/results-style-capabilities.md`). What is still Lumen's alone:
+  `@media`, `@keyframes`, run-time classes, `:selected`, `:mixed` and
+  per-row states, and transforms — each a named compile error here, and
+  listed for M64 (`docs/plan-style-capabilities.md` §6).
 - **Platform shells**: `lumen-shell-web`, `lumen-shell-android`,
   `lumen-shell-ios`. fulgurite is desktop-only, plus a `no_std` core
   with no driver.

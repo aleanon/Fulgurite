@@ -171,6 +171,7 @@ arm or recipe that produced its figures.
 | [`results-review-26ff183.md`](results-review-26ff183.md) | Multi-agent review of fulgurite at 26ff183 | **live**, a review; its fixes are M91 |
 | [`results-review-d06e7bec.md`](results-review-d06e7bec.md) | Multi-agent review against the goals (speed, resources, embedded/mobile/desktop, modularity) at d06e7bec | **live**, a review; nothing in it is fixed or queued |
 | [`results-shader.md`](results-shader.md) | A GPU you can extend: the backend seam and custom shaders | **live** results |
+| [`results-style-capabilities.md`](results-style-capabilities.md) | Style capabilities: size limits, margin, a shadow's offset and colour, text alignment, opacity (M63), each against K63.1, K63.2 and the firmware bounds | **live** results |
 | [`results-text.md`](results-text.md) | Text: what the measurer, the painter and the editors agree on | **live** results |
 | [`results-transitions.md`](results-transitions.md) | Transitions: hover, press and focus that move | **live** results |
 | [`results-vello.md`](results-vello.md) | Our software rasteriser against Vello's | **live** results |

@@ -150,8 +150,8 @@ The four properties that produce the performance, in rough order of importance:
    (`W1012` from Rust, a build error in `.lss`), whole px up to 255 in
    `Style` (`style::Margin`), and **opt-in**: the core's `margin` feature,
    which `std` does not imply, because K63.2 fired with it on by default
-   (a check per child per layout site cost a tree with no margin +1.2–3.8%
-   of its instructions). The
+   (a check per child per layout site, on a tree with no margin;
+   `docs/results-style-capabilities.md` §5). The
    sheet lint judges a margin by the matched node's **parent**
    (`Fields::MARGIN` on a seed means "honours its children's"), so a
    margin under a hand-written container, an `Either` or a `Repeat` row's
