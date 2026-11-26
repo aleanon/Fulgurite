@@ -1,6 +1,9 @@
 # M63 — style capabilities the framework does not have yet
 
-> **Written 2026-09-29, not started. After M62**
+> **DONE 2026-11-26: `just ci-verify --allow-skip 2bd17701` green** (38
+> steps, 0 failed, 3 skipped; `docs/results-style-capabilities.md`).
+>
+> **Written 2026-09-29. After M62**
 > (`docs/plan-lss-selectors.md`). This is the third of four steps
 > towards Lumen's `.lss` feature set. It adds the **framework**
 > capabilities with the most value per unit of work: size limits and

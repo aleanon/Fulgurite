@@ -882,11 +882,18 @@ found" section rather than silently replacing itself.
     refuse `box-shadow` if copied as-is. K62.3 must account for M86's
     hover blending.
 - **M63 — `docs/plan-style-capabilities.md`** (T63.0–T63.7), after M62:
-  new framework capabilities with `.lss` properties. **Started
-  2026-11-24.** Re-checked against `69e85811` (plan §8); T63.0's gates
-  are built. The owner's answers (§8.6): `Style` at most 108 B,
-  `NodeState` 96 B, `Patch` 168 B, the cascade firmware delta 2,604 B over the
-  milestone; T63.5 is dropped to M64.
+  new framework capabilities with `.lss` properties. **DONE 2026-11-26:
+  `just ci-verify --allow-skip 2bd17701` green** (38 steps, 0 failed, 3
+  skipped). Size limits and `aspect-ratio` (T63.1), margin (T63.2,
+  opt-in feature `margin`), a shadow's offset and colour (T63.6),
+  `text-align` (T63.3) and opacity (T63.4, opt-in feature `opacity`
+  after K63.2 fired); the shadow look, alignment and opacity are stored
+  only under `rich-style`, so firmware keeps none. No owner bound moved
+  past its §8.6 value: `Style` 108 B on a host and 104 on the target,
+  `NodeState` 96, `Patch` 168 and full. `docs/results-style-capabilities.md`
+  owns every figure. Closing it found two test-count recipes and a
+  shader-only size gate that no task's own runs reached. T63.5 is
+  dropped to M64, which can now be planned.
   - Size limits and `aspect-ratio`, a non-negative margin, text
     alignment and ellipsis, opacity (colour-multiply, not a layer),
     gradient backgrounds, and a shadow with offset and colour.
