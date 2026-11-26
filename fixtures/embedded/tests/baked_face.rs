@@ -140,7 +140,7 @@ impl GlyphSink for Clusters {
 
 fn placed(face: &BakedFace, text: &str, px: f32, pitch: u8, max_w: f32) -> (Vec<Placement>, fulgurite::Size) {
     let mut out = Vec::new();
-    let size = face.place(text, px, 400.0, pitch, max_w, &mut |p| out.push(*p));
+    let size = face.place(text, px, 400.0, pitch, fulgurite::style::TextAlign::Start, max_w, &mut |p: &Placement| out.push(*p));
     (out, size)
 }
 

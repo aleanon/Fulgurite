@@ -2,7 +2,7 @@
 //! construct v1 accepts, lowered to exactly the rules a person would
 //! write -- compared here field for field, through `Debug` so the case
 //! does not depend on T61.2's `PartialEq`.
-use fulgurite::style::{Align, Cursor, Edges, Length, Patch, Role, Rule, Selector, TextOverflow};
+use fulgurite::style::{Align, Cursor, Edges, Length, Patch, Role, Rule, Selector, TextAlign, TextOverflow};
 use fulgurite::{include_lss, Color, StaticTree};
 use fulgurite_widgets::ops::{Fixed, Label};
 
@@ -42,7 +42,7 @@ fn by_hand(loud: bool) -> Vec<Rule> {
         Rule::new(Selector::Any, Patch::new().spacing(6.0)),
         Rule::new(
             Selector::Kind("label"),
-            Patch::new().color(Color(0xf1, 0xf5, 0xfb, 0xff)).font_size(15.0).font_weight(600.0).line_height(1.5).overflow(TextOverflow::Ellipsis),
+            Patch::new().color(Color(0xf1, 0xf5, 0xfb, 0xff)).font_size(15.0).font_weight(600.0).line_height(1.5).overflow(TextOverflow::Ellipsis).text_align(TextAlign::Center),
         ),
         Rule::new(
             Selector::Class("note"),

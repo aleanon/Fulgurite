@@ -1852,6 +1852,27 @@ remains** — which is why §10 Step 1 is the kill criterion.
    88 → 96 B (`docs/results-embedded.md`, `docs/plan-style-capabilities.md`
    T63.6, `crates/fulgurite-shell/tests/shadow_damage.rs`).
 
+   **Text alignment is per line, applied where the run is placed —
+   DECIDED 2026-11-26 (M63/T63.3).** `text-align: start | center | end`
+   is `style::TextAlign`, stored beside the overflow in `Style::text_flow`
+   (`style::TextFlow`), copied to `NodeState` for paint, and handed by
+   `Label` to `Painter::text_spaced`, which gained the
+   parameter and is still required; `Cmd::Text` carries the byte
+   (`wire::VERSION` 6) and `text::TextPaint::place` takes it, so the placer
+   that breaks the lines moves each one by the room its **ink** leaves
+   (`text::LineAligner`, whole pixels). Alignment is therefore not a layout
+   input: the measured box does not depend on it and the text memo's key
+   does not hold it, while the software canvas's kept runs, retention and
+   the journal's hash do. `Label` alone reads it; an editable or selectable
+   text, whose caret and selection are placed from the line's start, is a
+   `W1010` finding. A cut (`Clip`/`Ellipsis`) line is not aligned.
+   `i18n::mirror_styles` swaps `start` and `end`. **Without `rich-style`
+   no alignment is stored** (`ops::HONOURS_TEXT_ALIGN`; K63.1's fallback):
+   `TextFlow` is the overflow alone and `Style` stays 104 B on the target,
+   108 B on a host, because every layout of the byte that the firmware
+   could see cost it its K63.2 margin. `docs/plan-style-capabilities.md`
+   T63.3, `crates/fulgurite-shell/tests/text_align.rs`.
+
    **The vector half is SUPERSEDED in part — `Cmd::Path`, M82/T82.5,
    2026-10-04.** The measured reason behind "not in `Cmd`" was that box
    styling must not become paths (`docs/results-vello.md`: 2.3–2.9× on one

@@ -285,12 +285,23 @@ impl Renderer for Svg {
                 // clipped to `rect`, and both rasterisers do. A bare
                 // `<text>` showed a long label in a narrow box whole in
                 // the export, where the screen cuts it.
-                Cmd::Text { rect, text, size, weight, line_height: _, color } => {
+                //
+                // **The alignment is SVG's `text-anchor`** (M63/T63.3), from
+                // the rect's left, middle or right; `Start` writes no
+                // attribute, so an export that sets nothing is byte for byte
+                // what it was. It anchors the run's advance, where the
+                // rasterisers place its ink: an export is not a pixel copy.
+                Cmd::Text { rect, text, size, weight, line_height: _, align, color } => {
                     self.open_clip(&mut body, *rect);
+                    let (x, anchor) = match align {
+                        fulgurite::style::TextAlign::Start => (rect[0], ""),
+                        fulgurite::style::TextAlign::Center => ((rect[0] + rect[2]) / 2.0, r#" text-anchor="middle""#),
+                        fulgurite::style::TextAlign::End => (rect[2], r#" text-anchor="end""#),
+                    };
                     let _ = write!(
                         body,
-                        r#"<text x="{:.2}" y="{:.2}" font-size="{size:.2}" font-weight="{weight:.0}" fill="{}" xml:space="preserve">{}</text>"#,
-                        rect[0],
+                        r#"<text x="{:.2}" y="{:.2}" font-size="{size:.2}" font-weight="{weight:.0}" fill="{}"{anchor} xml:space="preserve">{}</text>"#,
+                        x,
                         // SVG positions text on its baseline; the
                         // command's rect is its box, so the baseline is
                         // approximated at 0.8 of the size down.

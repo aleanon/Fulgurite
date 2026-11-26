@@ -5,7 +5,7 @@
 }
 
 * { spacing: $gap; }
-label { color: $ink; font-size: 15px; font-weight: 600; line-height: 1.5; text-overflow: ellipsis; }
+label { color: $ink; font-size: 15px; font-weight: 600; line-height: 1.5; text-overflow: ellipsis; text-align: center; }
 .note { color: $muted; background: $surface; border-color: $focus; background-fill: 1; }
 #title, #badge {
     width: fixed(120px);

@@ -42,6 +42,9 @@
 #title { text-overflow: wrap; }
 #badge { text-overflow: clip; }
 .note { text-overflow: ellipsis; }
+#title { text-align: start; }
+#badge { text-align: center; }
+.note { text-align: end; }
 #title { width: 12px; }
 #badge { width: fixed(40px); }
 .note { width: fill; }

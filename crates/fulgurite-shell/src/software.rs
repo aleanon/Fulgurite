@@ -256,7 +256,7 @@ impl TextState {
                 Cmd::Shader { rect, .. } => clip.push(*rect),
                 #[cfg(fulgurite_shader)]
                 Cmd::ShaderEnd => clip.pop(),
-                Cmd::Text { rect, text, size, weight, line_height, .. } => {
+                Cmd::Text { rect, text, size, weight, line_height, align, .. } => {
                     // Culled on the bare rect, as the raster loop culls it:
                     // a run is drawn clipped to its rect (M91, R-close-2).
                     if clipped(*rect, clip.as_slice()).is_none() {
@@ -271,6 +271,7 @@ impl TextState {
                         *size,
                         *weight,
                         *line_height,
+                        *align,
                         rect[2] - rect[0],
                     );
                     for p in &self.kept.placed[start as usize..end as usize] {
@@ -1590,7 +1591,7 @@ impl Surface<'_> {
                 // `line_height` reaches the glyphs through `prepare`, which
                 // shaped this run already; the block-glyph path below draws
                 // one line and has no pitch to apply.
-                Cmd::Text { rect, text, size, weight, line_height: _, color } => {
+                Cmd::Text { rect, text, size, weight, line_height: _, align: _, color } => {
                     // Cull the run before shaping it.
                     //
                     // Every other arm of this match tests `clipped` first

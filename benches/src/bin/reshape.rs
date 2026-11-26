@@ -139,8 +139,8 @@ fn row(name: &str, font: &FontStack, list: &DisplayList, regions: &[[f32; 4]], n
     let place = |scratch: &mut ShapeScratch| {
         for cmds in &runs {
             for c in cmds {
-                if let Cmd::Text { rect, text, size, weight, line_height, .. } = c {
-                    font.place_run_into(scratch, list.str_of(*text), *size, *weight, *line_height, rect[2] - rect[0]);
+                if let Cmd::Text { rect, text, size, weight, line_height, align, .. } = c {
+                    font.place_run_into(scratch, list.str_of(*text), *size, *weight, *line_height, *align, rect[2] - rect[0]);
                 }
             }
         }

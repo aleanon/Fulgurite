@@ -44,7 +44,7 @@ use fulgurite::widget::{Node, Widget};
 /// to `Painter::text_spaced`, so the renderer places the lines on the same
 /// pitch the box was measured at.
 ///
-/// **It reads `Style::overflow`** (M80/T80.3): under `Clip` or `Ellipsis`
+/// **It reads `Style::text_flow`'s overflow** (M80/T80.3): under `Clip` or `Ellipsis`
 /// it is one line, cut in layout at a grapheme boundary by
 /// [`crate::fit::cut`], and paints the prefix (then `…`; before it, at the
 /// left, when the measurer lays the prefix out right to left — M81/T81.3,
@@ -78,12 +78,19 @@ impl<S: TextStorage + Default> Default for Label<S> {
     }
 }
 
-/// Whether `Label` reads [`Style::overflow`]: where there is an
+/// Whether `Label` reads [`Style::text_flow`]'s overflow: where there is an
 /// allocator. The leaf tier reads every mode as `Wrap` (K80b's fallback),
 /// so its seed does not declare the bit and the sheet lint reports an
 /// `overflow` rule there as the no-op it is.
 const LABEL_OVERFLOW: fulgurite::style::Fields =
     if cfg!(feature = "alloc") { fulgurite::style::Fields::OVERFLOW } else { fulgurite::style::Fields::NONE };
+
+/// Whether `Label` reads [`Style::text_flow`]'s alignment (M63/T63.3): where
+/// the build honours one ([`fulgurite::ops::HONOURS_TEXT_ALIGN`]). Without
+/// it no alignment is stored, so the seed does not declare the bit and the
+/// sheet lint reports a `text-align` rule as the no-op it is.
+const LABEL_ALIGN: fulgurite::style::Fields =
+    if fulgurite::ops::HONOURS_TEXT_ALIGN { fulgurite::style::Fields::TEXT_ALIGN } else { fulgurite::style::Fields::NONE };
 
 /// `Label::fit` when nothing is cut.
 const UNCUT: (u32, f32) = (u32::MAX, -1.0);
@@ -194,7 +201,7 @@ fn measure_label(cx: &mut LayoutCx, text: &str, s: &Style, room: f32) -> (Size, 
 #[allow(clippy::too_many_arguments)]
 fn measure_cut(cx: &mut LayoutCx, text: &str, s: &Style, room: f32, scale: f32, px: f32, wt: f32, lh: u8) -> (Size, (u32, f32)) {
     use fulgurite::style::TextOverflow;
-    let mark = match s.overflow {
+    let mark = match s.text_flow.overflow() {
         TextOverflow::Wrap => {
             return (fulgurite::cx::measure_spaced(&mut cx.text, scale, text, px, wt, lh, room), UNCUT);
         }
@@ -314,9 +321,12 @@ impl<S: TextStorage> Label<S> {
     }
 
     /// The label's run, inside its padding box — the second half of
-    /// [`Node::paint`] (see [`Label::paint_ground`]).
+    /// [`Node::paint`] (see [`Label::paint_ground`]), its lines placed by
+    /// `align`: [`NodeState::text_align`] for a `Label` (M63/T63.3), and
+    /// `Start` for `Selectable`, whose selection rows are measured from
+    /// each line's start and whose seed does not declare the field.
     #[inline]
-    pub(crate) fn paint_run(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
+    pub(crate) fn paint_run(&self, st: &[NodeState], i: usize, out: &mut dyn Painter, align: fulgurite::style::TextAlign) {
         let r = rect_of(&st[i]);
         // Text sits inside the padding box; `layout` sized the node to
         // include it. At the pitch `record_painted` stamped (M80/T80.2):
@@ -333,16 +343,21 @@ impl<S: TextStorage> Label<S> {
         let (px, wt, lh, fg) = (st[i].font_size, st[i].font_weight, st[i].line_height, st[i].fg);
         let (end, mark) = self.fit();
         if end == u32::MAX {
-            out.text_spaced(content, t, px, wt, lh, fg);
+            out.text_spaced(content, t, px, wt, lh, align, fg);
             return;
         }
+        // A cut line fills its room to within one grapheme, so it is placed
+        // at the start whatever `align` says: the prefix and the `…` are two
+        // runs, and aligning each in its own rect would move the prefix over
+        // the mark.
+        let start = fulgurite::style::TextAlign::Start;
         // `get`, not an index: a reload restores the text without the dirty
         // bit, and a cut from the old text must not panic before the next
         // layout recomputes it.
         let (at, mark) = cut_places(mark);
-        out.text_spaced([content[0] + at, content[1], content[2], content[3]], t.get(..end as usize).unwrap_or(""), px, wt, lh, fg);
+        out.text_spaced([content[0] + at, content[1], content[2], content[3]], t.get(..end as usize).unwrap_or(""), px, wt, lh, start, fg);
         if let Some(m) = mark {
-            out.text_spaced([content[0] + m, content[1], content[2], content[3]], crate::fit::ELLIPSIS, px, wt, lh, fg);
+            out.text_spaced([content[0] + m, content[1], content[2], content[3]], crate::fit::ELLIPSIS, px, wt, lh, start, fg);
         }
     }
 
@@ -403,7 +418,7 @@ impl<S: TextStorage> Widget for Label<S> {
             fulgurite::style::Fields::HOVER_DIM,
             fulgurite::style::Fields::TRANSITION,
             fulgurite::style::Fields::LINE_HEIGHT,
-        ]).union(LABEL_OVERFLOW)).with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Text))];
+        ]).union(LABEL_OVERFLOW).union(LABEL_ALIGN)).with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Text))];
 }
 
 impl<S: TextStorage> Node for Label<S> {
@@ -481,7 +496,7 @@ impl<S: TextStorage> Node for Label<S> {
     }
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
         self.paint_ground(st, i, out);
-        self.paint_run(st, i, out);
+        self.paint_run(st, i, out, st[i].text_align);
     }
     fulgurite::leaf_common!(Label<S>, 0);
 

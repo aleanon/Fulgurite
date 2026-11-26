@@ -589,6 +589,19 @@ pub const HONOURS_MARGIN: bool = cfg!(feature = "margin");
 /// (`docs/plan-style-capabilities.md` T63.6).
 pub const HONOURS_SHADOW_LOOK: bool = cfg!(feature = "rich-style");
 
+/// Whether this build honours a node's [`crate::style::TextAlign`] —
+/// M63/T63.3, behind `rich-style` as [`HONOURS_LIMITS`] is. Without it no
+/// alignment is stored ([`crate::style::TextFlow`] is the overflow alone,
+/// and `Style` the 104 B it was), [`record_painted`] copies no
+/// [`crate::NodeState::text_align`], so every `Label` hands
+/// `Painter::text_spaced` `Start`, and a [`crate::font::BakedFace`], which
+/// finds a line's ink by shaping the run again because it holds no buffer,
+/// links none of that code. With a field of its own in every build the
+/// paint-only firmware grew +198 B (`docs/plan-style-capabilities.md`
+/// T63.3). A [`crate::text::TextPaint`] that is handed an alignment applies
+/// it in every build.
+pub const HONOURS_TEXT_ALIGN: bool = cfg!(feature = "rich-style");
+
 /// An offer less a margin on both axes — M63/T63.2. An unbounded axis
 /// stays unbounded.
 ///
@@ -1025,7 +1038,7 @@ fn settle_limited(st: &mut [NodeState], i: usize, min_w: f32, max_w: f32, min_h:
 ///
 /// **Which fields it derives**: `fg`, `bg`, `border_color`, `radius`,
 /// `focus_ring`, `border_width`, `font_size`, `font_weight`,
-/// `line_height`, `fill`, `shadow` (with its colour and offset), `pad`
+/// `line_height`, `text_align` (where the build aligns), `fill`, `shadow` (with its colour and offset), `pad`
 /// and `disabled`, all from
 /// `style`. `bg` is [`shaded`]'s answer, so it follows the node's
 /// `pressed` and `hovered` bits and, while a transition runs, its
@@ -1053,6 +1066,9 @@ pub fn record_painted(
         st[i].font_size = style.font_size;
         st[i].font_weight = style.font_weight;
         st[i].line_height = style.line_height;
+        if HONOURS_TEXT_ALIGN {
+            st[i].text_align = style.text_flow.align();
+        }
         // M82/T82.3: the index; `ops::fill` fades the stops it resolves.
         st[i].fill = style.background_fill;
         st[i].shadow = style.shadow;
@@ -1076,6 +1092,11 @@ pub fn record_painted(
     st[i].font_weight = style.font_weight;
     // M80/T80.2: the line pitch, for a `Label`'s `text_spaced`.
     st[i].line_height = style.line_height;
+    // M63/T63.3: where a `Label`'s lines sit, for its `text_spaced`, where
+    // the build aligns; a firmware stores none and copies nothing.
+    if HONOURS_TEXT_ALIGN {
+        st[i].text_align = style.text_flow.align();
+    }
     // M82/T82.3: the fill table index, for `ops::fill` at paint.
     st[i].fill = style.background_fill;
     st[i].shadow = style.shadow;

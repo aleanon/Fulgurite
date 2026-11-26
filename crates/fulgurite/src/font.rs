@@ -191,7 +191,25 @@ impl BakedFace {
     /// placement's `w` and `h` are the scaled box
     /// ([`drawn`](Self::drawn)), and coverage for that key is the scaled
     /// bitmap.
-    pub fn place(&self, text: &str, px: f32, weight: f32, line_height: u8, max_w: f32, f: &mut dyn FnMut(&Placement)) -> Size {
+    ///
+    /// **`align` moves each line** by [`crate::text::LineAligner`]'s rule
+    /// (M63/T63.3) where the build honours it
+    /// ([`crate::ops::HONOURS_TEXT_ALIGN`], the core's `rich-style`), and
+    /// is ignored without it, as the firmwares build. Nothing is kept, so a
+    /// line's ink is found by shaping the run once more before the line is
+    /// handed out: an aligned run of *n* lines is shaped 2*n* + 1 times,
+    /// which is what having no buffer costs, and only where a rule asked.
+    #[allow(clippy::too_many_arguments)]
+    pub fn place(
+        &self,
+        text: &str,
+        px: f32,
+        weight: f32,
+        line_height: u8,
+        align: crate::style::TextAlign,
+        max_w: f32,
+        f: &mut dyn FnMut(&Placement),
+    ) -> Size {
         let mut face = *self;
         let nls = face.line_height(px);
         let (step, lead) = if line_height == 0 {
@@ -203,12 +221,25 @@ impl BakedFace {
             let pitch = crate::cx::pitch(line_height, px);
             (pitch, if pitch > nls { (pitch - nls) / 2.0 } else { 0.0 })
         };
-        let mut sink = Placer { face: self, text, px, k: self.k(px), step, lead, lines: 1, f };
+        let aligned = crate::ops::HONOURS_TEXT_ALIGN && crate::text::LineAligner::new(align, max_w).is_some();
+        let mut none = |_: &Placement| {};
+        let g = Geom { face: self, text, px, k: self.k(px), step, lead };
+        let mut sink = g.placer(None, 0.0, if aligned { &mut none } else { &mut *f });
         let size = face.shape(text, px, weight, max_w, &mut sink);
+        let lines = sink.lines;
+        if aligned {
+            for line in 0..lines {
+                let mut measure = g.placer(Some((line, false)), 0.0, &mut none);
+                face.shape(text, px, weight, max_w, &mut measure);
+                let dx = align.shift(max_w, measure.ink.0, measure.ink.1);
+                let mut emit = g.placer(Some((line, true)), dx, &mut *f);
+                face.shape(text, px, weight, max_w, &mut emit);
+            }
+        }
         let h = if line_height == 0 {
             size.h
         } else {
-            crate::num::ceil(crate::cx::pitched_height(sink.lines, line_height, px, nls))
+            crate::num::ceil(crate::cx::pitched_height(lines, line_height, px, nls))
         };
         Size { w: size.w, h }
     }
@@ -238,12 +269,50 @@ struct Placer<'a> {
     step: f32,
     lead: f32,
     lines: u32,
+    /// One line only, for an aligned run (M63/T63.3): `(line, false)`
+    /// gathers its ink into `ink` and hands nothing out, `(line, true)`
+    /// hands its glyphs out moved by `dx`.
+    only: Option<(u32, bool)>,
+    ink: (f32, f32),
+    dx: f32,
     f: &'a mut dyn FnMut(&Placement),
+}
+
+/// No ink yet: the left edge past the right, as `text::align_line` reads it.
+const INK_NONE: (f32, f32) = (f32::INFINITY, f32::NEG_INFINITY);
+
+/// What every pass of [`BakedFace::place`] over one run shares.
+#[derive(Clone, Copy)]
+struct Geom<'a> {
+    face: &'a BakedFace,
+    text: &'a str,
+    px: f32,
+    k: f32,
+    step: f32,
+    lead: f32,
+}
+
+impl<'a> Geom<'a> {
+    fn placer<'f>(self, only: Option<(u32, bool)>, dx: f32, f: &'f mut dyn FnMut(&Placement)) -> Placer<'f>
+    where
+        'a: 'f,
+    {
+        Placer { face: self.face, text: self.text, px: self.px, k: self.k, step: self.step, lead: self.lead, lines: 1, only, ink: INK_NONE, dx, f }
+    }
 }
 
 impl GlyphSink for Placer<'_> {
     fn cluster(&mut self, c: Cluster) {
         self.lines = self.lines.max(crate::cx::line_u32(c.line) + 1);
+        // The aligned passes (M63/T63.3), folded away where the build does
+        // not align: a firmware's placer is the one it had before.
+        if crate::ops::HONOURS_TEXT_ALIGN {
+            if let Some((line, _)) = self.only {
+                if crate::cx::line_u32(c.line) != line {
+                    return;
+                }
+            }
+        }
         // The end-of-text cluster has no character; a glyph the face
         // lacks, or one with no ink, has nothing to place.
         let Some(ch) = self.text.get(c.byte as usize..).and_then(|s| s.chars().next()) else { return };
@@ -253,9 +322,18 @@ impl GlyphSink for Placer<'_> {
             return;
         }
         let (w, h) = self.face.drawn(g, self.px);
+        let mut x = c.x + g.left as f32 * self.k;
+        if crate::ops::HONOURS_TEXT_ALIGN {
+            if let Some((_, false)) = self.only {
+                // Gathering this line's ink for its shift (M63/T63.3).
+                self.ink = (self.ink.0.min(x), self.ink.1.max(x + w as f32));
+                return;
+            }
+            x += self.dx;
+        }
         (self.f)(&Placement {
             key: GlyphKey { px_bits: self.px.to_bits(), index: i as u16, face: 0, phase: 0 },
-            x: c.x + g.left as f32 * self.k,
+            x,
             y: crate::text::round_half_away(
                 c.line as f32 * self.step + self.lead + (self.face.ascent - g.top as f32) * self.k,
             ),

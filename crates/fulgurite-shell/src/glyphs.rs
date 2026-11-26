@@ -6,6 +6,7 @@
 //! library, so the software canvas draws text for any painter, with the
 //! shell's fontdue stack compiled in or not.
 
+use fulgurite::style::TextAlign;
 use fulgurite::text::{GlyphKey, Placement, TextPaint};
 
 /// Glyphs the software canvas blitted, in this process.
@@ -211,6 +212,8 @@ struct KeptRun {
     weight: u32,
     width: u32,
     line_height: u8,
+    /// Its lines' alignment (M63/T63.3), in the byte the struct's tail had.
+    align: TextAlign,
     /// Range into [`RunStore::placed`].
     at: (u32, u32),
     /// The next entry whose hash is the same, or `u32::MAX`.
@@ -289,13 +292,14 @@ impl RunStore {
         self.touched = 0;
     }
 
-    fn hash(text: &str, px: u32, weight: u32, width: u32, line_height: u8) -> u64 {
+    fn hash(text: &str, px: u32, weight: u32, width: u32, line_height: u8, align: TextAlign) -> u64 {
         use std::hash::Hasher;
         let mut h = GlyphHasher(0);
         h.write_u32(px);
         h.write_u32(weight);
         h.write_u32(width);
         h.write_u8(line_height);
+        h.write_u8(align as u8);
         let mut chunks = text.as_bytes().chunks_exact(8);
         for c in &mut chunks {
             h.write_u64(u64::from_le_bytes([c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]]));
@@ -311,6 +315,11 @@ impl RunStore {
     /// asking `paint` to lay the run out only if the store does not hold
     /// it. The painter's placements are its own until its next call, so
     /// they are copied here: this is the copy `TextPaint::place` names.
+    ///
+    /// **Keyed on the alignment too** (M63/T63.3): it moves every line of a
+    /// run whose text, size and width did not change, so a kept run found
+    /// without it would draw a restyled label at its old place.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn run(
         &mut self,
         paint: &mut dyn TextPaint,
@@ -318,10 +327,11 @@ impl RunStore {
         px: f32,
         weight: f32,
         line_height: u8,
+        align: TextAlign,
         width: f32,
     ) -> (u32, u32) {
         let (pxb, wb, widthb) = (px.to_bits(), weight.to_bits(), width.to_bits());
-        let hash = Self::hash(text, pxb, wb, widthb, line_height);
+        let hash = Self::hash(text, pxb, wb, widthb, line_height, align);
         let head = self.heads.get(&hash).copied().unwrap_or(u32::MAX);
         let mut i = head;
         while let Some(r) = self.runs.get(i as usize) {
@@ -329,6 +339,7 @@ impl RunStore {
                 && r.weight == wb
                 && r.width == widthb
                 && r.line_height == line_height
+                && r.align == align
                 && self.texts.get(r.text.0 as usize..r.text.1 as usize) == Some(text)
             {
                 self.stats.hits += 1;
@@ -337,7 +348,7 @@ impl RunStore {
             }
             i = r.next;
         }
-        self.run_miss(paint, text, px, weight, line_height, width, hash, head)
+        self.run_miss(paint, text, px, weight, line_height, align, width, hash, head)
     }
 
     /// [`RunStore::run`]'s miss: the run is laid out and kept. Out of
@@ -352,12 +363,13 @@ impl RunStore {
         px: f32,
         weight: f32,
         line_height: u8,
+        align: TextAlign,
         width: f32,
         hash: u64,
         head: u32,
     ) -> (u32, u32) {
         let (pxb, wb, widthb) = (px.to_bits(), weight.to_bits(), width.to_bits());
-        let (placed, _) = paint.place(text, px, weight, line_height, width);
+        let (placed, _) = paint.place(text, px, weight, line_height, align, width);
         if self.placed.capacity() == 0 {
             // First use: room for what the floor lets the store hold, so a
             // small screen whose text changes never grows it again. A
@@ -373,7 +385,7 @@ impl RunStore {
         let t = (self.texts.len() as u32, (self.texts.len() + text.len()) as u32);
         self.texts.push_str(text);
         self.heads.insert(hash, self.runs.len() as u32);
-        self.runs.push(KeptRun { text: t, px: pxb, weight: wb, width: widthb, line_height, at, next: head });
+        self.runs.push(KeptRun { text: t, px: pxb, weight: wb, width: widthb, line_height, align, at, next: head });
         self.stats.misses += 1;
         self.touched += (at.1 - at.0) as usize;
         at

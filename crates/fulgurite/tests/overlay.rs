@@ -497,8 +497,9 @@ fn deferring_forwards_every_command() {
             fulgurite::display::Material::FROSTED,
         );
         // M80/T80.1: the required text body, with a line pitch a wrong
-        // forward (through `inner.text_weighted`) would drop.
-        p.text_spaced([0.0, 0.0, 40.0, 30.0], "two\nlines", 12.0, 400.0, 24, Color(4, 5, 6, 255));
+        // forward (through `inner.text_weighted`) would drop — and an
+        // alignment that is not `Start` (M63/T63.3), which it would drop too.
+        p.text_spaced([0.0, 0.0, 40.0, 30.0], "two\nlines", 12.0, 400.0, 24, fulgurite::style::TextAlign::End, Color(4, 5, 6, 255));
         // M63/T63.6: a required method whose colour and offset are its
         // own parameters, so a forward that dropped either (the old
         // hard-coded 30% black, or the drop) changes the stream.
@@ -567,6 +568,7 @@ fn deferring_forwards_every_command() {
             _: f32,
             _: f32,
             _: u8,
+            _: fulgurite::style::TextAlign,
             _: Color,
         ) {
         }
@@ -606,30 +608,33 @@ fn deferring_forwards_every_command() {
 /// (`text_spaced`); `text_weighted` reaches it through `Painter`'s
 /// provided forward. A body that forwarded `0`, or forwarded through
 /// `inner.text_weighted`, would compile and paint every run at the face's
-/// spacing; this reads the byte off the inner list.
+/// spacing; this reads the byte off the inner list. **And the alignment**
+/// (M63/T63.3), the second byte of the same body: *injection*, either
+/// forwarding `Start`: "Scaled did not forward the alignment", "Recording
+/// did not forward the alignment".
 #[test]
 fn scaled_and_recording_forward_the_line_height() {
     use fulgurite::display::{Cmd, Color, Painter, Scaled};
     use fulgurite::retain::{Incremental, Recording};
 
-    fn pitch_of(list: &DisplayList) -> (usize, u8) {
-        let lh = list
+    fn pitch_of(list: &DisplayList) -> (usize, u8, fulgurite::style::TextAlign) {
+        let (lh, align) = list
             .cmds
             .iter()
             .find_map(|c| match c {
-                Cmd::Text { line_height, .. } => Some(*line_height),
+                Cmd::Text { line_height, align, .. } => Some((*line_height, *align)),
                 _ => None,
             })
             .expect("no text command reached the inner list");
-        (list.cmds.len(), lh)
+        (list.cmds.len(), lh, align)
     }
     let run = |p: &mut dyn Painter| {
-        p.text_spaced([1.0, 2.0, 41.0, 32.0], "two\nlines", 12.0, 400.0, 24, Color(4, 5, 6, 255));
+        p.text_spaced([1.0, 2.0, 41.0, 32.0], "two\nlines", 12.0, 400.0, 24, fulgurite::style::TextAlign::End, Color(4, 5, 6, 255));
     };
 
     let mut list = DisplayList::new();
     run(&mut Scaled::new(&mut list, 2.0));
-    let (n, lh) = pitch_of(&list);
+    let (n, lh, align) = pitch_of(&list);
     let size = match list.cmds[0] {
         Cmd::Text { size, .. } => size,
         _ => unreachable!(),
@@ -638,14 +643,18 @@ fn scaled_and_recording_forward_the_line_height() {
     assert_eq!(n, 1, "Scaled dropped or split the run");
     assert_eq!(size, 24.0, "Scaled did not scale the size, so the setup is not a scaled run");
     assert_eq!(lh, 24, "Scaled did not forward the line pitch (a ratio: unscaled)");
+    // M63/T63.3: the alignment, which the placer applies in the scaled rect.
+    println!("Scaled at 2.0: align {align:?} (want End)");
+    assert_eq!(align, fulgurite::style::TextAlign::End, "Scaled did not forward the alignment");
 
     let mut list = DisplayList::new();
     let mut ret = Incremental::default();
     run(&mut Recording::new(&mut list, &mut ret));
-    let (n, lh) = pitch_of(&list);
-    println!("Recording: {n} command(s), line_height {lh} (want 24)");
+    let (n, lh, align) = pitch_of(&list);
+    println!("Recording: {n} command(s), line_height {lh} (want 24), align {align:?} (want End)");
     assert_eq!(n, 1, "Recording dropped or split the run");
     assert_eq!(lh, 24, "Recording did not forward the line pitch");
+    assert_eq!(align, fulgurite::style::TextAlign::End, "Recording did not forward the alignment");
 }
 
 /// **`Scaled` and `Recording` forward a shadow's colour and offset** —

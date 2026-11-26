@@ -343,7 +343,7 @@ fn the_sizes_m90_must_not_move() {
     let (ev, action, key) = (size_of::<Event>(), size_of::<fulgurite::Action>(), size_of::<fulgurite::Key>());
     let (style, state) = (size_of::<fulgurite::Style>(), size_of::<fulgurite::NodeState>());
     println!(
-        "Event {ev} B (bound 16), Action {action} B (8), Key {key} B (8), Style {style} B (104), NodeState {state} B (96), \
+        "Event {ev} B (bound 16), Action {action} B (8), Key {key} B (8), Style {style} B (108), NodeState {state} B (96), \
          per node {} B",
         style + state
     );
@@ -352,7 +352,8 @@ fn the_sizes_m90_must_not_move() {
     assert_eq!(key, 8, "Key moved from its size at T90.0");
     // 96 since M63/T63.1 (`Style::limits`), 100 since M63/T63.2
     // (`Style::margin`) and 104 since M63/T63.6 (the shadow's colour and
-    // offset), a later milestone's fields; `NodeState` 96 since T63.6.
-    assert_eq!(style, 104, "Style moved from its size at M63/T63.6");
-    assert_eq!(state, 96, "NodeState moved from its size at M63/T63.6");
+    // offset), a later milestone's fields; `NodeState` 96 since T63.6, and
+    // `Style` 108 since M63/T63.3 on a host (the alignment, `rich-style`).
+    assert_eq!(style, 108, "Style moved from its size at M63/T63.3");
+    assert_eq!(state, 96, "NodeState moved from its size at M63/T63.3");
 }

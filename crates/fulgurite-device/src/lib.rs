@@ -81,6 +81,7 @@ use fulgurite::display::{
 };
 use fulgurite::raster::{self, clipped, cover, ClipStack, Math, Soft};
 use fulgurite::font::BakedFace;
+use fulgurite::style::TextAlign;
 use fulgurite::text::{pen_of, round_half_away, GlyphKey, Placement, TextPaint};
 use fulgurite::Size;
 
@@ -157,7 +158,7 @@ impl Pixel for Rgba8 {
 pub struct NoText;
 
 impl TextPaint for NoText {
-    fn place(&mut self, _text: &str, _px: f32, _weight: f32, _line_height: u8, _max_w: f32) -> (&[Placement], Size) {
+    fn place(&mut self, _text: &str, _px: f32, _weight: f32, _line_height: u8, _align: TextAlign, _max_w: f32) -> (&[Placement], Size) {
         (&[], Size { w: 0.0, h: 0.0 })
     }
     fn coverage(&self, _key: GlyphKey, _f: &mut dyn FnMut(u32, u32, &[u8])) {}
@@ -466,12 +467,12 @@ impl<'a, P: Pixel, T: TextPaint> Band<'a, P, T> {
 
     /// One run, placed by the painter and blended from its coverage.
     #[allow(clippy::too_many_arguments)]
-    fn run(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, color: Color) {
+    fn run(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, align: TextAlign, color: Color) {
         // A run paints inside its own rect, and is culled on it.
         let Some(run) = clipped(rect, self.clip.as_slice()) else { return };
         match self.text {
-            Text::Baked(face) => self.run_baked(face, rect, run, s, size, weight, line_height, color),
-            Text::Paint(_) => self.run_chunked(rect, run, s, size, weight, line_height, color),
+            Text::Baked(face) => self.run_baked(face, rect, run, s, size, weight, line_height, align, color),
+            Text::Paint(_) => self.run_chunked(rect, run, s, size, weight, line_height, align, color),
         }
     }
 
@@ -481,14 +482,14 @@ impl<'a, P: Pixel, T: TextPaint> Band<'a, P, T> {
     /// this kind is drawn: a band over a baked face never pays them.
     #[allow(clippy::too_many_arguments)]
     #[inline(never)]
-    fn run_chunked(&mut self, rect: Rect, run: Rect, s: &str, size: f32, weight: f32, line_height: u8, color: Color) {
+    fn run_chunked(&mut self, rect: Rect, run: Rect, s: &str, size: f32, weight: f32, line_height: u8, align: TextAlign, color: Color) {
         let none = Placement { key: GlyphKey { px_bits: 0, index: 0, face: 0, phase: 0 }, x: 0.0, y: 0.0, w: 0, h: 0 };
         let mut from = 0;
         loop {
             let mut chunk = [none; RUN_CHUNK];
             let n = {
                 let Text::Paint(text) = &mut self.text else { return };
-                let (placed, _) = text.place(s, size, weight, line_height, rect[2] - rect[0]);
+                let (placed, _) = text.place(s, size, weight, line_height, align, rect[2] - rect[0]);
                 let rest = placed.get(from..).unwrap_or(&[]);
                 let n = rest.len().min(RUN_CHUNK);
                 chunk[..n].copy_from_slice(&rest[..n]);
@@ -528,8 +529,8 @@ impl<'a, P: Pixel, T: TextPaint> Band<'a, P, T> {
     /// One run of a baked face: each glyph blended as it is placed, from
     /// the face's own coverage. `run` is the run's rect inside the clip.
     #[allow(clippy::too_many_arguments)]
-    fn run_baked(&mut self, face: BakedFace, rect: Rect, run: Rect, s: &str, size: f32, weight: f32, line_height: u8, color: Color) {
-        face.place(s, size, weight, line_height, rect[2] - rect[0], &mut |p| {
+    fn run_baked(&mut self, face: BakedFace, rect: Rect, run: Rect, s: &str, size: f32, weight: f32, line_height: u8, align: TextAlign, color: Color) {
+        face.place(s, size, weight, line_height, align, rect[2] - rect[0], &mut |p: &Placement| {
             let Some(g) = face.glyphs.get(p.key.index as usize) else { return };
             let pen = pen_of(rect[0] + p.x, p);
             let (gx, gy) = (pen.x, round_half_away(rect[1] + p.y));
@@ -660,9 +661,9 @@ impl<P: Pixel, T: TextPaint> Painter for Band<'_, P, T> {
         }
     }
 
-    fn text_spaced(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, color: Color) {
+    fn text_spaced(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, align: TextAlign, color: Color) {
         if has_area(rect) {
-            self.run(rect, s, size, weight, line_height, color);
+            self.run(rect, s, size, weight, line_height, align, color);
         }
     }
 
@@ -832,8 +833,8 @@ impl<P: Pixel, T: TextPaint> fulgurite::display::Renderer for Band<'_, P, T> {
                             self.stroke_rounded(*rect, r, *color, *radius, *width);
                         }
                     }
-                    Cmd::Text { rect, text, size, weight, line_height, color } => {
-                        self.run(*rect, list.str_of(*text), *size, *weight, *line_height, *color)
+                    Cmd::Text { rect, text, size, weight, line_height, align, color } => {
+                        self.run(*rect, list.str_of(*text), *size, *weight, *line_height, *align, *color)
                     }
                     Cmd::PushClip { rect } => self.clip.push(*rect),
                     Cmd::PopClip => self.clip.pop(),

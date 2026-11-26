@@ -2439,7 +2439,7 @@ impl Gpu {
                         _pad: [0; 3],
                     });
                 }
-                Cmd::Text { rect, text, size, weight, line_height, color } => {
+                Cmd::Text { rect, text, size, weight, line_height, align, color } => {
                     // Cull the run before shaping it — the check that
                     // took a 3000-row frame from 7.3 ms to 0.16 ms on
                     // the software path (`docs/results-competitive.md`).
@@ -2461,7 +2461,7 @@ impl Gpu {
                     match paint.as_deref_mut() {
                         Some(f) => {
                             if self
-                                .glyphs(f, rect, s, *size, *weight, *line_height, *color, clip, placed, out)
+                                .glyphs(f, rect, s, *size, *weight, *line_height, *align, *color, clip, placed, out)
                                 .is_err()
                             {
                                 result = Err(Overflow::Glyph);
@@ -2573,19 +2573,22 @@ impl Gpu {
         size: f32,
         weight: f32,
         line_height: u8,
+        align: fulgurite::style::TextAlign,
         color: Color,
         clip: &[Rect],
         placed: &mut Vec<fulgurite::text::Placement>,
         out: &mut Vec<Quad>,
     ) -> Result<(), Overflow> {
         // The command's line pitch, so the lines land where the software
-        // canvas puts them (M80/T80.1; `tests/parity.rs` sees a drop).
+        // canvas puts them (M80/T80.1; `tests/parity.rs` sees a drop), and
+        // its alignment, so each line moves where the canvas moves it: the
+        // placer moves it, for both (M63/T63.3).
         // Placed through the painter (M92/T92.16). Its placements are its
         // own until its next call, so the run is copied into the frame's
         // scratch, which keeps its capacity: the copy `TextPaint::place`
         // names, and no allocation once a run this long has been seen.
         placed.clear();
-        placed.extend_from_slice(paint.place(text, size, weight, line_height, rect[2] - rect[0]).0);
+        placed.extend_from_slice(paint.place(text, size, weight, line_height, align, rect[2] - rect[0]).0);
         let col = linear(color);
         for &g in placed.iter() {
             // On whole pixels, like `draw_run`, and through the same shell

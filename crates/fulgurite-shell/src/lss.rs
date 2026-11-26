@@ -33,7 +33,7 @@ use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 
 use fulgurite::display::Color;
-use fulgurite::style::{self, Align, Complex, Cursor, Edges, Length, Patch, Role, Rule, Selector, Simple, Step, TextOverflow};
+use fulgurite::style::{self, Align, Complex, Cursor, Edges, Length, Patch, Role, Rule, Selector, Simple, Step, TextAlign, TextOverflow};
 use fulgurite_lss::ast::{Combinator, Part};
 use fulgurite_lss::lower::{self, Val};
 
@@ -182,6 +182,7 @@ fn set(p: Patch, method: &str, v: Val) -> Patch {
         ("line_height", Val::F32(x)) => p.line_height(x),
         ("background_fill", Val::U8(x)) => p.background_fill(x),
         ("overflow", Val::TextOverflow(o)) => p.overflow(overflow(o)),
+        ("text_align", Val::TextAlign(a)) => p.text_align(text_align(a)),
         ("transition_ms", Val::Millis(x)) => p.transition_ms(x),
         (m, v) => panic!("fulgurite_shell::lss: no setter `{m}` taking {v:?}"),
     }
@@ -219,6 +220,14 @@ fn cursor(c: lower::Cursor) -> Cursor {
         lower::Cursor::ColResize => Cursor::ColResize,
         lower::Cursor::RowResize => Cursor::RowResize,
         lower::Cursor::NotAllowed => Cursor::NotAllowed,
+    }
+}
+
+fn text_align(a: lower::TextAlign) -> TextAlign {
+    match a {
+        lower::TextAlign::Start => TextAlign::Start,
+        lower::TextAlign::Center => TextAlign::Center,
+        lower::TextAlign::End => TextAlign::End,
     }
 }
 

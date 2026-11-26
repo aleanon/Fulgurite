@@ -145,7 +145,9 @@ pub fn mirror_edges(e: crate::style::Edges, dir: Direction) -> crate::style::Edg
 /// line alignment and a leaf's. A row's and a stack's `align` is
 /// vertical ([`Seed::align_vertical`](crate::style::Seed::align_vertical))
 /// and stays, where it used to flip and move a row's children from top
-/// to bottom. Horizontal padding is mirrored everywhere.
+/// to bottom. Horizontal padding is mirrored everywhere, and so is a
+/// text's [`TextAlign`](crate::style::TextAlign) (M63/T63.3), whose
+/// `Start` and `End` are the box's left and right.
 ///
 /// **What it does not do:** reverse a row's main-axis order, which is
 /// what right to left changes for a row and is layout's to do; mirror a
@@ -167,5 +169,9 @@ pub fn mirror_styles(seeds: &[crate::style::Seed], styles: &mut [crate::style::S
             s.align = mirror_align(s.align, dir);
         }
         s.padding = mirror_edges(s.padding, dir);
+        // A text's lines too (M63/T63.3): `Start` is the box's left and
+        // `End` its right, so a mirrored tree swaps them as it swaps a
+        // horizontal `align`.
+        s.text_flow = s.text_flow.with_align(s.text_flow.align().mirrored());
     }
 }

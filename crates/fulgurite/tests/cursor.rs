@@ -57,14 +57,19 @@ fn the_cursor_costs_nothing() {
     // **M63/T63.6**: the shadow's colour (4 B) and offset (2 B, an `i8`
     // per axis) grow `Style` 100 -> 104, 104 used, and `NodeState`'s copy
     // 88 -> 96, 94 used: 200 B/node.
+    // **M63/T63.3**: the alignment is a byte of `Style::text_flow` where
+    // `rich-style` is (this host, through `std`), growing `Style` 104 -> 108,
+    // 105 used; a firmware stores none and stays 104 (`fixtures/embedded`).
+    // Its `NodeState` copy takes one of the two spare bytes (96, 95 used):
+    // 204 B/node here.
     let (style, state) = (core::mem::size_of::<Style>(), core::mem::size_of::<fulgurite::NodeState>());
     let (style_used, state_used) = (style_used_bytes(), state_used_bytes());
     println!(
-        "Style {style} B (bound 104; {style_used} B used, bound 104), NodeState {state} B (bound 96; {state_used} B used, bound 94): {} B/node (bound 200), {:.1} KB per 100 nodes (bound 24 KB)",
+        "Style {style} B (bound 108; {style_used} B used, bound 105), NodeState {state} B (bound 96; {state_used} B used, bound 95): {} B/node (bound 204), {:.1} KB per 100 nodes (bound 24 KB)",
         style + state,
         (style + state) as f32 * 100.0 / 1024.0
     );
-    assert_eq!(core::mem::size_of::<Style>(), 104, "Style grew; every node grew with it");
+    assert_eq!(core::mem::size_of::<Style>(), 108, "Style grew; every node grew with it");
     assert_eq!(core::mem::size_of::<fulgurite::NodeState>(), 96);
     // K1: neither is per node, and M86 moves neither.
     let (cmd, event) = (core::mem::size_of::<fulgurite::Cmd>(), core::mem::size_of::<fulgurite::Event>());
@@ -76,11 +81,12 @@ fn the_cursor_costs_nothing() {
     // `u8` beside `background_fill` still pads to 84 — so the fields are
     // summed too. The destructuring names every field, so a new one is a
     // compile error here before it is a number.
-    assert_eq!(style_used, 104, "Style's fields grew into its padding; that is a byte every node pays for");
+    assert_eq!(style_used, 105, "Style's fields grew into its padding; that is a byte every node pays for");
     // 88 before M63/T63.6: `pointer_mix` is a `u32` so the struct had no
     // padding (see its rustdoc; a `u16` would read 86 here and cost the
-    // firmware 142 B). 94 since, two bytes of tail padding left.
-    assert_eq!(state_used, 94, "NodeState's fields changed");
+    // firmware 142 B). 94 since, two bytes of tail padding left; 95 since
+    // M63/T63.3, one left.
+    assert_eq!(state_used, 95, "NodeState's fields changed");
     assert_eq!(core::mem::size_of::<Cursor>(), 1);
 }
 
@@ -175,7 +181,7 @@ fn style_used_bytes() -> usize {
         border_width,
         border_color,
         line_height,
-        overflow,
+        text_flow,
         background_fill,
         transition,
         visible,
@@ -203,7 +209,7 @@ fn style_used_bytes() -> usize {
         + z(&border_width)
         + z(&border_color)
         + z(&line_height)
-        + z(&overflow)
+        + z(&text_flow)
         + z(&background_fill)
         + z(&transition)
         + z(&visible)
@@ -235,6 +241,7 @@ fn state_used_bytes() -> usize {
         border_width,
         disabled,
         line_height,
+        text_align,
         fill,
         pointer_mix,
     } = fulgurite::NodeState::default();
@@ -258,6 +265,7 @@ fn state_used_bytes() -> usize {
         + z(&border_width)
         + z(&disabled)
         + z(&line_height)
+        + z(&text_align)
         + z(&fill)
         + z(&pointer_mix)
 }

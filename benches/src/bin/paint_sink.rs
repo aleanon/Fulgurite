@@ -52,8 +52,8 @@ impl<P: Painter + ?Sized> Painter for Fwd<'_, P> {
     fn rect(&mut self, rect: Rect, color: Color) {
         self.0.rect(rect, color)
     }
-    fn text_spaced(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, color: Color) {
-        self.0.text_spaced(rect, s, size, weight, line_height, color)
+    fn text_spaced(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, align: fulgurite::style::TextAlign, color: Color) {
+        self.0.text_spaced(rect, s, size, weight, line_height, align, color)
     }
     fn rounded_rect(&mut self, rect: Rect, color: Color, radius: f32) {
         self.0.rounded_rect(rect, color, radius)

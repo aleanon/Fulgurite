@@ -186,6 +186,26 @@ fn a_line_height_on_a_button_is_reported_and_on_a_label_is_not() {
     );
 }
 
+/// **An alignment on an editable text is reported, and on a label is
+/// not** — M63/T63.3. `Label` alone declares `Fields::TEXT_ALIGN`: a
+/// `TextInput` places its caret and its selection from each line's start,
+/// so aligning its glyphs would draw the caret beside them, and the rule is
+/// the no-op the lint names rather than a misplaced caret.
+///
+/// *Injection:* `TextInput`'s seed declaring the bit: the finding is gone.
+#[test]
+fn an_alignment_on_a_text_input_is_reported_and_on_a_label_is_not() {
+    let found = lint(&[
+        Rule::new(Selector::Id("field"), Patch::new().text_align(fulgurite::style::TextAlign::Center)),
+        Rule::new(Selector::Id("title"), Patch::new().text_align(fulgurite::style::TextAlign::Center)),
+    ]);
+    assert_eq!(
+        found,
+        vec![SheetFinding { rule: 0, issue: SheetIssue::Unread(Fields::TEXT_ALIGN) }],
+        "an alignment on a `TextInput` is a no-op; on a `Label` it is not"
+    );
+}
+
 /// **A fill on a node that does not paint one is reported** — M82/T82.3.
 /// `Card` calls `ops::fill` and declares `Fields::BACKGROUND_FILL`; a
 /// `CheckBox` draws a body and a mark, calls neither `ops::border` nor

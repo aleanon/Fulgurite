@@ -568,6 +568,150 @@ pub enum TextOverflow {
     Ellipsis,
 }
 
+/// Where each line of a text run sits across its box — M63/T63.3
+/// (`docs/plan-style-capabilities.md`). `.lss` spells it `text-align`.
+///
+/// **Per line, and applied where the run is placed**, not in layout: a
+/// wrapped run's lines differ in width, so centring the block would not
+/// centre its lines, and only the placer knows where a line breaks. The
+/// byte travels on [`crate::display::Cmd::Text`] and
+/// [`crate::Painter::text_spaced`] to the renderer's
+/// [`crate::text::TextPaint::place`], which moves each line by
+/// [`TextAlign::shift`] of the room its **ink** leaves (whole pixels, so a
+/// glyph keeps the bitmap it had). The measured box does not depend on it,
+/// so it is not in the text memo's key, and a restyle re-measures nothing.
+///
+/// `Start` is the box's left edge and `End` its right, in the box's own
+/// coordinates: [`crate::i18n::mirror_styles`] swaps them for a
+/// right-to-left locale, as it swaps a horizontal [`Align`]. Nothing here
+/// reads a run's own direction (M92's D13 withdrew that claim).
+///
+/// Stored in [`Style::text_flow`], beside the overflow, and only where the
+/// build honours it ([`crate::ops::HONOURS_TEXT_ALIGN`], `rich-style`).
+/// Read by `Label` alone, whose seed then declares [`Fields::TEXT_ALIGN`]: an
+/// editable or selectable text places its caret and its selection from the
+/// line's start, so a rule setting it on any other kind is a `W1010`
+/// finding rather than a caret drawn beside its glyph. A `Clip` or
+/// `Ellipsis` line, cut to fill its room, is placed at the start.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum TextAlign {
+    /// Every line at the box's left — what every run did before the field
+    /// existed, byte for byte.
+    #[default]
+    Start,
+    /// Each line's ink centred in the box.
+    Center,
+    /// Each line's ink ending at the box's right.
+    End,
+}
+
+impl TextAlign {
+    /// The other end, for a right-to-left locale; `Center` is symmetric.
+    pub const fn mirrored(self) -> TextAlign {
+        match self {
+            TextAlign::Start => TextAlign::End,
+            TextAlign::End => TextAlign::Start,
+            TextAlign::Center => TextAlign::Center,
+        }
+    }
+
+    /// How far a line whose ink spans `left..right` (offsets from the run's
+    /// left) moves right in a box `box_w` wide: **whole pixels**, and never
+    /// left of where `Start` puts it, so a line wider than its box keeps its
+    /// start in view. `Center` puts the ink's middle at the box's, rounded
+    /// half away from zero; `End` puts its right edge at the box's, rounded
+    /// down, so the ink never passes it. `0` for an unbounded box.
+    #[inline]
+    pub fn shift(self, box_w: f32, left: f32, right: f32) -> f32 {
+        let slack = match self {
+            TextAlign::Start => return 0.0,
+            TextAlign::Center => crate::text::round_half_away((box_w - left - right) / 2.0),
+            TextAlign::End => crate::num::floor(box_w - right),
+        };
+        if slack > 0.0 && slack.is_finite() {
+            slack
+        } else {
+            0.0
+        }
+    }
+}
+
+/// **A text's overflow and its alignment** — M63/T63.3:
+/// [`Style::text_flow`]. Two bytes where the build honours an alignment
+/// ([`crate::ops::HONOURS_TEXT_ALIGN`], the core's `rich-style`), and
+/// `overflow`'s one byte alone where it does not, behind the same methods.
+///
+/// **Why the shape depends on the build** (K63.1's fallback,
+/// `docs/plan-style-capabilities.md` §0 and T63.3, where every figure here
+/// is measured):
+///
+/// - On a firmware, any change to `Style`'s one-byte fields cost the
+///   paint-only firmware its K63.2 margin: `text_align` as a field of its
+///   own grew `Style` 104 → 108 B and the firmware +198 B; packed into
+///   `overflow`'s byte it moved the layout rustc chose (it orders one-byte
+///   fields by the values they leave unused) and still cost +134 B. With the
+///   overflow alone the firmware's `Style` is the one it had, and it links
+///   +16 B.
+/// - On a host, the bytes are free (a control with four unread bytes on
+///   `Style` moved `crossover` and `grid` by 0.00% of their instructions,
+///   since the derive borrows a node's style, `ops::BORROW_OWN_STYLE`) and
+///   the **decode** is not: reading the alignment out of a packed byte for
+///   each label painted cost `grid` +0.9% of its instructions. So the
+///   alignment is a byte of its own there, copied and read without one.
+///
+/// So `Style` is 104 B without `rich-style` and 108 B with it (`tests/cursor.rs`
+/// and `fixtures/embedded` assert both), which M86 had avoided and §8.2
+/// item 8 names as this fallback's cost.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TextFlow {
+    overflow: TextOverflow,
+    #[cfg(feature = "rich-style")]
+    align: TextAlign,
+}
+
+impl TextFlow {
+    /// `Wrap`, every line at the start: what every node had before either
+    /// field existed.
+    pub const DEFAULT: TextFlow = TextFlow::new(TextOverflow::Wrap, TextAlign::Start);
+
+    /// Without `rich-style` the alignment is not kept.
+    pub const fn new(overflow: TextOverflow, align: TextAlign) -> TextFlow {
+        #[cfg(not(feature = "rich-style"))]
+        let _ = align;
+        TextFlow {
+            overflow,
+            #[cfg(feature = "rich-style")]
+            align,
+        }
+    }
+
+    pub const fn overflow(self) -> TextOverflow {
+        self.overflow
+    }
+
+    /// `Start` where the build keeps no alignment.
+    pub const fn align(self) -> TextAlign {
+        #[cfg(feature = "rich-style")]
+        {
+            self.align
+        }
+        #[cfg(not(feature = "rich-style"))]
+        {
+            TextAlign::Start
+        }
+    }
+
+    pub const fn with_overflow(self, overflow: TextOverflow) -> TextFlow {
+        TextFlow::new(overflow, self.align())
+    }
+
+    /// Keeps nothing where the build keeps no alignment.
+    pub const fn with_align(self, align: TextAlign) -> TextFlow {
+        TextFlow::new(self.overflow, align)
+    }
+}
+
 /// One node's computed style.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Style {
@@ -693,13 +837,21 @@ pub struct Style {
     /// tail, so `Style` stayed 80 B at M80 (84 B since M82; the size is
     /// asserted in `tests/cursor.rs`).
     pub line_height: u8,
-    /// What a text that does not fit does — M80/T80.3: wrap (the
-    /// default), or one line cut with or without an ellipsis
-    /// ([`TextOverflow`]). Read by `Label` and `AppBar`, which make the cut
-    /// in layout, so paint needs no copy of it in `NodeState`. The last of
-    /// `Style`'s two spare tail bytes: `Style` stayed 80 B at M80, and the
-    /// next field grew it, to 84 B in M82 (`tests/cursor.rs`).
-    pub overflow: TextOverflow,
+    /// What a text that does not fit does, and where its lines sit across
+    /// its box, in one byte ([`TextFlow`], M63/T63.3).
+    ///
+    /// - **The overflow** — M80/T80.3: wrap (the default), or one line cut
+    ///   with or without an ellipsis ([`TextOverflow`]). Read by `Label` and
+    ///   `AppBar`, which make the cut in layout, so paint needs no copy of
+    ///   it. It was this byte alone until M63, the last of `Style`'s two
+    ///   spare tail bytes at M80.
+    /// - **The alignment** — M63/T63.3 ([`TextAlign`]): `Start` by default,
+    ///   which is what every run did before it existed. Copied to
+    ///   [`crate::NodeState::text_align`] for paint, where the build honours
+    ///   it ([`crate::ops::HONOURS_TEXT_ALIGN`]), and not stored where it
+    ///   does not: `Style` is 104 B without `rich-style` and 108 B with it
+    ///   ([`TextFlow`] says why; `tests/cursor.rs`).
+    pub text_flow: TextFlow,
     /// A gradient behind this node, **by index** — M82/T82.3
     /// (`docs/plan-paint-vocabulary.md`). `0` is none, the default, so a
     /// tree that sets nothing paints what it painted before; `n` is entry
@@ -803,7 +955,7 @@ impl Default for Style {
             border_width: 0,
             border_color: crate::display::Color::TRANSPARENT,
             line_height: 0,
-            overflow: TextOverflow::Wrap,
+            text_flow: TextFlow::DEFAULT,
             background_fill: 0,
             transition: 0,
             cursor: Cursor::Default,
@@ -1063,7 +1215,7 @@ impl Fields {
     /// lint reports a rule that sets it on anything else rather than let
     /// it be a silent no-op.
     pub const LINE_HEIGHT: Fields = Fields(1 << 17);
-    /// [`Style::overflow`] — M80/T80.3, the next free bit when it landed.
+    /// [`Style::text_flow`]'s overflow — M80/T80.3, the next free bit when it landed.
     /// `Label` and `AppBar` declare it.
     pub const OVERFLOW: Fields = Fields(1 << 18);
     /// [`Style::background_fill`] — M82/T82.3, the next free bit when it
@@ -1092,11 +1244,15 @@ impl Fields {
     /// margin that its layout ignores.
     pub const MARGIN_HONOURED: Fields =
         if crate::ops::HONOURS_MARGIN { Fields::MARGIN } else { Fields::NONE };
+    /// [`Style::text_flow`]'s alignment — M63/T63.3, the next free bit when it landed.
+    /// `Label` alone declares it: a kind that places a caret or a selection
+    /// from the line's start would draw it beside its glyphs.
+    pub const TEXT_ALIGN: Fields = Fields(1 << 22);
     pub const ALL: Fields = Fields(u32::MAX);
 
     /// Every field with its name, for reports and for the tests that
     /// measure a mask field by field.
-    pub const EACH: [(Fields, &'static str); 22] = [
+    pub const EACH: [(Fields, &'static str); 23] = [
         (Fields::WIDTH, "width"),
         (Fields::HEIGHT, "height"),
         (Fields::PADDING, "padding"),
@@ -1119,6 +1275,7 @@ impl Fields {
         (Fields::BACKGROUND_FILL, "background_fill"),
         (Fields::TRANSITION, "transition"),
         (Fields::MARGIN, "margin"),
+        (Fields::TEXT_ALIGN, "text_align"),
     ];
 
     /// The union of a list — how a widget spells its mask at the
@@ -2085,8 +2242,12 @@ pub struct Patch {
     /// [`Style::line_height`] as the **ratio** a rule wrote (`1.5`), not
     /// the byte: the cascade rounds it to sixteenths ([`Patch::line_height`]).
     pub line_height: Option<f32>,
-    /// [`Style::overflow`] — M80/T80.3.
+    /// [`Style::text_flow`]'s overflow — M80/T80.3.
     pub overflow: Option<TextOverflow>,
+    /// [`Style::text_flow`]'s alignment — M63/T63.3. One byte with its `None` in the
+    /// enum's niche, in tail padding `Patch` already had: it stayed 168 B
+    /// on a 64-bit host (`tests/padding_longhands.rs`).
+    pub text_align: Option<TextAlign>,
     /// [`Style::background_fill`] — M82/T82.3: the fill table index, `0`
     /// for none.
     pub background_fill: Option<u8>,
@@ -2130,6 +2291,7 @@ impl Patch {
             disabled: None,
             line_height: None,
             overflow: None,
+            text_align: None,
             background_fill: None,
             transition: None,
         }
@@ -2443,6 +2605,14 @@ impl Patch {
         self
     }
 
+    /// Where each line of a text sits across its box — M63/T63.3
+    /// ([`TextAlign`]). Read by `Label` only; `.lss` spells it
+    /// `text-align: start | center | end`.
+    pub const fn text_align(mut self, v: TextAlign) -> Self {
+        self.text_align = Some(v);
+        self
+    }
+
     /// A gradient behind the node: entry `index - 1` of the program's
     /// fill table, `0` for none — M82/T82.3 ([`Style::background_fill`]).
     /// Records [`Fields::BACKGROUND_FILL`]. `.lss` spells it
@@ -2597,7 +2767,10 @@ impl Patch {
             s.line_height = sixteenths(v);
         }
         if let Some(v) = self.overflow {
-            s.overflow = v;
+            s.text_flow = s.text_flow.with_overflow(v);
+        }
+        if let Some(v) = self.text_align {
+            s.text_flow = s.text_flow.with_align(v);
         }
         if let Some(v) = self.background_fill {
             s.background_fill = v;
@@ -2844,6 +3017,9 @@ impl Patch {
         }
         if self.overflow.is_some() {
             f |= Fields::OVERFLOW.0;
+        }
+        if self.text_align.is_some() {
+            f |= Fields::TEXT_ALIGN.0;
         }
         if self.background_fill.is_some() {
             f |= Fields::BACKGROUND_FILL.0;

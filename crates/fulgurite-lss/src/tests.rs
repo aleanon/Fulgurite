@@ -169,7 +169,7 @@ fn a_refusal_drops_its_rule_and_keeps_parsing() {
 
 use crate::compile;
 use crate::lower::{
-    Align, Base, Cursor, Edges, Length, Role, Rule as LRule, Setter, TextOverflow, Val, PROPERTIES, THEMES,
+    Align, Base, Cursor, Edges, Length, Role, Rule as LRule, Setter, TextAlign, TextOverflow, Val, PROPERTIES, THEMES,
 };
 
 fn lowered(src: &str) -> crate::Sheet {
@@ -191,6 +191,7 @@ fn every_property_lowers_to_its_setter() {
             border-radius: 8px; font-size: 15px; font-weight: 600; box-shadow: 12px;
             pressed-dim: 0.15; hover-dim: 0.07; disabled: true; line-height: 1.5;
             text-overflow: ellipsis; background-fill: 1; transition-duration: 150ms;
+            text-align: center;
          }
          #b { width: fill; height: shrink; padding: 1px 2px 3px; color: #10203040; }
          #c { width: fill(3); padding: 1px 2px 3px 4px; }
@@ -223,6 +224,7 @@ fn every_property_lowers_to_its_setter() {
         set("overflow", Val::TextOverflow(TextOverflow::Ellipsis)),
         set("background_fill", Val::U8(1)),
         set("transition_ms", Val::Millis(150)),
+        set("text_align", Val::TextAlign(TextAlign::Center)),
     ];
     assert_eq!(s.base[0].setters, want_a);
     assert_eq!(
@@ -895,7 +897,6 @@ fn t63_2_margin_and_its_longhands_lower_in_declaration_order() {
 /// T63.3: `text-align` takes `start`, `center` and `end`, and refuses a
 /// keyword it does not have.
 #[test]
-#[ignore = "red until T63.3"]
 fn t63_3_text_align_lowers() {
     let m = t63_methods("#a { text-align: start; }\n#b { text-align: center; }\n#c { text-align: end; }");
     assert_eq!(m, [["text_align"], ["text_align"], ["text_align"]]);

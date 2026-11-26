@@ -514,7 +514,7 @@ pub const MAX_APPBAR_NODES: usize = 64;
 /// and **ends in an ellipsis** when it does not fit, which the rustdoc
 /// claimed and nothing tested: it drew past the bar.
 ///
-/// **The cut is `Style::overflow`'s** — M80/T80.3: `Ellipsis` by default,
+/// **The cut is `Style::text_flow`'s overflow** — M80/T80.3: `Ellipsis` by default,
 /// `Clip` for a cut with no mark, and `Wrap` reads as `Ellipsis`, because a
 /// bar is one line. The search is [`crate::fit::cut`], shared with
 /// `Label`, which cuts at a **grapheme** boundary; `fit_title` searched
@@ -646,7 +646,7 @@ fn appbar_defaults() -> Style {
         font_weight: 600.0,
         shadow: 6.0,
         // M80/T80.3: a bar's title is one line, cut with a mark.
-        overflow: fulgurite::style::TextOverflow::Ellipsis,
+        text_flow: fulgurite::style::TextFlow::DEFAULT.with_overflow(fulgurite::style::TextOverflow::Ellipsis),
         ..Style::default()
     }
 }
@@ -800,7 +800,7 @@ impl<S: fulgurite::text::TextStorage, L: Widget, A: Widget> AppBar<S, L, A> {
         let key = fulgurite::text::MeasureKey::new(cx, room, 0.0, me);
         let fit = &mut self.fit;
         self.fit_key.get_or(key, t, || {
-            let mark = me.overflow != fulgurite::style::TextOverflow::Clip;
+            let mark = me.text_flow.overflow() != fulgurite::style::TextOverflow::Clip;
             *fit = match crate::fit::cut(&mut cx.text, t, me.font_size, me.font_weight, room, mark) {
                 None => (u32::MAX, -1.0),
                 Some((end, w)) => (end as u32, if mark { w } else { -1.0 }),

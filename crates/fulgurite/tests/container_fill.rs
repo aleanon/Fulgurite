@@ -44,8 +44,8 @@ impl Painter for Counting {
     fn rect(&mut self, rect: Rect, color: Color) {
         self.list.rect(rect, color);
     }
-    fn text_spaced(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, color: Color) {
-        self.list.text_spaced(rect, s, size, weight, line_height, color);
+    fn text_spaced(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, align: fulgurite::style::TextAlign, color: Color) {
+        self.list.text_spaced(rect, s, size, weight, line_height, align, color);
     }
     fn rounded_rect(&mut self, rect: Rect, color: Color, radius: f32) {
         self.rounded_calls += 1;

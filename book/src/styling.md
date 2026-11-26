@@ -369,7 +369,13 @@ What v1 accepts:
   the colour optional; `none`; CSS's fourth length, the spread, is
   refused, because the blur is what this renderer spreads), `hover-dim`,
   `pressed-dim`, `line-height` (a bare ratio, `1.5`), `text-overflow`
-  (`wrap`, `clip` or `ellipsis`), `background-fill` (a fill table index,
+  (`wrap`, `clip` or `ellipsis`), `text-align` (`start`, `center` or
+  `end`: each line of a `Label`'s text placed across its box by its own
+  ink, so a wrapped label's lines are each centred; `left`, `right` and
+  `justify` are refused; a right-to-left locale swaps `start` and `end`
+  through `i18n::mirror_styles`; read by `Label` alone, so the sheet lint
+  reports it on an editable or selectable text, whose caret is placed from
+  the line's start), `background-fill` (a fill table index,
   a bare number, `1`), `transition-duration` (how long the hover and
   press shade take to move, in `ms`, a multiple of 10 up to `2550ms`;
   `0ms`, the default, is instant). A setter added to `Patch` without a declaration here

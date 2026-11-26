@@ -375,6 +375,15 @@ pub struct NodeState {
     /// byte to `Painter::text_spaced`. One of the two spare tail bytes, so
     /// `NodeState` stayed 84 (`tests/cursor.rs`); one was left.
     pub line_height: u8,
+    /// `Style::text_flow`'s alignment, resolved — M63/T63.3: where each
+    /// line of a `Label`'s run sits across its box, handed to
+    /// `Painter::text_spaced` for the reason `line_height` is here.
+    /// Copied by `ops::record_painted` where the build honours an alignment
+    /// (`ops::HONOURS_TEXT_ALIGN`), a byte for a byte: decoding it out of a
+    /// packed one there was ten instructions a node, and at paint +0.9% of
+    /// `grid`'s (`docs/plan-style-capabilities.md` T63.3). One of the two
+    /// bytes T63.6 left: `NodeState` stayed 96 B (95 used, `tests/cursor.rs`).
+    pub text_align: crate::style::TextAlign,
     /// `Style::background_fill`, resolved — M82/T82.3: `0` for none, `n`
     /// for entry `n - 1` of the fill table the painter answers
     /// ([`crate::Painter::fills`]). Stamped by

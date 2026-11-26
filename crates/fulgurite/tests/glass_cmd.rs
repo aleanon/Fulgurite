@@ -13,7 +13,8 @@ use fulgurite::{Cmd, DisplayList, Painter};
 #[test]
 fn the_command_is_free() {
     // M80/T80.1: `Text` gained `line_height: u8` (payload 36 -> 37 B),
-    // still under the 56 B that sets the size.
+    // and M63/T63.3 `align: TextAlign` (37 -> 38 B), still under the 56 B
+    // that sets the size.
     println!("Cmd is {} B (bound 60)", core::mem::size_of::<Cmd>());
     assert_eq!(core::mem::size_of::<Cmd>(), 60, "Cmd grew; every command in every list grew");
 
@@ -210,7 +211,7 @@ fn the_painter_fallback_paints_something_you_can_see() {
             &[]
         }
         fn rect(&mut self, _: [f32; 4], _: Color) {}
-        fn text_spaced(&mut self, _: [f32; 4], _: &str, _: f32, _: f32, _: u8, _: Color) {}
+        fn text_spaced(&mut self, _: [f32; 4], _: &str, _: f32, _: f32, _: u8, _: fulgurite::style::TextAlign, _: Color) {}
         fn rounded_rect(&mut self, _: [f32; 4], color: Color, radius: f32) {
             self.0.push((color, radius));
         }

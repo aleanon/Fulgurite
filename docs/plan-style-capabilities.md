@@ -571,6 +571,142 @@ the real face.
 **Injection:** leave alignment out of the text memo key; the second
 layout serves the old position.
 
+**Built 2026-11-26.** `text-align: start | center | end` is
+`style::TextAlign`, applied **per line, by the placer**, and the plan's
+injection is rewritten for that (§8.3 item 16): the measured box does not
+depend on alignment, so the text memo must *not* key on it (an injection
+that adds it turns the restyle gate's "memo warm" red), and the caches that
+can serve a stale position are the software canvas's kept runs, retention
+and the journal's hash, each of which keys on it and is held red by name.
+
+- **Where it is applied.** `Cmd::Text` gained `align` (payload 37 → 38 B,
+  `Cmd` still 60; `wire::VERSION` 5 → 6, a byte past 2 refused),
+  `Painter::text_spaced` gained the parameter (still required; all 19
+  implementations and every call site moved) and `text::TextPaint::place`
+  too, so the implementor that breaks lines moves each one:
+  `text::LineAligner` (and `text::align_line` for a placer that holds a line
+  whole) shifts a line by `TextAlign::shift` of the room its **ink** leaves,
+  the leftmost placement's `x` to the rightmost's `x + w`, in whole pixels
+  (centre rounded half away, end rounded down, never left of `Start`). The
+  ink because it is what a placement holds whatever placed it, and what the
+  gate measures; a tight box therefore moves a line by at most its
+  bearings' difference. `FontStack::place_run_into` aligns on fontdue's
+  path and on the shaper's, so the canvas, the GPU (which places through
+  the same painter), the device band over a `TextPaint`, and
+  `BakedFace::place` (which holds no buffer and shapes the run again per
+  line, 2*n* + 1 passes for *n* lines, only when asked) all draw one
+  placement. The SVG writer anchors `<text>` by `text-anchor`. `Start` takes
+  every path it took before.
+- **Who reads it: `Label`, and nothing else.** `TextInput`, `TextArea` and
+  `Selectable` place their caret and selection from each line's start, so
+  they hand `Start` and their seeds do not declare `Fields::TEXT_ALIGN`: a
+  rule on them is `W1010` (`sheet_lint.rs`). A cut (`Clip`/`Ellipsis`) line
+  fills its room to within a grapheme and is placed at the start.
+  `i18n::mirror_styles` swaps `start` and `end`; nothing reads a run's own
+  direction (D13).
+- **`.lss`:** `text-align: start | center | end`; `left`, `right` and
+  `justify` are refused for their value (`t63_3`, un-ignored).
+- **K63.2's firmware arm fired twice, and K63.1's fallback was taken.**
+  As a field of its own (`Style` 104 → 108 B) the paint-only firmware grew
+  **+198 B**, the headline 1.94% off against 1% (a same-bytes control: +62
+  B, so even the bytes fired it). Packed into the overflow's byte (`Style`
+  104 B) rustc re-ordered the one-byte fields, which it sorts by the values
+  they leave unused, and the derive's `type_defaults` grew: **+134 to
+  +144 B** in two shapes. So the alignment is stored only where the build
+  honours it (`ops::HONOURS_TEXT_ALIGN`, `rich-style`): `Style::text_flow`
+  (`style::TextFlow`) is the overflow alone on a firmware, whose `Style` is
+  the one it had, and the overflow and a byte of alignment on a host. On
+  `size` against `b885722e`: `firmware` **+16 B** (headline 0.87% off),
+  `firmware_interactive` **−72 B** (K4, bound 550), `firmware_bind` +24,
+  `firmware_cascade` +12 (its delta 2,258 B of 2,304, so
+  `scripts/check_text.sh`'s bound did not move), `firmware_timer` +20,
+  `firmware_partial` +70; `.rodata` +0 on all six. `just stack`: cold frame
+  1,328 B, warm 1,160, chain sheet 632, timer session 1,488 (unchanged),
+  band walk 1,264 → 1,288, partial update 2,208 / 2,328 → 2,240 / 2,360
+  (bound 4,096); `scripts/check_bss.sh` green. The cost is that `Style`'s
+  size depends on the build, which M86 had avoided and §8.2 item 8 names.
+- **Sizes (K63.1, Q2, Q3):** `Style` **104 B on the target, 108 B on a
+  host** (105 used; K63.1's bound), `NodeState` **96 B** (95 used),
+  `Patch` **168 B** on the host (`Option<TextAlign>` in its tail padding;
+  nothing recovered was needed); 200 B per node on the target, 204 on a
+  host (19.9 KB per 100 nodes against 24 KB). **T63.4 has, on a host, 3
+  tail bytes of `Style` and 1 of `NodeState`; on the target `Style` is full
+  (104 of 104), so an opacity byte there grows it to 108 or is not stored
+  (this task's shape); `Patch` has 0 B left by its own count but took this
+  field in padding**, so T63.4 prints `size_of::<Patch>()` after adding its
+  own before deciding.
+- **K63.2 on the counters: holds, after three recoveries** (user-mode
+  `cpu_core` instructions, pinned, ASLR off, the minimum of two runs, which
+  repeat to the instruction). The first build decoded the alignment out of
+  a packed byte for every node in `record_painted` (+2.3–3.1%); a raw copy
+  with the decode at paint was +1.4–2.1% (`grid` +2.10%, and +2.32% with a
+  shape that moved its inlining); folding the byte beside the line height
+  (in `Recording` and `Cmd::hash_into`) and a byte of its own on a host,
+  copied without a decode, is what shipped. A control with four unread bytes
+  on `Style` moves nothing, since the derive borrows a node's style on a
+  host (`ops::BORROW_OWN_STYLE`):
+
+  | row, iterations | parent `b885722e` | control (bytes, no code) | T63.3 |
+  |---|---:|---:|---:|
+  | `crossover` `10/static`, 2 M | 7.519 G | 7.519 G, +0.00% | 7.607 G, **+1.17%** |
+  | `crossover` `either45/static`, 1 M | 9.084 G | 9.084 G, +0.00% | 9.184 G, **+1.10%** |
+  | `crossover` `1k/static`, 50 k | 18.611 G | 18.611 G, +0.00% | 18.831 G, **+1.19%** |
+  | `crossover` `1k/wrap+grid+stack`, 50 k | 17.641 G | 17.641 G, +0.00% | 17.885 G, **+1.38%** |
+  | `grid`, 20,001 forced `mark_all` frames | 37.267 G | 37.267 G, −0.00% | 38.010 G, **+1.99%** |
+  | `cascade` `k62.2 Named10 111 simple`, 20 k | 147.739 G | 147.889 G, +0.10% | 148.262 G, **+0.35%** |
+
+  `grid` is 0.01% under the bound: it paints a label per cell through three
+  wrappers (`Recording`, `Scaled`, the list), and each now takes the
+  alignment as an eighth argument, passed on the stack. The cycles moved
+  down (−3.1% to −5.8%, +0.4% on the flow row), as T63.2 found them moving
+  with code placement.
+- **The timings, printed beside the control and not judged** (§8.6's
+  reading): eight runs a side, the three builds interleaved run by run
+  under `just bench-lock`, 1-minute load 2.7–7.3 (LOADED). Median (spread)
+  and ratio to the parent:
+
+  | row | parent | control | T63.3 |
+  |---|---|---|---|
+  | `crossover` `10/static` (ns) | 142.02 (141.13–221.16) | 133.86, ×0.943 | 137.95, ×0.971 |
+  | `crossover` `either45/static` | 340.54 (336.83–348.19) | 318.83, ×0.936 | 326.75, ×0.959 |
+  | `crossover` `1k/static` | 13,342 (13,213–13,650) | 12,823, ×0.961 | 12,996, ×0.974 |
+  | `crossover` `1k/wrap+grid+stack` | 12,676 (12,610–13,140) | 12,330, ×0.973 | 12,928, ×1.020 |
+  | `crossover` `100k/static` | 1,721,390 (1,687,638–1,775,929) | ×0.977 | ×0.973 |
+  | `cascade` `k62.2` | 105,256 (104,439–106,024) | 108,308, ×1.029 | 107,306, ×1.019 |
+  | `grid` `mark_all` layout (µs) | 19.99 (19.77–20.69) | 19.90, ×0.996 | 20.41, ×1.021 |
+  | `grid` `mark_all` pump (µs) | 79.72 (78.96–82.72) | 77.35, ×0.970 | 78.08, ×0.979 |
+- **Gates, each red under its injection by name and green restored** (all
+  on the shipped shape unless said): `text_align.rs` (shell, the pinned
+  face) — each line's ink centred within ±0.5 px of its box at scales 1 and
+  2 (measured +0.5, 0, 0 at 1 and 0, +0.5, 0 at 2; the bound is the shift's
+  whole-pixel rounding) and `End` within a pixel, on fontdue's path and the
+  shaper's: the placer aligning the run as one block, "line 0: ink centre
+  42.5 against the box's 80"; the `Label` handing `Start`, the canvas
+  handing the placer `Start`, or `record_painted` not copying the byte,
+  "ink centre 12.5 against the box's 80"; the shaped branch without its
+  aligner, "ink centre 12". The kept runs: `RunStore` comparing and hashing
+  without the byte, "the kept canvas differs from a fresh one in 1658 px"
+  (hashing alone: the lookup lands on another chain, green — the compare's
+  redundancy); and the memo the other way, alignment added to
+  `MeasureKey`, "an alignment restyle left the text memo cold".
+  `retain_align.rs`: `Recording` without the byte, "Start -> Center damaged
+  -0 px², not the run's 9600". `overlay.rs`: `Scaled`, `Recording` or
+  `Deferring` forwarding `Start`, each named ("Scaled did not forward the
+  alignment"; Deferring's "first difference at Some(5) … align: End became
+  … align: Start"). `wire.rs`: the encoder dropping the byte, four tests
+  red. GPU (`parity.rs`, under lavapipe; the reference GPU not measured):
+  0 px over 8 (bound 2), ink ending at x 139 on both; the GPU handing
+  `Start`, 462 px over 8, ink at 43. Device (`parity.rs`): the baked face,
+  the band over a `TextPaint` and the canvas agree to 0 px on an `End` and
+  a `Center` run; `BakedFace::place` ignoring it, "End line 0 ends at 39,
+  the box at 150"; `Band::run_baked` or `Band::run_chunked` handing
+  `Start`, 2,184 px. `fixtures/text-paint`: `Forward` handing `Start`, "the
+  wrapper dropped the alignment: 1180 px differ". `i18n.rs`: no swap,
+  "Start text did not become End". `sheet_lint.rs`: `TextInput` declaring
+  the bit, the finding gone. `style_reads.rs`: `Label` not declaring it,
+  "omits read [text_align]". `t63_3`: a lowering that maps any keyword,
+  red on `justify`.
+
 ### T63.4 — opacity
 
 §2.1, and `.lss`: `opacity`.

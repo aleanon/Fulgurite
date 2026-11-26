@@ -12,7 +12,7 @@
 //!
 //! **`scripts/check_lss_setters.sh` holds the table to the core**: every
 //! `Patch` setter must be named here, and every name here must be a
-//! setter, or `just static` fails. The mirrored enums ([`Align`], [`TextOverflow`],
+//! setter, or `just static` fails. The mirrored enums ([`Align`], [`TextOverflow`], [`TextAlign`],
 //! [`Cursor`], [`Role`]) are held to theirs the same way.
 
 use std::collections::HashMap;
@@ -200,6 +200,8 @@ pub enum Val {
     Cursor(Cursor),
     /// `text-overflow` — M80/T80.3.
     TextOverflow(TextOverflow),
+    /// `text-align` — M63/T63.3.
+    TextAlign(TextAlign),
     /// `transition-duration` — M86/T86.1: whole milliseconds, a multiple
     /// of 10 from 0 to 2,550, for `Patch::transition_ms`.
     Millis(u16),
@@ -282,6 +284,14 @@ mirror!(
 );
 
 mirror!(
+    /// `fulgurite::style::TextAlign` — M63/T63.3, CSS's `text-align` with
+    /// its logical keywords only: `left`, `right` and `justify` are refused
+    /// for their value (`start` and `end` are what `i18n::mirror_styles`
+    /// swaps, and nothing justifies).
+    TextAlign { Start = "start", Center = "center", End = "end" }
+);
+
+mirror!(
     /// `fulgurite::style::Role` — spelled `$page`, `$on-accent`, …: a
     /// colour a `.lss` names by role follows `Host::set_palette`, exactly
     /// as `Patch::color_role` does (M25/T25.11).
@@ -343,6 +353,8 @@ pub enum Takes {
     Cursor,
     /// `wrap`, `clip` or `ellipsis` — M80/T80.3.
     Overflow,
+    /// `start`, `center` or `end` — M63/T63.3.
+    TextAlign,
     Bool,
     /// A size limit — M63/T63.1: a whole number of px from 1 to 65,535, or
     /// `none`, for `Patch::min_width` and its siblings. **`0px` is refused**:
@@ -397,6 +409,7 @@ impl Takes {
                 "`default`, `text`, `pointer`, `grab`, `grabbing`, `col-resize`, `row-resize` or `not-allowed`"
             }
             Takes::Overflow => "`wrap`, `clip` or `ellipsis`",
+            Takes::TextAlign => "`start`, `center` or `end`",
             Takes::Bool => "`true` or `false`",
             Takes::Millis => "a duration in ms, a multiple of 10 from 0 to 2550, like `150ms`",
             Takes::Limit => "a whole number of px from 1 to 65535, like `320px`, or `none`",
@@ -477,6 +490,9 @@ pub const PROPERTIES: &[Property] = &[
     // M80/T80.3: CSS's name. `wrap` has no CSS spelling under this
     // property (CSS wraps by `white-space`), and is the default.
     Property { name: "text-overflow", setter: "overflow", role_setter: None, takes: Takes::Overflow },
+    // M63/T63.3: CSS's name, per line inside the text's box; `Label` reads
+    // it, and the sheet lint reports it on any other kind.
+    Property { name: "text-align", setter: "text_align", role_setter: None, takes: Takes::TextAlign },
     // M86/T86.1: CSS's name. One duration for hover, press and the focus
     // ring alike; there is no `transition-property` or timing function.
     Property { name: "transition-duration", setter: "transition_ms", role_setter: None, takes: Takes::Millis },
@@ -1203,6 +1219,7 @@ fn typed(takes: Takes, v: &Value) -> Option<Val> {
         Takes::Align => keyword(v).and_then(Align::from_keyword).map(Val::Align),
         Takes::Cursor => keyword(v).and_then(Cursor::from_keyword).map(Val::Cursor),
         Takes::Overflow => keyword(v).and_then(TextOverflow::from_keyword).map(Val::TextOverflow),
+        Takes::TextAlign => keyword(v).and_then(TextAlign::from_keyword).map(Val::TextAlign),
         Takes::Bool => match keyword(v)? {
             "true" => Some(Val::Bool(true)),
             "false" => Some(Val::Bool(false)),

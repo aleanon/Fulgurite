@@ -23,6 +23,7 @@ use embedded::face::FACE;
 use fulgurite::cx::TextMeasure;
 use fulgurite::display::{Color, DisplayList, Scene};
 use fulgurite::font::BakedFace;
+use fulgurite::style::TextAlign;
 use fulgurite::text::{GlyphKey, Placement, TextPaint};
 use fulgurite::{Renderer, Size};
 use fulgurite_shell::backend::{Backend, Frame};
@@ -139,7 +140,7 @@ fn a_baked_face_draws_inside_the_box_it_measured() {
 fn the_canvas_draws_the_baked_coverage_byte_for_byte() {
     let f = faces();
     let mut p = BakedPaint::new(f.clone());
-    let (placed, _) = p.place("A", PX, 400.0, 0, f32::INFINITY);
+    let (placed, _) = p.place("A", PX, 400.0, 0, TextAlign::Start, f32::INFINITY);
     assert_eq!(placed.len(), 1, "setup: 'A' placed {} glyphs", placed.len());
     let at = placed[0];
     let g = FACE.glyph('A').expect("the face has an A");
@@ -176,8 +177,8 @@ fn the_canvas_draws_the_baked_coverage_byte_for_byte() {
 struct Forward<P>(P);
 
 impl<P: TextPaint> TextPaint for Forward<P> {
-    fn place(&mut self, text: &str, px: f32, weight: f32, line_height: u8, max_w: f32) -> (&[Placement], Size) {
-        self.0.place(text, px, weight, line_height, max_w)
+    fn place(&mut self, text: &str, px: f32, weight: f32, line_height: u8, align: TextAlign, max_w: f32) -> (&[Placement], Size) {
+        self.0.place(text, px, weight, line_height, align, max_w)
     }
     fn coverage(&self, key: GlyphKey, f: &mut dyn FnMut(u32, u32, &[u8])) {
         self.0.coverage(key, f)
@@ -228,6 +229,39 @@ fn a_painter_that_changes_face_says_so_through_a_wrapper() {
     assert!(differing(&first, &fresh) > 0, "setup: the two faces draw the same frame");
     assert_eq!(stale, 0, "the canvas drew what it kept from the old face: its painter's generation did not reach it");
     assert_eq!(c.kept_run_stats().misses, 2, "the run was not laid out again for the new face");
+}
+
+/// **A wrapper forwards the alignment** — M63/T63.3, rule 6 of
+/// `docs/plan-goal-fixes-d06e7bec.md` §1 for the byte `TextPaint::place`
+/// gained: the seam's second implementation, over a baked face, aligns each
+/// line itself (`BakedFace::place`), and a forwarding wrapper must hand it
+/// on. Two lines in a 300 px box, `End`: through the wrapper the canvas
+/// paints what it paints with the painter alone, and that frame's ink ends
+/// within a pixel of the box, so neither side can agree by both dropping it.
+///
+/// *Injection:* `Forward::place` handing on `Start`: "the wrapper dropped
+/// the alignment: 1180 px differ".
+#[test]
+fn a_wrapper_forwards_the_alignment() {
+    let f = faces();
+    let rect = [10.0, 10.0, 310.0, 80.0];
+    let mut l = DisplayList::new();
+    l.text_spaced(rect, "one\ntwo three", PX, 400.0, 0, TextAlign::End, BLACK);
+    let frame = |c: &mut Canvas| {
+        c.clear(WHITE);
+        c.render_scene(Scene::whole(&l, 480, 200));
+        c.pixels.clone()
+    };
+    let direct = frame(&mut Canvas::with_painter(480, 200, Box::new(BakedPaint::new(f.clone()))));
+    let wrapped = frame(&mut Canvas::with_painter(480, 200, Box::new(Forward(BakedPaint::new(f.clone())))));
+    let right = (0..480u32)
+        .filter(|&x| (0..200u32).any(|y| direct[((y * 480 + x) * 4) as usize] != 255))
+        .max()
+        .map_or(0.0, |x| x as f32 + 1.0);
+    let differ = differing(&direct, &wrapped);
+    println!("End in a box ending at {}: the painter's ink ends at {right} (setup: within 1 px); wrapped differs by {differ} px (bound 0)", rect[2]);
+    assert!((rect[2] - right).abs() <= 1.0, "setup: the baked face did not align the run: its ink ends at {right}");
+    assert_eq!(differ, 0, "the wrapper dropped the alignment: {differ} px differ");
 }
 
 mod app {

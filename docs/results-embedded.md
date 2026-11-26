@@ -60,7 +60,7 @@ that produces real sections.
 | `.data` | 0 B | **0 B** in all six binaries | 0 B | **pass**; asserted by `scripts/check_bss.sh` since M52/T52.3 — the interactive and bind-only builds had 4 B, one binding's cache (F-NEW-1) |
 | `.rodata` | — | 11,480 B | 13,336 B | of which the baked face is most: 9,010 B of coverage (T13.7) and 95 records of 16 B. The `size` figure is M92/T92.42's ("The baked face draws" below: the record was 24 B and the section 12,236 B); the `release` one is the D15 switch's and was not re-measured |
 | Flash image (`.text` + `.rodata` + `.ARM.exidx`) | ≤ 512 KB flash | **29,222 B** (28.5 KB) | 46,146 B | 5.6% of the part; re-measured 2026-11-20 (29,308 B at T92.42). `size -A`'s own total, which this row carried until D15 (44,167 B at M82/T82.7, on `release`), also counts `.comment`, `.ARM.attributes` and, in the gates' unstripped `size` build, 30.6 KB of `.debug_*` that never reaches the device |
-| RAM, 100 nodes | ≤ 24 KB | **19.5 KB** state + style | the same | **pass**; measured at M63/T63.6 (2026-11-25), below — `Style` 104 B, `NodeState` 96 B; a type's size, which no profile moves |
+| RAM, 100 nodes | ≤ 24 KB | **19.5 KB** state + style | the same | **pass**; measured at M63/T63.6 (2026-11-25) and unchanged on the target at M63/T63.3 (2026-11-26), below — `Style` 104 B, `NodeState` 96 B; a type's size, which no profile moves (a host build with `rich-style` has `Style` 108 B since T63.3) |
 | Stack | ≤ 4 KB | **1,288 B** a cold frame (model 1,328), read by `just stack` at M92/T92.96's close (2026-11-20, not attributed to a commit; 1,232 B before) | 1,296 B | **pass**, measured under qemu by `just stack` since M52/T52.6, on `size` since D15 (2026-11-18), and 8 B more since M92/T92.90, the state `LayoutCx` lends a row bind (1,224 B before it); the `release` figure is M92/T92.2's ("The profile a consumer ships" below; it read 1,216 B at the T85.1 stack fix, 2026-10-06, and 1,408 B before that fix, over the model); dev 6,996 B at M52, recorded not gated — below |
 | `f64` in the frame path | zero | **0 soft-f64 symbols**, and 0 float-formatting | the same | in all six binaries (the timer firmware's arithmetic included, since M92/T92.31, and the partial update's since M92/T92.43), counted by `scripts/check_text.sh` (M52/T52.2) in both builds; the only `f64` is `observe`'s accesskit call, which needs `std` |
 | Fixture builds and runs | yes | **yes** | yes | links for the target; runs on the host with an aborting allocator |
@@ -2265,6 +2265,46 @@ chain sheet 624 → 632, timer session 1,472 → 1,488, band walk 1,256 →
 `tests/cursor.rs` asserts 104 / 96 and the used bytes; `fixtures/embedded`
 asserts `STYLE == 104`, `NODE_STATE == 96` and `PER_NODE_RAM == 200` on
 the target.
+
+### RAM: `Style` stays 104 B on the target, 108 on a host — M63/T63.3
+
+| | before | after, target | after, host (`rich-style`) |
+|---|---:|---:|---:|
+| `Style` | 104 B (104 used) | **104 B** (104 used) | **108 B** (105 used) |
+| `NodeState` | 96 B (94 used) | **96 B** (95 used) | **96 B** (95 used) |
+| **per node** (`PER_NODE_RAM`) | 200 B | **200 B** | 204 B |
+| 100 nodes | 19.5 KB | **19.5 KB** | 19.9 KB, against 24 KB |
+
+`text-align` (`docs/plan-style-capabilities.md` T63.3) is stored beside the
+overflow in `Style::text_flow` **only where the build honours it**
+(`ops::HONOURS_TEXT_ALIGN`, the core's `rich-style`), which K63.1's
+fallback names: every shape of the byte the firmware could see cost it its
+K63.2 margin. On `size`, against `b885722e`, with the alignment a field of
+its own in every build (`Style` 108 B): `firmware` **+198 B** (the headline
+1.94% off, tolerance 1%), `firmware_interactive` +90, `firmware_bind` +110,
+`firmware_cascade` +210 (its delta 2,274 B), `firmware_timer` +312,
+`firmware_partial` +394 — and a control with the same four bytes on
+`Style` and no code read +62, +38, +54, +30, +64 and +42. Packed into the
+overflow's byte (`Style` 104 B), rustc ordered the one-byte fields
+differently (it sorts them by the values they leave unused) and the
+derive-emitted `type_defaults` grew: `firmware` +134 to +144. **As shipped**
+(no alignment stored on the target, the paint-only firmware's `Style` the
+one it had): `firmware` **+16 B** (headline 0.87% off, tolerance 1%),
+`firmware_interactive` **−72 B** (K4, bound 550), `firmware_bind` +24,
+`firmware_cascade` +12 (its delta over the paint-only firmware 2,258 B,
+bound 2,304, so `scripts/check_text.sh`'s bound did not move),
+`firmware_timer` +20, `firmware_partial` +70; `.rodata` +0 on all six
+(`Patch`'s `Option<TextAlign>` landed in its tail padding: 168 B on the
+host). The growth is the extra argument of `Painter::text_spaced` and
+`TextPaint::place` (the fixture's `Checksum` folds the byte beside the line
+height; a fold of its own only where it was not `Start` cost 32 B more).
+`just stack`: cold frame 1,328 B, warm 1,160, chain sheet 632, timer
+session 1,488 (unchanged), band walk 1,264 → 1,288, partial update 2,208 /
+2,328 → 2,240 / 2,360 (bound 4,096 each). `scripts/check_bss.sh` green.
+`tests/cursor.rs` asserts 108 / 96 and the used bytes on the host;
+`fixtures/embedded` asserts `STYLE == 104`, `NODE_STATE == 96` and
+`PER_NODE_RAM == 200` on the target (108 / 204 in a host build of the
+fixture, whose `fulgurite` has `rich-style` by feature unification).
 
 ### `Selectable` costs the firmware nothing — M80/T80.4
 

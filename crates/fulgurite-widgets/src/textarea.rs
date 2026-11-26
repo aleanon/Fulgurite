@@ -580,6 +580,7 @@ impl<S: TextBuffer> TextArea<S> {
                 s.font_size,
                 s.font_weight,
                 s.line_height,
+                fulgurite::style::TextAlign::Start,
                 s.fg,
             );
             return;
@@ -606,6 +607,7 @@ impl<S: TextBuffer> TextArea<S> {
                     s.font_size,
                     s.font_weight,
                     s.line_height,
+                    fulgurite::style::TextAlign::Start,
                     s.fg,
                 );
             }

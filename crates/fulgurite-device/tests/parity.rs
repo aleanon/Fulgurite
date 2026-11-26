@@ -394,7 +394,7 @@ fn words(p: &mut dyn Painter) {
     p.text([4.0, 2.0, 156.0, 22.0], "Volume 42%", FACE.px, INK);
     p.text([4.0, 22.0, 156.0, 46.0], "Embedded", 18.0, RED);
     p.text([4.0, 48.0, 84.0, 118.0], "wrapped over several lines, here", 12.0, INK);
-    p.text_spaced([88.0, 48.0, 156.0, 118.0], "one\ntwo", FACE.px, 400.0, 28, GLAZE);
+    p.text_spaced([88.0, 48.0, 156.0, 118.0], "one\ntwo", FACE.px, 400.0, 28, fulgurite::style::TextAlign::Start, GLAZE);
     p.push_clip([100.0, 0.0, 130.0, 12.0]);
     p.text([96.0, 0.0, 160.0, 20.0], "clipped", FACE.px, INK);
     p.pop_clip();
@@ -454,4 +454,88 @@ fn a_baked_face_is_drawn_as_the_desktop_draws_it() {
         assert_eq!(d_desk, 0, "the device's baked text is not the desktop's at {name}");
         assert_eq!(d_chunk, 0, "a band's two text paths draw different frames at {name}");
     }
+}
+
+/// **An aligned run is drawn as the desktop draws it** — M63/T63.3. A
+/// baked face holds no buffer, so `BakedFace::place` finds each line's ink
+/// by shaping the run again before it hands the line out
+/// (`fulgurite::ops::HONOURS_TEXT_ALIGN`, on here with `std`); the three
+/// painters of [`a_baked_face_is_drawn_as_the_desktop_draws_it`] must still
+/// agree to the pixel, and each line must have moved: `End` puts every
+/// line's ink within a pixel of the box's right, `Center` its middle within
+/// half a pixel of the box's.
+///
+/// *Injections:* `BakedFace::place` ignoring `align`: every line stays at
+/// the left, "End line 0 ends at 39, the box at 150"; `Band::run_baked`
+/// handing the face `Start`: the band differs from the desktop by 2,184 px;
+/// `Band::run_chunked` handing its `TextPaint` `Start`: the two band paths
+/// differ by 2,184 px.
+#[test]
+fn an_aligned_run_is_drawn_as_the_desktop_draws_it() {
+    use fulgurite::style::TextAlign;
+    let rects = [(TextAlign::End, [10.0f32, 4.0, 150.0, 56.0]), (TextAlign::Center, [10.0, 60.0, 150.0, 112.0])];
+    let words = |p: &mut dyn Painter| {
+        for (a, r) in rects {
+            p.text_spaced(r, "one\ntwo three", FACE.px, 400.0, 0, a, INK);
+        }
+    };
+    let faces = || Faces::new(vec![FACE]);
+    let mut list = DisplayList::new();
+    words(&mut list);
+    let mut c = Canvas::with_painter(W, H, Box::new(BakedPaint::new(faces())));
+    c.clear(Color(1, 2, 3, 255));
+    c.render_scene(Scene { page: Some(PAGE), ..Scene::whole(&list, W, H) });
+    let mut baked = vec![Rgba8([1, 2, 3, 255]); (W * H) as usize];
+    for (i, px) in baked.chunks_mut((W * 8) as usize).enumerate() {
+        let mut band = Band::baked(px, W, i as u32 * 8, FACE);
+        band.clear(PAGE);
+        words(&mut band);
+    }
+    let mut chunked = vec![Rgba8([1, 2, 3, 255]); (W * H) as usize];
+    let mut text = BakedPaint::new(faces());
+    for (i, px) in chunked.chunks_mut((W * 8) as usize).enumerate() {
+        let mut band = Band::new(px, W, i as u32 * 8, &mut text);
+        band.clear(PAGE);
+        words(&mut band);
+    }
+    let bytes = |f: &[Rgba8]| f.iter().flat_map(|p| p.0).collect::<Vec<u8>>();
+    let (baked, chunked) = (bytes(&baked), bytes(&chunked));
+    // Each line's ink columns, from the desktop canvas: bands of inked rows
+    // inside each rect.
+    let ink = |x: u32, y: u32| {
+        let i = ((y * W + x) * 4) as usize;
+        c.pixels[i..i + 3] != [PAGE.0, PAGE.1, PAGE.2]
+    };
+    for (a, r) in rects {
+        let mut lines: Vec<(u32, u32)> = Vec::new();
+        let mut open = false;
+        for y in r[1] as u32..r[3] as u32 {
+            let row: Vec<u32> = (r[0] as u32..r[2] as u32).filter(|&x| ink(x, y)).collect();
+            match (row.first(), row.last()) {
+                (Some(&l), Some(&rr)) if open => {
+                    let last = lines.last_mut().unwrap();
+                    *last = (last.0.min(l), last.1.max(rr + 1));
+                }
+                (Some(&l), Some(&rr)) => {
+                    lines.push((l, rr + 1));
+                    open = true;
+                }
+                _ => open = false,
+            }
+        }
+        println!("{a:?} in {:?}: line ink {lines:?}", [r[0], r[2]]);
+        assert_eq!(lines.len(), 2, "setup: {a:?} painted {} line(s), not 2", lines.len());
+        for (k, (l, rr)) in lines.iter().enumerate() {
+            let (l, rr) = (*l as f32, *rr as f32);
+            match a {
+                TextAlign::End => assert!((0.0..=1.0).contains(&(r[2] - rr)), "End line {k} ends at {rr}, the box at {}", r[2]),
+                _ => assert!(((l + rr) / 2.0 - (r[0] + r[2]) / 2.0).abs() <= 0.5, "Center line {k}'s ink centre is {}, the box's {}", (l + rr) / 2.0, (r[0] + r[2]) / 2.0),
+            }
+        }
+    }
+    let (d_desk, lv) = differ(&baked, &c.pixels);
+    let (d_chunk, _) = differ(&baked, &chunked);
+    println!("aligned runs: the band's own blit differs from the desktop canvas by {d_desk} px (bound 0, largest {lv} levels) and from a band over a TextPaint by {d_chunk} px (bound 0)");
+    assert_eq!(d_desk, 0, "the device's aligned baked text is not the desktop's");
+    assert_eq!(d_chunk, 0, "a band's two text paths align differently");
 }

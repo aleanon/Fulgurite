@@ -1758,7 +1758,9 @@ impl Agent {
             // reached the node, for the reason the border is here.
             "line_height": s.line_height,
             // M80/T80.3: `Wrap`, `Clip` or `Ellipsis`, for the same reason.
-            "overflow": format!("{:?}", s.overflow),
+            "overflow": format!("{:?}", s.text_flow.overflow()),
+            // M63/T63.3: `Start`, `Center` or `End`.
+            "text_align": format!("{:?}", s.text_flow.align()),
             // M86/T86.1: tens of ms, 0 for instant -- so a drive can
             // refuse to test a transition the sheet never set (T86.3's
             // setup check) without reading pixels.

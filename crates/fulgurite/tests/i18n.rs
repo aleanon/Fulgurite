@@ -1,7 +1,7 @@
 //! T15.9: translation and mirroring, both allocator-free.
 
 use fulgurite::i18n::{mirror_align, mirror_edges, mirror_styles};
-use fulgurite::style::{Align, Edges};
+use fulgurite::style::{Align, Edges, TextAlign, TextFlow};
 use fulgurite::{Catalogue, Direction, Style};
 
 /// A catalogue as it lives on an embedded target: `const` data in
@@ -74,8 +74,8 @@ fn mirroring_swaps_horizontal_padding_only() {
     assert_eq!(mirror_edges(e, Direction::LeftToRight), e);
 }
 
-/// Two seeds whose `align` is horizontal, as a column's and a leaf's are.
-const SEEDS2: [fulgurite::style::Seed; 2] = [fulgurite::style::Seed::WIDGET; 2];
+/// Three seeds whose `align` is horizontal, as a column's and a leaf's are.
+const SEEDS2: [fulgurite::style::Seed; 3] = [fulgurite::style::Seed::WIDGET; 3];
 
 #[test]
 fn mirroring_a_style_array_is_a_post_cascade_pass() {
@@ -83,12 +83,19 @@ fn mirroring_a_style_array_is_a_post_cascade_pass() {
     // as often as a stylesheet does.
     let mut styles = vec![
         Style { align: Align::Start, padding: Edges { left: 8.0, right: 2.0, top: 0.0, bottom: 0.0 }, ..Style::default() },
-        Style { align: Align::Center, ..Style::default() },
+        Style { align: Align::Center, text_flow: TextFlow::DEFAULT.with_align(TextAlign::End), ..Style::default() },
+        Style { text_flow: TextFlow::DEFAULT.with_align(TextAlign::Center), ..Style::default() },
     ];
     mirror_styles(&SEEDS2, &mut styles, Direction::RightToLeft);
     assert_eq!(styles[0].align, Align::End);
     assert_eq!((styles[0].padding.left, styles[0].padding.right), (2.0, 8.0));
     assert_eq!(styles[1].align, Align::Center, "symmetric alignment is untouched");
+    // M63/T63.3: a text's lines mirror as the box's `align` does.
+    // *Injection:* `mirror_styles` without its `text_align` line: "Start
+    // text did not become End".
+    assert_eq!(styles[0].text_flow.align(), TextAlign::End, "Start text did not become End");
+    assert_eq!(styles[1].text_flow.align(), TextAlign::Start, "End text did not become Start");
+    assert_eq!(styles[2].text_flow.align(), TextAlign::Center, "centred text is symmetric and untouched");
 
     // And it is a no-op left-to-right, so a host may call it always.
     let before = styles.clone();

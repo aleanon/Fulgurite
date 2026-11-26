@@ -126,13 +126,13 @@ impl Renderer for Flat {
                             self.fill(px(*rect), clip, c, 255);
                         }
                     }
-                    Cmd::Text { rect, text, size, weight, line_height, color } => {
+                    Cmd::Text { rect, text, size, weight, line_height, align, color } => {
                         let Some(paint) = scene.text.as_deref_mut() else { continue };
                         let clip = meet(clip, px(*rect));
                         let s = scene.list.str_of(*text);
                         // The placements are the painter's until its next
                         // call, so they are copied before coverage is asked.
-                        let placed = paint.place(s, *size, *weight, *line_height, rect[2] - rect[0]).0.to_vec();
+                        let placed = paint.place(s, *size, *weight, *line_height, *align, rect[2] - rect[0]).0.to_vec();
                         for p in &placed {
                             let pen = pen_of(rect[0] + p.x, p);
                             let (gx, gy) = (pen.x as i64, (rect[1] + p.y).round() as i64);

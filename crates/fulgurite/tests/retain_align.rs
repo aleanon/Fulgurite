@@ -30,7 +30,7 @@ impl Painter for Null {
         &[]
     }
     fn rect(&mut self, _: Rect, _: Color) {}
-    fn text_spaced(&mut self, _: Rect, _: &str, _: f32, _: f32, _: u8, _: Color) {}
+    fn text_spaced(&mut self, _: Rect, _: &str, _: f32, _: f32, _: u8, _: fulgurite::style::TextAlign, _: Color) {}
     fn rounded_rect(&mut self, _: Rect, _: Color, _: f32) {}
     fn shadow(&mut self, _: Rect, _: f32, _: f32, _: Option<fulgurite::desc::Point>, _: fulgurite::display::Color) {}
     fn stroked_rect(&mut self, _: Rect, _: Color, _: f32, _: f32) {}
@@ -193,7 +193,7 @@ fn a_line_height_change_damages_the_run() {
             for r in chrome() {
                 rec.rect(r, Color(r[0] as u8, r[1] as u8, r[2] as u8, 255));
             }
-            rec.text_spaced(rect, "two\nlines", 14.0, 400.0, lh, Color(0, 0, 0, 255));
+            rec.text_spaced(rect, "two\nlines", 14.0, 400.0, lh, fulgurite::style::TextAlign::Start, Color(0, 0, 0, 255));
         }
         ret.finish()
     }
@@ -210,6 +210,47 @@ fn a_line_height_change_damages_the_run() {
     println!("line_height 16 -> 24: damaged {got} px² against the rect's {want} px² (bound: equal); unchanged frame {same} px²");
     assert_eq!(same, 0.0, "setup: an unchanged frame reported damage, so the baseline is not still");
     assert_eq!(got, want, "a line_height change damaged {got} px², not the run's {want} px²");
+}
+
+/// **An alignment change is damage** — M63/T63.3.
+///
+/// `text-align` moves each line across a rect that does not change, so a
+/// `Recording` that left the byte out of its hash would call the frame
+/// unchanged and leave the old lines on screen. One rect, one string, one
+/// size, weight, pitch and colour on every frame: the byte is the only
+/// difference, and each of `Start` → `Center` → `End` → `Start` must damage
+/// the run's rect.
+///
+/// *Injection:* `Recording::text_spaced` without its `align` fold: "Start
+/// -> Center damaged 0 px²".
+#[test]
+fn an_alignment_change_damages_the_run() {
+    use fulgurite::style::TextAlign;
+    fn run(ret: &mut Incremental, rect: Rect, align: TextAlign) -> Damage {
+        let mut null = Null;
+        {
+            let mut rec = Recording::new(&mut null, ret);
+            for r in chrome() {
+                rec.rect(r, Color(r[0] as u8, r[1] as u8, r[2] as u8, 255));
+            }
+            rec.text_spaced(rect, "two\nlines", 14.0, 400.0, 0, align, Color(0, 0, 0, 255));
+        }
+        ret.finish()
+    }
+    let rect: Rect = [40.0, 60.0, 200.0, 120.0];
+    let want = (rect[2] - rect[0]) * (rect[3] - rect[1]);
+    let mut ret = Incremental::default();
+    run(&mut ret, rect, TextAlign::Start);
+    run(&mut ret, rect, TextAlign::Start);
+    let same = area(&run(&mut ret, rect, TextAlign::Start));
+    assert_eq!(same, 0.0, "setup: an unchanged frame reported damage, so the baseline is not still");
+    let mut was = TextAlign::Start;
+    for now in [TextAlign::Center, TextAlign::End, TextAlign::Start] {
+        let got = area(&run(&mut ret, rect, now));
+        println!("{was:?} -> {now:?}: damaged {got} px² against the rect's {want} px² (bound: equal); unchanged frame {same} px²");
+        assert_eq!(got, want, "{was:?} -> {now:?} damaged {got} px², not the run's {want} px²");
+        was = now;
+    }
 }
 
 /// **`Streaming` across a length change** — M92/T92.66 (R-g-close-48). Its

@@ -512,6 +512,7 @@ fn val(v: &Val) -> Ts2 {
         Val::Align(a) => variant(quote!(Align), a.variant()),
         Val::Cursor(c) => variant(quote!(Cursor), c.variant()),
         Val::TextOverflow(o) => variant(quote!(TextOverflow), o.variant()),
+        Val::TextAlign(a) => variant(quote!(TextAlign), a.variant()),
         Val::Length(Length::Fixed(x)) => {
             let l = f32_lit(x);
             quote!(::fulgurite::style::Length::Fixed(#l))

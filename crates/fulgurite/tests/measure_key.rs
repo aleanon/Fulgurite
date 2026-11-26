@@ -220,7 +220,7 @@ fn an_overflow_change_under_the_same_limits_re_measures() {
     let mut m = Lined::default();
     let mut l: Label<String> = Label::new("one\ntwo".into());
     let wrap = Style::default();
-    let cut = Style { overflow: fulgurite::TextOverflow::Ellipsis, ..wrap };
+    let cut = Style { text_flow: wrap.text_flow.with_overflow(fulgurite::TextOverflow::Ellipsis), ..wrap };
     let lay = |l: &mut Label<String>, m: &mut Lined, s: Style| {
         let mut cx = LayoutCx::new(m);
         let (sty, mut st) = ([s], [NodeState::default()]);

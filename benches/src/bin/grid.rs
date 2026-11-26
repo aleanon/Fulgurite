@@ -837,11 +837,11 @@ impl K81bKeys {
         let before = fulgurite_shell::text::text_counters();
         let mut new = 0;
         for c in &list.cmds {
-            let Cmd::Text { rect, text, size, weight, line_height, .. } = c else { continue };
+            let Cmd::Text { rect, text, size, weight, line_height, align, .. } = c else { continue };
             if rect[0] >= W as f32 || rect[1] >= H as f32 || rect[2] <= 0.0 || rect[3] <= 0.0 {
                 continue;
             }
-            self.face.place_run_into(&mut self.scratch, list.str_of(*text), *size, *weight, *line_height, rect[2] - rect[0]);
+            self.face.place_run_into(&mut self.scratch, list.str_of(*text), *size, *weight, *line_height, *align, rect[2] - rect[0]);
             for p in self.scratch.placed() {
                 let key = p.key;
                 let x = rect[0] + p.x;

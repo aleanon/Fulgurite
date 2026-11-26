@@ -64,7 +64,12 @@ use crate::desc::Point;
 /// its tint ([`Cmd::Image`]'s `frame`, which version of the surface it
 /// draws). A version-4 image is 4 B shorter, and a version-4 buffer with
 /// no image has the same layout, so only this byte refuses it.
-pub const VERSION: u8 = 5;
+///
+/// 6 since M63/T63.3: tag 1 (`Cmd::Text`) carries an alignment byte after
+/// its line height ([`crate::style::TextAlign`], 0 to 2; any other value
+/// refuses the buffer). A version-5 run is 1 B shorter, and a version-5
+/// buffer with no text has the same layout, so only this byte refuses it.
+pub const VERSION: u8 = 6;
 
 /// Append `list`'s encoding to `out`.
 pub fn encode(list: &DisplayList, out: &mut Vec<u8>) {
@@ -85,7 +90,7 @@ pub fn encode(list: &DisplayList, out: &mut Vec<u8>) {
                 w.rect(rect);
                 w.color(color);
             }
-            Cmd::Text { rect, text, size, weight, line_height, color } => {
+            Cmd::Text { rect, text, size, weight, line_height, align, color } => {
                 w.u8(1);
                 w.rect(rect);
                 w.u32(text.0);
@@ -93,6 +98,7 @@ pub fn encode(list: &DisplayList, out: &mut Vec<u8>) {
                 w.f32(size);
                 w.f32(weight);
                 w.u8(line_height);
+                w.u8(align as u8);
                 w.color(color);
             }
             Cmd::RoundedRect { rect, color, radius } => {
@@ -259,6 +265,12 @@ pub fn decode_into(bytes: &[u8], list: &mut DisplayList) -> Option<()> {
                 size: r.f32()?,
                 weight: r.f32()?,
                 line_height: r.u8()?,
+                align: match r.u8()? {
+                    0 => crate::style::TextAlign::Start,
+                    1 => crate::style::TextAlign::Center,
+                    2 => crate::style::TextAlign::End,
+                    _ => return None,
+                },
                 color: r.color()?,
             },
             2 => Cmd::RoundedRect { rect: r.rect()?, color: r.color()?, radius: r.f32()? },
@@ -476,7 +488,7 @@ mod tests {
         let mut l = DisplayList::new();
         l.bounds = Some([0.0, 0.0, 640.0, 480.0]);
         l.rect([1.0, 2.0, 3.0, 4.0], Color(1, 2, 3, 4));
-        l.text_spaced([5.0, 6.0, 70.0, 20.0], "héllo", 15.0, 700.0, 24, Color(9, 8, 7, 6));
+        l.text_spaced([5.0, 6.0, 70.0, 20.0], "héllo", 15.0, 700.0, 24, crate::style::TextAlign::End, Color(9, 8, 7, 6));
         l.cmds.push(Cmd::RoundedRect { rect: [0.0; 4], color: Color::BLACK, radius: 3.5 });
         l.cmds.push(Cmd::StrokedRect { rect: [1.0; 4], color: Color::BLACK, radius: 2.0, width: 1.5 });
         l.cmds.push(Cmd::Shadow { rect: [2.0; 4], color: Color::BLACK, radius: 4.0, spread: 8.0 });
@@ -570,7 +582,7 @@ mod tests {
     #[test]
     fn a_line_height_round_trips_and_the_old_version_is_refused() {
         let mut l = DisplayList::new();
-        l.text_spaced([0.0, 0.0, 80.0, 40.0], "two\nlines", 16.0, 400.0, 24, Color::BLACK);
+        l.text_spaced([0.0, 0.0, 80.0, 40.0], "two\nlines", 16.0, 400.0, 24, crate::style::TextAlign::Start, Color::BLACK);
         assert_eq!(l.cmds.len(), 1, "the fixture must hold the command it round-trips");
         let mut b = Vec::new();
         encode(&l, &mut b);
@@ -589,6 +601,42 @@ mod tests {
         old[0] = 1;
         println!("a version-{} buffer decodes: {}", old[0], decode(&old).is_some());
         assert!(decode(&old).is_none(), "a buffer of version {} decoded under {VERSION}", old[0]);
+    }
+
+    /// M63/T63.3: the alignment survives the trip, every value of it, a
+    /// byte past the enum is refused, and so is a version-5 buffer (the
+    /// encoding without the byte).
+    #[test]
+    fn an_alignment_round_trips_and_the_old_version_is_refused() {
+        use crate::style::TextAlign;
+        for want in [TextAlign::Start, TextAlign::Center, TextAlign::End] {
+            let mut l = DisplayList::new();
+            l.text_spaced([0.0, 0.0, 80.0, 40.0], "two\nlines", 16.0, 400.0, 0, want, Color::BLACK);
+            assert_eq!(l.cmds.len(), 1, "setup: the fixture must hold the command it round-trips");
+            let mut b = Vec::new();
+            encode(&l, &mut b);
+            let d = decode(&b).expect("decodes");
+            let got = match d.cmds[0] {
+                Cmd::Text { align, .. } => align,
+                c => panic!("decoded {c:?}, not a text run"),
+            };
+            println!("align: encoded {want:?}, decoded {got:?} (version {VERSION})");
+            assert_eq!(got, want, "the alignment did not survive the trip");
+            // The byte after the line height: tag, rect, range, size, weight,
+            // line height.
+            let at = 1 + 1 + 4 + 1 + 16 + 8 + 4 + 4 + 1;
+            assert_eq!(b[at], want as u8, "setup: the alignment byte is where the layout says");
+            let mut bad = b.clone();
+            bad[at] = 3;
+            assert!(decode(&bad).is_none(), "an alignment byte of 3 decoded");
+        }
+        const { assert!(VERSION >= 6, "Cmd::Text gained its alignment and VERSION was not bumped") };
+        let mut l = DisplayList::new();
+        l.text_weighted([0.0, 0.0, 80.0, 40.0], "a", 16.0, 400.0, Color::BLACK);
+        let mut b = Vec::new();
+        encode(&l, &mut b);
+        b[0] = 5;
+        assert!(decode(&b).is_none(), "a version-5 buffer decoded under {VERSION}");
     }
 
     /// M82/T82.1: a three-stop gradient round-trips with its byte
@@ -717,8 +765,8 @@ mod tests {
         assert!(decode(&same).is_some(), "setup: the fixture's body must decode under this layout");
         let old = decode(&V4_RECT);
         println!("a version-{} buffer decodes: {}", V4_RECT[0], old.is_some());
-        println!("wire::VERSION = {VERSION} (want 5)");
-        assert_eq!(VERSION, 5, "tag 7 gained a frame (M84/T84.2); VERSION must be 5");
+        println!("wire::VERSION = {VERSION} (want past 4)");
+        const { assert!(VERSION > 4, "tag 7 gained a frame (M84/T84.2); VERSION must be past 4") };
         assert!(old.is_none(), "a version-4 buffer decoded under version {VERSION}");
     }
 

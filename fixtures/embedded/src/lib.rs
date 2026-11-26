@@ -469,9 +469,12 @@ impl Painter for Checksum {
     /// one required text body, so `text_weighted` and `text` arrive here
     /// with `0`. The pen walk below is one line and does not re-place
     /// lines at the pitch; the checksum proves the byte reached paint.
-    fn text_spaced(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, color: Color) {
+    /// So is the alignment (M63/T63.3), beside it in one fold: a fold of
+    /// its own, only where it was not `Start`, cost the paint-only firmware
+    /// 32 B more.
+    fn text_spaced(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, align: fulgurite::style::TextAlign, color: Color) {
         self.r(2, rect, &[size, weight]);
-        self.fold(&[line_height]);
+        self.fold(&[line_height, align as u8]);
         self.color(color);
         let mut pen = rect[0];
         for ch in s.chars() {
@@ -1464,7 +1467,8 @@ pub mod sizes {
     //
     // **96 since M63/T63.6** — the shadow's colour and offset, copied for
     // paint as `Style`'s are (`docs/plan-style-capabilities.md` T63.6):
-    // 94 of 96 used, under §8.6 Q2's 96 B.
+    // 94 of 96 used, under §8.6 Q2's 96 B; 95 since M63/T63.3's
+    // `text_align` byte, which took one of the two left.
     const _: () = assert!(NODE_STATE == 96, "NodeState grew; re-budget docs/results-embedded.md");
     // **80, not 72, since M27/T27.1** — `Style` gained `border_width: u8`
     // and `border_color: Color`. It had *no* spare tail padding: `align`,
@@ -1492,11 +1496,19 @@ pub mod sizes {
     // **104 since M63/T63.6** — `Style::shadow_color` and
     // `Style::shadow_offset` (6 B; `docs/plan-style-capabilities.md`
     // T63.6). All 104 are used.
-    const _: () = assert!(STYLE == 104, "Style grew; re-budget docs/results-embedded.md");
-    // **200 since M63/T63.6** (104 + 96): 19.5 KB per 100 nodes against
-    // 24 KB. It was 188 at T63.2, 184 at T63.1, and 172 since M86/T86.1
-    // (84 + 88).
-    const _: () = assert!(PER_NODE_RAM == 200, "per-node RAM changed");
+    //
+    // **M63/T63.3's alignment is not stored on the firmware**
+    // (`style::TextFlow`, `ops::HONOURS_TEXT_ALIGN`): a byte of its own grew
+    // `Style` to 108 and the paint-only firmware past K63.2's 1%
+    // (`docs/plan-style-capabilities.md` T63.3), so the target's `Style` is
+    // still 104 B. A host build of this fixture, whose `fulgurite` has
+    // `rich-style` by feature unification, keeps the byte: 108 there.
+    const STYLE_HERE: usize = if fulgurite::ops::HONOURS_TEXT_ALIGN { 108 } else { 104 };
+    const _: () = assert!(STYLE == STYLE_HERE, "Style grew; re-budget docs/results-embedded.md");
+    // **200 since M63/T63.6** (104 + 96) on the target: 19.5 KB per 100
+    // nodes against 24 KB (204 with `rich-style`). It was 188 at T63.2, 184
+    // at T63.1, and 172 since M86/T86.1 (84 + 88).
+    const _: () = assert!(PER_NODE_RAM == STYLE_HERE + 96, "per-node RAM changed");
     // 32 on a 32-bit target, 48 on a 64-bit host: this one is
     // deliberately checked only where the budget applies.
     #[cfg(target_pointer_width = "32")]
@@ -1737,7 +1749,7 @@ impl Painter for Unseen {
     fn rect(&mut self, _: Rect, _: Color) {
         self.cmds += 1;
     }
-    fn text_spaced(&mut self, _: Rect, _: &str, _: f32, _: f32, _: u8, _: Color) {
+    fn text_spaced(&mut self, _: Rect, _: &str, _: f32, _: f32, _: u8, _: fulgurite::style::TextAlign, _: Color) {
         self.cmds += 1;
     }
     fn rounded_rect(&mut self, _: Rect, _: Color, _: f32) {

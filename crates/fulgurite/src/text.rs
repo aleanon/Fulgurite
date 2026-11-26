@@ -130,7 +130,7 @@ impl<T> core::ops::Deref for Dirty<T> {
 /// # How the text flows — M80/T80.2
 ///
 /// `flow` holds [`Style::line_height`] in the low byte and
-/// [`Style::overflow`] in the next (M80/T80.3), filled from the `Style`
+/// [`Style::text_flow`]'s overflow in the next (M80/T80.3), filled from the `Style`
 /// this constructor already takes, so every text memo keys on both
 /// without a call-site change. Without it a restyle that changed only the
 /// line height served the box measured at the old pitch, and a `Wrap` →
@@ -193,7 +193,7 @@ impl MeasureKey {
     ///
     /// [`LayoutCx`]: crate::LayoutCx
     pub fn of(wrap_w: f32, max_h: f32, style: &Style, scale: f32, generation: u32) -> MeasureKey {
-        let cut = style.overflow != crate::style::TextOverflow::Wrap;
+        let cut = style.text_flow.overflow() != crate::style::TextOverflow::Wrap;
         MeasureKey {
             wrap: wrap_w.to_bits(),
             max_h: if cut { max_h.to_bits() } else { 0 },
@@ -201,7 +201,9 @@ impl MeasureKey {
             weight: style.font_weight.to_bits(),
             scale: scale.to_bits(),
             generation,
-            flow: style.line_height as u32 | (style.overflow as u32) << 8,
+            // The overflow's bits of `text_flow` and not its alignment's:
+            // the box does not depend on where a line sits (M63/T63.3).
+            flow: style.line_height as u32 | (style.text_flow.overflow() as u32) << 8,
         }
     }
 }
@@ -789,13 +791,15 @@ pub fn round_half_away(x: f32) -> f32 {
 /// wrapper).
 pub trait TextPaint {
     /// Place `text` at `px` pixels, wrapping at `max_w`, at a pitch of
-    /// `line_height` sixteenths of `px` (`0` is the face's own spacing).
-    /// The placements and the run's box.
+    /// `line_height` sixteenths of `px` (`0` is the face's own spacing),
+    /// with each line moved across `max_w` by `align` (M63/T63.3; [`LineAligner`]
+    /// is the rule, and an implementor that breaks lines calls it). The
+    /// placements and the run's box, which `align` does not change.
     ///
     /// **The placements are the implementor's until the next call**: a
     /// caller copies what it keeps. Returning a slice makes a run one
     /// indirect call, not one per glyph.
-    fn place(&mut self, text: &str, px: f32, weight: f32, line_height: u8, max_w: f32) -> (&[Placement], Size);
+    fn place(&mut self, text: &str, px: f32, weight: f32, line_height: u8, align: crate::style::TextAlign, max_w: f32) -> (&[Placement], Size);
 
     /// One glyph's coverage: `f(width, height, coverage)`, 8-bit,
     /// row-major, lent for the call. `f` is not called for a key this
@@ -811,6 +815,84 @@ pub trait TextPaint {
     /// runs equal placements: a face was replaced. A renderer that caches
     /// either compares this before each frame and drops what it kept.
     fn generation(&self) -> u32;
+}
+
+/// **Where a placer moves each line of a run** — M63/T63.3
+/// (`docs/plan-style-capabilities.md`), [`crate::style::TextAlign`]'s rule
+/// in one place, so every [`TextPaint`] aligns a line the same way.
+///
+/// A placer that pushes its placements in line order calls
+/// [`LineAligner::line`] before each glyph with the glyph's line, and
+/// [`LineAligner::finish`] after the last: each finished line is moved by
+/// [`TextAlign::shift`](crate::style::TextAlign::shift) of the room its
+/// **ink** leaves in a box `box_w` wide (the leftmost placement's `x` to
+/// the rightmost's `x + w`, a line with no ink not at all). The ink,
+/// because it is what a placement holds whatever placed it — a pen is a
+/// placer's private state — and what the eye and the gate
+/// (`crates/fulgurite-shell/tests/text_align.rs`) see. So a tight box moves
+/// a line by at most its bearings' difference, and an empty line not at
+/// all. Nothing is kept between lines, so it allocates nothing.
+pub struct LineAligner {
+    align: crate::style::TextAlign,
+    box_w: f32,
+    start: usize,
+    line: u32,
+}
+
+impl LineAligner {
+    /// `None` for [`TextAlign::Start`](crate::style::TextAlign::Start) or a
+    /// box with no right edge, which move nothing: a placer then keeps the
+    /// path it had before the byte existed.
+    #[inline]
+    pub fn new(align: crate::style::TextAlign, box_w: f32) -> Option<LineAligner> {
+        if align == crate::style::TextAlign::Start || !box_w.is_finite() {
+            return None;
+        }
+        Some(LineAligner { align, box_w, start: 0, line: 0 })
+    }
+
+    /// The next placement, about to be pushed onto `placed`, is on `line`:
+    /// a new line finishes the one before it.
+    #[inline]
+    pub fn line(&mut self, placed: &mut [Placement], line: u32) {
+        if line != self.line {
+            self.close(placed);
+            self.line = line;
+        }
+    }
+
+    /// The run is placed: the last line is moved too.
+    #[inline]
+    pub fn finish(mut self, placed: &mut [Placement]) {
+        self.close(placed);
+    }
+
+    fn close(&mut self, placed: &mut [Placement]) {
+        let end = placed.len();
+        if let Some(line) = placed.get_mut(self.start..end) {
+            align_line(line, self.align, self.box_w);
+        }
+        self.start = end;
+    }
+}
+
+/// Move one line's placements by `align`'s shift in a box `box_w` wide —
+/// [`LineAligner`]'s step, for a placer that already holds a line whole.
+pub fn align_line(line: &mut [Placement], align: crate::style::TextAlign, box_w: f32) {
+    let (mut left, mut right) = (f32::INFINITY, f32::NEG_INFINITY);
+    for p in line.iter() {
+        left = left.min(p.x);
+        right = right.max(p.x + p.w as f32);
+    }
+    if left > right {
+        return;
+    }
+    let dx = align.shift(box_w, left, right);
+    if dx != 0.0 {
+        for p in line.iter_mut() {
+            p.x += dx;
+        }
+    }
 }
 
 #[cfg(test)]

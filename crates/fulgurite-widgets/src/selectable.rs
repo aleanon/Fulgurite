@@ -359,7 +359,7 @@ impl<S: TextStorage> Node for Selectable<S> {
                 out.rect([ox + x0, y, ox + x1, y + pitch], tint);
             });
         }
-        self.label.paint_run(st, i, out);
+        self.label.paint_run(st, i, out, fulgurite::style::TextAlign::Start);
     }
 
     /// Press, drag, double and triple press, Ctrl+A, and a lost focus.

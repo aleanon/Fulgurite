@@ -18,7 +18,8 @@ use fontdue::layout::{CoordinateSystem, Layout, LayoutSettings, TextStyle};
 use fontdue::Font;
 use fulgurite::cx::{Cluster, GlyphSink, TextMeasure};
 use fulgurite::Size;
-use fulgurite::text::{GlyphKey, Placement, TextPaint};
+use fulgurite::style::TextAlign;
+use fulgurite::text::{GlyphKey, LineAligner, Placement, TextPaint};
 use std::sync::Arc;
 
 use crate::fonts::{FaceRef, Fallbacks, FontSource, Fonts, Primary, Shaping};
@@ -1244,7 +1245,7 @@ impl FontStack {
     /// goes through [`FontStack::place_run_into`].
     pub fn place_run(&self, text: &str, px: f32, weight: f32, max_w: f32) -> (Vec<Placement>, Size) {
         let mut scratch = ShapeScratch::new();
-        let size = self.place_run_into(&mut scratch, text, px, weight, 0, max_w);
+        let size = self.place_run_into(&mut scratch, text, px, weight, 0, TextAlign::Start, max_w);
         (scratch.placed, size)
     }
 
@@ -1297,6 +1298,14 @@ impl FontStack {
     /// passed through paints 1.5× as about 2 em and leaves a single line
     /// unscaled. Re-placing from `layout.lines()` with a forward cursor
     /// allocates nothing (`tests/line_height.rs`).
+    ///
+    /// **`align` moves each line across `max_w`** (M63/T63.3), by
+    /// [`fulgurite::text::LineAligner`]'s rule — the room the line's ink
+    /// leaves, in whole pixels — on both paths, after the pitch has put it
+    /// on its row. `Start` takes the path it took before the byte existed.
+    /// The box does not change: it is the measured one, and a line moves
+    /// only inside it.
+    #[allow(clippy::too_many_arguments)]
     pub fn place_run_into(
         &self,
         scratch: &mut ShapeScratch,
@@ -1304,11 +1313,12 @@ impl FontStack {
         px: f32,
         weight: f32,
         line_height: u8,
+        align: TextAlign,
         max_w: f32,
     ) -> Size {
         #[cfg(feature = "shaping")]
         if self.complex(text) {
-            return self.place_shaped(scratch, text, px, weight, line_height, max_w);
+            return self.place_shaped(scratch, text, px, weight, line_height, align, max_w);
         }
         let (faces, prepared) = self.prepare(text, weight);
         let text: &str = &prepared;
@@ -1323,10 +1333,20 @@ impl FontStack {
         let out = &mut scratch.placed;
         out.clear();
         let mut pitched = Pitched::new(layout, px, line_height);
+        let mut aligner = LineAligner::new(align, max_w);
+        let lines = layout.lines().map_or(&[][..], |l| l.as_slice());
+        let mut li = 0usize;
         for (gi, g) in layout.glyphs().iter().enumerate() {
             let dy = pitched.dy(gi);
             if g.width == 0 || g.height == 0 {
                 continue;
+            }
+            if let Some(a) = aligner.as_mut() {
+                // `Pitched::dy`'s cursor, which is inert at line height 0.
+                while li + 1 < lines.len() && gi > lines[li].glyph_end {
+                    li += 1;
+                }
+                a.line(out, li as u32);
             }
             // Which face `prepare` actually chose — not which one the
             // weight asked for. A bold run in a stack with no bold face is
@@ -1342,6 +1362,9 @@ impl FontStack {
                 w: g.width as u32,
                 h: g.height as u32,
             });
+        }
+        if let Some(a) = aligner {
+            a.finish(out);
         }
         PLACED.fetch_add(out.len() as u64, core::sync::atomic::Ordering::Relaxed);
         // The box by the same rule `measure_run` uses (`extent`), so the
@@ -1680,7 +1703,8 @@ impl FontStack {
     /// cap shift, re-placed at the pitch by M80's rule (`Pitched`), which
     /// for a shaped run's uniform lines is line *k* moved by *k* × pitch +
     /// (pitch − nls)/2 + d/2 − *k* × nls.
-    fn place_shaped(&self, scratch: &mut ShapeScratch, text: &str, px: f32, weight: f32, line_height: u8, max_w: f32) -> Size {
+    #[allow(clippy::too_many_arguments)]
+    fn place_shaped(&self, scratch: &mut ShapeScratch, text: &str, px: f32, weight: f32, line_height: u8, align: TextAlign, max_w: f32) -> Size {
         let size = self.shape_complex(scratch, text, px, weight, Self::paint_width(max_w));
         SHAPED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         let (font, id) = self.face(weight);
@@ -1704,13 +1728,20 @@ impl FontStack {
         let out = &mut scratch.placed;
         out.clear();
         let mut ink = 0.0f32;
+        let mut aligner = LineAligner::new(align, max_w);
         for g in &scratch.shaped.run.glyphs {
             let Some((x, top, w, h)) = self.shaped_ink(g, px, ascent, nls) else { continue };
+            if let Some(a) = aligner.as_mut() {
+                a.line(out, g.line);
+            }
             let d = dy(g.line);
             ink = ink.max(top + d + h as f32);
             // Marked phaseable (`phase` 1); the round site decides the
             // third from where the glyph lands (`pen_of`).
             out.push(Placement { key: GlyphKey { phase: 1, ..g.key }, x, y: top + d + shift, w, h });
+        }
+        if let Some(a) = aligner {
+            a.finish(out);
         }
         PLACED.fetch_add(out.len() as u64, core::sync::atomic::Ordering::Relaxed);
         if line_height == 0 {
@@ -2481,8 +2512,8 @@ struct StackPainter {
 
 impl TextPaint for StackPainter {
     /// [`FontStack::place_run_into`], into this painter's scratch.
-    fn place(&mut self, text: &str, px: f32, weight: f32, line_height: u8, max_w: f32) -> (&[Placement], Size) {
-        let size = self.stack.place_run_into(&mut self.scratch, text, px, weight, line_height, max_w);
+    fn place(&mut self, text: &str, px: f32, weight: f32, line_height: u8, align: TextAlign, max_w: f32) -> (&[Placement], Size) {
+        let size = self.stack.place_run_into(&mut self.scratch, text, px, weight, line_height, align, max_w);
         (&self.scratch.placed, size)
     }
 

@@ -228,7 +228,7 @@ fn include_lss_and_load_agree_on_every_sheet_here() {
 /// (R-lss-4). Both lowerings map each enum by hand, so a comparison sees
 /// an arm only when some sheet sets that value. This asserts, of
 /// `lss_every_variant.lss`, that every `Role`, `Align`, `Cursor`,
-/// `TextOverflow` and `Length` form, both `bool`s, every property's setter
+/// `TextOverflow`, `TextAlign` (M63/T63.3) and `Length` form, both `bool`s, every property's setter
 /// and every role setter is the **effective** value of some rule: a setter
 /// called again later in the same rule is overwritten in the `Patch`, and
 /// what is overwritten is not compared. A variant added to the lowering's
@@ -271,6 +271,10 @@ fn the_every_variant_sheet_sets_every_variant_the_lowering_maps() {
     for o in lower::TextOverflow::ALL {
         wanted += 1;
         want(format!("text-overflow {}", o.keyword()), seen.iter().any(|(_, v)| *v == Val::TextOverflow(*o)));
+    }
+    for a in lower::TextAlign::ALL {
+        wanted += 1;
+        want(format!("text-align {}", a.keyword()), seen.iter().any(|(_, v)| *v == Val::TextAlign(*a)));
     }
     type Is = fn(&Length) -> bool;
     let forms: [(&str, Is); 4] = [

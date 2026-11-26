@@ -389,7 +389,7 @@ fn the_frame_uses_every_command() {
         Cmd::RoundedRect { rect: r, color: PAGE, radius: 0.0 },
         Cmd::StrokedRect { rect: r, color: PAGE, radius: 0.0, width: 1.0 },
         Cmd::Shadow { rect: r, color: PAGE, radius: 0.0, spread: 1.0 },
-        Cmd::Text { rect: r, text: (0, 0), size: 1.0, weight: 400.0, line_height: 0, color: PAGE },
+        Cmd::Text { rect: r, text: (0, 0), size: 1.0, weight: 400.0, line_height: 0, align: fulgurite::style::TextAlign::Start, color: PAGE },
         Cmd::Line { a: Point { x: 0.0, y: 0.0 }, b: Point { x: 1.0, y: 1.0 }, width: 1.0, color: PAGE },
         Cmd::Gradient { rect: r, stops: Stops::two(PAGE, PAGE), kind: GradKind::Linear, geom: [0.0; 3], corner: 0.0 },
         Cmd::Image { rect: r, id: CARD_ID, tint: PAGE, frame: 0 },
@@ -825,7 +825,7 @@ fn radial_and_rounded_gradients_agree_across_backends() {
 fn a_line_pitch_reaches_both_backends() {
     let Some(mut g) = gpu() else { return };
     let mut l = DisplayList::new();
-    l.text_spaced([10.0, 20.0, 140.0, 100.0], "pitch\npitch", 14.0, 400.0, 24, Color(0, 0, 0, 255));
+    l.text_spaced([10.0, 20.0, 140.0, 100.0], "pitch\npitch", 14.0, 400.0, 24, fulgurite::style::TextAlign::Start, Color(0, 0, 0, 255));
     let mut c = canvas();
     c.clear(PAGE);
     c.render_scene(Scene::whole(&l, W, H));
@@ -850,6 +850,46 @@ fn a_line_pitch_reaches_both_backends() {
     assert!(over <= bound(text), "the backends disagree on a pitched run: {over} px over 8");
 }
 
+/// **Each backend passes the alignment** — M63/T63.3.
+///
+/// The same shape of check as the line pitch's: both backends place
+/// through the painter's `TextPaint::place`, which aligns each line, so
+/// this sees a backend that drops `Cmd::Text.align` on its way there and
+/// paints every line at the left on one side. Two lines of different
+/// widths, `End` in a box much wider than either, and each backend's right
+/// ink edge is read beside the region's bound.
+///
+/// *Injection:* the GPU handing the painter `Start`: the GPU's ink ends at
+/// x 43 against the canvas's 139, 462 px over 8 against a bound of 2.
+#[test]
+fn an_alignment_reaches_both_backends() {
+    let Some(mut g) = gpu() else { return };
+    let mut l = DisplayList::new();
+    l.text_spaced([10.0, 20.0, 140.0, 100.0], "pitch\nit", 14.0, 400.0, 24, fulgurite::style::TextAlign::End, Color(0, 0, 0, 255));
+    let mut c = canvas();
+    c.clear(PAGE);
+    c.render_scene(Scene::whole(&l, W, H));
+    g.clear(PAGE);
+    g.render_scene(Scene::whole(&l, W, H));
+    let gp = g.read_rgba();
+    let bbox = [8, 18, 142, 102];
+    let right = |px: &[u8]| {
+        (bbox[0]..bbox[2])
+            .filter(|&x| (bbox[1]..bbox[3]).any(|y| px[((y * W + x) * 4) as usize] < 128))
+            .max()
+            .unwrap_or(0)
+    };
+    let (cpu, gpu) = (right(&c.pixels), right(&gp));
+    let (over, worst) = region_over(&c.pixels, &gp, W, bbox, 8);
+    let text = REGIONS.iter().position(|r| r.name == "text").expect("a text region");
+    println!(
+        "align End: {over} px over 8 (bound {}, the text region's), worst {worst}; \
+         rightmost ink column cpu {cpu}, gpu {gpu} (the box ends at 140)",
+        bound(text)
+    );
+    assert!(cpu > 120, "setup: the canvas's ink ends at x {cpu}, so the run was not aligned to the end");
+    assert!(over <= bound(text), "the backends disagree on an aligned run: {over} px over 8, ink ending at {cpu} and {gpu}");
+}
 
 /// **An offset, coloured shadow agrees across the backends** — M63/T63.6.
 ///

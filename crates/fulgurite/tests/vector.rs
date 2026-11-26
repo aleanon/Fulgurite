@@ -79,7 +79,7 @@ fn a_painter_without_gradients_falls_back_to_a_flat_fill() {
         fn rect(&mut self, _: [f32; 4], c: Color) {
             self.0.push((c, -1.0));
         }
-        fn text_spaced(&mut self, _: [f32; 4], _: &str, _: f32, _: f32, _: u8, _: Color) {}
+        fn text_spaced(&mut self, _: [f32; 4], _: &str, _: f32, _: f32, _: u8, _: fulgurite::style::TextAlign, _: Color) {}
         fn rounded_rect(&mut self, _: [f32; 4], c: Color, radius: f32) {
             self.0.push((c, radius));
         }
