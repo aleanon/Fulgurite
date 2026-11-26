@@ -597,10 +597,12 @@ mod shader {
             core::mem::size_of::<fulgurite::Style>(),
             core::mem::size_of::<fulgurite::NodeState>(),
         );
-        println!("size_of: ShaderView<16> {view} B (a11y on); Style {style} B (bound 84); NodeState {state} B (bound 88)");
-        assert_eq!(style, 84, "Style changed size in a shader build");
-        // 88 since M86/T86.1 (`paint_mix`, `docs/results-transitions.md`).
-        assert_eq!(state, 88, "NodeState changed size in a shader build");
+        println!("size_of: ShaderView<16> {view} B (a11y on); Style {style} B (bound 108); NodeState {state} B (bound 96)");
+        // 108 on a host since M63/T63.3 and 96 since M63/T63.6, the same
+        // figures `tests/cursor.rs` holds in the default build
+        // (`docs/results-style-capabilities.md` §1).
+        assert_eq!(style, 108, "Style changed size in a shader build");
+        assert_eq!(state, 96, "NodeState changed size in a shader build");
     }
 
     /// Two views with no bindings, written directly: the first's uniform
