@@ -1179,8 +1179,8 @@ impl<R: Retention> Painter for Recording<'_, R> {
         self.inner.pop_clip();
     }
 
-    fn defer(&mut self, i: u32) -> bool {
-        self.inner.defer(i)
+    fn defer(&mut self, i: u32, fade: u8) -> bool {
+        self.inner.defer(i, fade)
     }
     /// Forwarded and not observed: it says where a deferral comes from,
     /// and draws nothing (M85/T85.6).

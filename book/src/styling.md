@@ -111,6 +111,40 @@ profile is in `docs/results-embedded.md`, measured rather than estimated.
 `border_color_role` follows the palette, so `Host::set_palette` re-resolves
 it like any other role.
 
+## Opacity multiplies colours
+
+`Patch::opacity(0.5)`, or `opacity: 0.5` (or `50%`) in a `.lss`, fades a
+node **and everything under it**. It is applied by the node's *parent*:
+every container paints a child through `ops::paint_child`, which wraps the
+painter in a `display::Faded` when the child's opacity is below 1, and
+that wrapper multiplies the alpha of every colour the subtree draws — the
+node's own background, and every colour a widget picks in its own paint.
+Nested opacities multiply: 0.5 inside 0.5 is a quarter.
+
+Three things it is not, by design (`docs/plan-style-capabilities.md`
+§2.1 and T63.4):
+
+- **It is not a layer.** Overlapping children each blend at the reduced
+  alpha, so a label over its card shows a little of the card through it,
+  where CSS's opacity would show only the backdrop. A true layer is M64's.
+- **It does not change hit testing or the focus ring.** A node at
+  `opacity: 0` is still clicked where it is, as in CSS, and the host's ring
+  around it is drawn at full strength.
+- **It does not fade a glass panel or a custom shader's own output**,
+  which sample or produce pixels rather than draw a colour; a shader's
+  fallback, which is ordinary commands, does fade.
+
+**It is applied only when the application enables `fulgurite`'s
+`opacity` feature**, which nothing turns on for you: checking every
+child's opacity as it is painted cost a tree that sets none about 2.5% of
+its instructions, over this framework's 2% bound for a feature nobody
+uses. Without it a host build keeps the value (the agent reports it) and
+paints the node opaque, and the sheet lint reports the rule as doing
+nothing; the firmware stores none. A popup inside
+a faded subtree is faded in the overlay phase too: the deferral carries
+the fade. An `Either`'s own node takes no opacity (it resolves no style of
+its own); put it on the branch.
+
 ## A gradient behind a node: the fill table
 
 A gradient is fifty-odd bytes and a `Style` is paid per node, so a rule
@@ -378,7 +412,10 @@ What v1 accepts:
   the line's start), `background-fill` (a fill table index,
   a bare number, `1`), `transition-duration` (how long the hover and
   press shade take to move, in `ms`, a multiple of 10 up to `2550ms`;
-  `0ms`, the default, is instant). A setter added to `Patch` without a declaration here
+  `0ms`, the default, is instant), `opacity` (a number from 0 to 1 or a
+  percentage, `0.5` or `50%`, outside that range an error; it fades the
+  node and its subtree, and only when the application enables
+  `fulgurite`'s `opacity` feature, see "Opacity multiplies colours" above). A setter added to `Patch` without a declaration here
   fails `just static`.
 * **Colours**: `#rrggbb`, `#rrggbbaa`, and the functions `rgb()` and
   `rgba()` (0 to 255 or a percentage), `oklch(L C H)` and
@@ -413,7 +450,7 @@ A CSS name `.lss` spells differently is refused with the spelling it
 wants, never accepted: `gap` suggests `spacing`, `background-color`
 suggests `background`, and a misspelling of one of those is followed to
 the same place (`background-colour` suggests `background`). A CSS name
-`.lss` has no property for (`opacity`, `left`) says so. One
+`.lss` has no property for (`left`, `mix-blend-mode`) says so. One
 spelling per property is the point.
 
 **`@theme light | dark | high-contrast { role: colour; }`** (M62) sets

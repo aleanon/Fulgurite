@@ -496,7 +496,7 @@ impl<R: Widget + Default + Node + 'static, D: 'static, const C: usize, H: TextSt
         }
         out.pop_clip();
 
-        self.rows.paint(st, i + Self::ROWS, out);
+        fulgurite::ops::paint_child(&self.rows, st, i + Self::ROWS, out);
 
         // The row numbers and the rules, clipped below the header so a
         // scrolled row never draws over it.

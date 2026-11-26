@@ -84,3 +84,6 @@
 /* M63/T63.6: the full `box-shadow`, its three setters, with a negative
  * offset and a colour function. */
 #title { box-shadow: -3px 6px 9px rgb(10 20 30 / 50%); }
+/* M63/T63.4: opacity, as a number and as a percentage. */
+#badge { opacity: 0.5; }
+.note { opacity: 40%; }

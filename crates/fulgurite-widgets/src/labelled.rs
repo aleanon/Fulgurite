@@ -202,7 +202,7 @@ impl<W: Widget> Node for Labelled<W> {
         if st[i].size.w <= 0.0 || st[i].size.h <= 0.0 {
             return;
         }
-        self.control.paint(st, i + Self::AT, out);
+        fulgurite::ops::paint_child(&self.control, st, i + Self::AT, out);
         if !self.label.is_empty() {
             let s = &st[i];
             out.text_weighted(self.label_rect(st, i), self.label, s.font_size, s.font_weight, s.fg);

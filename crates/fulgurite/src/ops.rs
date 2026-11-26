@@ -602,6 +602,78 @@ pub const HONOURS_SHADOW_LOOK: bool = cfg!(feature = "rich-style");
 /// it in every build.
 pub const HONOURS_TEXT_ALIGN: bool = cfg!(feature = "rich-style");
 
+/// Whether this build applies a node's opacity ([`crate::style::Opacity`])
+/// — M63/T63.4, behind the core's **opt-in** `opacity` feature, which
+/// nothing implies (T63.2's fallback, the owner's decision of 2026-11-26):
+/// with it on by default, [`paint_child`]'s check per child cost a tree with
+/// no opacity +2.5–2.9% of `crossover`'s instructions against K63.2's 2%,
+/// and +2.2% after the best of four recoveries
+/// (`docs/plan-style-capabilities.md` T63.4). Without it [`record_painted`]
+/// stamps no fade, [`paint_child`] is the plain call, the seeds do not
+/// declare [`crate::style::Fields::OPACITY`] and the sheet lint reports an
+/// opacity rule. `opacity` implies `rich-style`, which **stores** the byte:
+/// a host build keeps a sheet's opacity and does not apply it, and the
+/// firmware, whose `Style` has no byte to spare, stores none.
+pub const HONOURS_OPACITY: bool = cfg!(feature = "opacity");
+
+/// A node's **fade**, 255 minus the alpha its subtree paints at — M63/T63.4:
+/// bits 16–23 of [`NodeState::paint_mix`], which [`record_painted`]
+/// stamps from [`crate::style::Style::opacity`]. `0`, opaque, in a build
+/// that does not honour an opacity ([`HONOURS_OPACITY`]).
+#[inline(always)]
+pub fn fade_of(n: &NodeState) -> u8 {
+    (n.paint_mix >> 16) as u8
+}
+
+/// **Paint `child` at `at`, as faded as its style says** — M63/T63.4.
+///
+/// The one call a node's parent paints it through: the derive's struct and
+/// enum bodies, every hand-written container that paints a child at its
+/// own index, the arena owners (`List`, `Repeat`, `Dyn`, `Assembled`, each
+/// item's root at index 0 of its slice) and the pass's root. A node whose
+/// fade ([`fade_of`]) is `0` is painted **exactly as before**: the hot arm
+/// is the static, inlined call, kept in one body because splitting the
+/// derive's paint in two was what T63.2 found must not happen. Otherwise a
+/// cold, out-of-line arm wraps `out` in a [`crate::display::Faded`] and
+/// paints the child through `&dyn Node` (`child.node(0)`, which is the
+/// child itself), so a nested fade is a wrapper around a wrapper and the
+/// alphas multiply.
+///
+/// **A wrapper that paints its child at its own index does not call this**
+/// (an `Option`, a `TextInput`'s field): that child *is* the node, whose
+/// fade its parent's call already applied. Hit testing ignores opacity, as
+/// CSS does; so does the focus ring, which `driver::paint_focus_ring`
+/// paints after the tree, outside every subtree's call.
+#[inline(always)]
+pub fn paint_child<N: crate::widget::Node + ?Sized>(
+    child: &N,
+    st: &[NodeState],
+    at: usize,
+    out: &mut dyn crate::display::Painter,
+) {
+    if HONOURS_OPACITY {
+        let f = fade_of(&st[at]);
+        if f != 0 {
+            return paint_faded(child.node(0), st, at, out, f);
+        }
+    }
+    child.paint(st, at, out);
+}
+
+/// [`paint_child`]'s faded arm: out of line and `#[cold]`, so a tree that
+/// sets no opacity pays one byte load, compare and branch per child.
+#[cold]
+#[inline(never)]
+fn paint_faded(
+    child: &dyn crate::widget::Node,
+    st: &[NodeState],
+    at: usize,
+    out: &mut dyn crate::display::Painter,
+    fade: u8,
+) {
+    child.paint(st, at, &mut crate::display::Faded::new(out, fade));
+}
+
 /// An offer less a margin on both axes — M63/T63.2. An unbounded axis
 /// stays unbounded.
 ///
@@ -1038,13 +1110,16 @@ fn settle_limited(st: &mut [NodeState], i: usize, min_w: f32, max_w: f32, min_h:
 ///
 /// **Which fields it derives**: `fg`, `bg`, `border_color`, `radius`,
 /// `focus_ring`, `border_width`, `font_size`, `font_weight`,
-/// `line_height`, `text_align` (where the build aligns), `fill`, `shadow` (with its colour and offset), `pad`
-/// and `disabled`, all from
+/// `line_height`, `text_align` (where the build aligns), `fill`, `shadow` (with its colour and offset), `pad`,
+/// `disabled` and the fade in `paint_mix`'s bits 16–23 (where the build
+/// applies an opacity, M63/T63.4), all from
 /// `style`. `bg` is [`shaded`]'s answer, so it follows the node's
 /// `pressed` and `hovered` bits and, while a transition runs, its
-/// [`NodeState::pointer_mix`] level (M86/T86.1). It reads `pointer_mix`
-/// and **never writes it**: the level belongs to the host's transition
-/// table, and a layout that reset it would end a transition early.
+/// [`NodeState::paint_mix`] level (M86/T86.1). It reads `paint_mix`'s
+/// low half and **never writes it**: the level belongs to the host's
+/// transition table, and a layout that reset it would end a transition
+/// early. Where the build honours an opacity ([`HONOURS_OPACITY`]) it
+/// stamps the node's fade into bits 16–23 (M63/T63.4), keeping the rest.
 pub fn record_painted(
     st: &mut [NodeState],
     i: usize,
@@ -1071,6 +1146,9 @@ pub fn record_painted(
         }
         // M82/T82.3: the index; `ops::fill` fades the stops it resolves.
         st[i].fill = style.background_fill;
+        if HONOURS_OPACITY {
+            stamp_fade(&mut st[i], style);
+        }
         st[i].shadow = style.shadow;
         if HONOURS_SHADOW_LOOK && style.shadow > 0.0 {
             stamp_shadow_look(st, i, style);
@@ -1099,6 +1177,11 @@ pub fn record_painted(
     }
     // M82/T82.3: the fill table index, for `ops::fill` at paint.
     st[i].fill = style.background_fill;
+    // M63/T63.4: the node's fade, for its parent's `paint_child`, where the
+    // build applies one (the opt-in `opacity`); any other build stamps nothing.
+    if HONOURS_OPACITY {
+        stamp_fade(&mut st[i], style);
+    }
     st[i].shadow = style.shadow;
     // M63/T63.6: the shadow's look, for `ops::shadow` at paint, where the
     // build honours it — and **only for a node that has a shadow**, which
@@ -1114,20 +1197,40 @@ pub fn record_painted(
     record(st, i, limits, size)
 }
 
-/// How many steps each level in [`NodeState::pointer_mix`] has — M86/T86.1.
+/// [`fade_of`]'s byte, written: `style`'s fade into bits 16–23 of
+/// `paint_mix`, the transition levels below it kept — M63/T63.4.
+#[inline(always)]
+fn stamp_fade(n: &mut NodeState, style: &Style) {
+    n.paint_mix = (n.paint_mix & 0xFFFF) | ((style.opacity.fade() as u32) << 16);
+}
+
+/// **The fade alone, for a layout that does not call [`record_painted`]**
+/// — M63/T63.4: an `Image`, a `Popup`, a `List`, a `Dyn` and a derived
+/// enum resolve no paint state of their own and set their box directly, so
+/// without this an opacity on them would be stored and never reach their
+/// parent's [`paint_child`]. Nothing where the build honours no opacity.
+#[inline(always)]
+pub fn record_fade(st: &mut [NodeState], i: usize, style: &Style) {
+    if HONOURS_OPACITY {
+        stamp_fade(&mut st[i], style);
+    }
+}
+
+/// How many steps each level in [`NodeState::paint_mix`] has — M86/T86.1.
 ///
 /// Seven bits each for hover and press, so a level is `0..=127` and both
 /// fit beside the active bit in a `u16`. 127 steps is finer than any
 /// transition shows at 60 Hz: the longest, 2,550 ms, is 153 frames.
 pub const MIX_LEVELS: u32 = 127;
 
-/// [`NodeState::pointer_mix`] for a hover level `h` and a press level `p`,
+/// [`NodeState::paint_mix`] for a hover level `h` and a press level `p`,
 /// each out of [`MIX_LEVELS`] (larger values saturate) — M86/T86.1.
 ///
 /// Sets bit 15, so even `encode_mix(0, 0)` is an active level (the rest
 /// colour, drawn by the blend), distinct from the settled `0` that sends
-/// [`shaded`] down the bit path. Bits 16–31 are never set; the field is a
-/// `u32` only so `NodeState` has no padding ([`NodeState::pointer_mix`]).
+/// [`shaded`] down the bit path. Bits 16–31 are never set: the fade is
+/// stamped beside the levels by [`record_painted`], so a host that writes a
+/// level keeps bits 16–23 as it found them ([`NodeState::paint_mix`]).
 pub const fn encode_mix(h: u32, p: u32) -> u32 {
     let h = if h > MIX_LEVELS { MIX_LEVELS } else { h };
     let p = if p > MIX_LEVELS { MIX_LEVELS } else { p };
@@ -1144,7 +1247,7 @@ pub const fn encode_mix(h: u32, p: u32) -> u32 {
 /// not paint.
 ///
 /// **While a transition runs** (M86/T86.1, under the core `transitions`
-/// feature) `n.pointer_mix` has bit 15 set and carries a hover level `h`
+/// feature) `n.paint_mix` has bit 15 set and carries a hover level `h`
 /// and a press level `p` ([`encode_mix`]). Then the shade is blended in
 /// `u8` integer arithmetic, rounding to nearest:
 /// `base = lerp(c, dim(c, hover_dim), h)`, then
@@ -1152,7 +1255,7 @@ pub const fn encode_mix(h: u32, p: u32) -> u32 {
 /// four endpoint pairs (each level 0 or [`MIX_LEVELS`]) that is the bit
 /// path exactly, including "pressed with no `pressed_dim` shows the hover
 /// shade" (`crates/fulgurite-shell/tests/transition_shade.rs`). A
-/// settled `pointer_mix == 0` takes the bit path unchanged, so a tree
+/// settled level (bit 15 clear, whatever the fade above it) takes the bit path unchanged, so a tree
 /// that sets no `transition` draws today's frame.
 ///
 /// **Without the feature the field is ignored** — "no transition", which
@@ -1162,8 +1265,8 @@ pub const fn encode_mix(h: u32, p: u32) -> u32 {
 /// this is not a provided method a wrapper could inherit wrongly.
 pub fn shaded(c: crate::display::Color, n: &NodeState, style: &Style) -> crate::display::Color {
     #[cfg(feature = "transitions")]
-    if n.pointer_mix & 0x8000 != 0 {
-        return blend(c, n.pointer_mix, style);
+    if n.paint_mix & 0x8000 != 0 {
+        return blend(c, n.paint_mix, style);
     }
     if n.pressed && style.pressed_dim > 0.0 {
         dim(c, style.pressed_dim)

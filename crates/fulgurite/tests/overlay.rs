@@ -211,8 +211,14 @@ fn no_overlays_is_a_zst() {
     // overlay pays nothing, and the type says so.
     assert_eq!(core::mem::size_of::<NoOverlays>(), 0);
     // 16 B a deferral since M85/T85.6: the node, and the row and node
-    // inside an arena it was deferred from (`overlay::Deferred`).
-    assert_eq!(core::mem::size_of::<Overlays<8>>(), 8 * 16 + 2 * core::mem::size_of::<usize>());
+    // inside an arena it was deferred from (`overlay::Deferred`). 24 where
+    // the build honours an opacity (M63/T63.4), whose slot keeps the fade
+    // the deferral was made under; 16 on a firmware.
+    let slot = if fulgurite::ops::HONOURS_OPACITY { 24 } else { 16 };
+    println!("Overlays<8> {} B ({slot} B a slot)", core::mem::size_of::<Overlays<8>>());
+    assert_eq!(core::mem::size_of::<Overlays<8>>(), 8 * slot + 2 * core::mem::size_of::<usize>());
+    // The deferral itself does not grow: the fade is a byte in its padding.
+    assert_eq!(core::mem::size_of::<fulgurite::Deferred>(), 32);
 }
 
 // ---- T15.1: dismissal ------------------------------------------------
@@ -598,6 +604,193 @@ fn deferring_forwards_every_command() {
         d.clip_bounds(),
         want,
         "Deferring hid the surface bounds, so culling turns off under an overlay pass"
+    );
+}
+
+/// **`Faded` changes every command's alpha and nothing else** — M63/T63.4,
+/// `deferring_forwards_every_command`'s shape for the opacity wrapper
+/// (`docs/plan-style-capabilities.md` T63.4's design record).
+///
+/// Compared **command by command, kind and geometry equal and only the
+/// alpha changed**, not on alpha alone, because each of `Painter`'s
+/// provided methods inherited is wrong in its own way: an inherited `line`
+/// or `image` drops the command, `gradient` becomes a `RoundedRect` at the
+/// right alpha, `glass` a `RoundedRect` at `GLASS_FALLBACK_ALPHA`, `shader`
+/// a clip. Two commands pass **unchanged** by design (the backdrop filter,
+/// and the shader bracket), and are held to that.
+#[test]
+fn faded_changes_only_the_alpha_of_every_command() {
+    use fulgurite::display::{mul_alpha, Color, Faded, ImageId, Material, PathEl, PathPaint, Painter, Stops};
+    use fulgurite::Point;
+
+    fn paint(p: &mut dyn Painter) {
+        p.rect([0.0, 0.0, 10.0, 10.0], Color(1, 2, 3, 255));
+        p.rounded_rect([1.0, 1.0, 11.0, 11.0], Color(4, 5, 6, 200), 3.0);
+        p.stroked_rect([2.0, 2.0, 12.0, 12.0], Color(7, 8, 9, 255), 2.0, 1.5);
+        p.text_spaced([0.0, 0.0, 40.0, 30.0], "two\nlines", 12.0, 400.0, 24, fulgurite::style::TextAlign::End, Color(4, 5, 6, 255));
+        // The two provided text bodies, which reach `text_spaced`.
+        p.text([0.0, 0.0, 40.0, 30.0], "plain", 12.0, Color(10, 11, 12, 255));
+        p.text_weighted([0.0, 0.0, 40.0, 30.0], "bold", 12.0, 700.0, Color(13, 14, 15, 99));
+        p.shadow([2.0, 2.0, 30.0, 20.0], 4.0, 6.0, Some(Point { x: -3.0, y: 5.0 }), Color(200, 10, 10, 120));
+        p.line(Point { x: 0.0, y: 0.0 }, Point { x: 9.0, y: 9.0 }, 1.0, Color(9, 9, 9, 255));
+        p.gradient(
+            [0.0, 0.0, 10.0, 10.0],
+            Stops::two(Color(10, 0, 0, 255), Color(0, 0, 10, 77)),
+            fulgurite::display::GradShape::Radial { center: [0.25, 0.75], radius: 0.5 },
+            3.0,
+        );
+        p.image([0.0, 0.0, 10.0, 10.0], ImageId(1), Color(255, 255, 255, 255), 3);
+        p.path(
+            &[
+                PathEl::Move(Point { x: 1.0, y: 1.0 }),
+                PathEl::Quad(Point { x: 5.0, y: 0.0 }, Point { x: 9.0, y: 9.0 }),
+                PathEl::Close,
+            ],
+            [0.5, 0.25, -0.25, 0.5, 3.0, 4.0],
+            PathPaint { fill: Color(7, 7, 7, 255), stroke: Color(8, 8, 8, 180), width: 2.0 },
+        );
+        p.push_clip([0.0, 0.0, 5.0, 5.0]);
+        p.glass([0.0, 0.0, 10.0, 10.0], 4.0, Material::FROSTED);
+        p.pop_clip();
+        #[cfg(feature = "shader")]
+        {
+            p.shader([0.0, 0.0, 10.0, 10.0], fulgurite::ShaderId(2), &[1, 2, 3, 4]);
+            p.rect([0.0, 0.0, 10.0, 10.0], Color(20, 21, 22, 255));
+            p.shader_end();
+        }
+    }
+
+    /// The command's kind, and every alpha it carries, in order.
+    fn alphas(c: &Cmd) -> (&'static str, Vec<u8>) {
+        match c {
+            Cmd::Rect { color, .. } => ("rect", vec![color.3]),
+            Cmd::RoundedRect { color, .. } => ("rounded_rect", vec![color.3]),
+            Cmd::StrokedRect { color, .. } => ("stroked_rect", vec![color.3]),
+            Cmd::Text { color, .. } => ("text", vec![color.3]),
+            Cmd::Shadow { color, .. } => ("shadow", vec![color.3]),
+            Cmd::Line { color, .. } => ("line", vec![color.3]),
+            Cmd::Gradient { stops, .. } => ("gradient", stops.color[..stops.len as usize].iter().map(|c| c.3).collect()),
+            Cmd::Image { tint, .. } => ("image", vec![tint.3]),
+            Cmd::Path { fill, stroke, .. } => ("path", vec![fill.3, stroke.3]),
+            Cmd::Glass { .. } => ("glass", vec![]),
+            Cmd::PushClip { .. } => ("push_clip", vec![]),
+            Cmd::PopClip => ("pop_clip", vec![]),
+            #[cfg(feature = "shader")]
+            Cmd::Shader { .. } => ("shader", vec![]),
+            #[cfg(feature = "shader")]
+            Cmd::ShaderEnd => ("shader_end", vec![]),
+        }
+    }
+    /// The command with every alpha set to 0: what must not change.
+    fn without_alpha(c: &Cmd) -> Cmd {
+        let z = |c: Color| Color(c.0, c.1, c.2, 0);
+        let mut c = *c;
+        match &mut c {
+            Cmd::Rect { color, .. }
+            | Cmd::RoundedRect { color, .. }
+            | Cmd::StrokedRect { color, .. }
+            | Cmd::Text { color, .. }
+            | Cmd::Shadow { color, .. }
+            | Cmd::Line { color, .. } => *color = z(*color),
+            Cmd::Gradient { stops, .. } => stops.color.iter_mut().for_each(|c| *c = z(*c)),
+            Cmd::Image { tint, .. } => *tint = z(*tint),
+            Cmd::Path { fill, stroke, .. } => {
+                *fill = z(*fill);
+                *stroke = z(*stroke);
+            }
+            _ => {}
+        }
+        c
+    }
+
+    let mut direct = DisplayList::new();
+    paint(&mut direct);
+    // Fade 127 is alpha 128, `opacity: 0.5` (`style::fade_of_ratio`).
+    let fade = fulgurite::style::fade_of_ratio(0.5);
+    let mut faded = DisplayList::new();
+    paint(&mut Faded::new(&mut faded, fade));
+
+    let want = 14 + if cfg!(feature = "shader") { 3 } else { 0 };
+    println!("faded at {fade}: {} commands in, {} out (want {want})", direct.cmds.len(), faded.cmds.len());
+    assert_eq!(direct.cmds.len(), want, "setup: the unwrapped painter dropped something itself");
+    let kinds = |l: &DisplayList| l.cmds.iter().map(|c| alphas(c).0).collect::<Vec<_>>();
+    assert_eq!(kinds(&direct), kinds(&faded), "Faded changed which commands were painted");
+    let mut moved = 0;
+    for (k, (a, b)) in direct.cmds.iter().zip(&faded.cmds).enumerate() {
+        let (kind, before) = alphas(a);
+        assert_eq!(
+            without_alpha(a),
+            without_alpha(b),
+            "command {k} ({kind}): Faded changed more than its alpha: {a:?} became {b:?}"
+        );
+        let after = alphas(b).1;
+        let expect: Vec<u8> = before.iter().map(|&x| mul_alpha(x, 255 - fade)).collect();
+        println!("  {kind:<13} alpha {before:?} -> {after:?} (want {expect:?})");
+        assert_eq!(after, expect, "command {k} ({kind}) was not faded to {expect:?}");
+        moved += before.len();
+    }
+    assert_eq!(direct.paths, faded.paths, "Faded changed the path elements");
+    #[cfg(feature = "shader")]
+    assert_eq!(direct.uniforms, faded.uniforms, "Faded changed the shader's uniforms");
+    // The gate must be able to see a fade at all: every colour in the stream.
+    println!("{moved} alphas checked");
+    assert!(moved >= 13, "setup: only {moved} alphas were compared (bound 13)");
+
+    // Nested, the alphas multiply: 0.5 inside 0.5 is 64 (±1/255), the
+    // design record's figure.
+    let mut nested = DisplayList::new();
+    {
+        let mut outer = Faded::new(&mut nested, fade);
+        let mut inner = Faded::new(&mut outer, fade);
+        inner.rect([0.0, 0.0, 1.0, 1.0], Color(1, 2, 3, 255));
+    }
+    let Cmd::Rect { color, .. } = nested.cmds[0] else { panic!("no rect") };
+    println!("0.5 inside 0.5: alpha {} (want 64 ± 1)", color.3);
+    assert!(color.3.abs_diff(64) <= 1, "nested fades did not multiply: alpha {}", color.3);
+}
+
+/// **`Faded` forwards what is not a colour** — M63/T63.4: the surface
+/// bounds a container culls against, a deferral (with its fade composed),
+/// and the arena origin a deferral is recorded with. A `DisplayList` and a
+/// command stream cannot show any of the three, so each is asked of a
+/// painter that answers. Each one inherited is a gate of its own here:
+/// `clip_bounds` answers `None` and a viewport culls nothing; `defer`
+/// refuses and the overlay list stays empty; `in_arena` is lost and an
+/// item's deferral is recorded with no arena origin.
+#[test]
+fn faded_forwards_bounds_deferral_and_arena_origin() {
+    use fulgurite::display::{compose_fades, Faded, Painter};
+    use fulgurite::overlay::Deferring;
+
+    let bounds = Some([0.0, 0.0, 800.0, 600.0]);
+    let mut list = DisplayList::new();
+    list.set_bounds(bounds);
+    assert_eq!(Faded::new(&mut list, 127).clip_bounds(), bounds, "Faded hid the surface bounds, so culling turns off under an opacity");
+
+    let mut sink: Overlays<4> = Overlays::default();
+    {
+        let mut d = Deferring::new(&mut list, &mut sink);
+        let mut f = Faded::new(&mut d, 127);
+        assert!(f.defer(7, 0), "Faded refused a deferral, so a popup in a faded subtree paints inline");
+        f.in_arena(Some((3, 11)));
+        assert!(f.defer(1, 64), "Faded refused an arena item's deferral");
+        f.in_arena(None);
+    }
+    println!("deferred: {:?} and {:?}", sink.entry(0), sink.entry(1));
+    assert_eq!(sink.len(), 2);
+    let (a, b) = (sink.entry(0), sink.entry(1));
+    assert_eq!((a.node, a.inner), (7, None));
+    // The fade is kept only where the build applies one (the opt-in
+    // `opacity`); elsewhere the overlay phase must not fade at all.
+    let (want_a, want_b) =
+        if fulgurite::ops::HONOURS_OPACITY { (127, compose_fades(127, 64)) } else { (0, 0) };
+    println!("fades kept: {} and {} (want {want_a} and {want_b}, opacity applied: {})", a.fade, b.fade, fulgurite::ops::HONOURS_OPACITY);
+    assert_eq!(a.fade, want_a, "the deferral lost the fade it was made under");
+    assert_eq!(b.fade, want_b, "the deferral's fade was not composed with the wrapper's");
+    assert_eq!(
+        (b.node, b.inner),
+        (3, Some(fulgurite::Inner { row: 11, node: 1 })),
+        "Faded lost the arena origin, so an item's popup is recorded with an item-local index"
     );
 }
 

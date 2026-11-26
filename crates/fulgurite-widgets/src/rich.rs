@@ -2001,8 +2001,8 @@ impl Node for RichTextEditor {
     }
 
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
-        self.input.paint(st, i + Self::INPUT, out);
-        self.preview.paint(st, i + Self::PREVIEW, out);
+        fulgurite::ops::paint_child(&self.input, st, i + Self::INPUT, out);
+        fulgurite::ops::paint_child(&self.preview, st, i + Self::PREVIEW, out);
     }
 
     fn hit(&self, st: &[NodeState], i: usize, x: f32, y: f32) -> Option<fulgurite::Hit> {

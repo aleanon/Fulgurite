@@ -239,7 +239,7 @@ impl<W: Widget> Node for Card<W> {
         if self.elevation == Some(0) && st[i].border_width == 0 {
             out.stroked_rect(r, st[i].border_color, st[i].radius, 1.0);
         }
-        self.content.paint(st, i + Self::AT, out);
+        fulgurite::ops::paint_child(&self.content, st, i + Self::AT, out);
     }
 
     fn hit(&self, st: &[NodeState], i: usize, x: f32, y: f32) -> Option<fulgurite::Hit> {
@@ -421,7 +421,7 @@ impl<W: Widget> Node for Pin<W> {
             return;
         }
         out.push_clip(fulgurite::ops::rect_of(&st[i]));
-        self.content.paint(st, i + Self::AT, out);
+        fulgurite::ops::paint_child(&self.content, st, i + Self::AT, out);
         out.pop_clip();
     }
 
@@ -611,7 +611,7 @@ impl<S: 'static, W: Widget> Node for Pop<S, W> {
     }
 
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
-        self.content.paint(st, i + Self::AT, out);
+        fulgurite::ops::paint_child(&self.content, st, i + Self::AT, out);
     }
 
     fn hit(&self, st: &[NodeState], i: usize, x: f32, y: f32) -> Option<fulgurite::Hit> {
@@ -1163,10 +1163,10 @@ impl<W: Widget, S: TextStorage> Node for Tooltip<W, S> {
     }
 
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
-        self.content.paint(st, i + Self::AT, out);
+        fulgurite::ops::paint_child(&self.content, st, i + Self::AT, out);
         // The tip defers itself into the overlay phase; painting it here
         // is what makes that offer.
-        self.tip.paint(st, i + Self::TIP, out);
+        fulgurite::ops::paint_child(&self.tip, st, i + Self::TIP, out);
     }
 
     /// Hover intent, focus and presses, from the content — M57/B35. None of

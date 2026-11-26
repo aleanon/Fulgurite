@@ -1456,7 +1456,7 @@ pub mod sizes {
     // and `focus_ring` in one 4-byte slot. So the border costs eight
     // bytes here as well as eight in `Style`.
     //
-    // **88 since M86/T86.1** — `pointer_mix`, the level a running
+    // **88 since M86/T86.1** — `paint_mix`, the level a running
     // transition writes for `ops::shaded`. M82 had taken the last spare
     // byte (84/84), so it grew the struct by four. A `u32` and not a
     // `u16`, so the four bytes carry no padding: with two, this fixture's

@@ -966,7 +966,7 @@ impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
             if Self::DEFERS {
                 out.in_arena(Some((i as u32, (self.first + k) as u64)));
             }
-            self.window[self.slot(k)].paint(self.slice(k), 0, out);
+            crate::ops::paint_child(&self.window[self.slot(k)], self.slice(k), 0, out);
             if Self::DEFERS {
                 out.in_arena(None);
             }

@@ -194,7 +194,8 @@ pub enum Unit {
     None,
     /// Logical pixels.
     Px,
-    /// Percent — lexed so the error can name it; no property takes one.
+    /// Percent — a colour function's channel, and `opacity` (M63/T63.4);
+    /// lexed everywhere so any other property's error can name it.
     Percent,
     /// Milliseconds — M86/T86.1, for `transition-duration: 150ms`.
     Ms,

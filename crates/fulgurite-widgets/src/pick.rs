@@ -1184,7 +1184,7 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Picker<KIND, N, S>
             out.line(Point { x: cx - d, y: cy - d / 2.0 }, Point { x: cx, y: cy + d / 2.0 }, 1.5, s.fg);
             out.line(Point { x: cx, y: cy + d / 2.0 }, Point { x: cx + d, y: cy - d / 2.0 }, 1.5, s.fg);
         }
-        self.pad.paint(st, i + Self::POPUP, out);
+        fulgurite::ops::paint_child(&self.pad, st, i + Self::POPUP, out);
     }
 
     fn hit(&self, st: &[NodeState], i: usize, x: f32, y: f32) -> Option<fulgurite::Hit> {

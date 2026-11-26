@@ -599,7 +599,7 @@ mod shader {
         );
         println!("size_of: ShaderView<16> {view} B (a11y on); Style {style} B (bound 84); NodeState {state} B (bound 88)");
         assert_eq!(style, 84, "Style changed size in a shader build");
-        // 88 since M86/T86.1 (`pointer_mix`, `docs/results-transitions.md`).
+        // 88 since M86/T86.1 (`paint_mix`, `docs/results-transitions.md`).
         assert_eq!(state, 88, "NodeState changed size in a shader build");
     }
 

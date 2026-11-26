@@ -995,7 +995,7 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Chooser<KIND, N, S
 
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
         if KIND != MENU {
-            self.trigger.paint(st, i + Self::TRIGGER, out);
+            fulgurite::ops::paint_child(&self.trigger, st, i + Self::TRIGGER, out);
         }
         // **A chevron says "this opens"** (M57/B20); a pick list had none
         // and read as a text field.
@@ -1010,7 +1010,7 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Chooser<KIND, N, S
                 out.line(m, b, 1.75, t.fg);
             }
         }
-        self.list.paint(st, i + Self::POPUP, out);
+        fulgurite::ops::paint_child(&self.list, st, i + Self::POPUP, out);
     }
 
     fn hit(&self, st: &[NodeState], i: usize, x: f32, y: f32) -> Option<fulgurite::Hit> {

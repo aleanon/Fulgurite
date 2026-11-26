@@ -332,8 +332,8 @@ impl<S: 'static, D: 'static> Node for Select<S, D> {
     }
 
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
-        self.trigger.paint(st, i + Self::TRIGGER, out);
-        self.menu.paint(st, i + Self::MENU, out);
+        fulgurite::ops::paint_child(&self.trigger, st, i + Self::TRIGGER, out);
+        fulgurite::ops::paint_child(&self.menu, st, i + Self::MENU, out);
     }
 
     fn hit(&self, st: &[NodeState], i: usize, x: f32, y: f32) -> Option<Hit> {

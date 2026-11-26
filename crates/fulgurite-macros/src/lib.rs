@@ -1726,11 +1726,25 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     // Over the fill, under the children: a card's border
                     // belongs to the card, not in front of its content.
                     ::fulgurite::ops::border(st, i, out);
+                    // **One bounds check for every child below**, where the
+                    // build applies an opacity (M63/T63.4): `ops::paint_child`
+                    // reads each child's fade, and a slice ending at this
+                    // subtree lets the compiler drop the per-child checks,
+                    // −0.6 of the 2.9% the check cost `crossover`
+                    // (`docs/plan-style-capabilities.md` T63.4). A const, so
+                    // a build without `opacity` keeps the plain slice.
+                    let st = if ::fulgurite::ops::HONOURS_OPACITY {
+                        &st[..i + <Self as ::fulgurite::widget::Widget>::NODE_COUNT]
+                    } else {
+                        st
+                    };
                     let mut at = i + 1;
                     #(
                         {
                             #ref_calls
-                            d.paint(st, at, out);
+                            // Through the one helper a parent paints a child
+                            // by, so the child's opacity applies (M63/T63.4).
+                            ::fulgurite::ops::paint_child(d, st, at, out);
                             at += <#field_ty as ::fulgurite::widget::Widget>::NODE_COUNT;
                         }
                     )*
@@ -2424,6 +2438,10 @@ fn expand_enum(
                             w.layout(cx, limits, style, st, i + STARTS[#var_no])
                         } ),*
                     };
+                    // The enum's own opacity, for its parent's
+                    // `ops::paint_child` (M63/T63.4): it resolves no other
+                    // paint state, so this is all it stamps.
+                    ::fulgurite::ops::record_fade(st, i, me);
                     ::fulgurite::ops::record(
                         st,
                         i,
@@ -2454,8 +2472,10 @@ fn expand_enum(
                     out: &mut dyn ::fulgurite::Painter,
                 ) {
                     match self {
+                        // The active variant, through `ops::paint_child`
+                        // (M63/T63.4), as a struct body paints a field.
                         #( #name::#var_ident(w) => {
-                            w.paint(st, i + STARTS[#var_no], out)
+                            ::fulgurite::ops::paint_child(w, st, i + STARTS[#var_no], out)
                         } ),*
                     }
                 }

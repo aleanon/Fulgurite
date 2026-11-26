@@ -712,6 +712,88 @@ impl TextFlow {
     }
 }
 
+/// **A node's opacity** — M63/T63.4 ([`Style::opacity`]): what its whole
+/// subtree's colours are multiplied by, stored as a **fade**, 255 minus
+/// the alpha, so a zeroed one is opaque, as `fill` and `paint_mix` are.
+///
+/// **Colour-multiply, not a layer** (`docs/plan-style-capabilities.md`
+/// §2.1): the node's parent paints it through a
+/// [`crate::display::Faded`] ([`crate::ops::paint_child`]), which
+/// multiplies the alpha of every command the subtree draws. Overlapping
+/// commands inside it therefore blend with each other at the reduced alpha
+/// where a layer would blend once; [`crate::display::Faded`] lists what
+/// each command kind does, and the two it passes through unchanged (glass
+/// and a shader's own output). Hit testing ignores it, as CSS's does, and
+/// so does the focus ring.
+///
+/// **Stored under `rich-style`, applied under the opt-in `opacity`**
+/// ([`crate::ops::HONOURS_OPACITY`], which implies `rich-style`): a host
+/// build keeps a sheet's opacity in this byte and paints it only with the
+/// feature on, which K63.2 decided (`docs/plan-style-capabilities.md`
+/// T63.4). On a firmware this is a ZST behind the same methods, so `Style`
+/// is the 104 B it was and every fade reads 0, for [`TextFlow`]'s reason —
+/// the paint-only firmware had 21 B of K63.2's margin left and the byte
+/// alone would have spent it (T63.4's design record). `Style` stays 108 B
+/// on a host (106 used; `tests/cursor.rs`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Opacity {
+    #[cfg(feature = "rich-style")]
+    fade: u8,
+}
+
+impl Opacity {
+    /// Fully opaque: what every node had before the field existed.
+    pub const OPAQUE: Opacity = Opacity::from_fade(0);
+
+    /// `alpha` out of 255. Kept nowhere where the build keeps no opacity.
+    pub const fn from_alpha(alpha: u8) -> Opacity {
+        Opacity::from_fade(255 - alpha)
+    }
+
+    /// From the stored form, 255 minus the alpha ([`Patch::opacity`] keeps
+    /// it so).
+    pub const fn from_fade(fade: u8) -> Opacity {
+        #[cfg(not(feature = "rich-style"))]
+        let _ = fade;
+        Opacity {
+            #[cfg(feature = "rich-style")]
+            fade,
+        }
+    }
+
+    /// `v` from 0.0 (transparent) to 1.0 (opaque), as `.lss` and CSS write
+    /// it: `round(v × 255)` of alpha, so `0.5` is alpha 128, fade 127. A
+    /// value outside the range saturates, and a NaN is opaque.
+    pub const fn new(v: f32) -> Opacity {
+        Opacity::from_fade(fade_of_ratio(v))
+    }
+
+    /// 255 minus the alpha; `0` where the build keeps no opacity.
+    pub const fn fade(self) -> u8 {
+        #[cfg(feature = "rich-style")]
+        {
+            self.fade
+        }
+        #[cfg(not(feature = "rich-style"))]
+        {
+            0
+        }
+    }
+
+    /// The alpha out of 255 the subtree paints at.
+    pub const fn alpha(self) -> u8 {
+        255 - self.fade()
+    }
+}
+
+/// An opacity ratio as a fade byte: `255 - round(v × 255)`, saturating,
+/// with a NaN as opaque — M63/T63.4. `as u8` saturates and maps NaN to 0.
+#[inline]
+pub const fn fade_of_ratio(v: f32) -> u8 {
+    let alpha = if v.is_nan() { 255 } else { (v * 255.0 + 0.5) as u8 };
+    255 - alpha
+}
+
 /// One node's computed style.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Style {
@@ -885,7 +967,7 @@ pub struct Style {
     /// Read by the host, not by paint: when a pointer or focus bit flips
     /// on a node whose `transition` is not 0, the host runs the change
     /// over this long and writes the level it has reached into
-    /// [`crate::NodeState::pointer_mix`], which [`crate::ops::shaded`]
+    /// [`crate::NodeState::paint_mix`], which [`crate::ops::shaded`]
     /// blends from (behind the core `transitions` feature). Set through
     /// [`Patch::transition_ms`], which takes milliseconds and rounds them;
     /// `.lss` spells it `transition-duration: 150ms`. Declared by every
@@ -894,6 +976,15 @@ pub struct Style {
     /// Byte 82 of 84: `Style` does not grow (`tests/cursor.rs`), and two
     /// tail bytes are left.
     pub transition: u8,
+    /// How opaque this node and everything under it is — M63/T63.4
+    /// ([`Opacity`]): [`Opacity::OPAQUE`] by default. Copied to
+    /// [`crate::NodeState::paint_mix`]'s fade bits by
+    /// [`crate::ops::record_painted`], and applied by the node's parent's
+    /// [`crate::ops::paint_child`], where the build applies one (the
+    /// opt-in `opacity` feature, [`crate::ops::HONOURS_OPACITY`]). One byte
+    /// under `rich-style`, none without it: `Style` stays 108 B on a host
+    /// and 104 B on the target (`tests/cursor.rs`).
+    pub opacity: Opacity,
     /// Whether this node and everything under it participates in the
     /// frame.
     ///
@@ -958,6 +1049,7 @@ impl Default for Style {
             text_flow: TextFlow::DEFAULT,
             background_fill: 0,
             transition: 0,
+            opacity: Opacity::OPAQUE,
             cursor: Cursor::Default,
             visible: true,
             disabled: false,
@@ -1118,8 +1210,22 @@ impl Seed {
     /// repository already declared a mask — 53 of the 57 call sites —
     /// and the four that did not are `Seed::WIDGET` and three test
     /// fixtures.
+    ///
+    /// **`reads` gains [`Fields::OPACITY`]** where the build honours an
+    /// opacity (M63/T63.4): the node's parent applies it, so every kind
+    /// that stamps its state through [`crate::ops::record_painted`] reads it
+    /// without saying so. [`Seed::unfaded`] takes it off.
     pub const fn new(kind: &'static str, defaults: fn() -> Style, reads: Fields) -> Seed {
-        Seed { kind, defaults, reads, roles: SeedRoles::NONE, align_vertical: false }
+        Seed { kind, defaults, reads: reads.union(Fields::OPACITY_HONOURED), roles: SeedRoles::NONE, align_vertical: false }
+    }
+
+    /// This seed **without** [`Fields::OPACITY`] — M63/T63.4: for a kind
+    /// whose own node paints nothing (a spacer) or resolves no paint state
+    /// (an `Either`'s own node forwards to its branch), so an opacity rule
+    /// on it does nothing and the sheet lint says so.
+    pub const fn unfaded(mut self) -> Seed {
+        self.reads = self.reads.minus(Fields::OPACITY);
+        self
     }
 
     /// This seed with a vertical `align` — M91, R-l-5. See
@@ -1248,11 +1354,25 @@ impl Fields {
     /// `Label` alone declares it: a kind that places a caret or a selection
     /// from the line's start would draw it beside its glyphs.
     pub const TEXT_ALIGN: Fields = Fields(1 << 22);
+    /// [`Style::opacity`] — M63/T63.4, the next free bit when it landed.
+    /// **Declared for every kind by [`Seed::new`]**, because a node's
+    /// parent applies it ([`crate::ops::paint_child`]) and every layout that
+    /// resolves through [`crate::ops::record_painted`] stamps it: a kind
+    /// whose own node draws nothing or resolves no paint state (a spacer,
+    /// an `Either`'s own node) says so with [`Seed::unfaded`]. Added only
+    /// where the build applies an opacity ([`Fields::OPACITY_HONOURED`], the
+    /// opt-in `opacity` feature), so a rule setting it in any other build is
+    /// a `W1010` finding.
+    pub const OPACITY: Fields = Fields(1 << 23);
+    /// [`Fields::OPACITY`] where the build honours an opacity
+    /// ([`crate::ops::HONOURS_OPACITY`]), and nothing where it does not.
+    pub const OPACITY_HONOURED: Fields =
+        if crate::ops::HONOURS_OPACITY { Fields::OPACITY } else { Fields::NONE };
     pub const ALL: Fields = Fields(u32::MAX);
 
     /// Every field with its name, for reports and for the tests that
     /// measure a mask field by field.
-    pub const EACH: [(Fields, &'static str); 23] = [
+    pub const EACH: [(Fields, &'static str); 24] = [
         (Fields::WIDTH, "width"),
         (Fields::HEIGHT, "height"),
         (Fields::PADDING, "padding"),
@@ -1276,6 +1396,7 @@ impl Fields {
         (Fields::TRANSITION, "transition"),
         (Fields::MARGIN, "margin"),
         (Fields::TEXT_ALIGN, "text_align"),
+        (Fields::OPACITY, "opacity"),
     ];
 
     /// The union of a list — how a widget spells its mask at the
@@ -2254,6 +2375,14 @@ pub struct Patch {
     /// [`Style::transition`] — M86/T86.1: already in tens of ms, as
     /// [`Patch::transition_ms`] rounded it.
     pub transition: Option<u8>,
+    /// [`Style::opacity`] — M63/T63.4, as the **fade** [`Patch::opacity`]
+    /// computed (255 minus the alpha). **The same byte in every build**, so
+    /// a sheet lowers alike on a host and a firmware; stored under
+    /// `rich-style` and applied only where the build applies an opacity
+    /// ([`crate::ops::HONOURS_OPACITY`]). In the
+    /// last two bytes of `Patch`'s tail padding: it stays 168 B on a 64-bit
+    /// host, with nothing left (`tests/padding_longhands.rs`).
+    pub opacity: Option<u8>,
 }
 
 impl Patch {
@@ -2294,6 +2423,7 @@ impl Patch {
             text_align: None,
             background_fill: None,
             transition: None,
+            opacity: None,
         }
     }
 
@@ -2613,6 +2743,16 @@ impl Patch {
         self
     }
 
+    /// How opaque the node and its subtree are, from 0.0 to 1.0 — M63/T63.4
+    /// ([`Style::opacity`]). Stored as the fade [`fade_of_ratio`] gives:
+    /// `round(v × 255)` of alpha, saturating, a NaN opaque. Records
+    /// [`Fields::OPACITY`]. `.lss` spells it `opacity: 0.5` or `50%`, and
+    /// refuses a value outside the range rather than clamp it.
+    pub const fn opacity(mut self, v: f32) -> Self {
+        self.opacity = Some(fade_of_ratio(v));
+        self
+    }
+
     /// A gradient behind the node: entry `index - 1` of the program's
     /// fill table, `0` for none — M82/T82.3 ([`Style::background_fill`]).
     /// Records [`Fields::BACKGROUND_FILL`]. `.lss` spells it
@@ -2777,6 +2917,15 @@ impl Patch {
         }
         if let Some(v) = self.transition {
             s.transition = v;
+        }
+        // **Stored wherever `Opacity` has a byte** (`rich-style`), applied
+        // only under the opt-in `opacity` (`ops::HONOURS_OPACITY`, M63/T63.4):
+        // a host keeps a sheet's opacity, which the agent reports, and a
+        // firmware has no arm.
+        if cfg!(feature = "rich-style") {
+            if let Some(v) = self.opacity {
+                s.opacity = Opacity::from_fade(v);
+            }
         }
     }
 }
@@ -3026,6 +3175,9 @@ impl Patch {
         }
         if self.transition.is_some() {
             f |= Fields::TRANSITION.0;
+        }
+        if self.opacity.is_some() {
+            f |= Fields::OPACITY.0;
         }
         Fields(f)
     }

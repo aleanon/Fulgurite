@@ -65,18 +65,34 @@ pub const MAX_ROUNDS: usize = 4;
 /// One level, as `Hit::inner` is: an arena inside an arena's item is
 /// refused (the popup paints inline, clipped), for the reason an inner
 /// hit drops a nested row.
+///
+/// **`fade` is the opacity in force where it deferred** (M63/T63.4): the
+/// overlay phase paints the node outside every ancestor's call, so an
+/// ancestor's [`Faded`](crate::display::Faded) would be lost; the deferral
+/// carries it instead ([`Painter::defer`](crate::display::Painter::defer)),
+/// and phase 2 wraps the repaint in it. Kept only where the build honours
+/// an opacity ([`crate::ops::HONOURS_OPACITY`]); `0` elsewhere. A byte in
+/// padding: `Deferred` stays 32 B on a host. **Not part of which node an
+/// entry is** — [`Deferred::same_node`] compares the other two.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Deferred {
     /// Main-table node: the deferred node itself, or its arena's owner.
     pub node: u32,
     /// The row and the row-local node, when `node` is an arena owner.
     pub inner: Option<crate::hit::Inner>,
+    /// 255 minus the alpha the deferred subtree paints at; `0` is opaque.
+    pub fade: u8,
 }
 
 impl Deferred {
     /// A main-table node.
     pub const fn at(node: u32) -> Self {
-        Deferred { node, inner: None }
+        Deferred { node, inner: None, fade: 0 }
+    }
+
+    /// Whether `self` and `other` name the same node, whatever their fades.
+    pub fn same_node(&self, other: &Deferred) -> bool {
+        self.node == other.node && self.inner == other.inner
     }
 }
 
@@ -158,7 +174,9 @@ impl OverlaySink for NoOverlays {
 /// `N` overlays cost `N * 16` bytes and no heap: a [`Deferred`] packed
 /// as the node, the row and the row-local node (`u32::MAX` there for a
 /// main-table deferral). `Overlays<8>` is 144 bytes, which is what a
-/// menu with submenus needs. Size it above the deepest stack of
+/// menu with submenus needs. **`N * 24` where the build honours an
+/// opacity** ([`crate::ops::HONOURS_OPACITY`], M63/T63.4), whose slot also
+/// keeps the deferral's fade: `Overlays<8>` is 208 bytes there. Size it above the deepest stack of
 /// simultaneously-open overlays, not at the number of overlay *widgets*
 /// in the tree.
 #[derive(Clone, Copy, Debug)]
@@ -174,13 +192,22 @@ struct Slot {
     node: u32,
     local: u32,
     row: u64,
+    #[cfg(feature = "opacity")]
+    fade: u8,
 }
 
 const NOT_IN_ARENA: u32 = u32::MAX;
 
 impl<const N: usize> Default for Overlays<N> {
     fn default() -> Self {
-        Overlays { buf: [Slot { node: 0, local: NOT_IN_ARENA, row: 0 }; N], len: 0, refused: 0 }
+        let empty = Slot {
+            node: 0,
+            local: NOT_IN_ARENA,
+            row: 0,
+            #[cfg(feature = "opacity")]
+            fade: 0,
+        };
+        Overlays { buf: [empty; N], len: 0, refused: 0 }
     }
 }
 
@@ -190,9 +217,16 @@ impl<const N: usize> OverlaySink for Overlays<N> {
             self.refused = self.refused.saturating_add(1);
             return false;
         }
-        self.buf[self.len] = match d.inner {
-            None => Slot { node: d.node, local: NOT_IN_ARENA, row: 0 },
-            Some(inn) => Slot { node: d.node, local: inn.node, row: inn.row },
+        let (local, row) = match d.inner {
+            None => (NOT_IN_ARENA, 0),
+            Some(inn) => (inn.node, inn.row),
+        };
+        self.buf[self.len] = Slot {
+            node: d.node,
+            local,
+            row,
+            #[cfg(feature = "opacity")]
+            fade: d.fade,
         };
         self.len += 1;
         true
@@ -205,6 +239,10 @@ impl<const N: usize> OverlaySink for Overlays<N> {
         Deferred {
             node: s.node,
             inner: (s.local != NOT_IN_ARENA).then_some(crate::hit::Inner { row: s.row, node: s.local }),
+            #[cfg(feature = "opacity")]
+            fade: s.fade,
+            #[cfg(not(feature = "opacity"))]
+            fade: 0,
         }
     }
     fn clear(&mut self) {
@@ -221,6 +259,9 @@ impl<const N: usize> OverlaySink for Overlays<N> {
 ///
 /// The wrapper shape `Scaled` and `Recording` already use, and it
 /// composes with them, outermost: `paint → Deferring(Scaled(Recording(sink)))`.
+/// A faded subtree's [`Faded`](crate::display::Faded) sits above all three
+/// (M63/T63.4), and hands [`Painter::defer`](crate::display::Painter::defer)
+/// the fade this records.
 /// `Recording` sits inside `Scaled` so that damage is physical
 /// (M40/T40.1, R1-F1; [`crate::retain::Recording`]).
 pub struct Deferring<'a, O: OverlaySink> {
@@ -406,14 +447,19 @@ impl<O: OverlaySink> crate::display::Painter for Deferring<'_, O> {
     fn shader_end(&mut self) {
         self.inner.shader_end();
     }
-    fn defer(&mut self, i: u32) -> bool {
+    /// Records `fade` with the deferral (M63/T63.4), and refuses the node
+    /// being repainted **whatever its fade**: phase 2 repaints it through a
+    /// wrapper, so the fade it asks with then is the composed one, and a
+    /// comparison that included it would re-defer the node every round.
+    fn defer(&mut self, i: u32, fade: u8) -> bool {
+        let fade = if crate::ops::HONOURS_OPACITY { fade } else { 0 };
         let d = match (self.depth, self.arena) {
-            (0, _) => Deferred::at(i),
-            (1, Some((owner, row))) => Deferred { node: owner, inner: Some(crate::hit::Inner { row, node: i }) },
+            (0, _) => Deferred { node: i, inner: None, fade },
+            (1, Some((owner, row))) => Deferred { node: owner, inner: Some(crate::hit::Inner { row, node: i }), fade },
             // Nested arenas: `owner` would be item-local. Inline instead.
             _ => return false,
         };
-        if self.painting == Some(d) {
+        if self.painting.is_some_and(|p| p.same_node(&d)) {
             return false;
         }
         self.sink.defer(d)

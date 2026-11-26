@@ -416,7 +416,7 @@ impl<W: Widget> Node for ScrollView<W> {
         // (`docs/text-and-scrolling-decisions.md` A1). A renderer that
         // ignores the clip would draw rows no click can reach.
         out.push_clip(r);
-        self.content.paint(st, i + Self::AT, out);
+        fulgurite::ops::paint_child(&self.content, st, i + Self::AT, out);
         out.pop_clip();
 
         // The scrollbar, *outside* the clip: it belongs to the viewport,

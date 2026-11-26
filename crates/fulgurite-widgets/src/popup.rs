@@ -238,6 +238,9 @@ impl<W: Widget> Node for Popup<W> {
         // dropdown from pushing the rest of a form down the screen.
         st[i].size = Size::default();
         st[i].constraints = limits;
+        // Its opacity, for its parent's `ops::paint_child` (M63/T63.4), and
+        // with it the overlay phase's: the deferral carries it.
+        fulgurite::ops::record_fade(st, i, &style[i]);
         Size::default()
     }
 
@@ -292,10 +295,10 @@ impl<W: Widget> Node for Popup<W> {
         }
         // Phase 1 records it and returns; phase 2 (or a painter with no
         // overlay sink) is told `false` and paints here.
-        if out.defer(i as u32) {
+        if out.defer(i as u32, 0) {
             return;
         }
-        self.content.paint(st, i + Self::AT, out);
+        fulgurite::ops::paint_child(&self.content, st, i + Self::AT, out);
     }
 
     fn hit(&self, st: &[NodeState], i: usize, x: f32, y: f32) -> Option<Hit> {

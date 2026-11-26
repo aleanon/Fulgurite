@@ -333,7 +333,7 @@ impl<W: Widget, const KIND: u8> Node for Veil<W, KIND> {
         // with no overlay sink — is told `false` and paints here. Both
         // pieces go together, which is the whole reason this defers
         // *itself* rather than letting the panel defer.
-        if out.defer(i as u32) {
+        if out.defer(i as u32, 0) {
             return;
         }
         let r = fulgurite::ops::rect_of(&st[i]);
@@ -344,7 +344,7 @@ impl<W: Widget, const KIND: u8> Node for Veil<W, KIND> {
         // Clipped to the window: a sheet's or a drawer's outer corners
         // and its shadow on that side are cut, not drawn (B42, B43).
         out.push_clip(r);
-        self.panel.paint(st, i + Self::AT, out);
+        fulgurite::ops::paint_child(&self.panel, st, i + Self::AT, out);
         out.pop_clip();
     }
 

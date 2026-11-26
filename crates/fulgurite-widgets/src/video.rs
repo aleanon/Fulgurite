@@ -581,9 +581,9 @@ impl<S: 'static> Node for Video<S> {
         fulgurite::ops::fill(st, i, out);
         out.rounded_rect(r, st[i].bg, st[i].radius);
         fulgurite::ops::border(st, i, out);
-        self.picture.paint(st, i + Self::PICTURE, out);
-        self.play.paint(st, i + Self::PLAY, out);
-        self.track.paint(st, i + Self::TRACK, out);
+        fulgurite::ops::paint_child(&self.picture, st, i + Self::PICTURE, out);
+        fulgurite::ops::paint_child(&self.play, st, i + Self::PLAY, out);
+        fulgurite::ops::paint_child(&self.track, st, i + Self::TRACK, out);
         // The time, in its own box at the row's end, centred on the row.
         let px = st[i].font_size;
         let row_y = r[1] + st[i + Self::PICTURE].size.h;

@@ -180,6 +180,13 @@ fn bound(i: usize) -> usize {
 /// fractional ones on purpose.
 fn frame() -> DisplayList {
     let mut l = DisplayList::new();
+    frame_into(&mut l);
+    l
+}
+
+/// [`frame`]'s commands, through any painter — M63/T63.4, so the same
+/// frame can be painted through `Faded`.
+fn frame_into(l: &mut dyn fulgurite::display::Painter) {
     l.rect([10.0, 10.0, 60.0, 40.0], Color(200, 60, 60, 255));
     l.rounded_rect([70.0, 10.0, 130.0, 45.0], Color(40, 90, 200, 255), 10.0);
     // A clip scope with something escaping it on every side, so the clip
@@ -238,7 +245,72 @@ fn frame() -> DisplayList {
         let els = [PathEl::Move(p(132.0, 136.0)), PathEl::Line(p(146.0, 136.0)), PathEl::Line(p(139.0, 172.0)), PathEl::Close];
         l.path(&els, AFFINE_IDENTITY, PathPaint { fill: Color(60, 140, 220, 255), stroke: Color(20, 30, 60, 255), width: 2.0 });
     }
-    l
+}
+
+/// **A faded frame agrees across the backends** — M63/T63.4: [`frame`]
+/// painted through `Faded` at `opacity: 0.5`, every command kind of it at
+/// half its alpha, held to the same per-region bounds and the same page as
+/// the opaque frame (`every_region_is_within_its_own_bound`). A faded
+/// command is an ordinary command with a smaller alpha, so the GPU needs no
+/// arm of its own; this is what says its blend agrees with the canvas's on
+/// every kind. The shader's own output is not faded on the GPU (the
+/// documented limit), so its region is printed and not judged.
+///
+/// *Injection*: the GPU handed the opaque frame, a renderer that ignored
+/// the fade — every region over its bound, by name (lavapipe: 199 to
+/// 2,400 px over 8 a region, bound 2).
+#[test]
+fn a_faded_frame_agrees_across_backends() {
+    let Some(mut g) = gpu() else { return };
+    let mut faded = DisplayList::new();
+    frame_into(&mut fulgurite::display::Faded::new(&mut faded, fulgurite::style::fade_of_ratio(0.5)));
+    let opaque = frame();
+    assert_eq!(faded.cmds.len(), opaque.cmds.len(), "setup: the faded frame lost commands");
+    let mut c = canvas();
+    c.clear(PAGE);
+    c.render_scene(Scene::whole(&faded, W, H));
+    let mut o = canvas();
+    o.clear(PAGE);
+    o.render_scene(Scene::whole(&opaque, W, H));
+    let (_, moved) = compare(&c.pixels, &o.pixels, 8);
+    println!("the faded frame differs from the opaque one in {moved} px on the canvas (setup: > 2000)");
+    assert!(moved > 2000, "setup: fading the frame changed only {moved} px");
+    g.clear(PAGE);
+    g.render_scene(Scene::whole(&faded, W, H));
+    let gp = g.read_rgba();
+    let mut red = Vec::new();
+    // **The shadow under its card**: the card is translucent now, so the
+    // shadow's interior shows through it, which the opaque frame covers.
+    // The backends disagree there (R-g-close candidate, T63.4's Built
+    // text), with no opacity in play: a shadow under any translucent card
+    // shows it. Printed, and the rest of the region judged.
+    let card = [160u32, 70, 230, 110];
+    let (under, under_worst) = region_over(&c.pixels, &gp, W, card, 8);
+    println!("shadow interior under the translucent card {card:?}: {under} px over 8, worst {under_worst} (printed, not judged)");
+    for (i, r) in REGIONS.iter().enumerate() {
+        let (mut over, worst) = region_over(&c.pixels, &gp, W, r.bbox, 8);
+        if r.name == "shadow" {
+            over -= under;
+        }
+        let judged = !r.name.contains("shader");
+        println!("{}: {over} px over 8 (bound {}{}), worst {worst}", r.name, bound(i), if judged { "" } else { ", not judged" });
+        if judged && over > bound(i) {
+            red.push((r.name, over, bound(i)));
+        }
+    }
+    let mut page_over = 0;
+    for y in 0..H {
+        for x in 0..W {
+            let inside = REGIONS.iter().any(|r| x >= r.bbox[0] && x < r.bbox[2] && y >= r.bbox[1] && y < r.bbox[3]);
+            let i = ((y * W + x) * 4) as usize;
+            if !inside && (0..3).any(|k| c.pixels[i + k].abs_diff(gp[i + k]) > 8) {
+                page_over += 1;
+            }
+        }
+    }
+    println!("page (outside every region): {page_over} px over 8 (bound 0)");
+    assert!(red.is_empty(), "faded regions over their bounds (name, px, bound): {red:?}");
+    assert_eq!(page_over, 0, "{page_over} px of the faded frame differ outside every named region");
 }
 
 /// The shader region's colour (M83/T83.5).

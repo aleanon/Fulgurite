@@ -1873,6 +1873,29 @@ remains** — which is why §10 Step 1 is the kill criterion.
    could see cost it its K63.2 margin. `docs/plan-style-capabilities.md`
    T63.3, `crates/fulgurite-shell/tests/text_align.rs`.
 
+   **Opacity multiplies a subtree's colours, pushed by the parent —
+   DECIDED 2026-11-26 (M63/T63.4).** `Style.opacity` (`style::Opacity`,
+   stored as a fade, 255 minus the alpha) is stamped into
+   `NodeState::paint_mix`'s bits 16–23 (the field was `pointer_mix`) and
+   applied where the node is painted, by its parent: every child paint site
+   — the derive's struct and enum bodies, the hand-written containers, the
+   arena owners and the pass's root — calls `ops::paint_child`, whose cold
+   arm wraps the painter in a `display::Faded`. The wrapper multiplies every
+   colour's alpha (a gradient's stops, an image's tint, a path's fill and
+   stroke) and forwards the rest, so nesting multiplies; it sits above
+   `Deferring`, `Scaled` and `Recording`, so retention signs the faded
+   colour. Not a layer: overlapping children double-blend (§2.1's known
+   difference, pinned). Glass and a shader's own output pass unfaded; hit
+   testing and the focus ring ignore it. `Painter::defer` takes the fade and
+   `overlay::Deferred` carries it, so a popup in a faded subtree fades in
+   the overlay phase; the agent's journal paints a leaf through the helper
+   and folds a container's fade into its signature. **Applied only under
+   the opt-in `opacity` feature** (`ops::HONOURS_OPACITY`; K63.2 fired with
+   it on by default, the owner's fallback of 2026-11-26): a host stores the
+   value under `rich-style` and paints it opaque, the sheet lint reports the
+   rule, and the firmware stores none. No struct grew.
+   `docs/plan-style-capabilities.md` T63.4, `crates/fulgurite/tests/opacity.rs`.
+
    **The vector half is SUPERSEDED in part — `Cmd::Path`, M82/T82.5,
    2026-10-04.** The measured reason behind "not in `Cmd`" was that box
    styling must not become paths (`docs/results-vello.md`: 2.3–2.9× on one

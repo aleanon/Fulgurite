@@ -248,7 +248,8 @@ impl<A: Widget, B: Widget> EitherTable<A, B> {
     /// The seed counterpart of [`Self::ARRAY`], spliced the same way.
     const SEED_ARRAY: [Seed; MAX_EITHER_NODES] = {
         let mut s = [Seed::WIDGET; MAX_EITHER_NODES];
-        s[0] = Seed::new("either", crate::style::plain_style, crate::style::Fields::NONE);
+        // Resolves no style of its own, its opacity included (M63/T63.4).
+        s[0] = Seed::new("either", crate::style::plain_style, crate::style::Fields::NONE).unfaded();
         crate::widget::splice_seeds(&mut s, 1, A::SEEDS);
         crate::widget::splice_seeds(&mut s, 1 + A::NODE_COUNT, B::SEEDS);
         s
@@ -380,8 +381,8 @@ impl<A: Widget, B: Widget> Node for Either<A, B> {
 
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
         match self.showing {
-            Side::A => self.a.paint(st, i + Self::A_AT, out),
-            Side::B => self.b.paint(st, i + Self::B_AT, out),
+            Side::A => crate::ops::paint_child(&self.a, st, i + Self::A_AT, out),
+            Side::B => crate::ops::paint_child(&self.b, st, i + Self::B_AT, out),
         }
     }
 
@@ -765,6 +766,8 @@ impl<W: Widget> Node for List<W> {
         let size = crate::ops::resolve_self(limits, &style[i], Size { w: mx, h: sum });
         st[i].constraints = limits;
         st[i].size = size;
+        // Its opacity, for its parent's `ops::paint_child` (M63/T63.4).
+        crate::ops::record_fade(st, i, &style[i]);
         size
     }
 
@@ -836,7 +839,7 @@ impl<W: Widget> Node for List<W> {
             if Self::DEFERS {
                 out.in_arena(Some((i as u32, k as u64)));
             }
-            self.items[k].paint(self.slice(k), 0, out);
+            crate::ops::paint_child(&self.items[k], self.slice(k), 0, out);
             if Self::DEFERS {
                 out.in_arena(None);
             }
@@ -1241,6 +1244,8 @@ impl<S> Node for Dyn<S> {
         let size = crate::ops::resolve_self(limits, &style[i], size);
         st[i].constraints = limits;
         st[i].size = size;
+        // Its opacity, for its parent's `ops::paint_child` (M63/T63.4).
+        crate::ops::record_fade(st, i, &style[i]);
         size
     }
 
@@ -1258,7 +1263,7 @@ impl<S> Node for Dyn<S> {
         // Row 0 of this island's arena, for a deferral from inside it
         // (M85/T85.6) — `List::paint` says why.
         out.in_arena(Some((i as u32, 0)));
-        self.inner.paint(self.arena.slice(0), 0, out);
+        crate::ops::paint_child(&*self.inner, self.arena.slice(0), 0, out);
         out.in_arena(None);
         out.pop_clip();
     }

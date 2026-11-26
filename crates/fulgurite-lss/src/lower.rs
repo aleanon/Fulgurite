@@ -339,6 +339,12 @@ pub enum Takes {
     MarginEdge,
     /// A bare `f32`: `600`, `0.07`.
     Number,
+    /// An opacity — M63/T63.4: a number from 0 to 1 or a percentage from
+    /// 0% to 100%, as CSS writes it, lowered to the `f32` from 0 to 1 for
+    /// `Patch::opacity`; `50%` and `0.5` lower to one value. Refused outside
+    /// the range rather than clamped, because the setter would saturate and
+    /// the sheet would not say what it does.
+    Opacity,
     /// A `u8` in px: `2px`.
     Byte,
     /// A bare `u8`, no unit: `1` — M82/T82.3, for a table index
@@ -399,6 +405,7 @@ impl Takes {
             }
             Takes::MarginEdge => "a whole number of px from 0 to 255, like `8px`",
             Takes::Number => "a bare number, like `600` or `0.5`",
+            Takes::Opacity => "a number from 0 to 1 or a percentage, like `0.5` or `50%`",
             Takes::Byte => "a whole number of px from 0 to 255, like `2px`",
             Takes::Index => "a whole number from 0 to 255, no unit, like `1`",
             Takes::Colour => {
@@ -496,6 +503,9 @@ pub const PROPERTIES: &[Property] = &[
     // M86/T86.1: CSS's name. One duration for hover, press and the focus
     // ring alike; there is no `transition-property` or timing function.
     Property { name: "transition-duration", setter: "transition_ms", role_setter: None, takes: Takes::Millis },
+    // M63/T63.4: CSS's name and value forms. Colour-multiply, not a layer
+    // (`fulgurite::display::Faded`); applied by the node's parent.
+    Property { name: "opacity", setter: "opacity", role_setter: None, takes: Takes::Opacity },
 ];
 
 /// A setter a property calls **beside** its own [`Property::setter`] —
@@ -552,7 +562,6 @@ pub const ALIASES: &[(&str, Alias)] = &[
     ("radius", Alias::Use("border-radius")),
     ("background-color", Alias::Use("background")),
     ("shadow", Alias::Use("box-shadow")),
-    ("opacity", Alias::Missing("v1 has no opacity")),
     // Lumen's physical inset longhands (its `inset-left` and so on): no
     // positioning here, so the hint says that, rather than send the
     // author to a Lumen name that is refused too.
@@ -1166,6 +1175,14 @@ fn typed(takes: Takes, v: &Value) -> Option<Val> {
             Value::Number(n, Unit::None) => f32_of(n).map(Val::F32),
             _ => None,
         },
+        Takes::Opacity => {
+            let o = match v {
+                Value::Number(n, Unit::None) => f32_of(n)?,
+                Value::Number(n, Unit::Percent) => f32_of(n)? / 100.0,
+                _ => return None,
+            };
+            (0.0..=1.0).contains(&o).then_some(Val::F32(o))
+        }
         Takes::Byte => {
             let p = px(v)?;
             (p.fract() == 0.0 && (0.0..=255.0).contains(&p)).then_some(Val::U8(p as u8))

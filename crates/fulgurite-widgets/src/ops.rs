@@ -604,7 +604,9 @@ impl Widget for Spacer {
             fulgurite::style::Fields::WIDTH,
             fulgurite::style::Fields::HEIGHT,
             fulgurite::style::Fields::VISIBLE,
-        ]))];
+        ]))
+        // Paints nothing, so an opacity on it does nothing (M63/T63.4).
+        .unfaded()];
 }
 
 impl Node for Spacer {

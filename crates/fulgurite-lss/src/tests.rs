@@ -191,7 +191,7 @@ fn every_property_lowers_to_its_setter() {
             border-radius: 8px; font-size: 15px; font-weight: 600; box-shadow: 12px;
             pressed-dim: 0.15; hover-dim: 0.07; disabled: true; line-height: 1.5;
             text-overflow: ellipsis; background-fill: 1; transition-duration: 150ms;
-            text-align: center;
+            text-align: center; opacity: 0.25;
          }
          #b { width: fill; height: shrink; padding: 1px 2px 3px; color: #10203040; }
          #c { width: fill(3); padding: 1px 2px 3px 4px; }
@@ -225,6 +225,7 @@ fn every_property_lowers_to_its_setter() {
         set("background_fill", Val::U8(1)),
         set("transition_ms", Val::Millis(150)),
         set("text_align", Val::TextAlign(TextAlign::Center)),
+        set("opacity", Val::F32(0.25)),
     ];
     assert_eq!(s.base[0].setters, want_a);
     assert_eq!(
@@ -906,7 +907,6 @@ fn t63_3_text_align_lowers() {
 /// T63.4: `opacity` takes a number from 0 to 1 or a percentage, the two
 /// spellings lowering to one value, and refuses one outside the range.
 #[test]
-#[ignore = "red until T63.4"]
 fn t63_4_opacity_lowers() {
     let s = compile("#a { opacity: 0.5; }\n#b { opacity: 50%; }")
         .unwrap_or_else(|e| panic!("{:?}", e.iter().map(|e| e.at("t.lss")).collect::<Vec<_>>()));

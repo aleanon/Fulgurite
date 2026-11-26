@@ -680,8 +680,8 @@ impl Node for SearchField {
         fulgurite::ops::fill(st, i, out);
         out.rounded_rect(r, st[i].bg, st[i].radius);
         fulgurite::ops::border(st, i, out);
-        self.icon.paint(st, i + SF_ICON, out);
-        self.field.paint(st, i + SF_FIELD, out);
+        fulgurite::ops::paint_child(&self.icon, st, i + SF_ICON, out);
+        fulgurite::ops::paint_child(&self.field, st, i + SF_FIELD, out);
         if self.has_clear() {
             // The ×, in the icon's colour: it is the same kind of mark.
             let c = st[i + SF_ICON].fg;

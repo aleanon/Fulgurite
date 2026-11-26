@@ -106,7 +106,7 @@ impl<W: Widget> Node for Framed<W> {
             return;
         }
         out.stroked_rect(rect_of(&st[i]), st[i].border_color, st[i].radius, st[i].border_width as f32);
-        self.content.paint(st, i + 1, out);
+        fulgurite::ops::paint_child(&self.content, st, i + 1, out);
     }
 
     fn hit(&self, st: &[NodeState], i: usize, x: f32, y: f32) -> Option<fulgurite::Hit> {

@@ -285,7 +285,7 @@ impl<W: Widget> Node for Glass<W> {
         // renderer derives the blobs back out of the union.
         let m = self.material_now();
         out.glass(fulgurite::display::glass_union(r, &m), st[i].radius, m);
-        self.content.paint(st, i + Self::AT, out);
+        fulgurite::ops::paint_child(&self.content, st, i + Self::AT, out);
     }
 
     fn hit(&self, st: &[NodeState], i: usize, x: f32, y: f32) -> Option<Hit> {

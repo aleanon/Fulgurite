@@ -604,9 +604,9 @@ impl<W: Widget> Node for ContextMenu<W> {
     }
 
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
-        self.content.paint(st, i + Self::AT, out);
+        fulgurite::ops::paint_child(&self.content, st, i + Self::AT, out);
         // Defers itself into the overlay phase.
-        self.menu.paint(st, i + Self::POPUP, out);
+        fulgurite::ops::paint_child(&self.menu, st, i + Self::POPUP, out);
     }
 
     fn hit(&self, st: &[NodeState], i: usize, x: f32, y: f32) -> Option<fulgurite::Hit> {
@@ -1022,7 +1022,7 @@ impl Node for MenuBar {
             }
         }
         // Defers itself into the overlay phase.
-        self.menu.paint(st, i + Self::POPUP, out);
+        fulgurite::ops::paint_child(&self.menu, st, i + Self::POPUP, out);
     }
 
     fn hit(&self, st: &[NodeState], i: usize, x: f32, y: f32) -> Option<fulgurite::Hit> {

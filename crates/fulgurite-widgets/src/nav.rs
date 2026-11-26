@@ -742,8 +742,8 @@ impl<S: fulgurite::text::TextStorage, L: Widget, A: Widget> Node for AppBar<S, L
             let e = x0 + self.fit.1;
             out.text_weighted([e, y0, x1, y1], ELLIPSIS, s.font_size, s.font_weight, s.fg);
         }
-        self.leading.paint(st, i + Self::LEAD, out);
-        self.actions.paint(st, i + Self::act(), out);
+        fulgurite::ops::paint_child(&self.leading, st, i + Self::LEAD, out);
+        fulgurite::ops::paint_child(&self.actions, st, i + Self::act(), out);
     }
 
     fn hit(&self, st: &[NodeState], i: usize, x: f32, y: f32) -> Option<fulgurite::Hit> {
@@ -1043,7 +1043,7 @@ impl<W: Widget> Node for PullToRefresh<W> {
         // Clipped to its own box: pulled down, the content drew past the
         // bottom of the widget (M57/B40).
         out.push_clip(r);
-        self.content.paint(st, i + Self::AT, out);
+        fulgurite::ops::paint_child(&self.content, st, i + Self::AT, out);
         out.pop_clip();
     }
 

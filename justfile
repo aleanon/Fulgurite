@@ -118,6 +118,13 @@ dev-shape:
     # here; without it both compile to the plain layout and prove nothing.
     cargo test -p fulgurite --features margin --test margin
     cargo test -p fulgurite-widgets --features fulgurite/margin --test style_reads
+    # M63/T63.4: opacity is the core's opt-in `opacity` feature, which no
+    # workspace crate enables either: its gates' "applied" legs run here,
+    # and the default `nextest` above runs their "stored, not applied" legs.
+    cargo test -p fulgurite --features opacity --test opacity --test overlay --test sheet_lint
+    cargo test -p fulgurite-widgets --features fulgurite/opacity --test style_reads
+    cargo test -p fulgurite-shell --features fulgurite/opacity --test opacity_paint
+    cargo test -p fulgurite-agent --features fulgurite/opacity --test opacity_journal
     # M91/T91.3: what a relayout between frames hides from the oracle, in
     # three arms, and the ground truth without it.
     cargo test -p fulgurite-shell --features shadow-oracle,agent,fonts --test shadow_masking

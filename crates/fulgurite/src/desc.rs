@@ -367,7 +367,7 @@ pub struct NodeState {
     /// `Style::disabled`, resolved — M57/A16. The pass reads it (with
     /// every ancestor's) to refuse hits, focus and activation. In the
     /// struct's tail padding, so `NodeState` stayed 84 bytes (88 since
-    /// M86/T86.1's `pointer_mix`).
+    /// M86/T86.1's `paint_mix`).
     pub disabled: bool,
     /// `Style::line_height`, resolved — M80/T80.2: sixteenths of
     /// `font_size`, 0 for the measurer's own spacing. Here for the reason
@@ -394,34 +394,46 @@ pub struct NodeState {
     /// spare tail byte: `NodeState` stayed 84 (`tests/cursor.rs`), 84 of
     /// 84 used.
     pub fill: u8,
-    /// **How far a hover or press shade has moved**, while a transition
-    /// runs — M86/T86.1 (`docs/plan-transitions.md`).
+    /// **How far a hover or press shade has moved, and how faded the node
+    /// is** — two things a paint reads and a style cannot carry, in one
+    /// word. Named `pointer_mix` until M63/T63.4 gave it its second half.
     ///
-    /// `0` means settled: [`crate::ops::shaded`] takes the bit path on
-    /// `pressed` and `hovered`, so a zeroed state, and every tree whose
-    /// [`crate::Style::transition`] is 0, draws today's frame byte for
-    /// byte. Otherwise bit 15 is set and bits 7–13 hold the hover level,
-    /// bits 0–6 the press level, each out of [`crate::ops::MIX_LEVELS`]
-    /// ([`crate::ops::encode_mix`] packs them). `shaded` blends between
-    /// the rest colour and the two dimmed ones by those levels, under the
-    /// core `transitions` feature; without it the field is ignored.
+    /// - **Bits 0–15, the pointer levels** — M86/T86.1
+    ///   (`docs/plan-transitions.md`). `0` means settled:
+    ///   [`crate::ops::shaded`] takes the bit path on `pressed` and
+    ///   `hovered`, so a zeroed state, and every tree whose
+    ///   [`crate::Style::transition`] is 0, draws today's frame byte for
+    ///   byte. Otherwise bit 15 is set and bits 7–13 hold the hover level,
+    ///   bits 0–6 the press level, each out of [`crate::ops::MIX_LEVELS`]
+    ///   ([`crate::ops::encode_mix`] packs them). `shaded` blends between
+    ///   the rest colour and the two dimmed ones by those levels, under the
+    ///   core `transitions` feature; without it they are ignored. Written by
+    ///   the host's transition table and by nothing else.
+    /// - **Bits 16–23, the node's fade** — M63/T63.4: [`crate::Style::opacity`]
+    ///   as 255 minus its alpha, so a zeroed state is opaque. Stamped by
+    ///   [`crate::ops::record_painted`], which keeps the low half, where the
+    ///   build honours an opacity ([`crate::ops::HONOURS_OPACITY`]), and read
+    ///   by [`crate::ops::paint_child`] at the parent's call
+    ///   ([`crate::ops::fade_of`]). **Here and not in a byte of its own**
+    ///   because filling `NodeState`'s last spare tail byte, with no code
+    ///   reading it, cost `crossover` 1.5–1.7% of its instructions
+    ///   (`docs/plan-style-capabilities.md` T63.4's design record).
+    /// - Bits 24–31 are always 0.
     ///
     /// **Here because paint has no `&[Style]` and no host**, the reason
-    /// `bg` is here: the level has to reach `shaded` through the state
-    /// array. Written by the host's transition table and by nothing else;
-    /// [`crate::ops::record_painted`] reads it and never overwrites it.
+    /// `bg` is here.
     ///
     /// **This field grew `NodeState` 84 → 88** (`tests/cursor.rs`): M82
     /// took the last spare tail byte. `docs/plan-iced-roadmap.md` §2.1
     /// budgets it, and `docs/results-embedded.md` has the RAM row.
     ///
-    /// **A `u32`, of which bits 16–31 are always 0**, and not the `u16`
-    /// the plan named: either way the struct is 88 B, but a `u16` left two
-    /// bytes of padding in it, and the firmware's `[NodeState::default();
-    /// N]` then compiled to a clear per element and a store per field
-    /// instead of one clear of the array — +142 B of `.text` in `_start`
-    /// alone, which fired K86a (`docs/results-transitions.md` T86.1).
-    pub pointer_mix: u32,
+    /// **A `u32`**, and not the `u16` the transitions plan named: either
+    /// way the struct is 88 B, but a `u16` left two bytes of padding in it,
+    /// and the firmware's `[NodeState::default(); N]` then compiled to a
+    /// clear per element and a store per field instead of one clear of the
+    /// array — +142 B of `.text` in `_start` alone, which fired K86a
+    /// (`docs/results-transitions.md` T86.1).
+    pub paint_mix: u32,
 }
 
 /// Scalar facts a kind knows about itself that geometry cannot show —

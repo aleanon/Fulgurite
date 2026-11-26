@@ -10,7 +10,7 @@ use fulgurite::{pass, Style};
 /// was free once.
 ///
 /// **M86/T86.1 took byte 82** (`transition`, tens of ms) and `Style`
-/// stayed 84; its level, `NodeState::pointer_mix`, found `NodeState`
+/// stayed 84; its level, `NodeState::paint_mix`, found `NodeState`
 /// full (84/84) and grew it to **88** — 172 B per node, K86d's maximum
 /// (`docs/results-transitions.md`). `Cmd` and `Event` are not per node
 /// and are asserted unchanged below.
@@ -44,7 +44,7 @@ fn the_cursor_costs_nothing() {
     // and took `NodeState`'s last spare byte (84/84) —
     // `docs/plan-iced-roadmap.md` §2.1, `docs/results-embedded.md`.
     // **M86/T86.1**: `transition` takes `Style`'s byte 82 (still 84), and
-    // `pointer_mix` grows `NodeState` 84 -> 88 (parent: 84 / 84,
+    // `paint_mix` grows `NodeState` 84 -> 88 (parent: 84 / 84,
     // 168 B/node, 16.4 KB per 100 nodes).
     // **M63/T63.1**: `limits` (12 B: four `u16` limits, a two-byte ratio
     // and the one-byte mask that makes `Limits::is_none` a single compare,
@@ -62,10 +62,15 @@ fn the_cursor_costs_nothing() {
     // 105 used; a firmware stores none and stays 104 (`fixtures/embedded`).
     // Its `NodeState` copy takes one of the two spare bytes (96, 95 used):
     // 204 B/node here.
+    // **M63/T63.4**: the opacity is a byte of `Style` where `rich-style` is
+    // (`style::Opacity`, a ZST elsewhere), `Style` 108 with 106 used, and its
+    // `NodeState` copy is bits 16-23 of `paint_mix`: no struct grows, and
+    // `NodeState`'s last spare byte stays spare (`docs/plan-style-capabilities.md`
+    // T63.4's design record measured filling it at +1.5-1.7% of `crossover`).
     let (style, state) = (core::mem::size_of::<Style>(), core::mem::size_of::<fulgurite::NodeState>());
     let (style_used, state_used) = (style_used_bytes(), state_used_bytes());
     println!(
-        "Style {style} B (bound 108; {style_used} B used, bound 105), NodeState {state} B (bound 96; {state_used} B used, bound 95): {} B/node (bound 204), {:.1} KB per 100 nodes (bound 24 KB)",
+        "Style {style} B (bound 108; {style_used} B used, bound 106), NodeState {state} B (bound 96; {state_used} B used, bound 95): {} B/node (bound 204), {:.1} KB per 100 nodes (bound 24 KB)",
         style + state,
         (style + state) as f32 * 100.0 / 1024.0
     );
@@ -81,8 +86,8 @@ fn the_cursor_costs_nothing() {
     // `u8` beside `background_fill` still pads to 84 — so the fields are
     // summed too. The destructuring names every field, so a new one is a
     // compile error here before it is a number.
-    assert_eq!(style_used, 105, "Style's fields grew into its padding; that is a byte every node pays for");
-    // 88 before M63/T63.6: `pointer_mix` is a `u32` so the struct had no
+    assert_eq!(style_used, 106, "Style's fields grew into its padding; that is a byte every node pays for");
+    // 88 before M63/T63.6: `paint_mix` is a `u32` so the struct had no
     // padding (see its rustdoc; a `u16` would read 86 here and cost the
     // firmware 142 B). 94 since, two bytes of tail padding left; 95 since
     // M63/T63.3, one left.
@@ -184,6 +189,7 @@ fn style_used_bytes() -> usize {
         text_flow,
         background_fill,
         transition,
+        opacity,
         visible,
         disabled,
         margin,
@@ -212,6 +218,7 @@ fn style_used_bytes() -> usize {
         + z(&text_flow)
         + z(&background_fill)
         + z(&transition)
+        + z(&opacity)
         + z(&visible)
         + z(&disabled)
         + z(&margin)
@@ -243,7 +250,7 @@ fn state_used_bytes() -> usize {
         line_height,
         text_align,
         fill,
-        pointer_mix,
+        paint_mix,
     } = fulgurite::NodeState::default();
     z(&constraints)
         + z(&size)
@@ -267,7 +274,7 @@ fn state_used_bytes() -> usize {
         + z(&line_height)
         + z(&text_align)
         + z(&fill)
-        + z(&pointer_mix)
+        + z(&paint_mix)
 }
 
 #[test]

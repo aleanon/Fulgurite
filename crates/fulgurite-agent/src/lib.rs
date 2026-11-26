@@ -1765,6 +1765,9 @@ impl Agent {
             // refuse to test a transition the sheet never set (T86.3's
             // setup check) without reading pixels.
             "transition": s.transition,
+            // M63/T63.4: the alpha out of 255 the subtree paints at, 255
+            // for opaque (and on a build that keeps no opacity).
+            "opacity": s.opacity.alpha(),
             "align": format!("{:?}", s.align),
             "visible": s.visible,
             "disabled": s.disabled,
@@ -1780,8 +1783,11 @@ impl Agent {
                 "disabled": fulgurite::pass::disabled_at(tree.table, tree.states, i),
                 "painted_background": color(st.bg),
                 // M86/T86.1: the running transition's level, `0` when
-                // settled (`NodeState::pointer_mix`).
-                "pointer_mix": st.pointer_mix,
+                // settled (`NodeState::paint_mix`'s low 16 bits).
+                "pointer_mix": st.paint_mix & 0xFFFF,
+                // M63/T63.4: the node's own fade, 255 minus its alpha
+                // (`ops::fade_of`); `0` is opaque.
+                "fade": fulgurite::ops::fade_of(st),
             },
         }))
     }

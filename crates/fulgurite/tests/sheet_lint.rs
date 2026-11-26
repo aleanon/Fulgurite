@@ -391,3 +391,28 @@ fn a_state_rule_matching_only_inside_a_template_is_unmatched() {
         "`#rows > fixed:hovered` matches only inside a template and must be reported; `#card fixed:hovered`, on the main table, must not"
     );
 }
+
+/// **An opacity rule is judged by whether the build applies one** —
+/// M63/T63.4: under the opt-in `opacity` every kind that stamps its state
+/// reads it (`Seed::new` declares it), so a rule on a label is quiet; in
+/// any other build it is stored and never painted, so the same rule is
+/// `W1010`, margin's off case (T63.2). `cargo test` runs the off leg and
+/// `dev-shape` the on leg, so each direction is checked in one build.
+///
+/// *Injection*: `Fields::OPACITY_HONOURED` as `Fields::OPACITY` in every
+/// build — the off leg's finding is gone.
+#[test]
+fn an_opacity_rule_is_reported_where_the_build_does_not_apply_one() {
+    let found = lint(&[Rule::new(Selector::Id("title"), Patch::new().opacity(0.5))]);
+    let applied = fulgurite::ops::HONOURS_OPACITY;
+    println!("opacity applied in this build: {applied}; findings {found:?}");
+    if applied {
+        assert!(found.is_empty(), "an opacity on a label was reported where the build applies one: {found:?}");
+    } else {
+        assert_eq!(
+            found,
+            vec![SheetFinding { rule: 0, issue: SheetIssue::Unread(Fields::OPACITY) }],
+            "an opacity the build stores and never paints was not reported"
+        );
+    }
+}

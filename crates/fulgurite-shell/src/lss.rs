@@ -184,6 +184,7 @@ fn set(p: Patch, method: &str, v: Val) -> Patch {
         ("overflow", Val::TextOverflow(o)) => p.overflow(overflow(o)),
         ("text_align", Val::TextAlign(a)) => p.text_align(text_align(a)),
         ("transition_ms", Val::Millis(x)) => p.transition_ms(x),
+        ("opacity", Val::F32(x)) => p.opacity(x),
         (m, v) => panic!("fulgurite_shell::lss: no setter `{m}` taking {v:?}"),
     }
 }

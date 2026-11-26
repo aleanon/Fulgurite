@@ -122,6 +122,18 @@ rich-style = []
 # is stored and not applied, the derived seeds do not declare
 # `Fields::MARGIN`, and the sheet lint reports a margin rule.
 margin = []
+# M63/T63.4 (docs/plan-style-capabilities.md T63.4): applying a node's
+# opacity -- `ops::paint_child`'s check per child per paint and the fade
+# `ops::record_painted` stamps -- and the cascade's arm that applies one.
+# **Opt-in, and not implied by `std`**, T63.2's fallback taken on the
+# owner's decision of 2026-11-26: K63.2 fired with it on by default -- the
+# check per child cost a tree with no opacity +2.5-2.9% of `crossover`'s
+# instructions, and +2.2% after the best of four recoveries. It implies
+# `rich-style`, which stores the byte (`style::Opacity`): a host build
+# stores an opacity and does not apply it, the seeds do not declare
+# `Fields::OPACITY`, and the sheet lint reports an opacity rule; the
+# firmware stores none.
+opacity = ["rich-style"]
 
 [dev-dependencies]
 # **M30.** The widgets moved out; core's own tests and doctests still
@@ -148,6 +160,12 @@ required-features = ["reload"]
 [[test]]
 name = "margin"
 required-features = ["margin"]
+
+# M63/T63.4: opacity is applied only under `opacity`; without it every case
+# would fail rather than skip. `dev-shape` runs it with the feature.
+[[test]]
+name = "opacity"
+required-features = ["opacity"]
 
 [[test]]
 name = "text"

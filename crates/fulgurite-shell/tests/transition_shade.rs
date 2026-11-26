@@ -1,13 +1,13 @@
 //! **The blend in `ops::shaded`** — M86/T86.1 (`docs/plan-transitions.md`).
 //!
-//! While a transition runs, `NodeState::pointer_mix` carries a hover level
+//! While a transition runs, `NodeState::paint_mix` carries a hover level
 //! and a press level out of `ops::MIX_LEVELS`, and `shaded` blends the
 //! background between rest, hover and press by them. Three claims, each
 //! printed with its count:
 //!
 //! - **the endpoints are the bit path, byte for byte**: at the four level
 //!   pairs (each 0 or 127) the blend gives exactly what `shaded` gives on
-//!   the `pressed`/`hovered` bits with `pointer_mix == 0`, including
+//!   the `pressed`/`hovered` bits with `paint_mix == 0`, including
 //!   "pressed with no `pressed_dim` shows the hover shade";
 //! - **a level between moves the colour between**: at `h = 64` a channel
 //!   lies strictly between its rest and hover values;
@@ -55,7 +55,7 @@ fn cases() -> Vec<(Color, Style)> {
 }
 
 fn state(hovered: bool, pressed: bool, mix: u32) -> NodeState {
-    NodeState { hovered, pressed, pointer_mix: mix, ..NodeState::default() }
+    NodeState { hovered, pressed, paint_mix: mix, ..NodeState::default() }
 }
 
 fn channels(c: Color) -> [u8; 4] {
@@ -72,7 +72,7 @@ fn at_the_four_endpoints_the_blend_is_the_bit_path() {
             let mix = encode_mix(if hovered { full } else { 0 }, if pressed { full } else { 0 });
             let blended_state = state(hovered, pressed, mix);
             // **Setup landed**: the level written is an active one.
-            assert_ne!(blended_state.pointer_mix & 0x8000, 0, "encode_mix must set bit 15");
+            assert_ne!(blended_state.paint_mix & 0x8000, 0, "encode_mix must set bit 15");
             let bits = shaded(*c, &state(hovered, pressed, 0), style);
             let blend = shaded(*c, &blended_state, style);
             compared += 1;

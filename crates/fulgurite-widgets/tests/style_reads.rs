@@ -20,7 +20,7 @@
 //!
 //! `transition` changes no frame either (M86/T86.1): the host reads it
 //! when a pointer bit flips and moves the shade `hover_dim` and
-//! `pressed_dim` give, through `NodeState::pointer_mix`. So it counts as
+//! `pressed_dim` give, through `NodeState::paint_mix`. So it counts as
 //! read exactly when either dim was measured as read — a kind with no
 //! shade has nothing to move.
 //!
@@ -128,6 +128,11 @@ fn patch_for(name: &str) -> Patch {
         // M63/T63.3: `Center`, so the run's command differs from the
         // default `Start` whether or not the ink has room to move.
         "text_align" => p.text_align(fulgurite::style::TextAlign::Center),
+        // M63/T63.4: half, so every colour the kind's subtree paints moves.
+        // Applied by the probe's parent (`ops::paint_child`), and declared
+        // for every kind by `Seed::new`: a kind that resolves no paint state
+        // of its own says so with `Seed::unfaded`.
+        "opacity" => p.opacity(0.5),
         other => panic!("no probe value for field {other}"),
     }
 }

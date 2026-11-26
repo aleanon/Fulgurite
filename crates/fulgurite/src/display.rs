@@ -1505,8 +1505,14 @@ pub trait Painter {
     /// Provided as a refusal, so every existing `Painter` — including
     /// `DisplayList`, `Scaled`, `Recording` and any host's own — keeps
     /// compiling and keeps its current behaviour.
-    fn defer(&mut self, i: u32) -> bool {
-        let _ = i;
+    ///
+    /// **`fade` is the opacity in force** where the deferral is made, as
+    /// 255 minus an alpha (M63/T63.4, [`Faded`]): a widget passes `0`, a
+    /// [`Faded`] above it composes its own in, and the overlay phase
+    /// repaints the node through a wrapper of that fade, since it paints
+    /// outside every ancestor's call. A wrapper forwards it unchanged.
+    fn defer(&mut self, i: u32, fade: u8) -> bool {
+        let _ = (i, fade);
         false
     }
 
@@ -2240,8 +2246,8 @@ impl Painter for Scaled<'_> {
     fn pop_clip(&mut self) {
         self.inner.pop_clip();
     }
-    fn defer(&mut self, i: u32) -> bool {
-        self.inner.defer(i)
+    fn defer(&mut self, i: u32, fade: u8) -> bool {
+        self.inner.defer(i, fade)
     }
     fn in_arena(&mut self, at: Option<(u32, u64)>) {
         self.inner.in_arena(at);
@@ -2280,6 +2286,160 @@ impl Painter for Scaled<'_> {
     #[cfg(feature = "shader")]
     fn shader_end(&mut self) {
         self.inner.shader_end();
+    }
+}
+
+/// `a × b / 255`, rounded to nearest — two alphas multiplied, in `u8`
+/// (M63/T63.4). `255` is the identity and `0` absorbs, so an opaque
+/// subtree under [`Faded`] is never changed by rounding.
+#[inline]
+pub const fn mul_alpha(a: u8, b: u8) -> u8 {
+    ((a as u16 * b as u16 + 127) / 255) as u8
+}
+
+/// Two **fades** (255 minus an alpha, [`crate::style::Opacity`]'s stored
+/// form) composed: the fade of one inside the other, so a child at 0.5
+/// inside a parent at 0.5 paints at alpha `mul_alpha(128, 128)` = 64 —
+/// M63/T63.4. `0` (opaque) is the identity on either side.
+#[inline]
+pub const fn compose_fades(outer: u8, inner: u8) -> u8 {
+    255 - mul_alpha(255 - outer, 255 - inner)
+}
+
+/// **A subtree's opacity**: a [`Painter`] that multiplies the alpha of
+/// every colour it is handed by its own and forwards — M63/T63.4
+/// (`docs/plan-style-capabilities.md` §2.1 and T63.4's design record).
+///
+/// Pushed by a node's **parent**, at the call that paints the node, through
+/// [`crate::ops::paint_child`], where the build applies an opacity (the
+/// core's opt-in `opacity` feature, [`crate::ops::HONOURS_OPACITY`]): a
+/// node whose resolved fade is not 0 is painted through one of these, so everything its subtree draws — the
+/// node's own background and every colour a widget picks in its own paint,
+/// a knob, a tick, a path — arrives faded. A faded node inside a faded
+/// node is a wrapper around a wrapper, and the alphas multiply.
+///
+/// **It is not a layer.** Overlapping commands inside one faded subtree
+/// each blend at the reduced alpha, so a label at 0.5 over its card at 0.5
+/// shows 0.5 label + 0.25 card + 0.25 backdrop where CSS's layer shows 0.5
+/// label + 0.5 backdrop (§2.1's known difference, pinned by
+/// `crates/fulgurite/tests/opacity.rs`). A true layer is M64's (§6.1).
+///
+/// Per command kind: `rect`, `rounded_rect`, `stroked_rect`, text, `shadow`
+/// and `line` multiply their colour's alpha; `path` its fill and its stroke;
+/// `gradient` every stop (so a fill table entry, which [`crate::ops::fill`]
+/// paints as a gradient, fades with it); `image` its tint's alpha, which
+/// both renderers multiply into each texel. **Two pass through unchanged,
+/// and that is the documented limit**: [`Painter::glass`], which samples
+/// what lies under it, so scaling its tint or its strengths would draw
+/// neither the panel nor the backdrop at the alpha asked for; and the
+/// `Painter::shader` bracket (behind `shader`), whose program is opaque bytes, so a GPU
+/// runs it unfaded — while the fallback painted inside the bracket is
+/// ordinary commands and fades. A deferral ([`Painter::defer`]) carries the
+/// composed fade to the overlay phase, which repaints the deferred node
+/// through a wrapper of its own.
+///
+/// It sits **above** `Deferring`, [`Scaled`] and `Recording`, so all of
+/// them, and every renderer, see the faded colour and nothing keys on
+/// opacity: retention signs what it is handed.
+///
+/// Overrides 18 of the trait's 20 methods; `text` and `text_weighted`
+/// reach [`Painter::text_spaced`] through their provided bodies, which
+/// fade. `tests/overlay.rs` (`faded_changes_only_the_alpha_of_every_command`) compares a faded list with an unfaded one
+/// command by command — kind and geometry equal, only the alpha changed —
+/// so a provided method left inherited fails by kind.
+pub struct Faded<'a> {
+    inner: &'a mut dyn Painter,
+    alpha: u8,
+}
+
+impl<'a> Faded<'a> {
+    /// Wrap `inner`, painting at `255 - fade` of every colour's alpha.
+    pub fn new(inner: &'a mut dyn Painter, fade: u8) -> Self {
+        Faded { inner, alpha: 255 - fade }
+    }
+
+    #[inline]
+    fn c(&self, c: Color) -> Color {
+        Color(c.0, c.1, c.2, mul_alpha(c.3, self.alpha))
+    }
+}
+
+impl Painter for Faded<'_> {
+    fn rect(&mut self, rect: Rect, color: Color) {
+        let c = self.c(color);
+        self.inner.rect(rect, c);
+    }
+    fn text_spaced(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, align: TextAlign, color: Color) {
+        let c = self.c(color);
+        self.inner.text_spaced(rect, s, size, weight, line_height, align, c);
+    }
+    fn rounded_rect(&mut self, rect: Rect, color: Color, radius: f32) {
+        let c = self.c(color);
+        self.inner.rounded_rect(rect, c, radius);
+    }
+    fn shadow(&mut self, rect: Rect, radius: f32, spread: f32, offset: Option<Point>, color: Color) {
+        let c = self.c(color);
+        self.inner.shadow(rect, radius, spread, offset, c);
+    }
+    fn stroked_rect(&mut self, rect: Rect, color: Color, radius: f32, width: f32) {
+        let c = self.c(color);
+        self.inner.stroked_rect(rect, c, radius, width);
+    }
+    fn line(&mut self, a: Point, b: Point, width: f32, color: Color) {
+        let c = self.c(color);
+        self.inner.line(a, b, width, c);
+    }
+    fn gradient(&mut self, rect: Rect, stops: Stops, shape: GradShape, corner: f32) {
+        let mut s = stops;
+        for c in s.color.iter_mut() {
+            *c = self.c(*c);
+        }
+        self.inner.gradient(rect, s, shape, corner);
+    }
+    fn image(&mut self, rect: Rect, id: ImageId, tint: Color, frame: u32) {
+        let t = self.c(tint);
+        self.inner.image(rect, id, t, frame);
+    }
+    /// **Forwarded unchanged**: a backdrop filter is not a colour (see the
+    /// type's rustdoc). Overridden all the same, because the provided body
+    /// would turn the panel into a `rounded_rect` on this wrapper.
+    fn glass(&mut self, rect: Rect, radius: f32, material: Material) {
+        self.inner.glass(rect, radius, material);
+    }
+    fn push_clip(&mut self, rect: Rect) {
+        self.inner.push_clip(rect);
+    }
+    fn pop_clip(&mut self) {
+        self.inner.pop_clip();
+    }
+    fn fills(&self) -> &[crate::style::Fill] {
+        self.inner.fills()
+    }
+    fn path(&mut self, els: &[PathEl], xf: Affine, paint: PathPaint) {
+        let p = PathPaint { fill: self.c(paint.fill), stroke: self.c(paint.stroke), width: paint.width };
+        self.inner.path(els, xf, p);
+    }
+    /// **Forwarded unchanged**: the program's output is not faded on the
+    /// GPU (see the type's rustdoc); the fallback inside the bracket is.
+    #[cfg(feature = "shader")]
+    fn shader(&mut self, rect: Rect, id: ShaderId, uniforms: &[u8]) {
+        self.inner.shader(rect, id, uniforms);
+    }
+    #[cfg(feature = "shader")]
+    fn shader_end(&mut self) {
+        self.inner.shader_end();
+    }
+    fn clip_bounds(&self) -> Option<Rect> {
+        self.inner.clip_bounds()
+    }
+    /// The deferral carries **this wrapper's fade composed with the one it
+    /// was handed**, so the overlay phase repaints the node as faded as it
+    /// would have painted inline.
+    fn defer(&mut self, i: u32, fade: u8) -> bool {
+        self.inner.defer(i, compose_fades(255 - self.alpha, fade))
+    }
+    fn in_arena(&mut self, at: Option<(u32, u64)>) {
+        self.inner.in_arena(at);
     }
 }
 

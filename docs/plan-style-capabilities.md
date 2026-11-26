@@ -896,6 +896,148 @@ were taken on scratch edits at `d53afcc9` and reverted).
   on the bytes. What the owner gives up is opacity on the firmware.
   `ALIASES`'s `opacity` row goes in the same commit (§7 item 5).
 
+**Built 2026-11-26, as the design record says, and opt-in: K63.2 fired.**
+The mechanism is the record's: `style::Opacity` (a fade, 255 minus the
+alpha; `opacity: 0.5` is alpha **128**, fade 127, `style::fade_of_ratio`,
+where the record said fade 128) on `Style`, stamped into
+`NodeState::paint_mix`'s bits 16–23 (the field renamed from `pointer_mix`,
+the agent still publishing the low half as `pointer_mix` and the fade beside
+it), and applied by the node's parent through `ops::paint_child`, whose cold
+arm wraps the painter in `display::Faded` (18 of `Painter`'s 20 methods
+overridden). Every child paint site moved: the derive's struct and enum
+bodies, 36 hand-written sites in `fulgurite-widgets` and the core's
+`Either`, `List`, `Dyn`, `Repeat`, `Assembled`, `fixtures/widget-ext`'s
+`Framed`, and the pass's root; a wrapper painting its child at its own index
+(`Option`, `NumberInput`'s field) does not, by the helper's rustdoc.
+`Painter::defer(i, fade)`, `Deferred::fade` (`Deferred` 32 B), phase 2 wraps
+the repaint, `Deferring` refuses the node it repaints by
+`Deferred::same_node`; `Overlays`' slot is 24 B where the build applies an
+opacity (16 B elsewhere). The journal paints a leaf through the helper and
+folds a container's fade into its signature, a faded container counting as
+painting. `.lss`: `opacity: <0..1> | <0..100>%` (`lower::Takes::Opacity`),
+anything outside refused for its value; `ALIASES`'s row is gone and `t63_4`
+is un-ignored.
+
+- **What building found, beyond the record.** The record had every node's
+  fade stamped by `ops::record_painted`; **six kinds never call it**:
+  `Image`, `Popup`, `List`, `Dyn`, a derived enum and `Either`. The first
+  five now stamp the fade alone (`ops::record_fade`); `Either`'s own node
+  resolves no style, as for `visible`, and its seed says so
+  (`Seed::unfaded`, beside the spacer, which paints nothing). `style_reads.rs`
+  found all seven. `Fields::OPACITY` is declared for every kind by
+  `Seed::new` (`Fields::OPACITY_HONOURED`) rather than seed by seed, because
+  the parent applies it: a third-party kind that stamps its state through
+  `record_painted` reads it without saying so.
+- **K63.2 fired with opacity on by default, and four recoveries did not
+  bring it under**, so the owner's fallback of 2026-11-26 is taken: the core
+  feature `opacity`, off by default and implied by nothing (it implies
+  `rich-style`, which stores the byte). Without it a host stores a sheet's
+  opacity (the agent reports it) and paints it opaque, the seeds do not
+  declare `Fields::OPACITY`, and the sheet lint reports the rule
+  (`sheet_lint.rs`); the firmware stores none. Split by building each half
+  out: the stamp cost +0.5% of `crossover`, the check per child +2.3% (about
+  8 instructions a child, a bounds check, a byte load, a test and a branch,
+  where a child with an empty paint cost none before). Recoveries, on the
+  check: comparing `paint_mix` above `0xFFFF` without a shift (R1, ±0.00);
+  a generic cold arm in place of `&dyn Node` (R2, ±0.03%); one bounds check
+  for every child, a slice ending at the subtree in the derive's paint (R3,
+  −0.6 points, **kept under the feature**); the stamp as a byte store (R4,
+  ±0.00, already one). User-mode `cpu_core` instructions, pinned, ASLR off,
+  the minimum of two runs, which repeat to the instruction:
+
+  | row, iterations | parent `a5d2688b` | control (bytes, no code) | default (shipped) | `--features opacity` (R3) | on by default, first build |
+  |---|---:|---:|---:|---:|---:|
+  | `crossover` `10/static`, 2 M | 7.607 G | 7.607 G, +0.00% | 7.607 G, **+0.00%** | 7.777 G, +2.24% | 7.827 G, +2.89% |
+  | `crossover` `either45/static`, 1 M | 9.184 G | 9.184 G, +0.00% | 9.184 G, **+0.00%** | 9.388 G, +2.22% | 9.432 G, +2.70% |
+  | `crossover` `1k/static`, 50 k | 18.831 G | 18.832 G, +0.00% | 18.832 G, **+0.00%** | 19.198 G, +1.95% | 19.302 G, +2.50% |
+  | `crossover` `1k/wrap+grid+stack`, 50 k | 17.885 G | 17.885 G, +0.00% | 17.885 G, **+0.00%** | 18.282 G, +2.22% | 18.372 G, +2.73% |
+  | `grid`, 20,001 forced `mark_all` frames | 38.010 G | 38.011 G, +0.00% | 38.011 G, **+0.00%** | 38.371 G, +0.95% | 38.466 G, +1.20% |
+  | `cascade` `k62.2 Named10 111 simple`, 20 k | 148.262 G | 148.357 G, +0.06% | 148.606 G, **+0.23%** | 147.647 G, −0.41% | 147.758 G, −0.34% |
+
+  The control is the parent with the same bytes (a `Style` byte under
+  `rich-style` and an `Option<u8>` on `Patch`) and no code; the default
+  build's `cascade` residue is `Patch::apply_to`'s arm, which stores the
+  value.
+- **The timings, printed beside the control and not judged** (§8.6's
+  reading): eight runs a side, the three builds interleaved run by run
+  under `just bench-lock`, 1-minute load 2.1–6.1 (LOADED). Median (spread)
+  and ratio to the parent:
+
+  | row | parent | control | default (shipped) |
+  |---|---|---|---|
+  | `crossover` `10/static` (ns) | 135.91 (132.33–136.76) | 135.11, ×0.994 | 134.28, ×0.988 |
+  | `crossover` `either45/static` | 322.75 (311.16–328.46) | 330.66, ×1.025 | 322.44, ×0.999 |
+  | `crossover` `1k/static` | 12,999.69 (12,894.00–13,045.38) | 12,784.03, ×0.983 | 12,863.09, ×0.989 |
+  | `crossover` `1k/wrap+grid+stack` | 12,870.33 (12,609.10–13,247.16) | 12,459.91, ×0.968 | 12,637.59, ×0.982 |
+  | `crossover` `100k/static` | 1,675,669 (1,626,090–1,713,132) | ×1.001 | ×0.999 |
+  | `cascade` `k62.2` | 106,084 (105,753–107,304) | 98,594, ×0.929 | 101,541, ×0.957 |
+  | `grid` `mark_all` layout (µs) | 20.47 (19.99–20.91) | 20.71, ×1.012 | 20.42, ×0.998 |
+  | `grid` `mark_all` pump (µs) | 77.99 (76.85–80.21) | 78.52, ×1.007 | 78.12, ×1.002 |
+
+  The opt-in build was read on the counters only.
+- **Firmware, on `size` against `a5d2688b`** (`just firmware-delta a5d2688b
+  print`), bytes, no code: the firmware stores no
+  opacity and applies none, so this is `Patch`'s byte alone.
+  `firmware` **+0 B** (headline 0.87% off, unchanged), `firmware_interactive`
+  **+2 B** (K4, bound 550), `firmware_bind` −4, `firmware_cascade` +0 (its
+  delta 2,258 B of 2,304, so `scripts/check_text.sh`'s bound did not move),
+  `firmware_timer` −4, `firmware_partial` −4; `.rodata` +0 on all six.
+  `just stack` unchanged (cold frame 1,328 B, warm 1,160, chain sheet 632,
+  timer session 1,488, band walk 1,288, partial update 2,240 / 2,360; bound
+  4,096); `scripts/check_bss.sh` green.
+- **Sizes (K63.1, Q2, Q3):** `Style` **108 B on a host (106 used), 104 B on
+  the target** (the byte is a ZST there), `NodeState` **96 B** (95 used: the
+  fade is in `paint_mix`, so its last spare byte stays spare), `Patch`
+  **168 B** on the host (the `Option<u8>` in its last tail bytes; nothing
+  left); 204 B per node on a host, 19.9 KB per 100 nodes against 24 KB.
+- **Gates, each red under its injection by name and green restored.** The
+  wrapper (`overlay.rs`, `faded_changes_only_the_alpha_of_every_command`
+  and `faded_forwards_bounds_deferral_and_arena_origin`): the nine provided
+  methods each left inherited — `line`, `image` "Faded changed which
+  commands were painted" (the kind gone from the list), `gradient` and
+  `glass` the same (a `rounded_rect` in their place), `shader` (a
+  `push_clip`) and `shader_end` (a `pop_clip`) under `--features shader`,
+  `clip_bounds` "Faded hid the surface bounds" (`None`), `defer` "Faded
+  refused a deferral", `in_arena` "Faded lost the arena origin" ((1, None)
+  for (3, row 11)). The call sites (`opacity.rs`, under `--features
+  opacity`), each painting past `ops::paint_child`: the derive's struct body
+  (seven of the file's eight tests, the card at 255), its enum body, `Either`,
+  `List`, `Dyn` (each "… did not fade its own row and only it", the row at
+  255), `Repeat` and `Assembled` ("a repeater's rows at 0.5 painted at [255,
+  255, 255]"), the pass's root, `record_painted` without the stamp (six
+  tests), `record_fade` dropped from `List` and the enum ("#list", "#stage"),
+  phase 2 without its wrapper ("the popup in a faded panel painted at [255]")
+  and `Deferring` storing no fade ("the deferral lost the panel's fade", 0
+  for 127). The journal (`opacity_journal.rs`): the fade left out of a
+  container's signature, or the faded container not counted as painting
+  ("the panel's opacity changed and the journal saw nothing"), and a leaf
+  painted past the helper. The pixels (`opacity_paint.rs`): `Faded::c`
+  returning the colour unchanged, every kind inking its opaque amount and
+  the double blend's pixel a layer's; `Recording::rect` signing without the
+  alpha, "the partial repaint left 1200 pixels of the unfaded subtree
+  behind". The lint (`sheet_lint.rs`): `OPACITY_HONOURED` on in every
+  build, the off leg's finding gone. GPU (`parity.rs`,
+  `a_faded_frame_agrees_across_backends`, under lavapipe; the reference GPU
+  not measured): every region within its bound and the page at 0 px; the GPU
+  handed the opaque frame, every region over (199 to 2,400 px over 8, bound
+  2). Measured green: every kind at 0.5 inks 0.4994–0.5030 of its opaque
+  amount (bound ±0.015), the glass panel 0 px changed, the double blend's
+  pixel (191, 63, 63) where a layer's is (128, 0, 0), 0.5 inside 0.5 at 64,
+  the partial repaint 0 px from the full one over a 1,200 px² damage of
+  9,600, a culled list painting 12 of 400 rows faded and opaque alike, a
+  transparent node still hit. Each "applied" gate's off leg runs in the
+  default build ("stored, not applied": 0 px changed, nothing in the
+  journal, the lint's finding), and `dev-shape` runs the on legs.
+- **Found on the way (an `R-g-close` candidate, not fixed here):** a
+  shadow's interior under a translucent card differs between the canvas and
+  the GPU — 54 px over 8, worst 21 on lavapipe, all inside the card's box —
+  which an opaque card hides and no gate had put a translucent card over.
+  Opacity makes it reachable, but a card with a half-alpha background shows
+  it too; the faded parity case prints it and judges the rest of the region.
+- **Not fixed by M63, as the record said**: overlapping children
+  double-blend, glass and a shader's own output are not faded, and the
+  focus ring is not (M64's layer, §6.1).
+
 ### T63.5 — gradient background
 
 `background: linear-gradient(<angle>, <stop>, …)` through

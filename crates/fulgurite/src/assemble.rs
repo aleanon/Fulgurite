@@ -168,7 +168,7 @@ impl<C: Widget + Default + 'static> Assembled<C> {
         out.push_clip(crate::ops::rect_of(&self.states[0]));
         let n = C::NODE_COUNT;
         for (k, item) in self.instances.iter().enumerate() {
-            item.paint(&self.states[1 + k * n..1 + (k + 1) * n], 0, out);
+            crate::ops::paint_child(item, &self.states[1 + k * n..1 + (k + 1) * n], 0, out);
         }
         out.pop_clip();
     }

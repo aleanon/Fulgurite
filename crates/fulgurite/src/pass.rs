@@ -144,8 +144,11 @@ pub fn measure<W: Node + ?Sized>(
 /// `out` is a [`crate::Painter`], so this is equally the entry point
 /// for a host that collects a `DisplayList` (behind `alloc`) and for one that
 /// rasterises immediately and keeps nothing.
+///
+/// The root is painted through [`crate::ops::paint_child`], as every other
+/// node is by its parent, so its own opacity applies (M63/T63.4).
 pub fn paint<W: Node + ?Sized>(tree: &W, st: &[NodeState], out: &mut dyn Painter) {
-    tree.paint(st, 0, out);
+    crate::ops::paint_child(tree, st, 0, out);
 }
 
 /// Paint, then paint the overlays — `docs/plan-capabilities.md` T15.0.
@@ -173,7 +176,7 @@ pub fn paint_overlaid<W: Node + ?Sized, O: crate::overlay::OverlaySink>(
     ov.clear();
     {
         let mut d = Deferring::new(out, ov);
-        tree.paint(st, 0, &mut d);
+        crate::ops::paint_child(tree, st, 0, &mut d);
     }
 
     let mut done = 0;
@@ -191,8 +194,17 @@ pub fn paint_overlaid<W: Node + ?Sized, O: crate::overlay::OverlaySink>(
             // so no ancestor's clip applies — which is the point. A node
             // inside an arena is painted at its item-local index with its
             // item's states (M85/T85.6, `overlay_node`).
+            //
+            // **Through the fade it deferred with** (M63/T63.4): every
+            // ancestor's `Faded` and its own were in force then, and none
+            // of their calls runs now. The node's own fade is in it, so it
+            // is painted directly, not through `ops::paint_child`.
             if let Some((n, s, i)) = overlay_node(tree, st, at) {
-                n.paint(s, i, &mut d);
+                if crate::ops::HONOURS_OPACITY && at.fade != 0 {
+                    n.paint(s, i, &mut crate::display::Faded::new(&mut d, at.fade));
+                } else {
+                    n.paint(s, i, &mut d);
+                }
             }
         }
         done = upto;

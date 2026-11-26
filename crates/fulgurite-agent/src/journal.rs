@@ -214,7 +214,10 @@ fn measure_into(
         // off the end of `states` — see `crate::live_nodes`.
         if d.child_count == 0 && live[i] {
             let from = list.len();
-            tree.root.node(i).paint(tree.states, i, list);
+            // Through the helper its parent paints it by, so a leaf's own
+            // opacity is in its signature (M63/T63.4); an ancestor's is in
+            // the ancestor's, below.
+            fulgurite::ops::paint_child(tree.root.node(i), tree.states, i, list);
             *sum = list.hash_from(from);
             paints[i] = list.len() > from;
         }
@@ -245,7 +248,7 @@ fn measure_into(
         // chosen date was a change with no damage anywhere.
         if live[i] && owns_a_visible_part(tree, live, i) {
             let from = list.len();
-            tree.root.node(i).paint(tree.states, i, list);
+            fulgurite::ops::paint_child(tree.root.node(i), tree.states, i, list);
             sums[i] = list.hash_from(from);
             paints[i] = list.len() > from;
             continue;
@@ -260,6 +263,12 @@ fn measure_into(
             h = h.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(bits);
         }
         h = h.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(st.border_width as u64);
+        // M63/T63.4: the container's fade, which every command under it is
+        // painted through, so an ancestor-only opacity change damages the
+        // container's box: the journal paints each leaf at its own index,
+        // outside its ancestors' calls, and would otherwise see nothing.
+        let fade = fulgurite::ops::fade_of(st);
+        h = h.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(fade as u64);
         // M82/T82.3: the fill, as its index *and* the resolved entry, so
         // a palette swap that recolours a role-named stop changes the
         // signature though the index did not move.
@@ -271,7 +280,12 @@ fn measure_into(
         sums[i] = h;
         // What the derive's `paint` draws before recursing, and whether
         // any of it is visible: a transparent container draws nothing.
+        //
+        // A faded container counts as painting, though it may draw nothing
+        // itself: its fade is in every descendant's pixels, so a change of
+        // it is a change over its box.
         paints[i] = st.bg.3 > 0
+            || fade != 0
             || st.shadow > 0.0
             || (st.border_width > 0 && st.border_color.3 > 0)
             || entry.is_some();

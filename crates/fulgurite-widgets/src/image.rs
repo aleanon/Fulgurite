@@ -143,6 +143,8 @@ impl Node for Image {
         let size = resolve_self(limits, &me, self.source);
         st[i].size = size;
         st[i].constraints = limits;
+        // Its opacity, for its parent's `ops::paint_child` (M63/T63.4).
+        fulgurite::ops::record_fade(st, i, &me);
         size
     }
 

@@ -253,8 +253,8 @@ impl<A: Widget, B: Widget, const V: bool> Node for SplitPane<A, B, V> {
             return;
         }
         out.rounded_rect(r, s.bg, s.radius);
-        self.first.paint(st, i + Self::FIRST, out);
-        self.second.paint(st, i + Self::SECOND, out);
+        fulgurite::ops::paint_child(&self.first, st, i + Self::FIRST, out);
+        fulgurite::ops::paint_child(&self.second, st, i + Self::SECOND, out);
         // The divider last, so it is visible over either pane.
         let b = self.bar_at(self.length);
         let bar = if V {
@@ -627,7 +627,7 @@ impl<W: Widget, S: TextStorage> Node for Collapsible<W, S> {
             );
         }
         if self.open {
-            self.body.paint(st, i + Self::BODY, out);
+            fulgurite::ops::paint_child(&self.body, st, i + Self::BODY, out);
         }
     }
 
@@ -1084,10 +1084,10 @@ where
             return;
         }
         out.rounded_rect(r, s.bg, s.radius);
-        self.top_left.paint(st, i + Self::TL, out);
-        self.top_right.paint(st, i + Self::TR, out);
-        self.bottom_left.paint(st, i + Self::BL, out);
-        self.bottom_right.paint(st, i + Self::BR, out);
+        fulgurite::ops::paint_child(&self.top_left, st, i + Self::TL, out);
+        fulgurite::ops::paint_child(&self.top_right, st, i + Self::TR, out);
+        fulgurite::ops::paint_child(&self.bottom_left, st, i + Self::BL, out);
+        fulgurite::ops::paint_child(&self.bottom_right, st, i + Self::BR, out);
         // The dividers last, over the panes. The horizontal ones stop
         // at the vertical: they belong to their column, which is the
         // whole difference between this and two nested splits.

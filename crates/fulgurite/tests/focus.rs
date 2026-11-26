@@ -202,7 +202,7 @@ fn the_ring_costs_no_bytes_per_node() {
     // if `focus_ring` ever became an `f32` it would cost bytes again.
     // **84 since M82/T82.3**, for `background_fill` (`tests/cursor.rs`
     // prints the used bytes, 82 of 84 since M86/T86.1's `transition`).
-    // `NodeState` is **88 since M86/T86.1**, for `pointer_mix`, the
+    // `NodeState` is **88 since M86/T86.1**, for `paint_mix`, the
     // transition level — a `u16`, not the ring (`docs/results-transitions.md`).
     // `Style` is **96 since M63/T63.1**, for its size limits
     // (`Style::limits`), and **100 since M63/T63.2** for its margin

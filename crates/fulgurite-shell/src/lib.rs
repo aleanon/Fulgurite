@@ -213,7 +213,8 @@ fn sign_leaves(
     for (i, d) in table.iter().enumerate() {
         if d.child_count == 0 && live[i] {
             let from = list.len();
-            root.node(i).paint(states, i, list);
+            // As the journal does: a leaf's own fade in its sign (M63/T63.4).
+            fulgurite::ops::paint_child(root.node(i), states, i, list);
             out[i] = list.hash_from(from);
         }
     }

@@ -195,7 +195,7 @@ fn differs(a: &NodeState, b: &NodeState) -> Option<&'static str> {
         disabled,
         line_height,
         fill,
-        pointer_mix
+        paint_mix
     );
     None
 }
