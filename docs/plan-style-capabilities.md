@@ -721,6 +721,181 @@ and the journal's hash, each of which keys on it and is held red by name.
 **Injection:** make one `Painter` method provided rather than
 forwarded; its command keeps full alpha, and the gate names the kind.
 
+**Design 2026-11-26** (§8.3 item 17; nothing built, the figures below
+were taken on scratch edits at `d53afcc9` and reverted).
+
+- **Who applies it: a `Painter` wrapper, pushed where a child is painted,
+  not by the child.** A node's paint is entered from exactly one place,
+  its parent's call: the derive's per-child `d.paint(st, at, out)` (struct
+  and enum bodies), about 45 sites in hand-written containers
+  (`grep '\.paint(' crates/fulgurite-widgets/src`: `ScrollView`, `Glass`,
+  `Popup`, the veils, the choosers, the split panes, `Video`…), the arena loops
+  (`Repeat`, `List`, `Dyn`, `Assembled`, each item's root at index 0 of its
+  slice) and the pass's root call. All of them go through one new `ops`
+  helper: if the child's fade is 0 it calls the child exactly as today
+  (the hot arm keeps the static, inlined call, which T63.2 found must not
+  be split into two bodies); otherwise a `#[cold]`, out-of-line arm wraps
+  `out` in the fading wrapper and paints the child through `&dyn Node`.
+  The wrapper multiplies every colour's alpha by its own and forwards, so a
+  child at 0.5 inside a parent at 0.5 is a wrapper around a wrapper and
+  paints at 128 × 128 / 255 = 64, 0.25 (the gate's ±1/255). The two
+  rejected mechanisms: fading the node's own colours in `ops::record_painted`,
+  as `disabled` does (M57/A16), misses every colour a widget picks in its
+  own paint (a switch's knob, a checkbox's tick, a tint, a path), so it is
+  not opacity; and a required push/pop alpha on `Painter`, like
+  `push_clip`, puts an alpha stack in every leaf renderer, the firmware's
+  `Checksum` and `Band` included, and applies the alpha *below* `Recording`
+  (`Scaled(Recording(sink))`), so retention would hash unfaded colours and
+  an opacity change would damage nothing. The wrapper sits above `Deferring`,
+  `Scaled` and `Recording`, so everything below it sees the faded colour.
+- **Hit testing is not affected.** A node at opacity 0 is still hit, as in
+  CSS, and the derive's `bg.3 == 0` predicate reads the unfaded colour.
+  **The focus ring is not faded**: `driver::paint_focus_ring` paints it
+  after the tree, outside any subtree's call; the record keeps that.
+- **Each command kind** (the gate's list, §2.1's "every `Cmd` kind"):
+  `Rect`, `RoundedRect`, `StrokedRect`, `Text`, `Shadow` and `Line`
+  multiply their colour's alpha; `Path` its fill and its stroke; `Gradient`
+  every stop (`ops::fill` paints the fill table through `gradient`, so
+  fills fade with it); `Image` its tint's alpha, which both renderers
+  already multiply into each texel (`blit_image`'s `m(s[3], tint.3)`, the
+  GPU quad's `color: linear(tint)`). **`Glass` is forwarded unchanged**: it
+  samples what lies under it, a blur's output is not a colour, and scaling
+  the tint or the strengths would draw neither the panel nor the backdrop
+  at half. **The `Shader` bracket is forwarded unchanged** too: the program
+  is opaque bytes, so its output is not faded on the GPU, while the
+  fallback painted inside the bracket is ordinary commands and fades. Both
+  are stated in the rustdoc of the new field and fixed only by M64's layer
+  (§6.1). `PushClip`/`PopClip` carry no colour. **Overlapping children
+  double-blend**: a label at 0.5 over its card at 0.5 is 0.5 label + 0.25
+  card + 0.25 backdrop where a layer gives 0.5 label + 0.5 backdrop; §2.1's
+  known difference, which the gate pins on one overlapping pair so a later
+  layer shows up as a change.
+- **Popups.** The overlay phase paints a deferred node at its own index
+  (`pass::paint_overlaid`), outside every ancestor's call, so the fade in
+  force when it deferred would be lost. `Painter::defer` takes the fade as
+  a second argument (D4; the two callers, `popup.rs` and `veil.rs`, pass
+  0), the wrapper forwards the product, `Deferred` carries it (32 B on a
+  host with the byte added, measured: no growth) and phase 2 wraps the
+  repaint in it. `Deferring`'s `painting == Some(d)` must then compare the
+  node and the row only. The fallback if that costs: the wrapper refuses
+  every deferral, and a popup in a faded subtree paints inline, faded and
+  clipped (`defer`'s documented degradation).
+- **Caches.** Nothing below the wrapper keys on opacity, because it never
+  sees anything but the faded colour: `Recording` hashes the colour each
+  method is handed (a change of an ancestor's opacity re-signs every
+  descendant command, and its damage is their ink), `Cmd::hash_into` hashes
+  the command's stored colour, and the canvas's kept runs (`RunStore`) are
+  placements, keyed on text, size, weight, width, pitch and alignment, with
+  the colour applied at the blit. Paint walks the whole tree on every
+  painted frame, so a clean subtree under a restyled ancestor is repainted
+  through the new wrapper with no relayout; an opacity restyle marks only
+  its own node, whose layout stamps the byte. **The one consumer that does
+  not paint from the root is the agent's journal** (`journal.rs` paints each
+  leaf at its own index and signs a container from its state): it must
+  paint a leaf through the same helper (or a leaf's own opacity change is a
+  change `ui.lastDamage` never reports) and fold the fade into a
+  container's state signature, so an ancestor's change damages the
+  container's box. The gate's ancestor-only case (§8.3 item 17) runs both
+  through retention and through the journal.
+- **`Painter`'s 20 methods.** The new wrapper overrides 18: the six that
+  draw a colour and are required (`rect`, `text_spaced`, `rounded_rect`,
+  `shadow`, `stroked_rect`, `path`), the three required that carry none
+  (`push_clip`, `pop_clip`, `fills`), and nine of the eleven provided
+  (`line`, `gradient`, `image`, `glass`, `shader`, `shader_end`,
+  `clip_bounds`, `defer`, `in_arena`). `text` and `text_weighted` stay
+  provided, by the trait's own rule: they call `self.text_spaced`, which
+  fades. §8.3's "overrides all 20" is therefore 18 plus those two; the
+  injection set is the nine provided ones, each left inherited, and an
+  inherited one is wrong in its own way, so the gate compares the faded
+  list with the unfaded one **command by command, kind and geometry equal
+  and only the alpha changed**, not alpha alone: `line` and `image`
+  inherited drop the command; `gradient` turns into a faded `RoundedRect`
+  (right alpha, wrong kind); `glass` into a `RoundedRect` at
+  `GLASS_FALLBACK_ALPHA`; `shader` into a clip; `clip_bounds` answers
+  `None` and a viewport culls nothing (the gate compares the culled
+  count); `defer` refuses (the popup paints inline, the overlay list
+  stays empty); `in_arena` is lost (an item's deferral is recorded with a
+  main-table index). The existing test to extend is `tests/overlay.rs`'s
+  `deferring_forwards_every_command`. **No existing wrapper needs a new
+  method**, because none is added; the `defer` signature moves every
+  override of it (`Scaled`, `Recording`, `Deferring`). The bench's
+  `paint_sink.rs` forwarder inherits all eleven provided methods already;
+  it paints only rects, and is out of scope.
+- **Sizes, measured (K63.1, §8.6 Q2, Q3).** A byte in `Style`, a byte in
+  `NodeState` and an `Option<u8>` in `Patch`, all unconditional: on the
+  host `Style` **108 B** (106 of 108 used), `NodeState` **96** (96 of 96),
+  `Patch` **168** (in its last two tail bytes; a second `Option<u8>` makes
+  it 172); on `thumbv7em-none-eabihf` `Style` **104 → 108**, `NodeState`
+  96, `Patch` 168. So no host struct grows and no bound is passed, but the
+  target's `Style` is full (T63.3).
+- **Firmware, measured on `size` against `d53afcc9`** (`just firmware-delta
+  d53afcc9 print`, `scripts/check_text.sh`), bytes only, no code:
+
+  | shape | `firmware` | `_interactive` | `_bind` | `_cascade` | `_timer` | `_partial` | `.rodata` | headline |
+  |---|---:|---:|---:|---:|---:|---:|---:|---|
+  | all three unconditional | +60 | +76 | +70 | +60 | +70 | +62 | +0 | **1.23%** (fires) |
+  | `Style`'s byte under `rich-style` | +8 | +8 | +8 | +8 | +8 | +8 | +0 | 0.92% |
+  | `Style`'s and `NodeState`'s under `rich-style` | **+0** | +0 | +0 | +0 | +0 | +0 | +0 | **0.87%** |
+
+  The cascade delta is 2,258 B of 2,304 in all three (both binaries grow
+  alike). The paint-only firmware has 21 B left under the 1% (17,126 B
+  against 16,978 B ± 169 B), so **opacity cannot be honoured on the
+  firmware**: its byte alone fires the arm, and the code is of the order of
+  another wrapper (`Scaled` is 1,416 B of `firmware_partial` on `size`,
+  `scripts/check_text.sh`'s record line). The last shape is T63.3's
+  fallback: the firmware stores none and applies none, `Patch`'s
+  `Option<u8>` stays unconditional (+0, so a sheet lowers alike on both),
+  `Patch::apply_to` writes it only under `rich-style`, and a rule setting
+  it there is `W1010` (margin's off case). A firmware then loses opacity
+  entirely; its cascade apply arm does not exist, so `check_text.sh`'s
+  bound does not move.
+- **K63.2's host risk: `NodeState`'s last byte.** Read on the counters
+  (user-mode `cpu_core` instructions, pinned, `setarch -R`, two runs a
+  build, which repeat to within 0.0001%), with no code reading any field:
+
+  | row, iterations | parent `d53afcc9` | all three bytes | `NodeState`'s byte alone | `Style`'s and `Patch`'s alone |
+  |---|---:|---:|---:|---:|
+  | `crossover` `10/static`, 2 M | 7.607 G | +1.58% | +1.58% | +0.00% |
+  | `crossover` `either45/static`, 1 M | 9.184 G | +1.50% | +1.50% | +0.00% |
+  | `crossover` `1k/static`, 50 k | 18.831 G | +1.58% | +1.58% | +0.00% |
+  | `crossover` `1k/wrap+grid+stack`, 50 k | 17.885 G | +1.69% | +1.69% | +0.00% |
+  | `grid`, 20,001 forced `mark_all` frames | 38.010 G | +0.73% | +0.73% | +0.00% |
+  | `cascade` `k62.2 Named10 111 simple`, 20 k | 148.262 G | +0.06% | — | +0.06% |
+
+  Filling `NodeState`'s last tail byte, with nothing reading it, spends
+  1.5–1.7 of K63.2's 2 points on `crossover`; it was not attributed (a
+  `perf record` of `10/static` moves `Fixed::paint` and
+  `DisplayList::rect`, on too few samples to say why). **So the node's
+  fade goes in `NodeState::pointer_mix`'s bits 16–23**, which that field's
+  rustdoc says are always 0: no struct changes, and the control is the
+  last column. `ops::shaded` tests bit 15 alone, so it needs no mask;
+  nothing in the crates writes the field outside tests (T86.2's host table
+  was not built), so the writer to change is `ops::record_painted`, and
+  the field is renamed for what it holds (D4). Stored as a **fade**, 255
+  minus the alpha, in `Style` too, so a zeroed state is opaque, as `fill`
+  and `pointer_mix` are; `opacity: 0.5` lowers to fade 128.
+- **What a tree without opacity then pays, and where** (the code's cost,
+  unmeasured until built): one byte copy a node in `ops::record_painted`
+  (T63.3's lesson: a raw copy, never a decode, ideally in a store it
+  already makes); one byte load, compare and branch per child per painted
+  frame at every call site above, arena items included (`grid` paints a
+  label per cell through `List` and `Repeat`); one arm in
+  `Patch::apply_to` (the control's +0.06% on `cascade`). Nothing in
+  `Recording`, `Cmd::hash_into`, the kept runs or the renderers changes.
+  Each is held to the parent `d53afcc9` on the counters, ≤ +2% a row,
+  beside the control; T63.2's margin, the same shape (a check a child a
+  site), cost +1.2–3.8%, so a firing is plausible on the flow row, and the
+  per-site check is the first thing to move. **If K63.2 fires,** the
+  record's fallback is T63.2's: the helper's check behind a core feature
+  that nothing implies, opacity stored and not applied by default.
+- **Recommendation:** build it as above, host-only under `rich-style`,
+  with the fade in `pointer_mix`'s high bits. **No owner bound rises**:
+  `Style` stays 108 B on a host (106 used) and 104 on the target, `NodeState`
+  96 (95 used), `Patch` 168 (168 used, nothing left for any later field),
+  the cascade delta 2,258 of 2,604, K4 +0 and the paint-only headline 0.87%
+  on the bytes. What the owner gives up is opacity on the firmware.
+  `ALIASES`'s `opacity` row goes in the same commit (§7 item 5).
+
 ### T63.5 — gradient background
 
 `background: linear-gradient(<angle>, <stop>, …)` through
