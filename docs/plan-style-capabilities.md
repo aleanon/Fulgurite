@@ -444,7 +444,8 @@ and the journal's hash, each of which keys on it and is held red by name.
   `Deferring` forwarding `Start`, each named ("Scaled did not forward the
   alignment"; Deferring's "first difference at Some(5) … align: End became
   … align: Start"). `wire.rs`: the encoder dropping the byte, four tests
-  red. GPU (`parity.rs`, under lavapipe; the reference GPU not measured):
+  red. GPU (`parity.rs`, under lavapipe, and on the reference GPU on
+  2026-11-27 with the same figures, `docs/results-style-capabilities.md` §10):
   0 px over 8 (bound 2), ink ending at x 139 on both; the GPU handing
   `Start`, 462 px over 8, ink at 43. Device (`parity.rs`): the baked face,
   the band over a `TextPaint` and the canvas agree to 0 px on an `End` and
@@ -694,8 +695,8 @@ is un-ignored.
   alpha, "the partial repaint left 1200 pixels of the unfaded subtree
   behind". The lint (`sheet_lint.rs`): `OPACITY_HONOURED` on in every
   build, the off leg's finding gone. GPU (`parity.rs`,
-  `a_faded_frame_agrees_across_backends`, under lavapipe; the reference GPU
-  not measured): every region within its bound and the page at 0 px; the GPU
+  `a_faded_frame_agrees_across_backends`, under lavapipe, and on the
+  reference GPU on 2026-11-27, `docs/results-style-capabilities.md` §10): every region within its bound and the page at 0 px; the GPU
   handed the opaque frame, every region over (199 to 2,400 px over 8, bound
   2). Measured green: every kind at 0.5 inks 0.4994–0.5030 of its opaque
   amount (bound ±0.015), the glass panel 0 px changed, the double blend's
@@ -707,7 +708,8 @@ is un-ignored.
   journal, the lint's finding), and `dev-shape` runs the on legs.
 - **Found on the way (an `R-g-close` candidate, not fixed here):** a
   shadow's interior under a translucent card differs between the canvas and
-  the GPU, all inside the card's box (`docs/results-style-capabilities.md` §9, with its figures), which an
+  the GPU, all inside the card's box (`docs/results-style-capabilities.md` §9, with its figures; on
+  lavapipe only, since the reference GPU reads 0 px over 8 there), which an
   opaque card hides and no gate had put a translucent card over. Opacity
   makes it reachable, but a card with a half-alpha background shows it
   too; the faded parity case prints it and judges the rest of the region.
@@ -749,7 +751,8 @@ it). `display::SHADOW_COLOR` is the old hard-coded 30% black;
 `display::shadow_drop` and `display::shadow_ink` take the offset, so paint
 and retention's damage still share one function, and `Recording` signs
 the colour and offset. `Cmd::Shadow` did not change, so neither renderer
-did: a GPU parity case under lavapipe holds the canvas and the GPU to the
+did: a GPU parity case under lavapipe (and on the reference GPU,
+`docs/results-style-capabilities.md` §10) holds the canvas and the GPU to the
 shadow region's bound (0 px over 8). `ops::shadow` paints a node's own
 shadow for the derive, `Repeat` and the six widget paints with a panel; `Card`'s
 elevation stamps the look itself (`ops::stamp_shadow_look`).

@@ -716,13 +716,38 @@ Size figures, which load does not move:
 Each is an `R-g-close` candidate or a recorded limit; none was fixed by
 M63.
 
-- **The canvas and the GPU disagree on a shadow's interior under a
+- **The canvas and lavapipe disagree on a shadow's interior under a
   translucent card** (found by T63.4): a
   shadow's interior under a translucent card differs between the canvas and
   the GPU — 54 px over 8, worst 21 on lavapipe, all inside the card's box —
   which an opaque card hides and no gate had put a translucent card over.
   Opacity makes it reachable, but a card with a half-alpha background shows
   it too; the faded parity case prints it and judges the rest of the region.
+  **It does not reproduce on the reference GPU** (§10): the same case at
+  `6d538179` reads **0 px over 8, worst 2** on the RTX 4070, and 54 over 8,
+  worst 21, again on lavapipe in the same session. It is lavapipe's, not
+  the GPU renderer's.
+
+## 10. The GPU parity cases on the reference GPU (2026-11-27)
+
+Every M63 GPU parity case was run on lavapipe only, because the NVIDIA
+driver was not loaded. Re-run at `6d538179` on the NVIDIA GeForce RTX 4070
+(Vulkan, `DiscreteGpu`, driver 580.178.04), `cargo nextest run -p
+fulgurite-wgpu --test parity --no-capture`, load average 1.8 to 3.2 (the
+figures are pixel counts, which load does not move). Each case was then
+run on lavapipe in the same session (the Vulkan loader pointed at lavapipe, the
+EGL vendor list at nothing) for the comparison.
+
+| case (`crates/fulgurite-wgpu/tests/parity.rs`) | RTX 4070 | lavapipe, same session | bound |
+|---|---|---|---|
+| T63.6 `an_offset_coloured_shadow_agrees_across_backends` | 0 px over 8, worst 1; red over green at (139, 62): canvas 21, GPU 21 | the same | 2 |
+| T63.3 `an_alignment_reaches_both_backends`, `End` | 0 px over 8, worst 1; rightmost ink column 139 on both | the same | 2 |
+| T63.4 `a_faded_frame_agrees_across_backends`, every region | 0 px over 8 in each of 11 regions, worst 2; the page 0 px | 0 px over 8 in each, worst 21 (the shadow region's); the page 0 px | 2 (page 0) |
+| T63.4, the shadow interior under the translucent card (printed, not judged) | **0 px over 8, worst 2** | 54 px over 8, worst 21 | — |
+
+The whole `parity.rs` and `glass_parity.rs` pass on the RTX 4070 (33
+tests), as does the rest of the GPU crate's suite but one test, which
+`docs/results-gpu.md` ("The program's device and surface options") records.
 - **A same-bytes control moves the timings with no code.** Four unread
   bytes on the parent's `Style` moved the `cascade` bench's cycles
   (§5.3), eight moved `crossover` while the derive copied `Style` per node
