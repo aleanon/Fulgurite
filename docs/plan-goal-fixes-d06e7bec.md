@@ -3206,6 +3206,10 @@ R-g-gpu-13). Ceiling first; rule 2's default kill on each.
     - R-g-gpu-10: the second submission is +0.012 ms of a 0.044 ms
       small-damage 1080p frame (+27%); the blit with it +0.023, and four
       of them (the arm's injection) +0.092.
+      **Built 2026-11-28**: the draw's encoder is left pending and the
+      blit, `blit_to` or readback records into it, one submission a
+      frame (`tests/submissions.rs`, a count); −0.006 ms (−8%) of a draw
+      and its blit, outside the spread in four sessions of six.
     - R-g-gpu-13: a 64 B instance saves at most 0.038 to 0.040 ms of a
       1.1 ms 1080p text page (3.5%); **placing glyphs is 0.85 ms** of
       that frame's 1.02 ms CPU half, against 0.167 ms to walk and upload
@@ -4320,7 +4324,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-gpu-6 | S3 | T92.21 | fixed | `5b117774`; the default graph listed GLES, EGL and the web features; a Vulkan-only build lists 0 of each in 67 crates |
 | R-g-gpu-8 | S3 | T92.82 | open | T92.82 armed it at `f2850b59`: 66,355,200 B of scratch for one 240 by 60 panel at 4K; the capture-sized scratch needs a viewport offset per pass |
 | R-g-gpu-9 | S3 | T92.82 | open | arm taken 2026-11-27 on the RTX 4070 (`gpu_costs adapt`): `adapt` 190 costs +0.17 to +0.18 ms (+28%) of a full-screen 1080p LIQUID frame, outside the spread; the fix (the mean once per panel) is justified and not built |
-| R-g-gpu-10 | S4 | T92.82 | open | arm taken 2026-11-27 on the RTX 4070 (`gpu_costs blit`): the second submission is +0.012 ms (+27%) of a small-damage 1080p frame of 0.044, outside the spread; merging is justified and not built |
+| R-g-gpu-10 | S4 | T92.82 | open | arm taken 2026-11-27 on the RTX 4070 (`gpu_costs blit`): the second submission is +0.012 ms (+27%) of a small-damage 1080p frame of 0.044, outside the spread; merged 2026-11-28: one submission a frame (a count, `tests/submissions.rs`), −0.006 ms (−8%) of a draw and its blit, outside the spread in 4 sessions of 6 |
 | R-g-gpu-11 | S4 | T92.26 | fixed | `f2aa3a67`, `0c3fe1c3`, `d43c8aef`; a window without fontdue lists 0 font crates (bound 0), and a baked-face window's shot is 0 bytes off its frame |
 | R-g-gpu-12 | S4 | T92.81 | fixed | `14a16764`; frame latency defaults to 1, read live from both surfaces |
 | R-g-gpu-13 | S4 | T92.82 | open | profiled 2026-11-27 on the RTX 4070 (`gpu_costs instance`): a 64 B instance saves at most 0.038 to 0.040 ms (3.5%) of a 1.1 ms 1080p text page, outside its spread in 3 sessions of 4; placing glyphs is 0.85 ms of that frame's 1.02 ms CPU half; neither fix built |

@@ -925,7 +925,8 @@ brackets.
   the injection that adds four reads 4 × 0.023, so the arm resolves it.
   Merging the submissions saves the 0.012, not the blit. Justified by rule
   1 on this arm, **not built**: the present path is the window's, and
-  only a live gate shows it. It stays `open`.
+  only a live gate shows it. Built 2026-11-28 (below, "One submission a
+  frame").
 - **R-g-gpu-13 has two halves, and the instance size is the small one.**
   A 64 B instance would save at most 0.038 to 0.040 ms of a 1.09 to
   1.14 ms text page (3.4 to 3.6%), which is outside the frame's run
@@ -936,6 +937,51 @@ brackets.
   twenty times. **Neither was built**; it stays `open` with the profile
   the finding asked for.
 - A CPU rasteriser's timings for these arms are not recorded (§1's rule).
+
+### One submission a frame — R-g-gpu-10, 2026-11-28
+
+`Gpu::draw_regions` records the frame and leaves its encoder pending;
+`present`'s blit, `blit_to` and `read_rgba`'s copy record into it and
+submit once. Anything else submits it first (`Gpu::flush`): the next
+draw, before it writes its instances, since a `queue.write_*` lands
+before the next submission's commands; `wait`; and a resize. Every
+present arm that puts nothing on screen (a drop, Outdated, Lost, no
+surface) still submits it, so the target holds the frame for the retry.
+
+- **The gate is a count** (`tests/submissions.rs`, `Gpu::submissions`).
+  A draw alone 0 submissions (pending), a draw and `blit_to` 1, a draw
+  and `read_rgba` 1, a headless draw and `present` 1; two draws and a
+  readback 2, with both frames' pixels (1,536 red and 1,536 blue). With
+  the draw submitting its own encoder (the parent, injected): 1, 2, 2 and
+  1, and 3 for the pair, red by name. With no flush before a draw's
+  writes (injected): the first frame's 1,536 red px read 0, by name. A
+  headless present was one submission before as well, which is why the
+  count is taken through `blit_to`: the same pass into a caller's
+  texture.
+- **The time**, `gpu_costs blit`'s last row: the draw and its blit as two
+  submissions (`flush` between them, the parent's frame) against one, a
+  572×22 damage at 1080p, eight interleaved runs a side, the RTX 4070,
+  load 0.5 to 0.6, six sessions:
+
+  | session | two submissions | one submission | difference | spreads |
+  |---|---:|---:|---:|---|
+  | 1 | 0.081 (0.077..0.082) | 0.077 (0.075..0.078) | −0.004 ms (−4.5%) | overlap |
+  | 2 | 0.081 (0.071..0.093) | 0.080 (0.065..0.089) | −0.001 ms (−1.4%) | overlap |
+  | 3 | 0.071 (0.071..0.075) | 0.066 (0.065..0.070) | **−0.006 ms (−8.0%)** | apart |
+  | 4 | 0.072 (0.072..0.076) | 0.066 (0.066..0.070) | **−0.006 ms (−7.8%)** | apart |
+  | 5 | 0.071 (0.071..0.073) | 0.065 (0.065..0.067) | **−0.006 ms (−8.6%)** | apart |
+  | 6 | 0.071 (0.071..0.073) | 0.065 (0.065..0.067) | **−0.006 ms (−8.4%)** | apart |
+
+- **The kill rule (rule 2's default) holds**: the merged side is faster
+  in all six sessions and outside the other's spread in four. The saving,
+  0.006 ms, is half the 0.012 the measuring pass read for a second empty
+  submission; in these sessions that ceiling row itself read +0.001 and
+  +0.007 ms, inside its spread, so the small frame's figures drift with
+  the card's clocks from session to session, and the interleaved pair is
+  the one to read.
+- **Live**: `just gpu-parity` on `:73` (the window's own present, with 0
+  and 2 dropped presents: 0 px differ from the presented frame) and `just
+  device-lost` pass on the RTX 4070.
 
 ## 5b. When the GPU *loses* — the crossover
 

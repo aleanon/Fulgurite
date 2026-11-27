@@ -443,6 +443,19 @@ pub struct Gpu {
     /// What the atlases have had to do since this renderer was made — M51
     /// (R9-F1). See [`AtlasStats`].
     atlas_stats: AtlasStats,
+    /// **The frame's commands, recorded and not yet submitted** — M92/T92.82
+    /// (R-g-gpu-10). [`Gpu::draw_regions`] leaves its encoder here, and
+    /// what consumes the frame records into it and submits once:
+    /// [`Gpu::present`]'s blit, [`Gpu::blit_to`], [`Gpu::read_rgba`]'s
+    /// copy. A presented frame was two encoders and two submissions; it
+    /// is one of each. Anything that writes the queue or reads the target
+    /// outside that path submits this first ([`Gpu::flush`]), because a
+    /// `queue.write_*` lands before the next submission's commands: a
+    /// second draw writing its instances while the first frame's passes
+    /// still waited here would draw the first frame with the second's.
+    pending: Option<wgpu::CommandEncoder>,
+    /// Queue submissions this renderer has made ([`Gpu::submissions`]).
+    submits: u64,
     /// The largest atlas, glyph or image, this device can hold:
     /// `max_texture_dimension_2d` of its limits.
     max_atlas: u32,
@@ -1590,6 +1603,8 @@ impl Gpu {
             #[cfg(debug_assertions)]
             drop_first: std::env::var("FULGURITE_GPU_DROP_FIRST").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
             atlas_stats: AtlasStats { glyph_size: glyph_start, ..AtlasStats::default() },
+            pending: None,
+            submits: 0,
             max_atlas,
             frame: FrameScratch::default(),
             #[cfg(feature = "shader")]
@@ -1753,6 +1768,8 @@ impl Gpu {
         if self.size == (width, height) {
             return;
         }
+        // The pending frame goes to the target it was recorded against.
+        self.flush();
         if past {
             eprintln!(
                 "fulgurite: the GPU target is clamped to {width}x{height}, the device's texture limit of {limit}"
@@ -1928,6 +1945,8 @@ impl Gpu {
         if self.ctx.is_lost() {
             return;
         }
+        // The last frame's commands before this one's uploads (`pending`).
+        self.flush();
         // An atlas that fills is reset and the frame is built again from
         // an empty one; a glyph set that does not fit an empty glyph
         // atlas grows it and is built again, once per doubling, up to the
@@ -2805,6 +2824,8 @@ impl Gpu {
     /// scissor, and the shapes pipeline resumes. Glass and shader splits
     /// are one list in paint order.
     fn submit(&mut self, fr: &FrameScratch) {
+        // Before this frame writes a buffer (`pending`'s rule).
+        self.flush();
         let (quads, grads, mats, splits) = (&fr.quads[..], &fr.grads[..], &fr.mats[..], &fr.splits[..]);
         #[cfg(feature = "shader")]
         let shading = splits.iter().any(|s| matches!(s, Split::Shader { .. }));
@@ -2952,7 +2973,38 @@ impl Gpu {
             }
         }
         run(&mut enc, &self.target_view, SRC_SCRATCH_A, at..quads.len() as u32);
-        self.queue.submit([enc.finish()]);
+        // Left for what consumes the frame to record into and submit
+        // (`pending`, R-g-gpu-10).
+        self.pending = Some(enc);
+    }
+
+    /// **Submit what is recorded and not yet submitted** — M92/T92.82
+    /// (R-g-gpu-10). [`Gpu::draw_regions`] records a frame and leaves it
+    /// for [`Gpu::present`], [`Gpu::blit_to`] or [`Gpu::read_rgba`] to
+    /// submit with their own commands, one submission a frame. A caller
+    /// that draws and then uses the device itself (its own submission
+    /// reading anything this renderer drew) flushes first; [`Gpu::wait`]
+    /// does. A no-op when nothing is pending.
+    pub fn flush(&mut self) {
+        if let Some(enc) = self.pending.take() {
+            self.queue.submit([enc.finish()]);
+            self.submits += 1;
+        }
+    }
+
+    /// The pending frame's encoder to record into, or a new one.
+    fn encoder(&mut self, label: &'static str) -> wgpu::CommandEncoder {
+        self.pending.take().unwrap_or_else(|| {
+            self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(label) })
+        })
+    }
+
+    /// **How many queue submissions this renderer has made** — M92/T92.82
+    /// (R-g-gpu-10): a draw and the present, blit or readback after it are
+    /// one. A count, for `tests/submissions.rs`, so the claim is not a
+    /// timing.
+    pub fn submissions(&self) -> u64 {
+        self.submits
     }
 
     /// Group 1 again, from the target and whichever scratch exists.
@@ -2973,7 +3025,11 @@ impl Gpu {
     /// meant to go and do the next frame's layout while the device
     /// draws. A benchmark that did not wait would be timing the queue
     /// submission and reporting it as a render.
-    pub fn wait(&self) {
+    ///
+    /// Submits a pending frame first ([`Gpu::flush`]): a wait is for what
+    /// was drawn.
+    pub fn wait(&mut self) {
+        self.flush();
         let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
     }
 
@@ -2996,10 +3052,18 @@ impl Gpu {
     /// renderer, which a dropped frame's retry would keep trying.
     pub fn present(&mut self) -> Result<bool, DeviceLost> {
         if let Some(lost) = self.ctx.lost() {
+            // Nothing recorded on a lost device can be submitted to use.
+            self.pending = None;
             return Err(lost);
         }
         self.ctx.count_present();
-        let Some(surface) = &self.surface else { return Ok(true) };
+        // **Every arm that puts nothing on screen still submits the frame**
+        // (R-g-gpu-10): the target must hold it, which is what the
+        // dropped-frame retry above relies on.
+        if self.surface.is_none() {
+            self.flush();
+            return Ok(true);
+        }
         #[cfg(debug_assertions)]
         if self.drop_first > 0 {
             // The Outdated arm below, taken on purpose (FULGURITE_GPU_DROP_FIRST).
@@ -3007,28 +3071,41 @@ impl Gpu {
             // presents the window attempted.
             self.drop_first -= 1;
             eprintln!("fulgurite: FULGURITE_GPU_DROP_FIRST: present dropped ({} left)", self.drop_first);
-            surface.configure(&self.device, &self.config);
+            self.flush();
+            if let Some(surface) = &self.surface {
+                surface.configure(&self.device, &self.config);
+            }
             return Ok(false);
         }
         use wgpu::CurrentSurfaceTexture as Cst;
-        let frame = match surface.get_current_texture() {
+        let got = match &self.surface {
+            Some(surface) => surface.get_current_texture(),
+            None => unreachable!("checked above"),
+        };
+        let frame = match got {
             // Suboptimal is still a frame, and refusing to draw it is
             // how a window goes black after a monitor change.
             Cst::Success(f) | Cst::Suboptimal(f) => f,
             Cst::Outdated | Cst::Lost => {
                 // The window changed under us. Reconfigure, and tell the
                 // caller the frame did not reach the screen.
-                surface.configure(&self.device, &self.config);
+                self.flush();
+                if let Some(surface) = &self.surface {
+                    surface.configure(&self.device, &self.config);
+                }
                 return Ok(false);
             }
             // A device destroyed under the surface answers here before the
             // lost callback has necessarily run.
-            _ => return self.ctx.lost().map_or(Ok(false), Err),
+            _ => {
+                self.flush();
+                return self.ctx.lost().map_or(Ok(false), Err);
+            }
         };
         let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let mut enc = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("present") });
+        // **The frame's own encoder** (R-g-gpu-10): the shapes passes
+        // `draw` recorded, then the blit, then one submission.
+        let mut enc = self.encoder("present");
         {
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("blit"),
@@ -3051,6 +3128,7 @@ impl Gpu {
             pass.draw(0..3, 0..1);
         }
         self.queue.submit([enc.finish()]);
+        self.submits += 1;
         self.queue.present(frame);
         Ok(true)
     }
@@ -3059,8 +3137,10 @@ impl Gpu {
     /// (R-g-gpu-3): what [`Gpu::present`] does to a swapchain image, into
     /// `view`, whose texture is `format` and was made with
     /// `RENDER_ATTACHMENT` on this renderer's device. The blit pipeline for
-    /// `format` is the context's, made on first use. One encoder and one
-    /// submission; nothing waits.
+    /// `format` is the context's, made on first use. Recorded into the
+    /// frame [`Gpu::draw_regions`] left pending, and submitted with it:
+    /// one submission for the draw and the blit (R-g-gpu-10); nothing
+    /// waits.
     ///
     /// For a program that owns its device ([`GpuContext::from_device`]) and
     /// composes the frame into its own scene. Nothing is drawn on a lost
@@ -3070,9 +3150,8 @@ impl Gpu {
             return;
         }
         let pipeline = self.ctx.blit_for(format);
-        let mut enc = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("blit to a caller's view") });
+        // Into the pending frame's encoder, as `present` does (R-g-gpu-10).
+        let mut enc = self.encoder("blit to a caller's view");
         {
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("blit to a caller's view"),
@@ -3092,6 +3171,7 @@ impl Gpu {
             pass.draw(0..3, 0..1);
         }
         self.queue.submit([enc.finish()]);
+        self.submits += 1;
     }
 
     /// The target, as RGBA8 — the same layout as
@@ -3128,9 +3208,8 @@ impl Gpu {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let mut enc = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("readback") });
+        // After the pending frame's passes, in its encoder (R-g-gpu-10).
+        let mut enc = self.encoder("readback");
         enc.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture: &self.target,
@@ -3149,6 +3228,7 @@ impl Gpu {
             wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
         );
         self.queue.submit([enc.finish()]);
+        self.submits += 1;
 
         let slice = staging.slice(..);
         let (tx, rx) = std::sync::mpsc::channel();

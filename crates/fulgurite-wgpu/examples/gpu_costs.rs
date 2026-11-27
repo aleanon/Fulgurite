@@ -22,11 +22,13 @@
 //!   `adapt` 190 (the preset's) against 0, full screen at 1080p and a
 //!   400×200 panel at 720p.
 //! - `blit` (R-g-gpu-10): a 1080p frame drawn under a one-line damage,
-//!   then the same with [`Gpu::blit_to`] in its own encoder and
-//!   submission, which is what [`Gpu::present`] adds to every presented
-//!   frame. The difference is the ceiling of merging the two
-//!   submissions: the blit itself stays. `GPU_COSTS_BLITS=n` puts n of
-//!   them on that side, the arm's injection.
+//!   then the same with [`Gpu::blit_to`] after it, which is what
+//!   [`Gpu::present`] adds to every presented frame. `GPU_COSTS_BLITS=n`
+//!   puts n of them on that side, the arm's injection. The second
+//!   submission alone (an empty one after the draw) is the ceiling of
+//!   merging; the last row is the merge itself, the draw and the blit as
+//!   two submissions ([`Gpu::flush`] between them, the parent's frame)
+//!   against one.
 //! - `instance` (R-g-gpu-13): a full 1080p page of text, its `draw` alone
 //!   (instance building and upload, returned at the submit) and with the
 //!   wait; then the upload the 96 B instance costs against a 64 B one,
@@ -325,8 +327,39 @@ fn blit() {
         ),
         "draw",
         &mut a,
-        &format!("draw + {blits} blit_to (each its own submission)"),
+        &format!("draw + {blits} blit_to (the first in the draw's submission, any more each its own)"),
         &mut b,
+    );
+    // **The fix's own arm** (R-g-gpu-10): the frame and its blit as two
+    // submissions, as every presented frame was (`Gpu::flush` between
+    // them), against one (the draw left pending, the blit recorded into
+    // it), interleaved.
+    let consumed = |g: &mut Gpu, split: bool| {
+        let mut v: Vec<f64> = (0..FRAMES)
+            .map(|_| {
+                ms(|| {
+                    g.draw(&list, Some(damage), None);
+                    if split {
+                        g.flush();
+                    }
+                    g.blit_to(&view, format);
+                    g.wait();
+                })
+            })
+            .collect();
+        median(&mut v)
+    };
+    let (mut split, mut merged) = (Vec::new(), Vec::new());
+    for _ in 0..RUNS {
+        split.push(consumed(&mut g, true));
+        merged.push(consumed(&mut g, false));
+    }
+    judge(
+        "blit: the merge",
+        "draw + blit_to, two submissions",
+        &mut split,
+        "one submission",
+        &mut merged,
     );
     // **What merging the two submissions saves** is the second one, not
     // the blit, which a merged command buffer still encodes: an empty
