@@ -49,7 +49,7 @@ launches at 8.5 to 11.3 (T92.50's own were at 7 to 9).
 | | idle RSS | 16,256 kB | under 17,604 kB | 16,280 kB (16,276 / 16,404 / 16,280) | yes |
 | GPU-only desktop (`desktop,gpu`) | `.text` | 6,353,942 B | under the default, 2,865,142 B, as T92.5 wrote it; under the gpu build with the presenter, 6,838,598 B, as T92.22 asks | 6,679,030 B | no as written; **yes** against the gpu build (−159,568 B) |
 | | crate count | 118 | under 92 as written; under 130 against the gpu build | 126 | no as written; **yes** against the gpu build (−4) |
-| | idle RSS, GPU in use | not measured | the gpu build with the software presenter | **not measured** | — |
+| | idle RSS, GPU in use | not measured | the gpu build with the software presenter, 190,392 kB on the RTX 4070 (2026-11-27) | 190,076 kB (223,440 / 190,076 / 190,048), at `6d538179` on the RTX 4070 ("The GPU row on the reference GPU", below) | **yes** (−316 kB) |
 | default desktop | `.text` | 2,859,238 B | 2,916,422 B | 2,865,142 B | yes |
 | | crate count | 99 | 99 | 92 | yes |
 | | idle RSS | 27,576 kB | 28,127 kB | 17,604 kB (17,604 / 17,640 / 17,484) | yes |
@@ -73,11 +73,13 @@ launches at 8.5 to 11.3 (T92.50's own were at 7 to 9).
 - **The GPU-only row is judged against the gpu build with the presenter**,
   as T92.22's note below asks, since no trimming can bring a build that
   holds the GPU renderer under the software-only default. Its idle RSS
-  with the GPU in use is not measured: the NVIDIA driver was not loaded
-  (`nvidia-smi` fails), so only lavapipe enumerates, and a software
-  rasteriser's footprint is not recorded in the GPU's place. The gpu
-  build forced onto the software canvas idles at 18,200 kB (18,200 /
-  18,220 / 18,148), 596 kB over the default.
+  with the GPU in use was not measured at the close: the NVIDIA driver
+  was not loaded (`nvidia-smi` fails), so only lavapipe enumerated, and a
+  software rasteriser's footprint is not recorded in the GPU's place. The
+  gpu build forced onto the software canvas idles at 18,200 kB (18,200 /
+  18,220 / 18,148), 596 kB over the default. **It was measured on
+  2026-11-27** on the RTX 4070 and holds against the gpu build ("The GPU
+  row on the reference GPU", below).
 - **The windowing sets' clean build times**, owed since T92.20
   ("Clean build time, by windowing set" below): X11 only 8.1 s median
   (8.1 to 8.4), Wayland only 8.3 s (8.1 to 8.3), both without the
@@ -390,6 +392,32 @@ so. On `.text` and crates that comparison is below. **On RSS it was not
 taken**: the reference GPU's driver was not loaded on 2026-11-19 either,
 and a GPU-only build has no software canvas to be forced onto, so it has
 no second reading.
+
+### The GPU row on the reference GPU (2026-11-27)
+
+**Measured at `6d538179`** on the NVIDIA GeForce RTX 4070 (Vulkan,
+`DiscreteGpu`, driver 580.178.04), `DISPLAY=:73 just consumers size rss`:
+a private Xephyr display, which the NVIDIA Vulkan driver presents to,
+load average 1.1 to 0.8. Each GPU launch's backend line names the RTX
+(`gpu (NVIDIA GeForce RTX 4070 (Vulkan, DiscreteGpu)), shared context (1
+surface), surface Bgra8Unorm, AutoVsync, latency 1`).
+
+| build | idle `VmRSS`, median of 3 | launches (kB) |
+|---|---:|---|
+| gpu (`--features gpu`), GPU in use | 190,392 kB (185.9 MB) | 223,700 / 190,392 / 190,192 |
+| **gpu-only (`desktop,gpu`), GPU in use** | **190,076 kB (185.6 MB)** | 223,440 / 190,076 / 190,048 |
+| gpu, forced onto the software canvas | 18,204 kB | 18,204 / 18,224 / 18,168 |
+| default, for scale | 17,544 kB | 17,432 / 17,544 / 17,548 |
+
+- **The GPU-only row holds against the gpu build with the presenter**,
+  the ceiling T92.22 asks for: 316 kB under it, and under that build's
+  smallest launch. That is the presenter's resident share; the context
+  is the rest, as `docs/results-gpu.md` §5 says.
+- The first launch of each build reads about 33 MB more than the other
+  two, and the median sets it aside.
+- The same run printed this commit's `.text` (gpu-only 6,715,942 B, the
+  gpu build 6,875,542 B, so the presenter is 159,600 B); those are not the
+  close's figures and are not re-judged here.
 
 ### Default desktop
 

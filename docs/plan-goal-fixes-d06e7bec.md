@@ -455,7 +455,9 @@ each figure citing the doc that owns it:
     no feature drops anything. The nearest GPU-only build is 2.39 times
     the default's `.text` and has 36 more crates.
   - **The GPU row's idle RSS was not measured**: the reference GPU's
-    driver was not loaded. T92.100 owes it.
+    driver was not loaded. T92.100 owed it; it was taken on 2026-11-27,
+    190,076 kB against the gpu build's 190,392 kB
+    (`docs/results-consumers.md`, "The GPU row on the reference GPU").
   - **One ceiling as stated here cannot be met.** A GPU-only build's
     RSS cannot come "strictly under the default desktop's figure",
     because an opened context costs about 174 MB
@@ -3802,7 +3804,10 @@ are worth doing either way.
     156. Every size, count and memory figure holds its ceiling. The
     GPU-only row holds against the gpu build with the presenter, as
     T92.22 asked, and not against the default as T92.5 wrote it; its
-    GPU-in-use RSS is not measured (the NVIDIA driver was not loaded).
+    GPU-in-use RSS was not measured (the NVIDIA driver was not loaded).
+    Measured 2026-11-27 on the RTX 4070, it holds: 190,076 kB against
+    the gpu build's 190,392 kB (`docs/results-consumers.md`, "The GPU row
+    on the reference GPU").
   - The windowing sets' clean build times, owed since T92.20, are taken,
     each build started under a load of 1.0.
   - **Fixed on the way**, one commit each: R-g-close-62 (`7aca0df5`,
