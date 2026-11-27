@@ -123,6 +123,12 @@ struct VsOut {
     @location(4) params: vec4<f32>,
     @location(5) uv: vec4<f32>,
     @location(6) @interpolate(flat) kind: u32,
+    // **A glass panel's adaptive-tint mean, once per panel** (M92/T92.82,
+    // R-g-gpu-9): the 6x6 grid over the panel's own rect, sampled here in
+    // the vertex stage rather than by every fragment, since it depends on
+    // the panel and not on the pixel. Flat, so every fragment reads the
+    // provoking vertex's value bit for bit. Zero for everything else.
+    @location(7) @interpolate(flat) mean: vec3<f32>,
 };
 
 @vertex
@@ -150,6 +156,20 @@ fn vs(@builtin(vertex_index) vi: u32, inst: Instance) -> VsOut {
     out.params = inst.params;
     out.uv = inst.uv;
     out.kind = inst.kind;
+    out.mean = vec3(0.0);
+    // A glass quad with `adapt` set carries the panel's primary rect in
+    // `color` (unused by glass otherwise) and its adapt in `params.y`;
+    // `uv` is the capture's rect, `tap`'s clamp.
+    if (inst.kind == KIND_GLASS && inst.params.y > 0.0) {
+        var acc = vec3(0.0);
+        for (var gy = 0u; gy < 6u; gy = gy + 1u) {
+            for (var gx = 0u; gx < 6u; gx = gx + 1u) {
+                let f = (vec2(f32(gx), f32(gy)) + vec2(0.5)) / 6.0;
+                acc = acc + tap(mix(inst.color.xy, inst.color.zw, f), inst.uv);
+            }
+        }
+        out.mean = acc / 36.0;
+    }
     return out;
 }
 
@@ -507,16 +527,11 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
                 // compute a different colour from an unclipped one.
                 // Sampled on a grid rather than summed, because the
                 // field it reduces has already been blurred — the CPU
-                // sums every pixel of a buffer it owns, which a fragment
-                // shader does not have.
-                var acc = vec3(0.0);
-                for (var gy = 0u; gy < 6u; gy = gy + 1u) {
-                    for (var gx = 0u; gx < 6u; gx = gx + 1u) {
-                        let f = (vec2(f32(gx), f32(gy)) + vec2(0.5)) / 6.0;
-                        acc = acc + tap(mix(m.prim.xy, m.prim.zw, f), src);
-                    }
-                }
-                let lum = dot(acc / 36.0, vec3(0.299, 0.587, 0.114));
+                // sums every pixel of a buffer it owns, which a shader
+                // does not have. **Taken once per panel, in `vs`**
+                // (`VsOut::mean`, R-g-gpu-9): it was 36 taps in every
+                // fragment for one value.
+                let lum = dot(in.mean, vec3(0.299, 0.587, 0.114));
                 let l = clamp(lum, 0.0, 1.0);
                 tint = mix(m.tint, m.tint2, l * l * (3.0 - 2.0 * l) * m.p2.y);
             }

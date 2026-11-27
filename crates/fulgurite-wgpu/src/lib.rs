@@ -1103,9 +1103,16 @@ impl GpuContext {
                 texture_entry(6),
             ],
         });
+        // **Read by the vertex stage as well** (M92/T92.82, R-g-gpu-9): a
+        // glass panel's adaptive-tint mean is sampled once per vertex,
+        // not once per fragment.
+        let vertex_too = |mut e: wgpu::BindGroupLayoutEntry| {
+            e.visibility = wgpu::ShaderStages::VERTEX_FRAGMENT;
+            e
+        };
         let src_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("fulgurite glass source"),
-            entries: &[texture_entry(0), sampler_entry(1)],
+            entries: &[vertex_too(texture_entry(0)), vertex_too(sampler_entry(1))],
         });
         let blit_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("fulgurite blit binds"),
@@ -2375,11 +2382,16 @@ impl Gpu {
                         p3: [(rim * 3.0).max(4.0), morphing as u32 as f32, rad, 0.0],
                     });
                     let glass = out.len() as u32;
+                    // **The adaptive tint's inputs for the vertex stage**
+                    // (M92/T92.82, R-g-gpu-9): the primary rect in `color`,
+                    // which glass does not otherwise read, and `adapt` in
+                    // `params.y`, so `vs` takes the panel's mean once.
+                    let adapt = m.adapt as f32 / 255.0;
                     out.push(Quad {
                         rect: *rect,
                         clip: r,
-                        color: [0.0; 4],
-                        params: [rad, 0.0, 0.0, (mats.len() - 1) as f32],
+                        color: if adapt > 0.0 { prim } else { [0.0; 4] },
+                        params: [rad, adapt, 0.0, (mats.len() - 1) as f32],
                         uv: src,
                         kind: KIND_GLASS,
                         _pad: [0; 3],

@@ -917,8 +917,8 @@ brackets.
   LIQUID frame, 28%, outside the spread in both sessions. On a
   toolbar-sized panel at 720p it is 0.01 ms (9 to 10%), inside the spread
   in one session and outside in the other. By rule 1 the fix is justified
-  (the mean once per panel); **it was not built** (this pass measured), so
-  the finding stays `open` with its arm taken.
+  (the mean once per panel); **it was not built** (this pass measured).
+  Built 2026-11-28 (below, "The adaptive tint once per panel").
 - **R-g-gpu-10's second submission is 0.012 ms of every presented
   frame**, outside the spread of a small-damage frame that costs 0.044 ms,
   so it is 27% of such a frame. The blit with its submission is 0.023 ms;
@@ -937,6 +937,52 @@ brackets.
   twenty times. **Neither was built**; it stays `open` with the profile
   the finding asked for.
 - A CPU rasteriser's timings for these arms are not recorded (§1's rule).
+
+### The adaptive tint once per panel — R-g-gpu-9, 2026-11-28
+
+The panel's mean over its primary rect, the 6×6 grid the fragment
+stage took for every pixel, is taken in the vertex stage
+(the vertex output `mean`, flat, in `shader.wgsl`): four invocations of 36 taps a panel, where there
+were 36 a fragment. The glass quad carries the primary rect in `color`,
+which glass did not read, and `adapt` in `params.y`; the capture's
+texture and sampler (group 1) are visible to the vertex stage. The taps
+are the same, so the value is.
+
+- **Parity is unchanged**: `glass_parity`'s B1 (LIQUID with dispersion
+  and `adapt` engaged over a bright backdrop) reads 0 of 24,000 panel px
+  over 8, worst 3, on the RTX 4070; on lavapipe (the Vulkan-only build)
+  and on Mesa's GL (llvmpipe) the suite passes, B1 worst 4 on GL. With
+  the vertex stage not taking the mean (injection: its condition
+  `false`, so every panel tints from a mean of 0): **23,381 of 24,000 px
+  over 8 (97.4%), worst 73**, red by name.
+- **The time**, `gpu_costs adapt`, eight interleaved runs a side, the RTX
+  4070, load 0.4 to 0.7. Before, at the parent, two sessions the same
+  hour; after, three:
+
+  | arm | `adapt` 0 | `adapt` 190 | difference | spreads |
+  |---|---:|---:|---:|---|
+  | full-screen LIQUID @1080p, before | 0.653 (0.498..0.985) | 0.822 (0.676..0.997) | +0.169 ms (+25.9%) | overlap |
+  | the same, before | 0.609 (0.455..0.661) | 0.774 (0.612..0.803) | +0.165 ms (+27.0%) | overlap |
+  | **the same, after** | 0.653 (0.495..0.658) | 0.659 (0.504..0.932) | **+0.006 ms (+0.9%)** | overlap |
+  | the same, after | 0.606 (0.453..0.610) | 0.615 (0.461..0.620) | +0.009 ms (+1.5%) | overlap |
+  | the same, after | 0.605 (0.452..0.607) | 0.612 (0.460..0.622) | +0.007 ms (+1.1%) | overlap |
+  | 400×200 panel @720p, before | 0.106 (0.106..0.111) | 0.116 (0.116..0.122) | +0.010 ms (+9.2%) | apart |
+  | the same, before | 0.106 (0.106..0.107) | 0.116 (0.116..0.121) | +0.010 ms (+9.5%) | apart |
+  | **the same, after** | 0.107 (0.107..0.109) | 0.113 (0.113..0.116) | **+0.006 ms (+5.3%)** | apart |
+  | the same, after | 0.108 (0.108..0.111) | 0.114 (0.113..0.117) | +0.006 ms (+5.4%) | apart |
+  | the same, after | 0.107 (0.107..0.110) | 0.113 (0.113..0.116) | +0.006 ms (+5.4%) | apart |
+
+- **The kill rule (rule 2's default) holds**: the `adapt` 190 frame
+  moved from 0.774 to 0.822 ms to 0.612 to 0.659, and the adaptive
+  tint's cost on a full-screen panel from +0.17 ms, **28%** of the frame
+  (the measuring pass's sessions, apart), to +0.006 to +0.009 ms, inside
+  `adapt` 0's spread in all three sessions. In this hour's "before"
+  sessions the full-screen pair's spreads overlapped on a slow outlier
+  run each, so the measuring pass's two apart sessions and these medians
+  are the comparison. On the small panel +0.006 ms stays, outside the
+  spread: the tint's own mix and the four vertex invocations' taps, a
+  fixed cost per panel.
+- **Live**: `just gpu-parity` on `:73` green on the RTX 4070.
 
 ### One submission a frame — R-g-gpu-10, 2026-11-28
 
