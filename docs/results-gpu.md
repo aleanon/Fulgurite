@@ -767,16 +767,55 @@ beside `VmRSS`; it was the same in all three launches of each build.
 - The first launch of each new binary reads about 33 MB more than the
   other two; the median sets it aside.
 - **`GpuApis::GLES` alone opens no device on this card (R-g-close-80).**
-  `own_device.rs`'s `the_options_choose_the_graphics_api` fails here: "no
-  adapter for GpuApis(2), which this build compiled in". The GL adapter
-  enumerates ("NVIDIA GeForce RTX 4070/PCIe/SSE2 (Gl)", `Other`, 16
-  storage buffers a stage), but wgpu 30 opens a GL 3.3 context on
-  NVIDIA's EGL, and its own indirect-validation pipeline then fails
-  ("The selected version doesn't support Features(BUFFER_STORAGE |
-  COMPUTE_SHADER | DYNAMIC_ARRAY_SIZE)"), so `request_device` answers
-  `Device(Lost)` with or without our limits. The test was written on the
-  lavapipe machine, where GL was Mesa's. `just gpu` fails on it; the
-  other 56 of the crate's tests pass on the RTX.
+  The next section says why, and what `just gpu` does about it.
+
+### NVIDIA's GL is a known limit — R-g-close-80, 2026-11-28
+
+`own_device.rs`'s `the_options_choose_the_graphics_api` failed on the RTX
+4070: "no adapter for GpuApis(2), which this build compiled in". The GL
+adapter enumerates ("NVIDIA GeForce RTX 4070/PCIe/SSE2 (Gl)", `Other`),
+and nothing this crate can set lets it run the renderer.
+
+- **The cause is the context wgpu asks for.** wgpu-hal 30.0.1's EGL path
+  requests an OpenGL **3.3 core** context, with no way to ask for more
+  (its `gles/egl.rs` asks major version 3, minor 3; wgpu's GL backend
+  options set only a GLES minor version). NVIDIA's EGL gives exactly that:
+  the GL version string "3.3.0 NVIDIA 580.178.04", the shading language
+  version "3.30 NVIDIA via Cg compiler" (a probe outside the workspace, wgpu
+  30.0.1, `RUST_LOG=wgpu_hal=debug`). Mesa's EGL, asked the same, answers
+  "4.5 (Core Profile)", which is why the test passed on the lavapipe
+  machine.
+- **GLSL 330 has no storage buffers.** wgpu still reports 16 storage
+  buffers a stage and the fragment-storage downlevel flag for that context,
+  so `accept_adapter` cannot tell.
+- **Turning wgpu's indirect-call validation off does not help.** With
+  wgpu's indirect-call validation flag removed from the instance, the
+  device opens (that validation's compute pipeline was the first thing to
+  fail), and the shapes pipeline then fails the same way: "Internal error
+  in ShaderStages(FRAGMENT) shader: The selected version doesn't support
+  Features(BUFFER_STORAGE | DYNAMIC_ARRAY_SIZE)", a lost device. The test
+  passed under that change, because it reads only the adapter's name, on
+  a device that could draw nothing. So the flag was not changed: a device
+  wgpu refuses to open is the better answer, since a window falls back to
+  the software canvas on it either way, and only the refusal says so
+  before the first frame.
+- **A real fix is in wgpu.** Asking for 4.3 core first and 3.3 after would
+  let NVIDIA's GL run this renderer. That is a patched `wgpu-hal`
+  (`[patch.crates-io]`) or an upstream change, both an owner's decision.
+  An external GL context (`wgpu::hal::gles::Adapter::new_external`) needs
+  `unsafe`, which only the reload crate may contain.
+- **What `just gpu` does:** where NVIDIA's EGL vendor file is installed,
+  it runs the crate's suite without the GL-alone test, then that test
+  under Mesa's EGL (`__EGL_VENDOR_LIBRARY_FILENAMES=
+  /usr/share/glvnd/egl_vendor.d/50_mesa.json`), where GL is llvmpipe's.
+  On the RTX 4070: 56 passed and 1 skipped, then "apis GpuApis(2) ...
+  llvmpipe (LLVM 20.1.2, 256 bits) (Gl, Cpu)", 1 passed. Under NVIDIA's
+  EGL the same test still fails as above, which is the red half. Without
+  Mesa's EGL beside NVIDIA's the case cannot run, which the recipe refuses
+  unless `FULGURITE_ALLOW_SKIP=1`.
+- **So on NVIDIA's Linux driver with wgpu 30, `GpuApis::GLES` alone draws
+  in software**: no adapter, and the window keeps the canvas.
+  `GpuOptions::apis`' rustdoc says so.
 
 ### A refusal starts only Vulkan — M93/T93.2, 2026-11-22
 

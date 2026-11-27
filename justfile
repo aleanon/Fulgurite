@@ -680,7 +680,25 @@ gpu:
     # driver when no X server is reachable (docs/results-ci-time.md, "A
     # hung step"); a process per test does not, and a hung test is killed.
     command -v cargo-nextest >/dev/null || { echo "gpu: FAIL -- cargo-nextest is a prerequisite: cargo binstall cargo-nextest" >&2; exit 1; }
-    cargo nextest run -p fulgurite-wgpu
+    # R-g-close-80: on NVIDIA's EGL wgpu 30 opens a GL 3.3 core context,
+    # whose GLSL 330 has no storage buffers, so no GL device can run this
+    # renderer there (docs/results-gpu.md, "NVIDIA's GL is a known limit").
+    # Where NVIDIA's EGL is installed, the one test that asks for GL alone
+    # runs under Mesa's EGL instead; every other test keeps the default.
+    # Without Mesa's EGL beside NVIDIA's, that case cannot run: a refusal
+    # unless FULGURITE_ALLOW_SKIP=1.
+    nv_egl=/usr/share/glvnd/egl_vendor.d/10_nvidia.json
+    mesa_egl=/usr/share/glvnd/egl_vendor.d/50_mesa.json
+    gl_case='test(=the_options_choose_the_graphics_api)'
+    if [ -f "$nv_egl" ]; then
+        cargo nextest run -p fulgurite-wgpu -E "not $gl_case"
+        if [ -f "$mesa_egl" ]; then
+            __EGL_VENDOR_LIBRARY_FILENAMES="$mesa_egl" cargo nextest run -p fulgurite-wgpu --test own_device -E "$gl_case" --no-capture 2>&1 | grep -E '^apis|Summary'
+        elif [ "${FULGURITE_ALLOW_SKIP:-}" = 1 ]; then echo "gpu: NVIDIA's EGL and no Mesa EGL ($mesa_egl) -- the GL-alone case skipped"
+        else echo "gpu: NVIDIA's EGL and no Mesa EGL ($mesa_egl): the GL-alone case cannot run (FULGURITE_ALLOW_SKIP=1 to skip)"; exit 1; fi
+    else
+        cargo nextest run -p fulgurite-wgpu
+    fi
     cargo test --doc -p fulgurite-wgpu
     cargo test -q -p fulgurite-wgpu --test parity the_gpu_half_ran -- --nocapture | grep '^adapter:'
     # M92/T92.21: the suite again on a Vulkan-ONLY build, under lavapipe

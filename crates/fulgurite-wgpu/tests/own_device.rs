@@ -123,6 +123,11 @@ fn a_display_list_drawn_on_the_callers_device_lands_in_the_callers_texture() {
 /// adapter of that API and no other; one it did not compile in gives none.
 /// The accept direction and the refusal in one test, so a conversion that
 /// ignored the set (every API, whatever was asked) fails by name.
+///
+/// **Not on NVIDIA's EGL** (R-g-close-80): wgpu 30 asks it for a GL 3.3
+/// core context, whose GLSL 330 has no storage buffers, so no GL device
+/// there runs this renderer and the GL case finds none. `just gpu` runs
+/// this test under Mesa's EGL where NVIDIA's is installed.
 #[test]
 fn the_options_choose_the_graphics_api() {
     use fulgurite_shell::program::{GpuApis, GpuOptions};
@@ -138,8 +143,25 @@ fn the_options_choose_the_graphics_api() {
         let name = got.as_ref().map(|g| g.adapter().to_string());
         println!("apis {apis:?} (compiled in: {built}): {name:?}");
         if built {
-            let name = name.unwrap_or_else(|| panic!("no adapter for {apis:?}, which this build compiled in"));
+            let name = name.unwrap_or_else(|| panic!(
+                    "no adapter for {apis:?}, which this build compiled in \
+                     (on NVIDIA's EGL, R-g-close-80's known limit: run it under Mesa's EGL)"
+                ));
             assert!(name.contains(&format!("({word},")), "asked for {apis:?} alone and got {name}");
+            // **And the device draws** (R-g-close-80): a name is what an
+            // adapter answers before its pipelines are built, and on
+            // NVIDIA's GL 3.3 context a device opened with indirect-call
+            // validation off answered one and then lost itself on the
+            // shapes shader, so a name-only check passed on a device that
+            // could draw nothing.
+            let mut g = got.expect("the adapter named above");
+            let mut list = DisplayList::new();
+            list.rect([4.0, 4.0, 12.0, 12.0], Color(220, 40, 40, 255));
+            g.draw(&list, None, Some((Color(250, 250, 250, 255), [0.0, 0.0, 16.0, 16.0])));
+            let px = g.read_rgba();
+            let red = px.chunks(4).filter(|p| p[0] > 180 && p[1] < 80 && p[2] < 80).count();
+            println!("apis {apis:?}: {red} red px drawn (want 64), {} bytes read", px.len());
+            assert_eq!(red, 64, "asked for {apis:?} alone: {name} opened and drew {red} of 64 red px");
         } else {
             assert!(name.is_none(), "asked for {apis:?}, which this build did not compile in, and got {name:?}");
         }

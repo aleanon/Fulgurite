@@ -393,6 +393,12 @@ impl Prefer {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GpuOptions {
     /// The graphics APIs an adapter may be taken from.
+    ///
+    /// **[`GpuApis::GLES`] alone finds no adapter on NVIDIA's Linux
+    /// driver** with wgpu 30, so such a window draws in software: wgpu asks
+    /// NVIDIA's EGL for a GL 3.3 core context, whose GLSL has no storage
+    /// buffers (R-g-close-80, `docs/results-gpu.md`, "NVIDIA's GL is a
+    /// known limit").
     pub apis: GpuApis,
     /// Which adapter to ask for where there is more than one.
     pub power: GpuPower,

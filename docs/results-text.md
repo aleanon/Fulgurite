@@ -1701,7 +1701,8 @@ over 8, bound 2) pass under lavapipe. The reference GPU's driver was not
 loaded, so nothing here is a GPU timing. On the RTX 4070 on 2026-11-27, at
 `6d538179`, the shaped parity region reads 0 px over 8, worst 1, 362 px
 inked on each backend (`just gpu`'s shaping step), and the crate's suite
-passes but for one GLES case (R-g-close-80, `docs/results-gpu.md`).
+passed but for one GLES case (R-g-close-80, `docs/results-gpu.md`), which
+since 2026-11-28 runs under Mesa's EGL there.
 
 ## M92/T92.69 — text widgets that redo their work (2026-11-21)
 
