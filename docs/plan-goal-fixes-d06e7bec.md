@@ -263,7 +263,10 @@ showings live in the results doc and are not repeated.
   - **Found: the reference machine reports an i9-14900K**, where every
     results document says i9-13900KF.
   - **Not measured:** idle RSS for every arm but fulgurite's, since the
-    reference GPU's driver was not loaded. T92.100 owes it.
+    reference GPU's driver was not loaded. T92.100 owed it. On 2026-11-27
+    iced, Xilem and Lumen were read on the RTX 4070; Qt, GTK and Slint
+    draw with Mesa's GL on the Xephyr display and are still owed
+    (`docs/results-competitive.md`, "Idle RSS on the reference GPU").
   - `just compare-smoke` is in `check-extra`. It needs a display.
 
 **T92.2 — the profile a consumer ships** (R-g-mem-5, R-g-emb-9,

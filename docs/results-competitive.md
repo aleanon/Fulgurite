@@ -982,6 +982,39 @@ re-run cannot leave this prose behind.
   name is not known, and the owner has not confirmed it
   (`docs/results-review-d06e7bec.md` §2).
 
+### Idle RSS on the reference GPU — 2026-11-27
+
+The block's "not measured" column, taken for the arms that can give it
+here. At `6d538179` with the NVIDIA driver loaded (RTX 4070, driver
+580.178.04), the block's method (`foreign/measure.sh rss`: `VmRSS` 4 s
+after launch, median of three), the arms the 2026-11-21 run built, on
+`DISPLAY=:73`, a private Xephyr display, load average 1.3. Each launch
+was also asked which driver it mapped and whether `nvidia-smi` lists it,
+since a display decides which GL a process gets:
+
+| arm | idle RSS | drew on | launches (kB) |
+|---|---:|---|---|
+| iced | **214.6 MB** | the RTX 4070 (Vulkan; `nvidia-smi` lists 23 MiB) | 252,252 / 219,784 / 219,676 |
+| Xilem | **337.0 MB** | the RTX 4070 (Vulkan; 296 MiB) | 412,588 / 344,800 / 345,080 |
+| Lumen | **170.1 MB** | the RTX 4070 (Vulkan; 21 MiB) | 205,788 / 173,744 / 174,136 |
+| Qt | not measured | Mesa's software GL (no NVIDIA library mapped, not listed) | — |
+| GTK | not measured | Mesa's software GL (NVIDIA's libraries mapped, the process not listed) | — |
+| Slint | not measured | Mesa's software GL (no NVIDIA library mapped, not listed) | — |
+| fulgurite, for scale | 18.1 MB | the software canvas | 18,528 / 18,424 / 18,520 |
+
+- **The three GL arms cannot be measured on Xephyr.** A nested X server
+  offers GL through Mesa, so Qt, GTK and Slint draw with llvmpipe there
+  whatever card is in the machine (Qt idled at 97.5 MB, GTK at 209.7 and
+  Slint at 122.2: software GL's figures, not recorded in the GPU's
+  place). They need the desktop's NVIDIA X server, where a window cannot
+  be kept off the monitor the owner reads; they are left for a run on it.
+- **`just compare` would record them wrong on this display.** Its gate is
+  that `nvidia-smi` succeeds, which it does whatever GL a launch got, so a
+  run on `:73` writes Mesa's figures into the GPU's column. The table
+  above asked each process instead.
+- The block above is not rewritten: the frame rows in it are the
+  2026-11-21 run's, and these are another commit's.
+
 ## 9. The embedded arm: fulgurite against LVGL on one device
 
 Added by M92/T92.49 (R-g-critic-1's embedded half; owner decisions D5
