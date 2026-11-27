@@ -697,7 +697,9 @@ Every wgpu choice was fixed in the GPU crate (R-g-gpu-5, R-g-gpu-12).
 `Program::gpu` takes a `GpuOptions` now: the graphics APIs an adapter may
 come from, the power preference, the memory hints, the present mode and
 the frame latency. The defaults are wgpu's except the latency, which is
-**1** (D4); wgpu's `get_default_config` gives 2. A program that owns its
+**1** (D4); wgpu's `get_default_config` gives 2. Since 2026-11-28 the
+memory hint is the other exception, `MemoryUsage` (below, "Made the
+default"). A program that owns its
 device builds a context on it (`GpuContext::from_device`), a renderer on
 that (`Gpu::on_context`), and draws the frame into its own texture
 (`Gpu::blit_to`, R-g-gpu-3).
@@ -758,9 +760,22 @@ beside `VmRSS`; it was the same in all three launches of each build.
   glass 0.802 against 0.825 ms and 0.776 against 0.773 ms (Performance
   first). Every pair's spreads overlap.
 - **So the rule this section set is met**: `MemoryUsage` saves memory
-  with the frame arm unmoved, which is when a default changes. **The
-  default was not changed here**: it is a fix, and this pass only
-  measured. It is owed (R-g-gpu-5's last clause).
+  with the frame arm unmoved, which is when a default changes. The
+  measuring pass did not change it; the next did (below).
+- **Made the default, 2026-11-28** (`GpuOptions::DEFAULT`, R-g-gpu-5's
+  last clause). Re-read on the RTX 4070 on `:73`, load 1.2, the same
+  method, the change and its parent built side by side:
+
+  | `examples/minimal --features gpu` | idle `VmRSS`, 3 launches (KiB) | VRAM (`nvidia-smi`) |
+  |---|---|---:|
+  | the parent's default, `Performance` | 191,896 191,924 191,924 | 203 MiB |
+  | **the new default, `MemoryUsage`** | 191,904 191,928 191,892 | **23 MiB** |
+
+  The frame, `gpu_costs hints` after the change, eight interleaved runs
+  a side: a 1080p page of text 1.078 (1.063..1.217) against 1.080 ms
+  (1.062..1.139), full-screen LIQUID 0.831 (0.667..0.979) against 0.819
+  ms (0.691..1.126), `Performance` first; both pairs inside each other's
+  spread, as before.
 - Vulkan alone saves 22.9 MB resident here (31.3 on lavapipe), the GLES
   back end not started, and 3 MiB of VRAM. Low power changes nothing on a
   machine with one GPU.

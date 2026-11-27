@@ -387,9 +387,13 @@ impl Prefer {
 /// options it was made with; the present mode and the latency are each
 /// surface's own and apply to every window.
 ///
-/// The defaults are wgpu's, except the latency: **1**, not wgpu's 2 (D4 of
-/// `docs/plan-goal-fixes-d06e7bec.md`): a UI that redraws on input wants
-/// the frame it just drew on screen, not queued behind another.
+/// The defaults are wgpu's, except two. The latency is **1**, not wgpu's 2
+/// (D4 of `docs/plan-goal-fixes-d06e7bec.md`): a UI that redraws on input
+/// wants the frame it just drew on screen, not queued behind another. The
+/// memory hint is **[`GpuMemory::MemoryUsage`]**, not wgpu's `Performance`:
+/// on the reference GPU it commits a small fraction of the VRAM with the
+/// frame unmoved (`docs/results-gpu.md`, "The program's device and surface
+/// options", which owns the figures).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GpuOptions {
     /// The graphics APIs an adapter may be taken from.
@@ -412,11 +416,11 @@ pub struct GpuOptions {
 }
 
 impl GpuOptions {
-    /// wgpu's choices, with a latency of 1.
+    /// wgpu's choices, with a latency of 1 and the `MemoryUsage` hint.
     pub const DEFAULT: GpuOptions = GpuOptions {
         apis: GpuApis::ALL,
         power: GpuPower::Default,
-        memory: GpuMemory::Performance,
+        memory: GpuMemory::MemoryUsage,
         present: GpuPresent::AutoVsync,
         max_frame_latency: 1,
     };
@@ -467,13 +471,17 @@ pub enum GpuPower {
     HighPerformance,
 }
 
-/// [`GpuOptions::memory`]: wgpu's `MemoryHints`.
+/// [`GpuOptions::memory`]: wgpu's `MemoryHints`. The default is
+/// `MemoryUsage` (M92/T92.81, R-g-gpu-5): the rule was that a default
+/// changes if it saves memory with the frame unmoved, and on the reference
+/// GPU it does (`docs/results-gpu.md`, "The program's device and surface
+/// options").
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum GpuMemory {
-    /// Large allocator blocks, wgpu's default.
-    #[default]
+    /// Large allocator blocks, wgpu's own default.
     Performance,
-    /// Smaller blocks, less memory held.
+    /// Smaller blocks, less memory held: this crate's default.
+    #[default]
     MemoryUsage,
 }
 

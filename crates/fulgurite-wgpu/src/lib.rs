@@ -989,7 +989,7 @@ impl GpuContext {
             // asking too much; `accept_adapter` has checked them against
             // what the pipeline below binds.
             required_limits: limits,
-            // M92/T92.81 (R-g-gpu-5): the program's, wgpu's `Performance`
+            // M92/T92.81 (R-g-gpu-5): the program's, `MemoryUsage`
             // by default.
             memory_hints: memory(options.memory),
             ..Default::default()

@@ -3107,7 +3107,9 @@ R-g-gpu-12).
     The frame does not move with the hint (`gpu_costs hints`: a 1080p
     text page and full-screen glass, every pair's spreads overlapping).
     So `MemoryUsage` meets this task's rule for a default change; **the
-    change was not made** in the measuring pass and is owed.
+    change was not made** in the measuring pass. **Made 2026-11-28**:
+    `GpuOptions::DEFAULT` takes `MemoryUsage`, and the default reads
+    23 MiB of VRAM against the parent's 203 with the frame unmoved.
     `docs/results-gpu.md`, "The program's device and surface options", owns the
     figures.
   - **R-g-close-80**, found by the same run: `own_device.rs`'s GLES case
@@ -4314,7 +4316,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-gpu-2 | S2 | T92.80 | fixed | `ede28008`; a lost device panicked in the readback; present answers device-lost and every window moves to the software canvas, under lavapipe and live |
 | R-g-gpu-3 | S3 | T92.81 | fixed | `14a16764`; a program could not draw into its own device; the renderer draws into the caller's texture, 0 px off its own readback |
 | R-g-gpu-4 | S3 | T92.82 | fixed | `bac37f04`; a moving path reset every atlas, 192 glyph rasterisations and 8 uploads over 60 frames; only its own atlas, 0 and 0; on the RTX 4070 (2026-11-27) a reset frame is 0.258 ms against a moving one's 0.195 |
-| R-g-gpu-5 | S3 | T92.81 | fixed | `14a16764`; the program sets APIs, power, memory hints, present mode and latency; on the RTX 4070 (2026-11-27) `MemoryUsage` holds 23 MiB of VRAM against 203 with the frame unmoved, so its default change is owed |
+| R-g-gpu-5 | S3 | T92.81 | fixed | `14a16764`; the program sets APIs, power, memory hints, present mode and latency; on the RTX 4070 (2026-11-27) `MemoryUsage` holds 23 MiB of VRAM against 203 with the frame unmoved; the default since 2026-11-28 (the window reads 23 MiB, the parent 203) |
 | R-g-gpu-6 | S3 | T92.21 | fixed | `5b117774`; the default graph listed GLES, EGL and the web features; a Vulkan-only build lists 0 of each in 67 crates |
 | R-g-gpu-8 | S3 | T92.82 | open | T92.82 armed it at `f2850b59`: 66,355,200 B of scratch for one 240 by 60 panel at 4K; the capture-sized scratch needs a viewport offset per pass |
 | R-g-gpu-9 | S3 | T92.82 | open | arm taken 2026-11-27 on the RTX 4070 (`gpu_costs adapt`): `adapt` 190 costs +0.17 to +0.18 ms (+28%) of a full-screen 1080p LIQUID frame, outside the spread; the fix (the mean once per panel) is justified and not built |

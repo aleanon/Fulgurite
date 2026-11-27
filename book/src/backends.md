@@ -130,7 +130,8 @@ How the GPU backend opens its device is the program's too:
 `Program::gpu(GpuOptions { .. })` names the graphics APIs an adapter may
 come from, the power preference, the allocator's memory hints, the
 present mode and how many frames a surface may queue, which is 1 by
-default. A program with a wgpu scene of its own builds the renderer on
+default. The memory hint defaults to `MemoryUsage`, which holds less of
+the card's memory for the same frame. A program with a wgpu scene of its own builds the renderer on
 its device instead (`GpuContext::from_device`, `Gpu::on_context`) and
 draws the frame into its own texture (`Gpu::blit_to`).
 `docs/results-gpu.md` §5 has what the options were measured to save.
