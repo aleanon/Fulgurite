@@ -1011,7 +1011,9 @@ since a display decides which GL a process gets:
   whatever card is in the machine (Qt idled at 97.5 MB, GTK at 209.7 and
   Slint at 122.2: software GL's figures, not recorded in the GPU's
   place). They need the desktop's NVIDIA X server, where a window cannot
-  be kept off the monitor the owner reads; they are left for a run on it.
+  be kept off the monitor the owner reads; they are left for a run on it
+  (taken 2026-11-28, on the owner's approval, with the windows moved off
+  that monitor: the next subsection).
 - **`just compare` would have recorded them wrong on this display.** Its
   gate was that `nvidia-smi` succeeds, which it does whatever GL a launch
   got, so a run on `:73` wrote Mesa's figures into the GPU's column. The
@@ -1021,6 +1023,40 @@ since a display decides which GL a process gets:
   (`compare.sh rss ARM...` prints just those rows).
 - The block above is not rewritten: the frame rows in it are the
   2026-11-21 run's, and these are another commit's.
+
+### Qt, GTK and Slint on the desktop's NVIDIA X server — 2026-11-28
+
+The three arms the table above could not give. At `0b842cea` with
+R-g-close-81's `measure.sh` (`bd3fb1b8`; no arm's
+code differs from `6d538179`'s), same RTX 4070 and driver 580.178.04,
+the same method (`foreign/measure.sh rss` with `MEASURE_ON_CARD=1`:
+`VmRSS` 4 s after launch, median of three, and each launch looked for in
+`nvidia-smi`'s process list) on `DISPLAY=:0`, the desktop's own X
+server. Every window was moved onto the monitor the owner does not read
+(`scripts/drive_window.sh`'s position, 40,40 on the non-primary DP-0;
+Qt also asked for it with `-qwindowgeometry`), and `xwininfo` put all
+18 of them at (40, 72), on that monitor. Two readings, a minute apart;
+one-minute load 2.65 falling to 1.95 over the first and 1.43 to 1.24
+over the second, so both are LOADED by the plan's rule, though by
+little:
+
+| arm | idle RSS | drew on | readings (MB) |
+|---|---:|---|---|
+| Qt | **46.6 MB** | the CPU: Qt's widget raster (no GL driver mapped, not listed on 0 of 3 launches) | 46.6 / 46.6 |
+| GTK | **133.6 MB** | the RTX 4070 (GL; listed on 3 of 3, 7 MiB) | 133.7 / 133.6 |
+| Slint | **65.2 MB** | the RTX 4070 (GL; listed on 3 of 3, 4 MiB) | 65.6 / 65.2 |
+
+- **Qt does not draw on the card at all here.** A `QWidget` window paints
+  with Qt's raster engine, and on the desktop's server the process maps
+  no GL driver; on Xephyr it maps Mesa's `libgallium`, which is where its
+  97.5 MB came from. So Qt's 46.6 MB is the CPU figure, not a GPU one,
+  and `just compare` would print it as "not on the card" beside the
+  figure. It matches September's 46.5 MB (§7).
+- GTK and Slint agree with §7's 136.9 MB and 68.3 MB to within a few
+  per cent, on a different CPU.
+- Against the table above (iced 214.6, Xilem 337.0, Lumen 170.1 MB, on
+  `:73` but drawing on the card), and fulgurite's software canvas at
+  18.1 MB, every row of the column is now a measured figure.
 
 ## 9. The embedded arm: fulgurite against LVGL on one device
 
