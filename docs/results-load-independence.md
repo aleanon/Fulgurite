@@ -129,7 +129,7 @@ other agents' builds beside it).
 | `the_harness_names_a_parse_past_the_deadline` | the worker's CPU clock frozen: "want the CPU deadline on input 1, got Deadline { input: 1, blocked: true }" | pass | 8/8 |
 | winit `agent_transport.rs` journal case | no redraw asked and no catch-up: 0 changes | pass | 8/8 |
 | winit `agent_transport.rs` clipboard cases | the press never asks for the read: both cases fail; under the old wait the refusal case passed | pass | 8/8 |
-| `readback_cost` | a bound of 0 under `FULGURITE_MEASURE=1`: "K88c fired"; unset, the same test passes | lavapipe only (the NVIDIA driver is not loaded) | not judged under `just gpu` |
+| `readback_cost` | a bound of 0 under `FULGURITE_MEASURE=1`: "K88c fired"; unset, the same test passes | lavapipe at first (the NVIDIA driver was not loaded); on the RTX 4070, 2026-11-27, `just readback-cost` at load 2.6: median 1.74 ms of 8 (min 0.90, max 9.67), bound 100 ms | not judged under `just gpu`; `just readback-cost` 3/3 on the RTX under 64 busy loops (32 threads): medians 6.57, 5.22 and 3.41 ms (max 39.85), bound 100 ms |
 
 ## The live legs, quiet and loaded
 
