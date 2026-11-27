@@ -934,9 +934,61 @@ brackets.
   and **0.85 ms of it is placing glyphs**: the same 12,601 instances as
   plain rects walk and upload in 0.167 ms. That is the finding's second
   clause, a per-run placed-glyph cache, and it is the larger cost by
-  twenty times. **Neither was built**; it stays `open` with the profile
-  the finding asked for.
+  twenty times. **Neither was built** in that pass; the cache was on
+  2026-11-28 (below, "Placed runs, kept").
 - A CPU rasteriser's timings for these arms are not recorded (§1's rule).
+
+### Placed runs, kept — R-g-gpu-13, 2026-11-28
+
+The design note is the plan's (T92.82, R-g-gpu-13): of the 0.854 ms
+"placing glyphs" cost above, the painter's `place` for the page's 180
+runs alone is 0.54 to 0.57 ms, and the per-glyph walk the rest. Built: a
+per-renderer cache of each run's placements (`src/runs.rs`), keyed on
+the run's text, size, weight, line pitch, alignment and wrap width,
+cleared with the glyph atlas when the painter or its generation changes,
+bounded at 4,096 runs (past it, what the last frame did not use goes).
+The walk runs unchanged on the kept placements, so the pixels cannot
+move, and a run whose rect moves is still a hit. Runs that read alike
+share one entry: the test page's six runs are two.
+
+- **The gate is a count and a byte comparison** (`tests/run_cache.rs`,
+  `AtlasStats::runs_placed`). Against a renderer with the cache off, on
+  the RTX 4070: the first frame places 2 runs (the uncached one asks 6),
+  an unchanged frame 0, one edited run 1, the page moved 3.25 px 0; 0 px
+  differ on every frame. After `set_painter` with another painter (the
+  same face's placements moved 5 px, at the same generation) 2 runs, 0 px
+  differ from a renderer that only had that painter. Injections, each red
+  by name: the cache never keeping a run, "the first frame placed 6
+  runs"; `set_painter` keeping the runs, "a new painter placed 0 of 2"
+  with 10,644 px differing; the key forgetting the text, 1 run placed
+  and 1,603 px differing on the first frame.
+- **The time**, `gpu_costs instance`, the 1080p page of 12,601
+  instances, draw to the submit, every run placed (the cache off, the
+  parent's frame) against the runs kept, eight interleaved runs a side,
+  the RTX 4070, load 0.9 to 2.2, four sessions:
+
+  | session | every run placed | runs kept | difference |
+  |---|---:|---:|---:|
+  | 1 | 0.979 (0.976..0.984) | 0.439 (0.436..0.448) | **−0.540 ms (−55.1%)**, apart |
+  | 2 | 1.021 (0.988..1.023) | 0.456 (0.443..0.457) | −0.566 ms (−55.4%), apart |
+  | 3 | 0.979 (0.975..1.016) | 0.439 (0.437..0.453) | −0.540 ms (−55.2%), apart |
+  | 4 | 1.020 (0.983..1.023) | 0.455 (0.440..0.457) | −0.566 ms (−55.4%), apart |
+
+  The whole frame, with the device waited for: 1.09 to 1.14 ms before,
+  0.54 to 0.56 after. The kill rule (rule 2's default) holds in four
+  sessions of four.
+- **What is left** of the CPU half is the walk: "as text" 0.44 to
+  0.46 ms against the same count of rects' 0.157, so +0.28 to +0.30 ms
+  for `pen_of`, the atlas's key lookup and the quads. A cache of finished
+  quads would take that too; the plan's note says why it was not built.
+- **The 64 B instance is measured, not built.** Its saving is the same
+  upload, 0.038 to 0.039 ms; against the halved frame it is now **6.9%**
+  of 0.560 ms and outside that frame's run spread (0.025 ms). It changes
+  the vertex layout and the colour's precision (Unorm8 for `f32`), which
+  every parity baseline would have to hold to; recorded for a later
+  task.
+- **Live**: `just gpu-parity` on `:73` green on the RTX 4070, and
+  `tests/alloc.rs`'s caret frame still allocates nothing this crate owns.
 
 ### The adaptive tint once per panel — R-g-gpu-9, 2026-11-28
 

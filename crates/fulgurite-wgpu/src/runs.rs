@@ -1,0 +1,112 @@
+//! **The placed-run cache** — M92/T92.82 (R-g-gpu-13).
+//!
+//! A text run's placements are a function of its text, size, weight, line
+//! pitch, alignment and wrap width, for as long as the painter's
+//! generation stands (`TextPaint::generation`'s contract names this use).
+//! On a 1080p page of text the painter's `place` was 0.56 ms of a 1.0 ms
+//! CPU half, asked again for every run on every frame; this keeps each
+//! run's placements across frames and asks only on a miss.
+//! `docs/results-gpu.md`, "Placed runs, kept", owns the figures.
+//!
+//! **Exact by construction**: a hit hands back the placements the painter
+//! answered for the same inputs, and the per-glyph walk (`pen_of`, the
+//! atlas, the clip) runs on them unchanged. A run whose rect *moves* is
+//! still a hit, because the walk adds the rect's origin after placing.
+//!
+//! **Cleared with the glyph atlas** whenever the painter is replaced or
+//! its generation moves, the same rule the atlas follows for its keys.
+//! Bounded: once it holds more than [`CAP`] runs, the entries the last
+//! frame did not use are dropped at the start of the next.
+
+use fulgurite::style::TextAlign;
+use fulgurite::text::{Placement, TextPaint};
+use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
+
+/// Runs held before the entries a frame did not use are dropped.
+pub(crate) const CAP: usize = 4096;
+
+struct Entry {
+    text: Box<str>,
+    size: u32,
+    weight: u32,
+    line_height: u8,
+    align: TextAlign,
+    max_w: u32,
+    placements: Vec<Placement>,
+    /// The frame that last used it.
+    used: u64,
+}
+
+#[derive(Default)]
+pub(crate) struct Runs {
+    map: HashMap<u64, Entry>,
+    frame: u64,
+    /// Every run asked of the painter, for the arm's other side and for
+    /// the injection that shows the cache is what a test counts.
+    pub(crate) off: bool,
+}
+
+impl Runs {
+    pub(crate) fn clear(&mut self) {
+        self.map.clear();
+    }
+
+    /// One frame begins: past [`CAP`], what the last frame did not use goes.
+    pub(crate) fn begin_frame(&mut self) {
+        if self.map.len() > CAP {
+            let last = self.frame;
+            self.map.retain(|_, e| e.used >= last);
+        }
+        self.frame += 1;
+    }
+
+    /// The run's placements into `out` (cleared first); `true` when the
+    /// painter was asked.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn place(
+        &mut self,
+        paint: &mut (dyn TextPaint + Send + Sync),
+        text: &str,
+        size: f32,
+        weight: f32,
+        line_height: u8,
+        align: TextAlign,
+        max_w: f32,
+        out: &mut Vec<Placement>,
+    ) -> bool {
+        out.clear();
+        if self.off {
+            out.extend_from_slice(paint.place(text, size, weight, line_height, align, max_w).0);
+            return true;
+        }
+        let (size, weight, max_w) = (size.to_bits(), weight.to_bits(), max_w.to_bits());
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        text.hash(&mut h);
+        (size, weight, line_height, align as u8, max_w).hash(&mut h);
+        let key = h.finish();
+        let frame = self.frame;
+        if let Some(e) = self.map.get_mut(&key) {
+            if &*e.text == text
+                && e.size == size
+                && e.weight == weight
+                && e.line_height == line_height
+                && e.align == align
+                && e.max_w == max_w
+            {
+                e.used = frame;
+                out.extend_from_slice(&e.placements);
+                return false;
+            }
+        }
+        // A miss, or another run under the same hash: asked, and kept in
+        // its place.
+        let (f, w, m) = (f32::from_bits(size), f32::from_bits(weight), f32::from_bits(max_w));
+        out.extend_from_slice(paint.place(text, f, w, line_height, align, m).0);
+        self.map.insert(
+            key,
+            Entry { text: text.into(), size, weight, line_height, align, max_w, placements: out.clone(), used: frame },
+        );
+        true
+    }
+}

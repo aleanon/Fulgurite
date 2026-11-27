@@ -73,6 +73,7 @@
 pub mod atlas;
 #[cfg(feature = "shader")]
 mod custom;
+mod runs;
 #[cfg(feature = "shader")]
 pub use custom::ShaderStats;
 
@@ -430,6 +431,10 @@ pub struct Gpu {
     /// The painter's generation the glyph atlas was filled under
     /// (`TextPaint::generation`).
     paint_generation: u32,
+    /// **Each text run's placements, kept across frames** — M92/T92.82
+    /// (R-g-gpu-13, `runs.rs`), cleared with the glyph atlas whenever the
+    /// painter or its generation changes.
+    runs: runs::Runs,
     /// Where `Cmd::Image` is resolved to pixels: **the window's store**,
     /// consulted after the frame's own since M84/T84.6
     /// ([`Gpu::draw_regions_from`]).
@@ -550,6 +555,11 @@ pub struct AtlasStats {
     /// M92/T92.82 (R-g-gpu-4): one per miss, so an idle frame adds 0, and
     /// a reset is paid for again by every glyph the next frame shows.
     pub glyph_rasters: u64,
+    /// Text runs asked of the painter since this renderer was made —
+    /// M92/T92.82 (R-g-gpu-13): one per run not placed before under the
+    /// painter's generation, so an unchanged frame adds 0 and an edited run
+    /// adds 1.
+    pub runs_placed: u64,
 }
 
 /// **Whose id** — the store that answered it and the id — M84/T84.6
@@ -1606,6 +1616,7 @@ impl Gpu {
             bind_dirty: false,
             paint: None,
             paint_generation: 0,
+            runs: runs::Runs::default(),
             images: None,
             #[cfg(debug_assertions)]
             drop_first: std::env::var("FULGURITE_GPU_DROP_FIRST").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
@@ -1709,8 +1720,9 @@ impl Gpu {
         // Glyph keys are per painter, and nothing in the atlas is valid
         // for a painter it was not asked of. The layout scratch (and its
         // cap-shift table, M91/T91.29, R-shell-text-5) is the old
-        // painter's and goes with it.
+        // painter's and goes with it, and so do its placed runs.
         self.glyph_atlas.reset();
+        self.runs.clear();
     }
 
     /// Where `Cmd::Image` is resolved to pixels.
@@ -1954,6 +1966,7 @@ impl Gpu {
         }
         // The last frame's commands before this one's uploads (`pending`).
         self.flush();
+        self.runs.begin_frame();
         // An atlas that fills is reset and the frame is built again from
         // an empty one; a glyph set that does not fit an empty glyph
         // atlas grows it and is built again, once per doubling, up to the
@@ -2215,6 +2228,7 @@ impl Gpu {
             if p.generation() != self.paint_generation {
                 self.paint_generation = p.generation();
                 self.glyph_atlas.reset();
+                self.runs.clear();
             }
         }
         clip.clear();
@@ -2618,8 +2632,11 @@ impl Gpu {
         // own until its next call, so the run is copied into the frame's
         // scratch, which keeps its capacity: the copy `TextPaint::place`
         // names, and no allocation once a run this long has been seen.
-        placed.clear();
-        placed.extend_from_slice(paint.place(text, size, weight, line_height, align, rect[2] - rect[0]).0);
+        // **Asked only for a run not placed before** (M92/T92.82,
+        // R-g-gpu-13): `runs.rs` keeps each run's placements.
+        if self.runs.place(paint, text, size, weight, line_height, align, rect[2] - rect[0], placed) {
+            self.atlas_stats.runs_placed += 1;
+        }
         let col = linear(color);
         for &g in placed.iter() {
             // On whole pixels, like `draw_run`, and through the same shell
@@ -3009,6 +3026,16 @@ impl Gpu {
         self.pending.take().unwrap_or_else(|| {
             self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(label) })
         })
+    }
+
+    /// **Ask the painter for every run, every frame** — the placed-run
+    /// cache off (M92/T92.82, R-g-gpu-13), for `examples/gpu_costs.rs`'s
+    /// other side and `tests/run_cache.rs`'s comparison. Not for
+    /// applications.
+    #[doc(hidden)]
+    pub fn set_run_cache(&mut self, on: bool) {
+        self.runs.off = !on;
+        self.runs.clear();
     }
 
     /// **How many queue submissions this renderer has made** — M92/T92.82

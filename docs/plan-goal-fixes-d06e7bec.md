@@ -3218,6 +3218,37 @@ R-g-gpu-13). Ceiling first; rule 2's default kill on each.
       that frame's 1.02 ms CPU half, against 0.167 ms to walk and upload
       the same count of instances as rects. The finding's second clause,
       the placed-glyph cache, is the larger cost by twenty times.
+      **Design note, 2026-11-28, before the build.** The arm splits the
+      0.854 ms once more: the painter's `place` for the page's 180 runs
+      alone is **0.560 ms**, so the per-glyph walk (`pen_of`, the
+      atlas's key lookup, the quad) is the other ~0.29. Two caches were
+      weighed:
+      - **Placements per run** (the finding's): keyed on the run's
+        content, size, weight, line pitch, alignment and wrap width,
+        valid while the painter's generation stands (`TextPaint`'s
+        contract names exactly this use). It saves at most the 0.56 ms,
+        and it is exact: the walk runs unchanged on the same
+        placements, so no pixel can move.
+      - **Finished quads per run**, the walk included: at most ~0.85,
+        but a quad's column comes from `pen_of(rect.x + g.x)`, which
+        rounds half away from zero, so a run moved by a whole pixel
+        across zero lands differently; the cache would need the rect's
+        fractional origin in its key, the atlas's epoch for its uv, and
+        a re-clip per glyph anyway. More state for at most another
+        0.29 ms.
+      Built: the placement cache, bounded (entries a frame did not use
+      are dropped once it holds more than a cap), cleared with the
+      glyph atlas whenever the painter or its generation changes. Its
+      kill rule is rule 2's default on the arm above ("as text", draw
+      to the submit, eight interleaved runs): outside the spread, or it
+      is reverted. The 64 B instance stays `measured` (3.4% of the
+      frame, inside the frame's own spread in one session of four).
+      **Built 2026-11-28**: the CPU half 0.98 to 1.02 ms with every run
+      placed against 0.44 to 0.46 kept (−55%), outside the spread in four
+      sessions of four; `tests/run_cache.rs` holds the count and the
+      pixels. With the frame halved the 64 B instance's 0.039 ms is 6.9%
+      of it, outside its spread now; measured, not built
+      (`docs/results-gpu.md`, "Placed runs, kept").
     - R-g-gpu-4's reset frame: 0.258 ms against a moving frame's 0.195
       (R-g-gpu-4 stays `fixed`).
 
@@ -4330,7 +4361,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-gpu-10 | S4 | T92.82 | open | arm taken 2026-11-27 on the RTX 4070 (`gpu_costs blit`): the second submission is +0.012 ms (+27%) of a small-damage 1080p frame of 0.044, outside the spread; merged 2026-11-28: one submission a frame (a count, `tests/submissions.rs`), −0.006 ms (−8%) of a draw and its blit, outside the spread in 4 sessions of 6 |
 | R-g-gpu-11 | S4 | T92.26 | fixed | `f2aa3a67`, `0c3fe1c3`, `d43c8aef`; a window without fontdue lists 0 font crates (bound 0), and a baked-face window's shot is 0 bytes off its frame |
 | R-g-gpu-12 | S4 | T92.81 | fixed | `14a16764`; frame latency defaults to 1, read live from both surfaces |
-| R-g-gpu-13 | S4 | T92.82 | open | profiled 2026-11-27 on the RTX 4070 (`gpu_costs instance`): a 64 B instance saves at most 0.038 to 0.040 ms (3.5%) of a 1.1 ms 1080p text page, outside its spread in 3 sessions of 4; placing glyphs is 0.85 ms of that frame's 1.02 ms CPU half; neither fix built |
+| R-g-gpu-13 | S4 | T92.82 | open | profiled 2026-11-27 on the RTX 4070 (`gpu_costs instance`): a 64 B instance saves at most 0.038 to 0.040 ms (3.5%) of a 1.1 ms 1080p text page, outside its spread in 3 sessions of 4; placing glyphs is 0.85 ms of that frame's 1.02 ms CPU half; 2026-11-28 the placed-run cache: the CPU half 0.98 to 1.02 to 0.44 to 0.46 ms (−55%), apart in 4 of 4; the 64 B instance measured, 0.039 ms, 6.9% of the halved frame, not built |
 | R-g-feat-2 | S3 | T92.20 | fixed | `a1b38205`; the narrowest build listed 12 Wayland crates of 91; an X11-only build lists 0 of 54 |
 | R-g-feat-4 | S3 | T92.23 | fixed | `e2e8da51`; an impl without a node count built in one feature set and not the other; E0046 both ways |
 | R-g-feat-5 | S3 | T92.25 | fixed | `0f3b6ddb`; a consumer dev build cleared in 468 to 533 us, 4 to 6 with the profile lines (ratios; taken loaded); the shell is tested with debug assertions on |

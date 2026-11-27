@@ -35,7 +35,9 @@
 //!   the same count of bytes written to a buffer on the same device and
 //!   waited for, which is the most a smaller instance saves; and the same
 //!   count of instances as plain rects, which splits the CPU half between
-//!   placing glyphs and walking and uploading instances.
+//!   placing glyphs and walking and uploading instances; the placed-run
+//!   cache off against on (`Gpu::set_run_cache`, R-g-gpu-13's fix); and
+//!   the painter's `place` alone for the page's runs.
 //! - `hints` (R-g-gpu-5, T92.81's measurement): the same frames on a
 //!   device opened with `GpuMemory::Performance` and with
 //!   `GpuMemory::MemoryUsage`, since a default changes only if it saves
@@ -531,6 +533,74 @@ fn instance() {
         &mut a,
         "as text",
         &mut b,
+    );
+    // **The placed-run cache** (R-g-gpu-13, built 2026-11-28): the same
+    // page, draw to the submit, with every run asked of the painter (the
+    // cache off, the parent's frame) against the runs kept. The rule-2
+    // kill: outside the spread, or the cache is reverted.
+    let cached = |g: &mut Gpu, on: bool| {
+        g.set_run_cache(on);
+        // One frame to fill it, not timed.
+        g.render_scene(Scene::whole(&list, w, h));
+        g.wait();
+        let mut v: Vec<f64> = (0..FRAMES)
+            .map(|_| {
+                let t = ms(|| g.render_scene(Scene::whole(&list, w, h)));
+                g.wait();
+                t
+            })
+            .collect();
+        median(&mut v)
+    };
+    let (mut a, mut b) = (Vec::new(), Vec::new());
+    for _ in 0..RUNS {
+        a.push(cached(&mut g, false));
+        b.push(cached(&mut g, true));
+    }
+    judge(
+        &format!("instance: the placed-run cache, a page of {quads} instances, draw to the submit"),
+        "every run placed",
+        &mut a,
+        "runs kept",
+        &mut b,
+    );
+    // **The placer alone** (R-g-gpu-13's design note): the page's runs
+    // asked of the painter `Gpu::set_font` makes, as the GPU path asks
+    // them, without the per-glyph atlas walk. What a placed-run cache
+    // could save at most is this; the rest of "as text" is the walk.
+    use fulgurite_shell::fonts::Fonts;
+    let mut painter = font.painter();
+    let runs: Vec<(&str, f32, f32)> = list
+        .cmds
+        .iter()
+        .filter_map(|c| match c {
+            fulgurite::display::Cmd::Text { rect, text, size, .. } => {
+                Some((list.str_of(*text), *size, rect[2] - rect[0]))
+            }
+            _ => None,
+        })
+        .collect();
+    let place = |p: &mut Box<dyn fulgurite::text::TextPaint + Send + Sync>| {
+        let mut v: Vec<f64> = (0..FRAMES)
+            .map(|_| {
+                ms(|| {
+                    for &(t, size, w) in &runs {
+                        std::hint::black_box(p.place(t, size, 400.0, 0, Default::default(), w).0.len());
+                    }
+                })
+            })
+            .collect();
+        median(&mut v)
+    };
+    let mut c: Vec<f64> = (0..RUNS).map(|_| place(&mut painter)).collect();
+    let mut cs = c.clone();
+    cs.sort_by(f64::total_cmp);
+    println!(
+        "instance: placing alone, {} runs through the painter: {:.3} ms ({:.3}..{:.3})",
+        runs.len(),
+        median(&mut c),
+        cs[0],
+        cs[cs.len() - 1]
     );
 }
 
