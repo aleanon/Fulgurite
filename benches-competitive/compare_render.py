@@ -49,6 +49,11 @@ def load(path):
         elif kind == "vello":
             vello[(arm, metric)].append(float(value))
             vello_mpx[metric] = n
+        elif kind == "rss" and metric == "rss_offcard":
+            # A GPU arm whose process was not in the driver's list: its
+            # figure is software GL's, kept beside the GPU column, never
+            # in it (R-g-close-81).
+            apps[("rss_offcard", arm)] = (value, _unit)
         elif kind in ("size", "rss"):
             apps[(kind, arm)] = value
     return meta, skips, frame, vello, vello_mpx, apps
@@ -287,6 +292,7 @@ def render(meta, skips, frame, vello, vello_mpx, apps):
     w("")
     w("| arm | idle RSS | size |")
     w("|---|---:|---|")
+    offcard = False
     for label, arm in [("**fulgurite**", "fulgurite-app"), ("fulgurite (lean)", "fulgurite-lean"),
                        ("Qt", "qt-app"), ("Slint", "slint-app"), ("GTK", "gtk-app"),
                        ("iced", "iced-app"), ("Xilem", "xilem-app"), ("Lumen", "lumen-app")]:
@@ -299,8 +305,20 @@ def render(meta, skips, frame, vello, vello_mpx, apps):
         rss = apps.get(("rss", arm), "—")
         if rss == "NOT MEASURED":
             rss = "not measured"
+        elif rss == "NOT ON THE CARD":
+            mb, on = apps.get(("rss_offcard", arm), ("?", "on-card ?/3"))
+            n = on.split()[-1].split("/")[0] if on.startswith("on-card ") else "?"
+            rss = f"not on the card ({mb}; listed on {n} of 3 launches)"
+            offcard = True
         w(f"| {label} | {rss} | {size} |")
     w("")
+    if offcard:
+        w("**\"Not on the card\"**: the reference GPU's driver was loaded, but the arm's "
+          "process was not in its process list on every launch, so it drew with something "
+          "else: another GL (a nested X server gives Mesa's software GL whatever the "
+          "card) or the CPU (Qt's widgets on the desktop's X server). The figure beside "
+          "it is that renderer's, not the GPU's.")
+        w("")
     gpu = meta.get("reference_gpu", "unknown")
     if not gpu.startswith("loaded"):
         w(f"**\"Not measured\" is the reference GPU: {gpu}.** Qt, GTK, Slint, iced, Xilem and "

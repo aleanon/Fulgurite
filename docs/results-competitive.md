@@ -790,7 +790,11 @@ T92.100 re-runs it at M92's close (`docs/plan-goal-fixes-d06e7bec.md`).
 - **Idle RSS is recorded only where this machine can give it.** GTK,
   Slint, iced, Xilem and Lumen render through GL or wgpu, so their
   resident size is the GPU driver's as much as their own. The recipe
-  measures them only when the reference GPU's driver is loaded.
+  measures them only when the reference GPU's driver is loaded, and
+  since 2026-11-28 (R-g-close-81) puts a figure in the GPU's column
+  only when the arm's pid is in the driver's process list on all three
+  launches; otherwise the row reads "not on the card" with the figure
+  beside it, which is that other renderer's.
 
 ### How stale §7 was
 
@@ -1008,10 +1012,13 @@ since a display decides which GL a process gets:
   Slint at 122.2: software GL's figures, not recorded in the GPU's
   place). They need the desktop's NVIDIA X server, where a window cannot
   be kept off the monitor the owner reads; they are left for a run on it.
-- **`just compare` would record them wrong on this display.** Its gate is
-  that `nvidia-smi` succeeds, which it does whatever GL a launch got, so a
-  run on `:73` writes Mesa's figures into the GPU's column. The table
-  above asked each process instead.
+- **`just compare` would have recorded them wrong on this display.** Its
+  gate was that `nvidia-smi` succeeds, which it does whatever GL a launch
+  got, so a run on `:73` wrote Mesa's figures into the GPU's column. The
+  table above asked each process instead. Fixed 2026-11-28
+  (R-g-close-81): the recipe now asks each process too, and on `:73`
+  marks Qt, GTK and Slint "not on the card" while keeping iced's figure
+  (`compare.sh rss ARM...` prints just those rows).
 - The block above is not rewritten: the frame rows in it are the
   2026-11-21 run's, and these are another commit's.
 

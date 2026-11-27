@@ -14,6 +14,8 @@
 #   ./compare.sh                 build, measure, write the document
 #   ./compare.sh measure         build and measure into build/compare/ only
 #   ./compare.sh write [TSV]     re-render the document from a measurement
+#   ./compare.sh rss ARM...      only those arms' idle RSS rows, on stdout
+#                                (no quiet wait, no document)
 #
 # WHAT IS MEASURED
 #
@@ -31,13 +33,20 @@
 #   rss     `foreign/measure.sh rss` (median of 3 launches, 4 s) for the
 #           arms that draw on the CPU and load no GL: fulgurite's. GTK,
 #           iced, Xilem, Slint and Lumen render through GL or wgpu, and Qt
-#           loads its GL integration at start (its app idled at 96.8 MB
-#           under software GL on 2026-11-18, against 46.5 MB on the
-#           reference GPU in September), so their resident size is the
+#           loads Mesa's GL integration at start on a nested X server (its
+#           app idled at 96.8 MB there on 2026-11-18; on the desktop's
+#           NVIDIA X server it maps no GL driver and draws its widgets on
+#           the CPU), so their resident size is the display's and the
 #           driver's as much as theirs. They are measured only when
 #           `nvidia-smi` succeeds (the reference GPU's driver is loaded),
 #           and print NOT MEASURED with that reason otherwise. A software
-#           GL or Vulkan adapter is never recorded in the GPU's place.
+#           GL or Vulkan adapter is never recorded in the GPU's place:
+#           the figure is the GPU's only when every launch's pid is in
+#           the driver's process list (R-g-close-81; `measure.sh`'s
+#           MEASURE_ON_CARD), and is kept as `rss_offcard`, rendered as
+#           not on the card, otherwise. A nested X server (Xephyr) gives
+#           Qt, GTK and Slint Mesa's GL whatever the card.
+
 #
 # Every row is kept, run by run, in build/compare/<sha>.tsv:
 #
@@ -198,19 +207,41 @@ cmd_measure() {
     fi
     [ "$rc" -eq 0 ] || die "size $arm failed"
     printf 'size\t%s\t-\t-\tsize\t1\t%s\t-\n' "$arm" "$(cut -f3 <<<"$v")" >> "$TSV"
-    case " $CPU_APP_ARMS " in
-      *" $arm "*) cpu=1 ;;
-      *) cpu=0 ;;
-    esac
-    if [ "$cpu" -eq 1 ] || [ "$gpu" -eq 1 ]; then
-      v=$("$C" rss "$arm") || die "rss $arm failed"
-      printf 'rss\t%s\t-\t-\trss\t1\t%s\t-\n' "$arm" "$(cut -f3 <<<"$v")" >> "$TSV"
-    else
-      printf 'rss\t%s\t-\t-\trss\t1\t%s\t-\n' "$arm" "NOT MEASURED" >> "$TSV"
-    fi
+    rss_row "$arm" "$gpu" >> "$TSV" || die "rss $arm failed"
     echo "compare: $arm sized"
   done
   echo "compare: wrote $TSV"
+}
+
+# One app arm's `rss` row (and, for a GPU arm off the card, its
+# `rss_offcard` row) on stdout. $2 is whether the reference GPU's driver
+# answers at all.
+rss_row() {
+  local arm=$1 gpu=$2 v
+  case " $CPU_APP_ARMS " in
+    *" $arm "*) cpu=1 ;;
+    *) cpu=0 ;;
+  esac
+  if [ "$cpu" -eq 1 ]; then
+    v=$("$C" rss "$arm") || return 1
+    printf 'rss\t%s\t-\t-\trss\t1\t%s\t-\n' "$arm" "$(cut -f3 <<<"$v")"
+  elif [ "$gpu" -eq 1 ]; then
+    # The driver answering says nothing about where this arm drew: on a
+    # nested X server Qt, GTK and Slint get Mesa's software GL whatever
+    # the card (R-g-close-81). So the figure is the GPU's only when all
+    # three launches were in the driver's process list.
+    v=$(MEASURE_ON_CARD=1 "$C" rss "$arm") || return 1
+    local mb on
+    mb=$(cut -f3 <<<"$v"); on=$(cut -f4 <<<"$v")
+    if [ "$on" = "on-card 3/3" ]; then
+      printf 'rss\t%s\t-\t-\trss\t1\t%s\t-\n' "$arm" "$mb"
+    else
+      printf 'rss\t%s\t-\t-\trss\t1\t%s\t-\n' "$arm" "NOT ON THE CARD"
+      printf 'rss\t%s\t-\t-\trss_offcard\t1\t%s\t%s\n' "$arm" "$mb" "${on:-on-card ?/3}"
+    fi
+  else
+    printf 'rss\t%s\t-\t-\trss\t1\t%s\t-\n' "$arm" "NOT MEASURED"
+  fi
 }
 
 cmd_write() {
@@ -224,5 +255,7 @@ case ${1:-all} in
   all)     cmd_measure && cmd_write "$TSV" ;;
   measure) cmd_measure ;;
   write)   shift; cmd_write "${1:-}" ;;
+  rss)     shift; g=0; nvidia-smi >/dev/null 2>&1 && g=1
+           for a in "$@"; do rss_row "$a" "$g" || die "rss $a failed"; done ;;
   *) die "unknown command: $1 (measure, write, or none for both)" ;;
 esac
