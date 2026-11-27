@@ -572,7 +572,9 @@ nothing.
     accumulation.
   - `windows-rss`, software leg only, in `docs/results-windows.md`:
     +74.5 MB to +29.4 MB for the second window. The GPU legs were not
-    re-read, since the reference GPU's driver was not loaded.
+    re-read then, since the reference GPU's driver was not loaded; they
+    were on 2026-11-27, and K89b's GPU share holds at 2.2 MB, 13%
+    (`docs/results-windows.md`, "The GPU legs re-read").
 
 **T92.12 — a fallback question does not parse a face** (R-g-mem-2,
 R-g-text-2). `fallback_for` fully parses each face in list order to

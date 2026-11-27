@@ -389,10 +389,31 @@ window's delta
 is not near zero because this fixture's second window is still the only
 one that lays Arabic out, so it loads fallback faces the first never
 needed; it loads each once now, where it loaded each twice. **The GPU
-legs were not re-read**: the reference GPU's driver was not loaded, and
-Xephyr has no adapter. K89b's GPU share is a difference of the two
-legs' deltas, so it needs both read on one build before the rows below
-are compared with this one.
+legs were not re-read** then: the reference GPU's driver was not loaded,
+and Xephyr has no adapter without it. K89b's GPU share is a difference of
+the two legs' deltas, so it needs both read on one build before the rows
+below are compared with this one.
+
+**The GPU legs re-read 2026-11-27** at `6d538179`, on the RTX 4070
+(Vulkan, `DiscreteGpu`, driver 580.178.04), `DISPLAY=:73 just
+windows-rss`: a private Xephyr display, which the NVIDIA Vulkan driver
+presents to (each GPU launch's backend line names the adapter), load
+average 0.7 to 1.2. Both legs on one build, so K89b's share is read
+again:
+
+| backend | one window | two windows | second window's delta |
+|---|---:|---:|---:|
+| software | 20.8 MB | 50.3 MB | **+29.5 MB** |
+| GPU, one context shared | 189.1 MB | 220.8 MB | **+31.7 MB** |
+| GPU over software | +168.2 MB | | **+2.2 MB** |
+
+Raw launches, kB (one → two): GPU 221,484 → 253,144, 193,540 → 226,020,
+193,600 → 226,072; software 21,312 → 51,540, 21,464 → 51,616, 21,292 →
+51,536. **K89b holds**: the GPU share is 2.2 / 17.5 MB = 13% (bound <
+50%). The raw delta, not judged, is 31.7 / 91.9 MB = 35%, under the bound
+too, since T92.11's one font stack per process shrank what both backends
+pay for the second window. The first GPU window's +168.2 MB over the
+software canvas is what M89 read on another commit.
 
 - **The first GPU window's +168.2 MB** is §5's context cost (174 MB on
   `examples/minimal`, `docs/results-gpu.md` §5), re-read on this example.
