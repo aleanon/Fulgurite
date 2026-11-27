@@ -557,8 +557,24 @@ The 10 idle frames add 0 to every row, before and after. With the path
 atlas's overflow resetting the glyphs and images too (injection): 192
 glyphs and 8 uploads again, red by name. The path atlas costs 1 MB of R8
 once a program draws a path, and nothing before. **The frame time of a
-reset frame was not measured.** It is a reference-GPU figure, and the
+reset frame was not measured** then: it is a reference-GPU figure, and the
 driver was not loaded.
+
+**Measured 2026-11-27** at `6d538179` on the RTX 4070 (Vulkan,
+`DiscreteGpu`), `cargo run --release -p fulgurite-wgpu --example gpu_costs
+reset`: the same scene at 640×400, eight fresh renderers × 60 moving
+frames, each frame drawn and the device waited for. Two sessions, load
+average 0.6:
+
+| frame | session 1 | session 2 |
+|---|---:|---:|
+| a moving frame (416 of them), median (max) | 0.195 ms (0.388) | 0.200 ms (0.319) |
+| **a frame on which the path atlas reset** (64), median (max) | **0.258 ms** (0.491) | **0.267 ms** (0.368) |
+| an unchanged frame (80), median | 0.038 ms | 0.038 ms |
+
+A reset frame costs about 0.06 ms more than a moving one, the path tiles
+rasterised again; no glyph or image goes with it any more (the table
+above). R-g-gpu-4 stays `fixed`.
 
 ## 5. What it costs, and why the CPU is still the default
 
@@ -672,6 +688,8 @@ table above is from 2026-09-07 and was not re-run.
   then draws on the software canvas and says why.
 - Not measured: anything on the reference GPU. Its driver was not
   loaded on 2026-11-19, so the Vulkan-only build ran on lavapipe only.
+  **Run on the RTX 4070 on 2026-11-27**: the Vulkan-only build's suite,
+  57 of 57, adapter "NVIDIA GeForce RTX 4070 (Vulkan, DiscreteGpu)".
 
 ### The program's device and surface options — M92/T92.81, 2026-11-21
 
@@ -713,6 +731,52 @@ was read.
   holds **136.4 MB**, against 19.1 MB with `FULGURITE_BACKEND=software`.
   The refused instance's libraries stay loaded. With `apis: VULKAN` the
   same refusal holds 76.7 MB. M93/T93.2 takes the GL half away (below).
+
+**On the reference GPU, 2026-11-27.** The same method at `6d538179` on the
+RTX 4070 (Vulkan, `DiscreteGpu`, driver 580.178.04), each window on
+`DISPLAY=:73`, a private Xephyr display, which NVIDIA's Vulkan presents to
+(every GPU launch's backend line names the RTX), load average 4.4 falling
+to 1.5. Committed VRAM is the process's own line in `nvidia-smi`, read
+beside `VmRSS`; it was the same in all three launches of each build.
+
+| `examples/minimal --features gpu`, `Prefer::Auto` | idle `VmRSS`, median of 3 | runs (KiB) | VRAM (`nvidia-smi`) |
+|---|---:|---|---:|
+| the defaults | 187.2 MB | 191,672 191,892 191,736 | 203 MiB |
+| **`memory: MemoryUsage`** | 187.4 MB | 225,048 191,648 191,912 | **23 MiB** |
+| `apis: VULKAN` | **164.3 MB** | 201,560 168,228 168,112 | 200 MiB |
+| `power: LowPower` | 187.3 MB | 225,212 191,816 191,604 | 203 MiB |
+| `FULGURITE_BACKEND=software`, for scale | 18.5 MB | 18,932 18,968 18,936 | — |
+
+- **The memory hint saves 180 MiB of VRAM** and no resident memory:
+  wgpu's `Performance` hint commits large allocator blocks up front, on
+  the card. Lavapipe could not show it, because its "VRAM" is the same
+  system memory `VmRSS` already counted.
+- **The frame does not move with it.** `gpu_costs hints` draws the same
+  frames on a device opened with each hint, interleaved, eight runs a side
+  of 21 frames, at 1080p, two sessions at load 0.2: a page of text
+  1.104 against 1.083 ms and 1.105 against 1.096 ms, full-screen LIQUID
+  glass 0.802 against 0.825 ms and 0.776 against 0.773 ms (Performance
+  first). Every pair's spreads overlap.
+- **So the rule this section set is met**: `MemoryUsage` saves memory
+  with the frame arm unmoved, which is when a default changes. **The
+  default was not changed here**: it is a fix, and this pass only
+  measured. It is owed (R-g-gpu-5's last clause).
+- Vulkan alone saves 22.9 MB resident here (31.3 on lavapipe), the GLES
+  back end not started, and 3 MiB of VRAM. Low power changes nothing on a
+  machine with one GPU.
+- The first launch of each new binary reads about 33 MB more than the
+  other two; the median sets it aside.
+- **`GpuApis::GLES` alone opens no device on this card (R-g-close-80).**
+  `own_device.rs`'s `the_options_choose_the_graphics_api` fails here: "no
+  adapter for GpuApis(2), which this build compiled in". The GL adapter
+  enumerates ("NVIDIA GeForce RTX 4070/PCIe/SSE2 (Gl)", `Other`, 16
+  storage buffers a stage), but wgpu 30 opens a GL 3.3 context on
+  NVIDIA's EGL, and its own indirect-validation pipeline then fails
+  ("The selected version doesn't support Features(BUFFER_STORAGE |
+  COMPUTE_SHADER | DYNAMIC_ARRAY_SIZE)"), so `request_device` answers
+  `Device(Lost)` with or without our limits. The test was written on the
+  lavapipe machine, where GL was Mesa's. `just gpu` fails on it; the
+  other 56 of the crate's tests pass on the RTX.
 
 ### A refusal starts only Vulkan — M93/T93.2, 2026-11-22
 
@@ -766,6 +830,58 @@ whole targets, against the panel's own 115,200 B before the blur's reach.
 Read on lavapipe; it is arithmetic on the descriptors, so any adapter
 reads the same. A capture-sized scratch was not built (R-g-gpu-8, open):
 `docs/plan-goal-fixes-d06e7bec.md` T92.82 says what it needs.
+
+### The GPU-time arms on the reference GPU — M92/T92.82, 2026-11-27
+
+R-g-gpu-9, R-g-gpu-10 and R-g-gpu-13 were left `open` because each arm is
+GPU time (`docs/plan-goal-fixes-d06e7bec.md` T92.82). The arms are
+`crates/fulgurite-wgpu/examples/gpu_costs.rs`: headless, every frame drawn
+and the device waited for, two sides interleaved, eight runs a side, each
+run the median of 21 frames (the plan's §1 rule 1). At `6d538179` on the
+RTX 4070 (Vulkan, `DiscreteGpu`, driver 580.178.04), load average 0.4 to
+0.6 for every row below (a first session beside a build, at load 5 to 12,
+is not recorded). Two sessions each; the run medians' spreads are in
+brackets.
+
+| arm | baseline side | cost side | difference | spreads |
+|---|---:|---:|---:|---|
+| R-g-gpu-9: full-screen LIQUID @1080p, `adapt` 0 / 190 | 0.654 (0.499..0.661) | 0.837 (0.671..1.039) | **+0.183 ms (+28.0%)** | apart |
+| the same, second session | 0.625 (0.495..0.651) | 0.799 (0.671..0.822) | **+0.173 ms (+27.7%)** | apart |
+| a 400×200 panel @720p, `adapt` 0 / 190 | 0.113 (0.107..0.198) | 0.125 (0.117..0.250) | +0.011 ms (+10.0%) | overlap |
+| the same, second session | 0.106 (0.106..0.110) | 0.116 (0.116..0.122) | +0.010 ms (+9.3%) | apart |
+| R-g-gpu-10: a 572×22 damage @1080p, draw / draw + `blit_to` in its own submission | 0.045 (0.044..0.045) | 0.068 (0.068..0.068) | **+0.023 ms (+52%)** | apart |
+| the same, second session | 0.045 (0.044..0.046) | 0.068 (0.067..0.068) | +0.023 ms | apart |
+| the second submission alone: draw / draw + an empty encoder's submission | 0.044 (0.044..0.044) | 0.056 (0.045..0.057) | **+0.012 ms (+27%)** | apart |
+| the arm's injection, `GPU_COSTS_BLITS=4` | 0.044 (0.044..0.045) | 0.137 (0.136..0.138) | +0.092 ms, 4 × 0.023 | apart |
+| R-g-gpu-13: 12,601 instances' upload, 64 B / 96 B, written and waited for | 0.097 (0.097..0.097) | 0.135 (0.135..0.136) | **+0.038 ms** | apart |
+| the same, three more sessions | 0.097 to 0.098 | 0.136 to 0.138 | +0.038 to +0.040 ms | apart |
+| a full 1080p page of text (those 12,601 instances), the frame | | 1.089 to 1.135 ms | the upload's +0.038 is 3.4 to 3.6% of it | run spreads 0.008, 0.050, 0.035, 0.029 ms |
+| that frame's CPU half, draw to the submit: the instances as rects / as text | 0.167 (0.166..0.169) | 1.018 (1.016..1.027) | **+0.851 ms** placing glyphs | apart |
+
+- **R-g-gpu-9's cost is real at the finding's own arm**: the adaptive
+  tint's 36 taps a fragment are 0.17 to 0.18 ms of a 1080p full-screen
+  LIQUID frame, 28%, outside the spread in both sessions. On a
+  toolbar-sized panel at 720p it is 0.01 ms (9 to 10%), inside the spread
+  in one session and outside in the other. By rule 1 the fix is justified
+  (the mean once per panel); **it was not built** (this pass measured), so
+  the finding stays `open` with its arm taken.
+- **R-g-gpu-10's second submission is 0.012 ms of every presented
+  frame**, outside the spread of a small-damage frame that costs 0.044 ms,
+  so it is 27% of such a frame. The blit with its submission is 0.023 ms;
+  the injection that adds four reads 4 × 0.023, so the arm resolves it.
+  Merging the submissions saves the 0.012, not the blit. Justified by rule
+  1 on this arm, **not built**: the present path is the window's, and
+  only a live gate shows it. It stays `open`.
+- **R-g-gpu-13 has two halves, and the instance size is the small one.**
+  A 64 B instance would save at most 0.038 to 0.040 ms of a 1.09 to
+  1.14 ms text page (3.4 to 3.6%), which is outside the frame's run
+  spread in three sessions of four. The CPU half is 1.02 ms of that frame,
+  and **0.85 ms of it is placing glyphs**: the same 12,601 instances as
+  plain rects walk and upload in 0.167 ms. That is the finding's second
+  clause, a per-run placed-glyph cache, and it is the larger cost by
+  twenty times. **Neither was built**; it stays `open` with the profile
+  the finding asked for.
+- A CPU rasteriser's timings for these arms are not recorded (§1's rule).
 
 ## 5b. When the GPU *loses* — the crossover
 
@@ -1039,8 +1155,14 @@ with `RunError::DeviceLost`. The fault switch is
 which is how a driver reset looks to wgpu.
 
 All of it was shown on **lavapipe** (llvmpipe's Vulkan, `Cpu`), the only
-adapter while the reference GPU's driver was not loaded; nothing here is
-a reference-GPU figure.
+adapter while the reference GPU's driver was not loaded; nothing in the
+table is a reference-GPU figure. **Re-run on the RTX 4070 on 2026-11-27**
+(`DISPLAY=:73 just device-lost`, load 4.5): the same outcome. The switch
+fired after 34 clicks, both windows moved to `software (softbuffer)`, each
+drawn with its own `#swatch` colour (19.79% and 12.06% inked), a click
+after the loss changed 91 px, and the GPU-only showcase exited 1 with the
+line that says why. `tests/device_lost.rs` passes on it too. Still not a
+real driver reset: `destroy` is the switch.
 
 | | before T92.80 | after |
 |---|---|---|

@@ -833,7 +833,8 @@ taken with default features, so every back end is compiled in.
     build under lavapipe, and the adapter line must name Vulkan.
   - GLES costs 461,568 B of `.text` over Vulkan alone
     (`docs/results-consumers.md`). Nothing was measured on the
-    reference GPU, whose driver was not loaded.
+    reference GPU, whose driver was not loaded. On 2026-11-27 the
+    Vulkan-only build's suite passed on the RTX 4070, 57 of 57.
   - It closes the second leak T92.20 names: an X11-only build with
     `gpu-vulkan` lists no Wayland crate, where one with `gpu` lists
     wayland-sys.
@@ -3052,6 +3053,9 @@ back to the software canvas.
     "the GPU device under the window was lost (...), and this binary was
     built without the `software` feature".
   - Not shown on the reference GPU, and not with a real driver reset.
+    **Shown on the RTX 4070 on 2026-11-27** (`DISPLAY=:73 just
+    device-lost`): the same outcome, the switch at 34 clicks and both
+    windows moved and drawn. Still not a real driver reset.
 
 **T92.81 — the consumer's device and settings** (R-g-gpu-3, R-g-gpu-5,
 R-g-gpu-12).
@@ -3095,7 +3099,21 @@ R-g-gpu-12).
     166.9. **No default changed**: two of the changes are inside the
     spread, and the third is a platform choice. The frame arm was not
     read, since nothing moved. RSS and committed VRAM on the reference
-    GPU are owed.
+    GPU were owed.
+  - **On the RTX 4070 (2026-11-27)**, the same method on a private
+    Xephyr display: idle RSS 187.2 MB with the defaults, 187.4 with
+    `MemoryUsage`, 164.3 with Vulkan alone, 187.3 with low power; and
+    committed VRAM **203 MiB, 23 MiB with `MemoryUsage`**, 200 and 203.
+    The frame does not move with the hint (`gpu_costs hints`: a 1080p
+    text page and full-screen glass, every pair's spreads overlapping).
+    So `MemoryUsage` meets this task's rule for a default change; **the
+    change was not made** in the measuring pass and is owed.
+    `docs/results-gpu.md`, "The program's device and surface options", owns the
+    figures.
+  - **R-g-close-80**, found by the same run: `own_device.rs`'s GLES case
+    fails on the RTX 4070, because wgpu 30 opens no device on NVIDIA's GL
+    (it asks a 3.3 context, and its own indirect-validation compute
+    pipeline then fails). `just gpu` is red on the reference machine.
   - Not done: R-g-gpu-3's last clause, the window's shared context handed
     to a `BackendFactory`. The verifier recorded that as a decided design
     (`docs/plan-windows.md`, M13).
@@ -3165,6 +3183,25 @@ R-g-gpu-13). Ceiling first; rule 2's default kill on each.
     reading: a presented frame is two `queue.submit`s, `draw`'s and
     `present`'s blit, and 36 extra backdrop taps a fragment with `adapt`
     set.
+  - **The arms were taken on the RTX 4070 on 2026-11-27**
+    (`crates/fulgurite-wgpu/examples/gpu_costs.rs`, eight interleaved
+    runs a side, load 0.4 to 0.6; `docs/results-gpu.md`, "The GPU-time arms on
+    the reference GPU", owns the figures). **Each cost is outside its
+    arm's spread, so by rule 1 each fix is justified; none was built**,
+    and all three stay `open` with their arms taken:
+    - R-g-gpu-9: `adapt` 190 is +0.17 to +0.18 ms (+28%) of a
+      full-screen 1080p LIQUID frame; +0.01 ms (9 to 10%) on a 400×200
+      panel at 720p.
+    - R-g-gpu-10: the second submission is +0.012 ms of a 0.044 ms
+      small-damage 1080p frame (+27%); the blit with it +0.023, and four
+      of them (the arm's injection) +0.092.
+    - R-g-gpu-13: a 64 B instance saves at most 0.038 to 0.040 ms of a
+      1.1 ms 1080p text page (3.5%); **placing glyphs is 0.85 ms** of
+      that frame's 1.02 ms CPU half, against 0.167 ms to walk and upload
+      the same count of instances as rects. The finding's second clause,
+      the placed-glyph cache, is the larger cost by twenty times.
+    - R-g-gpu-4's reset frame: 0.258 ms against a moving frame's 0.195
+      (R-g-gpu-4 stays `fixed`).
 
 **T92.26 — a window without fontdue** (R-g-gpu-11).
 - Fix: the shell's `truetype` is split by T92.16 into its session half
@@ -3886,11 +3923,11 @@ lands on `main` by compare-and-swap, as in M91.
 | 2 | B: T92.20 to T92.25 | 0; D7 for T92.20's default | `just ci-verify --allow-skip a303c5f7` green, 2026-11-21: 37 steps, 0 failed, 3 skipped (the GPU step and leg, the NVIDIA driver not loaded; the allowed zero-test binaries). A run without `--allow-skip` is owed when the driver is back |
 | 3 | C: T92.31, T92.36, T92.30, T92.34, T92.35, T92.32, T92.33 | 0; D13 for T92.33 | `just ci-verify --allow-skip a303c5f7` green, 2026-11-21: 37 steps, 0 failed, 3 skipped (the GPU step and leg, the NVIDIA driver not loaded; the allowed zero-test binaries). A run without `--allow-skip` is owed when the driver is back |
 | 4 | D: T92.40, T92.46, T92.41, T92.47, T92.48, T92.42 to T92.45, T92.49 | 0, 1, 3; D16 for T92.49 | `just ci-verify --allow-skip a303c5f7` green, 2026-11-21: 37 steps, 0 failed, 3 skipped (the GPU step and leg, the NVIDIA driver not loaded; the allowed zero-test binaries). A run without `--allow-skip` is owed when the driver is back |
-| 5 | E: T92.50 to T92.54, T92.66, T92.55, T92.56 | 1, 2, 3, 4 | `just ci-verify --allow-skip c7ea1573` green, 2026-11-21: 37 steps, 0 failed, 3 skipped (the GPU step and leg, the NVIDIA driver not loaded; the allowed zero-test binaries). GPU-time arms of T92.82 and reference-GPU memory figures are owed when the driver is back |
-| 6 | F: T92.60 to T92.63 | 3; D14 for T92.62 (c) | `just ci-verify --allow-skip c7ea1573` green, 2026-11-21: 37 steps, 0 failed, 3 skipped (the GPU step and leg, the NVIDIA driver not loaded; the allowed zero-test binaries). GPU-time arms of T92.82 and reference-GPU memory figures are owed when the driver is back |
-| 7 | F: T92.64, T92.65, T92.67, T92.68 | 3, 4 | `just ci-verify --allow-skip c7ea1573` green, 2026-11-21: 37 steps, 0 failed, 3 skipped (the GPU step and leg, the NVIDIA driver not loaded; the allowed zero-test binaries). GPU-time arms of T92.82 and reference-GPU memory figures are owed when the driver is back |
-| 8 | F: T92.69 to T92.72 | 1, 3 | `just ci-verify --allow-skip c7ea1573` green, 2026-11-21: 37 steps, 0 failed, 3 skipped (the GPU step and leg, the NVIDIA driver not loaded; the allowed zero-test binaries). GPU-time arms of T92.82 and reference-GPU memory figures are owed when the driver is back |
-| 9 | G: T92.80 to T92.82, T92.26 | 1, 2, 5 | `just ci-verify --allow-skip c7ea1573` green, 2026-11-21: 37 steps, 0 failed, 3 skipped (the GPU step and leg, the NVIDIA driver not loaded; the allowed zero-test binaries). GPU-time arms of T92.82 and reference-GPU memory figures are owed when the driver is back |
+| 5 | E: T92.50 to T92.54, T92.66, T92.55, T92.56 | 1, 2, 3, 4 | `just ci-verify --allow-skip c7ea1573` green, 2026-11-21: 37 steps, 0 failed, 3 skipped (the GPU step and leg, the NVIDIA driver not loaded; the allowed zero-test binaries). GPU-time arms of T92.82 and reference-GPU memory figures are owed when the driver is back; taken 2026-11-27 (T92.81 and T92.82). A run without `--allow-skip` is still owed, and `just gpu` is red on the RTX 4070 until R-g-close-80 is settled |
+| 6 | F: T92.60 to T92.63 | 3; D14 for T92.62 (c) | `just ci-verify --allow-skip c7ea1573` green, 2026-11-21: 37 steps, 0 failed, 3 skipped (the GPU step and leg, the NVIDIA driver not loaded; the allowed zero-test binaries). GPU-time arms of T92.82 and reference-GPU memory figures are owed when the driver is back; taken 2026-11-27 (T92.81 and T92.82). A run without `--allow-skip` is still owed, and `just gpu` is red on the RTX 4070 until R-g-close-80 is settled |
+| 7 | F: T92.64, T92.65, T92.67, T92.68 | 3, 4 | `just ci-verify --allow-skip c7ea1573` green, 2026-11-21: 37 steps, 0 failed, 3 skipped (the GPU step and leg, the NVIDIA driver not loaded; the allowed zero-test binaries). GPU-time arms of T92.82 and reference-GPU memory figures are owed when the driver is back; taken 2026-11-27 (T92.81 and T92.82). A run without `--allow-skip` is still owed, and `just gpu` is red on the RTX 4070 until R-g-close-80 is settled |
+| 8 | F: T92.69 to T92.72 | 1, 3 | `just ci-verify --allow-skip c7ea1573` green, 2026-11-21: 37 steps, 0 failed, 3 skipped (the GPU step and leg, the NVIDIA driver not loaded; the allowed zero-test binaries). GPU-time arms of T92.82 and reference-GPU memory figures are owed when the driver is back; taken 2026-11-27 (T92.81 and T92.82). A run without `--allow-skip` is still owed, and `just gpu` is red on the RTX 4070 until R-g-close-80 is settled |
+| 9 | G: T92.80 to T92.82, T92.26 | 1, 2, 5 | `just ci-verify --allow-skip c7ea1573` green, 2026-11-21: 37 steps, 0 failed, 3 skipped (the GPU step and leg, the NVIDIA driver not loaded; the allowed zero-test binaries). GPU-time arms of T92.82 and reference-GPU memory figures are owed when the driver is back; taken 2026-11-27 (T92.81 and T92.82). A run without `--allow-skip` is still owed, and `just gpu` is red on the RTX 4070 until R-g-close-80 is settled |
 | 10 | H: T92.90 to T92.93, T92.98, T92.99 | 3 | `just ci-verify --allow-skip a303c5f7` green, 2026-11-21: 37 steps, 0 failed, 3 skipped (the GPU step and leg, the NVIDIA driver not loaded; the allowed zero-test binaries). A run without `--allow-skip` is owed when the driver is back |
 | 11 | H: T92.94 to T92.97 | 2, 10 | `just ci-verify --allow-skip a303c5f7` green, 2026-11-21: 37 steps, 0 failed, 3 skipped (the GPU step and leg, the NVIDIA driver not loaded; the allowed zero-test binaries). A run without `--allow-skip` is owed when the driver is back |
 | 12 | I: T92.100, T92.101 | all | `just ci-verify --allow-skip c3c9e02e` green, 2026-11-22: 38 steps, 0 failed, 3 skipped. **CLOSED, and M92 with it.** The two timings T92.100's gate first stopped on are judged since `c3c9e02e` by their median and p90 against ceilings re-measured beside their baselines (the owner's instruction), and both hold (`docs/results-consumers.md`, "The timing rule") |
@@ -4267,15 +4304,15 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-gpu-1 | S3 | T92.55 | fixed | `f2aa3a67`; every creation sits under a validation scope; a downlevel adapter is refused headless and on the emulator |
 | R-g-gpu-2 | S2 | T92.80 | fixed | `ede28008`; a lost device panicked in the readback; present answers device-lost and every window moves to the software canvas, under lavapipe and live |
 | R-g-gpu-3 | S3 | T92.81 | fixed | `14a16764`; a program could not draw into its own device; the renderer draws into the caller's texture, 0 px off its own readback |
-| R-g-gpu-4 | S3 | T92.82 | fixed | `bac37f04`; a moving path reset every atlas, 192 glyph rasterisations and 8 uploads over 60 frames; only its own atlas, 0 and 0; the reset frame's time is owed on the reference GPU |
-| R-g-gpu-5 | S3 | T92.81 | fixed | `14a16764`; the program sets APIs, power, memory hints, present mode and latency; reference-GPU memory figures owed |
+| R-g-gpu-4 | S3 | T92.82 | fixed | `bac37f04`; a moving path reset every atlas, 192 glyph rasterisations and 8 uploads over 60 frames; only its own atlas, 0 and 0; on the RTX 4070 (2026-11-27) a reset frame is 0.258 ms against a moving one's 0.195 |
+| R-g-gpu-5 | S3 | T92.81 | fixed | `14a16764`; the program sets APIs, power, memory hints, present mode and latency; on the RTX 4070 (2026-11-27) `MemoryUsage` holds 23 MiB of VRAM against 203 with the frame unmoved, so its default change is owed |
 | R-g-gpu-6 | S3 | T92.21 | fixed | `5b117774`; the default graph listed GLES, EGL and the web features; a Vulkan-only build lists 0 of each in 67 crates |
 | R-g-gpu-8 | S3 | T92.82 | open | T92.82 armed it at `f2850b59`: 66,355,200 B of scratch for one 240 by 60 panel at 4K; the capture-sized scratch needs a viewport offset per pass |
-| R-g-gpu-9 | S3 | T92.82 | open | T92.82: its arm is GPU time, owed on the reference GPU (the NVIDIA driver is not loaded) |
-| R-g-gpu-10 | S4 | T92.82 | open | T92.82: its arm is GPU time, owed on the reference GPU |
+| R-g-gpu-9 | S3 | T92.82 | open | arm taken 2026-11-27 on the RTX 4070 (`gpu_costs adapt`): `adapt` 190 costs +0.17 to +0.18 ms (+28%) of a full-screen 1080p LIQUID frame, outside the spread; the fix (the mean once per panel) is justified and not built |
+| R-g-gpu-10 | S4 | T92.82 | open | arm taken 2026-11-27 on the RTX 4070 (`gpu_costs blit`): the second submission is +0.012 ms (+27%) of a small-damage 1080p frame of 0.044, outside the spread; merging is justified and not built |
 | R-g-gpu-11 | S4 | T92.26 | fixed | `f2aa3a67`, `0c3fe1c3`, `d43c8aef`; a window without fontdue lists 0 font crates (bound 0), and a baked-face window's shot is 0 bytes off its frame |
 | R-g-gpu-12 | S4 | T92.81 | fixed | `14a16764`; frame latency defaults to 1, read live from both surfaces |
-| R-g-gpu-13 | S4 | T92.82 | open | T92.82: its arm is GPU time, owed on the reference GPU |
+| R-g-gpu-13 | S4 | T92.82 | open | profiled 2026-11-27 on the RTX 4070 (`gpu_costs instance`): a 64 B instance saves at most 0.038 to 0.040 ms (3.5%) of a 1.1 ms 1080p text page, outside its spread in 3 sessions of 4; placing glyphs is 0.85 ms of that frame's 1.02 ms CPU half; neither fix built |
 | R-g-feat-2 | S3 | T92.20 | fixed | `a1b38205`; the narrowest build listed 12 Wayland crates of 91; an X11-only build lists 0 of 54 |
 | R-g-feat-4 | S3 | T92.23 | fixed | `e2e8da51`; an impl without a node count built in one feature set and not the other; E0046 both ways |
 | R-g-feat-5 | S3 | T92.25 | fixed | `0f3b6ddb`; a consumer dev build cleared in 468 to 533 us, 4 to 6 with the profile lines (ratios; taken loaded); the shell is tested with debug assertions on |
@@ -4431,4 +4468,6 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-77 | S4 | T62.0 | open | M62 Part A: one failure in the full fonts suite, 0 of 4 alone; a process-wide counter read beside a parallel sibling |
 | R-g-close-78 | S4 | T62.6 | open | M62/T62.6: showcase with agent fails clippy since c2db9281; no recipe runs it |
 | R-g-close-79 | S4 | T62.6 | open | M62/T62.6: core --all-features cannot build tests/text.rs; reload not unified into the widgets dev-dependency |
+| R-g-close-80 | S3 | T92.81 | open | 2026-11-27: `own_device.rs`'s GLES case fails on the RTX 4070, so `just gpu` is red there; wgpu 30 opens no device on NVIDIA's GL (a 3.3 context, and its indirect-validation compute pipeline fails) |
+| R-g-close-81 | S4 | T92.1 | open | 2026-11-27: `just compare`'s GPU-arm idle RSS is gated on `nvidia-smi` succeeding, not on the arm drawing on it; on Xephyr Qt, GTK and Slint draw with Mesa's GL |
 <!-- ledger:end -->

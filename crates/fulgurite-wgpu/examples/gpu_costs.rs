@@ -1,0 +1,569 @@
+//! **The GPU-time arms of M92/T92.82** — R-g-gpu-4, R-g-gpu-9,
+//! R-g-gpu-10 and R-g-gpu-13 (`docs/plan-goal-fixes-d06e7bec.md`).
+//!
+//! Each arm is a frame's wall time **with the device waited for**
+//! ([`Gpu::wait`]; without it every row times the queue submission, as the
+//! first table of the glass example did), headless. Two sides are interleaved run
+//! by run, eight runs a side, each run the median of `FRAMES` frames: the
+//! plan's §1 rule 1. A cost whose candidate side lies inside the other
+//! side's spread closes its finding as `measured`; one outside it is a
+//! cost worth a fix. The figures are a reference-GPU measurement: on a CPU
+//! rasteriser (lavapipe) they are printed and not recorded (§1, K83a's
+//! ruling). `docs/results-gpu.md` ("The GPU-time arms on the reference GPU") owns them.
+//!
+//! ```text
+//! cargo run --release -p fulgurite-wgpu --example gpu_costs [reset|adapt|blit|instance|hints]...
+//! ```
+//!
+//! - `reset` (R-g-gpu-4): the `tests/atlas_churn.rs` scene, 60 moving
+//!   frames on a fresh renderer per run. The frames on which the path
+//!   atlas reset against the ones on which it did not.
+//! - `adapt` (R-g-gpu-9): the glass example's LIQUID panel with
+//!   `adapt` 190 (the preset's) against 0, full screen at 1080p and a
+//!   400×200 panel at 720p.
+//! - `blit` (R-g-gpu-10): a 1080p frame drawn under a one-line damage,
+//!   then the same with [`Gpu::blit_to`] in its own encoder and
+//!   submission, which is what [`Gpu::present`] adds to every presented
+//!   frame. The difference is the ceiling of merging the two
+//!   submissions: the blit itself stays. `GPU_COSTS_BLITS=n` puts n of
+//!   them on that side, the arm's injection.
+//! - `instance` (R-g-gpu-13): a full 1080p page of text, its `draw` alone
+//!   (instance building and upload, returned at the submit) and with the
+//!   wait; then the upload the 96 B instance costs against a 64 B one,
+//!   the same count of bytes written to a buffer on the same device and
+//!   waited for, which is the most a smaller instance saves; and the same
+//!   count of instances as plain rects, which splits the CPU half between
+//!   placing glyphs and walking and uploading instances.
+//! - `hints` (R-g-gpu-5, T92.81's measurement): the same frames on a
+//!   device opened with `GpuMemory::Performance` and with
+//!   `GpuMemory::MemoryUsage`, since a default changes only if it saves
+//!   memory with the frame unmoved.
+
+use fulgurite::display::{
+    Color, DisplayList, ImageId, Material, PathEl, PathPaint, Renderer, Scene, AFFINE_IDENTITY,
+};
+use fulgurite::Point;
+use fulgurite_shell::text::FontStack;
+use fulgurite_wgpu::{Gpu, GpuContext};
+use std::time::Instant;
+
+const RUNS: usize = 8;
+const FRAMES: usize = 21;
+
+fn median(v: &mut [f64]) -> f64 {
+    v.sort_by(f64::total_cmp);
+    let n = v.len();
+    if n % 2 == 1 {
+        v[n / 2]
+    } else {
+        (v[n / 2 - 1] + v[n / 2]) / 2.0
+    }
+}
+
+/// The milliseconds `f` takes.
+fn ms(f: impl FnOnce()) -> f64 {
+    let t = Instant::now();
+    f();
+    t.elapsed().as_secs_f64() * 1e3
+}
+
+/// Two sides' eight run medians: the medians, the spreads, and whether
+/// `b` lies outside `a`'s spread (rule 1's test, slower side named).
+fn judge(name: &str, a_name: &str, a: &mut [f64], b_name: &str, b: &mut [f64]) {
+    let (ma, mb) = (median(&mut a.to_vec()), median(&mut b.to_vec()));
+    a.sort_by(f64::total_cmp);
+    b.sort_by(f64::total_cmp);
+    let (a0, a1, b0, b1) = (a[0], a[a.len() - 1], b[0], b[b.len() - 1]);
+    let verdict = if b0 > a1 {
+        format!("{b_name} slower: its minimum {b0:.3} over {a_name}'s maximum {a1:.3} -- OUTSIDE the spread")
+    } else if b1 < a0 {
+        format!("{b_name} faster: its maximum {b1:.3} under {a_name}'s minimum {a0:.3} -- OUTSIDE the spread")
+    } else {
+        "the spreads overlap -- INSIDE the spread".to_string()
+    };
+    println!(
+        "{name}: {a_name} {ma:.3} ms ({a0:.3}..{a1:.3}), {b_name} {mb:.3} ms ({b0:.3}..{b1:.3}), \
+         difference {:+.3} ms ({:+.1}%); {verdict}",
+        mb - ma,
+        (mb - ma) / ma * 100.0
+    );
+}
+
+fn font() -> FontStack {
+    let face: &'static [u8] = include_bytes!("../../fulgurite-shell/tests/fonts/DejaVuSans.ttf");
+    FontStack::from_static(face, None).expect("the pinned face parses")
+}
+
+// ---- reset (R-g-gpu-4) -----------------------------------------------------
+
+const IMAGE: ImageId = ImageId(7);
+struct Store(Vec<u8>);
+impl fulgurite::ImageSource for Store {
+    fn image(&self, id: ImageId, _frame: u32) -> Option<(u32, u32, &[u8])> {
+        (id == IMAGE).then_some((64, 64, &self.0[..]))
+    }
+}
+
+/// `tests/atlas_churn.rs`'s frame `t`.
+fn churn(t: u32) -> DisplayList {
+    let mut l = DisplayList::new();
+    l.text(
+        [10.0, 10.0, 330.0, 40.0],
+        "Throughput, last minute: 12,345 req/s",
+        18.0,
+        Color(0, 0, 0, 255),
+    );
+    l.image([10.0, 50.0, 74.0, 114.0], IMAGE, Color(255, 255, 255, 255), 0);
+    let p = |x: f32, y: f32| Point { x, y };
+    let (x0, y0) = (300.0f32, 150.0f32);
+    let mut els = vec![PathEl::Move(p(x0, y0 + 200.0))];
+    for i in 0..=30 {
+        let x = x0 + i as f32 * 10.0;
+        let y = y0 + 100.0 + 80.0 * ((i as f32 * 0.4) + t as f32 * 0.21).sin();
+        els.push(PathEl::Line(p(x, y)));
+    }
+    els.push(PathEl::Line(p(x0 + 300.0, y0 + 200.0)));
+    els.push(PathEl::Close);
+    l.path(
+        &els,
+        AFFINE_IDENTITY,
+        PathPaint { fill: Color(60, 140, 220, 255), stroke: Color(20, 30, 60, 255), width: 2.0 },
+    );
+    l
+}
+
+fn reset() {
+    let (w, h) = (640u32, 400u32);
+    let font = font();
+    let (mut moving, mut resets, mut idle) = (Vec::new(), Vec::new(), Vec::new());
+    let mut adapter = String::new();
+    for _ in 0..RUNS {
+        let Some(mut g) = Gpu::headless(w, h) else { return println!("reset: no adapter") };
+        adapter = g.adapter().to_string();
+        g.set_font(Some(&font));
+        g.set_images(Box::new(Store(vec![200; 64 * 64 * 4])));
+        g.render_scene(Scene::whole(&churn(0), w, h));
+        g.wait();
+        for t in 1..=60 {
+            let l = churn(t);
+            let before = g.atlas_stats().path_resets;
+            let took = ms(|| {
+                g.render_scene(Scene::whole(&l, w, h));
+                g.wait();
+            });
+            if g.atlas_stats().path_resets > before {
+                resets.push(took);
+            } else {
+                moving.push(took);
+            }
+        }
+        let still = churn(60);
+        for _ in 0..10 {
+            idle.push(ms(|| {
+                g.render_scene(Scene::whole(&still, w, h));
+                g.wait();
+            }));
+        }
+    }
+    let n = resets.len();
+    let worst = resets.iter().copied().fold(0.0, f64::max);
+    println!("reset: {adapter}, {w}x{h}, {RUNS} fresh renderers x 60 moving frames");
+    println!(
+        "reset: a moving frame {:.3} ms median of {} (max {:.3}); a path-atlas reset frame {:.3} ms median of {n} (max {worst:.3}); \
+         an unchanged frame {:.3} ms median of {}",
+        median(&mut moving.clone()),
+        moving.len(),
+        moving.iter().copied().fold(0.0, f64::max),
+        median(&mut resets.clone()),
+        median(&mut idle.clone()),
+        idle.len()
+    );
+}
+
+// ---- adapt (R-g-gpu-9) -----------------------------------------------------
+
+fn glass(w: u32, h: u32, panel: [f32; 4], adapt: u8) -> DisplayList {
+    let mut l = DisplayList::new();
+    l.rect([0.0, 0.0, w as f32, h as f32], Color(0x20, 0x40, 0x90, 0xff));
+    l.rect([0.0, h as f32 / 2.0, w as f32, h as f32], Color(0xf0, 0xc0, 0x30, 0xff));
+    l.glass(panel, 28.0, Material { adapt, ..Material::LIQUID });
+    l
+}
+
+fn adapt() {
+    for (w, h, panel) in
+        [(1920u32, 1080u32, [0.0f32, 0.0, 1920.0, 1080.0]), (1280, 720, [40.0, 40.0, 440.0, 240.0])]
+    {
+        let Some(mut g) = Gpu::headless(w, h) else { return println!("adapt: no adapter") };
+        let (on, off) = (glass(w, h, panel, 190), glass(w, h, panel, 0));
+        for l in [&on, &off] {
+            g.render_scene(Scene::whole(l, w, h));
+            g.wait();
+        }
+        let frame = |g: &mut Gpu, l: &DisplayList| {
+            let mut v: Vec<f64> = (0..FRAMES)
+                .map(|_| {
+                    ms(|| {
+                        g.render_scene(Scene::whole(l, w, h));
+                        g.wait();
+                    })
+                })
+                .collect();
+            median(&mut v)
+        };
+        let (mut a, mut b) = (Vec::new(), Vec::new());
+        for _ in 0..RUNS {
+            a.push(frame(&mut g, &off));
+            b.push(frame(&mut g, &on));
+        }
+        let name = format!(
+            "adapt {}x{} @{w}x{h} on {}",
+            panel[2] - panel[0],
+            panel[3] - panel[1],
+            g.adapter()
+        );
+        judge(&name, "adapt 0", &mut a, "adapt 190", &mut b);
+    }
+}
+
+// ---- blit (R-g-gpu-10) -----------------------------------------------------
+
+/// A device of the caller's, so the arm can make the texture a blit lands
+/// in (`tests/own_device.rs`'s shape).
+fn own() -> Option<(wgpu::Instance, wgpu::Adapter, wgpu::Device, wgpu::Queue)> {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter =
+        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+            .ok()?;
+    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        label: Some("gpu_costs"),
+        required_limits: adapter.limits(),
+        ..Default::default()
+    }))
+    .ok()?;
+    Some((instance, adapter, device, queue))
+}
+
+/// A settings page: a column of labelled rows, at 1080p.
+fn page(w: u32, h: u32) -> DisplayList {
+    let mut l = DisplayList::new();
+    l.rect([0.0, 0.0, w as f32, h as f32], Color(245, 245, 247, 255));
+    for r in 0..40 {
+        let y = 10.0 + r as f32 * 26.0;
+        l.rounded_rect([20.0, y, 900.0, y + 22.0], Color(255, 255, 255, 255), 4.0);
+        l.text(
+            [28.0, y + 2.0, 600.0, y + 20.0],
+            "A setting with a label of ordinary length",
+            14.0,
+            Color(20, 20, 24, 255),
+        );
+    }
+    l
+}
+
+fn blit() {
+    let (w, h) = (1920u32, 1080u32);
+    let Some((instance, adapter, device, queue)) = own() else {
+        return println!("blit: no adapter");
+    };
+    let Some(ctx) = GpuContext::from_device(&instance, &adapter, &device, &queue) else {
+        return println!("blit: the context refused the device");
+    };
+    let Some(mut g) = Gpu::on_context(&ctx, w, h) else { return println!("blit: no renderer") };
+    let font = font();
+    g.set_font(Some(&font));
+    let format = wgpu::TextureFormat::Bgra8Unorm;
+    let tex = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("a surface's stand-in"),
+        size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
+    let list = page(w, h);
+    g.render_scene(Scene::whole(&list, w, h));
+    g.blit_to(&view, format);
+    g.wait();
+    // The arm's own injection: `GPU_COSTS_BLITS=n` puts n blits, each in
+    // its own submission, on the second side, to show the arm resolves a
+    // cost of that size.
+    let blits: usize =
+        std::env::var("GPU_COSTS_BLITS").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
+    // One row's label, as a caret blink or a toggled value damages.
+    let damage = [28.0f32, 10.0, 600.0, 32.0];
+    let frame = |g: &mut Gpu, with_blit: bool| {
+        let mut v: Vec<f64> = (0..FRAMES)
+            .map(|_| {
+                ms(|| {
+                    g.draw(&list, Some(damage), None);
+                    if with_blit {
+                        for _ in 0..blits {
+                            g.blit_to(&view, format);
+                        }
+                    }
+                    g.wait();
+                })
+            })
+            .collect();
+        median(&mut v)
+    };
+    let (mut a, mut b) = (Vec::new(), Vec::new());
+    for _ in 0..RUNS {
+        a.push(frame(&mut g, false));
+        b.push(frame(&mut g, true));
+    }
+    judge(
+        &format!(
+            "blit {w}x{h}, a {}x{} damage, on {}",
+            damage[2] - damage[0],
+            damage[3] - damage[1],
+            g.adapter()
+        ),
+        "draw",
+        &mut a,
+        &format!("draw + {blits} blit_to (each its own submission)"),
+        &mut b,
+    );
+    // **What merging the two submissions saves** is the second one, not
+    // the blit, which a merged command buffer still encodes: an empty
+    // encoder's submission after the draw, on the same queue.
+    let submit_empty = |g: &mut Gpu| {
+        let mut v: Vec<f64> = (0..FRAMES)
+            .map(|_| {
+                ms(|| {
+                    g.draw(&list, Some(damage), None);
+                    let enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                        label: Some("empty"),
+                    });
+                    queue.submit([enc.finish()]);
+                    g.wait();
+                })
+            })
+            .collect();
+        median(&mut v)
+    };
+    let (mut a, mut c) = (Vec::new(), Vec::new());
+    for _ in 0..RUNS {
+        a.push(frame(&mut g, false));
+        c.push(submit_empty(&mut g));
+    }
+    judge(
+        "blit: the second submission alone",
+        "draw",
+        &mut a,
+        "draw + an empty encoder's submission",
+        &mut c,
+    );
+}
+
+// ---- instance (R-g-gpu-13) -------------------------------------------------
+
+fn text_page(w: u32, h: u32) -> (DisplayList, usize) {
+    let line =
+        "The quick brown fox jumps over the lazy dog, then reads a long paragraph of body text.";
+    let mut l = DisplayList::new();
+    l.rect([0.0, 0.0, w as f32, h as f32], Color(255, 255, 255, 255));
+    let mut glyphs = 1;
+    for r in 0..60 {
+        let y = 4.0 + r as f32 * 17.5;
+        for c in 0..3 {
+            let x = 8.0 + c as f32 * 636.0;
+            l.text([x, y, x + 630.0, y + 17.0], line, 12.0, Color(20, 20, 24, 255));
+            glyphs += line.chars().filter(|c| !c.is_whitespace()).count();
+        }
+    }
+    (l, glyphs)
+}
+
+fn instance() {
+    let (w, h) = (1920u32, 1080u32);
+    let Some((instance, adapter, device, queue)) = own() else {
+        return println!("instance: no adapter");
+    };
+    let Some(ctx) = GpuContext::from_device(&instance, &adapter, &device, &queue) else {
+        return println!("instance: the context refused the device");
+    };
+    let Some(mut g) = Gpu::on_context(&ctx, w, h) else { return println!("instance: no renderer") };
+    let font = font();
+    g.set_font(Some(&font));
+    let (list, quads) = text_page(w, h);
+    g.render_scene(Scene::whole(&list, w, h));
+    g.wait();
+    let (mut cpu, mut whole) = (Vec::new(), Vec::new());
+    for _ in 0..RUNS {
+        let mut c = Vec::new();
+        let mut t = Vec::new();
+        for _ in 0..FRAMES {
+            let mut submitted = 0.0;
+            t.push(ms(|| {
+                submitted = ms(|| g.render_scene(Scene::whole(&list, w, h)));
+                g.wait();
+            }));
+            c.push(submitted);
+        }
+        cpu.push(median(&mut c));
+        whole.push(median(&mut t));
+    }
+    println!(
+        "instance: {} -- a full {w}x{h} page of about {quads} instances: draw to the submit {:.3} ms ({:.3}..{:.3}), \
+         with the wait {:.3} ms ({:.3}..{:.3})",
+        g.adapter(),
+        median(&mut cpu.clone()),
+        cpu.iter().copied().fold(f64::MAX, f64::min),
+        cpu.iter().copied().fold(0.0, f64::max),
+        median(&mut whole.clone()),
+        whole.iter().copied().fold(f64::MAX, f64::min),
+        whole.iter().copied().fold(0.0, f64::max),
+    );
+    // The upload alone: the same bytes, written and waited for.
+    let buf = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("an instance buffer's stand-in"),
+        size: (quads * 96) as u64,
+        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let bytes96 = vec![7u8; quads * 96];
+    let bytes64 = vec![7u8; quads * 64];
+    let upload = |b: &[u8]| {
+        let mut v: Vec<f64> = (0..FRAMES)
+            .map(|_| {
+                ms(|| {
+                    queue.write_buffer(&buf, 0, b);
+                    queue.submit([]);
+                    let _ = device.poll(wgpu::PollType::wait_indefinitely());
+                })
+            })
+            .collect();
+        median(&mut v)
+    };
+    let (mut a, mut b) = (Vec::new(), Vec::new());
+    for _ in 0..RUNS {
+        a.push(upload(&bytes64));
+        b.push(upload(&bytes96));
+    }
+    judge(
+        &format!("instance upload, {quads} instances ({} B against {} B)", quads * 96, quads * 64),
+        "64 B",
+        &mut a,
+        "96 B",
+        &mut b,
+    );
+    // **The finding's arm is the frame, not the upload**: the most a 64 B
+    // instance saves is the upload's difference, read against the frame's
+    // own spread (rule 1).
+    let saving = median(&mut b.clone()) - median(&mut a.clone());
+    let lo = whole.iter().copied().fold(f64::MAX, f64::min);
+    let hi = whole.iter().copied().fold(0.0, f64::max);
+    let mid = median(&mut whole.clone());
+    println!(
+        "instance: the most a 64 B instance saves, {saving:.3} ms, is {:.1}% of the frame's {mid:.3} ms; \
+         the frame's run medians span {lo:.3}..{hi:.3} ({:.3} ms) -- {}",
+        saving / mid * 100.0,
+        hi - lo,
+        if saving < hi - lo { "INSIDE the frame's spread" } else { "OUTSIDE the frame's spread" }
+    );
+    // **Where the CPU half goes**, for the finding's "profile first": the
+    // same count of instances as plain rects, which walks and uploads
+    // them but places no glyph.
+    let mut rects = DisplayList::new();
+    rects.rect([0.0, 0.0, w as f32, h as f32], Color(255, 255, 255, 255));
+    for i in 1..quads {
+        let (x, y) = ((i % 240) as f32 * 8.0, (i / 240) as f32 * 17.5);
+        rects.rect([x, y, x + 6.0, y + 12.0], Color(20, 20, 24, 255));
+    }
+    g.render_scene(Scene::whole(&rects, w, h));
+    g.wait();
+    let submit = |g: &mut Gpu, l: &DisplayList| {
+        let mut v: Vec<f64> = (0..FRAMES)
+            .map(|_| {
+                let t = ms(|| g.render_scene(Scene::whole(l, w, h)));
+                g.wait();
+                t
+            })
+            .collect();
+        median(&mut v)
+    };
+    let (mut a, mut b) = (Vec::new(), Vec::new());
+    for _ in 0..RUNS {
+        a.push(submit(&mut g, &rects));
+        b.push(submit(&mut g, &list));
+    }
+    judge(
+        &format!("instance: draw to the submit, {quads} instances"),
+        "as rects (no glyph placed)",
+        &mut a,
+        "as text",
+        &mut b,
+    );
+}
+
+// ---- hints (R-g-gpu-5's measurement, M92/T92.81) ---------------------------
+
+/// `GpuOptions::memory` changes a default only if it saves memory with
+/// the frame unmoved: the same frames on a device opened with each hint,
+/// interleaved.
+fn hints() {
+    use fulgurite_shell::program::{GpuMemory, GpuOptions};
+    let (w, h) = (1920u32, 1080u32);
+    let open = |memory| Gpu::headless_with(w, h, &GpuOptions { memory, ..GpuOptions::DEFAULT });
+    let (Some(mut perf), Some(mut small)) =
+        (open(GpuMemory::Performance), open(GpuMemory::MemoryUsage))
+    else {
+        return println!("hints: no adapter");
+    };
+    let font = font();
+    perf.set_font(Some(&font));
+    small.set_font(Some(&font));
+    let (text, _) = text_page(w, h);
+    let glass = glass(w, h, [0.0, 0.0, w as f32, h as f32], 190);
+    for (name, l) in [("a page of text", &text), ("full-screen LIQUID glass", &glass)] {
+        for g in [&mut perf, &mut small] {
+            g.render_scene(Scene::whole(l, w, h));
+            g.wait();
+        }
+        let frame = |g: &mut Gpu| {
+            let mut v: Vec<f64> = (0..FRAMES)
+                .map(|_| {
+                    ms(|| {
+                        g.render_scene(Scene::whole(l, w, h));
+                        g.wait();
+                    })
+                })
+                .collect();
+            median(&mut v)
+        };
+        let (mut a, mut b) = (Vec::new(), Vec::new());
+        for _ in 0..RUNS {
+            a.push(frame(&mut perf));
+            b.push(frame(&mut small));
+        }
+        judge(
+            &format!("hints {w}x{h}, {name}, on {}", perf.adapter()),
+            "Performance",
+            &mut a,
+            "MemoryUsage",
+            &mut b,
+        );
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let all = ["reset", "adapt", "blit", "instance", "hints"];
+    let which: Vec<&str> =
+        if args.is_empty() { all.to_vec() } else { args.iter().map(String::as_str).collect() };
+    for w in which {
+        match w {
+            "reset" => reset(),
+            "adapt" => adapt(),
+            "blit" => blit(),
+            "instance" => instance(),
+            "hints" => hints(),
+            other => eprintln!("gpu_costs: unknown arm {other} (reset adapt blit instance hints)"),
+        }
+    }
+}

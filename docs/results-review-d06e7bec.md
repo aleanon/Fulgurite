@@ -1819,3 +1819,15 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: With `--all-features` the core enables `reload` but the widgets crate's reload feature is not unified, so `Label` has no `save`/`restore` and the test does not compile.
 - Showing: `cargo clippy -p fulgurite --all-targets --all-features` fails to build tests/text.rs; predates M62.
 - Fix: Forward the reload feature to the widgets dev-dependency, or gate the test on it.
+
+**R-g-close-80: the GLES-only device test fails on the reference GPU**
+- Severity S3. Goal: desktop. Location: `crates/fulgurite-wgpu/tests/own_device.rs` (`the_options_choose_the_graphics_api`). Task: T92.81.
+- Claim: With the NVIDIA driver loaded, `GpuApis::GLES` alone opens no device, so the test fails ("no adapter for GpuApis(2), which this build compiled in") and `just gpu` is red on the RTX 4070. The GL adapter enumerates (`Other`, 16 storage buffers a stage); wgpu 30 opens a GL 3.3 context on NVIDIA's EGL, and its indirect-validation compute pipeline fails ("The selected version doesn't support Features(BUFFER_STORAGE | COMPUTE_SHADER | DYNAMIC_ARRAY_SIZE)"), so `request_device` answers `Device(Lost)` whatever limits are asked. The test was written on the lavapipe machine, where GL was Mesa's.
+- Showing: `just gpu` on 2026-11-27 at `6d538179`: 56 passed, this 1 failed; a probe outside the crate reproduced `Device(Lost)` with wgpu's own default limits.
+- Fix: An owner decision: hold the GL case to Mesa's EGL vendor in `just gpu`, or let the test accept a GL adapter whose device wgpu cannot open, naming why; and say in `GpuOptions`' rustdoc that GLES alone draws in software on NVIDIA's Linux driver with wgpu 30.
+
+**R-g-close-81: `just compare` gates a GPU arm's idle RSS on the driver, not on the arm**
+- Severity S4. Goal: resources. Location: `benches-competitive/compare.sh` (`cmd_measure`'s rss rows). Task: T92.1.
+- Claim: A GL or wgpu arm's idle RSS is recorded when `nvidia-smi` succeeds. On a nested X server (Xephyr) Qt, GTK and Slint draw with Mesa's GL whatever the card, so a run there records software GL's resident size in the GPU's column.
+- Showing: 2026-11-27, `DISPLAY=:73`: Qt maps no NVIDIA library and is not in `nvidia-smi`'s process list (97.5 MB); GTK and Slint likewise not listed (209.7, 122.2 MB); iced, Xilem and Lumen are listed (`docs/results-competitive.md`, "Idle RSS on the reference GPU").
+- Fix: Record a GPU arm's RSS only when `nvidia-smi` lists its pid.
