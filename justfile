@@ -187,6 +187,9 @@ dev-shape:
     # `shader` (the dev-dependency cannot carry it; its manifest says why).
     cargo test -q -p fulgurite-widgets --features a11y,shader --test a11y_roles
     cargo test -q -p fulgurite-agent --features shader --test damage_shape
+    # M64/T64.0: the bench forwarder's shader-bracket leg, which only a
+    # build with core's `shader` compiles (benches/tests/paint_sink.rs).
+    out=$(cargo test -q -p benches --features fulgurite/shader --test paint_sink 2>&1) || { echo "$out"; exit 1; }; echo "$out" | grep -q '^test result: ok. 3 passed' || { echo "$out"; echo "dev-shape: FAIL -- the forwarder's shader leg did not run its three tests"; exit 1; }
     # M83/T83.3 (owner decision D3): every `match` over `Cmd` compiler-checked
     # with the shader variants absent and present. wgpu is included: a check
     # needs no adapter. The arms outside the core are `cfg(fulgurite_shader)`,
