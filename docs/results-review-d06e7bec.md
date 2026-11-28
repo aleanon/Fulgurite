@@ -1831,3 +1831,9 @@ them is declared in `rust-toolchain.toml`, which is T92.24's to change.
 - Claim: A GL or wgpu arm's idle RSS is recorded when `nvidia-smi` succeeds. On a nested X server (Xephyr) Qt, GTK and Slint draw with Mesa's GL whatever the card, so a run there records software GL's resident size in the GPU's column.
 - Showing: 2026-11-27, `DISPLAY=:73`: Qt maps no NVIDIA library and is not in `nvidia-smi`'s process list (97.5 MB); GTK and Slint likewise not listed (209.7, 122.2 MB); iced, Xilem and Lumen are listed (`docs/results-competitive.md`, "Idle RSS on the reference GPU").
 - Fix: Record a GPU arm's RSS only when `nvidia-smi` lists its pid.
+
+**R-g-close-82: instances created on two threads at once crash the process on NVIDIA's driver**
+- Severity S3. Goal: desktop. Location: `crates/fulgurite-wgpu/src/lib.rs` (`instance`). Task: T92.100.
+- Claim: On the RTX 4070 (NVIDIA 580.178.04, Vulkan loader 1.3.275), two threads creating Vulkan instances together, after an instance in the process was destroyed, crash it: one thread is in the driver's `vk_icdNegotiateLoaderICDInterfaceVersion`, the other jumps to address 0 inside the loader's `vkCreateInstance` or `vkEnumerateInstanceExtensionProperties`. `tests/downlevel.rs`, whose three tests each make and drop a `Gpu` and then make another, died that way about once in 30 runs, which failed `just ci`'s test-crates step twice. Creation alone, on a process's first instances, did not crash in 150 processes. Under lavapipe alone it did not crash either, so R-g-close-75 is not shown to be the same.
+- Showing: 2026-11-28: `tests/downlevel.rs` 1/30, 1/31, 1/90 runs; gdb at the crash shows both threads under `fulgurite_wgpu::instance`. A child process whose four threads each open and drop an instance six times crashed 20 of 20, with `DISPLAY` set or unset.
+- Fix: Create instances one thread at a time, process-wide; `tests/instance_race.rs`.

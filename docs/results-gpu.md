@@ -832,6 +832,61 @@ and nothing this crate can set lets it run the renderer.
   in software**: no adapter, and the window keeps the canvas.
   `GpuOptions::apis`' rustdoc says so.
 
+### Instances are created one at a time — R-g-close-82, 2026-11-28
+
+`tests/downlevel.rs` died on SIGSEGV about once in 30 runs on the RTX 4070
+(NVIDIA 580.178.04, Vulkan loader 1.3.275; measured 1/30, 1/31, 1/90),
+which failed `just ci`'s test-crates step twice. Its three tests run on
+three threads, and each makes and drops a `Gpu` before making another.
+
+- **The crash.** gdb at the fault: one thread jumps to address 0 from
+  `libvulkan.so.1`, inside `vkCreateInstance` or
+  `vkEnumerateInstanceExtensionProperties`. Meanwhile another thread is in
+  the NVIDIA ICD's `vk_icdNegotiateLoaderICDInterfaceVersion`, which opens
+  an X display. A third and fourth wait on the loader's mutex, one of them
+  in `vkDestroyInstance`. Every thread got there through `wgpu::Instance::new`.
+- **The trigger is creating again after a destruction, not creating
+  concurrently.** A child process whose threads each create a bare
+  Vulkan-only `wgpu::Instance` and drop it, released by a barrier:
+
+  | each child process | crashed |
+  |---|---:|
+  | 4 threads, 1 instance each (creation only) | 0 of 10 |
+  | 4 threads, 2 instances each | 5 of 10 |
+  | 4 threads, 6 instances each | 20 of 20 |
+  | 8 threads, 10 instances each | 99 of 100 |
+  | the same, creation under one process-wide mutex, drops not | **0 of 100** |
+  | 4 threads x 6, creation and drop under the mutex | 0 of 20 |
+  | 4 threads x 6, one instance kept alive for the whole process | 0 of 20 |
+  | the gate below with the lock removed, lavapipe alone (`VK_ICD_FILENAMES`) | 0 of 20 |
+  | the gate below with the lock removed, `DISPLAY` unset | 20 of 20 |
+
+  So it is NVIDIA's ICD with the loader, and the X server is not part of
+  it. The earlier probe that opened instances on eight threads at once,
+  once each, in 150 fresh processes, never crashed, and the first row
+  agrees with it.
+- **The fix is the lock on creation alone.** `instance()` holds a
+  process-wide mutex, `INSTANCE_LOCK`, across `wgpu::Instance::new`. Every
+  instance the crate opens is made there. The lock does not cover
+  destruction: the drop that destroys an instance can happen in any wgpu
+  object that last holds it (a device, a buffer or a surface), so a lock
+  there cannot be placed, and the table says it is not needed. Keeping an
+  instance alive for the process also worked, but it would hold every
+  ICD's memory after a refusal, which is what R-g-close-70 (M93/T93.2)
+  stopped doing. It was not chosen.
+- **The gate**: `tests/instance_race.rs` runs its own binary as 20 child
+  processes. In each, four threads open and drop an instance through
+  `adapters_on(GpuApis::VULKAN)` six times. With the lock removed: 20, 20
+  and 19 of 20 children crashed in three runs, 8 s each. With it: 0 of 20
+  in each of four runs, about 12.5 s each, and every child opened all 24
+  instances, which the test checks by the crate's own count. With the
+  lock, `tests/downlevel.rs` passed 200 runs of 200; the same binary with
+  the lock removed died on SIGSEGV in 52 of 200, run straight after
+  (about 1 in 30 when the finding was filed).
+- **Not covered**: an application that makes its own instances for
+  `GpuContext::from_device` and creates others on several threads meets
+  the driver's race without the lock. `INSTANCE_LOCK`'s rustdoc says so.
+
 ### A refusal starts only Vulkan — M93/T93.2, 2026-11-22
 
 R-g-close-70. Under `Prefer::Auto` the GPU crate now asks a Vulkan-only

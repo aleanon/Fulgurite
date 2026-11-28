@@ -25,6 +25,10 @@ Sipper               # iced's type, likewise: M88/T88.1 takes its shape as `Send
 gtk3                 # rfd backend feature name, cited with its measured crate cost
 xdg_portal           # the rfd backend M15/T15.11 declined; dialog.rs has the number
 flt2dec              # core's float formatter, named where num::clamp says why it avoids it
+vkCreateInstance     # Vulkan loader entry points and the NVIDIA ICD's negotiation call: where
+vkEnumerateInstanceExtensionProperties  # R-g-close-82's crash was (fulgurite-wgpu's INSTANCE_LOCK)
+vk_icdNegotiateLoaderICDInterfaceVersion  # likewise, the call the other thread was in
+VK_ICD_FILENAMES     # the Vulkan loader's driver-list variable, as `just gpu` sets it
 
 # --- documented as deliberately removed ---
 # Prose of the form "`X` is gone". Keep these: the sentence is the record of

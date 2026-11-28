@@ -739,6 +739,9 @@ pub fn has_backend() -> bool {
 /// `wgpu::Instance::new` **panics** in such a build; every constructor
 /// here answers "no adapter" instead, which is what a window falls back
 /// to the software canvas on.
+///
+/// **One thread at a time creates an instance** ([`INSTANCE_LOCK`],
+/// R-g-close-82): every instance this crate opens is made here, under it.
 fn instance(apis: GpuApis) -> Option<wgpu::Instance> {
     has_backend().then(|| {
         let mut d = wgpu::InstanceDescriptor::new_without_display_handle();
@@ -755,9 +758,35 @@ fn instance(apis: GpuApis) -> Option<wgpu::Instance> {
             d.backends = backends(apis);
         }
         count_instance(d.backends & wgpu::Instance::enabled_backend_features());
+        // A poisoned lock guards nothing: the `()` it holds has no state
+        // a panic could have left half-written.
+        let _one_at_a_time = INSTANCE_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         wgpu::Instance::new(d)
     })
 }
+
+/// **Held across `wgpu::Instance::new`, so no two threads create an
+/// instance at once** — R-g-close-82 (2026-11-28; `docs/results-gpu.md`,
+/// "Instances are created one at a time").
+///
+/// On NVIDIA's Linux driver (580.178.04, Vulkan loader 1.3.275) two
+/// threads creating Vulkan instances together, after an earlier instance
+/// in the process was destroyed, crash the process: one thread is in the
+/// driver's `vk_icdNegotiateLoaderICDInterfaceVersion` (an X round trip),
+/// and the other calls a null pointer inside the loader's
+/// `vkCreateInstance` or `vkEnumerateInstanceExtensionProperties`. A test
+/// binary whose tests each made and dropped a `Gpu` met it about once in
+/// 30 runs; `tests/instance_race.rs` meets it in every child process.
+/// Creation alone, on a process's first instances, never crashed, and
+/// with creation serialised by this lock a destruction on another thread
+/// does not either (the same test), so the lock covers creation only and
+/// an instance is still freed when its last user drops it — R-g-close-70's
+/// saving (M93/T93.2) is untouched.
+///
+/// Only instances made through this crate are covered: a caller that
+/// makes its own (`GpuContext::from_device`) and creates others on several
+/// threads meets the driver's race unprotected.
+static INSTANCE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Instances opened in this process, by the API each was asked to start —
 /// `[Vulkan, GL, Metal, DX12]`, an instance counted once under every API
@@ -840,7 +869,15 @@ fn present_mode(p: GpuPresent) -> wgpu::PresentMode {
 /// what `Prefer::Auto` does there.
 #[doc(hidden)]
 pub fn adapters() -> Vec<(String, wgpu::DeviceType)> {
-    let Some(instance) = instance(GpuApis::ALL) else { return Vec::new() };
+    adapters_on(GpuApis::ALL)
+}
+
+/// [`adapters`] on an instance that starts only `apis`' back ends: what
+/// `only_a_cpu_on_vulkan` does with `GpuApis::VULKAN`, for the test that
+/// opens and drops instances on several threads (R-g-close-82).
+#[doc(hidden)]
+pub fn adapters_on(apis: GpuApis) -> Vec<(String, wgpu::DeviceType)> {
+    let Some(instance) = instance(apis) else { return Vec::new() };
     pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all()))
         .into_iter()
         .map(|a| {
