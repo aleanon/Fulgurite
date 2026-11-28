@@ -3962,7 +3962,9 @@ are worth doing either way.
 ## 3. Order and closes
 
 Each group closes on its own `just ci-verify <sha>`, run on a quiet
-machine (T92.0 says why), and its row records the SHA. A green close
+machine (T92.0 says why), and its row records the SHA. **The run without
+`--allow-skip` every row below owed is `just ci-verify 364b4592`, green
+2026-11-28** (38 steps, 0 failed, 0 skipped, the NVIDIA driver loaded). A green close
 lands on `main` by compare-and-swap, as in M91.
 
 | Group | Tasks | Depends on | Close |

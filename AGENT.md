@@ -1132,8 +1132,8 @@ found" section rather than silently replacing itself.
     judges all seven goals from recorded figures.
   - **Group 0 (Phase 0) CLOSED: `just ci-verify --allow-skip 31aaee0c`
     green** (32 steps, 0 failed, 3 skipped). The NVIDIA driver was not
-    loaded, so the GPU legs skipped; a run without `--allow-skip` is
-    owed when it is back, and no group is fully closed until then.
+    loaded, so the GPU legs skipped; the run without `--allow-skip`
+    owed for every group is `just ci-verify 364b4592` (2026-11-28).
     - The seams are designed in `docs/seams-decision.md`, before any is
       built.
     - The comparison is in the repository (`just compare`) and times
@@ -1176,9 +1176,18 @@ found" section rather than silently replacing itself.
     hold: re-measured, the baseline commits themselves failed the old
     ceilings, which described that day's machine. Of 220 findings, 159 are fixed, 22 measured,
     6 decided against, 2 not reproduced, 3 fixed but unshown, 10 split
-    and 18 open, each with its reason in the plan's appendix. Owed when
-    the NVIDIA driver is back: a run without `--allow-skip`, T92.82's
-    GPU-time arms and the reference GPU's memory figures.
+    and 18 open, each with its reason in the plan's appendix.
+  - **The GPU debt is paid: `just ci-verify 364b4592` green with nothing
+    skipped** (38 steps, 0 failed, 0 skipped), 2026-11-28, the NVIDIA
+    driver loaded. That is the run every M92 group, M93, M62 and M63
+    owed. T92.82's GPU-time arms and the reference GPU's memory figures
+    were taken first (`docs/results-gpu.md`); R-g-gpu-9, -10 and -13's
+    fixes and the `MemoryUsage` default shipped on the owner's word. The
+    first two no-skip runs found R-g-close-80 (NVIDIA's GL 3.3 context
+    runs no GL device for this renderer: a known limit, the GL case
+    runs on Mesa's EGL) and R-g-close-82 (a Vulkan instance created
+    after one was destroyed crashed the process on NVIDIA's driver;
+    instances are now created one thread at a time).
     - **The pre-commit gates no longer depend on an idle machine** (the
       owner's rule, 2026-11-21; `docs/results-load-independence.md`).
   - **Groups 5 to 9 CLOSED: `just ci-verify --allow-skip c7ea1573`
