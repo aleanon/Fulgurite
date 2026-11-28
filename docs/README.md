@@ -125,7 +125,7 @@ were added on 2026-10-15 to make the index whole; each plan's state is
 | [`plan-lss-selectors.md`](plan-lss-selectors.md) | `.lss` catches up: cheap syntax, and selectors the cascade can match | **done** 2026-11-23, `just ci-verify --allow-skip 37d8f21a` |
 | [`lss-selectors-decision.md`](lss-selectors-decision.md) | M62 Part B's design before it is built: how compound selectors order and skip, a combinator across a row template, and where `:state` reaches | **live**, decided 2026-11-23 from probes at `2839cacd`; built in M62 (closed at `37d8f21a`) |
 | [`plan-style-capabilities.md`](plan-style-capabilities.md) | style capabilities the framework does not have yet | **done** 2026-11-26, `just ci-verify --allow-skip 2bd17701` |
-| [`plan-lss-parity.md`](plan-lss-parity.md) | M64: the last step towards Lumen's `.lss` feature set, re-checked item by item, with the owner's questions | **planned**, decisions taken 2026-11-28; not started (written 2026-11-28) |
+| [`plan-lss-parity.md`](plan-lss-parity.md) | M64: the last step towards Lumen's `.lss` feature set, re-checked item by item, with the owner's questions | **queue**, decisions taken 2026-11-28; T64.0 built 2026-11-28, its counter baselines owed (written 2026-11-28) |
 | [`plan-iced-roadmap.md`](plan-iced-roadmap.md) | what iced's roadmap to 1.0 has that this framework does not | **done**, the M80–M90 index |
 | [`plan-text-fit.md`](plan-text-fit.md) | text that fits: line height, ellipsis, read-only selection, IME placement | **done** (M80) |
 | [`plan-shaped-paint.md`](plan-shaped-paint.md) | shaped paint: RTL drawn, the measurer chosen, subpixel pens (includes D1 moves a and c) | **done** (M81) |
@@ -172,6 +172,7 @@ arm or recipe that produced its figures.
 | [`results-review-26ff183.md`](results-review-26ff183.md) | Multi-agent review of fulgurite at 26ff183 | **live**, a review; its fixes are M91 |
 | [`results-review-d06e7bec.md`](results-review-d06e7bec.md) | Multi-agent review against the goals (speed, resources, embedded/mobile/desktop, modularity) at d06e7bec | **live**, a review; nothing in it is fixed or queued |
 | [`results-shader.md`](results-shader.md) | A GPU you can extend: the backend seam and custom shaders | **live** results |
+| [`results-lss-parity.md`](results-lss-parity.md) | `.lss` parity (M64): the baselines its kill rules are judged against, and each task's figures | **live** results |
 | [`results-style-capabilities.md`](results-style-capabilities.md) | Style capabilities: size limits, margin, a shadow's offset and colour, text alignment, opacity (M63), each against K63.1, K63.2 and the firmware bounds | **live** results |
 | [`results-text.md`](results-text.md) | Text: what the measurer, the painter and the editors agree on | **live** results |
 | [`results-transitions.md`](results-transitions.md) | Transitions: hover, press and focus that move | **live** results |

@@ -1,6 +1,6 @@
 # M64 — `.lss` parity: the last step towards Lumen's feature set
 
-> **Planned; the owner's decisions taken 2026-11-28 (§6), not started. Written 2026-11-28 against `38b68627`**, on the
+> **The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines owed (`docs/results-lss-parity.md` §3). Written 2026-11-28 against `38b68627`**, on the
 > owner's request of the same day, after M62 (`docs/plan-lss-selectors.md`,
 > closed at `37d8f21a`) and M63 (`docs/plan-style-capabilities.md`, closed
 > at `2bd17701`) closed green. This is the fourth of four steps towards
@@ -424,6 +424,41 @@ Following T63.0:
 - **`paint_sink.rs` forwards every `Painter` method** (item 24). *Gate:*
   the bench's forwarder joins `tests/overlay.rs`'s every-command check.
   *Injection:* leave `line` inherited; the check names the missing kind.
+
+**Built 2026-11-28, in part** (the figures are
+`docs/results-lss-parity.md` §2–§5):
+
+- **The `.lss` gates**, `8da0d898`: `t64_2` (nesting), `t64_3` (`calc`
+  and `s`), `t64_4` (`@fills`), `t64_5` (`!important`), `t64_6`
+  (`:readonly`, `:disabled`) and `t64_7` (`@media`), each ignored with
+  its red by name. The refusal halves go through
+  `t64_refused_for_its_reason`: M63's check plus the refusals each
+  syntax meets *today*, because three of the refusal halves (a
+  `:disabled` rule setting `disabled`, `!importnt`, both refused `@media`
+  queries) would otherwise pass on the "not in v1" error once their
+  lowering half is green. It is held both ways by a test that runs now.
+  T64.8's gate is the derive's, not the sheet's, and is its own.
+- **The size row**, `0fce542c`: `k64_1_m64_keeps_m63s_struct_bounds`,
+  `Style`'s bound read from `ops::HONOURS_LIMITS` (`rich-style`). Fired
+  under an added field on each of the three structs.
+- **The forwarder**, `4dd5d4e2`: `benches::fwd::Fwd` overrides every
+  method, and the check is `crates/fulgurite/tests/support/every_command.rs`,
+  shared by `tests/overlay.rs` and `benches/tests/paint_sink.rs`. `line`
+  inherited goes red naming `Line`; so do six more of the provided
+  methods; `text_weighted` inherited stays green by design.
+- **`BENCH_ONLY` reaches `bench_cpu`**, `9f1a7225`, so `cascade` `k62.2`
+  can be counted alone; M63's `k62.2` counts were of all five K62 rows.
+- **The firmware baselines** at `5f7ee17d`: every binary's `.text` and
+  `.rodata`, `scripts/check_text.sh`, `just stack` and
+  `scripts/check_bss.sh`, all green, every Δ +0.
+- **Owed: every instruction-count baseline.** `perf_event_paranoid` is
+  4 and perf is refused, so K64.2, K64.6–K64.9 cannot judge a task until
+  the counters are taken at `5f7ee17d` (results §3 has the commands). The
+  arms were shown to move on interleaved timings instead (results §4):
+  every one moves under T63.0's 16-step injection **except `cascade`
+  `k62.2`**, which ran ×0.97 under it and ×0.99 with the injection moved
+  into the cascade's own loop, and moves only at 128 steps (×1.50). So
+  K64.8 is judged on counters or not at all.
 
 #### T64.1 — `Patch` gives its bytes back
 
