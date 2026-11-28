@@ -10,6 +10,10 @@ use fulgurite::overlay::OverlaySink;
 use fulgurite::{pass, Cmd, Constraints, DisplayList, NoOverlays, NodeState, Overlays, StaticTree, Widget};
 use fulgurite_widgets::{Popup, ScrollView};
 
+// The every-command check, shared with the bench's forwarder (M64/T64.0).
+#[path = "support/every_command.rs"]
+mod every_command;
+
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 0.0)]
 struct Menu {
@@ -467,7 +471,7 @@ fn a_deferred_nodes_fill_paints_in_phase_two() {
 /// silently rewrites the frame.
 ///
 /// `Deferring` inherited four. Measured before the fix, on the list
-/// below: **four commands in, two out** — `Line` and `Image` dropped,
+/// then inline here: **four commands in, two out** — `Line` and `Image` dropped,
 /// `Gradient` flattened to `Rect`. `Scaled` and `Recording` override all
 /// eleven; this one overrode the seven that existed when it was written
 /// and never gained T15.2's image, T15.3's line and gradient, or
@@ -476,128 +480,34 @@ fn a_deferred_nodes_fill_paints_in_phase_two() {
 /// Compares against the *unwrapped* stream rather than a hard-coded
 /// list, so a future command is covered the day it is added — which is
 /// the failure mode this test is about.
+///
+/// The list and the comparison live in `tests/support/every_command.rs`
+/// since M64/T64.0, which holds the bench's own forwarder to the same
+/// check (`benches/tests/paint_sink.rs`).
 #[test]
 fn deferring_forwards_every_command() {
-    use fulgurite::display::{Color, ImageId, Painter, Stops};
-    use fulgurite::Point;
     use fulgurite::overlay::Deferring;
 
-    fn paint(p: &mut dyn Painter) {
-        p.rect([0.0, 0.0, 10.0, 10.0], Color(1, 2, 3, 255));
-        p.line(Point { x: 0.0, y: 0.0 }, Point { x: 9.0, y: 9.0 }, 1.0, Color(9, 9, 9, 255));
-        // M82/T82.2: a radial, rounded gradient, so a forward that
-        // rebuilt the shape (as `Linear`) or dropped the corner changes
-        // the stream.
-        p.gradient(
-            [0.0, 0.0, 10.0, 10.0],
-            Stops::two(Color(10, 0, 0, 255), Color(0, 0, 10, 255)),
-            fulgurite::display::GradShape::Radial { center: [0.25, 0.75], radius: 0.5 },
-            3.0,
-        );
-        // M84/T84.2: a frame that is not 0, so a forward that dropped it
-        // (`frame: 0`, a still) changes the stream.
-        p.image([0.0, 0.0, 10.0, 10.0], ImageId(1), Color(255, 255, 255, 255), 3);
-        p.glass(
-            [0.0, 0.0, 10.0, 10.0],
-            4.0,
-            fulgurite::display::Material::FROSTED,
-        );
-        // M80/T80.1: the required text body, with a line pitch a wrong
-        // forward (through `inner.text_weighted`) would drop — and an
-        // alignment that is not `Start` (M63/T63.3), which it would drop too.
-        p.text_spaced([0.0, 0.0, 40.0, 30.0], "two\nlines", 12.0, 400.0, 24, fulgurite::style::TextAlign::End, Color(4, 5, 6, 255));
-        // M63/T63.6: a required method whose colour and offset are its
-        // own parameters, so a forward that dropped either (the old
-        // hard-coded 30% black, or the drop) changes the stream.
-        p.shadow([2.0, 2.0, 30.0, 20.0], 4.0, 6.0, Some(Point { x: -3.0, y: 5.0 }), Color(200, 10, 10, 120));
-        // M82/T82.5: a required method, with a transform that is not the
-        // identity, so a forward that dropped the path or rebuilt `xf`
-        // changes the stream.
-        use fulgurite::display::{PathEl, PathPaint};
-        p.path(
-            &[
-                PathEl::Move(Point { x: 1.0, y: 1.0 }),
-                PathEl::Quad(Point { x: 5.0, y: 0.0 }, Point { x: 9.0, y: 9.0 }),
-                PathEl::Close,
-            ],
-            [0.5, 0.25, -0.25, 0.5, 3.0, 4.0],
-            PathPaint { fill: Color(7, 7, 7, 255), stroke: Color(8, 8, 8, 255), width: 2.0 },
-        );
-    }
-
     let mut direct = DisplayList::new();
-    paint(&mut direct);
+    every_command::paint(&mut direct);
 
     let mut wrapped = DisplayList::new();
     {
         let mut sink = NoOverlays;
         let mut d = Deferring::new(&mut wrapped, &mut sink);
-        paint(&mut d);
+        every_command::paint(&mut d);
     }
-
-    // Assert the setup happened before comparing: two empty lists are
-    // equal, and that is the vacuous shape `AGENT.md` names.
-    println!("deferring: {} commands in, {} out (want 8)", direct.cmds.len(), wrapped.cmds.len());
-    assert_eq!(direct.cmds.len(), 8, "the unwrapped painter dropped something itself");
-    // The first command that differs, named, so a forward that keeps the
-    // count and drops a field (the line pitch through `text_weighted`)
-    // says which command it changed.
-    let first = direct.cmds.iter().zip(&wrapped.cmds).position(|(a, b)| a != b);
-    assert!(
-        direct.cmds == wrapped.cmds,
-        "Deferring changed the command stream: {} in, {} out; first difference at {first:?}: {:?} became {:?}",
-        direct.cmds.len(),
-        wrapped.cmds.len(),
-        first.map(|i| direct.cmds[i]),
-        first.map(|i| wrapped.cmds[i]),
-    );
-    // The path's elements live beside the commands (M82/T82.5): equal
-    // commands over different elements would be a different picture.
-    assert_eq!(direct.paths, wrapped.paths, "Deferring changed the path elements");
+    every_command::assert_forwards("Deferring", &direct, &wrapped);
 
     // `clip_bounds` is invisible to the comparison above -- a
     // `DisplayList` has no surface and answers `None` either way, so
     // wrapping one could not show the difference. It needs a painter
     // that answers `Some`, or the fourth missing method stays untested
-    // while the test looks thorough.
-    struct Surfaced(Option<fulgurite::display::Rect>);
-    impl Painter for Surfaced {
-        // M82/T82.3: a leaf with no fill table.
-        fn fills(&self) -> &[fulgurite::style::Fill] {
-            &[]
-        }
-        fn rect(&mut self, _: fulgurite::display::Rect, _: Color) {}
-        fn text_spaced(
-            &mut self,
-            _: fulgurite::display::Rect,
-            _: &str,
-            _: f32,
-            _: f32,
-            _: u8,
-            _: fulgurite::style::TextAlign,
-            _: Color,
-        ) {
-        }
-        fn rounded_rect(&mut self, _: fulgurite::display::Rect, _: Color, _: f32) {}
-        fn shadow(&mut self, _: fulgurite::display::Rect, _: f32, _: f32, _: Option<fulgurite::desc::Point>, _: fulgurite::display::Color) {}
-        fn stroked_rect(
-            &mut self,
-            _: fulgurite::display::Rect,
-            _: Color,
-            _: f32,
-            _: f32,
-        ) {
-        }
-        fn push_clip(&mut self, _: fulgurite::display::Rect) {}
-        fn pop_clip(&mut self) {}
-        fn path(&mut self, _: &[fulgurite::display::PathEl], _: fulgurite::display::Affine, _: fulgurite::display::PathPaint) {}
-        fn clip_bounds(&self) -> Option<fulgurite::display::Rect> {
-            self.0
-        }
-    }
-
+    // while the test looks thorough. (`defer` and `in_arena` are
+    // `Deferring`'s own to answer, not to forward.)
+    use fulgurite::display::Painter;
     let want = Some([0.0, 0.0, 800.0, 600.0]);
-    let mut surf = Surfaced(want);
+    let mut surf = every_command::Surfaced::new(want);
     let mut sink = NoOverlays;
     let d = Deferring::new(&mut surf, &mut sink);
     assert_eq!(

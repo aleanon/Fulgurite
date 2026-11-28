@@ -5,6 +5,8 @@
 //! is now recursive descent over the derived `Widget` impls
 //! (`docs/results-traversal.md`).
 
+pub mod fwd;
+
 use fulgurite_widgets::ops::{Fixed, Label, Spacer};
 use fulgurite::{Constraints, Point, Size, StaticTree};
 

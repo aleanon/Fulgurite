@@ -15,7 +15,8 @@
 use std::hint::black_box;
 
 use benches::bench;
-use fulgurite::display::{Affine, Color, DisplayList, PathEl, PathPaint, Painter, Rect};
+use benches::fwd::Fwd;
+use fulgurite::display::{Color, DisplayList, Painter};
 use fulgurite::retain::{Incremental, Recording, Retention};
 
 const R: [f32; 4] = [1.0, 2.0, 30.0, 40.0];
@@ -37,44 +38,6 @@ fn paint_sink(out: &mut dyn Painter, n: usize) {
     for _ in 0..n {
         out.rounded_rect(R, C, 4.0);
         out.text_weighted(R, "label", 16.0, 400.0, C);
-    }
-}
-
-/// A painter that forwards every required method to the one it wraps —
-/// M92/T92.63's probe for R-g-frame-6. `P` is `dyn Painter` for the stack
-/// the host builds today (one indirect call per layer) and a concrete
-/// type for the statically composed one the finding proposes. It does no
-/// work of its own, so the two stacks differ in **the indirect calls
-/// alone**: what devirtualising the three wrappers could save at most.
-struct Fwd<'a, P: Painter + ?Sized>(&'a mut P);
-
-impl<P: Painter + ?Sized> Painter for Fwd<'_, P> {
-    fn rect(&mut self, rect: Rect, color: Color) {
-        self.0.rect(rect, color)
-    }
-    fn text_spaced(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, align: fulgurite::style::TextAlign, color: Color) {
-        self.0.text_spaced(rect, s, size, weight, line_height, align, color)
-    }
-    fn rounded_rect(&mut self, rect: Rect, color: Color, radius: f32) {
-        self.0.rounded_rect(rect, color, radius)
-    }
-    fn shadow(&mut self, rect: Rect, radius: f32, spread: f32, offset: Option<fulgurite::desc::Point>, color: fulgurite::display::Color) {
-        self.0.shadow(rect, radius, spread, offset, color)
-    }
-    fn stroked_rect(&mut self, rect: Rect, color: Color, radius: f32, width: f32) {
-        self.0.stroked_rect(rect, color, radius, width)
-    }
-    fn push_clip(&mut self, rect: Rect) {
-        self.0.push_clip(rect)
-    }
-    fn pop_clip(&mut self) {
-        self.0.pop_clip()
-    }
-    fn fills(&self) -> &[fulgurite::style::Fill] {
-        self.0.fills()
-    }
-    fn path(&mut self, els: &[PathEl], xf: Affine, paint: PathPaint) {
-        self.0.path(els, xf, paint)
     }
 }
 

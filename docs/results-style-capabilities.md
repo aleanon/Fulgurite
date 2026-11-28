@@ -772,7 +772,10 @@ tests), as does the rest of the GPU crate's suite but one test, which
 - **The bench's `paint_sink.rs` forwarder inherits all eleven provided
   `Painter` methods.** It paints only rects, so it measures what it
   claims, and it was left out of T63.4's scope (plan T63.4's design
-  record) — but it is the `Deferring` shape AGENT.md warns of.
+  record) — but it is the `Deferring` shape AGENT.md warns of. **Fixed
+  by M64/T64.0**: the forwarder is `benches::fwd::Fwd` now, overrides
+  every method, and `benches/tests/paint_sink.rs` holds it to the check
+  `Deferring` is held to (`docs/plan-lss-parity.md` T64.0).
 - **Limits by design, not defects** (plan T63.2 and T63.4): a margin is
   honoured by the five derived axes only, not by a hand-written container,
   an `Either`, `List`, `Dyn` or a `Repeat` row's root (the lint reports
