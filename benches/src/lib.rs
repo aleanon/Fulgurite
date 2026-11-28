@@ -540,18 +540,26 @@ const BLOCKS: usize = 21;
 /// move with the machine's load, which a timing does; that is how T63.1's
 /// cost was attributed (`docs/plan-style-capabilities.md` T63.1).
 pub fn bench(label: &str, iters: usize, mut f: impl FnMut() -> u64) {
-    if let Ok(only) = std::env::var("BENCH_ONLY") {
-        if only == label {
-            let n = std::env::var("BENCH_N").ok().and_then(|v| v.parse().ok()).unwrap_or(iters);
-            for _ in 0..n {
-                std::hint::black_box(f());
-            }
-        }
+    if only_row(label, iters, &mut f) {
         return;
     }
     print_floor_once();
     let (med, min, max) = measure(iters, &mut f);
     println!("{label:<36} median {med:>11.2} ns   min {min:>11.2}   max {max:>11.2}");
+}
+
+/// `BENCH_ONLY`'s loop, for [`bench()`] and [`bench_cpu`]: whether the
+/// variable is set, having run `label`'s row `BENCH_N` (or `iters`) times
+/// untimed if it names this row.
+fn only_row(label: &str, iters: usize, f: &mut impl FnMut() -> u64) -> bool {
+    let Ok(only) = std::env::var("BENCH_ONLY") else { return false };
+    if only == label {
+        let n = std::env::var("BENCH_N").ok().and_then(|v| v.parse().ok()).unwrap_or(iters);
+        for _ in 0..n {
+            std::hint::black_box(f());
+        }
+    }
+    true
 }
 
 fn measure(iters: usize, f: &mut impl FnMut() -> u64) -> (f64, f64, f64) {
@@ -581,7 +589,16 @@ fn measure(iters: usize, f: &mut impl FnMut() -> u64) -> (f64, f64, f64) {
 /// amortised as in [`bench()`]. Prints the 1-minute load beside the row.
 /// Returns `(median, min, max)` in ns per call, so a caller can
 /// interleave two arms and compare them.
+///
+/// **`BENCH_ONLY` reaches these rows too** (M64/T64.0), as in [`bench()`],
+/// and every row then returns zeros. Before T64.0 it did not: a counter
+/// read with `BENCH_ONLY="k62.2 Named10 111 simple"` on `--bin cascade`
+/// skipped the `bench()` rows and still timed every `bench_cpu` row in
+/// full, so it counted all five of them.
 pub fn bench_cpu(label: &str, iters: usize, mut f: impl FnMut() -> u64) -> (f64, f64, f64) {
+    if only_row(label, iters, &mut f) {
+        return (0.0, 0.0, 0.0);
+    }
     let per_block = (iters / BLOCKS).max(1);
     for _ in 0..per_block.max(3) {
         std::hint::black_box(f());
