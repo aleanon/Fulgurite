@@ -1,0 +1,897 @@
+# M64 — `.lss` parity: the last step towards Lumen's feature set
+
+> **Planned, not started. Written 2026-11-28 against `38b68627`**, on the
+> owner's request of the same day, after M62 (`docs/plan-lss-selectors.md`,
+> closed at `37d8f21a`) and M63 (`docs/plan-style-capabilities.md`, closed
+> at `2bd17701`) closed green. This is the fourth of four steps towards
+> Lumen's `.lss` feature set. It is planned from M63's §6 list "re-checked
+> against the code as it is then, like every other milestone's T.0" (the
+> owner's decision of 2026-09-29), plus the three things that joined the
+> list later: T63.5's fill table, M62's deferred states, and M63's open
+> items (`docs/results-style-capabilities.md` §9).
+>
+> **Read §1.6 first, then §6, then §3.** §1.6 is what M63 left in every
+> budget, and it is close to nothing. §6 holds the questions only the owner
+> can answer; several tasks below exist only if a question is answered as
+> recommended. Nothing here is built until they are answered.
+
+*Each task is one commit and ends with `just test` green. Task ids go in
+commit subjects. Every gate names the injection that must turn it red,
+and shows that it accepts good input. A task that changes emitted layout
+code runs `just stack`; a task that touches the cascade runs
+`scripts/check_text.sh` beside `just firmware-delta` (M63 §8.2 item 10).*
+
+## 0. What must not get worse
+
+M64 inherits M63's two rules and the budgets it ended on:
+
+- **Every per-node byte is paid on every target.** `Style` and
+  `NodeState` are per node; `Patch` is per rule, in `.rodata`. M63 used
+  almost all of them (§1.6).
+- **A tree that does not use a feature must not pay for it** (K63.2, read
+  on instruction counts since T63.6). Two of M63's six capabilities,
+  margin and opacity, fired it with every recovery tried, and ship as
+  opt-in core features (`margin`, `opacity` in
+  `crates/fulgurite/Cargo.toml`).
+- **M61's K1 and K2** hold for every sheet that uses none of M64's
+  syntax: byte-identical firmware, and `include_lss!` under 100 ms of
+  warm build (`docs/results-lss.md`, K2).
+
+## 1. Where things stand, at `38b68627`
+
+Every §6.1 and §6.2 entry of `docs/plan-style-capabilities.md`, then the
+three later additions. For each: what exists (file:line at `38b68627`),
+what is missing, a rough size (S under a day of commits, M one task, L
+more than one task or a design record first), and the per-node cost risk.
+
+### 1.1 M63 §6.1, the large and design-level items
+
+1. **Transitions, `animation`, `@keyframes`.**
+   - *Exists.* `Animated<T>` and `Easing` (`Linear`, `EaseIn`, `EaseOut`,
+     `EaseInOut`) in `crates/fulgurite/src/anim.rs:33` and `:103`.
+     M86/T86.1 shipped the data path for the hover and press shade only:
+     `Style::transition` (tens of ms, `style.rs:978`), `.lss`
+     `transition-duration` (`crates/fulgurite-lss/src/lower.rs:505`,
+     `Takes::Millis`), the levels in `NodeState::paint_mix` bits 0–15
+     (`crates/fulgurite/src/desc.rs:436`), and the blend in `ops::shaded`
+     (`ops.rs:1266`) behind the core feature `transitions`
+     (`Cargo.toml:99`).
+   - *Missing.* **Anything that writes the levels**: M86 stopped at T86.1
+     on K86b, so T86.2's host table, T86.3's focus ring and T86.4's
+     defaults were never built (`docs/plan-transitions.md`,
+     `docs/results-transitions.md` T86.1). No other property is
+     interpolated, and there is no `transition-property`, no timing
+     function in `.lss`, and no `@keyframes` or `animation`
+     (`crates/fulgurite-lss/src/parser.rs:182` refuses both by name).
+   - *A fact the M86 verdict predates.* **K86b was judged on interleaved
+     wall-clock timings**, and its quiet-machine re-measure found a
+     shift of distribution, not a branch executing ("`idle (floor)` lays
+     nothing out, so its two high runs are code placement").
+     M63 moved K63.2 to instruction counts after T63.2 measured ±7% of
+     timing from struct size and placement alone, with flat counts
+     (`docs/plan-style-capabilities.md` §8.6, 2026-11-25). **K86b has
+     never been read on counters.** That is Q10.
+   - *Size.* Finishing M86 is M (its three planned tasks). Paint-property
+     transitions are L. `@keyframes` is L on top of transitions.
+   - *Per-node risk.* None in the structs if the levels stay in
+     `paint_mix` and an interpolated colour is written into fields
+     `NodeState` already has (`bg`, `fg`, `border_color`, the fade). The
+     risk is K86b's own: a load, a test and a branch in `shaded` for every
+     node on every painted frame.
+
+2. **`@media` and container queries.**
+   - *Exists.* The refusal (`parser.rs:182`; `crates/fulgurite-lss/src/tests.rs:97`).
+     `@sheet` blocks chosen by `Program::style_by`
+     (`crates/fulgurite-shell/src/program.rs:971`), which re-cascades when
+     a key over *application state* changes. `Program::on_theme`
+     (`program.rs:1280`) hands the desktop's light or dark theme to the
+     application. `Host::resize` (`crates/fulgurite-shell/src/lib.rs:1375`)
+     and `Host::set_scale` (`lib.rs:1568`) are where a viewport query
+     would be evaluated. The shell's `SheetBuf` (`style.rs:3320`) is a
+     sheet sorted when it is built.
+   - *Lumen's queries:* width, height, scale, platform, pointer, and a
+     container's width and height.
+   - *Missing.* Lowering a media block, evaluating its query on resize,
+     scale and theme, and composing the matching blocks into one sorted
+     sheet.
+   - *Size* M. *Per-node risk* none: it is a choice of sheet, made by the
+     host, and the cascade does not change.
+   - **Container queries** make an ancestor's laid-out size an input to
+     the cascade, which runs before layout: a layout, a cascade and a
+     second layout per frame, or a frame late. That is a design question
+     about the frame, not a style property (§4, Q1).
+
+3. **Run-time classes** (Lumen's `.value.pos` toggled at run time).
+   - *Exists.* `NodeDesc::classes: &'static [&'static str]`
+     (`desc.rs:49`), so a node's classes are its type's. The workarounds
+     are `@sheet` with `style_by` (the whole tree re-cascades on a key
+     change) and `Host::restyle_subtree` (`lib.rs:1336`). M62/T62.7b's
+     machinery is the nearest fit: a host-side snapshot
+     (`style::WidgetStates`, `style.rs:4613`), re-asked after `update` and
+     at the frame's end (`style::restyle_widget_states`, `style.rs:4672`),
+     lent to the matcher through `Interaction` (`style.rs:1877`), and a
+     `StateSet` of which 8 of 16 bits are used (`style.rs:1774`–`:1814`).
+   - *Missing.* A way to declare a class as dynamic, a source for its
+     value, and the match.
+   - *Size* M. *Per-node risk* none if the value lives in a host-side
+     snapshot as `WidgetStates` does; the cost is per frame, in the
+     re-ask, and `Interaction` already carries a borrowed slice.
+
+4. **`transform`, `transform-origin`, `z-index`, `filter`, `blend-mode`,
+   `backdrop-filter`, and a true opacity layer.**
+   - *Exists.* `Cmd` has fourteen variants (`crates/fulgurite/src/display.rs:186`–`:357`)
+     and none is a transform or a layer; a `Cmd::Path` carries its own
+     transform (M82). `Glass<W>` (`crates/fulgurite-widgets/src/glass.rs:55`)
+     is the backdrop filter, as a widget. The GPU backend keeps two
+     ping-ponged scratch targets for backdrop passes
+     (`crates/fulgurite-wgpu/src/lib.rs:360`), the nearest thing to an
+     offscreen layer; the software canvas has none. `ALIASES` refuses
+     `blend-mode` and `mix-blend-mode` (`lower.rs:574`–`:575`).
+   - *Decided already.* **Arbitrary z-order is rejected on the record**
+     (`docs/plan-iced-roadmap.md` §1.3): paint order is tree order, and
+     retention, the journal and clip balance rely on it.
+   - *What the layer would fix.* M63's opacity multiplies colours, so
+     overlapping children double-blend, glass and a shader's own output
+     are not faded, and the focus ring is not
+     (`docs/results-style-capabilities.md` §9, last item; pinned by
+     `crates/fulgurite/tests/opacity.rs:343`).
+   - *Size.* The layer is L in each renderer: an offscreen target, a
+     composite, retention of a layered subtree, and the raster path's
+     zero-allocation gate. `filter` and `blend-mode` need the layer. A
+     translate-only `transform` is M (a `Painter` wrapper like `Faded`,
+     and a hit-test offset); rotation and scale are L (text and images
+     rasterised under a transform).
+   - *Per-node risk.* At least a flag per node, read at every child paint
+     site — opacity's per-child shape, which fired K63.2.
+
+5. **`font-family` per node, and italic.**
+   - *Exists.* `Painter::text_spaced` (`display.rs:1310`) takes a size, a
+     weight, a line height and an alignment, and no family or style.
+     `FontStack` (`crates/fulgurite-shell/src/text.rs:55`) holds a
+     regular face, a bold face parsed on first use, and fallbacks; it
+     chooses by character and weight (`text.rs:1944`). `Markdown` has no
+     italic, by M27/T27.12's reasoning.
+   - *Missing.* Everything: a family or style parameter on a required
+     `Painter` method (19 implementations moved for T63.3's alignment),
+     a byte on `Cmd::Text`, a byte in each struct, the text memo's key
+     (`MeasureKey`), the device's baked faces, and the fonts seam
+     (`docs/seams-decision.md`).
+   - *Size* L. *Per-node risk* a byte in `Style` and one in `NodeState`.
+
+6. **Layout axes as style** (`display`, `flex-direction`, `flex-wrap`,
+   `grid-template-*`, `grid-row`/`-column`).
+   - *Exists.* Axes are derive attributes: `row`, `column`, `stack`,
+     `wrap` and `grid` (`crates/fulgurite-macros/src/lib.rs:525`–`:534`),
+     with `columns = n` for a grid, and each emits its own layout body.
+     The tree's shape is a type.
+   - *Size.* A direction-only axis (row or column chosen by a style byte,
+     both bodies compiled) is M to L. Anything more is a redesign of the
+     static tree. Q2 asks before anything is built, as M63 §6.1 requires.
+
+### 1.2 M63 §6.2, the framework items not chosen for M63
+
+7. **`justify-content`.** Nothing: no `justify` outside the `.lss` tests.
+   A row's free main-axis space goes to its `Fill`, `FillPortion` and
+   `Flexible` children, and a row with none leaves it at the end. *Size*
+   M, in the derive's row and column `place`. *Per-node risk* three bits
+   of `Style`, read once per container per layout, never by paint.
+8. **`flex-grow`, `flex-shrink`, `flex-basis`.** Grow is
+   `Length::FillPortion` and `Length::Flexible` (M85/T85.1, `style.rs`'s
+   `Length`); basis is `width` and `height`. **Shrink needs a second
+   pass**: a derived row lays every child out exactly once (`Flexible`'s
+   rustdoc), and shrinking an overfull row means laying its children out
+   again under smaller limits. Decided against (§4).
+9. **`align-items` against `align-self`.** `Style::align` (`style.rs:853`,
+   the enum at `:447`: `Start`, `Center`, `End`, `Fill`) is a container's
+   cross alignment for all its children, which is `align-items`. There is
+   no per-child override. *Size* M. *Per-node risk*: the parent reads it
+   for every child in every derived body, which is margin's shape, and
+   margin fired K63.2 (`docs/results-style-capabilities.md` §5.3).
+10. **`row-gap` and `column-gap`.** `Style::spacing` (`style.rs:816`) is
+    one gap; a `wrap` or `grid` uses it between items and between lines
+    (`crates/fulgurite-macros/src/lib.rs:1042`, `:1235`). *Size* S to M.
+    *Per-node risk* a byte, read once per flow container per layout.
+11. **`position` and `inset`.** **Rejected on the record**
+    (`docs/plan-capabilities.md`, "out-of-flow positioning"): a node's
+    parent is a `const` in the table. `Pin` (`crates/fulgurite-widgets/src/surface.rs:305`)
+    offsets a child inside its own slot, and a `stack` with a `Pin`
+    overlays. `ALIASES` answers `left`, `top`, `right`, `bottom` and
+    `inset` with that reason (`lower.rs:568`–`:572`).
+12. **`overflow` as style.** Clipping is `Node::clips_children`, per
+    type (`crates/fulgurite/src/widget.rs:546`; `ScrollView`, `Pin`).
+    *Missing* a style bit a derived container honours in paint and in
+    hit testing, so the two agree (`docs/text-and-scrolling-decisions.md`
+    A1). *Size* M. *Per-node risk* a bit in `Style`, and a bit `paint`
+    and `hit` can read, which `paint_mix` bits 24–31 can hold (§1.6).
+13. **Borders per side.** `Style::border_width: u8` and `border_color`
+    (`style.rs:896`, `:898`); `Cmd::StrokedRect` has one width
+    (`display.rs:230`). *Missing* three widths at least, and per-side
+    colours if CSS's shape is followed. *Size* M. *Per-node risk* at least
+    3 B in each struct, past every spare byte (§1.6, Q3).
+14. **Typography.**
+    - `line-height`: **done** (M80/T80.2; `style.rs:921`, `lower.rs:493`).
+    - `text-wrap`: **done in another spelling**, `text-overflow: wrap |
+      clip | ellipsis` (`TextOverflow`, `style.rs:560`; `lower.rs:418`).
+    - `letter-spacing`: missing; it changes measurement and placement, so
+      the text memo, the shaper's path and the baked faces. L, with
+      item 5.
+    - `text-decoration`: missing. An underline or a strike is a `Line` a
+      `Label` paints at its run's baseline; measurement does not change.
+      M. The two bits fit in `TextFlow`'s host alignment byte
+      (`style.rs:667`) and in `NodeState::text_align`, if that byte is
+      copied raw and decoded at paint (T63.3's lesson).
+    - `font-features`, `font-variation`: missing; shaper features, and
+      the Basic path has none. Decided against (§4).
+    - `selection-color`: a widget field, `Selectable::selection_color`
+      and `TextArea::selection_color`
+      (`crates/fulgurite-widgets/src/selectable.rs:62`,
+      `textarea.rs:137`), defaulting to a tint of the text colour
+      (`selectable.rs:356`). The palette has no selection `Role`
+      (`style.rs:1647`–`:1661`). A role is S and costs no node anything.
+15. **Widget states with no model yet** (M62 §2.3).
+    - `:disabled` has a model and is refused for a different reason:
+      `Style::disabled` (`style.rs:1022`) is a field the cascade writes, so
+      the cascade would match on its own output (`lower.rs:723`). It is
+      read by hit testing, focus and paint (`ops.rs:188`, `:1130`;
+      `pass.rs:2030`).
+    - `:readonly` has a model: `TextInput::read_only`
+      (`crates/fulgurite-widgets/src/input.rs:195`), published to the
+      agent as `readOnly` since M80b. It is not in `StateSet`.
+    - `:required`, `:invalid`, `:busy`: no widget models them
+      (`lower.rs:725`–`:727`).
+    - `:mixed`: accesskit's `Toggled::Mixed` is a value the agent can
+      publish (`crates/fulgurite/src/observe.rs:530`), and no widget
+      constructs it.
+    - `StateSet` has 8 free bits; `Fields` has 8 (24 of 32 used,
+      `style.rs:1375`).
+16. **`calc()`, layout-dependent `%`, units, nesting, `!important`.**
+    - Units are none, `px`, `%` and `ms` (`crates/fulgurite-lss/src/ast.rs:192`).
+      `%` is accepted for colour channels and `opacity` only;
+      `crates/fulgurite-lss/src/colour.rs:11` defers a length `%`,
+      because it needs layout. There is no `s`, `deg` or `turn`.
+    - Nested rules (`&`) and `!important` are refused by name
+      (`parser.rs:379`, `:568`; `lexer.rs:40`).
+    - Lumen evaluates `calc()` only inside relative colour functions, and
+      parses `!important`.
+    - Each is S, at compile time, except a length `%`: of which offer,
+      under a `Shrink` parent, is the question CSS answers with a second
+      layout. Decided against (§4).
+
+### 1.3 T63.5, dropped from M63
+
+17. **A fill table written in `.lss`** (M63 §8.6 Q5). Gradient backgrounds
+    exist: `Fill` (`style.rs:1676`: stops, a role per stop, a shape),
+    `Program::fills(&'static [Fill])` (`program.rs:1440`), and `.lss`
+    `background-fill: <index>` (`lower.rs:496`). *Missing* writing the
+    table in the sheet and naming its entries. *Size* S to M, all at
+    compile time. *Per-node risk* none: the index byte exists.
+
+### 1.4 What M62 deferred
+
+18. **`:selected`, `:mixed`, and state rules on rows**
+    (`docs/lss-selectors-decision.md` §3.2 and Q3, taken 2026-11-23). A
+    selection is a row's or a part's, never a main-table node's. `Repeat`
+    paints its own row tints (`hover_rows`, `select_rows`, `current`;
+    `crates/fulgurite/src/repeat.rs:191`–`:332`), and so do the choosers
+    and `Select`. An arena's style is per template, not per row
+    (`crates/fulgurite/src/arena.rs:145`). The record named the way in:
+    lower a colour-only state rule on a row to the paint-time,
+    per-instance tint the widget already draws. *Size* L, with a design
+    record first. *Per-node risk* none if the looks live per template.
+
+### 1.5 What M63 left open
+
+From `docs/results-style-capabilities.md` §9 and the plan's "Built" texts:
+
+19. **Margin and opacity are opt-in**, "for now" (the owner, 2026-11-25),
+    and "a later recovery that brings the default build under K63.2 may
+    flip it". No recovery is known for either.
+20. **A margin is honoured by the five derived axes only**, not by a
+    hand-written container, an `Either`, `List`, `Dyn` or a `Repeat`
+    row's root; the lint reports it. A limit by design.
+21. **The layer's three differences** (item 4).
+22. **`Style`'s size depends on the build** (108 B on a host, 104 B on the
+    target) since T63.3, which M86 had avoided.
+23. **rustc's ordering of one-byte fields is a firmware cost** and nothing
+    pins it; **`ops::BORROW_OWN_STYLE`'s copy arm costs the firmware more
+    than the copy it stands for**. Both are recorded, not defects.
+24. **The bench's `paint_sink.rs` forwarder inherits all eleven provided
+    `Painter` methods** (`benches/src/bin/paint_sink.rs`), the `Deferring`
+    shape AGENT.md warns of. It paints only rects, so it measures what it
+    claims. T64.0 makes it forward.
+25. **Lavapipe's shadow interior under a translucent card** is
+    lavapipe's (results §10): nothing for M64.
+
+### 1.6 What the budgets leave
+
+At M63's close, from `docs/results-style-capabilities.md` §1 and the
+size asserts (`crates/fulgurite/tests/cursor.rs`,
+`crates/fulgurite/tests/padding_longhands.rs`,
+`fixtures/embedded/src/lib.rs`):
+
+| resource | used | bound | left |
+|---|---|---|---|
+| `Style`, host | 108 B, 106 of them used | 108 B (K63.1, owner) | **2 B** of tail padding |
+| `Style`, target | 104 B, all used | 104 B (`fixtures/embedded`) | **0** |
+| `NodeState` | 96 B, 95 used | 96 B (Q2, owner) | **1 B**, which costs `crossover` 1.5–1.7% of its instructions filled with nothing reading it (T63.4's design record); and **`paint_mix` bits 24–31**, always 0 today (`desc.rs`, its rustdoc) |
+| `Patch`, host | 168 B | 168 B (Q3, owner) | **0** |
+| RAM per 100 nodes | 19.9 KB host, 19.5 KB target | 24 KB (D4) | about 41 B a node, if a bound is raised |
+| `Fields` | 24 of 32 bits | — | 8 bits |
+| `StateSet` | 8 of 16 bits | — | 8 bits |
+| paint-only firmware `.text` | 0.87% off its headline | 1% (`scripts/check_text.sh`) | about 0.13%, roughly 22 B of 170 |
+| cascade delta | 2,258 B | 2,304 B (`scripts/check_text.sh`) | **46 B**; M63's 2,604 B allowance was M63's own |
+| K4 | — | 550 B a task on `firmware_interactive` | per task |
+| `just stack` | 2,360 B at most | 4,096 B | 1,736 B |
+
+**What this means for M64.** No capability can be honoured on a
+firmware: 22 B of headline is not one. No new `Patch` field fits until
+`Patch` gives something back. A host has two bytes of `Style` and eight
+bits of `NodeState`, and every M64 capability that is stored per node
+has to fit there, in a host-side table, or behind an opt-in feature, or
+ask the owner for more (Q3).
+
+## 2. Decisions this plan proposes
+
+The owner's are §6; these are the plan's, and each can be overruled
+there.
+
+### 2.1 Nothing M64 adds is honoured on a firmware
+
+A compile-time feature (nesting, `calc()`, `@fills`, `!important`)
+lowers to setters that exist, so a firmware sheet may use it and pays
+nothing (K1). Every run-time capability is host-only: under `rich-style`
+(which `std` implies and no firmware enables), or under an opt-in core
+feature where K64.2 fires. A firmware stores none of it, and a rule
+setting it there is `W1010`, margin's off case.
+
+### 2.2 Where a new field lives, in order of preference
+
+1. **Nowhere**: lowered at compile time.
+2. **A host-side table** keyed by node or by template, as `WidgetStates`
+   and `Program::fills` are: no per-node byte.
+3. **A spare byte or bit**: `Style`'s two host bytes, `paint_mix` bits
+   24–31, the spare bits of `TextFlow`'s host alignment byte.
+4. **An opt-in core feature**, M63's precedent, when K64.2 fires.
+5. **Growth**, only on the owner's word with the figure (Q3).
+
+The two host bytes of `Style` are allotted here so two tasks do not
+spend them twice: **byte A** holds `justify-content` (3 bits),
+`align-self` (3 bits) and the clip bit (1 bit); **byte B** holds the
+cross gap. Both are `rich-style` only, so the target's `Style` stays
+104 B. `NodeState` keeps its last byte spare; the clip bit is
+`paint_mix` bit 24.
+
+### 2.3 `Patch` gives bytes back before anything takes one
+
+`Patch` is full at 168 B. Eight of its fields are `Option<f32>`
+(`spacing`, `radius`, `font_size`, `font_weight`, `shadow`,
+`pressed_dim`, `hover_dim`, `line_height`), 8 B each; a presence mask and
+bare `f32`s are 4 B each and one mask byte, which is **about 31 B back**
+(an estimate; T64.1 measures it). The shape is T62.1's, which
+`padding_sides`, `limits_set`, `margin_sides` and `shadow_set` already
+use. The cost lands in `Patch::apply_to`'s arms, which the cascade
+firmware links, so T64.1 has its own kill rule against the cascade
+delta's 46 B.
+
+### 2.4 Transitions move paint, never layout
+
+Only properties paint reads are interpolated: colours, the fade, the
+hover and press levels. A `width` that transitions would re-lay its
+subtree on every frame of the transition, which defeats `Boundaries` for
+its whole duration. `transition-property` naming a layout property is a
+compile error that says so.
+
+### 2.5 Classes, media and states are cascade inputs from host snapshots
+
+Following T62.7b: the cascade reads a snapshot the host keeps, never the
+tree, and the host re-cascades and marks only what changed. A dynamic
+class is a bit a rule names, like a widget state; a media block is a
+sheet the host includes or not; `:disabled` and `:readonly` are
+`StateSet` bits.
+
+## 3. Tasks
+
+Split in two halves, each closing on its own `just ci-verify` (Q12):
+**M64a** (T64.0–T64.8) is syntax and cascade inputs and adds no per-node
+storage; **M64b** (T64.9–T64.16) is layout, paint and motion. Within each
+half the order is the dependency order.
+
+### M64a — syntax and cascade inputs
+
+#### T64.0 — the gates first
+
+Following T63.0:
+
+- **The `.lss` gates**, committed ignored in
+  `crates/fulgurite-lss/src/tests.rs` as `t64_*`, each with its red
+  today: "nested rule `&`", "`@media` is not in v1", "`!important` is
+  not in v1", an unknown `calc`, an unknown at-rule `@fills`, and each
+  refused state. Each one's refusal half goes through M63's check that a
+  refusal is for the value, not for a missing property.
+- **The size row**: `tests/cursor.rs` gains M64's bound beside K63.1's,
+  `Style` at most 108 B host and 104 B target, `NodeState` at most 96 B,
+  `Patch` printed against its bound.
+- **The counter baselines** at the commit M64 starts from, by M63's
+  method (`perf stat` user-mode instructions, pinned, ASLR off, minimum
+  of two): `crossover` (`10/static`, `either45/static`, `1k/static`,
+  `1k/wrap+grid+stack`), the `grid` forced `mark_all` loop, `cascade`
+  `k62.2`, and `appearance` `still` and `hover` for Q10. Each arm is
+  shown to move under a cost injection, as T63.0 did; an arm that does
+  not move cannot judge a task.
+- **The firmware baselines**: `just firmware-delta` and
+  `scripts/check_text.sh` at the base, every binary's `.text` and
+  `.rodata`, and `just stack`.
+- **`paint_sink.rs` forwards every `Painter` method** (item 24). *Gate:*
+  the bench's forwarder joins `tests/overlay.rs`'s every-command check.
+  *Injection:* leave `line` inherited; the check names the missing kind.
+
+#### T64.1 — `Patch` gives its bytes back
+
+§2.3. The eight `Option<f32>` fields become bare `f32`s under one
+presence byte, behind private fields with the setters as the only way
+in, as `Limits` did. Every hand-written `Patch` literal moves (Q6).
+
+*Gates:* every setter, applied alone to a default `Style`, changes
+exactly its own field and sets exactly its own bit, held for all 24
+`Fields` entries; `lss_parity.rs` agrees; `size_of::<Patch>()` printed
+with its new bound, which T64.1 lowers to what it measures.
+*Injection:* two setters share a mask bit; the per-setter check names
+both.
+*Kill:* K64.8.
+
+#### T64.2 — nested rules
+
+`#card { &:hovered { … } .title { … } > .icon { … } }` desugars at parse
+time to the compounds and chains M62 already lowers: `&` joins its
+compound to the parent's, a bare selector is a descendant step, `>` a
+child step. Both readers, `include_lss!` and the run-time reader, take
+it, and `@sheet` and `@theme` blocks may contain it. `&` at the top
+level is refused.
+
+*Gates:* each nested form lowers to the same rules, in the same order, as
+its written-out sheet; `lss_parity.rs` gains a nested fixture.
+*Injection:* drop the parent prefix when desugaring `&`; the nested
+`:hovered` rule then matches every hovered node, and the equality test
+names the rule.
+*Kill:* K64.4.
+
+#### T64.3 — `calc()` and units
+
+`calc()` over numbers, `px`, `ms` and `$tokens`, with `+ - * /` and CSS's
+precedence, evaluated when the sheet is lowered; mixing units, or a `%`
+of a length, is refused at `file:line:col`. `s` beside `ms` (`0.15s`),
+and `deg` and `turn` for a gradient's angle (T64.4).
+
+*Gates:* `calc(2px + 3 * 4px)` lowers to `14px`; `calc(1px + 1ms)` and
+`calc(50%)` on a length are refused for their value; `0.15s` lowers as
+`150ms`.
+*Injection:* evaluate left to right; the first case lowers to `20px` and
+is named.
+*Kill:* K64.4.
+
+#### T64.4 — the fill table in `.lss` (T63.5, re-scoped)
+
+`@fills { hero: linear-gradient(90deg, $accent, #ffffff); … }` lowers to
+a `const` table of `Fill`, as `@theme` lowers to a `Palette`, and
+`background-fill: hero` lowers to the index. A stop written as a palette
+role keeps the role, so `Host::set_palette` re-resolves it as it does
+for a hand-written `Fill`. The program installs the table with
+`Program::fills`; nothing in the core changes. It does not overload
+`background` (`docs/plan-iced-roadmap.md` §2.4: one declaration per
+setter).
+
+*Gates:* the lowered table equals a hand-written one field by field; a
+role stop follows a palette change in a rendered frame; a name the
+table lacks is refused at build time.
+*Injection:* lower a role stop as its resolved colour; the palette-change
+test reads the old stop.
+*Kill:* K64.4.
+
+#### T64.5 — `!important` (only if Q9 is answered yes)
+
+An important declaration is split off its rule into a rule of its own
+whose specificity sorts above every unimportant one; among important
+rules, specificity and order decide as before. Sheets are sorted when
+they are built (M62's O4), so the cost is a sort key, not a match.
+
+*Gates:* an important `color` beats a later, more specific rule; two
+important rules order by specificity; the run-time reader agrees.
+*Injection:* ignore the tier; the first case paints the specific rule's
+colour, named.
+*Kill:* K64.4, and K62.1 (a sheet with no important rule cascades as it
+did).
+
+#### T64.6 — `:readonly` and `:disabled`
+
+- `:readonly` is a `StateSet` bit `TextInput` answers through
+  `Node::style_state`, re-asked by T62.7b's trigger.
+- `:disabled` follows Q7. As recommended, it is two-phase: the cascade
+  resolves `disabled` from the rules that name no `:disabled`, then
+  applies the `:disabled` rules to the nodes it resolved disabled; a
+  `:disabled` rule that sets `disabled` is a build error. Only a sheet
+  with a `:disabled` rule runs the second phase.
+
+*Gates:* a `:disabled` rule applies on the frame a non-state rule
+disables the node, and reverts on the frame it stops, under both
+strategies with the shadow oracle judging `Boundaries`; a `:readonly`
+rule follows `read_only`; the agent's `readOnly` and the cascade agree on
+every drivable `TextInput`.
+*Injection:* run one phase (match before `disabled` is resolved); the
+rule applies a frame late, and the oracle names the node.
+*Kill:* K64.5, K64.6.
+
+#### T64.7 — `@media`
+
+`@media (min-width: 600px) and (prefers-color-scheme: dark) { … }`, with
+width, height and scale of the window in logical px, and the theme the
+program's `on_theme` hook last recorded. No platform or pointer query: a
+build knows its platform, and `cfg` is the tool for it. Each block lowers
+to a rule list with its query. The host evaluates the queries in
+`Host::resize`, `Host::set_scale` and on a theme event, and when the set
+of matching blocks changes it composes them with the top-level rules
+into one sorted sheet (a `SheetBuf`, allocated on the change and never
+per frame) and re-cascades the whole tree once.
+
+*Gates:* crossing a breakpoint restyles on that frame, under both
+strategies; a resize that crosses none cascades **zero** nodes (counted);
+a block inside `@sheet` composes with the sheet `style_by` chose.
+*Injection:* re-cascade on every resize; the count gate prints the nodes
+cascaded and fails. A second: compose without re-sorting; a later
+media rule loses to an earlier top-level one of lower specificity, named.
+*Kill:* K64.5.
+
+#### T64.8 — run-time classes
+
+A type declares which of its classes are dynamic (Q13 settles the
+spelling; the recommended one extends `#[widget_class]`), so `include_lss!`
+still checks every class a sheet names against the tree. Its value comes
+from application state through `#[bind]`'s value form, which M33 made the
+only way state reaches the tree. The host keeps the bits in a snapshot
+beside `WidgetStates`, re-asks them where T62.7b re-asks widget states,
+and re-cascades and marks only the subtrees whose bit changed and that a
+rule names. A dynamic class matches as a class.
+
+*Gates:* toggling `.pos` restyles that node's subtree and nothing else
+(the cascaded-node count printed beside the subtree's size), under both
+strategies with the oracle on `Boundaries`; a class no type declares is a
+build error; a static class keeps its specificity and order.
+*Injection:* skip the mark after the re-cascade; `Boundaries` paints the
+old colour, and the oracle names the node.
+*Kill:* K64.5, K64.6.
+
+### M64b — layout, paint and motion
+
+#### T64.9 — `justify-content` and the cross gap
+
+`justify-content: start | center | end | space-between | space-around |
+space-evenly` in a derived row or column, applied in `place` to the free
+main-axis space a row with no fill child leaves (a row that has one has
+no free space, and the property does nothing there; the lint reports
+it). `row-gap` and `column-gap` on a `wrap` or `grid`: `spacing` stays
+the gap along a line, and byte A's neighbour, byte B (§2.2), is the gap
+between lines, with one value meaning "as `spacing`" so every existing
+tree lays out as it did.
+
+*Gates:* each `justify` mode's child positions against hand-computed ones
+in a row and a column; a wrap's line gap moves the second line and not
+the first item; `style_reads.rs` holds that the derived kinds declare the
+two bits and every other kind does not.
+*Injection:* distribute before a `Fill` child takes its share; a row with
+a `Fill` child and `justify: center` moves it, named.
+*Kill:* K64.1, K64.2, K64.3; `just stack`.
+
+#### T64.10 — `align-self`
+
+A child's cross alignment, overriding its parent's `align`, read by the
+parent in every derived body. **This is margin's shape** (a read per child
+per layout site) and is expected to fire K64.2, so the plan says now what
+happens: one recovery by T63.1's method, then the opt-in fallback,
+under the `margin` feature (both are per-child reads the parent makes,
+and one opt-in is simpler to explain than two) unless Q4 says otherwise.
+
+*Gates:* `align-self: end` in a `start` row lands at the end; `fill`
+stretches only that child.
+*Injection:* the stretch ignores the override; the `fill` child keeps its
+content height, named.
+*Kill:* K64.2, with the fallback above.
+
+#### T64.11 — `overflow` as style
+
+`overflow: visible | clip` on a derived container: the clip bit in byte A,
+copied to `paint_mix` bit 24 by `ops::record_painted`; the container's
+paint pushes a clip and its hit test refuses a point outside its box, so
+paint and hit agree (A1), and `Node::clips_children` answers from the bit
+so the audit agrees too. A hand-written container keeps its type's
+answer; a rule on one is `W1010`.
+
+*Gates:* a child laid out past its clipped parent is neither drawn nor
+hit there; the audit reports no ink outside; damage from a clipped
+child's change stays inside the parent.
+*Injection:* clip the paint and not the hit; a click past the parent's
+edge reaches the child, named. A second: forget the audit's answer; the
+ink-outside check reports it.
+*Kill:* K64.2, K64.3.
+
+#### T64.12 — `text-decoration`, and the selection role
+
+- `text-decoration: none | underline | line-through` on a `Label`: two
+  bits of `TextFlow`'s host alignment byte, copied raw into
+  `NodeState::text_align` and decoded at paint, as T63.3 found it had to
+  be; the label paints a `Line` per line of its run at the face's
+  underline or strike position. Measurement does not change, so the text
+  memo must not key on it.
+- `selection-color` stays refused, with a hint: a new `Role` for the
+  selection, set in `@theme`, which `Selectable` and `TextArea` read
+  when their own field is unset. A palette grows by one colour; no node
+  does.
+
+*Gates:* the underline's ink lies on the run's underline row within a
+pixel and spans the run's ink; a decoration change damages the run;
+the selection follows a theme change.
+*Injection:* `Recording` signs the run without the decoration bits;
+removing an underline leaves it on screen, named.
+*Kill:* K64.2, K64.3.
+
+#### T64.13 — transitions, part 1: M86's T86.2–T86.4 (only if Q10 is answered yes)
+
+K86b re-read on counters at the base (T64.0's `appearance` and frame
+rows). If it holds, M86's three tasks are built as
+`docs/plan-transitions.md` wrote them: the host's transition table and
+its tick, the focus ring, and the defaults. If it fires on counters too,
+M86's stop is confirmed on the new reading, and T64.13 and T64.14 do not
+ship.
+
+*Gates and injections:* M86's own (`docs/plan-transitions.md`,
+T86.2–T86.4), with `transition_oracle.rs` comparing every frame of both
+strategies.
+*Kill:* K64.7.
+
+#### T64.14 — transitions, part 2: paint properties (design record first)
+
+`transition: background 150ms ease-out, color 150ms` and its longhands,
+for `background`, `color`, `border-color`, `opacity` and the shadow's
+colour (§2.4). The design record settles, before any gate is written:
+
+- where the from-colour is kept (an entry of the host's table, not a
+  per-node byte);
+- how an interpolated value reaches paint when `record_painted` writes
+  the resolved one at layout (the host writing `NodeState` after layout
+  and before paint, and what that means under `Boundaries`, where a clean
+  node is not laid out);
+- what retention and the journal see (an interpolated colour is an
+  ordinary colour to both);
+- the table's capacity and what happens when it is full (the transition
+  snaps, and the agent reports it).
+
+*Gates:* a mid-transition frame's colour lies strictly between its ends
+on every channel that differs; the last frame equals the target exactly;
+`ui.waitSettled` settles; both strategies agree frame by frame.
+*Injection:* write the interpolated colour before layout; `record_painted`
+overwrites it and the mid-frame reads the target, named.
+*Kill:* K64.7.
+
+#### T64.15 — state rules on rows (design record first)
+
+`:hovered` and `:selected` on a row template's root, in a `Repeat`, the
+choosers and `Select`, **colour-only** (`background`, `color`,
+`border-color`): lowered to a per-template look the widget uses in place
+of its own tint, so no row instance carries style. Any other declaration
+in such a rule is refused at build time, with the reason. The record
+settles where the per-template looks live (beside the arena's template
+style) and how a sheet change reaches a materialized row.
+
+*Gates:* hovering a row paints the rule's colour on that row only, and
+selecting another moves it; the journal's damage is the row's box
+(1.00×); a scrolled repeater paints the look on the right row (M56's
+ring-index defect is the shape to rule out).
+*Injection:* look the row up by raw index instead of ring index; the
+scrolled case paints the look on the wrong row, named.
+*Kill:* K64.9.
+
+#### T64.16 — docs
+
+The book's styling chapter by anchor; the handoff's styling section,
+flipping what M64 decides; `docs/competitive-feature-gaps.md`'s
+style-language entry; the `.lss` grammar's refusal list; and M64's
+results doc, created by T64.0 and indexed in `docs/README.md` in that
+commit, owning every figure.
+
+## 4. Boundaries of this plan
+
+What M64 is not, each with its reason:
+
+- **No firmware capability** (§2.1, §1.6).
+- **No offscreen layer**, and so no true group opacity, `filter`,
+  `blend-mode`, `backdrop-filter` as style, or `transform`: renderer work
+  in two backends against the raster path's zero-allocation gate, which
+  is a milestone of its own if the owner wants it (Q1). `Glass<W>` stays
+  the backdrop filter.
+- **No `z-index`** (rejected on the record, `docs/plan-iced-roadmap.md`
+  §1.3) and **no `position`/`inset`** (rejected,
+  `docs/plan-capabilities.md`).
+- **No container queries**: they put layout before the cascade (item 2).
+- **No per-node `font-family`, italic, `letter-spacing`, `font-features`
+  or `font-variation`**: a text milestone, through the fonts seam (Q1).
+- **No layout axes as style**, unless Q2 says otherwise.
+- **No `@keyframes` or `animation`** until T64.14 has measured what
+  transitions cost (Q1).
+- **No layout transitions** (§2.4), **no `flex-shrink`** (a second layout
+  pass), **`flex-basis`** is `width`, and **no length `%`** (item 16).
+- **No widget models for `:required`, `:invalid`, `:busy` or `:mixed`**,
+  unless Q8 says otherwise.
+- **Per-side borders** wait on Q3.
+- **Margin and opacity stay opt-in** (Q14).
+- **No compile-time cascade** (M61 §4).
+
+## 5. Kill rules
+
+Written before anything is built. Counts and sizes are pre-commit gates;
+the instruction counts are measurement recipes run by each task, by
+M63's method, beside a same-bytes control.
+
+- **K64.1 — sizes.** `Style` at most 108 B on a host and 104 B on the
+  target, `NodeState` at most 96 B, `Patch` at most 168 B on the host
+  (and at most T64.1's measured size after it). A task that needs more
+  stops and asks the owner with the figure and the RAM per 100 nodes
+  against 24 KB (Q3).
+- **K64.2 — unused costs nothing.** A tree that uses none of a task's
+  properties executes at most **+2%** more instructions on each arm T64.0
+  showed can move. If it fires: one recovery by T63.1's method (profile
+  to the cause, not variants), then the opt-in fallback (Q4).
+- **K64.3 — the firmware.** A host-only task moves no firmware's `.text`
+  by more than **16 B** (copy and placement only, attributed by a symbol
+  diff), and every task keeps `scripts/check_text.sh` green (the
+  headline within 1%, the cascade delta within 2,304 B), K4's
+  550 B and `just stack`'s 4,096 B. `.rodata` is printed.
+- **K64.4 — compile-time syntax.** A sheet that uses none of a task's
+  syntax lowers to byte-identical firmware (K1), and `include_lss!` stays
+  under K2's 100 ms (`docs/results-lss.md`).
+- **K64.5 — work follows change.** For `@media`, dynamic classes and the
+  new states, an input that did not change cascades zero nodes, and one
+  that did cascades only what §2.5 says (counted, pre-commit).
+- **K64.6 — a state frame.** A frame that flips a dynamic class or
+  `:disabled` costs at most **1.5×** the same frame's `hover-dim`
+  equivalent, on instructions (K62.3's bound, re-used).
+- **K64.7 — transitions.** K86b on counters: at `transition == 0`,
+  `appearance` `still` and `hover` and the frame arm at most +2%. K86c on
+  counters: an animating frame at most **1.10×** `hover`. K86e: no
+  `ui.waitSettled` timeout in the full widget drive.
+- **K64.8 — `Patch`'s compaction.** `cascade` `k62.2` at most +2% on
+  instructions, and the cascade delta within 2,304 B. If either fires and
+  one recovery does not bring it back, T64.1 is reverted, and each later
+  property needing a `Patch` field asks the owner (Q6's alternative).
+- **K64.9 — rows.** `Repeat`'s and `grid`'s paint at most +2% on
+  instructions without a row rule; a row-state frame damages the row's
+  box and nothing else.
+- **Per task:** a task that fires is fixed before the next starts, or
+  reverted (M63 §5).
+
+## 6. Owner decisions
+
+Each is a question with its options and a recommendation. Nothing in §3
+that a question gates is built before it is answered.
+
+- **Q1. Which of M63 §6.1's design-level items does M64 take on?** For
+  each: take it in M64, defer it to a milestone of its own, or decide
+  against on the record.
+  *Recommended:* take `@media` (viewport and theme queries only; T64.7),
+  run-time classes (T64.8) and paint-property transitions (T64.13,
+  T64.14); decide against container queries; defer the offscreen layer
+  (and with it `filter`, `blend-mode`, `transform` and `backdrop-filter`
+  as style) and per-node `font-family` and italic to milestones of their
+  own; defer `@keyframes` and `animation` until T64.14 has measured
+  transitions.
+- **Q2. Layout axes as style?** (a) Against, on the record: axes stay
+  derive attributes, and `display`, `flex-direction`, `flex-wrap`,
+  `grid-template-*`, `grid-row` and `grid-column` stay named compile
+  errors whose hint names the axis to write. (b) Direction only: a new
+  derive axis whose row-or-column direction is a style byte, both bodies
+  compiled. (c) Full: a redesign of the static tree.
+  *Recommended: (a).* (b) is the only option the static tree allows, and
+  it would be a milestone of its own.
+- **Q3. Struct budgets over M64.** (a) Hold M63's: `Style` 108 / 104 B,
+  `NodeState` 96 B, `Patch` 168 B; everything new goes into the two
+  spare host bytes, `paint_mix` bits 24–31, host-side tables or opt-in
+  features. (b) Raise, with the estimated figures: per-side border widths
+  take 3 B in each struct, so `Style` 112 B host and 108 B target and
+  `NodeState` 100 B, 212 B a node on a host, 20.7 KB per 100 nodes;
+  per-node `font-family` takes one more byte in each.
+  *Recommended: (a).* Per-side borders and font family then wait.
+- **Q4. Default on, or opt-in?** *Recommended:* compile-time syntax is
+  always on; a host-only capability is on under `rich-style` if K64.2
+  holds; if it fires and one recovery fails, it becomes an opt-in core
+  feature that nothing implies, as margin and opacity did, **without
+  asking again** (the owner approving the fallback now); and a per-child
+  read joins the `margin` feature rather than adding a third opt-in.
+- **Q5. The cascade firmware's bound.** M63's allowance (2,304 → 2,604 B)
+  was M63's own. Renew it for M64? *Recommended: no.* M64 adds no apply
+  arm a firmware links; T64.1 changes the arms, and must stay within
+  2,304 B or recover. If it cannot, the owner is asked with the figure.
+- **Q6. `Patch`'s compaction (T64.1).** It replaces eight public
+  `Option<f32>` fields with masked fields behind setters, so every
+  hand-written `Patch` literal moves. *Recommended: yes*, under M92's D4
+  (breaks are free). The alternative is raising `Patch`'s bound by what
+  M64 needs, estimated +24 B (192 B).
+- **Q7. What `:disabled` means.** (a) Two-phase: it matches a node whose
+  `disabled` was resolved true by rules that name no `:disabled`, and a
+  `:disabled` rule may not set `disabled`. (b) A state source of its own:
+  an application flag, bound like any value, with the `disabled` property
+  kept for sheets. (c) Keep it refused.
+  *Recommended: (a).* It needs no new state and no new API, and a sheet
+  can still disable a node.
+- **Q8. States no widget models: `:required`, `:invalid`, `:busy`,
+  `:mixed`.** (a) Keep them refused until a forms and validation
+  milestone builds the models. (b) Build the models in M64: a tri-state
+  `Checkbox` for `:mixed`, a validity flag on `TextInput` and
+  `NumberInput` for `:required` and `:invalid`, a busy flag on `Button`.
+  *Recommended: (a).* M64 is style work; if the owner wants one, the
+  tri-state `Checkbox` is the cheapest.
+- **Q9. `!important`?** (a) Build it (T64.5), lowered to a sort tier when
+  the sheet is built. (b) Keep it refused: specificity and order already
+  decide, and one mechanism is easier to reason about.
+  *Recommended: (a)*, because it costs nothing at run time and Lumen has
+  it; T64.5 stops if K64.4 or K62.1 shows otherwise.
+- **Q10. Re-open M86?** Re-read K86b on instruction counts, M63's
+  reading, and build T86.2–T86.4 as T64.13 if it holds.
+  *Recommended: yes.* K86b fired on wall-clock timings whose movement M63
+  later attributed to code placement, and no counter reading exists. If
+  the counters fire too, M86's stop stands on the new reading and
+  T64.14 does not ship either.
+- **Q11. State rules on rows (T64.15)?** (a) Build them, colour-only,
+  lowered to a per-template look the widget paints, after a design
+  record. (b) Keep rows widget-painted, and `:selected` refused.
+  *Recommended: (a)*, which is the route M62's record named.
+- **Q12. Split M64 into M64a (T64.0–T64.8) and M64b (T64.9–T64.16), each
+  closing on its own `just ci-verify`?** *Recommended: yes.* M64a adds no
+  per-node storage, so it can close while M64b's kill rules are still
+  being read.
+- **Q13. How a dynamic class is declared and fed.** (a) On the type,
+  extending `#[widget_class]` with a dynamic list, fed by `#[bind]`'s
+  value form from application state. (b) Classes named at run time by the
+  host (`Host` sets a class on a node by id), unchecked at build time.
+  *Recommended: (a)*: `include_lss!` keeps checking every class a sheet
+  names, and M33's rule that only bindings write the tree holds.
+- **Q14. Margin and opacity defaults.** Try again in M64 to recover
+  their cost and turn them on by default? *Recommended: no.* Both had
+  every known recovery tried (`docs/results-style-capabilities.md` §5.2,
+  §8.2); they stay opt-in, and `align-self` joins `margin` (Q4).
+
+## 7. After M64: what stays Lumen's alone
+
+If every question is answered as recommended, these stay named compile
+errors, each with the reason it gives:
+
+| Lumen has | here, after M64 | why |
+|---|---|---|
+| `display`, `flex-direction`, `flex-wrap`, `grid-template-*`, `grid-row`, `grid-column` | derive axes | the tree's shape is a type (Q2) |
+| `position`, `inset` | `Pin` and `stack` | rejected on the record |
+| `z-index` | tree order | rejected on the record |
+| `flex-shrink`, length `%` | `Flexible`, `FillPortion`, limits | one layout pass |
+| container queries | `@media` on the window | layout after cascade |
+| `transform`, `filter`, `blend-mode`, `backdrop-filter`, a layered `opacity` | `Glass<W>`, colour-multiplying `opacity` | needs an offscreen layer (Q1) |
+| `font-family`, `font-style`, `letter-spacing`, `font-features`, `font-variation` | one family, weight only | a text milestone (Q1) |
+| `border-top` and the other sides | one border | budget (Q3) |
+| `animation`, `@keyframes` | `transition` | after transitions are measured (Q1) |
+| `selection-color` as a property | a palette role | a palette, not a node, carries it |
+| `:required`, `:invalid`, `:busy`, `:mixed` | refused | no widget model (Q8) |
+
+## Appendix: task → gate → injection → kill
+
+| task | gate | injection | kill |
+|---|---|---|---|
+| T64.0 | every arm moves under a cost injection; the bench forwarder forwards | `line` left inherited | — |
+| T64.1 | each setter sets its own field and bit | two setters share a bit | K64.8 |
+| T64.2 | nested equals written-out | drop the parent prefix on `&` | K64.4 |
+| T64.3 | `calc` precedence and refusals | left-to-right evaluation | K64.4 |
+| T64.4 | lowered table equals hand-written; role stop follows the palette | lower a role as its colour | K64.4 |
+| T64.5 | important beats specific; reader agrees | ignore the tier | K64.4, K62.1 |
+| T64.6 | `:disabled` on the same frame, both strategies | one phase | K64.5, K64.6 |
+| T64.7 | breakpoint restyles; no crossing cascades 0 nodes | re-cascade on every resize | K64.5 |
+| T64.8 | a toggle restyles its subtree only | skip the mark | K64.5, K64.6 |
+| T64.9 | `justify` positions; the line gap | distribute before `Fill` | K64.1–K64.3 |
+| T64.10 | `align-self` overrides | stretch ignores the override | K64.2 |
+| T64.11 | paint, hit and audit agree on the clip | clip paint, not hit | K64.2, K64.3 |
+| T64.12 | underline on its row; damage on change | `Recording` ignores the bits | K64.2, K64.3 |
+| T64.13 | M86's gates | M86's injections | K64.7 |
+| T64.14 | mid-frame strictly between; settles | write before layout | K64.7 |
+| T64.15 | row look on the right row; 1.00× damage | raw index for ring index | K64.9 |

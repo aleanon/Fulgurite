@@ -904,18 +904,14 @@ found" section rather than silently replacing itself.
     built gradient backgrounds, so T63.3 is `text-align` only and
     T63.5 is re-scoped or dropped at T63.0. `Style` is 84 B now, which
     is K63.1's baseline.
-- **M64 — deferred. Not started until M62 and M63 are both closed with
-  a green `just ci-verify`** (the owner's decision, 2026-09-29). Its list
-  is `docs/plan-style-capabilities.md` §6. When M62 and M63 are done, M64
-  is planned from that list, re-checked against the code as it is then.
-  - **§6.1, large or design-level:** transitions and animation, `@media`
-    and container queries, run-time classes, transform/z-index/filters
-    and a true opacity layer, per-node font family and italic, and
-    layout axes as style.
-  - **§6.2, the framework items not picked for M63:** flex and gap
-    details, absolute positioning, overflow, per-side borders, the rest
-    of typography, the widget states no widget models yet, `calc`,
-    nested rules and `!important`.
+- **M64 — `docs/plan-lss-parity.md`** (T64.0–T64.16): the last of the
+  four `.lss` steps, planned 2026-11-28 from M63 §6 re-checked against
+  `38b68627`, plus T63.5's fill table, M62's deferred states and M63's
+  open items. **Planned, not started; fourteen owner questions (§6) come
+  first.** The budgets M63 left are nearly nothing (§1.6), so nothing new
+  reaches a firmware, `Patch` is compacted before any property takes a
+  byte, and M64a (syntax and cascade inputs, no per-node storage) is
+  split from M64b (layout, paint, motion).
 
 - **M91 — `docs/results-review-26ff183.md`**: a review of the whole
   repository at `26ff183` (2026-10-12), done by 19 area reviewers, then

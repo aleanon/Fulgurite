@@ -848,6 +848,9 @@ started until M62 and M63 are both closed with a green `just
 ci-verify`. **When they are, M64 is planned from this list**, re-checked
 against the code as it is then, like every other milestone's T.0.
 
+**Planned 2026-11-28 in `docs/plan-lss-parity.md`**, which re-checks
+every item below against `38b68627`.
+
 ### 6.1 Large or design-level
 
 These are what the owner asked to wait:
