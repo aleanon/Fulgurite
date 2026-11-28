@@ -970,3 +970,159 @@ fn t63_the_refusal_check_tells_a_value_from_a_missing_property() {
         assert!(caught.is_err(), "{src}: a missing property passed as a refused value");
     }
 }
+
+// ---- M64/T64.0: the `.lss` gates, ignored until their task -------------
+//
+// `docs/plan-lss-parity.md` §3, T64.0, following M63's T63.0: each M64a
+// task's `.lss` gate, written before the task and committed ignored with
+// its red. Each task removes its `#[ignore]` and must leave the gate
+// green; a task that settles a spelling differently edits the gate in the
+// same commit and says why. Each gate's refusal half goes through
+// `t64_refused_for_its_reason`, which is M63's check (`t63_refused_for_its_value`)
+// plus one more: the refusal must not be the "not in v1" refusal the
+// syntax meets today, or a gate whose syntax was never built would pass
+// its refusal half on that refusal. The rendered and cascaded halves (a
+// palette change reaching a frame, a breakpoint restyling, a class
+// toggling) need machinery that does not exist yet, so they are each
+// task's own.
+
+/// The refusal half of the `t64_*` gates: `src` is refused, for a reason
+/// that is neither a missing property (M63's check) nor any of `today`,
+/// the refusals the syntax meets before its task.
+fn t64_refused_for_its_reason(src: &str, today: &[&str]) {
+    t63_refused_for_its_value(src);
+    let e = compile(src).expect_err(src);
+    let shown: Vec<String> = e.iter().map(|e| e.at("t.lss")).collect();
+    for t in today {
+        assert!(!e.iter().any(|e| e.msg.contains(t)), "{src}: refused with today's {t:?}, not for its own reason: {shown:?}");
+    }
+}
+
+/// The lowered rules as `(selector, setters)`, without spans: what a
+/// nested sheet and its written-out twin must agree on.
+fn t64_rules(src: &str) -> Vec<(String, Vec<Setter>)> {
+    let s = compile(src).unwrap_or_else(|e| panic!("{:?}", e.iter().map(|e| e.at("t.lss")).collect::<Vec<_>>()));
+    s.base.iter().map(|r| (shown(&r.selector), r.setters.clone())).collect()
+}
+
+/// T64.2: a nested rule desugars to the compounds and chains M62 lowers —
+/// `&` joins its compound to the parent's, a bare selector is a
+/// descendant step, `>` a child step — in the same rules and the same
+/// order as the sheet written out. `&` at the top level is refused.
+#[test]
+#[ignore = "T64.2: nested rules are refused today (\"nested rule `&`\")"]
+fn t64_2_a_nested_rule_lowers_as_its_written_out_sheet() {
+    let nested = "#card { color: #111111; &:hovered { color: #222222; } .title { font-size: 20px; } > .icon { width: 12px; } }";
+    let flat = "#card { color: #111111; }\n#card:hovered { color: #222222; }\n#card .title { font-size: 20px; }\n#card > .icon { width: 12px; }";
+    let (n, f) = (t64_rules(nested), t64_rules(flat));
+    println!("nested {n:?}\nflat   {f:?}");
+    assert_eq!(n, f, "the nested sheet lowers to other rules than its written-out twin");
+    // Inside `@sheet` too.
+    let s = compile(&format!("@sheet loud {{ {nested} }}")).expect("a nested rule inside @sheet");
+    assert_eq!(s.blocks[0].rules.len(), f.len(), "@sheet's nested rules");
+    t64_refused_for_its_reason("&:hovered { color: #000000; }", &["nested rule `&`"]);
+    // Today's top-level refusal is the parser's "expected a selector";
+    // the task's says why.
+    let e = compile("&:hovered { color: #000000; }").expect_err("a top-level `&`");
+    assert!(e.iter().any(|e| e.msg.contains("`&`") && e.msg.contains("top level")), "{:?}", e.iter().map(|e| &e.msg).collect::<Vec<_>>());
+}
+
+/// T64.3: `calc()` over px, ms and tokens with CSS's precedence, evaluated
+/// when the sheet is lowered; `s` beside `ms`. Mixing units, and a `%` of
+/// a length, are refused for their value.
+#[test]
+#[ignore = "T64.3: \"unexpected `+` in the value of `calc(..)`\", and `0.15s` is an unknown unit"]
+fn t64_3_calc_lowers_with_css_precedence_and_seconds_are_milliseconds() {
+    let s = compile("@tokens { gap: 4px; }\n#a { font-size: calc(2px + 3 * 4px); spacing: calc($gap * 2); }\n#b { transition-duration: 0.15s; }")
+        .unwrap_or_else(|e| panic!("{:?}", e.iter().map(|e| e.at("t.lss")).collect::<Vec<_>>()));
+    let v: Vec<Val> = s.base[0].setters.iter().map(|x| x.value).collect();
+    println!("calc(2px + 3 * 4px), calc($gap * 2): {v:?}; 0.15s: {:?}", s.base[1].setters[0].value);
+    assert_eq!(v, [Val::F32(14.0), Val::F32(8.0)], "`calc` did not follow CSS's precedence");
+    assert_eq!(s.base[1].setters[0].value, Val::Millis(150), "`0.15s` is not `150ms`");
+    for src in ["#a { font-size: calc(1px + 1ms); }", "#a { font-size: calc(50%); }", "#a { font-size: calc(1px / 0); }"] {
+        t64_refused_for_its_reason(src, &["unexpected `+`", "unexpected `/`", "not `calc("]);
+    }
+}
+
+/// T64.4: `@fills` names a table of gradients, and `background-fill`
+/// takes an entry's name. A name the table lacks is refused at build
+/// time, naming the table.
+#[test]
+#[ignore = "T64.4: `@fills` is an unknown at-rule today"]
+fn t64_4_a_fill_table_is_named_in_the_sheet() {
+    let s = compile(
+        "@fills { hero: linear-gradient(90deg, $accent, #ffffff); calm: linear-gradient(0deg, #000000, #ffffff); }\n\
+         #a { background-fill: calm; }",
+    )
+    .unwrap_or_else(|e| panic!("{:?}", e.iter().map(|e| e.at("t.lss")).collect::<Vec<_>>()));
+    println!("background-fill: calm -> {:?}", s.base[0].setters);
+    // The core's index is the entry's position plus one (`0` is no fill).
+    assert_eq!(s.base[0].setters, [set("background_fill", Val::U8(2))], "`calm` is the table's second entry");
+    let e = compile("@fills { hero: linear-gradient(90deg, #000000, #ffffff); }\n#a { background-fill: nope; }").expect_err("nope");
+    assert!(e.iter().any(|e| e.msg.contains("`nope`") && e.msg.contains("hero")), "{:?}", e.iter().map(|e| &e.msg).collect::<Vec<_>>());
+    t64_refused_for_its_reason("@fills { hero: linear-gradient(90deg, #000000, #ffffff); }\n#a { background-fill: nope; }", &["unknown at-rule `@fills`"]);
+}
+
+/// T64.5 (Q9, answered yes): an `!important` declaration beats a later,
+/// more specific rule. Rules are lowered in the order the cascade applies
+/// them, so the important one comes last.
+#[test]
+#[ignore = "T64.5: \"`!important` is not in v1\""]
+fn t64_5_an_important_declaration_beats_a_more_specific_rule() {
+    let r = t64_rules(".a { color: #111111 !important; width: 4px; }\n#a.a { color: #222222; }");
+    println!("in order: {r:?}");
+    let last_colour = r.iter().rev().find_map(|(_, s)| s.iter().find(|x| x.method == "color")).expect("a colour");
+    assert_eq!(last_colour.value, Val::Color([0x11, 0x11, 0x11, 0xff]), "the specific rule's colour still wins");
+    // The unimportant declaration keeps its own rule's place.
+    assert!(r.iter().any(|(sel, s)| sel == ".a" && s.iter().any(|x| x.method == "width")), "`width` lost its rule");
+    t64_refused_for_its_reason("#t { color: #ffffff !importnt; }", &["`!important` is not in v1"]);
+}
+
+/// T64.6: `:readonly` and `:disabled` are states (Q7's two-phase
+/// `:disabled`). A `:disabled` rule may not set `disabled` — the cascade
+/// would match on its own output — and says so.
+#[test]
+#[ignore = "T64.6: \"`:readonly` is not in v1\" and \"`:disabled` is not in v1\""]
+fn t64_6_readonly_and_disabled_are_states() {
+    let r = t64_rules("TextInput:readonly { color: #111111; }\n.go:disabled { background: #222222; }");
+    println!("{r:?}");
+    assert_eq!(r.len(), 2, "both state rules lower");
+    let s = compile("TextInput:readonly { color: #111111; }\n.go:disabled { background: #222222; }").expect("compiles");
+    assert!(s.base.iter().all(|r| r.selector.has_state()), "a lowered rule lost its state");
+    t64_refused_for_its_reason(".go:disabled { disabled: false; }", &["`:disabled` is not in v1"]);
+    t64_refused_for_its_reason(".go:disabled:readonly { disabled: true; }", &["`:disabled` is not in v1", "`:readonly` is not in v1"]);
+}
+
+/// T64.7: `@media` with the window's width, height and scale and the
+/// theme. A media block is a sheet the host includes or not, so its rules
+/// are not top-level rules. No platform or pointer query: that is `cfg`'s.
+#[test]
+#[ignore = "T64.7: \"`@media` is not in v1\""]
+fn t64_7_a_media_block_lowers_beside_the_top_level_rules() {
+    let s = compile(
+        "#t { font-size: 14px; }\n\
+         @media (min-width: 600px) and (prefers-color-scheme: dark) { #t { font-size: 20px; } }\n\
+         @media (max-height: 400px), (min-resolution: 2dppx) { #t { padding: 2px; } }",
+    )
+    .unwrap_or_else(|e| panic!("{:?}", e.iter().map(|e| e.at("t.lss")).collect::<Vec<_>>()));
+    println!("top level {:?}", s.base.iter().map(|r| shown(&r.selector)).collect::<Vec<_>>());
+    assert_eq!(s.base.len(), 1, "a media block's rules leaked into the top level");
+    for src in ["@media (pointer: coarse) { #t { width: 1px; } }", "@media (platform: android) { #t { width: 1px; } }"] {
+        t64_refused_for_its_reason(src, &["`@media` is not in v1"]);
+    }
+}
+
+/// The `t64_*` refusal check, both ways, so it is not vacuous while the
+/// gates are ignored: a refusal for another reason passes; today's
+/// refusal, and a missing property, each fail it.
+#[test]
+fn t64_the_refusal_check_tells_its_reason_from_todays() {
+    t64_refused_for_its_reason("#a { padding: -4px; }", &["`@media` is not in v1"]);
+    for (src, today) in [
+        ("@media (width > 4px) { #t { width: 1px; } }", "`@media` is not in v1"),
+        ("#a { no-such-property: 1px; }", "`@media` is not in v1"),
+    ] {
+        let caught = std::panic::catch_unwind(|| t64_refused_for_its_reason(src, &[today]));
+        assert!(caught.is_err(), "{src}: refused with {today:?} and passed as its own reason");
+    }
+}
