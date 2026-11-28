@@ -907,8 +907,8 @@ found" section rather than silently replacing itself.
 - **M64 — `docs/plan-lss-parity.md`** (T64.0–T64.16): the last of the
   four `.lss` steps, planned 2026-11-28 from M63 §6 re-checked against
   `38b68627`, plus T63.5's fill table, M62's deferred states and M63's
-  open items. **Planned, not started; fourteen owner questions (§6) come
-  first.** The budgets M63 left are nearly nothing (§1.6), so nothing new
+  open items. **Planned; the owner answered all fourteen questions (§6) as
+  recommended on 2026-11-28; not started.** The budgets M63 left are nearly nothing (§1.6), so nothing new
   reaches a firmware, `Patch` is compacted before any property takes a
   byte, and M64a (syntax and cascade inputs, no per-node storage) is
   split from M64b (layout, paint, motion).

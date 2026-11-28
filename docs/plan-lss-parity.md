@@ -1,6 +1,6 @@
 # M64 — `.lss` parity: the last step towards Lumen's feature set
 
-> **Planned, not started. Written 2026-11-28 against `38b68627`**, on the
+> **Planned; the owner's decisions taken 2026-11-28 (§6), not started. Written 2026-11-28 against `38b68627`**, on the
 > owner's request of the same day, after M62 (`docs/plan-lss-selectors.md`,
 > closed at `37d8f21a`) and M63 (`docs/plan-style-capabilities.md`, closed
 > at `2bd17701`) closed green. This is the fourth of four steps towards
@@ -767,6 +767,18 @@ M63's method, beside a same-bytes control.
   reverted (M63 §5).
 
 ## 6. Owner decisions
+
+**Answered 2026-11-28, every question as recommended.** Q1: `@media`
+(viewport, scale and theme only), run-time classes and paint-property
+transitions are taken; container queries are decided against; the
+offscreen layer and per-node font family and italic are deferred to
+milestones of their own; `@keyframes` waits for T64.14's measurement.
+Q2: (a), layout axes stay derive attributes, on the record. Q3: (a),
+M63's struct bounds hold, so per-side borders and font family wait.
+Q4–Q14 as recommended below, including Q4's fallback, which the owner
+approves now: a capability whose K64.2 fires and survives one recovery
+becomes an opt-in core feature without asking again. M64 is split into
+M64a (T64.0–T64.8) and M64b (T64.9–T64.16) (Q12).
 
 Each is a question with its options and a recommendation. Nothing in §3
 that a question gates is built before it is answered.
