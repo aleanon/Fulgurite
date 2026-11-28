@@ -32,8 +32,23 @@ tp=0; tf=0; bad=0
 log=$(mktemp); trap 'rm -f "$log"' EXIT
 for c in "${crates[@]}"; do
     s=$(date +%s)
-    cargo test -p "$c" --no-fail-fast > "$log" 2>&1
-    rc=$?
+    # R-g-close-80 (docs/results-gpu.md, "NVIDIA's GL is a known limit"):
+    # NVIDIA's EGL gives wgpu a GL 3.3 context no GL device can run this
+    # renderer on, so where it is installed the one test that asks for GL
+    # alone runs under Mesa's EGL, as `just gpu` runs it; without Mesa's
+    # EGL beside it the case is not skipped here, and fails as it would.
+    nv_egl=/usr/share/glvnd/egl_vendor.d/10_nvidia.json
+    mesa_egl=/usr/share/glvnd/egl_vendor.d/50_mesa.json
+    gl_case=the_options_choose_the_graphics_api
+    if [ "$c" = fulgurite-wgpu ] && [ -f "$nv_egl" ] && [ -f "$mesa_egl" ]; then
+        cargo test -p "$c" --no-fail-fast -- --skip "$gl_case" > "$log" 2>&1
+        rc=$?
+        __EGL_VENDOR_LIBRARY_FILENAMES="$mesa_egl" \
+            cargo test -p "$c" --test own_device -- --exact "$gl_case" >> "$log" 2>&1 || rc=$?
+    else
+        cargo test -p "$c" --no-fail-fast > "$log" 2>&1
+        rc=$?
+    fi
     p=$(grep -oE 'test result: [A-Za-z]+\. [0-9]+ passed; [0-9]+ failed' "$log" \
         | awk '{p += $4; f += $6} END {print p + 0, f + 0}')
     read -r np nf <<< "$p"
