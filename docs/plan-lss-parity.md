@@ -1,6 +1,6 @@
 # M64 — `.lss` parity: the last step towards Lumen's feature set
 
-> **The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines owed (`docs/results-lss-parity.md` §3). Written 2026-11-28 against `38b68627`**, on the
+> **The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3). Written 2026-11-28 against `38b68627`**, on the
 > owner's request of the same day, after M62 (`docs/plan-lss-selectors.md`,
 > closed at `37d8f21a`) and M63 (`docs/plan-style-capabilities.md`, closed
 > at `2bd17701`) closed green. This is the fourth of four steps towards
@@ -425,7 +425,7 @@ Following T63.0:
   the bench's forwarder joins `tests/overlay.rs`'s every-command check.
   *Injection:* leave `line` inherited; the check names the missing kind.
 
-**Built 2026-11-28, in part** (the figures are
+**Built 2026-11-28, and its counter baselines taken 2026-12-01** (the figures are
 `docs/results-lss-parity.md` §2–§5):
 
 - **The `.lss` gates**, `8da0d898`: `t64_2` (nesting), `t64_3` (`calc`
@@ -451,14 +451,15 @@ Following T63.0:
 - **The firmware baselines** at `5f7ee17d`: every binary's `.text` and
   `.rodata`, `scripts/check_text.sh`, `just stack` and
   `scripts/check_bss.sh`, all green, every Δ +0.
-- **Owed: every instruction-count baseline.** `perf_event_paranoid` is
-  4 and perf is refused, so K64.2, K64.6–K64.9 cannot judge a task until
-  the counters are taken at `5f7ee17d` (results §3 has the commands). The
-  arms were shown to move on interleaved timings instead (results §4):
-  every one moves under T63.0's 16-step injection **except `cascade`
-  `k62.2`**, which ran ×0.97 under it and ×0.99 with the injection moved
-  into the cascade's own loop, and moves only at 128 steps (×1.50). So
-  K64.8 is judged on counters or not at all.
+- **The instruction-count baselines, taken 2026-12-01** once
+  `perf_event_paranoid` read 1 (it read 4 when T64.0 was built): every
+  arm at `5f7ee17d` and at `8bcc4e2c`, which agree, `k62.2` alone at
+  `8bcc4e2c` only, since `BENCH_ONLY` reaches it from `9f1a7225`
+  (results §3). On interleaved timings (results §4) every arm moves
+  under T63.0's 16-step injection **except `cascade` `k62.2`**, which ran
+  ×0.97 under it and moves only at 128 steps (×1.50); on the counters
+  every arm moves, `k62.2` by +0.62% against a run-to-run spread of four
+  instructions. So K64.8 is judged on counters.
 
 #### T64.1 — `Patch` gives its bytes back
 

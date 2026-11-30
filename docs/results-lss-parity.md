@@ -21,7 +21,7 @@ with the load they were read at, and are not judged.
 | rule | quantity | threshold | at the base (`5f7ee17d`) | verdict |
 |---|---|---|---|---|
 | K64.1 | `size_of::<Style>()`, `NodeState`, `Patch`, `crates/fulgurite/tests/cursor.rs` (`k64_1_m64_keeps_m63s_struct_bounds`) | `Style` 108 B host / 104 B target, `NodeState` 96 B, `Patch` 168 B on a 64-bit host (Q3) | `Style` **108 B** (106 used), `NodeState` **96 B** (95 used), `Patch` **168 B**; 19.9 KB per 100 nodes (D4: 24 KB) | at every bound |
-| K64.2 | instructions a tree that uses none of a task's properties executes, per arm | ≤ **+2%** | **no counter baseline**: perf is refused on this machine at the base (§3) | owed |
+| K64.2 | instructions a tree that uses none of a task's properties executes, per arm | ≤ **+2%** | §3: every arm's count at `5f7ee17d` and `8bcc4e2c`, and each moves under T63.0's injection | baselines recorded |
 | K64.3 | each firmware's `.text` Δ for a host-only task | ≤ **16 B**; headline within 1%; cascade delta ≤ 2,304 B; K4 550 B; stack 4,096 B | §2 | baselines recorded |
 | K4 | `firmware_interactive`'s `.text` Δ per task, `just firmware-delta <parent>` | **550 B** | T64.0: **+0** | holds |
 
@@ -55,31 +55,66 @@ run on `9f1a7225` (T64.0's own commits change no crate source, so every
   binding cache (4 B, exempt by pattern) on `firmware_bind` and
   `firmware_partial`.
 
-## 3. T64.0 — the counter baselines are owed
+## 3. T64.0 — the counter baselines
 
-**`perf stat` is refused**: `/proc/sys/kernel/perf_event_paranoid` reads
-**4** on 2026-11-28 (M63 ran at 1, `docs/results-style-capabilities.md`
-§2, 2026-11-25), and there is no valgrind. So none of T64.0's
-instruction-count baselines exists: `crossover` `10/static`,
-`either45/static`, `1k/static`, `1k/wrap+grid+stack`; the `grid` forced
-`mark_all` loop; `cascade` `k62.2`; `appearance` `still` and `hover`.
-**No task that K64.2, K64.6, K64.7, K64.8 or K64.9 judges can be judged
-until they are taken**, at `5f7ee17d` beside the task, by the method
-above. The recipe for each, once perf is allowed:
+**Taken 2026-12-01**, once `perf_event_paranoid` read 1 (it read 4 on
+2026-11-28, when T64.0 was built, and perf was refused). User-mode
+`cpu_core` instructions, by the method above; each binary built with
+`cargo build --release -p benches --bins` in a worktree of its commit.
+Every row is the command
 
-    setarch -R taskset -c 2 perf stat -e cpu_core/instructions/u -- env BENCH_ONLY=10/static BENCH_N=2000000 target/release/crossover
-    setarch -R taskset -c 2 perf stat -e cpu_core/instructions/u -- env GRID_LOOP=20001 target/release/grid
-    setarch -R taskset -c 2 perf stat -e cpu_core/instructions/u -- env "BENCH_ONLY=k62.2 Named10 111 simple" BENCH_N=20000 target/release/cascade
-    setarch -R taskset -c 2 perf stat -e cpu_core/instructions/u -- env BENCH_ONLY=1k-toggles/hover BENCH_N=20000 target/release/appearance
+    setarch -R taskset -c 2 perf stat -e cpu_core/instructions/u -- env <row's env> target/release/<bin>
 
-**`BENCH_ONLY` reaches `bench_cpu` rows since T64.0** (`9f1a7225`), and
-`k62.2` is one. Before it, the third command skipped `--bin cascade`'s
-`bench` rows and still timed all five `bench_cpu` rows in full (5 rows
-printed, 6.84 s for `BENCH_N=2000`, against 0 rows and 0.22 s now). So
-M63's `k62.2` instruction counts (`docs/results-style-capabilities.md`
-§6.3, 146.6 G for "20 k") were a reading of the five K62 rows together:
-a valid parent-against-task comparison, not `k62.2` alone, and not
-comparable with T64.0's per-row baseline when it is taken.
+with the row's environment:
+
+| row | env | `5f7ee17d` runs | min | `8bcc4e2c` runs | min |
+|---|---|---|---:|---|---:|
+| `crossover` `10/static` | `BENCH_ONLY=10/static BENCH_N=2000000` | 7,607,728,003 / 7,607,727,999 | **7.6077 G** | 7,607,727,996 / 7,607,727,996 | **7.6077 G** |
+| `crossover` `either45/static` | `BENCH_ONLY=either45/static BENCH_N=1000000` | 9,184,728,971 / 9,184,728,968 | **9.1847 G** | 9,184,728,965 / 9,184,728,967 | **9.1847 G** |
+| `crossover` `1k/static` | `BENCH_ONLY=1k/static BENCH_N=50000` | 18,831,784,205 / 18,831,784,203 | **18.8318 G** | 18,831,784,193 / 18,831,784,192 | **18.8318 G** |
+| `crossover` `1k/wrap+grid+stack` | `BENCH_ONLY=1k/wrap+grid+stack BENCH_N=50000` | 17,884,893,462 / 17,884,893,462 | **17.8849 G** | 17,884,893,451 / 17,884,893,459 | **17.8849 G** |
+| `grid`, 20,001 forced `mark_all` frames | `GRID_LOOP=20001` | 38,010,453,526 / 38,010,454,305 | **38.0105 G** | 38,010,454,384 / 38,010,453,528 | **38.0105 G** |
+| `cascade` `k62.2 Named10 111 simple` | `BENCH_ONLY="k62.2 Named10 111 simple" BENCH_N=20000` | 148,606,165,978 / 148,606,166,603 (all five K62 rows) | — | 38,720,055,082 / 38,720,055,082 | **38.7201 G** |
+| `appearance` `1k-toggles/still` | `BENCH_ONLY=1k-toggles/still BENCH_N=20000` | 7,933,497,349 / 7,933,497,322 | **7.9335 G** | 7,933,497,344 / 7,933,497,367 | **7.9335 G** |
+| `appearance` `1k-toggles/hover` | `BENCH_ONLY=1k-toggles/hover BENCH_N=20000` | 7,935,477,319 / 7,935,477,319 | **7.9355 G** | 7,935,477,329 / 7,935,477,337 | **7.9355 G** |
+
+- **The two commits are one baseline.** `git diff 5f7ee17d 8bcc4e2c
+  --stat -- crates/` touches only tests (`fulgurite-lss/src/tests.rs`,
+  `tests/cursor.rs`, `tests/overlay.rs`, `tests/support/`), and T64.0's
+  other changes are the bench crate's; every row that both can isolate
+  agrees to within 0.0000025% (`grid`'s run-to-run spread, ~900
+  instructions, is the largest). `8bcc4e2c`'s column is T64.1's parent.
+- **`k62.2` alone exists only from `9f1a7225`.** At `5f7ee17d`
+  `BENCH_ONLY` does not reach `bench_cpu`, so its count is all five K62
+  rows (148.6 G, M63's reading of the same quantity, §6.3 of
+  `docs/results-style-capabilities.md`), and is printed, not used. The
+  per-row baseline is `8bcc4e2c`'s, whose cascade and core code are
+  `5f7ee17d`'s byte for byte; the bench change only stops the other four
+  rows running.
+- **Every arm moves under T63.0's injection on the counters**, which §4
+  could not show for `k62.2` on the clock. T64.0's own binaries (built
+  2026-11-28 at `9f1a7225`, the base and the 16-step `black_box`
+  injection of §4 in `ops::resolve_self`, `ops::shaded` and
+  `Patch::apply_to`), counted the same way, two runs each:
+
+  | row | base | injected | Δ | run-to-run |
+  |---|---:|---:|---:|---:|
+  | `crossover` `10/static` | 7,607,727,759 | 8,721,727,821 | +14.64% | 8 |
+  | `crossover` `either45/static` | 9,184,728,727 | 10,404,728,784 | +13.28% | 0 |
+  | `crossover` `1k/static` | 18,831,783,952 | 21,457,530,674 | +13.94% | 5 |
+  | `crossover` `1k/wrap+grid+stack` | 17,884,893,214 | 20,144,493,996 | +12.63% | 1 |
+  | `grid` forced `mark_all` | 38,011,129,194 | 40,478,901,588 | +6.49% | 802 |
+  | `cascade` `k62.2` | 38,720,054,865 | 38,960,383,666 | **+0.62%** | 4 |
+  | `appearance` `still` | 7,933,497,229 | 8,847,497,451 | +11.52% | 12 |
+  | `appearance` `hover` | 7,935,477,257 | 8,849,477,451 | +11.52% | 4 |
+
+  `k62.2` moves by 240 M instructions against a run-to-run spread of
+  four, so on the counters it resolves a cost far below K64.8's 2%. The
+  two later cascade builds in that session's scratchpad, by their order
+  §4's in-loop 16-step and 128-step injections, read +0.79% and +60.3%. Each binary's base count
+  agrees with the table above to within 0.002% (`grid`) and 250
+  instructions (the rest), which is what a rebuild of the same sources
+  in another directory gives.
 
 ## 4. T64.0 — which arms can see a cost, on timings
 
@@ -118,7 +153,7 @@ on the clock `k62.2` resolves an eight-fold injection and not the
 placement moves it by. **`k62.2` can judge K64.8 on counters only.**
 Every other arm moves outside its spread under the 16-step injection, so
 on timings each can see a cost of that size; whether each resolves +2%
-is the counters' question (§3).
+is the counters' question, and §3 answers it: every arm resolves it.
 
 The script is the run's only tool and is not committed: it runs each
 binary and reads its rows.
