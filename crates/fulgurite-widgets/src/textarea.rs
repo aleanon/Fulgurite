@@ -264,7 +264,11 @@ impl<S: TextBuffer> TextArea<S> {
     }
 
     /// Select everything. Returns whether there was anything to select.
+    ///
+    /// **Commits a composition in progress first** (M94/T94.2,
+    /// R-h-text-1), as every caret move does ([`Self::commit_preedit`]).
     pub fn select_all(&mut self) -> bool {
+        self.commit_preedit();
         let end = self.text.as_ref().len();
         if end == 0 {
             return false;
@@ -307,7 +311,8 @@ impl<S: TextBuffer> TextArea<S> {
     /// text). Without it an edit moved the text under a live range:
     /// Backspace three times after `Preedit("abc")` left 11..14 in an
     /// 11-byte text, and the next composition step panicked removing it.
-    /// Focus loss commits the same way (T91.27).
+    /// Focus loss commits the same way (T91.27), and so do every caret
+    /// move, [`Self::select_all`] and a press (M94/T94.2, R-h-text-1).
     pub fn commit_preedit(&mut self) -> bool {
         self.preedit.take().is_some()
     }
@@ -326,6 +331,9 @@ impl<S: TextBuffer> TextArea<S> {
         if let Some(r) = had.clone() {
             self.text.remove_range(r.clone());
             self.caret = r.start;
+            // And the anchor: `TextInput::compose`'s rule (M94/T94.2,
+            // R-h-text-1).
+            self.anchor = None;
         }
         let text = match c {
             fulgurite::event::Composition::Cancel => {
@@ -358,7 +366,13 @@ impl<S: TextBuffer> TextArea<S> {
 
     /// Extend or collapse after a caret move. See `TextInput::moved`.
     /// Returns whether a selection was dropped (M45/T45.6).
+    ///
+    /// **A move commits a composition in progress** (M94/T94.2,
+    /// R-h-text-1), as an edit does: the caret it moved is where the next
+    /// step lands, and a live range left behind it was removed by that
+    /// step with an anchor past the shortened text.
     fn moved(&mut self, extend: bool, from: usize) -> bool {
+        self.commit_preedit();
         if extend {
             self.anchor.get_or_insert(from);
             false
@@ -1098,6 +1112,9 @@ impl<S: TextBuffer> Node for TextArea<S> {
             // `editing` feature's: on the leaf tier every press is one.
             #[cfg(feature = "editing")]
             Event::PointerDown { .. } if cx.clicks >= 2 => {
+                // A press commits a composition, as a key move does
+                // (M94/T94.2, R-h-text-1).
+                self.commit_preedit();
                 let at = self.at_pointer(cx);
                 let s = self.text.as_ref();
                 let r = if cx.clicks == 2 { crate::edit::word_at(s, at) } else { crate::edit::line_at(s, at) };
@@ -1106,6 +1123,7 @@ impl<S: TextBuffer> Node for TextArea<S> {
                 true
             }
             Event::PointerDown { .. } => {
+                self.commit_preedit();
                 let at = self.at_pointer(cx);
                 let from = self.caret;
                 self.caret = at;

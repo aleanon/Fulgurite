@@ -327,7 +327,11 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
     }
 
     /// Select everything. Returns whether there was anything to select.
+    ///
+    /// **Commits a composition in progress first** (M94/T94.2,
+    /// R-h-text-1), as every caret move does ([`Self::commit_preedit`]).
     pub fn select_all(&mut self) -> bool {
+        self.commit_preedit();
         let end = self.text.as_ref().len();
         if end == 0 {
             return false;
@@ -374,7 +378,8 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
     /// text). Without it an edit moved the text under a live range:
     /// Backspace three times after `Preedit("abc")` left 11..14 in an
     /// 11-byte text, and the next composition step panicked removing it.
-    /// Focus loss commits the same way (T91.27).
+    /// Focus loss commits the same way (T91.27), and so do every caret
+    /// move, [`Self::select_all`] and a press (M94/T94.2, R-h-text-1).
     pub fn commit_preedit(&mut self) -> bool {
         self.preedit.take().is_some()
     }
@@ -400,6 +405,12 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
         if let Some(r) = had.clone() {
             self.text.remove_range(r.clone());
             self.caret = r.start;
+            // **And the anchor** (M94/T94.2, R-h-text-1): one set while
+            // the range was live may point into what was just removed,
+            // past the end, and the insert below would delete that
+            // selection. Every move and press commits first, so this is
+            // the backstop for a caller that moved the caret without.
+            self.anchor = None;
             self.invalidate();
         }
         let text = match c {
@@ -455,7 +466,13 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
     /// collapses it, and an arm answering "unchanged" then would leave
     /// the highlight painted and let the key reach an ancestor
     /// (M45/T45.6).
+    ///
+    /// **A move commits a composition in progress** (M94/T94.2,
+    /// R-h-text-1), as an edit does: the caret it moved is where the next
+    /// step lands, and a live range left behind it was removed by that
+    /// step with an anchor past the shortened text.
     fn moved(&mut self, extend: bool, from: usize) -> bool {
+        self.commit_preedit();
         if extend {
             self.anchor.get_or_insert(from);
             false
@@ -1091,6 +1108,9 @@ impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
             #[cfg(feature = "editing")]
             Event::PointerDown { .. } if cx.clicks >= 2 => {
                 self.presses = self.presses.wrapping_add(1);
+                // A press commits a composition, as a key move does
+                // (M94/T94.2, R-h-text-1).
+                self.commit_preedit();
                 if cx.clicks == 2 {
                     let at = self.offset_at(cx.local.x - self.pad_left + self.scroll);
                     let w = crate::edit::word_at(self.text.as_ref(), at);
@@ -1103,6 +1123,7 @@ impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
             }
             Event::PointerDown { .. } => {
                 self.presses = self.presses.wrapping_add(1);
+                self.commit_preedit();
                 let at = self.offset_at(cx.local.x - self.pad_left + self.scroll);
                 let from = self.caret;
                 self.caret = at;

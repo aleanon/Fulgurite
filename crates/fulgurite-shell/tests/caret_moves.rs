@@ -1,0 +1,208 @@
+//! **A caret move cannot leave an edit pointing past the text** —
+//! M94/T94.2 (`docs/plan-review-fixes-282f4ac4.md`), closing R-h-text-1
+//! (`docs/results-review-282f4ac4.md`).
+//!
+//! Every keyboard *edit* commits a composition in progress first
+//! (M91/T91.9), and the caret moves did not. After `Preedit("abc")` on
+//! "hello" (text "helloabc", preedit 5..8, caret 8), Shift+Home anchored
+//! the selection at 8 and put the caret at 0. The next `Preedit` removed
+//! 5..8, which left a five-byte text with the anchor at 8, and the insert
+//! that followed deleted the selection 5..8 and panicked: "range end
+//! index 8 out of range for slice of length 5". Ctrl+A is the same shape
+//! through `select_all`.
+//!
+//! Each case runs through a `Host`, catches a panic by name, and prints
+//! the text beside what it should be.
+
+use fulgurite::event::{Composition, Key, Mods};
+use fulgurite::style::{Length, Patch, Rule, Selector};
+use fulgurite::{App as DeriveApp, Event, StaticTree, Widget};
+use fulgurite_shell::Host;
+use fulgurite_widgets::prelude::*;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 8.0)]
+struct Ui {
+    #[widget_id("input")]
+    input: TextInput<String>,
+    #[widget_id("area")]
+    area: TextArea<String>,
+}
+
+#[derive(DeriveApp, Default)]
+struct App {
+    #[tree]
+    ui: Ui,
+}
+
+fn host() -> Host<App> {
+    let mut app = App::default();
+    app.ui.input = TextInput::new("hello");
+    app.ui.area = TextArea::new("hello");
+    let mut h = Host::new(app, 320, 300);
+    h.set_stylesheet(&[
+        Rule::new(Selector::Id("input"), Patch::new().width(Length::Fixed(240.0))),
+        Rule::new(Selector::Id("area"), Patch::new().width(Length::Fixed(240.0))),
+    ]);
+    h.pump();
+    h.pump();
+    h
+}
+
+/// Focus `wid` with a click near its right end, so the caret is at the
+/// end of "hello".
+fn focus(h: &mut Host<App>, wid: &str) {
+    let i = fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, wid).expect(wid);
+    let s = h.states[i];
+    h.click(s.pos.x + s.size.w - 4.0, s.pos.y + s.size.h / 2.0);
+    h.pump();
+    assert_eq!(h.input.focus.map(|f| f as usize), Some(i), "setup: the click did not focus #{wid}");
+}
+
+/// The panic `f` raised, by its message, or `None`.
+fn panics(f: impl FnOnce()) -> Option<String> {
+    let prev = std::panic::take_hook();
+    std::panic::set_hook(Box::new(|_| {}));
+    let r = catch_unwind(AssertUnwindSafe(f));
+    std::panic::set_hook(prev);
+    r.err().map(|p| {
+        p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default()
+    })
+}
+
+fn text(h: &Host<App>, wid: &str) -> String {
+    match wid {
+        "input" => h.app.ui.input.as_str().into(),
+        _ => h.app.ui.area.as_str().into(),
+    }
+}
+
+/// Post `key` with `mods` held, then release both, and pump.
+fn chord(h: &mut Host<App>, mods: Mods, key: Key) {
+    h.post(Event::Modifiers(mods));
+    h.post(Event::Key { key, down: true });
+    h.post(Event::Key { key, down: false });
+    h.post(Event::Modifiers(Mods::NONE));
+    h.pump();
+}
+
+/// Compose "abc" after "hello", move the caret with `mods`+`key` while
+/// it is live, then send `next`: no panic, and the text is `want` — the
+/// composition kept as typed text, `next` applied at the moved caret.
+fn move_while_composing(wid: &str, mods: Mods, key: Key, next: Composition<'static>, want: &str) {
+    let mut h = host();
+    focus(&mut h, wid);
+    assert!(h.compose(Composition::Preedit("abc")), "setup: the preedit was not taken");
+    assert_eq!(text(&h, wid), "helloabc", "setup: the preedit is not where the caret was");
+    chord(&mut h, mods, key);
+    let p = panics(|| {
+        h.compose(next);
+        h.pump();
+    });
+    println!("#{wid} {mods:?}+{key:?}: panic {p:?}, text {:?} (want {want:?})", text(&h, wid));
+    assert_eq!(p, None, "#{wid}: a caret move during a composition left the next one past the end");
+    assert_eq!(text(&h, wid), want, "#{wid}: the moved caret did not commit the composition");
+}
+
+#[test]
+fn shift_home_during_a_composition_commits_it_in_a_text_input() {
+    // Shift+Home selected 0..8; the next preedit replaces the selection.
+    move_while_composing("input", Mods::SHIFT, Key::Home, Composition::Preedit("x"), "x");
+}
+
+#[test]
+fn shift_home_during_a_composition_commits_it_in_a_text_area() {
+    move_while_composing("area", Mods::SHIFT, Key::Home, Composition::Preedit("x"), "x");
+}
+
+/// Ctrl+A selects 0..8 over a live 5..8. A cancel that follows must
+/// find nothing provisional: the user saw "abc" and selected it.
+#[test]
+fn ctrl_a_during_a_composition_commits_it_in_a_text_input() {
+    move_while_composing("input", Mods::CTRL, Key::Char('a'), Composition::Cancel, "helloabc");
+}
+
+#[test]
+fn ctrl_a_during_a_composition_commits_it_in_a_text_area() {
+    move_while_composing("area", Mods::CTRL, Key::Char('a'), Composition::Cancel, "helloabc");
+}
+
+#[test]
+fn a_plain_left_during_a_composition_commits_it() {
+    // Not extending: the caret moves to 7, inside what was composed, and
+    // the composition is kept as typed text with "x" inserted at 7.
+    move_while_composing("input", Mods::NONE, Key::Left, Composition::Preedit("x"), "helloabxc");
+    move_while_composing("area", Mods::NONE, Key::Left, Composition::Preedit("x"), "helloabxc");
+}
+
+
+/// One cluster per char, 8 px each, a new line after each `\n` — the
+/// shape of `FontMetrics`' Basic path, which reports a cluster per
+/// character (`docs/results-review-282f4ac4.md` R-h-text-3). The host's
+/// stand-in measurer reports no clusters at all, so under it a press
+/// lands at the end whatever its x, and a pointer leg proves nothing.
+struct PerChar;
+
+impl fulgurite::cx::TextMeasure for PerChar {
+    fn measure(&mut self, t: &str, size: f32, _w: f32) -> fulgurite::Size {
+        let lines = t.split('\n').count();
+        let w = t.split('\n').map(|l| l.chars().count()).max().unwrap_or(0) as f32 * 8.0;
+        fulgurite::Size { w, h: lines as f32 * size * 1.2 }
+    }
+    fn shape(
+        &mut self,
+        t: &str,
+        size: f32,
+        weight: f32,
+        w: f32,
+        sink: &mut dyn fulgurite::cx::GlyphSink,
+    ) -> fulgurite::Size {
+        let (mut line, mut col) = (0u32, 0u32);
+        for (b, ch) in t.char_indices() {
+            sink.cluster(fulgurite::cx::Cluster { byte: b as u32, x: col as f32 * 8.0, line: line as _, rtl: false });
+            if ch == '\n' {
+                line += 1;
+                col = 0;
+            } else {
+                col += 1;
+            }
+        }
+        sink.cluster(fulgurite::cx::Cluster { byte: t.len() as u32, x: col as f32 * 8.0, line: line as _, rtl: false });
+        self.measure_weighted(t, size, weight, w)
+    }
+}
+
+/// **A press during a composition** — the pointer sibling of the keys
+/// above. Shift+click near the start anchors the selection at the
+/// caret, 8, past what the next step's removal of 5..8 leaves; `compose`
+/// now drops the anchor whenever it removes a provisional range, so the
+/// next step replaces nothing it cannot see.
+#[test]
+fn a_shift_click_during_a_composition_leaves_no_anchor_past_the_end() {
+    for wid in ["input", "area"] {
+        let mut h = host();
+        h.pump_with(&mut PerChar);
+        focus(&mut h, wid);
+        assert!(h.compose(Composition::Preedit("abc")), "setup: the preedit was not taken");
+        h.pump_with(&mut PerChar);
+        let i = fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, wid).unwrap();
+        let s = h.states[i];
+        h.post(Event::Modifiers(Mods::SHIFT));
+        h.click(s.pos.x + 12.0, s.pos.y + 12.0);
+        h.post(Event::Modifiers(Mods::NONE));
+        h.pump_with(&mut PerChar);
+        let (caret, sel) = match wid {
+            "input" => (h.app.ui.input.caret(), h.app.ui.input.selection()),
+            _ => (h.app.ui.area.caret(), h.app.ui.area.selection()),
+        };
+        assert!(caret < 5 && sel.is_some(), "setup: Shift+click did not select back from 8 (caret {caret}, {sel:?})");
+        let p = panics(|| {
+            h.compose(Composition::Preedit("x"));
+            h.pump_with(&mut PerChar);
+        });
+        println!("#{wid} Shift+click to {caret}, selection {sel:?}: panic {p:?}, text {:?}", text(&h, wid));
+        assert_eq!(p, None, "#{wid}: a press during a composition left the next one past the end");
+        assert_eq!(text(&h, wid), "x", "#{wid}: the press did not commit the composition before selecting it");
+    }
+}
