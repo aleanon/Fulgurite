@@ -290,11 +290,65 @@ pub struct Scalars {
     v: [f32; 8],
     /// Which of the eight are present, one bit each.
     set: u8,
+    /// **The layout bytes M64 sets** — M64/T64.9, in what were `Scalars`'
+    /// three bytes of tail padding, because `Patch` had no other byte left
+    /// (`docs/results-lss-parity.md` §6, §14): the justify plus one in bits
+    /// 0–2 (`0` unset). Under `rich-style` only, as [`Style::arrange`] is.
+    #[cfg(feature = "rich-style")]
+    layout: u8,
+    /// [`Patch::line_gap`]'s stored [`LineGap`] byte, `0` unset (a
+    /// patch cannot set "as `spacing`", which is every node's default).
+    #[cfg(feature = "rich-style")]
+    line_gap: u8,
 }
 
 impl Scalars {
     /// Nothing set: a [`Patch::new`]'s.
-    pub const NONE: Scalars = Scalars { v: [0.0; 8], set: 0 };
+    pub const NONE: Scalars = Scalars {
+        v: [0.0; 8],
+        set: 0,
+        #[cfg(feature = "rich-style")]
+        layout: 0,
+        #[cfg(feature = "rich-style")]
+        line_gap: 0,
+    };
+
+    #[cfg(feature = "rich-style")]
+    const LAYOUT_JUSTIFY: u8 = 0b111;
+
+    /// [`Patch::justify`]'s value, if the patch sets one; never in a build
+    /// without `rich-style`.
+    #[inline(always)]
+    pub const fn justify(&self) -> Option<Justify> {
+        #[cfg(feature = "rich-style")]
+        {
+            match self.layout & Scalars::LAYOUT_JUSTIFY {
+                0 => None,
+                b => Some(Justify::from_bits(b - 1)),
+            }
+        }
+        #[cfg(not(feature = "rich-style"))]
+        {
+            None
+        }
+    }
+
+    /// [`Patch::line_gap`]'s value, if the patch sets one; never in a build
+    /// without `rich-style`.
+    #[inline(always)]
+    pub const fn line_gap(&self) -> Option<LineGap> {
+        #[cfg(feature = "rich-style")]
+        {
+            match self.line_gap {
+                0 => None,
+                b => Some(LineGap::from_stored(b)),
+            }
+        }
+        #[cfg(not(feature = "rich-style"))]
+        {
+            None
+        }
+    }
 
     const SPACING: u8 = 1 << 0;
     const RADIUS: u8 = 1 << 1;
@@ -541,6 +595,170 @@ pub enum Align {
     End,
     /// Stretch to the container's cross size.
     Fill,
+}
+
+/// Where a derived `row` or `column` puts the main-axis space its children
+/// leave free — M64/T64.9 (`docs/plan-lss-parity.md`), CSS's
+/// `justify-content`.
+///
+/// **Only free space is moved.** A row's `Fill`, `FillPortion` and
+/// `Flexible` children take what is left before anything is distributed,
+/// so a row that has one has nothing to distribute and this does nothing
+/// there; a `Shrink` row is exactly as long as its children, and has none
+/// either. `Start`, the default, is what every row did before it existed.
+///
+/// **Not mirrored for a right-to-left locale**, because a derived row does
+/// not reverse its children's order there either (`i18n::mirror_styles`):
+/// mirroring one and not the other would put the pack at the end the
+/// first child is not at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Justify {
+    /// Packed at the start, as before M64.
+    #[default]
+    Start,
+    /// Packed in the middle.
+    Center,
+    /// Packed at the end.
+    End,
+    /// The first child at the start, the last at the end, the rest spread
+    /// evenly between; one child sits at the start, as in CSS.
+    SpaceBetween,
+    /// Equal space around each child, so half of it at either end.
+    SpaceAround,
+    /// Equal space between each pair and at both ends.
+    SpaceEvenly,
+}
+
+impl Justify {
+    /// Every variant, in declaration order — the byte each is stored as.
+    pub const ALL: [Justify; 6] =
+        [Justify::Start, Justify::Center, Justify::End, Justify::SpaceBetween, Justify::SpaceAround, Justify::SpaceEvenly];
+
+    #[cfg(feature = "rich-style")]
+    const fn from_bits(b: u8) -> Justify {
+        match b {
+            1 => Justify::Center,
+            2 => Justify::End,
+            3 => Justify::SpaceBetween,
+            4 => Justify::SpaceAround,
+            5 => Justify::SpaceEvenly,
+            _ => Justify::Start,
+        }
+    }
+}
+
+/// A node's **byte A** — M64 (`docs/plan-lss-parity.md` §2.2): its
+/// container's [`Justify`] in bits 0–2. T64.10's `align-self` takes bits
+/// 3–5 and T64.11's clip bit 6.
+///
+/// **Stored under `rich-style` only**, as [`Opacity`] is: one of `Style`'s
+/// two spare tail bytes on a host, so `Style` stays 108 B there, and the
+/// target's `Style`, which has no byte to spare, keeps nothing and answers
+/// the defaults (`tests/cursor.rs`). A firmware therefore honours none of
+/// it ([`crate::ops::HONOURS_JUSTIFY`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Arrange {
+    #[cfg(feature = "rich-style")]
+    bits: u8,
+}
+
+impl Arrange {
+    /// Nothing set: [`Justify::Start`].
+    pub const NONE: Arrange = Arrange {
+        #[cfg(feature = "rich-style")]
+        bits: 0,
+    };
+
+    #[cfg(feature = "rich-style")]
+    const JUSTIFY: u8 = 0b111;
+
+    /// The container's [`Justify`]; `Start` where the build stores none.
+    #[inline(always)]
+    pub const fn justify(self) -> Justify {
+        #[cfg(feature = "rich-style")]
+        {
+            Justify::from_bits(self.bits & Arrange::JUSTIFY)
+        }
+        #[cfg(not(feature = "rich-style"))]
+        {
+            Justify::Start
+        }
+    }
+
+    /// `self` with its justify set to `j`. Kept nowhere where the build
+    /// stores none.
+    pub const fn with_justify(self, j: Justify) -> Arrange {
+        #[cfg(feature = "rich-style")]
+        {
+            Arrange { bits: (self.bits & !Arrange::JUSTIFY) | j as u8 }
+        }
+        #[cfg(not(feature = "rich-style"))]
+        {
+            let _ = j;
+            self
+        }
+    }
+}
+
+/// A node's **byte B** — M64/T64.9 (`docs/plan-lss-parity.md` §2.2): the
+/// gap a derived `wrap` or `grid` leaves **between its lines**, CSS's
+/// `row-gap`. [`Style::spacing`] stays the gap along a line.
+///
+/// **Whole px from 0 to 254, or "as `spacing`"**, which is the default and
+/// what every flow did before it existed: stored as the px plus one, with
+/// `0` meaning "as `spacing`", so a zeroed byte changes nothing. A value is
+/// rounded to whole px and saturates at 254; a negative one or a NaN is 0
+/// ([`LineGap::px`]), and `.lss` refuses either at build time.
+///
+/// Stored under `rich-style` only, [`Arrange`]'s reason; a firmware's flow
+/// spaces its lines by `spacing` ([`crate::ops::HONOURS_LINE_GAP`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LineGap {
+    #[cfg(feature = "rich-style")]
+    stored: u8,
+}
+
+impl LineGap {
+    /// The gap between lines is `spacing`: every node's default.
+    pub const AS_SPACING: LineGap = LineGap::from_stored(0);
+
+    /// `v` whole px: rounded, saturating at 254, a negative value or a NaN
+    /// as 0 (`as` saturates and maps NaN to 0).
+    pub const fn px(v: f32) -> LineGap {
+        let px = (v + 0.5) as u8;
+        LineGap::from_stored(if px > 254 { 255 } else { px + 1 })
+    }
+
+    /// From the stored byte: `0` as `spacing`, else the px plus one.
+    pub const fn from_stored(b: u8) -> LineGap {
+        #[cfg(not(feature = "rich-style"))]
+        let _ = b;
+        LineGap {
+            #[cfg(feature = "rich-style")]
+            stored: b,
+        }
+    }
+
+    /// The stored byte; `0` where the build stores none.
+    pub const fn stored(self) -> u8 {
+        #[cfg(feature = "rich-style")]
+        {
+            self.stored
+        }
+        #[cfg(not(feature = "rich-style"))]
+        {
+            0
+        }
+    }
+
+    /// The gap between lines, given the container's `spacing`.
+    #[inline(always)]
+    pub fn or(self, spacing: f32) -> f32 {
+        match self.stored() {
+            0 => spacing,
+            b => (b - 1) as f32,
+        }
+    }
 }
 
 /// What the pointer should look like over a node —
@@ -824,7 +1042,7 @@ impl TextFlow {
 /// is the 104 B it was and every fade reads 0, for [`TextFlow`]'s reason —
 /// the paint-only firmware had 21 B of K63.2's margin left and the byte
 /// alone would have spent it (T63.4's design record). `Style` stays 108 B
-/// on a host (106 used; `tests/cursor.rs`).
+/// on a host (106 used at M63, 108 since M64/T64.9; `tests/cursor.rs`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Opacity {
     #[cfg(feature = "rich-style")]
@@ -1075,6 +1293,16 @@ pub struct Style {
     /// under `rich-style`, none without it: `Style` stays 108 B on a host
     /// and 104 B on the target (`tests/cursor.rs`).
     pub opacity: Opacity,
+    /// **Byte A** — M64 (`docs/plan-lss-parity.md` §2.2, [`Arrange`]): how a
+    /// derived row or column spreads its free main-axis space
+    /// ([`Justify`], M64/T64.9). One of the two spare tail bytes under
+    /// `rich-style`, none without it: `Style` stays 108 B on a host and
+    /// 104 B on the target (`tests/cursor.rs`).
+    pub arrange: Arrange,
+    /// **Byte B** — M64/T64.9 ([`LineGap`]): the gap a derived wrap or grid
+    /// leaves between its lines, "as `spacing`" by default. The other spare
+    /// tail byte under `rich-style`; none without it.
+    pub line_gap: LineGap,
     /// Whether this node and everything under it participates in the
     /// frame.
     ///
@@ -1140,6 +1368,8 @@ impl Default for Style {
             background_fill: 0,
             transition: 0,
             opacity: Opacity::OPAQUE,
+            arrange: Arrange::NONE,
+            line_gap: LineGap::AS_SPACING,
             cursor: Cursor::Default,
             visible: true,
             disabled: false,
@@ -1458,11 +1688,25 @@ impl Fields {
     /// ([`crate::ops::HONOURS_OPACITY`]), and nothing where it does not.
     pub const OPACITY_HONOURED: Fields =
         if crate::ops::HONOURS_OPACITY { Fields::OPACITY } else { Fields::NONE };
+    /// [`Style::arrange`]'s justify — M64/T64.9. Declared by a derived row
+    /// and column, where the build honours it ([`Fields::JUSTIFY_HONOURED`]).
+    pub const JUSTIFY: Fields = Fields(1 << 24);
+    /// [`Fields::JUSTIFY`] where the build honours a justify
+    /// ([`crate::ops::HONOURS_JUSTIFY`], `rich-style`), nothing elsewhere.
+    pub const JUSTIFY_HONOURED: Fields =
+        if crate::ops::HONOURS_JUSTIFY { Fields::JUSTIFY } else { Fields::NONE };
+    /// [`Style::line_gap`] — M64/T64.9. Declared by a derived wrap and
+    /// grid, where the build honours it ([`Fields::LINE_GAP_HONOURED`]).
+    pub const LINE_GAP: Fields = Fields(1 << 25);
+    /// [`Fields::LINE_GAP`] where the build honours a line gap
+    /// ([`crate::ops::HONOURS_LINE_GAP`], `rich-style`), nothing elsewhere.
+    pub const LINE_GAP_HONOURED: Fields =
+        if crate::ops::HONOURS_LINE_GAP { Fields::LINE_GAP } else { Fields::NONE };
     pub const ALL: Fields = Fields(u32::MAX);
 
     /// Every field with its name, for reports and for the tests that
     /// measure a mask field by field.
-    pub const EACH: [(Fields, &'static str); 24] = [
+    pub const EACH: [(Fields, &'static str); 26] = [
         (Fields::WIDTH, "width"),
         (Fields::HEIGHT, "height"),
         (Fields::PADDING, "padding"),
@@ -1487,6 +1731,8 @@ impl Fields {
         (Fields::MARGIN, "margin"),
         (Fields::TEXT_ALIGN, "text_align"),
         (Fields::OPACITY, "opacity"),
+        (Fields::JUSTIFY, "justify"),
+        (Fields::LINE_GAP, "line_gap"),
     ];
 
     /// The union of a list — how a widget spells its mask at the
@@ -3033,6 +3279,37 @@ impl Patch {
         self
     }
 
+    /// Where a derived row or column puts its free main-axis space —
+    /// M64/T64.9 ([`Justify`], [`Style::arrange`]). Records
+    /// [`Fields::JUSTIFY`]. `.lss` spells it `justify-content: center`.
+    /// Stored and applied under `rich-style` only, a no-op without it.
+    #[cfg_attr(not(feature = "rich-style"), allow(unused_mut))]
+    pub const fn justify(mut self, j: Justify) -> Self {
+        #[cfg(feature = "rich-style")]
+        {
+            self.scalars.layout = (self.scalars.layout & !Scalars::LAYOUT_JUSTIFY) | (j as u8 + 1);
+        }
+        #[cfg(not(feature = "rich-style"))]
+        let _ = j;
+        self
+    }
+
+    /// The gap a derived wrap or grid leaves between its lines, in px —
+    /// M64/T64.9 ([`LineGap`], [`Style::line_gap`]): rounded to whole px,
+    /// saturating at 254, a negative value or a NaN as 0. Records
+    /// [`Fields::LINE_GAP`]. `.lss` spells it `row-gap: 12px`. Stored and
+    /// applied under `rich-style` only, a no-op without it.
+    #[cfg_attr(not(feature = "rich-style"), allow(unused_mut))]
+    pub const fn line_gap(mut self, px: f32) -> Self {
+        #[cfg(feature = "rich-style")]
+        {
+            self.scalars.line_gap = LineGap::px(px).stored();
+        }
+        #[cfg(not(feature = "rich-style"))]
+        let _ = px;
+        self
+    }
+
     /// A gradient behind the node: entry `index - 1` of the program's
     /// fill table, `0` for none — M82/T82.3 ([`Style::background_fill`]).
     /// Records [`Fields::BACKGROUND_FILL`]. `.lss` spells it
@@ -3196,6 +3473,13 @@ impl Patch {
         }
         if let Some(v) = self.background_fill {
             s.background_fill = v;
+        }
+        // M64/T64.9: `None` in a build without `rich-style`, so these fold.
+        if let Some(v) = sc.justify() {
+            s.arrange = s.arrange.with_justify(v);
+        }
+        if let Some(v) = sc.line_gap() {
+            s.line_gap = v;
         }
         if let Some(v) = self.transition {
             s.transition = v;
@@ -3460,6 +3744,12 @@ impl Patch {
         }
         if self.opacity.is_some() {
             f |= Fields::OPACITY.0;
+        }
+        if self.scalars.justify().is_some() {
+            f |= Fields::JUSTIFY.0;
+        }
+        if self.scalars.line_gap().is_some() {
+            f |= Fields::LINE_GAP.0;
         }
         Fields(f)
     }

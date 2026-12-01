@@ -320,6 +320,8 @@ pub enum Val {
     TextOverflow(TextOverflow),
     /// `text-align` — M63/T63.3.
     TextAlign(TextAlign),
+    /// `justify-content` — M64/T64.9.
+    Justify(Justify),
     /// `transition-duration` — M86/T86.1: whole milliseconds, a multiple
     /// of 10 from 0 to 2,550, for `Patch::transition_ms`.
     Millis(u16),
@@ -385,6 +387,20 @@ mirror!(
 mirror!(
     /// `fulgurite::style::Align`.
     Align { Start = "start", Center = "center", End = "end", Fill = "fill" }
+);
+
+mirror!(
+    /// `fulgurite::style::Justify` — M64/T64.9, CSS's `justify-content`
+    /// with the keywords whose meaning is the same here: `left`, `right`,
+    /// `flex-start`, `stretch` and the rest are refused for their value.
+    Justify {
+        Start = "start",
+        Center = "center",
+        End = "end",
+        SpaceBetween = "space-between",
+        SpaceAround = "space-around",
+        SpaceEvenly = "space-evenly",
+    }
 );
 
 mirror!(
@@ -485,6 +501,13 @@ pub enum Takes {
     Overflow,
     /// `start`, `center` or `end` — M63/T63.3.
     TextAlign,
+    /// A [`Justify`] keyword — M64/T64.9.
+    Justify,
+    /// The gap between a flow's lines — M64/T64.9: a whole number of px
+    /// from 0 to 254, which is what the core stores
+    /// (`fulgurite::style::LineGap`); a fraction, a negative value or one
+    /// past 254 is refused rather than rounded, as [`Takes::Byte`] refuses.
+    LineGap,
     Bool,
     /// A size limit — M63/T63.1: a whole number of px from 1 to 65,535, or
     /// `none`, for `Patch::min_width` and its siblings. **`0px` is refused**:
@@ -541,6 +564,8 @@ impl Takes {
             }
             Takes::Overflow => "`wrap`, `clip` or `ellipsis`",
             Takes::TextAlign => "`start`, `center` or `end`",
+            Takes::Justify => "`start`, `center`, `end`, `space-between`, `space-around` or `space-evenly`",
+            Takes::LineGap => "a whole number of px from 0 to 254, like `12px`",
             Takes::Bool => "`true` or `false`",
             Takes::Millis => "a duration in ms, a multiple of 10 from 0 to 2550, like `150ms` or `0.15s`",
             Takes::Limit => "a whole number of px from 1 to 65535, like `320px`, or `none`",
@@ -595,6 +620,12 @@ pub const PROPERTIES: &[Property] = &[
     Property { name: "max-height", setter: "max_height", role_setter: None, takes: Takes::Limit },
     Property { name: "aspect-ratio", setter: "aspect_ratio", role_setter: None, takes: Takes::Ratio },
     Property { name: "spacing", setter: "spacing", role_setter: None, takes: Takes::Px },
+    // M64/T64.9: CSS's names. `justify-content` spreads a derived row's or
+    // column's free main-axis space; `row-gap` is the gap between a wrap's
+    // or grid's lines (`spacing` stays the gap along one, which is why
+    // `column-gap` is an alias of it below).
+    Property { name: "justify-content", setter: "justify", role_setter: None, takes: Takes::Justify },
+    Property { name: "row-gap", setter: "line_gap", role_setter: None, takes: Takes::LineGap },
     Property { name: "align", setter: "align", role_setter: None, takes: Takes::Align },
     Property { name: "visible", setter: "visible", role_setter: None, takes: Takes::Bool },
     Property { name: "cursor", setter: "cursor", role_setter: None, takes: Takes::Cursor },
@@ -683,6 +714,8 @@ pub enum Alias {
 /// and `opacity`).
 pub const ALIASES: &[(&str, Alias)] = &[
     ("gap", Alias::Use("spacing")),
+    // M64/T64.9: the gap along a line is `spacing`, one spelling.
+    ("column-gap", Alias::Use("spacing")),
     ("radius", Alias::Use("border-radius")),
     ("background-color", Alias::Use("background")),
     ("shadow", Alias::Use("box-shadow")),
@@ -1991,6 +2024,11 @@ fn typed(takes: Takes, v: &Value) -> Option<Val> {
         Takes::Cursor => keyword(v).and_then(Cursor::from_keyword).map(Val::Cursor),
         Takes::Overflow => keyword(v).and_then(TextOverflow::from_keyword).map(Val::TextOverflow),
         Takes::TextAlign => keyword(v).and_then(TextAlign::from_keyword).map(Val::TextAlign),
+        Takes::Justify => keyword(v).and_then(Justify::from_keyword).map(Val::Justify),
+        Takes::LineGap => {
+            let p = px(v)?;
+            (p.fract() == 0.0 && (0.0..=254.0).contains(&p)).then_some(Val::F32(p))
+        }
         Takes::Bool => match keyword(v)? {
             "true" => Some(Val::Bool(true)),
             "false" => Some(Val::Bool(false)),

@@ -191,7 +191,7 @@ fn a_refusal_drops_its_rule_and_keeps_parsing() {
 
 use crate::compile;
 use crate::lower::{
-    Align, Base, Cursor, Edges, Length, Role, Rule as LRule, Setter, TextAlign, TextOverflow, Val, PROPERTIES, THEMES,
+    Align, Base, Cursor, Edges, Justify, Length, Role, Rule as LRule, Setter, TextAlign, TextOverflow, Val, PROPERTIES, THEMES,
 };
 
 fn lowered(src: &str) -> crate::Sheet {
@@ -213,7 +213,7 @@ fn every_property_lowers_to_its_setter() {
             border-radius: 8px; font-size: 15px; font-weight: 600; box-shadow: 12px;
             pressed-dim: 0.15; hover-dim: 0.07; disabled: true; line-height: 1.5;
             text-overflow: ellipsis; background-fill: 1; transition-duration: 150ms;
-            text-align: center; opacity: 0.25;
+            text-align: center; opacity: 0.25; justify-content: space-between; row-gap: 12px;
          }
          #b { width: fill; height: shrink; padding: 1px 2px 3px; color: #10203040; }
          #c { width: fill(3); padding: 1px 2px 3px 4px; }
@@ -248,6 +248,8 @@ fn every_property_lowers_to_its_setter() {
         set("transition_ms", Val::Millis(150)),
         set("text_align", Val::TextAlign(TextAlign::Center)),
         set("opacity", Val::F32(0.25)),
+        set("justify", Val::Justify(Justify::SpaceBetween)),
+        set("line_gap", Val::F32(12.0)),
     ];
     assert_eq!(s.base[0].setters, want_a);
     assert_eq!(
@@ -935,6 +937,34 @@ fn t63_4_opacity_lowers() {
     assert_eq!(s.base[0].setters[0].method, "opacity");
     assert_eq!(s.base[0].setters[0].value, s.base[1].setters[0].value, "0.5 and 50% differ");
     t63_refused_for_its_value("#a { opacity: 1.5; }");
+}
+
+/// T64.9: `justify-content` takes the six keywords the core has, and
+/// `row-gap` whole px from 0 to 254; `column-gap` is an alias of
+/// `spacing`, the gap along a line, so one property has one spelling.
+#[test]
+fn t64_9_justify_content_and_row_gap_lower() {
+    use crate::lower::{Justify, Val};
+    let src: String = Justify::ALL.iter().map(|j| format!("#a {{ justify-content: {}; }}\n", j.keyword())).collect();
+    let s = compile(&src).unwrap_or_else(|e| panic!("{:?}", e.iter().map(|e| e.at("t.lss")).collect::<Vec<_>>()));
+    let got: Vec<Val> = s.base.iter().map(|r| r.setters[0].value).collect();
+    let want: Vec<Val> = Justify::ALL.iter().map(|j| Val::Justify(*j)).collect();
+    assert_eq!(got, want);
+    let m = t63_methods("#a { row-gap: 0px; }\n#b { row-gap: 254px; }");
+    assert_eq!(m, [["line_gap"], ["line_gap"]]);
+    for src in [
+        "#a { justify-content: left; }",
+        "#a { justify-content: flex-start; }",
+        "#a { justify-content: stretch; }",
+        "#a { row-gap: -1px; }",
+        "#a { row-gap: 2.5px; }",
+        "#a { row-gap: 255px; }",
+        "#a { row-gap: 12; }",
+    ] {
+        t63_refused_for_its_value(src);
+    }
+    let e = compile("#a { column-gap: 4px; }").expect_err("column-gap is an alias");
+    assert!(e.iter().any(|e| e.msg.contains("did you mean `spacing`?")), "{:?}", e.iter().map(|e| &e.msg).collect::<Vec<_>>());
 }
 
 /// T63.6: `box-shadow` takes an offset, a blur and a colour, negative

@@ -1,6 +1,6 @@
 # M64 — `.lss` parity: the last step towards Lumen's feature set
 
-> **M64a DONE 2026-12-01: `just ci-verify d74367f3` green (38 steps, 0 failed, 0 skipped); M64b not started.** The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2, T64.3 and T64.4 built 2026-12-01, K64.4 holding (§7–§9 there); T64.5 built 2026-12-01, K64.4 and K62.1 holding (§10 there); T64.6 built 2026-12-01, K64.2 holding after one recovery, K64.5 and K64.6 holding (§11 there); T64.7 built 2026-12-01, K64.5 holding (§12 there); T64.8 built 2026-12-01, K64.2, K64.5 and K64.6 holding (§13 there). Written 2026-11-28 against `38b68627`**, on the
+> **M64a DONE 2026-12-01: `just ci-verify d74367f3` green (38 steps, 0 failed, 0 skipped); M64b started: T64.9 built 2026-12-01, K64.1 and K64.2 holding and K64.3 after one recovery (`docs/results-lss-parity.md` §14).** The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2, T64.3 and T64.4 built 2026-12-01, K64.4 holding (§7–§9 there); T64.5 built 2026-12-01, K64.4 and K62.1 holding (§10 there); T64.6 built 2026-12-01, K64.2 holding after one recovery, K64.5 and K64.6 holding (§11 there); T64.7 built 2026-12-01, K64.5 holding (§12 there); T64.8 built 2026-12-01, K64.2, K64.5 and K64.6 holding (§13 there). Written 2026-11-28 against `38b68627`**, on the
 > owner's request of the same day, after M62 (`docs/plan-lss-selectors.md`,
 > closed at `37d8f21a`) and M63 (`docs/plan-style-capabilities.md`, closed
 > at `2bd17701`) closed green. This is the fourth of four steps towards
@@ -1085,6 +1085,62 @@ two bits and every other kind does not.
 *Injection:* distribute before a `Fill` child takes its share; a row with
 a `Fill` child and `justify: center` moves it, named.
 *Kill:* K64.1, K64.2, K64.3; `just stack`.
+
+**Built 2026-12-01** (the figures are `docs/results-lss-parity.md` §14):
+
+- **The bytes.** `Style::arrange` (`style::Arrange`, byte A: the justify
+  in bits 0–2, bits 3–6 left for T64.10 and T64.11) and `Style::line_gap`
+  (`style::LineGap`, byte B: whole px plus one, `0` "as `spacing`", so a
+  zeroed byte lays out as before), both stored under `rich-style` only, as
+  `Opacity` is: `Style` 108 B with 108 used on a host, 104 B on the target.
+  **`Patch` had no byte for either** (T64.1 left it 140 B with nothing in
+  its tail), which §2.2 did not budget; they ride in `Scalars`' three bytes
+  of padding (the justify plus one, and the line gap's stored byte, each
+  `0` unset), so `Patch` stays 140 B. A patch cannot set "as `spacing`".
+- **The layout.** The derive's row and column `place` sums its shown
+  children's margin boxes from the sizes `layout` recorded, when the
+  justify is not `Start`, and asks `ops::justify_space` (cold, out of line)
+  for the lead and the per-gap share; a fill has already taken the free
+  space by then, so a row with one moves nothing. A flow's layout and place
+  read `ops::line_gap`. `ops::HONOURS_JUSTIFY` and `ops::HONOURS_LINE_GAP`
+  (`rich-style`) fold both away elsewhere. Not mirrored for RTL, because a
+  derived row's order is not either (`Justify`'s rustdoc).
+- **`.lss`**: `justify-content` (the six keywords; `left`, `flex-start`,
+  `stretch` and the rest refused for their value) and `row-gap` (whole px
+  0–254). **`column-gap` is an alias of `spacing`**, not a property: the gap
+  along a line is `spacing` already, and a second spelling would break the
+  one-spelling rule M62/T62.4 holds. `Fields::JUSTIFY` (bit 24) and
+  `Fields::LINE_GAP` (bit 25), declared by the row and column and by the
+  wrap and grid seeds respectively, where the build honours them.
+- **The gates.** `crates/fulgurite/tests/justify.rs`: each mode's positions
+  in a padded row and a column against hand-computed ones, a fill leaving
+  nothing to justify (every mode), a hidden child left out of the spread,
+  the line gap moving the second line and not the first item in a wrap and
+  a grid, `0px` as a gap, and the seed bits by axis. `style_reads.rs`
+  measures both bits (its wrap gained a setup that breaks a line, or the
+  line gap had no second line to move); `patch_setters.rs` gained both
+  setters, and now holds its settable list equal to `Fields::EACH`, which
+  it did not (its 24 was a second hand-kept list a new bit could pass).
+  *Red:* the plan's injection, `used` summing only the non-fill children,
+  moved a row with a fill under `Center` to x `[58, 102, 218]` against
+  `[0, 44, 160]` ("justify Center moved a row whose fill left no space");
+  `place` stepping lines by `spacing` read `#c` at y 24 against 35 and 24
+  against 20 (two tests); `SpaceAround`'s lead set to the whole share put
+  a row at `[34, 102, 170]` against `[22, 90, 158]`; the row's seed without
+  the justify bit and the flow's with it: `style_reads` "Pair: omits read
+  [justify]", "Flowed/Celled: declares unread [justify]"; `justify` writing
+  the line gap's byte: `patch_setters` "justify: changed Style fields
+  ["line_gap"], expected ["arrange"]" on both bases and in `fields()`;
+  `row-gap: 255px` accepted: the `.lss` gate's refusal fires.
+- **Not built: the lint's report of a justify on a row with a fill.** The
+  sheet lint judges a rule by the matched kinds' seeds, before any cascade,
+  and whether a child fills is a resolved `Style` (a rule can make one
+  fill), so it cannot see it; the rustdoc and the book say the property
+  does nothing there.
+- **Kill rules:** K64.1 holds; K64.2 holds (`k62.2` +1.46%, the layout arms
+  under 0.6%); K64.3 fired on the first build (+20 to +54 B: `+ between`,
+  a constant `0.0` that does not fold) and holds after one recovery (+0,
+  and +2 B of placement on `firmware_interactive`); `just stack` unchanged.
 
 #### T64.10 — `align-self`
 

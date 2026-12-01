@@ -268,6 +268,8 @@ fn set(p: Patch, method: &str, v: Val) -> Patch {
         ("background_fill", Val::U8(x)) => p.background_fill(x),
         ("overflow", Val::TextOverflow(o)) => p.overflow(overflow(o)),
         ("text_align", Val::TextAlign(a)) => p.text_align(text_align(a)),
+        ("justify", Val::Justify(j)) => p.justify(justify(j)),
+        ("line_gap", Val::F32(x)) => p.line_gap(x),
         ("transition_ms", Val::Millis(x)) => p.transition_ms(x),
         ("opacity", Val::F32(x)) => p.opacity(x),
         (m, v) => panic!("fulgurite_shell::lss: no setter `{m}` taking {v:?}"),
@@ -284,6 +286,18 @@ fn length(l: lower::Length) -> Length {
         lower::Length::Shrink => Length::Shrink,
         lower::Length::FillPortion(k) => Length::FillPortion(k),
         lower::Length::Flexible(k) => Length::Flexible(k),
+    }
+}
+
+fn justify(j: lower::Justify) -> fulgurite::style::Justify {
+    use fulgurite::style::Justify;
+    match j {
+        lower::Justify::Start => Justify::Start,
+        lower::Justify::Center => Justify::Center,
+        lower::Justify::End => Justify::End,
+        lower::Justify::SpaceBetween => Justify::SpaceBetween,
+        lower::Justify::SpaceAround => Justify::SpaceAround,
+        lower::Justify::SpaceEvenly => Justify::SpaceEvenly,
     }
 }
 

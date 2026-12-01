@@ -23,7 +23,7 @@ with the load they were read at, and are not judged.
 | K64.1 | `size_of::<Style>()`, `NodeState`, `Patch`, `crates/fulgurite/tests/cursor.rs` (`k64_1_m64_keeps_m63s_struct_bounds`) | `Style` 108 B host / 104 B target, `NodeState` 96 B, `Patch` 168 B on a 64-bit host (Q3), **140 B since T64.1** | `Style` **108 B** (106 used), `NodeState` **96 B** (95 used), `Patch` **168 B**; 19.9 KB per 100 nodes (D4: 24 KB). After T64.1: `Patch` **140 B** (§6) | at every bound |
 | K64.2 | instructions a tree that uses none of a task's properties executes, per arm | ≤ **+2%** | §3: every arm's count at `5f7ee17d` and `8bcc4e2c`, and each moves under T63.0's injection | baselines recorded |
 | K64.3 | each firmware's `.text` Δ for a host-only task | ≤ **16 B**; headline within 1%; cascade delta ≤ 2,304 B; K4 550 B; stack 4,096 B | §2 | baselines recorded |
-| K4 | `firmware_interactive`'s `.text` Δ per task, `just firmware-delta <parent>` | **550 B** | T64.0: **+0**; T64.1: **−26**; T64.2: **+0**; T64.3: **+0**; T64.4: **+0**; T64.5: **+0**; T64.6: **+0** (§11); T64.7: **+0** (§12); T64.8: **+0** (§13) | holds |
+| K4 | `firmware_interactive`'s `.text` Δ per task, `just firmware-delta <parent>` | **550 B** | T64.0: **+0**; T64.1: **−26**; T64.2: **+0**; T64.3: **+0**; T64.4: **+0**; T64.5: **+0**; T64.6: **+0** (§11); T64.7: **+0** (§12); T64.8: **+0** (§13); T64.9: **+2** (§14) | holds |
 | K64.4 | a sheet using none of a task's syntax: every firmware's `.text` and `.rodata` (`just firmware-delta <parent>`, `scripts/check_lss_parity.sh`); `include_lss!`'s warm build cost (`scripts/lss_build_cost.sh`, `docs/results-lss.md` K2) | byte-identical; **< 100 ms** | T64.2: every firmware **+0**, `.lss` and hand sheets identical; K2 tally **+8 ms**, showcase **+58 ms** (§7). T64.3: the same, K2 **−14** / **+72 ms** (§8). T64.4: the same, K2 **+9** / **+51 ms** (§9). T64.5: the same, K2 **+20** / **+74 ms** (§10). T64.7: the same, K2 **−4** / **+69 ms** (§12). T64.8 (no syntax, but the tree check meets a dynamic name): every firmware **+0**; K2 fired at **+105** / **+88 ms** on two readings of the first build, **−8** / **+60 ms** after one recovery (§13) | **holds** after one recovery |
 | K62.1 (T64.5) | a sheet with no important rule cascades as it did: `cascade`'s four simple rows, instructions against the parent (`ce82fcab`) | flat (`docs/plan-lss-selectors.md` §5) | every row within **175** instructions of its parent (§10) | **holds** |
 | K64.2 (T64.6) | instructions on every T64.0 arm, none of which names `:disabled` or `:readonly`, against the parent (`d39cf1e2`) | ≤ **+2%** | first build: `cascade` `k62.2` **+4.21%** (fired); after one recovery **+0.47%**, every other arm within ±0.0003% (§11) | **holds** after one recovery |
@@ -34,6 +34,9 @@ with the load they were read at, and are not judged.
 | K64.2 (T64.8) | instructions on every T64.0 arm, none of which declares a dynamic class, against the parent (`47c9e147`) | ≤ **+2%** | `cascade` `k62.2` **+0.83%** (a flag test a node); every other arm within ±0.17% (§13) | **holds** |
 | K64.5 (T64.8) | widget-state re-cascades on a dynamic-class flip, counted (`tests/lss_classes.rs`) | a pump with no bit changed, or only a bit no rule names: 0 nodes; a flip: the node's subtree | 0 on every unchanged pump and on a flip of `odd` (no rule names it); a `.pos`/`.neg` flip **1 root, 1 node** (the label's subtree) of 5 (§13) | **holds** |
 | K64.6 (T64.8) | instructions per frame that flips `.pos`/`.neg`, against the same frame with no rule naming either (`k64_6_t64_8_frame_arms`) | ≤ **1.5×** | **1.450×** (§13) | **holds** |
+| K64.1 (T64.9) | the same sizes, with bytes A and B (`Style::arrange`, `Style::line_gap`) and the justify and line gap in `Patch` | the same | `Style` **108 B, 108 used** (host), 104 B on the target; `NodeState` **96 B**; `Patch` **140 B** (the two bytes ride in `Scalars`' padding) (§14) | **holds** |
+| K64.2 (T64.9) | instructions on every T64.0 arm, none of which sets a justify or a line gap, against the parent (`81b6af26`) | ≤ **+2%** | `cascade` `k62.2` **+1.46%**; `crossover` +0.39–0.51%, `appearance` +0.40%, `grid` +0.19%, `1k/wrap+grid+stack` −0.23% (§14) | **holds** |
+| K64.3 (T64.9) | each firmware's `.text` Δ against the parent; `scripts/check_text.sh`; `just stack` | ≤ **16 B**; the rest as above | first build +20 to +54 B (fired); after one recovery **+0** on five, **+2** on `firmware_interactive` (alignment: no symbol changed size); cascade delta 2,212 B; stack unchanged (§14) | **holds** after one recovery |
 | K64.8 | T64.1: `cascade` `k62.2` instructions against its parent (`8bcc4e2c`), and `firmware_cascade`'s delta over the paint-only firmware | ≤ **+2%**; ≤ **2,304 B** | **−1.94%** (38.7201 → 37.9679 G); delta **2,212 B** (2,258 at the base) | **holds** (§6) |
 
 ## 2. T64.0 — the firmware baselines
@@ -564,3 +567,68 @@ The arm is the least kind one there is: a five-node tree whose frame is
 re-cascading one with a six-rule sheet, twice (the ordinary walk, then
 `dyn_walk`), is 3.4 k. T64.6's `:disabled` arm read 1.211× on a showcase
 frame of 136 k.
+
+## 14. T64.9 — `justify-content` and the cross gap
+
+A derived row or column spreads the main-axis space its children leave
+free by its `Justify` (`justify-content`), and a derived wrap or grid
+leaves its `LineGap` between lines (`row-gap`), `spacing` staying the gap
+along a line (`column-gap` is an alias of `spacing`). Both are plan §2.2's
+bytes: `Style::arrange` (byte A, the justify in bits 0–2) and
+`Style::line_gap` (byte B), under `rich-style` only.
+
+**The sizes** (`tests/cursor.rs`, K64.1's row): `Style` **108 B, 108
+used** on a host (106 at the parent: the two bytes are its tail padding),
+104 B on the target, where neither byte is stored (`fixtures/embedded`
+asserts it); `NodeState` 96 B; `Patch` **140 B**. `Patch` had no tail byte
+(§6), so the justify and the line gap ride in `Scalars`' three bytes of
+padding: a `[u8; 2]` there leaves both structs their size.
+
+**The firmware** (`just firmware-delta 81b6af26`, `size` profile):
+
+| build | `firmware` | `_interactive` | `_bind` | `_cascade` | `_timer` | `_partial` |
+|---|---:|---:|---:|---:|---:|---:|
+| first | +20 | **+54** | +36 | +20 | +36 | +36 |
+| after one recovery | **+0** | **+2** | **+0** | **+0** | **+0** | **+0** |
+
+`.rodata` +0 on every binary in both. The first build fired K64.3's 16 B:
+the derive's `place` added `between` (the justify's per-gap share) to every
+child's step, `main += size + spacing + between`, and `between` is a
+constant `0.0` where nothing stores a justify, but `x + 0.0` is not `x` to
+the compiler (it is `-0.0` for `x = -0.0`), so every firmware's every
+derived row and column kept an add per child. The recovery adds it behind
+`ops::HONOURS_JUSTIFY`, which folds. The +2 B left on
+`firmware_interactive` is placement: a symbol diff (`llvm-nm -S`, hashes
+stripped) finds every symbol the same size, 34,214 B named and 1,636 B of
+outlined functions on both sides. `scripts/check_text.sh` green (the
+headline 17,126 B, 0.87% off; the cascade delta 2,212 B of 2,304), and
+`just stack` unchanged at every row (the caret toggle's 2,360 B the
+largest).
+
+**K64.2 on the counters: holds.** §3's method and commands, two runs a
+build, the parent `81b6af26` (T64.8's close) in a worktree:
+
+| row | parent (min) | T64.9 (min) | Δ |
+|---|---:|---:|---:|
+| `crossover` `10/static` | 7,607,767,092 | 7,637,766,527 | +0.39% |
+| `crossover` `either45/static` | 9,184,768,060 | 9,231,767,506 | +0.51% |
+| `crossover` `1k/static` | 18,831,823,288 | 18,924,072,738 | +0.49% |
+| `crossover` `1k/wrap+grid+stack` | 17,855,682,570 | 17,815,082,005 | −0.23% |
+| `grid`, 20,001 forced `mark_all` frames | 38,015,960,020 | 38,086,724,911 | +0.19% |
+| `cascade` `k62.2 Named10 111 simple` | 38,463,346,032 | 39,023,430,079 | **+1.46%** |
+| `appearance` `1k-toggles/still` | 7,933,499,264 | 7,965,498,549 | +0.40% |
+| `appearance` `1k-toggles/hover` | 7,935,479,309 | 7,967,478,557 | +0.40% |
+
+The parent's column agrees with §13's T64.8 column to within 2.2 M
+instructions (`grid`) and 6 k (the rest). The layout arms pay the test of
+each container's justify in `place` and the add behind the const per
+child; `k62.2` (no layout) pays `Patch::apply_to`'s two more reads per
+applied rule and two more bytes of `Style` per node, which is the nearest
+mechanism and is not attributed further. Every row is under K64.2's 2%.
+
+**The gates** (`crates/fulgurite/tests/justify.rs`,
+`crates/fulgurite-widgets/tests/style_reads.rs`,
+`crates/fulgurite/tests/patch_setters.rs`, the `.lss` crate's
+`t64_9_justify_content_and_row_gap_lower`): their injections and the red
+each printed are the plan's T64.9 entry.
+

@@ -325,6 +325,10 @@ fn the_every_variant_sheet_sets_every_variant_the_lowering_maps() {
         wanted += 1;
         want(format!("text-align {}", a.keyword()), seen.iter().any(|(_, v)| *v == Val::TextAlign(*a)));
     }
+    for j in lower::Justify::ALL {
+        wanted += 1;
+        want(format!("justify-content {}", j.keyword()), seen.iter().any(|(_, v)| *v == Val::Justify(*j)));
+    }
     type Is = fn(&Length) -> bool;
     let forms: [(&str, Is); 4] = [
         ("fixed", |l| matches!(l, Length::Fixed(_))),

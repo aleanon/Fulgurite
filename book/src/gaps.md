@@ -48,8 +48,8 @@ selectors, the child and descendant combinators, the input states
 (`:hovered`, `:pressed`, `:focused`, `:focus-visible`, on main-table
 nodes) and the widget states (`:checked`, `:expanded` and their
 opposites) arrived with M62; nesting, `calc()`, `@fills`, `!important`,
-`:readonly`, `:disabled`, `@media` on the window and run-time classes
-with M64.
+`:readonly`, `:disabled`, `@media` on the window, run-time classes,
+`justify-content` and `row-gap` with M64.
 
 **Italic, and rich text beyond weight and colour.** `RichText` and
 `Markdown` (M27/T27.12) put a bold word inside a sentence, and since M87

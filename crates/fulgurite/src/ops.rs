@@ -616,6 +616,56 @@ pub const HONOURS_TEXT_ALIGN: bool = cfg!(feature = "rich-style");
 /// firmware, whose `Style` has no byte to spare, stores none.
 pub const HONOURS_OPACITY: bool = cfg!(feature = "opacity");
 
+/// Whether this build honours a derived row's or column's
+/// [`crate::style::Justify`] — M64/T64.9, behind `rich-style` as
+/// [`HONOURS_LIMITS`] is, because the byte it lives in
+/// ([`crate::style::Arrange`]) is stored only there. Without it the derive's
+/// `place` folds to what it emitted before M64, and the seeds do not declare
+/// [`crate::style::Fields::JUSTIFY`], so the lint reports a justify rule.
+pub const HONOURS_JUSTIFY: bool = cfg!(feature = "rich-style");
+
+/// Whether this build honours a derived wrap's or grid's
+/// [`crate::style::LineGap`] — M64/T64.9, [`HONOURS_JUSTIFY`]'s reason.
+/// Without it a flow's lines are `spacing` apart, as before M64.
+pub const HONOURS_LINE_GAP: bool = cfg!(feature = "rich-style");
+
+/// The gap a derived wrap or grid leaves between its lines — M64/T64.9:
+/// the node's [`crate::style::LineGap`] where the build honours one
+/// ([`HONOURS_LINE_GAP`]), else, and by default, its `spacing`.
+#[inline(always)]
+#[doc(hidden)]
+pub fn line_gap(me: &Style) -> f32 {
+    if HONOURS_LINE_GAP {
+        me.line_gap.or(me.spacing)
+    } else {
+        me.spacing
+    }
+}
+
+/// Where a derived row's or column's first child starts past the content
+/// box's start, and what each gap between children gains — M64/T64.9:
+/// `free` main-axis px (none if negative) spread by `j` over `shown`
+/// children that take space. Out of line and cold, because only a node
+/// whose justify is not `Start` calls it.
+#[inline(never)]
+#[cold]
+#[doc(hidden)]
+pub fn justify_space(j: crate::style::Justify, free: f32, shown: usize) -> (f32, f32) {
+    use crate::style::Justify;
+    let free = free.max(0.0);
+    let n = shown as f32;
+    match j {
+        _ if shown == 0 => (0.0, 0.0),
+        Justify::Start => (0.0, 0.0),
+        Justify::Center => (free / 2.0, 0.0),
+        Justify::End => (free, 0.0),
+        Justify::SpaceBetween if shown > 1 => (0.0, free / (n - 1.0)),
+        Justify::SpaceBetween => (0.0, 0.0),
+        Justify::SpaceAround => (free / n / 2.0, free / n),
+        Justify::SpaceEvenly => (free / (n + 1.0), free / (n + 1.0)),
+    }
+}
+
 /// A node's **fade**, 255 minus the alpha its subtree paints at — M63/T63.4:
 /// bits 16–23 of [`NodeState::paint_mix`], which [`record_painted`]
 /// stamps from [`crate::style::Style::opacity`]. `0`, opaque, in a build

@@ -87,3 +87,12 @@
 /* M63/T63.4: opacity, as a number and as a percentage. */
 #badge { opacity: 0.5; }
 .note { opacity: 40%; }
+/* M64/T64.9: every justify keyword, and the line gap at either end. */
+#title { justify-content: start; }
+#badge { justify-content: center; }
+.note { justify-content: end; }
+#title { justify-content: space-between; }
+#badge { justify-content: space-around; }
+.note { justify-content: space-evenly; }
+#title { row-gap: 0px; }
+#badge { row-gap: 254px; }

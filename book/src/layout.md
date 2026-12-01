@@ -107,6 +107,10 @@ The order matters and it is short:
 3. Every non-`Fill` child is measured, and may take up to what is left.
 4. What remains after *that* is divided between the `Fill` children by
    portion.
+5. Whatever is still free — only where no child fills — is placed by the
+   row's `justify-content`: at the start by default, or centred, at the
+   end, or spread between, around or evenly (M64/T64.9,
+   `docs/results-lss-parity.md` §14).
 
 Which is predictable enough to assert:
 

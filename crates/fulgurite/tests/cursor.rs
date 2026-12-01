@@ -67,10 +67,13 @@ fn the_cursor_costs_nothing() {
     // `NodeState` copy is bits 16-23 of `paint_mix`: no struct grows, and
     // `NodeState`'s last spare byte stays spare (`docs/plan-style-capabilities.md`
     // T63.4's design record measured filling it at +1.5-1.7% of `crossover`).
+    // **M64/T64.9**: `docs/plan-lss-parity.md` §2.2's bytes A and B
+    // (`style::Arrange`, `style::LineGap`) fill `Style`'s two spare tail
+    // bytes where `rich-style` is: 108 B with 108 used, and nothing grows.
     let (style, state) = (core::mem::size_of::<Style>(), core::mem::size_of::<fulgurite::NodeState>());
     let (style_used, state_used) = (style_used_bytes(), state_used_bytes());
     println!(
-        "Style {style} B (bound 108; {style_used} B used, bound 106), NodeState {state} B (bound 96; {state_used} B used, bound 95): {} B/node (bound 204), {:.1} KB per 100 nodes (bound 24 KB)",
+        "Style {style} B (bound 108; {style_used} B used, bound 108), NodeState {state} B (bound 96; {state_used} B used, bound 95): {} B/node (bound 204), {:.1} KB per 100 nodes (bound 24 KB)",
         style + state,
         (style + state) as f32 * 100.0 / 1024.0
     );
@@ -86,7 +89,7 @@ fn the_cursor_costs_nothing() {
     // `u8` beside `background_fill` still pads to 84 — so the fields are
     // summed too. The destructuring names every field, so a new one is a
     // compile error here before it is a number.
-    assert_eq!(style_used, 106, "Style's fields grew into its padding; that is a byte every node pays for");
+    assert_eq!(style_used, 108, "Style's fields grew into its padding; that is a byte every node pays for");
     // 88 before M63/T63.6: `paint_mix` is a `u32` so the struct had no
     // padding (see its rustdoc; a `u16` would read 86 here and cost the
     // firmware 142 B). 94 since, two bytes of tail padding left; 95 since
@@ -224,6 +227,8 @@ fn style_used_bytes() -> usize {
         background_fill,
         transition,
         opacity,
+        arrange,
+        line_gap,
         visible,
         disabled,
         margin,
@@ -253,6 +258,8 @@ fn style_used_bytes() -> usize {
         + z(&background_fill)
         + z(&transition)
         + z(&opacity)
+        + z(&arrange)
+        + z(&line_gap)
         + z(&visible)
         + z(&disabled)
         + z(&margin)

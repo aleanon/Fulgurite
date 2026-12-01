@@ -1124,6 +1124,16 @@ changed. A dynamic class matches as a class (`compound_matches`, and a
 cold per-node walk, `dyn_walk`, for the simple selector), so a tree without
 one pays a flag test a node (`docs/results-lss-parity.md` §13). Not on a
 derived container (no field to keep the bits) or in a row template.
+**AMENDED 2026-12-01 (M64/T64.9):** a derived row or column spreads the
+main-axis space its children leave free by its `Justify`
+(`justify-content`: start, center, end, space-between, -around, -evenly),
+computed in `place` from the sizes `layout` recorded, so a row with a fill
+has none to spread; a derived wrap or grid leaves its `LineGap` between
+lines (`row-gap`), `spacing` staying the gap along a line (`column-gap` is
+an alias of `spacing`). Both are stored under `rich-style` only, in
+`Style`'s two spare host bytes (`Style::arrange`, `Style::line_gap`, plan
+§2.2) and in `Scalars`' padding in `Patch`, so no struct grows and a
+firmware honours neither (`docs/results-lss-parity.md` §14).
 
 **DECIDED 2026-09-24 (M36): a panic is caught, located and survived in
 development builds.** One guard, `Host::guard`, covers every path that

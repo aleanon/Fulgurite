@@ -133,6 +133,10 @@ fn patch_for(name: &str) -> Patch {
         // for every kind by `Seed::new`: a kind that resolves no paint state
         // of its own says so with `Seed::unfaded`.
         "opacity" => p.opacity(0.5),
+        // M64/T64.9: `Center` moves the children of a row with free space
+        // (`BASE`'s 200 px); 15 px moves a flow's second line.
+        "justify" => p.justify(fulgurite::style::Justify::Center),
+        "line_gap" => p.line_gap(15.0),
         other => panic!("no probe value for field {other}"),
     }
 }
@@ -519,7 +523,12 @@ kinds! {
     PPair: Pair = [|r| { r.w.a.set("a".to_owned()); r.w.b.set("b".to_owned()); }];
     PStage: Stage = [|_| {}, |r| r.w = Stage::Block(Fixed { w: 20.0, h: 10.0 })];
     PLayers: Layers = [|r| { r.w.a.set("a".to_owned()); r.w.b.set("bb".to_owned()); }];
-    PFlowed: Flowed = [|r| { r.w.a.set("a".to_owned()); r.w.b.set("b".to_owned()); }];
+    // M64/T64.9: the second setup breaks a line (each label wraps at the
+    // flow's width), or the line gap has no second line to move.
+    PFlowed: Flowed = [
+        |r| { r.w.a.set("a".to_owned()); r.w.b.set("b".to_owned()); },
+        |r| { r.w.a.set(LONG.to_owned()); r.w.b.set(LONG.to_owned()); },
+    ];
     PCelled: Celled = [|r| { r.w.a.set("a".to_owned()); r.w.b.set("b".to_owned()); r.w.c.set("c".to_owned()); }];
     PDivider: Divider = [|_| {}];
     PBadge: Badge<String> = [|r| { r.w.set("new".to_owned()); }];

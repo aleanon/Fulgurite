@@ -1130,7 +1130,8 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                             // minus the trailing gap, and the next line
                             // starts `spacing` below it.
                             cw = cw.max(cur - me.spacing);
-                            ch += line_h + me.spacing;
+                            // The gap between lines (M64/T64.9).
+                            ch += line_h + ::fulgurite::ops::line_gap(me);
                             cur = 0.0;
                             line_h = 0.0;
                             in_line = 0;
@@ -1178,6 +1179,42 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                             Axis::Row => me.padding.top,
                             Axis::Column => me.padding.left,
                         };
+                    // M64/T64.9: the free main-axis space, spread by the
+                    // container's justify. Free is what the children
+                    // left *after* the fills took their shares, read from
+                    // the sizes `layout` recorded, so a row with a fill
+                    // has none. A build that stores no justify folds this
+                    // away (`ops::HONOURS_JUSTIFY`), and `Start` skips it.
+                    let mut between = 0.0f32;
+                    if ::fulgurite::ops::HONOURS_JUSTIFY
+                        && me.arrange.justify() != ::fulgurite::style::Justify::Start
+                    {
+                        let mut used = 0.0f32;
+                        let mut shown = 0usize;
+                        let mut at = i + 1;
+                        #(
+                            {
+                                if ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]) {
+                                    used += axis.main(::fulgurite::ops::outer_by(::fulgurite::ops::margin_of(&style[at]), st[at].size));
+                                    shown += 1;
+                                }
+                                at += <#field_ty as ::fulgurite::widget::Widget>::NODE_COUNT;
+                            }
+                        )*
+                        let _ = at;
+                        let extent = axis.main(st[i].size)
+                            - match axis {
+                                Axis::Row => me.padding.horizontal(),
+                                Axis::Column => me.padding.vertical(),
+                            };
+                        let (lead, gap) = ::fulgurite::ops::justify_space(
+                            me.arrange.justify(),
+                            extent - used - ::fulgurite::ops::spaced(shown, me.spacing),
+                            shown,
+                        );
+                        main += lead;
+                        between = gap;
+                    }
                     let mut at = i + 1;
                     #(
                         {
@@ -1212,6 +1249,12 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                             // No gap after a hidden child (R-macros-3).
                             if ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]) {
                                 main += axis.main(size) + me.spacing;
+                                // Behind the const: `+ 0.0` is not a no-op to
+                                // the compiler (-0.0), and cost every
+                                // firmware an add per child (T64.9).
+                                if ::fulgurite::ops::HONOURS_JUSTIFY {
+                                    main += between;
+                                }
                             }
                             at += <#field_ty as ::fulgurite::widget::Widget>::NODE_COUNT;
                         }
@@ -1323,7 +1366,7 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     // its own `place` collapses its subtree there.
                     let shown = ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]);
                     if shown && #flow_break {
-                        line_y += line_h + me.spacing;
+                        line_y += line_h + ::fulgurite::ops::line_gap(me);
                         cur = 0.0;
                         line_h = 0.0;
                         in_line = 0;
@@ -1414,6 +1457,14 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
         Axis::Stack => quote! {},
         Axis::Row | Axis::Column | Axis::Flow(_) => quote! { ::fulgurite::style::Fields::SPACING, },
     };
+    // M64/T64.9: a row and a column spread their free main-axis space by
+    // the justify; a wrap and a grid space their lines by the line gap.
+    // Each `*_HONOURED` is empty in a build that stores neither.
+    let arrange_read = match axis {
+        Axis::Stack => quote! {},
+        Axis::Row | Axis::Column => quote! { ::fulgurite::style::Fields::JUSTIFY_HONOURED, },
+        Axis::Flow(_) => quote! { ::fulgurite::style::Fields::LINE_GAP_HONOURED, },
+    };
     // **Which way `align` points** — M91, R-l-5. A row's cross axis is
     // vertical and a stack's is both, so a right-to-left locale must not
     // mirror either (`i18n::mirror_styles`); a column's and a wrap's line
@@ -1463,7 +1514,7 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
     let seeds_fill = quote! {
                 s[0] = ::fulgurite::style::Seed::new(
                     <#self_ty as ::fulgurite::widget::Widget>::KIND,
-                    <#self_ty as ::fulgurite::widget::Widget>::type_defaults, ::fulgurite::style::Fields::of(&[::fulgurite::style::Fields::WIDTH, ::fulgurite::style::Fields::HEIGHT, ::fulgurite::style::Fields::PADDING, #spacing_read ::fulgurite::style::Fields::ALIGN, ::fulgurite::style::Fields::CURSOR, ::fulgurite::style::Fields::VISIBLE, ::fulgurite::style::Fields::BACKGROUND, ::fulgurite::style::Fields::BORDER, ::fulgurite::style::Fields::BACKGROUND_FILL, ::fulgurite::style::Fields::RADIUS, ::fulgurite::style::Fields::SHADOW, ::fulgurite::style::Fields::PRESSED_DIM, ::fulgurite::style::Fields::HOVER_DIM, ::fulgurite::style::Fields::TRANSITION, ::fulgurite::style::Fields::MARGIN_HONOURED])) #align_axis;
+                    <#self_ty as ::fulgurite::widget::Widget>::type_defaults, ::fulgurite::style::Fields::of(&[::fulgurite::style::Fields::WIDTH, ::fulgurite::style::Fields::HEIGHT, ::fulgurite::style::Fields::PADDING, #spacing_read #arrange_read ::fulgurite::style::Fields::ALIGN, ::fulgurite::style::Fields::CURSOR, ::fulgurite::style::Fields::VISIBLE, ::fulgurite::style::Fields::BACKGROUND, ::fulgurite::style::Fields::BORDER, ::fulgurite::style::Fields::BACKGROUND_FILL, ::fulgurite::style::Fields::RADIUS, ::fulgurite::style::Fields::SHADOW, ::fulgurite::style::Fields::PRESSED_DIM, ::fulgurite::style::Fields::HOVER_DIM, ::fulgurite::style::Fields::TRANSITION, ::fulgurite::style::Fields::MARGIN_HONOURED])) #align_axis;
                 let mut at: usize = 1;
                 #(
                     ::fulgurite::widget::splice_seeds(

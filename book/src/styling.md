@@ -422,6 +422,13 @@ What v1 accepts:
   the sheet lint reports a margin there; honoured only when the
   application enables `fulgurite`'s `margin` feature, and reported by the
   lint as doing nothing when it does not), `spacing`, `align`,
+  `justify-content` (`start`, `center`, `end`, `space-between`,
+  `space-around` or `space-evenly`: where a derived `row` or `column` puts
+  the space its children leave free, so it does nothing in a row with a
+  `fill` child, which takes that space first, or in one that shrinks to its
+  children), `row-gap` (whole px from 0 to 254: the gap between a `wrap`'s
+  or `grid`'s lines, `spacing` by default; `spacing` stays the gap along a
+  line, and `column-gap` is refused with a suggestion of it),
   `visible`, `disabled`, `cursor`,
   `focus-ring`, `color`, `background`, `border-width`, `border-color`,
   `border-radius`, `font-size`, `font-weight`, `box-shadow` (one length,
