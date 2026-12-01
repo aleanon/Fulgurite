@@ -1,6 +1,6 @@
 # M64 — `.lss` parity: the last step towards Lumen's feature set
 
-> **The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2 built 2026-12-01, K64.4 holding (§7 there). Written 2026-11-28 against `38b68627`**, on the
+> **The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2 and T64.3 built 2026-12-01, K64.4 holding (§7 and §8 there). Written 2026-11-28 against `38b68627`**, on the
 > owner's request of the same day, after M62 (`docs/plan-lss-selectors.md`,
 > closed at `37d8f21a`) and M63 (`docs/plan-style-capabilities.md`, closed
 > at `2bd17701`) closed green. This is the fourth of four steps towards
@@ -582,6 +582,56 @@ and `deg` and `turn` for a gradient's angle (T64.4).
 *Injection:* evaluate left to right; the first case lowers to `20px` and
 is named.
 *Kill:* K64.4.
+
+**Built 2026-12-01** (the figures are `docs/results-lss-parity.md` §8):
+
+- **Parsed as an expression, evaluated in the lowering.** `calc(` has a
+  grammar of its own in the parser (`calc_sum`, `calc_product`,
+  `calc_term`), so precedence is the tree's shape, into `ast::Calc`; the
+  lowering substitutes its `$tokens` (a token may hold a number or a
+  `calc` itself), evaluates it in `f64` and hands the property the number
+  as `.lss` would write it (`f32`'s shortest text), so every property
+  takes a `calc` and judges its answer by the rules it already has,
+  inside a function (`fixed(calc(..))`) and a list
+  (`padding: calc($gap / 2) 4px`) too. CSS's dimension rules: `+` and `-`
+  join like with like, one side of `*` is a bare number, `/` divides by a
+  bare non-zero number. **Every `%` inside `calc` is refused**, not only a
+  length's: the plan named the length case, but no property that takes a
+  `%` today (colour channels, `opacity`) needs a computed one, and a
+  rule per property would be the first place the two could disagree.
+- **Units.** `s`, `deg` and `turn` lex everywhere. A duration takes `s`
+  outside `calc` by moving the decimal point three places in the text
+  (`thousandths`), so `0.15s` is exactly `150ms` with no float between;
+  inside `calc`, `s` is ×1,000 and `turn` ×360, and the answer is in `ms`
+  or `deg`. No property takes an angle until T64.4.
+- **Two bounds the plan did not name**: parentheses nest at most 16 deep
+  (`MAX_CALC_DEPTH`), because each is a recursion of the parser; held
+  both ways (16 accepted, 17 refused). And **one `calc` has at most 64
+  operands** (`MAX_CALC_OPERANDS`), found by a security review of the
+  first cut: a sum or product is a left-nested tree, so a flat
+  `calc(1px + 1px + …)` of 100,000 operands was a tree 100,000 deep, and
+  the evaluation or its `Drop` overflowed the stack — a crashed dev window
+  through the live reader, a crashed rustc through `include_lss!`. The
+  depth bound never saw it. Held both ways through the run-time reader
+  (`tests/lss_live.rs`: 64 accepted, 65 and 100,000 refused at
+  `file:line:col`); before the bound, the 100,000 case aborted the test
+  binary with "has overflowed its stack" (SIGABRT).
+- **The gates.** `t64_3` un-ignored, and `t64_3_every_calc_form_and_refusal`
+  beside it: parentheses, a nested `calc`, a token holding a `calc`,
+  `s` and `ms` mixed, a function and a list, the print round trip, and
+  thirteen refusals each by its reason. `pass_calc.lss` and its twin
+  `pass_calc_flat.lss` are compared by `include_lss!` (`pass_calc.rs`)
+  and read both ways by `lss_parity.rs`.
+  *Red:* the plan's injection, one precedence evaluated left to right
+  (`calc_sum` taking `*` and `/` beside `+` and `-`). **The plan was wrong
+  about what it shows**: `2px + 3 * 4px` read left to right is
+  `(2px + 3) * 4px`, which CSS's own unit rule refuses before any `20px`
+  could exist, so `t64_3` goes red on "`calc((2px + 3) * 4px)` has
+  `2px + 3`, which joins a length and a number", not on `20px`. The forms
+  test goes red on values: `fixed(calc(10px - 2px / 4))` 9.5 → **2.0**,
+  and `calc(300 + 2 * 150)` 600 → **45,300**.
+- **K64.4 holds**: every firmware byte-identical, K2 −14 ms (tally) /
+  +72 ms (showcase).
 
 #### T64.4 — the fill table in `.lss` (T63.5, re-scoped)
 

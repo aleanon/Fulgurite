@@ -186,6 +186,62 @@ pub enum Value {
     /// A double-quoted string. No property takes one; kept so the error
     /// can say so rather than calling it a syntax error.
     Str(String),
+    /// `calc(..)` — M64/T64.3: an expression the lowering evaluates, after
+    /// substituting its `$tokens`, to the one number it stands for.
+    Calc(Box<Calc>),
+}
+
+/// A `calc(..)` expression, as written: CSS's precedence is in its shape
+/// (a product binds tighter than a sum), and parentheses leave none.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Calc {
+    /// A number and its unit, as written.
+    Num(String, Unit),
+    /// A `$token`.
+    Var(String),
+    /// Two operands and the operator between them.
+    Bin(Op, Box<Calc>, Box<Calc>),
+}
+
+/// `calc(..)`'s four operators.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Op {
+    Add,
+    Sub,
+    Mul,
+    Div,
+}
+
+impl Op {
+    /// As written.
+    pub fn symbol(self) -> &'static str {
+        match self {
+            Op::Add => "+",
+            Op::Sub => "-",
+            Op::Mul => "*",
+            Op::Div => "/",
+        }
+    }
+}
+
+impl core::fmt::Display for Calc {
+    /// The expression with every operand that is itself an operation in
+    /// parentheses, which parses back to the same tree.
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Calc::Num(n, u) => write!(f, "{n}{}", u.suffix()),
+            Calc::Var(v) => write!(f, "${v}"),
+            Calc::Bin(op, l, r) => {
+                let side = |f: &mut core::fmt::Formatter<'_>, c: &Calc| match c {
+                    Calc::Bin(..) => write!(f, "({c})"),
+                    _ => write!(f, "{c}"),
+                };
+                side(f, l)?;
+                write!(f, " {} ", op.symbol())?;
+                side(f, r)
+            }
+        }
+    }
 }
 
 /// A number's unit.
@@ -200,15 +256,35 @@ pub enum Unit {
     Percent,
     /// Milliseconds — M86/T86.1, for `transition-duration: 150ms`.
     Ms,
+    /// Seconds — M64/T64.3: `0.15s` is `150ms` wherever a duration is
+    /// taken.
+    S,
+    /// Degrees — M64/T64.3, for a gradient's angle (T64.4).
+    Deg,
+    /// Turns — M64/T64.3: `0.25turn` is `90deg`.
+    Turn,
+}
+
+impl Unit {
+    /// The unit as written after a number.
+    pub fn suffix(self) -> &'static str {
+        match self {
+            Unit::None => "",
+            Unit::Px => "px",
+            Unit::Percent => "%",
+            Unit::Ms => "ms",
+            Unit::S => "s",
+            Unit::Deg => "deg",
+            Unit::Turn => "turn",
+        }
+    }
 }
 
 impl core::fmt::Display for Value {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Value::Number(n, Unit::None) => f.write_str(n),
-            Value::Number(n, Unit::Px) => write!(f, "{n}px"),
-            Value::Number(n, Unit::Percent) => write!(f, "{n}%"),
-            Value::Number(n, Unit::Ms) => write!(f, "{n}ms"),
+            Value::Number(n, u) => write!(f, "{n}{}", u.suffix()),
+            Value::Calc(c) => write!(f, "calc({c})"),
             Value::Color([r, g, b, a]) => write!(f, "#{r:02x}{g:02x}{b:02x}{a:02x}"),
             Value::Keyword(k) => f.write_str(k),
             Value::Var(v) => write!(f, "${v}"),

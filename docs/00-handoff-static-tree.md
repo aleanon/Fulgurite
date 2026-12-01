@@ -1065,6 +1065,13 @@ parent's, a bare selector is a descendant step, a leading `>` a child
 step, at most 8 levels and 256 selectors a nested rule; `&` at the top
 level is an error. Nothing at run time changes, and every firmware is
 byte-identical (`docs/results-lss-parity.md` §7).
+**AMENDED 2026-12-01 (M64/T64.3):** `calc(..)` over numbers, px,
+durations, angles and `$tokens`, with CSS's precedence, is evaluated when
+the sheet is lowered, and its answer is judged by the property as if it
+had been written; mixing dimensions and any `%` inside it are build
+errors (a length `%` stays decided against, plan §4). `s` beside `ms`,
+`deg` and `turn` for T64.4's gradient angles (`docs/results-lss-parity.md`
+§8).
 
 **DECIDED 2026-09-24 (M36): a panic is caught, located and survived in
 development builds.** One guard, `Host::guard`, covers every path that

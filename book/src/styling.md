@@ -411,8 +411,8 @@ What v1 accepts:
   reports it on an editable or selectable text, whose caret is placed from
   the line's start), `background-fill` (a fill table index,
   a bare number, `1`), `transition-duration` (how long the hover and
-  press shade take to move, in `ms`, a multiple of 10 up to `2550ms`;
-  `0ms`, the default, is instant), `opacity` (a number from 0 to 1 or a
+  press shade take to move, in `ms` or `s`, a multiple of 10 ms up to
+  `2550ms`; `0ms`, the default, is instant; `0.15s` is `150ms`), `opacity` (a number from 0 to 1 or a
   percentage, `0.5` or `50%`, outside that range an error; it fades the
   node and its subtree, and only when the application enables
   `fulgurite`'s `opacity` feature, see "Opacity multiplies colours" above). A setter added to `Patch` without a declaration here
@@ -424,6 +424,14 @@ What v1 accepts:
   is evaluated while the sheet compiles, so it costs what a hex colour
   costs. A colour outside sRGB is an error that names the nearest one
   inside it, and is never clamped in silence.
+* **`calc(..)`** (M64), anywhere a number is: `calc(2px + 3 * 4px)`,
+  `calc($gap * 2)`, `calc(0.1s + 50ms)`, with CSS's precedence and
+  parentheses, evaluated while the sheet compiles, so it costs what the
+  number it stands for costs. `+` and `-` join like with like, one side of
+  `*` and the right of `/` are bare numbers, and a `%` is refused: of a
+  length it would be a share of the parent's laid-out size, which a sheet
+  lowered before layout cannot know. `s` and `turn` are read as `ms` and
+  `deg`.
 * **`@tokens { name: value; }`**, used as `$name`.
 * **Palette roles as tokens**: `$page`, `$surface`, `$control`, `$text`,
   `$muted`, `$accent`, `$on-accent`, `$focus`, `$raised`, `$border`,

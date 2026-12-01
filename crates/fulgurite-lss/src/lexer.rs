@@ -232,6 +232,10 @@ impl Lexer<'_> {
             "" => Tk::Num(s, Unit::None),
             "px" => Tk::Num(s, Unit::Px),
             "ms" => Tk::Num(s, Unit::Ms),
+            // M64/T64.3.
+            "s" => Tk::Num(s, Unit::S),
+            "deg" => Tk::Num(s, Unit::Deg),
+            "turn" => Tk::Num(s, Unit::Turn),
             _ => Tk::NumBadUnit(s, suffix),
         }
     }

@@ -1,0 +1,14 @@
+/* M64/T64.3: calc() and the seconds unit. Evaluated when the sheet is
+   lowered, this sheet is pass_calc_flat.lss rule for rule, which
+   pass_calc.rs asserts. */
+@tokens { gap: 4px; }
+#title {
+    font-size: calc(2px + 3 * 4px);
+    padding: calc($gap / 2) calc($gap * 2);
+    transition-duration: 0.15s;
+}
+#badge {
+    width: fixed(calc((10px - 2px) * 2));
+    transition-duration: calc(0.1s + 50ms);
+}
+.note { line-height: calc(3 / 2); }

@@ -164,7 +164,7 @@ fn same(what: &str, compiled: &[Rule], read: &[Rule]) -> Vec<String> {
 fn include_lss_and_load_agree_on_every_sheet_here() {
     // Each sheet's path is on a line of its own, beside the `include_lss!`
     // of it: `scripts/check_lss_coverage.sh` reads this file for both.
-    let cases: [(&str, &[Rule], Option<&str>); 14] = [
+    let cases: [(&str, &[Rule], Option<&str>); 16] = [
         (
             "crates/fulgurite-macros/tests/ui-lss/pass_eight_steps.lss",
             include_lss!(Ui, "../../fulgurite-macros/tests/ui-lss/pass_eight_steps.lss"),
@@ -211,6 +211,17 @@ fn include_lss_and_load_agree_on_every_sheet_here() {
             "crates/fulgurite-macros/tests/ui-lss/pass_nested_flat.lss",
             include_lss!(states::Ui, "../../fulgurite-macros/tests/ui-lss/pass_nested_flat.lss", loud),
             Some("loud"),
+        ),
+        // M64/T64.3: `calc(..)` and `s`, and the same sheet written out.
+        (
+            "crates/fulgurite-macros/tests/ui-lss/pass_calc.lss",
+            include_lss!(Ui, "../../fulgurite-macros/tests/ui-lss/pass_calc.lss"),
+            None,
+        ),
+        (
+            "crates/fulgurite-macros/tests/ui-lss/pass_calc_flat.lss",
+            include_lss!(Ui, "../../fulgurite-macros/tests/ui-lss/pass_calc_flat.lss"),
+            None,
         ),
         (
             "crates/fulgurite-shell/tests/lss_every_variant.lss",

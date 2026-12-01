@@ -99,7 +99,7 @@ impl Error {
 
 /// Parse `src`. The stylesheet is usable only if the error list is empty.
 pub fn parse(src: &str) -> (Stylesheet, Vec<Error>) {
-    let mut p = Parser { toks: lex(src), pos: 0, errors: Vec::new() };
+    let mut p = Parser { toks: lex(src), pos: 0, errors: Vec::new(), calc_operands: 0 };
     let sheet = p.stylesheet();
     (sheet, p.errors)
 }
@@ -108,6 +108,9 @@ struct Parser {
     toks: Vec<Token>,
     pos: usize,
     errors: Vec<Error>,
+    /// The operands of the `calc(..)` being parsed, against
+    /// [`MAX_CALC_OPERANDS`] (M64/T64.3).
+    calc_operands: usize,
 }
 
 
@@ -855,7 +858,10 @@ impl Parser {
             }
             Tk::NumBadUnit(n, unit) => {
                 self.bump();
-                self.err(span, format!("unknown unit in `{n}{unit}`: v1 takes `px`, `ms` or a bare number"));
+                self.err(
+                    span,
+                    format!("unknown unit in `{n}{unit}`: v1 takes `px`, `ms`, `s`, `deg`, `turn`, `%` or a bare number"),
+                );
                 None
             }
             Tk::Hash(h) => {
@@ -875,6 +881,28 @@ impl Parser {
             Tk::Str(s) => {
                 self.bump();
                 Some(Value::Str(s))
+            }
+            // M64/T64.3: `calc(..)` has a grammar of its own.
+            Tk::Ident(name) if name == "calc" && matches!(self.toks.get(self.pos + 1), Some(t) if t.kind == Tk::LParen && !t.ws_before) => {
+                self.bump();
+                self.bump();
+                self.calc_operands = 0;
+                let c = self.calc_sum(0);
+                if c.is_none() {
+                    self.skip_to_close_paren();
+                }
+                if self.at(&Tk::RParen) {
+                    self.bump();
+                } else if c.is_some() {
+                    let (s, found) = (self.span(), describe(self.cur()));
+                    self.err(s, format!("expected an operator or `)` in `calc(..)`, found {found}"));
+                    self.skip_to_close_paren();
+                    if self.at(&Tk::RParen) {
+                        self.bump();
+                    }
+                    return Some(None);
+                }
+                c.map(|c| Value::Calc(Box::new(c)))
             }
             Tk::Ident(name) => {
                 self.bump();
@@ -923,6 +951,136 @@ impl Parser {
     }
 }
 
+impl Parser {
+    /// `calc(..)`'s sum: products joined by `+` and `-` — M64/T64.3. A
+    /// product binds tighter, which is CSS's precedence. `depth` counts
+    /// open parentheses, bounded by [`MAX_CALC_DEPTH`] so a hostile file
+    /// cannot run the recursion out of stack.
+    fn calc_sum(&mut self, depth: usize) -> Option<Calc> {
+        let mut left = self.calc_product(depth)?;
+        loop {
+            let op = match self.cur() {
+                Tk::Other('+') => Op::Add,
+                Tk::Other('-') => Op::Sub,
+                _ => return Some(left),
+            };
+            self.bump();
+            let right = self.calc_product(depth)?;
+            left = Calc::Bin(op, Box::new(left), Box::new(right));
+        }
+    }
+
+    /// `calc(..)`'s product: terms joined by `*` and `/`.
+    fn calc_product(&mut self, depth: usize) -> Option<Calc> {
+        let mut left = self.calc_term(depth)?;
+        loop {
+            let op = match self.cur() {
+                Tk::Star => Op::Mul,
+                Tk::Other('/') => Op::Div,
+                _ => return Some(left),
+            };
+            self.bump();
+            let right = self.calc_term(depth)?;
+            left = Calc::Bin(op, Box::new(left), Box::new(right));
+        }
+    }
+
+    /// One operand: a number, a `$token`, or a parenthesised sum (written
+    /// `( .. )` or, as CSS allows, `calc( .. )`).
+    fn calc_term(&mut self, depth: usize) -> Option<Calc> {
+        let span = self.span();
+        if matches!(self.cur(), Tk::Num(..) | Tk::Var(_)) {
+            self.calc_operands += 1;
+            if self.calc_operands > MAX_CALC_OPERANDS {
+                self.err(
+                    span,
+                    format!("`calc(..)` takes at most {MAX_CALC_OPERANDS} operands: compute the rest in a `$token`"),
+                );
+                return None;
+            }
+        }
+        match self.cur().clone() {
+            Tk::Num(n, u) => {
+                self.bump();
+                Some(Calc::Num(n, u))
+            }
+            Tk::Var(v) => {
+                self.bump();
+                Some(Calc::Var(v))
+            }
+            Tk::LParen | Tk::Ident(_) if depth >= MAX_CALC_DEPTH => {
+                self.err(span, format!("`calc(..)` nests parentheses at most {MAX_CALC_DEPTH} deep"));
+                None
+            }
+            Tk::Ident(k) if k == "calc" && matches!(self.toks.get(self.pos + 1), Some(t) if t.kind == Tk::LParen) => {
+                self.bump();
+                self.calc_group(depth)
+            }
+            Tk::LParen => self.calc_group(depth),
+            Tk::NumBadUnit(n, unit) => {
+                self.bump();
+                self.err(span, format!("unknown unit in `{n}{unit}`: v1 takes `px`, `ms`, `s`, `deg`, `turn`, `%` or a bare number"));
+                None
+            }
+            other => {
+                self.err(
+                    span,
+                    format!(
+                        "expected a number or a `$token` in `calc(..)`, found {}: it computes with numbers, `px`, \
+                         `ms`, `s`, `deg`, `turn` and `$tokens`, joined by `+`, `-`, `*` and `/`",
+                        describe(&other)
+                    ),
+                );
+                None
+            }
+        }
+    }
+
+    /// `( sum )`, from the `(`.
+    fn calc_group(&mut self, depth: usize) -> Option<Calc> {
+        self.bump(); // (
+        let inner = self.calc_sum(depth + 1)?;
+        if self.at(&Tk::RParen) {
+            self.bump();
+            Some(inner)
+        } else {
+            let (s, found) = (self.span(), describe(self.cur()));
+            self.err(s, format!("expected an operator or `)` in `calc(..)`, found {found}"));
+            None
+        }
+    }
+
+    /// After a refused `calc(..)`: to the `)` that closes it, balanced,
+    /// without passing the end of the declaration.
+    fn skip_to_close_paren(&mut self) {
+        let mut depth = 0usize;
+        loop {
+            match self.cur() {
+                Tk::LParen => depth += 1,
+                Tk::RParen if depth == 0 => return,
+                Tk::RParen => depth -= 1,
+                Tk::Semi | Tk::RBrace | Tk::LBrace | Tk::Eof => return,
+                _ => {}
+            }
+            self.bump();
+        }
+    }
+}
+
+/// How deep `calc(..)`'s parentheses may nest (M64/T64.3): each level is a
+/// recursion of the parser.
+pub const MAX_CALC_DEPTH: usize = 16;
+
+/// The most operands one `calc(..)` may have, nested groups and `calc`s
+/// included (M64/T64.3). The parser builds a sum or a product as a
+/// left-nested tree, so a flat `calc(1px + 1px + …)` is a tree as deep as
+/// its operand count, and the lowering's evaluation and the tree's `Drop`
+/// recurse that deep: 100,000 operands overflowed the stack, in a live
+/// window's reader and inside `include_lss!` alike, which
+/// [`MAX_CALC_DEPTH`] never saw. With this bound a `calc` is at most 64
+/// leaves and 63 operators, however it is written.
+pub const MAX_CALC_OPERANDS: usize = 64;
+
 /// `#rrggbb` or `#rrggbbaa` as RGBA.
 fn hex_colour(h: &str) -> Option<[u8; 4]> {
     if !(h.len() == 6 || h.len() == 8) || !h.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -940,10 +1098,7 @@ fn token_text(t: &Tk) -> String {
         Tk::Hash(s) => format!("#{s}"),
         Tk::Var(s) => format!("${s}"),
         Tk::Str(s) => format!("\"{s}\""),
-        Tk::Num(n, Unit::None) => n.clone(),
-        Tk::Num(n, Unit::Px) => format!("{n}px"),
-        Tk::Num(n, Unit::Percent) => format!("{n}%"),
-        Tk::Num(n, Unit::Ms) => format!("{n}ms"),
+        Tk::Num(n, u) => format!("{n}{}", u.suffix()),
         Tk::NumBadUnit(n, u) => format!("{n}{u}"),
         Tk::Dot => ".".into(),
         Tk::Colon => ":".into(),

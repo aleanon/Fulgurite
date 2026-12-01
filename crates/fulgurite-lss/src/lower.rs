@@ -17,7 +17,7 @@
 
 use std::collections::HashMap;
 
-use crate::ast::{self, Item, Part, Span, Unit, Value};
+use crate::ast::{self, Calc, Item, Op, Part, Span, Unit, Value};
 use crate::parser::Error;
 
 /// A lowered stylesheet: the top-level rules, and each `@sheet` block.
@@ -418,7 +418,7 @@ impl Takes {
             Takes::Overflow => "`wrap`, `clip` or `ellipsis`",
             Takes::TextAlign => "`start`, `center` or `end`",
             Takes::Bool => "`true` or `false`",
-            Takes::Millis => "a duration in ms, a multiple of 10 from 0 to 2550, like `150ms`",
+            Takes::Millis => "a duration in ms, a multiple of 10 from 0 to 2550, like `150ms` or `0.15s`",
             Takes::Limit => "a whole number of px from 1 to 65535, like `320px`, or `none`",
             Takes::Ratio => "a ratio: `16 / 9`, a positive number like `1.5`, or `auto`",
             Takes::BoxShadow => {
@@ -1142,6 +1142,22 @@ impl<'a> Lower<'a> {
                 *failed = true;
                 v.clone()
             }
+            // M64/T64.3: its tokens substituted, then evaluated to the one
+            // number it stands for, which the property then judges as if
+            // it had been written.
+            Value::Calc(c) => {
+                let evaluated = self.calc_tokens(c, span, prop).and_then(|c| calc(&c));
+                match evaluated {
+                    Ok(v) => v,
+                    Err(m) => {
+                        if !m.is_empty() {
+                            self.err(span, format!("`{}`: `{v}` {m}", prop.name));
+                        }
+                        *failed = true;
+                        v.clone()
+                    }
+                }
+            }
             Value::List(items) => Value::List(items.iter().map(|i| self.substitute(i, span, prop, failed)).collect()),
             Value::Function(n, args) => {
                 Value::Function(n.clone(), args.iter().map(|a| self.substitute(a, span, prop, failed)).collect())
@@ -1151,6 +1167,132 @@ impl<'a> Lower<'a> {
     }
 }
 
+impl Lower<'_> {
+    /// `c` with every `$token` replaced by its value, which must be a
+    /// number or a `calc(..)` itself. An `Err` with an empty message has
+    /// been reported already.
+    fn calc_tokens(&mut self, c: &Calc, span: Span, prop: &Property) -> Result<Calc, String> {
+        match c {
+            Calc::Num(..) => Ok(c.clone()),
+            Calc::Bin(op, l, r) => {
+                let l = self.calc_tokens(l, span, prop);
+                let r = self.calc_tokens(r, span, prop);
+                Ok(Calc::Bin(*op, Box::new(l?), Box::new(r?)))
+            }
+            Calc::Var(name) => {
+                if Role::from_keyword(name).is_some() {
+                    return Err(format!("names the palette role `${name}`, which is a colour, not a number"));
+                }
+                let Some(b) = self.tokens.get(name.as_str()) else {
+                    // Reported as any unknown token is.
+                    let mut failed = false;
+                    self.substitute(&Value::Var(name.clone()), span, prop, &mut failed);
+                    return Err(String::new());
+                };
+                match &b.value {
+                    Value::Number(n, u) => Ok(Calc::Num(n.clone(), *u)),
+                    Value::Calc(inner) => Ok((**inner).clone()),
+                    other => Err(format!(
+                        "names `${name}`, which is `{other}`: `calc(..)` computes with numbers, `px`, `ms`, `s`, \
+                         `deg` and `turn`"
+                    )),
+                }
+            }
+        }
+    }
+}
+
+/// What a `calc(..)` operand measures — M64/T64.3. Seconds are
+/// milliseconds and turns are degrees, converted where they are read.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Dim {
+    Number,
+    Px,
+    Ms,
+    Deg,
+}
+
+impl Dim {
+    fn name(self) -> &'static str {
+        match self {
+            Dim::Number => "a number",
+            Dim::Px => "a length",
+            Dim::Ms => "a duration",
+            Dim::Deg => "an angle",
+        }
+    }
+}
+
+/// Evaluate a `calc(..)` whose tokens are substituted: CSS's rules — `+`
+/// and `-` join like with like, `*` needs a bare number on one side, `/` a
+/// bare non-zero number on its right — and **no `%`**, which is a share of
+/// something the sheet does not know when it is lowered (of a length, the
+/// parent's laid-out size: `docs/plan-lss-parity.md` §4). The answer is
+/// the number as `.lss` would write it, so the property judges it as if
+/// it had been. The error is the sentence after the value.
+fn calc(c: &Calc) -> Result<Value, String> {
+    fn eval(c: &Calc) -> Result<(f64, Dim), String> {
+        match c {
+            Calc::Num(n, u) => {
+                let x: f64 = n.parse().map_err(|_| format!("has `{n}`, which is not a number"))?;
+                match u {
+                    Unit::None => Ok((x, Dim::Number)),
+                    Unit::Px => Ok((x, Dim::Px)),
+                    Unit::Ms => Ok((x, Dim::Ms)),
+                    Unit::S => Ok((x * 1000.0, Dim::Ms)),
+                    Unit::Deg => Ok((x, Dim::Deg)),
+                    Unit::Turn => Ok((x * 360.0, Dim::Deg)),
+                    Unit::Percent => Err(format!(
+                        "has `{n}%`: a percentage inside `calc(..)` is a share of something the sheet does not know \
+                         when it is lowered -- of a length, the parent's laid-out size (docs/plan-lss-parity.md §4)"
+                    )),
+                }
+            }
+            Calc::Var(v) => Err(format!("has `${v}` unsubstituted")),
+            Calc::Bin(op, l, r) => {
+                let ((a, da), (b, db)) = (eval(l)?, eval(r)?);
+                let shown = || format!("`{l} {} {r}`", op.symbol());
+                match op {
+                    Op::Add | Op::Sub if da != db => Err(format!(
+                        "has {}, which joins {} and {}: `+` and `-` join like with like",
+                        shown(),
+                        da.name(),
+                        db.name()
+                    )),
+                    Op::Add => Ok((a + b, da)),
+                    Op::Sub => Ok((a - b, da)),
+                    Op::Mul if da != Dim::Number && db != Dim::Number => Err(format!(
+                        "has {}, which multiplies {} by {}: one side of `*` is a bare number",
+                        shown(),
+                        da.name(),
+                        db.name()
+                    )),
+                    Op::Mul => Ok((a * b, if da == Dim::Number { db } else { da })),
+                    Op::Div if db != Dim::Number => {
+                        Err(format!("has {}, which divides by {}: `/` divides by a bare number", shown(), db.name()))
+                    }
+                    Op::Div if b == 0.0 => Err(format!("has {}, which divides by zero", shown())),
+                    Op::Div => Ok((a / b, da)),
+                }
+            }
+        }
+    }
+    let (x, dim) = eval(c)?;
+    let x = x as f32;
+    if !x.is_finite() {
+        return Err("is not a finite number".into());
+    }
+    let unit = match dim {
+        Dim::Number => Unit::None,
+        Dim::Px => Unit::Px,
+        Dim::Ms => Unit::Ms,
+        Dim::Deg => Unit::Deg,
+    };
+    // `f32`'s `Display` is the shortest text that reads back to the same
+    // value, and never an exponent, so the property parses it straight back.
+    Ok(Value::Number(format!("{x}"), unit))
+}
+
 enum Resolved {
     Value(Value),
     Role(Role),
@@ -1158,9 +1300,17 @@ enum Resolved {
 }
 
 fn contains_var(v: &Value) -> bool {
+    fn in_calc(c: &Calc) -> bool {
+        match c {
+            Calc::Var(_) => true,
+            Calc::Num(..) => false,
+            Calc::Bin(_, l, r) => in_calc(l) || in_calc(r),
+        }
+    }
     match v {
         Value::Var(_) => true,
         Value::List(items) | Value::Function(_, items) => items.iter().any(contains_var),
+        Value::Calc(c) => in_calc(c),
         _ => false,
     }
 }
@@ -1194,13 +1344,16 @@ fn typed(takes: Takes, v: &Value) -> Option<Val> {
             }
             _ => None,
         },
-        Takes::Millis => match v {
-            Value::Number(n, Unit::Ms) => {
-                let ms = n.parse::<u16>().ok()?;
-                (ms % 10 == 0 && ms <= 2550).then_some(Val::Millis(ms))
-            }
-            _ => None,
-        },
+        Takes::Millis => {
+            let ms = match v {
+                Value::Number(n, Unit::Ms) => n.parse::<u16>().ok()?,
+                // M64/T64.3: seconds, moved three places in the text, so
+                // `0.15s` is exactly `150ms` with no float between.
+                Value::Number(n, Unit::S) => thousandths(n)?.parse::<u16>().ok()?,
+                _ => return None,
+            };
+            (ms % 10 == 0 && ms <= 2550).then_some(Val::Millis(ms))
+        }
         Takes::Colour => match v {
             Value::Color(c) => Some(Val::Color(*c)),
             _ => None,
@@ -1328,6 +1481,24 @@ fn ratio_fits(r: f32) -> bool {
         let num = (r * den as f32).round().clamp(1.0, 255.0);
         ((num / den as f32 - r) / r).abs() <= 0.001
     })
+}
+
+/// A decimal's text times 1,000, as text — M64/T64.3: `0.15` is `150`, and
+/// `0.0155` is `15.5`, which no duration takes. Exact, which a float is not.
+fn thousandths(n: &str) -> Option<String> {
+    let (int, frac) = n.split_once('.').unwrap_or((n, ""));
+    if int.is_empty() && frac.is_empty() {
+        return None;
+    }
+    let (moved, rest) = if frac.len() <= 3 {
+        (format!("{frac:0<3}"), "")
+    } else {
+        (frac[..3].to_string(), frac[3..].trim_end_matches('0'))
+    };
+    let whole = format!("{int}{moved}");
+    let whole = whole.trim_start_matches('0');
+    let whole = if whole.is_empty() { "0" } else { whole };
+    Some(if rest.is_empty() { whole.to_string() } else { format!("{whole}.{rest}") })
 }
 
 fn keyword(v: &Value) -> Option<&str> {

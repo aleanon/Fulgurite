@@ -1093,7 +1093,6 @@ fn t64_2_nesting_bounds_hold_both_ways() {
 /// when the sheet is lowered; `s` beside `ms`. Mixing units, and a `%` of
 /// a length, are refused for their value.
 #[test]
-#[ignore = "T64.3: \"unexpected `+` in the value of `calc(..)`\", and `0.15s` is an unknown unit"]
 fn t64_3_calc_lowers_with_css_precedence_and_seconds_are_milliseconds() {
     let s = compile("@tokens { gap: 4px; }\n#a { font-size: calc(2px + 3 * 4px); spacing: calc($gap * 2); }\n#b { transition-duration: 0.15s; }")
         .unwrap_or_else(|e| panic!("{:?}", e.iter().map(|e| e.at("t.lss")).collect::<Vec<_>>()));
@@ -1104,6 +1103,72 @@ fn t64_3_calc_lowers_with_css_precedence_and_seconds_are_milliseconds() {
     for src in ["#a { font-size: calc(1px + 1ms); }", "#a { font-size: calc(50%); }", "#a { font-size: calc(1px / 0); }"] {
         t64_refused_for_its_reason(src, &["unexpected `+`", "unexpected `/`", "not `calc("]);
     }
+}
+
+/// T64.3, beyond the gate: parentheses and a nested `calc`, a token whose
+/// value is itself a `calc`, `s` and `turn` converted inside one, the
+/// duration forms a property takes, a `calc` inside a function and a list,
+/// the print round trip, and each refusal by its reason.
+#[test]
+fn t64_3_every_calc_form_and_refusal() {
+    let s = lowered(
+        "@tokens { gap: calc(2px * 2); n: 3; }\n\
+         #a { width: calc((1px + 2px) * 3); height: fixed(calc(10px - 2px / 4)); spacing: calc(calc(1px + 1px) * $n); }\n\
+         #b { padding: calc($gap / 2) 4px; font-weight: calc(300 + 2 * 150); }\n\
+         #c { transition-duration: calc(0.1s + 50ms); }\n\
+         #d { transition-duration: 1.5s; }\n\
+         #e { border-radius: calc(-2px - -3px); }",
+    );
+    let v: Vec<Vec<Val>> = s.base.iter().map(|r| r.setters.iter().map(|x| x.value).collect()).collect();
+    println!("{v:?}");
+    assert_eq!(
+        v,
+        [
+            vec![Val::Length(Length::Fixed(9.0)), Val::Length(Length::Fixed(9.5)), Val::F32(6.0)],
+            vec![Val::Edges(Edges { left: 4.0, right: 4.0, top: 2.0, bottom: 2.0 }), Val::F32(600.0)],
+            vec![Val::Millis(150)],
+            vec![Val::Millis(1500)],
+            vec![Val::F32(1.0)],
+        ]
+    );
+    // Printed and parsed back, a `calc` is the same tree.
+    let src = "#a { width: calc((1px + 2px) * 3 - $x / (4 + 1)); }";
+    let (sheet, errs) = parse(src);
+    assert!(errs.is_empty(), "{errs:?}");
+    let printed = sheet.to_string();
+    println!("{printed}");
+    let again = parse(&printed);
+    assert!(again.1.is_empty(), "{:?}", again.1);
+    let calc_of = |s: &crate::ast::Stylesheet| match &s.items[0] {
+        Item::Rule(r) => r.declarations[0].value.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(calc_of(&again.0), calc_of(&sheet), "a calc does not round-trip: {printed}");
+    assert_eq!(again.0.to_string(), printed);
+    for (src, says) in [
+        ("#a { width: calc(2px * 3px); }", "multiplies a length by a length"),
+        ("#a { width: calc(2px / 1px); }", "divides by a length"),
+        ("#a { width: calc(1px + 1deg); }", "joins a length and an angle"),
+        ("#a { width: calc(1 + 1turn); }", "joins a number and an angle"),
+        ("#a { width: calc($accent * 2); }", "palette role `$accent`"),
+        ("@tokens { c: #ffffff; }\n#a { width: calc($c * 2); }", "names `$c`, which is `#ffffffff`"),
+        ("#a { width: calc($nope * 2); }", "unknown token `$nope`"),
+        ("#a { width: calc(1px + ); }", "expected a number or a `$token` in `calc(..)`"),
+        ("#a { width: calc(1px 2px); }", "expected an operator or `)` in `calc(..)`"),
+        ("#a { width: calc(1em); }", "unknown unit in `1em`"),
+        ("#a { transition-duration: 0.0155s; }", "a multiple of 10"),
+        ("#a { transition-duration: calc(1ms + 1ms); }", "a multiple of 10"),
+        ("#a { font-size: 90deg; }", "takes a length in px"),
+    ] {
+        t63_refused_for_its_value(src);
+        let e = compile(src).expect_err(src);
+        assert!(e.iter().any(|e| e.msg.contains(says)), "{src}: refused, but not saying {says:?}: {:?}", e.iter().map(|e| &e.msg).collect::<Vec<_>>());
+    }
+    // The parenthesis bound, both ways.
+    let nest = |n: usize| format!("#a {{ width: calc({}1px{}); }}", "(".repeat(n), ")".repeat(n));
+    assert!(compile(&nest(16)).is_ok(), "16 parentheses deep");
+    let e = compile(&nest(17)).expect_err("17 deep");
+    assert!(e.iter().any(|e| e.msg.contains("at most 16 deep")), "{:?}", e.iter().map(|e| &e.msg).collect::<Vec<_>>());
 }
 
 /// T64.4: `@fills` names a table of gradients, and `background-fill`

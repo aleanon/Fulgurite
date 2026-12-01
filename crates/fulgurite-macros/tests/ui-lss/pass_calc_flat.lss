@@ -1,0 +1,11 @@
+/* M64/T64.3: pass_calc.lss written out, rule for rule. */
+#title {
+    font-size: 14px;
+    padding: 2px 8px;
+    transition-duration: 150ms;
+}
+#badge {
+    width: fixed(16px);
+    transition-duration: 150ms;
+}
+.note { line-height: 1.5; }

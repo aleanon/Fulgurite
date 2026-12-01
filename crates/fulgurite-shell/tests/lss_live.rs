@@ -132,3 +132,23 @@ fn without_live_lss_the_file_is_never_read() {
     assert_eq!(h.poll_ms(), None, "a sheet that is not live polls its file");
     assert_eq!(h.next_deadline_ms(), None);
 }
+
+/// **A hostile `calc()` is a refusal, not a crash** — M64/T64.3, from the
+/// security review of its first cut. A flat `calc(1px + 1px + …)` built a
+/// left-nested tree as deep as its operand count, so 100,000 operands
+/// overflowed the stack in the evaluation or the tree's `Drop` — in a dev
+/// window's live reader and inside `include_lss!` alike. The parenthesis
+/// bound never saw it. Through the run-time reader, as a window reads a
+/// saved file; and the bound is held both ways, so a `calc` at it lowers.
+#[test]
+fn a_flat_calc_of_a_hundred_thousand_operands_is_refused_not_a_crash() {
+    let terms = |n: usize| vec!["1px"; n].join(" + ");
+    let src = format!("#title {{ font-size: calc({}); }}", terms(100_000));
+    let e = fulgurite_shell::lss::load_str("hostile.lss", &src, None).expect_err("100,000 operands");
+    println!("{:?}", e.messages);
+    assert!(e.messages.iter().any(|m| m.starts_with("hostile.lss:1:") && m.contains("at most 64 operands")), "{:?}", e.messages);
+    let at = fulgurite_shell::lss::load_str("ok.lss", &format!("#title {{ font-size: calc({}); }}", terms(64)), None)
+        .expect("64 operands");
+    assert_eq!(at.len(), 1);
+    assert!(fulgurite_shell::lss::load_str("no.lss", &format!("#title {{ font-size: calc({}); }}", terms(65)), None).is_err());
+}
