@@ -1775,7 +1775,10 @@ fn press_is_within(
 /// that paints calls it at the start of a frame as well, so a veil its
 /// application closed hands focus back without waiting for input.
 /// Returns whether focus changed, and publishes the change into `st`
-/// when it did. Four records are kept, which is four
+/// when it did. **It tells nobody**: a caller sends the
+/// [`Event::Focus`](crate::event::Event::Focus) pair with [`tell_focus`],
+/// as [`dispatch_overlaid_into`] does and the driver's focus funnel does
+/// for its two calls (M94/T94.1, R-h-frame-1). Four records are kept, which is four
 /// overlays open at once; past that an overlay opens with no record, and
 /// closing it keeps whatever focus is then.
 pub fn settle_overlays<S: crate::event::App, O: crate::overlay::OverlaySink>(

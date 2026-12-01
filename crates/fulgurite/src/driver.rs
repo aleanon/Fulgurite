@@ -747,11 +747,51 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
             }
             _ => return,
         }
-        if p.input.focus != before {
-            pass::publish_focus(p.states, p.input);
-            let mut consumed = Consumed::default();
-            pass::tell_focus(p.app, p.input, before, &mut consumed);
+        self.focus_moved(p, before);
+    }
+
+    /// **The one funnel for a focus move the driver makes** — M94/T94.1
+    /// (`docs/plan-review-fixes-282f4ac4.md`, R-h-frame-1, R-h-frame-2,
+    /// R-h-gates-4). Dispatch tells and marks its own moves
+    /// (`pass::dispatch_overlaid_into` fills the frame's `Consumed`);
+    /// every move the driver makes outside dispatch — the overlay settles
+    /// at the head of a pump and after paint, and
+    /// [`Driver::settle_overlay_focus`] — comes here, which:
+    ///
+    /// - publishes the focus bit ([`pass::publish_focus`]);
+    /// - **tells** the node focus left and the node it reached
+    ///   ([`pass::tell_focus`]). The two `settle_overlays` calls told
+    ///   nobody, so a non-passive `Popup` opened from code took focus
+    ///   from a composing `TextInput` and its preedit stayed provisional
+    ///   (R-h-frame-1);
+    /// - **marks** the old and the new holder's subtrees, as
+    ///   `mark_pointer_focus` marks a move dispatch made.
+    ///
+    /// **The `Consumed` the telling fills is not marked.** R-h-frame-2
+    /// said `settle_overlay_focus` discarding it could leave a consumer
+    /// stale, and T94.1 could not show it. `Event::Focus` bubbles, so its
+    /// consumer is the old or new holder or one of its ancestors: the
+    /// holder is under its own mark, and an ancestor is on the path the
+    /// layout walk takes to reach that mark. A `Tooltip` losing focus and
+    /// a `PickList` opening on focus (both consumed at the composite,
+    /// above the focused part) drew the same under `Boundaries` as under
+    /// `Everything` with no consumer mark. It closed `not-reproduced`
+    /// (`docs/plan-review-fixes-282f4ac4.md` §6).
+    ///
+    /// Answers whether focus moved. The marks land on this frame when
+    /// called before layout, and on the next when called after step 15's
+    /// clear, which asks for that frame.
+    fn focus_moved<A: App>(&mut self, p: &mut Parts<'_, A>, before: Option<u32>) -> bool {
+        if p.input.focus == before {
+            return false;
         }
+        pass::publish_focus(p.states, p.input);
+        let mut consumed = Consumed::default();
+        pass::tell_focus(p.app, p.input, before, &mut consumed);
+        let table = <A::Tree as Widget>::SUB_TABLE;
+        mark_node(&mut self.invalidation, table, before);
+        mark_node(&mut self.invalidation, table, p.input.focus);
+        true
     }
 
     /// Dispatch one event now, outside the queue: an overlay takes
@@ -772,7 +812,11 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
     ) {
         // Focus back from an overlay that closed without input
         // (M44/T44.9), then into one the last paint opened (M57/A12).
+        // Through the funnel (M94/T94.1): the settle's own move is told
+        // and marked as `settle_overlay_focus`'s is.
+        let was = p.input.focus;
         pass::settle_overlays(&*p.app, p.styles, p.states, p.input, &self.overlays);
+        self.focus_moved(p, was);
         self.settle_overlay_focus(p);
         while let Some(ev) = self.queue.pop() {
             // A native menu activation is the application's (M90/T90.4),
@@ -1192,13 +1236,12 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
         // after the clear, so the focus it records is right the moment
         // this returns, and the nodes it moved between are marked for
         // the next frame, which it asks for.
+        // Through the funnel (M94/T94.1, R-h-frame-1): a non-passive
+        // overlay takes focus here, and the node it took it from is told.
         if pass::overlays_unsettled(p.input, &self.overlays) {
             let was = p.input.focus;
-            if pass::settle_overlays(&*p.app, p.styles, p.states, p.input, &self.overlays) {
-                let table = <A::Tree as Widget>::SUB_TABLE;
-                mark_node(&mut self.invalidation, table, was);
-                mark_node(&mut self.invalidation, table, p.input.focus);
-            }
+            pass::settle_overlays(&*p.app, p.styles, p.states, p.input, &self.overlays);
+            self.focus_moved(p, was);
             self.more = true;
         }
         // A widget that changed its own state in layout (M62/T62.7b): a
