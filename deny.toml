@@ -42,6 +42,16 @@ ignore = [
     { id = "RUSTSEC-2024-0416", reason = "atk-sys (gtk3): the window crate's default-off `dialogs`, rfd's gtk3 backend, kept on measure (T92.97)" },
     { id = "RUSTSEC-2024-0418", reason = "gdk-sys (gtk3): the window crate's default-off `dialogs`, rfd's gtk3 backend, kept on measure (T92.97)" },
     { id = "RUSTSEC-2024-0420", reason = "gtk-sys (gtk3): the window crate's default-off `dialogs`, rfd's gtk3 backend, kept on measure (T92.97)" },
+    # zvariant, zvariant_derive and zbus_names are unmaintained: zbus 6
+    # folded them in (its `wire` module). zbus 5 arrives only through the
+    # window crate's default-off `a11y` (accesskit_unix's AT-SPI) and `tray`
+    # (ksni); a default window build links none of it (`cargo tree -i
+    # zvariant -p fulgurite-winit` matches nothing). No accesskit_unix or
+    # ksni release on zbus 6 exists yet (checked 2026-12-01: accesskit_winit
+    # 0.34.2, ksni 0.3.8); move when they do. Accepted 2026-12-01.
+    { id = "RUSTSEC-2026-0370", reason = "zvariant: zbus 5 via the window crate's default-off `a11y` (accesskit_unix) and `tray` (ksni); no release of either on zbus 6 yet" },
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names: zbus 5 via the window crate's default-off `a11y` (accesskit_unix) and `tray` (ksni); no release of either on zbus 6 yet" },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: zbus 5 via the window crate's default-off `a11y` (accesskit_unix) and `tray` (ksni); no release of either on zbus 6 yet" },
 ]
 
 # What this workspace may be distributed with: its own `MIT OR Apache-2.0`,
