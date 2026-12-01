@@ -1,6 +1,6 @@
 # M64 — `.lss` parity: the last step towards Lumen's feature set
 
-> **The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there). Written 2026-11-28 against `38b68627`**, on the
+> **The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2 built 2026-12-01, K64.4 holding (§7 there). Written 2026-11-28 against `38b68627`**, on the
 > owner's request of the same day, after M62 (`docs/plan-lss-selectors.md`,
 > closed at `37d8f21a`) and M63 (`docs/plan-style-capabilities.md`, closed
 > at `2bd17701`) closed green. This is the fourth of four steps towards
@@ -523,6 +523,51 @@ its written-out sheet; `lss_parity.rs` gains a nested fixture.
 `:hovered` rule then matches every hovered node, and the equality test
 names the rule.
 *Kill:* K64.4.
+
+**Built 2026-12-01** (the figures are `docs/results-lss-parity.md` §7):
+
+- **In the parser, not the lowering** (`crates/fulgurite-lss/src/parser.rs`,
+  `join`): a nested rule becomes the rules it stands for before the syntax
+  tree is built, so `ast::Rule` still has no nested rules, and the
+  lowering, `include_lss!`, the run-time reader and `@sheet` see only the
+  written-out form. `&` joins the parts glued to it to the parent's
+  subject (`&:hovered`, `&.wide`), and `& .x` and `& > .x` leave the
+  parent's compound as it is; a bare selector is a descendant step and a
+  leading `>` a child step; both sides' comma lists multiply,
+  parent-major. The parent's declarations are one rule, emitted before its
+  nested rules, which follow depth first in source order; a parent with
+  nested rules and no declarations of its own emits no empty rule. A body
+  item is a nested rule when it starts with `&` or `>`, or when a `{`
+  comes before the `;` or `}` that would end a declaration
+  (`button:hovered { … }` and `color: #fff;` start alike).
+- **Where the plan was wrong.** "`@sheet` and `@theme` blocks may contain
+  it": an `@theme` block holds palette roles, not rules, so there is
+  nothing in it to nest; `@sheet` takes nested rules. And the plan named
+  no bounds: **two were added**, because each level recurses and comma
+  lists multiply — a hostile file could otherwise run the parser out of
+  stack, or a kilobyte lower to millions of rules. Rules nest at most
+  **8** deep (`MAX_NESTING`) and one nested rule stands for at most **256**
+  selectors (`MAX_JOINED`); both are named errors, held both ways
+  (`t64_2_nesting_bounds_hold_both_ways`: 8 deep and 16 × 16 accepted, 9
+  deep and 16 × 17 refused). `&` stands only at the start of a nested
+  selector (`.x &` is refused by name); CSS's `&` anywhere was not needed
+  by anything in the plan.
+- **The gates.** `t64_2` un-ignored, and `t64_2_every_nested_form_lowers_as_written_out`
+  beside it for the forms above; `fail_nested` now refuses a top-level
+  `&` (it refused every nested rule until now), and `pass_nested.lss`
+  with its twin `pass_nested_flat.lss` are compared by `include_lss!` in
+  `pass_nested.rs` and read both ways by `lss_parity.rs`, top level and
+  `@sheet loud`.
+  *Red:* the plan's injection, `join` dropping the parent's parts for
+  `&`: `t64_2` fails "rule 1: the nested sheet lowers to `:hovered`, its
+  written-out twin to `#card:hovered`", the forms test "rule 2: nested
+  lowers to `.wide:hovered`, written out to `#card.wide:hovered`", and
+  `pass_nested.rs` fails its `NESTED == FLAT` assertion under trybuild.
+  `lss_parity.rs` stays green under it, as it must: both readers lower the
+  same desugared rules, so it holds them to each other and not to the
+  written-out form, which is the other three gates' job.
+- **K64.4 holds**: every firmware byte-identical (`just firmware-delta`,
+  `check_lss_parity.sh`), and K2 +8 ms (tally) / +58 ms (showcase).
 
 #### T64.3 — `calc()` and units
 

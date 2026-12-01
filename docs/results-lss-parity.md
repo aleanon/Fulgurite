@@ -23,7 +23,8 @@ with the load they were read at, and are not judged.
 | K64.1 | `size_of::<Style>()`, `NodeState`, `Patch`, `crates/fulgurite/tests/cursor.rs` (`k64_1_m64_keeps_m63s_struct_bounds`) | `Style` 108 B host / 104 B target, `NodeState` 96 B, `Patch` 168 B on a 64-bit host (Q3), **140 B since T64.1** | `Style` **108 B** (106 used), `NodeState` **96 B** (95 used), `Patch` **168 B**; 19.9 KB per 100 nodes (D4: 24 KB). After T64.1: `Patch` **140 B** (§6) | at every bound |
 | K64.2 | instructions a tree that uses none of a task's properties executes, per arm | ≤ **+2%** | §3: every arm's count at `5f7ee17d` and `8bcc4e2c`, and each moves under T63.0's injection | baselines recorded |
 | K64.3 | each firmware's `.text` Δ for a host-only task | ≤ **16 B**; headline within 1%; cascade delta ≤ 2,304 B; K4 550 B; stack 4,096 B | §2 | baselines recorded |
-| K4 | `firmware_interactive`'s `.text` Δ per task, `just firmware-delta <parent>` | **550 B** | T64.0: **+0**; T64.1: **−26** | holds |
+| K4 | `firmware_interactive`'s `.text` Δ per task, `just firmware-delta <parent>` | **550 B** | T64.0: **+0**; T64.1: **−26**; T64.2: **+0** | holds |
+| K64.4 | a sheet using none of a task's syntax: every firmware's `.text` and `.rodata` (`just firmware-delta <parent>`, `scripts/check_lss_parity.sh`); `include_lss!`'s warm build cost (`scripts/lss_build_cost.sh`, `docs/results-lss.md` K2) | byte-identical; **< 100 ms** | T64.2: every firmware **+0**, `.lss` and hand sheets identical; K2 tally **+8 ms**, showcase **+58 ms** (§7) | **holds** |
 | K64.8 | T64.1: `cascade` `k62.2` instructions against its parent (`8bcc4e2c`), and `firmware_cascade`'s delta over the paint-only firmware | ≤ **+2%**; ≤ **2,304 B** | **−1.94%** (38.7201 → 37.9679 G); delta **2,212 B** (2,258 at the base) | **holds** (§6) |
 
 ## 2. T64.0 — the firmware baselines
@@ -217,4 +218,32 @@ them cascades a sheet per frame.
 green: the cascade delta **2,212 B** of 2,304 (92 B left, against 46 at
 the base), the headline 17,126 B unchanged. `just stack` unchanged at
 every row (the largest the caret toggle's 2,360 B of 4,096).
+
+## 7. T64.2 — nested rules
+
+A compile-time desugaring in the parser, so nothing below the parser
+changes and K64.4 is the only rule that can judge it.
+
+**The firmware** (`just firmware-delta 56d36c87`, `size` profile, on
+T64.2's work tree): every one of the six binaries **+0** on `.text` and
+`.rodata` (`firmware_interactive` 35,596 B, `firmware_cascade` 19,338 B,
+§6's figures). `scripts/check_lss_parity.sh` (K1): all six identical
+between the hand-written sheet and the `.lss` one. The firmware sheet
+nests nothing, so this is K64.4's "a sheet that uses none of the syntax"
+read directly.
+
+**K2** (`just bench-lock ./scripts/lss_build_cost.sh 8`, 2026-12-01; load
+1.06 before, 2.83 after, "quiet" by the lock's bound): eight warm builds
+an arm, interleaved, median and spread in ms:
+
+| crate | hand | const | macro | `include_lss!` adds | of which checks | of which the macro |
+|---|---:|---:|---:|---:|---:|---:|
+| tally (30 checks) | 472 (447–489) | 478 (466–495) | 480 (454–507) | **+8** | +6 | +2 |
+| showcase (58 checks) | 1,448 (1,422–1,484) | 1,514 (1,464–1,535) | 1,506 (1,484–1,585) | **+58** | +66 | −8 |
+
+**K2 holds**, inside the range `docs/results-lss.md`'s loaded M62 readings
+put the showcase in (+46 to +92 ms). Neither sheet nests, so the parser's
+extra work is one look-ahead per declaration, to its `;`; "the macro"
+column, which is that work, is inside its own spread. The absolute times
+are higher than M61's, as the showcase has grown since.
 

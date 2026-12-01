@@ -1,0 +1,16 @@
+/* M64/T64.2: nested rules. Desugared by the parser, this sheet is
+   pass_nested_flat.lss rule for rule, which pass_nested.rs asserts. */
+#card {
+    color: #111111ff;
+    &:hovered { color: #222222ff; }
+    .title {
+        font-size: 20px;
+        &:hovered { font-weight: 600; }
+    }
+    > .title { width: 12px; }
+}
+@sheet loud {
+    #go {
+        &:pressed { background: #00ff00ff; }
+    }
+}

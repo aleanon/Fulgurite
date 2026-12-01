@@ -2,7 +2,8 @@
 //!
 //! Adopted from Lumen's `lumen-style` (`ast.rs`) and trimmed to what the
 //! cascade here can apply: a rule has a list of selectors, each a
-//! compound of simple parts (M62/T62.5), and no nested rules; the only
+//! compound of simple parts (M62/T62.5), and no nested rules -- the parser
+//! desugars those into the rules they stand for (M64/T64.2); the only
 //! at-rules are `@tokens`, `@sheet` and `@theme`.
 //! Everything Lumen's grammar adds beyond that is refused by the parser
 //! with a message, not represented here.

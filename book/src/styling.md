@@ -480,6 +480,18 @@ combinators, because the matcher recurses once per step. There is no
 sibling combinator. `include_lss!` emits the rules sorted into the
 cascade's order.
 
+**A rule may nest rules** (M64), as CSS nesting does:
+`#card { color: $text; &:hovered { color: $accent; } .title { font-size: 20px; } > .icon { width: 12px; } }`
+is the four rules `#card`, `#card:hovered`, `#card .title` and
+`#card > .icon`, in that order. `&` stands for the enclosing rule's
+selector and joins what is glued to it to that selector's last compound;
+a selector without one is a descendant, and one starting with `>` a
+child. The parser writes the rules out before anything else reads the
+sheet, so a nested sheet costs exactly what the same sheet written out
+costs. Rules nest at most eight deep, `&` only starts a nested selector,
+and an `&` at the top level, where there is nothing to stand for, is an
+error.
+
 **A state** — `:hovered`, `:pressed`, `:focused`, `:focus-visible` — is a
 part of a compound since M62/T62.7a, in the subject or in a step, and
 counts as a class: `#card:hovered .title` recolours the titles while the

@@ -72,7 +72,8 @@ mod chains {
 }
 
 /// The tree `pass_state.lss` names (M62/T62.7a): a `#card` holding a
-/// `.title`, and a `#go` button.
+/// `.title`, and a `#go` button; `pass_nested.lss` and its written-out
+/// twin name the same (M64/T64.2).
 mod states {
     use fulgurite::StaticTree;
     use fulgurite_widgets::ops::{Button, Label};
@@ -163,7 +164,7 @@ fn same(what: &str, compiled: &[Rule], read: &[Rule]) -> Vec<String> {
 fn include_lss_and_load_agree_on_every_sheet_here() {
     // Each sheet's path is on a line of its own, beside the `include_lss!`
     // of it: `scripts/check_lss_coverage.sh` reads this file for both.
-    let cases: [(&str, &[Rule], Option<&str>); 10] = [
+    let cases: [(&str, &[Rule], Option<&str>); 14] = [
         (
             "crates/fulgurite-macros/tests/ui-lss/pass_eight_steps.lss",
             include_lss!(Ui, "../../fulgurite-macros/tests/ui-lss/pass_eight_steps.lss"),
@@ -188,6 +189,28 @@ fn include_lss_and_load_agree_on_every_sheet_here() {
             "crates/fulgurite-macros/tests/ui-lss/pass_arena_names.lss",
             include_lss!(rows::Rows, "../../fulgurite-macros/tests/ui-lss/pass_arena_names.lss"),
             None,
+        ),
+        // M64/T64.2: a nested sheet and its written-out twin, each read
+        // both ways, in the top-level rules and in an `@sheet` block.
+        (
+            "crates/fulgurite-macros/tests/ui-lss/pass_nested.lss",
+            include_lss!(states::Ui, "../../fulgurite-macros/tests/ui-lss/pass_nested.lss"),
+            None,
+        ),
+        (
+            "crates/fulgurite-macros/tests/ui-lss/pass_nested.lss",
+            include_lss!(states::Ui, "../../fulgurite-macros/tests/ui-lss/pass_nested.lss", loud),
+            Some("loud"),
+        ),
+        (
+            "crates/fulgurite-macros/tests/ui-lss/pass_nested_flat.lss",
+            include_lss!(states::Ui, "../../fulgurite-macros/tests/ui-lss/pass_nested_flat.lss"),
+            None,
+        ),
+        (
+            "crates/fulgurite-macros/tests/ui-lss/pass_nested_flat.lss",
+            include_lss!(states::Ui, "../../fulgurite-macros/tests/ui-lss/pass_nested_flat.lss", loud),
+            Some("loud"),
         ),
         (
             "crates/fulgurite-shell/tests/lss_every_variant.lss",

@@ -35,9 +35,9 @@ pub enum Tk {
     RBrace,
     LParen,
     RParen,
-    /// `>`, the child combinator — refused.
+    /// `>`, the child combinator (M62/T62.6).
     Gt,
-    /// `&`, a nested rule — refused.
+    /// `&`, the parent selector in a nested rule (M64/T64.2).
     Amp,
     /// `!`, as in `!important` — refused.
     Bang,

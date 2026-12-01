@@ -4,10 +4,21 @@
 //! Recursive descent over [`crate::lexer`]'s tokens, collecting every
 //! error it can find rather than stopping at the first, each with the
 //! `line:col` it starts at. **What v1 does not have is refused, not
-//! skipped**: a nested
-//! `&`, `!important`, `@media` and `@keyframes` each get their
+//! skipped**: `!important`, `@media` and `@keyframes` each get their
 //! own message naming the plan's §4. A stylesheet that silently dropped a
 //! rule would be the vacuous-gate shape in another medium.
+//!
+//! **A nested rule is desugared here** (M64/T64.2,
+//! `docs/plan-lss-parity.md`): `#card { &:hovered { … } .title { … } >
+//! .icon { … } }` becomes the rules `#card:hovered`, `#card .title` and
+//! `#card > .icon`, so the syntax tree, the lowering and both of its
+//! consumers never see one. `&` joins its compound to the parent's
+//! subject, a bare selector is a descendant step and a leading `>` a
+//! child step. The parent's own declarations are one rule, emitted before
+//! its nested rules (and not at all when it has none but has nested
+//! rules), and the nested rules follow in source order, depth first. `&`
+//! stands only at the start of a nested selector, and nowhere at the top
+//! level.
 //!
 //! What the parser does not judge is *meaning*: whether a property exists
 //! and whether its value fits is the lowering's (T61.2), because
@@ -18,6 +29,54 @@ use crate::lexer::{lex, Tk, Token};
 
 /// Where the refusals point: the plan section that says why each is out.
 const SCOPE: &str = "docs/plan-lss.md §4";
+
+/// How deep rules may nest (M64/T64.2). Each level is a recursion of the
+/// parser, so a hostile file cannot run it out of stack; a chain this
+/// deep is already at the lowering's [`crate::lower::MAX_STEPS`] when
+/// every level adds a step.
+pub const MAX_NESTING: usize = 8;
+
+/// The most selectors one nested rule may desugar to (M64/T64.2): its
+/// parent's list times its own. A bound, because the product compounds
+/// with depth, and a few short comma lists nested a few times would
+/// otherwise make a file of a kilobyte lower to millions of rules.
+pub const MAX_JOINED: usize = 256;
+
+/// How a nested selector meets its parent's (M64/T64.2).
+#[derive(Clone, Copy)]
+enum Lead {
+    /// `&…`: the first compound is the parent's subject, extended.
+    Amp,
+    /// `> …`: a child of the parent.
+    Child,
+    /// A bare selector: a descendant of the parent.
+    Descendant,
+}
+
+/// The nested selector `n`, written under `parent`, as the selector it
+/// stands for: what the same rule says written out at the top level.
+fn join(parent: &Selector, lead: Lead, n: &Selector) -> Selector {
+    let mut out = n.clone();
+    match lead {
+        Lead::Amp => {
+            // The compound `&` heads is the one written first: the subject
+            // when there is no combinator, else the farthest step.
+            let first = match out.ancestors.last_mut() {
+                Some(step) => &mut step.parts,
+                None => &mut out.parts,
+            };
+            let mut parts = parent.parts.clone();
+            parts.append(first);
+            *first = parts;
+        }
+        Lead::Child | Lead::Descendant => {
+            let combinator = if matches!(lead, Lead::Child) { Combinator::Child } else { Combinator::Descendant };
+            out.ancestors.push(Step { combinator, parts: parent.parts.clone() });
+        }
+    }
+    out.ancestors.extend(parent.ancestors.iter().cloned());
+    out
+}
 
 /// One error, and where in the file it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -162,8 +221,8 @@ impl Parser {
                 let span = self.span();
                 self.err(span, "unmatched `}`");
                 self.bump();
-            } else if let Some(rule) = self.rule() {
-                items.push(Item::Rule(rule));
+            } else {
+                items.extend(self.rule().into_iter().map(Item::Rule));
             }
             if self.pos == before {
                 let span = self.span();
@@ -319,8 +378,8 @@ impl Parser {
                     }
                     _ => self.refuse_at_rule(&kw),
                 }
-            } else if let Some(r) = self.rule() {
-                rules.push(r);
+            } else {
+                rules.extend(self.rule());
             }
             if self.pos == before {
                 let s = self.span();
@@ -354,39 +413,68 @@ impl Parser {
         }
     }
 
-    /// `selectors { declarations }`. `None` when a selector was refused —
-    /// the body is still parsed, so its own errors are reported too.
-    fn rule(&mut self) -> Option<Rule> {
-        let selectors = self.selector_list();
+    /// `selectors { declarations }`, at the top level or in an `@sheet`:
+    /// the rule and, desugared after it, every rule nested in it
+    /// (M64/T64.2). Nothing when a selector was refused -- the body is
+    /// still parsed, so its own errors are reported too.
+    fn rule(&mut self) -> Vec<Rule> {
+        self.rule_in(None, 0)
+    }
+
+    /// A rule whose selectors are written under `parents` (`None` at the
+    /// top level), `depth` levels down.
+    fn rule_in(&mut self, parents: Option<&[Selector]>, depth: usize) -> Vec<Rule> {
+        let start = self.span();
+        let selectors = match parents {
+            None => self.selector_list(),
+            Some(parents) => self.nested_selector_list().and_then(|nested| {
+                let joined: Vec<Selector> =
+                    parents.iter().flat_map(|p| nested.iter().map(move |(lead, n)| join(p, *lead, n))).collect();
+                if joined.len() > MAX_JOINED {
+                    self.err(
+                        start,
+                        format!(
+                            "this nested rule stands for {} selectors (its parent's times its own): a nested rule \
+                             may stand for at most {MAX_JOINED} -- write the long lists out",
+                            joined.len()
+                        ),
+                    );
+                    return None;
+                }
+                Some(joined)
+            }),
+        };
         if !self.at(&Tk::LBrace) {
             if selectors.is_some() {
                 let (s, found) = (self.span(), describe(self.cur()));
                 self.err(s, format!("expected `{{` after the selector, found {found}"));
             }
             self.skip_statement();
-            return None;
+            return Vec::new();
         }
         self.bump();
         let mut declarations = Vec::new();
+        let mut nested = Vec::new();
         while !self.at(&Tk::RBrace) && !self.eof() {
             let before = self.pos;
             match self.cur().clone() {
-                Tk::Amp => {
-                    let s = self.span();
-                    self.err(
-                        s,
-                        format!(
-                            "nested rule `&`: v1 has no nesting -- write the selector out as a rule of \
-                             its own ({SCOPE})"
-                        ),
-                    );
-                    self.skip_statement();
-                }
                 Tk::At(kw) => {
                     let s = self.span();
                     self.err(s, format!("`@{kw}` inside a rule: at-rules belong at the top level"));
                     self.bump();
                     self.skip_statement();
+                }
+                _ if self.starts_nested_rule() => {
+                    if depth + 1 > MAX_NESTING {
+                        let s = self.span();
+                        self.err(s, format!("rules nest at most {MAX_NESTING} deep: write this one out at the top level"));
+                        self.skip_statement();
+                    } else {
+                        // A parent that was refused still has its nested
+                        // rules parsed, for their errors, under no parent.
+                        let parents = selectors.as_deref().unwrap_or(&[]);
+                        nested.extend(self.rule_in(Some(parents), depth + 1));
+                    }
                 }
                 _ => {
                     if let Some(d) = self.declaration() {
@@ -399,7 +487,84 @@ impl Parser {
             }
         }
         self.expect_close();
-        Some(Rule { selectors: selectors?, declarations })
+        let Some(selectors) = selectors.filter(|s| !s.is_empty()) else { return Vec::new() };
+        let mut out = Vec::with_capacity(1 + nested.len());
+        if !declarations.is_empty() || nested.is_empty() {
+            out.push(Rule { selectors, declarations });
+        }
+        out.append(&mut nested);
+        out
+    }
+
+    /// Whether the body item starting here is a nested rule rather than a
+    /// declaration (M64/T64.2): it starts with `&` or `>`, or a `{` comes
+    /// before the `;` or `}` that would end a declaration. A declaration's
+    /// value holds no `{`, so the look ahead decides `button:hovered { … }`
+    /// from `color: #fff;`, whose first two tokens are alike.
+    fn starts_nested_rule(&self) -> bool {
+        if matches!(self.cur(), Tk::Amp | Tk::Gt) {
+            return true;
+        }
+        let mut parens = 0usize;
+        for t in &self.toks[self.pos..] {
+            match t.kind {
+                Tk::LParen => parens += 1,
+                Tk::RParen => parens = parens.saturating_sub(1),
+                Tk::LBrace if parens == 0 => return true,
+                Tk::Semi | Tk::RBrace | Tk::Eof => return false,
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// A nested rule's comma list: each selector and how it meets the
+    /// parent's.
+    fn nested_selector_list(&mut self) -> Option<Vec<(Lead, Selector)>> {
+        let mut sels = Vec::new();
+        let mut ok = true;
+        loop {
+            match self.nested_selector() {
+                Some(s) => sels.push(s),
+                None => ok = false,
+            }
+            if self.at(&Tk::Comma) {
+                self.bump();
+                continue;
+            }
+            break;
+        }
+        ok.then_some(sels)
+    }
+
+    /// One nested selector: `&` and the parts glued to it, a leading `>`,
+    /// or a bare selector; then the combinators and compounds any selector
+    /// has.
+    fn nested_selector(&mut self) -> Option<(Lead, Selector)> {
+        let span = self.span();
+        let (lead, first) = match self.cur() {
+            Tk::Amp => {
+                self.bump();
+                // `&:hovered` extends the parent's compound; `& .x` and
+                // `& > .x` leave it as it is.
+                let glued = if self.starts_part() && !self.ws_before() { self.compound()? } else { Vec::new() };
+                (Lead::Amp, glued)
+            }
+            Tk::Gt => {
+                let at = self.span();
+                self.bump();
+                match self.compound() {
+                    Some(c) => (Lead::Child, c),
+                    None => {
+                        self.err(at, format!("expected a selector after `>`, found {}", describe(self.cur())));
+                        self.skip_to_selector_end();
+                        return None;
+                    }
+                }
+            }
+            _ => (Lead::Descendant, self.first_compound(span)?),
+        };
+        self.selector_from(span, first).map(|s| (lead, s))
     }
 
     fn selector_list(&mut self) -> Option<Vec<Selector>> {
@@ -476,29 +641,48 @@ impl Parser {
         Some(parts)
     }
 
+    /// The first compound of a top-level selector, or the error saying
+    /// why none starts here.
+    fn first_compound(&mut self, span: Span) -> Option<Vec<Part>> {
+        if let Some(c) = self.compound() {
+            return Some(c);
+        }
+        if self.at(&Tk::Amp) {
+            self.err(
+                span,
+                "`&` at the top level: it stands for the selector of the rule it is nested in, and a top-level \
+                 rule is nested in none -- write the selector out",
+            );
+            self.skip_to_selector_end();
+            return None;
+        }
+        let msg = format!("expected a selector (`#id`, `.class`, a kind or `*`), found {}", describe(self.cur()));
+        self.err(span, msg);
+        None
+    }
+
     /// One selector: compounds joined by combinators, `>` or whitespace
     /// (M62/T62.5, T62.6), each of which may carry states (T62.7a).
     fn selector(&mut self) -> Option<Selector> {
         let span = self.span();
-        let Some(first) = self.compound() else {
-            let msg = format!(
-                "expected a selector (`#id`, `.class`, a kind or `*`), found {}",
-                describe(self.cur())
-            );
-            self.err(span, msg);
-            return None;
-        };
+        let first = self.first_compound(span)?;
+        self.selector_from(span, first)
+    }
+
+    /// The rest of a selector whose first compound is `first` (empty for a
+    /// bare `&`, M64/T64.2).
+    fn selector_from(&mut self, span: Span, first: Vec<Part>) -> Option<Selector> {
         // Left to right: each compound, and the combinator after it.
         let mut written: Vec<(Vec<Part>, Option<Combinator>)> = vec![(first, None)];
         loop {
             let child = self.at(&Tk::Gt);
-            if !(child || (self.ws_before() && self.starts_part())) {
+            if !(child || (self.ws_before() && (self.starts_part() || self.at(&Tk::Amp)))) {
                 break;
             }
             let combinator = if child {
                 let at = self.span();
                 self.bump();
-                if !self.starts_part() {
+                if !(self.starts_part() || self.at(&Tk::Amp)) {
                     self.err(at, format!("expected a selector after `>`, found {}", describe(self.cur())));
                     self.skip_to_selector_end();
                     return None;
@@ -510,6 +694,14 @@ impl Parser {
             written.last_mut().expect("one compound at least").1 = Some(combinator);
             match self.compound() {
                 Some(c) => written.push((c, None)),
+                None if self.at(&Tk::Amp) => {
+                    self.err(
+                        self.span(),
+                        "`&` stands only at the start of a nested selector, as in `&:hovered` or `& > .icon`",
+                    );
+                    self.skip_to_selector_end();
+                    return None;
+                }
                 None => {
                     self.err(self.span(), format!("expected a selector, found {}", describe(self.cur())));
                     self.skip_to_selector_end();

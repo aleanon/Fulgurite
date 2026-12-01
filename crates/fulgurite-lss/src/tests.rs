@@ -93,7 +93,20 @@ const REFUSED: &[(&str, &str, &str, u32, u32)] = &[
     // `#title:hovered` was refused here until M62/T62.7a; a state is
     // the lowering's to judge now (`states_lower_as_classes_and_v1_has_eight`).
     ("empty state", "#title: { color: #ffffff; }", "expected a state name after `:`", 1, 1),
-    ("nested", "#title {\n    &:hovered { color: #000000; }\n}", "nested rule `&`", 2, 5),
+    // A nested rule was refused here until M64/T64.2
+    // (`t64_2_a_nested_rule_lowers_as_its_written_out_sheet`); `&` is
+    // refused where there is nothing to nest in, and past the start of a
+    // nested selector, and a rule nests at most `MAX_NESTING` deep.
+    ("top-level amp", "&:hovered { color: #000000; }", "`&` at the top level", 1, 1),
+    ("amp in sheet", "@sheet a {\n  & .x { color: #000000; }\n}", "`&` at the top level", 2, 3),
+    ("amp past the start", "#t {\n    .x & { color: #000000; }\n}", "`&` stands only at the start", 2, 8),
+    (
+        "nested nine deep",
+        "#a { #b { #c { #d { #e { #f { #g { #h { #i { #j { color: #000000; } } } } } } } } } }",
+        "rules nest at most 8 deep",
+        1,
+        46,
+    ),
     ("media", "@media (width > 400px) { #t { font-size: 20px; } }", "`@media` is not in v1", 1, 1),
     ("keyframes", "@keyframes pulse { 0% { color: #ffffff; } }", "`@keyframes` is not in v1", 1, 1),
     // M62/T62.3: `@theme` parses (its lowering refuses what is not a
@@ -1010,12 +1023,14 @@ fn t64_rules(src: &str) -> Vec<(String, Vec<Setter>)> {
 /// descendant step, `>` a child step — in the same rules and the same
 /// order as the sheet written out. `&` at the top level is refused.
 #[test]
-#[ignore = "T64.2: nested rules are refused today (\"nested rule `&`\")"]
 fn t64_2_a_nested_rule_lowers_as_its_written_out_sheet() {
     let nested = "#card { color: #111111; &:hovered { color: #222222; } .title { font-size: 20px; } > .icon { width: 12px; } }";
     let flat = "#card { color: #111111; }\n#card:hovered { color: #222222; }\n#card .title { font-size: 20px; }\n#card > .icon { width: 12px; }";
     let (n, f) = (t64_rules(nested), t64_rules(flat));
     println!("nested {n:?}\nflat   {f:?}");
+    for (i, (a, b)) in n.iter().zip(&f).enumerate() {
+        assert_eq!(a, b, "rule {i}: the nested sheet lowers to {:?}, its written-out twin to {:?}", a.0, b.0);
+    }
     assert_eq!(n, f, "the nested sheet lowers to other rules than its written-out twin");
     // Inside `@sheet` too.
     let s = compile(&format!("@sheet loud {{ {nested} }}")).expect("a nested rule inside @sheet");
@@ -1025,6 +1040,53 @@ fn t64_2_a_nested_rule_lowers_as_its_written_out_sheet() {
     // the task's says why.
     let e = compile("&:hovered { color: #000000; }").expect_err("a top-level `&`");
     assert!(e.iter().any(|e| e.msg.contains("`&`") && e.msg.contains("top level")), "{:?}", e.iter().map(|e| &e.msg).collect::<Vec<_>>());
+}
+
+/// T64.2, the forms beyond the gate's: `&` glued to more than a state,
+/// `&` followed by a combinator, comma lists on both sides (parent-major,
+/// as CSS's `:is()` expansion writes them out), two levels, a parent with
+/// no declarations of its own, and a declaration after a nested rule.
+#[test]
+fn t64_2_every_nested_form_lowers_as_written_out() {
+    let nested = "#card, .x { &.wide:hovered { color: #111111; } & > .title, .y { width: 4px; } \
+                  .row { > .z { height: 2px; } &:pressed .z { spacing: 1px; } } font-size: 9px; }\n\
+                  .bare { .only { width: 1px; } }";
+    let flat = "#card, .x { font-size: 9px; }\n\
+                #card.wide:hovered, .x.wide:hovered { color: #111111; }\n\
+                #card > .title, #card .y, .x > .title, .x .y { width: 4px; }\n\
+                #card .row > .z, .x .row > .z { height: 2px; }\n\
+                #card .row:pressed .z, .x .row:pressed .z { spacing: 1px; }\n\
+                .bare .only { width: 1px; }";
+    let (n, f) = (t64_rules(nested), t64_rules(flat));
+    println!("nested {n:?}\nflat   {f:?}");
+    assert_eq!(n.len(), 13, "setup: the written-out sheet is thirteen rules");
+    for (i, (a, b)) in n.iter().zip(&f).enumerate() {
+        assert_eq!(a, b, "rule {i}: nested lowers to {:?}, written out to {:?}", a.0, b.0);
+    }
+    assert_eq!(n, f);
+}
+
+/// T64.2's two bounds, both ways: eight levels of nesting parse and nine
+/// do not; a nested rule may stand for 256 selectors and not 257.
+#[test]
+fn t64_2_nesting_bounds_hold_both_ways() {
+    let deep = |levels: usize| {
+        let names: Vec<String> = (0..=levels).map(|i| format!("#n{i}")).collect();
+        format!("{} {{ color: #000000; {}", names.join(" { "), "} ".repeat(levels + 1))
+    };
+    let eight = t64_rules(&deep(8));
+    println!("eight deep: {:?}", eight[0].0);
+    assert_eq!(eight.len(), 1, "eight deep is one rule");
+    assert_eq!(eight[0].0, (0..=8).map(|i| format!("#n{i}")).collect::<Vec<_>>().join(" "));
+    let e = compile(&deep(9)).expect_err("nine deep");
+    assert!(e.iter().any(|e| e.msg.contains("nest at most 8 deep")), "{:?}", e.iter().map(|e| &e.msg).collect::<Vec<_>>());
+    // 16 × 16 = 256 selectors, and 16 × 17 one more.
+    let list = |n: usize| (0..n).map(|i| format!(".c{i}")).collect::<Vec<_>>().join(", ");
+    let ok = compile(&format!("{} {{ {} {{ width: 1px; }} }}", list(16), list(16))).expect("256 joined selectors");
+    println!("16 x 16: {} rules", ok.base.len());
+    assert_eq!(ok.base.len(), 256);
+    let e = compile(&format!("{} {{ {} {{ width: 1px; }} }}", list(16), list(17))).expect_err("272");
+    assert!(e.iter().any(|e| e.msg.contains("stands for 272 selectors")), "{:?}", e.iter().map(|e| &e.msg).collect::<Vec<_>>());
 }
 
 /// T64.3: `calc()` over px, ms and tokens with CSS's precedence, evaluated

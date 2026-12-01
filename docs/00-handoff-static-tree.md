@@ -1058,6 +1058,13 @@ line height) take the longhands' shape too, bare values under one
 presence byte (`Scalars`, private, written only by the setters), so
 `Patch` is 140 B on a host rather than 168 and the cascade runs fewer
 instructions (`docs/results-lss-parity.md` §6).
+**AMENDED 2026-12-01 (M64/T64.2):** a rule may nest rules, as CSS
+nesting does, and the parser desugars them to the rules they stand for
+before anything else sees the sheet: `&` joins its compound to the
+parent's, a bare selector is a descendant step, a leading `>` a child
+step, at most 8 levels and 256 selectors a nested rule; `&` at the top
+level is an error. Nothing at run time changes, and every firmware is
+byte-identical (`docs/results-lss-parity.md` §7).
 
 **DECIDED 2026-09-24 (M36): a panic is caught, located and survived in
 development builds.** One guard, `Host::guard`, covers every path that
