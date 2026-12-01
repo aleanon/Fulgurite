@@ -18,8 +18,9 @@
 //! The endpoint check cannot see a truncating `lerp` — truncation is exact
 //! at `t = 0` and `t = 127` — which is why the interior check exists.
 //!
-//! In the shell's tests because the shell is what enables the core
-//! `transitions` feature; the firmware does not, and links no blend
+//! A core test behind `required-features = ["transitions"]`: nothing
+//! enables the feature since M64/T64.13 (nothing writes a level), so
+//! `just dev-shape` runs it with the feature; the firmware links no blend
 //! (`docs/results-transitions.md`, K86a).
 
 use fulgurite::display::Color;

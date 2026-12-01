@@ -117,6 +117,9 @@ dev-shape:
     # workspace crate enables, so its gate and the seed-mask probe run with it
     # here; without it both compile to the plain layout and prove nothing.
     cargo test -p fulgurite --features margin --test margin --test align_self
+    # M86/T86.1's blend: `transitions` is enabled by no workspace crate since
+    # M64/T64.13 (nothing writes a level), so its gate runs with it here.
+    cargo test -p fulgurite --features transitions --test transition_shade
     cargo test -p fulgurite-widgets --features fulgurite/margin --test style_reads
     # M63/T63.4: opacity is the core's opt-in `opacity` feature, which no
     # workspace crate enables either: its gates' "applied" legs run here,
@@ -231,9 +234,9 @@ dev-shape:
     cargo clippy -q -p fulgurite-shell --features image --all-targets -- -D warnings
     RUSTDOCFLAGS="-D warnings" cargo doc -q -p fulgurite-shell --no-deps --features image
     # M86/T86.1 (docs/plan-iced-roadmap.md §3.1, second review X7): the
-    # core's additive `transitions` -- the blend in `ops::shaded`. The
-    # workspace lines unify it on through the shell; this keeps it linted
-    # and documented on the core alone if that ever changes.
+    # core's additive `transitions` -- the blend in `ops::shaded`. No
+    # workspace crate enables it since M64/T64.13, so this is the only line
+    # that lints and documents it.
     cargo clippy -q -p fulgurite --features transitions --all-targets -- -D warnings
     RUSTDOCFLAGS="-D warnings" cargo doc -q -p fulgurite --no-deps --features transitions
     # A fresh doc dir: rustdoc 1.94 panics in its search index

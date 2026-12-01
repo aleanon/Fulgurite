@@ -12,9 +12,13 @@ repository.workspace = true
 # headless oracle and every test work without it, on the block-metrics
 # stand-in. See src/text.rs.
 fontdue = { workspace = true, optional = true }
-# M86/T86.1: `transitions`, because this host is what writes
-# `NodeState::pointer_mix`, so it is what needs `ops::shaded` to read it.
-fulgurite = { path = "../fulgurite", version = "0.1.0", features = ["transitions"] }
+# Not `transitions` (M86/T86.1 enabled it here, expecting this host to
+# write the transition level): T86.2's table, which would have written it,
+# was never built (M64/T64.13: K86b fires on instruction counts too), so
+# nothing writes a level and the feature cost every program 2.5-6.6% of
+# its layout instructions for a branch that never fires
+# (docs/results-lss-parity.md §18).
+fulgurite = { path = "../fulgurite", version = "0.1.0" }
 # M61/T61.5: `lss::load`, the run-time reading of a `.lss` sheet. Not
 # optional -- a std crate with no dependencies -- and reached only through
 # `Program::live_lss`, which the window calls in debug and `reload` builds,

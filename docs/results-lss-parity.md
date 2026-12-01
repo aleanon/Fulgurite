@@ -912,10 +912,11 @@ because that row lays nothing out; on counters the idle frame executes
 2.69% more instructions with the feature than without, which placement
 cannot do.
 
-**Found, not fixed.** The shell turns `transitions` on for every program,
-and nothing writes a level, so every tree pays the rows above for a blend
-no frame can reach. Removing the feature from the shell's dependency line
-is that much back on every layout arm; `transition_shade.rs`, which is the
-only caller of a set level, would take it as a dev-dependency feature.
-It is a behaviour-neutral change outside T64.13's scope, and is left to
-the owner.
+**Found, then fixed (2026-12-01).** The shell turned `transitions` on for
+every program, and nothing writes a level, so every tree paid the rows
+above for a blend no frame can reach. The shell no longer enables it:
+the "off" column above is the build that ships, so every program gets the
+rows' deltas back, with no change in what any frame paints (no shipped
+code sets bit 15 of `paint_mix`). `transition_shade.rs`, the only caller
+of a set level, moved to the core's tests behind `required-features =
+["transitions"]`, and `just dev-shape` runs it with the feature.

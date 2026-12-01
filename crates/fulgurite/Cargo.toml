@@ -93,9 +93,9 @@ shader = ["alloc"]
 # `ops::shaded`, which reads `NodeState::pointer_mix`. Additive, like
 # `a11y`, and not mutually exclusive: the fields exist either way, so a
 # widget crate compiles the same and the size assertions do not depend on
-# it. `fulgurite-shell` enables it, because its host is what writes the
-# level; the firmware does not, writes no level, and so links no blend
-# (K86a). Without it `shaded` ignores the field -- "no transition".
+# it. Nothing enables it: T86.2's table, which would write the level, was never
+# built (M64/T64.13), so the shell stopped enabling it (results-lss-parity
+# §18); the firmware never did, and links no blend (K86a). Without it `shaded` ignores the field -- "no transition".
 transitions = []
 # M63 (docs/plan-style-capabilities.md T63.1): the layout code that honours
 # a node's size limits and aspect ratio (`Style::limits`), in
@@ -171,6 +171,13 @@ required-features = ["margin"]
 [[test]]
 name = "align_self"
 required-features = ["margin"]
+
+# M86/T86.1: the blend in `ops::shaded` exists only under `transitions`,
+# which no workspace crate enables since M64/T64.13; `dev-shape` runs it
+# with the feature.
+[[test]]
+name = "transition_shade"
+required-features = ["transitions"]
 
 # M63/T63.4: opacity is applied only under `opacity`; without it every case
 # would fail rather than skip. `dev-shape` runs it with the feature.

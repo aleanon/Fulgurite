@@ -1411,7 +1411,7 @@ pub const fn encode_mix(h: u32, p: u32) -> u32 {
 /// `lerp(base, dim(c, pressed_dim), p)` when `pressed_dim > 0`. At the
 /// four endpoint pairs (each level 0 or [`MIX_LEVELS`]) that is the bit
 /// path exactly, including "pressed with no `pressed_dim` shows the hover
-/// shade" (`crates/fulgurite-shell/tests/transition_shade.rs`). A
+/// shade" (`crates/fulgurite/tests/transition_shade.rs`). A
 /// settled level (bit 15 clear, whatever the fade above it) takes the bit path unchanged, so a tree
 /// that sets no `transition` draws today's frame.
 ///
