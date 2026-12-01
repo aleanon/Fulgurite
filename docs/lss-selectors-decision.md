@@ -25,6 +25,7 @@ and `shell/` is `crates/fulgurite-shell/src/`.
 | T62.5 | how the cascade orders and skips multi-part rules | **specificity is resolved when the sheet is built.** A sheet is in ascending specificity, stably, and the cascade walks it once per node in order. `include_lss!` and the run-time reader sort. A hand-written sheet out of order is refused when it is built | firmware_interactive +132 B (K4: 550 B); the simple-sheet cascade ×0.78–0.84 of today's |
 | T62.6 | a combinator across a `Repeat`/`List` row | **pass the arena owner's position into the arena cascade** (option a), so the chain continues from the template's root to the owner and up the main table | option (a) over (b): 0 B on every gated firmware, +36 to +56 B on the `alloc` tier (a record), +50 ns per template cascade; the chain matcher itself is +224 B (K4: 550 B); a descendant sheet ×1.42–1.49 (K62.2: 2×) |
 | T62.7 | `:state` on rows | **v1 is main-table nodes only**, split as planned: input states (T62.7a), then widget states (T62.7b). A state rule whose subject names only a row template is refused at build time | an arena's style row is per *template*, so a row's state cannot be a style without per-instance rows: 84 B × template nodes × materialized rows, against 84 B × template nodes today |
+| T64.15 | `:hovered` and `:selected` on rows (M64, Q11 (a)) | **colour-only rules on a row template's root, lowered to three looks per arena** that `Repeat` writes into the lit row's own state after its layout, by ring slot (§7) | no per-node byte; three one-node walks per arena cascade for a sheet that names a row state |
 
 Three owner questions are in §4, all answered on 2026-11-23. Two findings made on the way, both
 about gates, are in §5.
@@ -697,3 +698,151 @@ in the same commit), Q2 the other way (CSS behaviour), Q3 yes.*
   T62.0's firmware table matches byte for byte. T62.1 to T62.3 land
   first and may move it, and `just firmware-delta` against each task's
   parent is the reading.
+
+## 7. M64/T64.15 — state rules on rows
+
+*2026-12-01. The design record `docs/plan-lss-parity.md` T64.15 asks for
+before it is built (Q11 (a), the owner, 2026-11-28), written from the
+code at `acc30cc8`. It is the route §3.2's verdict named: a colour-only
+state rule on a row, lowered to what the widget already paints per row.
+Names that do not exist yet are in plain words (the header's rule).*
+
+### 7.1 The facts
+
+- **A row has per-instance state and a per-template style.** The arena
+  keeps one `Style` per template node (`Arena::ensure_style`) and one
+  `NodeState` per template node *per materialized row*
+  (`Arena::slice`). Colours reach paint through `NodeState` (`bg`, `fg`,
+  `border_color`), written by `ops::record_painted` when the row is laid
+  out. So a per-row colour needs no per-row style: it needs a write to
+  the row's own state after its layout, which is exactly what
+  `Repeat::layout` already does for the keyboard's row
+  (`states[slot * n].focused`, "written before the row lays out, since a
+  row resolves its look there").
+- **The rows' hover and selection are the widget's.** `Repeat` keeps
+  `hot` (the row under the pointer, only with `hover_rows`), `current`
+  (the chosen row) and `highlight` (the keyboard's, set by `Select`),
+  and paints each as a translucent tint over the row, from its own
+  `paint`. Those tints are the repeater's paint, so the journal charges a
+  tint change to the repeater's node, not to the row.
+- **The choosers have no row template.** `OptionList`, which
+  `PickList`, `Combobox` and `Menu` show, is one leaf that draws every
+  option itself (`crates/fulgurite-widgets/src/choose.rs`, "Why these do
+  not use `Repeat`"). There is no node a selector could name for one of
+  its rows, so **the plan's "the choosers" cannot be met by this
+  route**; recorded in the plan's T64.15 entry. `Select`'s rows are a
+  `Repeat` of `Row`, a `Button` of kind `selectrow`, so `Select` is
+  covered by covering `Repeat`.
+- **A template root can carry names.** A struct-level
+  `#[widget_class(..)]` puts classes on a derived row's root, and every
+  root has its kind; `#list > *` reaches it through the owner hop
+  (§2.3).
+- **The arena cascade already meets every state as unmet** (§3.3), and
+  it runs when a sheet, a palette, a `@media` composition or an
+  `@sheet` choice changes (each through `cascade_deep_with`, which
+  cascades every arena and then marks the whole tree), and for an arena
+  that is new (`cascade_arenas_marked`, `Driver::arenas_dirty`).
+
+### 7.2 The decisions
+
+1. **What a row rule is.** A rule whose subject compound holds
+   `:hovered`, `:selected` or both, and names a row template's root.
+   Nothing else in it may be a state: no state in an ancestor step, no
+   other state beside them. It may set only `background`, `color` and
+   `border-color`, by value or by palette role. Every other declaration
+   is refused at build time with the reason ("a row's look is per
+   template and painted per row; nothing else of a row's style is per
+   instance"). `:hovered` on a main-table node keeps its M62 meaning;
+   `:selected` names a row's state only.
+2. **Where the looks live: beside the arena's template style.** The
+   arena gains one more field, the row looks: three looks, for hovered,
+   selected, and both, each a presence flag and the three colours. Per
+   arena, which is per template: **no row instance and no node carries
+   any of it**, and K64.1's structs do not move. The handle the cascade
+   writes through (`ArenaMut`) gains an optional reference to it, which
+   only `Repeat` gives; `List`, `Dyn` and `Assembled` have no row state
+   and give none.
+3. **How a look is resolved: three one-node walks of the template's
+   root, in the sheet's order**, from the root's seed, after the
+   template's own cascade, each with one row state held on the root.
+   The holding is a field of the cascade's `Interaction` that the
+   matcher reads only for an arena's node 0 (alloc-only, so no firmware
+   links it). So specificity and order are CSS's exactly: a more
+   specific rule that names no state still beats a `:hovered` one, and
+   the look is what the root's three colours resolve to in that state. A
+   look is *present* when some rule naming a state matched in that walk,
+   so a sheet whose row rule sets the rest colour again still replaces
+   the widget's tint. Only for a sheet that names `:hovered` or
+   `:selected` at all (`Stylesheet::states`), so every other sheet pays
+   one flag test per arena cascade.
+4. **How a sheet change reaches a materialized row.** Every route that
+   can change a look runs `cascade_deep_with`, which re-resolves the
+   looks with the template's style, against the palette in force (so a
+   role in a row rule follows `Host::set_palette`), and then marks the
+   whole tree; a marked repeater lays every row out again, and each row
+   takes its look there (decision 5). A new arena is cascaded before its
+   first layout, as now. No other path writes a look.
+5. **How the widget picks rest, hovered or selected.** In
+   `Repeat::layout`, after each row's own layout has recorded the rest
+   colours, the row's state is read from the repeater (`hot` for
+   hovered, `current` for selected) **by data row**, and the look for
+   that state, if present, overwrites the row root's `bg`, `fg` and
+   `border_color` **in the row's ring slot** (`(first + k) % len`, the
+   slot `paint`, `hit` and the handlers read: M56's ring-index defect is
+   the shape this must not repeat). A disabled root takes no look. A row
+   that stops being lit is laid out again by the same mark that moved the
+   state, and its own layout writes the rest colours back. In `paint`,
+   the tint of a state that has a look is not drawn; the keyboard's tint
+   (`highlight`) stays the widget's.
+6. **The repeater tracks hover when a hover look exists**, as it does
+   with `hover_rows`: a `Hover` that moves `hot` is consumed, which marks
+   the repeater, so the move lays the rows out. `hover_rows`' other
+   effect, a row band that hits where its cells decline, comes with it,
+   because a row painted hovered must be the row under the pointer.
+7. **Damage is the row's.** The look is in the row root's own state, so
+   the journal sees two rows change (the one left and the one entered)
+   and charges each its own box. The tint it replaces was the repeater's
+   paint, charged to the repeater's whole box.
+8. **The readers.** `:selected` becomes a v1 state (a new `StateSet`
+   bit, bit 10). The shared lowering refuses, for both readers, a rule
+   naming `:selected` that is not a row rule by decision 1's shape (a
+   state in a step, another state beside it, a declaration that is not a
+   colour). `include_lss!`'s tree check, which alone knows the tree,
+   lets a row rule's subject names fall back to the row templates'
+   *roots* (a new `const` lookup beside `ArenaNames::contains`), refuses
+   a `:selected` rule whose subject names no row root, and keeps M62's
+   main-table-only refusal for every other state rule, with the colour
+   reason in its message when that is what failed. The run-time reader
+   cannot know which names are rows; a `:hovered` row rule with a
+   non-colour declaration that only the tree reveals is `W1010`'s
+   (decision 9).
+9. **The lint** visits an arena's root once more, with both row states
+   held, for an arena that has looks; a rule that matches only there is
+   a match, and reads only the three colours the root itself reads, so a
+   `width` in such a rule, or a `color` on a container root that paints
+   no text, is `Unread`.
+
+### 7.3 The gates, and the injections they must survive
+
+| gate | injection |
+|---|---|
+| hovering a row paints the rule's background on that row and on no other; moving to another moves it; leaving restores rest | apply the look to every slot |
+| selecting another row (`current`) moves the selected look | read `hot` for both states |
+| the journal's damage for a hover move is the two rows' boxes, 1.00×, printed beside the repeater's box; the widget's tint (no rule) is printed as the case the bound can exceed | paint the look from `paint` as the tint was |
+| a scrolled repeater (`first % len != 0`) paints the look on the row under the pointer | the plan's: look the row up by raw window position instead of ring slot |
+| a more specific rule naming no state beats the row rule; a rule with a palette role follows `set_palette` | apply the row rules over the rest style instead of walking in order |
+| `include_lss!` and `lss::load` lower the same row sheet to the same rules (`lss_parity.rs`); `:selected` with `width` is refused at `file:line:col` by both; a `:hovered` row rule with `width` is refused by the tree check | drop the colour check from the lowering |
+| `W1010` is silent on a row rule a `Repeat`'s root meets, and reports one on a `List`'s root | count no arena-root match |
+
+### 7.4 What it costs, and the kill rule
+
+No per-node storage (K64.1): the looks are per arena, and the
+`Interaction` field fits in its padding. On every layout of a repeater,
+one test per row; on every paint, one test per tint; on every arena
+cascade, one flag test, and three one-node walks for a sheet that names
+a row state. **K64.9** reads `grid` (a `Repeat` of 2,227 nodes) and the
+other T64.0 arms on instructions against the parent with no row rule,
+at most +2%, and the row-state frame's damage at the row's box. K64.3:
+the matcher's new branch and the look are `alloc`-only; the leaf
+firmwares link neither, and `firmware-delta` says what the `alloc`-tier
+ones pay.

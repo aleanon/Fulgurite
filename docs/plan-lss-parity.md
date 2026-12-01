@@ -1471,6 +1471,17 @@ ring-index defect is the shape to rule out).
 scrolled case paints the look on the wrong row, named.
 *Kill:* K64.9.
 
+*Design record, 2026-12-01:* `docs/lss-selectors-decision.md` §7. The
+looks live in the arena beside its template style, three per arena
+(hovered, selected, both), resolved by one-node walks of the template's
+root when the arena is cascaded; `Repeat` writes the lit row's look into
+that row's own state after its layout, by ring slot. **Where the plan
+was wrong:** the choosers (`PickList`, `Combobox`, `Menu`) have no row
+template. Their `OptionList` is one leaf that draws every option
+(`crates/fulgurite-widgets/src/choose.rs`, "Why these do not use
+`Repeat`"), so no selector can name one of its rows, and their tints stay
+the widget's. `Select` is covered through its `Repeat`.
+
 #### T64.16 — docs
 
 The book's styling chapter by anchor; the handoff's styling section,
