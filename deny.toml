@@ -32,16 +32,10 @@ ignore = [
     # `fonts` rasteriser), rustybuzz, and winit's sctk-adwaita window
     # decorations; none is ours to replace in place. Accepted 2026-09-25.
     { id = "RUSTSEC-2026-0192", reason = "ttf-parser: via fontdue, rustybuzz and winit's decorations; not ours to replace" },
-    # The gtk3 bindings are unmaintained. rfd's `gtk3` backend brings them,
-    # and only the window crate's default-off `dialogs` feature takes rfd.
-    # Re-measured in M92/T92.97 (D12, R-g-deps-10) over graphs that already
-    # carry a11y's or the tray's zbus, and the portal backend still costs
-    # several times gtk3's crates (the figures are beside `dialogs` in
-    # crates/fulgurite-winit/Cargo.toml), so gtk3 stays and these are
-    # accepted. Accepted 2026-11-20.
-    { id = "RUSTSEC-2024-0416", reason = "atk-sys (gtk3): the window crate's default-off `dialogs`, rfd's gtk3 backend, kept on measure (T92.97)" },
-    { id = "RUSTSEC-2024-0418", reason = "gdk-sys (gtk3): the window crate's default-off `dialogs`, rfd's gtk3 backend, kept on measure (T92.97)" },
-    { id = "RUSTSEC-2024-0420", reason = "gtk-sys (gtk3): the window crate's default-off `dialogs`, rfd's gtk3 backend, kept on measure (T92.97)" },
+    # The gtk3 bindings' three advisories (RUSTSEC-2024-0416, -0418, -0420),
+    # accepted 2026-11-20 for the window crate's default-off `dialogs`
+    # (rfd's gtk3 backend, kept on measure in M92/T92.97), were withdrawn
+    # from RustSec on 2026-08-14 and match nothing; removed 2026-12-01.
     # zvariant, zvariant_derive and zbus_names are unmaintained: zbus 6
     # folded them in (its `wire` module). zbus 5 arrives only through the
     # window crate's default-off `a11y` (accesskit_unix's AT-SPI) and `tray`
