@@ -188,7 +188,25 @@ Every kind that draws a border paints a fill (its seed declares
 `Fields::BACKGROUND_FILL`); a `background_fill` rule on any other kind is
 a `W1010` finding, and `scripts/check_fill_paint.sh` keeps the two calls
 paired. In `.lss` it is `background-fill: 1` — a bare number, not a
-length. What it cost per node is in `docs/results-embedded.md`
+length — or, since M64, the name of an entry in the file's own table:
+
+```text
+@fills {
+    hero: linear-gradient(90deg, $accent, #ffffff);
+    calm: radial-gradient(circle at 25% 75%, #000000, #ffffff 80%);
+}
+#banner { background-fill: hero; }
+```
+
+`include_lss_fills!("app.lss")` is that table as the `&'static [Fill]`
+`Program::fills` takes, and `background-fill: hero` is its index. CSS's
+two gradient functions, with what the renderer draws: an angle in `deg`
+or `turn` or `to <side>` (`90deg` runs left to right, the default is `to
+bottom`), a circle centred `at <x>% <y>%` out to the farthest corner, and
+two to four stops, each a colour, a token or a palette role with an
+optional position. A role stop keeps its role, so the fill follows the
+palette as a role-named `background` does. A name the table lacks is a
+build error. What a fill costs per node is in `docs/results-embedded.md`
 (M82/T82.3).
 
 ## The one thing that will trip you: kind names are not spelled alike
@@ -410,7 +428,7 @@ What v1 accepts:
   through `i18n::mirror_styles`; read by `Label` alone, so the sheet lint
   reports it on an editable or selectable text, whose caret is placed from
   the line's start), `background-fill` (a fill table index,
-  a bare number, `1`), `transition-duration` (how long the hover and
+  a bare number, `1`, or an `@fills` entry's name), `transition-duration` (how long the hover and
   press shade take to move, in `ms` or `s`, a multiple of 10 ms up to
   `2550ms`; `0ms`, the default, is instant; `0.15s` is `150ms`), `opacity` (a number from 0 to 1 or a
   percentage, `0.5` or `50%`, outside that range an error; it fades the

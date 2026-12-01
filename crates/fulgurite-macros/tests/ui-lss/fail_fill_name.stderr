@@ -1,0 +1,5 @@
+error: $DIR/tests/ui-lss/fail_fill_name.lss:4:27: `background-fill: heroo`: `heroo` names no fill; did you mean `hero`? the file's `@fills` has `hero`
+  --> tests/ui-lss/fail_fill_name.rs:13:52
+   |
+13 | const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "fail_fill_name.lss");
+   |                                                    ^^^^^^^^^^^^^^^^^^^^

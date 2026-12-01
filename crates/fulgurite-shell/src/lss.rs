@@ -122,6 +122,41 @@ pub fn load_theme_str(file: &str, src: &str, name: &str) -> Result<fulgurite::st
     Ok(theme.roles.iter().fold(base, |p, (r, c)| p.with(role(*r), colour(*c))))
 }
 
+/// The file's `@fills` table as [`Fill`](fulgurite::style::Fill)s — M64/T64.4:
+/// what `include_lss_fills!(path)` emits, as values, entry for entry. A
+/// file with no `@fills` is an error, as at build time; the whole file is
+/// lowered, so a mistake anywhere in it is one too.
+pub fn load_fills(path: impl AsRef<Path>) -> Result<Vec<fulgurite::style::Fill>, LssError> {
+    let path = path.as_ref();
+    let file = path.display().to_string();
+    let src = std::fs::read_to_string(path)
+        .map_err(|e| LssError { messages: vec![format!("{file}: cannot read: {e}")] })?;
+    load_fills_str(&file, &src)
+}
+
+/// [`load_fills`], from text already in hand. `file` is only for the
+/// messages.
+pub fn load_fills_str(file: &str, src: &str) -> Result<Vec<fulgurite::style::Fill>, LssError> {
+    use fulgurite::display::{GradShape, Stops};
+    let sheet = fulgurite_lss::compile(src)
+        .map_err(|errors| LssError { messages: errors.iter().map(|e| e.at(file)).collect() })?;
+    if sheet.fills.is_empty() {
+        return Err(LssError { messages: vec![format!("{file}: the file has no `@fills` table")] });
+    }
+    Ok(sheet
+        .fills
+        .iter()
+        .map(|f| fulgurite::style::Fill {
+            stops: Stops { at: f.at, color: f.color.map(colour), len: f.len },
+            roles: f.roles.map(|r| r.map(role)),
+            shape: match f.shape {
+                lower::Shape::Linear { angle } => GradShape::Linear { angle },
+                lower::Shape::Radial { center, radius } => GradShape::Radial { center, radius },
+            },
+        })
+        .collect())
+}
+
 fn rule(r: &lower::Rule) -> Rule {
     let selector = match r.selector.simple() {
         Some(Part::Id(s)) => Selector::Id(intern(s)),

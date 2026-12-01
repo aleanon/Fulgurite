@@ -1072,6 +1072,13 @@ had been written; mixing dimensions and any `%` inside it are build
 errors (a length `%` stays decided against, plan §4). `s` beside `ms`,
 `deg` and `turn` for T64.4's gradient angles (`docs/results-lss-parity.md`
 §8).
+**AMENDED 2026-12-01 (M64/T64.4):** a fill table is written in the
+sheet, `@fills { hero: linear-gradient(..); … }`, and lowers to the
+`Fill` literals a person writes (`include_lss_fills!`, and
+`lss::load_fills` at run time); `background-fill: hero` lowers to the
+entry's index, and a role stop keeps its role, so `Host::set_palette`
+re-resolves it. Nothing in the core changed; `background` is not
+overloaded (`docs/results-lss-parity.md` §9).
 
 **DECIDED 2026-09-24 (M36): a panic is caught, located and survived in
 development builds.** One guard, `Host::guard`, covers every path that

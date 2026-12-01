@@ -1,0 +1,9 @@
+/* M64/T64.4: a fill table written in the sheet, and a rule selecting
+   an entry by name. tests/lss_fills.rs holds it to a hand-written table. */
+@fills {
+    plain: linear-gradient(90deg, #c81e1e, #1e1ec8);
+    hero: radial-gradient(circle at 50% 50%, $accent, #1e1ec8);
+}
+#panel { width: 120px; height: 30px; background-fill: hero; }
+/* The button's colours are literal, so a palette swap can move only the fill. */
+#go { background: #c81e1e; color: #1e1ec8; border-color: #1e1ec8; }

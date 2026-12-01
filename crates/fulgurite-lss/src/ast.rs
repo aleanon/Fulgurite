@@ -4,7 +4,7 @@
 //! cascade here can apply: a rule has a list of selectors, each a
 //! compound of simple parts (M62/T62.5), and no nested rules -- the parser
 //! desugars those into the rules they stand for (M64/T64.2); the only
-//! at-rules are `@tokens`, `@sheet` and `@theme`.
+//! at-rules are `@tokens`, `@sheet`, `@theme` and `@fills`.
 //! Everything Lumen's grammar adds beyond that is refused by the parser
 //! with a message, not represented here.
 
@@ -39,6 +39,17 @@ pub enum Item {
     /// the program's own over a core palette or a theme defined above it
     /// (2026-11-23, `docs/plan-lss-selectors.md` T62.3).
     Theme(ThemeBlock),
+    /// `@fills { name: linear-gradient(..); … }` — M64/T64.4: the
+    /// program's fill table, each entry named, in order. A node selects an
+    /// entry with `background-fill: name`.
+    Fills(FillsBlock),
+}
+
+/// `@fills { … }`: one binding per entry, in table order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FillsBlock {
+    pub entries: Vec<Binding>,
+    pub span: Span,
 }
 
 /// `@theme name [extends base] { … }`: one binding per role it sets.

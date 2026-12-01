@@ -48,7 +48,7 @@ use quote::{quote, quote_spanned};
 use syn::parse::{Parse, ParseStream};
 use syn::{LitStr, Token, Type};
 
-use fulgurite_lss::lower::{Edges, Length, Rule, Theme, Val};
+use fulgurite_lss::lower::{Edges, FillEntry, Length, Rule, Shape, Theme, Val};
 use fulgurite_lss::ast::{Combinator, Part};
 
 /// `Tree, "path"`, an optional `, sheet`, and an optional
@@ -260,6 +260,118 @@ pub(crate) fn expand_theme(input: Ts2, invoker: Option<std::path::PathBuf>) -> T
         }},
         args.krate.as_ref(),
     )
+}
+
+/// `"path"` and an optional `, crate = path` — `include_lss_fills!`.
+struct FillsArgs {
+    path: LitStr,
+    krate: Option<syn::Path>,
+}
+
+impl Parse for FillsArgs {
+    fn parse(input: ParseStream) -> syn::Result<Self> {
+        let path: LitStr = input.parse()?;
+        let mut krate = None;
+        if input.peek(Token![,]) {
+            input.parse::<Token![,]>()?;
+            if input.peek(Token![crate]) {
+                input.parse::<Token![crate]>()?;
+                input.parse::<Token![=]>()?;
+                krate = Some(input.call(syn::Path::parse_mod_style)?);
+                if input.peek(Token![,]) {
+                    input.parse::<Token![,]>()?;
+                }
+            }
+        }
+        if !input.is_empty() {
+            return Err(input.error("`include_lss_fills!(\"file.lss\" [, crate = path])`"));
+        }
+        Ok(FillsArgs { path, krate })
+    }
+}
+
+/// **`include_lss_fills!("app.lss")`** — M64/T64.4: the file's `@fills`
+/// table as a `&'static [Fill]`, entry for entry, each a `Fill { stops,
+/// roles, shape }` literal, for `Program::fills`. A stop written as a
+/// palette role keeps its role, so the host re-resolves it on every
+/// palette change. A file with no `@fills` is an error: a program that
+/// asks for a table expects one. The whole file is lowered, and tracked,
+/// as `include_lss!`'s is.
+pub(crate) fn expand_fills(input: Ts2, invoker: Option<std::path::PathBuf>) -> Ts2 {
+    let args: FillsArgs = match syn::parse2(input) {
+        Ok(a) => a,
+        Err(e) => return e.to_compile_error(),
+    };
+    let written = args.path.value();
+    let span = args.path.span();
+    let base = invoker
+        .as_deref()
+        .and_then(|f| f.parent())
+        .map(|d| d.to_path_buf())
+        .or_else(|| std::env::var_os("CARGO_MANIFEST_DIR").map(Into::into))
+        .unwrap_or_default();
+    let path = base.join(&written);
+    let src = match std::fs::read_to_string(&path) {
+        Ok(s) => s,
+        Err(e) => {
+            let msg = format!(
+                "include_lss_fills!: cannot read `{written}` ({}): {e} -- the path is relative to the file \
+                 that invokes the macro",
+                path.display()
+            );
+            return theme_errors_in_place(vec![(span, msg)]);
+        }
+    };
+    let shown = shown_path(&path);
+    let sheet = match fulgurite_lss::compile(&src) {
+        Ok(s) => s,
+        Err(errors) => return theme_errors_in_place(errors.iter().map(|e| (span, e.at(&shown))).collect()),
+    };
+    if sheet.fills.is_empty() {
+        return theme_errors_in_place(vec![(span, format!("include_lss_fills!: {shown}: the file has no `@fills` table"))]);
+    }
+    let absolute = std::fs::canonicalize(&path).unwrap_or(path);
+    let absolute = absolute.to_string_lossy().into_owned();
+    let fills = sheet.fills.iter().map(fill);
+    crate::in_crate(
+        quote! {{
+            const _: &[u8] = ::core::include_bytes!(#absolute);
+            const __FULGURITE_FILLS: &[::fulgurite::style::Fill] = &[#(#fills),*];
+            __FULGURITE_FILLS
+        }},
+        args.krate.as_ref(),
+    )
+}
+
+/// One lowered `@fills` entry as the `Fill` literal a person writes.
+fn fill(f: &FillEntry) -> Ts2 {
+    let at = f.at.map(Literal::u8_suffixed);
+    let color = f.color.iter().map(|c| val(&Val::Color(*c)));
+    let roles = f.roles.iter().map(|r| match r {
+        Some(r) => {
+            let r = variant(quote!(Role), r.variant());
+            quote!(::core::option::Option::Some(#r))
+        }
+        None => quote!(::core::option::Option::None),
+    });
+    let len = Literal::u8_suffixed(f.len);
+    let shape = match f.shape {
+        Shape::Linear { angle } => {
+            let a = f32_lit(angle);
+            quote!(::fulgurite::display::GradShape::Linear { angle: #a })
+        }
+        Shape::Radial { center: [x, y], radius } => {
+            let (x, y, r) = (f32_lit(x), f32_lit(y), f32_lit(radius));
+            quote!(::fulgurite::display::GradShape::Radial { center: [#x, #y], radius: #r })
+        }
+    };
+    quote! {
+        ::fulgurite::style::Fill {
+            stops: ::fulgurite::display::Stops { at: [#(#at),*], color: [#(#color),*], len: #len },
+            roles: [#(#roles),*],
+            shape: #shape,
+        }
+    }
 }
 
 /// `Palette::<BASE>.with(Role::R, Color(..))…` for a lowered theme: its

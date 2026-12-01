@@ -27,6 +27,56 @@ pub struct Sheet {
     pub blocks: Vec<Block>,
     /// Each `@theme` block, lowered — M62/T62.3.
     pub themes: Vec<Theme>,
+    /// The `@fills` table, lowered, in order — M64/T64.4: entry `k` is
+    /// what `background-fill` index `k + 1` paints. Empty when the file
+    /// has no `@fills`.
+    pub fills: Vec<FillEntry>,
+}
+
+/// `fulgurite::display::MAX_STOPS`, mirrored: the most stops one fill
+/// holds, inline. `tests/lss_fills.rs` holds the two equal.
+pub const MAX_STOPS: usize = 4;
+
+/// The most entries a fill table may have: `background-fill` is a byte,
+/// and `0` is no fill.
+pub const MAX_FILLS: usize = 255;
+
+/// One `@fills` entry, lowered — M64/T64.4: `fulgurite::style::Fill`, field
+/// for field. `include_lss_fills!` emits it as a `const` and
+/// `fulgurite_shell::lss::load_fills` builds the same value at run time.
+///
+/// **A stop written as a palette role keeps the role** (`roles[k]`), and
+/// its `color[k]` is transparent until `Fill::resolve` writes the palette's
+/// colour in — so `Host::set_palette` re-resolves it, as it does a
+/// hand-written `Fill::role`. Slots past `len` hold offset 0 and the first
+/// stop's colour, `Stops::two`'s convention, so a two-stop entry equals the
+/// `Stops::two` a person writes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FillEntry {
+    /// The name `background-fill` selects it by.
+    pub name: String,
+    /// Each stop's offset, `0..=255` along the axis.
+    pub at: [u8; MAX_STOPS],
+    /// Each stop's colour as written; transparent for a role.
+    pub color: [[u8; 4]; MAX_STOPS],
+    /// Each stop's palette role, if it names one.
+    pub roles: [Option<Role>; MAX_STOPS],
+    /// How many stops there are, 2 to [`MAX_STOPS`].
+    pub len: u8,
+    pub shape: Shape,
+    pub span: Span,
+}
+
+/// `fulgurite::display::GradShape`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Shape {
+    /// Along the axis at `angle` radians, `0` running left to right and a
+    /// positive angle turning clockwise (towards the bottom): CSS's `90deg`
+    /// is `0`, its default `180deg` (`to bottom`) is π/2.
+    Linear { angle: f32 },
+    /// A circle from `center`, a fraction of the rect, to the farthest
+    /// corner (`radius` 1.0).
+    Radial { center: [f32; 2], radius: f32 },
 }
 
 /// `@theme name [extends base] { role: colour; … }`, lowered — M62/T62.3:
@@ -407,7 +457,7 @@ impl Takes {
             Takes::Number => "a bare number, like `600` or `0.5`",
             Takes::Opacity => "a number from 0 to 1 or a percentage, like `0.5` or `50%`",
             Takes::Byte => "a whole number of px from 0 to 255, like `2px`",
-            Takes::Index => "a whole number from 0 to 255, no unit, like `1`",
+            Takes::Index => "a whole number from 0 to 255, no unit, like `1`, or the name of an `@fills` entry",
             Takes::Colour => {
                 "a colour: `#rrggbb`, `#rrggbbaa`, `rgb(..)`, `rgba(..)`, `oklch(..)`, `color(..)`, or a palette role like `$accent`"
             }
@@ -615,7 +665,18 @@ pub fn compile(src: &str) -> Result<Sheet, Vec<Error>> {
 
 /// Lower a parsed stylesheet.
 pub fn lower(sheet: &ast::Stylesheet) -> Result<Sheet, Vec<Error>> {
-    let mut cx = Lower { tokens: HashMap::new(), errors: Vec::new() };
+    // M64/T64.4: the fill table's names first, as the tokens are, so a
+    // rule may name an entry defined below it.
+    let fill_names: Vec<&str> = sheet
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            Item::Fills(b) => Some(b.entries.iter().map(|e| e.name.as_str())),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    let mut cx = Lower { tokens: HashMap::new(), errors: Vec::new(), fill_names };
     // Tokens first, wherever they are written: a rule may use a token
     // defined below it.
     for item in &sheet.items {
@@ -625,7 +686,7 @@ pub fn lower(sheet: &ast::Stylesheet) -> Result<Sheet, Vec<Error>> {
             }
         }
     }
-    let mut out = Sheet { base: Vec::new(), blocks: Vec::new(), themes: Vec::new() };
+    let mut out = Sheet { base: Vec::new(), blocks: Vec::new(), themes: Vec::new(), fills: Vec::new() };
     // Every theme the file defines, for a base named before it is defined;
     // and the ones lowered so far, which are the only ones a theme may
     // extend (`None` for one that failed, whose errors are already said).
@@ -664,6 +725,23 @@ pub fn lower(sheet: &ast::Stylesheet) -> Result<Sheet, Vec<Error>> {
                     out.themes.push(theme.clone());
                 }
                 above.push((&t.name, theme));
+            }
+            Item::Fills(b) => {
+                for (k, e) in b.entries.iter().enumerate() {
+                    if k == MAX_FILLS {
+                        cx.err(
+                            e.span,
+                            format!(
+                                "`@fills` has more than {MAX_FILLS} entries: `background-fill` is a byte, and `0` \
+                                 is no fill"
+                            ),
+                        );
+                        break;
+                    }
+                    if let Some(f) = cx.fill(e) {
+                        out.fills.push(f);
+                    }
+                }
             }
             Item::Tokens(_) => {}
         }
@@ -782,6 +860,8 @@ impl Sheet {
 struct Lower<'a> {
     tokens: HashMap<&'a str, &'a ast::Binding>,
     errors: Vec<Error>,
+    /// The `@fills` entries' names, in table order (M64/T64.4).
+    fill_names: Vec<&'a str>,
 }
 
 impl<'a> Lower<'a> {
@@ -1058,6 +1138,23 @@ impl<'a> Lower<'a> {
             }
             Resolved::Failed => return Vec::new(),
         };
+        // M64/T64.4: a fill table index by the entry's name.
+        if let (Takes::Index, Value::Keyword(k)) = (prop.takes, &value) {
+            return match self.fill_names.iter().position(|n| n == k) {
+                Some(i) => vec![Setter { method: prop.setter, value: Val::U8(i as u8 + 1) }],
+                None => {
+                    let msg = if self.fill_names.is_empty() {
+                        format!("`{}: {k}`: `{k}` names no fill -- the file has no `@fills` table", prop.name)
+                    } else {
+                        let hint = did_you_mean(k, &self.fill_names).map(|n| format!("did you mean `{n}`? ")).unwrap_or_default();
+                        let have: Vec<String> = self.fill_names.iter().map(|n| format!("`{n}`")).collect();
+                        format!("`{}: {k}`: `{k}` names no fill; {hint}the file's `@fills` has {}", prop.name, have.join(", "))
+                    };
+                    self.err(d.value_span, msg);
+                    Vec::new()
+                }
+            };
+        }
         // M62/T62.2: a colour function, evaluated here, with its own
         // refusals (`colour.rs`).
         if let (Takes::Colour, Value::Function(name, args)) = (prop.takes, &value) {
@@ -1167,7 +1264,203 @@ impl<'a> Lower<'a> {
     }
 }
 
-impl Lower<'_> {
+impl<'a> Lower<'a> {
+    /// One `@fills` entry — M64/T64.4: `linear-gradient([<angle> | to
+    /// <side>,] <stop>, <stop>[, …])` or `radial-gradient([circle] [at
+    /// <x>% <y>%,] <stop>, …)`, CSS's two functions with what the core can
+    /// draw: two to [`MAX_STOPS`] stops, a stop a colour, a palette role or
+    /// a token, optionally followed by its position in `%`; a circle and
+    /// never an ellipse; a side and never a corner, whose angle depends on
+    /// the box. Every refusal names the entry.
+    fn fill(&mut self, b: &'a ast::Binding) -> Option<FillEntry> {
+        let name = b.name.as_str();
+        let (kind, args) = match &b.value {
+            Value::Function(f, args) if f == "linear-gradient" || f == "radial-gradient" => (f.as_str(), args),
+            other => {
+                self.err(
+                    b.span,
+                    format!("`@fills` entry `{name}` takes `linear-gradient(..)` or `radial-gradient(..)`, not `{other}`"),
+                );
+                return None;
+            }
+        };
+        let mut args: &[Value] = args;
+        let shape = if kind == "linear-gradient" {
+            match args.first().map(|a| self.direction(a, b.span, name)) {
+                Some(Some(Ok(deg))) => {
+                    args = &args[1..];
+                    Shape::Linear { angle: ((deg - 90.0) * core::f64::consts::PI / 180.0) as f32 }
+                }
+                Some(Some(Err(()))) => return None,
+                // CSS's default, `to bottom`.
+                _ => Shape::Linear { angle: (90.0 * core::f64::consts::PI / 180.0) as f32 },
+            }
+        } else {
+            match args.first().map(radial_shape) {
+                Some(Some(Ok(center))) => {
+                    args = &args[1..];
+                    Shape::Radial { center, radius: 1.0 }
+                }
+                Some(Some(Err(m))) => {
+                    self.err(b.span, format!("`@fills` entry `{name}`: {m}"));
+                    return None;
+                }
+                _ => Shape::Radial { center: [0.5, 0.5], radius: 1.0 },
+            }
+        };
+        if !(2..=MAX_STOPS).contains(&args.len()) {
+            self.err(
+                b.span,
+                format!(
+                    "`@fills` entry `{name}` has {} stops: a fill takes 2 to {MAX_STOPS}, which the core stores inline",
+                    args.len()
+                ),
+            );
+            return None;
+        }
+        let mut color = [[0u8; 4]; MAX_STOPS];
+        let mut roles = [None; MAX_STOPS];
+        let mut pos: Vec<Option<f64>> = Vec::new();
+        for (k, a) in args.iter().enumerate() {
+            let (c, p) = match a {
+                Value::List(items) if items.len() == 2 => (&items[0], Some(&items[1])),
+                one => (one, None),
+            };
+            match self.stop_colour(c, b.span, name) {
+                Some(Ok(rgba)) => color[k] = rgba,
+                Some(Err(role)) => roles[k] = Some(role),
+                None => return None,
+            }
+            pos.push(match p {
+                None => None,
+                Some(p) => {
+                    let mut failed = false;
+                    let prop = Property { name: "@fills", setter: "", role_setter: None, takes: Takes::Number };
+                    let p = self.substitute(p, b.span, &prop, &mut failed);
+                    if failed {
+                        return None;
+                    }
+                    match &p {
+                        Value::Number(n, Unit::Percent) => match n.parse::<f64>() {
+                            Ok(x) if (0.0..=100.0).contains(&x) => Some(x),
+                            _ => {
+                                self.err(b.span, format!("`@fills` entry `{name}`: a stop's position is from 0% to 100%, not `{p}`"));
+                                return None;
+                            }
+                        },
+                        other => {
+                            self.err(b.span, format!("`@fills` entry `{name}`: a stop is a colour and an optional position in `%`, not `{other}`"));
+                            return None;
+                        }
+                    }
+                }
+            });
+        }
+        // CSS's positions: the first at 0% and the last at 100% unless
+        // written, and a run of unwritten ones spread evenly between the
+        // written ones around it.
+        let n = pos.len();
+        pos[0] = pos[0].or(Some(0.0));
+        pos[n - 1] = pos[n - 1].or(Some(100.0));
+        let mut k = 1;
+        while k < n {
+            if pos[k].is_none() {
+                let start = k - 1;
+                let end = (k..n).find(|&j| pos[j].is_some()).expect("the last is set");
+                let (a, z) = (pos[start].expect("set"), pos[end].expect("set"));
+                for (j, p) in pos.iter_mut().enumerate().take(end).skip(k) {
+                    *p = Some(a + (z - a) * (j - start) as f64 / (end - start) as f64);
+                }
+                k = end;
+            }
+            k += 1;
+        }
+        let pos: Vec<f64> = pos.into_iter().map(|p| p.expect("every position is set")).collect();
+        if pos.windows(2).any(|w| w[1] < w[0]) {
+            self.err(b.span, format!("`@fills` entry `{name}`: its stops' positions go backwards, {pos:?} %"));
+            return None;
+        }
+        let mut at = [0u8; MAX_STOPS];
+        for (k, p) in pos.iter().enumerate() {
+            at[k] = (p / 100.0 * 255.0).round() as u8;
+        }
+        for k in n..MAX_STOPS {
+            color[k] = color[0];
+        }
+        Some(FillEntry { name: name.to_string(), at, color, roles, len: n as u8, shape, span: b.span })
+    }
+
+    /// A linear gradient's first argument, if it is a direction: its CSS
+    /// angle in degrees. `None` when it is not one (it is a stop), `Err`
+    /// when it is one and is refused (said already).
+    fn direction(&mut self, a: &Value, span: Span, name: &str) -> Option<Result<f64, ()>> {
+        let side = |w: &str| match w {
+            "top" => Some(0.0),
+            "right" => Some(90.0),
+            "bottom" => Some(180.0),
+            "left" => Some(270.0),
+            _ => None,
+        };
+        match a {
+            Value::List(items) if matches!(items.first(), Some(Value::Keyword(k)) if k == "to") => {
+                let words: Vec<&str> = items[1..].iter().filter_map(|i| keyword(i)).collect();
+                Some(match (words.as_slice(), items.len()) {
+                    ([w], 2) if side(w).is_some() => Ok(side(w).expect("a side")),
+                    _ => {
+                        self.err(
+                            span,
+                            format!(
+                                "`@fills` entry `{name}`: `{a}` -- a direction is `to top`, `to right`, `to bottom` or \
+                                 `to left`; a corner's angle depends on the box's size, so write an angle"
+                            ),
+                        );
+                        Err(())
+                    }
+                })
+            }
+            Value::Number(_, Unit::Deg | Unit::Turn) | Value::Calc(_) => {
+                let mut failed = false;
+                let prop = Property { name: "@fills", setter: "", role_setter: None, takes: Takes::Number };
+                let v = self.substitute(a, span, &prop, &mut failed);
+                if failed {
+                    return Some(Err(()));
+                }
+                Some(match &v {
+                    Value::Number(n, Unit::Deg) => n.parse::<f64>().map_err(|_| ()),
+                    Value::Number(n, Unit::Turn) => n.parse::<f64>().map(|t| t * 360.0).map_err(|_| ()),
+                    other => {
+                        self.err(span, format!("`@fills` entry `{name}`: an angle is in `deg` or `turn`, not `{other}`"));
+                        Err(())
+                    }
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// A stop's colour: `Ok` a colour, `Err` a palette role; `None` when
+    /// refused (said already). A `$token` is its value.
+    fn stop_colour(&mut self, c: &Value, span: Span, name: &str) -> Option<Result<[u8; 4], Role>> {
+        let prop = Property { name: "@fills", setter: "", role_setter: None, takes: Takes::Colour };
+        let value = match self.resolve(c, span, &prop) {
+            Resolved::Role(r) => return Some(Err(r)),
+            Resolved::Failed => return None,
+            Resolved::Value(v) => v,
+        };
+        let colour = match &value {
+            Value::Color(c) => Ok(*c),
+            Value::Function(f, args) if crate::colour::is_colour_function(f) => crate::colour::evaluate(f, args),
+            other => Err(format!("a stop is a colour, a palette role or a token holding a colour, not `{other}`")),
+        };
+        match colour {
+            Ok(c) => Some(Ok(c)),
+            Err(m) => {
+                self.err(span, format!("`@fills` entry `{name}`: {m}"));
+                None
+            }
+        }
+    }
+
     /// `c` with every `$token` replaced by its value, which must be a
     /// number or a `calc(..)` itself. An `Err` with an empty message has
     /// been reported already.
@@ -1199,6 +1492,37 @@ impl Lower<'_> {
                 }
             }
         }
+    }
+}
+
+/// A radial gradient's first argument, if it is a shape: the centre as
+/// fractions of the rect. `None` when it is a stop.
+fn radial_shape(a: &Value) -> Option<Result<[f32; 2], String>> {
+    let items: Vec<&Value> = match a {
+        Value::List(items) => items.iter().collect(),
+        one => vec![one],
+    };
+    let first = keyword(items[0])?;
+    if !matches!(first, "circle" | "at" | "ellipse") {
+        return None;
+    }
+    if items.iter().any(|i| keyword(i) == Some("ellipse")) || first == "ellipse" {
+        return Some(Err("`ellipse`: the core draws a circle to the farthest corner, so write `circle` or nothing".into()));
+    }
+    let rest = if first == "circle" { &items[1..] } else { &items[..] };
+    match rest {
+        [] => Some(Ok([0.5, 0.5])),
+        [at, xy @ ..] if keyword(at) == Some("at") => {
+            let pct = |v: &Value| match v {
+                Value::Number(n, Unit::Percent) => n.parse::<f32>().ok().filter(|x| (0.0..=100.0).contains(x)).map(|x| x / 100.0),
+                _ => None,
+            };
+            match xy {
+                [x, y] if pct(x).is_some() && pct(y).is_some() => Some(Ok([pct(x)?, pct(y)?])),
+                _ => Some(Err(format!("`{a}`: a centre is `at <x>% <y>%`, each from 0% to 100%"))),
+            }
+        }
+        _ => Some(Err(format!("`{a}`: a shape is `circle`, `at <x>% <y>%` or `circle at <x>% <y>%`"))),
     }
 }
 

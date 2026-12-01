@@ -184,6 +184,7 @@ impl Parser {
         let mut items = Vec::new();
         let mut sheets: Vec<(String, Span)> = Vec::new();
         let mut themes: Vec<(String, Span)> = Vec::new();
+        let mut fills: Option<Span> = None;
         while !self.eof() {
             let before = self.pos;
             if let Tk::At(kw) = self.cur().clone() {
@@ -218,6 +219,27 @@ impl Parser {
                             }
                         }
                     }
+                    // M64/T64.4: one table a file.
+                    "fills" => {
+                        let span = self.span();
+                        self.bump();
+                        if self.expect_open("`@fills`") {
+                            let entries = self.bindings("fill", "");
+                            match fills {
+                                Some(first) => {
+                                    let msg = format!(
+                                        "`@fills` is defined twice (first at {}:{}): a file has one fill table",
+                                        first.line, first.col
+                                    );
+                                    self.err(span, msg);
+                                }
+                                None => {
+                                    fills = Some(span);
+                                    items.push(Item::Fills(FillsBlock { entries, span }));
+                                }
+                            }
+                        }
+                    }
                     _ => self.refuse_at_rule(&kw),
                 }
             } else if matches!(self.cur(), Tk::RBrace) {
@@ -244,7 +266,7 @@ impl Parser {
             "media" | "keyframes" => format!(
                 "`@{kw}` is not in v1: it needs cascade machinery this framework does not have ({SCOPE})"
             ),
-            _ => format!("unknown at-rule `@{kw}`: v1 has `@tokens`, `@sheet` and `@theme`"),
+            _ => format!("unknown at-rule `@{kw}`: v1 has `@tokens`, `@sheet`, `@theme` and `@fills`"),
         };
         self.err(span, msg);
         self.bump();
@@ -374,7 +396,7 @@ impl Parser {
             if let Tk::At(kw) = self.cur().clone() {
                 let s = self.span();
                 match kw.as_str() {
-                    "tokens" | "sheet" | "theme" => {
+                    "tokens" | "sheet" | "theme" | "fills" => {
                         self.err(s, format!("`@{kw}` belongs at the top level, not inside `@sheet {name}`"));
                         self.bump();
                         self.skip_statement();
@@ -1151,6 +1173,13 @@ impl core::fmt::Display for Stylesheet {
                     writeln!(f, "@sheet {} {{", s.name)?;
                     for r in &s.rules {
                         rule(f, r, "    ")?;
+                    }
+                    writeln!(f, "}}")?;
+                }
+                Item::Fills(b) => {
+                    writeln!(f, "@fills {{")?;
+                    for e in &b.entries {
+                        writeln!(f, "    {}: {};", e.name, e.value)?;
                     }
                     writeln!(f, "}}")?;
                 }

@@ -1175,7 +1175,6 @@ fn t64_3_every_calc_form_and_refusal() {
 /// takes an entry's name. A name the table lacks is refused at build
 /// time, naming the table.
 #[test]
-#[ignore = "T64.4: `@fills` is an unknown at-rule today"]
 fn t64_4_a_fill_table_is_named_in_the_sheet() {
     let s = compile(
         "@fills { hero: linear-gradient(90deg, $accent, #ffffff); calm: linear-gradient(0deg, #000000, #ffffff); }\n\
@@ -1188,6 +1187,87 @@ fn t64_4_a_fill_table_is_named_in_the_sheet() {
     let e = compile("@fills { hero: linear-gradient(90deg, #000000, #ffffff); }\n#a { background-fill: nope; }").expect_err("nope");
     assert!(e.iter().any(|e| e.msg.contains("`nope`") && e.msg.contains("hero")), "{:?}", e.iter().map(|e| &e.msg).collect::<Vec<_>>());
     t64_refused_for_its_reason("@fills { hero: linear-gradient(90deg, #000000, #ffffff); }\n#a { background-fill: nope; }", &["unknown at-rule `@fills`"]);
+}
+
+/// T64.4, the entries field by field: the angle's mapping onto the
+/// core's (CSS's `90deg` runs left to right, the core's `0`), `turn`, `to
+/// <side>` and the default, CSS's stop positions filled in, a role stop
+/// kept as its role, a token stop, a colour function, the radial forms,
+/// a name used above its table, and each refusal by its reason.
+#[test]
+fn t64_4_every_fill_form_lowers_field_by_field() {
+    use crate::lower::{FillEntry, Shape};
+    let s = lowered(
+        "#a { background-fill: d; }\n\
+         @tokens { ink: #102030; }\n\
+         @fills {\n\
+           a: linear-gradient(90deg, #000000, #ffffff);\n\
+           b: linear-gradient(0.5turn, $accent, $ink 25%, rgb(255 0 0), #00ff00);\n\
+           c: linear-gradient(#000000, #ffffff);\n\
+           d: linear-gradient(to left, #000000 10%, #ffffff 90%);\n\
+           e: radial-gradient(#000000, #ffffff);\n\
+           f: radial-gradient(circle at 25% 75%, #000000, #ffffff);\n\
+         }",
+    );
+    let pi = core::f64::consts::PI;
+    let angles: Vec<String> = s.fills.iter().map(|f| format!("{}: {:?}", f.name, f.shape)).collect();
+    println!("{angles:?}");
+    let k = [0u8, 0, 0, 255];
+    let w = [255u8, 255, 255, 255];
+    let entry = |name: &str, at, color, roles, len, shape| FillEntry { name: name.into(), at, color, roles, len, shape, span: s.fills[0].span };
+    let want = [
+        entry("a", [0, 255, 0, 0], [k, w, k, k], [None; 4], 2, Shape::Linear { angle: 0.0 }),
+        entry(
+            "b",
+            [0, 64, 159, 255], // 0%, 25%, then 62.5% halfway to 100%
+            [[0, 0, 0, 0], [0x10, 0x20, 0x30, 255], [255, 0, 0, 255], [0, 255, 0, 255]],
+            [Some(Role::Accent), None, None, None],
+            4,
+            Shape::Linear { angle: (pi / 2.0) as f32 },
+        ),
+        entry("c", [0, 255, 0, 0], [k, w, k, k], [None; 4], 2, Shape::Linear { angle: (pi / 2.0) as f32 }),
+        entry("d", [26, 230, 0, 0], [k, w, k, k], [None; 4], 2, Shape::Linear { angle: (pi * 180.0 / 180.0) as f32 }),
+        entry("e", [0, 255, 0, 0], [k, w, k, k], [None; 4], 2, Shape::Radial { center: [0.5, 0.5], radius: 1.0 }),
+        entry("f", [0, 255, 0, 0], [k, w, k, k], [None; 4], 2, Shape::Radial { center: [0.25, 0.75], radius: 1.0 }),
+    ];
+    assert_eq!(s.fills.len(), want.len());
+    for (got, want) in s.fills.iter().zip(&want) {
+        let got = FillEntry { span: s.fills[0].span, ..got.clone() };
+        assert_eq!(&got, want, "entry `{}`", want.name);
+    }
+    assert_eq!(s.base[0].setters, [set("background_fill", Val::U8(4))], "a name used above its table");
+    // A number still selects an entry, as before T64.4.
+    assert_eq!(lowered("#a { background-fill: 3; }").base[0].setters, [set("background_fill", Val::U8(3))]);
+    for (src, says) in [
+        ("#a { background-fill: hero; }", "the file has no `@fills` table"),
+        ("@fills { a: linear-gradient(90deg, #000000, #ffffff); }\n#a { background-fill: b; }", "the file's `@fills` has `a`"),
+        ("@fills { a: conic-gradient(#000000, #ffffff); }", "takes `linear-gradient(..)` or `radial-gradient(..)`"),
+        ("@fills { a: linear-gradient(90deg, #000000); }", "has 1 stops: a fill takes 2 to 4"),
+        ("@fills { a: linear-gradient(#000000, #111111, #222222, #333333, #444444); }", "has 5 stops"),
+        ("@fills { a: linear-gradient(to top right, #000000, #ffffff); }", "a corner's angle depends on the box's size"),
+        ("@fills { a: linear-gradient(90px, #000000, #ffffff); }", "a stop is a colour, a palette role or a token"),
+        ("@fills { a: linear-gradient(#000000 60%, #ffffff 40%); }", "positions go backwards"),
+        ("@fills { a: linear-gradient(#000000 120%, #ffffff); }", "from 0% to 100%"),
+        ("@fills { a: radial-gradient(ellipse, #000000, #ffffff); }", "`ellipse`"),
+        ("@fills { a: radial-gradient(at center, #000000, #ffffff); }", "a centre is `at <x>% <y>%`"),
+        ("@fills { a: #000000; }", "takes `linear-gradient(..)`"),
+        ("@fills { a: linear-gradient(#000000, #ffffff); }\n@fills { b: linear-gradient(#000000, #ffffff); }", "`@fills` is defined twice"),
+        ("@fills { a: linear-gradient(#000000, #ffffff); a: linear-gradient(#000000, #ffffff); }", "fill `a` is defined twice"),
+        ("@sheet s { @fills { a: linear-gradient(#000000, #ffffff); } }", "`@fills` belongs at the top level"),
+    ] {
+        let e = compile(src).expect_err(src);
+        assert!(e.iter().any(|e| e.msg.contains(says)), "{src}: refused, but not saying {says:?}: {:?}", e.iter().map(|e| e.at("t.lss")).collect::<Vec<_>>());
+    }
+    // 255 entries fit, 256 do not.
+    let table = |n: usize| format!("@fills {{ {} }}", (0..n).map(|i| format!("f{i}: linear-gradient(#000000, #ffffff);")).collect::<String>());
+    assert_eq!(lowered(&table(255)).fills.len(), 255);
+    let e = compile(&table(256)).expect_err("256 entries");
+    assert!(e.iter().any(|e| e.msg.contains("more than 255 entries")), "{:?}", e.iter().map(|e| &e.msg).collect::<Vec<_>>());
+    // The print round trip keeps the table.
+    let (sheet, errs) = parse("@fills { a: linear-gradient(90deg, $accent, #ffffff 40%); }");
+    assert!(errs.is_empty());
+    let printed = sheet.to_string();
+    assert_eq!(ok(&printed).to_string(), printed);
 }
 
 /// T64.5 (Q9, answered yes): an `!important` declaration beats a later,

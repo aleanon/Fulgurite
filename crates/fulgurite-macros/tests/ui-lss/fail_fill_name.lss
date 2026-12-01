@@ -1,0 +1,4 @@
+@fills {
+    hero: linear-gradient(90deg, $accent, #ffffffff);
+}
+#title { background-fill: heroo; }

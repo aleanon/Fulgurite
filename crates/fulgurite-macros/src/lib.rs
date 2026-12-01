@@ -129,6 +129,14 @@ pub fn include_lss_theme(input: TokenStream) -> TokenStream {
     lss::expand_theme(input.into(), proc_macro::Span::call_site().local_file()).into()
 }
 
+/// `include_lss_fills!("file.lss" [, crate = path])` — the file's `@fills`
+/// table as a `&'static [Fill]` (M64/T64.4). The user's page is
+/// `fulgurite::include_lss_fills`'s rustdoc.
+#[proc_macro]
+pub fn include_lss_fills(input: TokenStream) -> TokenStream {
+    lss::expand_fills(input.into(), proc_macro::Span::call_site().local_file()).into()
+}
+
 #[proc_macro_derive(StaticTree, attributes(widget, widget_id, widget_class))]
 pub fn derive_static_tree(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);

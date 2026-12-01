@@ -356,6 +356,32 @@ pub use fulgurite_macros::include_lss;
 #[cfg(feature = "derive")]
 pub use fulgurite_macros::include_lss_theme;
 
+/// **A `.lss` file's `@fills` table as a `&'static [Fill]`** — M64/T64.4
+/// (`docs/plan-lss-parity.md`), for `Program::fills`.
+///
+/// ```text
+/// const FILLS: &[Fill] = include_lss_fills!("../app.lss");
+/// // application(boot).fills(FILLS)
+/// ```
+///
+/// `@fills { hero: linear-gradient(90deg, $accent, #ffffff); calm: radial-gradient(circle at 25% 75%, #000000, #ffffff 80%); }`
+/// is a table of two [`Fill`](style::Fill)s, in order, and a rule selects
+/// one by name, `background-fill: hero`, which lowers to its index (entry
+/// `k` is index `k + 1`; a number still works). CSS's two functions, with
+/// what the core draws: an angle in `deg` or `turn` or `to <side>` (CSS's
+/// `90deg` runs left to right; the default is `to bottom`), a circle
+/// centred `at <x>% <y>%` reaching the farthest corner, and two to four
+/// stops, each a colour, a token or a palette role, with an optional
+/// position in `%`, spread as CSS spreads the unwritten ones. **A role
+/// stop keeps its role**, so the host re-resolves it whenever the palette
+/// changes, as a hand-written [`Fill::role`](style::Fill::role). A name a
+/// rule uses that the table lacks is a build error naming the table's
+/// entries; a file with no `@fills` is an error here. The path, the
+/// tracking and the errors are [`include_lss!`]'s, and `crate = path` is
+/// its last argument in the same way.
+#[cfg(feature = "derive")]
+pub use fulgurite_macros::include_lss_fills;
+
 /// **What `#[derive(Reloadable)]` expands through** — M49/T49.9, R5-F8.
 ///
 /// The derive and its `#[reload(..)]` attribute are always registered, so

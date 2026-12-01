@@ -1,6 +1,6 @@
 # M64 — `.lss` parity: the last step towards Lumen's feature set
 
-> **The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2 and T64.3 built 2026-12-01, K64.4 holding (§7 and §8 there). Written 2026-11-28 against `38b68627`**, on the
+> **The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2, T64.3 and T64.4 built 2026-12-01, K64.4 holding (§7–§9 there). Written 2026-11-28 against `38b68627`**, on the
 > owner's request of the same day, after M62 (`docs/plan-lss-selectors.md`,
 > closed at `37d8f21a`) and M63 (`docs/plan-style-capabilities.md`, closed
 > at `2bd17701`) closed green. This is the fourth of four steps towards
@@ -650,6 +650,50 @@ table lacks is refused at build time.
 *Injection:* lower a role stop as its resolved colour; the palette-change
 test reads the old stop.
 *Kill:* K64.4.
+
+**Built 2026-12-01** (the figures are `docs/results-lss-parity.md` §9):
+
+- **The syntax.** `@fills { name: <gradient>; … }`, one table a file, at
+  the top level; each entry is CSS's `linear-gradient([<angle> | to
+  <side>,] <stops>)` or `radial-gradient([circle] [at <x>% <y>%,]
+  <stops>)`, with what the core draws: an angle in `deg` or `turn`
+  (T64.3's units), mapped onto `GradShape::Linear`'s convention (CSS's
+  `90deg`, left to right, is the core's `0`; the default `to bottom` is
+  π/2); a circle to the farthest corner, never an ellipse; a side and
+  never a corner, whose CSS angle depends on the box; two to four stops
+  (`MAX_STOPS`), each a colour, a token or a palette role with an
+  optional `%` position, unwritten positions spread as CSS spreads them.
+  Every refusal names the entry and why (fifteen, in
+  `t64_4_every_fill_form_lowers_field_by_field`). At most 255 entries, a
+  byte's worth with `0` meaning none.
+- **The lowering is `lower::FillEntry`, `Fill` field for field**, emitted
+  by **`include_lss_fills!("app.lss")`**, a third macro beside
+  `include_lss!` and `include_lss_theme!` (a table is not a rule, and
+  `Program::fills` takes its own `&'static [Fill]`), and built at run time
+  by `lss::load_fills`. A role stop keeps its role and a transparent
+  colour until `Fill::resolve` writes the palette's in; slots past the
+  last stop hold `Stops::two`'s convention, so a two-stop entry equals the
+  hand-written `Stops::two`. `background-fill: name` lowers to the index;
+  a number still works, so a table installed from Rust is unaffected.
+  **Not built:** the live window does not re-read the table when the file
+  is saved, as it re-reads rules: `Program::fills` takes a `'static`
+  table, and a live one is a new mechanism the plan did not ask for.
+- **The gates.** `t64_4` un-ignored; `t64_4_every_fill_form_lowers_field_by_field`;
+  `crates/fulgurite-shell/tests/lss_fills.rs`: both readers' tables equal
+  `tests/fill.rs`'s hand-written one field by field (and
+  `lower::MAX_STOPS` the core's), the rules agree both ways, and **a role
+  stop follows `set_palette` in a rendered frame** — the sheet's `#panel`
+  paints `hero`, whose first stop is `$accent`, `LIGHT`'s accent and then
+  `DARK`'s; `fail_fill_name` refuses an unknown name at build time,
+  naming the table's entries.
+  *Red:* the plan's injection, a role stop lowered as `LIGHT`'s accent:
+  the rendered test reads stop 0 `Color(49, 92, 222)` after `set_palette(DARK)`
+  against the wanted `Color(99, 140, 255)` ("the role stop did not follow
+  the palette"), the field-by-field test fails on entry 1's stops
+  (`[49, 92, 222]` against transparent), and the lowering's own test on
+  entry `b`.
+- **K64.4 holds**: every firmware byte-identical, K2 +9 ms (tally) /
+  +51 ms (showcase).
 
 #### T64.5 — `!important` (only if Q9 is answered yes)
 
