@@ -1991,7 +1991,7 @@ impl StateSet {
 /// ([`Classes::state`]); the application writes it with `#[bind]`'s value
 /// form, `#[bind(ui.value.classes, classes())]`, which compares before it
 /// writes. The host keeps what each named node answered beside its widget
-/// states ([`WidgetStates`]), re-asks it every pump, and re-cascades and
+/// states (`WidgetStates`, with `alloc`), re-asks it every pump, and re-cascades and
 /// marks the subtree of a node whose answer changed in a class some rule
 /// names, and nothing else. A dynamic class matches as a class does, with a
 /// class's specificity. Main-table nodes only: a row template's style is
@@ -3772,7 +3772,7 @@ impl MediaQuery {
 /// comma), and the rules it adds when one does — M64/T64.7.
 /// `include_lss_media!` emits these as `const`s; a host composes the
 /// rules of every block that matches its [`Viewport`] with its sheet
-/// ([`SheetBuf::compose`]) when the set that matches changes, and never
+/// (`SheetBuf::compose`, with `alloc`) when the set that matches changes, and never
 /// otherwise. The rules need not be sorted: composing sorts.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Media {
