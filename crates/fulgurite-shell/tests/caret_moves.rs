@@ -1,6 +1,6 @@
 //! **A caret move cannot leave an edit pointing past the text** —
-//! M94/T94.2 (`docs/plan-review-fixes-282f4ac4.md`), closing R-h-text-1
-//! (`docs/results-review-282f4ac4.md`).
+//! M94/T94.2 (`docs/plan-review-fixes-282f4ac4.md`), closing R-h-text-1,
+//! and below R-h-text-2 and R-h-text-3 (`docs/results-review-282f4ac4.md`).
 //!
 //! Every keyboard *edit* commits a composition in progress first
 //! (M91/T91.9), and the caret moves did not. After `Preedit("abc")` on

@@ -5,7 +5,13 @@
 > 45 findings after its skeptics, none refuted, 1 S1 and 13 S2. This plan
 > fixes all of them that can be shown, in four groups, each closing on its
 > own `just ci-verify`. The owner's five decisions (§4) were taken the same
-> day, each as recommended. No task is built yet.
+> day, each as recommended.
+>
+> **Built 2026-12-02: T94.0–T94.3**, on `review-26ff183`, one finding per
+> commit (`cd72e86d`..`90ae9ce4`). Eight findings fixed and one,
+> R-h-frame-2, closed `not-reproduced`; §6 records where the plan was
+> wrong. T94.4–T94.11 and the groups after M94a are not built, and M94a
+> has not closed (no `just ci-verify`).
 
 ## 0. Where it stands
 
@@ -283,24 +289,70 @@ feature reaches (the lesson of M64b's second red run).
 
 ## 6. What building found
 
-Nothing yet. Each task records here where the plan was wrong.
+Each task records here where the plan was wrong.
+
+- **T94.0: a cancel still silences `Host::sender()`.** D1 says a cancel
+  ends jobs; a subscription's sender is now minted at `Inbox::LIVE`,
+  which no cancel reaches. An untracked sender an application holds
+  (`Host::sender`, as `examples/wake-gate` uses) is neither a job nor a
+  subscription and is still silenced by any cancel. D1 does not say
+  which side it is on, so it was left as it was and is a question for
+  the owner.
+- **T94.1: R-h-frame-2 did not reproduce, and the funnel does not mark
+  the consumer.** `Event::Focus` bubbles, so its consumer is the old or
+  new holder or an ancestor of one: the holder is under its own mark,
+  and an ancestor is on the path layout walks to reach that mark. A
+  `Tooltip` losing focus to a `Modal` and a `PickList` opening when a
+  `Modal` put focus on its trigger (both consumed at the composite,
+  above the focused part) drew the same under `Boundaries` as under
+  `Everything` with the consumer mark removed. Recorded rather than
+  fixed on the reading (§1 rule 1); `Driver::focus_moved`'s rustdoc says
+  so.
+- **T94.1: the old-focus mark matters only for layout.** Paint reads the
+  focus bit live on every frame that is not skipped, so a ring or a
+  larger handle repaints from the new holder's mark alone (a
+  `RangeSlider` read 0 pixels different with the old-focus mark
+  deleted). What the mark is for is layout that reads the focus bit in
+  a node that declines the blur event: a `NumberInput` commits on blur
+  from its layout. And the node must sit off the path layout walks to
+  the new holder, or it is laid out as a sibling whatever is marked: the
+  first version of R-h-gates-4's test, the field beside the next
+  control, stayed green under the injection.
+- **T94.2: the review's pointer leg for R-h-text-1 was vacuous.** It read
+  green because the host's stand-in measurer reports no clusters, so a
+  press landed at the end whatever its x. Under a per-character
+  measurer, Shift+click during a composition panics like Shift+Home; a
+  press commits the composition now too.
+- **T94.2: R-h-text-3 had a sibling the plan did not name.** `TextArea`'s
+  Home/End on a *wrapped* visual line took the line's first and last
+  clusters, which a break inside a run of combining characters puts
+  mid-grapheme (End caret 3 in "abe\u{301}xyz" four columns wide). Fixed
+  in the same commit.
+- **T94.2: R-h-text-2 is refused, not refreshed.** `move_line` has no
+  measurer to reshape with; with stale clusters it moves by `\n` line
+  and character column.
+- **T94.3: the placeholder does not join `shaped_key`.** Built as the
+  plan said, it cost 8 B a `TextInput` on the target and tripped
+  `fixtures/embedded`'s `Ui` budget, the same 8 B M92/T92.96 removed.
+  The field is private behind `set_placeholder`, which clears the memo:
+  no byte, and an API break under M92's D4.
 
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
 | finding | severity | task | status | note |
 |---|---|---|---|---|
-| R-h-frame-1 | S2 | T94.1 | open | |
-| R-h-frame-2 | S4 | T94.1 | open | plausible |
+| R-h-frame-1 | S2 | T94.1 | fixed | `47e016ce`; the driver's focus funnel tells both holders |
+| R-h-frame-2 | S4 | T94.1 | not-reproduced | plausible; no consumer of `Event::Focus` could be built whose missing mark shows: a consumer is the holder or its ancestor, under the holder's mark or on layout's path to it (§6) |
 | R-h-style-1 | S2 | T94.4 | open | |
 | R-h-style-2 | S2 | T94.5 | open | |
 | R-h-style-3 | S4 | T94.23 | open | |
-| R-h-text-1 | S2 | T94.2 | open | |
-| R-h-text-2 | S2 | T94.2 | open | |
-| R-h-text-3 | S3 | T94.2 | open | |
-| R-h-text-4 | S2 | T94.3 | open | |
+| R-h-text-1 | S2 | T94.2 | fixed | `134d55a3`; presses too, whose probe leg was vacuous (§6) |
+| R-h-text-2 | S2 | T94.2 | fixed | `5cadf709` |
+| R-h-text-3 | S3 | T94.2 | fixed | `d7f16344`; a wrapped line's Home/End too (§6) |
+| R-h-text-4 | S2 | T94.3 | fixed | `ab02b44c` |
 | R-h-text-5 | S3 | T94.20 | open | |
-| R-h-text-6 | S3 | T94.3 | open | |
+| R-h-text-6 | S3 | T94.3 | fixed | `90ae9ce4`; a setter, not the key (§6) |
 | R-h-text-7 | S3 | T94.20 | open | |
 | R-h-widgets-1 | S2 | T94.12 | open | |
 | R-h-widgets-2 | S3 | T94.19 | open | |
@@ -311,7 +363,7 @@ Nothing yet. Each task records here where the plan was wrong.
 | R-h-widgets-7 | S3 | T94.19 | open | |
 | R-h-widgets-8 | S4 | T94.19 | open | |
 | R-h-shell-1 | S2 | T94.7 | open | |
-| R-h-shell-2 | S1 | T94.0 | open | D1 |
+| R-h-shell-2 | S1 | T94.0 | fixed | `cd72e86d`; D1 |
 | R-h-shell-3 | S2 | T94.8 | open | |
 | R-h-shell-4 | S2 | T94.6 | open | |
 | R-h-shell-5 | S3 | T94.18 | open | kill rule |
@@ -328,7 +380,7 @@ Nothing yet. Each task records here where the plan was wrong.
 | R-h-gates-1 | S3 | T94.13 | open | |
 | R-h-gates-2 | S3 | T94.14 | open | |
 | R-h-gates-3 | S3 | T94.15 | open | |
-| R-h-gates-4 | S4 | T94.1 | open | plausible |
+| R-h-gates-4 | S4 | T94.1 | fixed | `4761ead1`; pinned by a `NumberInput`'s blur commit (§6) |
 | R-h-gates-5 | S4 | T94.16 | open | |
 | R-h-embedded-1 | S3 | T94.23 | open | plausible; D3 |
 | R-h-embedded-2 | S3 | T94.23 | open | D4 |
