@@ -1,6 +1,6 @@
 # M64 — `.lss` parity: the last step towards Lumen's feature set
 
-> **The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3). Written 2026-11-28 against `38b68627`**, on the
+> **The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there). Written 2026-11-28 against `38b68627`**, on the
 > owner's request of the same day, after M62 (`docs/plan-lss-selectors.md`,
 > closed at `37d8f21a`) and M63 (`docs/plan-style-capabilities.md`, closed
 > at `2bd17701`) closed green. This is the fourth of four steps towards
@@ -367,7 +367,7 @@ cross gap. Both are `rich-style` only, so the target's `Style` stays
 (`spacing`, `radius`, `font_size`, `font_weight`, `shadow`,
 `pressed_dim`, `hover_dim`, `line_height`), 8 B each; a presence mask and
 bare `f32`s are 4 B each and one mask byte, which is **about 31 B back**
-(an estimate; T64.1 measures it). The shape is T62.1's, which
+(an estimate; T64.1 measured **28 B**, 168 → 140, `docs/results-lss-parity.md` §6). The shape is T62.1's, which
 `padding_sides`, `limits_set`, `margin_sides` and `shadow_set` already
 use. The cost lands in `Patch::apply_to`'s arms, which the cascade
 firmware links, so T64.1 has its own kill rule against the cascade
@@ -474,6 +474,39 @@ with its new bound, which T64.1 lowers to what it measures.
 *Injection:* two setters share a mask bit; the per-setter check names
 both.
 *Kill:* K64.8.
+
+**Built 2026-12-01** (the figures are `docs/results-lss-parity.md` §6):
+
+- **`Patch::scalars`**, a `Scalars`: the eight as `[f32; 8]` and a
+  presence byte, both private, so the only writes are the setters and
+  the only reads `Scalars::spacing` and its siblings, which answer `None`
+  for an unset value. `Patch::apply_to`, `needs_repair`, `repairs` and
+  `fields` read the mask. No hand-written `Patch` literal in the
+  workspace set any of the eight, so none moved; the `.lss` lowering
+  emits setters, and `check_lss_setters.sh` holds every setter to its
+  declaration as before. The one reader outside the crates was the
+  scratch crate `scripts/lss_tracking.sh` writes (`r.patch.font_size`),
+  which `cargo check --workspace` cannot see and `just fixtures` found.
+- **The gate**, `crates/fulgurite/tests/patch_setters.rs`: all 44
+  setters, each alone, covering the 24 `Fields` a patch can set; each
+  must change exactly its own `Style` fields, report exactly its own
+  `Fields` bit, and set exactly its own scalar (or none). **Two bases**,
+  because an unset scalar is stored as `0.0`: on `Style::default()`,
+  whose spacing, radius, shadow, dims and line height are all 0, a patch
+  that applied an unset value changes nothing visible.
+  *Red:* `RADIUS` given `SPACING`'s bit, the plan's injection: 6 failures
+  naming both setters on all three checks ("spacing: the scalars it sets
+  are [("spacing", 13.0), ("radius", 13.0)]"), and the composition test
+  read spacing back as 9.0, not 1.0. `apply_to` writing spacing without
+  testing its bit: 43 of 44 setters fail, every one on the second base
+  and none on the default — so the default base alone could not have
+  seen it. `lss_parity.rs` stays green: it compares whole `Patch`es,
+  which derive `PartialEq` over the mask and the values.
+- **The size**: 168 → **140 B**, 28 B back against §2.3's estimate of 31,
+  and no tail byte free. K64.1's bound is lowered to 140.
+- **K64.8 holds**: `k62.2` **−1.94%** on instructions (a control with
+  the parent's 168 B reads −1.84%, so most of it is the code), every
+  other arm flat; the cascade delta **2,212 B** of 2,304, −46 B.
 
 #### T64.2 — nested rules
 

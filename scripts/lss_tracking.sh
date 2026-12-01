@@ -51,7 +51,7 @@ struct Ui {
 const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "sheet.lss");
 
 fn main() {
-    let px = SHEET.first().and_then(|r| r.patch.font_size);
+    let px = SHEET.first().and_then(|r| r.patch.scalars.font_size());
     println!("{}", px.map_or("none".to_string(), |v| v.to_string()));
 }
 EOF

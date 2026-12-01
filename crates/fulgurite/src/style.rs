@@ -266,6 +266,96 @@ impl Limits {
     }
 }
 
+/// Eight of a [`Patch`]'s lengths and ratios, each present or not —
+/// M64/T64.1 (`docs/plan-lss-parity.md`): `spacing`, `radius`,
+/// `font_size`, `font_weight`, `shadow`, `pressed_dim`, `hover_dim` and
+/// `line_height`.
+///
+/// **Bare `f32`s under one presence byte rather than eight
+/// `Option<f32>`s**, which took 8 B each: the shape [`Limits`] and
+/// [`Patch::padding_sides`] already have, and the bytes M64's
+/// properties need (`docs/results-lss-parity.md` §6 has `Patch`'s size
+/// before and after). An unset value is `0.0` and is never applied.
+///
+/// **The fields are private so the mask cannot lie**, as [`Limits`]'
+/// are: the only writes are [`Patch::spacing`] and its siblings, each of
+/// which stores its value and sets its own bit, and the reads are
+/// [`Scalars::spacing`] and its siblings, which answer `None` for an
+/// unset value. `tests/patch_setters.rs` holds every setter to its own
+/// field and its own bit.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Scalars {
+    /// In bit order: spacing, radius, font size, font weight, shadow,
+    /// pressed dim, hover dim, line height.
+    v: [f32; 8],
+    /// Which of the eight are present, one bit each.
+    set: u8,
+}
+
+impl Scalars {
+    /// Nothing set: a [`Patch::new`]'s.
+    pub const NONE: Scalars = Scalars { v: [0.0; 8], set: 0 };
+
+    const SPACING: u8 = 1 << 0;
+    const RADIUS: u8 = 1 << 1;
+    const FONT_SIZE: u8 = 1 << 2;
+    const FONT_WEIGHT: u8 = 1 << 3;
+    const SHADOW: u8 = 1 << 4;
+    const PRESSED_DIM: u8 = 1 << 5;
+    const HOVER_DIM: u8 = 1 << 6;
+    const LINE_HEIGHT: u8 = 1 << 7;
+
+    /// `self` with `bit`'s value set to `x` — the one write.
+    const fn with(mut self, bit: u8, x: f32) -> Scalars {
+        self.v[bit.trailing_zeros() as usize] = x;
+        self.set |= bit;
+        self
+    }
+
+    /// `bit`'s value, if set.
+    const fn get(&self, bit: u8) -> Option<f32> {
+        if self.set & bit != 0 {
+            Some(self.v[bit.trailing_zeros() as usize])
+        } else {
+            None
+        }
+    }
+
+    /// [`Patch::spacing`]'s value, if the patch sets one.
+    pub const fn spacing(&self) -> Option<f32> {
+        self.get(Scalars::SPACING)
+    }
+    /// [`Patch::radius`]'s value.
+    pub const fn radius(&self) -> Option<f32> {
+        self.get(Scalars::RADIUS)
+    }
+    /// [`Patch::font_size`]'s value.
+    pub const fn font_size(&self) -> Option<f32> {
+        self.get(Scalars::FONT_SIZE)
+    }
+    /// [`Patch::font_weight`]'s value.
+    pub const fn font_weight(&self) -> Option<f32> {
+        self.get(Scalars::FONT_WEIGHT)
+    }
+    /// [`Patch::shadow`]'s spread.
+    pub const fn shadow(&self) -> Option<f32> {
+        self.get(Scalars::SHADOW)
+    }
+    /// [`Patch::pressed_dim`]'s value.
+    pub const fn pressed_dim(&self) -> Option<f32> {
+        self.get(Scalars::PRESSED_DIM)
+    }
+    /// [`Patch::hover_dim`]'s value.
+    pub const fn hover_dim(&self) -> Option<f32> {
+        self.get(Scalars::HOVER_DIM)
+    }
+    /// [`Patch::line_height`]'s ratio **as the rule wrote it** (`1.5`), not
+    /// [`Style::line_height`]'s byte: the cascade rounds it to sixteenths.
+    pub const fn line_height(&self) -> Option<f32> {
+        self.get(Scalars::LINE_HEIGHT)
+    }
+}
+
 /// The space a node's **parent** leaves around it — M63/T63.2
 /// (`docs/plan-style-capabilities.md` §2.2, §8.3 item 15).
 ///
@@ -2278,8 +2368,11 @@ impl Selector {
     }
 }
 
-/// What a rule changes. `None` fields leave the cascaded value alone, so
-/// rules compose rather than overwrite.
+/// What a rule changes. `None` fields — and a mask's unset bits, for the
+/// fields stored as a value and a mask ([`Patch::padding_sides`],
+/// [`Patch::limits_set`], [`Patch::margin_sides`], [`Patch::shadow_set`]
+/// and [`Scalars`]) — leave the cascaded value alone, so rules compose
+/// rather than overwrite.
 ///
 /// **A length that cannot be laid out is repaired, and reported** — a
 /// non-finite value becomes its field's type default, and a
@@ -2323,7 +2416,14 @@ pub struct Patch {
     pub margin: Edges,
     /// Which of [`Patch::margin`]'s sides this patch sets.
     pub margin_sides: u8,
-    pub spacing: Option<f32>,
+    /// `spacing`, `radius`, `font_size`, `font_weight`, `shadow`,
+    /// `pressed_dim`, `hover_dim` and `line_height` — M64/T64.1, eight bare
+    /// `f32`s under one presence byte ([`Scalars`]) rather than eight
+    /// `Option<f32>`s, which gave `Patch` its bytes back
+    /// (`docs/results-lss-parity.md` §6). Set through the setters
+    /// ([`Patch::spacing`] and its siblings); read through
+    /// [`Scalars::spacing`] and its siblings.
+    pub scalars: Scalars,
     pub align: Option<Align>,
     pub cursor: Option<Cursor>,
     pub focus_ring: Option<u8>,
@@ -2336,15 +2436,12 @@ pub struct Patch {
     pub color_role: Option<Role>,
     /// `background`, the same way.
     pub background_role: Option<Role>,
-    pub radius: Option<f32>,
-    pub font_size: Option<f32>,
-    pub font_weight: Option<f32>,
-    pub shadow: Option<f32>,
     /// [`Style::shadow_color`] — M63/T63.6, applied only when
     /// [`Patch::shadow_set`] has [`Patch::SHADOW_COLOR`]. A colour and a
     /// bit, not an `Option<Color>`, and the offset beside it the same way,
-    /// so the two cost `Patch` seven bytes against `Patch`'s 168 B bound
-    /// (`tests/padding_longhands.rs`). Set it through the setters, which
+    /// so the two cost `Patch` seven bytes against M63's 168 B bound
+    /// (`tests/padding_longhands.rs`, which holds M64/T64.1's 140 B since).
+    /// Set it through the setters, which
     /// keep the two in step.
     pub shadow_color: crate::display::Color,
     /// [`Style::shadow_offset`], applied only under
@@ -2353,21 +2450,16 @@ pub struct Patch {
     /// Which of [`Patch::shadow_color`] and [`Patch::shadow_offset`] this
     /// patch sets.
     pub shadow_set: u8,
-    pub pressed_dim: Option<f32>,
-    pub hover_dim: Option<f32>,
     pub border_width: Option<u8>,
     pub border_color: Option<crate::display::Color>,
     pub border_color_role: Option<Role>,
     /// [`Style::disabled`] — M57/A16.
     pub disabled: Option<bool>,
-    /// [`Style::line_height`] as the **ratio** a rule wrote (`1.5`), not
-    /// the byte: the cascade rounds it to sixteenths ([`Patch::line_height`]).
-    pub line_height: Option<f32>,
     /// [`Style::text_flow`]'s overflow — M80/T80.3.
     pub overflow: Option<TextOverflow>,
     /// [`Style::text_flow`]'s alignment — M63/T63.3. One byte with its `None` in the
     /// enum's niche, in tail padding `Patch` already had: it stayed 168 B
-    /// on a 64-bit host (`tests/padding_longhands.rs`).
+    /// on a 64-bit host then (`tests/padding_longhands.rs`).
     pub text_align: Option<TextAlign>,
     /// [`Style::background_fill`] — M82/T82.3: the fill table index, `0`
     /// for none.
@@ -2380,8 +2472,10 @@ pub struct Patch {
     /// a sheet lowers alike on a host and a firmware; stored under
     /// `rich-style` and applied only where the build applies an opacity
     /// ([`crate::ops::HONOURS_OPACITY`]). In the
-    /// last two bytes of `Patch`'s tail padding: it stays 168 B on a 64-bit
-    /// host, with nothing left (`tests/padding_longhands.rs`).
+    /// last two bytes of `Patch`'s tail padding: it stayed 168 B on a 64-bit
+    /// host, with nothing left. M64/T64.1's [`Patch::scalars`] gave 28 B
+    /// back: 140 B, again with no tail byte free (one more byte makes 144;
+    /// `tests/cursor.rs`' K64.1 row, `docs/results-lss-parity.md` §6).
     pub opacity: Option<u8>,
 }
 
@@ -2396,7 +2490,7 @@ impl Patch {
             limits_set: 0,
             margin: Edges::ZERO,
             margin_sides: 0,
-            spacing: None,
+            scalars: Scalars::NONE,
             align: None,
             cursor: None,
             focus_ring: None,
@@ -2405,20 +2499,13 @@ impl Patch {
             background: None,
             color_role: None,
             background_role: None,
-            radius: None,
-            font_size: None,
-            font_weight: None,
-            shadow: None,
             shadow_color: crate::display::SHADOW_COLOR,
             shadow_offset: ShadowOffset::DROP,
             shadow_set: 0,
-            pressed_dim: None,
-            hover_dim: None,
             border_width: None,
             border_color: None,
             border_color_role: None,
             disabled: None,
-            line_height: None,
             overflow: None,
             text_align: None,
             background_fill: None,
@@ -2596,7 +2683,7 @@ impl Patch {
         ]
     }
     pub const fn spacing(mut self, v: f32) -> Self {
-        self.spacing = Some(v);
+        self.scalars = self.scalars.with(Scalars::SPACING, v);
         self
     }
     pub const fn align(mut self, a: Align) -> Self {
@@ -2667,17 +2754,17 @@ impl Patch {
     }
 
     pub const fn radius(mut self, r: f32) -> Self {
-        self.radius = Some(r);
+        self.scalars = self.scalars.with(Scalars::RADIUS, r);
         self
     }
 
     pub const fn font_size(mut self, px: f32) -> Self {
-        self.font_size = Some(px);
+        self.scalars = self.scalars.with(Scalars::FONT_SIZE, px);
         self
     }
 
     pub const fn font_weight(mut self, w: f32) -> Self {
-        self.font_weight = Some(w);
+        self.scalars = self.scalars.with(Scalars::FONT_WEIGHT, w);
         self
     }
 
@@ -2685,7 +2772,7 @@ impl Patch {
     /// box, which CSS calls the blur. `.lss` `box-shadow: 12px`, or the
     /// third length of `box-shadow: <x> <y> <blur> <colour>` (M63/T63.6).
     pub const fn shadow(mut self, spread: f32) -> Self {
-        self.shadow = Some(spread);
+        self.scalars = self.scalars.with(Scalars::SHADOW, spread);
         self
     }
 
@@ -2723,7 +2810,7 @@ impl Patch {
     /// default 1.3 becomes 21/16 = 1.3125. A ratio rather than a length,
     /// so it means the same at every display scale.
     pub const fn line_height(mut self, ratio: f32) -> Self {
-        self.line_height = Some(ratio);
+        self.scalars = self.scalars.with(Scalars::LINE_HEIGHT, ratio);
         self
     }
 
@@ -2776,13 +2863,13 @@ impl Patch {
 
     /// How much darker the background goes while pressed (0.0–1.0).
     pub const fn pressed_dim(mut self, v: f32) -> Self {
-        self.pressed_dim = Some(v);
+        self.scalars = self.scalars.with(Scalars::PRESSED_DIM, v);
         self
     }
 
     /// The same while hovered.
     pub const fn hover_dim(mut self, v: f32) -> Self {
-        self.hover_dim = Some(v);
+        self.scalars = self.scalars.with(Scalars::HOVER_DIM, v);
         self
     }
 
@@ -2839,7 +2926,9 @@ impl Patch {
         if crate::ops::HONOURS_MARGIN && self.margin_sides != 0 {
             s.margin = s.margin.with(self.margin_sides, self.margin);
         }
-        if let Some(v) = self.spacing {
+        // M64/T64.1: one presence byte for the eight ([`Scalars`]).
+        let sc = &self.scalars;
+        if let Some(v) = sc.spacing() {
             s.spacing = v;
         }
         if let Some(v) = self.align {
@@ -2875,22 +2964,22 @@ impl Patch {
         } else if let Some(v) = self.background {
             s.background = v;
         }
-        if let Some(v) = self.radius {
+        if let Some(v) = sc.radius() {
             s.radius = v;
         }
-        if let Some(v) = self.font_size {
+        if let Some(v) = sc.font_size() {
             s.font_size = v;
         }
-        if let Some(v) = self.font_weight {
+        if let Some(v) = sc.font_weight() {
             s.font_weight = v;
         }
-        if let Some(v) = self.pressed_dim {
+        if let Some(v) = sc.pressed_dim() {
             s.pressed_dim = v;
         }
-        if let Some(v) = self.hover_dim {
+        if let Some(v) = sc.hover_dim() {
             s.hover_dim = v;
         }
-        if let Some(v) = self.shadow {
+        if let Some(v) = sc.shadow() {
             s.shadow = v;
         }
         // Behind `rich-style` (`ops::HONOURS_SHADOW_LOOK`), as the paint
@@ -2903,7 +2992,7 @@ impl Patch {
                 s.shadow_offset = self.shadow_offset;
             }
         }
-        if let Some(v) = self.line_height {
+        if let Some(v) = sc.line_height() {
             s.line_height = sixteenths(v);
         }
         if let Some(v) = self.overflow {
@@ -3033,13 +3122,13 @@ impl Patch {
             // Negative too, as a padding edge (M91, R-core-style-3): a
             // gap below zero places each child back over the one before
             // it, and the last outside its parent.
-            || matches!(self.spacing, Some(x) if !ok_edge(x))
-            || val(self.radius)
-            || val(self.font_size)
-            || val(self.font_weight)
-            || val(self.pressed_dim)
-            || val(self.hover_dim)
-            || val(self.shadow)
+            || matches!(self.scalars.spacing(), Some(x) if !ok_edge(x))
+            || val(self.scalars.radius())
+            || val(self.scalars.font_size())
+            || val(self.scalars.font_weight())
+            || val(self.scalars.pressed_dim())
+            || val(self.scalars.hover_dim())
+            || val(self.scalars.shadow())
     }
 
     /// Every field this patch sets to a value the cascade repairs — the
@@ -3060,16 +3149,16 @@ impl Patch {
         if let Some(&(_, v)) = self.margin_set().iter().find(|&&(set, v)| set && !ok_margin(v)) {
             bad("margin", v);
         }
-        if let Some(v) = self.spacing.filter(|v| !ok_edge(*v)) {
+        if let Some(v) = self.scalars.spacing().filter(|v| !ok_edge(*v)) {
             bad("spacing", v);
         }
         for (field, v) in [
-            ("radius", self.radius),
-            ("font_size", self.font_size),
-            ("font_weight", self.font_weight),
-            ("pressed_dim", self.pressed_dim),
-            ("hover_dim", self.hover_dim),
-            ("shadow", self.shadow),
+            ("radius", self.scalars.radius()),
+            ("font_size", self.scalars.font_size()),
+            ("font_weight", self.scalars.font_weight()),
+            ("pressed_dim", self.scalars.pressed_dim()),
+            ("hover_dim", self.scalars.hover_dim()),
+            ("shadow", self.scalars.shadow()),
         ] {
             if let Some(v) = v {
                 if !ok(v) {
@@ -3111,7 +3200,7 @@ impl Patch {
         if self.margin_sides != 0 {
             f |= Fields::MARGIN.0;
         }
-        if self.spacing.is_some() {
+        if self.scalars.set & Scalars::SPACING != 0 {
             f |= Fields::SPACING.0;
         }
         if self.align.is_some() {
@@ -3134,24 +3223,24 @@ impl Patch {
         if self.background.is_some() || self.background_role.is_some() {
             f |= Fields::BACKGROUND.0;
         }
-        if self.radius.is_some() {
+        if self.scalars.set & Scalars::RADIUS != 0 {
             f |= Fields::RADIUS.0;
         }
-        if self.font_size.is_some() {
+        if self.scalars.set & Scalars::FONT_SIZE != 0 {
             f |= Fields::FONT_SIZE.0;
         }
-        if self.font_weight.is_some() {
+        if self.scalars.set & Scalars::FONT_WEIGHT != 0 {
             f |= Fields::FONT_WEIGHT.0;
         }
         // The colour and offset are the shadow's too (M63/T63.6): a kind
         // that paints no shadow reads none of the three.
-        if self.shadow.is_some() || self.shadow_set != 0 {
+        if self.scalars.set & Scalars::SHADOW != 0 || self.shadow_set != 0 {
             f |= Fields::SHADOW.0;
         }
-        if self.pressed_dim.is_some() {
+        if self.scalars.set & Scalars::PRESSED_DIM != 0 {
             f |= Fields::PRESSED_DIM.0;
         }
-        if self.hover_dim.is_some() {
+        if self.scalars.set & Scalars::HOVER_DIM != 0 {
             f |= Fields::HOVER_DIM.0;
         }
         // One bit for the pair: see `Fields::BORDER`.
@@ -3161,7 +3250,7 @@ impl Patch {
         {
             f |= Fields::BORDER.0;
         }
-        if self.line_height.is_some() {
+        if self.scalars.set & Scalars::LINE_HEIGHT != 0 {
             f |= Fields::LINE_HEIGHT.0;
         }
         if self.overflow.is_some() {

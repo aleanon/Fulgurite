@@ -165,8 +165,9 @@ fn k63_1_style_grows_at_most_24_bytes_over_m63() {
 /// (a) on 2026-11-28): M63's bounds hold over M64. `Style` at most 108 B
 /// where `rich-style` is (a host) and 104 B where it is not (a firmware,
 /// whose own assert is `fixtures/embedded`'s); `NodeState` at most 96 B;
-/// `Patch` at most 168 B on a 64-bit host, which T64.1 lowers to what it
-/// measures. Every figure is printed beside its bound and its used bytes,
+/// `Patch` at most 140 B on a 64-bit host: 168 until T64.1 gave 28 B
+/// back by moving eight `Option<f32>`s into `Scalars`, and lowered to what
+/// it measured (`docs/results-lss-parity.md` §6). Every figure is printed beside its bound and its used bytes,
 /// so a task that spends one of `Style`'s two host tail bytes (§2.2's
 /// byte A and byte B) shows it here before it shows anywhere else. A
 /// task that needs more stops and asks the owner with the figure and the
@@ -176,7 +177,7 @@ fn k64_1_m64_keeps_m63s_struct_bounds() {
     let rich = fulgurite::ops::HONOURS_LIMITS;
     let style_bound: usize = if rich { 108 } else { 104 };
     const STATE_BOUND: usize = 96;
-    const PATCH_BOUND_64: usize = 168;
+    const PATCH_BOUND_64: usize = 140;
     let (style, state, patch) =
         (core::mem::size_of::<Style>(), core::mem::size_of::<fulgurite::NodeState>(), core::mem::size_of::<Patch>());
     println!(

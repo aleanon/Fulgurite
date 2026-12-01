@@ -1052,6 +1052,12 @@ every watched node and re-cascades and marks only the subtrees of those
 whose answer changed (`style::restyle_widget_states`); a widget publishes
 `toggled` and `expanded` from the same answer. `:selected` and `:mixed` are
 refused, deferred to M64 (§3 of the record, "Built (T62.7b)").
+**AMENDED 2026-12-01 (M64/T64.1):** `Patch`'s eight `Option<f32>` lengths
+and ratios (spacing, radius, font size and weight, shadow, the two dims,
+line height) take the longhands' shape too, bare values under one
+presence byte (`Scalars`, private, written only by the setters), so
+`Patch` is 140 B on a host rather than 168 and the cascade runs fewer
+instructions (`docs/results-lss-parity.md` §6).
 
 **DECIDED 2026-09-24 (M36): a panic is caught, located and survived in
 development builds.** One guard, `Host::guard`, covers every path that

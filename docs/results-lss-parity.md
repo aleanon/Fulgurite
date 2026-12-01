@@ -20,10 +20,11 @@ with the load they were read at, and are not judged.
 
 | rule | quantity | threshold | at the base (`5f7ee17d`) | verdict |
 |---|---|---|---|---|
-| K64.1 | `size_of::<Style>()`, `NodeState`, `Patch`, `crates/fulgurite/tests/cursor.rs` (`k64_1_m64_keeps_m63s_struct_bounds`) | `Style` 108 B host / 104 B target, `NodeState` 96 B, `Patch` 168 B on a 64-bit host (Q3) | `Style` **108 B** (106 used), `NodeState` **96 B** (95 used), `Patch` **168 B**; 19.9 KB per 100 nodes (D4: 24 KB) | at every bound |
+| K64.1 | `size_of::<Style>()`, `NodeState`, `Patch`, `crates/fulgurite/tests/cursor.rs` (`k64_1_m64_keeps_m63s_struct_bounds`) | `Style` 108 B host / 104 B target, `NodeState` 96 B, `Patch` 168 B on a 64-bit host (Q3), **140 B since T64.1** | `Style` **108 B** (106 used), `NodeState` **96 B** (95 used), `Patch` **168 B**; 19.9 KB per 100 nodes (D4: 24 KB). After T64.1: `Patch` **140 B** (§6) | at every bound |
 | K64.2 | instructions a tree that uses none of a task's properties executes, per arm | ≤ **+2%** | §3: every arm's count at `5f7ee17d` and `8bcc4e2c`, and each moves under T63.0's injection | baselines recorded |
 | K64.3 | each firmware's `.text` Δ for a host-only task | ≤ **16 B**; headline within 1%; cascade delta ≤ 2,304 B; K4 550 B; stack 4,096 B | §2 | baselines recorded |
-| K4 | `firmware_interactive`'s `.text` Δ per task, `just firmware-delta <parent>` | **550 B** | T64.0: **+0** | holds |
+| K4 | `firmware_interactive`'s `.text` Δ per task, `just firmware-delta <parent>` | **550 B** | T64.0: **+0**; T64.1: **−26** | holds |
+| K64.8 | T64.1: `cascade` `k62.2` instructions against its parent (`8bcc4e2c`), and `firmware_cascade`'s delta over the paint-only firmware | ≤ **+2%**; ≤ **2,304 B** | **−1.94%** (38.7201 → 37.9679 G); delta **2,212 B** (2,258 at the base) | **holds** (§6) |
 
 ## 2. T64.0 — the firmware baselines
 
@@ -165,3 +166,55 @@ binary and reads its rows.
 96), `Patch` 168 B (bound 168), 19.9 KB per 100 nodes. Plan §2.2's two
 host tail bytes are free: a `[u8; 2]` field added to `Style` left it at
 108 B, and a `[u8; 3]` one took it to 112 B and fired the row.
+
+## 6. T64.1 — `Patch` gives its bytes back
+
+Eight `Option<f32>` fields of `Patch` (`spacing`, `radius`,
+`font_size`, `font_weight`, `shadow`, `pressed_dim`, `hover_dim`,
+`line_height`) became `Patch::scalars`, a `Scalars`: eight bare `f32`s
+and one presence byte, private, written only by the setters.
+
+**Size** (`tests/cursor.rs`' K64.1 row, `tests/patch_setters.rs`):
+`Patch` **168 → 140 B** on a 64-bit host, **28 B back** against plan
+§2.3's estimate of 31 (`Scalars` is 36 B: 33 used and three of padding,
+which a struct of its own cannot share with `Patch`'s other bytes).
+Nothing is left in its tail: one more byte makes it 144 B (a `[u8; 1]`
+field added to fire the row: "K64.1 fired: Patch is 144 B, bound 140").
+The bound is lowered to 140 in the K64.1 row and in
+`tests/padding_longhands.rs`. `Style` 108 B and `NodeState` 96 B do not
+move (19.9 KB per 100 nodes).
+
+**K64.8 on the counters: holds.** User-mode `cpu_core` instructions by
+§3's method and commands, two runs a build, the minimum; the parent is
+`8bcc4e2c` (§3's column), and the control is T64.1's code with 28 unread
+bytes added to `Patch` (168 B, the parent's size), so the two halves of
+the change read apart:
+
+| row, iterations | parent `8bcc4e2c` | control (T64.1 code, 168 B) | T64.1 (140 B) |
+|---|---:|---:|---:|
+| `crossover` `10/static`, 2 M | 7,607,727,995 | +0.00% | **+0.00%** |
+| `crossover` `either45/static`, 1 M | 9,184,728,964 | +0.00% | **+0.00%** |
+| `crossover` `1k/static`, 50 k | 18,831,784,197 | −0.00% | **−0.00%** |
+| `crossover` `1k/wrap+grid+stack`, 50 k | 17,884,893,453 | −0.00% | **−0.00%** |
+| `grid`, 20,001 forced `mark_all` frames | 38,010,453,543 | −0.0007% | **+0.0040%** |
+| `cascade` `k62.2 Named10 111 simple`, 20 k | 38,720,055,079 | −1.840% | **−1.943%** |
+| `appearance` `1k-toggles/still`, 20 k | 7,933,497,325 | +0.00% | **−0.00%** |
+| `appearance` `1k-toggles/hover`, 20 k | 7,935,477,323 | +0.00% | **+0.00%** |
+
+(Runs: `k62.2` T64.1 37,967,904,646 / 37,967,904,647, control
+38,007,571,807 / 38,007,571,805; every other row's two runs agree to
+within 20 instructions, `grid`'s to within 800.) **The cascade got
+cheaper, mostly from the code**: `Patch::apply_to` tests one mask byte
+for the eight instead of eight `Option` tags, which is −1.84% of `k62.2`
+at the old size, and the 28 B fewer per rule are another −0.10%. Not
+attributed further. Every other arm is flat, as it should be: none of
+them cascades a sheet per frame.
+
+**The firmware** (`just firmware-delta 8bcc4e2c`, `size` profile):
+`firmware_cascade` `.text` 19,384 → **19,338 (−46)**, `.rodata` 12,436 →
+12,352 (−84); `firmware_interactive` `.text` 35,622 → 35,596 (−26),
+`.rodata` 14,300 → 14,216 (−84); the other four +0. `scripts/check_text.sh`
+green: the cascade delta **2,212 B** of 2,304 (92 B left, against 46 at
+the base), the headline 17,126 B unchanged. `just stack` unchanged at
+every row (the largest the caret toggle's 2,360 B of 4,096).
+

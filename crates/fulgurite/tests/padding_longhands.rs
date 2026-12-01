@@ -95,12 +95,14 @@ fn the_repair_sees_a_longhand_and_only_the_sides_set() {
 /// **168 since M63/T63.1**: the owner's bound for M63's growth
 /// (`docs/plan-style-capabilities.md` §8.6 Q3, 128 + 40), which
 /// `tests/cursor.rs`' K63.1 row asserts too; T63.1's limits are the first
-/// field past 132.
+/// field past 132. **140 since M64/T64.1**, which moved eight
+/// `Option<f32>`s into `Scalars` and lowered the bound to what it measured
+/// (`tests/cursor.rs`' K64.1 row, `docs/results-lss-parity.md` §6).
 #[test]
 fn a_patch_is_no_larger_than_before_the_longhands() {
     let n = core::mem::size_of::<Patch>();
-    println!("size_of::<Patch>() = {n} B (bound 168, M63's §8.6 Q3)");
+    println!("size_of::<Patch>() = {n} B (bound 140, M64/T64.1)");
     if cfg!(target_pointer_width = "64") {
-        assert!(n <= 168, "Patch grew to {n} B");
+        assert!(n <= 140, "Patch grew to {n} B");
     }
 }
