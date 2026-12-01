@@ -140,6 +140,9 @@ fn patch_for(name: &str) -> Patch {
         // (`BASE`'s 200 px); 15 px moves a flow's second line.
         "justify" => p.justify(fulgurite::style::Justify::Center),
         "line_gap" => p.line_gap(15.0),
+        // M64/T64.11: a derived container's paint pushes a clip around its
+        // children, which changes the list whether or not anything escapes.
+        "box_overflow" => p.box_overflow(fulgurite::style::Overflow::Clip),
         other => panic!("no probe value for field {other}"),
     }
 }

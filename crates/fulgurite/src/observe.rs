@@ -213,7 +213,8 @@ pub fn action_of(req: &ActionRequest) -> Option<(u64, crate::event::Action)> {
 /// [`inherit_disabled`] is.
 ///
 /// A node that says it clips its children (`set_clips_children`, which a
-/// `ScrollView` publishes) shows only what lies inside its bounds, so a
+/// `ScrollView` publishes, and [`emit_node`] for a derived container styled
+/// `overflow: clip`, M64/T64.11) shows only what lies inside its bounds, so a
 /// descendant whose bounds miss them — a row scrolled out of view — is
 /// marked hidden, with its subtree: a screen reader skips it as the
 /// person does, and the scroll actions are how it is reached. Clips nest:
@@ -290,6 +291,11 @@ pub fn emit_node(
     // table for the first time — but `Option` had the same hole since M4.
     if st[i].size.w <= 0.0 || st[i].size.h <= 0.0 {
         n.set_hidden();
+    }
+    // M64/T64.11: a derived container styled `overflow: clip` clips as a
+    // `ScrollView` does, so [`hide_clipped`] hides what it clips away.
+    if crate::ops::clips(&st[i]) {
+        n.set_clips_children();
     }
     // **Focus is dispatch's, so it is published here** (M54/T54.4): every
     // focusable node takes `Event::Action { action: Focus }` through the

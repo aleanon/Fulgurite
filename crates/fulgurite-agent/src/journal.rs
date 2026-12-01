@@ -53,16 +53,43 @@ use crate::TreeRef;
 /// unallocated `Vec`.
 const DEFAULT_CAPACITY: usize = 256;
 
-#[derive(Clone, Copy, PartialEq, Default)]
+#[derive(Clone, Copy, PartialEq)]
 pub(crate) struct Geom {
     pub size: Size,
     pub pos: Point,
+    /// **The clip the node is drawn under** — M64/T64.11: the intersection
+    /// of every ancestor's rect that clips (`fulgurite::ops::clips_at`), or
+    /// [`NO_CLIP`]. A child laid out past a clipping container's edge
+    /// changes no pixel there, so its damage is [`Geom::ink`], not its
+    /// rect. Part of the equality: a clip that moved changed what the node
+    /// shows, though its own box did not.
+    pub clip: [f32; 4],
+}
+
+/// [`Geom::clip`] for a node under no clipping ancestor.
+const NO_CLIP: [f32; 4] = [f32::NEG_INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::INFINITY];
+
+impl Default for Geom {
+    fn default() -> Self {
+        Geom { size: Size::default(), pos: Point::default(), clip: NO_CLIP }
+    }
+}
+
+/// The area two rects share, empty (`x1 <= x0`) when they do not meet.
+fn meet(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+    [a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])]
 }
 
 impl Geom {
     /// `[x0, y0, x1, y1]`, the node's absolute bounds.
     pub fn rect(&self) -> [f32; 4] {
         [self.pos.x, self.pos.y, self.pos.x + self.size.w, self.pos.y + self.size.h]
+    }
+
+    /// The part of [`Geom::rect`] its clip lets through — what a change of
+    /// the node can damage (M64/T64.11).
+    pub fn ink(&self) -> [f32; 4] {
+        meet(self.rect(), self.clip)
     }
 }
 
@@ -141,6 +168,9 @@ pub(crate) struct Journal {
     next_geom: Vec<Geom>,
     next_sums: Vec<u64>,
     next_paints: Vec<bool>,
+    /// Whether each node clips its children, this frame — retained, as
+    /// the three above are (M64/T64.11).
+    clips: Vec<bool>,
     list: fulgurite::DisplayList,
 }
 
@@ -191,6 +221,7 @@ fn measure_into(
     geom: &mut Vec<Geom>,
     sums: &mut Vec<u64>,
     paints: &mut Vec<bool>,
+    clips: &mut Vec<bool>,
     list: &mut fulgurite::DisplayList,
     live: &[bool],
 ) {
@@ -198,6 +229,7 @@ fn measure_into(
     geom.clear();
     sums.clear();
     paints.clear();
+    clips.clear();
     list.clear();
     // M82/T82.3: the frame's fill table, so a leaf's `ops::fill` paints
     // here what it paints on screen. `set_fills` reuses the buffer.
@@ -207,7 +239,20 @@ fn measure_into(
 
     for (i, (d, sum)) in tree.table.iter().zip(sums.iter_mut()).enumerate() {
         let st = tree.states[i];
-        geom.push(Geom { size: st.size, pos: st.pos });
+        // The clip it is drawn under (M64/T64.11): its parent's, narrowed
+        // by the parent's own rect if the parent clips. A parent precedes
+        // its children in the table, so both are already written.
+        let clip = match d.parent {
+            fulgurite::desc::NO_PARENT => NO_CLIP,
+            p => {
+                let p = p as usize;
+                if clips[p] { geom[p].ink() } else { geom[p].clip }
+            }
+        };
+        geom.push(Geom { size: st.size, pos: st.pos, clip });
+        // Asked of a container that answers for itself, and of nothing
+        // else: a leaf has no children to clip.
+        clips.push(d.child_count > 0 && live[i] && fulgurite::ops::clips_at(tree.root.node(i), &st));
         // **Only nodes `node(i)` actually answers for.** For an index
         // inside a branch that is not laid out, it answers with the
         // enclosing container, and painting that container at `i` runs
@@ -339,14 +384,16 @@ impl Journal {
         // Measured into the retained buffers, then swapped with the
         // baseline — so the two Vecs alternate roles instead of one pair
         // being allocated and the other dropped every frame.
+        let mut clips = core::mem::take(&mut self.clips);
         let (mut geom, mut sums, mut paints, mut list) = (
             core::mem::take(&mut self.next_geom),
             core::mem::take(&mut self.next_sums),
             core::mem::take(&mut self.next_paints),
             core::mem::take(&mut self.list),
         );
-        measure_into(tree, &mut geom, &mut sums, &mut paints, &mut list, live);
+        measure_into(tree, &mut geom, &mut sums, &mut paints, &mut clips, &mut list, live);
         self.list = list;
+        self.clips = clips;
         let fp = fingerprint(tree.table);
 
         // First frame, or the tree's structure changed: seed a baseline.
@@ -488,10 +535,14 @@ impl Journal {
 /// merged into the stage's whole inner box: 7.47x an accordion whose own
 /// damage was 1.00x (`tests/damage_paints.rs`). The move is still a
 /// change, and `ui.lastChange` still reports it.
+///
+/// **And only what its clip lets through** (M64/T64.11, [`Geom::ink`]): a
+/// child laid out past a clipping container's edge draws nothing there, so
+/// its change damages the container's box and no more.
 pub(crate) fn damage_regions(changed: &[Coalesced]) -> fulgurite::retain::Regions {
     let mut set = fulgurite::retain::Regions::default();
     for c in changed.iter().filter(|c| c.paints) {
-        for r in [c.old.rect(), c.new.rect()] {
+        for r in [c.old.ink(), c.new.ink()] {
             if r[2] <= r[0] || r[3] <= r[1] {
                 continue;
             }
@@ -504,7 +555,7 @@ pub(crate) fn damage_regions(changed: &[Coalesced]) -> fulgurite::retain::Region
 pub(crate) fn damage(changed: &[Coalesced]) -> Option<[f32; 4]> {
     let mut acc: Option<[f32; 4]> = None;
     for c in changed.iter().filter(|c| c.paints) {
-        for r in [c.old.rect(), c.new.rect()] {
+        for r in [c.old.ink(), c.new.ink()] {
             // A zero-area node contributes nothing to damage, but a node
             // that *became* zero-area still damages where it used to be —
             // hence both rects, each filtered on its own.

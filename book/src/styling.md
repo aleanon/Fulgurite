@@ -434,6 +434,11 @@ What v1 accepts:
   `align`; read by the parent, like a margin, and honoured only when the
   application enables `fulgurite`'s `margin` feature, which also turns on
   margins: the sheet lint reports it as doing nothing otherwise),
+  `overflow` (`visible` or `clip`: whether a derived container clips its
+  children to its box, in paint, in hit testing, for the audit's `W1003`
+  and for the agent's damage alike; a hand-written container such as a
+  `ScrollView` or a `Pin` keeps its own answer, and the lint reports the
+  rule there; a rectangle whatever the radius),
   `visible`, `disabled`, `cursor`,
   `focus-ring`, `color`, `background`, `border-width`, `border-color`,
   `border-radius`, `font-size`, `font-weight`, `box-shadow` (one length,

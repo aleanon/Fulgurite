@@ -329,6 +329,10 @@ fn the_every_variant_sheet_sets_every_variant_the_lowering_maps() {
         wanted += 1;
         want(format!("justify-content {}", j.keyword()), seen.iter().any(|(_, v)| *v == Val::Justify(*j)));
     }
+    for o in lower::Overflow::ALL {
+        wanted += 1;
+        want(format!("overflow {}", o.keyword()), seen.iter().any(|(_, v)| *v == Val::Overflow(*o)));
+    }
     type Is = fn(&Length) -> bool;
     let forms: [(&str, Is); 4] = [
         ("fixed", |l| matches!(l, Length::Fixed(_))),

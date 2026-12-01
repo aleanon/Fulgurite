@@ -9,9 +9,9 @@
 # nothing would say so. This reads both files and compares the sets, in
 # both directions, and prints the counts beside the verdict.
 #
-# The same for the seven enums the lowering mirrors -- `Align`, `Cursor`,
+# The same for the eight enums the lowering mirrors -- `Align`, `Cursor`,
 # `Role`, (M80/T80.3) `TextOverflow`, (M63/T63.3) `TextAlign`, (M64/T64.7)
-# `Scheme` and (M64/T64.9) `Justify` -- whose
+# `Scheme`, (M64/T64.9) `Justify` and (M64/T64.11) `Overflow` -- whose
 # variants a `.lss` keyword lowers to by name.
 set -uo pipefail
 cd "$(cd "$(dirname "$0")/.." && pwd)"
@@ -48,7 +48,7 @@ if extra:
     print(f"lss-setters: .lss declarations naming no Patch setter: {extra}", file=sys.stderr)
     rc = 1
 
-for enum in ("Align", "Cursor", "Role", "TextOverflow", "TextAlign", "Scheme", "Justify"):
+for enum in ("Align", "Cursor", "Role", "TextOverflow", "TextAlign", "Scheme", "Justify", "Overflow"):
     core = re.findall(r"^\s+([A-Z]\w*)\s*[,(]", block(style, f"pub enum {enum} {{"), re.M)
     m = re.search(r"\b" + enum + r"\s*\{([^}]*)\}", lower)
     mirror = re.findall(r"(\w+)\s*=\s*\"", m.group(1)) if m else []

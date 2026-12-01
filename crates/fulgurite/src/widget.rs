@@ -526,7 +526,10 @@ pub trait Node {
     }
 
     /// Whether this node **clips what it contains to its own rect** —
-    /// M55/T55.6 (R16-F1).
+    /// M55/T55.6 (R16-F1), **by its type**. A derived container styled
+    /// `overflow: clip` (M64/T64.11) clips by its state, which a type
+    /// cannot know: ask [`crate::ops::clips_at`], which answers both, and
+    /// which the audit, the visibility pass and the agent's damage ask.
     ///
     /// A scroller's content runs past its box on purpose: the rows below
     /// the fold are laid out below it and clipped, and scrolling reaches
@@ -536,7 +539,8 @@ pub trait Node {
     /// `true` here instead, and a node outside that is scrolled-out
     /// content, not a misplaced one. `ScrollView`, `Repeat`, `List` and
     /// `Dyn` answer it — each pushes a clip of its own rect in `paint`,
-    /// which the audit cannot see.
+    /// which the audit cannot see. A derived container styled `overflow:
+    /// clip` does **not** answer it; [`crate::ops::clips_at`] adds it.
     ///
     /// **Provided, default `false`, and right that way for a wrapper**,
     /// for the reason [`Node::overlaps_children`] is: it is asked of each

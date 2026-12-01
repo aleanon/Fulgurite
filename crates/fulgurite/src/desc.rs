@@ -438,7 +438,15 @@ pub struct NodeState {
     ///   because filling `NodeState`'s last spare tail byte, with no code
     ///   reading it, cost `crossover` 1.5–1.7% of its instructions
     ///   (`docs/plan-style-capabilities.md` T63.4's design record).
-    /// - Bits 24–31 are always 0.
+    /// - **Bit 24, the clip** — M64/T64.11: set when a derived container
+    ///   clips its children ([`crate::style::Overflow::Clip`]). Stamped by
+    ///   [`crate::ops::stamp_clip`] at the tail of the derive's `layout`,
+    ///   where the build honours an overflow ([`crate::ops::HONOURS_OVERFLOW`]),
+    ///   and read by [`crate::ops::clips`]: the derive's `paint` pushes a clip
+    ///   by it and [`crate::ops::clips_at`] answers it. Here for `paint`'s
+    ///   reason, and in this word rather than `NodeState`'s last spare byte
+    ///   for the fade's (`docs/plan-lss-parity.md` §2.2).
+    /// - Bits 25–31 are always 0.
     ///
     /// **Here because paint has no `&[Style]` and no host**, the reason
     /// `bg` is here.

@@ -1948,7 +1948,8 @@ pub fn gone(len: usize, style: &[Style], st: &[NodeState], i: usize) -> bool {
 ///
 /// Not [`gone`], and its rect, intersected with `window` and with the
 /// rect of **every ancestor answering
-/// [`Node::clips_children`]**, has
+/// [`Node::clips_children`]** or styled `overflow: clip`
+/// ([`crate::ops::clips_at`], M64/T64.11), has
 /// positive area. The ancestors come from the table's `parent` chain:
 /// one virtual call per ancestor. A scroller's content below its fold is
 /// inside the window and outside the scroller, and only the second
@@ -1980,7 +1981,7 @@ pub fn in_view<W: Node + ?Sized>(
     let mut a = table[i].parent;
     while a != crate::desc::NO_PARENT {
         let k = a as usize;
-        if tree.node(k).clips_children() {
+        if crate::ops::clips_at(tree.node(k), &st[k]) {
             let p = &st[k];
             meet(&mut r, [p.pos.x, p.pos.y, p.pos.x + p.size.w, p.pos.y + p.size.h]);
         }

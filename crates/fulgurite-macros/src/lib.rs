@@ -1527,7 +1527,7 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
     let seeds_fill = quote! {
                 s[0] = ::fulgurite::style::Seed::new(
                     <#self_ty as ::fulgurite::widget::Widget>::KIND,
-                    <#self_ty as ::fulgurite::widget::Widget>::type_defaults, ::fulgurite::style::Fields::of(&[::fulgurite::style::Fields::WIDTH, ::fulgurite::style::Fields::HEIGHT, ::fulgurite::style::Fields::PADDING, #spacing_read #arrange_read ::fulgurite::style::Fields::ALIGN, ::fulgurite::style::Fields::CURSOR, ::fulgurite::style::Fields::VISIBLE, ::fulgurite::style::Fields::BACKGROUND, ::fulgurite::style::Fields::BORDER, ::fulgurite::style::Fields::BACKGROUND_FILL, ::fulgurite::style::Fields::RADIUS, ::fulgurite::style::Fields::SHADOW, ::fulgurite::style::Fields::PRESSED_DIM, ::fulgurite::style::Fields::HOVER_DIM, ::fulgurite::style::Fields::TRANSITION, ::fulgurite::style::Fields::MARGIN_HONOURED])) #align_axis;
+                    <#self_ty as ::fulgurite::widget::Widget>::type_defaults, ::fulgurite::style::Fields::of(&[::fulgurite::style::Fields::WIDTH, ::fulgurite::style::Fields::HEIGHT, ::fulgurite::style::Fields::PADDING, #spacing_read #arrange_read ::fulgurite::style::Fields::ALIGN, ::fulgurite::style::Fields::CURSOR, ::fulgurite::style::Fields::VISIBLE, ::fulgurite::style::Fields::BACKGROUND, ::fulgurite::style::Fields::BORDER, ::fulgurite::style::Fields::BACKGROUND_FILL, ::fulgurite::style::Fields::RADIUS, ::fulgurite::style::Fields::SHADOW, ::fulgurite::style::Fields::PRESSED_DIM, ::fulgurite::style::Fields::HOVER_DIM, ::fulgurite::style::Fields::TRANSITION, ::fulgurite::style::Fields::MARGIN_HONOURED, ::fulgurite::style::Fields::BOX_OVERFLOW_HONOURED])) #align_axis;
                 let mut at: usize = 1;
                 #(
                     ::fulgurite::widget::splice_seeds(
@@ -1819,6 +1819,9 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     let offered = limits;
                     let limits = ::fulgurite::ops::within_own_size(offered, &me);
                     #layout_body
+                    // M64/T64.11: the clip bit `paint` and `clips_children`
+                    // read; a container's alone, so no leaf pays the copy.
+                    ::fulgurite::ops::stamp_clip(st, i, me);
                     // `record_painted(resolve_self(..))`, with the size
                     // limits' cold call at the tail (`ops::settle`).
                     ::fulgurite::ops::settle(st, i, offered, padded, me)
@@ -1882,6 +1885,12 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     // Over the fill, under the children: a card's border
                     // belongs to the card, not in front of its content.
                     ::fulgurite::ops::border(st, i, out);
+                    // M64/T64.11: `overflow: clip` keeps the children inside
+                    // the box, as `hit` already refuses a point outside it.
+                    let clip = ::fulgurite::ops::clips(&st[i]);
+                    if clip {
+                        out.push_clip(::fulgurite::ops::rect_of(&st[i]));
+                    }
                     // **One bounds check for every child below**, where the
                     // build applies an opacity (M63/T63.4): `ops::paint_child`
                     // reads each child's fade, and a slice ending at this
@@ -1905,11 +1914,18 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                         }
                     )*
                     let _ = at;
+                    if clip {
+                        out.pop_clip();
+                    }
                 }
 
                 fn hit(&self, st: &[::fulgurite::desc::NodeState], i: usize, x: f32, y: f32)
                     -> ::core::option::Option<::fulgurite::Hit>
                 {
+                    // Outside the box is outside every child, so a child laid
+                    // out past the edge is never hit there: the clip's other
+                    // half (M64/T64.11), which every derived container has
+                    // had, `overflow: visible` or not.
                     if !::fulgurite::hit::contains(&st[i], x, y) {
                         return ::core::option::Option::None;
                     }

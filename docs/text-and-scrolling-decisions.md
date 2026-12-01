@@ -161,6 +161,21 @@ The revision keeps what A2 was for and drops what it got wrong:
   signature changes. This is the option the first version dismissed on
   the false premise.
 
+**AMENDED 2026-12-01 (M64/T64.11, `docs/plan-lss-parity.md`):** a
+stylesheet can now set `overflow`, **on a derived container only, and only
+towards `clip`**, which is the direction this section's test allows: the
+derive's `hit` has always refused a point outside the container's box, so
+a clip makes `paint` agree with `hit` rather than breaking it. The bit is
+byte A's bit 6 (`style::Arrange`), stamped into `NodeState::paint_mix` bit
+24 by the container's `layout`, the shape the revision above named. A
+hand-written container (`ScrollView`, `Pin`, the arena owners) keeps its
+type's answer and does not declare the field, so a rule cannot un-clip a
+scroller; `ops::clips_at` answers from the bit or the type, and is what
+the audit, the visibility pass and the agent's damage ask (`crates/fulgurite-agent/tests/overflow_clip.rs`).
+`overflow: visible`, the default, keeps the disagreement A1 describes for
+a derived container whose child escapes: drawn past the edge, not hit
+there, and reported by `W1003`.
+
 ### A3. Where does the scroll offset live?
 
 **DECIDED: a widget field, `#[reload(keep)]`.**

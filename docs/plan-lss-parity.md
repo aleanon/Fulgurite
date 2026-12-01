@@ -1,6 +1,6 @@
 # M64 — `.lss` parity: the last step towards Lumen's feature set
 
-> **M64a DONE 2026-12-01: `just ci-verify d74367f3` green (38 steps, 0 failed, 0 skipped); M64b started: T64.9 built 2026-12-01, K64.1 and K64.2 holding and K64.3 after one recovery (`docs/results-lss-parity.md` §14); T64.10 built 2026-12-01, K64.2 firing twice and holding on Q4's fallback, `align-self` honoured under the opt-in `margin` feature (§15 there).** The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2, T64.3 and T64.4 built 2026-12-01, K64.4 holding (§7–§9 there); T64.5 built 2026-12-01, K64.4 and K62.1 holding (§10 there); T64.6 built 2026-12-01, K64.2 holding after one recovery, K64.5 and K64.6 holding (§11 there); T64.7 built 2026-12-01, K64.5 holding (§12 there); T64.8 built 2026-12-01, K64.2, K64.5 and K64.6 holding (§13 there). Written 2026-11-28 against `38b68627`**, on the
+> **M64a DONE 2026-12-01: `just ci-verify d74367f3` green (38 steps, 0 failed, 0 skipped); M64b started: T64.9 built 2026-12-01, K64.1 and K64.2 holding and K64.3 after one recovery (`docs/results-lss-parity.md` §14); T64.10 built 2026-12-01, K64.2 firing twice and holding on Q4's fallback, `align-self` honoured under the opt-in `margin` feature (§15 there); T64.11 built 2026-12-01, K64.2 holding and K64.3 after one recovery (§16 there).** The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2, T64.3 and T64.4 built 2026-12-01, K64.4 holding (§7–§9 there); T64.5 built 2026-12-01, K64.4 and K62.1 holding (§10 there); T64.6 built 2026-12-01, K64.2 holding after one recovery, K64.5 and K64.6 holding (§11 there); T64.7 built 2026-12-01, K64.5 holding (§12 there); T64.8 built 2026-12-01, K64.2, K64.5 and K64.6 holding (§13 there). Written 2026-11-28 against `38b68627`**, on the
 > owner's request of the same day, after M62 (`docs/plan-lss-selectors.md`,
 > closed at `37d8f21a`) and M63 (`docs/plan-style-capabilities.md`, closed
 > at `2bd17701`) closed green. This is the fourth of four steps towards
@@ -1224,6 +1224,78 @@ child's change stays inside the parent.
 edge reaches the child, named. A second: forget the audit's answer; the
 ink-outside check reports it.
 *Kill:* K64.2, K64.3.
+
+**Built 2026-12-01** (the figures are `docs/results-lss-parity.md` §16):
+
+- **The bits.** `style::Overflow` (`Visible`, `Clip`) in byte A's bit 6
+  (`Arrange::overflow`, `Arrange::clips`) and in `Scalars`' last two bits in
+  `Patch` (`Patch::box_overflow`, the value plus one, `0` unset), both under
+  `rich-style`: no struct grows. `Fields::BOX_OVERFLOW` (bit 27; the name
+  `OVERFLOW` is `text-overflow`'s), declared by all five derived axes where
+  the build honours it (`ops::HONOURS_OVERFLOW`, `rich-style`) and by no
+  hand-written container, so a rule on a `ScrollView` or a `Pin` is
+  `W1010`. `.lss`: `overflow: visible | clip`; `hidden`, `scroll` and
+  `auto` are refused for their value.
+- **The mechanism.** The derive's `layout` copies the bit into `paint_mix`
+  bit 24 at its tail (`ops::stamp_clip`), **not `ops::record_painted`**,
+  which every leaf calls and no leaf needs; the fade's stamp now keeps the
+  bit. The derive's `paint` pushes a clip of its rect around its children
+  when `ops::clips` reads the bit. **Two things the plan said were not so:**
+  - *"its hit test refuses a point outside its box"* was already true of
+    every derived container (`hit` starts at `hit::contains`), so the hit
+    half needed no code; under `visible` a child past the edge is drawn and
+    not hit, A1's disagreement, which `W1003` reports and which this task
+    leaves as it was.
+  - *"`Node::clips_children` answers from the bit"* cannot be written: the
+    method takes no state. Giving it the node's state fired K64.3 (+24 B on
+    `firmware_interactive`, three 8 B copies of a body the base had folded
+    into one), so the trait is unchanged and **`ops::clips_at(node, st)`**
+    answers both, the bit then the type. The audit (`clip_of`), the
+    visibility pass (`pass::in_view`) and the agent's journal ask it.
+- **The journal clips damage** (`Geom::clip`, `Geom::ink`): each node's
+  damage is its rect cut by every clipping ancestor's, so a clipped child's
+  change damages its container's box and no more. This holds for every
+  clip, `ScrollView`'s and `Pin`'s included, which it did not before (a
+  child half scrolled out damaged its whole box); damage only shrinks. A
+  clip that moves is part of the node's geometry. The renderer's own
+  damage (`retain::Recording`) is unchanged: it hashes commands by their
+  unclipped ink, which is larger than the pixels changed and never smaller.
+- **The accessibility tree** hides what a clipping derived container clips
+  away (`observe::emit_node` publishes `set_clips_children` from the bit).
+- **The gates** (`crates/fulgurite-agent/tests/overflow_clip.rs`): a
+  hand-written leaf that is 120 px whatever it is offered, in a derived row
+  styled 50 px wide, under `visible` and `clip`, on a `Host` under
+  `Boundaries` with the agent attached. Paint (a pixel past the edge red
+  under `visible`, white under `clip`; one inside red under both); hit (a
+  press inside lands, one past the edge does not); the audit (`W1003` twice
+  under `visible`, none under `clip`); damage (`visible`'s recolour reaches
+  x 120, `clip`'s stops at 50); the visibility pass and the accessibility
+  tree (a second leaf wholly past the edge in view and announced under
+  `visible`, neither under `clip`); and a sheet turning the clip on, off and
+  on again, followed each time. `dev-shape` runs it again under the opt-in
+  `opacity`. `style_reads.rs` measures the bit (`box_overflow`);
+  `patch_setters.rs` and the `.lss` gates gained it.
+  *Red:* paint not clipped (`let clip = false && ..`): "overflow: clip drew
+  the child past its container's edge", pixel `(220, 20, 20)` against
+  white, and "Clip was not followed"; the plan's injection, the hit's
+  `contains` gate removed: "Visible: a press past the row's edge reached the
+  child", `Some(2)`, which fires on `visible` first because the refusal
+  predates the task; the audit asking the type alone (`clip_of` from
+  `clips_children()`): "W1003 fired on a child its container clips" with
+  the leaf's `[0,0,120,20]` outside `[0,0,50,20]`; the journal damaging
+  `rect()` not `ink()`, and asking the type alone: "damaged past its
+  container: right edge 120 against 50"; `pass::in_view` asking the type
+  alone: "the visibility pass sees a child its container clips away";
+  `emit_node` not publishing the clip: "the accessibility tree announces a
+  child its container clips away"; the derive not stamping the bit: five of
+  the six tests; the fade's stamp clearing bit 24 (`& 0xFFFF`, under
+  `opacity`): five of the six; the derive's seed without the bit:
+  `style_reads` "Pair/Layers/Flowed/Celled: omits read [box_overflow]".
+- **Not built: a rounded clip** (`docs/plan-widget-fixes.md`): the clip is
+  the box's rectangle whatever its radius, as `Pin`'s is.
+- **Kill rules:** K64.1 holds (108 / 96 / 140 B); K64.2 holds (`k62.2`
+  +1.39%, the rest under 1%); K64.3 fired on the first build (+24 B) and
+  holds after one recovery (+0 on every firmware); `just stack` unchanged.
 
 #### T64.12 — `text-decoration`, and the selection role
 

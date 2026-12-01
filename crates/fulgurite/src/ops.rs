@@ -646,6 +646,57 @@ pub const HONOURS_LINE_GAP: bool = cfg!(feature = "rich-style");
 /// an `align-self` rule as doing nothing.
 pub const HONOURS_ALIGN_SELF: bool = cfg!(all(feature = "margin", feature = "rich-style"));
 
+/// Whether this build honours a derived container's
+/// [`crate::style::Overflow`] — M64/T64.11, behind `rich-style` as
+/// [`HONOURS_JUSTIFY`] is, because the bit lives in the same byte
+/// ([`crate::style::Arrange`]). Without it [`stamp_clip`] and [`clips`]
+/// fold away, every derived container draws its children unclipped as
+/// before M64, and the seeds do not declare
+/// [`crate::style::Fields::BOX_OVERFLOW`], so the lint reports the rule.
+pub const HONOURS_OVERFLOW: bool = cfg!(feature = "rich-style");
+
+/// [`NodeState::paint_mix`]'s clip bit — M64/T64.11: set when a derived
+/// container clips its children ([`crate::style::Overflow::Clip`]).
+pub const CLIP_BIT: u32 = 1 << 24;
+
+/// **Whether the node clips its children by its style**, as its last
+/// layout stamped it — M64/T64.11. What a derived container's `paint`
+/// pushes a clip by and what [`clips_at`] adds to the type's answer, so
+/// paint, the audit, the visibility pass and the agent's damage read one
+/// bit. `false` where the build stores no [`crate::style::Overflow`].
+#[inline(always)]
+pub fn clips(n: &NodeState) -> bool {
+    HONOURS_OVERFLOW && n.paint_mix & CLIP_BIT != 0
+}
+
+/// **Whether node `n`, whose state is `st`, clips its children** — by its
+/// type ([`crate::widget::Node::clips_children`]: `ScrollView`, `Pin`, the
+/// arena owners) or by its style ([`clips`], a derived container styled
+/// `overflow: clip`, M64/T64.11). The one question the audit, the
+/// visibility pass ([`crate::pass::in_view`]) and the agent's damage ask,
+/// so none can see one kind of clip and miss the other.
+///
+/// **A function and not the trait method's answer**, because a method that
+/// took the state grew every firmware's `.text` by a copy of the provided
+/// body per implementing type, past K64.3's 16 B
+/// (`docs/results-lss-parity.md` §16).
+#[inline]
+pub fn clips_at<N: crate::widget::Node + ?Sized>(n: &N, st: &NodeState) -> bool {
+    clips(st) || n.clips_children()
+}
+
+/// Copy `style`'s clip bit into [`NodeState::paint_mix`]'s bit 24 —
+/// M64/T64.11, at the tail of a derived container's `layout` and nowhere
+/// else: a leaf has no children to clip, so no leaf pays the copy. Keeps
+/// every other bit. Nothing where the build does not honour an overflow.
+#[inline(always)]
+pub fn stamp_clip(st: &mut [NodeState], i: usize, style: &Style) {
+    if HONOURS_OVERFLOW {
+        let n = &mut st[i];
+        n.paint_mix = (n.paint_mix & !CLIP_BIT) | if style.arrange.clips() { CLIP_BIT } else { 0 };
+    }
+}
+
 /// The cross alignment a derived container gives the child styled `cs`:
 /// the child's own `align-self` where it has one and the build honours it
 /// ([`HONOURS_ALIGN_SELF`]), else the container's `align` — M64/T64.10.
@@ -1294,10 +1345,11 @@ pub fn record_painted(
 }
 
 /// [`fade_of`]'s byte, written: `style`'s fade into bits 16–23 of
-/// `paint_mix`, the transition levels below it kept — M63/T63.4.
+/// `paint_mix`, the transition levels below it and the clip bit above it
+/// (M64/T64.11) kept — M63/T63.4.
 #[inline(always)]
 fn stamp_fade(n: &mut NodeState, style: &Style) {
-    n.paint_mix = (n.paint_mix & 0xFFFF) | ((style.opacity.fade() as u32) << 16);
+    n.paint_mix = (n.paint_mix & !0x00FF_0000) | ((style.opacity.fade() as u32) << 16);
 }
 
 /// **The fade alone, for a layout that does not call [`record_painted`]**
@@ -1325,8 +1377,9 @@ pub const MIX_LEVELS: u32 = 127;
 /// Sets bit 15, so even `encode_mix(0, 0)` is an active level (the rest
 /// colour, drawn by the blend), distinct from the settled `0` that sends
 /// [`shaded`] down the bit path. Bits 16–31 are never set: the fade is
-/// stamped beside the levels by [`record_painted`], so a host that writes a
-/// level keeps bits 16–23 as it found them ([`NodeState::paint_mix`]).
+/// stamped beside the levels by [`record_painted`] and the clip by
+/// [`stamp_clip`] (M64/T64.11), so a host that writes a level keeps bits
+/// 16–24 as it found them ([`NodeState::paint_mix`]).
 pub const fn encode_mix(h: u32, p: u32) -> u32 {
     let h = if h > MIX_LEVELS { MIX_LEVELS } else { h };
     let p = if p > MIX_LEVELS { MIX_LEVELS } else { p };

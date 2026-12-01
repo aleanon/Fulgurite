@@ -293,8 +293,9 @@ pub struct Scalars {
     /// **The layout bytes M64 sets** — M64/T64.9, in what were `Scalars`'
     /// three bytes of tail padding, because `Patch` had no other byte left
     /// (`docs/results-lss-parity.md` §6, §14): the justify plus one in bits
-    /// 0–2 and (M64/T64.10) the `align-self` [`Align`] plus one in bits 3–5,
-    /// each `0` unset. Under `rich-style` only, as [`Style::arrange`] is.
+    /// 0–2, (M64/T64.10) the `align-self` [`Align`] plus one in bits 3–5,
+    /// and (M64/T64.11) the [`Overflow`] plus one in bits 6–7, each `0`
+    /// unset. Under `rich-style` only, as [`Style::arrange`] is.
     #[cfg(feature = "rich-style")]
     layout: u8,
     /// [`Patch::line_gap`]'s stored [`LineGap`] byte, `0` unset (a
@@ -318,6 +319,26 @@ impl Scalars {
     const LAYOUT_JUSTIFY: u8 = 0b111;
     #[cfg(feature = "rich-style")]
     const LAYOUT_ALIGN_SELF: u8 = 0b111 << 3;
+    #[cfg(feature = "rich-style")]
+    const LAYOUT_OVERFLOW: u8 = 0b11 << 6;
+
+    /// [`Patch::box_overflow`]'s value, if the patch sets one; never in a
+    /// build without `rich-style`.
+    #[inline(always)]
+    pub const fn box_overflow(&self) -> Option<Overflow> {
+        #[cfg(feature = "rich-style")]
+        {
+            match (self.layout & Scalars::LAYOUT_OVERFLOW) >> 6 {
+                1 => Some(Overflow::Visible),
+                2 => Some(Overflow::Clip),
+                _ => None,
+            }
+        }
+        #[cfg(not(feature = "rich-style"))]
+        {
+            None
+        }
+    }
 
     /// [`Patch::align_self`]'s value, if the patch sets one; never in a
     /// build without `rich-style`.
@@ -614,6 +635,34 @@ pub enum Align {
     Fill,
 }
 
+/// Whether a derived container **clips what it contains to its own box** —
+/// M64/T64.11 (`docs/plan-lss-parity.md`), CSS's `overflow: visible | clip`.
+///
+/// `Clip` makes the container's `paint` push a clip of its rect around its
+/// children, so a child laid out past the edge is not drawn there; its
+/// `hit` refuses a point outside the box, which a derived container's hit
+/// has always done; and [`crate::ops::clips_at`] answers `true` for it
+/// from its state, so the audit's `W1003`, the visibility pass, the agent's
+/// damage and the accessibility tree all treat it as a clip scope — the
+/// four agree (`docs/text-and-scrolling-decisions.md` A1). `Visible`, the
+/// default, is what every derived container did before: children past the
+/// edge are drawn and not hit there.
+///
+/// **A rectangle**, whatever the container's radius: there is no rounded
+/// clip (`docs/plan-widget-fixes.md`, not built). **Honoured by the derive's
+/// five axes only**; a hand-written container keeps its type's answer
+/// (`ScrollView` and `Pin` always clip), and a rule setting it there is a
+/// `W1010` finding. Stored in [`Arrange`]'s bit 6 under `rich-style` only,
+/// so a firmware honours none ([`crate::ops::HONOURS_OVERFLOW`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Overflow {
+    /// Children past the box are drawn there, as before M64.
+    #[default]
+    Visible,
+    /// Children are clipped to the box in paint, in hit and for the audit.
+    Clip,
+}
+
 /// Where a derived `row` or `column` puts the main-axis space its children
 /// leave free — M64/T64.9 (`docs/plan-lss-parity.md`), CSS's
 /// `justify-content`.
@@ -667,7 +716,8 @@ impl Justify {
 /// A node's **byte A** — M64 (`docs/plan-lss-parity.md` §2.2): its
 /// container's [`Justify`] in bits 0–2 (M64/T64.9), its own `align-self`
 /// in bits 3–5 (M64/T64.10: the [`Align`] plus one, `0` "as the parent's
-/// `align`"), and bit 6 left for T64.11's clip.
+/// `align`"), and its [`Overflow`] in bit 6 (M64/T64.11: set for `Clip`).
+/// Bit 7 is spare.
 ///
 /// **Stored under `rich-style` only**, as [`Opacity`] is: one of `Style`'s
 /// two spare tail bytes on a host, so `Style` stays 108 B there, and the
@@ -691,6 +741,52 @@ impl Arrange {
     const JUSTIFY: u8 = 0b111;
     #[cfg(feature = "rich-style")]
     const ALIGN_SELF: u8 = 0b111 << 3;
+    #[cfg(feature = "rich-style")]
+    const CLIP: u8 = 1 << 6;
+
+    /// The container's [`Overflow`] — M64/T64.11; `Visible` where the build
+    /// stores none.
+    #[inline(always)]
+    pub const fn overflow(self) -> Overflow {
+        if self.clips() {
+            Overflow::Clip
+        } else {
+            Overflow::Visible
+        }
+    }
+
+    /// Whether the container clips its children: **one masked test**, which
+    /// is what [`crate::ops::stamp_clip`] copies to the node's state.
+    /// `false` where the build stores none.
+    #[inline(always)]
+    pub const fn clips(self) -> bool {
+        #[cfg(feature = "rich-style")]
+        {
+            self.bits & Arrange::CLIP != 0
+        }
+        #[cfg(not(feature = "rich-style"))]
+        {
+            false
+        }
+    }
+
+    /// `self` with its [`Overflow`] set to `o`. Kept nowhere where the build
+    /// stores none.
+    pub const fn with_overflow(self, o: Overflow) -> Arrange {
+        #[cfg(feature = "rich-style")]
+        {
+            let b = match o {
+                Overflow::Visible => 0,
+                Overflow::Clip => Arrange::CLIP,
+            };
+            Arrange { bits: (self.bits & !Arrange::CLIP) | b }
+        }
+        #[cfg(not(feature = "rich-style"))]
+        {
+            let _ = o;
+            self
+        }
+    }
 
     /// The node's own cross alignment, overriding its parent's `align` —
     /// M64/T64.10; `None` (the default, and always where the build stores
@@ -1377,7 +1473,9 @@ pub struct Style {
     pub opacity: Opacity,
     /// **Byte A** — M64 (`docs/plan-lss-parity.md` §2.2, [`Arrange`]): how a
     /// derived row or column spreads its free main-axis space
-    /// ([`Justify`], M64/T64.9). One of the two spare tail bytes under
+    /// ([`Justify`], M64/T64.9), a child's own `align-self` (M64/T64.10)
+    /// and whether a derived container clips its children ([`Overflow`],
+    /// M64/T64.11). One of the two spare tail bytes under
     /// `rich-style`, none without it: `Style` stays 108 B on a host and
     /// 104 B on the target (`tests/cursor.rs`).
     pub arrange: Arrange,
@@ -1794,11 +1892,20 @@ impl Fields {
     /// ([`crate::ops::HONOURS_ALIGN_SELF`]), nothing elsewhere.
     pub const ALIGN_SELF_HONOURED: Fields =
         if crate::ops::HONOURS_ALIGN_SELF { Fields::ALIGN_SELF } else { Fields::NONE };
+    /// [`Arrange::overflow`] — M64/T64.11, `.lss`'s `overflow`. Declared by
+    /// every derived container, where the build honours it
+    /// ([`Fields::BOX_OVERFLOW_HONOURED`]); not by a hand-written one, which
+    /// keeps its type's answer.
+    pub const BOX_OVERFLOW: Fields = Fields(1 << 27);
+    /// [`Fields::BOX_OVERFLOW`] where the build honours an [`Overflow`]
+    /// ([`crate::ops::HONOURS_OVERFLOW`], `rich-style`), nothing elsewhere.
+    pub const BOX_OVERFLOW_HONOURED: Fields =
+        if crate::ops::HONOURS_OVERFLOW { Fields::BOX_OVERFLOW } else { Fields::NONE };
     pub const ALL: Fields = Fields(u32::MAX);
 
     /// Every field with its name, for reports and for the tests that
     /// measure a mask field by field.
-    pub const EACH: [(Fields, &'static str); 27] = [
+    pub const EACH: [(Fields, &'static str); 28] = [
         (Fields::WIDTH, "width"),
         (Fields::HEIGHT, "height"),
         (Fields::PADDING, "padding"),
@@ -1826,6 +1933,7 @@ impl Fields {
         (Fields::JUSTIFY, "justify"),
         (Fields::LINE_GAP, "line_gap"),
         (Fields::ALIGN_SELF, "align_self"),
+        (Fields::BOX_OVERFLOW, "box_overflow"),
     ];
 
     /// The union of a list — how a widget spells its mask at the
@@ -3409,6 +3517,22 @@ impl Patch {
         self
     }
 
+    /// Whether a derived container clips its children to its box —
+    /// M64/T64.11 ([`Overflow`], [`Arrange::overflow`]). Records
+    /// [`Fields::BOX_OVERFLOW`], which only the derive's containers declare.
+    /// `.lss` spells it `overflow: clip`. Kept and applied under
+    /// `rich-style` ([`crate::ops::HONOURS_OVERFLOW`]); a no-op without it.
+    #[cfg_attr(not(feature = "rich-style"), allow(unused_mut))]
+    pub const fn box_overflow(mut self, o: Overflow) -> Self {
+        #[cfg(feature = "rich-style")]
+        {
+            self.scalars.layout = (self.scalars.layout & !Scalars::LAYOUT_OVERFLOW) | ((o as u8 + 1) << 6);
+        }
+        #[cfg(not(feature = "rich-style"))]
+        let _ = o;
+        self
+    }
+
     /// The gap a derived wrap or grid leaves between its lines, in px —
     /// M64/T64.9 ([`LineGap`], [`Style::line_gap`]): rounded to whole px,
     /// saturating at 254, a negative value or a NaN as 0. Records
@@ -3595,6 +3719,10 @@ impl Patch {
         }
         if let Some(v) = sc.line_gap() {
             s.line_gap = v;
+        }
+        // M64/T64.11: the container's clip bit, where the build stores it.
+        if let Some(v) = sc.box_overflow() {
+            s.arrange = s.arrange.with_overflow(v);
         }
         // Behind the `margin` feature (`ops::HONOURS_ALIGN_SELF`), as the
         // layout that reads it is (M64/T64.10).
@@ -3877,6 +4005,9 @@ impl Patch {
         // (M64/T64.10, `lint_sheet_deep`).
         if self.scalars.align_self().is_some() {
             f |= Fields::ALIGN_SELF.0;
+        }
+        if self.scalars.box_overflow().is_some() {
+            f |= Fields::BOX_OVERFLOW.0;
         }
         Fields(f)
     }

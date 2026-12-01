@@ -267,7 +267,7 @@ pub use display::{DisplayList, Renderer, Scene};
 // M83/T83.3: custom shaders, behind the core's `shader` (D3).
 #[cfg(feature = "shader")]
 pub use display::{ShaderId, MAX_UNIFORMS};
-pub use style::{Align, Arrange, Combinator, Complex, Edges, Justify, Length, Limits, LineGap, Patch, Rule, Scalars, Selector, Opacity, Simple, Step, Style, Stylesheet, TextAlign, TextFlow, TextOverflow};
+pub use style::{Align, Arrange, Combinator, Complex, Edges, Justify, Length, Limits, LineGap, Patch, Rule, Scalars, Selector, Opacity, Overflow, Simple, Step, Style, Stylesheet, TextAlign, TextFlow, TextOverflow};
 pub use inline::{InlineClusters, InlineText};
 pub use text::{ClusterBuf, Dirty, Fold, FoldedKey, MeasureKey, Measured, NoClusters, TextBuffer, TextStorage};
 #[cfg(feature = "reload")]

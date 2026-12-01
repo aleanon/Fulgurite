@@ -121,10 +121,12 @@ dev-shape:
     # M63/T63.4: opacity is the core's opt-in `opacity` feature, which no
     # workspace crate enables either: its gates' "applied" legs run here,
     # and the default `nextest` above runs their "stored, not applied" legs.
+    # M64/T64.11: `overflow_clip` again here, because the fade's stamp shares
+    # `paint_mix` with the clip bit and must keep it.
     cargo test -p fulgurite --features opacity --test opacity --test overlay --test sheet_lint
     cargo test -p fulgurite-widgets --features fulgurite/opacity --test style_reads
     cargo test -p fulgurite-shell --features fulgurite/opacity --test opacity_paint
-    cargo test -p fulgurite-agent --features fulgurite/opacity --test opacity_journal
+    cargo test -p fulgurite-agent --features fulgurite/opacity --test opacity_journal --test overflow_clip
     # M91/T91.3: what a relayout between frames hides from the oracle, in
     # three arms, and the ground truth without it.
     cargo test -p fulgurite-shell --features shadow-oracle,agent,fonts --test shadow_masking

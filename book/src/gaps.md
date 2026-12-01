@@ -49,8 +49,8 @@ selectors, the child and descendant combinators, the input states
 nodes) and the widget states (`:checked`, `:expanded` and their
 opposites) arrived with M62; nesting, `calc()`, `@fills`, `!important`,
 `:readonly`, `:disabled`, `@media` on the window, run-time classes,
-`justify-content`, `row-gap` and `align-self` (behind the `margin`
-feature) with M64.
+`justify-content`, `row-gap`, `align-self` (behind the `margin`
+feature) and `overflow` on a derived container with M64.
 
 **Italic, and rich text beyond weight and colour.** `RichText` and
 `Markdown` (M27/T27.12) put a bold word inside a sentence, and since M87

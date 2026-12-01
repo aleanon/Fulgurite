@@ -322,6 +322,8 @@ pub enum Val {
     TextAlign(TextAlign),
     /// `justify-content` — M64/T64.9.
     Justify(Justify),
+    /// `overflow` — M64/T64.11.
+    Overflow(Overflow),
     /// `transition-duration` — M86/T86.1: whole milliseconds, a multiple
     /// of 10 from 0 to 2,550, for `Patch::transition_ms`.
     Millis(u16),
@@ -401,6 +403,13 @@ mirror!(
         SpaceAround = "space-around",
         SpaceEvenly = "space-evenly",
     }
+);
+
+mirror!(
+    /// `fulgurite::style::Overflow` — M64/T64.11, CSS's `overflow` with the
+    /// two keywords whose meaning is the same here: `hidden`, `scroll` and
+    /// `auto` are refused for their value (a scroller is a `ScrollView`).
+    Overflow { Visible = "visible", Clip = "clip" }
 );
 
 mirror!(
@@ -503,6 +512,9 @@ pub enum Takes {
     TextAlign,
     /// A [`Justify`] keyword — M64/T64.9.
     Justify,
+    /// `visible` or `clip` — M64/T64.11, CSS's `overflow`. Not
+    /// [`Takes::Overflow`], which is `text-overflow`'s.
+    BoxOverflow,
     /// The gap between a flow's lines — M64/T64.9: a whole number of px
     /// from 0 to 254, which is what the core stores
     /// (`fulgurite::style::LineGap`); a fraction, a negative value or one
@@ -565,6 +577,7 @@ impl Takes {
             Takes::Overflow => "`wrap`, `clip` or `ellipsis`",
             Takes::TextAlign => "`start`, `center` or `end`",
             Takes::Justify => "`start`, `center`, `end`, `space-between`, `space-around` or `space-evenly`",
+            Takes::BoxOverflow => "`visible` or `clip`",
             Takes::LineGap => "a whole number of px from 0 to 254, like `12px`",
             Takes::Bool => "`true` or `false`",
             Takes::Millis => "a duration in ms, a multiple of 10 from 0 to 2550, like `150ms` or `0.15s`",
@@ -631,6 +644,9 @@ pub const PROPERTIES: &[Property] = &[
     // that wants the parent's alignment sets none.
     Property { name: "align-self", setter: "align_self", role_setter: None, takes: Takes::Align },
     Property { name: "align", setter: "align", role_setter: None, takes: Takes::Align },
+    // M64/T64.11: CSS's name, whether a derived container clips its
+    // children to its box; a hand-written one keeps its type's answer.
+    Property { name: "overflow", setter: "box_overflow", role_setter: None, takes: Takes::BoxOverflow },
     Property { name: "visible", setter: "visible", role_setter: None, takes: Takes::Bool },
     Property { name: "cursor", setter: "cursor", role_setter: None, takes: Takes::Cursor },
     Property { name: "focus-ring", setter: "focus_ring", role_setter: None, takes: Takes::Byte },
@@ -2029,6 +2045,7 @@ fn typed(takes: Takes, v: &Value) -> Option<Val> {
         Takes::Overflow => keyword(v).and_then(TextOverflow::from_keyword).map(Val::TextOverflow),
         Takes::TextAlign => keyword(v).and_then(TextAlign::from_keyword).map(Val::TextAlign),
         Takes::Justify => keyword(v).and_then(Justify::from_keyword).map(Val::Justify),
+        Takes::BoxOverflow => keyword(v).and_then(Overflow::from_keyword).map(Val::Overflow),
         Takes::LineGap => {
             let p = px(v)?;
             (p.fract() == 0.0 && (0.0..=254.0).contains(&p)).then_some(Val::F32(p))

@@ -448,7 +448,8 @@ pub(crate) struct Auditor {
     /// The findings buffer not currently held by `current`.
     spare: Vec<Finding>,
     /// Each node's nearest ancestor that clips its children
-    /// ([`fulgurite::widget::Node::clips_children`]), or [`NO_CLIP`] —
+    /// ([`fulgurite::ops::clips_at`]: by type or, M64/T64.11, by
+    /// `overflow: clip`), or [`NO_CLIP`] —
     /// what `W1002` compares a node with before the root (M55/T55.6).
     /// Kept across frames, like `scratch`.
     clip_of: Vec<u32>,
@@ -755,7 +756,7 @@ impl Auditor {
                 continue;
             }
             let p = d.parent as usize;
-            self.clip_of[i] = if tree.as_ref().root.node(p).clips_children() {
+            self.clip_of[i] = if fulgurite::ops::clips_at(tree.as_ref().root.node(p), &st[p]) {
                 p as u32
             } else {
                 self.clip_of[p]

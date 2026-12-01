@@ -1143,6 +1143,17 @@ honoured only with the core's opt-in `margin` feature
 (`ops::HONOURS_ALIGN_SELF`, plan Q4's fallback): without it the bits are
 stored and not applied, and the sheet lint reports the rule, judged by the
 matched node's parent (`docs/results-lss-parity.md` §15).
+**AMENDED 2026-12-01 (M64/T64.11):** `overflow: clip` (byte A's bit 6,
+`style::Overflow`) makes a derived container clip its children to its box:
+its layout stamps `NodeState::paint_mix` bit 24, its paint pushes a clip,
+and `ops::clips_at` (the bit, then `Node::clips_children`) is what the
+audit, the visibility pass and the agent's damage ask, so all of them and
+the derive's `hit` (which always refused a point outside the box) agree.
+Not on a hand-written container, which keeps its type's answer; the trait
+did not grow a state argument, which cost every firmware a copy of its body
+(`docs/text-and-scrolling-decisions.md` A2, amended; `docs/results-lss-parity.md`
+§16). The agent's damage is now cut by every clipping ancestor, so a
+clipped or scrolled child damages only what it shows.
 
 **DECIDED 2026-09-24 (M36): a panic is caught, located and survived in
 development builds.** One guard, `Host::guard`, covers every path that

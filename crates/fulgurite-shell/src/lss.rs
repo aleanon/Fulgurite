@@ -270,6 +270,7 @@ fn set(p: Patch, method: &str, v: Val) -> Patch {
         ("overflow", Val::TextOverflow(o)) => p.overflow(overflow(o)),
         ("text_align", Val::TextAlign(a)) => p.text_align(text_align(a)),
         ("justify", Val::Justify(j)) => p.justify(justify(j)),
+        ("box_overflow", Val::Overflow(o)) => p.box_overflow(box_overflow(o)),
         ("line_gap", Val::F32(x)) => p.line_gap(x),
         ("transition_ms", Val::Millis(x)) => p.transition_ms(x),
         ("opacity", Val::F32(x)) => p.opacity(x),
@@ -329,6 +330,14 @@ fn text_align(a: lower::TextAlign) -> TextAlign {
         lower::TextAlign::Start => TextAlign::Start,
         lower::TextAlign::Center => TextAlign::Center,
         lower::TextAlign::End => TextAlign::End,
+    }
+}
+
+fn box_overflow(o: lower::Overflow) -> fulgurite::style::Overflow {
+    use fulgurite::style::Overflow;
+    match o {
+        lower::Overflow::Visible => Overflow::Visible,
+        lower::Overflow::Clip => Overflow::Clip,
     }
 }
 

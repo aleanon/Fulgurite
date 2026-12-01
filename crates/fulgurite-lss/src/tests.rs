@@ -214,7 +214,7 @@ fn every_property_lowers_to_its_setter() {
             pressed-dim: 0.15; hover-dim: 0.07; disabled: true; line-height: 1.5;
             text-overflow: ellipsis; background-fill: 1; transition-duration: 150ms;
             text-align: center; opacity: 0.25; justify-content: space-between; row-gap: 12px;
-            align-self: end;
+            align-self: end; overflow: clip;
          }
          #b { width: fill; height: shrink; padding: 1px 2px 3px; color: #10203040; }
          #c { width: fill(3); padding: 1px 2px 3px 4px; }
@@ -252,6 +252,7 @@ fn every_property_lowers_to_its_setter() {
         set("justify", Val::Justify(Justify::SpaceBetween)),
         set("line_gap", Val::F32(12.0)),
         set("align_self", Val::Align(Align::End)),
+        set("box_overflow", Val::Overflow(crate::lower::Overflow::Clip)),
     ];
     assert_eq!(s.base[0].setters, want_a);
     assert_eq!(
@@ -967,6 +968,21 @@ fn t64_9_justify_content_and_row_gap_lower() {
     }
     let e = compile("#a { column-gap: 4px; }").expect_err("column-gap is an alias");
     assert!(e.iter().any(|e| e.msg.contains("did you mean `spacing`?")), "{:?}", e.iter().map(|e| &e.msg).collect::<Vec<_>>());
+}
+
+/// T64.11: `overflow` takes CSS's `visible` and `clip`, and refuses the
+/// keywords whose meaning here would differ (`hidden`, `scroll`, `auto`),
+/// and `text-overflow`'s `ellipsis`.
+#[test]
+fn t64_11_overflow_lowers() {
+    use crate::lower::{Overflow, Val};
+    let s = compile("#a { overflow: visible; }\n#b { overflow: clip; }")
+        .unwrap_or_else(|e| panic!("{:?}", e.iter().map(|e| e.at("t.lss")).collect::<Vec<_>>()));
+    let got: Vec<(&str, Val)> = s.base.iter().map(|r| (r.setters[0].method, r.setters[0].value)).collect();
+    assert_eq!(got, [("box_overflow", Val::Overflow(Overflow::Visible)), ("box_overflow", Val::Overflow(Overflow::Clip))]);
+    for src in ["#a { overflow: hidden; }", "#a { overflow: scroll; }", "#a { overflow: auto; }", "#a { overflow: ellipsis; }"] {
+        t63_refused_for_its_value(src);
+    }
 }
 
 /// T63.6: `box-shadow` takes an offset, a blur and a colour, negative

@@ -23,7 +23,7 @@ with the load they were read at, and are not judged.
 | K64.1 | `size_of::<Style>()`, `NodeState`, `Patch`, `crates/fulgurite/tests/cursor.rs` (`k64_1_m64_keeps_m63s_struct_bounds`) | `Style` 108 B host / 104 B target, `NodeState` 96 B, `Patch` 168 B on a 64-bit host (Q3), **140 B since T64.1** | `Style` **108 B** (106 used), `NodeState` **96 B** (95 used), `Patch` **168 B**; 19.9 KB per 100 nodes (D4: 24 KB). After T64.1: `Patch` **140 B** (§6) | at every bound |
 | K64.2 | instructions a tree that uses none of a task's properties executes, per arm | ≤ **+2%** | §3: every arm's count at `5f7ee17d` and `8bcc4e2c`, and each moves under T63.0's injection | baselines recorded |
 | K64.3 | each firmware's `.text` Δ for a host-only task | ≤ **16 B**; headline within 1%; cascade delta ≤ 2,304 B; K4 550 B; stack 4,096 B | §2 | baselines recorded |
-| K4 | `firmware_interactive`'s `.text` Δ per task, `just firmware-delta <parent>` | **550 B** | T64.0: **+0**; T64.1: **−26**; T64.2: **+0**; T64.3: **+0**; T64.4: **+0**; T64.5: **+0**; T64.6: **+0** (§11); T64.7: **+0** (§12); T64.8: **+0** (§13); T64.9: **+2** (§14); T64.10: **+0** (§15) | holds |
+| K4 | `firmware_interactive`'s `.text` Δ per task, `just firmware-delta <parent>` | **550 B** | T64.0: **+0**; T64.1: **−26**; T64.2: **+0**; T64.3: **+0**; T64.4: **+0**; T64.5: **+0**; T64.6: **+0** (§11); T64.7: **+0** (§12); T64.8: **+0** (§13); T64.9: **+2** (§14); T64.10: **+0** (§15); T64.11: **+0** (§16) | holds |
 | K64.4 | a sheet using none of a task's syntax: every firmware's `.text` and `.rodata` (`just firmware-delta <parent>`, `scripts/check_lss_parity.sh`); `include_lss!`'s warm build cost (`scripts/lss_build_cost.sh`, `docs/results-lss.md` K2) | byte-identical; **< 100 ms** | T64.2: every firmware **+0**, `.lss` and hand sheets identical; K2 tally **+8 ms**, showcase **+58 ms** (§7). T64.3: the same, K2 **−14** / **+72 ms** (§8). T64.4: the same, K2 **+9** / **+51 ms** (§9). T64.5: the same, K2 **+20** / **+74 ms** (§10). T64.7: the same, K2 **−4** / **+69 ms** (§12). T64.8 (no syntax, but the tree check meets a dynamic name): every firmware **+0**; K2 fired at **+105** / **+88 ms** on two readings of the first build, **−8** / **+60 ms** after one recovery (§13) | **holds** after one recovery |
 | K62.1 (T64.5) | a sheet with no important rule cascades as it did: `cascade`'s four simple rows, instructions against the parent (`ce82fcab`) | flat (`docs/plan-lss-selectors.md` §5) | every row within **175** instructions of its parent (§10) | **holds** |
 | K64.2 (T64.6) | instructions on every T64.0 arm, none of which names `:disabled` or `:readonly`, against the parent (`d39cf1e2`) | ≤ **+2%** | first build: `cascade` `k62.2` **+4.21%** (fired); after one recovery **+0.47%**, every other arm within ±0.0003% (§11) | **holds** after one recovery |
@@ -39,6 +39,8 @@ with the load they were read at, and are not judged.
 | K64.3 (T64.9) | each firmware's `.text` Δ against the parent; `scripts/check_text.sh`; `just stack` | ≤ **16 B**; the rest as above | first build +20 to +54 B (fired); after one recovery **+0** on five, **+2** on `firmware_interactive` (alignment: no symbol changed size); cascade delta 2,212 B; stack unchanged (§14) | **holds** after one recovery |
 | K64.2 (T64.10) | instructions on every T64.0 arm, none of which sets an `align-self`, against the parent (`7d3a7613`, T64.9) | ≤ **+2%** | first build (honoured under `rich-style`): `1k/static` **+3.64%**, `either45/static` +3.42%, `appearance` +3.26%, `10/static` +2.85% (fired); after one recovery `10/static` **+2.33%**, `1k/static` +2.14% (fired); the fallback, honoured under the opt-in `margin` feature: every layout arm within **±0.002%**, `k62.2` −0.36% (§15) | **holds** on the fallback (Q4) |
 | K64.1, K64.3 (T64.10) | the struct sizes; each firmware's `.text` Δ; `just stack` | as above | `Style` 108 B (108 used), `NodeState` 96 B, `Patch` 140 B (byte A's and `Scalars`' bits 3–5); every firmware **+0** `.text` and `.rodata`; stack unchanged (§15) | **hold** |
+| K64.2 (T64.11) | instructions on every T64.0 arm, none of which sets an `overflow`, against the parent (`37f85101`, T64.10) | ≤ **+2%** | `cascade` `k62.2` **+1.39%**; `crossover` +0.31–0.96%, `appearance` +0.85%, `grid` +0.40% (§16) | **holds** |
+| K64.1, K64.3 (T64.11) | the struct sizes; each firmware's `.text` Δ; `just stack` | as above | `Style` 108 B (108 used), `NodeState` 96 B, `Patch` 140 B (byte A's bit 6, `Scalars`' bits 6–7, `paint_mix` bit 24); first build `firmware_interactive` **+24** (fired), after one recovery every firmware **+0** `.text` and `.rodata`; stack unchanged (§16) | **hold** after one recovery |
 | K64.8 | T64.1: `cascade` `k62.2` instructions against its parent (`8bcc4e2c`), and `firmware_cascade`'s delta over the paint-only firmware | ≤ **+2%**; ≤ **2,304 B** | **−1.94%** (38.7201 → 37.9679 G); delta **2,212 B** (2,258 at the base) | **holds** (§6) |
 
 ## 2. T64.0 — the firmware baselines
@@ -692,4 +694,68 @@ binary **+0** on `.text` and `.rodata`; `scripts/check_text.sh` green
 `style_reads.rs`'s `honours_align_self`; `patch_setters.rs`; the `.lss`
 lowering's every-property and every-variant sheets): their injections and
 the red each printed are the plan's T64.10 entry.
+
+## 16. T64.11 — `overflow` as style
+
+A derived container styled `overflow: clip` (`style::Overflow`, byte A's
+bit 6, `Arrange::overflow`) clips its children to its box: its `layout`
+stamps the bit into `NodeState::paint_mix` bit 24 (`ops::stamp_clip`, at
+the derive's tail only, so no leaf pays the copy), its `paint` pushes a clip
+of its rect around the children, and `ops::clips_at` answers it beside the
+type's own `Node::clips_children`, for the audit's `W1003`, the visibility
+pass and the agent's damage; the accessibility tree hides what it clips
+away. Its `hit` refuses a point outside the box, as every derived
+container's always has. No struct grows: `Style` 108 B (108 used),
+`NodeState` 96 B, `Patch` 140 B (`Scalars`' last two bits).
+
+**K64.2 on the counters: holds.** §3's method and commands, two runs a
+build, the parent `37f85101` (T64.10) built in a worktree:
+
+| row | parent (min) | T64.11 (min) | Δ |
+|---|---:|---:|---:|
+| `crossover` `10/static` | 7,637,765,013 | 7,661,765,046 | +0.31% |
+| `crossover` `either45/static` | 9,231,765,964 | 9,320,766,000 | +0.96% |
+| `crossover` `1k/static` | 18,924,071,220 | 19,090,571,269 | +0.88% |
+| `crossover` `1k/wrap+grid+stack` | 17,815,080,459 | 17,910,280,490 | +0.53% |
+| `grid`, 20,001 forced `mark_all` frames | 38,086,661,741 | 38,239,502,182 | +0.40% |
+| `cascade` `k62.2 Named10 111 simple` | 38,882,108,551 | 39,424,347,800 | **+1.39%** |
+| `appearance` `1k-toggles/still` | 7,965,497,173 | 8,033,497,177 | +0.85% |
+| `appearance` `1k-toggles/hover` | 7,967,477,167 | 8,035,477,176 | +0.85% |
+
+The parent's column agrees with §15's shipped column to within 1.3 k
+instructions (`grid` 0.7 M). The layout and paint arms pay the copy at each
+derived container's layout and the bit's test at its paint; `k62.2` (no
+layout or paint) pays `Patch::apply_to`'s one more read per applied rule,
+the nearest mechanism, not attributed further. The first build's counts,
+before the recovery below, were the same to within 166 k instructions
+(`grid`) and 40 (the rest): the recovery moved nothing the arms run.
+
+**K64.3: fired on the first build, holds after one recovery.**
+`just firmware-delta 37f85101`, `size` profile:
+
+| build | `firmware` | `_interactive` | `_bind` | `_cascade` | `_timer` | `_partial` |
+|---|---:|---:|---:|---:|---:|---:|
+| first | +0 | **+24** | +0 | +0 | +0 | +0 |
+| after one recovery | **+0** | **+0** | **+0** | **+0** | **+0** | **+0** |
+
+`.rodata` +0 on every binary in both. The first build answered the clip
+from the trait, as plan T64.11 said (`Node::clips_children` taking the
+node's state, the derive answering from the bit). A symbol diff
+(`llvm-nm -S`, hashes stripped) put all of it in that method: the base's
+`fn(&self) -> bool { false }` bodies were one folded copy, and with the
+state argument three copies of 8 B each stood in `firmware_interactive`'s
+vtables (two of the provided body, one of the derived `DeviceUi`'s, which
+answers `false` there); the provided body answering from the bit, with no
+derived impl, was three copies of the provided body, +24 again. Moving the
+derive's answer out of the trait into `ops::clips_at` (the bit, then the
+type) left the trait as it was: +0 everywhere. `scripts/check_text.sh` green (the headline 17,126 B, 0.87%
+off; the cascade delta 2,212 B of 2,304); `just stack` unchanged at every
+row (the caret toggle's 2,360 B the largest).
+
+**The gates** (`crates/fulgurite-agent/tests/overflow_clip.rs`, on a `Host`
+under `Boundaries` with the agent attached, both `visible` and `clip`;
+again under the opt-in `opacity` in `dev-shape`, whose fade stamp shares the
+word; `style_reads.rs` measures the bit; `patch_setters.rs`; the `.lss`
+crate's `t64_11_overflow_lowers`; `lss_parity`'s every-variant sheet): their
+injections and the red each printed are the plan's T64.11 entry.
 
