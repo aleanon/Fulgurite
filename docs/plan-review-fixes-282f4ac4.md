@@ -249,8 +249,10 @@ and age ring under buffer age; a fuzz probe of `wire.rs` decoding;
 `spawn.rs` chain indices across a cancel and a swap (R-h-shell-2 suggests
 more there); the derive's enum switch and flow and grid lowering under
 `Boundaries`. Its findings are filed in the results doc as
-`R-h-close-<n>`, each with a ledger row; S1/S2s are fixed in M94d, S3/S4s
-are queued with the owner.
+`R-h-close-<n>`, each with a ledger row, and every one of them is fixed in
+M94d, S3 and S4 included (the owner's word, 2026-12-02), under §1's
+protocol. After M94d closes, a new full review of the whole repository is
+run at its close and the next milestone is planned from it.
 
 ## 3. Order and closes
 
