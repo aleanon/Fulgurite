@@ -1227,6 +1227,11 @@ an ecosystem framework they are the one mechanism that structurally cannot work.
 the fields it reads exist either way, so a widget crate compiles the same
 with or without it, and turning it on only makes `ops::shaded` blend a level
 the firmware never writes (`docs/results-transitions.md`, K86a).
+**AMENDED 2026-12-01 (M64/T64.13):** nothing writes that level. M86 stopped
+at T86.1 on K86b, and the re-read on instruction counts the owner asked for
+(M64's Q10) fires too, so the host's transition table, the focus ring's
+fade and the defaults are not built, and `transition-duration` is stored
+and read by nothing (`docs/results-lss-parity.md` §18).
 
 **Nor this: the window's platform back ends — DECIDED 2026-11-19
 (M92/T92.20, T92.21).** Which display server and which GPU API a window

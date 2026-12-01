@@ -133,7 +133,7 @@ were added on 2026-10-15 to make the index whole; each plan's state is
 | [`plan-gpu-extension.md`](plan-gpu-extension.md) | a GPU you can extend: custom shaders, custom backends (includes D1 move b; shader feature per D3) | **done** (M83) |
 | [`plan-images-in-motion.md`](plan-images-in-motion.md) | images in motion: decoding, animated images, video | **done** (M84); `fulgurite-video` deferred on K84b |
 | [`plan-layout-input.md`](plan-layout-input.md) | layout and input: `Flexible`, `pin`, `pop`, culling, capture | **done** (M85); container culling decided against on K85c |
-| [`plan-transitions.md`](plan-transitions.md) | widgets that move: built-in transitions for hover, press and focus | **stopped** at T86.1 on K86b; T86.2–T86.4 not built |
+| [`plan-transitions.md`](plan-transitions.md) | widgets that move: built-in transitions for hover, press and focus | **stopped** at T86.1 on K86b, confirmed on instruction counts by M64/T64.13; T86.2–T86.4 not built |
 | [`plan-markdown.md`](plan-markdown.md) | Markdown you can style, link and illustrate | **done** (M87) |
 | [`plan-platform-requests.md`](plan-platform-requests.md) | the runtime missing pieces: Sipper, screenshot requests, rich clipboard (defines S1) | **done** (M88) |
 | [`plan-windows.md`](plan-windows.md) | more than one window, and none at all (uses S1 and D1 move d) | **done** (M89); closed with K89b fired |

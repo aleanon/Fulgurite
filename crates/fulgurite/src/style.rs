@@ -1651,11 +1651,14 @@ pub struct Style {
     /// `12` is 120 ms, `255` the longest, 2,550 ms. `0`, the default, is
     /// instant, which is what every tree that sets nothing draws.
     ///
-    /// Read by the host, not by paint: when a pointer or focus bit flips
-    /// on a node whose `transition` is not 0, the host runs the change
-    /// over this long and writes the level it has reached into
-    /// [`crate::NodeState::paint_mix`], which [`crate::ops::shaded`]
-    /// blends from (behind the core `transitions` feature). Set through
+    /// **Stored and read by nothing today.** M86 planned the host to read
+    /// it: when a pointer or focus bit flipped on a node whose `transition`
+    /// is not 0, the host would run the change over this long and write
+    /// the level reached into [`crate::NodeState::paint_mix`], which
+    /// [`crate::ops::shaded`] blends from (behind the core `transitions`
+    /// feature). That half stopped at T86.1 on K86b, confirmed on
+    /// instruction counts by M64/T64.13 (`docs/results-lss-parity.md`
+    /// §18), so the shade changes at once whatever this says. Set through
     /// [`Patch::transition_ms`], which takes milliseconds and rounds them;
     /// `.lss` spells it `transition-duration: 150ms`. Declared by every
     /// seed that declares a hover or press shade ([`Fields::TRANSITION`]).
@@ -3799,8 +3802,9 @@ impl Patch {
         self
     }
 
-    /// How long the hover and press shade and the focus ring take to move,
-    /// in ms — M86/T86.1 ([`Style::transition`]). **Rounded to the
+    /// How long the hover and press shade and the focus ring would take to
+    /// move, in ms — M86/T86.1 ([`Style::transition`], which nothing reads
+    /// yet). **Rounded to the
     /// nearest 10 ms and saturating at 2,550**, because the field is a
     /// byte of tens of ms; `0` is instant. Records [`Fields::TRANSITION`].
     /// `.lss` spells it `transition-duration: 150ms`, and refuses a value

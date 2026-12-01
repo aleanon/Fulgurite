@@ -1,6 +1,6 @@
 # M64 — `.lss` parity: the last step towards Lumen's feature set
 
-> **M64a DONE 2026-12-01: `just ci-verify d74367f3` green (38 steps, 0 failed, 0 skipped); M64b started: T64.9 built 2026-12-01, K64.1 and K64.2 holding and K64.3 after one recovery (`docs/results-lss-parity.md` §14); T64.10 built 2026-12-01, K64.2 firing twice and holding on Q4's fallback, `align-self` honoured under the opt-in `margin` feature (§15 there); T64.11 built 2026-12-01, K64.2 holding and K64.3 after one recovery (§16 there); T64.12 built 2026-12-01, K64.2 holding and K64.3 after two recoveries (§17 there).** The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2, T64.3 and T64.4 built 2026-12-01, K64.4 holding (§7–§9 there); T64.5 built 2026-12-01, K64.4 and K62.1 holding (§10 there); T64.6 built 2026-12-01, K64.2 holding after one recovery, K64.5 and K64.6 holding (§11 there); T64.7 built 2026-12-01, K64.5 holding (§12 there); T64.8 built 2026-12-01, K64.2, K64.5 and K64.6 holding (§13 there). Written 2026-11-28 against `38b68627`**, on the
+> **M64a DONE 2026-12-01: `just ci-verify d74367f3` green (38 steps, 0 failed, 0 skipped); M64b started: T64.9 built 2026-12-01, K64.1 and K64.2 holding and K64.3 after one recovery (`docs/results-lss-parity.md` §14); T64.10 built 2026-12-01, K64.2 firing twice and holding on Q4's fallback, `align-self` honoured under the opt-in `margin` feature (§15 there); T64.11 built 2026-12-01, K64.2 holding and K64.3 after one recovery (§16 there); T64.12 built 2026-12-01, K64.2 holding and K64.3 after two recoveries (§17 there); T64.13 stopped 2026-12-01 on K64.7, K86b firing on instruction counts too, so M86's stop stands and T64.13 and T64.14 do not ship (§18 there).** The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2, T64.3 and T64.4 built 2026-12-01, K64.4 holding (§7–§9 there); T64.5 built 2026-12-01, K64.4 and K62.1 holding (§10 there); T64.6 built 2026-12-01, K64.2 holding after one recovery, K64.5 and K64.6 holding (§11 there); T64.7 built 2026-12-01, K64.5 holding (§12 there); T64.8 built 2026-12-01, K64.2, K64.5 and K64.6 holding (§13 there). Written 2026-11-28 against `38b68627`**, on the
 > owner's request of the same day, after M62 (`docs/plan-lss-selectors.md`,
 > closed at `37d8f21a`) and M63 (`docs/plan-style-capabilities.md`, closed
 > at `2bd17701`) closed green. This is the fourth of four steps towards
@@ -70,7 +70,8 @@ more than one task or a design record first), and the per-node cost risk.
      M63 moved K63.2 to instruction counts after T63.2 measured ±7% of
      timing from struct size and placement alone, with flat counts
      (`docs/plan-style-capabilities.md` §8.6, 2026-11-25). **K86b has
-     never been read on counters.** That is Q10.
+     never been read on counters.** That is Q10. (Read 2026-12-01 by
+     T64.13: it fires, `docs/results-lss-parity.md` §18.)
    - *Size.* Finishing M86 is M (its three planned tasks). Paint-property
      transitions are L. `@keyframes` is L on top of transitions.
    - *Per-node risk.* None in the structs if the levels stay in
@@ -1412,7 +1413,23 @@ T86.2–T86.4), with `transition_oracle.rs` comparing every frame of both
 strategies.
 *Kill:* K64.7.
 
+**Stopped 2026-12-01, before anything was built** (the figures are
+`docs/results-lss-parity.md` §18). K86b was read on counters as K64.7
+words it: one commit (`5890fd78`) built with the shell's `transitions` on
+and off, every tree at `transition == 0`, `appearance` `still` and `hover`
+and the frame arm's `idle (floor)` against +2%. All three rows fire, and
+K86b's written response (the blend `#[cold]` behind the level's test) is
+the code measured, so M86's stop is confirmed on the new reading. T86.2–T86.4
+are not built; no gate or injection of theirs was written. The counters
+also overturn the wall-clock attribution: the idle frame executes more
+instructions with the feature, so its crossing was not code placement.
+Found and left to the owner: the shell enables the feature for a level
+nothing writes, so every layout arm pays it today.
+
 #### T64.14 — transitions, part 2: paint properties (design record first)
+
+**Does not ship**: T64.13 stopped on K64.7 (above), and this task builds
+on its table.
 
 `transition: background 150ms ease-out, color 150ms` and its longhands,
 for `background`, `color`, `border-color`, `opacity` and the shadow's

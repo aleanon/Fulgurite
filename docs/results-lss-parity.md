@@ -43,6 +43,7 @@ with the load they were read at, and are not judged.
 | K64.1, K64.3 (T64.11) | the struct sizes; each firmware's `.text` Δ; `just stack` | as above | `Style` 108 B (108 used), `NodeState` 96 B, `Patch` 140 B (byte A's bit 6, `Scalars`' bits 6–7, `paint_mix` bit 24); first build `firmware_interactive` **+24** (fired), after one recovery every firmware **+0** `.text` and `.rodata`; stack unchanged (§16) | **hold** after one recovery |
 | K64.2 (T64.12) | instructions on every T64.0 arm, none of which sets a decoration, against the parent (`df404b27`, T64.11) | ≤ **+2%** | first build `appearance` +1.64%, `crossover` +1.38–1.56% (under the bound; the same cause as K64.3's); shipped: `k62.2` **+0.22%**, every other arm −0.13% to +0.0000% (§17) | **holds** |
 | K64.1, K64.3 (T64.12) | the struct sizes; each firmware's `.text` Δ; `just stack` | as above | `Style` 108 B, `NodeState` 96 B, `Patch` 140 B (`Scalars`' last byte); first build +36 to +90 B (fired), after a second shape +12 to +20 B (fired), after the third every firmware **−4 to +4** `.text`, `.rodata` +8; stack unchanged (§17) | **hold** after two recoveries |
+| K64.7 (T64.13) | K86b on counters: instructions a tree at `transition == 0` executes with the shell's `transitions` on, against the same commit (`5890fd78`) with it off | ≤ **+2%** on `appearance` `still` and `hover` and the frame arm's `idle (floor)` | `still` **+6.64%**, `hover` **+6.63%**, `idle (floor)` **+2.69%** a frame; every other T64.0 layout arm +2.47% to +5.97% (§18) | **fires**: M86's stop confirmed, T64.13 and T64.14 do not ship |
 | K64.8 | T64.1: `cascade` `k62.2` instructions against its parent (`8bcc4e2c`), and `firmware_cascade`'s delta over the paint-only firmware | ≤ **+2%**; ≤ **2,304 B** | **−1.94%** (38.7201 → 37.9679 G); delta **2,212 B** (2,258 at the base) | **holds** (§6) |
 
 ## 2. T64.0 — the firmware baselines
@@ -840,3 +841,81 @@ wrappers; `wire.rs`; `style_reads.rs`; `patch_setters.rs`; the `.lss`
 gates): their injections and the red each printed are the plan's T64.12
 entry.
 
+## 18. T64.13 — K86b on counters: it fires, so M86's stop stands
+
+**What K64.7 asks of K86b, written down before reading it.** K86b
+(`docs/plan-transitions.md`) is "unused costs nothing": every tree at
+`transition == 0` while the shell enables `transitions`, its rows
+`appearance` `still` and `hover` and the frame arm's `idle (floor)`, and it
+fired when a row left the base's wall-clock spread. Q10 and K64.7 move it
+to counters and give the bound: each of those rows at most **+2%** of
+instructions. The quantity is the feature's cost at `transition == 0`, so
+the two sides are **one commit, `5890fd78`, built twice**: as it is, and
+with `features = ["transitions"]` removed from `fulgurite-shell`'s
+dependency on `fulgurite` (the only crate that turns it on; the binaries
+differ, 572,528 against 571,784 B for `appearance`). The original reading
+compared T86.0's commit with T86.1's; at the base the feature is the only
+difference left between them that this reading could isolate, and nothing
+writes a level on either side.
+
+**Method.** §3's: `setarch -R taskset -c 2 perf stat -e
+cpu_core/instructions/u`, two runs a side, the minimum; `appearance` by
+§3's environment. The frame arm (`benches-competitive`'s `fulgurite-frame`,
+3,000 rows) has no row selector, so both sides were built with one
+uncommitted line after its `idle (floor)` print, `if
+std::env::var_os("IDLE_ONLY").is_some() { return; }`, and run at 200 and
+2,200 iterations: the difference over 2,000 is one idle frame, with the
+setup, the font and the 20 warm-ups cancelled. Read 2026-12-01.
+
+| row | `transitions` off | on | Δ |
+|---|---:|---:|---:|
+| `appearance` `1k-toggles/still` | 7,533,498,557 | 8,033,498,578 | **+6.64%** |
+| `appearance` `1k-toggles/hover` | 7,535,498,590 | 8,035,478,598 | **+6.63%** |
+| frame arm, 200 iterations, whole process | 470,739,306 | 480,679,851 | +2.11% |
+| frame arm, 2,200 iterations, whole process | 3,817,495,455 | 3,917,466,000 | +2.62% |
+| frame arm `idle (floor)`, one frame | 1,673,378 | 1,718,393 | **+2.69%** |
+
+Run-to-run on every row is under 50 instructions. The `on` side's
+`appearance` counts are §17's shipped column to within 410 instructions,
+so this is the tree T64.12 measured.
+
+**Every other T64.0 arm**, the same two builds, `counts.sh`'s rows (§3),
+printed because K64.2's arms are the ones every later task is judged on:
+
+| row | off | on | Δ |
+|---|---:|---:|---:|
+| `crossover` `10/static` | 7,253,765,005 | 7,653,765,040 | +5.51% |
+| `crossover` `either45/static` | 8,851,765,979 | 9,311,766,000 | +5.20% |
+| `crossover` `1k/static` | 18,080,321,208 | 19,070,321,237 | +5.48% |
+| `crossover` `1k/wrap+grid+stack` | 16,878,480,456 | 17,886,480,487 | +5.97% |
+| `grid`, 20,001 forced `mark_all` frames | 37,278,537,794 | 38,199,582,486 | +2.47% |
+| `cascade` `k62.2 Named10 111 simple` | 39,608,989,548 | 39,512,076,062 | −0.24% |
+
+**Verdict: K86b fires on counters, on all three of its rows**, and its
+written response — the blend `#[cold] #[inline(never)]` behind the
+`paint_mix & 0x8000` test — is the code already measured. So M86's stop
+at T86.1 is confirmed on the new reading: **T64.13 and T64.14 do not
+ship**, and K86c, K86e and the rest of K64.7 are not reached.
+
+**Where it goes.** `perf record` on the same counter (`appearance`
+`still`, sampled every 100,003 instructions) splits the +500 M about as
+`Toggle::layout` +249 M, the derived `Toggles::layout` +145 M,
+`Toggles::paint` +44 M, `ops::shaded` out of line +66 M, and
+`ops::record_painted` +12 M — about 25 instructions per toggle per frame,
+most of it in `shaded`'s callers rather than in `shaded`, which is more than
+the load, test and branch the source adds: the feature changes the code
+generated around the call, not only the call. The frame arm's binary is stripped and was not
+attributed; its +45,015 instructions a frame are 15 per row. **The
+wall-clock reading's attribution does not survive**: T86.1 called the
+`idle (floor)` crossing "code placement, not the branch executing",
+because that row lays nothing out; on counters the idle frame executes
+2.69% more instructions with the feature than without, which placement
+cannot do.
+
+**Found, not fixed.** The shell turns `transitions` on for every program,
+and nothing writes a level, so every tree pays the rows above for a blend
+no frame can reach. Removing the feature from the shell's dependency line
+is that much back on every layout arm; `transition_shade.rs`, which is the
+only caller of a set level, would take it as a dev-dependency feature.
+It is a behaviour-neutral change outside T64.13's scope, and is left to
+the owner.

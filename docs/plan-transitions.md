@@ -2,7 +2,7 @@
 
 > **Written 2026-09-28 as a section of `docs/plan-iced-roadmap.md`;
 > revised 2026-09-29 after that plan's seven-lens review, and moved to
-> its own file. T86.0 and T86.1 landed 2026-10-06. K86a held after one respelling; **K86b fired after its written response (the blend `#[cold]`), and fires again re-measured on a quiet machine, so M86 stops at T86.1** (`docs/results-transitions.md` T86.1; "What building found" below).** The shared byte inventory, seams (S1,
+> its own file. T86.0 and T86.1 landed 2026-10-06. K86a held after one respelling; **K86b fired after its written response (the blend `#[cold]`), and fires again re-measured on a quiet machine, so M86 stops at T86.1** (`docs/results-transitions.md` T86.1; "What building found" below). **Re-read on instruction counts 2026-12-01 by M64/T64.13 (the owner's Q10): it fires there too, so the stop stands and T86.2–T86.4 stay unbuilt** (`docs/results-lss-parity.md` §18).** The shared byte inventory, seams (S1,
 > S2), test and doc discipline, and plan-wide kill rules K1–K4 are in
 > `docs/plan-iced-roadmap.md` §2–§4 and bind this plan; this file does
 > not restate them.
@@ -625,6 +625,17 @@ exists there, so the new property's declaration is unconditional.*
   18,050 / 18,148 ns against 14,800–17,461 — so the stop stands, and the
   stack fix is not the cause. The appearance rows are bimodal and both
   modes move up, which is a cost, not a draw.
+- **K86b on instruction counts (M64/T64.13, 2026-12-01): it fires.**
+  `docs/plan-lss-parity.md` Q10 re-opened M86 on the condition that K86b
+  hold on counters, which load and code placement do not move. Read as
+  K64.7 words it — one commit built with the shell's `transitions` on and
+  off, every tree at `transition == 0`, `still`, `hover` and `idle
+  (floor)` against +2% — all three rows exceed it, with the `#[cold]` blend
+  in place, and so does every layout arm of M64's baselines. The stop
+  stands; the figures are `docs/results-lss-parity.md` §18's. **The
+  attribution above does not**: on counters the idle frame executes more
+  instructions with the feature, so its crossing was a cost, not
+  placement.
 
 **What the review found (M86).**
 

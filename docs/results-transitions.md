@@ -189,3 +189,9 @@ spread in lock 1 on both trees — `layout`, `+paint`, both `+render` and
 rows` within −6 to +22 µs of base's 1,116 / 1,235; `idle (floor)`, which lays nothing out, reads
 63.2–64.3 µs in seven of eight runs on `1148444` against a base maximum
 of 61.9. Run C's agreement at landing was the lucky draw.
+
+**Re-read on instruction counts by M64/T64.13 (2026-12-01): K86b fires
+there too**, on all three rows, so the stop stands
+(`docs/results-lss-parity.md` §18 owns the figures). Counters overturn one
+line above: the `idle (floor)` crossing is not code placement, because the
+idle frame executes more instructions with `transitions` than without.

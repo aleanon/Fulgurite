@@ -459,8 +459,11 @@ What v1 accepts:
   does not change, so a restyle measures nothing again; read by `Label`
   alone), `background-fill` (a fill table index,
   a bare number, `1`, or an `@fills` entry's name), `transition-duration` (how long the hover and
-  press shade take to move, in `ms` or `s`, a multiple of 10 ms up to
-  `2550ms`; `0ms`, the default, is instant; `0.15s` is `150ms`), `opacity` (a number from 0 to 1 or a
+  press shade would take to move, in `ms` or `s`, a multiple of 10 ms up to
+  `2550ms`; `0ms`, the default, is instant; `0.15s` is `150ms`; it is
+  accepted and stored, but nothing animates the shade yet, because the
+  host's half of transitions was measured too costly and not built,
+  `docs/results-lss-parity.md` §18), `opacity` (a number from 0 to 1 or a
   percentage, `0.5` or `50%`, outside that range an error; it fades the
   node and its subtree, and only when the application enables
   `fulgurite`'s `opacity` feature, see "Opacity multiplies colours" above). A setter added to `Patch` without a declaration here
