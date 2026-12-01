@@ -87,6 +87,15 @@ PAIRS = {
         "subsections": (),
         "floor": 146,
     },
+    # M94: the review at 282f4ac4. `## 4. Findings by area` (45, as
+    # `R-h-<area>-<n>`), and `## 7. Found while closing` (`R-h-close-n`).
+    "m94": {
+        "plan": "docs/plan-review-fixes-282f4ac4.md",
+        "results": "docs/results-review-282f4ac4.md",
+        "sections": ("Findings by area", "Found while closing"),
+        "subsections": (),
+        "floor": 45,
+    },
 }
 STATUSES = {
     "open", "fixed", "fixed-unshown", "not-reproduced",

@@ -1,0 +1,338 @@
+# M94 — fixing the review at `282f4ac4`
+
+> **Written 2026-12-02, on the owner's word** ("all as recommended, write
+> it up and plan M94"). The review is `docs/results-review-282f4ac4.md`:
+> 45 findings after its skeptics, none refuted, 1 S1 and 13 S2. This plan
+> fixes all of them that can be shown, in four groups, each closing on its
+> own `just ci-verify`. The owner's five decisions (§4) were taken the same
+> day, each as recommended. No task is built yet.
+
+## 0. Where it stands
+
+- **The review built nothing.** Its probes are under `target/review-probes/`
+  and are not committed. Each task here starts by porting its finding's probe
+  into the tree as a test and watching it go red at the commit before the fix.
+- **The appendix is the ledger**: one row per finding, its task, its status.
+  `python3 scripts/check_review_ledger.py m94` holds it to the results doc
+  in `just static`, as it does for M91 and M92.
+- **Groups and order (§3):** M94a (correctness, the S1 and every S2 but the
+  gate one) first; M94b (gates that list what they claim) may run beside it;
+  M94c (widget S3s, docs and statuses) after M94a; M94d (a second review
+  round over the critic's unread list) last, before any feature milestone.
+
+## 1. The protocol every task follows
+
+M91's and M92's protocol, unchanged, and AGENT.md's "Tests must be shown to
+fail":
+
+1. **Red first.** Port the finding's showing into the tree as a test or a
+   gate and run it at the commit before the fix. The commit body names the
+   injection or the pre-fix commit and the figure it printed. A finding
+   whose showing will not go red at HEAD closes as `not-reproduced`, never
+   as fixed on the reading.
+2. **One finding per commit**, with its id in the subject (`fix(T94.n,
+   R-h-text-1): ...`). Findings a task takes together still land one commit
+   each; a task names which.
+3. **Both directions.** A check that refuses must be shown accepting good
+   input in the same session (R-h-agent-1, R-h-style-1 and every M94b gate
+   are this shape).
+4. **No pre-commit test depends on wall-clock time or an idle machine**
+   (`docs/results-load-independence.md`). Count the work, or set the order
+   up; a timing claim goes in a measurement recipe.
+5. **Siblings are part of the fix** (the review's theme 1). Before a fix
+   lands, list every path the same rule applies to, in the commit body, and
+   say for each one whether it already holds or is fixed in the same
+   commit. A sibling that is a separate finding keeps its own commit.
+6. **Doc currency** in the same commit: the rustdoc of the changed code,
+   `docs/00-handoff-static-tree.md` where a design question moves, and the
+   results doc that owns any figure the change moves.
+7. **The ledger row** is updated in the next ledger commit, since a fix
+   cannot cite its own SHA (`open` to `fixed`, with the SHA in the note).
+
+## 2. The tasks
+
+### M94a — correctness
+
+**T94.0 — R-h-shell-2 (S1): a cancel silences every running subscription.**
+`hooks.rs:602`. On D1, a cancel ends jobs only: mint a subscription's sender
+outside the inbox epoch, or re-mint every live subscription's sender when
+the epoch moves, whichever the red test shows is the smaller change; and
+`subscriptions_running()` must not count a subscription whose sender is
+stale. Red: the probe's `cancel_subs.rs` shape as a count, not a duration
+(N ticks sent after the cancel, N applied; it read 0 applied and 146
+dropped). Siblings: every other holder of an epoch-stamped sender
+(`spawn.rs` chains, timers).
+
+**T94.1 — focus delivery: R-h-frame-1, R-h-frame-2, R-h-gates-4.** Every
+focus move goes through one funnel that calls `tell_focus`, marks the old
+and new holder, and returns its `Consumed` to the host. The four paths are
+`dispatch_overlaid_into`, `settle_overlay_focus`, the intake-head
+`settle_overlays` call (`driver.rs:775`) and step 15's (`driver.rs:1197`).
+- R-h-frame-1 first: a popup opened from code or the keyboard over a
+  composing `TextInput`; red as preedit `Some(0..2)` surviving the move,
+  green as committed. The `Modal` control stays green.
+- R-h-frame-2: a `Focus` consumer whose change is owed an arena cascade. If
+  no consumer can be built whose missing mark shows on screen, it closes
+  `not-reproduced` with the reason.
+- R-h-gates-4: a test that pins the old-focus mark (delete the mark in
+  `mark_pointer_focus`: the test goes red, today nothing does).
+
+**T94.2 — text editing panics: R-h-text-1, R-h-text-2, R-h-text-3.**
+- R-h-text-1: caret moves and select-all commit (or cancel) the preedit,
+  and `compose` resets the anchor too. Red: the two panics,
+  "range end index 8 out of range for slice of length 5", in `TextInput`
+  and `TextArea`.
+- R-h-text-2: `move_line` refreshes or refuses stale clusters. Red: 'z',
+  Down, 'q' queued in one frame panic on `is_char_boundary`.
+- R-h-text-3: Up/Down land on a grapheme boundary, as presses do. Red: the
+  caret between `e` and U+0301, then Backspace orphaning the mark.
+- Siblings: every caret-moving key in `TextInput`, `TextArea`,
+  `SearchField`, `NumberInput` and `RichTextEditor`.
+
+**T94.3 — memo keys: R-h-text-4, R-h-text-6.** `RichText`'s width memo keys
+on `cx.generation()` (red: placements after a font swap are the old face's,
+[(0,0,35),…] against [(0,0,70),…]; `Markdown` too); `TextInput`'s placeholder
+width joins `shaped_key` (red: 16 px measured against 224). Siblings: every
+memo that holds a measured width — list them with what each keys on.
+
+**T94.4 — R-h-style-1: `:selected` styles main-table nodes.**
+`Interaction::holds` refuses a state bit a main-table node cannot carry, and
+the lowering and `include_lss!` refuse a `:selected` (and every other
+row-only state) on a selector that cannot reach a row. Red: the probe's
+label painting (255,0,0) from a hand-built rule and from run-time `.lss`;
+both directions: the same rule on a row still applies.
+
+**T94.5 — R-h-style-2: an arena with an empty sheet keeps light roles.**
+`cascade_arenas_marked` (or the seed) applies the host palette when the
+sheet is empty. Red: a `List` row appearing after `set_palette(DARK)`
+paints LIGHT.text (15,23,42); with one unrelated rule it paints DARK.text.
+
+**T94.6 — R-h-shell-4: `restyle_subtree` drops `@media` rules.** It
+cascades with the composed sheet, and its debug cross-check compares
+against the composed sheet too. Red: font size 30, then 14 after
+`restyle_subtree`, with no assertion firing; then the cross-check shown
+firing on an injected uncomposed cascade.
+
+**T94.7 — R-h-shell-1: paste presses Enter and never releases it.**
+Paste-as-typing sends a newline as a press and a release (or as text, if
+the focused widget takes text), and returns what its rustdoc says. Red:
+clicks 1→2 on pasting "line\n" into a focused Button, and the next real
+Enter swallowed.
+
+**T94.8 — R-h-shell-3: a space in a focused field runs `on_key`.**
+`focus_owns` withholds `Key::Space` as it withholds `Key::Char`. Red: the
+hook saw Space 1 while the field took "a b". Siblings: every key a text
+field consumes as text (list them from the widgets' `on_event`).
+
+**T94.9 — R-h-platform-1: shortcuts on non-Latin layouts.** On D2: when
+Ctrl, Alt or Super is held and the logical key is not ASCII, the shortcut
+matcher falls back to the physical key, for clipboard keys, accelerators
+and widget shortcuts; text entry keeps the logical key. Red: the layout
+probe's `ru 'с' -> None` as a translate-level test over synthetic key
+events (`us 'c'` stays `Some(Copy)`); and a test that typing 'с' without a
+modifier still inserts 'с'. The live xkb leg is a measurement, not a gate.
+
+**T94.10 — R-h-gpu-1, with R-h-gpu-2: the atlas grows for the wrong
+image.** `collect` keeps the highest-ranked overflow, so the image atlas is
+grown when images overflow it. Red: order [1,2,3] leaves id2 and id3 at
+[250,250,250] with `give_ups` 1, 2, 3 and no growth; green as order
+[2,1,3] reads today. Run under lavapipe in `just gpu`, and on the reference
+GPU once. R-h-gpu-2's rustdoc (the shared atlas T92.82 removed) is
+corrected in its own commit, before the fix, since its premise is what the
+fix contradicts.
+
+**T94.11 — R-h-agent-1: `expect_absent` passes on any error.** It passes
+on NOT_FOUND only and fails on AMBIGUOUS, INVALID_PARAMS and anything
+else, naming the code. Red: `#save` on two nodes, `#head >` and `%x` all
+returned Ok; both directions: `#head` present once is Err, an absent id is
+Ok.
+
+### M94b — gates that list what they claim
+
+**T94.12 — R-h-widgets-1: `style_reads` measures 38 of about 85 kinds.**
+The test asserts that every `Widget::KIND` in the workspace appears in its
+table (or in a named exemption with a reason), then fixes each mask the
+full table shows wrong: BORDER on `RangeSlider`, `SplitPane` and
+`PaneGrid`, WIDTH/HEIGHT on `Modal`, and whatever else it finds — each mask
+its own commit with its paint or layout shown. Red: the kind-coverage
+assertion names every missing kind (about 47).
+
+**T94.13 — R-h-gates-1: `agent_transport` exits 0 with no display.** The
+recipes that run it set `FULGURITE_REQUIRE_DISPLAY` unless allow-skip is
+set. Red: the test run with `DISPLAY` unset under the recipe exits 0 today.
+
+**T94.14 — R-h-gates-2: an allowed skip is recorded as a pass.** Skips are
+reported structurally (a skip file the step writes, read by `ci.sh`),
+not by a free-text marker; covers `shell-debug-assertions` and
+`dev-shape`. Red: an allow-skip run's record says `pass` where it skipped.
+
+**T94.15 — R-h-gates-3: name-filtered gate lines can run zero tests.**
+Every gate line that selects tests by name asserts at least one ran.
+Red: rename a test one such line names; the recipe exits 0 today.
+
+**T94.16 — R-h-gates-5: a stale zero-test allowance.** The checker refuses
+an allowance whose binary now lists tests or no longer exists, and the
+false reason is corrected. Red: the stale entry passes today.
+
+**T94.17 — the critic's item: `audit_is_inert`'s sweep leaves out kinds.**
+Not a finding (the critic filed it as a gap). Shown first: list the kinds
+the sweep omits; if one is not inert under the audit, file it as
+`R-h-close-<n>`. Then the sweep covers every kind, by the same table
+T94.12 builds.
+
+**T94.18 — R-h-shell-5: one allocation per pump with a subscription.**
+An `alloc_gate` arm with a running subscription, held at 0. Red: 100
+allocations over 100 pumps (0 without a subscription). **Kill rule:** the
+fix ships only if the arm reads 0 over 100 pumps and the idle frame arm
+stays inside its own spread on instruction counts. If either fails, the
+arm ships at its measured count with the reason, and the finding closes
+`measured`.
+
+### M94c — widget S3s, docs and statuses
+
+**T94.19 — the other widgets' S3s and S4: R-h-widgets-2 to -8.** One commit
+each: `Pad` hover on `Event::Hover` (-2); `RangeSlider` takes `Slider`'s
+M57/B14 fixes (-3); `Toast` measures at its paint width (-4); a release
+below the last row chooses nothing (-5); `MenuBar` clips or shrinks its
+titles to its box (-6); `Collapsible` offers its body height minus header
+(-7); `PageLabel` keeps the digits a page count can have (-8). Each red
+from its probe's figure.
+
+**T94.20 — R-h-text-5, R-h-text-7.** `TextArea` handles the wheel; a
+`TextArea` and `RichTextEditor` can be named, and `SearchField`'s name sits
+on its focused node. Red: `wheel handled: false`; the a11y tree's missing
+name.
+
+**T94.21 — R-h-agent-2, R-h-agent-3, R-h-agent-4.** A `since` beyond the
+current frame answers with a `reset` flag (-2); `raw::read` refuses when
+the producer grew between its calls (-3); `>` inside a `~text` term is not
+a step (-4). Red from each probe.
+
+**T94.22 — the platform statuses: R-h-platform-4, R-h-platform-2,
+R-h-platform-3.**
+- R-h-platform-4, on D5: M92's ledger row for R-g-desk-6 is re-statused
+  `split` (its X11 half as it stands; the Wayland and minimised halves
+  `open`), with this finding cited. Building the pacing is a later task
+  gated on presents per second, not part of M94.
+- R-h-platform-3: shown under Xephyr first (a synthetic focus-in press). If
+  it goes red, fix it; if not, `not-reproduced`.
+- R-h-platform-2 (macOS Option) stays `open`: no Mac. It is never marked
+  `fixed-unshown` without a built fix.
+
+**T94.23 — docs and claims: R-h-style-3, R-h-embedded-1 to -5.**
+- R-h-embedded-1, on D3: the RAM gate asserts `UI + NODES × PER_NODE_RAM`
+  for the fixture's real tree against the budget scaled to its node count.
+  Red: the probe's figure over the scaled budget, or green with the
+  margin printed beside the bound.
+- R-h-embedded-2, on D4: the book withdraws "too deep does not compile";
+  an opt-in `stack_bytes(DEPTH) <= BUDGET` assertion a firmware can name is
+  added and shown refusing a 40-deep tree at 8 KB.
+- R-h-embedded-3: a gate compares the book's quoted caret and RAM figures
+  with the fixture's output (or the book cites the results doc instead of
+  quoting); red on today's 9,440 B against 9,832.
+- R-h-embedded-4: the tier table is generated from, or checked against,
+  the manifest's features.
+- R-h-embedded-5 and R-h-style-3: the prose corrected in its own commit,
+  with the backticked-identifier and citation checks run.
+
+### M94d — the second review round
+
+**T94.24 — read what nobody read.** Following M91/T91.58, a review round
+over the critic's list, in its order of risk: `retain.rs`'s region merge
+and age ring under buffer age; a fuzz probe of `wire.rs` decoding;
+`spawn.rs` chain indices across a cancel and a swap (R-h-shell-2 suggests
+more there); the derive's enum switch and flow and grid lowering under
+`Boundaries`. Its findings are filed in the results doc as
+`R-h-close-<n>`, each with a ledger row; S1/S2s are fixed in M94d, S3/S4s
+are queued with the owner.
+
+## 3. Order and closes
+
+| Group | Tasks | Depends on | Closes on |
+|---|---|---|---|
+| M94a | T94.0–T94.11 | nothing | `just ci-verify` |
+| M94b | T94.12–T94.18 | nothing; T94.12's mask fixes touch widgets T94.19 touches, so take T94.12 before T94.19 | `just ci-verify` |
+| M94c | T94.19–T94.23 | M94a, T94.12 | `just ci-verify` |
+| M94d | T94.24 | M94a | `just ci-verify` |
+
+Each close is cited in AGENT.md's queue entry with its SHA, and a `just ci`
+run's failures are fixed one commit each, as in every close since M91.
+Before a full CI run, a group runs `just dev-shape` and the GPU recipes
+locally whenever it changed a function signature in a crate the agent
+feature reaches (the lesson of M64b's second red run).
+
+## 4. Decisions — all DECIDED 2026-12-02
+
+| | Question | Decision | Changes |
+|---|---|---|---|
+| D1 | Does a cancel end running subscriptions? | No: a cancel ends jobs only | T94.0 mints subscription senders outside the epoch |
+| D2 | Fall back to the physical key under Ctrl/Alt/Super on a non-Latin layout? | Yes, for shortcuts; text keeps the logical key | T94.9 |
+| D3 | Does the 24 KB per 100 nodes budget include widget structs? | Yes | T94.23 asserts the real tree |
+| D4 | Enforce a stack budget, or withdraw the book's claim? | Withdraw now, offer an opt-in assertion | T94.23 |
+| D5 | Wayland and minimised-X11 pacing now, or re-status? | Re-status now, build later | T94.22 |
+
+## 5. What this plan does not do
+
+- **No speed or optimisation work.** No finding is a speed regression and
+  no bench was run; T94.18 is the one cost finding, and it has a kill rule.
+- **M86's T86.2–T86.4 and M64's T64.13/T64.14 stay unbuilt.** Their kill
+  rules fired and nothing in the review changes those readings.
+- **No fix on reading alone**, including R-h-platform-2 and -3.
+- **Wayland frame-callback pacing** is not built here (D5).
+- **No new feature milestone before M94a closes.**
+
+## 6. What building found
+
+Nothing yet. Each task records here where the plan was wrong.
+
+## Appendix — every finding, its task and its status
+
+<!-- ledger:start -->
+| finding | severity | task | status | note |
+|---|---|---|---|---|
+| R-h-frame-1 | S2 | T94.1 | open | |
+| R-h-frame-2 | S4 | T94.1 | open | plausible |
+| R-h-style-1 | S2 | T94.4 | open | |
+| R-h-style-2 | S2 | T94.5 | open | |
+| R-h-style-3 | S4 | T94.23 | open | |
+| R-h-text-1 | S2 | T94.2 | open | |
+| R-h-text-2 | S2 | T94.2 | open | |
+| R-h-text-3 | S3 | T94.2 | open | |
+| R-h-text-4 | S2 | T94.3 | open | |
+| R-h-text-5 | S3 | T94.20 | open | |
+| R-h-text-6 | S3 | T94.3 | open | |
+| R-h-text-7 | S3 | T94.20 | open | |
+| R-h-widgets-1 | S2 | T94.12 | open | |
+| R-h-widgets-2 | S3 | T94.19 | open | |
+| R-h-widgets-3 | S3 | T94.19 | open | |
+| R-h-widgets-4 | S3 | T94.19 | open | |
+| R-h-widgets-5 | S3 | T94.19 | open | |
+| R-h-widgets-6 | S3 | T94.19 | open | |
+| R-h-widgets-7 | S3 | T94.19 | open | |
+| R-h-widgets-8 | S4 | T94.19 | open | |
+| R-h-shell-1 | S2 | T94.7 | open | |
+| R-h-shell-2 | S1 | T94.0 | open | D1 |
+| R-h-shell-3 | S2 | T94.8 | open | |
+| R-h-shell-4 | S2 | T94.6 | open | |
+| R-h-shell-5 | S3 | T94.18 | open | kill rule |
+| R-h-platform-1 | S2 | T94.9 | open | D2 |
+| R-h-platform-2 | S3 | T94.22 | open | plausible; needs a Mac |
+| R-h-platform-3 | S3 | T94.22 | open | plausible; Xephyr first |
+| R-h-platform-4 | S3 | T94.22 | open | D5 |
+| R-h-gpu-1 | S2 | T94.10 | open | |
+| R-h-gpu-2 | S3 | T94.10 | open | |
+| R-h-agent-1 | S2 | T94.11 | open | |
+| R-h-agent-2 | S3 | T94.21 | open | |
+| R-h-agent-3 | S3 | T94.21 | open | |
+| R-h-agent-4 | S4 | T94.21 | open | |
+| R-h-gates-1 | S3 | T94.13 | open | |
+| R-h-gates-2 | S3 | T94.14 | open | |
+| R-h-gates-3 | S3 | T94.15 | open | |
+| R-h-gates-4 | S4 | T94.1 | open | plausible |
+| R-h-gates-5 | S4 | T94.16 | open | |
+| R-h-embedded-1 | S3 | T94.23 | open | plausible; D3 |
+| R-h-embedded-2 | S3 | T94.23 | open | D4 |
+| R-h-embedded-3 | S3 | T94.23 | open | |
+| R-h-embedded-4 | S3 | T94.23 | open | |
+| R-h-embedded-5 | S4 | T94.23 | open | |
+<!-- ledger:end -->

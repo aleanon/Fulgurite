@@ -1244,6 +1244,32 @@ found" section rather than silently replacing itself.
   is fixed (136.5 to 76.4 MB idle) and its Vulkan half measured; -53
   ships a consumer cap with an exact heap bound. M62 is next.
 
+- **M94 — `docs/plan-review-fixes-282f4ac4.md`** (T94.0–T94.24): the
+  fixes for **`docs/results-review-282f4ac4.md`**, a multi-agent review of
+  the whole repository after M64 (2026-12-01; ten area reviewers who could
+  build and probe, a skeptic each, a critic). **45 findings, none refuted:
+  1 S1, 13 S2, 24 S3, 7 S4**, 36 shown by a probe outside the tree.
+  - **The S1:** an application's cancel silences every running
+    subscription for good, while `subscriptions_running()` still counts it.
+  - **Three panics in ordinary text editing** (a caret move during IME
+    composition; keys queued in one frame in a `TextArea`), and input
+    routing defects: a paste presses Enter and never releases it, a space
+    in a focused field fires `on_key`, shortcuts never match on non-Latin
+    layouts.
+  - **The commonest cause** is a contract fixed at the site it was found
+    and not at its siblings (four focus paths, two of which skip
+    `tell_focus`), so the plan's protocol makes each fix list its siblings.
+  - **Groups:** M94a correctness (T94.0–T94.11) first; M94b gates that list
+    what they claim (T94.12–T94.18) beside it; M94c widget S3s, docs and
+    statuses (T94.19–T94.23); M94d a second review round over what nobody
+    read (T94.24). Each closes on its own `just ci-verify`.
+  - **Owner decisions D1–D5 taken 2026-12-02, each as recommended**: a
+    cancel ends jobs only; shortcuts fall back to the physical key under a
+    modifier; the RAM budget includes widget structs; the book withdraws
+    "too deep does not compile"; Wayland pacing is re-statused open.
+  - `python3 scripts/check_review_ledger.py m94` holds its ledger in `just
+    static`. Nothing is built yet; **T94.0 starts it.**
+
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
 `fulgurite_agent::harness::TestApp`) and T12.2 (golden images with a
