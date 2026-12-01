@@ -1,0 +1,5 @@
+error: a field declares at most 4 dynamic classes: four bits of `StateSet::DYNAMIC` (`fulgurite::style::Classes::MAX`)
+ --> tests/ui/fail_dynamic_class_five.rs:9:44
+  |
+9 |     #[widget_class(dynamic("a", "b", "c"), dynamic("d", "e"))]
+  |                                            ^^^^^^^

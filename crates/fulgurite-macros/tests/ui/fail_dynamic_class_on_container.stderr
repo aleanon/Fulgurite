@@ -1,0 +1,5 @@
+error: `dynamic(..)` goes on a field whose widget carries the bits (`Label`, `Button`, any `HasClasses`), not on a derived container: the derive adds no field to keep them in
+  --> tests/ui/fail_dynamic_class_on_container.rs:10:24
+   |
+10 | #[widget_class("card", dynamic("open"))]
+   |                        ^^^^^^^

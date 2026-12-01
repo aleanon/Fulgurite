@@ -1,0 +1,12 @@
+/* M64/T64.8: run-time classes. Each colour is a number the test names. */
+.value { color: #111111; font-size: 14px; }
+/* As specific as `.value` and later: wins while `.pos` is on. */
+.pos { color: #22aa22; font-size: 17px; }
+.neg { color: #aa2222; }
+/* A static class after a dynamic one of equal specificity keeps its
+   place: `.loud` beats `.pos` on `#other`, which carries both. */
+.loud { color: #444444; }
+/* A compound of a static and a dynamic class: two classes. */
+.value.pos { font-size: 18px; }
+/* An id beats a dynamic class. */
+#title { color: #333333; }

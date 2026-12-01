@@ -1,0 +1,16 @@
+error[E0277]: `fulgurite_widgets::Spacer` cannot carry dynamic classes
+  --> tests/ui/fail_dynamic_class_carrier.rs:11:10
+   |
+11 |     gap: Spacer,
+   |          ^^^^^^ `#[widget_class(.., dynamic(..))]` is declared on a field of this type
+   |
+   = help: the trait `HasClasses` is not implemented for `fulgurite_widgets::Spacer`
+   = note: a widget carries them by holding a `fulgurite::style::Classes` it answers from `style_state` and implementing `HasClasses`; `Label` and `Button` do, with the `std` feature (M64/T64.8)
+help: the following other types implement trait `HasClasses`
+  --> $WORKSPACE/crates/fulgurite-widgets/src/ops.rs
+   |
+   | impl<S: TextStorage> fulgurite::style::HasClasses for Label<S> {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Label<S>`
+...
+   | impl<S: 'static, T: TextStorage, const ROW: bool> fulgurite::style::HasClasses for Button<S, T, ROW> {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Button<S, T, ROW>`

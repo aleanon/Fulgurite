@@ -1,0 +1,5 @@
+error: the class `value` is declared twice on this field
+ --> tests/ui/fail_dynamic_class_twice.rs:9:29
+  |
+9 |     #[widget_class("value", dynamic("value"))]
+  |                             ^^^^^^^

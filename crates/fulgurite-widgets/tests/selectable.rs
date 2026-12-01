@@ -230,14 +230,16 @@ fn the_tint_rows_land_on_the_painted_lines() {
 
 /// The paint split is `pub(crate)` and adds no field: a `Label` is the
 /// size T80.3 left it, less the 8 B M92/T92.60 took off its memo's key
-/// (a wrap width and a height in place of four limits): 72 B for
-/// `Label<&'static str>`, 80 B for `Label<String>` on a 64-bit host
-/// (`docs/results-text.md` M80/T80.3 had 80 and 88).
+/// (a wrap width and a height in place of four limits), plus the 8 B
+/// M64/T64.8's `classes` byte and its padding cost on a host with `alloc`:
+/// 80 B for `Label<&'static str>`, 88 B for `Label<String>` on a 64-bit
+/// host (`docs/results-text.md` M80/T80.3 had 80 and 88;
+/// `docs/results-lss-parity.md` §13 has T64.8's).
 #[test]
 fn a_label_is_the_size_t80_3_left_it() {
     let (a, b) = (core::mem::size_of::<Label<&'static str>>(), core::mem::size_of::<Label<String>>());
-    println!("size_of Label<&str> {a} (T92.60: 72), Label<String> {b} (T92.60: 80)");
-    assert_eq!((a, b), (72, 80));
+    println!("size_of Label<&str> {a} (T64.8: 80), Label<String> {b} (T64.8: 88)");
+    assert_eq!((a, b), (80, 88));
 }
 
 /// **A bind that replaces the text clamps the selection** — the

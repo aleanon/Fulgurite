@@ -45,7 +45,11 @@ pub struct NodeDesc {
     /// behind `observe` any more.
     pub wid: &'static str,
     /// Style classes (`#[widget_class("row", "striped")]`), matched by
-    /// the cascade. Static per node, like `wid`.
+    /// the cascade. Static per node, like `wid`. **A dynamic class**
+    /// (M64/T64.8, `dynamic("pos")`) is stored after the static ones with
+    /// [`crate::style::DYN_PREFIX`] before its name, so no static match
+    /// meets it; the `k`-th such entry is slot `k` of the node's
+    /// [`crate::style::Classes`], and [`NodeDesc::DYN_CLASSES`] is set.
     pub classes: &'static [&'static str],
 }
 
@@ -107,6 +111,12 @@ impl NodeDesc {
     /// last frame's look under `Boundaries` while `Everything` shows the
     /// new one, which the shadow oracle reports.
     pub const READS_HOVER: u8 = 1 << 6;
+    /// **Declares a dynamic class** — M64/T64.8 (`docs/plan-lss-parity.md`):
+    /// some entry of [`NodeDesc::classes`] starts with
+    /// [`crate::style::DYN_PREFIX`]. Set by [`NodeDesc::with_classes`], so
+    /// the derive never names it; the cascade tests it once a node and looks
+    /// for a dynamic class only where it is set.
+    pub const DYN_CLASSES: u8 = 1 << 7;
 
     /// Placeholder for const table construction; every slot is overwritten.
     pub const EMPTY: NodeDesc = NodeDesc::new(0, NO_PARENT, 0, 0, 0);
@@ -148,9 +158,19 @@ impl NodeDesc {
         self
     }
 
-    /// Stamp style classes.
+    /// Stamp style classes, and [`NodeDesc::DYN_CLASSES`] when one of them
+    /// is dynamic (M64/T64.8).
     pub const fn with_classes(mut self, classes: &'static [&'static str]) -> Self {
         self.classes = classes;
+        self.flags &= !Self::DYN_CLASSES;
+        let mut k = 0;
+        while k < classes.len() {
+            let b = classes[k].as_bytes();
+            if !b.is_empty() && b[0] == crate::style::DYN_PREFIX {
+                self.flags |= Self::DYN_CLASSES;
+            }
+            k += 1;
+        }
         self
     }
 

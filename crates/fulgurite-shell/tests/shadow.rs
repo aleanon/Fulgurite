@@ -682,3 +682,62 @@ fn a_media_breakpoint_restyles_on_its_frame_under_both_strategies() {
     assert!(r.compared > 0, "the shadow oracle never ran");
     assert!(r.first.is_none(), "an `@media` session diverged: {:?} {named:?}", r.first);
 }
+
+// ---------------------------------------------------------------------
+// M64/T64.8 (`docs/plan-lss-parity.md`): a dynamic class, judged by the
+// oracle. Flipped by a write no mark records — the value form of `#[bind]`
+// marks the node it writes, so only a direct write shows the re-cascade's
+// own mark. Read on every frame too: the oracle lays out under the frame's
+// own styles, so it sees a missing mark and not a stale cascade.
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 4.0)]
+struct ClassUi {
+    #[widget_id("value")]
+    #[widget_class("value", dynamic("big"))]
+    value: Label<String>,
+    #[widget_id("other")]
+    other: Label<String>,
+}
+
+#[derive(DeriveApp, Default)]
+struct ClassApp {
+    #[tree]
+    ui: ClassUi,
+}
+
+fn class_session<I: fulgurite::invalidate::Invalidation + Default>(strategy: &str) -> fulgurite_shell::Shadow {
+    use fulgurite::style::Classes;
+    let mut h: Host<ClassApp, Incremental, I> = Host::new(ClassApp::default(), 300, 200);
+    h.set_stylesheet(&[
+        Rule::new(Selector::Class("value"), Patch::new().font_size(14.0)),
+        Rule::new(Selector::Class("big"), Patch::new().font_size(22.0)),
+    ]);
+    h.pump();
+    h.pump();
+    let v = fulgurite::style::index_of_wid(<ClassUi as Widget>::SUB_TABLE, "value").unwrap();
+    for on in [true, false, true] {
+        h.app.ui.value.classes = Classes::NONE.with(0, on);
+        h.pump();
+        let r = h.driver.last_widget_restyled();
+        let (style, state) = (h.styles[v].font_size, h.states[v].font_size);
+        println!("{strategy}: big {on}: re-cascaded {r:?}; style font size {style} painted {state}");
+        assert_eq!((r.roots, r.nodes), (1, 1), "{strategy}: big {on}: the flip was not re-cascaded alone");
+        assert_eq!(style == 22.0, on, "{strategy}: big {on}: the cascade did not follow the class");
+        assert_eq!(state, style, "{strategy}: big {on}: the frame painted another size than the cascade left");
+        h.pump();
+    }
+    h.shadow_report()
+}
+
+#[test]
+fn a_dynamic_class_restyles_on_its_frame_under_both_strategies() {
+    let every = class_session::<fulgurite::invalidate::Everything>("Everything");
+    println!("Everything: the oracle compared {} frames (it judges bounded frames only)", every.compared);
+    let table = <ClassUi as Widget>::SUB_TABLE;
+    let r = class_session::<Boundaries<16>>("Boundaries");
+    let named = r.first.map(|d| (d.node, table[d.node as usize].wid, d.field));
+    println!("Boundaries: compared {} frames ({} skipped), first divergence {:?} {named:?}", r.compared, r.skipped, r.first);
+    assert!(r.compared > 0, "the shadow oracle never ran");
+    assert!(r.first.is_none(), "a dynamic-class session diverged: {:?} {named:?}", r.first);
+}

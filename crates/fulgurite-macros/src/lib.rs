@@ -305,7 +305,8 @@ fn in_crate(ts: Ts2, krate: Option<&syn::Path>) -> Ts2 {
 
 /// `#[widget_class("row", "striped")]` — the documented spelling — or the
 /// bare-ident form `#[widget_class(row, striped)]`. Both are accepted;
-/// anything else is an error rather than an empty class list.
+/// anything else is an error rather than an empty class list. On a field,
+/// `dynamic("pos", "neg")` too (M64/T64.8, [`parse_classes`]).
 ///
 /// This used to be `let _ = attr.parse_nested_meta(...)`, which silently
 /// produced `&[]` for the *documented* form, because `parse_nested_meta`
@@ -332,15 +333,35 @@ fn parse_struct_classes(attrs: &[syn::Attribute]) -> syn::Result<Ts2> {
         attr.parse_args_with(|input: syn::parse::ParseStream| {
             let names =
                 syn::punctuated::Punctuated::<ClassName, syn::Token![,]>::parse_terminated(input)?;
-            out.extend(names.into_iter().map(|c| c.0));
+            for c in names {
+                match c {
+                    ClassName::Static(n) => out.push(n),
+                    // M64/T64.8: a derived container keeps no field the
+                    // derive could answer the bits from.
+                    ClassName::Dynamic(_, span) => {
+                        return Err(syn::Error::new(
+                            span,
+                            "`dynamic(..)` goes on a field whose widget carries the bits (`Label`, `Button`, \
+                             any `HasClasses`), not on a derived container: the derive adds no field to keep \
+                             them in",
+                        ))
+                    }
+                }
+            }
             Ok(())
         })?;
     }
     Ok(if out.is_empty() { quote! { &[] } } else { quote! { &[#(#out),*] } })
 }
 
-fn parse_classes(f: &syn::Field) -> syn::Result<Ts2> {
+/// A field's classes, and whether it declares a dynamic one — M64/T64.8.
+/// A dynamic class is stored after the static ones with the prefix byte
+/// `fulgurite::style::DYN_PREFIX` (`\u{1f}`) before its name, which is how
+/// `NodeDesc::with_classes` and the cascade tell it from a static one; at
+/// most `Classes::MAX` (4), and none twice.
+fn parse_classes(f: &syn::Field) -> syn::Result<(Ts2, bool)> {
     let mut out: Vec<String> = Vec::new();
+    let mut dynamic: Vec<String> = Vec::new();
     for attr in &f.attrs {
         if !attr.path().is_ident("widget_class") {
             continue;
@@ -348,22 +369,67 @@ fn parse_classes(f: &syn::Field) -> syn::Result<Ts2> {
         attr.parse_args_with(|input: syn::parse::ParseStream| {
             let names =
                 syn::punctuated::Punctuated::<ClassName, syn::Token![,]>::parse_terminated(input)?;
-            out.extend(names.into_iter().map(|c| c.0));
+            for c in names {
+                match c {
+                    ClassName::Static(n) => out.push(n),
+                    ClassName::Dynamic(ns, span) => {
+                        for n in ns {
+                            if dynamic.contains(&n) || out.contains(&n) {
+                                return Err(syn::Error::new(span, format!("the class `{n}` is declared twice on this field")));
+                            }
+                            dynamic.push(n);
+                        }
+                        if dynamic.len() > 4 {
+                            return Err(syn::Error::new(
+                                span,
+                                "a field declares at most 4 dynamic classes: four bits of `StateSet::DYNAMIC` \
+                                 (`fulgurite::style::Classes::MAX`)",
+                            ));
+                        }
+                    }
+                }
+            }
             Ok(())
         })?;
     }
-    Ok(if out.is_empty() { quote! { &[] } } else { quote! { &[#(#out),*] } })
+    let has_dynamic = !dynamic.is_empty();
+    out.extend(dynamic.into_iter().map(|n| format!("\u{1f}{n}")));
+    Ok((if out.is_empty() { quote! { &[] } } else { quote! { &[#(#out),*] } }, has_dynamic))
 }
 
-/// One class name: a string literal or a bare identifier.
-struct ClassName(String);
+/// One class name — a string literal or a bare identifier — or, since
+/// M64/T64.8, `dynamic("pos", "neg")`: classes the widget turns on and off
+/// at run time.
+enum ClassName {
+    Static(String),
+    Dynamic(Vec<String>, proc_macro2::Span),
+}
 
 impl syn::parse::Parse for ClassName {
     fn parse(input: syn::parse::ParseStream) -> syn::Result<Self> {
+        if input.peek(syn::Ident) && input.peek2(syn::token::Paren) {
+            let kw: syn::Ident = input.fork().parse()?;
+            if kw == "dynamic" {
+                let kw: syn::Ident = input.parse()?;
+                let content;
+                syn::parenthesized!(content in input);
+                let names = syn::punctuated::Punctuated::<StaticName, syn::Token![,]>::parse_terminated(&content)?;
+                return Ok(ClassName::Dynamic(names.into_iter().map(|n| n.0).collect(), kw.span()));
+            }
+        }
+        Ok(ClassName::Static(input.parse::<StaticName>()?.0))
+    }
+}
+
+/// A plain class name, a string literal or a bare identifier.
+struct StaticName(String);
+
+impl syn::parse::Parse for StaticName {
+    fn parse(input: syn::parse::ParseStream) -> syn::Result<Self> {
         if input.peek(syn::LitStr) {
-            Ok(ClassName(input.parse::<syn::LitStr>()?.value()))
+            Ok(StaticName(input.parse::<syn::LitStr>()?.value()))
         } else if input.peek(syn::Ident) {
-            Ok(ClassName(input.parse::<syn::Ident>()?.to_string()))
+            Ok(StaticName(input.parse::<syn::Ident>()?.to_string()))
         } else {
             Err(input.error("expected a class name: `\"striped\"` or `striped`"))
         }
@@ -686,11 +752,20 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
     let field_line: Vec<u32> =
         fields.named.iter().map(|f| f.ident.as_ref().unwrap().span().start().line as u32).collect();
     let root_classes = parse_struct_classes(&input.attrs)?;
-    let field_classes: Vec<Ts2> = fields
+    let (field_classes, field_dynamic): (Vec<Ts2>, Vec<bool>) = fields
         .named
         .iter()
         .map(parse_classes)
-        .collect::<syn::Result<Vec<_>>>()?;
+        .collect::<syn::Result<Vec<_>>>()?
+        .into_iter()
+        .unzip();
+    // M64/T64.8: a field declaring a dynamic class names a type that can
+    // carry the bits, or the build stops here.
+    let field_dyn_check: Vec<Ts2> = field_dynamic
+        .iter()
+        .zip(field_ty.iter())
+        .map(|(d, ty)| if *d { quote! { let _: () = <#ty as ::fulgurite::style::HasClasses>::CARRIES_CLASSES; } } else { quote! {} })
+        .collect();
     let field_wid: Vec<String> =
         fields.named.iter().map(parse_wid).collect::<syn::Result<Vec<_>>>()?;
 
@@ -1374,6 +1449,7 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     );
                     // A child's root carries its *field* site; the
                     // child's internals keep their own.
+                    #field_dyn_check
                     t[at] = t[at]
                         .with_src(::core::file!(), #field_line)
                         .with_id(#field_wid)

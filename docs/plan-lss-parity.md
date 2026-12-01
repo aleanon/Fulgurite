@@ -1,6 +1,6 @@
 # M64 — `.lss` parity: the last step towards Lumen's feature set
 
-> **The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2, T64.3 and T64.4 built 2026-12-01, K64.4 holding (§7–§9 there); T64.5 built 2026-12-01, K64.4 and K62.1 holding (§10 there); T64.6 built 2026-12-01, K64.2 holding after one recovery, K64.5 and K64.6 holding (§11 there); T64.7 built 2026-12-01, K64.5 holding (§12 there). Written 2026-11-28 against `38b68627`**, on the
+> **The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2, T64.3 and T64.4 built 2026-12-01, K64.4 holding (§7–§9 there); T64.5 built 2026-12-01, K64.4 and K62.1 holding (§10 there); T64.6 built 2026-12-01, K64.2 holding after one recovery, K64.5 and K64.6 holding (§11 there); T64.7 built 2026-12-01, K64.5 holding (§12 there); T64.8 built 2026-12-01, K64.2, K64.5 and K64.6 holding (§13 there). Written 2026-11-28 against `38b68627`**, on the
 > owner's request of the same day, after M62 (`docs/plan-lss-selectors.md`,
 > closed at `37d8f21a`) and M63 (`docs/plan-style-capabilities.md`, closed
 > at `2bd17701`) closed green. This is the fourth of four steps towards
@@ -980,6 +980,90 @@ build error; a static class keeps its specificity and order.
 *Injection:* skip the mark after the re-cascade; `Boundaries` paints the
 old colour, and the oracle names the node.
 *Kill:* K64.5, K64.6.
+
+**Built 2026-12-01** (the figures are `docs/results-lss-parity.md` §13):
+
+- **The declaration** (Q13 (a)): `#[widget_class("value", dynamic("pos",
+  "neg"))]` on a field. The derive stores each dynamic name after the static
+  ones behind `style::DYN_PREFIX` (`"\u{1f}pos"`), which no static match
+  meets, and `NodeDesc::with_classes` sets `NodeDesc::DYN_CLASSES` (bit 7 of
+  `flags`, free until now), so `NodeDesc` does not grow. At most four a field
+  (`Classes::MAX`), none twice, and none on a struct (a derived container
+  has no field the derive could keep the bits in): three refusals, each
+  pinned by a `.stderr`. The field's type must implement `style::HasClasses`,
+  asserted in the table's `const`, so a declaration on a `Spacer` is a build
+  error naming the trait.
+- **The value.** `style::Classes`, a `u8` of slots in declaration order
+  (`Classes::NONE.with(0, n > 0)`), is a public `classes` field of `Label`
+  and `Button` (with `std`; no firmware tier, the alloc tier included, has the field or the
+  override), which answer it from `Node::style_state` as
+  `StateSet::DYNAMIC` (bits 12–15). The application writes it with the value
+  form, `#[bind(ui.value.classes, classes())]`; `BindValue`'s blanket impl
+  compares before it writes, and the binding marks its node.
+- **The host.** No new snapshot: `WidgetStates::watch` lists a node for each
+  dynamic class some `.class` part names (`named_bits`), beside the widget
+  states it already watched, with a mask of the bits a rule can see;
+  `restyle_widget_states` re-asks every listed node each pump and
+  re-cascades the subtree of one whose masked answer changed, so a bit no
+  rule names re-cascades nothing. The driver's gate is the snapshot's
+  emptiness rather than the sheet's widget states.
+- **The match.** A dynamic class matches as a class: `compound_matches`
+  meets one after the static names, on a flagged node, from the snapshot;
+  a simple `.pos` is met by `dyn_walk`, a cold out-of-line walk of a
+  flagged node (as `disabled_phase` is), so the hot loop gains one flag test
+  a node. `include_lss!`'s tree check accepts a dynamic name
+  (`style::names_contain`), so a class no field declares is still a build
+  error. The lint (`W1010`) meets a declared dynamic class as on.
+- **Where the plan was wrong, or silent.** *The oracle and the bind's
+  mark*: the value form marks the node it writes (M29/T29.2), so under the
+  plan's injection a bound flip still lays the node out and nothing
+  diverges; the oracle is judged on a direct write no mark records, as
+  T62.7b's was. *The subtree*: only leaves carry dynamic classes in this
+  build (`Label`, `Button`), so "its subtree" is one node; a hand-written
+  container that implements `HasClasses` would re-cascade its subtree by
+  the same path. *Storage*: the plan's "the host keeps the bits" is true of
+  the snapshot; the bits themselves live on the widget, because the value
+  form writes the tree.
+- **The gates.** `crates/fulgurite-shell/tests/lss_classes.rs` over
+  `lss_classes.lss`, under `Boundaries<16>` and `Everything`, every frame's
+  painted colour read against its style: a count bound to a label's text
+  and to its `pos`, `neg`, `zero` and `odd` classes; each flip of `.pos` or
+  `.neg` re-cascades **1 root, 1 node** (the subtree) of 5, a change of
+  `odd` alone (no rule names it) and a pump with nothing changed **0**;
+  `.pos` beats an earlier `.value`, `.value.pos` counts two classes, and
+  `#title` and a later static `.loud` keep their rules over `.pos` (with
+  `.pos`'s font size as the control that it matched); `include_lss!` and
+  `lss::load` agree. `tests/shadow.rs`'
+  `a_dynamic_class_restyles_on_its_frame_under_both_strategies` (a direct
+  write, oracle on `Boundaries`: 8 frames compared, none diverged). Four
+  derive `ui` cases (`fail_dynamic_class_*`).
+  *Red:* the plan's injection, the mark after the re-cascade skipped: the
+  oracle names `#value`, field `size`, at frame 2 (style 22, painted 14);
+  `lss_classes` stays green under it, because the binding marked the node.
+  The dynamic walk skipped: "Boundaries: count 1: `#value` did not follow
+  its classes on the frame", `Color(17, 17, 17)` against
+  `Color(34, 170, 34)` (the compound `.value.pos` still applied, through
+  `compound_matches`). The mask ignored: "count 2: re-cascaded other than
+  `#value`'s subtree (K64.5)", `(1, 1)` against `(0, 0)`. `names_contain`
+  without the dynamic form: `lss_classes.rs` does not build, "`.pos` names
+  no node".
+- **K2 fired, and held after one recovery** (not this task's kill rule,
+  but K64.4's build-time half, which the tree check's change reaches):
+  `names_contain` testing every entry for the dynamic form read +105 ms and
+  +88 ms on the showcase; a second pass, run only when the plain one
+  misses, reads +60 ms (§13). *The alloc tier*: the first build gave
+  `Label` and `Button` their `classes` with `alloc`, and the alloc-tier
+  firmware's `Ui` size assertion (`fixtures/embedded`) fired; they are
+  `std`'s, and the matcher's branches `style::DYNAMIC_CLASSES`'
+  (`alloc` and `rich-style`), so that record reads +16 B (§13).
+- **K64.2 holds** without a recovery (`cascade` `k62.2` +0.83%, the flag
+  test a node), **K64.5 holds** (counted above), **K64.6 holds** at 1.45×
+  (§13; on a five-node tree, the arm least kind to it). Every firmware
+  **+0**; `Style`, `NodeState`, `Patch` and `NodeDesc` unchanged. *Found:*
+  the bits cost a `Label` and a `Button` 8 B each on a host (§13), a
+  widget field and not the per-node storage §3's M64a promise is about, but
+  storage all the same, which the plan's "per-node risk none" did not
+  foresee: the value form writes the tree, so the tree holds the value.
 
 ### M64b — layout, paint and motion
 

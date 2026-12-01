@@ -23,14 +23,17 @@ with the load they were read at, and are not judged.
 | K64.1 | `size_of::<Style>()`, `NodeState`, `Patch`, `crates/fulgurite/tests/cursor.rs` (`k64_1_m64_keeps_m63s_struct_bounds`) | `Style` 108 B host / 104 B target, `NodeState` 96 B, `Patch` 168 B on a 64-bit host (Q3), **140 B since T64.1** | `Style` **108 B** (106 used), `NodeState` **96 B** (95 used), `Patch` **168 B**; 19.9 KB per 100 nodes (D4: 24 KB). After T64.1: `Patch` **140 B** (§6) | at every bound |
 | K64.2 | instructions a tree that uses none of a task's properties executes, per arm | ≤ **+2%** | §3: every arm's count at `5f7ee17d` and `8bcc4e2c`, and each moves under T63.0's injection | baselines recorded |
 | K64.3 | each firmware's `.text` Δ for a host-only task | ≤ **16 B**; headline within 1%; cascade delta ≤ 2,304 B; K4 550 B; stack 4,096 B | §2 | baselines recorded |
-| K4 | `firmware_interactive`'s `.text` Δ per task, `just firmware-delta <parent>` | **550 B** | T64.0: **+0**; T64.1: **−26**; T64.2: **+0**; T64.3: **+0**; T64.4: **+0**; T64.5: **+0**; T64.6: **+0** (§11); T64.7: **+0** (§12) | holds |
-| K64.4 | a sheet using none of a task's syntax: every firmware's `.text` and `.rodata` (`just firmware-delta <parent>`, `scripts/check_lss_parity.sh`); `include_lss!`'s warm build cost (`scripts/lss_build_cost.sh`, `docs/results-lss.md` K2) | byte-identical; **< 100 ms** | T64.2: every firmware **+0**, `.lss` and hand sheets identical; K2 tally **+8 ms**, showcase **+58 ms** (§7). T64.3: the same, K2 **−14** / **+72 ms** (§8). T64.4: the same, K2 **+9** / **+51 ms** (§9). T64.5: the same, K2 **+20** / **+74 ms** (§10). T64.7: the same, K2 **−4** / **+69 ms** (§12) | **holds** |
+| K4 | `firmware_interactive`'s `.text` Δ per task, `just firmware-delta <parent>` | **550 B** | T64.0: **+0**; T64.1: **−26**; T64.2: **+0**; T64.3: **+0**; T64.4: **+0**; T64.5: **+0**; T64.6: **+0** (§11); T64.7: **+0** (§12); T64.8: **+0** (§13) | holds |
+| K64.4 | a sheet using none of a task's syntax: every firmware's `.text` and `.rodata` (`just firmware-delta <parent>`, `scripts/check_lss_parity.sh`); `include_lss!`'s warm build cost (`scripts/lss_build_cost.sh`, `docs/results-lss.md` K2) | byte-identical; **< 100 ms** | T64.2: every firmware **+0**, `.lss` and hand sheets identical; K2 tally **+8 ms**, showcase **+58 ms** (§7). T64.3: the same, K2 **−14** / **+72 ms** (§8). T64.4: the same, K2 **+9** / **+51 ms** (§9). T64.5: the same, K2 **+20** / **+74 ms** (§10). T64.7: the same, K2 **−4** / **+69 ms** (§12). T64.8 (no syntax, but the tree check meets a dynamic name): every firmware **+0**; K2 fired at **+105** / **+88 ms** on two readings of the first build, **−8** / **+60 ms** after one recovery (§13) | **holds** after one recovery |
 | K62.1 (T64.5) | a sheet with no important rule cascades as it did: `cascade`'s four simple rows, instructions against the parent (`ce82fcab`) | flat (`docs/plan-lss-selectors.md` §5) | every row within **175** instructions of its parent (§10) | **holds** |
 | K64.2 (T64.6) | instructions on every T64.0 arm, none of which names `:disabled` or `:readonly`, against the parent (`d39cf1e2`) | ≤ **+2%** | first build: `cascade` `k62.2` **+4.21%** (fired); after one recovery **+0.47%**, every other arm within ±0.0003% (§11) | **holds** after one recovery |
 | K64.5 (T64.6) | widget-state re-cascades, counted (`tests/shadow.rs`, `a_disabled_and_a_readonly_rule_…`) | a pump with nothing changed re-cascades 0 nodes; a `read_only` flip the field alone | 0 nodes on every unchanged pump; a flip **1 root, 1 node**; opening a disclosure 1 root, 3 nodes (its subtree) | **holds** |
 | K64.6 (T64.6) | instructions per frame that flips `:disabled`, against the same frame with no state rule (the showcase's Accordion, `k64_6`) | ≤ **1.5×** | **1.211×** (the widget-state re-cascade alone 1.149×) (§11) | **holds** |
 | K64.5 (T64.7) | whole-tree cascades a host runs, counted (`Host::sheet_cascades`; `tests/lss_media.rs`, `tests/alloc_gate.rs`) | a resize inside a band, or a theme event that changes nothing: 0 nodes; a crossing: one cascade of the tree | **0** on every non-crossing resize and repeated theme event; a crossing (resize, scale or theme) **1 sheet, 3 nodes** (the whole tree); six resizes inside a band **0 allocations, 0 frees** (§12) | **holds** |
 | K64.2 (T64.7) | instructions on every T64.0 arm, none of which has a media block, against the parent (`3b70388e`) | ≤ **+2%** | every arm within **+0.006%** (`grid` +2.25 M of 38.01 G; the rest within 60 instructions) (§12) | **holds** |
+| K64.2 (T64.8) | instructions on every T64.0 arm, none of which declares a dynamic class, against the parent (`47c9e147`) | ≤ **+2%** | `cascade` `k62.2` **+0.83%** (a flag test a node); every other arm within ±0.17% (§13) | **holds** |
+| K64.5 (T64.8) | widget-state re-cascades on a dynamic-class flip, counted (`tests/lss_classes.rs`) | a pump with no bit changed, or only a bit no rule names: 0 nodes; a flip: the node's subtree | 0 on every unchanged pump and on a flip of `odd` (no rule names it); a `.pos`/`.neg` flip **1 root, 1 node** (the label's subtree) of 5 (§13) | **holds** |
+| K64.6 (T64.8) | instructions per frame that flips `.pos`/`.neg`, against the same frame with no rule naming either (`k64_6_t64_8_frame_arms`) | ≤ **1.5×** | **1.450×** (§13) | **holds** |
 | K64.8 | T64.1: `cascade` `k62.2` instructions against its parent (`8bcc4e2c`), and `firmware_cascade`'s delta over the paint-only firmware | ≤ **+2%**; ≤ **2,304 B** | **−1.94%** (38.7201 → 37.9679 G); delta **2,212 B** (2,258 at the base) | **holds** (§6) |
 
 ## 2. T64.0 — the firmware baselines
@@ -463,3 +466,101 @@ event left the queries to ask: about 113 instructions a frame.
 
 **K2 holds.** Neither sheet has a media block; a sheet without one pays a
 scan of its items.
+
+## 13. T64.8 — run-time classes
+
+A field declares dynamic classes (`#[widget_class("value", dynamic("pos",
+"neg"))]`), its widget carries a `Classes` the application binds, and the
+widget-state snapshot watches each node for the dynamic classes a rule
+names; a flip re-cascades and marks the node's subtree.
+
+**The firmware** (`just firmware-delta 47c9e147`, `size` profile): all six
+binaries **+0** on `.text` and `.rodata`. The first build kept the dynamic
+branch in `compound_matches` and `holds_but_states` in every build; both
+are behind `cfg!(feature = "alloc")` now (no firmware has a snapshot to
+read them from), and `Label`'s and `Button`'s field and `style_state`
+override are `alloc`'s. `NodeDesc` does not grow: the dynamic names ride
+in `classes` behind a prefix byte, and the flag is `flags` bit 7.
+
+**The widgets** carry the bits on a host: `Label<&str>` 72 → **80 B**,
+`Label<String>` 80 → **88 B** (`crates/fulgurite-widgets/tests/selectable.rs`),
+`Button<()>` 80 → **88 B**, `Button<(), String>` 88 → **96 B**: one byte and
+its padding, with `std` only. No `Style`, `NodeState` or `NodeDesc` byte;
+the firmware's widgets are as they were, the alloc tier's included.
+
+**The alloc tier** (`scripts/check_text.sh`'s record, not gated): its
+cascade firmware `.text` 36,842 → **36,858 B** (+16), the snapshot's
+masked compare in `restyle_widget_states` and the driver's emptiness gate;
+its paint-only firmware unchanged (21,992 B). The first build failed that
+record outright: `Label`'s and `Button`'s `classes` were `alloc`'s, and
+`fixtures/embedded`'s assertion that the alloc-tier `Ui` is 1,448 B fired.
+They are `std`'s now, and every matcher branch is behind
+`style::DYNAMIC_CLASSES` (`alloc` and `rich-style`).
+
+**K2: fired on the first build, held after one recovery**
+(`just bench-lock ./scripts/lss_build_cost.sh 8`, 2026-12-01, each run
+"quiet"). `style::names_contain`, which every `include_lss!` tree check
+evaluates in `const`, tested each list entry for the dynamic form beside
+the plain one, so a name found anywhere paid the second test on every entry
+before it:
+
+| build | tally adds | showcase adds | of which checks (showcase) |
+|---|---:|---:|---:|
+| first, run 1 (load 2.21 → 1.78) | +8 | **+105** | +62 |
+| first, run 2 (load 1.64 → 2.26) | +2 | **+88** | +74 |
+| recovery: a second pass for the dynamic form, after the plain one misses (load 1.84 → 2.60) | **−8** | **+60** | +58 |
+
+The first run's +105 is past K2's 100 ms; its "macro" share (+42 ms) is
+noise, since `include_lss!`'s expansion did not change in this task, and
+the second run read +88. The recovery puts a name that is found on the
+plain pass back at the parent's cost, and the dynamic pass runs only for a
+name the plain pass misses: a dynamic class, or an error.
+
+**K64.2 on the counters: holds**, without a recovery. §3's method and
+commands, two runs a build, the parent `47c9e147` (T64.7) in a worktree:
+
+| row | parent (min) | T64.8 (min) | Δ |
+|---|---:|---:|---:|
+| `crossover` `10/static` | 7,607,727,768 | 7,607,765,006 | +0.0005% |
+| `crossover` `either45/static` | 9,184,728,747 | 9,184,765,948 | +0.0004% |
+| `crossover` `1k/static` | 18,831,783,964 | 18,831,821,206 | +0.0002% |
+| `crossover` `1k/wrap+grid+stack` | 17,884,893,251 | 17,855,680,460 | −0.16% |
+| `grid`, 20,001 forced `mark_all` frames | 38,013,782,643 | 38,014,180,478 | +0.0010% |
+| `cascade` `k62.2 Named10 111 simple` | 38,146,223,156 | 38,463,343,960 | **+0.83%** |
+| `appearance` `1k-toggles/still` | 7,933,497,256 | 7,933,497,224 | −0.0000% |
+| `appearance` `1k-toggles/hover` | 7,935,477,212 | 7,935,477,229 | +0.0000% |
+
+`k62.2`'s +0.83% (317 M instructions over 20,000 cascades, 15.9 k a
+cascade) is the cascade's per-node test of `NodeDesc::DYN_CLASSES` and the
+class arm of `compound_matches` growing a branch; the other arms cascade no
+sheet per frame. `1k/wrap+grid+stack`'s −0.16% is in no code this task
+touched.
+
+**K64.5, counted** (`crates/fulgurite-shell/tests/lss_classes.rs`, under
+`Boundaries<16>` and `Everything`, a tree of 5 nodes): a count bound to a
+label's text and to its `pos`, `neg`, `zero` and `odd` classes. Each step
+that flips `.pos` or `.neg` re-cascades **1 root, 1 node**, the label's
+subtree; 1 → 2 (only `odd`, which no rule names, flips) and −3 → −4
+re-cascade **0**, as does every pump with nothing changed; two labels
+flipping `.pos` together re-cascade 2 roots, 2 nodes.
+
+**K64.6 on the counters: holds.** `k64_6_t64_8_frame_arms` in
+`tests/lss_classes.rs`: each frame flips the count's sign, so the label's
+text changes and `.pos`/`.neg` flip; `plain` cascades the file's sheet
+less the three rules that name either class (the snapshot watches
+nothing), `classed` the whole sheet. One arm a process, `K64_6_N` frames,
+`K64_6_N=0` subtracted, release test binary, §3's pinning, two runs each
+(minimum):
+
+    setarch -R taskset -c 2 perf stat -e cpu_core/instructions/u -- env K64_6_ARM=<arm> K64_6_N=<n> target/release/deps/lss_classes-<hash> --ignored --exact k64_6_t64_8_frame_arms --test-threads=1
+
+| arm | `N=0` | `N=2000` | per frame | against `plain` |
+|---|---:|---:|---:|---:|
+| `plain` | 1,204,073 | 16,417,614 | 7,607 | 1 |
+| `classed` | 1,210,806 | 23,262,879 | 11,026 | **1.450** |
+
+The arm is the least kind one there is: a five-node tree whose frame is
+7.6 k instructions, against which re-asking three watched nodes and
+re-cascading one with a six-rule sheet, twice (the ordinary walk, then
+`dyn_walk`), is 3.4 k. T64.6's `:disabled` arm read 1.211× on a showcase
+frame of 136 k.

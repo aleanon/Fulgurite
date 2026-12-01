@@ -935,15 +935,16 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
     /// **Re-cascade what a widget's own state change can restyle, and mark
     /// it** — M62/T62.7b: [`crate::style::restyle_widget_states`] over the
     /// snapshot ([`Driver::widgets`]) against the host's sheet. A sheet
-    /// that names no widget state, or a snapshot that agrees with the
-    /// tree, does nothing. Whether anything was re-cascaded.
+    /// that names no widget state and no dynamic class (M64/T64.8), which
+    /// leaves the snapshot empty, or a snapshot that agrees with the tree,
+    /// does nothing. Whether anything was re-cascaded.
     #[cfg(feature = "alloc")]
     fn restyle_widgets<A: App, H: Hooks<A, I>>(&mut self, p: &mut Parts<'_, A>, h: &H) -> bool {
         self.last_widget_restyled = Restyled::default();
-        let sheet = h.sheet();
-        if !sheet.states().intersects(crate::style::StateSet::WIDGET) {
+        if self.widgets.as_slice().is_empty() {
             return false;
         }
+        let sheet = h.sheet();
         let inv = &mut self.invalidation;
         self.last_widget_restyled = crate::style::restyle_widget_states(
             p.app.tree(),

@@ -1923,6 +1923,20 @@ impl StateSet {
     /// and the lowering refuses it there. Main-table nodes only, as every
     /// state; and only with `alloc`, as a widget state.
     pub const DISABLED: StateSet = StateSet(512);
+    /// **The dynamic classes** — M64/T64.8 (`docs/plan-lss-parity.md`):
+    /// bit `12 + k` is the `k`-th class a node declares dynamic
+    /// (`#[widget_class("value", dynamic("pos", "neg"))]`), on while the
+    /// widget's [`Classes`] says so. Never named by a `:state` part: a
+    /// `.class` part matches one, through the widget-state snapshot the host
+    /// keeps ([`Watched`]), which is what a widget's
+    /// [`Node::style_state`](crate::widget::Node::style_state) answers them
+    /// in. At most [`Classes::MAX`] a node.
+    pub const DYNAMIC: StateSet = StateSet(0xF000);
+
+    /// The dynamic class in slot `k` (below [`Classes::MAX`]).
+    pub const fn dynamic(k: usize) -> StateSet {
+        StateSet(1 << (12 + k))
+    }
 
     /// The raw bits.
     pub const fn bits(self) -> u16 {
@@ -1966,6 +1980,112 @@ impl StateSet {
     }
 }
 
+/// **Which of a node's dynamic classes are on** — M64/T64.8
+/// (`docs/plan-lss-parity.md`, Q13 (a)).
+///
+/// A field declares its dynamic classes in order —
+/// `#[widget_class("value", dynamic("pos", "neg"))]` — and bit `k` here is
+/// the `k`-th: `Classes::NONE.with(0, n > 0).with(1, n < 0)`. A widget that
+/// can carry dynamic classes holds one as a public field (`classes`) and
+/// answers it from [`Node::style_state`](crate::widget::Node::style_state)
+/// ([`Classes::state`]); the application writes it with `#[bind]`'s value
+/// form, `#[bind(ui.value.classes, classes())]`, which compares before it
+/// writes. The host keeps what each named node answered beside its widget
+/// states ([`WidgetStates`]), re-asks it every pump, and re-cascades and
+/// marks the subtree of a node whose answer changed in a class some rule
+/// names, and nothing else. A dynamic class matches as a class does, with a
+/// class's specificity. Main-table nodes only: a row template's style is
+/// every row's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Classes(u8);
+
+impl Classes {
+    /// None on.
+    pub const NONE: Classes = Classes(0);
+    /// The most dynamic classes one node may declare: four bits of
+    /// [`StateSet::DYNAMIC`].
+    pub const MAX: usize = 4;
+
+    /// Slot `k` on or off (`k` below [`Classes::MAX`]; past it, nothing).
+    pub const fn with(self, k: usize, on: bool) -> Classes {
+        if k >= Classes::MAX {
+            return self;
+        }
+        if on {
+            Classes(self.0 | 1 << k)
+        } else {
+            Classes(self.0 & !(1 << k))
+        }
+    }
+
+    /// Whether slot `k` is on.
+    pub const fn has(self, k: usize) -> bool {
+        k < Classes::MAX && self.0 & (1 << k) != 0
+    }
+
+    /// The bits as [`StateSet::DYNAMIC`]'s: what a widget's `style_state`
+    /// answers.
+    pub const fn state(self) -> StateSet {
+        StateSet((self.0 as u16 & 0xF) << 12)
+    }
+}
+
+/// **A widget that can carry dynamic classes** — M64/T64.8: it holds a
+/// [`Classes`] the application binds and answers it from `style_state`.
+/// `#[widget_class(.., dynamic(..))]` on a field asserts its type is one,
+/// so a declaration on a widget with nowhere to keep the bits is a build
+/// error. `fulgurite-widgets`' `Label` and `Button` are, with `std`.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` cannot carry dynamic classes",
+    label = "`#[widget_class(.., dynamic(..))]` is declared on a field of this type",
+    note = "a widget carries them by holding a `fulgurite::style::Classes` it answers from `style_state` and \
+            implementing `HasClasses`; `Label` and `Button` do, with the `std` feature (M64/T64.8)"
+)]
+pub trait HasClasses {
+    /// Named by the derive's assertion; no value.
+    const CARRIES_CLASSES: () = ();
+}
+
+/// The byte a dynamic class's name starts with in
+/// [`NodeDesc::classes`](crate::desc::NodeDesc::classes) — M64/T64.8: the
+/// derive stores `dynamic("pos")` as `"\u{1f}pos"`, so a static match,
+/// which compares whole names, never meets it, and the `k`-th such entry
+/// is slot `k` of [`Classes`]. [`NodeDesc::DYN_CLASSES`](crate::desc::NodeDesc::DYN_CLASSES)
+/// says a node has one, so the cascade looks no further on a node without.
+pub const DYN_PREFIX: u8 = 0x1f;
+
+/// **Whether this build meets dynamic classes at all** — M64/T64.8: a host
+/// build (`alloc` and `rich-style`, which `std` implies). The alloc-tier
+/// firmware has a snapshot but no widget that carries the bits
+/// (`fulgurite-widgets` gives `Label` and `Button` their `classes` with
+/// `std`), so every branch below is compiled out there and its `.text` is
+/// what it was.
+pub const DYNAMIC_CLASSES: bool = cfg!(all(feature = "alloc", feature = "rich-style"));
+
+/// Whether `entry` is the dynamic form of `name`.
+const fn is_dyn_of(entry: &str, name: &str) -> bool {
+    let (e, n) = (entry.as_bytes(), name.as_bytes());
+    if e.len() != n.len() + 1 || e[0] != DYN_PREFIX || n.is_empty() {
+        return false;
+    }
+    let mut i = 0;
+    while i < n.len() {
+        if e[i + 1] != n[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// The slot of `name` among node `d`'s dynamic classes, if it declares it.
+fn dyn_slot(d: &NodeDesc, name: &str) -> Option<usize> {
+    if d.flags & NodeDesc::DYN_CLASSES == 0 {
+        return None;
+    }
+    d.classes.iter().filter(|c| c.as_bytes().first() == Some(&DYN_PREFIX)).position(|c| is_dyn_of(c, name))
+}
+
 /// **Where the pointer, the press and the focus are**, as the cascade
 /// reads them for a `:state` part — M62/T62.7a
 /// (`docs/lss-selectors-decision.md` §3.3). Main-table indices, from
@@ -2007,8 +2127,11 @@ pub struct Watched {
     /// The main-table index.
     pub node: u32,
     /// What [`Node::style_state`](crate::widget::Node::style_state)
-    /// answered, within [`StateSet::WIDGET`].
+    /// answered, within [`StateSet::WIDGET`] and [`StateSet::DYNAMIC`].
     pub state: StateSet,
+    /// The bits of `state` some rule can see (M64/T64.8): a change of any
+    /// other re-cascades nothing.
+    mask: StateSet,
     /// Changed since the styles were cascaded: [`restyle_widget_states`]'s
     /// own note between its two passes, false outside it.
     changed: bool,
@@ -2017,7 +2140,7 @@ pub struct Watched {
 impl Watched {
     /// Node `node`, in state `state`.
     pub const fn new(node: u32, state: StateSet) -> Watched {
-        Watched { node, state, changed: false }
+        Watched { node, state, mask: StateSet::WIDGET.union(StateSet::DYNAMIC), changed: false }
     }
 }
 
@@ -2118,6 +2241,20 @@ impl<'a> Interaction<'a> {
     /// The widget states lent with this interaction.
     pub const fn widgets(&self) -> &'a [Watched] {
         self.widgets
+    }
+
+    /// Whether node `i`'s dynamic class `name` is on (M64/T64.8): declared
+    /// on `d`, and its bit set in the snapshot's entry for `i` — or any
+    /// declared one, for the lint, for which every state may hold.
+    fn dyn_class(&self, d: &NodeDesc, i: usize, name: &str) -> bool {
+        let Some(k) = dyn_slot(d, name) else { return false };
+        if self.all {
+            return true;
+        }
+        match self.widgets.binary_search_by_key(&(i as u32), |w| w.node) {
+            Ok(j) => self.widgets[j].state.intersects(StateSet::dynamic(k)),
+            Err(_) => false,
+        }
     }
 
     pub const fn hovered(&self) -> Option<u32> {
@@ -3893,6 +4030,16 @@ fn matches(sel: &Selector, d: &NodeDesc, kind: &str, at: &Pos<'_>) -> bool {
     }
 }
 
+/// [`matches`], and a simple `.class` selector met by a dynamic class of
+/// the node (M64/T64.8): what the cascade asks on a node that declares one
+/// ([`dyn_walk`]) and what the lint asks everywhere. A compound already
+/// meets a dynamic class in [`compound_matches`].
+fn matches_dyn(sel: &Selector, d: &NodeDesc, kind: &str, at: &Pos<'_>) -> bool {
+    matches(sel, d, kind, at)
+        || (DYNAMIC_CLASSES
+            && matches!(sel, Selector::Class(c) if d.flags & NodeDesc::DYN_CLASSES != 0 && at.live.dyn_class(d, at.i, c)))
+}
+
 /// The walk up, out of line, and only for a subject that holds: most
 /// nodes fail the subject. A sheet with no combinator never calls it.
 #[inline(never)]
@@ -3911,7 +4058,15 @@ fn compound_matches(parts: &[Simple], at: &Pos<'_>) -> bool {
         Simple::Any => true,
         Simple::Kind(k) => kind == *k,
         Simple::Id(id) => d.wid == *id,
-        Simple::Class(c) => d.classes.contains(c),
+        // M64/T64.8: a node with dynamic classes, after the static names;
+        // with `alloc`, where a host keeps the snapshot that says which are
+        // on (below it none is, and a firmware links none of this).
+        Simple::Class(c) => {
+            d.classes.contains(c)
+                || (DYNAMIC_CLASSES
+                    && d.flags & NodeDesc::DYN_CLASSES != 0
+                    && at.live.dyn_class(d, at.i, c))
+        }
         Simple::State(set) => at.live.holds(*set, at.table, at.i) && at.meets_disabled(*set),
     })
 }
@@ -3924,7 +4079,8 @@ fn holds_but_states(parts: &[Simple], d: &NodeDesc, kind: &str) -> bool {
         Simple::Any | Simple::State(_) => true,
         Simple::Kind(k) => kind == *k,
         Simple::Id(id) => d.wid == *id,
-        Simple::Class(c) => d.classes.contains(c),
+        // A dynamic class may be on (M64/T64.8), with `alloc`.
+        Simple::Class(c) => d.classes.contains(c) || (DYNAMIC_CLASSES && dyn_slot(d, c).is_some()),
     })
 }
 
@@ -4130,6 +4286,13 @@ fn cascade_nodes(
         if two_phase && s.disabled {
             s = disabled_phase(sheet, prep, palette, &seeds[i], lacks, &at);
         }
+        // M64/T64.8: a node that declares a dynamic class is walked again
+        // with the matcher that meets one, out of line; the flag is one
+        // byte test a node, and a tree that declares none pays only that.
+        #[cfg(feature = "alloc")]
+        if DYNAMIC_CLASSES && d.flags & NodeDesc::DYN_CLASSES != 0 && outer.is_none() {
+            s = dyn_walk(sheet, palette, &seeds[i], &at, two_phase);
+        }
         out[i] = s;
     }
     // M55/T55.5: whether any rule carries a length that cannot be laid
@@ -4145,6 +4308,34 @@ fn cascade_nodes(
             repair_style(&mut out[i]);
         }
     }
+}
+
+/// **The cascade's walk of a node that declares a dynamic class** —
+/// M64/T64.8: from the seed, every rule in the sheet's order, with a
+/// simple `.class` selector met by an on dynamic class too
+/// ([`matches_dyn`]), and `:disabled`'s second phase over the same matcher.
+/// Cold and out of line, as [`disabled_phase`] is and for its reason: the
+/// first walk's loop must stay the one a tree without dynamic classes
+/// runs. Main table only; an arena meets no widget state.
+#[cfg(feature = "alloc")]
+#[cold]
+#[inline(never)]
+fn dyn_walk(sheet: Stylesheet, palette: &Palette, seed: &Seed, at: &Pos<'_>, two_phase: bool) -> Style {
+    let d = &at.table[at.i];
+    let walk = |at: &Pos<'_>| {
+        let mut s = seed.style(palette);
+        for r in sheet.iter() {
+            if matches_dyn(&r.selector, d, seed.kind, at) {
+                r.patch.apply_to(&mut s, palette);
+            }
+        }
+        s
+    };
+    let s = walk(at);
+    if two_phase && s.disabled {
+        return walk(&Pos { disabled: true, ..*at });
+    }
+    s
 }
 
 /// **The cascade's second walk of a node its first resolved disabled** —
@@ -4332,7 +4523,7 @@ pub fn lint_sheet_deep<W: crate::widget::Widget + ?Sized>(
         let mut read = Fields::NONE;
         let mut visit = |at: Pos<'_>| {
             let (d, seed) = (&at.table[at.i], &at.seeds[at.i]);
-            if matches(&rule.selector, d, seed.kind, &at) {
+            if matches_dyn(&rule.selector, d, seed.kind, &at) {
                 matched = true;
                 // **A margin is the parent's to read** (M63/T63.2): the
                 // node's own `MARGIN` bit says it honours its *children's*,
@@ -4590,6 +4781,16 @@ pub const fn names_contain(list: &[&str], name: &str) -> bool {
     let mut i = 0;
     while i < list.len() {
         if bytes_eq(list[i], name) {
+            return true;
+        }
+        i += 1;
+    }
+    // A dynamic class (M64/T64.8) is stored with its prefix, and is a class
+    // the tree declares all the same. A second pass, so a name found on the
+    // first costs the build what it did before (K2, `docs/results-lss.md`).
+    let mut i = 0;
+    while i < list.len() {
+        if is_dyn_of(list[i], name) {
             return true;
         }
         i += 1;
@@ -4981,7 +5182,40 @@ fn rule_names(r: &Rule, d: &NodeDesc, kind: &str, set: StateSet) -> bool {
 /// What node `i` of `tree` answers for its widget states.
 #[cfg(feature = "alloc")]
 fn ask<W: crate::widget::Widget + ?Sized>(tree: &W, i: usize) -> StateSet {
-    tree.node(i).style_state().and(StateSet::WIDGET)
+    tree.node(i).style_state().and(StateSet::WIDGET.union(StateSet::DYNAMIC))
+}
+
+/// The bits of node `d`'s state that some rule of `sheet` can see
+/// (M64/T64.8): the widget states when a widget-state compound names the
+/// node, and each dynamic class some `.class` part names. A change outside
+/// them restyles nothing, so the snapshot does not re-cascade for it.
+#[cfg(feature = "alloc")]
+fn named_bits(sheet: Stylesheet, d: &NodeDesc, kind: &str) -> StateSet {
+    let mut mask = StateSet::NONE;
+    if sheet.states().intersects(StateSet::WIDGET) && sheet.iter().any(|r| rule_names(r, d, kind, StateSet::WIDGET)) {
+        mask = StateSet::WIDGET;
+    }
+    if DYNAMIC_CLASSES && d.flags & NodeDesc::DYN_CLASSES != 0 {
+        for r in sheet.iter() {
+            let mut name = |c: &str| {
+                if let Some(k) = dyn_slot(d, c) {
+                    mask = mask.union(StateSet::dynamic(k));
+                }
+            };
+            match r.selector {
+                Selector::Class(c) => name(c),
+                Selector::Complex(c) => {
+                    for p in c.subject.iter().chain(c.ancestors.iter().flat_map(|s| s.parts.iter())) {
+                        if let Simple::Class(c) = p {
+                            name(c);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    mask
 }
 
 /// **The widget states the styles were cascaded under** — M62/T62.7b
@@ -5024,13 +5258,17 @@ impl WidgetStates {
     /// no widget state lists nothing and asks nothing.
     pub fn watch<W: crate::widget::Widget + ?Sized>(&mut self, tree: &W, sheet: Stylesheet) {
         self.at.clear();
-        if !sheet.states().intersects(StateSet::WIDGET) {
+        // M64/T64.8: a node that declares a dynamic class is watched for it,
+        // whatever states the sheet names.
+        let dynamic = DYNAMIC_CLASSES && W::SUB_TABLE.iter().any(|d| d.flags & NodeDesc::DYN_CLASSES != 0);
+        if !(sheet.states().intersects(StateSet::WIDGET) || dynamic) {
             return;
         }
         let seeds = W::SEEDS;
         for (i, d) in W::SUB_TABLE.iter().enumerate() {
-            if sheet.iter().any(|r| rule_names(r, d, seeds[i].kind, StateSet::WIDGET)) {
-                self.at.push(Watched { node: i as u32, state: ask(tree, i), changed: false });
+            let mask = named_bits(sheet, d, seeds[i].kind);
+            if !mask.is_empty() {
+                self.at.push(Watched { node: i as u32, state: ask(tree, i), mask, changed: false });
             }
         }
     }
@@ -5069,16 +5307,20 @@ pub fn restyle_widget_states<W: crate::widget::Widget + ?Sized>(
     out: &mut [Style],
     mark: &mut dyn FnMut(core::ops::Range<usize>),
 ) -> Restyled {
-    if widgets.at.is_empty() || !sheet.states().intersects(StateSet::WIDGET) {
+    // Empty unless the sheet names a widget state or a dynamic class
+    // (`WidgetStates::watch`).
+    if widgets.at.is_empty() {
         return Restyled::default();
     }
     let mut any = false;
     for w in widgets.at.iter_mut() {
         let now = ask(tree, w.node as usize);
         if now != w.state {
+            // Only a change some rule can see re-cascades (M64/T64.8); the
+            // snapshot takes the new answer either way.
+            w.changed = now.and(w.mask) != w.state.and(w.mask);
+            any |= w.changed;
             w.state = now;
-            w.changed = true;
-            any = true;
         }
     }
     if !any {

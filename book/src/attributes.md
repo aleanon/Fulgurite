@@ -13,7 +13,7 @@ count here was wrong twice.
 | `#[widget(grid, columns = 3)]` | a `StaticTree` struct | a wrap that breaks every `columns` children instead of on width; `columns` belongs to `grid` alone, and 0 is refused |
 | `#[widget(fuse)]` | a `StaticTree` struct | emit static calls instead of `&dyn` — the erasure dial |
 | `#[widget_id("save")]` | a field | stable author id: an agent selector, and `#save` in a stylesheet |
-| `#[widget_class("row", "striped")]` | a field **or the struct** | style classes, matched by `.row`; on the struct they land on the container's own node |
+| `#[widget_class("row", "striped")]` | a field **or the struct** | style classes, matched by `.row`; on the struct they land on the container's own node. On a field, `dynamic("pos", ..)` declares classes the widget turns on and off at run time (M64), at most four |
 | `#[reload(keep \| fresh \| reset)]` | a `Reloadable` field | survives a hot swap / comes from the new code / recomputed |
 | `#[tree]` | an `App` field | which field is the widget tree |
 | `#[state]` | an `App` field | what a handler receives, and the tree is not in it. Absent, a handler gets the whole application |

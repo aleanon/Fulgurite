@@ -1111,6 +1111,19 @@ cascades the whole tree once. A resize that crosses no breakpoint cascades
 nothing and allocates nothing (`docs/results-lss-parity.md` §12). No pointer
 or platform query, and no container query (plan §4). A live window keeps the
 media blocks its build compiled in.
+**AMENDED 2026-12-01 (M64/T64.8):** a class may be **dynamic** (Q13 (a)):
+`#[widget_class("value", dynamic("pos", "neg"))]` on a field stores each
+dynamic name in `NodeDesc::classes` behind `style::DYN_PREFIX`, which no
+static match meets, and sets `NodeDesc::DYN_CLASSES`; the field's widget
+must carry the bits (`style::HasClasses`; `Label` and `Button` hold a
+`Classes`, with `std`) and answers them from `style_state` as
+`StateSet::DYNAMIC`, written by `#[bind]`'s value form. The widget-state
+snapshot watches a node for each dynamic class a rule names, re-asks it
+every pump, and re-cascades and marks the subtree of a node whose named bit
+changed. A dynamic class matches as a class (`compound_matches`, and a
+cold per-node walk, `dyn_walk`, for the simple selector), so a tree without
+one pays a flag test a node (`docs/results-lss-parity.md` §13). Not on a
+derived container (no field to keep the bits) or in a row template.
 
 **DECIDED 2026-09-24 (M36): a panic is caught, located and survived in
 development builds.** One guard, `Host::guard`, covers every path that

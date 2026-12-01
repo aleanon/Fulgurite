@@ -348,14 +348,23 @@ They are attributes on the field, not values set at runtime:
   worth spelling deliberately.
 * `#[widget_class("row", "striped")]` — any number of classes.
 
-Both are **static, fixed in the type**. There is no `add_class` at
-runtime, which is a real constraint and has a real workaround: swap the
-sheet. `examples/counter-window` recolours its number by sign that way —
-`stylesheet_for(sign)` returns a different sheet for each sign, and
-`Program::style_by` (or `Program::style_lss_by`, for a `.lss` sheet,
-below) has the host re-apply it on the frame the sign changes. The
-mechanism underneath is the same one a class toggle would use; the
-difference is where the branch lives.
+Both are **declared in the type**, so the sheet compiler can check every
+name a sheet uses. A class can still change at run time (M64): declare it
+`dynamic` — `#[widget_class("value", dynamic("pos", "neg"))]` — on a field
+whose widget carries the bits (`Label` and `Button` hold a `classes:
+Classes`), and write them from the application's state with `#[bind]`'s
+value form, `#[bind(ui.value.classes, classes())]`, where `classes()`
+returns `Classes::NONE.with(0, n > 0).with(1, n < 0)` — slot `k` is the
+`k`-th name in `dynamic(..)`. `.pos` then matches the label while its bit
+is on, as a class: its specificity is a class's, and it takes its place in
+the sheet's order. The host keeps what each node a rule names answered
+beside its widget states, asks again every frame, and re-cascades only the
+subtree of a node whose bit changed and some rule names, so a bit no rule
+names costs nothing (`docs/results-lss-parity.md` §13). A container
+derived with `StaticTree` cannot carry dynamic classes (the derive adds no
+field to keep them in), and neither can a row template's node, whose style
+is every row's. Swapping the whole sheet (`Program::style_by`, below) is
+still the tool when much more than a class changes.
 
 ## A stylesheet as a file: `.lss`
 

@@ -70,6 +70,13 @@ pub struct Label<S: TextStorage = &'static str> {
     /// `docs/results-embedded.md` M80/T80.3).
     #[cfg(feature = "alloc")]
     fit: (u32, f32),
+    /// **Its dynamic classes** — M64/T64.8: which of the classes its field
+    /// declares `dynamic(..)` are on, bit `k` for the `k`-th, written by
+    /// `#[bind(ui.value.classes, ..)]`'s value form and answered from
+    /// `style_state`. With `std`: a host; the firmware tiers, the alloc
+    /// tier's included, keep no byte for it.
+    #[cfg(feature = "std")]
+    pub classes: fulgurite::style::Classes,
 }
 
 impl<S: TextStorage + Default> Default for Label<S> {
@@ -248,6 +255,8 @@ impl<S: TextStorage> Label<S> {
             measure: Measured::new(),
             #[cfg(feature = "alloc")]
             fit: UNCUT,
+            #[cfg(feature = "std")]
+            classes: fulgurite::style::Classes::NONE,
         }
     }
 
@@ -422,6 +431,12 @@ impl<S: TextStorage> Widget for Label<S> {
 }
 
 impl<S: TextStorage> Node for Label<S> {
+    /// Its dynamic classes (M64/T64.8), the only state a label has.
+    #[cfg(feature = "std")]
+    fn style_state(&self) -> fulgurite::style::StateSet {
+        self.classes.state()
+    }
+
     fn layout(
         &mut self,
         cx: &mut LayoutCx,
@@ -689,6 +704,9 @@ pub struct Button<S: 'static, T: TextStorage = &'static str, const ROW: bool = f
     /// the label's memo left out, so the right key and the wrong one sat
     /// in the same file until M26/T26.3 gave both widgets the one type.
     measured: fulgurite::text::FoldedText,
+    /// **Its dynamic classes** — M64/T64.8, as `Label`'s.
+    #[cfg(feature = "std")]
+    pub classes: fulgurite::style::Classes,
 }
 
 impl<S, T: TextStorage, const ROW: bool> Default for Button<S, T, ROW> {
@@ -697,9 +715,19 @@ impl<S, T: TextStorage, const ROW: bool> Default for Button<S, T, ROW> {
             label: T::default(),
             on_click: None,
             measured: fulgurite::text::FoldedText::new(),
+            #[cfg(feature = "std")]
+            classes: fulgurite::style::Classes::NONE,
         }
     }
 }
+
+/// M64/T64.8: a `Label` carries dynamic classes.
+#[cfg(feature = "std")]
+impl<S: TextStorage> fulgurite::style::HasClasses for Label<S> {}
+
+/// M64/T64.8: a `Button` carries dynamic classes.
+#[cfg(feature = "std")]
+impl<S: 'static, T: TextStorage, const ROW: bool> fulgurite::style::HasClasses for Button<S, T, ROW> {}
 
 impl<S: 'static, T: TextStorage, const ROW: bool> Button<S, T, ROW> {}
 
@@ -782,6 +810,12 @@ impl<S: 'static, T: TextStorage, const ROW: bool> Widget for Button<S, T, ROW> {
 }
 
 impl<S: 'static, T: TextStorage, const ROW: bool> Node for Button<S, T, ROW> {
+    /// Its dynamic classes (M64/T64.8), the only state a button answers.
+    #[cfg(feature = "std")]
+    fn style_state(&self) -> fulgurite::style::StateSet {
+        self.classes.state()
+    }
+
     fn layout(
         &mut self,
         cx: &mut LayoutCx,
