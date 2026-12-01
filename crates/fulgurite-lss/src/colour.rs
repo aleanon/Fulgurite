@@ -8,7 +8,7 @@
 //! Each takes CSS Color 4's two spellings, `rgb(255 0 0 / 50%)` and
 //! `rgba(255, 0, 0, 0.5)`. `%` is accepted for the channels and the alpha
 //! and nowhere else: a hue is a bare number of degrees, and a length in
-//! `%` is M64's (it needs layout).
+//! `%` is decided against (it needs layout; `docs/plan-lss-parity.md` §4).
 //!
 //! **A colour outside sRGB is refused, with the nearest one in it as the
 //! suggestion** — not clamped in silence, and not warned about. A proc

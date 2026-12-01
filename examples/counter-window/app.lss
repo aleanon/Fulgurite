@@ -10,9 +10,10 @@
    - The accent is two steps darker than Lumen's #4d7cfe: white on that is
      3.7:1, under WCAG AA's 4.5:1 for 16 px text; this is 5.0:1
      (`scripts/ui_check.py contrast`).
-   - There are no run-time classes, so Lumen's `.value.pos` / `.pill.pos`
-     are `@sheet pos` blocks, one per sign, which `Program::style_lss_by`
-     swaps when the count's sign changes (src/app.rs).
+   - Lumen's `.value.pos` / `.pill.pos` are `@sheet pos` blocks, one per
+     sign, which `Program::style_lss_by` swaps when the count's sign
+     changes (src/app.rs). This was written before run-time classes
+     (M64/T64.8, `dynamic(..)` in `#[widget_class]`), and keeps the blocks.
    - Lumen's layout lives in Rust there and in the sheet here: width,
      padding, alignment and the type scale are declarations. */
 

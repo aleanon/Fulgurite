@@ -180,12 +180,14 @@ const ZERO_SHEET: &[Rule] = fulgurite::include_lss!(Page, "../app.lss", zero);
 /// The stylesheet for a given sign.
 ///
 /// Lumen's counter toggles a `.lss` class (`.value.pos` / `.value.neg`)
-/// and re-cascades. There is no class *toggling* here — `#[widget_class]`
-/// is static, fixed in the type — so the sign-dependent rules are
-/// `@sheet` blocks, swapped instead: [`program`] keys the sheet on the
-/// sign (`Program::style_lss_by`), and the host re-applies it when the
-/// sign changes. Same mechanism underneath: the cascade runs when the
-/// sheet changes, not per frame.
+/// and re-cascades. The tally was written when `#[widget_class]` was
+/// static, fixed in the type, so its sign-dependent rules are `@sheet`
+/// blocks, swapped instead: [`program`] keys the sheet on the sign
+/// (`Program::style_lss_by`), and the host re-applies it when the sign
+/// changes. Since M64/T64.8 a class can be declared `dynamic` and bound
+/// (`docs/plan-lss-parity.md`), which is Lumen's shape; the tally keeps
+/// the blocks, whose cascade likewise runs when the sheet changes, not
+/// per frame.
 pub fn stylesheet_for(sign: i64) -> &'static [Rule] {
     match sign {
         1 => POS_SHEET,

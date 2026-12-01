@@ -2354,7 +2354,8 @@ pub const fn compose_fades(outer: u8, inner: u8) -> u8 {
 /// each blend at the reduced alpha, so a label at 0.5 over its card at 0.5
 /// shows 0.5 label + 0.25 card + 0.25 backdrop where CSS's layer shows 0.5
 /// label + 0.5 backdrop (§2.1's known difference, pinned by
-/// `crates/fulgurite/tests/opacity.rs`). A true layer is M64's (§6.1).
+/// `crates/fulgurite/tests/opacity.rs`). A true layer is deferred to a
+/// milestone of its own (`docs/plan-lss-parity.md` §4, Q1).
 ///
 /// Per command kind: `rect`, `rounded_rect`, `stroked_rect`, text, `shadow`
 /// and `line` multiply their colour's alpha; `path` its fill and its stroke;

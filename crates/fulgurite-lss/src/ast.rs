@@ -31,8 +31,9 @@ pub enum Item {
     /// `$name`.
     Tokens(Vec<Binding>),
     /// `@sheet name { rules }` — a named block of rules, chosen by name
-    /// (`include_lss!(Tree, "f.lss", name)`). Not CSS: it stands in for
-    /// the run-time classes this framework does not have (§2.1).
+    /// (`include_lss!(Tree, "f.lss", name)`). Not CSS: it stood in for
+    /// run-time classes (§2.1) until M64/T64.8 built them; it stays the
+    /// tool when much more than a class changes.
     Sheet(SheetBlock),
     /// `@theme name { role: colour; … }` — M62/T62.3: palette roles, over
     /// the core palette of the same name (`light`, `dark`,
