@@ -114,6 +114,10 @@ const REFUSED: &[(&str, &str, &str, u32, u32)] = &[
     ("media or", "@media (min-width: 4px) or (max-width: 9px) { }", "`or` is not in v1", 1, 25),
     ("media no paren", "@media min-width: 4px { }", "expected `(` to start a media condition", 1, 8),
     ("keyframes", "@keyframes pulse { 0% { color: #ffffff; } }", "`@keyframes` is not in v1", 1, 1),
+    // M64/T64.16: what stays Lumen's (plan §7) says why.
+    ("container query", "@container (min-width: 4px) { }", "`@container` is not in v1: a container query asks", 1, 1),
+    ("next sibling", "a + b { width: 1px; }", "found `+`: v1 has no sibling combinator", 1, 3),
+    ("any sibling", "a ~ b { width: 1px; }", "found `~`: v1 has no sibling combinator", 1, 3),
     // M62/T62.3: `@theme` parses (its lowering refuses what is not a
     // theme); only its block's shape is the parser's.
     ("theme twice", "@theme dark { }\n@theme dark { }", "`@theme dark` is defined twice (first at 1:1)", 2, 1),

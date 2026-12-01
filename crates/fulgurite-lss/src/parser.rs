@@ -288,6 +288,11 @@ impl Parser {
             "keyframes" => format!(
                 "`@{kw}` is not in v1: it needs cascade machinery this framework does not have ({SCOPE})"
             ),
+            // M64/T64.16 (`docs/plan-lss-parity.md` §4, Q1): decided against.
+            "container" => format!(
+                "`@{kw}` is not in v1: a container query asks an ancestor's laid-out size, and the cascade \
+                 runs before layout; `@media` asks the window"
+            ),
             _ => format!("unknown at-rule `@{kw}`: v1 has `@tokens`, `@sheet`, `@theme`, `@fills` and `@media`"),
         };
         self.err(span, msg);
@@ -668,7 +673,15 @@ impl Parser {
         if !self.at(&Tk::LBrace) {
             if selectors.is_some() {
                 let (s, found) = (self.span(), describe(self.cur()));
-                self.err(s, format!("expected `{{` after the selector, found {found}"));
+                let why = match self.cur() {
+                    // M64/T64.16: a reason, as `docs/plan-lss-parity.md` §7 says.
+                    Tk::Other('+' | '~') => {
+                        ": v1 has no sibling combinator, because a node's style may not depend on its \
+                         siblings for the cascade to re-run only what changed"
+                    }
+                    _ => "",
+                };
+                self.err(s, format!("expected `{{` after the selector, found {found}{why}"));
             }
             self.skip_statement();
             return Vec::new();
