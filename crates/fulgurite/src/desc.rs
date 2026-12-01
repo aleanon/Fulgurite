@@ -392,18 +392,23 @@ pub struct NodeState {
     /// `Style::line_height`, resolved — M80/T80.2: sixteenths of
     /// `font_size`, 0 for the measurer's own spacing. Here for the reason
     /// `font_size` is: `paint` has no `&[Style]`, and a `Label` hands this
-    /// byte to `Painter::text_spaced`. One of the two spare tail bytes, so
+    /// byte to `Painter::text_run`. One of the two spare tail bytes, so
     /// `NodeState` stayed 84 (`tests/cursor.rs`); one was left.
     pub line_height: u8,
     /// `Style::text_flow`'s alignment, resolved — M63/T63.3: where each
-    /// line of a `Label`'s run sits across its box, handed to
-    /// `Painter::text_spaced` for the reason `line_height` is here.
+    /// line of a `Label`'s run sits across its box, handed to the painter
+    /// for the reason `line_height` is here.
     /// Copied by `ops::record_painted` where the build honours an alignment
     /// (`ops::HONOURS_TEXT_ALIGN`), a byte for a byte: decoding it out of a
     /// packed one there was ten instructions a node, and at paint +0.9% of
     /// `grid`'s (`docs/plan-style-capabilities.md` T63.3). One of the two
     /// bytes T63.6 left: `NodeState` stayed 96 B (95 used, `tests/cursor.rs`).
-    pub text_align: crate::style::TextAlign,
+    ///
+    /// **Its decoration too, since M64/T64.12** ([`crate::style::TextLook`]:
+    /// the alignment in bits 0–1, the decoration in bits 2–3), renamed from
+    /// `text_align`: still copied raw, and handed to
+    /// [`crate::Painter::text_run`] unread, so a `Label` decodes nothing.
+    pub text_look: crate::style::TextLook,
     /// `Style::background_fill`, resolved — M82/T82.3: `0` for none, `n`
     /// for entry `n - 1` of the fill table the painter answers
     /// ([`crate::Painter::fills`]). Stamped by

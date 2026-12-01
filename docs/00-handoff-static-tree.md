@@ -1154,6 +1154,17 @@ did not grow a state argument, which cost every firmware a copy of its body
 (`docs/text-and-scrolling-decisions.md` A2, amended; `docs/results-lss-parity.md`
 §16). The agent's damage is now cut by every clipping ancestor, so a
 clipped or scrolled child damages only what it shows.
+**AMENDED 2026-12-01 (M64/T64.12):** `text-decoration: none | underline
+| line-through` on a `Label` shares the alignment's host byte
+(`style::TextLook`, copied raw into `NodeState::text_look` and handed to
+`Painter::text_run` unread, the required method `text_spaced` was and
+which takes the look where that took an alignment; a provided
+`text_spaced` beside it cost every firmware a body per painter). The renderer decodes it, and the `TextPaint` that places the run
+adds a `text::DECORATION` placement per inked line at the face's
+underline or strikeout figures, which the canvas and the GPU fill; the
+text memo does not key on it. The palette gained a `selection` role, which
+`TextInput`, `TextArea` and `Selectable` highlight in when their own
+`selection_color` is unset (`docs/results-lss-parity.md` §17).
 
 **DECIDED 2026-09-24 (M36): a panic is caught, located and survived in
 development builds.** One guard, `Host::guard`, covers every path that
@@ -1959,7 +1970,9 @@ remains** — which is why §10 Step 1 is the kill criterion.
    is `style::TextAlign`, stored beside the overflow in `Style::text_flow`
    (`style::TextFlow`), copied to `NodeState` for paint, and handed by
    `Label` to `Painter::text_spaced`, which gained the
-   parameter and is still required; `Cmd::Text` carries the byte
+   parameter and is still required (since M64/T64.12 the byte is a
+   `style::TextLook`, and the required body is `Painter::text_run`);
+   `Cmd::Text` carries the byte
    (`wire::VERSION` 6) and `text::TextPaint::place` takes it, so the placer
    that breaks the lines moves each one by the room its **ink** leaves
    (`text::LineAligner`, whole pixels). Alignment is therefore not a layout

@@ -140,7 +140,7 @@ fn a_baked_face_draws_inside_the_box_it_measured() {
 fn the_canvas_draws_the_baked_coverage_byte_for_byte() {
     let f = faces();
     let mut p = BakedPaint::new(f.clone());
-    let (placed, _) = p.place("A", PX, 400.0, 0, TextAlign::Start, f32::INFINITY);
+    let (placed, _) = p.place("A", PX, 400.0, 0, fulgurite::style::TextLook::START, f32::INFINITY);
     assert_eq!(placed.len(), 1, "setup: 'A' placed {} glyphs", placed.len());
     let at = placed[0];
     let g = FACE.glyph('A').expect("the face has an A");
@@ -177,8 +177,8 @@ fn the_canvas_draws_the_baked_coverage_byte_for_byte() {
 struct Forward<P>(P);
 
 impl<P: TextPaint> TextPaint for Forward<P> {
-    fn place(&mut self, text: &str, px: f32, weight: f32, line_height: u8, align: TextAlign, max_w: f32) -> (&[Placement], Size) {
-        self.0.place(text, px, weight, line_height, align, max_w)
+    fn place(&mut self, text: &str, px: f32, weight: f32, line_height: u8, look: fulgurite::style::TextLook, max_w: f32) -> (&[Placement], Size) {
+        self.0.place(text, px, weight, line_height, look, max_w)
     }
     fn coverage(&self, key: GlyphKey, f: &mut dyn FnMut(u32, u32, &[u8])) {
         self.0.coverage(key, f)

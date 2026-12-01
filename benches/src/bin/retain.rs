@@ -229,7 +229,7 @@ fn run(n: usize) {
                 &[]
             }
             fn rect(&mut self, _: [f32; 4], _: Color) {}
-            fn text_spaced(&mut self, _: [f32; 4], _: &str, _: f32, _: f32, _: u8, _: fulgurite::style::TextAlign, _: Color) {}
+            fn text_run(&mut self, _: [f32; 4], _: &str, _: f32, _: f32, _: u8, _: fulgurite::style::TextLook, _: Color) {}
             fn rounded_rect(&mut self, _: [f32; 4], _: Color, _: f32) {}
             fn stroked_rect(&mut self, _: [f32; 4], _: Color, _: f32, _: f32) {}
             fn shadow(&mut self, _: [f32; 4], _: f32, _: f32, _: Option<fulgurite::desc::Point>, _: fulgurite::display::Color) {}

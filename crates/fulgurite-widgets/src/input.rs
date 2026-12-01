@@ -169,9 +169,19 @@ pub struct TextInput<S: TextBuffer = fulgurite::text::DefaultTextStorage, K: Inp
     pad_left: f32,
     /// The caret's colour; the text colour when `None` — M25/T25.10.
     pub caret_color: Option<Color>,
-    /// The selection highlight's colour; [`selection_tint`] of the text
-    /// colour when `None` — M25/T25.10.
+    /// The selection highlight's colour — M25/T25.10; the palette's
+    /// `selection` role when `None` (M64/T64.12; it was [`selection_tint`]
+    /// of the text colour).
     pub selection_color: Option<Color>,
+    /// The palette's selection role, as the last layout read it
+    /// (M64/T64.12): what the highlight is when `selection_color` is
+    /// `None`. Read at layout because paint has no palette; a palette swap
+    /// re-lays the whole tree (`Host::set_palette`), so it follows.
+    /// **Under `std` only**: a firmware's `Ui` holds a field, and 4 B on
+    /// every field there for a role no firmware swaps is what plan §2.1
+    /// keeps off a firmware; it keeps [`selection_tint`] of the text.
+    #[cfg(feature = "std")]
+    theme_selection: Color,
     /// What a screen reader announces this control as — M54/T54.3
     /// (R15-F3). Empty by default, and an empty one is not published: a
     /// control with no visible text of its own needs its application to
@@ -252,6 +262,8 @@ impl<S: TextBuffer, K: InputKind> Default for TextInput<S, K> {
             pad_left: 0.0,
             caret_color: None,
             selection_color: None,
+            #[cfg(feature = "std")]
+            theme_selection: fulgurite::style::Palette::LIGHT.selection,
             label: fulgurite::widget::SpokenName::NONE,
             read_only: false,
             placeholder: "",
@@ -700,8 +712,10 @@ const SINGLE_LINE: Constraints =
 /// `place` reserves what the padding cannot hold (M80/T80.5).
 pub(crate) const CARET_W: f32 = 1.0;
 
-/// The selection highlight when a field sets none: the foreground colour
-/// at low alpha.
+/// A selection highlight derived from the foreground colour at low alpha
+/// — **the default until M64/T64.12**, when the palette's `selection` role
+/// replaced it (a theme can now set it, `@theme { selection: … }`); kept
+/// for an application that sets `selection_color` to it.
 ///
 /// **A default, not the only answer**, since M25/T25.10: a field that
 /// wants a different highlight sets its `selection_color`. It is not a
@@ -785,6 +799,10 @@ impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
         i: usize,
     ) -> Size {
         let me = style[i];
+        #[cfg(feature = "std")]
+        {
+            self.theme_selection = cx.palette.selection;
+        }
         if !me.visible {
             return fulgurite::ops::hide_subtree(st, i, limits, 1);
         }
@@ -929,6 +947,9 @@ impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
         // One rect per visually contiguous span (M81/T81.5,
         // `caret::spans`): a selection across a direction change is two.
         if let Some(sel) = self.selection() {
+            #[cfg(feature = "std")]
+            let tint = self.selection_color.unwrap_or(self.theme_selection);
+            #[cfg(not(feature = "std"))]
             let tint = self.selection_color.unwrap_or_else(|| selection_tint(s.fg));
             self.spans(sel, |a, b| out.rect([x + a, inner[1], x + b, inner[3]], tint));
         }

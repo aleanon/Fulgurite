@@ -210,7 +210,7 @@ fn a_leaf_without_an_override_draws_the_fallback_clipped() {
         fn rect(&mut self, _: Rect, _: Color) {
             self.0.push("rect");
         }
-        fn text_spaced(&mut self, _: Rect, _: &str, _: f32, _: f32, _: u8, _: fulgurite::style::TextAlign, _: Color) {}
+        fn text_run(&mut self, _: Rect, _: &str, _: f32, _: f32, _: u8, _: fulgurite::style::TextLook, _: Color) {}
         fn rounded_rect(&mut self, _: Rect, _: Color, _: f32) {}
         fn shadow(&mut self, _: Rect, _: f32, _: f32, _: Option<fulgurite::desc::Point>, _: fulgurite::display::Color) {}
         fn stroked_rect(&mut self, _: Rect, _: Color, _: f32, _: f32) {}

@@ -172,8 +172,8 @@ impl fulgurite::Painter for Window {
     fn rect(&mut self, r: [f32; 4], c: fulgurite::Color) {
         self.0.rect(r, c)
     }
-    fn text_spaced(&mut self, r: [f32; 4], s: &str, size: f32, w: f32, lh: u8, a: fulgurite::style::TextAlign, c: fulgurite::Color) {
-        self.0.text_spaced(r, s, size, w, lh, a, c)
+    fn text_run(&mut self, r: [f32; 4], s: &str, size: f32, w: f32, lh: u8, a: fulgurite::style::TextLook, c: fulgurite::Color) {
+        self.0.text_run(r, s, size, w, lh, a, c)
     }
     fn rounded_rect(&mut self, r: [f32; 4], c: fulgurite::Color, radius: f32) {
         self.0.rounded_rect(r, c, radius)

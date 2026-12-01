@@ -333,6 +333,10 @@ fn the_every_variant_sheet_sets_every_variant_the_lowering_maps() {
         wanted += 1;
         want(format!("overflow {}", o.keyword()), seen.iter().any(|(_, v)| *v == Val::Overflow(*o)));
     }
+    for d in lower::TextDecoration::ALL {
+        wanted += 1;
+        want(format!("text-decoration {}", d.keyword()), seen.iter().any(|(_, v)| *v == Val::TextDecoration(*d)));
+    }
     type Is = fn(&Length) -> bool;
     let forms: [(&str, Is); 4] = [
         ("fixed", |l| matches!(l, Length::Fixed(_))),

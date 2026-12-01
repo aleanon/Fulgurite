@@ -694,6 +694,79 @@ pub struct Placement {
     pub h: u32,
 }
 
+/// **The face a decoration carries** — M64/T64.12: a [`Placement`] whose
+/// key's `face` is this is not a glyph but a solid rect `w` × `h` at
+/// [`pen_of`]'s column and the placement's row, filled in the run's colour.
+///
+/// A [`TextPaint`] adds one per line with ink when the run's
+/// [`TextLook`](crate::style::TextLook) asks for a decoration
+/// ([`decoration_of`]), after the line's glyphs and after its alignment, so
+/// it spans the ink where the ink is. Riding in the placements means every
+/// cache a renderer keeps of a run keeps its decoration too, keyed by the
+/// look byte as it already was by the alignment. A renderer fills it
+/// instead of asking [`TextPaint::coverage`], which answers nothing for it,
+/// so a renderer that does not know the face draws no line rather than a
+/// wrong one.
+pub const DECORATION: u8 = u8::MAX;
+
+/// **Where a face puts its underline and its strikeout**, in ems —
+/// M64/T64.12: the offset of each stroke's **top** from the baseline,
+/// positive downward (OpenType's `post.underlinePosition` and
+/// `OS/2.yStrikeoutPosition`, negated for a y-down frame), and each
+/// stroke's thickness. A [`TextPaint`] that has the face's own figures (the shell's
+/// stack reads them from its `post` and `OS/2` tables) uses them; one that
+/// has none uses [`DecorationMetrics::FALLBACK`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DecorationMetrics {
+    pub underline: f32,
+    pub underline_thickness: f32,
+    pub strikeout: f32,
+    pub strikeout_thickness: f32,
+}
+
+impl DecorationMetrics {
+    /// For a face that states neither: an underline whose top is a tenth of
+    /// an em below the baseline, a strikeout whose top is three tenths above
+    /// it (about half an x-height), each a fifteenth of an em thick.
+    pub const FALLBACK: DecorationMetrics =
+        DecorationMetrics { underline: 0.1, underline_thickness: 1.0 / 15.0, strikeout: -0.3, strikeout_thickness: 1.0 / 15.0 };
+}
+
+/// **The decoration of one placed line**, or `None` for a line with no ink
+/// or no decoration — M64/T64.12, the rule every [`TextPaint`] uses.
+///
+/// `line` is the line's glyph placements, already aligned; `baseline` its
+/// baseline's offset from the run's top, in the units `px` is in. The rect
+/// spans the line's ink, the leftmost placement's `x` to the rightmost's
+/// `x + w`; its top is the face's offset rounded to a whole row, and it is
+/// the face's thickness rounded, at least one row.
+pub fn decoration_of(
+    line: &[Placement],
+    baseline: f32,
+    px: f32,
+    decoration: crate::style::TextDecoration,
+    m: &DecorationMetrics,
+) -> Option<Placement> {
+    let (off, thick) = match decoration {
+        crate::style::TextDecoration::None => return None,
+        crate::style::TextDecoration::Underline => (m.underline, m.underline_thickness),
+        crate::style::TextDecoration::LineThrough => (m.strikeout, m.strikeout_thickness),
+    };
+    let mut x0 = f32::INFINITY;
+    let mut x1 = f32::NEG_INFINITY;
+    for p in line.iter().filter(|p| p.key.face != DECORATION) {
+        x0 = x0.min(p.x);
+        x1 = x1.max(p.x + p.w as f32);
+    }
+    if x1 <= x0 || !x0.is_finite() {
+        return None;
+    }
+    let h = round_half_away(thick * px).max(1.0);
+    let y = round_half_away(baseline + off * px);
+    let w = crate::num::ceil(x1 - x0);
+    Some(Placement { key: GlyphKey { px_bits: px.to_bits(), index: 0, face: DECORATION, phase: 0 }, x: x0, y, w: w as u32, h: h as u32 })
+}
+
 /// Where a placed glyph is drawn: its whole-pixel column, the key to ask
 /// coverage for, and the bitmap's width — [`pen_of`]'s answer.
 #[derive(Clone, Copy, Debug)]
@@ -792,14 +865,18 @@ pub fn round_half_away(x: f32) -> f32 {
 pub trait TextPaint {
     /// Place `text` at `px` pixels, wrapping at `max_w`, at a pitch of
     /// `line_height` sixteenths of `px` (`0` is the face's own spacing),
-    /// with each line moved across `max_w` by `align` (M63/T63.3; [`LineAligner`]
-    /// is the rule, and an implementor that breaks lines calls it). The
-    /// placements and the run's box, which `align` does not change.
+    /// with each line moved across `max_w` by `look`'s alignment (M63/T63.3;
+    /// [`LineAligner`] is the rule, and an implementor that breaks lines
+    /// calls it) and, for `look`'s decoration (M64/T64.12), a
+    /// [`DECORATION`] placement after each line with ink
+    /// ([`decoration_of`]; an implementor that cannot find a line's
+    /// baseline places none). The placements and the run's box, which
+    /// `look` does not change.
     ///
     /// **The placements are the implementor's until the next call**: a
     /// caller copies what it keeps. Returning a slice makes a run one
     /// indirect call, not one per glyph.
-    fn place(&mut self, text: &str, px: f32, weight: f32, line_height: u8, align: crate::style::TextAlign, max_w: f32) -> (&[Placement], Size);
+    fn place(&mut self, text: &str, px: f32, weight: f32, line_height: u8, look: crate::style::TextLook, max_w: f32) -> (&[Placement], Size);
 
     /// One glyph's coverage: `f(width, height, coverage)`, 8-bit,
     /// row-major, lent for the call. `f` is not called for a key this

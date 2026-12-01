@@ -2521,7 +2521,7 @@ impl Gpu {
                         _pad: [0; 3],
                     });
                 }
-                Cmd::Text { rect, text, size, weight, line_height, align, color } => {
+                Cmd::Text { rect, text, size, weight, line_height, look, color } => {
                     // Cull the run before shaping it — the check that
                     // took a 3000-row frame from 7.3 ms to 0.16 ms on
                     // the software path (`docs/results-competitive.md`).
@@ -2543,7 +2543,7 @@ impl Gpu {
                     match paint.as_deref_mut() {
                         Some(f) => {
                             if self
-                                .glyphs(f, rect, s, *size, *weight, *line_height, *align, *color, clip, placed, out)
+                                .glyphs(f, rect, s, *size, *weight, *line_height, *look, *color, clip, placed, out)
                                 .is_err()
                             {
                                 result = Err(Overflow::Glyph);
@@ -2655,7 +2655,7 @@ impl Gpu {
         size: f32,
         weight: f32,
         line_height: u8,
-        align: fulgurite::style::TextAlign,
+        look: fulgurite::style::TextLook,
         color: Color,
         clip: &[Rect],
         placed: &mut Vec<fulgurite::text::Placement>,
@@ -2671,7 +2671,7 @@ impl Gpu {
         // names, and no allocation once a run this long has been seen.
         // **Asked only for a run not placed before** (M92/T92.82,
         // R-g-gpu-13): `runs.rs` keeps each run's placements.
-        if self.runs.place(paint, text, size, weight, line_height, align, rect[2] - rect[0], placed) {
+        if self.runs.place(paint, text, size, weight, line_height, look, rect[2] - rect[0], placed) {
             self.atlas_stats.runs_placed += 1;
         }
         let col = linear(color);
@@ -2684,6 +2684,13 @@ impl Gpu {
             let (gx, gy) = (pen.x, (rect[1] + g.y).round());
             let dst = [gx, gy, gx + pen.w as f32, gy + g.h as f32];
             let Some(r) = clipped(dst, clip) else { continue };
+            // **A decoration is a solid rect** (M64/T64.12,
+            // `text::DECORATION`): a square-cornered quad in the run's
+            // colour, never a glyph the atlas is asked for.
+            if g.key.face == fulgurite::text::DECORATION {
+                out.push(Quad { rect: dst, clip: r, color: col, params: [0.0; 4], uv: [0.0; 4], kind: KIND_ROUNDED, _pad: [0; 3] });
+                continue;
+            }
             let uv = match self.glyph_atlas.get(&MaskKey::Glyph(pen.key)) {
                 Some(slot) => slot.uv(self.glyph_atlas.size()),
                 None => {

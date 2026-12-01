@@ -6,7 +6,7 @@
 //! library, so the software canvas draws text for any painter, with the
 //! shell's fontdue stack compiled in or not.
 
-use fulgurite::style::TextAlign;
+use fulgurite::style::TextLook;
 use fulgurite::text::{GlyphKey, Placement, TextPaint};
 
 /// Glyphs the software canvas blitted, in this process.
@@ -212,8 +212,9 @@ struct KeptRun {
     weight: u32,
     width: u32,
     line_height: u8,
-    /// Its lines' alignment (M63/T63.3), in the byte the struct's tail had.
-    align: TextAlign,
+    /// Its lines' alignment (M63/T63.3) and its decoration (M64/T64.12),
+    /// one byte, in the byte the struct's tail had.
+    look: TextLook,
     /// Range into [`RunStore::placed`].
     at: (u32, u32),
     /// The next entry whose hash is the same, or `u32::MAX`.
@@ -292,14 +293,14 @@ impl RunStore {
         self.touched = 0;
     }
 
-    fn hash(text: &str, px: u32, weight: u32, width: u32, line_height: u8, align: TextAlign) -> u64 {
+    fn hash(text: &str, px: u32, weight: u32, width: u32, line_height: u8, look: TextLook) -> u64 {
         use std::hash::Hasher;
         let mut h = GlyphHasher(0);
         h.write_u32(px);
         h.write_u32(weight);
         h.write_u32(width);
         h.write_u8(line_height);
-        h.write_u8(align as u8);
+        h.write_u8(look.bits());
         let mut chunks = text.as_bytes().chunks_exact(8);
         for c in &mut chunks {
             h.write_u64(u64::from_le_bytes([c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]]));
@@ -316,9 +317,10 @@ impl RunStore {
     /// it. The painter's placements are its own until its next call, so
     /// they are copied here: this is the copy `TextPaint::place` names.
     ///
-    /// **Keyed on the alignment too** (M63/T63.3): it moves every line of a
-    /// run whose text, size and width did not change, so a kept run found
-    /// without it would draw a restyled label at its old place.
+    /// **Keyed on the alignment and the decoration too** (M63/T63.3,
+    /// M64/T64.12): the first moves every line of a run whose text, size and
+    /// width did not change, the second adds a placement to each, so a kept
+    /// run found without them would draw a restyled label as it was.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn run(
         &mut self,
@@ -327,11 +329,11 @@ impl RunStore {
         px: f32,
         weight: f32,
         line_height: u8,
-        align: TextAlign,
+        look: TextLook,
         width: f32,
     ) -> (u32, u32) {
         let (pxb, wb, widthb) = (px.to_bits(), weight.to_bits(), width.to_bits());
-        let hash = Self::hash(text, pxb, wb, widthb, line_height, align);
+        let hash = Self::hash(text, pxb, wb, widthb, line_height, look);
         let head = self.heads.get(&hash).copied().unwrap_or(u32::MAX);
         let mut i = head;
         while let Some(r) = self.runs.get(i as usize) {
@@ -339,7 +341,7 @@ impl RunStore {
                 && r.weight == wb
                 && r.width == widthb
                 && r.line_height == line_height
-                && r.align == align
+                && r.look == look
                 && self.texts.get(r.text.0 as usize..r.text.1 as usize) == Some(text)
             {
                 self.stats.hits += 1;
@@ -348,7 +350,7 @@ impl RunStore {
             }
             i = r.next;
         }
-        self.run_miss(paint, text, px, weight, line_height, align, width, hash, head)
+        self.run_miss(paint, text, px, weight, line_height, look, width, hash, head)
     }
 
     /// [`RunStore::run`]'s miss: the run is laid out and kept. Out of
@@ -363,13 +365,13 @@ impl RunStore {
         px: f32,
         weight: f32,
         line_height: u8,
-        align: TextAlign,
+        look: TextLook,
         width: f32,
         hash: u64,
         head: u32,
     ) -> (u32, u32) {
         let (pxb, wb, widthb) = (px.to_bits(), weight.to_bits(), width.to_bits());
-        let (placed, _) = paint.place(text, px, weight, line_height, align, width);
+        let (placed, _) = paint.place(text, px, weight, line_height, look, width);
         if self.placed.capacity() == 0 {
             // First use: room for what the floor lets the store hold, so a
             // small screen whose text changes never grows it again. A
@@ -385,7 +387,7 @@ impl RunStore {
         let t = (self.texts.len() as u32, (self.texts.len() + text.len()) as u32);
         self.texts.push_str(text);
         self.heads.insert(hash, self.runs.len() as u32);
-        self.runs.push(KeptRun { text: t, px: pxb, weight: wb, width: widthb, line_height, align, at, next: head });
+        self.runs.push(KeptRun { text: t, px: pxb, weight: wb, width: widthb, line_height, look, at, next: head });
         self.stats.misses += 1;
         self.touched += (at.1 - at.0) as usize;
         at

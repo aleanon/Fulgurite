@@ -289,7 +289,7 @@ fn state_used_bytes() -> usize {
         border_width,
         disabled,
         line_height,
-        text_align,
+        text_look,
         fill,
         paint_mix,
     } = fulgurite::NodeState::default();
@@ -313,7 +313,7 @@ fn state_used_bytes() -> usize {
         + z(&border_width)
         + z(&disabled)
         + z(&line_height)
-        + z(&text_align)
+        + z(&text_look)
         + z(&fill)
         + z(&paint_mix)
 }

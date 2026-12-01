@@ -116,10 +116,10 @@ impl TextPaint for Shifted {
         px: f32,
         weight: f32,
         line_height: u8,
-        align: fulgurite::style::TextAlign,
+        look: fulgurite::style::TextLook,
         max_w: f32,
     ) -> (&[Placement], fulgurite::Size) {
-        let (p, size) = self.0.place(text, px, weight, line_height, align, max_w);
+        let (p, size) = self.0.place(text, px, weight, line_height, look, max_w);
         self.1.clear();
         self.1.extend(p.iter().map(|g| Placement { x: g.x + 5.0, ..*g }));
         (&self.1, size)

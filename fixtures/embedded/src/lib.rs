@@ -472,9 +472,9 @@ impl Painter for Checksum {
     /// So is the alignment (M63/T63.3), beside it in one fold: a fold of
     /// its own, only where it was not `Start`, cost the paint-only firmware
     /// 32 B more.
-    fn text_spaced(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, align: fulgurite::style::TextAlign, color: Color) {
+    fn text_run(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, look: fulgurite::style::TextLook, color: Color) {
         self.r(2, rect, &[size, weight]);
-        self.fold(&[line_height, align as u8]);
+        self.fold(&[line_height, look.bits()]);
         self.color(color);
         let mut pen = rect[0];
         for ch in s.chars() {
@@ -1749,7 +1749,7 @@ impl Painter for Unseen {
     fn rect(&mut self, _: Rect, _: Color) {
         self.cmds += 1;
     }
-    fn text_spaced(&mut self, _: Rect, _: &str, _: f32, _: f32, _: u8, _: fulgurite::style::TextAlign, _: Color) {
+    fn text_run(&mut self, _: Rect, _: &str, _: f32, _: f32, _: u8, _: fulgurite::style::TextLook, _: Color) {
         self.cmds += 1;
     }
     fn rounded_rect(&mut self, _: Rect, _: Color, _: f32) {

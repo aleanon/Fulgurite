@@ -26,7 +26,7 @@
 // `alloc` feature (T13.4).
 use crate::desc::Point;
 /// Re-exported beside [`Cmd::Text`], which carries it (M63/T63.3).
-pub use crate::style::TextAlign;
+pub use crate::style::{TextAlign, TextLook};
 
 #[cfg(feature = "alloc")]
 use crate::retain::Damage;
@@ -69,7 +69,7 @@ pub(crate) fn fold(h: u64, v: u64) -> u64 {
 const K: u64 = 0x9E37_79B9_7F4A_7C15;
 
 /// A 64-bit hash of a byte string: **the one text identity** in this
-/// crate (M46/T46.1). `Recording::text_spaced` (retention),
+/// crate (M46/T46.1). `Recording::text_run` (retention),
 /// `DisplayList::hash_from` (the agent journal's signatures, behind `alloc`) and
 /// `FoldedText::fold_of` (the `Button`/`Badge`/`Chip` memo key) all call
 /// it, so the three cannot disagree about when two strings are the same.
@@ -208,7 +208,13 @@ pub enum Cmd {
     /// room its ink leaves. `Start` is every line at the left, what every
     /// run painted before the byte existed. One byte beside `line_height`:
     /// `Cmd` stayed 60 B (the payload 37 → 38 B, `tests/glass_cmd.rs`).
-    Text { rect: Rect, text: (u32, u32), size: f32, weight: f32, line_height: u8, align: TextAlign, color: Color },
+    ///
+    /// **`look` is the alignment and, since M64/T64.12, the decoration**
+    /// ([`TextLook`], one byte, so `Cmd` is the size it was): the renderer
+    /// decodes it once per run, hands the placer the whole byte, and fills
+    /// each [`crate::text::DECORATION`] placement the placer adds in
+    /// `color`.
+    Text { rect: Rect, text: (u32, u32), size: f32, weight: f32, line_height: u8, look: TextLook, color: Color },
     /// A filled rect with rounded corners. `radius` of 0 is a plain
     /// rect; a renderer that cannot round may treat it as one.
     RoundedRect { rect: Rect, color: Color, radius: f32 },
@@ -1092,7 +1098,7 @@ impl Cmd {
                 f(h, radius.to_bits() as u64);
                 f(h, spread.to_bits() as u64);
             }
-            Cmd::Text { rect, text, size, weight, line_height, align, color } => {
+            Cmd::Text { rect, text, size, weight, line_height, look, color } => {
                 f(h, 2);
                 for v in rect {
                     f(h, v.to_bits() as u64);
@@ -1130,7 +1136,9 @@ impl Cmd {
                 // alignment (M63/T63.3): one word for both, in which `Start`
                 // is 0, so a run that sets none folds what it folded before
                 // the byte existed and no pinned list moved (`markdown_m69.rs`).
-                f(h, *line_height as u64 | (*align as u64) << 8);
+                // The whole look (M64/T64.12): a decoration is in the same
+                // byte, so adding or removing one changes the hash.
+                f(h, *line_height as u64 | (look.bits() as u64) << 8);
                 f(h, u32::from_be_bytes([color.0, color.1, color.2, color.3]) as u64);
             }
             Cmd::Line { a, b, width, color } => {
@@ -1298,25 +1306,34 @@ pub trait Painter {
     fn rect(&mut self, rect: Rect, color: Color);
     /// A text run at a line pitch of `line_height` sixteenths of `size`,
     /// `0` meaning the face's own spacing (M80/T80.1), with each line placed
-    /// across `rect` by `align` (M63/T63.3); the semantics are
-    /// [`Cmd::Text`]'s.
+    /// across `rect` by `look`'s alignment (M63/T63.3) and drawn with its
+    /// decoration (M64/T64.12); the semantics are [`Cmd::Text`]'s.
     ///
-    /// **Required**, for the reason [`Painter::stroked_rect`] gives: neither
-    /// byte has a lossy fallback, and a wrapper that inherited a body
-    /// would drop them. Every wrapper (`Scaled`, `Deferring`, `Recording`)
-    /// implements this one and **not** [`Painter::text_weighted`], so no
-    /// wrapper holds two text bodies that must agree.
+    /// **Required**, for the reason [`Painter::stroked_rect`] gives: none
+    /// of the three bytes has a lossy fallback, and a wrapper that inherited
+    /// a body would drop them. Every wrapper (`Scaled`, `Faded`,
+    /// `Deferring`, `Recording`) implements this one and **not**
+    /// [`Painter::text_weighted`], so no wrapper holds two text bodies that
+    /// must agree.
+    ///
+    /// **It was `text_spaced`, taking a [`TextAlign`], until M64/T64.12**
+    /// gave the alignment's byte a decoration. A caller with an alignment
+    /// passes [`TextLook::from_align`]. There is no provided `text_spaced`
+    /// beside it: a provided method is a body in every painter's vtable, and
+    /// that one cost every firmware 24–56 B of `.text` it never called
+    /// (`docs/results-lss-parity.md` §17). `DisplayList::text_spaced`
+    /// stays, an inherent method, which costs a firmware nothing.
     #[allow(clippy::too_many_arguments)]
-    fn text_spaced(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, align: TextAlign, color: Color);
+    fn text_run(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, look: TextLook, color: Color);
     /// A run at the face's own line spacing, every line at the start.
-    /// **Provided**, forwarding to [`Painter::text_spaced`] with `0` and
-    /// [`TextAlign::Start`], exactly as [`Painter::text`]
+    /// **Provided**, forwarding to [`Painter::text_run`] with `0` and
+    /// [`TextLook::START`], exactly as [`Painter::text`]
     /// forwards here. That is not the provided-method trap the rest of
     /// this trait warns about: the body calls a *required* method on the
     /// same painter, which a wrapper implements by forwarding, so nothing
     /// is dropped whichever of the three a caller uses.
     fn text_weighted(&mut self, rect: Rect, s: &str, size: f32, weight: f32, color: Color) {
-        self.text_spaced(rect, s, size, weight, 0, TextAlign::Start, color);
+        self.text_run(rect, s, size, weight, 0, TextLook::START, color);
     }
     fn rounded_rect(&mut self, rect: Rect, color: Color, radius: f32);
     /// A drop shadow under `rect`: `spread` px of falloff (the blur),
@@ -1692,13 +1709,20 @@ impl DisplayList {
     /// placed by `align` (M63/T63.3), `Cmd::Text`.
     #[allow(clippy::too_many_arguments)]
     pub fn text_spaced(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, align: TextAlign, color: Color) {
+        self.text_run(rect, s, size, weight, line_height, TextLook::from_align(align), color);
+    }
+
+    /// Record a text run with its whole [`TextLook`] — the alignment and
+    /// (M64/T64.12) the decoration — `Cmd::Text`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn text_run(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, look: TextLook, color: Color) {
         if !has_area(rect) {
             return;
         }
         let start = self.text.len() as u32;
         self.text.push_str(s);
         let range = (start, self.text.len() as u32 - start);
-        self.cmds.push(Cmd::Text { rect, text: range, size, weight, line_height, align, color });
+        self.cmds.push(Cmd::Text { rect, text: range, size, weight, line_height, look, color });
     }
 
     /// Record a filled rect with rounded corners.
@@ -2153,17 +2177,18 @@ impl Painter for Scaled<'_> {
         self.inner.rect(r, color);
     }
     /// The one text body: `text` and `text_weighted` arrive here through
-    /// their provided forwards (M80/T80.1), so every run is rounded by it.
-    /// `line_height` is a ratio and is forwarded unscaled, and so is
-    /// `align`, which the placer applies in the scaled rect (M63/T63.3).
-    fn text_spaced(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, align: TextAlign, color: Color) {
+    /// their provided forwards (M80/T80.1), so every run is
+    /// rounded by it. `line_height` is a ratio and is forwarded unscaled,
+    /// and so is the look, whose alignment the placer applies in the scaled
+    /// rect (M63/T63.3) and whose decoration it places there (M64/T64.12).
+    fn text_run(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, look: TextLook, color: Color) {
         // The run's *origin* on the grid, its size kept: a glyph run
         // starting on a half pixel is rasterised soft (M57/A15).
         let r = self.r(rect);
         let (dx, dy) = (nearest(r[0]) - r[0], nearest(r[1]) - r[1]);
         let r = [r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy];
         let size = size * self.scale;
-        self.inner.text_spaced(r, s, size, weight, line_height, align, color);
+        self.inner.text_run(r, s, size, weight, line_height, look, color);
     }
     fn rounded_rect(&mut self, rect: Rect, color: Color, radius: f32) {
         let r = self.snapped(rect);
@@ -2343,8 +2368,7 @@ pub const fn compose_fades(outer: u8, inner: u8) -> u8 {
 /// opacity: retention signs what it is handed.
 ///
 /// Overrides 18 of the trait's 20 methods; `text` and `text_weighted`
-/// reach [`Painter::text_spaced`] through their provided bodies, which
-/// fade. `tests/overlay.rs` (`faded_changes_only_the_alpha_of_every_command`) compares a faded list with an unfaded one
+/// reach [`Painter::text_run`] through their provided bodies, which fade. `tests/overlay.rs` (`faded_changes_only_the_alpha_of_every_command`) compares a faded list with an unfaded one
 /// command by command — kind and geometry equal, only the alpha changed —
 /// so a provided method left inherited fails by kind.
 pub struct Faded<'a> {
@@ -2369,9 +2393,9 @@ impl Painter for Faded<'_> {
         let c = self.c(color);
         self.inner.rect(rect, c);
     }
-    fn text_spaced(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, align: TextAlign, color: Color) {
+    fn text_run(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, look: TextLook, color: Color) {
         let c = self.c(color);
-        self.inner.text_spaced(rect, s, size, weight, line_height, align, c);
+        self.inner.text_run(rect, s, size, weight, line_height, look, c);
     }
     fn rounded_rect(&mut self, rect: Rect, color: Color, radius: f32) {
         let c = self.c(color);
@@ -2450,8 +2474,8 @@ impl Painter for DisplayList {
     fn rect(&mut self, rect: Rect, color: Color) {
         DisplayList::rect(self, rect, color)
     }
-    fn text_spaced(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, align: TextAlign, color: Color) {
-        DisplayList::text_spaced(self, rect, s, size, weight, line_height, align, color)
+    fn text_run(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, look: TextLook, color: Color) {
+        DisplayList::text_run(self, rect, s, size, weight, line_height, look, color)
     }
     fn rounded_rect(&mut self, rect: Rect, color: Color, radius: f32) {
         DisplayList::rounded_rect(self, rect, color, radius)

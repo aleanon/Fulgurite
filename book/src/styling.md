@@ -453,7 +453,11 @@ What v1 accepts:
   `justify` are refused; a right-to-left locale swaps `start` and `end`
   through `i18n::mirror_styles`; read by `Label` alone, so the sheet lint
   reports it on an editable or selectable text, whose caret is placed from
-  the line's start), `background-fill` (a fill table index,
+  the line's start), `text-decoration` (`none`, `underline` or
+  `line-through`: a line under or through each line of a `Label`'s ink, at
+  the face's own position and thickness, drawn by the renderer; the box
+  does not change, so a restyle measures nothing again; read by `Label`
+  alone), `background-fill` (a fill table index,
   a bare number, `1`, or an `@fills` entry's name), `transition-duration` (how long the hover and
   press shade take to move, in `ms` or `s`, a multiple of 10 ms up to
   `2550ms`; `0ms`, the default, is instant; `0.15s` is `150ms`), `opacity` (a number from 0 to 1 or a
@@ -515,6 +519,10 @@ roles apply first, so themes chain. If the file defines `@theme dark`,
 `extends dark` means that theme rather than the core one. A custom name
 without `extends`, a base defined further down, and `extends` on a core
 name are all build errors.
+`selection` (M64) is the role a `TextInput`, `TextArea` or `Selectable`
+highlights a selection in when the widget sets no `selection_color` of its
+own: `@theme light { selection: #2f6bff40; }`. It is a palette's, not a
+node's, so `selection-color` as a property is refused with that hint.
 A program hands its themes to `Program::palettes`, which makes them the
 names the agent's `app.setPalette` selects, and to `Program::palette`
 or `palette_by`. A theme's `page` reaches the cleared pixels only under

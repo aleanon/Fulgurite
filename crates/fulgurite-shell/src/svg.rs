@@ -291,16 +291,23 @@ impl Renderer for Svg {
                 // attribute, so an export that sets nothing is byte for byte
                 // what it was. It anchors the run's advance, where the
                 // rasterisers place its ink: an export is not a pixel copy.
-                Cmd::Text { rect, text, size, weight, line_height: _, align, color } => {
+                // **The decoration is SVG's `text-decoration`** (M64/T64.12);
+                // none writes no attribute.
+                Cmd::Text { rect, text, size, weight, line_height: _, look, color } => {
                     self.open_clip(&mut body, *rect);
-                    let (x, anchor) = match align {
+                    let deco = match look.decoration() {
+                        fulgurite::style::TextDecoration::None => "",
+                        fulgurite::style::TextDecoration::Underline => r#" text-decoration="underline""#,
+                        fulgurite::style::TextDecoration::LineThrough => r#" text-decoration="line-through""#,
+                    };
+                    let (x, anchor) = match look.align() {
                         fulgurite::style::TextAlign::Start => (rect[0], ""),
                         fulgurite::style::TextAlign::Center => ((rect[0] + rect[2]) / 2.0, r#" text-anchor="middle""#),
                         fulgurite::style::TextAlign::End => (rect[2], r#" text-anchor="end""#),
                     };
                     let _ = write!(
                         body,
-                        r#"<text x="{:.2}" y="{:.2}" font-size="{size:.2}" font-weight="{weight:.0}" fill="{}"{anchor} xml:space="preserve">{}</text>"#,
+                        r#"<text x="{:.2}" y="{:.2}" font-size="{size:.2}" font-weight="{weight:.0}" fill="{}"{anchor}{deco} xml:space="preserve">{}</text>"#,
                         x,
                         // SVG positions text on its baseline; the
                         // command's rect is its box, so the baseline is

@@ -1,6 +1,6 @@
 # M64 — `.lss` parity: the last step towards Lumen's feature set
 
-> **M64a DONE 2026-12-01: `just ci-verify d74367f3` green (38 steps, 0 failed, 0 skipped); M64b started: T64.9 built 2026-12-01, K64.1 and K64.2 holding and K64.3 after one recovery (`docs/results-lss-parity.md` §14); T64.10 built 2026-12-01, K64.2 firing twice and holding on Q4's fallback, `align-self` honoured under the opt-in `margin` feature (§15 there); T64.11 built 2026-12-01, K64.2 holding and K64.3 after one recovery (§16 there).** The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2, T64.3 and T64.4 built 2026-12-01, K64.4 holding (§7–§9 there); T64.5 built 2026-12-01, K64.4 and K62.1 holding (§10 there); T64.6 built 2026-12-01, K64.2 holding after one recovery, K64.5 and K64.6 holding (§11 there); T64.7 built 2026-12-01, K64.5 holding (§12 there); T64.8 built 2026-12-01, K64.2, K64.5 and K64.6 holding (§13 there). Written 2026-11-28 against `38b68627`**, on the
+> **M64a DONE 2026-12-01: `just ci-verify d74367f3` green (38 steps, 0 failed, 0 skipped); M64b started: T64.9 built 2026-12-01, K64.1 and K64.2 holding and K64.3 after one recovery (`docs/results-lss-parity.md` §14); T64.10 built 2026-12-01, K64.2 firing twice and holding on Q4's fallback, `align-self` honoured under the opt-in `margin` feature (§15 there); T64.11 built 2026-12-01, K64.2 holding and K64.3 after one recovery (§16 there); T64.12 built 2026-12-01, K64.2 holding and K64.3 after two recoveries (§17 there).** The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2, T64.3 and T64.4 built 2026-12-01, K64.4 holding (§7–§9 there); T64.5 built 2026-12-01, K64.4 and K62.1 holding (§10 there); T64.6 built 2026-12-01, K64.2 holding after one recovery, K64.5 and K64.6 holding (§11 there); T64.7 built 2026-12-01, K64.5 holding (§12 there); T64.8 built 2026-12-01, K64.2, K64.5 and K64.6 holding (§13 there). Written 2026-11-28 against `38b68627`**, on the
 > owner's request of the same day, after M62 (`docs/plan-lss-selectors.md`,
 > closed at `37d8f21a`) and M63 (`docs/plan-style-capabilities.md`, closed
 > at `2bd17701`) closed green. This is the fourth of four steps towards
@@ -1316,6 +1316,87 @@ the selection follows a theme change.
 *Injection:* `Recording` signs the run without the decoration bits;
 removing an underline leaves it on screen, named.
 *Kill:* K64.2, K64.3.
+
+**Built 2026-12-01** (the figures are `docs/results-lss-parity.md` §17):
+
+- **The byte.** `style::TextDecoration` and `style::TextLook`, the
+  alignment in bits 0–1 and the decoration in 2–3, as `TextFlow`'s host
+  byte (`rich-style`), copied raw into `NodeState::text_look` (renamed from
+  `text_align`) and handed unread to the painter, as planned. `Patch`
+  stores the decoration plus one in `Scalars`' last byte of padding
+  (`Patch::text_decoration`): no struct grows, and `Scalars` has no byte
+  left. `Fields::TEXT_DECORATION` (bit 28), declared by `Label` where the
+  build honours it. `.lss`: `text-decoration` with CSS's three line
+  keywords; `overline`, `blink`, a colour or a style are refused for their
+  value. The text memo does not key on it.
+- **What the plan had wrong: the label cannot paint the line.** A `Label`
+  does not know where its lines break or where their baselines are; the
+  placer does. So the decoration travels on the run: `Cmd::Text`'s byte is
+  the whole `TextLook` (`wire::VERSION` 7), `TextPaint::place` takes it, and
+  the placer adds one placement per inked line whose key's face is
+  `text::DECORATION`, a solid rect at the face's figures
+  (`text::decoration_of`), which the software canvas and the GPU fill and
+  every other renderer, asking its painter for coverage, draws nothing for
+  (the device canvas: no baked face states an underline and no firmware a
+  decoration). Riding in the placements, it is kept by both renderers' run
+  caches, keyed by the byte as they were by the alignment. **The text seam
+  had no underline metrics**: fontdue reads neither the `post` nor the
+  `OS/2` table, so the shell's stack reads them with ttf-parser once
+  (`text::DecorationMetrics`, with a fallback for a face that states
+  neither). The SVG export writes `text-decoration`.
+- **`Painter::text_run`** is the required text body; it was `text_spaced`,
+  which took a `TextAlign`. A provided `text_spaced` beside it fired K64.3
+  (below), so there is none on the trait; `DisplayList::text_spaced` stays.
+- **The selection role.** `Palette::selection` and `Role::Selection`
+  (each core palette's `accent` at alpha 64; the showcase's two palettes
+  likewise), spelled `selection` in `@theme` and `$selection` in a rule;
+  `selection-color` as a property is refused with the hint to set it in
+  `@theme`. The plan named `Selectable` and `TextArea`; **`TextInput` reads
+  it too**, the third widget with a `selection_color`, which would
+  otherwise be the one text selection a theme could not reach. Each copies
+  the role at layout (paint has no palette; `Host::set_palette` re-lays the
+  tree); `TextInput`'s copy is `std`-only, since it is the one in the
+  firmware's `Ui`, which keeps the old `selection_tint` of the text. This
+  changes what an unset selection looks like (an accent tint where it was
+  the text colour at 40 or 64 of alpha), which `selectable.rs`'s tint-row
+  gate read by colour and now reads by the role.
+- **The gates** (`crates/fulgurite-shell/tests/text_decoration.rs`, the
+  pinned face): each line's underline and strikeout on the face's row
+  within a pixel, its thickness the face's within one, spanning its ink
+  within a pixel at either end, on two centred lines at scales 1 and 2, on
+  fontdue's path and the shaper's; an underline removed and a strikeout
+  added, each frame redrawn only where damaged and compared with a full
+  repaint (0 px stale), with the memo warm and the box unmoved across the
+  restyle; and the selection: a `TextArea`, a `Selectable` and a
+  `TextInput`, everything selected, highlighted in the palette's role under
+  light, a custom palette and dark, and a widget's own colour winning. Also
+  the GPU against the canvas on an underlined run
+  (`a_decoration_reaches_both_backends`), the SVG attribute, the wrappers
+  forwarding the byte (`overlay.rs`), the wire round trip, `style_reads`,
+  `patch_setters`, `lss_parity` and the `.lss` crate's
+  `t64_12_text_decoration_and_the_selection_role_lower`.
+  *Red:* the plan's injection, `Recording` folding `look.bits() & 0b11`:
+  "-> None: 208 px of the old decoration left on screen"; the canvas's run
+  store keyed without the decoration: the same, 208 px; the placer adding
+  no decoration: "Underline @ 1, line 0: no row is inked across the line's
+  ink 98..162" (both paths) and "setup: -> None changed no pixel"; the
+  stack's own figures replaced by the fallback: "the decoration's top row
+  38 is not the face's 35.62"; the canvas skipping the decoration
+  placement: "no row is inked across the line's ink"; the text memo keyed
+  on the look: "a decoration restyle left the text memo cold"; the `Label`
+  dropping the decoration: "no row is inked …"; `Patch::apply_to` ignoring
+  it: the same; `TextArea` never reading the role: "#area under ocean: no
+  highlight in the palette's selection Color(0, 160, 120, 90): [Color(49,
+  92, 222, 64)]"; the GPU skipping a decoration placement: "the backends
+  disagree on how many rows the decoration inks" (cpu 1, gpu 0); the SVG
+  writing no attribute: "Underline wrote no `text-decoration`"; `Label`'s
+  seed without the bit: `style_reads` "label: omits read
+  [text_decoration]".
+- **Kill rules:** K64.1 holds (108 / 96 / 140 B); K64.2 holds (`k62.2`
+  +0.22%, the rest −0.13% to +0.0000%; the first build +1.4–1.6%, from
+  K64.3's layout cause); K64.3 fired twice (+36 to +90 B, then +12 to
+  +20 B) and holds after two recoveries (−4 to +4 B); `just stack`
+  unchanged.
 
 #### T64.13 — transitions, part 1: M86's T86.2–T86.4 (only if Q10 is answered yes)
 

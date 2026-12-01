@@ -211,7 +211,7 @@ fn the_painter_fallback_paints_something_you_can_see() {
             &[]
         }
         fn rect(&mut self, _: [f32; 4], _: Color) {}
-        fn text_spaced(&mut self, _: [f32; 4], _: &str, _: f32, _: f32, _: u8, _: fulgurite::style::TextAlign, _: Color) {}
+        fn text_run(&mut self, _: [f32; 4], _: &str, _: f32, _: f32, _: u8, _: fulgurite::style::TextLook, _: Color) {}
         fn rounded_rect(&mut self, _: [f32; 4], color: Color, radius: f32) {
             self.0.push((color, radius));
         }

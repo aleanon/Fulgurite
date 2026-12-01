@@ -461,7 +461,7 @@ fn the_frame_uses_every_command() {
         Cmd::RoundedRect { rect: r, color: PAGE, radius: 0.0 },
         Cmd::StrokedRect { rect: r, color: PAGE, radius: 0.0, width: 1.0 },
         Cmd::Shadow { rect: r, color: PAGE, radius: 0.0, spread: 1.0 },
-        Cmd::Text { rect: r, text: (0, 0), size: 1.0, weight: 400.0, line_height: 0, align: fulgurite::style::TextAlign::Start, color: PAGE },
+        Cmd::Text { rect: r, text: (0, 0), size: 1.0, weight: 400.0, line_height: 0, look: fulgurite::style::TextLook::START, color: PAGE },
         Cmd::Line { a: Point { x: 0.0, y: 0.0 }, b: Point { x: 1.0, y: 1.0 }, width: 1.0, color: PAGE },
         Cmd::Gradient { rect: r, stops: Stops::two(PAGE, PAGE), kind: GradKind::Linear, geom: [0.0; 3], corner: 0.0 },
         Cmd::Image { rect: r, id: CARD_ID, tint: PAGE, frame: 0 },
@@ -961,6 +961,58 @@ fn an_alignment_reaches_both_backends() {
     );
     assert!(cpu > 120, "setup: the canvas's ink ends at x {cpu}, so the run was not aligned to the end");
     assert!(over <= bound(text), "the backends disagree on an aligned run: {over} px over 8, ink ending at {cpu} and {gpu}");
+}
+
+/// **Each backend draws a decoration** — M64/T64.12.
+///
+/// Both backends place through the painter, which adds the decoration as
+/// a `text::DECORATION` placement; this sees a backend that hands the
+/// painter the alignment alone, or that looks a decoration up as a glyph
+/// (which draws nothing). Two lines underlined, and the rows each backend
+/// inks across the first line's whole ink span are read beside the text
+/// region's bound.
+///
+/// *Injection:* the GPU skipping a decoration placement: named in the plan's
+/// T64.12 entry.
+#[test]
+fn a_decoration_reaches_both_backends() {
+    let Some(mut g) = gpu() else { return };
+    let look = fulgurite::style::TextLook::new(fulgurite::style::TextAlign::Start, fulgurite::style::TextDecoration::Underline);
+    let mut l = DisplayList::new();
+    l.text_run([10.0, 20.0, 140.0, 100.0], "HEH\nHE", 14.0, 400.0, 24, look, Color(0, 0, 0, 255));
+    let mut c = canvas();
+    c.clear(PAGE);
+    c.render_scene(Scene::whole(&l, W, H));
+    g.clear(PAGE);
+    g.render_scene(Scene::whole(&l, W, H));
+    let gp = g.read_rgba();
+    let bbox = [8, 18, 142, 102];
+    // Rows whose ink runs unbroken for at least 20 px: a decoration's, not
+    // a capital's, whose strokes are a few px wide and apart.
+    let lines = |px: &[u8]| {
+        (bbox[1]..bbox[3])
+            .filter(|&y| {
+                let mut run = 0;
+                let mut best = 0;
+                for x in bbox[0]..bbox[2] {
+                    run = if px[((y * W + x) * 4) as usize] < 128 { run + 1 } else { 0 };
+                    best = best.max(run);
+                }
+                best >= 20
+            })
+            .count()
+    };
+    let (cpu, gpu) = (lines(&c.pixels), lines(&gp));
+    let (over, worst) = region_over(&c.pixels, &gp, W, bbox, 8);
+    let text = REGIONS.iter().position(|r| r.name == "text").expect("a text region");
+    println!(
+        "underline: {over} px over 8 (bound {}, the text region's), worst {worst}; \
+         rows inked 20 px unbroken: cpu {cpu}, gpu {gpu}",
+        bound(text)
+    );
+    assert!(cpu > 0, "setup: the canvas drew no decoration");
+    assert_eq!(cpu, gpu, "the backends disagree on how many rows the decoration inks");
+    assert!(over <= bound(text), "the backends disagree on a decorated run: {over} px over 8");
 }
 
 /// **An offset, coloured shadow agrees across the backends** — M63/T63.6.

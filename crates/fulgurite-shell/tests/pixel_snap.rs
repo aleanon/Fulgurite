@@ -301,7 +301,7 @@ fn a_text_run_origin_takes_the_rows_a_rect_edge_does() {
     // as it moves a rect's top edge. Block glyphs (no face), so the run's
     // own ink is the same shape at every origin.
     let top = |c: &Canvas| (0..H).find(|&y| (0..W).any(|x| c.pixels[((y * W + x) * 4) as usize..][..3] != [255, 255, 255]));
-    let text_top = |y: f32| top(&paint(|p| p.text_spaced([4.0, y, 56.0, y + 16.0], "MM", 12.0, 400.0, 0, fulgurite::style::TextAlign::Start, INK)));
+    let text_top = |y: f32| top(&paint(|p| p.text_run([4.0, y, 56.0, y + 16.0], "MM", 12.0, 400.0, 0, fulgurite::style::TextLook::START, INK)));
     let rect_top = |y: f32| top(&paint(|p| p.rect([4.0, y, 56.0, y + 1.0], INK)));
     for y0 in [10.5_f32, 11.5] {
         let base = y0.floor();

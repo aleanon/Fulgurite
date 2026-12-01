@@ -69,7 +69,13 @@ use crate::desc::Point;
 /// its line height ([`crate::style::TextAlign`], 0 to 2; any other value
 /// refuses the buffer). A version-5 run is 1 B shorter, and a version-5
 /// buffer with no text has the same layout, so only this byte refuses it.
-pub const VERSION: u8 = 6;
+///
+/// 7 since M64/T64.12: that byte is the run's whole
+/// [`crate::style::TextLook`], the alignment in bits 0–1 and a decoration
+/// in bits 2–3 (each 0 to 2; anything else refuses the buffer). The layout
+/// is version 6's, and an undecorated run's byte is the same, but a byte a
+/// version-6 reader refused now means something, so the version says so.
+pub const VERSION: u8 = 7;
 
 /// Append `list`'s encoding to `out`.
 pub fn encode(list: &DisplayList, out: &mut Vec<u8>) {
@@ -90,7 +96,7 @@ pub fn encode(list: &DisplayList, out: &mut Vec<u8>) {
                 w.rect(rect);
                 w.color(color);
             }
-            Cmd::Text { rect, text, size, weight, line_height, align, color } => {
+            Cmd::Text { rect, text, size, weight, line_height, look, color } => {
                 w.u8(1);
                 w.rect(rect);
                 w.u32(text.0);
@@ -98,7 +104,7 @@ pub fn encode(list: &DisplayList, out: &mut Vec<u8>) {
                 w.f32(size);
                 w.f32(weight);
                 w.u8(line_height);
-                w.u8(align as u8);
+                w.u8(look.bits());
                 w.color(color);
             }
             Cmd::RoundedRect { rect, color, radius } => {
@@ -265,12 +271,7 @@ pub fn decode_into(bytes: &[u8], list: &mut DisplayList) -> Option<()> {
                 size: r.f32()?,
                 weight: r.f32()?,
                 line_height: r.u8()?,
-                align: match r.u8()? {
-                    0 => crate::style::TextAlign::Start,
-                    1 => crate::style::TextAlign::Center,
-                    2 => crate::style::TextAlign::End,
-                    _ => return None,
-                },
+                look: crate::style::TextLook::from_bits(r.u8()?)?,
                 color: r.color()?,
             },
             2 => Cmd::RoundedRect { rect: r.rect()?, color: r.color()?, radius: r.f32()? },
@@ -617,7 +618,7 @@ mod tests {
             encode(&l, &mut b);
             let d = decode(&b).expect("decodes");
             let got = match d.cmds[0] {
-                Cmd::Text { align, .. } => align,
+                Cmd::Text { look, .. } => look.align(),
                 c => panic!("decoded {c:?}, not a text run"),
             };
             println!("align: encoded {want:?}, decoded {got:?} (version {VERSION})");
@@ -631,6 +632,26 @@ mod tests {
             assert!(decode(&bad).is_none(), "an alignment byte of 3 decoded");
         }
         const { assert!(VERSION >= 6, "Cmd::Text gained its alignment and VERSION was not bumped") };
+        // M64/T64.12: the decoration shares the byte; every value survives,
+        // and a decoration of 3 is refused as an alignment of 3 is.
+        for want in crate::style::TextDecoration::ALL {
+            let look = crate::style::TextLook::new(TextAlign::End, want);
+            let mut l = DisplayList::new();
+            l.text_run([0.0, 0.0, 80.0, 40.0], "a", 16.0, 400.0, 0, look, Color::BLACK);
+            let mut b = Vec::new();
+            encode(&l, &mut b);
+            let got = match decode(&b).expect("decodes").cmds[0] {
+                Cmd::Text { look, .. } => look,
+                c => panic!("decoded {c:?}, not a text run"),
+            };
+            println!("decoration: encoded {look:?}, decoded {got:?} (version {VERSION})");
+            assert_eq!(got, look, "the decoration did not survive the trip");
+            let at = 1 + 1 + 4 + 1 + 16 + 8 + 4 + 4 + 1;
+            let mut bad = b.clone();
+            bad[at] = 0b1100;
+            assert!(decode(&bad).is_none(), "a decoration of 3 decoded");
+        }
+        const { assert!(VERSION >= 7, "Cmd::Text's byte gained a decoration and VERSION was not bumped") };
         let mut l = DisplayList::new();
         l.text_weighted([0.0, 0.0, 80.0, 40.0], "a", 16.0, 400.0, Color::BLACK);
         let mut b = Vec::new();

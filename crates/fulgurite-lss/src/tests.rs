@@ -214,7 +214,7 @@ fn every_property_lowers_to_its_setter() {
             pressed-dim: 0.15; hover-dim: 0.07; disabled: true; line-height: 1.5;
             text-overflow: ellipsis; background-fill: 1; transition-duration: 150ms;
             text-align: center; opacity: 0.25; justify-content: space-between; row-gap: 12px;
-            align-self: end; overflow: clip;
+            align-self: end; overflow: clip; text-decoration: underline;
          }
          #b { width: fill; height: shrink; padding: 1px 2px 3px; color: #10203040; }
          #c { width: fill(3); padding: 1px 2px 3px 4px; }
@@ -253,6 +253,7 @@ fn every_property_lowers_to_its_setter() {
         set("line_gap", Val::F32(12.0)),
         set("align_self", Val::Align(Align::End)),
         set("box_overflow", Val::Overflow(crate::lower::Overflow::Clip)),
+        set("text_decoration", Val::TextDecoration(crate::lower::TextDecoration::Underline)),
     ];
     assert_eq!(s.base[0].setters, want_a);
     assert_eq!(
@@ -983,6 +984,30 @@ fn t64_11_overflow_lowers() {
     for src in ["#a { overflow: hidden; }", "#a { overflow: scroll; }", "#a { overflow: auto; }", "#a { overflow: ellipsis; }"] {
         t63_refused_for_its_value(src);
     }
+}
+
+/// T64.12: `text-decoration` takes CSS's three line keywords and refuses
+/// the rest of CSS's shorthand for its value; `selection-color` is refused
+/// with the palette hint; and `@theme` sets the new `selection` role.
+#[test]
+fn t64_12_text_decoration_and_the_selection_role_lower() {
+    use crate::lower::{TextDecoration, Val};
+    let src: String =
+        TextDecoration::ALL.iter().map(|d| format!("#a {{ text-decoration: {}; }}\n", d.keyword())).collect();
+    let s = compile(&src).unwrap_or_else(|e| panic!("{:?}", e.iter().map(|e| e.at("t.lss")).collect::<Vec<_>>()));
+    let got: Vec<(&str, Val)> = s.base.iter().map(|r| (r.setters[0].method, r.setters[0].value)).collect();
+    let want: Vec<(&str, Val)> = TextDecoration::ALL.iter().map(|d| ("text_decoration", Val::TextDecoration(*d))).collect();
+    assert_eq!(got, want);
+    for src in ["#a { text-decoration: overline; }", "#a { text-decoration: blink; }", "#a { text-decoration: underline red; }"] {
+        t63_refused_for_its_value(src);
+    }
+    let e = compile("#a { selection-color: #ff0000; }").expect_err("selection-color is a palette role");
+    let msgs: Vec<&String> = e.iter().map(|e| &e.msg).collect();
+    println!("selection-color: {msgs:?}");
+    assert!(e.iter().any(|e| e.msg.contains("set `selection` in an `@theme` block")), "{msgs:?}");
+    let s = compile("@theme light { selection: #2f6bff40; }").unwrap_or_else(|e| panic!("{:?}", e.iter().map(|e| e.at("t.lss")).collect::<Vec<_>>()));
+    println!("@theme light: {:?}", s.themes);
+    assert!(format!("{:?}", s.themes).contains("Selection"), "the theme did not set the selection role: {:?}", s.themes);
 }
 
 /// T63.6: `box-shadow` takes an offset, a blur and a colour, negative

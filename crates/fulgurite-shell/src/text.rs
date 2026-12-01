@@ -18,8 +18,8 @@ use fontdue::layout::{CoordinateSystem, Layout, LayoutSettings, TextStyle};
 use fontdue::Font;
 use fulgurite::cx::{Cluster, GlyphSink, TextMeasure};
 use fulgurite::Size;
-use fulgurite::style::TextAlign;
-use fulgurite::text::{GlyphKey, LineAligner, Placement, TextPaint};
+use fulgurite::style::{TextDecoration, TextLook};
+use fulgurite::text::{DecorationMetrics, GlyphKey, LineAligner, Placement, TextPaint};
 use std::sync::Arc;
 
 use crate::fonts::{FaceRef, Fallbacks, FontSource, Fonts, Primary, Shaping};
@@ -76,6 +76,11 @@ pub struct FontStack {
     /// Where the regular face came from, for a person — [`Fonts::describe`]
     /// (M92/T92.10).
     primary: Arc<str>,
+    /// Where the regular face puts its underline and strikeout, read from
+    /// its `post` and `OS/2` tables when the stack is built — M64/T64.12;
+    /// [`DecorationMetrics::FALLBACK`] for a face that states neither.
+    /// fontdue reads neither table, so ttf-parser does, once.
+    decoration: DecorationMetrics,
     /// Where each face's bytes come from, for the shaper — M81/T81.3.
     /// Read only under `Shaping::Complex`; see `Sources`.
     #[cfg(feature = "shaping")]
@@ -200,6 +205,43 @@ impl Bytes {
 
 /// A face's bytes as a constructor was given them: borrowed for the call
 /// ([`FontStack::from_bytes`]), or something that can be held with no copy.
+/// One [`fulgurite::text::DECORATION`] placement after the placed run for
+/// each inked line `marks` records (its first placement and its baseline)
+/// — M64/T64.12, by [`fulgurite::text::decoration_of`], after the lines are
+/// aligned so each spans its ink where the ink is.
+fn decorate_lines(out: &mut Vec<Placement>, marks: &[(u32, f32)], px: f32, decoration: TextDecoration, m: &DecorationMetrics) {
+    let n = out.len();
+    for (k, &(start, base)) in marks.iter().enumerate() {
+        let end = marks.get(k + 1).map_or(n, |l| l.0 as usize);
+        if let Some(p) = fulgurite::text::decoration_of(&out[start as usize..end], base, px, decoration, m) {
+            out.push(p);
+        }
+    }
+}
+
+/// A face's underline and strikeout, in ems, y down — M64/T64.12
+/// ([`DecorationMetrics`]): `post.underlinePosition` and
+/// `OS/2.yStrikeoutPosition` are each stroke's top above the baseline, y
+/// up, so both are negated. A figure the face does not state, or a face
+/// ttf-parser cannot read, takes the fallback's.
+fn decoration_metrics(bytes: &[u8], index: u32) -> DecorationMetrics {
+    let f = DecorationMetrics::FALLBACK;
+    let Ok(face) = ttf_parser::Face::parse(bytes, index) else { return f };
+    let em = face.units_per_em() as f32;
+    if em <= 0.0 {
+        return f;
+    }
+    let (underline, underline_thickness) = match face.underline_metrics() {
+        Some(m) if m.thickness > 0 => (-(m.position as f32) / em, m.thickness as f32 / em),
+        _ => (f.underline, f.underline_thickness),
+    };
+    let (strikeout, strikeout_thickness) = match face.strikeout_metrics() {
+        Some(m) if m.thickness > 0 && m.position > 0 => (-(m.position as f32) / em, m.thickness as f32 / em),
+        _ => (f.strikeout, f.strikeout_thickness),
+    };
+    DecorationMetrics { underline, underline_thickness, strikeout, strikeout_thickness }
+}
+
 enum Given<'a> {
     Borrowed(&'a [u8]),
     Held(Bytes),
@@ -800,12 +842,14 @@ impl FontStack {
             Font::from_bytes(b, settings).ok().map(std::sync::Arc::new)
         };
         let bold_name = bold.as_ref().map_or_else(String::new, |bytes| parse::origin_name(&b, bytes.bytes()));
+        let decoration = decoration_metrics(regular.bytes(), ri);
         Some(FontStack {
             regular: load(regular.bytes())?,
             bold: std::sync::Arc::new(Bold::new(bold.as_ref().map(Given::held), bi, bold_name)),
             fallback: std::sync::Arc::new([]),
             shaping: Shaping::Basic,
             primary: describe(&r),
+            decoration,
             #[cfg(feature = "shaping")]
             sources: std::sync::Arc::new(Sources::new(r, b, 0)),
             #[cfg(feature = "vector-text")]
@@ -1245,7 +1289,7 @@ impl FontStack {
     /// goes through [`FontStack::place_run_into`].
     pub fn place_run(&self, text: &str, px: f32, weight: f32, max_w: f32) -> (Vec<Placement>, Size) {
         let mut scratch = ShapeScratch::new();
-        let size = self.place_run_into(&mut scratch, text, px, weight, 0, TextAlign::Start, max_w);
+        let size = self.place_run_into(&mut scratch, text, px, weight, 0, TextLook::START, max_w);
         (scratch.placed, size)
     }
 
@@ -1313,13 +1357,15 @@ impl FontStack {
         px: f32,
         weight: f32,
         line_height: u8,
-        align: TextAlign,
+        look: TextLook,
         max_w: f32,
     ) -> Size {
         #[cfg(feature = "shaping")]
         if self.complex(text) {
-            return self.place_shaped(scratch, text, px, weight, line_height, align, max_w);
+            return self.place_shaped(scratch, text, px, weight, line_height, look, max_w);
         }
+        let align = look.align();
+        let decoration = look.decoration();
         let (faces, prepared) = self.prepare(text, weight);
         let text: &str = &prepared;
         // From the run's first face, for every glyph: one baseline, one
@@ -1332,21 +1378,34 @@ impl FontStack {
         let layout = &scratch.layout;
         let out = &mut scratch.placed;
         out.clear();
+        // M64/T64.12: each inked line's first placement and baseline, for a
+        // decorated run only.
+        let marks = &mut scratch.lines;
+        marks.clear();
+        let decorate = decoration != TextDecoration::None;
         let mut pitched = Pitched::new(layout, px, line_height);
         let mut aligner = LineAligner::new(align, max_w);
         let lines = layout.lines().map_or(&[][..], |l| l.as_slice());
         let mut li = 0usize;
+        let mut marked = usize::MAX;
         for (gi, g) in layout.glyphs().iter().enumerate() {
             let dy = pitched.dy(gi);
             if g.width == 0 || g.height == 0 {
                 continue;
             }
-            if let Some(a) = aligner.as_mut() {
+            if aligner.is_some() || decorate {
                 // `Pitched::dy`'s cursor, which is inert at line height 0.
                 while li + 1 < lines.len() && gi > lines[li].glyph_end {
                     li += 1;
                 }
+            }
+            if let Some(a) = aligner.as_mut() {
                 a.line(out, li as u32);
+            }
+            if decorate && marked != li {
+                marked = li;
+                let base = lines.get(li).map_or(px, |l| l.baseline_y) + dy + shift;
+                marks.push((out.len() as u32, base));
             }
             // Which face `prepare` actually chose — not which one the
             // weight asked for. A bold run in a stack with no bold face is
@@ -1365,6 +1424,9 @@ impl FontStack {
         }
         if let Some(a) = aligner {
             a.finish(out);
+        }
+        if decorate {
+            decorate_lines(out, marks, px, decoration, &self.decoration);
         }
         PLACED.fetch_add(out.len() as u64, core::sync::atomic::Ordering::Relaxed);
         // The box by the same rule `measure_run` uses (`extent`), so the
@@ -1704,7 +1766,8 @@ impl FontStack {
     /// for a shaped run's uniform lines is line *k* moved by *k* × pitch +
     /// (pitch − nls)/2 + d/2 − *k* × nls.
     #[allow(clippy::too_many_arguments)]
-    fn place_shaped(&self, scratch: &mut ShapeScratch, text: &str, px: f32, weight: f32, line_height: u8, align: TextAlign, max_w: f32) -> Size {
+    fn place_shaped(&self, scratch: &mut ShapeScratch, text: &str, px: f32, weight: f32, line_height: u8, look: TextLook, max_w: f32) -> Size {
+        let (align, decoration) = (look.align(), look.decoration());
         let size = self.shape_complex(scratch, text, px, weight, Self::paint_width(max_w));
         SHAPED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         let (font, id) = self.face(weight);
@@ -1727,6 +1790,10 @@ impl FontStack {
         };
         let out = &mut scratch.placed;
         out.clear();
+        let marks = &mut scratch.lines;
+        marks.clear();
+        let decorate = decoration != TextDecoration::None;
+        let mut marked = u32::MAX;
         let mut ink = 0.0f32;
         let mut aligner = LineAligner::new(align, max_w);
         for g in &scratch.shaped.run.glyphs {
@@ -1735,6 +1802,11 @@ impl FontStack {
                 a.line(out, g.line);
             }
             let d = dy(g.line);
+            // M64/T64.12: the line's baseline, as `shaped_ink` finds it.
+            if decorate && marked != g.line as u32 {
+                marked = g.line as u32;
+                marks.push((out.len() as u32, g.line as f32 * nls + ascent + d + shift));
+            }
             ink = ink.max(top + d + h as f32);
             // Marked phaseable (`phase` 1); the round site decides the
             // third from where the glyph lands (`pen_of`).
@@ -1742,6 +1814,9 @@ impl FontStack {
         }
         if let Some(a) = aligner {
             a.finish(out);
+        }
+        if decorate {
+            decorate_lines(out, marks, px, decoration, &self.decoration);
         }
         PLACED.fetch_add(out.len() as u64, core::sync::atomic::Ordering::Relaxed);
         if line_height == 0 {
@@ -2188,6 +2263,10 @@ fn ends_in_break(layout: &Layout) -> bool {
 pub struct ShapeScratch {
     layout: Layout,
     placed: Vec<Placement>,
+    /// Each inked line of the last decorated run: where its placements
+    /// start in `placed`, and its baseline — M64/T64.12, filled only for a
+    /// run with a decoration, and kept, so a steady frame allocates nothing.
+    lines: Vec<(u32, f32)>,
     caps: CapShifts,
     /// The shaper and the run it refills, under `Shaping::Complex`
     /// (M81/T81.3): its parsed faces, shape plans and buffers kept, so a
@@ -2218,6 +2297,7 @@ impl ShapeScratch {
         ShapeScratch {
             layout: Layout::new(CoordinateSystem::PositiveYDown),
             placed: Vec::new(),
+            lines: Vec::new(),
             caps: CapShifts::default(),
             #[cfg(feature = "shaping")]
             shaped: Shaped::default(),
@@ -2512,8 +2592,8 @@ struct StackPainter {
 
 impl TextPaint for StackPainter {
     /// [`FontStack::place_run_into`], into this painter's scratch.
-    fn place(&mut self, text: &str, px: f32, weight: f32, line_height: u8, align: TextAlign, max_w: f32) -> (&[Placement], Size) {
-        let size = self.stack.place_run_into(&mut self.scratch, text, px, weight, line_height, align, max_w);
+    fn place(&mut self, text: &str, px: f32, weight: f32, line_height: u8, look: TextLook, max_w: f32) -> (&[Placement], Size) {
+        let size = self.stack.place_run_into(&mut self.scratch, text, px, weight, line_height, look, max_w);
         (&self.scratch.placed, size)
     }
 

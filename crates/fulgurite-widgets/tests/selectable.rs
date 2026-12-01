@@ -194,7 +194,8 @@ fn the_tint_rows_land_on_the_painted_lines() {
         h.post(Event::Modifiers(Mods::NONE));
         h.pump_with(&mut m);
         assert!(took && h.copy() == Some(text), "setup @ {lh}: Ctrl+A did not select the text");
-        let tint = fulgurite_widgets::selectable::tint_of(Color(0, 0, 0, 255));
+        // The palette's selection role, the default since M64/T64.12.
+        let tint = fulgurite::style::Palette::LIGHT.selection;
         let mut rows: Vec<[f32; 4]> = h
             .list
             .cmds

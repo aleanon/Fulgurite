@@ -302,6 +302,11 @@ pub struct Scalars {
     /// patch cannot set "as `spacing`", which is every node's default).
     #[cfg(feature = "rich-style")]
     line_gap: u8,
+    /// [`Patch::text_decoration`]'s [`TextDecoration`] plus one, `0` unset
+    /// — M64/T64.12, in `Scalars`' last byte of padding (`Patch` stays
+    /// 140 B, `docs/results-lss-parity.md` §17).
+    #[cfg(feature = "rich-style")]
+    decoration: u8,
 }
 
 impl Scalars {
@@ -313,6 +318,8 @@ impl Scalars {
         layout: 0,
         #[cfg(feature = "rich-style")]
         line_gap: 0,
+        #[cfg(feature = "rich-style")]
+        decoration: 0,
     };
 
     #[cfg(feature = "rich-style")]
@@ -363,6 +370,25 @@ impl Scalars {
             match self.layout & Scalars::LAYOUT_JUSTIFY {
                 0 => None,
                 b => Some(Justify::from_bits(b - 1)),
+            }
+        }
+        #[cfg(not(feature = "rich-style"))]
+        {
+            None
+        }
+    }
+
+    /// [`Patch::text_decoration`]'s value, if the patch sets one; never in
+    /// a build without `rich-style`.
+    #[inline(always)]
+    pub const fn text_decoration(&self) -> Option<TextDecoration> {
+        #[cfg(feature = "rich-style")]
+        {
+            match self.decoration {
+                1 => Some(TextDecoration::None),
+                2 => Some(TextDecoration::Underline),
+                3 => Some(TextDecoration::LineThrough),
+                _ => None,
             }
         }
         #[cfg(not(feature = "rich-style"))]
@@ -1061,7 +1087,7 @@ pub enum TextOverflow {
 /// wrapped run's lines differ in width, so centring the block would not
 /// centre its lines, and only the placer knows where a line breaks. The
 /// byte travels on [`crate::display::Cmd::Text`] and
-/// [`crate::Painter::text_spaced`] to the renderer's
+/// [`crate::Painter::text_run`] to the renderer's
 /// [`crate::text::TextPaint::place`], which moves each line by
 /// [`TextAlign::shift`] of the room its **ink** leaves (whole pixels, so a
 /// glyph keeps the bitmap it had). The measured box does not depend on it,
@@ -1123,6 +1149,155 @@ impl TextAlign {
     }
 }
 
+/// A line drawn with a text run — M64/T64.12 (`docs/plan-lss-parity.md`),
+/// CSS's `text-decoration`: under each line's ink, or through it.
+///
+/// **Drawn by the renderer, from the face**: the run's [`TextLook`] carries
+/// it on [`crate::display::Cmd::Text`], and the [`crate::text::TextPaint`]
+/// that places the run adds one rect per line with ink, at the face's own
+/// underline or strikeout position and thickness, spanning that line's ink
+/// ([`crate::text::DECORATION`]). A renderer fills it in the run's colour.
+/// The measured box does not change, so it is not in the text memo's key
+/// ([`crate::text::MeasureKey`]): a restyle re-measures nothing.
+///
+/// Stored where the alignment is ([`TextFlow`]'s host byte, `rich-style`)
+/// and read by `Label` alone, whose seed declares
+/// [`Fields::TEXT_DECORATION`]; a firmware stores none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum TextDecoration {
+    /// No line — what every run had before the field existed.
+    #[default]
+    None,
+    /// A line under each line's ink, at the face's underline position.
+    Underline,
+    /// A line through each line's ink, at the face's strikeout position.
+    LineThrough,
+}
+
+impl TextDecoration {
+    /// Every variant, in declaration order.
+    pub const ALL: [TextDecoration; 3] = [TextDecoration::None, TextDecoration::Underline, TextDecoration::LineThrough];
+}
+
+/// **A run's alignment and decoration in one byte** — M64/T64.12:
+/// [`TextAlign`] in bits 0–1 and [`TextDecoration`] in bits 2–3.
+///
+/// **A raw byte, decoded where it is drawn.** `ops::record_painted` copies it
+/// from [`TextFlow`] into [`crate::NodeState::text_look`] byte for byte, a
+/// `Label` hands it to [`crate::Painter::text_run`] unread, and
+/// [`crate::display::Cmd::Text`] carries it to the renderer, which decodes
+/// it once per run. Decoding it in a widget's paint is what cost `grid`
+/// +0.9% of its instructions at M63/T63.3, which is why the alignment had a
+/// byte of its own and why the decoration shares it rather than taking
+/// another.
+///
+/// **The byte is an enum of its sixteen patterns**, not a bare `u8`, so it
+/// keeps a niche as the [`TextAlign`] it replaced in
+/// [`crate::NodeState`] had one: rustc orders one-byte fields by the values
+/// they leave unused, and a bare `u8` moved `NodeState`'s layout and grew
+/// `ops::record_painted` 16 B on every firmware (`docs/results-lss-parity.md`
+/// §17).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct TextLook(LookBits);
+
+/// [`TextLook`]'s byte: bits 0–1 the alignment, 2–3 the decoration.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[repr(u8)]
+#[allow(dead_code)]
+enum LookBits {
+    #[default]
+    B0 = 0, B1, B2, B3, B4, B5, B6, B7, B8, B9, B10, B11, B12, B13, B14, B15,
+}
+
+impl LookBits {
+    /// `b`'s low four bits.
+    #[inline(always)]
+    const fn of(b: u8) -> LookBits {
+        match b & 0b1111 {
+            0 => LookBits::B0,
+            1 => LookBits::B1,
+            2 => LookBits::B2,
+            3 => LookBits::B3,
+            4 => LookBits::B4,
+            5 => LookBits::B5,
+            6 => LookBits::B6,
+            7 => LookBits::B7,
+            8 => LookBits::B8,
+            9 => LookBits::B9,
+            10 => LookBits::B10,
+            11 => LookBits::B11,
+            12 => LookBits::B12,
+            13 => LookBits::B13,
+            14 => LookBits::B14,
+            _ => LookBits::B15,
+        }
+    }
+}
+
+impl TextLook {
+    /// Every line at the start, no decoration: [`TextLook::default`].
+    pub const START: TextLook = TextLook(LookBits::B0);
+
+    /// `align` and `decoration`, packed.
+    pub const fn new(align: TextAlign, decoration: TextDecoration) -> TextLook {
+        TextLook(LookBits::of(align as u8 | (decoration as u8) << 2))
+    }
+
+    /// `align` with no decoration — what a caller holding only an
+    /// alignment hands [`crate::Painter::text_run`].
+    pub const fn from_align(align: TextAlign) -> TextLook {
+        TextLook(LookBits::of(align as u8))
+    }
+
+    /// The stored byte, for a wire format or a hash.
+    pub const fn bits(self) -> u8 {
+        self.0 as u8
+    }
+
+    /// A stored byte, if it is one [`TextLook::new`] makes: `None` for an
+    /// alignment of 3, a decoration of 3, or anything in bits 4–7.
+    pub const fn from_bits(b: u8) -> Option<TextLook> {
+        if b & 0b11 == 3 || (b >> 2) & 0b11 == 3 || b >> 4 != 0 {
+            None
+        } else {
+            Some(TextLook(LookBits::of(b)))
+        }
+    }
+
+    /// The alignment.
+    #[inline]
+    pub const fn align(self) -> TextAlign {
+        match self.bits() & 0b11 {
+            1 => TextAlign::Center,
+            2 => TextAlign::End,
+            _ => TextAlign::Start,
+        }
+    }
+
+    /// The decoration.
+    #[inline]
+    pub const fn decoration(self) -> TextDecoration {
+        match (self.bits() >> 2) & 0b11 {
+            1 => TextDecoration::Underline,
+            2 => TextDecoration::LineThrough,
+            _ => TextDecoration::None,
+        }
+    }
+
+    /// `self` with its alignment set to `align`, the decoration kept.
+    #[inline]
+    pub const fn with_align(self, align: TextAlign) -> TextLook {
+        TextLook(LookBits::of((self.bits() & !0b11) | align as u8))
+    }
+
+    /// `self` with its decoration set to `decoration`, the alignment kept.
+    #[inline]
+    pub const fn with_decoration(self, decoration: TextDecoration) -> TextLook {
+        TextLook(LookBits::of((self.bits() & !0b1100) | (decoration as u8) << 2))
+    }
+}
+
 /// **A text's overflow and its alignment** — M63/T63.3:
 /// [`Style::text_flow`]. Two bytes where the build honours an alignment
 /// ([`crate::ops::HONOURS_TEXT_ALIGN`], the core's `rich-style`), and
@@ -1152,8 +1327,10 @@ impl TextAlign {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TextFlow {
     overflow: TextOverflow,
+    /// The alignment and (M64/T64.12) the decoration, as one raw
+    /// [`TextLook`] byte, which `ops::record_painted` copies unread.
     #[cfg(feature = "rich-style")]
-    align: TextAlign,
+    look: TextLook,
 }
 
 impl TextFlow {
@@ -1163,12 +1340,18 @@ impl TextFlow {
 
     /// Without `rich-style` the alignment is not kept.
     pub const fn new(overflow: TextOverflow, align: TextAlign) -> TextFlow {
+        TextFlow::of_look(overflow, TextLook::from_align(align))
+    }
+
+    /// The overflow and a whole [`TextLook`]; without `rich-style` the look
+    /// is not kept.
+    const fn of_look(overflow: TextOverflow, look: TextLook) -> TextFlow {
         #[cfg(not(feature = "rich-style"))]
-        let _ = align;
+        let _ = look;
         TextFlow {
             overflow,
             #[cfg(feature = "rich-style")]
-            align,
+            look,
         }
     }
 
@@ -1178,23 +1361,41 @@ impl TextFlow {
 
     /// `Start` where the build keeps no alignment.
     pub const fn align(self) -> TextAlign {
+        self.look().align()
+    }
+
+    /// `None` where the build keeps no decoration — M64/T64.12.
+    pub const fn decoration(self) -> TextDecoration {
+        self.look().decoration()
+    }
+
+    /// The alignment and the decoration as their raw byte, which is what
+    /// `ops::record_painted` copies; [`TextLook::START`] where the build
+    /// keeps neither.
+    #[inline(always)]
+    pub const fn look(self) -> TextLook {
         #[cfg(feature = "rich-style")]
         {
-            self.align
+            self.look
         }
         #[cfg(not(feature = "rich-style"))]
         {
-            TextAlign::Start
+            TextLook::START
         }
     }
 
     pub const fn with_overflow(self, overflow: TextOverflow) -> TextFlow {
-        TextFlow::new(overflow, self.align())
+        TextFlow::of_look(overflow, self.look())
     }
 
     /// Keeps nothing where the build keeps no alignment.
     pub const fn with_align(self, align: TextAlign) -> TextFlow {
-        TextFlow::new(self.overflow, align)
+        TextFlow::of_look(self.overflow, self.look().with_align(align))
+    }
+
+    /// Keeps nothing where the build keeps no decoration — M64/T64.12.
+    pub const fn with_decoration(self, decoration: TextDecoration) -> TextFlow {
+        TextFlow::of_look(self.overflow, self.look().with_decoration(decoration))
     }
 }
 
@@ -1415,7 +1616,7 @@ pub struct Style {
     ///   spare tail bytes at M80.
     /// - **The alignment** — M63/T63.3 ([`TextAlign`]): `Start` by default,
     ///   which is what every run did before it existed. Copied to
-    ///   [`crate::NodeState::text_align`] for paint, where the build honours
+    ///   [`crate::NodeState::text_look`] for paint, where the build honours
     ///   it ([`crate::ops::HONOURS_TEXT_ALIGN`]), and not stored where it
     ///   does not: `Style` is 104 B without `rich-style` and 108 B with it
     ///   ([`TextFlow`] says why; `tests/cursor.rs`).
@@ -1901,11 +2102,19 @@ impl Fields {
     /// ([`crate::ops::HONOURS_OVERFLOW`], `rich-style`), nothing elsewhere.
     pub const BOX_OVERFLOW_HONOURED: Fields =
         if crate::ops::HONOURS_OVERFLOW { Fields::BOX_OVERFLOW } else { Fields::NONE };
+    /// [`TextFlow::decoration`] — M64/T64.12. Declared by `Label` where the
+    /// build honours it ([`Fields::TEXT_DECORATION_HONOURED`]).
+    pub const TEXT_DECORATION: Fields = Fields(1 << 28);
+    /// [`Fields::TEXT_DECORATION`] where the build honours a decoration
+    /// ([`crate::ops::HONOURS_TEXT_DECORATION`], `rich-style`), nothing
+    /// elsewhere.
+    pub const TEXT_DECORATION_HONOURED: Fields =
+        if crate::ops::HONOURS_TEXT_DECORATION { Fields::TEXT_DECORATION } else { Fields::NONE };
     pub const ALL: Fields = Fields(u32::MAX);
 
     /// Every field with its name, for reports and for the tests that
     /// measure a mask field by field.
-    pub const EACH: [(Fields, &'static str); 28] = [
+    pub const EACH: [(Fields, &'static str); 29] = [
         (Fields::WIDTH, "width"),
         (Fields::HEIGHT, "height"),
         (Fields::PADDING, "padding"),
@@ -1934,6 +2143,7 @@ impl Fields {
         (Fields::LINE_GAP, "line_gap"),
         (Fields::ALIGN_SELF, "align_self"),
         (Fields::BOX_OVERFLOW, "box_overflow"),
+        (Fields::TEXT_DECORATION, "text_decoration"),
     ];
 
     /// The union of a list — how a widget spells its mask at the
@@ -2033,6 +2243,14 @@ pub struct Palette {
     pub danger: crate::display::Color,
     /// Text and marks on `danger`.
     pub on_danger: crate::display::Color,
+    /// **A text selection's highlight** — M64/T64.12: translucent, drawn
+    /// under the selected glyphs by `Selectable`, `TextArea` and
+    /// `TextInput` when their own `selection_color` is unset. A palette
+    /// carries it, not a node: `.lss` sets it in `@theme` as `selection`,
+    /// and `selection-color` as a property is refused with that hint.
+    /// Each palette's is its `accent` at alpha 64, so the text over it
+    /// reads at the palette's own ratio (`palette_contrast.rs`).
+    pub selection: crate::display::Color,
 }
 
 impl Palette {
@@ -2069,6 +2287,7 @@ impl Palette {
         scrim: crate::display::Color(15, 23, 42, 110),
         danger: crate::display::Color(0xdc, 0x26, 0x26, 255),
         on_danger: crate::display::Color(255, 255, 255, 255),
+        selection: crate::display::Color(0x31, 0x5c, 0xde, 64),
     };
 
     /// The dark palette: the same roles, for a dark page.
@@ -2091,6 +2310,7 @@ impl Palette {
         scrim: crate::display::Color(0, 0, 0, 150),
         danger: crate::display::Color(0xf8, 0x71, 0x71, 255),
         on_danger: crate::display::Color(0x1a, 0x0a, 0x0a, 255),
+        selection: crate::display::Color(99, 140, 255, 64),
     };
 
     /// **The high-contrast palette** — M62/T62.3: black on white, every
@@ -2117,6 +2337,7 @@ impl Palette {
         scrim: crate::display::Color(0, 0, 0, 170),
         danger: crate::display::Color(0xa1, 0x00, 0x00, 255),
         on_danger: crate::display::Color(0xff, 0xff, 0xff, 255),
+        selection: crate::display::Color(0x00, 0x40, 0xb0, 64),
     };
 
     /// **The core's palettes by name** — M62/T62.3: what a host publishes
@@ -2145,6 +2366,7 @@ impl Palette {
             Role::Scrim => self.scrim = c,
             Role::Danger => self.danger = c,
             Role::OnDanger => self.on_danger = c,
+            Role::Selection => self.selection = c,
         }
         self
     }
@@ -2167,6 +2389,7 @@ impl Palette {
             Role::Scrim => self.scrim,
             Role::Danger => self.danger,
             Role::OnDanger => self.on_danger,
+            Role::Selection => self.selection,
         }
     }
 }
@@ -2201,6 +2424,8 @@ pub enum Role {
     Scrim,
     Danger,
     OnDanger,
+    /// A text selection's highlight — M64/T64.12 ([`Palette::selection`]).
+    Selection,
 }
 
 /// One entry of a program's fill table — M82/T82.3
@@ -3475,6 +3700,22 @@ impl Patch {
         self
     }
 
+    /// A line under or through each line of a text — M64/T64.12
+    /// ([`TextDecoration`]). Read by `Label` only; `.lss` spells it
+    /// `text-decoration: none | underline | line-through`. Records
+    /// [`Fields::TEXT_DECORATION`]. Kept and applied under `rich-style`
+    /// ([`crate::ops::HONOURS_TEXT_DECORATION`]); a no-op without it.
+    #[cfg_attr(not(feature = "rich-style"), allow(unused_mut))]
+    pub const fn text_decoration(mut self, v: TextDecoration) -> Self {
+        #[cfg(feature = "rich-style")]
+        {
+            self.scalars.decoration = v as u8 + 1;
+        }
+        #[cfg(not(feature = "rich-style"))]
+        let _ = v;
+        self
+    }
+
     /// How opaque the node and its subtree are, from 0.0 to 1.0 — M63/T63.4
     /// ([`Style::opacity`]). Stored as the fade [`fade_of_ratio`] gives:
     /// `round(v × 255)` of alpha, saturating, a NaN opaque. Records
@@ -3709,6 +3950,10 @@ impl Patch {
         }
         if let Some(v) = self.text_align {
             s.text_flow = s.text_flow.with_align(v);
+        }
+        // M64/T64.12: beside the alignment, in the same host byte.
+        if let Some(v) = self.scalars.text_decoration() {
+            s.text_flow = s.text_flow.with_decoration(v);
         }
         if let Some(v) = self.background_fill {
             s.background_fill = v;
@@ -4008,6 +4253,9 @@ impl Patch {
         }
         if self.scalars.box_overflow().is_some() {
             f |= Fields::BOX_OVERFLOW.0;
+        }
+        if self.scalars.text_decoration().is_some() {
+            f |= Fields::TEXT_DECORATION.0;
         }
         Fields(f)
     }

@@ -537,7 +537,7 @@ fn faded_changes_only_the_alpha_of_every_command() {
         p.rect([0.0, 0.0, 10.0, 10.0], Color(1, 2, 3, 255));
         p.rounded_rect([1.0, 1.0, 11.0, 11.0], Color(4, 5, 6, 200), 3.0);
         p.stroked_rect([2.0, 2.0, 12.0, 12.0], Color(7, 8, 9, 255), 2.0, 1.5);
-        p.text_spaced([0.0, 0.0, 40.0, 30.0], "two\nlines", 12.0, 400.0, 24, fulgurite::style::TextAlign::End, Color(4, 5, 6, 255));
+        p.text_run([0.0, 0.0, 40.0, 30.0], "two\nlines", 12.0, 400.0, 24, fulgurite::style::TextLook::from_align(fulgurite::style::TextAlign::End), Color(4, 5, 6, 255));
         // The two provided text bodies, which reach `text_spaced`.
         p.text([0.0, 0.0, 40.0, 30.0], "plain", 12.0, Color(10, 11, 12, 255));
         p.text_weighted([0.0, 0.0, 40.0, 30.0], "bold", 12.0, 700.0, Color(13, 14, 15, 99));
@@ -714,25 +714,29 @@ fn faded_forwards_bounds_deferral_and_arena_origin() {
 /// spacing; this reads the byte off the inner list. **And the alignment**
 /// (M63/T63.3), the second byte of the same body: *injection*, either
 /// forwarding `Start`: "Scaled did not forward the alignment", "Recording
-/// did not forward the alignment".
+/// did not forward the alignment". **And the decoration** (M64/T64.12),
+/// which shares the alignment's byte ([`fulgurite::style::TextLook`]) and
+/// the one body, now `text_run`: the run is sent underlined and read back.
 #[test]
 fn scaled_and_recording_forward_the_line_height() {
     use fulgurite::display::{Cmd, Color, Painter, Scaled};
     use fulgurite::retain::{Incremental, Recording};
 
-    fn pitch_of(list: &DisplayList) -> (usize, u8, fulgurite::style::TextAlign) {
-        let (lh, align) = list
+    use fulgurite::style::{TextAlign, TextDecoration, TextLook};
+    fn pitch_of(list: &DisplayList) -> (usize, u8, TextLook) {
+        let (lh, look) = list
             .cmds
             .iter()
             .find_map(|c| match c {
-                Cmd::Text { line_height, align, .. } => Some((*line_height, *align)),
+                Cmd::Text { line_height, look, .. } => Some((*line_height, *look)),
                 _ => None,
             })
             .expect("no text command reached the inner list");
-        (list.cmds.len(), lh, align)
+        (list.cmds.len(), lh, look)
     }
+    let want = TextLook::new(TextAlign::End, TextDecoration::Underline);
     let run = |p: &mut dyn Painter| {
-        p.text_spaced([1.0, 2.0, 41.0, 32.0], "two\nlines", 12.0, 400.0, 24, fulgurite::style::TextAlign::End, Color(4, 5, 6, 255));
+        p.text_run([1.0, 2.0, 41.0, 32.0], "two\nlines", 12.0, 400.0, 24, want, Color(4, 5, 6, 255));
     };
 
     let mut list = DisplayList::new();
@@ -747,17 +751,19 @@ fn scaled_and_recording_forward_the_line_height() {
     assert_eq!(size, 24.0, "Scaled did not scale the size, so the setup is not a scaled run");
     assert_eq!(lh, 24, "Scaled did not forward the line pitch (a ratio: unscaled)");
     // M63/T63.3: the alignment, which the placer applies in the scaled rect.
-    println!("Scaled at 2.0: align {align:?} (want End)");
-    assert_eq!(align, fulgurite::style::TextAlign::End, "Scaled did not forward the alignment");
+    println!("Scaled at 2.0: look {align:?} (want {want:?})");
+    assert_eq!(align.align(), TextAlign::End, "Scaled did not forward the alignment");
+    assert_eq!(align.decoration(), TextDecoration::Underline, "Scaled did not forward the decoration");
 
     let mut list = DisplayList::new();
     let mut ret = Incremental::default();
     run(&mut Recording::new(&mut list, &mut ret));
     let (n, lh, align) = pitch_of(&list);
-    println!("Recording: {n} command(s), line_height {lh} (want 24), align {align:?} (want End)");
+    println!("Recording: {n} command(s), line_height {lh} (want 24), look {align:?} (want {want:?})");
     assert_eq!(n, 1, "Recording dropped or split the run");
     assert_eq!(lh, 24, "Recording did not forward the line pitch");
-    assert_eq!(align, fulgurite::style::TextAlign::End, "Recording did not forward the alignment");
+    assert_eq!(align.align(), TextAlign::End, "Recording did not forward the alignment");
+    assert_eq!(align.decoration(), TextDecoration::Underline, "Recording did not forward the decoration");
 }
 
 /// **`Scaled` and `Recording` forward a shadow's colour and offset** —

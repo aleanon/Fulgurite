@@ -1,7 +1,7 @@
 //! **The placed-run cache** — M92/T92.82 (R-g-gpu-13).
 //!
 //! A text run's placements are a function of its text, size, weight, line
-//! pitch, alignment and wrap width, for as long as the painter's
+//! pitch, look (alignment and, M64/T64.12, decoration) and wrap width, for as long as the painter's
 //! generation stands (`TextPaint::generation`'s contract names this use).
 //! On a 1080p page of text the painter's `place` was 0.56 ms of a 1.0 ms
 //! CPU half, asked again for every run on every frame; this keeps each
@@ -18,7 +18,7 @@
 //! Bounded: once it holds more than [`CAP`] runs, the entries the last
 //! frame did not use are dropped at the start of the next.
 
-use fulgurite::style::TextAlign;
+use fulgurite::style::TextLook;
 use fulgurite::text::{Placement, TextPaint};
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
@@ -31,7 +31,7 @@ struct Entry {
     size: u32,
     weight: u32,
     line_height: u8,
-    align: TextAlign,
+    look: TextLook,
     max_w: u32,
     placements: Vec<Placement>,
     /// The frame that last used it.
@@ -71,19 +71,19 @@ impl Runs {
         size: f32,
         weight: f32,
         line_height: u8,
-        align: TextAlign,
+        look: TextLook,
         max_w: f32,
         out: &mut Vec<Placement>,
     ) -> bool {
         out.clear();
         if self.off {
-            out.extend_from_slice(paint.place(text, size, weight, line_height, align, max_w).0);
+            out.extend_from_slice(paint.place(text, size, weight, line_height, look, max_w).0);
             return true;
         }
         let (size, weight, max_w) = (size.to_bits(), weight.to_bits(), max_w.to_bits());
         let mut h = std::collections::hash_map::DefaultHasher::new();
         text.hash(&mut h);
-        (size, weight, line_height, align as u8, max_w).hash(&mut h);
+        (size, weight, line_height, look.bits(), max_w).hash(&mut h);
         let key = h.finish();
         let frame = self.frame;
         if let Some(e) = self.map.get_mut(&key) {
@@ -91,7 +91,7 @@ impl Runs {
                 && e.size == size
                 && e.weight == weight
                 && e.line_height == line_height
-                && e.align == align
+                && e.look == look
                 && e.max_w == max_w
             {
                 e.used = frame;
@@ -102,10 +102,10 @@ impl Runs {
         // A miss, or another run under the same hash: asked, and kept in
         // its place.
         let (f, w, m) = (f32::from_bits(size), f32::from_bits(weight), f32::from_bits(max_w));
-        out.extend_from_slice(paint.place(text, f, w, line_height, align, m).0);
+        out.extend_from_slice(paint.place(text, f, w, line_height, look, m).0);
         self.map.insert(
             key,
-            Entry { text: text.into(), size, weight, line_height, align, max_w, placements: out.clone(), used: frame },
+            Entry { text: text.into(), size, weight, line_height, look, max_w, placements: out.clone(), used: frame },
         );
         true
     }

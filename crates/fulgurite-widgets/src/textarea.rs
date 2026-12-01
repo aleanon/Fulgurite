@@ -132,9 +132,15 @@ pub struct TextArea<S: TextBuffer = fulgurite::text::DefaultTextStorage> {
     pad: (f32, f32),
     /// The caret's colour; the text colour when `None` — M25/T25.10.
     pub caret_color: Option<fulgurite::display::Color>,
-    /// The selection highlight's colour; `input::selection_tint` of the
-    /// text colour when `None` — M25/T25.10.
+    /// The selection highlight's colour — M25/T25.10; the palette's
+    /// `selection` role when `None` (M64/T64.12; it was
+    /// `input::selection_tint` of the text colour).
     pub selection_color: Option<fulgurite::display::Color>,
+    /// The palette's selection role, as the last layout read it
+    /// (M64/T64.12): what the highlight is when `selection_color` is
+    /// `None`. Read at layout because paint has no palette; a palette swap
+    /// re-lays the whole tree (`Host::set_palette`), so it follows.
+    theme_selection: fulgurite::display::Color,
 }
 
 /// The width a `TextArea` shapes its paragraph at: its **own** resolved
@@ -170,6 +176,7 @@ impl<S: TextBuffer> Default for TextArea<S> {
             pad: (0.0, 0.0),
             caret_color: None,
             selection_color: None,
+            theme_selection: fulgurite::style::Palette::LIGHT.selection,
         }
     }
 }
@@ -574,13 +581,13 @@ impl<S: TextBuffer> TextArea<S> {
         let lh = self.line_h;
         if cl.is_empty() || lh <= 0.0 {
             let y = inner[1] - self.scroll;
-            out.text_spaced(
+            out.text_run(
                 [inner[0], y, inner[2], y + (inner[3] - inner[1]) + self.scroll],
                 text,
                 s.font_size,
                 s.font_weight,
                 s.line_height,
-                fulgurite::style::TextAlign::Start,
+                fulgurite::style::TextLook::START,
                 s.fg,
             );
             return;
@@ -601,13 +608,13 @@ impl<S: TextBuffer> TextArea<S> {
                 // The byte goes with each line (M80/T80.2): a one-line run
                 // at a pitch sits at half-leading inside its `lh`-tall
                 // rect, which is where the caret and the selection are.
-                out.text_spaced(
+                out.text_run(
                     [inner[0], top, inner[2], top + lh],
                     run,
                     s.font_size,
                     s.font_weight,
                     s.line_height,
-                    fulgurite::style::TextAlign::Start,
+                    fulgurite::style::TextLook::START,
                     s.fg,
                 );
             }
@@ -849,6 +856,7 @@ impl<S: TextBuffer> Node for TextArea<S> {
         i: usize,
     ) -> Size {
         let me = style[i];
+        self.theme_selection = cx.palette.selection;
         if !me.visible {
             return fulgurite::ops::hide_subtree(st, i, limits, 1);
         }
@@ -994,7 +1002,7 @@ impl<S: TextBuffer> Node for TextArea<S> {
         // The selection, behind the run — same rule as `TextInput`: a
         // highlight painted after the glyphs would hide them.
         if let Some(sel) = self.selection() {
-            let tint = self.selection_color.unwrap_or_else(|| crate::input::selection_tint(s.fg));
+            let tint = self.selection_color.unwrap_or(self.theme_selection);
             self.selection_runs(&sel, |x0, x1, line| {
                 let top = inner[1] + line as f32 * self.line_h - self.scroll;
                 out.rect([inner[0] + x0, top, inner[0] + x1, top + self.line_h], tint);

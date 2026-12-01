@@ -295,7 +295,7 @@ fn every_command() -> Vec<(&'static str, fulgurite::Cmd, f32, bool)> {
         (
             // Block glyphs: `Canvas::new` has no font. 30 `H`s at 16 px.
             "Text",
-            Cmd::Text { rect: [10.0, 50.0, 190.0, 70.0], text: (0, 30), size: 16.0, weight: 400.0, line_height: 0, align: fulgurite::style::TextAlign::Start, color: ink },
+            Cmd::Text { rect: [10.0, 50.0, 190.0, 70.0], text: (0, 30), size: 16.0, weight: 400.0, line_height: 0, look: fulgurite::style::TextLook::START, color: ink },
             area([10.0, 50.0, 190.0, 70.0]),
             false,
         ),
@@ -491,8 +491,8 @@ fn inverted(c: fulgurite::Cmd) -> Option<fulgurite::Cmd> {
             Cmd::StrokedRect { rect: flip(rect), color, radius, width }
         }
         Cmd::Shadow { rect, color, radius, spread } => Cmd::Shadow { rect: flip(rect), color, radius, spread },
-        Cmd::Text { rect, text, size, weight, line_height, align, color } => {
-            Cmd::Text { rect: flip(rect), text, size, weight, line_height, align, color }
+        Cmd::Text { rect, text, size, weight, line_height, look, color } => {
+            Cmd::Text { rect: flip(rect), text, size, weight, line_height, look, color }
         }
         Cmd::Gradient { rect, stops, kind, geom, corner } => {
             Cmd::Gradient { rect: flip(rect), stops, kind, geom, corner }
@@ -578,7 +578,7 @@ fn a_text_run_is_cut_at_its_own_rect() {
         size: 16.0,
         weight: 400.0,
         line_height: 0,
-        align: fulgurite::style::TextAlign::Start,
+        look: fulgurite::style::TextLook::START,
         color: fulgurite::Color(10, 10, 10, 255),
     };
     let c = render_cmds(&[run], 64, 64);

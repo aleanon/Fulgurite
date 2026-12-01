@@ -27,6 +27,8 @@
 #title { color: $scrim; }
 #badge { background: $danger; }
 .note { border-color: $on-danger; }
+/* M64/T64.12: the selection role, named as any role is. */
+#title { background: $selection; }
 #title { cursor: default; }
 #badge { cursor: text; }
 .note { cursor: pointer; }
@@ -101,3 +103,7 @@
 /* M64/T64.11: both overflow keywords. */
 #title { overflow: visible; }
 #badge { overflow: clip; }
+/* M64/T64.12: every decoration keyword. */
+#title { text-decoration: none; }
+#badge { text-decoration: underline; }
+.note { text-decoration: line-through; }

@@ -1010,19 +1010,22 @@ impl<R: Retention> Painter for Recording<'_, R> {
     /// **So is the alignment** (M63/T63.3), for the same reason: it moves
     /// a line across a rect that does not change, and the placer keeps the
     /// moved ink inside the rect.
-    /// `text_weighted` and `text` reach this through their provided
-    /// forwards; there is no second text body here.
-    fn text_spaced(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, align: crate::style::TextAlign, color: Color) {
+    /// **And the decoration** (M64/T64.12): the whole [`crate::style::TextLook`]
+    /// byte is folded, so adding or removing an underline is damage over
+    /// the run's rect, where the placer keeps the line.
+    /// `text_weighted` and `text` reach this through their
+    /// provided forwards; there is no second text body here.
+    fn text_run(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, look: crate::style::TextLook, color: Color) {
         let mut h = h_rect(fold(0, 2), rect);
         h = fold(h, size.to_bits() as u64);
         h = fold(h, weight.to_bits() as u64);
         // One fold for both bytes (M63/T63.3): a fold of its own for the
         // alignment was most of the `grid` bench's +2.1% of instructions.
-        h = fold(h, line_height as u64 | (align as u64) << 8);
+        h = fold(h, line_height as u64 | (look.bits() as u64) << 8);
         h = h_color(h, color);
         h = fold(h, hash_bytes(s.as_bytes()));
         self.ret.observe(h, rect);
-        self.inner.text_spaced(rect, s, size, weight, line_height, align, color);
+        self.inner.text_run(rect, s, size, weight, line_height, look, color);
     }
 
     fn rounded_rect(&mut self, rect: Rect, color: Color, radius: f32) {

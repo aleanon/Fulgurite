@@ -309,22 +309,23 @@ impl<O: OverlaySink> crate::display::Painter for Deferring<'_, O> {
     fn rect(&mut self, rect: crate::display::Rect, color: crate::display::Color) {
         self.inner.rect(rect, color);
     }
-    /// The one text forward: `text_weighted` and `text` reach it through
-    /// their provided bodies (M80/T80.1), and it forwards the line pitch
-    /// through `inner.text_spaced`, never `inner.text_weighted`, which
-    /// would drop it — and the alignment with it (M63/T63.3).
+    /// The one text forward: `text_weighted` and `text`
+    /// reach it through their provided bodies (M80/T80.1), and it forwards
+    /// the line pitch through `inner.text_run`, never `inner.text_weighted`,
+    /// which would drop it — and the alignment (M63/T63.3) and the
+    /// decoration (M64/T64.12) with it.
     #[allow(clippy::too_many_arguments)]
-    fn text_spaced(
+    fn text_run(
         &mut self,
         rect: crate::display::Rect,
         s: &str,
         size: f32,
         weight: f32,
         line_height: u8,
-        align: crate::style::TextAlign,
+        look: crate::style::TextLook,
         color: crate::display::Color,
     ) {
-        self.inner.text_spaced(rect, s, size, weight, line_height, align, color);
+        self.inner.text_run(rect, s, size, weight, line_height, look, color);
     }
     fn rounded_rect(
         &mut self,

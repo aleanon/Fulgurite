@@ -18,7 +18,7 @@
 
 use fulgurite::desc::Point;
 use fulgurite::display::{Affine, Color, GradShape, ImageId, Material, PathEl, PathPaint, Painter, Rect, Stops};
-use fulgurite::style::{Fill, TextAlign};
+use fulgurite::style::{Fill, TextLook};
 
 /// The forwarder; see the module.
 pub struct Fwd<'a, P: Painter + ?Sized>(pub &'a mut P);
@@ -28,8 +28,8 @@ impl<P: Painter + ?Sized> Painter for Fwd<'_, P> {
     fn rect(&mut self, rect: Rect, color: Color) {
         self.0.rect(rect, color)
     }
-    fn text_spaced(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, align: TextAlign, color: Color) {
-        self.0.text_spaced(rect, s, size, weight, line_height, align, color)
+    fn text_run(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, look: TextLook, color: Color) {
+        self.0.text_run(rect, s, size, weight, line_height, look, color)
     }
     fn rounded_rect(&mut self, rect: Rect, color: Color, radius: f32) {
         self.0.rounded_rect(rect, color, radius)

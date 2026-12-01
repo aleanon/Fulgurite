@@ -4393,7 +4393,7 @@ mod tests {
     /// R-close-1's gate at scale 1, with the body fixed at 20 px: its
     /// wrapped lines ran past its box, retention damages only the box, so
     /// changing the text left the old lines below it on screen. A run is
-    /// clipped to its rect now, which is what `Recording::text_spaced`'s
+    /// clipped to its rect now, which is what `Recording::text_run`'s
     /// damage assumes.
     #[test]
     fn text_in_a_box_shorter_than_it_leaves_nothing_stale() {

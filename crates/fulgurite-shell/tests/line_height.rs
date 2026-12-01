@@ -73,7 +73,7 @@ fn lines_land_one_pitch_apart_and_the_box_is_n_pitches() {
 
     let mut scratch = ShapeScratch::new();
     for lh in [16u8, 24, 32] {
-        let size = font.place_run_into(&mut scratch, RUN, PX, 400.0, lh, fulgurite::style::TextAlign::Start, f32::INFINITY);
+        let size = font.place_run_into(&mut scratch, RUN, PX, 400.0, lh, fulgurite::style::TextLook::from_align(fulgurite::style::TextAlign::Start), f32::INFINITY);
         let placed = scratch.placed();
         assert_eq!(placed.len(), 2 * PER_LINE, "setup: {lh}: {} glyphs inked", placed.len());
         let pitch = lh as f32 / 16.0 * PX;
@@ -110,7 +110,7 @@ fn at_zero_the_placement_is_fontdues_own() {
     let want: Vec<_> = layout.glyphs().iter().filter(|g| g.width > 0 && g.height > 0).collect();
 
     let mut scratch = ShapeScratch::new();
-    let size = font.place_run_into(&mut scratch, RUN, PX, 400.0, 0, fulgurite::style::TextAlign::Start, f32::INFINITY);
+    let size = font.place_run_into(&mut scratch, RUN, PX, 400.0, 0, fulgurite::style::TextLook::from_align(fulgurite::style::TextAlign::Start), f32::INFINITY);
     let got = scratch.placed();
     assert_eq!(got.len(), want.len(), "setup: {} placed against fontdue's {}", got.len(), want.len());
     assert_eq!(got.len(), 2 * PER_LINE, "setup: both lines inked");
@@ -134,7 +134,7 @@ fn at_zero_the_placement_is_fontdues_own() {
 /// sizes, and return (rect, pixels).
 fn paint(font: &FontStack, text: &str, lh: u8, canvas: &mut Canvas) -> [f32; 4] {
     let mut scratch = ShapeScratch::new();
-    let size = font.place_run_into(&mut scratch, text, PX, 400.0, lh, fulgurite::style::TextAlign::Start, f32::INFINITY);
+    let size = font.place_run_into(&mut scratch, text, PX, 400.0, lh, fulgurite::style::TextLook::from_align(fulgurite::style::TextAlign::Start), f32::INFINITY);
     let rect = [20.0, 30.0, 20.0 + size.w, 30.0 + size.h];
     let mut list = DisplayList::new();
     list.text_spaced(rect, text, PX, 400.0, lh, fulgurite::style::TextAlign::Start, Color(0, 0, 0, 255));
@@ -186,10 +186,10 @@ fn below_the_faces_spacing_the_ink_stays_in_the_rect() {
     let record = |ret: &mut Incremental, text: &str| {
         let mut sink = DisplayList::new();
         let mut scratch = ShapeScratch::new();
-        let size = font.place_run_into(&mut scratch, text, PX, 400.0, lh, fulgurite::style::TextAlign::Start, f32::INFINITY);
+        let size = font.place_run_into(&mut scratch, text, PX, 400.0, lh, fulgurite::style::TextLook::from_align(fulgurite::style::TextAlign::Start), f32::INFINITY);
         {
             let mut rec = Recording::new(&mut sink, ret);
-            rec.text_spaced([20.0, 30.0, 20.0 + size.w, 30.0 + size.h], text, PX, 400.0, lh, fulgurite::style::TextAlign::Start, Color(0, 0, 0, 255));
+            rec.text_run([20.0, 30.0, 20.0 + size.w, 30.0 + size.h], text, PX, 400.0, lh, fulgurite::style::TextLook::START, Color(0, 0, 0, 255));
         }
         ret.finish()
     };
@@ -439,7 +439,7 @@ fn a_shaped_label_at_line_height_12_paints_its_second_line_one_pitch_down() {
             })
             .expect("setup: the label painted no run");
         let mut scratch = ShapeScratch::new();
-        font.place_run_into(&mut scratch, PROSE_SHAPED, size, weight, line_height, fulgurite::style::TextAlign::Start, rect[2] - rect[0]);
+        font.place_run_into(&mut scratch, PROSE_SHAPED, size, weight, line_height, fulgurite::style::TextLook::from_align(fulgurite::style::TextAlign::Start), rect[2] - rect[0]);
         let left = scratch.placed().iter().map(|p| p.x).fold(f32::INFINITY, f32::min);
         let mut starts: Vec<f32> = scratch.placed().iter().filter(|p| p.x <= left + 1.0).map(|p| p.y).collect();
         starts.sort_by(f32::total_cmp);

@@ -74,6 +74,9 @@ const SHOW_LIGHT: Palette = Palette {
     scrim: Color(0x0f, 0x17, 0x2a, 110),
     danger: Color(0xdc, 0x26, 0x26, 0xff),
     on_danger: Color(0xff, 0xff, 0xff, 0xff),
+    // M64/T64.12: the selection role, the accent at the core palettes'
+    // alpha.
+    selection: Color(0x26, 0x5c, 0xe6, 64),
 };
 
 const SHOW_DARK: Palette = Palette {
@@ -96,6 +99,7 @@ const SHOW_DARK: Palette = Palette {
     scrim: Color(0, 0, 0, 150),
     danger: Color(0xf8, 0x71, 0x71, 0xff),
     on_danger: Color(0x1a, 0x0a, 0x0a, 0xff),
+    selection: Color(0x6b, 0x98, 0xff, 64),
 };
 
 /// The palette to start in: [`SHOW_DARK`] under `FULGURITE_PALETTE=dark`.
@@ -2922,7 +2926,7 @@ mod tests {
                 let (sx, sy) = stage_origin(&h);
                 let inside = |r: &[f32; 4], x: f32, y: f32| r[0] <= x && x <= r[2] && r[1] <= y && y <= r[3];
                 for (k, cmd) in h.list.cmds.iter().enumerate() {
-                    let Cmd::Text { rect, text, size, weight, line_height: _, align: _, color } = cmd else { continue };
+                    let Cmd::Text { rect, text, size, weight, line_height: _, look: _, color } = cmd else { continue };
                     if rect[0] <= sx || rect[1] <= sy || color.3 == 0 {
                         continue;
                     }

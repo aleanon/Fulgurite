@@ -271,6 +271,7 @@ fn set(p: Patch, method: &str, v: Val) -> Patch {
         ("text_align", Val::TextAlign(a)) => p.text_align(text_align(a)),
         ("justify", Val::Justify(j)) => p.justify(justify(j)),
         ("box_overflow", Val::Overflow(o)) => p.box_overflow(box_overflow(o)),
+        ("text_decoration", Val::TextDecoration(d)) => p.text_decoration(text_decoration(d)),
         ("line_gap", Val::F32(x)) => p.line_gap(x),
         ("transition_ms", Val::Millis(x)) => p.transition_ms(x),
         ("opacity", Val::F32(x)) => p.opacity(x),
@@ -333,6 +334,15 @@ fn text_align(a: lower::TextAlign) -> TextAlign {
     }
 }
 
+fn text_decoration(d: lower::TextDecoration) -> fulgurite::style::TextDecoration {
+    use fulgurite::style::TextDecoration;
+    match d {
+        lower::TextDecoration::None => TextDecoration::None,
+        lower::TextDecoration::Underline => TextDecoration::Underline,
+        lower::TextDecoration::LineThrough => TextDecoration::LineThrough,
+    }
+}
+
 fn box_overflow(o: lower::Overflow) -> fulgurite::style::Overflow {
     use fulgurite::style::Overflow;
     match o {
@@ -366,6 +376,7 @@ fn role(r: lower::Role) -> Role {
         lower::Role::Scrim => Role::Scrim,
         lower::Role::Danger => Role::Danger,
         lower::Role::OnDanger => Role::OnDanger,
+        lower::Role::Selection => Role::Selection,
     }
 }
 

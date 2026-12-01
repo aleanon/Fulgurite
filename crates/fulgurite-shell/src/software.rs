@@ -256,7 +256,7 @@ impl TextState {
                 Cmd::Shader { rect, .. } => clip.push(*rect),
                 #[cfg(fulgurite_shader)]
                 Cmd::ShaderEnd => clip.pop(),
-                Cmd::Text { rect, text, size, weight, line_height, align, .. } => {
+                Cmd::Text { rect, text, size, weight, line_height, look, .. } => {
                     // Culled on the bare rect, as the raster loop culls it:
                     // a run is drawn clipped to its rect (M91, R-close-2).
                     if clipped(*rect, clip.as_slice()).is_none() {
@@ -271,7 +271,7 @@ impl TextState {
                         *size,
                         *weight,
                         *line_height,
-                        *align,
+                        *look,
                         rect[2] - rect[0],
                     );
                     for p in &self.kept.placed[start as usize..end as usize] {
@@ -283,7 +283,10 @@ impl TextState {
                         // Only a glyph that meets the clip, and its run's
                         // own rect (R-close-2), is rasterised (R8-F3's
                         // out-of-clip half, T50.2).
-                        if clipped([pen.x, gy, pen.x + pen.w as f32, gy + p.h as f32], clip.with(*rect).as_slice()).is_some() {
+                        // A decoration is filled, not rasterised (M64/T64.12).
+                        if p.key.face != fulgurite::text::DECORATION
+                            && clipped([pen.x, gy, pen.x + pen.w as f32, gy + p.h as f32], clip.with(*rect).as_slice()).is_some()
+                        {
                             self.cache.fill(&*paint, pen.key);
                         }
                     }
@@ -373,6 +376,13 @@ impl Surface<'_> {
             let Some(r) = clipped([gx, gy, gx + pen.w as f32, gy + p.h as f32], clip) else {
                 continue;
             };
+            // **A decoration is a solid rect** (M64/T64.12,
+            // `text::DECORATION`): filled in the run's colour, never looked
+            // up as a glyph.
+            if p.key.face == fulgurite::text::DECORATION {
+                self.fill(r, color);
+                continue;
+            }
             match text.cache.get(pen.key) {
                 Some((cov, w, h)) => self.blit_glyph(cov, w, h, gx, gy, r, color),
                 None => self.draw_uncached(paint, pen.key, gx, gy, r, color),
@@ -1591,7 +1601,7 @@ impl Surface<'_> {
                 // `line_height` reaches the glyphs through `prepare`, which
                 // shaped this run already; the block-glyph path below draws
                 // one line and has no pitch to apply.
-                Cmd::Text { rect, text, size, weight, line_height: _, align: _, color } => {
+                Cmd::Text { rect, text, size, weight, line_height: _, look: _, color } => {
                     // Cull the run before shaping it.
                     //
                     // Every other arm of this match tests `clipped` first

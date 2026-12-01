@@ -324,6 +324,8 @@ pub enum Val {
     Justify(Justify),
     /// `overflow` — M64/T64.11.
     Overflow(Overflow),
+    /// `text-decoration` — M64/T64.12.
+    TextDecoration(TextDecoration),
     /// `transition-duration` — M86/T86.1: whole milliseconds, a multiple
     /// of 10 from 0 to 2,550, for `Patch::transition_ms`.
     Millis(u16),
@@ -460,7 +462,15 @@ mirror!(
         Scrim = "scrim",
         Danger = "danger",
         OnDanger = "on-danger",
+        Selection = "selection",
     }
+);
+
+mirror!(
+    /// `fulgurite::style::TextDecoration` — M64/T64.12, CSS's
+    /// `text-decoration` line keywords: `overline`, `blink`, a colour, a
+    /// style or a thickness are refused for their value.
+    TextDecoration { None = "none", Underline = "underline", LineThrough = "line-through" }
 );
 
 /// What a declaration's value must be.
@@ -515,6 +525,8 @@ pub enum Takes {
     /// `visible` or `clip` — M64/T64.11, CSS's `overflow`. Not
     /// [`Takes::Overflow`], which is `text-overflow`'s.
     BoxOverflow,
+    /// `none`, `underline` or `line-through` — M64/T64.12.
+    TextDecoration,
     /// The gap between a flow's lines — M64/T64.9: a whole number of px
     /// from 0 to 254, which is what the core stores
     /// (`fulgurite::style::LineGap`); a fraction, a negative value or one
@@ -578,6 +590,7 @@ impl Takes {
             Takes::TextAlign => "`start`, `center` or `end`",
             Takes::Justify => "`start`, `center`, `end`, `space-between`, `space-around` or `space-evenly`",
             Takes::BoxOverflow => "`visible` or `clip`",
+            Takes::TextDecoration => "`none`, `underline` or `line-through`",
             Takes::LineGap => "a whole number of px from 0 to 254, like `12px`",
             Takes::Bool => "`true` or `false`",
             Takes::Millis => "a duration in ms, a multiple of 10 from 0 to 2550, like `150ms` or `0.15s`",
@@ -675,6 +688,9 @@ pub const PROPERTIES: &[Property] = &[
     // M63/T63.3: CSS's name, per line inside the text's box; `Label` reads
     // it, and the sheet lint reports it on any other kind.
     Property { name: "text-align", setter: "text_align", role_setter: None, takes: Takes::TextAlign },
+    // M64/T64.12: CSS's name and its line keywords; `Label` reads it, and
+    // the renderer draws the line at the face's own position.
+    Property { name: "text-decoration", setter: "text_decoration", role_setter: None, takes: Takes::TextDecoration },
     // M86/T86.1: CSS's name. One duration for hover, press and the focus
     // ring alike; there is no `transition-property` or timing function.
     Property { name: "transition-duration", setter: "transition_ms", role_setter: None, takes: Takes::Millis },
@@ -750,6 +766,11 @@ pub const ALIASES: &[(&str, Alias)] = &[
     // Lumen's `mix-blend-mode → blend-mode`; neither exists here.
     ("mix-blend-mode", Alias::Missing("v1 has no blend mode")),
     ("blend-mode", Alias::Missing("v1 has no blend mode")),
+    // M64/T64.12: a palette carries the selection's colour, not a node.
+    (
+        "selection-color",
+        Alias::Missing("a selection's colour is the palette's: set `selection` in an `@theme` block, like `@theme light { selection: #2f6bff40; }`"),
+    ),
 ];
 
 impl Alias {
@@ -2046,6 +2067,7 @@ fn typed(takes: Takes, v: &Value) -> Option<Val> {
         Takes::TextAlign => keyword(v).and_then(TextAlign::from_keyword).map(Val::TextAlign),
         Takes::Justify => keyword(v).and_then(Justify::from_keyword).map(Val::Justify),
         Takes::BoxOverflow => keyword(v).and_then(Overflow::from_keyword).map(Val::Overflow),
+        Takes::TextDecoration => keyword(v).and_then(TextDecoration::from_keyword).map(Val::TextDecoration),
         Takes::LineGap => {
             let p = px(v)?;
             (p.fract() == 0.0 && (0.0..=254.0).contains(&p)).then_some(Val::F32(p))

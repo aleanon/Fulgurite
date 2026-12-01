@@ -42,13 +42,13 @@ struct Boxes(Vec<Placement>);
 
 impl TextPaint for Boxes {
     /// One line, so it is aligned whole (M63/T63.3, `text::align_line`).
-    fn place(&mut self, text: &str, px: f32, _weight: f32, _line_height: u8, align: fulgurite::style::TextAlign, max_w: f32) -> (&[Placement], Size) {
+    fn place(&mut self, text: &str, px: f32, _weight: f32, _line_height: u8, look: fulgurite::style::TextLook, max_w: f32) -> (&[Placement], Size) {
         self.0.clear();
         for (i, c) in text.chars().enumerate() {
             let key = GlyphKey { px_bits: px.to_bits(), index: c as u16, face: 0, phase: 0 };
             self.0.push(Placement { key, x: i as f32 * 7.0, y: 0.0, w: 6, h: 8 });
         }
-        fulgurite::text::align_line(&mut self.0, align, max_w);
+        fulgurite::text::align_line(&mut self.0, look.align(), max_w);
         (&self.0, Size { w: self.0.len() as f32 * 7.0, h: 8.0 })
     }
     fn coverage(&self, key: GlyphKey, f: &mut dyn FnMut(u32, u32, &[u8])) {

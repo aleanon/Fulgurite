@@ -58,8 +58,14 @@ pub struct Selectable<S: TextStorage = &'static str> {
     /// The text and its layout. Public, as on every wrapper here; a text
     /// set through it directly is caught by the label's dirty bit.
     pub label: Label<S>,
-    /// The highlight's colour; [`tint_of`] the text colour when `None`.
+    /// The highlight's colour; the palette's `selection` role when `None`
+    /// (M64/T64.12; it was [`tint_of`] the text colour).
     pub selection_color: Option<Color>,
+    /// The palette's selection role, as the last layout read it
+    /// (M64/T64.12): what the highlight is when `selection_color` is
+    /// `None`. Read at layout because paint has no palette; a palette swap
+    /// re-lays the whole tree (`Host::set_palette`), so it follows.
+    theme_selection: Color,
     /// The shown text's clusters, shaped against the room the label wraps
     /// in, so a cluster's `line` is the painted run's line.
     clusters: Vec<Cluster>,
@@ -89,6 +95,7 @@ impl<S: TextStorage> Selectable<S> {
         Selectable {
             label: Label::new(text),
             selection_color: None,
+            theme_selection: fulgurite::style::Palette::LIGHT.selection,
             clusters: Vec::new(),
             line_ends: Vec::new(),
             shaped: None,
@@ -193,8 +200,10 @@ impl<S: TextStorage> Selectable<S> {
     }
 }
 
-/// The highlight when none is set: [`crate::input::selection_tint`]'s
-/// colour (the text's own) at **40** alpha, not its 64.
+/// A highlight derived from the text colour: [`crate::input::selection_tint`]'s
+/// colour (the text's own) at **40** alpha, not its 64. **No longer the
+/// default** since M64/T64.12, which is the palette's `selection` role; kept
+/// for an application that sets `selection_color` to it.
 ///
 /// Measured, not chosen: at 64 the showcase's dark palette put this
 /// widget's text at **3.62:1** over its own tint, under AA's 4.5, in
@@ -277,6 +286,7 @@ impl<S: TextStorage> Node for Selectable<S> {
         // text set straight through `label` of the same length is still a
         // new text.
         let dirty = self.label.text.is_dirty();
+        self.theme_selection = cx.palette.selection;
         let size = self.label.layout(cx, limits, style, st, i);
         let s = &style[i];
         self.pad = (s.padding.left, s.padding.top);
@@ -353,13 +363,13 @@ impl<S: TextStorage> Node for Selectable<S> {
             let r = fulgurite::ops::rect_of(s);
             let (ox, oy) = (r[0] + s.pad.0, r[1] + s.pad.1);
             let (pitch, top) = self.rows;
-            let tint = self.selection_color.unwrap_or_else(|| tint_of(s.fg));
+            let tint = self.selection_color.unwrap_or(self.theme_selection);
             self.tint_rows(sel, |x0, x1, line| {
                 let y = oy + top + line as f32 * pitch;
                 out.rect([ox + x0, y, ox + x1, y + pitch], tint);
             });
         }
-        self.label.paint_run(st, i, out, fulgurite::style::TextAlign::Start);
+        self.label.paint_run(st, i, out, fulgurite::style::TextLook::START);
     }
 
     /// Press, drag, double and triple press, Ctrl+A, and a lost focus.

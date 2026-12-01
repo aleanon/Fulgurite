@@ -279,7 +279,7 @@ impl<S: TextStorage> Node for VectorText<S> {
         let content = [r[0] + p.0, r[1] + p.1, r[2] - p.2, r[3] - p.3];
         if !m.drawn {
             // The fallback: the string, axis-aligned, in a box its own size.
-            out.text_spaced(content, self.text.as_ref(), s.font_size, s.font_weight, 0, fulgurite::style::TextAlign::Start, s.fg);
+            out.text_run(content, self.text.as_ref(), s.font_size, s.font_weight, 0, fulgurite::style::TextLook::START, s.fg);
             return;
         }
         let (cx, cy) = ((content[0] + content[2]) / 2.0, (content[1] + content[3]) / 2.0);

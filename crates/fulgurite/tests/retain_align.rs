@@ -30,7 +30,7 @@ impl Painter for Null {
         &[]
     }
     fn rect(&mut self, _: Rect, _: Color) {}
-    fn text_spaced(&mut self, _: Rect, _: &str, _: f32, _: f32, _: u8, _: fulgurite::style::TextAlign, _: Color) {}
+    fn text_run(&mut self, _: Rect, _: &str, _: f32, _: f32, _: u8, _: fulgurite::style::TextLook, _: Color) {}
     fn rounded_rect(&mut self, _: Rect, _: Color, _: f32) {}
     fn shadow(&mut self, _: Rect, _: f32, _: f32, _: Option<fulgurite::desc::Point>, _: fulgurite::display::Color) {}
     fn stroked_rect(&mut self, _: Rect, _: Color, _: f32, _: f32) {}
@@ -193,7 +193,7 @@ fn a_line_height_change_damages_the_run() {
             for r in chrome() {
                 rec.rect(r, Color(r[0] as u8, r[1] as u8, r[2] as u8, 255));
             }
-            rec.text_spaced(rect, "two\nlines", 14.0, 400.0, lh, fulgurite::style::TextAlign::Start, Color(0, 0, 0, 255));
+            rec.text_run(rect, "two\nlines", 14.0, 400.0, lh, fulgurite::style::TextLook::START, Color(0, 0, 0, 255));
         }
         ret.finish()
     }
@@ -233,7 +233,7 @@ fn an_alignment_change_damages_the_run() {
             for r in chrome() {
                 rec.rect(r, Color(r[0] as u8, r[1] as u8, r[2] as u8, 255));
             }
-            rec.text_spaced(rect, "two\nlines", 14.0, 400.0, 0, align, Color(0, 0, 0, 255));
+            rec.text_run(rect, "two\nlines", 14.0, 400.0, 0, fulgurite::style::TextLook::from_align(align), Color(0, 0, 0, 255));
         }
         ret.finish()
     }

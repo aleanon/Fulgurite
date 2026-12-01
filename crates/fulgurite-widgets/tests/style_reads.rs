@@ -143,6 +143,9 @@ fn patch_for(name: &str) -> Patch {
         // M64/T64.11: a derived container's paint pushes a clip around its
         // children, which changes the list whether or not anything escapes.
         "box_overflow" => p.box_overflow(fulgurite::style::Overflow::Clip),
+        // M64/T64.12: the run's look byte, which a `Label` hands its
+        // painter, so the command differs whether or not a face draws it.
+        "text_decoration" => p.text_decoration(fulgurite::style::TextDecoration::Underline),
         other => panic!("no probe value for field {other}"),
     }
 }

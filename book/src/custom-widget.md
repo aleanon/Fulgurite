@@ -318,8 +318,8 @@ about *provided* trait methods.
 Several of `Painter`'s methods are provided: `line`, `gradient`,
 `image` and `glass` have default bodies that degrade to a simpler
 command, and `text` forwards to `text_weighted`, which forwards to the
-required `text_spaced` (a forward to a required method on the same
-painter drops nothing, so it is the safe kind). Those defaults
+required `text_run` (a forward to a required method on the same painter
+drops nothing, so it is the safe kind). Those defaults
 are written for a **leaf** implementor — a rasteriser that only knows how
 to fill rectangles.
 

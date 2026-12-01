@@ -394,7 +394,7 @@ fn words(p: &mut dyn Painter) {
     p.text([4.0, 2.0, 156.0, 22.0], "Volume 42%", FACE.px, INK);
     p.text([4.0, 22.0, 156.0, 46.0], "Embedded", 18.0, RED);
     p.text([4.0, 48.0, 84.0, 118.0], "wrapped over several lines, here", 12.0, INK);
-    p.text_spaced([88.0, 48.0, 156.0, 118.0], "one\ntwo", FACE.px, 400.0, 28, fulgurite::style::TextAlign::Start, GLAZE);
+    p.text_run([88.0, 48.0, 156.0, 118.0], "one\ntwo", FACE.px, 400.0, 28, fulgurite::style::TextLook::from_align(fulgurite::style::TextAlign::Start), GLAZE);
     p.push_clip([100.0, 0.0, 130.0, 12.0]);
     p.text([96.0, 0.0, 160.0, 20.0], "clipped", FACE.px, INK);
     p.pop_clip();
@@ -476,7 +476,7 @@ fn an_aligned_run_is_drawn_as_the_desktop_draws_it() {
     let rects = [(TextAlign::End, [10.0f32, 4.0, 150.0, 56.0]), (TextAlign::Center, [10.0, 60.0, 150.0, 112.0])];
     let words = |p: &mut dyn Painter| {
         for (a, r) in rects {
-            p.text_spaced(r, "one\ntwo three", FACE.px, 400.0, 0, a, INK);
+            p.text_run(r, "one\ntwo three", FACE.px, 400.0, 0, fulgurite::style::TextLook::from_align(a), INK);
         }
     };
     let faces = || Faces::new(vec![FACE]);

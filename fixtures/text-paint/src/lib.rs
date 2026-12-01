@@ -78,11 +78,11 @@ impl TextPaint for BakedPaint {
     /// `TextPaint` lends a slice, which a painter with no allocator
     /// cannot. A device draws the same placements as they arrive
     /// (`fulgurite_device::Band::baked`).
-    fn place(&mut self, text: &str, px: f32, weight: f32, line_height: u8, align: fulgurite::style::TextAlign, max_w: f32) -> (&[Placement], Size) {
+    fn place(&mut self, text: &str, px: f32, weight: f32, line_height: u8, look: fulgurite::style::TextLook, max_w: f32) -> (&[Placement], Size) {
         let face = self.faces.current();
         self.placed.clear();
         let placed = &mut self.placed;
-        let size = face.place(text, px, weight, line_height, align, max_w, &mut |p: &Placement| placed.push(*p));
+        let size = face.place(text, px, weight, line_height, look.align(), max_w, &mut |p: &Placement| placed.push(*p));
         (&self.placed, size)
     }
 

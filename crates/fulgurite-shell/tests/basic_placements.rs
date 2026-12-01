@@ -96,9 +96,9 @@ fn fold_scale(font: &FontStack, scratch: &mut ShapeScratch, scale: f32) -> (u64,
         for &px in &SIZES {
             for &w in &WEIGHTS {
                 let px = px * scale;
-                let free = font.place_run_into(scratch, t, px, w, 0, fulgurite::style::TextAlign::Start, f32::INFINITY);
+                let free = font.place_run_into(scratch, t, px, w, 0, fulgurite::style::TextLook::START, f32::INFINITY);
                 for max_w in [f32::INFINITY, (free.w * 0.6).floor()] {
-                    let size = font.place_run_into(scratch, t, px, w, 0, fulgurite::style::TextAlign::Start, max_w);
+                    let size = font.place_run_into(scratch, t, px, w, 0, fulgurite::style::TextLook::START, max_w);
                     wrapped += usize::from(size.h > free.h);
                     h.u64(px.to_bits() as u64);
                     h.u64(scratch.placed().len() as u64);
@@ -191,7 +191,7 @@ fn every_corpus_placement_carries_its_runs_key() {
             for &px in &SIZES {
                 for &w in &WEIGHTS {
                     let px = px * scale;
-                    font.place_run_into(&mut scratch, t, px, w, 0, fulgurite::style::TextAlign::Start, f32::INFINITY);
+                    font.place_run_into(&mut scratch, t, px, w, 0, fulgurite::style::TextLook::START, f32::INFINITY);
                     let face = u8::from(w >= 700.0);
                     for p in scratch.placed() {
                         let k = p.key;
@@ -253,7 +253,7 @@ fn a_complex_stack_places_runs_with_nothing_to_shape_as_basic_does() {
     // A mixed paragraph, as the runs a label row paints.
     let runs = ["Taj Mahal, ", "\u{5e9}\u{5dc}\u{5d5}\u{5dd} \u{5e2}\u{5d5}\u{5dc}\u{5dd}", " quay j"];
     let place = |font: &FontStack, scratch: &mut ShapeScratch, t: &str| -> Vec<(u16, u32, u32)> {
-        font.place_run_into(scratch, t, 16.0, 400.0, 0, fulgurite::style::TextAlign::Start, f32::INFINITY);
+        font.place_run_into(scratch, t, 16.0, 400.0, 0, fulgurite::style::TextLook::START, f32::INFINITY);
         scratch.placed().iter().map(|p| (p.key.index, p.x.to_bits(), p.y.to_bits())).collect()
     };
     let mut b = ShapeScratch::new();

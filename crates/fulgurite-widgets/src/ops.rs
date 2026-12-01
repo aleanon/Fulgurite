@@ -41,7 +41,7 @@ use fulgurite::widget::{Node, Widget};
 /// **It reads `Style::line_height`** (M80/T80.2): at 0 it measures and
 /// paints at the face's own spacing, as it always did; set, it measures
 /// `lines × pitch` (`fulgurite::cx::measure_spaced`) and hands the byte
-/// to `Painter::text_spaced`, so the renderer places the lines on the same
+/// to `Painter::text_run`, so the renderer places the lines on the same
 /// pitch the box was measured at.
 ///
 /// **It reads `Style::text_flow`'s overflow** (M80/T80.3): under `Clip` or `Ellipsis`
@@ -56,6 +56,11 @@ use fulgurite::widget::{Node, Widget};
 /// box). `observe` still publishes the whole text: a reader is not short
 /// of room. **Without an allocator it reads every mode as `Wrap`** (K80b's
 /// fallback; see `measure_label`).
+///
+/// **It reads `Style::text_flow`'s decoration** (M64/T64.12), where the
+/// build keeps one: a line under or through each line of its ink, drawn by
+/// the renderer at the face's own position from the look byte it hands
+/// over unread. A cut line keeps it on both its runs.
 pub struct Label<S: TextStorage = &'static str> {
     pub text: Dirty<S>,
     measure: Measured,
@@ -331,11 +336,14 @@ impl<S: TextStorage> Label<S> {
 
     /// The label's run, inside its padding box — the second half of
     /// [`Node::paint`] (see [`Label::paint_ground`]), its lines placed by
-    /// `align`: [`NodeState::text_align`] for a `Label` (M63/T63.3), and
-    /// `Start` for `Selectable`, whose selection rows are measured from
-    /// each line's start and whose seed does not declare the field.
+    /// `look`: [`NodeState::text_look`] for a `Label` (M63/T63.3, and its
+    /// decoration since M64/T64.12), and [`TextLook::START`] for
+    /// `Selectable`, whose selection rows are measured from each line's
+    /// start and whose seed declares neither field.
+    ///
+    /// [`TextLook::START`]: fulgurite::style::TextLook::START
     #[inline]
-    pub(crate) fn paint_run(&self, st: &[NodeState], i: usize, out: &mut dyn Painter, align: fulgurite::style::TextAlign) {
+    pub(crate) fn paint_run(&self, st: &[NodeState], i: usize, out: &mut dyn Painter, look: fulgurite::style::TextLook) {
         let r = rect_of(&st[i]);
         // Text sits inside the padding box; `layout` sized the node to
         // include it. At the pitch `record_painted` stamped (M80/T80.2):
@@ -352,21 +360,23 @@ impl<S: TextStorage> Label<S> {
         let (px, wt, lh, fg) = (st[i].font_size, st[i].font_weight, st[i].line_height, st[i].fg);
         let (end, mark) = self.fit();
         if end == u32::MAX {
-            out.text_spaced(content, t, px, wt, lh, align, fg);
+            // The look unread (M64/T64.12): the alignment and the decoration
+            // are one raw byte the renderer decodes.
+            out.text_run(content, t, px, wt, lh, look, fg);
             return;
         }
         // A cut line fills its room to within one grapheme, so it is placed
-        // at the start whatever `align` says: the prefix and the `…` are two
-        // runs, and aligning each in its own rect would move the prefix over
-        // the mark.
-        let start = fulgurite::style::TextAlign::Start;
+        // at the start whatever the alignment says: the prefix and the `…`
+        // are two runs, and aligning each in its own rect would move the
+        // prefix over the mark. The decoration is kept, on both.
+        let start = look.with_align(fulgurite::style::TextAlign::Start);
         // `get`, not an index: a reload restores the text without the dirty
         // bit, and a cut from the old text must not panic before the next
         // layout recomputes it.
         let (at, mark) = cut_places(mark);
-        out.text_spaced([content[0] + at, content[1], content[2], content[3]], t.get(..end as usize).unwrap_or(""), px, wt, lh, start, fg);
+        out.text_run([content[0] + at, content[1], content[2], content[3]], t.get(..end as usize).unwrap_or(""), px, wt, lh, start, fg);
         if let Some(m) = mark {
-            out.text_spaced([content[0] + m, content[1], content[2], content[3]], crate::fit::ELLIPSIS, px, wt, lh, start, fg);
+            out.text_run([content[0] + m, content[1], content[2], content[3]], crate::fit::ELLIPSIS, px, wt, lh, start, fg);
         }
     }
 
@@ -427,7 +437,7 @@ impl<S: TextStorage> Widget for Label<S> {
             fulgurite::style::Fields::HOVER_DIM,
             fulgurite::style::Fields::TRANSITION,
             fulgurite::style::Fields::LINE_HEIGHT,
-        ]).union(LABEL_OVERFLOW).union(LABEL_ALIGN)).with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Text))];
+        ]).union(LABEL_OVERFLOW).union(LABEL_ALIGN).union(fulgurite::style::Fields::TEXT_DECORATION_HONOURED)).with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Text))];
 }
 
 impl<S: TextStorage> Node for Label<S> {
@@ -511,7 +521,7 @@ impl<S: TextStorage> Node for Label<S> {
     }
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
         self.paint_ground(st, i, out);
-        self.paint_run(st, i, out, st[i].text_align);
+        self.paint_run(st, i, out, st[i].text_look);
     }
     fulgurite::leaf_common!(Label<S>, 0);
 

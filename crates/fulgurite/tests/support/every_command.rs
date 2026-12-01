@@ -47,8 +47,10 @@ pub fn paint(p: &mut dyn Painter) {
     p.glass([0.0, 0.0, 10.0, 10.0], 4.0, Material::FROSTED);
     // M80/T80.1: the required text body, with a line pitch a wrong forward
     // (through `inner.text_weighted`) would drop — and an alignment that is
-    // not `Start` (M63/T63.3), which it would drop too.
-    p.text_spaced([0.0, 0.0, 40.0, 30.0], "two\nlines", 12.0, 400.0, 24, fulgurite::style::TextAlign::End, Color(4, 5, 6, 255));
+    // not `Start` (M63/T63.3), which it would drop too, and a decoration
+    // (M64/T64.12), which shares the alignment's byte.
+    let look = fulgurite::style::TextLook::new(fulgurite::style::TextAlign::End, fulgurite::style::TextDecoration::Underline);
+    p.text_run([0.0, 0.0, 40.0, 30.0], "two\nlines", 12.0, 400.0, 24, look, Color(4, 5, 6, 255));
     // M63/T63.6: a required method whose colour and offset are its own
     // parameters, so a forward that dropped either (the old hard-coded 30%
     // black, or the drop) changes the stream.
@@ -123,7 +125,7 @@ impl Painter for Surfaced {
         &[]
     }
     fn rect(&mut self, _: Rect, _: Color) {}
-    fn text_spaced(&mut self, _: Rect, _: &str, _: f32, _: f32, _: u8, _: fulgurite::style::TextAlign, _: Color) {}
+    fn text_run(&mut self, _: Rect, _: &str, _: f32, _: f32, _: u8, _: fulgurite::style::TextLook, _: Color) {}
     fn rounded_rect(&mut self, _: Rect, _: Color, _: f32) {}
     fn shadow(&mut self, _: Rect, _: f32, _: f32, _: Option<Point>, _: Color) {}
     fn stroked_rect(&mut self, _: Rect, _: Color, _: f32, _: f32) {}

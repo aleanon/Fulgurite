@@ -799,6 +799,15 @@ moves to the core beside the placement type, since the phase is in
 `GlyphKey` already. `GlyphId` goes: a key plus the generation says what
 it said.
 
+**AMENDED 2026-12-01 (M64/T64.12):** `place` also takes the run's
+`style::TextLook` (its alignment since M63/T63.3, and now a decoration),
+and a decoration is one more placement per inked line, whose key's `face`
+is `text::DECORATION`: a solid rect a renderer fills in the run's colour,
+at the face's underline or strikeout figures (`text::decoration_of`,
+`text::DecorationMetrics`). No method was added, so every cache that keeps
+a run's placements keeps its decoration, and a renderer that does not know
+the face asks `coverage` for it and draws nothing.
+
 `Backend::set_font` and `BackendTarget::font` take the fonts object of
 section 4. `Canvas` and the GPU renderer hold a boxed text painter.
 

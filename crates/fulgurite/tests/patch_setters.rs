@@ -14,7 +14,7 @@
 //!    not zero, which is the only base an unconditional write of an unset
 //!    `0.0` can show on ([`bases`]);
 //! 2. [`Patch::fields`] reports exactly its [`Fields`] bit — every one of
-//!    the 28 a patch can set (`Fields::EACH`) is covered by at least one
+//!    the 29 a patch can set (`Fields::EACH`) is covered by at least one
 //!    row;
 //! 3. of the eight [`Scalars`] reads, exactly its own answers `Some`, with
 //!    the value it was given (and none, for a setter outside the eight).
@@ -178,6 +178,8 @@ fn rows() -> Vec<Row> {
         row("align_self", p.align_self(Align::End), Fields::ALIGN_SELF, honoured(fulgurite::ops::HONOURS_ALIGN_SELF, &["arrange"]), None),
         // M64/T64.11: byte A's bit 6, stored under `rich-style` alone.
         row("box_overflow", p.box_overflow(fulgurite::style::Overflow::Clip), Fields::BOX_OVERFLOW, honoured(opacity, &["arrange"]), None),
+        // M64/T64.12: beside the alignment in `text_flow`'s host byte.
+        row("text_decoration", p.text_decoration(fulgurite::style::TextDecoration::Underline), Fields::TEXT_DECORATION, honoured(opacity, &["text_flow"]), None),
         // `disabled` has no `Fields` bit: every kind refuses input the same
         // way, so the sheet lint has nothing to judge (M57/A16).
         row("disabled", p.disabled(true), Fields::NONE, &["disabled"], None),
@@ -235,7 +237,7 @@ fn every_setter_changes_its_own_field_and_sets_its_own_bit() {
             failures.push(format!("{}: the scalars it sets are {set:?}, expected {want:?}", r.setter));
         }
     }
-    // Every bit a patch can set: `Fields`' 28 entries, without `NONE`,
+    // Every bit a patch can set: `Fields`' 29 entries, without `NONE`,
     // `ALL` and the two `*_HONOURED` bits, which only a seed carries.
     let settable = Fields::of(&[
         Fields::WIDTH,
@@ -266,6 +268,7 @@ fn every_setter_changes_its_own_field_and_sets_its_own_bit() {
         Fields::LINE_GAP,
         Fields::ALIGN_SELF,
         Fields::BOX_OVERFLOW,
+        Fields::TEXT_DECORATION,
     ]);
     println!(
         "{} setters; Fields bits covered {} of {} settable; Scalars {} B; Patch {} B",
@@ -275,7 +278,7 @@ fn every_setter_changes_its_own_field_and_sets_its_own_bit() {
         std::mem::size_of::<Scalars>(),
         std::mem::size_of::<Patch>(),
     );
-    assert_eq!(settable.names().count(), 28, "Fields gained or lost a settable entry: add its setter's row");
+    assert_eq!(settable.names().count(), 29, "Fields gained or lost a settable entry: add its setter's row");
     // And the list is `Fields::EACH`, so a bit added there is a bit
     // added here (M64/T64.9: the count above was a second hand-kept list).
     let each = Fields::EACH.iter().fold(Fields::NONE, |a, (f, _)| a.union(*f));

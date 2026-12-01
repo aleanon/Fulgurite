@@ -23,7 +23,7 @@ with the load they were read at, and are not judged.
 | K64.1 | `size_of::<Style>()`, `NodeState`, `Patch`, `crates/fulgurite/tests/cursor.rs` (`k64_1_m64_keeps_m63s_struct_bounds`) | `Style` 108 B host / 104 B target, `NodeState` 96 B, `Patch` 168 B on a 64-bit host (Q3), **140 B since T64.1** | `Style` **108 B** (106 used), `NodeState` **96 B** (95 used), `Patch` **168 B**; 19.9 KB per 100 nodes (D4: 24 KB). After T64.1: `Patch` **140 B** (§6) | at every bound |
 | K64.2 | instructions a tree that uses none of a task's properties executes, per arm | ≤ **+2%** | §3: every arm's count at `5f7ee17d` and `8bcc4e2c`, and each moves under T63.0's injection | baselines recorded |
 | K64.3 | each firmware's `.text` Δ for a host-only task | ≤ **16 B**; headline within 1%; cascade delta ≤ 2,304 B; K4 550 B; stack 4,096 B | §2 | baselines recorded |
-| K4 | `firmware_interactive`'s `.text` Δ per task, `just firmware-delta <parent>` | **550 B** | T64.0: **+0**; T64.1: **−26**; T64.2: **+0**; T64.3: **+0**; T64.4: **+0**; T64.5: **+0**; T64.6: **+0** (§11); T64.7: **+0** (§12); T64.8: **+0** (§13); T64.9: **+2** (§14); T64.10: **+0** (§15); T64.11: **+0** (§16) | holds |
+| K4 | `firmware_interactive`'s `.text` Δ per task, `just firmware-delta <parent>` | **550 B** | T64.0: **+0**; T64.1: **−26**; T64.2: **+0**; T64.3: **+0**; T64.4: **+0**; T64.5: **+0**; T64.6: **+0** (§11); T64.7: **+0** (§12); T64.8: **+0** (§13); T64.9: **+2** (§14); T64.10: **+0** (§15); T64.11: **+0** (§16); T64.12: **−4** (§17) | holds |
 | K64.4 | a sheet using none of a task's syntax: every firmware's `.text` and `.rodata` (`just firmware-delta <parent>`, `scripts/check_lss_parity.sh`); `include_lss!`'s warm build cost (`scripts/lss_build_cost.sh`, `docs/results-lss.md` K2) | byte-identical; **< 100 ms** | T64.2: every firmware **+0**, `.lss` and hand sheets identical; K2 tally **+8 ms**, showcase **+58 ms** (§7). T64.3: the same, K2 **−14** / **+72 ms** (§8). T64.4: the same, K2 **+9** / **+51 ms** (§9). T64.5: the same, K2 **+20** / **+74 ms** (§10). T64.7: the same, K2 **−4** / **+69 ms** (§12). T64.8 (no syntax, but the tree check meets a dynamic name): every firmware **+0**; K2 fired at **+105** / **+88 ms** on two readings of the first build, **−8** / **+60 ms** after one recovery (§13) | **holds** after one recovery |
 | K62.1 (T64.5) | a sheet with no important rule cascades as it did: `cascade`'s four simple rows, instructions against the parent (`ce82fcab`) | flat (`docs/plan-lss-selectors.md` §5) | every row within **175** instructions of its parent (§10) | **holds** |
 | K64.2 (T64.6) | instructions on every T64.0 arm, none of which names `:disabled` or `:readonly`, against the parent (`d39cf1e2`) | ≤ **+2%** | first build: `cascade` `k62.2` **+4.21%** (fired); after one recovery **+0.47%**, every other arm within ±0.0003% (§11) | **holds** after one recovery |
@@ -41,6 +41,8 @@ with the load they were read at, and are not judged.
 | K64.1, K64.3 (T64.10) | the struct sizes; each firmware's `.text` Δ; `just stack` | as above | `Style` 108 B (108 used), `NodeState` 96 B, `Patch` 140 B (byte A's and `Scalars`' bits 3–5); every firmware **+0** `.text` and `.rodata`; stack unchanged (§15) | **hold** |
 | K64.2 (T64.11) | instructions on every T64.0 arm, none of which sets an `overflow`, against the parent (`37f85101`, T64.10) | ≤ **+2%** | `cascade` `k62.2` **+1.39%**; `crossover` +0.31–0.96%, `appearance` +0.85%, `grid` +0.40% (§16) | **holds** |
 | K64.1, K64.3 (T64.11) | the struct sizes; each firmware's `.text` Δ; `just stack` | as above | `Style` 108 B (108 used), `NodeState` 96 B, `Patch` 140 B (byte A's bit 6, `Scalars`' bits 6–7, `paint_mix` bit 24); first build `firmware_interactive` **+24** (fired), after one recovery every firmware **+0** `.text` and `.rodata`; stack unchanged (§16) | **hold** after one recovery |
+| K64.2 (T64.12) | instructions on every T64.0 arm, none of which sets a decoration, against the parent (`df404b27`, T64.11) | ≤ **+2%** | first build `appearance` +1.64%, `crossover` +1.38–1.56% (under the bound; the same cause as K64.3's); shipped: `k62.2` **+0.22%**, every other arm −0.13% to +0.0000% (§17) | **holds** |
+| K64.1, K64.3 (T64.12) | the struct sizes; each firmware's `.text` Δ; `just stack` | as above | `Style` 108 B, `NodeState` 96 B, `Patch` 140 B (`Scalars`' last byte); first build +36 to +90 B (fired), after a second shape +12 to +20 B (fired), after the third every firmware **−4 to +4** `.text`, `.rodata` +8; stack unchanged (§17) | **hold** after two recoveries |
 | K64.8 | T64.1: `cascade` `k62.2` instructions against its parent (`8bcc4e2c`), and `firmware_cascade`'s delta over the paint-only firmware | ≤ **+2%**; ≤ **2,304 B** | **−1.94%** (38.7201 → 37.9679 G); delta **2,212 B** (2,258 at the base) | **holds** (§6) |
 
 ## 2. T64.0 — the firmware baselines
@@ -758,4 +760,83 @@ again under the opt-in `opacity` in `dev-shape`, whose fade stamp shares the
 word; `style_reads.rs` measures the bit; `patch_setters.rs`; the `.lss`
 crate's `t64_11_overflow_lowers`; `lss_parity`'s every-variant sheet): their
 injections and the red each printed are the plan's T64.11 entry.
+
+## 17. T64.12 — `text-decoration`, and the selection role
+
+A `Label`'s `text-decoration: none | underline | line-through`
+(`style::TextDecoration`) rides in the alignment's host byte
+(`style::TextLook`: bits 0–1 the alignment, 2–3 the decoration), copied raw
+into `NodeState::text_look` and handed unread to `Painter::text_run`, the
+required text body (it was `text_spaced`, which took a `TextAlign`). The
+renderer's `TextPaint` adds one `text::DECORATION` placement per inked line,
+at the face's `post`/`OS/2` figures (`text::DecorationMetrics`, read once
+when the shell's stack is built), which the software canvas and the GPU
+fill in the run's colour. The palette gained a `selection` role (each core
+palette's `accent` at alpha 64), the highlight of `TextInput`, `TextArea`
+and `Selectable` when their own `selection_color` is unset. No struct
+grows: `Style` 108 B, `NodeState` 96 B, `Patch` 140 B (the decoration plus
+one in `Scalars`' last byte of padding); `TextInput`'s copy of the role is
+`std`-only, so the firmware's `Ui` stays 1,184 B.
+
+**K64.2 on the counters: holds.** §3's method and commands, two runs a
+build, the parent `df404b27` (T64.11; its binaries are §16's shipped
+column):
+
+| row | parent (min) | first build | shipped | Δ shipped |
+|---|---:|---:|---:|---:|
+| `crossover` `10/static` | 7,661,765,046 | 7,773,765,059 | 7,653,765,052 | −0.10% |
+| `crossover` `either45/static` | 9,320,766,000 | 9,449,766,003 | 9,311,766,000 | −0.10% |
+| `crossover` `1k/static` | 19,090,571,269 | 19,367,321,267 | 19,070,321,246 | −0.11% |
+| `crossover` `1k/wrap+grid+stack` | 17,910,280,490 | 18,188,880,505 | 17,886,480,490 | −0.13% |
+| `grid`, 20,001 forced `mark_all` frames | 38,239,502,182 | 38,451,011,631 | 38,198,187,814 | −0.11% |
+| `cascade` `k62.2 Named10 111 simple` | 39,424,347,800 | 39,608,986,895 | 39,512,075,955 | **+0.22%** |
+| `appearance` `1k-toggles/still` | 8,033,497,177 | 8,165,498,199 | 8,033,498,201 | +0.0000% |
+| `appearance` `1k-toggles/hover` | 8,035,477,176 | 8,167,478,195 | 8,035,478,188 | +0.0000% |
+
+The first build read +1.38% to +1.64% on every layout and paint arm (under
+the bound). Its cause was K64.3's below, `NodeState`'s layout: the shipped
+build differs from it in the byte's type (and in the trait's provided
+method, which these arms never call), and reads flat. `k62.2` pays
+`Patch::apply_to`'s one more read per applied rule.
+
+**K64.3: fired twice, holds after two recoveries.** `just firmware-delta
+df404b27`, `size` profile:
+
+| build | `firmware` | `_interactive` | `_bind` | `_cascade` | `_timer` | `_partial` |
+|---|---:|---:|---:|---:|---:|---:|
+| first | +40 | +36 | +40 | +40 | +40 | **+90** |
+| a required `text_run` only, no provided `text_spaced` | +16 | +12 | +16 | +16 | +16 | **+20** |
+| `TextLook` with a niche (shipped) | **+0** | **−4** | **+0** | **+0** | **+0** | **+4** |
+
+`.rodata` +12 (first), +8 (the other two) on every binary, printed. The
+symbol diffs (`llvm-nm -S`, hashes stripped) named two causes. **The first
+build's `TextInput` also kept the role**, 4 B more of the firmware `Ui`
+than the fixture's assert allows (1,184 B), so it did not build at all
+until that copy went behind `std`. Then: **a provided `text_spaced`
+forwarding to the required `text_run`** is a body in every painter's vtable
+(+24 B in `firmware`, +56 B in `firmware_partial`, called by nothing there),
+so the trait has `text_run` alone and a caller with an alignment passes
+`TextLook::from_align`; `DisplayList::text_spaced` stays, inherent. And
+**`ops::record_painted` +16 B on every firmware**: `TextLook` as a bare
+`u8` has no niche where the `TextAlign` it replaced in `NodeState` had one,
+and rustc orders one-byte fields by the values they leave unused (M63's
+finding, `docs/results-style-capabilities.md`), so the struct's order
+moved; the byte is an enum of its sixteen patterns now, and the order is
+the parent's. `scripts/check_text.sh` green; `just stack` unchanged.
+
+**The face's figures, against what is painted** (the pinned DejaVu Sans,
+32 px, scales 1 and 2): each stroke's top row lands 0.25–0.44 px from the
+baseline plus the face's offset (bound 1), its thickness is the face's
+rounded (the underline 1 row at 1x and 3 at 2x, the strikeout 2 and 3), and
+it spans each line's ink to within a pixel (`crates/fulgurite-shell/tests/text_decoration.rs` prints every
+line). **The text seam had no underline metrics** (fontdue reads neither
+table), which is why the shell's stack reads them with ttf-parser once, and
+why `TextPaint` did not gain a method: a decoration is a placement.
+
+**The gates** (`text_decoration.rs` in the shell; `svg.rs`'s
+`a_decoration_is_written_as_text_decoration`; the GPU's
+`a_decoration_reaches_both_backends`, run on the RTX 4070; `overlay.rs`'s
+wrappers; `wire.rs`; `style_reads.rs`; `patch_setters.rs`; the `.lss`
+gates): their injections and the red each printed are the plan's T64.12
+entry.
 
