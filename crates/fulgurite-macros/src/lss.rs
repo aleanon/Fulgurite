@@ -48,7 +48,7 @@ use quote::{quote, quote_spanned};
 use syn::parse::{Parse, ParseStream};
 use syn::{LitStr, Token, Type};
 
-use fulgurite_lss::lower::{Edges, FillEntry, Length, Rule, Shape, Theme, Val};
+use fulgurite_lss::lower::{Edges, FillEntry, Length, Media, Query, Rule, Scheme, Shape, Theme, Val};
 use fulgurite_lss::ast::{Combinator, Part};
 
 /// `Tree, "path"`, an optional `, sheet`, and an optional
@@ -153,7 +153,7 @@ pub(crate) fn expand(input: Ts2, invoker: Option<std::path::PathBuf>) -> Ts2 {
     let absolute = std::fs::canonicalize(&path).unwrap_or(path);
     let absolute = absolute.to_string_lossy().into_owned();
     let rules: Vec<Ts2> = rules.iter().map(|r| rule(r)).collect();
-    let checks = tree_checks(&args.tree, &sheet, &shown, span);
+    let checks = tree_checks(&args.tree, sheet.all_rules(), &shown, span);
     // Every path below names the core `::fulgurite`; with `crate = path`
     // given, that path stands in its place, by the rewrite the derives
     // use (`in_crate`). The tree checks' error messages are string
@@ -173,6 +173,96 @@ pub(crate) fn expand(input: Ts2, invoker: Option<std::path::PathBuf>) -> Ts2 {
         }},
         args.krate.as_ref(),
     )
+}
+
+/// **`include_lss_media!(Tree, "app.lss" [, sheet] [, crate = path])`** —
+/// M64/T64.7: the file's top-level `@media` blocks, then those of `@sheet
+/// sheet` when one is named, as a `&'static [Media]` for `Program::media`,
+/// each `Media::new(&[MediaQuery::ALL.min_width(..)…], &[Rule::new(..)…])`.
+/// `include_lss!` with the same arguments emits the rules the blocks are
+/// composed with; neither emits the other's. The blocks' `#id`s and
+/// `.class`es are checked against the tree as `include_lss!`'s are, and the
+/// file is tracked the same way. A file with no `@media` is the empty list.
+pub(crate) fn expand_media(input: Ts2, invoker: Option<std::path::PathBuf>) -> Ts2 {
+    let args: Args = match syn::parse2(input) {
+        Ok(a) => a,
+        Err(e) => return e.to_compile_error(),
+    };
+    let written = args.path.value();
+    let span = args.path.span();
+    let base = invoker
+        .as_deref()
+        .and_then(|f| f.parent())
+        .map(|d| d.to_path_buf())
+        .or_else(|| std::env::var_os("CARGO_MANIFEST_DIR").map(Into::into))
+        .unwrap_or_default();
+    let path = base.join(&written);
+    let src = match std::fs::read_to_string(&path) {
+        Ok(s) => s,
+        Err(e) => {
+            let msg = format!(
+                "include_lss_media!: cannot read `{written}` ({}): {e} -- the path is relative to the file \
+                 that invokes the macro",
+                path.display()
+            );
+            return errors_in_place(vec![(span, msg)]);
+        }
+    };
+    let shown = shown_path(&path);
+    let sheet = match fulgurite_lss::compile(&src) {
+        Ok(s) => s,
+        Err(errors) => return errors_in_place(errors.iter().map(|e| (span, e.at(&shown))).collect()),
+    };
+    let block = args.sheet.as_ref().map(|i| i.to_string());
+    let media = match sheet.select_media(block.as_deref()) {
+        Ok(m) => m,
+        Err(msg) => {
+            let at = args.sheet.as_ref().map_or(span, |i| i.span());
+            return errors_in_place(vec![(at, format!("include_lss_media!: {shown}: {msg}"))]);
+        }
+    };
+    let absolute = std::fs::canonicalize(&path).unwrap_or(path);
+    let absolute = absolute.to_string_lossy().into_owned();
+    let checks = tree_checks(&args.tree, media.iter().flat_map(|m| m.rules.iter()), &shown, span);
+    let blocks = media.iter().map(|m| media_block(m));
+    crate::in_crate(
+        quote! {{
+            const _: &[u8] = ::core::include_bytes!(#absolute);
+            #(#checks)*
+            const __FULGURITE_MEDIA: &[::fulgurite::style::Media] = &[#(#blocks),*];
+            __FULGURITE_MEDIA
+        }},
+        args.krate.as_ref(),
+    )
+}
+
+/// `Media::new(&[queries], &[rules])`, each query `MediaQuery::ALL` with
+/// only the bounds it sets.
+fn media_block(m: &Media) -> Ts2 {
+    let queries = m.any.iter().map(|q| {
+        let mut calls = Vec::new();
+        for (name, v, unset) in [
+            ("min_width", q.min_width, Query::ALL.min_width),
+            ("max_width", q.max_width, Query::ALL.max_width),
+            ("min_height", q.min_height, Query::ALL.min_height),
+            ("max_height", q.max_height, Query::ALL.max_height),
+            ("min_scale", q.min_scale, Query::ALL.min_scale),
+            ("max_scale", q.max_scale, Query::ALL.max_scale),
+        ] {
+            if v != unset {
+                let m = syn::Ident::new(name, Span::call_site());
+                let l = f32_lit(v);
+                calls.push(quote!(.#m(#l)));
+            }
+        }
+        if q.scheme != Scheme::Any {
+            let s = variant(quote!(Scheme), q.scheme.variant());
+            calls.push(quote!(.scheme(#s)));
+        }
+        quote!(::fulgurite::style::MediaQuery::ALL #(#calls)*)
+    });
+    let rules = m.rules.iter().map(rule);
+    quote!(::fulgurite::style::Media::new(&[#(#queries),*], &[#(#rules),*]))
 }
 
 /// `"path", theme` and an optional `, crate = path` — `include_lss_theme!`.
@@ -436,12 +526,12 @@ fn shown_path(path: &std::path::Path) -> String {
 /// `W1010` at run time (`fulgurite-agent`'s `tests/lss_kind.rs` pins
 /// that), and checking it here would need a `const KIND` on `Widget` —
 /// the plan's §4 says why that is its own change.
-fn tree_checks(tree: &Type, sheet: &fulgurite_lss::Sheet, written: &str, span: Span) -> Vec<Ts2> {
+fn tree_checks<'r>(tree: &Type, rules: impl Iterator<Item = &'r Rule>, written: &str, span: Span) -> Vec<Ts2> {
     let tree_name = quote!(#tree).to_string().replace(' ', "");
     let table = quote_spanned!(span=> <#tree as ::fulgurite::widget::Widget>::SUB_TABLE);
     let mut seen: Vec<(bool, &str, bool)> = Vec::new();
     let mut out = Vec::new();
-    for r in sheet.all_rules() {
+    for r in rules {
         // **A state rule's names must be on the main table** (M62/T62.7a,
         // `docs/lss-selectors-decision.md` §3.3): a row template's style is
         // every row's, so the arena cascade meets no state, and a state rule

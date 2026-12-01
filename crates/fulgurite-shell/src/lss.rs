@@ -157,6 +157,56 @@ pub fn load_fills_str(file: &str, src: &str) -> Result<Vec<fulgurite::style::Fil
         .collect())
 }
 
+/// One `@media` block read at run time — M64/T64.7: what
+/// `include_lss_media!` emits as a `fulgurite::style::Media`, as owned
+/// values, for the parity gate. A window's media blocks are the ones its
+/// build compiled in (`Program::media`): a live window re-reads its
+/// top-level rules from the file, and not its media blocks
+/// (`docs/plan-lss-parity.md` T64.7).
+#[derive(Clone, Debug, PartialEq)]
+pub struct MediaBlock {
+    pub any: Vec<style::MediaQuery>,
+    pub rules: Vec<Rule>,
+}
+
+impl PartialEq<style::Media> for MediaBlock {
+    fn eq(&self, m: &style::Media) -> bool {
+        self.any == m.any && self.rules == m.rules
+    }
+}
+
+/// The file's `@media` blocks, the top level's and then `@sheet block`'s
+/// when one is named — `include_lss_media!(Tree, path, block)`, as values.
+/// `file` is only for the messages.
+pub fn load_media_str(file: &str, src: &str, block: Option<&str>) -> Result<Vec<MediaBlock>, LssError> {
+    let sheet = fulgurite_lss::compile(src)
+        .map_err(|errors| LssError { messages: errors.iter().map(|e| e.at(file)).collect() })?;
+    let media = sheet.select_media(block).map_err(|m| LssError { messages: vec![format!("{file}: {m}")] })?;
+    Ok(media
+        .into_iter()
+        .map(|m| MediaBlock {
+            any: m
+                .any
+                .iter()
+                .map(|q| style::MediaQuery {
+                    min_width: q.min_width,
+                    max_width: q.max_width,
+                    min_height: q.min_height,
+                    max_height: q.max_height,
+                    min_scale: q.min_scale,
+                    max_scale: q.max_scale,
+                    scheme: match q.scheme {
+                        lower::Scheme::Any => style::Scheme::Any,
+                        lower::Scheme::Light => style::Scheme::Light,
+                        lower::Scheme::Dark => style::Scheme::Dark,
+                    },
+                })
+                .collect(),
+            rules: m.rules.iter().map(rule).collect(),
+        })
+        .collect())
+}
+
 fn rule(r: &lower::Rule) -> Rule {
     let selector = match r.selector.simple() {
         Some(Part::Id(s)) => Selector::Id(intern(s)),

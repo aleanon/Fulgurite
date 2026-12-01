@@ -23,12 +23,14 @@ with the load they were read at, and are not judged.
 | K64.1 | `size_of::<Style>()`, `NodeState`, `Patch`, `crates/fulgurite/tests/cursor.rs` (`k64_1_m64_keeps_m63s_struct_bounds`) | `Style` 108 B host / 104 B target, `NodeState` 96 B, `Patch` 168 B on a 64-bit host (Q3), **140 B since T64.1** | `Style` **108 B** (106 used), `NodeState` **96 B** (95 used), `Patch` **168 B**; 19.9 KB per 100 nodes (D4: 24 KB). After T64.1: `Patch` **140 B** (§6) | at every bound |
 | K64.2 | instructions a tree that uses none of a task's properties executes, per arm | ≤ **+2%** | §3: every arm's count at `5f7ee17d` and `8bcc4e2c`, and each moves under T63.0's injection | baselines recorded |
 | K64.3 | each firmware's `.text` Δ for a host-only task | ≤ **16 B**; headline within 1%; cascade delta ≤ 2,304 B; K4 550 B; stack 4,096 B | §2 | baselines recorded |
-| K4 | `firmware_interactive`'s `.text` Δ per task, `just firmware-delta <parent>` | **550 B** | T64.0: **+0**; T64.1: **−26**; T64.2: **+0**; T64.3: **+0**; T64.4: **+0**; T64.5: **+0**; T64.6: **+0** (§11) | holds |
-| K64.4 | a sheet using none of a task's syntax: every firmware's `.text` and `.rodata` (`just firmware-delta <parent>`, `scripts/check_lss_parity.sh`); `include_lss!`'s warm build cost (`scripts/lss_build_cost.sh`, `docs/results-lss.md` K2) | byte-identical; **< 100 ms** | T64.2: every firmware **+0**, `.lss` and hand sheets identical; K2 tally **+8 ms**, showcase **+58 ms** (§7). T64.3: the same, K2 **−14** / **+72 ms** (§8). T64.4: the same, K2 **+9** / **+51 ms** (§9). T64.5: the same, K2 **+20** / **+74 ms** (§10) | **holds** |
+| K4 | `firmware_interactive`'s `.text` Δ per task, `just firmware-delta <parent>` | **550 B** | T64.0: **+0**; T64.1: **−26**; T64.2: **+0**; T64.3: **+0**; T64.4: **+0**; T64.5: **+0**; T64.6: **+0** (§11); T64.7: **+0** (§12) | holds |
+| K64.4 | a sheet using none of a task's syntax: every firmware's `.text` and `.rodata` (`just firmware-delta <parent>`, `scripts/check_lss_parity.sh`); `include_lss!`'s warm build cost (`scripts/lss_build_cost.sh`, `docs/results-lss.md` K2) | byte-identical; **< 100 ms** | T64.2: every firmware **+0**, `.lss` and hand sheets identical; K2 tally **+8 ms**, showcase **+58 ms** (§7). T64.3: the same, K2 **−14** / **+72 ms** (§8). T64.4: the same, K2 **+9** / **+51 ms** (§9). T64.5: the same, K2 **+20** / **+74 ms** (§10). T64.7: the same, K2 **−4** / **+69 ms** (§12) | **holds** |
 | K62.1 (T64.5) | a sheet with no important rule cascades as it did: `cascade`'s four simple rows, instructions against the parent (`ce82fcab`) | flat (`docs/plan-lss-selectors.md` §5) | every row within **175** instructions of its parent (§10) | **holds** |
 | K64.2 (T64.6) | instructions on every T64.0 arm, none of which names `:disabled` or `:readonly`, against the parent (`d39cf1e2`) | ≤ **+2%** | first build: `cascade` `k62.2` **+4.21%** (fired); after one recovery **+0.47%**, every other arm within ±0.0003% (§11) | **holds** after one recovery |
 | K64.5 (T64.6) | widget-state re-cascades, counted (`tests/shadow.rs`, `a_disabled_and_a_readonly_rule_…`) | a pump with nothing changed re-cascades 0 nodes; a `read_only` flip the field alone | 0 nodes on every unchanged pump; a flip **1 root, 1 node**; opening a disclosure 1 root, 3 nodes (its subtree) | **holds** |
 | K64.6 (T64.6) | instructions per frame that flips `:disabled`, against the same frame with no state rule (the showcase's Accordion, `k64_6`) | ≤ **1.5×** | **1.211×** (the widget-state re-cascade alone 1.149×) (§11) | **holds** |
+| K64.5 (T64.7) | whole-tree cascades a host runs, counted (`Host::sheet_cascades`; `tests/lss_media.rs`, `tests/alloc_gate.rs`) | a resize inside a band, or a theme event that changes nothing: 0 nodes; a crossing: one cascade of the tree | **0** on every non-crossing resize and repeated theme event; a crossing (resize, scale or theme) **1 sheet, 3 nodes** (the whole tree); six resizes inside a band **0 allocations, 0 frees** (§12) | **holds** |
+| K64.2 (T64.7) | instructions on every T64.0 arm, none of which has a media block, against the parent (`3b70388e`) | ≤ **+2%** | every arm within **+0.006%** (`grid` +2.25 M of 38.01 G; the rest within 60 instructions) (§12) | **holds** |
 | K64.8 | T64.1: `cascade` `k62.2` instructions against its parent (`8bcc4e2c`), and `firmware_cascade`'s delta over the paint-only firmware | ≤ **+2%**; ≤ **2,304 B** | **−1.94%** (38.7201 → 37.9679 G); delta **2,212 B** (2,258 at the base) | **holds** (§6) |
 
 ## 2. T64.0 — the firmware baselines
@@ -407,3 +409,57 @@ widget-state re-cascade M62/T62.7b already had, and the second walk adds
 1.054× over it. Each arm asserts, on its first two frames, that the press
 moved the sections and the arm's rules followed them, and prints how many
 widget-state roots it re-cascaded (0, 400 and 400 over 200 frames).
+
+## 12. T64.7 — `@media`
+
+A media block lowers to its queries and its rules
+(`style::Media`); a host composes the rules of the blocks that match its
+window with its sheet into one sorted `SheetBuf`, and only when the set
+that matches changes.
+
+**The firmware** (`just firmware-delta 3b70388e`, `size` profile): all six
+binaries **+0** on `.text` and `.rodata` (`firmware` 17,126, `firmware_interactive`
+35,596, `firmware_bind` 21,730, `firmware_cascade` 19,338, `firmware_timer`
+20,886, `firmware_partial` 38,026); `check_lss_parity.sh` identical on all
+six; `scripts/check_text.sh` green. No firmware names a media type, and
+`SheetBuf::compose` is `alloc`'s.
+
+**K64.5, counted** (`crates/fulgurite-shell/tests/lss_media.rs`, under
+`Boundaries<16>` and `Everything`, a tree of 3 nodes): every resize that
+crosses no breakpoint (550 x 300, 800 x 290, 390 x 280) and a second theme
+event that changes nothing cascade **0** sheets and **0** nodes; every
+crossing (a resize over 600 px, under 400 px and back, `scale 2`, a theme
+event each way) cascades **1 sheet, 3 nodes**. `tests/alloc_gate.rs`: six
+resizes and the frames after them inside a band where a block matches,
+**0 allocations, 0 frees, 0 nodes cascaded**; the crossing printed beside
+them allocates nothing either (the composed sheet's buffer already holds
+the rules).
+
+**K64.2 on the counters: holds** (not T64.7's kill, read because a host's
+pump now tests one more flag). §3's method and commands, two runs a build,
+the parent `3b70388e` (T64.6) in a worktree:
+
+| row | parent (min) | T64.7 (min) | Δ |
+|---|---:|---:|---:|
+| `crossover` `10/static` | 7,607,727,749 | 7,607,727,765 | +16 |
+| `crossover` `either45/static` | 9,184,728,694 | 9,184,728,748 | +54 |
+| `crossover` `1k/static` | 18,831,783,918 | 18,831,783,970 | +52 |
+| `crossover` `1k/wrap+grid+stack` | 17,884,893,194 | 17,884,893,247 | +53 |
+| `grid`, 20,001 forced `mark_all` frames | 38,011,529,660 | 38,013,783,066 | **+0.0059%** |
+| `cascade` `k62.2 Named10 111 simple` | 38,146,223,151 | 38,146,223,154 | +3 |
+| `appearance` `1k-toggles/still` | 7,933,497,256 | 7,933,497,239 | −17 |
+| `appearance` `1k-toggles/hover` | 7,935,477,217 | 7,935,477,256 | +39 |
+
+`grid` pumps a `Host`, whose after-update hook now tests whether a theme
+event left the queries to ask: about 113 instructions a frame.
+
+**K2** (`just bench-lock ./scripts/lss_build_cost.sh 8`, 2026-12-01; load
+3.50 before, 2.33 after, "quiet"):
+
+| crate | hand | const | macro | `include_lss!` adds | of which checks | of which the macro |
+|---|---:|---:|---:|---:|---:|---:|
+| tally (30 checks) | 480 (448–506) | 468 (448–490) | 476 (467–494) | **−4** | −11 | +7 |
+| showcase (58 checks) | 1,479 (1,443–1,503) | 1,538 (1,512–1,606) | 1,548 (1,509–1,575) | **+69** | +59 | +10 |
+
+**K2 holds.** Neither sheet has a media block; a sheet without one pays a
+scan of its items.

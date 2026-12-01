@@ -249,9 +249,11 @@ stale, but the *shape* of the gap is unchanged. Present in
   colour, `text-align` and `opacity`, with `margin` and `opacity` applied
   only under their opt-in features (`docs/plan-style-capabilities.md`,
   `docs/results-style-capabilities.md`). What is still Lumen's alone:
-  `@media`, `@keyframes`, run-time classes, `:selected`, `:mixed` and
-  per-row states, and transforms — each a named compile error here, and
-  listed for M64 (`docs/plan-style-capabilities.md` §6).
+  `@keyframes`, run-time classes, `:selected`, `:mixed` and per-row
+  states, container queries and pointer or platform media queries, and
+  transforms — each a named compile error here, and listed for M64
+  (`docs/plan-style-capabilities.md` §6). M64/T64.7 added `@media` on the
+  window's size, scale and theme (`docs/results-lss-parity.md` §12).
 - **Platform shells**: `lumen-shell-web`, `lumen-shell-android`,
   `lumen-shell-ios`. fulgurite is desktop-only, plus a `no_std` core
   with no driver.

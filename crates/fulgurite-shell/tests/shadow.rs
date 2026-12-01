@@ -618,3 +618,67 @@ fn a_disabled_and_a_readonly_rule_apply_on_their_frame_under_both_strategies() {
     assert!(r.compared > 0, "the shadow oracle never ran");
     assert!(r.first.is_none(), "a `:disabled`/`:readonly` session diverged: {:?} {named:?}", r.first);
 }
+
+// ---------------------------------------------------------------------
+// M64/T64.7 (`docs/plan-lss-parity.md`): `@media`, judged by the oracle
+// on every bounded frame, and read on every frame of both strategies,
+// because the oracle lays out again under the frame's own styles and so
+// cannot see a cascade that lagged (T64.6's finding). Crossing a
+// breakpoint composes the matching blocks with the sheet and cascades on
+// that frame; a resize that crosses none cascades nothing. A theme event
+// moves no size, so only the re-cascade's own mark lays the node out
+// again, and the oracle names the node when that mark is skipped.
+
+const MEDIA_WIDE: fulgurite::Color = fulgurite::Color(30, 120, 30, 255);
+
+fn media_session<I: fulgurite::invalidate::Invalidation + Default>(strategy: &str) -> fulgurite_shell::Shadow {
+    use fulgurite::style::{Length, Media, MediaQuery};
+    use fulgurite::style::Scheme;
+    const WIDE: &[Media] = &[
+        Media::new(
+            &[MediaQuery::ALL.min_width(400.0)],
+            &[Rule::new(Selector::Id("title"), Patch::new().color(MEDIA_WIDE).width(Length::Fixed(240.0)))],
+        ),
+        Media::new(&[MediaQuery::ALL.scheme(Scheme::Dark)], &[Rule::new(Selector::Id("title"), Patch::new().font_size(22.0))]),
+    ];
+    let mut h: Host<App, Incremental, I> = Host::new(App::default(), 300, 200);
+    h.set_media(WIDE);
+    h.set_stylesheet(&[Rule::new(Selector::Id("title"), Patch::new().width(Length::Fixed(120.0)))]);
+    h.pump();
+    h.pump();
+    let title = fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, "title").unwrap();
+    for (w, wide) in [(350, false), (500, true), (450, true), (380, false), (600, true)] {
+        let before = h.sheet_cascades();
+        h.resize(w, 200);
+        h.pump();
+        let cascaded = h.sheet_cascades().nodes - before.nodes;
+        let (style, state) = (h.styles[title].color, h.states[title].fg);
+        println!("{strategy}: width {w}: cascaded {cascaded} nodes, title style {style:?} painted {state:?}");
+        assert_eq!(style == MEDIA_WIDE, wide, "{strategy}: width {w}: the cascade did not follow the breakpoint");
+        assert_eq!(state, style, "{strategy}: width {w}: the frame painted another colour than the cascade left");
+        h.pump();
+    }
+    // A theme event moves no size, so nothing but the re-cascade's own
+    // mark lays the title out again: the case the oracle can judge.
+    for dark in [true, false] {
+        h.post(Event::Theme { dark });
+        h.pump();
+        let (style, state) = (h.styles[title].font_size, h.states[title].font_size);
+        println!("{strategy}: dark {dark}: title style font size {style} painted {state}");
+        assert_eq!(style == 22.0, dark, "{strategy}: dark {dark}: the cascade did not follow the theme");
+        h.pump();
+    }
+    h.shadow_report()
+}
+
+#[test]
+fn a_media_breakpoint_restyles_on_its_frame_under_both_strategies() {
+    let every = media_session::<fulgurite::invalidate::Everything>("Everything");
+    println!("Everything: the oracle compared {} frames (it judges bounded frames only)", every.compared);
+    let table = <Ui as Widget>::SUB_TABLE;
+    let r = media_session::<Boundaries<16>>("Boundaries");
+    let named = r.first.map(|d| (d.node, table[d.node as usize].wid, d.field));
+    println!("Boundaries: compared {} frames ({} skipped), first divergence {:?} {named:?}", r.compared, r.skipped, r.first);
+    assert!(r.compared > 0, "the shadow oracle never ran");
+    assert!(r.first.is_none(), "an `@media` session diverged: {:?} {named:?}", r.first);
+}

@@ -1100,6 +1100,17 @@ set `disabled` (`Stylesheet::new` panics, the lowering refuses), it stands
 in the subject only, and both states need `alloc`. The second walk is out
 of line, because inlined it cost every cascade (`docs/results-lss-parity.md`
 §11).
+**AMENDED 2026-12-01 (M64/T64.7):** `@media` blocks are sheets a host
+includes or not. Each lowers to `style::Media` — queries, any of which may
+match, each inclusive bounds on the window's logical width and height, its
+scale and the last theme event's scheme — and its rules; a host composes the
+rules of the blocks that match with its sheet into one sorted `SheetBuf`
+(`SheetBuf::compose`), media rules after the sheet's, and does so only when
+the set that matches changes (a resize, a scale change, a theme event), then
+cascades the whole tree once. A resize that crosses no breakpoint cascades
+nothing and allocates nothing (`docs/results-lss-parity.md` §12). No pointer
+or platform query, and no container query (plan §4). A live window keeps the
+media blocks its build compiled in.
 
 **DECIDED 2026-09-24 (M36): a panic is caught, located and survived in
 development builds.** One guard, `Host::guard`, covers every path that

@@ -232,6 +232,51 @@ fn a_frame_carrying_a_state_change_allocates_nothing() {
     );
 }
 
+/// **M64/T64.7: a resize that crosses no `@media` breakpoint allocates
+/// nothing** (`docs/plan-lss-parity.md`). The host asks each block's query
+/// against the new window and finds the same blocks matching, so it
+/// composes nothing and cascades nothing (`tests/lss_media.rs` counts the
+/// cascades); a crossing composes into the buffer the sheet already has.
+/// Warmed at every width first, so a crossing's own growth is behind it;
+/// then each resize and the frame after it, inside one band, and a
+/// crossing measured beside them for the print.
+#[test]
+fn a_resize_that_crosses_no_media_breakpoint_allocates_nothing() {
+    use fulgurite::style::{Media, MediaQuery, Patch, Rule, Selector};
+    const MEDIA: &[Media] = &[
+        Media::new(&[MediaQuery::ALL.min_width(400.0)], &[Rule::new(Selector::Any, Patch::new().spacing(2.0))]),
+        Media::new(&[MediaQuery::ALL.max_width(300.0), MediaQuery::ALL.min_scale(2.0)], &[Rule::new(Selector::Any, Patch::new().spacing(1.0))]),
+    ];
+    let mut host: Host<_, Incremental> = Host::new(PlainApp::default(), 320, 200);
+    host.set_media(MEDIA);
+    host.set_stylesheet(&[Rule::new(Selector::Any, Patch::new().spacing(3.0))]);
+    for w in [280, 350, 450, 350, 280, 450] {
+        host.resize(w, 200);
+        for _ in 0..3 {
+            host.pump();
+        }
+    }
+    let before = (counters(), host.sheet_cascades());
+    // Inside 400.. with a block matching: an evaluation that kept the
+    // matches in a list would allocate here, and not in a band where none
+    // matches (the first version of this gate measured 300..400, where an
+    // injected `Vec` of matches stayed empty and the gate green).
+    for w in [420, 460, 480, 430, 410, 490] {
+        host.resize(w, 200);
+        host.pump();
+    }
+    let after = (counters(), host.sheet_cascades());
+    let (a, f) = (after.0 .0 - before.0 .0, after.0 .1 - before.0 .1);
+    let cascaded = after.1.nodes - before.1.nodes;
+    let crossing = counters();
+    host.resize(350, 200);
+    host.pump();
+    let crossed = (counters().0 - crossing.0, counters().1 - crossing.1);
+    println!("six resizes inside 400.. (block 0 matching): allocs {a} frees {f}, {cascaded} nodes cascaded; one crossing: {crossed:?}");
+    assert_eq!(cascaded, 0, "a resize inside one band cascaded {cascaded} nodes");
+    assert_eq!((a, f), (0, 0), "a resize that crosses no breakpoint: allocs {a} frees {f}");
+}
+
 #[test]
 fn a_frame_holding_every_hatch_allocates_nothing() {
     let mut app = HatchApp::default();

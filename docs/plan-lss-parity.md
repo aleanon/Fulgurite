@@ -1,6 +1,6 @@
 # M64 — `.lss` parity: the last step towards Lumen's feature set
 
-> **The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2, T64.3 and T64.4 built 2026-12-01, K64.4 holding (§7–§9 there); T64.5 built 2026-12-01, K64.4 and K62.1 holding (§10 there); T64.6 built 2026-12-01, K64.2 holding after one recovery, K64.5 and K64.6 holding (§11 there). Written 2026-11-28 against `38b68627`**, on the
+> **The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2, T64.3 and T64.4 built 2026-12-01, K64.4 holding (§7–§9 there); T64.5 built 2026-12-01, K64.4 and K62.1 holding (§10 there); T64.6 built 2026-12-01, K64.2 holding after one recovery, K64.5 and K64.6 holding (§11 there); T64.7 built 2026-12-01, K64.5 holding (§12 there). Written 2026-11-28 against `38b68627`**, on the
 > owner's request of the same day, after M62 (`docs/plan-lss-selectors.md`,
 > closed at `37d8f21a`) and M63 (`docs/plan-style-capabilities.md`, closed
 > at `2bd17701`) closed green. This is the fourth of four steps towards
@@ -866,6 +866,101 @@ a block inside `@sheet` composes with the sheet `style_by` chose.
 cascaded and fails. A second: compose without re-sorting; a later
 media rule loses to an earlier top-level one of lower specificity, named.
 *Kill:* K64.5.
+
+**Built 2026-12-01** (the figures are `docs/results-lss-parity.md` §12):
+
+- **The syntax.** `@media` parses at the top level and inside `@sheet`: a
+  comma list of queries, each conditions in parentheses joined by `and`
+  (`ast::MediaBlock`). Lowered (`lower::Media`), a query is one set of
+  inclusive bounds — `width`, `height` and `resolution` (`dppx` or `x`),
+  each `min-`, `max-` or exact, `and` keeping the tighter — and a
+  `prefers-color-scheme`; the block's rules lower as the top level's do,
+  and are kept apart from `Sheet::base` (so `include_lss!` emits none of
+  them). Refused, each at its `line:col`: a pointer, hover or platform
+  feature (`cfg`'s), an unknown feature (with did-you-mean), a value its
+  feature cannot take, a query no viewport meets (`min` above `max`, both
+  schemes), CSS's range syntax, media types, `not`, `only`, `or`, and a
+  nested `@media`. **Bounds for a hostile file** (`parser::MAX_MEDIA` 64
+  blocks a file, `MAX_MEDIA_QUERIES` 16 a block, `MAX_MEDIA_CONDS` 8 a
+  query), each refused at the first past it; `@media` never recurses, and
+  two corpus inputs (`media-unclosed`, `media-past-count`) join
+  `tests/hostile.rs`.
+- **`include_lss_media!(Tree, "app.lss" [, sheet])`** emits
+  `&'static [Media]`, each `Media::new(&[MediaQuery::ALL.min_width(..)…],
+  &[Rule::new(..)…])` (core `style::{Media, MediaQuery, Scheme, Viewport}`,
+  data only, no `cfg`: no firmware names them). With a sheet's name, the
+  top-level blocks and then that sheet's (`Sheet::select_media`). The
+  blocks' names are checked against the tree as `include_lss!`'s are.
+- **The host** (`hooks::Composed`): the sheet as given, the program's
+  blocks (at most 64), which match as a `u64`, and the window as the
+  queries see it (`Host::viewport`: the surface over the scale, the scale,
+  and the scheme of the last `Event::Theme`, recorded whether or not the
+  program has an `on_theme` hook). The sheet in force is the sheet and the
+  matching blocks' rules, composed into the `SheetBuf` it already has
+  (`SheetBuf::compose`, no allocation once it has held as many rules) and
+  sorted, **media rules after the sheet's**, so a media rule wins a tie of
+  specificity and loses to a more specific sheet rule. `Host::resize` and
+  `Host::set_scale` ask the queries at once; a theme event sets a flag the
+  after-update hook reads; each composes and cascades the whole tree only
+  when the matching set changed. `Program::media` takes a constant list or
+  a function of the state, re-asked wherever the sheet is.
+  `Host::sheet_cascades` counts every whole-tree cascade, which is what
+  K64.5 is read on.
+- **Where the plan was wrong, or silent.** *Order*: the plan said "compose
+  them with the top-level rules"; a block's place in the file is not kept,
+  and every media rule comes after the sheet's (a top-level `@media` rule
+  therefore beats an `@sheet` block's rule of equal specificity, and a
+  block inside `@sheet` beats the top level's). *The second injection's
+  wording is inverted*: without the sort, a media rule *less* specific than
+  a top-level one wins because it comes later; that is what the gate names.
+  *The oracle*: a resize resets the driver, so a re-cascade that forgot its
+  mark is laid out anyway and the oracle cannot see it there; a theme event
+  moves no size, and there it names the node (below). Every gate also reads
+  the style on every frame, T64.6's finding. *Live sheets*: a window made
+  live (`Program::live_lss`) re-reads its top-level rules from the file and
+  keeps the media blocks its build compiled in, so an edit inside `@media`
+  needs a rebuild. Recorded, not built: the live reader's `fn` pointer would
+  have to carry a second reader (kill rule K3 keeps it a single pointer the
+  release window leaves `None`).
+- **The gates.** `t64_7` un-ignored, and `t64_7_every_media_form_and_refusal`
+  (merging, `x`, the scheme, a block inside `@sheet` after the top level's,
+  every refusal at its `line:col`, and each bound refused one past it and
+  accepted at it). `crates/fulgurite-shell/tests/lss_media.rs` over
+  `lss_media.lss`, under `Boundaries<16>` and `Everything`, every frame's
+  painted colour read against its style: breakpoints crossed by resizes, a
+  scale change and theme events each restyle on their frame, cascading
+  **1 sheet, 3 nodes** (the whole tree); resizes inside a band and a theme
+  event that changes nothing cascade **0**; `label` in a matching block
+  loses to the top level's `#title`, and `#note` in the same block is its
+  control; a block inside `@sheet calm` composes with the sheet
+  `style_by` chose and after the top level's block; `include_lss_media!`
+  and `lss::load_media_str` lower the same blocks. `tests/shadow.rs`'
+  `a_media_breakpoint_restyles_on_its_frame_under_both_strategies` (oracle
+  judging `Boundaries`, 16 frames compared, none diverged). `alloc_gate.rs`'
+  `a_resize_that_crosses_no_media_breakpoint_allocates_nothing`: six resizes
+  and their frames inside a band where a block matches, **0 allocations, 0
+  frees, 0 nodes cascaded**. `fail_media` now refuses the range syntax.
+  *Red:* the plan's first injection, re-cascade on every resize
+  (`remedia(true)` in `view_moved`): `lss_media` fails "Boundaries: resize
+  550 x 300 (no breakpoint): cascaded 3 nodes, crossing false (K64.5)",
+  `(1, 3)` against `(0, 0)`, and the alloc gate fails on its count, "30
+  nodes cascaded", **with 0 allocations**: composing into the buffer the
+  sheet already has allocates nothing, so the count is what holds K64.5 and
+  the allocation half holds the other thing. The second, compose without
+  the sort: "Boundaries: resize 390 x 290 (max-width 400): the frame did not
+  paint the blocks that match", `#title` `Color(119, 119, 119)` (the media
+  `label` rule) against `Color(17, 17, 17)`. A third, for the alloc half:
+  the matching blocks kept in a `Vec`: "allocs 6 frees 6". *That gate's
+  first version was vacuous to it*: its band (300–400 px) matched no block,
+  so the `Vec` stayed empty and allocated nothing; it now measures a band
+  where block 0 matches. A fourth, for the oracle: the re-cascade without
+  its mark: the theme step of `lss_media` fails ("theme dark: the frame did
+  not paint the blocks that match", font size 14 against 20) and the oracle
+  names `#title`, field `size`, at frame 12; the resize steps stay green
+  under it, because a resize resets the driver.
+- **K64.5 holds** (counted, above). K64.2, not this task's kill but read on
+  the same arms: every arm within **+0.006%** of the parent (§12). Every
+  firmware **+0**; `Style`, `NodeState` and `Patch` unchanged.
 
 #### T64.8 — run-time classes
 

@@ -107,7 +107,12 @@ const REFUSED: &[(&str, &str, &str, u32, u32)] = &[
         1,
         46,
     ),
-    ("media", "@media (width > 400px) { #t { font-size: 20px; } }", "`@media` is not in v1", 1, 1),
+    // `@media` parses since M64/T64.7; CSS's range syntax does not.
+    ("media range", "@media (width > 400px) { #t { font-size: 20px; } }", "range syntax is not in v1", 1, 15),
+    ("media nested", "@media (min-width: 4px) { @media (max-width: 9px) { } }", "`@media` does not nest", 1, 27),
+    ("media type", "@media screen and (min-width: 4px) { }", "`screen`: a v1 media query", 1, 8),
+    ("media or", "@media (min-width: 4px) or (max-width: 9px) { }", "`or` is not in v1", 1, 25),
+    ("media no paren", "@media min-width: 4px { }", "expected `(` to start a media condition", 1, 8),
     ("keyframes", "@keyframes pulse { 0% { color: #ffffff; } }", "`@keyframes` is not in v1", 1, 1),
     // M62/T62.3: `@theme` parses (its lowering refuses what is not a
     // theme); only its block's shape is the parser's.
@@ -1340,7 +1345,6 @@ fn t64_6_every_state_form_and_refusal() {
 /// theme. A media block is a sheet the host includes or not, so its rules
 /// are not top-level rules. No platform or pointer query: that is `cfg`'s.
 #[test]
-#[ignore = "T64.7: \"`@media` is not in v1\""]
 fn t64_7_a_media_block_lowers_beside_the_top_level_rules() {
     let s = compile(
         "#t { font-size: 14px; }\n\
@@ -1355,6 +1359,73 @@ fn t64_7_a_media_block_lowers_beside_the_top_level_rules() {
     }
 }
 
+/// T64.7, each form: conditions merge into inclusive bounds (`width` is
+/// both), `x` is `dppx`, a scheme is a word; a comma list is several
+/// queries; a block inside `@sheet` is that sheet's, after the top-level
+/// ones; and every refusal, with the three bounds a hostile file meets
+/// first, is at the `line:col` it names.
+#[test]
+fn t64_7_every_media_form_and_refusal() {
+    use crate::lower::{Query, Scheme};
+    let s = lowered(
+        "@media (min-width: 600px) and (max-width: 900px) and (min-width: 700px) { #t { width: 1px; } }\n\
+         @media (width: 500px), (min-resolution: 2x) and (prefers-color-scheme: light) { #t { width: 2px; } }\n\
+         @sheet calm { #t { color: #000000; } @media (max-height: 300px) { #t { padding: 1px; } } }",
+    );
+    let q = |m: usize| s.media[m].any.clone();
+    assert_eq!(q(0), [Query { min_width: 700.0, max_width: 900.0, ..Query::ALL }], "`and` merges to the tighter bound");
+    assert_eq!(
+        q(1),
+        [Query { min_width: 500.0, max_width: 500.0, ..Query::ALL }, Query { min_scale: 2.0, scheme: Scheme::Light, ..Query::ALL }]
+    );
+    assert!(s.base.is_empty() && s.blocks[0].rules.len() == 1, "a media rule leaked into a sheet's own rules");
+    let top: Vec<usize> = s.select_media(None).unwrap().iter().map(|m| m.rules.len()).collect();
+    let calm: Vec<f32> = s.select_media(Some("calm")).unwrap().iter().map(|m| m.any[0].max_height).collect();
+    println!("top {top:?}, calm's max-heights {calm:?}");
+    assert_eq!(top.len(), 2, "the top level's blocks");
+    assert_eq!(calm, [f32::INFINITY, f32::INFINITY, 300.0], "`@sheet calm` selects the top level's blocks, then its own");
+    assert!(s.select_media(Some("loud")).is_err(), "a sheet the file lacks");
+    assert_eq!(s.all_rules().count(), 4, "the tree checks see every media rule");
+    for (src, says, line, col) in [
+        ("@media (min-width: 4em) { }", "`min-width` takes a non-negative length in `px`, not `4em`", 1, 20),
+        ("@media (max-width: -4px) { }", "takes a non-negative length", 1, 20),
+        ("@media (resolution: 0dppx) { }", "a positive resolution", 1, 21),
+        ("@media (min-height: wide) { }", "takes a number, not `wide`", 1, 21),
+        ("@media (prefers-color-scheme: blue) { }", "`light` or `dark`, not `blue`", 1, 31),
+        ("@media (prefers-color-scheme: dark) and (prefers-color-scheme: light) { }", "can never match", 1, 41),
+        ("@media (min-width: 900px) and (max-width: 600px) { }", "least `width` (900) is above its greatest (600)", 1, 8),
+        ("@media (max-widht: 4px) { }", "did you mean `max-width`?", 1, 8),
+        ("@media (orientation: portrait) { }", "unknown media feature `orientation`", 1, 8),
+        ("@media (any-pointer: fine) { }", "`cfg` is the tool", 1, 8),
+        ("@media (hover: hover) { }", "`cfg` is the tool", 1, 8),
+        ("#t { @media (min-width: 4px) { } }", "at-rules belong at the top level", 1, 6),
+        ("@media (min-width: 4px) { @sheet a { } }", "a media block holds rules only", 1, 27),
+        ("@media (min-width: 4px) { #t { no-such: 1px; } }", "unknown property", 1, 32),
+    ] {
+        let e = compile(src).expect_err(src);
+        let shown: Vec<String> = e.iter().map(|e| e.at("t.lss")).collect();
+        println!("{src}: {shown:?}");
+        assert!(
+            e.iter().any(|e| e.msg.contains(says) && (e.span.line, e.span.col) == (line, col)),
+            "{src}: not refused with {says:?} at {line}:{col}: {shown:?}"
+        );
+    }
+    // The bounds, each refused at the first block, query or condition past
+    // it, and the count just under each accepted.
+    let blocks = |n: usize| (0..n).map(|_| "@media (min-width: 1px) { }\n").collect::<String>();
+    lowered(&blocks(crate::parser::MAX_MEDIA));
+    let e = compile(&blocks(crate::parser::MAX_MEDIA + 1)).expect_err("one block too many");
+    assert!(e.iter().any(|e| e.msg.contains("at most 64 `@media`") && e.span.line == 65), "{e:?}");
+    let queries = |n: usize| format!("@media {} {{ }}", vec!["(min-width: 1px)"; n].join(", "));
+    lowered(&queries(crate::parser::MAX_MEDIA_QUERIES));
+    let e = compile(&queries(crate::parser::MAX_MEDIA_QUERIES + 1)).expect_err("one query too many");
+    assert!(e.iter().any(|e| e.msg.contains("lists at most 16 queries")), "{e:?}");
+    let conds = |n: usize| format!("@media {} {{ }}", vec!["(min-width: 1px)"; n].join(" and "));
+    lowered(&conds(crate::parser::MAX_MEDIA_CONDS));
+    let e = compile(&conds(crate::parser::MAX_MEDIA_CONDS + 1)).expect_err("one condition too many");
+    assert!(e.iter().any(|e| e.msg.contains("joins at most 8 conditions")), "{e:?}");
+}
+
 /// The `t64_*` refusal check, both ways, so it is not vacuous while the
 /// gates are ignored: a refusal for another reason passes; today's
 /// refusal, and a missing property, each fail it.
@@ -1362,7 +1433,8 @@ fn t64_7_a_media_block_lowers_beside_the_top_level_rules() {
 fn t64_the_refusal_check_tells_its_reason_from_todays() {
     t64_refused_for_its_reason("#a { padding: -4px; }", &["`@media` is not in v1"]);
     for (src, today) in [
-        ("@media (width > 4px) { #t { width: 1px; } }", "`@media` is not in v1"),
+        // `@media` was today's refusal until T64.7 built it.
+        ("@keyframes k { }", "`@keyframes` is not in v1"),
         ("#a { no-such-property: 1px; }", "`@media` is not in v1"),
     ] {
         let caught = std::panic::catch_unwind(|| t64_refused_for_its_reason(src, &[today]));

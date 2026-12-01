@@ -301,8 +301,9 @@ pub use fulgurite_macros::{App, Reloadable, StaticTree};
 ///
 /// **A mistake is a compile error at the file's line and column**: an
 /// unknown property, a value its setter cannot take, and everything v1
-/// refuses — a compound selector, a combinator, a `:state`, `@media` —
-/// each with its own message. The grammar is the book's styling chapter's
+/// refuses — `@keyframes`, a sibling combinator, a state no widget models
+/// — each with its own message. `@media` blocks are not among the rules
+/// this emits: [`include_lss_media!`] emits them (M64/T64.7). The grammar is the book's styling chapter's
 /// (`book/src/styling.md`).
 ///
 /// **Every `#id` and `.class` must name a node of `Tree`, or of a row
@@ -381,6 +382,34 @@ pub use fulgurite_macros::include_lss_theme;
 /// its last argument in the same way.
 #[cfg(feature = "derive")]
 pub use fulgurite_macros::include_lss_fills;
+
+/// **A `.lss` file's `@media` blocks as a `&'static [Media]`** — M64/T64.7
+/// (`docs/plan-lss-parity.md`), for `Program::media`.
+///
+/// ```text
+/// const BASE: &[Rule] = include_lss!(Page, "../app.lss");
+/// const MEDIA: &[Media] = include_lss_media!(Page, "../app.lss");
+/// // application(boot).style(BASE).media(MEDIA)
+/// ```
+///
+/// `@media (min-width: 600px) and (prefers-color-scheme: dark) { … }` is a
+/// [`Media`](style::Media): its queries, any of which may match (a comma
+/// list), each a conjunction of inclusive bounds on the window's logical
+/// `width` and `height` (`min-`, `max-`, or exact), its `resolution` (the
+/// scale, in `dppx` or `x`) and `prefers-color-scheme` (the desktop's theme
+/// as the last `Event::Theme` reported it), and the rules it adds. A host
+/// composes the rules of every block that matches its window with its sheet
+/// when the set that matches changes — on a resize, a scale change or a
+/// theme event — and re-cascades once; a resize that crosses no breakpoint
+/// costs nothing. **No pointer or platform query**: a build knows its
+/// platform, and `cfg` is the tool for it. Range syntax (`width > 600px`),
+/// media types, `not`, `only` and nested `@media` are refused by name.
+/// With a sheet's name, the top-level blocks and then that `@sheet`'s own,
+/// as `include_lss!` selects rules. `#id`s and `.class`es are checked
+/// against the tree, and the path, the tracking and the errors are
+/// [`include_lss!`]'s, `crate = path` last.
+#[cfg(feature = "derive")]
+pub use fulgurite_macros::include_lss_media;
 
 /// **What `#[derive(Reloadable)]` expands through** — M49/T49.9, R5-F8.
 ///

@@ -1,0 +1,28 @@
+/* M64/T64.7: `@media`. Each colour is a number the test names. */
+#title { color: #111111; font-size: 14px; }
+#note { color: #333333; }
+
+/* Equal specificity, later: wins while it matches. */
+@media (min-width: 600px) {
+  #title { color: #222222; }
+}
+
+/* Less specific than the top level's `#title`: loses to it however late
+   it comes. `#note` is the control that the block matched at all. */
+@media (max-width: 400px), (max-height: 100px) {
+  label { color: #777777; }
+  #note { color: #888888; }
+}
+
+@media (prefers-color-scheme: dark) and (min-resolution: 1dppx) {
+  #title { font-size: 20px; }
+}
+
+/* A block's media rules come after the top level's, so `calm`'s
+   `#title` wins the tie with the first block's. */
+@sheet calm {
+  #note { color: #444444; }
+  @media (min-width: 600px) {
+    #title { color: #555555; }
+  }
+}

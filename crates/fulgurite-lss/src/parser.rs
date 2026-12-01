@@ -4,8 +4,12 @@
 //! Recursive descent over [`crate::lexer`]'s tokens, collecting every
 //! error it can find rather than stopping at the first, each with the
 //! `line:col` it starts at. **What v1 does not have is refused, not
-//! skipped**: `@media` and `@keyframes` each get their own message
-//! naming the plan's §4. A stylesheet that silently dropped a rule would
+//! skipped**: `@keyframes` gets its own message naming the plan's §4.
+//! `@media` parses since M64/T64.7 (`docs/plan-lss-parity.md`): a query
+//! list of conditions in parentheses joined by `and`, at the top level or
+//! inside `@sheet`, never nested, and bounded ([`MAX_MEDIA`],
+//! [`MAX_MEDIA_QUERIES`], [`MAX_MEDIA_CONDS`]) so a hostile file is
+//! refused at a `line:col` rather than costing without limit. A stylesheet that silently dropped a rule would
 //! be the vacuous-gate shape in another medium. `!important` ends a
 //! declaration since M64/T64.5 (`docs/plan-lss-parity.md`), and only a
 //! declaration: inside a function's parentheses it is refused.
@@ -43,6 +47,18 @@ pub const MAX_NESTING: usize = 8;
 /// with depth, and a few short comma lists nested a few times would
 /// otherwise make a file of a kilobyte lower to millions of rules.
 pub const MAX_JOINED: usize = 256;
+
+/// The most `@media` blocks a file may hold (M64/T64.7): a host keeps
+/// which of a sheet's blocks match as one bit each of a `u64`.
+pub const MAX_MEDIA: usize = 64;
+
+/// The most queries one `@media` block may list, comma-separated
+/// (M64/T64.7).
+pub const MAX_MEDIA_QUERIES: usize = 16;
+
+/// The most conditions one media query may join with `and` (M64/T64.7):
+/// v1 has seven features, so more is a repeat.
+pub const MAX_MEDIA_CONDS: usize = 8;
 
 /// How a nested selector meets its parent's (M64/T64.2).
 #[derive(Clone, Copy)]
@@ -101,7 +117,7 @@ impl Error {
 
 /// Parse `src`. The stylesheet is usable only if the error list is empty.
 pub fn parse(src: &str) -> (Stylesheet, Vec<Error>) {
-    let mut p = Parser { toks: lex(src), pos: 0, errors: Vec::new(), calc_operands: 0 };
+    let mut p = Parser { toks: lex(src), pos: 0, errors: Vec::new(), calc_operands: 0, media: 0 };
     let sheet = p.stylesheet();
     (sheet, p.errors)
 }
@@ -113,6 +129,8 @@ struct Parser {
     /// The operands of the `calc(..)` being parsed, against
     /// [`MAX_CALC_OPERANDS`] (M64/T64.3).
     calc_operands: usize,
+    /// The `@media` blocks seen so far, against [`MAX_MEDIA`] (M64/T64.7).
+    media: usize,
 }
 
 
@@ -242,6 +260,8 @@ impl Parser {
                             }
                         }
                     }
+                    // M64/T64.7.
+                    "media" => items.extend(self.media_block().map(Item::Media)),
                     _ => self.refuse_at_rule(&kw),
                 }
             } else if matches!(self.cur(), Tk::RBrace) {
@@ -265,10 +285,10 @@ impl Parser {
     fn refuse_at_rule(&mut self, kw: &str) {
         let span = self.span();
         let msg = match kw {
-            "media" | "keyframes" => format!(
+            "keyframes" => format!(
                 "`@{kw}` is not in v1: it needs cascade machinery this framework does not have ({SCOPE})"
             ),
-            _ => format!("unknown at-rule `@{kw}`: v1 has `@tokens`, `@sheet`, `@theme` and `@fills`"),
+            _ => format!("unknown at-rule `@{kw}`: v1 has `@tokens`, `@sheet`, `@theme`, `@fills` and `@media`"),
         };
         self.err(span, msg);
         self.bump();
@@ -393,6 +413,7 @@ impl Parser {
             return None;
         }
         let mut rules = Vec::new();
+        let mut media = Vec::new();
         while !self.at(&Tk::RBrace) && !self.eof() {
             let before = self.pos;
             if let Tk::At(kw) = self.cur().clone() {
@@ -403,6 +424,8 @@ impl Parser {
                         self.bump();
                         self.skip_statement();
                     }
+                    // M64/T64.7: a block of this sheet's, composed with it.
+                    "media" => media.extend(self.media_block()),
                     _ => self.refuse_at_rule(&kw),
                 }
             } else {
@@ -416,7 +439,178 @@ impl Parser {
             }
         }
         self.expect_close();
-        Some(SheetBlock { name, rules, span })
+        Some(SheetBlock { name, rules, media, span })
+    }
+
+    /// `@media query, query { rules }` — M64/T64.7. `None`, after
+    /// skipping the block, when the head was refused; the body's own rules
+    /// are parsed either way, for their errors.
+    fn media_block(&mut self) -> Option<MediaBlock> {
+        let span = self.span();
+        self.bump(); // @media
+        self.media += 1;
+        if self.media > MAX_MEDIA {
+            self.err(
+                span,
+                format!(
+                    "a file holds at most {MAX_MEDIA} `@media` blocks: a host keeps which of them match as one \
+                     bit each -- join blocks that share a query"
+                ),
+            );
+            self.skip_statement();
+            return None;
+        }
+        let mut queries = Vec::new();
+        let mut ok = true;
+        loop {
+            match self.media_query() {
+                Some(q) => queries.push(q),
+                None => {
+                    ok = false;
+                    break;
+                }
+            }
+            if self.at(&Tk::Comma) {
+                self.bump();
+                if queries.len() == MAX_MEDIA_QUERIES {
+                    let s = self.span();
+                    self.err(s, format!("an `@media` block lists at most {MAX_MEDIA_QUERIES} queries"));
+                    ok = false;
+                    break;
+                }
+                continue;
+            }
+            break;
+        }
+        if !ok {
+            while !matches!(self.cur(), Tk::LBrace | Tk::RBrace | Tk::Eof) {
+                self.bump();
+            }
+        }
+        if !self.expect_open("the `@media` query") {
+            return None;
+        }
+        let mut rules = Vec::new();
+        while !self.at(&Tk::RBrace) && !self.eof() {
+            let before = self.pos;
+            if let Tk::At(kw) = self.cur().clone() {
+                let s = self.span();
+                let msg = if kw == "media" {
+                    "`@media` does not nest: join the two queries with `and` in one block".to_string()
+                } else {
+                    format!("`@{kw}` inside `@media`: a media block holds rules only")
+                };
+                self.err(s, msg);
+                self.bump();
+                self.skip_statement();
+            } else {
+                rules.extend(self.rule());
+            }
+            if self.pos == before {
+                let s = self.span();
+                let msg = format!("unexpected {}", describe(self.cur()));
+                self.err(s, msg);
+                self.bump();
+            }
+        }
+        self.expect_close();
+        ok.then_some(MediaBlock { queries, rules, span })
+    }
+
+    /// One media query: conditions joined by `and`.
+    fn media_query(&mut self) -> Option<MediaQuery> {
+        let span = self.span();
+        if let Tk::Ident(w) = self.cur().clone() {
+            if matches!(w.as_str(), "not" | "only" | "screen" | "print" | "all" | "speech") {
+                self.err(
+                    span,
+                    format!(
+                        "`{w}`: a v1 media query is conditions in parentheses joined by `and`, as in \
+                         `(min-width: 600px) and (prefers-color-scheme: dark)` -- a window is always a screen, and \
+                         there is no `not` or `only`"
+                    ),
+                );
+                return None;
+            }
+        }
+        let mut conds = Vec::new();
+        loop {
+            conds.push(self.media_cond()?);
+            match self.cur() {
+                Tk::Ident(w) if w == "and" => {
+                    let s = self.span();
+                    self.bump();
+                    if conds.len() == MAX_MEDIA_CONDS {
+                        self.err(s, format!("a media query joins at most {MAX_MEDIA_CONDS} conditions"));
+                        return None;
+                    }
+                }
+                Tk::Ident(w) if w == "or" => {
+                    let s = self.span();
+                    self.err(s, "`or` is not in v1: list the queries with a comma, which matches when any does");
+                    return None;
+                }
+                _ => break,
+            }
+        }
+        Some(MediaQuery { conds, span })
+    }
+
+    /// `(feature: value)`, one token of value.
+    fn media_cond(&mut self) -> Option<MediaCond> {
+        let span = self.span();
+        if !self.at(&Tk::LParen) {
+            let found = describe(self.cur());
+            self.err(span, format!("expected `(` to start a media condition, as in `(min-width: 600px)`, found {found}"));
+            return None;
+        }
+        self.bump();
+        let feature = match self.cur().clone() {
+            Tk::Ident(f) => {
+                self.bump();
+                f
+            }
+            other => {
+                let s = self.span();
+                self.err(s, format!("expected a media feature, as in `(min-width: 600px)`, found {}", describe(&other)));
+                return None;
+            }
+        };
+        if matches!(self.cur(), Tk::Gt | Tk::Other('<') | Tk::Other('=')) {
+            let s = self.span();
+            self.err(
+                s,
+                format!(
+                    "range syntax is not in v1: write `(min-{feature}: ..)` or `(max-{feature}: ..)`, each \
+                     inclusive"
+                ),
+            );
+            return None;
+        }
+        if !self.at(&Tk::Colon) {
+            let (s, found) = (self.span(), describe(self.cur()));
+            self.err(s, format!("expected `:` after the media feature `{feature}`, found {found}"));
+            return None;
+        }
+        self.bump();
+        let value_span = self.span();
+        let value = match self.cur().clone() {
+            Tk::Num(n, u) => MediaValue::Number(n, u.suffix().to_string()),
+            Tk::NumBadUnit(n, u) => MediaValue::Number(n, u),
+            Tk::Ident(w) => MediaValue::Word(w),
+            other => {
+                self.err(value_span, format!("expected a value for `{feature}`, found {}", describe(&other)));
+                return None;
+            }
+        };
+        self.bump();
+        if !self.at(&Tk::RParen) {
+            let (s, found) = (self.span(), describe(self.cur()));
+            self.err(s, format!("expected `)` to close `({feature}: ..`, found {found}"));
+            return None;
+        }
+        self.bump();
+        Some(MediaCond { feature, value, span, value_span })
     }
 
     /// Consume `{`, or report what was there instead.
@@ -1178,6 +1372,29 @@ impl core::fmt::Display for Stylesheet {
             }
             writeln!(f, "{indent}}}")
         }
+        fn media(f: &mut core::fmt::Formatter<'_>, m: &MediaBlock, indent: &str) -> core::fmt::Result {
+            let qs: Vec<String> = m
+                .queries
+                .iter()
+                .map(|q| {
+                    let cs: Vec<String> = q
+                        .conds
+                        .iter()
+                        .map(|c| match &c.value {
+                            MediaValue::Number(n, u) => format!("({}: {n}{u})", c.feature),
+                            MediaValue::Word(w) => format!("({}: {w})", c.feature),
+                        })
+                        .collect();
+                    cs.join(" and ")
+                })
+                .collect();
+            writeln!(f, "{indent}@media {} {{", qs.join(", "))?;
+            let inner = format!("{indent}    ");
+            for r in &m.rules {
+                rule(f, r, &inner)?;
+            }
+            writeln!(f, "{indent}}}")
+        }
         for item in &self.items {
             match item {
                 Item::Rule(r) => rule(f, r, "")?,
@@ -1193,8 +1410,12 @@ impl core::fmt::Display for Stylesheet {
                     for r in &s.rules {
                         rule(f, r, "    ")?;
                     }
+                    for m in &s.media {
+                        media(f, m, "    ")?;
+                    }
                     writeln!(f, "}}")?;
                 }
+                Item::Media(m) => media(f, m, "")?,
                 Item::Fills(b) => {
                     writeln!(f, "@fills {{")?;
                     for e in &b.entries {

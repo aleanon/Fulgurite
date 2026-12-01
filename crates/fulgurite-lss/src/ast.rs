@@ -4,7 +4,8 @@
 //! cascade here can apply: a rule has a list of selectors, each a
 //! compound of simple parts (M62/T62.5), and no nested rules -- the parser
 //! desugars those into the rules they stand for (M64/T64.2); the only
-//! at-rules are `@tokens`, `@sheet`, `@theme` and `@fills`.
+//! at-rules are `@tokens`, `@sheet`, `@theme`, `@fills` and `@media`
+//! (M64/T64.7).
 //! Everything Lumen's grammar adds beyond that is refused by the parser
 //! with a message, not represented here.
 
@@ -43,6 +44,47 @@ pub enum Item {
     /// program's fill table, each entry named, in order. A node selects an
     /// entry with `background-fill: name`.
     Fills(FillsBlock),
+    /// `@media (min-width: 600px) and (prefers-color-scheme: dark) { … }`
+    /// — M64/T64.7: rules a host adds while its window matches the query.
+    Media(MediaBlock),
+}
+
+/// `@media query, query { rules }`: any query may match (CSS's comma).
+#[derive(Clone, Debug, PartialEq)]
+pub struct MediaBlock {
+    pub queries: Vec<MediaQuery>,
+    pub rules: Vec<Rule>,
+    pub span: Span,
+}
+
+/// One query: conditions joined by `and`, as written. What each feature
+/// means, and whether v1 has it, is the lowering's.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MediaQuery {
+    pub conds: Vec<MediaCond>,
+    pub span: Span,
+}
+
+/// `(feature: value)`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MediaCond {
+    pub feature: String,
+    /// The value's number and its unit as written (`600` and `px`, `2` and
+    /// `dppx`), or a word (`dark`) with an empty unit and `word` set.
+    pub value: MediaValue,
+    pub span: Span,
+    /// Where the value starts.
+    pub value_span: Span,
+}
+
+/// A media feature's value: one token.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MediaValue {
+    /// A number as written, and its unit as written (`px`, `dppx`, `x`, or
+    /// none).
+    Number(String, String),
+    /// A bare word.
+    Word(String),
 }
 
 /// `@fills { … }`: one binding per entry, in table order.
@@ -68,6 +110,9 @@ pub struct ThemeBlock {
 pub struct SheetBlock {
     pub name: String,
     pub rules: Vec<Rule>,
+    /// The block's own `@media` blocks — M64/T64.7: composed with this
+    /// sheet's rules when the sheet is the one chosen.
+    pub media: Vec<MediaBlock>,
     pub span: Span,
 }
 

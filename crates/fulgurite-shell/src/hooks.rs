@@ -39,6 +39,11 @@ pub(crate) struct HostHooks<'a, A: App> {
     #[cfg(feature = "lint")]
     pub sheet_findings: &'a mut Vec<fulgurite::style::SheetFinding>,
     pub sheet_source: &'a Option<std::rc::Rc<dyn program::Sheet<A>>>,
+    /// The program's `@media` blocks' source (M64/T64.7), re-asked with
+    /// the sheet.
+    pub media_source: &'a Option<std::rc::Rc<dyn program::MediaSource<A>>>,
+    /// The sheet as given, the media blocks, and which of them match.
+    pub composed: &'a mut Composed,
     pub sheet_key: &'a mut Option<Box<dyn program::SheetKey<A>>>,
     pub palette_key: &'a mut Option<Box<dyn program::PaletteKey<A>>>,
     /// The fill table as written, for [`Hooks::placed`] to resolve again
@@ -72,7 +77,73 @@ pub(crate) struct HostHooks<'a, A: App> {
     pub density: f32,
 }
 
-/// Keep `sheet` as the one in force, and lint it for the agent.
+/// **The sheet a host was given, its `@media` blocks, and which of them
+/// match its window** — M64/T64.7 (`docs/plan-lss-parity.md`).
+///
+/// The sheet in force (`Host`'s `SheetBuf`) is `base` and the rules of
+/// every block whose bit is set in `on`, composed and sorted; it is
+/// composed again only when `base` is replaced or `on` changes, so a
+/// resize that crosses no breakpoint re-reads seven bounds a block and
+/// touches nothing else. `restyled` counts the whole-tree cascades the
+/// host runs, which is what K64.5 is read on.
+pub(crate) struct Composed {
+    /// The sheet as last given, unsorted: what a change of `on` is
+    /// composed from.
+    pub base: Vec<Rule>,
+    /// The program's media blocks, at most [`MAX_MEDIA`].
+    pub blocks: &'static [fulgurite::style::Media],
+    /// Which of `blocks` matched `view` when the sheet in force was
+    /// composed, bit `k` for block `k`.
+    pub on: u64,
+    /// What the queries are asked about.
+    pub view: fulgurite::style::Viewport,
+    /// A theme event moved `view.dark`: the after-update hook asks the
+    /// queries again (the resize and scale paths ask at once).
+    pub pending: bool,
+    pub restyled: crate::SheetCascades,
+}
+
+/// The most media blocks a host composes: one bit each of
+/// [`Composed::on`]. `fulgurite_lss::parser::MAX_MEDIA` holds a file to it.
+pub const MAX_MEDIA: usize = 64;
+
+impl Composed {
+    pub(crate) fn new(view: fulgurite::style::Viewport) -> Composed {
+        Composed { base: Vec::new(), blocks: &[], on: 0, view, pending: false, restyled: crate::SheetCascades::default() }
+    }
+
+    /// Which blocks match the view now.
+    fn matching(&self) -> u64 {
+        let mut on = 0u64;
+        for (k, b) in self.blocks.iter().enumerate() {
+            if b.matches(&self.view) {
+                on |= 1 << k;
+            }
+        }
+        on
+    }
+
+    /// Take the blocks a source answers, refusing more than a `u64`
+    /// holds.
+    pub(crate) fn set_blocks(&mut self, blocks: &'static [fulgurite::style::Media]) {
+        assert!(
+            blocks.len() <= MAX_MEDIA,
+            "{} media blocks: a host composes at most {MAX_MEDIA}, one bit each (M64/T64.7)",
+            blocks.len()
+        );
+        self.blocks = blocks;
+    }
+
+    /// `kept` becomes `base` and the rules of the blocks `on` names.
+    fn compose(&self, kept: &mut fulgurite::style::SheetBuf) {
+        let on = self.on;
+        let media = self.blocks.iter().enumerate().filter(move |(k, _)| on & (1 << k) != 0).map(|(_, b)| b.rules);
+        kept.compose(core::iter::once(&self.base[..]).chain(media));
+    }
+}
+
+/// Keep `sheet` as the one in force, composed with the `@media` blocks
+/// that match (M64/T64.7), and lint it for the agent.
 ///
 /// The sheet itself is kept unconditionally: [`crate::Host::set_palette`]
 /// re-cascades it when a palette role resolves differently
@@ -80,6 +151,7 @@ pub(crate) struct HostHooks<'a, A: App> {
 pub(crate) fn keep_sheet<A: App>(
     app: &mut A,
     kept: &mut fulgurite::style::SheetBuf,
+    composed: &mut Composed,
     #[cfg(feature = "lint")] findings: &mut Vec<fulgurite::style::SheetFinding>,
     sheet: &[Rule],
 ) {
@@ -89,15 +161,33 @@ pub(crate) fn keep_sheet<A: App>(
     // sort, so equal rules keep their declaration order. The lint's
     // indices, and `Host::stylesheet`, are into the sorted sheet. What the
     // sheet names is kept beside it, so a pointer move is handed the sheet
-    // without a walk (`SheetBuf`, M62/T62.7a).
-    kept.set(sheet);
+    // without a walk (`SheetBuf`, M62/T62.7a). The media blocks that match
+    // follow the sheet's own rules, so one of theirs wins a tie.
+    composed.base.clear();
+    composed.base.extend_from_slice(sheet);
+    composed.on = composed.matching();
+    composed.compose(kept);
+    lint_kept(
+        app,
+        kept,
+        #[cfg(feature = "lint")]
+        findings,
+    );
+}
+
+/// What [`fulgurite::style::lint_sheet_deep`] finds in the sheet in force.
+fn lint_kept<A: App>(
+    app: &mut A,
+    kept: &fulgurite::style::SheetBuf,
+    #[cfg(feature = "lint")] findings: &mut Vec<fulgurite::style::SheetFinding>,
+) {
     #[cfg(feature = "lint")]
     {
         findings.clear();
         fulgurite::style::lint_sheet_deep(app.tree_mut(), kept.sheet(), &mut |f| findings.push(f));
     }
     #[cfg(not(feature = "lint"))]
-    let _ = app;
+    let _ = (app, kept);
 }
 
 /// Apply a stylesheet: [`crate::Host::set_stylesheet`]'s body, over the
@@ -111,6 +201,7 @@ pub(crate) fn apply_sheet<A: App, I: Invalidation>(
     live: &fulgurite::style::Interaction,
     invalidation: &mut I,
     kept: &mut fulgurite::style::SheetBuf,
+    composed: &mut Composed,
     widgets: &mut fulgurite::style::WidgetStates,
     #[cfg(feature = "lint")] findings: &mut Vec<fulgurite::style::SheetFinding>,
     sheet: &[Rule],
@@ -123,10 +214,61 @@ pub(crate) fn apply_sheet<A: App, I: Invalidation>(
     keep_sheet(
         app,
         kept,
+        composed,
         #[cfg(feature = "lint")]
         findings,
         sheet,
     );
+    cascade_kept(app, styles, palette, live, invalidation, kept, composed, widgets);
+}
+
+/// **Ask the media queries again, and when the blocks that match changed,
+/// compose and cascade the new sheet** — M64/T64.7. What a resize, a
+/// scale change and a theme event run. Nothing changed, nothing is done:
+/// no compose, no cascade, no allocation (K64.5) — unless `force`, which
+/// new blocks are. Returns whether it cascaded.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn remedia<A: App, I: Invalidation>(
+    app: &mut A,
+    styles: &mut [Style],
+    palette: &fulgurite::style::Palette,
+    live: &fulgurite::style::Interaction,
+    invalidation: &mut I,
+    kept: &mut fulgurite::style::SheetBuf,
+    composed: &mut Composed,
+    widgets: &mut fulgurite::style::WidgetStates,
+    #[cfg(feature = "lint")] findings: &mut Vec<fulgurite::style::SheetFinding>,
+    force: bool,
+) -> bool {
+    composed.pending = false;
+    let on = composed.matching();
+    if on == composed.on && !force {
+        return false;
+    }
+    composed.on = on;
+    composed.compose(kept);
+    lint_kept(
+        app,
+        kept,
+        #[cfg(feature = "lint")]
+        findings,
+    );
+    cascade_kept(app, styles, palette, live, invalidation, kept, composed, widgets);
+    true
+}
+
+/// Cascade the sheet in force over the whole tree, and mark everything.
+#[allow(clippy::too_many_arguments)]
+fn cascade_kept<A: App, I: Invalidation>(
+    app: &mut A,
+    styles: &mut [Style],
+    palette: &fulgurite::style::Palette,
+    live: &fulgurite::style::Interaction,
+    invalidation: &mut I,
+    kept: &fulgurite::style::SheetBuf,
+    composed: &mut Composed,
+    widgets: &mut fulgurite::style::WidgetStates,
+) {
     // The nodes the new sheet's widget states name, and what each answers
     // (M62/T62.7b): the snapshot the cascade below reads them from.
     widgets.watch(app.tree(), kept.sheet());
@@ -134,6 +276,7 @@ pub(crate) fn apply_sheet<A: App, I: Invalidation>(
     // is over keeps its `:hovered` style through the new sheet; and under
     // the widget states just read.
     fulgurite::style::cascade_deep_with(app.tree_mut(), kept.sheet(), palette, &live.with_widgets(widgets.as_slice()), styles);
+    composed.restyled.count(<A::Tree as Widget>::SUB_TABLE.len());
     // A stylesheet can change any node's size, so nothing is known to be
     // clean any more.
     invalidation.mark_all();
@@ -389,10 +532,19 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
             Event::Menu { id } => self.menu_hook(cx.app, id),
             // The desktop's theme (M92/T92.94): the hook writes state,
             // and the keys asked after `App::update` read it.
-            Event::Theme { dark } => match self.on_theme {
-                Some(hook) => self.outcome(hook(cx.app.state_mut(), dark)),
-                None => false,
-            },
+            Event::Theme { dark } => {
+                // M64/T64.7: what `prefers-color-scheme` asks, whether or
+                // not the program has a hook; the after-update hook asks
+                // the queries again.
+                if self.composed.view.dark != dark {
+                    self.composed.view.dark = dark;
+                    self.composed.pending = !self.composed.blocks.is_empty();
+                }
+                match self.on_theme {
+                    Some(hook) => self.outcome(hook(cx.app.state_mut(), dark)),
+                    None => false,
+                }
+            }
             _ => false,
         }
     }
@@ -566,6 +718,11 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
         if let Some(key) = self.sheet_key.as_mut() {
             if key.changed(cx.app) {
                 if let Some(source) = self.sheet_source.clone() {
+                    // The media blocks first (M64/T64.7): the sheet is
+                    // composed with them.
+                    if let Some(media) = self.media_source.as_ref() {
+                        self.composed.set_blocks(media.media(cx.app));
+                    }
                     let sheet = source.sheet(cx.app);
                     apply_sheet(
                         cx.app,
@@ -574,6 +731,7 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
                         &fulgurite::style::Interaction::of(cx.input),
                         cx.invalidation,
                         self.sheet,
+                        self.composed,
                         cx.widgets,
                         #[cfg(feature = "lint")]
                         self.sheet_findings,
@@ -591,7 +749,25 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
                 &fulgurite::style::Interaction::of(cx.input).with_widgets(cx.widgets.as_slice()),
                 cx.styles,
             );
+            self.composed.restyled.count(<A::Tree as Widget>::SUB_TABLE.len());
             cx.invalidation.mark_all();
+        }
+        // A theme event moved what `prefers-color-scheme` asks (M64/T64.7):
+        // the frame that carried it is drawn with the blocks that match.
+        if self.composed.pending {
+            remedia(
+                cx.app,
+                cx.styles,
+                cx.palette,
+                &fulgurite::style::Interaction::of(cx.input),
+                cx.invalidation,
+                self.sheet,
+                self.composed,
+                cx.widgets,
+                #[cfg(feature = "lint")]
+                self.sheet_findings,
+                false,
+            );
         }
     }
 

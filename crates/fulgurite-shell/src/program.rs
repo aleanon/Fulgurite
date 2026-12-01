@@ -321,6 +321,26 @@ impl<A, F: Fn(&A) -> Vec<Rule>> Sheet<A> for F {
     }
 }
 
+/// `@media` blocks: a constant list, or a function of the state —
+/// [`Program::media`], M64/T64.7. `'static` blocks, because they are
+/// `include_lss_media!`'s `const`s; a host keeps the slice it is handed
+/// and allocates nothing to evaluate it.
+pub trait MediaSource<A> {
+    fn media(&self, app: &A) -> &'static [fulgurite::style::Media];
+}
+
+impl<A> MediaSource<A> for &'static [fulgurite::style::Media] {
+    fn media(&self, _: &A) -> &'static [fulgurite::style::Media] {
+        self
+    }
+}
+
+impl<A, F: Fn(&A) -> &'static [fulgurite::style::Media]> MediaSource<A> for F {
+    fn media(&self, app: &A) -> &'static [fulgurite::style::Media] {
+        self(app)
+    }
+}
+
 /// Which renderer a window should try for.
 ///
 /// Here rather than in `fulgurite-winit` because it is part of the
@@ -618,6 +638,9 @@ pub struct Program<A: App, I: Invalidation = DefaultInval, R: Retention = Defaul
     boot: Boot<A>,
     title: Box<dyn Title<A>>,
     sheet: Option<Rc<dyn Sheet<A>>>,
+    /// [`Program::media`]'s blocks — M64/T64.7. Re-asked wherever the
+    /// sheet is.
+    media: Option<Rc<dyn MediaSource<A>>>,
     /// The key [`Program::style_by`] re-asks the sheet on, when it was
     /// used; `None` for a sheet that changes only on `adopt`.
     sheet_key: Option<SheetKeyMaker<A>>,
@@ -773,6 +796,7 @@ where
         boot: Rc::new(move || boot().into_boot()),
         title: Box::new("fulgurite"),
         sheet: None,
+        media: None,
         sheet_key: None,
         palette_key: None,
         page_key: None,
@@ -894,6 +918,7 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
             boot: self.boot,
             title: self.title,
             sheet: self.sheet,
+            media: self.media,
             sheet_key: self.sheet_key,
             palette_key: self.palette_key,
             page_key: self.page_key,
@@ -975,6 +1000,32 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
         self.sheet = Some(Rc::new(move |a: &A| sheet(key(a))));
         self.sheet_key = Some(Rc::new(move || Box::new(Keyed { key, last: None })));
         self.lss = None;
+        self
+    }
+
+    /// **`@media` blocks: rules a host adds while its window matches** —
+    /// M64/T64.7 (`docs/plan-lss-parity.md`).
+    ///
+    /// `media` is `include_lss_media!`'s output, or a function of the
+    /// state answering one (for a program whose `@sheet` holds blocks of
+    /// its own, the one [`Program::style_by`]'s key chose). Every host this
+    /// program builds evaluates each block's query against its window — the
+    /// logical width and height, the scale, and the theme the last
+    /// [`Event::Theme`](fulgurite::Event::Theme) reported — and composes
+    /// the rules of the blocks that match with the program's sheet into
+    /// one sorted sheet. **It does so only when the set that matches
+    /// changes**, on a resize, a scale change or a theme event, and then
+    /// re-cascades the tree once; a resize that crosses no breakpoint
+    /// cascades nothing and allocates nothing. The blocks are re-asked
+    /// wherever the sheet is (a change of the sheet's key, `adopt`,
+    /// `restore`, `reload`), independent of the order this and
+    /// [`Program::style`] are called in.
+    ///
+    /// **A live window reads its top-level rules from the file and keeps
+    /// the media blocks its build compiled in** ([`Program::live_lss`]):
+    /// an edit inside `@media` needs a rebuild.
+    pub fn media(mut self, media: impl MediaSource<A> + 'static) -> Self {
+        self.media = Some(Rc::new(media));
         self
     }
 
@@ -1837,6 +1888,10 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
         }
         #[cfg(feature = "shader")]
         host.set_shaders(self.shaders);
+        // The media blocks before the sheet, which is composed with them.
+        if let Some(media) = &self.media {
+            host.set_media_source(Rc::clone(media));
+        }
         if let Some(sheet) = &self.sheet {
             host.set_sheet_source(Rc::clone(sheet));
         }

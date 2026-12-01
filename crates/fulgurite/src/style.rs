@@ -3521,6 +3521,139 @@ impl SheetBuf {
     }
 }
 
+#[cfg(feature = "alloc")]
+impl SheetBuf {
+    /// Take the rules of every slice in `parts`, in that order, and put
+    /// them in ascending specificity — M64/T64.7: a host's sheet and the
+    /// `@media` blocks that match its viewport, composed into one sheet.
+    /// Equal specificity keeps the order given, so a media block's rule
+    /// wins a tie with a top-level one written before it. **No allocation
+    /// once the buffer has held as many rules**: the rules are copied into
+    /// the vector this buffer keeps.
+    pub fn compose<'r>(&mut self, parts: impl IntoIterator<Item = &'r [Rule]>) {
+        self.rules.clear();
+        for p in parts {
+            self.rules.extend_from_slice(p);
+        }
+        let s = Stylesheet::sort(&mut self.rules);
+        (self.states, self.repair) = (s.states, s.repair);
+    }
+}
+
+/// **The window an `@media` query asks about** — M64/T64.7
+/// (`docs/plan-lss-parity.md`): its width and height in logical pixels,
+/// its scale (physical pixels per logical pixel, CSS's `resolution` in
+/// `dppx`), and the desktop's colour scheme as the last
+/// `Event::Theme` reported it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Viewport {
+    pub width: f32,
+    pub height: f32,
+    pub scale: f32,
+    pub dark: bool,
+}
+
+/// `prefers-color-scheme`, or neither.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scheme {
+    Any,
+    Light,
+    Dark,
+}
+
+/// **One `@media` query**: a conjunction, each bound inclusive —
+/// M64/T64.7. `(min-width: 600px) and (prefers-color-scheme: dark)` is
+/// [`MediaQuery::ALL`]`.min_width(600.0).scheme(Scheme::Dark)`. An unset
+/// bound is `0` below and infinity above, so it holds for every viewport.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MediaQuery {
+    pub min_width: f32,
+    pub max_width: f32,
+    pub min_height: f32,
+    pub max_height: f32,
+    pub min_scale: f32,
+    pub max_scale: f32,
+    pub scheme: Scheme,
+}
+
+impl MediaQuery {
+    /// Every viewport.
+    pub const ALL: MediaQuery = MediaQuery {
+        min_width: 0.0,
+        max_width: f32::INFINITY,
+        min_height: 0.0,
+        max_height: f32::INFINITY,
+        min_scale: 0.0,
+        max_scale: f32::INFINITY,
+        scheme: Scheme::Any,
+    };
+
+    pub const fn min_width(mut self, px: f32) -> MediaQuery {
+        self.min_width = px;
+        self
+    }
+    pub const fn max_width(mut self, px: f32) -> MediaQuery {
+        self.max_width = px;
+        self
+    }
+    pub const fn min_height(mut self, px: f32) -> MediaQuery {
+        self.min_height = px;
+        self
+    }
+    pub const fn max_height(mut self, px: f32) -> MediaQuery {
+        self.max_height = px;
+        self
+    }
+    pub const fn min_scale(mut self, dppx: f32) -> MediaQuery {
+        self.min_scale = dppx;
+        self
+    }
+    pub const fn max_scale(mut self, dppx: f32) -> MediaQuery {
+        self.max_scale = dppx;
+        self
+    }
+    pub const fn scheme(mut self, s: Scheme) -> MediaQuery {
+        self.scheme = s;
+        self
+    }
+
+    /// Whether `v` meets every bound.
+    pub fn matches(&self, v: &Viewport) -> bool {
+        let scheme = match self.scheme {
+            Scheme::Any => true,
+            Scheme::Light => !v.dark,
+            Scheme::Dark => v.dark,
+        };
+        scheme
+            && (self.min_width..=self.max_width).contains(&v.width)
+            && (self.min_height..=self.max_height).contains(&v.height)
+            && (self.min_scale..=self.max_scale).contains(&v.scale)
+    }
+}
+
+/// **An `@media` block**: its queries, any of which may match (CSS's
+/// comma), and the rules it adds when one does — M64/T64.7.
+/// `include_lss_media!` emits these as `const`s; a host composes the
+/// rules of every block that matches its [`Viewport`] with its sheet
+/// ([`SheetBuf::compose`]) when the set that matches changes, and never
+/// otherwise. The rules need not be sorted: composing sorts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Media {
+    pub any: &'static [MediaQuery],
+    pub rules: &'static [Rule],
+}
+
+impl Media {
+    pub const fn new(any: &'static [MediaQuery], rules: &'static [Rule]) -> Media {
+        Media { any, rules }
+    }
+
+    /// Whether any of the block's queries matches `v`.
+    pub fn matches(&self, v: &Viewport) -> bool {
+        self.any.iter().any(|q| q.matches(v))
+    }
+}
+
 /// The first `k` with `rules[k]` less specific than `rules[k - 1]`, every
 /// state the rules name, and whether any needs the cascade's repair: one
 /// walk.

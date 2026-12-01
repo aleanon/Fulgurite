@@ -569,8 +569,33 @@ is an error: an ancestor's `disabled` is not resolved when `.x` is). A
 sheet without a `:disabled` rule pays nothing for it
 (`docs/results-lss-parity.md` §11).
 
+**`@media`** (M64) adds rules while the window matches a query:
+
+```text
+@media (min-width: 600px) and (prefers-color-scheme: dark) { #title { font-size: 20px; } }
+@media (max-width: 400px), (min-resolution: 2dppx) { .card { padding: 4px; } }
+```
+
+A query is conditions in parentheses joined by `and`, each an inclusive
+bound on the window's logical `width` or `height` (`min-`, `max-`, or
+exact), its `resolution` (the scale, in `dppx` or `x`), or
+`prefers-color-scheme` (the desktop's theme as the last theme event said);
+a comma lists queries, any of which may match. `include_lss_media!(Tree,
+"app.lss")` is the file's blocks for `Program::media`, beside
+`include_lss!`'s rules for `Program::style`; a block inside `@sheet` is
+that sheet's. The host composes the rules of the blocks that match with
+the sheet into one sorted sheet — a media rule wins a tie of specificity,
+and loses to a more specific top-level rule — and does so **only when the
+set that matches changes**: a resize that crosses no breakpoint cascades
+nothing and allocates nothing (`docs/results-lss-parity.md` §12). There is
+no pointer or platform query, because a build knows its platform and `cfg`
+says so; CSS's range syntax (`width > 600px`), media types, `not`, `only`
+and a nested `@media` are each refused by name. A live window re-reads its
+top-level rules from the file, and keeps the media blocks it was built
+with.
+
 Everything else Lumen's grammar has beyond v1 — `:selected`, `:mixed`,
-`:required`, `:invalid`, `:busy`, `@media`, `@keyframes` — is
+`:required`, `:invalid`, `:busy`, `@keyframes` — is
 **refused with its own message, not ignored**: a sheet that silently
 dropped a rule would be worse than no sheet.
 

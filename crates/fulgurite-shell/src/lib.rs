@@ -108,6 +108,24 @@ pub mod tray;
 // as `image`'s is: an outer doc joins the module's own and breaks its links.
 pub mod video;
 
+/// **Whole-tree cascades a host has run** — M64/T64.7
+/// ([`Host::sheet_cascades`]): how many, and the main-table nodes they
+/// cascaded in all. A stylesheet set, a palette changed, a key's sheet
+/// re-asked, or the `@media` blocks that match changed; never a frame on
+/// its own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SheetCascades {
+    pub sheets: u64,
+    pub nodes: u64,
+}
+
+impl SheetCascades {
+    pub(crate) fn count(&mut self, nodes: usize) {
+        self.sheets += 1;
+        self.nodes += nodes as u64;
+    }
+}
+
 /// What the shadow oracle has compared, and the first place a bounded
 /// frame disagreed with the whole-tree one — M34/T34.1.
 #[cfg(feature = "shadow-oracle")]
@@ -266,6 +284,8 @@ macro_rules! hooks {
             #[cfg(feature = "lint")]
             sheet_findings: &mut $s.sheet_findings,
             sheet_source: &$s.sheet_source,
+            media_source: &$s.media_source,
+            composed: &mut $s.composed,
             sheet_key: &mut $s.sheet_key,
             palette_key: &mut $s.palette_key,
             fill_table: &$s.fill_table,
@@ -470,6 +490,14 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     /// built with [`Host::new`] directly, which is styled only by what
     /// its caller sets.
     sheet_source: Option<std::rc::Rc<dyn program::Sheet<A>>>,
+    /// Where the `@media` blocks come from — M64/T64.7, set by
+    /// [`program::Program::host`] and re-asked wherever the sheet source
+    /// is. `None`: the blocks [`Host::set_media`] last set, if any.
+    media_source: Option<std::rc::Rc<dyn program::MediaSource<A>>>,
+    /// The sheet as given, the media blocks, which of them match the
+    /// window, and the whole-tree cascades counted — M64/T64.7. The sheet
+    /// in force, `sheet`, is composed from it.
+    composed: hooks::Composed,
     /// The program's boot — M49/T49.4. Set by [`program::Program::host`]
     /// beside the sheet source, and what `Host::reload` rebuilds
     /// through: the one construction path, in process as in a window
@@ -952,6 +980,10 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             self.set_palette(palette);
         }
         self.ask_page();
+        // The media blocks before the sheet composed with them (M64/T64.7).
+        if let Some(media) = self.media_source.clone() {
+            self.composed.set_blocks(media.media(&self.app));
+        }
         if let Some(source) = self.sheet_source.clone() {
             let sheet = source.sheet(&self.app);
             self.set_stylesheet(&sheet);
@@ -1068,6 +1100,13 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             #[cfg(feature = "shader")]
             shaders: &[],
             sheet_source: None,
+            media_source: None,
+            composed: hooks::Composed::new(fulgurite::style::Viewport {
+                width: width as f32,
+                height: height as f32,
+                scale: 1.0,
+                dark: false,
+            }),
             boot: None,
             sheet_key: None,
             palette_key: None,
@@ -1136,6 +1175,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             &fulgurite::style::Interaction::of(&self.input).with_widgets(self.driver.widgets.as_slice()),
             &mut self.styles,
         );
+        self.composed.restyled.count(<A::Tree as Widget>::SUB_TABLE.len());
         self.driver.styled_under(fulgurite::style::Interaction::of(&self.input));
         // M82/T82.3: a fill's role-named stops resolve against the palette
         // too. Marked by the line below whether or not they moved.
@@ -1303,12 +1343,82 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             &live,
             &mut self.driver.invalidation,
             &mut self.sheet,
+            &mut self.composed,
             &mut self.driver.widgets,
             #[cfg(feature = "lint")]
             &mut self.sheet_findings,
             sheet,
         );
         self.driver.styled_under(live);
+    }
+
+    /// **The `@media` blocks this host composes with its sheet** —
+    /// M64/T64.7 (`docs/plan-lss-parity.md`), what
+    /// [`program::Program::media`] installs. The blocks whose query
+    /// matches the window ([`Host::viewport`]) are composed with the sheet
+    /// last set, sorted, and cascaded over the whole tree, now; from here
+    /// on [`Host::resize`], [`Host::set_scale`] and a theme event compose
+    /// again only when the set that matches changes. At most 64 blocks.
+    pub fn set_media(&mut self, blocks: &'static [fulgurite::style::Media]) {
+        self.composed.set_blocks(blocks);
+        // Composed and cascaded whatever matched before: the blocks are new.
+        self.remedia(true);
+    }
+
+    /// Install the program's media source, and keep it so a later
+    /// [`Host::adopt`] or a change of the sheet's key can re-ask it —
+    /// M64/T64.7.
+    pub fn set_media_source(&mut self, source: std::rc::Rc<dyn program::MediaSource<A>>) {
+        let blocks = source.media(&self.app);
+        self.media_source = Some(source);
+        self.set_media(blocks);
+    }
+
+    /// What this host's `@media` queries are asked about — M64/T64.7: the
+    /// window's logical width and height (the surface over the scale),
+    /// the scale, and whether the last [`Event::Theme`] said dark.
+    pub fn viewport(&self) -> fulgurite::style::Viewport {
+        self.composed.view
+    }
+
+    /// **How many whole-tree cascades this host has run, and over how many
+    /// nodes** — M64/T64.7: a stylesheet applied, a palette changed, or the
+    /// media blocks that match changed. What K64.5 is counted on: a resize
+    /// that crosses no breakpoint adds nothing here.
+    pub fn sheet_cascades(&self) -> SheetCascades {
+        self.composed.restyled
+    }
+
+    /// Ask the media queries against the window now, and compose and
+    /// cascade when the blocks that match changed.
+    fn remedia(&mut self, force: bool) {
+        let live = fulgurite::style::Interaction::of(&self.input);
+        if hooks::remedia(
+            &mut self.app,
+            &mut self.styles,
+            &self.palette,
+            &live,
+            &mut self.driver.invalidation,
+            &mut self.sheet,
+            &mut self.composed,
+            &mut self.driver.widgets,
+            #[cfg(feature = "lint")]
+            &mut self.sheet_findings,
+            force,
+        ) {
+            self.driver.styled_under(live);
+        }
+    }
+
+    /// The window as the queries see it, from the size and the scale.
+    fn view_moved(&mut self) {
+        let v = &mut self.composed.view;
+        v.width = self.size.0 as f32 / self.scale;
+        v.height = self.size.1 as f32 / self.scale;
+        v.scale = self.scale;
+        if !self.composed.blocks.is_empty() {
+            self.remedia(false);
+        }
     }
 
     /// Re-cascade the subtree under every node carrying `#[widget_id(wid)]`.
@@ -1353,10 +1463,11 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             return false;
         }
         // The whole sheet is the one now in force, so it is the one kept
-        // and linted.
+        // and linted, composed with the media blocks that match (M64/T64.7).
         hooks::keep_sheet(
             &mut self.app,
             &mut self.sheet,
+            &mut self.composed,
             #[cfg(feature = "lint")]
             &mut self.sheet_findings,
             sheet,
@@ -1382,6 +1493,9 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         // set, whose ranges are about a tree that no longer has those
         // sizes.
         self.driver.reset();
+        // M64/T64.7: a breakpoint crossed composes and cascades; none
+        // crossed, nothing.
+        self.view_moved();
     }
 
     /// Queue one input. OS input, agent-synthesized input and test input
@@ -1572,6 +1686,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         }
         self.scale = scale;
         self.driver.reset();
+        self.view_moved();
     }
 
     /// **What the platform covers at each edge** — M92/T92.53

@@ -2,8 +2,9 @@
 //!
 //! The property table ([`PROPERTIES`]: a CSS-shaped declaration name →
 //! the `Patch` setter it calls, and the values that setter can take),
-//! `@tokens` substitution, the palette roles as tokens, and `@sheet`
-//! blocks. The output, [`Sheet`], is this crate's own mirror of
+//! `@tokens` substitution, the palette roles as tokens, `@sheet`
+//! blocks, and `@media` blocks (M64/T64.7), each a query and the rules it
+//! adds, kept apart from the top-level rules. The output, [`Sheet`], is this crate's own mirror of
 //! `fulgurite::Rule` — the core cannot be a dependency here (the
 //! crate's manifest says why) — and it has **two** consumers that turn it
 //! into real rules independently: `include_lss!` as `const` tokens, and
@@ -13,7 +14,7 @@
 //! **`scripts/check_lss_setters.sh` holds the table to the core**: every
 //! `Patch` setter must be named here, and every name here must be a
 //! setter, or `just static` fails. The mirrored enums ([`Align`], [`TextOverflow`], [`TextAlign`],
-//! [`Cursor`], [`Role`]) are held to theirs the same way.
+//! [`Cursor`], [`Role`], [`Scheme`]) are held to theirs the same way.
 
 use std::collections::HashMap;
 
@@ -31,7 +32,61 @@ pub struct Sheet {
     /// what `background-fill` index `k + 1` paints. Empty when the file
     /// has no `@fills`.
     pub fills: Vec<FillEntry>,
+    /// The top-level `@media` blocks, in file order — M64/T64.7. Not in
+    /// [`Sheet::base`]: a host adds a block's rules while its window
+    /// matches the block's query (`include_lss_media!`).
+    pub media: Vec<Media>,
 }
+
+/// `@media`, lowered — M64/T64.7: `fulgurite::style::Media`'s queries
+/// (any may match) and the rules the block adds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Media {
+    pub any: Vec<Query>,
+    pub rules: Vec<Rule>,
+    pub span: Span,
+}
+
+/// One media query, its conditions merged: `fulgurite::style::MediaQuery`,
+/// field for field. Each bound is inclusive; an unset one is `0` below and
+/// infinity above.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Query {
+    pub min_width: f32,
+    pub max_width: f32,
+    pub min_height: f32,
+    pub max_height: f32,
+    pub min_scale: f32,
+    pub max_scale: f32,
+    pub scheme: Scheme,
+}
+
+impl Query {
+    /// `fulgurite::style::MediaQuery::ALL`.
+    pub const ALL: Query = Query {
+        min_width: 0.0,
+        max_width: f32::INFINITY,
+        min_height: 0.0,
+        max_height: f32::INFINITY,
+        min_scale: 0.0,
+        max_scale: f32::INFINITY,
+        scheme: Scheme::Any,
+    };
+}
+
+/// v1's media features (M64/T64.7), for an unknown one's did-you-mean.
+pub const MEDIA_FEATURES: &[&str] = &[
+    "width",
+    "min-width",
+    "max-width",
+    "height",
+    "min-height",
+    "max-height",
+    "resolution",
+    "min-resolution",
+    "max-resolution",
+    "prefers-color-scheme",
+];
 
 /// `fulgurite::display::MAX_STOPS`, mirrored: the most stops one fill
 /// holds, inline. `tests/lss_fills.rs` holds the two equal.
@@ -158,6 +213,9 @@ pub const THEMES: &[&str] = &["light", "dark", "high-contrast"];
 pub struct Block {
     pub name: String,
     pub rules: Vec<Rule>,
+    /// The block's own `@media` blocks (M64/T64.7), after the top-level
+    /// ones when the block is chosen ([`Sheet::select_media`]).
+    pub media: Vec<Media>,
     pub span: Span,
 }
 
@@ -317,6 +375,12 @@ macro_rules! mirror {
         }
     };
 }
+
+mirror!(
+    /// `fulgurite::style::Scheme` — M64/T64.7, `prefers-color-scheme`'s
+    /// two values and neither.
+    Scheme { Any = "any", Light = "light", Dark = "dark" }
+);
 
 mirror!(
     /// `fulgurite::style::Align`.
@@ -696,7 +760,7 @@ pub fn lower(sheet: &ast::Stylesheet) -> Result<Sheet, Vec<Error>> {
             }
         }
     }
-    let mut out = Sheet { base: Vec::new(), blocks: Vec::new(), themes: Vec::new(), fills: Vec::new() };
+    let mut out = Sheet { base: Vec::new(), blocks: Vec::new(), themes: Vec::new(), fills: Vec::new(), media: Vec::new() };
     // Every theme the file defines, for a base named before it is defined;
     // and the ones lowered so far, which are the only ones a theme may
     // extend (`None` for one that failed, whose errors are already said).
@@ -727,7 +791,8 @@ pub fn lower(sheet: &ast::Stylesheet) -> Result<Sheet, Vec<Error>> {
                 for r in &s.rules {
                     cx.rule(r, &mut rules);
                 }
-                out.blocks.push(Block { name: s.name.clone(), rules, span: s.span });
+                let media = s.media.iter().filter_map(|m| cx.media(m)).collect();
+                out.blocks.push(Block { name: s.name.clone(), rules, media, span: s.span });
             }
             Item::Theme(t) => {
                 let theme = cx.theme(t, &above, &defined);
@@ -753,6 +818,7 @@ pub fn lower(sheet: &ast::Stylesheet) -> Result<Sheet, Vec<Error>> {
                     }
                 }
             }
+            Item::Media(m) => out.media.extend(cx.media(m)),
             Item::Tokens(_) => {}
         }
     }
@@ -873,9 +939,31 @@ impl Sheet {
 
     /// Every rule in the file, whichever block it is in — what
     /// `include_lss!` checks against the tree, so a mistake in a block no
-    /// invocation selects is still a build error.
+    /// invocation selects is still a build error. A media block's rules
+    /// too (M64/T64.7).
     pub fn all_rules(&self) -> impl Iterator<Item = &Rule> {
-        self.base.iter().chain(self.blocks.iter().flat_map(|b| b.rules.iter()))
+        self.base
+            .iter()
+            .chain(self.blocks.iter().flat_map(|b| b.rules.iter()))
+            .chain(self.media.iter().flat_map(|m| m.rules.iter()))
+            .chain(self.blocks.iter().flat_map(|b| b.media.iter().flat_map(|m| m.rules.iter())))
+    }
+
+    /// The `@media` blocks of the sheet `block` names — the top-level
+    /// blocks and then the block's own — or the top-level ones alone for
+    /// `None`, in file order (M64/T64.7): what `include_lss_media!` emits
+    /// beside `include_lss!`'s rules for the same name. A block's rules are
+    /// in the cascade's order; the host sorts again when it composes.
+    pub fn select_media(&self, block: Option<&str>) -> Result<Vec<&Media>, String> {
+        let mut out: Vec<&Media> = self.media.iter().collect();
+        if let Some(name) = block {
+            // The same refusal `select` gives.
+            self.select(Some(name))?;
+            if let Some(b) = self.blocks.iter().find(|b| b.name == name) {
+                out.extend(b.media.iter());
+            }
+        }
+        Ok(out)
     }
 }
 
@@ -1045,6 +1133,121 @@ impl<'a> Lower<'a> {
             }
         }
         ok.then(|| Theme { name: t.name.clone(), base, extends, roles, span: t.span })
+    }
+
+    /// `@media`, lowered (M64/T64.7): each query's conditions merged into
+    /// one set of bounds, the rules lowered as the top level's are. A
+    /// feature v1 lacks, a value its feature cannot take, and a query no
+    /// viewport can meet are each refused at their `line:col`.
+    fn media(&mut self, m: &ast::MediaBlock) -> Option<Media> {
+        let mut any = Vec::new();
+        let mut ok = true;
+        for q in &m.queries {
+            match self.query(q) {
+                Some(q) => any.push(q),
+                None => ok = false,
+            }
+        }
+        let mut rules = Vec::new();
+        for r in &m.rules {
+            self.rule(r, &mut rules);
+        }
+        (ok && !any.is_empty()).then_some(Media { any, rules, span: m.span })
+    }
+
+    fn query(&mut self, q: &ast::MediaQuery) -> Option<Query> {
+        use ast::MediaValue;
+        let mut out = Query::ALL;
+        let mut ok = true;
+        for c in &q.conds {
+            let f = c.feature.as_str();
+            let (axis, bound) = match f.split_once('-') {
+                Some(("min", a)) => (a, Some(true)),
+                Some(("max", a)) => (a, Some(false)),
+                _ => (f, None),
+            };
+            match (axis, &c.value) {
+                ("width" | "height" | "resolution", MediaValue::Number(n, unit)) => {
+                    let scale = axis == "resolution";
+                    let unit_ok = if scale { unit == "dppx" || unit == "x" } else { unit == "px" };
+                    let v = f32_of(n).filter(|v| v.is_finite() && *v >= 0.0 && (!scale || *v > 0.0));
+                    let v = match (unit_ok, v) {
+                        (true, Some(v)) => v,
+                        _ => {
+                            let takes = if scale { "a positive resolution in `dppx` (or `x`), as in `2dppx`" } else { "a non-negative length in `px`" };
+                            self.err(c.value_span, format!("`{f}` takes {takes}, not `{n}{unit}`"));
+                            ok = false;
+                            continue;
+                        }
+                    };
+                    let (lo, hi) = match axis {
+                        "width" => (&mut out.min_width, &mut out.max_width),
+                        "height" => (&mut out.min_height, &mut out.max_height),
+                        _ => (&mut out.min_scale, &mut out.max_scale),
+                    };
+                    if bound != Some(false) {
+                        *lo = lo.max(v);
+                    }
+                    if bound != Some(true) {
+                        *hi = hi.min(v);
+                    }
+                }
+                ("width" | "height" | "resolution", MediaValue::Word(w)) => {
+                    self.err(c.value_span, format!("`{f}` takes a number, not `{w}`"));
+                    ok = false;
+                }
+                ("prefers-color-scheme", v) if bound.is_none() => {
+                    let s = match v {
+                        MediaValue::Word(w) if w != "any" && Scheme::from_keyword(w).is_some() => {
+                            Scheme::from_keyword(w).expect("just found")
+                        }
+                        MediaValue::Word(w) => {
+                            self.err(c.value_span, format!("`prefers-color-scheme` is `light` or `dark`, not `{w}`"));
+                            ok = false;
+                            continue;
+                        }
+                        MediaValue::Number(n, u) => {
+                            self.err(c.value_span, format!("`prefers-color-scheme` is `light` or `dark`, not `{n}{u}`"));
+                            ok = false;
+                            continue;
+                        }
+                    };
+                    if out.scheme != Scheme::Any && out.scheme != s {
+                        self.err(c.span, "this query asks for both `light` and `dark`, so it can never match");
+                        ok = false;
+                    }
+                    out.scheme = s;
+                }
+                _ => {
+                    let msg = match f {
+                        "pointer" | "any-pointer" | "hover" | "any-hover" | "platform" => format!(
+                            "`({f}: ..)` is not a v1 media feature: a build knows its platform and its pointer, and \
+                             `cfg` is the tool for that (docs/plan-lss-parity.md T64.7)"
+                        ),
+                        _ => {
+                            let hint = did_you_mean(f, MEDIA_FEATURES).map(|d| format!(" -- did you mean `{d}`?")).unwrap_or_default();
+                            format!(
+                                "unknown media feature `{f}`: v1 has `width`, `height` and `resolution` (each with \
+                                 `min-` and `max-`) and `prefers-color-scheme`{hint}"
+                            )
+                        }
+                    };
+                    self.err(c.span, msg);
+                    ok = false;
+                }
+            }
+        }
+        for (name, lo, hi) in [
+            ("width", out.min_width, out.max_width),
+            ("height", out.min_height, out.max_height),
+            ("resolution", out.min_scale, out.max_scale),
+        ] {
+            if ok && lo > hi {
+                self.err(q.span, format!("this query can never match: its least `{name}` ({lo}) is above its greatest ({hi})"));
+                ok = false;
+            }
+        }
+        ok.then_some(out)
     }
 
     /// One rule per selector; and **an `!important` declaration split off

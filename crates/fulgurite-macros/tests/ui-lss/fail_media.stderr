@@ -1,5 +1,5 @@
-error: $DIR/tests/ui-lss/fail_media.lss:1:1: `@media` is not in v1: it needs cascade machinery this framework does not have (docs/plan-lss.md §4)
-  --> tests/ui-lss/fail_media.rs:13:52
+error: $DIR/tests/ui-lss/fail_media.lss:1:15: range syntax is not in v1: write `(min-width: ..)` or `(max-width: ..)`, each inclusive
+  --> tests/ui-lss/fail_media.rs:15:52
    |
-13 | const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "fail_media.lss");
+15 | const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "fail_media.lss");
    |                                                    ^^^^^^^^^^^^^^^^
