@@ -907,8 +907,18 @@ found" section rather than silently replacing itself.
 - **M64 — `docs/plan-lss-parity.md`** (T64.0–T64.16): the last of the
   four `.lss` steps, planned 2026-11-28 from M63 §6 re-checked against
   `38b68627`, plus T63.5's fill table, M62's deferred states and M63's
-  open items. **Planned; the owner answered all fourteen questions (§6) as
-  recommended on 2026-11-28; not started.** The budgets M63 left are nearly nothing (§1.6), so nothing new
+  open items. The owner answered all fourteen questions (§6) as
+  recommended on 2026-11-28. **M64a (T64.0–T64.8) DONE 2026-12-01: `just
+  ci-verify d74367f3` green** (38 steps, 0 failed, 0 skipped): `Patch`
+  compacted to 140 B, nested rules, `calc()` and units, `@fills`,
+  `!important`, `:readonly`/`:disabled`, `@media`, run-time classes; every
+  firmware +0, `Style` and `NodeState` unchanged.
+  `docs/results-lss-parity.md` owns the figures. K64.2 fired once (T64.6)
+  and K2 once (T64.8), each held after one recovery. `Label` and `Button`
+  carry 8 B more on a host for run-time classes. The first run, at
+  `12602ed8`, failed three steps: two alloc-only rustdoc links, a plant
+  RustSec's withdrawal of the gtk3 advisories had made blind, and a
+  plant T64.8 moved the anchor of. M64b (T64.9–T64.16) is next. The budgets M63 left are nearly nothing (§1.6), so nothing new
   reaches a firmware, `Patch` is compacted before any property takes a
   byte, and M64a (syntax and cascade inputs, no per-node storage) is
   split from M64b (layout, paint, motion).

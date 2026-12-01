@@ -125,7 +125,7 @@ were added on 2026-10-15 to make the index whole; each plan's state is
 | [`plan-lss-selectors.md`](plan-lss-selectors.md) | `.lss` catches up: cheap syntax, and selectors the cascade can match | **done** 2026-11-23, `just ci-verify --allow-skip 37d8f21a` |
 | [`lss-selectors-decision.md`](lss-selectors-decision.md) | M62 Part B's design before it is built: how compound selectors order and skip, a combinator across a row template, and where `:state` reaches | **live**, decided 2026-11-23 from probes at `2839cacd`; built in M62 (closed at `37d8f21a`) |
 | [`plan-style-capabilities.md`](plan-style-capabilities.md) | style capabilities the framework does not have yet | **done** 2026-11-26, `just ci-verify --allow-skip 2bd17701` |
-| [`plan-lss-parity.md`](plan-lss-parity.md) | M64: the last step towards Lumen's `.lss` feature set, re-checked item by item, with the owner's questions | **queue**, decisions taken 2026-11-28; T64.0 built 2026-11-28, its counter baselines owed (written 2026-11-28) |
+| [`plan-lss-parity.md`](plan-lss-parity.md) | M64: the last step towards Lumen's `.lss` feature set, re-checked item by item, with the owner's questions | **queue**, decisions taken 2026-11-28; M64a done 2026-12-01 at `d74367f3`, M64b not started (written 2026-11-28) |
 | [`plan-iced-roadmap.md`](plan-iced-roadmap.md) | what iced's roadmap to 1.0 has that this framework does not | **done**, the M80–M90 index |
 | [`plan-text-fit.md`](plan-text-fit.md) | text that fits: line height, ellipsis, read-only selection, IME placement | **done** (M80) |
 | [`plan-shaped-paint.md`](plan-shaped-paint.md) | shaped paint: RTL drawn, the measurer chosen, subpixel pens (includes D1 moves a and c) | **done** (M81) |
