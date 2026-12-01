@@ -451,8 +451,13 @@ impl<S: TextBuffer> TextArea<S> {
         }
         let want = fulgurite::cx::line_ix(want as usize);
         let mut best: Option<(f32, u32)> = None;
+        let text = self.text.as_ref();
         for c in self.clusters.as_slice() {
-            if c.line != want {
+            // **Only a grapheme boundary** (M94/T94.2, R-h-text-3), as a
+            // press (M91/T91.25): a shaper reports a cluster per
+            // character, and the nearest one can sit between a letter and
+            // its combining accent, where Backspace orphans the accent.
+            if c.line != want || !crate::edit::is_boundary(text, c.byte as usize) {
                 continue;
             }
             let d = (c.x - here.x).abs();
@@ -598,6 +603,12 @@ impl<S: TextBuffer> TextArea<S> {
             (Some(_), Some(l)) => l,
             _ => logical.end,
         };
+        // **On grapheme boundaries** (M94/T94.2, R-h-text-3's sibling): a
+        // wrap that falls inside a cluster of characters puts a line's
+        // first or last cluster between a letter and its accent. The end
+        // goes down to where that character starts, the start up past it.
+        let hi = if crate::edit::is_boundary(s, hi) { hi } else { crate::edit::floor_boundary(s, hi) };
+        let lo = if crate::edit::is_boundary(s, lo) { lo } else { crate::edit::next_boundary(s, lo).unwrap_or(lo) };
         if s.is_char_boundary(lo) && s.is_char_boundary(hi) && lo <= hi {
             lo..hi
         } else {

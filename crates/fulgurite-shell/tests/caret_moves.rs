@@ -266,3 +266,141 @@ fn up_and_down_after_an_edit_in_the_same_frame_land_on_the_new_text() {
     // column on the next line, past "é", so the 'q' follows it.
     assert_eq!(t, "zab\n\u{e9}q", "Down did not land on the next line of the new text");
 }
+
+// ---------------------------------------------------------------------
+// **R-h-text-3: Up/Down land on a grapheme boundary, as presses do.**
+// A shaper reports a cluster per character, so the nearest cluster on
+// the target line can sit between a letter and its combining accent.
+// M91/T91.25 held every press to grapheme boundaries; `move_line` took
+// the nearest cluster with no such check, and a Backspace there deleted
+// the 'e' of "e\u{301}" and left the accent orphaned.
+// ---------------------------------------------------------------------
+
+#[test]
+fn down_onto_a_combining_accent_lands_on_a_grapheme_boundary() {
+    // "ab\ne\u{301}x": the caret after 'a' (column 1) goes Down, where
+    // column 1 is the accent's own cluster, byte 4.
+    let mut h = area_host("ab\ne\u{301}x");
+    h.post(Event::Modifiers(Mods::CTRL));
+    h.post(Event::Key { key: Key::Home, down: true });
+    h.post(Event::Modifiers(Mods::NONE));
+    h.post(Event::Key { key: Key::Right, down: true });
+    h.pump_with(&mut PerChar);
+    assert_eq!(h.app.ui.area.caret(), 1, "setup: the caret is not after 'a'");
+    h.post(Event::Key { key: Key::Down, down: true });
+    h.pump_with(&mut PerChar);
+    let c = h.app.ui.area.caret();
+    h.post(Event::Key { key: Key::Backspace, down: true });
+    h.pump_with(&mut PerChar);
+    let t = h.app.ui.area.as_str().to_string();
+    println!("after Down: caret {c}; after Backspace: {t:?}");
+    assert_ne!(c, 4, "Down put the caret between 'e' and its combining accent");
+    assert!(t.contains("e\u{301}") || !t.contains('\u{301}'), "Backspace orphaned the accent: {t:?}");
+}
+
+#[test]
+fn up_onto_a_combining_accent_lands_on_a_grapheme_boundary() {
+    // "e\u{301}x\nab": Up from after 'a' (column 1) lands on the accent's
+    // cluster, byte 1, on the line above.
+    let mut h = area_host("e\u{301}x\nab");
+    h.post(Event::Modifiers(Mods::CTRL));
+    h.post(Event::Key { key: Key::End, down: true });
+    h.post(Event::Modifiers(Mods::NONE));
+    h.post(Event::Key { key: Key::Left, down: true });
+    h.pump_with(&mut PerChar);
+    assert_eq!(h.app.ui.area.caret(), 6, "setup: the caret is not after 'a'");
+    h.post(Event::Key { key: Key::Up, down: true });
+    h.pump_with(&mut PerChar);
+    let c = h.app.ui.area.caret();
+    println!("after Up: caret {c}");
+    assert_ne!(c, 1, "Up put the caret between 'e' and its combining accent");
+}
+
+
+/// One cluster per char, 8 px each, wrapping when a line is full — a
+/// break that can fall between a letter and its accent, as a per-char
+/// shaper's forced break inside a long word can.
+struct Wrapping;
+
+impl fulgurite::cx::TextMeasure for Wrapping {
+    fn measure(&mut self, t: &str, size: f32, w: f32) -> fulgurite::Size {
+        let per = ((w / 8.0).floor() as usize).max(1);
+        let n = t.chars().count();
+        fulgurite::Size { w: (n.min(per) as f32) * 8.0, h: (n.div_ceil(per).max(1)) as f32 * size * 1.2 }
+    }
+    fn shape(
+        &mut self,
+        t: &str,
+        size: f32,
+        weight: f32,
+        w: f32,
+        sink: &mut dyn fulgurite::cx::GlyphSink,
+    ) -> fulgurite::Size {
+        let per = ((w / 8.0).floor() as u32).max(1);
+        let (mut line, mut col) = (0u32, 0u32);
+        for (b, _) in t.char_indices() {
+            if col == per {
+                line += 1;
+                col = 0;
+            }
+            sink.cluster(fulgurite::cx::Cluster { byte: b as u32, x: col as f32 * 8.0, line: line as _, rtl: false });
+            col += 1;
+        }
+        sink.cluster(fulgurite::cx::Cluster { byte: t.len() as u32, x: col as f32 * 8.0, line: line as _, rtl: false });
+        self.measure_weighted(t, size, weight, w)
+    }
+}
+
+/// **The sibling Home/End path**: `line_bounds` takes a wrapped visual
+/// line's ends from its first and last clusters. Four columns wide,
+/// "abe\u{301}xyz" wraps after the accent's own cluster, and End on the
+/// first line went to that cluster, byte 3, between 'e' and the accent.
+#[test]
+fn end_on_a_wrapped_line_lands_on_a_grapheme_boundary() {
+    let mut app = AreaApp::default();
+    app.ui.area = TextArea::new("abe\u{301}xyz");
+    let mut h: Host<AreaApp> = Host::new(app, 400, 300);
+    // Four 8 px columns inside the default 8 px side padding.
+    h.set_stylesheet(&[Rule::new(Selector::Id("area"), Patch::new().width(Length::Fixed(8.0 * 4.0 + 16.0)))]);
+    h.pump_with(&mut Wrapping);
+    let i = fulgurite::style::index_of_wid(<AreaUi as Widget>::SUB_TABLE, "area").unwrap();
+    let s = h.states[i];
+    h.click(s.pos.x + 10.0, s.pos.y + 10.0);
+    h.pump_with(&mut Wrapping);
+    assert_eq!(h.input.focus.map(|f| f as usize), Some(i), "setup: the click did not focus the area");
+    h.post(Event::Modifiers(Mods::CTRL));
+    h.post(Event::Key { key: Key::Home, down: true });
+    h.post(Event::Modifiers(Mods::NONE));
+    h.post(Event::Key { key: Key::End, down: true });
+    h.pump_with(&mut Wrapping);
+    let c = h.app.ui.area.caret();
+    println!("End on the wrapped first line: caret {c}");
+    assert!(c < 5, "setup: End left the first visual line (caret {c})");
+    assert_ne!(c, 3, "End put the caret between 'e' and its combining accent");
+}
+
+/// And Home: four columns wide, "abce\u{301}xy" wraps with the accent
+/// first on the second visual line, so its start was byte 4, between
+/// 'e' and the accent.
+#[test]
+fn home_on_a_wrapped_line_lands_on_a_grapheme_boundary() {
+    let mut app = AreaApp::default();
+    app.ui.area = TextArea::new("abce\u{301}xy");
+    let mut h: Host<AreaApp> = Host::new(app, 400, 300);
+    h.set_stylesheet(&[Rule::new(Selector::Id("area"), Patch::new().width(Length::Fixed(8.0 * 4.0 + 16.0)))]);
+    h.pump_with(&mut Wrapping);
+    let i = fulgurite::style::index_of_wid(<AreaUi as Widget>::SUB_TABLE, "area").unwrap();
+    let s = h.states[i];
+    h.click(s.pos.x + 10.0, s.pos.y + 10.0);
+    h.pump_with(&mut Wrapping);
+    assert_eq!(h.input.focus.map(|f| f as usize), Some(i), "setup: the click did not focus the area");
+    h.post(Event::Modifiers(Mods::CTRL));
+    h.post(Event::Key { key: Key::End, down: true });
+    h.post(Event::Modifiers(Mods::NONE));
+    h.post(Event::Key { key: Key::Home, down: true });
+    h.pump_with(&mut Wrapping);
+    let c = h.app.ui.area.caret();
+    println!("Home on the wrapped second line: caret {c}");
+    assert!(c >= 4, "setup: Home left the second visual line (caret {c})");
+    assert_ne!(c, 4, "Home put the caret between 'e' and its combining accent");
+}
