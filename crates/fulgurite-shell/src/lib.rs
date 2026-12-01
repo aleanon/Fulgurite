@@ -1777,7 +1777,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// ([`Host::unspawned`]) rather than logged, because "how many did
     /// we drop" is a number.
     pub fn spawn(&mut self, job: fulgurite::spawn::Job<A::Msg>) -> bool {
-        spawn_on(&mut self.spawner, &mut self.inbox, &mut self.ledger, &mut self.unspawned, job)
+        spawn_on(&mut self.spawner, &mut self.inbox, &mut self.ledger, &mut self.unspawned, job, false)
     }
 
     /// Subscriptions started and stopped since this host was made.
@@ -1824,6 +1824,11 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
 
     /// Subscriptions running now — what `ui.waitSettled` reports as
     /// `subscriptions` rather than counting against settling (M48/T48.2).
+    ///
+    /// **Every one counted here delivers** (M94/T94.0, R-h-shell-2): its
+    /// sender is minted at [`fulgurite::inbox::Inbox::LIVE`], which no
+    /// application cancel makes stale. It said 1 while every message the
+    /// subscription sent after a cancel was dropped.
     pub fn subscriptions_running(&self) -> usize {
         self.running.len()
     }
@@ -2542,13 +2547,21 @@ fn spawn_on<M: Send + 'static>(
     ledger: &mut fulgurite::spawn::Ledger<M>,
     unspawned: &mut usize,
     job: fulgurite::spawn::Job<M>,
+    subscription: bool,
 ) -> bool {
     match spawner.as_mut() {
         Some(s) => {
             // **Listed before it can land** — M47/T47.3. The sender
             // is the job's own, so the drain can say which job each
             // result came from, and its drop says the body returned.
-            let (tx, track) = inbox.tracked_sender();
+            //
+            // **A subscription's sender outlives a cancel** — M94/T94.0,
+            // R-h-shell-2 (D1): a cancel ends jobs, and a subscription
+            // still declared is never restarted, so a sender at the old
+            // epoch would go silent for good while the host reported it
+            // running. Named by the caller rather than read from
+            // `job.long`, which any spawner of its own may set.
+            let (tx, track) = if subscription { inbox.subscription_sender() } else { inbox.tracked_sender() };
             ledger.record(job.desc, track);
             s.spawn(job, tx);
             true

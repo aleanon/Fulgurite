@@ -117,6 +117,20 @@ impl<M> Inbox<M> {
     /// keeps a burst from turning into one long frame. Anything left is
     /// still there next frame, and the host asks for another.
     pub const PER_FRAME: usize = 64;
+
+    /// **The epoch no cancel reaches** — M94/T94.0, R-h-shell-2
+    /// (`docs/results-review-282f4ac4.md`). A subscription's sender is
+    /// minted at it ([`Inbox::subscription_sender`]), and the drain
+    /// applies a result carrying it whatever the current epoch is.
+    ///
+    /// A cancel ends jobs, not subscriptions (`docs/plan-review-fixes-282f4ac4.md`
+    /// D1): a subscription is still declared after the application
+    /// cancels some unrelated task, so the host keeps it running and never
+    /// restarts it, and a sender stamped with the old epoch went silent
+    /// for good while the host reported it running. Ending a subscription
+    /// is the declaration's business, through [`JobTrack::stop`].
+    /// [`Inbox::cancel`] never moves the epoch onto this value.
+    pub const LIVE: u64 = u64::MAX;
 }
 
 /// Handed to deferred work; clone freely, move into tasks/threads.
@@ -508,9 +522,20 @@ impl<M> Inbox<M> {
     /// argument, which is precisely that a result is *data* and safe for
     /// the new build to read. So the epoch is **explicit cancellation,
     /// driven by the application**, and nothing else touches it.
+    ///
+    /// **A subscription's sender is not cancelled** (M94/T94.0, D1): it
+    /// carries [`Inbox::LIVE`], which the drain accepts at every epoch.
     pub fn cancel(&mut self) -> u64 {
-        self.epoch += 1;
+        // Past `LIVE - 1` the next epoch would be `LIVE`; wrapping to 0
+        // keeps every job epoch distinct from it (2^64 cancels apart).
+        self.epoch = if self.epoch + 1 == Self::LIVE { 0 } else { self.epoch + 1 };
         self.epoch
+    }
+
+    /// Whether a result stamped `e` is current: minted at this epoch, or
+    /// a subscription's ([`Inbox::LIVE`]). The one test both drains ask.
+    fn current(&self, e: u64) -> bool {
+        e == self.epoch || e == Self::LIVE
     }
 
     /// The epoch new senders are minted at.
@@ -615,8 +640,28 @@ impl<M> Inbox<M> {
     /// [`JobTrack::settled`] is the conjunction, and a host drops the
     /// entry from its ledger when it holds.
     pub fn tracked_sender(&self) -> (Sender<M>, Arc<JobTrack<M>>) {
-        let track = Arc::new(JobTrack::new(self.epoch));
+        self.tracked_at(self.epoch)
+    }
+
+    /// [`Inbox::tracked_sender`] for **a subscription's job** — M94/T94.0,
+    /// R-h-shell-2: minted at [`Inbox::LIVE`], so an application's
+    /// [`Inbox::cancel`] does not silence a subscription that is still
+    /// declared. The host's subscription diff is the one caller; it
+    /// stops a subscription that vanished through its track
+    /// ([`JobTrack::stop`]), which the drain honours at every epoch.
+    ///
+    /// Its track's [`JobTrack::epoch`] is `LIVE`, so
+    /// [`Ledger::unsettled`](crate::spawn::Ledger::unsettled) never lists
+    /// it — a swap does not re-issue a subscription's job, which the new
+    /// build starts from its own declaration.
+    pub fn subscription_sender(&self) -> (Sender<M>, Arc<JobTrack<M>>) {
+        self.tracked_at(Self::LIVE)
+    }
+
+    fn tracked_at(&self, epoch: u64) -> (Sender<M>, Arc<JobTrack<M>>) {
+        let track = Arc::new(JobTrack::new(epoch));
         let mut tx = self.sender();
+        tx.epoch = epoch;
         tx.track = Some(track.clone());
         tx.owns = true;
         (tx, track)
@@ -654,8 +699,9 @@ impl<M> Inbox<M> {
                     // **Cancellation, at the drain** — M28/T28.8. A
                     // result carrying any epoch but the current one is
                     // dropped. Equality, not an ordering test: see
-                    // `Inbox::cancel`.
-                    if e != self.epoch {
+                    // `Inbox::cancel`. A subscription's `LIVE` is current
+                    // at every epoch (M94/T94.0).
+                    if !self.current(e) {
                         self.stale.set(self.stale.get() + 1);
                     } else if track.as_ref().is_some_and(|t| t.is_stopped()) {
                         // **A stopped job's result, at the drain** —
@@ -685,7 +731,8 @@ impl<M> Inbox<M> {
     ///
     /// **One value per job per call**: the slot holds one, and taking it
     /// empties it. A slot whose job was spawned at another epoch is
-    /// dropped and counted in [`Inbox::stale`]; one whose job was told to
+    /// dropped and counted in [`Inbox::stale`] (a subscription's,
+    /// [`Inbox::LIVE`], never is); one whose job was told to
     /// stop is dropped and counted in [`Inbox::stopped_dropped`] — the
     /// same two rules, in the same order, as the channel's drain. Returns
     /// how many were applied.
@@ -703,7 +750,7 @@ impl<M> Inbox<M> {
         let mut n = 0;
         for t in ledger.tracks() {
             let Some(m) = t.take_latest() else { continue };
-            if t.epoch != self.epoch {
+            if !self.current(t.epoch) {
                 self.stale.set(self.stale.get() + 1);
             } else if t.is_stopped() {
                 self.stopped_dropped.set(self.stopped_dropped.get() + 1);

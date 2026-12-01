@@ -197,3 +197,136 @@ fn replacing_the_app_does_not_cancel_work_in_flight() {
     );
     assert_eq!(h.inbox.stale(), 0);
 }
+
+// ---------------------------------------------------------------------
+// **M94/T94.0, R-h-shell-2: a cancel ends jobs, not subscriptions** (D1,
+// `docs/plan-review-fixes-282f4ac4.md` §4).
+//
+// A subscription is still declared after the application cancels some
+// unrelated task, so the diff keeps it running and never restarts it.
+// Its sender had been minted at the old epoch, and every message it sent
+// from then on was dropped as stale while `subscriptions_running()` went
+// on saying 1: the review's probe read 0 ticks applied and 146 dropped.
+//
+// **No clock.** The spawner keeps each job's sender instead of running
+// the body, so the test is the body: it sends a counted number of ticks
+// on that sender, in an order it sets up, and counts what the drain
+// applied and dropped.
+// ---------------------------------------------------------------------
+
+use fulgurite::deferred::{AnySubs, Subs};
+use fulgurite::spawn::{Job, Spawner};
+use std::sync::{Arc, Mutex};
+
+const SUB: u64 = 2;
+
+/// Every sender a job was spawned with, by its descriptor's kind.
+type Kept = Arc<Mutex<Vec<(u64, fulgurite::inbox::Sender<u64>)>>>;
+
+/// A spawner that runs nothing and keeps each job's sender.
+struct Keep(Kept);
+
+impl Spawner<u64> for Keep {
+    fn spawn(&mut self, job: Job<u64>, tx: fulgurite::inbox::Sender<u64>) {
+        self.0.lock().unwrap().push((job.desc.kind, tx));
+    }
+    fn run_pending(&mut self) -> usize {
+        0
+    }
+}
+
+#[derive(Default)]
+struct Subscribed {
+    ui: Ui,
+    outbox: Outbox<8>,
+    subs: Subs<4>,
+    landed: Vec<u64>,
+    cancel: bool,
+}
+
+fn never(_d: Descriptor, _tx: &fulgurite::inbox::Sender<u64>) {}
+
+impl App for Subscribed {
+    type State = Self;
+    fn state_mut(&mut self) -> &mut Self::State {
+        self
+    }
+    type Tree = Ui;
+    type Msg = u64;
+    fn tree(&self) -> &Ui {
+        &self.ui
+    }
+    fn tree_mut(&mut self) -> &mut Ui {
+        &mut self.ui
+    }
+    fn apply(this: &mut Self, m: u64) -> bool {
+        this.landed.push(m);
+        true
+    }
+    fn outbox(&mut self) -> Option<&mut AnyOutbox> {
+        Some(&mut self.outbox)
+    }
+    fn subscriptions(&mut self) -> Option<&mut AnySubs> {
+        Some(&mut self.subs)
+    }
+    fn take_cancel(&mut self) -> bool {
+        core::mem::take(&mut self.cancel)
+    }
+    fn job_for(_d: Descriptor) -> Option<JobFn<u64>> {
+        Some(never as JobFn<u64>)
+    }
+}
+
+/// The sender the spawner kept for the job of `kind`.
+fn kept(k: &Kept, kind: u64) -> fulgurite::inbox::Sender<u64> {
+    let v = k.lock().unwrap();
+    let mut it = v.iter().filter(|(c, _)| *c == kind);
+    let (_, tx) = it.next().unwrap_or_else(|| panic!("setup: no job of kind {kind} was spawned"));
+    assert!(it.next().is_none(), "setup: the job of kind {kind} was spawned twice");
+    tx.clone()
+}
+
+/// **Both directions in one session**: after an application cancel, a
+/// still-declared subscription keeps delivering every tick it sends, and
+/// a task spawned before the cancel is still dropped.
+#[test]
+fn an_application_cancel_ends_jobs_and_leaves_subscriptions_running() {
+    const N: u64 = 5;
+    let k: Kept = Arc::default();
+    let mut h: Host<Subscribed, Rebuild> = Host::new(Subscribed::default(), 100, 50);
+    h.set_spawner(Box::new(Keep(k.clone())));
+    h.app.subs.declare(SUB, 0);
+    h.app.outbox.push(Descriptor::new(KIND, 0));
+    h.pump();
+    let sub = kept(&k, SUB);
+    let task = kept(&k, KIND);
+
+    for n in 0..N {
+        sub.send(n).expect("capacity");
+    }
+    h.pump();
+    assert_eq!(h.app.landed.len() as u64, N, "setup: the subscription's ticks land before the cancel");
+
+    // The application cancels its task.
+    h.app.cancel = true;
+    h.pump();
+    let (at, stale0) = (h.app.landed.len(), h.inbox.stale());
+
+    for n in 0..N {
+        sub.send(100 + n).expect("capacity");
+    }
+    task.send(999).expect("capacity");
+    h.pump();
+    let applied = h.app.landed.len() - at;
+    let dropped = h.inbox.stale() - stale0;
+    println!(
+        "after cancel: {N} ticks sent, {applied} applied, {dropped} dropped as stale, \
+         subscriptions running {}, started/stopped {:?}",
+        h.subscriptions_running(),
+        h.subscription_counts()
+    );
+    assert_eq!(applied as u64, N, "a cancel silenced a running subscription: {N} sent, {applied} applied");
+    assert!(!h.app.landed.contains(&999), "the cancelled task's result reached the app");
+    assert_eq!(dropped, 1, "only the cancelled task's result is stale");
+    assert_eq!(h.subscription_counts(), (1, 0), "the subscription was neither stopped nor restarted");
+}

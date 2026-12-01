@@ -284,8 +284,8 @@ fn cascade_kept<A: App, I: Invalidation>(
 
 impl<A: App> HostHooks<'_, A> {
     /// [`crate::Host::spawn`], over the borrowed fields.
-    fn spawn_job(&mut self, job: fulgurite::spawn::Job<A::Msg>) -> bool {
-        crate::spawn_on(self.spawner, self.inbox, self.ledger, self.unspawned, job)
+    fn spawn_job(&mut self, job: fulgurite::spawn::Job<A::Msg>, subscription: bool) -> bool {
+        crate::spawn_on(self.spawner, self.inbox, self.ledger, self.unspawned, job, subscription)
     }
 
     /// Run the program's menu hook ([`program::Program::on_menu`]) for
@@ -468,8 +468,10 @@ impl<A: App> HostHooks<'_, A> {
                     // is stopped, so `Threads` gives it a thread of its
                     // own rather than a worker it would hold for ever
                     // (M91/T91.35, R-core-data-3). The one place it is
-                    // set.
-                    self.spawn_job(fulgurite::spawn::Job { desc, job, on_fail: Some(A::failed), long: true });
+                    // set. **And its sender outlives a cancel**
+                    // (M94/T94.0, R-h-shell-2, D1): it is still declared,
+                    // so nothing would restart it.
+                    self.spawn_job(fulgurite::spawn::Job { desc, job, on_fail: Some(A::failed), long: true }, true);
                 }
                 None => *self.unknown_kind += 1,
             }
@@ -599,6 +601,10 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
         // than applied. After them it would be applied and *then*
         // cancelled, which is the ordering that makes a cancel look
         // unreliable under load.
+        //
+        // **Jobs only** (M94/T94.0, R-h-shell-2, D1): a running
+        // subscription's sender carries `Inbox::LIVE` and keeps
+        // delivering; the diff below is what ends a subscription.
         if cx.app.take_cancel() {
             self.inbox.cancel();
         }
@@ -620,7 +626,7 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
     fn spawn(&mut self, _: &mut Cx<'_, A, I>, d: fulgurite::deferred::Descriptor) {
         match A::job_for(d) {
             Some(job) => {
-                self.spawn_job(fulgurite::spawn::Job { desc: d, job, on_fail: Some(A::failed), long: false });
+                self.spawn_job(fulgurite::spawn::Job { desc: d, job, on_fail: Some(A::failed), long: false }, false);
             }
             // **An unrecognised `(kind, step)` is dropped and counted**,
             // never guessed at — `docs/plan-tasks.md` §2.1. Guessing is

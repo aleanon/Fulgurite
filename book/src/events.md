@@ -312,6 +312,14 @@ thread already running runs to completion and its output is discarded.
 A hot reload deliberately does **not** bump the epoch, because a result
 is data and the new build can read it.
 
+**A cancel ends jobs, not subscriptions** (M94/T94.0,
+`docs/plan-review-fixes-282f4ac4.md` D1). A subscription the application
+still declares is not restarted, so its sender is minted at an epoch no
+cancel reaches; before that, cancelling one search silenced every clock
+and video stream for good while the host still reported them running
+(R-h-shell-2, `docs/results-review-282f4ac4.md`). A subscription ends
+when it is no longer declared, below.
+
 A subscription's identity is `(kind, key)` — values, diffed each frame
 against what is already running. iced hashes a recipe; hashing code
 would mean two builds that format a URL differently restart every
