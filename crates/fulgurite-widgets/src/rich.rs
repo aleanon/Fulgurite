@@ -155,9 +155,11 @@ pub struct RichText {
     /// re-measures the words it touched and not the document
     /// (`docs/results-markdown.md` T87.6).
     word_keys: Vec<u64>,
-    /// The font size and display scale `widths` were measured at, as bits:
-    /// a change to either re-measures every word.
-    measured_at: (u32, u32),
+    /// The font size and display scale `widths` were measured at, as bits,
+    /// and the measurer's generation: a change to any re-measures every
+    /// word. The generation since M94/T94.3 (R-h-text-4): without it a
+    /// font swap kept the old face's widths, `MeasureKey`'s rule.
+    measured_at: (u32, u32, u32),
     /// The last kept layout's padding origin, font size and line ratio —
     /// M87/T87.3: what turns a point in the node into a placed word
     /// ([`RichText::link_at`]) for a hit and for `cursor_at`, which is
@@ -194,8 +196,12 @@ impl RichText {
         r
     }
 
-    /// The measure memo's key: FNV-1a over everything a width depends on.
-    fn fold(&self, font_size: f32, scale: f32) -> u64 {
+    /// The measure memo's key: FNV-1a over everything a width depends on,
+    /// **the measurer's generation included** (M94/T94.3, R-h-text-4). It
+    /// keyed the size and scale only, so a new generation re-folded to
+    /// the same key and the words were re-placed with the old face's
+    /// widths; `MeasureKey`'s rule is that every text memo keys on it.
+    fn fold(&self, font_size: f32, scale: f32, generation: u32) -> u64 {
         let mut h: u64 = 0xcbf2_9ce4_8422_2325;
         let mut eat = |b: &[u8]| {
             for &x in b {
@@ -205,6 +211,7 @@ impl RichText {
         eat(self.text.as_bytes());
         eat(&font_size.to_bits().to_le_bytes());
         eat(&scale.to_bits().to_le_bytes());
+        eat(&generation.to_le_bytes());
         for s in &self.spans {
             eat(&s.range.0.to_le_bytes());
             eat(&s.range.1.to_le_bytes());
@@ -348,14 +355,15 @@ impl RichText {
     /// compared with the ones `widths` was measured for, by content key:
     /// the common prefix and the common suffix keep their widths (the
     /// suffix moved to its new index), and only the spans between are
-    /// measured. At a new font size or scale nothing is reused.
+    /// measured. At a new font size, scale or measurer generation nothing
+    /// is reused.
     ///
     /// Reuse is by **content at an aligned place**, not by index: an
     /// inserted word shifts every word after it, and a width reused by
     /// index would be its neighbour's (the gate,
     /// `markdown_m69.rs`'s `append_matches_full_parse`).
     fn remeasure(&mut self, cx: &mut LayoutCx, font_size: f32) {
-        let at = (font_size.to_bits(), cx.scale().to_bits());
+        let at = (font_size.to_bits(), cx.scale().to_bits(), cx.generation());
         let (old, new) = (self.word_keys.len(), self.spans.len());
         let (mut p, mut q) = (0usize, 0usize);
         if at == self.measured_at && self.widths.len() == old {
@@ -534,7 +542,7 @@ impl RichText {
         let count = self.spans.len();
         let at = (self.edits, me.font_size.to_bits(), cx.scale().to_bits(), cx.generation());
         if self.folded_at != Some(at) {
-            let key = self.fold(me.font_size, cx.scale());
+            let key = self.fold(me.font_size, cx.scale(), cx.generation());
             if key != self.measured_under {
                 self.remeasure(cx, me.font_size);
                 self.measured_under = key;

@@ -82,6 +82,15 @@ equality) fires the NaN gate at 5 calls; the generation dropped fires
 RAM: `Ui` on the target 1,168 → 1,176 B, the generation's cost
 (`docs/results-embedded.md`).
 
+**`RichText` was the exception until M94/T94.3** (R-h-text-4,
+`docs/results-review-282f4ac4.md`): its word widths keyed on the font
+size and scale, not `MeasureKey`, and left the generation out, so a new
+measurer re-placed the words with the old face's widths ("alpha beta
+gamma" at 7 then 14 px a character: `[(0,0,35),(42,0,28),(77,0,35)]`
+kept against `[(0,0,70),(84,0,56),(154,0,70)]` fresh; `Markdown` the
+same). Its fold and `remeasure`'s `measured_at` take the generation now
+(`text_memo_keys.rs`).
+
 ### The memo key's generation — a regression, found and fixed 2026-09-27
 
 **Found by the post-M55 regression run.** An interleaved A/B of every
