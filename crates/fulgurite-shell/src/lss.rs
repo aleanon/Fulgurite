@@ -331,6 +331,8 @@ fn state(name: &str) -> fulgurite::style::StateSet {
         Some("UNCHECKED") => StateSet::UNCHECKED,
         Some("EXPANDED") => StateSet::EXPANDED,
         Some("COLLAPSED") => StateSet::COLLAPSED,
+        Some("READONLY") => StateSet::READONLY,
+        Some("DISABLED") => StateSet::DISABLED,
         other => unreachable!("the lowering refuses `:{name}` ({other:?})"),
     }
 }

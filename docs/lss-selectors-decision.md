@@ -523,7 +523,10 @@ section (`docs/results-lss.md`, "M62/T62.7a", owns every figure):
   so a wrapper is never the receiver. The gate is a toggle inside a
   wrapper widget, and the injection asks the wrapper's index instead of
   the toggle's.
-- `:disabled` stays deferred, for §6 item 5's reason.
+- `:disabled` stays deferred, for §6 item 5's reason. *(M64/T64.6 built
+  it two-phase, Q7 of `docs/plan-lss-parity.md`: the cascade resolves
+  `disabled` from the rules that name no `:disabled`, then applies those
+  rules; and `:readonly` as a widget state.)*
 
 **Built 2026-11-23 (T62.7b)**, and where building it moved this section
 (`docs/results-lss.md`, "M62/T62.7b", owns every figure):

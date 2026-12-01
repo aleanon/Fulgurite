@@ -1846,10 +1846,11 @@ pub enum Simple {
     Class(&'static str),
     Kind(&'static str),
     Any,
-    /// `:hovered`, `:pressed`, `:focused`, `:focus-visible`, and the widget
+    /// `:hovered`, `:pressed`, `:focused`, `:focus-visible`, the widget
     /// states `:checked`, `:unchecked`, `:expanded`, `:collapsed`
-    /// (M62/T62.7b): every state in the set holds on the node, as the
-    /// cascade's [`Interaction`] says. Counts as a class in the specificity, as in CSS. **Main-table
+    /// (M62/T62.7b) and `:readonly`, and `:disabled` (M64/T64.6, which the
+    /// cascade resolves itself, [`StateSet::DISABLED`]): every state in the
+    /// set holds on the node, as the cascade's [`Interaction`] says. Counts as a class in the specificity, as in CSS. **Main-table
     /// nodes only**: an arena's template is styled once for every row, so
     /// the arena cascade treats every state as unmet
     /// (`docs/lss-selectors-decision.md` §3).
@@ -1898,10 +1899,30 @@ impl StateSet {
     pub const EXPANDED: StateSet = StateSet(64);
     /// `:collapsed` — the same, shut.
     pub const COLLAPSED: StateSet = StateSet(128);
+    /// `:readonly` — a text field that shows and focuses but edits
+    /// nothing (M64/T64.6, `docs/plan-lss-parity.md`): a widget state, from
+    /// [`Node::style_state`](crate::widget::Node::style_state), which a
+    /// `TextInput` answers from `read_only` and publishes as the agent's
+    /// `readOnly` from the same answer.
+    pub const READONLY: StateSet = StateSet(256);
     /// The widget states: what a widget answers for itself
     /// ([`Node::style_state`](crate::widget::Node::style_state)), and what
-    /// the host keeps a snapshot of ([`Watched`]) — M62/T62.7b.
-    pub const WIDGET: StateSet = StateSet(16 | 32 | 64 | 128);
+    /// the host keeps a snapshot of ([`Watched`]) — M62/T62.7b; `:readonly`
+    /// since M64/T64.6.
+    pub const WIDGET: StateSet = StateSet(16 | 32 | 64 | 128 | 256);
+    /// `:disabled` — the node's own [`Style::disabled`], **as the rules
+    /// that name no `:disabled` resolved it** (M64/T64.6, Q7's two-phase
+    /// reading, `docs/plan-lss-parity.md`). Neither an input state nor a
+    /// widget state: the cascade resolves `disabled` first and then applies
+    /// the `:disabled` rules to the nodes it resolved disabled, in the
+    /// same cascade of the node, so it needs no snapshot and no trigger of
+    /// its own — whatever re-cascades a node re-decides it. A `:disabled`
+    /// rule may not set `disabled` (the cascade would match on its own
+    /// output): [`Stylesheet::new`] panics on one, and the `.lss` lowering
+    /// refuses it. **The subject only**: in an ancestor step it is unmet,
+    /// and the lowering refuses it there. Main-table nodes only, as every
+    /// state; and only with `alloc`, as a widget state.
+    pub const DISABLED: StateSet = StateSet(512);
 
     /// The raw bits.
     pub const fn bits(self) -> u16 {
@@ -3376,9 +3397,28 @@ impl<'a> Stylesheet<'a> {
         // build time for a `const` sheet, rather than never matching.
         if !cfg!(feature = "alloc") && states.intersects(StateSet::WIDGET) {
             panic!(
-                "a widget state (`:checked`, `:unchecked`, `:expanded`, `:collapsed`) needs the `alloc` feature: \
-                 the host keeps the snapshot the cascade reads it from (`style::WidgetStates`)"
+                "a widget state (`:checked`, `:unchecked`, `:expanded`, `:collapsed`, `:readonly`) needs the \
+                 `alloc` feature: the host keeps the snapshot the cascade reads it from (`style::WidgetStates`)"
             );
+        }
+        // M64/T64.6: the cascade's second phase, which a firmware does not
+        // link; and a `:disabled` rule that would decide its own match.
+        if states.intersects(StateSet::DISABLED) {
+            if !cfg!(feature = "alloc") {
+                panic!("`:disabled` needs the `alloc` feature: the cascade's second phase is not linked below it");
+            }
+            let mut k = 0;
+            while k < rules.len() {
+                if let Selector::Complex(c) = rules[k].selector {
+                    if c.states.intersects(StateSet::DISABLED) && rules[k].patch.disabled.is_some() {
+                        panic!(
+                            "a `:disabled` rule sets `disabled`: the cascade would match on its own output -- \
+                             `disabled` is resolved by the rules that name no `:disabled` (M64/T64.6)"
+                        );
+                    }
+                }
+                k += 1;
+            }
         }
         Stylesheet { rules, states, repair }
     }
@@ -3640,6 +3680,12 @@ pub(crate) struct Pos<'a> {
     /// the main table, [`Interaction::NONE`] in an arena, where every state
     /// is unmet, and [`Interaction::ALL`] for the lint.
     live: &'a Interaction<'a>,
+    /// Whether `:disabled` holds on this node (M64/T64.6): the cascade's
+    /// second phase sets it for a node its first phase resolved disabled;
+    /// false everywhere else, an ancestor step included. Only with
+    /// `alloc`, where [`Stylesheet::new`] admits the state.
+    #[cfg(feature = "alloc")]
+    disabled: bool,
 }
 
 /// The table an arena hangs from, and the node that owns it: where a
@@ -3662,13 +3708,18 @@ impl<'a> Pos<'a> {
     fn parent(&self) -> Option<Pos<'a>> {
         let p = self.table[self.i].parent;
         if p != crate::desc::NO_PARENT {
+            // An ancestor meets no `:disabled` (M64/T64.6): only the
+            // subject's own is resolved when it is matched.
+            #[cfg(feature = "alloc")]
+            return Some(Pos { i: p as usize, disabled: false, ..*self });
+            #[cfg(not(feature = "alloc"))]
             return Some(Pos { i: p as usize, ..*self });
         }
         // Onto the owner with the arena's interaction, which is none: an
         // arena's chain meets no state, its owner's included (§3.3). Only
         // with `alloc`, where arenas exist (see `outer`).
         #[cfg(feature = "alloc")]
-        return self.outer.map(|o| Pos { table: o.table, seeds: o.seeds, i: o.owner, outer: None, live: self.live });
+        return self.outer.map(|o| Pos { table: o.table, seeds: o.seeds, i: o.owner, outer: None, live: self.live, disabled: false });
         #[cfg(not(feature = "alloc"))]
         None
     }
@@ -3677,6 +3728,22 @@ impl<'a> Pos<'a> {
     #[inline]
     fn holds(&self, parts: &[Simple]) -> bool {
         compound_matches(parts, self)
+    }
+
+    /// Whether `set`'s `:disabled`, if it names one, holds here
+    /// (M64/T64.6): on a node the cascade's second phase is matching, and
+    /// for the lint, for which every state may hold.
+    #[cfg(feature = "alloc")]
+    #[inline]
+    fn meets_disabled(&self, set: StateSet) -> bool {
+        !set.intersects(StateSet::DISABLED) || self.disabled || self.live.all
+    }
+
+    /// Below `alloc` no sheet names `:disabled` ([`Stylesheet::new`]).
+    #[cfg(not(feature = "alloc"))]
+    #[inline(always)]
+    fn meets_disabled(&self, _set: StateSet) -> bool {
+        true
     }
 }
 
@@ -3712,7 +3779,7 @@ fn compound_matches(parts: &[Simple], at: &Pos<'_>) -> bool {
         Simple::Kind(k) => kind == *k,
         Simple::Id(id) => d.wid == *id,
         Simple::Class(c) => d.classes.contains(c),
-        Simple::State(set) => at.live.holds(*set, at.table, at.i),
+        Simple::State(set) => at.live.holds(*set, at.table, at.i) && at.meets_disabled(*set),
     })
 }
 
@@ -3893,6 +3960,16 @@ fn cascade_nodes(
     // became the sheet's property instead of the loop's.
     let (low, n_low, any_class) = (&prep.low, prep.n_low, prep.any_class);
     let listed = n_low <= LOW_RULES;
+    // **`:disabled` is two-phase** (M64/T64.6, Q7): the walk below
+    // resolves `disabled` with every `:disabled` part unmet, and a node it
+    // resolved disabled is walked once more from its seed with the part
+    // met. A `:disabled` rule cannot set `disabled` (`Stylesheet::new`), so
+    // the second walk resolves the same `disabled` and differs from the
+    // first only by the `:disabled` rules, each at its place in the sheet's
+    // order. Only a sheet that names the state, only on the main table
+    // (an arena meets no state), and only for the nodes it disables.
+    #[cfg(feature = "alloc")]
+    let two_phase = outer.is_none() && sheet.states.intersects(StateSet::DISABLED);
     for (i, d) in table.iter().enumerate().skip(range.start).take(range.len()) {
         let mut s = seeds[i].style(palette);
         let kind = seeds[i].kind;
@@ -3902,11 +3979,23 @@ fn cascade_nodes(
         // `k62.2`'s row when it was paid for every rule
         // (`docs/results-lss.md`, "T62.5").
         let lacks = if d.classes.is_empty() { any_class } else { 0 };
-        let at = Pos { table, seeds, i, outer, live };
+        let at = Pos {
+            table,
+            seeds,
+            i,
+            outer,
+            live,
+            #[cfg(feature = "alloc")]
+            disabled: false,
+        };
         if d.wid.is_empty() && listed {
             apply_matching(low[..n_low].iter().map(|&k| &sheet[k as usize]), lacks, d, kind, &at, &mut s, palette);
         } else {
             apply_matching(sheet.iter(), lacks, d, kind, &at, &mut s, palette);
+        }
+        #[cfg(feature = "alloc")]
+        if two_phase && s.disabled {
+            s = disabled_phase(sheet, prep, palette, &seeds[i], lacks, &at);
         }
         out[i] = s;
     }
@@ -3923,6 +4012,31 @@ fn cascade_nodes(
             repair_style(&mut out[i]);
         }
     }
+}
+
+/// **The cascade's second walk of a node its first resolved disabled** —
+/// M64/T64.6: from the seed again, every rule in the sheet's order, with
+/// `:disabled` met. Out of line and cold: inlined, a second copy of the
+/// walk in [`cascade_nodes`]'s loop stopped `matches` being inlined into
+/// the first, which cost `cascade` `k62.2` +4.21% of its instructions on
+/// a sheet that names no `:disabled` (`docs/results-lss-parity.md` §11).
+#[cfg(feature = "alloc")]
+#[cold]
+#[inline(never)]
+fn disabled_phase(sheet: Stylesheet, prep: &Prepared, palette: &Palette, seed: &Seed, lacks: u8, at: &Pos<'_>) -> Style {
+    let mut s = seed.style(palette);
+    let at = Pos { disabled: true, ..*at };
+    let d = &at.table[at.i];
+    if d.wid.is_empty() && prep.n_low <= LOW_RULES {
+        apply_matching(prep.low[..prep.n_low].iter().map(|&k| &sheet[k as usize]), lacks, d, seed.kind, &at, &mut s, palette);
+    } else {
+        apply_matching(sheet.iter(), lacks, d, seed.kind, &at, &mut s, palette);
+    }
+    // What the first walk resolved: a hand-built sheet sorted at run time
+    // (`Stylesheet::sort`) is not checked for a `:disabled` rule that sets
+    // it.
+    s.disabled = true;
+    s
 }
 
 /// Apply each of `rules` that matches the node, in order — the cascade's
@@ -4104,7 +4218,15 @@ pub fn lint_sheet_deep<W: crate::widget::Widget + ?Sized>(
         // `:hovered` rule matches depends on where the pointer will be, so
         // the lint asks whether it can match at all.
         for i in 0..W::SUB_TABLE.len() {
-            visit(Pos { table: W::SUB_TABLE, seeds: W::SEEDS, i, outer: None, live: &Interaction::ALL });
+            visit(Pos {
+                table: W::SUB_TABLE,
+                seeds: W::SEEDS,
+                i,
+                outer: None,
+                live: &Interaction::ALL,
+                #[cfg(feature = "alloc")]
+                disabled: true,
+            });
         }
         #[cfg(feature = "alloc")]
         for i in 0..W::SUB_TABLE.len() {
@@ -4128,7 +4250,14 @@ pub fn lint_sheet_deep<W: crate::widget::Widget + ?Sized>(
                 // template styles nothing, so it is not counted a match,
                 // and `W1010` reports it.
                 for k in 0..arena.table.len() {
-                    visit(Pos { table: arena.table, seeds: arena.seeds, i: k, outer: Some(&outer), live: &Interaction::NONE });
+                    visit(Pos {
+                        table: arena.table,
+                        seeds: arena.seeds,
+                        i: k,
+                        outer: Some(&outer),
+                        live: &Interaction::NONE,
+                        disabled: false,
+                    });
                 }
             }
         }

@@ -555,8 +555,22 @@ changed. The agent's `toggled` and `expanded` come from the same answer.
 `:selected` and `:mixed` are refused: no main-table node has either, since
 a selection is a list row's or a tab's.
 
+**`:readonly`** (M64) is a widget state too: a `TextInput` whose
+`read_only` is set answers it, and publishes the agent's `readOnly` from
+the same answer — a pick list's trigger is one. **`:disabled`** (M64) is
+the node's own `disabled`, as the rules that do not name `:disabled`
+resolved it: `#form:collapsed .go { disabled: true; }` disables the button
+and `.go:disabled { background: $track; }` then greys it, on the same
+frame, because the cascade resolves `disabled` first and applies the
+`:disabled` rules second, each in its place in the sheet's order. So a
+`:disabled` rule may not set `disabled` — it would decide its own match —
+and `:disabled` stands in a selector's subject only (`#card:disabled .x`
+is an error: an ancestor's `disabled` is not resolved when `.x` is). A
+sheet without a `:disabled` rule pays nothing for it
+(`docs/results-lss-parity.md` §11).
+
 Everything else Lumen's grammar has beyond v1 — `:selected`, `:mixed`,
-`:disabled`, `@media`, `@keyframes` — is
+`:required`, `:invalid`, `:busy`, `@media`, `@keyframes` — is
 **refused with its own message, not ignored**: a sheet that silently
 dropped a rule would be worse than no sheet.
 

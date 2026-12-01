@@ -1088,6 +1088,18 @@ the tier's rules order among themselves as the rest do. Sheets are sorted
 when they are built, so the tier is a sort key and the cascade is
 unchanged: every firmware byte-identical, and the K62.1 arms' instruction
 counts flat against their parent (`docs/results-lss-parity.md` §10).
+**AMENDED 2026-12-01 (M64/T64.6):** `:readonly` is a widget state
+(`StateSet::READONLY`), which a `TextInput` answers from `read_only` and
+publishes as the agent's `readOnly` from the same answer. `:disabled`
+(`StateSet::DISABLED`) is two-phase (plan Q7): the cascade resolves a
+node's `disabled` with every `:disabled` part unmet, and walks a node it
+resolved disabled once more, from its seed, with the part met, so the
+`:disabled` rules apply in the sheet's order on the frame `disabled`
+changes; it needs no snapshot and no trigger. A `:disabled` rule may not
+set `disabled` (`Stylesheet::new` panics, the lowering refuses), it stands
+in the subject only, and both states need `alloc`. The second walk is out
+of line, because inlined it cost every cascade (`docs/results-lss-parity.md`
+§11).
 
 **DECIDED 2026-09-24 (M36): a panic is caught, located and survived in
 development builds.** One guard, `Host::guard`, covers every path that

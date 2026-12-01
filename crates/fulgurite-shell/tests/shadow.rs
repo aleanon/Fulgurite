@@ -511,3 +511,110 @@ fn an_expanded_rule_is_compared_and_quiet() {
     assert!(r.compared > 0, "the shadow oracle never ran");
     assert!(r.first.is_none(), "an `:expanded` session diverged: {:?} {named:?}", r.first);
 }
+
+// ---------------------------------------------------------------------
+// M64/T64.6 (`docs/plan-lss-parity.md`): `:disabled` and `:readonly`, under
+// both strategies, the oracle judging every frame. `#sec:expanded .hint`
+// disables the hint, which `.hint:disabled` paints red: the frame that
+// opens `#sec` must show it, and the one that shuts it must not, because
+// the cascade resolves `disabled` and then matches `:disabled` in one
+// cascade of the node (Q7's two phases). `#field:readonly` follows a
+// `TextInput`'s `read_only`, written with no mark, through the widget-state
+// snapshot. A pump with nothing changed re-cascades nothing (K64.5).
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 8.0)]
+struct DisUi {
+    #[widget_id("sec")]
+    sec: fulgurite_widgets::Collapsible<SecBody>,
+    #[widget_id("field")]
+    field: TextInput,
+    #[widget_id("other")]
+    other: Label<String>,
+}
+
+#[derive(DeriveApp, Default)]
+struct DisApp {
+    #[tree]
+    ui: DisUi,
+}
+
+const DIS_RED: fulgurite::Color = fulgurite::Color(220, 20, 20, 255);
+const RO_BLUE: fulgurite::Color = fulgurite::Color(20, 20, 220, 255);
+
+fn dis_session<I: fulgurite::invalidate::Invalidation + Default>(strategy: &str) -> fulgurite_shell::Shadow {
+    use fulgurite::style::{Complex, Length, Simple, StateSet, Step};
+    const HINT_UNDER_OPEN_SEC: Selector = Selector::Complex(&Complex::new(
+        &[Simple::Class("hint")],
+        &[Step::descendant(&[Simple::Id("sec"), Simple::State(StateSet::EXPANDED)])],
+    ));
+    const HINT_DISABLED: Selector =
+        Selector::Complex(&Complex::new(&[Simple::Class("hint"), Simple::State(StateSet::DISABLED)], &[]));
+    const FIELD_READONLY: Selector =
+        Selector::Complex(&Complex::new(&[Simple::Id("field"), Simple::State(StateSet::READONLY)], &[]));
+    let mut h: Host<DisApp, Incremental, I> = Host::new(DisApp::default(), 300, 260);
+    h.set_stylesheet(&[
+        Rule::new(Selector::Id("sec"), Patch::new().width(Length::Fixed(200.0))),
+        Rule::new(Selector::Class("hint"), Patch::new().width(Length::Fixed(120.0)).height(Length::Fixed(20.0))),
+        Rule::new(HINT_DISABLED, Patch::new().background(DIS_RED)),
+        Rule::new(HINT_UNDER_OPEN_SEC, Patch::new().disabled(true)),
+        Rule::new(FIELD_READONLY, Patch::new().background(RO_BLUE)),
+    ]);
+    h.pump();
+    h.pump();
+    let table = <DisUi as Widget>::SUB_TABLE;
+    let sec = fulgurite::style::index_of_wid(table, "sec").unwrap();
+    let hint = sec + 2;
+    assert_eq!(<DisUi as Widget>::SEEDS[hint].kind, "label", "setup: node {hint} is not the hint");
+    let field = fulgurite::style::index_of_wid(table, "field").unwrap();
+    for open in [true, false, true] {
+        assert!(h.app.ui.sec.set_open(open), "setup: the write did not move `#sec`");
+        h.pump();
+        let r = h.driver.last_widget_restyled();
+        println!(
+            "{strategy}: open {open}: re-cascaded {r:?}; hint disabled {} style bg {:?} painted {:?}",
+            h.styles[hint].disabled, h.styles[hint].background, h.states[hint].bg
+        );
+        assert_eq!(r.roots, 1, "{strategy}: setup: opening `#sec` was not re-cascaded");
+        assert_eq!(h.styles[hint].disabled, open, "{strategy}: setup: `#sec:expanded .hint` did not follow `#sec`");
+        assert_eq!(
+            h.styles[hint].background == DIS_RED,
+            open,
+            "{strategy}: `.hint:disabled` did not follow `disabled` on the frame it changed (open {open})"
+        );
+        if open {
+            // A disabled node paints at a reduced alpha (M57/A16): the
+            // colour is what the rule set.
+            let bg = h.states[hint].bg;
+            assert_eq!((bg.0, bg.1, bg.2), (DIS_RED.0, DIS_RED.1, DIS_RED.2), "{strategy}: the hint did not paint its `:disabled` colour on the frame");
+        }
+        h.pump();
+        assert_eq!(h.driver.last_widget_restyled().nodes, 0, "{strategy}: a pump with nothing changed re-cascaded (K64.5)");
+    }
+    for ro in [true, false] {
+        h.app.ui.field.read_only = ro;
+        h.pump();
+        let r = h.driver.last_widget_restyled();
+        println!("{strategy}: read_only {ro}: re-cascaded {r:?}; field bg {:?} painted {:?}", h.styles[field].background, h.states[field].bg);
+        assert_eq!((r.roots, r.nodes), (1, 1), "{strategy}: flipping `read_only` re-cascaded other than the field alone (K64.5)");
+        assert_eq!(h.styles[field].background == RO_BLUE, ro, "{strategy}: `#field:readonly` did not follow `read_only`");
+        assert_eq!(h.states[field].bg == RO_BLUE, ro, "{strategy}: the field did not paint its `:readonly` colour on the frame");
+        h.pump();
+        assert_eq!(h.driver.last_widget_restyled().nodes, 0, "{strategy}: a pump with nothing changed re-cascaded (K64.5)");
+    }
+    h.shadow_report()
+}
+
+#[test]
+fn a_disabled_and_a_readonly_rule_apply_on_their_frame_under_both_strategies() {
+    let table = <DisUi as Widget>::SUB_TABLE;
+    // Every frame of `Everything` lays out the whole tree, so the oracle,
+    // which compares a bounded frame with that, judges `Boundaries` alone.
+    let every = dis_session::<fulgurite::invalidate::Everything>("Everything");
+    println!("Everything: the oracle compared {} frames (it judges bounded frames only)", every.compared);
+    let r = dis_session::<Boundaries<16>>("Boundaries");
+    let named = r.first.map(|d| (d.node, table[d.node as usize].wid, d.field));
+    println!("Boundaries: compared {} frames ({} skipped), first divergence {:?} {named:?}", r.compared, r.skipped, r.first);
+    assert!(r.compared > 0, "the shadow oracle never ran");
+    assert!(r.first.is_none(), "a `:disabled`/`:readonly` session diverged: {:?} {named:?}", r.first);
+}

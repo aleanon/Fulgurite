@@ -48,8 +48,9 @@ use crate::desc::{NodeDesc, NodeState};
 use crate::widget::{Node, Widget};
 
 /// **Publish a node's widget states** — M62/T62.7b: `toggled` from
-/// `:checked`/`:unchecked`, `expanded` from `:expanded`/`:collapsed`, and
-/// nothing for a state the set does not carry.
+/// `:checked`/`:unchecked`, `expanded` from `:expanded`/`:collapsed`,
+/// `readOnly` from `:readonly` (M64/T64.6), and nothing for a state the
+/// set does not carry.
 ///
 /// What a widget that overrides
 /// [`Node::style_state`] calls from its
@@ -68,6 +69,10 @@ pub fn publish_style_state(node: &mut AkNode, s: crate::style::StateSet) {
         node.set_expanded(true);
     } else if s.intersects(StateSet::COLLAPSED) {
         node.set_expanded(false);
+    }
+    // M64/T64.6: `:readonly`, the agent's `readOnly`.
+    if s.intersects(StateSet::READONLY) {
+        node.set_read_only();
     }
 }
 

@@ -793,7 +793,9 @@ pub fn specificity(sel: &Sel) -> u16 {
 /// **The states v1 has** (M62/T62.7a and T62.7b,
 /// `docs/lss-selectors-decision.md` §3.3), by `.lss` name, with the core's
 /// `fulgurite::style::StateSet` constant for each: the four input states,
-/// then the four widget states a main-table node answers for itself.
+/// then the four widget states a main-table node answers for itself, then
+/// M64/T64.6's `:readonly` (a widget state) and `:disabled` (the cascade's
+/// two-phase state, `docs/plan-lss-parity.md` Q7).
 pub const STATES: &[(&str, &str)] = &[
     ("hovered", "HOVERED"),
     ("pressed", "PRESSED"),
@@ -803,6 +805,11 @@ pub const STATES: &[(&str, &str)] = &[
     ("unchecked", "UNCHECKED"),
     ("expanded", "EXPANDED"),
     ("collapsed", "COLLAPSED"),
+    // M64/T64.6: a text field that edits nothing, a widget state; and the
+    // node's own `disabled` as the rules naming no `:disabled` resolved it,
+    // which the cascade's second phase matches (Q7).
+    ("readonly", "READONLY"),
+    ("disabled", "DISABLED"),
 ];
 
 /// States the plan names that v1 does not have yet, and why — each a named
@@ -814,8 +821,6 @@ const LATER_STATES: &[(&str, &str)] = &[
         "deferred to M64: a selection is a row's or a part's (a list row, a tab), never a main-table node's, and \
          state rules on rows are M64's",
     ),
-    ("disabled", "deferred to M64: `Style::disabled` is a field the cascade writes, so the cascade cannot match on it"),
-    ("readonly", "deferred to M64: no widget models it yet"),
     ("required", "deferred to M64: no widget models it yet"),
     ("invalid", "deferred to M64: no widget models it yet"),
     ("busy", "deferred to M64: no widget models it yet"),
@@ -1062,6 +1067,21 @@ impl<'a> Lower<'a> {
         let quiet = !r.declarations.iter().all(|d| d.important) || r.declarations.is_empty();
         for sel in &r.selectors {
             if let Some(selector) = self.selector(sel) {
+                // M64/T64.6 (Q7): the cascade resolves `disabled` from the
+                // rules that name no `:disabled`, then matches these.
+                if selector.subject.iter().any(|p| matches!(p, Part::State(n) if n == "disabled")) {
+                    if let Some(d) = r.declarations.iter().find(|d| self.sets_disabled(d)) {
+                        self.err(
+                            d.span,
+                            format!(
+                                "`{sel}` sets `disabled`: a `:disabled` rule may not -- the cascade resolves \
+                                 `disabled` from the rules that name no `:disabled`, then applies these, and one \
+                                 that set it would decide its own match"
+                            ),
+                        );
+                        continue;
+                    }
+                }
                 if quiet {
                     out.push(Rule { selector: selector.clone(), setters: setters.clone(), span: sel.span });
                 }
@@ -1115,11 +1135,24 @@ impl<'a> Lower<'a> {
                     let hint = did_you_mean(name, &names).map(|n| format!("did you mean `:{n}`? ")).unwrap_or_default();
                     format!(
                         "`:{name}` is not a state; {hint}v1's states are `:hovered`, `:pressed`, `:focused`, \
-                         `:focus-visible`, `:checked`, `:unchecked`, `:expanded` and `:collapsed`"
+                         `:focus-visible`, `:checked`, `:unchecked`, `:expanded`, `:collapsed`, `:readonly` and \
+                         `:disabled`"
                     )
                 }
             };
             self.err(sel.span, msg);
+            return None;
+        }
+        // M64/T64.6: `:disabled` is resolved for the node being cascaded,
+        // and only for it.
+        if out.ancestors.iter().any(|s| s.parts.iter().any(|p| matches!(p, Part::State(n) if n == "disabled"))) {
+            self.err(
+                sel.span,
+                format!(
+                    "`{sel}`: `:disabled` stands in a selector's subject only -- the cascade resolves a node's \
+                     `disabled` when it cascades that node, so an ancestor's is not known to it"
+                ),
+            );
             return None;
         }
         for (what, f) in [
@@ -1141,6 +1174,11 @@ impl<'a> Lower<'a> {
             }
         }
         Some(out)
+    }
+
+    /// Whether `d` lowers to the `disabled` setter (M64/T64.6).
+    fn sets_disabled(&self, d: &ast::Declaration) -> bool {
+        PROPERTIES.iter().find(|p| p.name == d.property).is_some_and(|p| p.setter == "disabled")
     }
 
     fn declaration(&mut self, d: &ast::Declaration) -> Vec<Setter> {

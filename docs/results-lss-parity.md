@@ -23,9 +23,12 @@ with the load they were read at, and are not judged.
 | K64.1 | `size_of::<Style>()`, `NodeState`, `Patch`, `crates/fulgurite/tests/cursor.rs` (`k64_1_m64_keeps_m63s_struct_bounds`) | `Style` 108 B host / 104 B target, `NodeState` 96 B, `Patch` 168 B on a 64-bit host (Q3), **140 B since T64.1** | `Style` **108 B** (106 used), `NodeState` **96 B** (95 used), `Patch` **168 B**; 19.9 KB per 100 nodes (D4: 24 KB). After T64.1: `Patch` **140 B** (§6) | at every bound |
 | K64.2 | instructions a tree that uses none of a task's properties executes, per arm | ≤ **+2%** | §3: every arm's count at `5f7ee17d` and `8bcc4e2c`, and each moves under T63.0's injection | baselines recorded |
 | K64.3 | each firmware's `.text` Δ for a host-only task | ≤ **16 B**; headline within 1%; cascade delta ≤ 2,304 B; K4 550 B; stack 4,096 B | §2 | baselines recorded |
-| K4 | `firmware_interactive`'s `.text` Δ per task, `just firmware-delta <parent>` | **550 B** | T64.0: **+0**; T64.1: **−26**; T64.2: **+0**; T64.3: **+0**; T64.4: **+0**; T64.5: **+0** | holds |
+| K4 | `firmware_interactive`'s `.text` Δ per task, `just firmware-delta <parent>` | **550 B** | T64.0: **+0**; T64.1: **−26**; T64.2: **+0**; T64.3: **+0**; T64.4: **+0**; T64.5: **+0**; T64.6: **+0** (§11) | holds |
 | K64.4 | a sheet using none of a task's syntax: every firmware's `.text` and `.rodata` (`just firmware-delta <parent>`, `scripts/check_lss_parity.sh`); `include_lss!`'s warm build cost (`scripts/lss_build_cost.sh`, `docs/results-lss.md` K2) | byte-identical; **< 100 ms** | T64.2: every firmware **+0**, `.lss` and hand sheets identical; K2 tally **+8 ms**, showcase **+58 ms** (§7). T64.3: the same, K2 **−14** / **+72 ms** (§8). T64.4: the same, K2 **+9** / **+51 ms** (§9). T64.5: the same, K2 **+20** / **+74 ms** (§10) | **holds** |
 | K62.1 (T64.5) | a sheet with no important rule cascades as it did: `cascade`'s four simple rows, instructions against the parent (`ce82fcab`) | flat (`docs/plan-lss-selectors.md` §5) | every row within **175** instructions of its parent (§10) | **holds** |
+| K64.2 (T64.6) | instructions on every T64.0 arm, none of which names `:disabled` or `:readonly`, against the parent (`d39cf1e2`) | ≤ **+2%** | first build: `cascade` `k62.2` **+4.21%** (fired); after one recovery **+0.47%**, every other arm within ±0.0003% (§11) | **holds** after one recovery |
+| K64.5 (T64.6) | widget-state re-cascades, counted (`tests/shadow.rs`, `a_disabled_and_a_readonly_rule_…`) | a pump with nothing changed re-cascades 0 nodes; a `read_only` flip the field alone | 0 nodes on every unchanged pump; a flip **1 root, 1 node**; opening a disclosure 1 root, 3 nodes (its subtree) | **holds** |
+| K64.6 (T64.6) | instructions per frame that flips `:disabled`, against the same frame with no state rule (the showcase's Accordion, `k64_6`) | ≤ **1.5×** | **1.211×** (the widget-state re-cascade alone 1.149×) (§11) | **holds** |
 | K64.8 | T64.1: `cascade` `k62.2` instructions against its parent (`8bcc4e2c`), and `firmware_cascade`'s delta over the paint-only firmware | ≤ **+2%**; ≤ **2,304 B** | **−1.94%** (38.7201 → 37.9679 G); delta **2,212 B** (2,258 at the base) | **holds** (§6) |
 
 ## 2. T64.0 — the firmware baselines
@@ -331,3 +334,76 @@ code on a sheet without the tier.
 
 **K2 holds.** Neither sheet has an important declaration; a declaration
 pays one token test for the `!` it does not have.
+
+## 11. T64.6 — `:readonly` and `:disabled`
+
+`:readonly` is a widget state (`StateSet::READONLY`, in `WIDGET`), which
+`TextInput` answers from `read_only`; `:disabled` (`StateSet::DISABLED`)
+is two-phase: the cascade walks a node with every `:disabled` part unmet,
+and walks a node it resolved disabled once more from its seed with the
+part met. Both need `alloc`.
+
+**The firmware** (`just firmware-delta d39cf1e2`, `size` profile): all six
+binaries **+0** on `.text` and `.rodata`, `check_lss_parity.sh` identical,
+`just stack` unchanged (the caret toggle's 2,360 B the largest). The first
+build read `firmware_interactive` **+12 B**, which a symbol diff put
+entirely on `TextInput`'s `Node::style_state`, the one new symbol: the
+leaf firmware's vtable linked the override although nothing below `alloc`
+asks it. It is `cfg(feature = "alloc")` now, and the delta is +0.
+
+**K64.2 on the counters: fired, and held after one recovery.** §3's
+method and commands, two runs a build, the parent `d39cf1e2` (T64.5) in a
+worktree:
+
+| row | parent (min) | first build | after the recovery |
+|---|---:|---:|---:|
+| `crossover` `10/static` | 7,607,729,330 | −0.0000% | **−0.0000%** |
+| `crossover` `either45/static` | 9,184,730,289 | −0.0000% | **−0.0000%** |
+| `crossover` `1k/static` | 18,831,785,552 | −0.0000% | **−0.0000%** |
+| `crossover` `1k/wrap+grid+stack` | 17,884,894,798 | −0.0000% | **−0.0000%** |
+| `grid`, 20,001 forced `mark_all` frames | 38,011,867,571 | +0.0014% | **+0.0003%** |
+| `cascade` `k62.2 Named10 111 simple` | 37,967,906,139 | **+4.21%** (39,565,092,478) | **+0.47%** (38,146,224,624) |
+| `appearance` `1k-toggles/still` | 7,933,498,698 | −0.0000% | **−0.0000%** |
+| `appearance` `1k-toggles/hover` | 7,935,478,709 | −0.0000% | **−0.0000%** |
+
+**The cause, profiled** (`perf record -e cpu_core/instructions/u` on
+`k62.2`, by symbol): the first build had the second walk inline in
+`cascade_nodes`' loop, a second copy of `apply_matching`, and with it
+`style::matches` appeared as a symbol of its own (0.58% of the samples):
+the loop had grown past what the inliner would fold `matches` into, so
+every rule test became a call, on a sheet that names no `:disabled`.
+**The recovery** moved the second walk into `disabled_phase`, cold and
+never inlined, so the loop is the parent's but for one test of a value
+hoisted out of it; `matches` is inline again and `k62.2` reads +0.47%,
+about ten instructions a node. Every other arm cascades no sheet per
+frame, and is flat.
+
+**K64.5, counted** in `crates/fulgurite-shell/tests/shadow.rs`
+(`a_disabled_and_a_readonly_rule_apply_on_their_frame_under_both_strategies`),
+under `Boundaries<16>` and `Everything`: every pump with nothing changed
+re-cascades **0** nodes; flipping a `TextInput`'s `read_only` re-cascades
+**1 root, 1 node**; opening or shutting `#sec` re-cascades its subtree,
+**1 root, 3 nodes**. `:disabled` adds no input of its own, so it adds no
+re-cascade: whatever re-cascades a node re-decides it.
+
+**K64.6 on the counters: holds.** `k64_6` in `examples/showcase`: the
+Accordion demo, pressing the first and the second section's header in
+turn, each frame opening one section and shutting the other. One arm a
+process, `K64_6_N` frames, and a run at `K64_6_N=0` subtracted for the
+setup; release test binary, `--test-threads=1`, §3's pinning, two runs
+each (minimum):
+
+    setarch -R taskset -c 2 perf stat -e cpu_core/instructions/u -- env K64_6_ARM=<arm> K64_6_N=<n> target/release/deps/showcase-<hash> --ignored --exact k64_6::k64_6_frame_arms --test-threads=1
+
+| arm | `N=0` | `N=2000` | per frame | against `plain` |
+|---|---:|---:|---:|---:|
+| `plain` (the program's sheet) | 342,956,122 | 615,447,304 | 136,246 | 1 |
+| `expanded` (+ two widget-state rules recolouring the open body) | 344,555,497 | 657,643,039 | 156,544 | 1.149 |
+| `disabled` (+ the same two setting `disabled`, and `label:disabled`) | 344,669,110 | 674,682,623 | 165,007 | **1.211** |
+
+The frame that flips `:disabled` costs **1.211×** the frame without a
+state rule, under K64.6's 1.5×; of the 21%, 15 points are the
+widget-state re-cascade M62/T62.7b already had, and the second walk adds
+1.054× over it. Each arm asserts, on its first two frames, that the press
+moved the sections and the arm's rules followed them, and prints how many
+widget-state roots it re-cascaded (0, 400 and 400 over 200 frames).

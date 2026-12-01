@@ -1,6 +1,6 @@
 # M64 — `.lss` parity: the last step towards Lumen's feature set
 
-> **The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2, T64.3 and T64.4 built 2026-12-01, K64.4 holding (§7–§9 there); T64.5 built 2026-12-01, K64.4 and K62.1 holding (§10 there). Written 2026-11-28 against `38b68627`**, on the
+> **The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2, T64.3 and T64.4 built 2026-12-01, K64.4 holding (§7–§9 there); T64.5 built 2026-12-01, K64.4 and K62.1 holding (§10 there); T64.6 built 2026-12-01, K64.2 holding after one recovery, K64.5 and K64.6 holding (§11 there). Written 2026-11-28 against `38b68627`**, on the
 > owner's request of the same day, after M62 (`docs/plan-lss-selectors.md`,
 > closed at `37d8f21a`) and M63 (`docs/plan-style-capabilities.md`, closed
 > at `2bd17701`) closed green. This is the fourth of four steps towards
@@ -778,6 +778,74 @@ every drivable `TextInput`.
 *Injection:* run one phase (match before `disabled` is resolved); the
 rule applies a frame late, and the oracle names the node.
 *Kill:* K64.5, K64.6.
+
+**Built 2026-12-01** (the figures are `docs/results-lss-parity.md` §11):
+
+- **`:readonly`** is `StateSet::READONLY`, in `WIDGET`, so the snapshot
+  T62.7b keeps (`WidgetStates`) watches it and `restyle_widget_states`
+  re-asks it each pump. `TextInput::style_state` answers it from
+  `read_only` (only with `alloc`: below it nothing asks, and the override
+  cost the leaf firmware 12 B), and its `observe` now publishes `readOnly`
+  through `publish_style_state` from that answer, not from the field.
+- **`:disabled`** is `StateSet::DISABLED`, neither an input nor a widget
+  state. `cascade_nodes` walks a node with the part unmet; a node it
+  resolved disabled, on a sheet that names the state, on the main table,
+  is walked again from its seed with the part met (`disabled_phase`, out
+  of line). The matcher reads the subject's flag from `Pos`; an ancestor
+  step meets none. No snapshot, no trigger: whatever re-cascades a node
+  (a sheet, a palette, an input or widget state) re-decides it in the same
+  cascade, so it costs K64.5 nothing. `Stylesheet::new` panics on a
+  `:disabled` rule that sets `disabled` and refuses either state without
+  `alloc`; the lowering refuses the first at the declaration, wherever it
+  is spelt (a list, a nested rule, `!important`).
+- **Where the plan was wrong, or silent.** *The oracle cannot name it*:
+  the shadow oracle lays the whole tree out again under the frame's own
+  `styles` (`hooks.rs`, `shadow_check`), so a cascade that resolved a
+  wrong style agrees with itself. Under the one-phase injection a release
+  run compared 12 frames and found no divergence. What names it is the
+  gate's own per-frame read of the style, on both strategies; and in a
+  debug build `restyle_widget_states`' witness panics ("left node 3
+  disagreeing with a full cascade") on the next re-cascade after the
+  stale one. *`:disabled` in an ancestor step* was not specified; it is
+  refused, because a node's `disabled` is resolved when that node is
+  cascaded, and an ancestor's would need its final style threaded into
+  every descendant's match. *The agent agreement* is two gates: every
+  node of the widgets catalogue (`tests/style_state_agrees.rs`, which
+  now compares `readOnly` beside `toggled` and `expanded`), and every
+  node of every showcase entry shut and open against the cascade itself
+  (`the_agents_read_only_and_the_cascade_agree_on_every_text_field`, a
+  `*:readonly` rule in T64.5's important tier so no sheet rule hides
+  it): 910 text-field nodes, 2 read-only by both (the pick list's
+  trigger, shut and open). No live drive was needed.
+- **The gates.** `t64_6` un-ignored, and `t64_6_every_state_form_and_refusal`
+  (both constants, their specificity, the step refusal, four spellings of
+  the self-match refusal, and the same declarations accepted elsewhere);
+  `crates/fulgurite/tests/state_disabled.rs` (a `:disabled` rule less
+  specific than the rule that disables, so after it in no single walk; a
+  later, more specific `:disabled` rule winning its field back; no match
+  on a node not disabled or through an ancestor; scoped re-cascades equal
+  the full one; `Stylesheet::new`'s refusal and acceptance); and
+  `tests/shadow.rs`' `a_disabled_and_a_readonly_rule_apply_on_their_frame_under_both_strategies`.
+  `fail_state` refuses `:busy` now.
+  *Red:* the plan's injection, one phase (`Pos::disabled` read from the
+  node's previous style, the second walk removed): the shell gate fails
+  "Everything: `.hint:disabled` did not follow `disabled` on the frame it
+  changed (open true)", and with that assertion removed the style lags a
+  frame (the shut frame reads `disabled false`, background
+  `Color(220, 20, 20)`); `state_disabled` fails "`.go:disabled` did not
+  apply to the node `#go` disabled" (`Color(0, 0, 0, 0)` against
+  `Color(200, 0, 0)`). `READONLY` left out of `WIDGET`: the shell gate
+  fails "flipping `read_only` re-cascaded other than the field alone",
+  `(0, 0)` against `(1, 1)`. `TextInput` publishing `readOnly` from its
+  field with `style_state` answering nothing: `style_state_agrees` fails
+  "node 36 (chooser-trigger): … readOnly true, want … false", and the
+  showcase gate "PickList (open false): node 188 (textinput,
+  #chooser-trigger): agent readOnly true, cascade `:readonly` false".
+- **K64.2 fired, and held after one recovery**: the second walk inline
+  cost `cascade` `k62.2` +4.21%; profiled to `matches` no longer inlined
+  into the loop, and out of line it reads +0.47%. **K64.5 holds**
+  (counted, pre-commit). **K64.6 holds**: 1.211× on instructions. Every
+  firmware +0; `Style`, `NodeState` and `Patch` unchanged.
 
 #### T64.7 — `@media`
 

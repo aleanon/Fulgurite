@@ -412,7 +412,7 @@ fn states_lower_as_classes_and_v1_has_eight() {
     for (src, want) in [
         (".a:mixed { width: 1px; }", "`:mixed` is not in v1: deferred to M64: no widget models a mixed state"),
         (".a:selected { width: 1px; }", "`:selected` is not in v1: deferred to M64: a selection is a row's"),
-        (".a:disabled { width: 1px; }", "`:disabled` is not in v1: deferred to M64"),
+        (".a:required { width: 1px; }", "`:required` is not in v1: deferred to M64"),
         (".a:busy { width: 1px; }", "`:busy` is not in v1: deferred to M64"),
         (".a:hover { width: 1px; }", "`:hover` is not a state; did you mean `:hovered`?"),
         ("#x:hovered > .a:focussed { width: 1px; }", "`:focussed` is not a state; did you mean `:focused`?"),
@@ -1294,7 +1294,6 @@ fn t64_5_an_important_declaration_beats_a_more_specific_rule() {
 /// `:disabled`). A `:disabled` rule may not set `disabled` — the cascade
 /// would match on its own output — and says so.
 #[test]
-#[ignore = "T64.6: \"`:readonly` is not in v1\" and \"`:disabled` is not in v1\""]
 fn t64_6_readonly_and_disabled_are_states() {
     let r = t64_rules("TextInput:readonly { color: #111111; }\n.go:disabled { background: #222222; }");
     println!("{r:?}");
@@ -1303,6 +1302,38 @@ fn t64_6_readonly_and_disabled_are_states() {
     assert!(s.base.iter().all(|r| r.selector.has_state()), "a lowered rule lost its state");
     t64_refused_for_its_reason(".go:disabled { disabled: false; }", &["`:disabled` is not in v1"]);
     t64_refused_for_its_reason(".go:disabled:readonly { disabled: true; }", &["`:disabled` is not in v1", "`:readonly` is not in v1"]);
+}
+
+/// T64.6, each form: both states lower to their `StateSet` constants and
+/// count as a class; `:disabled` in a step is refused (the cascade
+/// resolves only the node it cascades), so is a `:disabled` rule setting
+/// `disabled` however it is spelt — in a list, nested, through `!important`
+/// — while the same declaration in a rule without the state, and the state
+/// with any other declaration, are accepted.
+#[test]
+fn t64_6_every_state_form_and_refusal() {
+    use crate::lower::{specificity, state_const};
+    assert_eq!(state_const("readonly"), Some("READONLY"));
+    assert_eq!(state_const("disabled"), Some("DISABLED"));
+    let s = lowered(".go:disabled { color: #000000; }\nTextInput:readonly:focused { color: #ffffff; }\n#card:readonly .go:disabled { width: 4px; }");
+    let keys: Vec<(String, u16)> = s.base.iter().map(|r| (shown(&r.selector), specificity(&r.selector))).collect();
+    println!("{keys:?}");
+    assert_eq!(keys, [(".go:disabled".to_string(), 64), ("TextInput:readonly:focused".to_string(), 65), ("#card:readonly .go:disabled".to_string(), 1024 + 96)]);
+    // The declaration is fine without the state, and the state without it.
+    lowered(".go { disabled: true; }\n.go:disabled { cursor: not-allowed; }\n.go:readonly { disabled: true; }");
+    for (src, says) in [
+        ("#card:disabled .go { width: 4px; }", "`:disabled` stands in a selector's subject only"),
+        ("#card:disabled > .go:hovered { width: 4px; }", "`:disabled` stands in a selector's subject only"),
+        (".go:disabled { disabled: false; }", "a `:disabled` rule may not"),
+        (".a, .go:disabled { color: #000000; disabled: true; }", "a `:disabled` rule may not"),
+        ("#card { &:disabled { disabled: true; } }", "a `:disabled` rule may not"),
+        (".go:disabled { disabled: true !important; }", "a `:disabled` rule may not"),
+    ] {
+        let e = compile(src).expect_err(src);
+        let shown: Vec<String> = e.iter().map(|e| e.at("t.lss")).collect();
+        println!("{src}: {shown:?}");
+        assert!(e.iter().any(|e| e.msg.contains(says)), "{src}: refused, but not saying {says:?}: {shown:?}");
+    }
 }
 
 /// T64.7: `@media` with the window's width, height and scale and the

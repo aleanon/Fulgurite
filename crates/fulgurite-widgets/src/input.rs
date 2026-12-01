@@ -191,7 +191,8 @@ pub struct TextInput<S: TextBuffer = fulgurite::text::DefaultTextStorage, K: Inp
     /// deletion, a paste and an input method's composition (the last two
     /// since M80/T80.5), draws no caret and reports none
     /// (`Node::caret_rect`), and publishes AccessKit's read-only state
-    /// (the agent's `readOnly`).
+    /// (the agent's `readOnly`). `:readonly` in a stylesheet (M64/T64.6),
+    /// through `Node::style_state`.
     pub read_only: bool,
     /// Shown, dimmed, while the field is empty — M57/B15. The text colour
     /// at [`PLACEHOLDER_ALPHA`], so it follows the palette and stays above
@@ -1147,6 +1148,21 @@ impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
         Some([x, inner[1], x + CARET_W, inner[3]])
     }
 
+    /// `:readonly` while [`TextInput::read_only`] is set (M64/T64.6) —
+    /// what `observe` publishes as the agent's `readOnly`, from this same
+    /// answer, so a stylesheet and a screen reader cannot disagree. Only
+    /// with `alloc`: below it the cascade keeps no widget-state snapshot
+    /// and nothing asks, and the override cost the leaf firmware 12 B of
+    /// `.text` (`docs/results-lss-parity.md` §11).
+    #[cfg(feature = "alloc")]
+    fn style_state(&self) -> fulgurite::style::StateSet {
+        if self.read_only {
+            fulgurite::style::StateSet::READONLY
+        } else {
+            fulgurite::style::StateSet::NONE
+        }
+    }
+
     fn node(&self, _i: usize) -> &dyn Node {
         self
     }
@@ -1171,9 +1187,8 @@ impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
         node.set_value(self.text.as_ref());
         // Published, so a reader (and the drive's IME check) knows this
         // field opens no candidate window: `caret_rect` is `None` here.
-        if self.read_only {
-            node.set_read_only();
-        }
+        // From `style_state`, which a `:readonly` rule reads (M64/T64.6).
+        fulgurite::observe::publish_style_state(node, self.style_state());
     }
     }
 }

@@ -2697,6 +2697,54 @@ mod tests {
         assert!(chip.value().is_some_and(|v| !v.is_empty()), "the status chip publishes no text: {:?}", chip.value());
     }
 
+    /// **The agent's `readOnly` and the cascade's `:readonly` agree on every
+    /// text field the showcase drives** — M64/T64.6
+    /// (`docs/plan-lss-parity.md`). Every catalogue entry, shut and open,
+    /// under the program's sheet plus `*:readonly { color: … !important }`
+    /// (T64.5's tier, so no rule of the sheet can hide the match): a node
+    /// the cascade coloured is exactly a node the agent publishes read-only.
+    /// One answer, `Node::style_state`, feeds both; a widget publishing
+    /// `readOnly` from another field fails here by name.
+    #[test]
+    fn the_agents_read_only_and_the_cascade_agree_on_every_text_field() {
+        use fulgurite::style::{Complex, Patch, Selector, Simple, StateSet};
+        const SENTINEL: Color = Color(1, 2, 3, 255);
+        const READONLY: Complex = Complex::new(&[Simple::State(StateSet::READONLY)], &[]).important();
+        let table = <Screen as Widget>::SUB_TABLE;
+        let seeds = <Screen as Widget>::SEEDS;
+        let (mut fields, mut readonly, mut bad) = (0usize, 0usize, Vec::new());
+        for open in [false, true] {
+            for (e, entry) in CATALOG.iter().enumerate() {
+                let mut h = host(e, open);
+                let mut sheet = h.stylesheet().to_vec();
+                sheet.push(StyleRule::new(Selector::Complex(&READONLY), Patch::new().color(SENTINEL)));
+                h.set_stylesheet(&sheet);
+                h.pump();
+                let tree = fulgurite::observe::snapshot(&h.app.ui, &h.states);
+                for (id, n) in &tree.nodes {
+                    let Some(i) = (id.0 as usize).checked_sub(1).filter(|&i| i < table.len()) else { continue };
+                    let cascade = h.styles[i].color == SENTINEL;
+                    if seeds[i].kind.ends_with("input") || n.is_read_only() || cascade {
+                        fields += 1;
+                        readonly += usize::from(cascade);
+                    }
+                    if n.is_read_only() != cascade {
+                        bad.push(format!(
+                            "{} (open {open}): node {i} ({}, #{}): agent readOnly {}, cascade `:readonly` {cascade}",
+                            entry.name,
+                            seeds[i].kind,
+                            table[i].wid,
+                            n.is_read_only()
+                        ));
+                    }
+                }
+            }
+        }
+        println!("{fields} text-field nodes over {} entries shut and open, {readonly} read-only by both", CATALOG.len());
+        assert!(bad.is_empty(), "the agent and the cascade disagree:\n  {}", bad.join("\n  "));
+        assert!(readonly > 0 && fields > readonly, "setup: {readonly} read-only of {fields} fields: one side of the comparison is empty");
+    }
+
     /// **The same under the dark palettes** — M54/T54.5 measured it red
     /// (120 of 446 runs under 3:1, 2026-09-27): the widgets' own defaults
     /// were light-theme *values*, not palette roles. M57/A8 made them
@@ -4136,6 +4184,96 @@ mod k62_hover {
         println!("k62.3 hover-dim    us/frame min {a0:.2} median {a1:.2} max {a2:.2}  (cpu, {ROUNDS} rounds x {ITERS}, load {})", load1());
         println!("k62.3 :hovered     us/frame min {b0:.2} median {b1:.2} max {b2:.2}  (cpu, interleaved)");
         println!("k62.3 ratio of medians {:.3} (bound 1.5)", b1 / a1);
+    }
+}
+
+/// **K64.6's arms — M64/T64.6** (`docs/plan-lss-parity.md` §5): a frame
+/// that flips `:disabled`, against the same frame without it, **on
+/// instruction counts**. The Accordion demo, the pointer pressing the
+/// first and the second section's header in turn, so each frame opens one
+/// section and shuts the other (two widget-state changes):
+///
+/// - **plain**: the program's sheet; nothing re-cascades for the state.
+/// - **expanded**: plus `#d_acc_a:expanded label` and
+///   `#d_acc_b:expanded label` recolouring the open section's body — the
+///   widget-state re-cascade alone (M62/T62.7b), for attribution.
+/// - **disabled**: the same two rules setting `disabled: true` instead,
+///   and `label:disabled` recolouring what they disable: the re-cascade
+///   and the second phase. K64.6 is this arm's frame at most **1.5×**
+///   `plain`'s.
+///
+/// One arm a process, chosen by `K64_6_ARM`, `K64_6_N` frames; a run at
+/// `K64_6_N=0` counts the setup, which the per-frame figure subtracts.
+/// Release only, read with `perf stat -e cpu_core/instructions/u` by
+/// `docs/results-lss-parity.md` §11's command. A measurement, not a gate.
+#[cfg(test)]
+mod k64_6 {
+    use super::*;
+    use fulgurite::style::{Complex, Patch, Selector, Simple, StateSet, Step};
+
+    const MARK: Color = Color(200, 30, 30, 255);
+    const UNDER_A: Selector = Selector::Complex(&Complex::new(
+        &[Simple::Kind("label")],
+        &[Step::descendant(&[Simple::Id("d_acc_a"), Simple::State(StateSet::EXPANDED)])],
+    ));
+    const UNDER_B: Selector = Selector::Complex(&Complex::new(
+        &[Simple::Kind("label")],
+        &[Step::descendant(&[Simple::Id("d_acc_b"), Simple::State(StateSet::EXPANDED)])],
+    ));
+    const LABEL_DISABLED: Selector =
+        Selector::Complex(&Complex::new(&[Simple::Kind("label"), Simple::State(StateSet::DISABLED)], &[]));
+
+    #[test]
+    #[ignore]
+    fn k64_6_frame_arms() {
+        let arm = std::env::var("K64_6_ARM").unwrap_or_else(|_| "plain".into());
+        let n: usize = std::env::var("K64_6_N").ok().and_then(|v| v.parse().ok()).unwrap_or(200);
+        let entry = CATALOG.iter().position(|e| e.name == "Accordion").unwrap();
+        let mut h = tests::host(entry, false);
+        let mut sheet = h.stylesheet().to_vec();
+        match arm.as_str() {
+            "plain" => {}
+            "expanded" => {
+                sheet.push(StyleRule::new(UNDER_A, Patch::new().background(MARK)));
+                sheet.push(StyleRule::new(UNDER_B, Patch::new().background(MARK)));
+            }
+            "disabled" => {
+                sheet.push(StyleRule::new(UNDER_A, Patch::new().disabled(true)));
+                sheet.push(StyleRule::new(UNDER_B, Patch::new().disabled(true)));
+                sheet.push(StyleRule::new(LABEL_DISABLED, Patch::new().background(MARK)));
+            }
+            other => panic!("K64_6_ARM={other}: plain, expanded or disabled"),
+        }
+        h.set_stylesheet(&sheet);
+        let mut m = fulgurite_shell::text::FontStack::system().map(fulgurite_shell::text::FontMetrics::new).expect("a system face");
+        h.pump_with(&mut m);
+        let table = <Screen as Widget>::SUB_TABLE;
+        let header = |h: &fulgurite_shell::Host<Show>, wid: &str| {
+            let i = fulgurite::style::index_of_wid(table, wid).unwrap();
+            (h.states[i].pos.x + 30.0, h.states[i].pos.y + 10.0)
+        };
+        let body_b = fulgurite::style::index_of_wid(table, "d_acc_b").unwrap() + 1;
+        let mut restyled = 0u32;
+        for k in 0..n {
+            let (x, y) = header(&h, if k % 2 == 0 { "d_acc_b" } else { "d_acc_a" });
+            h.post(Event::down(x, y));
+            h.post(Event::up(x, y));
+            h.pump_with(&mut m);
+            restyled += h.driver.last_widget_restyled().roots;
+            if k < 2 {
+                // Setup, on the first two frames: the press moved the
+                // sections, and the arm's rules followed them.
+                let open_b = k % 2 == 0;
+                let shown = match &h.app.ui.main.stage.row.demo {
+                    Demo::Accordion(d) => d.b.is_open(),
+                    _ => panic!("setup: not the Accordion demo"),
+                };
+                assert_eq!(shown, open_b, "{arm}: frame {k}: the press did not move `#d_acc_b`");
+                assert_eq!(h.styles[body_b].background == MARK, open_b && arm != "plain", "{arm}: frame {k}: `#d_acc_b`'s body");
+                assert_eq!(h.styles[body_b].disabled, open_b && arm == "disabled", "{arm}: frame {k}: `#d_acc_b`'s body disabled");
+            }
+        }
+        println!("k64.6 {arm}: {n} frames, {restyled} widget-state roots re-cascaded");
     }
 }
 

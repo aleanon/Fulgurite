@@ -13,7 +13,10 @@
 //! - a node whose answer carries `:checked`/`:unchecked` publishes
 //!   `toggled` true/false, and one whose answer carries neither publishes
 //!   no `toggled`;
-//! - likewise `:expanded`/`:collapsed` and `expanded`.
+//! - likewise `:expanded`/`:collapsed` and `expanded`;
+//! - and `:readonly` and `readOnly` (M64/T64.6): a pick list's trigger
+//!   answers it, the catalogue's `TextInput` does not, and every other
+//!   node neither answers nor publishes it.
 //!
 //! So a widget that publishes either from another field — the shape this
 //! exists to refuse — fails here by name, whichever of the two it changed.
@@ -31,8 +34,9 @@ mod catalogue;
 use catalogue::{build, Ui};
 
 /// Every table node: its author id or kind, what `style_state` answered,
-/// and what was published.
-fn compare(ui: &mut Ui, pass_name: &str) -> (usize, usize, usize) {
+/// and what was published. The fourth count is the nodes answering
+/// `:readonly`.
+fn compare(ui: &mut Ui, pass_name: &str) -> (usize, usize, usize, usize) {
     let styles = pass::default_styles(ui);
     let mut st = vec![fulgurite::NodeState::default(); <Ui as Widget>::NODE_COUNT];
     pass::layout(ui, &styles, &mut st, Constraints { min_w: 0.0, max_w: 800.0, min_h: 0.0, max_h: 20000.0 });
@@ -41,7 +45,7 @@ fn compare(ui: &mut Ui, pass_name: &str) -> (usize, usize, usize) {
     let mut out: Vec<(NodeId, AkNode)> = Vec::new();
     emit_root(table, &*ui, &st, &|i: usize| (i + 1) as u64, &mut out);
     let by_id: BTreeMap<u64, AkNode> = out.into_iter().map(|(i, n)| (i.0, n)).collect();
-    let (mut answered, mut compared, mut expanded) = (0, 0, 0);
+    let (mut answered, mut compared, mut expanded, mut readonly) = (0, 0, 0, 0);
     let mut bad = Vec::new();
     for i in 0..table.len() {
         let Some(n) = by_id.get(&(i as u64 + 1)) else { continue };
@@ -67,25 +71,35 @@ fn compare(ui: &mut Ui, pass_name: &str) -> (usize, usize, usize) {
         } else {
             None
         };
+        let want_r = s.intersects(StateSet::READONLY);
+        readonly += usize::from(want_r);
         let name = if table[i].wid.is_empty() { seeds[i].kind } else { table[i].wid };
-        if n.toggled() != want_t || n.is_expanded() != want_e {
+        if n.toggled() != want_t || n.is_expanded() != want_e || n.is_read_only() != want_r {
             bad.push(format!(
-                "node {i} ({name}): style_state {:#06x}, published toggled {:?} expanded {:?}, want {want_t:?} {want_e:?}",
+                "node {i} ({name}): style_state {:#06x}, published toggled {:?} expanded {:?} readOnly {}, want {want_t:?} \
+                 {want_e:?} {want_r}",
                 s.bits(),
                 n.toggled(),
-                n.is_expanded()
+                n.is_expanded(),
+                n.is_read_only()
             ));
         }
     }
-    println!("{pass_name}: {compared} emitted nodes compared, {answered} answered a widget state, {expanded} expanded");
+    println!(
+        "{pass_name}: {compared} emitted nodes compared, {answered} answered a widget state, {expanded} expanded, \
+         {readonly} read-only"
+    );
     assert!(bad.is_empty(), "{pass_name}: the agent and the cascade disagree:\n  {}", bad.join("\n  "));
-    (compared, answered, expanded)
+    (compared, answered, expanded, readonly)
 }
 
 #[test]
 fn every_widget_publishes_the_state_the_cascade_reads() {
     let mut ui = build();
-    let (compared, closed, none) = compare(&mut ui, "as built");
+    let (compared, closed, none, readonly) = compare(&mut ui, "as built");
+    // The pick list's trigger (M64/T64.6); the catalogue's own `TextInput`
+    // is editable, so a field answering `:readonly` for every input fails.
+    assert_eq!(readonly, 1, "setup: {readonly} nodes answered `:readonly`, want the pick list's trigger alone");
     assert_eq!(none, 0, "setup: something was built open");
     assert!(compared > 100, "setup: the catalogue emitted {compared} nodes");
     // The toggles in both states, a chip, and everything that opens: the
@@ -99,7 +113,7 @@ fn every_widget_publishes_the_state_the_cascade_reads() {
     for p in [&mut ui.color as &mut dyn Open, &mut ui.date, &mut ui.time, &mut ui.file] {
         p.open_it();
     }
-    let (_, open, expanded) = compare(&mut ui, "opened");
+    let (_, open, expanded, _) = compare(&mut ui, "opened");
     assert_eq!(open, closed, "opening changed how many nodes answer");
     // The disclosure, three choosers, the `Select` and four pickers (each
     // picker's trigger is the picker itself, `node(1)`).
