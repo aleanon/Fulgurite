@@ -674,10 +674,7 @@ impl Auditor {
         root: &mut dyn Node,
         styles: &[fulgurite::Style],
         scratch: &mut [NodeState],
-        measure: &mut dyn fulgurite::TextMeasure,
-        scale: f32,
-        density: f32,
-        palette: &fulgurite::style::Palette,
+        cx: &mut fulgurite::LayoutCx<'_>,
         i: usize,
     ) -> Natural {
         // Measured with the host's own text stack (`Agent::
@@ -685,14 +682,13 @@ impl Auditor {
         // frame's layout would have wanted. Measuring with the block
         // stand-in while the window laid out with a real face reported
         // every button of the live tally as truncated — the block's
-        // 0.5 em advance is wider than any real digit.
-        let mut cx = fulgurite::LayoutCx::new(measure)
-            .with_scale(scale)
-            .with_density(density)
-            .with_palette(palette);
+        // 0.5 em advance is wider than any real digit. The caller builds
+        // `cx` once per audit under the frame's scale, density and palette
+        // (M92/T92.56, M64/T64.12): a leaf caching a look laid out under
+        // any other context paints it on the next frame that skips it.
         let real = scratch[i].constraints;
-        let a = root.node_mut(i).probe(&mut cx, PROBE_A, styles, scratch, i);
-        let b = root.node_mut(i).probe(&mut cx, PROBE_B, styles, scratch, i);
+        let a = root.node_mut(i).probe(cx, PROBE_A, styles, scratch, i);
+        let b = root.node_mut(i).probe(cx, PROBE_B, styles, scratch, i);
         // **Put back what the probe disturbed** — M57/A3
         // (`docs/plan-widget-fixes.md`). A widget that caches a layout
         // result — `RichText`'s placed words, a text field's clusters, a
@@ -712,7 +708,7 @@ impl Auditor {
         // an agent-attached drive cannot see the missing mark on screen.
         // `fulgurite-shell`'s `tests/shadow_masking.rs`,
         // `the_audit_alone_repairs_the_stale_cache`.
-        root.node_mut(i).layout(&mut cx, real, styles, scratch, i);
+        root.node_mut(i).layout(cx, real, styles, scratch, i);
         Natural { intrinsic: a == b, size: a }
     }
 
@@ -737,6 +733,10 @@ impl Auditor {
             Some((m, s)) => (m, s),
             None => (&mut *self.measure, 1.0),
         };
+        let mut cx = fulgurite::LayoutCx::new(measure)
+            .with_scale(scale)
+            .with_density(density)
+            .with_palette(&palette);
         out.clear();
         let st = tree.states;
 
@@ -806,7 +806,7 @@ impl Auditor {
             // with content and no room is `W1001`, which must still
             // fire, and gating on area turned that lint off.
             if leaf && live[i] && !absent[i] {
-                let nat = Self::natural(tree.root, tree.styles, &mut self.scratch, &mut *measure, scale, density, &palette, i);
+                let nat = Self::natural(tree.root, tree.styles, &mut self.scratch, &mut cx, i);
                 let has_content = nat.intrinsic && nat.size.w > 0.0 && nat.size.h > 0.0;
 
                 if has_content && a > 0.0 {
