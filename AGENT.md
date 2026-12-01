@@ -918,7 +918,20 @@ found" section rather than silently replacing itself.
   carry 8 B more on a host for run-time classes. The first run, at
   `12602ed8`, failed three steps: two alloc-only rustdoc links, a plant
   RustSec's withdrawal of the gtk3 advisories had made blind, and a
-  plant T64.8 moved the anchor of. M64b (T64.9–T64.16) is next. The budgets M63 left are nearly nothing (§1.6), so nothing new
+  plant T64.8 moved the anchor of. **M64b (T64.9–T64.16) DONE 2026-12-01: `just
+  ci-verify 3377d681` green** (38 steps, 0 failed, 0 skipped), which closes
+  M64 and the four `.lss` milestones. T64.13 and T64.14 do not ship (K86b
+  fired on instruction counts too, so M86's stop stands), and `acc30cc8`
+  took `transitions` out of the shell. API breaks: `Painter::text_run`, wire
+  v7. The first run, at `9d35289c`, failed four steps: the shadow oracle
+  found the agent audit's probe re-laying leaves under the light palette, so
+  a dark selection highlight turned light on any frame that skipped the leaf
+  (`cd641182`); an alloc-only rustdoc link; and `examples/minimal` 2.07% over
+  its headline, attributed per commit and re-recorded
+  (`docs/results-embedded.md`). The second, at `5af8027a`, failed four on one
+  clippy lint the fix had caused (`3377d681`). Open: live reload misses
+  `@fills` and `@media`; run-time classes reach leaves only; K64.6 reads
+  1.450× of 1.5×. The budgets M63 left are nearly nothing (§1.6), so nothing new
   reaches a firmware, `Patch` is compacted before any property takes a
   byte, and M64a (syntax and cascade inputs, no per-node storage) is
   split from M64b (layout, paint, motion).
