@@ -1,9 +1,11 @@
 /* M64/T64.2: pass_nested.lss written out, rule for rule. */
+// ANCHOR: flat
 #card { color: #111111ff; }
 #card:hovered { color: #222222ff; }
 #card .title { font-size: 20px; }
 #card .title:hovered { font-weight: 600; }
 #card > .title { width: 12px; }
+// ANCHOR_END: flat
 @sheet loud {
     #go:pressed { background: #00ff00ff; }
 }

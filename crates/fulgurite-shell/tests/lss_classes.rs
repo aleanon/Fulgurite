@@ -28,9 +28,11 @@ use fulgurite_widgets::ops::Label;
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 4.0)]
 struct Ui {
+    // ANCHOR: field
     #[widget_id("value")]
     #[widget_class("value", dynamic("pos", "neg", "zero", "odd"))]
     value: Label<String>,
+    // ANCHOR_END: field
     #[widget_id("title")]
     #[widget_class(dynamic("pos"))]
     title: Label,
@@ -52,6 +54,7 @@ impl core::fmt::Display for Count {
     }
 }
 
+// ANCHOR: bind
 impl Count {
     /// `pos`, `neg`, `zero` and `odd`, in the order `ui.value` declares
     /// them. No rule names `zero` or `odd`.
@@ -71,6 +74,7 @@ struct Tally {
     #[bind(ui.other.classes, on)]
     lit: Lit,
 }
+// ANCHOR_END: bind
 
 #[derive(Default, Clone, PartialEq)]
 struct Lit {

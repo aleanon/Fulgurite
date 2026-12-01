@@ -28,8 +28,9 @@ fn main() {
 }
 ```
 
-A `Patch` is every `Style` field, each optional. **A `None` field leaves
-the cascaded value alone**, so rules compose instead of overwriting: a
+A `Patch` is every `Style` field, each optional. **A field the rule does
+not set leaves the cascaded value alone**, so rules compose instead of
+overwriting: a
 kind rule can set the padding and an id rule can set the weight, and both
 survive.
 
@@ -126,7 +127,9 @@ Three things it is not, by design (`docs/plan-style-capabilities.md`
 
 - **It is not a layer.** Overlapping children each blend at the reduced
   alpha, so a label over its card shows a little of the card through it,
-  where CSS's opacity would show only the backdrop. A true layer is M64's.
+  where CSS's opacity would show only the backdrop. A true layer needs an
+  offscreen target in both renderers, which M64 deferred to a milestone of
+  its own (`docs/plan-lss-parity.md` §4).
 - **It does not change hit testing or the focus ring.** A node at
   `opacity: 0` is still clicked where it is, as in CSS, and the host's ring
   around it is drawn at full strength.
@@ -188,14 +191,12 @@ Every kind that draws a border paints a fill (its seed declares
 `Fields::BACKGROUND_FILL`); a `background_fill` rule on any other kind is
 a `W1010` finding, and `scripts/check_fill_paint.sh` keeps the two calls
 paired. In `.lss` it is `background-fill: 1` — a bare number, not a
-length — or, since M64, the name of an entry in the file's own table:
+length — or, since M64, the name of an entry in the file's own table.
+This one is `crates/fulgurite-shell/tests/lss_fills.lss`, which that
+test holds field by field to a hand-written table:
 
 ```text
-@fills {
-    hero: linear-gradient(90deg, $accent, #ffffff);
-    calm: radial-gradient(circle at 25% 75%, #000000, #ffffff 80%);
-}
-#banner { background-fill: hero; }
+{{#include ../../crates/fulgurite-shell/tests/lss_fills.lss:fills}}
 ```
 
 `include_lss_fills!("app.lss")` is that table as the `&'static [Fill]`
@@ -350,12 +351,21 @@ They are attributes on the field, not values set at runtime:
 
 Both are **declared in the type**, so the sheet compiler can check every
 name a sheet uses. A class can still change at run time (M64): declare it
-`dynamic` — `#[widget_class("value", dynamic("pos", "neg"))]` — on a field
-whose widget carries the bits (`Label` and `Button` hold a `classes:
-Classes`), and write them from the application's state with `#[bind]`'s
-value form, `#[bind(ui.value.classes, classes())]`, where `classes()`
-returns `Classes::NONE.with(0, n > 0).with(1, n < 0)` — slot `k` is the
-`k`-th name in `dynamic(..)`. `.pos` then matches the label while its bit
+`dynamic` on a field whose widget carries the bits (`Label` and `Button`
+hold a `classes: Classes`),
+
+```text
+{{#include ../../crates/fulgurite-shell/tests/lss_classes.rs:field}}
+```
+
+and write them from the application's state with `#[bind]`'s value form —
+slot `k` is the `k`-th name in `dynamic(..)`:
+
+```text
+{{#include ../../crates/fulgurite-shell/tests/lss_classes.rs:bind}}
+```
+
+`.pos` then matches the label while its bit
 is on, as a class: its specificity is a class's, and it takes its place in
 the sheet's order. The host keeps what each node a rule names answered
 beside its widget states, asks again every frame, and re-cascades only the
@@ -403,8 +413,8 @@ program keyed on the sign:
 What v1 accepts:
 
 * **Selectors**: `#id`, `.class`, a kind word (spelled as above —
-  `label`, `Page`), `*`, and comma lists of them. One simple selector per
-  rule.
+  `label`, `Page`), `*`, and comma lists of them; compounds, combinators
+  and states since M62, below.
 * **Declarations**, one per `Patch` setter: `width`, `height` (`12px`,
   `fixed(12px)`, `fill`, `fill(2)`, `flexible`, `flexible(n)`, `shrink`),
   `padding` (one to four lengths, none negative, in CSS order),
@@ -493,8 +503,8 @@ What v1 accepts:
   the palette — which is why the tally's `page` token is `ground`.
 * **`@sheet name { rules }`** — not CSS. A named block, chosen by
   `include_lss!(Tree, "app.lss", name)`: the top-level rules, then the
-  block's. It stands in for the run-time classes this framework does not
-  have, and it will be revisited if those ever exist.
+  block's. It stood in for run-time classes until M64 built them (above);
+  it is still the tool when much more than a class changes.
 
 **A mistake is a build error at the file's line and column**, not a
 finding at run time:
@@ -547,10 +557,21 @@ combinators, because the matcher recurses once per step. There is no
 sibling combinator. `include_lss!` emits the rules sorted into the
 cascade's order.
 
-**A rule may nest rules** (M64), as CSS nesting does:
-`#card { color: $text; &:hovered { color: $accent; } .title { font-size: 20px; } > .icon { width: 12px; } }`
-is the four rules `#card`, `#card:hovered`, `#card .title` and
-`#card > .icon`, in that order. `&` stands for the enclosing rule's
+**A rule may nest rules** (M64), as CSS nesting does. This sheet,
+`crates/fulgurite-macros/tests/ui-lss/pass_nested.lss`,
+
+```text
+{{#include ../../crates/fulgurite-macros/tests/ui-lss/pass_nested.lss:nested}}
+```
+
+is these rules, in this order, which `pass_nested.rs` asserts while it
+compiles:
+
+```text
+{{#include ../../crates/fulgurite-macros/tests/ui-lss/pass_nested_flat.lss:flat}}
+```
+
+`&` stands for the enclosing rule's
 selector and joins what is glued to it to that selector's last compound;
 a selector without one is a descendant, and one starting with `>` a
 child. The parser writes the rules out before anything else reads the
@@ -587,8 +608,13 @@ one whose subject is a kind that only a template carries is `W1010`'s.
 **A row's state** (M64) is the one exception: `:hovered` and `:selected`
 on a `Repeat`'s row template's *root* — a class on the row struct,
 `#[widget_class("row")]`, or its kind — give every row a look in that
-state, and only colours: `.row:hovered { background: $surface; }` and
-`.row:selected { color: $on-accent; background: $accent; }`.
+state, and only colours (`.row` is such a root in
+`crates/fulgurite-macros/tests/ui-lss/pass_row_states.lss`):
+
+```text
+{{#include ../../crates/fulgurite-macros/tests/ui-lss/pass_row_states.lss:rows}}
+```
+
 `background`, `color` and `border-color` are all such a rule may set,
 because a row's look is resolved once for its template and painted into
 the one row that is hovered or chosen; nothing else of a row's style is
@@ -596,7 +622,8 @@ per row, so any other declaration in it is a build error that says so.
 The repeater's own row under the pointer and its `current` are the two
 states (a `Select`'s rows are `selectrow`, its `current` the chosen
 option), the look replaces the faint tint the repeater draws without one,
-and a row state stands in the subject alone, beside no other state.
+and a row state stands in the subject, beside no state but the other
+row state (`.row:hovered:selected` is a row that is both).
 A more specific rule that names no state still wins, as anywhere in the
 cascade; a palette role follows the palette. The choosers draw their
 options in one widget, so they have no row to name, and keep their own
@@ -628,11 +655,12 @@ is an error: an ancestor's `disabled` is not resolved when `.x` is). A
 sheet without a `:disabled` rule pays nothing for it
 (`docs/results-lss-parity.md` §11).
 
-**`@media`** (M64) adds rules while the window matches a query:
+**`@media`** (M64) adds rules while the window matches a query. These are
+`crates/fulgurite-shell/tests/lss_media.lss`'s, which that test crosses
+under both invalidation strategies:
 
 ```text
-@media (min-width: 600px) and (prefers-color-scheme: dark) { #title { font-size: 20px; } }
-@media (max-width: 400px), (min-resolution: 2dppx) { .card { padding: 4px; } }
+{{#include ../../crates/fulgurite-shell/tests/lss_media.lss:media}}
 ```
 
 A query is conditions in parentheses joined by `and`, each an inclusive
@@ -653,10 +681,31 @@ and a nested `@media` are each refused by name. A live window re-reads its
 top-level rules from the file, and keeps the media blocks it was built
 with.
 
-Everything else Lumen's grammar has beyond v1 — `:mixed`,
-`:required`, `:invalid`, `:busy`, `@keyframes` — is
-**refused with its own message, not ignored**: a sheet that silently
-dropped a rule would be worse than no sheet.
+Everything else Lumen's grammar has is **refused with its own message,
+not ignored**: a sheet that silently dropped a rule would be worse than
+no sheet. After M64 that is, each with the reason its error gives
+(`docs/plan-lss-parity.md` §7 is the table):
+
+* `display`, `flex-direction`, `flex-wrap`, `grid-template-*`,
+  `grid-row`, `grid-column` — a container's axis is its derive's
+  (`#[widget(row)]` and the rest), because the tree's shape is a type;
+* `position`, `inset`, `left` and its siblings, and `z-index` — a node is
+  placed by its parent, and paint order is tree order;
+* `flex-shrink` and a length in `%` — a derived row lays each child out
+  once (`flexible` and the limits are the tools); `flex-grow` is a
+  length's `fill(n)` and `flex-basis` is `width`;
+* `transform`, `filter`, `backdrop-filter`, a blend mode, and an
+  opacity that is a layer — there is no offscreen layer (`Glass` is the
+  backdrop filter);
+* `font-family`, `font-style`, `letter-spacing` and font features — one
+  family, and weight as the only typographic axis;
+* `border-top` and the other sides — one border;
+* `transition`, `transition-property`, `animation` and `@keyframes` —
+  `transition-duration` alone, which nothing animates yet;
+* `:mixed`, `:required`, `:invalid` and `:busy` — no widget models them;
+* container queries, and `pointer` or platform media queries — `@media`
+  asks the window, and `cfg` the build;
+* the sibling combinators.
 
 **Names in a row template count.** A `Repeat`'s or a `List`'s rows are
 styled from their template, so `#cell` on a field of `Repeat<Row, S>`'s
@@ -721,7 +770,9 @@ instances in an `Arena`, and the sheet reaches inside them by *template*
 (`cascade_deep`). One consequence to plan around: **per-instance styling
 does not exist.** Row 7 of a `Repeat` cannot be styled differently from
 row 6 by selector; if rows must differ, the difference belongs in what
-they contain.
+they contain. The one exception is a row's hovered and selected colours
+(M64, above), which are looks resolved once for the template and painted
+into the one row in that state, not styles.
 
 ## What a `Style` costs
 
@@ -729,6 +780,9 @@ Every field on `Style` is paid per node, in every tree, and the M15
 gating policy treats that as a budget rather than an afterthought:
 `focus_ring` is a `u8` because as an `f32` it pushed the struct over a
 size boundary, and `cursor` is free only because it fits in the tail
-padding. `crates/fulgurite/tests/cursor.rs` is where that budget is
+padding. M64 spent the last two bytes of that padding on a container's
+`justify-content`, `align-self` and `overflow` and a flow's `row-gap`,
+host-only, so a firmware's `Style` stores none of them
+(`docs/results-lss-parity.md` §14 has the sizes). `crates/fulgurite/tests/cursor.rs` is where that budget is
 asserted. If you are adding a property, that test is the gate you have to
 argue with.

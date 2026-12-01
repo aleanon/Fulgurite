@@ -46,7 +46,7 @@ sections below are still the 2026-09-06 survey.
 |---|---|
 | **Images** | Shipped: `Cmd::Image`, the `Image` widget, `ImageSource`; PNG and GIF decoding behind the shell's `image` (M84/T84.1) and animated images — a `Playback` writing an `Image`'s `frame`, the window woken by `App::wake_in_ms` (M84/T84.3, `docs/results-images.md`). Video: a controlled `Video` widget over a `VideoFeed` subscription, with `GifFeed` as the feed that ships (M84/T84.8, `docs/results-images.md`); a real codec — the GStreamer crate `fulgurite-video` — is deferred on K84b: the reference machine lacks GStreamer's development libraries (M84/T84.10, `docs/results-images.md`, with the reopen condition). |
 | **Vector drawing** | Lines and linear gradients shipped (`Cmd::Line`, `Cmd::Gradient`). Paths, radial and style gradients, vector text: `docs/plan-paint-vocabulary.md` (M82). |
-| **Animation** | Shipped: `Animated<T>`, `Easing`, `App::tick`, timers (M28). Built-in widget transitions: `docs/plan-transitions.md` (M86). |
+| **Animation** | Shipped: `Animated<T>`, `Easing`, `App::tick`, timers (M28). Built-in widget transitions: `docs/plan-transitions.md` (M86) stopped at T86.1 on K86b, and M64/T64.13 confirmed the stop on instruction counts, so no widget transition animates (`docs/results-lss-parity.md` §18). |
 | **Overlays and z-order** | Shipped: popups, menus, tooltips, modals, toasts, nested overlays (M15, M27). Arbitrary z-order stays rejected (`docs/plan-capabilities.md`). |
 | **Menus** | `Menu` shipped (M27). Right-click context menus (`ContextMenu`, M90/T90.4) and a menu bar drawn by the framework on every platform, with accelerators (`MenuBar`, `Program::menu`, M90/T90.5), shipped; native `muda` menus deferred until CI has a macOS or Windows leg, and the Linux tray is M90b (`docs/plan-desktop-integration.md`). |
 | **Multi-window** | Not in a turnkey window (M54/T54.7 un-marked T15.10). `docs/plan-windows.md` (M89). |
@@ -248,12 +248,22 @@ stale, but the *shape* of the gap is unchanged. Present in
   added size limits, `aspect-ratio`, `margin`, a `box-shadow` offset and
   colour, `text-align` and `opacity`, with `margin` and `opacity` applied
   only under their opt-in features (`docs/plan-style-capabilities.md`,
-  `docs/results-style-capabilities.md`). What is still Lumen's alone:
-  `@keyframes`, run-time classes, `:selected`, `:mixed` and per-row
-  states, container queries and pointer or platform media queries, and
-  transforms — each a named compile error here, and listed for M64
-  (`docs/plan-style-capabilities.md` §6). M64/T64.7 added `@media` on the
-  window's size, scale and theme (`docs/results-lss-parity.md` §12).
+  `docs/results-style-capabilities.md`). M64 (2026-12-01) added nesting,
+  `calc()` and units, `@fills`, `!important`, `:readonly` and
+  `:disabled`, `@media` on the window's size, scale and theme, run-time
+  classes, `justify-content`, `row-gap`, `align-self` (behind `margin`),
+  `overflow: clip` on a derived container, `text-decoration`, a
+  `selection` palette role, and `:hovered`/`:selected` colours on a
+  repeater's rows (`docs/plan-lss-parity.md`; every figure in
+  `docs/results-lss-parity.md`). What is still Lumen's alone, each a
+  compile error that gives its reason (plan §7): layout axes as style,
+  positioning and `z-index`, `flex-shrink` and length `%`, `transform`,
+  `filter` and a layered opacity (no offscreen layer), per-node font
+  family, italic and `letter-spacing`, per-side borders, transitions that
+  animate (M86's host half stays stopped: K86b fires on instruction
+  counts too, results §18) and `@keyframes`, `:mixed`, `:required`,
+  `:invalid` and `:busy`, container queries, and pointer or platform
+  media queries.
 - **Platform shells**: `lumen-shell-web`, `lumen-shell-android`,
   `lumen-shell-ios`. fulgurite is desktop-only, plus a `no_std` core
   with no driver.

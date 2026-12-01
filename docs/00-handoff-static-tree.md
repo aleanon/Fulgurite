@@ -1051,7 +1051,9 @@ through the `Interaction`), never from the tree; each pump the driver asks
 every watched node and re-cascades and marks only the subtrees of those
 whose answer changed (`style::restyle_widget_states`); a widget publishes
 `toggled` and `expanded` from the same answer. `:selected` and `:mixed` are
-refused, deferred to M64 (§3 of the record, "Built (T62.7b)").
+refused, deferred to M64 (§3 of the record, "Built (T62.7b)"); M64 made
+`:selected` a row's state (T64.15, below) and kept `:mixed` refused (its
+Q8).
 **AMENDED 2026-12-01 (M64/T64.1):** `Patch`'s eight `Option<f32>` lengths
 and ratios (spacing, radius, font size and weight, shadow, the two dims,
 line height) take the longhands' shape too, bare values under one
@@ -1175,6 +1177,23 @@ declaration in such a rule is a build error; `:selected` is a row's state
 only. No struct grows, and it is behind `rich-style`. The agent's journal
 signs a repeater's rows apart, so a row's change damages the row
 (`docs/lss-selectors-decision.md` §7; `docs/results-lss-parity.md` §19).
+**DECIDED 2026-12-01 (M64, `docs/plan-lss-parity.md` §6–§7): what the
+style language does not take, and why.** Container queries are decided
+against, because they put layout before the cascade; layout axes stay
+derive attributes (Q2 (a)), positioning and `z-index` stay rejected, and
+`flex-shrink` and a length `%` stay out because a derived row lays each
+child out once. **Deferred**, each to a milestone of its own: the
+offscreen layer (and with it `transform`, `filter`, `blend-mode`,
+`backdrop-filter` as style and an opacity that is a layer), per-node font
+family, italic and `letter-spacing` (the fonts seam), per-side borders
+(the struct budgets held, Q3 (a)), `:mixed`, `:required`, `:invalid` and
+`:busy` (no widget models them, Q8 (a)), and `@keyframes`, which waited on
+transitions that did not ship (T64.13, §8 below). Margin and opacity stay
+opt-in (Q14), and `align-self` joined `margin` (Q4). Each of these names
+is a compile error that gives its reason. Every M64 capability that is
+stored per node is host-only (`rich-style` or an opt-in feature), so no
+firmware honours any and every firmware stayed within K64.3
+(`docs/results-lss-parity.md` §1).
 
 **DECIDED 2026-09-24 (M36): a panic is caught, located and survived in
 development builds.** One guard, `Host::guard`, covers every path that
@@ -1241,7 +1260,11 @@ the firmware never writes (`docs/results-transitions.md`, K86a).
 at T86.1 on K86b, and the re-read on instruction counts the owner asked for
 (M64's Q10) fires too, so the host's transition table, the focus ring's
 fade and the defaults are not built, and `transition-duration` is stored
-and read by nothing (`docs/results-lss-parity.md` §18).
+and read by nothing (`docs/results-lss-parity.md` §18). Since then **no
+workspace crate enables the feature**: the shell turned it on for every
+program, which cost every tree the instructions §18 counts for a level no
+frame writes, so only the core's own `transition_shade` test builds it
+(`just dev-shape`).
 
 **Nor this: the window's platform back ends — DECIDED 2026-11-19
 (M92/T92.20, T92.21).** Which display server and which GPU API a window

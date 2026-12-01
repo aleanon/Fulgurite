@@ -1,6 +1,6 @@
 # M64 — `.lss` parity: the last step towards Lumen's feature set
 
-> **M64a DONE 2026-12-01: `just ci-verify d74367f3` green (38 steps, 0 failed, 0 skipped); M64b started: T64.9 built 2026-12-01, K64.1 and K64.2 holding and K64.3 after one recovery (`docs/results-lss-parity.md` §14); T64.10 built 2026-12-01, K64.2 firing twice and holding on Q4's fallback, `align-self` honoured under the opt-in `margin` feature (§15 there); T64.11 built 2026-12-01, K64.2 holding and K64.3 after one recovery (§16 there); T64.12 built 2026-12-01, K64.2 holding and K64.3 after two recoveries (§17 there); T64.13 stopped 2026-12-01 on K64.7, K86b firing on instruction counts too, so M86's stop stands and T64.13 and T64.14 do not ship (§18 there); T64.15 built 2026-12-01, K64.1, K64.2, K64.3 and K64.9 holding (§19 there).** The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2, T64.3 and T64.4 built 2026-12-01, K64.4 holding (§7–§9 there); T64.5 built 2026-12-01, K64.4 and K62.1 holding (§10 there); T64.6 built 2026-12-01, K64.2 holding after one recovery, K64.5 and K64.6 holding (§11 there); T64.7 built 2026-12-01, K64.5 holding (§12 there); T64.8 built 2026-12-01, K64.2, K64.5 and K64.6 holding (§13 there). Written 2026-11-28 against `38b68627`**, on the
+> **M64a DONE 2026-12-01: `just ci-verify d74367f3` green (38 steps, 0 failed, 0 skipped); M64b started: T64.9 built 2026-12-01, K64.1 and K64.2 holding and K64.3 after one recovery (`docs/results-lss-parity.md` §14); T64.10 built 2026-12-01, K64.2 firing twice and holding on Q4's fallback, `align-self` honoured under the opt-in `margin` feature (§15 there); T64.11 built 2026-12-01, K64.2 holding and K64.3 after one recovery (§16 there); T64.12 built 2026-12-01, K64.2 holding and K64.3 after two recoveries (§17 there); T64.13 stopped 2026-12-01 on K64.7, K86b firing on instruction counts too, so M86's stop stands and T64.13 and T64.14 do not ship (§18 there); T64.15 built 2026-12-01, K64.1, K64.2, K64.3 and K64.9 holding (§19 there); T64.16 built 2026-12-01. M64b is built through T64.16 and awaits its `just ci-verify`; it closes when the queue entry cites that run's SHA.** The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2, T64.3 and T64.4 built 2026-12-01, K64.4 holding (§7–§9 there); T64.5 built 2026-12-01, K64.4 and K62.1 holding (§10 there); T64.6 built 2026-12-01, K64.2 holding after one recovery, K64.5 and K64.6 holding (§11 there); T64.7 built 2026-12-01, K64.5 holding (§12 there); T64.8 built 2026-12-01, K64.2, K64.5 and K64.6 holding (§13 there). Written 2026-11-28 against `38b68627`**, on the
 > owner's request of the same day, after M62 (`docs/plan-lss-selectors.md`,
 > closed at `37d8f21a`) and M63 (`docs/plan-style-capabilities.md`, closed
 > at `2bd17701`) closed green. This is the fourth of four steps towards
@@ -1512,6 +1512,49 @@ style-language entry; the `.lss` grammar's refusal list; and M64's
 results doc, created by T64.0 and indexed in `docs/README.md` in that
 commit, owning every figure.
 
+**Built 2026-12-01:**
+
+- **The book.** `book/src/styling.md` includes its M64 examples from the
+  files the gates compile, by named anchor: the nested sheet beside its
+  written-out twin (`pass_nested.lss`, `pass_nested_flat.lss`), the media
+  blocks (`lss_media.lss`), the fill table (`lss_fills.lss`), the row
+  states (`pass_row_states.lss`) and a dynamic class's field and binding
+  (`lss_classes.rs`), where it had retyped sheets of its own. It now lists
+  what stays Lumen's with each reason, says a row's colours are the one
+  per-instance look, and drops four claims M64 overturned: "one simple
+  selector per rule", `@sheet` "standing in for" run-time classes, a
+  layer being "M64's", and an unset `Patch` field being a `None`.
+  `book/src/gaps.md`'s style-language entry names what is left.
+- **The handoff.** One DECIDED entry for what M64 did not take, and why
+  (§6's answers and §7's table); M62's "deferred to M64" line says where
+  each state went; §8's `transitions` entry says no crate enables it now.
+- **`docs/competitive-feature-gaps.md`**: the style-language entry lists
+  M64's additions and what stays Lumen's, and the animation row says
+  M86's stop was confirmed.
+- **Where the code contradicted the plan: §7's refusals.** §7 (and Q2)
+  said each thing Lumen has and this does not "stays a named compile
+  error, with the reason it gives". Only `inset` and its siblings and
+  `blend-mode` did; `display`, `z-index`, `transform`, `font-family`,
+  `border-top`, `transition` and the rest answered "unknown property" and
+  nothing more, `@container` "unknown at-rule", `a + b` "expected `{`",
+  and `:mixed`, `:required`, `:invalid` and `:busy` still said "deferred
+  to M64". `ALIASES` now refuses each property with §7's reason
+  (`align-items` suggests `align`), the parser gives `@container` and the
+  sibling combinators theirs, and the states say no widget models them
+  (`8390768e`, `c1012e66`). *Gates:*
+  `what_stays_lumens_is_refused_with_its_reason` and three rows of the
+  parser's refusal table. *Red:* the new `ALIASES` rows removed, 23 of 23
+  refused without their reason; the parser at its parent, "3 of 35
+  refusals wrong".
+- **Stale comments** fixed in their own commits: `display::Faded`, the
+  `.lss` crate's colour module and `ast::Item::Sheet`, the tally's sheet
+  header and `stylesheet_for`, and `Style::transition`'s "two tail bytes
+  are left".
+- **Figures.** Every M64 figure is `docs/results-lss-parity.md`'s; the
+  book and the handoff cite it, and this plan's task entries repeat
+  theirs under the section each names. Checked against the results doc
+  task by task: none disagrees.
+
 ## 4. Boundaries of this plan
 
 What M64 is not, each with its reason:
@@ -1687,7 +1730,8 @@ that a question gates is built before it is answered.
 ## 7. After M64: what stays Lumen's alone
 
 If every question is answered as recommended, these stay named compile
-errors, each with the reason it gives:
+errors, each with the reason it gives (true of only a few until T64.16,
+which made it true of every name below):
 
 | Lumen has | here, after M64 | why |
 |---|---|---|
@@ -1723,3 +1767,4 @@ errors, each with the reason it gives:
 | T64.13 | M86's gates | M86's injections | K64.7 |
 | T64.14 | mid-frame strictly between; settles | write before layout | K64.7 |
 | T64.15 | row look on the right row; 1.00× damage | raw index for ring index | K64.9 |
+| T64.16 | §7's names refused with their reason | the new `ALIASES` rows removed; the parser's reasons reverted | — |

@@ -39,12 +39,17 @@ submenus, and check or radio entries.
 
 **Most of a style language.** Since M61 a sheet can be a `.lss` file,
 parsed at compile time ([Styling](./styling.md)), but only the part of
-Lumen's grammar this cascade can apply. No `:mixed`, `:required`,
-`:invalid` or `:busy`, no `:selected` beyond a repeater's rows, no
-style on a row's state but its colours, no `@keyframes`, no container
-queries and no pointer or platform `@media` query, and no sibling
-combinator — each is a compile error that says so (`docs/plan-lss.md`
-§4). `@theme`, compound
+Lumen's grammar this cascade can apply. No layout axis as style
+(`display`, `flex-direction`, `grid-template-*`), no positioning or
+`z-index`, no `flex-shrink` or length `%`, no `transform`, `filter` or
+layered opacity (there is no offscreen layer), no font family, italic or
+`letter-spacing`, one border for all four sides, no transition that
+animates and no `@keyframes`, no `:mixed`, `:required`, `:invalid` or
+`:busy`, no `:selected` beyond a repeater's rows, no style on a row's
+state but its colours, no container queries and no pointer or platform
+`@media` query, and no sibling combinator — and each of these Lumen
+spells is a compile error that says why (`docs/plan-lss-parity.md` §7
+has the reasons). `@theme`, compound
 selectors, the child and descendant combinators, the input states
 (`:hovered`, `:pressed`, `:focused`, `:focus-visible`, on main-table
 nodes) and the widget states (`:checked`, `:expanded` and their
