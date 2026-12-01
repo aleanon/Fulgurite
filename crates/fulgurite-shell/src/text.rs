@@ -1793,7 +1793,7 @@ impl FontStack {
         let marks = &mut scratch.lines;
         marks.clear();
         let decorate = decoration != TextDecoration::None;
-        let mut marked = u32::MAX;
+        let mut marked: Option<fulgurite_text::LineIx> = None;
         let mut ink = 0.0f32;
         let mut aligner = LineAligner::new(align, max_w);
         for g in &scratch.shaped.run.glyphs {
@@ -1803,8 +1803,8 @@ impl FontStack {
             }
             let d = dy(g.line);
             // M64/T64.12: the line's baseline, as `shaped_ink` finds it.
-            if decorate && marked != g.line as u32 {
-                marked = g.line as u32;
+            if decorate && marked != Some(g.line) {
+                marked = Some(g.line);
                 marks.push((out.len() as u32, g.line as f32 * nls + ascent + d + shift));
             }
             ink = ink.max(top + d + h as f32);
