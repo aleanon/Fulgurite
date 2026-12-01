@@ -421,9 +421,9 @@ fn states_lower_as_classes_and_v1_has_eight() {
     assert_eq!(lone.selector.simple(), None, "a lone state is a compound, not a simple selector");
     assert!(lone.selector.has_state() && !s.base[1].selector.has_state());
     for (src, want) in [
-        (".a:mixed { width: 1px; }", "`:mixed` is not in v1: deferred to M64: no widget models a mixed state"),
-        (".a:required { width: 1px; }", "`:required` is not in v1: deferred to M64"),
-        (".a:busy { width: 1px; }", "`:busy` is not in v1: deferred to M64"),
+        (".a:mixed { width: 1px; }", "`:mixed` is not in v1: no widget models a mixed state"),
+        (".a:required { width: 1px; }", "`:required` is not in v1: no widget models it"),
+        (".a:busy { width: 1px; }", "`:busy` is not in v1: no widget models it"),
         (".a:hover { width: 1px; }", "`:hover` is not a state; did you mean `:hovered`?"),
         ("#x:hovered > .a:focussed { width: 1px; }", "`:focussed` is not a state; did you mean `:focused`?"),
     ] {
@@ -878,6 +878,55 @@ fn no_alias_shadows_a_real_property() {
         );
     }
     println!("{} aliases, none a property", ALIASES.len());
+}
+
+/// **What stays Lumen's alone is refused with its reason** — M64/T64.16.
+/// `docs/plan-lss-parity.md` §7 (and Q2 for the layout axes) says each of
+/// these is a named compile error that says why; until T64.16 every one
+/// but `inset` and `blend-mode` answered "unknown property" and nothing
+/// more. Each must name the property and its reason at the declaration.
+#[test]
+fn what_stays_lumens_is_refused_with_its_reason() {
+    let rows: &[(&str, &str)] = &[
+        ("display: flex", "no layout axis as style"),
+        ("flex-direction: row", "no layout axis as style"),
+        ("flex-wrap: wrap", "no layout axis as style"),
+        ("grid-template-columns: 1px", "`#[widget(row)]`"),
+        ("grid-row: 1", "no layout axis as style"),
+        ("grid-column: 1", "no layout axis as style"),
+        ("align-items: center", "did you mean `align`?"),
+        ("position: absolute", "v1 has no positioning"),
+        ("z-index: 1", "paint order is tree order"),
+        ("flex-grow: 1", "`width: fill(2)`"),
+        ("flex-shrink: 1", "nothing shrinks"),
+        ("flex-basis: 1px", "`width` or `height`"),
+        ("transform: none", "no offscreen layer"),
+        ("filter: none", "no offscreen layer"),
+        ("backdrop-filter: none", "the `Glass` widget"),
+        ("font-family: x", "one font family"),
+        ("font-style: italic", "one font family"),
+        ("letter-spacing: 1px", "one font family"),
+        ("font-feature-settings: x", "one font family"),
+        ("border-top: 1px", "one border for all four sides"),
+        ("border-left: 1px", "one border for all four sides"),
+        ("transition: x", "`transition-duration` alone"),
+        ("animation: x", "nothing animates"),
+    ];
+    let mut failures = Vec::new();
+    for &(decl, why) in rows {
+        let name = decl.split(':').next().unwrap();
+        let src = format!("#t {{ {decl}; }}");
+        let msgs: Vec<String> = match compile(&src) {
+            Ok(_) => vec!["accepted".to_string()],
+            Err(errs) => errs.iter().map(|e| e.at("t.lss")).collect(),
+        };
+        let want = format!("t.lss:1:6: unknown property `{name}`; ");
+        if !msgs.iter().any(|m| m.starts_with(&want) && m.contains(why)) {
+            failures.push(format!("{decl}: want {want:?}..{why:?}, got {msgs:?}"));
+        }
+    }
+    println!("{} of {} refused with their reason", rows.len() - failures.len(), rows.len());
+    assert!(failures.is_empty(), "{} refused without their reason:\n{}", failures.len(), failures.join("\n"));
 }
 
 // ---- M63/T63.0: the `.lss` gates, ignored until their task -------------

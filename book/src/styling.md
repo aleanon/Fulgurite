@@ -509,8 +509,12 @@ A CSS name `.lss` spells differently is refused with the spelling it
 wants, never accepted: `gap` suggests `spacing`, `background-color`
 suggests `background`, and a misspelling of one of those is followed to
 the same place (`background-colour` suggests `background`). A CSS name
-`.lss` has no property for (`left`, `mix-blend-mode`) says so. One
-spelling per property is the point.
+`.lss` has no property for says so, and why: `left` that a node is
+placed by its parent, `display` and `flex-direction` that the axis is the
+derive's, `z-index` that paint order is tree order, `transform` that
+there is no offscreen layer, `font-family` that there is one family,
+`border-top` that there is one border. One spelling per property is the
+point.
 
 **`@theme light | dark | high-contrast { role: colour; }`** (M62) sets
 palette roles over the core palette of that name.

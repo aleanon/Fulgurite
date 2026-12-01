@@ -1,4 +1,4 @@
-error: $DIR/tests/ui-lss/fail_state.lss:4:1: `:busy` is not in v1: deferred to M64: no widget models it yet
+error: $DIR/tests/ui-lss/fail_state.lss:4:1: `:busy` is not in v1: no widget models it yet
   --> tests/ui-lss/fail_state.rs:15:52
    |
 15 | const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "fail_state.lss");

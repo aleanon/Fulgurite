@@ -800,7 +800,51 @@ pub const ALIASES: &[(&str, Alias)] = &[
         "selection-color",
         Alias::Missing("a selection's colour is the palette's: set `selection` in an `@theme` block, like `@theme light { selection: #2f6bff40; }`"),
     ),
+    // M64/T64.16: what stays Lumen's alone after M64
+    // (`docs/plan-lss-parity.md` §7), each refused with its reason, which
+    // a bare "unknown property" did not give. The layout axes are Q2 (a).
+    ("display", Alias::Missing(AXIS)),
+    ("flex-direction", Alias::Missing(AXIS)),
+    ("flex-wrap", Alias::Missing(AXIS)),
+    ("grid-template-columns", Alias::Missing(AXIS)),
+    ("grid-template-rows", Alias::Missing(AXIS)),
+    ("grid-row", Alias::Missing(AXIS)),
+    ("grid-column", Alias::Missing(AXIS)),
+    ("align-items", Alias::Use("align")),
+    ("position", Alias::Missing("v1 has no positioning: a node is placed by its parent's layout")),
+    ("z-index", Alias::Missing("v1 has no z-index: paint order is tree order")),
+    ("flex-grow", Alias::Missing("a share of the free space is a length: `width: fill(2)` or `flexible(2)`")),
+    ("flex-shrink", Alias::Missing(SHRINK)),
+    ("flex-basis", Alias::Missing("the basis is `width` or `height`")),
+    ("transform", Alias::Missing(LAYER)),
+    ("transform-origin", Alias::Missing(LAYER)),
+    ("filter", Alias::Missing(LAYER)),
+    ("backdrop-filter", Alias::Missing("v1 has no offscreen layer to filter: the backdrop filter is the `Glass` widget")),
+    ("font-family", Alias::Missing(FONT)),
+    ("font-style", Alias::Missing(FONT)),
+    ("letter-spacing", Alias::Missing(FONT)),
+    ("font-features", Alias::Missing(FONT)),
+    ("font-feature-settings", Alias::Missing(FONT)),
+    ("font-variation", Alias::Missing(FONT)),
+    ("font-variation-settings", Alias::Missing(FONT)),
+    ("border-top", Alias::Missing(SIDES)),
+    ("border-right", Alias::Missing(SIDES)),
+    ("border-bottom", Alias::Missing(SIDES)),
+    ("border-left", Alias::Missing(SIDES)),
+    ("transition", Alias::Missing(MOTION)),
+    ("transition-property", Alias::Missing(MOTION)),
+    ("animation", Alias::Missing(MOTION)),
 ];
+
+/// The reasons [`ALIASES`] gives for what stays Lumen's (M64/T64.16).
+const AXIS: &str = "v1 has no layout axis as style: a container's axis is the derive's, \
+                    `#[widget(row)]`, `column`, `stack`, `wrap` or `grid`";
+const SHRINK: &str = "a derived row lays each child out once, so nothing shrinks: \
+                      use `flexible` or a `max-width`";
+const LAYER: &str = "v1 has no offscreen layer, which a transform or a filter needs";
+const FONT: &str = "v1 has one font family, and weight is its only typographic axis";
+const SIDES: &str = "v1 has one border for all four sides: `border-width` and `border-color`";
+const MOTION: &str = "v1 has `transition-duration` alone, and nothing animates yet";
 
 impl Alias {
     fn hint(self) -> String {
@@ -993,13 +1037,14 @@ pub const ROW_PROPERTIES: &[&str] = &["background", "color", "border-color"];
 /// on a row template's root may name.
 pub const ROW_STATES: &[&str] = &["hovered", "selected"];
 
-/// States the plan names that v1 does not have yet, and why — each a named
-/// error rather than an unknown word.
+/// States Lumen has that v1 does not, and why — each a named error rather
+/// than an unknown word. M64 kept them refused until a widget models them
+/// (`docs/plan-lss-parity.md` Q8).
 const LATER_STATES: &[(&str, &str)] = &[
-    ("mixed", "deferred to M64: no widget models a mixed state yet"),
-    ("required", "deferred to M64: no widget models it yet"),
-    ("invalid", "deferred to M64: no widget models it yet"),
-    ("busy", "deferred to M64: no widget models it yet"),
+    ("mixed", "no widget models a mixed state yet"),
+    ("required", "no widget models it yet"),
+    ("invalid", "no widget models it yet"),
+    ("busy", "no widget models it yet"),
 ];
 
 /// The `fulgurite::style::StateSet` constant a v1 state lowers to.
