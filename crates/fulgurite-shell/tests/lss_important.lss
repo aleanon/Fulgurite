@@ -1,0 +1,10 @@
+/* M64/T64.5: `!important`. Each rule's colour is a number the test names. */
+.loud { color: #111111 !important; font-size: 13px; }
+#title.loud { color: #222222; }
+#title { font-size: 20px; }
+#note.n { color: #444444 !important; }
+.n { color: #555555 !important; }
+
+@sheet calm {
+  #title.loud { color: #666666; }
+}

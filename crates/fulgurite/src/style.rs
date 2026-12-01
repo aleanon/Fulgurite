@@ -2237,6 +2237,12 @@ const KEY_KIND: u16 = 1;
 /// A part count past this saturates its field. The `.lss` lowering
 /// refuses such a selector, so only a hand-written one can reach it.
 const KEY_FIELD_MAX: u16 = 31;
+/// **The important tier** (M64/T64.5, `docs/plan-lss-parity.md`): the
+/// key's top bit, which the three five-bit fields never reach (31 of each
+/// is `0x7fff`), so an important rule sorts above every unimportant one,
+/// and important rules order among themselves by the fields below it, as
+/// unimportant ones do. Set only by [`Complex::important`].
+const KEY_IMPORTANT: u16 = 1 << 15;
 
 /// `n`, saturated at [`KEY_FIELD_MAX`].
 const fn sat(n: u16) -> u16 {
@@ -2293,6 +2299,33 @@ impl Complex {
         Complex { subject, ancestors, key, needs, states }
     }
 
+    /// **This selector in the important tier** — M64/T64.5, `.lss`'s
+    /// `!important` (`docs/plan-lss-parity.md`): its specificity sorts above
+    /// every rule not in the tier, and among the tier's rules the parts'
+    /// counts and declaration order decide, as they do below it. What it
+    /// matches does not change. A sheet is sorted when it is built, so the
+    /// tier is a sort key and costs the cascade nothing: a rule's place in
+    /// the sheet is its precedence ([`Stylesheet`]). The `.lss` lowering
+    /// splits an important declaration off its rule into a rule of its own
+    /// with this selector; a simple selector becomes a one-part `Complex`
+    /// for it, which matches what the simple one matches.
+    ///
+    /// ```
+    /// use fulgurite::style::{Complex, Selector, Simple};
+    /// const PLAIN: Complex = Complex::new(&[Simple::Class("a")], &[]);
+    /// const LOUD: Complex = PLAIN.important();
+    /// assert!(Selector::Complex(&LOUD).specificity() > Selector::Id("a").specificity());
+    /// assert!(LOUD.is_important() && !PLAIN.is_important());
+    /// ```
+    pub const fn important(self) -> Complex {
+        Complex { key: self.key | KEY_IMPORTANT, ..self }
+    }
+
+    /// Whether [`Complex::important`] made this selector.
+    pub const fn is_important(&self) -> bool {
+        self.key & KEY_IMPORTANT != 0
+    }
+
     /// The subject's parts, in the order written.
     pub const fn subject(&self) -> &'static [Simple] {
         self.subject
@@ -2335,7 +2368,9 @@ impl Selector {
     /// tuple, packed five bits each into one integer so it compares as
     /// one (M62/T62.5). `Id` is `1 << 10`, `Class` `1 << 5`, `Kind` 1 and
     /// `Any` 0, so the simple selectors keep id > class > kind > any; a
-    /// compound adds its parts' bits (see [`Complex::new`]).
+    /// compound adds its parts' bits (see [`Complex::new`]). The top bit is
+    /// the important tier ([`Complex::important`], M64/T64.5), above them
+    /// all.
     #[inline]
     pub const fn specificity(&self) -> u16 {
         match self {
@@ -3575,7 +3610,12 @@ impl Msg {
                         Combinator::Descendant => m.push(" "),
                     };
                 }
-                m.parts(c.subject)
+                m = m.parts(c.subject);
+                // M64/T64.5: the tier, which the parts alone do not show.
+                if c.is_important() {
+                    m = m.push(" !important");
+                }
+                m
             }
         }
     }

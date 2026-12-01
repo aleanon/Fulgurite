@@ -1,6 +1,6 @@
 # M64 — `.lss` parity: the last step towards Lumen's feature set
 
-> **The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2, T64.3 and T64.4 built 2026-12-01, K64.4 holding (§7–§9 there). Written 2026-11-28 against `38b68627`**, on the
+> **The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2, T64.3 and T64.4 built 2026-12-01, K64.4 holding (§7–§9 there); T64.5 built 2026-12-01, K64.4 and K62.1 holding (§10 there). Written 2026-11-28 against `38b68627`**, on the
 > owner's request of the same day, after M62 (`docs/plan-lss-selectors.md`,
 > closed at `37d8f21a`) and M63 (`docs/plan-style-capabilities.md`, closed
 > at `2bd17701`) closed green. This is the fourth of four steps towards
@@ -708,6 +708,57 @@ important rules order by specificity; the run-time reader agrees.
 colour, named.
 *Kill:* K64.4, and K62.1 (a sheet with no important rule cascades as it
 did).
+
+**Built 2026-12-01** (the figures are `docs/results-lss-parity.md` §10):
+
+- **The tier is the specificity key's top bit.** `Complex`'s `u16` key
+  packs three five-bit counts, which reach `0x7fff` at most, so bit 15
+  was free: `Complex::important` sets it, `Complex::is_important` reads
+  it, and `Selector::specificity` returns it unchanged, so the sort, the
+  order check in `Stylesheet::new` and the cascade needed no change at
+  all, and neither `Complex` nor `Rule` grew. An important simple
+  selector (`.loud`) becomes a one-part `Complex`, which matches what the
+  simple one matches. The lowering's `Sel` carries `important`, its
+  `specificity` adds the same bit, and both readers emit
+  `Complex::new(..).important()`; the run-time reader's intern list keys
+  on the tier too.
+- **The split** (`lower.rs`, `Lower::rule`): the important declarations of
+  a rule become a rule of their own, right after it, per selector; the
+  others keep their rule and its place; a rule whose every declaration is
+  important lowers to the important rule alone. `!` followed by anything
+  but `important` is refused by name ("expected `important` after `!`"),
+  and inside a function's parentheses the `!` ends the declaration, so
+  the function is unclosed (M91/T91.4's hostile input still terminates
+  with an error). `fail_important` now refuses `!importnt`.
+- **Where the plan was wrong.** T64.0's `t64_5` read the lowered
+  `Sheet::base`, "lowered in the order the cascade applies them" — but
+  `base` is in source order and `Sheet::select` sorts (M62/T62.5), so it
+  now reads `select(None)`. And `Stylesheet::new`'s out-of-order panic
+  printed an important selector as its parts alone, so a lowering that
+  dropped the tier while the core kept it read "rule 3 (`#title`) is less
+  specific than rule 2 (`.n`)" of a `.n` that was important; it prints
+  `!important` now (`const`-only; every firmware +0).
+- **The gates.** `t64_5` un-ignored; `crates/fulgurite-shell/tests/lss_important.rs`
+  cascades `lss_important.lss` through a `Host` from both readers, top
+  level and `@sheet calm`: `.loud`'s important colour beats the later
+  `#title.loud`, two important rules order by specificity, the
+  `font-size` beside the important colour keeps its rule's place (the
+  later `#title` still wins it), and a block's rule does not beat a
+  top-level important one; `pass_important` holds `include_lss!`'s order
+  to the core's `Stylesheet::new` at build time; `lss_parity.rs` reads
+  `pass_important.lss` both ways.
+  *Red:* the plan's injection, the tier ignored (the lowering's
+  `specificity` without the bit and `Complex::important` a no-op):
+  `lss_important` fails "include_lss!: `.loud`'s important colour lost to
+  a more specific rule", `#title` `Color(34, 34, 34)` against
+  `Color(17, 17, 17)`, and its parity test "setup: no rule in the tier";
+  `t64_5` fails "the specific rule's colour still wins" (`[34, 34, 34]`).
+  The lowering's tier alone dropped, the core's kept: `include_lss!` stops
+  the build, "stylesheet out of specificity order: rule 3 (`#title`) is
+  less specific than rule 2".
+- **K64.4 holds**: every firmware byte-identical, K2 +20 ms (tally) /
+  +74 ms (showcase). **K62.1 holds**: the four simple-sheet rows of
+  `cascade` within 175 instructions of the parent.
 
 #### T64.6 — `:readonly` and `:disabled`
 

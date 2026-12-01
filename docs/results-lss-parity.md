@@ -23,8 +23,9 @@ with the load they were read at, and are not judged.
 | K64.1 | `size_of::<Style>()`, `NodeState`, `Patch`, `crates/fulgurite/tests/cursor.rs` (`k64_1_m64_keeps_m63s_struct_bounds`) | `Style` 108 B host / 104 B target, `NodeState` 96 B, `Patch` 168 B on a 64-bit host (Q3), **140 B since T64.1** | `Style` **108 B** (106 used), `NodeState` **96 B** (95 used), `Patch` **168 B**; 19.9 KB per 100 nodes (D4: 24 KB). After T64.1: `Patch` **140 B** (§6) | at every bound |
 | K64.2 | instructions a tree that uses none of a task's properties executes, per arm | ≤ **+2%** | §3: every arm's count at `5f7ee17d` and `8bcc4e2c`, and each moves under T63.0's injection | baselines recorded |
 | K64.3 | each firmware's `.text` Δ for a host-only task | ≤ **16 B**; headline within 1%; cascade delta ≤ 2,304 B; K4 550 B; stack 4,096 B | §2 | baselines recorded |
-| K4 | `firmware_interactive`'s `.text` Δ per task, `just firmware-delta <parent>` | **550 B** | T64.0: **+0**; T64.1: **−26**; T64.2: **+0**; T64.3: **+0**; T64.4: **+0** | holds |
-| K64.4 | a sheet using none of a task's syntax: every firmware's `.text` and `.rodata` (`just firmware-delta <parent>`, `scripts/check_lss_parity.sh`); `include_lss!`'s warm build cost (`scripts/lss_build_cost.sh`, `docs/results-lss.md` K2) | byte-identical; **< 100 ms** | T64.2: every firmware **+0**, `.lss` and hand sheets identical; K2 tally **+8 ms**, showcase **+58 ms** (§7). T64.3: the same, K2 **−14** / **+72 ms** (§8). T64.4: the same, K2 **+9** / **+51 ms** (§9) | **holds** |
+| K4 | `firmware_interactive`'s `.text` Δ per task, `just firmware-delta <parent>` | **550 B** | T64.0: **+0**; T64.1: **−26**; T64.2: **+0**; T64.3: **+0**; T64.4: **+0**; T64.5: **+0** | holds |
+| K64.4 | a sheet using none of a task's syntax: every firmware's `.text` and `.rodata` (`just firmware-delta <parent>`, `scripts/check_lss_parity.sh`); `include_lss!`'s warm build cost (`scripts/lss_build_cost.sh`, `docs/results-lss.md` K2) | byte-identical; **< 100 ms** | T64.2: every firmware **+0**, `.lss` and hand sheets identical; K2 tally **+8 ms**, showcase **+58 ms** (§7). T64.3: the same, K2 **−14** / **+72 ms** (§8). T64.4: the same, K2 **+9** / **+51 ms** (§9). T64.5: the same, K2 **+20** / **+74 ms** (§10) | **holds** |
+| K62.1 (T64.5) | a sheet with no important rule cascades as it did: `cascade`'s four simple rows, instructions against the parent (`ce82fcab`) | flat (`docs/plan-lss-selectors.md` §5) | every row within **175** instructions of its parent (§10) | **holds** |
 | K64.8 | T64.1: `cascade` `k62.2` instructions against its parent (`8bcc4e2c`), and `firmware_cascade`'s delta over the paint-only firmware | ≤ **+2%**; ≤ **2,304 B** | **−1.94%** (38.7201 → 37.9679 G); delta **2,212 B** (2,258 at the base) | **holds** (§6) |
 
 ## 2. T64.0 — the firmware baselines
@@ -290,3 +291,43 @@ identical on all six. The firmware sheet has no `@fills`.
 whole file, so a table costs a sheet that has one its lowering, and a
 sheet without one a scan of its items for `@fills` names.
 
+
+## 10. T64.5 — `!important`
+
+An important declaration is split off its rule into a rule of its own
+whose selector is in the important tier: `Complex::important`, the
+specificity key's top bit (`1 << 15`), above the three five-bit counts
+(which reach `0x7fff` at most). A sheet is sorted when it is built, so
+the tier is a sort key; the cascade's code did not change.
+
+**The firmware** (`just firmware-delta ce82fcab`, `size` profile): all six
+binaries **+0** on `.text` and `.rodata`; `check_lss_parity.sh` identical
+on all six. The firmware sheet has no important declaration, and
+`Complex::important` is a `const fn` no firmware calls at run time.
+
+**K62.1 on the counters: holds.** `benches --bin cascade`, the four rows
+of simple sheets, by §3's method and command (`BENCH_ONLY=<row>
+BENCH_N=20000`), two runs a build; the parent `ce82fcab` built in a
+worktree of its own:
+
+| row | parent runs | T64.5 runs | Δ of the minima |
+|---|---|---|---:|
+| `k62.1 Ten10 2 Kind` | 5,242,503,996 / 5,242,504,033 | 5,242,504,012 / 5,242,504,011 | +15 |
+| `k62.1 Ten10 showcase-shaped` | 7,082,739,270 / 7,082,739,261 | 7,082,739,129 / 7,082,739,115 | −146 |
+| `k62.1 Named10 6 simple` | 8,487,484,438 / 8,487,484,441 | 8,487,484,398 / 8,487,484,400 | −40 |
+| `k62.2 Named10 111 simple` | 37,967,906,256 / 37,967,906,255 | 37,967,906,091 / 37,967,906,080 | −175 |
+
+Every difference is the size of one row's own run-to-run spread (37
+instructions on the first) and none is a cost: the cascade runs the same
+code on a sheet without the tier.
+
+**K2** (`just bench-lock ./scripts/lss_build_cost.sh 8`, 2026-12-01; load
+0.72 before, 1.93 after, "quiet"):
+
+| crate | hand | const | macro | `include_lss!` adds | of which checks | of which the macro |
+|---|---:|---:|---:|---:|---:|---:|
+| tally (30 checks) | 460 (430–494) | 484 (451–504) | 480 (448–520) | **+20** | +24 | −5 |
+| showcase (58 checks) | 1,438 (1,422–1,491) | 1,499 (1,450–1,527) | 1,512 (1,486–1,549) | **+74** | +61 | +14 |
+
+**K2 holds.** Neither sheet has an important declaration; a declaration
+pays one token test for the `!` it does not have.

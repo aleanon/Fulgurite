@@ -39,7 +39,7 @@ pub enum Tk {
     Gt,
     /// `&`, the parent selector in a nested rule (M64/T64.2).
     Amp,
-    /// `!`, as in `!important` — refused.
+    /// `!`, as in `!important` (M64/T64.5), which ends a declaration.
     Bang,
     /// `*`.
     Star,

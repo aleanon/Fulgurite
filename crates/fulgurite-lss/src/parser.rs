@@ -4,9 +4,11 @@
 //! Recursive descent over [`crate::lexer`]'s tokens, collecting every
 //! error it can find rather than stopping at the first, each with the
 //! `line:col` it starts at. **What v1 does not have is refused, not
-//! skipped**: `!important`, `@media` and `@keyframes` each get their
-//! own message naming the plan's §4. A stylesheet that silently dropped a
-//! rule would be the vacuous-gate shape in another medium.
+//! skipped**: `@media` and `@keyframes` each get their own message
+//! naming the plan's §4. A stylesheet that silently dropped a rule would
+//! be the vacuous-gate shape in another medium. `!important` ends a
+//! declaration since M64/T64.5 (`docs/plan-lss-parity.md`), and only a
+//! declaration: inside a function's parentheses it is refused.
 //!
 //! **A nested rule is desugared here** (M64/T64.2,
 //! `docs/plan-lss-parity.md`): `#card { &:hovered { … } .title { … } >
@@ -780,16 +782,32 @@ impl Parser {
         self.bump();
         let value_span = self.span();
         let value = self.value(&format!("`{property}`"), false);
+        // M64/T64.5: `!important` ends the value. Anything else after the
+        // `!` is refused by name, and the declaration with it.
+        let mut important = false;
+        let mut ok = true;
         if self.at(&Tk::Bang) {
-            let s = self.span();
-            self.err(s, format!("`!important` is not in v1: specificity and source order decide ({SCOPE})"));
             self.bump();
-            if matches!(self.cur(), Tk::Ident(i) if i == "important") {
-                self.bump();
+            match self.cur().clone() {
+                Tk::Ident(i) if i == "important" => {
+                    self.bump();
+                    important = true;
+                }
+                other => {
+                    let s = self.span();
+                    self.err(s, format!("expected `important` after `!`, found {}", describe(&other)));
+                    if matches!(other, Tk::Ident(_)) {
+                        self.bump();
+                    }
+                    ok = false;
+                }
             }
         }
         self.end_declaration();
-        Some(Declaration { property, value: value?, span, value_span })
+        if !ok {
+            return None;
+        }
+        Some(Declaration { property, value: value?, span, value_span, important })
     }
 
     /// A declaration ends in `;`, or at the `}` that closes its rule.
@@ -1155,7 +1173,8 @@ impl core::fmt::Display for Stylesheet {
             let sels: Vec<String> = r.selectors.iter().map(|s| s.to_string()).collect();
             writeln!(f, "{indent}{} {{", sels.join(", "))?;
             for d in &r.declarations {
-                writeln!(f, "{indent}    {}: {};", d.property, d.value)?;
+                let bang = if d.important { " !important" } else { "" };
+                writeln!(f, "{indent}    {}: {}{bang};", d.property, d.value)?;
             }
             writeln!(f, "{indent}}}")
         }

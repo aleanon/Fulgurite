@@ -119,11 +119,15 @@ const REFUSED: &[(&str, &str, &str, u32, u32)] = &[
     ("own theme twice", "@theme ocean extends dark { }\n@theme ocean extends light { }", "`@theme ocean` is defined twice (first at 1:1)", 2, 1),
     ("extends nothing", "@theme ocean extends { }", "expected a theme to extend after `@theme ocean extends`", 1, 22),
     ("unknown at-rule", "@import \"x.lss\";", "unknown at-rule `@import`", 1, 1),
-    ("important", "#t { color: #ffffff !important; }", "`!important` is not in v1", 1, 21),
+    // M64/T64.5: `!important` ends a declaration; a misspelling is
+    // refused by name.
+    ("important misspelt", "#t { color: #ffffff !importnt; }", "expected `important` after `!`, found `importnt`", 1, 22),
+    ("bang alone", "#t { color: #ffffff !; }", "expected `important` after `!`, found `;`", 1, 22),
     // M91/T91.4, R-lss-1: inside a function's parentheses this looped the
     // parser until memory ran out. `tests/hostile.rs` runs it, and the
-    // fuzz corpus, under an allocation ceiling and a deadline.
-    ("important in a function", "#t { width: fixed(12px !important); }", "`!important` is not in v1", 1, 24),
+    // fuzz corpus, under an allocation ceiling and a deadline. Since
+    // M64/T64.5 the `!` ends the declaration, so the function is unclosed.
+    ("important in a function", "#t { width: fixed(12px !important); }", "expected `)` to close `fixed(`", 1, 24),
     ("bad hex", "#t { color: #12345; }", "invalid colour `#12345`", 1, 13),
     ("bad unit", "#t { font-size: 12em; }", "unknown unit in `12em`", 1, 17),
     ("comma value", "#t { padding: 1px, 2px; }", "`,` in the value of `padding`", 1, 18),
@@ -1271,12 +1275,13 @@ fn t64_4_every_fill_form_lowers_field_by_field() {
 }
 
 /// T64.5 (Q9, answered yes): an `!important` declaration beats a later,
-/// more specific rule. Rules are lowered in the order the cascade applies
-/// them, so the important one comes last.
+/// more specific rule. [`crate::Sheet::select`] puts the rules in the
+/// order the cascade applies them, so the important one comes last.
 #[test]
-#[ignore = "T64.5: \"`!important` is not in v1\""]
 fn t64_5_an_important_declaration_beats_a_more_specific_rule() {
-    let r = t64_rules(".a { color: #111111 !important; width: 4px; }\n#a.a { color: #222222; }");
+    let s = lowered(".a { color: #111111 !important; width: 4px; }\n#a.a { color: #222222; }");
+    let r: Vec<(String, Vec<Setter>)> =
+        s.select(None).expect("top level").iter().map(|r| (shown(&r.selector), r.setters.clone())).collect();
     println!("in order: {r:?}");
     let last_colour = r.iter().rev().find_map(|(_, s)| s.iter().find(|x| x.method == "color")).expect("a colour");
     assert_eq!(last_colour.value, Val::Color([0x11, 0x11, 0x11, 0xff]), "the specific rule's colour still wins");

@@ -181,16 +181,26 @@ pub struct Rule {
 /// anything more is a `fulgurite::Selector::Complex`. A `*` beside other
 /// parts of a compound is dropped by the lowering, since it adds nothing,
 /// so `*.row` is `.row`.
+///
+/// **`important`** (M64/T64.5) puts the rule in the important tier,
+/// `fulgurite::style::Complex::important`: the lowering splits each
+/// `!important` declaration off its rule into a rule of its own with the
+/// same parts and this flag. An important selector is always a `Complex`,
+/// since the core's simple variants have no tier.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sel {
     pub subject: Vec<Part>,
     pub ancestors: Vec<ast::Step>,
+    pub important: bool,
 }
 
 impl Sel {
     /// One simple part with no steps, the form the core's four simple
     /// variants take.
     pub fn simple(&self) -> Option<&Part> {
+        if self.important {
+            return None;
+        }
         match (self.subject.as_slice(), self.ancestors.is_empty()) {
             // A state alone is a compound: the core has no simple state
             // selector, and `:hovered` is `*:hovered`.
@@ -761,15 +771,21 @@ pub const MAX_PARTS: usize = 31;
 /// per step (`fulgurite::style::MAX_STEPS`).
 pub const MAX_STEPS: usize = 8;
 
+/// The important tier's bit, `fulgurite::style`'s `KEY_IMPORTANT`
+/// (M64/T64.5): above the three five-bit fields.
+pub const KEY_IMPORTANT: u16 = 1 << 15;
+
 /// A selector's specificity, as the core computes it
 /// (`fulgurite::Selector::specificity`): ids, classes and kinds over every
-/// compound, five bits each. The sort below must agree with the core, or
+/// compound, five bits each, and [`KEY_IMPORTANT`] above them for an
+/// important rule (M64/T64.5). The sort below must agree with the core, or
 /// `include_lss!`'s emitted sheet fails the core's order check at build
 /// time; the shell's parity test compares the two sheets by value.
 pub fn specificity(sel: &Sel) -> u16 {
     let count = |f: fn(&Part) -> bool| sel.all_parts().filter(|p| f(p)).count().min(MAX_PARTS) as u16;
     // A state counts as a class, as in CSS (M62/T62.7a).
-    count(|p| matches!(p, Part::Id(_))) * 1024
+    let tier = if sel.important { KEY_IMPORTANT } else { 0 };
+    tier + count(|p| matches!(p, Part::Id(_))) * 1024
         + count(|p| matches!(p, Part::Class(_) | Part::State(_))) * 32
         + count(|p| matches!(p, Part::Kind(_)))
 }
@@ -825,7 +841,8 @@ impl Sheet {
 
     /// The rules of the sheet `block` names — the top-level rules and
     /// then the block's — or the top-level rules alone for `None`, **in the
-    /// cascade's order**: stably sorted by [`specificity`] (M62/T62.5), so
+    /// cascade's order**: stably sorted by [`specificity`] (M62/T62.5), the
+    /// important tier last (M64/T64.5), so
     /// a `fulgurite::Stylesheet` can take them as they are. Declaration
     /// order breaks ties, and the block's rules come after the top-level
     /// ones, so a block's rule wins a tie of specificity with a top-level
@@ -1025,14 +1042,32 @@ impl<'a> Lower<'a> {
         ok.then(|| Theme { name: t.name.clone(), base, extends, roles, span: t.span })
     }
 
+    /// One rule per selector; and **an `!important` declaration split off
+    /// into a rule of its own** (M64/T64.5), right after it, with the same
+    /// selector in the important tier ([`Sel::important`]). The unimportant
+    /// declarations keep their rule and its place; a rule whose every
+    /// declaration is important lowers to the important rule alone, and a
+    /// rule with none lowers as before. [`Sheet::select`] sorts the tier
+    /// above every unimportant rule.
     fn rule(&mut self, r: &ast::Rule, out: &mut Vec<Rule>) {
-        let mut setters = Vec::new();
+        let (mut setters, mut loud) = (Vec::new(), Vec::new());
         for d in &r.declarations {
-            setters.extend(self.declaration(d));
+            let s = self.declaration(d);
+            if d.important {
+                loud.extend(s);
+            } else {
+                setters.extend(s);
+            }
         }
+        let quiet = !r.declarations.iter().all(|d| d.important) || r.declarations.is_empty();
         for sel in &r.selectors {
             if let Some(selector) = self.selector(sel) {
-                out.push(Rule { selector, setters: setters.clone(), span: sel.span });
+                if quiet {
+                    out.push(Rule { selector: selector.clone(), setters: setters.clone(), span: sel.span });
+                }
+                if r.declarations.iter().any(|d| d.important) {
+                    out.push(Rule { selector: Sel { important: true, ..selector }, setters: loud.clone(), span: sel.span });
+                }
             }
         }
     }
@@ -1066,6 +1101,7 @@ impl<'a> Lower<'a> {
                 .iter()
                 .map(|s| ast::Step { combinator: s.combinator, parts: cleaned(&s.parts) })
                 .collect(),
+            important: false,
         };
         for p in out.all_parts() {
             let Part::State(name) = p else { continue };

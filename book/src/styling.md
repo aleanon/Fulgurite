@@ -518,6 +518,17 @@ costs. Rules nest at most eight deep, `&` only starts a nested selector,
 and an `&` at the top level, where there is nothing to stand for, is an
 error.
 
+**`!important`** (M64) after a value puts that declaration above every
+declaration without it: `.loud { color: $danger !important; }` beats a
+later `#title.loud { color: $text; }`. Among important declarations,
+specificity and source order decide, as they do among the rest. The
+sheet compiler moves each important declaration into a rule of its own,
+placed after every ordinary rule; the declarations beside it keep their
+rule and its place. A sheet is put in order once, when it is built, so
+an important rule costs the cascade what any rule costs, and a sheet
+without one cascades exactly as it did (`docs/results-lss-parity.md`
+§10).
+
 **A state** — `:hovered`, `:pressed`, `:focused`, `:focus-visible` — is a
 part of a compound since M62/T62.7a, in the subject or in a step, and
 counts as a class: `#card:hovered .title` recolours the titles while the

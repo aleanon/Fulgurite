@@ -1079,6 +1079,15 @@ sheet, `@fills { hero: linear-gradient(..); … }`, and lowers to the
 entry's index, and a role stop keeps its role, so `Host::set_palette`
 re-resolves it. Nothing in the core changed; `background` is not
 overloaded (`docs/results-lss-parity.md` §9).
+**AMENDED 2026-12-01 (M64/T64.5):** `!important` ends a declaration, and
+the lowering splits each important declaration off its rule into a rule
+of its own whose selector is in the important tier
+(`Complex::important`, the specificity key's top bit, which the three
+five-bit counts never reach), so it sorts above every unimportant rule and
+the tier's rules order among themselves as the rest do. Sheets are sorted
+when they are built, so the tier is a sort key and the cascade is
+unchanged: every firmware byte-identical, and the K62.1 arms' instruction
+counts flat against their parent (`docs/results-lss-parity.md` §10).
 
 **DECIDED 2026-09-24 (M36): a panic is caught, located and survived in
 development builds.** One guard, `Host::guard`, covers every path that

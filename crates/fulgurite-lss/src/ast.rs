@@ -174,6 +174,10 @@ pub struct Declaration {
     pub span: Span,
     /// Where the value starts.
     pub value_span: Span,
+    /// `!important` after the value — M64/T64.5: the lowering splits the
+    /// declaration off its rule into a rule of its own in the important
+    /// tier (`fulgurite::style::Complex::important`).
+    pub important: bool,
 }
 
 /// A parsed value: one atom, or a space-separated list of them.

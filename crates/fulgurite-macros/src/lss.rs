@@ -550,7 +550,8 @@ fn errors_then(errors: Vec<(Span, String)>, tail: Ts2) -> Ts2 {
 /// `Rule::new(selector, Patch::new().a(..).b(..))`. A compound, or a
 /// selector with combinators, is
 /// `Selector::Complex(&Complex::new(&[Simple::..], &[Step::child(..), ..]))`,
-/// which the core's `const` constructor keys (M62/T62.5, T62.6).
+/// which the core's `const` constructor keys (M62/T62.5, T62.6); an
+/// important rule's (M64/T64.5) is always one, with `.important()`.
 fn rule(r: &Rule) -> Ts2 {
     fn parts(ps: &[Part]) -> Ts2 {
         let each = ps.iter().map(|p| match p {
@@ -581,7 +582,9 @@ fn rule(r: &Rule) -> Ts2 {
                     Combinator::Descendant => quote!(::fulgurite::style::Step::descendant(#ps)),
                 }
             });
-            quote!(::fulgurite::style::Selector::Complex(&::fulgurite::style::Complex::new(#subject, &[#(#steps),*])))
+            // M64/T64.5: an important rule's selector in the tier.
+            let tier = r.selector.important.then(|| quote!(.important()));
+            quote!(::fulgurite::style::Selector::Complex(&::fulgurite::style::Complex::new(#subject, &[#(#steps),*]) #tier))
         }
     };
     let calls = r.setters.iter().map(|s| {

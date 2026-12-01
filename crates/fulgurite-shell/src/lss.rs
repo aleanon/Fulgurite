@@ -346,7 +346,8 @@ fn intern_complex(sel: &lower::Sel) -> &'static Complex {
     let steps: Vec<(Combinator, Vec<Simple>)> =
         sel.ancestors.iter().map(|s| (s.combinator, s.parts.iter().map(simple).collect())).collect();
     let same = |c: &Complex| {
-        c.subject() == subject.as_slice()
+        c.is_important() == sel.important
+            && c.subject() == subject.as_slice()
             && c.ancestors().len() == steps.len()
             && c.ancestors().iter().zip(&steps).all(|(a, (k, ps))| {
                 a.parts() == ps.as_slice()
@@ -372,7 +373,9 @@ fn intern_complex(sel: &lower::Sel) -> &'static Complex {
         })
         .collect();
     let steps: &'static [Step] = Box::leak(steps.into_boxed_slice());
-    let c: &'static Complex = Box::leak(Box::new(Complex::new(subject, steps)));
+    // M64/T64.5: an important rule's selector in the tier.
+    let c = Complex::new(subject, steps);
+    let c: &'static Complex = Box::leak(Box::new(if sel.important { c.important() } else { c }));
     kept.push(c);
     c
 }
