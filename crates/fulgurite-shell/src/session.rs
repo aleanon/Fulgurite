@@ -1340,6 +1340,9 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session 
                 // The probe lays leaves out again at the frame's density
                 // (M92/T92.56).
                 agent.set_density(h.density());
+                // And under its palette (M64/T64.12): `Selectable` reads
+                // its highlight's role at layout.
+                agent.set_palette(*h.palette());
                 // M82/T82.3: the journal paints leaves into its own list,
                 // so it is handed the table the frame resolved.
                 let mut tree = fulgurite_agent::TreeMut::of_root(h.app.tree_mut(), &h.styles, &h.states)

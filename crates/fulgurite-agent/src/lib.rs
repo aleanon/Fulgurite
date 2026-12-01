@@ -562,6 +562,16 @@ impl Agent {
         self.auditor.density = density;
     }
 
+    /// **The host's palette in force** — M64/T64.12: a widget may read a
+    /// palette role at layout for its paint (`Selectable`'s highlight is
+    /// the `selection` role), so the audit's probe lays a leaf out again
+    /// under the frame's palette, as it does at the frame's density. The
+    /// host calls this before each frame it records; `Palette::LIGHT`
+    /// until then.
+    pub fn set_palette(&mut self, palette: fulgurite::style::Palette) {
+        self.auditor.palette = palette;
+    }
+
     /// The most recent frame's timings.
     pub fn last_timing(&self) -> FrameTiming {
         if self.perf.is_empty() {

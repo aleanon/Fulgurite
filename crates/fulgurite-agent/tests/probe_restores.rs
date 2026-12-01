@@ -201,3 +201,58 @@ fn the_audit_keeps_a_touch_frames_rows() {
     println!("the selected row's fill at y {:?} before the audit, {:?} after", sel(&before), sel(&after));
     assert_eq!(before.hash_from(0), after.hash_from(0), "the audit left the tree's rows at another density");
 }
+
+#[derive(StaticTree, Default)]
+#[widget(column)]
+struct Picked {
+    #[widget_id("sel")]
+    sel: fulgurite_widgets::Selectable,
+}
+
+/// **The audit lays out under the frame's palette** — M64/T64.12 made
+/// `Selectable`'s default highlight the palette's `selection` role, read
+/// at layout because paint has no palette. The probe lays the leaf out
+/// again, and at `LayoutCx::new`'s light palette it left the light role
+/// behind it: a dark window painted a light highlight on every frame that
+/// did not lay the leaf out again, which under `Boundaries` is every frame
+/// nothing marked it. Found by the shadow oracle in `just ci` at
+/// `9d35289c` (frame 167, `#d_selectable_a`, field `paint`).
+///
+/// *Injection:* the audit's re-layout without `with_palette` -- the
+/// paint after the audit differs from the frame's.
+#[test]
+fn the_audit_keeps_a_dark_frames_selection() {
+    let mut page = Picked { sel: fulgurite_widgets::Selectable::new("pick these words") };
+    let styles = fulgurite::pass::default_styles(&page);
+    let mut st = vec![NodeState::default(); Picked::NODE_COUNT];
+    let dark = fulgurite::style::Palette::DARK;
+    assert_ne!(dark.selection, fulgurite::style::Palette::LIGHT.selection, "setup: the two palettes share a selection role");
+    let mut m = Monospace;
+    {
+        let mut cx = LayoutCx::new(&mut m).with_palette(&dark);
+        fulgurite::pass::layout_with(&mut page, &mut cx, &styles, &mut st, VIEW);
+    }
+    assert!(page.sel.select_all(), "setup: nothing to select");
+    let paint = |page: &Picked, st: &[NodeState]| {
+        let mut list = DisplayList::new();
+        fulgurite::pass::paint(page, st, &mut list);
+        list
+    };
+    let tint = |l: &DisplayList| {
+        l.cmds.iter().find_map(|c| match c {
+            fulgurite::display::Cmd::Rect { color, .. } => Some(*color),
+            _ => None,
+        })
+    };
+    let before = paint(&page, &st);
+    assert_eq!(tint(&before), Some(dark.selection), "setup: the frame did not paint the dark role");
+    let mut agent = Agent::new();
+    agent.set_palette(dark);
+    {
+        let mut tree = TreeMut::of_root(&mut page, &styles, &st);
+        agent.frame_done_measured(&mut tree, fulgurite_agent::FrameTiming::default(), &mut Monospace, 1.0);
+    }
+    let after = paint(&page, &st);
+    println!("the highlight {:?} before the audit, {:?} after", tint(&before), tint(&after));
+    assert_eq!(before.hash_from(0), after.hash_from(0), "the audit left the highlight in another palette's role");
+}
