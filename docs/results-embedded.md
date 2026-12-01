@@ -1501,7 +1501,7 @@ this row, either way:
 
 | | headline |
 |---|---:|
-| `examples/minimal` `.text` | **2,848,006 B** |
+| `examples/minimal` `.text` | **2,906,822 B** |
 
 The row was 2,811,158 B at M82/T82.7 and 2,828,326 B at M89
 (`docs/results-paint-vocabulary.md`, `docs/results-windows.md`), each
@@ -1518,7 +1518,7 @@ was moved by hand: the six test hooks left the default window
 with `fulgurite-winit/test-hooks` 2,492,790 B. **And by +398,400 B
 (+16.26%) on 2026-11-20**, when the owner put the Adwaita decoration
 stack back in the default (D7 reversed, `docs/results-consumers.md`); the
-gate fired on it as it should, and the row was moved. Shown red by its plant
+gate fired on it as it should, and the row was moved. **And by +58,816 B (+2.07%) on 2026-12-01, at M64b's close** (`9d35289c`), where the gate fired: M62 to M64a had moved it +51,232 B in steps inside the tolerance (2,899,238 B at M64a's close, `81b6af26`, +1.80%), and M64b's +7,584 B crossed it -- T64.12's decorated text run and its font metrics +6,016 B, T64.15's row looks +2,144 B, the shell dropping `transitions` (T64.13) −768 B, the rest under 1 KB each, each measured at its own commit. At that commit the largest code symbols by crate are `core` 450,410, `alloc` 368,810, `smallvec` 358,284, `winit` 346,972, `std` 254,969, `wayland_client` 189,215, `tiny_skia` 166,758, `fulgurite_shell` 132,976, `fulgurite` 110,034 and `x11rb_protocol` 106,601 (the table below is M92/T92.20's). Shown red by its plant
 (`scripts/selftest/plants/build/minimal-size-a11y.sh`): with
 `fulgurite-winit/a11y` in minimal's manifest `.text` is 5,772,950 B,
 +2,913,712 B (+101.91%) against the headline of its day, and the gate
