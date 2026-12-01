@@ -1663,8 +1663,9 @@ pub struct Style {
     /// `.lss` spells it `transition-duration: 150ms`. Declared by every
     /// seed that declares a hover or press shade ([`Fields::TRANSITION`]).
     ///
-    /// Byte 82 of 84: `Style` does not grow (`tests/cursor.rs`), and two
-    /// tail bytes are left.
+    /// It took a byte of `Style`'s tail padding when M86 added it, so
+    /// `Style` did not grow; M64/T64.9 then spent the last two
+    /// (`docs/results-lss-parity.md` §14, held by `tests/cursor.rs`).
     pub transition: u8,
     /// How opaque this node and everything under it is — M63/T63.4
     /// ([`Opacity`]): [`Opacity::OPAQUE`] by default. Copied to
