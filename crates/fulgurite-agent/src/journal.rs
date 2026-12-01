@@ -105,6 +105,10 @@ pub(crate) struct Change {
     /// move without a pixel changing, so its move is a change but not
     /// damage (M56, `damage_regions`).
     pub paints: bool,
+    /// **The rows that changed, for a repeater whose own paint did not**
+    /// (M64/T64.15): their boxes, old and new, so a row's change damages
+    /// the row and not the whole list. `None` damages the node's box.
+    pub rows: Option<fulgurite::retain::Regions>,
 }
 
 /// A node's coalesced change across a queried interval: `old` is its
@@ -120,6 +124,34 @@ pub(crate) struct Coalesced {
     pub content: bool,
     /// See [`Change::paints`]; the union across the interval.
     pub paints: bool,
+    /// See [`Change::rows`]; the union across the interval, and `None` if
+    /// any change in it was the whole node's.
+    pub rows: Option<fulgurite::retain::Regions>,
+}
+
+/// **One row of a repeater, as the journal signs it** — M64/T64.15
+/// (`docs/lss-selectors-decision.md` §7). A repeater is one table node,
+/// so it used to be signed as one: a hovered row's look, or the tint
+/// before it, damaged the whole list. Its commands are split by the row
+/// band each falls in instead — the band from the repeater's own extent
+/// and scroll offset, so a row is told by its *data* index — and each
+/// row is signed apart.
+#[derive(Clone, Copy)]
+pub(crate) struct RowSig {
+    row: u64,
+    rect: [f32; 4],
+    hash: u64,
+}
+
+/// A repeater's rows in one frame: the hash of its commands that fall in
+/// no single row's band (its own fill, its clip, a scrollbar), and the
+/// range of its rows in that frame's [`RowSig`] list.
+#[derive(Clone, Copy)]
+pub(crate) struct Bands {
+    node: u32,
+    own: u64,
+    from: u32,
+    to: u32,
 }
 
 struct FrameRecord {
@@ -172,6 +204,12 @@ pub(crate) struct Journal {
     /// the three above are (M64/T64.11).
     clips: Vec<bool>,
     list: fulgurite::DisplayList,
+    /// The repeaters' rows, the baseline's and this frame's, retained and
+    /// swapped as `geom` is (M64/T64.15).
+    bands: Vec<Bands>,
+    rows: Vec<RowSig>,
+    next_bands: Vec<Bands>,
+    next_rows: Vec<RowSig>,
 }
 
 /// Cheap structural identity of a table: shape only, no state. Detects a
@@ -215,7 +253,10 @@ fn fingerprint(table: &[NodeDesc]) -> u64 {
 /// `child_count == 0` is the test for "paints arbitrary content", which
 /// is deliberately true for the arena containers too: a `Repeat` has no
 /// table children but does draw, and its window (and its clip) belong in
-/// its own range.
+/// its own range. **Its rows are signed apart within it** (M64/T64.15,
+/// [`RowSig`]): a change of rows alone damages those rows' boxes, not the
+/// whole list.
+#[allow(clippy::too_many_arguments)]
 fn measure_into(
     tree: &TreeRef,
     geom: &mut Vec<Geom>,
@@ -224,6 +265,8 @@ fn measure_into(
     clips: &mut Vec<bool>,
     list: &mut fulgurite::DisplayList,
     live: &[bool],
+    bands: &mut Vec<Bands>,
+    rows: &mut Vec<RowSig>,
 ) {
     let n = tree.table.len();
     geom.clear();
@@ -231,6 +274,8 @@ fn measure_into(
     paints.clear();
     clips.clear();
     list.clear();
+    bands.clear();
+    rows.clear();
     // M82/T82.3: the frame's fill table, so a leaf's `ops::fill` paints
     // here what it paints on screen. `set_fills` reuses the buffer.
     list.set_fills(tree.fills);
@@ -265,6 +310,9 @@ fn measure_into(
             fulgurite::ops::paint_child(tree.root.node(i), tree.states, i, list);
             *sum = list.hash_from(from);
             paints[i] = list.len() > from;
+            if paints[i] {
+                sign_rows(tree, i, &st, list, from, bands, rows);
+            }
         }
     }
 
@@ -337,6 +385,100 @@ fn measure_into(
     }
 }
 
+/// **Sign a repeater's rows apart** (M64/T64.15, [`RowSig`]): each of
+/// node `i`'s commands from `from` falls in one row's band, or in none (its
+/// own). Only a node that virtualizes and reports its item extent; any
+/// other is signed whole, as before.
+fn sign_rows(
+    tree: &TreeRef,
+    i: usize,
+    st: &fulgurite::NodeState,
+    list: &fulgurite::DisplayList,
+    from: usize,
+    bands: &mut Vec<Bands>,
+    rows: &mut Vec<RowSig>,
+) {
+    let node = tree.root.node(i);
+    if !node.virtualizes() {
+        return;
+    }
+    let mut stats = fulgurite::desc::NodeStats::default();
+    node.stats(&mut stats);
+    let Some(e) = stats.item_extent.filter(|e| e.is_finite() && *e > 0.0) else { return };
+    let off = node.scroll_offset().unwrap_or(0.0);
+    let mix = |h: u64, v: u64| (h ^ v).wrapping_mul(0x0100_0000_01B3).rotate_left(5);
+    let start = rows.len();
+    let mut own = 0u64;
+    for k in from..list.len() {
+        let h = list.hash_range(k, k + 1);
+        let band = cmd_rect(&list.cmds[k]).and_then(|r| {
+            let (a, b) = (((r[1] - st.pos.y + off) / e).floor(), ((r[3] - st.pos.y + off) / e - 1e-3).floor());
+            (a == b && a >= 0.0 && r[3] > r[1]).then_some(a as u64)
+        });
+        match band {
+            Some(row) => match rows[start..].iter_mut().find(|s| s.row == row) {
+                Some(s) => s.hash = mix(s.hash, h),
+                None => {
+                    let y = st.pos.y + row as f32 * e - off;
+                    rows.push(RowSig { row, rect: [st.pos.x, y, st.pos.x + st.size.w, y + e], hash: mix(0, h) });
+                }
+            },
+            None => own = mix(own, h),
+        }
+    }
+    bands.push(Bands { node: i as u32, own, from: start as u32, to: rows.len() as u32 });
+}
+
+/// The rect a command draws in, for [`sign_rows`]; `None` for one that
+/// draws nothing of its own (a clip's end).
+fn cmd_rect(c: &fulgurite::display::Cmd) -> Option<[f32; 4]> {
+    use fulgurite::display::Cmd;
+    Some(match c {
+        Cmd::Rect { rect, .. }
+        | Cmd::Text { rect, .. }
+        | Cmd::RoundedRect { rect, .. }
+        | Cmd::StrokedRect { rect, .. }
+        | Cmd::Shadow { rect, .. }
+        | Cmd::Gradient { rect, .. }
+        | Cmd::Image { rect, .. }
+        | Cmd::Glass { rect, .. }
+        | Cmd::PushClip { rect }
+        | Cmd::Path { rect, .. } => *rect,
+        Cmd::Line { a, b, width, .. } => {
+            let w = width / 2.0;
+            [a.x.min(b.x) - w, a.y.min(b.y) - w, a.x.max(b.x) + w, a.y.max(b.y) + w]
+        }
+        _ => return None,
+    })
+}
+
+/// **The rows of repeater `i` that changed between two frames** — their
+/// boxes, old and new — or `None` when its own commands changed too, or it
+/// was not signed by rows in either frame (M64/T64.15).
+fn changed_rows(i: u32, old: (&[Bands], &[RowSig]), new: (&[Bands], &[RowSig])) -> Option<fulgurite::retain::Regions> {
+    let find = |b: &[Bands]| b.binary_search_by_key(&i, |x| x.node).ok().map(|k| b[k]);
+    let (ob, nb) = (find(old.0)?, find(new.0)?);
+    if ob.own != nb.own {
+        return None;
+    }
+    let (or, nr) = (&old.1[ob.from as usize..ob.to as usize], &new.1[nb.from as usize..nb.to as usize]);
+    let mut out = fulgurite::retain::Regions::default();
+    for n in nr {
+        match or.iter().find(|o| o.row == n.row) {
+            Some(o) if o.hash == n.hash && o.rect == n.rect => {}
+            Some(o) => {
+                out.push(o.rect);
+                out.push(n.rect);
+            }
+            None => out.push(n.rect),
+        }
+    }
+    for o in or.iter().filter(|o| !nr.iter().any(|n| n.row == o.row)) {
+        out.push(o.rect);
+    }
+    (!out.is_empty()).then_some(out)
+}
+
 /// A resolved fill entry's content, for a container's signature —
 /// M82/T82.3: every stop's offset and colour and the shape's geometry.
 fn fill_hash(f: &fulgurite::style::Fill) -> u64 {
@@ -391,7 +533,8 @@ impl Journal {
             core::mem::take(&mut self.next_paints),
             core::mem::take(&mut self.list),
         );
-        measure_into(tree, &mut geom, &mut sums, &mut paints, &mut clips, &mut list, live);
+        let (mut bands, mut rows) = (core::mem::take(&mut self.next_bands), core::mem::take(&mut self.next_rows));
+        measure_into(tree, &mut geom, &mut sums, &mut paints, &mut clips, &mut list, live, &mut bands, &mut rows);
         self.list = list;
         self.clips = clips;
         let fp = fingerprint(tree.table);
@@ -406,9 +549,12 @@ impl Journal {
             core::mem::swap(&mut self.geom, &mut geom);
             core::mem::swap(&mut self.sums, &mut sums);
             core::mem::swap(&mut self.paints, &mut paints);
+            core::mem::swap(&mut self.bands, &mut bands);
+            core::mem::swap(&mut self.rows, &mut rows);
             self.next_geom = geom;
             self.next_sums = sums;
             self.next_paints = paints;
+            (self.next_bands, self.next_rows) = (bands, rows);
             self.seeded = true;
             return reset;
         }
@@ -428,6 +574,13 @@ impl Journal {
                     // checksum; "content" means changed beyond geometry.
                     content: repainted && !moved,
                     paints: paints[i] || self.paints[i],
+                    // A repeater whose rows alone repainted damages them
+                    // (M64/T64.15); a move is the whole node's.
+                    rows: if repainted && !moved {
+                        changed_rows(i as u32, (&self.bands, &self.rows), (&bands, &rows))
+                    } else {
+                        None
+                    },
                 });
             }
         }
@@ -435,9 +588,12 @@ impl Journal {
         core::mem::swap(&mut self.geom, &mut geom);
         core::mem::swap(&mut self.sums, &mut sums);
         core::mem::swap(&mut self.paints, &mut paints);
+        core::mem::swap(&mut self.bands, &mut bands);
+        core::mem::swap(&mut self.rows, &mut rows);
         self.next_geom = geom;
         self.next_sums = sums;
         self.next_paints = paints;
+        (self.next_bands, self.next_rows) = (bands, rows);
         false
     }
 
@@ -487,6 +643,15 @@ impl Journal {
                         prev.geometry |= c.geometry;
                         prev.content |= c.content;
                         prev.paints |= c.paints;
+                        prev.rows = match (prev.rows, c.rows) {
+                            (Some(mut a), Some(b)) => {
+                                for r in b.as_slice() {
+                                    a.push(*r);
+                                }
+                                Some(a)
+                            }
+                            _ => None,
+                        };
                     }
                     None => {
                         order.push(c.idx);
@@ -499,6 +664,7 @@ impl Journal {
                                 geometry: c.geometry,
                                 content: c.content,
                                 paints: c.paints,
+                                rows: c.rows,
                             },
                         );
                     }
@@ -542,31 +708,44 @@ impl Journal {
 pub(crate) fn damage_regions(changed: &[Coalesced]) -> fulgurite::retain::Regions {
     let mut set = fulgurite::retain::Regions::default();
     for c in changed.iter().filter(|c| c.paints) {
-        for r in [c.old.ink(), c.new.ink()] {
-            if r[2] <= r[0] || r[3] <= r[1] {
-                continue;
-            }
-            set.push(r);
-        }
+        each_damaged(c, |r| set.push(r));
     }
     set
+}
+
+/// Each rect `c` damages: its rows' boxes inside its ink, for a repeater
+/// whose rows alone changed (M64/T64.15, [`Change::rows`]), and its old
+/// and new ink otherwise. An empty rect is skipped: a zero-area node
+/// contributes nothing, but a node that *became* zero-area still damages
+/// where it used to be — hence both rects, each filtered on its own.
+fn each_damaged(c: &Coalesced, mut f: impl FnMut([f32; 4])) {
+    let mut put = |r: [f32; 4]| {
+        if r[2] > r[0] && r[3] > r[1] {
+            f(r);
+        }
+    };
+    match c.rows {
+        Some(rows) => {
+            for r in rows.as_slice() {
+                put(meet(*r, c.new.ink()));
+            }
+        }
+        None => {
+            put(c.old.ink());
+            put(c.new.ink());
+        }
+    }
 }
 
 pub(crate) fn damage(changed: &[Coalesced]) -> Option<[f32; 4]> {
     let mut acc: Option<[f32; 4]> = None;
     for c in changed.iter().filter(|c| c.paints) {
-        for r in [c.old.ink(), c.new.ink()] {
-            // A zero-area node contributes nothing to damage, but a node
-            // that *became* zero-area still damages where it used to be —
-            // hence both rects, each filtered on its own.
-            if r[2] <= r[0] || r[3] <= r[1] {
-                continue;
-            }
+        each_damaged(c, |r| {
             acc = Some(match acc {
                 None => r,
                 Some(a) => [a[0].min(r[0]), a[1].min(r[1]), a[2].max(r[2]), a[3].max(r[3])],
             });
-        }
+        });
     }
     acc
 }

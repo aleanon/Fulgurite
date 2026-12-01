@@ -580,6 +580,25 @@ style, so a state rule naming only a row template is a build error, and
 one whose subject is a kind that only a template carries is `W1010`'s.
 `hover-dim` and `pressed-dim` still shade at paint time, for free.
 
+**A row's state** (M64) is the one exception: `:hovered` and `:selected`
+on a `Repeat`'s row template's *root* — a class on the row struct,
+`#[widget_class("row")]`, or its kind — give every row a look in that
+state, and only colours: `.row:hovered { background: $surface; }` and
+`.row:selected { color: $on-accent; background: $accent; }`.
+`background`, `color` and `border-color` are all such a rule may set,
+because a row's look is resolved once for its template and painted into
+the one row that is hovered or chosen; nothing else of a row's style is
+per row, so any other declaration in it is a build error that says so.
+The repeater's own row under the pointer and its `current` are the two
+states (a `Select`'s rows are `selectrow`, its `current` the chosen
+option), the look replaces the faint tint the repeater draws without one,
+and a row state stands in the subject alone, beside no other state.
+A more specific rule that names no state still wins, as anywhere in the
+cascade; a palette role follows the palette. The choosers draw their
+options in one widget, so they have no row to name, and keep their own
+tints (`docs/lss-selectors-decision.md` §7; `docs/results-lss-parity.md`
+§19 owns what it costs).
+
 **A widget state** — `:checked`, `:unchecked`, `:expanded`, `:collapsed` —
 is a state the widget answers for itself, since M62/T62.7b: a checkbox,
 switch, radio or pressable chip is checked or unchecked, and a
@@ -589,8 +608,7 @@ open. The host keeps a snapshot of the nodes some widget-state rule names
 and what each answered, the cascade reads that and never the tree, and
 each frame re-cascades only the subtrees of the named nodes whose answer
 changed. The agent's `toggled` and `expanded` come from the same answer.
-`:selected` and `:mixed` are refused: no main-table node has either, since
-a selection is a list row's or a tab's.
+`:mixed` is refused: no widget models it. `:selected` is a row's, above.
 
 **`:readonly`** (M64) is a widget state too: a `TextInput` whose
 `read_only` is set answers it, and publishes the agent's `readOnly` from
@@ -631,7 +649,7 @@ and a nested `@media` are each refused by name. A live window re-reads its
 top-level rules from the file, and keeps the media blocks it was built
 with.
 
-Everything else Lumen's grammar has beyond v1 — `:selected`, `:mixed`,
+Everything else Lumen's grammar has beyond v1 — `:mixed`,
 `:required`, `:invalid`, `:busy`, `@keyframes` — is
 **refused with its own message, not ignored**: a sheet that silently
 dropped a rule would be worse than no sheet.

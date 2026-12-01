@@ -195,6 +195,11 @@ pub struct Repeat<T: Widget + Default + 'static, S: 'static> {
     /// gets it. With either on, a point in a row's band is that row even
     /// where its cells decline a hit. Both off by default: `Select`'s
     /// menu and every existing list keep exactly the behaviour they had.
+    ///
+    /// **A sheet that gives a hovered row a look turns the hover half on
+    /// by itself** (M64/T64.15, [`Repeat::row_looks`]): a row painted
+    /// hovered must be the row under the pointer. The look then replaces
+    /// the tint of its state, `hot`'s and `current`'s alike.
     pub hover_rows: bool,
     pub select_rows: bool,
     hot: Option<usize>,
@@ -348,9 +353,18 @@ impl<T: Widget + Default, S: 'static> Repeat<T, S> {
         core::mem::replace(&mut self.scroll, want) != want
     }
 
-    /// The row under the pointer, when `hover_rows` is on.
+    /// The row under the pointer, when `hover_rows` is on or the sheet
+    /// gives a hovered row a look (M64/T64.15).
     pub fn hot(&self) -> Option<usize> {
         self.hot
+    }
+
+    /// The row looks the sheet resolved for this repeater's template
+    /// (M64/T64.15, `docs/lss-selectors-decision.md` §7): `:hovered` and
+    /// `:selected` rules on the row's root, which `layout` writes into the
+    /// lit row's own state in place of this repeater's tint.
+    pub fn row_looks(&self) -> &crate::arena::RowLooks {
+        self.arena.looks()
     }
 
     /// Materialized instances (visible window), for tests/inspection.
@@ -659,11 +673,10 @@ impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
         // to ask for kinds and defaults; every one of those questions
         // is answered by `T::SEEDS` (M26/T26.10).
         self.arena.ensure_style(T::SEEDS);
-        Some(crate::arena::ArenaMut {
-            table: T::SUB_TABLE,
-            style: self.arena.style_mut(),
-            seeds: T::SEEDS,
-        })
+        // The row looks beside the style row (M64/T64.15): a repeater's
+        // rows are hovered and selected, so the cascade resolves them.
+        let (style, looks) = self.arena.style_and_looks_mut();
+        Some(crate::arena::ArenaMut { table: T::SUB_TABLE, style, seeds: T::SEEDS, looks: Some(looks) })
     }
 
     /// Data row `row`'s node `node`, through the ring as `Handlers` reads
@@ -836,10 +849,14 @@ impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
             self.seen_generation = self.generation;
         }
         let self_active = self.active.filter(|&a| a < self.reachable_rows());
+        let (hot, current) = (self.hot, self.current);
         // Instances use the template's own default styles: the cascade
         // is keyed by *table* index, and instances are not in the table
         // (`docs/layout-and-storage-decisions.md` §3's recorded limit).
         let Repeat { window, arena, slot_rows, .. } = self;
+        // The template's row looks (M64/T64.15), copied out of the borrow
+        // the rows' layout takes.
+        let looks = *arena.looks();
         let (row_style, states) = arena.parts();
         let len = window.len();
         if slot_rows.len() != len {
@@ -866,6 +883,18 @@ impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
             };
             window[sl].layout(cx, row_limits, row_style, &mut states[sl * n..(sl + 1) * n], 0);
             slot_rows[sl] = row;
+            // **The row's look, over the rest colours its layout recorded**
+            // (M64/T64.15, `docs/lss-selectors-decision.md` §7): by data row
+            // for the state, into the row's own ring slot `sl`, the slot
+            // `paint`, `hit` and the handlers read. A row that stops being
+            // lit is laid out again by the mark that moved the state, and
+            // its layout writes the rest colours back.
+            if crate::ops::HONOURS_ROW_LOOKS && n > 0 {
+                if let Some(look) = looks.get(hot == Some(row), current == Some(row)) {
+                    let root = &mut states[sl * n];
+                    (root.bg, root.fg, root.border_color) = (look.bg, look.fg, look.border);
+                }
+            }
         }
         cx.changed = frame;
 
@@ -973,9 +1002,17 @@ impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
         }
         // The keyboard's row and the current choice, over their rows and in
         // each row's own text colour, so the tint reads in either palette.
-        for (row, alpha) in [(self.hot, 0x12), (self.current, 0x1a), (self.highlight, 0x33)] {
+        //
+        // **Not the tint of a state the sheet gave a look** (M64/T64.15):
+        // that row was drawn in its look, in `layout`. The keyboard's row
+        // keeps its tint.
+        let looks = self.arena.looks();
+        for (k, (row, alpha)) in [(self.hot, 0x12), (self.current, 0x1a), (self.highlight, 0x33)].into_iter().enumerate() {
             let Some(row) = row else { continue };
             if row < self.first || row >= self.first + self.window.len() {
+                continue;
+            }
+            if crate::ops::HONOURS_ROW_LOOKS && k < 2 && looks.get(self.hot == Some(row), self.current == Some(row)).is_some() {
                 continue;
             }
             let rs = self.slice(row - self.first)[0];
@@ -1001,7 +1038,7 @@ impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
         // **A table's row is a target whatever is in it** (M57/B51): with
         // hover or selection on, a point in a row's band is that row, even
         // where its cells (labels) decline a hit.
-        if self.hover_rows || self.select_rows {
+        if self.hover_rows || self.select_rows || (crate::ops::HONOURS_ROW_LOOKS && self.arena.looks().hovers()) {
             // The offset `place` and `paint` use, clamped to this box, and
             // the rows they can reach — M91, R-core-data-4. The raw
             // `scroll` is kept past the end when the list grows (it is
@@ -1045,11 +1082,13 @@ impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
         // A table's rows (M57/B51): hover and selection, before the
         // scroll and the keyboard.
         match ev {
-            Event::Hover { .. } if self.hover_rows => {
+            // With a hovered look too (M64/T64.15): a row painted hovered
+            // must be the row under the pointer.
+            Event::Hover { .. } if self.hover_rows || (crate::ops::HONOURS_ROW_LOOKS && self.arena.looks().hovers()) => {
                 let row = cx.row.map(|r| r as usize);
                 return core::mem::replace(&mut self.hot, row) != row;
             }
-            Event::Leave if self.hover_rows => return self.hot.take().is_some(),
+            Event::Leave if self.hover_rows || (crate::ops::HONOURS_ROW_LOOKS && self.arena.looks().hovers()) => return self.hot.take().is_some(),
             // Recorded, not consumed: a button in the row still gets it.
             Event::PointerDown { .. } if self.select_rows => {
                 if let Some(r) = cx.row {

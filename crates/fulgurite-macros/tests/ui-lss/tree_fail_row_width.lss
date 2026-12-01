@@ -1,0 +1,5 @@
+/* M64/T64.15: `.row` is a row template's root, and a rule on its state
+   may set its colours only -- a row's look is per template and painted per
+   row. The colours alone pass (pass_row_states). */
+.row:hovered { background: #c81e1e; }
+.row:hovered { width: 10px; }

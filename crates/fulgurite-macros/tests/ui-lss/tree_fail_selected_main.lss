@@ -1,0 +1,3 @@
+/* M64/T64.15: `:selected` is a row's state, and `#title` is a main-table
+   node, which is never selected. */
+#title:selected { color: #1e1ec8; }

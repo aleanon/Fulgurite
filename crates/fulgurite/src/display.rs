@@ -1838,8 +1838,15 @@ impl DisplayList {
     /// a path's elements (M82/T82.5) are folded here, because only the
     /// list holds them; their commands fold a length, never an offset.
     pub fn hash_from(&self, from: usize) -> u64 {
+        self.hash_range(from, self.cmds.len())
+    }
+
+    /// Hash of `cmds[from..to]`, as [`DisplayList::hash_from`] takes it:
+    /// what the journal signs one row of a repeater with (M64/T64.15).
+    pub fn hash_range(&self, from: usize, to: usize) -> u64 {
         let mut h = 0u64;
-        for c in &self.cmds[from.min(self.cmds.len())..] {
+        let to = to.min(self.cmds.len());
+        for c in &self.cmds[from.min(to)..to] {
             c.hash_into(&mut h);
             match c {
                 Cmd::Text { text, .. } => h = fold(h, hash_bytes(self.str_of(*text).as_bytes())),

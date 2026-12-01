@@ -27,6 +27,7 @@
 use alloc::vec::Vec;
 
 use crate::desc::NodeState;
+use crate::display::Color;
 use crate::style::{Seed, Style};
 
 /// State and style for `items` instances of a template with
@@ -44,11 +45,83 @@ pub struct Arena {
     node_count: usize,
     states: Vec<NodeState>,
     style: Vec<Style>,
+    /// The template's row looks, beside its style row (M64/T64.15):
+    /// per template, like the style, and written by the arena cascade.
+    looks: RowLooks,
+}
+
+/// **What a row looks like in one row state** — M64/T64.15
+/// (`docs/lss-selectors-decision.md` §7): the template root's three
+/// colours as the sheet resolves them with the state held on the root.
+/// Only a [`RowLooks`] entry that is present is a look.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RowLook {
+    /// Whether some rule naming a row state matched the root in this
+    /// state. A sheet that restates the rest colour in a row rule still
+    /// replaces the widget's own tint.
+    pub present: bool,
+    /// The root's `background`, in this state.
+    pub bg: Color,
+    /// The root's `color`.
+    pub fg: Color,
+    /// The root's `border-color`.
+    pub border: Color,
+}
+
+/// **A template's row looks** — M64/T64.15 (`docs/lss-selectors-decision.md`
+/// §7): `:hovered`, `:selected` and both, as rules on a row template's
+/// root resolve them. Per arena, which is per template, so **no row
+/// instance and no node carries any of it**: the widget that owns the
+/// rows ([`Repeat`](crate::repeat::Repeat)) writes the look of a row's
+/// state into that row's own [`NodeState`] after the row's layout, in
+/// place of the tint it paints with no look.
+///
+/// Resolved when the arena is cascaded (`style::cascade_deep_with`, and
+/// `cascade_arenas_marked` for a new arena), so a sheet, a palette, a
+/// `@media` composition or an `@sheet` choice reaches it with the
+/// template's style, and the whole-tree mark that follows each of those
+/// lays the rows out again.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RowLooks {
+    /// Hovered, selected, both.
+    looks: [RowLook; 3],
+}
+
+impl RowLooks {
+    /// No look: what every arena has until a sheet names a row state.
+    pub const NONE: RowLooks = RowLooks { looks: [RowLook { present: false, bg: Color(0, 0, 0, 0), fg: Color(0, 0, 0, 0), border: Color(0, 0, 0, 0) }; 3] };
+
+    /// The look of a row that is `hovered`, `selected`, or both; `None`
+    /// for a row in neither, and for a state no rule gives a look.
+    #[inline]
+    pub fn get(&self, hovered: bool, selected: bool) -> Option<&RowLook> {
+        let k = (hovered as usize) | (selected as usize) << 1;
+        if k == 0 {
+            return None;
+        }
+        let l = &self.looks[k - 1];
+        l.present.then_some(l)
+    }
+
+    /// Whether a hovered row has a look, alone or selected too: what
+    /// makes a repeater follow the pointer over its rows.
+    #[inline]
+    pub fn hovers(&self) -> bool {
+        self.looks[0].present || self.looks[2].present
+    }
+
+    /// Set the look of `hovered` and `selected` (not both false).
+    pub fn set(&mut self, hovered: bool, selected: bool, look: RowLook) {
+        let k = (hovered as usize) | (selected as usize) << 1;
+        if k > 0 {
+            self.looks[k - 1] = look;
+        }
+    }
 }
 
 impl Arena {
     pub fn new(node_count: usize) -> Self {
-        Arena { node_count, states: Vec::new(), style: Vec::new() }
+        Arena { node_count, states: Vec::new(), style: Vec::new(), looks: RowLooks::NONE }
     }
 
     /// Nodes per instance.
@@ -154,6 +227,19 @@ impl Arena {
         }
     }
 
+    /// The template's row looks (M64/T64.15).
+    #[inline]
+    pub fn looks(&self) -> &RowLooks {
+        &self.looks
+    }
+
+    /// The style row and the row looks, mutably — for the cascade, through
+    /// [`ArenaMut`].
+    #[inline]
+    pub fn style_and_looks_mut(&mut self) -> (&mut [Style], &mut RowLooks) {
+        (&mut self.style, &mut self.looks)
+    }
+
     /// The style row, mutably — for the cascade.
     #[inline]
     pub fn style_mut(&mut self) -> &mut [Style] {
@@ -209,4 +295,10 @@ pub struct ArenaMut<'a> {
     pub seeds: &'static [crate::style::Seed],
     /// The style row every instance in this arena shares.
     pub style: &'a mut [Style],
+    /// The template's row looks, for an owner whose rows have a hovered
+    /// or selected state (M64/T64.15): `Repeat` lends them, and the arena
+    /// cascade resolves them from the rules on the template's root. `None`
+    /// for a [`List`](crate::hatch::List) and a [`Dyn`](crate::hatch::Dyn),
+    /// whose rows have no such state.
+    pub looks: Option<&'a mut RowLooks>,
 }

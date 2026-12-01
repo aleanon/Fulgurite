@@ -39,8 +39,9 @@ submenus, and check or radio entries.
 
 **Most of a style language.** Since M61 a sheet can be a `.lss` file,
 parsed at compile time ([Styling](./styling.md)), but only the part of
-Lumen's grammar this cascade can apply. No `:selected`, `:mixed`,
-`:required`, `:invalid` or `:busy`, no `@keyframes`, no container
+Lumen's grammar this cascade can apply. No `:mixed`, `:required`,
+`:invalid` or `:busy`, no `:selected` beyond a repeater's rows, no
+style on a row's state but its colours, no `@keyframes`, no container
 queries and no pointer or platform `@media` query, and no sibling
 combinator — each is a compile error that says so (`docs/plan-lss.md`
 §4). `@theme`, compound
@@ -51,7 +52,8 @@ opposites) arrived with M62; nesting, `calc()`, `@fills`, `!important`,
 `:readonly`, `:disabled`, `@media` on the window, run-time classes,
 `justify-content`, `row-gap`, `align-self` (behind the `margin`
 feature), `overflow` on a derived container, `text-decoration` on a
-`Label` and the palette's `selection` role with M64.
+`Label`, the palette's `selection` role, and `:hovered` and `:selected`
+on a repeater's row, colours only, with M64.
 
 **Italic, and rich text beyond weight and colour.** `RichText` and
 `Markdown` (M27/T27.12) put a bold word inside a sentence, and since M87

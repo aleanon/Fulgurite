@@ -662,6 +662,16 @@ pub const HONOURS_OVERFLOW: bool = cfg!(feature = "rich-style");
 /// [`crate::style::Fields::TEXT_DECORATION`], and the lint reports the rule.
 pub const HONOURS_TEXT_DECORATION: bool = cfg!(feature = "rich-style");
 
+/// Whether this build gives a repeater's rows their looks — M64/T64.15
+/// (`docs/lss-selectors-decision.md` §7, [`crate::arena::RowLooks`]):
+/// `:hovered` and `:selected` on a row template's root. Behind
+/// `rich-style`, a host-only capability as every run-time one M64 adds is
+/// (`docs/plan-lss-parity.md` §2.1), so the `alloc` tier's firmware links
+/// none of it. Without it no look is resolved, the matcher holds no row
+/// state, a repeater keeps its tints, and the lint reports such a rule
+/// unmatched.
+pub const HONOURS_ROW_LOOKS: bool = cfg!(feature = "rich-style");
+
 /// [`NodeState::paint_mix`]'s clip bit — M64/T64.11: set when a derived
 /// container clips its children ([`crate::style::Overflow::Clip`]).
 pub const CLIP_BIT: u32 = 1 << 24;

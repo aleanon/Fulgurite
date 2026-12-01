@@ -1,0 +1,8 @@
+/* M64/T64.15: rules on a row's state. `.row` is a row template's root
+   (`Row`'s struct-level class), so `:hovered` and `:selected` on it may set
+   its colours; `#title:hovered` is a main-table rule and sets anything. */
+.row { background: #fafafa; }
+.row:hovered { background: #c81e1e; }
+#list > .row:selected { color: #1e1ec8; border-color: $accent; }
+.row:hovered:selected { background: #000000; }
+#title:hovered { width: 10px; }

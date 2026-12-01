@@ -1,0 +1,5 @@
+error[E0080]: evaluation panicked: $DIR/tests/ui-lss/tree_fail_row_width.lss:5:1: `.row` is in a rule on a row's state that sets `width`, and names no node of `Ui`'s own table -- a state rule reaches a row template's root only to set `background`, `color` and `border-color`: a row's look is per template and painted per row (docs/lss-selectors-decision.md §7)
+  --> tests/ui-lss/tree_fail_row_width.rs:24:52
+   |
+24 | const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "tree_fail_row_width.lss");
+   |                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `SHEET::_` failed here

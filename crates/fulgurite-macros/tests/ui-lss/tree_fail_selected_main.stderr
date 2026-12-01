@@ -1,0 +1,5 @@
+error[E0080]: evaluation panicked: $DIR/tests/ui-lss/tree_fail_selected_main.lss:3:1: `#title` is in a `:selected` rule, and names no row template's root in `Ui` -- `:selected` is a row's state, never a main-table node's (docs/lss-selectors-decision.md §7)
+  --> tests/ui-lss/tree_fail_selected_main.rs:24:52
+   |
+24 | const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "tree_fail_selected_main.lss");
+   |                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `SHEET::_` failed here

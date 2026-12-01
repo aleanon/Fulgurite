@@ -1165,6 +1165,16 @@ underline or strikeout figures, which the canvas and the GPU fill; the
 text memo does not key on it. The palette gained a `selection` role, which
 `TextInput`, `TextArea` and `Selectable` highlight in when their own
 `selection_color` is unset (`docs/results-lss-parity.md` §17).
+**AMENDED 2026-12-01 (M64/T64.15):** `:hovered` and `:selected` on a
+`Repeat`'s row template's root, colours only, give the rows a look and
+never a style: three looks per arena (`arena::RowLooks`, hovered,
+selected, both), resolved when the arena is cascaded by one-node walks of
+the root with the row state held, which `Repeat::layout` writes into the
+lit row's own `NodeState` by ring slot in place of its tint. Any other
+declaration in such a rule is a build error; `:selected` is a row's state
+only. No struct grows, and it is behind `rich-style`. The agent's journal
+signs a repeater's rows apart, so a row's change damages the row
+(`docs/lss-selectors-decision.md` §7; `docs/results-lss-parity.md` §19).
 
 **DECIDED 2026-09-24 (M36): a panic is caught, located and survived in
 development builds.** One guard, `Host::guard`, covers every path that

@@ -654,6 +654,7 @@ impl<W: Widget> Node for List<W> {
             table: W::SUB_TABLE,
             style: arena.style_mut(),
             seeds: W::SEEDS,
+            looks: None,
         })
     }
 
@@ -1203,7 +1204,7 @@ impl<S> Node for Dyn<S> {
         // reported every field as read for an island because it had no
         // mask to consult.
         let _ = t;
-        Some(crate::arena::ArenaMut { table, style: arena.style_mut(), seeds })
+        Some(crate::arena::ArenaMut { table, style: arena.style_mut(), seeds, looks: None })
     }
 
     /// The island's node `node`; its one row is `0` — M85/T85.6.

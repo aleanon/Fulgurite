@@ -2,7 +2,9 @@
 //! naming only a row template is refused**, at the rule's `file:line:col`.
 //! The same name in a rule without a state is accepted (the first rule
 //! here, and `pass_arena_names`), and the same state rule on a main-table
-//! name is accepted (`pass_state`).
+//! name is accepted (`pass_state`). Since M64/T64.15 a `:hovered` rule may
+//! name a row template's *root* (`pass_row_states`), and `#cell` is not one:
+//! the two refusals here are a row-state rule's and any other state rule's.
 use fulgurite::prelude::Repeat;
 use fulgurite::{include_lss, StaticTree};
 use fulgurite_widgets::ops::Label;

@@ -2020,6 +2020,10 @@ impl Fields {
     /// The seventeenth bit is why `Fields` is a `u32`: the first sixteen
     /// were all taken.
     pub const BORDER: Fields = Fields(1 << 16);
+    /// What a row's look carries (M64/T64.15): its background, its text
+    /// colour and its border colour, the only fields a rule on a row
+    /// template's root reaches a row with. Not a bit of its own.
+    pub const ROW_LOOK: Fields = Fields(Fields::COLOR.0 | Fields::BACKGROUND.0 | Fields::BORDER.0);
     /// [`Style::line_height`] — M80/T80.2. The next free bit when it
     /// landed: `Label`, `TextArea` and `RichText` declare it, so the
     /// lint reports a rule that sets it on anything else rather than let
@@ -2533,7 +2537,11 @@ pub enum Simple {
     /// set holds on the node, as the cascade's [`Interaction`] says. Counts as a class in the specificity, as in CSS. **Main-table
     /// nodes only**: an arena's template is styled once for every row, so
     /// the arena cascade treats every state as unmet
-    /// (`docs/lss-selectors-decision.md` §3).
+    /// (`docs/lss-selectors-decision.md` §3). **Except `:hovered` and
+    /// `:selected` on a template's root** (M64/T64.15, §7 there), which the
+    /// walks that resolve the template's row looks hold
+    /// ([`RowLooks`](crate::arena::RowLooks)): they give the rows a look and
+    /// never a style.
     State(StateSet),
 }
 
@@ -2603,6 +2611,16 @@ impl StateSet {
     /// and the lowering refuses it there. Main-table nodes only, as every
     /// state; and only with `alloc`, as a widget state.
     pub const DISABLED: StateSet = StateSet(512);
+    /// `:selected` — **a row's state, never a main-table node's**
+    /// (M64/T64.15, `docs/lss-selectors-decision.md` §7): the chosen row of
+    /// a `Repeat` (its `current`). Held only on an arena's template root,
+    /// in the walks that resolve the arena's row looks
+    /// ([`RowLooks`](crate::arena::RowLooks)), so a rule naming it styles no
+    /// main-table node and no row's style; it gives the row its look.
+    pub const SELECTED: StateSet = StateSet(1024);
+    /// The row states, `:hovered` and `:selected`: what a rule on a row
+    /// template's root may name (M64/T64.15).
+    pub const ROW: StateSet = StateSet(1 | 1024);
     /// **The dynamic classes** — M64/T64.8 (`docs/plan-lss-parity.md`):
     /// bit `12 + k` is the `k`-th class a node declares dynamic
     /// (`#[widget_class("value", dynamic("pos", "neg"))]`), on while the
@@ -2798,6 +2816,13 @@ pub struct Interaction<'a> {
     all: bool,
     /// The widget states, sorted by node (M62/T62.7b).
     widgets: &'a [Watched],
+    /// **The row states held on an arena's template root** (M64/T64.15,
+    /// `docs/lss-selectors-decision.md` §7): what the walks that resolve
+    /// an arena's row looks lend the matcher, and empty everywhere else,
+    /// so an arena cascade still meets every state as unmet. Read only for
+    /// an arena's node 0, and only with `alloc`, where arenas exist.
+    #[cfg(feature = "alloc")]
+    row: StateSet,
 }
 
 /// **One node a widget-state rule names, and its state** — M62/T62.7b:
@@ -2864,7 +2889,16 @@ impl Interaction<'static> {
             focus_visible,
             all: false,
             widgets: &[],
+            #[cfg(feature = "alloc")]
+            row: StateSet::NONE,
         }
+    }
+
+    /// No main-table state, and `row` held on an arena's template root
+    /// (M64/T64.15): a row-look walk's, and the lint's for a row.
+    #[cfg(feature = "alloc")]
+    pub(crate) const fn rows(row: StateSet) -> Interaction<'static> {
+        Interaction { row, ..Interaction::NONE }
     }
 
     /// The interaction `input` holds; no widget state.
@@ -2888,6 +2922,7 @@ impl<'a> Interaction<'a> {
             focus_visible: self.focus_visible,
             all: self.all,
             widgets,
+            row: self.row,
         }
     }
 
@@ -2905,6 +2940,8 @@ impl<'a> Interaction<'a> {
             focus_visible: from.focus_visible,
             all: from.all,
             widgets: self.widgets,
+            #[cfg(feature = "alloc")]
+            row: self.row,
         }
     }
 
@@ -3217,6 +3254,16 @@ impl Selector {
             Selector::Kind(_) => KEY_KIND,
             Selector::Any => 0,
             Selector::Complex(c) => c.key,
+        }
+    }
+
+    /// Every state the selector names (M62/T62.7a): a compound's, and
+    /// none for a simple selector.
+    #[inline]
+    pub const fn states(&self) -> StateSet {
+        match self {
+            Selector::Complex(c) => c.states(),
+            _ => StateSet::NONE,
         }
     }
 
@@ -4815,6 +4862,19 @@ impl<'a> Pos<'a> {
     fn meets_disabled(&self, _set: StateSet) -> bool {
         true
     }
+
+    /// Whether every state of `set` holds here. **In an arena** only the
+    /// row states a row-look walk holds on the template's root
+    /// ([`Interaction`]'s `row`, M64/T64.15), and every state for the
+    /// lint; anywhere else, as the main table's interaction says.
+    #[inline]
+    fn state_holds(&self, set: StateSet) -> bool {
+        #[cfg(feature = "alloc")]
+        if self.outer.is_some() {
+            return self.live.all || (crate::ops::HONOURS_ROW_LOOKS && self.i == 0 && self.live.row.contains(set));
+        }
+        self.live.holds(set, self.table, self.i) && self.meets_disabled(set)
+    }
 }
 
 #[inline]
@@ -4867,7 +4927,7 @@ fn compound_matches(parts: &[Simple], at: &Pos<'_>) -> bool {
                     && d.flags & NodeDesc::DYN_CLASSES != 0
                     && at.live.dyn_class(d, at.i, c))
         }
-        Simple::State(set) => at.live.holds(*set, at.table, at.i) && at.meets_disabled(*set),
+        Simple::State(set) => at.state_holds(*set),
     })
 }
 
@@ -5321,6 +5381,10 @@ pub fn lint_sheet_deep<W: crate::widget::Widget + ?Sized>(
     for (r, rule) in sheet.iter().enumerate() {
         let mut matched = false;
         let mut read = Fields::NONE;
+        // A row rule's match on a template's root (M64/T64.15), kept apart
+        // from `visit`'s and joined after the walk.
+        #[cfg(feature = "alloc")]
+        let (mut row_hit, mut row_read) = (false, Fields::NONE);
         let mut visit = |at: Pos<'_>| {
             let (d, seed) = (&at.table[at.i], &at.seeds[at.i]);
             if matches_dyn(&rule.selector, d, seed.kind, &at) {
@@ -5385,7 +5449,36 @@ pub fn lint_sheet_deep<W: crate::widget::Widget + ?Sized>(
                         disabled: false,
                     });
                 }
+                // **Except a row rule on the root of a template whose rows
+                // are hovered and selected** (M64/T64.15): it gives the rows
+                // their look, so it is a match, and it reads only the colours
+                // the root itself reads, since nothing else of it reaches a
+                // row (`docs/lss-selectors-decision.md` §7, decision 9).
+                if crate::ops::HONOURS_ROW_LOOKS
+                    && arena.looks.is_some()
+                    && !arena.table.is_empty()
+                    && rule.selector.states().intersects(StateSet::ROW)
+                {
+                    let at = Pos {
+                        table: arena.table,
+                        seeds: arena.seeds,
+                        i: 0,
+                        outer: Some(&outer),
+                        live: &Interaction::rows(StateSet::ROW),
+                        disabled: false,
+                    };
+                    let seed = &arena.seeds[0];
+                    if matches(&rule.selector, &arena.table[0], seed.kind, &at) {
+                        row_hit = true;
+                        row_read = row_read.union(seed.reads.intersection(Fields::ROW_LOOK));
+                    }
+                }
             }
+        }
+        #[cfg(feature = "alloc")]
+        {
+            matched |= row_hit;
+            read = read.union(row_read);
         }
         if !matched {
             report(SheetFinding { rule: r, issue: SheetIssue::Unmatched });
@@ -6405,6 +6498,45 @@ pub fn cascade_arenas_marked<W: crate::widget::Widget + ?Sized>(
     done
 }
 
+/// **A template's row looks** — M64/T64.15 (`docs/lss-selectors-decision.md`
+/// §7): three walks of the template's root alone, from its seed and in the
+/// sheet's order, each with one row state held on the root (`:hovered`,
+/// `:selected`, both). So specificity and order are the cascade's own: a
+/// more specific rule that names no state still wins over a row rule. A
+/// look is present where some rule naming a state matched, and absent for a
+/// root resolved disabled. Only the three colours are kept: a row rule
+/// sets nothing else (the `.lss` lowering and the tree check refuse it, and
+/// `W1010` reports what a hand-written sheet sets past them). Cold and out
+/// of line: it runs per arena cascade, for a sheet with a row state.
+#[cfg(feature = "alloc")]
+#[cold]
+#[inline(never)]
+fn row_looks(table: &[NodeDesc], seeds: &[Seed], sheet: Stylesheet, palette: &Palette, outer: &Outer<'_>) -> crate::arena::RowLooks {
+    let mut out = crate::arena::RowLooks::NONE;
+    let (d, seed) = (&table[0], &seeds[0]);
+    for (hovered, selected) in [(true, false), (false, true), (true, true)] {
+        let held = match (hovered, selected) {
+            (true, false) => StateSet::HOVERED,
+            (false, true) => StateSet::SELECTED,
+            _ => StateSet::ROW,
+        };
+        let live = Interaction::rows(held);
+        let at = Pos { table, seeds, i: 0, outer: Some(outer), live: &live, disabled: false };
+        let mut s = seed.style(palette);
+        let mut present = false;
+        for r in sheet.iter() {
+            if matches(&r.selector, d, seed.kind, &at) {
+                r.patch.apply_to(&mut s, palette);
+                present |= !r.selector.states().is_empty();
+            }
+        }
+        if present && !s.disabled {
+            out.set(hovered, selected, crate::arena::RowLook { present: true, bg: s.background, fg: s.color, border: s.border_color });
+        }
+    }
+    out
+}
+
 /// Cascade every arena `node` owns, and every arena under those; how
 /// many.
 ///
@@ -6434,6 +6566,17 @@ fn cascade_arenas(node: &mut dyn crate::widget::Node, sheet: Stylesheet, palette
         // Every state unmet (M62/T62.7a): a template's style is every
         // row's, and no interaction is every row's.
         cascade_range(arena.table, arena.seeds, sheet, palette, arena.style, 0..n, Some(&outer), &Interaction::NONE);
+        // The row looks beside it (M64/T64.15), for an owner whose rows
+        // have a hovered or selected state; walked only for a sheet that
+        // names one, and none otherwise, so a sheet that dropped its row
+        // rules drops the looks with them.
+        if let Some(looks) = arena.looks.filter(|_| crate::ops::HONOURS_ROW_LOOKS) {
+            *looks = if n > 0 && sheet.states.intersects(StateSet::ROW) {
+                row_looks(arena.table, arena.seeds, sheet, palette, &outer)
+            } else {
+                crate::arena::RowLooks::NONE
+            };
+        }
         done += 1;
     }
     // Arenas nested inside an arena's template are not reached: the

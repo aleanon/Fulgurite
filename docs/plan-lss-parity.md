@@ -1,6 +1,6 @@
 # M64 — `.lss` parity: the last step towards Lumen's feature set
 
-> **M64a DONE 2026-12-01: `just ci-verify d74367f3` green (38 steps, 0 failed, 0 skipped); M64b started: T64.9 built 2026-12-01, K64.1 and K64.2 holding and K64.3 after one recovery (`docs/results-lss-parity.md` §14); T64.10 built 2026-12-01, K64.2 firing twice and holding on Q4's fallback, `align-self` honoured under the opt-in `margin` feature (§15 there); T64.11 built 2026-12-01, K64.2 holding and K64.3 after one recovery (§16 there); T64.12 built 2026-12-01, K64.2 holding and K64.3 after two recoveries (§17 there); T64.13 stopped 2026-12-01 on K64.7, K86b firing on instruction counts too, so M86's stop stands and T64.13 and T64.14 do not ship (§18 there).** The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2, T64.3 and T64.4 built 2026-12-01, K64.4 holding (§7–§9 there); T64.5 built 2026-12-01, K64.4 and K62.1 holding (§10 there); T64.6 built 2026-12-01, K64.2 holding after one recovery, K64.5 and K64.6 holding (§11 there); T64.7 built 2026-12-01, K64.5 holding (§12 there); T64.8 built 2026-12-01, K64.2, K64.5 and K64.6 holding (§13 there). Written 2026-11-28 against `38b68627`**, on the
+> **M64a DONE 2026-12-01: `just ci-verify d74367f3` green (38 steps, 0 failed, 0 skipped); M64b started: T64.9 built 2026-12-01, K64.1 and K64.2 holding and K64.3 after one recovery (`docs/results-lss-parity.md` §14); T64.10 built 2026-12-01, K64.2 firing twice and holding on Q4's fallback, `align-self` honoured under the opt-in `margin` feature (§15 there); T64.11 built 2026-12-01, K64.2 holding and K64.3 after one recovery (§16 there); T64.12 built 2026-12-01, K64.2 holding and K64.3 after two recoveries (§17 there); T64.13 stopped 2026-12-01 on K64.7, K86b firing on instruction counts too, so M86's stop stands and T64.13 and T64.14 do not ship (§18 there); T64.15 built 2026-12-01, K64.1, K64.2, K64.3 and K64.9 holding (§19 there).** The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2, T64.3 and T64.4 built 2026-12-01, K64.4 holding (§7–§9 there); T64.5 built 2026-12-01, K64.4 and K62.1 holding (§10 there); T64.6 built 2026-12-01, K64.2 holding after one recovery, K64.5 and K64.6 holding (§11 there); T64.7 built 2026-12-01, K64.5 holding (§12 there); T64.8 built 2026-12-01, K64.2, K64.5 and K64.6 holding (§13 there). Written 2026-11-28 against `38b68627`**, on the
 > owner's request of the same day, after M62 (`docs/plan-lss-selectors.md`,
 > closed at `37d8f21a`) and M63 (`docs/plan-style-capabilities.md`, closed
 > at `2bd17701`) closed green. This is the fourth of four steps towards
@@ -1481,6 +1481,28 @@ template. Their `OptionList` is one leaf that draws every option
 (`crates/fulgurite-widgets/src/choose.rs`, "Why these do not use
 `Repeat`"), so no selector can name one of its rows, and their tints stay
 the widget's. `Select` is covered through its `Repeat`.
+
+**Built 2026-12-01** (`docs/results-lss-parity.md` §19 owns every
+figure). `:selected` is a `StateSet` bit (10); `arena::RowLooks` sits in
+the arena beside its style row, lent to the cascade through `ArenaMut`
+by `Repeat` alone; `Repeat::layout` writes the lit row's look by ring
+slot and its `paint` drops the tint a look replaces; a hovered look makes
+the repeater follow the pointer as `hover_rows` does. All of it is behind
+`rich-style` (`ops::HONOURS_ROW_LOOKS`). The lowering refuses a
+`:selected` rule that is not colour-only or not on a subject alone, for
+both readers; `include_lss!`'s tree check lets a row rule's subject name
+a template's root (`ArenaNames::contains_root`), refuses `:selected` on
+anything else and `:hovered` with a non-colour on a root; the lint takes
+a row rule on a `Repeat`'s root and reads its colours only. **Where the
+plan was wrong, a second time:** "the journal's damage is the row's box"
+could not be met by the look alone, because the journal signed a
+`Repeat` as one leaf and charged any row's change to the whole list —
+3.00× for the first build's hover move, with the look and with the tint
+alike. The journal now signs a virtualizing node's rows apart
+(`journal::RowSig`), and the gate reads 1.00×; the injection that
+catches it is the journal's, not "paint the look as the tint was", which
+the record's first table named and which the journal now reports at
+1.00× too.
 
 #### T64.16 — docs
 

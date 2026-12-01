@@ -194,6 +194,10 @@ struct Empty {
     text: Label,
 }
 
+// The variants differ by a `Repeat`'s size, which its row looks
+// (M64/T64.15, one per repeater) took past clippy's 200 B; the enum's shape
+// is the fixture, and a boxed variant would not be the case it tests.
+#[allow(clippy::large_enum_variant)]
 #[derive(StaticTree)]
 enum Body {
     Nothing(Empty),

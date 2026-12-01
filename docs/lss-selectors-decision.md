@@ -828,7 +828,7 @@ Names that do not exist yet are in plain words (the header's rule).*
 |---|---|
 | hovering a row paints the rule's background on that row and on no other; moving to another moves it; leaving restores rest | apply the look to every slot |
 | selecting another row (`current`) moves the selected look | read `hot` for both states |
-| the journal's damage for a hover move is the two rows' boxes, 1.00×, printed beside the repeater's box; the widget's tint (no rule) is printed as the case the bound can exceed | paint the look from `paint` as the tint was |
+| the journal's damage for a hover move is the two rows' boxes, 1.00×, printed beside the repeater's box; the widget's tint (no rule) is printed as the case the bound can exceed (*corrected when built*: every row recoloured is that case, see §7.5) | paint the look from `paint` as the tint was (*corrected when built*: sign the repeater whole in the journal) |
 | a scrolled repeater (`first % len != 0`) paints the look on the row under the pointer | the plan's: look the row up by raw window position instead of ring slot |
 | a more specific rule naming no state beats the row rule; a rule with a palette role follows `set_palette` | apply the row rules over the rest style instead of walking in order |
 | `include_lss!` and `lss::load` lower the same row sheet to the same rules (`lss_parity.rs`); `:selected` with `width` is refused at `file:line:col` by both; a `:hovered` row rule with `width` is refused by the tree check | drop the colour check from the lowering |
@@ -846,3 +846,33 @@ at most +2%, and the row-state frame's damage at the row's box. K64.3:
 the matcher's new branch and the look are `alloc`-only; the leaf
 firmwares link neither, and `firmware-delta` says what the `alloc`-tier
 ones pay.
+
+### 7.5 Built 2026-12-01, and where building it moved this section
+
+`docs/results-lss-parity.md` §19 owns every figure.
+
+- **The journal could not see a row.** Decision 7 said the journal would
+  charge each row its own box once the look was in the row's state. It
+  did not: the journal signs table nodes, and a `Repeat` is one leaf
+  whose paint holds its whole window, so a hover move read 3.00× the two
+  rows, with the look and with the tint alike. The journal now splits a
+  virtualizing node's commands by the row band each falls in, from the
+  node's own extent and scroll offset, and signs each row apart
+  (`journal::RowSig`): a change of rows alone damages those rows, and one
+  of the repeater's own commands or geometry its box. So the tint reads
+  1.00× too, and §7.3's damage row is corrected in place: its control is
+  every row recoloured (3.00×), and its injection the journal signing the
+  repeater whole.
+- **Behind `rich-style`** (`ops::HONOURS_ROW_LOOKS`), which the record
+  did not say: the plan's §2.1 puts every run-time M64 capability there.
+  Honoured on every `alloc` build, the `alloc` tier's cascade firmware
+  grew 56 B; behind the feature, 16 B.
+- **The lint reads a row rule's colours as the root reads them**, so a
+  `background` on a root that paints none (a `Fixed`) is `Unread`, as
+  decision 9 has it; `crates/fulgurite/tests/sheet_lint.rs`'s M62 case
+  changed with it: `#rows > fixed:hovered { width }` is a row rule now,
+  reported `Unread`, and `:pressed` there stays `Unmatched`.
+- **`Select`** takes the looks on `selectrow:hovered` and
+  `selectrow:selected`, its `current` the selected row, through the same
+  `Repeat` (`fulgurite-agent/tests/row_states.rs`).
+

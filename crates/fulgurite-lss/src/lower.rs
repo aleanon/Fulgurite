@@ -275,6 +275,23 @@ impl Sel {
         self.all_parts().any(|p| matches!(p, Part::State(_)))
     }
 
+    /// **Whether this is a row rule's selector** (M64/T64.15,
+    /// `docs/lss-selectors-decision.md` §7): the subject names `:hovered`,
+    /// `:selected` or both and no other state, and no step names a state.
+    /// Whether its subject is a row template's root is the tree check's to
+    /// say, and whether it sets colours only is [`Rule::row_offender`]'s.
+    pub fn row_shaped(&self) -> bool {
+        let states = || self.subject.iter().filter_map(|p| if let Part::State(n) = p { Some(n.as_str()) } else { None });
+        states().next().is_some()
+            && states().all(|n| ROW_STATES.contains(&n))
+            && !self.ancestors.iter().any(|s| s.parts.iter().any(|p| matches!(p, Part::State(_))))
+    }
+
+    /// Whether any part names `:selected`, a row's state only.
+    pub fn names_selected(&self) -> bool {
+        self.all_parts().any(|p| matches!(p, Part::State(n) if n == "selected"))
+    }
+
     /// Every part, the subject's and every step's: what the tree checks
     /// assert names of.
     pub fn all_parts(&self) -> impl Iterator<Item = &Part> {
@@ -292,6 +309,18 @@ impl core::fmt::Display for Sel {
             })?;
         }
         f.write_str(&ast::compound(&self.subject))
+    }
+}
+
+impl Rule {
+    /// **The first property this rule sets that a row's look cannot
+    /// carry** (M64/T64.15): its `.lss` name, or `None` when every setter
+    /// is a colour of [`ROW_PROPERTIES`], by value or by role.
+    pub fn row_offender(&self) -> Option<&'static str> {
+        self.setters.iter().find_map(|s| {
+            let p = PROPERTIES.iter().find(|p| p.setter == s.method || p.role_setter == Some(s.method))?;
+            (!ROW_PROPERTIES.contains(&p.name)).then_some(p.name)
+        })
     }
 }
 
@@ -950,17 +979,24 @@ pub const STATES: &[(&str, &str)] = &[
     // which the cascade's second phase matches (Q7).
     ("readonly", "READONLY"),
     ("disabled", "DISABLED"),
+    // M64/T64.15: a row's state, on a row template's root, colours only
+    // (`docs/lss-selectors-decision.md` §7).
+    ("selected", "SELECTED"),
 ];
+
+/// **What a rule on a row's state may set** (M64/T64.15,
+/// `docs/lss-selectors-decision.md` §7): a row's look is per template and
+/// painted per row, and nothing else of a row's style is per instance.
+pub const ROW_PROPERTIES: &[&str] = &["background", "color", "border-color"];
+
+/// The row states (M64/T64.15): `:hovered` and `:selected`, which a rule
+/// on a row template's root may name.
+pub const ROW_STATES: &[&str] = &["hovered", "selected"];
 
 /// States the plan names that v1 does not have yet, and why — each a named
 /// error rather than an unknown word.
 const LATER_STATES: &[(&str, &str)] = &[
     ("mixed", "deferred to M64: no widget models a mixed state yet"),
-    (
-        "selected",
-        "deferred to M64: a selection is a row's or a part's (a list row, a tab), never a main-table node's, and \
-         state rules on rows are M64's",
-    ),
     ("required", "deferred to M64: no widget models it yet"),
     ("invalid", "deferred to M64: no widget models it yet"),
     ("busy", "deferred to M64: no widget models it yet"),
@@ -1344,6 +1380,33 @@ impl<'a> Lower<'a> {
         let quiet = !r.declarations.iter().all(|d| d.important) || r.declarations.is_empty();
         for sel in &r.selectors {
             if let Some(selector) = self.selector(sel) {
+                // M64/T64.15: `:selected` is a row's state, so its rule is a
+                // row rule, colours only.
+                if selector.names_selected() {
+                    if !selector.row_shaped() {
+                        self.err(
+                            sel.span,
+                            format!(
+                                "`{sel}`: `:selected` is a row's state, on a row template's root -- it stands in \
+                                 the subject, beside no state but `:hovered`, and no step of the selector names \
+                                 a state (docs/lss-selectors-decision.md §7)"
+                            ),
+                        );
+                        continue;
+                    }
+                    if let Some(d) = r.declarations.iter().find(|d| !ROW_PROPERTIES.contains(&d.property.as_str())) {
+                        self.err(
+                            d.span,
+                            format!(
+                                "`{sel}` sets `{}`: a rule on a row's state may set only `background`, `color` \
+                                 and `border-color` -- a row's look is per template and painted per row, and \
+                                 nothing else of a row's style is per instance (docs/lss-selectors-decision.md §7)",
+                                d.property
+                            ),
+                        );
+                        continue;
+                    }
+                }
                 // M64/T64.6 (Q7): the cascade resolves `disabled` from the
                 // rules that name no `:disabled`, then matches these.
                 if selector.subject.iter().any(|p| matches!(p, Part::State(n) if n == "disabled")) {
@@ -1412,8 +1475,8 @@ impl<'a> Lower<'a> {
                     let hint = did_you_mean(name, &names).map(|n| format!("did you mean `:{n}`? ")).unwrap_or_default();
                     format!(
                         "`:{name}` is not a state; {hint}v1's states are `:hovered`, `:pressed`, `:focused`, \
-                         `:focus-visible`, `:checked`, `:unchecked`, `:expanded`, `:collapsed`, `:readonly` and \
-                         `:disabled`"
+                         `:focus-visible`, `:checked`, `:unchecked`, `:expanded`, `:collapsed`, `:readonly`, \
+                         `:disabled` and, on a row, `:selected`"
                     )
                 }
             };

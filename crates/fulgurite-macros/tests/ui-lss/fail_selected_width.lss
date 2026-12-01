@@ -1,0 +1,3 @@
+/* M64/T64.15: a `:selected` rule is a row rule, so the lowering refuses a
+   declaration that is not a colour, whatever the tree. */
+.row:selected { background: #c81e1e; width: 10px; }

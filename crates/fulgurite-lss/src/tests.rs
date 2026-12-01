@@ -422,7 +422,6 @@ fn states_lower_as_classes_and_v1_has_eight() {
     assert!(lone.selector.has_state() && !s.base[1].selector.has_state());
     for (src, want) in [
         (".a:mixed { width: 1px; }", "`:mixed` is not in v1: deferred to M64: no widget models a mixed state"),
-        (".a:selected { width: 1px; }", "`:selected` is not in v1: deferred to M64: a selection is a row's"),
         (".a:required { width: 1px; }", "`:required` is not in v1: deferred to M64"),
         (".a:busy { width: 1px; }", "`:busy` is not in v1: deferred to M64"),
         (".a:hover { width: 1px; }", "`:hover` is not a state; did you mean `:hovered`?"),
@@ -433,6 +432,43 @@ fn states_lower_as_classes_and_v1_has_eight() {
         println!("{shown:?}");
         assert!(shown.iter().any(|m| m.starts_with("t.lss:1:1:") && m.contains(want)), "{src}: {shown:?}");
     }
+}
+
+/// **`:selected` is a row's state, and its rule a row rule** — M64/T64.15
+/// (`docs/lss-selectors-decision.md` §7): in the subject, beside no state
+/// but `:hovered`, no state in a step, and colours only, by value or by
+/// role. Each refusal names its reason at its own line and column: the
+/// selector's for the shape, the declaration's for a property.
+#[test]
+fn t64_15_selected_is_a_row_rule_and_sets_colours_only() {
+    let s = lowered(
+        ".row:selected { background: #102030; color: $accent; border-color: #ffffff; }\n\
+         .row:hovered:selected { background: #000000; }\n\
+         #list > .row:selected { color: #ff0000; }\n",
+    );
+    for r in &s.base {
+        println!("{} -> {:?}", shown(&r.selector), r.setters);
+        assert!(r.selector.row_shaped() && r.selector.names_selected(), "{}: not a row rule", shown(&r.selector));
+        assert_eq!(r.row_offender(), None, "{}: a colour counted as an offender", shown(&r.selector));
+    }
+    assert_eq!(s.base.len(), 3);
+    assert_eq!(crate::lower::state_const("selected"), Some("SELECTED"));
+    for (src, at, want) in [
+        (".row:selected { width: 1px; }", "t.lss:1:17:", "sets `width`: a rule on a row's state may set only `background`, `color` and `border-color`"),
+        (".row:selected {\n  color: #fff;\n  padding: 2px;\n}", "t.lss:3:3:", "sets `padding`"),
+        (".row:selected .cell { color: #fff; }", "t.lss:1:1:", "`:selected` is a row's state, on a row template's root"),
+        (".row:selected:pressed { color: #fff; }", "t.lss:1:1:", "beside no state but `:hovered`"),
+        ("#list:hovered > .row:selected { color: #fff; }", "t.lss:1:1:", "no step of the selector names a state"),
+    ] {
+        let errs = compile(src).expect_err(src);
+        let shown: Vec<String> = errs.iter().map(|e| e.at("t.lss")).collect();
+        println!("{shown:?}");
+        assert!(shown.iter().any(|m| m.starts_with(at) && m.contains(want)), "{src}: {shown:?}");
+    }
+    // `:hovered` alone keeps M62's meaning: any property, on any subject
+    // (whether its subject is a row is the tree check's to say).
+    let h = lowered(".row:hovered { width: 10px; }\n");
+    assert!(h.base[0].selector.row_shaped() && h.base[0].row_offender() == Some("width"));
 }
 
 /// A compound with more than 31 parts of one class is refused: the

@@ -149,6 +149,29 @@ mod rows {
     }
 }
 
+/// The tree `pass_row_states.lss` names (M64/T64.15): a `#title`, and a
+/// `#list` repeater whose row template's root carries `.row`.
+mod row_states {
+    use fulgurite::prelude::Repeat;
+    use fulgurite::StaticTree;
+    use fulgurite_widgets::ops::Label;
+
+    #[derive(StaticTree, Default)]
+    #[widget(row, spacing = 0.0)]
+    #[widget_class("row")]
+    pub struct Row {
+        cell: Label,
+    }
+    #[derive(StaticTree, Default)]
+    #[widget(column, spacing = 0.0)]
+    pub struct Ui {
+        #[widget_id("title")]
+        title: Label,
+        #[widget_id("list")]
+        list: Repeat<Row, ()>,
+    }
+}
+
 fn root(rel: &str) -> String {
     format!("{}/../../{rel}", env!("CARGO_MANIFEST_DIR"))
 }
@@ -173,7 +196,12 @@ fn same(what: &str, compiled: &[Rule], read: &[Rule]) -> Vec<String> {
 fn include_lss_and_load_agree_on_every_sheet_here() {
     // Each sheet's path is on a line of its own, beside the `include_lss!`
     // of it: `scripts/check_lss_coverage.sh` reads this file for both.
-    let cases: [(&str, &[Rule], Option<&str>); 17] = [
+    let cases: [(&str, &[Rule], Option<&str>); 18] = [
+        (
+            "crates/fulgurite-macros/tests/ui-lss/pass_row_states.lss",
+            include_lss!(row_states::Ui, "../../fulgurite-macros/tests/ui-lss/pass_row_states.lss"),
+            None,
+        ),
         (
             "crates/fulgurite-macros/tests/ui-lss/pass_eight_steps.lss",
             include_lss!(Ui, "../../fulgurite-macros/tests/ui-lss/pass_eight_steps.lss"),

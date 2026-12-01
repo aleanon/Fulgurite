@@ -1,0 +1,5 @@
+error: $DIR/tests/ui-lss/fail_selected_width.lss:3:38: `.row:selected` sets `width`: a rule on a row's state may set only `background`, `color` and `border-color` -- a row's look is per template and painted per row, and nothing else of a row's style is per instance (docs/lss-selectors-decision.md §7)
+  --> tests/ui-lss/fail_selected_width.rs:14:52
+   |
+14 | const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "fail_selected_width.lss");
+   |                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^

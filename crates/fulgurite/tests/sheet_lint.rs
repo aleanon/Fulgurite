@@ -369,9 +369,19 @@ fn a_chain_into_a_template_is_quiet_and_one_from_nowhere_is_unmatched() {
 /// reports it `Unmatched` (`W1010`). The build-time refusal cannot see this
 /// one: its subject is a kind. On the main table a state rule is a match,
 /// whatever the pointer is doing, since it can hold.
+///
+/// **M64/T64.15 narrowed it**: `:hovered` or `:selected` on a repeater's
+/// template *root* is a row rule, which gives the rows their look, so it is
+/// a match — and it reaches a row with its colours alone, so a `width` in it
+/// is `Unread`. `:pressed` there is still `Unmatched`, and so is a row state
+/// on a template node below the root.
 #[test]
 fn a_state_rule_matching_only_inside_a_template_is_unmatched() {
-    use fulgurite::style::{Complex, Simple, StateSet, Step};
+    use fulgurite::style::{Complex, Fields, Simple, StateSet, Step};
+    const ROW_PRESSED: Selector = Selector::Complex(&Complex::new(
+        &[Simple::Kind("fixed"), Simple::State(StateSet::PRESSED)],
+        &[Step::child(&[Simple::Id("rows")])],
+    ));
     const ROW_HOVERED: Selector = Selector::Complex(&Complex::new(
         &[Simple::Kind("fixed"), Simple::State(StateSet::HOVERED)],
         &[Step::child(&[Simple::Id("rows")])],
@@ -384,11 +394,22 @@ fn a_state_rule_matching_only_inside_a_template_is_unmatched() {
     let w = Patch::new().width(Length::Fixed(10.0));
     // Setup: without the state, the template's rule matches its rows.
     assert!(lint(&[Rule::new(ROW, w)]).is_empty(), "setup: `#rows > fixed` reaches the template");
-    let found = lint(&[Rule::new(ROW_HOVERED, w), Rule::new(CARD_HOVERED, w)]);
+    let found = lint(&[Rule::new(ROW_PRESSED, w), Rule::new(CARD_HOVERED, w)]);
     assert_eq!(
         found,
         vec![SheetFinding { rule: 0, issue: SheetIssue::Unmatched }],
-        "`#rows > fixed:hovered` matches only inside a template and must be reported; `#card fixed:hovered`, on the main table, must not"
+        "`#rows > fixed:pressed` matches only inside a template and must be reported; `#card fixed:hovered`, on the main table, must not"
+    );
+    // M64/T64.15: the row rule is a match, and its width is unread.
+    let found = lint(&[Rule::new(ROW_HOVERED, w)]);
+    assert_eq!(found, vec![SheetFinding { rule: 0, issue: SheetIssue::Unread(Fields::WIDTH) }], "a row rule's width");
+    // Its colours are read as the root reads them: a `Fixed` paints its
+    // colour and no background.
+    assert!(lint(&[Rule::new(ROW_HOVERED, Patch::new().color(INK))]).is_empty(), "a row rule's colour is read");
+    assert_eq!(
+        lint(&[Rule::new(ROW_HOVERED, Patch::new().background(INK))]),
+        vec![SheetFinding { rule: 0, issue: SheetIssue::Unread(Fields::BACKGROUND) }],
+        "a background on a root that paints none"
     );
 }
 

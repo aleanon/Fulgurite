@@ -44,6 +44,9 @@ with the load they were read at, and are not judged.
 | K64.2 (T64.12) | instructions on every T64.0 arm, none of which sets a decoration, against the parent (`df404b27`, T64.11) | ≤ **+2%** | first build `appearance` +1.64%, `crossover` +1.38–1.56% (under the bound; the same cause as K64.3's); shipped: `k62.2` **+0.22%**, every other arm −0.13% to +0.0000% (§17) | **holds** |
 | K64.1, K64.3 (T64.12) | the struct sizes; each firmware's `.text` Δ; `just stack` | as above | `Style` 108 B, `NodeState` 96 B, `Patch` 140 B (`Scalars`' last byte); first build +36 to +90 B (fired), after a second shape +12 to +20 B (fired), after the third every firmware **−4 to +4** `.text`, `.rodata` +8; stack unchanged (§17) | **hold** after two recoveries |
 | K64.7 (T64.13) | K86b on counters: instructions a tree at `transition == 0` executes with the shell's `transitions` on, against the same commit (`5890fd78`) with it off | ≤ **+2%** on `appearance` `still` and `hover` and the frame arm's `idle (floor)` | `still` **+6.64%**, `hover` **+6.63%**, `idle (floor)` **+2.69%** a frame; every other T64.0 layout arm +2.47% to +5.97% (§18) | **fires**: M86's stop confirmed, T64.13 and T64.14 do not ship |
+| K64.2, K64.9 (T64.15) | instructions on every T64.0 arm, none of which has a row rule, against the parent (`1b14f4d0`, whose code is `acc30cc8`'s); `grid` is the `Repeat` arm | ≤ **+2%** | `grid` **+0.016%**; `cascade` `k62.2` **−1.13%**; every other arm within 184 instructions (§19) | **holds** |
+| K64.9 (T64.15) | a row-state frame's damage, the journal's regions against the two rows' boxes (`fulgurite-agent/tests/row_states.rs`) | the rows' boxes, **1.00×** | **1.00×** (8,000 px² of 8,000), where every row recoloured reads 3.00× (§19) | **holds** |
+| K64.1, K64.3 (T64.15) | the struct sizes; each firmware's `.text` Δ; `just stack` | as above | `Style` 108 B, `NodeState` 96 B, `Patch` 140 B (no per-node byte: the looks are per arena); every gated firmware **+0** `.text` and `.rodata`; the `alloc` tier's cascade firmware **+16** (record); stack unchanged (§19) | **hold** |
 | K64.8 | T64.1: `cascade` `k62.2` instructions against its parent (`8bcc4e2c`), and `firmware_cascade`'s delta over the paint-only firmware | ≤ **+2%**; ≤ **2,304 B** | **−1.94%** (38.7201 → 37.9679 G); delta **2,212 B** (2,258 at the base) | **holds** (§6) |
 
 ## 2. T64.0 — the firmware baselines
@@ -920,3 +923,83 @@ rows' deltas back, with no change in what any frame paints (no shipped
 code sets bit 15 of `paint_mix`). `transition_shade.rs`, the only caller
 of a set level, moved to the core's tests behind `required-features =
 ["transitions"]`, and `just dev-shape` runs it with the feature.
+
+## 19. T64.15 — `:hovered` and `:selected` on a row
+
+`:hovered` and `:selected` on a `Repeat`'s row template's root, colours
+only (`background`, `color`, `border-color`), lowered to three looks per
+arena (`arena::RowLooks`: hovered, selected, both) that `Repeat::layout`
+writes into the lit row's own `NodeState` after the row's layout, by ring
+slot, in place of the tint it paints with none. The design is
+`docs/lss-selectors-decision.md` §7; `Select` takes it through its
+`Repeat` (`selectrow:hovered`); the choosers have no row template. Behind
+`rich-style` (`ops::HONOURS_ROW_LOOKS`), as every run-time M64 capability.
+
+**K64.1: no struct moves.** `Style` 108 B, `NodeState` 96 B, `Patch` 140 B
+(`k64_1_m64_keeps_m63s_struct_bounds`). The looks are one `RowLooks` per
+arena (three looks of a flag and three colours), and the row state the
+look walks hold rides in `Interaction`'s padding.
+
+**K64.2 and K64.9 on the counters: hold.** §3's method and commands, two
+runs a build, the parent `1b14f4d0` (the design record's commit, whose
+code is `acc30cc8`'s):
+
+| row | parent (min) | T64.15 (min) | Δ |
+|---|---:|---:|---:|
+| `crossover` `10/static` | 7,253,766,519 | 7,253,766,536 | +0.0000% |
+| `crossover` `either45/static` | 8,851,767,531 | 8,851,767,515 | −0.0000% |
+| `crossover` `1k/static` | 18,080,322,706 | 18,080,322,723 | +0.0000% |
+| `crossover` `1k/wrap+grid+stack` | 16,878,481,985 | 16,878,481,989 | +0.0000% |
+| `grid`, 20,001 forced `mark_all` frames | 37,279,207,341 | 37,285,213,115 | **+0.016%** |
+| `cascade` `k62.2 Named10 111 simple` | 39,608,991,046 | 39,162,851,246 | **−1.13%** |
+| `appearance` `1k-toggles/still` | 7,533,499,749 | 7,533,499,565 | −0.0000% |
+| `appearance` `1k-toggles/hover` | 7,535,499,750 | 7,535,499,584 | −0.0000% |
+
+`grid` is K64.9's `Repeat` arm, its sheet with no row rule: +300 a frame,
+the look's test per row and the tint's per paint. `k62.2` runs fewer
+instructions: the matcher's state arm moved into `Pos::state_holds`, and
+the cascade's code around it was generated differently; not attributed
+further, since it is under the bound in the direction that does not fire.
+
+**K64.9, the damage: 1.00×.** A hover move from row 2 to row 3 of a
+`Repeat` with the agent attached damages 8,000 px², the two rows' boxes,
+in two regions; recolouring every row damages 24,000 px² (3.00× the two
+rows), which shows the quantity can exceed the bound.
+
+**Found: the journal signed a repeater as one node**, so the plan's
+gate could not be met by the look alone. A `Repeat` has no table
+children, so the journal painted it as a leaf and charged any change in
+any row to the whole list: the first build read **3.00×** for a hover
+move, with the look and with the widget's tint alike. The journal now
+splits a virtualizing node's commands by the row band each falls in,
+from the node's own item extent and scroll offset (`journal::RowSig`),
+and a change of rows alone damages those rows' boxes; a change of the
+repeater's own commands (its fill, its clip) or of its geometry still
+damages its box. So the widget's tint, with no rule, reads 1.00× too. Its
+injection, every change damaging the node whole, reads 3.00× again.
+
+**K64.3: every gated firmware +0.** `just firmware-delta 1b14f4d0`,
+`size` profile: `.text` and `.rodata` +0 on all six; the cascade delta
+2,212 B (bound 2,304); the headline 0.87% off (tolerance 1%); `just
+stack` unchanged (the cascade's chain sheet 632 B). The `alloc` tier's
+cascade firmware (`scripts/check_text.sh`'s record, not gated) read
+36,868 → 36,924 B (+56) with the looks honoured on every `alloc` build,
+and **36,884 B (+16)** behind `rich-style`, which is how it ships.
+
+**The gates and their injections**, each red by name and green again
+(`fulgurite-agent/tests/row_states.rs`, both strategies where a frame is
+driven):
+
+| gate | injection | red |
+|---|---|---|
+| a scrolled repeater (first row 3, window 7) paints the look on the row under the pointer | the plan's: the look written into window position `k`'s slot, not the ring slot | "drew the hovered look on [], not on row 4", both strategies: the slot is laid out again later in the loop and loses it |
+| hovering paints the hovered row alone | the look on every row | every row of the window drawn hot, before the pointer arrived |
+| selecting moves the selected look | `hot` read for both states | "the selected look is not on row 1 alone": nothing drawn |
+| a hover move damages the two rows, 1.00× | the journal signing a repeater whole | "3.00x the two rows' boxes" |
+| a more specific stateless rule wins | the row rules applied over the rest | the hovered look's background the row rule's, not the specific rule's |
+| a palette role follows `set_palette` | the looks resolved against the light palette | the light palette's accent after `set_palette(DARK)` |
+| `W1010` is silent on a `Repeat` root's row rule, reports a `List` root's | no arena-root match; the root visited for any arena | `Unmatched` on the `Repeat`'s; nothing on the `List`'s |
+| `.lss`: `:selected` with a non-colour is refused at the declaration | the lowering's colour check dropped | `.row:selected { width: 1px; }` lowered to a `width` setter |
+| `include_lss!`: a `:hovered` rule on a root setting `width` is refused; a row rule naming a non-root is refused | the offender ignored; any template name for a root | `tree_fail_row_width` compiled; `tree_fail_state_row` lost its first error |
+| the two readers agree (`lss_parity.rs`) | the run-time reader's `SELECTED` mapped to `HOVERED` | rules 2 and 4 of `pass_row_states.lss` differ |
+

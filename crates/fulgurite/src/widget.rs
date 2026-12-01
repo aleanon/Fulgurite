@@ -893,6 +893,41 @@ impl ArenaNames {
         ArenaNames { template: &[], inner: children }
     }
 
+    /// Whether some template below carries `name` **on its root**, as an
+    /// author id when `id` and as a style class otherwise — M64/T64.15:
+    /// where a rule on a row's state (`:hovered`, `:selected`) may name a
+    /// row, since a row's look is its root's
+    /// (`docs/lss-selectors-decision.md` §7). `const`, for `include_lss!`.
+    pub const fn contains_root(&self, name: &str, id: bool) -> bool {
+        if name.is_empty() {
+            return false;
+        }
+        if !self.template.is_empty() {
+            let d = &self.template[0];
+            if id {
+                if crate::style::str_eq(d.wid, name) {
+                    return true;
+                }
+            } else {
+                let mut j = 0;
+                while j < d.classes.len() {
+                    if crate::style::str_eq(d.classes[j], name) {
+                        return true;
+                    }
+                    j += 1;
+                }
+            }
+        }
+        let mut k = 0;
+        while k < self.inner.len() {
+            if self.inner[k].contains_root(name, id) {
+                return true;
+            }
+            k += 1;
+        }
+        false
+    }
+
     /// Whether some template below carries `name`, as an author id when
     /// `id` and as a style class otherwise. An empty `name` is never
     /// carried. `const`, for `include_lss!`'s assertions.
