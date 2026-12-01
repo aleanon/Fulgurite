@@ -626,6 +626,10 @@ pub const PROPERTIES: &[Property] = &[
     // `column-gap` is an alias of it below).
     Property { name: "justify-content", setter: "justify", role_setter: None, takes: Takes::Justify },
     Property { name: "row-gap", setter: "line_gap", role_setter: None, takes: Takes::LineGap },
+    // M64/T64.10: CSS's name, a child's own cross alignment in a derived
+    // row, column or stack, over the parent's `align`. No `auto`: a rule
+    // that wants the parent's alignment sets none.
+    Property { name: "align-self", setter: "align_self", role_setter: None, takes: Takes::Align },
     Property { name: "align", setter: "align", role_setter: None, takes: Takes::Align },
     Property { name: "visible", setter: "visible", role_setter: None, takes: Takes::Bool },
     Property { name: "cursor", setter: "cursor", role_setter: None, takes: Takes::Cursor },

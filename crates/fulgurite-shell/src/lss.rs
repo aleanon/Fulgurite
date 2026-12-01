@@ -245,6 +245,7 @@ fn set(p: Patch, method: &str, v: Val) -> Patch {
         ("aspect_ratio", Val::F32(x)) => p.aspect_ratio(x),
         ("spacing", Val::F32(x)) => p.spacing(x),
         ("align", Val::Align(a)) => p.align(align(a)),
+        ("align_self", Val::Align(a)) => p.align_self(align(a)),
         ("visible", Val::Bool(b)) => p.visible(b),
         ("disabled", Val::Bool(b)) => p.disabled(b),
         ("cursor", Val::Cursor(c)) => p.cursor(cursor(c)),

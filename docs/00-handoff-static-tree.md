@@ -1134,6 +1134,15 @@ an alias of `spacing`). Both are stored under `rich-style` only, in
 `Style`'s two spare host bytes (`Style::arrange`, `Style::line_gap`, plan
 §2.2) and in `Scalars`' padding in `Patch`, so no struct grows and a
 firmware honours neither (`docs/results-lss-parity.md` §14).
+**AMENDED 2026-12-01 (M64/T64.10):** a child's `align-self` (byte A's
+bits 3–5) overrides its parent's `align` in a derived row, column and
+stack, in layout (so `fill` stretches it) and in place; a wrap and a grid
+have no cross alignment to override. It is read by the parent for every
+child at every site, margin's shape, and K64.2 fired on it twice, so it is
+honoured only with the core's opt-in `margin` feature
+(`ops::HONOURS_ALIGN_SELF`, plan Q4's fallback): without it the bits are
+stored and not applied, and the sheet lint reports the rule, judged by the
+matched node's parent (`docs/results-lss-parity.md` §15).
 
 **DECIDED 2026-09-24 (M36): a panic is caught, located and survived in
 development builds.** One guard, `Host::guard`, covers every path that

@@ -23,7 +23,7 @@ with the load they were read at, and are not judged.
 | K64.1 | `size_of::<Style>()`, `NodeState`, `Patch`, `crates/fulgurite/tests/cursor.rs` (`k64_1_m64_keeps_m63s_struct_bounds`) | `Style` 108 B host / 104 B target, `NodeState` 96 B, `Patch` 168 B on a 64-bit host (Q3), **140 B since T64.1** | `Style` **108 B** (106 used), `NodeState` **96 B** (95 used), `Patch` **168 B**; 19.9 KB per 100 nodes (D4: 24 KB). After T64.1: `Patch` **140 B** (§6) | at every bound |
 | K64.2 | instructions a tree that uses none of a task's properties executes, per arm | ≤ **+2%** | §3: every arm's count at `5f7ee17d` and `8bcc4e2c`, and each moves under T63.0's injection | baselines recorded |
 | K64.3 | each firmware's `.text` Δ for a host-only task | ≤ **16 B**; headline within 1%; cascade delta ≤ 2,304 B; K4 550 B; stack 4,096 B | §2 | baselines recorded |
-| K4 | `firmware_interactive`'s `.text` Δ per task, `just firmware-delta <parent>` | **550 B** | T64.0: **+0**; T64.1: **−26**; T64.2: **+0**; T64.3: **+0**; T64.4: **+0**; T64.5: **+0**; T64.6: **+0** (§11); T64.7: **+0** (§12); T64.8: **+0** (§13); T64.9: **+2** (§14) | holds |
+| K4 | `firmware_interactive`'s `.text` Δ per task, `just firmware-delta <parent>` | **550 B** | T64.0: **+0**; T64.1: **−26**; T64.2: **+0**; T64.3: **+0**; T64.4: **+0**; T64.5: **+0**; T64.6: **+0** (§11); T64.7: **+0** (§12); T64.8: **+0** (§13); T64.9: **+2** (§14); T64.10: **+0** (§15) | holds |
 | K64.4 | a sheet using none of a task's syntax: every firmware's `.text` and `.rodata` (`just firmware-delta <parent>`, `scripts/check_lss_parity.sh`); `include_lss!`'s warm build cost (`scripts/lss_build_cost.sh`, `docs/results-lss.md` K2) | byte-identical; **< 100 ms** | T64.2: every firmware **+0**, `.lss` and hand sheets identical; K2 tally **+8 ms**, showcase **+58 ms** (§7). T64.3: the same, K2 **−14** / **+72 ms** (§8). T64.4: the same, K2 **+9** / **+51 ms** (§9). T64.5: the same, K2 **+20** / **+74 ms** (§10). T64.7: the same, K2 **−4** / **+69 ms** (§12). T64.8 (no syntax, but the tree check meets a dynamic name): every firmware **+0**; K2 fired at **+105** / **+88 ms** on two readings of the first build, **−8** / **+60 ms** after one recovery (§13) | **holds** after one recovery |
 | K62.1 (T64.5) | a sheet with no important rule cascades as it did: `cascade`'s four simple rows, instructions against the parent (`ce82fcab`) | flat (`docs/plan-lss-selectors.md` §5) | every row within **175** instructions of its parent (§10) | **holds** |
 | K64.2 (T64.6) | instructions on every T64.0 arm, none of which names `:disabled` or `:readonly`, against the parent (`d39cf1e2`) | ≤ **+2%** | first build: `cascade` `k62.2` **+4.21%** (fired); after one recovery **+0.47%**, every other arm within ±0.0003% (§11) | **holds** after one recovery |
@@ -37,6 +37,8 @@ with the load they were read at, and are not judged.
 | K64.1 (T64.9) | the same sizes, with bytes A and B (`Style::arrange`, `Style::line_gap`) and the justify and line gap in `Patch` | the same | `Style` **108 B, 108 used** (host), 104 B on the target; `NodeState` **96 B**; `Patch` **140 B** (the two bytes ride in `Scalars`' padding) (§14) | **holds** |
 | K64.2 (T64.9) | instructions on every T64.0 arm, none of which sets a justify or a line gap, against the parent (`81b6af26`) | ≤ **+2%** | `cascade` `k62.2` **+1.46%**; `crossover` +0.39–0.51%, `appearance` +0.40%, `grid` +0.19%, `1k/wrap+grid+stack` −0.23% (§14) | **holds** |
 | K64.3 (T64.9) | each firmware's `.text` Δ against the parent; `scripts/check_text.sh`; `just stack` | ≤ **16 B**; the rest as above | first build +20 to +54 B (fired); after one recovery **+0** on five, **+2** on `firmware_interactive` (alignment: no symbol changed size); cascade delta 2,212 B; stack unchanged (§14) | **holds** after one recovery |
+| K64.2 (T64.10) | instructions on every T64.0 arm, none of which sets an `align-self`, against the parent (`7d3a7613`, T64.9) | ≤ **+2%** | first build (honoured under `rich-style`): `1k/static` **+3.64%**, `either45/static` +3.42%, `appearance` +3.26%, `10/static` +2.85% (fired); after one recovery `10/static` **+2.33%**, `1k/static` +2.14% (fired); the fallback, honoured under the opt-in `margin` feature: every layout arm within **±0.002%**, `k62.2` −0.36% (§15) | **holds** on the fallback (Q4) |
+| K64.1, K64.3 (T64.10) | the struct sizes; each firmware's `.text` Δ; `just stack` | as above | `Style` 108 B (108 used), `NodeState` 96 B, `Patch` 140 B (byte A's and `Scalars`' bits 3–5); every firmware **+0** `.text` and `.rodata`; stack unchanged (§15) | **hold** |
 | K64.8 | T64.1: `cascade` `k62.2` instructions against its parent (`8bcc4e2c`), and `firmware_cascade`'s delta over the paint-only firmware | ≤ **+2%**; ≤ **2,304 B** | **−1.94%** (38.7201 → 37.9679 G); delta **2,212 B** (2,258 at the base) | **holds** (§6) |
 
 ## 2. T64.0 — the firmware baselines
@@ -631,4 +633,63 @@ mechanism and is not attributed further. Every row is under K64.2's 2%.
 `crates/fulgurite/tests/patch_setters.rs`, the `.lss` crate's
 `t64_9_justify_content_and_row_gap_lower`): their injections and the red
 each printed are the plan's T64.9 entry.
+
+## 15. T64.10 — `align-self`
+
+A child's own cross alignment (`align-self`, `Arrange::align_self`, byte
+A's bits 3–5 and `Scalars`' in `Patch`) overrides its parent's `align` in a
+derived row, column and stack: in `layout` (scan 1's `loose_child` and
+scan 2's `ops::round_limits`, so `fill` stretches the child) and in `place`.
+A flow places each item at its line's top and has no cross alignment to
+override, so a wrap and a grid do not honour it. No struct grows: `Style`
+108 B (108 used), `NodeState` 96 B, `Patch` 140 B.
+
+**K64.2 on the counters: fired, fired again after one recovery, and holds
+on the fallback** (plan Q4, approved in advance: the opt-in `margin`
+feature). §3's method and commands, two runs a build, the parent
+`7d3a7613` (T64.9) built in a worktree:
+
+| row | parent (min) | first build | after one recovery | the fallback (shipped) |
+|---|---:|---:|---:|---:|
+| `crossover` `10/static` | 7,637,766,527 | **+2.85%** | **+2.33%** | −0.0000% |
+| `crossover` `either45/static` | 9,231,767,506 | **+3.42%** | +1.98% | −0.0000% |
+| `crossover` `1k/static` | 18,924,072,738 | **+3.64%** | **+2.14%** | −0.0000% |
+| `crossover` `1k/wrap+grid+stack` | 17,815,082,005 | +1.26% | +0.86% | −0.0000% |
+| `grid`, 20,001 forced `mark_all` frames | 38,086,724,911 | +1.56% | +0.85% | +0.0017% |
+| `cascade` `k62.2 Named10 111 simple` | 39,023,430,079 | +0.91% | +0.48% | −0.36% |
+| `appearance` `1k-toggles/still` | 7,965,498,549 | **+3.26%** | +1.86% | −0.0000% |
+| `appearance` `1k-toggles/hover` | 7,967,478,557 | **+3.26%** | +1.86% | −0.0000% |
+
+(The parent's column is §14's T64.9 column, the same binaries.)
+
+**The cause, profiled** (`perf record -c 200003 -e cpu_core/instructions/u`
+on `crossover` `1k/static`, 20,000 frames, both builds, samples by symbol):
+the growth is in the derived bodies, `Item::layout` +256 samples, `Item::place`
++157, `Card::layout` +75, `Card::place` +29, and `ops::round_limits` +75
+(the rest moved between symbols by about as much as it grew). Annotated,
+`Item::place` decodes every child's bits inline, `shr $3; and $7; jmp
+*%rdi`: `ops::align_for` became a jump table per child at each of the three
+sites (scan 1, scan 2, `place`), where the parent's `align` had been a
+loop invariant. **The recovery** asks one masked test a child
+(`Arrange::has_align_self`) and decodes out of line, cold (`ops::own_align`):
+the layout arms fell to +1.98–2.33%, still over 2% on `10/static` and
+`1k/static`. A tree with no `align-self` still pays the byte's load and test
+per child per site, margin's shape (`docs/results-style-capabilities.md`
+§5.3).
+
+**The fallback**: `ops::HONOURS_ALIGN_SELF` is `margin` with `rich-style`,
+so the parent's read folds away in every other build, the cascade applies
+no `align-self` there (as it applies no margin), and the seeds declare no
+`Fields::ALIGN_SELF`, so the sheet lint reports the rule. The bits are
+still stored under `rich-style`. The opt-in's own cost is the recovery's
+column above.
+
+**The firmware** (`just firmware-delta 7d3a7613`, `size` profile): every
+binary **+0** on `.text` and `.rodata`; `scripts/check_text.sh` green
+(cascade delta 2,212 B); `just stack` unchanged at every row.
+
+**The gates** (`crates/fulgurite/tests/align_self.rs`, under `margin`;
+`style_reads.rs`'s `honours_align_self`; `patch_setters.rs`; the `.lss`
+lowering's every-property and every-variant sheets): their injections and
+the red each printed are the plan's T64.10 entry.
 

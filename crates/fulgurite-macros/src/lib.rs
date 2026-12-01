@@ -930,11 +930,13 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                                 // The plain arm is the call this site always made, with its
                                 // offer inline: a named temporary moved the firmware's stack
                                 // slots and grew its cold frame 336 B (T63.2).
+                                // M64/T64.10: the child's own `align-self`
+                                // over the container's (`ops::align_for`).
                                 let s = if ::fulgurite::ops::HONOURS_MARGIN && !style[at].margin.is_none() {
-                                    let lim = loose_child(axis, inner, avail, me.align);
+                                    let lim = loose_child(axis, inner, avail, ::fulgurite::ops::align_for(me.align, &style[at]));
                                     ::fulgurite::ops::lay_in_margin(d, cx, lim.min_w, lim.max_w, lim.min_h, lim.max_h, style, st, at, ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]))
                                 } else {
-                                    d.layout(cx, loose_child(axis, inner, avail, me.align), style, st, at)
+                                    d.layout(cx, loose_child(axis, inner, avail, ::fulgurite::ops::align_for(me.align, &style[at])), style, st, at)
                                 };
                                 used += axis.main(s);
                                 // A child that stretches across the
@@ -1057,6 +1059,13 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     // The plain arm is the call this site always made, with its
                     // offer inline: a named temporary moved the firmware's stack
                     // slots and grew its cold frame 336 B (T63.2).
+                    // M64/T64.10: a child with its own `align-self` is
+                    // offered the box by it, and every other by the stack's.
+                    let kid = if ::fulgurite::ops::HONOURS_ALIGN_SELF && style[at].arrange.align_self().is_some() {
+                        stack_child(box_, ::fulgurite::ops::align_for(me.align, &style[at]))
+                    } else {
+                        kid
+                    };
                     let s = if ::fulgurite::ops::HONOURS_MARGIN && !style[at].margin.is_none() {
                         let lim = kid;
                         ::fulgurite::ops::lay_in_margin(d, cx, lim.min_w, lim.max_w, lim.min_h, lim.max_h, style, st, at, ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]))
@@ -1239,7 +1248,7 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                             // takes along the line and what is aligned.
                             let m = ::fulgurite::ops::margin_of(&style[at]);
                             let size = ::fulgurite::ops::outer_by(m, st[at].size);
-                            let off = align_offset(me.align, cross_extent, axis.cross(size));
+                            let off = align_offset(::fulgurite::ops::align_for(me.align, &style[at]), cross_extent, axis.cross(size));
                             let p = match axis {
                                 Axis::Row => ::fulgurite::Point { x: main, y: cross0 + off },
                                 Axis::Column => ::fulgurite::Point { x: cross0 + off, y: main },
@@ -1285,9 +1294,10 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     }
                     let m = ::fulgurite::ops::margin_of(&style[at]);
                     let size = ::fulgurite::ops::outer_by(m, st[at].size);
+                    let a = ::fulgurite::ops::align_for(me.align, &style[at]);
                     let p = ::fulgurite::Point {
-                        x: x0 + align_offset(me.align, inner_w, size.w),
-                        y: y0 + align_offset(me.align, inner_h, size.h),
+                        x: x0 + align_offset(a, inner_w, size.w),
+                        y: y0 + align_offset(a, inner_h, size.h),
                     };
                     #mut_calls
                     d.place(::fulgurite::ops::inset_margin(p, m), style, st, at);
@@ -1460,9 +1470,12 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
     // M64/T64.9: a row and a column spread their free main-axis space by
     // the justify; a wrap and a grid space their lines by the line gap.
     // Each `*_HONOURED` is empty in a build that stores neither.
+    // M64/T64.10: a row, a column and a stack honour their children's
+    // `align-self`; a flow places each item at its line's top, and has no
+    // cross alignment for one to override.
     let arrange_read = match axis {
-        Axis::Stack => quote! {},
-        Axis::Row | Axis::Column => quote! { ::fulgurite::style::Fields::JUSTIFY_HONOURED, },
+        Axis::Stack => quote! { ::fulgurite::style::Fields::ALIGN_SELF_HONOURED, },
+        Axis::Row | Axis::Column => quote! { ::fulgurite::style::Fields::JUSTIFY_HONOURED, ::fulgurite::style::Fields::ALIGN_SELF_HONOURED, },
         Axis::Flow(_) => quote! { ::fulgurite::style::Fields::LINE_GAP_HONOURED, },
     };
     // **Which way `align` points** — M91, R-l-5. A row's cross axis is

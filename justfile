@@ -116,7 +116,7 @@ dev-shape:
     # M63/T63.2: margin is the core's opt-in `margin` feature, which no
     # workspace crate enables, so its gate and the seed-mask probe run with it
     # here; without it both compile to the plain layout and prove nothing.
-    cargo test -p fulgurite --features margin --test margin
+    cargo test -p fulgurite --features margin --test margin --test align_self
     cargo test -p fulgurite-widgets --features fulgurite/margin --test style_reads
     # M63/T63.4: opacity is the core's opt-in `opacity` feature, which no
     # workspace crate enables either: its gates' "applied" legs run here,

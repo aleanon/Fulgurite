@@ -293,7 +293,8 @@ pub struct Scalars {
     /// **The layout bytes M64 sets** — M64/T64.9, in what were `Scalars`'
     /// three bytes of tail padding, because `Patch` had no other byte left
     /// (`docs/results-lss-parity.md` §6, §14): the justify plus one in bits
-    /// 0–2 (`0` unset). Under `rich-style` only, as [`Style::arrange`] is.
+    /// 0–2 and (M64/T64.10) the `align-self` [`Align`] plus one in bits 3–5,
+    /// each `0` unset. Under `rich-style` only, as [`Style::arrange`] is.
     #[cfg(feature = "rich-style")]
     layout: u8,
     /// [`Patch::line_gap`]'s stored [`LineGap`] byte, `0` unset (a
@@ -315,6 +316,22 @@ impl Scalars {
 
     #[cfg(feature = "rich-style")]
     const LAYOUT_JUSTIFY: u8 = 0b111;
+    #[cfg(feature = "rich-style")]
+    const LAYOUT_ALIGN_SELF: u8 = 0b111 << 3;
+
+    /// [`Patch::align_self`]'s value, if the patch sets one; never in a
+    /// build without `rich-style`.
+    #[inline(always)]
+    pub const fn align_self(&self) -> Option<Align> {
+        #[cfg(feature = "rich-style")]
+        {
+            align_of_bits((self.layout & Scalars::LAYOUT_ALIGN_SELF) >> 3)
+        }
+        #[cfg(not(feature = "rich-style"))]
+        {
+            None
+        }
+    }
 
     /// [`Patch::justify`]'s value, if the patch sets one; never in a build
     /// without `rich-style`.
@@ -648,8 +665,9 @@ impl Justify {
 }
 
 /// A node's **byte A** — M64 (`docs/plan-lss-parity.md` §2.2): its
-/// container's [`Justify`] in bits 0–2. T64.10's `align-self` takes bits
-/// 3–5 and T64.11's clip bit 6.
+/// container's [`Justify`] in bits 0–2 (M64/T64.9), its own `align-self`
+/// in bits 3–5 (M64/T64.10: the [`Align`] plus one, `0` "as the parent's
+/// `align`"), and bit 6 left for T64.11's clip.
 ///
 /// **Stored under `rich-style` only**, as [`Opacity`] is: one of `Style`'s
 /// two spare tail bytes on a host, so `Style` stays 108 B there, and the
@@ -671,6 +689,57 @@ impl Arrange {
 
     #[cfg(feature = "rich-style")]
     const JUSTIFY: u8 = 0b111;
+    #[cfg(feature = "rich-style")]
+    const ALIGN_SELF: u8 = 0b111 << 3;
+
+    /// The node's own cross alignment, overriding its parent's `align` —
+    /// M64/T64.10; `None` (the default, and always where the build stores
+    /// none) is the parent's.
+    #[inline(always)]
+    pub const fn align_self(self) -> Option<Align> {
+        #[cfg(feature = "rich-style")]
+        {
+            align_of_bits((self.bits & Arrange::ALIGN_SELF) >> 3)
+        }
+        #[cfg(not(feature = "rich-style"))]
+        {
+            None
+        }
+    }
+
+    /// Whether the node has an `align-self` of its own: **one masked test**,
+    /// which is what a derived container asks of every child at every site
+    /// before it decodes anything ([`crate::ops::align_for`], T64.10's
+    /// recovery). `false` where the build stores none.
+    #[inline(always)]
+    pub const fn has_align_self(self) -> bool {
+        #[cfg(feature = "rich-style")]
+        {
+            self.bits & Arrange::ALIGN_SELF != 0
+        }
+        #[cfg(not(feature = "rich-style"))]
+        {
+            false
+        }
+    }
+
+    /// `self` with its `align-self` set to `a`, `None` for the parent's.
+    /// Kept nowhere where the build stores none.
+    pub const fn with_align_self(self, a: Option<Align>) -> Arrange {
+        #[cfg(feature = "rich-style")]
+        {
+            let b = match a {
+                Some(a) => a as u8 + 1,
+                None => 0,
+            };
+            Arrange { bits: (self.bits & !Arrange::ALIGN_SELF) | (b << 3) }
+        }
+        #[cfg(not(feature = "rich-style"))]
+        {
+            let _ = a;
+            self
+        }
+    }
 
     /// The container's [`Justify`]; `Start` where the build stores none.
     #[inline(always)]
@@ -697,6 +766,19 @@ impl Arrange {
             let _ = j;
             self
         }
+    }
+}
+
+/// An [`Align`] stored as its declaration index plus one, `0` none — the
+/// `align-self` encoding of [`Arrange`] and of [`Patch::align_self`].
+#[cfg(feature = "rich-style")]
+const fn align_of_bits(b: u8) -> Option<Align> {
+    match b {
+        1 => Some(Align::Start),
+        2 => Some(Align::Center),
+        3 => Some(Align::End),
+        4 => Some(Align::Fill),
+        _ => None,
     }
 }
 
@@ -1702,11 +1784,21 @@ impl Fields {
     /// ([`crate::ops::HONOURS_LINE_GAP`], `rich-style`), nothing elsewhere.
     pub const LINE_GAP_HONOURED: Fields =
         if crate::ops::HONOURS_LINE_GAP { Fields::LINE_GAP } else { Fields::NONE };
+    /// [`Arrange::align_self`] — M64/T64.10. **Read by the parent's layout,
+    /// as [`Fields::MARGIN`] is**: on a seed the bit means "honours its
+    /// children's `align-self`", which a derived row, column and stack do
+    /// where the build honours one ([`Fields::ALIGN_SELF_HONOURED`]), and the
+    /// lint judges a rule setting it by the matched node's parent.
+    pub const ALIGN_SELF: Fields = Fields(1 << 26);
+    /// [`Fields::ALIGN_SELF`] where the build honours an `align-self`
+    /// ([`crate::ops::HONOURS_ALIGN_SELF`]), nothing elsewhere.
+    pub const ALIGN_SELF_HONOURED: Fields =
+        if crate::ops::HONOURS_ALIGN_SELF { Fields::ALIGN_SELF } else { Fields::NONE };
     pub const ALL: Fields = Fields(u32::MAX);
 
     /// Every field with its name, for reports and for the tests that
     /// measure a mask field by field.
-    pub const EACH: [(Fields, &'static str); 26] = [
+    pub const EACH: [(Fields, &'static str); 27] = [
         (Fields::WIDTH, "width"),
         (Fields::HEIGHT, "height"),
         (Fields::PADDING, "padding"),
@@ -1733,6 +1825,7 @@ impl Fields {
         (Fields::OPACITY, "opacity"),
         (Fields::JUSTIFY, "justify"),
         (Fields::LINE_GAP, "line_gap"),
+        (Fields::ALIGN_SELF, "align_self"),
     ];
 
     /// The union of a list — how a widget spells its mask at the
@@ -1753,6 +1846,11 @@ impl Fields {
 
     pub const fn minus(self, other: Fields) -> Fields {
         Fields(self.0 & !other.0)
+    }
+
+    /// The fields in both sets.
+    pub const fn intersection(self, other: Fields) -> Fields {
+        Fields(self.0 & other.0)
     }
 
     pub const fn contains(self, other: Fields) -> bool {
@@ -3294,6 +3392,23 @@ impl Patch {
         self
     }
 
+    /// The node's own cross alignment inside a derived row, column or stack,
+    /// overriding its parent's `align` — M64/T64.10 ([`Arrange::align_self`]).
+    /// Records [`Fields::ALIGN_SELF`], which the sheet lint judges by the
+    /// matched node's **parent**. `.lss` spells it `align-self: end`. Kept in
+    /// the patch under `rich-style`, and applied and honoured only with the
+    /// core's opt-in `margin` feature ([`crate::ops::HONOURS_ALIGN_SELF`]).
+    #[cfg_attr(not(feature = "rich-style"), allow(unused_mut))]
+    pub const fn align_self(mut self, a: Align) -> Self {
+        #[cfg(feature = "rich-style")]
+        {
+            self.scalars.layout = (self.scalars.layout & !Scalars::LAYOUT_ALIGN_SELF) | ((a as u8 + 1) << 3);
+        }
+        #[cfg(not(feature = "rich-style"))]
+        let _ = a;
+        self
+    }
+
     /// The gap a derived wrap or grid leaves between its lines, in px —
     /// M64/T64.9 ([`LineGap`], [`Style::line_gap`]): rounded to whole px,
     /// saturating at 254, a negative value or a NaN as 0. Records
@@ -3480,6 +3595,13 @@ impl Patch {
         }
         if let Some(v) = sc.line_gap() {
             s.line_gap = v;
+        }
+        // Behind the `margin` feature (`ops::HONOURS_ALIGN_SELF`), as the
+        // layout that reads it is (M64/T64.10).
+        if crate::ops::HONOURS_ALIGN_SELF {
+            if let Some(v) = sc.align_self() {
+                s.arrange = s.arrange.with_align_self(Some(v));
+            }
         }
         if let Some(v) = self.transition {
             s.transition = v;
@@ -3750,6 +3872,11 @@ impl Patch {
         }
         if self.scalars.line_gap().is_some() {
             f |= Fields::LINE_GAP.0;
+        }
+        // Judged by the matched node's *parent*, as a margin is
+        // (M64/T64.10, `lint_sheet_deep`).
+        if self.scalars.align_self().is_some() {
+            f |= Fields::ALIGN_SELF.0;
         }
         Fields(f)
     }
@@ -4821,10 +4948,12 @@ pub fn lint_sheet_deep<W: crate::widget::Widget + ?Sized>(
                 // A root has no parent in its table, and neither the host
                 // nor an arena's owner honours one, so a margin there is
                 // unread too.
-                read = read.union(seed.reads.minus(Fields::MARGIN));
+                // `align-self` the same way (M64/T64.10).
+                let by_parent = Fields::MARGIN.union(Fields::ALIGN_SELF);
+                read = read.union(seed.reads.minus(by_parent));
                 let p = d.parent;
-                if p != crate::desc::NO_PARENT && at.seeds[p as usize].reads.contains(Fields::MARGIN) {
-                    read = read.union(Fields::MARGIN);
+                if p != crate::desc::NO_PARENT {
+                    read = read.union(at.seeds[p as usize].reads.intersection(by_parent));
                 }
             }
         };

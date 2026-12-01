@@ -24,6 +24,9 @@
 //! read exactly when either dim was measured as read — a kind with no
 //! shade has nothing to move.
 //!
+//! `align_self` is read by the parent the same way (M64/T64.10), and
+//! measured the same way (`honours_align_self`).
+//!
 //! `margin` is read by the layout *around* a node (M63/T63.2), so on a
 //! seed `Fields::MARGIN` means "honours its children's margins", and it is
 //! measured that way: a kind reads it exactly when a margin on its first
@@ -217,7 +220,7 @@ fn measured<R: Widget + Node + Default>(setup: fn(&mut R)) -> Fields {
                 }
                 continue;
             }
-            if name == "transition" || name == "margin" {
+            if name == "transition" || name == "margin" || name == "align_self" {
                 continue;
             }
             let with = [base, Rule::new(Selector::Id("probe"), patch_for(name))];
@@ -275,12 +278,47 @@ fn check_one<R: Widget + Node + Default>(setup: fn(&mut R)) -> Fields {
     if R::SEEDS[i].reads.contains(Fields::VISIBLE) {
         hides_its_subtree::<R>(setup);
     }
-    let read = measured(setup);
+    let mut read = measured(setup);
     if honours_margin::<R>(setup) {
-        read.union(Fields::MARGIN)
-    } else {
-        read
+        read = read.union(Fields::MARGIN);
     }
+    if honours_align_self::<R>(setup) {
+        read = read.union(Fields::ALIGN_SELF);
+    }
+    read
+}
+
+/// **Whether the probed kind honours its children's `align-self`** —
+/// M64/T64.10, measured as [`honours_margin`] measures a margin: whether
+/// `end`, then `fill`, on its first table child's style row moves anything,
+/// under either base.
+fn honours_align_self<R: Widget + Node + Default>(setup: fn(&mut R)) -> bool {
+    let i = probe_index::<R>();
+    let d = R::SUB_TABLE[i];
+    if d.child_count == 0 {
+        return false;
+    }
+    let child = d.first_child as usize;
+    let frame = |base: Patch, with: Option<Align>| {
+        let mut root = R::default();
+        setup(&mut root);
+        let mut styles = pass::default_styles(&root);
+        let sheet = [Rule::new(Selector::Id("probe"), base)];
+        fulgurite::style::cascade_deep(&mut root, Stylesheet::new(&sheet), &mut styles);
+        if with.is_some() {
+            styles[child].arrange = styles[child].arrange.with_align_self(with);
+        }
+        let mut st = vec![NodeState::default(); R::NODE_COUNT];
+        pass::layout(&mut root, &styles, &mut st, LIMITS);
+        let mut list = DisplayList::new();
+        list.set_fills(&PROBE_FILLS);
+        pass::paint(&root, &st, &mut list);
+        let geometry: Vec<(Size, Point)> = st.iter().map(|s| (s.size, s.pos)).collect();
+        (list.hash_from(0), list.len(), geometry)
+    };
+    [BASE, BASE_SHRINK].into_iter().any(|base| {
+        [Align::End, Align::Fill].into_iter().any(|a| frame(base, None) != frame(base, Some(a)))
+    })
 }
 
 /// **Whether the probed kind honours its children's margins** — M63/T63.2:

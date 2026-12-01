@@ -214,6 +214,7 @@ fn every_property_lowers_to_its_setter() {
             pressed-dim: 0.15; hover-dim: 0.07; disabled: true; line-height: 1.5;
             text-overflow: ellipsis; background-fill: 1; transition-duration: 150ms;
             text-align: center; opacity: 0.25; justify-content: space-between; row-gap: 12px;
+            align-self: end;
          }
          #b { width: fill; height: shrink; padding: 1px 2px 3px; color: #10203040; }
          #c { width: fill(3); padding: 1px 2px 3px 4px; }
@@ -250,6 +251,7 @@ fn every_property_lowers_to_its_setter() {
         set("opacity", Val::F32(0.25)),
         set("justify", Val::Justify(Justify::SpaceBetween)),
         set("line_gap", Val::F32(12.0)),
+        set("align_self", Val::Align(Align::End)),
     ];
     assert_eq!(s.base[0].setters, want_a);
     assert_eq!(

@@ -121,6 +121,11 @@ rich-style = []
 # either way, so every build sizes the same; without the feature a margin
 # is stored and not applied, the derived seeds do not declare
 # `Fields::MARGIN`, and the sheet lint reports a margin rule.
+# **M64/T64.10: it also honours a child's `align-self`** (with `rich-style`,
+# which stores it; `ops::HONOURS_ALIGN_SELF`), the other per-child read a
+# derived parent makes: K64.2 fired with it on under `rich-style`, +2.3% of
+# `crossover`'s instructions after one recovery, and the plan's Q4 puts a
+# per-child read under this feature rather than a third opt-in.
 margin = []
 # M63/T63.4 (docs/plan-style-capabilities.md T63.4): applying a node's
 # opacity -- `ops::paint_child`'s check per child per paint and the fade
@@ -159,6 +164,12 @@ required-features = ["reload"]
 # would fail rather than skip. `dev-shape` runs it with the feature.
 [[test]]
 name = "margin"
+required-features = ["margin"]
+
+# M64/T64.10: `align-self` is honoured under `margin` too (K64.2's
+# fallback); `dev-shape` runs it with the feature.
+[[test]]
+name = "align_self"
 required-features = ["margin"]
 
 # M63/T63.4: opacity is applied only under `opacity`; without it every case

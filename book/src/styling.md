@@ -429,6 +429,11 @@ What v1 accepts:
   children), `row-gap` (whole px from 0 to 254: the gap between a `wrap`'s
   or `grid`'s lines, `spacing` by default; `spacing` stays the gap along a
   line, and `column-gap` is refused with a suggestion of it),
+  `align-self` (`start`, `center`, `end` or `fill`: a child's own cross
+  alignment in a derived `row`, `column` or `stack`, over its parent's
+  `align`; read by the parent, like a margin, and honoured only when the
+  application enables `fulgurite`'s `margin` feature, which also turns on
+  margins: the sheet lint reports it as doing nothing otherwise),
   `visible`, `disabled`, `cursor`,
   `focus-ring`, `color`, `background`, `border-width`, `border-color`,
   `border-radius`, `font-size`, `font-weight`, `box-shadow` (one length,

@@ -1,6 +1,6 @@
 # M64 — `.lss` parity: the last step towards Lumen's feature set
 
-> **M64a DONE 2026-12-01: `just ci-verify d74367f3` green (38 steps, 0 failed, 0 skipped); M64b started: T64.9 built 2026-12-01, K64.1 and K64.2 holding and K64.3 after one recovery (`docs/results-lss-parity.md` §14).** The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2, T64.3 and T64.4 built 2026-12-01, K64.4 holding (§7–§9 there); T64.5 built 2026-12-01, K64.4 and K62.1 holding (§10 there); T64.6 built 2026-12-01, K64.2 holding after one recovery, K64.5 and K64.6 holding (§11 there); T64.7 built 2026-12-01, K64.5 holding (§12 there); T64.8 built 2026-12-01, K64.2, K64.5 and K64.6 holding (§13 there). Written 2026-11-28 against `38b68627`**, on the
+> **M64a DONE 2026-12-01: `just ci-verify d74367f3` green (38 steps, 0 failed, 0 skipped); M64b started: T64.9 built 2026-12-01, K64.1 and K64.2 holding and K64.3 after one recovery (`docs/results-lss-parity.md` §14); T64.10 built 2026-12-01, K64.2 firing twice and holding on Q4's fallback, `align-self` honoured under the opt-in `margin` feature (§15 there).** The owner's decisions taken 2026-11-28 (§6); T64.0 built the same day, its counter baselines taken 2026-12-01 (`docs/results-lss-parity.md` §3); T64.1 built 2026-12-01, K64.8 holding (§6 there); T64.2, T64.3 and T64.4 built 2026-12-01, K64.4 holding (§7–§9 there); T64.5 built 2026-12-01, K64.4 and K62.1 holding (§10 there); T64.6 built 2026-12-01, K64.2 holding after one recovery, K64.5 and K64.6 holding (§11 there); T64.7 built 2026-12-01, K64.5 holding (§12 there); T64.8 built 2026-12-01, K64.2, K64.5 and K64.6 holding (§13 there). Written 2026-11-28 against `38b68627`**, on the
 > owner's request of the same day, after M62 (`docs/plan-lss-selectors.md`,
 > closed at `37d8f21a`) and M63 (`docs/plan-style-capabilities.md`, closed
 > at `2bd17701`) closed green. This is the fourth of four steps towards
@@ -1156,6 +1156,57 @@ stretches only that child.
 *Injection:* the stretch ignores the override; the `fill` child keeps its
 content height, named.
 *Kill:* K64.2, with the fallback above.
+
+**Built 2026-12-01, on the fallback** (the figures are
+`docs/results-lss-parity.md` §15):
+
+- **The bits.** Byte A's bits 3–5 (`Arrange::align_self`, the `Align` plus
+  one, `0` the parent's) and `Scalars`' in `Patch` (`Patch::align_self`,
+  `0` unset): no struct grows. No `auto` keyword: a rule that wants the
+  parent's alignment sets none. `Fields::ALIGN_SELF` (bit 26) is judged by
+  the matched node's **parent**, as `MARGIN` is: `lint_sheet_deep` drops
+  both from the node's own mask and takes the parent seed's.
+- **The layout.** `ops::align_for(parent, child)` at the three sites of a
+  derived row and column (scan 1's `loose_child`, scan 2's
+  `ops::round_limits`, `place`'s `align_offset`) and at a stack's two (its
+  `stack_child`, per child only when one has its own, and its offsets).
+  **Not a wrap's or a grid's**, which the plan's "every derived body" did
+  not foresee: a flow places each item at its line's top, so it has no
+  cross alignment for a child to override, and its seed does not declare
+  the bit.
+- **K64.2 fired, as the plan expected**, and again after one recovery by
+  T63.1's method: the profile put the cost in the derived bodies, where
+  decoding the child's bits inline made a jump table per child per site;
+  the recovery tests one masked byte (`Arrange::has_align_self`) and
+  decodes cold (`ops::own_align`), and `10/static` and `1k/static` still
+  read +2.33% and +2.14%. **So Q4's fallback, approved by the owner in
+  advance:** `ops::HONOURS_ALIGN_SELF` is the `margin` feature with
+  `rich-style`. The cascade applies an `align-self` only there, the seeds
+  declare the bit only there, and the gate is a `[[test]]` with
+  `required-features = ["margin"]`, which `dev-shape` runs beside
+  `margin`'s. On the default build every arm is flat (§15).
+- **`.lss`**: `align-self` takes `Takes::Align`'s four keywords.
+- **The gates.** `crates/fulgurite/tests/align_self.rs`: `end` and `center`
+  in a `start` row and column, `start` in an `end` row, `fill` stretching
+  only that child in scan 1 and in scan 2 (a main-axis fill), a stack's
+  child centred on both axes, the lint judging by the parent (a row's child
+  not reported, a wrap's reported naming `ALIGN_SELF`), and the seeds by
+  axis. `style_reads.rs` measures the bit as it measures a margin
+  (`honours_align_self`: `end` or `fill` on the probe's first child).
+  *Red:* the plan's injection, scan 1 offering `me.align`: "the `fill`
+  child #b kept its content height 24 -- the stretch ignored its
+  align-self" (also after the fallback, under `margin`); `round_limits`
+  ignoring it: "the main-axis fill #b did not stretch across by its
+  align-self"; `place` ignoring it: "row: align-self End" (0, 0, 0) against
+  (0, 40, 0); the stack's offsets ignoring it: b at (0, 0) against (30,
+  40); the lint judging `ALIGN_SELF` by the node itself: "align-self on a
+  row's child was reported: [Unread(..)]"; the stack's seed without the
+  bit: `style_reads` "Layers: declares unread []; omits read
+  [align_self]"; `align_for` answering the parent for a child with its own:
+  three of the four tests.
+- **Kill rules:** K64.1 holds (108 / 96 / 140 B); K64.2 holds on the
+  fallback (every arm within ±0.002%, `k62.2` −0.36%); K64.3: every
+  firmware +0; `just stack` unchanged.
 
 #### T64.11 — `overflow` as style
 

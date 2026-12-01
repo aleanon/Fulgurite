@@ -472,6 +472,8 @@ pub fn round_limits(
     };
     let inner = Constraints { min_w, max_w, min_h, max_h };
     let share = if div == 0.0 { 0.0 } else { free * k as f32 / div };
+    // The child's own `align-self` over the container's (M64/T64.10).
+    let align = align_for(align, cs);
     if fills {
         fill_child(axis, inner, share, align)
     } else {
@@ -628,6 +630,50 @@ pub const HONOURS_JUSTIFY: bool = cfg!(feature = "rich-style");
 /// [`crate::style::LineGap`] — M64/T64.9, [`HONOURS_JUSTIFY`]'s reason.
 /// Without it a flow's lines are `spacing` apart, as before M64.
 pub const HONOURS_LINE_GAP: bool = cfg!(feature = "rich-style");
+
+/// Whether this build honours a child's `align-self`
+/// ([`crate::style::Arrange::align_self`]) — M64/T64.10, behind the core's
+/// **opt-in `margin` feature** (with `rich-style`, which stores the bits):
+/// both are a read the parent makes of every child at every layout site,
+/// and one opt-in is simpler to explain than two (`docs/plan-lss-parity.md`
+/// Q4). K64.2 fired with it on under `rich-style` — a tree with no
+/// `align-self` paid up to +3.6% of `crossover`'s instructions, and +2.3%
+/// after one recovery (`docs/results-lss-parity.md` §15) — so the plan's
+/// fallback, approved by the owner in advance, is taken. Without it a
+/// derived row, column and stack align every child by their own `align`,
+/// as before M64, the cascade applies no `align-self`, the seeds do not
+/// declare [`crate::style::Fields::ALIGN_SELF`], and the sheet lint reports
+/// an `align-self` rule as doing nothing.
+pub const HONOURS_ALIGN_SELF: bool = cfg!(all(feature = "margin", feature = "rich-style"));
+
+/// The cross alignment a derived container gives the child styled `cs`:
+/// the child's own `align-self` where it has one and the build honours it
+/// ([`HONOURS_ALIGN_SELF`]), else the container's `align` — M64/T64.10.
+///
+/// **One masked test a child, and the decode out of line** (T64.10's
+/// recovery): decoding inline put a jump table on every child at every
+/// site of every derived row, column and stack, which cost a tree with no
+/// `align-self` K64.2's 2% and more (`docs/results-lss-parity.md` §15).
+#[inline(always)]
+#[doc(hidden)]
+pub fn align_for(parent: Align, cs: &Style) -> Align {
+    if HONOURS_ALIGN_SELF && cs.arrange.has_align_self() {
+        own_align(cs)
+    } else {
+        parent
+    }
+}
+
+/// [`align_for`]'s answer for a child that has an `align-self`, cold.
+#[inline(never)]
+#[cold]
+#[doc(hidden)]
+pub fn own_align(cs: &Style) -> Align {
+    match cs.arrange.align_self() {
+        Some(a) => a,
+        None => Align::Start,
+    }
+}
 
 /// The gap a derived wrap or grid leaves between its lines — M64/T64.9:
 /// the node's [`crate::style::LineGap`] where the build honours one

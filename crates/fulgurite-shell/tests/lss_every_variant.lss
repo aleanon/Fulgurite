@@ -96,3 +96,5 @@
 .note { justify-content: space-evenly; }
 #title { row-gap: 0px; }
 #badge { row-gap: 254px; }
+/* M64/T64.10: a child's own cross alignment. */
+.note { align-self: fill; }
