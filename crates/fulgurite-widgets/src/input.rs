@@ -208,7 +208,15 @@ pub struct TextInput<S: TextBuffer = fulgurite::text::DefaultTextStorage, K: Inp
     /// at [`PLACEHOLDER_ALPHA`], so it follows the palette and stays above
     /// 4.5:1 on the field's ground in both (`tests/text_input_b15.rs`
     /// prints the ratios).
-    pub placeholder: &'static str,
+    ///
+    /// **Private, behind [`TextInput::set_placeholder`]** since M94/T94.3
+    /// (R-h-text-6): its width is measured with the text, on a miss of
+    /// the shape memo, and a public field written after the first layout
+    /// stayed unmeasured — a `Shrink` field kept an empty one's width and
+    /// clipped it, across a full invalidate. The setter clears the memo.
+    /// Keying the memo on the placeholder instead cost 8 B a field on the
+    /// target (`Ui`'s budget, `fixtures/embedded`); the setter costs none.
+    placeholder: &'static str,
     /// Set by Enter, taken by the application — M57/B15. The field has no
     /// application-state parameter to carry a handler, so a submission is
     /// a flag, the shape `PullToRefresh::take_triggered` and
@@ -522,6 +530,22 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
         }
         let Some(next) = self.next_boundary(self.caret) else { return false };
         self.text.remove_range(self.caret..next);
+        self.invalidate();
+        true
+    }
+
+    /// What is shown, dimmed, while the field is empty.
+    pub fn placeholder(&self) -> &'static str {
+        self.placeholder
+    }
+
+    /// Set the placeholder, and measure it at the next layout — M94/T94.3,
+    /// R-h-text-6. Returns whether it changed.
+    pub fn set_placeholder(&mut self, p: &'static str) -> bool {
+        if self.placeholder == p {
+            return false;
+        }
+        self.placeholder = p;
         self.invalidate();
         true
     }

@@ -103,7 +103,7 @@ fn a_probe_under_a_new_box_does_not_reshape() {
 #[test]
 fn a_placeholder_shows_only_while_empty() {
     let mut t: TextInput = TextInput::default();
-    t.placeholder = "Search…";
+    t.set_placeholder("Search…");
     let mut style = [<TextInput as Widget>::type_defaults(); 1];
     style[0].color = Color(0x1b, 0x22, 0x30, 0xff);
     let mut st = [NodeState::default(); 1];
