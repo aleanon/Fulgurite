@@ -942,6 +942,12 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
                 mark_node(inv, table, after.pressed);
             }
             if after.focus != before.focus || after.focus_visible != before.focus_visible {
+                // **The node focus left** (M94/T94.1, R-h-gates-4): paint
+                // reads the focus bit live on every frame that is not
+                // skipped, so this mark is for what *layout* reads from
+                // it in a node that declines the blur event — a
+                // `NumberInput` commits on blur there. Pinned by
+                // `focus_funnel.rs`; nothing failed without it before.
                 mark_node(inv, table, before.focus);
                 mark_node(inv, table, after.focus);
             }
