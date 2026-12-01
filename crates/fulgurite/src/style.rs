@@ -2541,7 +2541,7 @@ pub enum Simple {
     /// (`docs/lss-selectors-decision.md` §3). **Except `:hovered` and
     /// `:selected` on a template's root** (M64/T64.15, §7 there), which the
     /// walks that resolve the template's row looks hold
-    /// ([`RowLooks`](crate::arena::RowLooks)): they give the rows a look and
+    /// (`arena::RowLooks`, with `alloc`): they give the rows a look and
     /// never a style.
     State(StateSet),
 }
@@ -2616,7 +2616,7 @@ impl StateSet {
     /// (M64/T64.15, `docs/lss-selectors-decision.md` §7): the chosen row of
     /// a `Repeat` (its `current`). Held only on an arena's template root,
     /// in the walks that resolve the arena's row looks
-    /// ([`RowLooks`](crate::arena::RowLooks)), so a rule naming it styles no
+    /// (`arena::RowLooks`, with `alloc`), so a rule naming it styles no
     /// main-table node and no row's style; it gives the row its look.
     pub const SELECTED: StateSet = StateSet(1024);
     /// The row states, `:hovered` and `:selected`: what a rule on a row
