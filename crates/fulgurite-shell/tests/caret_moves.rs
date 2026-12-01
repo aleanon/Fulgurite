@@ -206,3 +206,63 @@ fn a_shift_click_during_a_composition_leaves_no_anchor_past_the_end() {
         assert_eq!(text(&h, wid), "x", "#{wid}: the press did not commit the composition before selecting it");
     }
 }
+
+// ---------------------------------------------------------------------
+// **R-h-text-2: Up/Down between an edit and the layout that reshapes
+// it.** `TextArea::move_line` picks a byte from the clusters, and only
+// layout refreshes those. Input is queued and drained in one pump, so
+// 'z', Down, 'q' arriving in one frame moved the caret by offsets taken
+// from the text before the 'z': on "ab\né" with the caret at 0, Down
+// landed on the old end, 5, which is inside the 'é' of "zab\né", and the
+// 'q' panicked on `is_char_boundary`.
+// ---------------------------------------------------------------------
+
+#[derive(StaticTree, Default)]
+#[widget(column)]
+struct AreaUi {
+    #[widget_id("area")]
+    area: TextArea<String>,
+}
+
+#[derive(DeriveApp, Default)]
+struct AreaApp {
+    #[tree]
+    ui: AreaUi,
+}
+
+fn area_host(text: &str) -> Host<AreaApp> {
+    let mut app = AreaApp::default();
+    app.ui.area = TextArea::new(text);
+    let mut h: Host<AreaApp> = Host::new(app, 400, 300);
+    h.pump_with(&mut PerChar);
+    let i = fulgurite::style::index_of_wid(<AreaUi as Widget>::SUB_TABLE, "area").unwrap();
+    let s = h.states[i];
+    h.click(s.pos.x + 20.0, s.pos.y + 20.0);
+    h.pump_with(&mut PerChar);
+    assert_eq!(h.input.focus.map(|f| f as usize), Some(i), "setup: the click did not focus the area");
+    h
+}
+
+#[test]
+fn up_and_down_after_an_edit_in_the_same_frame_land_on_the_new_text() {
+    let mut h = area_host("ab\n\u{e9}");
+    h.post(Event::Modifiers(Mods::CTRL));
+    h.post(Event::Key { key: Key::Home, down: true });
+    h.post(Event::Key { key: Key::Home, down: false });
+    h.post(Event::Modifiers(Mods::NONE));
+    h.pump_with(&mut PerChar);
+    assert_eq!(h.app.ui.area.caret(), 0, "setup: Ctrl+Home did not put the caret at 0");
+    let p = panics(|| {
+        h.post(Event::Text { ch: 'z' });
+        h.post(Event::Key { key: Key::Down, down: true });
+        h.post(Event::Key { key: Key::Down, down: false });
+        h.post(Event::Text { ch: 'q' });
+        h.pump_with(&mut PerChar);
+    });
+    let (t, c) = (h.app.ui.area.as_str().to_string(), h.app.ui.area.caret());
+    println!("'z', Down, 'q' in one frame: panic {p:?}, text {t:?}, caret {c}");
+    assert_eq!(p, None, "Down read clusters of the text before the edit");
+    // "zab" has the caret at column 1 after the 'z'; Down keeps the
+    // column on the next line, past "é", so the 'q' follows it.
+    assert_eq!(t, "zab\n\u{e9}q", "Down did not land on the next line of the new text");
+}

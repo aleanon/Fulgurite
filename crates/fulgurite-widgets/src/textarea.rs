@@ -431,7 +431,19 @@ impl<S: TextBuffer> TextArea<S> {
     /// not byte steps: the answer is "the cluster on that line whose x
     /// is nearest mine", which only exists because the shaping seam
     /// reports [`Cluster::line`] (T7.2b).
+    ///
+    /// **Only from clusters of the text as it is** (M94/T94.2,
+    /// R-h-text-2): they are refreshed by layout, and an edit earlier in
+    /// the same pump leaves the old ones in place (`shaped_key` is `None`
+    /// until the next layout). Input is drained a frame at a time, so
+    /// 'z', Down, 'q' in one frame took Down's offset from the text
+    /// before the 'z' and put the caret inside a character. Until the
+    /// text is reshaped, the move is by `\n`-delimited line and
+    /// character column (`move_line_logical`).
     pub fn move_line(&mut self, delta: i32) -> bool {
+        if self.shaped_key.is_none() {
+            return self.move_line_logical(delta);
+        }
         let Some(here) = self.cluster_at(self.caret) else { return false };
         let want = here.line as i32 + delta;
         if want < 0 {
@@ -455,6 +467,38 @@ impl<S: TextBuffer> TextArea<S> {
             }
             _ => false,
         }
+    }
+
+    /// Up or Down with no fresh clusters to read (M94/T94.2,
+    /// R-h-text-2): to the `\n`-delimited line `delta` away, at the
+    /// caret's column counted in characters, or that line's end if it is
+    /// shorter, snapped down to a grapheme boundary. The text's own
+    /// lines, not the wrap's, since a wrap is what the clusters would
+    /// have said. Never slices: every offset comes from `get`, which the
+    /// leaf tier needs (`crate::edit`'s module note).
+    fn move_line_logical(&mut self, delta: i32) -> bool {
+        let t = self.text.as_ref();
+        let caret = self.caret.min(t.len());
+        let before = t.get(..caret).unwrap_or("");
+        let mut start = before.rfind('\n').map_or(0, |k| k + 1);
+        let col = t.get(start..caret).map_or(0, |l| l.chars().count());
+        for _ in 0..delta.unsigned_abs() {
+            start = if delta < 0 {
+                if start == 0 {
+                    return false;
+                }
+                t.get(..start - 1).unwrap_or("").rfind('\n').map_or(0, |k| k + 1)
+            } else {
+                match t.get(start..).and_then(|r| r.find('\n')) {
+                    Some(k) => start + k + 1,
+                    None => return false,
+                }
+            };
+        }
+        let line = t.get(start..).map_or("", |r| r.split('\n').next().unwrap_or(""));
+        let at = start + line.char_indices().nth(col).map_or(line.len(), |(b, _)| b);
+        let at = crate::edit::floor_boundary(t, at);
+        self.move_to(at)
     }
 
     /// To the start of the caret's line — M57/B8. Home and End were
