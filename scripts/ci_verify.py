@@ -15,6 +15,9 @@ scripts/ci.sh writes, and refuses, by name:
     recorded it dropping) are named in the refusal, and printed on an
     accepted one; a record from before T94.14 has no such field.
 
+The variables `ci.sh` cleared from the shell it started in (T95.13) are
+printed on a green record; a record from before it has none.
+
 `<sha>.only.json` (an `--only` run) is never read: a partial run is not
 a record of the gate set.
 
@@ -72,6 +75,11 @@ def main() -> int:
         if s["status"] == "skip":
             print(f"ci-verify {sha[:12]}: accepted skip: {s['name']}"
                   + (": " + "; ".join(s["skips"]) if s.get("skips") else ""))
+    # T95.13: what the run cleared from the shell it was started in. A record
+    # from before it has no such field.
+    if rec.get("cleared_env"):
+        print(f"ci-verify {short}: the run cleared, and so did not narrow by: "
+              + " ".join(rec["cleared_env"]))
     print(f"ci-verify {short}: green -- {len(steps)} steps, 0 failed, {nskip} skipped, tree clean, "
           f"{rec.get('seconds', '?')} s on {rec.get('host', '?')} at {rec.get('date', '?')}")
     return 0

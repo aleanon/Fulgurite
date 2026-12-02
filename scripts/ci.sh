@@ -46,7 +46,8 @@
 #      `--only` run writes `<sha>.only.json`, which ci-verify ignores): each
 #      step's name, status, exit code, seconds and `skips` (the lines its
 #      skip record held; a record from before T94.14 has none); the capabilities the
-#      probe found; FULGURITE_ALLOW_SKIP; the port range; the tree check. And
+#      probe found; FULGURITE_ALLOW_SKIP; the port range; the variables
+#      cleared before the steps (`cleared_env`, T95.13); the tree check. And
 #      one line for the closing commit's body:
 #
 #        ci <sha>: S steps, F failed, K skipped, tree clean
@@ -64,10 +65,91 @@
 # recipes name `target/...` paths, and the worktree's own target/ is the
 # warm cache this design depends on.
 #
+# **Every other variable a gate reads as a knob is cleared before the
+# first step** (M95/T95.13, R-i-gates-2): CLEAR_PREFIXES and CLEAR_NAMES
+# below. An inherited FULGURITE_DRIVE_LEGS ran one widget-drive leg of
+# six, SELFTEST_ONLY one plant of a hundred, FULGURITE_FIRMWARE_PROFILE
+# turned every `.text` ceiling into NOT JUDGED -- and the record called
+# each a pass. A recipe that wants one sets it itself, so clearing only
+# restores the gate set the justfile names. What was cleared is printed
+# and recorded (`cleared_env`), so a run from a narrowed shell says so.
+# scripts/check_ci_env.sh (`just static`) holds the lists to every
+# variable a script, the justfile or a test reads with a default: a new
+# knob is cleared here, or kept with its reason, or the check is red.
+#
 # Logs: target/ci/logs/<sha>/<step>.log in the invoking checkout.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+
+# --- 0. inherited variables that narrow a gate (T95.13) -----------------------
+# One entry per line: scripts/check_ci_env.sh reads these three arrays.
+CLEAR_PREFIXES=(
+    FULGURITE_
+    CONSUMERS_
+    COMPARE_
+    MOBILE_
+    WRAPPER_TABLES_
+    HOT_WINDOW_
+    SHADER_DRIVE_
+    LIVE_GATE_
+    K64_6_
+    VELLO_
+    CARGO_PROFILE_
+    CARGO_BUILD_
+)
+CLEAR_NAMES=(
+    SELFTEST_ONLY
+    DRIVER_TWINS_BOUND
+    MINIMAL_SIZE_BY_CRATE
+    SHELL_DEBUG_ASSERTIONS_CONFIG
+    FITTED_MIN
+    HIDDEN_MIN
+    LIVE_LOGS
+    STEP_TIMEOUT
+    SETTLE
+    BOOT_TIMEOUT
+    INSTANCE_RACE_CHILD
+    GRID_LOOP
+    GPU_COSTS_BLITS
+    BENCH_N
+    BENCH_ONLY
+    CRIT_ARGS
+    ITERS
+    NS
+    RUNS
+    RUNS_FOREIGN
+    SAMPLES
+    SMOKE_N
+    SIB
+    DIAG
+    FW_ROW
+    LUMEN_OBS
+    LUMEN_ROOT
+    MEASURE_ON_CARD
+    NVIDIA_SMI
+    FF_ADB
+    RUSTFLAGS
+    RUSTDOCFLAGS
+    CARGO_ENCODED_RUSTFLAGS
+    RUSTUP_TOOLCHAIN
+)
+# Kept, and recorded: what this run was told.
+CLEAR_KEEP=(
+    FULGURITE_ALLOW_SKIP
+    FULGURITE_LIVE_PORT_RANGE
+    CI_STEP_TIMEOUT
+)
+cleared=()
+while IFS= read -r v; do
+    printf '%s\n' "${CLEAR_KEEP[@]}" | grep -qxF -- "$v" && continue
+    hit=0
+    printf '%s\n' "${CLEAR_NAMES[@]}" | grep -qxF -- "$v" && hit=1
+    for p in "${CLEAR_PREFIXES[@]}"; do [[ $v == "$p"* ]] && hit=1; done
+    [ "$hit" = 1 ] || continue
+    cleared+=("$v=${!v}")
+    unset "$v"
+done < <(compgen -e)
 
 # Steps that `check` does not reach, and why each is ci-only:
 #   test-crates     nine feature graphs, one per library (M43/T43.6, §2.3)
@@ -148,6 +230,12 @@ fi
 
 echo "ci $short: ${#steps[@]} steps in $WT${only:+ (--only $only)}"
 echo "ci: DISPLAY=${DISPLAY:-<unset>} FULGURITE_LIVE_PORT_RANGE=${FULGURITE_LIVE_PORT_RANGE:-<unset>} FULGURITE_ALLOW_SKIP=${FULGURITE_ALLOW_SKIP:-<unset>}"
+if [ "${#cleared[@]}" -gt 0 ]; then
+    echo "ci: cleared ${#cleared[@]} inherited variable(s) that narrow gates (T95.13): ${cleared[*]}"
+else
+    echo "ci: cleared 0 inherited variables that narrow gates"
+fi
+printf '%s\n' "${cleared[@]}" > "$LOGS/cleared-env.txt"
 t_all=$(date +%s)
 : > "$LOGS/steps.tsv"
 nfail=0; nskip=0
@@ -222,6 +310,8 @@ for line in open(os.path.join(logs, "steps.tsv")):
                   "skips": why.split("|") if why else []})
 probe = os.path.join(logs, "probe.log")
 caps = [l.strip() for l in open(probe)] if os.path.exists(probe) else []
+ce = os.path.join(logs, "cleared-env.txt")
+cleared = [l.rstrip("\n") for l in open(ce) if l.strip()] if os.path.exists(ce) else []
 tc = os.path.join(logs, "tree-changes.txt")
 changes = [l.rstrip("\n") for l in open(tc)] if os.path.exists(tc) else []
 allow = os.environ.get("FULGURITE_ALLOW_SKIP") == "1"
@@ -232,7 +322,7 @@ rec = {
     "sha": sha, "date": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "host": socket.gethostname(),
     "only": only.split(",") if only else None, "allow_skip": allow,
     "display": os.environ.get("DISPLAY"), "port_range": os.environ.get("FULGURITE_LIVE_PORT_RANGE"),
-    "capabilities": caps, "steps": steps, "failed": failed, "skipped": skipped,
+    "cleared_env": cleared, "capabilities": caps, "steps": steps, "failed": failed, "skipped": skipped,
     "tree_clean": not changes, "tree_changes": changes, "seconds": int(total), "green": green,
 }
 json.dump(rec, open(out, "w"), indent=1)

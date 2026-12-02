@@ -1309,6 +1309,15 @@ original wording.
   writes to the file FULGURITE_SKIP_RECORD names for the step, and the record keeps it.)*
 - **An `--only` run writes `<sha>.only.json`**, which `ci-verify` never
   reads, so a partial run cannot replace or pass for a full record.
+- **An inherited variable narrowed a gate, and the record called it a
+  pass** (M95/T95.13, R-i-gates-2). `ci.sh` cleared only CARGO_TARGET_DIR,
+  so an exported FULGURITE_DRIVE_LEGS ran one widget-drive leg of six and
+  SELFTEST_ONLY one plant of a hundred. Every variable a gate reads with a
+  default is now cleared before the first step (its CLEAR_PREFIXES and
+  CLEAR_NAMES), or kept and recorded (CLEAR_KEEP: FULGURITE_ALLOW_SKIP,
+  the port range, CI_STEP_TIMEOUT); the record's `cleared_env` names what
+  was cleared, and `scripts/check_ci_env.sh` in `just static` refuses a
+  knob the lists miss.
 - **The bench lock is not under `target/`.** One file per worktree's
   `target/` serialises nothing across worktrees, and that is where the
   parallel work is. It lives at `<git common dir>/fulgurite-bench.lock`,
