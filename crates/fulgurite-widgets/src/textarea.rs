@@ -1124,7 +1124,13 @@ impl<S: TextBuffer> Node for TextArea<S> {
         let inner = [r[0] + pl, r[1] + pt, r[2] - pr, r[3] - pb];
         // The run may be taller than the box; the clip is what keeps it
         // inside, as a scroller's content is (A1, one widget down).
-        out.push_clip(inner);
+        // **Across, it runs the caret's width into the right padding**
+        // (M95/T95.5, R-i-text-5, `TextInput`'s M80/T80.5 twin): a line
+        // that fills the wrap width puts the caret's x on the padded box's
+        // edge, and a clip ending there hid the caret on the keystroke
+        // that filled the line.
+        let caret_w = crate::input::CARET_W;
+        out.push_clip([inner[0], inner[1], (inner[2] + caret_w).min(r[2]), inner[3]]);
         self.paint_lines(inner, s, out);
         // The selection, behind the run — same rule as `TextInput`: a
         // highlight painted after the glyphs would hide them.
@@ -1143,9 +1149,11 @@ impl<S: TextBuffer> Node for TextArea<S> {
         }
         if s.focused {
             let (cx, cy) = self.caret_at();
-            let x = inner[0] + cx;
+            // With less right padding than the caret is wide, the end
+            // caret is drawn against the box's edge rather than past it.
+            let x = (inner[0] + cx).min(r[2] - caret_w).max(inner[0]);
             let top = inner[1] + cy - self.scroll;
-            out.rect([x, top, x + 1.0, top + self.line_h], self.caret_color.unwrap_or(s.fg));
+            out.rect([x, top, x + caret_w, top + self.line_h], self.caret_color.unwrap_or(s.fg));
         }
         out.pop_clip();
     }
@@ -1330,9 +1338,12 @@ impl<S: TextBuffer> Node for TextArea<S> {
         let s = st.get(i)?;
         let (pl, pt, _, _) = s.pad;
         let (cx, cy) = self.caret_at();
-        let x = s.pos.x + pl + cx;
+        // Where `paint` draws it, held against the box's right edge the
+        // same way (M95/T95.5).
+        let w = crate::input::CARET_W;
+        let x = (s.pos.x + pl + cx).min(s.pos.x + s.size.w - w).max(s.pos.x + pl);
         let top = s.pos.y + pt + cy - self.scroll;
-        Some([x, top, x + 1.0, top + self.line_h])
+        Some([x, top, x + w, top + self.line_h])
     }
 
     fn node(&self, _i: usize) -> &dyn Node {
