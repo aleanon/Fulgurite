@@ -910,6 +910,35 @@ enum Overflow {
     ImageSide(u32),
 }
 
+impl Overflow {
+    /// Which overflow a frame answers when it met several — M94/T94.10
+    /// (R-h-gpu-1). Every kind but `Image` is answered by growing an
+    /// atlas, so it outranks a set of images that does not fit; a glyph
+    /// overflow outranks a path one, and a wider image a narrower one
+    /// (growing for it holds both).
+    fn rank(self) -> (u8, u32) {
+        match self {
+            Overflow::Glyph => (4, 0),
+            Overflow::Path => (3, 0),
+            Overflow::ImageSide(side) => (2, side),
+            Overflow::Image => (1, 0),
+        }
+    }
+
+    /// Keep `o` in `held` if it outranks what `held` has — the one rule,
+    /// inside a region's walk and across a frame's regions alike. Until
+    /// T94.10 the walk kept the *last* overflow unless the held one was a
+    /// glyph's, so a set of images that did not fit erased an earlier
+    /// image wider than the atlas, or an earlier path overflow: the atlas
+    /// that growing would have fixed was never grown, and those images or
+    /// path tiles stayed missing on every frame.
+    fn keep(held: &mut Result<(), Overflow>, o: Overflow) {
+        if held.as_ref().err().is_none_or(|h| o.rank() > h.rank()) {
+            *held = Err(o);
+        }
+    }
+}
+
 /// **The device this renderer drew with is gone** — M92/T92.80
 /// (R-g-gpu-2): wgpu's device-lost callback ran, or its uncaptured-error
 /// handler did (an out-of-memory or validation error outside any scope,
@@ -2063,22 +2092,12 @@ impl Gpu {
                 // R-wgpu-2). A give-up submits this build, and a region
                 // left out of it was neither cleared nor drawn while its
                 // damage was consumed, so the window kept its stale
-                // pixels. A glyph overflow outranks an image one, as
-                // inside `collect`, and one image too large for the image
-                // atlas outranks a set that does not fit: each is what
-                // growing an atlas answers.
+                // pixels. The regions' overflows are ranked as each
+                // region's are inside `collect` ([`Overflow::keep`]): what
+                // growing an atlas answers outranks what it does not.
                 let text = fulgurite::display::lend_text(lent.as_deref_mut());
                 if let Err(o) = self.collect(list, Some(r), fr, app, text) {
-                    let rank = |o: &Result<(), Overflow>| match o {
-                        Err(Overflow::Glyph) => 4,
-                        Err(Overflow::Path) => 3,
-                        Err(Overflow::ImageSide(_)) => 2,
-                        Err(Overflow::Image) => 1,
-                        Ok(()) => 0,
-                    };
-                    if rank(&Err(o)) > rank(&outcome) {
-                        outcome = Err(o);
-                    }
+                    Overflow::keep(&mut outcome, o);
                 }
             }
             let overflow = match outcome {
@@ -2552,7 +2571,7 @@ impl Gpu {
                                 .glyphs(f, rect, s, *size, *weight, *line_height, *look, *color, clip, placed, out)
                                 .is_err()
                             {
-                                result = Err(Overflow::Glyph);
+                                Overflow::keep(&mut result, Overflow::Glyph);
                             }
                         }
                         None => blocks(rect, s, *size, *color, clip, out),
@@ -2578,13 +2597,11 @@ impl Gpu {
                         // A missing asset draws nothing rather than
                         // taking the frame down.
                         Ok(None) => {}
-                        // A glyph overflow already held is kept; any
-                        // other is replaced by this one.
-                        Err(o) => {
-                            if result != Err(Overflow::Glyph) {
-                                result = Err(o);
-                            }
-                        }
+                        // Ranked, not last-wins (M94/T94.10, R-h-gpu-1):
+                        // a set that does not fit must not erase an
+                        // earlier image wider than the atlas, or an
+                        // earlier path overflow.
+                        Err(o) => Overflow::keep(&mut result, o),
                     }
                 }
                 // **Masks in the path atlas** (M82/T82.6; the glyph
@@ -2605,9 +2622,7 @@ impl Gpu {
                             continue;
                         }
                         if let Err(o) = self.path_mask(els, *rect, area, paint, cover, path, out) {
-                            if result != Err(Overflow::Glyph) {
-                                result = Err(o);
-                            }
+                            Overflow::keep(&mut result, o);
                         }
                     }
                 }

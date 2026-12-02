@@ -496,6 +496,21 @@ already exceptional.
 > image give-up line names the image atlas's fixed edge, not the
 > device's limit.
 >
+> **A frame's overflows are ranked, not last-wins** (M94/T94.10,
+> R-h-gpu-1, 2026-12-02). Inside `collect` a later image or path
+> overflow replaced an earlier one unless that was a glyph's, so a set of
+> images that does not fit erased an earlier image wider than the atlas:
+> a 1000², a 1500 × 10 and a 1000² drawn in that order gave up on every
+> frame (the 1000² green and the strip the page colour, image atlas 1024²,
+> growths 0, give-ups 1, 2, 3), where order [2, 1, 3] grew to 2048² and
+> drew all three. The path variant left 14 of 25 tile probes of a
+> 1200² filled path undrawn under two 600² images that cannot fit
+> (path atlas 1024², growths 0). Now `Overflow::keep` ranks every
+> overflow the same way, in a region and across regions: both orders
+> draw all three at 2048² with no give-up, and the path atlas grows to
+> 2048² with every tile drawn while the images still give up
+> (`tests/image_frames.rs`; the RTX 4070 and lavapipe read the same).
+>
 > **`app.perf` reports it** as `atlas_give_ups` (the newest frame's
 > running count; `null` from the software canvas), since M48/T48.3 made
 > `app.perf` carry measured frames at all. `just gpu-parity`'s live leg

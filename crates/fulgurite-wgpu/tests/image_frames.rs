@@ -482,3 +482,106 @@ fn an_image_larger_than_the_atlas_is_drawn_on_both_backends() {
     assert_eq!(gp[..3], [PAGE.0, PAGE.1, PAGE.2], "an image past the device's limit was drawn on the GPU");
     assert_eq!((after.growths, after.give_ups), (s.growths, s.give_ups), "an image past the device's limit grew or gave up");
 }
+
+/// The review's three images: a 1000² red, a 1500 × 10 blue strip wider
+/// than the 1024² image atlas, and a 1000² green that fits an atlas only
+/// once it has grown.
+fn wide_strip() -> Flat {
+    Flat::new(&[(1, 1000, 1000, RED), (2, 1500, 10, BLUE), (3, 1000, 1000, GREEN)])
+}
+
+/// **The image atlas grows for an image wider than it, whatever the
+/// paint order** — M94/T94.10 (R-h-gpu-1, `docs/results-review-282f4ac4.md`;
+/// ported from `target/review-probes/gpu/probe`). Inside `collect` a later
+/// image overflow replaced an earlier one unless the earlier was a glyph
+/// overflow, so an `Image` overflow (a set that does not fit) erased an
+/// earlier `ImageSide` (one image wider than the atlas, which growing
+/// answers): the atlas was reset at its old edge, the set overflowed
+/// again, and the frame gave up — and every frame after it, through the
+/// `futile` branch. Order [2, 1, 3] grew and drew all three. Three frames
+/// each, at full damage; both orders must draw every image and give up
+/// none.
+#[test]
+fn an_image_wider_than_the_atlas_grows_it_in_any_paint_order() {
+    const W: u32 = 400;
+    const H: u32 = 300;
+    let full = [0.0, 0.0, W as f32, H as f32];
+    let mut wrong = Vec::new();
+    for order in [[1u32, 2, 3], [2, 1, 3]] {
+        let Some(mut g) = gpu(W, H) else { return };
+        g.set_images(Box::new(wide_strip()));
+        let mut l = DisplayList::new();
+        for id in order {
+            let rect = match id {
+                1 => [0.0, 0.0, 100.0, 100.0],
+                2 => [0.0, 150.0, 300.0, 160.0],
+                _ => [200.0, 0.0, 300.0, 100.0],
+            };
+            l.image(rect, ImageId(id), WHITE, 0);
+        }
+        for frame in 0..3 {
+            g.draw(&l, None, Some((PAGE, full)));
+            let img = g.read_rgba();
+            let s = g.atlas_stats();
+            let got = [px(&img, W, 50, 50), px(&img, W, 150, 155), px(&img, W, 250, 50)];
+            println!(
+                "order {order:?} frame {frame}: id1 {:?} id2 {:?} id3 {:?} (want {RED:?} {BLUE:?} {GREEN:?}); \
+                 image atlas {}² (want 2048²), growths {}, give_ups {} (want 0)",
+                got[0], got[1], got[2], s.image_size, s.growths, s.give_ups
+            );
+            if got != [RED, BLUE, GREEN] || s.give_ups != 0 || s.image_size != 2048 {
+                wrong.push((order, frame, got, s.give_ups, s.image_size));
+            }
+        }
+    }
+    println!("wrong frames {} / 6 (bound 0)", wrong.len());
+    assert!(wrong.is_empty(), "an image wider than the atlas was not grown for in every order: {wrong:?}");
+}
+
+/// **A path-atlas overflow is not erased by a later image overflow** —
+/// M94/T94.10, R-h-gpu-1's path variant. A filled path over 25 path tiles
+/// overflows an empty 1024² path atlas (16 tiles), which growing answers;
+/// two 600² images after it in paint order overflow the image atlas
+/// together, which nothing answers. Until T94.10 the image overflow
+/// replaced the path one inside `collect`, so the path atlas was neither
+/// reset nor grown and the path's last tiles were never drawn, on every
+/// frame. The images still give up (that set cannot fit), and the path
+/// must be whole.
+#[test]
+fn a_path_overflow_followed_by_an_image_one_still_grows_the_path_atlas() {
+    use fulgurite::display::{PathEl, PathPaint, AFFINE_IDENTITY};
+    use fulgurite::Point;
+    const W: u32 = 1200;
+    let Some(mut g) = gpu(W, W) else { return };
+    g.set_images(Box::new(TwoLarge::new()));
+    let p = |x: f32, y: f32| Point { x, y };
+    let navy = Color(0, 0, 200, 255);
+    let mut l = DisplayList::new();
+    let els = [PathEl::Move(p(0.0, 0.0)), PathEl::Line(p(1200.0, 0.0)), PathEl::Line(p(1200.0, 1200.0)), PathEl::Line(p(0.0, 1200.0)), PathEl::Close];
+    l.path(&els, AFFINE_IDENTITY, PathPaint { fill: navy, stroke: Color(0, 0, 0, 0), width: 0.0 });
+    l.image([0.0, 0.0, 25.0, 50.0], ImageId(1), WHITE, 0);
+    l.image([25.0, 0.0, 50.0, 50.0], ImageId(2), WHITE, 0);
+    let full = [0.0, 0.0, W as f32, W as f32];
+    let mut missing = 0;
+    for frame in 0..2 {
+        g.draw(&l, None, Some((PAGE, full)));
+        let img = g.read_rgba();
+        let s = g.atlas_stats();
+        // One probe at the centre of every 256-px tile past the images.
+        let mut page = 0;
+        for ty in 0..5u32 {
+            for tx in 0..5u32 {
+                let (x, y) = ((tx * 256 + 128).min(W - 1), (ty * 256 + 128).min(W - 1));
+                page += (px(&img, W, x, y) != [0, 0, 200, 255]) as usize;
+            }
+        }
+        println!(
+            "frame {frame}: path tiles not drawn {page} / 25 (want 0); path atlas {}² (want 2048²), \
+             path_resets {}, growths {}, give_ups {} (want >= 1: the images cannot fit)",
+            s.path_size, s.path_resets, s.growths, s.give_ups
+        );
+        assert!(s.give_ups >= 1, "setup: the two images fit, so the frame did not overflow the image atlas: {s:?}");
+        missing += page;
+    }
+    assert_eq!(missing, 0, "a path atlas overflow erased by a later image overflow left {missing} tile probes undrawn");
+}
