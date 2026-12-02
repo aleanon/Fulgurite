@@ -1306,6 +1306,28 @@ found" section rather than silently replacing itself.
     fixed, 2 measured, 1 not reproduced, 1 open (R-h-platform-2, no Mac).
     Owner questions pending: D6, D7, R-h-close-35, R-h-embedded-1.
 
+- **M95 — `docs/plan-review-fixes-7536906f.md`** (T95.0–T95.27): the
+  fixes for **`docs/results-review-7536906f.md`** ("R4"), the fourth
+  whole-repository review, run at M94's close (2026-12-02; ten reviewers
+  who could probe, a skeptic each, a critic). **50 findings: 1 S0, 6 S2, 33
+  S3, 10 S4**, 41 shown by a probe. M94's fixes held but six siblings it
+  reopens or narrows, one a regression from T94.22.
+  - **The S0:** composing with an input method over a selection records a
+    reversed range, and the next preedit panics (`TextInput`, `TextArea`).
+  - **The largest cause again:** a fix carried to one mechanism or widget
+    and not its twin (about 14 findings), so the plan makes a sibling sweep
+    part of every task; and judges every instruction-count kill rule
+    against a placement control, after M94d found an inert change moving
+    unrelated arms by 140k instructions.
+  - **Groups:** M95a user-facing defects (T95.0–T95.7); M95b revealing a
+    node inside its scroller, with a kill rule (T95.8–T95.11); M95c gates,
+    the agent's locator and doc drift (T95.12–T95.20), beside M95a; M95d
+    costs and GPU precision, each with a kill rule (T95.21–T95.27).
+  - **Questions Q1–Q8 are open** (§4), with M94's pending ones (D6, D7,
+    R-h-close-35, R-h-embedded-1, R-h-close-48 and four smaller ones).
+    `python3 scripts/check_review_ledger.py m95` holds its ledger. Nothing
+    is built.
+
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
 `fulgurite_agent::harness::TestApp`) and T12.2 (golden images with a
