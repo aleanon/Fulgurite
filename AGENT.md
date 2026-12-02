@@ -1328,6 +1328,12 @@ found" section rather than silently replacing itself.
     judged on a 100-node tree, T95.29).
     `python3 scripts/check_review_ledger.py m95` holds its ledger. **T95.0
     (the S0) landed alone on `just ci-verify deadec0e` green**, per Q1.
+    **M95a DONE 2026-12-02: `just ci-verify 0307f2d0` green** (38 steps, 0
+    failed, 0 skipped) on its first run: 20 findings fixed (R-i-close-1..6
+    found on the way), and M94's R-h-close-35 (the clip-context fix, +0.32%
+    of a `grid` frame against a placement control) and R-h-embedded-1 (a
+    100-node tree, 23,992 B of 24,576) closed. API breaks: `failure_frame`
+    takes a scale; `TextBuffer::room()` is required. M95c is next.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

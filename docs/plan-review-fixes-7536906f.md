@@ -13,7 +13,8 @@
 > **T95.5–T95.7, T95.28 and T95.29 are built** (2026-12-02,
 > `e4c5315b`..`0ef12425`): eight findings fixed, three more filed and
 > fixed (R-i-close-4 to -6), and M94's two decided leftovers shipped.
-> **M95a is built and awaits its `just ci-verify`.**
+> **M95a DONE 2026-12-02: `just ci-verify 0307f2d0` green** (38 steps, 0
+> failed, 0 skipped), on its first run.
 
 ## 0. Where it stands
 
