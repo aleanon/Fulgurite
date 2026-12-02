@@ -61,6 +61,14 @@ fixed, one commit each, each red first, and five found on the way
 (R-h-close-30..34), the panic screen's among them built on a recommended
 answer the owner has not given (D7, `b39d04b3`, revertible alone).
 
+**M94d's first batch, the rendering findings, built 2026-12-02**
+(`44d10590`..`7af004dd`, on `review-26ff183`). Six of seven fixed, one
+commit each, each red first: R-h-close-36 and -50 to -54. **R-h-close-35
+is `measured`**: its fix is built and green and fires the kill rule (a
+clip context signed into every recorded command costs `retain` 2.10% of
+its instructions), so it waits on the owner (§6). Two defects outside the
+batch were seen and are reported, not filed (§6).
+
 ## 0. Where it stands
 
 - **The review built nothing.** Its probes are under `target/review-probes/`
@@ -619,6 +627,64 @@ Each task records here where the plan was wrong.
   combo box's focusable parts to the control's name and not every
   control's: a video's play button is named "Play", rightly.
 
+- **T94.24 (R-h-close-35): every correct fix is per-command work, so the
+  kill rule fires.** A command's hash says what it draws and not which
+  clips it is drawn under, so the fix signs each recorded command with
+  its clip context (a fold per push and pop, an `xor` per command, 0
+  under no clip so an unclipped hash is unchanged). Built, it is green:
+  the four minimal cases 1,400/1,400/1,416/0 px to 0, the property sweep
+  7 (`Incremental`) and 141 (`Streaming<64>`) of 2,000 sessions to 0. On
+  instruction counts (`setarch -R taskset -c 2 perf stat`), `retain`
+  read 57,546,046,629 to 051,632 at the base and 59,117,9xx,xxx (+2.73%)
+  with the fix; with the push/pop bookkeeping trimmed, 58,756,15x,xxx
+  (+2.10%); `grid` +20.4M (+0.33%) either way, against a spread of
+  23,194. The `retain` arm records about 120M commands, so no form that
+  touches each command can stay inside a 5,003-instruction spread. Not
+  committed; the fix and its test are
+  `target/review-probes/m94d-retain/fix-r-h-close-35.patch`. **For the
+  owner:** ship it at +0.33% of a full `grid` frame, or keep the S2 open
+  as measured.
+- **T94.24 (R-h-close-51): the root-free step cost the desktop 3.6% to
+  5.6%.** Three forms of a step decided on the squared distance were
+  measured on `raster_rows cards` (120 shadowed cards; base spread 64
+  instructions over ten runs): +4.58%, +5.62% and +3.56%, each firing. The
+  shipped fix leaves the desktop's code as it was and gives the device the
+  root IEEE rounds (`Math::sqrt_rounded`), which is `f32::sqrt` to the
+  bit: the desktop read 3,997,393,786 and 789, inside the base's spread.
+  The finding's 4-level line was R-h-close-52's cull (a line at
+  x = -0.45, its `width / 2` box left of column 0): 4 levels with only
+  the canvas's cull put back, none with the fix. 7 of 30,000 random
+  lists still differ by one level (rounded rects, rings, a line), which
+  the device crate's rustdoc and `docs/seams-decision.md` now say.
+- **T94.24 (R-h-close-53): the real-glyph tests never saw R1-F8.** Their
+  doc said a glyph blit truncating a fractional far edge would show
+  there. R1-F8's own injection (`blit_glyph`'s far edges by `as i64`)
+  left both green, and left `partial_text_edge.rs`, the gate that owns
+  R1-F8, green too: since M57/D6 the surface snaps a region outward
+  before the blit sees it, so the blit's `ceil` decides nothing. The
+  comment says what the tests see; the R1-F8 gate's blindness is
+  reported below, not fixed.
+- **T94.24 (R-h-close-36): the per-command arms cannot price a branch
+  nothing runs.** `grid` (no glass) moved +730k and `glass_damage`
+  (blurred panels) -220k under a fix whose changed branch neither
+  executes; a control, the base with `black_box(rect)` in that branch,
+  moved them +140k and +96k. Across builds these arms carry placement,
+  not work (with ASLR off the heap starts after the image). The fix's
+  first form, snapping every panel's source in `Recording::glass`, was
+  green the same and was not kept: a blurred panel's source reaches 4 px
+  past its rect and needs no snap.
+- **Seen, not filed** (for the next round; neither is in this batch):
+  - `partial_text_edge.rs::a_fractional_far_edge_is_redrawn_through_its_last_row`
+    cannot fire on R1-F8: with `blit_glyph`'s `ceil` on both far edges
+    replaced by a truncation (`software.rs`, `blit_glyph`), the file reads
+    2 passed. The blit's clip arrives whole-pixel from `Surface::render`'s
+    snap, so the protection it names is that snap's, not the blit's.
+  - `num::sqrt` is far off on subnormals (1.0e-20 for the root of
+    1e-45, whose root is 3.7e-23): its bit-halving seed assumes a normal
+    exponent, and `sqrt_is_accurate_enough_to_measure_with` sweeps from
+    `f32::MIN_POSITIVE` up. Show it with `num::sqrt(f32::from_bits(1))`
+    against `f32::sqrt`. `sqrt_rounded` scales subnormals first.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -703,8 +769,8 @@ Each task records here where the plan was wrong.
 | R-h-close-32 | S3 | T94.23 | fixed | `5295bd45`; found by M94c's second batch, filed in `4a9726c4`; the edge tests take the committed face, the session case the requirement (§6) |
 | R-h-close-33 | S4 | T94.23 | fixed | `c47bdd40`; found by M94c's second batch, filed in `b733260f`; dated, and `firmware-delta` cited for today's size |
 | R-h-close-34 | S3 | T94.20 | fixed | `d708505c`; found by M94c's second batch, filed in `342846a6` |
-| R-h-close-35 | S2 | T94.24 | open | M94d b1; retain |
-| R-h-close-36 | S3 | T94.24 | open | M94d b1; retain |
+| R-h-close-35 | S2 | T94.24 | measured | M94d b1; the fix is built and green (the clip context signed into every recorded command, 0 of 2,000 sessions on both strategies, from 7 and 141) and fires the kill rule: `retain` +2.10% and `grid` +0.33% of instructions against spreads of 5,003 and 23,194; not committed, kept as `target/review-probes/m94d-retain/fix-r-h-close-35.patch`; owner to decide (§6) |
+| R-h-close-36 | S3 | T94.24 | fixed | `7af004dd`; M94d b1; the bare-rect source grown to whole pixels; 13 and 15 of 2,000 sessions to 0 (§6) |
 | R-h-close-37 | S3 | T94.24 | open | M94d b2; wire |
 | R-h-close-38 | S4 | T94.24 | open | M94d b2; wire |
 | R-h-close-39 | S2 | T94.24 | open | M94d b2; spawn |
@@ -718,9 +784,9 @@ Each task records here where the plan was wrong.
 | R-h-close-47 | S3 | T94.24 | open | M94d b3; reload-session |
 | R-h-close-48 | S4 | T94.24 | open | M94d b3; reload-session |
 | R-h-close-49 | S4 | T94.24 | open | M94d b3; reload-session |
-| R-h-close-50 | S2 | T94.24 | open | M94d b1; raster-device |
-| R-h-close-51 | S3 | T94.24 | open | M94d b1; raster-device |
-| R-h-close-52 | S3 | T94.24 | open | M94d b1; raster-device |
-| R-h-close-53 | S3 | T94.24 | open | M94d b1; raster-device |
-| R-h-close-54 | S3 | T94.24 | open | M94d b1; raster-device |
+| R-h-close-50 | S2 | T94.24 | fixed | `7671f06b`; M94d b1; the GPU held, shown under an injection |
+| R-h-close-51 | S3 | T94.24 | fixed | `ea317add`; M94d b1; `Math::sqrt_rounded`, after three root-free forms fired the kill rule at +3.6% to +5.6% (§6); the line half was R-h-close-52 |
+| R-h-close-52 | S3 | T94.24 | fixed | `7414cc61`; M94d b1; the core's damage ink too, on every backend (GPU shown) |
+| R-h-close-53 | S3 | T94.24 | fixed | `ab2cace9`; M94d b1; the committed face and a glyphs-drawn assertion; the R1-F8 claim corrected (§6) |
+| R-h-close-54 | S3 | T94.24 | fixed | `44d10590`; M94d b1 |
 <!-- ledger:end -->
