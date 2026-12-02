@@ -40,6 +40,14 @@
 > static checks (`check_skip_records.sh`, `check_filtered_tests.sh`) and
 > three build plants hold the gates. M94c and M94d are not built.
 
+**M94c's first batch, T94.19 and T94.20, built 2026-12-02**
+(`8f357bfb`..`57c23d54`, on `review-26ff183`). R-h-widgets-2 to -8,
+R-h-text-5 and R-h-text-7 fixed, one commit each, each red first. One
+found on the way: R-h-close-29 (a menu row's padding default nothing
+reads), which also caught this batch's own R-h-widgets-4 fix making that
+padding read. `veil.rs`'s two default-size geometry tests now hold at a
+styled size too (`57c23d54`, no finding). T94.21–T94.23 are not built.
+
 ## 0. Where it stands
 
 - **The review built nothing.** Its probes are under `target/review-probes/`
@@ -516,6 +524,40 @@ Each task records here where the plan was wrong.
   a planted `RangeSlider::paint` growth read +0 on all six gated lines,
   and +156 B on its own once printed (R-h-close-27).
 
+- **T94.19: R-h-widgets-4 was four widgets.** `Badge`, `Chip` and
+  `Button` measured their text at the whole offer too; they paint it at
+  its measured width, centred, so a long text did not lose a line but
+  started inside the left padding (x 0 against 7, 12 and 14). All four
+  measure in `ops::text_room` now. That reached the menu row, a
+  `Button<_, _, true>` that reads no padding (R-h-close-2), and made its
+  padding narrow the room its label wraps in; the extra item's test
+  caught it, and `Button::label_room` measures a row in its whole box
+  (R-h-close-29).
+- **T94.19: the strips had no padding default to remove.** The extra
+  item named them beside the menu row; their defaults are
+  `Style::default()`'s zero, and so is `DataGrid`'s.
+- **T94.19: R-h-widgets-6 is clipped, not shrunk.** Clipping keeps each
+  title's hit target the size it is drawn; a title past the edge is
+  reached by the keyboard's roving title, and its menu opens clamped to
+  the window.
+- **T94.19: a `PageLabel` sized for `u64::MAX` on every target cost
+  `firmware_data` +214 B**; sized for `usize::MAX` on the target, +32.
+- **T94.20: the review's wheel probe could not have gone green.** It
+  wheeled down (`dy` -60) over an area whose caret, and so its view, is
+  at the end; a fixed area declines that, so the gesture chains. The
+  test wheels to the bottom, asserts the decline, then wheels up. The
+  host's stand-in measurer puts no caret on a line, so the test shapes
+  with the pinned face, and `layout`'s caret-follow had to stop undoing
+  the wheel (`TextArea::wheeled`).
+- **T94.20: the name check read the container.** The new
+  `the_focusable_node_of_a_named_control_carries_the_name` checks every
+  focusable node under a named row: the choosers' trigger field was
+  unnamed like `SearchField`'s and is fixed with it. A `Select`'s menu
+  and a `Menu`'s option list, focusable lists whose rows speak, carry no
+  name and are listed (`UNNAMED_LISTS`); naming them is not this
+  finding's fix. A `Select`'s trigger publishes its current option as
+  its name, not the control's.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -530,17 +572,17 @@ Each task records here where the plan was wrong.
 | R-h-text-2 | S2 | T94.2 | fixed | `5cadf709` |
 | R-h-text-3 | S3 | T94.2 | fixed | `d7f16344`; a wrapped line's Home/End too (§6) |
 | R-h-text-4 | S2 | T94.3 | fixed | `ab02b44c` |
-| R-h-text-5 | S3 | T94.20 | open | |
+| R-h-text-5 | S3 | T94.20 | fixed | `e851738c`; the review's probe wheeled down at the bottom, which the fix rightly declines (§6) |
 | R-h-text-6 | S3 | T94.3 | fixed | `90ae9ce4`; a setter, not the key (§6) |
-| R-h-text-7 | S3 | T94.20 | open | |
+| R-h-text-7 | S3 | T94.20 | fixed | `a110b876`; the choosers' trigger too; two focusable lists stay unnamed, listed (§6) |
 | R-h-widgets-1 | S2 | T94.12 | fixed | gate `6954edf6` (`b7b7bcbc`, `14011c9d`); masks `9c2d9817` (RangeSlider, undeclared), `89d33546` (SplitPane, honoured), `095abf60` (PaneGrid, honoured), `07253b19` (Veil, honoured); 33 of 81 kinds measured before, 79 of 81 after (§6) |
-| R-h-widgets-2 | S3 | T94.19 | open | |
-| R-h-widgets-3 | S3 | T94.19 | open | |
-| R-h-widgets-4 | S3 | T94.19 | open | |
-| R-h-widgets-5 | S3 | T94.19 | open | |
-| R-h-widgets-6 | S3 | T94.19 | open | |
-| R-h-widgets-7 | S3 | T94.19 | open | |
-| R-h-widgets-8 | S4 | T94.19 | open | |
+| R-h-widgets-2 | S3 | T94.19 | fixed | `8f357bfb` |
+| R-h-widgets-3 | S3 | T94.19 | fixed | `86d813a7`; grip, knob span, Up/Down/Page keys, and the a11y step |
+| R-h-widgets-4 | S3 | T94.19 | fixed | `994cfc8e`; `Badge`, `Chip` and `Button` too (§6) |
+| R-h-widgets-5 | S3 | T94.19 | fixed | `05a8cda4` |
+| R-h-widgets-6 | S3 | T94.19 | fixed | `5a299867`; clipped, not shrunk |
+| R-h-widgets-7 | S3 | T94.19 | fixed | `0da68f2c` |
+| R-h-widgets-8 | S4 | T94.19 | fixed | `2460acbc`; `usize::MAX`'s digits on the target |
 | R-h-shell-1 | S2 | T94.7 | fixed | `f597dfb3`; a line ending only for a node that takes text (§6) |
 | R-h-shell-2 | S1 | T94.0 | fixed | `cd72e86d`; D1 |
 | R-h-shell-3 | S2 | T94.8 | fixed | `950eee2c`; the Space accelerator too (§6) |
@@ -594,5 +636,5 @@ Each task records here where the plan was wrong.
 | R-h-close-26 | S3 | T94.17 | fixed | `fe8aa5fa`; found by T94.17's extended sweep, filed in `50d64044`; measured from the frame's rows, nothing written |
 | R-h-close-27 | S3 | T94.15 | fixed | `dba6dbda`; found by M94b's second batch, filed in `b0d96b11` |
 | R-h-close-28 | S3 | T94.13 | fixed | `de9b5a53`; found by T94.13, filed in `b0d96b11`; held by `check_test_counts.sh` |
-| R-h-close-29 | S4 | T94.19 | open | found by M94c's first batch (its extra item); a menu row's dead padding default |
+| R-h-close-29 | S4 | T94.19 | fixed | `67e52aa1`; found by M94c's first batch, filed in `58b44d37`; with 994cfc8e's padding read on a menu row (§6) |
 <!-- ledger:end -->
