@@ -117,7 +117,7 @@ impl Error {
 
 /// Parse `src`. The stylesheet is usable only if the error list is empty.
 pub fn parse(src: &str) -> (Stylesheet, Vec<Error>) {
-    let mut p = Parser { toks: lex(src), pos: 0, errors: Vec::new(), calc_operands: 0, media: 0 };
+    let mut p = Parser { toks: lex(src), pos: 0, errors: Vec::new(), calc_operands: 0, media: 0, fn_depth: 0 };
     let sheet = p.stylesheet();
     (sheet, p.errors)
 }
@@ -131,6 +131,9 @@ struct Parser {
     calc_operands: usize,
     /// The `@media` blocks seen so far, against [`MAX_MEDIA`] (M64/T64.7).
     media: usize,
+    /// The functions open around the value being parsed, against
+    /// [`MAX_FN_DEPTH`] (M95/T95.6).
+    fn_depth: usize,
 }
 
 
@@ -1154,47 +1157,66 @@ impl Parser {
             Tk::Ident(name) => {
                 self.bump();
                 if self.at(&Tk::LParen) && !self.ws_before() {
+                    let open = self.span();
                     self.bump();
-                    let mut args = Vec::new();
-                    let mut ok = true;
-                    // The loop stops wherever `value()` does, `!` included:
-                    // `value()` stops on `!` without consuming it, and a loop
-                    // that did not would ask it again forever, pushing an
-                    // error each time until memory ran out (M91/T91.4,
-                    // R-lss-1). The `!` is then refused by `declaration`.
-                    while !matches!(self.cur(), Tk::RParen | Tk::Semi | Tk::RBrace | Tk::Bang | Tk::Eof) {
-                        let before = self.pos;
-                        match self.value(&format!("`{name}(..)`"), true) {
-                            Some(v) => args.push(v),
-                            None => ok = false,
-                        }
-                        if self.at(&Tk::Comma) {
+                    // **Bounded, as `calc()` is** (M95/T95.6, R-i-style-2):
+                    // the arguments below are parsed by `value()` again.
+                    if self.fn_depth >= MAX_FN_DEPTH {
+                        self.err(open, format!("a function's arguments nest at most {MAX_FN_DEPTH} deep"));
+                        self.skip_to_close_paren();
+                        if self.at(&Tk::RParen) {
                             self.bump();
                         }
-                        // Whatever else `value()` may stop on, every turn
-                        // advances: the same guard the rule and sheet loops
-                        // carry.
-                        if self.pos == before {
-                            let (s, found) = (self.span(), describe(self.cur()));
-                            self.err(s, format!("unexpected {found} in the arguments of `{name}(`"));
-                            self.bump();
-                            ok = false;
-                        }
-                    }
-                    if self.at(&Tk::RParen) {
-                        self.bump();
-                    } else {
-                        let s = self.span();
-                        self.err(s, format!("expected `)` to close `{name}(`"));
                         return Some(None);
                     }
-                    ok.then_some(Value::Function(name, args))
-                } else {
-                    Some(Value::Keyword(name))
+                    self.fn_depth += 1;
+                    let args = self.fn_args(&name);
+                    self.fn_depth -= 1;
+                    return Some(args.map(|args| Value::Function(name, args)));
                 }
+                Some(Value::Keyword(name))
             }
             _ => return None,
         })
+    }
+
+    /// A function's arguments, after its `(`, through its `)`; `None` when
+    /// any is refused (each error already pushed).
+    fn fn_args(&mut self, name: &str) -> Option<Vec<Value>> {
+        let mut args = Vec::new();
+        let mut ok = true;
+        // The loop stops wherever `value()` does, `!` included:
+        // `value()` stops on `!` without consuming it, and a loop
+        // that did not would ask it again forever, pushing an
+        // error each time until memory ran out (M91/T91.4,
+        // R-lss-1). The `!` is then refused by `declaration`.
+        while !matches!(self.cur(), Tk::RParen | Tk::Semi | Tk::RBrace | Tk::Bang | Tk::Eof) {
+            let before = self.pos;
+            match self.value(&format!("`{name}(..)`"), true) {
+                Some(v) => args.push(v),
+                None => ok = false,
+            }
+            if self.at(&Tk::Comma) {
+                self.bump();
+            }
+            // Whatever else `value()` may stop on, every turn
+            // advances: the same guard the rule and sheet loops
+            // carry.
+            if self.pos == before {
+                let (s, found) = (self.span(), describe(self.cur()));
+                self.err(s, format!("unexpected {found} in the arguments of `{name}(`"));
+                self.bump();
+                ok = false;
+            }
+        }
+        if self.at(&Tk::RParen) {
+            self.bump();
+        } else {
+            let s = self.span();
+            self.err(s, format!("expected `)` to close `{name}(`"));
+            return None;
+        }
+        ok.then_some(args)
     }
 }
 
@@ -1317,6 +1339,16 @@ impl Parser {
 /// How deep `calc(..)`'s parentheses may nest (M64/T64.3): each level is a
 /// recursion of the parser.
 pub const MAX_CALC_DEPTH: usize = 16;
+
+/// How deep a function's arguments may nest, `f(g(h(..)))` — M95/T95.6
+/// (R-i-style-2): each level is a recursion of the parser, and the lowering
+/// walks the same depth again. `calc()`'s bound was written for a hostile
+/// file running the recursion out of stack, and a function's arguments
+/// were the same recursion one production away, unbounded: about 5,000
+/// nested `f(` aborted the process, which neither M36's screen nor
+/// `include_lss!` can report. Sixteen is the deepest a real value comes
+/// near times eight (`linear-gradient(.., rgb(..))` is two).
+pub const MAX_FN_DEPTH: usize = 16;
 
 /// The most operands one `calc(..)` may have, nested groups and `calc`s
 /// included (M64/T64.3). The parser builds a sum or a product as a

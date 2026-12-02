@@ -1609,3 +1609,42 @@ fn t64_the_refusal_check_tells_its_reason_from_todays() {
         assert!(caught.is_err(), "{src}: refused with {today:?} and passed as its own reason");
     }
 }
+
+/// **M95/T95.6 (R-i-style-2): a function's arguments nest to a bound, as
+/// `calc()`'s parentheses do.** `atom` parsed a function's arguments by
+/// calling `value()` again with no depth count, so about 5,000 nested
+/// `f(` ran the parser out of stack: an abort, which no panic screen and
+/// no `include_lss!` error can report. Compiled on a thread with a 2 MiB
+/// stack, a thread's default, so the depth is what decides and not this
+/// test's own stack. The control is the same nesting inside `calc(`,
+/// whose bound already held. The other direction: nesting at the bound
+/// compiles.
+#[test]
+fn function_arguments_nest_to_a_bound() {
+    let run = |src: String| {
+        std::thread::Builder::new()
+            .stack_size(2 << 20)
+            .spawn(move || compile(&src).map(|_| ()).map_err(|e| e.iter().map(|e| e.at("t.lss")).collect::<Vec<_>>()))
+            .expect("the thread starts")
+            .join()
+            .expect("the compile did not panic")
+    };
+    let nested = |open: &str, n: usize| format!("#a {{ color: {}red{}; }}", open.repeat(n), ")".repeat(n));
+    for n in [5_000usize, 20_000] {
+        let r = run(nested("f(", n));
+        println!("f( nested {n} deep: {r:?}");
+        let e = r.expect_err("a function nested past the bound compiled");
+        assert!(
+            e.iter().any(|m| m.contains("nest") && m.contains(&crate::parser::MAX_FN_DEPTH.to_string())),
+            "{n} deep: no error names the nesting bound: {e:?}"
+        );
+        let c = run(nested("calc(", n));
+        println!("calc( nested {n} deep: {}", if c.is_err() { "refused" } else { "compiled" });
+        assert!(c.is_err(), "the control: calc nested {n} deep compiled");
+    }
+    // At the bound: `f(` nested `MAX_FN_DEPTH` deep is refused only for
+    // what it is (an unknown colour function), not for its depth.
+    let at = run(nested("f(", crate::parser::MAX_FN_DEPTH)).expect_err("`f()` is no colour");
+    println!("f( nested {} deep: {at:?}", crate::parser::MAX_FN_DEPTH);
+    assert!(!at.iter().any(|m| m.contains("nest")), "nesting at the bound was refused for its depth: {at:?}");
+}
