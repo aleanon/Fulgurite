@@ -1281,6 +1281,24 @@ impl<S> Node for Dyn<S> {
         size
     }
 
+    /// **Measured from the island the frame laid out** — M94/T94.17,
+    /// R-h-close-26, `List::probe`'s reason: the provided body is
+    /// `layout`, which lays the island out into this node's own arena
+    /// under the probe's box, where paint reads it. Its root's box as the
+    /// frame left it, resolved against the probe's limits, writes nothing.
+    #[cfg(feature = "observe")]
+    fn probe(
+        &mut self,
+        _cx: &mut LayoutCx,
+        limits: Constraints,
+        style: &[Style],
+        _st: &mut [NodeState],
+        i: usize,
+    ) -> Size {
+        let content = if self.arena.is_empty() { Size::default() } else { self.arena.slice(0)[0].size };
+        crate::ops::resolve_self(limits, &style[i], content)
+    }
+
     fn place(&mut self, at: Point, _style: &[Style], st: &mut [NodeState], i: usize) {
         st[i].pos = at;
         let Dyn { inner, arena, .. } = self;

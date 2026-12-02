@@ -564,11 +564,11 @@ Defects found while building or closing M94 are filed here as
 **R-h-close-25: `List`'s probe is its layout, which writes its rows' state, so the agent's audit moves what a list paints.** S3, confirmed, shown by a test. `crates/fulgurite/src/hatch.rs:630` (`impl Node for List`). Filed by T94.17, whose extended sweep was the first to put a `List` under the probe.
 
 - **Claim.** The audit probes every live leaf twice a frame, at 1e6 and 2e6 px, into scratch state (`fulgurite-agent`'s `audit.rs`). A `List`'s table entry has no children (its rows are in its own arena), so it is such a leaf, and it takes the provided `Node::probe`, which is `layout`. Its layout lays every row out into the arena's states, which live in the `List`, not in the scratch: the probe's box is written over the frame's. Paint draws the rows from those states. Under `Everything` the next layout puts them back; under the `Boundaries` default an unrelated frame skips the clean list (its boundary compares the main table's constraints, which the probe never touched) and paints the probe's geometry. Its rows' text memos are left keyed on the probe's box too (the F2.1 shape).
-- **Showing.** `crates/fulgurite-agent/tests/audit_is_inert.rs`, `a_probe_changes_nothing_any_leaf_paints`, with `list` off `INERT_PENDING`: the sweep paints the leaf, probes it with a measurer unlike the layout's, and paints it again.
+- **Showing.** `crates/fulgurite-agent/tests/audit_is_inert.rs`, `a_probe_changes_nothing_any_leaf_paints`, at `64c99359`, where `list` was on the test's pending list (T94.17 kept one while its two fixes landed): off it, the sweep paints the leaf, probes it with a measurer unlike the layout's, and paints it again.
 - **Evidence.** At `64c99359`: "paint moved under a probe: [(128, \"list\"), (129, \"dyn\")]", a `List` of two labels.
 
 **R-h-close-26: `Dyn`'s probe is its layout too, with the same effect on its island.** S3, confirmed, shown by a test. `crates/fulgurite/src/hatch.rs:1176` (`impl Node for Dyn`). Filed with R-h-close-25.
 
 - **Claim.** As R-h-close-25: a `Dyn` is a leaf of the main table, its island's states live in its own arena, and the provided `probe` lays the island out into them under the probe's box.
-- **Showing.** The same sweep, with `dyn` off `INERT_PENDING`.
+- **Showing.** The same sweep, with `dyn` off the pending list.
 - **Evidence.** At `64c99359`: the same line, `(129, "dyn")`, an island holding one label.

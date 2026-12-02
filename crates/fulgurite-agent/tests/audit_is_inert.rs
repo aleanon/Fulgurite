@@ -533,11 +533,6 @@ mod bounded {
         assert!(missing.is_empty(), "{} kind(s) the sweep's tree does not hold:\n{}", missing.len(), missing.join("\n"));
     }
 
-    /// **Kinds the extended sweep found not inert, until each is fixed** —
-    /// M94/T94.17. Each is taken off by the commit that fixes it, which is
-    /// that commit's red; a kind on the list that is inert fails the test.
-    const INERT_PENDING: &[&str] = &["dyn"];
-
     /// A column shorter than its list, so the list's height comes from
     /// its limits — the case a probe's 1e6 px box changes.
     #[derive(StaticTree, Default)]
@@ -674,11 +669,8 @@ mod bounded {
                 moved.push((i, h.app.tree().node(i).kind_name()));
             }
         }
-        let (pending, moved): (Vec<_>, Vec<_>) = moved.into_iter().partition(|(_, k)| INERT_PENDING.contains(k));
-        println!("swept {swept} leaves; paint moved under a probe: {moved:?} (bound: none); pending {pending:?}");
-        assert!(swept >= 20, "setup: only {swept} leaves swept");
+        println!("swept {swept} leaves; paint moved under a probe: {moved:?} (bound: none)");
+        assert!(swept >= 80, "setup: only {swept} leaves swept");
         assert!(moved.is_empty(), "a probe changed what these leaves paint: {moved:?}");
-        let stale: Vec<&&str> = INERT_PENDING.iter().filter(|k| !pending.iter().any(|(_, p)| p == *k)).collect();
-        assert!(stale.is_empty(), "a pending kind is inert now; take it off `INERT_PENDING`: {stale:?}");
     }
 }
