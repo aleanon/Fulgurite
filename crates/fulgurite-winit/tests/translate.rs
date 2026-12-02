@@ -12,6 +12,11 @@ use fulgurite_winit::translate::{
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::keyboard::{Key as WKey, NamedKey};
 
+/// The physical key, where it cannot matter: an ASCII or named logical
+/// key is never replaced by its physical one (M94/T94.9).
+const UNIDENTIFIED: winit::keyboard::PhysicalKey =
+    winit::keyboard::PhysicalKey::Unidentified(winit::keyboard::NativeKeyCode::Unidentified);
+
 /// Identity: the tests that care about scaling live in the shell.
 fn logical(x: f32, y: f32) -> (f32, f32) {
     (x, y)
@@ -226,14 +231,14 @@ fn modifiers_changed_reaches_the_queue() {
 #[test]
 fn ctrl_c_does_not_also_type_a_c() {
     let k = WKey::Character("c".into());
-    let plain = keyboard(&k, Some("c"), true, Mods::NONE);
+    let plain = keyboard(&k, UNIDENTIFIED, Some("c"), true, Mods::NONE);
     assert_eq!(
         plain.iter().collect::<Vec<_>>(),
         vec![Event::Key { key: Key::Char('c'), down: true }, Event::Text { ch: 'c' }],
         "typing produces both"
     );
 
-    let ctrl = keyboard(&k, Some("c"), true, Mods::CTRL);
+    let ctrl = keyboard(&k, UNIDENTIFIED, Some("c"), true, Mods::CTRL);
     assert_eq!(
         ctrl.iter().collect::<Vec<_>>(),
         vec![Event::Key { key: Key::Char('c'), down: true }],
@@ -245,7 +250,7 @@ fn ctrl_c_does_not_also_type_a_c() {
 fn shift_still_types() {
     // Shift+A *is* how a capital arrives, which is why `is_shortcut`
     // masks Shift off rather than testing for an empty modifier set.
-    let t = keyboard(&WKey::Character("A".into()), Some("A"), true, Mods::SHIFT);
+    let t = keyboard(&WKey::Character("A".into()), UNIDENTIFIED, Some("A"), true, Mods::SHIFT);
     assert!(
         t.iter().any(|e| matches!(e, Event::Text { ch: 'A' })),
         "Shift+A types: {:?}",
@@ -259,7 +264,7 @@ fn enter_activates_without_typing_a_carriage_return() {
     // winit reports "\r" as the text of Enter. Typing it into a field
     // would insert a carriage return beside the `Key` that already
     // means "activate".
-    let t = keyboard(&WKey::Named(NamedKey::Enter), Some("\r"), true, Mods::NONE);
+    let t = keyboard(&WKey::Named(NamedKey::Enter), UNIDENTIFIED, Some("\r"), true, Mods::NONE);
     assert_eq!(
         t.iter().collect::<Vec<_>>(),
         vec![Event::Key { key: Key::Enter, down: true }],
@@ -269,7 +274,7 @@ fn enter_activates_without_typing_a_carriage_return() {
 
 #[test]
 fn a_key_release_never_types() {
-    let t = keyboard(&WKey::Character("c".into()), Some("c"), false, Mods::NONE);
+    let t = keyboard(&WKey::Character("c".into()), UNIDENTIFIED, Some("c"), false, Mods::NONE);
     assert_eq!(t.iter().collect::<Vec<_>>(), vec![Event::Key { key: Key::Char('c'), down: false }]);
 }
 

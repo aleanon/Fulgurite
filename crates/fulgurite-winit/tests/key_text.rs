@@ -21,6 +21,11 @@ use fulgurite_winit::keys::deliver_key;
 use fulgurite_winit::translate::keyboard;
 use winit::keyboard::{Key as WKey, NamedKey};
 
+/// The physical key, where it cannot matter: an ASCII or named logical
+/// key is never replaced by its physical one (M94/T94.9).
+const UNIDENTIFIED: winit::keyboard::PhysicalKey =
+    winit::keyboard::PhysicalKey::Unidentified(winit::keyboard::NativeKeyCode::Unidentified);
+
 #[derive(StaticTree, Default)]
 #[widget(row, spacing = 4.0)]
 struct Ui {
@@ -40,7 +45,7 @@ fn session() -> Local<App, Crashing> {
     let mut s = Local::from_host(Host::new(App::default(), 600, 60), "", Color(255, 255, 255, 255), Crashing);
     fulgurite_shell::fonts::lend(&mut s);
     s.frame(0.0, 600, 60);
-    assert!(deliver_key(&mut s, &WKey::Named(NamedKey::Tab), None, true, Mods::NONE), "setup: Tab reached nothing");
+    assert!(deliver_key(&mut s, &WKey::Named(NamedKey::Tab), UNIDENTIFIED, None, true, Mods::NONE), "setup: Tab reached nothing");
     s.frame(0.0, 600, 60);
     assert_eq!(s.host.input.focus, Some(FIELD as u32), "setup: Tab did not focus the field");
     s
@@ -52,8 +57,8 @@ fn press(text: &str) -> (String, f32, f32) {
     let mut s = session();
     let before = s.host.states[FIELD].size.w;
     let label: WKey = WKey::Character(text.into());
-    deliver_key(&mut s, &label, Some(text), true, Mods::NONE);
-    deliver_key(&mut s, &label, None, false, Mods::NONE);
+    deliver_key(&mut s, &label, UNIDENTIFIED, Some(text), true, Mods::NONE);
+    deliver_key(&mut s, &label, UNIDENTIFIED, None, false, Mods::NONE);
     s.frame(0.0, 600, 60);
     s.frame(0.0, 600, 60);
     (s.host.app.ui.field.as_str().to_owned(), before, s.host.states[FIELD].size.w)
@@ -77,7 +82,7 @@ fn multi_character_key_text_reaches_the_field_whole() {
 /// `Event::Text`, so recorded sessions do not change.
 #[test]
 fn a_single_character_is_still_an_event_text() {
-    let t = keyboard(&WKey::Character("a".into()), Some("a"), true, Mods::NONE);
+    let t = keyboard(&WKey::Character("a".into()), UNIDENTIFIED, Some("a"), true, Mods::NONE);
     let evs: Vec<Event> = t.iter().collect();
     println!("trace for \"a\": {evs:?}");
     assert!(evs.contains(&Event::Text { ch: 'a' }), "a single 'a' did not produce Event::Text");

@@ -166,6 +166,11 @@ mod paste_precedence {
     use fulgurite_winit::keys::{clipboard_shortcut, deliver_key, ClipText, Os};
     use winit::keyboard::Key as WKey;
 
+    /// The physical key, where it cannot matter: an ASCII or named logical
+    /// key is never replaced by its physical one (M94/T94.9).
+    const UNIDENTIFIED: winit::keyboard::PhysicalKey =
+        winit::keyboard::PhysicalKey::Unidentified(winit::keyboard::NativeKeyCode::Unidentified);
+
     const PASTE: u32 = 30;
     const EDIT: [MenuEntry; 1] = [MenuEntry::new("Paste", PASTE).accel(Key::Char('v'), Mods::CTRL)];
     const SECTIONS: [MenuSection; 1] = [MenuSection { title: "Edit", entries: &EDIT }];
@@ -237,8 +242,8 @@ mod paste_precedence {
         s.host.pump();
         let consumed = clipboard_shortcut(s, Some(Key::Char('v')), Mods::CTRL, Os::Other, clip);
         if !consumed {
-            deliver_key(s, &WKey::Character("v".into()), None, true, Mods::CTRL);
-            deliver_key(s, &WKey::Character("v".into()), None, false, Mods::CTRL);
+            deliver_key(s, &WKey::Character("v".into()), UNIDENTIFIED, None, true, Mods::CTRL);
+            deliver_key(s, &WKey::Character("v".into()), UNIDENTIFIED, None, false, Mods::CTRL);
         }
         s.host.post(Event::Modifiers(Mods::NONE));
         s.host.pump();

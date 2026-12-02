@@ -776,7 +776,12 @@ enabled entries' accelerators before `Program::on_key`, so a key is
 handled once — by a widget, by a menu entry, or by the key hook. A typed
 character in a node with a caret is that node's, and so is a typed space
 (M94/T94.8, R-h-shell-3: `Key::Space` was left out, so a space typed into
-a field ran an application's Space binding). In a window, Ctrl+V is
+a field ran an application's Space binding). **On a non-Latin layout a shortcut reads
+the physical key** (M94/T94.9, R-h-platform-1, owner decision D2): with
+Ctrl, Alt or Super held and a logical character outside ASCII,
+`translate::shortcut_key` answers the physical key's US character, for
+the clipboard keys, the accelerators and widget shortcuts alike; typing
+keeps the logical key, and a Latin layout keeps its own letters. In a window, Ctrl+V is
 consumed as a paste only when the focused node took it
 (`Session::paste` answers `Option<usize>`). `docs/results-desktop-integration.md`
 T90.5 has the gates. A pasted line ending reaches a node with no paste of

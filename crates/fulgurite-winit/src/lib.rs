@@ -1284,7 +1284,7 @@ impl Win {
             return false;
         }
         let slot = &mut self.slots[i];
-        let key = translate::key_of(&event.logical_key);
+        let key = translate::shortcut_key(&event.logical_key, event.physical_key, slot.mods);
         keys::clipboard_shortcut(slot.session.as_mut(), key, slot.mods, keys::Os::CURRENT, &mut self.clipboard)
     }
 
@@ -3442,7 +3442,7 @@ impl Win {
             WindowEvent::KeyboardInput { event: ref k, .. } => {
                 let slot = &mut self.slots[i];
                 let down = k.state == winit::event::ElementState::Pressed;
-                if keys::deliver_key(&mut *slot.session, &k.logical_key, k.text.as_deref(), down, slot.mods) {
+                if keys::deliver_key(&mut *slot.session, &k.logical_key, k.physical_key, k.text.as_deref(), down, slot.mods) {
                     slot.input_at.get_or_insert_with(Instant::now);
                     slot.ask_redraw();
                 }

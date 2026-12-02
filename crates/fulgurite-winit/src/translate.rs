@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use fulgurite::{Event, Key, Mods, Pan, PointerButton, TouchPhase};
 use winit::event::{ElementState, MouseScrollDelta, WindowEvent};
-use winit::keyboard::{Key as WKey, NamedKey};
+use winit::keyboard::{Key as WKey, KeyCode, NamedKey, PhysicalKey};
 
 /// How far one wheel *line* scrolls, in logical px.
 ///
@@ -183,6 +183,7 @@ pub fn window_event(
 
         WindowEvent::KeyboardInput { event, .. } => keyboard(
             &event.logical_key,
+            event.physical_key,
             event.text.as_deref(),
             event.state == ElementState::Pressed,
             held,
@@ -211,8 +212,11 @@ pub fn theme_event(theme: winit::window::Theme) -> Event {
 /// Split out because `KeyEvent::platform_specific` has no public
 /// constructor, so a test cannot build one — and this is the branch most
 /// worth testing, since it is where the shortcut/typing rule lives.
-pub fn keyboard(logical: &WKey, text: Option<&str>, down: bool, held: Mods) -> Translated {
-    let key = key_of(logical).map(|key| Event::Key { key, down });
+///
+/// The key is [`shortcut_key`]'s, so `physical` stands in for a
+/// non-Latin logical key under a shortcut modifier (M94/T94.9).
+pub fn keyboard(logical: &WKey, physical: PhysicalKey, text: Option<&str>, down: bool, held: Mods) -> Translated {
+    let key = shortcut_key(logical, physical, held).map(|key| Event::Key { key, down });
             // Text only on the way down, never for a control character,
             // and **never while a shortcut modifier is held**.
             //
@@ -359,6 +363,73 @@ pub fn mods(m: winit::keyboard::ModifiersState) -> Mods {
         out = out.with(Mods::META);
     }
     out
+}
+
+/// The key a press means, **with the physical key standing in for a
+/// non-Latin one under a shortcut modifier** — M94/T94.9 (R-h-platform-1,
+/// owner decision D2).
+///
+/// [`key_of`] reads winit's `logical_key`, which is the active layout's
+/// keysym: on a Russian, Greek, Hebrew or Arabic layout, Ctrl plus the
+/// physical C key arrives as `Character("с")`, and every shortcut compared
+/// against a Latin letter — the clipboard keys
+/// ([`crate::keys::clipboard_decision`]), the program's accelerators
+/// (`Program::menu`), a widget's Ctrl+A — missed. So when Ctrl, Alt or
+/// Super is held and the logical key is a character outside ASCII, the
+/// answer is the US-layout character of the physical key, as GTK and Qt
+/// do. Otherwise it is [`key_of`]'s: a Latin layout keeps its own letters
+/// (Ctrl+Z on a German layout is the key marked Z, not the one in Y's
+/// place), and **typing is untouched** — text arrives as `Event::Text`
+/// from the key's own text, and a key with no shortcut modifier keeps its
+/// logical character. Shift alone is not a shortcut modifier. A physical
+/// key with no US character (the ISO key beside left Shift) keeps the
+/// logical key.
+///
+/// A release reads the modifiers held when it arrives, so Ctrl let go
+/// before C gives a press of `c` and a release of `с`; nothing in the
+/// framework pairs a character key's press with its release (the held
+/// bits are Enter's and Space's, M57/A10).
+pub fn shortcut_key(logical: &WKey, physical: PhysicalKey, held: Mods) -> Option<Key> {
+    let key = key_of(logical);
+    let shortcut = held.has(Mods::CTRL) || held.has(Mods::ALT) || held.has(Mods::META);
+    match key {
+        Some(Key::Char(c)) if shortcut && !c.is_ascii() => us_char(physical).map(Key::Char).or(key),
+        _ => key,
+    }
+}
+
+/// The character a physical key types on a US layout, unshifted: the
+/// letters, the digits and the punctuation keys. `None` for every other
+/// key, and for a key the platform could not identify.
+fn us_char(physical: PhysicalKey) -> Option<char> {
+    use KeyCode as K;
+    let PhysicalKey::Code(code) = physical else { return None };
+    const LETTERS: [KeyCode; 26] = [
+        K::KeyA, K::KeyB, K::KeyC, K::KeyD, K::KeyE, K::KeyF, K::KeyG, K::KeyH, K::KeyI, K::KeyJ, K::KeyK, K::KeyL, K::KeyM,
+        K::KeyN, K::KeyO, K::KeyP, K::KeyQ, K::KeyR, K::KeyS, K::KeyT, K::KeyU, K::KeyV, K::KeyW, K::KeyX, K::KeyY, K::KeyZ,
+    ];
+    const DIGITS: [KeyCode; 10] =
+        [K::Digit0, K::Digit1, K::Digit2, K::Digit3, K::Digit4, K::Digit5, K::Digit6, K::Digit7, K::Digit8, K::Digit9];
+    if let Some(n) = LETTERS.iter().position(|&k| k == code) {
+        return Some((b'a' + n as u8) as char);
+    }
+    if let Some(n) = DIGITS.iter().position(|&k| k == code) {
+        return Some((b'0' + n as u8) as char);
+    }
+    Some(match code {
+        K::Minus => '-',
+        K::Equal => '=',
+        K::BracketLeft => '[',
+        K::BracketRight => ']',
+        K::Backslash => '\\',
+        K::Semicolon => ';',
+        K::Quote => '\'',
+        K::Backquote => '`',
+        K::Comma => ',',
+        K::Period => '.',
+        K::Slash => '/',
+        _ => return None,
+    })
 }
 
 /// winit's named keys to the framework's, for the keys [`Key`] names.

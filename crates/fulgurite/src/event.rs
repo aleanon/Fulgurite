@@ -56,6 +56,11 @@ pub enum Key {
     ///
     /// Lower-cased by the windowing layer, so a shortcut table needs one
     /// entry rather than two: Shift is reported in the modifiers.
+    ///
+    /// **Latin under a shortcut modifier** (M94/T94.9): with Ctrl, Alt or
+    /// Super held on a non-Latin layout, the winit window reports the
+    /// physical key's US character (`'c'`, not Cyrillic `'с'`), so one
+    /// table serves every layout. Without one, the layout's own character.
     Char(char),
     /// F1 to F12, as `F(1)` to `F(12)`. One variant rather than twelve:
     /// F1 help, F2 rename, F5 refresh and F11 fullscreen are the common

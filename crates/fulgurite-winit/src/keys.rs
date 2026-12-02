@@ -9,7 +9,7 @@
 
 use fulgurite::{Key, Mods};
 use fulgurite_shell::session::Session;
-use winit::keyboard::Key as WKey;
+use winit::keyboard::{Key as WKey, PhysicalKey};
 
 use crate::translate;
 
@@ -52,7 +52,9 @@ pub enum Clip {
 #[derive(Clone, Copy, Debug)]
 pub struct Shortcut {
     pub mods: Mods,
-    /// The key as [`translate::key_of`] reports it.
+    /// The key as [`translate::shortcut_key`] reports it: the physical
+    /// key's Latin letter under a shortcut modifier on a non-Latin layout
+    /// (M94/T94.9).
     pub key: Option<Key>,
     /// Whether any node has focus.
     pub focused: bool,
@@ -112,7 +114,8 @@ impl ClipText for crate::Clipboard {
 /// **Ctrl+C, Ctrl+X and Ctrl+V (Cmd on macOS) in `session`** — T14.5, a
 /// free function since M90/T90.5 so a test drives what the window runs
 /// (as [`deliver_key`] is, M45/T45.0 item 10). `key` is the press as
-/// [`translate::key_of`] reports it, `mods` the modifiers held. Returns
+/// [`translate::shortcut_key`] reports it (M94/T94.9: Ctrl+C on a
+/// Russian layout is `c`), `mods` the modifiers held. Returns
 /// whether the keystroke was **consumed** as a clipboard shortcut; `false`
 /// routes it on through [`deliver_key`] like any key, to a widget, the
 /// program's accelerators (`Program::menu`) and its key hook.
@@ -182,10 +185,15 @@ pub fn clipboard_shortcut(session: &mut dyn Session, key: Option<Key>, mods: Mod
 /// `Host::compose` marks. `translate` stays one event out; the routing is
 /// here, where a test can call it.
 ///
+/// The key is [`translate::shortcut_key`]'s, from `logical` and
+/// `physical`: under Ctrl, Alt or Super a non-Latin character reads the
+/// physical key, so an accelerator and a widget's Ctrl+A act on any
+/// layout (M94/T94.9); the text is the key's own.
+///
 /// Returns whether anything reached the session, which is whether the
 /// window asks for a redraw.
-pub fn deliver_key(session: &mut dyn Session, logical: &WKey, text: Option<&str>, down: bool, held: Mods) -> bool {
-    let t = translate::keyboard(logical, text, down, held);
+pub fn deliver_key(session: &mut dyn Session, logical: &WKey, physical: PhysicalKey, text: Option<&str>, down: bool, held: Mods) -> bool {
+    let t = translate::keyboard(logical, physical, text, down, held);
     let mut any = false;
     for ev in t.iter() {
         session.post(ev);
