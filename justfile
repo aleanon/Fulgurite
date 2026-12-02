@@ -1114,8 +1114,8 @@ tally-drive:
 counter:
     cargo run -p counter -- counter.ppm
 # Compile-time budget for the const table check: 3,711 nodes must build
-# in well under 5 s. A budget, not a comparison — the failure mode is a
-# hard rustc limit (docs/results-const-eval.md).
+# in well under 5 s **of CPU time**. A budget, not a comparison — the
+# failure mode is a hard rustc limit (docs/results-const-eval.md).
 #
 # **A clean, non-incremental build every run** (M43/T43.5): `cargo clean
 # -p const-budget` in its own target directory, CARGO_INCREMENTAL=0. The
@@ -1123,6 +1123,16 @@ counter:
 # reuses the last build's const-eval: a quadratic went red on the first
 # run and green on every rerun (R11-F5). The fixture must use `wid_index!`
 # so `count_wid` is evaluated at all; the grep below holds it to that.
+#
+# **CPU time, not the wall clock** (M95/T95.14, R-i-embedded-4; the owner's
+# Q5 and rule of 2026-11-21): the build's user + system time, as wait4
+# reports it for cargo and the rustc it waited for (`/usr/bin/time`), is
+# the verdict, and `ulimit -t` stops a process past the bound plus a
+# second of CPU. Until T95.14 both were wall-clock (`date`, `timeout 6`),
+# and pinned to two cores beside sixteen busy loops the unchanged fixture
+# read "stopped at 6033 ms, over the 5000 ms budget"; its CPU time there
+# was 0.95 s against 0.60 quiet (docs/results-load-independence.md). The
+# `timeout` left is a hang ceiling, not a verdict.
 const-budget:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -1133,23 +1143,31 @@ const-budget:
         exit 1
     fi
     export CARGO_TARGET_DIR=target/const-budget CARGO_INCREMENTAL=0
+    # C: awk reads `0.49` as 0 under a decimal-comma locale (nb_NO here),
+    # which read every build as 0 ms of CPU.
+    export LC_ALL=C
     # Its dependencies, untimed (the same default features the fixture
     # asks for, so the timed build reuses them); then only the fixture.
     cargo build -q -p fulgurite -p fulgurite-widgets
     cargo clean -q -p const-budget
-    start=$(date +%s%N)
-    # Stopped at the bound plus a second: a build past 5000 ms is red
-    # whatever it would have taken, and a planted quadratic ran on for
-    # minutes before (selftest-slow builds it six times;
-    # docs/results-ci-time.md, "selftest-slow").
-    rc=0; timeout --kill-after=2 6 cargo build -q -p const-budget || rc=$?
-    ms=$(( ($(date +%s%N) - start) / 1000000 ))
-    if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then
-        echo "const-budget: stopped at ${ms} ms, over the 5000 ms budget -- see docs/results-const-eval.md" >&2
+    cpu=$(mktemp); trap 'rm -f "$cpu"' EXIT
+    # `ulimit -t 6`: a process past six CPU seconds is stopped, so a
+    # planted quadratic does not run on for minutes (selftest-slow builds
+    # it six times; docs/results-ci-time.md, "selftest-slow"). The wall
+    # ceiling only catches a hang.
+    rc=0
+    ( ulimit -t 6; exec timeout --kill-after=10 600 /usr/bin/time -o "$cpu" -f '%U %S' cargo build -q -p const-budget ) || rc=$?
+    ms=$(awk 'END { if (NF >= 2) printf "%d", ($(NF-1) + $NF) * 1000; else print -1 }' "$cpu")
+    if [ "$ms" -lt 0 ] || [ "$rc" = 124 ] || [ "$rc" = 137 ]; then
+        echo "const-budget: the build was stopped (exit $rc) before it reported its CPU time${ms:+ ($(tail -1 "$cpu"))} -- over the 5000 ms budget or hung; see docs/results-const-eval.md" >&2
+        exit 1
+    fi
+    if [ "$rc" != 0 ] && [ "$ms" -ge 5000 ]; then
+        echo "const-budget: stopped at ${ms} ms of CPU, over the 5000 ms budget -- see docs/results-const-eval.md" >&2
         exit 1
     fi
     [ "$rc" = 0 ] || exit "$rc"
-    echo "const-budget: ${ms} ms for 3711 nodes (non-incremental, bound 5000; wid_index uses: $uses)"
+    echo "const-budget: ${ms} ms of CPU for 3711 nodes (user + system, non-incremental, bound 5000; wid_index uses: $uses)"
     if [ "$ms" -gt 5000 ]; then
         echo "over the 5000 ms budget — see docs/results-const-eval.md" >&2
         exit 1

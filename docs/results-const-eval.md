@@ -73,10 +73,19 @@ work. A guarantee nothing can falsify is not a guarantee.
 
 ## Threshold
 
-`just const-budget` builds 3,711 nodes and fails past **5 s**. A budget,
-not a comparison: the failure mode is a hard compiler limit, so a wide
-absolute threshold is the right instrument and machine variance does not
-matter at this margin.
+`just const-budget` builds 3,711 nodes and fails past **5 s of CPU
+time** (the build's user + system time, cargo's and the rustc it waited
+for). A budget, not a comparison: the failure mode is a hard compiler
+limit, so a wide absolute threshold is the right instrument and machine
+variance does not matter at this margin.
+
+**CPU time since M95/T95.14** (R-i-embedded-4; the owner's Q5): it was
+the wall clock, which load moves. Pinned to two cores beside sixteen
+busy loops, the unchanged fixture read "stopped at 6033 ms, over the 5000
+ms budget"; on its CPU time it reads 950 ms there against 600 ms quiet,
+and the two slow plants still stop at 6,060-6,080 ms of CPU
+(`ulimit -t 6`) on both reruns. `docs/results-load-independence.md` has
+the row.
 
 **Current (M43/T43.5, 2026-09-25): 0.46–0.94 s** over five runs under
 the bench lock (load average 3–7 while other builds ran, so LOADED), i.e.

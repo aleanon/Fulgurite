@@ -73,6 +73,12 @@ on. Line numbers are at `cd910692`.
 | winit `surface_drop.rs` timing | — | printed only | — | no verdict |
 | driver-gate `pacing.rs`, embedded `timer.rs`, `timers.rs` fake-clock tests | — | already on a stepped clock | — | load-independent |
 
+### Build-time gates (`release-shape`, `selftest-slow`)
+
+| gate | claim | what depended on load | class | status |
+|---|---|---|---|---|
+| `just const-budget` | 3,711 nodes' const tables build in under 5 s | a clean build timed with `date` and stopped by `timeout 6`; missing from this inventory until M95/T95.14 (R-i-embedded-4) | T: the build's CPU time (`/usr/bin/time`'s user + system), stopped by `ulimit -t 6`; the `timeout` left is a 600 s hang ceiling | fixed |
+
 ### Live legs (`live`, `selftest-live`, `adversary-plant`)
 
 From a full read of every script `scripts/live.sh` lists and what they
@@ -115,6 +121,7 @@ The load average is printed beside each run.
 | `a_task_in_flight_is_not_settled_until_its_result_is_applied` | `settled` ignores pending tasks: "settled with a job in flight" | pass | 5/5 |
 | `no_sipper_blocks_while_nothing_drains` | `progress` waits for its slot to drain: "progress blocked" | pass | 5/5 |
 | `two_endless_subscriptions_leave_a_timer_room_on_a_two_worker_pool` | a long job takes a pool worker: 0 of 20 periods landed | pass | 5/5 |
+| `just const-budget` (M95/T95.14) | the slow tier's two quadratics: "stopped at 6060 ms of CPU" (and 6,069, 6,080 twice), red on both reruns of each | 600 ms of CPU (the old recipe: 926 ms of wall) | pinned to cores 30-31 beside 16 busy loops on them, 8x oversubscribed: 950 ms of CPU, pass; the old recipe read "stopped at 6033 ms, over the 5000 ms budget" there |
 | `font_heap.rs` coverage (M95/T95.14) | `Slot::covers` answers from the parsed face: "parsed 3 fallback faces", "the label parsed 10 faces, 2 draw it"; a 20 ms sleep inside a question's span, which failed both tests before, passes them | pass | (the sleep is the load case: preemption inside the timed span) |
 
 The rest of the shell batch (timers, failure, spawner, batch,
