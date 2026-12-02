@@ -5359,8 +5359,11 @@ pub struct SheetFinding {
 /// field it sets is read by no node it matches ([`Seed::reads`]). The
 /// walk reaches arena templates the way [`cascade_deep`] does, because a
 /// rule matching only a repeater's row is a rule that works. A `Dyn`
-/// island's kinds are asked of its live template and counted as reading
-/// every field, since its content's masks cannot reach a const array.
+/// island is linted like any other arena, from the seeds it carries
+/// (M26/T26.10): a field its content never reads is `Unread` there too
+/// (`tests/island_seeds.rs`). It was once counted as reading every field,
+/// for want of seeds; M95/T95.19 (R-i-style-3) removed that claim from
+/// here, where it had outlived the code.
 ///
 /// **Arenas nested inside an arena's template are not reached**, the
 /// same limit `cascade_arenas` records: a rule matching only there is
