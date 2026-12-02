@@ -774,7 +774,9 @@ the same data into the host through `Program::host()`, so a swap carries
 the new build's table: a key press no widget consumed is offered to the
 enabled entries' accelerators before `Program::on_key`, so a key is
 handled once — by a widget, by a menu entry, or by the key hook. A typed
-character in a node with a caret is that node's. In a window, Ctrl+V is
+character in a node with a caret is that node's, and so is a typed space
+(M94/T94.8, R-h-shell-3: `Key::Space` was left out, so a space typed into
+a field ran an application's Space binding). In a window, Ctrl+V is
 consumed as a paste only when the focused node took it
 (`Session::paste` answers `Option<usize>`). `docs/results-desktop-integration.md`
 T90.5 has the gates. A pasted line ending reaches a node with no paste of

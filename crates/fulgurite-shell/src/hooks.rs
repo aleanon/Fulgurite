@@ -490,7 +490,16 @@ impl<A: App> HostHooks<'_, A> {
 ///   `s` into a field ran an application's `s` shortcut. A character
 ///   with Ctrl, Alt or Super held is a shortcut, not typing, and is
 ///   offered as before. "Has a caret" is `Node::caret_rect` answering,
-///   the question the window's IME area already asks.
+///   the question the window's IME area already asks. **A space is
+///   typing too** (M94/T94.8, R-h-shell-3): it is its own variant,
+///   `Key::Space`, and a field takes its `Event::Text` and declines the
+///   key exactly as it does a letter's, so until T94.8 a space typed into
+///   a field ran an application's Space binding.
+///
+/// Every other key a caret widget acts on is not typing: `TextArea`
+/// consumes Enter as a newline, so it never arrives here; `TextInput`
+/// declines Enter on purpose (a submit a composite acts on, M57/B15), and
+/// Escape and Tab are commands, not text.
 fn focus_owns<A: App, I: Invalidation>(cx: &Cx<'_, A, I>, key: fulgurite::Key) -> bool {
     use fulgurite::Key;
     let editing = matches!(
@@ -507,7 +516,7 @@ fn focus_owns<A: App, I: Invalidation>(cx: &Cx<'_, A, I>, key: fulgurite::Key) -
             | Key::Delete
     );
     let m = cx.input.mods;
-    let typing = matches!(key, Key::Char(_))
+    let typing = matches!(key, Key::Char(_) | Key::Space)
         && !m.has(fulgurite::Mods::CTRL)
         && !m.has(fulgurite::Mods::ALT)
         && !m.has(fulgurite::Mods::META);
