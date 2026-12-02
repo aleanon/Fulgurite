@@ -347,7 +347,10 @@ honouring its styled size — each recommended as built). R-g-close-55
   placement control moved `retain` by -0.33% on its own, so the fix reads
   +2.44% against it where it read +2.10% against the bare base; `grid`
   +0.32% either way. `firmware_partial` +380 B, partial-update stack
-  +24 B.
+  +24 B. `just dev-shape` then found the shader bracket's context folding
+  its uniforms, so a uniform change damaged the unchanged fallback
+  (2.33x the bracket's rect in `shader_cmd.rs`): fixed in `d485dd72`,
+  the context is the bracket's rect alone.
 - **T95.29: the 100-node tree fits, with 584 B to spare.** A form of nine
   rows of ten alloc-free controls, one `TextInput<InlineText<64>>` among
   them, is 23,992 B on the target: 3,992 B of structs and 20,000 of state

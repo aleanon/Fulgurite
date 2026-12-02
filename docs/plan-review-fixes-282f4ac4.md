@@ -955,7 +955,7 @@ Each task records here where the plan was wrong.
 | R-h-close-32 | S3 | T94.23 | fixed | `5295bd45`; found by M94c's second batch, filed in `4a9726c4`; the edge tests take the committed face, the session case the requirement (§6) |
 | R-h-close-33 | S4 | T94.23 | fixed | `c47bdd40`; found by M94c's second batch, filed in `b733260f`; dated, and `firmware-delta` cited for today's size |
 | R-h-close-34 | S3 | T94.20 | fixed | `d708505c`; found by M94c's second batch, filed in `342846a6` |
-| R-h-close-35 | S2 | T94.24 | fixed | `17898440` (M95/T95.28, shipped on the owner's word over its kill rule): against a placement control `retain` +2.44% and `grid` +0.32% of instructions (§6, T94.24); 0 px in the four cases and 0 of 2,000 sessions on both strategies, from 7 and 141; was `measured` |
+| R-h-close-35 | S2 | T94.24 | fixed | `17898440` and `d485dd72` (M95/T95.28; the second signs a shader bracket's fallback under its rect alone, shipped on the owner's word over its kill rule): against a placement control `retain` +2.44% and `grid` +0.32% of instructions (§6, T94.24); 0 px in the four cases and 0 of 2,000 sessions on both strategies, from 7 and 141; was `measured` |
 | R-h-close-36 | S3 | T94.24 | fixed | `7af004dd`; M94d b1; the bare-rect source grown to whole pixels; 13 and 15 of 2,000 sessions to 0 (§6) |
 | R-h-close-37 | S3 | T94.24 | fixed | `7572c082`; M94d b2; strings, integers and the method name as Rust literals; an export of every C0 control and a u64 compiled and replayed |
 | R-h-close-38 | S4 | T94.24 | fixed | `6f00ddcd`; M94d b2; the uniform section's empty count too |
