@@ -279,8 +279,17 @@ impl Node for RangeSlider {
             // swallowed and did nothing (R-h-widgets-3).
             Event::Key { key: Key::Up, down: true } => self.nudge(self.step),
             Event::Key { key: Key::Down, down: true } => self.nudge(-self.step),
-            Event::Key { key: Key::PageUp, down: true } => self.nudge(self.step * 10.0),
-            Event::Key { key: Key::PageDown, down: true } => self.nudge(-self.step * 10.0),
+            // **Consumed at an end too** (M95/T95.4, R-i-close-3), with
+            // Home and End below: a key that moved no handle bubbled to an
+            // enclosing `ScrollView` and scrolled the page.
+            Event::Key { key: Key::PageUp, down: true } => {
+                self.nudge(self.step * 10.0);
+                true
+            }
+            Event::Key { key: Key::PageDown, down: true } => {
+                self.nudge(-self.step * 10.0);
+                true
+            }
             // A screen reader's step and set, on the active handle, as
             // the arrow keys do (M54/T54.4).
             Event::Action { action: fulgurite::Action::Increment, .. } => self.nudge(self.step),
@@ -288,11 +297,13 @@ impl Node for RangeSlider {
             Event::Action { action: fulgurite::Action::SetValue(v), .. } => self.drag_to(*v),
             Event::Key { key: Key::Home, down: true } => {
                 self.high_active = false;
-                self.set_low(0.0)
+                self.set_low(0.0);
+                true
             }
             Event::Key { key: Key::End, down: true } => {
                 self.high_active = true;
-                self.set_high(1.0)
+                self.set_high(1.0);
+                true
             }
             // Arriving by Tab starts at the low handle, by Shift+Tab at the
             // high one, so the next Tab has a stop left to take (M57/B25).

@@ -139,6 +139,10 @@ fn home(t: &mut T) {
     key(t, Key::Home)
 }
 
+fn end(t: &mut T) {
+    key(t, Key::End)
+}
+
 /// R-i-critic-1 itself: the two editors, and the two composites whose
 /// focused node is a `TextInput` (`NumberInput` forwards Home and End to
 /// its field; a `SearchField`'s focus is its field).
@@ -229,3 +233,16 @@ fn a_slider_at_its_ends_keeps_its_keys() {
     assert!(bad.is_empty(), "a slider's own key scrolled the page: {bad:#?}");
 }
 
+/// R-i-close-3 (M95/T95.4's sibling sweep): a `RangeSlider` with its
+/// handles at the ends.
+#[test]
+fn a_range_slider_at_its_ends_keeps_its_keys() {
+    let range = idx("range");
+    let bad = moved_page(&[
+        ("RangeSlider, Home with the low handle at 0", range, &none, Key::Home),
+        ("RangeSlider, End with the high handle at 1", range, &none, Key::End),
+        ("RangeSlider, PageDown with the low handle at 0", range, &home, Key::PageDown),
+        ("RangeSlider, PageUp with the high handle active at 1", range, &end, Key::PageUp),
+    ]);
+    assert!(bad.is_empty(), "a range slider's own key scrolled the page: {bad:#?}");
+}
