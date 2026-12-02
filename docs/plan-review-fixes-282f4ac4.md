@@ -7,12 +7,16 @@
 > own `just ci-verify`. The owner's five decisions (§4) were taken the same
 > day, each as recommended.
 >
-> **Built 2026-12-02: T94.0–T94.7**, on `review-26ff183`, one finding per
-> commit (`cd72e86d`..`90ae9ce4`, then `6fca8e17`..`5c4214d7`). Thirteen
-> findings fixed, R-h-close-1 among them (found by T94.3's batch, filed in
-> the results doc's §7), and one, R-h-frame-2, closed `not-reproduced`;
-> §6 records where the plan was wrong. T94.8–T94.11 and the groups after
-> M94a are not built, and M94a has not closed (no `just ci-verify`).
+> **M94a is built (T94.0–T94.11), 2026-12-02, and awaits its `just
+> ci-verify`**, on `review-26ff183`, one finding per commit
+> (`cd72e86d`..`90ae9ce4`, `6fca8e17`..`5c4214d7`, then
+> `950eee2c`..`a7486a67`). Eighteen findings fixed, R-h-close-1 among
+> them (found by T94.3's batch, filed in the results doc's §7), and one,
+> R-h-frame-2, closed `not-reproduced`; every M94a row is closed. T94.0's
+> open question is built on the owner's recommended answer as D6
+> (`d4acbae3`, its own commit so it can be reverted alone) and waits for
+> the owner's word. §6 records where the plan was wrong. The groups after
+> M94a are not built.
 
 ## 0. Where it stands
 
@@ -270,7 +274,7 @@ Before a full CI run, a group runs `just dev-shape` and the GPU recipes
 locally whenever it changed a function signature in a crate the agent
 feature reaches (the lesson of M64b's second red run).
 
-## 4. Decisions — all DECIDED 2026-12-02
+## 4. Decisions — D1–D5 DECIDED 2026-12-02; D6 built, owner to confirm
 
 | | Question | Decision | Changes |
 |---|---|---|---|
@@ -279,6 +283,7 @@ feature reaches (the lesson of M64b's second red run).
 | D3 | Does the 24 KB per 100 nodes budget include widget structs? | Yes | T94.23 asserts the real tree |
 | D4 | Enforce a stack budget, or withdraw the book's claim? | Withdraw now, offer an opt-in assertion | T94.23 |
 | D5 | Wayland and minimised-X11 pacing now, or re-status? | Re-status now, build later | T94.22 |
+| D6 | Does a cancel silence a sender the application holds itself (`Host::sender`)? | **Recommended answer built; owner to confirm**: no, it delivers until the application drops it; a cancel ends the jobs a host spawned | `d4acbae3` mints `Inbox::sender` at `Inbox::LIVE`; revert that commit alone if the answer is yes |
 
 ## 5. What this plan does not do
 
@@ -379,6 +384,38 @@ Each task records here where the plan was wrong.
   silently not happening.
 - **R-h-close-1 confirmed** (`TextInput::probe` left the placeholder
   out): 16 px probed against 224 laid out, warm and cold.
+- **T94.8: the accelerator went red before the key hook did.** The
+  review's probe counted `on_key` only; with a Space accelerator in the
+  menu, a space typed into a field ran it first (on_menu 2 against 1),
+  so the hook's leg is shown with the entry disabled. Ctrl+Space in a
+  field is still a shortcut, offered as before.
+- **T94.9: the physical key had to reach the translation, not only the
+  clipboard.** `translate::keyboard` and `keys::deliver_key` take it now
+  (an API break, M92's D4), and `translate::shortcut_key` is the one
+  answer both the window's clipboard path and every posted `Key` read.
+  Two things outside D2 were seen and left: `key_of` lower-cases ASCII
+  only, so a Cyrillic capital typed with Shift is `Key::Char('С')` where
+  `Key::Char`'s rustdoc says the windowing layer lower-cases; and the
+  panic screen's R (retry) reads the logical key with no modifier, so on
+  a Russian layout it is 'к' and only `app.retry` retries. A release
+  reads the modifiers held when it arrives, so Ctrl let go before C
+  gives a press of `c` and a release of `с`; nothing pairs a character
+  key's press with its release.
+- **T94.10: the path variant was shown too.** The review named it and
+  showed only the images: a 1200² filled path under two 600² images that
+  cannot fit left 14 of 25 tile probes undrawn with the path atlas at
+  1024² and no growth, on the RTX 4070 and lavapipe alike. The rank also
+  keeps the wider of two images wider than the atlas, which last-wins
+  did not, so one growth holds both.
+- **T94.11: `%x` is not malformed grammar but a row key that is not a
+  number.** The agent answers INVALID_PARAMS for it all the same, and
+  `expect_absent` now fails on it, naming the code.
+- **D6: two older tests used `Host::sender` as a job's sender.**
+  `cancel.rs`'s "a sender minted before the cancel stays cancelled" and
+  `deferred.rs`'s per-frame drop cap took an application-held sender to
+  stand for a job; they take `Inbox::tracked_sender` now, which is what a
+  spawner is handed, so both claims still hold. Built as its own commit
+  (`d4acbae3`), the last before this ledger, with no finding id.
 
 ## Appendix — every finding, its task and its status
 
@@ -407,16 +444,16 @@ Each task records here where the plan was wrong.
 | R-h-widgets-8 | S4 | T94.19 | open | |
 | R-h-shell-1 | S2 | T94.7 | fixed | `f597dfb3`; a line ending only for a node that takes text (§6) |
 | R-h-shell-2 | S1 | T94.0 | fixed | `cd72e86d`; D1 |
-| R-h-shell-3 | S2 | T94.8 | open | |
+| R-h-shell-3 | S2 | T94.8 | fixed | `950eee2c`; the Space accelerator too (§6) |
 | R-h-shell-4 | S2 | T94.6 | fixed | `a7e94972`; the witness is the core's (§6) |
 | R-h-shell-5 | S3 | T94.18 | open | kill rule |
-| R-h-platform-1 | S2 | T94.9 | open | D2 |
+| R-h-platform-1 | S2 | T94.9 | fixed | `8096bb7f`; D2, `translate::shortcut_key` (§6) |
 | R-h-platform-2 | S3 | T94.22 | open | plausible; needs a Mac |
 | R-h-platform-3 | S3 | T94.22 | open | plausible; Xephyr first |
 | R-h-platform-4 | S3 | T94.22 | open | D5 |
-| R-h-gpu-1 | S2 | T94.10 | open | |
-| R-h-gpu-2 | S3 | T94.10 | open | |
-| R-h-agent-1 | S2 | T94.11 | open | |
+| R-h-gpu-1 | S2 | T94.10 | fixed | `b199a3ec`; the path variant shown too (§6) |
+| R-h-gpu-2 | S3 | T94.10 | fixed | `e636fe39`; before R-h-gpu-1's fix |
+| R-h-agent-1 | S2 | T94.11 | fixed | `a7486a67` |
 | R-h-agent-2 | S3 | T94.21 | open | |
 | R-h-agent-3 | S3 | T94.21 | open | |
 | R-h-agent-4 | S4 | T94.21 | open | |
