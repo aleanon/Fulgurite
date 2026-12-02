@@ -594,4 +594,5 @@ Each task records here where the plan was wrong.
 | R-h-close-26 | S3 | T94.17 | fixed | `fe8aa5fa`; found by T94.17's extended sweep, filed in `50d64044`; measured from the frame's rows, nothing written |
 | R-h-close-27 | S3 | T94.15 | fixed | `dba6dbda`; found by M94b's second batch, filed in `b0d96b11` |
 | R-h-close-28 | S3 | T94.13 | fixed | `de9b5a53`; found by T94.13, filed in `b0d96b11`; held by `check_test_counts.sh` |
+| R-h-close-29 | S4 | T94.19 | open | found by M94c's first batch (its extra item); a menu row's dead padding default |
 <!-- ledger:end -->
