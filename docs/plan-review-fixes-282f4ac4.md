@@ -545,4 +545,6 @@ Each task records here where the plan was wrong.
 | R-h-close-24 | S3 | T94.12 | fixed | `20bdcade`; found by T94.12's full table, filed in `8385ff48` |
 | R-h-close-25 | S3 | T94.17 | fixed | `f5d17efd`; found by T94.17's extended sweep, filed in `50d64044`; measured from the frame's rows, nothing written |
 | R-h-close-26 | S3 | T94.17 | fixed | `fe8aa5fa`; found by T94.17's extended sweep, filed in `50d64044`; measured from the frame's rows, nothing written |
+| R-h-close-27 | S3 | T94.15 | open | found by M94b's second batch |
+| R-h-close-28 | S3 | T94.13 | open | found by T94.13 |
 <!-- ledger:end -->
