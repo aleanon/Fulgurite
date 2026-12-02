@@ -623,7 +623,7 @@ Defects found while building or closing M94 are filed here as
 
 ### M94d's review round (T94.24)
 
-A second round over the code §5 lists as unread, at `e890fdb6`: six area reviewers who could probe and fuzz, and a skeptic per area. 20 findings stand, none refuted (4 S2, 12 S3, 4 S4; 17 shown by a probe). Every one is fixed under M94d, S3 and S4 included (the owner's word, 2026-12-02). Two more, which M94d's first batch saw while fixing these, were filed by its second: R-h-close-55 and -56 (S3 and S4), each shown before it was filed.
+A second round over the code §5 lists as unread, at `e890fdb6`: six area reviewers who could probe and fuzz, and a skeptic per area. 20 findings stand, none refuted (4 S2, 12 S3, 4 S4; 17 shown by a probe). Every one is fixed under M94d, S3 and S4 included (the owner's word, 2026-12-02). Two more, which M94d's first batch saw while fixing these, were filed by its second: R-h-close-55 and -56 (S3 and S4), each shown before it was filed. Two that its third batch saw were filed by its fourth: R-h-close-57 and -58 (S3 and S4), each shown before it was filed.
 
 **R-h-close-35: A clip inserted or removed at another slot leaves an unchanged command's old pixels outside the new clip (Incremental equal-length path and Streaming).** S2, confirmed, shown by a probe, area retain. `crates/fulgurite/src/retain.rs:832`.
 

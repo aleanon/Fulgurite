@@ -90,6 +90,17 @@ as a job handed to a spawner and only tests read it; the rustdoc now says
 the case (`2a0de570`). Every T94.24 row is closed but R-h-close-35,
 `measured` on the owner's decision.
 
+**M94d's fourth batch, the two findings batch three saw, built
+2026-12-02** (`4fb3b9be`..`1cb2fcd5`, on `review-26ff183`). Each filed
+in its own commit before its fix, each red first: R-h-close-57 (the ABI
+stamp's lock hash matched direct dependencies by name, so a name locked
+twice refused a library built the same way; it follows the lockfile's
+edges now, and `just abi-stamp` refuses a copy locking a direct
+dependency one release on) and R-h-close-58 (`fulgurite-reload`'s tests
+failed clippy without `window`, which no recipe linted; `just dev-shape`
+does now). Every T94.24 row is closed but R-h-close-35, `measured` on
+the owner's decision.
+
 ## 0. Where it stands
 
 - **The review built nothing.** Its probes are under `target/review-probes/`
@@ -770,7 +781,8 @@ Each task records here where the plan was wrong.
   locked package whose *name* is a direct dependency, and the lock holds
   two `toml`s (1.1.5 for `trybuild`, 0.8.23 for `system-deps`), of which
   the copy's pruned lock keeps one. That is a stamp defect outside the
-  batch, reported, not filed; the fix reads the two keys by hand
+  batch, reported, not filed (the fourth batch filed and fixed it as
+  R-h-close-57); the fix reads the two keys by hand
   (`manifest_names`, `5bc12f4d`), in every form TOML writes a one-line
   string.
 - **T94.24 (R-h-close-48): closing a refused library is §2.5's own
@@ -795,6 +807,28 @@ Each task records here where the plan was wrong.
   job handed to a spawner", which that job was (the refusal is inside
   `spawn`, heard only as `NotStarted` through `failed`), and only tests
   read the count. The rustdoc says the case outright now (`2a0de570`).
+
+- **T94.24 (R-h-close-57): the lock hash is the edges, with a floor.**
+  The stamp now hashes the locked package each `dependencies` entry of
+  the hashed path packages resolves to, kept when the manifests name it
+  as a normal dependency. Two things the finding did not say. A path
+  package's entries list its dev-dependencies too, in the workspace's
+  lock and a copy's alike, so a name that is both a normal and a
+  dev-dependency at two versions hashes both, consistently. And a direct
+  name no edge reaches, though the lock holds it, is hashed at every
+  version: a lockfile this cannot read then refuses a library rather
+  than hashing nothing, which is the direction that would load a
+  mismatched one. The accept direction cannot be a live leg without a
+  twice-locked crate in the real manifest, so `tests/lock_hash.rs` holds
+  it on canned locks; the refuse direction is both (`just abi-stamp`
+  locks `fontdue` at 0.9.5 in its copy). R-h-close-45's hand-written
+  reader stays: `toml` would no longer move the stamp, but nothing else
+  asks for it.
+- **T94.24 (R-h-close-58): the unified build hid the default one.**
+  Every `--workspace` clippy line builds `fulgurite-reload` with
+  `window`, because `fulgurite-macros` takes it so as a dev-dependency.
+  `dev-shape` lints the crate alone now. The other crates under
+  `crates/`, each linted alone with its defaults, all pass.
 
 ## Appendix — every finding, its task and its status
 
@@ -902,6 +936,6 @@ Each task records here where the plan was wrong.
 | R-h-close-54 | S3 | T94.24 | fixed | `44d10590`; M94d b1 |
 | R-h-close-55 | S3 | T94.24 | fixed | `795e99dd`; M94d b2; filed in `355e7a1e`; a glyph under a fractional `PushClip` (§6) |
 | R-h-close-56 | S4 | T94.24 | fixed | `fb896a25`; M94d b2; filed in `db8266ab`; one unsigned compare, 40.0 instructions a call as before (§6) |
-| R-h-close-57 | S3 | T94.24 | open | M94d b4; reload; seen by M94d b3 building R-h-close-45 (§6) |
-| R-h-close-58 | S4 | T94.24 | open | M94d b4; reload; seen by M94d b3 |
+| R-h-close-57 | S3 | T94.24 | fixed | `c048763c`; M94d b4; filed in `4fb3b9be`; the lockfile's edges from the hashed path packages, every version of a name none reaches; `just abi-stamp` refuses a copy with `fontdue` one release on (§6) |
+| R-h-close-58 | S4 | T94.24 | fixed | `1cb2fcd5`; M94d b4; filed in `26ed9591`; `just dev-shape` lints the crate without `window` (§6) |
 <!-- ledger:end -->
