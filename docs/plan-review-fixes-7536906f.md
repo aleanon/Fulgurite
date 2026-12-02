@@ -5,7 +5,8 @@
 > `docs/results-review-7536906f.md` ("R4"): 50 findings, 1 S0 (an S1 on
 > M91's scale), 6 S2, 33 S3, 10 S4. This plan fixes all of them in four
 > groups, each closing on its own `just ci-verify`. **Its §4 questions were
-> answered 2026-12-02, all as recommended.**
+> answered 2026-12-02, all as recommended.** **T95.0 is built**
+> (`056bc2a3`, alone, per Q1) and awaits its own `just ci-verify`.
 
 ## 0. Where it stands
 
@@ -263,7 +264,15 @@ honouring its styled size — each recommended as built). R-g-close-55
 
 ## 6. What building found
 
-Nothing yet.
+- **T95.0: the composites were red too, and one differently.** The
+  finding's showing named the two editors. `NumberInput` (which forwards
+  `compose`), `SearchField` and `Combobox` (whose `TextInput` is the
+  focused node) reach the same line: the last two panicked at 11..1 like
+  the editors, and `NumberInput` over "12.50" at 5..1. One fix in each
+  editor turned all five green, and `tests/compose_over_selection.rs`
+  holds every one, beside three siblings that held at HEAD (a commit
+  with nothing composing, a paste, a leftward selection) so a fix that
+  broke them would be seen.
 
 ## Appendix — every finding, its task and its status
 
@@ -278,7 +287,7 @@ Nothing yet.
 | R-i-style-1 | S3 | T95.6 | open | |
 | R-i-style-2 | S3 | T95.6 | open | |
 | R-i-style-3 | S4 | T95.19 | open | |
-| R-i-text-1 | S0 | T95.0 | open | Q1 |
+| R-i-text-1 | S0 | T95.0 | fixed | Q1; `056bc2a3` |
 | R-i-text-2 | S3 | T95.5 | open | |
 | R-i-text-3 | S3 | T95.5 | open | |
 | R-i-text-4 | S3 | T95.5 | open | Q6 |
