@@ -1,0 +1,5 @@
+error: `spacing` must be a finite number of px that fits an `f32`
+  --> tests/ui/fail_spacing_not_finite.rs:10:28
+   |
+10 | #[widget(column, spacing = 1e39)]
+   |                            ^^^^

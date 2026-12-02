@@ -645,6 +645,17 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
             } else if meta.path.is_ident("spacing") {
                 let lit: syn::LitFloat = meta.value()?.parse()?;
                 spacing = lit.base10_parse()?;
+                // **Finite, at its literal** (M95/T95.7, R-i-agent-5):
+                // `base10_parse::<f32>` reads `1e39` as infinity without an
+                // error, and emitting that tripped proc_macro2's own
+                // `assert!(f.is_finite())` -- a panicked derive, not a
+                // spanned error.
+                if !spacing.is_finite() {
+                    return Err(syn::Error::new_spanned(
+                        &lit,
+                        "`spacing` must be a finite number of px that fits an `f32`",
+                    ));
+                }
                 spacing_span = Some(lit);
             } else if meta.path.is_ident("fuse") {
                 fuse = true;
