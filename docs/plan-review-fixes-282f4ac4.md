@@ -77,7 +77,18 @@ fail; it is a glyph under a fractional `PushClip` now) and R-h-close-56
 (`num::sqrt` on subnormals). Each filing is its own commit before its
 fix. R-h-close-40 is fixed by not counting a subscription that cannot
 deliver, not by retrying it; whether to retry is the owner's (§6). Batch
-three (the reload-session findings, R-h-close-44 to -49) is not built.
+three (the reload-session findings, R-h-close-44 to -49) is below.
+
+**M94d's third batch, the reload-session findings, built 2026-12-02**
+(`a0411865`..`234ce710`, on `review-26ff183`). **M94d is built and
+awaits its `just ci-verify`.** R-h-close-44 to -49 fixed, one commit
+each (R-h-close-45 in two: its first form's `toml` dependency moved the
+ABI stamp, §6), each red first, R-h-close-48 included, which was
+plausible. Batch 2's extra item, `subscription_counts` counting a start
+`Threads` refuses at its cap, is not filed: the rustdoc defines a start
+as a job handed to a spawner and only tests read it; the rustdoc now says
+the case (`2a0de570`). Every T94.24 row is closed but R-h-close-35,
+`measured` on the owner's decision.
 
 ## 0. Where it stands
 
@@ -750,6 +761,40 @@ Each task records here where the plan was wrong.
   fails at 107 px. It stays as the end-to-end case; R1-F8's gate is the
   new clip test, which fires at 107 px in row 173 and 4 in column 100
   under the blit's injection alone.
+- **T94.24 (R-h-close-45): the `toml` crate moved the ABI stamp.** The
+  first fix (`8838f2b1`) parsed the manifest with `toml`, already in the
+  build as `trybuild`'s dependency. As a dependency of
+  `fulgurite-reload` it turned `./scripts/abi_stamp.sh`'s workspace-copy
+  leg red, refusing a library built the same way (`Cargo.lock` hashes
+  `19:..` here and `18:..` in the copy). `direct_lock_hash` hashes every
+  locked package whose *name* is a direct dependency, and the lock holds
+  two `toml`s (1.1.5 for `trybuild`, 0.8.23 for `system-deps`), of which
+  the copy's pruned lock keeps one. That is a stamp defect outside the
+  batch, reported, not filed; the fix reads the two keys by hand
+  (`manifest_names`, `5bc12f4d`), in every form TOML writes a one-line
+  string.
+- **T94.24 (R-h-close-48): closing a refused library is §2.5's own
+  rule.** `docs/plan-window-reload.md` §2.5 defers unloading until three
+  things hold: no thread may run its code, no `'static` of it survives,
+  no panic hook points into it. A library `Build::open` refuses meets all
+  three (only the stamp call ran, and returned; the stamp is copied; no
+  boot, so no hook), so it is closed; an accepted one is not, whatever
+  its boot does. §2.5 carries the amendment.
+- **T94.24 (R-h-close-46): the loop keeps the unlink of an unchanged
+  build.** Whether a build's bytes are the running library's is known
+  only on the loop, so the builder thread copies every build and the loop
+  unlinks a copy that changed nothing; reload-host's copies-left bound (2)
+  holds it.
+- **T94.24 (R-h-close-44): a fixed name needed a drop.** With the
+  process id in a copy's name, a restarted window no longer writes over
+  the last run's copies, so a `Reloader` unlinks the ones it names when
+  dropped. A process that dies first leaves its own.
+- **Batch 2's extra item is not filed.** `subscription_counts` read
+  (2, 1) with a subscription `Threads` refused at its `long_cap`, and
+  counts its un-declaring as a stop. Its rustdoc defines a start as "a
+  job handed to a spawner", which that job was (the refusal is inside
+  `spawn`, heard only as `NotStarted` through `failed`), and only tests
+  read the count. The rustdoc says the case outright now (`2a0de570`).
 
 ## Appendix — every finding, its task and its status
 
@@ -844,12 +889,12 @@ Each task records here where the plan was wrong.
 | R-h-close-41 | S3 | T94.24 | fixed | `3a3d46a3`; M94d b2; no spawner retried by `set_spawner`, no job left unstarted (§6) |
 | R-h-close-42 | S4 | T94.24 | fixed | `48ff87a2`; M94d b2; `App::subscriptions` said the same |
 | R-h-close-43 | S2 | T94.24 | fixed | `570c937c`; M94d b2; `bind::Target` (span and node count); enum and struct fixed, `List`/`Repeat`/`Dyn`/leaf held; +64 B (§6) |
-| R-h-close-44 | S3 | T94.24 | open | M94d b3; reload-session |
-| R-h-close-45 | S3 | T94.24 | open | M94d b3; reload-session |
-| R-h-close-46 | S3 | T94.24 | open | M94d b3; reload-session |
-| R-h-close-47 | S3 | T94.24 | open | M94d b3; reload-session |
-| R-h-close-48 | S4 | T94.24 | open | M94d b3; reload-session |
-| R-h-close-49 | S4 | T94.24 | open | M94d b3; reload-session |
+| R-h-close-44 | S3 | T94.24 | fixed | `a0411865`; M94d b3; the copy's name carries the process id; a dropped `Reloader` unlinks its copies, since a restart no longer writes over them |
+| R-h-close-45 | S3 | T94.24 | fixed | `8838f2b1`, `5bc12f4d`; M94d b3; `[lib] name` names the output and a missing library is `Failed`; read by hand, not by `toml`, which moved the ABI stamp's lock hash (§6) |
+| R-h-close-46 | S3 | T94.24 | fixed | `92714757`; M94d b3; `hot::stage` on the builder thread; shown as bytes the loop thread reads, 4,194,406 to 102 of a 4 MiB library |
+| R-h-close-47 | S3 | T94.24 | fixed | `6e0137aa`; M94d b3; shown in `fixtures/reload-host`, built, failed, then swap |
+| R-h-close-48 | S4 | T94.24 | fixed | `9d937203`; M94d b3; plausible, shown: 16 mappings of 4 refused copies to 0; closed under §2.5's own three conditions (§6) |
+| R-h-close-49 | S4 | T94.24 | fixed | `234ce710`; M94d b3; `raw::read_with`, all three readers |
 | R-h-close-50 | S2 | T94.24 | fixed | `7671f06b`; M94d b1; the GPU held, shown under an injection |
 | R-h-close-51 | S3 | T94.24 | fixed | `ea317add`; M94d b1; `Math::sqrt_rounded`, after three root-free forms fired the kill rule at +3.6% to +5.6% (§6); the line half was R-h-close-52 |
 | R-h-close-52 | S3 | T94.24 | fixed | `7414cc61`; M94d b1; the core's damage ink too, on every backend (GPU shown) |
