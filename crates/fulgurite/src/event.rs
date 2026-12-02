@@ -1614,8 +1614,9 @@ pub trait App: Sized {
     /// (`docs/plan-damage-precision.md`).
     ///
     /// `mark` receives one table range per binding that wrote. The
-    /// derive answers precisely: each binding's node is found by address
-    /// once ([`crate::bind::node_of`]) and cached per site. A `with =`
+    /// derive answers precisely: each binding's node is found by its
+    /// target's address, size and node count once
+    /// ([`crate::bind::node_of`]) and cached per site. A `with =`
     /// hook, an `after_update` hook that reports a change, and a target
     /// outside the table answer [`Wrote::Everything`], because none of
     /// them can say where.

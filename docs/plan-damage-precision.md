@@ -353,7 +353,13 @@ assertion fires.
 >
 > **`bind::node_of`** takes the target's *address* and returns the
 > deepest table node whose memory contains it, which is the widget that
-> owns it, whatever container sits between. **`bind::BindSite`** caches
+> owns it, whatever container sits between. *(Corrected by M94/T94.24,
+> R-h-close-43: an address alone named a child whenever the target was a
+> container whose first byte was also a child's -- a struct's first
+> field, an enum's payload at offset 0 -- so an enum switched by a value
+> binding laid out stale under `Boundaries`. It takes a `bind::Target`
+> now, the address, size and node count, and answers the node that* is
+> *the target before the deepest that holds it.)* **`bind::BindSite`** caches
 > the answer per binding site, as a `static`, so the walk runs once per
 > build and a frame pays one atomic load.
 >

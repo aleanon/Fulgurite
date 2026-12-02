@@ -1667,10 +1667,18 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                 // **The static bind walk** — M52/T52.5. Each field's own
                 // walk, on its concrete type: no `&dyn Node`, so a bound
                 // tree links no vtable for `bind::node_of`'s sake.
-                fn bind_walk(&self, target: usize) -> ::core::option::Option<usize> {
+                //
+                // M94/T94.24 (R-h-close-43): the struct itself first, when
+                // it *is* the target -- its first field shares its first
+                // byte, and may share its size.
+                fn bind_walk(&self, target: ::fulgurite::bind::Target) -> ::core::option::Option<usize> {
                     let lo = self as *const Self as usize;
-                    if target < lo || target >= lo + ::core::mem::size_of::<Self>() {
+                    let size = ::core::mem::size_of::<Self>();
+                    if !target.within(lo, size) {
                         return ::core::option::Option::None;
+                    }
+                    if target.is(lo, size, <Self as ::fulgurite::widget::Widget>::NODE_COUNT) {
+                        return ::core::option::Option::Some(0);
                     }
                     let mut at: usize = 1;
                     #(
@@ -2445,10 +2453,18 @@ fn expand_enum(
                 // variant's own walk, offset to where its indices start.
                 // An inactive variant's indices are never answered, which
                 // is what the vtable walk's degenerate-index skip does.
-                fn bind_walk(&self, target: usize) -> ::core::option::Option<usize> {
+                //
+                // M94/T94.24 (R-h-close-43): the enum itself first, when it
+                // *is* the target -- an active payload at offset 0 (a niche
+                // layout) has the enum's first byte and may have its size.
+                fn bind_walk(&self, target: ::fulgurite::bind::Target) -> ::core::option::Option<usize> {
                     let lo = self as *const Self as usize;
-                    if target < lo || target >= lo + ::core::mem::size_of::<Self>() {
+                    let size = ::core::mem::size_of::<Self>();
+                    if !target.within(lo, size) {
                         return ::core::option::Option::None;
+                    }
+                    if target.is(lo, size, <Self as ::fulgurite::widget::Widget>::NODE_COUNT) {
+                        return ::core::option::Option::Some(0);
                     }
                     match self {
                         #( #name::#var_ident(w) => {
@@ -3100,8 +3116,15 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
                     if #write {
                         #changed = true;
                         #site
-                        let #ptr = &self.#target as *const _ as *const u8;
-                        match #site_id.get(|| ::fulgurite::bind::node_of(&self.#tree_ident, #ptr)) {
+                        // M94/T94.24 (R-h-close-43): the target's address,
+                        // size and, for a widget, node count, so a container
+                        // whose first byte is also a child's names itself.
+                        // Asked inside the site's closure: once per site.
+                        match #site_id.get(|| {
+                            use ::fulgurite::bind::{TargetOfAny as _, TargetOfWidget as _};
+                            let #ptr = (&&::fulgurite::bind::Probe(&self.#target)).target();
+                            ::fulgurite::bind::node_of(&self.#tree_ident, #ptr)
+                        }) {
                             ::core::option::Option::Some(#idx) => #mark(
                                 ::fulgurite::style::subtree_range(
                                     <#tree_ty as ::fulgurite::widget::Widget>::SUB_TABLE,

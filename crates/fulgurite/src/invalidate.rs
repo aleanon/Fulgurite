@@ -55,7 +55,8 @@
 //!   that excludes the tree, so a handled event can have changed only
 //!   the nodes that consumed it, which the host marks, and what the
 //!   bindings then wrote. A `#[bind]` marks the node it writes: found by
-//!   address ([`crate::bind::node_of`]) and cached per binding site
+//!   address, size and node count ([`crate::bind::node_of`],
+//!   [`crate::bind::Target`]) and cached per binding site
 //!   ([`crate::bind::BindSite`]), so the walk runs once per build — a
 //!   cached lookup per write, not nothing.
 //! - **An unsplit application marks everything.** A handler taking the

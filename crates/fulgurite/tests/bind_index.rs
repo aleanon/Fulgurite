@@ -7,7 +7,7 @@
 //! walk cannot move the oracle with it — the trap §2.3 names for an
 //! oracle that recomputes the same sum.
 
-use fulgurite::bind::node_of;
+use fulgurite::bind::{node_of, Target};
 use fulgurite::prelude::*;
 use fulgurite::widget::Widget;
 use fulgurite_widgets::prelude::*;
@@ -85,14 +85,23 @@ fn at<T>(r: &T) -> *const u8 {
 fn a_binding_names_the_node_its_target_lives_in() {
     let ui = Ui::default();
     let Pane::A(pa) = &ui.pane else { unreachable!() };
-    let cases: [(&str, *const u8, usize); 5] = [
-        ("ui.top.formula", at(&ui.top.formula), id("formula")),
-        ("ui.top.status", at(&ui.top.status), id("status")),
-        ("ui.solo.only (single-field parent)", at(&ui.solo.only), id("solo")),
-        ("the active variant's label", at(&pa.a), id("a")),
+    // The single-field parent itself: its index is its only child's less
+    // one, since the derive numbers a parent before its fields.
+    let solo = id("solo") - 1;
+    let cases: [(&str, Target, usize); 7] = [
+        ("ui.top.formula", Target::of_widget(&ui.top.formula), id("formula")),
+        ("ui.top.status", Target::of_widget(&ui.top.status), id("status")),
+        ("ui.solo.only (single-field parent)", Target::of_widget(&ui.solo.only), id("solo")),
+        // M94/T94.24 (R-h-close-43): the parent, which shares its child's
+        // first byte and may share its size, names itself -- by its node
+        // count -- and so does the enum, whose active payload is at its
+        // own address.
+        ("ui.solo (a single-field parent)", Target::of_widget(&ui.solo), solo),
+        ("ui.pane (an enum)", Target::of_widget(&ui.pane), id("a") - 2),
+        ("the active variant's label", Target::of_widget(&pa.a), id("a")),
         // A field *inside* a widget: the popup's `open`. Its owner is the
         // popup node, the node the select stamps `select-popup` on.
-        ("ui.pick.menu.open (a field in a widget)", at(&ui.pick.menu.open), id("select-popup")),
+        ("ui.pick.menu.open (a field in a widget)", Target::of(&ui.pick.menu.open), id("select-popup")),
     ];
     for (path, ptr, want) in cases {
         let got = node_of(&ui, ptr);
@@ -105,7 +114,7 @@ fn a_binding_names_the_node_its_target_lives_in() {
 fn an_address_outside_the_tree_names_nothing() {
     let ui = Ui::default();
     let elsewhere = 7u64;
-    assert_eq!(node_of(&ui, at(&elsewhere)), None, "a foreign address must not name a node");
+    assert_eq!(node_of(&ui, Target::of(&elsewhere)), None, "a foreign address must not name a node");
 }
 
 /// **`BindSite` caches every answer, index 0 and "nowhere" included** —
@@ -154,7 +163,7 @@ struct Wide {
 /// and hand-written containers (`Select`'s popup, `Option`) fall back to
 /// the vtable walk over their children. `node_of_by_vtable` is the old
 /// walk, kept as this oracle. Every byte from 16 before the tree to 16
-/// past it is asked of both — so an enum's inactive variant and a `None`,
+/// past it is asked of both, at several sizes and node counts — so an enum's inactive variant and a `None`,
 /// which resolve to their parent, are covered along with every field —
 /// and the first disagreement is printed with its offset.
 #[test]
@@ -164,17 +173,37 @@ fn the_static_walk_agrees_with_the_vtable_walk_at_every_byte() {
     let base = at(&w) as usize;
     let size = core::mem::size_of::<Wide>();
     let (mut asked, mut named, mut first) = (0usize, 0usize, None);
+    // M94/T94.24 (R-h-close-43): a target is a span and, for a widget, a
+    // node count, so every offset is asked at several sizes too -- among
+    // them each node's own size -- with and without each node count, and
+    // the exact-span rule is held to the oracle as well as the byte rule.
+    let mut sizes: Vec<usize> = vec![1, 2, 4, 8];
+    let mut counts: Vec<usize> = vec![0];
+    for i in 0..<Wide as Widget>::NODE_COUNT {
+        let n = fulgurite::widget::Node::node(&w, i);
+        sizes.push(core::mem::size_of_val(n));
+        counts.push(fulgurite::style::subtree_range(<Wide as Widget>::SUB_TABLE, i).len());
+    }
+    sizes.sort_unstable();
+    sizes.dedup();
+    counts.sort_unstable();
+    counts.dedup();
     for off in -16isize..(size as isize + 16) {
-        let p = (base as isize + off) as usize as *const u8;
-        let (got, want) = (node_of(&w, p), node_of_by_vtable(&w, p));
-        asked += 1;
-        named += got.is_some() as usize;
-        if got != want && first.is_none() {
-            first = Some((off, got, want));
+        let p = (base as isize + off) as usize;
+        for &sz in &sizes {
+            for &nodes in &counts {
+                let t = Target { at: p, size: sz, nodes };
+                let (got, want) = (node_of(&w, t), node_of_by_vtable(&w, t));
+                asked += 1;
+                named += got.is_some() as usize;
+                if got != want && first.is_none() {
+                    first = Some((off, got, want));
+                }
+            }
         }
     }
     let distinct: std::collections::BTreeSet<_> =
-        (0..size).filter_map(|o| node_of(&w, (base + o) as *const u8)).collect();
+        (0..size).filter_map(|o| node_of(&w, Target::byte((base + o) as *const u8))).collect();
     println!(
         "asked {asked} addresses over a {size} B tree of {} nodes: {named} named a node, {} distinct nodes; first disagreement {first:?}",
         <Wide as Widget>::NODE_COUNT,
@@ -185,7 +214,7 @@ fn the_static_walk_agrees_with_the_vtable_walk_at_every_byte() {
     // `Some` and the second variant's label are both named.
     let Pane::B(pb) = &w.other else { unreachable!() };
     let sure = w.sure.as_ref().unwrap();
-    assert!(node_of(&w, at(&sure.only)).is_some_and(|i| i > 0), "the Some's label is named");
-    assert!(node_of(&w, at(&pb.b)).is_some(), "the active second variant's label is named");
+    assert!(node_of(&w, Target::of_widget(&sure.only)).is_some_and(|i| i > 0), "the Some's label is named");
+    assert!(node_of(&w, Target::of_widget(&pb.b)).is_some(), "the active second variant's label is named");
     assert!(distinct.len() > 10, "the sweep named only {} distinct nodes", distinct.len());
 }

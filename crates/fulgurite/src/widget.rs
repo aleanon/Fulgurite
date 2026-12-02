@@ -849,16 +849,22 @@ pub trait Widget: Node {
     /// container and **costs its children's vtables**; the default drops
     /// nothing. Answers are identical either way; `tests/bind_index.rs`
     /// holds the derived walk to the vtable one.
+    ///
+    /// **The node that is the target first** (M94/T94.24, R-h-close-43):
+    /// a node whose span is exactly the target's, with the target's node
+    /// count when it has one, is the answer before any child is asked --
+    /// so a container whose first byte is also a child's names itself.
+    /// See [`crate::bind::Target`].
     #[doc(hidden)]
-    fn bind_walk(&self, target: usize) -> Option<usize>
+    fn bind_walk(&self, target: crate::bind::Target) -> Option<usize>
     where
         Self: Sized,
     {
         let lo = self as *const Self as usize;
-        if target < lo || target >= lo + core::mem::size_of::<Self>() {
+        if !target.within(lo, core::mem::size_of::<Self>()) {
             return None;
         }
-        if Self::NODE_COUNT == 1 {
+        if Self::NODE_COUNT == 1 || target.is(lo, core::mem::size_of::<Self>(), Self::NODE_COUNT) {
             return Some(0);
         }
         Some(crate::bind::deepest_child(self, Self::SUB_TABLE, target, Self::KIND).unwrap_or(0))

@@ -186,13 +186,107 @@ pub fn set_if_changed<D: TextTarget + ?Sized>(dst: &mut D, text: &str) -> bool {
     dst.set_str(text)
 }
 
+/// **What a binding wrote**, as [`node_of`] asks for it — M94/T94.24,
+/// R-h-close-43: the target's address, its size, and, when it is a
+/// widget, its node count.
+///
+/// **An address alone is ambiguous.** A container whose first byte is
+/// also a child's -- a struct's first field, an enum whose active
+/// payload sits at offset 0 (a niche layout) -- shares that byte with
+/// the child, and the deepest node holding it is the child. The derive
+/// asked by address alone and marked the child, so under `Boundaries`
+/// an enum switched by a value binding laid its new variant out at 0x0
+/// (`fulgurite-shell/tests/bind_target_node.rs`). With the size, a
+/// target that *is* a node is found by its exact span; with the node
+/// count, among nested nodes of one span (a single-field container and
+/// its only child; an `Option`'s root and its payload's), the one of the
+/// target's type, since an ancestor always has more nodes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Target {
+    /// The target's address.
+    pub at: usize,
+    /// Its size in bytes. A target of size 0 names no node: zero-sized
+    /// siblings may share an address.
+    pub size: usize,
+    /// Its `Widget::NODE_COUNT`, or 0 when it is not a widget (a field
+    /// inside one, such as a popup's `open`), which picks the outermost
+    /// node of its exact span.
+    pub nodes: usize,
+}
+
+impl Target {
+    /// A value that is not a widget: its address and size.
+    pub fn of<V: ?Sized>(v: &V) -> Target {
+        Target { at: v as *const V as *const u8 as usize, size: core::mem::size_of_val(v), nodes: 0 }
+    }
+
+    /// A widget: its address, size and node count.
+    pub fn of_widget<W: crate::widget::Widget>(w: &W) -> Target {
+        Target { at: w as *const W as usize, size: core::mem::size_of::<W>(), nodes: W::NODE_COUNT }
+    }
+
+    /// One byte, with no type: the deepest node holding it, unless a
+    /// node is exactly that byte. What `node_of` asked before
+    /// R-h-close-43, kept for a sweep over raw addresses.
+    pub fn byte(p: *const u8) -> Target {
+        Target { at: p as usize, size: 1, nodes: 0 }
+    }
+
+    /// Whether `[lo, lo + size)` holds all of the target.
+    #[inline]
+    pub fn within(&self, lo: usize, size: usize) -> bool {
+        self.size > 0 && self.at >= lo && self.at.saturating_add(self.size) <= lo.saturating_add(size)
+    }
+
+    /// Whether a node at `[lo, lo + size)` with `nodes` nodes in its
+    /// subtree is the target itself: exactly its span, and its node count
+    /// when the target has one.
+    #[inline]
+    pub fn is(&self, lo: usize, size: usize, nodes: usize) -> bool {
+        self.size > 0 && self.at == lo && self.size == size && (self.nodes == 0 || self.nodes == nodes)
+    }
+}
+
+/// The derive's way to a [`Target`] for any bind target, a widget or
+/// not: `(&&Probe(&x)).target()` resolves to [`TargetOfWidget`] when `x`
+/// is a widget and to [`TargetOfAny`] otherwise (method lookup tries the
+/// receiver by value before it auto-dereferences). Not for hand use.
+#[doc(hidden)]
+pub struct Probe<'a, T: ?Sized>(pub &'a T);
+
+#[doc(hidden)]
+pub trait TargetOfWidget {
+    fn target(&self) -> Target;
+}
+
+impl<W: crate::widget::Widget> TargetOfWidget for &Probe<'_, W> {
+    fn target(&self) -> Target {
+        Target::of_widget(self.0)
+    }
+}
+
+#[doc(hidden)]
+pub trait TargetOfAny {
+    fn target(&self) -> Target;
+}
+
+impl<T: ?Sized> TargetOfAny for Probe<'_, T> {
+    fn target(&self) -> Target {
+        Target::of(self.0)
+    }
+}
+
 /// **Which table node a binding writes** — M29/T29.2
 /// (`docs/plan-damage-precision.md` §2.3).
 ///
-/// The deepest node whose memory contains `target`. A binding's target
-/// is a field of the tree — a `Label`, or a field *inside* a widget, such
-/// as a popup's `open` — so its address lies inside exactly one chain of
-/// nested nodes, and the deepest of them is the widget that owns it.
+/// The node that **is** the target -- its exact span, and its node count
+/// when it is a widget -- and when no node is (a field *inside* a widget,
+/// such as a popup's `open`), the deepest node whose memory holds all of
+/// it, which is the widget that owns it. Where nested nodes share a span
+/// and the target has no node count, the outermost: marking its subtree
+/// marks every one of them (M94/T94.24, R-h-close-43; until then the
+/// answer was the deepest node holding the target's *first byte*, a
+/// child whenever the target container's first byte was also a child's).
 ///
 /// **Why an address, not a const.** The plan's first route was a
 /// per-field const offset composed along the binding's path; its second,
@@ -206,37 +300,34 @@ pub fn set_if_changed<D: TextTarget + ?Sized>(dst: &mut D, text: &str) -> bool {
 /// Indices an enum's inactive variant owns, and a `None`'s, resolve to
 /// the container itself (`Node::node` returns `self`); they are skipped
 /// by resolving to the same address, size and kind as their parent.
-/// `None` when no table node contains `target` — an address in an arena
-/// row, which the caller answers conservatively.
+/// `None` when no table node holds `target`, or it is zero-sized — an
+/// address in an arena row, which the caller answers conservatively.
 ///
 /// **Static where derived** (M52/T52.5, F-NEW-2): this asks
 /// [`crate::widget::Widget::bind_walk`], which a derived tree answers
 /// field by field on concrete types, and a leaf from its own address. A
 /// hand-written container falls back to the vtable walk over its
 /// children, and costs their vtables; nothing else does.
-pub fn node_of<T: crate::widget::Widget>(tree: &T, target: *const u8) -> Option<usize> {
+pub fn node_of<T: crate::widget::Widget>(tree: &T, target: Target) -> Option<usize> {
     // **Static where the tree is derived** — M52/T52.5. The walk used to
     // be the vtable one below for every tree, and coercing each node to
     // `&dyn Node` linked the whole vtable of every type in it.
-    tree.bind_walk(target as usize)
+    tree.bind_walk(target)
 }
 
-/// [`node_of`] by the **vtable walk**: every table index through
-/// [`crate::widget::Node::node`]. What `node_of` was until M52/T52.5,
-/// kept as the oracle `tests/bind_index.rs` holds the static walk to. It
-/// links the `Node` vtable of every type in `tree`; nothing on a frame
-/// path calls it.
-#[doc(hidden)]
-pub fn node_of_by_vtable<T: crate::widget::Widget>(tree: &T, target: *const u8) -> Option<usize> {
-    let table = T::SUB_TABLE;
-    let span = |i: usize| {
-        let n = crate::widget::Node::node(tree, i);
-        let p = n as *const dyn crate::widget::Node as *const u8;
-        (p, core::mem::size_of_val(n), n.kind_name())
-    };
-    let t = target as usize;
+/// The vtable walk's rule over a table, in preorder: the first node that
+/// [is](Target::is) the target, else the last (deepest) that holds it.
+/// `span(i)` is node `i`'s address, size and kind; a degenerate index (an
+/// inactive variant's, a `None`'s), which resolves to its parent, is
+/// skipped. `first` is where the walk starts.
+fn walk_table(
+    table: &[crate::desc::NodeDesc],
+    first: usize,
+    target: Target,
+    span: impl Fn(usize) -> (*const u8, usize, &'static str),
+) -> Option<usize> {
     let mut best = None;
-    for (i, d) in table.iter().enumerate() {
+    for (i, d) in table.iter().enumerate().skip(first) {
         let (p, size, kind) = span(i);
         if i > 0 && d.parent != crate::desc::NO_PARENT {
             let (pp, ps, pk) = span(d.parent as usize);
@@ -245,49 +336,53 @@ pub fn node_of_by_vtable<T: crate::widget::Widget>(tree: &T, target: *const u8) 
             }
         }
         let lo = p as usize;
-        if t >= lo && t < lo + size {
+        let nodes = crate::style::subtree_range(table, i).len();
+        if target.is(lo, size, nodes) {
+            return Some(i);
+        }
+        if target.within(lo, size) {
             best = Some(i);
         }
     }
     best
 }
 
+/// [`node_of`] by the **vtable walk**: every table index through
+/// [`crate::widget::Node::node`]. What `node_of` was until M52/T52.5,
+/// kept as the oracle `tests/bind_index.rs` holds the static walk to. It
+/// links the `Node` vtable of every type in `tree`; nothing on a frame
+/// path calls it.
+#[doc(hidden)]
+pub fn node_of_by_vtable<T: crate::widget::Widget>(tree: &T, target: Target) -> Option<usize> {
+    walk_table(T::SUB_TABLE, 0, target, |i| {
+        let n = crate::widget::Node::node(tree, i);
+        let p = n as *const dyn crate::widget::Node as *const u8;
+        (p, core::mem::size_of_val(n), n.kind_name())
+    })
+}
+
 /// The fallback for a hand-written container's `Widget::bind_walk`: the
 /// vtable walk over its **children** only (index 0 is `this`, whose
-/// address, size and kind are known statically), `None` when no child
-/// holds `target`. It costs the children's vtables, and says so in the
-/// rustdoc of the method that calls it.
+/// address, size and kind are known statically and which the caller has
+/// already asked), `None` when no child holds `target`. It costs the
+/// children's vtables, and says so in the rustdoc of the method that
+/// calls it.
 #[doc(hidden)]
 pub fn deepest_child<T: crate::widget::Node>(
     this: &T,
     table: &[crate::desc::NodeDesc],
-    target: usize,
+    target: Target,
     kind: &'static str,
 ) -> Option<usize> {
     let root = (this as *const T as *const u8, core::mem::size_of::<T>(), kind);
-    let span = |i: usize| {
+    walk_table(table, 1, target, |i| {
         if i == 0 {
             return root;
         }
         let n = crate::widget::Node::node(this, i);
         let p = n as *const dyn crate::widget::Node as *const u8;
         (p, core::mem::size_of_val(n), n.kind_name())
-    };
-    let mut best = None;
-    for (i, d) in table.iter().enumerate().skip(1) {
-        let (p, size, kind) = span(i);
-        if d.parent != crate::desc::NO_PARENT {
-            let (pp, ps, pk) = span(d.parent as usize);
-            if p == pp && size == ps && kind == pk {
-                continue;
-            }
-        }
-        let lo = p as usize;
-        if target >= lo && target < lo + size {
-            best = Some(i);
-        }
-    }
-    best
+    })
 }
 
 /// One binding's node index, computed on first use — M29/T29.2.
