@@ -927,6 +927,16 @@ impl MenuBarTable {
             Fields::FONT_SIZE,
             Fields::RADIUS,
             Fields::VISIBLE,
+            // Measured (M94/T94.12, R-h-close-10, `tests/style_reads.rs`):
+            // a title is the bar's own hit, so its cursor shows and the
+            // dims shade it; the titles are drawn at its weight; and the
+            // bar is a Tab stop, so the host's ring takes `focus_ring`.
+            Fields::CURSOR,
+            Fields::FOCUS_RING,
+            Fields::FONT_WEIGHT,
+            Fields::PRESSED_DIM,
+            Fields::HOVER_DIM,
+            Fields::TRANSITION,
         ]))
         .with_roles(
             fulgurite::style::SeedRoles::NONE
