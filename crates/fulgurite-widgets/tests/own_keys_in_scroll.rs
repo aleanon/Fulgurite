@@ -1,0 +1,198 @@
+//! **A focused control's own navigation keys never scroll the page** —
+//! M95/T95.4 (R-i-critic-1).
+//!
+//! A `ScrollView` scrolls by Home, End, PageUp and PageDown arriving
+//! from a focused control inside it, bubbling (M44/T44.10). A control
+//! answered "handled" only when the key *changed* something, so a key it
+//! owns but that moved nothing bubbled: Home with the caret already at
+//! the start scrolled the whole page to the top, End at the end to the
+//! bottom, PageDown in a `TextArea` (which did not handle it) by most of
+//! a viewport, and the focused field was carried out of view. Each case
+//! here puts its control at the boundary where the key moves nothing,
+//! scrolls the page to 350, and presses the key: the page must not move.
+//!
+//! Under the pinned face (`fulgurite-shell/tests/fonts/pinned.rs`), so a text area has clusters to
+//! move its caret by, as in a window.
+//!
+//! The other direction, in the same file: a control that does not own
+//! these keys (a `Button`) still lets PageDown scroll the page, so the
+//! fix is the controls', not the scroller's.
+
+use fulgurite::event::{Key, Mods};
+use fulgurite::{App as DeriveApp, Event, StaticTree, Widget};
+use fulgurite_shell::text::{FontMetrics, FontStack};
+use fulgurite_shell::Host;
+use fulgurite_widgets::ops::Fixed;
+use fulgurite_widgets::scroll::ScrollView;
+use fulgurite_widgets::{Button, NumberInput, RangeSlider, SearchField, Slider, TextArea, TextInput};
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Page {
+    top: Fixed,
+    #[widget_id("in")]
+    input: TextInput,
+    #[widget_id("area")]
+    area: TextArea,
+    #[widget_id("num")]
+    num: NumberInput,
+    #[widget_id("search")]
+    search: SearchField,
+    #[widget_id("slider")]
+    slider: Slider,
+    #[widget_id("range")]
+    range: RangeSlider,
+    #[widget_id("button")]
+    button: Button<App>,
+    bottom: Fixed,
+}
+
+#[derive(DeriveApp, Default)]
+struct App {
+    #[tree]
+    ui: ScrollView<Page>,
+}
+
+#[path = "../../fulgurite-shell/tests/fonts/pinned.rs"]
+mod pinned;
+
+const START: f32 = 350.0;
+
+/// A host and the measurer it pumps with.
+struct T {
+    h: Host<App>,
+    m: FontMetrics,
+}
+
+impl T {
+    fn pump(&mut self) {
+        self.h.pump_with(&mut self.m);
+    }
+}
+
+fn idx(wid: &str) -> usize {
+    fulgurite::style::index_of_wid(<ScrollView<Page> as Widget>::SUB_TABLE, wid).unwrap()
+}
+
+fn key(t: &mut T, k: Key) {
+    t.h.post(Event::Key { key: k, down: true });
+    t.h.post(Event::Key { key: k, down: false });
+    t.pump();
+}
+
+/// A page scrolled to `START` with node `focus` focused.
+fn host(focus: usize) -> T {
+    let mut app = App { ui: ScrollView::new(Page::default()) };
+    app.ui.content.top = Fixed { w: 100.0, h: 400.0 };
+    app.ui.content.bottom = Fixed { w: 100.0, h: 400.0 };
+    app.ui.content.input = TextInput::new("hello");
+    let lines: Vec<String> = (0..30).map(|k| format!("line {k}")).collect();
+    app.ui.content.area = TextArea::new(&lines.join("\n"));
+    app.ui.content.num = NumberInput::new(10.0, 0.0, 10.0, 1.0);
+    app.ui.content.search = SearchField::new("abc");
+    app.ui.content.slider = Slider::new(0.0);
+    app.ui.content.range = RangeSlider::new(0.0, 1.0);
+    app.ui.content.button.label = "Go";
+    let font = FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses");
+    let mut t = T { h: Host::new(app, 300, 200), m: FontMetrics::new(font) };
+    t.pump();
+    t.h.input.focus = Some(focus as u32);
+    t.h.app.ui.scroll = START;
+    t.h.invalidate_all();
+    t.pump();
+    assert_eq!(t.h.input.focus, Some(focus as u32), "setup: focus did not stay on node {focus}");
+    assert_eq!(t.h.app.ui.scroll, START, "setup: the page is not at {START}");
+    t
+}
+
+/// Press `k` with `focus` focused after `prep`; the page's scroll after.
+fn scroll_after(focus: usize, prep: impl FnOnce(&mut T), k: Key) -> f32 {
+    let mut t = host(focus);
+    prep(&mut t);
+    t.h.app.ui.scroll = START;
+    t.h.invalidate_all();
+    t.pump();
+    key(&mut t, k);
+    t.h.app.ui.scroll
+}
+
+/// A case: its name, the node focused, what puts it at its boundary,
+/// and the key.
+type Case<'a> = (&'a str, usize, &'a dyn Fn(&mut T), Key);
+
+/// Each case's page scroll after its key; the cases that moved it.
+fn moved_page(cases: &[Case<'_>]) -> Vec<String> {
+    let mut bad = Vec::new();
+    for &(name, focus, prep, k) in cases {
+        let s = scroll_after(focus, prep, k);
+        println!("{name}: page scroll {START} -> {s}");
+        if s != START {
+            bad.push(format!("{name}: {START} -> {s}"));
+        }
+    }
+    bad
+}
+
+fn none(_: &mut T) {}
+
+fn home(t: &mut T) {
+    key(t, Key::Home)
+}
+
+/// R-i-critic-1 itself: the two editors, and the two composites whose
+/// focused node is a `TextInput` (`NumberInput` forwards Home and End to
+/// its field; a `SearchField`'s focus is its field).
+#[test]
+fn a_text_fields_own_keys_at_their_boundary_leave_the_page() {
+    let (input, area, num, search) = (idx("in"), idx("area"), idx("num"), idx("search") + 2);
+    let bad = moved_page(&[
+        ("TextInput, Home with the caret at the start", input, &home, Key::Home),
+        ("TextInput, End with the caret at the end", input, &none, Key::End),
+        ("TextInput, PageUp", input, &none, Key::PageUp),
+        ("TextInput, PageDown", input, &none, Key::PageDown),
+        ("TextArea, PageDown on the last line", area, &none, Key::PageDown),
+        ("TextArea, End at the end", area, &none, Key::End),
+        ("NumberInput, End with the caret at the end", num, &none, Key::End),
+        ("SearchField, End with the caret at the end", search, &none, Key::End),
+    ]);
+    assert!(bad.is_empty(), "a focused field's own key scrolled the page: {bad:#?}");
+}
+
+/// `TextArea` pages its caret: PageDown from the first line moves it
+/// down by what its box shows, and PageUp brings it back.
+#[test]
+fn a_text_area_pages_its_caret() {
+    let area = idx("area");
+    let mut t = host(area);
+    let jump = if cfg!(target_os = "macos") { Mods::META } else { Mods::CTRL };
+    t.h.post(Event::Modifiers(jump));
+    key(&mut t, Key::Home);
+    t.h.post(Event::Modifiers(Mods::NONE));
+    t.pump();
+    assert_eq!(t.h.app.ui.content.area.caret(), 0, "setup: Ctrl+Home did not reach the start");
+    let line0 = t.h.app.ui.content.area.caret_line();
+    // Setup: the area moves by line at all here (a measurer with no
+    // clusters would leave every line move dead, and this test vacuous).
+    key(&mut t, Key::Down);
+    let one = t.h.app.ui.content.area.caret_line();
+    assert_eq!(one, line0 + 1, "setup: Down did not move the caret one line");
+    key(&mut t, Key::Up);
+    key(&mut t, Key::PageDown);
+    let down = t.h.app.ui.content.area.caret_line();
+    println!("PageDown: caret line {line0:?} -> {down:?}, page scroll {}", t.h.app.ui.scroll);
+    assert!(down > line0 + 1, "PageDown did not move the caret by more than a line: line {down:?}");
+    assert_eq!(t.h.app.ui.scroll, START, "PageDown in a TextArea scrolled the page");
+    key(&mut t, Key::PageUp);
+    let up = t.h.app.ui.content.area.caret_line();
+    println!("PageUp: caret line {down:?} -> {up:?}");
+    assert_eq!(up, line0, "PageUp did not bring the caret back to the first line");
+}
+
+/// The other direction: a focused control that does not own the paging
+/// keys still lets them scroll the page.
+#[test]
+fn a_button_lets_page_down_scroll_the_page() {
+    let s = scroll_after(idx("button"), |_| {}, Key::PageDown);
+    println!("Button, PageDown: page scroll {START} -> {s}");
+    assert!(s > START, "PageDown on a focused button no longer scrolls the page: {s}");
+}

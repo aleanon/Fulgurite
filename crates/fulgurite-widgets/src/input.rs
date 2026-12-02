@@ -49,7 +49,8 @@
 //! |---|---|
 //! | Left, Right | one grapheme (M45/T45.5) |
 //! | word modifier + Left, Right | to the start of the word, to the end of the next (M45/T45.6) |
-//! | Home, End | to the ends of the value |
+//! | Home, End | to the ends of the value; consumed even where the caret is (M95/T95.4) |
+//! | PageUp, PageDown | nothing, and consumed: not the enclosing scroller's (M95/T95.4) |
 //! | Shift + any of the above | extends the selection |
 //! | Ctrl+A, Cmd+A | selects everything |
 //! | Escape | drops the selection |
@@ -66,8 +67,8 @@
 //! R-g-emb-7), which `alloc` and `std` imply. Without it, the leaf tier,
 //! a field keeps typing, Backspace, Delete, Left and Right (by `char`),
 //! Enter, Escape, and a press and a drag; the word modifier is ignored,
-//! Shift extends nothing, Home, End and Ctrl+A are not consumed, a double
-//! or triple click is a press, and the field takes no paste and offers no
+//! Shift extends nothing, Home, End, PageUp, PageDown and Ctrl+A are not
+//! consumed, a double or triple click is a press, and the field takes no paste and offers no
 //! selection to copy. A device with a keypad pays for none of the rest
 //! (`docs/results-embedded.md`, "What a small tree pays for").
 
@@ -1119,18 +1120,30 @@ impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
             }
             // The rest of the keys and the multiple clicks are the
             // `editing` feature's (the module note's table).
+            //
+            // **Consumed whether or not the caret moved** (M95/T95.4,
+            // R-i-critic-1): they are the field's keys, and one that moved
+            // nothing bubbled to an enclosing `ScrollView`, which scrolled
+            // the page to its top or bottom and the field out of view.
             #[cfg(feature = "editing")]
             Event::Key { key: Key::Home, down: true } => {
                 let from = self.caret;
-                let moved = self.move_home();
-                self.moved(cx.mods.has(Mods::SHIFT), from) | moved
+                self.move_home();
+                self.moved(cx.mods.has(Mods::SHIFT), from);
+                true
             }
             #[cfg(feature = "editing")]
             Event::Key { key: Key::End, down: true } => {
                 let from = self.caret;
-                let moved = self.move_end();
-                self.moved(cx.mods.has(Mods::SHIFT), from) | moved
+                self.move_end();
+                self.moved(cx.mods.has(Mods::SHIFT), from);
+                true
             }
+            // A single line has no page to move by, and the page behind
+            // the field is not this key's (M95/T95.4): consumed, as no
+            // browser or toolkit lets a focused field's PageDown scroll it.
+            #[cfg(feature = "editing")]
+            Event::Key { key: Key::PageUp | Key::PageDown, down: true } => true,
             // Ctrl+A / Cmd+A. Both, because which one is "the" shortcut
             // modifier is the platform's business and `Mods` reports
             // both truthfully (T14.1).

@@ -44,12 +44,17 @@
 //! | Up, Down | the nearest cluster on the line above or below |
 //! | Home, End | to the ends of the visual line (M45/T45.6) |
 //! | jump modifier + Home, End | to the ends of the text (M45/T45.6) |
+//! | PageUp, PageDown | up or down by the lines the box shows (M95/T95.4) |
 //! | Shift + any of the above | extends the selection |
 //! | Enter | a line break |
 //! | Ctrl+A, Cmd+A | selects everything |
 //! | a double click | selects the word under it (M45/T45.6) |
 //! | a triple click | selects the `\n`-delimited line, without its break |
 //! | the wheel | scrolls the view; the next edit or caret move brings the caret back (M94/T94.20, R-h-text-5) |
+//!
+//! Home, End, PageUp and PageDown are consumed even where they move
+//! nothing, so none of them scrolls an enclosing `ScrollView`
+//! (M95/T95.4, R-i-critic-1).
 //!
 //! The word modifier is Ctrl and the jump modifier Ctrl too, except on
 //! macOS, where they are Alt and Cmd. A triple click takes the logical
@@ -60,8 +65,8 @@
 //! `std` imply it. Without it, the leaf tier, a text area keeps typing,
 //! Enter, Backspace, Delete, Left and Right by grapheme, Up and Down,
 //! Escape, the wheel, and a press and a drag; the word modifier is ignored, Shift
-//! extends nothing, Home, End and Ctrl+A are not consumed, a double or
-//! triple click is a press, and it takes no paste and offers no selection
+//! extends nothing, Home, End, PageUp, PageDown and Ctrl+A are not
+//! consumed, a double or triple click is a press, and it takes no paste and offers no selection
 //! to copy. A leaf tree with one links none of the word functions
 //! (`docs/results-embedded.md`, "What a small tree pays for").
 
@@ -513,6 +518,22 @@ impl<S: TextBuffer> TextArea<S> {
     /// lines, not the wrap's, since a wrap is what the clusters would
     /// have said. Never slices: every offset comes from `get`, which the
     /// leaf tier needs (`crate::edit`'s module note).
+    /// Up or down (`dir` is -1 or 1) by a page — as many whole lines as
+    /// the box shows, at least one — stopping at the first or last line
+    /// (M95/T95.4). Whether the caret moved.
+    #[cfg(feature = "editing")]
+    fn move_page(&mut self, dir: i32) -> bool {
+        let lines = if self.line_h > 0.0 { (self.view_h / self.line_h) as usize } else { 1 };
+        let mut moved = false;
+        for _ in 0..lines.max(1) {
+            if !self.move_line(dir) {
+                break;
+            }
+            moved = true;
+        }
+        moved
+    }
+
     fn move_line_logical(&mut self, delta: i32) -> bool {
         let t = self.text.as_ref();
         let caret = self.caret.min(t.len());
@@ -1195,18 +1216,38 @@ impl<S: TextBuffer> Node for TextArea<S> {
             }
             Event::Key { key: Key::Left, down: true } => self.moving(cx, Self::move_left),
             Event::Key { key: Key::Right, down: true } => self.moving(cx, Self::move_right),
+            //
+            // **Home, End, PageUp and PageDown are consumed whether or not
+            // the caret moved** (M95/T95.4, R-i-critic-1): a key the area
+            // owns that moved nothing bubbled to an enclosing `ScrollView`
+            // and scrolled the page, carrying the area out of view.
             #[cfg(feature = "editing")]
             Event::Key { key: Key::Home, down: true } if cx.mods.has(crate::edit::JUMP) => {
-                self.moving(cx, |s| s.move_to(0))
+                self.moving(cx, |s| s.move_to(0));
+                true
             }
             #[cfg(feature = "editing")]
             Event::Key { key: Key::End, down: true } if cx.mods.has(crate::edit::JUMP) => {
-                self.moving(cx, |s| s.move_to(s.text.as_ref().len()))
+                self.moving(cx, |s| s.move_to(s.text.as_ref().len()));
+                true
             }
             #[cfg(feature = "editing")]
-            Event::Key { key: Key::Home, down: true } => self.moving(cx, |s| s.move_to(s.line_bounds(s.caret).start)),
+            Event::Key { key: Key::Home, down: true } => {
+                self.moving(cx, |s| s.move_to(s.line_bounds(s.caret).start));
+                true
+            }
             #[cfg(feature = "editing")]
-            Event::Key { key: Key::End, down: true } => self.moving(cx, |s| s.move_to(s.line_bounds(s.caret).end)),
+            Event::Key { key: Key::End, down: true } => {
+                self.moving(cx, |s| s.move_to(s.line_bounds(s.caret).end));
+                true
+            }
+            // A page: as many lines as the box shows, at least one.
+            #[cfg(feature = "editing")]
+            Event::Key { key: k @ (Key::PageUp | Key::PageDown), down: true } => {
+                let dir = if *k == Key::PageUp { -1 } else { 1 };
+                self.moving(cx, |s| s.move_page(dir));
+                true
+            }
             Event::Key { key: Key::Up, down: true } => self.moving(cx, |s| s.move_line(-1)),
             Event::Key { key: Key::Down, down: true } => self.moving(cx, |s| s.move_line(1)),
             #[cfg(feature = "editing")]
