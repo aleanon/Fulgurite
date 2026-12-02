@@ -795,7 +795,9 @@ hooks into is rewritten there).
 >   the ledger's **unsettled** entries (`Ledger::unsettled`, read without a
 >   prune because a save only has `&self`; a job that settled after the last
 >   prune has already been applied), minus running subscriptions' jobs. The
->   new build starts its subscriptions itself, as `ui.waitSettled` assumes.
+>   new build starts its subscriptions itself, as `ui.waitSettled` assumes,
+>   and the old host's drop tells the old build's jobs to stop
+>   (M94/T94.24, R-h-close-39; until then nothing stopped them).
 > - **What the new build does.** `Host::reissue` runs after the restore. It
 >   skips a descriptor that is already in flight, matching one for one,
 >   because the new build's boot has already started its own boot jobs. It

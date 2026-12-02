@@ -29,6 +29,8 @@ const SUB: u64 = 2;
 const NOJOB: u64 = 9;
 /// A subscription whose body ignores its stop until the test lets it go.
 const HELD: u64 = 3;
+/// A subscription the test steps one unit of work at a time.
+const STEPPED: u64 = 4;
 /// The `failed` message for `NotStarted`.
 const NOT_STARTED: u64 = 1000;
 
@@ -56,6 +58,27 @@ fn held(_d: Descriptor, _tx: &fulgurite::inbox::Sender<u64>) {
     let rx = GATE.lock().unwrap().take();
     if let Some(rx) = rx {
         while rx.recv().is_ok() {}
+    }
+}
+
+/// `STEPPED`'s two channels: the test sends a step, and the body answers
+/// whether it did a unit of work (`true`) or saw its stop and returned
+/// (`false`). A body written to the book's contract
+/// (`book/src/events.md`: it asks `Sender::is_stopped` between units of
+/// work and reports with `progress`, never touching the channel).
+static STEPS: Mutex<Option<(std::sync::mpsc::Receiver<()>, std::sync::mpsc::Sender<bool>)>> = Mutex::new(None);
+
+fn stepped(_d: Descriptor, tx: &fulgurite::inbox::Sender<u64>) {
+    let Some((step, report)) = STEPS.lock().unwrap().take() else { return };
+    let mut i = 0;
+    while step.recv().is_ok() {
+        if tx.is_stopped() {
+            let _ = report.send(false);
+            return;
+        }
+        tx.progress(i);
+        i += 1;
+        let _ = report.send(true);
     }
 }
 
@@ -94,6 +117,7 @@ impl App for Subscribed {
         match d.kind {
             SUB => Some(idle as JobFn<u64>),
             HELD => Some(held as JobFn<u64>),
+            STEPPED => Some(stepped as JobFn<u64>),
             _ => None,
         }
     }
@@ -223,4 +247,52 @@ fn a_subscription_refused_at_the_long_cap_is_not_running() {
     h.pump();
     println!("SUB 0's body returned: subscriptions_running {} (want 0)", h.subscriptions_running());
     assert_eq!(h.subscriptions_running(), 0, "a subscription whose body returned is reported running");
+}
+
+/// **A dropped host tells its subscriptions to stop** (R-h-close-39). A
+/// window's hot swap drops the old session, and with it the old `Host`;
+/// nothing stopped the ledger, so a body that asks `Sender::is_stopped`
+/// between units of work -- the book's contract -- ran on for ever, one
+/// leaked thread per subscription per swap, outside the new pool's
+/// `long_cap`. Two legs: a spawner that keeps the sender asks it
+/// directly; under `Threads`, the body is stepped by the test, so the
+/// count of units it does after the drop is the leak, with no clock.
+#[test]
+fn a_dropped_host_stops_what_it_started() {
+    let k: Kept = Arc::default();
+    let mut h: Host<Subscribed, Rebuild> = Host::new(Subscribed::default(), 100, 50);
+    h.set_spawner(Box::new(Keep(k.clone())));
+    h.app.subs.declare(SUB, 0);
+    h.pump();
+    let tx = k.lock().unwrap()[0].1.clone();
+    assert!(!tx.is_stopped(), "setup: a running subscription is not stopped");
+    drop(h);
+    println!("Keep: after the host dropped, is_stopped = {} (want true)", tx.is_stopped());
+    assert!(tx.is_stopped(), "the host was dropped and its subscription was never told to stop");
+
+    // Under `Threads`, stepped.
+    let (step, steps) = std::sync::mpsc::channel::<()>();
+    let (reports, report) = std::sync::mpsc::channel::<bool>();
+    *STEPS.lock().unwrap() = Some((steps, reports));
+    let mut h: Host<Subscribed, Rebuild> = Host::new(Subscribed::default(), 100, 50);
+    h.set_spawner(Box::new(fulgurite::spawn::Threads::new(1, 2)));
+    h.app.subs.declare(STEPPED, 0);
+    h.pump();
+    step.send(()).unwrap();
+    let before = report.recv().unwrap();
+    assert!(before, "accept: the body does a unit of work while its host lives");
+    drop(h);
+    const STEPS_AFTER: usize = 3;
+    let mut after = 0;
+    for _ in 0..STEPS_AFTER {
+        step.send(()).unwrap();
+        // `recv` errors once the body returned and dropped its reporter.
+        match report.recv() {
+            Ok(true) => after += 1,
+            Ok(false) | Err(_) => break,
+        }
+    }
+    println!("Threads: units of work after the host dropped: {after} of {STEPS_AFTER} steps (want 0)");
+    drop(step);
+    assert_eq!(after, 0, "a subscription body ran on after its host was dropped");
 }

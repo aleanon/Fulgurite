@@ -524,6 +524,22 @@ impl<M> Ledger<M> {
             .map(|(d, _)| *d)
     }
 
+    /// Tell every listed job to stop -- M94/T94.24, R-h-close-39. What a
+    /// dropped host does: its inbox goes with it, so nothing any job
+    /// sends will be applied, and a body that asks `Sender::is_stopped`
+    /// between units of work returns instead of running on for ever.
+    /// Returns how many were told.
+    pub fn stop_all(&self) -> usize {
+        let mut n = 0;
+        for (_, t) in &self.entries {
+            if !t.settled() {
+                t.stop();
+                n += 1;
+            }
+        }
+        n
+    }
+
     /// Whether a listed job described by `desc` may still deliver
     /// ([`JobTrack::is_running`](crate::inbox::JobTrack::is_running)) --
     /// M94/T94.24, R-h-close-40. A job a spawner refused, or whose body

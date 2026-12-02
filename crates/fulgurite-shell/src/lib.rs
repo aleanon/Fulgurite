@@ -565,6 +565,24 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     held: Vec<fulgurite::spawn::Job<A::Msg>>,
 }
 
+/// **A dropped host stops what it started** -- M94/T94.24, R-h-close-39.
+///
+/// Every job in the ledger is told to stop (`Ledger::stop_all`), so its
+/// `Sender::is_stopped` answers true and a body written to the book's
+/// contract returns. A window's hot swap drops the old session's host
+/// (the new build declares its own subscriptions and starts them
+/// itself); before this, nothing stopped the old ledger, and every swap
+/// leaked one thread per running subscription, outside the new pool's
+/// `long_cap`. A swap reads [`Host::reissuable`] before the drop, so the
+/// work it re-issues is not lost to this. A sender the application holds
+/// itself ([`Host::sender`], D6) is not in the ledger and is not told:
+/// the inbox it fed is gone, so its sends fail from here on.
+impl<A: App, R: Retention, I: Invalidation> Drop for Host<A, R, I> {
+    fn drop(&mut self) {
+        self.ledger.stop_all();
+    }
+}
+
 impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// This host's invalidation strategy, by name: `type_name::<I>()`,
     /// e.g. `fulgurite::invalidate::Boundaries<256>` — M42/T42.1.
@@ -1938,9 +1956,10 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// be applied by the new build.
     ///
     /// **Delivery is at least once** across the swap: the old build's
-    /// worker is not stopped (a thread cannot be), so a job that was
-    /// running still finishes there — into an inbox nobody drains — and
-    /// runs again under the new build. A job with a side effect may
+    /// worker cannot be stopped from outside (a thread cannot be). The
+    /// old host's drop tells it to stop (R-h-close-39), but a job past
+    /// its last `is_stopped` still finishes there — into an inbox nobody
+    /// drains — and runs again under the new build. A job with a side effect may
     /// perform it twice. `book/src/events.md` says so beside the chains.
     pub fn reissuable(&self) -> Vec<fulgurite::deferred::Descriptor> {
         let running = &self.running;

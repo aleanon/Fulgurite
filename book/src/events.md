@@ -288,11 +288,14 @@ finishes. If the continuation is held as the old build's function
 pointer, it finishes with v1's answer, which is rule 3's defect shown
 rather than described (`docs/results-tasks.md` T49.10).
 
-**Across a swap, delivery is at least once.** The old build's worker is
-not stopped, because a thread cannot be. It finishes into an inbox that
-nobody drains, and its job runs again under the new build, so a job with
-a side effect may perform it twice. A running subscription is not
-re-issued: the new build starts whatever its application declares. Nor
+**Across a swap, delivery is at least once.** The old build's worker
+cannot be stopped from outside, because a thread cannot be. The old host,
+dropped by the swap, tells every job it started to stop, so a body that
+asks `is_stopped` returns; one already past its last check finishes into
+an inbox that nobody drains. Its job runs again under the new build, so a
+job with a side effect may perform it twice. A running subscription is not
+re-issued: the new build starts whatever its application declares, and
+the old one's body, told to stop, returns (M94/T94.24). Nor
 is a job spawned before the application's last cancel, whose results
 the drain would have dropped anyway (M91/T91.36).
 
