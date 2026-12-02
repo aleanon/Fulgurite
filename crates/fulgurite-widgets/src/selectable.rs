@@ -250,7 +250,10 @@ impl<S: TextStorage> Widget for Selectable<S> {
     }
 
     /// What the label it lays out reads — the same list as `Label`'s,
-    /// overflow included (this tier always has the cut).
+    /// overflow included (this tier always has the cut) — and what a
+    /// focusable label adds (M94/T94.12, R-h-close-3, measured by
+    /// `tests/style_reads.rs`): the host's ring around it (`focus_ring`),
+    /// and the fill its ground paints (`background_fill`).
     const SEEDS: &'static [Seed] =
         &[Seed::new(Self::KIND, Self::type_defaults, fulgurite::style::Fields::of(&[
             fulgurite::style::Fields::WIDTH,
@@ -269,6 +272,8 @@ impl<S: TextStorage> Widget for Selectable<S> {
             fulgurite::style::Fields::TRANSITION,
             fulgurite::style::Fields::LINE_HEIGHT,
             fulgurite::style::Fields::OVERFLOW,
+            fulgurite::style::Fields::FOCUS_RING,
+            fulgurite::style::Fields::BACKGROUND_FILL,
         ]))
         .with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Text))];
 }
