@@ -431,23 +431,35 @@ impl<A: App> HostHooks<'_, A> {
         // changes, exactly as it owns the outbox. The host only reads —
         // which means there is no "re-declare" hook to forget to call,
         // and no frame in which the set is momentarily empty.
-        let declared: Vec<(u64, u64)> = match app.subscriptions() {
-            Some(s) if !s.as_slice().is_empty() || !self.running.is_empty() => s.as_slice().to_vec(),
-            // Nothing declared and nothing running: the overwhelmingly
-            // common case, and it must cost a `None` check and no more.
-            _ => return,
-        };
+        let Some(subs) = app.subscriptions() else { return };
+        let declared = subs.as_slice();
+        // Nothing declared and nothing running: the overwhelmingly
+        // common case, and it must cost a `None` check and no more.
+        if declared.is_empty() && self.running.is_empty() {
+            return;
+        }
+        // **Read in place** (M94/T94.18, R-h-shell-5): the diff used to
+        // copy the declared set into a fresh `Vec` on every pump, so an
+        // application with a subscription running allocated and freed
+        // once a frame, idle frames included (`tests/alloc_gate.rs`,
+        // `a_pump_with_a_running_subscription_allocates_nothing`).
+        // `self.running` grows only when a subscription starts.
 
         // Stopped: running and no longer declared. **The job is told**
         // (M84/T84.7): its `JobTrack` flag is set, so the body's next
         // `Sender::is_stopped` answers true and this frame's drain — which
         // runs after this diff — drops anything it sent. Until T84.7 the
         // entry was only forgotten, and the worker ran on into the inbox.
-        let stopped: Vec<(u64, u64)> = self.running.iter().copied().filter(|r| !declared.contains(r)).collect();
-        for s in &stopped {
-            self.running.retain(|r| r != s);
+        let mut k = 0;
+        while k < self.running.len() {
+            let r = self.running[k];
+            if declared.contains(&r) {
+                k += 1;
+                continue;
+            }
+            self.running.remove(k);
             *self.sub_stopped += 1;
-            self.ledger.stop(fulgurite::deferred::Descriptor { kind: s.0, step: 0, payload: s.1 });
+            self.ledger.stop(fulgurite::deferred::Descriptor { kind: r.0, step: 0, payload: r.1 });
         }
 
         // Started: declared and not already running. A subscription is
@@ -455,7 +467,7 @@ impl<A: App> HostHooks<'_, A> {
         // the inbox — `docs/events-decision.md` is absolute that the
         // inbox is the only way deferred work re-enters the app. Only
         // where it runs differs: it is `long` (M91/T91.35).
-        for d in &declared {
+        for d in declared {
             if self.running.contains(d) {
                 continue;
             }

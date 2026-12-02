@@ -323,6 +323,49 @@ shows in place and builds a `String` only when it changed
 (`Win::title_changed`). A title that is a function of the state is
 computed each time, as it always was.
 
+## A running subscription — M94/T94.18 (2026-12-02)
+
+R-h-shell-5: the host diffs the declared subscriptions against the
+running set on every pump (`hooks.rs`, `diff_subscriptions`), and copied
+the declared set into a fresh `Vec` to do it whenever anything was
+declared. `tests/alloc_gate.rs`'s
+`a_pump_with_a_running_subscription_allocates_nothing` pumps a host
+whose application declares one subscription, its job alive on
+`Threads` until it is stopped, over 100 pumps after 5 warm ones:
+
+| | allocs a pump | frees a pump | bound |
+|---|---:|---:|---:|
+| nothing declared | 0.00 | 0.00 | 0 |
+| before: one running, the declared set copied | **1.00** | 1.00 | 0 |
+| after: the declared slice read in place | **0.00** | 0.00 | 0 |
+
+**Its kill rule** (`docs/plan-review-fixes-282f4ac4.md` T94.18): the
+fix ships only if the arm reads 0 and the frame arm's `idle (floor)`
+stays inside its own spread on instruction counts. Read as
+`docs/results-lss-parity.md` §18 reads it (`setarch -R taskset -c 2
+perf stat -e cpu_core/instructions/u`, an uncommitted `IDLE_ONLY`
+return after the floor's print, 200 and 2,200 iterations, the
+difference over 2,000 being one idle frame), the binaries at the same
+path length:
+
+| | 200 iterations | 2,200 iterations | one idle frame (min) |
+|---|---:|---:|---:|
+| base (`5e9e55c1`) | 470,461,394 / 470,461,398 | 3,817,217,523 / 3,817,217,661 | 1,673,378.06 |
+| fix | 470,461,351 / 470,461,390 | 3,817,217,492 / 3,817,217,500 | 1,673,378.07 |
+| control: base's bytes again | 470,461,393 / 470,462,856 | 3,817,217,497 / 3,817,217,541 | 1,673,378.05 |
+
++0.01 instructions a frame, inside the base's own spread (138 at 2,200
+iterations, 0.07 a frame): **the rule holds and the fix ships.** The
+idle floor never calls `Host::pump` (the pump rows come after it), so
+nothing but placement could have moved it. **One trap, recorded so it
+is not walked into again:** the base binary first ran as
+`/tmp/t94/frame_base`, one character longer than the fix's path, and
+read 13,350 instructions lower at 2,200 iterations (6.7 a frame,
+"outside the spread") on every run. The control, byte-identical to the
+base and at the fix's path length, read what the fix did. A longer path
+moves the stack the arm runs on, so **two arms compared on counters are
+run from paths of one length**.
+
 ## What is *not* covered
 
 Construction. `Host::new` allocates the two parallel arrays, `Either`

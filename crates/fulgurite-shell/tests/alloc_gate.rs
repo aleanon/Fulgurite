@@ -1040,6 +1040,90 @@ fn a_frame_that_takes_an_empty_request_queue_allocates_nothing() {
 /// growth, memory returned on a large shrink, and a drag that allocates
 /// only when it passes what it already holds. Each check prints its
 /// capacity beside its length.
+/// **A running subscription allocates nothing per pump** — M94/T94.18
+/// (R-h-shell-5, `docs/results-review-282f4ac4.md`). The host diffs the
+/// application's declared subscriptions against the running set on every
+/// pump, idle and skipped frames included, so a clock, a video or a feed
+/// running is the steady state of every application that has one. Until
+/// T94.18 the diff copied the declared set into a fresh `Vec` each pump:
+/// 100 allocations and 100 frees over 100 pumps, against 0 with nothing
+/// declared. Setup landed: the subscription is running before and after
+/// the measured pumps, and its job is alive (it returns only when told
+/// it was stopped, with a ceiling so a broken stop cannot hang the run).
+#[test]
+fn a_pump_with_a_running_subscription_allocates_nothing() {
+    use fulgurite::deferred::{AnyOutbox, AnySubs, Descriptor, Outbox, Subs};
+    use fulgurite::event::App;
+    use fulgurite::spawn::JobFn;
+
+    #[derive(StaticTree, Default)]
+    #[widget(column, spacing = 0.0)]
+    struct SubUi {
+        a: Fixed,
+    }
+
+    #[derive(Default)]
+    struct Sub {
+        ui: SubUi,
+        outbox: Outbox<8>,
+        subs: Subs<4>,
+    }
+
+    fn hold(_d: Descriptor, tx: &fulgurite::inbox::Sender<u64>) {
+        // Until stopped; the ceiling is a hang guard, not a timing.
+        for _ in 0..60_000 {
+            if tx.is_stopped() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+
+    impl App for Sub {
+        type State = Self;
+        fn state_mut(&mut self) -> &mut Self::State {
+            self
+        }
+        type Tree = SubUi;
+        type Msg = u64;
+        fn tree(&self) -> &SubUi {
+            &self.ui
+        }
+        fn tree_mut(&mut self) -> &mut SubUi {
+            &mut self.ui
+        }
+        fn apply(_: &mut Self, _: u64) -> bool {
+            true
+        }
+        fn outbox(&mut self) -> Option<&mut AnyOutbox> {
+            Some(&mut self.outbox)
+        }
+        fn subscriptions(&mut self) -> Option<&mut AnySubs> {
+            Some(&mut self.subs)
+        }
+        fn job_for(_d: Descriptor) -> Option<JobFn<u64>> {
+            Some(hold)
+        }
+    }
+
+    let mut host: Host<Sub, Incremental> = Host::new(Sub::default(), 320, 200);
+    host.set_spawner(Box::new(fulgurite::spawn::Threads::new(2, 2)));
+    let (a0, f0) = per_pump(&mut host, 100);
+    host.app.subs.declare(7, 1);
+    let (a, f) = per_pump(&mut host, 100);
+    let running = host.subscriptions_running();
+    println!(
+        "100 pumps: nothing declared {a0:.2} allocs, {f0:.2} frees a pump; \
+         one subscription running ({running}) {a:.2} allocs, {f:.2} frees a pump (bound 0)"
+    );
+    assert_eq!(running, 1, "setup: the subscription is running");
+    assert_eq!((a0, f0), (0.0, 0.0), "nothing declared: {a0:.2} allocs/pump, {f0:.2} frees/pump");
+    assert_eq!((a, f), (0.0, 0.0), "a running subscription: {a:.2} allocs/pump, {f:.2} frees/pump");
+    host.app.subs.clear();
+    host.pump();
+    assert_eq!(host.subscriptions_running(), 0, "the subscription stopped");
+}
+
 #[test]
 fn resizing_the_canvas_grows_exactly_and_gives_memory_back() {
     use fulgurite_shell::software::Canvas;
