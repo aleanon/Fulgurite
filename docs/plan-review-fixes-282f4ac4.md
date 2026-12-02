@@ -46,7 +46,16 @@ R-h-text-5 and R-h-text-7 fixed, one commit each, each red first. One
 found on the way: R-h-close-29 (a menu row's padding default nothing
 reads), which also caught this batch's own R-h-widgets-4 fix making that
 padding read. `veil.rs`'s two default-size geometry tests now hold at a
-styled size too (`57c23d54`, no finding). T94.21–T94.23 are not built.
+styled size too (`57c23d54`, no finding).
+
+**M94c's second batch, T94.21–T94.23, built 2026-12-02**
+(`33d9b3f3`..`d708505c`). **M94c is built and awaits its `just
+ci-verify`, but for one row:** R-h-embedded-1 is open on an owner
+decision, since D3's gate is red on the fixture's own tree and the plan
+names no fix (§6). R-h-platform-2 stays open (no Mac). Fourteen findings
+fixed, one commit each, each red first, and five found on the way
+(R-h-close-30..34), the panic screen's among them built on a recommended
+answer the owner has not given (D7, `b39d04b3`, revertible alone).
 
 ## 0. Where it stands
 
@@ -557,7 +566,54 @@ Each task records here where the plan was wrong.
   and a `Menu`'s option list, focusable lists whose rows speak, carry no
   name and are listed (UNNAMED_LISTS); naming them is not this
   finding's fix. A `Select`'s trigger publishes its current option as
-  its name, not the control's.
+  its name, not the control's. All three are R-h-close-34, fixed in the
+  second batch, and the list is gone.
+
+- **T94.21: R-h-agent-2 had two siblings.** `app.logs` and `app.perf {
+  since }` take a cursor too, and answered one past the frame as an empty
+  page and as zero frames; both carry `reset` now. **R-h-agent-3's error
+  is a type now** (`raw::ReadError`): a bare size could not say "never
+  settled" without the loader's message reading "over the cap".
+- **T94.22: R-g-desk-6's open half is three platforms, not two.** winit
+  0.30 emits `Occluded` on X11, macOS, iOS and the web only; Windows is
+  listed unsupported like Wayland, and the `Occluded` arm's comment said
+  Windows reported a minimised window. The re-statused half names it.
+- **T94.22: R-h-platform-3 reproduced on Xephyr, after one false
+  reading.** Up held through XTest while a dummy X window had focus, then
+  the focus moved to the tally: 10 steps, not 1, because the server's
+  autorepeat kept pressing the held key into the window that now had
+  focus. With autorepeat off for the probe (restored after), 1 step, and
+  0 with the fix. A `KeyEvent` cannot be built outside winit, so the
+  test pins the decision (`translate::key_reaches`) and no live gate
+  holds the four call sites; the probe is the evidence.
+- **T94.22: the panic screen's R (R-h-close-31) is D7**, built on the
+  recommended answer in its own commit. `translate::latin_key` is D2's
+  fallback without its modifier test.
+- **T94.23: R-h-embedded-1 is not fixable inside D3.** The fixture's
+  real tree on the target is `UI + NODES x PER_NODE_RAM` = 1,184 + 11 x
+  200 = 3,384 B, against 24 KB per 100 nodes scaled to 11 nodes, 2,703 B:
+  125% of the budget. D3 says the gate asserts that, and the plan says
+  only "red, or green with the margin printed", so the gate cannot land
+  green and nothing written says what changes: the budget, the fixture's
+  `TextInput` (948 of the 1,184 B), or how a fixed cost scales. Left open
+  for the owner; nothing was committed for it.
+- **T94.23: R-h-embedded-3 cites instead of gating.** The chapter says
+  what the partial update does in words and names the results section and
+  `just stack`, which print the figures beside their bounds.
+- **T94.23: R-h-close-32's edge tests did not need the skip path.**
+  `partial_text_edge.rs` said it was pinned to DejaVu Sans and read the
+  system's copy; the committed copy (`tests/fonts/`) is the same face, so
+  both tests take it and need no system face, and `fonts_masked.sh`'s
+  pinned leg runs them. Only `paste_measurer`'s session case, which lends
+  the system's face, goes through the requirement. `damage_scale.rs`
+  reads the system's DejaVu too and falls back to block glyphs with a
+  line on stderr; it passes masked, so it is not this finding, and is
+  reported rather than fixed.
+- **T94.20 (R-h-close-34): a `Button` gained a name of its own.** A
+  `Select`'s trigger is a `Button`, which publishes its text as its name;
+  `Button::set_name` makes the text the value instead. The test holds a
+  combo box's focusable parts to the control's name and not every
+  control's: a video's play button is named "Play", rightly.
 
 ## Appendix — every finding, its task and its status
 
@@ -568,14 +624,14 @@ Each task records here where the plan was wrong.
 | R-h-frame-2 | S4 | T94.1 | not-reproduced | plausible; no consumer of `Event::Focus` could be built whose missing mark shows: a consumer is the holder or its ancestor, under the holder's mark or on layout's path to it (§6) |
 | R-h-style-1 | S2 | T94.4 | fixed | `6fca8e17`; the matcher refuses it, the lowering cannot see the tree (§6) |
 | R-h-style-2 | S2 | T94.5 | fixed | `2226a2e1` |
-| R-h-style-3 | S4 | T94.23 | open | |
+| R-h-style-3 | S4 | T94.23 | fixed | `09684557`; four more comments gave `NodeState` as 88 B |
 | R-h-text-1 | S2 | T94.2 | fixed | `134d55a3`; presses too, whose probe leg was vacuous (§6) |
 | R-h-text-2 | S2 | T94.2 | fixed | `5cadf709` |
 | R-h-text-3 | S3 | T94.2 | fixed | `d7f16344`; a wrapped line's Home/End too (§6) |
 | R-h-text-4 | S2 | T94.3 | fixed | `ab02b44c` |
 | R-h-text-5 | S3 | T94.20 | fixed | `e851738c`; the review's probe wheeled down at the bottom, which the fix rightly declines (§6) |
 | R-h-text-6 | S3 | T94.3 | fixed | `90ae9ce4`; a setter, not the key (§6) |
-| R-h-text-7 | S3 | T94.20 | fixed | `a110b876`; the choosers' trigger too; two focusable lists stay unnamed, listed (§6) |
+| R-h-text-7 | S3 | T94.20 | fixed | `a110b876`; the choosers' trigger too; the two focusable lists it listed are R-h-close-34 (§6) |
 | R-h-widgets-1 | S2 | T94.12 | fixed | gate `6954edf6` (`b7b7bcbc`, `14011c9d`); masks `9c2d9817` (RangeSlider, undeclared), `89d33546` (SplitPane, honoured), `095abf60` (PaneGrid, honoured), `07253b19` (Veil, honoured); 33 of 81 kinds measured before, 79 of 81 after (§6) |
 | R-h-widgets-2 | S3 | T94.19 | fixed | `8f357bfb` |
 | R-h-widgets-3 | S3 | T94.19 | fixed | `86d813a7`; grip, knob span, Up/Down/Page keys, and the a11y step |
@@ -590,25 +646,25 @@ Each task records here where the plan was wrong.
 | R-h-shell-4 | S2 | T94.6 | fixed | `a7e94972`; the witness is the core's (§6) |
 | R-h-shell-5 | S3 | T94.18 | fixed | `ded3c20b`; kill rule held: the arm 1.00 -> 0.00 allocs a pump, the idle floor +0.01 instructions a frame, inside its 0.07 spread (§6) |
 | R-h-platform-1 | S2 | T94.9 | fixed | `8096bb7f`; D2, `translate::shortcut_key` (§6) |
-| R-h-platform-2 | S3 | T94.22 | open | plausible; needs a Mac |
-| R-h-platform-3 | S3 | T94.22 | open | plausible; Xephyr first |
-| R-h-platform-4 | S3 | T94.22 | open | D5 |
+| R-h-platform-2 | S3 | T94.22 | open | plausible; needs a Mac: winit's Option text with ALT set was never run, and no fix is built (never `fixed-unshown` without one) |
+| R-h-platform-3 | S3 | T94.22 | fixed | `6aa4a3a6`; shown live under Xephyr `:73` (Up held across a focus change stepped the tally once), the decision pinned by a test; no live gate holds the wiring (§6) |
+| R-h-platform-4 | S3 | T94.22 | fixed | `3fdafab3`; the defect was the status: R-g-desk-6's Wayland and minimised halves `open` in M92's ledger, with Windows (§6) |
 | R-h-gpu-1 | S2 | T94.10 | fixed | `b199a3ec`; the path variant shown too (§6) |
 | R-h-gpu-2 | S3 | T94.10 | fixed | `e636fe39`; before R-h-gpu-1's fix |
 | R-h-agent-1 | S2 | T94.11 | fixed | `a7486a67` |
-| R-h-agent-2 | S3 | T94.21 | open | |
-| R-h-agent-3 | S3 | T94.21 | open | |
-| R-h-agent-4 | S4 | T94.21 | open | |
+| R-h-agent-2 | S3 | T94.21 | fixed | `33d9b3f3`; `app.logs` and `app.perf { since }` too |
+| R-h-agent-3 | S3 | T94.21 | fixed | `6d263928`; sized again, `ReadError::Unsettled` after four calls |
+| R-h-agent-4 | S4 | T94.21 | fixed | `38bc142b` |
 | R-h-gates-1 | S3 | T94.13 | fixed | `82463956`; after R-h-close-28's `de9b5a53`, without which nextest never ran the binary (§6) |
 | R-h-gates-2 | S3 | T94.14 | fixed | `6c393dbe`; `scripts/requirement.sh` and a skip record per step, held by `check_skip_records.sh` |
 | R-h-gates-3 | S3 | T94.15 | fixed | `92a74ce0`, and `2d07955e` for the one caller that grepped the wrapper's own line; 13 lines, held by `check_filtered_tests.sh` |
 | R-h-gates-4 | S4 | T94.1 | fixed | `4761ead1`; pinned by a `NumberInput`'s blur commit (§6) |
 | R-h-gates-5 | S4 | T94.16 | fixed | `5e9e55c1`; absent entries too |
-| R-h-embedded-1 | S3 | T94.23 | open | plausible; D3 |
-| R-h-embedded-2 | S3 | T94.23 | open | D4 |
-| R-h-embedded-3 | S3 | T94.23 | open | |
-| R-h-embedded-4 | S3 | T94.23 | open | |
-| R-h-embedded-5 | S4 | T94.23 | open | |
+| R-h-embedded-1 | S3 | T94.23 | open | D3's gate is red on the fixture's own tree, 3,384 B against 2,703 B scaled (125%), and the plan names no fix: an owner decision (§6) |
+| R-h-embedded-2 | S3 | T94.23 | fixed | `4eb556b8`; D4, `fulgurite::assert_stack_budget!` |
+| R-h-embedded-3 | S3 | T94.23 | fixed | `e8c40cec`; the book cites, no gate (§6) |
+| R-h-embedded-4 | S3 | T94.23 | fixed | `27d5d417`; held by `check_book_tiers.sh` |
+| R-h-embedded-5 | S4 | T94.23 | fixed | `a7bfcf0a` |
 | R-h-close-1 | S3 | T94.3 | fixed | `5c4214d7`; found by T94.3's batch, filed in `a6792607` |
 | R-h-close-2 | S3 | T94.12 | fixed | `41d39c4c`; found by T94.12's full table, filed in `8385ff48`; undeclared padding |
 | R-h-close-3 | S3 | T94.12 | fixed | `3ea17f5e`; found by T94.12's full table, filed in `8385ff48` |
@@ -638,9 +694,9 @@ Each task records here where the plan was wrong.
 | R-h-close-27 | S3 | T94.15 | fixed | `dba6dbda`; found by M94b's second batch, filed in `b0d96b11` |
 | R-h-close-28 | S3 | T94.13 | fixed | `de9b5a53`; found by T94.13, filed in `b0d96b11`; held by `check_test_counts.sh` |
 | R-h-close-29 | S4 | T94.19 | fixed | `67e52aa1`; found by M94c's first batch, filed in `58b44d37`; with 994cfc8e's padding read on a menu row (§6) |
-| R-h-close-30 | S4 | T94.22 | open | found by M94c's second batch, from T94.9's §6 note |
-| R-h-close-31 | S3 | T94.22 | open | found by M94c's second batch, from T94.9's §6 note; the fix is D7, built on the recommended answer, owner to confirm |
-| R-h-close-32 | S3 | T94.23 | open | found by M94c's second batch, from T94.14's §6 note |
-| R-h-close-33 | S4 | T94.23 | open | found by M94c's second batch, beside R-h-close-27 |
-| R-h-close-34 | S3 | T94.20 | open | found by M94c's second batch, from T94.20's UNNAMED_LISTS |
+| R-h-close-30 | S4 | T94.22 | fixed | `cef6aacc`; found by M94c's second batch, filed in `c54d72df`; the agent's `input.key` and the accelerator's fold too |
+| R-h-close-31 | S3 | T94.22 | fixed | `b39d04b3`; found by M94c's second batch, filed in `7fa25363`; D7, built on the recommended answer, owner to confirm |
+| R-h-close-32 | S3 | T94.23 | fixed | `5295bd45`; found by M94c's second batch, filed in `4a9726c4`; the edge tests take the committed face, the session case the requirement (§6) |
+| R-h-close-33 | S4 | T94.23 | fixed | `c47bdd40`; found by M94c's second batch, filed in `b733260f`; dated, and `firmware-delta` cited for today's size |
+| R-h-close-34 | S3 | T94.20 | fixed | `d708505c`; found by M94c's second batch, filed in `342846a6` |
 <!-- ledger:end -->
