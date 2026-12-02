@@ -29,6 +29,12 @@
 //! in service of — "I clicked it and nothing happened" — by running the
 //! real hit test rather than by describing the tree.
 //!
+//! **A pointer method by selector says where its press landed**
+//! (M95/T95.18, R-i-agent-1): `hit` names the node the host's hit test
+//! ([`AgentHost::hit_at`]) puts the point on, and `reached` whether that
+//! is the node the selector named or inside it. `handled` alone answered
+//! `true` when a control drawn over the named one took the press.
+//!
 //! Resolution errors teach (Lumen's ergonomic, adopted): not-found
 //! carries the nearest misses, ambiguity carries the candidates.
 //! A repeater's rows are selectable too: `~text` matches the node a row
@@ -988,11 +994,15 @@ impl Agent {
                         Ok(json!({ "frame": self.reply_frame(), "host_frame": f, "handled": h, "node": i }))
                     }
                     None if action == fulgurite::Action::Default => {
-                        let (x, y) = self.point_param(host, params)?;
+                        let p = self.point_param(host, params)?;
+                        let (x, y) = (p.x, p.y);
+                        let landing = p.landing(host);
                         host.enqueue(Event::down(x, y));
                         host.enqueue(Event::up(x, y));
                         let (f, h) = host.pump();
-                        Ok(json!({ "frame": self.reply_frame(), "host_frame": f, "handled": h, "at": [x, y] }))
+                        let mut r = json!({ "frame": self.reply_frame(), "host_frame": f, "handled": h, "at": [x, y] });
+                        landing.into_reply(&mut r);
+                        Ok(r)
                     }
                     None => Err((
                         INVALID_PARAMS,
@@ -1007,7 +1017,9 @@ impl Agent {
             // all queued `Left`, so no drive could right-click at all.
             "input.click" => {
                 let (button, name) = button_param(params)?;
-                let (x, y) = self.point_param(host, params)?;
+                let p = self.point_param(host, params)?;
+                let (x, y) = (p.x, p.y);
+                let landing = p.landing(host);
                 let n = match params.get("clicks") {
                     None => 1,
                     Some(v) => match v.as_u64() {
@@ -1022,7 +1034,9 @@ impl Agent {
                     host.enqueue(Event::PointerUp { x, y, button });
                 }
                 let (f, h) = host.pump();
-                Ok(json!({ "frame": self.reply_frame(), "host_frame": f, "handled": h, "at": [x, y], "button": name }))
+                let mut r = json!({ "frame": self.reply_frame(), "host_frame": f, "handled": h, "at": [x, y], "button": name });
+                landing.into_reply(&mut r);
+                Ok(r)
             }
             // A press held open, and its release — the two halves of a
             // click, separately. Without them an agent cannot observe a
@@ -1032,20 +1046,30 @@ impl Agent {
             // Both take `button` as `input.click` does (M90/T90.1).
             "input.pointerDown" => {
                 let (button, name) = button_param(params)?;
-                let (x, y) = self.point_param(host, params)?;
+                let p = self.point_param(host, params)?;
+                let (x, y) = (p.x, p.y);
+                let landing = p.landing(host);
                 host.enqueue(Event::PointerDown { x, y, button, clicks: 1 });
                 let (f, h) = host.pump();
-                Ok(json!({ "frame": self.reply_frame(), "host_frame": f, "handled": h, "at": [x, y], "button": name }))
+                let mut r = json!({ "frame": self.reply_frame(), "host_frame": f, "handled": h, "at": [x, y], "button": name });
+                landing.into_reply(&mut r);
+                Ok(r)
             }
             "input.pointerUp" => {
                 let (button, name) = button_param(params)?;
-                let (x, y) = self.point_param(host, params)?;
+                let p = self.point_param(host, params)?;
+                let (x, y) = (p.x, p.y);
+                let landing = p.landing(host);
                 host.enqueue(Event::PointerUp { x, y, button });
                 let (f, h) = host.pump();
-                Ok(json!({ "frame": self.reply_frame(), "host_frame": f, "handled": h, "at": [x, y], "button": name }))
+                let mut r = json!({ "frame": self.reply_frame(), "host_frame": f, "handled": h, "at": [x, y], "button": name });
+                landing.into_reply(&mut r);
+                Ok(r)
             }
             "input.hover" => {
-                let (x, y) = self.point_param(host, params)?;
+                let p = self.point_param(host, params)?;
+                let (x, y) = (p.x, p.y);
+                let landing = p.landing(host);
                 host.enqueue(Event::PointerMove { x, y });
                 let (f, h) = host.pump();
                 // `rest: true` -- and the pointer stays long enough for
@@ -1059,13 +1083,19 @@ impl Agent {
                         Value::Null,
                     ))?;
                     let (f, _) = host.pump();
-                    return Ok(json!({ "frame": self.reply_frame(), "host_frame": f, "handled": h,
-                                      "at": [x, y], "rested": rested }));
+                    let mut r = json!({ "frame": self.reply_frame(), "host_frame": f, "handled": h,
+                                        "at": [x, y], "rested": rested });
+                    landing.into_reply(&mut r);
+                    return Ok(r);
                 }
-                Ok(json!({ "frame": self.reply_frame(), "host_frame": f, "handled": h, "at": [x, y] }))
+                let mut r = json!({ "frame": self.reply_frame(), "host_frame": f, "handled": h, "at": [x, y] });
+                landing.into_reply(&mut r);
+                Ok(r)
             }
             "input.scroll" => {
-                let (x, y) = self.point_param(host, params)?;
+                let p = self.point_param(host, params)?;
+                let (x, y) = (p.x, p.y);
+                let landing = p.landing(host);
                 let dy = match params.get("dy") {
                     None => 0.0,
                     Some(v) => coord(v.as_f64().unwrap_or(f64::NAN), "dy")?,
@@ -1091,8 +1121,10 @@ impl Agent {
                 };
                 host.enqueue(Event::Scroll { x, y, dx, dy });
                 let (f, h) = host.pump();
-                Ok(json!({ "frame": self.reply_frame(), "host_frame": f, "handled": h, "at": [x, y],
-                           "dx": dx.px(), "dy": dy }))
+                let mut r = json!({ "frame": self.reply_frame(), "host_frame": f, "handled": h, "at": [x, y],
+                                    "dx": dx.px(), "dy": dy });
+                landing.into_reply(&mut r);
+                Ok(r)
             }
             "input.key" => {
                 let name = params.get("key").and_then(Value::as_str).ok_or((
@@ -1287,7 +1319,7 @@ impl Agent {
                     // A fill that misses its target does not merely fail:
                     // it sends a run of backspaces to whichever control
                     // holds focus, which is destructive and silent.
-                    if !reaches(tree, i, x, y) {
+                    if !reaches_hit(tree, i, host.hit_at(x, y)) {
                         return Err((
                             NOT_FOUND,
                             "that control is not where a click would land, so filling it would \
@@ -1419,7 +1451,7 @@ impl Agent {
                 let (cx, cy) = (st.pos.x + st.size.w / 2.0, st.pos.y + st.size.h / 2.0);
                 Ok(json!({
                     "steps": steps,
-                    "reachable": reaches(tree, i, cx, cy),
+                    "reachable": reaches_hit(tree, i, host.hit_at(cx, cy)),
                     "bounds": [st.pos.x, st.pos.y, st.pos.x + st.size.w, st.pos.y + st.size.h],
                 }))
             }
@@ -1490,15 +1522,16 @@ impl Agent {
 
     /// `{x, y}` directly, or the centre of whatever `selector` resolves
     /// to — so agents can click by author id and never compute geometry.
-    fn point_param(
-        &self,
-        host: &dyn AgentHost,
-        params: &Value,
-    ) -> Result<(f32, f32), (i64, String, Value)> {
+    ///
+    /// **And, by selector, what was named** (M95/T95.18, R-i-agent-1), so
+    /// the pointer methods can say whether the point lands inside it
+    /// ([`Aim::landing`]): the centre of `#save` is where `#cover` is,
+    /// when `#cover` is drawn over it.
+    fn point_param(&self, host: &dyn AgentHost, params: &Value) -> Result<Aim, (i64, String, Value)> {
         if let (Some(x), Some(y)) =
             (params.get("x").and_then(Value::as_f64), params.get("y").and_then(Value::as_f64))
         {
-            return Ok((coord(x, "x")?, coord(y, "y")?));
+            return Ok(Aim { x: coord(x, "x")?, y: coord(y, "y")?, named: None });
         }
         let tree = host.tree();
         let tree = &tree;
@@ -1518,14 +1551,25 @@ impl Agent {
         // introduce a conversion for the case that never needed one.
         if let Some(i) = e.idx {
             let st = &tree.states[i];
-            return Ok((st.pos.x + st.size.w / 2.0, st.pos.y + st.size.h / 2.0));
+            return Ok(Aim {
+                x: st.pos.x + st.size.w / 2.0,
+                y: st.pos.y + st.size.h / 2.0,
+                named: Some(Named::Table(i)),
+            });
         }
         let b = e.bounds().ok_or((
             NOT_FOUND,
             "selector resolved to a node with no bounds; pass x/y instead".into(),
             Value::Null,
         ))?;
-        Ok((((b.x0 + b.x1) / 2.0) as f32, ((b.y0 + b.y1) / 2.0) as f32))
+        // A row is named by its container and row; a nested instance's
+        // row field is a path, not a row (`instance_of`), so only its
+        // container can be checked.
+        let named = instance_of(e.id).map(|(container, row)| Named::Row {
+            container,
+            row: (e.id & fulgurite::observe::INSTANCE_NESTED == 0).then_some(row),
+        });
+        Ok(Aim { x: ((b.x0 + b.x1) / 2.0) as f32, y: ((b.y0 + b.y1) / 2.0) as f32, named })
     }
 
     fn handle(&self, tree: &TreeRef, method: &str, params: &Value) -> RpcResult {
@@ -2286,6 +2330,19 @@ pub trait AgentHost {
     fn presented(&mut self) -> Option<(u32, u32, Vec<u8>)> {
         None
     }
+    /// **Where a press at `(x, y)` would land** — M95/T95.18
+    /// (R-i-agent-1). The pointer methods ask it before they queue the
+    /// press, and answer with the node and whether it is the one their
+    /// selector named; `input.fill` refuses on it.
+    ///
+    /// Provided as the plain tree walk. A host that paints overlays
+    /// (popups, menus, veils) answers with them on top, as its dispatch
+    /// does (`pass::hit_test_overlaid`), or a row inside an open popup
+    /// reads as covered by whatever lies beneath it.
+    fn hit_at(&self, x: f32, y: f32) -> Option<Hit> {
+        let tree = self.tree();
+        pass::hit_test(tree.root, tree.states, x, y)
+    }
     fn enqueue(&mut self, ev: Event);
     /// How many events this host's queue holds between two pumps —
     /// M92/T92.99 (R-g-close-20). A burst (`input.type`, `input.fill`) is
@@ -2893,15 +2950,99 @@ fn scroll_step(tree: &TreeRef, i: usize) -> Option<(f32, f32, f32)> {
     None
 }
 
-/// Whether a click at `(x, y)` would land on node `i` or inside it.
+/// Where a pointer method aims, and what its selector named — M95/T95.18
+/// (R-i-agent-1).
+struct Aim {
+    x: f32,
+    y: f32,
+    /// `None` for a point given as `x`/`y`, which names nothing.
+    named: Option<Named>,
+}
+
+/// What a selector named, for [`Aim::landing`].
+#[derive(Clone, Copy)]
+enum Named {
+    Table(usize),
+    /// A repeater row: its container's table index, and the row (`None`
+    /// for a nested instance, whose row field is a path).
+    Row { container: usize, row: Option<u64> },
+}
+
+/// The node a press at an [`Aim`] lands on, taken **before** the press
+/// is queued, and whether it is inside the node the selector named.
+struct Landing {
+    hit: Value,
+    reached: Option<bool>,
+}
+
+impl Aim {
+    /// Ask the host's hit test — overlays first, as a press is
+    /// ([`AgentHost::hit_at`]) — where this point lands.
+    fn landing(&self, host: &dyn AgentHost) -> Landing {
+        let tree = host.tree();
+        let hit = host.hit_at(self.x, self.y);
+        let reached = self.named.map(|n| match (n, hit) {
+            (_, None) => false,
+            (Named::Table(i), Some(h)) => is_at_or_inside(&tree, i, h.node as usize),
+            (Named::Row { container, row }, Some(h)) => {
+                h.node as usize == container
+                    && match (row, h.inner) {
+                        (Some(r), Some(inner)) => inner.row == r,
+                        (Some(_), None) => false,
+                        (None, _) => true,
+                    }
+            }
+        });
+        let hit = match hit {
+            None => Value::Null,
+            Some(h) => {
+                let i = h.node as usize;
+                let mut o = Map::new();
+                o.insert("index".into(), json!(i));
+                if let Some(seed) = tree.seeds.get(i) {
+                    o.insert("kind".into(), seed.kind.into());
+                }
+                if let Some(d) = tree.table.get(i) {
+                    if !d.wid.is_empty() {
+                        o.insert("wid".into(), d.wid.into());
+                    }
+                }
+                if let Some(inner) = h.inner {
+                    o.insert("row".into(), json!(inner.row));
+                }
+                Value::Object(o)
+            }
+        };
+        Landing { hit, reached }
+    }
+}
+
+impl Landing {
+    /// `hit` always; `reached` only when a selector named something.
+    fn into_reply(self, r: &mut Value) {
+        r["hit"] = self.hit;
+        if let Some(reached) = self.reached {
+            r["reached"] = Value::Bool(reached);
+        }
+    }
+}
+
+/// Whether a click that hits `hit` lands on node `i` or inside it.
 ///
-/// Asks the same `pass::hit_test` a real click asks, then walks the
-/// parents of whatever came back. Shared by `ui.explain` and
-/// `input.fill`, so the method that *diagnoses* an unreachable control
-/// and the method that *refuses to type into one* cannot disagree.
-fn reaches(tree: &TreeRef, i: usize, x: f32, y: f32) -> bool {
-    let Some(h) = pass::hit_test(tree.root, tree.states, x, y) else { return false };
-    let mut k = h.node as usize;
+/// `hit` is the host's ([`AgentHost::hit_at`]), the test a real press
+/// asks, overlays first; this walks the parents of whatever came back.
+/// Shared by `input.fill`, `input.scrollIntoView` and the pointer
+/// methods ([`Aim::landing`]), so the method that *refuses to type into*
+/// an unreachable control and the one that *clicks it* cannot disagree.
+/// `ui.explain` answers from the tree alone, without the host's
+/// overlays.
+fn reaches_hit(tree: &TreeRef, i: usize, hit: Option<Hit>) -> bool {
+    let Some(h) = hit else { return false };
+    is_at_or_inside(tree, i, h.node as usize)
+}
+
+/// `k` is `i` or one of its descendants, by `parent`.
+fn is_at_or_inside(tree: &TreeRef, i: usize, mut k: usize) -> bool {
     loop {
         if k == i {
             return true;

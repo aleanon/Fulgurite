@@ -52,6 +52,15 @@ reply; any other value is refused naming it (M90/T90.1). Since
 M90/T90.2 a `"right"` press reaches no widget as a press: it is one
 context request at its point, which `handled` reports only if something
 consumed it, and a `"middle"` press reaches nothing.
+Every pointer method (`input.click`, `input.pointerDown`,
+`input.pointerUp`, `input.hover`, `input.scroll`) answers with `hit`, the
+node its point lands on (`index`, `kind`, `wid`, and `row` inside a
+repeater), taken before the press is queued with the open overlays on
+top. **Given a `selector`, it also answers `reached`**: whether that node
+is the one named or inside it (M95/T95.18). `handled` alone could not
+tell: a `#cover` drawn over `#save` takes the click, runs its own
+handler and answers `handled: true`. `TestApp::click` fails on
+`reached: false`.
 
 **Observe** — `app.diagnostics`, `app.logs`, `app.perf`,
 `ui.waitSettled`, and after a panic `app.failure` and `app.retry`

@@ -1669,6 +1669,15 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         fulgurite::overlay::OverlaySink::len(&self.driver.overlays)
     }
 
+    /// **Where a press at `(x, y)` lands** — the node the host's own
+    /// dispatch would deliver it to, with the overlays the last frame
+    /// painted on top (`pass::hit_test_overlaid`). M95/T95.18: the
+    /// agent's pointer methods ask it before they queue a press, to say
+    /// whether it lands on the control their selector named.
+    pub fn hit_at(&self, x: f32, y: f32) -> Option<fulgurite::hit::Hit> {
+        fulgurite::pass::hit_test_overlaid(self.app.tree(), &self.states, &self.driver.overlays, x, y)
+    }
+
     /// **The pointer has rested, now** -- what `LINGER_MS` of real time
     /// would have done: a pending hover intent is delivered by a zero
     /// tick instead of waiting out its clock. `false` when none was

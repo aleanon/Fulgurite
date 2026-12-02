@@ -160,7 +160,10 @@ default, `"right"`, `"middle"`), echoed in the reply — M90/T90.1. A
 right press presses nothing: it is one context request at its point
 (`handled` only if something consumed it), and middle reaches nothing
 (M90/T90.2); `app.diagnostics`'s `open_overlays` says whether a press
-would dismiss a popup first. `input.invokeAction`
+would dismiss a popup first. Every pointer method answers `hit` (the node
+its point lands on, overlays first) and, given a `selector`, `reached`:
+whether that is the node named or inside it — `handled: true` with
+`reached: false` means another control took the press (M95/T95.18). `input.invokeAction`
 takes `action` (`default`, `increment`, `decrement`, `setValue` with
 `value`, `expand`, `collapse`, `focus`, and `contextMenu` since
 M90/T90.4) and queues the `Event::Action` a screen reader's request

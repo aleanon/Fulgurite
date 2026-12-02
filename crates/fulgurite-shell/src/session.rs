@@ -1833,6 +1833,12 @@ impl<A: App, P: RecoverPolicy, I: Invalidation, R: Retention> fulgurite_agent::A
         Some(self.host.open_overlays())
     }
 
+    /// M95/T95.18: [`Host::hit_at`](crate::Host::hit_at), the open
+    /// overlays first, as the host's dispatch tests them.
+    fn hit_at(&self, x: f32, y: f32) -> Option<fulgurite::hit::Hit> {
+        self.host.hit_at(x, y)
+    }
+
     /// Guarded: delivering `Event::Linger` runs the widget's `on_event`.
     fn rest(&mut self) -> Option<bool> {
         Some(run_guarded::<A, P, I, R, _>(self.host, |h| h.rest_now()).unwrap_or(false))

@@ -364,6 +364,11 @@ required-features = ["fonts", "raster-counters"]
 name = "agent_hooks"
 required-features = ["agent", "fonts"]
 
+# M95/T95.18: a click by selector into an open menu reaches its row.
+[[test]]
+name = "agent_overlay_hit"
+required-features = ["agent", "session"]
+
 # M62/T62.3: a `.lss` theme selected by `app.setPalette` and read off the
 # presented frame.
 [[test]]

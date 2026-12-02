@@ -187,6 +187,12 @@ impl<'h, H: AgentHost> TestApp<'h, H> {
     ///
     /// By author id through the protocol, so the path a real agent takes
     /// is the path the test takes.
+    ///
+    /// **It fails when the press lands on another control** — M95/T95.18
+    /// (R-i-agent-1): a `#cover` drawn over `#save` took the click, ran
+    /// its own handler, answered `handled`, and this returned Ok. The
+    /// reply's `reached` says whether the node the press lands on is the
+    /// one `selector` named or inside it, and `hit` names what it is.
     pub fn click(&mut self, selector: &str) -> Expect {
         let r = self.call("input.click", json!({ "selector": selector }))?;
         // **"Did that input land"** — the only direct answer, and the
@@ -196,6 +202,13 @@ impl<'h, H: AgentHost> TestApp<'h, H> {
             return Err(self.fail(
                 format!("click {selector}"),
                 "the input reached no handler (`handled` was false)".into(),
+                Some(selector),
+            ));
+        }
+        if r.get("reached") == Some(&Value::Bool(false)) {
+            return Err(self.fail(
+                format!("click {selector}"),
+                format!("the press landed on {}, which is not {selector} nor inside it", r["hit"]),
                 Some(selector),
             ));
         }
