@@ -1275,8 +1275,11 @@ their system arms in `scripts/fonts_masked.sh`'s system list:
 - `font_heap`'s `mod coverage`: the pinned label parses 0 fallback faces;
   the system label parses exactly the faces that draw it and its questions
   keep at most 1 MiB; one question keeps at most 1% of that face's parse,
-  and peaks and takes at most 10% of it (the kill rule's figures, per
-  face). Injection: `Slot::covers` answers from the parsed face. "parsed 3
+  and peaks at most 10% of it (the kill rule's figure, per face). Its time
+  is printed beside the parse's and not judged since M95/T95.14
+  (R-i-gates-3): both were wall-clock spans timed one after the other, so
+  20 ms of scheduler delay inside a question failed both tests with
+  nothing parsed. Injection: `Slot::covers` answers from the parsed face. "parsed 3
   fallback faces" and "the label parsed 10 faces, 2 draw it" fire.
 - `font_coverage`: the comparison above, and that a stack asks each
   fallback's map once and parses none it does not draw from.

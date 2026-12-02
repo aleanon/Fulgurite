@@ -63,7 +63,7 @@ on. Line numbers are at `cd910692`.
 | shell `boot_jobs_wake.rs` | a boot job's result wakes the window | 10 s ceilings | C | fixed |
 | shell `image_decode.rs` gif screen | a decode's limit holds | a 10 s ceiling | C | fixed |
 | shell `video.rs` `a_feed_is_paced_to_its_pts` | a feed is paced | the stepped clock's 5 s give-up; a 20 s setup ceiling | C | fixed |
-| shell `font_heap.rs` coverage | a coverage question parses nothing | timings printed only | — | no verdict |
+| shell `font_heap.rs` coverage | a coverage question parses nothing | until M95/T95.14 (R-i-gates-3) this row said "timings printed only" while both tests asserted a question's wall-clock time at most 10% of its face's parse's, the two timed one after the other; 20 ms of sleep inside a question's span failed both with nothing parsed | — | fixed: the time asserts dropped, the times printed; parse and heap counts judge |
 | agent `transport.rs` `a_reply_is_not_held_for_an_ack` | a reply is one write, not held by Nagle | median round trip under 10 ms | T: the least of 16 round trips, since the stall is a 40 ms floor | fixed |
 | agent `transport.rs` `a_dripping_client_does_not_hold_a_refusal` | a refusal ends on a deadline | open for under 1 s against a 250 ms deadline | C | fixed |
 | agent `transport.rs` idle client, seventeenth connection, flood, bind | various | 1 to 2 s read timeouts; a 100 ms sleep before a freed slot is reused; a child given 2 s to start | C, W | fixed |
@@ -115,6 +115,7 @@ The load average is printed beside each run.
 | `a_task_in_flight_is_not_settled_until_its_result_is_applied` | `settled` ignores pending tasks: "settled with a job in flight" | pass | 5/5 |
 | `no_sipper_blocks_while_nothing_drains` | `progress` waits for its slot to drain: "progress blocked" | pass | 5/5 |
 | `two_endless_subscriptions_leave_a_timer_room_on_a_two_worker_pool` | a long job takes a pool worker: 0 of 20 periods landed | pass | 5/5 |
+| `font_heap.rs` coverage (M95/T95.14) | `Slot::covers` answers from the parsed face: "parsed 3 fallback faces", "the label parsed 10 faces, 2 draw it"; a 20 ms sleep inside a question's span, which failed both tests before, passes them | pass | (the sleep is the load case: preemption inside the timed span) |
 
 The rest of the shell batch (timers, failure, spawner, batch,
 boot_jobs_wake, image_decode, video, the other subscription tests) only

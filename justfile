@@ -313,9 +313,10 @@ fonts:
     # M92/T92.12: a fallback face is asked whether it has a character from
     # its character map, and only the face that draws it is parsed. The
     # map against fontdue's parse over every codepoint (`font_coverage`),
-    # and what a question costs against the face's full parse, in heap and
-    # in time (`font_heap`'s `mod coverage`; the kill rule's 10% is
-    # asserted per face). Their figures are printed; refused at fewer
+    # and what a question costs against the face's full parse, in heap
+    # (`font_heap`'s `mod coverage`; the kill rule's 10% is asserted per
+    # face) and in time, printed and not judged (M95/T95.14: a wall-clock
+    # pair, which load moves). Their figures are printed; refused at fewer
     # tests than each binary holds.
     out=$(cargo test -q -p fulgurite-shell --features fonts --test font_coverage -- --nocapture --test-threads 1 2>&1) || { echo "$out"; exit 1; }
     echo "$out" | grep -a 'font-coverage \['

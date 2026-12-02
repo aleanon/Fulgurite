@@ -135,8 +135,10 @@ mod coverage {
     /// character, a kana and the private-use codepoint, none of which it
     /// maps.
     const UNCOVERED: &str = "\u{4e2d}\u{3042}\u{10fffd}";
-    /// Runs a side for a time figure; the minimum is the one compared,
-    /// since load only ever adds.
+    /// Runs a side for a time figure; the minimum is the one printed,
+    /// since load only ever adds. **Times are printed, not judged**
+    /// (M95/T95.14): the verdicts are the parse and heap counts
+    /// (`docs/results-load-independence.md`).
     const RUNS: usize = 8;
 
     fn parses() -> u32 {
@@ -247,7 +249,7 @@ mod coverage {
         );
         println!(
             "font-coverage [pinned]: one question of one face: parsed {q_parsed}, kept {q_kept} B, peak {q_peak} B = {:.2}% \
-             of its parse's heap (kill > 10%), {q_time:?} = {:.2}% of its parse's time (kill > 10%)",
+             of its parse's heap (kill > 10%), {q_time:?} = {:.2}% of its parse's time (kill > 10%; printed, not judged)",
             100.0 * q_peak as f64 / face as f64,
             100.0 * q_time.as_secs_f64() / parse.as_secs_f64()
         );
@@ -259,7 +261,13 @@ mod coverage {
         assert!(q_kept * 100 <= face * QUESTION_PER_CENT, "a coverage question kept {q_kept} B, over {QUESTION_PER_CENT}% of the face's parse ({face} B)");
         assert_eq!(q_parsed, 0, "one coverage question parsed a face");
         assert!(q_peak * 10 <= face, "K: a coverage question peaked at {q_peak} B, over 10% of the face's parse ({face} B)");
-        assert!(q_time * 10 <= parse, "K: a coverage question took {q_time:?}, over 10% of the face's parse ({parse:?})");
+        // The kill rule's time half is printed above and not judged here
+        // (M95/T95.14, R-i-gates-3; the owner's Q5): both sides are timed
+        // on the wall clock, one after the other, so a scheduler that takes
+        // the thread inside the question's span fails it with nothing
+        // parsed (20 ms of sleep there read "took 20.1 ms, over 10% of the
+        // face's parse", at 0.38% of its heap). What it guards is held by
+        // count: `q_parsed` is 0 and the peak is under 10%.
     }
 
     /// The reference machine's fallback faces, in the stack's order
@@ -368,7 +376,7 @@ mod coverage {
             let (h, t) = (100.0 * q_peak as f64 / heap as f64, 100.0 * q_time.as_secs_f64() / time.as_secs_f64());
             println!(
                 "font-coverage [system]:   {}: file {} B, full parse {heap} B {time:?}; a question parsed {q_parsed}, kept {q_kept} B, \
-                 peak {q_peak} B = {h:.2}% (kill > 10%), {q_time:?} = {t:.2}% (kill > 10%)",
+                 peak {q_peak} B = {h:.2}% (kill > 10%), {q_time:?} = {t:.2}% (printed, not judged)",
                 path.rsplit('/').next().unwrap(),
                 std::fs::metadata(path).map_or(0, |m| m.len())
             );
@@ -382,11 +390,9 @@ mod coverage {
             if q_peak * 10 > heap {
                 bad.push(format!("K: a coverage question of {path} peaked at {q_peak} B, over 10% of its parse ({heap} B)"));
             }
-            if q_time * 10 > time {
-                bad.push(format!("K: a coverage question of {path} took {q_time:?}, over 10% of its parse ({time:?})"));
-            }
+            // Its time is printed, not judged: see the pinned test.
         }
-        println!("font-coverage [system]: worst question: {:.2}% of its face's parse heap, {:.2}% of its time (kill > 10%); load {}", worst.0, worst.1, load());
+        println!("font-coverage [system]: worst question: {:.2}% of its face's parse heap (kill > 10%), {:.2}% of its time (printed, not judged); load {}", worst.0, worst.1, load());
         assert!(!HELD || bad.is_empty(), "{}", bad.join("; "));
     }
 }
