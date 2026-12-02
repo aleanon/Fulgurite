@@ -8,6 +8,9 @@ without drawing a frame), two reads `SPAN` seconds apart:
 
     presents per second R (bound B = 1.25 x the display rate D)
 
+D is the window's own answer, so its interval is held to 4 to 50 ms
+first, independently of the window (M95/T95.15, R-i-gates-5).
+
 softbuffer is not vsynced, so before T91.41 a presented animating frame
 asked for the next one at once and the software backend presented as
 fast as it could render. T91.41 left the GPU backend asking at once, on
@@ -83,6 +86,19 @@ bound = 1.25 * display
 print(f"present-rate [{leg}]: backend {b.get('backend', '?')!r}: "
       f"{presented} presents and {skipped} skipped in {el:.2f} s -- presents per second {rate:.1f} "
       f"(bound {bound:.1f} = 1.25 x the display rate {display:.1f})")
+# The bound is computed from the interval the window under test reports --
+# the one its pacer paces by -- so a wrong interval moves the rate and the
+# bound together. It is held to a range no real display leaves, 4 ms (250
+# Hz) to 50 ms (20 Hz), independently of the window (M95/T95.15,
+# R-i-gates-5): `display_interval` divided by ten read 600 presents
+# a second allowed, 251 measured, and passed.
+INTERVAL_MS = (4.0, 50.0)
+print(f"present-rate [{leg}]: the window's display interval {interval_ms:.2f} ms "
+      f"(range {INTERVAL_MS[0]:.0f} to {INTERVAL_MS[1]:.0f} ms)")
+if not INTERVAL_MS[0] <= interval_ms <= INTERVAL_MS[1]:
+    sys.exit(f"present-rate [{leg}]: the window paces by a {interval_ms:.2f} ms display interval, outside "
+             f"{INTERVAL_MS[0]:.0f} to {INTERVAL_MS[1]:.0f} ms -- a wrong interval raises the bound with the rate, "
+             f"so the bound proves nothing (R-i-gates-5)")
 # The setup: the spinner must be animating, or a low rate proves nothing.
 # **A tenth of the display rate**, where it was half: a still spinner
 # presents nothing, and a loaded machine can hold a running one under half
