@@ -4,7 +4,8 @@
 # on `release`; since D15 of docs/plan-goal-fixes-d06e7bec.md it is 550 B
 # on the `size` profile, and docs/results-embedded.md owns the figure).
 #
-# Builds the four firmware binaries (scripts/lib/firmware.sh) at BASE, in
+# Builds the gated firmware binaries and the record ones
+# (FIRMWARE_BINS and FIRMWARE_RECORD_BINS, scripts/lib/firmware.sh) at BASE, in
 # a detached worktree under target/firmware-delta/, and in the work tree,
 # then prints `.text` and `.rodata` for each side and the delta. A
 # `BIN=B` word bounds that binary's `.text` delta at B bytes and fails by
@@ -45,6 +46,11 @@ BASE=$1; shift
 
 # shellcheck source=lib/firmware.sh
 source scripts/lib/firmware.sh
+
+# The record binaries too (M94, R-h-close-27): a change that grows only
+# what `firmware_data` links read +0 on all six gated lines and was never
+# shown. They are printed like the rest and take a bound like the rest.
+FIRMWARE_BINS="$FIRMWARE_BINS $FIRMWARE_RECORD_BINS"
 
 # K4, on the gated profile. docs/results-embedded.md ("The size profile
 # is the gated one") has the arithmetic: 1,000 B scaled by the size ratio.
@@ -138,7 +144,9 @@ WT_ABS=$PWD/$WT
 # another profile, or before the definition changed, is not this run's
 # base. (The pre-D15 names, `.fwd-paths` and `.fwd-built`, are left
 # unread.)
-KEY=$PROFILE-$(printf '%s' "$PROFILE_CONFIG" | sha256sum | cut -c1-12)
+# And by the binaries it built: a base cached before a binary joined the
+# list has no copy of it.
+KEY=$PROFILE-$(printf '%s|%s' "$PROFILE_CONFIG" "$FIRMWARE_BINS" | sha256sum | cut -c1-12)
 PATHS_F=.fwd-paths-$KEY
 BUILT_F=.fwd-built-$KEY
 base_paths_inside() {

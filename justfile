@@ -844,7 +844,8 @@ driver-twins:
 wrapper-tables:
     ./scripts/wrapper_tables.sh
 
-# What one task costs the four firmwares, against a base commit (K4:
+# What one task costs the gated firmwares and the record binary
+# `firmware_data` (M94, R-h-close-27), against a base commit (K4:
 # docs/plan-iced-roadmap.md wrote it, M80/T80.0; docs/results-embedded.md
 # owns its current figure). Both sides are built under the gated `size`
 # profile (D15 of docs/plan-goal-fixes-d06e7bec.md) and the first line

@@ -93,6 +93,14 @@ FIRMWARE_TARGET=thumbv7em-none-eabihf
 # `firmware_partial` since M92/T92.43: a partial update on a panel with no
 # framebuffer, judged by the same ceiling.
 FIRMWARE_BINS="firmware firmware_interactive firmware_bind firmware_cascade firmware_timer firmware_partial"
+# The record binaries: linked by `just thumb` and sized in
+# docs/results-embedded.md, but judged by none of the gates that walk
+# FIRMWARE_BINS (no ceiling, no headline, no `.bss` rule). Only
+# scripts/firmware_delta.sh builds them beside the gated six, so a task
+# that grows only what they link is priced (M94, R-h-close-27:
+# `firmware_data` is the one binary that links `Tree`, `Pagination` and
+# `RangeSlider`, and a change to those read +0 on every line).
+FIRMWARE_RECORD_BINS="firmware_data"
 
 # _firmware_cargo PROFILE -- build every gated binary under PROFILE and
 # print `@sheet <lss|hand>` and then `<name> <path>` per binary, as cargo
