@@ -247,6 +247,13 @@ impl Widget for Pagination {
                 Fields::FOCUS_RING,
                 Fields::CURSOR,
                 Fields::VISIBLE,
+                // Measured (M94/T94.12, R-h-close-18, `tests/style_reads.rs`):
+                // the page numbers are drawn at its weight, and a pill is
+                // its own hit, so `record_painted` shades it by the dims.
+                Fields::FONT_WEIGHT,
+                Fields::PRESSED_DIM,
+                Fields::HOVER_DIM,
+                Fields::TRANSITION,
             ]),).with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Accent).background(fulgurite::style::Role::Raised))];
 
     fn type_defaults() -> Style {
