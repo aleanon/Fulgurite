@@ -9,3 +9,6 @@ publish = false
 [dependencies]
 fulgurite = { path = "../../crates/fulgurite", features = ["reload"] }
 libloading = { workspace = true }
+# M94/T94.24 (R-h-close-49): the two-call readers are `raw::read_with`,
+# not three copies of the protocol.
+fulgurite-reload = { path = "../../crates/fulgurite-reload" }

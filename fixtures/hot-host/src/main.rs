@@ -47,13 +47,40 @@ fn v3_panic_line() -> u32 {
 fn take_panic(lib: &Library) -> String {
     let f: Symbol<unsafe extern "C" fn(*mut u8, usize) -> usize> =
         unsafe { lib.get(symbols::TAKE_PANIC) }.unwrap();
-    let need = unsafe { f(core::ptr::null_mut(), 0) };
-    if need == 0 {
-        return String::new();
+    let f = *f;
+    // SAFETY: the library's `hot_take_panic` writes at most `cap` bytes.
+    report_of(|buf, cap| unsafe { f(buf, cap) })
+}
+
+/// A panic report, read by the two-call protocol from `f`.
+///
+/// **All three readers are `fulgurite_reload::raw::read_with`**
+/// (M94/T94.24, R-h-close-49): each kept its own copy of the protocol,
+/// and each panicked when an answer grew between the sizing call and the
+/// writing call, which the protocol allows and `raw::read` sizes again.
+fn report_of(f: impl FnMut(*mut u8, usize) -> usize) -> String {
+    // SAFETY: every `f` here writes at most `cap` bytes (the library's
+    // entry points, or the tests' stub).
+    match unsafe { fulgurite_reload::raw::read_with(f) } {
+        Ok(b) => String::from_utf8_lossy(&b).into_owned(),
+        Err(e) => panic!("the library's panic report could not be read: {e:?}"),
     }
-    let mut buf = vec![0u8; need];
-    let wrote = unsafe { f(buf.as_mut_ptr(), buf.len()) };
-    String::from_utf8_lossy(&buf[..wrote]).into_owned()
+}
+
+/// The keep half, read by the two-call protocol from `f`; `None` when
+/// the library refused (`usize::MAX`, over any cap).
+fn saved_of(f: impl FnMut(*mut u8, usize) -> usize) -> Option<Vec<u8>> {
+    // SAFETY: as `report_of`'s.
+    match unsafe { fulgurite_reload::raw::read_with(f) } {
+        Ok(b) => Some(b), // HOST-owned, never crosses allocators
+        Err(fulgurite_reload::raw::ReadError::Oversized(usize::MAX)) => None,
+        Err(e) => panic!("the library's saved state could not be read: {e:?}"),
+    }
+}
+
+/// The restore log, read by the two-call protocol from `f`.
+fn log_of(f: impl FnMut(*mut u8, usize) -> usize) -> String {
+    report_of(f)
 }
 
 /// A build's lifecycle entry points, **resolved all at once when it is
@@ -143,17 +170,9 @@ impl<'l> App<'l> {
     /// allocated it (R-reload-5); a loader keeps the old build running
     /// instead, and `hot_take_panic` says why.
     fn save(&self) -> Option<Vec<u8>> {
-        unsafe {
-            let f = self.syms.save;
-            let need = f(self.ptr, core::ptr::null_mut(), 0);
-            if need == usize::MAX {
-                return None;
-            }
-            let mut buf = vec![0u8; need]; // HOST-owned, never crosses allocators
-            let wrote = f(self.ptr, buf.as_mut_ptr(), buf.len());
-            assert_eq!(wrote, need);
-            Some(buf)
-        }
+        let (f, p) = (self.syms.save, self.ptr);
+        // SAFETY: `hot_save` writes at most `cap` bytes; `p` is this build's tree.
+        saved_of(|buf, cap| unsafe { f(p, buf, cap) })
     }
 
     fn restore(&self, bytes: &[u8]) {
@@ -168,14 +187,8 @@ impl<'l> App<'l> {
     /// this is the host's.
     fn take_log(&self) -> String {
         let f = self.syms.take_log;
-        let need = unsafe { f(core::ptr::null_mut(), 0) };
-        if need == 0 {
-            return String::new();
-        }
-        let mut buf = vec![0u8; need];
-        let wrote = unsafe { f(buf.as_mut_ptr(), buf.len()) };
-        assert!(wrote <= buf.len(), "hot_take_log wrote past the host's buffer");
-        String::from_utf8_lossy(&buf[..wrote]).into_owned()
+        // SAFETY: `hot_take_log` writes at most `cap` bytes.
+        log_of(|buf, cap| unsafe { f(buf, cap) })
     }
 }
 
@@ -468,4 +481,44 @@ fn main() {
     }
 
     println!("\nHOT RELOAD DEMO: PASS");
+}
+
+/// **An answer that grows between the sizing call and the writing call**
+/// -- M94/T94.24, R-h-close-49. The protocol allows it (the writing half
+/// leaves a buffer too small untouched and answers its new size), and
+/// `fulgurite_reload::raw::read` sizes again; each of the fixture's three
+/// readers kept its own copy of the protocol and panicked instead.
+#[cfg(test)]
+mod tests {
+    use super::{log_of, report_of, saved_of};
+
+    /// Sized at 10, then 20 on every later call: writes only into a
+    /// buffer that holds 20, as the writing half does.
+    fn growing() -> impl FnMut(*mut u8, usize) -> usize {
+        let mut calls = 0;
+        move |buf, cap| {
+            calls += 1;
+            let n = if calls == 1 { 10 } else { 20 };
+            if !buf.is_null() && cap >= n {
+                // SAFETY: `buf` holds `cap >= n` bytes.
+                unsafe { core::ptr::write_bytes(buf, b'x', n) };
+            }
+            n
+        }
+    }
+
+    #[test]
+    fn a_panic_report_that_grew_is_read_whole() {
+        assert_eq!(report_of(growing()), "x".repeat(20));
+    }
+
+    #[test]
+    fn saved_state_that_grew_is_read_whole() {
+        assert_eq!(saved_of(growing()), Some(vec![b'x'; 20]));
+    }
+
+    #[test]
+    fn a_log_that_grew_is_read_whole() {
+        assert_eq!(log_of(growing()), "x".repeat(20));
+    }
 }

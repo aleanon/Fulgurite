@@ -126,15 +126,28 @@ pub enum ReadError {
 /// # Safety
 /// `f` must follow the protocol: write at most `cap` bytes to `buf`.
 pub unsafe fn read(f: unsafe extern "C" fn(*mut u8, usize) -> usize) -> Result<Vec<u8>, ReadError> {
-    // SAFETY: `(null, 0)` asks for the size only.
-    let mut need = unsafe { f(core::ptr::null_mut(), 0) };
+    // SAFETY: as the caller vouches for `f`.
+    unsafe { read_with(|buf, cap| f(buf, cap)) }
+}
+
+/// [`read`] over any writing half, such as an entry point that takes a
+/// session pointer first (`hot_save`): a loader with such a reader uses
+/// this rather than a copy of the protocol, which is where an answer
+/// that grew between the calls was sliced past its buffer
+/// (M94/T94.24, R-h-close-49, `fixtures/hot-host`).
+///
+/// # Safety
+/// `f` must follow the protocol: write at most `cap` bytes to `buf`.
+pub unsafe fn read_with(mut f: impl FnMut(*mut u8, usize) -> usize) -> Result<Vec<u8>, ReadError> {
+    // `(null, 0)` asks for the size only.
+    let mut need = f(core::ptr::null_mut(), 0);
     for _ in 0..READ_TRIES {
         if need > READ_CAP {
             return Err(ReadError::Oversized(need));
         }
         let mut buf = alloc::vec![0u8; need];
-        // SAFETY: `buf` holds `need` writable bytes.
-        let wrote = unsafe { f(buf.as_mut_ptr(), buf.len()) };
+        // `buf` holds `need` writable bytes, which is all `f` may write.
+        let wrote = f(buf.as_mut_ptr(), buf.len());
         if wrote <= need {
             buf.truncate(wrote);
             return Ok(buf);
