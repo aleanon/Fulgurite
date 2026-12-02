@@ -11,13 +11,15 @@ exactly what: read it before choosing the framework for a product.
 ## Three tiers, all additive
 
 ```text
-default = ["std"]
-std     = ["alloc"]
+default = ["std", "derive"]
+std     = ["alloc", "rich-style"]
 alloc   = []
 ```
 
 An embedded consumer writes `default-features = false`, or
-`features = ["alloc"]` for the middle tier.
+`features = ["alloc"]` for the middle tier, and names `derive` back if it
+derives its tree (`fixtures/embedded` does). `scripts/check_book_tiers.sh`
+holds this block to `crates/fulgurite/Cargo.toml` in `just static`.
 
 ## There is deliberately no `no_std` feature
 
@@ -44,9 +46,22 @@ and then fail deep inside a dependency.
 
 | tier | you get | you lose |
 |---|---|---|
-| `core` | the tree, layout, paint, events, `Either`, `BakedFace`, animation, a translation table | `List`, `Dyn`, `Repeat`, `String` storage |
-| `alloc` | the escape hatches, owned text | — |
-| `std` | `observe`, `reload`, the shell, the windowing crate | — |
+| `core` | the tree, layout, paint, events, `Either`, `BakedFace`, animation, a translation table | `List`, `Dyn`, `Repeat`, `String` storage; what `rich-style` applies |
+| `alloc` | the escape hatches, owned text | what `rich-style` applies |
+| `std` | `observe`, `reload`, the shell, the windowing crate, and `rich-style` | — |
+
+`derive` is not a tier: it is on by default and dropped with it, and
+costs nothing at run time.
+
+**`rich-style` is what `std` adds to the style, and a firmware has none of
+it.** Below `std` a node's size limits and aspect ratio, a shadow's colour
+and offset, `text-align`, `justify-content`, a flow's `row-gap`,
+`overflow`, `text-decoration` and a row's looks are stored or parsed and
+not applied, and nothing says so: a `.lss` or `Patch` that sets them
+builds, and `W1010`, which would report the rule, is a run-time lint of
+the `std` tier. The `ops::HONOURS_*` constants answer, per property,
+whether a build applies it; a firmware that needs one turns on
+`rich-style` and pays its bytes.
 
 `Either` being in the bottom tier is not an accident. It is the hatch
 that keeps both branches resident, which costs storage and buys freedom
