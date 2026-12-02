@@ -495,11 +495,14 @@ impl<S: TextBuffer> TextArea<S> {
     /// before the 'z' and put the caret inside a character. Until the
     /// text is reshaped, the move is by `\n`-delimited line and
     /// character column (`move_line_logical`).
+    ///
+    /// **And when a layout reported no clusters at all** (M95/T95.5,
+    /// R-i-close-5): the block stand-in shapes none, but its layout still
+    /// sets `shaped_key`, so a window without fonts read clusters that were
+    /// not there and Up and Down moved nothing.
     pub fn move_line(&mut self, delta: i32) -> bool {
-        if self.shaped_key.is_none() {
-            return self.move_line_logical(delta);
-        }
-        let Some(here) = self.cluster_at(self.caret) else { return false };
+        let here = if self.shaped_key.is_some() { self.cluster_at(self.caret) } else { None };
+        let Some(here) = here else { return self.move_line_logical(delta) };
         let want = here.line as i32 + delta;
         if want < 0 {
             return false;
@@ -529,13 +532,6 @@ impl<S: TextBuffer> TextArea<S> {
         }
     }
 
-    /// Up or Down with no fresh clusters to read (M94/T94.2,
-    /// R-h-text-2): to the `\n`-delimited line `delta` away, at the
-    /// caret's column counted in characters, or that line's end if it is
-    /// shorter, snapped down to a grapheme boundary. The text's own
-    /// lines, not the wrap's, since a wrap is what the clusters would
-    /// have said. Never slices: every offset comes from `get`, which the
-    /// leaf tier needs (`crate::edit`'s module note).
     /// Up or down (`dir` is -1 or 1) by a page — as many whole lines as
     /// the box shows, at least one — stopping at the first or last line
     /// (M95/T95.4). Whether the caret moved.
@@ -552,6 +548,13 @@ impl<S: TextBuffer> TextArea<S> {
         moved
     }
 
+    /// Up or Down with no fresh clusters to read (M94/T94.2,
+    /// R-h-text-2): to the `\n`-delimited line `delta` away, at the
+    /// caret's column counted in characters, or that line's end if it is
+    /// shorter, snapped down to a grapheme boundary. The text's own
+    /// lines, not the wrap's, since a wrap is what the clusters would
+    /// have said. Never slices: every offset comes from `get`, which the
+    /// leaf tier needs (`crate::edit`'s module note).
     fn move_line_logical(&mut self, delta: i32) -> bool {
         let t = self.text.as_ref();
         let caret = self.caret.min(t.len());
