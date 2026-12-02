@@ -1080,16 +1080,12 @@ impl<R: Retention> Painter for Recording<'_, R> {
             h = fold(h, v.to_bits() as u64);
         }
         h = h_color(h, color);
-        // A line's ink is its bounding box, widened by half the stroke
-        // each way — a damage rect that used only the endpoints would
-        // leave the thick part of a diagonal behind.
-        let w = width / 2.0;
-        let ink = [
-            a.x.min(b.x) - w,
-            a.y.min(b.y) - w,
-            a.x.max(b.x) + w,
-            a.y.max(b.y) + w,
-        ];
+        // A line's ink is its bounding box, widened by the half-width it
+        // is drawn with each way — a damage rect that used only the
+        // endpoints would leave the thick part of a diagonal behind, and
+        // one at `width / 2` left a sub-pixel line's feather (M94d,
+        // R-h-close-52; `raster::line_box`).
+        let ink = crate::raster::line_box(a, b, width);
         self.ret.observe(h, ink);
         self.inner.line(a, b, width, color);
     }

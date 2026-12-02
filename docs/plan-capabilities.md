@@ -359,7 +359,10 @@ Three decisions the building settled:
 - **A line's ink is its bounding box widened by half the stroke.**
   Retention and the containment check both use that rect; the endpoints
   alone would leave the thick part of a diagonal behind on a partial
-  redraw.
+  redraw. *(Corrected 2026-12-02, M94d, R-h-close-52: by the half-width
+  it is drawn with, `max(width / 2, 0.5)` -- `raster::line_box`. Under a
+  pixel wide, half the stroke lost the feather: a partial redraw dropped
+  it and a moved hairline left it behind, `tests/hairline.rs`.)*
 - **The stroke is a per-pixel distance test, not a Bresenham walk.** It
   gives round caps and antialiasing for free, and a UI's lines are
   short. A chart with a million segments wants a different renderer, and

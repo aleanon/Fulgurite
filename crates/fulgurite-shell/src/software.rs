@@ -1256,9 +1256,8 @@ impl Surface<'_> {
     /// and a UI's lines are short. A chart with a million segments wants
     /// a different renderer, and `Renderer` is where one plugs in.
     fn stroke_line(&mut self, a: Point, b: Point, width: f32, c: Color, clip: &[[f32; 4]]) {
-        let hw = (width / 2.0).max(0.5);
-        let bounds = [a.x.min(b.x) - hw, a.y.min(b.y) - hw, a.x.max(b.x) + hw, a.y.max(b.y) + hw];
-        let Some(r) = clipped(bounds, clip) else { return };
+        let hw = raster::line_half_width(width);
+        let Some(r) = clipped(raster::line_box(a, b, width), clip) else { return };
         for y in (r[1].floor() as i64).max(self.y0)..(r[3].ceil() as i64).min(self.y_hi()) {
             for x in r[0].floor().max(0.0) as i64..(r[2].ceil() as i64).min(self.width as i64) {
                 // Distance from the segment, not the infinite line (a
@@ -1668,10 +1667,10 @@ impl Surface<'_> {
                     if width.is_nan() || *width <= 0.0 {
                         continue;
                     }
-                    let w = width / 2.0;
-                    let bounds =
-                        [a.x.min(b.x) - w, a.y.min(b.y) - w, a.x.max(b.x) + w, a.y.max(b.y) + w];
-                    if clipped(bounds, clip.as_slice()).is_some() {
+                    // Culled by the box it inks, not by `width / 2`: under
+                    // a pixel wide that dropped its feather from a partial
+                    // redraw (M94d, R-h-close-52).
+                    if clipped(raster::line_box(*a, *b, *width), clip.as_slice()).is_some() {
                         self.stroke_line(*a, *b, *width, *color, clip.as_slice());
                     }
                 }

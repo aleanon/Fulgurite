@@ -2504,13 +2504,8 @@ impl Gpu {
                     if width.is_nan() || *width <= 0.0 {
                         continue;
                     }
-                    let hw = (width / 2.0).max(0.5);
-                    let bounds = [
-                        a.x.min(b.x) - hw,
-                        a.y.min(b.y) - hw,
-                        a.x.max(b.x) + hw,
-                        a.y.max(b.y) + hw,
-                    ];
+                    let hw = fulgurite::raster::line_half_width(*width);
+                    let bounds = fulgurite::raster::line_box(*a, *b, *width);
                     if let Some(r) = clipped(bounds, clip) {
                         out.push(Quad {
                             rect: bounds,

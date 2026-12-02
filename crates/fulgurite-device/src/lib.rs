@@ -590,9 +590,8 @@ impl<'a, P: Pixel, T: TextPaint> Band<'a, P, T> {
     /// shell canvas's `stroke_line`.
     #[cfg(feature = "line")]
     fn stroke_line(&mut self, a: Point, b: Point, width: f32, c: Color) {
-        let hw = (width / 2.0).max(0.5);
-        let bounds = [a.x.min(b.x) - hw, a.y.min(b.y) - hw, a.x.max(b.x) + hw, a.y.max(b.y) + hw];
-        let Some(r) = clipped(bounds, self.clip.as_slice()) else { return };
+        let hw = raster::line_half_width(width);
+        let Some(r) = clipped(raster::line_box(a, b, width), self.clip.as_slice()) else { return };
         let (x0, y0, x1, y1) = self.span_of(r);
         for y in y0..y1 {
             for x in x0..x1 {

@@ -161,6 +161,27 @@ pub fn shadow_alpha<M: Math>(qx: f32, qy: f32, rad: f32, spread: f32, base: u8) 
     }
 }
 
+/// **The box a stroked segment inks** (M94d, R-h-close-52): its
+/// endpoints' box grown by the half-width every rasteriser draws with,
+/// `max(width / 2, 0.5)`. [`segment_cov`] feathers half a pixel past that
+/// at pixel centres, and a pixel whose centre is within that feather
+/// overlaps this box, so a region snapped outward to whole pixels and
+/// meeting this box holds every pixel the line inks. A cull and a damage
+/// rect at `width / 2` lost a sub-pixel line's feather: a partial redraw
+/// dropped it, and a moved hairline left it on screen.
+#[inline]
+pub fn line_box(a: crate::desc::Point, b: crate::desc::Point, width: f32) -> [f32; 4] {
+    let hw = line_half_width(width);
+    [a.x.min(b.x) - hw, a.y.min(b.y) - hw, a.x.max(b.x) + hw, a.y.max(b.y) + hw]
+}
+
+/// The half-width a stroked segment is drawn with: a line under a pixel
+/// wide is drawn a pixel wide, lighter by its coverage ([`line_box`]).
+#[inline]
+pub fn line_half_width(width: f32) -> f32 {
+    (width / 2.0).max(0.5)
+}
+
 /// Coverage of a stroked segment `a`–`b` of half-width `hw` at a pixel
 /// centre: the distance to the segment (not the infinite line, so a line
 /// ends where it ends, with a round cap) under one pixel of feather.

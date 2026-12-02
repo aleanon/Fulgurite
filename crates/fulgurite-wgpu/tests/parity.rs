@@ -2115,6 +2115,60 @@ fn overlapping_damage_over_a_glass_panel_redraws_like_a_full_frame() {
     assert_eq!(over, 0, "a partial redraw over these regions differs from a full one by {over} px, worst {worst}");
 }
 
+/// **A moved hairline damages its old feather row on the GPU too** (M94d,
+/// R-h-close-52). A line under a pixel wide is drawn at half-width 0.5
+/// and feathers half a pixel past that; `Recording::line` damaged it at
+/// `width / 2`, the box every backend's partial redraw is cut to, so the
+/// old feather row stayed on the target. The GPU's own cull already used
+/// the drawn half-width; the damage is the core's, shared. The second leg
+/// is the review's cull case (`line1.rs`), held here as on the canvas.
+#[test]
+fn a_moved_hairline_leaves_no_feather_on_the_gpu() {
+    use fulgurite::display::Painter;
+    use fulgurite::retain::{Incremental, Recording, Retention};
+    const LW: u32 = 64;
+    const LH: u32 = 48;
+    let Some(mut g) = gpu_sized(LW, LH) else { return };
+    let mut ret = Incremental::default();
+    let mut last = DisplayList::new();
+    for (age, y) in [(0u8, 10.3f32), (1, 30.3)] {
+        let mut l = DisplayList::new();
+        {
+            let mut p = Recording::new(&mut l, &mut ret);
+            p.line(Point { x: 5.0, y }, Point { x: 40.0, y }, 0.2, Color(20, 20, 20, 255));
+        }
+        let _ = ret.finish();
+        let d = ret.take_damage_for_age(age);
+        let regions: Vec<[f32; 4]> = d.regions([0.0, 0.0, LW as f32, LH as f32]).collect();
+        if age == 0 {
+            g.clear(PAGE);
+            g.render_scene(Scene::whole(&l, LW, LH));
+        } else {
+            println!("moved hairline: damage {regions:?}");
+            g.draw_regions(&l, &regions, Some(PAGE));
+        }
+        last = l;
+    }
+    let partial = g.read_rgba();
+    g.clear(PAGE);
+    g.render_scene(Scene::whole(&last, LW, LH));
+    let full = g.read_rgba();
+    let (worst, over) = compare(&full, &partial, 0);
+    println!("gpu moved hairline: {over} px differ from a full render (bound 0), worst {worst}");
+    assert_eq!(over, 0, "a moved hairline left {over} px of feather on the GPU, worst {worst}");
+
+    let mut l = DisplayList::new();
+    l.cmds.push(Cmd::Line { a: Point { x: 51.55, y: 42.5 }, b: Point { x: 33.25, y: 3.25 }, width: 0.29264, color: Color(133, 74, 50, 200) });
+    g.clear(PAGE);
+    g.render_scene(Scene::whole(&l, LW, LH));
+    let full = g.read_rgba();
+    g.draw_regions(&l, &[[52.25, 18.5, 83.5, 43.8]], Some(PAGE));
+    let partial = g.read_rgba();
+    let (worst, over) = compare(&full, &partial, 0);
+    println!("gpu hairline cull: {over} px differ from a full render (bound 0), worst {worst}");
+    assert_eq!(over, 0, "a partial redraw dropped a hairline's feather on the GPU: {over} px, worst {worst}");
+}
+
 /// **A target past the device's texture limit is refused or clamped,
 /// never a panic** (M91/T91.67, R-wgpu-8). `make_target` made the target
 /// at whatever size it was asked, from `Gpu::on` and from `Gpu::resize`,

@@ -445,10 +445,8 @@ fn cmd_rect(c: &fulgurite::display::Cmd) -> Option<[f32; 4]> {
         | Cmd::Glass { rect, .. }
         | Cmd::PushClip { rect }
         | Cmd::Path { rect, .. } => *rect,
-        Cmd::Line { a, b, width, .. } => {
-            let w = width / 2.0;
-            [a.x.min(b.x) - w, a.y.min(b.y) - w, a.x.max(b.x) + w, a.y.max(b.y) + w]
-        }
+        // The box it inks, as retention damages it (M94d, R-h-close-52).
+        Cmd::Line { a, b, width, .. } => fulgurite::raster::line_box(*a, *b, *width),
         _ => return None,
     })
 }
