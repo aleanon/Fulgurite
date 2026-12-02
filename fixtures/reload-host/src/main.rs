@@ -121,9 +121,10 @@ fn main() {
     // build must leave the running library in place — its `output` names
     // v2's library, as a stale file from an earlier build would — and
     // the next good build must swap.
-    // Copies an earlier run left: removed, because this run's copies take
-    // the same names (`-hot-1` onward), so a stale one would read as made
-    // here, or a new one as old.
+    // Copies an earlier run left: removed, because a stale one would read
+    // as made here. (A name carries its process id since M94/T94.24,
+    // R-h-close-44, so this run's copies no longer write over them, and a
+    // run that died before dropping its `Reloader` leaves its own.)
     for c in copies_in(&args[1]) {
         std::fs::remove_file(&c).expect("an earlier run's copy");
     }

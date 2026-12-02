@@ -840,6 +840,12 @@ pub mod hot {
     /// refuses to delete a loaded DLL; there the removal fails and the
     /// copy stays, which is the behaviour before T91.40 and costs only
     /// disk. A failure is therefore ignored.
+    ///
+    /// **Only this process's copies are named so** (M94/T94.24,
+    /// R-h-close-44): a copy's name carries the process id beside its
+    /// number, because every window process of one binary writes into the
+    /// same `target/reload`, and with the number alone two of them wrote,
+    /// and unlinked, each other's pending library.
     fn unlink(copy: &Path) {
         let _ = std::fs::remove_file(copy);
     }
@@ -852,7 +858,21 @@ pub mod hot {
     /// inside `dlsym`. `fixtures/reload-host` found it, the first loader
     /// to swap the same library with two `Reloader`s
     /// (`docs/plan-platform-requests.md`, What building found).
+    ///
+    /// **Process-wide is not machine-wide** (M94/T94.24, R-h-close-44):
+    /// a second window process of the same binary counts from `-hot-1`
+    /// too, into the same directory, so the copy's name carries the
+    /// process id as well ([`copy_name`]).
     static COPIES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+    /// The `n`th copy of `path` this process makes:
+    /// `<stem>-hot-<pid>-<n>.<ext>`, unique across processes sharing a
+    /// directory (R-h-close-44) as well as within one (`COPIES`).
+    fn copy_name(path: &Path, n: u32) -> PathBuf {
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("lib");
+        let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("so");
+        path.with_file_name(format!("{stem}-hot-{}-{n}.{ext}", std::process::id()))
+    }
 
     fn hash(bytes: &[u8]) -> u64 {
         let mut h: u64 = 0xcbf2_9ce4_8422_2325;
@@ -900,15 +920,15 @@ pub mod hot {
                         return;
                     }
                     let n = COPIES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-                    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("lib");
-                    let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("so");
-                    let copy = path.with_file_name(format!("{stem}-hot-{n}.{ext}"));
+                    let copy = copy_name(&path, n);
                     // **Written beside it and renamed over it**, never
                     // written in place: a rename replaces the name and
                     // leaves an image another process still has mapped
                     // intact, where a truncating write rewrites its pages
                     // under it (the defect `COPIES` records).
-                    let tmp = path.with_file_name(format!("{stem}-hot-{n}.{ext}.tmp"));
+                    let mut tmp = copy.clone().into_os_string();
+                    tmp.push(".tmp");
+                    let tmp = PathBuf::from(tmp);
                     if let Err(e) = std::fs::write(&tmp, &bytes).and_then(|()| std::fs::rename(&tmp, &copy)) {
                         self.error = Some(format!("{}: {e}", copy.display()));
                         return;
@@ -1034,6 +1054,25 @@ pub mod hot {
             self.error = None;
             self.warning = (!logs.is_empty()).then(|| logs.join("\n"));
             true
+        }
+    }
+
+    /// **A `Reloader` unlinks the copies it still names when it goes**
+    /// (M94/T94.24, R-h-close-44): its pending copy and the two it kept.
+    /// Before copy names carried the process id, a restarted window
+    /// numbered from `-hot-1` again and wrote over the last run's copies;
+    /// now nothing would, so a window that exits without this leaves them
+    /// in `target/reload`. The libraries stay mapped (§2.5), which is what
+    /// [`unlink`] already relies on. A process that dies without dropping
+    /// its `Reloader` still leaves its copies behind.
+    impl Drop for Reloader {
+        fn drop(&mut self) {
+            if let Some((p, _)) = self.pending.take() {
+                unlink(&p);
+            }
+            for p in self.kept.drain(..) {
+                unlink(&p);
+            }
         }
     }
 

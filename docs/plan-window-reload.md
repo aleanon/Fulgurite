@@ -154,7 +154,13 @@ deleted a copy, so `target/reload` grew by one library per swap. The
 `Reloader` now unlinks a copy once it is neither the running build nor
 the one before it, and at once when it is refused or superseded before
 it swapped. The library stays mapped, which Linux and macOS allow;
-Windows refuses, and there the copy stays.)*
+Windows refuses, and there the copy stays.)* *(Amended 2026-12-02,
+M94/T94.24, R-h-close-44: two window processes of one binary share
+`target/reload`, and each numbered from `-hot-1`, so one wrote and
+unlinked the other's pending copy. A copy is
+`lib<app>-hot-<pid>-<N>.so` now, and a `Reloader` unlinks the copies it
+still names when it is dropped, since a restart no longer writes over
+them.)*
 
 ### 2.7 Which side of the seam a setting is on
 

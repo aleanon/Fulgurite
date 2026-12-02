@@ -33,3 +33,7 @@ serde = { workspace = true, features = ["derive"] }
 [[test]]
 name = "one_path"
 required-features = ["window"]
+
+[[test]]
+name = "copy_names"
+required-features = ["window"]
