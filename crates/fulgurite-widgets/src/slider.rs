@@ -209,16 +209,28 @@ impl<S: 'static> Slider<S> {
                 let v = self.value - self.step;
                 self.set_value(v)
             }
+            // **The page keys and the ends are consumed at an end too**
+            // (M95/T95.4, R-i-close-2): one that moved nothing bubbled to
+            // an enclosing `ScrollView`, and Home at the minimum scrolled
+            // the page to its top.
             Event::Key { key: Key::PageUp, down: true } => {
                 let v = self.value + self.step * 10.0;
-                self.set_value(v)
+                self.set_value(v);
+                true
             }
             Event::Key { key: Key::PageDown, down: true } => {
                 let v = self.value - self.step * 10.0;
-                self.set_value(v)
+                self.set_value(v);
+                true
             }
-            Event::Key { key: Key::Home, down: true } => self.set_value(0.0),
-            Event::Key { key: Key::End, down: true } => self.set_value(1.0),
+            Event::Key { key: Key::Home, down: true } => {
+                self.set_value(0.0);
+                true
+            }
+            Event::Key { key: Key::End, down: true } => {
+                self.set_value(1.0);
+                true
+            }
             // What a screen reader asks (M54/T54.4), one step as an arrow
             // key takes, and published in `observe` — each one here.
             Event::Action { action: fulgurite::Action::Increment, .. } => {

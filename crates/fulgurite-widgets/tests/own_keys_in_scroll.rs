@@ -212,3 +212,20 @@ fn a_number_input_at_its_bound_keeps_its_paging_keys() {
     ]);
     assert!(bad.is_empty(), "a number input's own key scrolled the page: {bad:#?}");
 }
+
+/// R-i-close-2 (M95/T95.4's sibling sweep): a `Slider` at its ends.
+#[test]
+fn a_slider_at_its_ends_keeps_its_keys() {
+    let slider = idx("slider");
+    let to_max = |t: &mut T| {
+        t.h.app.ui.content.slider.set_value(1.0);
+    };
+    let bad = moved_page(&[
+        ("Slider, Home at its minimum", slider, &none, Key::Home),
+        ("Slider, PageDown at its minimum", slider, &none, Key::PageDown),
+        ("Slider, End at its maximum", slider, &to_max, Key::End),
+        ("Slider, PageUp at its maximum", slider, &to_max, Key::PageUp),
+    ]);
+    assert!(bad.is_empty(), "a slider's own key scrolled the page: {bad:#?}");
+}
+
