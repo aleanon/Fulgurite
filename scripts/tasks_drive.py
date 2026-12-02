@@ -41,7 +41,14 @@ if backend == "gpu":
     started = [l for l in gpu_log.splitlines() if l.startswith("fulgurite: ") and "(" in l]
     print(f"  ..  startup line {started[:1]} (must name 'gpu (')")
     if not any(l.startswith("fulgurite: gpu (") for l in started):
-        print("tasks-drive[gpu]: no adapter on this machine -- skipped (77)")
+        # A skip only when the window said it had no adapter
+        # (scripts/gpu_skip.sh's pattern, M95/T95.15); a window that is
+        # on another backend for another reason is a failure.
+        said = re.search(r"no usable GPU adapter|no backend for the window", gpu_log)
+        if not said:
+            print("tasks-drive[gpu]: FAIL -- the window is not on the GPU and never said it had no adapter")
+            sys.exit(1)
+        print(f"tasks-drive[gpu]: no adapter on this machine -- skipped (77): {said.group(0)}")
         sys.exit(77)
 
 # M39/T39.1 (R14-F1): a browser's no-cors POST, byte for byte, spawns

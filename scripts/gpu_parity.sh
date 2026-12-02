@@ -115,8 +115,10 @@ grab() {
 
 grab gpu "$tmp/gpu.xwd"
 if ! grep -q '^fulgurite: gpu' target/live/gpu-parity-gpu.log; then
-    echo "gpu-parity: no adapter on this machine -- skipped (77) ($(cat target/live/gpu-parity-gpu.log))"
-    exit 77
+    # A skip only when the window said it had no adapter (T95.15).
+    rc=0; why=$(scripts/gpu_skip.sh target/live/gpu-parity-gpu.log 1) || rc=$?
+    echo "gpu-parity: $why"
+    exit $rc
 fi
 grab software "$tmp/cpu.xwd" "FULGURITE_BACKEND=software"
 require_backend gpu gpu

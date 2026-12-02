@@ -59,6 +59,7 @@ static:
     ./scripts/check_shell_headless.sh   # M83/T83.0: the shell names no winit, softbuffer or wgpu (D1 b's premise)
     ./scripts/check_default_crates.sh   # M84/T84.0(c): K2 -- the default window's crates against the merge base with main (M91/T91.53), or the milestone base AGENT.md names when main contains HEAD (M95/T95.12; refuses with none): none added, the count not grown
     ./scripts/check_ci_env.sh           # M95/T95.13: every knob a gate reads with a default is cleared by `just ci` or kept and recorded
+    ./scripts/gpu_skip.sh --selftest    # M95/T95.15: a GPU leg skips only when its window said it had no adapter (canned logs both ways)
     ./scripts/check_tray_cost.sh        # M90/T90.7: K90c's crate clause -- tray under a11y's +71, exactly ksni's four over a11y, no tokio
     ./scripts/check_backend_sets.sh     # M92/T92.20, T92.21: an X11-only build lists no Wayland crate (bound 0), a Vulkan-only one no GLES crate; each family's pattern shown matching elsewhere
     python3 scripts/drive/run.py --selftest-scale # M91/T91.59: widget-drive's scale-2 leg refuses a window at another scale

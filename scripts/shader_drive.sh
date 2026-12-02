@@ -73,11 +73,11 @@ gpu_leg() { # LEG EXE STRATEGY
         --expect-strategy "$3" --expect-features "" \
         -- python3 scripts/shader_drive.py {port} "$1" gpu || {
         rc=$?
-        if ! grep -q '^fulgurite: gpu' "target/live/shader-drive-$1.log"; then
-            echo "shader-drive: no adapter on this machine -- skipped (77): $(head -3 "target/live/shader-drive-$1.log")"
-            exit 77
-        fi
-        exit $rc
+        # A skip only when the window said it had no adapter; a crash
+        # before its backend existed is the leg's failure (T95.15).
+        rc2=0; why=$(scripts/gpu_skip.sh "target/live/shader-drive-$1.log" "$rc") || rc2=$?
+        echo "shader-drive [$1]: $why"
+        exit $rc2
     }
 }
 want gpu-boundaries && gpu_leg gpu-boundaries gpu Boundaries

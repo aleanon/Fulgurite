@@ -20,6 +20,7 @@ SELF='
 python3 scripts/ui_check.py selftest
 python3 scripts/agent_client.py selftest
 python3 scripts/renderer_seam.py --selftest
+./scripts/gpu_skip.sh --selftest
 '
 
 # The recipe's commands: indented lines from `static:` to the next recipe,

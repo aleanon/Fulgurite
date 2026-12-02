@@ -91,6 +91,7 @@ want=("$@")
 LOGS=target/live/aggregate
 mkdir -p "$LOGS"
 n=0; pass=0; fail=0; skip=0
+skipped=()
 for entry in "${ALL[@]}"; do
     name=${entry%%|*}; cmd=${entry#*|}
     if [ "${#want[@]}" -gt 0 ] && ! printf '%s\n' "${want[@]}" | grep -qx "$name"; then
@@ -105,7 +106,8 @@ for entry in "${ALL[@]}"; do
     last=$(grep -v '^[[:space:]]*$' "$log" | tail -1 | cut -c1-160)
     case $rc in
         0)  pass=$((pass + 1)); echo "$name: pass (${secs} s)" ;;
-        77) skip=$((skip + 1)); echo "$name: skip(77) -- ${last:-no reason printed}" ;;
+        77) skip=$((skip + 1)); skipped+=("$name|${last:-no reason printed}")
+            echo "$name: skip(77) -- ${last:-no reason printed}" ;;
         *)  fail=$((fail + 1)); echo "$name: FAIL (exit $rc, ${secs} s) -- ${last:-no output} (log $log)" ;;
     esac
 done
@@ -115,6 +117,11 @@ echo "live: $n scripts -- $pass passed, $fail failed, $skip skipped"
 [ "$fail" -eq 0 ] || exit 1
 if [ "$skip" -gt 0 ]; then
     # M94/T94.14: accepted only through requirement.sh, which records it.
-    ./scripts/requirement.sh --skipped live "$skip live gate(s)" || exit $?
+    # One line per gate, naming it and its last line (M95/T95.15,
+    # R-i-gates-4): the record said only "live: N live gate(s)", so a
+    # skip `ci-verify --allow-skip` printed named neither the gate nor why.
+    for s in "${skipped[@]}"; do
+        ./scripts/requirement.sh --skipped "live/${s%%|*}" "${s#*|}" || exit $?
+    done
 fi
 exit 0

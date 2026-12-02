@@ -180,11 +180,10 @@ gpu_leg() { # LEG STRATEGY
         --expect-strategy "$2" --expect-features reload \
         -- python3 scripts/hot_window_drive.py {port} "$WS/app/src/lib.rs" {pid} "$WS/hash-hot" --gpu || {
         rc=$?
-        if ! grep -q '^fulgurite: gpu' "target/live/hot-window-drive-$1.log"; then
-            echo "hot-window-drive: no adapter on this machine -- skipped (77): $(head -3 "target/live/hot-window-drive-$1.log")"
-            exit 77
-        fi
-        exit $rc
+        # A skip only when the window said it had no adapter (T95.15).
+        rc2=0; why=$(scripts/gpu_skip.sh "target/live/hot-window-drive-$1.log" "$rc") || rc2=$?
+        echo "hot-window-drive [$1]: $why"
+        exit $rc2
     }
 }
 if [[ " $LEGS " == *" gpu "* ]]; then gpu_leg gpu Boundaries; fi
