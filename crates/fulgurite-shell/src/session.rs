@@ -1076,7 +1076,16 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session 
         // R-shell-session-4). The window swallows its own input before
         // it gets here, but a tray entry chosen arrives from outside the
         // window's event handler, and was queued and replayed on retry.
+        //
+        // **The modifiers are kept for the retry** (M95/T95.5,
+        // R-i-close-6): they are the window's state, which it posts under
+        // the screen (M91/T91.37), and `Host::retry` hands the last of
+        // them over, whichever way the retry came.
         if self.failed() {
+            #[cfg(panic = "unwind")]
+            if let Event::Modifiers(m) = ev {
+                self.host.hold_mods(m);
+            }
             return;
         }
         self.host.post(ev);

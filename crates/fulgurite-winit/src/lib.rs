@@ -3356,7 +3356,10 @@ impl Win {
                     // The retry emptied the queue, and a failed session
                     // refused every post: hand the host the modifiers
                     // held now, which the screen kept current
-                    // (M91/T91.37).
+                    // (M91/T91.37). `Host::retry` hands over the last
+                    // ones the session refused as well (M95/T95.5,
+                    // R-i-close-6), which is what carries them through
+                    // `app.retry`; this re-post stays for R, and agrees.
                     slot.session.post(fulgurite::Event::Modifiers(slot.mods));
                     slot.ask_redraw();
                 }

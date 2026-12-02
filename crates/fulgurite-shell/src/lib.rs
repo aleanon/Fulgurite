@@ -557,6 +557,12 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     /// The panic the last guarded entry caught, until `retry` — M36.
     #[cfg(panic = "unwind")]
     failure: Option<recover::PanicReport>,
+    /// The modifiers posted last while the screen was up, which a session
+    /// refuses as it refuses every post — M95/T95.5 (R-i-close-6).
+    /// [`Host::retry`] hands them to the host, so a retry by `app.retry`
+    /// carries a modifier released under the screen as a retry by R does.
+    #[cfg(panic = "unwind")]
+    held_mods: Option<fulgurite::event::Mods>,
     /// The application's source directory, for the report's application
     /// frame — M36. `application(..)` records it; a test sets it.
     source_root: Option<&'static str>,
@@ -919,10 +925,27 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// aimed at a frame the user never saw, and replayed on the first
     /// frame after R it would run against state the panic may have
     /// half-mutated (a tray's "Delete all", chosen twice).
+    ///
+    /// **And then the modifiers held now** (M95/T95.5, R-i-close-6): the
+    /// last ones [`Host::hold_mods`] kept while the screen was up. They
+    /// are the window's state, not input aimed at a lost frame, and R's
+    /// arm in the window re-posted them where `app.retry`, which reaches
+    /// only this, did not.
     #[cfg(panic = "unwind")]
     pub fn retry(&mut self) {
         self.failure = None;
         while self.driver.queue.pop().is_some() {}
+        if let Some(m) = self.held_mods.take() {
+            self.post(Event::Modifiers(m));
+        }
+    }
+
+    /// Keep `m`, the modifiers a window posted while the screen was up,
+    /// for [`Host::retry`] — M95/T95.5 (R-i-close-6). A session refuses
+    /// every post while failed and hands a `Modifiers` here instead.
+    #[cfg(panic = "unwind")]
+    pub fn hold_mods(&mut self, m: fulgurite::event::Mods) {
+        self.held_mods = Some(m);
     }
 
     /// Restore what a mid-frame panic can leave inconsistent — M36 §2.2.
@@ -1156,6 +1179,8 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             shadow_scratch: ShadowScratch::default(),
             #[cfg(panic = "unwind")]
             failure: None,
+            #[cfg(panic = "unwind")]
+            held_mods: None,
             source_root: None,
         }
     }

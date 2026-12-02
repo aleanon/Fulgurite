@@ -300,6 +300,12 @@ required-features = ["fonts"]
 name = "agent_panic"
 required-features = ["agent", "fonts"]
 
+# M95/T95.5 (R-i-close-6): `app.retry` re-posts what changed under the
+# screen; driven over the agent, like `agent_panic`.
+[[test]]
+name = "retry_mods"
+required-features = ["agent", "session"]
+
 # M42/T42.1: drives `Session::agent`'s `app.diagnostics`, which needs the
 # agent built in and a session at all (`fonts`).
 [[test]]
