@@ -1021,7 +1021,11 @@ impl<W: Widget, S: TextStorage> TooltipTable<W, S> {
         let mut s = [Seed::WIDGET; MAX_SURFACE_NODES];
         s[0] = Seed::new(
             <Tooltip<W, S> as Widget>::KIND,
-            <Tooltip<W, S> as Widget>::type_defaults, Fields::of(&[Fields::WIDTH, Fields::HEIGHT, Fields::VISIBLE]));
+            // **Only `visible`** (M94/T94.12, R-h-close-17, measured by
+            // `tests/style_reads.rs`): the wrapper is its content's box,
+            // so a declared `width` or `height` did nothing; `W1010` now
+            // says so. The tip is styled as the `toast` it is.
+            <Tooltip<W, S> as Widget>::type_defaults, Fields::of(&[Fields::VISIBLE]));
         fulgurite::widget::splice_seeds(&mut s, 1, W::SEEDS);
         fulgurite::widget::splice_seeds(
             &mut s,

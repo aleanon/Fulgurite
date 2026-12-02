@@ -830,12 +830,12 @@ fn every_kind_that_reads_its_size_honours_its_size_limits() {
 /// the list cannot outlive its fixes. Empty when T94.12 is done.
 const MASK_PENDING: &[&str] = &[
     "menubar", "colorpad", "datepad", "timepad", "filepad", "collapsible", "tabs", "bottomnav",
-    "navigationrail", "pulltorefresh", "card", "toast", "tooltip", "pagination", "tree", "datagrid",
-    "markdown", "paintbox", "video", "videotrack",
+    "navigationrail", "pulltorefresh", "card", "toast", "pagination", "tree", "datagrid", "markdown",
+    "paintbox", "video", "videotrack",
 ];
 
 /// The same for [`every_kind_that_reads_its_size_honours_its_size_limits`].
-const LIMIT_PENDING: &[&str] = &["tooltip"];
+const LIMIT_PENDING: &[&str] = &[];
 
 /// `wrong`'s lines split into those of kinds not pending and those pending.
 fn split_pending(wrong: Vec<String>, pending: &[&str]) -> (Vec<String>, Vec<String>) {
