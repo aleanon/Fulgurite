@@ -522,3 +522,9 @@ what is built.
 
 Defects found while building or closing M94 are filed here as
 `R-h-close-<n>`, each with a ledger row in M94's appendix.
+
+**R-h-close-1: `TextInput::probe` leaves the placeholder out, so the agent's audit measures an empty field with a placeholder at the empty run's width.** S3, confirmed, shown by a test. `crates/fulgurite-widgets/src/input.rs:901`. Filed by T94.3's batch while fixing R-h-text-6, shown by T94.4–T94.7's.
+
+- **Claim.** `TextInput::layout` sizes the content as `run_w.max(placeholder_w)`, so an empty `Shrink` field with a placeholder is as wide as the placeholder. Its `Node::probe` override (M41/T41.4, which exists so the audit's probe does not disturb what paint reads) takes the run's width alone, warm or cold, and never the placeholder's. `Node::probe` is what the agent's audit asks for a leaf's natural size (`fulgurite-agent`'s `audit.rs`, at 1e6 and 2e6 px), so it reports an empty field with a placeholder at the padding's width; `NumberInput` forwards its probe to its inner `TextInput`, and sets no placeholder of its own. A field laid out narrower than its placeholder is then not reported as truncated.
+- **Showing.** `crates/fulgurite-shell/tests/text_memo_keys.rs`, `the_probe_of_an_empty_field_measures_its_placeholder`: a host over one empty `TextInput` whose placeholder is "Search the whole catalogue", pumped once; then `Node::probe` of the field under the audit's two boxes with the host's measurer (warm), and of a fresh field never laid out (cold). Each must equal the laid-out width.
+- **Evidence.** At `f597dfb3`: "laid out 224 x 31.2; probed (warm) [16.0, 16.0]; probed (cold) 16 (wanted 224 each)". The 16 px is the field's padding: the empty run is 0 wide.

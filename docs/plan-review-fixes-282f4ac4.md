@@ -389,4 +389,5 @@ Each task records here where the plan was wrong.
 | R-h-embedded-3 | S3 | T94.23 | open | |
 | R-h-embedded-4 | S3 | T94.23 | open | |
 | R-h-embedded-5 | S4 | T94.23 | open | |
+| R-h-close-1 | S3 | T94.3 | open | found by T94.3's batch; the probe's sibling of R-h-text-6 |
 <!-- ledger:end -->
