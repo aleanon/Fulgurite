@@ -157,8 +157,10 @@ fn not_found_teaches() {
     let ids = err["data"]["available_ids"].as_array().unwrap();
     assert!(ids.iter().any(|v| v == "title"), "lists real ids: {ids:?}");
 
+    // A kind no node carries is refused, not "not found" (M95/T95.18,
+    // R-i-agent-2): this tree has no button. The teaching is the same.
     let err = f.error("ui.resolve", json!({ "selector": "button" }));
-    assert_eq!(err["code"], -32001);
+    assert_eq!(err["code"], -32602);
     assert!(err["data"]["available_kinds"].to_string().contains("label"));
 }
 

@@ -333,6 +333,12 @@ impl<'h, H: AgentHost> TestApp<'h, H> {
     /// is gone passed with the control present twice, or with its
     /// selector mistyped. Every other answer fails, naming the code and
     /// the agent's message.
+    ///
+    /// **A mistyped kind fails too** (M95/T95.18, R-i-agent-2): a bare
+    /// word naming no kind any node of the tree carries is refused as
+    /// INVALID_PARAMS, where it was a term that matched nothing, so
+    /// `#cover Buton` passed with `#cover` present. A mistyped `#id` still
+    /// answers NOT_FOUND: an id cannot be told from one that is absent.
     pub fn expect_absent(&mut self, selector: &str) -> Expect {
         let req = json!({"jsonrpc": "2.0", "id": 1, "method": "ui.resolve",
                          "params": {"selector": selector}});

@@ -269,7 +269,7 @@ Space-separated terms, all of which must match:
 | term | matches |
 |---|---|
 | `#save` | author id, from `#[widget_id("save")]` |
-| `label` | widget kind name |
+| `label` | widget kind name — one no node of the tree carries is refused (`-32602`) with the kinds there are |
 | `~text` | the text it **shows** contains "text" — a value or a label |
 | `~=text` | the text it shows **is** "text", trimmed — a value or a label |
 | `%3` | row 3 of a repeater, counted from 0 — written with its owner, `#menu > %3` |

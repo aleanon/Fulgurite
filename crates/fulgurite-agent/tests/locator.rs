@@ -188,3 +188,36 @@ fn the_pointer_methods_name_the_node_the_press_lands_on() {
     println!("wrong {wrong} / 16 (bound 0)");
     assert_eq!(wrong, 0);
 }
+
+/// **R-i-agent-2: a kind no node carries is refused, not "not found".**
+/// `parse_selector` took any bare word as a kind and ANDed it in, so
+/// `#cover Buton` matched nothing and `expect_absent` passed with `#cover`
+/// on screen. A kind is checked against the kinds this tree's nodes carry
+/// (there is no registry of every kind a crate could define), and one
+/// none carries is `INVALID_PARAMS` with the kinds there are.
+#[test]
+fn a_kind_no_node_carries_is_refused() {
+    let mut h = host();
+    // (selector, what it is, expect_absent passes, a word the failure names)
+    let cases: [(&str, &str, bool, &str); 5] = [
+        ("#cover Buton", "a mistyped kind beside an id that is there", false, "-32602"),
+        ("Buton", "a mistyped kind alone", false, "-32602"),
+        ("#cover button", "the id with its kind", false, "resolved"),
+        ("#nope button", "an id no node carries, with a kind that is there", true, ""),
+        ("#cover label", "the id with a kind it does not have, which the tree has", true, ""),
+    ];
+    let mut wrong = 0;
+    for (sel, what, pass, names) in cases {
+        let r = TestApp::new(&mut h).expect_absent(sel);
+        let why = r.as_ref().err().map(|e| e.why.lines().next().unwrap_or("").to_owned()).unwrap_or_default();
+        let ok = r.is_ok() == pass && (pass || why.contains(names));
+        println!("expect_absent({sel:?}) [{what}] -> {}{}", if r.is_ok() { "Ok".into() } else { format!("Err({why})") }, if ok { "" } else { "  WRONG" });
+        wrong += !ok as usize;
+    }
+    let r = rpc(&mut h, "ui.resolve", json!({ "selector": "#cover Buton" }));
+    let kinds = r["error"]["data"]["available_kinds"].to_string();
+    println!("ui.resolve #cover Buton -> {r}");
+    assert!(kinds.contains("button"), "the refusal lists the kinds there are: {r}");
+    println!("wrong {wrong} / {} (bound 0)", cases.len());
+    assert_eq!(wrong, 0);
+}

@@ -17,7 +17,8 @@
 //!
 //! Selector grammar (space-separated terms, all must match):
 //! - `#save`        author id (`#[widget_id("save")]`)
-//! - `label`        widget kind name
+//! - `label`        widget kind name; one no node in the tree carries is
+//!   `-32602`, naming the kinds there are (M95/T95.18)
 //! - `~text`        the text it shows contains "text" (value *or* label)
 //! - `#a > #b`     the `#b` **inside** `#a`; a part id need only be
 //!   unique within its owner (M27/T27.0). **Both sides are required**:
@@ -3225,6 +3226,24 @@ fn resolve_one<'e>(ix: &'e Index<'_>, selector: &str) -> Result<&'e Entry, (i64,
         };
     }
     let terms = parse_selector(selector).map_err(|e| (INVALID_PARAMS, e, Value::Null))?;
+    // **A kind no node carries is refused** (M95/T95.18, R-i-agent-2).
+    // Any bare word is a kind, ANDed in, so `#cover Buton` matched
+    // nothing and read as absence — `expect_absent` passed with `#cover`
+    // on screen. No registry names every kind a crate could define, so
+    // the check is the whole tree's kinds (not a step's subtree: `#a >
+    // button` with no button inside `#a` is an honest miss), and the
+    // refusal lists them.
+    for t in &terms {
+        if let Term::Kind(k) = t {
+            if !ix.tree.seeds.iter().any(|s| s.kind == *k) {
+                return Err((
+                    INVALID_PARAMS,
+                    format!("`{k}` in `{selector}` is no kind a node of this tree carries"),
+                    nearest(ix.tree, t),
+                ));
+            }
+        }
+    }
     let matched: Vec<&Entry> =
         ix.entries.iter().filter(|e| terms.iter().all(|t| matches(ix.tree, e, t))).collect();
     match matched.len() {
