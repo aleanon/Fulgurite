@@ -428,6 +428,13 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
         if text.is_empty() {
             return had.is_some();
         }
+        // **The range starts where the selection did** (M95/T95.0,
+        // R-i-text-1): `insert` deletes a selection before it writes, and
+        // that moves the caret to the selection's start. Read before the
+        // delete, a caret at the selection's end -- Ctrl+A, Shift+Right --
+        // recorded 11..1 over select-all of "hello world", and the next
+        // step panicked removing it. So the delete goes first, here.
+        self.delete_selection();
         let at = self.caret;
         if !self.insert(text) {
             // The storage refused. No range is recorded, so nothing
