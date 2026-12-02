@@ -790,4 +790,5 @@ Each task records here where the plan was wrong.
 | R-h-close-53 | S3 | T94.24 | fixed | `ab2cace9`; M94d b1; the committed face and a glyphs-drawn assertion; the R1-F8 claim corrected (§6) |
 | R-h-close-54 | S3 | T94.24 | fixed | `44d10590`; M94d b1 |
 | R-h-close-55 | S3 | T94.24 | open | M94d b2; raster-device; filed from M94d b1's §6 note on R-h-close-53 |
+| R-h-close-56 | S4 | T94.24 | open | M94d b2; raster-device; seen by M94d b1 building `sqrt_rounded` |
 <!-- ledger:end -->
