@@ -739,7 +739,21 @@ impl<S: TextStorage> fulgurite::style::HasClasses for Label<S> {}
 #[cfg(feature = "std")]
 impl<S: 'static, T: TextStorage, const ROW: bool> fulgurite::style::HasClasses for Button<S, T, ROW> {}
 
-impl<S: 'static, T: TextStorage, const ROW: bool> Button<S, T, ROW> {}
+impl<S: 'static, T: TextStorage, const ROW: bool> Button<S, T, ROW> {
+    /// The width a label is measured in: the box less its padding
+    /// ([`text_room`], R-h-widgets-4), or for a menu row, which reads no
+    /// padding (`SEEDS`, R-h-close-2), the whole box. Measured less a
+    /// padding nothing declares, a row's long label wrapped earlier than
+    /// its box and `W1010` called the rule that did it unread
+    /// (R-h-close-29).
+    fn label_room(limits: Constraints, style: &Style) -> f32 {
+        if ROW {
+            text_room(limits, &Style { padding: fulgurite::style::Edges::ZERO, ..*style })
+        } else {
+            text_room(limits, style)
+        }
+    }
+}
 
 impl<S: 'static, T: TextStorage, const ROW: bool> Widget for Button<S, T, ROW> {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
@@ -765,7 +779,8 @@ impl<S: 'static, T: TextStorage, const ROW: bool> Widget for Button<S, T, ROW> {
                 // The whole row: the repeater's row extent is the height.
                 width: fulgurite::style::Length::FILL,
                 height: fulgurite::style::Length::FILL,
-                padding: fulgurite::style::Edges { left: 14.0, right: 10.0, top: 6.0, bottom: 6.0 },
+                // No padding (R-h-close-29): a row reads none (`SEEDS`),
+                // and the `left 14, right 10` it kept was read by nothing.
                 pressed_dim: 0.18,
                 hover_dim: 0.08,
                 cursor: fulgurite::style::Cursor::Pointer,
@@ -845,7 +860,7 @@ impl<S: 'static, T: TextStorage, const ROW: bool> Node for Button<S, T, ROW> {
         // In the offer less the padding, where `paint` centres it
         // (R-h-widgets-4, `Toast`'s sibling): measured at the whole offer,
         // a label that wraps started inside the left padding.
-        let room = text_room(limits, &style[i]);
+        let room = Self::label_room(limits, &style[i]);
         let key = MeasureKey::new(cx, room, limits.max_h, &style[i]);
         // The fold stands in for the dirty bit a `Label` has and a
         // `Button` does not — in `FoldedText` since M26/T26.8, because
@@ -899,7 +914,7 @@ impl<S: 'static, T: TextStorage, const ROW: bool> Node for Button<S, T, ROW> {
             self.label.as_ref(),
             style[i].font_size,
             style[i].font_weight,
-            text_room(limits, &style[i]),
+            Self::label_room(limits, &style[i]),
         );
         let pad = style[i].padding;
         let content = Size { w: text.w + pad.horizontal(), h: text.h + pad.vertical() };

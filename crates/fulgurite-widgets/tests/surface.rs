@@ -334,3 +334,47 @@ fn a_wrapping_text_is_measured_in_the_room_it_is_painted_in() {
     }
     assert!(bad.is_empty(), "text measured outside the room it is painted in: {bad:?}");
 }
+
+/// **A menu row reads no padding, so its default has none** — M94c's
+/// extra item. R-h-close-2 (M94/T94.12) stopped `selectrow` declaring
+/// `PADDING`, since a row fills its box and centres its label, and kept
+/// the default `left 14, right 10` that nothing was then said to read.
+/// The row is painted with its default padding, with none, and with
+/// 40 px a side, a short label and one that wraps at the row's width:
+/// all three must paint the same, or the padding is read after all.
+#[test]
+fn a_menu_row_paints_the_same_whatever_its_padding() {
+    type Row = Button<App, &'static str, true>;
+    let paint = |label: &'static str, pad: Option<fulgurite::Edges>| {
+        let mut r: Row = Row::default();
+        r.label = label;
+        let mut styles = vec![<Row as Widget>::type_defaults()];
+        if let Some(p) = pad {
+            styles[0].padding = p;
+        }
+        let mut st = vec![NodeState::default()];
+        let mut m = fulgurite::cx::BlockMetrics;
+        {
+            let mut cx = fulgurite::LayoutCx::new(&mut m);
+            let lim = Constraints { min_w: 0.0, max_w: 200.0, min_h: 0.0, max_h: 30.0 };
+            Node::layout(&mut r, &mut cx, lim, &styles, &mut st, 0);
+        }
+        Node::place(&mut r, Point { x: 0.0, y: 0.0 }, &styles, &mut st, 0);
+        let mut l = DisplayList::new();
+        Node::paint(&r, &st, 0, &mut l);
+        format!("{:?}", l.cmds)
+    };
+    let defaults = <Row as Widget>::type_defaults().padding;
+    println!("selectrow's default padding: {defaults:?}");
+    let mut moved = Vec::new();
+    for label in ["Medium", "an option label long enough to wrap inside a two hundred pixel row"] {
+        let base = paint(label, None);
+        for (name, p) in [("none", fulgurite::Edges::all(0.0)), ("40 a side", fulgurite::Edges::all(40.0))] {
+            if paint(label, Some(p)) != base {
+                moved.push(format!("{label:?}: padding {name} paints differently from the default"));
+            }
+        }
+    }
+    assert!(moved.is_empty(), "a menu row's padding moved what it paints: {moved:?}");
+    assert_eq!(defaults, fulgurite::Edges::all(0.0), "a menu row keeps a padding default nothing reads");
+}
