@@ -800,6 +800,18 @@ impl<const N: usize, S: TextStorage> Widget for Tree<N, S> {
                 Fields::FONT_SIZE,
                 Fields::RADIUS,
                 Fields::VISIBLE,
+                // Measured (M94/T94.12, R-h-close-19, `tests/style_reads.rs`):
+                // a row is the tree's own hit, so its cursor shows and the
+                // dims shade it; it is a Tab stop, so the host's ring takes
+                // `focus_ring`; its rows are drawn at its weight; and its
+                // paint borders the box.
+                Fields::CURSOR,
+                Fields::FOCUS_RING,
+                Fields::FONT_WEIGHT,
+                Fields::BORDER,
+                Fields::PRESSED_DIM,
+                Fields::HOVER_DIM,
+                Fields::TRANSITION,
             ],
         )).with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Text).background(fulgurite::style::Role::Raised))];
 
