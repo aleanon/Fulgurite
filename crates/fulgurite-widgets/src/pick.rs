@@ -818,7 +818,12 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Pad<KIND, N, S> {
                 let to = if *dy < 0.0 { (self.first + rows).min(last) } else { self.first.saturating_sub(rows) };
                 core::mem::replace(&mut self.first, to) != to
             }
-            Event::PointerMove { .. } => {
+            // **`Hover`, not `PointerMove`** (R-h-widgets-2). A move
+            // reaches a widget only under pointer capture, and a pad
+            // takes no press, so a `PointerMove` arm never fired and no
+            // cell ever lit; `Tree` and `OptionList` were moved for the
+            // same reason (M27/T27.11, finding 3).
+            Event::Hover { .. } => {
                 let was = self.hot;
                 self.hot = self.cell_at(cx.local.x, cx.local.y, pad);
                 was != self.hot

@@ -136,3 +136,41 @@ fn a_long_file_list_is_a_window_that_scrolls() {
     assert!(scrolled, "the wheel did not reach the list");
     assert_eq!(h.app.ui.file.text(), "f03", "the first visible row after three rows of wheel is not f03");
 }
+
+/// **A cell lights under the pointer** — R-h-widgets-2. `Pad` set its
+/// hot cell from `Event::PointerMove`, which reaches a widget only under
+/// pointer capture, and a pad consumes no press: the arm never fired,
+/// so no picker's cell ever showed hover. An ordinary move is re-asked
+/// as `Event::Hover` (M27/T27.11, finding 3, which moved `Tree` and
+/// `OptionList` and left the pad). The time picker's hour 14 and the
+/// file list's first row are hovered, then the pointer leaves.
+#[test]
+fn a_cell_lights_under_the_pointer() {
+    let mut h = host();
+    open(&mut h, "time");
+    assert!(h.app.ui.time.is_open(), "setup: the trigger did not open the clock");
+    let pad = h.states[part("time", "picker-pad")];
+    // Hour 14: row 2, column 2, as the clock test above picks it.
+    let (x, y) = (pad.pos.x + 8.0 + 34.0 * 2.0 + 17.0, pad.pos.y + 8.0 + 26.0 * 2.0 + 13.0);
+    h.post(Event::PointerMove { x, y });
+    let handled = h.pump();
+    let hot = h.app.ui.time.cells().hot();
+    println!("time pad {:?}+{:?}; move over hour 14 at ({x}, {y}): handled={handled}, hot={hot:?}", pad.pos, pad.size);
+    assert_eq!(hot, Some(14), "a pointer over hour 14 lit no cell");
+    assert!(handled, "the hover over a cell was not taken");
+    // Off the pad, inside the window: the hover moves elsewhere and the
+    // pad is left, so its cell goes dark.
+    h.post(Event::PointerMove { x: 5.0, y: 890.0 });
+    h.pump();
+    assert_eq!(h.app.ui.time.cells().hot(), None, "the cell stayed lit after the pointer left the pad");
+
+    let mut h = host();
+    open(&mut h, "file");
+    let pad = h.states[part("file", "picker-pad")];
+    let (x, y) = (pad.pos.x + 40.0, pad.pos.y + 8.0 + 13.0);
+    h.post(Event::PointerMove { x, y });
+    h.pump();
+    let hot = h.app.ui.file.cells().hot();
+    println!("file pad {:?}+{:?}; move over row 0: hot={hot:?}", pad.pos, pad.size);
+    assert_eq!(hot, Some(0), "a pointer over the file list's first row lit no row");
+}
