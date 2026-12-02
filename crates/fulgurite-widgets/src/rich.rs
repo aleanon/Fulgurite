@@ -1105,31 +1105,46 @@ impl<S: 'static> Markdown<S, true> {
 /// `Markdown::set_str` and [`link_target`] both call, so the index a
 /// handler is handed and the target it looks up cannot disagree.
 fn scan_links(line: &str, mut f: impl FnMut(usize, usize, usize, usize)) {
-    let b = line.as_bytes();
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'[' && (i == 0 || b[i - 1] != b'!') {
-            if let Some((close, t, end)) = link_from(b, i) {
-                f(i, close, t, end);
-                i = end;
-                continue;
-            }
+    scan_markup(line, |image, o, c, t, e| {
+        if !image {
+            f(o, c, t, e)
         }
-        i += 1;
-    }
+    });
 }
 
 /// Each image in `line`, in order: where `!` is, where `](` is, where the
 /// name starts, and one past `)` — M87/T87.4. The same shape as a link
-/// after its `!`, found by the same [`link_from`]; [`scan_links`] skips a
-/// `[` straight after `!`, so the two never claim one bracket.
+/// after its `!`, found by the same [`link_from`].
 fn scan_images(line: &str, mut f: impl FnMut(usize, usize, usize, usize)) {
+    scan_markup(line, |image, o, c, t, e| {
+        if image {
+            f(o, c, t, e)
+        }
+    });
+}
+
+/// **The one walk both scanners take** — M95/T95.5 (R-i-text-7): each
+/// link and image in `line`, leftmost first, as `(is_image, open, close,
+/// target, end)`, and **a found one is skipped whole**, so markup inside a
+/// link's target is never an image and markup inside an image's name is
+/// never a link. Each scanner walked on its own before, and found the
+/// other's inner markup: the word walk jumps over a target in one step,
+/// so an image found inside a link's target was never opened and every
+/// later image on the line was drawn as its markup (a link inside an
+/// image's name stalled the link cursor the same way).
+fn scan_markup(line: &str, mut f: impl FnMut(bool, usize, usize, usize, usize)) {
     let b = line.as_bytes();
     let mut i = 0;
-    while i + 1 < b.len() {
-        if b[i] == b'!' && b[i + 1] == b'[' {
+    while i < b.len() {
+        if b[i] == b'!' && b.get(i + 1) == Some(&b'[') {
             if let Some((close, t, end)) = link_from(b, i + 1) {
-                f(i, close, t, end);
+                f(true, i, close, t, end);
+                i = end;
+                continue;
+            }
+        } else if b[i] == b'[' && (i == 0 || b[i - 1] != b'!') {
+            if let Some((close, t, end)) = link_from(b, i) {
+                f(false, i, close, t, end);
                 i = end;
                 continue;
             }
