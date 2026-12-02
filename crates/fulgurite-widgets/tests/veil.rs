@@ -53,10 +53,20 @@ fn built<const K: u8>(open: bool) -> fulgurite_widgets::Veil<Panel, K> {
 }
 
 fn lay<const K: u8>(v: &mut fulgurite_widgets::Veil<Panel, K>) -> Vec<NodeState> {
-    let styles = vec![
+    lay_sized(v, None)
+}
+
+/// [`lay`], with the veil's own width and height styled to `size` when
+/// one is given (M94b: a veil honours its style's size).
+fn lay_sized<const K: u8>(v: &mut fulgurite_widgets::Veil<Panel, K>, size: Option<(f32, f32)>) -> Vec<NodeState> {
+    let mut styles = vec![
         <fulgurite_widgets::Veil<Panel, K> as Widget>::type_defaults();
         <fulgurite_widgets::Veil<Panel, K> as Widget>::NODE_COUNT
     ];
+    if let Some((w, h)) = size {
+        styles[0].width = fulgurite::style::Length::Fixed(w);
+        styles[0].height = fulgurite::style::Length::Fixed(h);
+    }
     let mut st =
         vec![NodeState::default(); <fulgurite_widgets::Veil<Panel, K> as Widget>::NODE_COUNT];
     let mut m = fulgurite::cx::BlockMetrics;
@@ -83,15 +93,32 @@ fn a_shut_veil_is_absent_not_merely_unpainted() {
     assert!(list.cmds.is_empty(), "a shut veil painted {} commands", list.cmds.len());
 }
 
-/// (2) An open one claims everything it covers.
+/// The boxes the geometry tests hold a veil to: the default `Fill`,
+/// which is the window, and a styled 200x150 inside the 400x300 offer
+/// (M94b honours a veil's own size, so each claim must hold at both).
+type VeilBox = (Option<(f32, f32)>, f32, f32);
+const BOXES: [VeilBox; 2] =
+    [(None, VIEW.max_w, VIEW.max_h), (Some((200.0, 150.0)), 200.0, 150.0)];
+
+/// (2) An open one claims everything it covers — its whole box, the
+/// window by default, and nothing past a styled one.
 #[test]
 fn an_open_veil_claims_the_whole_window() {
-    let mut v = built::<{ fulgurite_widgets::MODAL }>(true);
-    let st = lay(&mut v);
-    assert_eq!(st[0].size.w, VIEW.max_w, "an open veil is not the window's width");
-    // A corner is scrim, never panel — it must still be claimed.
-    let hit = Node::hit(&v, &st, 0, 2.0, 2.0).expect("the scrim did not claim a corner press");
-    assert_eq!(hit.node, 0, "a press on the scrim reached node {} instead of the veil", hit.node);
+    for (size, w, h) in BOXES {
+        let mut v = built::<{ fulgurite_widgets::MODAL }>(true);
+        let st = lay_sized(&mut v, size);
+        println!("styled {size:?}: veil {}x{}", st[0].size.w, st[0].size.h);
+        assert_eq!((st[0].size.w, st[0].size.h), (w, h), "an open veil is not its box ({size:?})");
+        // A corner is scrim, never panel — it must still be claimed.
+        for (x, y) in [(2.0, 2.0), (w - 2.0, h - 2.0)] {
+            let hit = Node::hit(&v, &st, 0, x, y).unwrap_or_else(|| panic!("the scrim did not claim ({x}, {y}) ({size:?})"));
+            assert_eq!(hit.node, 0, "a press on the scrim at ({x}, {y}) reached node {} ({size:?})", hit.node);
+        }
+        // Past a styled box is not the veil's.
+        if size.is_some() {
+            assert!(Node::hit(&v, &st, 0, w + 2.0, 2.0).is_none(), "a styled veil claimed a press past its box");
+        }
+    }
 }
 
 /// (3) What is *on* the veil still works.
@@ -173,31 +200,33 @@ fn a_shut_veil_consumes_nothing() {
 /// get wrong.
 #[test]
 fn the_three_kinds_place_the_panel_differently() {
-    let mut m = built::<{ fulgurite_widgets::MODAL }>(true);
-    let mut s = built::<{ fulgurite_widgets::SHEET }>(true);
-    let mut d = built::<{ fulgurite_widgets::DRAWER }>(true);
-    let (mst, sst, dst) = (lay(&mut m), lay(&mut s), lay(&mut d));
-    let (mp, sp, dp) = (
-        fulgurite::ops::rect_of(&mst[1]),
-        fulgurite::ops::rect_of(&sst[1]),
-        fulgurite::ops::rect_of(&dst[1]),
-    );
-    // A sheet is at the bottom and spans the width.
-    assert!(
-        (sp[3] - VIEW.max_h).abs() < 0.01 && (sp[2] - sp[0] - VIEW.max_w).abs() < 0.01,
-        "a sheet is {sp:?} in a {}x{} window — it should span the bottom",
-        VIEW.max_w, VIEW.max_h
-    );
-    // A drawer is at the left and spans the height.
-    assert!(
-        dp[0] < 0.01 && (dp[3] - dp[1] - VIEW.max_h).abs() < 0.01,
-        "a drawer is {dp:?} — it should run down the left"
-    );
-    // A modal is centred, so it touches no edge.
-    assert!(
-        mp[0] > 0.01 && mp[2] < VIEW.max_w - 0.01,
-        "a modal is {mp:?} — it should be centred, not against an edge"
-    );
+    for (size, w, h) in BOXES {
+        let mut m = built::<{ fulgurite_widgets::MODAL }>(true);
+        let mut s = built::<{ fulgurite_widgets::SHEET }>(true);
+        let mut d = built::<{ fulgurite_widgets::DRAWER }>(true);
+        let (mst, sst, dst) = (lay_sized(&mut m, size), lay_sized(&mut s, size), lay_sized(&mut d, size));
+        let (mp, sp, dp) = (
+            fulgurite::ops::rect_of(&mst[1]),
+            fulgurite::ops::rect_of(&sst[1]),
+            fulgurite::ops::rect_of(&dst[1]),
+        );
+        println!("styled {size:?} ({w}x{h}): modal {mp:?}, sheet {sp:?}, drawer {dp:?}");
+        // A sheet is at the bottom and spans the width.
+        assert!(
+            (sp[3] - h).abs() < 0.01 && (sp[2] - sp[0] - w).abs() < 0.01,
+            "a sheet is {sp:?} in a {w}x{h} veil — it should span the bottom"
+        );
+        // A drawer is at the left and spans the height.
+        assert!(
+            dp[0] < 0.01 && (dp[3] - dp[1] - h).abs() < 0.01,
+            "a drawer is {dp:?} in a {w}x{h} veil — it should run down the left"
+        );
+        // A modal is centred, so it touches no edge.
+        assert!(
+            mp[0] > 0.01 && mp[2] < w - 0.01 && ((mp[0] + mp[2]) / 2.0 - w / 2.0).abs() < 0.51,
+            "a modal is {mp:?} in a {w}x{h} veil — it should be centred, not against an edge"
+        );
+    }
     assert_eq!(<Modal<Panel> as Widget>::KIND, "modal");
     assert_eq!(<Sheet<Panel> as Widget>::KIND, "sheet");
     assert_eq!(<Drawer<Panel> as Widget>::KIND, "drawer");
