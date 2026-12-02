@@ -816,8 +816,14 @@ pub mod hot {
         /// ([`Reloader::open`], M89/T89.7). `None` until the first swap.
         build: Option<Build>,
         /// Why the last build or swap did not take: the compiler's log, a
-        /// stamp refusal, a boot's panic. Cleared by a successful swap.
+        /// stamp refusal, a boot's panic. Cleared by a successful swap,
+        /// **unless the failure came after the build it swapped in**
+        /// (M94/T94.24, R-h-close-47): then the newest source still does
+        /// not compile, and the bar stays until a later build succeeds.
         pub error: Option<String>,
+        /// The error was set after `pending` was queued, so swapping
+        /// `pending` in does not answer it (R-h-close-47).
+        error_after_pending: bool,
         /// What the last swap **did** take but could not keep all of: one
         /// line per kept field whose type no longer fits, which holds its
         /// boot value (§2.4 — nothing is refused, because refusing would
@@ -985,12 +991,14 @@ pub mod hot {
                     if let Some((old, _)) = self.pending.replace((copy, hash)) {
                         unlink(&old);
                     }
+                    // Newer than any failure so far: its swap answers it.
+                    self.error_after_pending = false;
                 }
-                Staged::Failed { log } => {
-                    self.error = Some(log);
-                }
-                Staged::Unusable { error } => {
+                Staged::Failed { log: error } | Staged::Unusable { error } => {
                     self.error = Some(error);
+                    // A build waiting to swap is older than this failure,
+                    // so its swap must not clear it (R-h-close-47).
+                    self.error_after_pending = self.pending.is_some();
                 }
             }
         }
@@ -1101,7 +1109,11 @@ pub mod hot {
                 unlink(&self.kept.remove(0));
             }
             self.reloads += 1;
-            self.error = None;
+            // A failure after this build was queued still describes the
+            // newest source (R-h-close-47); any other is answered.
+            if !std::mem::take(&mut self.error_after_pending) {
+                self.error = None;
+            }
             self.warning = (!logs.is_empty()).then(|| logs.join("\n"));
             true
         }

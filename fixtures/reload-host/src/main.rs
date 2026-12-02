@@ -282,6 +282,7 @@ fn main() {
     assert!(made.len() <= 2, "{} copies of swapped and refused builds are left on disk, bound 2: {made:?}", made.len());
     println!("  ok: only the running build and the one before it are kept on disk");
 
+    a_later_failure_outlives_the_swap(&args[0], &args[1]);
     refused_swap_reissues_nothing(&args[6], &args[7]);
     chain_across_a_swap(&args[6], &args[7]);
     sipper_across_a_swap(&args[6], &args[7]);
@@ -289,6 +290,42 @@ fn main() {
     answer_then_swap(&args[6], &args[7]);
 
     println!("\nWINDOW RELOAD (headless): PASS");
+}
+
+/// **A failure that came after the build swapped in stays up** --
+/// M94/T94.24, R-h-close-47. Build 1 succeeds and waits for the frame
+/// boundary; build 2 fails before it comes (an occluded window gets no
+/// frame). The swap installs build 1, which is right -- it is the newest
+/// good build -- and cleared every error, so the bar went away while the
+/// newest source did not compile. T37.2 above tests the other order
+/// (failed, then built), where clearing is right.
+fn a_later_failure_outlives_the_swap(v1_path: &str, v2_path: &str) {
+    let v1 = open(v1_path);
+    let mut r = Reloader::new();
+    let mut cur: Box<dyn Session> = Box::new(v1.boot(0, None).expect("v1 boots"));
+    cur.frame(0.0, W, H);
+    let adopt = |s: &mut dyn Session| {
+        s.frame(0.0, W, H);
+    };
+    r.outcome(stage(Outcome::Built(std::path::PathBuf::from(v2_path))));
+    r.outcome(stage(Outcome::Failed {
+        log: "error: expected `;` (the newest edit)".into(),
+        output: std::path::PathBuf::from(v2_path),
+    }));
+    let swapped = r.swap(&mut cur, adopt);
+    println!("built, failed, then a frame: swapped {swapped}, error {:?}", r.error);
+    // Accept: the good build that was waiting still swaps in.
+    assert!(swapped, "the good build waiting before the failure did not swap");
+    assert!(
+        r.error.as_deref().is_some_and(|e| e.contains("the newest edit")),
+        "the swap cleared a failure that came after its build: {:?}",
+        r.error
+    );
+    // And the next good build clears it, as T37.2's order does.
+    r.outcome(stage(Outcome::Built(std::path::PathBuf::from(v2_path))));
+    println!("rebuilt to the running bytes: error {:?}", r.error);
+    assert!(r.error.is_none(), "a good build after the failure left it up: {:?}", r.error);
+    println!("  ok: a failure after the waiting build outlived its swap, and the next good build cleared it");
 }
 
 /// The `-hot-N` copies a `Reloader` wrote beside the library at `p`.
