@@ -528,3 +528,35 @@ Defects found while building or closing M94 are filed here as
 - **Claim.** `TextInput::layout` sizes the content as `run_w.max(placeholder_w)`, so an empty `Shrink` field with a placeholder is as wide as the placeholder. Its `Node::probe` override (M41/T41.4, which exists so the audit's probe does not disturb what paint reads) takes the run's width alone, warm or cold, and never the placeholder's. `Node::probe` is what the agent's audit asks for a leaf's natural size (`fulgurite-agent`'s `audit.rs`, at 1e6 and 2e6 px), so it reports an empty field with a placeholder at the padding's width; `NumberInput` forwards its probe to its inner `TextInput`, and sets no placeholder of its own. A field laid out narrower than its placeholder is then not reported as truncated.
 - **Showing.** `crates/fulgurite-shell/tests/text_memo_keys.rs`, `the_probe_of_an_empty_field_measures_its_placeholder`: a host over one empty `TextInput` whose placeholder is "Search the whole catalogue", pumped once; then `Node::probe` of the field under the audit's two boxes with the host's measurer (warm), and of a fresh field never laid out (cold). Each must equal the laid-out width.
 - **Evidence.** At `f597dfb3`: "laid out 224 x 31.2; probed (warm) [16.0, 16.0]; probed (cold) 16 (wanted 224 each)". The 16 px is the field's padding: the empty run is 0 wide.
+
+**R-h-close-2 to R-h-close-24: twenty-three more seed masks the full `style_reads` table shows wrong.** S3 each, confirmed, shown by a test. Filed by T94.12, which held `crates/fulgurite-widgets/tests/style_reads.rs` to every kind read from the source (`6954edf6`, `b7b7bcbc`, `14011c9d`); R-h-widgets-1 named four masks, and these are the rest.
+
+- **Claim.** A kind's `Seed::reads` is what `W1010` judges a rule by. A field declared and not read makes the lint silent on a rule that does nothing; a field read and not declared makes it fire on a rule that works. Most of the second kind are one omission: every node whose hit lands on itself has its background shaded by `record_painted` (`pressed_dim`, `hover_dim`, and so `transition`), and its cursor shown by the host, and kinds written after M25's masks did not declare them.
+- **Showing.** `style_reads.rs`: take the kind off `MASK_PENDING` (or `LIMIT_PENDING`) and run `every_kind_declares_exactly_the_fields_its_output_reads` (or `every_kind_that_reads_its_size_honours_its_size_limits`). It names the kind and the fields, as quoted below.
+- **Evidence.** At `14011c9d`, each table row's measured line; "dims" is `pressed_dim, hover_dim, transition`.
+
+| finding | kinds | seed | measured at `14011c9d` |
+|---|---|---|---|
+| R-h-close-2 | `selectrow` | `ops.rs:797` (`Button<_, _, true>`) | declares unread [padding] |
+| R-h-close-3 | `selectable` | `selectable.rs:254` | omits read [focus_ring, background_fill] |
+| R-h-close-4 | `labelled` | `labelled.rs:94` | declares unread [cursor] |
+| R-h-close-5 | `numberinput` | `field.rs:199` | omits read [dims, background_fill] |
+| R-h-close-6 | `searchfield` | `field.rs:528` | omits read [dims] |
+| R-h-close-7 | `optionlist` | `choose.rs:343` | omits read [cursor, font_weight, dims] |
+| R-h-close-8 | `commandlist` | `menu.rs:268` | omits read [cursor, font_weight, dims] |
+| R-h-close-9 | `contextmenu` | `menu.rs:522` | declares unread [width, height]; a `max-width` and a `max-height` rule change nothing |
+| R-h-close-10 | `menubar` | `menu.rs:904` | omits read [cursor, focus_ring, font_weight, dims] |
+| R-h-close-11 | `colorpad`, `datepad`, `timepad`, `filepad` | `pick.rs:588` | omits read [cursor, font_weight (not `colorpad`), shadow, border, dims] |
+| R-h-close-12 | `collapsible` | `split.rs:475` | omits read [focus_ring, dims] |
+| R-h-close-13 | `tabs`, `bottomnav`, `navigationrail` | `nav.rs:225` | declares unread [padding]; omits read [dims] |
+| R-h-close-14 | `pulltorefresh` | `nav.rs:947` | omits read [padding, cursor] |
+| R-h-close-15 | `card` | `surface.rs:97` | omits read [dims] |
+| R-h-close-16 | `toast` | `surface.rs:778` | omits read [cursor, dims] |
+| R-h-close-17 | `tooltip` | `surface.rs:1020` | declares unread [width, height]; a `max-width` and a `max-height` rule change nothing |
+| R-h-close-18 | `pagination` | `data.rs:237` | omits read [font_weight, dims] |
+| R-h-close-19 | `tree` | `data.rs:784` | omits read [cursor, focus_ring, font_weight, border, dims] |
+| R-h-close-20 | `datagrid` | `grid.rs:307` | declares unread [padding]; omits read [cursor, focus_ring, font_weight, dims] |
+| R-h-close-21 | `markdown` (both forms) | `rich.rs:1579` | declares unread [font_weight]; omits read [cursor, line_height, background_fill, dims], and the linked form [focus_ring] too |
+| R-h-close-22 | `paintbox` | `rich.rs:2123` | omits read [cursor, dims] |
+| R-h-close-23 | `video` | `video.rs:499` | omits read [cursor, font_weight, dims] |
+| R-h-close-24 | `videotrack` | `video.rs:212` | omits read [dims] |

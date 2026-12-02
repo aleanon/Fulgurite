@@ -469,4 +469,27 @@ Each task records here where the plan was wrong.
 | R-h-embedded-4 | S3 | T94.23 | open | |
 | R-h-embedded-5 | S4 | T94.23 | open | |
 | R-h-close-1 | S3 | T94.3 | fixed | `5c4214d7`; found by T94.3's batch, filed in `a6792607` |
+| R-h-close-2 | S3 | T94.12 | open | found by T94.12's full table |
+| R-h-close-3 | S3 | T94.12 | open | found by T94.12's full table |
+| R-h-close-4 | S3 | T94.12 | open | found by T94.12's full table |
+| R-h-close-5 | S3 | T94.12 | open | found by T94.12's full table |
+| R-h-close-6 | S3 | T94.12 | open | found by T94.12's full table |
+| R-h-close-7 | S3 | T94.12 | open | found by T94.12's full table |
+| R-h-close-8 | S3 | T94.12 | open | found by T94.12's full table |
+| R-h-close-9 | S3 | T94.12 | open | found by T94.12's full table |
+| R-h-close-10 | S3 | T94.12 | open | found by T94.12's full table |
+| R-h-close-11 | S3 | T94.12 | open | found by T94.12's full table |
+| R-h-close-12 | S3 | T94.12 | open | found by T94.12's full table |
+| R-h-close-13 | S3 | T94.12 | open | found by T94.12's full table |
+| R-h-close-14 | S3 | T94.12 | open | found by T94.12's full table |
+| R-h-close-15 | S3 | T94.12 | open | found by T94.12's full table |
+| R-h-close-16 | S3 | T94.12 | open | found by T94.12's full table |
+| R-h-close-17 | S3 | T94.12 | open | found by T94.12's full table |
+| R-h-close-18 | S3 | T94.12 | open | found by T94.12's full table |
+| R-h-close-19 | S3 | T94.12 | open | found by T94.12's full table |
+| R-h-close-20 | S3 | T94.12 | open | found by T94.12's full table |
+| R-h-close-21 | S3 | T94.12 | open | found by T94.12's full table |
+| R-h-close-22 | S3 | T94.12 | open | found by T94.12's full table |
+| R-h-close-23 | S3 | T94.12 | open | found by T94.12's full table |
+| R-h-close-24 | S3 | T94.12 | open | found by T94.12's full table |
 <!-- ledger:end -->
