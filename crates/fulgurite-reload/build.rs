@@ -69,8 +69,78 @@ struct Package {
     version: String,
     /// Its checksum, when it has one.
     text: String,
-    /// From a registry or git, rather than a path in some workspace.
-    external: bool,
+    /// Its `source`, when it is from a registry or git rather than a path
+    /// in some workspace.
+    source: Option<String>,
+    /// Its `dependencies` entries as the lockfile writes them: `name`,
+    /// `name version` when two versions are locked, and `name version
+    /// (source)` when two sources are.
+    deps: Vec<String>,
+}
+
+fn packages(text: &str) -> Vec<Package> {
+    let mut out = Vec::new();
+    for block in text.split("[[package]]").skip(1) {
+        let mut p = Package { name: String::new(), version: String::new(), text: String::new(), source: None, deps: Vec::new() };
+        let mut in_deps = false;
+        for t in block.lines().map(str::trim) {
+            if in_deps {
+                if t.starts_with(']') {
+                    in_deps = false;
+                } else if let Some(d) = quoted(t) {
+                    p.deps.push(d);
+                }
+            } else if let Some(v) = t.strip_prefix("name = ") {
+                p.name = v.trim_matches('"').to_string();
+            } else if let Some(v) = t.strip_prefix("version = ") {
+                p.version = v.trim_matches('"').to_string();
+            } else if let Some(v) = t.strip_prefix("checksum = ") {
+                p.text = v.trim_matches('"').to_string();
+            } else if let Some(v) = t.strip_prefix("source = ") {
+                p.source = Some(v.trim_matches('"').to_string());
+            } else if let Some(rest) = t.strip_prefix("dependencies = [") {
+                // One entry per line is what cargo writes; an inline list
+                // is read too.
+                for d in rest.trim_end_matches(']').split(',').filter_map(quoted) {
+                    p.deps.push(d);
+                }
+                in_deps = !rest.trim_end().ends_with(']');
+            }
+        }
+        out.push(p);
+    }
+    out
+}
+
+/// The locked packages one `dependencies` entry names: the one package
+/// of that name, or of that name, version and source where the entry
+/// carries them.
+fn resolve<'a>(all: &'a [Package], entry: &str) -> impl Iterator<Item = &'a Package> + 'a {
+    let (head, source) = match entry.split_once(" (") {
+        Some((h, s)) => (h, Some(s.trim_end_matches(')').to_string())),
+        None => (entry, None),
+    };
+    let mut words = head.split(' ');
+    let name = words.next().unwrap_or("").to_string();
+    let version = words.next().map(str::to_string);
+    all.iter().filter(move |p| {
+        p.name == name
+            && version.as_ref().is_none_or(|v| *v == p.version)
+            && source.as_ref().is_none_or(|s| p.source.as_ref() == Some(s))
+    })
+}
+
+/// A manifest's `[package] name`.
+fn package_name(manifest: &str) -> Option<String> {
+    let mut in_package = false;
+    for t in manifest.lines().map(str::trim) {
+        if t.starts_with('[') {
+            in_package = t == "[package]";
+        } else if in_package && t.starts_with("name") && t[4..].trim_start().starts_with('=') {
+            return quoted(t);
+        }
+    }
+    None
 }
 
 /// The normal dependencies a manifest names (`[dependencies]` and its
@@ -128,23 +198,43 @@ fn quoted(line: &str) -> Option<String> {
 /// corrected the claim that none did; `docs/step4-hot-reload.md`, the
 /// stamp). The reload crate's `every_type_the_session_seam_names_is_classified`
 /// keeps that list from the seam's own source.
-fn direct_lock_hash(text: &str, direct: &[String]) -> String {
+///
+/// **The versions the crates depend on, found through the lockfile's
+/// own edges** (M94/T94.24, R-h-close-57). `roots` are the path
+/// packages `manifest_deps` followed, by package name; each of their
+/// `dependencies` entries is resolved to the one locked package it names,
+/// and kept when it is external and `direct` names it. Matching `direct`
+/// against every locked package's *name* hashed each version of a name
+/// the lock holds twice, the one some other crate pulls in included, so
+/// a pruned copy of the lock that holds one of them hashed differently
+/// from a library built from the same source (`toml`, locked at 1.1.5
+/// and 0.8.23, refused `just abi-stamp`'s copy, 19 entries against 18).
+/// A path package's entries list its dev-dependencies too, in every
+/// lockfile alike, so a name `direct` holds that is also a
+/// dev-dependency at a second version hashes both, here and in a copy.
+/// A direct name no edge reaches, though the lock holds it, is hashed at
+/// every version it is locked at: too much refuses a library, too little
+/// would load one.
+pub(crate) fn direct_lock_hash(text: &str, roots: &[String], direct: &[String]) -> String {
+    let all = packages(text);
     let mut lines: Vec<String> = Vec::new();
-    for block in text.split("[[package]]").skip(1) {
-        let mut p = Package { name: String::new(), version: String::new(), text: String::new(), external: false };
-        for t in block.lines().map(str::trim) {
-            if let Some(v) = t.strip_prefix("name = ") {
-                p.name = v.trim_matches('"').to_string();
-            } else if let Some(v) = t.strip_prefix("version = ") {
-                p.version = v.trim_matches('"').to_string();
-            } else if let Some(v) = t.strip_prefix("checksum = ") {
-                p.text = v.trim_matches('"').to_string();
-            } else if t.starts_with("source = ") {
-                p.external = true;
+    for root in all.iter().filter(|p| p.source.is_none() && roots.contains(&p.name)) {
+        for entry in &root.deps {
+            for p in resolve(&all, entry) {
+                if p.source.is_some() && direct.contains(&p.name) {
+                    lines.push(format!("{} {} {}", p.name, p.version, p.text));
+                }
             }
         }
-        if p.external && direct.contains(&p.name) {
-            lines.push(format!("{} {} {}", p.name, p.version, p.text));
+    }
+    // A name the edges reached no package for, though the lock holds it:
+    // every version of it, so a lockfile this cannot read is refused
+    // rather than hashed as nothing.
+    for name in direct {
+        if !lines.iter().any(|l| l.split(' ').next() == Some(name.as_str())) {
+            for p in all.iter().filter(|p| p.source.is_some() && p.name == *name) {
+                lines.push(format!("{} {} {}", p.name, p.version, p.text));
+            }
         }
     }
     lines.sort_unstable();
@@ -192,10 +282,14 @@ fn main() {
             for name in ["fulgurite", "fulgurite-shell", "fulgurite-reload"] {
                 manifest_deps(&crates.join(name), &mut ext, &mut seen);
             }
+            let mut roots = Vec::new();
             for dir in &seen {
                 println!("cargo:rerun-if-changed={}", dir.join("Cargo.toml").display());
+                if let Some(name) = std::fs::read_to_string(dir.join("Cargo.toml")).ok().as_deref().and_then(package_name) {
+                    roots.push(name);
+                }
             }
-            direct_lock_hash(&text, &ext)
+            direct_lock_hash(&text, &roots, &ext)
         }
         _ => "none".into(),
     };

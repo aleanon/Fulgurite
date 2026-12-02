@@ -290,7 +290,13 @@ as `name=value` lines covering:
 - **the source** (M49/T49.1): a hash of `src/` and `Cargo.toml` of each
   crate whose types cross — `fulgurite`, `fulgurite-shell`,
   `fulgurite-reload` — plus the locked versions of the external
-  crates those manifests name, and the encoded rustflags. It is taken by
+  crates those manifests name, and the encoded rustflags. A version is
+  the one the crates depend on, found through the lockfile's own
+  edges, not every version of that name the lock holds: matching by name
+  refused a library built the same way in any workspace whose lock
+  holds a second version for some other crate (M94/T94.24,
+  R-h-close-57, `tests/lock_hash.rs`; `just abi-stamp` refuses a copy
+  that locks a direct dependency one release on). It is taken by
   `fulgurite-reload`'s build script, so it costs nothing at run time.
 
 The loader refuses a library whose lines differ, naming the first field

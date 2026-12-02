@@ -140,6 +140,18 @@ sync_ws
 build_ws copy
 ./target/release/stamp-host "$OUT/copy.so" accept
 
+# M94/T94.24 (R-h-close-57): the lock hash is the versions the hashed
+# crates depend on, found through the lockfile's edges, so it must still
+# see one of them move. `fontdue` is the shell's direct dependency; the
+# copy locks it one patch release on, from the local registry cache.
+# (The other direction, a second locked version of a direct dependency's
+# name that only another crate uses, is `tests/lock_hash.rs`'s: a live leg
+# would need the crate's real manifest to name one.)
+(cd "$WS" && cargo update --offline -q fontdue --precise 0.9.5)
+build_ws bumped
+./target/release/stamp-host "$OUT/bumped.so" refuse "source Cargo.lock"
+sync_ws
+
 # Two `Cmd` variants reordered: every size and alignment is unchanged.
 python3 - "$WS/crates/fulgurite/src/display.rs" <<'PY'
 import sys
