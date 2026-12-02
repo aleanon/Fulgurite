@@ -41,9 +41,10 @@
 //! vocabulary is signed-distance quads (`src/shader.wgsl`), which keeps
 //! paint order — instances rasterise in submission order — and keeps the
 //! coverage arithmetic literally the same functions the software canvas
-//! uses. Text is a glyph atlas ([`atlas`]), shaped every frame through
-//! the same `FontStack::place_run` the software path shapes with, and
-//! rasterised only on a miss.
+//! uses. Text is a glyph atlas ([`atlas`]): runs are placed through the
+//! same painter (`TextPaint`) the software path places with, their
+//! placements kept across frames (`runs.rs`), and glyphs rasterised only
+//! on a miss.
 //!
 //! Two things split that one pass, both in paint order: a glass panel's
 //! backdrop passes (M22/T22.6), and, under this crate's `shader` feature,
@@ -498,10 +499,13 @@ struct FrameScratch {
 /// How often the atlases ran out of room, and what was done about it —
 /// M51 (R9-F1), read with [`Gpu::atlas_stats`].
 ///
-/// A **reset** empties both atlases so the frame can be built again. A
-/// **growth** doubles the glyph atlas when a frame's glyphs do not fit an
-/// empty one, or (since M91/T91.66) makes the image atlas large enough
-/// for one image larger than it, and builds the frame again. A **give-up**
+/// A **reset** empties the one atlas that overflowed — glyph, path or
+/// image (M92/T92.82; every atlas until then) — so the frame can be
+/// built again; a path atlas's resets are counted apart, in
+/// `path_resets`. A **growth** doubles the glyph or the path atlas when a
+/// frame's glyphs or masks do not fit an empty one, or (since M91/T91.66)
+/// makes the image atlas large enough for one image larger than it, and
+/// builds the frame again. A **give-up**
 /// is a frame that did not fit even so — the glyph atlas at the device's
 /// texture limit, or an image set that does not fit the image atlas
 /// together — and was submitted with
@@ -889,11 +893,13 @@ pub fn adapters_on(apis: GpuApis) -> Vec<(String, wgpu::DeviceType)> {
 
 /// An atlas ran out of room mid-frame, and which one.
 ///
-/// Answered by resetting both atlases and building the frame again; if a
-/// frame's glyphs do not fit an *empty* glyph atlas either, by growing it
-/// and building again, up to the device's texture limit (M51/T51.1).
-/// Only past that limit is anything dropped, and then it is counted
-/// ([`AtlasStats::give_ups`]) and logged once.
+/// Answered by resetting **the atlas that overflowed** and building the
+/// frame again (M92/T92.82); if a frame's glyphs or path masks do not fit
+/// an *empty* atlas either, by growing it and building again, up to the
+/// device's texture limit (M51/T51.1), and one image larger than the
+/// image atlas by growing that atlas to hold it (`ImageSide`,
+/// M91/T91.66). Only past that is anything dropped, and then it is
+/// counted ([`AtlasStats::give_ups`]) and logged once.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Overflow {
     Glyph,
@@ -1450,7 +1456,7 @@ impl Gpu {
     /// second window does: the device, the queue, the shapes pipeline, the
     /// layouts and the samplers are `ctx`'s; the surface, its configuration,
     /// the target, the scratch, the bind groups, the instance buffers and
-    /// both atlases are this window's own. The image atlas especially:
+    /// the atlases (glyph, path and image) are this window's own. The image atlas especially:
     /// two programs' `ImageId(0)` are different images (P25), and the atlas
     /// keys by id.
     ///
@@ -1907,8 +1913,8 @@ impl Gpu {
     ///
     /// **Allocation-free in this crate once warm** (M51/T51.4): the
     /// instance lists and the shaping scratch are [`Gpu`]'s, taken for the
-    /// frame and put back, and runs are shaped with
-    /// `FontStack::place_run_into` (M50/T50.2). What is left is wgpu's own
+    /// frame and put back, and runs are placed through the painter into
+    /// that scratch and kept across frames (`runs.rs`, M92/T92.82). What is left is wgpu's own
     /// encoding, which `tests/alloc.rs` subtracts as the empty frame's
     /// floor.
     pub fn draw_regions(&mut self, list: &DisplayList, regions: &[Rect], page: Option<Color>) {
@@ -2572,8 +2578,8 @@ impl Gpu {
                         // A missing asset draws nothing rather than
                         // taking the frame down.
                         Ok(None) => {}
-                        // A glyph overflow outranks an image one: only
-                        // the glyph atlas can grow.
+                        // A glyph overflow already held is kept; any
+                        // other is replaced by this one.
                         Err(o) => {
                             if result != Err(Overflow::Glyph) {
                                 result = Err(o);
@@ -2727,7 +2733,8 @@ impl Gpu {
     }
 
     /// One paint of one path, as [`PATH_TILE`] tiles of R8 coverage in
-    /// the glyph atlas — M82/T82.6 ([`MaskKey`]).
+    /// the path atlas — M82/T82.6 ([`MaskKey`]); the glyph atlas held them
+    /// until M92/T92.82.
     ///
     /// **The mask is the software canvas's.** Its pixel `(0, 0)` is the
     /// device pixel at the ink box's integer floor, the origin

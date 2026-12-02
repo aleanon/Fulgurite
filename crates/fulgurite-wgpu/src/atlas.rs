@@ -4,10 +4,12 @@
 //! one reason: a glyph is a bitmap, and uploading it per frame is worse
 //! than the software renderer's problem, not better. The atlas is what
 //! turns "rasterise every glyph every frame" into "rasterise every glyph
-//! once" — `FontStack::place_run` shapes each frame, `FontStack::rasterize`
-//! runs only on a miss. Since M82/T82.6 the glyph atlas also holds path
-//! masks, rasterised by the software canvas's `rasterize_path` on a miss
-//! and keyed by [`crate::MaskKey`].
+//! once" — a run is placed through the painter (`TextPaint`) and its
+//! placements kept across frames (`runs.rs`, M92/T92.82), and a glyph is
+//! rasterised only on a miss. The renderer keeps three of these: glyphs,
+//! path masks (their own since M92/T92.82; the glyph atlas held them from
+//! M82/T82.6), rasterised by the software canvas's `rasterize_path` on a
+//! miss and keyed by [`crate::MaskKey`], and images.
 //!
 //! **Shelves, not a general packer.** Glyphs at one size are all about
 //! one height, so a row-based packer wastes almost nothing on the input
