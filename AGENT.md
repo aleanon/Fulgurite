@@ -1268,7 +1268,14 @@ found" section rather than silently replacing itself.
     modifier; the RAM budget includes widget structs; the book withdraws
     "too deep does not compile"; Wayland pacing is re-statused open.
   - `python3 scripts/check_review_ledger.py m94` holds its ledger in `just
-    static`. Nothing is built yet; **T94.0 starts it.**
+    static`. **M94a DONE 2026-12-02: `just ci-verify aa1634ff` green** (38
+    steps, 0 failed, 0 skipped) on its first run: 18 findings fixed (the S1
+    and every S2 but `R-h-widgets-1`, which is M94b's), R-h-frame-2 not
+    reproduced, and R-h-close-1 found and fixed on the way. D6 (an
+    application-held sender survives a cancel) is built on the recommended
+    answer in its own commit, `d4acbae3`, for the owner to confirm. API
+    breaks: `TextInput::placeholder` behind a setter, the window crate's
+    `keyboard`/`deliver_key` take the physical key. M94b is next.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

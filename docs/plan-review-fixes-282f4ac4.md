@@ -7,8 +7,9 @@
 > own `just ci-verify`. The owner's five decisions (§4) were taken the same
 > day, each as recommended.
 >
-> **M94a is built (T94.0–T94.11), 2026-12-02, and awaits its `just
-> ci-verify`**, on `review-26ff183`, one finding per commit
+> **M94a DONE 2026-12-02: `just ci-verify aa1634ff` green (38 steps, 0
+> failed, 0 skipped), on its first run.** M94a (T94.0–T94.11) was built
+> on `review-26ff183`, one finding per commit
 > (`cd72e86d`..`90ae9ce4`, `6fca8e17`..`5c4214d7`, then
 > `950eee2c`..`a7486a67`). Eighteen findings fixed, R-h-close-1 among
 > them (found by T94.3's batch, filed in the results doc's §7), and one,
