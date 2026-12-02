@@ -410,6 +410,10 @@ name = "failure_scale"
 required-features = ["session"]
 
 [[test]]
+name = "audit_scale"
+required-features = ["agent", "session"]
+
+[[test]]
 name = "tray_seam"
 required-features = ["fonts", "reload"]
 

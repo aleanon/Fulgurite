@@ -699,6 +699,13 @@ impl Agent {
     /// `tests/alloc_frame_done.rs` -- on idle frames only, until M91/T91.54
     /// gave it a changing leg and the journal one ring for every frame's
     /// changes. A dev surface, not a release path.
+    ///
+    /// **The audit re-lays leaves out at scale 1**, with the measure
+    /// [`Agent::set_text_measure`] installed: a host at any other scale
+    /// calls [`Agent::frame_done_measured`], with the block stand-in if it
+    /// has no face. `fulgurite-shell`'s session did not, and a `Divider`
+    /// in a clean subtree painted snapped for scale 1 after it (M95/T95.3,
+    /// R-i-shell-1, `fulgurite-shell/tests/audit_scale.rs`).
     pub fn frame_done(&mut self, tree: &mut TreeMut, timing: FrameTiming) {
         self.frame += 1;
         if self.perf.len() < PERF_RING {

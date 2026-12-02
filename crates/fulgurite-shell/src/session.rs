@@ -1350,10 +1350,14 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session 
                 let mut tree = fulgurite_agent::TreeMut::of_root(h.app.tree_mut(), &h.styles, &h.states)
                     .with_fills(&h.list.fills);
                 // The measure the host laid out with, so the audit's
-                // re-layout leaves every widget as the frame did (M57/A3).
+                // re-layout leaves every widget as the frame did (M57/A3)
+                // — **and its scale with no face too** (M95/T95.3,
+                // R-i-shell-1): the host measured with the block stand-in
+                // then, and `Agent::frame_done` lays out at scale 1, which
+                // left a `Divider` in a clean subtree snapped for 1.
                 match metrics {
                     Some(m) => agent.frame_done_measured(&mut tree, timing, &mut **m, scale),
-                    None => agent.frame_done(&mut tree, timing),
+                    None => agent.frame_done_measured(&mut tree, timing, &mut fulgurite::cx::BlockMetrics, scale),
                 }
             });
         }
