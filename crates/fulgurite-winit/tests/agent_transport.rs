@@ -791,8 +791,18 @@ fn main() {
     // how scripts/check_test_counts.sh (M43/T43.9) counts a binary's tests,
     // so answer it in libtest's terse format and stop: the cases are one
     // test with many vectors, and listing must never open a window.
-    if std::env::args().any(|a| a == "--list") {
-        println!("agent_transport: test");
+    //
+    // **`--list --ignored` answers nothing** (M94, R-h-close-28): the test
+    // is not ignored. cargo-nextest asks both questions, and a binary that
+    // answered `--ignored` with its test as well was counted ignored and
+    // never run -- in `dev-shape` and `test-fast` alike, from the day they
+    // moved to nextest (commit f8fcd626) -- while `check_test_counts.sh` still
+    // read one test listed.
+    let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|a| a == "--list") {
+        if !args.iter().any(|a| a == "--ignored") {
+            println!("agent_transport: test");
+        }
         return;
     }
     if let Ok(which) = std::env::var("FULGURITE_SPIN_CHILD") {

@@ -18,6 +18,11 @@
 # `-p package ... --test test`, i.e. the binary is empty here because it
 # runs alone somewhere else -- remove that line and the allowance lapses.
 #
+# Since M94 (R-h-close-28) it also refuses a binary that lists every one
+# of its tests under `--list --ignored` too: cargo-nextest skips what that
+# answer names, so such a binary is counted and never run. A `harness =
+# false` main that ignores the flag is the case (agent_transport was).
+#
 #   check_test_counts.sh           the dev-shape selection
 #   check_test_counts.sh ARGS...   another cargo selection
 set -uo pipefail

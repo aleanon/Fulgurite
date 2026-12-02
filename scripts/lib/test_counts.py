@@ -36,7 +36,19 @@ for key, exe in sorted(bins):
         print(f"{key}: --list failed (exit {r.returncode})", file=sys.stderr)
         bad += 1
         continue
-    print(f"{key}: {n} tests")
+    # M94, R-h-close-28: cargo-nextest lists a binary twice, the second
+    # time with `--ignored`, and skips what that answer names. A
+    # `harness = false` main that ignores the flag names its test both
+    # times, so nextest never ran it while this count read 1.
+    ri = subprocess.run([exe, "--list", "--format", "terse", "--ignored"], capture_output=True, text=True)
+    ni = sum(1 for l in ri.stdout.splitlines() if l.endswith(": test"))
+    print(f"{key}: {n} tests" + (f", {ni} of them ignored" if ni else ""))
+    if n and ni >= n:
+        print(f"test-counts: {key} lists all {n} of its tests as ignored too, so cargo-nextest skips "
+              f"every one -- a `harness = false` main must answer `--list --ignored` with nothing "
+              f"(tests/diagnostic_hook.rs shows how)", file=sys.stderr)
+        bad += 1
+        continue
     if n:
         continue
     zero.append(key)
