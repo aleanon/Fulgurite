@@ -312,8 +312,15 @@ impl<const N: usize, S: TextStorage> OptionList<N, S> {
         if y < 0.0 {
             return None;
         }
+        // **Past the last row is no row** (R-h-widgets-5). Clamped to the
+        // last one shown, a release in the bottom padding, or in the empty
+        // part of a box taller than its rows, chose the last option;
+        // `Tree::row_at` and `CommandList::row_at` refuse it.
         let k = (y / self.row_h) as usize;
-        self.nth_shown(k.min(self.shown_count - 1))
+        if k >= self.shown_count {
+            return None;
+        }
+        self.nth_shown(k)
     }
 }
 

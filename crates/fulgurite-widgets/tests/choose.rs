@@ -101,6 +101,50 @@ fn a_release_chooses_the_row_painted_under_it_with_a_styled_padding() {
     assert_eq!(got, Some(0), "a release chose a row other than the one painted under it");
 }
 
+/// **A release below the last row chooses nothing** — R-h-widgets-5.
+/// `row_at` clamped its index to the last row shown, so a release in a
+/// list's bottom padding, or anywhere in the empty part of a box taller
+/// than its rows (a `Fixed` height, a filtered combobox showing two
+/// matches), chose the last option and closed the chooser. `Tree` and
+/// `CommandList` answer `None` there.
+#[test]
+fn a_release_below_the_last_row_chooses_nothing() {
+    let lay_h = |l: &mut OptionList, h: Option<f32>| {
+        let mut styles = fulgurite::pass::default_styles(l);
+        if let Some(h) = h {
+            styles[0].height = fulgurite::Length::Fixed(h);
+        }
+        let mut st = vec![NodeState::default(); 1];
+        let mut m = fulgurite::cx::BlockMetrics;
+        {
+            let mut cx = fulgurite::LayoutCx::new(&mut m);
+            Node::layout(l, &mut cx, VIEW, &styles, &mut st, 0);
+        }
+        Node::place(l, Point { x: 0.0, y: 0.0 }, &styles, &mut st, 0);
+        st[0]
+    };
+    // A box taller than its four rows.
+    let mut l = OptionList::new(OPTS);
+    let s = lay_h(&mut l, Some(280.0));
+    let took = release_at(&mut l, 260.0);
+    let tall = l.take_picked();
+    println!("box {}x{}: release at y 260, below four rows: handled={took}, chose {tall:?}", s.size.w, s.size.h);
+    // Its own height: the bottom padding, under the last row.
+    let mut l = OptionList::new(OPTS);
+    let s = lay_h(&mut l, None);
+    let y = s.size.h - 2.0;
+    let took = release_at(&mut l, y);
+    let pad = l.take_picked();
+    println!("box {}x{} (pad bottom {}): release at y {y}: handled={took}, chose {pad:?}", s.size.w, s.size.h, s.pad.3);
+    assert_eq!(tall, None, "a release below the last row of a tall list chose an option");
+    assert_eq!(pad, None, "a release in the bottom padding chose the last option");
+    // And the last row itself still chooses (the gate accepts as well).
+    let mut l = OptionList::new(OPTS);
+    let s = lay_h(&mut l, None);
+    release_at(&mut l, s.size.h - s.pad.3 - 3.0);
+    assert_eq!(l.take_picked(), Some(3), "a release on the last row did not choose it");
+}
+
 /// The filter is ASCII-case-insensitive, and it says so rather than
 /// pretending to be Unicode-correct.
 #[test]
