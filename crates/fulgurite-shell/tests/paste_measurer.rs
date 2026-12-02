@@ -169,6 +169,20 @@ fn a_click_after_a_paste_lands_where_it_would_after_typing() {
 #[test]
 fn a_session_paste_measures_with_the_sessions_face() {
     use fulgurite_shell::session::{Local, Crashing, Session};
+    // **The system's face, or a skip the recipe recorded** (M94/T94.23,
+    // R-h-close-32): `fonts::lend` lends what `FontStack::system()` finds,
+    // and with none the session measures with the block stand-in, so the
+    // case cannot fail. FULGURITE_REQUIRE_FONTS=1 makes that a failure;
+    // a recipe drops it only through `scripts/requirement.sh`, which
+    // records the skip for `just ci`.
+    if fulgurite_shell::text::FontStack::system().is_none() {
+        assert!(
+            std::env::var("FULGURITE_REQUIRE_FONTS").as_deref() != Ok("1"),
+            "FULGURITE_REQUIRE_FONTS=1 but no system face: a session's paste cannot be told from the stand-in's"
+        );
+        println!("no system face -- the session measures with the block stand-in on both sides; skipped");
+        return;
+    }
     let session = || {
         let mut s: Local<App, Crashing> = Local::from_host(Host::new(App::default(), 400, 60), "", fulgurite::Color(255, 255, 255, 255), Crashing);
         fulgurite_shell::fonts::lend(&mut s);

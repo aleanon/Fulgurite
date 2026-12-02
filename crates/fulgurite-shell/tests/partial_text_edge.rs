@@ -11,21 +11,28 @@
 //! or 1.5 lands between pixels.
 //!
 //! Pinned to DejaVu Sans rather than `FontStack::system()`, so the row
-//! the glyphs cross is the same row on every machine that runs it.
+//! the glyphs cross is the same row on every machine that runs it --
+//! **the committed copy** (`tests/fonts/`) since M94/T94.23
+//! (R-h-close-32). It read the system's copy, so with no system face both
+//! tests failed whatever FULGURITE_REQUIRE_FONTS said; they need no
+//! system face at all now, and `scripts/fonts_masked.sh`'s pinned leg
+//! runs them with the fonts hidden.
 #![cfg(feature = "fonts")]
 
 use fulgurite::display::{Color, DisplayList, Renderer, Scene};
 use fulgurite_shell::software::Canvas;
 use fulgurite_shell::text::FontStack;
 
+#[path = "fonts/pinned.rs"]
+mod pinned;
+
 const W: u32 = 360;
 const H: u32 = 260;
 const BG: Color = Color(10, 12, 20, 255);
 const FG: Color = Color(240, 240, 240, 255);
 
-fn face() -> Option<FontStack> {
-    let regular = std::fs::read("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf").ok()?;
-    FontStack::from_bytes(&regular, None)
+fn face() -> FontStack {
+    FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses")
 }
 
 /// A run whose glyphs cross the region's far edge.
@@ -40,7 +47,7 @@ fn frame(text: &str) -> DisplayList {
 /// pixels the region covers — `floor..ceil`, which is what the clear
 /// touched. Returns the differing count and their bounding box.
 fn partial_vs_full(damage: [f32; 4]) -> (usize, Option<[u32; 4]>, usize) {
-    let font = face().expect("DejaVu Sans is the pinned face; install fonts-dejavu-core");
+    let font = face();
     let (before, after) = (frame("MMMMMMMMM"), frame("Hamburgefonts"));
 
     let mut full = Canvas::with_font(W, H, &font);
@@ -77,7 +84,7 @@ fn partial_vs_full(damage: [f32; 4]) -> (usize, Option<[u32; 4]>, usize) {
 /// Ink in one row of a full render — the setup check that the glyphs
 /// really cross the edge row, without which no truncation could show.
 fn ink_in_row(y: u32) -> usize {
-    let font = face().expect("pinned face");
+    let font = face();
     let mut full = Canvas::with_font(W, H, &font);
     full.clear(BG);
     full.render_scene(Scene::whole(&frame("Hamburgefonts"), W, H));

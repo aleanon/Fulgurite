@@ -44,7 +44,7 @@ masked() {
 # The pinned leg: "cargo args" -- "test filter args". The x-height bullet
 # test is in the system leg (BULLET_DROP is a constant for Noto Sans).
 PINNED=(
-    "-p fulgurite-shell --features fonts --test avatar_centre --test markdown_bullet --test text_input_b15 --test search_field --test scaled_popup_damage --test banded|--skip a_bullet_is_centred_on_the_x_height"
+    "-p fulgurite-shell --features fonts --test avatar_centre --test markdown_bullet --test text_input_b15 --test search_field --test scaled_popup_damage --test banded --test partial_text_edge|--skip a_bullet_is_centred_on_the_x_height"
     "-p showcase --bin showcase|label_demos a_popup_repaints_partially_to_the_same_pixels_at_scale_2"
     # M92/T92.10: a program's own face reaches its session and its canvas,
     # and a session with none says so through the agent. Masked, the only
@@ -60,7 +60,7 @@ PINNED=(
 )
 # The system leg: cargo args, and the tests that must fail on the requirement.
 SYSTEM_ARGS=(
-    "-p fulgurite-shell --features fonts,shaping,agent --test font_discovery --test font_fallback --test program --test scale_memo --test agent_audit_face --test markdown_bullet --test font_sharing --test font_coverage --test font_heap"
+    "-p fulgurite-shell --features fonts,shaping,agent --test font_discovery --test font_fallback --test program --test scale_memo --test agent_audit_face --test markdown_bullet --test font_sharing --test font_coverage --test font_heap --test paste_measurer"
     "-p fulgurite-widgets --test markdown_m69"
 )
 SYSTEM_TESTS=(
@@ -87,6 +87,10 @@ SYSTEM_TESTS=(
     # faces that draw it.
     the_systems_maps_answer_as_their_parsed_faces_do
     coverage::a_cjk_label_parses_only_the_faces_that_draw_it
+    # M94/T94.23 (R-h-close-32): a session lent the system's face, which
+    # with none measures with the stand-in on both sides. Its `Host` arms,
+    # in the same binary, pass with the fonts hidden.
+    a_session_paste_measures_with_the_sessions_face
 )
 
 fail=0
