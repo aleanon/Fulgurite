@@ -186,7 +186,7 @@ fn format_fixed(v: f32, decimals: u8) -> alloc::string::String {
     }
 }
 
-/// Parse a decimal, refusing everything `is_number_char` would have let
+/// Parse a decimal, refusing everything `number_char` would have let
 /// through that is not actually a number.
 fn parse_decimal(s: &str) -> Option<f32> {
     let t = s.trim();
@@ -196,13 +196,32 @@ fn parse_decimal(s: &str) -> Option<f32> {
     t.parse::<f32>().ok().filter(|v| v.is_finite())
 }
 
-/// The characters a number field accepts at all.
+/// The characters a number field accepts at all, as the ASCII it stores.
 ///
 /// Checked here rather than left to `parse` on commit, because a field
 /// that accepts `abc` and silently reverts on blur has taught the user
 /// nothing and lost their keystrokes twice.
-fn is_number_char(ch: char) -> bool {
-    ch.is_ascii_digit() || ch == '.' || ch == '-'
+///
+/// **An input method's full-width forms are the same characters**
+/// (M95/T95.5, R-i-text-4, the owner's Q6): a Japanese or Chinese input
+/// method in its default mode sends U+FF10..U+FF19 for the digits, U+FF0E
+/// for the point and U+FF0D for the sign, and U+2212 is the typographic
+/// minus. Each is written as its ASCII twin; refusing them meant such an
+/// input method could not enter a number at all.
+fn number_char(ch: char) -> Option<char> {
+    match ch {
+        '0'..='9' | '.' | '-' => Some(ch),
+        '\u{FF10}'..='\u{FF19}' => char::from_u32(ch as u32 - 0xFF10 + '0' as u32),
+        '\u{FF0E}' => Some('.'),
+        '\u{FF0D}' | '\u{2212}' => Some('-'),
+        _ => None,
+    }
+}
+
+/// `text` through [`number_char`]: what is not a number dropped, the rest
+/// as ASCII.
+fn number_text(text: &str) -> alloc::string::String {
+    text.chars().filter_map(number_char).collect()
 }
 
 impl Widget for NumberInput {
@@ -326,14 +345,12 @@ impl Node for NumberInput {
             // A digit, a point or a sign goes to the field; anything
             // else is refused *here*, so the keystroke is never lost and
             // then silently undone on blur.
-            Event::Text { ch } => {
-                if !is_number_char(*ch) {
-                    // Consumed: the field must not see it, and the
-                    // parent must not treat it as unhandled text.
-                    return true;
-                }
-                self.field.on_event(ev, cx)
-            }
+            Event::Text { ch } => match number_char(*ch) {
+                // Consumed: the field must not see it, and the parent
+                // must not treat it as unhandled text.
+                None => true,
+                Some(ch) => self.field.on_event(&Event::Text { ch }, cx),
+            },
             Event::Key { key: Key::Up, down: true } => self.nudge(self.step),
             Event::Key { key: Key::Down, down: true } => self.nudge(-self.step),
             // **Consumed at the bound too** (M95/T95.4, R-i-close-1): a
@@ -381,7 +398,7 @@ impl Node for NumberInput {
             Composition::Cancel => return self.field.compose(c),
             Composition::Preedit(t) | Composition::Commit(t) => t,
         };
-        let digits: alloc::string::String = t.chars().filter(|c| is_number_char(*c)).collect();
+        let digits = number_text(t);
         match c {
             Composition::Preedit(_) => self.field.compose(Composition::Preedit(&digits)),
             _ => self.field.compose(Composition::Commit(&digits)),
@@ -395,8 +412,7 @@ impl Node for NumberInput {
     /// here to the whole string: what is not a digit, a point or a sign
     /// is dropped, and the rest is one edit.
     fn paste(&mut self, text: &str) -> Option<usize> {
-        let digits: alloc::string::String = text.chars().filter(|c| is_number_char(*c)).collect();
-        Some(self.field.paste(&digits))
+        Some(self.field.paste(&number_text(text)))
     }
 
     /// **Forwarded** — M80/T80.5. This node shares its index with its

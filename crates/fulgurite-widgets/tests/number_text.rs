@@ -113,3 +113,53 @@ fn a_typed_number_still_commits_and_steps() {
     key(&mut h, Key::Up);
     assert_eq!(h.app.ui.num.value(), 4.0, "Up after typing did not step from the typed value");
 }
+
+/// **R-i-text-4: an input method's full-width digits are digits** (Q6).
+/// A CJK input method in its default mode composes "４２"; the field
+/// refused the preedit, the commit and the typed key alike. Each path the
+/// number rule is applied on is driven: a composition, a typed key, a
+/// paste, and the full-width point and sign beside U+2212.
+#[test]
+fn full_width_digits_are_digits() {
+    use fulgurite::event::Composition;
+
+    let mut h = focused(0.0);
+    h.app.ui.num.select_all();
+    let pre = h.compose(Composition::Preedit("４２"));
+    let took = h.compose(Composition::Commit("４２"));
+    h.pump();
+    let composed = h.app.ui.num.as_str().to_owned();
+    println!("compose \"４２\": preedit {pre}, commit {took}, text {composed:?}");
+
+    let mut h = focused(0.0);
+    h.app.ui.num.select_all();
+    for ch in ['－', '４', '．', '５'] {
+        h.post(Event::Text { ch });
+    }
+    h.pump();
+    let typed = h.app.ui.num.as_str().to_owned();
+    println!("typed \"－４．５\": text {typed:?}");
+
+    let mut h = focused(0.0);
+    h.app.ui.num.select_all();
+    let n = h.paste("\u{2212}３");
+    let pasted = h.app.ui.num.as_str().to_owned();
+    println!("paste \"\\u{{2212}}３\": {n:?}, text {pasted:?}");
+
+    assert!(pre && took, "the composition was refused (preedit {pre}, commit {took})");
+    assert_eq!(composed, "42");
+    assert_eq!(typed, "-4.5", "full-width keys were refused");
+    assert_eq!(pasted, "-3", "a pasted minus sign and full-width digit were refused");
+}
+
+/// The other direction: what is not a number is still refused, full width
+/// or not.
+#[test]
+fn full_width_letters_are_still_refused() {
+    let mut h = focused(1.0);
+    for ch in ['Ａ', 'a', '＋'] {
+        h.post(Event::Text { ch });
+    }
+    h.pump();
+    assert_eq!(h.app.ui.num.as_str(), "1.00", "a letter reached the number field");
+}
