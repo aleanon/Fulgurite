@@ -724,7 +724,11 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
         let top = (!self.overlays.is_empty()).then(|| self.overlays.at(self.overlays.len() - 1));
         let before = p.input.focus;
         match (top, self.overlay_focus) {
-            (Some(t), held) if held.map(|(o, _)| o) != Some(t) => {
+            // A passive overlay is never focused (M95/T95.2,
+            // `pass::overlay_takes_focus`).
+            (Some(t), held)
+                if held.map(|(o, _)| o) != Some(t) && pass::overlay_takes_focus(p.app.tree().node(t as usize)) =>
+            {
                 let span = subtree_range(table, t as usize);
                 if p.input.focus.is_some_and(|f| span.contains(&(f as usize))) {
                     return;
@@ -1229,6 +1233,7 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
             let opened = top.is_some_and(|t| {
                 let span = subtree_range(table, t as usize);
                 held != Some(t)
+                    && pass::overlay_takes_focus(p.app.tree().node(t as usize))
                     && pass::next_focusable_in(table, p.states, p.styles, None, span.clone()).is_some()
                     && !p.input.focus.is_some_and(|f| span.contains(&(f as usize)))
             });

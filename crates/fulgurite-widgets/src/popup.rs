@@ -68,7 +68,10 @@ pub struct Popup<W: Widget> {
     /// A **passive** popup is dismissed by a press outside it without
     /// consuming that press — a tooltip, which must not take the click
     /// from the control it explains. `false` (consuming) by default,
-    /// which is what a menu wants (M33/T33.3).
+    /// which is what a menu wants (M33/T33.3). Nor does a passive popup
+    /// take focus when it opens, unless it is also `modal`
+    /// (`fulgurite::pass::overlay_takes_focus`, M95/T95.2): a toast with
+    /// an Undo button leaves the keyboard on the field being typed into.
     pub passive: bool,
     /// A **modal** popup traps Tab inside itself — a dialog. `false` by
     /// default, which is what a menu and a tooltip want: Tab dismisses a

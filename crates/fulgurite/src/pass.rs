@@ -1819,9 +1819,9 @@ pub fn settle_overlays<S: crate::event::App, O: crate::overlay::OverlaySink>(
         // tooltip that appeared under a hover must not take focus from
         // what the user is typing into. An overlay with nothing
         // focusable — a chooser whose list is drawn, not focused —
-        // leaves focus where it is.
-        let node = state.tree().node(o as usize);
-        if node.dismissal_consumes_press() {
+        // leaves focus where it is. The rule is
+        // [`overlay_takes_focus`], which the driver asks too (M95/T95.2).
+        if overlay_takes_focus(state.tree().node(o as usize)) {
             let span = crate::style::subtree_range(table, o as usize);
             if let Some(f) = next_focusable_in(table, st, style, None, span) {
                 input.focus = Some(f);
@@ -1833,6 +1833,22 @@ pub fn settle_overlays<S: crate::event::App, O: crate::overlay::OverlaySink>(
         publish_focus(st, input);
     }
     moved
+}
+
+/// **Whether an overlay that opens takes focus** — the one passivity
+/// rule, M95/T95.2 (R-i-frame-1).
+///
+/// A *passive* overlay — one whose dismissal does not consume the press
+/// (a tooltip, a toast) and that is not modal — never takes focus from
+/// what the user is typing into. Everything else does: a menu, a
+/// dialog, a `Veil` (whose dismissal does not consume a press for a
+/// different reason, and which is modal). Asked by
+/// [`settle_overlays`], by the driver's `settle_overlay_focus` and by
+/// the frame's step 13, which owes that settle a pump: the first refused
+/// a passive overlay and the other two never asked, so a passive `Popup`
+/// with a button took focus from a field being typed into.
+pub fn overlay_takes_focus(node: &dyn crate::widget::Node) -> bool {
+    node.dismissal_consumes_press() || node.is_modal()
 }
 
 /// Whether [`settle_overlays`] has anything to do for `ov`: an overlay
