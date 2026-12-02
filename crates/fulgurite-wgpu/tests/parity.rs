@@ -2169,6 +2169,37 @@ fn a_moved_hairline_leaves_no_feather_on_the_gpu() {
     assert_eq!(over, 0, "a partial redraw dropped a hairline's feather on the GPU: {over} px, worst {worst}");
 }
 
+/// **A run that ends in the pixel a region starts in is redrawn on the
+/// GPU** (M94d, R-h-close-50). The software canvas shaped its runs for
+/// the region as given and drew it snapped, so a run ending at x = 5.3
+/// lost its last column under a region starting at 5.6. The GPU builds
+/// each region at `snap_out(region)`, its text included, so it held; this
+/// is that, printed. The control starts the region on the whole pixel.
+#[test]
+fn a_run_ending_in_a_regions_first_pixel_is_redrawn_on_the_gpu() {
+    const TW: u32 = 80;
+    const TH: u32 = 40;
+    let Some(mut g) = gpu_sized(TW, TH) else { return };
+    for (rect, d, what) in [
+        ([2.0, 4.0, 5.3, 34.0], [5.6, 0.0, 60.0, 40.0], "x: run ends at 5.3, region starts at 5.6"),
+        ([2.0, 4.0, 40.0, 20.3], [0.0, 20.6, 60.0, 40.0], "y: run ends at 20.3, region starts at 20.6"),
+        ([2.0, 4.0, 5.3, 34.0], [5.0, 0.0, 60.0, 40.0], "x control: region starts at 5.0"),
+    ] {
+        let mut l = DisplayList::new();
+        l.text(rect, "I", 20.0, Color(0, 0, 0, 255));
+        g.clear(PAGE);
+        g.render_scene(Scene::whole(&l, TW, TH));
+        let full = g.read_rgba();
+        let inked = full.chunks_exact(4).filter(|p| p[..3] != [PAGE.0, PAGE.1, PAGE.2]).count();
+        g.draw_regions(&l, &[d], Some(PAGE));
+        let partial = g.read_rgba();
+        let (worst, over) = compare(&full, &partial, 0);
+        println!("gpu {what}: {inked} px inked; {over} px differ from a full render (bound 0), worst {worst}");
+        assert!(inked > 0, "setup: {what}: the run inked nothing");
+        assert_eq!(over, 0, "gpu {what}: a partial redraw erased {over} px of the run, worst {worst}");
+    }
+}
+
 /// **A target past the device's texture limit is refused or clamped,
 /// never a panic** (M91/T91.67, R-wgpu-8). `make_target` made the target
 /// at whatever size it was asked, from `Gpu::on` and from `Gpu::resize`,

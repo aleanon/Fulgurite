@@ -1546,7 +1546,7 @@ impl Surface<'_> {
         // where a full repaint's integer band drew it.
         let outer = match damage {
             Some(d) => {
-                let d = [d[0].floor(), d[1].floor(), d[2].ceil(), d[3].ceil()];
+                let d = snap_out(d);
                 [d[0].max(band[0]), d[1].max(band[1]), d[2].min(band[2]), d[3].min(band[3])]
             }
             None => band,
@@ -2153,11 +2153,18 @@ impl Canvas {
         };
         // Shape every visible run once, here, before any band draws
         // (M50/T50.3). The outer clip is the one the whole-surface band
-        // starts with, which contains every strip's.
+        // starts with, which contains every strip's: **the damage snapped
+        // outward, as `Surface::render` snaps it** (M94d, R-h-close-50).
+        // Taken as given, a run ending at x = 5.3 was not shaped for a
+        // region starting at 5.6, while the band cleared column 5 and
+        // admitted the run, found no placements and drew nothing there.
         if let Some(f) = paint.as_deref_mut() {
             let (w, h) = (self.width as f32, self.height as f32);
             let outer = match damage {
-                Some(d) => [d[0].max(0.0), d[1].max(0.0), d[2].min(w), d[3].min(h)],
+                Some(d) => {
+                    let d = snap_out(d);
+                    [d[0].max(0.0), d[1].max(0.0), d[2].min(w), d[3].min(h)]
+                }
                 None => [0.0, 0.0, w, h],
             };
             self.text.prepare(list, outer, f);
@@ -2358,6 +2365,16 @@ impl Canvas {
 ///
 /// The canvas keeps its own size: `Scene::width` and `height` are not
 /// read, and a caller resizes with [`Canvas::resize`].
+/// A damage region grown outward to whole pixels: what a partial redraw
+/// clears and draws (M57/D6), and what the frame shapes its runs for
+/// before any band draws (M94d, R-h-close-50) -- one function, so the
+/// two cannot disagree about which pixels a region holds. The GPU's
+/// `snap_out` is the same rule.
+#[inline]
+fn snap_out(d: [f32; 4]) -> [f32; 4] {
+    [d[0].floor(), d[1].floor(), d[2].ceil(), d[3].ceil()]
+}
+
 impl Renderer for Canvas {
     fn render_scene(&mut self, mut scene: Scene<'_>) {
         // The whole target is one unclipped pass, as `render` always was

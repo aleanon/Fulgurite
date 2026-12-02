@@ -117,3 +117,54 @@ fn a_fractional_far_edge_is_redrawn_through_its_last_row() {
     assert!(edge_ink > 0, "setup: the glyphs must cross row 173, or no truncation can show");
     assert_eq!(n, 0, "the glyph redraw stopped short of the region's far edge: bbox {bb:?}");
 }
+
+/// **A run that ends in the pixel a region starts in is redrawn** --
+/// M94d, R-h-close-50. The surface clears and draws a region snapped
+/// outward to whole pixels (M57/D6), but the frame shaped its runs
+/// (`TextState::prepare`) against the region as given: a run whose rect
+/// ends at x = 5.3 was not prepared for a region starting at 5.6, the
+/// band cleared column 5 and admitted the run, found no placements, and
+/// drew nothing there. The same on y, for a run's bottom against a
+/// region's top. Each case's control starts the region on the whole
+/// pixel, which was right before and after the fix.
+#[test]
+fn a_run_ending_in_a_regions_first_pixel_is_redrawn() {
+    let font = face();
+    let (w, h) = (80u32, 40u32);
+    // (the run's rect, the region, what the case is)
+    let cases = [
+        ([2.0, 4.0, 5.3, 34.0], [5.6, 0.0, 60.0, 40.0], "x: run ends at 5.3, region starts at 5.6"),
+        ([2.0, 4.0, 5.3, 34.0], [5.0, 0.0, 60.0, 40.0], "x control: region starts at 5.0"),
+        ([2.0, 4.0, 40.0, 20.3], [0.0, 20.6, 60.0, 40.0], "y: run ends at 20.3, region starts at 20.6"),
+        ([2.0, 4.0, 40.0, 20.3], [0.0, 20.0, 60.0, 40.0], "y control: region starts at 20.0"),
+    ];
+    let mut bad = Vec::new();
+    for (rect, d, what) in cases {
+        let mut l = DisplayList::new();
+        l.text(rect, "I", 20.0, Color(0, 0, 0, 255));
+        let page = Color(255, 255, 255, 255);
+        let mut full = Canvas::with_font(w, h, &font);
+        full.clear(page);
+        full.render_within(&l, [0.0, 0.0, w as f32, h as f32]);
+        let mut part = Canvas::with_font(w, h, &font);
+        part.clear(page);
+        part.render_within(&l, [0.0, 0.0, w as f32, h as f32]);
+        part.clear_within(d, page);
+        part.render_within(&l, d);
+        // Setup: the run inks the pixel the region starts in, or the case
+        // compares two blank pixels.
+        let (x0, y0) = (d[0].floor() as u32, d[1].floor() as u32);
+        let shared: usize = if d[0] > 0.0 {
+            (0..h).filter(|&y| full.pixels[((y * w + x0) * 4) as usize] != 255).count()
+        } else {
+            (0..w).filter(|&x| full.pixels[((y0 * w + x) * 4) as usize] != 255).count()
+        };
+        let n = full.pixels.chunks_exact(4).zip(part.pixels.chunks_exact(4)).filter(|(a, b)| a != b).count();
+        println!("{what}: {shared} inked px in the shared line; {n} px differ (bound 0)");
+        assert!(shared > 0, "setup: {what}: the run inks nothing in the region's first pixel line");
+        if n > 0 {
+            bad.push((what, n));
+        }
+    }
+    assert!(bad.is_empty(), "a partial redraw erased a run's last pixels: {bad:?}");
+}
