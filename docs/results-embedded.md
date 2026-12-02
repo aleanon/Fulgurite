@@ -712,7 +712,13 @@ the three (`fixtures/embedded`'s `DataUi`) did not compile before
 ("could not find `Tree` in `fulgurite_widgets`", and the same for the
 other two); it lays out and paints now (`tests/data_widgets.rs`: 20
 commands, 26 glyphs, each with a box), and `firmware_data`, a record
-binary `just thumb` links, is **10,228 B** of `.text` on `size`. *(Since M94, R-h-close-27, `just firmware-delta` builds and prints it beside the six gated binaries, unbounded unless a bound names it; until then a change to what only it links read +0.)* The
+binary `just thumb` links, was **10,228 B** of `.text` on `size` at
+`ae73aa30`. **It is not a gated figure, and this doc does not keep it
+current:** its size today is what `just firmware-delta` prints beside the
+six gated binaries (since M94, R-h-close-27; until then a change to what
+only it links read +0), unbounded unless a bound names it. It read
+10,744 B at `b733260f`, 516 B over the figure above, which said "is"
+without a date until M94/T94.23 (R-h-close-33). The
 six gated firmwares move +0 B (`just firmware-delta 0fd5714c`). Their
 accessible bodies were already the core's `a11y`'s, as every widget's
 is (`a11y_items!`). The pickers stay behind `alloc`: they format into a
