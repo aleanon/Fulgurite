@@ -202,3 +202,41 @@ fn the_three_kinds_place_the_panel_differently() {
     assert_eq!(<Sheet<Panel> as Widget>::KIND, "sheet");
     assert_eq!(<Drawer<Panel> as Widget>::KIND, "drawer");
 }
+
+/// **A veil's own size is its style's** — M94/T94.12 (R-h-widgets-1). The
+/// seed declares `WIDTH` and `HEIGHT`, and the layout took the offer's
+/// maximum whatever they said, so `modal { width: 200px }` did nothing
+/// (the review laid one out at 400 of 400) and `W1010` stayed silent on
+/// it. Each kind in a 400x300 offer, styled 200x150: the scrim is that box,
+/// and the panel is inside it.
+#[test]
+fn a_veil_takes_the_size_its_style_gives_it() {
+    fn sized<const K: u8>() -> (fulgurite::Size, [f32; 4]) {
+        let mut v = built::<K>(true);
+        let n = <fulgurite_widgets::Veil<Panel, K> as Widget>::NODE_COUNT;
+        let mut styles = vec![<fulgurite_widgets::Veil<Panel, K> as Widget>::type_defaults(); n];
+        styles[0].width = fulgurite::style::Length::Fixed(200.0);
+        styles[0].height = fulgurite::style::Length::Fixed(150.0);
+        let mut st = vec![NodeState::default(); n];
+        let mut m = fulgurite::cx::BlockMetrics;
+        {
+            let mut cx = fulgurite::LayoutCx::new(&mut m);
+            Node::layout(&mut v, &mut cx, VIEW, &styles, &mut st, 0);
+        }
+        Node::place(&mut v, Point { x: 0.0, y: 0.0 }, &styles, &mut st, 0);
+        (st[0].size, fulgurite::ops::rect_of(&st[1]))
+    }
+    let mut wrong = Vec::new();
+    for (kind, (size, panel)) in [
+        ("modal", sized::<{ fulgurite_widgets::MODAL }>()),
+        ("sheet", sized::<{ fulgurite_widgets::SHEET }>()),
+        ("drawer", sized::<{ fulgurite_widgets::DRAWER }>()),
+    ] {
+        println!("{kind}: styled 200x150 in a 400x300 offer -> {}x{}, panel {panel:?}", size.w, size.h);
+        let inside = panel[0] >= -0.01 && panel[1] >= -0.01 && panel[2] <= 200.01 && panel[3] <= 150.01;
+        if size.w != 200.0 || size.h != 150.0 || !inside {
+            wrong.push(kind);
+        }
+    }
+    assert!(wrong.is_empty(), "these veils ignore their own width and height: {wrong:?}");
+}

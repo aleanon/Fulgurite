@@ -213,6 +213,13 @@ impl<W: Widget, const KIND: u8> VeilTable<W, KIND> {
             Fields::HEIGHT,
             Fields::BACKGROUND,
             Fields::VISIBLE,
+            // Measured (`tests/style_reads.rs`, M94/T94.12): the scrim is
+            // the veil's own hit, so the host shows its cursor there, and
+            // `record_painted` shades the scrim by the dims.
+            Fields::CURSOR,
+            Fields::PRESSED_DIM,
+            Fields::HOVER_DIM,
+            Fields::TRANSITION,
         ])).with_roles(fulgurite::style::SeedRoles::NONE.background(fulgurite::style::Role::Scrim));
         fulgurite::widget::splice_seeds(&mut s, 1, W::SEEDS);
         s
@@ -227,8 +234,10 @@ impl<W: Widget, const KIND: u8> Widget for Veil<W, KIND> {
         fulgurite::widget::ArenaNames::union(&[<W as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = 1 + W::NODE_COUNT;
     const DEPTH: usize = 1 + W::DEPTH;
-    /// **Rigid**: a veil is the window, whatever is on it. Its panel
-    /// growing does not change its own size, so a content change inside
+    /// **Rigid**: a veil is the box its style gives it (`Fill`, the
+    /// window, by default; a `width` or `height` rule sizes the scrim, and
+    /// the panel is placed inside it, M94/T94.12), whatever is on it. Its
+    /// panel growing does not change its own size, so a content change inside
     /// one never relays out what is behind it.
     const IS_RIGID: bool = true;
     const SUB_TABLE: &'static [NodeDesc] = VeilTable::<W, KIND>::SLICE;
@@ -278,7 +287,12 @@ impl<W: Widget, const KIND: u8> Node for Veil<W, KIND> {
             // would still hit-test at full size.
             return fulgurite::ops::hide_subtree(st, i, limits, Self::NODE_COUNT);
         }
-        let outer = Size { w: limits.max_w, h: limits.max_h };
+        // **Its own box, as its style gives it** (M94/T94.12): `Fill` by
+        // default, which is the offer's maximum, the window. The seed
+        // declares `WIDTH` and `HEIGHT`, and this took the maximum whatever
+        // they said, so `modal { width: 300px }` did nothing.
+        let own = fulgurite::ops::within_own_size(limits, &me);
+        let outer = Size { w: own.max_w, h: own.max_h };
         // The panel is measured against what its kind will give it, not
         // against the window: a drawer that measured full-width would
         // wrap its text to a width it never gets.
