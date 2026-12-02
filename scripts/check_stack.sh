@@ -24,7 +24,14 @@
 #   4. the model `stack_bytes(depth)` bounds every gated FRAME it is
 #      printed beside (the four-depth sweep and the device's frames; at
 #      least four lines of each, or the parse read nothing), so
-#      the constant cannot drift into a claim again without this saying so.
+#      the constant cannot drift into a claim again without this saying so;
+#   5. the cold frame and its model are the figures
+#      docs/results-embedded.md's headline Stack row states (M95/T95.16,
+#      R-i-embedded-1): the frame within TOLERANCE_PCT, as check_text.sh
+#      holds `.text`, and the model exactly. The headline read 1,288 B
+#      while the frame measured 1,328 B, at the model, so the doc showed
+#      40 B of room the gate did not have. Skipped, and said, on a
+#      profile other than the gated one, as check_text.sh does.
 #
 # Needs qemu-system-arm: without it this exits 77 (scripts/probe.sh), which
 # M43's skip policy counts as not run, never as a pass.
@@ -35,6 +42,8 @@ export LC_ALL=C
 BUDGET=4096
 CAL_LO=2000
 CAL_HI=2100
+DOC=docs/results-embedded.md
+TOLERANCE_PCT=1
 
 ./scripts/probe.sh thumb qemu || exit $?
 # shellcheck source=lib/firmware.sh
@@ -91,6 +100,30 @@ while IFS='|' read -r call used model; do
     esac
 done < <(printf '%s\n' "$out" | sed -nE 's/^stack: (.+) ([0-9]+) B \/ [0-9]+ \(model ([0-9]+)\)$/\1|\2|\3/p')
 [ "$n" -ge 4 ] || fail "read $n stack lines from fwq, expected 4 (cold, warm, typed, bound)"
+
+# The headline (5. above): the doc's `| Stack | ... | **N B** a cold frame
+# (model M) ...` row, which precedes the history by construction.
+read -r cold cmodel <<<"$(printf '%s\n' "$out" | sed -nE 's/^stack: cold frame ([0-9]+) B \/ [0-9]+ \(model ([0-9]+)\)$/\1 \2/p')"
+if [ "$PROFILE" != "$FIRMWARE_GATED_PROFILE" ]; then
+    echo "stack: headline NOT COMPARED: this run built '$PROFILE', and the headline is the '$FIRMWARE_GATED_PROFILE' figure"
+elif [ -z "${cold:-}" ]; then
+    fail "no 'stack: cold frame' line to compare with the headline"
+else
+    read -r hcold hmodel <<<"$(python3 -c '
+import re, sys
+m = re.search(r"^\| Stack \| [^|]*\| \*\*([0-9,]+) B\*\* a cold frame \(model ([0-9,]+)\)", open(sys.argv[1]).read(), re.M)
+print(m.group(1).replace(",", ""), m.group(2).replace(",", "")) if m else print("")
+' "$DOC")"
+    if [ -z "${hcold:-}" ] || [ -z "${hmodel:-}" ]; then
+        fail "no headline Stack row ('**N B** a cold frame (model M)') in $DOC"
+    else
+        delta=$(awk -v t="$cold" -v h="$hcold" 'BEGIN { printf "%.2f", 100 * (t - h) / h }')
+        over=$(awk -v d="$delta" -v tol="$TOLERANCE_PCT" 'BEGIN { d = d < 0 ? -d : d; print (d > tol) ? 1 : 0 }')
+        echo "stack: cold frame $cold B measured (model $cmodel), $hcold B (model $hmodel) in the results doc's headline (delta $delta%, tolerance $TOLERANCE_PCT%; the model exactly)"
+        [ "$over" -eq 0 ] || fail "the headline in $DOC states a $hcold B cold frame, $delta% off the $cold B measured -- re-measure and rewrite the headline (keeping the history below it, dated)"
+        [ "$hmodel" -eq "$cmodel" ] || fail "the headline in $DOC states the model as $hmodel B; stack_bytes(DEPTH) is $cmodel B"
+    fi
+fi
 printf '%s\n' "$out" | grep -qE '^stack: partial update, label change [0-9]+ B' || fail "no 'stack: partial update' line from fwq -- a partial update's stack is in no gate"
 
 # The sweep reads its lines the same way, so it has the same floor
