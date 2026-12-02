@@ -3407,9 +3407,11 @@ impl Win {
             // nobody. Seen again, the whole surface is repainted and
             // presented, since what was presented last may be what the
             // server cleared. X11 reports it for a mapped window another
-            // covers entirely, macOS and Windows for one occluded or
-            // minimised; an X11 window minimised is unmapped and told
-            // nothing, and Wayland reports nothing at all.
+            // covers entirely, macOS for one occluded or minimised; an X11
+            // window minimised is unmapped and told nothing, and winit
+            // 0.30 reports nothing at all on Wayland or Windows. Those
+            // windows still pace and present for nobody: an open limit
+            // (M94/T94.22, R-h-platform-4, D5), not fixed.
             WindowEvent::Occluded(covered) => {
                 let slot = &mut self.slots[i];
                 slot.visible = !covered;

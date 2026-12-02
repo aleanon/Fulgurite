@@ -2780,8 +2780,11 @@ R-g-desk-7, R-g-desk-10).
 - Depends: T92.35.
 - **Built 2026-11-21.** `docs/results-frame-cost.md` ("Covered", "A
   pointer moving over nothing", "A drag at 1 kHz") owns the figures.
-  - R-g-desk-6 `fixed` on X11 (live, Xephyr), `fixed-unshown` for a
-    minimised X11 window and for Wayland, which report nothing.
+  - R-g-desk-6 `fixed` on X11 (live, Xephyr). A minimised X11 window
+    and Wayland, which report nothing, were recorded `fixed-unshown`
+    here, and nothing in the code acts on either: they are `open` since
+    M94/T94.22 (R-h-platform-4, D5), with Windows, which winit 0.30 does
+    not tell of an occlusion either.
     `pacing::Asked` and `present_needed` carry `visible`; covered, a
     moving frame waits for its deadline only and nothing presents.
     `present-rate`'s software leg: 293 presents in 5 s covered before, 0
@@ -4334,7 +4337,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-desk-2 | S2 | T92.11 | fixed | `15999616`; second window parsed 2-3 faces and 100% of the font heap, now 0 and 0%; hot: each face parsed once over 6 swaps |
 | R-g-desk-4 | S2 | T92.52 | fixed | `0c5e736c`; the window allowed an input method with nothing focused (calls true, false, true); it follows focus, false, true, false |
 | R-g-desk-5 | S3 | T92.20 | fixed | `a1b38205`; the narrowest build listed 12 Wayland crates of 91; an X11-only build lists 0 of 54 |
-| R-g-desk-6 | S2 | T92.67 | split | X11 fixed at `699c2186` (a covered window presented 293 times in 5 s, 0 now); a minimised X11 window and Wayland report nothing, fixed-unshown at `699c2186` |
+| R-g-desk-6 | S2 | T92.67 | split | X11 fixed at `699c2186` (a covered window presented 293 times in 5 s, 0 now); a minimised X11 window, Wayland and Windows report nothing and nothing acts on them, open since M94/T94.22 (R-h-platform-4, D5: the unshown status no code backed is withdrawn, and pacing them is a later task gated on presents per second) |
 | R-g-desk-7 | S3 | T92.67 | fixed | `191f0ab8`, `206660ee`; a 1 kHz drag presented 844 to 956 times a second (bound 61); 60, and an isolated click is not delayed |
 | R-g-desk-9 | S3 | T92.54 | fixed | `e411cc46`; a failed surface buffer panicked; the frame is dropped and the next one damages the whole buffer |
 | R-g-desk-10 | S4 | T92.67 | fixed | `e41c41b2`; ten synthetic moves presented 10 times on X11; 0 |

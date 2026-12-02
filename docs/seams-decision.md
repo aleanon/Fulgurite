@@ -385,7 +385,8 @@ sketch has them:
 otherwise, and their unit tests with them. **Since M92/T92.67 `Asked` and `present_needed`
 carry `visible`** (R-g-desk-6): a surface the platform says is covered
 paces no motion and presents nothing (`docs/results-frame-cost.md`,
-"Covered").
+"Covered"). Only where the platform says so: a minimised X11 window and
+Wayland are told nothing, an open limit (R-h-platform-4).
 
 ## 2. The stream two hosts must agree on
 

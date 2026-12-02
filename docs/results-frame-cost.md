@@ -421,8 +421,10 @@ presents; seen again, the window repaints all and presents it, which is
 the whole surface. **The timers still fire covered**: `just idle-count`'s
 tasks-demo leg runs its 120 ms timer phase a second time under the cover
 and holds it to the same floor, with no present. A minimised X11 window
-is unmapped and told nothing, and Wayland reports no occlusion at all, so
-both close unshown (`fixed-unshown` in the plan).
+is unmapped and told nothing, and Wayland (and Windows) report no
+occlusion at all. Both were recorded `fixed-unshown` in the plan, with no
+code acting on either; they are `open` since M94/T94.22 (R-h-platform-4,
+D5), and pacing them is a later task gated on presents per second.
 
 **The GPU leg was red at the parent**, unrelated to this change: on
 llvmpipe under Xephyr it presents 216.5 a second against a bound of 75
