@@ -5894,6 +5894,41 @@ pub fn cascade_wid_with<W: crate::widget::Widget + ?Sized>(
     n
 }
 
+/// **Whether `out` is what a full cascade of `W`'s main table under these
+/// would write** — M94/T94.6 (R-h-shell-4): the check a caller that
+/// cascades a part of the tree runs against the sheet it says is in
+/// force, every node compared, the part included. `by` names the caller
+/// in the panic. Only in a debug build of this crate, with `alloc`;
+/// nothing otherwise. Here rather than in the caller because the shell is
+/// built with its debug assertions off in this workspace's dev profile
+/// (`Cargo.toml`), where a check of its own would never run.
+///
+/// [`cascade_wid_with`]'s own witness cannot be that check: it cascades
+/// and compares under the one sheet it is handed, outside the subtrees,
+/// so a caller that hands it a sheet other than the one in force is
+/// invisible to it.
+#[cfg_attr(not(all(debug_assertions, feature = "alloc")), allow(unused_variables))]
+pub fn witness_cascade<W: crate::widget::Widget + ?Sized>(
+    sheet: Stylesheet,
+    palette: &Palette,
+    live: &Interaction,
+    out: &[Style],
+    by: &str,
+) {
+    #[cfg(all(debug_assertions, feature = "alloc"))]
+    {
+        let mut full = out.to_vec();
+        cascade_with(W::SUB_TABLE, W::SEEDS, sheet, palette, live, &mut full);
+        if let Some(i) = (0..full.len()).find(|&i| full[i] != out[i]) {
+            panic!(
+                "{by} left node {i} disagreeing with a full cascade under the sheet in force\n  scoped: {:?}\n  \
+                 full:   {:?}",
+                out[i], full[i]
+            );
+        }
+    }
+}
+
 /// Every main-table index carrying `wid`, in table order — the set
 /// [`count_wid`] counts. An empty `wid` matches nothing, as there.
 #[derive(Clone)]

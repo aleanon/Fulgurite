@@ -1441,29 +1441,27 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// full cascade, once, over the union. Returns whether the id was
     /// found — a typo'd id is a silent no-op otherwise, which is the
     /// failure mode this whole crate keeps finding.
+    ///
+    /// **The sheet in force is `sheet` composed with the `@media` blocks
+    /// that match** (M64/T64.7), and that is what the subtree is cascaded
+    /// with and what the widget states are watched from — M94/T94.6
+    /// (R-h-shell-4): it cascaded `sheet` alone and composed afterwards,
+    /// so a media block's rules left the restyled subtree until something
+    /// cascaded the whole tree. A debug build of the core also compares
+    /// every node with a full cascade under the sheet in force, the
+    /// subtree included (`style::witness_cascade`), which is what an
+    /// uncomposed cascade disagrees with.
     #[must_use = "false means the id matched no node and nothing was restyled; \
                   true means every node carrying it was"]
     pub fn restyle_subtree(&mut self, sheet: &[Rule], wid: &str) -> bool {
         let table = <A::Tree as Widget>::SUB_TABLE;
-        // Sorted as `set_stylesheet` sorts (M62/T62.5).
-        let mut sorted = sheet.to_vec();
-        let sorted = fulgurite::style::Stylesheet::sort(&mut sorted);
-        // The sheet is the one in force from here, so its widget states are
-        // the ones watched (M62/T62.7b), before the cascade reads them.
-        self.driver.widgets.watch(self.app.tree(), sorted);
-        let n = fulgurite::style::cascade_wid_with(
-            self.app.tree_mut(),
-            sorted,
-            &self.palette,
-            &fulgurite::style::Interaction::of(&self.input).with_widgets(self.driver.widgets.as_slice()),
-            &mut self.styles,
-            wid,
-        );
-        if n == 0 {
+        if fulgurite::style::count_wid(table, wid) == 0 {
             return false;
         }
-        // The whole sheet is the one now in force, so it is the one kept
-        // and linted, composed with the media blocks that match (M64/T64.7).
+        // The whole sheet is the one in force from here, so it is the one
+        // kept and linted, sorted as `set_stylesheet` sorts (M62/T62.5) and
+        // composed with the media blocks that match (M64/T64.7): first, so
+        // the cascade and the watch below read what is in force.
         hooks::keep_sheet(
             &mut self.app,
             &mut self.sheet,
@@ -1471,6 +1469,29 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             #[cfg(feature = "lint")]
             &mut self.sheet_findings,
             sheet,
+        );
+        // Its widget states are the ones watched (M62/T62.7b), before the
+        // cascade reads them.
+        self.driver.widgets.watch(self.app.tree(), self.sheet.sheet());
+        let live = fulgurite::style::Interaction::of(&self.input).with_widgets(self.driver.widgets.as_slice());
+        let n = fulgurite::style::cascade_wid_with(
+            self.app.tree_mut(),
+            self.sheet.sheet(),
+            &self.palette,
+            &live,
+            &mut self.styles,
+            wid,
+        );
+        debug_assert!(n > 0, "count_wid found `{wid}` and cascade_wid_with did not");
+        // Every node against a full cascade under the sheet in force, the
+        // subtree included: what an uncomposed cascade disagrees with. In
+        // the core, whose debug assertions are on where the shell's are not.
+        fulgurite::style::witness_cascade::<A::Tree>(
+            self.sheet.sheet(),
+            &self.palette,
+            &live,
+            &self.styles,
+            "restyle_subtree (the sheet composed with its matching @media blocks)",
         );
         // Scoped, so the invalidation is too — the same ranges the
         // cascade just rewrote.

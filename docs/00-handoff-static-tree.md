@@ -1112,7 +1112,9 @@ the set that matches changes (a resize, a scale change, a theme event), then
 cascades the whole tree once. A resize that crosses no breakpoint cascades
 nothing and allocates nothing (`docs/results-lss-parity.md` §12). No pointer
 or platform query, and no container query (plan §4). A live window keeps the
-media blocks its build compiled in.
+media blocks its build compiled in. Every path that cascades uses the composed sheet,
+`Host::restyle_subtree` included since M94/T94.6 (R-h-shell-4): it had
+cascaded the sheet it was handed and composed afterwards.
 **AMENDED 2026-12-01 (M64/T64.8):** a class may be **dynamic** (Q13 (a)):
 `#[widget_class("value", dynamic("pos", "neg"))]` on a field stores each
 dynamic name in `NodeDesc::classes` behind `style::DYN_PREFIX`, which no
