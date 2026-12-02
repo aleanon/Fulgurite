@@ -536,7 +536,7 @@ mod bounded {
     /// **Kinds the extended sweep found not inert, until each is fixed** —
     /// M94/T94.17. Each is taken off by the commit that fixes it, which is
     /// that commit's red; a kind on the list that is inert fails the test.
-    const INERT_PENDING: &[&str] = &["list", "dyn"];
+    const INERT_PENDING: &[&str] = &["dyn"];
 
     /// A column shorter than its list, so the list's height comes from
     /// its limits — the case a probe's 1e6 px box changes.

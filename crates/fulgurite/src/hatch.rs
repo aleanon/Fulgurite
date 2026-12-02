@@ -772,6 +772,37 @@ impl<W: Widget> Node for List<W> {
         size
     }
 
+    /// **Measured from the rows the frame laid out, not by laying them
+    /// out** — M94/T94.17, R-h-close-25.
+    ///
+    /// The provided body is `layout`, and a list's layout writes every
+    /// row's box into its own arena, which is not the scratch state the
+    /// audit hands a probe: the probe's 1e6 px box was left where paint
+    /// reads it, and under `Boundaries` the next frame skipped the clean
+    /// list and painted it (`audit_is_inert.rs`'s sweep, the first to hold
+    /// a `List`). The rows' sum and widest box, as the frame left them,
+    /// resolved against the probe's limits, is the answer `layout` would
+    /// give for the content it has, with nothing written. `Repeat` and
+    /// `Dyn` answer the same way.
+    #[cfg(feature = "observe")]
+    fn probe(
+        &mut self,
+        _cx: &mut LayoutCx,
+        limits: Constraints,
+        style: &[Style],
+        _st: &mut [NodeState],
+        i: usize,
+    ) -> Size {
+        let rows = self.items.len().min(self.arena.len());
+        let (mut sum, mut mx) = (0.0f32, 0.0f32);
+        for k in 0..rows {
+            let s = self.slice(k)[0].size;
+            sum += s.h + if k + 1 < rows { self.spacing } else { 0.0 };
+            mx = mx.max(s.w);
+        }
+        crate::ops::resolve_self(limits, &style[i], Size { w: mx, h: sum })
+    }
+
     fn place(&mut self, at: Point, _style: &[Style], st: &mut [NodeState], i: usize) {
         st[i].pos = at;
         let n = W::NODE_COUNT;
