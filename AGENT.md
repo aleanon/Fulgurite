@@ -1284,7 +1284,17 @@ found" section rather than silently replacing itself.
     defects (R-h-close-2..26, fixed); skips are recorded from a skip file;
     name-filtered gate lines and stale zero-test allowances fail; and
     `agent_transport` had never run under nextest since 2026-10-09
-    (R-h-close-28) and passes now. M94c is next.
+    (R-h-close-28) and passes now.
+    **M94c DONE 2026-12-02: `just ci-verify c5768bcc` green** (38 steps, 0
+    failed, 0 skipped): the widget S3s, the agent and reload edges, platform
+    statuses (M92's R-g-desk-6 is `split` now: its Wayland, minimised and
+    Windows half is open), `assert_stack_budget!` with the book's "too deep
+    does not compile" withdrawn, and R-h-close-29..34 found on the way. The
+    first run, at `a16b624a`, failed the paint-only firmware's headline
+    (1.15% off); one M94 commit moved it, `994cfc8e`, +48 B, re-recorded
+    with the attribution. R-h-embedded-1 is `measured` on an owner
+    decision; D7 (the panic screen's R on any layout, `b39d04b3`) is built
+    on the recommended answer. M94d is next.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

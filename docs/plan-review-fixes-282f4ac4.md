@@ -49,10 +49,14 @@ padding read. `veil.rs`'s two default-size geometry tests now hold at a
 styled size too (`57c23d54`, no finding).
 
 **M94c's second batch, T94.21–T94.23, built 2026-12-02**
-(`33d9b3f3`..`d708505c`). **M94c is built and awaits its `just
-ci-verify`, but for one row:** R-h-embedded-1 is open on an owner
-decision, since D3's gate is red on the fixture's own tree and the plan
-names no fix (§6). R-h-platform-2 stays open (no Mac). Fourteen findings
+(`33d9b3f3`..`d708505c`). **M94c DONE 2026-12-02: `just ci-verify
+c5768bcc` green** (38 steps, 0 failed, 0 skipped). The first run, at
+`a16b624a`, failed `firmware` and `selftest-build` on one cause: the
+paint-only firmware's headline, 1.15% off; one M94 commit moved it
+(`994cfc8e`, +48 B), and the headline is re-recorded with that
+attribution (`c5768bcc`). R-h-embedded-1 is `measured`, its gate waiting
+on an owner decision, since D3's gate would be red on the fixture's own
+tree and the plan names no fix (§6). R-h-platform-2 stays open (no Mac). Fourteen findings
 fixed, one commit each, each red first, and five found on the way
 (R-h-close-30..34), the panic screen's among them built on a recommended
 answer the owner has not given (D7, `b39d04b3`, revertible alone).
