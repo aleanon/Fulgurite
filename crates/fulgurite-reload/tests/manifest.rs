@@ -1,4 +1,4 @@
-//! **A crate's manifest is read as TOML** -- M94/T94.24, R-h-close-45
+//! **A crate's manifest is read as TOML writes it** -- M94/T94.24, R-h-close-45
 //! (`docs/results-review-282f4ac4.md` §7).
 //!
 //! `Crate::at` took the first `name =` line after `[package]` and
@@ -37,6 +37,14 @@ fn a_literal_string_and_a_trailing_comment_name_the_package() {
         // Accept: the ordinary spelling, and a table that is not `[package]`
         // first, whose own `name` must not be taken.
         ("plain", "[lib]\nname = \"plain_core\"\n[package]\nname = \"plain\"\nversion = \"0.0.0\"\n", "plain"),
+        // A spaced header with a comment, a `[[bin]]` before it whose
+        // `name` is not the package's, and a `[package.metadata]` after.
+        (
+            "headers",
+            "[[bin]]\nname = \"tool\"\n[ package ] # the crate\nname = \"apph\"\n[package.metadata]\nname = \"x\"\n",
+            "apph",
+        ),
+        ("escaped", "[package]\nname = \"app\\\"e\" # a quote, escaped\n", "app\"e"),
     ] {
         let d = package(tag, manifest);
         let c = Crate::at(&d, "", false, d.join("target")).unwrap();

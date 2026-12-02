@@ -753,23 +753,92 @@ pub mod hot {
         pub target_dir: PathBuf,
     }
 
+    /// `[package] name` and `[lib] name` from a manifest's text — the
+    /// two keys `Crate::at` needs, in every form TOML writes a one-line
+    /// string: a basic string with its escapes, a literal string, a
+    /// trailing comment, spaces in a table header, and a header for an
+    /// array of tables (`[[bin]]`) ending the table before it. A table
+    /// header that never closes is refused, naming its line. An inline
+    /// table (`package = { name = .. }`) or a dotted key
+    /// (`package.name = ..`) is not read: neither is how cargo writes a
+    /// manifest, and both answer "no [package] name" rather than a wrong
+    /// name.
+    pub fn manifest_names(text: &str) -> Result<(Option<String>, Option<String>), String> {
+        let (mut package, mut lib) = (None, None);
+        let mut table = String::new();
+        for (i, raw) in text.lines().enumerate() {
+            let l = raw.trim();
+            if l.starts_with('[') {
+                let array = l.starts_with("[[");
+                let inner = l.trim_start_matches('[');
+                let Some(end) = inner.find(']') else {
+                    return Err(format!("line {}: a table header that never closes: `{l}`", i + 1));
+                };
+                table = if array { String::new() } else { inner[..end].trim().to_string() };
+                continue;
+            }
+            let Some((k, v)) = l.split_once('=') else { continue };
+            if !matches!(k.trim(), "name" | "\"name\"" | "'name'") {
+                continue;
+            }
+            let Some(value) = one_line_string(v.trim()) else { continue };
+            match table.as_str() {
+                "package" => package = package.or(Some(value)),
+                "lib" => lib = lib.or(Some(value)),
+                _ => {}
+            }
+        }
+        Ok((package, lib))
+    }
+
+    /// A TOML one-line string at the start of `v`, followed by nothing
+    /// or a comment: `"..."` with its escapes, or `'...'` as written.
+    fn one_line_string(v: &str) -> Option<String> {
+        let (value, rest) = if let Some(r) = v.strip_prefix('\'') {
+            let (s, rest) = r.split_once('\'')?;
+            (s.to_string(), rest)
+        } else {
+            let mut chars = v.strip_prefix('"')?.char_indices();
+            let mut out = String::new();
+            let end = loop {
+                let (i, c) = chars.next()?;
+                match c {
+                    '"' => break i + 2,
+                    '\\' => out.push(match chars.next()?.1 {
+                        'n' => '\n',
+                        't' => '\t',
+                        'r' => '\r',
+                        c => c,
+                    }),
+                    c => out.push(c),
+                }
+            };
+            (out, &v[end..])
+        };
+        let rest = rest.trim_start();
+        (rest.is_empty() || rest.starts_with('#')).then_some(value)
+    }
+
     impl Crate {
         /// The package at `dir`: its `Cargo.toml`'s `[package] name`, and
         /// its `[lib] name` if it renames the library.
         ///
-        /// **Read as TOML** (M94/T94.24, R-h-close-45). It took the first
-        /// `name =` line after `[package]` and stripped only `"`, so a
-        /// literal string (`'app'`) or a trailing comment reached cargo as
-        /// a package name it refused, and every build failed; and the
-        /// library was named after the package, so a renamed `[lib]` built
-        /// and was answered `Built` for a file cargo never wrote.
+        /// **Read as TOML writes the two keys** (M94/T94.24,
+        /// R-h-close-45). It took the first `name =` line after
+        /// `[package]` and stripped only `"`, so a literal string
+        /// (`'app'`) or a trailing comment reached cargo as a package name
+        /// it refused, and every build failed; and the library was named
+        /// after the package, so a renamed `[lib]` built and was answered
+        /// `Built` for a file cargo never wrote. [`manifest_names`] reads
+        /// both kinds of string, escapes and comments; it is not a whole
+        /// TOML parser, because the `toml` crate as a dependency of this
+        /// crate moved its ABI stamp's lock hash (plan §6, R-h-close-45).
         pub fn at(dir: &Path, features: &str, release: bool, target_dir: PathBuf) -> Result<Crate, String> {
             let manifest = dir.join("Cargo.toml");
             let text = std::fs::read_to_string(&manifest).map_err(|e| format!("{}: {e}", manifest.display()))?;
-            let doc: toml::Table = text.parse().map_err(|e| format!("{}: {e}", manifest.display()))?;
-            let name_in = |table: &str| doc.get(table).and_then(|t| t.get("name")).and_then(|n| n.as_str()).map(str::to_string);
-            let name = name_in("package").ok_or_else(|| format!("{}: no [package] name", manifest.display()))?;
-            let lib = name_in("lib").unwrap_or_else(|| name.replace('-', "_"));
+            let (name, lib) = manifest_names(&text).map_err(|e| format!("{}: {e}", manifest.display()))?;
+            let name = name.ok_or_else(|| format!("{}: no [package] name", manifest.display()))?;
+            let lib = lib.unwrap_or_else(|| name.replace('-', "_"));
             Ok(Crate { manifest, name, lib, features: features.to_string(), release, target_dir })
         }
 
