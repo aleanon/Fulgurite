@@ -10,7 +10,8 @@
 > **M94 DONE 2026-12-02. M94d: `just ci-verify 1a873d9f` green** (38
 > steps, 0 failed, 0 skipped). Its round filed R-h-close-35..58; all are
 > fixed but R-h-close-35 (`measured`: the clip-context fix fired its kill
-> rule, +0.33% of a `grid` frame; the patch is kept for the owner). The
+> rule, +0.33% of a `grid` frame; the patch is kept for the owner; **shipped
+> in M95/T95.28, `17898440`, on the owner's word**). The
 > run before, at `06883efb`, failed `thumb` (the device parity pin, 11 to
 > 12 tests) and `selftest` (the m94 heading plant's expectation), both
 > stale expectations, fixed one commit each. The ledger: 103 rows, 99
@@ -65,7 +66,8 @@ paint-only firmware's headline, 1.15% off; one M94 commit moved it
 (`994cfc8e`, +48 B), and the headline is re-recorded with that
 attribution (`c5768bcc`). R-h-embedded-1 is `measured`, its gate waiting
 on an owner decision, since D3's gate would be red on the fixture's own
-tree and the plan names no fix (§6). R-h-platform-2 stays open (no Mac). Fourteen findings
+tree and the plan names no fix (§6); **decided and gated in M95/T95.29,
+`0ef12425`**, on a 100-node tree. R-h-platform-2 stays open (no Mac). Fourteen findings
 fixed, one commit each, each red first, and five found on the way
 (R-h-close-30..34), the panic screen's among them built on a recommended
 answer the owner has not given (D7, `b39d04b3`, revertible alone).
@@ -914,7 +916,7 @@ Each task records here where the plan was wrong.
 | R-h-gates-3 | S3 | T94.15 | fixed | `92a74ce0`, and `2d07955e` for the one caller that grepped the wrapper's own line; 13 lines, held by `check_filtered_tests.sh` |
 | R-h-gates-4 | S4 | T94.1 | fixed | `4761ead1`; pinned by a `NumberInput`'s blur commit (§6) |
 | R-h-gates-5 | S4 | T94.16 | fixed | `5e9e55c1`; absent entries too |
-| R-h-embedded-1 | S3 | T94.23 | measured | not gated, owner to decide; D3's gate would be red on the fixture's own tree, 3,384 B against 2,703 B scaled (125%), and the plan names no fix: an owner decision (§6) |
+| R-h-embedded-1 | S3 | T94.23 | fixed | `0ef12425` (M95/T95.29, on the owner's decision: judged on a 100-node tree, not scaled): 23,992 B on the target against 24,576, asserted at compile time and judged by `just stack`; was `measured`, D3's scaled gate red on the fixture's own tree (3,384 B against 2,703 B, 125%) |
 | R-h-embedded-2 | S3 | T94.23 | fixed | `4eb556b8`; D4, `fulgurite::assert_stack_budget!` |
 | R-h-embedded-3 | S3 | T94.23 | fixed | `e8c40cec`; the book cites, no gate (§6) |
 | R-h-embedded-4 | S3 | T94.23 | fixed | `27d5d417`; held by `check_book_tiers.sh` |
@@ -953,7 +955,7 @@ Each task records here where the plan was wrong.
 | R-h-close-32 | S3 | T94.23 | fixed | `5295bd45`; found by M94c's second batch, filed in `4a9726c4`; the edge tests take the committed face, the session case the requirement (§6) |
 | R-h-close-33 | S4 | T94.23 | fixed | `c47bdd40`; found by M94c's second batch, filed in `b733260f`; dated, and `firmware-delta` cited for today's size |
 | R-h-close-34 | S3 | T94.20 | fixed | `d708505c`; found by M94c's second batch, filed in `342846a6` |
-| R-h-close-35 | S2 | T94.24 | measured | M94d b1; the fix is built and green (the clip context signed into every recorded command, 0 of 2,000 sessions on both strategies, from 7 and 141) and fires the kill rule: `retain` +2.10% and `grid` +0.33% of instructions against spreads of 5,003 and 23,194; not committed, kept as `target/review-probes/m94d-retain/fix-r-h-close-35.patch`; owner to decide (§6) |
+| R-h-close-35 | S2 | T94.24 | fixed | `17898440` (M95/T95.28, shipped on the owner's word over its kill rule): against a placement control `retain` +2.44% and `grid` +0.32% of instructions (§6, T94.24); 0 px in the four cases and 0 of 2,000 sessions on both strategies, from 7 and 141; was `measured` |
 | R-h-close-36 | S3 | T94.24 | fixed | `7af004dd`; M94d b1; the bare-rect source grown to whole pixels; 13 and 15 of 2,000 sessions to 0 (§6) |
 | R-h-close-37 | S3 | T94.24 | fixed | `7572c082`; M94d b2; strings, integers and the method name as Rust literals; an export of every C0 control and a u64 compiled and replayed |
 | R-h-close-38 | S4 | T94.24 | fixed | `6f00ddcd`; M94d b2; the uniform section's empty count too |

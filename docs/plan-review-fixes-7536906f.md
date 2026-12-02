@@ -9,8 +9,11 @@
 > (`056bc2a3`, alone, per Q1) and **landed on `just ci-verify deadec0e`
 > green** (38 steps, 0 failed, 0 skipped), 2026-12-02. **T95.1–T95.4 are
 > built** (2026-12-02, `d7a04727`..`8e0466ca`): five findings fixed, and
-> three more filed and fixed by T95.4's sibling sweep (R-i-close-1 to -3);
-> M95a's `just ci-verify` is still owed.
+> three more filed and fixed by T95.4's sibling sweep (R-i-close-1 to -3).
+> **T95.5–T95.7, T95.28 and T95.29 are built** (2026-12-02,
+> `e4c5315b`..`0ef12425`): eight findings fixed, three more filed and
+> fixed (R-i-close-4 to -6), and M94's two decided leftovers shipped.
+> **M95a is built and awaits its `just ci-verify`.**
 
 ## 0. Where it stands
 
@@ -314,6 +317,44 @@ honouring its styled size — each recommended as built). R-g-close-55
   the low handle active moves that handle, so the gate activates the high
   handle first.
 
+- **T95.5 (R-i-text-2): the field keeps its value, not its text.** Of the
+  finding's two fixes (keep the value, or round it to the text) the first
+  was taken: `typed` reads the stored value while the text is the one
+  `set_value` wrote, so Enter, a blur and a step from an untouched field
+  all keep 1.234. A user who retypes exactly the shown "1.23" over it
+  keeps 1.234 too; that is the one case the two fixes differ on.
+- **T95.5 (R-i-text-7): the image scanner had a twin.** A link inside an
+  image's name stalled the link cursor the same way, and `link_target`
+  answers by the same scanner, so both now take one walk.
+- **T95.5's extra items were all red**, and each is filed: a refused
+  bounded edit deleted the selection (R-i-close-4; the fix is a required
+  `TextBuffer::room`, an API break, +84 B on `firmware_interactive`), a
+  `TextArea`'s Up and Down were dead under the block stand-in
+  (R-i-close-5), and `app.retry` left modifiers stale (R-i-close-6),
+  shown headlessly on a `Local` session driven as the window drives one,
+  with no window opened. Seen and not filed: under the stand-in a
+  `TextArea` has no cluster to place its caret by either, so the caret
+  is painted at the box's origin on any line.
+- **T95.6 (R-i-style-1): the stand-in hid the layout half.** The block
+  measurer lays a negative font size out as nothing, so the end-to-end
+  showing runs under the pinned face, where the shell's measurer answered
+  about 1.8e19 px. `border-radius`, the last `Takes::Px` user, holds: a
+  radius at or below 0 draws square corners, which is what it says.
+- **T95.28: the patch applied unchanged, its test did not.** T94.24 had
+  since committed `retain_property.rs` with clips off (R-h-close-36), so
+  the clip cases were merged into it, and a sweep of glass under moving
+  clips was added (8 and 91 of 2,000 sessions red before, 0 after). The
+  placement control moved `retain` by -0.33% on its own, so the fix reads
+  +2.44% against it where it read +2.10% against the bare base; `grid`
+  +0.32% either way. `firmware_partial` +380 B, partial-update stack
+  +24 B.
+- **T95.29: the 100-node tree fits, with 584 B to spare.** A form of nine
+  rows of ten alloc-free controls, one `TextInput<InlineText<64>>` among
+  them, is 23,992 B on the target: 3,992 B of structs and 20,000 of state
+  and style. The `const` assert is the gate and cannot print, so `fwq`
+  prints the figure and `just stack` judges it too, against the row's own
+  24,576.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -324,16 +365,16 @@ honouring its styled size — each recommended as built). R-g-close-55
 | R-i-frame-3 | S3 | T95.10 | open | |
 | R-i-frame-4 | S3 | T95.10 | open | |
 | R-i-frame-5 | S3 | T95.10 | open | |
-| R-i-style-1 | S3 | T95.6 | open | |
-| R-i-style-2 | S3 | T95.6 | open | |
+| R-i-style-1 | S3 | T95.6 | fixed | `7f3e92ac`; refused at lowering and repaired in the core |
+| R-i-style-2 | S3 | T95.6 | fixed | `9e167862` |
 | R-i-style-3 | S4 | T95.19 | open | |
 | R-i-text-1 | S0 | T95.0 | fixed | Q1; `056bc2a3` |
-| R-i-text-2 | S3 | T95.5 | open | |
-| R-i-text-3 | S3 | T95.5 | open | |
-| R-i-text-4 | S3 | T95.5 | open | Q6 |
-| R-i-text-5 | S3 | T95.5 | open | |
+| R-i-text-2 | S3 | T95.5 | fixed | `e4c5315b` |
+| R-i-text-3 | S3 | T95.5 | fixed | `793b98f4` |
+| R-i-text-4 | S3 | T95.5 | fixed | Q6; `8d932296` |
+| R-i-text-5 | S3 | T95.5 | fixed | `6ef42f97` |
 | R-i-text-6 | S3 | T95.26 | open | kill rule |
-| R-i-text-7 | S4 | T95.5 | open | |
+| R-i-text-7 | S4 | T95.5 | fixed | `ce6eb35e`; its link twin fixed with it |
 | R-i-widgets-1 | S2 | T95.9 | open | |
 | R-i-widgets-2 | S3 | T95.9 | open | |
 | R-i-widgets-3 | S3 | T95.22 | open | kill rule |
@@ -356,7 +397,7 @@ honouring its styled size — each recommended as built). R-g-close-55
 | R-i-agent-2 | S3 | T95.18 | open | |
 | R-i-agent-3 | S3 | T95.18 | open | |
 | R-i-agent-4 | S3 | T95.18 | open | reopens R-h-agent-2 in part |
-| R-i-agent-5 | S4 | T95.7 | open | |
+| R-i-agent-5 | S4 | T95.7 | fixed | `6bd12c3c` |
 | R-i-gates-1 | S3 | T95.12 | open | Q4 |
 | R-i-gates-2 | S3 | T95.13 | open | |
 | R-i-gates-3 | S3 | T95.14 | open | Q5 |
@@ -372,7 +413,7 @@ honouring its styled size — each recommended as built). R-g-close-55
 | R-i-close-1 | S3 | T95.4 | fixed | `f1e21512`; R-i-critic-1's sibling |
 | R-i-close-2 | S3 | T95.4 | fixed | `026c85b1`; R-i-critic-1's sibling |
 | R-i-close-3 | S3 | T95.4 | fixed | `8e0466ca`; R-i-critic-1's sibling |
-| R-i-close-4 | S3 | T95.5 | open | found building T95.5 |
-| R-i-close-5 | S3 | T95.5 | open | seen building T95.4 (§6) |
-| R-i-close-6 | S3 | T95.5 | open | seen building T95.1 (§6) |
+| R-i-close-4 | S3 | T95.5 | fixed | `febc6050`; found building T95.5 |
+| R-i-close-5 | S3 | T95.5 | fixed | `01b51c24`; seen building T95.4 (§6) |
+| R-i-close-6 | S3 | T95.5 | fixed | `e1af98e1`; seen building T95.1 (§6) |
 <!-- ledger:end -->
