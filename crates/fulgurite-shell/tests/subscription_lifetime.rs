@@ -27,6 +27,8 @@ struct Ui {
 const SUB: u64 = 2;
 /// A kind `job_for` has no job for.
 const NOJOB: u64 = 9;
+/// A subscription whose body ignores its stop until the test lets it go.
+const HELD: u64 = 3;
 /// The `failed` message for `NotStarted`.
 const NOT_STARTED: u64 = 1000;
 
@@ -44,6 +46,18 @@ impl Spawner<u64> for Keep {
 }
 
 fn idle(_d: Descriptor, _tx: &fulgurite::inbox::Sender<u64>) {}
+
+/// `HELD`'s gate: its body waits on this receiver, ignoring its stop,
+/// until the test drops the sender. Only the one test that declares
+/// `HELD` installs it.
+static GATE: Mutex<Option<std::sync::mpsc::Receiver<()>>> = Mutex::new(None);
+
+fn held(_d: Descriptor, _tx: &fulgurite::inbox::Sender<u64>) {
+    let rx = GATE.lock().unwrap().take();
+    if let Some(rx) = rx {
+        while rx.recv().is_ok() {}
+    }
+}
 
 #[derive(Default)]
 struct Subscribed {
@@ -79,6 +93,7 @@ impl App for Subscribed {
     fn job_for(d: Descriptor) -> Option<JobFn<u64>> {
         match d.kind {
             SUB => Some(idle as JobFn<u64>),
+            HELD => Some(held as JobFn<u64>),
             _ => None,
         }
     }
@@ -156,4 +171,56 @@ fn a_subscription_declared_before_a_spawner_starts_once_one_is_installed() {
     assert_eq!(spawned, 1, "a subscription declared before the spawner was never started once one was installed");
     assert_eq!(h.subscriptions_running(), 1);
     assert_eq!(h.subscription_counts(), (1, 0));
+}
+
+/// **A subscription refused at the long cap is not running**
+/// (R-h-close-40). `Threads` refuses a long job past `long_cap` and says
+/// so (`NotStarted`); a body that ignores its stop keeps its slot after
+/// it is un-declared, so the next subscription is refused. The diff had
+/// already listed it, so the host reported it running for as long as it
+/// was declared while nothing delivered. The order is set up, not timed:
+/// `Threads` reserves the slot inside `spawn`, so the refusal is
+/// synchronous whether or not `HELD`'s thread has begun.
+///
+/// And its sibling: a subscription whose body returned delivers nothing
+/// more, and is not running either.
+#[test]
+fn a_subscription_refused_at_the_long_cap_is_not_running() {
+    let (gate, rx) = std::sync::mpsc::channel::<()>();
+    *GATE.lock().unwrap() = Some(rx);
+    let mut h: Host<Subscribed, Rebuild> = Host::new(Subscribed::default(), 100, 50);
+    h.set_spawner(Box::new(fulgurite::spawn::Threads::new(1, 1)));
+    h.app.subs.declare(HELD, 0);
+    h.pump();
+    println!("HELD 0 declared: subscriptions_running {} (want 1)", h.subscriptions_running());
+    assert_eq!(h.subscriptions_running(), 1, "accept: a subscription whose body runs is running");
+
+    // Un-declare it (its body ignores the stop, so it keeps the one
+    // slot) and declare another: refused at the cap.
+    h.app.subs.clear();
+    h.app.subs.declare(SUB, 1);
+    h.pump();
+    h.pump();
+    let refused = h.app.landed.iter().filter(|m| **m == NOT_STARTED).count();
+    println!(
+        "SUB 1 declared at the cap: NotStarted {refused} (want 1), subscriptions_running {} (want 0), started/stopped {:?}",
+        h.subscriptions_running(),
+        h.subscription_counts()
+    );
+    assert_eq!(refused, 1, "setup: the second subscription was refused at the long cap");
+    assert_eq!(h.subscriptions_running(), 0, "a subscription refused at the long cap is reported running");
+    drop(gate);
+
+    // The sibling: a body that returned. `Keep` holds the sender; dropping
+    // it is the body returning.
+    let k: Kept = Arc::default();
+    let mut h: Host<Subscribed, Rebuild> = Host::new(Subscribed::default(), 100, 50);
+    h.set_spawner(Box::new(Keep(k.clone())));
+    h.app.subs.declare(SUB, 0);
+    h.pump();
+    assert_eq!(h.subscriptions_running(), 1, "accept: a subscription whose sender is live is running");
+    k.lock().unwrap().clear();
+    h.pump();
+    println!("SUB 0's body returned: subscriptions_running {} (want 0)", h.subscriptions_running());
+    assert_eq!(h.subscriptions_running(), 0, "a subscription whose body returned is reported running");
 }

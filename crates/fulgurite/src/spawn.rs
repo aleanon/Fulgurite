@@ -524,6 +524,15 @@ impl<M> Ledger<M> {
             .map(|(d, _)| *d)
     }
 
+    /// Whether a listed job described by `desc` may still deliver
+    /// ([`JobTrack::is_running`](crate::inbox::JobTrack::is_running)) --
+    /// M94/T94.24, R-h-close-40. A job a spawner refused, or whose body
+    /// returned, is listed until its last result is drained and is not
+    /// running.
+    pub fn is_running(&self, desc: Descriptor) -> bool {
+        self.entries.iter().any(|(d, t)| *d == desc && t.is_running())
+    }
+
     /// Tell every listed job described by `desc` to stop
     /// ([`JobTrack::stop`](crate::inbox::JobTrack::stop)) — M84/T84.7.
     /// Returns how many were told.

@@ -1882,8 +1882,20 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// **And none counted here lacks a job** (M94/T94.24, R-h-close-41):
     /// a declared subscription whose kind `job_for` does not know, or
     /// that no spawner started, is declared and not running.
+    ///
+    /// **Nor one whose job cannot deliver** (R-h-close-40): a spawner
+    /// that refused it ([`Threads`](fulgurite::spawn::Threads) at its
+    /// `long_cap`, reported to the application as `NotStarted`), or a
+    /// body that returned. Such a subscription is not restarted while it
+    /// stays declared -- the diff starts what *appears* -- so an
+    /// application that wants it again un-declares it for a frame. Read
+    /// from the ledger ([`fulgurite::spawn::Ledger::is_running`]), so it
+    /// holds under any spawner.
     pub fn subscriptions_running(&self) -> usize {
-        self.running.len() - self.unstarted.len()
+        self.running
+            .iter()
+            .filter(|r| self.ledger.is_running(fulgurite::deferred::Descriptor { kind: r.0, step: 0, payload: r.1 }))
+            .count()
     }
 
     /// **What `ui.waitSettled` waits on** — M48/T48.2: [`Host::in_flight`]

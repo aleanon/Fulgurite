@@ -267,6 +267,14 @@ impl<M> JobTrack<M> {
         self.stop.load(Ordering::Acquire)
     }
 
+    /// Whether the job may still deliver: its owning sender is not
+    /// dropped (the body has not returned, and no spawner refused it) and
+    /// the host has not told it to stop -- M94/T94.24, R-h-close-40.
+    /// What `Host::subscriptions_running` counts.
+    pub fn is_running(&self) -> bool {
+        !self.finished.load(Ordering::Acquire) && !self.is_stopped()
+    }
+
     /// The inbox epoch this job was spawned at (M28/T28.8). A job whose
     /// epoch is not the inbox's current one was cancelled: everything it
     /// sends is dropped at the drain, and a reload does not carry it
