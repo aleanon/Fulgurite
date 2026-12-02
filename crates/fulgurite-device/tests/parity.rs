@@ -16,7 +16,9 @@
 //!   core's own test tries (`raster::tests`). So the bound here is 0 too,
 //!   and the measurement is printed beside it. A scene that ever finds
 //!   the root's level is the place to argue a bound of 1; anything more
-//!   is the kernels no longer being one function.
+//!   is the kernels no longer being one function. *Random commands are
+//!   that place* (M94d, R-h-close-51): `random_single_commands_are_the_desktops_bytes`
+//!   finds it on 7 of 30,000 lists, and holds them to one level.
 //!
 //! And a band is a band: the same paint into bands of 1, 7 and every row
 //! must be the same pixels, to the byte, or a frame would depend on how
@@ -538,4 +540,128 @@ fn an_aligned_run_is_drawn_as_the_desktop_draws_it() {
     println!("aligned runs: the band's own blit differs from the desktop canvas by {d_desk} px (bound 0, largest {lv} levels) and from a band over a TextPaint by {d_chunk} px (bound 0)");
     assert_eq!(d_desk, 0, "the device's aligned baked text is not the desktop's");
     assert_eq!(d_chunk, 0, "a band's two text paths align differently");
+}
+
+/// **Random single commands, the two canvases** (M94d, R-h-close-51): the
+/// scenes above are chosen, and the bound 0 held only for them. A
+/// shadow's alpha had a hard step where its distance reaches -1 (inside
+/// the shape: full alpha, then nothing), and the distance came through
+/// each canvas's own square root, so at an exact tie one canvas drew a
+/// whole shadow row and the other none: seed 28,006, a half-pixel edge
+/// with a radius that puts pixel centres exactly one unit in, 37 px by
+/// 124 levels on row 25. A shadow takes the root IEEE rounds on every
+/// canvas now (`raster::Math::sqrt_rounded`); with the device's put back
+/// to `num::sqrt`, seed 28,006 is the one list past a level again.
+///
+/// The review's random-list probe, ported: a fixed xorshift seed per list, the
+/// same draw, 64 x 48, page white, `Damage::All`, through the desktop
+/// canvas and a whole-frame `Band<Rgba8>` as a `Renderer`. Every list in
+/// `1..=LISTS`, the review's two seeds among them. The bound is the module's:
+/// **one level**, the two roots rounding a coverage to neighbouring bytes
+/// at an antialiased edge (7 of the 30,000 lists, measured 2026-12-02: rounded rects, rings and
+/// a line; no shadow);
+/// the lists past it are printed beside their bound, 0.
+#[cfg(all(feature = "shadow", feature = "line", feature = "image"))]
+#[test]
+fn random_single_commands_are_the_desktops_bytes() {
+    use fulgurite::desc::Point;
+    use fulgurite::display::{Cmd, ImageId};
+    use fulgurite_shell::image::ImageStore;
+
+    // Past the review's shadow tie (seed 28,006) and its sub-pixel line
+    // (28,676, R-h-close-52's), which this range holds.
+    const LISTS: u64 = 30_000;
+
+    struct Rng(u64);
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0
+        }
+        fn f(&mut self, lo: f32, hi: f32) -> f32 {
+            lo + (self.next() % 100_000) as f32 / 100_000.0 * (hi - lo)
+        }
+        fn q(&mut self, lo: f32, hi: f32) -> f32 {
+            (self.f(lo, hi) * 4.0).round() / 4.0 + if self.next().is_multiple_of(3) { 0.3 } else { 0.0 }
+        }
+        fn c(&mut self) -> Color {
+            let a = [64u8, 128, 200, 255][(self.next() % 4) as usize];
+            Color((self.next() % 256) as u8, (self.next() % 256) as u8, (self.next() % 256) as u8, a)
+        }
+        fn rect(&mut self, w: f32, h: f32) -> [f32; 4] {
+            let (x0, y0) = (self.q(-10.0, w), self.q(-10.0, h));
+            [x0, y0, x0 + self.q(0.5, w), y0 + self.q(0.5, h)]
+        }
+    }
+
+    let (w, h) = (64u32, 48u32);
+    let (wf, hf) = (w as f32, h as f32);
+    let mut store = ImageStore::new();
+    let px: Vec<u8> = (0..7 * 5 * 4).map(|i| (i * 37 % 256) as u8).collect();
+    store.insert(ImageId(1), 7, 5, vec![px]);
+    let page = Color(255, 255, 255, 255);
+    let names = ["rect", "rounded", "stroked", "shadow", "line", "image", "rect"];
+    let (mut differing, mut past, mut worst, mut first) = ([0usize; 7], 0usize, 0u8, None);
+    for seed in 1..=LISTS {
+        let mut r = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+        let mut list = DisplayList::default();
+        let kind = (r.next() % 7) as usize;
+        let c = r.c();
+        let cmd = match kind {
+            0 => Cmd::Rect { rect: r.rect(wf, hf), color: c },
+            1 => Cmd::RoundedRect { rect: r.rect(wf, hf), color: c, radius: r.f(0.0, 30.0) },
+            2 => Cmd::StrokedRect { rect: r.rect(wf, hf), color: c, radius: r.f(0.0, 30.0), width: r.f(0.1, 10.0) },
+            3 => Cmd::Shadow { rect: r.rect(wf, hf), color: c, radius: r.f(0.0, 20.0), spread: r.f(0.5, 20.0) },
+            4 => Cmd::Line {
+                a: Point { x: r.q(-10.0, 70.0), y: r.q(-10.0, 50.0) },
+                b: Point { x: r.q(-10.0, 70.0), y: r.q(-10.0, 50.0) },
+                width: r.f(0.1, 8.0),
+                color: c,
+            },
+            5 => Cmd::Image { rect: r.rect(wf, hf), id: ImageId(1), tint: c, frame: 0 },
+            _ => Cmd::Rect { rect: r.rect(wf, hf), color: c },
+        };
+        if r.next().is_multiple_of(2) {
+            list.cmds.push(Cmd::PushClip { rect: r.rect(wf, hf) });
+        }
+        list.cmds.push(cmd);
+        let mut cv = Canvas::new(w, h);
+        cv.images = Some(Box::new(store.clone()));
+        cv.clear(page);
+        cv.render_within(&list, [0.0, 0.0, wf, hf]);
+        let mut rows = vec![Rgba8([0; 4]); (w * h) as usize];
+        let mut nt = NoText;
+        {
+            let mut band = Band::new(&mut rows, w, 0, &mut nt).with_images(&store);
+            band.render_scene(Scene { damage: Damage::All, page: Some(page), ..Scene::whole(&list, w, h) });
+        }
+        let (mut n, mut level) = (0, 0u8);
+        for (i, p) in rows.iter().enumerate() {
+            let d = (0..3).map(|k| cv.pixels[i * 4 + k].abs_diff(p.0[k])).max().unwrap_or(0);
+            if d > 0 {
+                n += 1;
+                level = level.max(d);
+            }
+        }
+        if n > 0 {
+            differing[kind] += 1;
+            worst = worst.max(level);
+        }
+        if level > 1 {
+            past += 1;
+            let case = format!("seed {seed}: {n} px by {level} levels: {:?}", list.cmds);
+            println!("  {case}");
+            first.get_or_insert(case);
+        }
+    }
+    let total: usize = differing.iter().sum();
+    let per: Vec<String> = names.iter().zip(differing).map(|(k, n)| format!("{k} {n}")).collect();
+    println!(
+        "{LISTS} lists: {past} differ from the desktop canvas by more than one level (bound 0); \
+         {total} differ at all, worst {worst} level(s); per kind: {}",
+        per.join(", ")
+    );
+    assert_eq!(past, 0, "the device band is past a level from the desktop's bytes: first {}", first.unwrap_or_default());
 }

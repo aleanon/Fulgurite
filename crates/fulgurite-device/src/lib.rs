@@ -52,16 +52,23 @@
 //! own rows; and a gradient's axis needs `cos` and `sin`, which the core
 //! has only with `std`.
 //!
-//! # The same pixels as the desktop, to a level at a corner
+//! # The same pixels as the desktop, to a level at an antialiased edge
 //!
 //! The arithmetic is the core's (`fulgurite::raster`), which the shell's
 //! canvas uses too: which pixels a rect covers, the clip stack, the
 //! rounded box's distance, the blend. One thing differs. A square root is
 //! not in `core`, so this crate takes the core's own, which is an
 //! approximation, **on a host as on a device**: a host test sees a
-//! device's pixels to the byte, and an antialiased corner can differ from
-//! the desktop's by one level of coverage. `tests/parity.rs` prints that
-//! difference beside its bound.
+//! device's pixels to the byte, and an antialiased edge (a corner, a
+//! ring, a shadow's falloff, a line) can differ from the desktop's by one
+//! level of coverage. Nothing may decide more than that on the
+//! approximate root: a shadow's step one unit inside its shape did, and
+//! a tie drew a whole row on one canvas and none on the other (M94d,
+//! R-h-close-51). A shadow takes the root IEEE rounds
+//! (`Math::sqrt_rounded`), the desktop's to the bit, so a band's shadow
+//! is the desktop's bytes. `tests/parity.rs` prints the difference
+//! beside its bound, on chosen scenes (0) and on 30,000 random commands
+//! (one level).
 //!
 //! # The destination is opaque
 //!

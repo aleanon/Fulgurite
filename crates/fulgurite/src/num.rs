@@ -175,6 +175,53 @@ pub fn sqrt(x: f32) -> f32 {
     y
 }
 
+/// The square root **rounded as IEEE 754 rounds it**, which is
+/// `f32::sqrt`'s answer to the bit (M94d, R-h-close-51).
+///
+/// [`sqrt`] is within an ulp or a few of it, which moves a coverage by a
+/// level at most; this is for a decision with a hard step in it, where a
+/// tie on the two roots' opposite sides is a whole row of pixels
+/// (`raster::shadow_alpha`). From [`sqrt`]'s answer it steps to the float
+/// nearest the true root, testing the midpoint between neighbours in
+/// `f64`: a sum of two `f32`s and its square are exact there, and the
+/// root of an `f32` is never on a midpoint, so the test cannot tie. A
+/// target without an `f64` unit pays for the emulation, and only where
+/// this is called.
+pub fn sqrt_rounded(x: f32) -> f32 {
+    if x > 0.0 && x < f32::MIN_POSITIVE {
+        // A subnormal, where `sqrt`'s seed is far off: scaled by 2^24
+        // into the normal range and its root by 2^-12 back, both exact.
+        return sqrt_rounded(x * 16_777_216.0) * (1.0 / 4096.0);
+    }
+    let mut y = sqrt(x);
+    if !(y > 0.0 && y < f32::INFINITY) {
+        // NaN, both zeroes and +inf are `sqrt`'s, which are `f32::sqrt`'s.
+        return y;
+    }
+    let xd = x as f64;
+    let mid = |a: f32, b: f32| (a as f64 + b as f64) * 0.5;
+    // Bounded: `sqrt` is within 1e-6 relative, about eight ulps.
+    for _ in 0..32 {
+        let below = f32::from_bits(y.to_bits() - 1);
+        let m = mid(y, below);
+        if m * m > xd {
+            y = below;
+        } else {
+            break;
+        }
+    }
+    for _ in 0..32 {
+        let above = f32::from_bits(y.to_bits() + 1);
+        let m = mid(y, above);
+        if m * m < xd {
+            y = above;
+        } else {
+            break;
+        }
+    }
+    y
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -303,6 +350,36 @@ mod tests {
         for (x, want) in [(0.0f32, 0.0f32), (1.0, 1.0), (4.0, 2.0), (2.25, 1.5)] {
             assert!((sqrt(x) - want).abs() < 1e-6, "sqrt({x})");
         }
+    }
+
+    /// **`sqrt_rounded` is `f32::sqrt` to the bit** -- M94d,
+    /// R-h-close-51. Every 4,099th bit pattern from the smallest
+    /// subnormal to the largest finite, and the special values; the
+    /// differing count is printed beside its bound. `sqrt` itself differs
+    /// on most of them, which is the setup: the sweep holds roots the
+    /// approximation does not round as IEEE does.
+    #[test]
+    fn sqrt_rounded_is_std_to_the_bit() {
+        let (mut n, mut wrong, mut approx_off) = (0u32, 0u32, 0u32);
+        let mut bits = 1u32;
+        while bits < 0x7f80_0000 {
+            let x = f32::from_bits(bits);
+            n += 1;
+            if sqrt_rounded(x).to_bits() != x.sqrt().to_bits() {
+                wrong += 1;
+            }
+            if sqrt(x).to_bits() != x.sqrt().to_bits() {
+                approx_off += 1;
+            }
+            bits += 4099;
+        }
+        std::println!("sqrt_rounded: {n} values, {wrong} differ from f32::sqrt (bound 0); `sqrt` differs on {approx_off}");
+        assert!(approx_off > 0, "setup: `sqrt` agreed everywhere, so the sweep could not show rounding");
+        assert_eq!(wrong, 0);
+        for x in [0.0f32, -0.0, 1.0, 4.0, f32::INFINITY, f32::MAX, f32::from_bits(1)] {
+            assert_eq!(sqrt_rounded(x).to_bits(), x.sqrt().to_bits(), "sqrt_rounded({x:e})");
+        }
+        assert!(sqrt_rounded(f32::NAN).is_nan() && sqrt_rounded(-1.0).is_nan());
     }
 
     #[test]

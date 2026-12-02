@@ -1040,7 +1040,18 @@ under the crate's `alloc` feature. Where building differs:
   pixels of radii 1 to 64 the core's own test tries, the core's root
   and the standard library's round a coverage to the same byte. So the
   parity bound is 0, not a level, and "the kernels are not the same
-  function" is what any difference would mean.
+  function" is what any difference would mean. *(Corrected 2026-12-02,
+  M94d, R-h-close-51: it does show off those scenes. Over 30,000 random
+  single commands, 7 lists differ by one level -- rounded rects, rings,
+  a line -- and the review found a shadow whose hard step at one unit
+  inside the shape was decided on the rooted distance, so an exact tie
+  drew a whole row on one canvas and none on the other, 124 levels. A
+  shadow's root is the one IEEE rounds on every canvas now
+  (`Math::sqrt_rounded`; on the desktop that is `f32::sqrt`, so its code
+  did not change, where every root-free form of the test cost 3.6% to
+  5.6% of a shadowed frame), and the random gate's bound is one level,
+  `fulgurite-device/tests/parity.rs::random_single_commands_are_the_desktops_bytes`.
+  The chosen scenes still read 0.)*
 - **The kernels are generic over three functions, not one.** `floor`
   and `ceil` are not in `core` either, so a kernel takes a `Math`
   (`floor`, `ceil`, `sqrt`): the shell's is the standard library's, the

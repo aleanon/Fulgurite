@@ -20,10 +20,13 @@
 //! [`Soft`], this crate's own [`num`](crate::num). `floor` and `ceil` are
 //! selections and agree exactly. **`sqrt` need not**: `num::sqrt` is an
 //! approximation, so the two rasterisers could round a coverage to
-//! different bytes at an antialiased corner, and nowhere else. Measured,
-//! they do not (this module's tests, and `fulgurite-device`'s parity
-//! test). The device canvas takes `Soft` on the host too, so a host test
-//! sees a device's pixels to the byte whatever the root does.
+//! different bytes at an antialiased edge, by a level: on 7 of 30,000
+//! random commands (`fulgurite-device`'s parity test), and on none of this
+//! module's corner pixels. A decision with a hard step takes
+//! [`Math::sqrt_rounded`] instead, `f32::sqrt`'s answer to the bit, so it
+//! cannot fall on two sides of a tie (M94d, R-h-close-51). The device
+//! canvas takes `Soft` on the host too, so a host test sees a device's
+//! pixels to the byte whatever the root does.
 //!
 //! Every function is `#[inline]`: a rasteriser calls them per pixel from
 //! another crate, and a call left out of line there is what
@@ -36,6 +39,13 @@ pub trait Math {
     fn floor(x: f32) -> f32;
     fn ceil(x: f32) -> f32;
     fn sqrt(x: f32) -> f32;
+    /// The root rounded as IEEE 754 rounds it: `f32::sqrt`'s answer to
+    /// the bit. For a decision with a hard step in it, where [`Math::sqrt`]
+    /// being an ulp off puts a tie on the other side
+    /// ([`shadow_alpha`], M94d, R-h-close-51). **Required**, as the other
+    /// three are: a provided body answering `sqrt` would be wrong for
+    /// exactly the implementation that needs this.
+    fn sqrt_rounded(x: f32) -> f32;
 }
 
 /// [`Math`] from this crate's [`num`](crate::num): what a rasteriser
@@ -55,6 +65,10 @@ impl Math for Soft {
     #[inline]
     fn sqrt(x: f32) -> f32 {
         crate::num::sqrt(x)
+    }
+    #[inline]
+    fn sqrt_rounded(x: f32) -> f32 {
+        crate::num::sqrt_rounded(x)
     }
 }
 
@@ -151,8 +165,19 @@ pub fn corner_cov<M: Math>(dx: f32, dy: f32, rad: f32) -> f32 {
 #[inline]
 pub fn shadow_alpha<M: Math>(qx: f32, qy: f32, rad: f32, spread: f32, base: u8) -> u8 {
     let (ax, ay) = (qx.max(0.0), qy.max(0.0));
-    // Signed distance to a rounded rect (Quilez).
-    let d = M::sqrt(ax * ax + ay * ay) + qx.max(qy).min(0.0) - rad;
+    // Signed distance to a rounded rect (Quilez), through the root rounded
+    // as IEEE rounds it (M94d, R-h-close-51). Past one unit inside the
+    // shape the shadow is nothing, and short of it nearly full alpha, so a
+    // pixel centre on that line flips a whole row: through `M::sqrt` the
+    // desktop's root (`f32::sqrt`) and a device's (`num::sqrt`, an
+    // approximation) put an exact tie on opposite sides, and one canvas
+    // drew a shadow row the other did not, 124 levels apart
+    // (`fulgurite-device/tests/parity.rs`,
+    // `random_single_commands_are_the_desktops_bytes`). On the desktop
+    // `sqrt_rounded` is `f32::sqrt`, the code it ran before; every
+    // root-free form of the test cost the desktop 3.6% to 5.6% of a
+    // shadowed frame's instructions (`benches --bin raster_rows cards`).
+    let d = M::sqrt_rounded(ax * ax + ay * ay) + qx.max(qy).min(0.0) - rad;
     if d >= -1.0 {
         let t = 1.0 - (d / spread).clamp(0.0, 1.0);
         (base as f32 * t * t) as u8
@@ -305,6 +330,9 @@ mod tests {
             x.ceil()
         }
         fn sqrt(x: f32) -> f32 {
+            x.sqrt()
+        }
+        fn sqrt_rounded(x: f32) -> f32 {
             x.sqrt()
         }
     }

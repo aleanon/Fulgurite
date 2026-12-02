@@ -70,6 +70,11 @@ impl raster::Math for Std {
     fn sqrt(x: f32) -> f32 {
         x.sqrt()
     }
+    /// `f32::sqrt` is rounded as IEEE rounds it already.
+    #[inline]
+    fn sqrt_rounded(x: f32) -> f32 {
+        x.sqrt()
+    }
 }
 
 /// An RGBA8 pixel buffer.

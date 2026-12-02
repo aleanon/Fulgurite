@@ -2200,6 +2200,38 @@ fn a_run_ending_in_a_regions_first_pixel_is_redrawn_on_the_gpu() {
     }
 }
 
+/// **A shadow's inner step is decided alike on the GPU** (M94d,
+/// R-h-close-51). The shadow is nothing past one unit inside its shape and
+/// nearly full short of it, so a pixel centre on that line flips a whole
+/// row. Each backend decided it on a rooted distance, and the review's
+/// seed 28,006 (a half-pixel edge whose radius puts pixel centres exactly
+/// one unit in) put the device's and the desktop's roots on opposite sides
+/// of it. The device takes the root IEEE rounds now, as the desktop's
+/// `f32::sqrt` and the shader's are; the RTX 4070 agreed with the canvas
+/// on this seed before and after (worst 1). Printed against the shadow
+/// region's tolerance, 8 levels; with the shader's inner discard
+/// deleted it reads 1,224 px, worst 124.
+#[test]
+fn a_shadow_at_its_inner_step_agrees_across_backends() {
+    const SW: u32 = 64;
+    const SH: u32 = 48;
+    let Some(mut g) = gpu_sized(SW, SH) else { return };
+    let mut l = DisplayList::new();
+    l.cmds.push(Cmd::Shadow { rect: [5.8, 24.5, 69.1, 60.75], color: Color(104, 8, 98, 128), radius: 13.374, spread: 10.01288 });
+    let white = Color(255, 255, 255, 255);
+    let mut c = Canvas::new(SW, SH);
+    c.clear(white);
+    c.render_scene(Scene::whole(&l, SW, SH));
+    g.clear(white);
+    g.render_scene(Scene::whole(&l, SW, SH));
+    let gp = g.read_rgba();
+    let (over, worst) = region_over(&c.pixels, &gp, SW, [0, 0, SW, SH], 8);
+    let row25 = (0..SW).filter(|&x| c.pixels[((25 * SW + x) * 4) as usize] != 255).count();
+    println!("shadow at its inner step: canvas inks {row25} px of row 25; {over} px differ by more than 8 (bound 0), worst {worst}");
+    assert!(row25 > 0, "setup: the canvas drew no shadow on row 25, the step's row");
+    assert_eq!(over, 0, "the GPU and the canvas disagree at the shadow's step: {over} px, worst {worst}");
+}
+
 /// **A target past the device's texture limit is refused or clamped,
 /// never a panic** (M91/T91.67, R-wgpu-8). `make_target` made the target
 /// at whatever size it was asked, from `Gpu::on` and from `Gpu::resize`,
