@@ -274,6 +274,8 @@ it twice, and neither copy can be addressed on its own. A step means the
 part only has to be unique within its owner, and the owner is named by
 the `#[widget_id]` the application gave its own field. `W1011` reports
 only what a step cannot separate — two copies under the *same* owner.
+A `>` inside a `~` term is part of its text, so `~=x>0` is the label
+that shows "x>0"; a step is a `>` outside one (M94/T94.21).
 
 Three terms reach inside a virtualized list, and the others cannot.
 `#id`, a kind name, `@file:line` and a table index are matched against

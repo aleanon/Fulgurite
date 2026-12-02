@@ -59,9 +59,13 @@ struct Ui {
 const VIEW: Constraints = Constraints { min_w: 0.0, max_w: 200.0, min_h: 0.0, max_h: 200.0 };
 
 fn resolve(sel: &str) -> Value {
+    resolve_with(("one", "two"), sel)
+}
+
+fn resolve_with((first, second): (&'static str, &'static str), sel: &str) -> Value {
     let mut app = Ui::default();
-    app.first.mid.label.set("one");
-    app.second.mid.label.set("two");
+    app.first.mid.label.set(first);
+    app.second.mid.label.set(second);
     let styles = pass::default_styles(&app);
     let mut st = vec![NodeState::default(); Ui::NODE_COUNT];
     pass::layout(&mut app, &styles, &mut st, VIEW);
@@ -217,4 +221,24 @@ fn a_missing_inner_id_still_reports_its_nearest_misses() {
     assert_eq!(r["error"]["code"], -32001, "{r}");
     assert_eq!(msg.matches(sel).count(), 1, "{msg}");
     assert!(r["error"]["data"].to_string().contains("part-label"), "no nearest miss: {r}");
+}
+
+/// R-h-agent-4 (M94/T94.21): **a `>` inside a text term is text.** The
+/// step was split on the first `>` anywhere, so a label reading "x>0"
+/// could not be reached by what it shows: `~=x>0` became `~=x` stepping
+/// into `0`. A step is a `>` outside a `~` term; one in front of a term
+/// still is.
+#[test]
+fn a_greater_than_inside_a_text_term_is_text_not_a_step() {
+    for sel in ["~=x>0", "~x>", "~>0", "#first > ~=x>0", "#first>~=x>0"] {
+        let r = resolve_with(("x>0", "two"), sel);
+        assert!(r.get("error").is_none(), "`{sel}` did not reach the label showing \"x>0\": {r}");
+        assert_eq!(r["result"]["index"], 3, "`{sel}` resolved to {}", r["result"]["index"]);
+    }
+    // The other direction: a step is still a step, and a text term after
+    // one is searched inside its owner only.
+    let r = resolve_with(("x>0", "x>0 too"), "#second > ~x>0");
+    assert_eq!(r["result"]["index"], 6, "the step was dropped: {r}");
+    assert!(resolve_with(("x>0", "two"), "#second > ~=x>0").get("error").is_some(), "a step reached outside its owner");
+    assert!(resolve_with(("x>0", "two"), "#first >").get("error").is_some(), "an empty side is still refused");
 }

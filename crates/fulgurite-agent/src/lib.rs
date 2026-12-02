@@ -2982,6 +2982,27 @@ fn is_descendant(tree: &TreeRef, i: usize, j: usize) -> bool {
     false
 }
 
+/// The first descendant step in `selector`: a `>` that is not inside a
+/// text term (`~text` or `~=text`, which run to the next whitespace).
+/// A `>` that starts a word, or follows a step, is a step whatever comes
+/// after it, so `#a>~=x>0` is `#a` stepping into `~=x>0`.
+fn step_split(selector: &str) -> Option<(&str, &str)> {
+    let (mut word_start, mut in_text) = (true, false);
+    for (i, c) in selector.char_indices() {
+        if c.is_whitespace() {
+            (word_start, in_text) = (true, false);
+        } else if c == '>' && !in_text {
+            return Some((&selector[..i], &selector[i + 1..]));
+        } else {
+            if word_start && c == '~' {
+                in_text = true;
+            }
+            word_start = false;
+        }
+    }
+    None
+}
+
 fn resolve_one<'e>(ix: &'e Index<'_>, selector: &str) -> Result<&'e Entry, (i64, String, Value)> {
     // **`>` is a descendant step** — M27/T27.0's third landing.
     //
@@ -3000,7 +3021,12 @@ fn resolve_one<'e>(ix: &'e Index<'_>, selector: &str) -> Result<&'e Entry, (i64,
     //
     // `>` and not a space: a space already means "and", and changing
     // that would silently reinterpret every selector already written.
-    if let Some((head, tail)) = selector.split_once('>') {
+    //
+    // **A `>` inside a `~` term is text** (M94/T94.21, R-h-agent-4): the
+    // split was on the first `>` anywhere, so a label reading "x>0" could
+    // not be reached by what it shows. [`step_split`] finds the first `>`
+    // outside one.
+    if let Some((head, tail)) = step_split(selector) {
         // **Both sides, or refused** (M39/T39.6): an empty side used to
         // recurse into "empty selector", and the error was then garbled by
         // the substitution below.
