@@ -1319,8 +1319,12 @@ impl<R: Retention> Painter for Recording<'_, R> {
         h = fold(h, hash_bytes(uniforms));
         self.see(h, rect);
         // A bracket clips its fallback as a scope does (the rasterisers
-        // push its rect), so what it holds is signed under it.
-        self.clips.push(h);
+        // push its rect), so what it holds is signed under it -- **under
+        // its rect alone**, a clip's own hash: the uniforms say what the
+        // bracket draws, not where its fallback is cut, and a context that
+        // folded them re-damaged an unchanged fallback whenever only the
+        // uniforms moved (`tests/shader_cmd.rs`, 2.33x A's rect).
+        self.clips.push(h_rect(fold(0, 5), rect));
         self.inner.shader(rect, id, uniforms);
     }
 
