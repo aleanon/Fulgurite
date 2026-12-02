@@ -107,6 +107,12 @@ impl<W: Widget> CardTable<W> {
                 Fields::SHADOW,
                 Fields::CURSOR,
                 Fields::VISIBLE,
+                // Measured (M94/T94.12, R-h-close-15, `tests/style_reads.rs`):
+                // the card is its own hit wherever its content declines one,
+                // and `record_painted` shades its background by the dims.
+                Fields::PRESSED_DIM,
+                Fields::HOVER_DIM,
+                Fields::TRANSITION,
             ]),).with_roles(
                 // The border role also colours elevation 0's outline (M57/B33).
                 fulgurite::style::SeedRoles::NONE.background(fulgurite::style::Role::Raised).border(fulgurite::style::Role::Border),
