@@ -16,8 +16,17 @@
 > R-h-frame-2, closed `not-reproduced`; every M94a row is closed. T94.0's
 > open question is built on the owner's recommended answer as D6
 > (`d4acbae3`, its own commit so it can be reverted alone) and waits for
-> the owner's word. §6 records where the plan was wrong. The groups after
-> M94a are not built.
+> the owner's word. §6 records where the plan was wrong.
+>
+> **M94b's first batch, T94.12 and T94.17, built 2026-12-02**
+> (`6954edf6`..`fe8aa5fa`, on `review-26ff183`). `style_reads` and
+> `audit_is_inert`'s sweep are each held to the 81 kind strings read from
+> the framework's source. The table measured 33 of them, and the sweep's
+> tree held 39. The full table showed 27 widget types' masks wrong:
+> R-h-widgets-1's four, and R-h-close-2..24. The full sweep showed two
+> kinds not inert: R-h-close-25 and -26. All of them are fixed, one
+> commit each. T94.13–T94.16 and T94.18 are not built, and M94b has no
+> `just ci-verify` yet. M94c and M94d are not built.
 
 ## 0. Where it stands
 
@@ -418,6 +427,48 @@ Each task records here where the plan was wrong.
   spawner is handed, so both claims still hold. Built as its own commit
   (`d4acbae3`), the last before this ledger, with no finding id.
 
+- **T94.12: the kinds were 81, and the table measured 33.** The review
+  counted "about 85" from `const KIND` sites. Read mechanically
+  (`fulgurite-widgets/tests/support/kinds.rs`, the literals of every
+  `const KIND: &'static str` in the two framework crates), there are 81
+  strings. The table measured 33 of them, and its 38 rows included the
+  five derived fixtures. 79 are measured now; 80 with `shader`. `vacant`
+  is exempt: it is private and no one can place it.
+- **T94.12: the probe had two vacuous corners of its own.** Hits were
+  asked at the box's centre alone, so a part a node keeps for itself away
+  from the centre measured as unread. A `SearchField`'s x is the case, and
+  its right mask was called wrong (`b7b7bcbc`, a 9×9 grid now). Two setups
+  could not show their field either. A `Selectable` on a line that fits
+  has no `overflow` to cut. The linked `Markdown` was never probed, so its
+  focus ring could not show (`14011c9d`).
+- **T94.12: the full table showed 27 widget types wrong, not four.**
+  Twenty of them omitted what every node whose hit lands on itself reads:
+  `cursor`, and the dims `record_painted` shades its background by. The
+  rest declared a field nothing reads. The decisions, each in its commit:
+  - **Honoured:** a border on `SplitPane` and `PaneGrid`, drawn last over
+    the panes. `scripts/check_fill_paint.sh` then held both to the fill
+    too. Also a `Veil`'s own width and height, through `within_own_size`.
+  - **Stopped declaring:** a border on `RangeSlider`, as on `Slider`.
+    Padding on `selectrow`, the strips and `DataGrid`. Width and height on
+    `ContextMenu` and `Tooltip`, which are their content's box. A cursor on
+    `Labelled`, whose hits are the control's. A weight on `Markdown`,
+    whose spans carry their own.
+- **T94.12: `Modal`'s width looked honoured in the table.** A derived
+  column tightens a `Fixed` child's offer, so in `style_reads` the width
+  moved the veil. `max-height` showed the defect there, and
+  `veil.rs`'s new test shows it alone (400×300 for a 200×150 style).
+- **T94.12 and T94.17: each fix showed its red from a pending list.**
+  Each test kept the kinds it found wrong on a list a kind could only
+  leave by agreeing. A listed kind that agreed failed the test. Each fix
+  took its own kinds off, and the last fix removed the list.
+- **T94.17: "about ten" was forty.** Held to the same 81 kinds, the
+  sweep's tree lacked 40. Thirteen are leaves the audit probes; the rest
+  are parents whose leaves it probes in their place. Two of the new leaves
+  were not inert. `List` and `Dyn` took the provided `probe`, which is
+  `layout`, and wrote the probe's box into their own arena, where paint
+  reads it (R-h-close-25, -26). Each now answers from the rows the frame
+  laid out, as `Repeat` has since M27/T27.10.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -435,7 +486,7 @@ Each task records here where the plan was wrong.
 | R-h-text-5 | S3 | T94.20 | open | |
 | R-h-text-6 | S3 | T94.3 | fixed | `90ae9ce4`; a setter, not the key (§6) |
 | R-h-text-7 | S3 | T94.20 | open | |
-| R-h-widgets-1 | S2 | T94.12 | open | |
+| R-h-widgets-1 | S2 | T94.12 | fixed | gate `6954edf6` (`b7b7bcbc`, `14011c9d`); masks `9c2d9817` (RangeSlider, undeclared), `89d33546` (SplitPane, honoured), `095abf60` (PaneGrid, honoured), `07253b19` (Veil, honoured); 33 of 81 kinds measured before, 79 of 81 after (§6) |
 | R-h-widgets-2 | S3 | T94.19 | open | |
 | R-h-widgets-3 | S3 | T94.19 | open | |
 | R-h-widgets-4 | S3 | T94.19 | open | |
@@ -469,29 +520,29 @@ Each task records here where the plan was wrong.
 | R-h-embedded-4 | S3 | T94.23 | open | |
 | R-h-embedded-5 | S4 | T94.23 | open | |
 | R-h-close-1 | S3 | T94.3 | fixed | `5c4214d7`; found by T94.3's batch, filed in `a6792607` |
-| R-h-close-2 | S3 | T94.12 | open | found by T94.12's full table |
-| R-h-close-3 | S3 | T94.12 | open | found by T94.12's full table |
-| R-h-close-4 | S3 | T94.12 | open | found by T94.12's full table |
-| R-h-close-5 | S3 | T94.12 | open | found by T94.12's full table |
-| R-h-close-6 | S3 | T94.12 | open | found by T94.12's full table |
-| R-h-close-7 | S3 | T94.12 | open | found by T94.12's full table |
-| R-h-close-8 | S3 | T94.12 | open | found by T94.12's full table |
-| R-h-close-9 | S3 | T94.12 | open | found by T94.12's full table |
-| R-h-close-10 | S3 | T94.12 | open | found by T94.12's full table |
-| R-h-close-11 | S3 | T94.12 | open | found by T94.12's full table |
-| R-h-close-12 | S3 | T94.12 | open | found by T94.12's full table |
-| R-h-close-13 | S3 | T94.12 | open | found by T94.12's full table |
-| R-h-close-14 | S3 | T94.12 | open | found by T94.12's full table |
-| R-h-close-15 | S3 | T94.12 | open | found by T94.12's full table |
-| R-h-close-16 | S3 | T94.12 | open | found by T94.12's full table |
-| R-h-close-17 | S3 | T94.12 | open | found by T94.12's full table |
-| R-h-close-18 | S3 | T94.12 | open | found by T94.12's full table |
-| R-h-close-19 | S3 | T94.12 | open | found by T94.12's full table |
-| R-h-close-20 | S3 | T94.12 | open | found by T94.12's full table |
-| R-h-close-21 | S3 | T94.12 | open | found by T94.12's full table |
-| R-h-close-22 | S3 | T94.12 | open | found by T94.12's full table |
-| R-h-close-23 | S3 | T94.12 | open | found by T94.12's full table |
-| R-h-close-24 | S3 | T94.12 | open | found by T94.12's full table |
-| R-h-close-25 | S3 | T94.17 | open | found by T94.17's extended sweep |
-| R-h-close-26 | S3 | T94.17 | open | found by T94.17's extended sweep |
+| R-h-close-2 | S3 | T94.12 | fixed | `41d39c4c`; found by T94.12's full table, filed in `8385ff48`; undeclared padding |
+| R-h-close-3 | S3 | T94.12 | fixed | `3ea17f5e`; found by T94.12's full table, filed in `8385ff48` |
+| R-h-close-4 | S3 | T94.12 | fixed | `16a1172c`; found by T94.12's full table, filed in `8385ff48`; undeclared cursor |
+| R-h-close-5 | S3 | T94.12 | fixed | `9420731c`; found by T94.12's full table, filed in `8385ff48` |
+| R-h-close-6 | S3 | T94.12 | fixed | `041d3102`; found by T94.12's full table, filed in `8385ff48` |
+| R-h-close-7 | S3 | T94.12 | fixed | `69b49747`; found by T94.12's full table, filed in `8385ff48` |
+| R-h-close-8 | S3 | T94.12 | fixed | `f04aa8f0`; found by T94.12's full table, filed in `8385ff48` |
+| R-h-close-9 | S3 | T94.12 | fixed | `d4e7c84b`; found by T94.12's full table, filed in `8385ff48`; undeclared width and height |
+| R-h-close-10 | S3 | T94.12 | fixed | `985a119f`; found by T94.12's full table, filed in `8385ff48` |
+| R-h-close-11 | S3 | T94.12 | fixed | `4a1fd26c`; found by T94.12's full table, filed in `8385ff48` |
+| R-h-close-12 | S3 | T94.12 | fixed | `2adc7fd0`; found by T94.12's full table, filed in `8385ff48` |
+| R-h-close-13 | S3 | T94.12 | fixed | `a7288603`; found by T94.12's full table, filed in `8385ff48`; undeclared padding; dims declared |
+| R-h-close-14 | S3 | T94.12 | fixed | `8908f127`; found by T94.12's full table, filed in `8385ff48` |
+| R-h-close-15 | S3 | T94.12 | fixed | `00db39a3`; found by T94.12's full table, filed in `8385ff48` |
+| R-h-close-16 | S3 | T94.12 | fixed | `cc77efe4`; found by T94.12's full table, filed in `8385ff48` |
+| R-h-close-17 | S3 | T94.12 | fixed | `b8d09d8b`; found by T94.12's full table, filed in `8385ff48`; undeclared width and height |
+| R-h-close-18 | S3 | T94.12 | fixed | `8a0f4110`; found by T94.12's full table, filed in `8385ff48` |
+| R-h-close-19 | S3 | T94.12 | fixed | `0e661842`; found by T94.12's full table, filed in `8385ff48` |
+| R-h-close-20 | S3 | T94.12 | fixed | `8062e64d`; found by T94.12's full table, filed in `8385ff48`; undeclared padding; six declared |
+| R-h-close-21 | S3 | T94.12 | fixed | `e99472e0`; found by T94.12's full table, filed in `8385ff48`; undeclared font_weight; one seed per form |
+| R-h-close-22 | S3 | T94.12 | fixed | `960a0f01`; found by T94.12's full table, filed in `8385ff48` |
+| R-h-close-23 | S3 | T94.12 | fixed | `ab2d2425`; found by T94.12's full table, filed in `8385ff48` |
+| R-h-close-24 | S3 | T94.12 | fixed | `20bdcade`; found by T94.12's full table, filed in `8385ff48` |
+| R-h-close-25 | S3 | T94.17 | fixed | `f5d17efd`; found by T94.17's extended sweep, filed in `50d64044`; measured from the frame's rows, nothing written |
+| R-h-close-26 | S3 | T94.17 | fixed | `fe8aa5fa`; found by T94.17's extended sweep, filed in `50d64044`; measured from the frame's rows, nothing written |
 <!-- ledger:end -->
