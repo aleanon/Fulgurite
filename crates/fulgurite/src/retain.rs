@@ -339,7 +339,12 @@ impl Damage {
     /// region is not, since its blur reads the earlier region's finished
     /// pixels (R-wgpu-3). Two regions may still share a fractional
     /// *edge*: a renderer rounding each outward covers that pixel twice,
-    /// clearing it first each time. Merging exists to bound the *work*.
+    /// clearing it first each time. That is safe for everything but a
+    /// panel the shared pixel reaches, which is why a panel whose source
+    /// is its own rect (no blur, no refraction) reports that source grown
+    /// to whole pixels: a region sharing a pixel with it then meets it and
+    /// is grown to hold it whole (`display::glass_source`, M94d,
+    /// R-h-close-36). Merging exists to bound the *work*.
     pub fn regions(self, viewport: Rect) -> RegionIter {
         let g = match self {
             Damage::None => Regions::default(),

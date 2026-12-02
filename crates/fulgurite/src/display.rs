@@ -400,7 +400,25 @@ pub fn glass_source(rect: Rect, m: &Material) -> Rect {
     let blur = if m.blur.is_finite() && m.blur > 0.0 { m.blur } else { 0.0 };
     let refract = if m.refraction.is_finite() && m.refraction > 0.0 { m.refraction } else { 0.0 };
     if blur == 0.0 && refract == 0.0 {
-        return rect;
+        // **Grown to whole pixels** (M94d, R-h-close-36). A surface
+        // clears and draws each damage region snapped outward
+        // (`snap_out` on the canvas and the GPU), so two regions disjoint
+        // as floats can share a pixel row. A region ending at y = 22.3
+        // and this panel starting at 22.75 did: dilation saw no contact,
+        // the second region replayed the panel over pixels the first had
+        // finished, and the adaptive tint's mean read them. Snapped, a
+        // region sharing a pixel with the panel meets its source and is
+        // grown to hold it whole. A blurred or refracting panel's source
+        // reaches four pixels or more past its rect, so a region sharing
+        // that source's edge pixel never reaches the panel (0 of 2,000
+        // random sessions, `fulgurite-shell/tests/retain_property.rs`),
+        // and its source is left as it was.
+        return [
+            crate::num::floor(rect[0]),
+            crate::num::floor(rect[1]),
+            crate::num::ceil(rect[2]),
+            crate::num::ceil(rect[3]),
+        ];
     }
     // **`refraction` belongs here too**, and leaving it out was a real
     // hole: a bevel samples the backdrop up to `refraction` px outside
