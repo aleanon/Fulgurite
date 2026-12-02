@@ -507,6 +507,16 @@ impl<S: 'static> Widget for Video<S> {
             Fields::FONT_SIZE,
             Fields::BORDER,
             Fields::BACKGROUND_FILL,
+            // Measured (M94/T94.12, R-h-close-23, `tests/style_reads.rs`):
+            // whatever its play button and track decline (the picture,
+            // the bar) is the video's own hit, so the host shows its cursor
+            // and `record_painted` shades it by the dims; the time readout
+            // is drawn at its weight.
+            Fields::CURSOR,
+            Fields::FONT_WEIGHT,
+            Fields::PRESSED_DIM,
+            Fields::HOVER_DIM,
+            Fields::TRANSITION,
         ])),
         <Image as Widget>::SEEDS[0],
         <Button<S> as Widget>::SEEDS[0],
