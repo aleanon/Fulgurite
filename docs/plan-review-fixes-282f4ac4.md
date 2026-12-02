@@ -7,11 +7,12 @@
 > own `just ci-verify`. The owner's five decisions (§4) were taken the same
 > day, each as recommended.
 >
-> **Built 2026-12-02: T94.0–T94.3**, on `review-26ff183`, one finding per
-> commit (`cd72e86d`..`90ae9ce4`). Eight findings fixed and one,
-> R-h-frame-2, closed `not-reproduced`; §6 records where the plan was
-> wrong. T94.4–T94.11 and the groups after M94a are not built, and M94a
-> has not closed (no `just ci-verify`).
+> **Built 2026-12-02: T94.0–T94.7**, on `review-26ff183`, one finding per
+> commit (`cd72e86d`..`90ae9ce4`, then `6fca8e17`..`5c4214d7`). Thirteen
+> findings fixed, R-h-close-1 among them (found by T94.3's batch, filed in
+> the results doc's §7), and one, R-h-frame-2, closed `not-reproduced`;
+> §6 records where the plan was wrong. T94.8–T94.11 and the groups after
+> M94a are not built, and M94a has not closed (no `just ci-verify`).
 
 ## 0. Where it stands
 
@@ -339,6 +340,46 @@ Each task records here where the plan was wrong.
   The field is private behind `set_placeholder`, which clears the memo:
   no byte, and an API break under M92's D4.
 
+- **T94.4: the lowering cannot refuse what the plan gave it.** It sees
+  no tree, so it cannot know whether a `:selected` rule reaches a row;
+  it already refused every `:selected` that is not row-shaped. The
+  run-time reader is covered by the matcher instead: `Interaction::holds`
+  refuses any state outside `StateSet::MAIN`, the states a main-table
+  node can carry, which also closes the review's unshown sub-claim
+  (`:disabled` below `alloc` met by every node). `include_lss!` refuses a
+  `:selected` rule whose subject names no id or class only in a tree
+  with no row template at all (`ArenaNames::any_template`): a kind is not
+  checked against the template's root, and a `List`'s template counts
+  as a `Repeat`'s, as `contains_root` already did; `W1010` now reports
+  what those let through as unmatched.
+- **T94.5: the cascade is skipped under LIGHT with no rule**, not run
+  for every empty sheet: the arena's seed is LIGHT's, so the cascade
+  would write what it starts from, and the default application pays
+  nothing. An arena nested inside a template is still never cascaded (a
+  documented limit), so its rows keep LIGHT's roles under any palette.
+- **T94.6: "debug builds check" never ran in the shell.** This
+  workspace's dev profile builds `fulgurite-shell` with debug
+  assertions off (`Cargo.toml`, the rasteriser's speed), so a
+  cross-check written in the shell is dead in every test run but `just
+  shell-debug-assertions`. The witness is the core's
+  (`style::witness_cascade`), which compares every node, the subtree
+  included, with a full cascade under the sheet the caller says is in
+  force; `cascade_roots`' own witness could never see a wrong sheet,
+  since it cascades and compares under the one it is handed. The plan's
+  second sibling, the widget-state watch fed the uncomposed sheet, was
+  shown red too (`#agree:checked` named only in a media block).
+- **T94.7: a press and a release does not close the finding.**
+  Activation is on the press, so a pasted line would still click the
+  button. A line ending now reaches only a node with a caret or one
+  that has taken a character of the paste, and every press is released.
+  Every caret widget in `fulgurite-widgets` has its own `Node::paste`,
+  so none of them reaches this path: the release is pinned on a
+  focusable leaf that types through `on_event`, and a first held test
+  on a `TextInput` stayed green with the release removed, its setup
+  silently not happening.
+- **R-h-close-1 confirmed** (`TextInput::probe` left the placeholder
+  out): 16 px probed against 224 laid out, warm and cold.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -346,8 +387,8 @@ Each task records here where the plan was wrong.
 |---|---|---|---|---|
 | R-h-frame-1 | S2 | T94.1 | fixed | `47e016ce`; the driver's focus funnel tells both holders |
 | R-h-frame-2 | S4 | T94.1 | not-reproduced | plausible; no consumer of `Event::Focus` could be built whose missing mark shows: a consumer is the holder or its ancestor, under the holder's mark or on layout's path to it (§6) |
-| R-h-style-1 | S2 | T94.4 | open | |
-| R-h-style-2 | S2 | T94.5 | open | |
+| R-h-style-1 | S2 | T94.4 | fixed | `6fca8e17`; the matcher refuses it, the lowering cannot see the tree (§6) |
+| R-h-style-2 | S2 | T94.5 | fixed | `2226a2e1` |
 | R-h-style-3 | S4 | T94.23 | open | |
 | R-h-text-1 | S2 | T94.2 | fixed | `134d55a3`; presses too, whose probe leg was vacuous (§6) |
 | R-h-text-2 | S2 | T94.2 | fixed | `5cadf709` |
@@ -364,10 +405,10 @@ Each task records here where the plan was wrong.
 | R-h-widgets-6 | S3 | T94.19 | open | |
 | R-h-widgets-7 | S3 | T94.19 | open | |
 | R-h-widgets-8 | S4 | T94.19 | open | |
-| R-h-shell-1 | S2 | T94.7 | open | |
+| R-h-shell-1 | S2 | T94.7 | fixed | `f597dfb3`; a line ending only for a node that takes text (§6) |
 | R-h-shell-2 | S1 | T94.0 | fixed | `cd72e86d`; D1 |
 | R-h-shell-3 | S2 | T94.8 | open | |
-| R-h-shell-4 | S2 | T94.6 | open | |
+| R-h-shell-4 | S2 | T94.6 | fixed | `a7e94972`; the witness is the core's (§6) |
 | R-h-shell-5 | S3 | T94.18 | open | kill rule |
 | R-h-platform-1 | S2 | T94.9 | open | D2 |
 | R-h-platform-2 | S3 | T94.22 | open | plausible; needs a Mac |
@@ -389,5 +430,5 @@ Each task records here where the plan was wrong.
 | R-h-embedded-3 | S3 | T94.23 | open | |
 | R-h-embedded-4 | S3 | T94.23 | open | |
 | R-h-embedded-5 | S4 | T94.23 | open | |
-| R-h-close-1 | S3 | T94.3 | open | found by T94.3's batch; the probe's sibling of R-h-text-6 |
+| R-h-close-1 | S3 | T94.3 | fixed | `5c4214d7`; found by T94.3's batch, filed in `a6792607` |
 <!-- ledger:end -->
