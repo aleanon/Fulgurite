@@ -95,22 +95,51 @@ pub unsafe fn get_mut<'a, T>(p: *mut c_void) -> Option<&'a mut T> {
 /// library can make the loader allocate (M92/T92.96, R-g-robust-8).
 pub const READ_CAP: usize = 1 << 20;
 
+/// How many writing calls [`read`] makes before it refuses an answer that
+/// grows each time it is sized: one, and three more for an answer that
+/// changed between the calls (M94/T94.21, R-h-agent-3).
+pub const READ_TRIES: usize = 4;
+
+/// Why [`read`] refused an answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReadError {
+    /// It asked for more than [`READ_CAP`]; nothing was allocated.
+    Oversized(usize),
+    /// It answered more than it was sized for on every one of
+    /// [`READ_TRIES`] writing calls; the last answer's size.
+    Unsettled(usize),
+}
+
 /// The two-call protocol's reading half: size with `(null, 0)`, allocate,
 /// call again, and keep what was written — never more than was sized.
 /// **A size over [`READ_CAP`] is refused before anything is allocated**,
-/// as `Err(size)`, and the writing call is not made.
+/// as [`ReadError::Oversized`], and the writing call is not made.
+///
+/// **An answer that grew between the two calls is sized again.** The
+/// writing half leaves a buffer too small untouched and keeps its answer,
+/// so the bytes it was handed were never written: keeping them read a
+/// panic report replaced between the calls as NULs (M94/T94.21,
+/// R-h-agent-3). Its new size is checked against the cap like the first,
+/// and an answer still growing after [`READ_TRIES`] writing calls is
+/// [`ReadError::Unsettled`].
 ///
 /// # Safety
 /// `f` must follow the protocol: write at most `cap` bytes to `buf`.
-pub unsafe fn read(f: unsafe extern "C" fn(*mut u8, usize) -> usize) -> Result<Vec<u8>, usize> {
+pub unsafe fn read(f: unsafe extern "C" fn(*mut u8, usize) -> usize) -> Result<Vec<u8>, ReadError> {
     // SAFETY: `(null, 0)` asks for the size only.
-    let need = unsafe { f(core::ptr::null_mut(), 0) };
-    if need > READ_CAP {
-        return Err(need);
+    let mut need = unsafe { f(core::ptr::null_mut(), 0) };
+    for _ in 0..READ_TRIES {
+        if need > READ_CAP {
+            return Err(ReadError::Oversized(need));
+        }
+        let mut buf = alloc::vec![0u8; need];
+        // SAFETY: `buf` holds `need` writable bytes.
+        let wrote = unsafe { f(buf.as_mut_ptr(), buf.len()) };
+        if wrote <= need {
+            buf.truncate(wrote);
+            return Ok(buf);
+        }
+        need = wrote;
     }
-    let mut buf = alloc::vec![0u8; need];
-    // SAFETY: `buf` holds `need` writable bytes.
-    let wrote = unsafe { f(buf.as_mut_ptr(), buf.len()) };
-    buf.truncate(wrote.min(need));
-    Ok(buf)
+    Err(ReadError::Unsettled(need))
 }

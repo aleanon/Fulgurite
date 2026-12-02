@@ -155,7 +155,37 @@ fn an_oversized_report_is_refused_before_anything_is_allocated() {
     let handed = HANDED.load(Ordering::SeqCst);
     println!("a 1 GiB sizing answer: the writing call was handed {handed} B (cap {} B)", crate::raw::READ_CAP);
     assert_eq!(handed, 0, "the loader allocated what an unchecked library asked for");
-    assert_eq!(read, Err(1 << 30), "an oversized answer must be refused with its size");
+    assert_eq!(read, Err(crate::raw::ReadError::Oversized(1 << 30)), "an oversized answer must be refused with its size");
     let under = unsafe { crate::raw::read(fulgurite_abi_stamp) }.expect("a real stamp is under the cap");
     assert_eq!(under, crate::abi::stamp(&[]).into_bytes(), "the cap refused a real stamp");
+}
+
+/// R-h-agent-3 (M94/T94.21): an answer that grows between the sizing
+/// call and the writing call. `copy_out` writes nothing into a buffer
+/// too small, and keeps the answer, so the reading half must size again
+/// rather than keep `need` bytes nobody wrote -- a panic report replaced
+/// between the two calls (`hot_take_panic` locks once per call) read as
+/// NULs. One that never settles is refused.
+#[test]
+fn an_answer_that_grows_between_the_two_calls_is_read_again() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static CALLS: AtomicUsize = AtomicUsize::new(0);
+    unsafe extern "C" fn growing(buf: *mut u8, cap: usize) -> usize {
+        let s: &[u8] = if CALLS.fetch_add(1, Ordering::SeqCst) == 0 { b"short" } else { b"a longer report" };
+        unsafe { crate::raw::copy_out(s, buf, cap) }
+    }
+    let got = unsafe { crate::raw::read(growing) };
+    println!("sized 5 B, answered 15 B: {got:?} after {} calls", CALLS.load(Ordering::SeqCst));
+    assert_eq!(got.ok(), Some(b"a longer report".to_vec()), "kept bytes nobody wrote");
+
+    static EVER: AtomicUsize = AtomicUsize::new(0);
+    unsafe extern "C" fn never_settles(_buf: *mut u8, _cap: usize) -> usize {
+        8 + EVER.fetch_add(1, Ordering::SeqCst)
+    }
+    let got = unsafe { crate::raw::read(never_settles) };
+    println!("an answer that grows on every call: {got:?} after {} calls", EVER.load(Ordering::SeqCst));
+    assert!(got.is_err(), "an answer that never settles must be refused: {got:?}");
+    // The accepting direction: a stable answer reads whole, in two calls.
+    let stamp = unsafe { crate::raw::read(fulgurite_abi_stamp) }.ok();
+    assert_eq!(stamp, Some(crate::abi::stamp(&[]).into_bytes()));
 }

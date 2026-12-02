@@ -284,12 +284,13 @@ pub mod abi {
     }
 
     /// Read a loaded library's stamp through its `fulgurite_abi_stamp`.
-    /// `Err` with the size it asked for when that is over
-    /// [`crate::raw::READ_CAP`]: nothing is allocated for it.
+    /// `Err` as [`crate::raw::read`] refuses: a size over
+    /// [`crate::raw::READ_CAP`], for which nothing is allocated, or an
+    /// answer that never settled.
     ///
     /// # Safety
     /// `f` must be a library's `fulgurite_abi_stamp` export.
-    pub unsafe fn read(f: unsafe extern "C" fn(*mut u8, usize) -> usize) -> Result<String, usize> {
+    pub unsafe fn read(f: unsafe extern "C" fn(*mut u8, usize) -> usize) -> Result<String, crate::raw::ReadError> {
         // SAFETY: as the caller vouches.
         unsafe { crate::raw::read(f) }.map(|b| String::from_utf8_lossy(&b).into_owned())
     }
@@ -604,9 +605,11 @@ pub mod hot {
         Stamp(crate::abi::Mismatch),
         /// It does not export an entry point a window library must.
         Missing(&'static str),
-        /// Its stamp answered a size over [`crate::raw::READ_CAP`], which
-        /// is refused before anything is allocated (M92/T92.96).
-        Oversized(usize),
+        /// Its stamp could not be read: a size over
+        /// [`crate::raw::READ_CAP`], refused before anything is allocated
+        /// (M92/T92.96), or an answer that grew on every call
+        /// (M94/T94.21).
+        Unread(crate::raw::ReadError),
     }
 
     impl core::fmt::Display for Refused {
@@ -615,8 +618,11 @@ pub mod hot {
                 Refused::Load(e) => write!(f, "could not load the library: {e}"),
                 Refused::Stamp(m) => write!(f, "{m}"),
                 Refused::Missing(s) => write!(f, "the library exports no `{s}` — is it built with `export_program!`?"),
-                Refused::Oversized(n) => {
+                Refused::Unread(crate::raw::ReadError::Oversized(n)) => {
                     write!(f, "the library's stamp is {n} B, over the {} B cap: not built by `export_program!`", crate::raw::READ_CAP)
+                }
+                Refused::Unread(crate::raw::ReadError::Unsettled(n)) => {
+                    write!(f, "the library's stamp changed size on every read (last {n} B): not built by `export_program!`")
                 }
             }
         }
@@ -648,7 +654,7 @@ pub mod hot {
             let lib: &'static libloading::Library = Box::leak(Box::new(lib));
             let read: TakeFn = sym(lib, symbols::ABI_STAMP)?;
             // SAFETY: `fulgurite_abi_stamp` writes at most `cap` bytes.
-            let theirs = unsafe { crate::abi::read(read) }.map_err(Refused::Oversized)?;
+            let theirs = unsafe { crate::abi::read(read) }.map_err(Refused::Unread)?;
             crate::abi::check(&stamp(), &theirs).map_err(Refused::Stamp)?;
             Ok(Build {
                 path: path.to_path_buf(),
@@ -689,7 +695,12 @@ pub mod hot {
             // SAFETY: `hot_take_panic` writes at most `cap` bytes.
             match unsafe { crate::abi::read(self.take_panic) } {
                 Ok(s) => (!s.is_empty()).then_some(s),
-                Err(n) => Some(format!("the library's panic report is {n} B, over the {} B cap, and was not read", crate::raw::READ_CAP)),
+                Err(crate::raw::ReadError::Oversized(n)) => {
+                    Some(format!("the library's panic report is {n} B, over the {} B cap, and was not read", crate::raw::READ_CAP))
+                }
+                Err(crate::raw::ReadError::Unsettled(n)) => {
+                    Some(format!("the library's panic report grew on every read (last {n} B), and was not read"))
+                }
             }
         }
     }
