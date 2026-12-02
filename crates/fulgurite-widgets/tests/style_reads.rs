@@ -829,13 +829,13 @@ fn every_kind_that_reads_its_size_honours_its_size_limits() {
 /// shows its own red. A kind on the list that agrees fails the test too, so
 /// the list cannot outlive its fixes. Empty when T94.12 is done.
 const MASK_PENDING: &[&str] = &[
-    "contextmenu", "menubar", "colorpad", "datepad", "timepad", "filepad", "collapsible", "tabs",
-    "bottomnav", "navigationrail", "pulltorefresh", "card", "toast", "tooltip", "pagination", "tree",
-    "datagrid", "markdown", "paintbox", "video", "videotrack",
+    "menubar", "colorpad", "datepad", "timepad", "filepad", "collapsible", "tabs", "bottomnav",
+    "navigationrail", "pulltorefresh", "card", "toast", "tooltip", "pagination", "tree", "datagrid",
+    "markdown", "paintbox", "video", "videotrack",
 ];
 
 /// The same for [`every_kind_that_reads_its_size_honours_its_size_limits`].
-const LIMIT_PENDING: &[&str] = &["contextmenu", "tooltip"];
+const LIMIT_PENDING: &[&str] = &["tooltip"];
 
 /// `wrong`'s lines split into those of kinds not pending and those pending.
 fn split_pending(wrong: Vec<String>, pending: &[&str]) -> (Vec<String>, Vec<String>) {

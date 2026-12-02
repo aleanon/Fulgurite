@@ -533,7 +533,11 @@ impl<W: Widget> ContextMenuTable<W> {
         s[0] = Seed::new(
             <ContextMenu<W> as Widget>::KIND,
             <ContextMenu<W> as Widget>::type_defaults,
-            Fields::of(&[Fields::WIDTH, Fields::HEIGHT, Fields::VISIBLE]),
+            // **Only `visible`** (M94/T94.12, R-h-close-9, measured by
+            // `tests/style_reads.rs`): the wrapper is its content's box,
+            // so a `width` or `height` on it did nothing while declared;
+            // `W1010` now says so, and the content is what to size.
+            Fields::of(&[Fields::VISIBLE]),
         );
         fulgurite::widget::splice_seeds(&mut s, 1, W::SEEDS);
         fulgurite::widget::splice_seeds(&mut s, 1 + W::NODE_COUNT, <Popup<CommandList> as Widget>::SEEDS);
