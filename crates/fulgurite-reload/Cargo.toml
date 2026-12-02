@@ -45,3 +45,7 @@ required-features = ["window"]
 [[test]]
 name = "manifest"
 required-features = ["window"]
+
+[[test]]
+name = "loop_thread"
+required-features = ["window"]

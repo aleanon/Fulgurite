@@ -123,9 +123,11 @@ pub enum UserEvent {
     /// The hot-reload builder started a build (M37/T37.2).
     #[cfg(feature = "hot")]
     Building,
-    /// …and finished one.
+    /// …and finished one, staged on the builder thread: the library is
+    /// read, hashed and copied there, never on the loop (M94/T94.24,
+    /// R-h-close-46).
     #[cfg(feature = "hot")]
-    Built(fulgurite_reload::hot::Outcome),
+    Built(fulgurite_reload::hot::Staged),
     /// A callback from the platform accessibility adapter (M54/T54.2): the
     /// first tree was asked for, or a screen reader acted on a node.
     #[cfg(feature = "a11y")]
@@ -3842,8 +3844,12 @@ pub mod hot {
                 if proxy.send_event(UserEvent::Building).is_err() {
                     return;
                 }
-                let outcome = krate.build();
-                if proxy.send_event(UserEvent::Built(outcome)).is_err() {
+                // Staged here, on this thread: reading, hashing and
+                // copying a debug cdylib of over 100 MB froze the window
+                // about 360 ms per build when the loop did it
+                // (M94/T94.24, R-h-close-46).
+                let staged = fulgurite_reload::hot::stage(krate.build());
+                if proxy.send_event(UserEvent::Built(staged)).is_err() {
                     return;
                 }
             }

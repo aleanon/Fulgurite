@@ -796,7 +796,8 @@ pub mod hot {
 
     /// **When a window swaps, and to what** — M37/T37.2 (§2.6, rule 2).
     ///
-    /// A build's outcome arrives from the builder thread; the swap happens
+    /// A build's outcome arrives from the builder thread, [staged](stage)
+    /// there (its library read, hashed and copied); the swap happens
     /// later, **between frames**, when the window calls [`Reloader::swap`].
     /// A failed build, a refused library and a boot that panicked all
     /// leave the running session in place and say why in [`error`].
@@ -897,6 +898,52 @@ pub mod hot {
         h
     }
 
+    /// A build's [`Outcome`], made ready for [`Reloader::outcome`].
+    #[derive(Debug, Clone)]
+    pub enum Staged {
+        /// The library, copied to a path of its own, and its content hash.
+        Ready { copy: PathBuf, hash: u64 },
+        /// The compiler's diagnostics.
+        Failed { log: String },
+        /// The build succeeded and its library could not be read or
+        /// copied: why.
+        Unusable { error: String },
+    }
+
+    /// **Read, hash and copy a build's library** — on the thread that
+    /// built it, never the event loop's (M94/T94.24, R-h-close-46). The
+    /// copy is the library at a path of its own (the dynamic loader
+    /// caches by path, so reopening one name would hand back the old
+    /// image), named for this process ([`copy_name`]); the hash is what
+    /// [`Reloader::outcome`] compares with the library running. A build
+    /// whose bytes are the running library's is copied too, and
+    /// unlinked there: whether it changed is known only on the loop.
+    pub fn stage(o: Outcome) -> Staged {
+        let path = match o {
+            Outcome::Built(path) => path,
+            Outcome::Failed { log, .. } => return Staged::Failed { log },
+        };
+        let bytes = match std::fs::read(&path) {
+            Ok(b) => b,
+            Err(e) => return Staged::Unusable { error: format!("{}: {e}", path.display()) },
+        };
+        let hash = hash(&bytes);
+        let n = COPIES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        let copy = copy_name(&path, n);
+        // **Written beside it and renamed over it**, never written in
+        // place: a rename replaces the name and leaves an image another
+        // process still has mapped intact, where a truncating write
+        // rewrites its pages under it (the defect `COPIES` records).
+        let mut tmp = copy.clone().into_os_string();
+        tmp.push(".tmp");
+        let tmp = PathBuf::from(tmp);
+        if let Err(e) = std::fs::write(&tmp, &bytes).and_then(|()| std::fs::rename(&tmp, &copy)) {
+            let _ = std::fs::remove_file(&tmp);
+            return Staged::Unusable { error: format!("{}: {e}", copy.display()) };
+        }
+        Staged::Ready { copy, hash }
+    }
+
     impl Reloader {
         pub fn new() -> Self {
             Self::default()
@@ -907,55 +954,43 @@ pub mod hot {
             self.pending.as_ref().map(|(p, _)| p.as_path())
         }
 
-        /// Take a build's outcome. A success whose bytes differ from the
-        /// last accepted library is copied to a path of its own — the
-        /// dynamic loader caches by path, so reopening one name would hand
-        /// back the old image — and waits for [`Reloader::swap`].
-        pub fn outcome(&mut self, o: Outcome) {
+        /// Take a build's outcome, [staged](stage) off this thread. A
+        /// success whose bytes differ from the running library waits for
+        /// [`Reloader::swap`] at its copy; one whose bytes are the running
+        /// library's is unlinked, and clears an earlier failure.
+        ///
+        /// **Nothing here reads, hashes or copies the library**
+        /// (M94/T94.24, R-h-close-46): a window calls this on its event
+        /// loop, and [`stage`] did all three there, about 360 ms frozen per
+        /// build of a 131 MB debug cdylib. The work left is bookkeeping and
+        /// an unlink.
+        pub fn outcome(&mut self, o: Staged) {
             self.building = false;
             match o {
-                Outcome::Built(path) => {
-                    let bytes = match std::fs::read(&path) {
-                        Ok(b) => b,
-                        Err(e) => {
-                            self.error = Some(format!("{}: {e}", path.display()));
-                            return;
-                        }
-                    };
-                    let h = hash(&bytes);
-                    if self.hash == Some(h) {
+                Staged::Ready { copy, hash } => {
+                    if self.hash == Some(hash) {
                         // The build succeeded and is what is running: an
                         // earlier failure no longer describes anything —
                         // the ordinary case of fixing a typo back to the
                         // source that last built.
                         self.error = None;
+                        unlink(&copy);
                         if let Some((old, _)) = self.pending.take() {
                             unlink(&old);
                         }
                         return;
                     }
-                    let n = COPIES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-                    let copy = copy_name(&path, n);
-                    // **Written beside it and renamed over it**, never
-                    // written in place: a rename replaces the name and
-                    // leaves an image another process still has mapped
-                    // intact, where a truncating write rewrites its pages
-                    // under it (the defect `COPIES` records).
-                    let mut tmp = copy.clone().into_os_string();
-                    tmp.push(".tmp");
-                    let tmp = PathBuf::from(tmp);
-                    if let Err(e) = std::fs::write(&tmp, &bytes).and_then(|()| std::fs::rename(&tmp, &copy)) {
-                        self.error = Some(format!("{}: {e}", copy.display()));
-                        return;
-                    }
                     // A copy that was waiting and never swapped in is
                     // superseded, and never opened: unlinked (T91.40).
-                    if let Some((old, _)) = self.pending.replace((copy, h)) {
+                    if let Some((old, _)) = self.pending.replace((copy, hash)) {
                         unlink(&old);
                     }
                 }
-                Outcome::Failed { log, .. } => {
+                Staged::Failed { log } => {
                     self.error = Some(log);
+                }
+                Staged::Unusable { error } => {
+                    self.error = Some(error);
                 }
             }
         }

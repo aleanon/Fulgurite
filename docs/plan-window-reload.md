@@ -160,7 +160,10 @@ M94/T94.24, R-h-close-44: two window processes of one binary share
 unlinked the other's pending copy. A copy is
 `lib<app>-hot-<pid>-<N>.so` now, and a `Reloader` unlinks the copies it
 still names when it is dropped, since a restart no longer writes over
-them.)*
+them.)* *(Amended 2026-12-02, M94/T94.24, R-h-close-46: the read, the
+hash and the copy ran on the event loop, about 360 ms frozen per build
+of a 131 MB debug cdylib. The builder thread does all three now
+(`hot::stage`); the loop takes the staged copy and its hash.)*
 
 ### 2.7 Which side of the seam a setting is on
 

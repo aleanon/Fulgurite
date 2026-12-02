@@ -16,7 +16,7 @@
 
 #![cfg(feature = "window")]
 
-use fulgurite_reload::hot::{Outcome, Reloader};
+use fulgurite_reload::hot::{stage, Outcome, Reloader};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -30,7 +30,7 @@ const TAG: &str = "copies: ";
 
 fn queue(r: &mut Reloader, lib: &Path, bytes: &[u8]) -> PathBuf {
     std::fs::write(lib, bytes).unwrap();
-    r.outcome(Outcome::Built(lib.to_path_buf()));
+    r.outcome(stage(Outcome::Built(lib.to_path_buf())));
     assert!(r.error.is_none(), "setup: the build was not queued: {:?}", r.error);
     r.pending().expect("setup: a build with new bytes waits to swap").to_path_buf()
 }

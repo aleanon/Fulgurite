@@ -16,7 +16,7 @@ use std::path::Path;
 use fulgurite::display::Cmd;
 use fulgurite::request::{Answer, ClipFormat, ClipKind, Request};
 use fulgurite::Event;
-use fulgurite_reload::hot::{Build, Hot, Outcome, Reloader};
+use fulgurite_reload::hot::{stage, Build, Hot, Outcome, Reloader};
 use fulgurite_shell::session::{FrameSource, Session};
 
 const W: u32 = 240;
@@ -139,10 +139,10 @@ fn main() {
         s.frame(0.0, W, H);
     };
 
-    r.outcome(Outcome::Failed {
+    r.outcome(stage(Outcome::Failed {
         log: "error[E0308]: mismatched types\n --> src/lib.rs:40:9".into(),
         output: std::path::PathBuf::from(&args[1]),
-    });
+    }));
     let swapped = r.swap(&mut cur, adopt);
     cur.frame(16.0, W, H);
     let after_failure = text_of(&*cur);
@@ -153,7 +153,7 @@ fn main() {
     );
     assert!(r.error.as_deref().is_some_and(|e| e.contains("E0308")), "the build log must be kept to show");
 
-    r.outcome(Outcome::Built(std::path::PathBuf::from(&args[1])));
+    r.outcome(stage(Outcome::Built(std::path::PathBuf::from(&args[1]))));
     let pending = r.pending().map(|p| p.display().to_string());
     assert!(r.swap(&mut cur, adopt), "the next good build must swap");
     let after_good = text_of(&*cur);
@@ -169,13 +169,13 @@ fn main() {
     assert!(!r.shape_changed, "a format edit reported a shape change");
 
     // The same bytes again change nothing, so nothing swaps.
-    r.outcome(Outcome::Built(std::path::PathBuf::from(&args[1])));
+    r.outcome(stage(Outcome::Built(std::path::PathBuf::from(&args[1]))));
     assert!(r.pending().is_none(), "an unchanged library was queued to swap");
     // A failure, then the source fixed back to what last built: the
     // rebuilt library is byte-identical to the running one, so nothing
     // swaps -- but the failure must not stay on screen.
-    r.outcome(Outcome::Failed { log: "error: expected `;`".into(), output: std::path::PathBuf::from(&args[1]) });
-    r.outcome(Outcome::Built(std::path::PathBuf::from(&args[1])));
+    r.outcome(stage(Outcome::Failed { log: "error: expected `;`".into(), output: std::path::PathBuf::from(&args[1]) }));
+    r.outcome(stage(Outcome::Built(std::path::PathBuf::from(&args[1]))));
     assert!(r.pending().is_none() && r.error.is_none(), "a fixed build left the error up: {:?}", r.error);
     println!("  ok: a failed build kept v1; the good one swapped; an unchanged one did not");
 
@@ -185,7 +185,7 @@ fn main() {
     // must complete; `name` must hold v3's boot value; the warning must
     // name it; and `tally` must survive — per field, not all or nothing.
     let saved = String::from_utf8_lossy(&cur.save()).into_owned();
-    r.outcome(Outcome::Built(std::path::PathBuf::from(&args[2])));
+    r.outcome(stage(Outcome::Built(std::path::PathBuf::from(&args[2]))));
     assert!(r.swap(&mut cur, adopt), "a changed field's type must not refuse the swap");
     cur.frame(16.0, W, H);
     let after = text_of(&*cur);
@@ -206,7 +206,7 @@ fn main() {
     // boot that panics: the swap must not happen, the error must carry
     // the library's own report -- the phrase and a `file:line` -- and the
     // running session must still take a click.
-    r.outcome(Outcome::Built(std::path::PathBuf::from(&args[3])));
+    r.outcome(stage(Outcome::Built(std::path::PathBuf::from(&args[3]))));
     let swapped = r.swap(&mut cur, adopt);
     let err = r.error.clone().unwrap_or_default();
     println!("after a panicking boot: swapped {swapped}, reloads {}, error: {err}", r.reloads);
@@ -230,7 +230,7 @@ fn main() {
     // restoring it whole-or-not-at-all reset every kept value on the
     // first edit that added one (R5-F4). The count must survive, and the
     // warning must name the new field.
-    r.outcome(Outcome::Built(std::path::PathBuf::from(&args[4])));
+    r.outcome(stage(Outcome::Built(std::path::PathBuf::from(&args[4]))));
     assert!(r.swap(&mut cur, adopt), "a grown kept struct must not refuse the swap");
     cur.frame(16.0, W, H);
     let after = text_of(&*cur);
@@ -257,7 +257,7 @@ fn main() {
     };
     let (before, after_i) = (value_index(&args[4]), value_index(&args[5]));
     let shape_before_grow = r.shape_changed;
-    r.outcome(Outcome::Built(std::path::PathBuf::from(&args[5])));
+    r.outcome(stage(Outcome::Built(std::path::PathBuf::from(&args[5]))));
     assert!(r.swap(&mut cur, adopt), "v4 must swap");
     cur.frame(16.0, W, H);
     let after = text_of(&*cur);
@@ -386,7 +386,7 @@ fn chain_across_a_swap(v1_path: &str, v2_path: &str) {
     assert_eq!(before, vec![[9, 0, 4]], "setup: v1's step 0 is not in flight at the swap");
     assert!(shown.contains("chain -"), "setup: v1's chain finished before the swap: `{shown}`");
 
-    r.outcome(Outcome::Built(std::path::PathBuf::from(v2_path)));
+    r.outcome(stage(Outcome::Built(std::path::PathBuf::from(v2_path))));
     assert!(r.swap(&mut cur, |s: &mut dyn Session| { s.frame(0.0, W, H); }), "chain v2 must swap");
     println!("chain, swapped: reissued {:?}", r.reissued);
     // The old build's worker finishes now, into an inbox nobody drains.
@@ -443,7 +443,7 @@ fn refused_swap_reissues_nothing(v1_path: &str, v2_path: &str) {
     assert_eq!(before, vec![[9, 0, 4]], "setup: v1's step 0 is not in flight at the swap");
     let mut second: Box<dyn Session> = Box::new(v1.boot(0, None).expect("chain v1 boots"));
 
-    r.outcome(Outcome::Built(std::path::PathBuf::from(v2_path)));
+    r.outcome(stage(Outcome::Built(std::path::PathBuf::from(v2_path))));
     let copy = r.pending().expect("setup: the build was not queued").to_path_buf();
     let swapped = r.swap_all(&mut [(0, &mut first), (9, &mut second)], |_, s| {
         s.frame(0.0, W, H);
@@ -515,7 +515,7 @@ fn sipper_across_a_swap(v1_path: &str, v2_path: &str) {
     assert_eq!(before, vec![[10, 0, 10_000]], "setup: v1's sipper is not listed at the swap");
     assert!(shown.contains("sip 5"), "setup: v1's sipper does not show `sip 5` in flight: `{shown}`");
 
-    r.outcome(Outcome::Built(std::path::PathBuf::from(v2_path)));
+    r.outcome(stage(Outcome::Built(std::path::PathBuf::from(v2_path))));
     assert!(r.swap(&mut cur, |s: &mut dyn Session| { s.frame(0.0, W, H); }), "chain v2 must swap");
     println!("sipper, swapped: reissued {:?}", r.reissued);
     // v1's worker reports the rest of its stream now, into a slot nobody
@@ -583,7 +583,7 @@ fn request_across_a_swap(v1_path: &str, v2_path: &str) {
     let mut r = Reloader::new();
     let mut cur: Box<dyn Session> = Box::new(v1.boot(0, None).expect("chain v1 boots"));
     ask(&mut *cur, "v1");
-    r.outcome(Outcome::Built(std::path::PathBuf::from(v2_path)));
+    r.outcome(stage(Outcome::Built(std::path::PathBuf::from(v2_path))));
     assert!(r.swap(&mut cur, |s: &mut dyn Session| { s.frame(0.0, W, H); }), "chain v2 must swap");
     let before = asked_of(&*cur);
     // The window holds only the tag; the answer goes to the session
@@ -629,7 +629,7 @@ fn answer_then_swap(v1_path: &str, v2_path: &str) {
     let saved: serde_json::Value = serde_json::from_slice(&cur.save()).expect("a session saves JSON");
     let kept = saved.to_string();
     println!("answer-then-swap: v1's saved state right after answer, before any pump: {kept}");
-    r.outcome(Outcome::Built(std::path::PathBuf::from(v2_path)));
+    r.outcome(stage(Outcome::Built(std::path::PathBuf::from(v2_path))));
     assert!(r.swap(&mut cur, |s: &mut dyn Session| { s.frame(0.0, W, H); }), "chain v2 must swap");
     cur.frame(16.0, W, H);
     let after = asked_of(&*cur);
