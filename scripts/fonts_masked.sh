@@ -109,7 +109,9 @@ for row in "${PINNED[@]}"; do
     rc=$?
     grep '^fonts-masked:' "$log"
     passed=$(grep -oE 'test result: [a-zA-Z]+\. [0-9]+ passed' "$log" | awk '{s+=$4} END {print s+0}')
-    skips=$(grep -ciE 'skip' "$log")
+    # Not tests_ran.sh's count line, which repeats the command and its
+    # `--skip` arguments (M94/T94.15); `-q`'s dots can precede it on a line.
+    skips=$(grep -v 'tests-ran: ' "$log" | grep -ciE 'skip')
     echo "fonts-masked: pinned: cargo test $args $filt -- $listed listed, $passed passed, skip lines $skips (bound 0), exit $rc"
     if [ "$rc" -ne 0 ] || [ "$skips" -ne 0 ] || [ "$listed" -eq 0 ] || [ "$passed" -ne "$listed" ]; then
         grep -iE 'skip|FAILED|panicked' "$log" | head -10 | sed 's/^/    | /'
