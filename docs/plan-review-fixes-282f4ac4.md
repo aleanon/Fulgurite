@@ -902,4 +902,5 @@ Each task records here where the plan was wrong.
 | R-h-close-54 | S3 | T94.24 | fixed | `44d10590`; M94d b1 |
 | R-h-close-55 | S3 | T94.24 | fixed | `795e99dd`; M94d b2; filed in `355e7a1e`; a glyph under a fractional `PushClip` (§6) |
 | R-h-close-56 | S4 | T94.24 | fixed | `fb896a25`; M94d b2; filed in `db8266ab`; one unsigned compare, 40.0 instructions a call as before (§6) |
+| R-h-close-57 | S3 | T94.24 | open | M94d b4; reload; seen by M94d b3 building R-h-close-45 (§6) |
 <!-- ledger:end -->
