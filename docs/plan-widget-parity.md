@@ -1125,7 +1125,12 @@ trigger is a bordered control, and its seed had no bit to declare.
 `u32` now — and **which kinds declare it was measured, not guessed**:
 `style_reads.rs` probes every kind's output field by field and named the
 two that were wrong. It also corrected the test written for it, whose
-two directions had their controls backwards.
+two directions had their controls backwards. *(Corrected 2026-12-02,
+M94/T94.12: "every kind" was 38 of 81, and none of this milestone's kinds
+was in the table, so the BORDER bit was measured on none of them; three
+declared it and never painted one (R-h-widgets-1,
+`docs/results-review-282f4ac4.md`). The table is now held to the kinds
+read from the source.)*
 
 ### PaneGrid, and the count that was checked instead of asserted
 

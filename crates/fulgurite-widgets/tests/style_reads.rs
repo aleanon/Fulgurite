@@ -51,6 +51,10 @@ use fulgurite_widgets::select::Select;
 use fulgurite::style::{Cursor, Fields, Seed, Stylesheet, TextOverflow};
 use fulgurite::{pass, Align, Color, Constraints, Dyn, Edges, Either, ImageId, Length, List, Node, NodeState, Patch, Point, Rule, Selector, Size, StaticTree, Widget};
 use fulgurite_widgets::{CheckBox, Glass, Image, Popup, Radio, ScrollView, Slider, Switch, TextArea, TextInput};
+use fulgurite_widgets::{
+    Combobox, Drawer, Labelled, Menu, Modal, Pad, PickList, Picker, SearchInput, SeekTrack, Sheet, VSplitPane, COLOR,
+    DATE, FILE, TIME,
+};
 use fulgurite_widgets::prelude::*;
 
 // The capacities are the application's (M92/T92.92): this file's own.
@@ -508,8 +512,9 @@ fn bind_row(b: &mut fulgurite_widgets::select::Row<()>, row: usize, _: &()) {
 }
 
 macro_rules! kinds {
-    ($( $root:ident : $ty:ty = [ $($setup:expr),+ $(,)? ] ;)*) => {
+    ($( $(#[$m:meta])* $root:ident : $ty:ty = [ $($setup:expr),+ $(,)? ] ;)*) => {
         $(
+            $(#[$m])*
             #[derive(StaticTree, Default)]
             #[widget(column, spacing = 3.0)]
             struct $root {
@@ -519,9 +524,20 @@ macro_rules! kinds {
             }
         )*
 
-        /// Every kind in both crates, measured.
+        /// Every kind in both crates, measured: `table_kinds` and
+        /// [`the_table_names_every_kind_the_framework_ships`] hold that
+        /// claim to the source (M94/T94.12).
         fn all_kinds() -> Vec<(&'static str, Fields, Fields)> {
-            vec![$( check::<$root>(&[$($setup),+]) ),*]
+            let mut rows = Vec::new();
+            $( $(#[$m])* rows.push(check::<$root>(&[$($setup),+])); )*
+            rows
+        }
+
+        /// The kind each row probes, without measuring it.
+        fn table_kinds() -> Vec<&'static str> {
+            let mut kinds = Vec::new();
+            $( $(#[$m])* kinds.push(<$ty as Widget>::KIND); )*
+            kinds
         }
 
         /// Every kind's size limits, measured (M63/T63.1): the kinds that
@@ -529,7 +545,7 @@ macro_rules! kinds {
         fn all_limits() -> (usize, Vec<String>) {
             let mut wrong = Vec::new();
             let mut probed = 0;
-            $( probed += limits_honoured::<$root>(&[$($setup),+], &mut wrong); )*
+            $( $(#[$m])* { probed += limits_honoured::<$root>(&[$($setup),+], &mut wrong); } )*
             (probed, wrong)
         }
     };
@@ -597,6 +613,121 @@ kinds! {
     // the fields its outline path reads (the colour, the size and weight)
     // are the ones measured here too.
     PVector: VectorText<String> = [|r| r.w = VectorText::new("turned".to_owned(), 30.0)];
+    // M94/T94.12 (R-h-widgets-1): every kind below was declared and never
+    // measured until the table was held to the source. Each is given the
+    // states its paint branches on: open and closed, on and off.
+    PSelectRow: fulgurite_widgets::select::Row<()> = [|r| r.w.label = "option".to_owned()];
+    PSelectable: Selectable<String> = [
+        |r| r.w = Selectable::new("pick some words".to_owned()),
+        |r| { r.w = Selectable::new("pick some words".to_owned()); r.w.select_all(); },
+    ];
+    PLabelled: Labelled<Fixed> = [|r| r.w = Labelled::new(Fixed { w: 16.0, h: 16.0 }, "remember")];
+    PNumber: NumberInput = [|r| r.w = NumberInput::new(3.0, 0.0, 10.0, 1.0)];
+    PSearchInput: SearchInput = [|r| r.w = SearchInput::new("query"), |r| r.w = SearchInput::new("")];
+    PSearch: SearchField = [|r| r.w = SearchField::new("query"), |r| r.w = SearchField::new("")];
+    PRange: RangeSlider = [|r| r.w = RangeSlider::new(0.2, 0.8)];
+    POptions: OptionList<3> = [|r| r.w = OptionList::new(["one", "two", "three"])];
+    PPickList: PickList<3> = [
+        |r| r.w = PickList::new(["one", "two", "three"]),
+        |r| { r.w = PickList::new(["one", "two", "three"]); r.w.open(); },
+    ];
+    PCombobox: Combobox<3> = [
+        |r| r.w = Combobox::new(["one", "two", "three"]),
+        |r| { r.w = Combobox::new(["one", "two", "three"]); r.w.open(); },
+    ];
+    PMenu: Menu<3> = [
+        |r| r.w = Menu::new(["one", "two", "three"]),
+        |r| { r.w = Menu::new(["one", "two", "three"]); r.w.open(); },
+    ];
+    PCommands: CommandList = [|r| r.w = CommandList::new(&COMMANDS)];
+    PContext: ContextMenu<Label<String>> = [
+        |r| r.w = ContextMenu::new(label("right-click me"), &COMMANDS),
+        |r| { r.w = ContextMenu::new(label("right-click me"), &COMMANDS); r.w.open_at(4.0, 4.0); },
+    ];
+    PMenuBar: MenuBar = [
+        |r| r.w = MenuBar::new(&BAR),
+        |r| { r.w = MenuBar::new(&BAR); r.w.open(0, false); },
+    ];
+    PColorPad: Pad<COLOR, 0> = [|_| {}];
+    PDatePad: Pad<DATE, 0> = [|_| {}];
+    PTimePad: Pad<TIME, 0> = [|_| {}];
+    PFilePad: Pad<FILE, 2> = [|r| r.w.set_files(["a.txt", "b.txt"])];
+    PColor: Picker<COLOR, 0> = [|_| {}, |r| r.w.open()];
+    PDate: Picker<DATE, 0> = [|_| {}, |r| r.w.open()];
+    PTime: Picker<TIME, 0> = [|_| {}, |r| r.w.open()];
+    PFile: Picker<FILE, 2> = [
+        |r| r.w = Picker::new().with_files(["a.txt", "b.txt"]),
+        |r| { r.w = Picker::new().with_files(["a.txt", "b.txt"]); r.w.open(); },
+    ];
+    PSplit: SplitPane<Label<String>, Label<String>> = [|r| r.w = SplitPane::new(label("left"), label("right"))];
+    PVSplit: VSplitPane<Label<String>, Label<String>> = [|r| r.w = VSplitPane::new(label("top"), label("bottom"))];
+    PCollapsible: Collapsible<Label<String>, String> = [
+        |r| r.w = Collapsible::new("Details".to_owned(), label("body")),
+        |r| { r.w = Collapsible::new("Details".to_owned(), label("body")); r.w.set_open(true); },
+    ];
+    PPanes: PaneGrid<Label<String>, Label<String>, Label<String>, Label<String>> =
+        [|r| r.w = PaneGrid::new(label("a"), label("b"), label("c"), label("d"))];
+    PTabs: Tabs<3> = [|r| r.w = Tabs::new(["One", "Two", "Three"])];
+    PBottom: BottomNav<3> = [|r| r.w = BottomNav::new(["One", "Two", "Three"])];
+    PRail: NavigationRail<3> = [|r| r.w = NavigationRail::new(["One", "Two", "Three"])];
+    PPull: PullToRefresh<Label<String>> = [
+        |r| r.w = PullToRefresh::new(label("pull me")),
+        |r| { r.w = PullToRefresh::new(label("pull me")); r.w.refreshing = true; },
+    ];
+    PCard: Card<Label<String>> = [|r| r.w = Card::new(label("in a card"))];
+    PPin: Pin<Label<String>> = [|r| r.w = Pin::new(label("pinned"), 8.0, 4.0)];
+    PPop: Pop<(), Label<String>> = [|r| r.w = Pop::new(label("popped"))];
+    PToast: Toast<String> = [
+        |r| r.w = Toast::new("Saved".to_owned()),
+        |r| { r.w = Toast::new("Saved".to_owned()); r.w.closable = true; },
+    ];
+    PTooltip: Tooltip<Label<String>, String> = [
+        |r| r.w = Tooltip::new(label("anchor"), "a tip".to_owned()),
+        |r| { r.w = Tooltip::new(label("anchor"), "a tip".to_owned()); r.w.tip.open = true; },
+    ];
+    PModal: Modal<Label<String>> = [
+        |r| { r.w = Modal::new(label("panel")); r.w.open(); },
+        |r| r.w = Modal::new(label("panel")),
+    ];
+    PSheet: Sheet<Label<String>> = [
+        |r| { r.w = Sheet::new(label("panel")); r.w.open(); },
+        |r| r.w = Sheet::new(label("panel")),
+    ];
+    PDrawer: Drawer<Label<String>> = [
+        |r| { r.w = Drawer::new(label("panel")); r.w.open(); },
+        |r| r.w = Drawer::new(label("panel")),
+    ];
+    PPages: Pagination = [|r| r.w = Pagination::new(5)];
+    PTree: Tree<2> = [|r| r.w = Tree::new([Branch::new("root", 0), Branch::new("leaf", 1)])];
+    PGrid: DataGrid<Label<String>, (), 2> = [|r| r.w = DataGrid::new(["Name", "Size"], 3, 20.0, bind_label)];
+    PMarkdown: Markdown = [|r| r.w = Markdown::new("some **bold** words that wrap")];
+    PEditor: RichTextEditor = [|r| r.w = RichTextEditor::new("edit **me**")];
+    PPaint: PaintBox = [|r| r.w = PaintBox::new(paint_box)];
+    PVideo: Video<()> = [|r| {
+        r.w = Video::new(ImageId(1), Size { w: 40.0, h: 30.0 });
+        r.w.duration_ms = 65_000;
+        r.w.position_ms = 5_000;
+    }];
+    PTrack: SeekTrack = [|_| {}];
+    #[cfg(feature = "shader")]
+    PShader: fulgurite_widgets::ShaderView<16> = [|r| {
+        r.w = fulgurite_widgets::ShaderView::default().sized(16.0, 16.0);
+        r.w.set_uniforms(&[0x25, 0x63, 0xeb, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    }];
+}
+
+/// What the probe's command list, context menu and menu bar offer.
+const COMMANDS: [fulgurite::menu::MenuEntry; 2] =
+    [fulgurite::menu::MenuEntry::new("Cut", 1), fulgurite::menu::MenuEntry::new("Copy", 2)];
+
+const BAR: [fulgurite::menu::MenuSection; 2] = [
+    fulgurite::menu::MenuSection { title: "File", entries: &COMMANDS },
+    fulgurite::menu::MenuSection { title: "Edit", entries: &COMMANDS },
+];
+
+/// A paint box's drawing: a fill over its rect, which reads no style.
+fn paint_box(p: &mut dyn fulgurite::Painter, r: [f32; 4]) {
+    p.rect(r, Color(10, 120, 40, 255));
 }
 
 /// A label and bar text that does not fit one line at 400 px.
@@ -657,9 +788,33 @@ fn limits_honoured<R: Widget + Node + Default>(setups: &[fn(&mut R)], wrong: &mu
 #[test]
 fn every_kind_that_reads_its_size_honours_its_size_limits() {
     let (probed, wrong) = all_limits();
-    println!("{probed} declared axes probed under a limit; {} ignore it (bound 0)", wrong.len());
+    let (wrong, pending) = split_pending(wrong, LIMIT_PENDING);
+    println!("{probed} declared axes probed under a limit; {} ignore it (bound 0), {} pending", wrong.len(), pending.len());
     assert!(probed > 40, "setup: only {probed} axes were probed");
     assert!(wrong.is_empty(), "a kind ignores its size limits:\n{}", wrong.join("\n"));
+    let stale: Vec<&&str> = LIMIT_PENDING.iter().filter(|k| !pending.iter().any(|w| w.starts_with(&format!("{k}:")))).collect();
+    assert!(stale.is_empty(), "a pending kind honours its limits now; take it off `LIMIT_PENDING`: {stale:?}");
+}
+
+/// **The masks the full table showed wrong, until each is fixed** —
+/// M94/T94.12. Measuring all 81 kinds found these disagreeing; each is
+/// taken off by the commit that fixes its widget, which is how that commit
+/// shows its own red. A kind on the list that agrees fails the test too, so
+/// the list cannot outlive its fixes. Empty when T94.12 is done.
+const MASK_PENDING: &[&str] = &[
+    "selectrow", "selectable", "labelled", "numberinput", "searchfield", "rangeslider", "optionlist",
+    "commandlist", "contextmenu", "menubar", "colorpad", "datepad", "timepad", "filepad", "splitpane",
+    "vsplitpane", "collapsible", "panegrid", "tabs", "bottomnav", "navigationrail", "pulltorefresh", "card",
+    "toast", "tooltip", "sheet", "drawer", "pagination", "tree", "datagrid", "markdown", "paintbox", "video",
+    "videotrack",
+];
+
+/// The same for [`every_kind_that_reads_its_size_honours_its_size_limits`].
+const LIMIT_PENDING: &[&str] = &["contextmenu", "tooltip", "modal", "sheet", "drawer"];
+
+/// `wrong`'s lines split into those of kinds not pending and those pending.
+fn split_pending(wrong: Vec<String>, pending: &[&str]) -> (Vec<String>, Vec<String>) {
+    wrong.into_iter().partition(|w| !pending.iter().any(|k| w.starts_with(&format!("{k}:"))))
 }
 
 fn names(f: Fields) -> String {
@@ -682,6 +837,54 @@ fn every_kind_declares_exactly_the_fields_its_output_reads() {
             ));
         }
     }
-    println!("{} kinds measured", rows.len());
+    let (wrong, pending) = split_pending(wrong, MASK_PENDING);
+    println!("{} kinds measured; {} disagree (bound 0), {} pending", rows.len(), wrong.len(), pending.len());
     assert!(wrong.is_empty(), "Seed::reads disagrees with the output:\n{}", wrong.join("\n"));
+    let stale: Vec<&&str> = MASK_PENDING.iter().filter(|k| !pending.iter().any(|w| w.starts_with(&format!("{k}:")))).collect();
+    assert!(stale.is_empty(), "a pending kind's mask agrees now; take it off `MASK_PENDING`: {stale:?}");
+}
+
+#[path = "support/kinds.rs"]
+mod source_kinds;
+
+/// **Kinds the table does not measure, each with its reason** — M94/T94.12.
+/// An entry here is a claim the coverage test holds both ways: the kind
+/// must exist in the source, and must not also be in the table.
+const NOT_MEASURED: &[(&str, &str)] = &[
+    (
+        "vacant",
+        "private to `fulgurite::hatch`: an empty `Dyn`'s placeholder row, which no \
+         application can construct or place, so no probe can hold it",
+    ),
+    #[cfg(not(feature = "shader"))]
+    ("shaderview", "behind this crate's `shader` feature, off in this build; measured when it is on"),
+];
+
+/// **The table names every kind the framework ships** — M94/T94.12
+/// (R-h-widgets-1). The table said "every kind in both crates" and held
+/// 38 of 86; the three masks that lied were all in the unmeasured half.
+/// The kinds are read from the source (`support/kinds.rs`), not listed
+/// from memory, so a new widget that is not given a row fails here.
+#[test]
+fn the_table_names_every_kind_the_framework_ships() {
+    let source = source_kinds::framework_kinds();
+    let table = table_kinds();
+    let exempt: Vec<&str> = NOT_MEASURED.iter().map(|(k, _)| *k).collect();
+    let missing: Vec<String> = source
+        .iter()
+        .filter(|(k, _)| !table.contains(&k.as_str()) && !exempt.contains(&k.as_str()))
+        .map(|(k, sites)| format!("{k} ({})", sites.join(", ")))
+        .collect();
+    let stale: Vec<&str> = exempt.iter().copied().filter(|k| !source.contains_key(*k) || table.contains(k)).collect();
+    let covered = source.keys().filter(|k| table.contains(&k.as_str())).count();
+    println!(
+        "{covered} of {} framework kinds in the table, {} exempt, {} missing (bound 0); {} table rows",
+        source.len(),
+        exempt.len(),
+        missing.len(),
+        table.len()
+    );
+    assert!(source.len() > 60, "setup: only {} kinds read from the source", source.len());
+    assert!(stale.is_empty(), "an exemption names a kind the source lacks or the table measures: {stale:?}");
+    assert!(missing.is_empty(), "{} kind(s) with no row in `kinds!`:\n{}", missing.len(), missing.join("\n"));
 }
