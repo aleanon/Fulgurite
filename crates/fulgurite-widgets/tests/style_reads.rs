@@ -824,7 +824,7 @@ fn every_kind_that_reads_its_size_honours_its_size_limits() {
 /// shows its own red. A kind on the list that agrees fails the test too, so
 /// the list cannot outlive its fixes. Empty when T94.12 is done.
 const MASK_PENDING: &[&str] = &[
-    "selectrow", "selectable", "labelled", "numberinput", "searchfield", "rangeslider", "optionlist",
+    "selectrow", "selectable", "labelled", "numberinput", "searchfield", "optionlist",
     "commandlist", "contextmenu", "menubar", "colorpad", "datepad", "timepad", "filepad", "splitpane",
     "vsplitpane", "collapsible", "panegrid", "tabs", "bottomnav", "navigationrail", "pulltorefresh", "card",
     "toast", "tooltip", "modal", "sheet", "drawer", "pagination", "tree", "datagrid", "markdown", "paintbox", "video",

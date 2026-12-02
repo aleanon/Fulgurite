@@ -135,16 +135,25 @@ impl Widget for RangeSlider {
     const SUB_TABLE: &'static [NodeDesc] =
         &[NodeDesc::new(0, NO_PARENT, 0, 0, NodeDesc::FOCUSABLE)];
     const KIND: &'static str = "rangeslider";
+    /// **`Slider`'s mask, measured** (`tests/style_reads.rs`, M94/T94.12).
+    /// It declared `BORDER`, which nothing here paints, and left out what a
+    /// focused, hovered or pressed range reads: the host's ring takes
+    /// `radius`, and `record_painted` shades the track by the dims. A
+    /// border is not drawn, as on `Slider`: two handles on a track have no
+    /// box a frame would outline, so a `border` rule is reported by `W1010`.
     const SEEDS: &'static [Seed] =
         &[Seed::new(<RangeSlider as Widget>::KIND, <RangeSlider as Widget>::type_defaults, Fields::of(&[
                 Fields::WIDTH,
                 Fields::HEIGHT,
                 Fields::BACKGROUND,
-                Fields::BORDER,
                 Fields::COLOR,
                 Fields::FOCUS_RING,
                 Fields::CURSOR,
                 Fields::VISIBLE,
+                Fields::RADIUS,
+                Fields::PRESSED_DIM,
+                Fields::HOVER_DIM,
+                Fields::TRANSITION,
             ])).with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Accent).background(fulgurite::style::Role::Track))];
 
     fn type_defaults() -> Style {
