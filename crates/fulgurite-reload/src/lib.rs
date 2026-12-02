@@ -722,36 +722,40 @@ pub mod hot {
     #[derive(Debug, Clone)]
     pub struct Crate {
         pub manifest: PathBuf,
+        /// The package's name, which `-p` takes.
         pub name: String,
+        /// The library target's name, which names the file cargo writes:
+        /// `[lib] name`, else the package's with `-` as `_`
+        /// (M94/T94.24, R-h-close-45).
+        pub lib: String,
         pub features: String,
         pub release: bool,
         pub target_dir: PathBuf,
     }
 
     impl Crate {
-        /// The package at `dir` (its `Cargo.toml`'s `[package] name`).
+        /// The package at `dir`: its `Cargo.toml`'s `[package] name`, and
+        /// its `[lib] name` if it renames the library.
+        ///
+        /// **Read as TOML** (M94/T94.24, R-h-close-45). It took the first
+        /// `name =` line after `[package]` and stripped only `"`, so a
+        /// literal string (`'app'`) or a trailing comment reached cargo as
+        /// a package name it refused, and every build failed; and the
+        /// library was named after the package, so a renamed `[lib]` built
+        /// and was answered `Built` for a file cargo never wrote.
         pub fn at(dir: &Path, features: &str, release: bool, target_dir: PathBuf) -> Result<Crate, String> {
             let manifest = dir.join("Cargo.toml");
             let text = std::fs::read_to_string(&manifest).map_err(|e| format!("{}: {e}", manifest.display()))?;
-            let name = text
-                .lines()
-                .skip_while(|l| l.trim() != "[package]")
-                .find_map(|l| {
-                    let (k, v) = l.split_once('=')?;
-                    (k.trim() == "name").then(|| v.trim().trim_matches('"').to_string())
-                })
-                .ok_or_else(|| format!("{}: no [package] name", manifest.display()))?;
-            Ok(Crate { manifest, name, features: features.to_string(), release, target_dir })
+            let doc: toml::Table = text.parse().map_err(|e| format!("{}: {e}", manifest.display()))?;
+            let name_in = |table: &str| doc.get(table).and_then(|t| t.get("name")).and_then(|n| n.as_str()).map(str::to_string);
+            let name = name_in("package").ok_or_else(|| format!("{}: no [package] name", manifest.display()))?;
+            let lib = name_in("lib").unwrap_or_else(|| name.replace('-', "_"));
+            Ok(Crate { manifest, name, lib, features: features.to_string(), release, target_dir })
         }
 
         /// Where cargo writes the library.
         pub fn output(&self) -> PathBuf {
-            let lib = format!(
-                "{}{}{}",
-                std::env::consts::DLL_PREFIX,
-                self.name.replace('-', "_"),
-                std::env::consts::DLL_SUFFIX
-            );
+            let lib = format!("{}{}{}", std::env::consts::DLL_PREFIX, self.lib, std::env::consts::DLL_SUFFIX);
             self.target_dir.join(if self.release { "release" } else { "debug" }).join(lib)
         }
 
@@ -772,6 +776,17 @@ pub mod hot {
                 cmd.args(["--features", &self.features]);
             }
             match cmd.output() {
+                // **`Built` names a file that is there** (R-h-close-45): a
+                // library cargo did not write where it was looked for is
+                // a failure the error bar can explain.
+                Ok(o) if o.status.success() && !self.output().is_file() => Outcome::Failed {
+                    log: format!(
+                        "cargo built `{}`, but wrote no library at {}: is its `[lib]` a `cdylib`-capable library target?",
+                        self.name,
+                        self.output().display()
+                    ),
+                    output: self.output(),
+                },
                 Ok(o) if o.status.success() => Outcome::Built(self.output()),
                 Ok(o) => Outcome::Failed { log: String::from_utf8_lossy(&o.stderr).into_owned(), output: self.output() },
                 Err(e) => Outcome::Failed { log: format!("could not run cargo: {e}"), output: self.output() },

@@ -21,9 +21,13 @@ fulgurite = { path = "../fulgurite", version = "0.1.0", features = ["reload"] }
 # `crates/` may hold any.
 fulgurite-shell = { path = "../fulgurite-shell", version = "0.1.0", features = ["fonts", "reload"], optional = true }
 libloading = { workspace = true, optional = true }
+# M94/T94.24 (R-h-close-45): the application's manifest is read as TOML,
+# not line by line. Already in the workspace's build (`trybuild`'s
+# dev-dependency), at this version; `display` is not needed.
+toml = { version = "1.1.5", default-features = false, features = ["std", "parse", "serde"], optional = true }
 
 [features]
-window = ["dep:fulgurite-shell", "dep:libloading"]
+window = ["dep:fulgurite-shell", "dep:libloading", "dep:toml"]
 
 [dev-dependencies]
 # M49/T49.4: `tests/one_path.rs` builds a real application.
@@ -36,4 +40,8 @@ required-features = ["window"]
 
 [[test]]
 name = "copy_names"
+required-features = ["window"]
+
+[[test]]
+name = "manifest"
 required-features = ["window"]
