@@ -68,6 +68,7 @@ static:
     python3 scripts/check_review_ledger.py m94 # M94: the same for the 282f4ac4 review and its plan
     ./scripts/check_manifests.sh        # M92/T92.97: every library crate's package carries both licence texts, a description, a repository, and a version on each internal dependency
     ./scripts/check_skip_records.sh     # M94/T94.14: FULGURITE_ALLOW_SKIP is read by scripts/requirement.sh alone, which records every skip for `just ci`
+    ./scripts/check_filtered_tests.sh   # M94/T94.15: a `cargo test` line that selects by name checks it ran a test (scripts/tests_ran.sh)
     ./scripts/check_static_plants.sh    # M91/T91.53: every check above has a planted self-test, or is a self-test of canned input
 
 # Default features == the shipped shape. This is the ONLY build that compiles
@@ -145,7 +146,7 @@ dev-shape:
     # M92/T92.99: no showcase demo shows a control nobody wired. Behind the
     # showcase's `agent`, which is what gives a node its stats, so the
     # workspace run above compiles it out.
-    cargo test -q -p showcase --features agent no_demo_leaves_a_control_unwired
+    ./scripts/tests_ran.sh cargo test -q -p showcase --features agent no_demo_leaves_a_control_unwired
     # M54/T54.7: a dropped file's translation is behind `dnd`.
     cargo test -p fulgurite-winit --features dnd --test translate
     # M43/T43.9: the golden gates. Both need `fonts` OFF (a golden with
@@ -368,7 +369,7 @@ fonts:
     # audit and the scale drag under `Complex`, and the showcase's `--demo`
     # following its program's mode.
     cargo test -q -p fulgurite-shell --features fonts,shaping,agent --test program --test agent_audit_face --test scale_memo
-    cargo test -q -p showcase --features shaping shaping_shot
+    ./scripts/tests_ran.sh cargo test -q -p showcase --features shaping shaping_shot
     # M82/T82.7 (docs/plan-iced-roadmap.md §3.1): the shell's default-off
     # `vector-text` -- outlines from the measurer (`vector_text`, with
     # `ComplexText`'s arm under `shaping` too) and the face bytes it keeps
@@ -547,7 +548,7 @@ ui-budgets:
 # runs the same test for its setup and prints the time unjudged. Release,
 # as docs/results-gpu.md's figure was taken; wait for a quiet machine.
 readback-cost:
-    FULGURITE_MEASURE=1 FULGURITE_REQUIRE_GPU=1 cargo test --release -p fulgurite-wgpu --test parity readback_cost -- --nocapture
+    FULGURITE_MEASURE=1 FULGURITE_REQUIRE_GPU=1 ./scripts/tests_ran.sh cargo test --release -p fulgurite-wgpu --test parity readback_cost -- --nocapture
 
 # Run a timing under the one bench lock every worktree shares, with
 # `uptime` before and after, marked LOADED when the load average says the
@@ -674,7 +675,7 @@ threads:
     # frame's allocations on every thread (R18-F4), in its own binary.
     cargo test -q -p fulgurite-shell --features threads,fonts --test banded
     # M92/T92.65: a store with no image drawn still bands, counted.
-    cargo test -q -p fulgurite-shell --features threads,fonts,raster-counters --test banded a_store_with_no_image_drawn_still_bands -- --nocapture
+    ./scripts/tests_ran.sh cargo test -q -p fulgurite-shell --features threads,fonts,raster-counters --test banded a_store_with_no_image_drawn_still_bands -- --nocapture
     cargo test -q -p fulgurite-shell --features threads,fonts,raster-counters --test alloc_gate_threads -- --nocapture
     # M92/T92.64: the row kernels against the per-pixel reference, banded.
     cargo test -q -p fulgurite-shell --features threads,fonts,raster-counters --test blend_rows -- --nocapture
@@ -714,7 +715,7 @@ gpu:
         cargo nextest run -p fulgurite-wgpu
     fi
     cargo test --doc -p fulgurite-wgpu
-    cargo test -q -p fulgurite-wgpu --test parity the_gpu_half_ran -- --nocapture | grep '^adapter:'
+    ./scripts/tests_ran.sh cargo test -q -p fulgurite-wgpu --test parity the_gpu_half_ran -- --nocapture | grep '^adapter:'
     # M92/T92.21: the suite again on a Vulkan-ONLY build, under lavapipe
     # (the one Vulkan adapter a machine without a GPU has). The adapter
     # line must name Vulkan: a build that still linked GLES could pass on
@@ -723,7 +724,7 @@ gpu:
     lvp=/usr/share/vulkan/icd.d/lvp_icd.json
     if [ -f "$lvp" ]; then
         VK_ICD_FILENAMES="$lvp" VK_DRIVER_FILES="$lvp" FULGURITE_REQUIRE_GPU=1 cargo nextest run -p fulgurite-wgpu --no-default-features --features vulkan
-        line=$(VK_ICD_FILENAMES="$lvp" VK_DRIVER_FILES="$lvp" FULGURITE_REQUIRE_GPU=1 cargo test -q -p fulgurite-wgpu --no-default-features --features vulkan --test parity the_gpu_half_ran -- --nocapture | grep '^adapter:')
+        line=$(VK_ICD_FILENAMES="$lvp" VK_DRIVER_FILES="$lvp" FULGURITE_REQUIRE_GPU=1 ./scripts/tests_ran.sh cargo test -q -p fulgurite-wgpu --no-default-features --features vulkan --test parity the_gpu_half_ran -- --nocapture | grep '^adapter:')
         echo "gpu: Vulkan-only build: $line (want: Vulkan)"
         grep -q '(Vulkan,' <<<"$line" || { echo "gpu: FAIL -- the Vulkan-only build did not open a Vulkan adapter" >&2; exit 1; }
     else ./scripts/requirement.sh --skipped gpu "no lavapipe ($lvp): the Vulkan-only build" || exit $?; fi
@@ -753,7 +754,7 @@ gpu:
     # the clipboard, not refused as unsupported. It adds no public item, so
     # there is no rustdoc line.
     cargo clippy -p fulgurite-winit --features clipboard-image --all-targets -- -D warnings
-    cargo test -q -p fulgurite-winit --features clipboard-image --lib serve_requests
+    ./scripts/tests_ran.sh cargo test -q -p fulgurite-winit --features clipboard-image --lib serve_requests
     # M83/T83.7: examples/shader on the GPU, the build `just shader-drive` runs.
     cargo clippy -q -p shader --features gpu,agent --all-targets -- -D warnings
     # M83/T83.8: the build `just hot-window-drive`'s GPU legs run.
@@ -775,7 +776,7 @@ gpu:
 
 # Exhaustive f32 check: num::floor/ceil vs std over all 2^32 inputs.
 floats:
-    cargo test --release -p fulgurite --lib num -- --ignored
+    ./scripts/tests_ran.sh cargo test --release -p fulgurite --lib num -- --ignored
 
 # The core, no_std, for the M13 device (M13/T13.1). `--features alloc`
 # rather than bare `--no-default-features`: with the std > alloc > none
@@ -917,7 +918,7 @@ wire32:
     export CARGO_TARGET_I686_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-C linker-flavor=ld.lld"
     for m in debug release; do
         flag=""; [ "$m" = release ] && flag=--release
-        out=$(cargo test -q $flag -p fulgurite --lib --target i686-unknown-linux-musl wire:: -- --nocapture 2>&1) \
+        out=$(./scripts/tests_ran.sh cargo test -q $flag -p fulgurite --lib --target i686-unknown-linux-musl wire:: -- --nocapture 2>&1) \
             || { echo "$out"; echo "wire32: the $m build failed" >&2; exit 1; }
         echo "$out" | grep -E "usize|test result" | sed "s/^/$m: /"
         n=$(echo "$out" | grep -c "usize 32 bits" || true)

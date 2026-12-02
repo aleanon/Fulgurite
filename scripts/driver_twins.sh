@@ -43,7 +43,7 @@ BOUND=${DRIVER_TWINS_BOUND:-550}
 rc=0
 fail() { echo "driver-twins: $*" >&2; rc=1; }
 
-out=$(cargo test -q -p embedded --test driver the_twins_do_the_same_work 2>&1) \
+out=$(./scripts/tests_ran.sh cargo test -q -p embedded --test driver the_twins_do_the_same_work 2>&1) \
     || { echo "$out"; echo "driver-twins: the twins' folds differ, so their sizes compare two different sessions" >&2; exit 1; }
 echo "driver-twins: the twins' folds are equal (fixtures/embedded/tests/driver.rs)"
 

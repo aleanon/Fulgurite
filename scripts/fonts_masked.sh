@@ -105,7 +105,7 @@ for row in "${PINNED[@]}"; do
     # shellcheck disable=SC2086
     listed=$(cargo test -q $args -- --list $filt 2>/dev/null | grep -c ': test$')
     # shellcheck disable=SC2086
-    masked cargo test -q $args -- --nocapture --test-threads 1 $filt >"$log" 2>&1
+    masked ./scripts/tests_ran.sh cargo test -q $args -- --nocapture --test-threads 1 $filt >"$log" 2>&1
     rc=$?
     grep '^fonts-masked:' "$log"
     passed=$(grep -oE 'test result: [a-zA-Z]+\. [0-9]+ passed' "$log" | awk '{s+=$4} END {print s+0}')

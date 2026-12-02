@@ -44,7 +44,7 @@ for c in "${crates[@]}"; do
         cargo test -p "$c" --no-fail-fast -- --skip "$gl_case" > "$log" 2>&1
         rc=$?
         __EGL_VENDOR_LIBRARY_FILENAMES="$mesa_egl" \
-            cargo test -p "$c" --test own_device -- --exact "$gl_case" >> "$log" 2>&1 || rc=$?
+            ./scripts/tests_ran.sh cargo test -p "$c" --test own_device -- --exact "$gl_case" >> "$log" 2>&1 || rc=$?
     else
         cargo test -p "$c" --no-fail-fast > "$log" 2>&1
         rc=$?
