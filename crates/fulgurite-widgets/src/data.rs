@@ -41,13 +41,19 @@ pub const MAX_PAGES: usize = 9;
 /// pagination whose data outgrows its labels is the normal case, not
 /// the exotic one.
 ///
-/// Five digits: 65 535 pages is `u16::MAX`, and a paginator with more
-/// than that has a different problem.
-pub struct PageLabel([u8; 5], usize);
+/// **Every digit a `usize` can have**: ten on a 32-bit target, twenty
+/// on a 64-bit one. It kept five, and its loop stopped when the buffer filled, so page
+/// 123,456 was drawn "23456" while `observe` said 123456
+/// (R-h-widgets-8); `Pagination::new` takes any `usize`, so the label
+/// must hold any.
+pub struct PageLabel([u8; PageLabel::DIGITS], usize);
 
 impl PageLabel {
+    /// The digits of `usize::MAX` on this target.
+    const DIGITS: usize = usize::MAX.ilog10() as usize + 1;
+
     pub fn new(mut n: usize) -> PageLabel {
-        let mut buf = [b'0'; 5];
+        let mut buf = [b'0'; Self::DIGITS];
         let mut i = buf.len();
         if n == 0 {
             i -= 1;

@@ -557,6 +557,42 @@ fn a_page_number_is_not_clamped_to_a_table() {
     }
 }
 
+/// **Every digit a page count can have** — R-h-widgets-8. The label kept
+/// five digits and its loop stopped when the buffer filled, dropping the
+/// high digits: page 123,456 was drawn "23456", on the current page's
+/// pill too, while `observe` (which formats separately) said 123456.
+/// `Pagination::new` takes any `usize`.
+#[test]
+fn a_page_number_keeps_all_its_digits() {
+    let max = usize::MAX.to_string();
+    let mut wrong = Vec::new();
+    for n in [99_999usize, 100_000, 123_456, 4_294_967_295, usize::MAX] {
+        let got = fulgurite_widgets::PageLabel::new(n).as_str().to_string();
+        let want = if n == usize::MAX { max.clone() } else { n.to_string() };
+        println!("PageLabel({n}) = {got:?}");
+        if got != want {
+            wrong.push((n, got));
+        }
+    }
+    // What a paginator paints: the last page of 200,000, current.
+    let mut p = fulgurite_widgets::Pagination::new(200_000);
+    p.go(199_999);
+    let st = lay(&mut p);
+    let mut l = fulgurite::display::DisplayList::new();
+    Node::paint(&p, &st, 0, &mut l);
+    let texts: Vec<String> = l
+        .cmds
+        .iter()
+        .filter_map(|c| match c {
+            fulgurite::display::Cmd::Text { text, .. } => Some(l.str_of(*text).to_string()),
+            _ => None,
+        })
+        .collect();
+    println!("200,000 pages on the last: painted {texts:?}");
+    assert!(wrong.is_empty(), "page numbers lost digits: {wrong:?}");
+    assert!(texts.iter().any(|t| t == "200000"), "the last page is not painted as 200000: {texts:?}");
+}
+
 /// A row built the way `DataGrid` documents: two cells that each take
 /// their column — a derived container is `FILL` across its main axis, so
 /// the row divides evenly for itself — and pad their own text off the

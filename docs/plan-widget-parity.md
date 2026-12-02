@@ -1032,7 +1032,7 @@ expecting.
 | 12 | a sheet rule the laid-out box never took (`Fixed(380)` on a 320 px card) | removed; the lint cannot catch this one and the comment says so |
 | 13 | `Action.isolate`'s doc said the runner counts the actions without one; nothing counted anything | it counts and prints them |
 | 14 | `Tree::on_event` hard-coded the padding its own seed declares it reads | read from the resolved style |
-| 15 | page numbers past a 33-entry table all rendered "32" | `PageLabel`, five digits into a stack buffer |
+| 15 | page numbers past a 33-entry table all rendered "32" | `PageLabel`, five digits into a stack buffer (every digit of `usize::MAX` since M94, R-h-widgets-8: five dropped the high digits past 99,999) |
 
 **The one that changes the harness for every widget is 5/6's fix.**
 Until now "did that input land" was *inferred* — from a changed value, a
