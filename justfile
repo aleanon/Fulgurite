@@ -903,7 +903,7 @@ thumb:
     cargo check -p fulgurite-device --target thumbv7em-none-eabihf
     cargo clippy -p fulgurite-device --target thumbv7em-none-eabihf -- -D warnings
     cargo clippy -p fulgurite-device --target thumbv7em-none-eabihf --all-features -- -D warnings
-    out=$(cargo test -q -p fulgurite-device --all-features --test parity 2>&1) || { echo "$out"; exit 1; }; echo "$out" | grep -q '^test result: ok. 11 passed' || { echo "$out"; echo "thumb: FAIL -- the device canvas's parity did not run its eleven tests"; exit 1; }
+    out=$(cargo test -q -p fulgurite-device --all-features --test parity 2>&1) || { echo "$out"; exit 1; }; echo "$out" | grep -q '^test result: ok. 12 passed' || { echo "$out"; echo "thumb: FAIL -- the device canvas's parity did not run its twelve tests"; exit 1; }
     # The linked-firmware gates (.bss statics, .text ceiling and headline)
     # moved to `firmware`, in `test` (M43/T43.13). The flash ceiling
     # docs/results-embedded.md stated on 2026-09-05 went unchecked until
