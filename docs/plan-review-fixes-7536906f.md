@@ -4,9 +4,8 @@
 > after M94d … and then plan the next milestone from it"). The review is
 > `docs/results-review-7536906f.md` ("R4"): 50 findings, 1 S0 (an S1 on
 > M91's scale), 6 S2, 33 S3, 10 S4. This plan fixes all of them in four
-> groups, each closing on its own `just ci-verify`. **Its §4 questions are
-> open**: no task that depends on one starts before it is answered. Nothing
-> is built.
+> groups, each closing on its own `just ci-verify`. **Its §4 questions were
+> answered 2026-12-02, all as recommended.**
 
 ## 0. Where it stands
 
@@ -196,11 +195,26 @@ per warmed call.
 **T95.27 — the image atlas keeps its 64 MiB peak.** Not a finding yet:
 shown first, then filed as `R-i-close-<n>` and decided.
 
+### M94's decided leftovers
+
+**T95.28 — R-h-close-35: ship the clip-context fix.** On the owner's word
+it overrides its kill rule (+0.33% of a `grid` frame). Apply the kept patch
+(`target/review-probes/m94d-retain/fix-r-h-close-35.patch`) to HEAD, show
+its tests red without the fix and green with it, re-measure the cost
+against a placement control (Q8) and record the figure, and move M94's
+ledger row from `measured` to `fixed`.
+
+**T95.29 — R-h-embedded-1: the RAM budget judged on a 100-node tree.** A
+fixture tree of 100 nodes (real widgets, structs included, per D3) asserts
+`UI + NODES × PER_NODE_RAM` against 24 KB, the figure printed beside the
+bound; both directions shown. M94's ledger row moves from `measured` to
+`fixed`.
+
 ## 3. Order and closes
 
 | Group | Tasks | Depends on | Closes on |
 |---|---|---|---|
-| M95a | T95.0–T95.7 | Q1 (T95.0 alone first if yes), Q6, Q7 | `just ci-verify` |
+| M95a | T95.0–T95.7, T95.28, T95.29 | T95.0 lands alone first (Q1) | `just ci-verify` |
 | M95b | T95.8–T95.11 | M95a's T95.4 | `just ci-verify` |
 | M95c | T95.12–T95.20 | Q2–Q5; may run beside M95a | `just ci-verify` |
 | M95d | T95.21–T95.27 | M95c's T95.17 (for T95.21) | `just ci-verify` |
@@ -210,9 +224,10 @@ As in M94, `just dev-shape` and the GPU recipes run locally before a full
 reaches; a headline a group moves is re-recorded with per-commit
 attribution, or the bytes are recovered.
 
-## 4. Questions for the owner — OPEN
+## 4. Questions for the owner — all DECIDED 2026-12-02 as recommended
 
-Asked 2026-12-02, each with a recommended answer.
+Asked 2026-12-02, each with a recommended answer; the owner answered "all
+as recommended" the same day, so each row's recommendation is the decision.
 
 | | Question | Recommended |
 |---|---|---|
@@ -225,10 +240,10 @@ Asked 2026-12-02, each with a recommended answer.
 | Q7 | Decide D7 (the panic screen's R on any layout, built at `b39d04b3`) before T95.1? | Yes, so the screen changes once |
 | Q8 | Judge every instruction-count kill rule against a placement control (§1)? | Yes, from M95 on; earlier readings stand as recorded |
 
-**Still open from M94** (`docs/plan-review-fixes-282f4ac4.md`): D6 (an
+**Decided with them, from M94** (`docs/plan-review-fixes-282f4ac4.md`): D6 (an
 application-held sender survives a cancel, `d4acbae3`); D7; R-h-close-35
 (ship the clip-context fix at +0.33% of a `grid` frame — recommended yes);
-R-h-embedded-1 (judge the RAM budget on a 100-node tree — recommended);
+R-h-embedded-1 (judge the RAM budget on a 100-node tree — recommended), built here as T95.28 and T95.29 below;
 R-h-close-48 (close refused libraries, against §2.5's "never unload" —
 recommended keep); a subscription refused at the cap is not retried
 (recommended keep); and the four smaller ones (paste into a `Combobox`,

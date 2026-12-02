@@ -571,8 +571,8 @@ No other spot-check (audit re-layout context, the reload `raw.rs` and shims, ima
 
 ## 6. Owner decisions
 
-Asked 2026-12-02 with the plan (`docs/plan-review-fixes-7536906f.md` §4);
-none is taken yet.
+Asked 2026-12-02 with the plan (`docs/plan-review-fixes-7536906f.md` §4)
+and answered the same day, all as recommended; the plan's §4 is the record.
 
 ## 7. Found while closing
 

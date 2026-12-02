@@ -1304,7 +1304,7 @@ found" section rather than silently replacing itself.
     R-h-close-35, `measured` (its fix costs +0.33% of a `grid` frame; the
     owner decides). The run at `06883efb` failed two stale pins. Ledger: 99
     fixed, 2 measured, 1 not reproduced, 1 open (R-h-platform-2, no Mac).
-    Owner questions pending: D6, D7, R-h-close-35, R-h-embedded-1.
+    Owner questions decided 2026-12-02, all as recommended (M95 builds R-h-close-35 and R-h-embedded-1).
 
 - **M95 — `docs/plan-review-fixes-7536906f.md`** (T95.0–T95.27): the
   fixes for **`docs/results-review-7536906f.md`** ("R4"), the fourth
@@ -1323,8 +1323,9 @@ found" section rather than silently replacing itself.
     node inside its scroller, with a kill rule (T95.8–T95.11); M95c gates,
     the agent's locator and doc drift (T95.12–T95.20), beside M95a; M95d
     costs and GPU precision, each with a kill rule (T95.21–T95.27).
-  - **Questions Q1–Q8 are open** (§4), with M94's pending ones (D6, D7,
-    R-h-close-35, R-h-embedded-1, R-h-close-48 and four smaller ones).
+  - **Q1–Q8 DECIDED 2026-12-02, all as recommended**, with M94's pending
+    ones (D6 and D7 kept; R-h-close-35 ships as T95.28; R-h-embedded-1 is
+    judged on a 100-node tree, T95.29).
     `python3 scripts/check_review_ledger.py m95` holds its ledger. Nothing
     is built.
 

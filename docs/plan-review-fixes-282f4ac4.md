@@ -366,7 +366,7 @@ Before a full CI run, a group runs `just dev-shape` and the GPU recipes
 locally whenever it changed a function signature in a crate the agent
 feature reaches (the lesson of M64b's second red run).
 
-## 4. Decisions — D1–D5 DECIDED 2026-12-02; D6 and D7 built, owner to confirm
+## 4. Decisions — all DECIDED 2026-12-02
 
 | | Question | Decision | Changes |
 |---|---|---|---|
@@ -375,8 +375,25 @@ feature reaches (the lesson of M64b's second red run).
 | D3 | Does the 24 KB per 100 nodes budget include widget structs? | Yes | T94.23 asserts the real tree |
 | D4 | Enforce a stack budget, or withdraw the book's claim? | Withdraw now, offer an opt-in assertion | T94.23 |
 | D5 | Wayland and minimised-X11 pacing now, or re-status? | Re-status now, build later | T94.22 |
-| D6 | Does a cancel silence a sender the application holds itself (`Host::sender`)? | **Recommended answer built; owner to confirm**: no, it delivers until the application drops it; a cancel ends the jobs a host spawned | `d4acbae3` mints `Inbox::sender` at `Inbox::LIVE`; revert that commit alone if the answer is yes |
-| D7 | Does the panic screen's R fall back to the physical key on a non-Latin layout? | **Recommended answer built; owner to confirm**: yes, as D2 does for shortcuts: a character outside ASCII reads as the physical key's US character, so the key marked R retries on any layout (R-h-close-31) | the commit `fix(T94.22, R-h-close-31): ... (owner, pending)`; revert it alone if the answer is no |
+| D6 | Does a cancel silence a sender the application holds itself (`Host::sender`)? | **DECIDED 2026-12-02 as recommended** (the owner: "all as recommended"): no, it delivers until the application drops it; a cancel ends the jobs a host spawned | `d4acbae3` mints `Inbox::sender` at `Inbox::LIVE`; kept |
+| D7 | Does the panic screen's R fall back to the physical key on a non-Latin layout? | **DECIDED 2026-12-02 as recommended**: yes, as D2 does for shortcuts: a character outside ASCII reads as the physical key's US character, so the key marked R retries on any layout (R-h-close-31) | the commit `fix(T94.22, R-h-close-31): ... (owner, pending)`; kept |
+
+**The questions M94's batches raised, DECIDED 2026-12-02, each as
+recommended** (the owner: "all as recommended"):
+
+- **R-h-close-35:** ship the clip-context fix at +0.33% of a `grid` frame;
+  it overrides that kill rule for this fix alone. Built as M95/T95.28.
+- **R-h-embedded-1:** the RAM budget is judged on a 100-node tree, as it is
+  stated, not scaled to the fixture's 11 nodes. Built as M95/T95.29.
+- **R-h-close-48:** a library the stamp refuses is closed (§2.5's own three
+  conditions); kept.
+- **A subscription refused at the cap** is not retried while declared; the
+  application is told `NotStarted`. Kept.
+- **The four smaller ones, each kept as built:** a pasted newline into a
+  `Combobox` acts as Enter; `:selected` beside a `List` is left to W1010;
+  the undeclared paddings and `RangeSlider`'s border stay undeclared; a
+  `Veil` honours its styled size.
+- **The cost rule:** M95's Q8.
 
 ## 5. What this plan does not do
 
