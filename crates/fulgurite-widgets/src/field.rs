@@ -210,6 +210,14 @@ impl Widget for NumberInput {
                 Fields::FOCUS_RING,
                 Fields::CURSOR,
                 Fields::VISIBLE,
+                // What its `TextInput` paints with this node's state
+                // (M94/T94.12, R-h-close-5, measured by
+                // `tests/style_reads.rs`): the fill under the box, and the
+                // background `record_painted` shades by the dims.
+                Fields::BACKGROUND_FILL,
+                Fields::PRESSED_DIM,
+                Fields::HOVER_DIM,
+                Fields::TRANSITION,
             ])).with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Text).background(fulgurite::style::Role::Raised).border(fulgurite::style::Role::Border))];
 
     /// A field's look, plus the border M27/T27.1 made possible. Narrower
