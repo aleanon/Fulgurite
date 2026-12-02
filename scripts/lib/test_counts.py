@@ -1,6 +1,11 @@
 """The body of scripts/check_test_counts.sh: cargo's JSON on stdin, the
-allow file as argv[1]. See that script's header."""
+allow file as argv[1], and `--judge-absent` as argv[2] when the selection
+is the one the allow file is written for (dev-shape's). See that script's
+header."""
 import json, os, re, subprocess, sys
+
+# Line-buffered, so a refusal on stderr lands after the line it follows.
+sys.stdout.reconfigure(line_buffering=True)
 
 allow = {}
 if os.path.exists(sys.argv[1]):
@@ -67,6 +72,24 @@ for key, exe in sorted(bins):
             allowed += 1
     else:
         allowed += 1
-print(f"zero-test binaries: {len(zero)} of {len(bins)} (allowed {allowed}); "
+# M94/T94.16 (R-h-gates-5): an allowance is checked as well as consulted.
+# One for a binary that lists tests here is stale, and would silently
+# excuse it the day a cfg compiled it out; one that names no binary of
+# the selection excuses nothing (judged only on the selection the file is
+# written for, since another one builds other binaries).
+present = {k for k, _ in bins}
+judge_absent = len(sys.argv) > 2 and sys.argv[2] == "--judge-absent"
+stale = 0
+for key in sorted(allow):
+    if key in present and key not in zero:
+        print(f"test-counts: {key} is allowed in {sys.argv[1]} to list zero tests and lists tests here: "
+              f"the allowance is stale -- remove it", file=sys.stderr)
+        stale += 1
+    elif key not in present and judge_absent:
+        print(f"test-counts: {key} is allowed in {sys.argv[1]} and no such test binary is in the selection: "
+              f"the allowance excuses nothing -- remove it", file=sys.stderr)
+        stale += 1
+bad += stale
+print(f"zero-test binaries: {len(zero)} of {len(bins)} (allowed {allowed}); stale allowances {stale} (bound 0); "
       f"unallowed {len(zero) - allowed}")
 sys.exit(1 if bad else 0)

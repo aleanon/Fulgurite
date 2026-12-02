@@ -17,6 +17,9 @@
 # exactly `justfile` is CHECKED: the justfile must contain a line running
 # `-p package ... --test test`, i.e. the binary is empty here because it
 # runs alone somewhere else -- remove that line and the allowance lapses.
+# And an allowance is itself checked (M94/T94.16, R-h-gates-5): one whose
+# binary lists tests here, or (in the dev-shape selection) names no
+# binary, is stale and fails.
 #
 # Since M94 (R-h-close-28) it also refuses a binary that lists every one
 # of its tests under `--list --ignored` too: cargo-nextest skips what that
@@ -30,7 +33,8 @@ cd "$(cd "$(dirname "$0")/.." && pwd)"
 
 ALLOW=scripts/zero-tests.allow
 sel=("$@")
-[ "${#sel[@]}" -gt 0 ] || sel=(--workspace --exclude fulgurite-wgpu)
+judge=""
+[ "${#sel[@]}" -gt 0 ] || { sel=(--workspace --exclude fulgurite-wgpu); judge=--judge-absent; }
 
 # cargo's stderr is kept, and its tail printed on failure: CI at 89e3f7d
 # failed here with only an exit code, and the cause could not be recovered.
@@ -40,4 +44,4 @@ rc=$?
 [ "$rc" -eq 0 ] || { echo "test-counts: cargo test --no-run failed (exit $rc)" >&2; tail -20 "$errf" >&2; rm -f "$errf"; exit 1; }
 rm -f "$errf"
 
-printf '%s\n' "$json" | python3 scripts/lib/test_counts.py "$ALLOW"
+printf '%s\n' "$json" | python3 scripts/lib/test_counts.py "$ALLOW" $judge

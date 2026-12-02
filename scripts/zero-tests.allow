@@ -5,6 +5,8 @@
 # Format: `package/test: reason`. A reason of exactly `justfile` is
 # CHECKED, not trusted: the justfile must run `-p package ... --test test`
 # on some line, so the binary is empty here because it runs alone there.
+# An entry whose binary lists tests here, or that names no binary of this
+# selection, is stale and fails the check (M94/T94.16).
 
 # `#![cfg(not(feature = "fonts"))]`: a golden recorded with system text
 # would record the recording machine's fonts (golden.rs's module docs).
@@ -14,7 +16,7 @@ fulgurite-shell/golden: justfile
 # feature compiled out of a bare `cargo test -p fulgurite-shell`.
 fulgurite-shell/fonts_off: justfile
 
-# `#![cfg(all(feature = "fonts", feature = "shaping"))]` since M81/T81.8:
-# the phase probe reaches the shipped raster through a `Complex` stack, and
-# `--workspace` does not turn `shaping` on, so `just fonts` runs it alone.
-fulgurite-shell/subpixel_phase: justfile
+# `fulgurite-shell/subpixel_phase` was allowed here until M94/T94.16
+# (R-h-gates-5), on the claim that `--workspace` does not turn `shaping`
+# on. It does: examples/two-windows enables the shell's `shaping`, so the
+# binary lists its tests in this selection and the entry excused nothing.
