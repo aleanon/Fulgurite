@@ -487,6 +487,14 @@ impl<W: Widget> CollapsibleTable<W> {
             Fields::RADIUS,
             Fields::CURSOR,
             Fields::VISIBLE,
+            // Measured (M94/T94.12, R-h-close-12, `tests/style_reads.rs`):
+            // the header is a Tab stop, so the host's ring takes
+            // `focus_ring`, and its own hit, so `record_painted` shades the
+            // background by the dims.
+            Fields::FOCUS_RING,
+            Fields::PRESSED_DIM,
+            Fields::HOVER_DIM,
+            Fields::TRANSITION,
         ])).with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Text).background(fulgurite::style::Role::Surface));
         fulgurite::widget::splice_seeds(&mut s, 1, W::SEEDS);
         s

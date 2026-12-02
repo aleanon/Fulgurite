@@ -829,8 +829,8 @@ fn every_kind_that_reads_its_size_honours_its_size_limits() {
 /// shows its own red. A kind on the list that agrees fails the test too, so
 /// the list cannot outlive its fixes. Empty when T94.12 is done.
 const MASK_PENDING: &[&str] = &[
-    "collapsible", "tabs", "bottomnav", "navigationrail", "pulltorefresh", "card", "toast",
-    "pagination", "tree", "datagrid", "markdown", "paintbox", "video", "videotrack",
+    "tabs", "bottomnav", "navigationrail", "pulltorefresh", "card", "toast", "pagination", "tree",
+    "datagrid", "markdown", "paintbox", "video", "videotrack",
 ];
 
 /// The same for [`every_kind_that_reads_its_size_honours_its_size_limits`].
