@@ -703,4 +703,24 @@ Each task records here where the plan was wrong.
 | R-h-close-32 | S3 | T94.23 | fixed | `5295bd45`; found by M94c's second batch, filed in `4a9726c4`; the edge tests take the committed face, the session case the requirement (§6) |
 | R-h-close-33 | S4 | T94.23 | fixed | `c47bdd40`; found by M94c's second batch, filed in `b733260f`; dated, and `firmware-delta` cited for today's size |
 | R-h-close-34 | S3 | T94.20 | fixed | `d708505c`; found by M94c's second batch, filed in `342846a6` |
+| R-h-close-35 | S2 | T94.24 | open | M94d b1; retain |
+| R-h-close-36 | S3 | T94.24 | open | M94d b1; retain |
+| R-h-close-37 | S3 | T94.24 | open | M94d b2; wire |
+| R-h-close-38 | S4 | T94.24 | open | M94d b2; wire |
+| R-h-close-39 | S2 | T94.24 | open | M94d b2; spawn |
+| R-h-close-40 | S3 | T94.24 | open | M94d b2; spawn |
+| R-h-close-41 | S3 | T94.24 | open | M94d b2; spawn |
+| R-h-close-42 | S4 | T94.24 | open | M94d b2; spawn |
+| R-h-close-43 | S2 | T94.24 | open | M94d b2; derive |
+| R-h-close-44 | S3 | T94.24 | open | M94d b3; reload-session |
+| R-h-close-45 | S3 | T94.24 | open | M94d b3; reload-session |
+| R-h-close-46 | S3 | T94.24 | open | M94d b3; reload-session |
+| R-h-close-47 | S3 | T94.24 | open | M94d b3; reload-session |
+| R-h-close-48 | S4 | T94.24 | open | M94d b3; reload-session |
+| R-h-close-49 | S4 | T94.24 | open | M94d b3; reload-session |
+| R-h-close-50 | S2 | T94.24 | open | M94d b1; raster-device |
+| R-h-close-51 | S3 | T94.24 | open | M94d b1; raster-device |
+| R-h-close-52 | S3 | T94.24 | open | M94d b1; raster-device |
+| R-h-close-53 | S3 | T94.24 | open | M94d b1; raster-device |
+| R-h-close-54 | S3 | T94.24 | open | M94d b1; raster-device |
 <!-- ledger:end -->
