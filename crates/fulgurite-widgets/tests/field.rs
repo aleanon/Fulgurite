@@ -282,6 +282,30 @@ fn tab_switches_which_handle_the_keyboard_moves() {
     assert!(r.high() > before, "Tab did not reach the high handle");
 }
 
+/// **A reader is told the handle it moves, and the step** —
+/// R-h-widgets-3. Increment and Decrement move the active handle, as the
+/// arrows do; the node published `low` whichever handle that was, and no
+/// step, where `Slider` publishes its step.
+#[cfg(feature = "a11y")]
+#[test]
+fn a_reader_is_told_the_active_handle_and_the_step() {
+    use fulgurite::observe::{emit_root, AkNode, NodeId};
+    let read = |r: &RangeSlider| {
+        let st = vec![NodeState::default()];
+        let mut out: Vec<(NodeId, AkNode)> = Vec::new();
+        emit_root(<RangeSlider as Widget>::SUB_TABLE, r, &st, &|i| (i + 1) as u64, &mut out);
+        let n = &out[0].1;
+        (n.numeric_value(), n.numeric_value_step())
+    };
+    let mut r = RangeSlider::new(0.2, 0.8);
+    let low = read(&r);
+    key(&mut r, Key::Tab);
+    let high = read(&r);
+    println!("low handle active: {low:?}; high handle active: {high:?}");
+    assert_eq!(low, (Some(0.2f32 as f64), Some(0.05f32 as f64)), "the low handle's value and the step");
+    assert_eq!(high.0, Some(0.8f32 as f64), "the high handle is active and the reader is told the low one");
+}
+
 // ---- SearchField -----------------------------------------------------
 
 #[test]

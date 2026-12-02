@@ -36,6 +36,17 @@ pub struct RangeSlider {
     /// Track width from the last layout; `on_event` sees only `local`.
     /// `Slider::track_w` exists for exactly this and says why.
     track_w: f32,
+    /// A handle's diameter from the last layout. A handle's *centre*
+    /// travels `[knob / 2, track_w - knob / 2]`, and the pointer maps over
+    /// that span, so the value under a handle is the value drawn there —
+    /// `Slider::knob`'s rule (M57/B14), which this widget missed
+    /// (R-h-widgets-3).
+    knob: f32,
+    /// Where on the handle the press landed, from its centre, for the
+    /// gesture in flight: a press on a handle keeps that offset and the
+    /// handle does not jump. Zero for a press on the track, which jumps
+    /// the nearer handle there. `Slider::grab`, for either handle.
+    grab: f32,
     /// What a screen reader announces this control as — M54/T54.3
     /// (R15-F3). Empty by default, and an empty one is not published: a
     /// control with no visible text of its own needs its application to
@@ -50,7 +61,7 @@ pub struct RangeSlider {
 
 impl Default for RangeSlider {
     fn default() -> Self {
-        RangeSlider { low: 0.0, high: 1.0, step: 0.05, high_active: false, track_w: 0.0,
+        RangeSlider { low: 0.0, high: 1.0, step: 0.05, high_active: false, track_w: 0.0, knob: 0.0, grab: 0.0,
             label: fulgurite::widget::SpokenName::NONE,
         }
     }
@@ -108,6 +119,21 @@ impl RangeSlider {
         }
         let (dl, dh) = ((at - self.low).abs(), (at - self.high).abs());
         dh <= dl
+    }
+
+    /// The value a pointer at `local_x` selects, less the grip: a handle's
+    /// centre travels half a knob in from either end, as `Slider::at`'s.
+    fn at(&self, local_x: f32) -> f32 {
+        let span = self.track_w - self.knob;
+        if span <= 0.0 {
+            return if self.high_active { self.high } else { self.low };
+        }
+        fulgurite::num::clamp((local_x - self.grab - self.knob / 2.0) / span, 0.0, 1.0)
+    }
+
+    /// A handle's centre at value `v`, from the track's left edge.
+    fn centre(&self, v: f32) -> f32 {
+        self.knob / 2.0 + (self.track_w - self.knob).max(0.0) * v
     }
 
     fn drag_to(&mut self, at: f32) -> bool {
@@ -189,6 +215,7 @@ impl Node for RangeSlider {
         }
         let s = fulgurite::ops::resolve_self(limits, &me, Size { w: limits.max_w, h: 24.0 });
         self.track_w = s.w;
+        self.knob = s.h * 0.75;
         fulgurite::ops::record_painted(st, i, limits, s, &me)
     }
 
@@ -205,35 +232,55 @@ impl Node for RangeSlider {
         let t = (h * 0.25).max(2.0);
         let mid = r[1] + h / 2.0;
         out.rounded_rect([r[0], mid - t / 2.0, r[2], mid + t / 2.0], s.bg, t / 2.0);
-        let (xl, xh) = (r[0] + w * self.low, r[0] + w * self.high);
+        // A handle's centre travels half a knob in from either end, so the
+        // value the pointer picks is the value drawn under it (`Slider`'s
+        // M57/B14 geometry; R-h-widgets-3).
+        let d = h * 0.75;
+        let span = (w - d).max(0.0);
+        let (xl, xh) = (r[0] + d / 2.0 + span * self.low, r[0] + d / 2.0 + span * self.high);
         if xh > xl {
             out.rounded_rect([xl, mid - t / 2.0, xh, mid + t / 2.0], s.fg, t / 2.0);
         }
-        let d = h * 0.75;
         for (x, high) in [(xl, false), (xh, true)] {
             // The handle the keyboard moves is drawn larger while focused
             // (M57/B25): with two identical handles nothing said which.
             let d = if s.focused && high == self.high_active { d * 1.25 } else { d };
-            let kx = fulgurite::num::clamp(x - d / 2.0, r[0], r[2] - d);
-            out.rounded_rect([kx, mid - d / 2.0, kx + d, mid + d / 2.0], s.fg, d / 2.0);
+            out.rounded_rect([x - d / 2.0, mid - d / 2.0, x + d / 2.0, mid + d / 2.0], s.fg, d / 2.0);
         }
     }
 
     fn on_event(&mut self, ev: &Event, cx: &EventCtx) -> bool {
-        let at = |x: f32, w: f32| if w > 0.0 { fulgurite::num::clamp(x / w, 0.0, 1.0) } else { 0.0 };
         match ev {
+            // **On a handle, keep the grip; on the track, jump the nearer
+            // one there** — `Slider`'s M57/B14 rule (R-h-widgets-3). The
+            // pointer mapped over the whole width while the handles were
+            // drawn half a knob in, so a press on a handle's drawn centre
+            // at either end moved it.
             Event::PointerDown { .. } => {
-                let f = at(cx.local.x, self.track_w);
-                self.high_active = self.nearest(f);
-                self.drag_to(f);
+                self.grab = 0.0;
+                self.high_active = self.nearest(self.at(cx.local.x));
+                let v = if self.high_active { self.high } else { self.low };
+                let off = cx.local.x - self.centre(v);
+                if off.abs() <= self.knob / 2.0 {
+                    self.grab = off;
+                }
+                self.drag_to(self.at(cx.local.x));
                 true
             }
             // Only while a press is held: `dispatch` gives the captured
             // node every move, and a range that followed an unpressed
             // pointer would be unusable.
-            Event::PointerMove { .. } => self.drag_to(at(cx.local.x, self.track_w)),
+            Event::PointerMove { .. } => self.drag_to(self.at(cx.local.x)),
             Event::Key { key: Key::Right, down: true } => self.nudge(self.step),
             Event::Key { key: Key::Left, down: true } => self.nudge(-self.step),
+            // Up/Down as well as Left/Right, and a page is ten steps, on
+            // the active handle — `Slider`'s M57/B14 keys. This widget
+            // holds the arrows (`owns_arrows`), so Up and Down were
+            // swallowed and did nothing (R-h-widgets-3).
+            Event::Key { key: Key::Up, down: true } => self.nudge(self.step),
+            Event::Key { key: Key::Down, down: true } => self.nudge(-self.step),
+            Event::Key { key: Key::PageUp, down: true } => self.nudge(self.step * 10.0),
+            Event::Key { key: Key::PageDown, down: true } => self.nudge(-self.step * 10.0),
             // A screen reader's step and set, on the active handle, as
             // the arrow keys do (M54/T54.4).
             Event::Action { action: fulgurite::Action::Increment, .. } => self.nudge(self.step),
@@ -292,9 +339,14 @@ impl Node for RangeSlider {
         // Both bounds as a readable value, so a drive need not compare
         // screenshots to see a handle move.
         node.set_value(fulgurite::observe::alloc::format!("{:.2}..{:.2}", self.low, self.high));
-        node.set_numeric_value(self.low as f64);
+        // The numeric value is the handle the keyboard and a reader's
+        // Increment move, and the step is theirs, as `Slider` publishes it
+        // (R-h-widgets-3: it published `low` whichever handle was active,
+        // and no step).
+        node.set_numeric_value(if self.high_active { self.high } else { self.low } as f64);
         node.set_min_numeric_value(0.0);
         node.set_max_numeric_value(1.0);
+        node.set_numeric_value_step(self.step as f64);
     }
     }
 
