@@ -2384,16 +2384,16 @@ pub trait AgentHost {
     /// `None` where a platform cannot read a window back (softbuffer
     /// implements it on X11 and Web only), so a caller must treat an
     /// absent answer as "not checkable here", never as "matches".
+    fn presented(&mut self) -> Option<(u32, u32, Vec<u8>)> {
+        None
+    }
+
     /// Repaint the whole frame, ignoring damage, and present it — M57/D6.
     /// A drive compares the frame before and after: an incrementally
     /// damaged frame must equal a full repaint of the same state. `false`
     /// where a host cannot, which a caller reads as "not checkable here".
     fn repaint_all(&mut self) -> bool {
         false
-    }
-
-    fn presented(&mut self) -> Option<(u32, u32, Vec<u8>)> {
-        None
     }
     /// **Where a press at `(x, y)` would land** — M95/T95.18
     /// (R-i-agent-1). The pointer methods ask it before they queue the
@@ -3205,12 +3205,6 @@ fn scrolling_ancestors(tree: &TreeRef, i: usize) -> Vec<usize> {
     out
 }
 
-/// Is `j` inside `i`'s subtree? `false` when `j == i`.
-///
-/// Walks `parent` rather than comparing index ranges: a merged table
-/// (`Either`, `Select`, every wrapper in `fulgurite-widgets`) splices
-/// children in, so a subtree is contiguous *in practice* and the walk is
-/// what makes that not need to be true.
 /// The container node and row an [`fulgurite::observe::instance_id`]
 /// names, or `None` for an ordinary table node.
 ///
@@ -3252,6 +3246,12 @@ fn entry_is_inside(tree: &TreeRef, owner: usize, e: &Entry) -> bool {
     }
 }
 
+/// Is `j` inside `i`'s subtree? `false` when `j == i`.
+///
+/// Walks `parent` rather than comparing index ranges: a merged table
+/// (`Either`, `Select`, every wrapper in `fulgurite-widgets`) splices
+/// children in, so a subtree is contiguous *in practice* and the walk is
+/// what makes that not need to be true.
 fn is_descendant(tree: &TreeRef, i: usize, j: usize) -> bool {
     let mut k = j;
     while k < tree.table.len() {
