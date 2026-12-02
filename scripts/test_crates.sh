@@ -18,8 +18,26 @@
 #
 # Prints `crate: P passed, F failed` per crate (doctests included) and a
 # total, and exits non-zero if any crate failed or did not build.
+#
+# **Under the requirements the other steps set** (M95/T95.15,
+# R-i-gates-6): FULGURITE_REQUIRE_GPU and FULGURITE_REQUIRE_FONTS, through
+# scripts/requirement.sh, so an accepted skip is recorded. Without them a
+# test that needs an adapter or a system face returned early and counted
+# as passed: with every adapter hidden fulgurite-wgpu read 67 passed, and
+# with /usr/share/fonts hidden fulgurite-widgets' `append_matches_full_parse`
+# passed. No FULGURITE_REQUIRE_DISPLAY: the one test that reads it,
+# fulgurite-winit's agent_transport, has `required-features = ["agent"]`
+# and is not built alone; dev-shape runs it under the requirement.
+#
+# Not judged here: a test binary a crate-alone build empties (a
+# `#![cfg(feature)]` file); check_test_counts.sh judges the dev-shape
+# selection only (docs/plan-review-fixes-7536906f.md §6, T95.15).
 set -uo pipefail
 cd "$(cd "$(dirname "$0")/.." && pwd)"
+
+FULGURITE_REQUIRE_GPU=$(./scripts/requirement.sh test-crates "fulgurite-wgpu's tests that need an adapter") || exit $?
+FULGURITE_REQUIRE_FONTS=$(./scripts/requirement.sh test-crates "the system-face tests") || exit $?
+export FULGURITE_REQUIRE_GPU FULGURITE_REQUIRE_FONTS
 
 if [ "$#" -gt 0 ]; then
     crates=("$@")
