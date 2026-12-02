@@ -7,7 +7,10 @@
 > groups, each closing on its own `just ci-verify`. **Its §4 questions were
 > answered 2026-12-02, all as recommended.** **T95.0 is built**
 > (`056bc2a3`, alone, per Q1) and **landed on `just ci-verify deadec0e`
-> green** (38 steps, 0 failed, 0 skipped), 2026-12-02.
+> green** (38 steps, 0 failed, 0 skipped), 2026-12-02. **T95.1–T95.4 are
+> built** (2026-12-02, `d7a04727`..`8e0466ca`): five findings fixed, and
+> three more filed and fixed by T95.4's sibling sweep (R-i-close-1 to -3);
+> M95a's `just ci-verify` is still owed.
 
 ## 0. Where it stands
 
@@ -275,12 +278,48 @@ honouring its styled size — each recommended as built). R-g-close-55
   with nothing composing, a paste, a leftward selection) so a fix that
   broke them would be seen.
 
+- **T95.1: the theme is the application's, not the window's.** The
+  finding named `Occluded` and `ThemeChanged` together, but they need
+  different answers. Occlusion is the window's state and passes, as
+  modifiers and scale do (T91.37). A theme change is posted to the
+  session, which refuses every post while failed, so passing it through
+  would still lose it: it got a decision of its own, `WhileFailed::Hold`,
+  and is posted when the retry's first frame runs, so R and `app.retry`
+  both carry it. The live leg is a recorded run on Xephyr (presents 1 ->
+  1 while ticks ran 17 -> 34; after, presents 11 -> 28), not a gate:
+  `just panic-drive` runs on the desktop's monitor, where a compositor
+  reports no occlusion. Seen and not fixed: `app.retry` does not re-post
+  the modifiers the window held, which R does.
+- **T95.1 (R-i-shell-2): the reload error bar was already right.** The
+  other surface a window draws outside the tree (`hot::Barred`) scales
+  its 14 px text and 10 px pad by the session's scale; only the panic
+  screen did not.
+- **T95.2: `dismissal_consumes_press` was never a passivity test.** A
+  `Veil` answers false too, for its own reason, so `settle_overlays`
+  never focused into a modal and the driver's mechanism did. The rule is
+  `overlay_takes_focus`: consumes its dismissal, or is modal. With it,
+  `settle_overlays` now also focuses into a `Veil`, to the same node the
+  driver picked; 2344 of 2344 workspace tests stayed green.
+- **T95.4: the critic's probe could not have shown the paging.** Under
+  the block stand-in a `TextArea` has no clusters, and its Up and Down
+  move nothing (caret 0 -> 0); a paging test there passes or fails for
+  the wrong reason. The gate runs under the pinned face and asserts that
+  Down moves one line first. The dead Up and Down under the stand-in is
+  reported, not fixed here.
+- **T95.4's sweep found three more**, each the same "handled = changed"
+  shape in a control's own keys: `NumberInput`'s page keys at its bound
+  (R-i-close-1), `Slider` at an end (R-i-close-2, which the critic had
+  inferred and not run), `RangeSlider` at an end (R-i-close-3). One case
+  held at HEAD and shows why setup matters: a `RangeSlider`'s PageUp with
+  the low handle active moves that handle, so the gate activates the high
+  handle first.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
 | finding | severity | task | status | note |
 |---|---|---|---|---|
-| R-i-frame-1 | S2 | T95.2 | open | |
+| R-i-frame-1 | S2 | T95.2 | fixed | `b0cbbc41` |
 | R-i-frame-2 | S2 | T95.9 | open | |
 | R-i-frame-3 | S3 | T95.10 | open | |
 | R-i-frame-4 | S3 | T95.10 | open | |
@@ -302,11 +341,11 @@ honouring its styled size — each recommended as built). R-g-close-55
 | R-i-widgets-5 | S3 | T95.11 | open | |
 | R-i-widgets-6 | S3 | T95.11 | open | |
 | R-i-widgets-7 | S4 | T95.11 | open | |
-| R-i-shell-1 | S2 | T95.3 | open | |
-| R-i-shell-2 | S3 | T95.1 | open | Q7 |
+| R-i-shell-1 | S2 | T95.3 | fixed | `97cad8e6` |
+| R-i-shell-2 | S3 | T95.1 | fixed | Q7; `9f009229` |
 | R-i-shell-3 | S3 | T95.25 | open | kill rule |
 | R-i-shell-4 | S4 | T95.19 | open | |
-| R-i-platform-1 | S2 | T95.1 | open | Q7; regression from T94.22 |
+| R-i-platform-1 | S2 | T95.1 | fixed | Q7; regression from T94.22; `d7a04727` |
 | R-i-platform-2 | S3 | T95.23 | open | kill rule |
 | R-i-platform-3 | S3 | T95.20 | open | plausible |
 | R-i-platform-4 | S4 | T95.24 | open | kill rule |
@@ -329,5 +368,8 @@ honouring its styled size — each recommended as built). R-g-close-55
 | R-i-embedded-3 | S4 | T95.19 | open | |
 | R-i-embedded-4 | S3 | T95.14 | open | Q5 |
 | R-i-embedded-5 | S4 | T95.19 | open | |
-| R-i-critic-1 | S2 | T95.4 | open | not seen by a skeptic |
+| R-i-critic-1 | S2 | T95.4 | fixed | not seen by a skeptic; `4180addb` |
+| R-i-close-1 | S3 | T95.4 | fixed | `f1e21512`; R-i-critic-1's sibling |
+| R-i-close-2 | S3 | T95.4 | fixed | `026c85b1`; R-i-critic-1's sibling |
+| R-i-close-3 | S3 | T95.4 | fixed | `8e0466ca`; R-i-critic-1's sibling |
 <!-- ledger:end -->

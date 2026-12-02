@@ -578,3 +578,21 @@ and answered the same day, all as recommended; the plan's §4 is the record.
 
 Defects found while building or closing M95 are filed here as
 `R-i-close-<n>`, each with a ledger row in M95's appendix.
+
+**R-i-close-1: A `NumberInput` at its bound lets PageUp or PageDown scroll the page.** S3, confirmed, shown by a test. `crates/fulgurite-widgets/src/field.rs`. Filed by T95.4's sibling sweep of R-i-critic-1.
+
+- **Claim.** `NumberInput` steps ten by PageUp and PageDown and answered "handled" only when the value moved, so at its maximum PageUp (or its minimum PageDown) bubbled to an enclosing `ScrollView`, which scrolled the page.
+- **Showing.** `crates/fulgurite-widgets/tests/own_keys_in_scroll.rs`, `a_number_input_at_its_bound_keeps_its_paging_keys`.
+- **Evidence.** At `4180addb`: PageUp at its maximum, page scroll 350 -> 170; PageDown at its minimum 350 -> 530.
+
+**R-i-close-2: A `Slider` at an end lets Home, End or a page key scroll the page.** S3, confirmed, shown by a test. `crates/fulgurite-widgets/src/slider.rs`. Filed by T95.4's sibling sweep; the critic inferred it from the code and did not run it (§5).
+
+- **Claim.** The slider's Home, End, PageUp and PageDown returned `set_value`'s "moved", so at the matching end each bubbled to an enclosing `ScrollView`.
+- **Showing.** `own_keys_in_scroll.rs`, `a_slider_at_its_ends_keeps_its_keys`.
+- **Evidence.** At `f1e21512`: Home at its minimum 350 -> 0; PageDown at its minimum 350 -> 530; End at its maximum 350 -> 885.625; PageUp at its maximum 350 -> 170.
+
+**R-i-close-3: A `RangeSlider` with a handle at its end lets Home, End or a page key scroll the page.** S3, confirmed, shown by a test. `crates/fulgurite-widgets/src/range.rs`. Filed by T95.4's sibling sweep.
+
+- **Claim.** Home and End returned `set_low(0)`/`set_high(1)`'s "moved", and the page keys `nudge`'s, so with the active handle at its end each bubbled to an enclosing `ScrollView`.
+- **Showing.** `own_keys_in_scroll.rs`, `a_range_slider_at_its_ends_keeps_its_keys`.
+- **Evidence.** At `026c85b1`: Home with the low handle at 0, 350 -> 0; End with the high handle at 1, 350 -> 885.625; PageDown with the low handle at 0, 350 -> 530; PageUp with the high handle active at 1, 350 -> 170.
