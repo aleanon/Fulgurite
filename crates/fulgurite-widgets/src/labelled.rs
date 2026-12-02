@@ -103,7 +103,10 @@ impl<W: Widget> LabelledTable<W> {
                 Fields::COLOR,
                 Fields::FONT_SIZE,
                 Fields::FONT_WEIGHT,
-                Fields::CURSOR,
+                // No `CURSOR` (M94/T94.12, R-h-close-4): a hit on the words
+                // is answered as the control's, so the host shows the
+                // control's cursor there and never this node's; measured
+                // by `tests/style_reads.rs`.
                 Fields::VISIBLE,
             ]),
         )
@@ -134,8 +137,8 @@ impl<W: Widget> Widget for Labelled<W> {
             spacing: 10.0,
             color: Color(0x1b, 0x22, 0x30, 0xff),
             font_size: 14.0,
-            // The words are part of the target, so they say so.
-            cursor: fulgurite::style::Cursor::Pointer,
+            // The words are part of the target, and say so with the
+            // control's cursor: `hit` answers the words as the control.
             ..Style::default()
         }
     }
