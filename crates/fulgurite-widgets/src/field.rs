@@ -504,6 +504,11 @@ pub struct SearchField {
     label: fulgurite::widget::SpokenName,
     /// Its own width from layout, for which part a press is on.
     width: f32,
+    /// Its resolved right padding from layout, which the × is drawn
+    /// inside — M95/T95.5 (R-i-text-3). `on_x` hard-coded 12, so under
+    /// any other padding a press on the drawn × focused the field instead.
+    /// `Toast` keeps the same for its ×.
+    pad_right: f32,
     /// A press began on the ×: the release clears only if so.
     on_clear: bool,
 }
@@ -515,6 +520,7 @@ impl Default for SearchField {
             field: crate::input::TextInput::default(),
             label: fulgurite::widget::SpokenName::NONE,
             width: 0.0,
+            pad_right: 0.0,
             on_clear: false,
         }
     }
@@ -555,9 +561,10 @@ impl SearchField {
         !self.field.as_str().is_empty()
     }
 
-    /// Whether a point `x` from the pill's left edge is on the ×.
+    /// Whether a point `x` from the pill's left edge is on the ×: its
+    /// column as `paint` draws it, and the padding right of it.
     fn on_x(&self, x: f32) -> bool {
-        self.has_clear() && x >= self.width - Self::CLEAR_W - 12.0
+        self.has_clear() && x >= self.width - self.pad_right - Self::CLEAR_W
     }
 }
 
@@ -702,6 +709,7 @@ impl Node for SearchField {
         };
         let s = fulgurite::ops::resolve_self(limits, &me, content);
         self.width = s.w;
+        self.pad_right = me.padding.right;
         fulgurite::ops::record_painted(st, i, limits, s, &me)
     }
 
