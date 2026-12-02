@@ -252,6 +252,7 @@ pub fn build() -> Ui {
     ui.input = TextInput::new("typed");
     ui.input.set_label("Name");
     ui.area = TextArea::new("two\nlines");
+    ui.area.set_label("Notes");
     ui.image = Image::new(fulgurite::ImageId(1), fulgurite::Size { w: 16.0, h: 16.0 });
     ui.image.set_alt("A red square");
     ui.video = Video::new(fulgurite::ImageId(1), fulgurite::Size { w: 16.0, h: 16.0 });
@@ -303,6 +304,7 @@ pub fn build() -> Ui {
     ui.markdown = Markdown::new("some **bold** text");
     ui.linked = LinkedMarkdown::linked("see [docs](https://a.example) now");
     ui.editor = RichTextEditor::new("edit me");
+    ui.editor.set_label("Body");
     ui.badge = Badge::new("3".into());
     ui.chip = Chip::new("tag".into());
     ui.labelled = fulgurite_widgets::Labelled::new(fulgurite_widgets::ops::Fixed { w: 16.0, h: 16.0 }, "Remember me");

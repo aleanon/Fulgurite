@@ -1192,8 +1192,13 @@ impl<const KIND: u8, const N: usize, S: TextStorage, A> fulgurite::event::Handle
 impl<const KIND: u8, const N: usize, S: TextStorage> Chooser<KIND, N, S> {
     /// Name this control for a screen reader (M54/T54.3). A no-op in a build without `a11y`, which
     /// carries no name.
+    ///
+    /// **The trigger takes the name too** (R-h-text-7's sibling): focus
+    /// goes to the trigger field, the node a reader announces, and it was
+    /// left unnamed while the chooser's own node carried the name.
     pub fn set_label(&mut self, label: &'static str) {
         self.label = fulgurite::widget::SpokenName::new(label);
+        self.trigger.set_label(label);
     }
 
     /// The name [`set_label`](Self::set_label) wrote. Empty when

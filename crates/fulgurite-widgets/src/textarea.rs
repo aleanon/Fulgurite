@@ -109,6 +109,15 @@ pub struct TextArea<S: TextBuffer = fulgurite::text::DefaultTextStorage> {
     /// The inner height `layout` resolved, which the wheel clamps
     /// against: `on_event` sees no limits.
     view_h: f32,
+    /// What a screen reader announces this field as — M54/T54.3's
+    /// `label`, which every single-line field had and this one did not
+    /// (R-h-text-7): every multi-line field, the editor's input among
+    /// them, was an unnamed `MultilineTextInput`. Empty by default, and
+    /// an empty one is not published.
+    ///
+    /// **Only with `a11y`**: zero bytes in a build nobody can read aloud.
+    /// Write it through `set_label`, which every build has.
+    label: fulgurite::widget::SpokenName,
     clusters: S::Clusters,
     /// Where `layout` rebuilds `clusters` line by line, when the measurer
     /// says the document and its lines may lay out differently
@@ -181,6 +190,7 @@ impl<S: TextBuffer> Default for TextArea<S> {
             scroll: 0.0,
             wheeled: false,
             view_h: 0.0,
+            label: fulgurite::widget::SpokenName::NONE,
             clusters: S::Clusters::default(),
             relined: S::Scratch::default(),
             shaped_key: None,
@@ -1295,8 +1305,25 @@ impl<S: TextBuffer> Node for TextArea<S> {
         _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::MultilineTextInput);
+        if !self.label.get().is_empty() {
+            node.set_label(self.label.get());
+        }
         node.set_value(self.text.as_ref());
     }
+    }
+}
+
+impl<S: TextBuffer> TextArea<S> {
+    /// Name this field for a screen reader (M54/T54.3; R-h-text-7). A
+    /// no-op in a build without `a11y`, which carries no name.
+    pub fn set_label(&mut self, label: &'static str) {
+        self.label = fulgurite::widget::SpokenName::new(label);
+    }
+
+    /// The name [`set_label`](Self::set_label) wrote. Empty when nothing
+    /// did, and in a build without the core's `a11y`.
+    pub fn label(&self) -> &'static str {
+        self.label.get()
     }
 }
 

@@ -812,8 +812,14 @@ impl NumberInput {
 impl SearchField {
     /// Name this control for a screen reader (M54/T54.3). A no-op in a build without `a11y`, which
     /// carries no name.
+    ///
+    /// **The field takes the name too** (R-h-text-7): focus goes to the
+    /// inner field (`PART_SEARCH_FIELD`), which is the node a reader
+    /// announces, and it was left unnamed while the pill, which never
+    /// takes focus, carried the name.
     pub fn set_label(&mut self, label: &'static str) {
         self.label = fulgurite::widget::SpokenName::new(label);
+        self.field.set_label(label);
     }
 
     /// The name [`set_label`](Self::set_label) wrote. Empty when

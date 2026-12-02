@@ -515,7 +515,9 @@ is registered with).
 **Change.** A `label` field, default empty and published with
 `set_label` when non-empty, on `Toggle`, `Slider`, `RangeSlider`,
 `TextInput`, `NumberInput`, `SearchField`, and the chooser and picker
-triggers. A field rather than a `labelled_by` relation to a sibling
+triggers. *(The list left out `TextArea`, and so `RichTextEditor`'s
+input; both take one since M94/T94.20, R-h-text-7, which also has
+`SearchField` and the choosers name the focusable part inside them.)* A field rather than a `labelled_by` relation to a sibling
 `Label`: it matches `Button` and `Collapsible`, which already have one,
 and it works inside a `Repeat` row, where a sibling relation would need
 arena ids. `observe` impls for `Select` (combo box, expanded, value =

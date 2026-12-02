@@ -1884,6 +1884,18 @@ impl RichTextEditor {
         e
     }
 
+    /// Name the editor for a screen reader (R-h-text-7): its input, the
+    /// node that takes focus, and the editor's own node, both carry it.
+    /// A no-op in a build without `a11y`.
+    pub fn set_label(&mut self, label: &'static str) {
+        self.input.set_label(label);
+    }
+
+    /// The name [`set_label`](Self::set_label) wrote.
+    pub fn label(&self) -> &'static str {
+        self.input.label()
+    }
+
     /// Re-parse the preview if the text changed. Answers whether it did.
     pub fn sync(&mut self) -> bool {
         if self.seen == self.input.as_str() {
@@ -2072,6 +2084,9 @@ impl Node for RichTextEditor {
         _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::TextInput);
+        if !self.input.label().is_empty() {
+            node.set_label(self.input.label());
+        }
         node.set_value(self.input.as_str().to_string());
     }
     }
