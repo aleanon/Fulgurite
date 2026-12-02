@@ -567,6 +567,17 @@ pub trait TextBuffer: TextStorage {
 
     /// Remove `range`, whose ends must be `char` boundaries.
     fn remove_range(&mut self, range: core::ops::Range<usize>);
+
+    /// How many more bytes [`insert_str`](Self::insert_str) would take:
+    /// `usize::MAX` for a storage that never refuses — M95/T95.5
+    /// (R-i-close-4).
+    ///
+    /// **Required, not provided**, so a bounded storage cannot inherit an
+    /// answer that is wrong for it. An editor asks before it deletes a
+    /// selection an edit would replace: it used to delete first, and a
+    /// bounded storage that then refused the insert had lost the selected
+    /// text while the edit answered "no change".
+    fn room(&self) -> usize;
 }
 
 #[cfg(feature = "reload")]
@@ -596,6 +607,10 @@ impl TextBuffer for String {
     fn remove_range(&mut self, range: core::ops::Range<usize>) {
         self.replace_range(range, "");
     }
+
+    fn room(&self) -> usize {
+        usize::MAX
+    }
 }
 
 #[cfg(feature = "reload")]
@@ -618,6 +633,10 @@ impl TextBuffer for Cow<'static, str> {
 
     fn remove_range(&mut self, range: core::ops::Range<usize>) {
         self.to_mut().replace_range(range, "");
+    }
+
+    fn room(&self) -> usize {
+        usize::MAX
     }
 
     /// Reuses the buffer when this `Cow` already owns one; a `Borrowed`

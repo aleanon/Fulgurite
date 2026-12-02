@@ -253,6 +253,11 @@ impl<S: TextBuffer> TextArea<S> {
             return false;
         }
         self.commit_preedit();
+        // **All or nothing** (M95/T95.5, R-i-close-4): a bounded storage
+        // that would refuse `s` keeps the selection it would replace.
+        if !self.fits(s) {
+            return false;
+        }
         self.delete_selection();
         // The caret advances only if the storage took the text. A
         // bounded storage can refuse, and advancing anyway would put
@@ -264,6 +269,14 @@ impl<S: TextBuffer> TextArea<S> {
         self.shaped_key = None;
         self.wheeled = false;
         true
+    }
+
+    /// Whether the storage takes `s` once the selection it would replace
+    /// is gone — M95/T95.5 (R-i-close-4). Asked **before** the selection
+    /// is deleted, so a refused edit changes nothing.
+    fn fits(&self, s: &str) -> bool {
+        let freed = self.selection().map_or(0, |r| r.len());
+        s.len() <= self.text.room().saturating_add(freed)
     }
 
     /// Paste `text` as one edit — M45/T45.7. Line endings are normalised
@@ -385,7 +398,12 @@ impl<S: TextBuffer> TextArea<S> {
         // that moves the caret to the selection's start. Read before the
         // delete, a caret at the selection's end -- Ctrl+A, Shift+Right --
         // recorded 11..1 over select-all of "hello world", and the next
-        // step panicked removing it. So the delete goes first, here.
+        // step panicked removing it. So the delete goes first, here --
+        // and only once the text is known to fit (R-i-close-4), or a
+        // refused composition would have deleted the selection.
+        if !self.fits(text) {
+            return had.is_some();
+        }
         self.delete_selection();
         let at = self.caret;
         if !self.insert(text) {

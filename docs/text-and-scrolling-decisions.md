@@ -338,7 +338,10 @@ separate cache keeps the cheap case cheap, which is the same shape as
 ### B3. How are edits applied — `&mut String`, or methods?
 
 **DECIDED: methods only (`insert_str`, `remove_range`), never a
-raw `&mut` to the storage.**
+raw `&mut` to the storage.** A third, `room`, says how much more a
+bounded storage takes, so an edit over a selection is refused before the
+selection is deleted (M95/T95.5, R-i-close-4,
+`docs/results-review-7536906f.md` §7).
 
 Free to adopt now, expensive to retrofit. Undo, IME preedit and
 change-notification all need a seam where edits are observed. Exposing

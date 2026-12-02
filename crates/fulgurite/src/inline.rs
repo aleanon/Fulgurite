@@ -170,6 +170,10 @@ impl<const N: usize> TextBuffer for InlineText<N> {
         self.buf.copy_within(range.end..self.len, range.start);
         self.len -= range.end - range.start;
     }
+
+    fn room(&self) -> usize {
+        self.remaining()
+    }
 }
 
 /// Appends, truncating at a `char` boundary when the buffer fills.
